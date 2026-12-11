@@ -726,11 +726,11 @@ struct EntityDetails {
        hold_names held this name not analysed (declaration() sets it from
        that declaration's first refusal): a use of the name is refused for
        that reason, not for [basic.lookup.unqual] or [temp.names] */
-    const char *held_because = nullptr;
+    const char *held_because = "";
     /* with unknown_names: the subclause whose missing rules made the
        declaration that left the scope's names not all known not
        analysed (declaration() sets it), else the using-directive's */
-    const char *unknown_because = nullptr;
+    const char *unknown_because = "";
     uint64_t offset = 0;
     uint64_t size = 0;
     /* a class: [abi:general] its data size (dsize), the size without the
@@ -1002,19 +1002,19 @@ class EntityDetailsPointer
         if (!details || details->shared) {
             EntityDetails &made = table.append(read());
             made.shared = false;
-            details = &made;
+            details = made;
         }
         return *details;
     }
 
   private:
-    EntityDetails *share() const
+    Optional<EntityDetails &> share() const
     {
         if (details)
             details->shared = true;
         return details;
     }
-    EntityDetails *details = nullptr;
+    Optional<EntityDetails &> details;
 };
 
 struct Entity {
@@ -1344,6 +1344,10 @@ struct Entity {
        ([temp.friend]/4): clang does not check access to its members
        (-Wunsupported-friend, "turning off access control") */
     bool access_unchecked : 1 = false;
+    /* an allocation or deallocation function whose declaration had an
+       error clang recovers from ([basic.stc.dynamic.allocation]/1): clang
+       marks it invalid, and new and delete expressions skip it */
+    bool invalid_allocation : 1 = false;
     /* a class: the implicit assignment being defined assigns a subobject
        of it, its operator= accessible as subobject_assignment decided */
     bool assigned_by_implicit : 1 = false;
@@ -1654,9 +1658,10 @@ template <typename Steps> class EntityIterator
     using difference_type = std::ptrdiff_t;
     using iterator_concept = std::forward_iterator_tag;
     // NOLINTEND(readability-identifier-naming)
+    /* (a forward iterator is default constructible: singular, no source) */
     EntityIterator() = default;
     EntityIterator(const typename Steps::Source &s, typename Steps::Position p)
-        : source(&s), at(p)
+        : source(s), at(p)
     {
     }
     EntityIndex operator*() const
@@ -1680,7 +1685,7 @@ template <typename Steps> class EntityIterator
     }
 
   private:
-    const typename Steps::Source *source{};
+    Optional<const typename Steps::Source &> source;
     typename Steps::Position at{};
 };
 
@@ -1894,6 +1899,9 @@ struct UnsupportedConstruct {
        that declaration (-fcxx-dump=unsupported's held= field, its first
        token's place, which bench/cxx-sema.py --why follows), 0 if none */
     SyntaxRef holder = 0;
+    /* the holder is a declaration in error (ill-formed, or a syntax error
+       reported and nothing unparsed): the refusal follows that error */
+    bool follows_error = false;
     /* refused inside an instantiation in a construct that named a
        template argument (semantic_analysis::argument_named) */
     bool argument_dependent = false;
@@ -2649,7 +2657,7 @@ struct AnalysedExpression {
    from the parameters `parameters` of the inheriting constructor */
 struct InheritedCall {
     EntityIndex base = 0, constructor = 0;
-    const OwnedArray<EntityIndex> *parameters = nullptr;
+    const OwnedArray<EntityIndex> &parameters;
 };
 
 /* [dcl.init.aggr]/3.1 and [ext:gnu_designated_initializers]: the designators
@@ -3090,11 +3098,11 @@ class SemanticAnalysis
     };
     OwnedArray<GroupSource> vtable_group_sources;
     void dynamic_class_offsets(EntityIndex c);
-    const DynamicClass *dynamic_of(EntityIndex c) const
+    Optional<const DynamicClass &> dynamic_of(EntityIndex c) const
     {
         if (!entity_table[c].details().dynamic)
-            return nullptr;
-        return &dynamic_classes[entity_table[c].details().dynamic - 1];
+            return none_value;
+        return dynamic_classes[entity_table[c].details().dynamic - 1];
     }
     /* t, or the type a reference t refers to ([dcl.ref]) */
     QualifiedType referenced_type(QualifiedType t) const
@@ -3303,6 +3311,10 @@ class SemanticAnalysis
     bool lacks_default_constructor(EntityIndex c);
     bool may_be_default_constructible(EntityIndex c);
     bool destructor_deleted(EntityIndex c) const;
+    /* (the classes already found not deleted in this query: a class's
+       virtual bases are its bases' too, which would be walked again) */
+    bool destructor_deleted_in(EntityIndex c,
+                               OwnedArray<EntityIndex> &seen) const;
     bool temporary_destructor_unusable(EntityIndex c);
     bool copy_constructor_deleted_by_move(EntityIndex c) const;
     /* its answers for defined classes, by entity index: 0 not asked, 1 no,
@@ -3342,6 +3354,7 @@ class SemanticAnalysis
                                        QualifiedType returns);
     /* whether destroying an object of class c runs code */
     bool destroys(EntityIndex c) const;
+    bool destroys_in(EntityIndex c, OwnedArray<EntityIndex> &seen) const;
     /* the type's size and alignment in bytes ([expr.sizeof],
        [expr.alignof]), 0 if not complete */
     uint64_t size_of_type(QualifiedType t) const;
@@ -3485,8 +3498,8 @@ class SemanticAnalysis
         bool known = false;
         int8_t values[4] = {};
     };
-    /* the category's record, 0 before a built-in <=> of it is analysed */
-    const OrderingCategory *
+    /* the category's record, none before a built-in <=> of it is analysed */
+    Optional<const OrderingCategory &>
     ordering_category_values(EntityIndex category) const;
 
   private:
@@ -3552,13 +3565,13 @@ class SemanticAnalysis
         uint32_t not_constant_line{};
         bool not_constant_certain{};
         /* the message of the rule the last certain answer applied */
-        const char *rule_note{};
+        const char *rule_note = "";
         /* a new evaluation: nothing refuted yet */
         void forget_refusal()
         {
             not_constant_line = 0;
             not_constant_certain = false;
-            rule_note = {};
+            rule_note = "";
         }
     };
     mutable EvaluationTrace evaluation_trace;
@@ -3571,6 +3584,8 @@ class SemanticAnalysis
                                  CallSite where = CallSite());
     /* whether the parser gave up on a part of the declaration */
     bool parsed_completely(SyntaxRef n) const;
+    /* n has a syntax error reported and no part kept unparsed */
+    bool only_erroneous(SyntaxRef n) const;
 
     /* the node at, or its first token, violates a rule: the diagnostic,
        naming the subclause */
@@ -3604,9 +3619,31 @@ class SemanticAnalysis
     /* [intro.compliance]: a violation clang diagnoses and recovers from,
        recorded on the declaration being analysed (declaration() judges it
        ill-formed, its entities declared): the analysis goes on, well-formed */
+    /* [impl.clang] an access error ([class.access]) invalidates nothing:
+       reported, the declaration goes on and is judged ill-formed at its end
+       (well_formed, recovered); where it is not reported (a probe that
+       asks for the result: a candidate's viability, a deduction, a trait's
+       substitution), or no
+       declaration is analysed, ill_formed */
+    AnalysisResult access_error(TokenIndex at, const char *rule,
+                                const char *subclause);
+    AnalysisResult access_error(SyntaxRef at, const char *rule,
+                                const char *subclause);
     AnalysisResult recovered_error_at(TokenIndex at, const char *rule,
                                       const char *subclause);
     void record_recovered_error();
+    /* the recovered errors the declaration under analysis has reported:
+       a rule found again at the same token (a qualifier resolved once per
+       candidate, an access check repeated by a later step) is one error */
+    struct RecoveredError {
+        SyntaxRef in;
+        TokenIndex at;
+        const char *rule{};
+    };
+    OwnedArray<RecoveredError> recovered_errors;
+    /* an explicit instantiation's instantiate: a specialization's
+       ill-formed declaration is its error, not a deduction failure */
+    bool explicitly_instantiating = false;
     void lambda_error_in_enclosing(SyntaxRef lambda);
     void charge_requester(SyntaxRef requester, size_t first_refusal);
     /* lookups at an instantiation that found only functions declared after
@@ -3664,6 +3701,12 @@ class SemanticAnalysis
     bool names_current_instantiation(TokenIndex first, TokenIndex end,
                                      uint32_t name,
                                      const OwnedArray<uint32_t> &parameters);
+    /* [basic.scope.pdecl]/7.2: the classes the elaborated-type-specifiers
+       of a class template's member declarations declare in the namespace
+       around it, at its definition */
+    void template_member_elaborated_classes(SyntaxRef specifier,
+                                            EntityIndex outer, uint32_t first,
+                                            size_t parameter_count);
     void class_template_definition_checks(SyntaxRef n, SyntaxRef specifier,
                                           uint32_t name, EntityIndex outer,
                                           uint32_t first, uint32_t count);
@@ -3991,6 +4034,7 @@ class SemanticAnalysis
     AnalysisResult declarator_qualifier(SyntaxRef nested, DeclaratorMeaning &m);
     bool qualified_or_qualifier(TokenIndex t, TokenIndex first,
                                 TokenIndex end) const;
+    bool qualified_operator(TokenIndex first, TokenIndex t) const;
     void hold_names(SyntaxRef declaration);
     void hold_enum_name(SyntaxRef declaration);
     /* e was just held by the declaration being analysed (a template's:
@@ -4049,7 +4093,7 @@ class SemanticAnalysis
         EntityIndex unknown_entity = 0;
         /* unknown with no entity: the subclause whose rules would tell
            (an unknown scope's refused declaration, [temp.dep], ...) */
-        const char *unknown_because = nullptr;
+        const char *unknown_because = "";
         EntityDetails::HeldCause unknown_by = EntityDetails::HeldCause::Refused;
         /* the functions found include ones declared after the template
            being instantiated, which the caller leaves out of what
@@ -4112,7 +4156,7 @@ class SemanticAnalysis
                                   LookupFilter filter) const;
     /* when set, lookup_unqualified appends the declarations it finds in
        namespaces: the overload set of functions of several */
-    mutable OwnedArray<EntityIndex> *collected_names = nullptr;
+    mutable Optional<OwnedArray<EntityIndex> &> collected_names;
     bool functions_of_several_namespaces(
         const LookupResult &found,
         const OwnedArray<EntityIndex> &declared) const;
@@ -4399,6 +4443,10 @@ class SemanticAnalysis
         EntityIndex function = 0, granting = 0;
     };
     OwnedArray<FriendDefinition> friend_definitions;
+    /* [dcl.link]/6: a function with C language linkage defined in a
+       namespace other than its first declaration's: the namespace its
+       body looks names up in (function, then namespace) */
+    OwnedArray<EntityIndex> c_linkage_definition_scopes;
     EntityIndex friend_defined_by(SyntaxRef n, EntityIndex c) const;
     /* f is already defined by the friend definition n of another class
        than c (the one class template's, instantiated twice) */
@@ -4427,12 +4475,12 @@ class SemanticAnalysis
     AnalysisResult defaulted_inequality(TokenIndex at,
                                         const OwnedArray<uint32_t> &parameters,
                                         bool of_class, SemanticIndex &block);
-    AnalysisResult compare_subobjects(TokenIndex at, QualifiedType type,
-                                      ExpressionMeaning x, ExpressionMeaning y,
-                                      ExpressionMeaning &all, bool &any,
-                                      bool &deleted,
-                                      OwnedArray<SemanticIndex> *statements,
-                                      QualifiedType category, bool &constant);
+    AnalysisResult
+    compare_subobjects(TokenIndex at, QualifiedType type, ExpressionMeaning x,
+                       ExpressionMeaning y, ExpressionMeaning &all, bool &any,
+                       bool &deleted,
+                       Optional<OwnedArray<SemanticIndex> &> statements,
+                       QualifiedType category, bool &constant);
     AnalysisResult three_way_step(TokenIndex at, ExpressionMeaning x,
                                   ExpressionMeaning y, bool &deleted,
                                   OwnedArray<SemanticIndex> &statements,
@@ -4865,16 +4913,16 @@ class SemanticAnalysis
     /* [expr.const]: why an evaluation could not tell, when a function it
        calls was refused (its reason), else the evaluation's own; cleared
        when read */
-    const char *evaluation_cause = nullptr;
+    const char *evaluation_cause = "";
     /* ... and, when that function's body was not analysed, its refusal
        (body_failures' index plus one), which the report names */
     uint32_t evaluation_failed_body = 0;
     const char *expr_const_reason()
     {
         const char *r = "expr.const";
-        if (evaluation_cause)
+        if (evaluation_cause[0])
             r = evaluation_cause;
-        evaluation_cause = nullptr;
+        evaluation_cause = "";
         return r;
     }
     void record_target_features(SyntaxRef definition, EntityIndex f,
@@ -4932,6 +4980,9 @@ class SemanticAnalysis
        identifier) declares at its first use, 0 if it is not one */
     EntityIndex library_builtin(uint32_t name);
     EntityIndex allocation_builtin(uint32_t name);
+    /* whether f is a usual global allocation (or deallocation) function,
+       one __builtin_operator_new (or _delete) may call */
+    bool usual_global_allocation(EntityIndex f, bool deallocation);
     bool builtin_letter_type(char letter, QualifiedType &t);
     bool builtin_signature_next(const char *&s, QualifiedType &t);
     EntityIndex compiler_builtin(uint32_t name, const char *spelling,
@@ -5164,7 +5215,7 @@ class SemanticAnalysis
        context the decl-specifier-seq analysed next is in, when it is one
        that never allows one (a cast's type-id, sizeof's, a template
        argument, an enum-base); decl_specifier_seq clears it */
-    const char *placeholder_forbidden{};
+    const char *placeholder_forbidden = "";
     bool has_trailing_return_type(SyntaxElement d) const;
     /* a declarator's declaration whose type has a placeholder (placeholder),
        or a function's: what [dcl.spec.auto] allows of it */
@@ -5266,7 +5317,7 @@ class SemanticAnalysis
     AnalysisResult undeduced_use(TokenIndex t, EntityIndex e);
     /* the member function bodies of the class being defined that wait for
        its closing brace (defining_bodies, of defining_bodies_class) */
-    OwnedArray<SyntaxRef> *defining_bodies = nullptr;
+    Optional<OwnedArray<SyntaxRef> &> defining_bodies;
     EntityIndex defining_bodies_class = 0;
     bool deduce_member_body_now(EntityIndex e);
     /* [dcl.spec.auto]/8-9: a return statement's operand (or none) in a
@@ -5431,7 +5482,8 @@ class SemanticAnalysis
     AnalysisResult
     member_template_specialization(SyntaxRef n, SyntaxElement id, TokenIndex t,
                                    OwnedArray<TemplateRef> &group,
-                                   EntityIndex &e);
+                                   EntityIndex &e,
+                                   bool class_member_access = false);
     /* [namespace.udecl]: the qualified-ids naming a member through a
        member using-declaration, by token, and their naming class, whose
        access the declaration gives */
@@ -5465,6 +5517,10 @@ class SemanticAnalysis
     /* [expr.prim.this] */
     AnalysisResult function_this(TokenIndex t, ExpressionMeaning &m);
     bool this_outside_local_class() const;
+    AnalysisResult ext_vector_component(SyntaxRef n, TokenIndex name,
+                                        ExpressionMeaning &m);
+    bool vector_element(const ExpressionMeaning &m) const;
+    void keep_restrict_this(QualifiedType variable, ExpressionMeaning &m);
     AnalysisResult this_pointer(TokenIndex t, ExpressionMeaning &m);
     /* *this, an lvalue ([expr.unary.op]/1); own: the function's own this
        (function_this), not a lambda's captured one */
@@ -5519,7 +5575,7 @@ class SemanticAnalysis
     OwnedArray<CaptureRecord> lambda_captures;
     /* the lambda whose lambda-declarator is analysed (names in it have the
        types of the members that would capture them) */
-    LambdaContext *declaring_lambda = nullptr;
+    Optional<LambdaContext &> declaring_lambda;
     bool declared_view_used = false;
     /* the closure type of a lambda-expression in a default member
        initializer, which each constructor's analysis of the initializer
@@ -5653,8 +5709,8 @@ class SemanticAnalysis
     AnalysisResult capture_variable(LambdaContext &l, TokenIndex t,
                                     EntityIndex e, ExpressionMeaning &m);
     /* the lambda whose compound-statement is analysed now (its body, not a
-       local class's member function in it), nullptr if none */
-    LambdaContext *current_lambda();
+       local class's member function in it), if any */
+    Optional<LambdaContext &> current_lambda();
     AnalysisResult lambda_expression(LambdaExpression n, ExpressionMeaning &m);
     AnalysisResult lambda_expression_analysed(LambdaExpression n,
                                               ExpressionMeaning &m);
@@ -7036,6 +7092,11 @@ class SemanticAnalysis
        list[first .. first + count) */
     void analyse_postponed_body(EntityIndex f);
     void require_destructor_definition(QualifiedType type);
+    /* [impl.clang] before C++11, the classes whose implicit virtual
+       destructor has no usual deallocation function: clang reports it when
+       it defines the destructor, at the first use that needs it, and that
+       use's declaration is rejected too */
+    OwnedArray<EntityIndex> implicit_destructor_errors;
     Constness evaluate_invocation(ConstantEvaluation &state, EntityIndex f,
                                   const ConstantValue &self, uint32_t first,
                                   uint32_t count, bool &returned,
@@ -7341,9 +7402,7 @@ class SemanticAnalysis
        invalid and reports nothing further of their initializations */
     OwnedArray<EntityIndex> classes_defined_with_errors;
     bool class_defined_with_errors(EntityIndex c) const;
-    /* "class.nest" or "class.local" for a class declared in scope */
-    const char *inner_class_rule(EntityIndex scope) const;
-    const char *local_class_rule(EntityIndex c) const;
+    bool is_local_class(EntityIndex c) const;
     /* [class.static.data]: the definition of a static data member */
     AnalysisResult static_member_definition(SyntaxRef declaration,
                                             TokenIndex id,
@@ -7552,6 +7611,7 @@ class SemanticAnalysis
     /* [class.access]: whether a member with this access can be named
        here */
     bool accessible(EntityIndex member, EntityIndex object_class = 0) const;
+    bool accessible_through(EntityIndex member, EntityIndex object_class) const;
     bool accessible_here(EntityIndex member, EntityIndex object_class) const;
     /* [class.access.base]/5: a member of class declared with access
        access named in class naming */
@@ -7588,7 +7648,8 @@ class SemanticAnalysis
     bool virtual_base_accessible(EntityIndex c, EntityIndex v) const;
     bool public_path_to(EntityIndex c, EntityIndex v) const;
     AnalysisResult to_virtual_base(TokenIndex at, EntityIndex c, EntityIndex v,
-                                   ExpressionMeaning &m);
+                                   ExpressionMeaning &m,
+                                   bool check_access = true);
     /* [class.member.lookup]: name looked up in class c and its bases;
        ambiguous when found in more than one base */
     bool names_template_argument(EntityIndex c, uint32_t name,
@@ -8644,6 +8705,15 @@ class SemanticAnalysis
     };
     OwnedArray<UndefinedExplicitInstantiation>
         undefined_explicit_instantiations;
+    /* ... of a member of a class template with no definition outside its
+       class so far: the member's name (member_definition_written) */
+    struct UndefinedExplicitMember {
+        SyntaxRef node;
+        TokenIndex name;
+        EntityIndex pattern;
+        bool variable = false;
+    };
+    OwnedArray<UndefinedExplicitMember> undefined_explicit_members;
     /* the class specializations an explicit instantiation found undefined */
     OwnedArray<EntityIndex> undefined_class_instantiations;
     /* C++03: the classes whose virtual implicit destructor's definition was
@@ -8836,6 +8906,10 @@ class SemanticAnalysis
     TemplateRef alias_template_of(EntityIndex e) const;
     bool conversion_templates_yield_classes(EntityIndex c);
     bool conversion_functions_yield_classes(EntityIndex c);
+    /* no conversion function of from or constructor of to converts a from
+       to a to ([over.match.copy]/1) */
+    bool no_class_conversion(EntityIndex from, EntityIndex to);
+    bool constructor_parameter_related(EntityIndex c, EntityIndex f);
     /* [over.match.class.deduct]/3: the class template whose deduction an
        alias template's name stands for when the alias is `template<P...>
        using A = C<P...>` (a defining-type-id naming a class template with
@@ -8918,16 +8992,21 @@ class SemanticAnalysis
        it names none such */
     bool alias_template_defaulted(SyntaxRef at, EntityIndex named,
                                   TypeIndex &type, AnalysisResult &result);
-    SyntaxRef variable_specialization_id(SyntaxRef d) const;
+    SyntaxRef variable_specialization_id(SyntaxRef d,
+                                         bool references = false) const;
     /* a declarator-id, from under its pointer operators and array bounds */
-    static SyntaxRef declarator_id_under_pointers(SyntaxRef d);
+    /* (references too for an explicit instantiation, which has no
+       initializer to require) */
+    static SyntaxRef declarator_id_under_pointers(SyntaxRef d,
+                                                  bool references = false);
     /* an explicit specialization's or instantiation's declarator-id whose
        template-name only a declaration not analysed declares: refused with
        that declaration as the cause; WellFormed otherwise */
     AnalysisResult held_specialization_name(SyntaxRef n, SyntaxRef declarator,
                                             const char *rule);
     SyntaxRef qualified_variable_specialization_id(SyntaxRef d,
-                                                   EntityIndex &qualifier);
+                                                   EntityIndex &qualifier,
+                                                   bool references = false);
     /* a partial specialization equivalent to another: the template not
        used */
     uint32_t equivalent_partial_specializations(uint32_t added);
@@ -9058,6 +9137,7 @@ class SemanticAnalysis
     bool dependent_arguments(const OwnedArray<TemplateArgument> &a) const;
     bool same_token_spelling(TokenIndex a, TokenIndex b);
     bool same_tokens(SyntaxRef a, SyntaxRef b);
+    bool template_parameters_renamed(SyntaxRef a, SyntaxRef b);
     /* whether two declarations of a variable template spell their type
        (decl-specifiers but extern, declarator up to the name) alike */
     bool declared_type_text_matches(SyntaxRef a, SyntaxRef b);
@@ -9204,9 +9284,9 @@ class SemanticAnalysis
                                                QualifiedType type);
     bool same_dependent_structure(EntityIndex e, EntityIndex f) const;
     bool structured_dependent_value(EntityIndex e);
-    bool
-    written_type_arguments(SyntaxElement id, OwnedArray<QualifiedType> &out,
-                           OwnedArray<EntityIndex> *template_names = nullptr);
+    bool written_type_arguments(
+        SyntaxElement id, OwnedArray<QualifiedType> &out,
+        Optional<OwnedArray<EntityIndex> &> template_names = {});
     AnalysisResult substituted_parameter_type(TemplateRef template_index,
                                               uint32_t position,
                                               const TemplateArgument *before,
@@ -9248,10 +9328,18 @@ class SemanticAnalysis
     /* [temp.arg.template]: the argument for template template-parameter
        parameter */
     AnalysisResult not_a_template_name(SyntaxRef at);
-    AnalysisResult template_template_argument(SyntaxRef at,
-                                              EntityIndex parameter,
-                                              SyntaxElement written,
-                                              TemplateArgument &out);
+    AnalysisResult
+    template_template_argument(SyntaxRef at, EntityIndex parameter,
+                               SyntaxElement written, TemplateArgument &out,
+                               TemplateRef outer, uint32_t position,
+                               const TemplateArgument *before);
+    /* [temp.arg.template]/3: the argument template's non-type parameters
+       accept the values of the template template-parameter's, whose types
+       the earlier arguments of outer substitute */
+    bool template_parameters_accept(const FunctionTemplate &wanted,
+                                    const FunctionTemplate &given,
+                                    TemplateRef outer, uint32_t position,
+                                    const TemplateArgument *before);
     /* [temp.arg]/4, [temp.param]/12: the arguments not given (set[i]
        false) from the parameters' default template-arguments */
     AnalysisResult
@@ -9383,15 +9471,15 @@ class SemanticAnalysis
            to it and was ignored */
         bool ignored_expansion = false;
     };
-    OrderingDeduction *ordering = nullptr;
+    Optional<OrderingDeduction &> ordering;
     static bool is_expansion_element(const TemplateArgument &a);
     class OrderingScope
     {
       public:
-        OrderingScope(OrderingDeduction *&at, OrderingDeduction &now)
+        OrderingScope(Optional<OrderingDeduction &> &at, OrderingDeduction &now)
             : slot(at), saved(at)
         {
-            slot = &now;
+            slot = now;
         }
         ~OrderingScope()
         {
@@ -9401,8 +9489,8 @@ class SemanticAnalysis
         OrderingScope &operator=(const OrderingScope &) = delete;
 
       private:
-        OrderingDeduction *&slot;
-        OrderingDeduction *saved;
+        Optional<OrderingDeduction &> &slot;
+        Optional<OrderingDeduction &> saved;
     };
     /* the specialization of function_templates[class_template - 1] whose
        pattern the arguments match (0: the primary), with its parameters'
@@ -9831,7 +9919,7 @@ class SemanticAnalysis
        initialized, the element of the pack each one expands (a clause that
        is no pack expansion's pattern: no_expansion), or null */
     static constexpr uint32_t no_expansion = 0xffffffffu;
-    const OwnedArray<uint32_t> *clause_packs = nullptr;
+    Optional<const OwnedArray<uint32_t> &> clause_packs;
     AnalysisResult clause_expression(const OwnedArray<SyntaxElement> &clauses,
                                      size_t i, ExpressionMeaning &e);
     bool bound_pack_is_dependent(EntityIndex e) const;
@@ -9867,9 +9955,9 @@ class SemanticAnalysis
        that an explicit instantiation named: a second is not judged */
     OwnedArray<uint32_t> specializations_instantiated;
     void want_definition(InstantiationRecord &x, uint32_t index);
-    AnalysisResult quiet_definition_failed(SyntaxRef at, uint32_t index,
-                                           AnalysisResult r,
-                                           const UnsupportedConstruct *cause);
+    AnalysisResult
+    quiet_definition_failed(SyntaxRef at, uint32_t index, AnalysisResult r,
+                            Optional<const UnsupportedConstruct &> cause);
     /* the instantiation record of the template's specialization for the
        arguments, plus one; 0 if there is none yet */
     uint32_t find_instantiation(EntityIndex t, const TemplateArgument *a,
@@ -9944,6 +10032,10 @@ class SemanticAnalysis
            defined when a member it may define is needed ([temp.inst]/2-4) */
         uint32_t member_definition = 0;
         uint32_t instantiation = 0;
+        /* the member definition follows the class's explicit instantiation
+           definition, which did not instantiate it ([temp.explicit]/12):
+           it waits for use */
+        bool after_explicit_instantiation = false;
         bool implicit = false;
         /* an inline function of namespace scope, defined (its whole
            function-definition analysed again) once used */
@@ -9993,8 +10085,16 @@ class SemanticAnalysis
     bool member_definition_wanted(const PostponedBody &b);
     int definition_parameter_count(SyntaxRef definition) const;
     TokenIndex member_definition_name(const TemplateMemberDefinition &o);
+    /* the member class X<T>::Y::Z names in specialization (X<T>'s):
+       the defined class of the identifiers after the first name, 0 when
+       one is missing or undefined */
+    EntityIndex nested_member_class(SyntaxRef qualifier,
+                                    EntityIndex specialization);
     EntityIndex member_definition_owner(const TemplateMemberDefinition &o,
                                         EntityIndex specialization);
+    bool member_definition_written(TokenIndex name, EntityIndex pattern);
+    EntityIndex sole_member_pattern(EntityIndex f, EntityIndex c,
+                                    TokenIndex name);
     uint32_t member_definition_lookup_id(const TemplateMemberDefinition &o,
                                          TokenIndex name);
     void define_waiting_members(EntityIndex scope, TokenIndex name,
@@ -10272,6 +10372,7 @@ class SemanticAnalysis
                     return e;
         return 0;
     }
+    bool type_argument_expected(TokenIndex t) const;
     /* whether the name held by entity held denotes a variable template */
     bool names_variable_template(EntityIndex held) const
     {
@@ -10824,8 +10925,7 @@ class SemanticAnalysis
     /* instantiate_class choosing the definition of a specialization */
     struct ClassMatching {
         TemplateRef class_template;
-        const TemplateArgument *arguments = nullptr;
-        uint32_t count = 0;
+        CheckedSpan<const TemplateArgument> arguments;
     };
     OwnedArray<ClassMatching> class_matchings;
     /* the concept-ids whose satisfaction is being decided
@@ -10836,7 +10936,7 @@ class SemanticAnalysis
        a placeholder) and marks its position here: the concept-id's atomic
        constraints that use that parameter are not satisfied, the others
        are checked (concept_id) */
-    OwnedArray<bool> *failed_arguments = nullptr;
+    Optional<OwnedArray<bool> &> failed_arguments;
     /* the parameters of concepts bound to such an argument, in scope */
     OwnedArray<EntityIndex> invalid_parameters;
     bool mentions_invalid_parameter(SyntaxElement e);
@@ -10847,11 +10947,10 @@ class SemanticAnalysis
     struct ClassMatchingScope {
         OwnedArray<ClassMatching> &list;
         ClassMatchingScope(OwnedArray<ClassMatching> &l, TemplateRef t,
-                           const TemplateArgument *a, uint32_t n)
+                           CheckedSpan<const TemplateArgument> a)
             : list(l)
         {
-            list.append(
-                ClassMatching{.class_template = t, .arguments = a, .count = n});
+            list.append(ClassMatching{.class_template = t, .arguments = a});
         }
         ~ClassMatchingScope()
         {
@@ -10932,7 +11031,12 @@ class SemanticAnalysis
     bool base_has_conversion_functions(EntityIndex c) const;
     bool converts_to_non_class(EntityIndex c, bool explicit_counts);
     bool converts_to_callable(EntityIndex c) const;
-    QualifiedType sole_surrogate_target(EntityIndex c);
+    /* [over.call.object]/2: the pointer to function type of the one
+       surrogate call function of object's class viable for count
+       arguments; empty when none is, or when several are or may be
+       (several set) */
+    QualifiedType viable_surrogate_target(const ExpressionMeaning &object,
+                                          size_t count, bool &several);
     bool
     class_operands_convert_to(const OwnedArray<ExpressionMeaning> &arguments,
                               QualifiedType to);
@@ -11123,12 +11227,17 @@ class SemanticAnalysis
     /* ... their tokens [first, end): what one of them may declare */
     struct UnparsedRange {
         TokenIndex first, end;
+        /* its syntax error was reported and nothing in it is unparsed */
+        bool erroneous = false;
     };
     OwnedArray<UnparsedRange> unparsed_declarations;
     /* whether a declaration not parsed may declare the name: it spells the
        identifier, or it may bring in names it does not spell (a using-directive
        or using-declaration, a namespace) */
     bool unparsed_may_declare(uint32_t name) const;
+    /* every declaration not parsed that may declare the name is in error
+       (UnparsedRange::erroneous), and one of them spells it */
+    bool unparsed_declarers_in_error(uint32_t name) const;
     /* a function definition or template-declaration was refused: an
        out-of-line definition among them may be any function's, so none is
        known to be undefined ([expr.const]/5.3) */
@@ -11187,6 +11296,13 @@ class SemanticAnalysis
     };
     bool function_set_at(TokenIndex at, FunctionSet &out) const;
     bool named_function_set(SyntaxElement e, FunctionSet &out) const;
+    /* [basic.lookup.argdep]/2: a template-id argument naming function
+       templates: the types whose associated entities it adds (each
+       template's function type, its type template arguments); at, the
+       template-name's token; false if it names none */
+    bool template_id_argument_types(SyntaxElement e,
+                                    OwnedArray<QualifiedType> &types,
+                                    TokenIndex &at, bool &one_specialization);
     /* ... that f names in the namespace or class c (entity 0: the global
        namespace) */
     bool global_function_set(SyntaxElement id, FunctionSet &out) const;
@@ -11288,6 +11404,9 @@ class SemanticAnalysis
     /* [basic.stc.dynamic.allocation]/1, [basic.stc.dynamic.deallocation]/1-3,
        [class.free]/1: the rules of the declaration n of the allocation or
        deallocation function f */
+    AnalysisResult invalid_allocation_function(EntityIndex f, SyntaxRef n,
+                                               const char *rule,
+                                               const char *subclause);
     AnalysisResult allocation_function_declaration(SyntaxRef n, EntityIndex f);
     /* the name of an allocation or deallocation function */
     uint32_t allocation_function_name(AllocationFunction kind) const;
@@ -11355,6 +11474,9 @@ class SemanticAnalysis
     /* a declaration analysis did not follow may declare an operator
        function (hold_names): what an operator means is not known */
     bool operators_held = false;
+    /* one of the declarations that hold operators is not in error (no rules
+       yet, or unparsed): a refusal for them follows no error */
+    bool operators_held_unknown = false;
     /* the declaration that held them first (operators_held_at is in it) */
     SyntaxRef operators_holder = 0;
     /* the last class definition was kept complete though a member
@@ -11364,10 +11486,10 @@ class SemanticAnalysis
        redeclares stays known */
     bool hold_ill_formed = false;
     /* the declaration declaration() analyses now, which a recoverable
-       error is recorded on (nullptr: none, or a specialization is
+       error is recorded on (none, or a specialization is
        analysed: its errors are the template's, judged where it is
        defined) */
-    AnalysedDeclaration *analysing = nullptr;
+    Optional<AnalysedDeclaration &> analysing;
     /* the first operator keyword of such a declaration (0: none), which a
        refused operator's detail names */
     TokenIndex operators_held_at = 0;
@@ -11504,7 +11626,7 @@ inline constexpr size_t enum_count<SemanticAnalysis::GnuMember> =
 /* [abi:class-types]: the layout of class c at its closing }, from its
    bases (class_bases) and non-static data members (class_members) in
    declaration order: each one's entity::offset (a bit-field's bit_offset
-   too), and the class's size, data_size and alignment.  nullptr, or the
+   too), and the class's size, data_size and alignment.  "", or the
    subclause whose rules a part of the layout needs that are not written
    yet: the class then has no layout, and stays incomplete */
 const char *itanium_class_layout(SemanticAnalysis &analysis, EntityIndex c);

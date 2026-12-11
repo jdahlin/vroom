@@ -34,14 +34,14 @@ int Preprocessor::stat_file(const char *path, port::FileStat *st) const
     OwnedBuffer storage;
     const char *real = files.on_disk(path, storage);
     if (options.probe)
-        options.probe(options.probe_context, real);
+        options.probe.value()(real);
     return port::path_stat(real, st);
 }
 
 void Preprocessor::note_dependency(const char *path, bool system)
 {
     if (options.dependency)
-        options.dependency(options.dependency_context, path, system);
+        options.dependency.value()(path, system);
 }
 
 /*
@@ -263,7 +263,7 @@ void Preprocessor::directive_include(const PreprocessingToken &name,
             once_files.append({.device = st.st_dev, .inode = st.st_ino});
         return;
     }
-    SourceFiles::Entry *file = files.open(path.data());
+    Optional<SourceFiles::Entry &> file = files.open(path.data());
     if (!file) {
         diagnostics.issue(DiagnosticId::ErrPpFileNotFound, at)
             .text(header.data() + 1, header.size() - 2);

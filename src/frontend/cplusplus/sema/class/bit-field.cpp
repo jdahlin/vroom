@@ -69,9 +69,13 @@ AnalysisResult SemanticAnalysis::member_bit_field(EntityIndex c,
     if (s.static_)
         return ill_formed(declaration, "a static member cannot be a bit-field",
                           "class.bit");
-    if (!s.has_type || s.typedef_ || s.static_ || s.extern_ || s.inline_ ||
-        s.constexpr_ || s.aligned ||
-        (s.gnu_flags.without(GnuFlag::DefaultVisibility)))
+    /* [class.bit]/1: a bit-field is a data member, which a typedef
+       declaration does not declare ([dcl.typedef]/1) */
+    if (s.typedef_)
+        return ill_formed(declaration, "a typedef member cannot be a bit-field",
+                          "class.bit");
+    if (!s.has_type || s.static_ || s.extern_ || s.inline_ || s.constexpr_ ||
+        s.aligned || (s.gnu_flags.without(GnuFlag::DefaultVisibility)))
         return not_supported_because(
             declaration, "class.bit",
             "a bit-field with no type or with a specifier such as static, "

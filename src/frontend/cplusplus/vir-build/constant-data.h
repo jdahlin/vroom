@@ -41,7 +41,7 @@ class ConstantData
     SemanticIndex temporary_of_member(SemanticIndex glvalue) const;
     bool member_pointer_value(SemanticIndex n, EntityIndex &member,
                               int64_t &adjustment,
-                              bool *variable = nullptr) const;
+                              Optional<bool &> variable = {}) const;
 
   private:
     const SemanticAnalysis &analysis;

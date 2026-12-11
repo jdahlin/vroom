@@ -354,6 +354,20 @@ AnalysisResult SemanticAnalysis::reference_binding(SyntaxRef at,
         m.node = expression_node(SemanticNode::Kind::Conversion, m,
                                  at.first_token(), m.node);
     }
+    /* [ext:gnu_vector_size] clang: "non-const reference cannot bind to
+       vector element", as to a bit-field */
+    if (m.category == ValueCategory::Lvalue && vector_element(m)) {
+        if (r.kind == Type::Kind::LvalueReference &&
+            (!r.operand.cv().has(cv_const) || r.operand.cv().has(cv_volatile)))
+            return ill_formed(at,
+                              "a non-const lvalue reference bound to a "
+                              "vector element",
+                              "ext.gnu");
+        /* (a const one to a temporary holding its value) */
+        m.category = ValueCategory::Prvalue;
+        m.node = expression_node(SemanticNode::Kind::Conversion, m,
+                                 at.first_token(), m.node);
+    }
     QualifiedType t1 = r.operand, t2 = m.type;
     const struct Type x = type_table[t1.unqualified()];
     const struct Type y = type_table[t2.unqualified()];
@@ -1046,10 +1060,22 @@ AnalysisResult SemanticAnalysis::class_initialization(SyntaxRef at,
     require_complete(m.type);
     const struct Type target = type_table[type.unqualified()];
     AnalysisResult r = AnalysisResult::WellFormed;
-    if (entity_table[target.entity].kind != Entity::Kind::ClassType)
+    if (entity_table[target.entity].kind != Entity::Kind::ClassType) {
+        /* ([temp.inst]/1: a specialization whose implicit instantiation
+           this declaration found ill-formed) */
+        InstantiationRef made = entity_table[target.entity].instantiation;
+        if (made && instantiations[made].class_ill_formed &&
+            instantiations[made].failed_in == current_declaration)
+            return ill_formed(at,
+                              "the class specialization initialized is "
+                              "ill-formed",
+                              "temp.inst");
         return not_supported_because(
             at, "dcl.init", "initialization of a class that was not analysed");
+    }
     bool same = m.type.unqualified() == type.unqualified();
+    /* (the class came from a conversion function, [dcl.init]/17.6.3) */
+    bool converted_by_function = false;
     bool related = false;
     if (type_table[m.type.unqualified()].kind == Type::Kind::ClassType &&
         !same) {
@@ -1124,9 +1150,9 @@ AnalysisResult SemanticAnalysis::class_initialization(SyntaxRef at,
                                       "the copy of a const result has no "
                                       "viable constructor",
                                       "class.copy.ctor");
-                if (yielded.cv().has(cv_volatile) ||
-                    entity_table[found.function].member_ref !=
-                        RefQualifier::None)
+                /* (a ref-qualifier chose the function: its result is
+                   copied as any other's) */
+                if (yielded.cv().has(cv_volatile))
                     return not_supported_because(
                         at, "over.match.copy",
                         "a conversion function in this copy-initialization");
@@ -1167,7 +1193,7 @@ AnalysisResult SemanticAnalysis::class_initialization(SyntaxRef at,
                 (const_glvalue || (returned != Type::Kind::LvalueReference &&
                                    returned != Type::Kind::RvalueReference)) &&
                 !has_user_constructor_template(target.entity)) {
-                bool only_nonconst_copies = false;
+                bool only_nonconst_copies = false, nonconst_copy = false;
                 for (EntityIndex f : constructors_of(target.entity)) {
                     /* (a default constructor copies nothing; X(...) takes
                        the result) */
@@ -1176,8 +1202,19 @@ AnalysisResult SemanticAnalysis::class_initialization(SyntaxRef at,
                     if (!signature.parameter_count && !signature.variadic)
                         continue;
                     only_nonconst_copies = false;
-                    if (!copy_or_move_constructor(target.entity, f))
+                    if (!copy_or_move_constructor(target.entity, f)) {
+                        /* [over.best.ics]/4: the temporary's copy is a
+                           second step that takes no user-defined
+                           conversion, so a constructor whose parameter is
+                           of an unrelated class or of no class type (B(C)
+                           beside B's operator C, CWG84) is not viable */
+                        if (signature.parameter_count &&
+                            !constructor_parameter_related(target.entity, f)) {
+                            only_nonconst_copies = true;
+                            continue;
+                        }
                         break;
+                    }
                     const struct Type &p =
                         type_table[type_table
                                        .parameters(entity_table[f]
@@ -1186,15 +1223,27 @@ AnalysisResult SemanticAnalysis::class_initialization(SyntaxRef at,
                     if (p.kind != Type::Kind::LvalueReference ||
                         p.operand.cv().has(cv_const))
                         break;
-                    only_nonconst_copies = true;
+                    only_nonconst_copies = nonconst_copy = true;
                 }
-                if (only_nonconst_copies)
+                if (only_nonconst_copies && nonconst_copy)
                     return ill_formed(at,
                                       "the copy of the conversion's result "
                                       "has no viable constructor",
                                       "class.copy.ctor");
             }
-            if (!temporary_copy_usable ||
+            /* (a glvalue result is copied by the constructor overload
+               resolution below, [dcl.init]/17.6.2) */
+            bool glvalue_result = returned == Type::Kind::LvalueReference ||
+                                  returned == Type::Kind::RvalueReference;
+            /* [over.match.copy]/1, [over.best.ics]/10: a converting
+               constructor and a conversion function that neither is
+               better than: the copy-initialization is ambiguous */
+            if (!direct && s.kind == ConversionSequence::Form::UserDefined &&
+                s.ambiguous)
+                return ill_formed(at,
+                                  "the conversion to the class is ambiguous",
+                                  "over.match.copy");
+            if ((!temporary_copy_usable && !glvalue_result) ||
                 s.kind != ConversionSequence::Form::UserDefined ||
                 s.ambiguous || s.function != found.function)
                 return not_supported_because(
@@ -1207,8 +1256,9 @@ AnalysisResult SemanticAnalysis::class_initialization(SyntaxRef at,
                result's T subobject initializes the object (APSIntPtr's
                operator const APSInt & for an APInt) */
             const struct Type &yielded = type_table[m.type.unqualified()];
+            /* (a prvalue of the derived class too: the copy constructor's
+               const T& binds its T subobject, [dcl.init]/17.6.3) */
             if (converted && m.type.unqualified() != type.unqualified() &&
-                m.category != ValueCategory::Prvalue &&
                 yielded.kind == Type::Kind::ClassType &&
                 derived_from(yielded.entity, target.entity)) {
                 VTRY(b, to_base(first_token(at), target.entity, m));
@@ -1226,6 +1276,9 @@ AnalysisResult SemanticAnalysis::class_initialization(SyntaxRef at,
                     at, "over.match.copy",
                     "a conversion function yielding a volatile glvalue");
             same = true;
+            /* /17.6.3: the call's result "is then used to direct-initialize"
+               the object: explicit constructors are candidates */
+            converted_by_function = true;
         } else if (cannot_tell) {
             return not_supported_because(
                 at, "over.match.copy",
@@ -1269,7 +1322,30 @@ AnalysisResult SemanticAnalysis::class_initialization(SyntaxRef at,
            whose result initializes the object (the copy elided) */
         OwnedArray<ExpressionMeaning> arguments;
         arguments.append(m);
-        return construct(at, type, arguments, {}, result, !direct);
+        bool through_temporary =
+            !direct && !same && !related &&
+            tokens.files.behavior.edition < StandardEdition::Cplusplus17;
+        if (!through_temporary)
+            return construct(at, type, arguments, {}, result,
+                             !direct && !converted_by_function);
+        VTRY(converted, construct(at, type, arguments, {}, result, true));
+        /* before C++17 ([dcl.init]/17.6.3 of C++14, /14 of C++03) the
+           converting constructor's result is a temporary that then
+           direct-initializes the object: that copy (the move one since
+           C++11) may be elided ([class.copy.elision]/1) but shall be
+           accessible and not deleted ([class.temporary]/1 of C++03: "all
+           the semantic restrictions must be respected"); clang's "calling a
+           private constructor" */
+        ExpressionMeaning temporary =
+            declval_meaning(QualifiedType::make(type.unqualified(), cv_none));
+        /* (moved from since C++11: an xvalue tells construct so) */
+        temporary.category = ValueCategory::Prvalue;
+        if (tokens.files.behavior.has(LanguageFeature::RvalueReferences))
+            temporary.category = ValueCategory::Xvalue;
+        OwnedArray<ExpressionMeaning> copied;
+        copied.append(temporary);
+        InitializedValue elided;
+        return construct(at, type, copied, {}, elided, false);
     }
     bool ambiguous = false;
     if (!same &&
@@ -1342,6 +1418,17 @@ AnalysisResult SemanticAnalysis::class_initialization(SyntaxRef at,
          (scalar_source && (!diagnostics.error_count || plain))) &&
         (type_table[m.type.unqualified()].kind != Type::Kind::ClassType ||
          !entity_table[target.entity].details().base_count))
+        return ill_formed(at,
+                          "the initialization is ill-formed if the "
+                          "conversion cannot be done",
+                          "dcl.init");
+    /* a class source that has no conversion function, to a class with
+       no constructor but the implicit ones and unrelated to it: no
+       conversion exists ([over.match.copy]/1, [class.conv]) */
+    if (!same && !related &&
+        type_table[m.type.unqualified()].kind == Type::Kind::ClassType &&
+        no_class_conversion(type_table[m.type.unqualified()].entity,
+                            target.entity))
         return ill_formed(at,
                           "the initialization is ill-formed if the "
                           "conversion cannot be done",
@@ -1466,10 +1553,10 @@ AnalysisResult SemanticAnalysis::list_initialization(SyntaxRef list,
         return not_supported_because(
             list, "temp.variadic",
             "a designated or scalar list with a pack expansion");
-    const OwnedArray<uint32_t> *saved = clause_packs;
-    clause_packs = nullptr;
+    Optional<const OwnedArray<uint32_t> &> saved = clause_packs;
+    clause_packs = none_value;
     if (expanded)
-        clause_packs = &packs;
+        clause_packs = packs;
     AnalysisResult r;
     /* (an rvalue reference to a union is not followed: the constant
        evaluator misses a read of its inactive member) */
@@ -4004,6 +4091,75 @@ AnalysisResult SemanticAnalysis::designator_elements(
                           "array bounds",
                           "dcl.init.aggr");
     return AnalysisResult::WellFormed;
+}
+
+/* whether no conversion function of class from and no constructor of class
+   to (beside its implicit ones, which take only to itself) can convert a
+   from to a to: both defined, from with no conversion function (templates
+   included), to with no user-declared constructor or constructor template,
+   neither a base of the other */
+bool SemanticAnalysis::no_class_conversion(EntityIndex from, EntityIndex to)
+{
+    require_complete(from);
+    require_complete(to);
+    const Entity &f = entity_table[from], &t = entity_table[to];
+    if (f.kind != Entity::Kind::ClassType ||
+        t.kind != Entity::Kind::ClassType || !f.details().size ||
+        !t.details().size || class_defined_with_errors(from) ||
+        class_defined_with_errors(to) || t.details().constructor_templates ||
+        t.details().constructor_template)
+        return false;
+    bool ambiguous = false;
+    if (base_step(from, to, ambiguous) || base_step(to, from, ambiguous))
+        return false;
+    /* (a closure type converts to a function pointer by a conversion
+       function not listed among its members) */
+    for (EntityIndex c : closure_entities)
+        if (c == from || c == to)
+            return false;
+    /* (two specializations of one class template taking a non-type or
+       template argument may be one specialization not yet told apart; a
+       pack's explicit arguments are not extended by deduction yet, so
+       the source's may be the one meant) */
+    TemplateRef template_from = class_template_of(from);
+    if (template_from && template_from == class_template_of(to)) {
+        const FunctionTemplate &ft = function_templates[template_from];
+        for (uint32_t i = 0; i < ft.parameter_count; i++)
+            if (!template_parameter_nodes[ft.first_parameter + i].is(
+                    SyntaxKind::TypeParameter) ||
+                template_parameter_is_pack(ft.first_parameter + i))
+                return false;
+    }
+    for (EntityIndex k : constructors_of(to))
+        if (!entity_table[k].implicit)
+            return false;
+    OwnedArray<EntityIndex> functions, templates;
+    return visible_conversion_functions(from, functions, templates) &&
+           functions.empty() && templates.empty();
+}
+
+/* whether constructor f of class c takes a c (or its base) in its first
+   parameter by a standard conversion: the parameter, or what it refers to,
+   is c or a base class of it */
+bool SemanticAnalysis::constructor_parameter_related(EntityIndex c,
+                                                     EntityIndex f)
+{
+    QualifiedType p =
+        type_table.parameters(entity_table[f].type.unqualified())[0];
+    const struct Type &pt = type_table[p.unqualified()];
+    if (pt.kind == Type::Kind::LvalueReference ||
+        pt.kind == Type::Kind::RvalueReference)
+        p = pt.operand;
+    const struct Type &named = type_table[p.unqualified()];
+    if (named.kind != Type::Kind::ClassType)
+        return named.kind == Type::Kind::Dependent ||
+               named.kind == Type::Kind::None;
+    if (named.entity == c)
+        return true;
+    bool ambiguous = false;
+    if (base_step(c, named.entity, ambiguous))
+        return true;
+    return ambiguous;
 }
 
 } // namespace cplusplus

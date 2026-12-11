@@ -302,7 +302,7 @@ bool itanium_symbol_name(const SemanticAnalysis &analysis,
     ItaniumMangler m(analysis, pp, out, variant);
     if (m.mangled_name(e))
         return true;
-    if (!m.refused) {
+    if (!m.refused[0]) {
         common::buffer_string_append(why, "a construct it has no rule for");
         return false;
     }

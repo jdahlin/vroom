@@ -861,13 +861,16 @@ SemanticAnalysis::static_member_call(SyntaxRef n, EntityIndex f,
     if (through)
         named_in = through;
     if (!accessible(f, named_in))
-        /* [class.access]/4: "access control is applied to the function
+    /* [class.access]/4: "access control is applied to the function
            selected by overload resolution" */
-        return ill_formed(n,
+    {
+        VTRY(denied,
+             access_error(n,
                           "a private or protected member's name can be used "
                           "only by members and friends of the class in which "
                           "it is declared",
-                          "class.access");
+                          "class.access"));
+    }
     if (object && object.value().category == ValueCategory::Prvalue &&
         entity_table[object_class].details().destructor)
         /* the temporary's destruction ([class.temporary]/4) */
@@ -894,7 +897,7 @@ SemanticAnalysis::static_member_call(SyntaxRef n, EntityIndex f,
    lambda's enclosing function's */
 bool SemanticAnalysis::has_this_object()
 {
-    if (LambdaContext *l = current_lambda()) {
+    if (Optional<LambdaContext &> l = current_lambda()) {
         if (!l->enclosing_this.unqualified())
             return false;
         if (l->default_capture != CaptureDefault::None)
@@ -928,13 +931,16 @@ SemanticAnalysis::bound_member_call(SyntaxRef n, EntityIndex f,
        (I::f, naming class I) is used on an object of the using class's
        type: the object's class is the one the access is checked for */
     if (!accessible(f, named_in) && !(through && accessible(f, object_class)))
-        /* [class.access]/4: "access control is applied to the function
+    /* [class.access]/4: "access control is applied to the function
            selected by overload resolution" */
-        return ill_formed(n,
+    {
+        VTRY(denied,
+             access_error(n,
                           "a private or protected member's name can be used "
                           "only by members and friends of the class in which "
                           "it is declared",
-                          "class.access");
+                          "class.access"));
+    }
     if (x.enclosing != object_class) {
         /* [class.access.base]/6: the object converts to the naming class;
            access to the member through it was checked above (a public

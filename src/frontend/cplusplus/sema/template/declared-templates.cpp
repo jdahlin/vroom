@@ -709,6 +709,10 @@ AnalysisResult SemanticAnalysis::template_template_record(SyntaxRef n,
     auto own = function_templates.size();
     EntityIndex inner_scope =
         entity_table.make(Entity::Kind::BlockScope, 0, scope);
+    /* (a template parameter scope: the class an elaborated-type-specifier
+       of an inner parameter declares is the enclosing namespace's,
+       [basic.scope.pdecl]/7.2) */
+    entity_table[inner_scope].template_scope = true;
     FunctionTemplate record;
     record.entity = e;
     record.name = e;
@@ -1764,12 +1768,13 @@ AnalysisResult SemanticAnalysis::template_type(SyntaxRef id, EntityIndex scope,
         entity_table[named].enclosing &&
         entity_table[entity_table[named].enclosing].kind ==
             Entity::Kind::ClassType &&
-        !accessible(named, scope))
-        return ill_formed_at_token(template_name.token(),
-                                   "a private or protected member's name can "
-                                   "be used only by members and friends of "
-                                   "the class in which it is declared",
-                                   "class.access");
+        !accessible(named, scope)) {
+        VTRY(denied, access_error(template_name.token(),
+                                  "a private or protected member's name can "
+                                  "be used only by members and friends of "
+                                  "the class in which it is declared",
+                                  "class.access"));
+    }
     if (!named && !qualified && is_builtin_common_type(name))
         return builtin_common_type(id, type);
     if (!named && !qualified && is_builtin_dedup_pack(name))
@@ -1927,8 +1932,8 @@ AnalysisResult SemanticAnalysis::template_id_arguments_scoped(
     SyntaxRef id, TemplateRef ct, OwnedArray<TemplateArgument> &arguments)
 {
     /* (taken by this template-id alone, not the ones in its arguments) */
-    OwnedArray<bool> *failed = failed_arguments;
-    failed_arguments = nullptr;
+    Optional<OwnedArray<bool> &> failed = failed_arguments;
+    failed_arguments = none_value;
     bool any_failed = false;
     /* [temp.param]/17: a template-id naming the argument of a template
        template-parameter that has defaults takes them */

@@ -44,7 +44,7 @@ bool Parser::names_compiler_builtin(uint32_t name)
     size_t length = 0;
     /* the identifier's number is the preprocessor's plus one */
     const char *spelling = tokens.pp.identifier_spelling(name - 1, &length);
-    if (cc::ast_builder_builtin_signature(spelling, length) != nullptr)
+    if (cc::ast_builder_builtin_signature(spelling, length))
         return true;
     return names_clang_builtin_function(spelling, length);
 }

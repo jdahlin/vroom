@@ -89,7 +89,7 @@ VPRIV int host_program_compile(const struct vccd::Request *r)
 #endif
 
 #if !defined(__APPLE__) && !defined(HOST_INTERPRETER)
-    vccd_request_message_write(
+    vccd::request_message_write(
         r, "%s: error: %s\n", "host programs are not supported on this system");
     return 1;
 #endif

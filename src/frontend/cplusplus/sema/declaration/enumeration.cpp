@@ -419,12 +419,13 @@ AnalysisResult SemanticAnalysis::member_access_allowed(TokenIndex t,
 {
     EntityIndex enclosing = entity_table[e].enclosing;
     if (enclosing && entity_table[enclosing].kind == Entity::Kind::ClassType &&
-        !accessible(e))
-        return ill_formed_at_token(t,
-                                   "a private or protected member's name can "
-                                   "be used only by members and friends of "
-                                   "the class in which it is declared",
-                                   "class.access");
+        !accessible(e)) {
+        VTRY(denied, access_error(t,
+                                  "a private or protected member's name can "
+                                  "be used only by members and friends of "
+                                  "the class in which it is declared",
+                                  "class.access"));
+    }
     return AnalysisResult::WellFormed;
 }
 

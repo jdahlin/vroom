@@ -132,14 +132,23 @@ bool SemanticAnalysis::covariant_override(TypeIndex base_function,
             b.variadic, b.non_throwing, b.function_cv,
             b.function_ref) != function)
         return false;
+    /* (the pointers themselves equally qualified: a* g() does not
+       override a* const g(), clang's "different qualifiers") */
+    if (b.operand.cv() != d.operand.cv())
+        return false;
     QualifiedType bc = br.operand, dc = dr.operand;
     if (dc.cv().without(bc.cv()))
         return false;
     const struct Type &bt = type_table[bc.unqualified()];
     const struct Type &dt = type_table[dc.unqualified()];
-    if (bt.kind != Type::Kind::ClassType || dt.kind != Type::Kind::ClassType ||
-        bt.entity == dt.entity)
+    if (bt.kind != Type::Kind::ClassType || dt.kind != Type::Kind::ClassType)
         return false;
+    /* [class.virtual]/8.2, /8.3: "the class in the return type of B::f is
+       the same class as the class in the return type of D::f", with the
+       same or less cv-qualification: no adjustment (CWG1250: complete or
+       not) */
+    if (bt.entity == dt.entity)
+        return true;
     /* (a class template's specialization still to instantiate is not
        analysed: its errors would be this declaration's) */
     if (!entity_table[dt.entity].details().size &&
@@ -185,7 +194,7 @@ AnalysisResult SemanticAnalysis::virtual_member(EntityIndex c, EntityIndex e,
     for (EntityIndex base_index : bases_of(x)) {
         EntityIndex b =
             type_table[entity_table[base_index].type.unqualified()].entity;
-        const DynamicClass *d = dynamic_of(b);
+        Optional<const DynamicClass &> d = dynamic_of(b);
         if (!d)
             continue;
         const VtableGroup &first = vtable_groups[d->first_group];
@@ -270,7 +279,7 @@ AnalysisResult SemanticAnalysis::virtual_member(EntityIndex c, EntityIndex e,
     }
     /* [expr.const]/5: a constexpr virtual function of a local class, whose
        calls and destructions constant evaluation does not diagnose yet */
-    if (local_class_rule(c) && entity_table[e].constexpr_)
+    if (is_local_class(c) && entity_table[e].constexpr_)
         return not_supported_because(
             declaration, "class.virtual",
             "a constexpr virtual function of a local class");
@@ -468,7 +477,7 @@ EntityIndex SemanticAnalysis::virtual_base_overrider(EntityIndex c,
     for (uint32_t i = first; i < first + entity_table[c].details().base_count;
          i++) {
         EntityIndex b = element_class(entity_table[class_bases[i]].type);
-        const DynamicClass *bd = dynamic_of(b);
+        Optional<const DynamicClass &> bd = dynamic_of(b);
         if (b == v || !bd)
             continue;
         for (const VtableGroup &h :
@@ -510,7 +519,7 @@ bool SemanticAnalysis::primary_base_choice(EntityIndex c,
 bool SemanticAnalysis::primary_chain_has(EntityIndex k, EntityIndex v) const
 {
     for (;;) {
-        const DynamicClass *d = dynamic_of(k);
+        Optional<const DynamicClass &> d = dynamic_of(k);
         if (!d || !d->primary_base)
             return false;
         EntityIndex b =
@@ -585,8 +594,8 @@ AnalysisResult SemanticAnalysis::dynamic_class_record(EntityIndex c,
                 continue;
             EntityIndex k =
                 type_table[entity_table[specifier].type.unqualified()].entity;
-            for (const DynamicClass *bd = dynamic_of(k); bd && bd->primary_base;
-                 bd = dynamic_of(k)) {
+            for (Optional<const DynamicClass &> bd = dynamic_of(k);
+                 bd && bd->primary_base; bd = dynamic_of(k)) {
                 EntityIndex next = type_table[entity_table[bd->primary_base]
                                                   .type.unqualified()]
                                        .entity;
@@ -653,8 +662,16 @@ AnalysisResult SemanticAnalysis::dynamic_class_record(EntityIndex c,
         /* C++03 has no deleted functions: [impl.clang] a virtual implicit
            destructor is defined with the class (its virtual table), whose
            definition is ill-formed, the class complete all the same */
-        if (own && entity_table[own].virtual_ && !instantiation_depth &&
+        if (own && entity_table[own].virtual_ &&
             !tokens.files.behavior.has(LanguageFeature::RvalueReferences)) {
+            /* (an instantiated class's: reported where its destructor is
+               first used, require_destructor_definition; nothing is
+               deleted) */
+            if (instantiation_depth) {
+                cxx03_ill_formed_destructors.append(c);
+                implicit_destructor_errors.append(c);
+                break;
+            }
             (void)recovered_error_at(n.first_token(),
                                      "the implicit destructor's definition "
                                      "is ill-formed: a subobject's destructor "
@@ -720,7 +737,7 @@ AnalysisResult SemanticAnalysis::dynamic_class_record(EntityIndex c,
     /* [abi:vtable-components]: the primary virtual table: the primary
        base's, then a slot per virtual function the class declares that
        overrides none of the primary base's functions */
-    const DynamicClass *pd = nullptr;
+    Optional<const DynamicClass &> pd;
     if (primary) {
         EntityIndex b =
             type_table[entity_table[primary].type.unqualified()].entity;
@@ -798,10 +815,10 @@ AnalysisResult SemanticAnalysis::dynamic_class_record(EntityIndex c,
        its virtual bases (each virtual base's are the class's own, after
        the others) */
     auto secondary = [&](EntityIndex base, EntityIndex virtual_class,
-                         const DynamicClass *bd, uint32_t from) {
-        for (uint32_t g = from; g < bd->group_count; g++) {
+                         const DynamicClass &bd, uint32_t from) {
+        for (uint32_t g = from; g < bd.group_count; g++) {
             /* a copy: vtable_groups grows below */
-            const VtableGroup bg = vtable_groups[bd->first_group + g];
+            const VtableGroup bg = vtable_groups[bd.first_group + g];
             if (bg.in_virtual_base)
                 continue;
             VtableGroup group;
@@ -850,22 +867,22 @@ AnalysisResult SemanticAnalysis::dynamic_class_record(EntityIndex c,
         }
     };
     if (pd)
-        secondary(primary, {}, pd, 1);
+        secondary(primary, {}, *pd, 1);
     for (EntityIndex base : bases_of(x)) {
         if (base == primary || entity_table[base].virtual_base)
             continue;
-        const DynamicClass *bd = dynamic_of(
+        Optional<const DynamicClass &> bd = dynamic_of(
             type_table[entity_table[base].type.unqualified()].entity);
         if (bd)
-            secondary(base, {}, bd, 0);
+            secondary(base, {}, *bd, 0);
     }
     /* [abi:vtable-construction] category 3: then a virtual table for each
        dynamic virtual base, in inheritance graph order */
     for (EntityIndex v : virtual_order) {
-        const DynamicClass *vd = dynamic_of(v);
+        Optional<const DynamicClass &> vd = dynamic_of(v);
         /* the primary virtual base's table is the class's own */
         if (vd && !allocated_with_primary(v) && !primary_of_nonvirtual_base(v))
-            secondary(virtual_base_of(c, v), v, vd, 0);
+            secondary(virtual_base_of(c, v), v, *vd, 0);
     }
     d.group_count = vtable_groups.size() - d.first_group;
     /* [class.virtual]/2: "In a derived class, if a virtual member function
@@ -950,6 +967,8 @@ AnalysisResult SemanticAnalysis::dynamic_class_record(EntityIndex c,
             !tokens.files.behavior.has(LanguageFeature::RvalueReferences) &&
             unsupported.size() == unsupported_before) {
             record_recovered_error();
+            if (entity_table[destructor].implicit)
+                implicit_destructor_errors.append(c);
             d.deallocation = {};
             d.deallocation_sized = false;
             dr = AnalysisResult::WellFormed;
@@ -976,7 +995,7 @@ AnalysisResult SemanticAnalysis::dynamic_class_record(EntityIndex c,
        overriders too, in declaration order.  A local class has none: its
        members are defined in it or nowhere ([class.local]), and its
        virtual table and type information are this translation unit's */
-    bool local = local_class_rule(c) != nullptr;
+    bool local = is_local_class(c);
     for (const DeclaredVirtual &v : declared_virtuals)
         if (v.c == c && !local && !d.key_function && !entity_table[v.f].pure &&
             !entity_table[v.f].inline_)
@@ -1038,7 +1057,7 @@ AnalysisResult SemanticAnalysis::dynamic_class_record(EntityIndex c,
  */
 void SemanticAnalysis::dynamic_class_offsets(EntityIndex c)
 {
-    const DynamicClass *d = dynamic_of(c);
+    Optional<const DynamicClass &> d = dynamic_of(c);
     if (!d)
         return;
     for (uint32_t g = d->first_group; g < d->first_group + d->group_count;
@@ -1061,7 +1080,7 @@ bool SemanticAnalysis::abstract_class(QualifiedType t) const
     EntityIndex k = element_class(t);
     if (!k)
         return false;
-    const DynamicClass *d = dynamic_of(k);
+    Optional<const DynamicClass &> d = dynamic_of(k);
     return d && d->abstract;
 }
 

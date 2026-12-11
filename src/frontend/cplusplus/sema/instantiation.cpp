@@ -95,8 +95,8 @@ AnalysisResult SemanticAnalysis::instantiate(SyntaxRef at,
            specialization */
         TokenIndex saved_horizon = lookup_horizon;
         lookup_horizon = horizon_of(ft.declaration);
-        AnalysedDeclaration *saved_analysing = analysing;
-        analysing = nullptr;
+        Optional<AnalysedDeclaration &> saved_analysing = analysing;
+        analysing = none_value;
         /* (a pack expansion's pattern that names the template: its own
            packs are not the pattern's) */
         bool saved_expanding = expanding;
@@ -307,6 +307,12 @@ AnalysisResult SemanticAnalysis::instantiate(SyntaxRef at,
             instantiations.at_index(index).enable_if_failed = enable_if_failed;
             return r;
         }
+        /* [temp.explicit]/1: an explicit instantiation whose
+           specialization's declaration is ill-formed is, with the error
+           reported (a call's deduction fails instead, below) */
+        if (r == AnalysisResult::IllFormed && explicitly_instantiating &&
+            !diagnostics.suppressed)
+            return r;
         if (r != AnalysisResult::WellFormed)
         /* (an argument that makes the declaration ill-formed is a
            deduction failure, [temp.deduct]/8: no candidate) */
@@ -460,10 +466,9 @@ void SemanticAnalysis::use_ill_formed(SyntaxRef d)
  * use found later instantiates it again, with its diagnostics; the result
  * goes back to the quiet body, which fails with it.
  */
-AnalysisResult
-SemanticAnalysis::quiet_definition_failed(SyntaxRef at, uint32_t index,
-                                          AnalysisResult r,
-                                          const UnsupportedConstruct *cause)
+AnalysisResult SemanticAnalysis::quiet_definition_failed(
+    SyntaxRef at, uint32_t index, AnalysisResult r,
+    Optional<const UnsupportedConstruct &> cause)
 {
     InstantiationRecord &x = instantiations.at_index(index);
     x.defined = false;
@@ -654,9 +659,9 @@ AnalysisResult SemanticAnalysis::instantiate_definition(SyntaxRef at,
         if (refused)
             cause = unsupported[unsupported_before];
         unsupported.resize(unsupported_before);
-        const UnsupportedConstruct *why = nullptr;
+        Optional<const UnsupportedConstruct &> why;
         if (refused)
-            why = &cause;
+            why = cause;
         return quiet_definition_failed(at, index, r, why);
     }
     /* (one analysed where a substitution is tried is not diagnosed here) */
@@ -755,14 +760,14 @@ void SemanticAnalysis::charge_requester(SyntaxRef requester,
 void SemanticAnalysis::lambda_error_in_enclosing(SyntaxRef lambda)
 {
     TokenIndex at = lambda.first_token();
-    AnalysedDeclaration *innermost = nullptr;
+    Optional<AnalysedDeclaration &> innermost;
     for (AnalysedDeclaration &d : declarations) {
         if (!d.node || at < d.node.first_token() || at >= d.node.end_token())
             continue;
         if (!innermost ||
             d.node.end_token() - d.node.first_token() <
                 innermost->node.end_token() - innermost->node.first_token())
-            innermost = &d;
+            innermost = d;
     }
     /* (being analysed: judged at its end, as a recovered error) */
     if (analysing && (!innermost || analysing == innermost)) {
@@ -783,7 +788,7 @@ AnalysisResult SemanticAnalysis::specialization_matching_in_progress(
     uint32_t count)
 {
     for (const ClassMatching &m : class_matchings) {
-        if (m.class_template != class_template || m.count != count)
+        if (m.class_template != class_template || m.arguments.size() != count)
             continue;
         bool same = true;
         for (uint32_t i = 0; i < count && same; i++)
@@ -939,7 +944,7 @@ AnalysisResult SemanticAnalysis::instantiate_class(
     VTRY(matching, specialization_matching_in_progress(at, class_template,
                                                        arguments, count));
     ClassMatchingScope matching_scope(class_matchings, class_template,
-                                      arguments, count);
+                                      {arguments, count});
     InstantiationRecord record;
     record.template_entity = ft.entity;
     /* [temp.class.spec.match]: the definition instantiated, the
@@ -1022,7 +1027,7 @@ AnalysisResult SemanticAnalysis::rematch_class_pattern(SyntaxRef at,
     VTRY(matching, specialization_matching_in_progress(
                        at, class_template, arguments.data(), count));
     ClassMatchingScope matching_scope(class_matchings, class_template,
-                                      arguments.data(), count);
+                                      {arguments.data(), count});
     VTRY(matched, matching_specialization(at, class_template, arguments.data(),
                                           count, pattern, deduced));
     instantiations.at_index(index).unmatched = false;
@@ -1573,6 +1578,9 @@ AnalysisResult SemanticAnalysis::defer_or_define_member(uint32_t m,
     b.c = instantiations.at_index(index).specialization;
     b.member_definition = m + 1;
     b.instantiation = index;
+    b.after_explicit_instantiation =
+        entity_table[b.c].details().explicitly_instantiated ==
+        EntityDetails::InstantiationKind::Definition;
     postponed_bodies.append(b);
     return AnalysisResult::WellFormed;
 }
@@ -1870,8 +1878,12 @@ bool SemanticAnalysis::member_definition_wanted(const PostponedBody &b)
        a pure virtual destructor every derived destructor calls,
        [class.dtor]/12; an explicit instantiation of the class defines its
        members, /10) */
+    /* (one defined after the explicit instantiation definition is not
+       instantiated by it, [temp.explicit]/12) */
+    bool explicit_definition = !b.after_explicit_instantiation;
     if (entity_table[scope].details().explicitly_instantiated ==
-        EntityDetails::InstantiationKind::Definition)
+            EntityDetails::InstantiationKind::Definition &&
+        explicit_definition)
         return true;
     /* [temp.explicit]/11: an explicit instantiation declaration names a
        class whose vtable another unit emits: its virtual functions are not
@@ -1883,13 +1895,15 @@ bool SemanticAnalysis::member_definition_wanted(const PostponedBody &b)
         if (EntityIndex d = entity_table[scope].details().destructor)
             if (entity_table[d].member_definition_needed ||
                 (entity_table[d].virtual_ && !vtable_elsewhere) ||
-                explicitly_instantiated(d) ==
-                    EntityDetails::InstantiationKind::Definition)
+                (explicit_definition &&
+                 explicitly_instantiated(d) ==
+                     EntityDetails::InstantiationKind::Definition))
                 return true;
         for (EntityIndex constructor : constructors_of(scope))
             if (entity_table[constructor].member_definition_needed ||
-                explicitly_instantiated(constructor) ==
-                    EntityDetails::InstantiationKind::Definition)
+                (explicit_definition &&
+                 explicitly_instantiated(constructor) ==
+                     EntityDetails::InstantiationKind::Definition))
                 return true;
         return false;
     }
@@ -1914,8 +1928,9 @@ bool SemanticAnalysis::member_definition_wanted(const PostponedBody &b)
         if (entity_table[overload].member_definition_needed ||
             (entity_table[overload].virtual_ && !entity_table[overload].pure &&
              !vtable_elsewhere) ||
-            explicitly_instantiated(overload) ==
-                EntityDetails::InstantiationKind::Definition)
+            (explicit_definition &&
+             explicitly_instantiated(overload) ==
+                 EntityDetails::InstantiationKind::Definition))
             return true;
     }
     return false;
@@ -2011,7 +2026,7 @@ bool SemanticAnalysis::static_member_destructor_needed(QualifiedType type)
    Whether it became needed */
 bool SemanticAnalysis::deleting_destructor_needs(EntityIndex c)
 {
-    const DynamicClass *d = dynamic_of(c);
+    Optional<const DynamicClass &> d = dynamic_of(c);
     if (!d || !d->deallocation ||
         entity_table[d->deallocation].member_definition_needed ||
         !virtual_table_needed(c))
@@ -2188,8 +2203,9 @@ void SemanticAnalysis::instantiate_pending(bool at_end)
                 if (b.function) {
                     if (!entity_table[b.function].member_definition_needed &&
                         !forced &&
-                        explicitly_instantiated(b.function) !=
-                            EntityDetails::InstantiationKind::Definition)
+                        (b.after_explicit_instantiation ||
+                         explicitly_instantiated(b.function) !=
+                             EntityDetails::InstantiationKind::Definition))
                         continue;
                 } else if (!forced && !member_definition_wanted(b)) {
                     continue;

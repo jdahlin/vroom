@@ -183,7 +183,7 @@ cc::AstQualifiedType CLowering::structor_type(EntityIndex e, TokenIndex at)
 uint32_t CLowering::vtable_pointer_stores(const SemanticNode &n)
 {
     EntityIndex k = n.entity_b();
-    const DynamicClass *d = analysis.dynamic_of(k);
+    Optional<const DynamicClass &> d = analysis.dynamic_of(k);
     cc::AstQualifiedType vp = pointer_to(void_type);
     cc::AstQualifiedType vpp = pointer_to(vp);
     cc::AstQualifiedType vppp = pointer_to(vpp);
@@ -369,7 +369,7 @@ uint32_t CLowering::thunk(EntityIndex f, int64_t adjustment, TokenIndex at,
 bool CLowering::thunk_definitions(EntityIndex f, TokenIndex at)
 {
     const Entity &x = analysis.entity_table[f];
-    const DynamicClass *d = analysis.dynamic_of(x.enclosing);
+    Optional<const DynamicClass &> d = analysis.dynamic_of(x.enclosing);
     if (!d)
         return true;
     for (uint32_t g = 0; g < d->group_count; g++) {
@@ -429,7 +429,7 @@ bool CLowering::thunk_body(const ThunkRecord &r, TokenIndex at)
         if (!callee)
             return false;
         cc::ast_builder_symbol_flags_add(c, callee, cc::AstSymbolFlagUsed);
-        cc::ast_builder_symbol_body(c, r.symbol, block(nullptr, 0));
+        cc::ast_builder_symbol_body(c, r.symbol, block());
         cc::ast_builder_symbol_flags_add(c, r.symbol, cc::AstSymbolFlagDefined);
         return direct_function(
             f, r.symbol, at, 0,
@@ -542,7 +542,7 @@ bool CLowering::deleting_destructor(EntityIndex e, TokenIndex at, bool define)
     if (!define)
         return true;
     EntityIndex k = x.enclosing;
-    const DynamicClass *d = analysis.dynamic_of(k);
+    Optional<const DynamicClass &> d = analysis.dynamic_of(k);
     if (!d || !d->deallocation) {
         fail("a deleting destructor without a deallocation function", at);
         return false;
@@ -556,7 +556,7 @@ bool CLowering::deleting_destructor(EntityIndex e, TokenIndex at, bool define)
             return false;
         cc::ast_builder_symbol_flags_add(c, freeing, cc::AstSymbolFlagUsed);
         cc::ast_builder_symbol_flags_add(c, destroying, cc::AstSymbolFlagUsed);
-        cc::ast_builder_symbol_body(c, s, block(nullptr, 0));
+        cc::ast_builder_symbol_body(c, s, block());
         cc::ast_builder_symbol_flags_add(c, s, cc::AstSymbolFlagDefined);
         return direct_function(
             e, s, at, 0,
@@ -682,7 +682,7 @@ bool CLowering::complete_variant(EntityIndex e)
         if (!table || !base)
             return false;
         cc::ast_builder_symbol_flags_add(c, base, cc::AstSymbolFlagUsed);
-        cc::ast_builder_symbol_body(c, complete, block(nullptr, 0));
+        cc::ast_builder_symbol_body(c, complete, block());
         cc::ast_builder_symbol_flags_add(c, complete, cc::AstSymbolFlagDefined);
         return direct_function(e, complete, body.at, 3);
     }
@@ -719,7 +719,7 @@ bool CLowering::complete_variant(EntityIndex e)
     structor_variant = 0;
     structor_class = 0;
     structor_this = 0;
-    if (failure.what)
+    if (*failure.what)
         return false;
     uint32_t block_node = block(statements.data(), 2);
     struct cc::Node &b = cc::ast_builder_ast(c)->nodes[block_node];

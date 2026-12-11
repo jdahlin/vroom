@@ -120,6 +120,85 @@ AnalysisResult SemanticAnalysis::class_template_definition(SyntaxRef n,
                         "a member function template shall not be virtual",
                         "temp.mem");
         }
+    /* [namespace.udecl]/3: a member using-declaration's
+       nested-name-specifier names a base class, never a namespace: an
+       error of the definition, the namespace being found whatever the
+       arguments (the leading name no template parameter, member of the
+       class or of a base whose members are known) */
+    if (specifier.is(SyntaxKind::ClassSpecifier)) {
+        SyntaxRef parameter_list = first_element(n.elements());
+        SyntaxRef base_clause;
+        for (SyntaxElement c : first_element(specifier.elements()).elements())
+            if (c.is(SyntaxKind::BaseClause))
+                base_clause = c;
+        auto mentioned = [&](SyntaxRef where, uint32_t identifier) {
+            for (TokenIndex t = where.first_token(); t < where.end_token(); t++)
+                if (tokens[t].kind == TokenKind::Identifier &&
+                    tokens.identifier(t) == identifier)
+                    return true;
+            return false;
+        };
+        /* every base a class whose members are known: none declares the
+           name */
+        auto bases_lack = [&](uint32_t identifier) {
+            if (!base_clause)
+                return true;
+            for (TokenIndex t = base_clause.first_token();
+                 t < base_clause.end_token(); t++) {
+                if (tokens[t].kind != TokenKind::Identifier)
+                    continue;
+                if (mentioned(parameter_list, tokens.identifier(t)))
+                    return false;
+                LookupResult b = lookup_unqualified(tokens.identifier(t),
+                                                    LookupFilter::Types);
+                if (b.unknown || b.ambiguous || !b.entity ||
+                    entity_table[b.entity].kind != Entity::Kind::ClassType ||
+                    !entity_table[b.entity].defined)
+                    return false;
+                LookupResult in =
+                    lookup_qualified(b.entity, identifier, LookupFilter::Any);
+                if (in.entity || in.unknown || in.ambiguous)
+                    return false;
+            }
+            return true;
+        };
+        for (auto member :
+             specifier.class_specifier().member_specification().elements()) {
+            if (!member.is(SyntaxKind::UsingDeclaration))
+                continue;
+            SyntaxRef u = member;
+            TokenIndex t = u.first_token();
+            if (tokens[t].kind == TokenKind::Keyword)
+                t = t + 1;
+            if (tokens[t].kind != TokenKind::Identifier ||
+                !SyntaxElement::from_token(t + 1).is(
+                    PreprocessingOpOrPunc::ColonColon))
+                continue;
+            uint32_t leading = tokens.identifier(t);
+            if (mentioned(parameter_list, leading))
+                continue;
+            bool member_named = false;
+            for (TokenIndex k = specifier.first_token();
+                 k < specifier.end_token(); k++)
+                if (tokens[k].kind == TokenKind::Identifier &&
+                    tokens.identifier(k) == leading &&
+                    !SyntaxElement::from_token(k + 1).is(
+                        PreprocessingOpOrPunc::ColonColon))
+                    member_named = true;
+            if (member_named || !bases_lack(leading))
+                continue;
+            LookupResult found =
+                lookup_unqualified(leading, LookupFilter::Scopes);
+            if (found.entity && !found.unknown && !found.ambiguous &&
+                is_namespace(found.entity))
+                return ill_formed_at_token(
+                    t,
+                    "in a using-declaration used as a member-declaration, "
+                    "each using-declarator shall have a nested-name-specifier "
+                    "naming a base class of the class being defined",
+                    "namespace.udecl");
+        }
+    }
     /* [diff.cpp14.except]/1: a dynamic-exception-specification of a member
        is an error of the template's definition (clang diagnoses it
        there), whatever the arguments; the members are analysed per
@@ -141,6 +220,9 @@ AnalysisResult SemanticAnalysis::class_template_definition(SyntaxRef n,
        parameter, checked here */
     class_template_definition_checks(n, specifier, name, outer, first,
                                      parameters.size());
+    if (specifier.is(SyntaxKind::ClassSpecifier))
+        template_member_elaborated_classes(specifier, outer, first,
+                                           parameters.size());
     /* the definition of a class template declared before
        (class_template_declaration): its record, defined now */
     /* [enum.udecl]/1: "The elaborated-enum-specifier shall not name a
@@ -493,6 +575,113 @@ SemanticAnalysis::class_template_declaration(SyntaxRef n, SyntaxRef elaborated)
                   record.entity);
     hold_template_name(record, name, outer);
     return AnalysisResult::WellFormed;
+}
+
+/*
+ * [basic.scope.pdecl]/7.2: an elaborated-type-specifier class-key
+ * identifier in a member's declaration (not a friend's) declares the
+ * identifier as a class-name "in the smallest namespace or block scope
+ * that contains the declaration", where lookup finds no type of the name
+ * ([basic.lookup.elab]/2).  The members of a class template are analysed
+ * per specialization, but the class is declared by the template's
+ * definition [impl.clang]: the members' parameter-declaration-clauses
+ * and decl-specifier-seqs are read for it here.
+ */
+void SemanticAnalysis::template_member_elaborated_classes(
+    SyntaxRef specifier, EntityIndex outer, uint32_t first,
+    size_t parameter_count)
+{
+    EntityIndex around = outer;
+    while (around && !is_namespace(around))
+        around = entity_table[around].enclosing;
+    if (!is_namespace(around))
+        return;
+    auto members = specifier.class_specifier().member_specification();
+    /* the class-head: the template's own name (its injected-class-name,
+       [temp.local]/1, is not registered yet), and no base clause, whose
+       non-dependent bases' member classes lookup would find
+       ([class.member.lookup]) */
+    uint32_t template_name = 0;
+    for (TokenIndex t = specifier.first_token(); t < members.first_token();
+         t++) {
+        if (is_operator(tokens[t], PreprocessingOpOrPunc::Colon))
+            return;
+        if (!template_name && tokens[t].kind == TokenKind::Identifier)
+            template_name = tokens.identifier(t);
+    }
+    /* the names the template itself declares as member classes, which
+       [basic.lookup.elab] finds first */
+    OwnedArray<uint32_t> own;
+    for (auto member : members.elements()) {
+        /* class-key identifier followed by ;, {, : or an identifier
+           (final: a member class declared or defined; a member of that
+           type is taken as one too) */
+        TokenIndex t = member.first_token();
+        StandardKeyword key = syntax_parser.keyword_of(tokens[t]);
+        if ((key != StandardKeyword::Class && key != StandardKeyword::Struct &&
+             key != StandardKeyword::Union) ||
+            t + 2 >= member.end_token() ||
+            tokens[t + 1].kind != TokenKind::Identifier)
+            continue;
+        const Token &after = tokens[t + 2];
+        if (after.kind == TokenKind::Identifier ||
+            is_operator(tokens[t + 2], PreprocessingOpOrPunc::Semicolon) ||
+            is_operator(tokens[t + 2], PreprocessingOpOrPunc::LeftBrace) ||
+            is_operator(tokens[t + 2], PreprocessingOpOrPunc::Colon))
+            own.append(tokens.identifier(t + 1));
+    }
+    OwnedArray<SyntaxElement> work;
+    for (auto member : members.elements()) {
+        if (member.is_token())
+            continue;
+        bool friend_ = false;
+        for (TokenIndex t = member.first_token(); t < member.end_token(); t++)
+            if (syntax_parser.keyword_of(tokens[t]) == StandardKeyword::Friend)
+                friend_ = true;
+        if (!friend_)
+            work.append(member);
+    }
+    /* the elaborated-type-specifiers outside bodies, initializers and
+       nested classes */
+    while (!work.empty()) {
+        SyntaxElement x = work.back();
+        work.resize(work.size() - 1);
+        if (x.is(SyntaxKind::FunctionBody, SyntaxKind::FunctionTryBlock,
+                 SyntaxKind::ClassSpecifier, SyntaxKind::Initializer,
+                 SyntaxKind::BraceOrEqualInitializer,
+                 SyntaxKind::TemplateArgumentList))
+            continue;
+        if (x.is(SyntaxKind::ElaboratedTypeSpecifier)) {
+            if (x.size() != 2 || !last_element(x.elements()).is_identifier())
+                continue;
+            StandardKeyword key =
+                syntax_parser.keyword_of(tokens[x.first_token()]);
+            if (key != StandardKeyword::Class &&
+                key != StandardKeyword::Struct && key != StandardKeyword::Union)
+                continue;
+            uint32_t name =
+                tokens.identifier(last_element(x.elements()).token());
+            bool skip = name == template_name;
+            for (uint32_t o : own)
+                if (o == name)
+                    skip = true;
+            for (auto &parameter :
+                 template_parameter_entities.run(first, parameter_count))
+                if (entity_table[parameter].name == name)
+                    skip = true;
+            if (skip)
+                continue;
+            ScopedValue<EntityIndex> at(current_scope, outer);
+            LookupResult found = lookup_unqualified(name, LookupFilter::Types);
+            if (found.entity || found.unknown || found.ambiguous)
+                continue;
+            declare_class(around, name, key == StandardKeyword::Union);
+            continue;
+        }
+        for (SyntaxElement c : x.elements())
+            if (!c.is_token())
+                work.append(c);
+    }
 }
 
 } // namespace cplusplus

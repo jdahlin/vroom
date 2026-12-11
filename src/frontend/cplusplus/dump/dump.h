@@ -109,8 +109,9 @@ struct DumpRequest {
        (bench/cxx-sema.py asks for all of its outputs in one run) */
     bool sections = false;
     /* -fcxx-dump-names=NAME[,NAME...]: bindings writes only the tokens
-       spelled as one of them (vpp --rename-symbol asks for two) */
-    const char *names = nullptr;
+       spelled as one of them (vpp --rename-symbol asks for two); "":
+       every token */
+    const char *names = "";
 
     bool has(DumpOutput d) const
     {
@@ -163,9 +164,9 @@ void dump_analysis(const DumpRequest &r, const SemanticAnalysis &analysis,
 
 /* a token as clang -cc1 -dump-raw-tokens / -dump-tokens prints it */
 void dump_token(common::Buffer *out, const char *name, const char *spelling,
-                size_t n, SourcePosition p, const SourceFiles *files,
+                size_t n, SourcePosition p, Optional<const SourceFiles &> files,
                 const PreprocessingToken &pp, bool raw,
-                const unsigned char *physical);
+                CheckedSpan<const unsigned char> physical);
 
 } // namespace cplusplus
 

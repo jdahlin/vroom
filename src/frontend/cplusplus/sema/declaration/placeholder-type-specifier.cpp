@@ -942,7 +942,7 @@ bool SemanticAnalysis::deduce_member_body_now(EntityIndex e)
             SyntaxRef body = (*defining_bodies)[i];
             if (!body || !declared_by(e, body))
                 continue;
-            (*defining_bodies)[i] = nullptr;
+            (*defining_bodies)[i] = {};
             ScopedValue declaration(current_declaration);
             FunctionContext outer_function = std::move(function_state);
             function_state = FunctionContext();

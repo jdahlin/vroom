@@ -326,9 +326,8 @@ header_cache_entry_publish(pp::Context *p, const pp::HeaderCacheLevel *L,
         }
         if (t->flags &
             pp::PpHeaderCacheTouchOwn) /* (a child's last write is in the child) */
-            dl[ndl++] =
-                VCC_LITERAL(pp::HeaderCacheRead, t->id, 0,
-                            pp::macro_table_get(p, t->id) & ~(uintptr_t)1);
+            dl[ndl++] = VCC_LITERAL(pp::HeaderCacheRead, t->id, 0,
+                                    pp::macro_table_get(p, t->id).enabled());
     }
     std::atomic_fetch_add_explicit(&pp::header_cache_statistics.nru, nru,
                                    std::memory_order_relaxed);

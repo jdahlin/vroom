@@ -50,9 +50,13 @@ AnalysisResult SemanticAnalysis::clang_ext_vector_count(SyntaxRef at,
             "an ext_vector_type length that is not an integral constant");
     common::Int128 n =
         integer_value(tokens.files.behavior, fundamental_of(m.type), m.value);
-    if (n < 1 || n > 4096)
+    if (n < 1)
         return ill_formed(at, "a vector's element count shall be positive",
                           "ext.clang");
+    /* (clang takes counts up to about 2^32) */
+    if (n > 0xffffffff)
+        return not_supported_because(at, "ext.clang",
+                                     "an ext_vector_type count above 2^32");
     g.ext_vector.count = static_cast<uint64_t>(n);
     return AnalysisResult::WellFormed;
 }

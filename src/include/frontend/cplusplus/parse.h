@@ -477,7 +477,7 @@ class DeclaredNames
     bool declares_here(uint32_t name) const
     {
         bool concrete = false;
-        return find(declaring_scope(), name, 0, concrete);
+        return find(declaring_scope(), name, 0, concrete).has_value();
     }
     /* [basic.lookup.classref]/1, [temp.names]/4: whether some class
        declares a member template of the name (a function template, a
@@ -721,11 +721,12 @@ class DeclaredNames
        bit 2 = member class or alias template, bit 3 = member function or
        variable template */
     OwnedArray<uint8_t> member_template_names;
-    const Declaration *find(ScopeIndex in, uint32_t name, unsigned depth = 0,
-                            Optional<bool &> concrete = {}) const;
-    const Declaration *find_uncached(ScopeIndex in, uint32_t name,
-                                     unsigned depth,
-                                     Optional<bool &> concrete) const;
+    Optional<const Declaration &> find(ScopeIndex in, uint32_t name,
+                                       unsigned depth = 0,
+                                       Optional<bool &> concrete = {}) const;
+    Optional<const Declaration &>
+    find_uncached(ScopeIndex in, uint32_t name, unsigned depth,
+                  Optional<bool &> concrete) const;
     /* find's memo of one lookup: per region, the depth at which a search
        of it found nothing (stamped with missed_lookup).  Using-directives
        can form cycles and diamonds, which the depth bound alone searches
@@ -930,7 +931,7 @@ struct AttributeFacts {
        where it is and the subclause that says what it applies to */
     bool standard = false;
     TokenIndex standard_at = 0;
-    const char *standard_subclause = nullptr;
+    const char *standard_subclause = "";
 };
 
 /* what a name at a place in the tokens is, to the grammar */
@@ -1076,7 +1077,8 @@ class Parser
        that reports it (driver/compile.cpp) */
     struct UnparsedReason {
         TokenIndex first = 0, at = 0;
-        const char *expected = nullptr, *subclause = nullptr;
+        /* (none: "") */
+        const char *expected = "", *subclause = "";
         bool later_step = false;
     };
     OwnedArray<UnparsedReason> unparsed_reasons;
@@ -1173,7 +1175,7 @@ class Parser
         /* beyond_step: the parsing function that met it (-fcxx-debug-fallbacks) */
         const char *beyond_where = "";
         TokenIndex at = 0;
-        const char *expected = nullptr, *subclause = nullptr;
+        const char *expected = "", *subclause = "";
         /* parse_expected: "expected WHAT"; parse_violation: a rule the
            tokens break, quoted */
         DiagnosticId id = DiagnosticId::ParseExpected;
@@ -1453,6 +1455,10 @@ class Parser
        step's (in_template: also in a template that is no class template's
        member, where only the parser's diagnostic reports it) */
     bool undeclared_for_certain(uint32_t name, bool in_template = false);
+    /* whether a declaration kept as tokens may declare the name: one of
+       them spells it, or a using or namespace may bring names in; true
+       when there are too many to look through */
+    bool unparsed_may_declare(uint32_t name) const;
     /* the names of a qualified declarator-id's class are looked up now
        ([basic.lookup.qual]/3), without the scopes around the declaration
        (a friend's class) the parser does not chain to them */

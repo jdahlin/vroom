@@ -144,7 +144,7 @@ bool CLowering::rereadable_member_pointer(SemanticIndex n) const
     EntityIndex member = 0;
     int64_t adjustment = 0;
     bool variable = false;
-    return constants.member_pointer_value(n, member, adjustment, &variable);
+    return constants.member_pointer_value(n, member, adjustment, variable);
 }
 
 uint32_t CLowering::read_again(const Reread &r)

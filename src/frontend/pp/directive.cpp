@@ -394,7 +394,7 @@ VPRIV int pragma_run(pp::Context *p, const char *s, size_t n, uint32_t loc,
         if (id && p->pushed_macro_count < 4096) {
             p->pushed_macros[p->pushed_macro_count].id = id;
             p->pushed_macros[p->pushed_macro_count++].m =
-                pp::macro_read(p, id) & ~static_cast<uintptr_t>(1);
+                pp::macro_read(p, id).macro();
         }
         return 0;
     }
@@ -404,9 +404,7 @@ VPRIV int pragma_run(pp::Context *p, const char *s, size_t n, uint32_t loc,
         PP_HEADER_CACHE_REGION_REJECT(p);
         for (uint32_t i = p->pushed_macro_count; i-- > 0;)
             if (p->pushed_macros[i].id == id) {
-                pp::macro_define_record(
-                    p, id,
-                    reinterpret_cast<const pp::Macro *>(p->pushed_macros[i].m));
+                pp::macro_define_record(p, id, p->pushed_macros[i].m);
                 memmove(&p->pushed_macros[i], &p->pushed_macros[i + 1],
                         (p->pushed_macro_count - i - 1) *
                             sizeof(p->pushed_macros[0]));
@@ -635,8 +633,8 @@ VPRIV int directive_run(pp::Context *p, pp::PpContext *c, pp::Ptok *out)
                 (p->options->dump_defines) &&
                 (c->lex_file != &p->builtin_file ||
                  c->lexed_tokens[b + 1].off >= p->options->predef_cmdl ||
-                 (pp::macro_table_get(p, c->lexed_tokens[b + 1].id) &
-                  ~static_cast<uintptr_t>(1)));
+                 static_cast<bool>(
+                     pp::macro_table_get(p, c->lexed_tokens[b + 1].id)));
 
             pp::macro_define_record(p, c->lexed_tokens[b + 1].id, nullptr);
             if (shown)

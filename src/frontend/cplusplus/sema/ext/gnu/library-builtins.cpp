@@ -357,11 +357,12 @@ EntityIndex SemanticAnalysis::compiler_builtin(uint32_t name,
         foreign = true;
     const char *signature = cc::ast_builder_builtin_signature(spelling, length);
     uint16_t row = 0;
-    const GnuBuiltin *registered = gnu_builtin_find(spelling, length, &row);
+    Optional<const GnuBuiltin &> registered =
+        gnu_builtin_find(spelling, length, row);
     if ((!signature && !registered) || foreign)
         return 0;
     /* (a builtin of this front end alone has its own prototype) */
-    if (registered && registered->proto)
+    if (registered && registered->proto[0])
         signature = registered->proto;
     if (registered && registered->form == BuiltinForm::Library)
         return 0;
@@ -395,7 +396,7 @@ EntityIndex SemanticAnalysis::compiler_builtin(uint32_t name,
                             {&parameter, signature[1] == 'S'}, false, flags);
     } else {
         OwnedArray<QualifiedType> types_of;
-        bool known = signature != nullptr;
+        bool known = static_cast<bool>(signature);
         bool variadic = false;
         for (const char *s = signature; known && *s;) {
             bool first = s == signature;
@@ -480,7 +481,7 @@ EntityIndex SemanticAnalysis::library_function_builtin(uint32_t name,
                                                        const char *spelling,
                                                        size_t length)
 {
-    const char *signature = nullptr, *symbol = nullptr;
+    const char *signature = "", *symbol = "";
     bool clang_encoding = false;
     if (!cc::ast_builder_library_builtin(spelling + 10, length - 10, &signature,
                                          &clang_encoding, &symbol))
@@ -520,7 +521,7 @@ EntityIndex SemanticAnalysis::library_function_builtin(uint32_t name,
             flags |= GnuFlag::Noreturn;
     /* (a row of the registry says how a constant expression folds it) */
     uint16_t row = 0;
-    bool has_row = gnu_builtin_find(spelling, length, &row);
+    bool has_row = static_cast<bool>(gnu_builtin_find(spelling, length, row));
     /* (interning a name may move the spellings: spelling is not read
        after it) */
     uint32_t library = 0;
@@ -597,7 +598,7 @@ EntityIndex SemanticAnalysis::library_builtin(uint32_t name)
 /* whether the spelling has the text in it */
 static bool spelled_with(const char *spelling, size_t length, const char *text)
 {
-    return memmem(spelling, length, text, strlen(text)) != nullptr;
+    return static_cast<bool>(memmem(spelling, length, text, strlen(text)));
 }
 
 /*
@@ -805,7 +806,14 @@ SemanticAnalysis::atomic_builtin_result(SyntaxRef n, EntityIndex called,
         return align_result(n, called, nodes, result);
     case BuiltinForm::VtablePointer:
         return vtable_pointer_result(n, called, nodes, result);
-    case BuiltinForm::WithinLifetime:
+    case BuiltinForm::WithinLifetime: {
+        /* (clang declares it from C++20 only, by its __has_builtin
+           answers: before, the name is undeclared) */
+        const char *within = "__builtin_is_within_lifetime";
+        if (!clang_has_builtin(tokens.files.behavior, within, strlen(within)))
+            return ill_formed(n, "use of an undeclared identifier",
+                              "basic.lookup.unqual");
+    }
         /* [basic.life] needs the object a pointer designates, which for a
            union's members (one offset) a pointer value does not say */
         return not_supported_builtin(n, "ext.clang", called,
@@ -2357,8 +2365,8 @@ AnalysisResult SemanticAnalysis::builtin_shufflevector(SyntaxRef n,
     }
     for (size_t i = 2; i < clauses.size(); i++) {
         ExpressionMeaning e;
-        const OwnedArray<uint32_t> *saved = clause_packs;
-        clause_packs = &index_packs;
+        Optional<const OwnedArray<uint32_t> &> saved = clause_packs;
+        clause_packs = index_packs;
         r = clause_expression(clauses, i, e);
         clause_packs = saved;
         VTRY(checked, r);

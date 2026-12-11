@@ -159,8 +159,7 @@ static void header_cache_delta_apply(pp::Context *p,
     for (uint32_t i = 0; i < e->child_count; i++)
         pp::header_cache_delta_apply(p, e->children[i].e);
     PP_HEADER_CACHE_VECTOR_FOR(e->writes, pp::HeaderCacheRead, x)
-    pp::macro_table_set(p, x->id,
-                        reinterpret_cast<const pp::Macro *>(x->value));
+    pp::macro_table_set(p, x->id, x->value.macro());
 }
 
 static void header_cache_entry_apply(pp::Context *p,
@@ -296,7 +295,8 @@ static void header_cache_miss_explain(const pp::Context *p,
     int n = 0;
 
     PP_HEADER_CACHE_VECTOR_FOR(e->guard_reads, pp::HeaderCacheRead, x)
-    if (!n && (pp::macro_table_get(p, x->id) != 0) != (x->value != 0)) {
+    if (!n && static_cast<bool>(pp::macro_table_get(p, x->id)) !=
+                  static_cast<bool>(x->value)) {
         const common::Vident *d = &common::intern_ents[x->id];
 
         const char *selected;
@@ -322,9 +322,8 @@ static void header_cache_miss_explain(const pp::Context *p,
     }
     PP_HEADER_CACHE_VECTOR_FOR(e->value_reads, pp::HeaderCacheRead, x)
     {
-        uintptr_t c = pp::macro_table_get(p, x->id) &
-                      ~static_cast<uintptr_t>(1),
-                  v = x->value;
+        pp::MacroEntry c = pp::macro_table_get(p, x->id).enabled(),
+                       v = x->value;
 
         if (!n && (v == PP_HEADER_CACHE_DEFINED ? !c : c != v)) {
             const common::Vident *d = &common::intern_ents[x->id];

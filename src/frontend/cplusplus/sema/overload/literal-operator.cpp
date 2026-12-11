@@ -206,7 +206,7 @@ AnalysisResult SemanticAnalysis::user_defined_literal(TokenIndex t,
             "a user-defined literal with an empty suffix");
     uint32_t name = literal_operator_name(suffix.data(), suffix.size());
     OwnedArray<EntityIndex> declared;
-    LookupResult found = with_value(collected_names, &declared, [&] {
+    LookupResult found = with_value(collected_names, declared, [&] {
         return lookup_unqualified(name, LookupFilter::Any);
     });
     if (found.ambiguous)

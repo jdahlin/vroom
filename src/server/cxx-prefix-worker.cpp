@@ -30,6 +30,8 @@
 #include "port/fd.h"
 #include "port/sync.h"
 #include <array>
+#include <sys/syscall.h>
+#include <unistd.h>
 #include "vccd-internal.h"
 #include "common/digest.h"
 #include "common/span.h"
@@ -258,12 +260,33 @@ static void cxx_prefix_serve(void *context, driver::Files *files)
     }
 }
 
+#ifndef __GLIBC__
+/* musl's posix_spawn has no closefrom action: a worker spawned while another
+   request holds a pipe not yet marked close-on-exec would keep it open for
+   the worker's life, and that pipe's reader would never see EOF.  The worker
+   closes everything above its control socket itself. */
+static void cxx_prefix_close_inherited()
+{
+    if (syscall(SYS_close_range, 4U, ~0U, 0U) == 0)
+        return;
+    long limit = sysconf(_SC_OPEN_MAX);
+
+    if (limit < 0 || limit > 65536)
+        limit = 65536;
+    for (int fd = 4; fd < limit; fd++)
+        close(fd);
+}
+#endif
+
 VPRIV int cxx_prefix_worker_main(int control)
 {
     static CxxPrefixServer s;
     static std::array<char *, 8192> strings;
     size_t at = 0, n = 0;
 
+#ifndef __GLIBC__
+    cxx_prefix_close_inherited();
+#endif
     s.control = control;
     s.reply = -1;
     signal(SIGCHLD, SIG_IGN);
@@ -506,14 +529,14 @@ static bool cxx_prefix_start(CxxPrefixWorker *w,
         return false;
     posix_spawn_file_actions_init(&actions);
     posix_spawn_file_actions_adddup2(&actions, pair[1], 3);
-    posix_spawn_file_actions_addopen(&actions, 0, "/dev/null", port::OPEN_READ,
-                                     0);
-    posix_spawn_file_actions_addopen(&actions, 1, "/dev/null", port::OPEN_WRITE,
-                                     0);
-    posix_spawn_file_actions_addopen(&actions, 2, "/dev/null", port::OPEN_WRITE,
-                                     0);
-    /* other requests' descriptors are open: none of them */
+    posix_spawn_file_actions_addopen(&actions, 0, "/dev/null", O_RDONLY, 0);
+    posix_spawn_file_actions_addopen(&actions, 1, "/dev/null", O_WRONLY, 0);
+    posix_spawn_file_actions_addopen(&actions, 2, "/dev/null", O_WRONLY, 0);
+    /* other requests' descriptors are open: none of them (glibc 2.34; musl
+       has no closefrom action: the worker closes them itself) */
+#ifdef __GLIBC__
     posix_spawn_file_actions_addclosefrom_np(&actions, 4);
+#endif
     posix_spawnattr_init(&attributes);
     sigemptyset(&none);
     posix_spawnattr_setsigmask(&attributes, &none);

@@ -166,6 +166,12 @@ cc::AstQualifiedType
 ast_builder_type_function(cc::Context *c, cc::AstQualifiedType result,
                           const cc::AstQualifiedType *parameters,
                           uint32_t count, bool variadic);
+/* ... of no parameters, not variadic */
+inline cc::AstQualifiedType
+ast_builder_type_function(cc::Context *c, cc::AstQualifiedType result)
+{
+    return ast_builder_type_function(c, result, nullptr, 0, false);
+}
 cc::AstQualifiedType ast_builder_type_ptrdiff(cc::Context *c);
 /* the target's __builtin_va_list */
 cc::AstQualifiedType ast_builder_type_va_list(cc::Context *c);
@@ -353,6 +359,12 @@ const char *ast_builder_builtin_signature(const char *name, size_t length);
 uint32_t ast_builder_builtin_call(cc::Context *c, const char *name,
                                   size_t length, cc::AstQualifiedType t,
                                   const uint32_t *args, uint32_t count);
+/* ... of no arguments */
+inline uint32_t ast_builder_builtin_call(cc::Context *c, const char *name,
+                                         size_t length, cc::AstQualifiedType t)
+{
+    return ast_builder_builtin_call(c, name, length, t, nullptr, 0);
+}
 /* x86-64: the instruction a call of the header-declared function
    name[0..length) with C linkage and no definition is (_mm_pause, __rdtsc,
    ...); 0 if it is not one */
@@ -437,6 +449,12 @@ void ast_builder_symbol_raw_data(cc::Context *c, uint32_t s,
                                  const uint8_t *bytes, uint32_t size,
                                  const cc::RawRelocation *relocations,
                                  uint32_t relocation_count);
+/* ... with no addresses */
+inline void ast_builder_symbol_raw_data(cc::Context *c, uint32_t s,
+                                        const uint8_t *bytes, uint32_t size)
+{
+    ast_builder_symbol_raw_data(c, s, bytes, size, nullptr, 0);
+}
 
 /* the same string with no node: the code generator's number of the string
    (the direct C++ builder, which refers to it by number) */
@@ -462,14 +480,14 @@ uint32_t ast_builder_case_range(cc::Context *c, int64_t lo, int64_t hi,
 /* GNU asm: a string (the template, a constraint, a clobber) after its
    escape sequences, text[0..length) */
 struct AstBuilderAsmText {
-    const char *text;
-    size_t length;
+    const char *text = nullptr;
+    size_t length = 0;
 };
 /* one operand: its [symbolic name] (text NULL: none), its constraint and
    the expression's node (an lvalue for an output) */
 struct AstBuilderAsmOperand {
     cc::AstBuilderAsmText name, constraint;
-    uint32_t expr;
+    uint32_t expr = 0;
 };
 /* a file-scope asm("...") of the translation unit */
 void ast_builder_file_asm(cc::Context *c, cc::AstBuilderAsmText tmpl);
@@ -479,8 +497,8 @@ uint32_t ast_builder_asm(cc::Context *c, cc::AstBuilderAsmText tmpl,
                          bool is_volatile, bool is_inline, bool extended,
                          const cc::AstBuilderAsmOperand *operands,
                          uint32_t outputs, uint32_t count,
-                         const cc::AstBuilderAsmText *clobbers,
-                         uint32_t clobber_count,
+                         const cc::AstBuilderAsmText *clobbers = nullptr,
+                         uint32_t clobber_count = 0,
                          const uint32_t *labels = nullptr,
                          uint32_t label_count = 0);
 

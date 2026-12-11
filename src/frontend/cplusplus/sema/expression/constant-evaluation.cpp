@@ -85,7 +85,7 @@ bool potentially_constant_reference(const ImplementationDefinedBehavior &b,
    declaration that needs a constant expression is ill-formed (not one the
    analysis merely cannot follow) */
 #define CONST_NOT_CONSTANT_RULE                                                \
-    (evaluation_trace.rule_note = nullptr,                                     \
+    (evaluation_trace.rule_note = "",                                          \
      evaluation_trace.not_constant_line = __LINE__,                            \
      evaluation_trace.not_constant_certain = true, Constness::NotConstant)
 /* ... with the text of clang's note for it (the diagnostic of a static
@@ -4924,7 +4924,7 @@ Constness SemanticAnalysis::virtual_target(const ConstantEvaluation &state,
     const ConstantValue &o = place_value(state, top);
     if (o.kind != ConstantValue::Kind::ClassObject || !o.designator)
         return CONST_UNKNOWN;
-    const DynamicClass *d = dynamic_of(o.designator);
+    Optional<const DynamicClass &> d = dynamic_of(o.designator);
     if (!d || !d->group_count)
         return CONST_UNKNOWN;
     const VtableGroup &first = vtable_groups[d->first_group];
@@ -8098,12 +8098,57 @@ Constness SemanticAnalysis::evaluate_node(ConstantEvaluation &state,
         const struct Type pointer = type_table[x.type.unqualified()];
         if (pointer.kind != Type::Kind::Pointer)
             return CONST_UNKNOWN;
-        const bool placement = new_object_node.allocation() &&
-                               semantics[new_object_node.allocation()].kind ==
-                                   SemanticNode::Kind::Call &&
-                               semantics[new_object_node.allocation()]
-                                       .as<SemanticNode::Kind::Call>()
-                                       .arguments_count() > 1;
+        /* ([new.delete.placement]: a pointer after the size; the
+           replaceable nothrow form's std::nothrow_t and an alignment are
+           no placement, [expr.const]/5.19) */
+        bool placement = new_object_node.allocation() &&
+                         semantics[new_object_node.allocation()].kind ==
+                             SemanticNode::Kind::Call &&
+                         semantics[new_object_node.allocation()]
+                                 .as<SemanticNode::Kind::Call>()
+                                 .arguments_count() > 1;
+        if (placement) {
+            SemanticIndex second =
+                semantics.nodes(semantics[new_object_node.allocation()]
+                                    .as<SemanticNode::Kind::Call>()
+                                    .arguments_first())[1];
+            placement = type_table[semantics[second].type.unqualified()].kind ==
+                        Type::Kind::Pointer;
+        }
+        /* [new.delete.single]/5, [new.delete.array]: the nothrow form
+           (an argument of class type, std::nothrow_t, after the size): its
+           arguments are evaluated, and where the bound is erroneous
+           ([expr.new]/8) the new-expression's value is the null pointer
+           instead of an exception (clang) */
+        bool nothrow = false;
+        if (new_object_node.allocation() && !placement &&
+            semantics[new_object_node.allocation()].kind ==
+                SemanticNode::Kind::Call) {
+            auto call = semantics[new_object_node.allocation()]
+                            .as<SemanticNode::Kind::Call>();
+            for (uint32_t k = 1; k < call.arguments_count(); k++) {
+                SemanticIndex a = semantics.nodes(call.arguments_first())[k];
+                struct Type t = type_table[semantics[a].type.unqualified()];
+                if (t.kind == Type::Kind::LvalueReference)
+                    t = type_table[t.operand.unqualified()];
+                if (t.kind == Type::Kind::ClassType)
+                    nothrow = true;
+                ConstantValue ignored;
+                c = evaluate_node(state, a, ignored);
+                if (c != Constness::Constant)
+                    return c;
+            }
+        }
+        auto erroneous_bound = [&]() -> Constness {
+            if (nothrow) {
+                v = ConstantValue();
+                v.kind = ConstantValue::Kind::Pointer;
+                return Constness::Constant;
+            }
+            if (!state.potential)
+                return CONST_NOT_CONSTANT_RULE;
+            return CONST_UNKNOWN;
+        };
         if (new_object_node.element_count() || (x.op == 1 && !placement)) {
             ConstantValue bound;
             if (new_object_node.element_count()) {
@@ -8114,8 +8159,8 @@ Constness SemanticAnalysis::evaluate_node(ConstantEvaluation &state,
                 if (bound.kind != ConstantValue::Kind::Integer)
                     return CONST_UNKNOWN;
                 if ((bound.integer < 0 || bound.integer > 16777216) &&
-                    !state.potential)
-                    return CONST_NOT_CONSTANT_RULE;
+                    (nothrow || !state.potential))
+                    return erroneous_bound();
                 if (placement) {
                     if (new_object_node.allocation() &&
                         semantics[new_object_node.allocation()].kind ==
@@ -8152,8 +8197,9 @@ Constness SemanticAnalysis::evaluate_node(ConstantEvaluation &state,
                     return CONST_UNKNOWN;
                 const SemanticNode call =
                     semantics[new_object_node.allocation()];
-                if (call.as<SemanticNode::Kind::Call>().arguments_count() < 1 ||
-                    call.as<SemanticNode::Kind::Call>().arguments_count() > 1)
+                /* (the size; a nothrow form's std::nothrow_t or an
+                   alignment after it change nothing here) */
+                if (call.as<SemanticNode::Kind::Call>().arguments_count() < 1)
                     return CONST_UNKNOWN;
                 uint64_t elem_sz = size_of_type(pointer.operand);
                 if (!elem_sz)
@@ -8177,8 +8223,8 @@ Constness SemanticAnalysis::evaluate_node(ConstantEvaluation &state,
                     if (bound.kind != ConstantValue::Kind::Integer)
                         return CONST_UNKNOWN;
                     if ((bound.integer < 0 || bound.integer > 16777216) &&
-                        !state.potential)
-                        return CONST_NOT_CONSTANT_RULE;
+                        (nothrow || !state.potential))
+                        return erroneous_bound();
                 } else {
                     c = evaluate_node(state, size, bound);
                     if (c != Constness::Constant)
@@ -9804,7 +9850,7 @@ Constness SemanticAnalysis::evaluate_invocation(
                 .as<SemanticNode::Kind::FunctionBody>()
                 .parameters_count() != bound + with_this ||
         (state.defined_before && semantics[body].at > state.defined_before)) {
-        if (entity_table[f].details().held_because)
+        if (entity_table[f].details().held_because[0])
             evaluation_cause = entity_table[f].details().held_because;
         if (!evaluation_failed_body)
             evaluation_failed_body = entity_table[f].details().unsupported_body;
@@ -9834,7 +9880,7 @@ Constness SemanticAnalysis::evaluate_invocation(
         /* [expr.const]/5.3: a member function defined in-class whose class is
            still being defined has its body postponed, so it is undefined here */
         if (!body && !state.potential && !entity_table[f].definition &&
-            !entity_table[f].details().held_because) {
+            !entity_table[f].details().held_because[0]) {
             for (EntityIndex d = defining_class; d;
                  d = entity_table[d].enclosing)
                 if (d == entity_table[f].enclosing)
@@ -9847,7 +9893,7 @@ Constness SemanticAnalysis::evaluate_invocation(
         if (!body && !state.potential && !entity_table[f].defined &&
             !entity_table[f].definition && !entity_table[f].implicit &&
             !entity_table[f].instantiation &&
-            !entity_table[f].details().held_because &&
+            !entity_table[f].details().held_because[0] &&
             !entity_table[f].gnu_flags)
             return CONST_NOT_CONSTANT;
         return CONST_UNKNOWN;
@@ -10109,7 +10155,7 @@ Constness SemanticAnalysis::evaluate_construct(ConstantEvaluation &state,
                    still being defined is undefined here */
                 if (!state.potential &&
                     !entity_table[x.entity_b()].definition &&
-                    !entity_table[x.entity_b()].details().held_because) {
+                    !entity_table[x.entity_b()].details().held_because[0]) {
                     EntityIndex ctor_class =
                         entity_table[x.entity_b()].enclosing;
                     if (initialized_member &&
@@ -10187,19 +10233,20 @@ Constness SemanticAnalysis::evaluate_construct(ConstantEvaluation &state,
     return c;
 }
 
-const SemanticAnalysis::OrderingCategory *
+Optional<const SemanticAnalysis::OrderingCategory &>
 SemanticAnalysis::ordering_category_values(EntityIndex category) const
 {
     for (uint32_t i = 0; i < ordering_categories.size(); i++)
         if (ordering_categories[i].category == category)
-            return &ordering_categories[i];
-    return nullptr;
+            return ordering_categories[i];
+    return none_value;
 }
 
 const SemanticAnalysis::OrderingCategory &
 SemanticAnalysis::ordering_values(EntityIndex category)
 {
-    const OrderingCategory *known = ordering_category_values(category);
+    Optional<const OrderingCategory &> known =
+        ordering_category_values(category);
     if (known)
         return *known;
     OrderingCategory record;

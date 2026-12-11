@@ -50,59 +50,61 @@ typedef __int128 vccrt_i128;
 
 /* the two 64-bit halves of a 128-bit integer, little-endian */
 typedef union {
-	vccrt_u128 all;
-	vccrt_i128 signed_all;
-	struct {
-		vccrt_u64 low, high;
-	} half;
+    vccrt_u128 all;
+    vccrt_i128 signed_all;
+    struct {
+        vccrt_u64 low, high;
+    } half;
 } vccrt_words;
 
 /* the bits of each floating type */
 typedef union {
-	float value;
-	vccrt_u32 bits;
+    float value;
+    vccrt_u32 bits;
 } vccrt_float_bits;
 typedef union {
-	double value;
-	vccrt_u64 bits;
+    double value;
+    vccrt_u64 bits;
 } vccrt_double_bits;
 typedef union {
-	long double value;	/* x87 extended: 64-bit significand with an explicit integer bit */
-	struct {
-		vccrt_u64 significand;
-		vccrt_u16 sign_exponent;
-	} parts;
+    long double
+        value; /* x87 extended: 64-bit significand with an explicit integer bit */
+    struct {
+        vccrt_u64 significand;
+        vccrt_u16 sign_exponent;
+    } parts;
 } vccrt_x87_bits;
 typedef union {
-	__float128 value;
-	vccrt_words words;
+    __float128 value;
+    vccrt_words words;
 } vccrt_quad_bits;
 typedef union {
-	_Float16 value;
-	vccrt_u16 bits;
+    _Float16 value;
+    vccrt_u16 bits;
 } vccrt_half_bits;
 typedef union {
-	__bf16 value;
-	vccrt_u16 bits;
+    __bf16 value;
+    vccrt_u16 bits;
 } vccrt_bfloat_bits;
 
 /* functions one file defines and others call: in the implementation
    namespace (COFF has no hidden visibility) */
 #define VCCRT_HIDDEN
-#define VCCRT_INLINE static inline __attribute__((always_inline))
+#define VCCRT_INLINE static inline VALWAYS_INLINE
 
 /* leading zero bits of a nonzero 64-bit value */
 VCCRT_INLINE int vccrt_clz64(vccrt_u64 x)
 {
-	return __builtin_clzll(x);
+    return __builtin_clzll(x);
 }
 
 /* leading zero bits of a nonzero 128-bit value (two 64-bit halves: no
    variable 128-bit shift) */
 VCCRT_INLINE int vccrt_clz128(vccrt_u128 x)
 {
-	vccrt_words w = { .all = x };
-	return w.half.high ? vccrt_clz64(w.half.high) : 64 + vccrt_clz64(w.half.low);
+    vccrt_words w = {.all = x};
+    return w.half.high ? vccrt_clz64(w.half.high)
+                       : 64 + vccrt_clz64(w.half.low);
 }
 
 /*
@@ -112,26 +114,26 @@ VCCRT_INLINE int vccrt_clz128(vccrt_u128 x)
  * larger in magnitude than significand says).
  */
 typedef struct {
-	int negative;
-	int exponent;
-	vccrt_u128 significand;
-	int sticky;
+    int negative;
+    int exponent;
+    vccrt_u128 significand;
+    int sticky;
 } vccrt_unpacked;
 
 /* A binary format: precision in bits including the leading one (11 for
    half, 8 for bfloat16, 24 float, 53 double, 64 x87, 113 quad) and the
    largest exponent (the bias). */
 typedef struct {
-	int precision;
-	int max_exponent;
+    int precision;
+    int max_exponent;
 } vccrt_format;
 
-#define VCCRT_HALF ((vccrt_format){ 11, 15 })
-#define VCCRT_BFLOAT ((vccrt_format){ 8, 127 })
-#define VCCRT_FLOAT ((vccrt_format){ 24, 127 })
-#define VCCRT_DOUBLE ((vccrt_format){ 53, 1023 })
-#define VCCRT_X87 ((vccrt_format){ 64, 16383 })
-#define VCCRT_QUAD ((vccrt_format){ 113, 16383 })
+#define VCCRT_HALF ((vccrt_format){11, 15})
+#define VCCRT_BFLOAT ((vccrt_format){8, 127})
+#define VCCRT_FLOAT ((vccrt_format){24, 127})
+#define VCCRT_DOUBLE ((vccrt_format){53, 1023})
+#define VCCRT_X87 ((vccrt_format){64, 16383})
+#define VCCRT_QUAD ((vccrt_format){113, 16383})
 
 /*
  * A value rounded to a format (to nearest, ties to even): biased_exponent is
@@ -140,8 +142,8 @@ typedef struct {
  * clear for a subnormal).
  */
 typedef struct {
-	int biased_exponent;
-	vccrt_u128 significand;
+    int biased_exponent;
+    vccrt_u128 significand;
 } vccrt_rounded;
 
 vccrt_rounded __vccrt_round(vccrt_unpacked u, vccrt_format f) VCCRT_HIDDEN;
@@ -153,21 +155,24 @@ int __vccrt_float_unpack(float a, vccrt_unpacked *u) VCCRT_HIDDEN;
 int __vccrt_double_unpack(double a, vccrt_unpacked *u) VCCRT_HIDDEN;
 int __vccrt_x87_unpack(const long double *a, vccrt_unpacked *u) VCCRT_HIDDEN;
 int __vccrt_quad_unpack(__float128 a, vccrt_unpacked *u) VCCRT_HIDDEN;
-int __vccrt_small_unpack(vccrt_u16 bits, vccrt_format f, vccrt_unpacked *u) VCCRT_HIDDEN;	/* half, bfloat16 */
+int __vccrt_small_unpack(vccrt_u16 bits, vccrt_format f,
+                         vccrt_unpacked *u) VCCRT_HIDDEN; /* half, bfloat16 */
 
 /* Packing a rounded value (finite, or overflowed to infinity) with a sign */
 float __vccrt_float_pack(int negative, vccrt_rounded r) VCCRT_HIDDEN;
 double __vccrt_double_pack(int negative, vccrt_rounded r) VCCRT_HIDDEN;
 long double __vccrt_x87_pack(int negative, vccrt_rounded r) VCCRT_HIDDEN;
 __float128 __vccrt_quad_pack(int negative, vccrt_rounded r) VCCRT_HIDDEN;
-vccrt_u16 __vccrt_small_pack(int negative, vccrt_rounded r, vccrt_format f) VCCRT_HIDDEN;	/* half, bfloat16 */
+vccrt_u16 __vccrt_small_pack(int negative, vccrt_rounded r,
+                             vccrt_format f) VCCRT_HIDDEN; /* half, bfloat16 */
 
 /* A NaN carried to another format: the sign, the payload's top bits, and
    QUIET (the quiet bit set, or kept from the source) */
 typedef struct {
-	int negative;
-	vccrt_u128 payload;	/* the fraction bits below the quiet bit, left-aligned at bit 127 */
-	int quiet;
+    int negative;
+    vccrt_u128
+        payload; /* the fraction bits below the quiet bit, left-aligned at bit 127 */
+    int quiet;
 } vccrt_nan;
 
 vccrt_nan __vccrt_float_nan(float a) VCCRT_HIDDEN;
@@ -188,10 +193,12 @@ long double __vccrt_x87_special(int negative, int infinity) VCCRT_HIDDEN;
 __float128 __vccrt_quad_special(int negative, int infinity) VCCRT_HIDDEN;
 
 /* 128-bit integer <-> unpacked: the magnitude of a nonzero integer */
-vccrt_unpacked __vccrt_integer_unpack(int negative, vccrt_u128 magnitude) VCCRT_HIDDEN;
+vccrt_unpacked __vccrt_integer_unpack(int negative,
+                                      vccrt_u128 magnitude) VCCRT_HIDDEN;
 /* an unpacked value (or its class from *_unpack) truncated toward zero to an
    integer of BITS bits (32, 64, 128), signed or not, saturating */
-vccrt_u128 __vccrt_integer_from(int kind, const vccrt_unpacked *u, int bits, int is_signed) VCCRT_HIDDEN;
+vccrt_u128 __vccrt_integer_from(int kind, const vccrt_unpacked *u, int bits,
+                                int is_signed) VCCRT_HIDDEN;
 
 /* the <math.h> functions the complex helpers use, on the bits (real-math.c) */
 int __vccrt_quad_is_nan(__float128 a) VCCRT_HIDDEN;

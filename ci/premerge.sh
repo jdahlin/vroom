@@ -11,6 +11,7 @@
 #   ci/premerge.sh asan     ASan+UBSan build: vcc suite, diag, stress, vccd, vlink-bad, fuzz-regress
 #   ci/premerge.sh tsan     TSan build: vcc suite (threaded emitter), VIR x86
 #   ci/premerge.sh tsan-vccd  TSan build: vccd service and stress
+#   ci/premerge.sh musl     on Alpine (musl libc, ci/alpine.Dockerfile): vcc build, the C suites
 #   ci/premerge.sh win64    Windows x64 (MinGW-w64) under Wine: suites, vlink PE, libvccrt, var COFF;
 #                           exports the programs for the native Windows job (doc/PLAN-win64.md WIN9)
 #
@@ -18,7 +19,7 @@
 # Each step's output goes to build/linux/ci-logs/STEP.log (CI uploads it on
 # failure); the script runs every step and fails at the end if any failed.
 set -u
-JOB=${1:?usage: ci/premerge.sh arm64|x86|asan|tsan|tsan-vccd|win64}
+JOB=${1:?usage: ci/premerge.sh arm64|x86|asan|tsan|tsan-vccd|musl|win64}
 cd "$(dirname "$0")/.."
 J=${CI_JOBS:-$(nproc 2>/dev/null || sysctl -n hw.ncpu)}
 # cxx-run's -O levels: -O0 (its symbols are compared with clang's) and -O2
@@ -172,6 +173,7 @@ generic)
 	# no new analysis function without a citation, no unmarked "as clang"
 	step cxx-spec-anchors python3 bench/cxx-spec-anchors.py --check
 	step cxx-nullptr python3 bench/cxx-nullptr.py --check
+	step cxx-nullptr-selftest python3 bench/cxx-nullptr.py --selftest
 	step cxx-layering python3 bench/cxx-layering.py
 	# every reinterpret_cast and const_cast of the front end says why it is safe
 	step cxx-casts python3 bench/cxx-syntax-audit.py --casts
@@ -385,6 +387,13 @@ win64)
 		[ -f "$1/$m.manifest.json" ] || { echo "no $m.manifest.json: its step failed"; exit 1; }; done
 		tar -C "$(dirname "$1")" -cJf "$1.tar.xz" "$(basename "$1")"' pack "$X"
 	[ -f "$X.tar.xz" ] && echo "win64-exes: $(ls "$X"/*.manifest.json | wc -l) manifests, $(find "$X/exe" -name '*.exe' | wc -l) programs, $(du -k "$X.tar.xz" | cut -f1) KiB packed"
+	;;
+musl)
+	# musl as the host (.github/workflows/musl.yml): no __data_start or
+	# __libc_malloc (no image zone), musl's CMSG_NXTHDR under -Werror
+	build vcc
+	step ctests    python3 bench/vcc-ctests.py -j "$J" --vflags "-fvir-verify -fvir-check"
+	step ctests-O0 python3 bench/vcc-ctests.py -j "$J" --suite vcc -O0
 	;;
 *)
 	echo "unknown job $JOB"; exit 2;;

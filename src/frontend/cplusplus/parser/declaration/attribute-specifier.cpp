@@ -74,7 +74,7 @@ bool Parser::at_ignored_attribute_specifier()
     while (at_attribute_identifier(i)) {
         OwnedBuffer first, second;
         tokens.spelling(position + i, first.get());
-        const char *ns = nullptr, *name;
+        const char *ns = "", *name = "";
         size_t ns_length = 0, length = 0;
         attribute_name(first, &name, &length);
         if (at(PreprocessingOpOrPunc::ColonColon, i + 1)) {
@@ -86,15 +86,15 @@ bool Parser::at_ignored_attribute_specifier()
             tokens.spelling(position + i, second.get());
             attribute_name(second, &name, &length);
         }
-        bool vendor = ns && (name_is(ns, ns_length, "clang") ||
-                             name_is(ns, ns_length, "_Clang") ||
-                             name_is(ns, ns_length, "gnu"));
+        bool vendor = ns_length && (name_is(ns, ns_length, "clang") ||
+                                    name_is(ns, ns_length, "_Clang") ||
+                                    name_is(ns, ns_length, "gnu"));
         bool ignored = vendor && parser_ignores(name, length);
-        if (!ignored && ns && name_is(ns, ns_length, "gsl"))
+        if (!ignored && ns_length && name_is(ns, ns_length, "gsl"))
             ignored = name_is(name, length, "Owner") ||
                       name_is(name, length, "Pointer");
         if (!ignored && !name_is(name, length, "musttail") &&
-            !(!ns && find_standard_attribute(name, length)))
+            !(!ns_length && find_standard_attribute(name, length)))
             ignored = !cpp_attribute_value(tokens.files.behavior, ns, ns_length,
                                            name, length);
         if (!ignored)
@@ -406,7 +406,7 @@ NodeIndex Parser::attribute(bool using_prefix, AttributeFacts &facts)
 {
     size_t mark = begin_node();
     TokenIndex first = position;
-    const StandardAttribute *standard = nullptr;
+    Optional<const StandardAttribute &> standard;
     if (at(PreprocessingOpOrPunc::ColonColon, 1)) {
         if (using_prefix)
             return violates("no attribute-scoped-token after an "

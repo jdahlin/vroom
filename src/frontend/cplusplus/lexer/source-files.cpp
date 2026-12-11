@@ -21,6 +21,7 @@ namespace cplusplus
 /* the padding after the physical characters: lookahead never checks the end */
 /* OPTIMIZATION: 64, the widest load of simd-search.h (AVX-512) */
 constexpr uint32_t source_file_padding = 64;
+static_assert(SourceFile::no_characters.size() == source_file_padding);
 
 /* the characters (already followed by the padding) become the file's */
 void SourceFile::take(OwnedArray<char> text, size_t length)
@@ -303,7 +304,7 @@ SourceFiles::SourceFiles(const ImplementationDefinedBehavior &b,
     : behavior(b), diagnostics(d), conversion(b, d, LexerOptions())
 {
     conversion.file.from_memory("", "", 0);
-    conversion.lex.files = this;
+    conversion.lex.files = *this;
     conversion.lex.rounded_literals = &rounded_literals;
 }
 
@@ -312,14 +313,14 @@ void SourceFiles::place(Entry &e)
     e.base = next_base;
     bases.append(next_base);
     e.index = files.size() - 1;
-    e.lex.files = this;
+    e.lex.files = *this;
     /* one location past the end: the end of file has a place of its own */
     next_base += e.file.size + 1;
 }
 
 const char *SourceFiles::on_disk(const char *path, OwnedBuffer &storage) const
 {
-    if (!directory || path[0] == '/')
+    if (!*directory || path[0] == '/')
         return path;
     storage.clear();
     print(storage.get(), directory, "/", path);
@@ -327,23 +328,24 @@ const char *SourceFiles::on_disk(const char *path, OwnedBuffer &storage) const
     return storage.data();
 }
 
-SourceFiles::Entry *SourceFiles::open(const char *path)
+Optional<SourceFiles::Entry &> SourceFiles::open(const char *path)
 {
     return open(path, file_options);
 }
 
-SourceFiles::Entry *SourceFiles::open(const char *path, LexerOptions o)
+Optional<SourceFiles::Entry &> SourceFiles::open(const char *path,
+                                                 LexerOptions o)
 {
     SourceFile read;
     OwnedBuffer storage;
     if (!read.open(on_disk(path, storage)))
-        return nullptr;
+        return none_value;
     Entry &e = files.make(behavior, diagnostics, o);
     e.file = std::move(read);
     e.name = OwnedString(path, strlen(path));
     e.file.name = e.name.c_str();
     place(e);
-    return &e;
+    return e;
 }
 
 SourceFiles::Entry &SourceFiles::scratch_text(const char *text, size_t length)
@@ -363,7 +365,7 @@ SourceFiles::Entry &SourceFiles::scratch_text(const char *text, size_t length)
         e.base = next_base;
         bases.append(next_base);
         e.index = files.size() - 1;
-        e.lex.files = this;
+        e.lex.files = *this;
         next_base += capacity + 1;
         scratch_space = files.size();
         scratch_capacity = capacity;
@@ -407,7 +409,7 @@ void SourceFiles::mark_system_header(SourceLocation location, bool system)
 
 bool SourceFiles::in_system_header(SourceLocation location) const
 {
-    const Entry *e = find(location);
+    Optional<const Entry &> e = find(location);
     if (!e)
         return false;
     /* the last line marker before location in its file */
@@ -418,15 +420,16 @@ bool SourceFiles::in_system_header(SourceLocation location) const
     return e->system_header;
 }
 
-const SourceFiles::Entry *SourceFiles::find(SourceLocation location) const
+Optional<const SourceFiles::Entry &>
+SourceFiles::find(SourceLocation location) const
 {
     size_t lo = 0, hi = bases.size();
     if (!hi || location < bases[0])
-        return nullptr;
+        return none_value;
     size_t k = last_found;
     if (k < hi && bases[k] <= location &&
         (k + 1 == hi || location < bases[k + 1]))
-        return &files[k];
+        return files[k];
     while (hi - lo > 1) {
         size_t mid = (lo + hi) / 2;
         if (bases[mid] <= location)
@@ -435,18 +438,18 @@ const SourceFiles::Entry *SourceFiles::find(SourceLocation location) const
             hi = mid;
     }
     last_found = lo;
-    return &files[lo];
+    return files[lo];
 }
 
 bool SourceFiles::is_scratch(SourceLocation location) const
 {
-    const Entry *e = find(location);
+    Optional<const Entry &> e = find(location);
     return e && e->scratch;
 }
 
 SourcePosition SourceFiles::position(SourceLocation location) const
 {
-    const Entry *e = find(location);
+    Optional<const Entry &> e = find(location);
     if (!e)
         return {.file_name = "<unknown>", .line = 0, .column = 0};
     return e->file.position(location - e->base);
@@ -455,7 +458,7 @@ SourcePosition SourceFiles::position(SourceLocation location) const
 SourceLocation
 SourceFiles::first_character(const PreprocessingToken &token) const
 {
-    const Entry *e = find(token.location);
+    Optional<const Entry &> e = find(token.location);
     if (!e || e->scratch)
         return token.location;
     Lexer::TranslationCharacter c = e->lex.peek(token.location - e->base);
@@ -467,7 +470,7 @@ SourceFiles::first_character(const PreprocessingToken &token) const
 size_t SourceFiles::spelling(const PreprocessingToken &token,
                              common::Buffer *out) const
 {
-    const Entry *e = find(token.location);
+    Optional<const Entry &> e = find(token.location);
     if (!e)
         return 0;
     PreprocessingToken local = token;

@@ -293,8 +293,20 @@ AnalysisResult SemanticAnalysis::analyse_function_body(SyntaxRef definition,
         tokens.files.behavior.has(
             LanguageFeature::ConstexprWithoutConstantResult))
         entity_table[f].constexpr_ = false;
+    /* [impl.clang] an error in a function's body leaves the function
+       declared (clang marks the body's statements invalid, not the
+       function): the definition is judged ill-formed at its end, and its
+       class and its later uses are analysed (recovered).  Not a lambda's
+       (an expression's part) nor one whose return type the body deduces */
+    if (result == AnalysisResult::IllFormed && analysing &&
+        !instantiation_depth && f &&
+        tree[definition].kind == SyntaxKind::FunctionDefinition &&
+        !entity_table[f].placeholder_return) {
+        record_recovered_error();
+        result = AnalysisResult::WellFormed;
+    }
     if (result == AnalysisResult::Unsupported && unsupported.size() > before &&
-        f && !entity_table[f].details().held_because)
+        f && !entity_table[f].details().held_because[0])
         entity_table.set(entity_table[f], &EntityDetails::held_because,
                          unsupported[before].subclause);
     return result;
@@ -349,6 +361,14 @@ AnalysisResult SemanticAnalysis::analyse_function_body_of(
                     "labels shall not be redeclared within a function",
                     "stmt.label");
     EntityIndex outer_scope = current_scope;
+    /* [basic.lookup.unqual]/4: the body's names are looked up from the
+       scope the definition is in (a C function's first declaration may be
+       in another namespace, [dcl.link]/6) */
+    if (entity_table[f].c_language_linkage && !instantiation_depth &&
+        outer_scope != entity_table[f].enclosing && is_namespace(outer_scope)) {
+        c_linkage_definition_scopes.append(f);
+        c_linkage_definition_scopes.append(outer_scope);
+    }
     /* (a definition instantiated while a constant expression of another
        declaration is evaluated leaves that declaration's claims placeable) */
     ScopedValue outer_claim_scope(claim_scope);
@@ -370,9 +390,12 @@ AnalysisResult SemanticAnalysis::analyse_function_body_of(
         QualifiedType object =
             QualifiedType::make(entity_table[c].type.unqualified(),
                                 object_cv(entity_table[f].member_cv));
+        /* ([ext:gnu_restrict] a __restrict member function's this is a
+           restrict pointer, X *__restrict) */
         EntityIndex t = make_automatic_variable(
             parameters, 0,
-            QualifiedType::make(type_table.pointer_to(object), cv_none));
+            QualifiedType::make(type_table.pointer_to(object),
+                                entity_table[f].member_cv & cv_restrict));
         entity_table[t].argument_bound =
             entity_table[c].kind == Entity::Kind::ClassType &&
             entity_table[c].instantiation;

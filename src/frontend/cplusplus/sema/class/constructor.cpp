@@ -2200,12 +2200,14 @@ AnalysisResult SemanticAnalysis::construct(
         result.node = arguments[0].node;
         return AnalysisResult::WellFormed;
     }
-    if (!accessible(chosen))
-        return ill_formed(at,
+    if (!accessible(chosen)) {
+        VTRY(denied,
+             access_error(at,
                           "a private or protected member's name can be used "
                           "only by members and friends of the class in which "
                           "it is declared",
-                          "class.access");
+                          "class.access"));
+    }
     /* [dcl.fct.def.delete]/2 */
     VTRY(deleted, deleted_use(at.first_token(), chosen));
     size_t n = arguments.size();
@@ -3097,7 +3099,7 @@ AnalysisResult SemanticAnalysis::ctor_initializer(
             continue;
         if (union_member_designated && i != union_default)
             continue;
-        const DynamicClass *dynamic = dynamic_of(c);
+        Optional<const DynamicClass &> dynamic = dynamic_of(c);
         if (entity_table[subobjects[i]].virtual_base && dynamic &&
             dynamic->abstract)
             /* [class.base.init]/9 (Note): "An abstract class is never a
@@ -3589,11 +3591,13 @@ AnalysisResult SemanticAnalysis::implicit_special_members(EntityIndex c,
         const struct Type &ar = type_table[t.unqualified()];
         if (ar.kind != Type::Kind::Array)
             continue;
-        bool all_dims_known = true;
+        bool all_dims_known = true, flexible = false;
         while (type_table[t.unqualified()].kind == Type::Kind::Array) {
             const struct Type &dim = type_table[t.unqualified()];
             if (!dim.bound_known || dim.bound == 0)
                 all_dims_known = false;
+            if (!dim.bound_known)
+                flexible = true;
             t = dim.operand;
         }
         if (all_dims_known)
@@ -3604,11 +3608,22 @@ AnalysisResult SemanticAnalysis::implicit_special_members(EntityIndex c,
            destroyed (clang's error for a class whose destruction runs
            code) */
         const struct Type &r = type_table[t.unqualified()];
-        if (r.kind == Type::Kind::ClassType && destroys(r.entity))
+        /* (a zero-length array has no element to destroy: clang accepts
+           it, [impl.clang]) */
+        if (r.kind == Type::Kind::ClassType && destroys(r.entity) && flexible)
+            return ill_formed(n,
+                              "a flexible array member of a type with "
+                              "non-trivial destruction",
+                              "ext:gnu_zero_length_array");
+        /* (whose subobject checks would still see the element's
+           destructor: not yet) */
+        if (r.kind == Type::Kind::ClassType && destroys(r.entity) &&
+            (destructor_deleted(r.entity) ||
+             subobject_destructor_inaccessible(c, r.entity)))
             return not_supported_because(
                 n, "class.ctor",
-                "a zero or unknown bound array member of a class with a "
-                "destructor");
+                "a zero-length array member of a class whose destructor is "
+                "deleted or inaccessible");
     }
     OwnedArray<EntityIndex> classes;
     subobject_classes(c, classes);
@@ -4489,8 +4504,8 @@ AnalysisResult SemanticAnalysis::inherited_base_construct(
     EntityIndex chosen = call.constructor;
     QualifiedType function = entity_table[chosen].type;
     OwnedArray<SemanticIndex> nodes;
-    for (uint32_t i = 0; i < call.parameters->size(); i++) {
-        EntityIndex p = (*call.parameters)[i];
+    for (uint32_t i = 0; i < call.parameters.size(); i++) {
+        EntityIndex p = call.parameters[i];
         QualifiedType declared = entity_table[p].type;
         const struct Type kind = type_table[declared.unqualified()];
         ExpressionMeaning from;
@@ -4735,9 +4750,9 @@ AnalysisResult SemanticAnalysis::define_defaulted_special_member(
             members = vtable_pointer_store(c, at);
         destructions = subobject_destructions(c, at);
     } else if (entity_table[f].details().inherited_constructor) {
-        InheritedCall call;
-        call.constructor = entity_table[f].details().inherited_constructor;
-        call.parameters = &forwarded;
+        InheritedCall call{.constructor =
+                               entity_table[f].details().inherited_constructor,
+                           .parameters = forwarded};
         for (const InheritingDeclaration &d : inheriting)
             if (d.c == c &&
                 type_table[entity_table[d.base].type.unqualified()].entity ==
@@ -5675,22 +5690,48 @@ AnalysisResult SemanticAnalysis::class_direct_initialization(
            base class subobject, as the declaration T t(x) is); C++20's
            parenthesized aggregate initialization is not analysed */
         bool ambiguous = false;
-        if (arguments.size() != 1 ||
-            (arguments[0].type.unqualified() != type.unqualified() &&
-             (type_table[arguments[0].type.unqualified()].kind !=
-                  Type::Kind::ClassType ||
-              !base_step(type_table[arguments[0].type.unqualified()].entity, c,
-                         ambiguous)))) {
+        /* (one of a class with conversion functions: T t(x) chooses the
+           copy constructor with x converted, [over.match.copy] as
+           direct-initialization does) */
+        bool converts = false;
+        if (arguments.size() == 1) {
+            const struct Type &from =
+                type_table[arguments[0].type.unqualified()];
+            converts = from.kind == Type::Kind::ClassType &&
+                       entity_table[from.entity].defined &&
+                       has_conversion_functions(from.entity);
+        }
+        if (!converts &&
+            (arguments.size() != 1 ||
+             (arguments[0].type.unqualified() != type.unqualified() &&
+              (type_table[arguments[0].type.unqualified()].kind !=
+                   Type::Kind::ClassType ||
+               !base_step(type_table[arguments[0].type.unqualified()].entity, c,
+                          ambiguous))))) {
             if (is_aggregate(c) && written_arguments &&
                 tokens.files.behavior.has(
                     LanguageFeature::ThreeWayComparisonOperator)) {
                 r = parenthesized_values(n, type, arguments,
                                          written_arguments.value(), value);
-            } else {
+            } else if (arguments.size() == 1 &&
+                       type_table[arguments[0].type.unqualified()].kind ==
+                           Type::Kind::ClassType &&
+                       !entity_table[type_table[arguments[0].type.unqualified()]
+                                         .entity]
+                            .defined) {
                 return not_supported_because(
                     n, "expr.type.conv",
                     "a parenthesized initialization of a class without "
-                    "constructors from other than its own or a derived type");
+                    "constructors from an incomplete class");
+            } else {
+                /* [class.copy.ctor]/6: its constructors are the implicit
+                   copy (and default) constructor, which nothing else
+                   converts to; [dcl.init]/17.6.2 */
+                return ill_formed(n,
+                                  "no constructor of a class without "
+                                  "user-declared constructors initializes "
+                                  "it from these arguments",
+                                  "dcl.init");
             }
         } else {
             r = initialize_with(n, arguments[0], type, InitForm::Direct)
@@ -5831,13 +5872,17 @@ bool SemanticAnalysis::cxx03_assignment_used(EntityIndex c)
                operand defines nothing ([basic.def.odr]) */
             if (unevaluated)
                 return true;
-            if (!d.reported)
+            /* (the use that defines it is rejected too [impl.clang],
+               its declaration kept) */
+            if (!d.reported) {
                 static_cast<void>(ill_formed(
                     d.specifier,
                     "the implicit copy assignment operator's definition is "
                     "ill-formed: a subobject's copy assignment operator is "
                     "inaccessible, deleted or ambiguous",
                     "class.copy.assign"));
+                record_recovered_error();
+            }
             d.reported = true;
             use_ill_formed(d.specifier);
             return true;

@@ -70,6 +70,21 @@ void SemanticAnalysis::require_destructor_definition(QualifiedType type)
     if (object.kind != Type::Kind::ClassType)
         return;
     EntityIndex destructor = entity_table[object.entity].details().destructor;
+    /* (a requirement deferred with an unused implicit member's definition,
+       mark_needed, is no first use yet: the error stays for the use) */
+    for (size_t i = 0;
+         !needs_deferred_by && i < implicit_destructor_errors.size(); i++) {
+        if (implicit_destructor_errors[i] != object.entity)
+            continue;
+        size_t last = implicit_destructor_errors.size() - 1;
+        implicit_destructor_errors[i] = implicit_destructor_errors[last];
+        implicit_destructor_errors.resize(last);
+        (void)recovered_error_at(current_declaration.first_token(),
+                                 "the implicit destructor this declaration "
+                                 "needs first is ill-formed",
+                                 "class.dtor");
+        break;
+    }
     if (destructor) {
         /* (a postponed destructor body ill-formed for these arguments is
            this declaration's error, instantiate_pending) */
@@ -167,7 +182,7 @@ bool SemanticAnalysis::virtual_table_needed(EntityIndex c) const
         if (x.member_definition_needed && (x.defined || x.implicit))
             return true;
     }
-    const DynamicClass *d = dynamic_of(c);
+    Optional<const DynamicClass &> d = dynamic_of(c);
     return d && d->key_function && entity_table[d->key_function].defined;
 }
 

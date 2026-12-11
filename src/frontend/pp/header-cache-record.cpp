@@ -33,15 +33,15 @@ VPRIV uint64_t *header_cache_stamp_slot(pp::Context *p, uint32_t id)
 
 /* a read of id (entry e) while recording; def: only definedness matters */
 VPRIV VNOINLINE void header_cache_read_record(pp::Context *p, uint32_t id,
-                                              uintptr_t e, int def)
+                                              pp::MacroEntry e, int def)
 {
-    e &= ~static_cast<uintptr_t>(1);
-    uintptr_t selected;
+    e = e.enabled();
+    pp::MacroEntry selected;
     if (def) {
         if (e) {
             selected = PP_HEADER_CACHE_DEFINED;
         } else {
-            selected = 0;
+            selected = {};
         }
     } else {
         selected = e;
@@ -89,8 +89,9 @@ VPRIV uint16_t header_cache_counter_provenance_chain(pp::Context *p, uint16_t a,
 }
 
 /* a read of an identifier with __COUNTER__ digits: at replay its name differs */
-VPRIV VNOINLINE void
-header_cache_counter_read_record(pp::Context *p, const pp::Ptok *t, uintptr_t e)
+VPRIV VNOINLINE void header_cache_counter_read_record(pp::Context *p,
+                                                      const pp::Ptok *t,
+                                                      pp::MacroEntry e)
 {
     const pp::HeaderCacheCounterProvenance *c =
         &p->recording.counter_provenance[t->ctr];

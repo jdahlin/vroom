@@ -46,6 +46,13 @@ inline void *thread_pointer()
     return __builtin_thread_pointer();
 }
 
+/* the calling function's frame address (not a local's: under Fil-C a local
+   whose address is taken lives in the collected heap) */
+[[gnu::always_inline]] inline void *frame_address()
+{
+    return __builtin_frame_address(0);
+}
+
 /* p will be read soon */
 inline void prefetch(const void *p)
 {
