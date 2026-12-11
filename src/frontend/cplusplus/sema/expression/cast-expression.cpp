@@ -965,18 +965,35 @@ AnalysisResult SemanticAnalysis::reference_cast(SyntaxRef at, QualifiedType to,
         return AnalysisResult::WellFormed;
     }
     /* [expr.reinterpret.cast]/11: a function lvalue to a reference to a
-       function of another type, as /6 converts their pointers (CWG2780):
-       an lvalue of that function type, the same function */
-    if (kinds == CastKind::Reinterpret && lvalue_reference &&
+       function of another type is *reinterpret_cast<T *>(&f), as /6
+       converts their pointers (CWG2780): an lvalue of that function type,
+       the same function, never a constant expression's result; the cast
+       notation's too ([expr.cast]/4: no static_cast changes a function's
+       type) */
+    if ((kinds == CastKind::Reinterpret || kinds == any_cast) &&
+        lvalue_reference &&
         type_table[referenced.unqualified()].kind == Type::Kind::Function &&
         type_table[m.type.unqualified()].kind == Type::Kind::Function &&
-        m.category == ValueCategory::Lvalue &&
-        /* (a constant evaluation would call a constexpr function through
-           the cast's node, which is still the function's) */
-        !(m.entity && entity_table[m.entity].constexpr_)) {
+        m.category == ValueCategory::Lvalue) {
+        TokenIndex t = at.first_token();
+        ExpressionMeaning address;
+        address.type =
+            QualifiedType::make(type_table.pointer_to(m.type), cv_none);
+        address.category = ValueCategory::Prvalue;
+        address.evaluation = Constness::Unknown;
+        address.node =
+            expression_node(SemanticNode::Kind::Address, address, t, m.node);
+        VTRY(r,
+             pointer_conversion(at,
+                                QualifiedType::make(
+                                    type_table.pointer_to(referenced), cv_none),
+                                address, CastKind::Reinterpret));
+        m = ExpressionMeaning();
         m.type = referenced;
-        m.entity = {};
+        m.category = ValueCategory::Lvalue;
         m.evaluation = Constness::NotConstant;
+        m.node = expression_node(SemanticNode::Kind::Indirection, m, t,
+                                 address.node);
         return AnalysisResult::WellFormed;
     }
     if (type_table[referenced.unqualified()].kind == Type::Kind::Function ||
