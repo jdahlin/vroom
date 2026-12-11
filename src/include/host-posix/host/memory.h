@@ -75,5 +75,10 @@ inline void memory_residency(void *p, size_t n, unsigned char *vec)
 #endif
 }
 
+/* a mapping is touched by the kernel on its own: nothing to commit first */
+inline void memory_touch(const void *, size_t)
+{
+}
+
 } // namespace port
 #endif

@@ -7,20 +7,124 @@
  * against the commit limit (H3: reserve in address space and commit as the
  * regions grow).  Huge pages are not hinted.
  */
+#include <algorithm>
+#include <atomic>
 #include <stddef.h>
+#include <stdint.h>
 #include <windows.h>
 
 namespace port
 {
 
+namespace detail
+{
+/* Big mappings are reserved address space whose pages are committed when
+   touched (a vectored exception handler), as Linux's overcommit and
+   port/reserve.h's zone do: a 16 GiB table would otherwise count against the
+   commit limit.  The table lists them (base 0: a free slot). */
+inline constexpr size_t LAZY_MINIMUM = size_t(1) << 20;
+inline constexpr size_t LAZY_CHUNK = size_t(1) << 20;
+inline constexpr int LAZY_SLOTS = 1024;
+struct LazyRange {
+    std::atomic<uintptr_t> base;
+    std::atomic<size_t> size;
+};
+inline LazyRange lazy_ranges[LAZY_SLOTS];
+
+inline LazyRange *lazy_range_of(uintptr_t address)
+{
+    for (auto &r : lazy_ranges) {
+        uintptr_t base = r.base.load(std::memory_order_acquire);
+
+        if (base && address >= base &&
+            address - base < r.size.load(std::memory_order_relaxed))
+            return &r;
+    }
+    return nullptr;
+}
+
+inline LONG CALLBACK lazy_fault(EXCEPTION_POINTERS *info)
+{
+    if (info->ExceptionRecord->ExceptionCode != EXCEPTION_ACCESS_VIOLATION ||
+        info->ExceptionRecord->NumberParameters < 2)
+        return EXCEPTION_CONTINUE_SEARCH;
+    auto address =
+        static_cast<uintptr_t>(info->ExceptionRecord->ExceptionInformation[1]);
+    LazyRange *r = lazy_range_of(address);
+
+    if (!r)
+        return EXCEPTION_CONTINUE_SEARCH;
+    uintptr_t base = r->base.load(std::memory_order_relaxed);
+    size_t size = r->size.load(std::memory_order_relaxed);
+    uintptr_t from = base + ((address - base) & ~(LAZY_CHUNK - 1));
+    size_t length =
+        std::min(LAZY_CHUNK, static_cast<size_t>(base + size - from));
+
+    if (!VirtualAlloc(reinterpret_cast<void *>(from), length, MEM_COMMIT,
+                      PAGE_READWRITE))
+        return EXCEPTION_CONTINUE_SEARCH;
+    return EXCEPTION_CONTINUE_EXECUTION;
+}
+
+inline void lazy_install()
+{
+    static const PVOID handler = AddVectoredExceptionHandler(1, lazy_fault);
+
+    (void)handler;
+}
+
+inline void *lazy_reserve(void *at, size_t n)
+{
+    void *p = VirtualAlloc(at, n, MEM_RESERVE, PAGE_READWRITE);
+
+    if (!p)
+        return nullptr;
+    lazy_install();
+    for (auto &r : lazy_ranges) {
+        uintptr_t none = 0;
+
+        if (r.base.compare_exchange_strong(none, ~uintptr_t(0))) {
+            r.size.store(n, std::memory_order_relaxed);
+            r.base.store(reinterpret_cast<uintptr_t>(p),
+                         std::memory_order_release);
+            return p;
+        }
+    }
+    /* no slot: commit it all */
+    if (!VirtualAlloc(p, n, MEM_COMMIT, PAGE_READWRITE)) {
+        VirtualFree(p, 0, MEM_RELEASE);
+        return nullptr;
+    }
+    return p;
+}
+} // namespace detail
+
 inline void *memory_map(size_t n)
 {
+    if (n >= detail::LAZY_MINIMUM)
+        return detail::lazy_reserve(nullptr, n);
     return VirtualAlloc(nullptr, n, MEM_RESERVE | MEM_COMMIT, PAGE_READWRITE);
 }
 
 inline void *memory_map_at(void *at, size_t n)
 {
+    if (n >= detail::LAZY_MINIMUM)
+        return detail::lazy_reserve(at, n);
     return VirtualAlloc(at, n, MEM_RESERVE | MEM_COMMIT, PAGE_READWRITE);
+}
+
+/* [p, p + n) committed, for a system call: the kernel does not fault pages in for a buffer it reads or writes */
+inline void memory_touch(const void *p, size_t n)
+{
+    auto address = reinterpret_cast<uintptr_t>(p);
+
+    if (!detail::lazy_range_of(address))
+        return;
+    uintptr_t from = address & ~(detail::LAZY_CHUNK - 1);
+
+    for (uintptr_t a = from; a < address + n; a += detail::LAZY_CHUNK)
+        VirtualAlloc(reinterpret_cast<void *>(a), detail::LAZY_CHUNK,
+                     MEM_COMMIT, PAGE_READWRITE);
 }
 
 inline size_t page_size()
@@ -34,11 +138,16 @@ inline size_t page_size()
 inline bool memory_unmap(const void *p, size_t n)
 {
     (void)n;
+    if (auto *r = detail::lazy_range_of(reinterpret_cast<uintptr_t>(p)))
+        r->base.store(0, std::memory_order_release);
     return VirtualFree(const_cast<void *>(p), 0, MEM_RELEASE) != 0;
 }
 
 inline bool memory_reset(void *p, size_t n)
 {
+    if (detail::lazy_range_of(reinterpret_cast<uintptr_t>(p)))
+        return VirtualFree(p, n, MEM_DECOMMIT) !=
+               0; /* committed again, zeroed, when touched */
     return VirtualFree(p, n, MEM_DECOMMIT) != 0 &&
            VirtualAlloc(p, n, MEM_COMMIT, PAGE_READWRITE) != nullptr;
 }

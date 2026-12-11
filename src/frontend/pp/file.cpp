@@ -127,9 +127,8 @@ static inline bool token_starts_directive(const lex::Token *t)
            reinterpret_cast<const unsigned char *>(t) +
                offsetof(lex::Token, kind),
            sizeof tag);
-#if __BYTE_ORDER__ == __ORDER_BIG_ENDIAN__
-    tag = std::byteswap(tag);
-#endif
+    if constexpr (std::endian::native == std::endian::big)
+        tag = std::byteswap(tag);
     return (tag & (0xffu | (lex::LexTokenFlagLineStart << 8))) ==
            (lex::LexTokenHash | (lex::LexTokenFlagLineStart << 8));
 }

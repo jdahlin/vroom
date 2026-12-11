@@ -79,8 +79,7 @@ void *vaddress_reserve(size_t n)
 
 void vaddress_touch(const void *p, size_t n)
 {
-    (void)p;
-    (void)n;
+    port::memory_touch(p, n);
 }
 
 void vaddress_drop(void *p, size_t n)

@@ -312,6 +312,8 @@ static size_t npreset;
 
 void intern_preset(const char *const *names, size_t n)
 {
+    if (std::atomic_load_explicit(&table, std::memory_order_acquire))
+        VBUG("keyword names registered after the first intern");
     preset = names;
     npreset = n;
 }
