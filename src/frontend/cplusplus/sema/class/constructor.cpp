@@ -5608,8 +5608,17 @@ AnalysisResult SemanticAnalysis::class_direct_initialization(
                    none matches, an error here */
                 const Cxx03IllFormedDefault *d = cxx03_ill_formed_default(c);
                 bool trivial = !reference && cxx03_trivial_default(c);
-                if (!trivial && d && !d->by_subobject && cxx03_default_used(c))
+                if (!trivial && d && !d->by_subobject &&
+                    cxx03_default_used(c)) {
+                    /* (reported: the uses of the prvalue still analysed) */
+                    ExpressionMeaning zero;
+                    zero.type = type;
+                    class_prvalue(type, value.evaluation,
+                                  expression_node(SemanticNode::Kind::Zero,
+                                                  zero, n.first_token()),
+                                  m);
                     return AnalysisResult::WellFormed;
+                }
                 if (trivial) {
                     OwnedArray<SyntaxElement> none;
                     r = list_initialization_of(n, none, type, true, value);

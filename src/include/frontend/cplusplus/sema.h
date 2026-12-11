@@ -1831,6 +1831,24 @@ struct CallSite {
     }
 };
 
+/* counts an analysed declaration of an allocation function at its scope's
+   end, unless its checks counted it */
+struct AnalysedAllocation {
+    uint32_t &count;
+    uint32_t before;
+    bool applies;
+    AnalysedAllocation(uint32_t &c, bool a) : count(c), before(c), applies(a)
+    {
+    }
+    AnalysedAllocation(const AnalysedAllocation &) = delete;
+    AnalysedAllocation &operator=(const AnalysedAllocation &) = delete;
+    ~AnalysedAllocation()
+    {
+        if (applies && count == before)
+            count++;
+    }
+};
+
 struct UnsupportedConstruct {
     SyntaxRef node = 0;
     /* the subclause whose rules are missing, without brackets */

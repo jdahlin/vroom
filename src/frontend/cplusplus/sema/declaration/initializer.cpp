@@ -3522,22 +3522,17 @@ AnalysisResult SemanticAnalysis::aggregate_element_clause(
            "initializer for aggregate with no elements requires explicit
            braces"): ill-formed, so a conversion to it is no candidate
            (StringSet<>({...}) beside explicit StringSet(MallocAllocator)) */
-        if (substituting) {
-            return ill_formed(list,
-                              "a subaggregate with no elements takes no "
-                              "initializer clause",
-                              "dcl.init.aggr");
-        }
         /* [impl.clang] (written in a program, the class may have lost a
-           member to an error clang reports alone, and then no error here;
-           otherwise not claimed) */
-        if (record.kind == Type::Kind::ClassType &&
+           member to an error clang reports alone, and then no error here) */
+        if (!substituting && record.kind == Type::Kind::ClassType &&
             entity_table[record.entity].member_ill_formed) {
             next++;
             return AnalysisResult::WellFormed;
         }
-        return not_supported_because(list, "dcl.init.aggr",
-                                     "a subaggregate with no elements");
+        return ill_formed(list,
+                          "a subaggregate with no elements takes no "
+                          "initializer clause",
+                          "dcl.init.aggr");
     }
     /* the braces elided: the subaggregate's elements from the clauses */
     return aggregate_elements(list, clauses, next, element, one);
