@@ -6301,6 +6301,12 @@ class SemanticAnalysis
     /* [conv.qual]/3: the cv-combined type of pointers to pointers */
     bool composite_multilevel(QualifiedType x, QualifiedType y,
                               QualifiedType &composite);
+    /* ... and of pointers to members, whose classes may differ at each
+       level by derivation: Similarity::No when the types are not similar
+       so, Unknown when that is not known */
+    enum class Similarity : uint8_t { Yes, No, Unknown };
+    Similarity cv_combined_levels(QualifiedType x, QualifiedType y,
+                                  QualifiedType &composite);
     bool is_object_pointer(QualifiedType t) const;
     /* [conv.ptr]/1, [conv.mem]/1: the null pointer constant m to the null
        (member) pointer value of type to, by conversion kind */

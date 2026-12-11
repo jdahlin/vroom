@@ -1557,6 +1557,30 @@ SemanticAnalysis::overloaded_operator(SyntaxRef n, TokenIndex at,
                 operands[1] = rhs;
                 return AnalysisResult::WellFormed;
             }
+            /* [over.built]/16: a comparison's candidates are of a type
+               an operand has or a conversion function yields:
+               [impl.clang] with pointers to members of two types, the one
+               the other converts to (a composite pointer type of neither
+               is no candidate's) */
+            if (is_member_pointer(lhs.type) && is_member_pointer(rhs.type) &&
+                lhs.type.unqualified() != rhs.type.unqualified()) {
+                ConversionSequence to_left =
+                    implicit_conversion_sequence(rhs, lhs.type, false);
+                ConversionSequence to_right =
+                    implicit_conversion_sequence(lhs, rhs.type, false);
+                if (to_left.kind == ConversionSequence::Form::Unknown ||
+                    to_right.kind == ConversionSequence::Form::Unknown)
+                    return not_supported_because(
+                        n, "over.built",
+                        "a built-in comparison of pointers to members whose "
+                        "conversions are not known");
+                if (to_left.kind != ConversionSequence::Form::Standard &&
+                    to_right.kind != ConversionSequence::Form::Standard)
+                    return ill_formed(n,
+                                      "no built-in comparison candidate takes "
+                                      "both pointers to members",
+                                      "over.built");
+            }
             VTRY(br, builtin_binary(n, at, op, lhs, rhs, m));
             handled = true;
             return AnalysisResult::WellFormed;
