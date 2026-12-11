@@ -116,9 +116,10 @@ uint32_t CLowering::each_element(uint32_t s, cc::AstQualifiedType array,
     Collection each;
     if (construct) {
         each = collect(false);
-        CheckedSpan<const uint32_t> given =
-            analysis.semantics.items(construct->first);
-        argument_count = construct->count;
+        CheckedSpan<const uint32_t> given = analysis.semantics.items(
+            construct->as<SemanticNode::Kind::Construct>().arguments_first());
+        argument_count =
+            construct->as<SemanticNode::Kind::Construct>().arguments_count();
         for (uint32_t k = 0; k < argument_count; k++) {
             uint32_t a = expression(given[k]);
             if (!a)
@@ -242,13 +243,14 @@ uint32_t CLowering::if_constructed(uint32_t statement, uint32_t flag)
    t; }) */
 uint32_t CLowering::construct(const SemanticNode &n)
 {
-    if (n.a) {
+    auto construct_node = n.as<SemanticNode::Kind::Construct>();
+    if (construct_node.object()) {
         /* [class.base.init]: a base or member of *this, constructed in
            place */
-        uint32_t object = expression(n.a);
+        uint32_t object = expression(construct_node.object());
         if (!object)
             return 0;
-        uint32_t vtt = subobject_vtt(n.a, n.at);
+        uint32_t vtt = subobject_vtt(construct_node.object(), n.at);
         if (failure.what)
             return 0;
         return construct_at(n, object, vtt, n.at);

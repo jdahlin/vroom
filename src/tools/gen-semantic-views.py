@@ -15,6 +15,7 @@ A field is "name:slot" with slot one of
   &a &b       an entity
   op          the op byte
   value       the 64-bit value
+  first       a node kept in first, of a kind with no list
   type        the computation type
   list        first and count: name_first(), name_count()
 
@@ -33,7 +34,7 @@ VIEWS = {
     'StringLiteral': '',
     'Entity': 'entity:&a forwarded:?op',
     'Conversion': 'operand:a base_subobject:&b offset:value',
-    'VectorShuffle': 'left:a right:b lanes:list',
+    'VectorShuffle': 'left:a right:b builtin:op lanes:list',
     'ComplexValue': 'real:a imaginary:b',
     'ComplexPart': 'operand:a part:op',
     'CompoundLiteral': 'initializer:a',
@@ -50,7 +51,7 @@ VIEWS = {
     'Call': 'callee:a object:b virtual_call:?c right_first:?d arguments:list',
     'Subscript': 'base:a index:b index_first:?op',
     'Member': 'object:a member:&b accessed_through:#c',
-    'BoundMemberFunction': 'object:a member:&b',
+    'BoundMemberFunction': 'object:a member:&b accessed_through:#c',
     'MemberPointer': 'member:&a',
     'MemberPointerAccess': 'object:a pointer:b',
     'Zero': '',
@@ -59,7 +60,7 @@ VIEWS = {
     'BindReference': 'operand:a',
     'Construct': 'object:a constructor:&b zeroes_first:?op arguments:list',
     'Destroy': 'object:a destructor:&b virtual_call:?c',
-    'NewObject': 'allocation:a initialization:b may_return_null:?c element_count:d cookie:value',
+    'NewObject': 'allocation:a initialization:b may_return_null:?c element_count:d cookie:value deallocation:first',
     'Allocated': '',
     'ArrayCount': '',
     'ArraySize': 'elements:a element_size:value cookie:#d',
@@ -86,7 +87,7 @@ VIEWS = {
     'ArrayLoop': 'substatement:a backwards:?b elements:value',
     'SwitchStatement': 'condition:a substatement:b constant_condition:c init:d',
     'CaseLabel': 'substatement:a range_end:b low:value',
-    'StatementExpression': 'substatement:a',
+    'StatementExpression': 'substatement:a result:b',
     'DefaultLabel': 'substatement:a',
     'IdentifierLabel': 'substatement:a identifier:value',
     'GotoStatement': 'identifier:value written_computed:op',
@@ -113,6 +114,8 @@ def accessors(field):
         return [('uint8_t', name, 'n.op')]
     if slot == 'value':
         return [('uint64_t', name, 'n.value')]
+    if slot == 'first':
+        return [('uint32_t', name, 'n.first')]
     if slot == 'type':
         return [('QualifiedType', name, 'n.computation')]
     if slot[0] == '&':
@@ -120,6 +123,27 @@ def accessors(field):
     if slot[0] == '?':
         return [('bool', name, 'n.%s != 0' % slot[1:])]
     return [('uint32_t', name, 'n.%s' % slot[-1])]
+
+
+def setters(field):
+    name, slot = field.split(':')
+    if slot == 'list':
+        return [('set_%s' % name, 'uint32_t first, uint32_t count',
+                 ['n.first = first;', 'n.count = count;'])]
+    if slot == 'op':
+        return [('set_%s' % name, 'uint8_t v', ['n.op = v;'])]
+    if slot == 'value':
+        return [('set_%s' % name, 'uint64_t v', ['n.value = v;'])]
+    if slot == 'type':
+        return [('set_%s' % name, 'QualifiedType v', ['n.computation = v;'])]
+    if slot == 'first':
+        return [('set_%s' % name, 'uint32_t v', ['n.first = v;'])]
+    if slot[0] == '&':
+        return [('set_%s' % name, 'EntityIndex v',
+                 ['n.set_entity_%s(v);' % slot[1]])]
+    if slot[0] == '?':
+        return [('set_%s' % name, 'bool v', ['n.%s = v;' % slot[1:]])]
+    return [('set_%s' % name, 'uint32_t v', ['n.%s = v;' % slot[-1]])]
 
 
 def child_mask(fields):
@@ -154,6 +178,19 @@ def generate():
                         '    }']
         out += ['', '  private:',
                 '    [[maybe_unused]] const SemanticNode &n;',
+                '};', '']
+        out += ['template <> class SemanticEdit<SemanticNode::Kind::%s>' % kind,
+                '{',
+                '  public:',
+                '    explicit SemanticEdit(SemanticNode &node) : n(node)',
+                '    {',
+                '    }']
+        for field in VIEWS[kind].split():
+            for name, parameters, body in setters(field):
+                out += ['    void %s(%s) const' % (name, parameters), '    {']
+                out += ['        ' + line for line in body]
+                out += ['    }']
+        out += ['', '  private:', '    [[maybe_unused]] SemanticNode &n;',
                 '};', '']
     out += ['/* per kind with a view: bit 0 to 3, its a to d is a child node */',
             'inline constexpr std::array<uint8_t, %d> semantic_child_mask = {' % len(kinds)]

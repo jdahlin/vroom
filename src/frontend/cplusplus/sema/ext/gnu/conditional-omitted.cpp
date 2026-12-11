@@ -69,8 +69,10 @@ AnalysisResult SemanticAnalysis::gnu_conditional_omitted(SyntaxRef n,
     VTRY_SET(r, contextual_bool(n, c));
     VTRY_SET(r, conditional_operands(n, c, e2, e3, m));
     m.node = semantics.with(m.node, [](SemanticNode &changed) {
-        changed.d = changed.b;
-        changed.b = 0;
+        auto edited = changed.edit<SemanticNode::Kind::Conditional>();
+        edited.set_omitted_operand(
+            changed.as<SemanticNode::Kind::Conditional>().when_true());
+        edited.set_when_true(0);
     });
     return AnalysisResult::WellFormed;
 }

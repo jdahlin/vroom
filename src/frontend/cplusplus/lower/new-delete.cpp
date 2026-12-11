@@ -30,21 +30,22 @@ uint32_t CLowering::held_value(uint32_t value, cc::AstQualifiedType t,
    return null ([expr.new]/20) */
 uint32_t CLowering::new_object(const SemanticNode &n)
 {
+    auto new_object_node = n.as<SemanticNode::Kind::NewObject>();
     if (!in_function)
         return fail("a new-expression outside a function", n.at);
     cc::AstQualifiedType t = type(n.type, n.at);
     OwnedArray<uint32_t> items;
-    if (n.d)
+    if (new_object_node.element_count())
         return new_array(n, t);
     if (!placement_arguments_save(n, t, items))
         return 0;
-    uint32_t symbol = held_value(n.a, t, items);
+    uint32_t symbol = held_value(new_object_node.allocation(), t, items);
     if (!symbol) {
         saved_arguments.clear();
         return 0;
     }
     auto variable = [&] { return c_variable(c, symbol, t); };
-    if (n.b) {
+    if (new_object_node.initialization()) {
         QualifiedType object = record(n.type).operand;
         uint32_t guard = allocation_guard(n, symbol, t, items);
         saved_arguments.clear();
@@ -53,12 +54,12 @@ uint32_t CLowering::new_object(const SemanticNode &n)
         Allocation bound(*this, symbol, t, count_symbol);
         uint32_t done = initialize_into(
             symbol, object,
-            type(QualifiedType::make(object.unqualified(), cv_none), n.at), n.b,
-            true);
+            type(QualifiedType::make(object.unqualified(), cv_none), n.at),
+            new_object_node.initialization(), true);
         if (!done)
             return 0;
         uint32_t statement = c_statement(c, done);
-        if (n.c)
+        if (new_object_node.may_return_null())
             statement = if_statement(truth(variable()), statement, 0);
         items.append(statement);
         if (guard)
@@ -174,14 +175,15 @@ uint32_t CLowering::zero_elements(QualifiedType element, uint32_t first,
    when the allocation function may return null */
 uint32_t CLowering::new_array(const SemanticNode &n, cc::AstQualifiedType t)
 {
-    cc::AstQualifiedType size =
-        ast_unqualified_type(type(node(n.d).type, n.at));
+    auto new_object_node = n.as<SemanticNode::Kind::NewObject>();
+    cc::AstQualifiedType size = ast_unqualified_type(
+        type(node(new_object_node.element_count()).type, n.at));
     cc::AstQualifiedType bytes =
         pointer_to(cc::ast_builder_type_basic(cc::AstTypeChar));
     QualifiedType element = record(n.type).operand;
     cc::AstQualifiedType object = type(element, n.at);
     OwnedArray<uint32_t> items;
-    uint32_t count = held_value(n.d, size, items);
+    uint32_t count = held_value(new_object_node.element_count(), size, items);
     if (!count)
         return 0;
     /* [expr.new]/28: the placement arguments kept for operator delete[], after the count as clang */
@@ -190,7 +192,7 @@ uint32_t CLowering::new_array(const SemanticNode &n, cc::AstQualifiedType t)
     uint32_t raw = 0;
     {
         Allocation bound(*this, allocated_symbol, allocated_type, count);
-        raw = held_value(n.a, bytes, items);
+        raw = held_value(new_object_node.allocation(), bytes, items);
     }
     if (!raw) {
         saved_arguments.clear();
@@ -231,36 +233,41 @@ uint32_t CLowering::new_array(const SemanticNode &n, cc::AstQualifiedType t)
                       offset_pointer(variable(raw, bytes),
                                      static_cast<int64_t>(n.value), t))));
     }
-    if (n.b && node(n.b).kind == SemanticNode::Kind::Zero) {
+    if (new_object_node.initialization() &&
+        node(new_object_node.initialization()).kind ==
+            SemanticNode::Kind::Zero) {
         /* [dcl.init]/8: the elements zero-initialized, all at once */
         uint32_t zeroed = zero_elements(element, p, count, size, n.at);
         if (!zeroed)
             return 0;
         body.append(c_statement(c, zeroed));
-    } else if (n.b && node(n.b).kind == SemanticNode::Kind::InitializerList) {
+    } else if (new_object_node.initialization() &&
+               node(new_object_node.initialization()).kind ==
+                   SemanticNode::Kind::InitializerList) {
         /* [dcl.init.aggr]: the listed elements in order, the rest zero */
         uint32_t zeroed = zero_elements(element, p, count, size, n.at);
-        QualifiedType whole = node(n.b).type;
+        QualifiedType whole = node(new_object_node.initialization()).type;
         cc::AstQualifiedType listed_type = type(whole, n.at);
         uint32_t target =
             dereference(cast(variable(p, t), pointer_to(listed_type),
                              cc::AstCastPointerToPointer),
                         listed_type);
-        uint32_t listed = initialize_list_into(target, whole, listed_type, n.b);
+        uint32_t listed = initialize_list_into(
+            target, whole, listed_type, new_object_node.initialization());
         if (!zeroed || !listed)
             return 0;
         body.append(c_statement(c, zeroed));
         body.append(c_statement(c, listed));
-    } else if (n.b) {
-        uint32_t loop =
-            element_loop(p, object, size, count, false, n.b, element);
+    } else if (new_object_node.initialization()) {
+        uint32_t loop = element_loop(p, object, size, count, false,
+                                     new_object_node.initialization(), element);
         if (!loop)
             return 0;
         body.append(loop);
     }
     if (!body.empty()) {
         uint32_t made = block(body);
-        if (n.c)
+        if (new_object_node.may_return_null())
             made = if_statement(truth(variable(raw, bytes)), made, 0);
         items.append(made);
     }
@@ -276,16 +283,17 @@ uint32_t CLowering::new_array(const SemanticNode &n, cc::AstQualifiedType t)
    last first: its destruction; deallocation (raw, k * size + cookie); } }) */
 uint32_t CLowering::delete_array(const SemanticNode &n)
 {
-    cc::AstQualifiedType t = type(n.computation, n.at);
+    auto delete_object_node = n.as<SemanticNode::Kind::DeleteObject>();
+    cc::AstQualifiedType t = type(delete_object_node.allocated(), n.at);
     cc::AstQualifiedType size =
         cc::ast_builder_type_basic(cc::AstTypeUnsignedLong);
     cc::AstQualifiedType bytes =
         pointer_to(cc::ast_builder_type_basic(cc::AstTypeChar));
-    QualifiedType element = record(n.computation).operand;
+    QualifiedType element = record(delete_object_node.allocated()).operand;
     cc::AstQualifiedType object =
         type(QualifiedType::make(element.unqualified(), cv_none), n.at);
     OwnedArray<uint32_t> items;
-    uint32_t p = held_value(n.a, t, items);
+    uint32_t p = held_value(delete_object_node.operand(), t, items);
     if (!p)
         return 0;
     auto variable = [&](uint32_t s, cc::AstQualifiedType st) {
@@ -293,10 +301,12 @@ uint32_t CLowering::delete_array(const SemanticNode &n)
     };
     OwnedArray<uint32_t> body;
     uint32_t raw = declared_symbol(c, body, bytes);
-    body.append(c_statement(
-        c, assign(bytes, variable(raw, bytes),
-                  offset_pointer(variable(p, t), -static_cast<int64_t>(n.d),
-                                 bytes))));
+    body.append(
+        c_statement(c, assign(bytes, variable(raw, bytes),
+                              offset_pointer(variable(p, t),
+                                             -static_cast<int64_t>(
+                                                 delete_object_node.cookie()),
+                                             bytes))));
     uint32_t count = declared_symbol(c, body, size);
     uint32_t at_count = cast(variable(raw, bytes), pointer_to(size),
                              cc::AstCastPointerToPointer);
@@ -307,19 +317,22 @@ uint32_t CLowering::delete_array(const SemanticNode &n)
     /* [expr.delete]/7: the deallocation function is called whether or not an element's destructor
        throws: with one that may, the storage's guard and the elements' (element_loop's partial
        array) */
-    bool may_throw =
-        n.b && destructor_may_throw(element) && saved_arguments.empty();
+    bool may_throw = delete_object_node.destruction() &&
+                     destructor_may_throw(element) && saved_arguments.empty();
     uint32_t guard = 0;
     if (may_throw) {
-        guard = deallocation_guard(n.c, n.d != 0, raw, bytes, body);
+        guard = deallocation_guard(delete_object_node.deallocation(),
+                                   delete_object_node.cookie() != 0, raw, bytes,
+                                   body);
         if (failure.what)
             return 0;
     }
-    if (n.b) {
+    if (delete_object_node.destruction()) {
         QualifiedType built;
         if (may_throw)
             built = element;
-        uint32_t loop = element_loop(p, object, size, count, true, n.b, built);
+        uint32_t loop = element_loop(p, object, size, count, true,
+                                     delete_object_node.destruction(), built);
         if (!loop)
             return 0;
         body.append(loop);
@@ -327,7 +340,7 @@ uint32_t CLowering::delete_array(const SemanticNode &n)
     if (guard)
         body.append(c_statement(c, guard_clear(guard)));
     Allocation bound(*this, raw, bytes, count);
-    uint32_t deallocated = expression(n.c);
+    uint32_t deallocated = expression(delete_object_node.deallocation());
     if (!deallocated)
         return 0;
     body.append(c_statement(c, deallocated));
@@ -340,11 +353,12 @@ uint32_t CLowering::delete_array(const SemanticNode &n)
    not fit, as clang passes */
 uint32_t CLowering::array_size(const SemanticNode &n)
 {
-    if (n.value == 1 && !n.d)
-        return expression(n.a);
+    auto array_size_node = n.as<SemanticNode::Kind::ArraySize>();
+    if (n.value == 1 && !array_size_node.cookie())
+        return expression(array_size_node.elements());
     cc::AstQualifiedType t = ast_unqualified_type(type(n.type, n.at));
     OwnedArray<uint32_t> items;
-    uint32_t symbol = held_value(n.a, t, items);
+    uint32_t symbol = held_value(array_size_node.elements(), t, items);
     if (!symbol)
         return 0;
     auto variable = [&] { return c_variable(c, symbol, t); };
@@ -352,15 +366,16 @@ uint32_t CLowering::array_size(const SemanticNode &n)
         return cc::ast_builder_integer(c, t, static_cast<int64_t>(value));
     };
     /* with an array cookie of d bytes: k > (SIZE_MAX - d) / size */
-    uint32_t too_large =
-        make(cc::AstNodeBinary, cc::ast_builder_type_basic(cc::AstTypeInt),
-             variable(), constant((UINT64_MAX - n.d) / n.value), 0,
-             lex::LexTokenGreater, 0);
+    uint32_t too_large = make(
+        cc::AstNodeBinary, cc::ast_builder_type_basic(cc::AstTypeInt),
+        variable(), constant((UINT64_MAX - array_size_node.cookie()) / n.value),
+        0, lex::LexTokenGreater, 0);
     uint32_t product = make(cc::AstNodeBinary, t, variable(), constant(n.value),
                             0, lex::LexTokenStar, 0);
-    if (n.d)
-        product = make(cc::AstNodeBinary, t, product, constant(n.d), 0,
-                       lex::LexTokenPlus, 0);
+    if (array_size_node.cookie())
+        product =
+            make(cc::AstNodeBinary, t, product,
+                 constant(array_size_node.cookie()), 0, lex::LexTokenPlus, 0);
     uint32_t chosen = make(cc::AstNodeConditional, t, too_large,
                            constant(UINT64_MAX), product, 0, 0);
     items.append(
@@ -371,13 +386,14 @@ uint32_t CLowering::array_size(const SemanticNode &n)
 /* [expr.delete]: ({ T *p = operand; if (p) { p->~T(); deallocation; } }) */
 uint32_t CLowering::delete_object(const SemanticNode &n)
 {
+    auto delete_object_node = n.as<SemanticNode::Kind::DeleteObject>();
     if (!in_function)
         return fail("a delete-expression outside a function", n.at);
-    if (n.d)
+    if (delete_object_node.cookie())
         return delete_array(n);
-    cc::AstQualifiedType t = type(n.computation, n.at);
+    cc::AstQualifiedType t = type(delete_object_node.allocated(), n.at);
     OwnedArray<uint32_t> items;
-    uint32_t symbol = held_value(n.a, t, items);
+    uint32_t symbol = held_value(delete_object_node.operand(), t, items);
     if (!symbol)
         return 0;
     std::array<uint32_t, 3> body;
@@ -389,7 +405,8 @@ uint32_t CLowering::delete_object(const SemanticNode &n)
            in the slot after the complete object one destroys and
            deallocates the most derived object ([abi:vtable-components]) */
         uint32_t callee =
-            virtual_function(node(n.b).entity_b(), variable(), n.at, 1);
+            virtual_function(node(delete_object_node.destruction()).entity_b(),
+                             variable(), n.at, 1);
         if (!callee)
             return 0;
         uint32_t argument = variable();
@@ -434,26 +451,29 @@ uint32_t CLowering::delete_object(const SemanticNode &n)
     /* [expr.delete]/7: freed when the destructor throws too */
     OwnedArray<uint32_t> guarded;
     uint32_t guard = 0;
-    if (n.b && destructor_may_throw(record(n.computation).operand) &&
+    if (delete_object_node.destruction() &&
+        destructor_may_throw(record(delete_object_node.allocated()).operand) &&
         saved_arguments.empty()) {
-        guard = deallocation_guard(n.c, false, freed, t, guarded);
+        guard = deallocation_guard(delete_object_node.deallocation(), false,
+                                   freed, t, guarded);
         if (failure.what)
             return 0;
     }
     Allocation bound(*this, freed, t, count_symbol);
     if (n.value == 2) {
         uint32_t callee =
-            virtual_function(node(n.b).entity_b(), variable(), n.at);
+            virtual_function(node(delete_object_node.destruction()).entity_b(),
+                             variable(), n.at);
         if (!callee)
             return 0;
         uint32_t argument = variable();
         destroyed = make(cc::AstNodeCall, void_type, callee,
                          cc::ast_builder_list(c, &argument, 1), 1, 0, 0);
-    } else if (n.b) {
-        destroyed = expression(n.b);
+    } else if (delete_object_node.destruction()) {
+        destroyed = expression(delete_object_node.destruction());
     }
-    deallocated = expression(n.c);
-    if ((n.b && !destroyed) || !deallocated)
+    deallocated = expression(delete_object_node.deallocation());
+    if ((delete_object_node.destruction() && !destroyed) || !deallocated)
         return 0;
     if (destroyed && guard) {
         guarded.append(c_statement(c, destroyed));

@@ -986,7 +986,11 @@ AnalysisResult SemanticAnalysis::reference_cast(SyntaxRef at, QualifiedType to,
             "a cast of a function or bit-field to a reference");
     if (m.node && semantics[m.node].kind == SemanticNode::Kind::Subscript &&
         is_vector_kind(
-            type_table[semantics[semantics[m.node].a].type.unqualified()].kind))
+            type_table[semantics[semantics[m.node]
+                                     .as<SemanticNode::Kind::Subscript>()
+                                     .base()]
+                           .type.unqualified()]
+                .kind))
         /* [ext:gnu_vector_size] clang: a lane is no object to refer to */
         return ill_formed(at, "a reference cast of a vector element",
                           "ext.gnu");
