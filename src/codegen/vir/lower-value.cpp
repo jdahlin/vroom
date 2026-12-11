@@ -415,13 +415,15 @@ VPRIV CodegenValue virbuild_bin(CodegenContext *e, int op, int size, bool sgn,
         fl = 0;
     }
     if (vop == vir::Op::Mul && (fl & vir::VirInsnFlagNsw) &&
-        (size == 4 || size == 8) && b.kind == CodegenValueConstant &&
-        b.integer > 0 && b.integer <= (size == 4 ? INT32_MAX : INT64_MAX) &&
-        !(static_cast<uint64_t>(b.integer) &
-          (static_cast<uint64_t>(b.integer) - 1))) {
-        vop = vir::Op::Shl;
-        b.integer = std::countr_zero(
-            static_cast<uint64_t>(static_cast<uint64_t>(b.integer)));
+        (size == 4 || size == 8) && b.kind == CodegenValueConstant) {
+        int64_t limit = INT64_MAX;
+        if (size == 4)
+            limit = INT32_MAX;
+        if (b.integer > 0 && b.integer <= limit &&
+            std::has_single_bit(static_cast<uint64_t>(b.integer))) {
+            vop = vir::Op::Shl;
+            b.integer = std::countr_zero(static_cast<uint64_t>(b.integer));
+        }
     }
     if ((vop == vir::Op::Shl || vop == vir::Op::Ashr || vop == vir::Op::Lshr) &&
         b.kind == CodegenValueConstant)
