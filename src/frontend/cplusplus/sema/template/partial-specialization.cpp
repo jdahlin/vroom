@@ -960,10 +960,8 @@ AnalysisResult SemanticAnalysis::class_specialization_definition(
                                   "before the first use that would cause "
                                   "an implicit instantiation",
                                   "temp.expl.spec");
-            if (match)
-                return not_supported_because(n, rule,
-                                             "a specialization declared after "
-                                             "a matching one was instantiated");
+            /* (a partial specialization declared after: no diagnostic is
+               required, and the instantiation made stays) */
         }
     /* [temp.class.spec]/1: a partial specialization declared only is
        recorded by its definition */
