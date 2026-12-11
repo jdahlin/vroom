@@ -10060,6 +10060,11 @@ class SemanticAnalysis
     bool member_definition_wanted(const PostponedBody &b);
     int definition_parameter_count(SyntaxRef definition) const;
     TokenIndex member_definition_name(const TemplateMemberDefinition &o);
+    /* the member class X<T>::Y::Z names in specialization (X<T>'s):
+       the defined class of the identifiers after the first name, 0 when
+       one is missing or undefined */
+    EntityIndex nested_member_class(SyntaxRef qualifier,
+                                    EntityIndex specialization);
     EntityIndex member_definition_owner(const TemplateMemberDefinition &o,
                                         EntityIndex specialization);
     uint32_t member_definition_lookup_id(const TemplateMemberDefinition &o,
