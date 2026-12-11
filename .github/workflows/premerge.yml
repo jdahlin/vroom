@@ -11,7 +11,7 @@
 # them too (a merged PR; gate's own fast-forward triggers nothing), which is
 # what fills the caches (arm64.yml) every new PR starts from.
 #
-# One reusable workflow per target (arm64.yml, x86.yml; win64.yml is manual-only): a new
+# One reusable workflow per target (arm64.yml, x86.yml, musl.yml; win64.yml is manual-only): a new
 # target is its own file plus a line under jobs and gate's needs.
 name: premerge
 on:
@@ -72,9 +72,12 @@ jobs:
     uses: ./.github/workflows/x86.yml
     with:
       image: ${{ needs.image.outputs.tag }}
+  # musl libc as vcc's host (Alpine, ci/alpine.Dockerfile)
+  musl:
+    uses: ./.github/workflows/musl.yml
   # win64.yml (Windows x64 under Wine, doc/PLAN-win64.md WIN9) is manual-only since 2026-12-02
   gate:
-    needs: [format, image, arm64, x86]
+    needs: [format, image, arm64, x86, musl]
     if: always()
     runs-on: ubuntu-24.04-arm
     permissions:

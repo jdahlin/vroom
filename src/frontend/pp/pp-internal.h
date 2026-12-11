@@ -24,6 +24,7 @@
  */
 #include "common/literal.h"
 #include "port/stack-guard.h"
+#include <bit>
 #include <pthread.h>
 #include <setjmp.h>
 #include <stdarg.h>
@@ -253,6 +254,59 @@ struct FileEntry {
 inline constexpr auto PP_CONTEXT_MAX = 1u << 15;
 inline constexpr auto PP_SCRATCH_TOKENS_MAX = 1u << 24;
 
+/*
+ * A macro table entry: none (null), a macro, or a macro while it expands
+ * (bit 0 set: disabled).  A tagged pointer kept as a pointer, not an
+ * integer, so that it keeps its provenance: a pointer made from an integer
+ * points to no object under Fil-C (and only by convention in C++).
+ */
+class MacroEntry
+{
+    const void *bits_ = nullptr;
+    explicit MacroEntry(const void *b) : bits_(b)
+    {
+    }
+
+  public:
+    MacroEntry() = default;
+    explicit MacroEntry(const pp::Macro *m) : bits_(m)
+    {
+    }
+    /* the header cache's "only defined() was read, and it was" */
+    static MacroEntry defined_only();
+    uintptr_t bits() const
+    {
+        return std::bit_cast<uintptr_t>(bits_);
+    }
+    explicit operator bool() const
+    {
+        return bits_ != nullptr;
+    }
+    bool disabled() const
+    {
+        return (bits() & 1) != 0;
+    }
+    /* the same entry with bit 0 clear (enabled) or set (disabled) */
+    MacroEntry enabled() const
+    {
+        return MacroEntry(static_cast<const char *>(bits_) - (bits() & 1));
+    }
+    MacroEntry disabled_entry() const
+    {
+        return MacroEntry(static_cast<const char *>(enabled().bits_) + 1);
+    }
+    const pp::Macro *macro() const
+    {
+        return static_cast<const pp::Macro *>(enabled().bits_);
+    }
+    bool operator==(const MacroEntry &) const = default;
+};
+alignas(8) inline constexpr char macro_entry_defined = 0;
+inline MacroEntry MacroEntry::defined_only()
+{
+    return MacroEntry(&macro_entry_defined);
+}
+
 /* the header cache's types (header-cache-internal.h) */
 } // namespace pp
 #include "header-cache-internal.h"
@@ -311,7 +365,7 @@ struct DiagnosticNode {
 
 struct MacroDefineRecord;
 struct Context {
-    uintptr_t *macro_directory[PP_MACRO_DIRECTORY_SIZE];
+    pp::MacroEntry *macro_directory[PP_MACRO_DIRECTORY_SIZE];
     const pp::Opts *options;
     pp::PpContext *contexts;
     int context_depth, file_context_count;
@@ -352,7 +406,7 @@ struct Context {
     uint32_t once_file_count, once_file_capacity;
     struct {
         uint32_t id;
-        uintptr_t m;
+        const pp::Macro *m;
     } *pushed_macros;
     uint32_t pushed_macro_count;
     /* #pragma clang/GCC diagnostic: states are a persistent list (node: one flag's mapping and
@@ -620,8 +674,8 @@ VPRIV void macro_define_event_record(pp::Context *p, uint32_t id,
 VPRIV void macro_define_events_flush(pp::Context *p);
 
 /* macro table: inline, below */
-static inline uintptr_t macro_table_get(const pp::Context *p, uint32_t id);
-static inline uintptr_t *macro_table_slot(pp::Context *p, uint32_t id);
+static inline pp::MacroEntry macro_table_get(const pp::Context *p, uint32_t id);
+static inline pp::MacroEntry *macro_table_slot(pp::Context *p, uint32_t id);
 static inline void macro_table_set(pp::Context *p, uint32_t id,
                                    const pp::Macro *m);
 static inline void macro_table_disable(pp::Context *p, uint32_t id);
@@ -631,10 +685,12 @@ VPRIV uint64_t *header_cache_stamp_slot(pp::Context *p, uint32_t id);
 static inline pp::HeaderCacheTouchRecord *
 header_cache_touch(pp::Context *p, uint32_t id, bool *isnew);
 static inline void header_cache_touch_read(pp::Context *p, uint32_t id,
-                                           uintptr_t v, uint32_t g);
+                                           pp::MacroEntry v, uint32_t g);
 static inline void header_cache_touch_write(pp::Context *p, uint32_t id);
-VPRIV __attribute__((noinline)) void
-header_cache_read_record(pp::Context *p, uint32_t id, uintptr_t e, int def);
+VPRIV __attribute__((noinline)) void header_cache_read_record(pp::Context *p,
+                                                              uint32_t id,
+                                                              pp::MacroEntry e,
+                                                              int def);
 VPRIV uint16_t header_cache_counter_provenance_new(pp::Context *p, uint32_t val,
                                                    uint32_t off, uint32_t len,
                                                    uint16_t next);
@@ -642,10 +698,10 @@ VPRIV uint16_t header_cache_counter_provenance_chain(pp::Context *p, uint16_t a,
                                                      uint32_t d, uint16_t tail);
 VPRIV __attribute__((noinline)) void
 header_cache_counter_read_record(pp::Context *p, const pp::Ptok *t,
-                                 uintptr_t e);
-static inline uintptr_t macro_read_token(pp::Context *p, const pp::Ptok *t,
-                                         int def);
-static inline uintptr_t macro_read(pp::Context *p, uint32_t id);
+                                 pp::MacroEntry e);
+static inline pp::MacroEntry macro_read_token(pp::Context *p, const pp::Ptok *t,
+                                              int def);
+static inline pp::MacroEntry macro_read(pp::Context *p, uint32_t id);
 static inline bool macro_is_defined(pp::Context *p, uint32_t id);
 static inline bool macro_guard_is_defined(pp::Context *p, uint32_t id);
 VPRIV void macro_define_record(pp::Context *p, uint32_t id, const pp::Macro *m);
@@ -690,7 +746,7 @@ VPRIV __attribute__((noinline)) void token_raw_pop(pp::Context *p, pp::Ptok *t);
 static inline __attribute__((always_inline)) void
 token_raw_fast_next(pp::Context *p, pp::Ptok *t);
 VPRIV __attribute__((noinline)) void
-token_expanded_next_slow(pp::Context *p, pp::Ptok *t, uintptr_t e);
+token_expanded_next_slow(pp::Context *p, pp::Ptok *t, pp::MacroEntry e);
 static inline __attribute__((always_inline)) void
 token_expanded_next(pp::Context *p, pp::Ptok *t);
 /* expand.c */
@@ -787,24 +843,25 @@ static inline int unsigned_format(char *b, unsigned long long v)
 
 /* ---------------- macro table ---------------- */
 
-static inline uintptr_t macro_table_get(const pp::Context *p, uint32_t id)
+static inline pp::MacroEntry macro_table_get(const pp::Context *p, uint32_t id)
 {
-    const uintptr_t *pg = p->macro_directory[id >> PP_MACRO_PAGE_BITS];
+    const pp::MacroEntry *pg = p->macro_directory[id >> PP_MACRO_PAGE_BITS];
 
     if (pg) {
         return pg[id & (PP_MACRO_PAGE_SIZE - 1)];
     }
-    return 0;
+    return {};
 }
 
-static inline uintptr_t *macro_table_slot(pp::Context *p, uint32_t id)
+static inline pp::MacroEntry *macro_table_slot(pp::Context *p, uint32_t id)
 {
-    uintptr_t **pg = &p->macro_directory[id >> PP_MACRO_PAGE_BITS];
+    pp::MacroEntry **pg = &p->macro_directory[id >> PP_MACRO_PAGE_BITS];
 
     if (!*pg) [[unlikely]] {
-        *pg = static_cast<uintptr_t *>(common::arena_alloc(
-            &p->permanent_region, PP_MACRO_PAGE_SIZE * sizeof(uintptr_t)));
-        memset(*pg, 0, PP_MACRO_PAGE_SIZE * sizeof(uintptr_t));
+        *pg = static_cast<pp::MacroEntry *>(common::arena_alloc(
+            &p->permanent_region, PP_MACRO_PAGE_SIZE * sizeof(pp::MacroEntry)));
+        memset(static_cast<void *>(*pg), 0,
+               PP_MACRO_PAGE_SIZE * sizeof(pp::MacroEntry));
     }
     return &(*pg)[id & (PP_MACRO_PAGE_SIZE - 1)];
 }
@@ -812,20 +869,21 @@ static inline uintptr_t *macro_table_slot(pp::Context *p, uint32_t id)
 static inline void macro_table_set(pp::Context *p, uint32_t id,
                                    const pp::Macro *m)
 {
-    *pp::macro_table_slot(p, id) = reinterpret_cast<uintptr_t>(m);
+    *pp::macro_table_slot(p, id) = pp::MacroEntry(m);
 }
 
 /* id is a macro being expanded: its page exists (it was read, defined) */
 static inline void macro_table_disable(pp::Context *p, uint32_t id)
 {
-    p->macro_directory[id >> PP_MACRO_PAGE_BITS]
-                      [id & (PP_MACRO_PAGE_SIZE - 1)] |= 1;
+    pp::MacroEntry &e = p->macro_directory[id >> PP_MACRO_PAGE_BITS]
+                                          [id & (PP_MACRO_PAGE_SIZE - 1)];
+    e = e.disabled_entry();
 }
 static inline void macro_table_enable(pp::Context *p, uint32_t id)
 {
-    p->macro_directory[id >> PP_MACRO_PAGE_BITS]
-                      [id & (PP_MACRO_PAGE_SIZE - 1)] &=
-        ~static_cast<uintptr_t>(1);
+    pp::MacroEntry &e = p->macro_directory[id >> PP_MACRO_PAGE_BITS]
+                                          [id & (PP_MACRO_PAGE_SIZE - 1)];
+    e = e.enabled();
 }
 
 /* the innermost level's touch entry for id (new if *isnew) */
@@ -846,14 +904,14 @@ header_cache_touch(pp::Context *p, uint32_t id, bool *isnew)
     }
     *isnew = true;
     p->recording.touches[p->recording.touch_count] =
-        VCC_LITERAL(pp::HeaderCacheTouchRecord, id, 0, 0, *s);
+        VCC_LITERAL(pp::HeaderCacheTouchRecord, id, 0, {}, *s);
     *s = static_cast<uint64_t>(ser) << 32 | p->recording.touch_count;
     return &p->recording.touches[p->recording.touch_count++];
 }
 
 /* id read with value v at entry of the innermost level (v: enabled, or PP_HEADER_CACHE_DEFINED) */
 static inline void header_cache_touch_read(pp::Context *p, uint32_t id,
-                                           uintptr_t v, uint32_t g)
+                                           pp::MacroEntry v, uint32_t g)
 {
     bool isnew;
     pp::HeaderCacheTouchRecord *t = pp::header_cache_touch(p, id, &isnew);
@@ -882,10 +940,10 @@ static inline void header_cache_touch_write(pp::Context *p, uint32_t id)
 }
 
 /* the entry for token t's identifier, as an expansion reads it */
-static inline uintptr_t macro_read_token(pp::Context *p, const pp::Ptok *t,
-                                         int def)
+static inline pp::MacroEntry macro_read_token(pp::Context *p, const pp::Ptok *t,
+                                              int def)
 {
-    uintptr_t e = pp::macro_table_get(p, t->id);
+    pp::MacroEntry e = pp::macro_table_get(p, t->id);
 
     if (p->recording.on) [[unlikely]] {
         if (t->ctr)
@@ -897,9 +955,9 @@ static inline uintptr_t macro_read_token(pp::Context *p, const pp::Ptok *t,
 }
 
 /* the entry for id, as a macro expansion reads it */
-static inline uintptr_t macro_read(pp::Context *p, uint32_t id)
+static inline pp::MacroEntry macro_read(pp::Context *p, uint32_t id)
 {
-    uintptr_t e = pp::macro_table_get(p, id);
+    pp::MacroEntry e = pp::macro_table_get(p, id);
 
     if (p->recording.on) [[unlikely]]
         pp::header_cache_read_record(p, id, e, 0);
@@ -909,21 +967,21 @@ static inline uintptr_t macro_read(pp::Context *p, uint32_t id)
 /* is id defined (#ifdef, defined(), include guards) */
 static inline bool macro_is_defined(pp::Context *p, uint32_t id)
 {
-    uintptr_t e = pp::macro_table_get(p, id);
+    pp::MacroEntry e = pp::macro_table_get(p, id);
 
     if (p->recording.on) [[unlikely]]
         pp::header_cache_read_record(p, id, e, 1);
-    return e != 0;
+    return static_cast<bool>(e);
 }
 
 /* an include guard: defined? */
 static inline bool macro_guard_is_defined(pp::Context *p, uint32_t id)
 {
-    uintptr_t e = pp::macro_table_get(p, id);
+    pp::MacroEntry e = pp::macro_table_get(p, id);
 
     if (p->recording.on) [[unlikely]]
         pp::header_cache_read_record(p, id, e, 2);
-    return e != 0;
+    return static_cast<bool>(e);
 }
 
 static inline void output_append(pp::Context *p, const char *s, size_t n)
@@ -1044,7 +1102,7 @@ VPRIV __attribute__((noinline, cold)) void dollar_split(pp::Context *p,
 static inline __attribute__((always_inline)) void
 token_expanded_next(pp::Context *p, pp::Ptok *t)
 {
-    uintptr_t e;
+    pp::MacroEntry e;
 
     pp::token_raw_fast_next(p, t);
     if (t->kind != lex::LexTokenIdentifier ||
