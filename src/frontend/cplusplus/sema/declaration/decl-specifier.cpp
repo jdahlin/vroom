@@ -101,7 +101,7 @@ AnalysisResult SemanticAnalysis::decl_specifier_seq(SyntaxRef seq, Specified &s,
              mutable_ = 0, inline_ = 0, constexpr_ = 0, virtual_ = 0,
              friend_ = 0, explicit_ = 0, consteval_ = 0, c11_thread_local = 0,
              atomic_qualifier = 0, constinit_ = 0, thread_local_ = 0,
-             register_ = 0;
+             register_ = 0, restrict_ = 0;
     TokenIndex register_at = 0;
     /* C++03's auto beside a type: a storage class */
     bool auto_class = false;
@@ -536,6 +536,13 @@ AnalysisResult SemanticAnalysis::decl_specifier_seq(SyntaxRef seq, Specified &s,
         if (syntax_parser.extension_keyword_of(tok) ==
             ExtensionKeyword::Nullability)
             continue;
+        /* [ext:gnu_restrict] __restrict among the decl-specifiers: C's
+           restrict on the type they name (applied below) */
+        if (syntax_parser.extension_keyword_of(tok) ==
+            ExtensionKeyword::Restrict) {
+            restrict_++;
+            continue;
+        }
         /* [ext:clang_atomic] _Atomic without (: the qualifier */
         if (syntax_parser.extension_keyword_of(tok) ==
             ExtensionKeyword::Atomic) {
@@ -1037,6 +1044,30 @@ AnalysisResult SemanticAnalysis::decl_specifier_seq(SyntaxRef seq, Specified &s,
         QualifiedType vector = QualifiedType::make(type, cv_none);
         VTRY(r, clang_ext_vector_type(seq, vector_attribute, vector));
         type = vector.unqualified();
+    }
+    if (restrict_ && type) {
+        /* [ext:gnu_restrict] C11 6.7.3/2: restrict qualifies a pointer
+           type only; a reference keeps no qualifier (GCC's restricted
+           reference); a dependent type is checked in its specializations,
+           where clang's "restrict requires a pointer or reference" is
+           also a substitution failure */
+        Type::Kind k2 = type_table[type].kind;
+        bool dependent =
+            depends_on_template_parameter(QualifiedType::make(type, cv_none));
+        /* [impl.clang] a function type substituted for a dependent one
+           drops the qualifier (add_restrict<int()>::type is int()) */
+        bool substituted_function =
+            k2 == Type::Kind::Function && (instantiation_depth || substituting);
+        if (k2 == Type::Kind::Pointer)
+            cv |= cv_restrict;
+        else if (k2 != Type::Kind::LvalueReference &&
+                 k2 != Type::Kind::RvalueReference && !dependent &&
+                 !substituted_function)
+            return ill_formed(seq, "restrict requires a pointer or reference",
+                              "ext.gnu");
+    } else if (restrict_) {
+        return not_supported_because(seq, "ext.gnu",
+                                     "__restrict with no type to apply to");
     }
     if (type)
         s.type = add_cv(QualifiedType::make(type, cv_none), cv);
