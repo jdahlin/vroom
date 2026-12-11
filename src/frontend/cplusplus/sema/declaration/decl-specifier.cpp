@@ -498,6 +498,17 @@ AnalysisResult SemanticAnalysis::decl_specifier_seq(SyntaxRef seq, Specified &s,
                         continue;
                     }
                 }
+                /* [temp.names]/1, [dcl.type.class.deduct]/2: a class
+                   template's name is a type only with its
+                   template-argument-list, or as a placeholder where
+                   deduction is allowed (clang's "use of class template
+                   requires template arguments") */
+                if (cand && !allow_placeholder && class_template_of(cand))
+                    return ill_formed_at_token(t,
+                                               "a class template's name is "
+                                               "no type without its "
+                                               "template arguments",
+                                               "temp.names");
                 EntityIndex unknown = e;
                 if (!unknown) {
                     AnalysisResult r = not_supported(
