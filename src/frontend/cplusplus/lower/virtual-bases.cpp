@@ -65,13 +65,16 @@ EntityIndex CLowering::base_subobject_of(uint32_t n) const
 {
     const SemanticNode &x = node(n);
     if (x.kind == SemanticNode::Kind::Member &&
-        analysis.entity_table[x.entity_b()].base_subobject && at_this(x.a))
+        analysis.entity_table[x.entity_b()].base_subobject &&
+        at_this(x.as<SemanticNode::Kind::Member>().object()))
         return x.entity_b();
     if (x.kind != SemanticNode::Kind::Indirection)
         return 0;
-    const SemanticNode &p = node(x.a);
+    const SemanticNode &p =
+        node(x.as<SemanticNode::Kind::Indirection>().operand());
     if (p.kind == SemanticNode::Kind::Conversion &&
-        p.conversion() == ConversionKind::DerivedToBase && at_this(p.a))
+        p.conversion() == ConversionKind::DerivedToBase &&
+        at_this(p.as<SemanticNode::Kind::Conversion>().operand()))
         return p.entity_b();
     return 0;
 }
@@ -257,7 +260,7 @@ uint32_t CLowering::null_checked_offset(const SemanticNode &n, int64_t offset,
                  analysis.entity_table[x.entity_b()].virtual_base)
             break;
         offset += by;
-        operand = x.a;
+        operand = x.as<SemanticNode::Kind::Conversion>().operand();
     }
     if (node(operand).kind == SemanticNode::Kind::Address) {
         uint32_t p = expression(operand);

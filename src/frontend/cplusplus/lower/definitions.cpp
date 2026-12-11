@@ -1394,13 +1394,17 @@ bool CLowering::raw_object_bytes(uint32_t index, QualifiedType object,
                r.kind == Type::Kind::Enumeration || r.kind == Type::Kind::Array;
     }
     if (n.kind == SemanticNode::Kind::InitializerList) {
-        CheckedSpan<const uint32_t> items = analysis.semantics.items(n.first);
+        CheckedSpan<const uint32_t> items = analysis.semantics.items(
+            n.as<SemanticNode::Kind::InitializerList>().elements_first());
         if (r.kind == Type::Kind::Array) {
             QualifiedType element = r.operand;
             uint64_t stride = analysis.size_of_type(element);
             if (!stride || element.cv().has(cv_const))
                 return false;
-            for (uint32_t i = 0; i < n.count; i++)
+            for (uint32_t i = 0;
+                 i <
+                 n.as<SemanticNode::Kind::InitializerList>().elements_count();
+                 i++)
                 if (!raw_object_bytes(items[i], element, base + i * stride, {},
                                       0, bytes, relocations))
                     return false;
@@ -1413,10 +1417,11 @@ bool CLowering::raw_object_bytes(uint32_t index, QualifiedType object,
             return false;
         if (x.union_) {
             /* the active member's value alone, the rest of the bytes zero */
-            if (n.count > 1 || analysis.dynamic_of(r.entity) ||
-                x.details().base_count)
+            if (n.as<SemanticNode::Kind::InitializerList>().elements_count() >
+                    1 ||
+                analysis.dynamic_of(r.entity) || x.details().base_count)
                 return false;
-            if (!n.count)
+            if (!n.as<SemanticNode::Kind::InitializerList>().elements_count())
                 return true;
             EntityIndex active;
             if (n.a)
@@ -1471,7 +1476,10 @@ bool CLowering::raw_object_bytes(uint32_t index, QualifiedType object,
                  .size = 8});
         }
         uint32_t item = 0;
-        for (uint32_t i = 0; item < n.count; i++) {
+        for (uint32_t i = 0;
+             item <
+             n.as<SemanticNode::Kind::InitializerList>().elements_count();
+             i++) {
             if (i >= x.member_count)
                 return false;
             EntityIndex member = analysis.class_members[x.first_member + i];
@@ -1504,7 +1512,7 @@ bool CLowering::raw_object_bytes(uint32_t index, QualifiedType object,
         for (;;) {
             const SemanticNode &x = node(place);
             if (x.kind == SemanticNode::Kind::Address) {
-                place = x.a;
+                place = x.as<SemanticNode::Kind::Address>().operand();
                 break;
             }
             if (x.kind != SemanticNode::Kind::Conversion)
@@ -1512,14 +1520,14 @@ bool CLowering::raw_object_bytes(uint32_t index, QualifiedType object,
             auto kind = x.conversion();
             if (kind == ConversionKind::ArrayToPointer ||
                 kind == ConversionKind::FunctionToPointer) {
-                place = x.a;
+                place = x.as<SemanticNode::Kind::Conversion>().operand();
                 break;
             }
             if (kind != ConversionKind::Pointer &&
                 kind != ConversionKind::QualificationCast &&
                 kind != ConversionKind::PointerCast)
                 return false;
-            place = x.a;
+            place = x.as<SemanticNode::Kind::Conversion>().operand();
         }
         const SemanticNode &target = node(place);
         if (target.kind != SemanticNode::Kind::Entity ||

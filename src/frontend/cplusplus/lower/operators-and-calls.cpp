@@ -86,31 +86,33 @@ bool is_comparison(int op)
    object, the vector rvalue's bits in a temporary (AST_CAST_VECTOR_ADDRESS) */
 uint32_t CLowering::vector_lane(const SemanticNode &n)
 {
-    cc::AstQualifiedType vector = type(node(n.a).type, n.at);
+    auto subscript_node = n.as<SemanticNode::Kind::Subscript>();
+    cc::AstQualifiedType vector = type(node(subscript_node.base()).type, n.at);
     cc::AstQualifiedType lane_pointer = pointer_to(type(n.type, n.at));
     uint32_t first = 0;
-    if (is_glvalue(node(n.a))) {
-        uint32_t object_node = object(n.a);
+    if (is_glvalue(node(subscript_node.base()))) {
+        uint32_t object_node = object(subscript_node.base());
         if (!object_node)
             return 0;
         first = cast(address_of(object_node, pointer_to(vector)), lane_pointer,
                      cc::AstCastPointerToPointer);
     } else {
-        uint32_t value = expression(n.a);
+        uint32_t value = expression(subscript_node.base());
         if (!value)
             return 0;
         first = cast(value, lane_pointer, cc::AstCastVectorAddress);
     }
-    uint32_t index = expression(n.b);
+    uint32_t index = expression(subscript_node.index());
     if (!first || !index)
         return 0;
     uint8_t flags = 0;
-    if (is_glvalue(node(n.a)))
+    if (is_glvalue(node(subscript_node.base())))
         flags = cc::AstNodeFlagLvalue;
     /* (the vector's type with the index, as C's parser has it; aux 1: a
        vector of bool, whose lanes are bits) */
     uint16_t bits = 0;
-    const struct Type &vt = analysis.type_table[node(n.a).type.unqualified()];
+    const struct Type &vt =
+        analysis.type_table[node(subscript_node.base()).type.unqualified()];
     const struct Type &lane = analysis.type_table[vt.operand.unqualified()];
     if (lane.kind == Type::Kind::Fundamental &&
         lane.fundamental == FundamentalType::Bool)
@@ -128,6 +130,7 @@ uint32_t CLowering::vector_lane(const SemanticNode &n)
  */
 uint32_t CLowering::spaceship(const SemanticNode &n)
 {
+    auto binary_node = n.as<SemanticNode::Kind::Binary>();
     EntityIndex category = record(n.type).entity;
     const SemanticAnalysis::OrderingCategory *known =
         analysis.ordering_category_values(category);
@@ -140,8 +143,10 @@ uint32_t CLowering::spaceship(const SemanticNode &n)
     EntityIndex member = analysis.class_members[x.first_member];
     class_type(category, n.at);
     cc::AstQualifiedType integer = cc::ast_builder_type_basic(cc::AstTypeInt);
-    cc::AstQualifiedType t = ast_unqualified_type(type(node(n.a).type, n.at));
-    uint32_t p = expression(n.a), q = expression(n.b);
+    cc::AstQualifiedType t =
+        ast_unqualified_type(type(node(binary_node.left()).type, n.at));
+    uint32_t p = expression(binary_node.left()),
+             q = expression(binary_node.right());
     if (!p || !q)
         return 0;
     uint32_t held_p = full_expression_temporary(t);
@@ -186,6 +191,7 @@ uint32_t CLowering::spaceship(const SemanticNode &n)
 
 uint32_t CLowering::binary(const SemanticNode &n)
 {
+    auto binary_node = n.as<SemanticNode::Kind::Binary>();
     if (n.operator_token() == PreprocessingOpOrPunc::Spaceship &&
         record(n.type).kind == Type::Kind::ClassType)
         return spaceship(n);
@@ -198,14 +204,18 @@ uint32_t CLowering::binary(const SemanticNode &n)
        it (the variable is then not referenced) */
     if ((op == lex::LexTokenEqualEqual ||
          op == lex::LexTokenExclamationEqual) &&
-        ((nonnull_address(n.a) && null_pointer(n.b)) ||
-         (null_pointer(n.a) && nonnull_address(n.b))))
+        ((nonnull_address(binary_node.left()) &&
+          null_pointer(binary_node.right())) ||
+         (null_pointer(binary_node.left()) &&
+          nonnull_address(binary_node.right()))))
         return to_bool(cc::ast_builder_integer(
             c, cc::ast_builder_type_basic(cc::AstTypeInt),
             static_cast<int64_t>(op == lex::LexTokenExclamationEqual)));
-    if (record(node(n.a).type).kind == Type::Kind::PointerToMember)
+    if (record(node(binary_node.left()).type).kind ==
+        Type::Kind::PointerToMember)
         return member_pointer_equality(n, op);
-    uint32_t a = expression(n.a), b = expression(n.b);
+    uint32_t a = expression(binary_node.left()),
+             b = expression(binary_node.right());
     if (!a || !b)
         return 0;
     if (is_comparison(op) && is_vector_kind(record(n.type).kind))
@@ -219,8 +229,10 @@ uint32_t CLowering::binary(const SemanticNode &n)
     cc::AstQualifiedType t = ast_unqualified_type(type(n.type, n.at));
     /* [expr.add]/4: a pointer and an integer; C has the pointer first and
        the integer as a ptrdiff_t */
-    bool a_pointer = record(node(n.a).type).kind == Type::Kind::Pointer;
-    bool b_pointer = record(node(n.b).type).kind == Type::Kind::Pointer;
+    bool a_pointer =
+        record(node(binary_node.left()).type).kind == Type::Kind::Pointer;
+    bool b_pointer =
+        record(node(binary_node.right()).type).kind == Type::Kind::Pointer;
     if (a_pointer && !b_pointer)
         b = to_ptrdiff(b);
     else if (b_pointer && !a_pointer) {
@@ -286,24 +298,30 @@ uint32_t CLowering::data_size_assignment(const SemanticNode &n, uint32_t a,
 
 uint32_t CLowering::assignment(const SemanticNode &n)
 {
-    uint32_t a = object(n.a);
+    auto assignment_node = n.as<SemanticNode::Kind::Assignment>();
+    uint32_t a = object(assignment_node.left());
     uint32_t b = 0;
     /* (an array is not assignable: its list initializes it) */
-    bool initializes = n.c || record(n.type).kind == Type::Kind::Array;
+    bool initializes = assignment_node.initializes() ||
+                       record(n.type).kind == Type::Kind::Array;
     if (a && initializes &&
-        node(n.b).kind == SemanticNode::Kind::InitializerList &&
-        piecewise_initializer(n.b)) {
+        node(assignment_node.right()).kind ==
+            SemanticNode::Kind::InitializerList &&
+        piecewise_initializer(assignment_node.right())) {
         /* [class.base.init]/9: the member built where it is, its
            constructed elements never copied; the value, the object */
         cc::AstQualifiedType t = ast_unqualified_type(type(n.type, n.at));
-        uint32_t made = initialize_list_into(a, n.type, t, n.b);
+        uint32_t made =
+            initialize_list_into(a, n.type, t, assignment_node.right());
         if (!made)
             return 0;
         cc::AstQualifiedType pointer = pointer_to(t);
         return dereference(comma(pointer, made, address_of(a, pointer)), t);
     }
-    const SemanticNode &right = node(n.b);
-    if (a && n.c && right.kind == SemanticNode::Kind::Conditional && right.b &&
+    const SemanticNode &right = node(assignment_node.right());
+    if (a && assignment_node.initializes() &&
+        right.kind == SemanticNode::Kind::Conditional &&
+        right.as<SemanticNode::Kind::Conditional>().when_true() &&
         !is_glvalue(right) && built_in_place(n.type) && side_effect_free(a)) {
         /* [expr.cond]/7, [dcl.init]/17.6.1: a member initialized from a
            conditional's prvalue of its class is built by the operand chosen
@@ -311,13 +329,16 @@ uint32_t CLowering::assignment(const SemanticNode &n)
            a copy of the bytes left its SmallVector pointing at a
            temporary's inline storage) */
         cc::AstQualifiedType t = ast_unqualified_type(type(n.type, n.at));
-        uint32_t made = initialize_list_into(a, n.type, t, n.b);
+        uint32_t made =
+            initialize_list_into(a, n.type, t, assignment_node.right());
         if (!made)
             return 0;
         cc::AstQualifiedType pointer = pointer_to(t);
         return dereference(comma(pointer, made, address_of(a, pointer)), t);
     }
-    if (a && n.c && right.kind == SemanticNode::Kind::Construct && !right.a &&
+    if (a && assignment_node.initializes() &&
+        right.kind == SemanticNode::Kind::Construct &&
+        !right.as<SemanticNode::Kind::Construct>().object() &&
         side_effect_free(a)) {
         /* [class.copy.elision]/1, [dcl.init]/17.6.1: a member initialized
            from a prvalue of its class (V8's text_builder_(TextBuilder{...}))
@@ -334,7 +355,8 @@ uint32_t CLowering::assignment(const SemanticNode &n)
     /* (n.d: a member's store of its initialization, subobject_store: the
        value is the member's, [dcl.init.aggr]/4.2, not a temporary) */
     bool destroyed =
-        !n.c && n.d != 1 && !is_glvalue(right) &&
+        !assignment_node.initializes() && assignment_node.member_store() != 1 &&
+        !is_glvalue(right) &&
         record(right.type).kind == Type::Kind::ClassType &&
         analysis.entity_table[record(right.type).entity].details().destructor &&
         (right.kind == SemanticNode::Kind::InitializerList ||
@@ -344,17 +366,18 @@ uint32_t CLowering::assignment(const SemanticNode &n)
         /* [class.temporary]/2, /4: the prvalue a built-in assignment reads
            is a temporary, destroyed at the end of the full-expression (a
            call's and a constructor's are made so where they are lowered) */
-        b = temporary_object(n.b);
-    else if (node(n.b).kind == SemanticNode::Kind::InitializerList)
+        b = temporary_object(assignment_node.right());
+    else if (node(assignment_node.right()).kind ==
+             SemanticNode::Kind::InitializerList)
         /* [dcl.init.list]/3.4: a member's braced default member
            initializer ([class.base.init]/9.1): its object, copied in */
-        b = compound_literal(n.b);
-    else if (n.c)
+        b = compound_literal(assignment_node.right());
+    else if (assignment_node.initializes())
         /* a member initialized from a prvalue of its class: that object
            ([class.copy.elision]/1, subobject_store) */
-        b = initializer(n.b);
+        b = initializer(assignment_node.right());
     else
-        b = expression(n.b);
+        b = expression(assignment_node.right());
     if (!a || !b)
         return 0;
     cc::AstQualifiedType t = ast_unqualified_type(type(n.type, n.at));
@@ -396,11 +419,12 @@ uint32_t CLowering::assignment(const SemanticNode &n)
     if (!op)
         return fail("an assignment operator", n.at);
     cc::AstQualifiedType computation = 0;
-    if (record(node(n.a).type).kind == Type::Kind::Pointer) {
+    if (record(node(assignment_node.left()).type).kind == Type::Kind::Pointer) {
         computation = t;
         b = to_ptrdiff(b);
     } else
-        computation = ast_unqualified_type(type(n.computation, n.at));
+        computation =
+            ast_unqualified_type(type(assignment_node.computation(), n.at));
     return make(cc::AstNodeAssign, t, a, b, computation,
                 static_cast<uint16_t>(op), 0);
 }
@@ -1001,16 +1025,19 @@ uint32_t CLowering::trivial_assignment_call(const SemanticNode &n)
 
 uint32_t CLowering::call(const SemanticNode &n)
 {
+    auto call_node = n.as<SemanticNode::Kind::Call>();
     /* [ext:gnu_library_builtins] __builtin_constant_p's operand is not
        evaluated: one that would make temporaries with destructors (Catch's
        CHECK) answers false, nothing of it lowered into the program */
     if (unevaluated_temporaries(n))
         return cc::ast_builder_integer(
             c, cc::ast_builder_type_basic(cc::AstTypeInt), 0);
-    QualifiedType function_type = node(n.a).type;
-    if (n.b && !n.c && n.count == 1 &&
-        node(n.a).kind == SemanticNode::Kind::Entity &&
-        analysis.entity_table[node(n.a).entity_a()].trivial_assignment)
+    QualifiedType function_type = node(call_node.callee()).type;
+    if (call_node.object() && !call_node.virtual_call() &&
+        call_node.arguments_count() == 1 &&
+        node(call_node.callee()).kind == SemanticNode::Kind::Entity &&
+        analysis.entity_table[node(call_node.callee()).entity_a()]
+            .trivial_assignment)
         return trivial_assignment_call(n);
     uint32_t callee = 0;
     uint32_t builtin = 0;
@@ -1021,8 +1048,8 @@ uint32_t CLowering::call(const SemanticNode &n)
        first ([expr.mptr.oper]/6) */
     OwnedArray<uint32_t> through;
     uint32_t before_call = 0;
-    bool member_pointer_call =
-        node(n.a).kind == SemanticNode::Kind::MemberPointerAccess;
+    bool member_pointer_call = node(call_node.callee()).kind ==
+                               SemanticNode::Kind::MemberPointerAccess;
     /* a result built where it is used ([class.copy.elision]/1) comes
        from the call itself, no statement expression's copy of it: the
        values held for the call are then temporaries of the
@@ -1041,13 +1068,13 @@ uint32_t CLowering::call(const SemanticNode &n)
         if (!callee)
             return 0;
         arguments.append(object);
-    } else if (n.c) {
+    } else if (call_node.virtual_call()) {
         /* [class.virtual]/16: the final overrider, the function pointer in
            the object's virtual table at the function's slot
            ([abi:vtable-components]); the object's address is read twice,
            so it is lowered twice when that has no effect, else held */
         Reread r;
-        uint32_t first = read_first(n.b, r,
+        uint32_t first = read_first(call_node.object(), r,
                                     "a virtual call on an object whose "
                                     "address has side effects outside a "
                                     "statement");
@@ -1059,14 +1086,15 @@ uint32_t CLowering::call(const SemanticNode &n)
             before_call = first;
         uint32_t object = read_again(r);
         uint32_t again = read_again(r);
-        callee = virtual_function(node(n.a).entity_a(), again, n.at);
+        callee =
+            virtual_function(node(call_node.callee()).entity_a(), again, n.at);
         if (!callee)
             return 0;
         arguments.append(object);
     } else {
         /* [ext:gnu_library_builtins] __builtin_is_constant_evaluated()
            evaluated at run time: false ([meta.const.eval]/1) */
-        uint32_t named = n.a;
+        uint32_t named = call_node.callee();
         if (node(named).kind == SemanticNode::Kind::Conversion &&
             static_cast<ConversionKind>(node(named).op) ==
                 ConversionKind::FunctionToPointer)
@@ -1082,10 +1110,10 @@ uint32_t CLowering::call(const SemanticNode &n)
             (analysis.entity_table[node(named).entity_a()].gnu_flags &
              GnuFlag::CoroutineBuiltin)) {
             CheckedSpan<const uint32_t> items =
-                analysis.semantics.items(n.first);
+                analysis.semantics.items(call_node.arguments_first());
             uint32_t seq = 0;
             uint32_t first_arg = 0;
-            for (uint32_t i = 0; i < n.count; i++) {
+            for (uint32_t i = 0; i < call_node.arguments_count(); i++) {
                 uint32_t a = expression(items[i]);
                 if (!a)
                     return 0;
@@ -1109,9 +1137,10 @@ uint32_t CLowering::call(const SemanticNode &n)
                     rtype, cc::AstCastVoid);
             }
             uint32_t result = 0;
-            if (n.count == 0 && rt.kind == Type::Kind::Pointer) {
+            if (call_node.arguments_count() == 0 &&
+                rt.kind == Type::Kind::Pointer) {
                 result = noop_coroutine_handle(rtype);
-            } else if (n.count == 3 && first_arg) {
+            } else if (call_node.arguments_count() == 3 && first_arg) {
                 result = first_arg;
             } else {
                 int ck = cc::AstCastInteger;
@@ -1129,10 +1158,11 @@ uint32_t CLowering::call(const SemanticNode &n)
         /* [impl.clang] std::move, std::forward, std::addressof and the
            other library builtins: the argument's object, no function call
            emitted (the definition is not instantiated) */
-        if (node(named).kind == SemanticNode::Kind::Entity && n.count == 1 &&
+        if (node(named).kind == SemanticNode::Kind::Entity &&
+            call_node.arguments_count() == 1 &&
             analysis.cxx_library_builtin(node(named).entity_a())) {
             CheckedSpan<const uint32_t> items =
-                analysis.semantics.items(n.first);
+                analysis.semantics.items(call_node.arguments_first());
             uint32_t arg = expression(items[0]);
             if (!arg)
                 return 0;
@@ -1151,13 +1181,14 @@ uint32_t CLowering::call(const SemanticNode &n)
            floating-point literals (no libm call emitted).  Only the
            builtins themselves: a program's own sqrt (in any namespace, or
            the library's ::sqrt) is another entity and is called. */
-        if (node(named).kind == SemanticNode::Kind::Entity && n.count == 1 &&
+        if (node(named).kind == SemanticNode::Kind::Entity &&
+            call_node.arguments_count() == 1 &&
             (analysis.entity_table[node(named).entity_a()].gnu_flags &
              GnuFlag::LibraryFunction)) {
             OwnedBuffer fn_name;
             spelling(node(named).entity_a(), fn_name);
             CheckedSpan<const uint32_t> items =
-                analysis.semantics.items(n.first);
+                analysis.semantics.items(call_node.arguments_first());
             const SemanticNode &a0 = node(items[0]);
             if (a0.kind == SemanticNode::Kind::Constant &&
                 record(a0.type).kind == Type::Kind::Fundamental &&
@@ -1216,14 +1247,15 @@ uint32_t CLowering::call(const SemanticNode &n)
                expression of a static member's call (a comma's left operand,
                [expr.ref]/1) is evaluated before the arguments, which C
                leaves unsequenced with the function designator */
-            uint32_t function = n.a;
+            uint32_t function = call_node.callee();
             if (node(named).kind == SemanticNode::Kind::Entity)
                 direct_callee = node(named).entity_a();
             if (node(named).kind == SemanticNode::Kind::Comma) {
-                before_call = discard(node(named).a);
+                before_call =
+                    discard(node(named).as<SemanticNode::Kind::Comma>().left());
                 if (!before_call)
                     return 0;
-                function = node(named).b;
+                function = node(named).as<SemanticNode::Kind::Comma>().right();
                 function_type = node(function).type;
             }
             callee = expression(function);
@@ -1235,21 +1267,22 @@ uint32_t CLowering::call(const SemanticNode &n)
                 callee = cast(callee, pointer_to(type_of(callee)),
                               cc::AstCastFunctionDecay);
         }
-        if (n.b) {
+        if (call_node.object()) {
             /* the implicit object argument: the object's address, the
                function's first parameter */
-            uint32_t object = expression(n.b);
+            uint32_t object = expression(call_node.object());
             if (!object)
                 return 0;
             arguments.append(object);
         }
     }
-    CheckedSpan<const uint32_t> items = analysis.semantics.items(n.first);
+    CheckedSpan<const uint32_t> items =
+        analysis.semantics.items(call_node.arguments_first());
     const struct Type &ft = record(function_type);
     CheckedSpan<const QualifiedType> parameters =
         analysis.type_table.parameters(function_type.unqualified());
     size_t guarded = handed_guards.size();
-    for (uint32_t i = 0; i < n.count; i++) {
+    for (uint32_t i = 0; i < call_node.arguments_count(); i++) {
         uint32_t a = 0;
         const SemanticNode &item = node(items[i]);
         if (item.kind == SemanticNode::Kind::Entity && item.op) {
@@ -1280,9 +1313,11 @@ uint32_t CLowering::call(const SemanticNode &n)
         arguments.append(a);
     }
     /* (a class parameter by value is an object of its own, not held) */
-    if (n.d && arguments.size() == 2 && collecting && n.count &&
-        n.count <= ft.parameter_count &&
-        record(parameters[n.count - 1]).kind != Type::Kind::ClassType &&
+    if (call_node.right_first() && arguments.size() == 2 && collecting &&
+        call_node.arguments_count() &&
+        call_node.arguments_count() <= ft.parameter_count &&
+        record(parameters[call_node.arguments_count() - 1]).kind !=
+            Type::Kind::ClassType &&
         !side_effect_free(arguments[1])) {
         /* [expr.ass]/1, [over.match.oper]/2: an assignment operator's right
            operand, held, is evaluated before its left: C leaves a call's
@@ -1294,7 +1329,7 @@ uint32_t CLowering::call(const SemanticNode &n)
         uint32_t first = assign(st, c_variable(c, from, st), arguments[1]);
         /* (a virtual one reads the object for its callee too, perhaps
            from the temporary that before_call sets) */
-        if (!n.c)
+        if (!call_node.virtual_call())
             arguments[0] = comma(type_of(arguments[0]), first, arguments[0]);
         else if (before_call)
             before_call = comma(type_of(before_call), first, before_call);
@@ -1330,18 +1365,18 @@ uint32_t CLowering::call(const SemanticNode &n)
         if (memmem(spelling, length, "object_size", 11))
             object_sizes.append({.node = &n, .made = made});
     } else {
-        made = x86_header_call(n.a, arguments);
+        made = x86_header_call(call_node.callee(), arguments);
         if (!made)
-            made = abs_call(n.a, arguments);
+            made = abs_call(call_node.callee(), arguments);
         if (!made)
-            made = forwarded_call(n.a, t, arguments);
+            made = forwarded_call(call_node.callee(), t, arguments);
         if (!made) {
             note_call_may_throw(direct_callee, function_type);
             made = make(cc::AstNodeCall, t, callee,
                         cc::ast_builder_list(c, arguments.data(), count), count,
                         0, 0);
             psabi_call(n, made);
-            if (uint32_t computed = math_call(n.a, made))
+            if (uint32_t computed = math_call(call_node.callee(), made))
                 made = computed;
         }
     }
@@ -1403,30 +1438,33 @@ uint32_t CLowering::conditional_omitted(const SemanticNode &n,
 /* [expr.cond] */
 uint32_t CLowering::conditional(const SemanticNode &n)
 {
+    auto conditional_node = n.as<SemanticNode::Kind::Conditional>();
     cc::AstQualifiedType t = type(n.type, n.at);
-    if (!n.b)
+    if (!conditional_node.when_true())
         return conditional_omitted(n, t);
     if (!is_glvalue(n)) {
         /* [class.copy.elision]/1: a prvalue's result object is the
            selected operand's: neither is a temporary of its own */
         bool initializes = at_result_object;
-        uint32_t condition = truth(expression(n.a));
+        uint32_t condition = truth(expression(conditional_node.condition()));
         if (initializes)
-            result_object = n.b;
-        uint32_t second = expression(n.b);
+            result_object = conditional_node.when_true();
+        uint32_t second = expression(conditional_node.when_true());
         if (initializes)
-            result_object = n.c;
-        uint32_t third = expression(n.c);
+            result_object = conditional_node.when_false();
+        uint32_t third = expression(conditional_node.when_false());
         return make(cc::AstNodeConditional, ast_unqualified_type(t), condition,
                     second, third, 0, 0);
     }
     /* the object one of the operands is: its address selected */
     cc::AstQualifiedType pointer = pointer_to(t);
-    uint32_t b = object(n.b), c_ = object(n.c);
+    uint32_t b = object(conditional_node.when_true()),
+             c_ = object(conditional_node.when_false());
     if (!b || !c_)
         return 0;
     uint32_t selected =
-        make(cc::AstNodeConditional, pointer, truth(expression(n.a)),
+        make(cc::AstNodeConditional, pointer,
+             truth(expression(conditional_node.condition())),
              address_of(b, pointer), address_of(c_, pointer), 0, 0);
     return dereference(selected, t);
 }
