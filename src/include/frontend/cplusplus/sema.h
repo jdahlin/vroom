@@ -6295,6 +6295,8 @@ class SemanticAnalysis
     bool is_arithmetic(QualifiedType t) const;
     bool repeated_base_class(EntityIndex c) const;
     bool substituted_void(SyntaxRef n);
+    bool parenthesized_array_type_id(SyntaxElement n, QualifiedType &type,
+                                     SyntaxElement &bound, AnalysisResult &r);
     bool is_pointer(QualifiedType t) const;
     /* [conv.qual]/3: the cv-combined type of pointers to pointers */
     bool composite_multilevel(QualifiedType x, QualifiedType y,
