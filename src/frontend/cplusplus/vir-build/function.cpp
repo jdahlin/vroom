@@ -1102,8 +1102,8 @@ class Emitter
     Value binary(const SemanticNode &n);
     Value logical(const SemanticNode &n);
     Value conditional(const SemanticNode &n);
-    bool holds_bit_field(uint32_t index) const;
-    Value conditional_read(uint32_t index);
+    bool holds_bit_field(SemanticIndex index) const;
+    Value conditional_read(SemanticIndex index);
     Value virtual_call(const SemanticNode &n, const Address *into);
     Value call(const SemanticNode &n, const Address *into = nullptr);
     Value builtin(const SemanticNode &n, TokenIndex name, const Address *into,
@@ -11439,27 +11439,25 @@ Value Emitter::pointer_arithmetic(const SemanticNode &n, Scalar left,
 
 /* a glvalue conditional one of whose operands is a bit-field ([expr.cond]/4:
    `x ? p->a : p->b`, an lvalue of the field's type) */
-bool Emitter::holds_bit_field(uint32_t index) const
+bool Emitter::holds_bit_field(SemanticIndex index) const
 {
     const SemanticNode &n = node(index);
-    if (n.kind == SemanticNode::Kind::Member)
-        return a.entity_table[n.entity_b()].bit_field;
-    if (n.kind != SemanticNode::Kind::Conditional ||
-        n.category == ValueCategory::Prvalue)
+    if (n.kind == node::Member)
+        return a.entity_table[n.as<node::Member>().member()].bit_field;
+    if (n.kind != node::Conditional || n.category == ValueCategory::Prvalue)
         return false;
-    auto chosen = n.as<SemanticNode::Kind::Conditional>();
+    auto chosen = n.as<node::Conditional>();
     return chosen.when_true() && (holds_bit_field(chosen.when_true()) ||
                                   holds_bit_field(chosen.when_false()));
 }
 
 /* the value a glvalue holds, a conditional's read on the path of each
    operand: a bit-field has no address for the conditional to choose */
-Value Emitter::conditional_read(uint32_t index)
+Value Emitter::conditional_read(SemanticIndex index)
 {
     const SemanticNode &n = node(index);
-    if (n.kind != SemanticNode::Kind::Conditional ||
-        n.category == ValueCategory::Prvalue ||
-        !n.as<SemanticNode::Kind::Conditional>().when_true()) {
+    if (n.kind != node::Conditional || n.category == ValueCategory::Prvalue ||
+        !n.as<node::Conditional>().when_true()) {
         Place p;
         if (!place(index, p))
             return {};
@@ -11467,9 +11465,9 @@ Value Emitter::conditional_read(uint32_t index)
     }
     Counted conditionally(branches);
     /* read before condition(): folding can add semantic nodes and move n */
-    auto chosen = n.as<SemanticNode::Kind::Conditional>();
-    const uint32_t test = chosen.condition(), first = chosen.when_true(),
-                   second = chosen.when_false();
+    auto chosen = n.as<node::Conditional>();
+    const SemanticIndex test = chosen.condition(), first = chosen.when_true(),
+                        second = chosen.when_false();
     Scalar s = Scalar::I64;
     if (!scalar_of(n.type, s))
         return refused("a conditional bit-field read that is not a scalar");
