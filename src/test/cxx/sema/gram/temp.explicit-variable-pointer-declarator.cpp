@@ -7,6 +7,6 @@ struct C1a {
 };
 template <typename T> T *C1a::Data<T *> = new T();
 template int *C1a::Data<int *>;
-template <typename U> U V;
+template <typename U> U V; // expected-note {{variable template 'V' declared here}}
 template int *const *V<int *const *>;
 template int *V<int>; // expected-error {{type 'int *' of explicit instantiation of 'V' does not match expected type 'int'}}
