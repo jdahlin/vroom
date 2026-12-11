@@ -2971,6 +2971,9 @@ AnalysisResult SemanticAnalysis::member_declaration_with_specifiers(
             if (DeclaratorParts(d).parameters())
                 member_return_type = true;
         }
+        /* [ext:clang_ext_vector_type] a member typedef's (member_typedef
+           applies it) */
+        s.ext_vector.allowed = true;
         r = decl_specifier_seq(first, s, false);
     }
     sole_elaborated = 0;
@@ -3494,6 +3497,7 @@ AnalysisResult SemanticAnalysis::member_declarator(
                 return not_supported_because(declaration, "ext.gnu",
                                              "a __declspec property array");
     DeclaratorMeaning m;
+    m.ext_vector.allowed = s.ext_vector.allowed;
     m.alignas_allowed = true;
     function_cv = cv_none;
     function_ref = RefQualifier::None;
@@ -3595,9 +3599,20 @@ AnalysisResult SemanticAnalysis::member_declarator(
         uint64_t aligned = m.aligned;
         if (s.aligned > aligned)
             aligned = s.aligned;
+        if (m.ext_vector.given() || s.ext_vector.given()) {
+            GnuAttributeSet g;
+            g.ext_vector = m.ext_vector;
+            if (!g.ext_vector.given())
+                g.ext_vector = s.ext_vector;
+            VTRY(vr, clang_ext_vector_type(declaration, g, type));
+        }
         VTRY_VALUE(t, typedef_declarator(declaration, m.id, type, s, aligned));
         return member_typedef(c, declaration, t, access);
     }
+    if (m.ext_vector.given() || s.ext_vector.given())
+        return not_supported_because(
+            declaration, "ext.clang",
+            "ext_vector_type on a declaration that is no typedef");
     /* [dcl.stc]/8: "The mutable specifier shall appear only in the
        declaration of a non-static data member whose type is neither
        const-qualified nor a reference type." */
