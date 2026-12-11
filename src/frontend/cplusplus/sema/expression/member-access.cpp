@@ -586,6 +586,19 @@ AnalysisResult SemanticAnalysis::implicit_member_access(TokenIndex at,
             return ill_formed_at_token(
                 at, "invalid use of a member in a static member function",
                 "expr.prim.id");
+        /* [expr.prim]/10 of C++03: a non-static data member's name only
+           in a member function's body, a mem-initializer, a class member
+           access or a pointer to member: outside every function, even
+           unevaluated (sizeof(x) in a nested class's member declaration),
+           it is ill-formed (C++11's /2 allows an unevaluated operand, and
+           a default member initializer has a this) */
+        if (!function_state.this_entity && !in_declarator_with_this() &&
+            !function_state.active &&
+            tokens.files.behavior.edition < StandardEdition::Cplusplus11 &&
+            entity_table[e].kind == Entity::Kind::Variable &&
+            entity_table[e].nonstatic_member)
+            return ill_formed_at_token(
+                at, "invalid use of a non-static data member", "expr.prim.id");
         /* in a static member function, or a member function unevaluated */
         return not_supported_because(
             current_declaration, "expr.prim.id",
