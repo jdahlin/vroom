@@ -246,7 +246,7 @@ uint32_t CLowering::vtable_pointer_stores(const SemanticNode &n)
                  to_ptrdiff(cc::ast_builder_integer(
                      c, cc::ast_builder_type_basic(cc::AstTypeInt), shared)),
                  0, 0, cc::AstNodeFlagLvalue);
-        uint32_t object =
+        SemanticIndex object =
             n.as<SemanticNode::Kind::VtablePointerStore>().object();
         uint32_t where =
             virtual_base_address(expression(object), expression(object), k,
