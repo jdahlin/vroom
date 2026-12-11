@@ -306,9 +306,10 @@ SemanticAnalysis::function_template_definition(SyntaxRef n,
                           parameters.size());
     GnuFlags gnu_flags;
     TokenIndex abi_tag = 0;
-    VTRY_SET(r, function_template_attributes(
-                    n, s, m, gnu_inline_flags | GnuFlag::EnableIf, "temp.fct",
-                    gnu_flags, abi_tag));
+    VTRY_SET(r,
+             function_template_attributes(
+                 n, s, m, gnu_inline_flags | GnuFlag::EnableIf | GnuFlag::Used,
+                 "temp.fct", gnu_flags, abi_tag));
     /* [dcl.fct.default]/4: the trailing parameters with a default
        argument */
     uint32_t defaults = 0;
