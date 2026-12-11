@@ -280,6 +280,7 @@ void Parser::defer(DeferredKind kind, NodeIndex node, TokenIndex first,
                      .member_class_name = member_class_name,
                      .enclosing_braces = enclosing_braces,
                      .complete_contexts = names.complete_contexts,
+                     .declarations = names.declaration_count(names.current()),
                      .template_scope = template_scope});
 }
 
@@ -330,6 +331,13 @@ bool Parser::parse_deferred(const Deferred &d)
         break;
     }
     case DeferredKind::DefaultArgument: {
+        /* [basic.scope.pdecl]: a later parameter is not declared here, so
+           one that the argument names needs the two passes */
+        for (TokenIndex t = d.first; t.index() < d.end.index(); ++t) {
+            const uint32_t name = tokens.identifier(t);
+            if (name && names.declared_since(d.scope, d.declarations, name))
+                return false;
+        }
         CompleteClassContext context(names);
         initializer_clause();
         break;

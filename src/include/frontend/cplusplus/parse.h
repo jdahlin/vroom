@@ -338,6 +338,7 @@ class SyntaxTree
     NodeIndex root = 0;
 
   private:
+    void retire_unparsed(NodeIndex at);
     OwnedArray<SyntaxNode> nodes;
     OwnedArray<SyntaxChild> child_lists;
     EnumArray<SyntaxKind, size_t> kind_counts;
@@ -629,6 +630,13 @@ class DeclaredNames
         return {.journal = journal.size(), .current = current_scope};
     }
     void rollback(Mark m);
+
+    size_t declaration_count(ScopeIndex region) const
+    {
+        return scopes[region].declarations.size();
+    }
+    /* whether `name` was declared in region after its first `count` */
+    bool declared_since(ScopeIndex region, size_t count, uint32_t name) const;
 
   private:
     struct Declaration {
@@ -1449,6 +1457,8 @@ class Parser
         bool has_parameters = false;
         uint32_t member_class_name = 0;
         unsigned enclosing_braces = 0, complete_contexts = 0;
+        /* the scope's declarations when the part was skipped */
+        size_t declarations = 0;
         Optional<ScopeIndex> template_scope;
     };
     bool deferring = false;
