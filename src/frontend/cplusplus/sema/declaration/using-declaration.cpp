@@ -809,6 +809,18 @@ AnalysisResult SemanticAnalysis::using_declarator(UsingDeclarator n,
            name introduced in the scope the declaration is in */
         return using_enumerator(n, t, e, name);
     }
+    /* [namespace.udecl]/8: an enumerator of a member enumeration is a
+       class member, named outside a class definition */
+    if (!is_namespace(q.entity) && !names_class_member && !defining_class &&
+        entity_table[q.entity].kind == Entity::Kind::Enumeration &&
+        !is_namespace(entity_table[q.entity].enclosing) &&
+        entity_table[entity_table[q.entity].enclosing].kind ==
+            Entity::Kind::ClassType &&
+        tokens.files.behavior.edition < StandardEdition::Cplusplus20)
+        return ill_formed(n,
+                          "a using-declaration at namespace or block scope "
+                          "cannot refer to a class member",
+                          "namespace.udecl");
     if (!is_namespace(q.entity) && !names_class_member)
         /* an enumerator named through its enumeration (C++20) */
         return not_supported_because(

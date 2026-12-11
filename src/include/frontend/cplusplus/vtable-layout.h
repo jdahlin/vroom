@@ -69,6 +69,14 @@ class VtableLayout
     }
 
     uint64_t virtual_base_offset(EntityIndex layout, EntityIndex v) const;
+    /* a table's groups: k's, then, in a construction table where k's
+       primary virtual base is not at k's address in the layout (another
+       base claimed it), one for that base */
+    uint32_t group_count(const TableSpec &t) const;
+    VtableGroup group(const TableSpec &t, uint32_t g) const;
+    /* the entry of k's own VTT for its primary virtual base's virtual
+       table pointer; UINT32_MAX if k has none */
+    uint32_t primary_virtual_vtt_index(EntityIndex k) const;
     /* the offset of group's subobject from k's in the table's layout */
     int64_t group_location(const TableSpec &t, uint32_t group) const;
     bool group_included(const TableSpec &t, uint32_t group) const;
@@ -90,6 +98,10 @@ class VtableLayout
     EntityIndex virtual_slot_own(const VtableGroup &g, uint32_t i) const;
     int64_t vcall_offset_offset(const VtableGroup &g, uint32_t i) const;
     EntityIndex primary_virtual_class(EntityIndex k) const;
+    /* [abi:vtable-components]: where class k's virtual table has virtual
+       base v's offset, in pointers before the address point; 0 if v has
+       none */
+    uint32_t vbase_offset_index(EntityIndex k, EntityIndex v) const;
     /* the offset of the subobject of class f in the table's class k (the
        table's coordinates); false if not found once */
     bool subobject_location(const TableSpec &t, EntityIndex f,

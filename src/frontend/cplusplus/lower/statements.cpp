@@ -424,7 +424,8 @@ bool CLowering::nonnull_address(uint32_t n) const
     if (o.kind != SemanticNode::Kind::Entity)
         return false;
     const Entity &e = analysis.entity_table[o.entity_a()];
-    if (is_reference(e.type) || e.gnu_flags.has(GnuFlag::Weak))
+    if (is_reference(e.type) ||
+        e.gnu_flags.any(GnuFlag::Weak | GnuFlag::WeakImport))
         return false;
     return e.kind == Entity::Kind::Function ||
            (e.kind == Entity::Kind::Variable && !e.automatic &&
