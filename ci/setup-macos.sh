@@ -1,0 +1,49 @@
+#!/bin/sh
+# Tools for the macOS premerge job (GitHub's macos-15 arm64 runner, no
+# container: macOS runners aren't containerized, so this installs with
+# Homebrew instead of building a pinned image).  The same clang major as
+# ci/setup-debian.sh's apt.llvm.org package, kept out of the way of Xcode's
+# own clang (bench/hostenv.py's _llvm_bin: /opt/homebrew/opt/llvm/bin when
+# it exists).
+#
+#   ci/setup-macos.sh    llvm (Homebrew), cmake, ninja, ccache, qemu
+#
+# Under Actions it also sets the step output `toolfp` (as setup-debian.sh:
+# a hash of tool versions for the cache keys in .github/workflows/macos.yml).
+set -eu
+LLVM_MAJOR=${LLVM_MAJOR:-23}
+
+# Homebrew is preinstalled on GitHub's macOS runners; llvm and the other
+# tools usually are too (the base image), so this mostly confirms versions
+# rather than downloading anything.
+brew list llvm >/dev/null 2>&1 || brew install llvm
+brew list cmake >/dev/null 2>&1 || brew install cmake
+brew list ninja >/dev/null 2>&1 || brew install ninja
+brew list ccache >/dev/null 2>&1 || brew install ccache
+# bench/vcc-ctests.py runs the AArch64 ELF programs of the C suites in qemu
+brew list qemu >/dev/null 2>&1 || brew install qemu
+
+LLVM_PREFIX=$(brew --prefix llvm)
+case "$($LLVM_PREFIX/bin/clang --version | head -1)" in
+*"version $LLVM_MAJOR."*) ;;
+*)
+	echo "setup-macos.sh: $LLVM_PREFIX/bin/clang is not major $LLVM_MAJOR: $($LLVM_PREFIX/bin/clang --version | head -1)" >&2
+	exit 1
+	;;
+esac
+
+if [ -n "${GITHUB_ENV:-}" ]; then
+	echo "LLVM=$LLVM_PREFIX" >> "$GITHUB_ENV"
+	echo "$LLVM_PREFIX/bin" >> "$GITHUB_PATH"
+fi
+
+if [ -n "${GITHUB_OUTPUT:-}" ]; then
+	fp=$( {
+		cat "$0"
+		"$LLVM_PREFIX/bin/clang" --version
+		"$LLVM_PREFIX/bin/ld.lld" --version
+		sw_vers
+	} 2>&1 | shasum -a 256 | cut -c1-16)
+	echo "toolfp=$fp" >> "$GITHUB_OUTPUT"
+	echo "tool fingerprint $fp"
+fi
