@@ -775,6 +775,11 @@ def check_lookup_claims(test, opts, clang, vpp, error_lines, unanalysed_lines):
     for row, column, spelled, kind, declared in claims:
         chains = theirs.get(f'{row}:{column}')
         found = [c[0] for c in chains or []]
+        # the type of a conversion-function-id (a.operator T()) is no
+        # reference clang's AST records: its location is the member's
+        if re.search(r'\boperator\s*$', lines[row - 1][:column - 1]):
+            counts['unchecked'] += 1
+            continue
         later = [c[:c.index(list(declared))] for c in chains or [] if list(declared) in c[1:]]
         if not found or row in error_lines:
             counts['unchecked'] += 1
