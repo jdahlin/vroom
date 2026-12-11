@@ -15,6 +15,7 @@ A field is "name:slot" with slot one of
   &a &b       an entity
   op          the op byte
   value       the 64-bit value
+  first       a node kept in first, of a kind with no list
   type        the computation type
   list        first and count: name_first(), name_count()
 
@@ -59,7 +60,7 @@ VIEWS = {
     'BindReference': 'operand:a',
     'Construct': 'object:a constructor:&b zeroes_first:?op arguments:list',
     'Destroy': 'object:a destructor:&b virtual_call:?c',
-    'NewObject': 'allocation:a initialization:b may_return_null:?c element_count:d cookie:value',
+    'NewObject': 'allocation:a initialization:b may_return_null:?c element_count:d cookie:value deallocation:first',
     'Allocated': '',
     'ArrayCount': '',
     'ArraySize': 'elements:a element_size:value cookie:#d',
@@ -113,6 +114,8 @@ def accessors(field):
         return [('uint8_t', name, 'n.op')]
     if slot == 'value':
         return [('uint64_t', name, 'n.value')]
+    if slot == 'first':
+        return [('uint32_t', name, 'n.first')]
     if slot == 'type':
         return [('QualifiedType', name, 'n.computation')]
     if slot[0] == '&':

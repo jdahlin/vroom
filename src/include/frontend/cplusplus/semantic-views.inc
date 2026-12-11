@@ -636,6 +636,10 @@ template <> class SemanticView<SemanticNode::Kind::NewObject>
     {
         return n.value;
     }
+    uint32_t deallocation() const
+    {
+        return n.first;
+    }
 
   private:
     [[maybe_unused]] const SemanticNode &n;
