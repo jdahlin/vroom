@@ -3830,6 +3830,11 @@ SemanticAnalysis::call_with(SyntaxRef n, ExpressionMeaning &f,
                                   "global allocation or deallocation "
                                   "function",
                                   "ext.gnu");
+            /* (the name is the builtin's, not the function's: a use of
+               no declared entity, as another builtin's) */
+            size_t k = latest_use(n.first_token());
+            if (k < name_uses.size())
+                name_uses[k].entity = {};
         }
     }
     size_t defaults = 0;
