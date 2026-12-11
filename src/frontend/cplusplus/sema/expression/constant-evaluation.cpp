@@ -4458,10 +4458,9 @@ Constness SemanticAnalysis::base_subobject_place(
         converted_pointer.type = pointer_type;
         converted_pointer.category = ValueCategory::Prvalue;
         converted_pointer.evaluation = Constness::Unknown;
-        converted_tree =
-            expression_node(SemanticNode::Kind::Conversion, converted_pointer,
-                            at, source_tree, 0, ConversionKind::DerivedToBase);
-        semantics[converted_tree].set_entity_b(base);
+        converted_tree = expression_node(
+            SemanticNode::Kind::Conversion, converted_pointer, at, source_tree,
+            base.index(), ConversionKind::DerivedToBase);
     }
     if (designate_static_part(state, place, out, converted_tree, base))
         return Constness::Constant;
@@ -4638,10 +4637,9 @@ Constness SemanticAnalysis::downcast_static_base(
                 cv_none);
         converted.category = ValueCategory::Prvalue;
         converted.evaluation = Constness::Unknown;
-        converted_tree =
-            expression_node(SemanticNode::Kind::Conversion, converted, at,
-                            converted_tree, 0, ConversionKind::DerivedToBase);
-        semantics[converted_tree].set_entity_b(steps[i]);
+        converted_tree = expression_node(
+            SemanticNode::Kind::Conversion, converted, at, converted_tree,
+            steps[i].index(), ConversionKind::DerivedToBase);
     }
     return evaluate_node(state, converted_tree, v);
 }
@@ -10261,9 +10259,8 @@ uint32_t SemanticAnalysis::empty_base_pointer_tree(QualifiedType t,
                     entity_table[found[i]].type.unqualified(),
                     pointer.operand.cv())),
                 cv_none);
-        node = expression_node(SemanticNode::Kind::Conversion, am, at, node, 0,
-                               ConversionKind::DerivedToBase);
-        semantics[node].set_entity_b(found[i]);
+        node = expression_node(SemanticNode::Kind::Conversion, am, at, node,
+                               found[i].index(), ConversionKind::DerivedToBase);
     }
     return node;
 }

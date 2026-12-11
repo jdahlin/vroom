@@ -290,7 +290,8 @@ uint32_t SemanticAnalysis::expression_node(SemanticNode::Kind kind,
     return semantics.add(n);
 }
 
-void SemanticAnalysis::converted(ExpressionMeaning &m, ConversionKind kind)
+void SemanticAnalysis::converted(ExpressionMeaning &m, ConversionKind kind,
+                                 EntityIndex step)
 {
     /* the value of another type is no bit-field's */
     if (kind != ConversionKind::LvalueToRvalue)
@@ -299,7 +300,7 @@ void SemanticAnalysis::converted(ExpressionMeaning &m, ConversionKind kind)
         return;
     m.node =
         expression_node(SemanticNode::Kind::Conversion, m, semantics[m.node].at,
-                        m.node, 0, static_cast<uint8_t>(kind));
+                        m.node, step.index(), static_cast<uint8_t>(kind));
 }
 
 uint32_t SemanticAnalysis::statement_node(SemanticNode::Kind kind,

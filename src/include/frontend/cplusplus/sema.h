@@ -5084,8 +5084,10 @@ class SemanticAnalysis
     {
         return expression_node(kind, m, at, a, b, static_cast<uint8_t>(op));
     }
-    /* m's node, converted to what m now is */
-    void converted(ExpressionMeaning &m, ConversionKind kind);
+    /* m's node, converted to what m now is; step: the base class a
+       conversion between a class and a base goes through */
+    void converted(ExpressionMeaning &m, ConversionKind kind,
+                   EntityIndex step = {});
     uint32_t statement_node(SemanticNode::Kind kind, TokenIndex at,
                             uint32_t a = 0, uint32_t b = 0, uint32_t c = 0,
                             uint32_t d = 0);

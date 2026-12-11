@@ -3193,11 +3193,9 @@ AnalysisResult SemanticAnalysis::member_default_in_aggregate(
     ExpressionMeaning wrapped;
     wrapped.type = member_type;
     wrapped.evaluation = Constness::Unknown;
-    uint32_t node =
-        expression_node(SemanticNode::Kind::DefaultMemberInitializer, wrapped,
-                        list.first_token());
-    semantics[node].a = one.node;
-    semantics[node].set_entity_b(this_object_entity);
+    uint32_t node = expression_node(
+        SemanticNode::Kind::DefaultMemberInitializer, wrapped,
+        list.first_token(), one.node, this_object_entity.index());
     one.node = node;
     one.evaluation = Constness::Unknown;
     return AnalysisResult::WellFormed;
