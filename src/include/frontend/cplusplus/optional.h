@@ -160,6 +160,15 @@ template <typename T> class Optional<T &>
             return *stored;
         return otherwise;
     }
+    constexpr T *operator->() const
+    {
+        check_present(stored != nullptr);
+        return stored;
+    }
+    constexpr T &operator*() const
+    {
+        return value();
+    }
     /* the same object, or both none */
     friend constexpr bool operator==(Optional, Optional) = default;
 
