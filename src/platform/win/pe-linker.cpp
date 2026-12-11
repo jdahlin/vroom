@@ -344,12 +344,13 @@ bool pe_link_wanted(int argc, char **argv, int dirfd)
             continue;
         }
         int fd =
-            port::fd_open_at(dirfd, a, port::OPEN_READ | port::OPEN_CLOEXEC);
+            port::file_open_at(dirfd, a, port::OPEN_READ | port::OPEN_CLOEXEC);
         if (fd < 0)
             return false;
         uint8_t m[4] = {0};
-        bool r = port::fd_read(fd, m, 4) == 4 && m[0] == 0x64 && m[1] == 0x86;
-        port::fd_close(fd);
+        bool r = port::file_read_bytes(fd, m, 4) == 4 && m[0] == 0x64 &&
+                 m[1] == 0x86;
+        port::file_close(fd);
         return r;
     }
     return false;

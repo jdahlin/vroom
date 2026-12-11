@@ -21,7 +21,7 @@ namespace vccd
 VPRIV bool fd_read_full(int fd, char *p, size_t n)
 {
     while (n) {
-        ptrdiff_t r = port::fd_read(fd, p, n);
+        ptrdiff_t r = port::file_read_bytes(fd, p, n);
 
         if (r < 0 && errno == EINTR)
             continue;
@@ -36,7 +36,7 @@ VPRIV bool fd_read_full(int fd, char *p, size_t n)
 VPRIV bool fd_write_full(int fd, const char *p, size_t n)
 {
     while (n) {
-        ptrdiff_t r = port::fd_write(fd, p, n);
+        ptrdiff_t r = port::file_write_bytes(fd, p, n);
 
         if (r < 0 && errno == EINTR)
             continue;
@@ -90,7 +90,7 @@ VPRIV bool request_receive(vccd::Worker *w, int conn, vccd::Request *r)
             if (nfd < 3)
                 r->fds[nfd] = fd;
             else
-                port::fd_close(fd), bad = 1;
+                port::file_close(fd), bad = 1;
             nfd++;
         }
     }
@@ -98,7 +98,7 @@ VPRIV bool request_receive(vccd::Worker *w, int conn, vccd::Request *r)
         got != static_cast<ptrdiff_t>(sizeof(*h))) {
         for (int &fd : r->fds)
             if (fd >= 0)
-                port::fd_close(fd), fd = -1;
+                port::file_close(fd), fd = -1;
         return false;
     }
     if (h->magic != VCCD_PROTOCOL_MAGIC ||
@@ -154,10 +154,10 @@ VPRIV void request_message_write(const struct vccd::Request *r, const char *fmt,
     int n = snprintf(line.data(), sizeof(line), fmt, r->tool, arg);
 
     if (n > 0)
-        (void)!port::fd_write(r->fds[2], line.data(),
-                              n < static_cast<int>(sizeof(line))
-                                  ? static_cast<size_t>(n)
-                                  : static_cast<int>(sizeof(line)) - 1);
+        (void)!port::file_write_bytes(r->fds[2], line.data(),
+                                      n < static_cast<int>(sizeof(line))
+                                          ? static_cast<size_t>(n)
+                                          : static_cast<int>(sizeof(line)) - 1);
 }
 VPRIV double clock_milliseconds()
 {

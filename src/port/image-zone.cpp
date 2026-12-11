@@ -452,13 +452,13 @@ const char *image_map_file(const char *path, size_t *size)
     std::array<char, 4096> full;
     if (!port::path_real(path, full.data()))
         return nullptr;
-    int fd = port::fd_open(full.data(), port::OPEN_READ | port::OPEN_CLOEXEC);
+    int fd = port::file_open(full.data(), port::OPEN_READ | port::OPEN_CLOEXEC);
     port::FileStat st;
     if (fd < 0)
         return nullptr;
-    if (port::fd_stat(fd, &st) || !port::mode_is_regular(st.st_mode) ||
+    if (port::file_stat(fd, &st) || !port::mode_is_regular(st.st_mode) ||
         static_cast<uint64_t>(st.st_size) >= UINT32_MAX - 16) {
-        port::fd_close(fd);
+        port::file_close(fd);
         return nullptr;
     }
     auto n = static_cast<uint64_t>(st.st_size);
@@ -472,13 +472,13 @@ const char *image_map_file(const char *path, size_t *size)
         ZoneLock lock;
         at = h->region_bump;
         if (!f || at + all > regions_start() + IMAGE_REGION_AREA_BYTES) {
-            port::fd_close(fd);
+            port::file_close(fd);
             return nullptr;
         }
         h->region_bump += all;
     }
     bool mapped = map_file_at(fd, at, n);
-    port::fd_close(fd);
+    port::file_close(fd);
     if (!mapped) {
         image_free(f);
         return nullptr;
@@ -522,16 +522,16 @@ static uint64_t image_code_id()
     if (id)
         return id;
     int fd =
-        port::fd_open("/proc/self/exe", port::OPEN_READ | port::OPEN_CLOEXEC);
+        port::file_open("/proc/self/exe", port::OPEN_READ | port::OPEN_CLOEXEC);
     port::FileStat st;
-    if (fd < 0 || port::fd_stat(fd, &st)) {
+    if (fd < 0 || port::file_stat(fd, &st)) {
         if (fd >= 0)
-            port::fd_close(fd);
+            port::file_close(fd);
         return 1;
     }
     void *m = mmap(nullptr, static_cast<size_t>(st.st_size), PROT_READ,
                    MAP_PRIVATE, fd, 0);
-    port::fd_close(fd);
+    port::file_close(fd);
     if (m == MAP_FAILED)
         return 1;
     id = common::digest_xxh3(m, static_cast<size_t>(st.st_size)) | 1;
@@ -630,16 +630,16 @@ int image_write(const char *path, uint64_t id)
     std::array<char, 4200> temporary;
     snprintf(temporary.data(), temporary.size(), "%s.tmp%d", path,
              port::process_id());
-    int fd = port::fd_open(temporary.data(),
-                           port::OPEN_WRITE | port::OPEN_CREATE |
-                               port::OPEN_TRUNC | port::OPEN_CLOEXEC,
-                           0644);
+    int fd = port::file_open(temporary.data(),
+                             port::OPEN_WRITE | port::OPEN_CREATE |
+                                 port::OPEN_TRUNC | port::OPEN_CLOEXEC,
+                             0644);
     if (fd < 0)
         return errno;
     FileHeader fh = {.magic = MAGIC, .id = id, .extents = n, .reserved = 0};
     static std::array<char, TABLE_BYTES> first;
     if (table > first.size()) {
-        port::fd_close(fd);
+        port::file_close(fd);
         return EINVAL;
     }
     memcpy(first.data(), &fh, sizeof fh);
@@ -687,10 +687,10 @@ int image_write(const char *path, uint64_t id)
                 done += PAGE; /* the hole */
         }
     }
-    if (ok && port::fd_truncate(fd, static_cast<off_t>(at)))
+    if (ok && port::file_truncate(fd, static_cast<off_t>(at)))
         ok = false;
     int e = errno;
-    if (port::fd_close(fd))
+    if (port::file_close(fd))
         ok = false;
     if (!ok || rename(temporary.data(), path)) {
         port::path_remove(temporary.data());
@@ -713,7 +713,7 @@ static void unmap_files(ZoneHeader *h, const void *upto)
 int image_load(const char *path, uint64_t id)
 {
     snapshot_executable();
-    int fd = port::fd_open(path, port::OPEN_READ | port::OPEN_CLOEXEC);
+    int fd = port::file_open(path, port::OPEN_READ | port::OPEN_CLOEXEC);
     if (fd < 0)
         return errno;
     port::FileStat st;
@@ -722,8 +722,8 @@ int image_load(const char *path, uint64_t id)
     unsigned mapped = 0;
     std::array<Extent, MAX_EXTENTS> extents;
 
-    if (port::fd_stat(fd, &st) || st.st_size < static_cast<off_t>(PAGE) ||
-        port::fd_pread(fd, first.data(), first.size(), 0) <
+    if (port::file_stat(fd, &st) || st.st_size < static_cast<off_t>(PAGE) ||
+        port::file_pread_bytes(fd, first.data(), first.size(), 0) <
             static_cast<ptrdiff_t>(PAGE))
         goto fail;
     FileHeader fh;
@@ -772,19 +772,19 @@ int image_load(const char *path, uint64_t id)
         for (auto *f = static_cast<MappedFile *>(h->roots[IMAGE_ROOT_FILES]); f;
              f = f->next) {
             int file =
-                port::fd_open(f->path, port::OPEN_READ | port::OPEN_CLOEXEC);
+                port::file_open(f->path, port::OPEN_READ | port::OPEN_CLOEXEC);
             port::FileStat fs;
-            bool same = file >= 0 && !port::fd_stat(file, &fs) &&
+            bool same = file >= 0 && !port::file_stat(file, &fs) &&
                         static_cast<uint64_t>(fs.st_size) == f->size &&
                         fs.st_mtim.tv_sec == f->mtime_seconds &&
                         fs.st_mtim.tv_nsec == f->mtime_nanoseconds;
             if (!same || !map_file_at(file, f->address, f->size)) {
                 if (file >= 0)
-                    port::fd_close(file);
+                    port::file_close(file);
                 unmap_files(h, f);
                 goto fail;
             }
-            port::fd_close(file);
+            port::file_close(file);
         }
         /* the heap and the slots grow in anonymous memory past the file's */
         size_t file_end = round_up(h->bump - IMAGE_ZONE_BASE, PAGE);
@@ -812,7 +812,7 @@ int image_load(const char *path, uint64_t id)
                 goto fail;
         }
     }
-    port::fd_close(fd);
+    port::file_close(fd);
     image_zone_on = true;
     vaddress_reserve_override = image_region_reserve;
     image_zone_loaded = true;
@@ -822,7 +822,7 @@ fail:
         if (extents[i].length)
             port::memory_unmap(pointer_at(extents[i].address),
                                extents[i].length);
-    port::fd_close(fd);
+    port::file_close(fd);
     return result;
 }
 

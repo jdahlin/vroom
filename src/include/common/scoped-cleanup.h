@@ -104,7 +104,7 @@ class AutoFd
     void close()
     {
         if (fd_ >= 0)
-            port::fd_close(fd_);
+            port::file_close(fd_);
         fd_ = -1;
     }
     int release()

@@ -45,10 +45,10 @@ static inline bool file_map_fd(int fd, port::FileMapping *m, port::FileStat *st)
 
     m->p = nullptr;
     m->n = 0;
-    if (port::fd_stat(fd, st))
+    if (port::file_stat(fd, st))
         return false;
     if (st->st_size) {
-        if (!port::fd_map_read(fd, static_cast<size_t>(st->st_size), &p))
+        if (!port::file_map_read(fd, static_cast<size_t>(st->st_size), &p))
             return false;
         m->p = static_cast<const unsigned char *>(p);
         m->n = static_cast<size_t>(st->st_size);
@@ -59,7 +59,7 @@ static inline bool file_map_fd(int fd, port::FileMapping *m, port::FileStat *st)
 static inline VUSE VNONNULL_ALL bool
 file_map(const char *abs, port::FileMapping *m, port::FileStat *st)
 {
-    int fd = port::fd_open(abs, port::OPEN_READ);
+    int fd = port::file_open(abs, port::OPEN_READ);
     bool ok;
     int saved;
 
@@ -69,7 +69,7 @@ file_map(const char *abs, port::FileMapping *m, port::FileStat *st)
         return false;
     ok = port::file_map_fd(fd, m, st);
     saved = errno;
-    port::fd_close(fd);
+    port::file_close(fd);
     errno = saved;
     return ok;
 }
@@ -78,7 +78,7 @@ static inline VUSE VNONNULL_ALL bool
 file_map_at(port::Dir dir, const char *path, port::FileMapping *m)
 {
     port::FileStat st;
-    int fd = port::fd_open_at(dir, path, port::OPEN_READ);
+    int fd = port::file_open_at(dir, path, port::OPEN_READ);
     bool ok;
     int saved;
 
@@ -88,7 +88,7 @@ file_map_at(port::Dir dir, const char *path, port::FileMapping *m)
         return false;
     ok = port::file_map_fd(fd, m, &st);
     saved = errno;
-    port::fd_close(fd);
+    port::file_close(fd);
     errno = saved;
     return ok;
 }
@@ -115,7 +115,7 @@ struct MappedFile : FileMapping {
 static inline VUSE VNONNULL_ALL void *file_read(port::Dir dir, const char *path,
                                                 size_t *n)
 {
-    int fd = port::fd_open_at(dir, path, port::OPEN_READ);
+    int fd = port::file_open_at(dir, path, port::OPEN_READ);
     port::FileStat st;
     char *data;
     size_t got = 0;
@@ -123,22 +123,22 @@ static inline VUSE VNONNULL_ALL void *file_read(port::Dir dir, const char *path,
     *n = 0;
     if (fd < 0)
         return nullptr;
-    if (port::fd_stat(fd, &st)) {
+    if (port::file_stat(fd, &st)) {
         int saved = errno;
 
-        port::fd_close(fd);
+        port::file_close(fd);
         errno = saved;
         return nullptr;
     }
     data = static_cast<char *>(malloc(static_cast<size_t>(st.st_size) + 1));
     if (!data) {
-        port::fd_close(fd);
+        port::file_close(fd);
         errno = ENOMEM;
         return nullptr;
     }
     while (got < static_cast<size_t>(st.st_size)) {
-        intptr_t r = port::fd_read(fd, data + got,
-                                   static_cast<size_t>(st.st_size) - got);
+        intptr_t r = port::file_read_bytes(
+            fd, data + got, static_cast<size_t>(st.st_size) - got);
 
         if (r < 0 && errno == EINTR)
             continue;
@@ -146,7 +146,7 @@ static inline VUSE VNONNULL_ALL void *file_read(port::Dir dir, const char *path,
             int saved = errno;
 
             free(data);
-            port::fd_close(fd);
+            port::file_close(fd);
             errno = saved;
             return nullptr;
         }
@@ -154,7 +154,7 @@ static inline VUSE VNONNULL_ALL void *file_read(port::Dir dir, const char *path,
             break; /* (a file that shrank: the bytes there were) */
         got += static_cast<size_t>(r);
     }
-    port::fd_close(fd);
+    port::file_close(fd);
     data[got] = 0;
     *n = got;
     return data;
@@ -166,7 +166,7 @@ static inline VNONNULL(2) bool file_write_all(int fd, const void *p, size_t n)
 
     port::vaddress_touch(p, n);
     while (n) {
-        intptr_t w = port::fd_write(fd, c, n);
+        intptr_t w = port::file_write_bytes(fd, c, n);
 
         if (w < 0 && errno == EINTR)
             continue;

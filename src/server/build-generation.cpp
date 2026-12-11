@@ -127,8 +127,8 @@ VPRIV void generation_restart()
                 int c = vccd::queue_fds[vccd::queue_head++ % VCCD_QUEUE_SIZE];
                 auto st = static_cast<int32_t>(VCCD_STATUS_RETRY);
 
-                (void)!port::fd_write(c, &st, sizeof(st));
-                port::fd_close(c);
+                (void)!port::file_write_bytes(c, &st, sizeof(st));
+                port::file_close(c);
             }
             break; /* (vccd_queue_lock stays held: nobody takes another) */
         }

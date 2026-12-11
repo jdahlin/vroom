@@ -737,24 +737,24 @@ struct Runner {
                             environ);
         posix_spawn_file_actions_destroy(&fa);
         if (!console)
-            port::fd_close(fds[1]);
+            port::file_close(fds[1]);
         if (e != 0) {
             r.output = std::string("posix_spawn: ") + std::strerror(e) + "\n";
             if (!console)
-                port::fd_close(fds[0]);
+                port::file_close(fds[0]);
             return r;
         }
         if (!console) {
             char buf[65536];
             for (;;) {
-                ptrdiff_t n = port::fd_read(fds[0], buf, sizeof buf);
+                ptrdiff_t n = port::file_read_bytes(fds[0], buf, sizeof buf);
                 if (n < 0 && errno == EINTR)
                     continue;
                 if (n <= 0)
                     break;
                 r.output.append(buf, size_t(n));
             }
-            port::fd_close(fds[0]);
+            port::file_close(fds[0]);
         }
         int status = 0;
         struct rusage ru;

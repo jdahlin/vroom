@@ -1148,7 +1148,7 @@ static int codegen_unit_round_emit(cc::Context *c, const cc::Options *o,
                                 done -= l;
                                 continue;
                             }
-                            if (port::fd_write(
+                            if (port::file_write_bytes(
                                     o->outfd,
                                     static_cast<char *>(iov[j].iov_base) + done,
                                     l - done) < 0)

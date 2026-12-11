@@ -37,7 +37,7 @@ VPRIV int compile_in_process(const struct vccd::Request *r, const char *src,
                              .envp = r->envp,
                              .diagnostic_sink = &j.sink,
                              .error_is_terminal =
-                                 port::fd_is_terminal(r->fds[2]),
+                                 port::file_is_terminal(r->fds[2]),
                              .infd = r->fds[0],
                              .input_text = src,
                              .input_length = len};
@@ -69,7 +69,7 @@ VPRIV int compile_in_process(const struct vccd::Request *r, const char *src,
         st = driver::job_run(r->argc, r->argv, &e);
     vccd::diagnostics_job_end(&j, st == 0 || final);
     if (vccd::compile_capture_fd >= 0 &&
-        (n = port::fd_seek(vccd::compile_capture_fd, 0, SEEK_CUR)) > 0) {
+        (n = port::file_seek(vccd::compile_capture_fd, 0, SEEK_CUR)) > 0) {
         std::array<char, 1 << 14> buf;
 
         if (st == 0 || final) {
@@ -86,17 +86,18 @@ VPRIV int compile_in_process(const struct vccd::Request *r, const char *src,
             } else {
                 selected = static_cast<size_t>(static_cast<off_t>(sizeof buf));
             }
-            ptrdiff_t k = port::fd_pread(vccd::compile_capture_fd, buf.data(),
-                                         static_cast<size_t>(selected), o);
+            ptrdiff_t k =
+                port::file_pread_bytes(vccd::compile_capture_fd, buf.data(),
+                                       static_cast<size_t>(selected), o);
 
             if (k <= 0 ||
                 !vccd::fd_write_full(to, buf.data(), static_cast<size_t>(k)))
                 break;
             o += k;
         }
-        if (port::fd_truncate(vccd::compile_capture_fd, 0) ||
-            port::fd_seek(vccd::compile_capture_fd, 0, SEEK_SET))
-            port::fd_close(vccd::compile_capture_fd),
+        if (port::file_truncate(vccd::compile_capture_fd, 0) ||
+            port::file_seek(vccd::compile_capture_fd, 0, SEEK_SET))
+            port::file_close(vccd::compile_capture_fd),
                 vccd::compile_capture_fd = -1;
     }
     return st;

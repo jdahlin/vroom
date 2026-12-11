@@ -226,7 +226,7 @@ VPRIV int host_program_compile(const struct vccd::Request *r)
             status = 1;
             break;
         }
-        port::fd_close(fd);
+        port::file_close(fd);
         int k = nc;
         cav[k++] = "-c";
         cav[k++] = VUNCONST(char *, a);

@@ -311,7 +311,7 @@ listening:
             if (out.data.fd == sfd) {
                 signalfd_siginfo si;
 
-                if (port::fd_read(sfd, &si, sizeof si) != sizeof si)
+                if (port::file_read_bytes(sfd, &si, sizeof si) != sizeof si)
                     continue;
                 vccd::counters_print();
                 if (si.ssi_signo == SIGTERM)
@@ -330,7 +330,7 @@ listening:
                 break;
             if (!vccd::peer_is_us(
                     c)) { /* another user: refused before reading anything */
-                port::fd_close(c);
+                port::file_close(c);
                 continue;
             }
             fcntl(c, F_SETFL,

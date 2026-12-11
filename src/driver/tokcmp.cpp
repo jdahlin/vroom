@@ -142,10 +142,10 @@ static int tokens_hash_cache_read(const char *refpath, const port::FileStat *st,
 
     snprintf(path, sizeof(path), "%s.th", refpath);
     common::AutoFd fd =
-        port::fd_open(path, port::OPEN_READ | port::OPEN_CLOEXEC);
+        port::file_open(path, port::OPEN_READ | port::OPEN_CLOEXEC);
     if (fd < 0)
         return 0;
-    r = port::fd_read(fd, b, sizeof(b) - 1);
+    r = port::file_read_bytes(fd, b, sizeof(b) - 1);
     fd.close();
     if (r <= 0)
         return 0;
@@ -171,14 +171,14 @@ static void tokens_hash_cache_write(const char *refpath,
     n = snprintf(b, sizeof(b), "%llu %llu %u %016llx\n",
                  static_cast<unsigned long long>(st->st_size), ST_MTIME_NS(st),
                  ntok, static_cast<unsigned long long>(h));
-    fd = port::fd_open(tmp,
-                       port::OPEN_WRITE | port::OPEN_CREATE | port::OPEN_TRUNC |
-                           port::OPEN_CLOEXEC,
-                       0666);
+    fd = port::file_open(tmp,
+                         port::OPEN_WRITE | port::OPEN_CREATE |
+                             port::OPEN_TRUNC | port::OPEN_CLOEXEC,
+                         0666);
     if (fd < 0)
         return;
-    if (port::fd_write(fd, b, static_cast<size_t>(n)) == n &&
-        !port::fd_close(fd))
+    if (port::file_write_bytes(fd, b, static_cast<size_t>(n)) == n &&
+        !port::file_close(fd))
         rename(tmp, path);
     else
         port::path_remove(tmp);
@@ -187,14 +187,14 @@ static void tokens_hash_cache_write(const char *refpath,
 int tokens_compare(const char *ours, size_t on, const char *refpath)
 {
     common::intern_init();
-    common::AutoFd fd = port::fd_open(refpath, port::OPEN_READ);
+    common::AutoFd fd = port::file_open(refpath, port::OPEN_READ);
     port::FileStat st;
     lex::File A, B;
     static thread_local char *ba, *bb;
     uint64_t rh = 0;
     int r, cached;
 
-    if (fd < 0 || port::fd_stat(fd, &st)) {
+    if (fd < 0 || port::file_stat(fd, &st)) {
         perror(refpath);
         return 2;
     }
@@ -217,7 +217,7 @@ int tokens_compare(const char *ours, size_t on, const char *refpath)
     {
         const void *m = nullptr;
         size_t mapped_bytes = static_cast<size_t>(st.st_size) + 1;
-        if (!port::fd_map_read(fd, mapped_bytes, &m))
+        if (!port::file_map_read(fd, mapped_bytes, &m))
             return 2;
         fd.close();
         B = driver::tokens_lex_string(static_cast<const char *>(m),

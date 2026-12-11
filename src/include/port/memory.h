@@ -11,7 +11,7 @@
  *   memory_reset(p, n)    the range zeroed and uncharged again, in place
  *   memory_advise_huge    hint: dense use, huge pages (a no-op where none)
  *
- * File mappings are port/fd.h's fd_map_read and port/file.h.
+ * File mappings are port/fd.h's file_map_read and port/file.h.
  */
 #include <host/memory.h>
 #endif

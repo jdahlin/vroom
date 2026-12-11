@@ -525,7 +525,7 @@ static bool script_parse(utils::TokenList *v, utils::Script *sc,
 static bool shell_fd_write_all(int fd, const char *p, size_t n)
 {
     while (n) {
-        ptrdiff_t r = port::fd_write(fd, p, n);
+        ptrdiff_t r = port::file_write_bytes(fd, p, n);
 
         if (r < 0 && errno == EINTR)
             continue;
@@ -608,8 +608,8 @@ static int script_run(const char *cwd, utils::Script *sc, bool errexit,
              c->kind == utils::ShellCommandMkdir ||
              (c->redir && c->kind != utils::ShellCommandFixdep)) &&
             dir < 0 &&
-            (dir = port::fd_open(cwd, port::OPEN_READ | O_DIRECTORY |
-                                          port::OPEN_CLOEXEC)) < 0) {
+            (dir = port::file_open(cwd, port::OPEN_READ | O_DIRECTORY |
+                                            port::OPEN_CLOEXEC)) < 0) {
             utils::shell_error_report(fds[2], "sh: cannot open ", cwd, "");
             return 2;
         }
@@ -623,11 +623,11 @@ static int script_run(const char *cwd, utils::Script *sc, bool errexit,
             break;
         case utils::ShellCommandText:
             if (c->redir) {
-                int fd =
-                    port::fd_open_at(dir, c->redir,
-                                     port::OPEN_WRITE | port::OPEN_CREATE |
-                                         port::OPEN_TRUNC | port::OPEN_CLOEXEC,
-                                     0666);
+                int fd = port::file_open_at(
+                    dir, c->redir,
+                    port::OPEN_WRITE | port::OPEN_CREATE | port::OPEN_TRUNC |
+                        port::OPEN_CLOEXEC,
+                    0666);
 
                 if (fd < 0) {
                     utils::shell_error_report(
@@ -642,7 +642,7 @@ static int script_run(const char *cwd, utils::Script *sc, bool errexit,
                 } else {
                     st = 1;
                 }
-                if (port::fd_close(fd) < 0)
+                if (port::file_close(fd) < 0)
                     st = 1;
             } else {
                 if (utils::shell_fd_write_all(fds[1], c->text,
@@ -697,7 +697,7 @@ static int script_run(const char *cwd, utils::Script *sc, bool errexit,
             break;
     }
     if (dir >= 0)
-        port::fd_close(dir);
+        port::file_close(dir);
     return st;
 }
 

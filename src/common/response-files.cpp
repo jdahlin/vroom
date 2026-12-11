@@ -52,16 +52,17 @@ bool response_files_expand(int *pargc, char ***pargv, int dirfd,
         char *text = nullptr;
         size_t len = 0;
         if (i > 0 && a[0] == '@' && nexp < 64) {
-            int fd = port::fd_open_at(dirfd, a + 1,
-                                      port::OPEN_READ | port::OPEN_CLOEXEC);
+            int fd = port::file_open_at(dirfd, a + 1,
+                                        port::OPEN_READ | port::OPEN_CLOEXEC);
             port::FileStat st;
-            if (fd >= 0 && !port::fd_stat(fd, &st) && st.st_size >= 0) {
+            if (fd >= 0 && !port::file_stat(fd, &st) && st.st_size >= 0) {
                 len = static_cast<size_t>(st.st_size);
                 text =
                     static_cast<char *>(common::response_alloc(keep, len + 1));
                 size_t got = 0;
                 while (got < len) {
-                    ptrdiff_t r = port::fd_read(fd, text + got, len - got);
+                    ptrdiff_t r =
+                        port::file_read_bytes(fd, text + got, len - got);
                     if (r <= 0)
                         break;
                     got += static_cast<size_t>(r);
@@ -70,7 +71,7 @@ bool response_files_expand(int *pargc, char ***pargv, int dirfd,
                 text[len] = 0;
             }
             if (fd >= 0)
-                port::fd_close(fd);
+                port::file_close(fd);
         }
         if (!text) {
             out[n++] = VUNCONST(char *, a);

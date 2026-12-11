@@ -1904,7 +1904,7 @@ static char *file_read(int fd, size_t size, size_t *got)
 
     port::vaddress_touch(b, size);
     while (n < size) {
-        ptrdiff_t r = port::fd_read(fd, b + n, size - n);
+        ptrdiff_t r = port::file_read_bytes(fd, b + n, size - n);
 
         if (r < 0 && errno == EINTR)
             continue;
@@ -1937,13 +1937,13 @@ static bool source_read(const char *path, const char **src, size_t *size,
         path = overlay;
 #endif
     do
-        fd = port::fd_open(path, port::OPEN_READ | port::OPEN_CLOEXEC);
+        fd = port::file_open(path, port::OPEN_READ | port::OPEN_CLOEXEC);
     while (fd < 0 && errno == EINTR);
     if (fd < 0)
         return false;
-    if (port::fd_stat(fd, &st) || !port::mode_is_regular(st.st_mode) ||
+    if (port::file_stat(fd, &st) || !port::mode_is_regular(st.st_mode) ||
         st.st_size >= (1ll << 31)) {
-        port::fd_close(fd);
+        port::file_close(fd);
         return false;
     }
     *src = lex::file_read(fd, static_cast<size_t>(st.st_size), size);
@@ -1957,7 +1957,7 @@ static bool source_read(const char *path, const char **src, size_t *size,
     id[3] = static_cast<uint64_t>(st.st_mtim.tv_sec) * 1000000000u +
             static_cast<uint64_t>(st.st_mtim.tv_nsec);
 #endif
-    port::fd_close(fd);
+    port::file_close(fd);
     return true;
 }
 

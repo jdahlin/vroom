@@ -44,27 +44,27 @@ static void pe_input_reset()
 /* the whole file, mapped read-only; NULL (with an error) when it cannot be read */
 static const uint8_t *pe_file_map(const char *path, size_t *size)
 {
-    int fd =
-        port::fd_open_at(pe_dirfd, path, port::OPEN_READ | port::OPEN_CLOEXEC);
+    int fd = port::file_open_at(pe_dirfd, path,
+                                port::OPEN_READ | port::OPEN_CLOEXEC);
     if (fd < 0) {
         pe_error("could not open '%s': %s", path, strerror(errno));
         return nullptr;
     }
     port::FileStat st;
-    if (port::fd_stat(fd, &st) < 0 || !port::mode_is_regular(st.st_mode)) {
+    if (port::file_stat(fd, &st) < 0 || !port::mode_is_regular(st.st_mode)) {
         pe_error("cannot open %s: not a regular file", path);
-        port::fd_close(fd);
+        port::file_close(fd);
         return nullptr;
     }
     *size = static_cast<size_t>(st.st_size);
     if (!*size) {
-        port::fd_close(fd);
+        port::file_close(fd);
         static constexpr uint8_t empty[1] = {0};
         return empty;
     }
     const void *p = nullptr;
-    bool mapped = port::fd_map_read(fd, *size, &p);
-    port::fd_close(fd);
+    bool mapped = port::file_map_read(fd, *size, &p);
+    port::file_close(fd);
     if (!mapped) {
         pe_error("cannot map %s: %s", path, strerror(errno));
         return nullptr;

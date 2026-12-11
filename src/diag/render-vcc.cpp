@@ -623,7 +623,7 @@ VPRIV void diag_vcc_flush(pp::Context *p)
         return;
     p->diagnostic_pending_text = nullptr;
     diag_vcc_record_render(p, &b, d);
-    (void)!port::fd_write(fd, b.p, b.n);
+    (void)!port::file_write_bytes(fd, b.p, b.n);
     free(b.p);
 }
 

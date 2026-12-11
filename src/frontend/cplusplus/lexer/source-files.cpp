@@ -72,7 +72,7 @@ bool SourceFile::open(const char *path)
        does: its pages are the page cache's, shared by the build's
        compilers, not copied into each */
     port::FileStat mapped_st;
-    if (port::fd_stat(fileno(f), &mapped_st) == 0 &&
+    if (port::file_stat(fileno(f), &mapped_st) == 0 &&
         port::mode_is_regular(mapped_st.st_mode) &&
         mapped_st.st_size >= 16384 &&
         static_cast<uint64_t>(mapped_st.st_size) <
@@ -88,7 +88,7 @@ bool SourceFile::open(const char *path)
        and a file that grew meanwhile, chunk by chunk */
     size_t chunk = 65536;
     port::FileStat st;
-    if (port::fd_stat(fileno(f), &st) == 0 &&
+    if (port::file_stat(fileno(f), &st) == 0 &&
         port::mode_is_regular(st.st_mode)) {
         /* too big for the 32-bit offsets: refused here, with f closed (the
            array's own limit check would leave it open) */
@@ -123,7 +123,7 @@ bool SourceFile::map(int fd, size_t length)
     size_t page = port::page_size();
     size_t all = (length + source_file_padding + page - 1) / page * page;
     /* the whole range in zero pages, then the file over its front */
-    const void *at = port::fd_map_padded(fd, length, all);
+    const void *at = port::file_map_padded(fd, length, all);
     if (!at)
         return false;
     mapped = Mapping();

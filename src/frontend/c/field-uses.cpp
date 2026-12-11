@@ -492,7 +492,8 @@ out:
         size_t done = 0;
 
         while (done < u->nout) {
-            ptrdiff_t w = port::fd_write(fd, u->out + done, u->nout - done);
+            ptrdiff_t w =
+                port::file_write_bytes(fd, u->out + done, u->nout - done);
 
             if (w <= 0)
                 break;

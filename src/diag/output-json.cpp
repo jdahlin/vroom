@@ -244,7 +244,7 @@ VPRIV void diag_json_record_flush(pp::Context *p)
         return;
     diag_json_record_append(p, &b, p->diagnostic_pending_structured, true);
     common::buffer_string_append(&b, "\n");
-    (void)!port::fd_write(fd, b.p, b.n);
+    (void)!port::file_write_bytes(fd, b.p, b.n);
     free(b.p);
     p->diagnostic_pending_structured = nullptr;
 }

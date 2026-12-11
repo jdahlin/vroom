@@ -113,7 +113,7 @@ static void vpp_pass_run(int nthr)
 
 static int vpp_batch_run(const char *file, int nthr, const char *statsf)
 {
-    int fd = port::fd_open(file, port::OPEN_READ);
+    int fd = port::file_open(file, port::OPEN_READ);
     port::FileStat st;
     char *s, *e;
     double t0, wall, sum = 0;
@@ -121,15 +121,16 @@ static int vpp_batch_run(const char *file, int nthr, const char *statsf)
                ph[driver::DriverPhaseCount] = {{.ins = 0, .cyc = 0}};
     int bad = 0;
 
-    if (fd < 0 || port::fd_stat(fd, &st)) {
+    if (fd < 0 || port::file_stat(fd, &st)) {
         perror(file);
         return 2;
     }
     s = static_cast<char *>(malloc(static_cast<size_t>(st.st_size) + 1));
-    if (port::fd_read(fd, s, static_cast<size_t>(st.st_size)) != st.st_size)
+    if (port::file_read_bytes(fd, s, static_cast<size_t>(st.st_size)) !=
+        st.st_size)
         return 2;
     s[st.st_size] = 0;
-    port::fd_close(fd);
+    port::file_close(fd);
     for (char *c = s; *c; c++)
         vpp_job_count += *c == '\n';
     vpp_jobs = static_cast<VppJob *>(
@@ -166,7 +167,7 @@ static int vpp_batch_run(const char *file, int nthr, const char *statsf)
     if (nthr < 1)
         nthr = 1;
     port::task_budget_set(nthr);
-    vpp_null_fd = port::fd_open("/dev/null", port::OPEN_WRITE);
+    vpp_null_fd = port::file_open("/dev/null", port::OPEN_WRITE);
     for (int w = 0; w < vpp_warmup; w++)
         vpp_pass_run(nthr);
     t0 = vpp_clock_seconds();
@@ -458,13 +459,14 @@ int main(int argc, char **argv)
     int command =
         common::cmdlib_match(vpp_options, argc - 1, argv + 1, nullptr);
     if (argc == 4 && command == OptCmpFiles) {
-        int fd = port::fd_open(argv[2], port::OPEN_READ);
+        int fd = port::file_open(argv[2], port::OPEN_READ);
         port::FileStat st;
 
-        if (fd < 0 || port::fd_stat(fd, &st))
+        if (fd < 0 || port::file_stat(fd, &st))
             return 2;
         const void *text = nullptr;
-        if (!port::fd_map_read(fd, static_cast<size_t>(st.st_size) + 1, &text))
+        if (!port::file_map_read(fd, static_cast<size_t>(st.st_size) + 1,
+                                 &text))
             return 2;
         return driver::tokens_compare(static_cast<const char *>(text),
                                       static_cast<size_t>(st.st_size), argv[3]);

@@ -655,16 +655,16 @@ static uint8_t *pe_chunk_buffer(uint8_t *img, ld::PeChunk *c)
 static void pe_map_write()
 {
     FILE *m = nullptr;
-    int fd = port::fd_open_at(pe_dirfd, cfg.map_file,
-                              port::OPEN_WRITE | port::OPEN_CREATE |
-                                  port::OPEN_TRUNC | port::OPEN_CLOEXEC,
-                              0644);
+    int fd = port::file_open_at(pe_dirfd, cfg.map_file,
+                                port::OPEN_WRITE | port::OPEN_CREATE |
+                                    port::OPEN_TRUNC | port::OPEN_CLOEXEC,
+                                0644);
     if (fd >= 0)
         m = fdopen(fd, "w");
     if (!m) {
         pe_error("cannot open %s: %s", cfg.map_file, strerror(errno));
         if (fd >= 0)
-            port::fd_close(fd);
+            port::file_close(fd);
         return;
     }
     fprintf(m, "Address  Size     Align Out     In      Symbol\n");
@@ -796,14 +796,15 @@ static bool pe_write_run()
         free(img);
         return false;
     }
-    int fd = port::fd_open_at(pe_dirfd, cfg.output,
-                              port::OPEN_WRITE | port::OPEN_CREATE |
-                                  port::OPEN_TRUNC | port::OPEN_CLOEXEC,
-                              0755);
+    int fd = port::file_open_at(pe_dirfd, cfg.output,
+                                port::OPEN_WRITE | port::OPEN_CREATE |
+                                    port::OPEN_TRUNC | port::OPEN_CLOEXEC,
+                                0755);
     bool ok = fd >= 0;
     size_t done = 0;
     while (ok && done < pe_file_size) {
-        ptrdiff_t w = port::fd_write(fd, img + done, pe_file_size - done);
+        ptrdiff_t w =
+            port::file_write_bytes(fd, img + done, pe_file_size - done);
         if (w <= 0)
             ok = false;
         else
@@ -812,7 +813,7 @@ static bool pe_write_run()
     if (!ok)
         pe_error("cannot write %s: %s", cfg.output, strerror(errno));
     if (fd >= 0)
-        port::fd_close(fd);
+        port::file_close(fd);
     free(img);
     if (cfg.map_file)
         pe_map_write();

@@ -137,7 +137,7 @@ pp::Context *pp_open(const pp::Opts *o)
     }
     p->diagnostic_color =
         o->diag_color > 0 ||
-        (o->diag_color == 0 && port::fd_is_terminal(o->errfd ? o->errfd : 2));
+        (o->diag_color == 0 && port::file_is_terminal(o->errfd ? o->errfd : 2));
     p->contexts = static_cast<pp::PpContext *>(port::job_region_acquire(
         &pp::translation_unit_regions[1],
         PP_CONTEXT_MAX * sizeof(pp::PpContext), "pp.cx"));
@@ -248,7 +248,8 @@ pp::Context *pp_open(const pp::Opts *o)
         } else {
             selected_4 = static_cast<size_t>(static_cast<int>(sizeof(m)) - 1);
         }
-        (void)!port::fd_write(__fd, m.data(), static_cast<size_t>(selected_4));
+        (void)!port::file_write_bytes(__fd, m.data(),
+                                      static_cast<size_t>(selected_4));
         pp::pp_close(p);
         return nullptr;
     }

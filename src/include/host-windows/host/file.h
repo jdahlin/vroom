@@ -97,7 +97,7 @@ inline bool join_in_dir(Dir dir, const char *path, char *out, size_t cap)
 }
 } // namespace detail
 
-inline int fd_open(const char *path, int flags, int mode = 0666)
+inline int file_open(const char *path, int flags, int mode = 0666)
 {
     int fd;
     errno_t e = _sopen_s(&fd, path, flags | _O_BINARY, _SH_DENYNO,
@@ -108,57 +108,57 @@ inline int fd_open(const char *path, int flags, int mode = 0666)
     }
     return fd;
 }
-inline int fd_open_at(Dir dir, const char *path, int flags, int mode = 0666)
+inline int file_open_at(Dir dir, const char *path, int flags, int mode = 0666)
 {
     char full[MAX_PATH * 4];
     if (!detail::join_in_dir(dir, path, full, sizeof full)) {
         errno = ENAMETOOLONG;
         return -1;
     }
-    return fd_open(full, flags, mode);
+    return file_open(full, flags, mode);
 }
-inline intptr_t fd_read(int fd, void *p, size_t n)
+inline intptr_t file_read_bytes(int fd, void *p, size_t n)
 {
     return _read(fd, p, static_cast<unsigned>(n > INT_MAX ? INT_MAX : n));
 }
-inline intptr_t fd_pread(int fd, void *p, size_t n, int64_t at)
+inline intptr_t file_pread_bytes(int fd, void *p, size_t n, int64_t at)
 {
     int64_t here = _lseeki64(fd, 0, SEEK_CUR);
     if (here < 0 || _lseeki64(fd, at, SEEK_SET) < 0)
         return -1;
-    intptr_t r = fd_read(fd, p, n);
+    intptr_t r = file_read_bytes(fd, p, n);
     _lseeki64(fd, here, SEEK_SET);
     return r;
 }
-inline intptr_t fd_write(int fd, const void *p, size_t n)
+inline intptr_t file_write_bytes(int fd, const void *p, size_t n)
 {
     return _write(fd, p, static_cast<unsigned>(n > INT_MAX ? INT_MAX : n));
 }
-inline int fd_close(int fd)
+inline int file_close(int fd)
 {
     return _close(fd);
 }
-inline int64_t fd_seek(int fd, int64_t off, int whence)
+inline int64_t file_seek(int fd, int64_t off, int whence)
 {
     return _lseeki64(fd, off, whence);
 }
-inline int fd_truncate(int fd, int64_t size)
+inline int file_truncate(int fd, int64_t size)
 {
     return _chsize_s(fd, size) ? -1 : 0;
 }
-inline int fd_dup(int fd)
+inline int file_dup(int fd)
 {
     return _dup(fd);
 }
-inline int fd_dup_to(int fd, int to)
+inline int file_dup_to(int fd, int to)
 {
     return _dup2(fd, to);
 }
-inline bool fd_is_terminal(int fd)
+inline bool file_is_terminal(int fd)
 {
     return _isatty(fd) != 0;
 }
-inline int fd_stat(int fd, FileStat *out)
+inline int file_stat(int fd, FileStat *out)
 {
     struct _stat64 s{};
     if (_fstat64(fd, &s))
@@ -244,7 +244,7 @@ inline void sleep_microseconds(unsigned us)
     Sleep((us + 999) / 1000);
 }
 
-inline bool fd_map_read(int fd, size_t, const void **p)
+inline bool file_map_read(int fd, size_t, const void **p)
 {
     HANDLE f = reinterpret_cast<HANDLE>(_get_osfhandle(fd));
     HANDLE m = CreateFileMappingA(f, nullptr, PAGE_READONLY, 0, 0, nullptr);
@@ -269,7 +269,7 @@ inline void file_unmap_read(const void *p, size_t)
 /* the file's first `length` bytes copied to zeroed memory of `total` bytes
    (the mapping a POSIX host gets from the page cache); released with
    memory_unmap(p, total) */
-inline const void *fd_map_padded(int fd, size_t length, size_t total)
+inline const void *file_map_padded(int fd, size_t length, size_t total)
 {
     char *at = static_cast<char *>(
         VirtualAlloc(nullptr, total, MEM_RESERVE | MEM_COMMIT, PAGE_READWRITE));
@@ -287,7 +287,7 @@ inline const void *fd_map_padded(int fd, size_t length, size_t total)
     return at;
 }
 
-inline void *fd_map_write(int fd, size_t size)
+inline void *file_map_write(int fd, size_t size)
 {
     HANDLE f = reinterpret_cast<HANDLE>(_get_osfhandle(fd));
     ULARGE_INTEGER n;

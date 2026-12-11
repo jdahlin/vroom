@@ -211,7 +211,7 @@ static bool objcopy_elf_is_valid(ObjcopyElf *e)
 static int objcopy_elf_open(ObjcopyElf *e, int dirfd, const char *path)
 {
     memset(e, 0, sizeof *e);
-    common::AutoFd fd = port::fd_open_at(dirfd, path, port::OPEN_READ);
+    common::AutoFd fd = port::file_open_at(dirfd, path, port::OPEN_READ);
     if (fd < 0) {
         objcopy_error_report("'%s': %s", path, strerror(errno));
         return -1;
@@ -639,7 +639,7 @@ static int objcopy_file_write(int dirfd, const char *path, const uint8_t *b,
         return 0;
     std::array<char, 4096> tmp;
     snprintf(tmp.data(), sizeof tmp, "%s.vobjcopy-tmp", path);
-    common::AutoFd fd = port::fd_open_at(
+    common::AutoFd fd = port::file_open_at(
         dirfd, tmp.data(),
         port::OPEN_WRITE | port::OPEN_CREATE | port::OPEN_TRUNC, mode);
     if (fd < 0) {
@@ -654,7 +654,7 @@ static int objcopy_file_write(int dirfd, const char *path, const uint8_t *b,
         } else {
             selected = n - off;
         }
-        ptrdiff_t w = port::fd_write(fd, b + off, selected);
+        ptrdiff_t w = port::file_write_bytes(fd, b + off, selected);
         if (w <= 0) {
             objcopy_error_report("write '%s': %s", path, strerror(errno));
             return 1;
@@ -682,10 +682,10 @@ static int objcopy_output_write(int dirfd, const uint8_t *b, uint64_t n,
 static int objcopy_binary_input(int dirfd)
 {
     common::AutoFd fd =
-        port::fd_open_at(dirfd, objcopy_options.input_path, port::OPEN_READ);
+        port::file_open_at(dirfd, objcopy_options.input_path, port::OPEN_READ);
     port::FileStat st;
 
-    if (fd < 0 || port::fd_stat(fd, &st) < 0) {
+    if (fd < 0 || port::file_stat(fd, &st) < 0) {
         objcopy_error_report("'%s': %s", objcopy_options.input_path,
                              strerror(errno));
         return 1;
@@ -693,7 +693,8 @@ static int objcopy_binary_input(int dirfd)
     auto dsz = static_cast<size_t>(st.st_size);
     common::AutoFree data =
         static_cast<uint8_t *>(objcopy_zeroed_alloc(dsz + 1, 1));
-    if (dsz && port::fd_read(fd, data, dsz) != static_cast<ptrdiff_t>(dsz))
+    if (dsz &&
+        port::file_read_bytes(fd, data, dsz) != static_cast<ptrdiff_t>(dsz))
         objcopy_error_report("'%s': short read", objcopy_options.input_path);
     char base[4096], nm[3][4200];
     size_t bl = 0;
@@ -885,9 +886,9 @@ static int objcopy_run(int dirfd)
         const char *eq = strchr(objcopy_options.add_sections[a], '=');
         ObjcopySection *s = &sec[ns];
         port::FileStat st;
-        common::AutoFd fd = port::fd_open_at(dirfd, eq + 1, port::OPEN_READ);
+        common::AutoFd fd = port::file_open_at(dirfd, eq + 1, port::OPEN_READ);
 
-        if (fd < 0 || port::fd_stat(fd, &st) < 0) {
+        if (fd < 0 || port::file_stat(fd, &st) < 0) {
             objcopy_error_report("'%s': %s", eq + 1, strerror(errno));
             continue;
         }
@@ -907,8 +908,9 @@ static int objcopy_run(int dirfd)
         s->parent_segment = -1;
         s->generated_contents =
             static_cast<uint8_t *>(objcopy_zeroed_alloc(s->size + 1, 1));
-        if (s->size && port::fd_read(fd, s->generated_contents, s->size) !=
-                           static_cast<ptrdiff_t>(s->size))
+        if (s->size &&
+            port::file_read_bytes(fd, s->generated_contents, s->size) !=
+                static_cast<ptrdiff_t>(s->size))
             objcopy_error_report("'%s': short read", eq + 1);
         if (s->type == ld::ShtNote && s->size && s->size < 12)
             objcopy_error_report(
@@ -919,8 +921,8 @@ static int objcopy_run(int dirfd)
     /* --add-gnu-debuglink (after --add-section): .gnu_debuglink = basename, NUL, padding to 4, CRC-32 of the file */
     if (objcopy_options.debuglink) {
         ObjcopySection *s = &sec[ns];
-        common::AutoFd fd =
-            port::fd_open_at(dirfd, objcopy_options.debuglink, port::OPEN_READ);
+        common::AutoFd fd = port::file_open_at(dirfd, objcopy_options.debuglink,
+                                               port::OPEN_READ);
         port::FileStat st;
         const char *base;
         if (strrchr(objcopy_options.debuglink, '/')) {
@@ -931,14 +933,14 @@ static int objcopy_run(int dirfd)
         size_t bl = strlen(base), sz = (bl + 4) / 4 * 4 + 4;
         uint32_t crc = 0xffffffff;
 
-        if (fd < 0 || port::fd_stat(fd, &st) < 0) {
+        if (fd < 0 || port::file_stat(fd, &st) < 0) {
             objcopy_error_report("'%s': %s", objcopy_options.debuglink,
                                  strerror(errno));
         } else {
             std::array<uint8_t, 65536> buf;
             ptrdiff_t r;
 
-            while ((r = port::fd_read(fd, buf.data(), sizeof buf)) > 0)
+            while ((r = port::file_read_bytes(fd, buf.data(), sizeof buf)) > 0)
                 for (auto entry : common::vspan(buf.data(), r)) {
                     crc ^= entry;
                     for (int b = 0; b < 8; b++)
@@ -1974,12 +1976,12 @@ static void nm_input_append(NmInput **v, int *n, NmInput x)
 
 static void nm_inputs_collect(int dirfd, const char *path, NmInput **v, int *n)
 {
-    common::AutoFd fd = port::fd_open_at(dirfd, path, port::OPEN_READ);
+    common::AutoFd fd = port::file_open_at(dirfd, path, port::OPEN_READ);
     port::FileStat st;
     std::array<char, 8> magic;
 
-    if (fd < 0 || port::fd_stat(fd, &st) < 0 || st.st_size < 8 ||
-        port::fd_pread(fd, magic.data(), 8, 0) != 8 ||
+    if (fd < 0 || port::file_stat(fd, &st) < 0 || st.st_size < 8 ||
+        port::file_pread_bytes(fd, magic.data(), 8, 0) != 8 ||
         common::archive_format_detect(magic.data(), 8) ==
             common::VarchiveFormatNone) {
         nm_input_append(
@@ -2164,7 +2166,7 @@ int nm_main(int argc, char **argv, int dirfd, FILE *out, FILE *err)
         port::MappedFile cm;
         if (!cp) {
             common::AutoFd cfd =
-                port::fd_open_at(dirfd, input.path, port::OPEN_READ);
+                port::file_open_at(dirfd, input.path, port::OPEN_READ);
             port::FileStat cst;
             if (cfd >= 0 && port::file_map_fd(cfd, &cm, &cst))
                 cp = cm.p, cn = cm.n;

@@ -119,10 +119,10 @@ static VFORMAT(2, 3) void error_report(utils::Request *q, const char *fmt, ...)
 
     q->failed = true;
     if (q->errfd >= 0 && n > 0)
-        (void)!port::fd_write(q->errfd, line.data(),
-                              n < static_cast<int>(sizeof(line))
-                                  ? static_cast<size_t>(n)
-                                  : static_cast<int>(sizeof(line)) - 1);
+        (void)!port::file_write_bytes(q->errfd, line.data(),
+                                      n < static_cast<int>(sizeof(line))
+                                          ? static_cast<size_t>(n)
+                                          : static_cast<int>(sizeof(line)) - 1);
 }
 
 static bool member_list_push(utils::MemberList *l, utils::Member m)
@@ -1503,7 +1503,7 @@ write:
 
         ok = true;
         while (n && ok) {
-            ptrdiff_t w = port::fd_write(fd, p, n);
+            ptrdiff_t w = port::file_write_bytes(fd, p, n);
 
             if (w < 0 && errno == EINTR)
                 continue;
@@ -1520,7 +1520,7 @@ write:
             }
         }
     }
-    if (port::fd_close(fd))
+    if (port::file_close(fd))
         ok = false;
     if (!ok || rename(tmp, archive_abs)) {
         utils::error_report(q, "ar: error: %s: %s\n", shown, strerror(errno));
@@ -1535,7 +1535,7 @@ write:
 static bool fd_write_all(int fd, const void *p, size_t n)
 {
     while (n) {
-        ptrdiff_t w = port::fd_write(fd, p, n);
+        ptrdiff_t w = port::file_write_bytes(fd, p, n);
 
         if (w < 0 && errno == EINTR)
             continue;
@@ -1660,7 +1660,7 @@ static int regular_archive_operate(utils::Request *q,
             std::array<char, 8192> path;
 
             snprintf(path.data(), sizeof path, "%s/%s", q->cwd, name);
-            common::AutoFd fd = port::fd_open(
+            common::AutoFd fd = port::file_open(
                 path.data(),
                 port::OPEN_WRITE | port::OPEN_CREATE | port::OPEN_TRUNC, 0644);
 
@@ -1722,12 +1722,12 @@ int run(const char *cwd, int argc, char **argv, int outfd, int errfd)
         } else {
             __file = ".";
         }
-        int dfd = port::fd_open(__file, port::OPEN_READ | O_DIRECTORY |
-                                            port::OPEN_CLOEXEC);
+        int dfd = port::file_open(__file, port::OPEN_READ | O_DIRECTORY |
+                                              port::OPEN_CLOEXEC);
 
         if (dfd >= 0) {
             common::response_files_expand(&argc, &argv, dfd, &rsp);
-            port::fd_close(dfd);
+            port::file_close(dfd);
         }
     }
     if (!(files = static_cast<char **>(
@@ -1873,7 +1873,7 @@ int run(const char *cwd, int argc, char **argv, int outfd, int errfd)
         }
         rc = 0;
         for (size_t off = 0; off < b.n;) {
-            ptrdiff_t w = port::fd_write(outfd, b.p + off, b.n - off);
+            ptrdiff_t w = port::file_write_bytes(outfd, b.p + off, b.n - off);
 
             if (w < 0 && errno == EINTR)
                 continue;

@@ -257,19 +257,20 @@ static void pe_export_parse(const char *spec, bool from_directive)
 /* a module-definition file named as an input (lld's -def:): LIBRARY and EXPORTS */
 static void pe_def_file_read(const char *path)
 {
-    int fd =
-        port::fd_open_at(pe_dirfd, path, port::OPEN_READ | port::OPEN_CLOEXEC);
+    int fd = port::file_open_at(pe_dirfd, path,
+                                port::OPEN_READ | port::OPEN_CLOEXEC);
     port::FileStat st;
-    if (fd < 0 || port::fd_stat(fd, &st) < 0) {
+    if (fd < 0 || port::file_stat(fd, &st) < 0) {
         pe_error("could not open '%s': %s", path, strerror(errno));
         if (fd >= 0)
-            port::fd_close(fd);
+            port::file_close(fd);
         return;
     }
     char *text =
         static_cast<char *>(pe_alloc(static_cast<size_t>(st.st_size) + 1));
-    ptrdiff_t got = port::fd_read(fd, text, static_cast<size_t>(st.st_size));
-    port::fd_close(fd);
+    ptrdiff_t got =
+        port::file_read_bytes(fd, text, static_cast<size_t>(st.st_size));
+    port::file_close(fd);
     if (got < 0)
         got = 0;
     text[got] = 0;

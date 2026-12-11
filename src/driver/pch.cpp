@@ -694,21 +694,22 @@ static bool pch_recipe_read(const char *path, const char *cwd, PchRecipe *r)
         snprintf(full.data(), full.size(), "%s", path);
     else
         snprintf(full.data(), full.size(), "%s/%s", cwd, path);
-    int fd = port::fd_open(full.data(), port::OPEN_READ | port::OPEN_CLOEXEC);
+    int fd = port::file_open(full.data(), port::OPEN_READ | port::OPEN_CLOEXEC);
 
-    if (fd < 0 || port::fd_stat(fd, &st) || st.st_size < 16 ||
+    if (fd < 0 || port::file_stat(fd, &st) || st.st_size < 16 ||
         st.st_size > (1 << 24)) {
         if (fd >= 0)
-            port::fd_close(fd);
+            port::file_close(fd);
         return false;
     }
     r->length = static_cast<size_t>(st.st_size);
     r->text = static_cast<char *>(malloc(r->length + 1));
-    if (!r->text || port::fd_read(fd, r->text, r->length) != st.st_size) {
-        port::fd_close(fd);
+    if (!r->text ||
+        port::file_read_bytes(fd, r->text, r->length) != st.st_size) {
+        port::file_close(fd);
         return false;
     }
-    port::fd_close(fd);
+    port::file_close(fd);
     r->text[r->length] = 0;
     snprintf(r->hash.data(), r->hash.size(), "%llx",
              static_cast<unsigned long long>(

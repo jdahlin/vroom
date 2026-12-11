@@ -91,12 +91,12 @@ static void worker_connection_serve(vccd::Worker *w, int conn)
                     (void)vccd::fd_write_full(conn,
                                               reinterpret_cast<char *>(&status),
                                               sizeof(status));
-                    port::fd_close(conn);
+                    port::file_close(conn);
                     for (i = 0; i < 3; i++)
                         if (r.fds[i] >= 0)
-                            port::fd_close(r.fds[i]), r.fds[i] = -1;
+                            port::file_close(r.fds[i]), r.fds[i] = -1;
                     vccd::generation_restart();
-                    conn = port::fd_open(
+                    conn = port::file_open(
                         "/dev/null",
                         port::OPEN_RDWR); /* (exec failed: the close below) */
                 }
@@ -111,10 +111,10 @@ static void worker_connection_serve(vccd::Worker *w, int conn)
     port::task_blocking_begin();
     (void)vccd::fd_write_full(conn, reinterpret_cast<char *>(&status),
                               sizeof(status));
-    port::fd_close(conn);
+    port::file_close(conn);
     for (i = 0; i < 3; i++)
         if (r.fds[i] >= 0)
-            port::fd_close(r.fds[i]);
+            port::file_close(r.fds[i]);
     port::task_blocking_end();
     vccd::request_log(&r, kind, status, t0);
     std::atomic_fetch_sub(&vccd::active_count, 1);
@@ -146,7 +146,7 @@ VPRIV void worker_pool_job(void *arg)
 /* SIGTERM: no new connections; the queued and running jobs finish, then exit */
 VPRIV VNORETURN void server_drain_exit(int ls, const char *sock)
 {
-    port::fd_close(ls);
+    port::file_close(ls);
     port::path_remove(sock);
     for (;;) {
         bool idle;

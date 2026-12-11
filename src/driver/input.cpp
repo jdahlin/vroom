@@ -42,7 +42,7 @@ static VNOINLINE VCOLD int input_stdin_read(int fd, int errfd, const char **src,
             }
             ib = nb;
         }
-        k = port::fd_read(fd, ib + n, icap - n);
+        k = port::file_read_bytes(fd, ib + n, icap - n);
         if (k < 0 && errno == EINTR)
             continue;
         if (k < 0) {
@@ -87,19 +87,19 @@ VPRIV int input_read(driver::Job *job, const driver::Environment *env)
         if (!port::path_stat(job->main_file, &dst) &&
             !port::mode_is_regular(dst.st_mode) &&
             !port::mode_is_directory(dst.st_mode)) {
-            int dfd = port::fd_open(job->main_file, port::OPEN_READ);
+            int dfd = port::file_open(job->main_file, port::OPEN_READ);
 
             if (dfd < 0 ||
                 driver::input_stdin_read(dfd, job->errfd, &job->stdin_src,
                                          &job->stdin_len)) {
                 if (dfd >= 0)
-                    port::fd_close(dfd);
+                    port::file_close(dfd);
                 dprintf(job->errfd, "vcc: error: %s: cannot read\n",
                         job->main_file);
                 job->status = 1;
                 return 1;
             }
-            port::fd_close(dfd);
+            port::file_close(dfd);
         }
     }
     return 0;

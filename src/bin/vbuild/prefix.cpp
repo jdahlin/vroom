@@ -139,11 +139,11 @@ bool compiles(const PrefixGroup &g, const std::string &header,
     std::vector<std::string> argv = g.common;
     std::string object = stem + ".check.o";
     argv.insert(argv.end(), {"-c", main, "-o", object});
-    int fd = port::fd_open(
+    int fd = port::file_open(
         log.c_str(), port::OPEN_WRITE | port::OPEN_CREATE | port::OPEN_TRUNC,
         0666);
     pid_t pid = spawn(argv, fd, fd);
-    port::fd_close(fd);
+    port::file_close(fd);
     int status = 1;
     if (pid < 0 || waitpid(pid, &status, 0) < 0)
         return false;
@@ -359,12 +359,12 @@ std::vector<std::string> system_headers(const PrefixGroup &g,
                     << list[i] << "\n#endif\n";
                 std::vector<std::string> argv = g.common, found;
                 argv.insert(argv.end(), {"-M", "-MF", deps, probe});
-                int fd = port::fd_open((stem + ".log").c_str(),
-                                       port::OPEN_WRITE | port::OPEN_CREATE |
-                                           port::OPEN_TRUNC,
-                                       0666);
+                int fd = port::file_open((stem + ".log").c_str(),
+                                         port::OPEN_WRITE | port::OPEN_CREATE |
+                                             port::OPEN_TRUNC,
+                                         0666);
                 pid_t pid = spawn(argv, fd, fd);
-                port::fd_close(fd);
+                port::file_close(fd);
                 int status = 1;
                 if (pid >= 0 && waitpid(pid, &status, 0) >= 0 && status == 0 &&
                     read_depfile(deps, &found)) {
@@ -523,7 +523,7 @@ void run_prefix_group(PrefixGroup &g, int jobs, Verified &verified,
     if (pipe2(fds, port::OPEN_CLOEXEC) != 0)
         return;
     pid_t pid = spawn(argv, fds[1], 2);
-    port::fd_close(fds[1]);
+    port::file_close(fds[1]);
     FILE *from = fdopen(fds[0], "r");
     char line[128];
     while (pid >= 0 && from && std::fgets(line, sizeof line, from)) {

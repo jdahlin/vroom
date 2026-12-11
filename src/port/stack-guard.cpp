@@ -37,8 +37,8 @@ static uintptr_t stack_main_low()
     rlimit rl;
     if (getrlimit(RLIMIT_STACK, &rl) || rl.rlim_cur == RLIM_INFINITY)
         return 0;
-    int fd =
-        port::fd_open("/proc/self/maps", port::OPEN_READ | port::OPEN_CLOEXEC);
+    int fd = port::file_open("/proc/self/maps",
+                             port::OPEN_READ | port::OPEN_CLOEXEC);
     if (fd < 0)
         return 0;
     /* lines may straddle reads: keep the last partial line */
@@ -46,7 +46,7 @@ static uintptr_t stack_main_low()
     size_t have = 0;
     uintptr_t end = 0;
     for (;;) {
-        ptrdiff_t r = port::fd_read(fd, b + have, sizeof b - 1 - have);
+        ptrdiff_t r = port::file_read_bytes(fd, b + have, sizeof b - 1 - have);
         if (r <= 0)
             break;
         have += static_cast<size_t>(r);
@@ -70,7 +70,7 @@ static uintptr_t stack_main_low()
         memmove(b, last + 1, keep);
         have = keep;
     }
-    port::fd_close(fd);
+    port::file_close(fd);
     if (!end || end < rl.rlim_cur)
         return 0;
     return end - rl.rlim_cur;

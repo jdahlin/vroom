@@ -73,11 +73,11 @@ inline FileStat file_stat_of(const struct stat &s)
 }
 } // namespace detail
 
-inline int fd_open(const char *path, int flags, int mode = 0666)
+inline int file_open(const char *path, int flags, int mode = 0666)
 {
     return open(path, flags, mode);
 }
-inline int fd_open_at(Dir dir, const char *path, int flags, int mode = 0666)
+inline int file_open_at(Dir dir, const char *path, int flags, int mode = 0666)
 {
     return openat(dir, path, flags, mode);
 }
@@ -89,44 +89,44 @@ inline void dir_close(Dir dir)
 {
     close(dir);
 }
-inline intptr_t fd_read(int fd, void *p, size_t n)
+inline intptr_t file_read_bytes(int fd, void *p, size_t n)
 {
     return read(fd, p, n);
 }
-inline intptr_t fd_pread(int fd, void *p, size_t n, int64_t at)
+inline intptr_t file_pread_bytes(int fd, void *p, size_t n, int64_t at)
 {
     return pread(fd, p, n, at);
 }
-inline intptr_t fd_write(int fd, const void *p, size_t n)
+inline intptr_t file_write_bytes(int fd, const void *p, size_t n)
 {
     return write(fd, p, n);
 }
-inline int fd_close(int fd)
+inline int file_close(int fd)
 {
     return close(fd);
 }
-inline int64_t fd_seek(int fd, int64_t off, int whence)
+inline int64_t file_seek(int fd, int64_t off, int whence)
 {
     return lseek(fd, off, whence);
 }
-inline int fd_truncate(int fd, int64_t size)
+inline int file_truncate(int fd, int64_t size)
 {
     return ftruncate(fd, size);
 }
-inline int fd_dup(int fd)
+inline int file_dup(int fd)
 {
     return dup(fd);
 }
-inline int fd_dup_to(int fd, int to)
+inline int file_dup_to(int fd, int to)
 {
     return dup2(fd, to);
 }
-inline bool fd_is_terminal(int fd)
+inline bool file_is_terminal(int fd)
 {
     return isatty(fd) != 0;
 }
 /* 0, or -1 with errno set */
-inline int fd_stat(int fd, FileStat *out)
+inline int file_stat(int fd, FileStat *out)
 {
     struct stat s{};
     if (fstat(fd, &s))
@@ -212,7 +212,7 @@ inline void sleep_microseconds(unsigned us)
 
 /* a whole file mapped read-only: its n bytes at *p (n > 0), or false with
    errno set; the caller closes fd */
-inline bool fd_map_read(int fd, size_t n, const void **p)
+inline bool file_map_read(int fd, size_t n, const void **p)
 {
     void *m = mmap(nullptr, n, PROT_READ, MAP_PRIVATE, fd, 0);
     if (m == MAP_FAILED)
@@ -228,7 +228,7 @@ inline void file_unmap_read(const void *p, size_t n)
 /* the file's first `length` bytes in a mapping of `total` bytes (a multiple
    of the page size, > length) whose rest is zero, read-only; released with
    memory_unmap(p, total); nullptr with errno set when it fails */
-inline const void *fd_map_padded(int fd, size_t length, size_t total)
+inline const void *file_map_padded(int fd, size_t length, size_t total)
 {
     void *at =
         mmap(nullptr, total, PROT_READ, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
@@ -246,7 +246,7 @@ inline const void *fd_map_padded(int fd, size_t length, size_t total)
 
 /* a file of `size` bytes (already extended) mapped for writing, shared with
    the file; released with file_unmap_write */
-inline void *fd_map_write(int fd, size_t size)
+inline void *file_map_write(int fd, size_t size)
 {
     void *m = mmap(nullptr, size, PROT_READ | PROT_WRITE, MAP_SHARED, fd, 0);
     if (m == MAP_FAILED)

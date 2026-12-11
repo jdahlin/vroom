@@ -109,7 +109,7 @@ static ptrdiff_t probe_stdin_read(const struct vccd::Request *r, char *buf,
     size_t n = 0;
 
     for (;;) {
-        ptrdiff_t k = port::fd_read(r->fds[0], buf + n, size - n);
+        ptrdiff_t k = port::file_read_bytes(r->fds[0], buf + n, size - n);
 
         if (k < 0 && errno == EINTR)
             continue;
@@ -150,8 +150,8 @@ VPRIV int probe_stdin_compile(const struct vccd::Request *r, const char *src,
             return 127;
         port::path_remove(path.data());
         if (!vccd::fd_write_full(fd, src, n) ||
-            port::fd_seek(fd, 0, SEEK_SET)) {
-            port::fd_close(fd);
+            port::file_seek(fd, 0, SEEK_SET)) {
+            port::file_close(fd);
             return 127;
         }
     } else {
@@ -161,16 +161,16 @@ VPRIV int probe_stdin_compile(const struct vccd::Request *r, const char *src,
             return 127;
         /* a probe source fits in the pipe buffer: write it all, then compile */
         if (!vccd::fd_write_full(p[1], src, n)) {
-            port::fd_close(p[0]);
-            port::fd_close(p[1]);
+            port::file_close(p[0]);
+            port::file_close(p[1]);
             return 127;
         }
-        port::fd_close(p[1]);
+        port::file_close(p[1]);
         fd = p[0];
     }
     e.infd = fd;
     status = driver::job_run(r->argc, r->argv, &e);
-    port::fd_close(fd);
+    port::file_close(fd);
     return status;
 }
 
@@ -258,16 +258,16 @@ VPRIV int probe_cc_answer(const struct vccd::Request *r, int kind)
             snprintf(path.data(), sizeof(path), "%s", out);
         else
             snprintf(path.data(), sizeof(path), "%s/%s", r->cwd, out);
-        fd = port::fd_open(path.data(),
-                           port::OPEN_WRITE | port::OPEN_CREATE |
-                               port::OPEN_TRUNC | port::OPEN_CLOEXEC,
-                           0644);
+        fd = port::file_open(path.data(),
+                             port::OPEN_WRITE | port::OPEN_CREATE |
+                                 port::OPEN_TRUNC | port::OPEN_CLOEXEC,
+                             0644);
         if (fd < 0) {
             vccd::request_message_write(
                 r, "%s: error: cannot open output '%s'\n", out);
             return 1;
         }
-        port::fd_close(fd);
+        port::file_close(fd);
     }
     return 0;
 }

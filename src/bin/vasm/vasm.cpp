@@ -18,18 +18,18 @@
 
 static const char *vasm_file_map(const char *path, size_t *n)
 {
-    int fd = port::fd_open(path, port::OPEN_READ);
+    int fd = port::file_open(path, port::OPEN_READ);
     if (fd < 0) {
         perror(path);
         exit(1);
     }
     port::FileStat st;
-    port::fd_stat(fd, &st);
+    port::file_stat(fd, &st);
     *n = static_cast<size_t>(st.st_size);
     const void *p = "";
-    if (*n && !port::fd_map_read(fd, *n, &p))
+    if (*n && !port::file_map_read(fd, *n, &p))
         p = "";
-    port::fd_close(fd);
+    port::file_close(fd);
     return static_cast<const char *>(p);
 }
 

@@ -385,7 +385,7 @@ static bool diagnostics_key_before(const vccd::DiagnosticsKeyCount &x,
 static bool diagnostics_write(int fd, const char *s, size_t n)
 {
     while (n) {
-        ptrdiff_t w = port::fd_write(fd, s, n);
+        ptrdiff_t w = port::file_write_bytes(fd, s, n);
 
         if (w <= 0)
             return false;

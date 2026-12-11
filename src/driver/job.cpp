@@ -85,10 +85,10 @@ static void source_assemble(driver::Job *job, const driver::Environment *env)
     }
     snprintf(path.data(), sizeof(path), "%s%s%s", selected, selected_2,
              job->main_file);
-    common::AutoFd fd = port::fd_open(path.data(), port::OPEN_READ);
+    common::AutoFd fd = port::file_open(path.data(), port::OPEN_READ);
     port::FileStat st;
 
-    if (fd < 0 || port::fd_stat(fd, &st)) {
+    if (fd < 0 || port::file_stat(fd, &st)) {
         dprintf(job->errfd, "vcc: error: no such file or directory: '%s'\n",
                 job->main_file);
         job->status = 1;
@@ -99,7 +99,7 @@ static void source_assemble(driver::Job *job, const driver::Environment *env)
         static_cast<char *>(calloc(1, static_cast<size_t>(st.st_size) + 64));
     ptrdiff_t got;
     if (t) {
-        got = port::fd_read(fd, t, static_cast<size_t>(st.st_size));
+        got = port::file_read_bytes(fd, t, static_cast<size_t>(st.st_size));
     } else {
         got = -1;
     }
@@ -612,10 +612,10 @@ static void job_compile(driver::Job *job, pp::Context *p,
         snprintf(outpath.data(), sizeof(outpath), "%s", path.data());
         outrename = driver::output_temporary_name(outtmp.data(), sizeof(outtmp),
                                                   path.data());
-        fd = port::fd_open(outtmp.data(),
-                           port::OPEN_WRITE | port::OPEN_CREATE |
-                               port::OPEN_TRUNC | port::OPEN_CLOEXEC,
-                           0666);
+        fd = port::file_open(outtmp.data(),
+                             port::OPEN_WRITE | port::OPEN_CREATE |
+                                 port::OPEN_TRUNC | port::OPEN_CLOEXEC,
+                             0666);
         if (fd >= 0 && outrename)
             driver::output_mode_set(fd);
         if (fd < 0) {
@@ -652,8 +652,8 @@ static void job_compile(driver::Job *job, pp::Context *p,
     if (fd >= 0) {
         if (!job->status && driver::client_is_gone())
             job->status = 1; /* (the temporary is removed below) */
-        if (port::fd_close(fd) || (!job->status && outrename &&
-                                   rename(outtmp.data(), outpath.data()))) {
+        if (port::file_close(fd) || (!job->status && outrename &&
+                                     rename(outtmp.data(), outpath.data()))) {
             dprintf(job->errfd, "vcc: error: cannot write %s: %s\n",
                     job->output_file, strerror(errno));
             job->status = 1;
@@ -977,7 +977,7 @@ static VNOINLINE int job_run_one(int argc, char **argv,
         common::job_jb = nullptr;
         job->status = common::job_failure_status();
         if (job->output_temporary_fd >= 0) { /* left mid-compile: no output */
-            port::fd_close(job->output_temporary_fd);
+            port::file_close(job->output_temporary_fd);
             port::path_remove(job->output_temporary.data());
             job->output_temporary_fd = -1;
         }

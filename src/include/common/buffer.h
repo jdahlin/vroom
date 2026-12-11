@@ -122,7 +122,7 @@ static inline void buffer_flush(common::Buffer *b)
     if (b->failed || !(b->flags & common::VbufferFd))
         return;
     while (off < b->n) {
-        ptrdiff_t w = port::fd_write(b->fd, b->p + off, b->n - off);
+        ptrdiff_t w = port::file_write_bytes(b->fd, b->p + off, b->n - off);
 
         if (w < 0 && errno == EINTR)
             continue;

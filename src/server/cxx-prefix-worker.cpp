@@ -186,7 +186,7 @@ static bool cxx_prefix_receive(int fd, CxxPrefixMessage *m, int *descriptors,
 
 static void cxx_prefix_answer(int fd, char status)
 {
-    while (port::fd_write(fd, &status, 1) < 0 && errno == EINTR)
+    while (port::file_write_bytes(fd, &status, 1) < 0 && errno == EINTR)
         ;
 }
 
@@ -211,7 +211,7 @@ static void cxx_prefix_serve(void *context, driver::Files *files)
             do {
                 cxx_prefix_answer(fd[2], vccd::CxxPrefixStale);
                 for (int entry : fd)
-                    port::fd_close(entry);
+                    port::file_close(entry);
             } while (cxx_prefix_receive(s->control, &s->message, fd.data(), 3));
             _exit(0);
         }
@@ -221,9 +221,9 @@ static void cxx_prefix_serve(void *context, driver::Files *files)
             size_t at = 0;
             const char *mask;
 
-            port::fd_close(s->control);
-            port::fd_dup_to(fd[0], 1);
-            port::fd_dup_to(fd[1], 2);
+            port::file_close(s->control);
+            port::file_dup_to(fd[0], 1);
+            port::file_dup_to(fd[1], 2);
             s->reply = fd[2];
             files->main_file = cxx_prefix_get(&s->message, &at);
             files->output_file = cxx_prefix_get(&s->message, &at);
@@ -254,7 +254,7 @@ static void cxx_prefix_serve(void *context, driver::Files *files)
         if (child < 0)
             cxx_prefix_answer(fd[2], vccd::CxxPrefixFailed);
         for (int entry : fd)
-            port::fd_close(entry);
+            port::file_close(entry);
     }
 }
 
@@ -483,7 +483,7 @@ static void cxx_prefix_drop(CxxPrefixWorker *w)
         /* the worker ends at its next read, also while jobs still hold
            their copies of the socket */
         shutdown(w->control, SHUT_RDWR);
-        port::fd_close(w->control);
+        port::file_close(w->control);
         if (w->process)
             waitpid(w->process, nullptr, 0);
         w->control = -1;
@@ -522,9 +522,9 @@ static bool cxx_prefix_start(CxxPrefixWorker *w,
                         argv.data(), environ);
     posix_spawn_file_actions_destroy(&actions);
     posix_spawnattr_destroy(&attributes);
-    port::fd_close(pair[1]);
+    port::file_close(pair[1]);
     if (error || send(pair[0], start->data, start->length, MSG_NOSIGNAL) < 0) {
-        port::fd_close(pair[0]);
+        port::file_close(pair[0]);
         return false;
     }
     w->control = pair[0];
@@ -667,17 +667,17 @@ static char cxx_prefix_run(int control_socket, const struct CxxPrefixJob *j,
     if (!sent && errno == EPIPE) /* it stopped reading: stale, or gone */
         status = vccd::CxxPrefixStale;
 
-    port::fd_close(reply[1]);
+    port::file_close(reply[1]);
     if (sent) {
         ptrdiff_t n;
 
         do
-            n = port::fd_read(reply[0], &status, 1);
+            n = port::file_read_bytes(reply[0], &status, 1);
         while (n < 0 && errno == EINTR);
         if (n != 1)
             status = 0;
     }
-    port::fd_close(reply[0]);
+    port::file_close(reply[0]);
     free(m);
     return status;
 }
@@ -714,7 +714,7 @@ static bool cxx_prefix_release(CxxPrefixHold *hold, char status)
         }
     }
     port::mutex_unlock(&cxx_prefix_mutex);
-    port::fd_close(hold->control);
+    port::file_close(hold->control);
     return again;
 }
 
@@ -792,8 +792,9 @@ VPRIV int cxx_prefix_compile(int argc, char **argv,
             ptrdiff_t k;
             off_t at = 0;
 
-            while ((k = port::fd_pread(fileno(diagnostics), buffer.data(),
-                                       sizeof buffer, at)) > 0) {
+            while (
+                (k = port::file_pread_bytes(fileno(diagnostics), buffer.data(),
+                                            sizeof buffer, at)) > 0) {
                 if (!vccd::fd_write_full(env->errfd, buffer.data(),
                                          static_cast<size_t>(k)))
                     break;
@@ -805,8 +806,8 @@ VPRIV int cxx_prefix_compile(int argc, char **argv,
             /* what the child said before it failed (the job is compiled
                again the normal way, which says it to the user) */
             std::array<char, 2048> buffer;
-            ptrdiff_t k = port::fd_pread(fileno(diagnostics), buffer.data(),
-                                         buffer.size() - 1, 0);
+            ptrdiff_t k = port::file_pread_bytes(
+                fileno(diagnostics), buffer.data(), buffer.size() - 1, 0);
 
             if (k > 0) {
                 buffer[static_cast<size_t>(k)] = 0;

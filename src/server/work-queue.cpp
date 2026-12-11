@@ -31,7 +31,7 @@ VPRIV bool queue_push(int fd)
             return true;
         }
     }
-    port::fd_close(fd);
+    port::file_close(fd);
     return false;
 }
 std::atomic<int> active_count;

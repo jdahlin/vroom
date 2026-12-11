@@ -54,7 +54,7 @@ VPRIV void stub_list_write(ld::Context *ctx)
         ld::region_alloc(strlen(ctx->options.output_path) + 16));
     sprintf(p, "%s.vroom-stubs", ctx->options.output_path);
     FILE *f = nullptr;
-    int fd = port::fd_open_at(
+    int fd = port::file_open_at(
         ctx->options.directory_fd, p,
         port::OPEN_WRITE | port::OPEN_CREATE | port::OPEN_TRUNC, 0666);
     if (fd >= 0)

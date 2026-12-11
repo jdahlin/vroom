@@ -16,7 +16,7 @@ extern "C" void __cxa_pure_virtual()
 {
     static constexpr char message[] =
         "vcc: a pure virtual function was called\n";
-    ptrdiff_t written = port::fd_write(2, message, sizeof message - 1);
+    ptrdiff_t written = port::file_write_bytes(2, message, sizeof message - 1);
     static_cast<void>(written);
     abort();
 }

@@ -254,7 +254,7 @@ static void diag_fixit_file_write(pp::Context *p, int fd, const lex::File *f,
             fp = path.data();
     fix_apply(&o, f->src, 0, f->size, v, n);
     snprintf(tmp.data(), sizeof(tmp), "%s.vcc-fix.%d", fp, port::process_id());
-    if ((out = port::fd_open(
+    if ((out = port::file_open(
              tmp.data(), port::OPEN_WRITE | port::OPEN_CREATE | port::OPEN_EXCL,
              0644)) < 0) {
         dprintf(fd, "vcc: error: cannot write '%s': %s\n", tmp.data(),
@@ -264,9 +264,9 @@ static void diag_fixit_file_write(pp::Context *p, int fd, const lex::File *f,
     }
     if (!port::path_stat(fp, &st))
         (void)fchmod(out, st.st_mode & 07777);
-    if (port::fd_write(out, o.p ? o.p : "", o.n) !=
+    if (port::file_write_bytes(out, o.p ? o.p : "", o.n) !=
             static_cast<ptrdiff_t>(o.n) ||
-        port::fd_close(out) || rename(tmp.data(), fp)) {
+        port::file_close(out) || rename(tmp.data(), fp)) {
         dprintf(fd, "vcc: error: cannot write '%s': %s\n", fp, strerror(errno));
         port::path_remove(tmp.data());
     } else {
@@ -309,7 +309,7 @@ VPRIV void diag_fixit_output(pp::Context *p)
             i = j;
         }
         if (b.n)
-            (void)!port::fd_write(fd, b.p, b.n);
+            (void)!port::file_write_bytes(fd, b.p, b.n);
         free(b.p), free(x.v);
     }
 }

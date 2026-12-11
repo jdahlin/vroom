@@ -325,22 +325,23 @@ static char *file_read(const char *cwd, const char *path, char *abs, size_t cap)
         snprintf(abs, cap, "%s/%s", cwd, path);
     else
         snprintf(abs, cap, "%s", path);
-    fd = port::fd_open(abs, port::OPEN_READ);
+    fd = port::file_open(abs, port::OPEN_READ);
     if (fd < 0)
         return nullptr;
-    if (port::fd_stat(fd, &st) ||
+    if (port::file_stat(fd, &st) ||
         !(buf = static_cast<char *>(
               malloc(static_cast<size_t>(st.st_size) + 1)))) {
-        port::fd_close(fd);
+        port::file_close(fd);
         return nullptr;
     }
-    if (port::fd_read(fd, buf, static_cast<size_t>(st.st_size)) != st.st_size) {
+    if (port::file_read_bytes(fd, buf, static_cast<size_t>(st.st_size)) !=
+        st.st_size) {
         free(buf);
-        port::fd_close(fd);
+        port::file_close(fd);
         return nullptr;
     }
     buf[st.st_size] = 0;
-    port::fd_close(fd);
+    port::file_close(fd);
     return buf;
 }
 
@@ -380,12 +381,13 @@ int fixdep_run(const char *cwd, const char *depfile, const char *target,
         snprintf(oabs.data(), sizeof(oabs), "%s/%s", cwd, cmdfile);
     else
         snprintf(oabs.data(), sizeof(oabs), "%s", cmdfile);
-    fd = port::fd_open(oabs.data(),
-                       port::OPEN_WRITE | port::OPEN_CREATE | port::OPEN_TRUNC |
-                           port::OPEN_CLOEXEC,
-                       0644);
-    rc = fd < 0 || port::fd_write(fd, o.p, o.n) != static_cast<ptrdiff_t>(o.n);
-    if (fd >= 0 && port::fd_close(fd))
+    fd = port::file_open(oabs.data(),
+                         port::OPEN_WRITE | port::OPEN_CREATE |
+                             port::OPEN_TRUNC | port::OPEN_CLOEXEC,
+                         0644);
+    rc = fd < 0 ||
+         port::file_write_bytes(fd, o.p, o.n) != static_cast<ptrdiff_t>(o.n);
+    if (fd >= 0 && port::file_close(fd))
         rc = 1;
     free(o.p);
     if (rc) {

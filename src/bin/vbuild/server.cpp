@@ -94,14 +94,14 @@ void collapse_memory()
 void log_to(const std::string &object)
 {
     std::string path = object + ".vbuild-log";
-    int fd = port::fd_open(
+    int fd = port::file_open(
         path.c_str(), port::OPEN_WRITE | port::OPEN_CREATE | port::OPEN_TRUNC,
         0666);
     if (fd < 0)
         return;
-    port::fd_dup_to(fd, 1);
-    port::fd_dup_to(fd, 2);
-    port::fd_close(fd);
+    port::file_dup_to(fd, 1);
+    port::file_dup_to(fd, 2);
+    port::file_close(fd);
 }
 
 // The compiler's stop after the prefix: returns in each child, with its
