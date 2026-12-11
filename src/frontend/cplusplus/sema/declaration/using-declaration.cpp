@@ -937,6 +937,18 @@ AnalysisResult SemanticAnalysis::using_declarator(UsingDeclarator n,
                     "not be repeated in the class: a double member "
                     "declaration",
                     "namespace.udecl");
+            /* [basic.scope.scope]/4, [namespace.udecl]/1: the base's
+               variable and a variable of the class of the name (its own, or
+               another base's a using-declaration introduced) are
+               declarations of the name in one scope that correspond and
+               do not declare the same entity (cwg400) */
+            if (kind == Entity::Kind::Variable && own != e &&
+                entity_table[own].kind == Entity::Kind::Variable)
+                return ill_formed_at_token(
+                    t,
+                    "the variable a using-declaration introduces conflicts "
+                    "with a declaration of the name in the class",
+                    "namespace.udecl");
             if (kind == Entity::Kind::Function &&
                 entity_table[e].special == Entity::SpecialMember::None &&
                 entity_table[own].kind == Entity::Kind::None &&
