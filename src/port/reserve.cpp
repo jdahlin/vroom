@@ -63,7 +63,7 @@ namespace port
 
 static void *vaddress_map_whole(size_t n)
 {
-    return port::memory_map(n);
+    return port::memory_map_lazy(n);
 }
 
 void *(*vaddress_reserve_override)(size_t) = nullptr;

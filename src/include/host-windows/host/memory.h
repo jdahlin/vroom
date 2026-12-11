@@ -101,15 +101,20 @@ inline void *lazy_reserve(void *at, size_t n)
 
 inline void *memory_map(size_t n)
 {
+    return VirtualAlloc(nullptr, n, MEM_RESERVE | MEM_COMMIT, PAGE_READWRITE);
+}
+
+/* address space committed when touched (port/reserve.h): a system call
+   reading or writing it goes through memory_touch first */
+inline void *memory_map_lazy(size_t n)
+{
     if (n >= detail::LAZY_MINIMUM)
         return detail::lazy_reserve(nullptr, n);
-    return VirtualAlloc(nullptr, n, MEM_RESERVE | MEM_COMMIT, PAGE_READWRITE);
+    return memory_map(n);
 }
 
 inline void *memory_map_at(void *at, size_t n)
 {
-    if (n >= detail::LAZY_MINIMUM)
-        return detail::lazy_reserve(at, n);
     return VirtualAlloc(at, n, MEM_RESERVE | MEM_COMMIT, PAGE_READWRITE);
 }
 
@@ -117,13 +122,18 @@ inline void *memory_map_at(void *at, size_t n)
 inline void memory_touch(const void *p, size_t n)
 {
     auto address = reinterpret_cast<uintptr_t>(p);
+    detail::LazyRange *r = detail::lazy_range_of(address);
 
-    if (!detail::lazy_range_of(address))
+    if (!r || !n)
         return;
-    uintptr_t from = address & ~(detail::LAZY_CHUNK - 1);
+    uintptr_t base = r->base.load(std::memory_order_relaxed);
+    uintptr_t end = base + r->size.load(std::memory_order_relaxed);
+    uintptr_t from = base + ((address - base) & ~(detail::LAZY_CHUNK - 1));
 
-    for (uintptr_t a = from; a < address + n; a += detail::LAZY_CHUNK)
-        VirtualAlloc(reinterpret_cast<void *>(a), detail::LAZY_CHUNK,
+    for (uintptr_t a = from; a < address + n && a < end;
+         a += detail::LAZY_CHUNK)
+        VirtualAlloc(reinterpret_cast<void *>(a),
+                     std::min(detail::LAZY_CHUNK, static_cast<size_t>(end - a)),
                      MEM_COMMIT, PAGE_READWRITE);
 }
 

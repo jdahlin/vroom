@@ -80,5 +80,11 @@ inline void memory_touch(const void *, size_t)
 {
 }
 
+/* a mapping the kernel charges when touched: memory_map already is */
+inline void *memory_map_lazy(size_t n)
+{
+    return memory_map(n);
+}
+
 } // namespace port
 #endif
