@@ -243,6 +243,15 @@ uint32_t SemanticAnalysis::allocation_names_spelled(TokenIndex before)
     return count;
 }
 
+/* an error in an allocation function's declaration: clang recovers, the
+   function declared and invalid (invalid_allocation) */
+AnalysisResult SemanticAnalysis::invalid_allocation_function(
+    EntityIndex f, SyntaxRef n, const char *rule, const char *subclause)
+{
+    entity_table[f].invalid_allocation = true;
+    return recovered_error_at(n.first_token(), rule, subclause);
+}
+
 /*
  * [basic.stc.dynamic.allocation]/1: "An allocation function shall be a
  * class member function or a global function; a program is ill-formed if an
@@ -264,7 +273,7 @@ uint32_t SemanticAnalysis::allocation_names_spelled(TokenIndex before)
  * deallocation function.
  *
  * [impl.clang] a violation is an error clang recovers from: the function is
- * declared and its class stays usable (recovered_error_at).
+ * declared and its class stays usable (invalid_allocation_function).
  */
 AnalysisResult SemanticAnalysis::allocation_function_declaration(SyntaxRef n,
                                                                  EntityIndex f)
@@ -282,8 +291,8 @@ AnalysisResult SemanticAnalysis::allocation_function_declaration(SyntaxRef n,
         x.member_cv = cv_none;
         x.member_ref = RefQualifier::None;
     } else if (x.enclosing) {
-        return recovered_error_at(
-            n.first_token(),
+        return invalid_allocation_function(
+            f, n,
             "an allocation or deallocation function shall be a "
             "class member function or a global function",
             subclause);
@@ -292,8 +301,8 @@ AnalysisResult SemanticAnalysis::allocation_function_declaration(SyntaxRef n,
         /* (internal linkage by the static specifier: one by a parameter
            of a type of an unnamed namespace is [impl.clang]'s, no
            declaration static) */
-        return recovered_error_at(
-            n.first_token(),
+        return invalid_allocation_function(
+            f, n,
             "an allocation or deallocation function shall not "
             "be declared static in global scope",
             subclause);
@@ -311,8 +320,8 @@ AnalysisResult SemanticAnalysis::allocation_function_declaration(SyntaxRef n,
             fundamental_of(result.operand) == FundamentalType::Void &&
             !result.operand.cv();
         if (!returns_pointer)
-            return recovered_error_at(
-                n.first_token(),
+            return invalid_allocation_function(
+                f, n,
                 "the return type of an allocation function "
                 "shall be void*",
                 subclause);
@@ -328,8 +337,8 @@ AnalysisResult SemanticAnalysis::allocation_function_declaration(SyntaxRef n,
                                          "an allocation function whose first "
                                          "parameter is class or dependent");
         if (!function.parameter_count || !(parameters[0] == size))
-            return recovered_error_at(
-                n.first_token(),
+            return invalid_allocation_function(
+                f, n,
                 "the first parameter of an allocation function "
                 "shall have type std::size_t",
                 subclause);
@@ -342,8 +351,8 @@ AnalysisResult SemanticAnalysis::allocation_function_declaration(SyntaxRef n,
                 n, subclause, "an allocation function with default arguments");
         if (x.details().default_arguments >= function.parameter_count &&
             x.details().default_arguments)
-            return recovered_error_at(
-                n.first_token(),
+            return invalid_allocation_function(
+                f, n,
                 "the first parameter of an allocation function "
                 "shall not have a default argument",
                 subclause);
@@ -352,9 +361,8 @@ AnalysisResult SemanticAnalysis::allocation_function_declaration(SyntaxRef n,
     }
     if (result.kind != Type::Kind::Fundamental ||
         result.fundamental != FundamentalType::Void || function.operand.cv())
-        return recovered_error_at(
-            n.first_token(), "each deallocation function shall return void",
-            subclause);
+        return invalid_allocation_function(
+            f, n, "each deallocation function shall return void", subclause);
     bool void_pointer = false;
     if (function.parameter_count) {
         const struct Type &first = type_table[parameters[0].unqualified()];
@@ -377,10 +385,11 @@ AnalysisResult SemanticAnalysis::allocation_function_declaration(SyntaxRef n,
             type_table[first.operand.unqualified()].kind !=
                 Type::Kind::ClassType ||
             type_table[first.operand.unqualified()].entity != x.enclosing)
-            return recovered_error_at(n.first_token(),
-                                      "the first parameter of a destroying "
-                                      "operator delete shall be C*",
-                                      subclause);
+            return invalid_allocation_function(
+                f, n,
+                "the first parameter of a destroying "
+                "operator delete shall be C*",
+                subclause);
         if (function.parameter_count != 2 || x.details().default_arguments ||
             x.unknown_defaults || function.variadic)
             return not_supported_because(n, subclause,
@@ -396,8 +405,8 @@ AnalysisResult SemanticAnalysis::allocation_function_declaration(SyntaxRef n,
     if (!void_pointer &&
         tokens.files.behavior.edition < StandardEdition::Cplusplus26) {
         allocation_declarations_analysed++;
-        return recovered_error_at(
-            n.first_token(),
+        return invalid_allocation_function(
+            f, n,
             "the first parameter of a deallocation function "
             "shall be of type void*",
             subclause);

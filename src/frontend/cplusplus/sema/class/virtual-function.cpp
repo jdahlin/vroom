@@ -949,6 +949,8 @@ AnalysisResult SemanticAnalysis::dynamic_class_record(EntityIndex c,
             !tokens.files.behavior.has(LanguageFeature::RvalueReferences) &&
             unsupported.size() == unsupported_before) {
             record_recovered_error();
+            if (entity_table[destructor].implicit)
+                implicit_destructor_errors.append(c);
             d.deallocation = {};
             d.deallocation_sized = false;
             dr = AnalysisResult::WellFormed;

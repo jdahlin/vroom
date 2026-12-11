@@ -134,8 +134,18 @@ AnalysisResult SemanticAnalysis::allocation_functions(
                     templates.value() = member_templates_of(found.entity);
             }
             overload_set(found.entity, set);
-            in_class = true;
-            return AnalysisResult::WellFormed;
+            /* (one whose declaration was in error takes no part: when
+               none is left, the global ones are looked up, as clang) */
+            size_t kept = 0;
+            for (size_t i = 0; i < set.size(); i++)
+                if (!entity_table[set[i]].invalid_allocation)
+                    set[kept++] = set[i];
+            bool dropped = kept != set.size();
+            set.resize(kept);
+            if (kept || !dropped || (templates && templates.value())) {
+                in_class = true;
+                return AnalysisResult::WellFormed;
+            }
         }
     }
     LookupResult found = lookup_in_namespace(0, name, LookupFilter::Any);

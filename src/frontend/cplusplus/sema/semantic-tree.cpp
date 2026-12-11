@@ -59,6 +59,18 @@ void SemanticAnalysis::require_destructor_definition(QualifiedType type)
     if (object.kind != Type::Kind::ClassType)
         return;
     EntityIndex destructor = entity_table[object.entity].details().destructor;
+    for (size_t i = 0; i < implicit_destructor_errors.size(); i++) {
+        if (implicit_destructor_errors[i] != object.entity)
+            continue;
+        size_t last = implicit_destructor_errors.size() - 1;
+        implicit_destructor_errors[i] = implicit_destructor_errors[last];
+        implicit_destructor_errors.resize(last);
+        (void)recovered_error_at(current_declaration.first_token(),
+                                 "the implicit destructor this declaration "
+                                 "needs first is ill-formed",
+                                 "class.dtor");
+        break;
+    }
     if (destructor) {
         /* (a postponed destructor body ill-formed for these arguments is
            this declaration's error, instantiate_pending) */

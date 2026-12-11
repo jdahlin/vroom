@@ -1321,6 +1321,10 @@ struct Entity {
        ([temp.friend]/4): clang does not check access to its members
        (-Wunsupported-friend, "turning off access control") */
     bool access_unchecked : 1 = false;
+    /* an allocation or deallocation function whose declaration had an
+       error clang recovers from ([basic.stc.dynamic.allocation]/1): clang
+       marks it invalid, and new and delete expressions skip it */
+    bool invalid_allocation : 1 = false;
     /* a class: the implicit assignment being defined assigns a subobject
        of it, its operator= accessible as subobject_assignment decided */
     bool assigned_by_implicit : 1 = false;
@@ -6911,6 +6915,11 @@ class SemanticAnalysis
        list[first .. first + count) */
     void analyse_postponed_body(EntityIndex f);
     void require_destructor_definition(QualifiedType type);
+    /* [impl.clang] before C++11, the classes whose implicit virtual
+       destructor has no usual deallocation function: clang reports it when
+       it defines the destructor, at the first use that needs it, and that
+       use's declaration is rejected too */
+    OwnedArray<EntityIndex> implicit_destructor_errors;
     Constness evaluate_invocation(ConstantEvaluation &state, EntityIndex f,
                                   const ConstantValue &self, uint32_t first,
                                   uint32_t count, bool &returned,
@@ -11152,6 +11161,9 @@ class SemanticAnalysis
     /* [basic.stc.dynamic.allocation]/1, [basic.stc.dynamic.deallocation]/1-3,
        [class.free]/1: the rules of the declaration n of the allocation or
        deallocation function f */
+    AnalysisResult invalid_allocation_function(EntityIndex f, SyntaxRef n,
+                                               const char *rule,
+                                               const char *subclause);
     AnalysisResult allocation_function_declaration(SyntaxRef n, EntityIndex f);
     /* the name of an allocation or deallocation function */
     uint32_t allocation_function_name(AllocationFunction kind) const;

@@ -1268,7 +1268,26 @@ AnalysisResult SemanticAnalysis::class_initialization(SyntaxRef at,
            whose result initializes the object (the copy elided) */
         OwnedArray<ExpressionMeaning> arguments;
         arguments.append(m);
-        return construct(at, type, arguments, 0, result, !direct);
+        bool through_temporary =
+            !direct && !same && !related &&
+            tokens.files.behavior.edition < StandardEdition::Cplusplus17;
+        if (!through_temporary)
+            return construct(at, type, arguments, 0, result, !direct);
+        VTRY(converted, construct(at, type, arguments, 0, result, true));
+        /* before C++17 ([dcl.init]/17.6.3 of C++14, /14 of C++03) the
+           converting constructor's result is a temporary that then
+           direct-initializes the object: that copy (the move one since
+           C++11) may be elided ([class.copy.elision]/1) but shall be
+           accessible and not deleted ([class.temporary]/1 of C++03: "all
+           the semantic restrictions must be respected"); clang's "calling a
+           private constructor" */
+        ExpressionMeaning temporary =
+            declval_meaning(QualifiedType::make(type.unqualified(), cv_none));
+        temporary.category = ValueCategory::Prvalue;
+        OwnedArray<ExpressionMeaning> copied;
+        copied.append(temporary);
+        InitializedValue elided;
+        return construct(at, type, copied, 0, elided, false);
     }
     bool ambiguous = false;
     if (!same &&
