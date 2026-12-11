@@ -986,6 +986,7 @@ bool SemanticAnalysis::property_accessors(SyntaxRef a) const
     TokenIndex t = a.first_token() + 1;
     if (!(t < end))
         return false;
+    bool got = false, put = false;
     for (;;) {
         /* "(" or "," before each, then get or put, "=" and a name */
         t = t + 1;
@@ -1000,6 +1001,16 @@ bool SemanticAnalysis::property_accessors(SyntaxRef a) const
             (memcmp(key.data(), "get", 3) && memcmp(key.data(), "put", 3)) ||
             equals.size() != 1 || equals.data()[0] != '=' || after.size() != 1)
             return false;
+        /* (each kind once) */
+        if (key.data()[0] == 'g') {
+            if (got)
+                return false;
+            got = true;
+        } else {
+            if (put)
+                return false;
+            put = true;
+        }
         t = t + 3;
         if (after.data()[0] == ')')
             return true;

@@ -166,7 +166,11 @@ unsigned Parser::template_id_length(unsigned ahead)
                 return 0;
             i = after - 1;
         } else if (at(PreprocessingOpOrPunc::Less, i)) {
-            depth++;
+            /* (a template's list opens after its name; after anything
+               else < compares) */
+            if (i == ahead ||
+                tokens[position + i - 1].kind == TokenKind::Identifier)
+                depth++;
         } else if (at(PreprocessingOpOrPunc::Greater, i)) {
             if (!--depth)
                 return i + 1 - ahead;

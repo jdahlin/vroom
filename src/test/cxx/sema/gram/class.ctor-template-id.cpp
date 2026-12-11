@@ -1,3 +1,5 @@
+// RUN: %clang_cc1 -std=c++98 -fsyntax-only -verify %s
+// RUN: %clang_cc1 -std=c++17 -fsyntax-only -verify %s
 // [class.ctor]/1, until C++20: a constructor may be named by a template-id
 // of its class.
 template <class T>

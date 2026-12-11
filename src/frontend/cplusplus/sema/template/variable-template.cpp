@@ -249,8 +249,17 @@ SemanticAnalysis::variable_template_definition(SyntaxRef n,
                               "a variable template is redeclared with "
                               "another template-head",
                               "temp.over.link");
-        /* [temp.over.link]/6: parameters of other kinds */
-        if (vt && !permuted &&
+        /* [temp.over.link]/6: parameters of other kinds.  A template
+           template-parameter's head names outer parameters the comparison
+           below does not map: not judged */
+        bool nested_heads = false;
+        for (const auto &parameter : parameters) {
+            TemplateParameterParts form;
+            if (template_parameter_form(parameter, form) &&
+                form.template_template)
+                nested_heads = true;
+        }
+        if (vt && !permuted && !nested_heads &&
             !same_template_parameters(
                 first, function_templates[vt].first_parameter,
                 function_templates[vt].parameter_count, false))
