@@ -1193,7 +1193,11 @@ AnalysisResult SemanticAnalysis::class_initialization(SyntaxRef at,
                                       "has no viable constructor",
                                       "class.copy.ctor");
             }
-            if (!temporary_copy_usable ||
+            /* (a glvalue result is copied by the constructor overload
+               resolution below, [dcl.init]/17.6.2) */
+            bool glvalue_result = returned == Type::Kind::LvalueReference ||
+                                  returned == Type::Kind::RvalueReference;
+            if ((!temporary_copy_usable && !glvalue_result) ||
                 s.kind != ConversionSequence::Form::UserDefined ||
                 s.ambiguous || s.function != found.function)
                 return not_supported_because(
