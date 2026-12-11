@@ -964,6 +964,12 @@ AnalysisResult SemanticAnalysis::gnu_attribute_specifier(SyntaxRef n,
             }
             continue;
         }
+        /* [ext:microsoft_declspec] property's arguments name its accessors:
+           get=NAME and put=NAME, comma-separated */
+        if (rule->flag == GnuFlag::MsProperty && !property_accessors(a))
+            return not_supported_because(
+                at, "ext.gnu",
+                "a property attribute without get=NAME or put=NAME alone");
         if (count > 1 && rule->flag && rule->flag != GnuFlag::MsProperty)
             return not_supported_because(at, "ext.gnu",
                                          "an argument on a GNU attribute that "
@@ -971,6 +977,35 @@ AnalysisResult SemanticAnalysis::gnu_attribute_specifier(SyntaxRef n,
         g.flags |= rule->flag;
     }
     return AnalysisResult::WellFormed;
+}
+
+/* property(get=NAME), property(put=NAME) or both, as clang requires */
+bool SemanticAnalysis::property_accessors(SyntaxRef a) const
+{
+    const TokenIndex end = a.end_token();
+    TokenIndex t = a.first_token() + 1;
+    if (!(t < end))
+        return false;
+    for (;;) {
+        /* "(" or "," before each, then get or put, "=" and a name */
+        t = t + 1;
+        if (!(t + 3 < end) || tokens[t].kind != TokenKind::Identifier ||
+            tokens[t + 2].kind != TokenKind::Identifier)
+            return false;
+        OwnedBuffer key, equals, after;
+        tokens.spelling(t, key.get());
+        tokens.spelling(t + 1, equals.get());
+        tokens.spelling(t + 3, after.get());
+        if (key.size() != 3 ||
+            (memcmp(key.data(), "get", 3) && memcmp(key.data(), "put", 3)) ||
+            equals.size() != 1 || equals.data()[0] != '=' || after.size() != 1)
+            return false;
+        t = t + 3;
+        if (after.data()[0] == ')')
+            return true;
+        if (after.data()[0] != ',')
+            return false;
+    }
 }
 
 /* an attribute's argument that is an integer constant expression */

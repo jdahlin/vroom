@@ -8763,6 +8763,7 @@ class SemanticAnalysis
         SyntaxRef head = 0;
         SyntaxElement default_argument, declarator;
     };
+    bool property_accessors(SyntaxRef a) const;
     [[gnu::noinline]] AnalysisResult
     held_property(SyntaxRef declaration, EntityIndex c, TokenIndex id);
     bool template_parameter_form(SyntaxRef parameter,
