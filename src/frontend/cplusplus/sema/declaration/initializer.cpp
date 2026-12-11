@@ -1199,6 +1199,14 @@ AnalysisResult SemanticAnalysis::class_initialization(SyntaxRef at,
                resolution below, [dcl.init]/17.6.2) */
             bool glvalue_result = returned == Type::Kind::LvalueReference ||
                                   returned == Type::Kind::RvalueReference;
+            /* [over.match.copy]/1, [over.best.ics]/10: a converting
+               constructor and a conversion function that neither is
+               better than: the copy-initialization is ambiguous */
+            if (!direct && s.kind == ConversionSequence::Form::UserDefined &&
+                s.ambiguous)
+                return ill_formed(at,
+                                  "the conversion to the class is ambiguous",
+                                  "over.match.copy");
             if ((!temporary_copy_usable && !glvalue_result) ||
                 s.kind != ConversionSequence::Form::UserDefined ||
                 s.ambiguous || s.function != found.function)

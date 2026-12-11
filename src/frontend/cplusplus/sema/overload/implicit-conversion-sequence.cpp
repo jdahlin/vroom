@@ -744,6 +744,29 @@ SemanticAnalysis::class_sequence(const ExpressionMeaning &a, QualifiedType to,
                     object_sequence(a, by_function.function), best);
                 if (order < 0 || (order == 0 && every_template))
                     return by_function;
+                /* /2.2: as good, neither a template, and the function
+                   yields the class itself (its second conversion an
+                   identity, as the constructor's): neither is better,
+                   the conversion is ambiguous ([over.best.ics]/10) */
+                bool any_template = false;
+                for (size_t index : left)
+                    if (template_of[index])
+                        any_template = true;
+                QualifiedType yielded =
+                    type_table[entity_table[by_function.function]
+                                   .type.unqualified()]
+                        .operand;
+                const struct Type &yt = type_table[yielded.unqualified()];
+                if (yt.kind == Type::Kind::LvalueReference ||
+                    yt.kind == Type::Kind::RvalueReference)
+                    yielded = yt.operand;
+                if (order == 0 && unique && !any_template &&
+                    !entity_table[by_function.function].instantiation &&
+                    yielded.unqualified() == to.unqualified()) {
+                    Sequence tie = by_function;
+                    tie.ambiguous = true;
+                    return tie;
+                }
             }
             Sequence cannot_tell = of_form(Sequence::Form::Unknown);
             cannot_tell.user_defined_if_viable = true;
