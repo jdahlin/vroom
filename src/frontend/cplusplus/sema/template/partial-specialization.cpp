@@ -658,11 +658,10 @@ AnalysisResult SemanticAnalysis::class_specialization_definition(
     EntityIndex outer = current_scope;
     /* [temp.class.spec]/5: a partial specialization of a member class
        template is declared in the member's class (member_template_declaration
-       leaves defining_class clear); [temp.expl.spec]'s are not analysed
-       there ([temp.expl.spec]/2) */
+       leaves defining_class clear); an explicit one too ([temp.expl.spec]/2,
+       CWG727: explicit_specialization leaves it clear) */
     bool member = entity_table[outer].kind == Entity::Kind::ClassType;
-    if ((!is_namespace(outer) && !(member && !parameters.empty())) ||
-        defining_class)
+    if ((!is_namespace(outer) && !member) || defining_class)
         return not_supported_because(
             n, rule, "a class specialization in this scope or inside a class");
     /* [temp.expl.spec]/17: a member class of a class template
@@ -702,6 +701,15 @@ AnalysisResult SemanticAnalysis::class_specialization_definition(
         nested_part = first_element(written.elements());
         written = last_element(written.elements());
     }
+    /* [temp.expl.spec]/2, [temp.class.spec]/6: in a class, by its
+       member template's own name, not a qualified one (clang: "non-friend
+       class member cannot have a qualified name"; a member's out of
+       its class is in the class's scope, member_partial_class) */
+    if (nested_part && member && !member_partial_class)
+        return ill_formed(nested_part,
+                          "a specialization declared in a class by a "
+                          "qualified name",
+                          rule);
     if (nested_part) {
         NominatedScope ns;
         if (member_partial_class)
@@ -776,10 +784,22 @@ AnalysisResult SemanticAnalysis::class_specialization_definition(
     if (!declared_in_scope_of(function_templates[ct].entity, outer) &&
         !(is_namespace(outer) &&
           namespace_encloses(
-              outer, entity_table[function_templates[ct].entity].enclosing)))
+              outer, entity_table[function_templates[ct].entity].enclosing))) {
+        /* [temp.class.spec]/6, [temp.expl.spec]/2: a member class
+           template's specialization in another class, where the primary
+           may not be defined (clang: "... not in class 'A' or an
+           enclosing namespace") */
+        if (entity_table[outer].kind == Entity::Kind::ClassType &&
+            is_class_entity(
+                entity_table[function_templates[ct].entity].enclosing))
+            return ill_formed(n,
+                              "a member class template's specialization "
+                              "declared in another class",
+                              rule);
         return not_supported_because(
             n, rule,
             "a specialization of a class template declared in another scope");
+    }
     const FunctionTemplate primary = function_templates[ct];
     uint32_t index = 0, first = 0;
     EntityIndex scope = 0;
@@ -1209,8 +1229,11 @@ bool SemanticAnalysis::deduce_argument(const TemplateArgument &x,
         return true;
     /* [temp.deduct.type]/13 (the type of a non-type parameter declared
        with a dependent type, R (*F)(A...)): the parameters of that type
-       are deduced from the type of the argument */
-    if (x.type.unqualified() && depends_on_template_parameter(x.type) &&
+       are deduced from the type of the argument; one with a placeholder
+       (auto (*F)(int)) is compared with it so too */
+    if (x.type.unqualified() &&
+        (depends_on_template_parameter(x.type) ||
+         (matching_partial && contains_placeholder(x.type))) &&
         y.type.unqualified() && !deduce_type(x.type, y.type, d, set, true))
         return false;
     if (!placeholder_type_deduces(x.type, y.type))
@@ -1249,22 +1272,27 @@ bool SemanticAnalysis::deduce_argument(const TemplateArgument &x,
 /* [temp.deduct.type]/13, [temp.class.order]/1: the placeholder types of
    two non-type parameters (auto* p, auto v) deduce from one another by their
    pointers: the type of x from the type of y when y has at least as many
-   (auto from auto*, not auto* from auto) */
+   (auto from auto*, not auto* from auto), and a placeholder from a type
+   that holds one, not the other way (auto * from auto (*)(T), not
+   auto (*)(T) from auto *) */
 bool SemanticAnalysis::placeholder_type_deduces(QualifiedType x,
                                                 QualifiedType y) const
 {
     if (!x.unqualified() || !y.unqualified() || !contains_placeholder(x) ||
         !contains_placeholder(y))
         return true;
-    auto depth = [&](QualifiedType t) {
-        uint32_t levels = 0;
-        while (type_table[t.unqualified()].kind == Type::Kind::Pointer) {
-            t = type_table[t.unqualified()].operand;
-            levels++;
-        }
-        return levels;
-    };
-    return depth(y) >= depth(x);
+    /* x's pointers are y's ... */
+    while (type_table[x.unqualified()].kind == Type::Kind::Pointer) {
+        if (type_table[y.unqualified()].kind != Type::Kind::Pointer)
+            return false;
+        x = type_table[x.unqualified()].operand;
+        y = type_table[y.unqualified()].operand;
+    }
+    /* ... and below them x is the placeholder, which deduces from
+       anything; or a type that holds one (auto (*)(T, U)'s function),
+       which y's bare placeholder (auto *'s) is not */
+    return type_table[x.unqualified()].kind == Type::Kind::Placeholder ||
+           type_table[y.unqualified()].kind != Type::Kind::Placeholder;
 }
 
 /* an element of a pack of arguments that is itself a pack expansion */

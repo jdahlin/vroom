@@ -306,6 +306,9 @@ AnalysisResult SemanticAnalysis::member_template_declaration(
         SyntaxRef only = sole_decl_specifier(inner);
         if (only && only.is(SyntaxKind::ElaboratedTypeSpecifier)) {
             ScopedValue saved(current_scope, c);
+            /* (a partial specialization only declared, as a defined one:
+               class_specialization_definition, [temp.class.spec]/5) */
+            ScopedValue not_defining(defining_class, {});
             return class_template_declaration(n, only);
         }
     }

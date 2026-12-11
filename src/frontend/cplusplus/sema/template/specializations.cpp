@@ -260,10 +260,25 @@ SemanticAnalysis::explicit_specialization(ExplicitSpecialization n)
     SyntaxElement inner;
     if (n.size() == 4)
         inner = last_element(n.elements());
-    if (inner && inner.is(SyntaxKind::SimpleDeclaration)) {
+    /* ([temp.expl.spec]/2, CWG727: in a class, of its member class
+       template, as a member partial specialization is) */
+    EntityIndex member_of = {};
+    if (defining_class && inner && inner.is(SyntaxKind::MemberDeclaration))
+        member_of = defining_class;
+    bool in_class = member_of != EntityIndex{};
+    ScopedValue<EntityIndex> member_specialization(defining_class,
+                                                   defining_class);
+    ScopedValue<EntityIndex> member_scope(current_scope, current_scope);
+
+    if (inner && (inner.is(SyntaxKind::SimpleDeclaration) || in_class)) {
         SyntaxRef only = sole_decl_specifier(inner);
         if (only && only.is(SyntaxKind::ClassSpecifier)) {
             OwnedArray<SyntaxRef> none;
+            /* (in the class's scope, not its definition's) */
+            if (in_class) {
+                defining_class = {};
+                current_scope = member_of;
+            }
             return class_specialization_definition(n, only, none);
         }
         /* [temp.expl.spec]/1.7: a member enumeration of a class template,
@@ -283,6 +298,10 @@ SemanticAnalysis::explicit_specialization(ExplicitSpecialization n)
             if (key == StandardKeyword::Struct ||
                 key == StandardKeyword::Class) {
                 OwnedArray<SyntaxRef> none;
+                if (in_class) {
+                    defining_class = {};
+                    current_scope = member_of;
+                }
                 return class_specialization_definition(n, only, none);
             }
         }
@@ -2150,6 +2169,18 @@ AnalysisResult SemanticAnalysis::named_specialization(
         }
     }
     if (!ft) {
+        /* [temp.expl.spec]/2 (CWG727): in a class's member-specification,
+           of a member template the class itself declares; a name the
+           class has no member of (an enclosing class's, a base's) names
+           none (clang: "no function template matches") */
+        if (member_of && !m.qualifier && member_of == defining_class &&
+            !constructor &&
+            !entity_table.find(member_of, tokens.identifier(m.id)))
+            return ill_formed_at_token(
+                m.id,
+                "an explicit specialization in a class names a member "
+                "template of that class",
+                rule);
         /* the template's own declaration not analysed: that is the cause */
         if (!member_of) {
             LookupResult x;

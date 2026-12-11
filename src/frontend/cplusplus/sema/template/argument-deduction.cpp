@@ -93,7 +93,14 @@ bool SemanticAnalysis::deduce_type(QualifiedType p, QualifiedType a,
         set[i] = true;
         return true;
     }
-    if (!depends_on_template_parameter(p))
+    /* [temp.arg.nontype]/1, [dcl.type.auto.deduct]/4: a placeholder in a
+       non-type parameter's type (auto (*P)(T, U)'s return type) is deduced
+       from the argument's own; the types around it are compared, and
+       placeholder_type_deduces orders two of them */
+    if (pr.kind == Type::Kind::Placeholder && matching_partial)
+        return true;
+    if (!depends_on_template_parameter(p) &&
+        !(matching_partial && contains_placeholder(p)))
         return p == a;
     if (pr.kind == Type::Kind::Dependent &&
         entity_table[pr.entity].kind == Entity::Kind::DependentMember) {
