@@ -232,18 +232,20 @@ AnalysisResult SemanticAnalysis::gnu_asm_statement(GnuAsmStatement n,
                                   "ext.gnu");
         }
     }
-    built = statement_node(SemanticNode::Kind::GnuAsmStatement, tmpl, outputs);
+    built = statement_node(SemanticNode::Kind::GnuAsmStatement, tmpl);
     semantics.set_list(built, {operands.data(), operands.size()});
     built = semantics.with(built, [&](SemanticNode &made) {
-        made.value = flags | (static_cast<uint64_t>(labels.size()) << 8);
+        auto edited = made.edit<SemanticNode::Kind::GnuAsmStatement>();
+        edited.set_flags(static_cast<uint32_t>(
+            flags | static_cast<uint64_t>(labels.size()) << 8));
+        edited.set_outputs(outputs);
         if (clobbers.size()) {
-            made.edit<SemanticNode::Kind::GnuAsmStatement>().set_clobbers_first(
+            edited.set_clobbers_first(
                 semantics.list({clobbers.data(), clobbers.size()}));
-            made.edit<SemanticNode::Kind::GnuAsmStatement>().set_clobbers_count(
-                clobbers.size());
+            edited.set_clobbers_count(clobbers.size());
         }
         if (labels.size())
-            made.edit<SemanticNode::Kind::GnuAsmStatement>().set_labels_first(
+            edited.set_labels_first(
                 semantics.list({labels.data(), labels.size()}));
     });
     return AnalysisResult::WellFormed;

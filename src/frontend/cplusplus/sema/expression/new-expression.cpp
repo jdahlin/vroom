@@ -1078,17 +1078,19 @@ AnalysisResult SemanticAnalysis::new_expression(NewExpression n,
        not be called, and the value of the new-expression shall be null."
        Only the implicitly declared global functions are known never to
        return null ([basic.stc.dynamic.allocation]/4) */
+    /* (value: NewObject's cookie, with may_return_null in bit 63) */
+    constexpr uint64_t may_return_null = uint64_t{1} << 63;
     NodeOperands operands;
     if (value.node && !entity_table[function].implicit && !reserved)
-        operands.c = 1;
+        operands.value = may_return_null;
     uint8_t form = 0;
     if (array)
         form = 1;
     if (elements) {
         if (!entity_table[function].implicit && !reserved)
-            operands.c = 1;
+            operands.value |= may_return_null;
         operands.d = element_count.node;
-        operands.value = cookie;
+        operands.value |= cookie;
     }
     m.node = expression_node(SemanticNode::Kind::NewObject, m, at, call.node,
                              value.node, form, &operands);

@@ -406,9 +406,9 @@ AnalysisResult SemanticAnalysis::destructor_call(SyntaxRef n,
         named_function.entity = destructor;
         uint32_t callee = expression_node(
             SemanticNode::Kind::Entity, named_function, at, destructor.index());
-        const NodeOperands dispatch = {.c = 1};
-        result.node = expression_node(SemanticNode::Kind::Call, result, at,
-                                      callee, address.node, 0, &dispatch);
+        result.node =
+            expression_node(SemanticNode::Kind::Call, result, at, callee,
+                            address.node, 1 /* a virtual call */);
         m = result;
         return AnalysisResult::WellFormed;
     }

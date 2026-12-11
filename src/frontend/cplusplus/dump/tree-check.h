@@ -808,8 +808,7 @@ void dump_node(const SemanticAnalysis &analysis, TokenStream &tokens,
                        node.kind == SemanticNode::Kind::MemberPointer ||
                        node.kind == SemanticNode::Kind::DeclarationStatement;
     if (a_is_entity)
-        print(out, " entity #",
-              node.as<SemanticNode::Kind::FunctionBody>().block());
+        print(out, " entity #", node.entity_a().index());
     common::buffer_string_append(out, "\n");
     uint32_t children[4] = {
         node.as<SemanticNode::Kind::FunctionBody>().block(),
