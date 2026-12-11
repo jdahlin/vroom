@@ -1186,7 +1186,12 @@ NodeIndex Parser::elaborated_or_class_specifier(DeclSpecifierFacts &facts)
     facts.declares_type = true;
     facts.elaborated = true;
     facts.elaborated_at = first;
-    facts.elaborated_declaring_form = !qualifier;
+    /* (and a partial specialization's declaration: a template-head's
+       class-key nested-name-specifier simple-template-id ;, [temp.class.spec]/1;
+       analysis judges where it may be declared) */
+    facts.elaborated_declaring_form =
+        !qualifier ||
+        (template_id && template_scope == names.declaring_scope());
     /* [ext.gnu] GCC's attributes are not the standard's
        attribute-specifier-seq this rule is about */
     if (attributes && !only_gnu_attributes(tree, attributes)) {
