@@ -808,11 +808,8 @@ AnalysisResult SemanticAnalysis::target_expression(SyntaxElement e,
     /* [basic.def.odr]/4: the function chosen is odr-used (its node, an
        overload set's name, is no use of its own: semantic_node) */
     if (!unevaluated && entity_table[chosen].kind == Entity::Kind::Function) {
-        if (!instantiation_depth &&
-            !entity_table[chosen].details().member_needed_by)
-            entity_table.set(entity_table[chosen],
-                             &EntityDetails::member_needed_by,
-                             current_declaration);
+        if (!instantiation_depth && !entity_table[chosen].member_needed_by)
+            entity_table[chosen].member_needed_by = current_declaration;
         mark_needed(chosen);
     }
     /* the name is analysed as the function chosen (id_expression) */

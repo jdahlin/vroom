@@ -2242,10 +2242,8 @@ void SemanticAnalysis::instantiate_pending(bool at_end)
                 explicit_instantiation_verdict(explicit_class, r, failure,
                                                dependent);
             else if (r == AnalysisResult::IllFormed && dependent &&
-                     b.function &&
-                     entity_table[b.function].details().member_needed_by)
-                use_ill_formed(
-                    entity_table[b.function].details().member_needed_by);
+                     b.function && entity_table[b.function].member_needed_by)
+                use_ill_formed(entity_table[b.function].member_needed_by);
             progress = true;
         }
         for (; next_definition < pending_definitions.size();

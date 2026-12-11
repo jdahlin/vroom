@@ -3945,11 +3945,8 @@ SemanticAnalysis::call_with(SyntaxRef n, ExpressionMeaning &f,
         /* ([temp.inst]/1: a postponed body ill-formed for these arguments
            is this declaration's error, instantiate_pending, as for a
            function named by its node, expression_node) */
-        if (!instantiation_depth &&
-            !entity_table[called].details().member_needed_by)
-            entity_table.set(entity_table[called],
-                             &EntityDetails::member_needed_by,
-                             current_declaration);
+        if (!instantiation_depth && !entity_table[called].member_needed_by)
+            entity_table[called].member_needed_by = current_declaration;
         mark_needed(called);
     }
     if (member) {
