@@ -681,9 +681,9 @@ VPRIV void virbuild_switch_table(CodegenContext *e, int r, int size,
     VirbuildContext *V = e->vir_builder;
     vir::Type ty = virbuild_integer_type(size);
     uint32_t x = virbuild_register_read(e, r, ty), st = 3, m = 0;
+    uint64_t mask = 0xffffffffull;
     if (size == 8)
-        st = 5;
-    uint64_t mask = size == 8 ? ~0ull : 0xffffffffull;
+        st = 5, mask = ~0ull;
     auto *c3 = static_cast<VirbuildSwitchRange *>(
         malloc(static_cast<size_t>(2 * n + 1) * sizeof(VirbuildSwitchRange)));
     uint32_t o;

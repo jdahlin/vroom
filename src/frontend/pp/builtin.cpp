@@ -277,8 +277,9 @@ static int feature_query_answer(pp::Context *p, int b, const char *name,
             p->options
                 ->target)) { /* its own table (gen-x86data.sh, gen-win64data.sh) */
         bool win = p->options->target == pp::PpWin64;
-        size_t xl = 0,
-               xh = win ? std::size(has_tab_win64) : std::size(has_tab_x86);
+        size_t xl = 0, xh = std::size(has_tab_x86);
+        if (win)
+            xh = std::size(has_tab_win64);
 
         while (xl < xh) {
             size_t mid = (xl + xh) / 2;
