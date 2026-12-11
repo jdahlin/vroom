@@ -45,6 +45,9 @@ bool SemanticAnalysis::imaginary_literal(TokenIndex t) const
         !((text[0] >= '0' && text[0] <= '9') || text[0] == '.'))
         return false;
     const bool hex = spelling.size() > 1 && (text[1] == 'x' || text[1] == 'X');
+    /* (a suffix beginning with _ is a user-defined one, [usrlit.suffix]) */
+    if (memchr(text, '_', spelling.size()))
+        return false;
     bool imaginary = false;
     for (size_t i = spelling.size(); i-- > 0;) {
         const char c = text[i];
