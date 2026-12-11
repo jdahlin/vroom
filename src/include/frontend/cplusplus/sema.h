@@ -8702,6 +8702,15 @@ class SemanticAnalysis
     };
     OwnedArray<UndefinedExplicitInstantiation>
         undefined_explicit_instantiations;
+    /* ... of a member of a class template with no definition outside its
+       class so far: the member's name (member_definition_written) */
+    struct UndefinedExplicitMember {
+        SyntaxRef node;
+        TokenIndex name;
+        EntityIndex pattern;
+        bool variable = false;
+    };
+    OwnedArray<UndefinedExplicitMember> undefined_explicit_members;
     /* the class specializations an explicit instantiation found undefined */
     OwnedArray<EntityIndex> undefined_class_instantiations;
     /* C++03: the classes whose virtual implicit destructor's definition was
@@ -10080,6 +10089,9 @@ class SemanticAnalysis
                                     EntityIndex specialization);
     EntityIndex member_definition_owner(const TemplateMemberDefinition &o,
                                         EntityIndex specialization);
+    bool member_definition_written(TokenIndex name, EntityIndex pattern);
+    EntityIndex sole_member_pattern(EntityIndex f, EntityIndex c,
+                                    TokenIndex name);
     uint32_t member_definition_lookup_id(const TemplateMemberDefinition &o,
                                          TokenIndex name);
     void define_waiting_members(EntityIndex scope, TokenIndex name,

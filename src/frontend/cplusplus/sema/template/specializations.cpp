@@ -9,6 +9,8 @@
 #include "../../parser/template/declared-templates.h"
 #include "common/span.h"
 
+#include <algorithm>
+
 namespace cplusplus
 {
 
@@ -2718,7 +2720,19 @@ AnalysisResult SemanticAnalysis::member_explicit_instantiation(
            else clang's "explicit instantiation of undefined static data
            member"; emitted whether used or not (lowering walks
            `declared`) */
-        if (!entity_table[f].defined)
+        /* (explicitly specialized: no effect, [temp.explicit]/7; none
+           written yet: the end of the unit judges it) */
+        EntityIndex pattern = sole_member_pattern(f, m.qualifier, m.id);
+        if (explicitly_instantiated(f) ==
+            EntityDetails::InstantiationKind::Specialization)
+            return AnalysisResult::WellFormed;
+        if (!entity_table[f].defined && pattern &&
+            !member_definition_written(m.id, pattern))
+            undefined_explicit_members.append({.node = n,
+                                               .name = m.id,
+                                               .pattern = pattern,
+                                               .variable = true});
+        else if (!entity_table[f].defined)
             return not_supported_because(n, "temp.explicit",
                                          "a static data member the template "
                                          "does not define");
@@ -2737,10 +2751,21 @@ AnalysisResult SemanticAnalysis::member_explicit_instantiation(
     /* clang's "explicit instantiation of undefined function" (a
        declaration of one is allowed: its definition is another
        translation unit's) */
-    if (!extern_ && !entity_table[f].defined)
-        return not_supported_because(
-            n, "temp.explicit",
-            "an explicit instantiation of an undefined member");
+    /* (one explicitly specialized: the instantiation has no effect,
+       [temp.explicit]/7; none written yet: the end of the unit judges
+       it) */
+    if (!extern_ && !entity_table[f].defined &&
+        explicitly_instantiated(f) !=
+            EntityDetails::InstantiationKind::Specialization) {
+        EntityIndex pattern = sole_member_pattern(f, m.qualifier, m.id);
+        if (pattern && !member_definition_written(m.id, pattern))
+            undefined_explicit_members.append(
+                {.node = n, .name = m.id, .pattern = pattern});
+        else
+            return not_supported_because(
+                n, "temp.explicit",
+                "an explicit instantiation of an undefined member");
+    }
     /* (a declaration: whether a use before it was emitted is left to
        clang) */
     EntityDetails::InstantiationKind was = explicitly_instantiated(f);
@@ -2751,6 +2776,41 @@ AnalysisResult SemanticAnalysis::member_explicit_instantiation(
     mark_explicit_instantiation(f, extern_);
     apply_instantiation_visibility(f, member_visibility);
     return AnalysisResult::WellFormed;
+}
+
+/* [temp.explicit]/7: "the definition of ... a member function or static
+   data member of a class template shall be present", before the explicit
+   instantiation definition as clang has it ("explicit instantiation of
+   undefined member"), anywhere in the unit ([impl.clang] the error is
+   the end of the unit's): whether a member definition of class template
+   pattern outside its class so far is of a member named as the token name
+   is */
+bool SemanticAnalysis::member_definition_written(TokenIndex name,
+                                                 EntityIndex pattern)
+{
+    if (!name || tokens[name].kind != TokenKind::Identifier)
+        return true;
+    return std::any_of(
+        template_member_definitions.begin(), template_member_definitions.end(),
+        [&](const TemplateMemberDefinition &o) {
+            if (o.template_entity != pattern)
+                return false;
+            TokenIndex written = member_definition_name(o);
+            return !written || tokens[written].kind != TokenKind::Identifier ||
+                   tokens.identifier(written) == tokens.identifier(name);
+        });
+}
+
+/* the class template whose specialization c declares f, f the only
+   member named name (no overload, whose choice the definition might
+   make); 0 otherwise */
+EntityIndex SemanticAnalysis::sole_member_pattern(EntityIndex f, EntityIndex c,
+                                                  TokenIndex name)
+{
+    EntityIndex found = entity_table.find(c, tokens.identifier(name));
+    if (found != f || entity_table[f].details().next_overload)
+        return {};
+    return specialized_template(c);
 }
 
 /* an explicit instantiation's own visibility attribute decides the
