@@ -2285,6 +2285,9 @@ struct NodeOperands {
     /* a statement's, which has no op of its own */
     uint8_t op = 0;
 };
+/* (a default argument by address: no temporary in the recursive analysis'
+   frames) */
+inline constexpr NodeOperands no_node_operands{};
 
 class SemanticTree
 {
@@ -2331,11 +2334,15 @@ class SemanticTree
         for (size_t i = 0; i < sizeof changed; i += sizeof(uint64_t)) {
             uint64_t before = 0, after = 0;
             __builtin_memcpy(&before,
-                             reinterpret_cast<const char *>(&nodes[n]) + i,
+                             static_cast<const char *>(
+                                 static_cast<const void *>(&nodes[n])) +
+                                 i,
                              sizeof before);
-            __builtin_memcpy(&after,
-                             reinterpret_cast<const char *>(&changed) + i,
-                             sizeof after);
+            __builtin_memcpy(
+                &after,
+                static_cast<const char *>(static_cast<const void *>(&changed)) +
+                    i,
+                sizeof after);
             differing |= before ^ after;
         }
         if (!differing)
@@ -5114,7 +5121,7 @@ class SemanticAnalysis
     uint32_t expression_node(SemanticNode::Kind kind,
                              const ExpressionMeaning &m, TokenIndex at,
                              uint32_t a = 0, uint32_t b = 0, uint8_t op = 0,
-                             const NodeOperands *operands = nullptr);
+                             const NodeOperands *operands = &no_node_operands);
     /* the same with op an enumerator (a ConversionKind, an operator, ...) */
     template <typename Op>
         requires __is_enum
@@ -5131,7 +5138,7 @@ class SemanticAnalysis
     uint32_t statement_node(SemanticNode::Kind kind, TokenIndex at,
                             uint32_t a = 0, uint32_t b = 0, uint32_t c = 0,
                             uint32_t d = 0,
-                            const NodeOperands *operands = nullptr);
+                            const NodeOperands *operands = &no_node_operands);
     TokenIndex first_token(SyntaxElement c) const;
 
     /* ---- expressions ([expr]) ---- */

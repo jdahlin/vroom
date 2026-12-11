@@ -150,7 +150,7 @@ AnalysisResult SemanticAnalysis::labeled_statement(LabeledStatement n,
             function_state.switches[innermost].type, hi, first);
         hi_node = hi_m.node;
     }
-    const NodeOperands low = {.value = static_cast<uint64_t>(lo)};
+    const NodeOperands low = {.value = lo};
     built = statement_node(kind, first, labelled, hi_node, 0, 0, &low);
     return result;
 }
