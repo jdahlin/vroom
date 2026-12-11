@@ -3101,7 +3101,7 @@ bool Emitter::switch_statement(const SemanticNode &n)
     /* [impl.clang]: a constant condition (c) is the condition's value */
     if (n.c)
         selector = n.c;
-    /* [ext.gnu] an __int128 condition: its two words, each case compared
+    /* [ext:gnu_int128] an __int128 condition: its two words, each case compared
        with both (the case values are analysis's 64 bits, extended) */
     Wide w = wide_kind(node(selector).type);
     bool is_wide = is_int128(w);

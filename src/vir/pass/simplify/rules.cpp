@@ -619,9 +619,132 @@ bool slot_address_inside(const vir::Function *f, uint32_t v)
     return offset >= 0 && static_cast<uint64_t>(offset) <= f->slot[x.a].size;
 }
 
-bool icmp_simplify(State *S, const vir::Insn &in, uint32_t *r)
+/* the values x of type ty (signed or unsigned, by the domain) for which
+   `icmp cc x, k` holds, as [lo, hi]; false for ne, which is not one range */
+struct ValueRange {
+    __int128 lo, hi;
+    bool is_signed;
+};
+
+__int128 domain_value(vir::Type ty, bool is_signed, int64_t k)
+{
+    if (is_signed)
+        return static_cast<__int128>(k);
+    if (ty != vir::Type::I32)
+        return static_cast<__int128>(static_cast<uint64_t>(k));
+    return static_cast<__int128>(static_cast<uint32_t>(k));
+}
+
+bool range_of(uint32_t cc, vir::Type ty, int64_t k, ValueRange *out)
+{
+    if (cc == 1 || cc > 9)
+        return false;
+    bool is_signed = cc >= 2 && cc <= 5;
+    unsigned bits = 8 * vir::type_size(ty);
+    __int128 min = 0, max = (static_cast<__int128>(1) << bits) - 1;
+    if (is_signed) {
+        min = -(static_cast<__int128>(1) << (bits - 1));
+        max = (static_cast<__int128>(1) << (bits - 1)) - 1;
+    }
+    __int128 v = domain_value(ty, is_signed, k);
+    ValueRange x = {.lo = min, .hi = max, .is_signed = is_signed};
+    switch (cc) {
+    case 0: /* eq */
+        x.lo = x.hi = v;
+        break;
+    case 2: /* slt */
+    case 6: /* ult */
+        x.hi = v - 1;
+        break;
+    case 3: /* sle */
+    case 7: /* ule */
+        x.hi = v;
+        break;
+    case 4: /* sgt */
+    case 8: /* ugt */
+        x.lo = v + 1;
+        break;
+    default: /* sge, uge */
+        x.lo = v;
+        break;
+    }
+    *out = x;
+    return true;
+}
+
+/* `icmp cc x, k` decided (0 or 1) by what the branches into q's block say of
+   x: each dominator entered from a single predecessor's brif on `icmp x, K`
+   (gcc's 20041114-1: var - 1 after `var <= 0` was false); -1 unknown */
+int dominating_comparison(const State *S, uint32_t q, uint32_t x, uint32_t cc,
+                          int64_t k)
+{
+    static constexpr std::array<uint8_t, 10> inverse = {1, 0, 5, 4, 3,
+                                                        2, 9, 8, 7, 6};
+    const vir::Function *f = S->f;
+    vir::Type ty = f->insns[x].type;
+    if (S->constants_only || (ty != vir::Type::I32 && ty != vir::Type::I64) ||
+        cc > 9 || q >= S->value_count || S->block_of[q] == NONE)
+        return -1;
+    uint32_t b = S->block_of[q];
+    /* (a bounded walk: the nearest dominators hold the facts that matter) */
+    for (int depth = 0; depth < 16 && b; depth++) {
+        const vir::Block &block = f->blocks[b];
+        uint32_t up = block.immediate_dominator;
+        if (up == VIR_BLOCK_NONE)
+            return -1;
+        if (block.predecessor_count != 1) {
+            b = up;
+            continue;
+        }
+        uint32_t p = f->extra[block.predecessor_first];
+        uint32_t t = vir::block_terminator(f, p);
+        b = up;
+        if (!t || f->insns[t].op != vir::Op::Brif ||
+            f->insns[t].b == f->insns[t].c)
+            continue;
+        const vir::Insn &c = f->insns[S->resolve(f->insns[t].a)];
+        int64_t fk;
+        if (c.op != vir::Op::Icmp || S->resolve(c.a) != x ||
+            !value_integer_constant(S, S->resolve(c.b), &fk))
+            continue;
+        uint32_t fcc = c.flags & 15;
+        if (fcc > 9)
+            continue;
+        if (f->insns[t].c == static_cast<uint32_t>(&block - f->blocks))
+            fcc = inverse[fcc];
+        /* the fact x ne K: only eq and ne of the same K are decided */
+        if (fcc == 1) {
+            if (!(cc <= 1) || fk != k)
+                continue;
+            return cc == 1;
+        }
+        ValueRange known;
+        if (!range_of(fcc, ty, fk, &known))
+            continue;
+        if (cc <= 1) {
+            __int128 v = domain_value(ty, known.is_signed, k);
+            bool inside = v >= known.lo && v <= known.hi;
+            if (!inside)
+                return cc == 1;
+            if (known.lo == known.hi)
+                return cc == 0;
+            continue;
+        }
+        ValueRange asked;
+        if (!range_of(cc, ty, k, &asked) || asked.is_signed != known.is_signed)
+            continue;
+        if (known.lo >= asked.lo && known.hi <= asked.hi)
+            return 1;
+        if (known.hi < asked.lo || known.lo > asked.hi)
+            return 0;
+    }
+    return -1;
+}
+
+bool icmp_simplify(State *S, uint32_t q, uint32_t *r)
 {
     const vir::Function *f = S->f;
+    vir::Insn in = f->insns[q];
     int64_t k, k2;
     uint32_t cc = in.flags & 15;
 
@@ -651,8 +774,68 @@ bool icmp_simplify(State *S, const vir::Insn &in, uint32_t *r)
     /* a value that is 0 or 1 is its own comparison with zero (an unordered float comparison's
        result too, as it is) */
     if (cc == 1 /* ne */ && value_integer_constant(S, in.b, &k) && !k &&
-        f->insns[in.a].type == vir::Type::I32 && value_is_boolean(S, in.a, 4))
+        f->insns[in.a].type == vir::Type::I32 && value_is_boolean(S, in.a, 4)) {
         *r = in.a;
+        return false;
+    }
+    if (in.type != vir::Type::I32 || !value_integer_constant(S, in.b, &k))
+        return false;
+    uint32_t x = S->resolve(in.a);
+    const vir::Insn &xi = f->insns[x];
+    vir::Type ty = xi.type;
+    /* a 32-bit value zero-extended, compared with a constant it can equal:
+       the value compared unsigned (signed too: both sides are nonnegative) */
+    if (xi.op == vir::Op::Ext && !(xi.flags & vir::VirInsnFlagMs) &&
+        VIR_INSN_FLAG_WIDTH_LOG2(xi.flags) == 2 && ty == vir::Type::I64 &&
+        f->insns[S->resolve(xi.a)].type == vir::Type::I32 && cc <= 9 &&
+        k >= 0 && k <= INT64_C(0xffffffff)) {
+        static constexpr std::array<uint8_t, 10> as_unsigned = {0, 1, 6, 7, 8,
+                                                                9, 6, 7, 8, 9};
+        uint32_t narrow = constant_integer(S, vir::Type::I32, k);
+        if (!narrow)
+            return false;
+        use_count_decrement(S, in.a), use_count_decrement(S, in.b);
+        use_count_increment(S, S->resolve(xi.a)),
+            use_count_increment(S, narrow);
+        f->insns[q].a = S->resolve(xi.a);
+        f->insns[q].b = narrow;
+        f->insns[q].flags =
+            static_cast<uint16_t>((in.flags & ~15u) | as_unsigned[cc]);
+        return true;
+    }
+    /* x ult the largest value is x ne it, x uge it is x eq it */
+    bool largest = k == -1 || (ty == vir::Type::I32 &&
+                               static_cast<uint32_t>(k) == 0xffffffffu);
+    if (largest && (cc == 6 || cc == 9)) {
+        uint32_t now = 0; /* eq */
+        if (cc == 6)
+            now = 1; /* ne */
+        f->insns[q].flags = static_cast<uint16_t>((in.flags & ~15u) | now);
+        return true;
+    }
+    /* x + c eq k is x eq k - c (modulo the width, so nsw or not) */
+    int64_t c;
+    if (cc <= 1 && (xi.op == vir::Op::Add || xi.op == vir::Op::Sub) &&
+        xi.type == ty && (ty == vir::Type::I32 || ty == vir::Type::I64) &&
+        value_integer_constant(S, S->resolve(xi.b), &c)) {
+        auto u = static_cast<uint64_t>(k);
+        if (xi.op == vir::Op::Add)
+            u -= static_cast<uint64_t>(c);
+        else
+            u += static_cast<uint64_t>(c);
+        uint32_t moved = constant_integer(S, ty, static_cast<int64_t>(u));
+        if (!moved)
+            return false;
+        uint32_t base = S->resolve(xi.a);
+        use_count_decrement(S, in.a), use_count_decrement(S, in.b);
+        use_count_increment(S, base), use_count_increment(S, moved);
+        f->insns[q].a = base;
+        f->insns[q].b = moved;
+        return true;
+    }
+    int decided = dominating_comparison(S, q, x, cc, k);
+    if (decided >= 0)
+        *r = constant_integer(S, vir::Type::I32, decided);
     return false;
 }
 
@@ -987,7 +1170,7 @@ bool insn_simplify(State *S, uint32_t q, uint32_t *r)
         break;
     }
     case vir::Op::Icmp:
-        icmp_simplify(S, in, r);
+        rewritten = icmp_simplify(S, q, r);
         break;
     case vir::Op::Select: {
         /* c ? 1 : 0 and c ? 0 : 1 are comparisons of c with zero (c itself when it is 0 or 1
