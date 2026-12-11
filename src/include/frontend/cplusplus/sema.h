@@ -11018,7 +11018,12 @@ class SemanticAnalysis
     bool base_has_conversion_functions(EntityIndex c) const;
     bool converts_to_non_class(EntityIndex c, bool explicit_counts);
     bool converts_to_callable(EntityIndex c) const;
-    QualifiedType sole_surrogate_target(EntityIndex c);
+    /* [over.call.object]/2: the pointer to function type of the one
+       surrogate call function of object's class viable for count
+       arguments; empty when none is, or when several are or may be
+       (several set) */
+    QualifiedType viable_surrogate_target(const ExpressionMeaning &object,
+                                          size_t count, bool &several);
     bool
     class_operands_convert_to(const OwnedArray<ExpressionMeaning> &arguments,
                               QualifiedType to);
