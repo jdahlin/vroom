@@ -566,6 +566,16 @@ AnalysisResult SemanticAnalysis::implicit_member_access(TokenIndex at,
                 "class member access, to form a pointer to member, or in an "
                 "unevaluated operand",
                 "expr.prim.id");
+        /* (a static member function names a member its class inherits,
+           evaluated: no object) */
+        if (!function_state.this_entity && !in_declarator_with_this() &&
+            function_state.active && !unevaluated && cls &&
+            !entity_table[cls].details().lambda &&
+            entity_table[e].kind == Entity::Kind::Variable &&
+            entity_table[e].nonstatic_member && derived_from(cls, member_of))
+            return ill_formed_at_token(
+                at, "invalid use of a member in a static member function",
+                "expr.prim.id");
         /* in a static member function, or a member function unevaluated */
         return not_supported_because(
             current_declaration, "expr.prim.id",
