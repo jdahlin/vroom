@@ -1834,6 +1834,21 @@ struct [[nodiscard]] Built {
     }
 };
 
+/* Evaluated: the same for a constant evaluation and the node of its value */
+struct [[nodiscard]] Evaluated {
+    Constness constness;
+    SemanticIndex node;
+    Evaluated(Constness constness, SemanticIndex node = {})
+        : constness(constness), node(node)
+    {
+    }
+    Constness into(SemanticIndex &out) const
+    {
+        out = node;
+        return constness;
+    }
+};
+
 /* the conclusion about a construct of two parts: ill-formed if either is,
    else unsupported if either is */
 inline AnalysisResult worse(AnalysisResult a, AnalysisResult b)
@@ -4489,9 +4504,9 @@ class SemanticAnalysis
     bool cannot_throw_comparison(EntityIndex c);
     bool declared_constexpr = false;
     AnalysisResult constexpr_compatible(SyntaxRef n, bool compatible);
-    AnalysisResult defaulted_inequality(TokenIndex at,
-                                        const OwnedArray<uint32_t> &parameters,
-                                        bool of_class, SemanticIndex &block);
+    Built defaulted_inequality(TokenIndex at,
+                               const OwnedArray<uint32_t> &parameters,
+                               bool of_class);
     AnalysisResult compare_subobjects(TokenIndex at, QualifiedType type,
                                       ExpressionMeaning x, ExpressionMeaning y,
                                       ExpressionMeaning &all, bool &any,
@@ -4502,17 +4517,17 @@ class SemanticAnalysis
                                   ExpressionMeaning y, bool &deleted,
                                   OwnedArray<SemanticIndex> &statements,
                                   QualifiedType category, bool &constant);
-    AnalysisResult defaulted_three_way_end(
-        TokenIndex at, const OwnedArray<uint32_t> &parameters, bool of_class,
-        QualifiedType category, OwnedArray<SemanticIndex> &statements,
-        bool constant, bool equality_compatible, SemanticIndex &block);
+    Built defaulted_three_way_end(TokenIndex at,
+                                  const OwnedArray<uint32_t> &parameters,
+                                  bool of_class, QualifiedType category,
+                                  OwnedArray<SemanticIndex> &statements,
+                                  bool constant, bool equality_compatible);
     int comparison_category(QualifiedType t);
     /* whether the && chain of comparisons node calls a function that is not
        constexpr ([dcl.fct.def.default]/3's constexpr-compatible) */
     bool calls_non_constexpr(SemanticIndex node) const;
-    AnalysisResult defaulted_equality(TokenIndex at,
-                                      const OwnedArray<uint32_t> &parameters,
-                                      SemanticIndex &block);
+    Built defaulted_equality(TokenIndex at,
+                             const OwnedArray<uint32_t> &parameters);
     EntityIndex implicit_member_equality(EntityIndex c, EntityIndex fn);
     EntityIndex defaulted_comparison_class(EntityIndex f);
     AnalysisResult defaulted_comparison_signature(SyntaxRef n, EntityIndex f,
@@ -4920,8 +4935,7 @@ class SemanticAnalysis
                                         uint32_t count, GnuAttributeSet &g);
     bool gnu_cleanup_takes_pointer(EntityIndex function) const;
     bool code_align_argument(TokenIndex at) const;
-    AnalysisResult assume_argument(Statement n, SyntaxElement c, TokenIndex &t,
-                                   SemanticIndex &condition);
+    Built assume_argument(Statement n, SyntaxElement c, TokenIndex &t);
     StatementAttribute statement_attribute_at(TokenIndex t) const;
     bool fallthrough_statement(SyntaxElement s) const;
     bool case_or_default_label(SyntaxElement s) const;
@@ -5722,9 +5736,8 @@ class SemanticAnalysis
     /* the elements of the array lvalue a (of array type type) each
        initialized from the corresponding element, an initializer_list
        node: an array captured by copy ([expr.prim.lambda.capture]/15) */
-    AnalysisResult copy_array(SyntaxRef at, TokenIndex t,
-                              ExpressionMeaning array, QualifiedType type,
-                              SemanticIndex &node);
+    Built copy_array(SyntaxRef at, TokenIndex t, ExpressionMeaning array,
+                     QualifiedType type);
     /* the capture of local variable e named at t in the current lambda's
        body, and the access to its member (the odr-use of e) */
     AnalysisResult capture_variable(LambdaContext &l, TokenIndex t,
@@ -7128,9 +7141,8 @@ class SemanticAnalysis
                                  const SemanticNode &x, FundamentalType t,
                                  const ConstantValue &p, const ConstantValue &q,
                                  ConstantValue &v);
-    Constness evaluate_variable(QualifiedType t, SemanticIndex init,
-                                TokenIndex at, SemanticIndex &value,
-                                EntityIndex variable = {});
+    Evaluated evaluate_variable(QualifiedType t, SemanticIndex init,
+                                TokenIndex at, EntityIndex variable = {});
     /* the tree of constant and initializer_list nodes for an evaluated
        object of type t, which lowering emits as data (0: a value it cannot
        be, an indeterminate member, a pointer) */
@@ -7719,8 +7731,8 @@ class SemanticAnalysis
                                StandardKeyword key);
     /* [conv.ptr]/3: the pointer m to class from as a pointer to its base
        to, of type type */
-    AnalysisResult object_to_member_class(TokenIndex at, EntityIndex member,
-                                          SemanticIndex &object);
+    Built object_to_member_class(TokenIndex at, EntityIndex member,
+                                 SemanticIndex from_object);
     AnalysisResult pointer_to_base(TokenIndex at, EntityIndex from,
                                    EntityIndex to, QualifiedType type,
                                    ExpressionMeaning &m);
@@ -7772,19 +7784,16 @@ class SemanticAnalysis
         EntityIndex member;
         SemanticIndex statement;
     };
-    AnalysisResult default_array_initialization(TokenIndex at, EntityIndex m,
-                                                SemanticIndex &statement);
+    Built default_array_initialization(TokenIndex at, EntityIndex m);
     bool member_designated(
         EntityIndex m,
         const OwnedArray<DesignatedInitialization> &designated) const;
     bool variant_initialized(EntityIndex m) const;
     bool default_initializer_names_later_member(EntityIndex c) const;
-    AnalysisResult anonymous_member_initializers(
+    Built anonymous_member_initializers(
         TokenIndex at, EntityIndex anonymous,
-        const OwnedArray<DesignatedInitialization> &designated,
-        SemanticIndex &statement);
-    AnalysisResult default_member_initializer(TokenIndex at, EntityIndex e,
-                                              SemanticIndex &statement);
+        const OwnedArray<DesignatedInitialization> &designated);
+    Built default_member_initializer(TokenIndex at, EntityIndex e);
     /* the subobject e (a base or a non-static data member) of *this */
     AnalysisResult subobject(TokenIndex at, EntityIndex e,
                              ExpressionMeaning &m);
@@ -7898,10 +7907,9 @@ class SemanticAnalysis
                                     EntityIndex base);
     AnalysisResult inherit_constructors(EntityIndex c, SyntaxRef n);
     void inherit_trivial_default_constructor(EntityIndex c);
-    AnalysisResult inherited_base_construct(TokenIndex at,
-                                            const struct InheritedCall &call,
-                                            EntityIndex base,
-                                            SemanticIndex &statement);
+    Built inherited_base_construct(TokenIndex at,
+                                   const struct InheritedCall &call,
+                                   EntityIndex base);
     /* a function whose definition analysis makes itself (an implicit
        special member, a closure type's __invoke and conversion function):
        its parameter scope, the scope it is in, its parameters (with a
@@ -10126,10 +10134,9 @@ class SemanticAnalysis
     /* [stmt.ranged]: the range-based for statement n, whose
        for-range-declaration is its child declaration */
     Built range_based_for(SyntaxRef n, uint32_t declaration);
-    AnalysisResult exposition_variable(SyntaxRef n, TokenIndex at,
-                                       ExpressionMeaning &m, QualifiedType type,
-                                       bool named, SemanticIndex &declaration,
-                                       ExpressionMeaning &variable);
+    Built exposition_variable(SyntaxRef n, TokenIndex at, ExpressionMeaning &m,
+                              QualifiedType type, bool named,
+                              ExpressionMeaning &variable);
     AnalysisResult range_call(SyntaxRef n, TokenIndex at,
                               const ExpressionMeaning &range, uint32_t name,
                               bool member, ExpressionMeaning &m);
@@ -10220,7 +10227,7 @@ class SemanticAnalysis
         }
     };
     /* operand: the operand's node, initialized as the result (0: none) */
-    AnalysisResult return_statement(SyntaxRef n, SemanticIndex &operand);
+    Built return_statement(SyntaxRef n);
     /* the variables declared at block scope, in order, until the
        declaration statement that declares them takes them */
     OwnedArray<EntityIndex> block_variables;

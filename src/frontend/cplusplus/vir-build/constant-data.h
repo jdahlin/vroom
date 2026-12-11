@@ -8,6 +8,12 @@
 namespace cplusplus::codegen
 {
 
+/* what cast_temporary finds: the temporary's prvalue (0: none), and the
+   address of it, whose type is the cast's */
+struct CastTemporary {
+    SemanticIndex prvalue, materialized;
+};
+
 class ConstantData
 {
   public:
@@ -36,8 +42,7 @@ class ConstantData
     bool folded_read(const SemanticNode &x) const;
     SemanticIndex constant_reference_referent(EntityIndex e) const;
     bool constant_extended_temporary(SemanticIndex binding) const;
-    SemanticIndex cast_temporary(SemanticIndex glvalue,
-                                 SemanticIndex &materialized) const;
+    CastTemporary cast_temporary(SemanticIndex glvalue) const;
     SemanticIndex temporary_of_member(SemanticIndex glvalue) const;
     bool member_pointer_value(SemanticIndex n, EntityIndex &member,
                               int64_t &adjustment,

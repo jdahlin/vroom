@@ -516,28 +516,28 @@ bool SemanticAnalysis::aggregate_built_in_place(SemanticIndex value) const
 /* [class.base.init]/9: member m, an array of a class with a default
    constructor to call, each element default-initialized, first to last
    ([dcl.init]/7.2); statement is left 0 for any other member */
-AnalysisResult
-SemanticAnalysis::default_array_initialization(TokenIndex at, EntityIndex m,
-                                               SemanticIndex &statement)
+Built SemanticAnalysis::default_array_initialization(TokenIndex at,
+                                                     EntityIndex m)
 {
+    SemanticIndex statement;
     const struct Type &record = type_table[entity_table[m].type.unqualified()];
     if (record.kind != Type::Kind::Array || !record.bound_known ||
         !record.bound)
-        return AnalysisResult::WellFormed;
+        return {AnalysisResult::WellFormed, statement};
     /* an array of arrays' elements as one sequence ([dcl.array]/6) */
     QualifiedType et = record.operand;
     uint64_t bound = record.bound;
     while (type_table[et.unqualified()].kind == Type::Kind::Array) {
         const struct Type &inner = type_table[et.unqualified()];
         if (!inner.bound_known || !inner.bound)
-            return AnalysisResult::WellFormed;
+            return {AnalysisResult::WellFormed, statement};
         bound *= inner.bound;
         et = inner.operand;
     }
     const struct Type &er = type_table[et.unqualified()];
     if (er.kind != Type::Kind::ClassType || !has_constructors(er.entity) ||
         trivial_defaulted_default_constructor(er.entity))
-        return AnalysisResult::WellFormed;
+        return {AnalysisResult::WellFormed, statement};
     /* (the bound and element read before subobject and the pointer type
        add types, which may move record) */
     ExpressionMeaning arr;
@@ -550,7 +550,7 @@ SemanticAnalysis::default_array_initialization(TokenIndex at, EntityIndex m,
     statement = array_loop_statement(
         at, bound, false,
         make<node::ExpressionStatement>(at, {.expression = value.node}));
-    return AnalysisResult::WellFormed;
+    return {AnalysisResult::WellFormed, statement};
 }
 
 /* whether a mem-initializer designates m, or, m being an anonymous union or
@@ -568,11 +568,11 @@ bool SemanticAnalysis::member_designated(
     return false;
 }
 
-AnalysisResult SemanticAnalysis::anonymous_member_initializers(
+Built SemanticAnalysis::anonymous_member_initializers(
     TokenIndex at, EntityIndex anonymous,
-    const OwnedArray<DesignatedInitialization> &designated,
-    SemanticIndex &statement)
+    const OwnedArray<DesignatedInitialization> &designated)
 {
+    SemanticIndex statement;
     OwnedArray<SemanticIndex> statements;
     uint32_t first = entity_table[anonymous].first_member;
     uint32_t count = entity_table[anonymous].member_count;
@@ -616,13 +616,16 @@ AnalysisResult SemanticAnalysis::anonymous_member_initializers(
                        for an unnamed struct's member yet */
                     if (syntax_parser.keyword_of(tokens[t]) ==
                         StandardKeyword::This)
-                        return not_supported_because(
-                            current_declaration, "expr.prim.this",
-                            "this in a default member initializer of a member "
-                            "of an anonymous struct");
-            VTRY(r, default_member_initializer(at, m, made));
+                        return {not_supported_because(
+                                    current_declaration, "expr.prim.this",
+                                    "this in a default member initializer of a "
+                                    "member "
+                                    "of an anonymous struct"),
+                                statement};
+            VTRY(r, default_member_initializer(at, m).into(made));
         } else if (inner) {
-            VTRY(r, anonymous_member_initializers(at, inner, designated, made));
+            VTRY(r, anonymous_member_initializers(at, inner, designated)
+                        .into(made));
         } else if (record.kind == Type::Kind::ClassType &&
                    has_constructors(record.entity) &&
                    !trivial_defaulted_default_constructor(record.entity) &&
@@ -638,13 +641,13 @@ AnalysisResult SemanticAnalysis::anonymous_member_initializers(
             made =
                 make<node::ExpressionStatement>(at, {.expression = value.node});
         } else if (!entity_table[anonymous].union_) {
-            VTRY(r, default_array_initialization(at, m, made));
+            VTRY(r, default_array_initialization(at, m).into(made));
         }
         if (made)
             statements.append(made);
     }
     statement = block_statement(at, statements);
-    return AnalysisResult::WellFormed;
+    return {AnalysisResult::WellFormed, statement};
 }
 
 /*
@@ -655,10 +658,9 @@ AnalysisResult SemanticAnalysis::anonymous_member_initializers(
  * constructed in place, or, when its initializer is an aggregate's value
  * (aggregate_value_stored), stored; an array has no rules here yet.
  */
-AnalysisResult
-SemanticAnalysis::default_member_initializer(TokenIndex at, EntityIndex e,
-                                             SemanticIndex &statement)
+Built SemanticAnalysis::default_member_initializer(TokenIndex at, EntityIndex e)
 {
+    SemanticIndex statement;
     QualifiedType type = entity_table[e].type;
     /* a copy: the initializer below can grow type_table */
     const struct Type record = type_table[type.unqualified()];
@@ -683,10 +685,11 @@ SemanticAnalysis::default_member_initializer(TokenIndex at, EntityIndex e,
     /* [class.mem]/6: a default member initializer needed while it is
        being analysed (clang: "initializer for 'n' needed") */
     if (entity_table[e].initializer_active)
-        return ill_formed(init,
-                          "the default member initializer is needed "
-                          "within itself",
-                          "class.mem");
+        return {ill_formed(init,
+                           "the default member initializer is needed "
+                           "within itself",
+                           "class.mem"),
+                statement};
     entity_table[e].initializer_active = true;
     {
         ScopedValue<TokenIndex> horizon(
@@ -699,7 +702,7 @@ SemanticAnalysis::default_member_initializer(TokenIndex at, EntityIndex e,
     if (r == AnalysisResult::IllFormed)
         member_initializer_failed = true;
     if (r != AnalysisResult::WellFormed)
-        return r;
+        return {r, statement};
     /* [class.base.init]/11: "A temporary expression bound to a reference
        member from a default member initializer is ill-formed" */
     if ((record.kind == Type::Kind::LvalueReference ||
@@ -710,15 +713,18 @@ SemanticAnalysis::default_member_initializer(TokenIndex at, EntityIndex e,
            defined, and none is when the class is only declared: the
            implicit definition's is not reported here */
         if (defining_defaulted_member)
-            return not_supported_because(
-                init, "class.base.init",
-                "a temporary bound to a reference member in a defaulted "
-                "constructor that may be unused");
-        return ill_formed(init,
-                          "a temporary expression bound to a reference "
-                          "member from a default member initializer is "
-                          "ill-formed",
-                          "class.base.init");
+            return {
+                not_supported_because(
+                    init, "class.base.init",
+                    "a temporary bound to a reference member in a defaulted "
+                    "constructor that may be unused"),
+                statement};
+        return {ill_formed(init,
+                           "a temporary expression bound to a reference "
+                           "member from a default member initializer is "
+                           "ill-formed",
+                           "class.base.init"),
+                statement};
     }
     /* [ext:clang_source_location] a builtin in the initializer is the
        constructor's place: a defaulted one is defined where it is first
@@ -738,29 +744,30 @@ SemanticAnalysis::default_member_initializer(TokenIndex at, EntityIndex e,
         entity_table.set(entity_table[e], &EntityDetails::initializer_throws,
                          EntityDetails::InitializerException::CannotThrow);
         statement = subobject_store(object, type, at, value.node, true);
-        return AnalysisResult::WellFormed;
+        return {AnalysisResult::WellFormed, statement};
     }
     if (constructed && !aggregate_value_stored(record.entity, value.node) &&
         semantics[value.node].kind == node::Call &&
         semantics[value.node].category == ValueCategory::Prvalue &&
         semantics[value.node].type.unqualified() == type.unqualified()) {
         statement = subobject_store(object, type, at, value.node, true);
-        return AnalysisResult::WellFormed;
+        return {AnalysisResult::WellFormed, statement};
     }
     if (constructed && !aggregate_value_stored(record.entity, value.node) &&
         aggregate_built_in_place(value.node)) {
         statement = subobject_store(object, type, at, value.node, true);
-        return AnalysisResult::WellFormed;
+        return {AnalysisResult::WellFormed, statement};
     }
     if (constructed && !aggregate_value_stored(record.entity, value.node) &&
         (!semantics.get<node::Construct>(value.node) ||
          semantics.get<node::Construct>(value.node).object()))
         /* [dcl.init]/17.6.1: a prvalue of the class, or no constructor
            call for the object: not analysed */
-        return not_supported_because(
-            init, "class.base.init",
-            "a default member initializer of class type with no stored value "
-            "or constructor call");
+        return {not_supported_because(init, "class.base.init",
+                                      "a default member initializer of class "
+                                      "type with no stored value "
+                                      "or constructor call"),
+                statement};
     /* [except.spec]/7: the initializer's own exceptions, which a
        constructor's exception specification when implicit is made of */
     bool throwing = false;
@@ -784,10 +791,10 @@ SemanticAnalysis::default_member_initializer(TokenIndex at, EntityIndex e,
         });
         statement =
             make<node::ExpressionStatement>(at, {.expression = value.node});
-        return AnalysisResult::WellFormed;
+        return {AnalysisResult::WellFormed, statement};
     }
     statement = subobject_store(object, type, at, value.node);
-    return AnalysisResult::WellFormed;
+    return {AnalysisResult::WellFormed, statement};
 }
 
 /*
@@ -1828,7 +1835,8 @@ SemanticAnalysis::immediate_construction(SyntaxRef at, QualifiedType type,
 {
     SemanticIndex data = {};
     Constness c =
-        evaluate_variable(type, result.node, semantics[result.node].at, data);
+        evaluate_variable(type, result.node, semantics[result.node].at)
+            .into(data);
     /* (evaluated without the object it constructs: a value that keeps
        its address, this, would be constant for a static one) */
     if (c == Constness::NotConstant && into_object)
@@ -3080,8 +3088,8 @@ Built SemanticAnalysis::ctor_initializer(
             entity_table[record.entity].details().anonymous_object !=
                 subobjects[i])
             continue;
-        VTRY(r, anonymous_member_initializers(at, record.entity, designated,
-                                              initialized[i]));
+        VTRY(r, anonymous_member_initializers(at, record.entity, designated)
+                    .into(initialized[i]));
     }
     /* [class.base.init]/9: "In a non-delegating constructor, if a given
        potentially constructed subobject is not designated by a
@@ -3125,8 +3133,9 @@ Built SemanticAnalysis::ctor_initializer(
         if (inherited && subobjects[i] == inherited.value().base) {
             /* [class.inhctor.init]/1: the base the constructor was
                inherited from, initialized by it */
-            VTRY(r, inherited_base_construct(at, inherited.value(),
-                                             subobjects[i], initialized[i]));
+            VTRY(r,
+                 inherited_base_construct(at, inherited.value(), subobjects[i])
+                     .into(initialized[i]));
             continue;
         }
         if (entity_table[subobjects[i]].details().default_initializer) {
@@ -3135,8 +3144,8 @@ Built SemanticAnalysis::ctor_initializer(
                constructor's class is not a union ... the entity is
                initialized from its default member initializer as
                specified in [dcl.init]" */
-            VTRY(r,
-                 default_member_initializer(at, subobjects[i], initialized[i]));
+            VTRY(r, default_member_initializer(at, subobjects[i])
+                        .into(initialized[i]));
             continue;
         }
         QualifiedType declared = entity_table[subobjects[i]].type;
@@ -3180,8 +3189,8 @@ Built SemanticAnalysis::ctor_initializer(
                                "dcl.fct.def.delete"),
                     built};
         }
-        VTRY(ra,
-             default_array_initialization(at, subobjects[i], initialized[i]));
+        VTRY(ra, default_array_initialization(at, subobjects[i])
+                     .into(initialized[i]));
         if (initialized[i])
             continue;
         if (record.kind == Type::Kind::ClassType &&
@@ -3220,8 +3229,8 @@ Built SemanticAnalysis::ctor_initializer(
                                     "union uninitialized before C++20"),
                                 built};
                 }
-            VTRY(r, anonymous_member_initializers(at, record.entity, designated,
-                                                  initialized[i]));
+            VTRY(r, anonymous_member_initializers(at, record.entity, designated)
+                        .into(initialized[i]));
             continue;
         }
         /* [class.default.ctor]/3: default-initialized through a trivial
@@ -4496,10 +4505,10 @@ AnalysisResult SemanticAnalysis::inherit_specialization(SyntaxRef at,
  * address ([abi:calls]) is the base's parameter object itself: no copy or
  * move, and the original caller destroys it.
  */
-AnalysisResult SemanticAnalysis::inherited_base_construct(
-    TokenIndex at, const struct InheritedCall &call, EntityIndex base,
-    SemanticIndex &statement)
+Built SemanticAnalysis::inherited_base_construct(
+    TokenIndex at, const struct InheritedCall &call, EntityIndex base)
 {
+    SemanticIndex statement;
     ExpressionMeaning object;
     VTRY(r, subobject(at, base, object));
     QualifiedType base_type = entity_table[base].type;
@@ -4545,7 +4554,7 @@ AnalysisResult SemanticAnalysis::inherited_base_construct(
         made, at,
         {.object = object.node, .constructor = chosen, .arguments = nodes});
     statement = make<node::ExpressionStatement>(at, {.expression = built});
-    return AnalysisResult::WellFormed;
+    return {AnalysisResult::WellFormed, statement};
 }
 
 /* an implicitly-declared constructor (the copy constructor X(const X&)

@@ -10183,11 +10183,11 @@ Constness SemanticAnalysis::evaluate_spaceship(
     return Constness::Constant;
 }
 
-Constness SemanticAnalysis::evaluate_variable(QualifiedType t,
+Evaluated SemanticAnalysis::evaluate_variable(QualifiedType t,
                                               SemanticIndex init, TokenIndex at,
-                                              SemanticIndex &value,
                                               EntityIndex variable)
 {
+    SemanticIndex value;
     value = {};
     ConstantEvaluation state;
     state.initialized_variable = variable;
@@ -10239,8 +10239,8 @@ Constness SemanticAnalysis::evaluate_variable(QualifiedType t,
     if (c == Constness::Constant && !value)
         for (const auto &made : state.objects)
             if (made.static_part)
-                return CONST_UNKNOWN;
-    return c;
+                return {CONST_UNKNOWN, value};
+    return {c, value};
 }
 
 /* [expr.const]/13: a reference (a variable or a member) bound to an object

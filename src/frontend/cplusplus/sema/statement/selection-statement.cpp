@@ -218,19 +218,18 @@ Built SemanticAnalysis::selection_statement(SelectionStatement n)
            not analysed then.  Elsewhere it is analysed, but not odr-used
            (here: as an unevaluated operand). */
         bool templated = instantiation_depth != 0;
-        auto substatement_of = [&](SyntaxElement s, bool discarded,
-                                   SemanticIndex &node) {
+        auto substatement_of = [&](SyntaxElement s, bool discarded) -> Built {
             if (!discarded)
-                return substatement(s, statement_scope).into(node);
+                return substatement(s, statement_scope);
             /* (a statement of the tree that does nothing, not an absent
                one) */
-            node = make<node::NullStatement>(s.first_token());
+            SemanticIndex nothing = make<node::NullStatement>(s.first_token());
             if (templated)
-                return AnalysisResult::WellFormed;
+                return {AnalysisResult::WellFormed, nothing};
             ScopedValue<unsigned> unused(unevaluated, unevaluated + 1);
             ScopedValue<bool> skipped(function_state.discarded, true);
             SemanticIndex dropped = {};
-            return substatement(s, statement_scope).into(dropped);
+            return {substatement(s, statement_scope).into(dropped), nothing};
         };
         bool known = constant;
         /* (in an instantiation, a condition the analysis could not decide
@@ -244,11 +243,12 @@ Built SemanticAnalysis::selection_statement(SelectionStatement n)
                 at, {.condition = m.node, .init = init});
             return {result, built};
         }
-        result =
-            worse(result, substatement_of(parts.body, known && !taken, body));
+        result = worse(result,
+                       substatement_of(parts.body, known && !taken).into(body));
         if (parts.has_otherwise)
-            result = worse(result, substatement_of(parts.otherwise,
-                                                   known && taken, otherwise));
+            result =
+                worse(result, substatement_of(parts.otherwise, known && taken)
+                                  .into(otherwise));
         current_scope = outer;
         /* the substatement the condition selects, as for a constant condition below: code
            generation emits only it, no test of the condition at run time (not a declaration,

@@ -274,12 +274,11 @@ bool ConstantData::constant_extended_temporary(SemanticIndex binding) const
     SemanticIndex of = n.as<node::BindReference>().operand();
     if (!of)
         return false;
-    SemanticIndex materialized = {};
     SemanticIndex prvalue = of;
     if (SemanticIndex whole = temporary_of_member(of))
         prvalue = whole;
     else if (is_glvalue(node(of)))
-        prvalue = cast_temporary(of, materialized);
+        prvalue = cast_temporary(of).prvalue;
     if (!prvalue)
         return false;
     const SemanticNode &bound = node(prvalue);
@@ -301,8 +300,7 @@ bool ConstantData::constant_extended_temporary(SemanticIndex binding) const
 /* [class.temporary]/6: the prvalue a glvalue designates the temporary of
    through a cast to a reference ([expr.static.cast]/4: *(T *)&prvalue), or
    0; materialized: the address of it, whose type is the cast's */
-SemanticIndex ConstantData::cast_temporary(SemanticIndex glvalue,
-                                           SemanticIndex &materialized) const
+CastTemporary ConstantData::cast_temporary(SemanticIndex glvalue) const
 {
     if (node(glvalue).kind != node::Indirection)
         return {};
@@ -329,8 +327,7 @@ SemanticIndex ConstantData::cast_temporary(SemanticIndex glvalue,
         }
         if (is_glvalue(node(taken)))
             return {};
-        materialized = p;
-        return taken;
+        return {.prvalue = taken, .materialized = p};
     }
 }
 

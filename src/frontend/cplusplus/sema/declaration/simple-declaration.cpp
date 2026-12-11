@@ -1138,8 +1138,9 @@ AnalysisResult SemanticAnalysis::constant_initialized(SyntaxRef declaration,
             /* (an object the analysis takes for no constant may be one:
                [expr.const]/5's temporaries within the evaluation) */
             SemanticIndex data = {};
-            Constness c = evaluate_variable(type, value.node,
-                                            semantics[value.node].at, data);
+            Constness c =
+                evaluate_variable(type, value.node, semantics[value.node].at)
+                    .into(data);
             value.evaluation = c;
             if (c == Constness::Constant && data)
                 value.node = data;
@@ -1248,7 +1249,8 @@ AnalysisResult SemanticAnalysis::default_initialize_variable(
                virtual bases is not constexpr */
             if (!entity_table[record].details().virtual_base_count)
                 c = evaluate_variable(object, value.node,
-                                      semantics[value.node].at, data, e);
+                                      semantics[value.node].at, e)
+                        .into(data);
             /* each element's value, an array's elements alike */
             if (c == Constness::Constant && data && !(object == type))
                 data = repeated_value(type, data, semantics[value.node].at);
@@ -1256,7 +1258,8 @@ AnalysisResult SemanticAnalysis::default_initialize_variable(
                others: no data of one element names it */
             if (c == Constness::Constant && !data && !(object == type))
                 c = evaluate_variable(type, value.node,
-                                      semantics[value.node].at, data, e);
+                                      semantics[value.node].at, e)
+                        .into(data);
             if (c == Constness::Constant && data)
                 value.node = data;
             /* [dcl.constinit]/2: static initialization only if the
@@ -1315,8 +1318,8 @@ void SemanticAnalysis::constant_construction(EntityIndex variable,
         entity_table[record].details().virtual_base_count)
         return;
     SemanticIndex data = {};
-    if (evaluate_variable(type, value.node, semantics[value.node].at, data,
-                          variable) != Constness::Constant ||
+    if (evaluate_variable(type, value.node, semantics[value.node].at, variable)
+                .into(data) != Constness::Constant ||
         !data)
         return;
     value.node = data;
@@ -2388,8 +2391,8 @@ AnalysisResult SemanticAnalysis::declare_with_initializer(
             !entity_table[declared_entity].automatic) {
             SemanticIndex data = {};
             if (evaluate_variable(type, value.node, semantics[value.node].at,
-                                  data,
-                                  declared_entity) == Constness::Constant &&
+                                  declared_entity)
+                        .into(data) == Constness::Constant &&
                 data)
                 value.node = data;
         }
@@ -2486,8 +2489,8 @@ AnalysisResult SemanticAnalysis::declare_with_initializer(
                 /* (data: the value as a tree, which lowering emits; none,
                    and the initialization stays dynamic, unproved) */
                 if (evaluate_variable(type, value.node,
-                                      semantics[value.node].at, data,
-                                      declared_entity) == Constness::Constant &&
+                                      semantics[value.node].at, declared_entity)
+                            .into(data) == Constness::Constant &&
                     data) {
                     value.evaluation = Constness::Constant;
                     value.node = data;
@@ -2499,8 +2502,8 @@ AnalysisResult SemanticAnalysis::declare_with_initializer(
                    expression: its value as data, else dynamic */
                 SemanticIndex data = {};
                 if (evaluate_variable(type, value.node,
-                                      semantics[value.node].at, data,
-                                      declared_entity) == Constness::Constant &&
+                                      semantics[value.node].at, declared_entity)
+                            .into(data) == Constness::Constant &&
                     data) {
                     value.evaluation = Constness::Constant;
                     value.node = data;
@@ -2509,9 +2512,10 @@ AnalysisResult SemanticAnalysis::declare_with_initializer(
                        (constinit_here &&
                         (defaulted_construction || address_constant))) {
                 SemanticIndex data = {};
-                Constness c = evaluate_variable(type, value.node,
-                                                semantics[value.node].at, data,
-                                                declared_entity);
+                Constness c =
+                    evaluate_variable(type, value.node,
+                                      semantics[value.node].at, declared_entity)
+                        .into(data);
                 if (vector_constexpr) {
                     /* what the evaluator does not follow is left to the
                        check below */
@@ -2549,7 +2553,8 @@ AnalysisResult SemanticAnalysis::declare_with_initializer(
             SemanticIndex data = {};
             Constness c =
                 evaluate_variable(type, value.node, semantics[value.node].at,
-                                  data, declared_entity);
+                                  declared_entity)
+                    .into(data);
             if (!s.constexpr_ && !constinit_here) {
                 if (c == Constness::Constant && data) {
                     value.evaluation = c;

@@ -449,7 +449,8 @@ AnalysisResult SemanticAnalysis::analyse_function_body_of(
     SemanticIndex block = {};
     if (defaulted_comparison)
         result = worse(result, defaulted_equality(first_token(compound),
-                                                  parameter_entities, block));
+                                                  parameter_entities)
+                                   .into(block));
     else if (!handlers)
         result = worse(result, block_items(compound).into(block));
     else {

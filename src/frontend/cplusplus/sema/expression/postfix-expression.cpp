@@ -2389,7 +2389,8 @@ AnalysisResult SemanticAnalysis::call(SyntaxRef n, ExpressionMeaning &m)
                    class's (member_access): the base subobject of the
                    function chosen, [class.derived]/1 */
                 VTRY_SET(r, object_to_member_class(semantics[f.node].at, member,
-                                                   object));
+                                                   object)
+                                .into(object));
             } else {
                 /* [expr.ref]/1: the object of a static member function
                    chosen is evaluated, as a comma's left operand */
@@ -3672,20 +3673,21 @@ SemanticAnalysis::call_function(SyntaxRef n, TokenIndex at, EntityIndex f,
 
 /* the address node object converted to a pointer to the class of the
    non-static member function member, when that is a base of its class */
-AnalysisResult SemanticAnalysis::object_to_member_class(TokenIndex at,
-                                                        EntityIndex member,
-                                                        SemanticIndex &object)
+Built SemanticAnalysis::object_to_member_class(TokenIndex at,
+                                               EntityIndex member,
+                                               SemanticIndex from_object)
 {
+    SemanticIndex object = from_object;
     if (!object || !entity_table[member].nonstatic_member)
-        return AnalysisResult::WellFormed;
+        return {AnalysisResult::WellFormed, object};
     const struct Type pointer =
         type_table[semantics[object].type.unqualified()];
     if (pointer.kind != Type::Kind::Pointer)
-        return AnalysisResult::WellFormed;
+        return {AnalysisResult::WellFormed, object};
     EntityIndex from = type_table[pointer.operand.unqualified()].entity;
     EntityIndex to = entity_table[member].enclosing;
     if (!from || !is_class_entity(from) || from == to || !is_class_entity(to))
-        return AnalysisResult::WellFormed;
+        return {AnalysisResult::WellFormed, object};
     ExpressionMeaning m;
     m.type = semantics[object].type;
     m.category = ValueCategory::Prvalue;
@@ -3697,7 +3699,7 @@ AnalysisResult SemanticAnalysis::object_to_member_class(TokenIndex at,
         cv_none);
     VTRY(r, pointer_to_base(at, from, to, type, m));
     object = m.node;
-    return AnalysisResult::WellFormed;
+    return {AnalysisResult::WellFormed, object};
 }
 
 AnalysisResult
@@ -4095,7 +4097,7 @@ AnalysisResult SemanticAnalysis::immediate_invocation(SyntaxRef n,
          (mt.kind == Type::Kind::Pointer &&
           type_table[mt.operand.unqualified()].kind != Type::Kind::Function))) {
         Constness c =
-            evaluate_variable(m.type, m.node, semantics[m.node].at, data);
+            evaluate_variable(m.type, m.node, semantics[m.node].at).into(data);
         /* (not constant by itself may be so in the full-expression that
            reads it, *f().p of an allocation: not decided here unless proved
            by a rule of [expr.const]/5) */

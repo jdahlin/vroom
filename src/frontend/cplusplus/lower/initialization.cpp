@@ -1152,9 +1152,12 @@ uint32_t CLowering::extended_temporary_data(EntityIndex e,
         return extended_member_data(e, binding, whole);
     SemanticIndex prvalue = n.as<node::BindReference>().operand(),
                   materialized = {};
-    if (is_glvalue(node(n.as<node::BindReference>().operand())))
-        prvalue = constants.cast_temporary(
-            n.as<node::BindReference>().operand(), materialized);
+    if (is_glvalue(node(n.as<node::BindReference>().operand()))) {
+        auto cast =
+            constants.cast_temporary(n.as<node::BindReference>().operand());
+        prvalue = cast.prvalue;
+        materialized = cast.materialized;
+    }
     const SemanticNode &bound = node(prvalue);
     /* (the cast's type, of the first reference it was bound to) */
     QualifiedType referred = n.type;

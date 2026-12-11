@@ -144,10 +144,12 @@ Built SemanticAnalysis::iteration_statement(IterationStatement n)
 /* a variable [stmt.ranged]/1 defines for exposition only (unnamed, in
    the current scope) of type type, initialized by m: its declaration
    statement, and the variable named (an lvalue) in named */
-AnalysisResult SemanticAnalysis::exposition_variable(
-    SyntaxRef n, TokenIndex at, ExpressionMeaning &m, QualifiedType type,
-    bool named, SemanticIndex &declaration, ExpressionMeaning &variable)
+Built SemanticAnalysis::exposition_variable(SyntaxRef n, TokenIndex at,
+                                            ExpressionMeaning &m,
+                                            QualifiedType type, bool named,
+                                            ExpressionMeaning &variable)
 {
+    SemanticIndex declaration;
     EntityIndex v = make_automatic_variable(current_scope, 0, QualifiedType());
     InitializedValue value;
     ScopedValue<QualifiedType> deduced(declaration_deduced, QualifiedType());
@@ -157,7 +159,7 @@ AnalysisResult SemanticAnalysis::exposition_variable(
     declaration = make<node::DeclarationStatement>(
         at, {.variable = v, .initializer = value.node});
     variable = ExpressionMeaning();
-    return named_entity(at, v, variable, false);
+    return {named_entity(at, v, variable, false), declaration};
 }
 
 /* [stmt.ranged]/1: begin-expr or end-expr (name begin or end) for range,
@@ -443,7 +445,7 @@ Built SemanticAnalysis::range_based_for(SyntaxRef n, uint32_t declaration)
     QualifiedType forwarding = reference_to(placeholder_type(false), true);
     SemanticIndex declared = {};
     ExpressionMeaning range;
-    r = exposition_variable(n, at, m, forwarding, false, declared, range);
+    r = exposition_variable(n, at, m, forwarding, false, range).into(declared);
     if (r != AnalysisResult::WellFormed)
         return {r, built};
     items.append(declared);
@@ -507,13 +509,13 @@ Built SemanticAnalysis::range_based_for(SyntaxRef n, uint32_t declaration)
         return {r, built};
     /* auto begin = begin-expr ; auto end = end-expr ; */
     ExpressionMeaning begin, end;
-    r = exposition_variable(n, at, first, placeholder_type(false), false,
-                            declared, begin);
+    r = exposition_variable(n, at, first, placeholder_type(false), false, begin)
+            .into(declared);
     if (r != AnalysisResult::WellFormed)
         return {r, built};
     items.append(declared);
-    r = exposition_variable(n, at, last, placeholder_type(false), false,
-                            declared, end);
+    r = exposition_variable(n, at, last, placeholder_type(false), false, end)
+            .into(declared);
     if (r != AnalysisResult::WellFormed)
         return {r, built};
     items.append(declared);

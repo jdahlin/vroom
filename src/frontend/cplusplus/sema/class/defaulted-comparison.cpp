@@ -148,15 +148,15 @@ AnalysisResult SemanticAnalysis::constexpr_compatible(SyntaxRef n,
  * bool prvalue; constexpr when that is potentially constant and the
  * parameters are literal ([class.compare.default]/3).
  */
-AnalysisResult
-SemanticAnalysis::defaulted_inequality(TokenIndex at,
-                                       const OwnedArray<uint32_t> &parameters,
-                                       bool of_class, SemanticIndex &block)
+Built SemanticAnalysis::defaulted_inequality(
+    TokenIndex at, const OwnedArray<uint32_t> &parameters, bool of_class)
 {
+    SemanticIndex block;
     if (parameters.size() != 2u)
-        return not_supported_because(
-            current_declaration, "class.compare.secondary",
-            "a defaulted != without exactly two parameters");
+        return {not_supported_because(
+                    current_declaration, "class.compare.secondary",
+                    "a defaulted != without exactly two parameters"),
+                block};
     std::array<ExpressionMeaning, 2> sides;
     ExpressionMeaning equal;
     size_t issued = diagnostics.messages.size();
@@ -177,7 +177,7 @@ SemanticAnalysis::defaulted_inequality(TokenIndex at,
         entity_table[last_declared].deleted = true;
         OwnedArray<SemanticIndex> none;
         block = block_statement(at, none);
-        return AnalysisResult::WellFormed;
+        return {AnalysisResult::WellFormed, block};
     }
     VTRY(r3, compared);
     /* [expr.unary.op]/9: the contextually converted operand negated */
@@ -198,7 +198,7 @@ SemanticAnalysis::defaulted_inequality(TokenIndex at,
     OwnedArray<SemanticIndex> statements;
     statements.append(make<node::ReturnStatement>(at, {.operand = equal.node}));
     block = block_statement(at, statements);
-    return AnalysisResult::WellFormed;
+    return {AnalysisResult::WellFormed, block};
 }
 
 /*
@@ -268,11 +268,12 @@ SemanticAnalysis::three_way_step(TokenIndex at, ExpressionMeaning x,
  * orderings); the body is the statements the subobjects made, then that
  * return.  Implicitly constexpr as ==.
  */
-AnalysisResult SemanticAnalysis::defaulted_three_way_end(
+Built SemanticAnalysis::defaulted_three_way_end(
     TokenIndex at, const OwnedArray<uint32_t> &parameters, bool of_class,
     QualifiedType category, OwnedArray<SemanticIndex> &statements,
-    bool constant, bool equality_compatible, SemanticIndex &block)
+    bool constant, bool equality_compatible)
 {
+    SemanticIndex block;
     EntityIndex c = type_table[category.unqualified()].entity;
     const char *name = "equivalent";
     if (comparison_category(category) == 1)
@@ -282,9 +283,10 @@ AnalysisResult SemanticAnalysis::defaulted_three_way_end(
         c, tokens.pp.identifier(name, static_cast<uint32_t>(strlen(name))) + 1,
         ambiguous);
     if (!e || ambiguous)
-        return not_supported_because(
-            current_declaration, "class.spaceship",
-            "a comparison category type without the expected result member");
+        return {not_supported_because(current_declaration, "class.spaceship",
+                                      "a comparison category type without the "
+                                      "expected result member"),
+                block};
     ExpressionMeaning value;
     VTRY(r, named_entity(at, e, value, false));
     VTRY_VALUE(result, initialize_with(current_declaration, value, category,
@@ -306,13 +308,14 @@ AnalysisResult SemanticAnalysis::defaulted_three_way_end(
     if (declared_constexpr && !(literal && equality_compatible) &&
         !tokens.files.behavior.has(
             LanguageFeature::ConstexprWithoutConstantResult))
-        return ill_formed(current_declaration,
-                          "the implicitly declared == of a defaulted <=> is "
-                          "defaulted, and constexpr only if it is "
-                          "constexpr-compatible",
-                          "class.compare.default");
+        return {ill_formed(current_declaration,
+                           "the implicitly declared == of a defaulted <=> is "
+                           "defaulted, and constexpr only if it is "
+                           "constexpr-compatible",
+                           "class.compare.default"),
+                block};
     block = block_statement(at, statements);
-    return AnalysisResult::WellFormed;
+    return {AnalysisResult::WellFormed, block};
 }
 
 bool SemanticAnalysis::calls_non_constexpr(SemanticIndex node) const
@@ -408,9 +411,10 @@ bool SemanticAnalysis::cannot_throw_comparison(EntityIndex c)
  * false."  The body: return x.m0 == y.m0 && x.m1 == y.m1 ...; for the
  * class's bases and non-static data members.
  */
-AnalysisResult SemanticAnalysis::defaulted_equality(
-    TokenIndex at, const OwnedArray<uint32_t> &parameters, SemanticIndex &block)
+Built SemanticAnalysis::defaulted_equality(
+    TokenIndex at, const OwnedArray<uint32_t> &parameters)
 {
+    SemanticIndex block;
     EntityIndex compared = defaulted_comparison;
     ScopedValue<EntityIndex> clear_compared(defaulted_comparison, 0);
     const Entity x = entity_table[compared];
@@ -426,20 +430,23 @@ AnalysisResult SemanticAnalysis::defaulted_equality(
         entity_table[last_declared].kind == Entity::Kind::Function &&
         entity_table[last_declared].enclosing == compared;
     if (parameters.size() != 2u)
-        return not_supported_because(
-            current_declaration, "class.compare.default",
-            "a defaulted comparison without exactly two parameters");
+        return {not_supported_because(
+                    current_declaration, "class.compare.default",
+                    "a defaulted comparison without exactly two parameters"),
+                block};
     bool three_way = entity_table[last_declared].name ==
                      operator_name(PreprocessingOpOrPunc::Spaceship);
     if (entity_table[last_declared].name ==
         operator_name(PreprocessingOpOrPunc::ExclamationEqual))
-        return defaulted_inequality(at, parameters, of_class, block);
+        return {defaulted_inequality(at, parameters, of_class).into(block),
+                block};
     /* [class.eq]/3: the expanded list of subobjects: the direct base
        classes in order, then the members ([class.compare.default]/6) */
     if (x.details().virtual_base_count)
-        return not_supported_because(
-            current_declaration, "class.compare.default",
-            "a defaulted comparison of a class with virtual bases");
+        return {not_supported_because(
+                    current_declaration, "class.compare.default",
+                    "a defaulted comparison of a class with virtual bases"),
+                block};
     ExpressionMeaning all;
     bool any = false, deleted = false;
     QualifiedType category;
@@ -471,9 +478,10 @@ AnalysisResult SemanticAnalysis::defaulted_equality(
                         LookupFilter::Types)
                         .entity;
             if (!cat_e || entity_table[cat_e].kind != Entity::Kind::ClassType)
-                return not_supported_because(
-                    current_declaration, "class.spaceship",
-                    "deduced defaulted operator<=> without <compare>");
+                return {not_supported_because(
+                            current_declaration, "class.spaceship",
+                            "deduced defaulted operator<=> without <compare>"),
+                        block};
             category = QualifiedType::make(
                 entity_table[cat_e].type.unqualified(), cv_none);
             entity_table[last_declared].type =
@@ -533,7 +541,7 @@ AnalysisResult SemanticAnalysis::defaulted_equality(
             entity_table[last_declared].deleted = true;
             OwnedArray<SemanticIndex> none;
             block = block_statement(at, none);
-            return AnalysisResult::WellFormed;
+            return {AnalysisResult::WellFormed, block};
         }
         VTRY(r3, r);
         if (three_way && equal_known && !equal_deleted) {
@@ -551,9 +559,10 @@ AnalysisResult SemanticAnalysis::defaulted_equality(
         if (equal_known && !equal_deleted && equal_any &&
             calls_non_constexpr(equal_all.node))
             equality_constant = false;
-        return defaulted_three_way_end(at, parameters, of_class, category,
-                                       statements, constant, equality_constant,
-                                       block);
+        return {defaulted_three_way_end(at, parameters, of_class, category,
+                                        statements, constant, equality_constant)
+                    .into(block),
+                block};
     }
     /* [class.eq]/3: "If no such index exists, V is true": a class with no
        subobject to compare */
@@ -575,7 +584,7 @@ AnalysisResult SemanticAnalysis::defaulted_equality(
                                                  Constness::NotConstant));
     statements.append(make<node::ReturnStatement>(at, {.operand = all.node}));
     block = block_statement(at, statements);
-    return AnalysisResult::WellFormed;
+    return {AnalysisResult::WellFormed, block};
 }
 
 } // namespace cplusplus

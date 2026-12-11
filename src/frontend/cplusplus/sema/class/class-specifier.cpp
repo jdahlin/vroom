@@ -4857,7 +4857,8 @@ AnalysisResult SemanticAnalysis::static_member_initializer(SyntaxRef declarator,
     } else if (constexpr_class && value.node && !literal_array) {
         SemanticIndex data = {};
         Constness c =
-            evaluate_variable(type, value.node, semantics[value.node].at, data);
+            evaluate_variable(type, value.node, semantics[value.node].at)
+                .into(data);
         if (c == Constness::Unknown)
             return not_supported_because(
                 declarator, "expr.const",

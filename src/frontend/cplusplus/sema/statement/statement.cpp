@@ -218,15 +218,16 @@ static SyntaxElement argument_clause_at(SyntaxElement c, TokenIndex at)
  * clause's last token.  The GNU spelling, __attribute__((assume(...))),
  * has no expression node: its tokens are skipped balanced.
  */
-AnalysisResult SemanticAnalysis::assume_argument(Statement n, SyntaxElement c,
-                                                 TokenIndex &t,
-                                                 SemanticIndex &condition)
+Built SemanticAnalysis::assume_argument(Statement n, SyntaxElement c,
+                                        TokenIndex &t)
 {
+    SemanticIndex condition;
     SyntaxElement clause = argument_clause_at(c, t + 1);
     if (!clause) {
         if (!is_operator(tokens[t + 1], PreprocessingOpOrPunc::LeftParenthesis))
-            return not_supported_because(n, "dcl.attr.assume",
-                                         "assume without an argument");
+            return {not_supported_because(n, "dcl.attr.assume",
+                                          "assume without an argument"),
+                    condition};
         unsigned depth = 0;
         for (TokenIndex u = t + 1; u < c.end_token(); u++) {
             if (is_operator(tokens[u], PreprocessingOpOrPunc::LeftParenthesis))
@@ -235,24 +236,26 @@ AnalysisResult SemanticAnalysis::assume_argument(Statement n, SyntaxElement c,
                             PreprocessingOpOrPunc::RightParenthesis) &&
                 !--depth) {
                 t = u;
-                return AnalysisResult::WellFormed;
+                return {AnalysisResult::WellFormed, condition};
             }
         }
-        return not_supported_because(n, "dcl.attr.assume",
-                                     "an unclosed assume argument");
+        return {not_supported_because(n, "dcl.attr.assume",
+                                      "an unclosed assume argument"),
+                condition};
     }
     t = clause.end_token() - 1;
     if (clause.size() != 3)
-        return not_supported_because(n, "dcl.attr.assume",
-                                     "an assume argument that is not one "
-                                     "expression");
+        return {not_supported_because(n, "dcl.attr.assume",
+                                      "an assume argument that is not one "
+                                      "expression"),
+                condition};
     /* (clang odr-uses what the expression names: a lambda captures it) */
     ExpressionMeaning m;
     AnalysisResult r = expression(first_element(clause.elements(1)), m);
     if (r == AnalysisResult::WellFormed)
         r = contextual_bool(n, m);
     condition = m.node;
-    return r;
+    return {r, condition};
 }
 
 /*
@@ -364,7 +367,7 @@ Built SemanticAnalysis::attributed_statement(Statement n)
                                 n, "dcl.attr.assume",
                                 "more than one assume on a statement"),
                             built};
-                AnalysisResult r = assume_argument(n, c, t, assumed);
+                AnalysisResult r = assume_argument(n, c, t).into(assumed);
                 if (r != AnalysisResult::WellFormed)
                     return {r, built};
             } else if (a == StatementAttribute::Fallthrough) {

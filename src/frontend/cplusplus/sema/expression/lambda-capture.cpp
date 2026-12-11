@@ -1205,11 +1205,10 @@ AnalysisResult SemanticAnalysis::captured_this(TokenIndex t,
     return AnalysisResult::WellFormed;
 }
 
-AnalysisResult SemanticAnalysis::copy_array(SyntaxRef at, TokenIndex t,
-                                            ExpressionMeaning array,
-                                            QualifiedType type,
-                                            SemanticIndex &node)
+Built SemanticAnalysis::copy_array(SyntaxRef at, TokenIndex t,
+                                   ExpressionMeaning array, QualifiedType type)
 {
+    SemanticIndex node;
     const struct Type a = type_table[type.unqualified()];
     QualifiedType element = a.operand;
     VTRY(r, operand_value(at, array));
@@ -1223,7 +1222,7 @@ AnalysisResult SemanticAnalysis::copy_array(SyntaxRef at, TokenIndex t,
             object, t, {.base = array.node, .index = index.node});
         if (type_table[element.unqualified()].kind == Type::Kind::Array) {
             SemanticIndex inner = {};
-            VTRY_SET(r, copy_array(at, t, object, element, inner));
+            VTRY_SET(r, copy_array(at, t, object, element).into(inner));
             items.append(inner);
             continue;
         }
@@ -1237,7 +1236,7 @@ AnalysisResult SemanticAnalysis::copy_array(SyntaxRef at, TokenIndex t,
     list.evaluation = Constness::NotConstant;
     list.node = make<node::InitializerList>(list, t, {.elements = items});
     node = list.node;
-    return AnalysisResult::WellFormed;
+    return {AnalysisResult::WellFormed, node};
 }
 
 /*
@@ -1283,7 +1282,8 @@ SemanticAnalysis::closure_object(LambdaContext &l,
         QualifiedType member_type = entity_table[c.member].type;
         if (r == AnalysisResult::WellFormed &&
             type_table[member_type.unqualified()].kind == Type::Kind::Array) {
-            VTRY_SET(r, copy_array(l.at, c.at, e, member_type, value.node));
+            VTRY_SET(r,
+                     copy_array(l.at, c.at, e, member_type).into(value.node));
         } else if (r == AnalysisResult::WellFormed) {
             VTRY_SET(r, initialize_with(l.at, e, member_type, InitForm::Direct)
                             .into(value));
