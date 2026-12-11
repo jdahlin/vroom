@@ -4897,7 +4897,9 @@ AnalysisResult SemanticAnalysis::static_member_initializer(SyntaxRef declarator,
     if (constexpr_reference && !x.gnu_flags.has(GnuFlag::Weak)) {
         uint32_t bound = value.node;
         if (bound && semantics[bound].kind == SemanticNode::Kind::BindReference)
-            bound = semantics[bound].a;
+            bound = semantics[bound]
+                        .as<SemanticNode::Kind::BindReference>()
+                        .operand();
         if (bound && semantics[bound].kind == SemanticNode::Kind::Entity) {
             EntityIndex referent = semantics[bound].entity_a();
             const Entity &r2 = entity_table[referent];

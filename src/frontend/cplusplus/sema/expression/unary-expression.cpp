@@ -733,7 +733,10 @@ AnalysisResult SemanticAnalysis::unary(SyntaxRef n, ExpressionMeaning &m)
             return address_of_bit_field(n.first_token());
         if (m.node && semantics[m.node].kind == SemanticNode::Kind::Subscript &&
             is_vector_kind(
-                type_table[semantics[semantics[m.node].a].type.unqualified()]
+                type_table[semantics[semantics[m.node]
+                                         .as<SemanticNode::Kind::Subscript>()
+                                         .base()]
+                               .type.unqualified()]
                     .kind))
             /* [ext:gnu_vector_size] clang: "address of vector element
                requested" */
@@ -1180,7 +1183,8 @@ AnalysisResult SemanticAnalysis::potentially_throwing(SyntaxRef n, uint32_t x,
                non-throwing type */
             const SemanticNode &callee = semantics[callee_node];
             bool nothrow =
-                callee.kind == SemanticNode::Kind::Entity && callee.a &&
+                callee.kind == SemanticNode::Kind::Entity &&
+                callee.as<SemanticNode::Kind::Entity>().entity() &&
                 entity_table[callee.entity_a()].gnu_flags.has(GnuFlag::Nothrow);
             /* [impl.clang] the attribute is ignored with a
                noexcept(false): whether there is one is not kept */
@@ -1188,13 +1192,15 @@ AnalysisResult SemanticAnalysis::potentially_throwing(SyntaxRef n, uint32_t x,
             /* [temp.inst]/15: a specialization's specification not
                instantiated yet (deferred, or one that needs itself): its
                type does not say it */
-            if (callee.kind == SemanticNode::Kind::Entity && callee.a &&
+            if (callee.kind == SemanticNode::Kind::Entity &&
+                callee.as<SemanticNode::Kind::Entity>().entity() &&
                 entity_table[callee.entity_a()].exceptions.allows ==
                     ExceptionSpecification::Allowance::Unknown)
                 return not_supported_because(
                     n, "expr.unary.noexcept",
                     "noexcept of a call whose specification is not known");
-            if (callee.kind == SemanticNode::Kind::Entity && callee.a &&
+            if (callee.kind == SemanticNode::Kind::Entity &&
+                callee.as<SemanticNode::Kind::Entity>().entity() &&
                 entity_table[callee.entity_a()].implicit &&
                 entity_table[callee.entity_a()].nonstatic_member &&
                 entity_table[entity_table[callee.entity_a()].enclosing]
@@ -1207,7 +1213,8 @@ AnalysisResult SemanticAnalysis::potentially_throwing(SyntaxRef n, uint32_t x,
                     LanguageFeature::ExceptionSpecificationInType)) {
                 /* before C++17 the specification is the function's, and
                    one called through a pointer is not followed */
-                if (callee.kind != SemanticNode::Kind::Entity || !callee.a)
+                if (callee.kind != SemanticNode::Kind::Entity ||
+                    !callee.as<SemanticNode::Kind::Entity>().entity())
                     return not_supported_because(
                         n, "expr.unary.noexcept",
                         "noexcept of an indirect call before C++N");
@@ -1235,7 +1242,8 @@ AnalysisResult SemanticAnalysis::potentially_throwing(SyntaxRef n, uint32_t x,
                     "noexcept of a call to a nothrow function declared without "
                     "noexcept");
             bool scalar_comparison =
-                callee.kind == SemanticNode::Kind::Entity && callee.a &&
+                callee.kind == SemanticNode::Kind::Entity &&
+                callee.as<SemanticNode::Kind::Entity>().entity() &&
                 entity_table[callee.entity_a()].compares_scalars;
             if (!quiet && !scalar_comparison) {
                 throwing = true;

@@ -426,17 +426,20 @@ bool ItaniumMangler::zero_object_value(uint32_t node) const
         return !x.value;
     if (x.kind != SemanticNode::Kind::InitializerList)
         return false;
-    if (x.a) {
+    if (x.as<SemanticNode::Kind::InitializerList>().union_member()) {
         /* a union: zero only with its first member active */
         EntityIndex c = analysis.type_table[x.type.unqualified()].entity;
         uint32_t i = analysis.entity_table[c].first_member;
         while (!analysis.initializer_member(analysis.class_members[i]))
             i++;
-        if (analysis.class_members[i] != entity_index_in(x.a))
+        if (analysis.class_members[i] !=
+            x.as<SemanticNode::Kind::InitializerList>().union_member())
             return false;
     }
-    CheckedSpan<const uint32_t> items = analysis.semantics.items(x.first);
-    for (uint32_t i = 0; i < x.count; i++)
+    CheckedSpan<const uint32_t> items = analysis.semantics.items(
+        x.as<SemanticNode::Kind::InitializerList>().elements_first());
+    for (uint32_t i = 0;
+         i < x.as<SemanticNode::Kind::InitializerList>().elements_count(); i++)
         if (!zero_object_value(items[i]))
             return false;
     return true;
@@ -494,10 +497,12 @@ bool ItaniumMangler::parameter_object_value(QualifiedType t, uint32_t node)
         enc.write(Terminal::TlBracedCast);
         if (!type(QualifiedType::make(t.unqualified(), cv_none)))
             return false;
-        CheckedSpan<const uint32_t> items = analysis.semantics.items(x.first);
-        if (x.a) {
+        CheckedSpan<const uint32_t> items = analysis.semantics.items(
+            x.as<SemanticNode::Kind::InitializerList>().elements_first());
+        if (x.as<SemanticNode::Kind::InitializerList>().union_member()) {
             if (!zero_object_value(node)) {
-                EntityIndex member = entity_index_in(x.a);
+                EntityIndex member =
+                    x.as<SemanticNode::Kind::InitializerList>().union_member();
                 enc.write(Terminal::DiDesignator);
                 if (!source_name(analysis.entity_table[member].name) ||
                     !parameter_object_value(analysis.entity_table[member].type,
@@ -506,7 +511,10 @@ bool ItaniumMangler::parameter_object_value(QualifiedType t, uint32_t node)
             }
         } else {
             OwnedArray<ObjectElement> elements;
-            parameter_object_elements(t, items, x.count, elements);
+            parameter_object_elements(
+                t, items,
+                x.as<SemanticNode::Kind::InitializerList>().elements_count(),
+                elements);
             size_t count = elements.size();
             while (count && (!elements[count - 1].node ||
                              zero_object_value(elements[count - 1].node)))
@@ -529,11 +537,20 @@ bool ItaniumMangler::parameter_object_value(QualifiedType t, uint32_t node)
     }
     if (x.kind == SemanticNode::Kind::Address ||
         x.kind == SemanticNode::Kind::MemberPointer) {
-        uint32_t named = x.a;
-        if (x.kind == SemanticNode::Kind::Address)
-            named = analysis.semantics[x.a].a;
+        EntityIndex named = {};
+        if (x.kind == SemanticNode::Kind::MemberPointer) {
+            named = x.as<SemanticNode::Kind::MemberPointer>().member();
+        } else {
+            const SemanticNode &operand =
+                analysis
+                    .semantics[x.as<SemanticNode::Kind::Address>().operand()];
+            if (operand.kind != SemanticNode::Kind::Entity)
+                return refuse("a template parameter object's address of this "
+                              "kind");
+            named = operand.as<SemanticNode::Kind::Entity>().entity();
+        }
         enc.write(ItaniumOperator::AdAddressOf);
-        return expr_primary_external(entity_index_in(named));
+        return expr_primary_external(named);
     }
     if (x.kind != SemanticNode::Kind::Constant)
         return refuse("a template parameter object's value of this kind");

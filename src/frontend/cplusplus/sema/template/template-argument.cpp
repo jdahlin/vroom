@@ -2126,7 +2126,9 @@ AnalysisResult SemanticAnalysis::member_pointer_argument(SyntaxRef at,
         value_node = entity_table[m.entity].definition;
         while (value_node &&
                semantics[value_node].kind == SemanticNode::Kind::Conversion)
-            value_node = semantics[value_node].a;
+            value_node = semantics[value_node]
+                             .as<SemanticNode::Kind::Conversion>()
+                             .operand();
         written_address = value_node && semantics[value_node].kind ==
                                             SemanticNode::Kind::MemberPointer;
     }

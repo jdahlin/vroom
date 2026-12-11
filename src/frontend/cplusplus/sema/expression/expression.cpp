@@ -30,8 +30,10 @@ bool SemanticAnalysis::passes_binary128(SyntaxElement e,
     if (!m.node || m.category != ValueCategory::Lvalue)
         return false;
     const SemanticNode &n = semantics[m.node];
-    return (n.kind == SemanticNode::Kind::Entity && n.a) ||
-           (n.kind == SemanticNode::Kind::Member && n.b);
+    return (n.kind == SemanticNode::Kind::Entity &&
+            n.as<SemanticNode::Kind::Entity>().entity()) ||
+           (n.kind == SemanticNode::Kind::Member &&
+            n.as<SemanticNode::Kind::Member>().member());
 }
 
 /* [ext:gnu_float128], [ext:gnu_complex] */
