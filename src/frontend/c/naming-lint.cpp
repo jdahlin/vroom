@@ -96,7 +96,7 @@ static bool lint_name_ok(const LintModule *m, const char *name, uint32_t len)
 
 CC_PRIVATE void lint_naming_report(cc::Context *c)
 {
-    static const char *const g[] = {"vcc-lint", nullptr};
+    static constexpr const char *const g[] = {"vcc-lint", nullptr};
 
     for (uint32_t i = 1; i < c->nsym; i++) {
         const cc::Sym *y = &c->syms[i];

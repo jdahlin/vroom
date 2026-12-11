@@ -14,8 +14,8 @@
 namespace common
 {
 
-static const char archive_magic[] = "!<arch>\n",
-                  archive_thin_magic[] = "!<thin>\n";
+static constexpr char archive_magic[] = "!<arch>\n",
+                      archive_thin_magic[] = "!<thin>\n";
 
 common::ArchiveFormat archive_format_detect(const void *bytes, size_t size)
 {

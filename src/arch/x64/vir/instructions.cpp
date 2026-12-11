@@ -285,7 +285,7 @@ void x64_vir_x87_result_move(X64VirContext *L, uint32_t signature, bool to_x87)
     if (VIR_GROUP_KIND(w0) != vir::VirGroupReg ||
         !(VIR_GROUP_FLAGS(w0) & vir::GROUP_X87))
         return;
-    static const char *const text[2][2] = {
+    static constexpr const char *const text[2][2] = {
         {"\tsubq\t$16, %rsp\n\tfstpt\t(%rsp)\n\tmovups\t(%rsp), "
          "%xmm0\n\taddq\t$16, %rsp\n",
          "\tsubq\t$32, %rsp\n\tfstpt\t(%rsp)\n\tfstpt\t16(%rsp)\n"
@@ -446,7 +446,7 @@ VPRIV void x64_vir_insn_lower(X64VirContext *L, uint32_t b, uint32_t v,
         c = n > 1 ? x64_vir_register_number(p[1]) : X64RegisterNone;
     int sz = x64_vir_type_size(i->type);
     // NOLINTNEXTLINE(modernize-avoid-c-arrays): a table indexed by its designators
-    static const uint8_t alu[vir::op_count] = {
+    static constexpr uint8_t alu[vir::op_count] = {
         [std::to_underlying(vir::Op::Add)] = X64OpAdd,
         [std::to_underlying(vir::Op::Ptradd)] = X64OpAdd,
         [std::to_underlying(vir::Op::Sub)] = X64OpSub,
@@ -920,7 +920,7 @@ VPRIV void x64_vir_insn_lower(X64VirContext *L, uint32_t b, uint32_t v,
         if (n > 1 && p[1] == vir::VirRegisterNone &&
             !vir::register_class(i->type)) {
             // NOLINTNEXTLINE(modernize-avoid-c-arrays): a table indexed by its designators
-            static const uint8_t immop[vir::op_count] = {
+            static constexpr uint8_t immop[vir::op_count] = {
                 [std::to_underlying(vir::Op::Add)] = X64OpAddi,
                 [std::to_underlying(vir::Op::Ptradd)] = X64OpAddi,
                 [std::to_underlying(vir::Op::Sub)] = X64OpSubi,
@@ -944,7 +944,8 @@ VPRIV void x64_vir_insn_lower(X64VirContext *L, uint32_t b, uint32_t v,
                                     .register_number = static_cast<uint8_t>(a),
                                     .offset = k};
                 x64_record_emit_memory(e, X64OpLea, sz, d, &at, false);
-            } else if (i->op == vir::Op::Mul && k > 1 && !(k & (k - 1))) {
+            } else if (i->op == vir::Op::Mul && k > 1 &&
+                       std::has_single_bit(static_cast<uint64_t>(k))) {
                 x64_record_emit_three_registers(e, X64OpShli, sz, d, a,
                                                 X64RegisterNone)
                     ->immediate = std::countr_zero(

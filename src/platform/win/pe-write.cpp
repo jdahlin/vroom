@@ -481,7 +481,7 @@ static void pe_chunk_write(ld::PeChunk *c, uint8_t *buf, uint8_t *image)
 
 /* ---------------- headers ---------------- */
 
-static const uint8_t pe_dos_program[] = {
+static constexpr uint8_t pe_dos_program[] = {
     0x0e, 0x1f, 0xba, 0x0e, 0x00, 0xb4, 0x09, 0xcd, 0x21, 0xb8, 0x01, 0x4c,
     0xcd, 0x21, 0x54, 0x68, 0x69, 0x73, 0x20, 0x70, 0x72, 0x6f, 0x67, 0x72,
     0x61, 0x6d, 0x20, 0x63, 0x61, 0x6e, 0x6e, 0x6f, 0x74, 0x20, 0x62, 0x65,
@@ -647,15 +647,6 @@ static void pe_headers_write(uint8_t *img)
     }
 }
 
-static int pe_pdata_cmp(const void *a, const void *b)
-{
-    uint32_t x = pe_rd32(a), y = pe_rd32(b);
-    if (x < y) {
-        return -1;
-    }
-    return static_cast<int>(x > y);
-}
-
 static uint8_t *pe_chunk_buffer(uint8_t *img, ld::PeChunk *c)
 {
     return img + c->os->file_offset + (c->rva - c->os->rva);
@@ -726,11 +717,21 @@ static bool pe_write_run()
     if (pe_pdata_first && pe_pdata_first->os && !pe_pdata_first->os->removed) {
         uint8_t *b = pe_chunk_buffer(img, pe_pdata_first);
         uint8_t *e = pe_chunk_buffer(img, pe_pdata_last) + pe_pdata_last->size;
-        if ((e - b) % 12)
+        if ((e - b) % 12) {
             pe_error("unexpected .pdata size: %ld is not a multiple of 12",
                      static_cast<long>(e - b));
-        else
-            qsort(b, static_cast<size_t>(e - b) / 12, 12, pe_pdata_cmp);
+        } else {
+            /* RUNTIME_FUNCTION rows of begin, end, unwind: sorted as a typed
+               copy of the image's bytes */
+            using Row = std::array<uint8_t, 12>;
+            size_t n = static_cast<size_t>(e - b) / 12;
+            auto *rows = static_cast<Row *>(pe_alloc(n * sizeof(Row)));
+            memcpy(rows, b, n * sizeof(Row));
+            std::sort(rows, rows + n, [](const Row &x, const Row &y) {
+                return pe_rd32(x.data()) < pe_rd32(y.data());
+            });
+            memcpy(b, rows, n * sizeof(Row));
+        }
     }
     /* the TLS directory's alignment field */
     if (pe_tls_alignment) {

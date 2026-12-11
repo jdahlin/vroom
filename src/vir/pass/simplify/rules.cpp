@@ -1,5 +1,6 @@
 /* The simplifier's rewrite rules: what one instruction becomes, given its operands (ported from
  * the pre-IR's, removed with its simplifier). */
+#include <bit>
 #include <array>
 #include "common/checked-arithmetic.h"
 #include "common/constant-arithmetic.h"
@@ -857,7 +858,8 @@ bool insn_simplify(State *S, uint32_t q, uint32_t *r)
     bool rewritten = false;
     /* a divisor that became a constant 2^k only here */
     if ((in.op == vir::Op::Udiv || in.op == vir::Op::Urem) &&
-        value_integer_constant(S, in.b, &k) && k > 1 && !(k & (k - 1))) {
+        value_integer_constant(S, in.b, &k) && k > 1 &&
+        std::has_single_bit(static_cast<uint64_t>(k))) {
         int64_t count = 0;
         while (k >> (count + 1))
             count++;

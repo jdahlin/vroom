@@ -10,7 +10,7 @@
 /* Operand constraints indexed by the record's byte-sized opcode. */
 enum { X64Tied = 1, X64TiedCommutative };
 // NOLINTNEXTLINE(modernize-avoid-c-arrays): a table indexed by its designators
-static const uint8_t x64_two_address_kind[256] = {
+static constexpr uint8_t x64_two_address_kind[256] = {
     [X64OpAdd] = X64TiedCommutative,
     [X64OpSub] = X64Tied,
     [X64OpAnd] = X64TiedCommutative,
@@ -712,7 +712,7 @@ VPRIV void x64_function_print(CodegenContext *e, common::Tbuf *b, uint32_t s)
     cc::Context *c = e->compile_context;
     X64LoweringContext *X = e->x64_context;
     // NOLINTNEXTLINE(modernize-avoid-c-arrays): a table indexed by its designators
-    static const char *const alu[] = {
+    static constexpr const char *const alu[] = {
         [X64OpAdd] = "add",  [X64OpSub] = "sub",  [X64OpAnd] = "and",
         [X64OpOr] = "or",    [X64OpXor] = "xor",  [X64OpImul] = "imul",
         [X64OpAdc] = "adc",  [X64OpSbb] = "sbb",  [X64OpAddi] = "add",
@@ -1075,15 +1075,15 @@ VPRIV void x64_function_print(CodegenContext *e, common::Tbuf *b, uint32_t s)
             }
             {
                 // NOLINTNEXTLINE(modernize-avoid-c-arrays): a table indexed by its designators
-                static const char *const sx[] = {[1] = "\tmovsbq\t",
-                                                 [2] = "\tmovswq\t",
-                                                 [4] = "\tmovslq\t",
-                                                 [8] = "\tmovq\t"};
+                static constexpr const char *const sx[] = {[1] = "\tmovsbq\t",
+                                                           [2] = "\tmovswq\t",
+                                                           [4] = "\tmovslq\t",
+                                                           [8] = "\tmovq\t"};
                 // NOLINTNEXTLINE(modernize-avoid-c-arrays): a table indexed by its designators
-                static const char *const zx[] = {[1] = "\tmovzbl\t",
-                                                 [2] = "\tmovzwl\t",
-                                                 [4] = "\tmovl\t",
-                                                 [8] = "\tmovq\t"};
+                static constexpr const char *const zx[] = {[1] = "\tmovzbl\t",
+                                                           [2] = "\tmovzwl\t",
+                                                           [4] = "\tmovl\t",
+                                                           [8] = "\tmovq\t"};
 
                 const char *selected_6;
                 if (i->condition) {
@@ -1702,10 +1702,10 @@ VPRIV void x64_function_print(CodegenContext *e, common::Tbuf *b, uint32_t s)
             break;
         case X64OpExt: {
             // NOLINTNEXTLINE(modernize-avoid-c-arrays): a table indexed by its designators
-            static const char *const sx[] = {
+            static constexpr const char *const sx[] = {
                 [1] = "\tmovsbq\t", [2] = "\tmovswq\t", [4] = "\tmovslq\t"};
             // NOLINTNEXTLINE(modernize-avoid-c-arrays): a table indexed by its designators
-            static const char *const zx[] = {
+            static constexpr const char *const zx[] = {
                 [1] = "\tmovzbl\t", [2] = "\tmovzwl\t", [4] = "\tmovl\t"};
 
             const char *selected_25;
@@ -1879,7 +1879,7 @@ VPRIV void x64_function_print(CodegenContext *e, common::Tbuf *b, uint32_t s)
             break;
         case X64OpX87: {
             // NOLINTNEXTLINE(modernize-avoid-c-arrays): a table indexed by its designators
-            static const char *const xn[] = {
+            static constexpr const char *const xn[] = {
                 [X64X87Ldt] = "fldt",
                 [X64X87Stpt] = "fstpt",
                 [X64X87Add] = "faddp\t%st, %st(1)",

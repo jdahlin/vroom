@@ -634,7 +634,7 @@ VPRIV int directive_align_width(as::Context *a, const char *p, const char *e,
     } else {
         if (n <= 0)
             n = 1;
-        if (n & (n - 1))
+        if (!std::has_single_bit(static_cast<uint64_t>(n)))
             return as::error_report(a, "alignment must be a power of 2");
         l2 = static_cast<unsigned>(std::countr_zero(static_cast<uint64_t>(n)));
     }
@@ -720,7 +720,7 @@ VPRIV int directive_comm(as::Context *a, const char *p, const char *e,
             return as::error_report(a, "alignment too large");
         al = static_cast<int64_t>(1) << al;
     }
-    if (al < 0 || (al & (al - 1)))
+    if (al < 0 || std::popcount(static_cast<uint64_t>(al)) > 1)
         return as::error_report(a, "alignment must be a power of 2");
     uint32_t y = as::symbol_intern(a, nm.text, nm.length);
     obj::ElfSym *s = obj::elf_symp(a->object, y);

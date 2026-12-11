@@ -16,6 +16,7 @@
 #ifndef VCC_COMMON_STRING_TABLE_H
 #define VCC_COMMON_STRING_TABLE_H
 
+#include <algorithm>
 #include <stdint.h>
 #include <stdlib.h>
 #include <string.h>
@@ -30,36 +31,21 @@ struct StringRef {
     uint32_t *out; /* where its offset goes */
 };
 
-static inline int string_ref_tail_compare(const void *pa, const void *pb)
+/* whether a sorts before b: by the reversed bytes, descending, so that a
+   suffix comes after the longer string it ends */
+static inline bool string_ref_tail_before(const common::StringRef &a,
+                                          const common::StringRef &b)
 {
-    const auto *a = static_cast<const common::StringRef *>(pa),
-               *b = static_cast<const common::StringRef *>(pb);
-
     for (uint32_t i = 0;; i++) {
-        int ca;
-        if (i < a->n) {
-            ca = static_cast<int>(
-                static_cast<unsigned char>(a->s[a->n - 1 - i]));
-        } else {
-            ca = -1;
-        }
-        int cb;
-        if (i < b->n) {
-            cb = static_cast<int>(
-                static_cast<unsigned char>(b->s[b->n - 1 - i]));
-        } else {
-            cb = -1;
-        }
-
-        if (ca != cb) {
-            if (ca > cb) {
-                return -1;
-            }
-            return 1;
-
-        } /* descending; a suffix after the longer string */
+        int ca = -1, cb = -1;
+        if (i < a.n)
+            ca = static_cast<unsigned char>(a.s[a.n - 1 - i]);
+        if (i < b.n)
+            cb = static_cast<unsigned char>(b.s[b.n - 1 - i]);
+        if (ca != cb)
+            return ca > cb;
         if (ca < 0)
-            return 0;
+            return false;
     }
 }
 
@@ -69,7 +55,7 @@ static inline uint32_t string_table_layout(common::StringRef *v, uint32_t n,
     uint32_t size = start, prevoff = 0, prevn = 0;
     const char *prev = nullptr;
 
-    qsort(v, n, sizeof *v, common::string_ref_tail_compare);
+    std::sort(v, v + n, common::string_ref_tail_before);
     for (const auto &ref : common::vspan(v, n)) {
         if (prev && prevn >= ref.n &&
             !memcmp(prev + prevn - ref.n, ref.s, ref.n)) {

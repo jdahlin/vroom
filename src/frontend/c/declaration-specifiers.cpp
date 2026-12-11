@@ -1,4 +1,5 @@
 /* vcc front end: declaration specifiers, tags and typeof */
+#include <bit>
 #include "common/literal.h"
 #include <ctype.h>
 
@@ -838,7 +839,8 @@ again:
                 uint32_t vn = 0;
 
                 cc::constant_expression_parse(c, &v, &vn);
-                if (v < 0 || (v & (v - 1))) { /* 0: no effect (C11) */
+                if (v < 0 || std::popcount(static_cast<unsigned __int128>(v)) >
+                                 1) { /* 0: no effect (C11) */
                     pp::DiagSpan r = cc::node_range(c, vn);
 
                     int selected;
@@ -850,7 +852,8 @@ again:
                     cc::report(c, "error", aloc, &r, selected, nullptr, 0,
                                "requested alignment is not a power of 2");
                 }
-                if (v < 0 || (v & (v - 1))) {
+                if (v < 0 ||
+                    std::popcount(static_cast<unsigned __int128>(v)) > 1) {
                     a = 0;
                 } else {
                     a = static_cast<uint32_t>(v);

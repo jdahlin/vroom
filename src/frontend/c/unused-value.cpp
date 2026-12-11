@@ -258,7 +258,7 @@ CC_PRIVATE void unused_set_only_check(cc::Context *c, uint32_t e)
 /* -Wunused-value: e's value is dropped (a statement; comma: the left operand of a comma) */
 CC_PRIVATE void unused_value_check(cc::Context *c, uint32_t e, bool comma)
 {
-    static const char *const g[] = {"unused", "all", "most", nullptr};
+    static constexpr const char *const g[] = {"unused", "all", "most", nullptr};
     cc::UnusedValueState w;
     const char *ms = nullptr;
     uint32_t ml = 0;

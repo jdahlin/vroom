@@ -25,7 +25,7 @@ static bool compact_run(vir::Function *f, vir::PassContext *ctx)
     return n != 0;
 }
 
-static const vir::PassInfo passes[] = {
+static constexpr vir::PassInfo passes[] = {
     /* name       run              needs  keeps                              flags */
     {.name = "compact",
      .run = vir::compact_run,

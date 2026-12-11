@@ -12,7 +12,7 @@
 using namespace vbuild;
 
 // The ninja version CMake and Meson check for.
-static const char kNinjaVersion[] = "1.12.1";
+static constexpr char kNinjaVersion[] = "1.12.1";
 
 static void usage()
 {

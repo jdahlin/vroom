@@ -1,5 +1,6 @@
 /* Collecting the undefined symbols the stub object is to define. */
 
+#include <algorithm>
 #include "ld-internal.h"
 #include "common/span.h"
 
@@ -36,8 +37,8 @@ VPRIV void stubs_collect(ld::Context *ctx)
         }
     }
     ld::script_assignments_for_each(ctx, ld::stub_target_mark); /* idempotent */
-    if (names.n) /* (no stubs: names.v is NULL, and qsort's base is nonnull) */
-        qsort(names.v, names.n, sizeof(char *), ld::string_cmp);
+    if (names.n) /* (no stubs: names.v is NULL) */
+        std::sort(names.v, names.v + names.n, ld::string_before);
     ctx->symbols.stub_names = names.v;
     ctx->symbols.stub_count = names.n;
     for (uint32_t i = 0; i < ctx->symbols.stub_count; i++)

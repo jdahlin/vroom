@@ -13,6 +13,7 @@
  * is declared in the global namespace with C language linkage ([dcl.link])
  * under the library's name, which is its symbol.
  */
+#include <bit>
 #include <array>
 #include "../../../cplusplus-internal.h"
 #include "frontend/cplusplus/c-headers.h"
@@ -191,8 +192,8 @@ EntityIndex SemanticAnalysis::declare_builtin(
 
 /* the scalar letters of the C front end's builtin signatures and their
    types */
-static const char signature_letters[] = "vbcChiulLwWzfdDFBHIQENUGxg";
-static const FundamentalType signature_types[] = {
+static constexpr char signature_letters[] = "vbcChiulLwWzfdDFBHIQENUGxg";
+static constexpr FundamentalType signature_types[] = {
     FundamentalType::Void,
     FundamentalType::Bool,
     FundamentalType::Char,
@@ -557,7 +558,7 @@ EntityIndex SemanticAnalysis::library_builtin(uint32_t name)
        expression or conversion that is manifestly constant-evaluated"; no
        library function: the evaluator answers true, lowering false; as
        clang's builtins, noexcept */
-    static const char evaluated[] = "__builtin_is_constant_evaluated";
+    static constexpr char evaluated[] = "__builtin_is_constant_evaluated";
     if (length == sizeof evaluated - 1 && !memcmp(spelling, evaluated, length))
         return declare_builtin(name, name,
                                builtin_scalar(FundamentalType::Bool), {}, false,
@@ -1223,7 +1224,7 @@ AnalysisResult SemanticAnalysis::align_result(SyntaxRef n, EntityIndex called,
                               "ext.clang");
         if (v.integer > (static_cast<unsigned __int128>(1) << (width - 1)))
             return ill_formed(n, "requested alignment is too big", "ext.clang");
-        if (v.integer & (v.integer - 1))
+        if (!std::has_single_bit(v.integer))
             return ill_formed(n, "requested alignment is not a power of 2",
                               "ext.clang");
     }
@@ -1454,7 +1455,7 @@ Constness SemanticAnalysis::evaluate_align(ConstantEvaluation &state, int which,
        operand's type has room for, is not a constant expression */
     if ((fundamental_type_is_signed(tokens.files.behavior, g) &&
          static_cast<__int128>(a) <= 0) ||
-        !a || (a & (a - 1)) ||
+        !std::has_single_bit(a) ||
         a > (static_cast<unsigned __int128>(1) << (width - 1)))
         return Constness::NotConstant;
     if (pointer && x[0].kind == ConstantValue::Kind::Pointer && x[0].literal) {
@@ -1985,7 +1986,7 @@ bool SemanticAnalysis::builtin_addressof_call(SyntaxRef n)
         first_element(n.elements(2)).is(SyntaxKind::InitializerList) ||
         !tokens.files.behavior.has(Extension::GnuLibraryBuiltins))
         return false;
-    static const char spelled[] = "__builtin_addressof";
+    static constexpr char spelled[] = "__builtin_addressof";
     uint32_t name = tokens.identifier(first_element(n.elements()).token());
     if (name != tokens.pp.identifier(spelled, sizeof spelled - 1) + 1)
         return false;
@@ -2104,20 +2105,20 @@ int SemanticAnalysis::vector_builtin_kind(uint32_t name)
 
 int SemanticAnalysis::vector_builtin_kind_of(uint32_t name)
 {
-    static const char shuffle[] = "__builtin_shufflevector";
-    static const char minimum[] = "__builtin_elementwise_min";
-    static const char maximum[] = "__builtin_elementwise_max";
-    static const char add_sat[] = "__builtin_elementwise_add_sat";
-    static const char sub_sat[] = "__builtin_elementwise_sub_sat";
-    static const char store[] = "__builtin_nontemporal_store";
-    static const char load[] = "__builtin_nontemporal_load";
-    static const char abs_[] = "__builtin_elementwise_abs";
-    static const char red_add[] = "__builtin_reduce_add";
-    static const char red_max[] = "__builtin_reduce_max";
-    static const char red_min[] = "__builtin_reduce_min";
-    static const char red_and[] = "__builtin_reduce_and";
-    static const char red_or[] = "__builtin_reduce_or";
-    static const char red_xor[] = "__builtin_reduce_xor";
+    static constexpr char shuffle[] = "__builtin_shufflevector";
+    static constexpr char minimum[] = "__builtin_elementwise_min";
+    static constexpr char maximum[] = "__builtin_elementwise_max";
+    static constexpr char add_sat[] = "__builtin_elementwise_add_sat";
+    static constexpr char sub_sat[] = "__builtin_elementwise_sub_sat";
+    static constexpr char store[] = "__builtin_nontemporal_store";
+    static constexpr char load[] = "__builtin_nontemporal_load";
+    static constexpr char abs_[] = "__builtin_elementwise_abs";
+    static constexpr char red_add[] = "__builtin_reduce_add";
+    static constexpr char red_max[] = "__builtin_reduce_max";
+    static constexpr char red_min[] = "__builtin_reduce_min";
+    static constexpr char red_and[] = "__builtin_reduce_and";
+    static constexpr char red_or[] = "__builtin_reduce_or";
+    static constexpr char red_xor[] = "__builtin_reduce_xor";
     if (name == tokens.pp.identifier(shuffle, sizeof shuffle - 1) + 1)
         return 1;
     if (name == tokens.pp.identifier(minimum, sizeof minimum - 1) + 1)
@@ -2152,7 +2153,7 @@ int SemanticAnalysis::vector_builtin_kind_of(uint32_t name)
         if (name == tokens.pp.identifier(s, strlen(s)) + 1)
             return 15 + i;
     }
-    static const char any[] = "__builtin_nondeterministic_value";
+    static constexpr char any[] = "__builtin_nondeterministic_value";
     if (name == tokens.pp.identifier(any, sizeof any - 1) + 1)
         return 26;
     return 0;
@@ -2382,7 +2383,7 @@ AnalysisResult SemanticAnalysis::builtin_shufflevector(SyntaxRef n,
         indices.append(e.node);
     }
     uint64_t lanes = indices.size();
-    if ((lanes & (lanes - 1)) || lanes * size_of_type(vector.operand) > 64)
+    if (std::popcount(lanes) > 1 || lanes * size_of_type(vector.operand) > 64)
         return not_supported_because(n, "ext.gnu",
                                      "__builtin_shufflevector result of "
                                      "non-power-of-two lanes or over 64 bytes");

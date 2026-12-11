@@ -13,6 +13,7 @@
  * One mutex: the store is touched only by jobs that have diagnostics (the
  * records) and by dedup lookups, both rare next to a compile.
  */
+#include <algorithm>
 #include <array>
 #include "common/attributes.h"
 #include "common/literal.h"
@@ -370,22 +371,15 @@ static void diagnostics_key_count_add(vccd::DiagnosticsKeyCount **v,
         VCC_LITERAL(vccd::DiagnosticsKeyCount, k, {!err, (unsigned int)(err)});
 }
 
-static int diagnostics_key_compare(const void *a, const void *b)
+/* whether x sorts before y: most diagnostics first, then by key */
+static bool diagnostics_key_before(const vccd::DiagnosticsKeyCount &x,
+                                   const vccd::DiagnosticsKeyCount &y)
 {
-    const auto *x = static_cast<const vccd::DiagnosticsKeyCount *>(a),
-               *y = static_cast<const vccd::DiagnosticsKeyCount *>(b);
-    unsigned tx = x->counts[0] + x->counts[1], ty = y->counts[0] + y->counts[1];
+    unsigned tx = x.counts[0] + x.counts[1], ty = y.counts[0] + y.counts[1];
 
-    if (tx != ty) {
-        return (tx < ty) - (tx > ty);
-    }
-    return strcmp(x->key, y->key);
-}
-
-static int diagnostics_unit_compare(const void *a, const void *b)
-{
-    return strcmp((*static_cast<vccd::DiagnosticsUnit *const *>(a))->unit_path,
-                  (*static_cast<vccd::DiagnosticsUnit *const *>(b))->unit_path);
+    if (tx != ty)
+        return tx > ty;
+    return strcmp(x.key, y.key) < 0;
 }
 
 static bool diagnostics_write(int fd, const char *s, size_t n)
@@ -407,7 +401,7 @@ static void diagnostics_table_print(int fd, const char *title,
 
     if (!n)
         return;
-    qsort(v, n, sizeof(*v), vccd::diagnostics_key_compare);
+    std::sort(v, v + n, vccd::diagnostics_key_before);
     dprintf(fd, "%s:\n", title);
     for (const auto &count : common::vspan(v, n)) {
         const char *selected;
@@ -458,7 +452,11 @@ int diagnostics_query(const char *what, int fd, int errfd)
             all[n++] = t;
         }
     if (n)
-        qsort(all, n, sizeof(*all), vccd::diagnostics_unit_compare);
+        std::sort(
+            all, all + n,
+            [](const vccd::DiagnosticsUnit *x, const vccd::DiagnosticsUnit *y) {
+                return strcmp(x->unit_path, y->unit_path) < 0;
+            });
     if (json) {
         for (auto *entry : common::vspan(all, n))
             vccd::diagnostics_write(fd, entry->json, entry->json_length);

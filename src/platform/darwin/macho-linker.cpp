@@ -23,6 +23,7 @@
  * loads of symbols defined in the link are relaxed to ADRP+ADD, as ld64
  * does, so local data needs no rebase.
  */
+#include <algorithm>
 #include <array>
 #include "common/literal.h"
 #include "ld/ld.h"
@@ -945,33 +946,14 @@ static void macho_buffer_pad(MachoContext *ctx, MachoBuffer *b, size_t a)
         macho_buffer_append(ctx, b, z.data(), 1);
 }
 
-static int macho_fixup_cmp(const void *a, const void *b)
-{
-    uint64_t x = (static_cast<const MachoFixup *>(a))->address,
-             y = (static_cast<const MachoFixup *>(b))->address;
-    return (x > y) - (x < y);
-}
-struct MachoNamedGlobal {
-    const char *name;
-    uint32_t id;
-};
-static int macho_named_global_cmp(const void *a, const void *b)
-{
-    return strcmp((static_cast<const MachoNamedGlobal *>(a))->name,
-                  (static_cast<const MachoNamedGlobal *>(b))->name);
-}
-/* the global ids in ids[0..n) in the order of their names (unique, so any sort gives one order) */
+/* the global ids in ids[0..n) in the order of their names (unique, so any
+   sort gives one order) */
 static void macho_global_ids_sort_by_name(MachoContext *ctx, uint32_t *ids,
                                           uint32_t n)
 {
-    auto *v = static_cast<MachoNamedGlobal *>(
-        macho_alloc(ctx, static_cast<size_t>(n) * sizeof(MachoNamedGlobal)));
-    for (uint32_t i = 0; i < n; i++)
-        v[i] = VCC_LITERAL(MachoNamedGlobal, ctx->globals[ids[i]].name, ids[i]);
-    qsort(v, n, sizeof *v, macho_named_global_cmp);
-    for (uint32_t i = 0; i < n; i++)
-        ids[i] = v[i].id;
-    free(v);
+    std::sort(ids, ids + n, [ctx](uint32_t x, uint32_t y) {
+        return strcmp(ctx->globals[x].name, ctx->globals[y].name) < 0;
+    });
 }
 
 struct MachoOutputSymbol {
@@ -1410,7 +1392,10 @@ int macho_link(int argc, char **argv, int dirfd, FILE *err)
         else
             macho_fixup_add(ctx, at, ctx->globals[g].address);
     }
-    qsort(ctx->fixups, ctx->fixup_count, sizeof(MachoFixup), macho_fixup_cmp);
+    std::sort(ctx->fixups, ctx->fixups + ctx->fixup_count,
+              [](const MachoFixup &x, const MachoFixup &y) {
+                  return x.address < y.address;
+              });
     for (uint32_t k = 0; k < ctx->fixup_count; k++) {
         if (ctx->fixups[k].address & 7)
             macho_error_report(
@@ -1512,7 +1497,7 @@ int macho_link(int argc, char **argv, int dirfd, FILE *err)
     /* exports trie: __mh_execute_header at offset 0 */
     uint64_t ex_off = le.length;
     {
-        static const char nm[] = "__mh_execute_header";
+        static constexpr char nm[] = "__mh_execute_header";
         std::array<uint8_t, 2 + sizeof nm + 1> root;
         root[0] = 0;
         root[1] = 1;

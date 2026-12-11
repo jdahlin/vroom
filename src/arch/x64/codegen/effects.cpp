@@ -27,7 +27,7 @@
 #define X_DESC(regs_, flags_) {.registers = (regs_), .flags = (flags_)}
 
 // NOLINTNEXTLINE(modernize-avoid-c-arrays): a table indexed by its designators
-static const RecordOpDescriptor x64_op_descriptors[X64OpCount] = {
+static constexpr RecordOpDescriptor x64_op_descriptors[X64OpCount] = {
     [X64OpCmov] = X_DESC(X_D | X_U | X_V, X_P | X_R),
     [X64OpCmpm] = X_DESC(X_U | X_V | RecordOperandUses3,
                          RecordEffectLoad | RecordEffectTrap | X_W),
@@ -350,7 +350,7 @@ VPRIV RecordEffects x64_record_effects(const CodegenContext *e, const Record *i)
 VPRIV const uint8_t *x64_flow_table()
 {
     // NOLINTNEXTLINE(modernize-avoid-c-arrays): a table indexed by its designators
-    static const uint8_t flow[X64OpCount] = {
+    static constexpr uint8_t flow[X64OpCount] = {
         [X64OpFld] = RecordFlowNext,         [X64OpLabel] = RecordFlowEntry,
         [X64OpMov] = RecordFlowNext,         [X64OpCmov] = RecordFlowNext,
         [X64OpTestm] = RecordFlowNext,       [X64OpMovi] = RecordFlowNext,

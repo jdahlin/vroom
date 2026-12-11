@@ -317,7 +317,10 @@ std::vector<PrefixGroup> plan_prefixes(const std::vector<PrefixCompile> &all)
                     double(h.second.second) / double(h.second.first), h.first);
         if (order.empty())
             continue;
-        std::sort(order.begin(), order.end());
+        std::sort(
+            order.begin(), order.end(),
+            [](const std::pair<double, std::string> &x,
+               const std::pair<double, std::string> &y) { return x < y; });
         for (const auto &o : order)
             g.headers.push_back(o.second);
         std::string words;
