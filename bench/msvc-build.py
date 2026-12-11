@@ -64,7 +64,11 @@ def main():
     if bad or a.pat:
         sys.exit(1)
     out = os.path.join(ROOT, "build", "msvc", "vpp.exe")
-    r = subprocess.run([env["CL_EXE"].replace("cl.exe", "link.exe"), "/nologo", "/OUT:" + out, "/STACK:8388608", *objs,
+    rsp = os.path.join(ROOT, "build", "msvc", "link.rsp")
+    with open(rsp, "w") as f:
+        f.write("\n".join(['"%s"' % o for o in objs]))
+    r = subprocess.run([env["CL_EXE"].replace("cl.exe", "link.exe"), "/nologo", "/OUT:" + out, "/STACK:8388608",
+                        "/FORCE:MULTIPLE" if False else "/INCREMENTAL:NO", "@" + rsp,
                         "kernel32.lib", "user32.lib", "psapi.lib", "ws2_32.lib"],
                        cwd=ROOT, env=env, capture_output=True, text=True, errors="replace")
     print("\n".join(r.stdout.splitlines()[:60]))
