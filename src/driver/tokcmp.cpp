@@ -141,10 +141,10 @@ static int tokens_hash_cache_read(const char *refpath, const port::FileStat *st,
     ptrdiff_t r;
 
     snprintf(path, sizeof(path), "%s.th", refpath);
-    common::AutoFd fd = port::file_open_read(path);
+    port::File fd = port::file_open_read(path);
     if (fd < 0)
         return 0;
-    r = port::file_read_bytes(fd, b, sizeof(b) - 1);
+    r = fd.read(b, sizeof(b) - 1);
     fd.close();
     if (r <= 0)
         return 0;
@@ -183,14 +183,14 @@ static void tokens_hash_cache_write(const char *refpath,
 int tokens_compare(const char *ours, size_t on, const char *refpath)
 {
     common::intern_init();
-    common::AutoFd fd = port::file_open_read(refpath);
+    port::File fd = port::file_open_read(refpath);
     port::FileStat st;
     lex::File A, B;
     static thread_local char *ba, *bb;
     uint64_t rh = 0;
     int r, cached;
 
-    if (fd < 0 || port::file_stat(fd, &st)) {
+    if (fd < 0 || fd.stat(&st)) {
         perror(refpath);
         return 2;
     }

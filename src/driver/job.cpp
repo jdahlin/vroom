@@ -85,10 +85,10 @@ static void source_assemble(driver::Job *job, const driver::Environment *env)
     }
     snprintf(path.data(), sizeof(path), "%s%s%s", selected, selected_2,
              job->main_file);
-    common::AutoFd fd = port::file_open_read(path.data());
+    port::File fd = port::file_open_read(path.data());
     port::FileStat st;
 
-    if (fd < 0 || port::file_stat(fd, &st)) {
+    if (fd < 0 || fd.stat(&st)) {
         dprintf(job->errfd, "vcc: error: no such file or directory: '%s'\n",
                 job->main_file);
         job->status = 1;
@@ -99,7 +99,7 @@ static void source_assemble(driver::Job *job, const driver::Environment *env)
         static_cast<char *>(calloc(1, static_cast<size_t>(st.st_size) + 64));
     ptrdiff_t got;
     if (t) {
-        got = port::file_read_bytes(fd, t, static_cast<size_t>(st.st_size));
+        got = fd.read(t, static_cast<size_t>(st.st_size));
     } else {
         got = -1;
     }

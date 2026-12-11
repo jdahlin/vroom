@@ -5,7 +5,7 @@
  *
  *   common::AutoFree p = malloc_typed;   free(p) at the end of the block
  *   common::AutoFree<bool> seen = nullptr;  (the type when there is no pointer to deduce it from)
- *   common::AutoFd fd = open(...);       close(fd) unless fd < 0; fd.close() now
+ *   (port::File, in port/fd.h, closes a descriptor; port::MappedFile, in port/file.h, unmaps)
  *   port::MappedFile m;                  unmapped at the end (port/file.h)
  *   common::Lock g{mu};                  unlocked at the end; g.unlock() drops it early
  *   common::ScopeExit done{[&] { ... }}; runs the lambda at the end
@@ -78,45 +78,6 @@ template <class T> class AutoFree
     T *p_;
 };
 template <class T> AutoFree(T *) -> AutoFree<T>;
-
-class AutoFd
-{
-  public:
-    AutoFd(int fd) : fd_(fd)
-    {
-    }
-    AutoFd(const AutoFd &) = delete;
-    AutoFd &operator=(const AutoFd &) = delete;
-    ~AutoFd()
-    {
-        close();
-    }
-    AutoFd &operator=(int fd)
-    {
-        fd_ = fd;
-        return *this;
-    }
-    operator int() const
-    {
-        return fd_;
-    }
-    /* close now, early: the destructor then finds -1 */
-    void close()
-    {
-        if (fd_ >= 0)
-            port::file_close(fd_);
-        fd_ = -1;
-    }
-    int release()
-    {
-        int fd = fd_;
-        fd_ = -1;
-        return fd;
-    }
-
-  private:
-    int fd_;
-};
 
 class Lock
 {

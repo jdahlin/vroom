@@ -1660,7 +1660,7 @@ static int regular_archive_operate(utils::Request *q,
             std::array<char, 8192> path;
 
             snprintf(path.data(), sizeof path, "%s/%s", q->cwd, name);
-            common::AutoFd fd = port::file_create(path.data(), 0644);
+            port::File fd = port::file_create(path.data(), 0644);
 
             if (fd < 0 || !utils::fd_write_all(fd, member.data, member.size)) {
                 utils::error_report(q, "ar: error: %s: %s\n", name,

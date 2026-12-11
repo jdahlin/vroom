@@ -92,5 +92,117 @@ inline int file_append(const char *path, int mode = 0666)
         path, OPEN_WRITE | OPEN_CREATE | OPEN_APPEND | OPEN_CLOEXEC, mode);
 }
 
+/*
+ * File: an open descriptor that closes itself.  Move-only; it converts to the
+ * raw descriptor where an interface still takes an int, and release() hands
+ * the descriptor on (to a child process, a mapping that outlives it, a
+ * socket).  The factories are the intent-named openers above; an open that
+ * failed is false and has errno set.
+ *
+ *   port::File f = port::File::open_read(path);
+ *   if (!f) return error;
+ *   f.read(buf, n); f.stat(&st); f.close();   // or let the destructor
+ */
+class File
+{
+  public:
+    File() = default;
+    File(int fd)
+        : fd_(fd) // NOLINT(google-explicit-constructor): an int from the host layer
+    {
+    }
+    File(const File &) = delete;
+    File &operator=(const File &) = delete;
+    File(File &&other) noexcept : fd_(other.release())
+    {
+    }
+    File &operator=(File &&other) noexcept
+    {
+        if (this != &other) {
+            close();
+            fd_ = other.release();
+        }
+        return *this;
+    }
+    File &operator=(int fd)
+    {
+        close();
+        fd_ = fd;
+        return *this;
+    }
+    ~File()
+    {
+        close();
+    }
+
+    static File open_read(const char *path)
+    {
+        return {file_open_read(path)};
+    }
+    static File open_read_at(Dir dir, const char *path)
+    {
+        return {file_open_read_at(dir, path)};
+    }
+    static File create(const char *path, int mode = 0666)
+    {
+        return {file_create(path, mode)};
+    }
+    static File create_at(Dir dir, const char *path, int mode = 0666)
+    {
+        return {file_create_at(dir, path, mode)};
+    }
+
+    explicit operator bool() const
+    {
+        return fd_ >= 0;
+    }
+    operator int()
+        const // NOLINT(google-explicit-constructor): the raw descriptor, for interfaces that take an int
+    {
+        return fd_;
+    }
+    int get() const
+    {
+        return fd_;
+    }
+    int release()
+    {
+        int fd = fd_;
+        fd_ = -1;
+        return fd;
+    }
+    /* close now: the destructor then finds nothing */
+    void close()
+    {
+        if (fd_ >= 0)
+            file_close(fd_);
+        fd_ = -1;
+    }
+
+    intptr_t read(void *p, size_t n) const
+    {
+        return file_read_bytes(fd_, p, n);
+    }
+    intptr_t write(const void *p, size_t n) const
+    {
+        return file_write_bytes(fd_, p, n);
+    }
+    int64_t seek(int64_t offset, int whence) const
+    {
+        return file_seek(fd_, offset, whence);
+    }
+    int truncate(int64_t size) const
+    {
+        return file_truncate(fd_, size);
+    }
+    int stat(FileStat *out) const
+    {
+        return file_stat(fd_, out);
+    }
+
+  private:
+    int fd_ = -1;
+};
+
 } // namespace port
 #endif
