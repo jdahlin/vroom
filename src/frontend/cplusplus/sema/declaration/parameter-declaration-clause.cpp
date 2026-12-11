@@ -368,6 +368,12 @@ AnalysisResult SemanticAnalysis::function(SyntaxRef parameters,
                         added |= cv_const;
                     else if (k == StandardKeyword::Volatile)
                         added |= cv_volatile;
+                    /* [ext:gnu_restrict] __restrict: the member function's
+                       this is a restrict pointer (part of its type) */
+                    else if (q.is_token() && syntax_parser.extension_keyword_of(
+                                                 tokens[q.token()]) ==
+                                                 ExtensionKeyword::Restrict)
+                        added |= cv_restrict;
                     else
                         all = false;
                 }
@@ -389,6 +395,13 @@ AnalysisResult SemanticAnalysis::function(SyntaxRef parameters,
             if (kw == StandardKeyword::Volatile &&
                 !qualified->has(cv_volatile)) {
                 *qualified |= cv_volatile;
+                continue;
+            }
+            if (c.is_token() &&
+                syntax_parser.extension_keyword_of(tokens[c.token()]) ==
+                    ExtensionKeyword::Restrict &&
+                !qualified->has(cv_restrict)) {
+                *qualified |= cv_restrict;
                 continue;
             }
             /* [dcl.fct]/1 ref-qualifier: a member function's own is kept

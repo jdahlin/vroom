@@ -2315,6 +2315,14 @@ AnalysisResult SemanticAnalysis::call(SyntaxRef n, ExpressionMeaning &m)
            conversion functions (no surrogate call functions), calling it is
            ill-formed in a substitution context */
         if (!surrogate_converted) {
+            /* (several conversions to functions: their surrogate call
+               functions are candidates together, which is not analysed) */
+            if (!surrogate.unqualified() &&
+                converts_to_callable(type_table[f.type.unqualified()].entity))
+                return not_supported_because(
+                    n, "over.call.object",
+                    "a call of an object of a class with several surrogate "
+                    "call functions");
             if (substituting &&
                 !converts_to_callable(type_table[f.type.unqualified()].entity))
                 return ill_formed(n,

@@ -115,7 +115,17 @@ AnalysisResult SemanticAnalysis::function_this(TokenIndex t,
     m.node = expression_node(SemanticNode::Kind::Entity, m, t, e.index());
     AnalysisResult r = operand_value(current_declaration, m);
     m.evaluation = Constness::NotConstant;
+    keep_restrict_this(entity_table[e].type, m);
     return r;
+}
+
+/* [ext:gnu_restrict] this of a __restrict member function is X *__restrict
+   as a prvalue too, as clang has it */
+void SemanticAnalysis::keep_restrict_this(QualifiedType variable,
+                                          ExpressionMeaning &m)
+{
+    if (variable.cv().has(cv_restrict))
+        m.type = QualifiedType::make(m.type.unqualified(), cv_restrict);
 }
 
 /* [expr.unary.op]/1: "The unary * operator performs indirection: the

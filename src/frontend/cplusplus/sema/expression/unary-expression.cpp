@@ -951,13 +951,13 @@ AnalysisResult SemanticAnalysis::member_pointer_constant(TokenIndex t,
                                    "dcl.mptr");
     /* [dcl.fct]/1: the function type of a member function with a
        cv-qualifier-seq or ref-qualifier has them (the entity keeps them
-       as member_cv and member_ref) */
+       as member_cv and member_ref), [ext:gnu_restrict]'s __restrict too */
     QualifiedType pointee = x.type;
     if (x.kind == Entity::Kind::Function &&
         (x.member_cv || x.member_ref != RefQualifier::None)) {
         pointee = QualifiedType::make(
-            type_table.function_qualified(x.type.unqualified(),
-                                          object_cv(x.member_cv), x.member_ref),
+            type_table.function_qualified(x.type.unqualified(), x.member_cv,
+                                          x.member_ref),
             cv_none);
     }
     m = ExpressionMeaning();
