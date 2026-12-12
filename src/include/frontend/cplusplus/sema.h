@@ -10780,6 +10780,12 @@ class SemanticAnalysis
         UnitLocalQuery &operator=(const UnitLocalQuery &) = delete;
     };
     bool argument_unit_local(const TemplateArgument &a) const;
+    /* [basic.link]/8 (C++14): whether e has no linkage: a block-scope
+       entity, a member of a local class, or a specialization with a local
+       type among its arguments ([impl.clang] the weakest linkage of its
+       arguments); type_names_local_class: whether t is made of one */
+    bool entity_without_linkage(EntityIndex e) const;
+    bool type_names_local_class(QualifiedType t) const;
     bool type_without_external_linkage(QualifiedType t, bool visible = false,
                                        bool arguments = false) const;
     /* class specialization c's partial specialization's template-id, in its

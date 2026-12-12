@@ -1357,17 +1357,8 @@ AnalysisResult SemanticAnalysis::template_argument_for(
                 "a parameter typed by a type parameter with no argument yet");
         to = QualifiedType::make(before[typed_by].type.unqualified(), cv_none);
         /* [temp.param]/10: a parameter of type "array of T" or of
-           function type T is adjusted to "pointer to T" (before C++17 its
-           argument needs linkage, [temp.arg.nontype]/1, not checked) */
-        bool adjusted =
-            type_table[to.unqualified()].kind == Type::Kind::Function ||
-            type_table[to.unqualified()].kind == Type::Kind::Array;
-        if (adjusted &&
-            tokens.files.behavior.edition < StandardEdition::Cplusplus17)
-            return not_supported_because(
-                at, "temp.arg.nontype",
-                "a parameter of function or array type typed by a type "
-                "parameter, before C++17");
+           function type T is adjusted to "pointer to T" (its argument's
+           linkage before C++17 is checked as a pointer parameter's) */
         if (type_table[to.unqualified()].kind == Type::Kind::Function)
             to = QualifiedType::make(type_table.pointer_to(to), cv_none);
         else if (type_table[to.unqualified()].kind == Type::Kind::Array)
@@ -2219,6 +2210,15 @@ AnalysisResult SemanticAnalysis::address_argument(SyntaxRef at,
                                      "an address argument not a plain "
                                      "namespace-scope or static member "
                                      "object or function");
+    /* [temp.arg.nontype]/1 (C++14): the object or function an address
+       argument names has linkage, which C++17 dropped (a deduction failure
+       in a substitution) */
+    if (tokens.files.behavior.edition < StandardEdition::Cplusplus17 &&
+        entity_without_linkage(e))
+        return ill_formed(at,
+                          "a non-type template argument refers to an object "
+                          "or function with linkage",
+                          "temp.arg.nontype");
     /* [expr.const]/10: a converted constant expression allows
        qualification and function pointer conversions, and a reference
        binding directly: the type referred to is reference-compatible
@@ -2838,6 +2838,60 @@ AnalysisResult SemanticAnalysis::default_template_arguments(
         arguments[i] = a;
     }
     return AnalysisResult::WellFormed;
+}
+
+bool SemanticAnalysis::type_names_local_class(QualifiedType t) const
+{
+    const struct Type &record = type_table[t.unqualified()];
+    switch (record.kind) {
+    case Type::Kind::ClassType:
+    case Type::Kind::Enumeration:
+        return entity_table[record.entity].kind != Entity::Kind::None &&
+               entity_without_linkage(record.entity);
+    case Type::Kind::Pointer:
+    case Type::Kind::Array:
+    case Type::Kind::LvalueReference:
+    case Type::Kind::RvalueReference:
+        return type_names_local_class(record.operand);
+    case Type::Kind::Function: {
+        CheckedSpan<const QualifiedType> parameters =
+            type_table.parameters(t.unqualified());
+        for (uint32_t i = 0; i < record.parameter_count; i++)
+            if (type_names_local_class(parameters[i]))
+                return true;
+        return type_names_local_class(record.operand);
+    }
+    case Type::Kind::PointerToMember:
+        return type_names_local_class(entity_table[record.entity].type) ||
+               type_names_local_class(record.operand);
+    default:
+        return false;
+    }
+}
+
+bool SemanticAnalysis::entity_without_linkage(EntityIndex e) const
+{
+    if (is_local_class(e))
+        return true;
+    if (!entity_table[e].instantiation)
+        return false;
+    for (uint32_t i = 0; i < specialization_argument_count(e); i++) {
+        const TemplateArgument &a = specialization_template_argument(e, i);
+        uint32_t elements = 1;
+        if (a.kind == TemplateArgument::KindT::Pack)
+            elements = a.count;
+        for (uint32_t k = 0; k < elements; k++) {
+            uint32_t element = 0;
+            if (a.kind == TemplateArgument::KindT::Pack)
+                element = k + 1;
+            const TemplateArgument &x =
+                specialization_template_argument(e, i, element);
+            if (x.kind == TemplateArgument::KindT::Type &&
+                type_names_local_class(x.type))
+                return true;
+        }
+    }
+    return false;
 }
 
 } // namespace cplusplus
