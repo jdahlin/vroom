@@ -210,6 +210,18 @@ class ClassLayout
     }
     /* [abi:class-types] II: the empty subobjects allocated so far */
     OwnedArray<EmptySubobject> empty_subobjects;
+    /* III: the indirect primary bases allocated with the virtual base
+       base() places now, at their offsets in it ([impl.clang] whose empty
+       subobjects count as the base's: BaseSubobjectInfo's
+       PrimaryVirtualBaseInfo) */
+    OwnedArray<EmptySubobject> placed_with_base;
+    bool conflicts_with_placed(EntityIndex of, uint64_t at)
+    {
+        bool found = conflicts(of, at, false);
+        for (const EmptySubobject &k : placed_with_base)
+            found = found || conflicts(k.of, at + k.offset, false);
+        return found;
+    }
     /* set when a component has more empty subobjects than are recorded */
     bool too_many = false;
 
@@ -447,14 +459,16 @@ const char *ClassLayout::base(Entity &b)
     uint64_t at = 0;
     if (!empty)
         at = align_up(data_size(), base_alignment);
-    if (conflicts(of, at, false)) {
+    if (conflicts_with_placed(of, at)) {
         if (empty)
             at = align_up(data_size(), base_alignment);
-        while (conflicts(of, at, false))
+        while (conflicts_with_placed(of, at))
             at += base_alignment;
     }
     table.set(b, &EntityDetails::offset, at);
     record(of, at, false);
+    for (const EmptySubobject &k : placed_with_base)
+        record(k.of, at + k.offset, false);
     if (empty) {
         raise_size(at + d.object_size());
     } else {
@@ -831,7 +845,28 @@ const char *ClassLayout::virtual_base_allocation()
         }
         if (claimed)
             continue;
+        /* the indirect primary bases placed with it, at their offsets */
+        placed_with_base.clear();
+        work.clear();
+        work.append(v);
+        OwnedArray<uint64_t> work_offsets;
+        work_offsets.append(0);
+        while (!work.empty()) {
+            EntityIndex a = work.back();
+            uint64_t base_offset = work_offsets.back();
+            work.resize(work.size() - 1);
+            work_offsets.resize(work_offsets.size() - 1);
+            for (const PrimaryClaim &k : claims)
+                if (k.anchor == a) {
+                    placed_with_base.append(
+                        EmptySubobject{.of = k.virtual_class,
+                                       .offset = base_offset + k.offset});
+                    work.append(k.virtual_class);
+                    work_offsets.append(base_offset + k.offset);
+                }
+        }
         const char *rule = base(b);
+        placed_with_base.clear();
         if (rule[0])
             return rule;
         place_with(v);

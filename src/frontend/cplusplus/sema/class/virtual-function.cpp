@@ -566,12 +566,8 @@ AnalysisResult SemanticAnalysis::dynamic_class_record(EntityIndex c,
         for (EntityIndex v : virtual_order)
             if (!primary && entity_table[v].details().dynamic &&
                 entity_table[v].details().nv_size == pointer_size()) {
-                /* its secondary tables are not followed */
-                if (dynamic_of(v)->group_count != 1)
-                    return not_supported_because(
-                        n, "class.mi",
-                        "a primary virtual base with more than one virtual "
-                        "table group");
+                /* (its other groups are in its own virtual bases, nearly
+                   empty as it is: placed with c's virtual bases below) */
                 primary = virtual_base_of(c, v);
                 primary_virtual = true;
             }
