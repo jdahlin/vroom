@@ -953,8 +953,9 @@ AnalysisResult SemanticAnalysis::dynamic_class_record(EntityIndex c,
            delete this appearing in a non-virtual destructor of the
            destructor's class": the deleting destructor's
            ([abi:mangling-special-ctor-dtor] D0) */
-        bool dtor_defined = entity_table[destructor].defined ||
-                            entity_table[destructor].implicit;
+        /* (a declared destructor's definition determines it again,
+           function_definition) */
+        bool dtor_defined = entity_table[destructor].implicit;
         size_t unsupported_before = unsupported.size();
         AnalysisResult dr = AnalysisResult::WellFormed;
         {
@@ -983,7 +984,7 @@ AnalysisResult SemanticAnalysis::dynamic_class_record(EntityIndex c,
             d.deallocation = {};
             d.deallocation_sized = false;
         }
-        if (d.deallocation &&
+        if (d.deallocation && dtor_defined &&
             (entity_table[d.deallocation].access != Access::Public ||
              entity_table[d.deallocation].deleted))
             /* [class.dtor]/6: the destructor is deleted when the lookup
