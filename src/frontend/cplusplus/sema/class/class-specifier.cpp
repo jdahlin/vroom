@@ -3896,9 +3896,15 @@ AnalysisResult SemanticAnalysis::member_declarator(
                                        "a placeholder type is not allowed in "
                                        "a non-static data member",
                                        "dcl.spec.auto");
+        /* [dcl.spec.auto]/4 with [dcl.type.auto.deduct]: the type is
+           deduced from the initializer, and a declaration without one has
+           nothing to deduce it from (clang: "declaration of variable 'a'
+           with deduced type 'const auto' requires an initializer") */
         if (!initialized)
-            return not_supported_because(declaration, "dcl.spec.auto",
-                                         "in a static data member");
+            return ill_formed_at_token(m.id,
+                                       "a static data member whose type has "
+                                       "a placeholder needs an initializer",
+                                       "dcl.spec.auto");
     }
     /* [dcl.fct.spec]/2: "The virtual specifier shall be used only in the
        initial declaration of a non-static class member function" */
