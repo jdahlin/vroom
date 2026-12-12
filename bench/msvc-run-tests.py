@@ -105,7 +105,7 @@ def main():
     for l in lines:
         words = l.split()
         name = words[1]
-        if name in known and ' '.join(words[2:]) == known[name][1]:
+        if name in known and not l.startswith('PASS') and ' '.join(words[2:]) == known[name][1]:
             known_count[known[name][0]] += 1
             continue
         if name in known and l.startswith('PASS'):
