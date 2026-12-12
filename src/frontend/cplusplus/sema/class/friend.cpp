@@ -1557,6 +1557,18 @@ AnalysisResult SemanticAnalysis::qualified_friend_function(
         befriend(c, prior);
         return AnalysisResult::WellFormed;
     }
+    /* [impl.clang] a function the namespace has only by a
+       using-declaration (the qualified name's lookup finds its target,
+       [namespace.udecl]/1): clang does not befriend it, "cannot befriend
+       target of using declaration" (cwg386; [dcl.meaning]/2.2 would) */
+    if (entity_table[prior].kind == Entity::Kind::Function &&
+        found.found_in == scope && in != scope &&
+        entity_table.bound_by_using(scope, name) &&
+        !entity_table[prior].c_language_linkage)
+        return ill_formed_at_token(m.id,
+                                   "a friend declaration names the target of "
+                                   "a using-declaration",
+                                   "namespace.udecl");
     if (entity_table[prior].kind != Entity::Kind::Function ||
         entity_table.find(found.found_in, name) != prior ||
         found.found_in != in)
