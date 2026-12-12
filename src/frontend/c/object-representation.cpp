@@ -471,7 +471,8 @@ static bool bit_cast_encode(cc::Context *c, cc::AstQualifiedType t,
         uint64_t bits;
         memcpy(&bits, &cv.f, 8);
         *v = bits;
-    } else if (CC_X86_64(c) && AST_TYPE_KIND(c, t) == cc::AstTypeLongDouble) {
+    } else if (CC_X86_64(c) && !c->o->microsoft_abi &&
+               AST_TYPE_KIND(c, t) == cc::AstTypeLongDouble) {
         std::array<uint8_t, 10> b;
         common::softfloat_to_x87(q, b.data());
         *v = 0;
@@ -773,7 +774,8 @@ static bool bit_cast_decode(cc::Context *c, cc::AstQualifiedType t, U128 raw,
     unsigned bits = static_cast<unsigned>(cc::type_size(c, t) * 8),
              valid =
                  cc::type_is_integer(c, t) ? cc::type_integer_bits(c, t) : bits;
-    if (CC_X86_64(c) && AST_TYPE_KIND(c, t) == cc::AstTypeLongDouble)
+    if (CC_X86_64(c) && !c->o->microsoft_abi &&
+        AST_TYPE_KIND(c, t) == cc::AstTypeLongDouble)
         valid = 80;
     memset(v, 0, sizeof(*v));
     v->ice = true;
@@ -868,7 +870,8 @@ static bool bit_cast_value_read(cc::BitCastState *state, cc::Context *c,
         return false;
     if (AST_TYPE_KIND(c, t) == cc::AstTypeBool)
         valid = 8;
-    if (CC_X86_64(c) && AST_TYPE_KIND(c, t) == cc::AstTypeLongDouble)
+    if (CC_X86_64(c) && !c->o->microsoft_abi &&
+        AST_TYPE_KIND(c, t) == cc::AstTypeLongDouble)
         valid = 80;
     U128 raw, known;
     if (!cc::bit_cast_read(state, c, n, t, 0, bits, &raw, &known, 0) ||
@@ -932,7 +935,7 @@ static bool bit_cast_check(cc::BitCastState *state, cc::Context *c, uint32_t n,
     unsigned bits = static_cast<unsigned>(cc::type_size(c, t)) * 8;
     if (cc::type_is_integer(c, t) && AST_TYPE_KIND(c, t) != cc::AstTypeBool)
         bits = cc::type_integer_bits(c, t);
-    if (CC_X86_64(c) && k == cc::AstTypeLongDouble)
+    if (CC_X86_64(c) && !c->o->microsoft_abi && k == cc::AstTypeLongDouble)
         bits = 80;
     U128 v, known;
     if (bits > 128 || !cc::bit_cast_read(state, c, n, AST_NODE(n)->ty, off,
@@ -941,7 +944,7 @@ static bool bit_cast_check(cc::BitCastState *state, cc::Context *c, uint32_t n,
     if (known != cc::bit_cast_mask(bits))
         return carry && (k == cc::AstTypeUnsignedChar ||
                          (k == cc::AstTypeChar && !cc::type_is_signed(c, t)));
-    if (CC_X86_64(c) && k == cc::AstTypeLongDouble) {
+    if (CC_X86_64(c) && !c->o->microsoft_abi && k == cc::AstTypeLongDouble) {
         unsigned exp = static_cast<unsigned>(v >> 64) & 0x7fff;
         if ((exp != 0) != ((static_cast<uint64_t>(v) >> 63) != 0))
             return false;
@@ -1031,7 +1034,9 @@ static bool bit_cast_value_convert(cc::Context *c, cc::Value *v,
         v->f = common::bf_to_d(common::softfloat_to_bfloat16(q));
     else if (AST_TYPE_KIND(c, to) == cc::AstTypeFloat)
         v->f = common::softfloat_to_float(q);
-    else if (AST_TYPE_KIND(c, to) == cc::AstTypeDouble)
+    else if (AST_TYPE_KIND(c, to) == cc::AstTypeDouble ||
+             (AST_TYPE_KIND(c, to) == cc::AstTypeLongDouble &&
+              cc::type_size(c, to) == 8))
         v->f = common::softfloat_to_double(q);
     else {
         v->ld = true;

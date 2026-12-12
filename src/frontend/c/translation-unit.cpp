@@ -131,7 +131,10 @@ CC_PRIVATE void translation_unit_init(cc::Context *c, pp::Context *p,
                        .align = cc::basic_types[k].align,
                        .size = cc::basic_types[k].size};
 
-        if (k == cc::AstTypeLongDouble && o->target == pp::PpDarwin)
+        /* Microsoft x64 represents long double as binary64, like Darwin;
+           MinGW x64 keeps x87's extended representation. */
+        if (k == cc::AstTypeLongDouble &&
+            (o->target == pp::PpDarwin || o->microsoft_abi))
             t.size = 8, t.align = 8;
         if ((k == cc::AstTypeLong || k == cc::AstTypeUnsignedLong) &&
             o->target == pp::PpWin64)

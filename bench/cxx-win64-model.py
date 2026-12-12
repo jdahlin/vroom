@@ -61,7 +61,7 @@ def main():
             obj = pathlib.Path(name) / 'test.obj'
             result = subprocess.run([args.vpp, *flags, '-c', str(SOURCE), '-o', str(obj)],
                                     text=True, capture_output=True)
-            if result.returncode == 0 or obj.exists() or 'only C++ syntax' not in result.stderr:
+            if result.returncode == 0 or obj.exists() or 'only syntax' not in result.stderr:
                 raise SystemExit('MSVC object generation was not refused')
     oracle = subprocess.run([args.compiler, '--target=' + triple,
                              '-fms-compatibility-version=19.52.37032', '-std=c++20',

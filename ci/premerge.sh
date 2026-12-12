@@ -174,6 +174,7 @@ generic)
 		--compiler /usr/lib/llvm-23/bin/clang++ --nm /usr/lib/llvm-23/bin/llvm-nm
 	step cxx-layout-ms python3 bench/cxx-layout-ms.py --vpp "$BUILD/vpp"
 	step cxx-win64-model python3 bench/cxx-win64-model.py --vpp "$BUILD/vpp"
+	step c-msvc-model python3 bench/vcc-msvc-model.py --vpp "$BUILD/vpp"
 	# no new analysis function without a citation, no unmarked "as clang"
 	step cxx-spec-anchors python3 bench/cxx-spec-anchors.py --check
 	step cxx-nullptr python3 bench/cxx-nullptr.py --check

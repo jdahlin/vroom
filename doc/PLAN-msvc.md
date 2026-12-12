@@ -7,9 +7,9 @@ and behavior; clang's MSVC target is a second oracle. The product must not
 require clang or LLVM at runtime.
 
 This extends rather than replaces the MinGW target in PLAN-win64.md. The MSVC
-triple permits C++ syntax analysis using its scalar model, predefines, plain
-record layout and symbol dump. C compilation, assembly and object generation
-are still refused: emitting MinGW or Itanium objects would be incorrect.
+triple permits C and C++ syntax analysis using its scalar model and predefines;
+C++ analysis also applies plain record layout and the symbol dump. Assembly
+and object generation are still refused: emitting MinGW or Itanium objects would be incorrect.
 
 ## Stages
 
@@ -28,8 +28,9 @@ are still refused: emitting MinGW or Itanium objects would be incorrect.
   now select the same target. Windows x64 C++ syntax analysis models LLP64
   (32-bit `long`, 64-bit pointers, 16-bit `wchar_t`, and Windows
   `size_t`/`ptrdiff_t`); MSVC additionally selects binary64 `long double`,
-  target-specific predefines and the Microsoft record layout. C compilation,
-  MSVC headers, object output, startup and diagnostics remain. Verify C
+  target-specific predefines and the Microsoft record layout. C syntax analysis
+  also models binary64 `long double` and Microsoft bit-fields. MSVC headers,
+  object output, startup and diagnostics remain. Verify C
   objects and interoperability before enabling object generation. The native VM test
   `bench/vcc-msvc-interop.py` links C objects compiled for MinGW with MSVC
   objects in both directions and runs them under the MSVC CRT. Integer and
