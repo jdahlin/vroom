@@ -500,14 +500,11 @@ bool SemanticAnalysis::member_class_specialization(SyntaxRef n,
     entity_table.set(entity_table[member],
                      &EntityDetails::explicitly_instantiated,
                      EntityDetails::InstantiationKind::Specialization);
-    if (!defines) {
-        result = AnalysisResult::WellFormed;
-        return true;
-    }
     /* [temp.expl.spec]/17: the specialization is the member's definition
        for this specialization, not the template's, which the implicit
        instantiation had left to define where the class must be complete
-       (define_deferred_member_class) */
+       (define_deferred_member_class); one only declared leaves the member
+       incomplete until it is defined */
     for (size_t i = 0; i < deferred_member_classes.size(); i++) {
         if (deferred_member_classes[i].member != member)
             continue;
@@ -515,6 +512,10 @@ bool SemanticAnalysis::member_class_specialization(SyntaxRef n,
             deferred_member_classes[deferred_member_classes.size() - 1];
         deferred_member_classes.resize(deferred_member_classes.size() - 1);
         break;
+    }
+    if (!defines) {
+        result = AnalysisResult::WellFormed;
+        return true;
     }
     FlagSet exempt(explicit_declaration_names, true);
     result = simple_declaration(first_element(n.elements(3)));
