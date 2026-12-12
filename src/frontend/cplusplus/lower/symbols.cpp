@@ -240,10 +240,13 @@ uint32_t CLowering::symbol(EntityIndex e, TokenIndex at, int variant)
     OwnedBuffer why;
     /* the Microsoft target names what its mangler covers ([msvc.function]);
        the rest still gets Itanium's names until it does (doc/PLAN-msvc.md) */
+    size_t name_start = name.get()->n;
     bool microsoft_named =
         tokens.files.behavior.microsoft_abi &&
         x.special == Entity::SpecialMember::None &&
         microsoft_symbol_name(analysis, tokens, e, name.get());
+    if (!microsoft_named)
+        name.get()->n = name_start; /* (what the refusal wrote is not kept) */
     if (!microsoft_named &&
         !itanium_symbol_name(analysis, tokens.pp, e, name.get(), variant,
                              why.get())) {

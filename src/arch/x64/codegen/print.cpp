@@ -549,18 +549,16 @@ static void x64w_indirect(CodegenContext *e, common::Tbuf *b,
     uint32_t s =
         codegen_symbol_canonical(c, CODEGEN_REFERENCE_INDEX(reference));
 
+    const char *prefix = ".refptr.";
     if (sym_win64_indirect(c, reference) == Win64Imp) {
-        common::vtext_string_append(b, "__imp_");
-    } else {
-        common::vtext_string_append(b, ".refptr.");
-        if (e->unit->refptr &&
-            !std::atomic_load_explicit(&e->unit->refptr[s],
-                                       std::memory_order_relaxed))
-            std::atomic_store_explicit(&e->unit->refptr[s], 1,
-                                       std::memory_order_relaxed);
+        prefix = "__imp_";
+    } else if (e->unit->refptr &&
+               !std::atomic_load_explicit(&e->unit->refptr[s],
+                                          std::memory_order_relaxed)) {
+        std::atomic_store_explicit(&e->unit->refptr[s], 1,
+                                   std::memory_order_relaxed);
     }
-    codegen_reference_name_append(
-        c, b, CODEGEN_REFERENCE_MAKE(CodegenReferenceSymbol, s));
+    codegen_symbol_name_append(c, b, s, prefix);
 }
 
 /* R12 first keeps its incoming value at -8(%rbp), as for normal realignment. */

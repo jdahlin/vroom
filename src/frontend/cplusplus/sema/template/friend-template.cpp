@@ -116,8 +116,18 @@ AnalysisResult SemanticAnalysis::friend_class_template(EntityIndex c,
                 return AnalysisResult::WellFormed;
             }
     EntityIndex space = enclosing_namespace(c);
-    if (entity_table[space].unknown_names ||
-        tokens.files.behavior.microsoft_extensions)
+    /* ([ext.microsoft] clang looks for the template outside the namespace
+       too: refused when a scope around it has the name) */
+    bool microsoft_outer = false;
+    if (tokens.files.behavior.microsoft_extensions)
+        for (EntityIndex outer = entity_table[space].enclosing; outer;
+             outer = entity_table[outer].enclosing)
+            if (entity_table.find(outer, name))
+                microsoft_outer = true;
+    if (tokens.files.behavior.microsoft_extensions &&
+        entity_table.find(EntityIndex{}, name) && space)
+        microsoft_outer = true;
+    if (entity_table[space].unknown_names || microsoft_outer)
         return not_supported_because(
             n, "temp.friend",
             "a friend class template in a namespace with unknown names");

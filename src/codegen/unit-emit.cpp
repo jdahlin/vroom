@@ -626,15 +626,14 @@ static void win64_tail(cc::Context *c, common::Tbuf *b,
 {
     for (uint32_t s = 0; refptr && s < codegen_symbol_count(c); s++)
         if (std::atomic_load_explicit(&refptr[s], std::memory_order_relaxed)) {
-            common::vtext_string_append(b, "\t.section\t.rdata$.refptr.");
-            codegen_symbol_name_append(c, b, s);
-            common::vtext_string_append(b, ",\"dr\",discard,.refptr.");
-            codegen_symbol_name_append(c, b, s);
-            common::vtext_string_append(b,
-                                        "\n\t.p2align\t3\n\t.globl\t.refptr.");
-            codegen_symbol_name_append(c, b, s);
-            common::vtext_string_append(b, "\n.refptr.");
-            codegen_symbol_name_append(c, b, s);
+            common::vtext_string_append(b, "\t.section\t");
+            codegen_symbol_name_append(c, b, s, ".rdata$.refptr.");
+            common::vtext_string_append(b, ",\"dr\",discard,");
+            codegen_symbol_name_append(c, b, s, ".refptr.");
+            common::vtext_string_append(b, "\n\t.p2align\t3\n\t.globl\t");
+            codegen_symbol_name_append(c, b, s, ".refptr.");
+            common::vtext_char_append(b, '\n');
+            codegen_symbol_name_append(c, b, s, ".refptr.");
             common::vtext_string_append(b, ":\n\t.quad\t");
             codegen_symbol_name_append(c, b, s);
             common::vtext_char_append(b, '\n');
