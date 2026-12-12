@@ -286,12 +286,15 @@ AnalysisResult SemanticAnalysis::id_expression(TokenIndex t,
         if (builtin_spelled(name))
             name_unsupported_detail(t, "is a compiler builtin this front end "
                                        "does not have");
-        else if (adl_applies && !found.unknown)
+        else if (adl_applies && !found.unknown) {
             name_unsupported_detail(t, "is called with arguments and has no "
                                        "declaration by unqualified lookup: "
                                        "argument-dependent lookup found "
                                        "none either");
-        else if (!called && !found.unknown) {
+            /* (a declaration not parsed may declare it, unparsed_has) */
+            if (unparsed_has)
+                last_unsupported_held_by_unparsed(name);
+        } else if (!called && !found.unknown) {
             name_unsupported_detail(t, "is no call's name and has no "
                                        "declaration the analysis knows: no "
                                        "scope has it");

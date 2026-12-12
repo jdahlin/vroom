@@ -1602,6 +1602,23 @@ AnalysisResult SemanticAnalysis::scalar_initialization(SyntaxRef at,
     bool direct = is_direct(form);
     const struct Type target = type_table[type.unqualified()];
     AnalysisResult r = AnalysisResult::WellFormed;
+    /* [ext:clang_blocks] a block pointer from a block pointer of its type;
+       [impl.clang] one of another function type does not convert
+       ("cannot initialize a variable of type ... with an rvalue of type
+       ...") */
+    if (target.kind == Type::Kind::BlockPointer &&
+        type_table[m.type.unqualified()].kind == Type::Kind::BlockPointer) {
+        if (!(m.type.unqualified() == type.unqualified()))
+            return ill_formed(at,
+                              "a block pointer initialized from a block "
+                              "pointer of another type",
+                              "ext.clang");
+        VTRY_SET(r, operand_value(at, m));
+        result.evaluation = Constness::Unknown;
+        result.value = 0;
+        result.node = m.node;
+        return AnalysisResult::WellFormed;
+    }
     if (target.kind != Type::Kind::Fundamental &&
         target.kind != Type::Kind::Pointer &&
         target.kind != Type::Kind::PointerToMember && !enumeration_of(type))

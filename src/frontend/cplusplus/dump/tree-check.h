@@ -181,6 +181,10 @@ struct TreeChecker {
                   node.as<SemanticNode::Kind::StatementExpression>().result(),
                   TreeSort::Expression, true, "result");
             break;
+        case SemanticNode::Kind::BlockLiteral:
+            child(n, node.as<SemanticNode::Kind::BlockLiteral>().closure(),
+                  TreeSort::Expression, false, "closure");
+            break;
         case SemanticNode::Kind::ComplexValue:
             child(n, node.as<SemanticNode::Kind::ComplexValue>().real(),
                   TreeSort::Expression, false, "real");

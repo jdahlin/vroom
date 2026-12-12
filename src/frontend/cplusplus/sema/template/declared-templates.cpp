@@ -93,8 +93,27 @@ AnalysisResult SemanticAnalysis::template_declaration(TemplateDeclaration t)
                 if (EntityIndex c =
                         explicit_specialization_nominated(t, nested))
                     return define_plain_member_template(t, f, c);
+            /* [class.dtor]/1: "a nested-name-specifier followed by ~ and
+               a class-name that names the same class as the
+               nested-name-specifier" (clang: "expected the class name
+               after '~' to name the enclosing class") */
+            if (out_of_class_destructor_mismatch(f))
+                return ill_formed(f,
+                                  "expected the class name after '~' to "
+                                  "name the enclosing class",
+                                  "class.dtor");
             if (out_of_class_member(f) || out_of_class_member_class_function(f))
                 return member_definition_of_template(t, f);
+            /* [class.ctor]/1: a constructor's declarator-id outside its
+               class is a qualified-id that names the constructor
+               ([class.qual]/2: by the injected-class-name), not A<T>::A<T>
+               (clang: "out-of-line constructor for 'A' cannot have
+               template arguments") */
+            if (out_of_class_constructor_template_id(f))
+                return ill_formed(f,
+                                  "an out-of-line constructor cannot have "
+                                  "template arguments",
+                                  "class.ctor");
             if (SyntaxRef nested = out_of_class_nested(f))
                 if (EntityIndex c = plain_class_nominated(nested))
                     return define_plain_member_template(t, f, c);
@@ -115,8 +134,10 @@ AnalysisResult SemanticAnalysis::template_declaration(TemplateDeclaration t)
                defined outside it */
             /* [temp.static]/1's static data member template, defined
                outside the class template */
+            /* [temp.class.spec.mfunc]: and a partial specialization of
+               a member variable template (A<T>::v<U *>) */
             if (d.is(SyntaxKind::SimpleDeclaration) &&
-                out_of_class_variable_member(d))
+                out_of_class_variable_member(d, none_value, false, true))
                 return member_definition_of_template(t, d, inner);
             if (d.is(SyntaxKind::SimpleDeclaration)) {
                 SyntaxRef only = sole_decl_specifier(d);
@@ -124,6 +145,19 @@ AnalysisResult SemanticAnalysis::template_declaration(TemplateDeclaration t)
                     out_of_class_class_member(only, none_value, true))
                     return member_definition_of_template(t, d, inner);
             }
+            /* [temp.mem]/1: a member class of a member class template,
+               template<class T> template<class U> struct X<T>::Y<U>::D,
+               behind a template-head for each class template */
+            SyntaxRef innermost = d;
+            size_t heads = 2;
+            while (innermost.is(SyntaxKind::TemplateDeclaration) &&
+                   innermost.size() == 2) {
+                innermost = innermost.template_declaration().declaration();
+                heads++;
+            }
+            if (innermost.is(SyntaxKind::SimpleDeclaration) &&
+                member_class_of_member_template(innermost, heads, none_value))
+                return member_definition_of_template(t, innermost, inner);
             /* what the nested template declaration is, for the detail */
             if (d.is(SyntaxKind::FunctionDefinition)) {
                 SyntaxRef nested = out_of_class_nested(d);

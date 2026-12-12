@@ -76,6 +76,8 @@ NodeIndex Parser::primary_expression()
             return misplaced_attribute_brackets();
         return lambda_expression();
     }
+    if (at(PreprocessingOpOrPunc::Caret)) /* [ext:clang_blocks] */
+        return clang_block_literal();
     if (pack_index_follows()) /* [ext:clang_pack_indexing] */
         return clang_pack_index(SyntaxKind::ClangPackIndexExpression);
     if (at_identifier() || at(PreprocessingOpOrPunc::ColonColon) ||

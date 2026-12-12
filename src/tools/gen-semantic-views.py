@@ -91,6 +91,7 @@ VIEWS = {
     'SwitchStatement': 'condition:a substatement:b constant_condition:c init:d',
     'CaseLabel': 'substatement:a range_end:b low:value',
     'StatementExpression': 'substatement:a result:b',
+    'BlockLiteral': 'closure:a',
     'DefaultLabel': 'substatement:a',
     'IdentifierLabel': 'substatement:a identifier:value',
     'GotoStatement': 'identifier:value written_computed:op',

@@ -734,6 +734,10 @@ void SemanticAnalysis::class_template_definition_checks(
         return;
     atomic_function_qualifiers(members);
     for (SyntaxElement m : members.elements()) {
+        /* [impl.clang] a member whose syntax error the parser reported:
+           the class template's error, as a class's (class_specifier) */
+        if (m.is(SyntaxKind::Erroneous))
+            record_recovered_error();
         if (m.is(SyntaxKind::MemberDeclaration, SyntaxKind::FunctionDefinition))
             dependent_allocation_size(m, type_parameters);
         if (m.is(SyntaxKind::FunctionDefinition)) {

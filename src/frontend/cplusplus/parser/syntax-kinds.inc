@@ -248,6 +248,7 @@ SYNTAX_NODE(ClangAtomicTypeSpecifier, "clang-atomic-type-specifier", "ext.clang"
 SYNTAX_NODE(ClangBitIntTypeSpecifier, "clang-bit-int-type-specifier", "ext.clang")
 SYNTAX_NODE(ClangPackIndexSpecifier, "clang-pack-index-specifier", "ext.clang")
 SYNTAX_NODE(ClangPackIndexExpression, "clang-pack-index-expression", "ext.clang")
+SYNTAX_NODE(ClangBlockLiteral, "clang-block-literal", "ext.clang")
 
 /*
  * Scaffolding, not grammar: both are counted, and both are at zero on

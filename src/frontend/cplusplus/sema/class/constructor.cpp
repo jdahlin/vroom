@@ -1138,6 +1138,7 @@ AnalysisResult SemanticAnalysis::special_member_declarator(
     function_parameters.clear();
     ScopedValue<bool> deferral(enable_if_deferral_allowed, true);
     ScopedValue<uint32_t> deferred(enable_ifs_deferred, 0);
+    ScopedValue<EntityIndex> special_class(special_member_class, c);
     AnalysisResult r = declarator(declaration, d, type, m);
     in_member_declarator = false;
     if (r != AnalysisResult::WellFormed)

@@ -229,6 +229,10 @@ SEMANTIC_KIND(SwitchStatement, "switch_statement")
    none) */
 SEMANTIC_KIND(CaseLabel, "case_label")
 SEMANTIC_KIND(StatementExpression, "statement_expression")
+/* [ext:clang_blocks] a block literal, a block pointer prvalue: a: the
+   closure object its captures initialize (a closure whose call operator is
+   the block's body) */
+SEMANTIC_KIND(BlockLiteral, "block_literal")
 /* a: the statement */
 SEMANTIC_KIND(DefaultLabel, "default_label")
 /* value: the identifier's number; a: the statement */
