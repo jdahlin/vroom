@@ -188,6 +188,8 @@ const uint32_t *Signature::words(uint32_t *count)
 {
     built.clear();
     built.push(VIR_SIGNATURE_HEADER(groups, is_variadic));
+    if (is_microsoft)
+        built[0] |= vir::VIR_SIGNATURE_MS;
     if (has_result) {
         built.push(result_words[0]);
         built.push(result_words[1]);
@@ -204,9 +206,13 @@ const uint32_t *Signature::words(uint32_t *count)
 /* ---- the function ---- */
 
 FunctionBuilder::FunctionBuilder(vir::Function *function, vir::Target target,
-                                 uint32_t symbol, Signature &signature)
+                                 uint32_t symbol, Signature &signature,
+                                 bool windows)
     : f(function)
 {
+    microsoft = windows;
+    if (windows)
+        signature.microsoft();
     x86_64 = target == vir::Target::X8664linux;
     aapcs_list = target == vir::Target::A64Linux;
     vir::function_begin(f, target, symbol, 0);
@@ -1201,6 +1207,8 @@ Value FunctionBuilder::call_instruction(vir::Type t, Value callee,
                                         const Value *arguments, uint32_t count)
 {
     uint32_t n = 0;
+    if (microsoft)
+        signature.microsoft();
     const uint32_t *w = signature.words(&n);
     uint32_t sig = vir::extra_add(f, w, n);
     argument_words.clear();

@@ -514,6 +514,9 @@ class CLowering : public codegen::UnitServices
                      uint32_t *index) override;
     /* the symbol of the function the direct builder is on */
     uint32_t direct_built = 0;
+    /* the C body of the function being lowered holds arithmetic on a complex
+       value the C lowering cannot do: only the direct builder can compile it */
+    bool complex_arithmetic_unlowered = false;
     bool generic_stencil(const SemanticNode &n, codegen::Stencil *out) override;
     bool stencil(const SemanticNode &n, EntityIndex e,
                  codegen::Stencil *out) override;

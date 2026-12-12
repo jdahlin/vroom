@@ -1,7 +1,6 @@
 # NAME, KIND, reason.  KIND oracle: the expected exit code (clang for x86_64-w64-mingw32 under Wine) is not the
 # MSVC target's (Itanium layout, 80-bit long double, LP64 assumptions in the test), vcc's result is right.
 # KIND gap: vcc is wrong or refuses, with the step that fixes it.  A test that passes while listed is an error.
-block-storage-reuse	oracle	Itanium reuses tail padding; the Microsoft layout does not
 derived-nested-local	oracle	sizeof of a class with a base: Itanium reuses the base's tail padding
 old-alignas-layout	oracle	Microsoft layout
 old-anonymous-members	oracle	Microsoft layout
@@ -14,5 +13,3 @@ old-class-templates	oracle	1L << 40 in a 32-bit long
 temp.friend.namespace-qualified-template	oracle	the mingw clang aborts where Linux clang and vcc return 0
 vir-direct-long-double-unsigned	oracle	long double is 80-bit in the oracle, a double on the MSVC ABI
 sibling-calls	gap	tail calls with by-address vector arguments: direct VIR lowering for Windows x64 (PLAN-msvc.md)
-vir-direct-asm-temporary-operand	gap	direct VIR lowering for Windows x64
-gnu-complex-arithmetic	gap	complex arithmetic: direct VIR lowering for Windows x64 (refused to compile now)

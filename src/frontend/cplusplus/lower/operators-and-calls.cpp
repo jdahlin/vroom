@@ -217,10 +217,17 @@ uint32_t CLowering::binary(const SemanticNode &n)
     /* [ext:gnu_complex] only the direct lowering to VIR does arithmetic on
        complex values; here it would be an operation on the pair's address */
     if (record(node(binary_node.left()).type).kind == Type::Kind::Complex ||
-        record(node(binary_node.right()).type).kind == Type::Kind::Complex)
-        return fail("arithmetic on a complex value outside the direct "
-                    "lowering to VIR",
-                    n.at);
+        record(node(binary_node.right()).type).kind == Type::Kind::Complex) {
+        /* (the direct builder may still build the function: it fails in
+           direct_declined when it does not) */
+        if (cc::ast_builder_options(c)->vir_aid.cxx_vir != 1)
+            return fail("arithmetic on a complex value outside the direct "
+                        "lowering to VIR",
+                        n.at);
+        complex_arithmetic_unlowered = true;
+        return cc::ast_builder_integer(
+            c, cc::ast_builder_type_basic(cc::AstTypeInt), 0);
+    }
     uint32_t a = expression(binary_node.left()),
              b = expression(binary_node.right());
     if (!a || !b)
