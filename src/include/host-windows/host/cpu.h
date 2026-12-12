@@ -45,7 +45,11 @@ __forceinline void *frame_address()
 /* p will be read soon */
 inline void prefetch(const void *p)
 {
+#if defined(_MSC_VER) && !defined(__clang__)
     _mm_prefetch(static_cast<const char *>(p), _MM_HINT_T0);
+#else
+    __builtin_prefetch(p);
+#endif
 }
 
 /* the unqualified name of the function that calls the one whose default

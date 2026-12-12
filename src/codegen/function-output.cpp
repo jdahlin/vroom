@@ -325,6 +325,18 @@ VPRIV void codegen_constructor_entry_append(cc::Context *c, common::Tbuf *b,
 {
     const Attrs *a = codegen_symbol_attributes(c, s);
 
+    if (CODEGEN_IS_WIN64(c) && c->o->microsoft_abi) {
+        /* MSVC: the CRT walks the tables between __xc_a/__xc_z (.CRT$XCA..XCZ, the initializers; XCU
+           is the user's) and __xt_a/__xt_z (.CRT$XTA..XTZ, the terminators), as clang writes them */
+        if (fini)
+            common::vtext_string_append(b, "\t.section\t.CRT$XTU,\"dr\"");
+        else
+            common::vtext_string_append(b, "\t.section\t.CRT$XCU,\"dr\"");
+        common::vtext_string_append(b, "\n\t.p2align\t3\n\t.quad\t");
+        codegen_symbol_name_append(c, b, s);
+        common::vtext_char_append(b, '\n');
+        return;
+    }
     if (CODEGEN_IS_WIN64(c)) {
         /* MinGW: .ctors/.dtors, a priority as .ctors.NNNNN (65535 - priority), as clang */
         const char *selected;
