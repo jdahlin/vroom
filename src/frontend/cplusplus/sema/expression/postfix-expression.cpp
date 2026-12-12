@@ -3998,7 +3998,13 @@ SemanticAnalysis::call_with(SyntaxRef n, ExpressionMeaning &f,
     size_t defaults = 0;
     if (called)
         defaults = visible_default_arguments(called);
-    if (called && defaults_unknown_here(called) && arguments.size() < count &&
+    bool by_argument_dependence =
+        called && !operator_expression && !callee_through_using &&
+        !entity_table[called].unknown_defaults &&
+        defaults_unknown_here(called) &&
+        argument_dependent_defaults(n, called, early, defaults);
+    if (called && !by_argument_dependence && defaults_unknown_here(called) &&
+        arguments.size() < count &&
         !(entity_table[called].details().unknown_defaults_through &&
           arguments.size() >=
               entity_table[called].details().unknown_defaults_through)) {

@@ -4206,6 +4206,12 @@ class SemanticAnalysis
        its own are not known, or a using-declaration saw fewer and the
        call found f another way than by its callee's lookup */
     bool defaults_unknown_here(EntityIndex f) const;
+    /* ... for an unqualified callee that ordinary lookup does not find,
+       f found by argument-dependent lookup: the default arguments it
+       has there, false if they are not known */
+    bool argument_dependent_defaults(SyntaxRef call, EntityIndex f,
+                                     const OwnedArray<ExpressionMeaning> &early,
+                                     size_t &defaults) const;
     /* [temp.deduct.call]/6: the template name of a call argument's
        template-id, and whether its analysis found it naming several
        specializations (an overload set) */

@@ -772,6 +772,53 @@ uint32_t SemanticAnalysis::visible_default_arguments(EntityIndex f) const
     return entity_table[f].details().default_arguments;
 }
 
+/*
+ * [basic.lookup.argdep]/4: a using-declaration in an associated namespace
+ * names the function as declared at its point ([impl.clang]
+ * record_using_defaults); where several declarations of one function are
+ * found, clang's argument-dependent lookup keeps the most recent one
+ * (ADLResult::insert), the one that saw the most default arguments.  The
+ * function's own namespace, when associated, gives all it has.
+ */
+bool SemanticAnalysis::argument_dependent_defaults(
+    SyntaxRef call, EntityIndex f, const OwnedArray<ExpressionMeaning> &early,
+    size_t &defaults) const
+{
+    PostfixOperationCall syntax = call.postfix_operation().call();
+    if (!syntax)
+        return false;
+    SyntaxElement callee = syntax.callee();
+    if (!callee.is_token() || !callee.is_identifier())
+        return false;
+    LookupResult r = lookup_unqualified(tokens.identifier(callee.token()),
+                                        LookupFilter::Any);
+    if (r.entity || r.unknown)
+        return false;
+    OwnedArray<QualifiedType> types;
+    for (const ExpressionMeaning &e : early)
+        types.append(e.type);
+    OwnedArray<EntityIndex> classes, spaces;
+    if (!associated_namespaces(types, classes, spaces))
+        return false;
+    uint32_t most = 0;
+    bool seen_any = false;
+    for (EntityIndex space : spaces) {
+        if (space == entity_table[f].enclosing) {
+            defaults = entity_table[f].details().default_arguments;
+            return true;
+        }
+        for (const UsingDefaultsView &v : using_default_views)
+            if (v.function == f && v.scope == space) {
+                seen_any = true;
+                most = std::max(most, v.seen);
+            }
+    }
+    if (!seen_any)
+        return false;
+    defaults = most;
+    return true;
+}
+
 bool SemanticAnalysis::defaults_unknown_here(EntityIndex f) const
 {
     if (entity_table[f].unknown_defaults)
