@@ -667,6 +667,18 @@ AnalysisResult SemanticAnalysis::class_definition_body(SyntaxRef n,
                 entity_table.find(q.entity, tokens.identifier(head_name));
             if (y && entity_table[y].details().hidden_type)
                 y = entity_table[y].details().hidden_type;
+            /* [impl.clang] a base's member class the class has by a
+               using-declaration (cwg284: struct D::X {} after using C::X)
+               is defined as that base's: clang accepts it */
+            if (y &&
+                entity_table.bound_by_using(q.entity,
+                                            tokens.identifier(head_name)) &&
+                entity_table[y].kind == Entity::Kind::ClassType &&
+                !entity_table[y].defined &&
+                entity_table[entity_table[y].enclosing].kind ==
+                    Entity::Kind::ClassType &&
+                !entity_table[entity_table[y].enclosing].instantiation)
+                q.entity = entity_table[y].enclosing;
             bool declared = y &&
                             entity_table[y].kind == Entity::Kind::ClassType &&
                             entity_table[y].enclosing == q.entity;
