@@ -7,6 +7,7 @@
  * A symbol or label operand becomes a fixup recorded in the ElfObj (never a number here), so
  * relaxation and relocation stay in the object.  Pending literal pools live in the context
  * (a->literal_pools) and are written by .ltorg (a64_as_pools_ltorg) or at as_end (a64_as_pools_flush).  A malformed statement fails the assembly through as_error_report. */
+#include "port/strings.h"
 #include <array>
 #include <bit>
 #include "common/literal.h"

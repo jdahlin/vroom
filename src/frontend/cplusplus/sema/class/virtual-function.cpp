@@ -16,6 +16,7 @@
  * not pure ones; no virtual operator functions, no virtual functions in
  * unions.
  */
+#include "common/attributes.h"
 #include "../../cplusplus-internal.h"
 #include "frontend/cplusplus/sema.h"
 
@@ -24,8 +25,8 @@ namespace cplusplus
 
 /* (CWG2553, C++23) whether explicit object member function e has the
    name and the parameters but the object's of virtual function g */
-__attribute__((noinline)) bool
-SemanticAnalysis::overrides_but_for_object(EntityIndex e, EntityIndex g) const
+VNOINLINE bool SemanticAnalysis::overrides_but_for_object(EntityIndex e,
+                                                          EntityIndex g) const
 {
     const Entity &gx = entity_table[g];
     const struct Type &gt = type_table[gx.type.unqualified()];
@@ -391,10 +392,21 @@ AnalysisResult SemanticAnalysis::virtual_member(EntityIndex c, EntityIndex e,
            in any derived class shall only allow exceptions that are allowed
            by the exception-specification of the base class virtual
            function" (C++17's /8 asks only for non-throwing) */
+        int no_laxer = 1;
         if (!tokens.files.behavior.has(
                 LanguageFeature::ExceptionSpecificationInType) &&
-            entity_table[e].exceptions.written &&
-            exceptions_no_laxer(entity_table[e].exceptions, g.exceptions) == 0)
+            entity_table[e].exceptions.written)
+            no_laxer =
+                exceptions_no_laxer(entity_table[e].exceptions, g.exceptions);
+        /* ([temp.inst]/15: a specialization's member whose specification
+           is not instantiated yet: what it allows is not known) */
+        if (no_laxer < 0 &&
+            g.exceptions.allows == ExceptionSpecification::Allowance::Unknown)
+            return not_supported_because(
+                declaration, "except.spec",
+                "an override of a function whose exception specification is "
+                "not instantiated");
+        if (no_laxer == 0)
             return ill_formed_at_token(id,
                                        "an overriding function shall only "
                                        "allow exceptions allowed by the "
@@ -562,19 +574,41 @@ AnalysisResult SemanticAnalysis::dynamic_class_record(EntityIndex c,
     OwnedArray<EntityIndex> virtual_order;
     virtual_bases_in_graph_order(c, virtual_order);
     bool primary_virtual = false;
-    if (!primary)
+    if (!primary) {
+        /* [abi:class-types] I: the first one that is not an indirect
+           primary base of another base's primary chain (C : B, B : virtual
+           A makes A one), else the first */
+        /* (base classes only: a member's class is no base) */
+        OwnedArray<EntityIndex> subobjects;
         for (EntityIndex v : virtual_order)
-            if (!primary && entity_table[v].details().dynamic &&
-                entity_table[v].details().nv_size == pointer_size()) {
-                /* its secondary tables are not followed */
-                if (dynamic_of(v)->group_count != 1)
-                    return not_supported_because(
-                        n, "class.mi",
-                        "a primary virtual base with more than one virtual "
-                        "table group");
-                primary = virtual_base_of(c, v);
-                primary_virtual = true;
-            }
+            subobjects.append(v);
+        for (EntityIndex base : bases_of(x))
+            if (!entity_table[base].virtual_base)
+                subobjects.append(
+                    type_table[entity_table[base].type.unqualified()].entity);
+        EntityIndex chosen = {}, first = {};
+        for (EntityIndex v : virtual_order) {
+            if (!entity_table[v].details().dynamic ||
+                entity_table[v].details().nv_size != pointer_size())
+                continue;
+            if (!first)
+                first = v;
+            bool indirect = false;
+            for (EntityIndex k : subobjects)
+                if (k != v && primary_chain_has(k, v))
+                    indirect = true;
+            if (!indirect && !chosen)
+                chosen = v;
+        }
+        if (!chosen)
+            chosen = first;
+        if (chosen) {
+            /* (its other groups are in its own virtual bases, nearly
+               empty as it is: placed with c's virtual bases below) */
+            primary = virtual_base_of(c, chosen);
+            primary_virtual = true;
+        }
+    }
     /* the virtual bases allocated with the primary base chain */
     EntityIndex primary_class = {};
     if (primary)
@@ -641,8 +675,12 @@ AnalysisResult SemanticAnalysis::dynamic_class_record(EntityIndex c,
     /* [class.dtor]/6: an implicitly declared destructor is deleted when a
        subobject's destructor is deleted or inaccessible; its virtual table
        slots point at __cxa_deleted_virtual ([abi:pure-virtual]) */
+    /* (C++03 has no deleted functions: the implicit destructor's
+       definition destroys no element of a zero-length array) */
     OwnedArray<EntityIndex> classes;
-    subobject_classes(c, classes);
+    subobject_classes(
+        c, classes,
+        tokens.files.behavior.has(LanguageFeature::RvalueReferences));
     for (EntityIndex k : classes) {
         EntityIndex kd = entity_table[k].details().destructor;
         if (!(subobject_destructor_inaccessible(c, k) ||
@@ -949,8 +987,9 @@ AnalysisResult SemanticAnalysis::dynamic_class_record(EntityIndex c,
            delete this appearing in a non-virtual destructor of the
            destructor's class": the deleting destructor's
            ([abi:mangling-special-ctor-dtor] D0) */
-        bool dtor_defined = entity_table[destructor].defined ||
-                            entity_table[destructor].implicit;
+        /* (a declared destructor's definition determines it again,
+           function_definition) */
+        bool dtor_defined = entity_table[destructor].implicit;
         size_t unsupported_before = unsupported.size();
         AnalysisResult dr = AnalysisResult::WellFormed;
         {
@@ -972,6 +1011,21 @@ AnalysisResult SemanticAnalysis::dynamic_class_record(EntityIndex c,
             d.deallocation_sized = false;
             dr = AnalysisResult::WellFormed;
         }
+        /* [class.dtor]/6 (C++11): no usable deallocation function deletes
+           the destructor; [impl.clang] one that overrides a non-deleted
+           virtual one is an error clang reports at the class, which stays declared */
+        if (dr == AnalysisResult::IllFormed && dtor_defined &&
+            tokens.files.behavior.has(LanguageFeature::RvalueReferences) &&
+            unsupported.size() == unsupported_before &&
+            entity_table[destructor].implicit &&
+            !bases_of(entity_table[c]).empty()) {
+            record_recovered_error();
+            entity_table[destructor].deleted = true;
+            implicit_destructor_errors.append(c);
+            d.deallocation = {};
+            d.deallocation_sized = false;
+            dr = AnalysisResult::WellFormed;
+        }
         if (dr != AnalysisResult::WellFormed) {
             if (dtor_defined)
                 return dr;
@@ -979,7 +1033,7 @@ AnalysisResult SemanticAnalysis::dynamic_class_record(EntityIndex c,
             d.deallocation = {};
             d.deallocation_sized = false;
         }
-        if (d.deallocation &&
+        if (d.deallocation && dtor_defined &&
             (entity_table[d.deallocation].access != Access::Public ||
              entity_table[d.deallocation].deleted))
             /* [class.dtor]/6: the destructor is deleted when the lookup

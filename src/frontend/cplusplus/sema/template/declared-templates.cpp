@@ -246,10 +246,12 @@ VPRIV SyntaxRef out_of_class_class_member(SyntaxRef only,
     bool member_class = partial && nested.size() == 4 &&
                         first_element(nested.elements(2)).is_identifier() &&
                         class_name.is(SyntaxKind::SimpleTemplateId);
-    /* (or a member class of a member class, O<T>::C::D) */
-    bool deeper = nested.size() == 4 &&
-                  first_element(nested.elements(2)).is_identifier() &&
+    /* (or a member class of a member class, O<T>::C::D, at any depth,
+       O<T>::B::C::D) */
+    bool deeper = nested.size() >= 4 && nested.size() % 2 == 0 &&
                   class_name.is_identifier();
+    for (uint32_t i = 2; deeper && i < nested.size(); i += 2)
+        deeper = first_element(nested.elements(i)).is_identifier();
     if (nested.size() != 2 && !member_class && !deeper)
         return {};
     /* ... or a partial specialization's simple-template-id, O<T>::X<U*>
@@ -309,9 +311,31 @@ SemanticAnalysis::template_simple_declaration(TemplateDeclaration t,
        for an unbounded set of related types." (a declaration with no
        declarator: a class's) */
     SyntaxRef only = sole_decl_specifier(s);
+    /* [ext:gnu_attributes] (... or with GNU attributes after its body
+       that change nothing vcc generates: union Tu { T b; }
+       __attribute__((transparent_union)), which clang ignores in C++) */
+    if (!only && s.size() == 2) {
+        SyntaxElement seq = first_element(s.elements());
+        if (seq.is(SyntaxKind::DeclSpecifierSeq) && seq.size() == 2 &&
+            first_element(seq.elements()).is(SyntaxKind::ClassSpecifier) &&
+            first_element(seq.elements(1))
+                .is(SyntaxKind::GnuAttributeSpecifier) &&
+            class_head_attributes_without_effect(
+                first_element(seq.elements(1))))
+            only = first_element(seq.elements());
+    }
     if (only && only.is(SyntaxKind::ClassSpecifier)) {
-        if (out_of_class_class_member(only))
+        if (out_of_class_class_member(only)) {
+            /* [temp.expl.spec]/5: a member class template of an explicit
+               specialization, defined as a normal class's
+               (template<class U> struct A<char>::C {};) */
+            DeclarationTail heading(only.class_specifier().class_head(), 0);
+            SyntaxRef nested =
+                first_element(SyntaxRef(heading.second).elements());
+            if (explicit_specialization_nominated(t, nested))
+                return class_template_definition(t, only);
             return member_definition_of_template(t, s);
+        }
         return class_template_definition(t, only);
     }
     if (out_of_class_member_enum(only, none_value))
@@ -361,6 +385,14 @@ SemanticAnalysis::template_simple_declaration(TemplateDeclaration t,
         EntityIndex qualifier = 0;
         if (SyntaxRef id = qualified_variable_specialization_id(s, qualifier))
             return variable_partial_specialization(t, s, id, qualifier);
+        /* [temp.class.spec]/6: in a namespace that does not enclose the
+           template's (clang: "... not in class 'A' or an enclosing
+           namespace") */
+        if (variable_specialization_misplaced && is_namespace(current_scope))
+            return ill_formed(t,
+                              "a variable partial specialization declared "
+                              "outside the namespaces enclosing its template",
+                              "temp.class.spec");
     }
     /* [temp.static]/1: a static data member of a class template defined
        outside it without an initializer (template<class T> int S<T>::m;) */
@@ -373,8 +405,22 @@ SemanticAnalysis::template_simple_declaration(TemplateDeclaration t,
        init-declarator; [basic.def]/2: a definition */
     if (s.size() == 3 + lead && !lead &&
         plain.first.is(SyntaxKind::DeclSpecifierSeq) &&
-        plain.second.is_identifier())
+        plain.second.is_identifier()) {
+        /* [dcl.fct]/13: "A typedef of function type may be used to
+           declare a function": of a function template too (template<class
+           T> ftype f;) */
+        SyntaxElement only_name = first_element(plain.first.elements());
+        if (plain.first.size() == 1 && only_name.is_identifier()) {
+            LookupResult named = lookup_unqualified(
+                tokens.identifier(only_name.token()), LookupFilter::Any);
+            if (named.entity &&
+                entity_table[named.entity].kind == Entity::Kind::TypedefName &&
+                type_table[entity_table[named.entity].type.unqualified()]
+                        .kind == Type::Kind::Function)
+                return function_template_definition(t, s);
+        }
         return variable_template_definition(t, s);
+    }
     /* ... of array type (template<class T> extern T v[];): an identifier
        with array suffixes only, no function's */
     if (s.size() == 3 && plain.first.is(SyntaxKind::DeclSpecifierSeq) &&
@@ -957,22 +1003,9 @@ AnalysisResult SemanticAnalysis::declare_template_parameters(
                                                    cv_none);
                 }
                 /* [temp.dep.constexpr]/2: a parameter type whose array bound is
-                   an expression of another parameter (int (*)[sizeof(f(V))]):
-                   the arguments' conversions to it are not analysed */
-                for (QualifiedType walk = type;;) {
-                    const struct Type &w = type_table[walk.unqualified()];
-                    if (w.kind == Type::Kind::Array && w.entity && w.bound)
-                        return not_supported_because(
-                            node, "temp.param",
-                            "a parameter type with an array bound depending on "
-                            "another parameter");
-                    if (w.kind != Type::Kind::Pointer &&
-                        w.kind != Type::Kind::Array &&
-                        w.kind != Type::Kind::LvalueReference &&
-                        w.kind != Type::Kind::RvalueReference)
-                        break;
-                    walk = w.operand;
-                }
+                   an expression of another parameter (int (*)[sizeof(T)]) is
+                   analysed again with the arguments, as one of a parameter's
+                   type, and the argument converted to it then */
                 bool own_parameter_type = own_type_parameter_position(
                                               type, scope, first) != UINT32_MAX;
                 bool placeholder = contains_placeholder(type);
@@ -997,7 +1030,15 @@ AnalysisResult SemanticAnalysis::declare_template_parameters(
                            tokens.files.behavior.edition <
                                StandardEdition::Cplusplus20)) ||
                          k == Type::Kind::RvalueReference ||
-                         k == Type::Kind::Complex || k == Type::Kind::Atomic))
+                         k == Type::Kind::Complex || k == Type::Kind::Atomic ||
+                         /* ([ext:gnu_vector_size],
+                            [ext:clang_ext_vector_type] a vector is one
+                            only from C++20, where clang takes it as
+                            structural) */
+                         ((k == Type::Kind::Vector ||
+                           k == Type::Kind::ExtVector) &&
+                          tokens.files.behavior.edition <
+                              StandardEdition::Cplusplus20)))
                         return ill_formed(node,
                                           "a non-type template-parameter "
                                           "shall have a structural type",
@@ -1049,6 +1090,50 @@ TemplateRef SemanticAnalysis::function_template_of(EntityIndex held,
             return TemplateRef::from_number(i);
     }
     return 0;
+}
+
+/* whether the qualified name whose last component starts at t is a
+   typename-specifier's ([temp.res]/5): the type it names is required,
+   not one reading of a type-id or an expression */
+bool SemanticAnalysis::after_typename(TokenIndex t) const
+{
+    uint32_t depth = 0;
+    while (t.index() > 0) {
+        TokenIndex before = t - 1;
+        bool keyword = tokens[before].kind == TokenKind::Keyword;
+        if (keyword && syntax_parser.keyword_of(tokens[before]) ==
+                           StandardKeyword::Typename)
+            return !depth;
+        if (is_operator(tokens[before], PreprocessingOpOrPunc::Greater))
+            depth++;
+        else if (is_operator(tokens[before], PreprocessingOpOrPunc::Less) &&
+                 depth)
+            depth--;
+        else if (!depth &&
+                 !is_operator(tokens[before],
+                              PreprocessingOpOrPunc::ColonColon) &&
+                 !(keyword && syntax_parser.keyword_of(tokens[before]) ==
+                                  StandardKeyword::Template) &&
+                 tokens[before].kind != TokenKind::Identifier)
+            return false;
+        t = before;
+    }
+    return false;
+}
+
+bool SemanticAnalysis::nonstatic_member_templates_alone(EntityIndex e) const
+{
+    EntityIndex held = member_templates_of(e);
+    if (!member_function_template_of(held))
+        return false;
+    const RecordChains &chains = held_templates();
+    uint32_t static_ones = 0;
+    for (uint32_t i = chains.first(held); i; i = chains.after(i))
+        if (!entity_table[function_templates[TemplateRef::from_number(i)]
+                              .entity]
+                 .nonstatic_member)
+            static_ones++;
+    return !static_ones;
 }
 
 EntityIndex SemanticAnalysis::member_templates_of(EntityIndex e) const
@@ -1743,12 +1828,27 @@ AnalysisResult SemanticAnalysis::template_type(SyntaxRef id, EntityIndex scope,
     EntityIndex named = x.entity;
     if (!named)
         named = x.unknown_entity;
-    if (qualified && !in_destructor_name && named && scope &&
-        !is_namespace(scope) &&
-        entity_table[scope].kind == Entity::Kind::ClassType &&
-        entity_table[scope].name == name &&
-        entity_table[named].kind == Entity::Kind::ClassType &&
-        entity_table[named].name == name)
+    bool injected = qualified && !in_destructor_name && named && scope &&
+                    !is_namespace(scope) &&
+                    entity_table[scope].kind == Entity::Kind::ClassType &&
+                    entity_table[scope].name == name &&
+                    entity_table[named].kind == Entity::Kind::ClassType &&
+                    entity_table[named].name == name;
+    if (injected && injected_template_id == InjectedTemplateId::Typename) {
+        size_t length = 0;
+        const char *spelled = identifier_text(name, &length);
+        std::array<char, 128> text{};
+        for (size_t i = 0; i < length && i + 1 < text.size(); i++)
+            text[i] = spelled[i];
+        VTRY(ext,
+             extension_used(DiagnosticId::SemaInjectedClassNameAfterTypename,
+                            template_name.token(), text.data()));
+    }
+    /* (not in a nested-name-specifier, C::template C<int>::m: /2 is for "a
+       lookup in which function names are not ignored", and a name before ::
+       is looked up ignoring them, [basic.lookup.qual]/1) */
+    if (injected && injected_template_id == InjectedTemplateId::Constructor &&
+        !nested_template_id)
         /* [class.qual]/2: the injected-class-name of the nominated class C
            after C:: "is instead considered to name the constructor of class
            C", which is not a template-name: [impl.clang] clang's "qualified
@@ -1798,6 +1898,16 @@ AnalysisResult SemanticAnalysis::template_type(SyntaxRef id, EntityIndex scope,
         if (named && !x.ambiguous && variable_template_of(named))
             return ill_formed_at_token(template_name.token(),
                                        "a variable template's name where a "
+                                       "type is required",
+                                       "temp.names");
+        /* [dcl.type.simple]/1: a type-name is a class-name (a class
+           template's simple-template-id) or a typedef-name (an alias
+           template's, [temp.alias]/2); a function template's is neither */
+        if (named && !x.ambiguous &&
+            (function_template_of(named) || member_templates_of(named)) &&
+            after_typename(template_name.token()))
+            return ill_formed_at_token(template_name.token(),
+                                       "a function template's name where a "
                                        "type is required",
                                        "temp.names");
         AnalysisResult refused = not_supported(id, "temp.names");

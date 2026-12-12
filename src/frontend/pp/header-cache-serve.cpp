@@ -1,5 +1,7 @@
 /* vcc preprocessor: header cache: serving a valid entry, as tokens to pp_token_next or as text to pp_text_render */
 #include <array>
+#include "common/attributes.h"
+#include "port/fd.h"
 #include "common/literal.h"
 #include "pp-internal.h"
 
@@ -43,10 +45,10 @@ VPRIV bool header_cache_serve_child(pp::Context *p, pp::PpContext *c)
 }
 
 /* __COUNTER__ digits in the spelling of own token k: this TU's values */
-static __attribute__((noinline)) void
-header_cache_counter_spell(pp::Context *p, const pp::HeaderCacheEntry *e,
-                           uint32_t *ci, uint32_t k, unsigned cbase,
-                           pp::Ptok *t)
+static VNOINLINE void header_cache_counter_spell(pp::Context *p,
+                                                 const pp::HeaderCacheEntry *e,
+                                                 uint32_t *ci, uint32_t k,
+                                                 unsigned cbase, pp::Ptok *t)
 {
     char *b = static_cast<char *>(
              common::arena_alloc(&p->permanent_region, t->len + 24 * 4 + 32)),
@@ -346,7 +348,7 @@ static void header_cache_miss_explain(const pp::Context *p,
     if (!n)
         n = snprintf(b.data(), sizeof(b),
                      "hc-miss %s: counter name or a child entry\n", k->spath);
-    (void)!write(2, b.data(), static_cast<size_t>(n));
+    (void)!port::file_write_bytes(2, b.data(), static_cast<size_t>(n));
 }
 
 /* replay a matching entry for this #include; true if done */

@@ -13,6 +13,7 @@
 #ifndef VCC_VIR_ALIAS_H
 #define VCC_VIR_ALIAS_H
 
+#include "common/int128.h"
 #include "vir/vir.h"
 
 namespace vir::alias
@@ -55,10 +56,10 @@ static inline bool overlap(const vir::alias::SlotRange &x,
 {
     /* (in 128 bits: an addend near INT64_MAX plus a size would wrap) */
     return x.slot == y.slot &&
-           static_cast<__int128>(x.offset) <
-               static_cast<__int128>(y.offset) + y.size &&
-           static_cast<__int128>(y.offset) <
-               static_cast<__int128>(x.offset) + x.size;
+           static_cast<common::Int128>(x.offset) <
+               static_cast<common::Int128>(y.offset) + y.size &&
+           static_cast<common::Int128>(y.offset) <
+               static_cast<common::Int128>(x.offset) + x.size;
 }
 
 /* every byte of inner is in outer */
@@ -66,8 +67,8 @@ static inline bool covers(const vir::alias::SlotRange &outer,
                           const vir::alias::SlotRange &inner)
 {
     return outer.slot == inner.slot && outer.offset <= inner.offset &&
-           static_cast<__int128>(inner.offset) + inner.size <=
-               static_cast<__int128>(outer.offset) + outer.size;
+           static_cast<common::Int128>(inner.offset) + inner.size <=
+               static_cast<common::Int128>(outer.offset) + outer.size;
 }
 
 } // namespace vir::alias

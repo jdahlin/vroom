@@ -115,7 +115,7 @@ VPRIV void x64_vex_rewrite(common::Tbuf *b, size_t from)
 
     if (!length)
         return;
-    VAUTOFREE char *copy = static_cast<char *>(malloc(length));
+    common::AutoFree copy = static_cast<char *>(malloc(length));
 
     if (!copy)
         common::out_of_memory();

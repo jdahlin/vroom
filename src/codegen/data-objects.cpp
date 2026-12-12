@@ -12,9 +12,11 @@
  * statics it points to get emitted too.  Errors (an object too large, a non-constant initializer)
  * longjmp to e->bail and drop this object only.
  */
+#include "port/jump.h"
 #include <algorithm>
 #include <array>
 #include <bit>
+#include "common/attributes.h"
 #include "common/literal.h"
 #include "codegen-internal.h"
 #include "common/softfloat.h"
@@ -76,7 +78,7 @@ static void codegen_data_initializer_store(CodegenContext *e, uint64_t off,
     const cc::Node *x;
     /* A node the front end made without a place (the C++ lowering keeps
        places for -g only) reports at the top of the file: name the object. */
-    auto not_constant = [&]() __attribute__((noreturn)) {
+    auto not_constant = [&]() {
         if (x->loc)
             codegen_fatal_report(
                 e, x->loc,
@@ -587,7 +589,7 @@ VPRIV void codegen_data_object_emit(CodegenContext *e, uint32_t s)
     const Attrs *a = codegen_symbol_attributes(c, s);
     bool zero;
 
-    if (_setjmp(e->bail_jump))
+    if (VSETJMP(e->bail_jump))
         return;
     e->data.n = 0;
     e->relocation_count = 0, e->relocation_end = 0;

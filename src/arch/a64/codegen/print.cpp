@@ -1,4 +1,5 @@
 /* vcc code generator: printer: records -> assembly text */
+#include "common/indexed-table.h"
 #include <array>
 #include "../../../codegen/codegen-internal.h"
 
@@ -142,24 +143,41 @@ static void a64_print_memory(common::Tbuf *b, const A64Record *i)
     common::vtext_string_append(b, "]\n");
 }
 
-// NOLINTNEXTLINE(modernize-avoid-c-arrays): a table indexed by its designators
-static constexpr char a64_alu_names[][8] = {
-    [A64OpAdd] = "add",     [A64OpSub] = "sub",     [A64OpAdds] = "adds",
-    [A64OpSubs] = "subs",   [A64OpAnd] = "and",     [A64OpOrr] = "orr",
-    [A64OpEor] = "eor",     [A64OpAnds] = "ands",   [A64OpBic] = "bic",
-    [A64OpOrn] = "orn",     [A64OpAdc] = "adc",     [A64OpSbc] = "sbc",
-    [A64OpAdcs] = "adcs",   [A64OpSbcs] = "sbcs",   [A64OpAddi] = "add",
-    [A64OpSubi] = "sub",    [A64OpAddsi] = "adds",  [A64OpSubsi] = "subs",
-    [A64OpAndi] = "and",    [A64OpOrri] = "orr",    [A64OpEori] = "eor",
-    [A64OpAndsi] = "ands",  [A64OpMadd] = "madd",   [A64OpMsub] = "msub",
-    [A64OpSdiv] = "sdiv",   [A64OpUdiv] = "udiv",   [A64OpSmulh] = "smulh",
-    [A64OpUmulh] = "umulh", [A64OpLslv] = "lsl",    [A64OpLsrv] = "lsr",
-    [A64OpAsrv] = "asr",    [A64OpSbfm] = "sbfm",   [A64OpUbfm] = "ubfm",
-    [A64OpBfm] = "bfm",     [A64OpCsel] = "csel",   [A64OpCsinc] = "csinc",
-    [A64OpCsinv] = "csinv", [A64OpCsneg] = "csneg", [A64OpClz] = "clz",
-    [A64OpCls] = "cls",     [A64OpRbit] = "rbit",   [A64OpRev] = "rev",
-    [A64OpRev16] = "rev16", [A64OpRev32] = "rev32",
+/* A mnemonic padded with NULs to the 8 bytes vtext_name_append reads. */
+namespace codegen
+{
+struct A64Mnemonic {
+    std::array<char, 8> text{};
+    constexpr A64Mnemonic() = default;
+    constexpr A64Mnemonic(const char *name)
+    {
+        for (size_t n = 0; name[n]; n++)
+            text[n] = name[n];
+    }
+    constexpr operator const char *() const
+    {
+        return text.data();
+    }
 };
+} // namespace codegen
+
+static constexpr auto a64_alu_names =
+    common::indexed_table<codegen::A64Mnemonic, A64OpStf + 1>(
+        {{A64OpAdd, "add"},     {A64OpSub, "sub"},     {A64OpAdds, "adds"},
+         {A64OpSubs, "subs"},   {A64OpAnd, "and"},     {A64OpOrr, "orr"},
+         {A64OpEor, "eor"},     {A64OpAnds, "ands"},   {A64OpBic, "bic"},
+         {A64OpOrn, "orn"},     {A64OpAdc, "adc"},     {A64OpSbc, "sbc"},
+         {A64OpAdcs, "adcs"},   {A64OpSbcs, "sbcs"},   {A64OpAddi, "add"},
+         {A64OpSubi, "sub"},    {A64OpAddsi, "adds"},  {A64OpSubsi, "subs"},
+         {A64OpAndi, "and"},    {A64OpOrri, "orr"},    {A64OpEori, "eor"},
+         {A64OpAndsi, "ands"},  {A64OpMadd, "madd"},   {A64OpMsub, "msub"},
+         {A64OpSdiv, "sdiv"},   {A64OpUdiv, "udiv"},   {A64OpSmulh, "smulh"},
+         {A64OpUmulh, "umulh"}, {A64OpLslv, "lsl"},    {A64OpLsrv, "lsr"},
+         {A64OpAsrv, "asr"},    {A64OpSbfm, "sbfm"},   {A64OpUbfm, "ubfm"},
+         {A64OpBfm, "bfm"},     {A64OpCsel, "csel"},   {A64OpCsinc, "csinc"},
+         {A64OpCsinv, "csinv"}, {A64OpCsneg, "csneg"}, {A64OpClz, "clz"},
+         {A64OpCls, "cls"},     {A64OpRbit, "rbit"},   {A64OpRev, "rev"},
+         {A64OpRev16, "rev16"}, {A64OpRev32, "rev32"}});
 
 static void a64_print_three_registers(common::Tbuf *b, const char *mn,
                                       const A64Record *i)
@@ -628,7 +646,7 @@ VPRIV void a64_record_print(cc::Context *c, common::Tbuf *b, const A64Record *i,
         if (!i->condition)
             return;
         /* symbol quoting is identical for bl and b. */
-        __attribute__((fallthrough));
+        [[fallthrough]];
     case A64OpBl: {
         const char *selected_10;
         if (i->opcode == A64OpTail) {

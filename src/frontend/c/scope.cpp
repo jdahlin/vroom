@@ -1,4 +1,5 @@
 /* vcc front end: scopes, binding and lookup of symbols and tags */
+#include "common/attributes.h"
 #include "cc-internal.h"
 
 namespace cc
@@ -26,8 +27,7 @@ CC_PRIVATE void scope_open(cc::Context *c)
 }
 
 /* the scope's bindings undone; chk: warn of its unused variables */
-static inline __attribute__((always_inline)) void scope_pop(cc::Context *c,
-                                                            bool chk)
+static inline VALWAYS_INLINE void scope_pop(cc::Context *c, bool chk)
 {
     uint32_t m = c->smark[c->depth];
 
@@ -140,8 +140,7 @@ CC_PRIVATE void symbol_bind(cc::Context *c, uint32_t s)
 }
 
 /* in a lazy body (lazy.c): the file-scope binding visible at its definition */
-static __attribute__((noinline)) uint32_t
-lazy_body_visible_symbol(cc::Context *c, uint32_t s)
+static VNOINLINE uint32_t lazy_body_visible_symbol(cc::Context *c, uint32_t s)
 {
     while (s >= c->lz_wm && c->syms[s].depth == 0)
         s = c->syms[s].shadow;
@@ -149,10 +148,8 @@ lazy_body_visible_symbol(cc::Context *c, uint32_t s)
 }
 
 /* a lookup in a lazy body or while recording a region (frontend/c/replay.cpp) */
-static __attribute__((noinline)) uint32_t symbol_lookup_slow(cc::Context *c,
-                                                             int ns,
-                                                             uint32_t id,
-                                                             uint32_t s)
+static VNOINLINE uint32_t symbol_lookup_slow(cc::Context *c, int ns,
+                                             uint32_t id, uint32_t s)
 {
     if (c->dr_on)
         cc::replay_symbol_read(c, ns, id, s);
@@ -182,8 +179,7 @@ CC_PRIVATE uint32_t tag_lookup(cc::Context *c, uint32_t id)
  * symbol numbers of a TU without it, and with them the code generator's local names, stay as they
  * were.  Windows declares it with __builtin_va_list (translation-unit.c).
  */
-CC_PRIVATE __attribute__((noinline, cold)) bool
-ms_valist_typedef(cc::Context *c, uint32_t id)
+CC_PRIVATE VNOINLINE VCOLD bool ms_valist_typedef(cc::Context *c, uint32_t id)
 {
     uint32_t s;
 

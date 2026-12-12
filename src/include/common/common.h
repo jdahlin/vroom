@@ -21,7 +21,7 @@
  *                   bigint.h        fixed-width multi-limb integers
  *                   checked-arithmetic.h  overflow-checked bounds for sizes that come from input files
  *   digests         digest.h        XXH3-64, BLAKE3, SHA-256 (digest-*.c)
- *   scopes          scoped-cleanup.h  VAUTOFREE, VAUTOCLOSE, VLOCK through `cleanup`
+ *   scopes          scoped-cleanup.h  AutoFree, AutoFd, Lock, ScopeExit
  *   attributes      attributes.h    VUSE, VNONNULL for our own declarations
  *
  * `port/` is what depends on the host: job-regions.h (reservations kept from

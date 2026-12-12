@@ -8,6 +8,8 @@
 // OBJECT.vbuild-log, and the server prints "done INDEX STATUS" for it.  A
 // two-field child keeps the compile's depfile and output (bench/).
 // (doc/PLAN-cxx-snapshot.md CS4.)
+#include "port/fd.h"
+#include "port/memory.h"
 #include "vbuild.h"
 
 #include <algorithm>
@@ -16,10 +18,7 @@
 #include <cstring>
 #include <fstream>
 
-#include <fcntl.h>
-#include <sys/mman.h>
 #include <sys/wait.h>
-#include <unistd.h>
 
 #include "driver/driver.h"
 #include "frontend/cplusplus/owned.h"
@@ -87,10 +86,7 @@ void collapse_memory()
         if (to <= from)
             continue;
         void *at = reinterpret_cast<void *>(from);
-        (void)madvise(at, to - from, MADV_HUGEPAGE);
-#ifdef MADV_COLLAPSE
-        (void)madvise(at, to - from, MADV_COLLAPSE);
-#endif
+        port::memory_advise_huge(at, to - from);
     }
 #endif
 }
@@ -98,12 +94,12 @@ void collapse_memory()
 void log_to(const std::string &object)
 {
     std::string path = object + ".vbuild-log";
-    int fd = open(path.c_str(), O_WRONLY | O_CREAT | O_TRUNC, 0666);
+    int fd = port::file_create(path.c_str(), 0666);
     if (fd < 0)
         return;
-    dup2(fd, 1);
-    dup2(fd, 2);
-    close(fd);
+    port::file_dup_to(fd, 1);
+    port::file_dup_to(fd, 2);
+    port::file_close(fd);
 }
 
 // The compiler's stop after the prefix: returns in each child, with its

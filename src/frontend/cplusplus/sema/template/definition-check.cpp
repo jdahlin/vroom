@@ -257,6 +257,64 @@ void SemanticAnalysis::dependent_function_parameters(
 }
 
 /*
+ * [basic.stc.dynamic.allocation]/1: "The first parameter shall have type
+ * std::size_t", and [impl.clang] a first parameter that is a type
+ * template-parameter ("'operator new' cannot take a dependent type as its
+ * 1st parameter; use size_t") is the template's error, whatever its argument:
+ * member m's operator new or new[] declared as operator new ( T [name] , ...
+ */
+void SemanticAnalysis::dependent_allocation_size(
+    SyntaxRef m, const OwnedArray<uint32_t> &type_parameters)
+{
+    auto is_type_parameter = [&](TokenIndex t) {
+        bool found = false;
+        if (tokens[t].kind == TokenKind::Identifier)
+            for (uint32_t n : type_parameters)
+                found |= n == tokens.identifier(t);
+        return found;
+    };
+    auto at_op = [&](TokenIndex t, PreprocessingOpOrPunc op) {
+        return SyntaxElement::from_token(t).is(op);
+    };
+    /* (the declaration alone: a function body's call of operator new is
+       none) */
+    TokenIndex end = m.end_token();
+    for (TokenIndex t = m.first_token(); t < end; t++)
+        if (at_op(t, PreprocessingOpOrPunc::LeftBrace)) {
+            end = t;
+            break;
+        }
+    for (TokenIndex t = m.first_token(); t + 3 < end; t++) {
+        if (!is_keyword(SyntaxElement::from_token(t),
+                        StandardKeyword::Operator) ||
+            !is_keyword(SyntaxElement::from_token(t + 1), StandardKeyword::New))
+            continue;
+        TokenIndex j = t + 2;
+        if (at_op(j, PreprocessingOpOrPunc::LeftBracket) &&
+            at_op(j + 1, PreprocessingOpOrPunc::RightBracket))
+            j += 2;
+        if (!at_op(j, PreprocessingOpOrPunc::LeftParenthesis) || j + 2 >= end ||
+            !is_type_parameter(j + 1))
+            continue;
+        /* the type alone, then its name or the end of the parameter */
+        TokenIndex after = j + 2;
+        if (tokens[after].kind == TokenKind::Identifier)
+            after++;
+        if (after < end &&
+            (at_op(after, PreprocessingOpOrPunc::Comma) ||
+             at_op(after, PreprocessingOpOrPunc::RightParenthesis))) {
+            (void)recovered_error_at(
+                j + 1,
+                "the first parameter of an allocation function shall have "
+                "type std::size_t, not a dependent type",
+                "basic.stc.dynamic.allocation");
+            dependent_allocation_errors.append(j + 1);
+            return;
+        }
+    }
+}
+
+/*
  * Whether a declaration in body may declare name: an identifier of the
  * name where a declarator-id or another declaring name goes, or one in a
  * part the parser kept as tokens after a token a declaration's name may
@@ -524,6 +582,82 @@ void SemanticAnalysis::undeclared_operands(SyntaxRef body)
 }
 
 /*
+ * [class.base.init]/2: "In a mem-initializer-id an initial unqualified
+ * identifier is looked up in the scope of the constructor's class"; it
+ * shall name a non-static data member or a base.  Unqualified lookup
+ * does not look in a dependent base ([temp.dep]/3), so an identifier no
+ * declaration of the translation unit has (spelled_once) names neither
+ * for every argument: [impl.clang] diagnosed at the definition.
+ */
+void SemanticAnalysis::undeclared_mem_initializer_ids(SyntaxRef body)
+{
+    OwnedArray<SyntaxRef> work;
+    work.append(body);
+    while (!work.empty()) {
+        SyntaxRef n = work.back();
+        work.resize(work.size() - 1);
+        if (n.is(SyntaxKind::MemInitializer)) {
+            SyntaxElement id = first_element(n.elements());
+            if (id.is_token() &&
+                tokens[id.token()].kind == TokenKind::Identifier &&
+                spelled_once(tokens.identifier(id.token()))) {
+                reported_definition_errors.append(id.token());
+                (void)recovered_error_at(
+                    id.token(),
+                    "unless the mem-initializer-id names the constructor's "
+                    "class, a non-static data member of the constructor's "
+                    "class, or a direct or virtual base of that class, the "
+                    "mem-initializer is ill-formed",
+                    "class.base.init");
+            }
+            continue;
+        }
+        for (SyntaxElement child : n.elements())
+            if (child.is_node())
+                work.append(child);
+    }
+}
+
+bool SemanticAnalysis::reported_at_definition(TokenIndex t) const
+{
+    bool reported = false;
+    for (TokenIndex r : reported_definition_errors)
+        reported = reported || r == t;
+    return reported;
+}
+
+/*
+ * [ext:clang_atomic] _Atomic after a member function's parameters is no
+ * cv-qualifier of its type ([dcl.fct]/1): [impl.clang] the parser ends
+ * the declarator before it ("expected ';' at end of declaration list"), in
+ * the template's definition; the function is declared without it.
+ */
+void SemanticAnalysis::atomic_function_qualifiers(SyntaxRef members)
+{
+    OwnedArray<SyntaxRef> work;
+    work.append(members);
+    while (!work.empty()) {
+        SyntaxRef n = work.back();
+        work.resize(work.size() - 1);
+        for (SyntaxElement child : n.elements()) {
+            if (child.is_node()) {
+                work.append(child);
+                continue;
+            }
+            if (!n.is(SyntaxKind::ParametersAndQualifiers) ||
+                syntax_parser.extension_keyword_of(tokens[child.token()]) !=
+                    ExtensionKeyword::Atomic ||
+                reported_at_definition(child.token()))
+                continue;
+            reported_definition_errors.append(child.token());
+            (void)recovered_error_at(
+                child.token(), "_Atomic is no cv-qualifier of a function type",
+                "dcl.fct");
+        }
+    }
+}
+
+/*
  * The class template's own name with its parameters as arguments
  * (A<T, U>, [temp.dep.type]/1.2), tokens first .. end: whether they are.
  */
@@ -573,6 +707,8 @@ void SemanticAnalysis::class_template_definition_checks(
         !specifier.is(SyntaxKind::ClassSpecifier) || !specifier.size() ||
         !n.is(SyntaxKind::TemplateDeclaration) || !n.size())
         return;
+    template_template_argument_counts(specifier, first, count);
+    generic_lambdas_before_cxx14(specifier);
     SyntaxRef head = first_element(specifier.elements());
     SyntaxRef base_clause;
     for (SyntaxElement c : head.elements())
@@ -596,7 +732,10 @@ void SemanticAnalysis::class_template_definition_checks(
     auto members = specifier.class_specifier().member_specification();
     if (!members)
         return;
+    atomic_function_qualifiers(members);
     for (SyntaxElement m : members.elements()) {
+        if (m.is(SyntaxKind::MemberDeclaration, SyntaxKind::FunctionDefinition))
+            dependent_allocation_size(m, type_parameters);
         if (m.is(SyntaxKind::FunctionDefinition)) {
             SyntaxRef f = m;
             SyntaxRef declarator, body;
@@ -623,6 +762,7 @@ void SemanticAnalysis::class_template_definition_checks(
             }
             if (!(ms && bases))
                 undeclared_operands(body);
+            undeclared_mem_initializer_ids(body);
         }
         /* [temp.local]/5: the template's name from the enclosing scope
            (::X at namespace scope) is the class template, not the
@@ -906,6 +1046,135 @@ void SemanticAnalysis::value_parameter_names(
 }
 
 /*
+ * [temp.arg]/4 (with [temp.res]/6): a template template-parameter's
+ * template-id in the template's definition has an argument for each of its
+ * own parameters without a default, and no more than it has parameters
+ * unless one is a pack: no specialization makes either valid ([impl.clang]
+ * "too few/many template arguments for template template parameter").  A
+ * pack expansion among the arguments counts for any number; a local class's
+ * body may declare the name again and is left out.
+ */
+void SemanticAnalysis::template_template_argument_counts(SyntaxRef n,
+                                                         uint32_t first,
+                                                         uint32_t count)
+{
+    if (instantiation_depth || substituting || !n)
+        return;
+    OwnedArray<EntityIndex> templates;
+    for (uint32_t i = 0; i < count; i++) {
+        EntityIndex p = template_parameter_entities[first + i];
+        if (entity_table[p].kind == Entity::Kind::TemplateEntity &&
+            entity_table[p].template_record && entity_table[p].name)
+            templates.append(p);
+    }
+    if (templates.empty())
+        return;
+    /* (n itself may be the class template's class-specifier) */
+    OwnedArray<SyntaxRef> work;
+    for (SyntaxElement c : n.elements())
+        if (c.is_node())
+            work.append(SyntaxRef(c));
+    while (!work.empty()) {
+        SyntaxRef x = work.back();
+        work.resize(work.size() - 1);
+        if (x.is(SyntaxKind::ClassSpecifier))
+            continue;
+        for (SyntaxElement c : x.elements())
+            if (c.is_node())
+                work.append(SyntaxRef(c));
+        if (!x.is(SyntaxKind::SimpleTemplateId) || !x.size())
+            continue;
+        SyntaxElement name = first_element(x.elements());
+        if (!name.is_identifier())
+            continue;
+        EntityIndex named = {};
+        for (EntityIndex p : templates)
+            if (entity_table[p].name == tokens.identifier(name.token()))
+                named = p;
+        if (!named)
+            continue;
+        /* the arguments: the template-argument-list's elements, or the
+           one argument */
+        uint32_t given = 0;
+        bool expansion = false;
+        for (SyntaxElement c : x.elements(2)) {
+            if (c.is(PreprocessingOpOrPunc::Greater))
+                break;
+            if (c.is(SyntaxKind::TemplateArgumentList)) {
+                for (SyntaxElement a : c.elements())
+                    if (!a.is(PreprocessingOpOrPunc::Comma))
+                        given++;
+            } else {
+                given++;
+            }
+        }
+        for (TokenIndex t = x.first_token(); t < x.end_token(); t++)
+            expansion = expansion ||
+                        is_operator(tokens[t], PreprocessingOpOrPunc::Ellipsis);
+        if (expansion)
+            continue;
+        const FunctionTemplate inner =
+            function_templates[entity_table[named].template_record];
+        uint32_t required = 0;
+        bool pack = false;
+        for (uint32_t k = 0; k < inner.parameter_count; k++) {
+            TemplateParameterParts form;
+            if (!template_parameter_form(
+                    template_parameter_nodes[inner.first_parameter + k],
+                    form)) {
+                pack = true;
+                break;
+            }
+            pack = pack || form.pack;
+            if (!form.has_default && !form.pack)
+                required = k + 1;
+        }
+        if (given < required)
+            (void)recovered_error_at(name.token(),
+                                     "too few template arguments for a "
+                                     "template template-parameter",
+                                     "temp.arg");
+        else if (!pack && given > inner.parameter_count)
+            (void)recovered_error_at(name.token(),
+                                     "too many template arguments for a "
+                                     "template template-parameter",
+                                     "temp.arg");
+    }
+}
+
+/*
+ * [expr.prim.lambda]/5: generic lambdas are N3649's (C++14); before it
+ * [impl.clang] clang's error "'auto' not allowed in lambda parameter",
+ * which it reports at a template's definition: the lambdas under n with a
+ * placeholder parameter type, before C++14.
+ */
+void SemanticAnalysis::generic_lambdas_before_cxx14(SyntaxRef n)
+{
+    if (instantiation_depth || substituting || !n ||
+        tokens.files.behavior.edition >= StandardEdition::Cplusplus14)
+        return;
+    OwnedArray<SyntaxRef> work;
+    for (SyntaxElement c : n.elements())
+        if (c.is_node())
+            work.append(SyntaxRef(c));
+    while (!work.empty()) {
+        SyntaxRef x = work.back();
+        work.resize(work.size() - 1);
+        for (SyntaxElement c : x.elements())
+            if (c.is_node())
+                work.append(SyntaxRef(c));
+        if (!x.is(SyntaxKind::LambdaDeclarator))
+            continue;
+        OwnedArray<SyntaxRef> placeholders;
+        if (abbreviated_clause(x, placeholders) && !placeholders.empty())
+            (void)recovered_error_at(placeholders[0].first_token(),
+                                     "a placeholder in a lambda's parameter "
+                                     "type before C++14",
+                                     "expr.prim.lambda");
+    }
+}
+
+/*
  * The checks of one template's definition: a function template's at
  * namespace scope (n its template-declaration, its declarator and
  * function-body), its parameters first_parameter .. + count of
@@ -928,6 +1197,8 @@ void SemanticAnalysis::definition_checks(SyntaxRef n, SyntaxRef declarator,
     value_parameter_names(first_parameter, count, value_parameters);
     if (!value_parameters.empty())
         nontype_parameter_value_uses(body, value_parameters);
+    template_template_argument_counts(body, first_parameter, count);
+    generic_lambdas_before_cxx14(body);
     OwnedArray<uint32_t> objects;
     dependent_function_parameters(declarator, body, type_parameters, objects);
     if (!objects.empty() || !type_parameters.empty())

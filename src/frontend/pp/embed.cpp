@@ -1,4 +1,6 @@
 /* vcc preprocessor: #embed (C23) and __has_embed: parameters, search, the file's bytes as integer literals */
+#include "port/path.h"
+#include "port/sync.h"
 #include <array>
 #include "common/literal.h"
 #include <errno.h>
@@ -19,7 +21,7 @@ struct EmbedParameters {
 
 /* the spelling of n (0..255): pp_embed_digit_spellings[4 n] */
 static std::array<char, 256 * 4 + 16> embed_digit_spellings;
-static pthread_once_t embed_digits_once = PTHREAD_ONCE_INIT;
+static port::Once embed_digits_once = PORT_ONCE_INIT;
 
 static void embed_digits_init()
 {
@@ -175,7 +177,7 @@ static const lex::File *embed_file_find(pp::Context *p,
 
     if (nlen + 3 >= sizeof(buf))
         return nullptr;
-    if (name[0] == '/') {
+    if (port::path_is_absolute(name)) {
         memcpy(buf.data(), name, nlen), buf[nlen] = 0;
         *path = pp::string_copy(p, buf.data(), nlen);
         return pp::path_try(p->options, buf.data(), nlen);
@@ -186,7 +188,7 @@ static const lex::File *embed_file_find(pp::Context *p,
         } else {
             fp = "./";
         }
-        sl = strrchr(fp, '/');
+        sl = port::path_last_separator(fp);
         if (sl) {
             dl = static_cast<size_t>(sl - fp) + 1;
         } else {
@@ -248,7 +250,7 @@ static bool embed_file_map(const pp::Context *p, const char *path,
                            port::FileMapping *m)
 {
     std::array<char, 8192> abs;
-    struct stat st;
+    port::FileStat st;
     size_t cl, l = strlen(path);
 
     if (p->options->cwd && path[0] != '/') {
@@ -294,7 +296,7 @@ VPRIV void embed_run(pp::Context *p, pp::PpContext *c, uint32_t b, uint32_t e,
     uint64_t ob, on;
     port::FileMapping raw_;
 
-    pthread_once(&pp::embed_digits_once, pp::embed_digits_init);
+    port::once(&pp::embed_digits_once, pp::embed_digits_init);
     if (!p->options->c23) {
         pp::DiagInfo di = {.what = "warning",
                            .loc = nloc,

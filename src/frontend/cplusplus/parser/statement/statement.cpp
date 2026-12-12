@@ -158,6 +158,11 @@ NodeIndex Parser::statement_alternative()
        asm-declaration (a block-declaration) */
     if (k == StandardKeyword::Asm && !after && has(Extension::GnuAsmStatements))
         return gnu_asm_statement();
+    /* [ext:microsoft_seh] */
+    if (!after && at(ExtensionKeyword::SehTry))
+        return microsoft_seh_try_statement();
+    if (!after && at(ExtensionKeyword::SehLeave))
+        return microsoft_seh_leave_statement();
     switch (k) {
     case StandardKeyword::If:
     case StandardKeyword::Switch:
@@ -242,7 +247,10 @@ NodeIndex Parser::statement()
     bool unterminated = !ended && !(position > first &&
                                     is_operator(tokens[position - 1],
                                                 PreprocessingOpOrPunc::Colon));
-    if (!unterminated &&
+    /* (a rule the tokens break whatever the names are is the statement's
+       error even when it names something the parser does not know, as for
+       a declaration) */
+    if (!unterminated && !failed_with.whatever_the_names &&
         (failed_with.beyond_step || unknown ||
          statement_uses_later_grammar(*this, first, position))) {
         counters.beyond_step++;

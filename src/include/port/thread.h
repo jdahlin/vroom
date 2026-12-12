@@ -1,7 +1,7 @@
 #ifndef VCC_PORT_THREAD_H
 #define VCC_PORT_THREAD_H
 /*
- * port::thread: std::thread's interface over pthreads, with no C++ library
+ * port::thread: std::thread's interface over the host's threads (port/sync.h), with no C++ library
  * (vcc is built with -nostdinc++ and links none).  As std::thread: the
  * callable and its arguments are moved or copied into the new thread; a
  * joinable thread that is destroyed or assigned to aborts.  Not provided:
@@ -11,20 +11,17 @@
  * Compile jobs belong on the pool (port/task.h), which keeps them inside
  * the CPU budget; this is for threads with their own life.
  */
-#include <pthread.h>
+#include <type_traits>
 #include <stddef.h>
 #include <stdlib.h>
-#include <unistd.h>
 #include "common/fail.h"
+#include "port/sync.h"
 
 namespace port
 {
 
 namespace detail
 {
-template <class T> struct decay {
-    using type = __decay(T);
-};
 /* our own placement new: <new> is the C++ library's */
 struct Place {
     void *at;
@@ -47,12 +44,12 @@ namespace port
 class thread
 {
   public:
-    using native_handle_type = pthread_t;
+    using native_handle_type = Thread;
 
     thread() noexcept = default;
 
     template <class F, class... A>
-        requires(!__is_same(typename detail::decay<F>::type, thread))
+        requires(!std::is_same_v<std::decay_t<F>, thread>)
     explicit thread(F &&f, A &&...a)
     {
         start(
@@ -92,22 +89,22 @@ class thread
     }
     void join()
     {
-        if (!running || pthread_join(handle, nullptr))
+        if (!running)
             VBUG("port::thread misused");
+        if (!thread_join(handle))
+            VBUG("port::thread join failed");
         running = false;
     }
     void detach()
     {
-        if (!running || pthread_detach(handle))
+        if (!running)
             VBUG("port::thread misused");
+        thread_detach(handle);
         running = false;
     }
     static unsigned hardware_concurrency() noexcept
     {
-        long n = sysconf(_SC_NPROCESSORS_ONLN);
-        if (n < 0)
-            return 0;
-        return static_cast<unsigned>(n);
+        return online_cpus();
     }
 
   private:
@@ -127,12 +124,12 @@ class thread
         if (!p)
             common::out_of_memory();
         new (detail::Place{p}) C(static_cast<C &&>(c));
-        if (pthread_create(&handle, nullptr, run<C>, p))
+        if (!thread_start(&handle, 0, false, run<C>, p))
             common::job_fail("cannot create a thread");
         running = true;
     }
 
-    pthread_t handle{};
+    Thread handle{};
     bool running = false;
 };
 

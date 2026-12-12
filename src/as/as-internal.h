@@ -12,19 +12,18 @@
 #ifndef VCC_AS_INTERNAL_H
 #define VCC_AS_INTERNAL_H
 
+#include "common/indexed-table.h"
+#include "port/memory.h"
+#include "common/attributes.h"
 #include "as/as.h"
 #include "port/job-regions.h"
 #include "common/hash.h"
 #include "common/region.h"
 #include "arch/a64/a64.h"
-#include <fcntl.h>
 #include <stdarg.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include <sys/mman.h>
-#include <sys/stat.h>
-#include <unistd.h>
 #ifdef __aarch64__
 #include <arm_neon.h>
 #endif
@@ -280,7 +279,7 @@ struct Context {
 
 static inline void *region_reserve(size_t n)
 {
-    return port::vreserve(n, MAP_NORESERVE, "vcc: as: mmap");
+    return port::vreserve(n, "vcc: as: mmap");
 }
 static inline void *region_alloc(common::Region *r, size_t n)
 {
@@ -306,31 +305,31 @@ enum {
     AsCharOperandStart = 64
 }; /* AS_CHAR_BLANK: blanks ws() skips; AS_CHAR_OPERAND_START: starts an immediate operand */
 // NOLINTNEXTLINE(modernize-avoid-c-arrays): a table indexed by its designators
-static constexpr uint8_t char_class[256] = {
-    ['0' ... '9'] = as::AsCharDigit | as::AsCharHex | as::AsCharIdentifier |
-                    as::AsCharOperandStart,
-    ['#'] = as::AsCharOperandStart,
-    [':'] = as::AsCharOperandStart,
-    ['('] = as::AsCharOperandStart,
-    ['-'] = as::AsCharOperandStart,
-    ['+'] = as::AsCharOperandStart,
-    ['~'] = as::AsCharOperandStart,
-    ['a' ... 'f'] = as::AsCharAlpha | as::AsCharHex | as::AsCharIdentifier,
-    ['A' ... 'F'] = as::AsCharAlpha | as::AsCharHex | as::AsCharIdentifier,
-    ['g' ... 'z'] = as::AsCharAlpha | as::AsCharIdentifier,
-    ['G' ... 'Z'] = as::AsCharAlpha | as::AsCharIdentifier,
-    ['_'] = as::AsCharIdentifier,
-    ['.'] = as::AsCharIdentifier,
-    ['$'] = as::AsCharIdentifier,
-    [0x80 ... 0xff] = as::
-        AsCharIdentifier, /* UTF-8 in symbol names (LLVM's lexer takes any byte >= 0x80) */
-    [' '] = as::AsCharSpace | as::AsCharBlank,
-    ['\t'] = as::AsCharSpace | as::AsCharBlank,
-    ['\n'] = as::AsCharSpace,
-    ['\v'] = as::AsCharSpace | as::AsCharBlank,
-    ['\f'] = as::AsCharSpace | as::AsCharBlank,
-    ['\r'] = as::AsCharSpace | as::AsCharBlank,
-};
+static constexpr auto char_class = common::indexed_table<uint8_t, 256>(
+    {{'0', '9',
+      as::AsCharDigit | as::AsCharHex | as::AsCharIdentifier |
+          as::AsCharOperandStart},
+     {'#', as::AsCharOperandStart},
+     {':', as::AsCharOperandStart},
+     {'(', as::AsCharOperandStart},
+     {'-', as::AsCharOperandStart},
+     {'+', as::AsCharOperandStart},
+     {'~', as::AsCharOperandStart},
+     {'a', 'f', as::AsCharAlpha | as::AsCharHex | as::AsCharIdentifier},
+     {'A', 'F', as::AsCharAlpha | as::AsCharHex | as::AsCharIdentifier},
+     {'g', 'z', as::AsCharAlpha | as::AsCharIdentifier},
+     {'G', 'Z', as::AsCharAlpha | as::AsCharIdentifier},
+     {'_', as::AsCharIdentifier},
+     {'.', as::AsCharIdentifier},
+     {'$', as::AsCharIdentifier},
+     {0x80, 0xff, as::AsCharIdentifier},
+     /* UTF-8 in symbol names (LLVM's lexer takes any byte >= 0x80) */
+     {' ', as::AsCharSpace | as::AsCharBlank},
+     {'\t', as::AsCharSpace | as::AsCharBlank},
+     {'\n', as::AsCharSpace},
+     {'\v', as::AsCharSpace | as::AsCharBlank},
+     {'\f', as::AsCharSpace | as::AsCharBlank},
+     {'\r', as::AsCharSpace | as::AsCharBlank}});
 static inline int char_is_digit(int c)
 {
     return static_cast<unsigned>(c) - '0' < 10;
@@ -401,8 +400,7 @@ static inline uint32_t alias_hash(const char *s, size_t n)
 /* as.c */
 VPRIV as::Text text_duplicate(as::Context *a, const char *s, size_t n);
 VPRIV uint32_t line_current(as::Context *a);
-VPRIV __attribute__((format(printf, 2, 3))) int
-error_report(as::Context *a, const char *fmt, ...);
+VPRIV VFORMAT(2, 3) int error_report(as::Context *a, const char *fmt, ...);
 /* symbol.c */
 VPRIV uint32_t symbol_temporary(as::Context *a);
 VPRIV const char *register_alias_find(as::Context *a, uint32_t y);

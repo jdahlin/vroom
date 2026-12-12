@@ -14,9 +14,11 @@
  * is not folded here: long double, 128-bit integers, a floating-point
  * operation whose rounding a pragma may change.
  */
+#include "common/int128.h"
 #include <fenv.h>
 #include <math.h>
 
+#include "common/attributes.h"
 #include "../../cplusplus-internal.h"
 #include "common/softfloat.h"
 #include "frontend/cplusplus/sema.h"
@@ -132,7 +134,7 @@ bool folds_as_floating(FundamentalType t)
 
 Constness fold_integer(const ImplementationDefinedBehavior &b,
                        PreprocessingOpOrPunc op, common::IntegerType type,
-                       __int128 p, __int128 q, __int128 &out)
+                       common::Int128 p, common::Int128 q, common::Int128 &out)
 {
     common::Comparison comparison;
     if (comparison_of(op, comparison)) {
@@ -184,9 +186,9 @@ namespace
 /* an operation in a directed rounding mode ([cfenv.syn] FE_DOWNWARD, FE_UPWARD,
    FE_TOWARDZERO) on the host's floating point: common/constant-arithmetic.h
    rounds to nearest only */
-__attribute__((noinline)) double
-floating_operation_rounded(FundamentalType t, PreprocessingOpOrPunc op,
-                           double a, double b, int fe_mode)
+VNOINLINE double floating_operation_rounded(FundamentalType t,
+                                            PreprocessingOpOrPunc op, double a,
+                                            double b, int fe_mode)
 {
     int saved = fegetround();
     fesetround(fe_mode);
@@ -292,8 +294,8 @@ Constness fold_binary(const ImplementationDefinedBehavior &b,
         return Constness::Unknown;
     if (folds_as_floating(t)) {
         double p = floating_value(x), q = floating_value(y);
-        unsigned __int128 wide_p = common::softfloat_of_double(p),
-                          wide_q = common::softfloat_of_double(q);
+        common::UInt128 wide_p = common::softfloat_of_double(p),
+                        wide_q = common::softfloat_of_double(q);
         if (compares) {
             /* IEEE-754: a NaN is unordered, only != holds */
             out = common::float_compare(comparison, wide_p, wide_q);
@@ -338,7 +340,7 @@ Constness fold_binary(const ImplementationDefinedBehavior &b,
         return Constness::Unknown;
     common::IntegerType type = {.bits = fundamental_type_width(b, t),
                                 .is_signed = fundamental_type_is_signed(b, t)};
-    __int128 p = integer_value(b, t, x), q = 0, r = 0;
+    common::Int128 p = integer_value(b, t, x), q = 0, r = 0;
     if (compares)
         q = integer_value(b, t, y);
     else
@@ -349,7 +351,7 @@ Constness fold_binary(const ImplementationDefinedBehavior &b,
     if (compares)
         out = static_cast<uint64_t>(r);
     else
-        out = integer_wrap(b, t, static_cast<unsigned __int128>(r));
+        out = integer_wrap(b, t, static_cast<common::UInt128>(r));
     return Constness::Constant;
 }
 
@@ -380,7 +382,7 @@ Constness fold_unary(const ImplementationDefinedBehavior &b,
         return Constness::Unknown;
     common::IntegerType type = {.bits = fundamental_type_width(b, t),
                                 .is_signed = fundamental_type_is_signed(b, t)};
-    __int128 v = integer_value(b, t, x), r = 0;
+    common::Int128 v = integer_value(b, t, x), r = 0;
     Constness c = Constness::Unknown;
     /* [expr.unary.op]/8: "The negative of an unsigned quantity is computed
        by subtracting its value from 2^n": 0 - v */
@@ -389,7 +391,7 @@ Constness fold_unary(const ImplementationDefinedBehavior &b,
     else if (op == PreprocessingOpOrPunc::Minus)
         c = fold_integer(b, op, type, 0, v, r);
     if (c == Constness::Constant)
-        out = integer_wrap(b, t, static_cast<unsigned __int128>(r));
+        out = integer_wrap(b, t, static_cast<common::UInt128>(r));
     return c;
 }
 

@@ -40,7 +40,7 @@ with tempfile.TemporaryDirectory(prefix='vperf-test-') as tmp:
     src = Path(tmp) / 'test.c'
     exe = Path(tmp) / 'test'
     src.write_text(source)
-    subprocess.run([os.environ.get('CXX', 'clang++'), '-x', 'c++', '-std=gnu++20', '-pthread', '-I' + str(root / 'src/include'),
+    subprocess.run([os.environ.get('CXX', 'clang++'), '-x', 'c++', '-std=gnu++20', '-pthread', '-I' + str(root / 'src/include'), '-I' + str(root / 'src/include/host-posix'),
                     str(src), '-o', str(exe)], check=True)
     subprocess.run([str(exe)], check=True)
 print('vperf-test: thread cleanup, partial-open cleanup and CLOEXEC pass')

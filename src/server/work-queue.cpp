@@ -8,6 +8,8 @@
  * reach zero or one) never see a socket in neither place.  A full queue closes the connection: the
  * shim reports an error.
  */
+#include "port/fd.h"
+#include "port/sync.h"
 #include "vccd-internal.h"
 
 namespace vccd
@@ -15,8 +17,8 @@ namespace vccd
 
 int queue_fds[VCCD_QUEUE_SIZE];
 unsigned queue_head, queue_tail;
-pthread_mutex_t queue_lock = PTHREAD_MUTEX_INITIALIZER;
-static pthread_cond_t queue_condition = PTHREAD_COND_INITIALIZER;
+port::Mutex queue_lock = PORT_MUTEX_INIT;
+static port::Cond queue_condition = PORT_COND_INIT;
 
 /* false: the queue is full and fd was closed (the shim reports an error) */
 VPRIV bool queue_push(int fd)
@@ -25,11 +27,11 @@ VPRIV bool queue_push(int fd)
         VLOCK(vccd::queue_lock);
         if (vccd::queue_tail - vccd::queue_head < VCCD_QUEUE_SIZE) {
             vccd::queue_fds[vccd::queue_tail++ % VCCD_QUEUE_SIZE] = fd;
-            pthread_cond_signal(&vccd::queue_condition);
+            port::cond_signal(&vccd::queue_condition);
             return true;
         }
     }
-    close(fd);
+    port::file_close(fd);
     return false;
 }
 std::atomic<int> active_count;
@@ -39,7 +41,7 @@ VPRIV int queue_pop()
 
     VLOCK(vccd::queue_lock);
     while (vccd::queue_head == vccd::queue_tail)
-        pthread_cond_wait(&vccd::queue_condition, &vccd::queue_lock);
+        port::cond_wait(&vccd::queue_condition, &vccd::queue_lock);
     fd = vccd::queue_fds[vccd::queue_head++ % VCCD_QUEUE_SIZE];
     std::atomic_fetch_add(
         &vccd::active_count,

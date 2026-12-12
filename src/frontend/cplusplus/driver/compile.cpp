@@ -1,3 +1,4 @@
+#include <array>
 #include "port/image-zone.h"
 #include <stdlib.h>
 /*
@@ -64,6 +65,7 @@ compile_behavior(const CplusplusCompileOptions *o, const cc::Options *co)
         b.long_double_fraction_bits = 52;
         b.array_cookie_has_element_size = true;
         b.packs_non_pod_fields = true;
+        b.blocks = true;
     } else if (co->target == pp::PpLinuxX8664) {
         b.wchar_t_is_signed = true;
         b.long_double_fraction_bits = 63;
@@ -72,8 +74,10 @@ compile_behavior(const CplusplusCompileOptions *o, const cc::Options *co)
         b.claims_musttail = true;
         b.bit_precise_maximum_width = 8388608;
     }
-    if (co->target == pp::PpWin64)
+    if (co->target == pp::PpWin64) {
         b.claims_preserve_most = false;
+        b.seh_try = true;
+    }
     b.inline_under_explicit_declaration = co->opt > 0;
     return b;
 }
@@ -132,13 +136,25 @@ static void compile_predefines(const CplusplusCompileOptions *o,
  * subclause, and in a note the check in vcc that refused it (its source
  * file under src/, line and function), so the gap is found at once.
  */
-/* vcc's source file under src/ */
-static const char *under_src(const char *path)
+/* vcc's source file under src/, with '/' (a Windows __FILE__ has '\\') */
+struct SourceName {
+    std::array<char, 256> text{};
+};
+
+static const char *under_src(const char *path, SourceName &name)
 {
-    const char *file = strstr(path, "/src/");
+    size_t n = 0;
+
+    for (; path[n] && n + 1 < name.text.size(); n++) {
+        name.text[n] = path[n];
+        if (path[n] == '\\')
+            name.text[n] = '/';
+    }
+    name.text[n] = 0;
+    const char *file = strstr(name.text.data(), "/src/");
     if (file)
         return file + 5;
-    return path;
+    return name.text.data();
 }
 
 static void report_failure(int fd, TokenStream &tokens,
@@ -178,16 +194,19 @@ static void report_failure(int fd, TokenStream &tokens,
                 declared.line, declared.column);
     }
     if (*why.file) {
-        const char *file = under_src(why.file);
+        SourceName name;
+        const char *file = under_src(why.file, name);
         dprintf(fd, "%s:%u:%u: note: refused by vcc's %s:%u (%s)\n",
                 at.file_name, at.line, at.column, file, why.line, why.function);
     }
     if (*why.cause_subclause) {
         SourcePosition cause = tokens.position(why.cause_at);
+        SourceName cause_name;
         dprintf(fd,
                 "%s:%u:%u: note: caused by [%s], refused by vcc's %s:%u: %s\n",
                 cause.file_name, cause.line, cause.column, why.cause_subclause,
-                under_src(why.cause_file), why.cause_line, why.cause_detail);
+                under_src(why.cause_file, cause_name), why.cause_line,
+                why.cause_detail);
     }
     if (*why.expected) {
         /* where the parse of a declaration kept as tokens stopped: the
@@ -561,6 +580,8 @@ static bool compile_arguments(const CplusplusCompileOptions *o,
         else if (!strcmp(a, "-fms-compatibility"))
             behavior.microsoft_extensions = behavior.microsoft_compatibility =
                 true;
+        else if (!strcmp(a, "-fblocks") || !strcmp(a, "-fno-blocks"))
+            behavior.blocks = a[2] == 'b';
         else if (!strcmp(a, "-fchar8_t") || !strcmp(a, "-fno-char8_t"))
             behavior.char8_t_keyword = a[2] == 'c';
         else if (!strcmp(a, "-trigraphs") || !strcmp(a, "-ftrigraphs") ||

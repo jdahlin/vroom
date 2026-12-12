@@ -3,6 +3,7 @@
  * plain C, no dependency; the linker and the header cache key must reproduce
  * it bit for bit.
  */
+#include "common/int128.h"
 #include <array>
 #include <bit>
 #include "common/digest.h"
@@ -58,7 +59,7 @@ static constexpr uint8_t kSecret[192] = {
 
 static inline uint64_t fold64(uint64_t a, uint64_t b)
 {
-    __uint128_t p = static_cast<__uint128_t>(a) * b;
+    common::UInt128 p = static_cast<common::UInt128>(a) * b;
     return static_cast<uint64_t>(p) ^ static_cast<uint64_t>(p >> 64);
 }
 static inline uint64_t xavalanche(uint64_t h)

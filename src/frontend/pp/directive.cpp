@@ -1,5 +1,7 @@
 /* vcc preprocessor: directives: conditionals, #pragma, #line, the dispatcher */
+#include "port/cpu.h"
 #include <array>
+#include "common/attributes.h"
 #include "pp-internal.h"
 
 namespace pp
@@ -26,9 +28,9 @@ static void directive_extra_tokens_location(pp::Context *p, uint32_t loc,
                             "extra tokens at end of #%.*s directive", nl, name);
 }
 
-VPRIV __attribute__((noinline)) void
-directive_extra_token_warn(pp::Context *p, const pp::PpContext *c,
-                           uint32_t name, uint32_t i)
+VPRIV VNOINLINE void directive_extra_token_warn(pp::Context *p,
+                                                const pp::PpContext *c,
+                                                uint32_t name, uint32_t i)
 {
     uint32_t loc = c->location + c->lexed_tokens[i].off;
     pp::DiagSpan r = {.b = loc, .e = loc};
@@ -116,9 +118,9 @@ static bool conditional_is_true(pp::Context *p, const pp::PpContext *c,
 
 /* in a false group: run on from directive k to the group that is taken */
 /* -C: the comments before directive line [b, e) are printed, those in it dropped */
-static __attribute__((noinline, cold)) void
-directive_comments_flush(pp::Context *p, pp::PpContext *c, uint32_t b,
-                         uint32_t e)
+static VNOINLINE VCOLD void directive_comments_flush(pp::Context *p,
+                                                     pp::PpContext *c,
+                                                     uint32_t b, uint32_t e)
 {
     if (!p->collecting_arguments) /* in macro arguments they are dropped */
         pp::comments_flush(p, c, c->source + c->lexed_tokens[b].off);
@@ -282,7 +284,7 @@ static uint32_t pragma_macro_name_read(const char *s, size_t n)
     if (!q || q == s)
         return 0;
     {
-        char b[q - s + 17];
+        char *b = VALLOCA(char, static_cast<size_t>(q - s) + 17);
 
         memcpy(b, s, static_cast<size_t>(q - s));
         memset(b + (q - s), 0, 17);
@@ -306,9 +308,9 @@ static bool pragma_word_match(const char **s, const char *e, const char *w)
 }
 
 /* #pragma GCC warning/error: ("msg") or "msg" from q to e, at loc (the word) */
-static __attribute__((cold, noinline)) void
-pragma_message_run(pp::Context *p, bool err, const char *q, const char *e,
-                   uint32_t loc)
+static VCOLD VNOINLINE void pragma_message_run(pp::Context *p, bool err,
+                                               const char *q, const char *e,
+                                               uint32_t loc)
 {
     const char *b, *m;
     bool par = false;
@@ -517,7 +519,7 @@ static void line_directive_run(pp::Context *p, pp::PpContext *c, uint32_t b,
     m->line = static_cast<uint32_t>(v.v);
     m->name = nullptr;
     if (f.kind == lex::LexTokenString) {
-        char tmp[f.len + 1], *w;
+        char *tmp = VALLOCA(char, f.len + 1), *w;
         size_t l;
         const char *s = pp::token_spell(&f, tmp, &l);
 
@@ -557,10 +559,8 @@ static void line_directive_run(pp::Context *p, pp::PpContext *c, uint32_t b,
 
 /* -imacros: the file is read for its macros, its tokens dropped up to the
  * "##" line after the directive in <built-in> (clang's #__include_macros) */
-static __attribute__((cold, noinline)) void imacros_run(pp::Context *p,
-                                                        pp::PpContext *c,
-                                                        uint32_t b, uint32_t e,
-                                                        uint32_t loc)
+static VCOLD VNOINLINE void imacros_run(pp::Context *p, pp::PpContext *c,
+                                        uint32_t b, uint32_t e, uint32_t loc)
 {
     int nfile = p->file_context_count;
     pp::Ptok t;
@@ -755,7 +755,7 @@ VPRIV int directive_run(pp::Context *p, pp::PpContext *c, pp::Ptok *out)
     case pp::PpDirectiveLineMarker:
         if (p->options->asm_mode)
             goto pass;
-        __attribute__((fallthrough));
+        [[fallthrough]];
     case pp::PpDirectiveLine: {
         uint32_t selected_3;
         if (d->kind == pp::PpDirectiveLine) {

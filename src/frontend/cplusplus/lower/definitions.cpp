@@ -1,4 +1,5 @@
 /* definitions.cpp: definitions: functions, variables, the translation unit (lower-internal.h) */
+#include "common/int128.h"
 #include <algorithm>
 
 #include "codegen/x86-stencil.h"
@@ -1276,6 +1277,12 @@ bool CLowering::function_definition(EntityIndex e)
 {
     const Entity &x = analysis.entity_table[e];
     const SemanticNode &body = node(x.definition);
+    /* [ext.clang] a function in several target_version versions: its
+       resolver (an ifunc) and the versions' symbols are not made */
+    for (EntityIndex f : analysis.multiversioned_functions)
+        if (f == e)
+            return fail("a function in several target_version versions",
+                        body.at);
     if (with_virtual_bases(e)) {
         /* [abi:mangling-special-ctor-dtor]: the base object variant (the
            VTT after this, no virtual base), then the complete object one,
@@ -1400,7 +1407,7 @@ bool CLowering::function_definition(EntityIndex e)
 
 /* a value of a 128-bit integer type t: ((unsigned __int128)high << 64) |
    low, converted to t, which C folds */
-uint32_t CLowering::wide_integer(QualifiedType t, unsigned __int128 v)
+uint32_t CLowering::wide_integer(QualifiedType t, common::UInt128 v)
 {
     cc::AstQualifiedType u = cc::ast_builder_type_basic(cc::AstTypeUint128);
     cc::AstQualifiedType ull =

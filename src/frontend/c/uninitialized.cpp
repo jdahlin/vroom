@@ -892,7 +892,7 @@ static void uninitialized_statement(cc::UninitializedWalk *w, uint32_t n,
             cc::uninitialized_expression(w, x->a, st, false);
             return;
         }
-        __attribute__((fallthrough));
+        [[fallthrough]];
     case cc::AstNodeWhile:
     case cc::AstNodeFor:
         if (x->op == cc::AstNodeFor)

@@ -1,15 +1,13 @@
 /* Applying fix-its to files (--fix) and the unified diff of the change. */
+#include "port/file.h"
 #include <algorithm>
 #include <array>
+#include "port/fd.h"
 #include "common/literal.h"
 #include "../frontend/pp/pp-internal.h"
 #include "common/buffer.h"
 #include <ctype.h>
-#include <dlfcn.h>
 #include <errno.h>
-#include <fcntl.h>
-#include <sys/stat.h>
-#include <unistd.h>
 
 namespace pp
 {
@@ -248,27 +246,27 @@ static void diag_fixit_file_write(pp::Context *p, int fd, const lex::File *f,
     std::array<char, 4200> tmp;
     const char *fp = f->path;
     common::Buffer o = {.p = nullptr};
-    struct stat st;
+    port::FileStat st;
     int out;
 
     if (fp[0] != '/' && p->options->cwd)
         snprintf(path.data(), sizeof(path), "%s/%s", p->options->cwd, fp),
             fp = path.data();
     fix_apply(&o, f->src, 0, f->size, v, n);
-    snprintf(tmp.data(), sizeof(tmp), "%s.vcc-fix.%d", fp,
-             static_cast<int>(getpid()));
-    if ((out = open(tmp.data(), O_WRONLY | O_CREAT | O_EXCL, 0644)) < 0) {
+    snprintf(tmp.data(), sizeof(tmp), "%s.vcc-fix.%d", fp, port::process_id());
+    if ((out = port::file_create_exclusive(tmp.data(), 0644)) < 0) {
         dprintf(fd, "vcc: error: cannot write '%s': %s\n", tmp.data(),
                 strerror(errno));
         free(o.p);
         return;
     }
-    if (!stat(fp, &st))
-        (void)fchmod(out, st.st_mode & 07777);
-    if (write(out, o.p ? o.p : "", o.n) != static_cast<ssize_t>(o.n) ||
-        close(out) || rename(tmp.data(), fp)) {
+    if (!port::path_stat(fp, &st))
+        (void)port::file_set_mode(out, st.st_mode & 07777);
+    if (port::file_write_bytes(out, o.p ? o.p : "", o.n) !=
+            static_cast<ptrdiff_t>(o.n) ||
+        port::file_close(out) || port::path_rename(tmp.data(), fp)) {
         dprintf(fd, "vcc: error: cannot write '%s': %s\n", fp, strerror(errno));
-        unlink(tmp.data());
+        port::path_remove(tmp.data());
     } else {
         const char *selected;
         if (n > 1) {
@@ -309,7 +307,7 @@ VPRIV void diag_fixit_output(pp::Context *p)
             i = j;
         }
         if (b.n)
-            (void)!write(fd, b.p, b.n);
+            (void)!port::file_write_bytes(fd, b.p, b.n);
         free(b.p), free(x.v);
     }
 }

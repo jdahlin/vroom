@@ -37,7 +37,7 @@ VPRIV Record *x64_record_emit(CodegenContext *e, int op)
     if (!e->is_reachable && op != X64OpLabel) {
         /* unreachable code is not emitted (as arm64): it may name a string or a symbol
 		   nobody claimed (note_ref skips them) */
-        static _Thread_local Record sink;
+        static thread_local Record sink;
 
         memset(&sink, 0, sizeof sink);
         sink.opcode = static_cast<uint8_t>(op);

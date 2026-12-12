@@ -1,6 +1,7 @@
 /* vcc preprocessor: process-wide allocation, the per-file token skeleton, arenas */
 #include <atomic>
 #include <bit>
+#include "port/memory.h"
 #include "common/attributes.h"
 #include "common/literal.h"
 #include "pp-internal.h"
@@ -33,7 +34,7 @@ VPRIV void *shared_allocate(size_t n)
                                          std::memory_order_acquire))
             b0 = b;
         else
-            munmap(b, PP_SHARED_REGION_SIZE),
+            port::memory_unmap(b, PP_SHARED_REGION_SIZE),
                 b0 = z; /* the winner's; never re-read the base plainly */
     }
     off = std::atomic_fetch_add(&pp::shared_region_used,
@@ -119,17 +120,15 @@ static uint32_t directive_kind_find(const lex::File *f, uint32_t i,
  * word load while scanning every token for preprocessing directives. */
 static inline bool token_starts_directive(const lex::Token *t)
 {
-    _Static_assert(offsetof(lex::Token, flags) ==
-                       offsetof(lex::Token, kind) + 1,
-                   "token header layout");
+    static_assert(offsetof(lex::Token, flags) == offsetof(lex::Token, kind) + 1,
+                  "token header layout");
     uint16_t tag;
     memcpy(&tag,
            reinterpret_cast<const unsigned char *>(t) +
                offsetof(lex::Token, kind),
            sizeof tag);
-#if __BYTE_ORDER__ == __ORDER_BIG_ENDIAN__
-    tag = std::byteswap(tag);
-#endif
+    if constexpr (std::endian::native == std::endian::big)
+        tag = std::byteswap(tag);
     return (tag & (0xffu | (lex::LexTokenFlagLineStart << 8))) ==
            (lex::LexTokenHash | (lex::LexTokenFlagLineStart << 8));
 }

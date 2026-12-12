@@ -197,6 +197,7 @@ generic)
 	step cxx-syntax-conformance python3 bench/cxx-syntax-conformance.py -j "$J" --bin-dir "$BUILD"
 	# no C++ library header outside the allowlist (doc/RESEARCH-std-freestanding.md)
 	step std-headers python3 bench/std-headers.py
+	step host-portability python3 bench/host-portability.py --check
 	step type-names python3 bench/type-names.py
 	# each file of the C++ front end alone, with its flags (no RTTI, no C++ library, -Werror)
 	step cxx-files-alone python3 bench/vccbuild.py -k -j "$J" cplusplus-check

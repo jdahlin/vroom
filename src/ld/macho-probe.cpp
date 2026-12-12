@@ -1,12 +1,13 @@
 /* The test for a Mach-O first input. */
 
+#include "port/fd.h"
 #include "ld-internal.h"
 
 namespace ld
 {
 
 /* the first input file (an argument that is not an option or its value) is Mach-O */
-VPRIV bool first_input_is_macho(int argc, char **argv, int dirfd)
+VPRIV bool first_input_is_macho(int argc, char **argv, port::Dir dirfd)
 {
     for (int i = 1; i < argc; i++) {
         const char *a = argv[i];
@@ -16,12 +17,12 @@ VPRIV bool first_input_is_macho(int argc, char **argv, int dirfd)
                 i++;
             continue;
         }
-        int fd = openat(dirfd, a, O_RDONLY | O_CLOEXEC);
+        int fd = port::file_open_read_at(dirfd, a);
         if (fd < 0)
             return false;
         uint32_t m = 0;
-        bool r = read(fd, &m, 4) == 4 && m == 0xfeedfacfu;
-        close(fd);
+        bool r = port::file_read_bytes(fd, &m, 4) == 4 && m == 0xfeedfacfu;
+        port::file_close(fd);
         return r;
     }
     return false;

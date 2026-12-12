@@ -233,7 +233,7 @@ struct Context {
     cc::SwitchCase *cases; /* the open switches' case labels */
     uint32_t ncase, capcase, case_base;
     cc::AstQualifiedType switch_ty;
-    int unevaluated; /* sizeof / typeof / _Alignof operand */
+    int unevaluated; /* sizeof / typeof / alignof operand */
     int cexpr;
     uint32_t *utd,
         nutd; /* block-scope typedefs never named: -Wunused-local-typedef at the TU's end */
@@ -316,9 +316,9 @@ struct Context {
     /* ast-builder.cpp: the location its nodes get (0: none) */
     uint32_t builder_location;
 };
-_Static_assert(offsetof(struct cc::Context, ast) == 0,
-               "struct ast is struct cc's first member");
-_Static_assert(sizeof(Ast) < 504, "struct ast stays within ldp's reach");
+static_assert(offsetof(struct cc::Context, ast) == 0,
+              "struct ast is struct cc's first member");
+static_assert(sizeof(Ast) < 504, "struct ast stays within ldp's reach");
 
 enum {
     CcBuiltinNone,

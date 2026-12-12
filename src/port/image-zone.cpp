@@ -1,4 +1,6 @@
 /* image-zone.cpp: the zone of include/port/image-zone.h */
+#include "port/memory.h"
+#include "port/fd.h"
 #include "port/image-zone.h"
 
 /* glibc's: __data_start comes from its start files; not under Fil-C, which
@@ -10,7 +12,6 @@
 #include <link.h>
 #include <sys/auxv.h>
 #include <malloc.h>
-#include <fcntl.h>
 #include <array>
 #include <atomic>
 #include <bit>
@@ -18,8 +19,6 @@
 #include <stdlib.h>
 #include <string.h>
 #include <sys/mman.h>
-#include <sys/stat.h>
-#include <unistd.h>
 
 #include "common/digest.h"
 #include "port/cpu.h"
@@ -107,16 +106,7 @@ unsigned class_of(size_t n, size_t *block)
 
 bool map_range(uintptr_t at, size_t n)
 {
-    void *got = mmap(
-        pointer_at(at), n, PROT_READ | PROT_WRITE,
-        MAP_PRIVATE | MAP_ANON | MAP_NORESERVE | MAP_FIXED_NOREPLACE, -1, 0);
-    if (got == MAP_FAILED)
-        return false;
-    if (got != pointer_at(at)) {
-        munmap(got, n);
-        return false;
-    }
-    return true;
+    return port::memory_map_at(pointer_at(at), n) != nullptr;
 }
 
 uintptr_t heap_start()
@@ -444,13 +434,13 @@ bool map_file_at(int fd, uintptr_t at, uint64_t size)
                          MAP_PRIVATE | MAP_FIXED_NOREPLACE, fd, 0);
         if (got != pointer_at(at)) {
             if (got != MAP_FAILED)
-                munmap(got, file_pages);
+                port::memory_unmap(got, file_pages);
             return false;
         }
     }
     if (all > file_pages && !map_range(at + file_pages, all - file_pages)) {
         if (file_pages)
-            munmap(pointer_at(at), file_pages);
+            port::memory_unmap(pointer_at(at), file_pages);
         return false;
     }
     return true;
@@ -462,15 +452,15 @@ const char *image_map_file(const char *path, size_t *size)
     if (!image_zone_on)
         return nullptr;
     std::array<char, 4096> full;
-    if (!realpath(path, full.data()))
+    if (!port::path_real(path, full.data()))
         return nullptr;
-    int fd = open(full.data(), O_RDONLY | O_CLOEXEC);
-    struct stat st;
+    int fd = port::file_open_read(full.data());
+    port::FileStat st;
     if (fd < 0)
         return nullptr;
-    if (fstat(fd, &st) || !S_ISREG(st.st_mode) ||
+    if (port::file_stat(fd, &st) || !port::mode_is_regular(st.st_mode) ||
         static_cast<uint64_t>(st.st_size) >= UINT32_MAX - 16) {
-        close(fd);
+        port::file_close(fd);
         return nullptr;
     }
     auto n = static_cast<uint64_t>(st.st_size);
@@ -484,13 +474,13 @@ const char *image_map_file(const char *path, size_t *size)
         ZoneLock lock;
         at = h->region_bump;
         if (!f || at + all > regions_start() + IMAGE_REGION_AREA_BYTES) {
-            close(fd);
+            port::file_close(fd);
             return nullptr;
         }
         h->region_bump += all;
     }
     bool mapped = map_file_at(fd, at, n);
-    close(fd);
+    port::file_close(fd);
     if (!mapped) {
         image_free(f);
         return nullptr;
@@ -533,20 +523,20 @@ static uint64_t image_code_id()
     static uint64_t id;
     if (id)
         return id;
-    int fd = open("/proc/self/exe", O_RDONLY | O_CLOEXEC);
-    struct stat st;
-    if (fd < 0 || fstat(fd, &st)) {
+    int fd = port::file_open_read("/proc/self/exe");
+    port::FileStat st;
+    if (fd < 0 || port::file_stat(fd, &st)) {
         if (fd >= 0)
-            close(fd);
+            port::file_close(fd);
         return 1;
     }
     void *m = mmap(nullptr, static_cast<size_t>(st.st_size), PROT_READ,
                    MAP_PRIVATE, fd, 0);
-    close(fd);
+    port::file_close(fd);
     if (m == MAP_FAILED)
         return 1;
     id = common::digest_xxh3(m, static_cast<size_t>(st.st_size)) | 1;
-    munmap(m, static_cast<size_t>(st.st_size));
+    port::memory_unmap(m, static_cast<size_t>(st.st_size));
     return id;
 }
 
@@ -640,20 +630,20 @@ int image_write(const char *path, uint64_t id)
     }
     std::array<char, 4200> temporary;
     snprintf(temporary.data(), temporary.size(), "%s.tmp%d", path,
-             static_cast<int>(getpid()));
-    int fd =
-        open(temporary.data(), O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, 0644);
+             port::process_id());
+    int fd = port::file_create(temporary.data(), 0644);
     if (fd < 0)
         return errno;
     FileHeader fh = {.magic = MAGIC, .id = id, .extents = n, .reserved = 0};
     static std::array<char, TABLE_BYTES> first;
     if (table > first.size()) {
-        close(fd);
+        port::file_close(fd);
         return EINVAL;
     }
     memcpy(first.data(), &fh, sizeof fh);
     memcpy(first.data() + sizeof fh, extents.data(), n * sizeof(Extent));
-    bool ok = pwrite(fd, first.data(), table, 0) == static_cast<ssize_t>(table);
+    bool ok =
+        pwrite(fd, first.data(), table, 0) == static_cast<ptrdiff_t>(table);
     /* sparse: a page of a freed large block (beyond its free-list link)
        or of zeros is a hole, which the loader's private mapping reads as
        zeros.  Freed blocks are the old capacities of grown arrays: about
@@ -682,7 +672,7 @@ int image_write(const char *path, uint64_t id)
                                  extents[i].address + done + run, skip.data()))
                 run += PAGE;
             for (size_t w = 0; ok && w < run;) {
-                ssize_t got =
+                ptrdiff_t got =
                     pwrite(fd, src + done + w, run - w,
                            static_cast<off_t>(extents[i].offset + done + w));
                 if (got <= 0)
@@ -695,13 +685,13 @@ int image_write(const char *path, uint64_t id)
                 done += PAGE; /* the hole */
         }
     }
-    if (ok && ftruncate(fd, static_cast<off_t>(at)))
+    if (ok && port::file_truncate(fd, static_cast<off_t>(at)))
         ok = false;
     int e = errno;
-    if (close(fd))
+    if (port::file_close(fd))
         ok = false;
-    if (!ok || rename(temporary.data(), path)) {
-        unlink(temporary.data());
+    if (!ok || port::path_rename(temporary.data(), path)) {
+        port::path_remove(temporary.data());
         if (!e)
             e = EIO;
         return e;
@@ -714,23 +704,25 @@ static void unmap_files(ZoneHeader *h, const void *upto)
 {
     for (auto *f = static_cast<MappedFile *>(h->roots[IMAGE_ROOT_FILES]);
          f && f != upto; f = f->next)
-        munmap(pointer_at(f->address), round_up(f->size + 16, PAGE));
+        port::memory_unmap(pointer_at(f->address),
+                           round_up(f->size + 16, PAGE));
 }
 
 int image_load(const char *path, uint64_t id)
 {
     snapshot_executable();
-    int fd = open(path, O_RDONLY | O_CLOEXEC);
+    int fd = port::file_open_read(path);
     if (fd < 0)
         return errno;
-    struct stat st;
+    port::FileStat st;
     static std::array<char, TABLE_BYTES> first;
     int result = EINVAL;
     unsigned mapped = 0;
     std::array<Extent, MAX_EXTENTS> extents;
 
-    if (fstat(fd, &st) || st.st_size < static_cast<off_t>(PAGE) ||
-        pread(fd, first.data(), first.size(), 0) < static_cast<ssize_t>(PAGE))
+    if (port::file_stat(fd, &st) || st.st_size < static_cast<off_t>(PAGE) ||
+        port::file_pread_bytes(fd, first.data(), first.size(), 0) <
+            static_cast<ptrdiff_t>(PAGE))
         goto fail;
     FileHeader fh;
     memcpy(&fh, first.data(), sizeof fh);
@@ -761,7 +753,7 @@ int image_load(const char *path, uint64_t id)
                  static_cast<off_t>(x.offset));
         if (got == MAP_FAILED || got != pointer_at(x.address)) {
             if (got != MAP_FAILED)
-                munmap(got, x.length);
+                port::memory_unmap(got, x.length);
             result = EEXIST;
             goto fail;
         }
@@ -777,19 +769,19 @@ int image_load(const char *path, uint64_t id)
         /* the source files the image reads, from the files themselves */
         for (auto *f = static_cast<MappedFile *>(h->roots[IMAGE_ROOT_FILES]); f;
              f = f->next) {
-            int file = open(f->path, O_RDONLY | O_CLOEXEC);
-            struct stat fs;
-            bool same = file >= 0 && !fstat(file, &fs) &&
+            int file = port::file_open_read(f->path);
+            port::FileStat fs;
+            bool same = file >= 0 && !port::file_stat(file, &fs) &&
                         static_cast<uint64_t>(fs.st_size) == f->size &&
                         fs.st_mtim.tv_sec == f->mtime_seconds &&
                         fs.st_mtim.tv_nsec == f->mtime_nanoseconds;
             if (!same || !map_file_at(file, f->address, f->size)) {
                 if (file >= 0)
-                    close(file);
+                    port::file_close(file);
                 unmap_files(h, f);
                 goto fail;
             }
-            close(file);
+            port::file_close(file);
         }
         /* the heap and the slots grow in anonymous memory past the file's */
         size_t file_end = round_up(h->bump - IMAGE_ZONE_BASE, PAGE);
@@ -817,7 +809,7 @@ int image_load(const char *path, uint64_t id)
                 goto fail;
         }
     }
-    close(fd);
+    port::file_close(fd);
     image_zone_on = true;
     vaddress_reserve_override = image_region_reserve;
     image_zone_loaded = true;
@@ -825,8 +817,9 @@ int image_load(const char *path, uint64_t id)
 fail:
     for (unsigned i = 0; i < mapped; i++)
         if (extents[i].length)
-            munmap(pointer_at(extents[i].address), extents[i].length);
-    close(fd);
+            port::memory_unmap(pointer_at(extents[i].address),
+                               extents[i].length);
+    port::file_close(fd);
     return result;
 }
 

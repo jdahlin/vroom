@@ -183,7 +183,7 @@ void coff_file_name(obj::ElfObj *o, const char *name, uint32_t len)
     char *p = static_cast<char *>(obj::rpush(&o->arena, len + 1, 1));
     memcpy(p, name, len);
     p[len] = 0;
-    c->files = static_cast<__typeof__(c->files)>(obj::coff_grow(
+    c->files = static_cast<decltype(c->files)>(obj::coff_grow(
         o, c->files, c->file_count, &c->file_capacity, sizeof *c->files));
     c->files[c->file_count].name = p;
     c->files[c->file_count].length = len;

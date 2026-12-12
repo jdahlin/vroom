@@ -34,6 +34,7 @@
 #include <array>
 #include <utility>
 
+#include "port/fd.h"
 #include "common/buffer.h"
 #include "common/span.h"
 
@@ -241,7 +242,7 @@ enum class Op : uint8_t {
         107, /* arm64: the hint or barrier instruction word a (nop, yield, wfe, wfi, sev, sevl,
                 clrex, isb, dmb, dsb); memory as a barrier */
     Fpcontrol =
-        106, /* the floating-point control register (arm64 FPCR), read (__builtin_flt_rounds) */
+        106, /* the floating-point control register (arm64 FPCR), port::file_read_bytes(__builtin_flt_rounds) */
     Debugtrap =
         105, /* a breakpoint execution may resume after (a: its immediate; arm64 brk #a, x86 int3) */
     Rotl =
@@ -401,8 +402,7 @@ struct Insn {
     uint32_t a, b,
         c; /* per op: a value, an immediate, a table index or an extra offset */
 };
-_Static_assert(sizeof(vir::Insn) == 16,
-               "vir_ins is 16 bytes (SPEC-vir.md 3.1)");
+static_assert(sizeof(vir::Insn) == 16, "vir_ins is 16 bytes (SPEC-vir.md 3.1)");
 
 inline IntCondition int_condition(const vir::Insn *in)
 {
@@ -442,7 +442,7 @@ struct Block {
     uint32_t preorder,
         preorder_last; /* dominator-tree preorder number and the largest one in the subtree (22.5) */
 };
-_Static_assert(sizeof(vir::Block) == 36, "vir_blk is 36 bytes");
+static_assert(sizeof(vir::Block) == 36, "vir_blk is 36 bytes");
 
 struct Slot {
     uint64_t size;
@@ -451,7 +451,7 @@ struct Slot {
         flags; /* VIR_SLOT_FLAG_PARAM incoming memory argument, VIR_SLOT_FLAG_EXPOSED (computed, 6.4) */
     int64_t hint; /* frame offset the builder proposes; INT64_MIN: none */
 };
-_Static_assert(sizeof(vir::Slot) == 24, "vir_slot is 24 bytes");
+static_assert(sizeof(vir::Slot) == 24, "vir_slot is 24 bytes");
 
 /* 22.7: a run of instructions with one source location (loc: the compiler's id) */
 struct Location {
@@ -471,7 +471,7 @@ struct DebugValue {
     uint32_t sequence; /* debug_values_sort's */
     vir::Insn constant;
 };
-_Static_assert(sizeof(vir::DebugValue) == 32, "a debug value is 32 bytes");
+static_assert(sizeof(vir::DebugValue) == 32, "a debug value is 32 bytes");
 /* constant.flags of a debug value whose constant is a slotaddr: the variable is the memory at
    that address (a local left in its slot), not the address (D5b) */
 inline constexpr uint16_t VIR_DEBUG_VALUE_MEMORY = 1;

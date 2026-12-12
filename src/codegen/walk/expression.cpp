@@ -11,8 +11,12 @@
  * the walker has allocated and must free (walk_value_free); getting this ownership wrong leaks a register.  Folding agrees with the hardware through codegen_integer_truncate and
  * the opt/ recipes, and is gated by -O1 (cc_options.opt) where clang does it only with optimisation.
  */
+#include "common/nonzero-or.h"
+#include "common/indexed-table.h"
+#include "common/int128.h"
 #include <bit>
 
+#include "common/attributes.h"
 #include "common/literal.h"
 #include "walk.h"
 #include "templates.h"
@@ -52,7 +56,7 @@ static int walk_operation_width_t(cc::Context *c, cc::AstQualifiedType t)
     return 4;
 }
 
-static __attribute__((noinline, cold, noreturn)) void
+static VNOINLINE VCOLD VNORETURN void
 walk_unsupported_fail(CodegenContext *e, uint32_t n, const char *what)
 {
     cc::Context *c = e->compile_context;
@@ -66,57 +70,59 @@ walk_unsupported_fail(CodegenContext *e, uint32_t n, const char *what)
    expression is a bug in the producer of the AST, not a missing feature) */
 template <class Target> static const char *walk_node_kind_name_t(unsigned op)
 {
-    static constexpr const char *const nm[cc::AstNodeKindCount] = {
-        [cc::AstNodeNone] = "an empty expression",
-        [cc::AstNodeNumber] = "an integer constant",
-        [cc::AstNodeFloatNumber] = "a floating constant",
-        [cc::AstNodeBitintNumber] = "a _BitInt constant",
-        [cc::AstNodeString] = "a string literal",
-        [cc::AstNodeVariable] = "a variable",
-        [cc::AstNodeMember] = "a member",
-        [cc::AstNodeIndex] = "an index",
-        [cc::AstNodeCall] = "a call",
-        [cc::AstNodeBuiltin] = "a builtin",
-        [cc::AstNodeCast] = "a cast",
-        [cc::AstNodeUnary] = "a unary operation",
-        [cc::AstNodeAddress] = "an address-of",
-        [cc::AstNodeDereference] = "a dereference",
-        [cc::AstNodePreIncrement] = "a pre-increment",
-        [cc::AstNodePreDecrement] = "a pre-decrement",
-        [cc::AstNodePostIncrement] = "a post-increment",
-        [cc::AstNodePostDecrement] = "a post-decrement",
-        [cc::AstNodeBinary] = "a binary operation",
-        [cc::AstNodeLogicalAnd] = "a logical and",
-        [cc::AstNodeLogicalOr] = "a logical or",
-        [cc::AstNodeAssign] = "an assignment",
-        [cc::AstNodeConditional] = "a conditional",
-        [cc::AstNodeComma] = "a comma expression",
-        [cc::AstNodeSizeofVla] = "sizeof of a VLA",
-        [cc::AstNodeStatementExpression] = "a statement expression",
-        [cc::AstNodeCompoundLiteral] = "a compound literal",
-        [cc::AstNodeInitializer] = "an initializer list",
-        [cc::AstNodeDesignator] = "a designator outside an initializer",
-        [cc::AstNodeLabelAddress] = "a label address",
-        [cc::AstNodeVaArg] = "va_arg",
-        [cc::AstNodeZero] = "an implicit zero value",
-        [cc::AstNodeComplex] = "a complex value",
-        [cc::AstNodeBlock] = "a block statement in an expression",
-        [cc::AstNodeExpression] = "an expression statement in an expression",
-        [cc::AstNodeDeclaration] = "a declaration in an expression",
-        [cc::AstNodeIf] = "an if statement in an expression",
-        [cc::AstNodeWhile] = "a while statement in an expression",
-        [cc::AstNodeDo] = "a do statement in an expression",
-        [cc::AstNodeFor] = "a for statement in an expression",
-        [cc::AstNodeSwitch] = "a switch statement in an expression",
-        [cc::AstNodeCase] = "a case label in an expression",
-        [cc::AstNodeDefault] = "a default label in an expression",
-        [cc::AstNodeLabel] = "a label in an expression",
-        [cc::AstNodeGoto] = "a goto in an expression",
-        [cc::AstNodeGotoIndirect] = "a computed goto in an expression",
-        [cc::AstNodeBreak] = "a break in an expression",
-        [cc::AstNodeContinue] = "a continue in an expression",
-        [cc::AstNodeReturn] = "a return in an expression",
-        [cc::AstNodeAsm] = "an asm statement in an expression"};
+    static constexpr auto nm =
+        common::indexed_table<const char *, cc::AstNodeKindCount>(
+            {{cc::AstNodeNone, "an empty expression"},
+             {cc::AstNodeNumber, "an integer constant"},
+             {cc::AstNodeFloatNumber, "a floating constant"},
+             {cc::AstNodeBitintNumber, "a _BitInt constant"},
+             {cc::AstNodeString, "a string literal"},
+             {cc::AstNodeVariable, "a variable"},
+             {cc::AstNodeMember, "a member"},
+             {cc::AstNodeIndex, "an index"},
+             {cc::AstNodeCall, "a call"},
+             {cc::AstNodeBuiltin, "a builtin"},
+             {cc::AstNodeCast, "a cast"},
+             {cc::AstNodeUnary, "a unary operation"},
+             {cc::AstNodeAddress, "an address-of"},
+             {cc::AstNodeDereference, "a dereference"},
+             {cc::AstNodePreIncrement, "a pre-increment"},
+             {cc::AstNodePreDecrement, "a pre-decrement"},
+             {cc::AstNodePostIncrement, "a post-increment"},
+             {cc::AstNodePostDecrement, "a post-decrement"},
+             {cc::AstNodeBinary, "a binary operation"},
+             {cc::AstNodeLogicalAnd, "a logical and"},
+             {cc::AstNodeLogicalOr, "a logical or"},
+             {cc::AstNodeAssign, "an assignment"},
+             {cc::AstNodeConditional, "a conditional"},
+             {cc::AstNodeComma, "a comma expression"},
+             {cc::AstNodeSizeofVla, "sizeof of a VLA"},
+             {cc::AstNodeStatementExpression, "a statement expression"},
+             {cc::AstNodeCompoundLiteral, "a compound literal"},
+             {cc::AstNodeInitializer, "an initializer list"},
+             {cc::AstNodeDesignator, "a designator outside an initializer"},
+             {cc::AstNodeLabelAddress, "a label address"},
+             {cc::AstNodeVaArg, "va_arg"},
+             {cc::AstNodeZero, "an implicit zero value"},
+             {cc::AstNodeComplex, "a complex value"},
+             {cc::AstNodeBlock, "a block statement in an expression"},
+             {cc::AstNodeExpression,
+              "an expression statement in an expression"},
+             {cc::AstNodeDeclaration, "a declaration in an expression"},
+             {cc::AstNodeIf, "an if statement in an expression"},
+             {cc::AstNodeWhile, "a while statement in an expression"},
+             {cc::AstNodeDo, "a do statement in an expression"},
+             {cc::AstNodeFor, "a for statement in an expression"},
+             {cc::AstNodeSwitch, "a switch statement in an expression"},
+             {cc::AstNodeCase, "a case label in an expression"},
+             {cc::AstNodeDefault, "a default label in an expression"},
+             {cc::AstNodeLabel, "a label in an expression"},
+             {cc::AstNodeGoto, "a goto in an expression"},
+             {cc::AstNodeGotoIndirect, "a computed goto in an expression"},
+             {cc::AstNodeBreak, "a break in an expression"},
+             {cc::AstNodeContinue, "a continue in an expression"},
+             {cc::AstNodeReturn, "a return in an expression"},
+             {cc::AstNodeAsm, "an asm statement in an expression"}});
 
     if (op < cc::AstNodeKindCount && nm[op])
         return nm[op];
@@ -2383,12 +2389,14 @@ static CodegenValue walk_binary_emit_t(CodegenContext *e, uint32_t n)
         (op == lex::LexTokenPlus || op == lex::LexTokenMinus))
         return walk_pointer_add_t<Target>(
             e, a, b, rt,
-            static_cast<int64_t>(codegen_type_size(c, T(c, lt)->base)) ?: 1,
+            common::nonzero_or<int64_t>(
+                static_cast<int64_t>(codegen_type_size(c, T(c, lt)->base)), 1),
             op == lex::LexTokenMinus);
     if (codegen_type_is_pointer(c, rt) && op == lex::LexTokenPlus)
         return walk_pointer_add_t<Target>(
             e, b, a, lt,
-            static_cast<int64_t>(codegen_type_size(c, T(c, rt)->base)) ?: 1,
+            common::nonzero_or<int64_t>(
+                static_cast<int64_t>(codegen_type_size(c, T(c, rt)->base)), 1),
             false);
     /* Wide integer values are addresses; shift helpers need a scalar count. */
     if ((op == lex::LexTokenLessLess || op == lex::LexTokenGreaterGreater) &&
@@ -2841,7 +2849,9 @@ static CodegenValue walk_assignment_emit_inner_t(CodegenContext *e, uint32_t n)
         } else if (codegen_type_is_pointer(c, lt)) {
             v = walk_pointer_add_t<Target>(
                 e, a, b, rt,
-                static_cast<int64_t>(codegen_type_size(c, T(c, lt)->base)) ?: 1,
+                common::nonzero_or<int64_t>(
+                    static_cast<int64_t>(codegen_type_size(c, T(c, lt)->base)),
+                    1),
                 x->aux == lex::LexTokenMinus);
         } else {
             cc::AstQualifiedType ct =
@@ -2981,8 +2991,10 @@ static CodegenValue walk_atomic_read_modify_write_t(CodegenContext *e,
             } else if (codegen_type_is_pointer(c, lt)) {
                 v = walk_pointer_add_t<Target>(
                     e, a, b, rt,
-                    static_cast<int64_t>(codegen_type_size(c, T(c, lt)->base))
-                        ?: 1,
+                    common::nonzero_or<int64_t>(
+                        static_cast<int64_t>(
+                            codegen_type_size(c, T(c, lt)->base)),
+                        1),
                     x->aux == lex::LexTokenMinus);
             } else {
                 cc::AstQualifiedType ct =
@@ -3489,8 +3501,7 @@ static CodegenValue walk_alloca_t(CodegenContext *e, uint32_t an)
 /* (not inlined: its argbuf, 3 KB, would be in the frame of every level of
    the expression recursion, walk_value_emit_inner_t's) */
 template <class Target>
-__attribute__((noinline)) static CodegenValue
-walk_call_emit_t(CodegenContext *e, uint32_t n)
+VNOINLINE static CodegenValue walk_call_emit_t(CodegenContext *e, uint32_t n)
 {
     cc::Context *c = e->compile_context;
     const cc::Node *x = N(n);
@@ -3724,7 +3735,10 @@ walk_call_emit_t(CodegenContext *e, uint32_t n)
         em_abi(e, ft);
         Target::op_classify(e, f->base, &r, false);
         r.slot = walk_slot_temporary_t<Target>(
-            e, (r.size + 7) & ~static_cast<uint64_t>(7) ?: 8, r.align);
+            e,
+            common::nonzero_or<uint64_t>(
+                (r.size + 7) & ~static_cast<uint64_t>(7), 8),
+            r.align);
         r.destination = into;
     }
     e->has_calls = true;
@@ -4537,16 +4551,17 @@ static CodegenValue walk_overflow_wide_emit_t(CodegenContext *e,
             walk_overflow_limb_store_t<Target>(e, carry, 0,
                                                codegen_value_constant(0));
             for (int j = 0; j < 8 - i; j++) {
+                CodegenValue left = walk_overflow_limb_load_t<Target>(e, as, i);
+                CodegenValue right =
+                    walk_overflow_limb_load_t<Target>(e, bs, j);
                 CodegenValue v =
-                    Target::op_bin(e, lex::LexTokenStar, 8, false,
-                                   walk_overflow_limb_load_t<Target>(e, as, i),
-                                   walk_overflow_limb_load_t<Target>(e, bs, j));
-                v = Target::op_bin(
-                    e, lex::LexTokenPlus, 8, false, v,
-                    walk_overflow_limb_load_t<Target>(e, rs, i + j));
-                v = Target::op_bin(
-                    e, lex::LexTokenPlus, 8, false, v,
-                    walk_overflow_limb_load_t<Target>(e, carry, 0));
+                    Target::op_bin(e, lex::LexTokenStar, 8, false, left, right);
+                CodegenValue partial =
+                    walk_overflow_limb_load_t<Target>(e, rs, i + j);
+                v = Target::op_bin(e, lex::LexTokenPlus, 8, false, v, partial);
+                CodegenValue carried =
+                    walk_overflow_limb_load_t<Target>(e, carry, 0);
+                v = Target::op_bin(e, lex::LexTokenPlus, 8, false, v, carried);
                 int r = walk_value_to_register_t<Target>(e, &v);
                 walk_overflow_limb_store_t<Target>(
                     e, rs, i + j,
@@ -4795,7 +4810,7 @@ static CodegenValue walk_builtin_emit_t(CodegenContext *e, uint32_t n)
         int r = walk_value_to_register_t<Target>(e, &p);
 
         if (x->aux == cc::CcBuiltinSetjmp) {
-            return Target::op_setjmp(e, r);
+            return Target::op_set_jump(e, r);
         }
         {
             CodegenValue k =
@@ -4803,7 +4818,7 @@ static CodegenValue walk_builtin_emit_t(CodegenContext *e, uint32_t n)
 
             walk_value_free_t<Target>(e, &k);
         }
-        Target::op_longjmp(e, r);
+        Target::op_long_jump(e, r);
         return codegen_value_constant(0);
     }
     case cc::CcBuiltinResultAddress: {
@@ -4849,8 +4864,8 @@ static CodegenValue walk_builtin_emit_t(CodegenContext *e, uint32_t n)
         /* lane by lane through a frame object (vectors are addresses) */
         cc::AstQualifiedType at = N(arg[0])->ty, ae = T(c, at)->base,
                              re = T(c, x->ty)->base;
-        int64_t na = T(c, at)->ext ?: T(c, at)->n,
-                nr = T(c, x->ty)->ext ?: T(c, x->ty)->n;
+        auto na = common::nonzero_or<int64_t>(T(c, at)->ext, T(c, at)->n);
+        auto nr = common::nonzero_or<int64_t>(T(c, x->ty)->ext, T(c, x->ty)->n);
         bool sh = x->aux == cc::CcBuiltinShufflevector;
         CodegenValue a = walk_value_emit_t<Target>(e, arg[0]),
                      bv = sh ? walk_right_operand_emit_t<Target>(
@@ -5617,7 +5632,7 @@ static CodegenValue walk_builtin_emit_t(CodegenContext *e, uint32_t n)
         int r = walk_valist_emit_t<Target>(e, arg[0]);
 
         e->msabi = cc::valist_is_ms(c, N(arg[0])->ty);
-        Target::op_va_start(e, r);
+        Target::op_variadic_start(e, r);
         Target::op_tfree(e, r);
         return codegen_value_constant(0);
     }
@@ -5729,7 +5744,7 @@ static CodegenValue walk_value_emit_inner_t(CodegenContext *e, uint32_t n)
         if (codegen_type_is_bitint_big(c, x->ty))
             return Target::op_bigconst(e, x->ty, nullptr, c->ipool[x->a]);
         if (walk_type_is_in_memory_t<Target>(e, x->ty))
-            return Target::op_wconst(e, c->ipool[x->a]); /* __int128 */
+            return Target::op_wconst(e, c->ipool[x->a]); /* common::Int128 */
         return walk_value_constant_t<Target>(c, c->ipool[x->a], x->ty);
     case cc::AstNodeVariable: {
         const cc::Sym *y = &c->syms[x->a];
@@ -5925,7 +5940,7 @@ static CodegenValue walk_value_emit_inner_t(CodegenContext *e, uint32_t n)
 
         walk_scalar_check_t<Target>(e, n, x->ty);
         e->msabi = cc::valist_is_ms(c, N(x->a)->ty);
-        rp = Target::op_va_arg(e, ra, x->ty);
+        rp = Target::op_variadic_next(e, ra, x->ty);
         Target::op_tfree(e, ra);
         l = VCC_LITERAL(CodegenLvalue, .kind = CodegenLvalueRegister,
                         .register_number = (uint8_t)rp, .align = 8);
@@ -6004,7 +6019,7 @@ static CodegenValue walk_value_emit_inner_t(CodegenContext *e, uint32_t n)
             !codegen_type_is_record(c, x->ty) &&
             !codegen_type_is_array(c, x->ty))
             return walk_value_constant_t<Target>(c, 0, x->ty);
-        __attribute__((fallthrough));
+        [[fallthrough]];
     case cc::AstNodeInitializer: {
         /* a braced initializer used as a value (a temporary, an argument, an
            assignment's source): built in a temporary object of its type,

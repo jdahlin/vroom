@@ -1,4 +1,5 @@
 /* vcc front end: expression parsers: unary, cast, binary, conditional, assignment, comma, sizeof */
+#include "common/attributes.h"
 #include "common/literal.h"
 #include "cc-internal.h"
 
@@ -101,7 +102,7 @@ static uint32_t sizeof_operand_parse(cc::Context *c, cc::AstQualifiedType *ty,
     return n;
 }
 
-static __attribute__((noinline)) uint32_t unary_operator_parse(cc::Context *c)
+static VNOINLINE uint32_t unary_operator_parse(cc::Context *c)
 {
     pp::Ptok *t = cc::tok(c);
     uint32_t loc = t->loc, n;
@@ -581,8 +582,7 @@ CC_PRIVATE uint32_t vla_bounds_capture(cc::Context *c, cc::AstQualifiedType ty,
 }
 
 /* (type-name) cast-expression or compound literal; '(' (at loc) is consumed */
-static __attribute__((noinline)) uint32_t
-cast_parenthesized_parse(cc::Context *c, uint32_t loc)
+static VNOINLINE uint32_t cast_parenthesized_parse(cc::Context *c, uint32_t loc)
 {
     {
         uint32_t n, first_bound = c->nnode;
@@ -773,10 +773,8 @@ static inline void binary_range_compare_check(cc::Context *c, uint32_t n,
 
 static uint32_t binary_parse(cc::Context *c, int minp);
 
-static __attribute__((noinline)) uint32_t binary_operators_parse(cc::Context *c,
-                                                                 int minp,
-                                                                 uint32_t l,
-                                                                 uint32_t b)
+static VNOINLINE uint32_t binary_operators_parse(cc::Context *c, int minp,
+                                                 uint32_t l, uint32_t b)
 {
     for (;;) {
         int op = cc::tok(c)->kind, p = cc::binary_precedence(op);
@@ -856,8 +854,7 @@ static uint32_t binary_parse(cc::Context *c, int minp)
     return cc::binary_operators_parse(c, minp, l, b);
 }
 
-static __attribute__((noinline)) uint32_t conditional_rest_parse(cc::Context *c,
-                                                                 uint32_t cnd)
+static VNOINLINE uint32_t conditional_rest_parse(cc::Context *c, uint32_t cnd)
 {
     {
         uint32_t loc = cc::tok(c)->loc, a = 0, b;
@@ -942,9 +939,8 @@ static int assignment_operator(int k)
     }
 }
 
-static __attribute__((noinline)) uint32_t assignment_rest_parse(cc::Context *c,
-                                                                uint32_t l,
-                                                                int op)
+static VNOINLINE uint32_t assignment_rest_parse(cc::Context *c, uint32_t l,
+                                                int op)
 {
     uint32_t loc = cc::tok(c)->loc, r;
     bool mac = cc::tok(c)->flags & pp::PpTokenFlagFromMacro;
@@ -990,8 +986,7 @@ CC_PRIVATE uint32_t assignment_parse(cc::Context *c)
     return cc::assignment_rest_parse(c, l, op);
 }
 
-static __attribute__((noinline)) uint32_t comma_rest_parse(cc::Context *c,
-                                                           uint32_t l)
+static VNOINLINE uint32_t comma_rest_parse(cc::Context *c, uint32_t l)
 {
     while (cc::token_is(c, lex::LexTokenComma) &&
            !cc::token_is_not_expression_start(c, cc::token_peek(c, 1))) {

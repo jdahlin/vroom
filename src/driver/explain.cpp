@@ -8,6 +8,7 @@
  * env->errfd.
  */
 #include <array>
+#include "common/attributes.h"
 #include "driver-internal.h"
 
 namespace driver
@@ -21,8 +22,8 @@ static const struct {
 #include "explain.inc"
 };
 
-VPRIV __attribute__((noinline, cold)) int
-explain_run(int argc, char **argv, const driver::Environment *env)
+VPRIV VNOINLINE VCOLD int explain_run(int argc, char **argv,
+                                      const driver::Environment *env)
 {
     const char *id = nullptr;
     bool any = false;

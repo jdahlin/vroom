@@ -120,8 +120,12 @@ bool SemanticAnalysis::destructor_deleted_in(
         if (owner == c)
             break;
     }
+    /* (C++03 has no deleted functions: the implicit destructor's
+       definition destroys no element of a zero-length array) */
     OwnedArray<EntityIndex> classes;
-    subobject_classes(c, classes);
+    subobject_classes(
+        c, classes,
+        tokens.files.behavior.has(LanguageFeature::RvalueReferences));
     for (EntityIndex k : classes)
         if (entity_table[k].kind == Entity::Kind::ClassType &&
             (destructor_deleted_in(k, seen) ||

@@ -14,6 +14,8 @@
  */
 #ifndef VCC_LD_H
 #define VCC_LD_H
+#include "port/fd.h"
+#include "common/attributes.h"
 #include <stdarg.h>
 #include <atomic>
 #include <stdbool.h>
@@ -54,32 +56,32 @@ struct Diagnostics {
         last_was_multiline = false;
     }
 };
-__attribute__((format(printf, 3, 0))) void
-diagnostic_report(ld::Diagnostics *diagnostics, const char *kind,
-                  const char *fmt, va_list ap);
+VFORMAT(3, 0)
+void diagnostic_report(ld::Diagnostics *diagnostics, const char *kind,
+                       const char *fmt, va_list ap);
 void diagnostic_error(ld::Diagnostics *diagnostics, const char *fmt, ...)
-    __attribute__((format(printf, 2, 3)));
+    VFORMAT(2, 3);
 void diagnostic_warning(ld::Diagnostics *diagnostics, const char *fmt, ...)
-    __attribute__((format(printf, 2, 3)));
+    VFORMAT(2, 3);
 
-int ld_main(int argc, char **argv, int dirfd, FILE *err);
+int ld_main(int argc, char **argv, port::Dir dirfd, FILE *err);
 
 /* arm64 Mach-O executables from MH_OBJECTs (platform/darwin/macho-linker.cpp);
    ld_main dispatches here when the first input is Mach-O */
-int macho_link(int argc, char **argv, int dirfd, FILE *err);
+int macho_link(int argc, char **argv, port::Dir dirfd, FILE *err);
 
 /* x86-64 PE32+ executables and DLLs from COFF objects (platform/win/pe-linker.cpp);
    ld_main dispatches here when the first input is COFF x86-64 or -m i386pep is given */
-int pe_link(int argc, char **argv, int dirfd, FILE *err);
+int pe_link(int argc, char **argv, port::Dir dirfd, FILE *err);
 } // namespace ld
 #include <stdbool.h>
 namespace ld
 {
-bool pe_link_wanted(int argc, char **argv, int dirfd);
+bool pe_link_wanted(int argc, char **argv, port::Dir dirfd);
 
 /* objcopy/nm subset used by the kernel build (objcopy.c) */
-int objcopy_main(int argc, char **argv, int dirfd, FILE *err);
-int nm_main(int argc, char **argv, int dirfd, FILE *out, FILE *err);
+int objcopy_main(int argc, char **argv, port::Dir dirfd, FILE *err);
+int nm_main(int argc, char **argv, port::Dir dirfd, FILE *out, FILE *err);
 
 } // namespace ld
 #endif

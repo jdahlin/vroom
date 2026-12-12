@@ -1,5 +1,7 @@
 /* vcc front end: declaration specifiers, tags and typeof */
+#include "common/int128.h"
 #include <bit>
+#include "common/attributes.h"
 #include "common/literal.h"
 #include <ctype.h>
 
@@ -304,7 +306,7 @@ static bool token_is_valid_after_declarator_identifier(const pp::Ptok *t)
    unsigned", "'long struct' is invalid"; returns CC_WIDTH_SIGN_DROP_SIGN / CC_WIDTH_SIGN_DROP_LONG for what to drop
    (on as the type without them).  No pointers: sgn and nlong stay in registers */
 enum { CcWidthSignDropSign = 1, CcWidthSignDropLong = 2 };
-static __attribute__((noinline, cold)) int
+static VNOINLINE VCOLD int
 declaration_specifiers_width_sign_report(cc::Context *c, int sgn, int nlong,
                                          int kw, cc::DeclarationSpecifiers *ds)
 {
@@ -328,7 +330,7 @@ declaration_specifiers_width_sign_report(cc::Context *c, int sgn, int nlong,
 
 /* signed/unsigned or long (lng) after the base type specifier base: clang's errors;
    true if it is dropped */
-static __attribute__((noinline, cold)) bool
+static VNOINLINE VCOLD bool
 declaration_specifiers_late_width_sign(cc::Context *c, int base, int nlong,
                                        bool lng, uint32_t loc,
                                        cc::DeclarationSpecifiers *ds)
@@ -375,7 +377,7 @@ declaration_specifiers_tag_ends_line(cc::Context *c,
     return true;
 }
 
-static __attribute__((noinline, cold)) void
+static VNOINLINE VCOLD void
 declaration_specifiers_tag_width_report(cc::Context *c,
                                         cc::DeclarationSpecifiers *ds, int kw)
 {
@@ -403,7 +405,7 @@ declaration_specifiers_tag_width_report(cc::Context *c,
 
 /* a second base type specifier kw after base (or short after long): clang's errors;
    true to go on without kw ("short int" too, which is fine) */
-static __attribute__((noinline)) bool
+static VNOINLINE bool
 declaration_specifiers_base_clash(cc::Context *c, int base, int kw, int nlong,
                                   uint32_t baseloc, uint32_t loc)
 {
@@ -436,7 +438,7 @@ declaration_specifiers_base_clash(cc::Context *c, int base, int kw, int nlong,
 }
 
 /* clang's isValidAfterTypeSpecifier (C): what may follow "struct S { ... }" */
-static __attribute__((noinline, cold)) bool
+static VNOINLINE VCOLD bool
 declaration_specifiers_is_valid_after_tag(cc::Context *c)
 {
     const pp::Ptok *t = cc::tok(c);
@@ -513,7 +515,7 @@ declaration_specifiers_is_valid_after_tag(cc::Context *c)
 /* clang: "struct S { ... }" (or "struct S" at the end of a line) followed by what
    cannot follow a type specifier is a missing ';': reported at the end of the
    previous token, with the insertion, and parsing goes on as if it were there */
-static __attribute__((noinline, cold)) void
+static VNOINLINE VCOLD void
 declaration_specifiers_tag_semicolon_recover(cc::Context *c, int kind)
 {
     uint32_t e;
@@ -554,8 +556,8 @@ declaration_specifiers_tag_semicolon_recover(cc::Context *c, int kind)
 
 /* after a struct, union or enum body: clang's missing ';' when what follows cannot
    follow a type specifier (out of cc_declaration_specifiers_parse' loop, which it would cost registers) */
-static __attribute__((noinline)) void
-declaration_specifiers_tag_body_end(cc::Context *c, int kind)
+static VNOINLINE void declaration_specifiers_tag_body_end(cc::Context *c,
+                                                          int kind)
 {
     if (cc::token_is(c, lex::LexTokenSemicolon) || c->in_tyname ||
         cc::declaration_specifiers_is_valid_after_tag(c)) [[likely]]
@@ -565,7 +567,7 @@ declaration_specifiers_tag_body_end(cc::Context *c, int kind)
 
 /* "int struct S x", "struct S int x": clang's error at the second one, which is
    skipped (a tag's name and body too); the declaration goes on with the first */
-static __attribute__((noinline, cold)) void declaration_specifiers_clash_report(
+static VNOINLINE VCOLD void declaration_specifiers_clash_report(
     cc::Context *c, const cc::DeclarationSpecifiers *ds, int base)
 {
     const pp::Ptok *t = cc::tok(c);
@@ -591,7 +593,7 @@ static __attribute__((noinline, cold)) void declaration_specifiers_clash_report(
                 : "struct");
     cc::next(c);
     if (kw == cc::KW_struct || kw == cc::KW_union || kw == cc::KW_enum) {
-        Attrs a = {.x86_features.bits[0] = 0};
+        Attrs a = {};
 
         cc::attribute_list_parse(c, &a);
         if (cc::token_is(c, lex::LexTokenIdentifier) &&
@@ -606,7 +608,7 @@ static __attribute__((noinline, cold)) void declaration_specifiers_clash_report(
    specifiers without a type, an unknown name where only a type fits is an unknown
    type name.  0: not one; CC_DECLARATION_SPECIFIERS_KEYWORD_ONLY: a keyword typo, rewritten; else the type */
 #define CC_DECLARATION_SPECIFIERS_KEYWORD_ONLY ((cc::AstQualifiedType)~0u)
-static __attribute__((noinline, cold)) cc::AstQualifiedType
+static VNOINLINE VCOLD cc::AstQualifiedType
 declaration_specifiers_implicit_int_name(cc::Context *c,
                                          cc::DeclarationSpecifiers *ds)
 {
@@ -632,7 +634,7 @@ declaration_specifiers_implicit_int_name(cc::Context *c,
 }
 
 /* no type specifier: clang reports it at the declarator's name ("static *p", "volatile (v)") */
-static __attribute__((noinline, cold)) void
+static VNOINLINE VCOLD void
 declaration_specifiers_implicit_int_error(cc::Context *c)
 {
     uint32_t i = 0, at = cc::tok(c)->loc;
@@ -839,8 +841,8 @@ again:
                 uint32_t vn = 0;
 
                 cc::constant_expression_parse(c, &v, &vn);
-                if (v < 0 || std::popcount(static_cast<unsigned __int128>(v)) >
-                                 1) { /* 0: no effect (C11) */
+                if (v < 0 || common::popcount128(static_cast<common::UInt128>(
+                                 v)) > 1) { /* 0: no effect (C11) */
                     pp::DiagSpan r = cc::node_range(c, vn);
 
                     int selected;
@@ -853,7 +855,7 @@ again:
                                "requested alignment is not a power of 2");
                 }
                 if (v < 0 ||
-                    std::popcount(static_cast<unsigned __int128>(v)) > 1) {
+                    common::popcount128(static_cast<common::UInt128>(v)) > 1) {
                     a = 0;
                 } else {
                     a = static_cast<uint32_t>(v);
@@ -1001,8 +1003,7 @@ again:
                 kind = cc::AstTypeEnum;
             }
             uint32_t loc = t->loc, name = 0, ti;
-            Attrs pre = {.x86_features.bits[0] = 0},
-                  post = {.x86_features.bits[0] = 0};
+            Attrs pre = {}, post = {};
             bool body;
 
             if (base && !have_named) [[unlikely]] {

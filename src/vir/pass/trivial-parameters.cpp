@@ -98,7 +98,7 @@ uint32_t brif_collapses(const vir::Function *f, uint32_t t)
 }
 
 /* a rebuilt br's arguments: one per parameter its target keeps */
-_Thread_local uint32_t *arguments;
+thread_local uint32_t *arguments;
 
 } // namespace
 
@@ -126,7 +126,7 @@ bool parameters_trivial_remove(vir::Function *f, vir::PassContext *ctx)
     if (!arguments)
         arguments = static_cast<uint32_t *>(port::vreserve(
             static_cast<size_t>(VIR_MAX_BPARAM) * sizeof(uint32_t),
-            MAP_NORESERVE, "vir: trivial parameters"));
+            "vir: trivial parameters"));
     vir::Editor ed(f);
     uint32_t *gone = f->scratch; /* per value: 1 when the parameter goes */
     bool any = false;

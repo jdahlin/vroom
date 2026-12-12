@@ -1,0 +1,1 @@
+cxx_new_ambiguous_operator_delete.cpp:16:5: error: the allocation or deallocation function's name is ambiguous in the class ([class.member.lookup])

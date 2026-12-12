@@ -1,5 +1,6 @@
 /* vcc front end: struct, union and enum bodies */
 #include <array>
+#include "common/attributes.h"
 #include "common/literal.h"
 #include "cc-internal.h"
 #include "common/span.h"
@@ -8,7 +9,7 @@
 namespace cc
 {
 
-_Thread_local cc::RecordScratch record_scratch_thread;
+thread_local cc::RecordScratch record_scratch_thread;
 
 static void record_scratch_grow(cc::RecordScratch *x, uint32_t need)
 {
@@ -32,8 +33,7 @@ static void record_scratch_grow(cc::RecordScratch *x, uint32_t need)
 
 /* clang: a member declaration not ended by ';': a warning before the '}' (on as if it
    were there), else an error and the rest of the member skipped */
-static __attribute__((noinline, cold)) void
-record_member_semicolon_expect(cc::Context *c)
+static VNOINLINE VCOLD void record_member_semicolon_expect(cc::Context *c)
 {
     uint32_t e = pp::token_end_find(c->p, c->prevloc);
     pp::DiagFixit fx = {
@@ -55,14 +55,13 @@ record_member_semicolon_expect(cc::Context *c)
         cc::recovery_skip_semicolon(c);
 }
 
-__attribute__((noinline)) CC_PRIVATE void record_body_parse(cc::Context *c,
-                                                            uint32_t ti)
+VNOINLINE CC_PRIVATE void record_body_parse(cc::Context *c, uint32_t ti)
 {
     cc::RecordScratch *x = &cc::record_scratch_thread;
     uint32_t base = x->n, nf = 0;
     cc::Field *fs;
     cc::Tag *r;
-    Attrs post = {.x86_features.bits[0] = 0};
+    Attrs post = {};
 
     /* A member's declaration specifiers can recursively define another record
 	 * before reaching the declarator's own stack guard. Do not recover within
@@ -413,7 +412,7 @@ CC_PRIVATE void enum_body_parse(cc::Context *c, uint32_t ti, Attrs *after,
     c->tags[ti].flags |= cc::AstRecordFlagBeingDefined;
     while (!cc::token_is(c, lex::LexTokenRightBrace)) {
         uint32_t name, loc2, s;
-        Attrs ea = {.x86_features.bits[0] = 0};
+        Attrs ea = {};
 
         if (!cc::token_is(c, lex::LexTokenIdentifier) ||
             cc::token_keyword(cc::tok(c)))

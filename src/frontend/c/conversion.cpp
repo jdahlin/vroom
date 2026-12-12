@@ -1,4 +1,5 @@
 /* vcc front end: implicit conversions: casts, decay, promotion, rvalues and lvalue checks */
+#include "common/attributes.h"
 #include "common/literal.h"
 #include "cc-internal.h"
 #include "common/span.h"
@@ -7,7 +8,7 @@ namespace cc
 {
 
 /* a floating constant to an integer: folded, as clang does (the kernel has no FP code); UINT32_MAX: not constant */
-static __attribute__((noinline)) uint32_t conversion_float_to_integer_fold(
+static VNOINLINE uint32_t conversion_float_to_integer_fold(
     cc::Context *c, uint32_t n, cc::AstQualifiedType to)
 {
     cc::Value v;
@@ -66,8 +67,9 @@ CC_PRIVATE uint32_t cast_insert(cc::Context *c, uint32_t n,
     return r;
 }
 
-CC_PRIVATE __attribute__((noinline)) uint32_t
-conversion_decay_slow(cc::Context *c, uint32_t n, cc::AstQualifiedType t, int k)
+CC_PRIVATE VNOINLINE uint32_t conversion_decay_slow(cc::Context *c, uint32_t n,
+                                                    cc::AstQualifiedType t,
+                                                    int k)
 {
     if (AST_TYPE(c, t)->flags & cc::AstTypeFlagAtomic) {
         if ((AST_NODE(n)->flags & cc::AstNodeFlagLvalue) &&
@@ -288,8 +290,8 @@ CC_PRIVATE uint32_t conversion_apply_as(cc::Context *c, uint32_t n,
     return n;
 }
 
-CC_PRIVATE __attribute__((noinline)) uint32_t
-conversion_apply_slow(cc::Context *c, uint32_t n, cc::AstQualifiedType to)
+CC_PRIVATE VNOINLINE uint32_t conversion_apply_slow(cc::Context *c, uint32_t n,
+                                                    cc::AstQualifiedType to)
 {
     cc::AstQualifiedType from = AST_NODE(n)->ty;
     int k;
@@ -320,8 +322,7 @@ conversion_apply_slow(cc::Context *c, uint32_t n, cc::AstQualifiedType to)
     return cc::cast_insert(c, n, to, k);
 }
 
-static __attribute__((noinline)) uint32_t node_rvalue_promote(cc::Context *c,
-                                                              uint32_t n)
+static VNOINLINE uint32_t node_rvalue_promote(cc::Context *c, uint32_t n)
 {
     {
         cc::AstQualifiedType p = cc::node_promoted_type(c, n);

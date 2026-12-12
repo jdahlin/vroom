@@ -62,6 +62,11 @@ AnalysisResult SemanticAnalysis::gnu_offsetof(SyntaxRef n, ExpressionMeaning &m)
                                      "offsetof in a dependent type");
     const ImplementationDefinedBehavior &b = tokens.files.behavior;
     uint64_t offset = 0;
+    /* the part of the offset known only when the program runs: a
+       subscript that is no constant times its element's size, summed
+       ([impl.clang] the expression is then no constant) */
+    ExpressionMeaning dynamic;
+    bool has_dynamic = false;
     /* node[4 .. child_count - 1): the member-designator */
     OwnedArray<SyntaxElement> part;
     listed_elements(n, part);
@@ -85,13 +90,33 @@ AnalysisResult SemanticAnalysis::gnu_offsetof(SyntaxRef n, ExpressionMeaning &m)
                 return r;
             if (is_integral(e.type))
                 VTRY_SET(r, integral_constant_expression(n, e, constant));
-            if (!constant)
+            if (!constant && !is_integral(e.type))
                 return not_supported_because(
                     n, "ext.gnu",
                     "offsetof with an array index that is not an integral "
                     "constant");
             i++; /* ] */
             t = record.operand;
+            if (!constant) {
+                ExpressionMeaning size =
+                    integer_constant(FundamentalType::UnsignedLongInt,
+                                     size_of_type(t), n.first_token());
+                ExpressionMeaning scaled;
+                VTRY(sr, builtin_binary(n, n.first_token(),
+                                        PreprocessingOpOrPunc::Star, e, size,
+                                        scaled));
+                if (has_dynamic) {
+                    ExpressionMeaning sum;
+                    VTRY(ar, builtin_binary(n, n.first_token(),
+                                            PreprocessingOpOrPunc::Plus,
+                                            dynamic, scaled, sum));
+                    dynamic = sum;
+                } else {
+                    dynamic = scaled;
+                }
+                has_dynamic = true;
+                continue;
+            }
             offset += static_cast<uint64_t>(
                           integer_value(b, fundamental_of(e.type), e.value)) *
                       size_of_type(t);
@@ -146,6 +171,11 @@ AnalysisResult SemanticAnalysis::gnu_offsetof(SyntaxRef n, ExpressionMeaning &m)
     }
     m = integer_constant(FundamentalType::UnsignedLongInt, offset,
                          n.first_token());
+    if (has_dynamic) {
+        ExpressionMeaning constant_part = m;
+        VTRY(dr, builtin_binary(n, n.first_token(), PreprocessingOpOrPunc::Plus,
+                                dynamic, constant_part, m));
+    }
     return AnalysisResult::WellFormed;
 }
 

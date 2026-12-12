@@ -12,6 +12,7 @@
  * option value (job->bad_value_option).
  */
 #include <array>
+#include "common/attributes.h"
 #include "common/cmdlib.h"
 #include "driver-internal.h"
 
@@ -54,7 +55,8 @@ static bool cxx_argument(const char *a)
          "--pedantic-errors", "-fms-extensions", "-fms-compatibility",
          "-fchar8_t", "-fno-char8_t", "-trigraphs", "-ftrigraphs",
          "-fno-trigraphs", "-fdollars-in-identifiers",
-         "-fno-dollars-in-identifiers", "-fno-operator-names"});
+         "-fno-dollars-in-identifiers", "-fno-operator-names", "-fblocks",
+         "-fno-blocks"});
 
     for (const auto *entry : exact)
         if (!strcmp(a, entry))
@@ -66,12 +68,11 @@ static bool cxx_argument(const char *a)
 
 /* 0 to go on; 1: the job ends (status and message set); 2: return 1 at once, as the loop did on
    an invalid -ftls-model= (without the job's cleanup) */
-VPRIV __attribute__((noinline)) int cmdline_parse(driver::Job *job, int argc,
-                                                  char **argv)
+VPRIV VNOINLINE int cmdline_parse(driver::Job *job, int argc, char **argv)
 {
     /* -Xclang X: clang's -cc1 option X, here the same as the driver's
        (CMake's precompiled headers: -Xclang -include -Xclang F.hxx) */
-    VAUTOFREE char **unwrapped = static_cast<char **>(
+    common::AutoFree unwrapped = static_cast<char **>(
         calloc(static_cast<size_t>(argc) + 1, sizeof(char *)));
     if (!unwrapped)
         common::out_of_memory();
@@ -615,7 +616,7 @@ VPRIV __attribute__((noinline)) int cmdline_parse(driver::Job *job, int argc,
         }
         if ((!strcmp(a, "-MT") || !strcmp(a, "-MQ")) && i + 1 < argc) {
             /* targets joined by spaces; -MQ quoted for make: $ -> $$, space -> \ space */
-            static __thread char q[4096];
+            static thread_local char q[4096];
             const char *t = argv[++i];
             size_t k;
             if (job->dependency_target) {

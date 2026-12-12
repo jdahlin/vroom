@@ -1,0 +1,2 @@
+cxx_narrowing_unary_bit_field.cpp:11:18: error: the rules of [dcl.init.list] are not implemented yet: a narrowing check of an unknown or long double value
+cxx_narrowing_unary_bit_field.cpp:11:18: note: refused by vcc's frontend/cplusplus/sema/declaration/initializer.cpp:215 (narrowing)

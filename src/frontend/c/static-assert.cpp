@@ -2,6 +2,7 @@
 #include <array>
 #include <ctype.h>
 
+#include "common/attributes.h"
 #include "cc-internal.h"
 #include "port/cpu.h"
 
@@ -10,8 +11,8 @@ namespace cc
 
 /* the layout of record t as a note at its definition (D5.3): its size, where the
    padding is, and the size in alignment order when that is smaller */
-static __attribute__((cold)) void
-static_assert_layout_note(cc::Context *c, cc::AstQualifiedType t)
+static VCOLD void static_assert_layout_note(cc::Context *c,
+                                            cc::AstQualifiedType t)
 {
     const cc::Tag *g = &c->tags[AST_TYPE(c, t)->aux];
     std::array<char, 96> b;
@@ -92,8 +93,7 @@ static_assert_layout_note(cc::Context *c, cc::AstQualifiedType t)
 }
 
 /* the records named by "sizeof(struct X)" / "sizeof(AST_TYPE)" in the source text of r */
-static __attribute__((cold)) void static_assert_sizeof_layouts(cc::Context *c,
-                                                               pp::DiagSpan r)
+static VCOLD void static_assert_sizeof_layouts(cc::Context *c, pp::DiagSpan r)
 {
     size_t len = 0;
     const char *t = pp::source_text(c->p, r.b, r.e, &len), *e;
@@ -172,7 +172,7 @@ static uint32_t static_assert_failed_term(cc::Context *c, uint32_t e)
 
 /* "static assertion failed": the requirement that failed, its operands' values, and
    the layout of the records whose sizes it compares */
-static __attribute__((cold, noinline)) void
+static VCOLD VNOINLINE void
 static_assert_failure_report(cc::Context *c, uint32_t e, const char *msg)
 {
     pp::DiagSpan r;

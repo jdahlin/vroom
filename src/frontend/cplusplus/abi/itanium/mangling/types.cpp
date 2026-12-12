@@ -874,6 +874,12 @@ bool ItaniumMangler::cv_qualified_type(QualifiedType t)
    restrict, volatile, const, in that order */
 void ItaniumMangler::cv_qualifiers(Qualifiers cv)
 {
+    /* [ext:microsoft_unaligned] U <source-name>, the vendor qualifier
+       before the others ([impl.clang]) */
+    if (cv.has(cv_unaligned)) {
+        enc.write(Terminal::UVendorQualifier);
+        enc.source_name("__unaligned", 11);
+    }
     if (cv.has(cv_restrict))
         enc.write(Terminal::RRestrictQualifier);
     if (cv.has(cv_volatile))

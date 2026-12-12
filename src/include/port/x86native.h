@@ -9,6 +9,7 @@
 #define VCC_PORT_X86NATIVE_H
 #include "common/literal.h"
 #include "arch/x64/x86features.h"
+#include <host/x86.h>
 
 namespace port
 {
@@ -88,28 +89,26 @@ static inline bool x86_native_detect(const port::X86NativeIo *io,
     *cpu = name;
     return true;
 }
-#if defined(__x86_64__) || defined(__i386__)
+#if defined(__x86_64__) || defined(__i386__) || defined(_M_X64)
 static inline bool x86_native_host_cpuid(void *context, unsigned leaf,
                                          unsigned sub, unsigned *a, unsigned *b,
                                          unsigned *c, unsigned *d)
 {
     (void)context;
-    __asm__ volatile("cpuid"
-                     : "=a"(*a), "=b"(*b), "=c"(*c), "=d"(*d)
-                     : "a"(leaf), "c"(sub));
+    port::host::x86_cpuid(leaf, sub, a, b, c, d);
     return false;
 }
 static inline bool x86_native_host_xcr0(void *context, unsigned *a, unsigned *d)
 {
     (void)context;
-    __asm__ volatile("xgetbv" : "=a"(*a), "=d"(*d) : "c"(0));
+    port::host::x86_xgetbv0(a, d);
     return false;
 }
 #endif
 static inline bool x86_native_features(X86Features *features,
                                        X86Features *disabled, const char **cpu)
 {
-#if defined(__x86_64__) || defined(__i386__)
+#if defined(__x86_64__) || defined(__i386__) || defined(_M_X64)
     const port::X86NativeIo io = {.context = nullptr,
                                   .cpuid = port::x86_native_host_cpuid,
                                   .xcr0 = port::x86_native_host_xcr0};

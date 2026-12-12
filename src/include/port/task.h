@@ -24,7 +24,7 @@
 #ifndef VCC_PORT_TASK_H
 #define VCC_PORT_TASK_H
 
-#include <pthread.h>
+#include "port/sync.h"
 #include <stddef.h>
 
 namespace port
@@ -84,11 +84,11 @@ void task_blocking_end();
 
 /* pthread_mutex_lock of a lock that may be held for long (one link at a
    time): a wait for it is a blocking region */
-static inline void task_mutex_lock(pthread_mutex_t *m)
+static inline void task_mutex_lock(port::Mutex *m)
 {
-    if (pthread_mutex_trylock(m)) {
+    if (!port::mutex_trylock(m)) {
         port::task_blocking_begin();
-        pthread_mutex_lock(m);
+        port::mutex_lock(m);
         port::task_blocking_end();
     }
 }

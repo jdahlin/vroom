@@ -7,12 +7,13 @@
  * instruction the way LLVM's AArch64AsmParser chooses them, so the
  * encodings are the ones clang produces.
  */
+#include "common/indexed-table.h"
 #include <array>
 #include <bit>
 #include "arch/a64/a64.h"
 #include <string.h>
-#include <strings.h>
-#include <pthread.h>
+#include "port/strings.h"
+#include "port/sync.h"
 #include "common/span.h"
 
 struct SysReg {
@@ -72,7 +73,7 @@ static uint32_t lc_hash(const char *s, size_t n)
 
 constexpr auto SRH = 4096;
 static std::array<uint16_t, SRH> srh; /* sysregs index + 1, 0 = empty */
-static pthread_once_t srh_once = PTHREAD_ONCE_INIT;
+static port::Once srh_once = PORT_ONCE_INIT;
 
 static void srh_build()
 {
@@ -88,7 +89,7 @@ static void srh_build()
 int a64_sysreg(const char *name, size_t len, int write)
 {
     (void)write;
-    pthread_once(&srh_once, srh_build);
+    port::once(&srh_once, srh_build);
     for (uint32_t j = lc_hash(name, len) & (SRH - 1); srh[j];
          j = (j + 1) & (SRH - 1)) {
         const SysReg *r = &sysregs[srh[j] - 1];
@@ -825,7 +826,7 @@ static const auto mns = std::to_array<const Mn>({
 /* case-insensitive hash table over mns (built once) */
 constexpr auto MNH = 1024;
 static std::array<uint16_t, MNH> mnh; /* index + 1, 0 = empty */
-static pthread_once_t mnh_once = PTHREAD_ONCE_INIT;
+static port::Once mnh_once = PORT_ONCE_INIT;
 
 #define mn_hash lc_hash
 
@@ -841,7 +842,7 @@ static void mnh_build()
 
 static const Mn *lookup(const char *s, size_t n)
 {
-    pthread_once(&mnh_once, mnh_build);
+    port::once(&mnh_once, mnh_build);
     for (uint32_t j = mn_hash(s, n) & (MNH - 1); mnh[j];
          j = (j + 1) & (MNH - 1)) {
         const Mn *m = &mns[mnh[j] - 1];
@@ -1375,65 +1376,53 @@ static int k_movw(Ctx *c, const Mn *m)
     }
     uint32_t base = m->base | static_cast<uint32_t>(sf) << 31;
     if (o[1].mod) {
-        static const struct {
+        struct MovwReloc {
             uint8_t hw;
             uint8_t sgn;
             uint32_t r;
-        } g[] = {
-            [A64ModAbsG0] = {.hw = 0, .sgn = 0, .r = RAarch64MovwUabsG0},
-            [A64ModAbsG0Nc] = {.hw = 0, .sgn = 0, .r = RAarch64MovwUabsG0Nc},
-            [A64ModAbsG1] = {.hw = 1, .sgn = 0, .r = RAarch64MovwUabsG1},
-            [A64ModAbsG1Nc] = {.hw = 1, .sgn = 0, .r = RAarch64MovwUabsG1Nc},
-            [A64ModAbsG2] = {.hw = 2, .sgn = 0, .r = RAarch64MovwUabsG2},
-            [A64ModAbsG2Nc] = {.hw = 2, .sgn = 0, .r = RAarch64MovwUabsG2Nc},
-            [A64ModAbsG3] = {.hw = 3, .sgn = 0, .r = RAarch64MovwUabsG3},
-            [A64ModAbsG0S] = {.hw = 0, .sgn = 1, .r = RAarch64MovwSabsG0},
-            [A64ModAbsG1S] = {.hw = 1, .sgn = 1, .r = RAarch64MovwSabsG1},
-            [A64ModAbsG2S] = {.hw = 2, .sgn = 1, .r = RAarch64MovwSabsG2},
-            [A64ModGottprelG1] = {.hw = 1,
-                                  .sgn = 0,
-                                  .r = RAarch64TlsieMovwGottprelG1},
-            [A64ModGottprelG0Nc] = {.hw = 0,
-                                    .sgn = 0,
-                                    .r = RAarch64TlsieMovwGottprelG0Nc},
-            [A64ModTprelG2] = {.hw = 2,
-                               .sgn = 0,
-                               .r = RAarch64TlsleMovwTprelG2},
-            [A64ModTprelG1] = {.hw = 1,
-                               .sgn = 0,
-                               .r = RAarch64TlsleMovwTprelG1},
-            [A64ModTprelG1Nc] = {.hw = 1,
-                                 .sgn = 0,
-                                 .r = RAarch64TlsleMovwTprelG1Nc},
-            [A64ModTprelG0] = {.hw = 0,
-                               .sgn = 0,
-                               .r = RAarch64TlsleMovwTprelG0},
-            [A64ModTprelG0Nc] = {.hw = 0,
-                                 .sgn = 0,
-                                 .r = RAarch64TlsleMovwTprelG0Nc},
-            [A64ModDtprelG2] = {.hw = 2,
-                                .sgn = 0,
-                                .r = RAarch64TlsldMovwDtprelG2},
-            [A64ModDtprelG1] = {.hw = 1,
-                                .sgn = 0,
-                                .r = RAarch64TlsldMovwDtprelG1},
-            [A64ModDtprelG1Nc] = {.hw = 1,
-                                  .sgn = 0,
-                                  .r = RAarch64TlsldMovwDtprelG1Nc},
-            [A64ModDtprelG0] = {.hw = 0,
-                                .sgn = 0,
-                                .r = RAarch64TlsldMovwDtprelG0},
-            [A64ModDtprelG0Nc] = {.hw = 0,
-                                  .sgn = 0,
-                                  .r = RAarch64TlsldMovwDtprelG0Nc},
-            [A64ModPrelG3] = {.hw = 3, .sgn = 0, .r = RAarch64MovwPrelG3},
-            [A64ModPrelG2] = {.hw = 2, .sgn = 0, .r = RAarch64MovwPrelG2},
-            [A64ModPrelG2Nc] = {.hw = 2, .sgn = 0, .r = RAarch64MovwPrelG2Nc},
-            [A64ModPrelG1] = {.hw = 1, .sgn = 0, .r = RAarch64MovwPrelG1},
-            [A64ModPrelG1Nc] = {.hw = 1, .sgn = 0, .r = RAarch64MovwPrelG1Nc},
-            [A64ModPrelG0] = {.hw = 0, .sgn = 0, .r = RAarch64MovwPrelG0},
-            [A64ModPrelG0Nc] = {.hw = 0, .sgn = 0, .r = RAarch64MovwPrelG0Nc},
         };
+        static const auto g = common::indexed_table<MovwReloc, A64ModCount>(
+            {{A64ModAbsG0, {.hw = 0, .sgn = 0, .r = RAarch64MovwUabsG0}},
+             {A64ModAbsG0Nc, {.hw = 0, .sgn = 0, .r = RAarch64MovwUabsG0Nc}},
+             {A64ModAbsG1, {.hw = 1, .sgn = 0, .r = RAarch64MovwUabsG1}},
+             {A64ModAbsG1Nc, {.hw = 1, .sgn = 0, .r = RAarch64MovwUabsG1Nc}},
+             {A64ModAbsG2, {.hw = 2, .sgn = 0, .r = RAarch64MovwUabsG2}},
+             {A64ModAbsG2Nc, {.hw = 2, .sgn = 0, .r = RAarch64MovwUabsG2Nc}},
+             {A64ModAbsG3, {.hw = 3, .sgn = 0, .r = RAarch64MovwUabsG3}},
+             {A64ModAbsG0S, {.hw = 0, .sgn = 1, .r = RAarch64MovwSabsG0}},
+             {A64ModAbsG1S, {.hw = 1, .sgn = 1, .r = RAarch64MovwSabsG1}},
+             {A64ModAbsG2S, {.hw = 2, .sgn = 1, .r = RAarch64MovwSabsG2}},
+             {A64ModGottprelG1,
+              {.hw = 1, .sgn = 0, .r = RAarch64TlsieMovwGottprelG1}},
+             {A64ModGottprelG0Nc,
+              {.hw = 0, .sgn = 0, .r = RAarch64TlsieMovwGottprelG0Nc}},
+             {A64ModTprelG2,
+              {.hw = 2, .sgn = 0, .r = RAarch64TlsleMovwTprelG2}},
+             {A64ModTprelG1,
+              {.hw = 1, .sgn = 0, .r = RAarch64TlsleMovwTprelG1}},
+             {A64ModTprelG1Nc,
+              {.hw = 1, .sgn = 0, .r = RAarch64TlsleMovwTprelG1Nc}},
+             {A64ModTprelG0,
+              {.hw = 0, .sgn = 0, .r = RAarch64TlsleMovwTprelG0}},
+             {A64ModTprelG0Nc,
+              {.hw = 0, .sgn = 0, .r = RAarch64TlsleMovwTprelG0Nc}},
+             {A64ModDtprelG2,
+              {.hw = 2, .sgn = 0, .r = RAarch64TlsldMovwDtprelG2}},
+             {A64ModDtprelG1,
+              {.hw = 1, .sgn = 0, .r = RAarch64TlsldMovwDtprelG1}},
+             {A64ModDtprelG1Nc,
+              {.hw = 1, .sgn = 0, .r = RAarch64TlsldMovwDtprelG1Nc}},
+             {A64ModDtprelG0,
+              {.hw = 0, .sgn = 0, .r = RAarch64TlsldMovwDtprelG0}},
+             {A64ModDtprelG0Nc,
+              {.hw = 0, .sgn = 0, .r = RAarch64TlsldMovwDtprelG0Nc}},
+             {A64ModPrelG3, {.hw = 3, .sgn = 0, .r = RAarch64MovwPrelG3}},
+             {A64ModPrelG2, {.hw = 2, .sgn = 0, .r = RAarch64MovwPrelG2}},
+             {A64ModPrelG2Nc, {.hw = 2, .sgn = 0, .r = RAarch64MovwPrelG2Nc}},
+             {A64ModPrelG1, {.hw = 1, .sgn = 0, .r = RAarch64MovwPrelG1}},
+             {A64ModPrelG1Nc, {.hw = 1, .sgn = 0, .r = RAarch64MovwPrelG1Nc}},
+             {A64ModPrelG0, {.hw = 0, .sgn = 0, .r = RAarch64MovwPrelG0}},
+             {A64ModPrelG0Nc, {.hw = 0, .sgn = 0, .r = RAarch64MovwPrelG0Nc}}});
         if (o[1].mod >= std::size(g) || !g[o[1].mod].r || c->n == 3)
             FAIL("invalid relocation specifier");
         hw = g[o[1].mod].hw;
@@ -2721,7 +2710,7 @@ static const auto atops = std::to_array<const SysOp>({
 static int k_at(Ctx *c, const Mn *m)
 {
     (void)m;
-    return sysop(c, atops);
+    return sysop(c, common::vspan(atops.data(), atops.size()));
 }
 static int k_rdvl(Ctx *c, const Mn *m)
 {
@@ -2745,17 +2734,17 @@ static int k_preg(Ctx *c, const Mn *m)
 static int k_dc(Ctx *c, const Mn *m)
 {
     (void)m;
-    return sysop(c, dcops);
+    return sysop(c, common::vspan(dcops.data(), dcops.size()));
 }
 static int k_ic(Ctx *c, const Mn *m)
 {
     (void)m;
-    return sysop(c, icops);
+    return sysop(c, common::vspan(icops.data(), icops.size()));
 }
 static int k_tlbi(Ctx *c, const Mn *m)
 {
     (void)m;
-    return sysop(c, tlbiops);
+    return sysop(c, common::vspan(tlbiops.data(), tlbiops.size()));
 }
 
 static int cname(const A64Op *o)

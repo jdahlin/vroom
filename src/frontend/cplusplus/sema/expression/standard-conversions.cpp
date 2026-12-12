@@ -7,6 +7,7 @@
  * meaning."  A conversion here changes an expression_meaning: its type,
  * its value category and, when it is a constant, its value.
  */
+#include "common/int128.h"
 #include <array>
 #include "../../cplusplus-internal.h"
 #include "frontend/cplusplus/sema.h"
@@ -453,15 +454,14 @@ void SemanticAnalysis::arithmetic_value(ExpressionMeaning &m,
         return;
     }
     if (fundamental_type_is_integral(from)) {
-        __int128 v = integer_value(b, from, m.value);
+        common::Int128 v = integer_value(b, from, m.value);
         if (fundamental_type_is_integral(to)) {
             /* [conv.integral]/3 */
-            if (!integer_kept_exactly(b, to,
-                                      static_cast<unsigned __int128>(v))) {
+            if (!integer_kept_exactly(b, to, static_cast<common::UInt128>(v))) {
                 m.evaluation = Constness::Unknown;
                 return;
             }
-            m.value = integer_wrap(b, to, static_cast<unsigned __int128>(v));
+            m.value = integer_wrap(b, to, static_cast<common::UInt128>(v));
             return;
         }
         /* [conv.fpint]/2: "If the value being converted is in the range of
@@ -489,7 +489,7 @@ void SemanticAnalysis::arithmetic_value(ExpressionMeaning &m,
         if ((floating_pragma_here() !=
                  SourceFiles::FloatingRoundingMode::Default ||
              to == FundamentalType::LongDouble) &&
-            (!isfinite(d) || static_cast<__int128>(d) != v)) {
+            (!isfinite(d) || static_cast<common::Int128>(d) != v)) {
             m.evaluation = Constness::Unknown;
             return;
         }
@@ -508,18 +508,19 @@ void SemanticAnalysis::arithmetic_value(ExpressionMeaning &m,
            truncated value cannot be represented in the destination type." */
         double t = trunc(d);
         if (!(t > -18446744073709551616.0 && t < 18446744073709551616.0) ||
-            !integer_holds(b, to, static_cast<__int128>(t))) {
+            !integer_holds(b, to, static_cast<common::Int128>(t))) {
             m.evaluation = Constness::NotConstant;
             return;
         }
         if (!integer_kept_exactly(
                 b, to,
-                static_cast<unsigned __int128>(static_cast<__int128>(t)))) {
+                static_cast<common::UInt128>(static_cast<common::Int128>(t)))) {
             m.evaluation = Constness::Unknown;
             return;
         }
         m.value = integer_wrap(
-            b, to, static_cast<unsigned __int128>(static_cast<__int128>(t)));
+            b, to,
+            static_cast<common::UInt128>(static_cast<common::Int128>(t)));
         return;
     }
     if (to == FundamentalType::Float) {
@@ -613,8 +614,8 @@ bool SemanticAnalysis::constant_representable(const ExpressionMeaning &m,
     if (!floating_format(to, precision, max_exponent, min_exponent))
         return false;
     if (fundamental_type_is_integral(from)) {
-        __int128 v = integer_value(b, from, m.value);
-        auto magnitude = static_cast<unsigned __int128>(v);
+        common::Int128 v = integer_value(b, from, m.value);
+        auto magnitude = static_cast<common::UInt128>(v);
         if (fundamental_type_is_signed(b, from) && v < 0)
             magnitude = -magnitude;
         exact = true;
@@ -848,6 +849,10 @@ bool SemanticAnalysis::qualification_convertible(QualifiedType from,
             e = type_table[e.unqualified()].operand;
             cvt |= e.cv();
         }
+        /* [ext:microsoft_unaligned] [impl.clang] __unaligned is added and
+           dropped at any level (dropping it warns) */
+        cvf = cvf.without(cv_unaligned);
+        cvt = cvt.without(cv_unaligned);
         if (cvf.without(cvt))
             return false;
         const struct Type pf = type_table[f.unqualified()];
@@ -1011,8 +1016,12 @@ AnalysisResult SemanticAnalysis::implicit_conversion(SyntaxRef at,
                 converted(m, ConversionKind::Boolean);
                 return AnalysisResult::WellFormed;
             }
+            /* ([ext:gnu_vector_size] a vector converts to no scalar,
+               whatever its size: [impl.clang] lax vector conversions are
+               between vectors) */
             if (from == FundamentalType::None &&
-                type_table[m.type.unqualified()].kind != Type::Kind::Pointer)
+                type_table[m.type.unqualified()].kind != Type::Kind::Pointer &&
+                !is_vector_kind(type_table[m.type.unqualified()].kind))
                 return not_supported_because(
                     at, "conv",
                     "an arithmetic or bool conversion from an unhandled type");
@@ -1082,7 +1091,7 @@ AnalysisResult SemanticAnalysis::implicit_conversion(SyntaxRef at,
         if (!converts && tp.kind == Type::Kind::Fundamental &&
             tp.fundamental == FundamentalType::Void &&
             is_object_pointer(m.type) &&
-            !pointee.cv().without(target_pointee.cv()))
+            !pointee.cv().without(target_pointee.cv() | cv_unaligned))
             converts = true;
         /* [diff.lex]/3: "String literals made const. ... char* p =
            "abc"; // valid in C, invalid in C++": C++03's deprecated
@@ -1104,7 +1113,7 @@ AnalysisResult SemanticAnalysis::implicit_conversion(SyntaxRef at,
             if (fp.kind == Type::Kind::ClassType &&
                 tp.kind == Type::Kind::ClassType &&
                 entity_table[fp.entity].details().size &&
-                !pointee.cv().without(target_pointee.cv()) &&
+                !pointee.cv().without(target_pointee.cv() | cv_unaligned) &&
                 base_step(fp.entity, tp.entity, ambiguous))
                 return pointer_to_base(at.first_token(), fp.entity, tp.entity,
                                        to, m);
@@ -1199,11 +1208,19 @@ AnalysisResult SemanticAnalysis::implicit_conversion(SyntaxRef at,
             bool several = false, cannot_tell = false;
             EntityIndex found =
                 conversion_function_for(m, to, false, several, cannot_tell);
-            /* ([temp.deduct.conv]/6's deductions of a pointer are not all
-               made here) */
+            /* ([temp.deduct.conv]/6's deductions of a pointer are made
+               for object pointers, qualification_deduced_argument; /5's
+               function pointer conversion is not) */
+            QualifiedType innermost = to;
+            while (type_table[innermost.unqualified()].kind ==
+                   Type::Kind::Pointer)
+                innermost = type_table[innermost.unqualified()].operand;
+            bool object_pointer = type_table[innermost.unqualified()].kind !=
+                                  Type::Kind::Function;
             if (!found && !several && !cannot_tell &&
                 (!has_conversion_function_templates(fc.entity) ||
-                 conversion_templates_yield_classes(fc.entity)))
+                 conversion_templates_yield_classes(fc.entity) ||
+                 object_pointer))
                 return ill_formed(at, rule, "dcl.init");
         }
         return not_supported_because(

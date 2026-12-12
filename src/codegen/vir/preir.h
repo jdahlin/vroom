@@ -35,6 +35,7 @@
 #ifndef VCC_CODEGEN_VIR_PREIR_H
 #define VCC_CODEGEN_VIR_PREIR_H
 #include <algorithm>
+#include "common/attributes.h"
 #include "common/scratch.h"
 #include "vir/vir.h"
 #include "vir/register-allocation.h"
@@ -243,7 +244,7 @@ inline constexpr auto VIRBUILD_BLOCK_NONE = 0xffffffffu;
             void *q_ = realloc((p), nc_ * sizeof *(p));                        \
             if (!q_)                                                           \
                 virbuild_fail(e, VIRBUILD_FAILURE(out_of_memory));             \
-            (p) = (__typeof__(p))q_;                                           \
+            (p) = (decltype(p))q_;                                             \
             (cap) = (uint32_t)nc_;                                             \
         }                                                                      \
     } while (0)
@@ -389,8 +390,7 @@ static inline uint32_t virbuild_access_bytes(const VirbuildContext *V,
 /* preir.c */
 VPRIV void *virbuild_pass_scratch_get(CodegenContext *e, uint64_t bytes);
 VPRIV VirbuildContext *virbuild_context_get(CodegenContext *e);
-VPRIV __attribute__((noreturn, cold)) void virbuild_fail(CodegenContext *e,
-                                                         const char *why);
+VPRIV VNORETURN VCOLD void virbuild_fail(CodegenContext *e, const char *why);
 VPRIV uint32_t virbuild_preir_insn_add(CodegenContext *e, vir::Op op,
                                        vir::Type ty, uint32_t fl, uint32_t a,
                                        uint32_t b, uint32_t c, uint32_t blk);

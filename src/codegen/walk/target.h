@@ -65,7 +65,7 @@ struct VirbuildWalkTarget {
     static constexpr auto op_ldmem = &virbuild_ldmem;
     static constexpr auto op_local = &virbuild_local;
     static constexpr auto op_locals_begin = &virbuild_locals_begin;
-    static constexpr auto op_longjmp = &virbuild_longjmp;
+    static constexpr auto op_long_jump = &virbuild_long_jump;
     static constexpr auto op_named = &virbuild_named;
     static constexpr auto op_nffree = &virbuild_nffree;
     static constexpr auto op_params = &virbuild_params;
@@ -73,7 +73,7 @@ struct VirbuildWalkTarget {
     static constexpr auto op_prefetch = &virbuild_prefetch;
     static constexpr auto op_retrec = &virbuild_retrec;
     static constexpr auto op_root4 = &virbuild_root4;
-    static constexpr auto op_setjmp = &virbuild_setjmp;
+    static constexpr auto op_set_jump = &virbuild_set_jump;
     static constexpr auto op_slot = &virbuild_slot;
     static constexpr auto op_spget = &virbuild_spget;
     static constexpr auto op_spset = &virbuild_spset;
@@ -87,8 +87,8 @@ struct VirbuildWalkTarget {
     static constexpr auto op_flt_rounds = &codegen::virbuild_flt_rounds;
     static constexpr auto op_hint = &codegen::virbuild_hint;
     static constexpr auto op_undecl = &virbuild_undecl;
-    static constexpr auto op_va_arg = &virbuild_va_arg;
-    static constexpr auto op_va_start = &virbuild_va_start;
+    static constexpr auto op_variadic_next = &virbuild_variadic_next;
+    static constexpr auto op_variadic_start = &virbuild_variadic_start;
     static constexpr auto op_vector_operation = &virbuild_vector_operation;
     static constexpr auto op_vector_shuffle = &virbuild_vector_shuffle;
     static constexpr auto op_vector_convert = &virbuild_vector_convert;

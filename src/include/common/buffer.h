@@ -36,14 +36,15 @@
 #ifndef VCC_COMMON_BUFFER_H
 #define VCC_COMMON_BUFFER_H
 
+#include <stddef.h>
 #include <errno.h>
 #include <stdarg.h>
 #include <stdbool.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include <unistd.h>
 
+#include "port/fd.h"
 #include "common/attributes.h"
 #include "common/fail.h"
 
@@ -102,7 +103,7 @@ static inline VNONNULL(1, 2) void buffer_fd(common::Buffer *b, char *storage,
    that does not call them is not warned */
 
 /* a failure: the flag, and the job unless the buffer is sticky (what: errno's text is added when `with_errno`) */
-__attribute__((noinline, cold, unused)) static void
+VNOINLINE VCOLD VUNUSED static void
 buffer_fail(common::Buffer *b, const char *what, bool with_errno)
 {
     b->failed = true;
@@ -121,7 +122,7 @@ static inline void buffer_flush(common::Buffer *b)
     if (b->failed || !(b->flags & common::VbufferFd))
         return;
     while (off < b->n) {
-        ssize_t w = write(b->fd, b->p + off, b->n - off);
+        ptrdiff_t w = port::file_write_bytes(b->fd, b->p + off, b->n - off);
 
         if (w < 0 && errno == EINTR)
             continue;
@@ -136,8 +137,7 @@ static inline void buffer_flush(common::Buffer *b)
 }
 
 /* make room for `extra` more bytes and the NUL (it flushes, grows by doubling, or fails: see the flags) */
-__attribute__((noinline, unused)) static bool
-buffer_make_room(common::Buffer *b, size_t extra)
+VNOINLINE VUNUSED static bool buffer_make_room(common::Buffer *b, size_t extra)
 {
     size_t cap;
     char *p;
@@ -207,8 +207,8 @@ static inline bool buffer_string_append(common::Buffer *b, const char *s)
     return common::buffer_append(b, s, strlen(s));
 }
 
-__attribute__((format(printf, 2, 3))) static inline bool
-buffer_format_append(common::Buffer *b, const char *fmt, ...)
+VFORMAT(2, 3)
+static inline bool buffer_format_append(common::Buffer *b, const char *fmt, ...)
 {
     va_list ap, again;
     size_t room;

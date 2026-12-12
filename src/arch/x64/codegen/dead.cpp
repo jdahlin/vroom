@@ -11,7 +11,7 @@ constexpr auto X_DEAD_RECORDS = 65536;
 #define X_DEAD_BIT(r) (UINT64_C(1) << (r))
 #define X_DEAD_DELETED UINT8_C(0xff)
 
-static _Thread_local struct {
+static thread_local struct {
     EmFlowGraph graph;
     EmFlowLive live;
     EmFlowEdge edges[X_DEAD_EDGES];

@@ -301,18 +301,18 @@ VPRIV void x64_vir_constant_materialize(X64VirContext *L, uint8_t dst,
         }
         /* (an addend past a 32-bit displacement: the symbol's address, then
            the addend added from a register) */
-        int64_t far = 0;
+        int64_t far_offset = 0;
         if (i->op == vir::Op::Symaddr &&
             (a.offset < INT32_MIN / 2 || a.offset > INT32_MAX / 2)) {
-            far = a.offset;
+            far_offset = a.offset;
             a.offset = 0;
         }
         x64_record_emit_memory(L->context, X64OpLea, 8, d, &a, false);
-        if (far) {
+        if (far_offset) {
             x64_record_emit_three_registers(L->context, X64OpMovi, 8,
                                             L->general_temporary,
                                             X64RegisterNone, X64RegisterNone)
-                ->immediate = far;
+                ->immediate = far_offset;
             x64_record_emit_three_registers(L->context, X64OpAdd, 8, d, d,
                                             L->general_temporary);
         }

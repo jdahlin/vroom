@@ -112,6 +112,7 @@ with tempfile.TemporaryDirectory(prefix='vcc-emit-names-') as tmp:
         command = [llvm('clang'), '-x', 'c++', '-std=gnu++20', '-D_GNU_SOURCE', '-O1', '-ffunction-sections',
                    '-fdata-sections', '-I' + str(Path(R) / 'src'),
                    '-I' + str(Path(R) / 'src' / 'include'),
+                   '-I' + str(Path(R) / 'src' / 'include' / 'host-posix'),
                    '-I' + str(Path(BUILD) / 'generated' / 'include'), *flags, str(source),
                    ('-Wl,-dead_strip' if platform.system() == 'Darwin' else '-Wl,--gc-sections'),
                    '-o', str(binary)]

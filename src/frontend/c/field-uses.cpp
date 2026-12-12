@@ -4,6 +4,8 @@
    each, with the bytes a rename has to edit (doc/quality/DESIGN-field-uses.md). */
 #include <algorithm>
 #include <array>
+#include "common/attributes.h"
+#include "port/fd.h"
 #include "common/literal.h"
 #include "cc-internal.h"
 #include <errno.h>
@@ -74,8 +76,7 @@ static void *fu_grow(void *p, size_t n, size_t *cap, size_t sz)
     return p;
 }
 
-static __attribute__((format(printf, 2, 3))) void fu_printf(Fu *u,
-                                                            const char *f, ...)
+static VFORMAT(2, 3) void fu_printf(Fu *u, const char *f, ...)
 {
     va_list ap;
     int n;
@@ -180,7 +181,7 @@ CC_PRIVATE void field_uses_def(cc::Context *c, uint32_t ti)
 {
     Fu *u = c->field_uses;
 
-    u->defs = static_cast<__typeof__(u->defs)>(
+    u->defs = static_cast<decltype(u->defs)>(
         fu_grow(u->defs, u->ndefs, &u->capdefs, sizeof *u->defs));
     u->defs[u->ndefs].tag = ti;
     u->defs[u->ndefs++].loc = cc::tok(c)->loc;
@@ -491,7 +492,8 @@ out:
         size_t done = 0;
 
         while (done < u->nout) {
-            ssize_t w = write(fd, u->out + done, u->nout - done);
+            ptrdiff_t w =
+                port::file_write_bytes(fd, u->out + done, u->nout - done);
 
             if (w <= 0)
                 break;

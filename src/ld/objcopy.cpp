@@ -24,6 +24,7 @@
 #include <bit>
 #include <algorithm>
 #include <array>
+#include "port/memory.h"
 #include "common/attributes.h"
 #include "common/cmdlib.h"
 #include "common/literal.h"
@@ -39,16 +40,12 @@
 
 #include <ctype.h>
 #include <errno.h>
-#include <fcntl.h>
-#include <fnmatch.h>
+#include "port/glob.h"
 #include <stdbool.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include <sys/mman.h>
-#include <sys/stat.h>
-#include <unistd.h>
 
 constexpr auto OBJCOPY_NONE = 0xffffffffu;
 
@@ -58,8 +55,7 @@ namespace ld
 /* the run's diagnostics: one run at a time per process (vccd_objcopy_run takes a lock) */
 static ld::Diagnostics objcopy_diagnostics = {.program = "vobjcopy"};
 
-static void objcopy_error_report(const char *fmt, ...)
-    __attribute__((format(printf, 1, 2)));
+static void objcopy_error_report(const char *fmt, ...) VFORMAT(1, 2);
 } // namespace ld
 #include <stdarg.h>
 #include "common/fail.h"
@@ -212,16 +208,16 @@ static bool objcopy_elf_is_valid(ObjcopyElf *e)
     return true;
 }
 
-static int objcopy_elf_open(ObjcopyElf *e, int dirfd, const char *path)
+static int objcopy_elf_open(ObjcopyElf *e, port::Dir dirfd, const char *path)
 {
     memset(e, 0, sizeof *e);
-    VAUTOCLOSE int fd = openat(dirfd, path, O_RDONLY);
+    port::File fd = port::file_open_read_at(dirfd, path);
     if (fd < 0) {
         objcopy_error_report("'%s': %s", path, strerror(errno));
         return -1;
     }
     port::FileMapping m;
-    struct stat st;
+    port::FileStat st;
     bool mapped = port::file_map_fd(fd, &m, &st);
     e->size = m.n;
     e->file_bytes = m.p;
@@ -244,8 +240,10 @@ static int objcopy_elf_open(ObjcopyElf *e, int dirfd, const char *path)
 static void objcopy_elf_close(ObjcopyElf *e)
 {
     if (e->file_bytes)
-        munmap(const_cast<void *>(static_cast<const void *>(e->file_bytes)),
-               e->size);
+        port::memory_unmap(
+            const_cast<void *>(static_cast<const void *>(e->file_bytes)),
+            e->size);
+    e->file_bytes = nullptr; /* closed once, whoever comes first */
 }
 
 /* ---------------- StringTableBuilder (ELF, optimized) ---------------- */
@@ -584,7 +582,7 @@ static bool objcopy_name_list_match(common::VspanRange<const char *> v,
         else if (p[meta] == '*' && !p[meta + 1]) /* prefix* */
             m = !strncmp(p, name, meta);
         else
-            m = fnmatch(p, name, 0) == 0;
+            m = port::glob_match(p, name);
         if (m)
             return !neg;
     }
@@ -635,15 +633,17 @@ static bool objcopy_segment_is_before(const ObjcopySegment *a,
     return a->index < b->index;
 }
 
-static int objcopy_file_write(int dirfd, const char *path, const uint8_t *b,
-                              uint64_t n, int mode)
+/* input: the mapped input file, released before the rename (Windows cannot
+   replace a file that is mapped or open); the bytes written are not in it */
+static int objcopy_file_write(port::Dir dirfd, const char *path,
+                              const uint8_t *b, uint64_t n, int mode,
+                              ObjcopyElf *input = nullptr)
 {
     if (!strcmp(path, "/dev/null"))
         return 0;
     std::array<char, 4096> tmp;
     snprintf(tmp.data(), sizeof tmp, "%s.vobjcopy-tmp", path);
-    VAUTOCLOSE int fd =
-        openat(dirfd, tmp.data(), O_WRONLY | O_CREAT | O_TRUNC, mode);
+    port::File fd = port::file_create_at(dirfd, tmp.data(), mode);
     if (fd < 0) {
         objcopy_error_report("'%s': %s", path, strerror(errno));
         return 1;
@@ -656,15 +656,18 @@ static int objcopy_file_write(int dirfd, const char *path, const uint8_t *b,
         } else {
             selected = n - off;
         }
-        ssize_t w = write(fd, b + off, selected);
+        ptrdiff_t w = fd.write(b + off, selected);
         if (w <= 0) {
             objcopy_error_report("write '%s': %s", path, strerror(errno));
             return 1;
         }
         off += static_cast<uint64_t>(w);
     }
+    fd.close(); /* an open file cannot be renamed on Windows */
+    if (input)
+        objcopy_elf_close(input);
     /* rename over the target: the input may be the output */
-    if (renameat(dirfd, tmp.data(), dirfd, path)) {
+    if (port::path_rename_at(dirfd, tmp.data(), path)) {
         objcopy_error_report("rename '%s': %s", path, strerror(errno));
         return 1;
     }
@@ -672,29 +675,30 @@ static int objcopy_file_write(int dirfd, const char *path, const uint8_t *b,
 }
 
 /* the output file, unless an error was reported: 1 then */
-static int objcopy_output_write(int dirfd, const uint8_t *b, uint64_t n,
-                                int mode)
+static int objcopy_output_write(port::Dir dirfd, const uint8_t *b, uint64_t n,
+                                int mode, ObjcopyElf *input = nullptr)
 {
     if (objcopy_diagnostics.error_count.load())
         return 1;
-    return objcopy_file_write(dirfd, objcopy_options.output_path, b, n, mode);
+    return objcopy_file_write(dirfd, objcopy_options.output_path, b, n, mode,
+                              input);
 }
 
 /* -I binary: the file as .data with _binary_<name>_start/_end/_size, laid out as llvm-objcopy */
-static int objcopy_binary_input(int dirfd)
+static int objcopy_binary_input(port::Dir dirfd)
 {
-    VAUTOCLOSE int fd = openat(dirfd, objcopy_options.input_path, O_RDONLY);
-    struct stat st;
+    port::File fd = port::file_open_read_at(dirfd, objcopy_options.input_path);
+    port::FileStat st;
 
-    if (fd < 0 || fstat(fd, &st) < 0) {
+    if (fd < 0 || fd.stat(&st) < 0) {
         objcopy_error_report("'%s': %s", objcopy_options.input_path,
                              strerror(errno));
         return 1;
     }
     auto dsz = static_cast<size_t>(st.st_size);
-    VAUTOFREE auto *data =
+    common::AutoFree data =
         static_cast<uint8_t *>(objcopy_zeroed_alloc(dsz + 1, 1));
-    if (dsz && read(fd, data, dsz) != static_cast<ssize_t>(dsz))
+    if (dsz && fd.read(data, dsz) != static_cast<ptrdiff_t>(dsz))
         objcopy_error_report("'%s': short read", objcopy_options.input_path);
     char base[4096], nm[3][4200];
     size_t bl = 0;
@@ -708,8 +712,8 @@ static int objcopy_binary_input(int dirfd)
     }
     base[bl] = 0;
     static std::array<const char *const, 3> suf = {"start", "end", "size"};
-    VCLEANUP(objcopy_string_table_free)
     ObjcopyStringTable t = {.entries = nullptr};
+    common::ScopeExit t_free{[&] { objcopy_string_table_free(&t); }};
     for (int i = 0; i < 3; i++) {
         snprintf(nm[static_cast<size_t>(i)], sizeof nm[static_cast<size_t>(i)],
                  "_binary_%s_%s", base, suf[static_cast<size_t>(i)]);
@@ -724,8 +728,8 @@ static int objcopy_binary_input(int dirfd)
              datoff = symoff + 4 * sizeof(ld::ElfSymbol);
     uint64_t shoff = objcopy_value_align_up(datoff + dsz, 8),
              total = shoff + 4 * sizeof(ld::ElfSectionHeader);
-    VAUTOFREE auto *b = static_cast<uint8_t *>(objcopy_zeroed_alloc(total, 1));
-    auto *h = reinterpret_cast<ld::ElfFileHeader *>(b);
+    common::AutoFree b = static_cast<uint8_t *>(objcopy_zeroed_alloc(total, 1));
+    auto *h = reinterpret_cast<ld::ElfFileHeader *>(b.get());
     memcpy(h->e_ident, "\177ELF\2\1\1", 7);
     h->e_type = 1;
     h->e_machine = 183;
@@ -788,15 +792,17 @@ static void objcopy_owned_free(ObjcopyOwned *o)
     free(o->symbols);
 }
 
-static int objcopy_run(int dirfd)
+static int objcopy_run(port::Dir dirfd)
 {
-    VCLEANUP(objcopy_elf_close) ObjcopyElf e;
+    ObjcopyElf e;
+    common::ScopeExit e_close{[&] { objcopy_elf_close(&e); }};
     if (objcopy_elf_open(&e, dirfd, objcopy_options.input_path))
         return 1;
     const ld::ElfFileHeader *eh = e.file_header;
     bool rel = eh->e_type == 1;
     uint32_t ns = e.section_header_count;
-    VCLEANUP(objcopy_owned_free) ObjcopyOwned own = {.sections = nullptr};
+    ObjcopyOwned own = {.sections = nullptr};
+    common::ScopeExit own_free{[&] { objcopy_owned_free(&own); }};
     ObjcopySection *sec = own.sections = static_cast<ObjcopySection *>(
         objcopy_zeroed_alloc(ns + objcopy_options.add_count + 1, sizeof *sec));
     own.section_count = ns + objcopy_options.add_count + 1;
@@ -883,10 +889,10 @@ static int objcopy_run(int dirfd)
     for (uint32_t a = 0; a < objcopy_options.add_count; a++) {
         const char *eq = strchr(objcopy_options.add_sections[a], '=');
         ObjcopySection *s = &sec[ns];
-        struct stat st;
-        VAUTOCLOSE int fd = openat(dirfd, eq + 1, O_RDONLY);
+        port::FileStat st;
+        port::File fd = port::file_open_read_at(dirfd, eq + 1);
 
-        if (fd < 0 || fstat(fd, &st) < 0) {
+        if (fd < 0 || fd.stat(&st) < 0) {
             objcopy_error_report("'%s': %s", eq + 1, strerror(errno));
             continue;
         }
@@ -906,8 +912,8 @@ static int objcopy_run(int dirfd)
         s->parent_segment = -1;
         s->generated_contents =
             static_cast<uint8_t *>(objcopy_zeroed_alloc(s->size + 1, 1));
-        if (s->size && read(fd, s->generated_contents, s->size) !=
-                           static_cast<ssize_t>(s->size))
+        if (s->size && fd.read(s->generated_contents, s->size) !=
+                           static_cast<ptrdiff_t>(s->size))
             objcopy_error_report("'%s': short read", eq + 1);
         if (s->type == ld::ShtNote && s->size && s->size < 12)
             objcopy_error_report(
@@ -918,8 +924,9 @@ static int objcopy_run(int dirfd)
     /* --add-gnu-debuglink (after --add-section): .gnu_debuglink = basename, NUL, padding to 4, CRC-32 of the file */
     if (objcopy_options.debuglink) {
         ObjcopySection *s = &sec[ns];
-        VAUTOCLOSE int fd = openat(dirfd, objcopy_options.debuglink, O_RDONLY);
-        struct stat st;
+        port::File fd =
+            port::file_open_read_at(dirfd, objcopy_options.debuglink);
+        port::FileStat st;
         const char *base;
         if (strrchr(objcopy_options.debuglink, '/')) {
             base = strrchr(objcopy_options.debuglink, '/') + 1;
@@ -929,14 +936,14 @@ static int objcopy_run(int dirfd)
         size_t bl = strlen(base), sz = (bl + 4) / 4 * 4 + 4;
         uint32_t crc = 0xffffffff;
 
-        if (fd < 0 || fstat(fd, &st) < 0) {
+        if (fd < 0 || fd.stat(&st) < 0) {
             objcopy_error_report("'%s': %s", objcopy_options.debuglink,
                                  strerror(errno));
         } else {
             std::array<uint8_t, 65536> buf;
-            ssize_t r;
+            ptrdiff_t r;
 
-            while ((r = read(fd, buf.data(), sizeof buf)) > 0)
+            while ((r = fd.read(buf.data(), sizeof buf)) > 0)
                 for (auto entry : common::vspan(buf.data(), r)) {
                     crc ^= entry;
                     for (int b = 0; b < 8; b++)
@@ -959,7 +966,7 @@ static int objcopy_run(int dirfd)
 
     /* segments: real ones, then the ELF header and program header "segments" */
     uint32_t ng = e.program_header_count + 2;
-    VAUTOFREE auto *seg = static_cast<ObjcopySegment *>(
+    common::AutoFree seg = static_cast<ObjcopySegment *>(
         objcopy_zeroed_alloc(ng, sizeof(ObjcopySegment)));
     for (uint32_t i = 0; i < e.program_header_count; i++) {
         seg[i].program_header = e.program_headers[i];
@@ -1106,7 +1113,7 @@ static int objcopy_run(int dirfd)
                 sec[sym[i].original_section_index].removed)
                 sym[i].removed = true;
         }
-        VAUTOFREE bool *referenced = nullptr;
+        common::AutoFree<bool> referenced = nullptr;
         /* llvm-objcopy's Symbol::Referenced: named by a kept relocation or group */
         if ((objcopy_options.unneeded_count && rel) ||
             objcopy_options.only_count) {
@@ -1236,7 +1243,7 @@ static int objcopy_run(int dirfd)
     if (objcopy_options.binary) {
         /* BinaryWriter: alloc sections with contents at LMA - min LMA */
         uint64_t min = UINT64_MAX, total = 0;
-        VAUTOFREE auto *lma =
+        common::AutoFree lma =
             static_cast<uint64_t *>(objcopy_zeroed_alloc(ns, 8));
         for (uint32_t k = 1; k < ns; k++) {
             ObjcopySection *s = &sec[k];
@@ -1258,10 +1265,8 @@ static int objcopy_run(int dirfd)
             if (lma[k] - min + s->size > total)
                 total = lma[k] - min + s->size;
         }
-        auto *b = static_cast<uint8_t *>(
-            total ? mmap(nullptr, total, PROT_READ | PROT_WRITE,
-                         MAP_ANON | MAP_PRIVATE, -1, 0)
-                  : nullptr);
+        auto *b =
+            static_cast<uint8_t *>(total ? port::memory_map(total) : nullptr);
         for (uint32_t k = 1; k < ns; k++) {
             ObjcopySection *s = &sec[k];
             if (s->removed || !(s->flags & ld::ShfAlloc) ||
@@ -1269,9 +1274,9 @@ static int objcopy_run(int dirfd)
                 continue;
             memcpy(b + lma[k] - min, s->data, s->size);
         }
-        int rc = objcopy_output_write(dirfd, b, total, 0777);
+        int rc = objcopy_output_write(dirfd, b, total, 0777, &e);
         if (b)
-            munmap(b, total);
+            port::memory_unmap(b, total);
         return rc;
     }
 
@@ -1285,9 +1290,11 @@ static int objcopy_run(int dirfd)
         return 1;
     }
     /* string tables */
-    VCLEANUP(objcopy_string_table_free)
     ObjcopyStringTable names = {.entries = nullptr},
                        symnames = {.entries = nullptr};
+    common::ScopeExit names_free{[&] { objcopy_string_table_free(&names); }};
+    common::ScopeExit symnames_free{
+        [&] { objcopy_string_table_free(&symnames); }};
     bool shared_str = symtab_i != OBJCOPY_NONE && sec[symtab_i].link == shstr_i;
     for (uint32_t k = 1; k < ns; k++)
         if (!sec[k].removed)
@@ -1405,7 +1412,7 @@ static int objcopy_run(int dirfd)
     }
 
     /* layout: segments, then sections outside segments by original offset */
-    VAUTOFREE auto *order =
+    common::AutoFree order =
         static_cast<uint32_t *>(objcopy_zeroed_alloc(ng, 4));
     for (uint32_t i = 0; i < ng; i++)
         order[i] = i;
@@ -1419,7 +1426,7 @@ static int objcopy_run(int dirfd)
         order[j] = x;
     }
     uint64_t off = 0;
-    for (auto entry : common::vspan(order, ng)) {
+    for (auto entry : common::vspan(order.get(), ng)) {
         ObjcopySegment *g = &seg[entry];
         if (g->parent_segment >= 0)
             g->offset = seg[g->parent_segment].offset + g->original_offset -
@@ -1430,7 +1437,7 @@ static int objcopy_run(int dirfd)
         if (g->offset + g->file_size > off)
             off = g->offset + g->file_size;
     }
-    VAUTOFREE auto *outside =
+    common::AutoFree outside =
         static_cast<uint32_t *>(objcopy_zeroed_alloc(ns, 4));
     uint32_t nout = 0;
     for (uint32_t k = 1; k < ns; k++) {
@@ -1452,7 +1459,7 @@ static int objcopy_run(int dirfd)
         }
         outside[j] = x;
     }
-    for (auto entry : common::vspan(outside, nout)) {
+    for (auto entry : common::vspan(outside.get(), nout)) {
         ObjcopySection *s = &sec[entry];
         if (!(objcopy_options.keep_debug &&
               s->type == ld::ShtNobits)) /* (llvm: not aligned there) */
@@ -1464,11 +1471,10 @@ static int objcopy_run(int dirfd)
     uint64_t shoff = objcopy_value_align_up(off, 8);
     uint64_t total =
         shoff + static_cast<uint64_t>(nkept + 1) * sizeof(ld::ElfSectionHeader);
-    auto *b = static_cast<uint8_t *>(mmap(
-        nullptr, total, PROT_READ | PROT_WRITE, MAP_ANON | MAP_PRIVATE, -1, 0));
+    auto *b = static_cast<uint8_t *>(port::memory_map(total));
 
     /* segment bytes, then zero removed sections inside segments */
-    for (const auto &segment : common::vspan(seg, e.program_header_count))
+    for (const auto &segment : common::vspan(seg.get(), e.program_header_count))
         memcpy(b + segment.offset, e.file_bytes + segment.original_offset,
                segment.file_size);
     for (uint32_t k = 1; k < ns; k++) {
@@ -1538,8 +1544,8 @@ static int objcopy_run(int dirfd)
     int mode = 0777;
     if (rel)
         mode = 0666;
-    int rc = objcopy_output_write(dirfd, b, total, mode);
-    munmap(b, total);
+    int rc = objcopy_output_write(dirfd, b, total, mode, &e);
+    port::memory_unmap(b, total);
     return rc;
 }
 
@@ -1550,7 +1556,7 @@ static void objcopy_name_list_append(const char ***v, uint32_t *n,
     (*v)[(*n)++] = s;
 }
 
-int objcopy_main(int argc, char **argv, int dirfd, FILE *err)
+int objcopy_main(int argc, char **argv, port::Dir dirfd, FILE *err)
 {
     objcopy_diagnostics.reset(err, "vobjcopy", 0);
     memset(&objcopy_options, 0, sizeof objcopy_options);
@@ -1971,14 +1977,15 @@ static void nm_input_append(NmInput **v, int *n, NmInput x)
     (*v)[(*n)++] = x;
 }
 
-static void nm_inputs_collect(int dirfd, const char *path, NmInput **v, int *n)
+static void nm_inputs_collect(port::Dir dirfd, const char *path, NmInput **v,
+                              int *n)
 {
-    VAUTOCLOSE int fd = openat(dirfd, path, O_RDONLY);
-    struct stat st;
+    port::File fd = port::file_open_read_at(dirfd, path);
+    port::FileStat st;
     std::array<char, 8> magic;
 
-    if (fd < 0 || fstat(fd, &st) < 0 || st.st_size < 8 ||
-        pread(fd, magic.data(), 8, 0) != 8 ||
+    if (fd < 0 || fd.stat(&st) < 0 || st.st_size < 8 ||
+        port::file_pread_bytes(fd, magic.data(), 8, 0) != 8 ||
         common::archive_format_detect(magic.data(), 8) ==
             common::VarchiveFormatNone) {
         nm_input_append(
@@ -1986,7 +1993,7 @@ static void nm_inputs_collect(int dirfd, const char *path, NmInput **v, int *n)
             VCC_LITERAL(NmInput, .label = strdup(path), .path = strdup(path)));
         return;
     }
-    VAUTOUNMAP port::FileMapping m;
+    port::MappedFile m;
     if (!port::file_map_fd(fd, &m, &st)) {
         objcopy_error_report("'%s': %s", path, strerror(errno));
         return;
@@ -1995,7 +2002,7 @@ static void nm_inputs_collect(int dirfd, const char *path, NmInput **v, int *n)
     common::ArchiveCursor cursor;
     common::ArchiveMember member;
 
-    VCLOSE(fd); /* (the mapping outlives the descriptor) */
+    fd.close(); /* (the mapping outlives the descriptor) */
     common::archive_cursor_init(&cursor, m.p, m.n);
     for (; common::archive_member_next(&cursor, &member);
          common::archive_cursor_advance(&cursor, &member)) {
@@ -2090,7 +2097,7 @@ static void nm_symbols_print(FILE *out, NmSymbol *v, uint32_t m,
     free(buf);
 }
 
-int nm_main(int argc, char **argv, int dirfd, FILE *out, FILE *err)
+int nm_main(int argc, char **argv, port::Dir dirfd, FILE *out, FILE *err)
 {
     objcopy_diagnostics.reset(err, "vnm", 0);
     bool nosort = false, numeric = false, size = false, undef = false,
@@ -2160,10 +2167,10 @@ int nm_main(int argc, char **argv, int dirfd, FILE *out, FILE *err)
         /* COFF: its own symbol reader, the same sort and output */
         const uint8_t *cp = input.member_bytes;
         size_t cn = input.size;
-        VAUTOUNMAP port::FileMapping cm = {.p = nullptr};
+        port::MappedFile cm;
         if (!cp) {
-            VAUTOCLOSE int cfd = openat(dirfd, input.path, O_RDONLY);
-            struct stat cst;
+            port::File cfd = port::file_open_read_at(dirfd, input.path);
+            port::FileStat cst;
             if (cfd >= 0 && port::file_map_fd(cfd, &cm, &cst))
                 cp = cm.p, cn = cm.n;
         }

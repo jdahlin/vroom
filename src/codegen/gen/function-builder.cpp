@@ -303,15 +303,18 @@ Value FunctionBuilder::next_argument_a64(Value list, const Passing &p)
     store(offs, next);
     branch_if(compare(Compare::Gt, next, zero, true), stack, room);
     place(room);
-    Value area = offset(load(list_field(list, top, Scalar::Ptr)),
-                        convert(at, Scalar::I32, Scalar::I64));
+    auto first_operand_306 = load(list_field(list, top, Scalar::Ptr));
+    auto second_operand_306 = convert(at, Scalar::I32, Scalar::I64);
+    Value area = offset(first_operand_306, second_operand_306);
     if (floating) {
         /* each member of a homogeneous aggregate from its own register's
            16 bytes */
         Value whole = slot((size + 15) & ~uint64_t{15}, 16);
-        for (uint32_t i = 0; i < p.pieces; i++)
-            copy(offset(whole, int64_t{p.offsets[i]}), 1,
-                 offset(area, 16 * int64_t{i}), 8, list_piece_bytes(p, i));
+        for (uint32_t i = 0; i < p.pieces; i++) {
+            Value to = offset(whole, int64_t{p.offsets[i]});
+            Value from = offset(area, 16 * int64_t{i});
+            copy(to, 1, from, 8, list_piece_bytes(p, i));
+        }
         area = whole;
     }
     store(found, area);
@@ -394,9 +397,12 @@ Value FunctionBuilder::next_argument_x64(Value list, const Passing &p)
                 step = 8;
             }
             Value at = load(cursor);
-            copy(offset(whole, int64_t{p.offsets[i]}), 1,
-                 offset(area, convert(at, Scalar::U32, Scalar::I64)), 8,
-                 list_piece_bytes(p, i));
+            auto first_operand_398 = offset(whole, int64_t{p.offsets[i]});
+            auto second_operand_398 =
+                offset(area, convert(at, Scalar::U32, Scalar::I64));
+            auto third_operand_398 = list_piece_bytes(p, i);
+            copy(first_operand_398, 1, second_operand_398, 8,
+                 third_operand_398);
             store(cursor, binary(Binary::Add, at, integer(vir::Type::I32, step),
                                  false, false));
         }
@@ -1021,9 +1027,10 @@ Value FunctionBuilder::convert(Value a, Scalar from, Scalar to)
         a.type == vir::Type::I64) {
         Value one = integer(vir::Type::I64, 1);
         Value top = compare(Compare::Lt, a, integer(vir::Type::I64, 0), true);
-        Value half =
-            binary(Binary::Or, binary(Binary::Shr, a, one, false, false),
-                   binary(Binary::And, a, one, false, false), false, false);
+        auto first_operand_1027 = binary(Binary::Shr, a, one, false, false);
+        auto second_operand_1027 = binary(Binary::And, a, one, false, false);
+        Value half = binary(Binary::Or, first_operand_1027, second_operand_1027,
+                            false, false);
         Value from_half = emit<vir::Op::S2f>(t, 0, half);
         Value doubled = emit<vir::Op::Fadd>(t, 0, from_half, from_half);
         Value direct = emit<vir::Op::S2f>(t, 0, a);

@@ -61,6 +61,19 @@ SemanticAnalysis::destructor_type_name(SyntaxRef n, SyntaxElement name,
     size_t uses_before = name_uses.size();
     SyntaxElement written = first_element(name.elements(1));
     if (written.is(SyntaxKind::SimpleTemplateId)) {
+        /* [basic.lookup.classref]/3: the context's lookup finds a class
+           that is no template (struct X {}; x->~X<char>() in a block): it
+           names no type of a template-id, the class's lookup is the other */
+        SyntaxElement template_name = first_element(written.elements());
+        if (!in_scope && template_name.is_identifier()) {
+            LookupResult x = lookup_unqualified(
+                tokens.identifier(template_name.token()), LookupFilter::Types);
+            if (x.entity && !x.ambiguous && !x.unknown &&
+                entity_table[x.entity].kind == Entity::Kind::ClassType &&
+                !class_template_of(x.entity) &&
+                !entity_table[x.entity].instantiation)
+                return AnalysisResult::WellFormed;
+        }
         Qualifiers cv = cv_none;
         in_destructor_name = true;
         AnalysisResult r = template_type(written, scope, in_scope, type, cv);
@@ -146,9 +159,13 @@ AnalysisResult SemanticAnalysis::destructor_call(SyntaxRef n,
     SyntaxElement access = first_element(n.elements());
     bool arrow =
         first_element(access.elements(1)).is(PreprocessingOpOrPunc::Arrow);
+    /* (p->template ~T(): the keyword, diagnosed by the caller, comes first) */
+    uint32_t name_at = 2;
+    if (PostfixOperationMemberAccess(access).template_keyword())
+        name_at = 3;
     bool qualified =
-        first_element(access.elements(2)).is(SyntaxKind::QualifiedId);
-    SyntaxElement name = destructor_id(first_element(access.elements(2)));
+        first_element(access.elements(name_at)).is(SyntaxKind::QualifiedId);
+    SyntaxElement name = destructor_id(first_element(access.elements(name_at)));
     TokenIndex at = n.first_token();
     VTRY(r, member_object(access, arrow, true, m));
     const struct Type object = type_table[m.type.unqualified()];
@@ -192,7 +209,7 @@ AnalysisResult SemanticAnalysis::destructor_call(SyntaxRef n,
     TypeIndex named = 0;
     if (qualified) {
         NestedNameSpecifier specifier =
-            first_element(first_element(access.elements(2)).elements());
+            first_element(first_element(access.elements(name_at)).elements());
         uint32_t parts = 0;
         SyntaxElement first;
         for (auto part : specifier.parts()) {

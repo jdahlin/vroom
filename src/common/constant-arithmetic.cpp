@@ -1,4 +1,5 @@
 /* The operations of constant folding: common/constant-arithmetic.h. */
+#include "common/int128.h"
 #include "common/constant-arithmetic.h"
 
 #include "common/checked-arithmetic.h"
@@ -10,7 +11,7 @@ namespace common
 namespace
 {
 
-using Unsigned = unsigned __int128;
+using Unsigned = common::UInt128;
 
 bool comparison_of(Comparison comparison, bool less, bool equal)
 {
@@ -33,10 +34,10 @@ bool comparison_of(Comparison comparison, bool less, bool equal)
 
 /* + - *: computed with the host's overflow checks in 128 bits; signed
    overflow is that, or a result the narrower type does not hold */
-IntegerResult additive(IntegerOperation operation, IntegerType type, __int128 a,
-                       __int128 b)
+IntegerResult additive(IntegerOperation operation, IntegerType type,
+                       common::Int128 a, common::Int128 b)
 {
-    __int128 wide = 0;
+    common::Int128 wide = 0;
     bool fits = false;
     switch (operation) {
     case IntegerOperation::Add:
@@ -49,13 +50,13 @@ IntegerResult additive(IntegerOperation operation, IntegerType type, __int128 a,
         fits = checked_subtract(a, b, &wide);
         break;
     }
-    __int128 value = integer_extend(type, static_cast<Unsigned>(wide));
+    common::Int128 value = integer_extend(type, static_cast<Unsigned>(wide));
     bool overflowed = type.is_signed && (!fits || value != wide);
     return {.value = value, .overflowed = overflowed, .trapped = false};
 }
 
-IntegerResult division(IntegerOperation operation, IntegerType type, __int128 a,
-                       __int128 b)
+IntegerResult division(IntegerOperation operation, IntegerType type,
+                       common::Int128 a, common::Int128 b)
 {
     bool quotient = operation == IntegerOperation::Divide;
     if (!b)
@@ -74,21 +75,21 @@ IntegerResult division(IntegerOperation operation, IntegerType type, __int128 a,
            128-bit value */
         Unsigned least = static_cast<Unsigned>(1) << (type.bits - 1);
         bool overflows = a == integer_extend(type, least);
-        __int128 value = 0;
+        common::Int128 value = 0;
         if (quotient)
             value = integer_extend(type, -static_cast<Unsigned>(a));
         return {.value = value,
                 .overflowed = quotient && overflows,
                 .trapped = overflows};
     }
-    __int128 r = a % b;
+    common::Int128 r = a % b;
     if (quotient)
         r = a / b;
     return {.value = r, .overflowed = false, .trapped = false};
 }
 
-IntegerResult shift(IntegerOperation operation, IntegerType type, __int128 a,
-                    __int128 count)
+IntegerResult shift(IntegerOperation operation, IntegerType type,
+                    common::Int128 a, common::Int128 count)
 {
     if (count < 0 || count >= type.bits)
         return {.value = 0, .overflowed = false, .trapped = true};
@@ -96,7 +97,7 @@ IntegerResult shift(IntegerOperation operation, IntegerType type, __int128 a,
     if (operation == IntegerOperation::ShiftRight) {
         /* a is extended to 128 bits: the host's shift of its own
            signedness is the type's */
-        auto r = static_cast<__int128>(static_cast<Unsigned>(a) >> n);
+        auto r = static_cast<common::Int128>(static_cast<Unsigned>(a) >> n);
         if (type.is_signed)
             r = a >> n;
         return {.value = r, .overflowed = false, .trapped = false};
@@ -142,19 +143,19 @@ bool is_signaling(Unsigned v)
 
 } // namespace
 
-__int128 integer_extend(IntegerType type, Unsigned v)
+common::Int128 integer_extend(IntegerType type, Unsigned v)
 {
     if (type.bits >= 128)
-        return static_cast<__int128>(v);
+        return static_cast<common::Int128>(v);
     Unsigned one = 1, mask = (one << type.bits) - 1;
     v &= mask;
     if (type.is_signed && (v >> (type.bits - 1) & 1))
         v |= ~mask;
-    return static_cast<__int128>(v);
+    return static_cast<common::Int128>(v);
 }
 
 IntegerResult integer_operate(IntegerOperation operation, IntegerType type,
-                              __int128 a, __int128 b)
+                              common::Int128 a, common::Int128 b)
 {
     a = integer_extend(type, static_cast<Unsigned>(a));
     if (operation == IntegerOperation::ShiftLeft ||
@@ -193,8 +194,8 @@ IntegerResult integer_operate(IntegerOperation operation, IntegerType type,
             .trapped = false};
 }
 
-bool integer_compare(Comparison comparison, bool is_signed, __int128 a,
-                     __int128 b)
+bool integer_compare(Comparison comparison, bool is_signed, common::Int128 a,
+                     common::Int128 b)
 {
     bool less = static_cast<Unsigned>(a) < static_cast<Unsigned>(b);
     if (is_signed)

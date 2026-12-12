@@ -7,12 +7,12 @@
  * the header first, as -include would (the front end analyses it again, or
  * takes it from a prefix worker later).  A clang-made .pch is "not a PCH".
  */
+#include "port/path.h"
 #include <array>
+#include "port/fd.h"
 #include "driver-internal.h"
 
 #include "common/digest.h"
-
-#include <sys/stat.h>
 
 namespace driver
 {
@@ -199,8 +199,8 @@ static void pch_arguments(Buffer *b, int argc, char **argv)
 VPRIV int pch_write(const Job *job, const pp::Context *p, const char *cwd,
                     const char *output, int argc, char **argv)
 {
-    static _Thread_local const char **names;
-    static _Thread_local size_t cap;
+    static thread_local const char **names;
+    static thread_local size_t cap;
     size_t n;
     std::array<char, 4096> real;
     std::array<char, 512> text;
@@ -220,7 +220,7 @@ VPRIV int pch_write(const Job *job, const pp::Context *p, const char *cwd,
     /* relative to the job's directory (vccd's own is not the client's) */
     const char *main_path =
         driver::path_resolve(cwd, job->main_file, where.data(), where.size());
-    if (!realpath(main_path, real.data()))
+    if (!port::path_real(main_path, real.data()))
         snprintf(real.data(), real.size(), "%s", main_path);
     while (!names || (n = pp::file_names(p, names, cap, 0)) == cap) {
         free(names);
@@ -254,7 +254,7 @@ VPRIV int pch_write(const Job *job, const pp::Context *p, const char *cwd,
     driver::buffer_append(&b, job->command_line_defines.data,
                           job->command_line_defines.length);
     for (size_t i = 0; i < n; i++) {
-        struct stat st;
+        port::FileStat st;
         std::array<char, 4096> path;
         const char *f = names[i];
         std::array<char, 4096> joined;
@@ -262,9 +262,9 @@ VPRIV int pch_write(const Job *job, const pp::Context *p, const char *cwd,
         if (!strcmp(f, "<stdin>"))
             continue;
         f = driver::path_resolve(cwd, f, joined.data(), joined.size());
-        if (!realpath(f, path.data()))
+        if (!port::path_real(f, path.data()))
             snprintf(path.data(), path.size(), "%s", f);
-        if (stat(path.data(), &st))
+        if (port::path_stat(path.data(), &st))
             continue;
         unsigned long long hash = 0;
         if (job->pch_content) {
@@ -277,7 +277,7 @@ VPRIV int pch_write(const Job *job, const pp::Context *p, const char *cwd,
         }
         snprintf(text.data(), text.size(), "input %lld %lld %llx ",
                  static_cast<long long>(st.st_size),
-                 static_cast<long long>(st.st_mtime), hash);
+                 static_cast<long long>(st.st_mtim.tv_sec), hash);
         driver::buffer_append_string(&b, text.data());
         driver::buffer_append_string(&b, path.data());
         driver::buffer_append_string(&b, "\n");
@@ -303,7 +303,7 @@ VPRIV int pch_use(Job *job)
     /* relative to the job's directory (vccd's own is not the client's) */
     path = driver::path_resolve(job->pch_cwd, path, resolved.data(),
                                 resolved.size());
-    if (!realpath(path, abs.data()))
+    if (!port::path_real(path, abs.data()))
         snprintf(abs.data(), abs.size(), "%s", path);
     size_t length;
     char *s = file_read(path, &length);
@@ -515,7 +515,7 @@ VPRIV int pch_use(Job *job)
         const char *f = q + 6 + k;
         const char *e = strchr(f, '\n');
         std::array<char, 4096> file;
-        struct stat st;
+        port::FileStat st;
         size_t fl = strlen(f);
         if (e)
             fl = static_cast<size_t>(e - f);
@@ -524,9 +524,9 @@ VPRIV int pch_use(Job *job)
         q = f + fl;
         if (e)
             q = e + 1;
-        bool exists = !stat(file.data(), &st);
+        bool exists = !port::path_stat(file.data(), &st);
         bool same_time = exists && (job->pch_no_validate ||
-                                    st.st_mtime == mtime || mtime == 0);
+                                    st.st_mtim.tv_sec == mtime || mtime == 0);
         if (exists && !same_time && hash && st.st_size == size) {
             size_t fl2;
             char *c = file_read(file.data(), &fl2);
@@ -540,12 +540,12 @@ VPRIV int pch_use(Job *job)
                     "fatal error: file '%s' has been modified since the "
                     "precompiled header '%s' was built\n",
                     file.data(), abs.data());
-            if (!stat(file.data(), &st) && st.st_size != size)
+            if (!port::path_stat(file.data(), &st) && st.st_size != size)
                 dprintf(fd, "note: size changed from expected %lld to %lld\n",
                         size, static_cast<long long>(st.st_size));
-            else if (!stat(file.data(), &st))
+            else if (!port::path_stat(file.data(), &st))
                 dprintf(fd, "note: mtime changed from expected %lld to %lld\n",
-                        mtime, static_cast<long long>(st.st_mtime));
+                        mtime, static_cast<long long>(st.st_mtim.tv_sec));
             dprintf(fd, "note: earlier input file validation has covered only "
                         "user files\n1 error generated.\n");
             status = 1;
@@ -610,7 +610,7 @@ static bool pch_beside(const Job *job, const char *header, char *out,
 {
     static constexpr auto suffixes =
         std::to_array<const char *>({".pch", ".gch"});
-    struct stat st;
+    port::FileStat st;
 
     for (const char *suffix : suffixes) {
         std::array<char, 4200> full;
@@ -618,10 +618,10 @@ static bool pch_beside(const Job *job, const char *header, char *out,
 
         snprintf(out, cap, "%s%s", header, suffix);
         snprintf(full.data(), full.size(), "%s", out);
-        if (!stat(driver::path_resolve(job->pch_cwd, full.data(), where.data(),
-                                       where.size()),
-                  &st) &&
-            S_ISREG(st.st_mode))
+        if (!port::path_stat(driver::path_resolve(job->pch_cwd, full.data(),
+                                                  where.data(), where.size()),
+                             &st) &&
+            port::mode_is_regular(st.st_mode))
             return true;
     }
     return false;
@@ -688,27 +688,29 @@ struct PchRecipe {
 static bool pch_recipe_read(const char *path, const char *cwd, PchRecipe *r)
 {
     std::array<char, 4096> full;
-    struct stat st;
+    port::FileStat st;
 
     memset(r, 0, sizeof *r);
-    if (path[0] == '/')
+    if (port::path_is_absolute(path))
         snprintf(full.data(), full.size(), "%s", path);
     else
         snprintf(full.data(), full.size(), "%s/%s", cwd, path);
-    int fd = open(full.data(), O_RDONLY | O_CLOEXEC);
+    int fd = port::file_open_read(full.data());
 
-    if (fd < 0 || fstat(fd, &st) || st.st_size < 16 || st.st_size > (1 << 24)) {
+    if (fd < 0 || port::file_stat(fd, &st) || st.st_size < 16 ||
+        st.st_size > (1 << 24)) {
         if (fd >= 0)
-            close(fd);
+            port::file_close(fd);
         return false;
     }
     r->length = static_cast<size_t>(st.st_size);
     r->text = static_cast<char *>(malloc(r->length + 1));
-    if (!r->text || read(fd, r->text, r->length) != st.st_size) {
-        close(fd);
+    if (!r->text ||
+        port::file_read_bytes(fd, r->text, r->length) != st.st_size) {
+        port::file_close(fd);
         return false;
     }
-    close(fd);
+    port::file_close(fd);
     r->text[r->length] = 0;
     snprintf(r->hash.data(), r->hash.size(), "%llx",
              static_cast<unsigned long long>(
@@ -852,7 +854,7 @@ static bool pch_prefix_line(int argc, char **argv, const PchRecipe *r,
             continue;
         v[n++] = argv[i];
     }
-    static _Thread_local std::array<char, 4200> prefix;
+    static thread_local std::array<char, 4200> prefix;
 
     snprintf(prefix.data(), prefix.size(), "-fcxx-prefix=%s", r->header.data());
     v[n++] = prefix.data();
@@ -912,7 +914,7 @@ unsigned long long pch_recipe_current(const char *cwd, const char *path)
     PchRecipe r = {};
     std::array<char, 4096> full;
 
-    if (path[0] == '/')
+    if (port::path_is_absolute(path))
         snprintf(full.data(), full.size(), "%s", path);
     else
         snprintf(full.data(), full.size(), "%s/%s", cwd, path);
@@ -928,7 +930,7 @@ unsigned long long pch_recipe_current(const char *cwd, const char *path)
          q = strstr(q + 1, "\ninput ")) {
         long long size, mtime;
         int k = 0;
-        struct stat st;
+        port::FileStat st;
         if (sscanf(q + 7, "%lld %lld %*llx %n", &size, &mtime, &k) < 2 || !k)
             return 0;
         char *name = q + 7 + k;
@@ -936,7 +938,8 @@ unsigned long long pch_recipe_current(const char *cwd, const char *path)
         if (!e)
             break;
         *e = 0;
-        if (stat(name, &st) || st.st_size != size || st.st_mtime != mtime)
+        if (port::path_stat(name, &st) || st.st_size != size ||
+            st.st_mtim.tv_sec != mtime)
             hash = 0;
         *e = 0x0a;
     }

@@ -10,14 +10,14 @@
  */
 #ifndef VCC_COMMON_DIGEST_H
 #define VCC_COMMON_DIGEST_H
+#include "common/attributes.h"
 #include <stddef.h>
 #include <stdint.h>
 
 namespace common
 {
 
-__attribute__((warn_unused_result)) uint64_t digest_xxh3(const void *data,
-                                                         size_t len);
+VUSE uint64_t digest_xxh3(const void *data, size_t len);
 void digest_blake3(const void *data, size_t len, uint8_t *out, size_t outlen);
 void digest_sha256(const void *data, size_t len, uint8_t out[32]);
 

@@ -9,21 +9,23 @@
  * the job's error fd) on a read error or input of 2 GB or more; assembler input from stdin is a usage
  * error (status 2).
  */
+#include "common/attributes.h"
+#include "port/fd.h"
 #include "driver-internal.h"
 
 namespace driver
 {
 
 /* the input `-`, whole (the lexer wants it padded in one piece); nonzero after an error (reported) */
-static __attribute__((noinline, cold)) int
-input_stdin_read(int fd, int errfd, const char **src, size_t *len)
+static VNOINLINE VCOLD int input_stdin_read(int fd, int errfd, const char **src,
+                                            size_t *len)
 {
-    static _Thread_local char *ib;
-    static _Thread_local size_t icap;
+    static thread_local char *ib;
+    static thread_local size_t icap;
     size_t n = 0;
 
     for (;;) {
-        ssize_t k;
+        ptrdiff_t k;
 
         if (icap - n < 65536) {
             size_t selected;
@@ -40,7 +42,7 @@ input_stdin_read(int fd, int errfd, const char **src, size_t *len)
             }
             ib = nb;
         }
-        k = read(fd, ib + n, icap - n);
+        k = port::file_read_bytes(fd, ib + n, icap - n);
         if (k < 0 && errno == EINTR)
             continue;
         if (k < 0) {
@@ -80,23 +82,24 @@ VPRIV int input_read(driver::Job *job, const driver::Environment *env)
         }
     } else {
         /* a device or pipe (kbuild's probes compile /dev/null): read whole, as stdin */
-        struct stat dst;
+        port::FileStat dst;
 
-        if (!stat(job->main_file, &dst) && !S_ISREG(dst.st_mode) &&
-            !S_ISDIR(dst.st_mode)) {
-            int dfd = open(job->main_file, O_RDONLY);
+        if (!port::path_stat(job->main_file, &dst) &&
+            !port::mode_is_regular(dst.st_mode) &&
+            !port::mode_is_directory(dst.st_mode)) {
+            int dfd = port::file_open_read(job->main_file);
 
             if (dfd < 0 ||
                 driver::input_stdin_read(dfd, job->errfd, &job->stdin_src,
                                          &job->stdin_len)) {
                 if (dfd >= 0)
-                    close(dfd);
+                    port::file_close(dfd);
                 dprintf(job->errfd, "vcc: error: %s: cannot read\n",
                         job->main_file);
                 job->status = 1;
                 return 1;
             }
-            close(dfd);
+            port::file_close(dfd);
         }
     }
     return 0;

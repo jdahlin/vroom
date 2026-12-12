@@ -1,6 +1,7 @@
 /* vcc front end: the builtin table (name, id, signature), its name directory and the library-signature decoder. A new builtin's other facts: its BI_ id in ccint.h, its row in builtin-table.c, its typing in builtin-call.c, its folding in builtin-fold.c, and its code in the two generator switches (gen_builtin in arch/a64/codegen/builtin.cpp, wk_builtin in codegen/walk/expr.c) */
 #include <atomic>
 #include <array>
+#include "common/startup.h"
 #include "cc-internal.h"
 
 namespace cc
@@ -1727,7 +1728,10 @@ static int builtin_is_known(const char *n)
     return cc::library_builtin_is_known(n);
 }
 
-__attribute__((constructor)) static void builtin_hook_register()
+static void builtin_hook_register();
+static common::AtStartup builtin_hook_register_startup{builtin_hook_register};
+
+static void builtin_hook_register()
 {
     pp::builtin_known = cc::builtin_is_known;
 }

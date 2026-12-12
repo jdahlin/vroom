@@ -113,6 +113,14 @@ void SemanticAnalysis::name_lookup_detail(TokenIndex t,
         if (tokens[t].kind == TokenKind::Identifier &&
             unparsed_declarers_in_error(tokens.identifier(t)))
             unsupported[unsupported.size() - 1].follows_error = true;
+        /* (or an ill-formed member of the specialization being
+           instantiated may) */
+        if (tokens[t].kind == TokenKind::Identifier &&
+            ill_formed_member_may_declare(tokens.identifier(t))) {
+            unsupported[unsupported.size() - 1].follows_error = true;
+            unsupported[unsupported.size() - 1].follows_ill_formed_member =
+                true;
+        }
     }
 }
 
@@ -174,6 +182,84 @@ bool SemanticAnalysis::unparsed_may_declare(uint32_t name) const
                            return range_may_declare(tokens, syntax_parser,
                                                     u.first, u.end, name);
                        });
+}
+
+/* whether an unparsed declaration at scope may declare a name of
+   namespace target: it is in target or encloses it (a namespace definition
+   in it), or encloses a namespace a using-directive nominates, or it is in
+   no namespace */
+bool SemanticAnalysis::unparsed_scope_reaches(EntityIndex scope,
+                                              EntityIndex target) const
+{
+    if (!is_namespace(scope) || namespace_encloses(scope, target))
+        return true;
+    return std::any_of(using_directives.begin(), using_directives.end(),
+                       [&](const UsingDirectiveRecord &u) {
+                           return namespace_encloses(scope, u.nominated);
+                       });
+}
+
+bool SemanticAnalysis::unparsed_may_declare_visible(
+    uint32_t name, const OwnedArray<EntityIndex> &spaces) const
+{
+    EntityIndex here = enclosing_namespace(current_scope);
+    auto visible = [&](EntityIndex scope) {
+        return unparsed_scope_reaches(scope, here) ||
+               std::any_of(spaces.begin(), spaces.end(), [&](EntityIndex s) {
+                   return namespace_encloses(scope, s);
+               });
+    };
+    return std::any_of(
+        unparsed_declarations.begin(), unparsed_declarations.end(),
+        [&](const UnparsedRange &u) {
+            return visible(u.scope) && range_may_declare(tokens, syntax_parser,
+                                                         u.first, u.end, name);
+        });
+}
+
+bool SemanticAnalysis::unparsed_may_declare_in(uint32_t name,
+                                               EntityIndex nominated) const
+{
+    /* (a class's members are declared in it, or by a declaration in its
+       namespace that defines it) */
+    EntityIndex target = nominated;
+    if (!is_namespace(target))
+        target = enclosing_namespace(target);
+    for (const UnparsedRange &u : unparsed_declarations) {
+        if (!unparsed_scope_reaches(u.scope, target) ||
+            !range_may_declare(tokens, syntax_parser, u.first, u.end, name))
+            continue;
+        /* [namespace.memdef]/2: a declaration of an enclosing namespace
+           declares no new member of target unless it opens a namespace
+           definition, or target reaches its own namespace by a
+           using-directive (X::X() at the global scope declares no X of
+           N::N) */
+        bool strictly_enclosing = is_namespace(u.scope) && u.scope != target &&
+                                  namespace_encloses(u.scope, target);
+        if (!strictly_enclosing)
+            return true;
+        /* ([namespace.qual]/2: the directives qualified lookup in target
+           follows are those of target, or of a namespace inline in it) */
+        for (const UsingDirectiveRecord &d : using_directives)
+            if (namespace_encloses(target, d.scope) &&
+                namespace_encloses(u.scope, d.nominated))
+                return true;
+        for (TokenIndex t = u.first; t < u.end; t++)
+            if (tokens[t].kind == TokenKind::Keyword &&
+                syntax_parser.keyword_of(tokens[t]) ==
+                    StandardKeyword::Namespace)
+                return true;
+    }
+    return false;
+}
+
+bool SemanticAnalysis::ill_formed_member_may_declare(uint32_t name) const
+{
+    bool may = false;
+    for (const UnparsedRange &u : ill_formed_instantiated_members)
+        may = may ||
+              range_may_declare(tokens, syntax_parser, u.first, u.end, name);
+    return may;
 }
 
 bool SemanticAnalysis::unparsed_declarers_in_error(uint32_t name) const
@@ -615,6 +701,7 @@ AnalysisResult SemanticAnalysis::declaration(SyntaxRef n)
         declaration_not_parsed_seen = true;
         unparsed_declarations.append({.first = n.first_token(),
                                       .end = n.end_token(),
+                                      .scope = current_scope,
                                       .erroneous = only_erroneous(n)});
     } else
         d.result = declaration_by_kind(n);
@@ -630,7 +717,8 @@ AnalysisResult SemanticAnalysis::declaration(SyntaxRef n)
     if (d.result == AnalysisResult::IllFormed &&
         unsupported.size() == unsupported_before &&
         (tree[n].kind == SyntaxKind::ExplicitSpecialization ||
-         tree[n].kind == SyntaxKind::ExplicitInstantiation))
+         tree[n].kind == SyntaxKind::ExplicitInstantiation ||
+         d.specialization_without_head))
         declares = true;
     bool refused_use =
         d.refused_instantiation && d.result == AnalysisResult::WellFormed;
@@ -684,7 +772,12 @@ AnalysisResult SemanticAnalysis::declaration(SyntaxRef n)
         if (d.has_unsupported && !held.details().held_because[0])
             entity_table.set(held, &EntityDetails::held_because,
                              unsupported[unsupported_before].subclause);
-        else if (!d.has_unsupported && !held.details().held_because[0])
+        else if (!d.has_unsupported &&
+                 (!held.details().held_because[0] ||
+                  cause != EntityDetails::HeldCause::Refused))
+            /* (a refusal noted while the declaration was analysed and then
+               dropped as a follow-on of its error leaves the cause the
+               declaration's) */
             entity_table.set(held, &EntityDetails::held_by, cause);
         /* (a well-formed declaration that holds a name, a definition of a
            class template whose first declaration was refused, keeps the
@@ -887,6 +980,17 @@ void SemanticAnalysis::check_late_undeclared_calls()
         for (AnalysedDeclaration &d : declarations) {
             bool contains =
                 d.node.first_token() <= c.at && c.at < d.node.end_token();
+            /* (and an explicit instantiation that took the call's refusal
+               as its verdict, instantiate_pending: the declaration clang's
+               note "in instantiation of" names) */
+            if (!contains && d.result == AnalysisResult::Unsupported) {
+                const UnsupportedConstruct &u =
+                    unsupported[d.first_unsupported];
+                contains =
+                    tree[d.node].kind == SyntaxKind::ExplicitInstantiation &&
+                    !strcmp(u.subclause, "basic.lookup.unqual") &&
+                    u.node.first_token() <= c.at && c.at < u.node.end_token();
+            }
             if (contains && d.result != AnalysisResult::IllFormed)
                 d.result = AnalysisResult::IllFormed;
         }

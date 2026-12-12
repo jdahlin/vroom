@@ -13,6 +13,7 @@
 #ifndef VCC_COMMON_CONSTANT_ARITHMETIC_H
 #define VCC_COMMON_CONSTANT_ARITHMETIC_H
 
+#include "common/int128.h"
 #include <cstdint>
 
 namespace common
@@ -48,7 +49,7 @@ enum class Comparison : uint8_t {
 };
 
 struct IntegerResult {
-    __int128 value; /* wrapped to the type */
+    common::Int128 value; /* wrapped to the type */
     /* a signed result is not the mathematical one (a remainder by -1 is
        0, so never); for ShiftLeft: a
        negative left operand, or a bit shifted out of the type (C++17
@@ -61,16 +62,16 @@ struct IntegerResult {
 };
 
 /* v modulo 2^bits, extended to 128 bits as the type's signedness says */
-__int128 integer_extend(IntegerType type, unsigned __int128 v);
+common::Int128 integer_extend(IntegerType type, common::UInt128 v);
 
 /* a operation b in type.  The operands are taken modulo the type, except a
    shift's count b, which has a type of its own and is read as it is. */
 IntegerResult integer_operate(IntegerOperation operation, IntegerType type,
-                              __int128 a, __int128 b);
+                              common::Int128 a, common::Int128 b);
 
 /* a comparison of two values already extended to 128 bits */
-bool integer_compare(Comparison comparison, bool is_signed, __int128 a,
-                     __int128 b);
+bool integer_compare(Comparison comparison, bool is_signed, common::Int128 a,
+                     common::Int128 b);
 
 enum class FloatFormat : uint8_t {
     Binary16,
@@ -90,7 +91,7 @@ enum class FloatRounding : uint8_t {
 };
 
 struct FloatResult {
-    unsigned __int128 value;
+    common::UInt128 value;
     bool folded; /* false: value is not to be used (Dynamic rounding) */
     /* the exceptions the operation may raise at run time, inexact and
        underflow not tracked */
@@ -100,18 +101,17 @@ struct FloatResult {
 };
 
 /* v rounded to format, to nearest, ties to even */
-unsigned __int128 float_round(FloatFormat format, unsigned __int128 v);
+common::UInt128 float_round(FloatFormat format, common::UInt128 v);
 
 /* a operation b, each already a value of format, rounded once to format.
    A NaN operand's payload is kept (the left one's first), quieted, and an
    invalid operation gives the positive quiet NaN, as clang folds. */
 FloatResult float_operate(FloatOperation operation, FloatFormat format,
-                          FloatRounding rounding, unsigned __int128 a,
-                          unsigned __int128 b);
+                          FloatRounding rounding, common::UInt128 a,
+                          common::UInt128 b);
 
 /* false for unordered operands, except NotEqual */
-bool float_compare(Comparison comparison, unsigned __int128 a,
-                   unsigned __int128 b);
+bool float_compare(Comparison comparison, common::UInt128 a, common::UInt128 b);
 
 } // namespace common
 #endif

@@ -79,7 +79,7 @@ EXPRESSION_BUILTINS = {
     'FUNCSIG': 'std::source_location',
     'source_location': 'std::source_location',
 }
-BUILTIN_WRAPPERS = ('src/include/port/cpu.h',)
+BUILTIN_WRAPPERS = ('src/include/port/cpu.h', 'src/include/host-posix/host/cpu.h', 'src/include/host-windows/host/cpu.h')
 # a comment or a string or character literal (skipped), or such a builtin
 BUILTIN_USE = re.compile(
     r'//[^\n]*|/\*.*?\*/|"(?:\\.|[^"\\\n])*"|' r"'(?:\\.|[^'\\\n])*'|"

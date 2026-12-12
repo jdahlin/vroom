@@ -11,7 +11,9 @@
  * parameters to the arguments, and its returns go to a label (wkinl); the prepass (prepass.c) says
  * whether a function may be inlined.
  */
+#include "port/jump.h"
 #include <array>
+#include "port/memory.h"
 #include "common/vector.h"
 #include "common/literal.h"
 #include "walk.h"
@@ -116,62 +118,68 @@ template <class Target> static void walk_context_free_t(CodegenContext *e)
     if (!W)
         return;
     if (W->symbol_generations) {
-        munmap(W->symbol_generations,
-               (static_cast<size_t>(codegen_symbol_count(c)) + 64) *
-                   sizeof(uint32_t));
-        munmap(W->symbol_freed_generations,
-               (static_cast<size_t>(codegen_symbol_count(c)) + 64) *
-                   sizeof(uint32_t));
-        munmap(W->symbol_offsets,
-               (static_cast<size_t>(codegen_symbol_count(c)) + 64) *
-                   sizeof(int64_t));
-        munmap(W->label_generations,
-               (static_cast<size_t>(codegen_label_count(c)) + 64) *
-                   sizeof(uint32_t));
-        munmap(W->user_labels,
-               (static_cast<size_t>(codegen_label_count(c)) + 64) *
-                   sizeof(uint32_t));
-        munmap(W->case_generations,
-               (static_cast<size_t>(c->nnode) + 64) * sizeof(uint32_t));
-        munmap(W->case_labels,
-               (static_cast<size_t>(c->nnode) + 64) * sizeof(uint32_t));
-        munmap(W->constant_generations,
-               (static_cast<size_t>(codegen_symbol_count(c)) + 64) *
-                   sizeof(uint32_t));
-        munmap(W->constant_values,
-               (static_cast<size_t>(codegen_symbol_count(c)) + 64) *
-                   sizeof(CodegenValue));
-        munmap(W->constant_p_generations,
-               (static_cast<size_t>(codegen_symbol_count(c)) + 64) *
-                   sizeof(uint32_t));
-        munmap(W->label_instances,
-               (static_cast<size_t>(codegen_label_count(c)) + 64) *
-                   sizeof(uint32_t));
-        munmap(W->case_instances,
-               (static_cast<size_t>(c->nnode) + 64) * sizeof(uint32_t));
-        munmap(W->cleanup_symbol_nodes,
-               (static_cast<size_t>(codegen_symbol_count(c)) + 64) *
-                   sizeof(uint32_t));
-        munmap(W->cleanup_symbol_generations,
-               (static_cast<size_t>(codegen_symbol_count(c)) + 64) *
-                   sizeof(uint32_t));
-        munmap(W->label_cleanup_nodes,
-               (static_cast<size_t>(codegen_label_count(c)) + 64) *
-                   sizeof(uint32_t));
-        munmap(W->label_cleanup_generations,
-               (static_cast<size_t>(codegen_label_count(c)) + 64) *
-                   sizeof(uint32_t));
-        munmap(W->vla_zero_generations,
-               (static_cast<size_t>(codegen_symbol_count(c)) + 64) *
-                   sizeof(uint32_t));
-        munmap(W->vla_generations,
-               (static_cast<size_t>(c->nnode) + 64) * sizeof(uint32_t));
-        munmap(W->vla_instances,
-               (static_cast<size_t>(c->nnode) + 64) * sizeof(uint32_t));
-        munmap(W->vla_offsets,
-               (static_cast<size_t>(c->nnode) + 64) * sizeof(int64_t));
+        port::memory_unmap(W->symbol_generations,
+                           (static_cast<size_t>(codegen_symbol_count(c)) + 64) *
+                               sizeof(uint32_t));
+        port::memory_unmap(W->symbol_freed_generations,
+                           (static_cast<size_t>(codegen_symbol_count(c)) + 64) *
+                               sizeof(uint32_t));
+        port::memory_unmap(W->symbol_offsets,
+                           (static_cast<size_t>(codegen_symbol_count(c)) + 64) *
+                               sizeof(int64_t));
+        port::memory_unmap(W->label_generations,
+                           (static_cast<size_t>(codegen_label_count(c)) + 64) *
+                               sizeof(uint32_t));
+        port::memory_unmap(W->user_labels,
+                           (static_cast<size_t>(codegen_label_count(c)) + 64) *
+                               sizeof(uint32_t));
+        port::memory_unmap(W->case_generations,
+                           (static_cast<size_t>(c->nnode) + 64) *
+                               sizeof(uint32_t));
+        port::memory_unmap(W->case_labels,
+                           (static_cast<size_t>(c->nnode) + 64) *
+                               sizeof(uint32_t));
+        port::memory_unmap(W->constant_generations,
+                           (static_cast<size_t>(codegen_symbol_count(c)) + 64) *
+                               sizeof(uint32_t));
+        port::memory_unmap(W->constant_values,
+                           (static_cast<size_t>(codegen_symbol_count(c)) + 64) *
+                               sizeof(CodegenValue));
+        port::memory_unmap(W->constant_p_generations,
+                           (static_cast<size_t>(codegen_symbol_count(c)) + 64) *
+                               sizeof(uint32_t));
+        port::memory_unmap(W->label_instances,
+                           (static_cast<size_t>(codegen_label_count(c)) + 64) *
+                               sizeof(uint32_t));
+        port::memory_unmap(W->case_instances,
+                           (static_cast<size_t>(c->nnode) + 64) *
+                               sizeof(uint32_t));
+        port::memory_unmap(W->cleanup_symbol_nodes,
+                           (static_cast<size_t>(codegen_symbol_count(c)) + 64) *
+                               sizeof(uint32_t));
+        port::memory_unmap(W->cleanup_symbol_generations,
+                           (static_cast<size_t>(codegen_symbol_count(c)) + 64) *
+                               sizeof(uint32_t));
+        port::memory_unmap(W->label_cleanup_nodes,
+                           (static_cast<size_t>(codegen_label_count(c)) + 64) *
+                               sizeof(uint32_t));
+        port::memory_unmap(W->label_cleanup_generations,
+                           (static_cast<size_t>(codegen_label_count(c)) + 64) *
+                               sizeof(uint32_t));
+        port::memory_unmap(W->vla_zero_generations,
+                           (static_cast<size_t>(codegen_symbol_count(c)) + 64) *
+                               sizeof(uint32_t));
+        port::memory_unmap(W->vla_generations,
+                           (static_cast<size_t>(c->nnode) + 64) *
+                               sizeof(uint32_t));
+        port::memory_unmap(W->vla_instances,
+                           (static_cast<size_t>(c->nnode) + 64) *
+                               sizeof(uint32_t));
+        port::memory_unmap(W->vla_offsets,
+                           (static_cast<size_t>(c->nnode) + 64) *
+                               sizeof(int64_t));
     }
-    munmap(W->cases, WALK_CASE_MAX * sizeof(WalkCase));
+    port::memory_unmap(W->cases, WALK_CASE_MAX * sizeof(WalkCase));
     free(W->cleanups);
     free(W->cleanup_nodes);
     free(W);
@@ -2569,7 +2577,7 @@ static void walk_function_emit_t(CodegenContext *e, uint32_t s)
     e->has_calls = false;
     e->current_location = y->loc;
     Target::op_begin(e, s);
-    if (_setjmp(e->bail_jump)) {
+    if (VSETJMP(e->bail_jump)) {
         if (pa != pabuf)
             free(pa);
         return; /* efatal: the function is not emitted, the error counted */

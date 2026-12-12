@@ -510,7 +510,7 @@ bool SemanticAnalysis::dependent_base_specifier(EntityIndex c,
                                                 SyntaxElement name) const
 {
     if (!entity_table[c].instantiation)
-        return false;
+        return member_class_dependent_base(c, name);
     TokenIndex first = name.token(), end = name.token() + 1;
     if (!name.is_token()) {
         first = name.first_token();
@@ -563,6 +563,44 @@ bool SemanticAnalysis::in_dependent_base_only(EntityIndex c, uint32_t name,
         return false;
     }
     return in_dependent;
+}
+
+/*
+ * [temp.dep.type]/1, /7: in a member class c of a class template (here a
+ * member of its specialization), a base-specifier whose first name is a
+ * class member of an enclosing class up to that specialization (a member
+ * of the current instantiation of the template, not c's), or that
+ * specialization's injected-class-name, names a dependent type that is
+ * not c's current instantiation: a dependent base ([temp.dep]/3)
+ */
+bool SemanticAnalysis::member_class_dependent_base(EntityIndex c,
+                                                   SyntaxElement name) const
+{
+    TokenIndex first = name.token();
+    if (!name.is_token())
+        first = name.first_token();
+    if (tokens[first].kind != TokenKind::Identifier)
+        return false;
+    uint32_t id = tokens.identifier(first);
+    bool templated = false;
+    for (EntityIndex k = entity_table[c].enclosing;
+         k && entity_table[k].kind == Entity::Kind::ClassType;
+         k = entity_table[k].enclosing)
+        if (entity_table[k].instantiation)
+            templated = true;
+    if (!templated)
+        return false;
+    for (EntityIndex k = entity_table[c].enclosing;
+         k && entity_table[k].kind == Entity::Kind::ClassType;
+         k = entity_table[k].enclosing) {
+        EntityIndex e = entity_table.find(k, id);
+        if (e && (e == k || (entity_table[e].kind == Entity::Kind::ClassType &&
+                             entity_table[e].enclosing == k)))
+            return true;
+        if (e || entity_table[k].instantiation)
+            return false;
+    }
+    return false;
 }
 
 /*
@@ -782,6 +820,12 @@ EntityIndex SemanticAnalysis::dominant_member(EntityIndex c, uint32_t name,
     }
     EntityIndex found = {};
     bool several = false, unsure = false;
+    /* /3: type declarations replaced by the types they designate: two that
+       designate different types (cv-qualifiers included: cwg306's X and
+       Y<const X>::X) differ */
+    bool types_only = true, distinct_types = false;
+    QualifiedType first_type{};
+    bool have_type = false;
     for (uint32_t i = 1; i < nodes.size(); i++) {
         if (!declares[i])
             continue;
@@ -804,6 +848,19 @@ EntityIndex SemanticAnalysis::dominant_member(EntityIndex c, uint32_t name,
            Checker<T> : CheckerBase, T, taking &Checker<T>::invalidate) */
         bool own_template = d.kind == Entity::Kind::None && !designated &&
                             member_function_template_of(e);
+        bool type_declaration = !designated && !d.held_by_template &&
+                                (d.kind == Entity::Kind::TypedefName ||
+                                 d.kind == Entity::Kind::ClassType ||
+                                 d.kind == Entity::Kind::Enumeration) &&
+                                !depends_on_template_parameter(d.type);
+        if (type_declaration) {
+            if (have_type && !(first_type == d.type))
+                distinct_types = true;
+            if (!have_type)
+                first_type = d.type;
+            have_type = true;
+        } else
+            types_only = false;
         if (designated || (d.kind == Entity::Kind::None && !own_template) ||
             d.kind == Entity::Kind::TypedefName ||
             (d.kind == Entity::Kind::ClassType && d.instantiation))
@@ -813,7 +870,7 @@ EntityIndex SemanticAnalysis::dominant_member(EntityIndex c, uint32_t name,
         if (!found)
             found = e;
     }
-    proven = several && !unsure;
+    proven = several && (!unsure || (types_only && distinct_types));
     if (several)
         return {};
     return found;

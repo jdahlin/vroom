@@ -1,4 +1,5 @@
 /* vcc front end: shuffle, convertvector, lane builtins and elementwise abs; see builtin-table.c for where a builtin's other facts live */
+#include "common/nonzero-or.h"
 #include <bit>
 #include <array>
 #include "cc-internal.h"
@@ -52,8 +53,10 @@ CC_PRIVATE uint32_t builtin_vector_build(cc::Context *c, bool shuffle,
         rt = cc::type_name_parse(c);
         cc::token_expect_here(c, lex::LexTokenRightParen, "')'");
         if (!cc::type_is_vector(c, at) || !cc::type_is_vector(c, rt) ||
-            (AST_TYPE(c, at)->ext ?: AST_TYPE(c, at)->n) !=
-                (AST_TYPE(c, rt)->ext ?: AST_TYPE(c, rt)->n)) {
+            common::nonzero_or<uint64_t>(AST_TYPE(c, at)->ext,
+                                         AST_TYPE(c, at)->n) !=
+                common::nonzero_or<uint64_t>(AST_TYPE(c, rt)->ext,
+                                             AST_TYPE(c, rt)->n)) {
             cc::report_error(c, loc,
                              "first two arguments to __builtin_convertvector "
                              "must have the same number of elements");
@@ -79,7 +82,9 @@ CC_PRIVATE uint32_t builtin_vector_build(cc::Context *c, bool shuffle,
     }
     {
         cc::AstQualifiedType et = AST_TYPE(c, at)->base;
-        uint64_t n = AST_TYPE(c, at)->ext ?: AST_TYPE(c, at)->n, k = 0;
+        uint64_t n = common::nonzero_or<uint64_t>(AST_TYPE(c, at)->ext,
+                                                  AST_TYPE(c, at)->n),
+                 k = 0;
 
         while (cc::token_accept(c, lex::LexTokenComma)) {
             uint32_t ix = cc::assignment_parse(c);
@@ -1013,7 +1018,8 @@ CC_PRIVATE bool builtin_x86_sse2_build(cc::Context *c, const char *name,
             cc::vector_op(c, lex::LexTokenCaret, bytes, cc::node_rvalue(c, v),
                           cc::node_rvalue(c, v), loc);
         uint32_t shifted =
-            cc::vector_pick(c, bytes, zero, cc::node_rvalue(c, v), idx, loc);
+            cc::vector_pick(c, bytes, zero, cc::node_rvalue(c, v),
+                            common::vspan(idx.data(), idx.size()), loc);
         *out = cc::lowering_sequence(
             c, pre, cc::cast_insert(c, shifted, rt, cc::AstCastNop));
         return true;

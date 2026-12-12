@@ -54,12 +54,24 @@ AnalysisResult SemanticAnalysis::noexcept_specifier(NoexceptSpecifier n,
     bool constant = false, value = false;
     VTRY(r, bool_constant_expression(n, first_element(n.elements(2)), constant,
                                      value));
-    if (!constant)
+    if (!constant && !member)
         return ill_formed(n,
                           "in a noexcept-specifier, the constant-expression "
                           "shall be a contextually converted constant "
                           "expression of type bool",
                           "except.spec");
+    if (!constant) {
+        /* ([impl.clang] a member function is declared all the same, with
+           no exception specification: a class that holds a virtual one is
+           dynamic) */
+        non_throwing = false;
+        return recovered_error_at(n.first_token(),
+                                  "in a noexcept-specifier, the "
+                                  "constant-expression shall be a "
+                                  "contextually converted constant "
+                                  "expression of type bool",
+                                  "except.spec");
+    }
     non_throwing = value;
     return AnalysisResult::WellFormed;
 }
@@ -565,9 +577,14 @@ SemanticAnalysis::dynamic_exception_value(SyntaxRef n,
     ExceptionSpecification value;
     value.written = true;
     value.allows = ExceptionSpecification::Allowance::None;
-    for (auto c : n.elements())
-        if (c.is(PreprocessingOpOrPunc::Ellipsis))
+    /* throw ( ... ), Microsoft's: the ... right after the ( (one after a
+       type-id is its pack expansion, [temp.variadic]/5) */
+    bool after_parenthesis = false;
+    for (auto c : n.elements()) {
+        if (after_parenthesis && c.is(PreprocessingOpOrPunc::Ellipsis))
             value.allows = ExceptionSpecification::Allowance::All;
+        after_parenthesis = c.is(PreprocessingOpOrPunc::LeftParenthesis);
+    }
     if (value.allows == ExceptionSpecification::Allowance::None &&
         tokens.files.behavior.edition < StandardEdition::Cplusplus17)
         value.unexpected_on_violation = true;

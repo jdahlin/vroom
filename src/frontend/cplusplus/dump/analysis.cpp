@@ -5,6 +5,7 @@
  * bench/cxx-sema.py checks with clang; and the selftest of the tables
  * analysis builds on.
  */
+#include "common/int128.h"
 #include <algorithm>
 #include <math.h>
 #include <string.h>
@@ -195,8 +196,9 @@ static void dump_declaration_claims(const SemanticAnalysis &analysis,
         /* [ext:gnu_attributes] noreturn is part of the function's type for
            clang (void () __attribute__((noreturn))), which the types here
            do not say */
-        if (d.entity && (analysis.entity_table[d.entity].gnu_flags &
-                         (GnuFlag::Noreturn | GnuFlag::Nothrow)))
+        if (d.entity &&
+            (analysis.entity_table[d.entity].gnu_flags &
+             (GnuFlag::Noreturn | GnuFlag::Nothrow | GnuFlag::PassObjectSize)))
             continue;
         const SyntaxNode &node = tree[d.declaration];
         bool from_macro = false;
@@ -250,8 +252,8 @@ static bool dump_value_claim(const SemanticAnalysis &analysis,
         return false;
     FundamentalType t = record.fundamental;
     if (fundamental_type_is_integral(t)) {
-        __int128 v = integer_value(b, t, m.value);
-        if (v < 0 && v == -(static_cast<__int128>(1) << 63))
+        common::Int128 v = integer_value(b, t, m.value);
+        if (v < 0 && v == -(static_cast<common::Int128>(1) << 63))
             common::buffer_string_append(out, "(-9223372036854775807LL - 1)");
         else if (v < 0)
             print(out, "(-", static_cast<unsigned long long>(-v), "LL)");
@@ -318,7 +320,7 @@ static void dump_type_claims(const SemanticAnalysis &analysis,
         /* a noreturn function's type (write_declaration_claims) */
         if (x.meaning.entity &&
             (analysis.entity_table[x.meaning.entity].gnu_flags &
-             (GnuFlag::Noreturn | GnuFlag::Nothrow)))
+             (GnuFlag::Noreturn | GnuFlag::Nothrow | GnuFlag::PassObjectSize)))
             continue;
         claim.clear();
         QualifiedType claimed = x.meaning.type;
@@ -463,6 +465,11 @@ static void dump_lookup_claims(const SemanticAnalysis &analysis,
             continue;
         first[d.entity] = d.id;
     }
+    /* a function in several target_version versions: a use names its
+       resolver, which clang's AST has as the default version's
+       declaration, not its first */
+    for (EntityIndex f : analysis.multiversioned_functions)
+        first[f] = TokenIndex{};
     OwnedBuffer spelling;
     for (const SemanticAnalysis::NameUse &u : analysis.name_uses) {
         if (!u.entity || u.entity.index() >= analysis.entity_table.size() ||

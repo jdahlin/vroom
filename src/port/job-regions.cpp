@@ -3,12 +3,11 @@
  * VCC_VMREG_STATS.  The table of per-region counters is one per process.
  */
 #include <atomic>
-#include <pthread.h>
+#include "port/sync.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include <sys/mman.h>
-#include <unistd.h>
+#include "port/memory.h"
 
 #include "port/job-regions.h"
 
@@ -21,7 +20,7 @@ static struct {
     const char *name;
     unsigned long long res, puts, bad;
 } job_region_debug_table[64];
-static pthread_mutex_t job_region_debug_mutex = PTHREAD_MUTEX_INITIALIZER;
+static port::Mutex job_region_debug_mutex = PORT_MUTEX_INIT;
 
 static void job_region_debug_report()
 {
@@ -49,20 +48,14 @@ int job_region_debug_init()
 
 void job_region_debug_release(port::JobRegion *r, size_t used)
 {
-    size_t pg = static_cast<size_t>(getpagesize()),
-           lim = r->cap < (static_cast<size_t>(8) << 30)
-                     ? r->cap
-                     : (static_cast<size_t>(8) << 30);
+    size_t pg = port::page_size(), lim = r->cap < (static_cast<size_t>(8) << 30)
+                                             ? r->cap
+                                             : (static_cast<size_t>(8) << 30);
     size_t np = lim / pg, res = 0, bad = 0;
-    char *vec = static_cast<char *>(malloc(np));
+    auto *vec = static_cast<unsigned char *>(malloc(np));
     int i;
 
-    /* the residency vector is char * on Darwin, unsigned char * on Linux */
-#ifdef __APPLE__
-    mincore(r->p, lim, vec);
-#else
-    mincore(r->p, lim, static_cast<unsigned char *>(static_cast<void *>(vec)));
-#endif
+    port::memory_residency(r->p, lim, vec);
     for (size_t k = 0; k < np; k++) {
         char *pp = r->p + k * pg;
 
@@ -98,7 +91,7 @@ void job_region_debug_release(port::JobRegion *r, size_t used)
         }
     }
     free(vec);
-    pthread_mutex_lock(&port::job_region_debug_mutex);
+    port::mutex_lock(&port::job_region_debug_mutex);
     for (i = 0; i < 63 && port::job_region_debug_table[i].name &&
                 strcmp(port::job_region_debug_table[i].name, r->name);
          i++)
@@ -107,7 +100,7 @@ void job_region_debug_release(port::JobRegion *r, size_t used)
     port::job_region_debug_table[i].res += res;
     port::job_region_debug_table[i].puts++;
     port::job_region_debug_table[i].bad += bad;
-    pthread_mutex_unlock(&port::job_region_debug_mutex);
+    port::mutex_unlock(&port::job_region_debug_mutex);
     if (bad && (std::atomic_ref(port::job_region_debug_mode)
                     .load(std::memory_order_relaxed) &
                 1))

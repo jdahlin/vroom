@@ -11,8 +11,10 @@
  * (Dv N _ element).  Its values (element access, operators, conversions)
  * are not analysed yet: an expression of the type is unsupported.
  */
+#include "common/int128.h"
 #include "../../../cplusplus-internal.h"
 #include "frontend/cplusplus/sema.h"
+#include "frontend/cplusplus/sema/enum.h"
 #include "frontend/vector-layout.h"
 
 namespace cplusplus
@@ -47,7 +49,7 @@ AnalysisResult SemanticAnalysis::clang_ext_vector_count(SyntaxRef at,
         return not_supported_because(
             at, "ext.clang",
             "an ext_vector_type length that is not an integral constant");
-    __int128 n =
+    common::Int128 n =
         integer_value(tokens.files.behavior, fundamental_of(m.type), m.value);
     if (n < 1)
         return ill_formed(at, "a vector's element count shall be positive",
@@ -68,7 +70,23 @@ AnalysisResult SemanticAnalysis::clang_ext_vector_type(SyntaxRef at,
                                                        QualifiedType &type)
 {
     const struct Type &element = type_table[type.unqualified()];
+    /* [impl.clang] an unscoped enumeration is an element type too (its
+       lanes of the enumeration's type) */
+    auto en = enumeration_of(type);
+    bool unscoped_enumeration =
+        element.kind == Type::Kind::Enumeration && en && !en->scoped();
+    /* ... a scoped enumeration, a pointer, a class or a complex type is
+       none: "invalid vector element type" */
+    bool invalid =
+        (element.kind == Type::Kind::Enumeration && en && en->scoped()) ||
+        element.kind == Type::Kind::Pointer ||
+        element.kind == Type::Kind::ClassType ||
+        element.kind == Type::Kind::Complex ||
+        element.kind == Type::Kind::PointerToMember;
+    if (invalid)
+        return ill_formed(at, "an invalid vector element type", "ext.clang");
     if (element.kind != Type::Kind::TemplateParameter &&
+        !unscoped_enumeration &&
         (element.kind != Type::Kind::Fundamental || !is_arithmetic(type)))
         return not_supported_because(
             at, "ext.clang",

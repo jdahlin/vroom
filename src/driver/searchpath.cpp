@@ -12,6 +12,8 @@
  * Darwin this also finds SDKSettings.json, which clang lists first among the dependencies.  Windows
  * (MinGW-w64) takes its system directories from --sysroot, as clang's MinGW toolchain does.
  */
+#include "common/attributes.h"
+#include "port/fd.h"
 #include "driver-internal.h"
 #include "common/span.h"
 
@@ -20,8 +22,7 @@ namespace driver
 
 /* CPATH-style lists (kept out of driver_job_run: its size decides how clang
    compiles the argument loop; vbench pp +3.7 % instructions inline) */
-static __attribute__((noinline)) size_t
-searchpath_environment_count(const char *v)
+static VNOINLINE size_t searchpath_environment_count(const char *v)
 {
     size_t k;
     if (v && *v) {
@@ -37,11 +38,11 @@ searchpath_environment_count(const char *v)
 
 /* the elements of v appended to all[n..] (not repeating one from nquote on); an
    empty element is the current directory.  slot: which per-thread copy holds them */
-static __attribute__((noinline)) int
-searchpath_environment_split(const char *v, const char **all, int n, int nquote,
-                             int slot)
+static VNOINLINE int searchpath_environment_split(const char *v,
+                                                  const char **all, int n,
+                                                  int nquote, int slot)
 {
-    static _Thread_local char *copy[2];
+    static thread_local char *copy[2];
     char *s, *t;
 
     if (!v || !*v)
@@ -72,8 +73,8 @@ searchpath_environment_split(const char *v, const char **all, int n, int nquote,
 VPRIV void searchpath_alloc(driver::Job *job, int argc,
                             const driver::Environment *env)
 {
-    static _Thread_local const char **dirv;
-    static _Thread_local size_t dircap;
+    static thread_local const char **dirv;
+    static thread_local size_t dircap;
     job->cpath_value = driver::environment_get(env, "CPATH"),
     job->c_include_path_value = driver::environment_get(env, "C_INCLUDE_PATH");
     size_t nenvd =
@@ -138,7 +139,7 @@ VPRIV void searchpath_build(driver::Job *job, const driver::Environment *env)
     if (job->darwin && !job->no_standard_includes && job->cxx &&
         !job->no_standard_cxx_includes) {
         /* clang++ on Darwin: the SDK's libc++ (<sdk>/usr/include/c++/v1) first */
-        static __thread char cxxdir[1024];
+        static thread_local char cxxdir[1024];
 
         for (const auto *darwin_system_dir :
              common::vspan(darwin_system_dirs, nsys)) {
@@ -169,7 +170,7 @@ VPRIV void searchpath_build(driver::Job *job, const driver::Environment *env)
         (job->dependency_print_mode || job->depfile || job->show_includes)) {
         /* clang reads the SDK's SDKSettings.json (the default sysroot: the SDK
 		   of the system directories), and it is the first dependency */
-        static __thread char sdk[1024];
+        static thread_local char sdk[1024];
 
         for (size_t k = 0; k < nsys && !job->depfile_first_input; k++) {
             const char *d = darwin_system_dirs[k],
@@ -179,7 +180,7 @@ VPRIV void searchpath_build(driver::Job *job, const driver::Environment *env)
                 snprintf(sdk, sizeof(sdk), "%.*s/SDKSettings.json",
                          static_cast<int>(u + 4 - d),
                          d) < static_cast<int>(sizeof(sdk)) &&
-                !access(sdk, F_OK))
+                !port::path_access(sdk, port::ACCESS_EXISTS))
                 job->depfile_first_input = sdk;
         }
         if (job->depfile_first_input && job->show_includes)
@@ -214,7 +215,7 @@ VPRIV void searchpath_build(driver::Job *job, const driver::Environment *env)
                      "%s/x86_64-w64-mingw32/usr/include", job->sysroot);
             snprintf(win[2], sizeof(win[2]), "%s/include", job->sysroot);
             ADD(win[0]);
-            if (!access(win[1], F_OK))
+            if (!port::path_access(win[1], port::ACCESS_EXISTS))
                 ADD(win[1]);
             ADD(win[2]);
         }
@@ -224,7 +225,7 @@ VPRIV void searchpath_build(driver::Job *job, const driver::Environment *env)
     else if (job->hosted && !job->darwin && !job->no_standard_includes) {
         if (job->cxx && job->cxx_libcxx && !job->no_standard_cxx_includes) {
             /* clang++ -stdlib=libc++: <llvm>/bin/../include/c++/v1 first, spelled as clang does */
-            static __thread char cxxdir[512];
+            static thread_local char cxxdir[512];
             const char *r = VCC_RESDIR, *e = strstr(r, "/lib/clang/");
 
             if (e &&

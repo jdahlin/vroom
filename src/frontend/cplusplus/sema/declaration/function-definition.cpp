@@ -516,7 +516,7 @@ AnalysisResult SemanticAnalysis::analyse_function_body_of(
         OwnedArray<EntityIndex> subobjects;
         EntityIndex owner = entity_table[f].enclosing;
         if (!entity_table[owner].union_)
-            subobject_classes(owner, subobjects);
+            subobject_classes(owner, subobjects, false);
         for (EntityIndex sub : subobjects)
             if (entity_table[sub].kind == Entity::Kind::ClassType &&
                 (destructor_deleted(sub) ||
@@ -531,6 +531,38 @@ AnalysisResult SemanticAnalysis::analyse_function_body_of(
                 break;
             }
         destructions = subobject_destructions(owner, first_token(compound));
+        /* [class.dtor]/12: at the definition of a virtual destructor the
+           deallocation function is determined as if for delete this in a
+           non-virtual destructor of its class ([expr.delete]/10,
+           [class.free]): an ambiguous lookup, none usual, or a deleted
+           one makes the definition ill-formed (an implicit destructor's
+           is the class's, virtual-function.cpp) */
+        if (entity_table[f].virtual_ && !entity_table[f].deleted &&
+            !entity_table[owner].instantiation) {
+            EntityIndex chosen{};
+            bool sized = false;
+            AnalysisResult dr = usual_deallocation(
+                definition, owner,
+                {Deallocation::ClassComplete, Deallocation::AtDefinition},
+                chosen, sized);
+            if (dr != AnalysisResult::WellFormed)
+                result = worse(result, dr);
+            else if (chosen && entity_table[chosen].deleted)
+                result = worse(
+                    result,
+                    ill_formed(definition,
+                               "a deleted function shall not be odr-used: "
+                               "the deallocation function of a virtual "
+                               "destructor",
+                               "dcl.fct.def.delete"));
+            else if (chosen && !accessible(chosen, owner) &&
+                     entity_table[chosen].enclosing != owner)
+                result =
+                    worse(result, not_supported_because(
+                                      definition, "class.dtor",
+                                      "a virtual destructor whose deallocation "
+                                      "function may be inaccessible"));
+        }
     }
     /* the function's semantic tree: its outermost block and parameters */
     SemanticIndex body =

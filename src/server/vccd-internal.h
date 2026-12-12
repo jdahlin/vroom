@@ -17,8 +17,8 @@
 #endif
 
 #include <errno.h>
-#include <fcntl.h>
-#include <pthread.h>
+#include "common/attributes.h"
+#include "port/sync.h"
 #include <signal.h>
 #include <spawn.h>
 #if defined(__GLIBC__) && !defined(__APPLE__)
@@ -36,14 +36,11 @@
 #include <sys/epoll.h>
 #include <sys/signalfd.h>
 #endif
-#include <sys/mman.h>
 #include <sys/resource.h>
 #include <sys/socket.h>
-#include <sys/stat.h>
 #include <sys/un.h>
 #include <sys/wait.h>
 #include <time.h>
-#include <unistd.h>
 
 #include <poll.h>
 #ifdef __APPLE__
@@ -116,7 +113,7 @@ extern uint64_t self_build_id;
 extern char tool_directory[4096];
 extern int queue_fds[VCCD_QUEUE_SIZE];
 extern unsigned queue_head, queue_tail;
-extern pthread_mutex_t queue_lock;
+extern port::Mutex queue_lock;
 extern std::atomic<int> active_count;
 extern std::atomic<unsigned long> flush_count;
 extern int restart_argc, listen_fd;
@@ -152,8 +149,7 @@ VPRIV int compile_delegate(const struct vccd::Request *r, const char *prog,
 VPRIV bool request_is_delegated_compile(const struct vccd::Request *r,
                                         const char *skip);
 VPRIV void generation_restart();
-VPRIV __attribute__((noreturn)) void server_drain_exit(int ls,
-                                                       const char *sock);
+VPRIV VNORETURN void server_drain_exit(int ls, const char *sock);
 VPRIV int compile_fixdep_after(const struct vccd::Request *r, int status);
 VPRIV int generation_enter(uint32_t pgrp);
 VPRIV int generation_mismatch_enter();

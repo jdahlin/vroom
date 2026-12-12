@@ -1,4 +1,5 @@
 /* vcc front end: __atomic_*, __c11_atomic_* and __sync_* calls; see builtin-table.c for where a builtin's other facts live */
+#include "common/indexed-table.h"
 #include "cc-internal.h"
 #include "common/span.h"
 
@@ -18,16 +19,16 @@ namespace cc
 static int atomic_arguments(int id)
 {
     // NOLINTNEXTLINE(modernize-avoid-c-arrays): a table indexed by its designators
-    static constexpr uint8_t nargs[] = {
-        [cc::CcBuiltinAtomicLoadN - cc::CcBuiltinAtomicLoadN] = 2,
-        [cc::CcBuiltinAtomicStoreN - cc::CcBuiltinAtomicLoadN] = 3,
-        [cc::CcBuiltinAtomicExchangeN - cc::CcBuiltinAtomicLoadN] = 3,
-        [cc::CcBuiltinAtomicCmpxchgN - cc::CcBuiltinAtomicLoadN] = 6,
-        [cc::CcBuiltinAtomicLoad - cc::CcBuiltinAtomicLoadN] = 3,
-        [cc::CcBuiltinAtomicStore - cc::CcBuiltinAtomicLoadN] = 3,
-        [cc::CcBuiltinAtomicExchange - cc::CcBuiltinAtomicLoadN] = 4,
-        [cc::CcBuiltinAtomicCmpxchg - cc::CcBuiltinAtomicLoadN] = 6,
-    };
+    static constexpr auto nargs = common::indexed_table<
+        uint8_t, (cc::CcBuiltinAtomicCmpxchg - cc::CcBuiltinAtomicLoadN) + 1>(
+        {{cc::CcBuiltinAtomicLoadN - cc::CcBuiltinAtomicLoadN, 2},
+         {cc::CcBuiltinAtomicStoreN - cc::CcBuiltinAtomicLoadN, 3},
+         {cc::CcBuiltinAtomicExchangeN - cc::CcBuiltinAtomicLoadN, 3},
+         {cc::CcBuiltinAtomicCmpxchgN - cc::CcBuiltinAtomicLoadN, 6},
+         {cc::CcBuiltinAtomicLoad - cc::CcBuiltinAtomicLoadN, 3},
+         {cc::CcBuiltinAtomicStore - cc::CcBuiltinAtomicLoadN, 3},
+         {cc::CcBuiltinAtomicExchange - cc::CcBuiltinAtomicLoadN, 4},
+         {cc::CcBuiltinAtomicCmpxchg - cc::CcBuiltinAtomicLoadN, 6}});
     if (id <= cc::CcBuiltinAtomicCmpxchg)
         return nargs[id - cc::CcBuiltinAtomicLoadN];
     if (id == cc::CcBuiltinSyncValCas || id == cc::CcBuiltinSyncBoolCas)

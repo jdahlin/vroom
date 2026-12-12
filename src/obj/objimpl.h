@@ -11,14 +11,12 @@
 #define VCC_OBJIMPL_H
 
 #include <errno.h>
-#include <fcntl.h>
 #include <stdarg.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include <sys/mman.h>
-#include <unistd.h>
 
+#include "port/memory.h"
 #include "obj/obj.h"
 #include "common/hash.h"
 
@@ -37,7 +35,7 @@ namespace obj
 
 static inline void *reserve(size_t n)
 {
-    return port::vreserve(n, MAP_NORESERVE, "vcc: elf: mmap");
+    return port::vreserve(n, "vcc: elf: mmap");
 }
 static inline void *rpush(common::Region *r, size_t n, size_t al)
 {

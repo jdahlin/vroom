@@ -99,7 +99,12 @@ bool Parser::spelled(const char *word)
  */
 bool Parser::at_virt_specifier(unsigned ahead)
 {
-    return at_word("override", ahead) || at_word("final", ahead);
+    if (at_word("override", ahead) || at_word("final", ahead))
+        return true;
+    /* [impl.clang] Microsoft's sealed, final's spelling there */
+    const ImplementationDefinedBehavior &b = tokens.files.behavior;
+    return (b.microsoft_extensions || b.microsoft_compatibility) &&
+           at_word("sealed", ahead);
 }
 
 /*
@@ -216,6 +221,12 @@ bool Parser::constructor_parameters_follow(unsigned ahead)
         ahead = after;
     }
     if (!at(PreprocessingOpOrPunc::LeftParenthesis, ahead))
+        return false;
+    /* (S (f)(int): a second parameter list after the parentheses makes
+       them the declarator's, not a constructor's parameters, whose
+       function type no function suffix may follow) */
+    unsigned after = group_end(ahead);
+    if (after > ahead && at(PreprocessingOpOrPunc::LeftParenthesis, after))
         return false;
     if (at(PreprocessingOpOrPunc::RightParenthesis, ahead + 1) ||
         at(PreprocessingOpOrPunc::Ellipsis, ahead + 1) ||
@@ -541,6 +552,8 @@ NodeIndex Parser::member_declaration_alternative()
        without decl-specifiers, as clang does) */
     if (tokens.files.behavior.edition < StandardEdition::Cplusplus11 &&
         ((at_identifier() && at(PreprocessingOpOrPunc::ColonColon, 1)) ||
+         (at_identifier() && template_id_length(1) &&
+          at(PreprocessingOpOrPunc::ColonColon, 1 + template_id_length(1))) ||
          at(PreprocessingOpOrPunc::ColonColon))) {
         TentativeParse attempt(*this);
         using_declarator();

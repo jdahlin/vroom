@@ -11,7 +11,9 @@
  * it byte for byte.  The Darwin system and framework directory lists live here because they come out
  * of the same generated data.
  */
+#include "common/indexed-table.h"
 #include <array>
+#include "common/attributes.h"
 #include "driver-internal.h"
 #include "../frontend/pp/ppdata-predef.inc"
 #define PPDATA_X86_PREDEF
@@ -25,9 +27,9 @@ namespace driver
 {
 
 /* -f[un]signed-char against the target's default, the math flags, -pthread */
-static __attribute__((noinline, cold)) void
-predef_flags_append(driver::Buffer *pre, int darwin, int uchar_def, int uchar,
-                    int fmath)
+static VNOINLINE VCOLD void predef_flags_append(driver::Buffer *pre, int darwin,
+                                                int uchar_def, int uchar,
+                                                int fmath)
 {
     if (uchar >= 0 && uchar != uchar_def)
         driver::buffer_append_string(pre, uchar
@@ -51,8 +53,8 @@ predef_flags_append(driver::Buffer *pre, int darwin, int uchar_def, int uchar,
 
 /* C23: char8_t and the %B/%b formats (out of line: the caller's loops stay as compiled); llp64:
    Windows, where every 64-bit type is long long */
-static __attribute__((noinline, cold)) void
-predef_c23_append(driver::Buffer *pre, int darwin, int llp64)
+static VNOINLINE VCOLD void predef_c23_append(driver::Buffer *pre, int darwin,
+                                              int llp64)
 {
     /* char8_t and the %B/%b formats */
     static constexpr const char *const fmt[][2] = {
@@ -168,11 +170,12 @@ VPRIV void predef_build(driver::Job *job)
     else if (!job->undefine_predefined && job->standard) {
         /* the tables are for -std=gnu11 (the kernel's); other standards as clang predefines them */
         // NOLINTNEXTLINE(modernize-avoid-c-arrays): a table indexed by its designators
-        static constexpr const char *const ver[] = {[89] = nullptr,
-                                                    [99] = "199901L",
-                                                    [11] = "201112L",
-                                                    [17] = "201710L",
-                                                    [23] = "202311L"};
+        static constexpr auto ver =
+            common::indexed_table<const char *, 100>({{89, nullptr},
+                                                      {99, "199901L"},
+                                                      {11, "201112L"},
+                                                      {17, "201710L"},
+                                                      {23, "202311L"}});
 
         driver::buffer_append_string(&job->predefines,
                                      "#undef __STDC_VERSION__\n");

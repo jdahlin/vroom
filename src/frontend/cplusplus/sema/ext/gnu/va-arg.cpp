@@ -62,8 +62,8 @@ AnalysisResult SemanticAnalysis::read_through_ellipsis(SyntaxRef n,
    an lvalue.  The type is one the caller's default argument promotions
    ([expr.call]/12) leave as it is: an integer of at least int's width, a
    double, long double or pointer.  clang's SemaBuiltinVAArg answers a
-   promotable type with a warning and a trap in place of the read, which is
-   not what this lowering does: those are not supported.  A class type that
+   promotable type with a warning and a trap in place of the read (the
+   behavior is undefined); vcc reads the promoted type.  A class type that
    ellipsis_argument passes ([expr.call]/12: trivially copyable, passed as
    a parameter of that type), an enumeration of at least int's width and a
    pointer to member are read as passed */
@@ -97,15 +97,31 @@ AnalysisResult SemanticAnalysis::gnu_va_arg(SyntaxRef n, ExpressionMeaning &m)
                           "class.abstract");
     bool kept = false;
     VTRY_SET(r, read_through_ellipsis(n, t, kept));
-    if (!kept)
-        return not_supported_because(
-            n, "ext.gnu", "va_arg of a promotable or unhandled type");
+    /* a type the default argument promotions change (bool, char, short,
+       float, an enumeration narrower than int): the behavior is undefined
+       (clang warns, and traps); vcc reads the promoted type, as the caller
+       passed it, and converts that */
+    FundamentalType f = fundamental_of(t);
+    if (auto enumeration = enumeration_of(t))
+        f = enumeration->underlying();
+    FundamentalType promoted = FundamentalType::Void;
+    if (!kept && fundamental_type_is_integral(f))
+        promoted = promotion_of(f);
+    if (!kept && f == FundamentalType::Float)
+        promoted = FundamentalType::Double;
+    if (!kept && promoted == FundamentalType::Void)
+        return not_supported_because(n, "ext.gnu",
+                                     "va_arg of an unhandled type");
     m = ExpressionMeaning();
     m.type = t;
+    if (!kept)
+        m.type = QualifiedType::make(type_table.fundamental(promoted), cv_none);
     m.category = ValueCategory::Prvalue;
     m.evaluation = Constness::NotConstant;
     m.node = expression_node(SemanticNode::Kind::VaArg, m, n.first_token(),
                              list.node);
+    if (!kept)
+        return explicit_conversion(n, t, m, CastKinds{CastKind::Static});
     return AnalysisResult::WellFormed;
 }
 

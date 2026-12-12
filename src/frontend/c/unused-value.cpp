@@ -97,7 +97,7 @@ static bool unused_value_walk(cc::Context *c, uint32_t e,
     case cc::AstNodeDereference:
         if (vol(c, e))
             return false;
-        __attribute__((fallthrough));
+        [[fallthrough]];
     case cc::AstNodeAddress:
     unop:
         w->loc = x->loc, w->r[0] = cc::node_range_bare(c, x->a), w->nr = 1;

@@ -1,7 +1,10 @@
 /* vcc front end: attribute tables, parsing, merging, typo correction and asm labels */
+#include "common/indexed-table.h"
+#include "common/int128.h"
 #include <atomic>
 #include <bit>
 #include <array>
+#include "common/attributes.h"
 #include "cc-internal.h"
 #include "frontend/c/ast-builder.h"
 
@@ -82,73 +85,73 @@ enum {
 };
 
 // NOLINTNEXTLINE(modernize-avoid-c-arrays): a table indexed by its designators
-static constexpr const char *const attribute_names[cc::CcAttributeCount] = {
-    [cc::CcAttributeInterrupt] = "interrupt",
-    [cc::CcAttributeMsStruct] = "ms_struct",
-    [cc::CcAttributeAligned] = "aligned",
-    [cc::CcAttributePacked] = "packed",
-    [cc::CcAttributeSection] = "section",
-    [cc::CcAttributeMode] = "mode",
-    [cc::CcAttributeCleanup] = "cleanup",
-    [cc::CcAttributeVccCatch] = "vcc_catch",
-    [cc::CcAttributeAlias] = "alias",
-    [cc::CcAttributeWeak] = "weak",
-    [cc::CcAttributeUsed] = "used",
-    [cc::CcAttributeUnused] = "unused",
-    [cc::CcAttributeNoreturn] = "noreturn",
-    [cc::CcAttributeAlwaysInline] = "always_inline",
-    [cc::CcAttributeNoinline] = "noinline",
-    [cc::CcAttributeGnuInline] = "gnu_inline",
-    [cc::CcAttributeTransparentUnion] = "transparent_union",
-    [cc::CcAttributeVisibility] = "visibility",
-    [cc::CcAttributeConstructor] = "constructor",
-    [cc::CcAttributeDestructor] = "destructor",
-    [cc::CcAttributeCountedBy] = "counted_by",
-    [cc::CcAttributeVectorSize] = "vector_size",
-    [cc::CcAttributeCold] = "cold",
-    [cc::CcAttributeNonstring] = "nonstring",
-    [cc::CcAttributeMayAlias] = "may_alias",
-    [cc::CcAttributeWeakref] = "weakref",
-    [cc::CcAttributeNoinstr] = "no_instrument_function",
-    [cc::CcAttributeNodebug] = "nodebug",
-    [cc::CcAttributeNaked] = "naked",
-    [cc::CcAttributeNocf] = "nocf_check",
-    [cc::CcAttributeError] = "error",
-    [cc::CcAttributeOverloadable] = "overloadable",
-    [cc::CcAttributeTlsModel] = "tls_model",
-    [cc::CcAttributeExtVector] = "ext_vector_type",
-    [cc::CcAttributeTarget] = "target",
-    [cc::CcAttributePure] = "pure",
-    [cc::CcAttributeConst] = "const",
-    [cc::CcAttributeUnavailable] = "unavailable",
-    [cc::CcAttributeReturnsTwice] = "returns_twice",
-    [cc::CcAttributeDisableTailCalls] = "disable_tail_calls",
-    [cc::CcAttributeNotTailCalled] = "not_tail_called",
-    [cc::CcAttributeOptnone] = "optnone",
-    [cc::CcAttributePreserveMost] = "preserve_most",
-    [cc::CcAttributePreserveAll] = "preserve_all",
-    [cc::CcAttributePreserveNone] = "preserve_none",
-    [cc::CcAttributeGccStruct] = "gcc_struct",
-    [cc::CcAttributeMsAbi] = "ms_abi",
-    [cc::CcAttributeSysvAbi] = "sysv_abi",
-    [cc::CcAttributeDllimport] = "dllimport",
-    [cc::CcAttributeDllexport] = "dllexport",
-    [cc::CcAttributeCdecl] = "cdecl",
-    [cc::CcAttributeStdcall] = "stdcall",
-    [cc::CcAttributeFastcall] = "fastcall",
-    [cc::CcAttributeThiscall] = "thiscall",
-    [cc::CcAttributeVectorcall] = "vectorcall",
-    [cc::CcAttributePascal] = "pascal",
-    [cc::CcAttributeRegcall] = "regcall",
-    [cc::CcAttributeMusttail] = "musttail",
-    [cc::CcAttributeDeprecated] = "deprecated",
-    [cc::CcAttributeWur] = "warn_unused_result",
-    [cc::CcAttributeNodiscard] = "nodiscard",
-    [cc::CcAttributeIfunc] = "ifunc",
-    [cc::CcAttributeNonnull] = "nonnull",
-    [cc::CcAttributeFormat] = "format",
-    [cc::CcAttributeFormatArg] = "format_arg",
-};
+static constexpr auto attribute_names =
+    common::indexed_table<const char *, cc::CcAttributeCount>(
+        {{cc::CcAttributeInterrupt, "interrupt"},
+         {cc::CcAttributeMsStruct, "ms_struct"},
+         {cc::CcAttributeAligned, "aligned"},
+         {cc::CcAttributePacked, "packed"},
+         {cc::CcAttributeSection, "section"},
+         {cc::CcAttributeMode, "mode"},
+         {cc::CcAttributeCleanup, "cleanup"},
+         {cc::CcAttributeVccCatch, "vcc_catch"},
+         {cc::CcAttributeAlias, "alias"},
+         {cc::CcAttributeWeak, "weak"},
+         {cc::CcAttributeUsed, "used"},
+         {cc::CcAttributeUnused, "unused"},
+         {cc::CcAttributeNoreturn, "noreturn"},
+         {cc::CcAttributeAlwaysInline, "always_inline"},
+         {cc::CcAttributeNoinline, "noinline"},
+         {cc::CcAttributeGnuInline, "gnu_inline"},
+         {cc::CcAttributeTransparentUnion, "transparent_union"},
+         {cc::CcAttributeVisibility, "visibility"},
+         {cc::CcAttributeConstructor, "constructor"},
+         {cc::CcAttributeDestructor, "destructor"},
+         {cc::CcAttributeCountedBy, "counted_by"},
+         {cc::CcAttributeVectorSize, "vector_size"},
+         {cc::CcAttributeCold, "cold"},
+         {cc::CcAttributeNonstring, "nonstring"},
+         {cc::CcAttributeMayAlias, "may_alias"},
+         {cc::CcAttributeWeakref, "weakref"},
+         {cc::CcAttributeNoinstr, "no_instrument_function"},
+         {cc::CcAttributeNodebug, "nodebug"},
+         {cc::CcAttributeNaked, "naked"},
+         {cc::CcAttributeNocf, "nocf_check"},
+         {cc::CcAttributeError, "error"},
+         {cc::CcAttributeOverloadable, "overloadable"},
+         {cc::CcAttributeTlsModel, "tls_model"},
+         {cc::CcAttributeExtVector, "ext_vector_type"},
+         {cc::CcAttributeTarget, "target"},
+         {cc::CcAttributePure, "pure"},
+         {cc::CcAttributeConst, "const"},
+         {cc::CcAttributeUnavailable, "unavailable"},
+         {cc::CcAttributeReturnsTwice, "returns_twice"},
+         {cc::CcAttributeDisableTailCalls, "disable_tail_calls"},
+         {cc::CcAttributeNotTailCalled, "not_tail_called"},
+         {cc::CcAttributeOptnone, "optnone"},
+         {cc::CcAttributePreserveMost, "preserve_most"},
+         {cc::CcAttributePreserveAll, "preserve_all"},
+         {cc::CcAttributePreserveNone, "preserve_none"},
+         {cc::CcAttributeGccStruct, "gcc_struct"},
+         {cc::CcAttributeMsAbi, "ms_abi"},
+         {cc::CcAttributeSysvAbi, "sysv_abi"},
+         {cc::CcAttributeDllimport, "dllimport"},
+         {cc::CcAttributeDllexport, "dllexport"},
+         {cc::CcAttributeCdecl, "cdecl"},
+         {cc::CcAttributeStdcall, "stdcall"},
+         {cc::CcAttributeFastcall, "fastcall"},
+         {cc::CcAttributeThiscall, "thiscall"},
+         {cc::CcAttributeVectorcall, "vectorcall"},
+         {cc::CcAttributePascal, "pascal"},
+         {cc::CcAttributeRegcall, "regcall"},
+         {cc::CcAttributeMusttail, "musttail"},
+         {cc::CcAttributeDeprecated, "deprecated"},
+         {cc::CcAttributeWur, "warn_unused_result"},
+         {cc::CcAttributeNodiscard, "nodiscard"},
+         {cc::CcAttributeIfunc, "ifunc"},
+         {cc::CcAttributeNonnull, "nonnull"},
+         {cc::CcAttributeFormat, "format"},
+         {cc::CcAttributeFormatArg, "format_arg"}});
 
 static std::array<uint32_t *, CC_DIRECTORY_COUNT> attribute_directory;
 
@@ -460,8 +463,7 @@ static const char *attribute_name_correction(cc::Context *c, int scope,
 }
 
 /* GNU __attribute__((...)) and C23 [[...]] (gnu::name is the GNU attribute) */
-__attribute__((noinline)) CC_PRIVATE void
-attribute_list_parse_slow(cc::Context *c, Attrs *a)
+VNOINLINE CC_PRIVATE void attribute_list_parse_slow(cc::Context *c, Attrs *a)
 {
     for (;;) {
         bool std = cc::token_at_standard_attribute(c);
@@ -598,8 +600,8 @@ attribute_list_parse_slow(cc::Context *c, Attrs *a)
 
                     cc::constant_expression_parse(c, &v, nullptr);
                     cc::token_expect(c, lex::LexTokenRightParen, "')'");
-                    if (v <= 0 ||
-                        !std::has_single_bit(static_cast<unsigned __int128>(v)))
+                    if (v <= 0 || common::popcount128(
+                                      static_cast<common::UInt128>(v)) != 1)
                         cc::report_error(
                             c, loc, "requested alignment is not a power of 2");
                     else if (static_cast<uint32_t>(v) > a->aligned)
@@ -618,7 +620,7 @@ attribute_list_parse_slow(cc::Context *c, Attrs *a)
             case cc::CcAttributeIfunc:
                 a->ifunc = 1;
                 an = cc::CcAttributeAlias;
-                __attribute__((fallthrough));
+                [[fallthrough]];
             case cc::CcAttributeSection:
             case cc::CcAttributeAlias:
             case cc::CcAttributeVisibility:
@@ -821,7 +823,7 @@ attribute_list_parse_slow(cc::Context *c, Attrs *a)
 
                     cc::constant_expression_parse(c, &v, nullptr);
                     if (v >= 1 && v <= 31)
-                        a->nonnull |= 1u << v;
+                        a->nonnull |= 1u << static_cast<int>(v);
                     if (!cc::token_accept(c, lex::LexTokenComma))
                         break;
                 }
@@ -1113,11 +1115,11 @@ attribute_list_parse_slow(cc::Context *c, Attrs *a)
 }
 
 /* the 0/1 flags packed .. noinstr are 18 contiguous bytes after the u32 fields */
-_Static_assert(offsetof(Attrs, packed) % sizeof(uint32_t) == 0 &&
-                   offsetof(Attrs, noinstr) == offsetof(Attrs, packed) + 17 &&
-                   offsetof(Attrs, pure) == offsetof(Attrs, noinstr) + 1 &&
-                   offsetof(Attrs, unavail) == offsetof(Attrs, pure) + 1,
-               "attrs layout");
+static_assert(offsetof(Attrs, packed) % sizeof(uint32_t) == 0 &&
+                  offsetof(Attrs, noinstr) == offsetof(Attrs, packed) + 17 &&
+                  offsetof(Attrs, pure) == offsetof(Attrs, noinstr) + 1 &&
+                  offsetof(Attrs, unavail) == offsetof(Attrs, pure) + 1,
+              "attrs layout");
 
 CC_PRIVATE void attribute_merge(Attrs *to, const Attrs *from)
 {

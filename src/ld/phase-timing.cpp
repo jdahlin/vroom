@@ -1,5 +1,7 @@
 /* The VLD_TIME=1 phase timer: wall time, counters and page faults per phase. */
 
+#include "port/clock.h"
+#include "port/resources.h"
 #include "ld-internal.h"
 
 namespace ld
@@ -9,15 +11,11 @@ namespace ld
 
 VPRIV long minor_fault_count()
 {
-    rusage ru;
-    getrusage(RUSAGE_SELF, &ru);
-    return ru.ru_minflt;
+    return static_cast<long>(port::resource_usage().minor_faults);
 }
 VPRIV double clock_now()
 {
-    timespec ts;
-    clock_gettime(CLOCK_MONOTONIC, &ts);
-    return ts.tv_sec + ts.tv_nsec * 1e-9;
+    return port::clock_seconds();
 }
 VPRIV void phase_time_report(ld::Context *ctx, const char *name)
 {

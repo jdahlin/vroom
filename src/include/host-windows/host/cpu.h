@@ -1,0 +1,55 @@
+#ifndef VCC_HOST_CPU_H
+#define VCC_HOST_CPU_H
+/* port/cpu.h's functions for MSVC: its intrinsics. */
+#include <intrin.h>
+#include <malloc.h>
+#include <stdint.h>
+#include <windows.h>
+#include <xmmintrin.h>
+
+namespace port
+{
+
+/* the address the calling function returns to */
+__forceinline void *return_address()
+{
+    return _ReturnAddress();
+}
+
+/* the CPU's cycle counter: differences only, for --stats timings */
+inline uint64_t cycle_counter()
+{
+    return __rdtsc();
+}
+
+/* the start of the calling thread's information block (TEB) */
+inline void *thread_pointer()
+{
+    return NtCurrentTeb();
+}
+
+/* the calling function's frame address */
+__forceinline void *frame_address()
+{
+    return _AddressOfReturnAddress();
+}
+
+/* p will be read soon */
+inline void prefetch(const void *p)
+{
+    _mm_prefetch(static_cast<const char *>(p), _MM_HINT_T0);
+}
+
+/* the unqualified name of the function that calls the one whose default
+   argument this is */
+[[nodiscard]] constexpr const char *
+caller_function(const char *name = __builtin_FUNCTION())
+{
+    return name;
+}
+
+} // namespace port
+
+/* COUNT objects of type T on the calling function's stack */
+#define VALLOCA(T, count) static_cast<T *>(_alloca(sizeof(T) * (count)))
+#endif

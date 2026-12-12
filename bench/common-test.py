@@ -36,7 +36,7 @@ def run_one(name, flags):
     cmd = [CC, '-x', 'c++', '-std=gnu++23', '-fno-exceptions', '-O1', '-g', '-Wall', '-Wextra', '-Werror', '-pthread',
            # the tests initialize aggregates C's way
            '-Wno-missing-field-initializers', '-Wno-missing-designated-field-initializers', '-Wno-c99-designator',
-           '-Wno-deprecated-volatile', f'-I{R}/src/include', f'-I{T}',
+           '-Wno-deprecated-volatile', f'-I{R}/src/include', f'-I{R}/src/include/host-posix', f'-I{T}',
            *flags, f'{T}/{name}.c', *SOURCES, '-o', exe]
     p = subprocess.run(cmd, capture_output=True, text=True)
     if p.returncode:

@@ -104,24 +104,28 @@ bool empty_class(const SemanticAnalysis &a, EntityIndex c)
  * data members are PODs (no reference).
  * [class.bit]/2: "Unnamed bit-fields are not members".
  */
+/* [impl.clang] a special member that is implicit, or deleted or defaulted on
+   its first declaration, is no user-declared one here (clang's isPOD:
+   class Friend { Friend() = default; } has data size 1) */
+static bool keeps_pod(const SemanticAnalysis &a, EntityIndex f)
+{
+    const Entity &x = a.entity_table[f];
+    return x.implicit || x.deleted || a.declared_defaulted(f);
+}
+
 bool pod_for_layout(const SemanticAnalysis &a, EntityIndex c)
 {
     const Entity &x = a.entity_table[c];
-    /* [impl.clang] a destructor or copy assignment operator deleted on its
-       first declaration is no user-declared one here, as constructors */
-    if ((x.details().destructor &&
-         !a.entity_table[x.details().destructor].deleted) ||
+    if ((x.details().destructor && !keeps_pod(a, x.details().destructor)) ||
         x.details().base_count || x.details().user_copy_assignments ||
         x.details().dynamic)
         return false;
-    /* [impl.clang] a constructor deleted on its first declaration is no
-       user-declared one here (C++11's aggregates allow it) */
     /* a constructor template is a user-declared constructor (unless deleted
        on its first declaration, as the constructors) */
     if (a.has_user_constructor_template(c))
         return false;
     for (EntityIndex k : a.constructors_of(x))
-        if (!a.entity_table[k].deleted)
+        if (!keeps_pod(a, k))
             return false;
     for (EntityIndex member_index : a.members_of(x)) {
         const Entity &m = a.entity_table[member_index];
@@ -210,6 +214,18 @@ class ClassLayout
     }
     /* [abi:class-types] II: the empty subobjects allocated so far */
     OwnedArray<EmptySubobject> empty_subobjects;
+    /* III: the indirect primary bases allocated with the virtual base
+       base() places now, at their offsets in it ([impl.clang] whose empty
+       subobjects count as the base's: BaseSubobjectInfo's
+       PrimaryVirtualBaseInfo) */
+    OwnedArray<EmptySubobject> placed_with_base;
+    bool conflicts_with_placed(EntityIndex of, uint64_t at)
+    {
+        bool found = conflicts(of, at, false);
+        for (const EmptySubobject &k : placed_with_base)
+            found = found || conflicts(k.of, at + k.offset, false);
+        return found;
+    }
     /* set when a component has more empty subobjects than are recorded */
     bool too_many = false;
 
@@ -447,14 +463,16 @@ const char *ClassLayout::base(Entity &b)
     uint64_t at = 0;
     if (!empty)
         at = align_up(data_size(), base_alignment);
-    if (conflicts(of, at, false)) {
+    if (conflicts_with_placed(of, at)) {
         if (empty)
             at = align_up(data_size(), base_alignment);
-        while (conflicts(of, at, false))
+        while (conflicts_with_placed(of, at))
             at += base_alignment;
     }
     table.set(b, &EntityDetails::offset, at);
     record(of, at, false);
+    for (const EmptySubobject &k : placed_with_base)
+        record(k.of, at + k.offset, false);
     if (empty) {
         raise_size(at + d.object_size());
     } else {
@@ -791,28 +809,40 @@ const char *ClassLayout::virtual_base_allocation()
             }
         }
     };
+    /* the virtual bases allocated with the primary base chain come first,
+       their empty subobjects known before the others are placed (clang
+       lays the primary base's subobjects out at its start) */
+    auto with_primary_chain = [&](EntityIndex v) {
+        if (!dyn || !dyn->primary_base)
+            return false;
+        Entity &b = table[analysis.virtual_base_of(c, v)];
+        /* allocated with the primary base chain: at the offset of the
+           primary base and of the virtual base within it */
+        const Entity &pb = table[dyn->primary_base];
+        EntityIndex pk = class_of_component(analysis, pb);
+        if (dyn->primary_is_virtual && pk == v) {
+            table.set(b, &EntityDetails::offset, pb.details().offset);
+        } else if (analysis.primary_chain_has(pk, v)) {
+            table.set(
+                b, &EntityDetails::offset,
+                pb.details().offset +
+                    table[analysis.virtual_base_of(pk, v)].details().offset);
+        } else {
+            return false;
+        }
+        record(v, b.details().offset, false);
+        place_with(v);
+        return true;
+    };
+    for (EntityIndex v : order)
+        with_primary_chain(v);
     for (EntityIndex v : order) {
         Entity &b = table[analysis.virtual_base_of(c, v)];
-        if (dyn && dyn->primary_base) {
-            /* allocated with the primary base chain: at the offset of the
-               primary base and of the virtual base within it */
-            const Entity &pb = table[dyn->primary_base];
-            EntityIndex pk = class_of_component(analysis, pb);
-            if (dyn->primary_is_virtual && pk == v) {
-                table.set(b, &EntityDetails::offset, pb.details().offset);
-                place_with(v);
-                continue;
-            }
-            if (analysis.primary_chain_has(pk, v)) {
-                table.set(b, &EntityDetails::offset,
-                          pb.details().offset +
-                              table[analysis.virtual_base_of(pk, v)]
-                                  .details()
-                                  .offset);
-                place_with(v);
-                continue;
-            }
-        }
+        bool done = false;
+        for (EntityIndex p : placed)
+            done = done || p == v;
+        if (done)
+            continue;
         /* an indirect primary base: with the subobject whose primary base
            it is, in c's non-virtual part or placed with its virtual base
            (place_with) */
@@ -831,7 +861,28 @@ const char *ClassLayout::virtual_base_allocation()
         }
         if (claimed)
             continue;
+        /* the indirect primary bases placed with it, at their offsets */
+        placed_with_base.clear();
+        work.clear();
+        work.append(v);
+        OwnedArray<uint64_t> work_offsets;
+        work_offsets.append(0);
+        while (!work.empty()) {
+            EntityIndex a = work.back();
+            uint64_t base_offset = work_offsets.back();
+            work.resize(work.size() - 1);
+            work_offsets.resize(work_offsets.size() - 1);
+            for (const PrimaryClaim &k : claims)
+                if (k.anchor == a) {
+                    placed_with_base.append(
+                        EmptySubobject{.of = k.virtual_class,
+                                       .offset = base_offset + k.offset});
+                    work.append(k.virtual_class);
+                    work_offsets.append(base_offset + k.offset);
+                }
+        }
         const char *rule = base(b);
+        placed_with_base.clear();
         if (rule[0])
             return rule;
         place_with(v);

@@ -81,6 +81,51 @@ AnalysisResult SemanticAnalysis::new_type_id(NewTypeId n, QualifiedType &type,
     }
 }
 
+/*
+ * [expr.new]/1, /5: new (T[e]...), a type-id in parentheses that is an
+ * array type: its first bound counted at run time as new T[e]'s, the same
+ * allocation ([impl.clang] a bound that is not constant is allowed with
+ * "when type is in parentheses, array cannot have dynamic size").  Whether
+ * the type-id n is of that form (its specifiers and the bounds after the
+ * first then in type, the first in bound, the outcome in r).
+ */
+bool SemanticAnalysis::parenthesized_array_type_id(SyntaxElement n,
+                                                   QualifiedType &type,
+                                                   SyntaxElement &bound,
+                                                   AnalysisResult &r)
+{
+    OwnedArray<SyntaxElement> parts;
+    listed_elements(n, parts);
+    if (parts.size() != 2 || !parts[0].is(SyntaxKind::TypeSpecifierSeq) ||
+        !parts[1].is(SyntaxKind::NoptrAbstractDeclarator))
+        return false;
+    OwnedArray<SyntaxElement> written;
+    listed_elements(parts[1], written);
+    if (written.size() < 3 || written.size() % 3 != 0)
+        return false;
+    for (size_t k = 0; k < written.size(); k += 3)
+        if (!written[k].is(PreprocessingOpOrPunc::LeftBracket) ||
+            !written[k + 2].is(PreprocessingOpOrPunc::RightBracket))
+            return false;
+    Specified s;
+    r = decl_specifier_seq(parts[0], s, false);
+    if (r != AnalysisResult::WellFormed)
+        return true;
+    if (!s.has_type) {
+        r = not_supported_because(
+            n, "expr.new", "a new type-id whose specifiers name no type");
+        return true;
+    }
+    type = s.type;
+    for (size_t k = written.size() - 2; k >= 4; k -= 3) {
+        r = array(parts[1], written[k], type);
+        if (r != AnalysisResult::WellFormed)
+            return true;
+    }
+    bound = written[1];
+    return true;
+}
+
 AnalysisResult SemanticAnalysis::allocation_functions(
     SyntaxRef n, AllocationFunction kind, EntityIndex c,
     OwnedArray<EntityIndex> &set, bool &in_class, bool class_complete,
@@ -376,6 +421,9 @@ AnalysisResult SemanticAnalysis::new_expression(NewExpression n,
     placeholder_allowed = true;
     if (i < count && part[i].is(SyntaxKind::NewTypeId)) {
         r = new_type_id(part[i++], type, bound);
+    } else if (i + 2 < count && part[i + 1].is(SyntaxKind::TypeId) &&
+               parenthesized_array_type_id(part[i + 1], type, bound, r)) {
+        i += 3;
     } else if (i + 2 < count && part[i + 1].is(SyntaxKind::TypeId)) {
         placeholder_allowed = true;
         r = type_id(part[i + 1]).into(type);
@@ -555,7 +603,9 @@ AnalysisResult SemanticAnalysis::new_expression(NewExpression n,
                                   "an array new's new-initializer shall be "
                                   "() or a braced-init-list",
                                   "expr.new");
-            if ((!value_initialized && !listed_array) || !bound)
+            /* (new A() of an array type-id A: its known count) */
+            if ((!value_initialized && !listed_array) ||
+                (listed_array && !bound))
                 return not_supported_because(
                     n, "expr.new",
                     "an array new with an initializer other than () or {}");
@@ -786,6 +836,9 @@ AnalysisResult SemanticAnalysis::new_expression(NewExpression n,
                           "over.match");
     }
     EntityIndex function = candidates[chosen].function;
+    /* [ext:gnu_attributes] an unavailable allocation function (clang:
+       "'operator new[]' is unavailable") */
+    VTRY_SET(r, unavailable_use(n.first_token(), function));
     if (candidates[chosen].template_index) {
         /* [temp.inst]/4: the specialization chosen is referenced: its
            definition is instantiated */
@@ -1133,8 +1186,21 @@ AnalysisResult SemanticAnalysis::new_expression(NewExpression n,
             DeallocationLookup()
                 .with(Deallocation::Global, global)
                 .with(Deallocation::Array, array)
-                .with(Deallocation::Cookie, array && cookie != 0);
-        VTRY_SET(r, usual_deallocation(n, c, how, deallocation, sized));
+                .with(Deallocation::Cookie, array && cookie != 0)
+                .with(Deallocation::NoneIsFine,
+                      tokens.files.behavior.has(
+                          LanguageFeature::RvalueReferences));
+        /* [expr.new]/25: "and a suitable deallocation function can be
+           found": none (only a placement operator delete in the class) is no
+           error of the new-expression, clang's too */
+        /* (before C++11 clang requires the destructor's operator delete
+           here: reported) */
+        r = usual_deallocation(n, c, how, deallocation, sized);
+        if (r != AnalysisResult::WellFormed)
+            return r;
+        if (!deallocation &&
+            tokens.files.behavior.has(LanguageFeature::RvalueReferences))
+            return AnalysisResult::WellFormed;
         /* (a class's operator delete[] defined as deleted is referred to
            by delete[], not here: clang) [impl.clang] */
         if (array && deallocation && entity_table[deallocation].deleted)

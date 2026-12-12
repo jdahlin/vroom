@@ -20,6 +20,7 @@
  * was not analysed may have declared (hold_names).
  */
 #include <algorithm>
+#include "common/attributes.h"
 #include "../../cplusplus-internal.h"
 #include "frontend/cplusplus/sema.h"
 
@@ -90,7 +91,7 @@ bool SemanticAnalysis::within_unnamed_namespace(EntityIndex n) const
  * class or enumeration (entity::hidden_type) for the lookups that ignore
  * non-type names.
  */
-__attribute__((noinline)) EntityIndex
+VNOINLINE EntityIndex
 SemanticAnalysis::using_hidden_type_of(EntityIndex scope, uint32_t name) const
 {
     EntityIndex hidden = {};
@@ -714,8 +715,10 @@ SemanticAnalysis::lookup_unqualified_chain(uint32_t name,
     if (r.entity &&
         (entity_table[r.entity].argument_bound ||
          (entity_table[r.found_in].kind == Entity::Kind::ClassType &&
-          entity_table[r.found_in].instantiation)))
+          entity_table[r.found_in].instantiation))) {
         argument_named = true;
+        argument_names_found++;
+    }
     return r;
 }
 
@@ -792,6 +795,8 @@ SemanticAnalysis::lookup_in_namespace(EntityIndex n, uint32_t name,
                 continue;
             }
             found_also(r, e, searched[i]);
+            if (collected_names)
+                collected_names->append(e);
             found = true;
         }
         if (found)
@@ -1299,6 +1304,14 @@ SemanticAnalysis::nested_name_specifier(NestedNameSpecifier n,
         bool incomplete_allowed = member_pointer && ++part_index == part_count;
         /* [temp.names]/4: template before a simple-template-id after a
            nested-name-specifier */
+        /* (in a class member access, x.template W<int>::m, a member
+           template of the object's class, where the first name is looked
+           up, [basic.lookup.classref]/4) */
+        if (part.has_template && !qualified && object_class &&
+            entity_table[object_class].kind == Entity::Kind::ClassType) {
+            scope.entity = object_class;
+            qualified = true;
+        }
         if (part.has_template && !qualified)
             return not_supported_because(
                 n, "basic.lookup.qual",
@@ -1362,7 +1375,14 @@ SemanticAnalysis::nested_name_specifier(NestedNameSpecifier n,
             }
             /* a copy: require_complete below can grow type_table */
             const struct Type st = type_table[named];
-            if (st.kind == Type::Kind::Dependent && dependent_allowed) {
+            /* ... or a dependent type of another kind, an array whose
+               bound is value-dependent ([temp.dep.type]/9.6): its members
+               are not known before instantiation */
+            if (dependent_allowed &&
+                (st.kind == Type::Kind::Dependent ||
+                 (st.kind == Type::Kind::Array &&
+                  depends_on_template_parameter(
+                      QualifiedType::make(named, cv_none))))) {
                 /* (::X<A> is not looked up here: it stays unbound) */
                 if (template_id && keep_instantiation_uses &&
                     !(scope.global && !scope.entity))
@@ -1488,7 +1508,7 @@ SemanticAnalysis::nested_name_specifier(NestedNameSpecifier n,
                 entity_table[object_class].details().size;
             if (!qualified && !r.unknown &&
                 (!instantiation_depth || object_complete) && !defining_class &&
-                !unparsed_may_declare(name))
+                !unparsed_may_declare_visible(name, {}))
                 return ill_formed_at_token(t, "use of an undeclared identifier",
                                            "basic.lookup.unqual");
             AnalysisResult refused = not_supported(n, "basic.lookup.qual");
@@ -1524,6 +1544,18 @@ SemanticAnalysis::nested_name_specifier(NestedNameSpecifier n,
                     t,
                     "the name found before :: shall designate a namespace "
                     "or a class, enumeration, or dependent type",
+                    "basic.lookup.qual");
+            /* [basic.lookup.qual]/1 of C++03: the name before :: is a class
+               or a namespace; [ext:clang_later_edition_features] clang
+               takes an enumeration named as written (a C++11 extension),
+               but not one a template argument substitutes */
+            if (named.kind == Type::Kind::Enumeration &&
+                entity_table[e].argument_bound &&
+                tokens.files.behavior.edition < StandardEdition::Cplusplus11)
+                return ill_formed_at_token(
+                    t,
+                    "before C++11 the name found before :: shall designate a "
+                    "class or a namespace",
                     "basic.lookup.qual");
             e = named.entity;
         }
@@ -1595,6 +1627,14 @@ SemanticAnalysis::nested_name_specifier(NestedNameSpecifier n,
                 if (substituting && !open && !member &&
                     !x.instantiation.number())
                     return AnalysisResult::IllFormed;
+                /* [basic.lookup.qual]/1: a namespace-scope class only
+                   declared so far has no members to find */
+                if (!substituting && !instantiation_depth && !open && !member &&
+                    !x.instantiation.number() && is_namespace(x.enclosing))
+                    return ill_formed(n,
+                                      "a class named before :: shall be "
+                                      "complete: its members are looked up",
+                                      "basic.lookup.qual");
                 return not_supported_because(
                     n, "basic.lookup.qual",
                     "a member lookup in a class that is not yet defined");

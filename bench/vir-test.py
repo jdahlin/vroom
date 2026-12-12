@@ -40,15 +40,15 @@ def bin_dir():
     return os.path.abspath(d)
 
 
-VIRTEST = os.path.join(bin_dir(), 'virtest')
+VIRTEST = os.path.join(bin_dir(), 'virtest.exe' if sys.platform == 'win32' else 'virtest')
 
 
 def tests(pat):
     out = []
     for root, _, files in os.walk(D):
         for f in files:
-            if f.endswith('.vir') or (f.endswith('.cpp') and root.endswith('/compile-fail')):
-                rel = os.path.relpath(os.path.join(root, f), D)
+            if f.endswith('.vir') or (f.endswith('.cpp') and root.replace(os.sep, '/').endswith('/compile-fail')):
+                rel = os.path.relpath(os.path.join(root, f), D).replace(os.sep, '/')
                 if not pat or pat in rel:
                     out.append(rel)
     return sorted(out)
@@ -80,7 +80,7 @@ def compile_fail(rel):
     m = re.search(r'^// EXPECT: (.+)$', text, re.M)
     if not m:
         return 'no // EXPECT: line'
-    cc = [f'{LLVM_BIN}/clang++', '-std=gnu++23', '-fsyntax-only', f'-I{R}/src/include', f'{D}/{rel}']
+    cc = [f'{LLVM_BIN}/clang++', '-std=gnu++23', '-fsyntax-only', f'-I{R}/src/include', f'-I{R}/src/include/host-posix', f'{D}/{rel}']
     right = subprocess.run(cc, capture_output=True, text=True, timeout=120)
     if right.returncode != 0:
         return f'does not compile without -DWRONG:\n{right.stderr[-1500:]}'
@@ -97,6 +97,8 @@ def check(rel):
     if rel.startswith('selftest'):
         return selftest()
     if rel.endswith('.cpp'):
+        if sys.platform == 'win32':
+            return None  # needs clang++ (a check of the headers, not of virtest)
         return compile_fail(rel)
     exp = expected(rel)
     if exp is None:

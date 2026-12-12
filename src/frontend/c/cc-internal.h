@@ -17,10 +17,12 @@
  * pointer constants depend on the difference: __is_constexpr), and the
  * types of builtins.
  */
+#include "port/jump.h"
+#include "common/indexed-table.h"
+#include "common/attributes.h"
 #include "common/literal.h"
 #include "port/stack-guard.h"
 #include <math.h>
-#include <pthread.h>
 #include <setjmp.h>
 #include <stdarg.h>
 #include <stdbool.h>
@@ -28,8 +30,6 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include <sys/mman.h>
-#include <unistd.h>
 
 #include "frontend/c/ccint.h"
 #include "codegen/emit.h"
@@ -233,7 +233,7 @@ struct DeclarationSpecifiers {
     uint32_t sgnloc, longloc,
         baseloc; /* signed/unsigned, the first long, short: for clang's errors */
     Attrs at;
-    uint32_t align; /* _Alignas */
+    uint32_t align; /* alignas */
     uint32_t loc;
     uint32_t tagdecl;  /* struct/union/enum defined or declared here: its tag */
     uint32_t tdef;     /* the typedef name the type came from (sym), 0: none */
@@ -317,15 +317,16 @@ CC_PRIVATE void replay_region_end(cc::Context *c);
 CC_PRIVATE void report_error_limit(cc::Context *c);
 CC_PRIVATE void diag(cc::Context *c, uint32_t loc, const char *what,
                      const char *fmt, va_list ap);
-CC_PRIVATE __attribute__((format(printf, 3, 4))) void
-report_error(cc::Context *c, uint32_t loc, const char *fmt, ...);
-CC_PRIVATE __attribute__((format(printf, 3, 4), noreturn)) void
-report_fatal(cc::Context *c, uint32_t loc, const char *fmt, ...);
-CC_PRIVATE __attribute__((format(printf, 8, 9))) void
-report(cc::Context *c, const char *what, uint32_t loc, const pp::DiagSpan *r,
-       int nr, const pp::DiagFixit *fx, int nfx, const char *fmt, ...);
-CC_PRIVATE __attribute__((format(printf, 3, 4))) void
-report_note(cc::Context *c, uint32_t loc, const char *fmt, ...);
+CC_PRIVATE VFORMAT(3, 4) void report_error(cc::Context *c, uint32_t loc,
+                                           const char *fmt, ...);
+CC_PRIVATE VFORMAT(3, 4) VNORETURN
+    void report_fatal(cc::Context *c, uint32_t loc, const char *fmt, ...);
+CC_PRIVATE VFORMAT(8, 9) void report(cc::Context *c, const char *what,
+                                     uint32_t loc, const pp::DiagSpan *r,
+                                     int nr, const pp::DiagFixit *fx, int nfx,
+                                     const char *fmt, ...);
+CC_PRIVATE VFORMAT(3, 4) void report_note(cc::Context *c, uint32_t loc,
+                                          const char *fmt, ...);
 extern const char *const warning_group_all[];
 CC_PRIVATE bool extension_enabled_slow(cc::Context *c, const char *flag,
                                        const char *const *groups);
@@ -337,9 +338,10 @@ static inline bool extension_is_enabled(cc::Context *c, const char *flag,
         return false;
     return cc::extension_enabled_slow(c, flag, groups);
 }
-CC_PRIVATE __attribute__((format(printf, 5, 6))) void
-report_extension(cc::Context *c, const char *flag, const char *const *groups,
-                 uint32_t loc, const char *fmt, ...);
+CC_PRIVATE VFORMAT(5, 6) void report_extension(cc::Context *c, const char *flag,
+                                               const char *const *groups,
+                                               uint32_t loc, const char *fmt,
+                                               ...);
 extern const char *const warning_group_gnu[];      /* { "gnu", "pedantic" } */
 extern const char *const warning_group_pedantic[]; /* { "pedantic" } */
 /* an cc_report_extension that costs a load and a test while it is off */
@@ -371,50 +373,49 @@ extern const char *const warning_group_pedantic[]; /* { "pedantic" } */
 CC_PRIVATE void report_flag_error(cc::Context *c, const char *flag,
                                   const char *const *groups, uint32_t loc,
                                   const pp::DiagSpan *r, int nr,
-                                  const char *fmt, ...)
-    __attribute__((format(printf, 7, 8)));
-CC_PRIVATE __attribute__((format(printf, 6, 7))) pp::DiagRecord *
-report_warning_begin(cc::Context *c, const char *flag, bool on,
-                     const char *const *groups, uint32_t loc, const char *fmt,
-                     ...);
+                                  const char *fmt, ...) VFORMAT(7, 8);
+CC_PRIVATE VFORMAT(6, 7) pp::DiagRecord *report_warning_begin(
+    cc::Context *c, const char *flag, bool on, const char *const *groups,
+    uint32_t loc, const char *fmt, ...);
 extern const char *const warning_group_conversion[];
 extern const char *const warning_group_self_assign[];
 CC_PRIVATE void report_runtime_defer(cc::Context *c, const char *flag,
                                      const char *const *groups, uint32_t loc,
                                      const pp::DiagSpan *r, int nr,
                                      const char *ms, uint32_t mlen,
-                                     const char *fmt, ...)
-    __attribute__((format(printf, 9, 10)));
+                                     const char *fmt, ...) VFORMAT(9, 10);
 CC_PRIVATE void report_runtime_flush(cc::Context *c);
 CC_PRIVATE void report_runtime(cc::Context *c, pp::DiagRecord *d);
 CC_PRIVATE void unused_value_check(cc::Context *c, uint32_t e, bool comma);
 CC_PRIVATE bool unused_comparison_check(cc::Context *c, uint32_t e);
 CC_PRIVATE void unused_set_only_check(cc::Context *c, uint32_t e);
-CC_PRIVATE __attribute__((format(printf, 10, 11))) bool
-report_warning(cc::Context *c, const char *flag, bool on,
-               const char *const *groups, uint32_t loc, const pp::DiagSpan *r,
-               int nr, const pp::DiagFixit *fx, int nfx, const char *fmt, ...);
+CC_PRIVATE VFORMAT(10,
+                   11) bool report_warning(cc::Context *c, const char *flag,
+                                           bool on, const char *const *groups,
+                                           uint32_t loc, const pp::DiagSpan *r,
+                                           int nr, const pp::DiagFixit *fx,
+                                           int nfx, const char *fmt, ...);
 /* field-uses.c: the VCC_FIELD_USES test aid */
 enum { FuDecl, FuMember, FuDesignator, FuOffsetof };
 CC_PRIVATE void field_uses_begin(cc::Context *c, const char *selection_path);
-CC_PRIVATE __attribute__((noinline, cold)) void field_uses_def(cc::Context *c,
-                                                               uint32_t ti);
-CC_PRIVATE __attribute__((noinline, cold)) void
-field_uses_name_keep(cc::Context *c);
-CC_PRIVATE __attribute__((noinline, cold)) void
-field_uses_decl(cc::Context *c, uint32_t tag, uint32_t idx, uint32_t name,
-                uint32_t loc);
-CC_PRIVATE __attribute__((noinline, cold)) void
-field_uses_member(cc::Context *c, uint32_t n, uint32_t id);
-CC_PRIVATE __attribute__((noinline, cold)) void
-field_uses_path_record(cc::Context *c, int role, uint32_t tag,
-                       const uint32_t *path, int depth);
+CC_PRIVATE VNOINLINE VCOLD void field_uses_def(cc::Context *c, uint32_t ti);
+CC_PRIVATE VNOINLINE VCOLD void field_uses_name_keep(cc::Context *c);
+CC_PRIVATE VNOINLINE VCOLD void field_uses_decl(cc::Context *c, uint32_t tag,
+                                                uint32_t idx, uint32_t name,
+                                                uint32_t loc);
+CC_PRIVATE VNOINLINE VCOLD void field_uses_member(cc::Context *c, uint32_t n,
+                                                  uint32_t id);
+CC_PRIVATE VNOINLINE VCOLD void field_uses_path_record(cc::Context *c, int role,
+                                                       uint32_t tag,
+                                                       const uint32_t *path,
+                                                       int depth);
 CC_PRIVATE void field_uses_finish(cc::Context *c);
 CC_PRIVATE const char *identifier_name(uint32_t id, int *len);
 CC_PRIVATE int identifier_length(uint32_t id);
 CC_PRIVATE const char *identifier_string(uint32_t id);
 /* type.c */
-extern const cc::BasicTypeLayout basic_types[cc::AstTypePointer];
+extern const common::IndexedTable<cc::BasicTypeLayout, cc::AstTypePointer>
+    basic_types;
 static inline bool type_kind_is_integer(int k);
 static inline bool type_kind_is_float(int k);
 CC_PRIVATE bool type_is_integer(cc::Context *c, cc::AstQualifiedType t);
@@ -512,33 +513,29 @@ CC_PRIVATE void layout_record(cc::Context *c, cc::Tag *r, const uint32_t *fa,
 extern uint8_t keyword_class[cc::KwEnd];
 /* identifier id -> the keyword it is in this TU (0: none): C23 spellings map to the
  * GNU ones (bool -> _Bool...), so only -std=c23/gnu23 TUs see them (cc_translation_unit_run sets it) */
-extern _Thread_local const uint16_t *keyword_map;
+extern thread_local const uint16_t *keyword_map;
 extern uint16_t keyword_map_gnu[cc::KwEnd], keyword_map_c23[cc::KwEnd],
     keyword_map_iso[cc::KwEnd];
 CC_PRIVATE void keyword_table_init();
 static inline int token_keyword(const pp::Ptok *t);
-CC_PRIVATE __attribute__((noinline)) void token_fetch_directive(cc::Context *c,
-                                                                pp::Ptok *t);
-CC_PRIVATE __attribute__((noinline)) void token_fetch_lazy(cc::Context *c,
-                                                           pp::Ptok *t);
-static inline __attribute__((always_inline)) void token_fetch(cc::Context *c,
-                                                              pp::Ptok *t);
+CC_PRIVATE VNOINLINE void token_fetch_directive(cc::Context *c, pp::Ptok *t);
+CC_PRIVATE VNOINLINE void token_fetch_lazy(cc::Context *c, pp::Ptok *t);
+static inline VALWAYS_INLINE void token_fetch(cc::Context *c, pp::Ptok *t);
 static inline pp::Ptok *tok(cc::Context *c);
 static inline bool token_is_nullability(const cc::Context *c,
                                         const pp::Ptok *t);
 CC_PRIVATE pp::Ptok *token_peek(cc::Context *c, int k);
-CC_PRIVATE __attribute__((noinline)) void token_next_shift(cc::Context *c);
-static inline __attribute__((always_inline)) void next(cc::Context *c);
+CC_PRIVATE VNOINLINE void token_next_shift(cc::Context *c);
+static inline VALWAYS_INLINE void next(cc::Context *c);
 static inline bool token_is(cc::Context *c, int kind);
 static inline bool token_is_keyword(cc::Context *c, int kw);
-static inline __attribute__((always_inline)) bool token_accept(cc::Context *c,
-                                                               int kind);
+static inline VALWAYS_INLINE bool token_accept(cc::Context *c, int kind);
 CC_PRIVATE const char *token_spelling(const pp::Ptok *t, char *buf, size_t cap);
-CC_PRIVATE __attribute__((noinline, cold, noreturn)) void
-token_expect_fail(cc::Context *c, const char *what);
-CC_PRIVATE __attribute__((noinline, cold, noreturn)) void
+CC_PRIVATE VNOINLINE VCOLD VNORETURN void token_expect_fail(cc::Context *c,
+                                                            const char *what);
+CC_PRIVATE VNOINLINE VCOLD VNORETURN void
 token_expect_left_paren_fail(cc::Context *c, const char *kw);
-CC_PRIVATE __attribute__((noinline, cold, noreturn)) void
+CC_PRIVATE VNOINLINE VCOLD VNORETURN void
 token_expect_here_fail(cc::Context *c, const char *what);
 /* diag.c: parser recovery.  A recovery point in a block, a struct body or at file
    scope: a parse error (fatal, a failed expect) reports, jumps back to the innermost
@@ -559,20 +556,19 @@ struct RecoveryPoint {
 CC_PRIVATE void recovery_save(cc::Context *c, cc::RecoveryPoint *r);
 CC_PRIVATE void recovery_skip_statement(cc::Context *c, bool top);
 CC_PRIVATE void recovery_skip_semicolon(cc::Context *c);
-CC_PRIVATE __attribute__((noreturn)) void recovery_jump(cc::Context *c);
-CC_PRIVATE __attribute__((noinline, cold)) void
+CC_PRIVATE VNORETURN void recovery_jump(cc::Context *c);
+CC_PRIVATE VNOINLINE VCOLD void
 recovery_expect_match_fail(cc::Context *c, int kind, uint32_t open);
 CC_PRIVATE void recovery_skip_close(cc::Context *c, int kind);
-static inline __attribute__((always_inline)) void
-token_expect_match(cc::Context *c, int k, uint32_t open);
+static inline VALWAYS_INLINE void token_expect_match(cc::Context *c, int k,
+                                                     uint32_t open);
 enum { CcRecoveryBlock, CcRecoveryTopLevel, CcRecoveryForHead };
 CC_PRIVATE void recovery_restore(cc::Context *c, cc::RecoveryPoint *r,
                                  int mode);
-#define CC_RECOVERY_ARM(c, r) (cc::recovery_save(c, r), _setjmp((r)->jb))
+#define CC_RECOVERY_ARM(c, r) (cc::recovery_save(c, r), VSETJMP((r)->jb))
 #define CC_RECOVERY_POP(c, r) ((c)->rec = (r)->prev)
-static inline
-    __attribute__((always_inline)) void token_expect(cc::Context *c, int kind,
-                                                     const char *what);
+static inline VALWAYS_INLINE void token_expect(cc::Context *c, int kind,
+                                               const char *what);
 CC_PRIVATE bool token_expect_semicolon(cc::Context *c, const char *after);
 CC_PRIVATE bool token_is_not_expression_start(cc::Context *c,
                                               const pp::Ptok *t);
@@ -627,8 +623,8 @@ CC_PRIVATE uint32_t node_error_new(cc::Context *c, uint32_t loc);
 /* rustc's delay_bug (PLAN-diag D2.1): code that goes quiet because an error was
    reported (an error node, an invalid declaration) says so; a TU that ends
    with no error reports "internal error" instead of compiling wrongly */
-CC_PRIVATE __attribute__((noinline, cold)) void
-report_delayed_bug(cc::Context *c, uint32_t loc, const char *what);
+CC_PRIVATE VNOINLINE VCOLD void report_delayed_bug(cc::Context *c, uint32_t loc,
+                                                   const char *what);
 CC_PRIVATE void report_delayed_bug_check(cc::Context *c);
 CC_PRIVATE uint32_t node_float_new(cc::Context *c, double v,
                                    cc::AstQualifiedType ty, uint32_t loc);
@@ -662,8 +658,9 @@ CC_PRIVATE bool constant_integer(cc::Context *c, uint32_t n, I128 *out);
 /* conversion.c, conversion-warnings.c, array-bounds.c */
 CC_PRIVATE uint32_t cast_insert(cc::Context *c, uint32_t n,
                                 cc::AstQualifiedType to, int kind);
-CC_PRIVATE __attribute__((noinline)) uint32_t conversion_decay_slow(
-    cc::Context *c, uint32_t n, cc::AstQualifiedType t, int k);
+CC_PRIVATE VNOINLINE uint32_t conversion_decay_slow(cc::Context *c, uint32_t n,
+                                                    cc::AstQualifiedType t,
+                                                    int k);
 static inline uint32_t conversion_decay(cc::Context *c, uint32_t n);
 CC_PRIVATE const cc::Field *node_bitfield(cc::Context *c, uint32_t n);
 CC_PRIVATE void conversion_bitfield_constant_check(cc::Context *c,
@@ -692,8 +689,8 @@ CC_PRIVATE bool expression_has_side_effects(cc::Context *c, uint32_t n);
 CC_PRIVATE uint32_t conversion_apply_as(cc::Context *c, uint32_t n,
                                         cc::AstQualifiedType to, int what,
                                         uint32_t loc);
-CC_PRIVATE __attribute__((noinline)) uint32_t
-conversion_apply_slow(cc::Context *c, uint32_t n, cc::AstQualifiedType to);
+CC_PRIVATE VNOINLINE uint32_t conversion_apply_slow(cc::Context *c, uint32_t n,
+                                                    cc::AstQualifiedType to);
 CC_PRIVATE void array_bounds_warn(cc::Context *c, uint32_t n, bool addr);
 static inline uint32_t conversion_apply(cc::Context *c, uint32_t n,
                                         cc::AstQualifiedType to);
@@ -857,13 +854,13 @@ CC_PRIVATE uint32_t builtin_math_call_build(cc::Context *c,
 /* expression.c, call.c */
 CC_PRIVATE uint32_t parenthesized_parse(cc::Context *c, uint32_t loc);
 CC_PRIVATE uint32_t primary_postfix_parse(cc::Context *c, uint32_t begin);
-CC_PRIVATE __attribute__((noinline)) uint32_t
-postfix_operators_parse(cc::Context *c, uint32_t n);
+CC_PRIVATE VNOINLINE uint32_t postfix_operators_parse(cc::Context *c,
+                                                      uint32_t n);
 static inline uint32_t postfix_parse(cc::Context *c, uint32_t n);
-CC_PRIVATE __attribute__((noinline)) uint32_t overload_pick(
-    cc::Context *c, uint32_t head, const cc::IdList *args, uint32_t loc);
-CC_PRIVATE __attribute__((noinline)) uint32_t call(cc::Context *c, uint32_t fn,
-                                                   uint32_t loc);
+CC_PRIVATE VNOINLINE uint32_t overload_pick(cc::Context *c, uint32_t head,
+                                            const cc::IdList *args,
+                                            uint32_t loc);
+CC_PRIVATE VNOINLINE uint32_t call(cc::Context *c, uint32_t fn, uint32_t loc);
 /* expression-parse.c, expression-warnings.c */
 CC_PRIVATE uint32_t vla_bounds_capture(cc::Context *c, cc::AstQualifiedType ty,
                                        uint32_t first, uint32_t value,
@@ -879,12 +876,13 @@ CC_PRIVATE void expression_runtime_warn(cc::Context *c, int op, uint32_t l,
 CC_PRIVATE uint32_t node_without_implicit(cc::Context *c, uint32_t n);
 CC_PRIVATE bool expression_is_same_reference(cc::Context *c, uint32_t a,
                                              uint32_t b, int depth);
-CC_PRIVATE __attribute__((cold, noinline)) void
-expression_self_compare_warn(cc::Context *c, int op, uint32_t l, uint32_t r,
-                             uint32_t loc);
-CC_PRIVATE __attribute__((cold, noinline)) void
+CC_PRIVATE VCOLD VNOINLINE void expression_self_compare_warn(cc::Context *c,
+                                                             int op, uint32_t l,
+                                                             uint32_t r,
+                                                             uint32_t loc);
+CC_PRIVATE VCOLD VNOINLINE void
 expression_null_compare_warn(cc::Context *c, int op, uint32_t x, uint32_t nul);
-CC_PRIVATE __attribute__((cold, noinline)) void
+CC_PRIVATE VCOLD VNOINLINE void
 expression_range_compare_warn(cc::Context *c, uint32_t n, int nk, uint32_t loc);
 CC_PRIVATE void expression_logical_constant_check(cc::Context *c, int op,
                                                   uint32_t l, uint32_t r,
@@ -901,8 +899,7 @@ CC_PRIVATE uint32_t attribute_string_parse(cc::Context *c, uint32_t attr);
 CC_PRIVATE int attribute_mode_kind(cc::Context *c, uint32_t id, bool sgn);
 static inline bool token_at_attribute(cc::Context *c);
 static inline bool token_at_standard_attribute(cc::Context *c);
-CC_PRIVATE __attribute__((noinline)) void
-attribute_list_parse_slow(cc::Context *c, Attrs *a);
+CC_PRIVATE VNOINLINE void attribute_list_parse_slow(cc::Context *c, Attrs *a);
 static inline void attribute_list_parse(cc::Context *c, Attrs *a);
 static inline bool attribute_is_empty(const Attrs *a);
 /* the data model: LP64, but
@@ -980,9 +977,8 @@ CC_PRIVATE cc::AstQualifiedType declarator_apply(cc::Context *c,
                                                  uint32_t first, uint32_t nops);
 CC_PRIVATE cc::AstQualifiedType type_name_parse(cc::Context *c);
 /* record-parse.c */
-extern _Thread_local cc::RecordScratch record_scratch_thread;
-CC_PRIVATE __attribute__((noinline)) void record_body_parse(cc::Context *c,
-                                                            uint32_t ti);
+extern thread_local cc::RecordScratch record_scratch_thread;
+CC_PRIVATE VNOINLINE void record_body_parse(cc::Context *c, uint32_t ti);
 CC_PRIVATE void enum_body_parse(cc::Context *c, uint32_t ti, Attrs *after,
                                 uint32_t loc);
 /* init.c */
@@ -1125,8 +1121,7 @@ static inline int token_keyword(const pp::Ptok *t)
 }
 
 /* inline at every token consumer: a call to pp_token_next and a test; the rest out of line */
-static inline __attribute__((always_inline)) void token_fetch(cc::Context *c,
-                                                              pp::Ptok *t)
+static inline VALWAYS_INLINE void token_fetch(cc::Context *c, pp::Ptok *t)
 {
     if (c->lz_on) [[unlikely]]
         cc::token_fetch_lazy(c, t);
@@ -1149,16 +1144,16 @@ static inline bool token_is_nullability(const cc::Context *c, const pp::Ptok *t)
             t->id == c->id_null[2] || t->id == c->id_null[3]);
 }
 
-_Static_assert(offsetof(pp::Ptok, kind) == offsetof(pp::Ptok, loc) + 4 &&
-                   offsetof(pp::Ptok, flags) == offsetof(pp::Ptok, loc) + 5 &&
-                   offsetof(pp::Ptok, ctr) == offsetof(pp::Ptok, loc) + 6 &&
-                   offsetof(pp::Ptok, loc) % 8 == 0,
-               "next(): ptok's loc..ctr");
-_Static_assert(offsetof(cc::Context, prevflags) ==
-                   offsetof(cc::Context, prevloc) + 5,
-               "next(): cc's prev*");
+static_assert(offsetof(pp::Ptok, kind) == offsetof(pp::Ptok, loc) + 4 &&
+                  offsetof(pp::Ptok, flags) == offsetof(pp::Ptok, loc) + 5 &&
+                  offsetof(pp::Ptok, ctr) == offsetof(pp::Ptok, loc) + 6 &&
+                  offsetof(pp::Ptok, loc) % 8 == 0,
+              "next(): ptok's loc..ctr");
+static_assert(offsetof(cc::Context, prevflags) ==
+                  offsetof(cc::Context, prevloc) + 5,
+              "next(): cc's prev*");
 
-static inline __attribute__((always_inline)) void next(cc::Context *c)
+static inline VALWAYS_INLINE void next(cc::Context *c)
 {
     memcpy(&c->prev8, &c->tk[0].loc, 8);
     if (c->ntk > 1) [[unlikely]]
@@ -1176,8 +1171,7 @@ static inline bool token_is_keyword(cc::Context *c, int kw)
     return cc::token_keyword(&c->tk[0]) == kw;
 }
 
-static inline __attribute__((always_inline)) bool token_accept(cc::Context *c,
-                                                               int kind)
+static inline VALWAYS_INLINE bool token_accept(cc::Context *c, int kind)
 {
     if (c->tk[0].kind != kind)
         return false;
@@ -1185,8 +1179,8 @@ static inline __attribute__((always_inline)) bool token_accept(cc::Context *c,
     return true;
 }
 
-static inline __attribute__((always_inline)) void
-token_expect(cc::Context *c, int kind, const char *what)
+static inline VALWAYS_INLINE void token_expect(cc::Context *c, int kind,
+                                               const char *what)
 {
     if (c->tk[0].kind != kind) [[unlikely]]
         cc::token_expect_fail(c, what);
@@ -1194,8 +1188,7 @@ token_expect(cc::Context *c, int kind, const char *what)
 }
 
 /* an opening '(' whose ')' is cc_token_expect_match'ed: its location */
-static inline __attribute__((always_inline)) uint32_t
-token_expect_left_paren(cc::Context *c)
+static inline VALWAYS_INLINE uint32_t token_expect_left_paren(cc::Context *c)
 {
     uint32_t l = c->tk[0].loc;
 
@@ -1204,8 +1197,8 @@ token_expect_left_paren(cc::Context *c)
 }
 
 /* a ')' clang diagnoses at the token, without the note (the builtins' closers) */
-static inline __attribute__((always_inline)) void
-token_expect_here(cc::Context *c, int kind, const char *what)
+static inline VALWAYS_INLINE void token_expect_here(cc::Context *c, int kind,
+                                                    const char *what)
 {
     if (c->tk[0].kind != kind) [[unlikely]]
         cc::token_expect_here_fail(c, what);
@@ -1213,8 +1206,8 @@ token_expect_here(cc::Context *c, int kind, const char *what)
 }
 
 /* a closing ')' ']' '}' for the opening one at open (clang's "to match this" note) */
-static inline __attribute__((always_inline)) void
-token_expect_match(cc::Context *c, int k, uint32_t open)
+static inline VALWAYS_INLINE void token_expect_match(cc::Context *c, int k,
+                                                     uint32_t open)
 {
     if (c->tk[0].kind != k) [[unlikely]]
         cc::recovery_expect_match_fail(c, k, open);
@@ -1223,8 +1216,8 @@ token_expect_match(cc::Context *c, int k, uint32_t open)
 }
 
 /* the same after the expression e: when e is invalid, the skip is silent (clang) */
-static inline __attribute__((always_inline)) void
-token_expect_close(cc::Context *c, int k, uint32_t open, uint32_t e)
+static inline VALWAYS_INLINE void token_expect_close(cc::Context *c, int k,
+                                                     uint32_t open, uint32_t e)
 {
     if (c->tk[0].kind == k) [[likely]]
         cc::next(c);
@@ -1337,10 +1330,13 @@ static inline uint32_t conversion_apply(cc::Context *c, uint32_t n,
 static inline bool token_starts_postfix(uint8_t kind)
 {
     // NOLINTNEXTLINE(modernize-avoid-c-arrays): a table indexed by its designators
-    static constexpr uint8_t starts[256] = {
-        [lex::LexTokenLeftSquare] = 1, [lex::LexTokenLeftParen] = 1,
-        [lex::LexTokenPeriod] = 1,     [lex::LexTokenArrow] = 1,
-        [lex::LexTokenPlusPlus] = 1,   [lex::LexTokenMinusMinus] = 1};
+    static constexpr auto starts =
+        common::indexed_table<uint8_t, 256>({{lex::LexTokenLeftSquare, 1},
+                                             {lex::LexTokenLeftParen, 1},
+                                             {lex::LexTokenPeriod, 1},
+                                             {lex::LexTokenArrow, 1},
+                                             {lex::LexTokenPlusPlus, 1},
+                                             {lex::LexTokenMinusMinus, 1}});
     return starts[kind];
 }
 

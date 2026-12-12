@@ -1,5 +1,6 @@
 /* Mapping input files and reading archives into the list of pending members. */
 
+#include "port/fd.h"
 #include "common/attributes.h"
 #include "common/literal.h"
 #include "ld-internal.h"
@@ -11,13 +12,13 @@ namespace ld
 
 VPRIV uint8_t *file_map(ld::Context *ctx, const char *path, size_t *size)
 {
-    VAUTOCLOSE int fd = openat(ctx->options.directory_fd, path, O_RDONLY);
+    port::File fd = port::file_open_read_at(ctx->options.directory_fd, path);
     if (fd < 0) {
         ld::error_report(ctx, "cannot open %s: %s", path, strerror(errno));
         return nullptr;
     }
     port::FileMapping m;
-    struct stat st;
+    port::FileStat st;
     if (!port::file_map_fd(fd, &m, &st)) {
         ld::error_report(ctx, "cannot mmap %s", path);
         return nullptr;

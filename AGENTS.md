@@ -369,6 +369,7 @@ bench/vccbuild.py -k -j 6 cplusplus-check   # the C++ front end's files, each al
 bench/vccbuild.py -D VCC_LTO=-flto=thin vcc   # any cache option of src/CMakeLists.txt (VCC_PGO, VCC_HOST_CPU, VCC_WERROR, ...); nothing is read from the environment
 cd src && cmake --preset vcc && cmake --build --preset vcc   # the same by hand: presets vcc, vcc-parts, vcc-asan, vcc-tsan (tree build/cmake/PRESET, same OUT)
 bench/std-headers.py                # no C++ library header outside the allowlist (doc/RESEARCH-std-freestanding.md; <1 s)
+bench/host-portability.py [--check] [-v]   # what keeps the sources buildable by MSVC (doc/PLAN-msvc-host.md): text rules per construct and host name, ENFORCED ones fail --check, the rest are the to-do list; the AST rules are the custom-win-* checks of .clang-tidy; bench/host-syntax.py --compiler msvc|gcc is the compile (<1 s)
 bench/vcc-diff.py ref -j 6          # clang -E references (once, ~1 min)
 bench/vcc-diff.py cmp -j 6 --kernel # preprocessor parity, kernel TUs
 bench/vcc-diff.py cmp -j 6          # ... including host tools (scripts/)

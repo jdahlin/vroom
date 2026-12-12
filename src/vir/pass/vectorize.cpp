@@ -128,7 +128,7 @@ struct Arrays {
         *blocks; /* per block: the blocks while they are put in that order */
     uint32_t *variables; /* -g: the variables a vectorized loop assigns */
 };
-_Thread_local Arrays vectorize_arrays;
+thread_local Arrays vectorize_arrays;
 
 void vectorize_arrays_init()
 {
@@ -136,28 +136,25 @@ void vectorize_arrays_init()
 
     if (a->blocks) /* (the last reservation: a failed one is tried again) */
         return;
-    a->infos = static_cast<Info *>(
-        port::vreserve(static_cast<size_t>(VIR_MAX_INS) * sizeof(Info),
-                       MAP_NORESERVE, "vir: vectorize"));
-    a->touched = static_cast<uint32_t *>(port::vreserve(
-        static_cast<size_t>(VIR_MAX_INS) * 4, MAP_NORESERVE, "vir: vectorize"));
-    a->in_loop = static_cast<uint8_t *>(port::vreserve(
-        static_cast<size_t>(VIR_MAX_BLK), MAP_NORESERVE, "vir: vectorize"));
-    a->candidates = static_cast<uint32_t *>(port::vreserve(
-        static_cast<size_t>(VIR_MAX_BLK) * 4, MAP_NORESERVE, "vir: vectorize"));
-    a->order = static_cast<uint32_t *>(port::vreserve(
-        static_cast<size_t>(VIR_MAX_INS) * 4, MAP_NORESERVE, "vir: vectorize"));
-    a->replacement = static_cast<uint32_t *>(
-        port::vreserve(static_cast<size_t>(MAX_REPLACEMENTS) * 8, MAP_NORESERVE,
-                       "vir: vectorize"));
-    a->block_order = static_cast<uint32_t *>(port::vreserve(
-        static_cast<size_t>(VIR_MAX_BLK) * 4, MAP_NORESERVE, "vir: vectorize"));
-    a->variables = static_cast<uint32_t *>(
-        port::vreserve(static_cast<size_t>(VIR_MAX_DEBUG_VALUE) * 4,
-                       MAP_NORESERVE, "vir: vectorize"));
+    a->infos = static_cast<Info *>(port::vreserve(
+        static_cast<size_t>(VIR_MAX_INS) * sizeof(Info), "vir: vectorize"));
+    a->touched = static_cast<uint32_t *>(
+        port::vreserve(static_cast<size_t>(VIR_MAX_INS) * 4, "vir: vectorize"));
+    a->in_loop = static_cast<uint8_t *>(
+        port::vreserve(static_cast<size_t>(VIR_MAX_BLK), "vir: vectorize"));
+    a->candidates = static_cast<uint32_t *>(
+        port::vreserve(static_cast<size_t>(VIR_MAX_BLK) * 4, "vir: vectorize"));
+    a->order = static_cast<uint32_t *>(
+        port::vreserve(static_cast<size_t>(VIR_MAX_INS) * 4, "vir: vectorize"));
+    a->replacement = static_cast<uint32_t *>(port::vreserve(
+        static_cast<size_t>(MAX_REPLACEMENTS) * 8, "vir: vectorize"));
+    a->block_order = static_cast<uint32_t *>(
+        port::vreserve(static_cast<size_t>(VIR_MAX_BLK) * 4, "vir: vectorize"));
+    a->variables = static_cast<uint32_t *>(port::vreserve(
+        static_cast<size_t>(VIR_MAX_DEBUG_VALUE) * 4, "vir: vectorize"));
     a->blocks = static_cast<vir::Block *>(
         port::vreserve(static_cast<size_t>(VIR_MAX_BLK) * sizeof(vir::Block),
-                       MAP_NORESERVE, "vir: vectorize"));
+                       "vir: vectorize"));
 }
 
 /* an instruction's operands a, b, c and their records */
@@ -361,7 +358,7 @@ Info *info_touch(State *S, uint32_t v)
 /* v's record; a value from outside the loop gets one on first sight */
 Info *info_get(State *S, uint32_t v)
 {
-    static _Thread_local Info bad;
+    static thread_local Info bad;
     const vir::Function *f = S->f;
     Info *x;
 
@@ -3528,7 +3525,7 @@ bool vectorize_run(vir::Function *f, vir::PassContext *ctx)
     if (!vir::cfg_build(f))
         return false;
     vectorize_arrays_init();
-    static _Thread_local State S;
+    static thread_local State S;
     S = State{.f = f,
               .ctx = ctx,
               .infos = vectorize_arrays.infos,

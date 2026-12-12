@@ -341,7 +341,7 @@ VPRIV uint32_t dyn_scan_reloc(ld::Context *ctx, const ld::Object *o,
         case RX866464:
             if (wr)
                 return 1; /* symbolic */
-            __attribute__((fallthrough));
+            [[fallthrough]];
         case RX8664Pc32:
         case RX8664Pc64:
         case RX866432:

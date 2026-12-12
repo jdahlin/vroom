@@ -1,6 +1,7 @@
 /* vcc preprocessor: header cache: recording what a region reads and writes while it runs */
 #include <algorithm>
 #include <array>
+#include "common/attributes.h"
 #include "common/literal.h"
 #include "pp-internal.h"
 
@@ -31,8 +32,8 @@ VPRIV uint64_t *header_cache_stamp_slot(pp::Context *p, uint32_t id)
 }
 
 /* a read of id (entry e) while recording; def: only definedness matters */
-VPRIV __attribute__((noinline)) void
-header_cache_read_record(pp::Context *p, uint32_t id, pp::MacroEntry e, int def)
+VPRIV VNOINLINE void header_cache_read_record(pp::Context *p, uint32_t id,
+                                              pp::MacroEntry e, int def)
 {
     e = e.enabled();
     pp::MacroEntry selected;
@@ -88,9 +89,9 @@ VPRIV uint16_t header_cache_counter_provenance_chain(pp::Context *p, uint16_t a,
 }
 
 /* a read of an identifier with __COUNTER__ digits: at replay its name differs */
-VPRIV __attribute__((noinline)) void
-header_cache_counter_read_record(pp::Context *p, const pp::Ptok *t,
-                                 pp::MacroEntry e)
+VPRIV VNOINLINE void header_cache_counter_read_record(pp::Context *p,
+                                                      const pp::Ptok *t,
+                                                      pp::MacroEntry e)
 {
     const pp::HeaderCacheCounterProvenance *c =
         &p->recording.counter_provenance[t->ctr];
@@ -283,9 +284,9 @@ VPRIV void header_cache_child_attach(pp::Context *p,
         VCC_LITERAL(pp::HeaderCacheRecordedChild, e, x0, n);
     pp::header_cache_child_writes_mark(p, e);
 }
-_Thread_local pp::Ptok *recording_spare_tokens;
-_Thread_local char *recording_spare_spellings;
-_Thread_local pp::RecordingSpareBufferSet recording_spare_buffers;
+thread_local pp::Ptok *recording_spare_tokens;
+thread_local char *recording_spare_spellings;
+thread_local pp::RecordingSpareBufferSet recording_spare_buffers;
 
 /* the region's file was just entered (top of the stack) */
 VPRIV void header_cache_region_begin(pp::Context *p, pp::HeaderCacheKey *k)

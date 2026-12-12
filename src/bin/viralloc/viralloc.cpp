@@ -22,6 +22,7 @@
  * with the number of configurations checked.  Exit 0 when everything checks and
  * the output equals the expected part (when there is one), else 1.
  */
+#include "port/clock.h"
 #include <array>
 #include "common/cmdlib.h"
 #include <stdio.h>
@@ -74,14 +75,6 @@ static size_t viralloc_separator_find(const char *s, size_t n)
 static bool viralloc_registers_parse(const char *s, uint32_t r[4])
 {
     return sscanf(s, "%u,%u,%u,%u", &r[0], &r[1], &r[2], &r[3]) >= 2;
-}
-
-static double viralloc_clock_seconds()
-{
-    timespec t;
-
-    clock_gettime(CLOCK_MONOTONIC, &t);
-    return t.tv_sec + t.tv_nsec * 1e-9;
 }
 
 /* `; RETURNS_TWICE: yes`: the function calls a returns-twice function and the
@@ -480,12 +473,12 @@ int main(int argc, char **argv)
             vir::synth_init(&t, regs[0], regs[1], regs[2], regs[3], x86,
                             err.data(), sizeof(err));
             for (uint32_t k = 0; k < rep; k++) {
-                t0 = viralloc_clock_seconds();
+                t0 = port::clock_seconds();
                 vir::loops_build(&f, &lp);
-                double t1 = viralloc_clock_seconds();
+                double t1 = port::clock_seconds();
 
                 vir::alloc(&f, &lp, &t.registers, &opt, &o);
-                double t2 = viralloc_clock_seconds();
+                double t2 = port::clock_seconds();
 
                 if (t2 - t1 < best)
                     best = t2 - t1;

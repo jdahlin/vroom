@@ -1,4 +1,6 @@
 /* vcc preprocessor: pp_token_next, the pull interface that returns one expanded token */
+#include "common/attributes.h"
+#include "port/sync.h"
 #include "pp-internal.h"
 
 namespace pp
@@ -25,9 +27,9 @@ static void header_cache_environment_read()
 
 VPRIV void header_cache_mode_set(pp::Context *p, int mode)
 {
-    static pthread_once_t once = PTHREAD_ONCE_INIT;
+    static port::Once once = PORT_ONCE_INIT;
 
-    pthread_once(&once, pp::header_cache_environment_read);
+    port::once(&once, pp::header_cache_environment_read);
     p->header_cache_on =
         !pp::header_cache_disabled && !p->options->show_includes &&
         !p->options->dump_defines && !p->options->comments &&
@@ -36,8 +38,7 @@ VPRIV void header_cache_mode_set(pp::Context *p, int mode)
     p->output_mode = mode;
 }
 
-static __attribute__((noinline)) void token_next_slow(pp::Context *p,
-                                                      pp::Ptok *t)
+static VNOINLINE void token_next_slow(pp::Context *p, pp::Ptok *t)
 {
     if (!p->output_mode) [[unlikely]]
         pp::header_cache_mode_set(p, 2);
@@ -49,8 +50,8 @@ static __attribute__((noinline)) void token_next_slow(pp::Context *p,
 }
 
 /* t names a macro (entry e): pp_token_next's expansion path (not recording) */
-static __attribute__((noinline)) void
-token_next_macro(pp::Context *p, pp::Ptok *t, pp::MacroEntry e)
+static VNOINLINE void token_next_macro(pp::Context *p, pp::Ptok *t,
+                                       pp::MacroEntry e)
 {
     pp::token_expanded_next_slow(p, t, e);
     p->tokens_delivered++;

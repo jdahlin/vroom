@@ -1,7 +1,10 @@
 /* vcc preprocessor: builtin macros and the __has_* queries */
+#include "port/cpu.h"
+#include "common/indexed-table.h"
 #include <array>
+#include "common/attributes.h"
+#include "port/fd.h"
 #include "pp-internal.h"
-#include <sys/stat.h>
 #include "frontend/builtin-fold.h"
 #include "ppdata.inc"
 #include "ppdata-cxx-has.inc"
@@ -212,25 +215,25 @@ static int feature_query_answer(pp::Context *p, int b, const char *name,
                                 uint32_t loc)
 {
     // NOLINTNEXTLINE(modernize-avoid-c-arrays): a table indexed by its designators
-    static constexpr const char *const q[] = {
-        [pp::PpBuiltinHasAttribute] = "__has_attribute",
-        [pp::PpBuiltinHasBuiltin] = "__has_builtin",
-        [pp::PpBuiltinHasFeature] = "__has_feature",
-        [pp::PpBuiltinHasExtension] = "__has_extension",
-        [pp::PpBuiltinHasCAttribute] = "__has_c_attribute",
-        [pp::PpBuiltinHasCppAttribute] = "__has_cpp_attribute",
-        [pp::PpBuiltinHasDeclspecAttribute] = "__has_declspec_attribute",
-        [pp::PpBuiltinHasWarning] = "__has_warning",
-        [pp::PpBuiltinHasConstexprBuiltin] = "__has_constexpr_builtin",
-        [pp::PpBuiltinIsTargetArchitecture] = "__is_target_arch",
-        [pp::PpBuiltinIsTargetOs] = "__is_target_os",
-        [pp::PpBuiltinIsTargetVendor] = "__is_target_vendor",
-        [pp::PpBuiltinIsTargetEnvironment] = "__is_target_environment",
-        [pp::PpBuiltinIsTargetVariantOs] = "__is_target_variant_os",
-        [pp::PpBuiltinIsTargetVariantEnvironment] =
-            "__is_target_variant_environment",
-        [pp::PpBuiltinBuildingModule] = "__building_module",
-    };
+    static constexpr auto q =
+        common::indexed_table<const char *, (pp::PpBuiltinBuildingModule) + 1>(
+            {{pp::PpBuiltinHasAttribute, "__has_attribute"},
+             {pp::PpBuiltinHasBuiltin, "__has_builtin"},
+             {pp::PpBuiltinHasFeature, "__has_feature"},
+             {pp::PpBuiltinHasExtension, "__has_extension"},
+             {pp::PpBuiltinHasCAttribute, "__has_c_attribute"},
+             {pp::PpBuiltinHasCppAttribute, "__has_cpp_attribute"},
+             {pp::PpBuiltinHasDeclspecAttribute, "__has_declspec_attribute"},
+             {pp::PpBuiltinHasWarning, "__has_warning"},
+             {pp::PpBuiltinHasConstexprBuiltin, "__has_constexpr_builtin"},
+             {pp::PpBuiltinIsTargetArchitecture, "__is_target_arch"},
+             {pp::PpBuiltinIsTargetOs, "__is_target_os"},
+             {pp::PpBuiltinIsTargetVendor, "__is_target_vendor"},
+             {pp::PpBuiltinIsTargetEnvironment, "__is_target_environment"},
+             {pp::PpBuiltinIsTargetVariantOs, "__is_target_variant_os"},
+             {pp::PpBuiltinIsTargetVariantEnvironment,
+              "__is_target_variant_environment"},
+             {pp::PpBuiltinBuildingModule, "__building_module"}});
 
     size_t lo = 0, hi = std::size(has_tab);
 
@@ -250,8 +253,8 @@ static int feature_query_answer(pp::Context *p, int b, const char *name,
                             p->options->target == pp::PpLinuxAarch64)) {
         /* C++: clang++'s answers for what libc++, json and doctest ask (gen-cxxpredef.py) */
         // NOLINTNEXTLINE(modernize-avoid-c-arrays): a table indexed by its designators
-        static constexpr int col[27] = {[11] = 1, [14] = 2, [17] = 3,
-                                        [20] = 4, [23] = 5, [26] = 6};
+        static constexpr auto col = common::indexed_table<int, 27>(
+            {{11, 1}, {14, 2}, {17, 3}, {20, 4}, {23, 5}, {26, 6}});
         int s = p->options->cxx == 98 ? 0 : col[p->options->cxx % 27],
             t = p->options->target == pp::PpLinuxAarch64;
         size_t cl = 0, ch = std::size(has_tab_cxx);
@@ -340,8 +343,7 @@ static int feature_query_answer(pp::Context *p, int b, const char *name,
 int (*builtin_known)(const char *name);
 
 /* -Wc2y-extensions (-pedantic): __COUNTER__; out of line, pp_builtin_macro_expand() is hot */
-static __attribute__((noinline, cold)) void
-counter_extension_warn(pp::Context *p, uint32_t loc)
+static VNOINLINE VCOLD void counter_extension_warn(pp::Context *p, uint32_t loc)
 {
     static const auto g =
         std::to_array<const char *const>({"pedantic", nullptr});
@@ -444,16 +446,17 @@ VPRIV int builtin_macro_expand(pp::Context *p, const pp::Macro *m, pp::Ptok *t)
 
         PP_HEADER_CACHE_REGION_REJECT(p);
         struct tm tm;
-        struct stat st;
+        port::FileStat st;
 
         /* clang: __TIMESTAMP__ is the current file's mtime */
         if (m->builtin == pp::PpBuiltinTimestamp && !p->options->has_epoch &&
             fc) {
-            if (stat(p->files[fc->file_index].lex_file->path, &st) != 0) {
+            if (port::path_stat(p->files[fc->file_index].lex_file->path, &st) !=
+                0) {
                 pp::token_string_make(p, t, "??? ??? ?? ??:??:?? ????", 24);
                 break;
             }
-            now = st.st_mtime;
+            now = st.st_mtim.tv_sec;
         }
 
         if (p->options->has_epoch) /* reproducible builds: UTC, as clang */
@@ -494,7 +497,7 @@ VPRIV int builtin_macro_expand(pp::Context *p, const pp::Macro *m, pp::Ptok *t)
         if (r.kind != lex::LexTokenRightParen)
             PP_ERROR(p, t->loc, "_Pragma takes a parenthesized string literal");
         {
-            char tmp[s.len + 1];
+            char *tmp = VALLOCA(char, s.len + 1);
 
             sp = pp::token_spell(&s, tmp, &l);
             while (l && *sp != '"') { /* encoding prefix */

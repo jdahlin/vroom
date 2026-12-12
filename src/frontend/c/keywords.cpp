@@ -6,6 +6,7 @@
 #include <array>
 #include <stddef.h>
 
+#include "common/startup.h"
 #include "common/intern.h"
 #include "frontend/c/keywords.h"
 
@@ -20,7 +21,10 @@ static constexpr const char *const vkeyword_names[] = {
     "__VA_OPT__",
 };
 
-__attribute__((constructor)) static void vkeyword_register()
+static void vkeyword_register();
+static common::AtStartup vkeyword_register_startup{vkeyword_register};
+
+static void vkeyword_register()
 {
     common::intern_preset(vkeyword_names, std::size(vkeyword_names));
 }

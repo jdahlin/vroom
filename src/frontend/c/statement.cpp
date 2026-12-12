@@ -1,6 +1,7 @@
 /* vcc front end: statements (asm statements and switch checks included) */
 #include <algorithm>
 #include <array>
+#include "common/attributes.h"
 #include "common/literal.h"
 #include "cc-internal.h"
 #include <ctype.h>
@@ -578,7 +579,7 @@ static bool statement_keyword_typo(cc::Context *c, bool decls)
    undeclared identifier and then each declarator's uses; vcc parses a declaration of an
    invalid type, so the uses say nothing more.  Only where an expression cannot go on
    (a name after a name), or "AST_TYPE *p" with AST_TYPE a standard type (frontend/c/libnames.inc) */
-static __attribute__((cold, noinline)) bool
+static VCOLD VNOINLINE bool
 statement_undeclared_type_declaration(cc::Context *c, cc::IdList *items)
 {
     const pp::Ptok *t = cc::tok(c);
@@ -645,12 +646,12 @@ static void compound_statement_item_parse(cc::Context *c, uint32_t loc,
     if (cc::token_is_keyword(c, cc::KW___attribute__) ||
         cc::token_is_keyword(c, cc::KW___attribute) ||
         cc::token_at_standard_attribute(c)) {
-        Attrs a = {.x86_features.bits[0] = 0};
+        Attrs a = {};
 
         cc::attribute_list_parse(c, &a);
         cc::musttail_attribute_note(c, &a);
         if (cc::token_accept(c, lex::LexTokenSemicolon))
-            return; /* __attribute__((fallthrough)); */
+            return; /* [[fallthrough]]; */
         if (cc::token_is_declaration_start(c, cc::tok(c))) {
             c->pend = a;
             c->has_pend = true;
@@ -791,7 +792,7 @@ static uint32_t labeled_statement_body_parse(cc::Context *c, uint32_t loc)
 
     if (cc::token_is_keyword(c, cc::KW___attribute__) ||
         cc::token_is_keyword(c, cc::KW___attribute)) {
-        Attrs a = {.x86_features.bits[0] = 0};
+        Attrs a = {};
 
         cc::attribute_list_parse(c, &a);
         cc::musttail_attribute_note(c, &a);
@@ -800,8 +801,7 @@ static uint32_t labeled_statement_body_parse(cc::Context *c, uint32_t loc)
                                      0); /* fallthrough; */
         if (!cc::token_is_declaration_start(c, cc::tok(c)))
             return cc::statement_parse(c);
-        c->pend = a, c->has_pend = true,
-        pend = true; /* __attribute__((unused)) int x; */
+        c->pend = a, c->has_pend = true, pend = true; /* VUNUSED int x; */
     }
     if (pend || (cc::token_is_declaration_start(c, cc::tok(c)) &&
                  !(cc::token_is(c, lex::LexTokenIdentifier) &&
@@ -835,7 +835,7 @@ static bool token_at_label(cc::Context *c)
             cc::token_peek(c, 1)->kind == lex::LexTokenColon);
 }
 
-/* Wide switches currently retain case bounds in signed i128 storage.  The
+/* Wide switches currently retain case bounds in signed Int128 storage.  The
  * source signedness must be checked before that storage loses it. */
 static void statement_case_constant(cc::Context *c, I128 *value)
 {
@@ -858,7 +858,7 @@ static uint32_t labeled_statement_head_parse(cc::Context *c)
     case lex::LexTokenIdentifier:
         if (!kw && cc::token_peek(c, 1)->kind == lex::LexTokenColon) {
             uint32_t l = cc::label_reference(c, t->id, loc), n, s;
-            Attrs la = {.x86_features.bits[0] = 0};
+            Attrs la = {};
 
             cc::next(c), cc::next(c);
             cc::attribute_list_parse(c, &la);
@@ -1021,7 +1021,7 @@ CC_PRIVATE uint32_t statement_parse(cc::Context *c)
     case lex::LexTokenLeftSquare:
         if (cc::token_at_standard_attribute(
                 c)) { /* [[fallthrough]]; and friends: no effect on the statement */
-            Attrs a = {.x86_features.bits[0] = 0};
+            Attrs a = {};
 
             cc::attribute_list_parse(c, &a);
             cc::musttail_attribute_note(c, &a);
@@ -1380,7 +1380,7 @@ CC_PRIVATE uint32_t statement_parse(cc::Context *c)
         return cc::asm_statement_parse(c, false);
     case cc::KW___attribute__:
     case cc::KW___attribute: {
-        Attrs a = {.x86_features.bits[0] = 0};
+        Attrs a = {};
 
         cc::attribute_list_parse(c, &a);
         if (cc::token_accept(c, lex::LexTokenSemicolon))

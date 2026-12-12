@@ -13,6 +13,8 @@
  * group never inlined into itself), and the result does not depend on thread order.  The facts must stay conservative: a variable wrongly called
  * unwritten becomes a constant in the generated code.
  */
+#include "port/clock.h"
+#include "port/sync.h"
 #include "common/literal.h"
 #include "codegen-internal.h"
 #include "common/scoped-cleanup.h"
@@ -132,8 +134,8 @@ struct CodegenPrepassState {
 };
 
 /* the direct calls of the function being walked, until codegen_function_walk_ensure publishes them */
-static _Thread_local CodegenCallEdge *codegen_prepass_calls;
-static _Thread_local uint32_t codegen_prepass_call_capacity;
+static thread_local CodegenCallEdge *codegen_prepass_calls;
+static thread_local uint32_t codegen_prepass_call_capacity;
 
 /* a local is read or written here: count it for register allocation (8x per loop level) */
 static void codegen_prepass_local_note(CodegenPrepassState *P, uint32_t s)
@@ -519,8 +521,8 @@ VPRIV void codegen_inline_sizes_init(CodegenUnit *E, cc::Context *c,
         common::out_of_memory();
     E->call_edges = static_cast<CodegenCallEdge *>(edge_space);
     E->call_edge_count = 0;
-    pthread_mutex_init(&E->call_edge_mutex, nullptr);
-    pthread_mutex_init(&E->inline_size_mutex, nullptr);
+    port::mutex_init(&E->call_edge_mutex);
+    port::mutex_init(&E->inline_size_mutex);
 }
 
 VPRIV void codegen_inline_sizes_free(CodegenUnit *E)
@@ -533,8 +535,8 @@ VPRIV void codegen_inline_sizes_free(CodegenUnit *E)
     free(E->inline_search.index), free(E->inline_search.low),
         free(E->inline_search.stack), free(E->inline_search.calls);
     free(E->inline_search.next), free(E->inline_search.on_stack);
-    pthread_mutex_destroy(&E->call_edge_mutex);
-    pthread_mutex_destroy(&E->inline_size_mutex);
+    port::mutex_destroy(&E->call_edge_mutex);
+    port::mutex_destroy(&E->inline_size_mutex);
     E->inline_parameter_reads = nullptr;
     E->call_edge_offsets = E->call_edge_counts = E->recursion_groups = nullptr;
     E->inline_sizes = nullptr;
@@ -706,7 +708,7 @@ VPRIV void codegen_function_walk_ensure(CodegenUnit *E, cc::Context *c,
                                      codegen_inline_search_walks(c, s)};
         double t;
         if (E->stats) {
-            t = codegen_clock_seconds();
+            t = port::clock_seconds();
         } else {
             t = 0;
         }
@@ -745,7 +747,7 @@ VPRIV void codegen_function_walk_ensure(CodegenUnit *E, cc::Context *c,
         }
         if (E->stats)
             E->walk_nanoseconds +=
-                static_cast<uint64_t>((codegen_clock_seconds() - t) * 1e9),
+                static_cast<uint64_t>((port::clock_seconds() - t) * 1e9),
                 E->walk_total++;
         std::atomic_store_explicit(&E->walked[s], 2, std::memory_order_release);
         return;
@@ -958,7 +960,7 @@ static int codegen_prepass_node_walk(CodegenPrepassState *P, uint32_t n)
             break;
         }
         P->indexed = x->a;
-        __attribute__((fallthrough));
+        [[fallthrough]];
     case cc::AstNodeCallInto:
     case cc::AstNodeBinary:
     case cc::AstNodeLogicalAnd:
@@ -1025,7 +1027,7 @@ static int codegen_prepass_node_walk(CodegenPrepassState *P, uint32_t n)
         }
         lab = codegen_prepass_node_walk(P, x->a);
     }
-        __attribute__((fallthrough));
+        [[fallthrough]];
     case cc::AstNodeBuiltin:
         if (x->op == cc::AstNodeBuiltin &&
             (x->aux == cc::CcBuiltinAlloca ||

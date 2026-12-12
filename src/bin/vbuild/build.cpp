@@ -10,6 +10,8 @@
 //
 // The ready edges start in order of their critical path: the longest chain
 // of expected durations (the log's, else 1) from the edge to a target.
+#include "port/clock.h"
+#include "port/fd.h"
 #include "vbuild.h"
 
 #include "scan.h"
@@ -26,14 +28,10 @@
 #include <sstream>
 #include <thread>
 
-#include <fcntl.h>
-#include <pthread.h>
 #include <spawn.h>
 #include <sys/resource.h>
-#include <sys/stat.h>
 #include <sys/wait.h>
 #include <time.h>
-#include <unistd.h>
 
 extern char **environ;
 
@@ -72,15 +70,13 @@ uint64_t hash_command(const std::string &s)
 
 static int64_t now_ms()
 {
-    struct timespec ts;
-    clock_gettime(CLOCK_MONOTONIC, &ts);
-    return int64_t(ts.tv_sec) * 1000 + ts.tv_nsec / 1000000;
+    return static_cast<int64_t>(port::clock_seconds() * 1000);
 }
 
 static int64_t stat_mtime(const std::string &path)
 {
-    struct stat st;
-    if (stat(path.c_str(), &st) != 0)
+    port::FileStat st;
+    if (port::path_stat(path.c_str(), &st) != 0)
         return 0;
     int64_t t = int64_t(st.st_mtim.tv_sec) * 1000000000 + st.st_mtim.tv_nsec;
     if (t == 0)
@@ -95,11 +91,11 @@ static void make_parent_dirs(const std::string &path)
     if (slash == std::string::npos || slash == 0)
         return;
     std::string dir = path.substr(0, slash);
-    struct stat st;
-    if (stat(dir.c_str(), &st) == 0)
+    port::FileStat st;
+    if (port::path_stat(dir.c_str(), &st) == 0)
         return;
     make_parent_dirs(dir);
-    mkdir(dir.c_str(), 0777);
+    port::path_make_directory(dir.c_str(), 0777);
 }
 
 // ---- classification -------------------------------------------------------
@@ -316,8 +312,9 @@ static std::string logical_path(const std::string &path)
                 left = "/";
             for (const std::string &name : parts)
                 left += name + "/";
-            struct stat st;
-            if (stat(left.c_str(), &st) != 0 || !S_ISDIR(st.st_mode))
+            port::FileStat st;
+            if (port::path_stat(left.c_str(), &st) != 0 ||
+                !port::mode_is_directory(st.st_mode))
                 return std::string();
             parts.pop_back();
         } else
@@ -361,8 +358,9 @@ static bool driver_argv(const Edge *e, std::vector<std::string> *argv,
                 *cwd = logical_path(c[1]);
             else
                 *cwd = logical_path(*cwd + "/" + c[1]);
-            struct stat st;
-            if (stat(cwd->c_str(), &st) != 0 || !S_ISDIR(st.st_mode))
+            port::FileStat st;
+            if (port::path_stat(cwd->c_str(), &st) != 0 ||
+                !port::mode_is_directory(st.st_mode))
                 return false;
             continue;
         }
@@ -420,7 +418,7 @@ static bool compile_argv(const Edge *e, std::vector<std::string> *argv,
 bool BuildLog::load(const std::string &dir, std::string *err)
 {
     std::string d = dir + "/.vbuild";
-    if (mkdir(d.c_str(), 0777) != 0 && errno != EEXIST) {
+    if (port::path_make_directory(d.c_str(), 0777) != 0 && errno != EEXIST) {
         *err = "mkdir " + d + ": " + std::strerror(errno);
         return false;
     }
@@ -695,13 +693,14 @@ struct Runner {
         posix_spawn_file_actions_t fa;
         posix_spawn_file_actions_init(&fa);
         if (!console) {
-            if (pipe2(fds, O_CLOEXEC) != 0) {
+            if (pipe2(fds, port::OPEN_CLOEXEC) != 0) {
                 r.output = std::string("pipe: ") + std::strerror(errno) + "\n";
                 return r;
             }
             posix_spawn_file_actions_adddup2(&fa, fds[1], 1);
             posix_spawn_file_actions_adddup2(&fa, fds[1], 2);
-            posix_spawn_file_actions_addopen(&fa, 0, "/dev/null", O_RDONLY, 0);
+            posix_spawn_file_actions_addopen(&fa, 0, "/dev/null",
+                                             port::OPEN_READ, 0);
         }
         // a compiler's command is vbuild's own compiler or linker: no other
         // compiler is ever run
@@ -737,24 +736,24 @@ struct Runner {
                             environ);
         posix_spawn_file_actions_destroy(&fa);
         if (!console)
-            close(fds[1]);
+            port::file_close(fds[1]);
         if (e != 0) {
             r.output = std::string("posix_spawn: ") + std::strerror(e) + "\n";
             if (!console)
-                close(fds[0]);
+                port::file_close(fds[0]);
             return r;
         }
         if (!console) {
             char buf[65536];
             for (;;) {
-                ssize_t n = read(fds[0], buf, sizeof buf);
+                ptrdiff_t n = port::file_read_bytes(fds[0], buf, sizeof buf);
                 if (n < 0 && errno == EINTR)
                     continue;
                 if (n <= 0)
                     break;
                 r.output.append(buf, size_t(n));
             }
-            close(fds[0]);
+            port::file_close(fds[0]);
         }
         int status = 0;
         struct rusage ru;
@@ -1012,7 +1011,7 @@ struct Builder {
         std::string depfile = e->get("depfile");
         if (e->get("deps") == "gcc" && !depfile.empty()) {
             read_depfile(depfile, &entry.deps);
-            unlink(depfile.c_str());
+            port::path_remove(depfile.c_str());
         }
         for (Node *o : e->outputs) {
             o->mtime = -1;

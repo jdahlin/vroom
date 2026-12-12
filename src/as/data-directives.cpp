@@ -8,8 +8,11 @@
  * time, relative to the context's directory (as_include_directory_set) unless the path is absolute.
  * as_data_relocation_type is thread-local state that carries an x86 sym@MOD relocation type from the
  * operand parser to as_value_emit.  Bad operands fail the assembly through as_error_report. */
+#include "port/strings.h"
+#include "common/int128.h"
 #include <array>
 #include <bit>
+#include "port/fd.h"
 #include "as-internal.h"
 #include "port/reserve.h"
 #include <ctype.h>
@@ -22,7 +25,7 @@ namespace as
 
 /* ---------------------------------------------------------------- data */
 
-static _Thread_local uint32_t
+static thread_local uint32_t
     data_relocation_type; /* x86 data with sym@MOD: the relocation type as_value_emit uses */
 
 VPRIV int value_emit(as::Context *a, int size, as::Value *v)
@@ -95,7 +98,7 @@ VPRIV int value_emit_relocation(as::Context *a, int size, as::Value *v,
 VPRIV int directive_octa(as::Context *a, const char *p, const char *e)
 {
     for (p = as::whitespace_skip(p, e); p < e;) {
-        unsigned __int128 x = 0;
+        common::UInt128 x = 0;
         int neg = 0;
         if (*p == '-') {
             neg = 1;
@@ -968,14 +971,14 @@ VPRIV int directive_incbin(as::Context *a, const char *p, const char *e)
         std::array<char, 2048> full;
         snprintf(full.data(), sizeof full, "%s/%s", a->incbin_directory,
                  path.data());
-        fd = open(full.data(), O_RDONLY | O_CLOEXEC);
+        fd = port::file_open_read(full.data());
     } else
-        fd = open(path.data(), O_RDONLY | O_CLOEXEC);
+        fd = port::file_open_read(path.data());
     if (fd < 0)
         return as::error_report(a, "Could not find incbin file '%s'",
                                 path.data());
-    struct stat st;
-    fstat(fd, &st);
+    port::FileStat st;
+    port::file_stat(fd, &st);
     auto sz = static_cast<size_t>(st.st_size);
     if (static_cast<uint64_t>(skip) > sz)
         skip = static_cast<int64_t>(sz);
@@ -990,19 +993,19 @@ VPRIV int directive_incbin(as::Context *a, const char *p, const char *e)
            fail with EFAULT on a new page (port/reserve.h) */
         port::vaddress_touch(dst, len);
         while (got < len) {
-            ssize_t k =
-                pread(fd, dst + got, len - got, skip + static_cast<off_t>(got));
+            ptrdiff_t k = port::file_pread_bytes(
+                fd, dst + got, len - got, skip + static_cast<off_t>(got));
             if (k <= 0)
                 break;
             got += static_cast<size_t>(k);
         }
         if (got < len) {
-            close(fd);
+            port::file_close(fd);
             return as::error_report(a, "Could not read incbin file '%s'",
                                     path.data());
         }
     }
-    close(fd);
+    port::file_close(fd);
     return 0;
 }
 

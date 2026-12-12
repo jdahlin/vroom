@@ -362,6 +362,26 @@ AnalysisResult SemanticAnalysis::member_access(TokenIndex at, EntityIndex e,
         /* [over.over]/1 (named_entity); with more than one function the
            cv-qualifiers are the implicit object parameter's, of
            overload resolution ([over.match.funcs]/4) */
+        /* [expr.ref]/6.3.2 for each function of the set: a set of
+           non-static member functions only (no templates), named but not
+           called, can never be used ([over.over] forms no pointer from
+           E1.E2) */
+        if (next_overload && at != overloaded_callee && x.nonstatic_member &&
+            !x.details().member_templates) {
+            bool all_nonstatic = true;
+            for (EntityIndex overload : overloads_of(next_overload))
+                if (entity_table[overload].kind != Entity::Kind::Function ||
+                    !entity_table[overload].nonstatic_member ||
+                    entity_table[overload].explicit_object)
+                    all_nonstatic = false;
+            if (all_nonstatic)
+                return ill_formed_at_token(
+                    at,
+                    "an expression designating a non-static member function "
+                    "can be used only as the left-hand operand of a member "
+                    "function call",
+                    "expr.ref");
+        }
         if (next_overload && at != overloaded_callee)
             return not_supported_because(
                 current_declaration, "over.over",
@@ -370,7 +390,7 @@ AnalysisResult SemanticAnalysis::member_access(TokenIndex at, EntityIndex e,
             /* [dcl.fct.def.delete]/2 */
             VTRY(r, deleted_use(at, e));
         }
-        if (m.type.cv().without(x.member_cv) && !next_overload &&
+        if (m.type.cv().without(x.member_cv | cv_unaligned) && !next_overload &&
             !explicit_object)
             return ill_formed_at_token(at,
                                        "a member function can be called on "
@@ -594,10 +614,28 @@ AnalysisResult SemanticAnalysis::implicit_member_access(TokenIndex at,
             function_state.active && !unevaluated && cls &&
             !entity_table[cls].details().lambda &&
             entity_table[e].kind == Entity::Kind::Variable &&
-            entity_table[e].nonstatic_member && derived_from(cls, member_of))
+            entity_table[e].nonstatic_member &&
+            ((cls == member_of && !instantiation_depth) ||
+             derived_from(cls, member_of)))
             return ill_formed_at_token(
                 at, "invalid use of a member in a static member function",
                 "expr.prim.id");
+        /* [class.mfct.non-static]/3 (its implied this is a nested
+           class's): a non-static member function of an enclosing class
+           called in a member function of the nested one, its only
+           function of that name */
+        if (function_state.this_entity && !of_current && !unevaluated &&
+            entity_table[e].kind == Entity::Kind::Function &&
+            entity_table[e].nonstatic_member &&
+            !entity_table[e].details().next_overload && cls &&
+            !entity_table[cls].details().lambda &&
+            lexically_enclosed_in(cls, member_of) &&
+            !derived_from(cls, member_of))
+            return ill_formed_at_token(
+                at,
+                "a non-static member function of an enclosing class called "
+                "without an object of it",
+                "class.mfct.non-static");
         /* [expr.prim.id]/2 allows an unevaluated operand since C++11 (and a
            default member initializer has a this); before it a non-static
            data member's name is only for a member function's body, a
@@ -611,6 +649,21 @@ AnalysisResult SemanticAnalysis::implicit_member_access(TokenIndex at,
             entity_table[e].nonstatic_member)
             return ill_formed_at_token(
                 at, "invalid use of a non-static data member", "expr.prim.id");
+        /* [expr.prim.id]/2: only a non-static data member may be named in
+           an unevaluated operand without an object; a non-static member
+           function's name outside every function, with no this (sizeof(f)
+           in a nested class's member declaration), is ill-formed (not
+           followed in an instantiation, whose substitution decides) */
+        if (!function_state.this_entity && !in_declarator_with_this() &&
+            !function_state.active && !instantiation_depth && !substituting &&
+            entity_table[e].kind == Entity::Kind::Function &&
+            entity_table[e].nonstatic_member &&
+            !entity_table[e].details().next_overload)
+            return ill_formed_at_token(
+                at,
+                "a non-static member function can be named only as part of "
+                "a class member access or to form a pointer to member",
+                "expr.prim.id");
         /* in a static member function, or a member function unevaluated */
         return not_supported_because(
             current_declaration, "expr.prim.id",
@@ -638,6 +691,23 @@ AnalysisResult SemanticAnalysis::implicit_member_access(TokenIndex at,
             ScopedValue<bool> to_naming(implicit_member_object, true);
             VTRY_SET(r, to_base(at, naming, object, false, true));
         }
+    }
+    /* [class.member.lookup]/6: a non-static data member found in several
+       base class subobjects of its class is an ambiguous lookup, "the
+       program is ill-formed" (a member function is chosen by overload
+       resolution first, and may be static) */
+    if (!naming && entity_table[e].kind == Entity::Kind::Variable &&
+        entity_table[e].nonstatic_member &&
+        type_table[object.type.unqualified()].entity != member_of) {
+        bool several = false;
+        (void)base_step(type_table[object.type.unqualified()].entity, member_of,
+                        several);
+        if (several)
+            return ill_formed_at_token(
+                at,
+                "a non-static member found in several base class subobjects "
+                "of the same type is an ambiguous name lookup",
+                "class.member.lookup");
     }
     ScopedValue<bool> through_this(implicit_member_object, true);
     VTRY_SET(r, member_access(at, e, object, written_class));
@@ -864,6 +934,17 @@ AnalysisResult SemanticAnalysis::member_reference(SyntaxRef n,
                                              "is no enumerator");
             return member_access(member.first_token(), found.entity, m);
         }
+        /* [expr.ref]/4 (E2 names a member of E1's class or of one of
+           its bases): E1.::m or E1.N::m, N a namespace, names none */
+        if (!qscope.dependent &&
+            entity_table[c].kind == Entity::Kind::ClassType &&
+            (qscope.global ||
+             (qscope.entity && entity_table[qscope.entity].kind ==
+                                   Entity::Kind::NamespaceEntity)))
+            return ill_formed(n,
+                              "a qualified member name of a namespace names "
+                              "no member of the object's class",
+                              "expr.ref");
         require_complete(qscope.entity);
         if (qscope.global || qscope.dependent || !qscope.entity ||
             entity_table[qscope.entity].kind != Entity::Kind::ClassType ||
@@ -875,6 +956,17 @@ AnalysisResult SemanticAnalysis::member_reference(SyntaxRef n,
     }
     uint32_t made_by = entity_table[c].instantiation.number();
     if (entity_table[c].kind != Entity::Kind::ClassType) {
+        /* ([temp.inst]/1: a specialization whose implicit instantiation
+           this declaration found ill-formed, reported there) */
+        if (made_by &&
+            instantiations[InstantiationRef::from_number(made_by)]
+                .class_ill_formed &&
+            instantiations[InstantiationRef::from_number(made_by)].failed_in ==
+                current_declaration)
+            return ill_formed(n,
+                              "member access on a class specialization whose "
+                              "instantiation is ill-formed",
+                              "temp.inst");
         /* a class whose definition was not analysed */
         if (made_by &&
             instantiations[InstantiationRef::from_number(made_by)].has_failure)
@@ -928,6 +1020,29 @@ AnalysisResult SemanticAnalysis::member_reference(SyntaxRef n,
         bool ambiguous = false, unknown = false;
         EntityIndex f = conversion_function_for(m, conversion_target, true,
                                                 ambiguous, unknown);
+        /* [class.conv.fct], [class.member.lookup]: the name is a
+           conversion function of exactly that type, of the class or a
+           base; with no template among them, none of that type is no
+           member (clang: "no member named 'operator long'") */
+        OwnedArray<EntityIndex> visible, visible_templates;
+        bool named =
+            !visible_conversion_functions(c, visible, visible_templates) ||
+            !visible_templates.empty();
+        for (EntityIndex v : visible)
+            if (type_table[entity_table[v].type.unqualified()].operand ==
+                conversion_target)
+                named = true;
+        /* ([impl.clang] a class kept with an ill-formed member function may
+           lack that member, which clang keeps) */
+        for (EntityIndex kept : classes_kept_ill_formed)
+            if (kept == c || derived_from(c, kept))
+                named = true;
+        if (!named)
+            return ill_formed(n,
+                              "a conversion-function-id names a member: "
+                              "the class has no conversion function to "
+                              "that type",
+                              "class.conv.fct");
         if (unknown || ambiguous || !f ||
             type_table[entity_table[f].type.unqualified()].operand !=
                 conversion_target)
@@ -1008,8 +1123,7 @@ AnalysisResult SemanticAnalysis::member_reference(SyntaxRef n,
         /* [ext:microsoft_declspec] a property, whose use has no rules */
         if (e && entity_table[e].kind == Entity::Kind::None &&
             entity_table[e].details().held_because[0])
-            return not_supported_because(n, "ext.gnu",
-                                         "a use of a __declspec property");
+            return property_use(n, e, m);
         return ill_formed(n, "no member of this name in the class", "expr.ref");
     }
     if (e && member_template_id(n).is(SyntaxKind::SimpleTemplateId,
@@ -1075,9 +1189,7 @@ AnalysisResult SemanticAnalysis::ext_vector_component(SyntaxRef n,
             index = d - 'A' + 10;
     }
     if (index < 0)
-        return not_supported_because(
-            n, "ext.clang",
-            "an ext_vector_type access of several or unknown elements");
+        return ext_vector_components(n, name, text, length, m);
     const struct Type vector = type_table[m.type.unqualified()];
     if (static_cast<uint64_t>(index) >= vector.bound)
         return ill_formed_at_token(name,
@@ -1110,6 +1222,158 @@ AnalysisResult SemanticAnalysis::ext_vector_component(SyntaxRef n,
     return AnalysisResult::WellFormed;
 }
 
+/* [ext:clang_ext_vector_type] the index of lane name c of a swizzle in
+   the set xyzw or rgba (set 0 or 1), or -1 */
+static int64_t swizzle_lane(char c, int set)
+{
+    const char *names = "xyzw";
+    if (set)
+        names = "rgba";
+    for (int64_t k = 0; k < 4; k++)
+        if (c == names[k])
+            return k;
+    return -1;
+}
+
+/* whether op modifies its operand (=, a compound assignment, ++, --):
+   a swizzle followed by it is assigned */
+static bool modifying_operator(PreprocessingOpOrPunc op)
+{
+    switch (op) {
+    case PreprocessingOpOrPunc::Equal:
+    case PreprocessingOpOrPunc::PlusEqual:
+    case PreprocessingOpOrPunc::MinusEqual:
+    case PreprocessingOpOrPunc::StarEqual:
+    case PreprocessingOpOrPunc::SlashEqual:
+    case PreprocessingOpOrPunc::PercentEqual:
+    case PreprocessingOpOrPunc::LessLessEqual:
+    case PreprocessingOpOrPunc::GreaterGreaterEqual:
+    case PreprocessingOpOrPunc::AmpersandEqual:
+    case PreprocessingOpOrPunc::CaretEqual:
+    case PreprocessingOpOrPunc::BarEqual:
+    case PreprocessingOpOrPunc::PlusPlus:
+    case PreprocessingOpOrPunc::MinusMinus:
+        return true;
+    default:
+        return false;
+    }
+}
+
+/* whether the length bytes at text spell word */
+static bool spelled(const char *text, size_t length, const char *word)
+{
+    return strlen(word) == length && !memcmp(text, word, length);
+}
+
+/* ... v.xy, v.s01, v.hi: a vector of the elements named, in order (all
+   from one set: x y z w, r g b a, or s/S and hexadecimal indices; hi,
+   lo, even and odd the halves), the vector shuffled with itself as
+   __builtin_shufflevector(v, v, ...) does.  As the left operand of an
+   assignment it designates the elements themselves: not yet */
+AnalysisResult SemanticAnalysis::ext_vector_components(SyntaxRef n,
+                                                       TokenIndex name,
+                                                       const char *text,
+                                                       size_t length,
+                                                       ExpressionMeaning &m)
+{
+    const struct Type vector = type_table[m.type.unqualified()];
+    OwnedArray<int64_t> lanes;
+    bool known = length > 1;
+    bool hi = spelled(text, length, "hi"), lo = spelled(text, length, "lo"),
+         even = spelled(text, length, "even"),
+         odd = spelled(text, length, "odd");
+    if (known && (text[0] == 's' || text[0] == 'S')) {
+        for (size_t k = 1; k < length; k++) {
+            char d = text[k];
+            int64_t v = -1;
+            if (d >= '0' && d <= '9')
+                v = d - '0';
+            else if (d >= 'a' && d <= 'f')
+                v = d - 'a' + 10;
+            else if (d >= 'A' && d <= 'F')
+                v = d - 'A' + 10;
+            known = known && v >= 0;
+            lanes.append(v);
+        }
+    } else if (known && (hi || lo || even || odd)) {
+        /* (of an even number of elements: halves of others are padded) */
+        known = vector.bound % 2 == 0;
+        for (uint64_t k = 0; known && k < vector.bound / 2; k++) {
+            uint64_t v = k;
+            if (hi)
+                v = k + vector.bound / 2;
+            else if (even)
+                v = 2 * k;
+            else if (odd)
+                v = 2 * k + 1;
+            lanes.append(static_cast<int64_t>(v));
+        }
+    } else if (known) {
+        int set = 0;
+        if (swizzle_lane(text[0], 0) < 0)
+            set = 1;
+        for (size_t k = 0; k < length; k++) {
+            int64_t v = swizzle_lane(text[k], set);
+            known = known && v >= 0;
+            lanes.append(v);
+        }
+    }
+    /* (before an assignment, or after ++, -- or &: its elements
+       designated) */
+    TokenIndex after = n.end_token(), before = n.first_token();
+    bool assigned = !tokens.at_end(after) &&
+                    tokens[after].kind == TokenKind::OperatorOrPunctuator &&
+                    modifying_operator(preprocessing_op_or_punc_primary(
+                        tokens[after].op_or_punc));
+    if (before.index() > 0 &&
+        tokens[before - 1].kind == TokenKind::OperatorOrPunctuator) {
+        PreprocessingOpOrPunc prior =
+            preprocessing_op_or_punc_primary(tokens[before - 1].op_or_punc);
+        assigned = assigned || prior == PreprocessingOpOrPunc::PlusPlus ||
+                   prior == PreprocessingOpOrPunc::MinusMinus ||
+                   prior == PreprocessingOpOrPunc::Ampersand;
+    }
+    if (!known || assigned || lanes.size() < 2)
+        return not_supported_because(
+            n, "ext.clang",
+            "an ext_vector_type access of several or unknown elements");
+    for (int64_t v : lanes)
+        if (static_cast<uint64_t>(v) >= vector.bound)
+            return ill_formed_at_token(name,
+                                       "a vector component access beyond the "
+                                       "vector's elements",
+                                       "ext.clang");
+    uint64_t count = lanes.size();
+    if (std::popcount(count) > 1 || count * size_of_type(vector.operand) > 64)
+        return not_supported_because(
+            n, "ext.clang",
+            "an ext_vector_type access of a non-power-of-two number of "
+            "elements");
+    VTRY(r, operand_value(n, m));
+    OwnedArray<SemanticIndex> indices;
+    for (int64_t v : lanes) {
+        ExpressionMeaning i;
+        i.type = QualifiedType::make(
+            type_table.fundamental(FundamentalType::Int), cv_none);
+        i.category = ValueCategory::Prvalue;
+        i.evaluation = Constness::Constant;
+        i.value = static_cast<uint64_t>(v);
+        i.node = expression_node(SemanticNode::Kind::Constant, i, name);
+        indices.append(i.node);
+    }
+    SemanticIndex whole = m.node;
+    m = ExpressionMeaning();
+    m.type = QualifiedType::make(
+        type_table.vector_like(vector.kind, vector.operand, count), cv_none);
+    m.category = ValueCategory::Prvalue;
+    m.evaluation = Constness::NotConstant;
+    m.beyond_integral_constant = true;
+    m.node = expression_node(SemanticNode::Kind::VectorShuffle, m,
+                             n.first_token(), whole, whole);
+    semantics.set_list(m.node, {indices.data(), indices.size()});
+    return AnalysisResult::WellFormed;
+}
+
 /* [ext:gnu_vector_size] whether m is a lane of a vector (v[i], v.x) */
 bool SemanticAnalysis::vector_element(const ExpressionMeaning &m) const
 {
@@ -1118,6 +1382,179 @@ bool SemanticAnalysis::vector_element(const ExpressionMeaning &m) const
     SemanticIndex base =
         semantics[m.node].as<SemanticNode::Kind::Subscript>().base();
     return is_vector_kind(type_table[semantics[base].type.unqualified()].kind);
+}
+
+/*
+ * [ext:microsoft_declspec] a property named by a class member access: a
+ * use reads it through its get= function, an assignment to it writes it
+ * through its put= function ([impl.clang] clang's pseudo-object).  A read
+ * is the call of its get= function on the object (m, then the call), an
+ * assignment to it the call of its put= function with the right operand
+ * (the whole assignment's meaning: assignment()); a compound assignment,
+ * increment or decrement is not analysed.  A
+ * use that has no accessor to call, or whose accessor the class does not
+ * declare, and its address are ill-formed.
+ */
+/* [ext:microsoft_declspec] a property's get= or put= function named,
+   one non-template function of its class (none otherwise) */
+EntityIndex SemanticAnalysis::property_accessor(EntityIndex c, uint32_t name)
+{
+    if (!name)
+        return {};
+    EntityIndex f = lookup_qualified(c, name, LookupFilter::Any).entity;
+    if (!f || entity_table[f].kind != Entity::Kind::Function ||
+        entity_table[f].details().next_overload ||
+        entity_table[f].template_record)
+        return {};
+    return f;
+}
+
+AnalysisResult SemanticAnalysis::property_use(SyntaxElement name,
+                                              EntityIndex property,
+                                              ExpressionMeaning &m)
+{
+    /* (a name alone is reported at its declaration, as other tokens) */
+    SyntaxRef n = current_declaration;
+    TokenIndex first = name.token();
+    TokenIndex end = first + 1;
+    if (name.is_node()) {
+        n = name;
+        first = n.first_token();
+        end = n.end_token();
+    }
+    MsPropertyAccessors accessors;
+    for (const MsPropertyAccessors &a : ms_properties)
+        if (a.property == property)
+            accessors = a;
+    EntityIndex c = entity_table[property].enclosing;
+    /* (the token after it: there is one, the end of the file's) */
+    bool written = is_operator(tokens[end], PreprocessingOpOrPunc::Equal);
+    uint32_t accessor = accessors.get;
+    if (written)
+        accessor = accessors.put;
+    if (accessors.property && !accessor && written)
+        return ill_formed(n, "no setter (put=) is defined for the property",
+                          "ext.gnu");
+    if (accessors.property && !accessor)
+        return ill_formed(n, "no getter (get=) is defined for the property",
+                          "ext.gnu");
+    if (accessors.property && entity_table[c].defined &&
+        !lookup_qualified(c, accessor, LookupFilter::Any).entity &&
+        !lookup_qualified(c, accessor, LookupFilter::Any).unknown)
+        return ill_formed(n,
+                          "the property's accessor is no member of its "
+                          "class",
+                          "ext.gnu");
+    /* a read: no assignment, increment or decrement of it */
+    using Op = PreprocessingOpOrPunc;
+    static constexpr auto modifying = std::to_array<Op>(
+        {Op::PlusEqual, Op::MinusEqual, Op::StarEqual, Op::SlashEqual,
+         Op::PercentEqual, Op::AmpersandEqual, Op::BarEqual, Op::CaretEqual,
+         Op::LessLessEqual, Op::GreaterGreaterEqual, Op::PlusPlus,
+         Op::MinusMinus});
+    bool read = !written && entity_table[c].defined;
+    for (Op op : modifying)
+        if (is_operator(tokens[end], op) ||
+            (first.index() > 0 &&
+             (op == Op::PlusPlus || op == Op::MinusMinus) &&
+             is_operator(tokens[first - 1], op)))
+            read = false;
+    /* [impl.clang] the operand of the assignment or increment analysed
+       now: the call of the put= function with the value, the right
+       operand of '=' (of its type), else get()'s value with the right
+       operand or 1; the result is the put= call's, a postfix
+       increment's the old value */
+    PropertyWrite w = property_write;
+    bool operand = w.expression && entity_table[c].defined &&
+                   SyntaxChild(w.operand).bits == SyntaxChild(name).bits;
+    /* (a compound assignment, increment or decrement calls both) */
+    if (w.expression && accessors.property && w.op != Op::Equal &&
+        SyntaxChild(w.operand).bits == SyntaxChild(name).bits) {
+        if (!accessors.put)
+            return ill_formed(n, "no setter (put=) is defined for the property",
+                              "ext.gnu");
+        if (!accessors.get)
+            return ill_formed(n, "no getter (get=) is defined for the property",
+                              "ext.gnu");
+    }
+    EntityIndex setter, getter;
+    if (operand) {
+        setter = property_accessor(c, accessors.put);
+        getter = property_accessor(c, accessors.get);
+    }
+    if (operand && setter && w.op == Op::Equal) {
+        property_write = PropertyWrite();
+        property_put_left = name;
+        ExpressionMeaning object = m;
+        OwnedArray<SyntaxElement> arguments;
+        arguments.append(w.right);
+        OwnedArray<ExpressionMeaning> early;
+        return bound_member_call(w.expression, setter, object, arguments, early,
+                                 m);
+    }
+    /* (the others name the object twice: one that is a name or this) */
+    bool simple_object = name.is_token() || name.is(SyntaxKind::QualifiedId);
+    if (!simple_object) {
+        SyntaxElement object = first_element(n.elements());
+        simple_object =
+            object.is_token() && (object.is_identifier() ||
+                                  object.keyword() == StandardKeyword::This);
+    }
+    /* (the old value is kept by nothing here: a postfix increment whose
+       value an expression statement discards alone) */
+    bool kept = true;
+    if (w.expression && w.postfix) {
+        TokenIndex before = w.expression.first_token();
+        kept = before.index() > 0 &&
+               is_operator(tokens[w.expression.end_token()], Op::Semicolon) &&
+               (is_operator(tokens[before - 1], Op::Semicolon) ||
+                is_operator(tokens[before - 1], Op::LeftBrace) ||
+                is_operator(tokens[before - 1], Op::RightBrace));
+    }
+    if (operand && setter && getter && w.op != Op::Equal && simple_object &&
+        kept) {
+        property_write = PropertyWrite();
+        ExpressionMeaning object = m;
+        OwnedArray<SyntaxElement> none;
+        OwnedArray<ExpressionMeaning> none_early;
+        ExpressionMeaning got;
+        VTRY(g, bound_member_call(n, getter, object, none, none_early, got));
+        ExpressionMeaning right;
+        SyntaxElement at = w.right;
+        Op op = Op::Plus;
+        if (w.op == Op::MinusMinus)
+            op = Op::Minus;
+        if (w.op == Op::PlusPlus || w.op == Op::MinusMinus) {
+            right = integer_constant(FundamentalType::Int, 1, first);
+            at = name;
+        } else {
+            op = compound_assignment_operator(w.op);
+            VTRY(rr, expression(w.right, right));
+        }
+        ExpressionMeaning value;
+        VTRY(b, binary_of(w.expression, first, op, SyntaxElement(), got,
+                          w.right, right, value));
+        OwnedArray<SyntaxElement> arguments;
+        arguments.append(at);
+        OwnedArray<ExpressionMeaning> early;
+        early.append(value);
+        property_put_left = name;
+        if (w.postfix)
+            property_put_whole = w.expression;
+        return bound_member_call(w.expression, setter, object, arguments, early,
+                                 m);
+    }
+    if (read) {
+        getter = property_accessor(c, accessor);
+        if (getter) {
+            ExpressionMeaning object = m;
+            OwnedArray<SyntaxElement> arguments;
+            OwnedArray<ExpressionMeaning> early;
+            return bound_member_call(n, getter, object, arguments, early, m);
+        }
+    }
+    return not_supported_because(n, "ext.gnu",
+                                 "a use of a __declspec property");
 }
 
 } // namespace cplusplus

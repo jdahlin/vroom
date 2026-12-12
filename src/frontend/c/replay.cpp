@@ -30,8 +30,9 @@
  * VCC_DR_MAX_MB caps the entries' memory (default 512).
  */
 #include <array>
+#include "common/attributes.h"
 #include "common/literal.h"
-#include <pthread.h>
+#include "port/sync.h"
 #include <atomic>
 #include <stddef.h>
 
@@ -48,8 +49,8 @@
     do {                                                                       \
         if ((x).n + (k) > (x).cap) {                                           \
             (x).cap = ((x).n + (k)) * 2 + 32;                                  \
-            (x).v = (__typeof__((x).v))realloc((x).v, (size_t)(x).cap *        \
-                                                          sizeof(*(x).v));     \
+            (x).v = (decltype((x).v))realloc((x).v, (size_t)(x).cap *          \
+                                                        sizeof(*(x).v));       \
         }                                                                      \
     } while (0)
 /* VGROW for a size_t count: the test in size_t, so a count near 4 GiB
@@ -58,8 +59,8 @@
     do {                                                                       \
         if ((x).n + (size_t)(k) > (x).cap) {                                   \
             (x).cap = (uint32_t)(((x).n + (size_t)(k)) * 2 + 32);              \
-            (x).v = (__typeof__((x).v))realloc((x).v, (size_t)(x).cap *        \
-                                                          sizeof(*(x).v));     \
+            (x).v = (decltype((x).v))realloc((x).v, (size_t)(x).cap *          \
+                                                        sizeof(*(x).v));       \
         }                                                                      \
     } while (0)
 #define VPUSH(x, val)                                                          \
@@ -878,7 +879,7 @@ static inline char *replay_content_bytes(Tcont *p)
 
 constexpr auto TC_NB = 65536;
 static std::array<std::atomic<Tcont *>, TC_NB> tc_tab;
-static pthread_mutex_t tc_mu = PTHREAD_MUTEX_INITIALIZER;
+static port::Mutex tc_mu = PORT_MUTEX_INIT;
 static std::atomic<uint64_t> tc_bytes, tc_n;
 
 static const void *tc_intern(const char *b, uint32_t n)
@@ -894,7 +895,7 @@ static const void *tc_intern(const char *b, uint32_t n)
          x; x = x->next)
         if (x->h == h && x->n == n && !memcmp(replay_content_bytes(x), b, n))
             return x;
-    pthread_mutex_lock(&tc_mu);
+    port::mutex_lock(&tc_mu);
     for (x = std::atomic_load_explicit(&tc_tab[j], std::memory_order_acquire);
          x; x = x->next)
         if (x->h == h && x->n == n && !memcmp(replay_content_bytes(x), b, n))
@@ -909,7 +910,7 @@ static const void *tc_intern(const char *b, uint32_t n)
         ADD(tc_bytes, sizeof(*x) + n);
         ADD(tc_n, 1);
     }
-    pthread_mutex_unlock(&tc_mu);
+    port::mutex_unlock(&tc_mu);
     return x;
 }
 
@@ -1272,8 +1273,8 @@ static bool dr_pays(uint64_t tok, uint64_t lzt, uint64_t nw, uint64_t own);
 static uint64_t w_count(const struct Drrec *r);
 
 /* a name lookup (ns 0: ordinary, 1: tag) gave s */
-CC_PRIVATE __attribute__((noinline)) void
-replay_symbol_read(cc::Context *c, int ns, uint32_t id, uint32_t s)
+CC_PRIVATE VNOINLINE void replay_symbol_read(cc::Context *c, int ns,
+                                             uint32_t id, uint32_t s)
 {
     Drrec *r = c->dr;
 
@@ -1344,8 +1345,8 @@ static void rt_insert(Drrec *r, cc::Context *c, uint32_t idx)
  * the region interns: its type log.  The TU's tables stay complete.  cc_type_pointer's
  * cache ignores pointer types from before the region (ptr_lo).
  */
-CC_PRIVATE __attribute__((noinline)) uint32_t
-replay_type_intern(cc::Context *c, const cc::Ctype *t)
+CC_PRIVATE VNOINLINE uint32_t replay_type_intern(cc::Context *c,
+                                                 const cc::Ctype *t)
 {
     Drrec *r = c->dr;
     uint32_t i;
@@ -1401,7 +1402,7 @@ static void rf_insert(Drrec *r, cc::Context *c, uint32_t idx)
     }
 }
 
-CC_PRIVATE __attribute__((noinline)) cc::AstQualifiedType
+CC_PRIVATE VNOINLINE cc::AstQualifiedType
 replay_type_function(cc::Context *c, cc::AstQualifiedType ret,
                      const cc::AstQualifiedType *par, uint32_t n, int flags)
 {
@@ -1430,14 +1431,12 @@ replay_type_function(cc::Context *c, cc::AstQualifiedType ret,
     return q;
 }
 
-CC_PRIVATE __attribute__((noinline)) void replay_type_new_log(cc::Context *c,
-                                                              uint32_t idx)
+CC_PRIVATE VNOINLINE void replay_type_new_log(cc::Context *c, uint32_t idx)
 {
     VPUSH(c->dr->ops, (VCC_LITERAL(Drop, cc::OpNew, idx, 0, c->ty[idx])));
 }
 
-CC_PRIVATE __attribute__((noinline)) void replay_pragma_log(cc::Context *c,
-                                                            int kind)
+CC_PRIVATE VNOINLINE void replay_pragma_log(cc::Context *c, int kind)
 {
     Drrec *r = c->dr;
 
@@ -1447,8 +1446,7 @@ CC_PRIVATE __attribute__((noinline)) void replay_pragma_log(cc::Context *c,
 }
 
 /* CC_REPLAY_TAG_WRITE_LOG: tag ti is written by the code being parsed */
-CC_PRIVATE __attribute__((noinline)) void replay_tag_write_log(cc::Context *c,
-                                                               uint32_t ti)
+CC_PRIVATE VNOINLINE void replay_tag_write_log(cc::Context *c, uint32_t ti)
 {
     Drrec *r = c->dr;
 
@@ -1863,8 +1861,8 @@ struct Relset {
 };
 
 /* the relocation of field f (value v64) of an own record at byte offset off; false: unmapped */
-static inline __attribute__((always_inline)) bool
-rel_one(const Drent *e, Relset *rl, uint32_t off, Fd f, uint64_t v64)
+static inline VALWAYS_INLINE bool rel_one(const Drent *e, Relset *rl,
+                                          uint32_t off, Fd f, uint64_t v64)
 {
     uint32_t v = static_cast<uint32_t>(v64), ix;
     int64_t p;
@@ -3184,7 +3182,7 @@ static bool pair(Un *u, int k, uint64_t a64, uint64_t b64)
             AST_QUALIFIED_TYPE_QUALIFIERS(b))
             return false;
         a = AST_QUALIFIED_TYPE_INDEX(a), b = AST_QUALIFIED_TYPE_INDEX(b);
-        __attribute__((fallthrough));
+        [[fallthrough]];
     case cc::KTidx:
         if (a < e->nty_bi || b < e->nty_bi)
             return a == b;
@@ -3199,7 +3197,7 @@ static bool pair(Un *u, int k, uint64_t a64, uint64_t b64)
         if (!a || !b)
             return a == b;
         a--, b--;
-        __attribute__((fallthrough));
+        [[fallthrough]];
     case cc::KStr:
         if (!a || !b)
             return a == b;
@@ -3218,7 +3216,7 @@ static bool pair(Un *u, int k, uint64_t a64, uint64_t b64)
         if (!a || !b)
             return a == b;
         a--, b--;
-        __attribute__((fallthrough));
+        [[fallthrough]];
     case cc::KList:
         return pair_w(u, cc::WList, a, b, &found) && found;
     default:
@@ -4253,9 +4251,9 @@ static void dr_env()
 
 CC_PRIVATE void replay_region_begin(cc::Context *c)
 {
-    static pthread_once_t once = PTHREAD_ONCE_INIT;
+    static port::Once once = PORT_ONCE_INIT;
 
-    pthread_once(&once, dr_env);
+    port::once(&once, dr_env);
     c->dr = nullptr;
     c->dr_on = 0;
     if (!dr_mode || c->o->dump_layouts)

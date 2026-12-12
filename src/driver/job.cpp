@@ -17,7 +17,11 @@
  *
  *   VPP_TIME=1   report the preprocessing time on the error fd
  */
+#include "port/file.h"
+#include "port/path.h"
+#include "port/clock.h"
 #include <array>
+#include "port/fd.h"
 #include "common/attributes.h"
 #include "driver-internal.h"
 #include "frontend/cplusplus/compile.h"
@@ -33,15 +37,7 @@ static const char *debug_directory(const driver::Environment *env, char *buf,
     if (env->cwd) {
         return env->cwd;
     }
-    return getcwd(buf, size);
-}
-
-static double clock_seconds()
-{
-    timespec ts;
-
-    clock_gettime(CLOCK_MONOTONIC, &ts);
-    return ts.tv_sec + ts.tv_nsec * 1e-9;
+    return port::path_current_directory(buf, size);
 }
 
 /* a variable of the job's environment: the client's under vccd */
@@ -71,39 +67,39 @@ static void source_assemble(driver::Job *job, const driver::Environment *env)
             driver::object_name(job->main_file, job->object_name_buffer,
                                 sizeof(job->object_name_buffer));
     const char *selected;
-    if (job->main_file[0] == '/' || !env->cwd) {
+    if (port::path_is_absolute(job->main_file) || !env->cwd) {
         selected = "";
     } else {
         selected = env->cwd;
     }
     const char *selected_2;
-    if (job->main_file[0] == '/' || !env->cwd) {
+    if (port::path_is_absolute(job->main_file) || !env->cwd) {
         selected_2 = "";
     } else {
         selected_2 = "/";
     }
     snprintf(path.data(), sizeof(path), "%s%s%s", selected, selected_2,
              job->main_file);
-    VAUTOCLOSE int fd = open(path.data(), O_RDONLY);
-    struct stat st;
+    port::File fd = port::file_open_read(path.data());
+    port::FileStat st;
 
-    if (fd < 0 || fstat(fd, &st)) {
+    if (fd < 0 || fd.stat(&st)) {
         dprintf(job->errfd, "vcc: error: no such file or directory: '%s'\n",
                 job->main_file);
         job->status = 1;
         return;
     }
     /* padded: the lexer reads 16 bytes past the end */
-    VAUTOFREE char *t =
+    common::AutoFree t =
         static_cast<char *>(calloc(1, static_cast<size_t>(st.st_size) + 64));
-    ssize_t got;
+    ptrdiff_t got;
     if (t) {
-        got = read(fd, t, static_cast<size_t>(st.st_size));
+        got = fd.read(t, static_cast<size_t>(st.st_size));
     } else {
         got = -1;
     }
 
-    VCLOSE(fd);
+    fd.close();
     if (got != st.st_size) {
         dprintf(job->errfd, "vcc: error: cannot read '%s'\n", job->main_file);
         job->status = 1;
@@ -588,7 +584,8 @@ static void job_compile(driver::Job *job, pp::Context *p,
         if (env->cwd) {
             co.dbg_dir = env->cwd;
         } else {
-            co.dbg_dir = getcwd(dbgdir.data(), sizeof dbgdir);
+            co.dbg_dir =
+                port::path_current_directory(dbgdir.data(), sizeof dbgdir);
         }
     }
     if (getenv("VCC_THREADS")) {
@@ -610,8 +607,7 @@ static void job_compile(driver::Job *job, pp::Context *p,
         snprintf(outpath.data(), sizeof(outpath), "%s", path.data());
         outrename = driver::output_temporary_name(outtmp.data(), sizeof(outtmp),
                                                   path.data());
-        fd =
-            open(outtmp.data(), O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, 0666);
+        fd = port::file_create(outtmp.data(), 0666);
         if (fd >= 0 && outrename)
             driver::output_mode_set(fd);
         if (fd < 0) {
@@ -648,14 +644,15 @@ static void job_compile(driver::Job *job, pp::Context *p,
     if (fd >= 0) {
         if (!job->status && driver::client_is_gone())
             job->status = 1; /* (the temporary is removed below) */
-        if (close(fd) || (!job->status && outrename &&
-                          rename(outtmp.data(), outpath.data()))) {
+        if (port::file_close(fd) ||
+            (!job->status && outrename &&
+             port::path_rename(outtmp.data(), outpath.data()))) {
             dprintf(job->errfd, "vcc: error: cannot write %s: %s\n",
                     job->output_file, strerror(errno));
             job->status = 1;
         }
         if (job->status && outrename)
-            unlink(outtmp.data());
+            port::path_remove(outtmp.data());
     }
     if (!job->status && job->emit_assembly == 2)
         job->status = driver::object_write(env->cwd, job->output_file,
@@ -667,7 +664,7 @@ static void job_compile(driver::Job *job, pp::Context *p,
             job->depfile_first_input, nullptr, -1, job->errfd);
     if (getenv("VPP_TIME"))
         dprintf(job->errfd, "vcc: %.1f ms\n",
-                (driver::clock_seconds() - job->start_time) * 1e3);
+                (port::clock_seconds() - job->start_time) * 1e3);
     return;
 }
 
@@ -696,7 +693,7 @@ static void job_preprocess(driver::Job *job, pp::Context *p,
         dprintf(job->errfd,
                 "vpp: %.1f ms, %zu bytes out; include candidates %lu, %lu "
                 "ruled out by the directory cache (%lu dirs probed)\n",
-                (driver::clock_seconds() - job->start_time) * 1e3, o.length,
+                (port::clock_seconds() - job->start_time) * 1e3, o.length,
                 std::atomic_load(&pp::include_lookup_count),
                 std::atomic_load(&pp::include_guard_skip_count),
                 std::atomic_load(&pp::directory_probe_count));
@@ -785,8 +782,8 @@ static void job_preprocess(driver::Job *job, pp::Context *p,
     }
 }
 
-static __attribute__((noinline)) int
-job_run_one(int argc, char **argv, const driver::Environment *env);
+static VNOINLINE int job_run_one(int argc, char **argv,
+                                 const driver::Environment *env);
 
 /* (--explain apart: a call at the top of driver_job_run_one costs its token loop registers) */
 /* a unit of a precompiled header, here: the prefix path with the unit's
@@ -808,7 +805,7 @@ int job_run(int argc, char **argv, const driver::Environment *env)
         std::array<char, 4096> here;
         const char *cwd = env->cwd;
 
-        if (!cwd && getcwd(here.data(), here.size()))
+        if (!cwd && port::path_current_directory(here.data(), here.size()))
             cwd = here.data();
         if (cwd && driver::pch_prefix_open(cwd, argc, argv, &prefix)) {
             driver::Environment e = *env;
@@ -863,8 +860,8 @@ static void job_init(driver::Job *job, port::JobRegion *br,
     };
 }
 
-static __attribute__((noinline)) int job_run_one(int argc, char **argv,
-                                                 const driver::Environment *env)
+static VNOINLINE int job_run_one(int argc, char **argv,
+                                 const driver::Environment *env)
 {
     port::JobRegion *br = driver::buffer_region =
         port::job_region_pool_take(&driver::buffer_pool);
@@ -950,10 +947,10 @@ static __attribute__((noinline)) int job_run_one(int argc, char **argv,
     driver::predef_build(job);
     driver::job_pp_options_finish(job, env, argc, argv);
 
-    job->start_time = driver::clock_seconds();
+    job->start_time = port::clock_seconds();
     { /* pp_open lexes the main file: a full identifier table there ends the job too
 		   (the pp it was opening is lost: a leak, as rare as the table filling) */
-        static _Thread_local jmp_buf jo;
+        static thread_local jmp_buf jo;
 
         if (setjmp(jo)) {
             common::job_jb = nullptr;
@@ -973,8 +970,8 @@ static __attribute__((noinline)) int job_run_one(int argc, char **argv,
         common::job_jb = nullptr;
         job->status = common::job_failure_status();
         if (job->output_temporary_fd >= 0) { /* left mid-compile: no output */
-            close(job->output_temporary_fd);
-            unlink(job->output_temporary.data());
+            port::file_close(job->output_temporary_fd);
+            port::path_remove(job->output_temporary.data());
             job->output_temporary_fd = -1;
         }
         goto done;

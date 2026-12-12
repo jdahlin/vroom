@@ -3,13 +3,12 @@
  * them (common/response-files.h): FILE's words replace the argument.
  */
 
+#include <stddef.h>
 #include <ctype.h>
-#include <fcntl.h>
 #include <stdlib.h>
 #include <string.h>
-#include <sys/stat.h>
-#include <unistd.h>
 
+#include "port/fd.h"
 #include "common/attributes.h"
 #include "common/fail.h"
 #include "common/response-files.h"
@@ -34,7 +33,7 @@ static void *response_alloc(common::ResponseMemory **keep, size_t n)
     return m + 1;
 }
 
-bool response_files_expand(int *pargc, char ***pargv, int dirfd,
+bool response_files_expand(int *pargc, char ***pargv, port::Dir dirfd,
                            common::ResponseMemory **keep)
 {
     bool any = false;
@@ -53,15 +52,16 @@ bool response_files_expand(int *pargc, char ***pargv, int dirfd,
         char *text = nullptr;
         size_t len = 0;
         if (i > 0 && a[0] == '@' && nexp < 64) {
-            int fd = openat(dirfd, a + 1, O_RDONLY | O_CLOEXEC);
-            struct stat st;
-            if (fd >= 0 && !fstat(fd, &st) && st.st_size >= 0) {
+            int fd = port::file_open_read_at(dirfd, a + 1);
+            port::FileStat st;
+            if (fd >= 0 && !port::file_stat(fd, &st) && st.st_size >= 0) {
                 len = static_cast<size_t>(st.st_size);
                 text =
                     static_cast<char *>(common::response_alloc(keep, len + 1));
                 size_t got = 0;
                 while (got < len) {
-                    ssize_t r = read(fd, text + got, len - got);
+                    ptrdiff_t r =
+                        port::file_read_bytes(fd, text + got, len - got);
                     if (r <= 0)
                         break;
                     got += static_cast<size_t>(r);
@@ -70,7 +70,7 @@ bool response_files_expand(int *pargc, char ***pargv, int dirfd,
                 text[len] = 0;
             }
             if (fd >= 0)
-                close(fd);
+                port::file_close(fd);
         }
         if (!text) {
             out[n++] = VUNCONST(char *, a);

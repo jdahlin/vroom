@@ -17,7 +17,7 @@
  * each other), chunks doubling per range from 64 KiB to 64 MiB.  So only
  * what a job touches counts, and nothing moves.
  *
- * A range ends when its first page is unmapped (munmap(p, n), as callers
+ * A range ends when its first page is unmapped (port::memory_unmap(p, n), as callers
  * do today): when the zone is used up, ranges whose first page is gone are
  * taken again.  vaddress_drop(p, n) gives back pages inside a range (the
  * range stays; they are mapped again when touched).
@@ -34,6 +34,7 @@
 #ifndef VCC_PORT_RESERVE_H
 #define VCC_PORT_RESERVE_H
 
+#include "port/memory.h"
 #include <stddef.h>
 
 namespace port

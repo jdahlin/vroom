@@ -25,6 +25,7 @@
  * is written.  vcc -S's Darwin output reaches here through the assembler after
  * apple-dialect-translate.c has turned it into the GNU dialect.
  */
+#include "common/indexed-table.h"
 #include <algorithm>
 #include <array>
 #include <bit>
@@ -80,35 +81,38 @@ enum {
     MUser,
     MnCount = obj::MUser + 32
 };
-static const struct {
+struct MachoSectionKind {
     const char *seg, *sect;
     uint32_t flags;
-} mtab[obj::MUser] = {
-    [obj::MText] = {.seg = "__TEXT",
-                    .sect = "__text",
-                    .flags = obj::SAttrPureInstructions |
-                             obj::SAttrSomeInstructions},
-    [obj::MConst] = {.seg = "__TEXT",
-                     .sect = "__const",
-                     .flags = obj::SRegular},
-    [obj::MDconst] = {.seg = "__DATA",
-                      .sect = "__const",
-                      .flags = obj::SRegular},
-    [obj::MData] = {.seg = "__DATA", .sect = "__data", .flags = obj::SRegular},
-    [obj::MTlv] = {.seg = "__DATA",
-                   .sect = "__thread_vars",
-                   .flags = obj::SThreadLocalVariables},
-    [obj::MTdata] = {.seg = "__DATA",
-                     .sect = "__thread_data",
-                     .flags = obj::SThreadLocalRegular},
-    [obj::MInit] = {.seg = "__DATA",
-                    .sect = "__mod_init_func",
-                    .flags = obj::SModInitFuncPointers},
-    [obj::MBss] = {.seg = "__DATA", .sect = "__bss", .flags = obj::SZerofill},
-    [obj::MTbss] = {.seg = "__DATA",
-                    .sect = "__thread_bss",
-                    .flags = obj::SThreadLocalZerofill},
 };
+static const auto mtab = common::indexed_table<MachoSectionKind, obj::MUser>(
+    {{obj::MText,
+      {.seg = "__TEXT",
+       .sect = "__text",
+       .flags = static_cast<uint32_t>(obj::SAttrPureInstructions |
+                                      obj::SAttrSomeInstructions)}},
+     {obj::MConst,
+      {.seg = "__TEXT", .sect = "__const", .flags = obj::SRegular}},
+     {obj::MDconst,
+      {.seg = "__DATA", .sect = "__const", .flags = obj::SRegular}},
+     {obj::MData, {.seg = "__DATA", .sect = "__data", .flags = obj::SRegular}},
+     {obj::MTlv,
+      {.seg = "__DATA",
+       .sect = "__thread_vars",
+       .flags = obj::SThreadLocalVariables}},
+     {obj::MTdata,
+      {.seg = "__DATA",
+       .sect = "__thread_data",
+       .flags = obj::SThreadLocalRegular}},
+     {obj::MInit,
+      {.seg = "__DATA",
+       .sect = "__mod_init_func",
+       .flags = obj::SModInitFuncPointers}},
+     {obj::MBss, {.seg = "__DATA", .sect = "__bss", .flags = obj::SZerofill}},
+     {obj::MTbss,
+      {.seg = "__DATA",
+       .sect = "__thread_bss",
+       .flags = obj::SThreadLocalZerofill}}});
 
 struct MRel {
     uint32_t addr;

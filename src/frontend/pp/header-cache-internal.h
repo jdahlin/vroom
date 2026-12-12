@@ -144,7 +144,7 @@ struct HeaderCacheSegment {
  * way wherever it occurs.
  */
 struct HeaderCacheChunk {
-    _Alignas(16) uint64_t h;
+    alignas(16) uint64_t h;
     uint32_t n,
         element_size; /* elements, element size (1: a blob of n bytes) */
 };

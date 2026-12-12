@@ -1,5 +1,6 @@
 /* main() of the standalone tools (VLD_MAIN): vlink, vobjcopy, vnm by argv[0]. */
 
+#include "port/fd.h"
 #include "ld/options-help.h"
 #include "common/cmdlib.h"
 #include "ld-internal.h"
@@ -27,16 +28,16 @@ int main(int argc, char **argv)
         return 0;
     }
     if (strstr(b, "objcopy"))
-        return ld::objcopy_main(argc, argv, AT_FDCWD, stderr);
+        return ld::objcopy_main(argc, argv, port::CURRENT_DIR, stderr);
     if (strstr(b, "nm") && !strstr(b, "link"))
-        return ld::nm_main(argc, argv, AT_FDCWD, stdout, stderr);
+        return ld::nm_main(argc, argv, port::CURRENT_DIR, stdout, stderr);
     ld::standalone = true;
     /* VLD_REPEAT=N: link N times in one process (for profilers) */
     const char *rep = getenv("VLD_REPEAT");
     for (int i = rep ? atoi(rep) : 1; i > 1; i--)
-        if (ld::ld_main(argc, argv, AT_FDCWD, stderr))
+        if (ld::ld_main(argc, argv, port::CURRENT_DIR, stderr))
             return 1;
     ld::keep_mappings = true;
-    return ld::ld_main(argc, argv, AT_FDCWD, stderr);
+    return ld::ld_main(argc, argv, port::CURRENT_DIR, stderr);
 }
 #endif

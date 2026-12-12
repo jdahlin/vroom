@@ -1,5 +1,6 @@
 /* ld -r: relocatable output. */
 
+#include "port/memory.h"
 #include "common/literal.h"
 #include "ld-internal.h"
 #include "common/span.h"
@@ -488,11 +489,12 @@ VPRIV int relocatable_link(ld::Context *ctx)
         }
         if (r->rela_count) {
             sprintf(shstr + r->rela_name_offset, ".rela%s", r->name);
+            uint64_t rela_flags = ld::ShfInfoLink;
+            if (r->is_group_member)
+                rela_flags |= ld::ShfGroup;
             shd[r->rela_section_header_index] = VCC_LITERAL(
                 ld::ElfSectionHeader, .sh_name = r->rela_name_offset,
-                .sh_type = ld::ShtRela,
-                .sh_flags =
-                    ld::ShfInfoLink | (r->is_group_member ? ld::ShfGroup : 0),
+                .sh_type = ld::ShtRela, .sh_flags = rela_flags,
                 .sh_offset = r->rela_offset,
                 .sh_size = r->rela_count * sizeof(ld::ElfRela),
                 .sh_link = ctx->relocatable.symtab_index,
@@ -533,7 +535,7 @@ VPRIV int relocatable_link(ld::Context *ctx)
     eh->e_shnum = static_cast<uint16_t>(ctx->relocatable.section_header_count);
     eh->e_shstrndx = static_cast<uint16_t>(ctx->relocatable.shstrtab_index);
     if (std::atomic_load(&ctx->diagnostics.error_count)) {
-        munmap(ctx->relocatable.image, fsize);
+        port::memory_unmap(ctx->relocatable.image, fsize);
         return 1;
     }
     ctx->output.image = ctx->relocatable.image;
