@@ -2302,6 +2302,21 @@ AnalysisResult SemanticAnalysis::named_specialization(
                     "function template",
                     rule);
         }
+        /* [temp.expl.spec]/16: a member of a specialization explicitly
+           specialized is one its template declares; a class that declares
+           no constructor has only the implicit ones (clang: "does not
+           specialize an instantiated member") */
+        if (constructor && entity_table[member_of].instantiation &&
+            entity_table[member_of].defined &&
+            !entity_table[member_of].details().first_constructor &&
+            !entity_table[member_of].details().constructor_templates &&
+            !strcmp(rule, "temp.expl.spec"))
+            return ill_formed_at_token(m.id,
+                                       "an explicit specialization of a "
+                                       "member of a specialization names a "
+                                       "member its template declares, not an "
+                                       "implicit constructor",
+                                       rule);
         return not_supported_because(
             n, rule, "no function template found for the declarator-id");
     }
