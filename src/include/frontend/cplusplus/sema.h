@@ -5474,7 +5474,11 @@ class SemanticAnalysis
        ([basic.type.qualifier]/3), none to a reference or a function type
        ([dcl.ref]/1, [dcl.fct]/7) */
     QualifiedType add_cv(QualifiedType t, Qualifiers cv);
-    QualifiedType qualified_argument(QualifiedType p, QualifiedType a);
+    /* blocked: P adds a cv-qualifier at a level below one A's chain
+       cannot make const ([conv.qual]/3), so no qualification conversion
+       leads from A to any deduced A */
+    QualifiedType qualified_argument(QualifiedType p, QualifiedType a,
+                                     bool &blocked);
     AnalysisResult pointer_qualifier(SyntaxRef op, TokenIndex t,
                                      QualifiedType &type);
 

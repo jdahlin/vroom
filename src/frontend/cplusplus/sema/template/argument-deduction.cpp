@@ -1085,8 +1085,10 @@ static void copy_deduction(const OwnedArray<T> &from,
    an added one (but the top) is const in the result; none when A is no
    such pointer or nothing is added */
 QualifiedType SemanticAnalysis::qualified_argument(QualifiedType p,
-                                                   QualifiedType a)
+                                                   QualifiedType a,
+                                                   bool &blocked)
 {
+    blocked = false;
     OwnedArray<Qualifiers> cvs;
     /* (a level that is a pointer to member keeps A's class, its own
        deduced against P's by the match after) */
@@ -1107,8 +1109,10 @@ QualifiedType SemanticAnalysis::qualified_argument(QualifiedType p,
         y = type_table[y.unqualified()].operand;
         Qualifiers cv = y.cv() | x.cv();
         if (cv != y.cv()) {
-            if (!constant)
+            if (!constant) {
+                blocked = true;
                 return {};
+            }
             added = true;
         }
         constant = constant && cv.has(cv_const);
@@ -1737,8 +1741,9 @@ AnalysisResult SemanticAnalysis::deduce_from_call(
                     "a call argument whose deduction against the parameter is "
                     "unknown");
             copy_deduction(before, before_set, values, set);
-            if (qualified_argument(p, a).bits &&
-                deduce_type(p, qualified_argument(p, a), values, set))
+            bool blocked = false;
+            QualifiedType qualified = qualified_argument(p, a, blocked);
+            if (qualified.bits && deduce_type(p, qualified, values, set))
                 continue;
             copy_deduction(before, before_set, values, set);
             /* [temp.deduct.call]/4.2: "The transformed A can be another
@@ -1763,6 +1768,13 @@ AnalysisResult SemanticAnalysis::deduce_from_call(
                                   "differs from its parameter's, so deduction "
                                   "fails",
                                   "temp.deduct.type");
+            /* (a chain of pointers whose qualification conversion is
+               impossible: no deduced A is reached, [temp.deduct.call]/4.2,
+               cwg522's b2a) */
+            if (failed && blocked && base <= 0) {
+                failed.value() = true;
+                return AnalysisResult::WellFormed;
+            }
             if (!failed ||
                 (base < 0 && deduction_may_succeed(type_table, p, a)))
                 return not_supported_because(at, "temp.deduct.call",
