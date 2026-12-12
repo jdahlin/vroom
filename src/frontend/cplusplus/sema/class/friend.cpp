@@ -402,6 +402,27 @@ AnalysisResult SemanticAnalysis::friend_elaborated_class(EntityIndex c,
         TypeIndex named = 0;
         Qualifiers cv = cv_none;
         declaring_specializations++;
+        /* [dcl.type.elab]/3: an elaborated-type-specifier's template-id
+           names a class template's specialization, never an alias
+           template's (also one an instantiation bound to a template
+           template-parameter) */
+        SyntaxElement template_name =
+            first_element(first_element(type.elements(1)).elements());
+        if (template_name.is_token() &&
+            tokens[template_name.token()].kind == TokenKind::Identifier) {
+            LookupResult x = lookup_unqualified(
+                tokens.identifier(template_name.token()), LookupFilter::Any);
+            EntityIndex named_template = x.entity;
+            if (!named_template)
+                named_template = x.unknown_entity;
+            if (alias_template_of(named_template)) {
+                declaring_specializations--;
+                return ill_formed(n,
+                                  "an elaborated-type-specifier shall not "
+                                  "name an alias template",
+                                  "dcl.type.elab");
+            }
+        }
         uint32_t outer_naming = naming_friend;
         if (first_element(first_element(type.elements(1)).elements())
                 .is_token())

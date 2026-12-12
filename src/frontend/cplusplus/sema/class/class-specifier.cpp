@@ -1221,6 +1221,23 @@ AnalysisResult SemanticAnalysis::class_definition_body(SyntaxRef n,
                 continue;
             }
             auto declaration = member.member_declaration();
+            /* [temp.explicit]/3: an explicit instantiation appears at
+               namespace scope, never in a member-specification ([impl.clang]
+               a syntax error there) */
+            if (!declaration && member.is(SyntaxKind::ExplicitInstantiation)) {
+                entity_table[c].member_ill_formed = true;
+                if (analysing && !entity_table[c].instantiation &&
+                    !instantiation_depth)
+                    result = worse(
+                        result,
+                        ill_formed(member,
+                                   "an explicit instantiation shall appear "
+                                   "at namespace scope",
+                                   "temp.explicit"));
+                else
+                    result = worse(result, AnalysisResult::IllFormed);
+                continue;
+            }
             if (!declaration) {
                 /* a node the grammar does not place here (unparsed, an
                explicit instantiation kept as an error) */
