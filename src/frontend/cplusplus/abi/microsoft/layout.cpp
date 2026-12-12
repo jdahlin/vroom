@@ -18,6 +18,7 @@ namespace
 struct SizeAlign {
     uint64_t size = 0;
     uint32_t alignment = 1;
+    bool zero_sized = false;
 };
 
 /* The documented scalar sizes apply to Microsoft x64, regardless of the
@@ -71,6 +72,29 @@ static bool scalar_layout(FundamentalType type, SizeAlign &out)
 
 static bool class_layout(const SemanticAnalysis &analysis, EntityIndex index,
                          MicrosoftLayout &out, unsigned depth);
+
+/* the most direct bases any class of c's hierarchy has; false when one
+   has a virtual base ([msvc.layout.memptr]: the representation then has
+   a vbtable offset, not modelled) */
+static bool inheritance_bases(const SemanticAnalysis &analysis, EntityIndex c,
+                              int &most, unsigned depth)
+{
+    if (depth >= 64 || analysis.entity_table[c].details().virtual_base_count)
+        return false;
+    int direct = 0;
+    bool ok = true;
+    for (EntityIndex b : analysis.bases_of(c)) {
+        direct++;
+        EntityIndex of =
+            analysis.type_table[analysis.entity_table[b].type.unqualified()]
+                .entity;
+        if (!of || !inheritance_bases(analysis, of, most, depth + 1))
+            ok = false;
+    }
+    if (direct > most)
+        most = direct;
+    return ok;
+}
 
 static bool type_layout(const SemanticAnalysis &analysis, QualifiedType type,
                         SizeAlign &out, unsigned depth)
@@ -129,11 +153,32 @@ static bool type_layout(const SemanticAnalysis &analysis, QualifiedType type,
         out.size *= t.bound;
         return true;
     }
+    case Type::Kind::PointerToMember: {
+        /* [msvc.layout.memptr] by the class's inheritance model: single or
+           multiple (no virtual base): a data member pointer is a 4-byte
+           offset, a function's a pointer, with an adjustment under
+           multiple inheritance */
+        if (!t.entity)
+            return false;
+        int bases = 0;
+        if (!inheritance_bases(analysis, t.entity, bases, depth + 1))
+            return false;
+        bool function = analysis.type_table[t.operand.unqualified()].kind ==
+                        Type::Kind::Function;
+        if (!function) {
+            out = {4, 4};
+            return true;
+        }
+        out = {8, 8};
+        if (bases > 1)
+            out = {16, 8};
+        return true;
+    }
     case Type::Kind::ClassType: {
         MicrosoftLayout nested;
         if (!t.entity || !class_layout(analysis, t.entity, nested, depth + 1))
             return false;
-        out = {nested.size, nested.alignment};
+        out = {nested.size, nested.alignment, nested.zero_sized};
         return true;
     }
     default:
@@ -167,12 +212,41 @@ static bool class_layout(const SemanticAnalysis &analysis, EntityIndex index,
     uint32_t listed_bases = 0;
     for (EntityIndex id : analysis.members_of(x)) {
         const Entity &member = analysis.entity_table[id];
-        if (member.base_subobject)
-            listed_bases++;
         const Type &t = analysis.type_table[member.type.unqualified()];
+        if (member.base_subobject) {
+            /* [msvc.layout.base] clang puts more bytes around a base that
+               is empty by several bases, or that leads with an empty base
+               after another, than modelled here: refused until written */
+            bool several_bases =
+                t.entity &&
+                analysis.entity_table[t.entity].details().base_count > 1;
+            bool leads_empty = false;
+            if (t.entity)
+                for (EntityIndex bb : analysis.bases_of(t.entity)) {
+                    const Type &bt =
+                        analysis.type_table[analysis.entity_table[bb]
+                                                .type.unqualified()];
+                    if (bt.entity && analysis.empty_class(bt.entity))
+                        leads_empty = true;
+                }
+            if ((several_bases && t.entity && analysis.empty_class(t.entity)) ||
+                (listed_bases && leads_empty))
+                return false;
+            listed_bases++;
+        }
         if (!member.base_subobject && t.kind == Type::Kind::ClassType &&
             t.entity && analysis.empty_class(t.entity))
             has_empty_member = true;
+    }
+    /* [msvc.layout.base] an empty base of several empty bases takes bytes
+       (clang puts the second at offset 1), which is not modelled */
+    for (EntityIndex b : analysis.bases_of(x)) {
+        EntityIndex of =
+            analysis.type_table[analysis.entity_table[b].type.unqualified()]
+                .entity;
+        if (of && analysis.entity_table[of].details().base_count > 1 &&
+            analysis.empty_class(of))
+            return false;
     }
     /* [msvc.layout.base] the members list holds the bases that are not
        empty; an empty base takes no room only when it is the single base
@@ -234,7 +308,7 @@ static bool class_layout(const SemanticAnalysis &analysis, EntityIndex index,
     /* [msvc.layout.bitfield] bit-fields share a storage unit of their
        type's size while the width fits and the type's size is the same as
        the previous bit-field's; clang's MicrosoftRecordLayoutBuilder */
-    bool last_nonzero_bit_field = false;
+    bool last_nonzero_bit_field = false, first_member = true;
     uint64_t bit_field_unit = 0, remaining_bits = 0;
     for (EntityIndex id : analysis.members_of(x)) {
         const Entity &member = analysis.entity_table[id];
@@ -245,6 +319,15 @@ static bool class_layout(const SemanticAnalysis &analysis, EntityIndex index,
         SizeAlign field;
         if (!type_layout(analysis, member.type, field, depth + 1))
             return false;
+        /* [msvc.layout.base] a base subobject of a zero-sized class takes
+           no bytes (clang's non-virtual size) */
+        if (member.base_subobject && field.zero_sized) {
+            /* (after other bases clang places it differently: refused) */
+            if (size || !first_member)
+                return false;
+            field.size = 0;
+        }
+        first_member = false;
         /* [msvc.layout.pack] #pragma pack(N): the member's alignment is at
            most N; __declspec(align(N)) on the member raises it after */
         if (x.details().max_field_alignment &&
@@ -318,8 +401,11 @@ static bool class_layout(const SemanticAnalysis &analysis, EntityIndex index,
     /* [msvc.layout.align] __declspec(align(N)) on the class: the larger */
     if (x.details().requested_alignment > alignment)
         alignment = x.details().requested_alignment;
+    /* [msvc.layout.empty] a class with no bytes is as big as it is
+       aligned (1 when it has no alignment of its own) */
+    out.zero_sized = !size;
     if (!size)
-        size = 1;
+        size = alignment;
     if (!align_checked(size, alignment, out.size))
         return false;
     out.alignment = alignment;

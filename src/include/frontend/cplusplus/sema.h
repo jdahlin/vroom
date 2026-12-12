@@ -12014,6 +12014,9 @@ struct MicrosoftLayoutMember {
 struct MicrosoftLayout {
     uint64_t size = 0;
     uint32_t alignment = 1;
+    /* nothing but zero-sized members: size is the alignment, but a base
+       subobject of it takes no bytes */
+    bool zero_sized = false;
     OwnedArray<MicrosoftLayoutMember> members;
 };
 bool microsoft_class_layout(const SemanticAnalysis &analysis, EntityIndex c,
