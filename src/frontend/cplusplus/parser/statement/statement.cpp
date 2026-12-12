@@ -158,6 +158,11 @@ NodeIndex Parser::statement_alternative()
        asm-declaration (a block-declaration) */
     if (k == StandardKeyword::Asm && !after && has(Extension::GnuAsmStatements))
         return gnu_asm_statement();
+    /* [ext:microsoft_seh] */
+    if (!after && at(ExtensionKeyword::SehTry))
+        return microsoft_seh_try_statement();
+    if (!after && at(ExtensionKeyword::SehLeave))
+        return microsoft_seh_leave_statement();
     switch (k) {
     case StandardKeyword::If:
     case StandardKeyword::Switch:

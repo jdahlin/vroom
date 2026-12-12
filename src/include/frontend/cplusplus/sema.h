@@ -6143,6 +6143,9 @@ class SemanticAnalysis
     /* ---- ext/gnu/labels-as-values.cpp ---- */
     AnalysisResult gnu_label_address(SyntaxRef n, ExpressionMeaning &m);
     AnalysisResult gnu_computed_goto(SyntaxRef n, SemanticIndex &built);
+    /* [ext:microsoft_seh] */
+    AnalysisResult microsoft_seh_try_statement(MicrosoftSehTryStatement n);
+    AnalysisResult microsoft_seh_leave_statement(MicrosoftSehLeaveStatement n);
     AnalysisResult check_indirect_gotos();
     /* ---- ext/gnu/asm-statement.cpp ---- */
     AnalysisResult gnu_asm_statement(GnuAsmStatement n, SemanticIndex &built);

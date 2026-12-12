@@ -807,6 +807,11 @@ enum class ExtensionKeyword : uint8_t {
     Declspec,
     /* [ext:microsoft_unaligned] __unaligned, _unaligned */
     Unaligned,
+    /* [ext:microsoft_seh] __try, __finally, __leave (and their _
+       spellings, -fms-compatibility's) */
+    SehTry,
+    SehFinally,
+    SehLeave,
 };
 
 /*
@@ -1299,6 +1304,9 @@ class Parser
     /* ---- ext/gnu/labels-as-values.cpp: &&label, goto *p; */
     NodeIndex gnu_label_address();
     NodeIndex gnu_computed_goto(size_t mark, TokenIndex first);
+    /* [ext:microsoft_seh] __try ... __except/__finally, __leave; */
+    NodeIndex microsoft_seh_try_statement();
+    NodeIndex microsoft_seh_leave_statement();
     /* ---- ext/gnu/designated-initializers.cpp: { [1] = x, .a.b = y } */
     bool gnu_initializer_list_needed();
     NodeIndex gnu_initializer_list();

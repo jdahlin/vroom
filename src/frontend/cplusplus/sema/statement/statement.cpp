@@ -84,6 +84,12 @@ AnalysisResult SemanticAnalysis::statement(SyntaxElement s,
         },
         [&](GnuComputedGoto c) { return gnu_computed_goto(c, built); },
         [&](GnuAsmStatement c) { return gnu_asm_statement(c, built); },
+        [&](MicrosoftSehTryStatement c) {
+            return microsoft_seh_try_statement(c);
+        },
+        [&](MicrosoftSehLeaveStatement c) {
+            return microsoft_seh_leave_statement(c);
+        },
         [&](JumpStatement c) { return jump_statement(c, built); },
         [&](LabeledStatement c) { return labeled_statement(c, built); },
         [&](SimpleDeclaration d) {
