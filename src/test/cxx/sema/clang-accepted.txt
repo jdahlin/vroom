@@ -336,6 +336,7 @@ CXX/dcl.dcl/dcl.spec/dcl.type/dcl.type.auto.deduct/p2.cpp:49 -std=c++20
 CXX/dcl.dcl/dcl.spec/dcl.type/dcl.type.auto.deduct/p2.cpp:49 -std=c++23
 CXX/dcl.dcl/dcl.spec/dcl.type/dcl.type.class.deduct/p1.cpp:12 -std=c++1z
 CXX/dcl.dcl/dcl.spec/dcl.type/dcl.type.class.deduct/p2.cpp:22 -std=c++17
+CXX/dcl.dcl/dcl.spec/dcl.type/dcl.type.elab/p2-0x.cpp:19 -std=c++11
 CXX/dcl.dcl/dcl.spec/dcl.type/dcl.type.elab/p2-0x.cpp:5 -std=c++11
 CXX/dcl.dcl/dcl.spec/dcl.type/dcl.type.elab/p2-0x.cpp:9 -std=c++11
 CXX/dcl.dcl/dcl.spec/dcl.type/dcl.type.elab/p3.cpp:59 -std=c++11
