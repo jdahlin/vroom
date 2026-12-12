@@ -38,9 +38,22 @@ AnalysisResult SemanticAnalysis::assignment(SyntaxRef n, ExpressionMeaning &m)
     /* [ext:clang_atomic] an atomic object is assigned (written with one
        atomic store or read-modify-write, C's code generator) */
     atomic_object_operand = true;
+    /* [ext:microsoft_declspec] (a property on the left is the call of its
+       put= function with the right operand: property_use) */
+    ScopedValue<SyntaxRef> assigned(property_assigned, SyntaxRef());
+    bool to_property =
+        op == PreprocessingOpOrPunc::Equal &&
+        !first_element(n.elements(2)).is(SyntaxKind::BracedInitList);
+    if (to_property)
+        property_assigned = n;
     AnalysisResult r = expression(first_element(n.elements()), left);
     if (r != AnalysisResult::WellFormed)
         return r;
+    if (to_property && !property_assigned) {
+        m = left;
+        return r;
+    }
+    property_assigned = SyntaxRef();
     if (first_element(n.elements(2)).is(SyntaxKind::BracedInitList)) {
         /* [expr.ass]/8: a braced-init-list on the right of '=' initializes a
            temporary of the left operand's type, which is then assigned; of a

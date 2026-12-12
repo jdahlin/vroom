@@ -187,8 +187,16 @@ AnalysisResult SemanticAnalysis::expression(SyntaxElement e,
         if (named.kind == Type::Kind::Array && !named.bound_known)
             x.placeable = false;
     }
+    /* (a property assigned: the meaning is its put= call's, not the
+       left operand's, property_use) */
+    bool claimed = true;
+    if (property_put_left && !e.is_token() &&
+        SyntaxRef(e) == property_put_left) {
+        property_put_left = SyntaxRef();
+        claimed = false;
+    }
     /* 88 bytes an expression, read by the analysis dumps alone */
-    if (record_claims) {
+    if (record_claims && claimed) {
         note_expression_of(x.meaning.node);
         expressions.append(x);
     }

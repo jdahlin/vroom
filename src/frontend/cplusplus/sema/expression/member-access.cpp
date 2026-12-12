@@ -1112,7 +1112,7 @@ AnalysisResult SemanticAnalysis::member_reference(SyntaxRef n,
         /* [ext:microsoft_declspec] a property, whose use has no rules */
         if (e && entity_table[e].kind == Entity::Kind::None &&
             entity_table[e].details().held_because[0])
-            return property_use(n, e);
+            return property_use(n, e, m);
         return ill_formed(n, "no member of this name in the class", "expr.ref");
     }
     if (e && member_template_id(n).is(SyntaxKind::SimpleTemplateId,
@@ -1376,12 +1376,16 @@ bool SemanticAnalysis::vector_element(const ExpressionMeaning &m) const
 /*
  * [ext:microsoft_declspec] a property named by a class member access: a
  * use reads it through its get= function, an assignment to it writes it
- * through its put= function ([impl.clang] clang's pseudo-object).  The
- * accessors' calls are not analysed; a use that has no accessor to call,
- * or whose accessor the class does not declare, and its address are
- * ill-formed.
+ * through its put= function ([impl.clang] clang's pseudo-object).  A read
+ * is the call of its get= function on the object (m, then the call), an
+ * assignment to it the call of its put= function with the right operand
+ * (the whole assignment's meaning: assignment()); a compound assignment,
+ * increment or decrement is not analysed.  A
+ * use that has no accessor to call, or whose accessor the class does not
+ * declare, and its address are ill-formed.
  */
-AnalysisResult SemanticAnalysis::property_use(SyntaxRef n, EntityIndex property)
+AnalysisResult SemanticAnalysis::property_use(SyntaxRef n, EntityIndex property,
+                                              ExpressionMeaning &m)
 {
     MsPropertyAccessors accessors;
     for (const MsPropertyAccessors &a : ms_properties)
@@ -1412,6 +1416,53 @@ AnalysisResult SemanticAnalysis::property_use(SyntaxRef n, EntityIndex property)
                           "the property's accessor is no member of its "
                           "class",
                           "ext.gnu");
+    /* a read: no assignment, increment or decrement of it */
+    using Op = PreprocessingOpOrPunc;
+    static constexpr auto modifying = std::to_array<Op>(
+        {Op::PlusEqual, Op::MinusEqual, Op::StarEqual, Op::SlashEqual,
+         Op::PercentEqual, Op::AmpersandEqual, Op::BarEqual, Op::CaretEqual,
+         Op::LessLessEqual, Op::GreaterGreaterEqual, Op::PlusPlus,
+         Op::MinusMinus});
+    bool read = !written && entity_table[c].defined;
+    for (Op op : modifying)
+        if (is_operator(tokens[end], op) ||
+            (first.index() > 0 &&
+             (op == Op::PlusPlus || op == Op::MinusMinus) &&
+             is_operator(tokens[first - 1], op)))
+            read = false;
+    /* the left operand of the assignment analysed now: the call of the
+       put= function with its right operand (of its type, clang's) */
+    SyntaxRef assignment = property_assigned;
+    if (written && assignment && accessor &&
+        SyntaxRef(first_element(assignment.elements())) == n &&
+        entity_table[c].defined) {
+        EntityIndex setter =
+            lookup_qualified(c, accessor, LookupFilter::Any).entity;
+        if (setter && entity_table[setter].kind == Entity::Kind::Function &&
+            !entity_table[setter].details().next_overload &&
+            !entity_table[setter].template_record) {
+            property_assigned = SyntaxRef();
+            property_put_left = n;
+            ExpressionMeaning object = m;
+            OwnedArray<SyntaxElement> arguments;
+            arguments.append(first_element(assignment.elements(2)));
+            OwnedArray<ExpressionMeaning> early;
+            return bound_member_call(assignment, setter, object, arguments,
+                                     early, m);
+        }
+    }
+    if (read) {
+        EntityIndex getter =
+            lookup_qualified(c, accessor, LookupFilter::Any).entity;
+        if (getter && entity_table[getter].kind == Entity::Kind::Function &&
+            !entity_table[getter].details().next_overload &&
+            !entity_table[getter].template_record) {
+            ExpressionMeaning object = m;
+            OwnedArray<SyntaxElement> arguments;
+            OwnedArray<ExpressionMeaning> early;
+            return bound_member_call(n, getter, object, arguments, early, m);
+        }
+    }
     return not_supported_because(n, "ext.gnu",
                                  "a use of a __declspec property");
 }
