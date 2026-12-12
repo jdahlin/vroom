@@ -328,8 +328,20 @@ VPRIV void codegen_constructor_entry_append(cc::Context *c, common::Tbuf *b,
     if (CODEGEN_IS_WIN64(c) && c->o->microsoft_abi) {
         /* MSVC: the CRT walks the tables between __xc_a/__xc_z (.CRT$XCA..XCZ, the initializers; XCU
            is the user's) and __xt_a/__xt_z (.CRT$XTA..XTZ, the terminators), as clang writes them */
-        if (fini)
+        /* a priority orders the sections by their suffix: constructors XCT<prio> before XCU
+           (ascending), destructors, which run in the opposite order of the constructors, XTU
+           first and then XTV<65535 - prio> (descending priority) */
+        int prio = 0;
+        if (a)
+            prio = a->prio;
+        if (fini && prio)
+            common::vtext_format_append(b, "\t.section\t.CRT$XTV%05d,\"dr\"",
+                                        65535 - prio);
+        else if (fini)
             common::vtext_string_append(b, "\t.section\t.CRT$XTU,\"dr\"");
+        else if (prio)
+            common::vtext_format_append(b, "\t.section\t.CRT$XCT%05d,\"dr\"",
+                                        prio);
         else
             common::vtext_string_append(b, "\t.section\t.CRT$XCU,\"dr\"");
         common::vtext_string_append(b, "\n\t.p2align\t3\n\t.quad\t");
