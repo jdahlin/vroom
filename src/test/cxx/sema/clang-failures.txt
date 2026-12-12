@@ -679,3 +679,4 @@ verdict src/test/cxx/sema/gram/basic.lookup-use-of-invalid-declaration.cpp -std=
 verdict src/test/cxx/sema/gram/class.mem-template-member-without-type.cpp -std=c++98: ill-formed for us, accepted by clang: line 10 (1 declarations)
 verdict src/test/cxx/sema/gram/dcl.fct.default-in-error-call.cpp -std=c++98: ill-formed for us, accepted by clang: line 6 (1 declarations)
 verdict src/test/cxx/sema/gram/temp.inst-type-conversion-to-ill-formed-specialization-in-instantiation.cpp -std=c++98: ill-formed for us, accepted by clang: line 7 (1 declarations)
+verdict src/test/cxx/sema/gram/temp.names-template-keyword-without-arguments.cpp -std=c++98: ill-formed for us, accepted by clang: line 20 (1 declarations)
