@@ -38,6 +38,7 @@
 #include "frontend/cplusplus/string-literal-data.h"
 #include "frontend/cplusplus/symbol-attributes.h"
 #include "frontend/cplusplus/symbol-linkage.h"
+#include "frontend/cplusplus/basic-type.h"
 #include "frontend/cplusplus/symbol-rules.h"
 #include "frontend/cplusplus/symbol-visibility.h"
 #include "frontend/cplusplus/typeinfo-plan.h"
@@ -796,6 +797,8 @@ class CLowering : public codegen::UnitServices
     /* types and symbols */
     cc::AstQualifiedType type(QualifiedType t, TokenIndex at);
     cc::AstQualifiedType fundamental(FundamentalType f, TokenIndex at);
+    /* the C type of a basic type (basic-type.h); refusal says why None is not built */
+    cc::AstQualifiedType basic(BasicType b, TokenIndex at, const char *refusal);
     cc::AstQualifiedType class_type(EntityIndex e, TokenIndex at,
                                     bool data_only = false);
     /* [abi:pod]: a class without its tail padding, as a base whose tail

@@ -1,5 +1,6 @@
 /* types.cpp: types: C types of C++ types, a class as a C struct, parameters (lower-internal.h) */
 #include <algorithm>
+#include <array>
 
 #include "lower-internal.h"
 #include "frontend/cplusplus/sema/enum.h"
@@ -10,78 +11,60 @@ namespace cplusplus::lowering
 
 /* ---- types ---------------------------------------------------------- */
 
+/* the C type kinds of the basic types, in BasicType's order */
+static constexpr std::array<uint8_t, 21> c_basic_kinds = {{
+    cc::AstTypeVoid,
+    cc::AstTypeBool,
+    cc::AstTypeChar,
+    cc::AstTypeSignedChar,
+    cc::AstTypeUnsignedChar,
+    cc::AstTypeShort,
+    cc::AstTypeUnsignedShort,
+    cc::AstTypeInt,
+    cc::AstTypeUnsignedInt,
+    cc::AstTypeLong,
+    cc::AstTypeUnsignedLong,
+    cc::AstTypeLongLong,
+    cc::AstTypeUnsignedLongLong,
+    cc::AstTypeInt128,
+    cc::AstTypeUint128,
+    cc::AstTypeBfloat16,
+    cc::AstTypeFloat16,
+    cc::AstTypeFloat,
+    cc::AstTypeDouble,
+    cc::AstTypeLongDouble,
+    cc::AstTypeFloat128,
+};
+
+cc::AstQualifiedType CLowering::basic(BasicType b, TokenIndex at,
+                                      const char *refusal)
+{
+    switch (b) {
+    case BasicType::Void:
+        return void_type;
+    case BasicType::NullPointer:
+        return pointer_to(void_type);
+    case BasicType::VaList:
+        return cc::ast_builder_type_va_list(c);
+    case BasicType::VaListTag:
+        return cc::ast_builder_type_va_list_tag(c);
+    case BasicType::None:
+        fail(refusal, at);
+        return cc::ast_builder_type_basic(cc::AstTypeInt);
+    default:
+        return cc::ast_builder_type_basic(
+            c_basic_kinds[static_cast<size_t>(b)]);
+    }
+}
+
 cc::AstQualifiedType CLowering::fundamental(FundamentalType f, TokenIndex at)
 {
-    switch (f) {
-    case FundamentalType::Void:
-        return void_type;
-    case FundamentalType::Bool:
-        return cc::ast_builder_type_basic(cc::AstTypeBool);
-    case FundamentalType::Char:
-        return cc::ast_builder_type_basic(cc::AstTypeChar);
-    case FundamentalType::SignedChar:
-        return cc::ast_builder_type_basic(cc::AstTypeSignedChar);
-    case FundamentalType::UnsignedChar:
-    case FundamentalType::Char8T:
-        return cc::ast_builder_type_basic(cc::AstTypeUnsignedChar);
-    case FundamentalType::ShortInt:
-        return cc::ast_builder_type_basic(cc::AstTypeShort);
-    case FundamentalType::UnsignedShortInt:
-    case FundamentalType::Char16T:
-        return cc::ast_builder_type_basic(cc::AstTypeUnsignedShort);
-    case FundamentalType::Int:
-        return cc::ast_builder_type_basic(cc::AstTypeInt);
-    case FundamentalType::UnsignedInt:
-    case FundamentalType::Char32T:
-        return cc::ast_builder_type_basic(cc::AstTypeUnsignedInt);
-    case FundamentalType::WcharT:
-        /* [impl.clang]: the target's wchar_t, as C's (unsigned on Linux
-           arm64) */
-        if (target_id == pp::PpLinuxAarch64)
-            return cc::ast_builder_type_basic(cc::AstTypeUnsignedInt);
-        return cc::ast_builder_type_basic(cc::AstTypeInt);
-    case FundamentalType::LongInt:
-        return cc::ast_builder_type_basic(cc::AstTypeLong);
-    case FundamentalType::UnsignedLongInt:
-        return cc::ast_builder_type_basic(cc::AstTypeUnsignedLong);
-    case FundamentalType::LongLongInt:
-        return cc::ast_builder_type_basic(cc::AstTypeLongLong);
-    case FundamentalType::UnsignedLongLongInt:
-        return cc::ast_builder_type_basic(cc::AstTypeUnsignedLongLong);
-    case FundamentalType::Int128:
-        return cc::ast_builder_type_basic(cc::AstTypeInt128);
-    case FundamentalType::UnsignedInt128:
-        return cc::ast_builder_type_basic(cc::AstTypeUint128);
-    case FundamentalType::Float:
-        return cc::ast_builder_type_basic(cc::AstTypeFloat);
-    case FundamentalType::Double:
-        return cc::ast_builder_type_basic(cc::AstTypeDouble);
-    case FundamentalType::LongDouble:
-        /* the Microsoft ABI's long double is a double (8 bytes, SSE) */
-        if (tokens.files.behavior.microsoft_abi)
-            return cc::ast_builder_type_basic(cc::AstTypeDouble);
-        return cc::ast_builder_type_basic(cc::AstTypeLongDouble);
-    case FundamentalType::Float16:
-        return cc::ast_builder_type_basic(cc::AstTypeFloat16);
-    case FundamentalType::Bfloat16:
-        return cc::ast_builder_type_basic(cc::AstTypeBfloat16);
-    case FundamentalType::Float128:
-        /* as C: a type of its own on x86-64, long double elsewhere */
-        if (target_id == pp::PpLinuxX8664)
-            return cc::ast_builder_type_basic(cc::AstTypeFloat128);
-        return cc::ast_builder_type_basic(cc::AstTypeLongDouble);
-    case FundamentalType::StdNullptrT:
-        /* [basic.fundamental]/14: "A value of type std::nullptr_t is a
-           null pointer constant"; it has a pointer's size */
-        return pointer_to(void_type);
-    case FundamentalType::BuiltinVaList:
-        return cc::ast_builder_type_va_list(c);
-    case FundamentalType::BuiltinVaListTag:
-        return cc::ast_builder_type_va_list_tag(c);
-    default:
-        fail("a bit-precise integer type", at);
-        return cc::ast_builder_type_basic(cc::AstTypeInt);
-    }
+    BasicTypeTarget target = {
+        .microsoft_abi = tokens.files.behavior.microsoft_abi,
+        .linux_arm64 = target_id == pp::PpLinuxAarch64,
+        .linux_x86_64 = target_id == pp::PpLinuxX8664,
+    };
+    return basic(basic_type_of(f, target), at, "a bit-precise integer type");
 }
 
 int CLowering::reference_debug_kind(QualifiedType t) const
@@ -112,34 +95,12 @@ cc::AstQualifiedType CLowering::type(QualifiedType t, TokenIndex at)
     case Type::Kind::Fundamental:
         made = fundamental(r.fundamental, at);
         break;
-    case Type::Kind::BitInt: {
-        bool is_unsigned = r.fundamental == FundamentalType::UnsignedInt;
-        if (r.bound <= 8) {
-            if (is_unsigned)
-                made = cc::ast_builder_type_basic(cc::AstTypeUnsignedChar);
-            else
-                made = cc::ast_builder_type_basic(cc::AstTypeSignedChar);
-        } else if (r.bound <= 16) {
-            if (is_unsigned)
-                made = cc::ast_builder_type_basic(cc::AstTypeUnsignedShort);
-            else
-                made = cc::ast_builder_type_basic(cc::AstTypeShort);
-        } else if (r.bound <= 32) {
-            if (is_unsigned)
-                made = cc::ast_builder_type_basic(cc::AstTypeUnsignedInt);
-            else
-                made = cc::ast_builder_type_basic(cc::AstTypeInt);
-        } else if (r.bound <= 64) {
-            if (is_unsigned)
-                made = cc::ast_builder_type_basic(cc::AstTypeUnsignedLongLong);
-            else
-                made = cc::ast_builder_type_basic(cc::AstTypeLongLong);
-        } else {
-            fail("a _BitInt wider than 64 bits", at);
-            return cc::ast_builder_type_basic(cc::AstTypeInt);
-        }
+    case Type::Kind::BitInt:
+        made =
+            basic(bit_int_basic_type(r.bound, r.fundamental ==
+                                                  FundamentalType::UnsignedInt),
+                  at, "a _BitInt wider than 64 bits");
         break;
-    }
     case Type::Kind::Pointer:
     case Type::Kind::LvalueReference:
     case Type::Kind::RvalueReference:

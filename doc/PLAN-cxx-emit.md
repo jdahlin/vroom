@@ -306,8 +306,15 @@ Second slice (2026-12-13): the 26 `codegen_type_*` predicates take a
 call them with its table alone.  `codegen_type_is_signed` and `_is_darwin_narrow`
 stay on `cc::Context` (they read options: plain char's sign, the target).
 Checked: vcc-ctests -O0..3 all pass, cxx-run -O0123 11464, unity and
-`--no-unity` builds; `vbench.py gate` not run (no perf counters here).  Next:
-`T(c, t)` in the other 190 places, then a table built without a `cc::Context`.
+`--no-unity` builds; `vbench.py gate` not run (no perf counters here).  Finding (2026-12-13): the other ~190 `T(c, t)` uses are the walker's and
+pre-IR's and go with CV9; the direct path gets its types from
+`CLowering::type` (`lower/types.cpp`), so that is what keeps `lower/`.  Slice
+3: `emit/basic-type.cpp` (`basic_type_of`, `bit_int_basic_type`: fundamental types
+and `_BitInt` as a `BasicType` from the target alone); `CLowering::fundamental`
+maps it.  Checked: `cxx-run.py -O0123` 11464, `cxx-reuse.py` 2861 identical,
+`cxx-apple.py`.  Left in `CLowering::type`: arrays (a VLA's bound is a C node),
+functions and parameters, classes (`class_type`, 400 lines of layout), member
+pointers.
 
 U3, static initializers, first slice (2026-12-09; floats and doubles too): a non-const object of
 integer, enumeration or bool type (1, 2, 4 or 8 bytes) constant-initialized

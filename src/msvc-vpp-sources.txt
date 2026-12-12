@@ -299,6 +299,7 @@ frontend/cplusplus/emit/string-literal-data.cpp
 frontend/cplusplus/emit/symbol-attributes.cpp
 frontend/cplusplus/emit/symbol-linkage.cpp
 frontend/cplusplus/emit/symbol-rules.cpp
+frontend/cplusplus/emit/basic-type.cpp
 frontend/cplusplus/emit/symbol-visibility.cpp
 frontend/cplusplus/emit/typeinfo-plan.cpp
 frontend/cplusplus/emit/vtable-layout.cpp
