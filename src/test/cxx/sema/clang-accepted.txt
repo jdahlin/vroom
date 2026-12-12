@@ -3028,6 +3028,10 @@ SemaCXX/enum-scoped.cpp:75 -pedantic -std=c++17
 SemaCXX/enum-scoped.cpp:75 -pedantic -std=c++20
 SemaCXX/err-missing-noreturn-1.cpp:7 -std=gnu++17 -Wmissing-noreturn -Wreturn-type -Werror=return-type
 SemaCXX/exception-spec.cpp:5 -std=c++11
+SemaCXX/exceptions-seh.cpp:125 -std=c++03 -fms-extensions
+SemaCXX/exceptions-seh.cpp:125 -std=c++11 -fms-extensions
+SemaCXX/exceptions-seh.cpp:37 -std=c++03 -fms-extensions
+SemaCXX/exceptions-seh.cpp:37 -std=c++11 -fms-extensions
 SemaCXX/exceptions-seh.cpp:42 -std=c++03 -fms-extensions
 SemaCXX/expression-traits.cpp:181 -std=c++98
 SemaCXX/ext-int.cpp:3 -std=gnu++17 -Wimplicit-int-conversion -Wno-unused -Wunevaluated-expression
