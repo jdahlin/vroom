@@ -1774,6 +1774,12 @@ AnalysisResult SemanticAnalysis::declarator_qualifier(SyntaxRef nested,
                               "a member declaration shall not be qualified "
                               "by its own class",
                               "dcl.meaning");
+        /* [ext:microsoft_declspec] in Microsoft mode the qualification is
+           extra (clang: -Wmicrosoft-extra-qualification): the member is
+           declared as if unqualified */
+        if (defining_class && scope.entity == defining_class &&
+            !friend_declarator)
+            return AnalysisResult::WellFormed;
         return not_supported_because(
             nested, "dcl.meaning",
             "a qualified declarator at block or class scope");
