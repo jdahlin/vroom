@@ -143,8 +143,26 @@ static void a64_print_memory(common::Tbuf *b, const A64Record *i)
     common::vtext_string_append(b, "]\n");
 }
 
+/* A mnemonic padded with NULs to the 8 bytes vtext_name_append reads. */
+namespace codegen
+{
+struct A64Mnemonic {
+    std::array<char, 8> text{};
+    constexpr A64Mnemonic() = default;
+    constexpr A64Mnemonic(const char *name)
+    {
+        for (size_t n = 0; name[n]; n++)
+            text[n] = name[n];
+    }
+    constexpr operator const char *() const
+    {
+        return text.data();
+    }
+};
+} // namespace codegen
+
 static constexpr auto a64_alu_names =
-    common::indexed_table<const char *, A64OpStf + 1>(
+    common::indexed_table<codegen::A64Mnemonic, A64OpStf + 1>(
         {{A64OpAdd, "add"},     {A64OpSub, "sub"},     {A64OpAdds, "adds"},
          {A64OpSubs, "subs"},   {A64OpAnd, "and"},     {A64OpOrr, "orr"},
          {A64OpEor, "eor"},     {A64OpAnds, "ands"},   {A64OpBic, "bic"},

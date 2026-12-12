@@ -1095,7 +1095,7 @@ CC_PRIVATE bool builtin_x86_sse2_build(cc::Context *c, const char *name,
        logical (unsigned lanes) and psrai.. as arithmetic right shifts; a
        count at or past the lane's width gives 0 (sign bits for psra) */
     if (name[0] == 'p' && name[1] == 's' && strlen(name) == 9 &&
-        !strcmp(name + 5, "Int128") && (name[2] == 'l' || name[2] == 'r') &&
+        !strcmp(name + 5, "i128") && (name[2] == 'l' || name[2] == 'r') &&
         (name[3] == 'l' || name[3] == 'a')) {
         char width = name[4];
         if (args->n != 2 || (width != 'w' && width != 'd' && width != 'q')) {
