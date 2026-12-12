@@ -1394,6 +1394,24 @@ uint32_t CLowering::call(const SemanticNode &n)
             made = forwarded_call(call_node.callee(), t, arguments);
         if (!made) {
             note_call_may_throw(direct_callee, function_type);
+            /* [impl.clang] the x64 CRT's _setjmp records the caller's frame
+               from its second argument, which clang passes for the
+               one-argument declaration of <setjmp.h> */
+            if (tokens.files.behavior.microsoft_abi && direct_callee &&
+                count == 1) {
+                OwnedBuffer callee_name;
+                spelling(direct_callee, callee_name);
+                if (callee_name.size() == 7 &&
+                    !memcmp(callee_name.data(), "_setjmp", 7)) {
+                    uint32_t level = cc::ast_builder_integer(
+                        c, cc::ast_builder_type_basic(cc::AstTypeInt), 0);
+                    cc::AstQualifiedType address =
+                        pointer_to(cc::ast_builder_type_basic(cc::AstTypeVoid));
+                    arguments.append(cc::ast_builder_builtin_call(
+                        c, "__builtin_frame_address", 23, address, &level, 1));
+                    count = arguments.size();
+                }
+            }
             made = make(cc::AstNodeCall, t, callee,
                         cc::ast_builder_list(c, arguments.data(), count), count,
                         0, 0);
