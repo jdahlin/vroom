@@ -39,7 +39,7 @@ SPEC = os.path.join(R, 'src', 'test', 'cxx', 'cpp')
 TRIPLE = ['-triple', 'aarch64-unknown-linux-gnu']
 
 # clang -cc1 options passed to both; options taking a value (kept or dropped)
-KEEP = re.compile(r'^(-std=.*|-fms-extensions|-fms-compatibility|-f(no-)?char8_t|-f?(no-)?trigraphs|'
+KEEP = re.compile(r'^(-std=.*|-fms-extensions|-fms-compatibility|-f(no-)?declspec|-f(no-)?char8_t|-f?(no-)?trigraphs|'
                   r'-f(no-)?dollars-in-identifiers|-pedantic(-errors)?|-W[^l].*|-w|-undef|'
                   r'-[DUI].+|--embed-dir=.*|-fno-operator-names)$')
 VALUE_KEEP = {'-D', '-U', '-I', '-isystem', '-iquote', '-idirafter'}
