@@ -755,14 +755,13 @@ VPRIV VNOINLINE int cmdline_parse(driver::Job *job, int argc, char **argv)
             job->target_win64 = job->target_x64 && (strstr(triple, "mingw32") ||
                                                     strstr(triple, "windows") ||
                                                     strstr(triple, "win32"));
-            if (job->target_win64 && strstr(triple, "msvc")) {
-                dprintf(job->errfd,
-                        "vcc: error: unsupported target '%s' (MSVC "
-                        "environment; use x86_64-w64-mingw32)\n",
+            if (strstr(triple, "msvc") && !job->target_win64) {
+                dprintf(job->errfd, "vcc: error: unsupported target '%s'\n",
                         triple);
                 job->status = 1;
                 return 1;
             }
+            job->target_msvc = job->target_win64 && strstr(triple, "msvc");
             /* the host's own triple, however its vendor is spelled, keeps
                the host's system headers, as clang does.  x86-64 hosts only:
                the arm64 harnesses name the host's triple and expect vcc's own
@@ -1055,6 +1054,18 @@ VPRIV VNOINLINE int cmdline_parse(driver::Job *job, int argc, char **argv)
 /* an option with a value clang would reject; no input file.  0 to go on; 1: the job ends */
 VPRIV int cmdline_check(driver::Job *job)
 {
+    /* Until the MSVC code generator and CRT integration are ready, permit
+       only C++ syntax analysis; never produce MinGW or Itanium objects. */
+    if (job->target_msvc &&
+        (!job->cxx || !job->syntax_only || job->object_mode ||
+         job->emit_assembly || job->pch_build)) {
+        dprintf(job->errfd,
+                "vcc: error: unsupported target '%s' (MSVC: only C++ "
+                "syntax analysis is implemented)\n",
+                job->target_name);
+        job->status = 1;
+        return 1;
+    }
     if (job->bad_value_option) {
         const char *eq = strchr(job->bad_value_option, '=');
 

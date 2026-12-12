@@ -47,7 +47,29 @@ def main():
                                 text=True, capture_output=True)
         if result.returncode == 0 or obj.exists() or 'not compiled for this target' not in result.stderr:
             raise SystemExit('Windows C++ object generation was not refused')
-    print(f'cxx-win64-model: {len(lines)} declarations and {len(names)} macros agree; object emission refused')
+    # Microsoft x64 has the same LLP64 types, with binary64 long double.
+    triple = 'x86_64-pc-windows-msvc'
+    for target_args in (['--target=' + triple], ['-target', triple]):
+        flags = [*target_args, '-x', 'c++', '-std=c++20']
+        result = subprocess.run([args.vpp, *flags, '-fsyntax-only', '-fcxx-dump=analysis',
+                                 str(SOURCE)], text=True, capture_output=True)
+        claims = result.stdout.splitlines()
+        if (result.returncode or result.stderr or not claims or
+                any(not line.endswith(' well-formed') for line in claims)):
+            raise SystemExit(f'MSVC x64 analysis failed: {result.stdout}\n{result.stderr}')
+        with tempfile.TemporaryDirectory(prefix='cxx-msvc-') as name:
+            obj = pathlib.Path(name) / 'test.obj'
+            result = subprocess.run([args.vpp, *flags, '-c', str(SOURCE), '-o', str(obj)],
+                                    text=True, capture_output=True)
+            if result.returncode == 0 or obj.exists() or 'only C++ syntax' not in result.stderr:
+                raise SystemExit('MSVC object generation was not refused')
+    oracle = subprocess.run([args.compiler, '--target=' + triple,
+                             '-fms-compatibility-version=19.52.37032', '-std=c++20',
+                             '-fsyntax-only', str(SOURCE)], text=True, capture_output=True)
+    if oracle.returncode:
+        raise SystemExit(oracle.stderr)
+    print(f'cxx-win64-model: {len(lines)} MinGW and {len(claims)} MSVC declarations; '
+          f'{len(names)} macros agree; object emission refused')
 
 
 if __name__ == '__main__':

@@ -83,6 +83,12 @@ compile_behavior(const CplusplusCompileOptions *o, const cc::Options *co)
         b.wchar_t_is_signed = false;
         b.long_double_fraction_bits = 63;
         b.va_list_is_pointer = true;
+        if (co->microsoft_abi) {
+            b.microsoft_abi = true;
+            b.microsoft_extensions = true;
+            b.microsoft_compatibility = true;
+            b.long_double_fraction_bits = 52;
+        }
         b.claims_preserve_most = false;
         b.seh_try = true;
     }

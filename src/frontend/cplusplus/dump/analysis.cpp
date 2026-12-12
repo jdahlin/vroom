@@ -1370,7 +1370,8 @@ void dump_analysis(const DumpRequest &r, const SemanticAnalysis &analysis,
     if (section(r, DumpOutput::Tree, out))
         dump_tree(analysis, tokens, out);
     if (section(r, DumpOutput::Symbols, out))
-        dump_symbols(analysis, tokens, out, false);
+        dump_symbols(analysis, tokens, out,
+                     tokens.files.behavior.microsoft_abi);
     if (section(r, DumpOutput::MicrosoftSymbols, out))
         dump_symbols(analysis, tokens, out, true);
     if (section(r, DumpOutput::MicrosoftLayoutClaims, out))

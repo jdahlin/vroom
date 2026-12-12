@@ -11978,6 +11978,9 @@ struct MicrosoftLayout {
 };
 bool microsoft_class_layout(const SemanticAnalysis &analysis, EntityIndex c,
                             MicrosoftLayout &out);
+/* Apply a supported Microsoft layout to analysis, or return the missing rule. */
+const char *microsoft_class_layout_apply(SemanticAnalysis &analysis,
+                                         EntityIndex c);
 
 /* Microsoft x64 name, or false for an unsupported production. */
 bool microsoft_symbol_name(const SemanticAnalysis &analysis,

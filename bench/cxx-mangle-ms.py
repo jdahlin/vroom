@@ -3,8 +3,8 @@
 
 The MSVC expectations in the fixtures were checked with cl 19.52.37025.
 Use --compiler to select a clang-compatible driver; the default is clang++.
-vpp currently rejects the MSVC target, so this also provides an oracle check
-before that target and its mangler are implemented.
+The MSVC target permits syntax analysis; C++ object emission is refused until
+the full object model is implemented.
 """
 import argparse
 import pathlib
@@ -31,7 +31,7 @@ def main():
     triple = 'x86_64-pc-windows-msvc'
     for target in (['--target=' + triple], ['-target', triple]):
         result = subprocess.run([args.vpp] + target + ['-x', 'c++',
-                                '-fsyntax-only', '-'], input='',
+                                '-c', '-o', '/dev/null', '-'], input='',
                                 capture_output=True, text=True)
         if result.returncode == 0 or triple not in result.stderr:
             print(f'FAIL unsupported target {target}: {result.stderr.strip()}')
@@ -84,7 +84,19 @@ def main():
                     failures += 1
                 else:
                     print(f'ok {source.name}: {len(expected)} symbols')
-    # Every implemented fundamental and operator code needs a fixture checked
+    # The normal symbol dump must select Microsoft names on the MSVC target.
+    for stem in ('basics', 'fundamental-single', 'pointers'):
+        source = TESTS / (stem + '.cpp')
+        expected = set(re.findall(r'^// MSVC: (\S+)$', source.read_text(), re.M))
+        dump = subprocess.run([args.vpp, '--target=x86_64-pc-windows-msvc',
+                               '-x', 'c++', '-std=c++20', '-nostdinc',
+                               '-fsyntax-only', '-fcxx-dump=symbols', str(source)],
+                              capture_output=True, text=True)
+        names = {line.split('\t')[0] for line in dump.stdout.splitlines()}
+        if dump.returncode or dump.stderr or names != expected:
+            print(f'FAIL {stem}: MSVC target symbols differ: {dump.stderr}')
+            failures += 1
+        # Every implemented fundamental and operator code needs a fixture checked
     # by both oracles. The single-type fixture gives each fundamental a unique
     # function name so a different code cannot accidentally satisfy the check.
     mangler = (ROOT / 'src/frontend/cplusplus/abi/microsoft/mangling.cpp').read_text()

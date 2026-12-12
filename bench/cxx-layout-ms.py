@@ -45,7 +45,21 @@ def main():
                   f'vpp stderr: {got.stderr}\nclang stderr: {oracle.stderr}')
             failed = True
         else:
-            print(f'ok {fixture.name}: {len(expected)} layout claims')
+            # In MSVC syntax-only mode these same assertions exercise the
+            # published class size and member offsets, rather than a dump alone.
+            target = subprocess.run([str(args.vpp), '--target=x86_64-pc-windows-msvc',
+                                     '-x', 'c++', '-std=c++20', '-fsyntax-only',
+                                     str(fixture)], text=True, capture_output=True)
+            refuses = any(line.startswith('unsupported\t') for line in expected)
+            if refuses:
+                ok = target.returncode != 0 and '[impl.msvc.layout]' in target.stderr
+            else:
+                ok = target.returncode == 0 and not target.stderr
+            if not ok:
+                print(f'FAIL {fixture.name}: MSVC target: {target.stderr}')
+                failed = True
+            else:
+                print(f'ok {fixture.name}: {len(expected)} layout claims')
     return int(failed)
 
 
