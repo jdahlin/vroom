@@ -300,6 +300,14 @@ NodeIndex Parser::nested_name_specifier(ScopeIndex *scope, bool *known,
                designate a namespace or a class, enumeration, or dependent
                type, the program is ill-formed": a semantic rule; a name
                declared where the parser cannot see it is the same to it */
+            /* (a first name no declaration has, std:: without <...>, is
+               an error whatever the rest is: [impl.clang] "use of
+               undeclared identifier") */
+            if (!qualified && kind == NameKind::NotDeclared && !arguments &&
+                undeclared_for_certain(name, true))
+                return violates_whatever_the_names(
+                    "a nested-name-specifier's first name that lookup finds",
+                    "basic.lookup.qual", id_first);
             return beyond_this_step();
         }
         last_qualifier_name = name;
