@@ -766,6 +766,7 @@ AnalysisResult SemanticAnalysis::member_template_call(
                             first_arguments);
     }
     uint32_t argument_failures = deduction_argument_failures;
+    uint32_t call_failures = deduction_call_failures;
     VTRY(r, member_template_candidates(
                 n, templates, object.has_value(), {early.data(), early.size()},
                 candidates, first_arguments, all, written, written_at));
@@ -783,6 +784,20 @@ AnalysisResult SemanticAnalysis::member_template_call(
                               "viable function, and the invocation is "
                               "ill-formed",
                               "over.match.viable");
+        /* [temp.over]/1: every template's deduction from the call
+           failed, no template argument given: no candidate, [over.match]/3 */
+        OwnedArray<TemplateRef> group;
+        function_template_overloads(templates, group);
+        bool decided = !written && !group.empty() &&
+                       deduction_call_failures - call_failures == group.size();
+        for (TemplateRef g : group)
+            if (deduction_failure_undecided(g, {early.data(), early.size()}))
+                decided = false;
+        if (decided)
+            return ill_formed(n,
+                              "no viable function: template argument "
+                              "deduction fails for every candidate",
+                              "temp.over");
         return not_supported_because(
             n, "temp.deduct",
             "no member function template is a candidate of this call");

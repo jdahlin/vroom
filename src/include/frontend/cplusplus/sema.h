@@ -9863,6 +9863,14 @@ class SemanticAnalysis
     /* deductions failed by an argument that does not convert to its
        non-dependent parameter (deduce_from_call, CWG1391) */
     uint32_t deduction_argument_failures = 0;
+    /* template_candidates' deductions from a call that failed */
+    uint32_t deduction_call_failures = 0;
+    /* whether a deduction failure of template g from the arguments may be
+       one the analysis does not decide: a function argument, a _BitInt,
+       a template template parameter */
+    bool
+    deduction_failure_undecided(TemplateRef g,
+                                CheckedSpan<const ExpressionMeaning> arguments);
     /* t without the cv-qualifiers cv, an array's taken from its elements
        ([basic.type.qualifier]/3) */
     QualifiedType remove_cv(QualifiedType t, Qualifiers cv);

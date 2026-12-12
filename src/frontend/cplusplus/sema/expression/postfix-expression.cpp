@@ -3101,6 +3101,34 @@ uint32_t SemanticAnalysis::explicit_argument_position(TemplateRef ft,
     return i;
 }
 
+bool SemanticAnalysis::deduction_failure_undecided(
+    TemplateRef g, CheckedSpan<const ExpressionMeaning> arguments)
+{
+    /* ([temp.deduct.call]/4.2: a function type argument may deduce a
+       noexcept-specifier of the parameter's, which is not analysed) */
+    bool undecided = false;
+    for (const ExpressionMeaning &e : arguments) {
+        TypeIndex t = referenced_type(e.type).unqualified();
+        while (type_table[t].kind == Type::Kind::Pointer)
+            t = type_table[t].operand.unqualified();
+        undecided |= type_table[t].kind == Type::Kind::Function;
+        /* ([ext:clang_bit_int]: the bound of a parameter's _BitInt(N)
+           is not deduced) */
+        undecided |= type_table[t].kind == Type::Kind::BitInt;
+    }
+    /* (template template parameters matching variadic templates,
+       [temp.arg.template]/4, deduce more than the analysis does) */
+    const struct FunctionTemplate &single = function_templates[g];
+    for (const auto &parameter_node : template_parameter_nodes.run(
+             single.first_parameter, single.parameter_count)) {
+        TemplateParameterParts form;
+        if (template_parameter_form(parameter_node, form) &&
+            form.template_template)
+            undecided = true;
+    }
+    return undecided;
+}
+
 /*
  * [temp.over]/1: "For each function template, if the argument deduction
  * and checking succeeds, the template-arguments (deduced and/or explicit)
@@ -3208,6 +3236,8 @@ AnalysisResult SemanticAnalysis::template_candidates(
                                               failed, given);
             } else {
                 r = deduce_from_call(n, g, meanings, d, failed);
+                if (r == AnalysisResult::WellFormed && failed)
+                    deduction_call_failures++;
             }
         }
         EntityIndex e = {};
@@ -3705,28 +3735,10 @@ AnalysisResult SemanticAnalysis::template_call(
            no viable function */
         /* ([temp.deduct.call]/4.2: a function type argument may deduce a
            noexcept-specifier of the parameter's, which is not analysed) */
-        bool function_argument = false;
-        for (const ExpressionMeaning &e : early) {
-            TypeIndex t = referenced_type(e.type).unqualified();
-            while (type_table[t].kind == Type::Kind::Pointer)
-                t = type_table[t].operand.unqualified();
-            function_argument |= type_table[t].kind == Type::Kind::Function;
-            /* ([ext:clang_bit_int]: the bound of a parameter's _BitInt(N)
-               is not deduced) */
-            function_argument |= type_table[t].kind == Type::Kind::BitInt;
-        }
-        /* (explicit arguments extending a pack, and template template
-           parameters matching variadic templates, [temp.arg.explicit]/9
-           and [temp.arg.template]/4, deduce more than the analysis does) */
+        bool function_argument = deduction_failure_undecided(
+            function_template, {early.data(), early.size()});
         const struct FunctionTemplate &single =
             function_templates[function_template];
-        for (const auto &parameter_node : template_parameter_nodes.run(
-                 single.first_parameter, single.parameter_count)) {
-            TemplateParameterParts form;
-            if (template_parameter_form(parameter_node, form) &&
-                form.template_template)
-                function_argument = true;
-        }
         /* (every template parameter given explicitly, none a pack: no
            deduction is left, and the substitution decided) */
         bool all_explicit = explicit_count == single.parameter_count;
