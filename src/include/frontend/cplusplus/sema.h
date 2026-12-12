@@ -3724,8 +3724,11 @@ class SemanticAnalysis
     size_t spelled_scanned = 1;
     void undeclared_operands(SyntaxRef body);
     void undeclared_mem_initializer_ids(SyntaxRef body);
-    /* the mem-initializer-ids it reported */
-    OwnedArray<TokenIndex> reported_mem_initializer_ids;
+    void atomic_function_qualifiers(SyntaxRef members);
+    /* the tokens a template's definition reported an error at (those two
+       functions): [impl.clang] not reported again by its instantiations */
+    OwnedArray<TokenIndex> reported_definition_errors;
+    bool reported_at_definition(TokenIndex t) const;
     bool names_current_instantiation(TokenIndex first, TokenIndex end,
                                      uint32_t name,
                                      const OwnedArray<uint32_t> &parameters);

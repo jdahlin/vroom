@@ -543,7 +543,7 @@ void SemanticAnalysis::undeclared_mem_initializer_ids(SyntaxRef body)
             if (id.is_token() &&
                 tokens[id.token()].kind == TokenKind::Identifier &&
                 spelled_once(tokens.identifier(id.token()))) {
-                reported_mem_initializer_ids.append(id.token());
+                reported_definition_errors.append(id.token());
                 (void)recovered_error_at(
                     id.token(),
                     "unless the mem-initializer-id names the constructor's "
@@ -557,6 +557,45 @@ void SemanticAnalysis::undeclared_mem_initializer_ids(SyntaxRef body)
         for (SyntaxElement child : n.elements())
             if (child.is_node())
                 work.append(child);
+    }
+}
+
+bool SemanticAnalysis::reported_at_definition(TokenIndex t) const
+{
+    bool reported = false;
+    for (TokenIndex r : reported_definition_errors)
+        reported = reported || r == t;
+    return reported;
+}
+
+/*
+ * [ext:clang_atomic] _Atomic after a member function's parameters is no
+ * cv-qualifier of its type ([dcl.fct]/1): [impl.clang] the parser ends
+ * the declarator before it ("expected ';' at end of declaration list"), in
+ * the template's definition; the function is declared without it.
+ */
+void SemanticAnalysis::atomic_function_qualifiers(SyntaxRef members)
+{
+    OwnedArray<SyntaxRef> work;
+    work.append(members);
+    while (!work.empty()) {
+        SyntaxRef n = work.back();
+        work.resize(work.size() - 1);
+        for (SyntaxElement child : n.elements()) {
+            if (child.is_node()) {
+                work.append(child);
+                continue;
+            }
+            if (!n.is(SyntaxKind::ParametersAndQualifiers) ||
+                syntax_parser.extension_keyword_of(tokens[child.token()]) !=
+                    ExtensionKeyword::Atomic ||
+                reported_at_definition(child.token()))
+                continue;
+            reported_definition_errors.append(child.token());
+            (void)recovered_error_at(
+                child.token(), "_Atomic is no cv-qualifier of a function type",
+                "dcl.fct");
+        }
     }
 }
 
@@ -633,6 +672,7 @@ void SemanticAnalysis::class_template_definition_checks(
     auto members = specifier.class_specifier().member_specification();
     if (!members)
         return;
+    atomic_function_qualifiers(members);
     for (SyntaxElement m : members.elements()) {
         if (m.is(SyntaxKind::FunctionDefinition)) {
             SyntaxRef f = m;

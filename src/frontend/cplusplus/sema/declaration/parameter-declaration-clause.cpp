@@ -418,13 +418,21 @@ AnalysisResult SemanticAnalysis::function(SyntaxRef parameters,
             }
             /* [ext:clang_atomic] _Atomic is no cv-qualifier of a
                function's cv-qualifier-seq ([dcl.fct]/1): clang ends the
-               declarator before it ("expected ';'") */
+               declarator before it ("expected ';'"), the function
+               declared without it (in a class template, reported at its
+               definition: atomic_function_qualifiers) */
             if (c.is_token() &&
                 syntax_parser.extension_keyword_of(tokens[c.token()]) ==
-                    ExtensionKeyword::Atomic)
-                return ill_formed_at_token(
-                    c.token(), "_Atomic is no cv-qualifier of a function type",
-                    "dcl.fct");
+                    ExtensionKeyword::Atomic) {
+                if (!reported_at_definition(c.token())) {
+                    reported_definition_errors.append(c.token());
+                    VTRY(r, recovered_error_at(
+                                c.token(),
+                                "_Atomic is no cv-qualifier of a function type",
+                                "dcl.fct"));
+                }
+                continue;
+            }
             /* [dcl.fct]/1 ref-qualifier: a member function's own is kept
                beside its cv-qualifier-seq (function_ref) */
             if (c.is(Punct::Ampersand) || c.is(Punct::AmpersandAmpersand)) {

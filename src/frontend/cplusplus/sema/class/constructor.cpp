@@ -2759,10 +2759,7 @@ AnalysisResult SemanticAnalysis::ctor_initializer(
                 /* (in an instantiation, one the template's definition
                    reported, undeclared_mem_initializer_ids: [impl.clang]
                    the constructor is invalid there, not again here) */
-                bool reported = false;
-                for (TokenIndex t : reported_mem_initializer_ids)
-                    reported = reported || t == id;
-                if (instantiation_depth && reported)
+                if (instantiation_depth && reported_at_definition(id))
                     return AnalysisResult::WellFormed;
                 return ill_formed_at_token(
                     id,
