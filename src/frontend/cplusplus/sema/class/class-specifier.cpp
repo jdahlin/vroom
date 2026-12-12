@@ -1218,8 +1218,18 @@ AnalysisResult SemanticAnalysis::class_definition_body(SyntaxRef n,
             /* [temp.inst]/3: a specialization's member class is declared, not
            defined, until its definition is needed: a nested class whose
            definition is ill-formed does not make the specialization so */
+            /* (an anonymous union or struct, a class-specifier and no
+               declarator, is defined with the specialization: never
+               deferred) */
+            bool anonymous_member = false;
+            if (SyntaxRef only = sole_decl_specifier(declaration))
+                anonymous_member =
+                    only.is(SyntaxKind::ClassSpecifier) &&
+                    declaration.size() == 2 &&
+                    DeclarationTail(declaration, 0)
+                        .second.is(PreprocessingOpOrPunc::Semicolon);
             if (declared == AnalysisResult::IllFormed &&
-                entity_table[c].instantiation)
+                entity_table[c].instantiation && !anonymous_member)
                 for (EntityIndex e = before_member;
                      e.index() < entity_table.size(); e++)
                     if (entity_table[e].enclosing == c &&
