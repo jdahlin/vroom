@@ -3383,7 +3383,10 @@ AnalysisResult SemanticAnalysis::template_call(
                 VTRY(r, braced_deduction_elements(arguments[i], early[i]));
             }
     for (const ExpressionMeaning &e : early) {
-        if (e.overload_name)
+        /* (an overload set argument-dependent lookup looked into, as
+           overload_set_operand leaves it: its name only, no type; [temp.
+           deduct.call]/6 below) */
+        if (e.overload_name && !(e.type == QualifiedType()))
             return not_supported_because(n, "temp.deduct.call",
                                          "an overloaded function as an "
                                          "argument analysed before the call "
