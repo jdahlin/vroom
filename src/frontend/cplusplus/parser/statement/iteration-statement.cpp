@@ -83,8 +83,8 @@ NodeIndex Parser::iteration_statement()
                 return expected("':' after the for-range-declaration",
                                 "stmt.ranged");
             if (at(PreprocessingOpOrPunc::LeftBrace)) {
-                if (list_initialization_missing())
-                    return 0;
+                /* ([impl.clang] before C++11 too, as the range-based for
+                   statement itself) */
                 braced_init_list();
             } else {
                 expression();
