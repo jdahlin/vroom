@@ -372,6 +372,8 @@ SemanticAnalysis::conversion_function_result(EntityIndex f) const
     ExpressionMeaning value;
     value.type = result;
     value.category = ValueCategory::Prvalue;
+    /* a call's result: no null pointer constant ([conv.ptr]/1) */
+    value.evaluation = Constness::NotConstant;
     const struct Type &r = type_table[result.unqualified()];
     if (r.kind == Type::Kind::LvalueReference) {
         value.type = r.operand;
@@ -415,6 +417,17 @@ bool SemanticAnalysis::visible_conversion_functions(
                 entity_table[overload].details().member_templates);
         out.append(overload);
     }
+    /* [namespace.udecl]/1, [class.member.lookup]/2: a using-declaration's
+       conversion functions are declarations of the class's own */
+    for (const UsingConversion &u : using_conversions)
+        if (u.c == c) {
+            bool listed = false;
+            for (size_t k = first; k < out.size(); k++)
+                if (out[k] == u.member)
+                    listed = true;
+            if (!listed)
+                out.append(u.member);
+        }
     size_t own_end = out.size();
     size_t templates_own_end = templates_first;
     if (templates)
@@ -494,6 +507,36 @@ bool SemanticAnalysis::visible_conversion_functions(
  * conversion sequence from the return type of F2".  A base's function takes
  * the object by a derived-to-base conversion (object_sequence, [over.ics.rank]/4.4).
  */
+/*
+ * [temp.deduct.conv]/6: "In general, the deduction process attempts to
+ * find template argument values that will make the deduced A identical to
+ * A.  However, certain attributes of A may be retained in the deduced A
+ * ... If the original A is a pointer ... type, A can be any type that can
+ * be converted to the deduced A via a qualification conversion": the A
+ * whose pointer levels, where P's are pointers too, carry P's
+ * cv-qualifiers where A's include them (operator T***() to const int *const *const *
+ * deduces T = const int); whether the qualification conversion is valid,
+ * the conversion of the specialization's result checks.
+ */
+QualifiedType SemanticAnalysis::qualification_deduced_argument(QualifiedType p,
+                                                               QualifiedType a)
+{
+    const struct Type &pt = type_table[p.unqualified()];
+    const struct Type &at = type_table[a.unqualified()];
+    if (pt.kind != Type::Kind::Pointer || at.kind != Type::Kind::Pointer)
+        return a;
+    QualifiedType pointee =
+        qualification_deduced_argument(pt.operand, at.operand);
+    /* (the innermost level's are deduced: T in T*** is const int) */
+    Qualifiers cv = at.operand.cv();
+    if (type_table[pt.operand.unqualified()].kind == Type::Kind::Pointer &&
+        (pt.operand.cv().raw() & ~cv.raw()) == 0)
+        cv = pt.operand.cv();
+    return QualifiedType::make(
+        type_table.pointer_to(QualifiedType::make(pointee.unqualified(), cv)),
+        a.cv());
+}
+
 bool SemanticAnalysis::deduce_conversion_templates(
     const OwnedArray<EntityIndex> &conv_templates, QualifiedType to,
     OwnedArray<EntityIndex> &candidates, bool implicit_only)
@@ -540,8 +583,19 @@ bool SemanticAnalysis::deduce_conversion_templates(
                 values.append(TemplateArgument());
                 set.append(false);
             }
-            if (!deduce_type(ret, dest, values, set, true))
-                continue;
+            if (!deduce_type(ret, dest, values, set, true)) {
+                /* /6: or, for a pointer, a less cv-qualified A */
+                QualifiedType deduced =
+                    qualification_deduced_argument(ret, dest);
+                if (deduced == dest)
+                    continue;
+                for (uint32_t i = 0; i < ft.parameter_count; i++) {
+                    values[i] = TemplateArgument();
+                    set[i] = false;
+                }
+                if (!deduce_type(ret, deduced, values, set, true))
+                    continue;
+            }
             /* [temp.deduct]/5: a parameter not deduced takes its
                default template-argument ([temp.deduct.conv] deduces the
                rest as a call does); with none, deduction fails */
@@ -856,15 +910,29 @@ bool SemanticAnalysis::result_destructible(QualifiedType t) const
     return !d || (accessible(d, x.entity) && !entity_table[d].deleted);
 }
 
-/* a class whose bases are one chain */
-bool SemanticAnalysis::single_inheritance(QualifiedType t) const
+/* whether a class is among c's bases more than once (by two paths,
+   virtual or not): the subobjects' conversion functions are then not
+   followed */
+bool SemanticAnalysis::repeated_base_class(EntityIndex c) const
 {
-    EntityIndex c = type_table[t.unqualified()].entity;
-    while (entity_table[c].details().base_count == 1) {
-        EntityIndex b = class_bases[entity_table[c].details().first_base];
-        c = type_table[entity_table[b].type.unqualified()].entity;
+    OwnedArray<EntityIndex> seen, work;
+    work.append(c);
+    while (!work.empty()) {
+        EntityIndex k = work.back();
+        work.resize(work.size() - 1);
+        if (entity_table[k].kind != Entity::Kind::ClassType)
+            return true;
+        for (EntityIndex base_index : bases_of(entity_table[k])) {
+            EntityIndex b =
+                type_table[entity_table[base_index].type.unqualified()].entity;
+            for (EntityIndex x : seen)
+                if (x == b)
+                    return true;
+            seen.append(b);
+            work.append(b);
+        }
     }
-    return !entity_table[c].details().base_count;
+    return false;
 }
 
 /*
@@ -892,17 +960,9 @@ Analysed<bool> SemanticAnalysis::conversion_function_call(SyntaxRef at,
     /* (and no second base, where lookup of the conversion functions
        through using-declarations is not known to be right) */
     /* ([over.ics.rank]/3-/4 compared both standard conversion sequences
-       of each pair of candidates, compare_conversions; not to a void
-       pointer, where [impl.clang] a const X0* source is a proper
-       subsequence ([over.ics.rank]/3.2.1) of an X0* one) */
-    const struct Type &target = type_table[to.unqualified()];
-    bool to_void_pointer =
-        target.kind == Type::Kind::Pointer &&
-        type_table[target.operand.unqualified()].kind ==
-            Type::Kind::Fundamental &&
-        type_table[target.operand.unqualified()].fundamental ==
-            FundamentalType::Void;
-    if (ambiguous && !to_void_pointer && single_inheritance(m.type) &&
+       of each pair of candidates, compare_conversions) */
+    if (ambiguous &&
+        !repeated_base_class(type_table[m.type.unqualified()].entity) &&
         !templated_class(type_table[m.type.unqualified()].entity))
         return ill_formed(at, "an ambiguous conversion function",
                           "over.match.conv");
@@ -954,6 +1014,19 @@ Analysed<bool> SemanticAnalysis::conversion_function_call(SyntaxRef at,
                           "potentially invoked and it is deleted or "
                           "inaccessible",
                           "class.temporary");
+    /* [class.dtor]/14, [class.temporary]/4: the result object of a
+       conversion function returning a class by value is destroyed at the
+       end of the full-expression; its destructor is potentially invoked
+       and shall be usable there */
+    if (aggregate_prvalue(m) && !entity_table[c].details().lambda &&
+        !unevaluated &&
+        conversion_function_result(f).category == ValueCategory::Prvalue &&
+        !result_destructible(to))
+        return ill_formed(at,
+                          "the destructor of a temporary object is "
+                          "potentially invoked and it is deleted or "
+                          "inaccessible",
+                          "class.dtor");
     if (aggregate_prvalue(m) && !entity_table[c].details().lambda) {
         const char *why = "";
         /* (at namespace scope too: the temporary is the initializer's own,

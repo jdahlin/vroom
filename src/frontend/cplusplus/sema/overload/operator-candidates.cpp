@@ -200,9 +200,9 @@ bool SemanticAnalysis::class_operands_convert_to(
    /5: a ref-qualifier & binds an lvalue, or an rvalue to a const&, &&
    an rvalue; a cv-qualifier-seq at least the object's) are viable; the
    arguments' conversions are not compared here */
-QualifiedType
-SemanticAnalysis::viable_surrogate_target(const ExpressionMeaning &object,
-                                          size_t count, bool &several)
+QualifiedType SemanticAnalysis::viable_surrogate_target(
+    const ExpressionMeaning &object, size_t count, bool &several,
+    const OwnedArray<ExpressionMeaning> &operands)
 {
     several = false;
     EntityIndex c = type_table[object.type.unqualified()].entity;
@@ -244,6 +244,18 @@ SemanticAnalysis::viable_surrogate_target(const ExpressionMeaning &object,
             continue;
         if (x.member_ref == RefQualifier::Lvalue && !lvalue &&
             member != cv_const)
+            continue;
+        /* [over.match.viable]/3: an implicit conversion sequence for each
+           argument to its parameter */
+        bool converts = true;
+        if (operands.size() == count + 1)
+            for (uint32_t i = 0; i < fn.parameter_count && converts; i++)
+                if (implicit_conversion_sequence(
+                        operands[i + 1],
+                        type_table.parameters(t.operand.unqualified())[i], true)
+                        .kind == ConversionSequence::Form::Bad)
+                    converts = false;
+        if (!converts)
             continue;
         viable++;
         found = QualifiedType::make(result.type.unqualified(), cv_none);
@@ -537,8 +549,13 @@ SemanticAnalysis::overloaded_operator(SyntaxRef n, TokenIndex at,
     } guard(overloaded_operator_depth);
     /* [temp.inst]/2: the members the candidates come from: a specialization
        named only is defined here */
-    for (const ExpressionMeaning &e : operands)
-        require_complete(e.type);
+    /* ([over.call.object]/1: a call's candidates are the object's class's
+       function call operators and surrogates, none from the arguments'
+       classes, which stay incomplete: overload-call.cpp's
+       c(make<int()>()) with U<int()> & [impl.clang]) */
+    for (size_t i = 0; i < operands.size(); i++)
+        if (i == 0 || op != PreprocessingOpOrPunc::LeftParenthesis)
+            require_complete(operands[i].type);
     /* an operand of a class with conversion functions: built-in candidates
        ([over.built]) may be viable, which are not formed.  ! && || go on
        here only to find whether an operator function is a candidate:
@@ -719,7 +736,7 @@ SemanticAnalysis::overloaded_operator(SyntaxRef n, TokenIndex at,
         type_table[operands[0].type.unqualified()].kind !=
             Type::Kind::ClassType)
         return AnalysisResult::WellFormed;
-    if (operators_held) {
+    if (operators_held && operator_may_be_held(op)) {
         /* (the detail names the first declaration not analysed that may
            declare an operator function: --why follows it) */
         char at2[256] = "a declaration not analysed";
@@ -773,6 +790,16 @@ SemanticAnalysis::overloaded_operator(SyntaxRef n, TokenIndex at,
         }
         if (members_looked_up) {
             EntityIndex c = t1.entity;
+            /* ([temp.inst]/1: a specialization whose implicit
+               instantiation this declaration found ill-formed) */
+            InstantiationRef made = entity_table[c].instantiation;
+            if (entity_table[c].kind != Entity::Kind::ClassType && made &&
+                instantiations[made].class_ill_formed &&
+                instantiations[made].failed_in == current_declaration)
+                return ill_formed(n,
+                                  "the class specialization of the operand is "
+                                  "ill-formed",
+                                  "temp.inst");
             if (entity_table[c].kind != Entity::Kind::ClassType ||
                 !entity_table[c].details().size)
                 return not_supported_because(
@@ -1264,7 +1291,8 @@ SemanticAnalysis::overloaded_operator(SyntaxRef n, TokenIndex at,
            candidate: the caller converts the object and calls the result */
         bool several = false;
         if (!exact && candidates.empty() &&
-            (viable_surrogate_target(operands[0], operands.size() - 1, several)
+            (viable_surrogate_target(operands[0], operands.size() - 1, several,
+                                     operands)
                  .unqualified() ||
              !several))
             return AnalysisResult::WellFormed;
@@ -1394,6 +1422,37 @@ SemanticAnalysis::overloaded_operator(SyntaxRef n, TokenIndex at,
                                      .type.unqualified()]
                                     .operand;
                         if (depends_on_template_parameter(ret)) {
+                            /* [over.built]/12-14, [over.match.best]/2
+                               (CWG425): operator T() yields every
+                               promoted arithmetic type, each a built-in
+                               candidate with the other arithmetic operand,
+                               through a different specialization: none is
+                               better ([over.ics.rank]/3.3) */
+                            QualifiedType bare = ret;
+                            const struct Type &rr =
+                                type_table[bare.unqualified()];
+                            if (rr.kind == Type::Kind::LvalueReference ||
+                                rr.kind == Type::Kind::RvalueReference)
+                                bare = rr.operand;
+                            /* (its only template parameter T, and no
+                               constraint: one more, defaulted, may restrict
+                               T, cwg425's is_float<T>) */
+                            const FunctionTemplate &ct = function_templates[g];
+                            if (other && !modifying && !subscript &&
+                                ct.parameter_count == 1 &&
+                                !head_constraint(ct.declaration) &&
+                                !trailing_constraint(ct.declaration) &&
+                                is_arithmetic(other->type) &&
+                                type_table[bare.unqualified()].kind ==
+                                    Type::Kind::TemplateParameter) {
+                                builtin_ambiguous = true;
+                                return ill_formed_at_token(
+                                    at,
+                                    "the built-in candidates through a "
+                                    "conversion function template to any "
+                                    "type are ambiguous",
+                                    "over.match.best");
+                            }
                             open_templates = true;
                             continue;
                         }
@@ -1418,6 +1477,35 @@ SemanticAnalysis::overloaded_operator(SyntaxRef n, TokenIndex at,
                         n, "over.built",
                         "a built-in operator on a class with conversion "
                         "function templates");
+                /* [over.built]/14-15, /6, /13: the built-in subscript,
+                   indirection and pointer arithmetic take pointers to
+                   object types alone: a conversion to a pointer to void
+                   is no candidate's (PR7851's operator void *() beside
+                   operator unsigned *()) */
+                if (subscript ||
+                    (op == PreprocessingOpOrPunc::Star && !other) ||
+                    ((op == PreprocessingOpOrPunc::Plus ||
+                      op == PreprocessingOpOrPunc::Minus) &&
+                     other)) {
+                    OwnedArray<EntityIndex> kept;
+                    for (EntityIndex f : fns) {
+                        const struct Type &yields =
+                            type_table[conversion_function_result(f)
+                                           .type.unqualified()];
+                        bool to_void = false;
+                        if (yields.kind == Type::Kind::Pointer) {
+                            const struct Type &pointee =
+                                type_table[yields.operand.unqualified()];
+                            to_void =
+                                pointee.kind == Type::Kind::Fundamental &&
+                                pointee.fundamental == FundamentalType::Void;
+                        }
+                        if (!to_void)
+                            kept.append(f);
+                    }
+                    if (!kept.empty())
+                        fns = static_cast<OwnedArray<EntityIndex> &&>(kept);
+                }
                 /* pointer conversion functions that differ in the cv of
                    the object and of the pointee (operator T *() and
                    operator const T *() const) are one choice */
@@ -1485,6 +1573,157 @@ SemanticAnalysis::overloaded_operator(SyntaxRef n, TokenIndex at,
                     if (exact == 1)
                         scoped = wanted;
                 }
+                /* [over.built]/14-15, [over.match.best]/2: one conversion
+                   function to an arithmetic type and one to an object
+                   pointer, the other operand arithmetic (PR8477's
+                   operator bool() and operator const char *() + a long
+                   long).  The class operand's conversions through the two
+                   functions are indistinguishable ([over.ics.rank]/3.3),
+                   so the other operand decides: to the arithmetic
+                   candidate's promoted type it converts exactly or by a
+                   promotion, to the pointer candidate's std::ptrdiff_t
+                   exactly only when it has that type, which leaves the
+                   two ambiguous.  A floating operand, or an integer minus
+                   the class, has no pointer candidate; a subscript has no
+                   arithmetic one */
+                /* (both operands of the class: the arithmetic candidate
+                   and a pointer one take different conversion functions
+                   for one operand at least; the pointer difference takes
+                   them for both, which leaves it and the arithmetic one
+                   ambiguous, and pointer + integer converts the integer
+                   operand, by the arithmetic function, worse than the
+                   arithmetic candidate's promotion unless that yields
+                   std::ptrdiff_t: PR8477's foo - foo) */
+                bool same_class =
+                    other && !subscript &&
+                    other->type.unqualified() == op_val.type.unqualified();
+                if (other && !scoped.unqualified() && fns.size() == 2 &&
+                    (is_arithmetic(other->type) || same_class) &&
+                    (subscript || op == PreprocessingOpOrPunc::Plus ||
+                     op == PreprocessingOpOrPunc::Minus)) {
+                    EntityIndex arithmetic, pointer;
+                    for (EntityIndex f : fns) {
+                        if (entity_table[f].explicit_)
+                            continue;
+                        ExpressionMeaning result =
+                            conversion_function_result(f);
+                        if (type_table[result.type.unqualified()].kind ==
+                                Type::Kind::Fundamental &&
+                            is_arithmetic(result.type))
+                            arithmetic = f;
+                        else if (is_object_pointer(result.type) &&
+                                 require_complete(
+                                     type_table[result.type.unqualified()]
+                                         .operand))
+                            pointer = f;
+                    }
+                    bool left = &other.value() != &operands[0];
+                    if (arithmetic && pointer && same_class) {
+                        QualifiedType a =
+                            conversion_function_result(arithmetic).type;
+                        if (op == PreprocessingOpOrPunc::Minus ||
+                            a.unqualified() == type_table.fundamental(
+                                                   FundamentalType::LongInt)) {
+                            builtin_ambiguous = true;
+                            return ill_formed_at_token(
+                                at,
+                                "the built-in candidates through an "
+                                "arithmetic and a pointer conversion "
+                                "function are ambiguous",
+                                "over.match.best");
+                        }
+                        VTRY_VALUE(converted, conversion_function_call(
+                                                  n, op_val,
+                                                  QualifiedType::make(
+                                                      a.unqualified(), cv_none),
+                                                  false));
+                        if (converted)
+                            return AnalysisResult::WellFormed;
+                    } else if (arithmetic && pointer) {
+                        bool integral_other =
+                            is_integral(other->type) &&
+                            type_table[other->type.unqualified()].kind ==
+                                Type::Kind::Fundamental;
+                        bool pointer_viable =
+                            integral_other &&
+                            (left || op != PreprocessingOpOrPunc::Minus);
+                        bool arithmetic_viable = !subscript;
+                        QualifiedType difference = QualifiedType::make(
+                            type_table.fundamental(FundamentalType::LongInt),
+                            cv_none);
+                        EntityIndex chosen;
+                        if (pointer_viable && arithmetic_viable &&
+                            other->type.unqualified() ==
+                                difference.unqualified()) {
+                            builtin_ambiguous = true;
+                            return ill_formed_at_token(
+                                at,
+                                "the built-in candidates through an "
+                                "arithmetic and a pointer conversion "
+                                "function are ambiguous",
+                                "over.match.best");
+                        }
+                        if (arithmetic_viable)
+                            chosen = arithmetic;
+                        else if (pointer_viable)
+                            chosen = pointer;
+                        if (chosen) {
+                            QualifiedType to =
+                                conversion_function_result(chosen).type;
+                            VTRY_VALUE(converted,
+                                       conversion_function_call(
+                                           n, op_val,
+                                           QualifiedType::make(to.unqualified(),
+                                                               cv_none),
+                                           false));
+                            if (converted)
+                                return AnalysisResult::WellFormed;
+                        }
+                    }
+                }
+                /* [over.built]/9: unary + has a candidate T *operator+(T *)
+                   for every pointer type.  With conversion functions to
+                   several pointer types, each one's own candidate takes
+                   the function [over.match.conv] selects for it; two that
+                   take different ones are indistinguishable
+                   ([over.ics.rank]/3.3), and so is every other candidate
+                   from one of them: none is best ([over.match.best]/2) */
+                if (!other && op == PreprocessingOpOrPunc::Plus &&
+                    fns.size() > 1) {
+                    EntityIndex first_chosen;
+                    bool pointers = true, decided = true, differ = false;
+                    for (EntityIndex f : fns) {
+                        if (entity_table[f].explicit_)
+                            continue;
+                        QualifiedType rt = conversion_function_result(f).type;
+                        if (type_table[rt.unqualified()].kind !=
+                            Type::Kind::Pointer) {
+                            pointers = false;
+                            break;
+                        }
+                        bool ambiguous = false, unknown = false;
+                        EntityIndex chosen = conversion_function_for(
+                            op_val,
+                            QualifiedType::make(rt.unqualified(), cv_none),
+                            false, ambiguous, unknown);
+                        if (!chosen) {
+                            decided = false;
+                            break;
+                        }
+                        if (!first_chosen)
+                            first_chosen = chosen;
+                        else if (chosen != first_chosen)
+                            differ = true;
+                    }
+                    if (pointers && decided && differ) {
+                        builtin_ambiguous = true;
+                        return ill_formed_at_token(
+                            at,
+                            "the built-in candidates through different "
+                            "conversion functions are ambiguous",
+                            "over.match.best");
+                    }
+                }
                 for (EntityIndex f : fns) {
                     if (entity_table[f].explicit_ ||
                         (preferred && f != preferred))
@@ -1543,6 +1782,30 @@ SemanticAnalysis::overloaded_operator(SyntaxRef n, TokenIndex at,
                 operands[0] = lhs;
                 operands[1] = rhs;
                 return AnalysisResult::WellFormed;
+            }
+            /* [over.built]/16: a comparison's candidates are of a type
+               an operand has or a conversion function yields:
+               [impl.clang] with pointers to members of two types, the one
+               the other converts to (a composite pointer type of neither
+               is no candidate's) */
+            if (is_member_pointer(lhs.type) && is_member_pointer(rhs.type) &&
+                lhs.type.unqualified() != rhs.type.unqualified()) {
+                ConversionSequence to_left =
+                    implicit_conversion_sequence(rhs, lhs.type, false);
+                ConversionSequence to_right =
+                    implicit_conversion_sequence(lhs, rhs.type, false);
+                if (to_left.kind == ConversionSequence::Form::Unknown ||
+                    to_right.kind == ConversionSequence::Form::Unknown)
+                    return not_supported_because(
+                        n, "over.built",
+                        "a built-in comparison of pointers to members whose "
+                        "conversions are not known");
+                if (to_left.kind != ConversionSequence::Form::Standard &&
+                    to_right.kind != ConversionSequence::Form::Standard)
+                    return ill_formed(n,
+                                      "no built-in comparison candidate takes "
+                                      "both pointers to members",
+                                      "over.built");
             }
             VTRY(br, builtin_binary(n, at, op, lhs, rhs, m));
             handled = true;
@@ -1851,6 +2114,31 @@ SemanticAnalysis::overloaded_operator(SyntaxRef n, TokenIndex at,
                 }
                 if (!same_type_candidate)
                     return AnalysisResult::WellFormed;
+                /* [over.ics.rank]/3.2.6: a non-template operator=(C&) binds
+                   a non-const lvalue C by a less cv-qualified reference
+                   than the implicit operator=(const C&): it beats the
+                   implicit one, which is then no best viable function */
+                bool beaten = false;
+                if (operands[1].category == ValueCategory::Lvalue &&
+                    operands[1].type.cv() == cv_none)
+                    for (const OverloadCandidate &k : others) {
+                        if (k.template_index || !k.function)
+                            continue;
+                        const struct Type &kt =
+                            type_table[entity_table[k.function]
+                                           .type.unqualified()];
+                        if (kt.kind != Type::Kind::Function ||
+                            kt.parameter_count != 1 || kt.variadic)
+                            continue;
+                        QualifiedType p = type_table.parameters(
+                            entity_table[k.function].type.unqualified())[0];
+                        const struct Type &ref = type_table[p.unqualified()];
+                        if (ref.kind == Type::Kind::LvalueReference &&
+                            ref.operand.unqualified() ==
+                                operands[0].type.unqualified() &&
+                            ref.operand.cv() == cv_none)
+                            beaten = true;
+                    }
                 OwnedArray<ExpressionMeaning> trial;
                 for (const ExpressionMeaning &e : operands)
                     trial.append(e);
@@ -1869,6 +2157,8 @@ SemanticAnalysis::overloaded_operator(SyntaxRef n, TokenIndex at,
                 unsupported.resize(unsupported_before);
                 if (t == AnalysisResult::WellFormed && none)
                     return AnalysisResult::WellFormed;
+                if (beaten)
+                    implicit_viable = false;
             }
             bool derived_right_wins = true;
             if (implicit_viable && operands.size() == 2 &&

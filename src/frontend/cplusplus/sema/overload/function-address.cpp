@@ -466,6 +466,11 @@ AnalysisResult SemanticAnalysis::select_for_target(
         how = SetSelection::Unknown;
         return AnalysisResult::WellFormed;
     }
+    /* the templates whose specialization has the target's type, their
+       arguments one after another in all_arguments from offsets[i] */
+    OwnedArray<TemplateRef> matched;
+    OwnedArray<uint32_t> offsets;
+    OwnedArray<TemplateArgument> all_arguments;
     for (TemplateRef t : set.templates) {
         const Entity &te = entity_table[function_templates[t].entity];
         if (member_class) {
@@ -569,18 +574,57 @@ AnalysisResult SemanticAnalysis::select_for_target(
                 ft.unqualified())
                 continue;
         }
-        if (template_index) {
-            how = SetSelection::Unknown;
-            why = "temp.func.order";
-            return AnalysisResult::WellFormed;
-        }
-        template_index = t;
-        deduced.clear();
+        matched.append(t);
+        offsets.append(all_arguments.size());
         for (const TemplateArgument &a : arguments)
-            deduced.append(a);
+            all_arguments.append(a);
     }
-    if (template_index)
-        how = SetSelection::One;
+    /* [over.over]/5: "any given function template specialization F1 is
+       eliminated if the set contains a second function template
+       specialization whose function template is more specialized than the
+       function template of F1 according to the partial ordering rules of
+       [temp.func.order]": the one more specialized than every other is
+       selected; none such (or an order not known) is not decided */
+    size_t best = matched.size();
+    bool order_unknown = false;
+    for (size_t i = 0; i < matched.size() && best == matched.size(); i++) {
+        bool beats_all = true;
+        for (size_t j = 0; j < matched.size() && beats_all; j++) {
+            if (i == j)
+                continue;
+            bool unknown = false;
+            int order = function_template_order(matched[i], matched[j], 0,
+                                                unknown, false, false,
+                                                OrderingContext::FunctionType);
+            if (unknown)
+                order_unknown = true;
+            if (unknown || order <= 0)
+                beats_all = false;
+        }
+        if (beats_all)
+            best = i;
+    }
+    /* every order known and none more specialized than the others:
+       [over.over]/5 leaves several, and the address is ambiguous */
+    if (matched.size() > 1 && best == matched.size()) {
+        how = SetSelection::Ambiguous;
+        if (order_unknown)
+            how = SetSelection::Unknown;
+        why = "temp.func.order";
+        return AnalysisResult::WellFormed;
+    }
+    if (matched.empty())
+        return AnalysisResult::WellFormed;
+    if (matched.size() == 1)
+        best = 0;
+    template_index = matched[best];
+    deduced.clear();
+    size_t end = all_arguments.size();
+    if (best + 1 < offsets.size())
+        end = offsets[best + 1];
+    for (size_t k = offsets[best]; k < end; k++)
+        deduced.append(all_arguments[k]);
+    how = SetSelection::One;
     return AnalysisResult::WellFormed;
 }
 
@@ -767,7 +811,8 @@ SemanticAnalysis::overload_set_sequence(const ExpressionMeaning &a,
     const char *why = "";
     AnalysisResult r = select_for_target(
         0, set, ft, how, function, template_index, deduced, why, member_class);
-    if (r != AnalysisResult::WellFormed || how == SetSelection::Unknown) {
+    if (r != AnalysisResult::WellFormed || how == SetSelection::Unknown ||
+        how == SetSelection::Ambiguous) {
         s.kind = ConversionSequence::Form::Unknown;
         return s;
     }
@@ -857,6 +902,13 @@ AnalysisResult SemanticAnalysis::target_expression(SyntaxElement e,
     const char *why = "";
     VTRY(r, select_for_target(at, set, ft, how, chosen, template_index, deduced,
                               why, member_class));
+    if (how == SetSelection::Ambiguous)
+        return ill_formed_at_token(set.at,
+                                   "several function template "
+                                   "specializations of the overload set have "
+                                   "the target's type, none of a template "
+                                   "more specialized than the others",
+                                   "over.over");
     if (how == SetSelection::Unknown)
         return not_supported_because(current_declaration, why,
                                      "an overload set whose selection for the "

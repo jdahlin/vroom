@@ -77,7 +77,9 @@ AnalysisResult SemanticAnalysis::typename_type(SyntaxRef n, TypeIndex &type,
                 n, "temp.res",
                 "a typename-specifier whose nested-name-specifier names no "
                 "scope");
-        return template_type(last, scope.entity, true, type, cv);
+        return with_value(
+            injected_template_id, InjectedTemplateId::Typename,
+            [&] { return template_type(last, scope.entity, true, type, cv); });
     }
     if (count != 3)
         return not_supported_because(

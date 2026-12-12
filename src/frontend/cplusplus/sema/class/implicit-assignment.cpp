@@ -425,6 +425,13 @@ SemanticAnalysis::subobject_assignment(EntityIndex k, EntityIndex c, bool move,
             defaulted_usable = true;
         }
     }
+    /* [impl.clang] before C++11 a defaulted move assignment's subobject
+       has no overload resolution: its copy assignment operator is called,
+       whatever member templates the class has (p28-cxx11.cpp's C++98
+       run) */
+    if (move && !movings && copies == 1 &&
+        !tokens.files.behavior.has(LanguageFeature::RvalueReferences))
+        move = false;
     EntityIndex chosen = copy;
     uint32_t count = copies;
     if (move && movings) {
@@ -479,8 +486,9 @@ SemanticAnalysis::subobject_assignment(EntityIndex k, EntityIndex c, bool move,
         if (!member && base_step(c, k, ambiguous) && !ambiguous)
             return AssignmentUse::Usable;
         /* a member of class k is named through k, not through c: only a
-           friend of k may ([class.protected]/1) */
-        if (f.trivial_assignment && member) {
+           friend of k may ([class.protected]/1; a base k of c too does
+           not make the member's operator accessible) */
+        if (member) {
             if (grants(k, c))
                 return AssignmentUse::Usable;
             return AssignmentUse::Deleted;
@@ -743,10 +751,6 @@ AnalysisResult SemanticAnalysis::implicit_assignments(EntityIndex c, bool named)
             restricted = true;
     if (!restricted && !assignment_not_trivial(c))
         return AnalysisResult::WellFormed;
-    /* a virtual base is assigned once, not by each class that has it: not
-       analysed */
-    if (x.details().virtual_base_count)
-        return AnalysisResult::WellFormed;
     uint32_t name = operator_name(PreprocessingOpOrPunc::Equal);
     EntityIndex head = entity_table.find(c, name);
     /* a base's operator= inherited, not brought in by a using-declaration
@@ -792,9 +796,10 @@ AnalysisResult SemanticAnalysis::implicit_assignments(EntityIndex c, bool named)
                                     false);
         return AnalysisResult::WellFormed;
     }
-    /* the subobjects' assignments */
+    /* the subobjects' assignments: the direct bases' (a virtual one's
+       too) and the members' ([class.copy.assign]/12) */
     OwnedArray<EntityIndex> order;
-    construction_order(c, order);
+    assignment_order(c, order);
     bool copy_deleted = false, move_deleted = false;
     bool copy_non_throwing = true, move_non_throwing = true;
     bool nonconst_form = copy_assignment_needs_non_const(c);
@@ -980,6 +985,23 @@ AnalysisResult SemanticAnalysis::implicit_assignment_definitions(EntityIndex c,
     return AnalysisResult::WellFormed;
 }
 
+/* [class.copy.assign]/12: "the direct base classes of X are assigned
+   first, in the order of their declaration in the base-specifier-list,
+   and then the immediate non-static data members of X are assigned, in
+   the order in which they were declared" (a virtual base by each class
+   that names it: "It is unspecified whether subobjects representing
+   virtual base classes are assigned more than once") */
+void SemanticAnalysis::assignment_order(EntityIndex c,
+                                        OwnedArray<EntityIndex> &order) const
+{
+    const Entity &x = entity_table[c];
+    for (EntityIndex base_index : bases_of(x))
+        order.append(base_index);
+    for (EntityIndex member_index : members_of(x))
+        if (!entity_table[member_index].base_subobject)
+            order.append(member_index);
+}
+
 /*
  * [dcl.fct.def.default]/5: a copy or move assignment operator f defaulted
  * after its first declaration (X& X::operator=(const X&) = default; outside
@@ -996,10 +1018,9 @@ AnalysisResult SemanticAnalysis::defaulted_assignment_definition(SyntaxRef n,
             n, "dcl.fct.def.default",
             "an out-of-class default of a function that is no copy or move "
             "assignment operator");
-    if (entity_table[c].union_ || entity_table[c].details().virtual_base_count)
-        return not_supported_because(
-            n, "class.copy.assign",
-            "a defaulted assignment of a union or a class with virtual bases");
+    if (entity_table[c].union_)
+        return not_supported_because(n, "class.copy.assign",
+                                     "a defaulted assignment of a union");
     /* [dcl.fct.def.default]/2: of the implicit declaration's type */
     if (entity_table[f].member_cv.any(cv_const | cv_volatile))
         return ill_formed(n,
@@ -1017,6 +1038,44 @@ AnalysisResult SemanticAnalysis::defaulted_assignment_definition(SyntaxRef n,
         return not_supported_because(
             n, "dcl.fct.def.default",
             "a defaulted assignment whose return type is not X&");
+    /* [class.copy.assign]/7: one that would be deleted (a subobject of
+       reference or const type, a subobject's operator= deleted or
+       inaccessible from it) is ill-formed when defaulted after its first
+       declaration ([dcl.fct.def.default]/5, C++03's access errors in the
+       implicit definition) */
+    bool move = move_assignment_operator(f, c);
+    bool non_throwing = true;
+    bool nonconst_form = false;
+    OwnedArray<EntityIndex> subobjects;
+    assignment_order(c, subobjects);
+    for (EntityIndex e : subobjects) {
+        QualifiedType t = entity_table[e].type;
+        const struct Type &r = type_table[t.unqualified()];
+        if (r.kind == Type::Kind::LvalueReference ||
+            r.kind == Type::Kind::RvalueReference ||
+            cv_of(type_table, t).has(cv_const))
+            return ill_formed(n,
+                              "a defaulted assignment operator of a class "
+                              "with a member of reference or const type is "
+                              "deleted",
+                              "class.copy.assign");
+        EntityIndex k = element_class(t);
+        if (!k)
+            continue;
+        AssignmentUse use =
+            subobject_assignment(k, c, move, non_throwing, nonconst_form);
+        if (use == AssignmentUse::Deleted)
+            return ill_formed(n,
+                              "a defaulted assignment operator whose "
+                              "subobject's assignment is deleted or "
+                              "inaccessible is deleted",
+                              "class.copy.assign");
+        if (use == AssignmentUse::Unknown)
+            return not_supported_because(
+                n, "class.copy.assign",
+                "a defaulted assignment whose subobject's assignment is not "
+                "analysed");
+    }
     return implicit_assignment_body(c, n, f, returns);
 }
 
@@ -1037,8 +1096,11 @@ AnalysisResult SemanticAnalysis::implicit_assignment_body(EntityIndex c,
     QualifiedType parameter =
         type_table.parameters(entity_table[f].type.unqualified())[0];
     EntityIndex source = synthesized_variable(sf, parameter, true);
-    bool move =
-        type_table[parameter.unqualified()].kind == Type::Kind::RvalueReference;
+    /* ([impl.clang] before C++11 the subobjects are copied, as
+       subobject_assignment has it) */
+    bool move = type_table[parameter.unqualified()].kind ==
+                    Type::Kind::RvalueReference &&
+                tokens.files.behavior.has(LanguageFeature::RvalueReferences);
     OwnedArray<SemanticIndex> statements;
     AnalysisResult r = implicit_assignment(c, n, source, move, statements);
     if (r == AnalysisResult::WellFormed) {
@@ -1063,11 +1125,20 @@ SemanticAnalysis::implicit_assignment(EntityIndex c, SyntaxRef n,
 {
     TokenIndex at = n.first_token();
     OwnedArray<EntityIndex> order;
-    construction_order(c, order);
+    assignment_order(c, order);
     for (EntityIndex e : order) {
         ExpressionMeaning from;
         from.category = ValueCategory::Lvalue;
-        from.type = type_table[entity_table[source].type.unqualified()].operand;
+        const struct Type &parameter =
+            type_table[entity_table[source].type.unqualified()];
+        from.type = parameter.operand;
+        /* ([impl.clang] before C++11 a defaulted move assignment copies
+           its subobjects by their copy assignment operators, chosen with
+           no overload resolution: as from a const lvalue, which no member
+           template's T&& binds better) */
+        if (!move && parameter.kind == Type::Kind::RvalueReference)
+            from.type = QualifiedType::make(from.type.unqualified(),
+                                            from.type.cv() | cv_const);
         from.evaluation = Constness::NotConstant;
         from.node = expression_node(SemanticNode::Kind::Entity, from, at,
                                     source.index());

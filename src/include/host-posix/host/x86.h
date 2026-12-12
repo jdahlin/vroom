@@ -6,6 +6,8 @@
 namespace port::host
 {
 
+#if defined(__x86_64__) || defined(__i386__)
+
 inline void x86_cpuid(unsigned leaf, unsigned sub, unsigned *a, unsigned *b,
                       unsigned *c, unsigned *d)
 {
@@ -32,6 +34,30 @@ inline uint32_t x86_crc32_u64(uint32_t h, uint64_t w)
     __asm__("crc32q %1, %0" : "+r"(crc) : "r"(w));
     return static_cast<uint32_t>(crc);
 }
+
+#else
+/* not an x86 host: no instruction to ask; the callers' tables see none */
+inline void x86_cpuid(unsigned, unsigned, unsigned *a, unsigned *b, unsigned *c,
+                      unsigned *d)
+{
+    *a = *b = *c = *d = 0;
+}
+
+inline void x86_xgetbv0(unsigned *a, unsigned *d)
+{
+    *a = *d = 0;
+}
+
+inline uint32_t x86_crc32_u8(uint32_t h, uint8_t)
+{
+    return h;
+}
+
+inline uint32_t x86_crc32_u64(uint32_t h, uint64_t)
+{
+    return h;
+}
+#endif
 
 } // namespace port::host
 #endif

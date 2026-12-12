@@ -518,6 +518,7 @@ class ItaniumMangler
     bool template_arg(EntityIndex c, uint32_t i, uint32_t element);
     bool template_arg_of(EntityIndex c, uint32_t i, uint32_t element);
     bool template_template_arg(EntityIndex t, uint32_t parameter);
+    bool dependent_template_name_arg(TypeIndex member);
     void template_template_param_decl(EntityIndex parameter);
     bool own_pack_expansion(QualifiedType pattern);
     bool constrained_parameter_decl(EntityIndex t, SyntaxRef q);

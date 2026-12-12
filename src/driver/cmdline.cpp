@@ -55,7 +55,8 @@ static bool cxx_argument(const char *a)
          "--pedantic-errors", "-fms-extensions", "-fms-compatibility",
          "-fchar8_t", "-fno-char8_t", "-trigraphs", "-ftrigraphs",
          "-fno-trigraphs", "-fdollars-in-identifiers",
-         "-fno-dollars-in-identifiers", "-fno-operator-names"});
+         "-fno-dollars-in-identifiers", "-fno-operator-names", "-fblocks",
+         "-fno-blocks"});
 
     for (const auto *entry : exact)
         if (!strcmp(a, entry))

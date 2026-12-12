@@ -56,19 +56,23 @@ NodeIndex Parser::initializer()
 }
 
 /*
- * N2672: list-initialization is C++11's.  Before it
- * a braced list is only the initializer-clause of an aggregate's
- * initializer (= { ... }, and the lists nested in one); anywhere else
- * (T x{...}, T{...}, new T{...}, an argument, a default argument, the
- * right operand of an assignment) it is [ext.clang] clang's extension of
- * C++03, which is P9's.
+ * N2672: list-initialization is C++11's.  Before it a braced list is only
+ * the initializer-clause of an aggregate's initializer (= { ... }, and the
+ * lists nested in one); anywhere else (T x{...}, T{...}, new T{...}, an
+ * argument, a default argument, the right operand of an assignment) it is
+ * a syntax error, as clang's ("expected expression", "expected '(' for
+ * function-style cast or type construction"; [impl.clang] only return
+ * {...} and a for-range-initializer it reads as C++11's, the first with a
+ * warning).
  */
 bool Parser::list_initialization_missing()
 {
     if (!at(PreprocessingOpOrPunc::LeftBrace) ||
         tokens.files.behavior.has(LanguageFeature::ListInitialization))
         return false;
-    beyond_this_step();
+    violates("a braced-init-list only as the initializer-clause of = before "
+             "C++11",
+             "dcl.init", position);
     return true;
 }
 

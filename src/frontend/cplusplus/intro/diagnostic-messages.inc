@@ -311,6 +311,7 @@ DIAGNOSTIC(ExtEmbeddedDirective, "ext_embedded_directive", Extension, Ignore, "e
 DIAGNOSTIC(ExtEmptyCharacter, "ext_empty_character", ExtensionWarning, Warning, "invalid-pp-token", "empty character constant")
 DIAGNOSTIC(ExtEmptyFnmacroArg, "ext_empty_fnmacro_arg", Extension, Ignore, "c99-extensions", "empty macro arguments are a C99 feature")
 DIAGNOSTIC(ExtFoldExpression, "ext_fold_expression", ExtensionWarning, Warning, "c++17-extensions", "pack fold expression is a C++17 extension")
+DIAGNOSTIC(ExtForRange, "ext_for_range", ExtensionWarning, Warning, "c++11-extensions", "range-based for loop is a C++11 extension")
 DIAGNOSTIC(ExtHexConstantInvalid, "ext_hex_constant_invalid", Extension, Ignore, "c99-extensions", "hexadecimal floating constants are a C99 feature")
 DIAGNOSTIC(ExtHexLiteralInvalid, "ext_hex_literal_invalid", Extension, Ignore, "c++17-extensions", "hexadecimal floating literals are a C++17 feature")
 DIAGNOSTIC(ExtInitStatement, "ext_init_statement", ExtensionWarning, Warning, "c++17-extensions", "'%select{if|switch}0' initialization statements are a C++17 extension")

@@ -74,6 +74,11 @@ AnalysisResult SemanticAnalysis::member_bit_field(EntityIndex c,
     if (s.typedef_)
         return ill_formed(declaration, "a typedef member cannot be a bit-field",
                           "class.bit");
+    /* [ext:microsoft_declspec] a property names its accessors' member:
+       an unnamed bit-field cannot be one (clang: "anonymous property is
+       not supported") */
+    if (!id && s.gnu_flags.has(GnuFlag::MsProperty))
+        return ill_formed(declaration, "a property shall be named", "ext.gnu");
     if (!s.has_type || s.static_ || s.extern_ || s.inline_ || s.constexpr_ ||
         s.aligned || (s.gnu_flags.without(GnuFlag::DefaultVisibility)))
         return not_supported_because(

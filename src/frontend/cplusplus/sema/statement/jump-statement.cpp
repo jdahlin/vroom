@@ -214,8 +214,7 @@ AnalysisResult SemanticAnalysis::return_statement(SyntaxRef n,
        accepts an instantiation of a forwarding function (std::move) in the
        old modes that a plain function is refused in: not analysed */
     if (movable && reference_result &&
-        (instantiating || entity_table[function_state.function].instantiation ||
-         depends_on_template_parameter(returns) ||
+        (depends_on_template_parameter(returns) ||
          depends_on_template_parameter(entity_table[movable].type)))
         return not_supported_because(
             n, "class.copy.elision",
@@ -293,6 +292,37 @@ AnalysisResult SemanticAnalysis::return_statement(SyntaxRef n,
             return not_supported_because(
                 n, "class.copy.elision",
                 "an implicit move with an implicit move constructor");
+    } else if (movable && m.category == ValueCategory::Lvalue &&
+               object.kind == Type::Kind::ClassType &&
+               tokens.files.behavior.has(LanguageFeature::RvalueReferences) &&
+               m.type.unqualified() == returns.unqualified()) {
+        /* [class.copy.elision]/3 (C++20, P1825R0, which clang applies from
+           C++11): "overload resolution to select the constructor for the
+           copy ... is first performed as if the expression ... were an
+           rvalue.  If the first overload resolution fails or was not
+           performed, overload resolution is performed again, considering
+           the expression ... as an lvalue": a class with no move
+           constructor may still take the rvalue another way (X(XRef) by
+           an operator XRef()) where X(X &) cannot */
+        ExpressionMeaning moved = m;
+        moved.category = ValueCategory::Xvalue;
+        size_t unsupported_before = unsupported.size();
+        AnalysisResult tried = AnalysisResult::WellFormed;
+        {
+            DiagnosticsSuppressed hush(diagnostics);
+            tried =
+                initialize_with(n, moved, returns, InitForm::Copy).into(result);
+        }
+        if (tried != AnalysisResult::IllFormed) {
+            if (tried == AnalysisResult::Unsupported)
+                return not_supported_because(
+                    n, "class.copy.elision",
+                    "an implicit move whose rvalue overload resolution is "
+                    "not analysed");
+            operand_node = result.node;
+            return tried;
+        }
+        unsupported.resize(unsupported_before);
     }
     /* a void operand, or (an extension) one in a function returning void,
        is evaluated and discarded */

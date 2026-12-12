@@ -193,6 +193,9 @@ constexpr const char *placement_new_changes_type =
 constexpr const char read_inactive_union_member[] =
     "read of member of union with a different active member is not "
     "allowed in a constant expression";
+constexpr const char *read_reference_variable =
+    "read of a variable of reference type is not allowed in an integral "
+    "constant expression";
 } // namespace rule_note
 
 /* CONST_UNKNOWN for a read of the entity E whose value is unknown because
@@ -1044,6 +1047,14 @@ Constness SemanticAnalysis::unusable_variable_read(const Entity &e,
     /* [expr.const]/4: only a const or constexpr object may be usable;
        another variable (a reference, a const one) may be one analysis could
        not classify */
+    /* C++03 [expr.const]/1: only const variables of integral or
+       enumeration type are read in an integral constant expression; a
+       reference is not one (C++11's /3 made it potentially-constant) */
+    if (e.kind == Entity::Kind::Variable && !potential &&
+        type_table[e.type.unqualified()].kind == Type::Kind::LvalueReference &&
+        !tokens.files.behavior.has(
+            LanguageFeature::GeneralizedConstantExpressions))
+        return CONST_NOT_CONSTANT_NOTE(rule_note::read_reference_variable);
     if (e.kind == Entity::Kind::Variable && !e.automatic && !e.constexpr_ &&
         !e.type.cv().has(cv_const) &&
         evaluated_type(e.type) != FundamentalType::None) {
@@ -1177,6 +1188,76 @@ Constness SemanticAnalysis::evaluate_value(SemanticIndex node, ConstantValue &v,
         !value_kept_exactly(semantics[node].type, v))
         c = Constness::Unknown;
     return c;
+}
+
+/* [ext:clang_vla] a fold of the address of a non-static data member
+   reached through a null pointer, &((S *)0)->m (node a pointer) or
+   ((S *)0)->m (lvalue: node an lvalue): clang folds it to the member's
+   offset from the null address; false for anything else */
+bool SemanticAnalysis::null_based_address(ConstantEvaluation &state,
+                                          SemanticIndex node, uint64_t &offset,
+                                          bool lvalue)
+{
+    const SemanticNode &x = semantics[node];
+    if (x.kind == SemanticNode::Kind::Conversion) {
+        auto conversion_node = x.as<SemanticNode::Kind::Conversion>();
+        ConversionKind k = x.conversion();
+        if (!lvalue &&
+            (k == ConversionKind::Pointer || k == ConversionKind::PointerCast ||
+             k == ConversionKind::QualificationCast))
+            return null_based_address(state, conversion_node.operand(), offset,
+                                      false);
+        if (!lvalue && k == ConversionKind::ArrayToPointer)
+            return null_based_address(state, conversion_node.operand(), offset,
+                                      true);
+        if (!lvalue && (k == ConversionKind::NullPointer ||
+                        k == ConversionKind::IntegralToPointer)) {
+            ConstantValue z;
+            if (evaluate_node(state, conversion_node.operand(), z) !=
+                    Constness::Constant ||
+                z.kind != ConstantValue::Kind::Integer || z.integer)
+                return false;
+            offset = 0;
+            return true;
+        }
+        return false;
+    }
+    if (!lvalue && x.kind == SemanticNode::Kind::Address)
+        return null_based_address(
+            state, x.as<SemanticNode::Kind::Address>().operand(), offset, true);
+    if (lvalue && x.kind == SemanticNode::Kind::Indirection)
+        return null_based_address(
+            state, x.as<SemanticNode::Kind::Indirection>().operand(), offset,
+            false);
+    if (lvalue && x.kind == SemanticNode::Kind::Member) {
+        auto member_node = x.as<SemanticNode::Kind::Member>();
+        EntityIndex m = member_node.member();
+        if (!m || !entity_table[m].nonstatic_member ||
+            entity_table[m].bit_field ||
+            entity_table[m].kind != Entity::Kind::Variable ||
+            !null_based_address(state, member_node.object(), offset, true))
+            return false;
+        offset += entity_table[m].details().offset;
+        return true;
+    }
+    /* (an element of such an array member, at a constant index) */
+    if (lvalue && x.kind == SemanticNode::Kind::Subscript) {
+        SemanticIndex pointer = x.children()[0], index = x.children()[1];
+        if (!is_integral(semantics[index].type)) {
+            pointer = x.children()[1];
+            index = x.children()[0];
+        }
+        ConstantValue i;
+        uint64_t element = size_of_type(x.type);
+        if (!element || !is_integral(semantics[index].type) ||
+            evaluate_node(state, index, i) != Constness::Constant ||
+            i.kind != ConstantValue::Kind::Integer ||
+            !null_based_address(state, pointer, offset, false))
+            return false;
+        offset += static_cast<uint64_t>(i.integer) * element;
+        return true;
+    }
+    return false;
 }
 
 Constness SemanticAnalysis::fold_constant(SemanticIndex node, ConstantValue &v)
@@ -1377,6 +1458,11 @@ Constness SemanticAnalysis::evaluate_reference_binding(SemanticIndex node,
         root !=
             semantics[node].as<SemanticNode::Kind::BindReference>().operand()) {
         if (automatic)
+            return CONST_NOT_CONSTANT_RULE;
+        /* [impl.clang] (as the whole temporary's: one with a non-trivial
+           destructor is not a constant expression) */
+        QualifiedType destroyed;
+        if (element_destructor(semantics[root].type, destroyed))
             return CONST_NOT_CONSTANT_RULE;
         ConstantEvaluation state;
         evaluation_trace.forget_refusal();
@@ -2331,8 +2417,13 @@ Constness SemanticAnalysis::accessed_member(ConstantEvaluation &state,
     if (pointer.kind != Type::Kind::Pointer)
         return CONST_UNKNOWN;
     const struct Type &object = type_table[pointer.operand.unqualified()];
+    /* (a variant member of an anonymous union: its object's member,
+       which the object's value does not list) */
+    EntityIndex holder = entity_table[p.designator].enclosing;
     if (object.kind != Type::Kind::ClassType ||
-        entity_table[p.designator].virtual_)
+        entity_table[p.designator].virtual_ ||
+        (entity_table[holder].kind == Entity::Kind::ClassType &&
+         entity_table[holder].details().anonymous_object))
         return CONST_UNKNOWN;
     member = p.designator;
     return Constness::Constant;
@@ -7172,6 +7263,14 @@ Constness SemanticAnalysis::evaluate_node(ConstantEvaluation &state,
            ([expr.reinterpret.cast]/4) is 0 */
         if (state.folding && k == ConversionKind::PointerToIntegral &&
             evaluated_type(x.type) != FundamentalType::None) {
+            /* (and the address of a member reached through a null pointer,
+               the old offsetof, (size_t)&((S *)0)->m: its offset) */
+            uint64_t offset = 0;
+            if (null_based_address(state, conversion_node.operand(), offset,
+                                   false)) {
+                v = value_of(evaluated_type(x.type), offset);
+                return Constness::Constant;
+            }
             ConstantValue p;
             c = evaluate_node(state, conversion_node.operand(), p);
             if (c != Constness::Constant)

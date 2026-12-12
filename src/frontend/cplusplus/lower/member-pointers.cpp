@@ -82,7 +82,9 @@ uint32_t CLowering::member_pointer_constant(QualifiedType t, EntityIndex member,
     const Entity &f = analysis.entity_table[member];
     if (record(record(t).operand).kind != Type::Kind::Function)
         return cc::ast_builder_integer(
-            c, d, static_cast<int64_t>(f.details().offset) + adjustment);
+            c, d,
+            static_cast<int64_t>(analysis.member_pointer_offset(member)) +
+                adjustment);
     cc::AstQualifiedType vp = pointer_to(void_type);
     uint32_t ptr = 0;
     const int shift = member_function_adj_shift();

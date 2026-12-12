@@ -518,7 +518,17 @@ AnalysisResult SemanticAnalysis::increment(SyntaxRef n, SyntaxElement operand,
     /* [ext:clang_atomic] ++ and -- of an atomic object: one atomic
        read-modify-write (C's code generator) */
     atomic_object_operand = true;
+    /* [ext:microsoft_declspec] (a property operand: its get= and put=
+       calls, property_use) */
+    ScopedValue<PropertyWrite> written(property_write, PropertyWrite());
+    property_write = {.expression = n, .operand = operand, .postfix = postfix};
+    property_write.op = PreprocessingOpOrPunc::PlusPlus;
+    if (decrement)
+        property_write.op = PreprocessingOpOrPunc::MinusMinus;
     VTRY(r, expression(operand, m));
+    if (!property_write.expression)
+        return r;
+    property_write = PropertyWrite();
     return increment_of(n, n.first_token(), operand, decrement, postfix, m);
 }
 
@@ -563,10 +573,45 @@ AnalysisResult SemanticAnalysis::increment_of(SyntaxRef n, TokenIndex at,
        function may be the meaning */
     {
         Type::Kind operand_kind = type_table[m.type.unqualified()].kind;
-        if (substituting && (operand_kind == Type::Kind::Enumeration ||
-                             (operand_kind == Type::Kind::ClassType &&
-                              !has_implicit_conversion_functions(
-                                  type_table[m.type.unqualified()].entity))))
+        EntityIndex operand_class;
+        if (operand_kind == Type::Kind::ClassType)
+            operand_class = type_table[m.type.unqualified()].entity;
+        /* [impl.clang] a class that lost a member to an error clang
+           reported (an operator function it keeps, invalid): the use is a
+           follow-on it does not report; in a constexpr function it makes
+           the body never constant, which is not judged */
+        bool in_constexpr = function_state.active && function_state.function &&
+                            entity_table[function_state.function].constexpr_;
+        if (!substituting && operand_class &&
+            entity_table[operand_class].member_ill_formed) {
+            if (in_constexpr)
+                return not_supported_because(
+                    n, "over.match.oper",
+                    "an increment or decrement of a class that lost a member, "
+                    "in a constexpr function");
+            IncrementKind kind = IncrementKind::PreIncrement;
+            if (decrement)
+                kind = IncrementKind::PreDecrement;
+            if (postfix) {
+                m.type = QualifiedType::make(m.type.unqualified(), cv_none);
+                m.category = ValueCategory::Prvalue;
+                kind = IncrementKind::PostIncrement;
+                if (decrement)
+                    kind = IncrementKind::PostDecrement;
+            }
+            m.evaluation = Constness::NotConstant;
+            m.entity = EntityIndex{};
+            m.node = expression_node(SemanticNode::Kind::Increment, m, at,
+                                     m.node, 0, static_cast<uint8_t>(kind));
+            return AnalysisResult::WellFormed;
+        }
+        /* (no operator function was found, and no built-in candidate
+           takes the operand: [over.built]/3's take an lvalue of an
+           arithmetic or pointer type, which neither an enumeration nor a
+           class without conversion functions converts to) */
+        if (operand_kind == Type::Kind::Enumeration ||
+            (operand_class &&
+             !has_implicit_conversion_functions(operand_class)))
             return ill_formed(n,
                               "the type of the operand shall be an arithmetic "
                               "type other than cv bool, or a pointer to a "
@@ -898,6 +943,27 @@ AnalysisResult SemanticAnalysis::address_of_bit_field(TokenIndex t)
 }
 
 /*
+ * [abi:data-member-pointers]: a data member pointer's value, "the data
+ * member's offset in bytes from the address point of an object of the
+ * base type": a variant member of an anonymous union or struct is at its
+ * unnamed objects' offsets plus its own ([class.union.anon]/1).
+ */
+uint64_t SemanticAnalysis::member_pointer_offset(EntityIndex member) const
+{
+    uint64_t offset = entity_table[member].details().offset;
+    for (EntityIndex c = entity_table[member].enclosing;
+         c && entity_table[c].kind == Entity::Kind::ClassType &&
+         entity_table[c].details().anonymous_object &&
+         entity_table[entity_table[c].details().anonymous_object]
+             .nonstatic_member;) {
+        EntityIndex object = entity_table[c].details().anonymous_object;
+        offset += entity_table[object].details().offset;
+        c = entity_table[object].enclosing;
+    }
+    return offset;
+}
+
+/*
  * [expr.unary.op]/3.1: "If the operand is a qualified-id naming a
  * non-static or variant member m of some class C with type T, the result
  * has type "pointer to member of class C of type T" and is a prvalue
@@ -911,6 +977,16 @@ AnalysisResult SemanticAnalysis::member_pointer_constant(TokenIndex t,
 {
     const Entity &x = entity_table[e];
     EntityIndex c = x.enclosing;
+    /* [expr.unary.op]/3.1 with [class.union.anon]/1: a variant member of
+       an anonymous union is a member of the class whose member the
+       union's unnamed object is (cwg1800: &A::n has type int A::*); its
+       offset is the objects' plus its own (member_pointer_offset) */
+    while (c && x.kind == Entity::Kind::Variable &&
+           entity_table[c].kind == Entity::Kind::ClassType &&
+           entity_table[c].details().anonymous_object &&
+           entity_table[entity_table[c].details().anonymous_object]
+               .nonstatic_member)
+        c = entity_table[entity_table[c].details().anonymous_object].enclosing;
     if (x.kind != Entity::Kind::Variable && x.kind != Entity::Kind::Function)
         return not_supported_because(
             current_declaration, "expr.unary.op",

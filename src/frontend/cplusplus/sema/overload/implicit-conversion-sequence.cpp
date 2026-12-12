@@ -94,10 +94,10 @@ SemanticAnalysis::standard_conversion_sequence(const ExpressionMeaning &a,
         (f.bound != t.bound ||
          f.operand.unqualified() != t.operand.unqualified()))
         return of_form(Sequence::Form::Bad);
-    /* [ext:gnu_vector_size] clang's lax vector conversions are between
-       integer vectors only: vectors of different element types, one of
-       them floating, do not convert (x86 intrinsic types' overloads).
-       The other pairs are left unknown below. */
+    /* [ext:gnu_vector_size] [impl.clang] -cc1's lax vector conversions
+       (-flax-vector-conversions=all): two vectors of one size convert, a
+       Conversion; an exact match stays better (x86's __m128, __m128d,
+       __m128i overloads) */
     /* (the same elements and size in two vector types, one spelled with
        an attribute such as aligned: clang's is the same type, an exact
        match) */
@@ -109,20 +109,22 @@ SemanticAnalysis::standard_conversion_sequence(const ExpressionMeaning &a,
         s.rank = 0;
         return s;
     }
-    if (f.kind == Type::Kind::Vector && t.kind == Type::Kind::Vector &&
-        f.operand.unqualified() != t.operand.unqualified()) {
-        const auto elements =
-            std::to_array<const QualifiedType>({f.operand, t.operand});
-        for (QualifiedType element : elements)
-            if (is_floating(element) ||
-                fundamental_of(element) == FundamentalType::Bfloat16)
-                return of_form(Sequence::Form::Bad);
-        /* integer vectors of the same size convert (a Conversion, as
-           clang ranks its vector conversion); of another size not */
-        if (!is_integral(f.operand) || !is_integral(t.operand))
+    /* (and between an extended vector and a GNU vector: of the same
+       element type and count a compatible conversion; clang's
+       IsVectorConversion) */
+    if (is_vector_kind(f.kind) && is_vector_kind(t.kind)) {
+        if (fundamental_of(f.operand) == FundamentalType::Bool ||
+            fundamental_of(t.operand) == FundamentalType::Bool)
             return of_form(Sequence::Form::Unknown);
+        if (f.kind != t.kind &&
+            f.operand.unqualified() == t.operand.unqualified() &&
+            f.bound == t.bound) {
+            s.vector = Sequence::VectorConversion::Compatible;
+            return s;
+        }
         if (size_of_type(from) != size_of_type(to))
             return of_form(Sequence::Form::Bad);
+        s.vector = Sequence::VectorConversion::Lax;
         return s;
     }
     FundamentalType ff = fundamental_of(from), tf = fundamental_of(to);
@@ -316,7 +318,8 @@ SemanticAnalysis::standard_conversion_sequence(const ExpressionMeaning &a,
        [conv.fctptr]/1 has no conversion in the reverse direction. */
     if (fp.kind == Type::Kind::Function && tp.kind == Type::Kind::Function)
         return of_form(Sequence::Form::Bad);
-    bool cv_kept = !pointee.cv().without(target_pointee.cv());
+    /* ([ext:microsoft_unaligned] __unaligned may be dropped) */
+    bool cv_kept = !pointee.cv().without(target_pointee.cv() | cv_unaligned);
     /* [conv.ptr]/2: "A prvalue of type "pointer to cv T", where T is an
        object type, can be converted to a prvalue of type "pointer to cv
        void"" (then a qualification conversion) */
@@ -325,6 +328,8 @@ SemanticAnalysis::standard_conversion_sequence(const ExpressionMeaning &a,
         if (!cv_kept)
             return of_form(Sequence::Form::Bad);
         s.to_void_pointer = true;
+        s.qualification_after =
+            static_cast<bool>(target_pointee.cv().without(pointee.cv()));
         if (fp.kind == Type::Kind::ClassType)
             s.base_from = fp.entity;
         return s;
@@ -861,8 +866,9 @@ SemanticAnalysis::reference_sequence(const ExpressionMeaning &a,
                reference-compatible; /5.4.4: "cv1 shall be the same
                cv-qualification as, or greater cv-qualification than, cv2;
                and if the reference is an rvalue reference, the initializer
-               expression shall not be an lvalue" */
-            if (t2.cv().without(t1.cv()))
+               expression shall not be an lvalue" ([ext:microsoft_unaligned]
+               [impl.clang] whatever __unaligned) */
+            if (t2.cv().without(t1.cv() | cv_unaligned))
                 return of_form(Sequence::Form::Bad);
             if ((!lvalue && !binds_rvalues) || (rvalue_reference && lvalue))
                 return of_form(Sequence::Form::Bad);
@@ -1159,7 +1165,22 @@ SemanticAnalysis::implicit_conversion_sequence(const ExpressionMeaning &a,
         ExpressionMeaning read = a;
         read.type = QualifiedType::make(value, cv_none);
         read.category = ValueCategory::Prvalue;
+        /* (an atomic object's read is no null pointer constant unless the
+           object is a constant: C++03's [conv.ptr]/1 asks) */
+        if (read.evaluation != Constness::Constant)
+            read.evaluation = Constness::NotConstant;
         return implicit_conversion_sequence(read, parameter, user_defined);
+    }
+    /* ... and an atomic parameter is initialized as an object of its
+       value type (initialize_with): the sequence is to that type; one of
+       class type only from that class */
+    if (p.kind == Type::Kind::Atomic) {
+        QualifiedType value =
+            QualifiedType::make(p.operand.unqualified(), parameter.cv());
+        if (type_table[value.unqualified()].kind == Type::Kind::ClassType &&
+            a.type.unqualified() != value.unqualified())
+            return of_form(Sequence::Form::Bad);
+        return implicit_conversion_sequence(a, value, user_defined);
     }
     require_complete(parameter);
     require_complete(a.type);
@@ -1251,7 +1272,8 @@ SemanticAnalysis::object_sequence(const ExpressionMeaning &object,
         s.any_object = true;
         return s;
     }
-    if (object.type.cv().without(x.member_cv))
+    /* ([ext:microsoft_unaligned] [impl.clang] whatever __unaligned) */
+    if (object.type.cv().without(x.member_cv | cv_unaligned))
         return of_form(Sequence::Form::Bad);
     s.reference = true;
     s.implicit_object = true;

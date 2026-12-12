@@ -73,6 +73,8 @@ bool ImplementationDefinedBehavior::has(Extension e) const
     auto vendor = static_cast<unsigned>(extensions[e].vendor);
     if (vendor == static_cast<unsigned>(ExtensionVendor::Microsoft))
         return microsoft_extensions;
+    if (e == Extension::ClangBlocks)
+        return blocks;
     return extension_vendors >> vendor & 1;
 }
 

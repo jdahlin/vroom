@@ -609,6 +609,12 @@ SemanticAnalysis::function_definition(FunctionDefinition definition)
                               "class.compare.default");
         return defaulted_assignment_definition(n, f);
     }
+    /* [class.base.init]/1: a ctor-initializer is in the definition of a
+       constructor ([dcl.fct.def.general]/1's grammar allows it to any) */
+    if (body.any_ctor_initializer() &&
+        entity_table[f].special != Entity::SpecialMember::Constructor)
+        return ill_formed(n, "only a constructor has a ctor-initializer",
+                          "class.base.init");
     if (!body.plain() && !(body.try_handlers() && !body.try_ctor_initializer()))
         return not_supported_because(n, "dcl.fct.def.general",
                                      "this form of function body");
@@ -1113,8 +1119,26 @@ AnalysisResult SemanticAnalysis::thread_local_mismatch(SyntaxRef declaration)
                       "dcl.stc");
 }
 
-AnalysisResult SemanticAnalysis::dynamic_constinit(SyntaxRef declaration)
+/* [ext:clang_c11_thread_local] a _Thread_local, __thread or
+   __declspec(thread) variable (static thread storage, not C++11's
+   thread_local): clang requires its initialization be constant ("initializer
+   for thread-local variable must be a constant expression") */
+bool SemanticAnalysis::static_thread_local(EntityIndex variable) const
 {
+    return variable && entity_table[variable].kind == Entity::Kind::Variable &&
+           entity_table[variable].c11_thread_local &&
+           !entity_table[variable].cxx_thread_local;
+}
+
+AnalysisResult SemanticAnalysis::dynamic_constinit(SyntaxRef declaration,
+                                                   EntityIndex variable)
+{
+    if (static_thread_local(variable) && !entity_table[variable].constinit_)
+        return ill_formed(declaration,
+                          "the initializer of a _Thread_local, __thread or "
+                          "__declspec(thread) variable shall be a constant "
+                          "expression",
+                          "ext.clang");
     return ill_formed(declaration,
                       "a variable declared with the constinit specifier "
                       "shall have constant initialization",
@@ -1130,7 +1154,8 @@ AnalysisResult SemanticAnalysis::dynamic_constinit(SyntaxRef declaration)
  */
 AnalysisResult SemanticAnalysis::constant_initialized(SyntaxRef declaration,
                                                       QualifiedType type,
-                                                      InitializedValue &value)
+                                                      InitializedValue &value,
+                                                      EntityIndex variable)
 {
     QualifiedType element = type;
     while (type_table[element.unqualified()].kind == Type::Kind::Array)
@@ -1173,7 +1198,7 @@ AnalysisResult SemanticAnalysis::constant_initialized(SyntaxRef declaration,
         }
     }
     if (value.evaluation == Constness::NotConstant)
-        return dynamic_constinit(declaration);
+        return dynamic_constinit(declaration, variable);
     if (value.evaluation != Constness::Constant)
         return not_supported_because(
             declaration, "dcl.constinit",
@@ -1272,9 +1297,11 @@ AnalysisResult SemanticAnalysis::default_initialize_variable(
                 value.node = data;
             /* [dcl.constinit]/2: static initialization only if the
                evaluator ran the constructor */
-            if (entity_table[e].constinit_ && c == Constness::NotConstant)
-                return dynamic_constinit(declaration);
-            if (entity_table[e].constinit_ && c != Constness::Constant)
+            bool constant_required =
+                entity_table[e].constinit_ || static_thread_local(e);
+            if (constant_required && c == Constness::NotConstant)
+                return dynamic_constinit(declaration, e);
+            if (constant_required && c != Constness::Constant)
                 return not_supported_because(
                     declaration, "dcl.constinit",
                     "constinit initialization not known to be constant");
@@ -1611,8 +1638,13 @@ AnalysisResult SemanticAnalysis::declare_with_initializer(
        partition_alloc's [[noreturn]] void C::f()) */
     /* (nodebug on a member function's definition: no line rows of its
        own, which lowering reads from the definition) */
+    /* (nothrow on a member function's definition: its exception
+       specification, which member_redeclaration matches against the
+       member's; [ext:microsoft_declspec] dllimport, ignored on clang's
+       target) */
     if (is_function_type && m.qualifier)
-        qualified_others -= GnuFlag::Noreturn | GnuFlag::Nodebug;
+        qualified_others -= GnuFlag::Noreturn | GnuFlag::Nodebug |
+                            GnuFlag::Nothrow | GnuFlag::Dllimport;
     /* [dcl.align]/6: the defining declaration of a variable may have an
        alignment its other declarations have not (partition_alloc's static
        member); [ext:gnu_attributes] visibility on the definition of a
@@ -1680,6 +1712,28 @@ AnalysisResult SemanticAnalysis::declare_with_initializer(
                              GnuFlag::PreserveMost | GnuFlag::PreserveAll |
                              GnuFlag::Weak | GnuFlag::Nodebug |
                              GnuFlag::NoInstrument | GnuFlag::NoStackProtector);
+        /* [except.spec]/4 (C++98 /2): [ext:gnu_attributes] nothrow on
+           the definition makes its exception specification non-throwing,
+           which must be the member's (clang: "exception specification in
+           declaration does not match previous declaration") */
+        ExceptionSpecification::Allowance member_allows =
+            ExceptionSpecification::Allowance::None;
+        if (redeclared == AnalysisResult::WellFormed && last_declared)
+            member_allows = entity_table[last_declared].exceptions.allows;
+        if (gnu_flags.has(GnuFlag::Nothrow) &&
+            (member_allows == ExceptionSpecification::Allowance::All ||
+             member_allows == ExceptionSpecification::Allowance::Types ||
+             member_allows == ExceptionSpecification::Allowance::Implicit))
+            return ill_formed(declaration,
+                              "a redeclaration's exception specification "
+                              "shall be its first declaration's",
+                              "except.spec");
+        if (gnu_flags.has(GnuFlag::Nothrow) &&
+            member_allows == ExceptionSpecification::Allowance::Unknown)
+            return not_supported_because(
+                declaration, "except.spec",
+                "nothrow on the definition of a member whose exception "
+                "specification is not known");
         if (redeclared != AnalysisResult::WellFormed ||
             !added_member_defaults || !last_declared)
             return redeclared;
@@ -1943,8 +1997,11 @@ AnalysisResult SemanticAnalysis::declare_with_initializer(
               entity_table[declared_entity].instantiation)) {
             r = default_arguments(declaration, declared_entity, kind);
             if (r != AnalysisResult::WellFormed &&
-                kind == Entity::Kind::Function && declared_entity)
+                kind == Entity::Kind::Function && declared_entity) {
                 entity_table[declared_entity].unknown_defaults = true;
+                if (r == AnalysisResult::IllFormed)
+                    entity_table[declared_entity].defaults_in_error = true;
+            }
         }
         if (r == AnalysisResult::WellFormed && m.operator_function &&
             kind == Entity::Kind::Function) {
@@ -1990,10 +2047,17 @@ AnalysisResult SemanticAnalysis::declare_with_initializer(
                               "the constinit specifier shall be applied to "
                               "the initializing declaration",
                               "dcl.constinit");
+        /* (an extern redeclaration after the definition: the same, the
+           attribute clang's warning and constinit its error, "added after
+           initialization of variable") */
+        if (s.extern_ && !initialized && x.defined && !x.constinit_ &&
+            !s.constinit_)
+            return AnalysisResult::WellFormed;
         if (s.extern_ && !initialized && x.defined && !x.constinit_)
-            return not_supported_because(
-                declaration, "dcl.constinit",
-                "constinit added on a later declaration");
+            return ill_formed(declaration,
+                              "the constinit specifier shall be applied to "
+                              "the initializing declaration",
+                              "dcl.constinit");
         x.constinit_ = true;
     }
     if (r == AnalysisResult::WellFormed && placeholder &&
@@ -2033,6 +2097,19 @@ AnalysisResult SemanticAnalysis::declare_with_initializer(
             return not_supported_because(
                 declaration, "ext.gnu",
                 "a section attribute on an automatic variable");
+        /* [ext:gnu_attributes] a weak symbol is one other units may
+           replace: an entity of internal linkage cannot be weak (clang:
+           "weak declaration cannot have internal linkage"; an object of
+           an unnamed class is [impl.clang] not internal to it) */
+        if (gnu_flags.has(GnuFlag::Weak) && !x.automatic &&
+            (x.kind == Entity::Kind::Variable ||
+             x.kind == Entity::Kind::Function) &&
+            x.linkage_of_name == Entity::Linkage::Internal &&
+            !unnamed_class_object(x.type))
+            return ill_formed(declaration,
+                              "a weak declaration cannot have internal "
+                              "linkage",
+                              "ext.gnu");
         if ((gnu_flags & (GnuFlag::AbiTag | GnuFlag::HiddenVisibility)) &&
             (x.automatic ||
              (x.abi_tag && abi_tag && !same_abi_tag(x.abi_tag, abi_tag)) ||
@@ -2092,7 +2169,22 @@ AnalysisResult SemanticAnalysis::declare_with_initializer(
     /* [ext:clang_c11_thread_local] _Thread_local: a variable of thread
        storage duration; clang: "'_Thread_local' variables must have global
        storage" (at block scope, static too) */
-    if (r == AnalysisResult::WellFormed && s.c11_thread_local) {
+    /* [ext:microsoft_declspec] __declspec(thread) beside a keyword that
+       gives thread storage duration (clang: "already has a thread-local
+       storage specifier"); on anything but a variable it is ignored
+       (clang's -Wignored-attributes) */
+    bool ms_thread = s.gnu_flags.has(GnuFlag::MsThread);
+    if (r == AnalysisResult::WellFormed && ms_thread && s.thread_keyword)
+        return ill_formed(declaration,
+                          "a variable has one thread storage specifier: "
+                          "__declspec(thread) beside _Thread_local, __thread "
+                          "or thread_local",
+                          "ext.gnu");
+    bool ms_thread_ignored =
+        ms_thread && !s.thread_keyword &&
+        entity_table[declared_entity].kind != Entity::Kind::Variable;
+    if (r == AnalysisResult::WellFormed && s.c11_thread_local &&
+        !ms_thread_ignored) {
         Entity &x = entity_table[declared_entity];
         if (x.kind != Entity::Kind::Variable)
             return ill_formed(declaration,
@@ -2367,7 +2459,8 @@ AnalysisResult SemanticAnalysis::declare_with_initializer(
     } else if (placeholder) {
         ScopedValue<EntityIndex> deducing(deducing_variable, declared_entity);
         r = deduced_initializer(init, declared_entity, type, value);
-    } else {
+    }
+    if (!placeholder && !supplied) {
         /* (a constexpr reference to a static temporary: the evaluator has
            no rule for it) */
         ScopedValue<EntityIndex> initializing(initializing_variable,
@@ -2376,6 +2469,8 @@ AnalysisResult SemanticAnalysis::declare_with_initializer(
         r = initializer(init, type, value);
         declared_initializer = false;
     }
+    if (declared_entity && r == AnalysisResult::IllFormed)
+        entity_table[declared_entity].initializer_in_error = true;
     if (r != AnalysisResult::WellFormed)
         return r;
     if (kind == Entity::Kind::Variable && m.exceptions.written) {
@@ -2690,8 +2785,10 @@ AnalysisResult SemanticAnalysis::declare_with_initializer(
                                    "of that object shall not be an "
                                    "incomplete type",
                                    "basic.def");
-    if (entity_table[declared_entity].constinit_) {
-        VTRY(made, constant_initialized(declaration, type, value));
+    if (entity_table[declared_entity].constinit_ ||
+        static_thread_local(declared_entity)) {
+        VTRY(made,
+             constant_initialized(declaration, type, value, declared_entity));
     }
     Entity &e = entity_table[declared_entity];
     e.definition = value.node;

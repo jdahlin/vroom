@@ -223,6 +223,9 @@ static const auto gnu_attribute_rules = std::to_array<const GnuAttributeRule>({
     {.name = "uninitialized", .flag = GnuFlag::Uninitialized},
     {.name = "min_vector_width", .flag = {}},
     {.name = "target", .flag = {}},
+    /* [ext.clang] target_version("FEATURES"): function multiversioning,
+       one definition per version (function_version, declare()) */
+    {.name = "target_version", .flag = {}},
     {.name = "may_alias", .flag = {}},
     {.name = "nonstring", .flag = {}},
     {.name = "unused", .flag = {}},
@@ -455,6 +458,7 @@ static const auto microsoft_declspec_rules =
         {.name = "empty_bases", .flag = {}},
         {.name = "layout_version", .flag = {}},
         {.name = "property", .flag = GnuFlag::MsProperty},
+        {.name = "thread", .flag = GnuFlag::MsThread},
     });
 
 VPRIV AttributeRule gnu_attribute_rule_named(const char *name, size_t length)
@@ -692,9 +696,40 @@ AnalysisResult SemanticAnalysis::gnu_attribute_specifier(SyntaxRef n,
             !memcmp(spelling.data(), "align_value", 11) &&
             in_system_header(name_token))
             rule = system_hint;
+        /* [impl.clang] one clang does not know itself is ignored, with
+           -Wunknown-attributes; its arguments are not analysed */
+        /* (asked as clang asks __has_attribute: __name__ is name) */
+        const char *bare = spelling.data();
+        size_t bare_length = spelling.size();
+        if (bare_length > 4 && bare[0] == '_' && bare[1] == '_' &&
+            bare[bare_length - 1] == '_' && bare[bare_length - 2] == '_') {
+            bare += 2;
+            bare_length -= 4;
+        }
+        if (!rule && !declspec &&
+            !has_gnu_attribute(tokens.files.behavior, bare, bare_length)) {
+            OwnedBuffer named;
+            common::buffer_append(named.get(), spelling.data(),
+                                  spelling.size());
+            common::buffer_append(named.get(), "", 1);
+            VTRY(r, extension_used(DiagnosticId::SemaUnknownAttributeIgnored,
+                                   name_token, named.data()));
+            continue;
+        }
         if (!rule)
             return not_supported_because(
                 at, "ext.gnu", "an unrecognized GNU or __declspec attribute");
+        /* [ext.clang] target_version on a function definition at namespace
+           scope alone (plain_function_version): not on a template's, a
+           member's or a declaration */
+        if (spelling.size() == 14 &&
+            !memcmp(spelling.data(), "target_version", 14) &&
+            (!current_declaration.is(SyntaxKind::FunctionDefinition) ||
+             !is_namespace(current_scope)))
+            return not_supported_because(
+                at, "ext.clang",
+                "a target_version attribute outside a function definition at "
+                "namespace scope");
         /* clang's enable_if: the function a candidate only where the
            condition holds; on a constructor template's declarator
            (enable_if_allowed: libc++'s _CmpUnspecifiedParam, which allows
@@ -1506,6 +1541,8 @@ AnalysisResult SemanticAnalysis::gnu_attribute_specifier(SyntaxRef n,
     s.vector_bytes = g.vector_bytes;
     s.aligned = g.aligned;
     s.gnu_flags = g.flags;
+    if (g.flags.has(GnuFlag::MsThread))
+        s.c11_thread_local = true;
     s.section = g.section;
     s.abi_tag = g.abi_tag;
     return r;

@@ -65,7 +65,7 @@ enum class Transformation : uint8_t {
 };
 
 /* whether the n bytes at s spell the keyword k */
-static bool spelled(const char *s, size_t n, const char *k)
+static bool trait_spelled(const char *s, size_t n, const char *k)
 {
     return strlen(k) == n && !memcmp(k, s, n);
 }
@@ -98,7 +98,7 @@ static Transformation transformation_named(const char *s, size_t n)
         {.name = "__underlying_type", .which = Transformation::UnderlyingType},
     };
     for (const auto &k : names)
-        if (spelled(s, n, k.name))
+        if (trait_spelled(s, n, k.name))
             return k.which;
     return Transformation::None;
 }
@@ -268,12 +268,12 @@ static int unary_trait_named(const char *s, size_t n)
 #undef UNARY_TRAIT
     });
     /* clang's other spellings of a trait */
-    if (spelled(s, n, "__is_sealed"))
+    if (trait_spelled(s, n, "__is_sealed"))
         s = "__is_final", n = 10;
-    if (spelled(s, n, "__is_literal_type"))
+    if (trait_spelled(s, n, "__is_literal_type"))
         s = "__is_literal", n = 12;
     for (size_t i = 0; i < std::size(names); i++)
-        if (spelled(s, n, names[i]))
+        if (trait_spelled(s, n, names[i]))
             return static_cast<int>(i);
     return -1;
 }
@@ -895,14 +895,15 @@ AnalysisResult SemanticAnalysis::clang_type_trait(SyntaxRef n,
     OwnedBuffer written;
     tokens.spelling(first_element(n.elements()).token(), written.get());
     const char *name = written.data();
-    bool same = spelled(name, written.size(), "__is_same") ||
-                spelled(name, written.size(), "__is_same_as");
-    bool convertible = spelled(name, written.size(), "__is_convertible") ||
-                       spelled(name, written.size(), "__is_convertible_to");
+    bool same = trait_spelled(name, written.size(), "__is_same") ||
+                trait_spelled(name, written.size(), "__is_same_as");
+    bool convertible =
+        trait_spelled(name, written.size(), "__is_convertible") ||
+        trait_spelled(name, written.size(), "__is_convertible_to");
     /* [meta.rel] is_nothrow_convertible: convertible, and the conversion
        does not throw (a scalar's never does) */
     bool nothrow_convertible =
-        spelled(name, written.size(), "__is_nothrow_convertible");
+        trait_spelled(name, written.size(), "__is_nothrow_convertible");
     convertible = convertible || nothrow_convertible;
     struct SpaceshipTrait {
         const char *name;
@@ -919,7 +920,7 @@ AnalysisResult SemanticAnalysis::clang_type_trait(SyntaxRef n,
          .op = PreprocessingOpOrPunc::GreaterEqual},
     });
     for (const SpaceshipTrait &trait : spaceship_traits) {
-        if (!spelled(name, written.size(), trait.name))
+        if (!trait_spelled(name, written.size(), trait.name))
             continue;
         if (n.size() == 6 &&
             first_element(n.elements(2)).is(SyntaxKind::TypeId) &&
@@ -927,41 +928,43 @@ AnalysisResult SemanticAnalysis::clang_type_trait(SyntaxRef n,
             return clang_synthesizes_from_spaceship(n, trait.op, m);
         return ill_formed(n, "the trait takes two types", "ext.clang");
     }
-    if (spelled(name, written.size(), "__is_constructible"))
+    if (trait_spelled(name, written.size(), "__is_constructible"))
         return clang_constructible_trait(n, false, false, m);
-    if (spelled(name, written.size(), "__is_nothrow_constructible"))
+    if (trait_spelled(name, written.size(), "__is_nothrow_constructible"))
         return clang_constructible_trait(n, true, false, m);
-    if (spelled(name, written.size(), "__is_trivially_constructible"))
+    if (trait_spelled(name, written.size(), "__is_trivially_constructible"))
         return clang_constructible_trait(n, false, true, m);
     if (n.size() == 6 && first_element(n.elements(2)).is(SyntaxKind::TypeId) &&
         first_element(n.elements(4)).is(SyntaxKind::TypeId)) {
-        if (spelled(name, written.size(), "__is_base_of"))
+        if (trait_spelled(name, written.size(), "__is_base_of"))
             return clang_base_of_trait(n, false, m);
-        if (spelled(name, written.size(),
-                    "__is_pointer_interconvertible_base_of"))
+        if (trait_spelled(name, written.size(),
+                          "__is_pointer_interconvertible_base_of"))
             return clang_base_of_trait(n, false, m, true);
-        if (spelled(name, written.size(), "__is_layout_compatible"))
+        if (trait_spelled(name, written.size(), "__is_layout_compatible"))
             return clang_layout_compatible_trait(n, m);
-        if (spelled(name, written.size(), "__builtin_is_virtual_base_of"))
+        if (trait_spelled(name, written.size(), "__builtin_is_virtual_base_of"))
             return clang_base_of_trait(n, true, m);
-        if (spelled(name, written.size(), "__reference_binds_to_temporary") ||
-            spelled(name, written.size(),
-                    "__reference_constructs_from_temporary"))
+        if (trait_spelled(name, written.size(),
+                          "__reference_binds_to_temporary") ||
+            trait_spelled(name, written.size(),
+                          "__reference_constructs_from_temporary"))
             return clang_reference_temporary_trait(n, 0, m);
-        if (spelled(name, written.size(),
-                    "__reference_converts_from_temporary"))
+        if (trait_spelled(name, written.size(),
+                          "__reference_converts_from_temporary"))
             return clang_reference_temporary_trait(n, 2, m);
-        if (spelled(name, written.size(), "__is_assignable"))
+        if (trait_spelled(name, written.size(), "__is_assignable"))
             return clang_assignable_trait(n, 0, m);
-        if (spelled(name, written.size(), "__is_nothrow_assignable"))
+        if (trait_spelled(name, written.size(), "__is_nothrow_assignable"))
             return clang_assignable_trait(n, 1, m);
-        if (spelled(name, written.size(), "__is_trivially_assignable"))
+        if (trait_spelled(name, written.size(), "__is_trivially_assignable"))
             return clang_assignable_trait(n, 2, m);
     }
     /* [meta.unary.prop.query] extent: __array_extent(T, N), the number of
        elements of the Nth dimension of the array type T (0: none, a
        dimension of unknown bound or no array) as a size_t */
-    if (n.size() == 6 && spelled(name, written.size(), "__array_extent") &&
+    if (n.size() == 6 &&
+        trait_spelled(name, written.size(), "__array_extent") &&
         first_element(n.elements(2)).is(SyntaxKind::TypeId) &&
         !first_element(n.elements(4)).is(SyntaxKind::TypeId)) {
         VTRY_VALUE(t, type_id(first_element(n.elements(2))));
@@ -1007,8 +1010,9 @@ AnalysisResult SemanticAnalysis::clang_type_trait(SyntaxRef n,
        __is_rvalue_expr(expression): the expression's value category
        ([basic.lval]); clang's rvalue is a prvalue, so an xvalue is
        neither */
-    bool lvalue_trait = spelled(name, written.size(), "__is_lvalue_expr");
-    if ((lvalue_trait || spelled(name, written.size(), "__is_rvalue_expr")) &&
+    bool lvalue_trait = trait_spelled(name, written.size(), "__is_lvalue_expr");
+    if ((lvalue_trait ||
+         trait_spelled(name, written.size(), "__is_rvalue_expr")) &&
         n.size() == 4 && !first_element(n.elements(2)).is(SyntaxKind::TypeId)) {
         if (names_dependent_entity(first_element(n.elements(2)).first_token(),
                                    first_element(n.elements(2)).end_token()))
@@ -1031,7 +1035,7 @@ AnalysisResult SemanticAnalysis::clang_type_trait(SyntaxRef n,
        complete class type, whether it is passed in registers ([abi:calls]:
        not non-trivial for the purposes of calls); anything else is
        ill-formed */
-    if (spelled(name, written.size(), "__can_pass_in_regs")) {
+    if (trait_spelled(name, written.size(), "__can_pass_in_regs")) {
         if (n.size() != 4 ||
             !first_element(n.elements(2)).is(SyntaxKind::TypeId))
             return ill_formed(n, "the trait takes one type", "ext.clang");

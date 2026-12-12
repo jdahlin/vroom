@@ -432,10 +432,29 @@ SemanticAnalysis::class_template_declaration(SyntaxRef n, SyntaxRef elaborated)
                         first_element(elaborated.elements()).token() + 1,
                         name_at);
     }
-    if (elaborated.size() == 2 &&
+    /* (or qualified: class-key nested-name-specifier simple-template-id ;,
+       class_specialization_definition) */
+    bool qualified_partial =
+        elaborated.size() == 3 &&
         first_element(elaborated.elements()).is_token() &&
         first_element(elaborated.elements(1))
-            .is(SyntaxKind::SimpleTemplateId)) {
+            .is(SyntaxKind::NestedNameSpecifier) &&
+        first_element(elaborated.elements(2)).is(SyntaxKind::SimpleTemplateId);
+    if ((elaborated.size() == 2 &&
+         first_element(elaborated.elements()).is_token() &&
+         first_element(elaborated.elements(1))
+             .is(SyntaxKind::SimpleTemplateId)) ||
+        qualified_partial) {
+        /* [temp.class.spec]/6: declared where the primary template may be
+           defined, which a class's member-declaration by a qualified name
+           is not (clang: "non-friend class member cannot have a qualified
+           name") */
+        if (qualified_partial &&
+            entity_table[outer].kind == Entity::Kind::ClassType)
+            return ill_formed(first_element(elaborated.elements(1)),
+                              "a partial specialization declared in a class "
+                              "by a qualified name",
+                              "temp.class.spec");
         /* [temp.class.spec]/1: template<class A> class S<bool, A>; a
            partial specialization declared, its definition later */
         StandardKeyword k = first_element(elaborated.elements()).keyword();

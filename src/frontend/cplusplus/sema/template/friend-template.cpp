@@ -767,6 +767,13 @@ AnalysisResult SemanticAnalysis::friend_function_template(EntityIndex c,
                 });
                 if (hr != AnalysisResult::WellFormed)
                     return hr;
+                /* (as friend_member_function: no closure type's member;
+                   checked before the declarator, whose analysis may
+                   instantiate the closure's members) */
+                if (!in_namespace &&
+                    entity_table[target].kind == Entity::Kind::ClassType &&
+                    entity_table[target].details().lambda)
+                    return closure_member_friend(n, c, target);
                 uint32_t number = 0, first = 0;
                 EntityIndex scope = 0;
                 VTRY(tr, template_parameter_scope(n, parameters, target, 0,

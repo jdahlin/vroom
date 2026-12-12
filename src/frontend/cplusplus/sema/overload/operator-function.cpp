@@ -155,25 +155,31 @@ AnalysisResult SemanticAnalysis::operator_function_id(OperatorFunctionId id,
     }
     if (id.size() < 2 || id.size() > 3 || !id.operator_keyword().is_token() ||
         !id.symbol().is_token() ||
-        tokens[id.symbol().token()].kind != TokenKind::OperatorOrPunctuator)
+        tokens[id.symbol().token()].kind != TokenKind::OperatorOrPunctuator) {
         /* co_await */
+        operators_held_any = true;
         return not_supported_because(
             id, "over.oper",
             "an operator function id for co_await or of unrecognized form");
+    }
     PreprocessingOpOrPunc op = preprocessing_op_or_punc_primary(
         tokens[id.symbol().token()].op_or_punc);
     if (id.size() == 3 && op != PreprocessingOpOrPunc::LeftParenthesis &&
-        op != PreprocessingOpOrPunc::LeftBracket)
+        op != PreprocessingOpOrPunc::LeftBracket) {
+        operators_held_any = true;
         return not_supported_because(
             id, "over.oper",
             "an operator function id with extra tokens after the operator");
+    }
     switch (op) {
     case PreprocessingOpOrPunc::Spaceship:
         if (!tokens.files.behavior.has(
-                LanguageFeature::ThreeWayComparisonOperator))
+                LanguageFeature::ThreeWayComparisonOperator)) {
+            operators_held_symbols.append(op);
             return not_supported_because(
                 id, "over.oper",
                 "operator<=> without three-way comparison support");
+        }
         break;
     default:
         break;
@@ -185,6 +191,28 @@ AnalysisResult SemanticAnalysis::operator_function_id(OperatorFunctionId id,
     m.implemented = op;
     tokens.name_token(m.id, operator_name(op));
     return AnalysisResult::WellFormed;
+}
+
+/* [over.match.oper]/3: a declaration not analysed that spells operator op
+   (or, for a comparison, operator== or operator<=>, whose rewritten
+   candidates it may have: /3.4) */
+bool SemanticAnalysis::operator_may_be_held(PreprocessingOpOrPunc op) const
+{
+    if (operators_held_any)
+        return true;
+    bool comparison = op == PreprocessingOpOrPunc::EqualEqual ||
+                      op == PreprocessingOpOrPunc::ExclamationEqual ||
+                      op == PreprocessingOpOrPunc::Less ||
+                      op == PreprocessingOpOrPunc::Greater ||
+                      op == PreprocessingOpOrPunc::LessEqual ||
+                      op == PreprocessingOpOrPunc::GreaterEqual ||
+                      op == PreprocessingOpOrPunc::Spaceship;
+    bool held = false;
+    for (PreprocessingOpOrPunc h : operators_held_symbols)
+        if (h == op || (comparison && (h == PreprocessingOpOrPunc::EqualEqual ||
+                                       h == PreprocessingOpOrPunc::Spaceship)))
+            held = true;
+    return held;
 }
 namespace
 {

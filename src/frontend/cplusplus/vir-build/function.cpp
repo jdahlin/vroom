@@ -10617,9 +10617,9 @@ Value Emitter::value(SemanticIndex index)
     case SemanticNode::Kind::MemberPointer: {
         if (!data_member_pointer(n.type))
             return refused("a pointer to member function");
-        const Entity &m = a.entity_table[n.entity_a()];
-        return b->integer(vir::Type::I64,
-                          static_cast<int64_t>(m.details().offset));
+        return b->integer(
+            vir::Type::I64,
+            static_cast<int64_t>(a.member_pointer_offset(n.entity_a())));
     }
     case SemanticNode::Kind::Unary: {
         auto unary_node = n.as<SemanticNode::Kind::Unary>();

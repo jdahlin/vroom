@@ -187,8 +187,21 @@ AnalysisResult SemanticAnalysis::expression(SyntaxElement e,
         if (named.kind == Type::Kind::Array && !named.bound_known)
             x.placeable = false;
     }
+    /* (a property assigned: the meaning is its put= call's, not the
+       left operand's, property_use) */
+    bool claimed = true;
+    if (property_put_left &&
+        SyntaxChild(e).bits == SyntaxChild(property_put_left).bits) {
+        property_put_left = SyntaxElement();
+        claimed = false;
+    }
+    if (property_put_whole &&
+        SyntaxChild(e).bits == SyntaxChild(property_put_whole).bits) {
+        property_put_whole = SyntaxElement();
+        claimed = false;
+    }
     /* 88 bytes an expression, read by the analysis dumps alone */
-    if (record_claims) {
+    if (record_claims && claimed) {
         note_expression_of(x.meaning.node);
         expressions.append(x);
     }
@@ -371,6 +384,35 @@ SemanticAnalysis::implicit_conversion_function(SyntaxElement e,
     bool ambiguous = false, unknown = false;
     EntityIndex f =
         conversion_function_for(m, target, true, ambiguous, unknown);
+    /* [class.conv.fct]/1, [basic.lookup]: the name operator T finds the
+       conversion functions to T alone; with none to T and no template
+       among the class's, it names nothing ("use of undeclared 'operator
+       float'", whatever converts to T) */
+    EntityIndex c = type_table[m.type.unqualified()].entity;
+    OwnedArray<EntityIndex> functions, templates;
+    if (!unknown && entity_table[c].kind == Entity::Kind::ClassType &&
+        entity_table[c].details().size &&
+        visible_conversion_functions(c, functions, templates) &&
+        templates.empty()) {
+        size_t named = 0;
+        EntityIndex exact;
+        for (EntityIndex g : functions)
+            if (type_table[entity_table[g].type.unqualified()].operand ==
+                target) {
+                named++;
+                exact = g;
+            }
+        /* (the one it names, whatever else converts better) */
+        if (named == 1) {
+            f = exact;
+            ambiguous = false;
+        }
+        if (!named && !ambiguous)
+            return ill_formed(e,
+                              "a conversion-function-id names a conversion "
+                              "function to its type, and the class has none",
+                              "class.conv.fct");
+    }
     if (unknown || ambiguous || !f ||
         type_table[entity_table[f].type.unqualified()].operand != target)
         return not_supported_because(e, "class.conv.fct",
