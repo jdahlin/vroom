@@ -513,6 +513,8 @@ NodeIndex Parser::decl_specifier_seq(DeclSpecifierFacts &facts,
     /* the position just after a lone signed or unsigned, 0 otherwise */
     TokenIndex sign_only_end = 0;
     bool has_other_specifier = false, has_auto = false;
+    /* C++03's storage-class-specifier auto seen ([diff.cpp03.dcl.dcl]/1) */
+    bool storage_auto = false;
     uint64_t dependent_before = names.dependent_found;
     for (;;) {
         /* [ext.gnu] GCC manual 6.39: "An attribute specifier list may
@@ -556,6 +558,7 @@ NodeIndex Parser::decl_specifier_seq(DeclSpecifierFacts &facts,
                placeholder: [ext.clang] clang's extension of C++03, P9 */
             if (type_specifiers_only || facts.type_specifier_seq)
                 return beyond_this_step();
+            storage_auto = true;
             add_token();
         } else if (is_non_type_decl_specifier(k)) {
             if (type_specifiers_only)
@@ -781,6 +784,14 @@ NodeIndex Parser::decl_specifier_seq(DeclSpecifierFacts &facts,
                     add_token();
                 facts.has_defining_type_specifier = true;
             } else if (c == NameClass::Unknown) {
+                /* [impl.clang] before C++11, auto and no type yet: a name
+                   no lookup finds a type ends the decl-specifier-seq, its
+                   declarator-id, and auto is C++11's placeholder (auto
+                   x(ts...)) */
+                if (storage_auto && !facts.has_defining_type_specifier &&
+                    length == 1 &&
+                    undeclared_for_certain(tokens.identifier(position), true))
+                    break;
                 /* a name the parser cannot classify where a type could be:
                    T x; with T undeclared is ill-formed, but the parser
                    cannot tell it from a type a later step declares */

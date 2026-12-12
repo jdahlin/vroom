@@ -3759,6 +3759,7 @@ class SemanticAnalysis
        with too few or too many arguments for its own parameters */
     void template_template_argument_counts(SyntaxRef n, uint32_t first,
                                            uint32_t count);
+    void generic_lambdas_before_cxx14(SyntaxRef n);
     AnalysisResult explicit_specialization(ExplicitSpecialization n);
     AnalysisResult specialization_namespace(ExplicitSpecialization n);
     bool extraneous_template_headers(SyntaxElement n) const;

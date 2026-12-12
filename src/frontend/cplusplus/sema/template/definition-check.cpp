@@ -650,6 +650,7 @@ void SemanticAnalysis::class_template_definition_checks(
         !n.is(SyntaxKind::TemplateDeclaration) || !n.size())
         return;
     template_template_argument_counts(specifier, first, count);
+    generic_lambdas_before_cxx14(specifier);
     SyntaxRef head = first_element(specifier.elements());
     SyntaxRef base_clause;
     for (SyntaxElement c : head.elements())
@@ -1082,6 +1083,38 @@ void SemanticAnalysis::template_template_argument_counts(SyntaxRef n,
 }
 
 /*
+ * [expr.prim.lambda]/5: generic lambdas are N3649's (C++14); before it
+ * [impl.clang] clang's error "'auto' not allowed in lambda parameter",
+ * which it reports at a template's definition: the lambdas under n with a
+ * placeholder parameter type, before C++14.
+ */
+void SemanticAnalysis::generic_lambdas_before_cxx14(SyntaxRef n)
+{
+    if (instantiation_depth || substituting || !n ||
+        tokens.files.behavior.edition >= StandardEdition::Cplusplus14)
+        return;
+    OwnedArray<SyntaxRef> work;
+    for (SyntaxElement c : n.elements())
+        if (c.is_node())
+            work.append(SyntaxRef(c));
+    while (!work.empty()) {
+        SyntaxRef x = work.back();
+        work.resize(work.size() - 1);
+        for (SyntaxElement c : x.elements())
+            if (c.is_node())
+                work.append(SyntaxRef(c));
+        if (!x.is(SyntaxKind::LambdaDeclarator))
+            continue;
+        OwnedArray<SyntaxRef> placeholders;
+        if (abbreviated_clause(x, placeholders) && !placeholders.empty())
+            (void)recovered_error_at(placeholders[0].first_token(),
+                                     "a placeholder in a lambda's parameter "
+                                     "type before C++14",
+                                     "expr.prim.lambda");
+    }
+}
+
+/*
  * The checks of one template's definition: a function template's at
  * namespace scope (n its template-declaration, its declarator and
  * function-body), its parameters first_parameter .. + count of
@@ -1105,6 +1138,7 @@ void SemanticAnalysis::definition_checks(SyntaxRef n, SyntaxRef declarator,
     if (!value_parameters.empty())
         nontype_parameter_value_uses(body, value_parameters);
     template_template_argument_counts(body, first_parameter, count);
+    generic_lambdas_before_cxx14(body);
     OwnedArray<uint32_t> objects;
     dependent_function_parameters(declarator, body, type_parameters, objects);
     if (!objects.empty() || !type_parameters.empty())

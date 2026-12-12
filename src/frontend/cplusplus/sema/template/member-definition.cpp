@@ -828,8 +828,10 @@ AnalysisResult SemanticAnalysis::member_definition_of_template(
                                      "not match the class template's");
     /* (its own parameters: their inner defaults may differ from the
        class's, [temp.param]/12) */
-    if (definition.is(SyntaxKind::FunctionDefinition))
+    if (definition.is(SyntaxKind::FunctionDefinition)) {
         template_template_argument_counts(definition, first, parameters.size());
+        generic_lambdas_before_cxx14(definition);
+    }
     /* [temp.expl.spec]/17: the class the template-id names
        (template<class U> void A<int>::B<U>::g(), A<int> an implicit
        instantiation) is no template: its template-head would be
