@@ -45,5 +45,6 @@ $linked = Start-Pool ($objs | ForEach-Object { @{ Name = $_.BaseName; File = (Ge
 $runnable = @()
 foreach ($o in $objs) { if (Test-Path "$($o.BaseName).exe") { $runnable += $o.BaseName } else { "LINK  $($o.BaseName)" } }
 $ran = Start-Pool ($runnable | ForEach-Object { @{ Name = $_; File = "C:\run\$_.exe"; Arguments = "" } })
-foreach ($r in $ran) { $c = $r.Process.ExitCode; if (($c -band 255) -eq ($want[$r.Name] -band 255)) { "PASS  $($r.Name)" } else { "FAIL  $($r.Name) exit $c want $($want[$r.Name])" } }
+# abort() is exit 3 under MinGW and 0xC0000409 (fast fail) under the MSVC CRT
+foreach ($r in $ran) { $c = $r.Process.ExitCode; if ((($c -band 255) -eq ($want[$r.Name] -band 255)) -or ($c -eq -1073740791 -and $want[$r.Name] -eq 3)) { "PASS  $($r.Name)" } else { "FAIL  $($r.Name) exit $c want $($want[$r.Name])" } }
 "TIME run $($clock.Elapsed.TotalSeconds)"
