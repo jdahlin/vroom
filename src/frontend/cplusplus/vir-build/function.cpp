@@ -2600,8 +2600,9 @@ Value Emitter::elementwise(uint8_t kind, Value x, Value y, Scalar s)
         o = Op::Sub;
     if (width < 64) {
         /* exact in 64 bits, then clamped to the type's range */
-        Value wide = b->binary(o, b->convert(x, s, Scalar::I64),
-                               b->convert(y, s, Scalar::I64), true, false);
+        Value widened_x = b->convert(x, s, Scalar::I64);
+        Value widened_y = b->convert(y, s, Scalar::I64);
+        Value wide = b->binary(o, widened_x, widened_y, true, false);
         int64_t high = (int64_t{1} << width) - 1, low = 0;
         if (is_signed) {
             high = (int64_t{1} << (width - 1)) - 1;
@@ -2729,12 +2730,17 @@ Value Emitter::elementwise_bits(uint8_t kind, Scalar s, Value x, Value y,
     Value by = op(Binary::And, wide(z), word(width - 1));
     Value inverse = op(Binary::Sub, word(width - 1), by);
     Value joined;
-    if (kind == 17)
-        joined = op(Binary::Or, op(Binary::Shl, high, by),
-                    op(Binary::Shr, op(Binary::Shr, low, word(1)), inverse));
-    else
-        joined = op(Binary::Or, op(Binary::Shr, low, by),
-                    op(Binary::Shl, op(Binary::Shl, high, word(1)), inverse));
+    if (kind == 17) {
+        Value upper = op(Binary::Shl, high, by);
+        Value halved = op(Binary::Shr, low, word(1));
+        Value lower = op(Binary::Shr, halved, inverse);
+        joined = op(Binary::Or, upper, lower);
+    } else {
+        Value lower = op(Binary::Shr, low, by);
+        Value doubled = op(Binary::Shl, high, word(1));
+        Value upper = op(Binary::Shl, doubled, inverse);
+        joined = op(Binary::Or, lower, upper);
+    }
     joined = op(Binary::And, joined, word(mask));
     Value kept = high;
     if (kind == 18)
@@ -4373,12 +4379,12 @@ bool Emitter::x86_lanes(const SemanticNode &n, const Name &whole,
             double below = -2147483904.0;
             if (s == Scalar::F64)
                 below = -2147483649.0;
-            Value in = b->binary(
-                ::codegen::gen::Binary::And,
-                b->compare(Compare::Gt, v, b->floating(from, below), true),
-                b->compare(Compare::Lt, v, b->floating(from, 2147483648.0),
-                           true),
-                false, false);
+            Value above_low =
+                b->compare(Compare::Gt, v, b->floating(from, below), true);
+            Value under_high = b->compare(
+                Compare::Lt, v, b->floating(from, 2147483648.0), true);
+            Value in = b->binary(::codegen::gen::Binary::And, above_low,
+                                 under_high, false, false);
             put(i, Scalar::I32,
                 choose(in, b->convert(v, s, Scalar::I32),
                        b->integer(vir::Type::I32, INT32_MIN)));
@@ -4476,10 +4482,12 @@ bool Emitter::x86_lanes(const SemanticNode &n, const Name &whole,
                     b->binary(::codegen::gen::Binary::Xor,
                               lane_mask(truth_value, Scalar::I32),
                               b->integer(vir::Type::I32, -1), false, false));
-            else
+            else {
+                Value first_bits = b->bitcast(p, vir::Type::I32);
+                Value second_bits = b->bitcast(q, vir::Type::I32);
                 put(i, Scalar::I32,
-                    choose(truth_value, b->bitcast(p, vir::Type::I32),
-                           b->bitcast(q, vir::Type::I32)));
+                    choose(truth_value, first_bits, second_bits));
+            }
         }
         return true;
     }
@@ -8737,10 +8745,12 @@ bool Emitter::three_way(const Address &x, QualifiedType t,
     chosen = choose(compare(Compare::Lt), of(0), chosen);
     b->fill(x.at, x.align, 0, copy_size(t));
     auto offset = static_cast<int64_t>(a.entity_table[member].details().offset);
-    b->store({.address = b->offset(x.at, offset),
+    Value stored_at = b->offset(x.at, offset);
+    Value stored = b->convert(chosen, Scalar::I32, field);
+    b->store({.address = stored_at,
               .scalar = field,
               .align = align_at(x.align, static_cast<uint64_t>(offset))},
-             b->convert(chosen, Scalar::I32, field));
+             stored);
     return true;
 }
 
@@ -9090,10 +9100,10 @@ bool Emitter::vector_convert(const Address &x, QualifiedType t,
                 Binary::Shr, bits,
                 b->integer(vir::Type::I64, static_cast<int64_t>(i * 8)), false,
                 false);
-            b->store({.address = b->offset(x.at, static_cast<int64_t>(i)),
-                      .scalar = Scalar::U8,
-                      .align = 1},
-                     b->convert(byte, Scalar::U64, Scalar::U8));
+            Value stored_at = b->offset(x.at, static_cast<int64_t>(i));
+            Value stored = b->convert(byte, Scalar::U64, Scalar::U8);
+            b->store({.address = stored_at, .scalar = Scalar::U8, .align = 1},
+                     stored);
         }
         return true;
     }
@@ -9125,10 +9135,12 @@ bool Emitter::vector_convert(const Address &x, QualifiedType t,
             {.address = b->offset(source.at, static_cast<int64_t>(i * in)),
              .scalar = from,
              .align = align_at(source.align, i * in)});
-        b->store({.address = b->offset(x.at, static_cast<int64_t>(i * out)),
+        Value stored_at = b->offset(x.at, static_cast<int64_t>(i * out));
+        Value stored = b->convert(v, from, to);
+        b->store({.address = stored_at,
                   .scalar = to,
                   .align = align_at(x.align, i * out)},
-                 b->convert(v, from, to));
+                 stored);
     }
     return true;
 }
@@ -11886,12 +11898,16 @@ Value Emitter::overflow_builtin(const SemanticNode &n, Name name, bool &handled)
         Value first = b->convert(op(step, x, y), computed, to);
         Value sum = b->convert(op(step, first, carried), computed, to);
         Value over;
-        if (borrow)
-            over = op(Binary::Or, b->compare(Compare::Lt, x, y, false),
-                      b->compare(Compare::Lt, first, carried, false));
-        else
-            over = op(Binary::Or, b->compare(Compare::Lt, first, x, false),
-                      b->compare(Compare::Lt, sum, first, false));
+        if (borrow) {
+            Value below = b->compare(Compare::Lt, x, y, false);
+            Value below_carried =
+                b->compare(Compare::Lt, first, carried, false);
+            over = op(Binary::Or, below, below_carried);
+        } else {
+            Value wrapped = b->compare(Compare::Lt, first, x, false);
+            Value wrapped_again = b->compare(Compare::Lt, sum, first, false);
+            over = op(Binary::Or, wrapped, wrapped_again);
+        }
         b->store(result, b->convert(over, Scalar::I32, to));
         return sum;
     }
@@ -11977,23 +11993,29 @@ Value Emitter::int128_overflow(NodeList items, Binary o, bool is_signed)
         Value carry = below(low, xl);
         Value halves = op(Binary::Add, xh, yh);
         high = op(Binary::Add, halves, carry);
-        if (is_signed)
-            over = negative(op(Binary::And, op(Binary::Xor, xh, high),
-                               op(Binary::Xor, yh, high)));
-        else
-            over = op(Binary::Or, b->compare(Compare::Lt, halves, xh, false),
-                      b->compare(Compare::Lt, high, halves, false));
+        if (is_signed) {
+            Value x_flips = op(Binary::Xor, xh, high);
+            Value y_flips = op(Binary::Xor, yh, high);
+            over = negative(op(Binary::And, x_flips, y_flips));
+        } else {
+            Value wrapped = b->compare(Compare::Lt, halves, xh, false);
+            Value wrapped_again = b->compare(Compare::Lt, high, halves, false);
+            over = op(Binary::Or, wrapped, wrapped_again);
+        }
     } else if (o == Binary::Sub) {
         low = op(Binary::Sub, xl, yl);
         Value borrow = below(xl, yl);
         Value halves = op(Binary::Sub, xh, yh);
         high = op(Binary::Sub, halves, borrow);
-        if (is_signed)
-            over = negative(op(Binary::And, op(Binary::Xor, xh, yh),
-                               op(Binary::Xor, xh, high)));
-        else
-            over = op(Binary::Or, b->compare(Compare::Lt, xh, yh, false),
-                      b->compare(Compare::Lt, halves, borrow, false));
+        if (is_signed) {
+            Value signs_differ = op(Binary::Xor, xh, yh);
+            Value result_flips = op(Binary::Xor, xh, high);
+            over = negative(op(Binary::And, signs_differ, result_flips));
+        } else {
+            Value under = b->compare(Compare::Lt, xh, yh, false);
+            Value under_borrow = b->compare(Compare::Lt, halves, borrow, false);
+            over = op(Binary::Or, under, under_borrow);
+        }
     } else {
         /* the magnitudes' unsigned product, then the sign */
         Value minus = zero;
@@ -13033,11 +13055,12 @@ Value Emitter::floating_builtin(const SemanticNode &n, Name name, bool &handled)
     vir::Type t = ::codegen::gen::scalar_type(from);
     Value high = b->floating(t, positive_infinity);
     Value low = b->floating(t, -positive_infinity);
-    if (sign)
-        return b->convert(
-            b->binary(Binary::Sub, b->compare(Compare::Eq, v, high, false),
-                      b->compare(Compare::Eq, v, low, false), false, false),
-            Scalar::I32, to);
+    if (sign) {
+        Value at_high = b->compare(Compare::Eq, v, high, false);
+        Value at_low = b->compare(Compare::Eq, v, low, false);
+        return b->convert(b->binary(Binary::Sub, at_high, at_low, false, false),
+                          Scalar::I32, to);
+    }
     double least = std::numeric_limits<double>::min();
     if (from == Scalar::F32)
         least = std::numeric_limits<float>::min();
@@ -13058,13 +13081,14 @@ Value Emitter::floating_builtin(const SemanticNode &n, Name name, bool &handled)
     };
     unless_so(b->compare(Compare::Eq, v, zero, false), 4);
     unless_so(b->compare(Compare::Ne, v, v, false), 0);
-    unless_so(op(Binary::Or, b->compare(Compare::Eq, v, high, false),
-                 b->compare(Compare::Eq, v, low, false)),
-              1);
-    unless_so(op(Binary::Or,
-                 b->compare(Compare::Ge, v, b->floating(t, least), false),
-                 b->compare(Compare::Le, v, b->floating(t, -least), false)),
-              2);
+    Value at_high = b->compare(Compare::Eq, v, high, false);
+    Value at_low = b->compare(Compare::Eq, v, low, false);
+    unless_so(op(Binary::Or, at_high, at_low), 1);
+    Value above_least =
+        b->compare(Compare::Ge, v, b->floating(t, least), false);
+    Value below_least =
+        b->compare(Compare::Le, v, b->floating(t, -least), false);
+    unless_so(op(Binary::Or, above_least, below_least), 2);
     answer(3);
     b->place(done);
     return b->load(place);
@@ -13823,12 +13847,15 @@ Value Emitter::builtin(const SemanticNode &n, TokenIndex name,
             Value high = b->floating(t, positive_infinity);
             Value low = b->floating(t, -positive_infinity);
             Value test;
-            if (infinite)
-                test = op(Binary::Or, b->compare(Compare::Eq, v, high, false),
-                          b->compare(Compare::Eq, v, low, false));
-            else
-                test = op(Binary::And, b->compare(Compare::Lt, v, high, false),
-                          b->compare(Compare::Gt, v, low, false));
+            if (infinite) {
+                Value at_high = b->compare(Compare::Eq, v, high, false);
+                Value at_low = b->compare(Compare::Eq, v, low, false);
+                test = op(Binary::Or, at_high, at_low);
+            } else {
+                Value under_high = b->compare(Compare::Lt, v, high, false);
+                Value over_low = b->compare(Compare::Gt, v, low, false);
+                test = op(Binary::And, under_high, over_low);
+            }
             return b->convert(test, Scalar::I32, to);
         }
     }
