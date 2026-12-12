@@ -78,3 +78,26 @@ and object generation are still refused: emitting MinGW or Itanium objects would
 
 These stages overlap where useful. Status is not a claim that any later stage
 works; establish and maintain test gates as support grows.
+
+## Self-hosting on Windows (status 2026-12-12)
+
+`bench/msvc-self.py` compiles all of `src/msvc-vpp-sources.txt` on Linux with
+`vpp --target=x86_64-pc-windows-msvc`, links them with MSVC's `link.exe` in the VM
+(`bench/msvc-link-self.ps1`, plus `libvccrt.a` built by vcc for the target) and runs the unit
+tests of `src/test/common` and `src/test/port` there (`bench/msvc-unit-tests.ps1`).
+
+- `vpp-self.exe` links with no unresolved symbol; it preprocesses, compiles C and C++ and its object
+  for `src/common/fail.cpp` is byte for byte the Linux-hosted `vpp`'s (under Wine, 2.5 s).
+- 13 of 13 unit tests pass on Windows.
+- Built at `-O1` the compiler is unusably slow and crashes: `-O1` code for the MSVC target
+  miscompiles `virbuild_block_predecessors_compute` (`codegen/vir/cfg.cpp`).  A loop bound that is a
+  block parameter (`n`, loaded from a slot in the loop's pre-header) is compared in `r12` on the back
+  edge, but only one of the entry paths loads `r12`; the others compare against the slot and jump
+  into the body.  `-fvir-check` does not report it, `-fno-rotate-loops` does not change it, the
+  x86-64 Linux target does not show it (other registers).  Reproducer: a copy of the three
+  functions with stub types (`bench/msvc-self.py --low codegen/vir/cfg.cpp` shows it goes away at
+  `-O0`).  Until fixed `bench/msvc-self.py` builds vcc at `-O0`.
+- Not done: RTTI and exceptions for the MSVC ABI (vcc builds with `-fno-rtti -fno-exceptions`),
+  SEH, the MS mangler for templates and special members, MSVC's own STL (`__vectorcall` types),
+  `vcc` linking MSVC executables itself (vlink's PE linker is MinGW's), the harnesses that need
+  Python, clang or POSIX tools on Windows.

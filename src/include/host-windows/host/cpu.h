@@ -1,11 +1,13 @@
 #ifndef VCC_HOST_CPU_H
 #define VCC_HOST_CPU_H
 /* port/cpu.h's functions for MSVC: its intrinsics. */
-#include <intrin.h>
-#include <malloc.h>
 #include <stdint.h>
 #include <windows.h>
+#if defined(_MSC_VER) && !defined(__clang__)
+#include <intrin.h>
+#include <malloc.h>
 #include <xmmintrin.h>
+#endif
 
 namespace port
 {
@@ -23,7 +25,11 @@ __forceinline void *return_address()
 /* the CPU's cycle counter: differences only, for --stats timings */
 inline uint64_t cycle_counter()
 {
+#if defined(_MSC_VER) && !defined(__clang__)
     return __rdtsc();
+#else
+    return __builtin_ia32_rdtsc();
+#endif
 }
 
 /* the start of the calling thread's information block (TEB) */

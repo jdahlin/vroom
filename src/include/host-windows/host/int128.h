@@ -1,3 +1,7 @@
+#ifdef __SIZEOF_INT128__
+/* clang and vcc have the type: the POSIX host's implementation is the compiler's own */
+#include "../../host-posix/host/int128.h"
+#else
 #ifndef VCC_HOST_INT128_H
 #define VCC_HOST_INT128_H
 /*
@@ -418,4 +422,5 @@ template <bool S> struct std::numeric_limits<common::Wide<S>> {
         return min();
     }
 };
+#endif
 #endif

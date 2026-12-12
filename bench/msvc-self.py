@@ -26,11 +26,15 @@ LIBRARY = ['common/fail.cpp', 'common/constant-arithmetic.cpp', 'port/reserve.cp
            'port/windows/directory.cpp']
 
 
+LEVEL = '-O0'
+LOW = {}  # source -> flags added for it alone (bisecting a miscompile: -O0, -fvir-passes=-NAME)
+
+
 def compile_command(vpp, source, out, extra):
     headers = [f'{R}/build/msvc-libcxx/v1', '/usr/lib/llvm-23/lib/clang/23/include'] + [
         f'{R}/build/msvc-win/{i}' for i in range(5)]
     cmd = [vpp, '--target=x86_64-pc-windows-msvc', '-resource-dir=/usr/lib/llvm-23/lib/clang/23', '-x', 'c++',
-           '-std=gnu++23', '-fno-exceptions', '-fno-rtti', '-O1', '-I', 'include', '-I', 'include/host-vcc', '-I',
+           '-std=gnu++23', '-fno-exceptions', '-fno-rtti', LEVEL, '-I', 'include', '-I', 'include/host-vcc', '-I',
            'include/host-windows', '-include', 'host/posix.h', '-I', f'{R}/build/linux/src/generated/include', '-I', '.',
            '-DVLEX_SCALAR=1', '-DVCC_INCDIR="/x"', '-DNOMINMAX', '-DWIN32_LEAN_AND_MEAN', '-D_CRT_SECURE_NO_WARNINGS']
     for h in headers:
@@ -41,7 +45,9 @@ def compile_command(vpp, source, out, extra):
 def compile_all(vpp, sources, directory, jobs, extra=()):
     def one(source):
         out = f'{directory}/{source.replace("/", "_")}.obj'
-        p = subprocess.run(compile_command(vpp, source, out, list(extra)), cwd=SRC, capture_output=True, text=True)
+        flags = list(extra)
+        flags += LOW.get(source, [])
+        p = subprocess.run(compile_command(vpp, source, out, flags), cwd=SRC, capture_output=True, text=True)
         return source, p.returncode, p.stderr
     failed = 0
     with concurrent.futures.ThreadPoolExecutor(jobs) as pool:
@@ -70,9 +76,16 @@ def main():
     p.add_argument('--sources', action='store_true')
     p.add_argument('--tests', action='store_true')
     p.add_argument('-j', type=int, default=6)
+    p.add_argument('-O', default='0', choices=['0', '1', '2', '3'], help='the level vcc is built at (default 0: -O1 miscompiles, doc/PLAN-msvc.md)')
+    p.add_argument('--low', action='append', default=[], metavar='SOURCE', help='SOURCE or SOURCE=FLAG: compile it at -O0, or with FLAG (bisecting)')
     p.add_argument('--vm', default=os.path.expanduser('~/vm/winmsvc/vm.sh'))
     p.add_argument('--vpp', default=f'{R}/build/linux/src/vpp')
     a = p.parse_args()
+    global LEVEL
+    LEVEL = '-O' + a.O
+    for item in a.low:
+        source, _, flag = item.partition('=')
+        LOW[source] = [flag or '-O0']
     if not (a.sources or a.tests):
         a.sources = a.tests = True
     with tempfile.TemporaryDirectory(prefix='msvc-self-', dir=f'{R}/build') as tmp:
