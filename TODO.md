@@ -1122,6 +1122,17 @@ check the tentative access against the selected function.  Validated: a
 `src/test/diag` case with the two overloads (clang: private member), and
 `src/test/cxx/run/friend-member-parameter-access.cpp` still accepted.
 
+## C++ front end: unexpanded packs in a template's lambda or block body (2026-12-12)
+`[](Args *...a) { return f(a); }` in a template's definition (the same
+with a block literal, `^(Args *...a) { ... }`): `a` is a pack that no
+expansion covers, which clang reports at the definition ("expression
+contains unexpanded parameter pack", [temp.variadic]/5); the analysis has
+no such check and accepts the template when it is not instantiated
+(CXX/temp/temp.decls/temp.variadic/ext-blocks.cpp:41).  Check each
+full-expression of a template's definition for a pack name outside an
+expansion.  Validated: that test's declaration ill-formed as clang's, a
+gram test with a lambda, cxx-sema no worse.
+
 ## C++ front end: out-of-class member classes instantiated with their class (2026-12-12)
 `template<class T> struct A<T>::B::C : A<T> { M m; };` is instantiated
 while `A<char>` itself is (define_template_member from the class's

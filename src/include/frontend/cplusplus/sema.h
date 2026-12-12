@@ -3569,6 +3569,9 @@ class SemanticAnalysis
     /* the last refusal recorded was of a use of e, a name held by a
        declaration not analysed: it names that declaration */
     void last_unsupported_held_by(EntityIndex e);
+    /* the last refusal is of a name no declaration analysed declares: held
+       by the first declaration not parsed that may declare it */
+    void last_unsupported_held_by_unparsed(uint32_t name);
     /* the last refusal of an instantiation: the failure of the
        specialization's own analysis, "instantiation refused: [SUBCLAUSE]
        FILE:LINE DETAIL" */
@@ -5849,6 +5852,10 @@ class SemanticAnalysis
     AnalysisResult lambda_call_type(SyntaxRef n, SyntaxRef d, LambdaContext &l,
                                     QualifiedType &type,
                                     OwnedArray<ParameterMeaning> &parameters);
+    /* [ext:clang_blocks] a block literal: a lambda's closure that
+       captures by copy, as a block pointer to its call operator's type */
+    AnalysisResult clang_block_literal(ClangBlockLiteral n,
+                                       ExpressionMeaning &m);
     AnalysisResult lambda_body(SyntaxRef n, SyntaxElement body,
                                LambdaContext &l,
                                OwnedArray<ParameterMeaning> &parameters,
@@ -11531,6 +11538,9 @@ class SemanticAnalysis
         EntityIndex scope;
         /* its syntax error was reported and nothing in it is unparsed */
         bool erroneous = false;
+        /* the declaration (a refusal of a name it may declare is held by
+           it, last_unsupported_held_by_unparsed) */
+        SyntaxRef node;
     };
     OwnedArray<UnparsedRange> unparsed_declarations;
     /* [temp.inst]/1: the member-declarations of the specialization being

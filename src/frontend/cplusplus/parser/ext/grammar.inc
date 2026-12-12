@@ -288,6 +288,8 @@ PRODUCTION(clang_using_declarator_attributes, "using-declarator-list",
 PRODUCTION(clang_access_declarations, "using-declaration", "using-declarator ;")
 PRODUCTION(clang_deduction_guide_attributes, "deduction-guide", "attribute-specifier-seq explicit-specifier_opt template-name ( parameter-declaration-clause ) -> simple-template-id ;")
 PRODUCTION(clang_blocks, "ptr-operator", "^ attribute-specifier-seq_opt cv-qualifier-seq_opt")
+PRODUCTION(clang_blocks, "primary-expression", "clang-block-literal")
+PRODUCTION(clang_blocks, "clang-block-literal", "^ attribute-specifier-seq_opt lambda-declarator_opt compound-statement")
 PRODUCTION(clang_bit_int, "simple-type-specifier", "clang-bit-int-type-specifier")
 PRODUCTION(clang_bit_int, "clang-bit-int-type-specifier", "_BitInt ( constant-expression )")
 

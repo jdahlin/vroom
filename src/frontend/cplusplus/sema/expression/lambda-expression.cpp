@@ -416,6 +416,98 @@ SemanticAnalysis::lambda_expression_analysed(LambdaExpression n,
 }
 
 /*
+ * [ext:clang_blocks] a block literal (clang Language Extensions, Blocks):
+ * its body is a function's, whose return type is deduced from its return
+ * statements as a lambda's without a trailing-return-type; it names the
+ * automatic variables of the enclosing function as copies, const, as a
+ * lambda with a capture-default of = that is not mutable does.  Analysed
+ * as that lambda's closure; the expression is a prvalue of a block
+ * pointer to the call operator's function type, which code generation
+ * does not lower yet (a BlockLiteral node).
+ */
+AnalysisResult SemanticAnalysis::clang_block_literal(ClangBlockLiteral n,
+                                                     ExpressionMeaning &m)
+{
+    /* [impl.clang] without -fblocks a ^ there is "blocks support
+       disabled" */
+    if (!tokens.files.behavior.has(Extension::ClangBlocks))
+        return ill_formed(n, "a block literal needs blocks support (-fblocks)",
+                          "ext.clang");
+    if ((!function_state.active && !is_namespace(current_scope)) ||
+        current_lambda() || substituting || instantiation_depth)
+        return not_supported_because(
+            n, "ext.clang", "a block literal in a context that is not handled");
+    ScopedValue evaluated(unevaluated, 0u);
+    ScopedValue evaluated_operator(unevaluated_operator, 0u);
+    /* (GNU attributes before the parameters, as a lambda's:
+       lambda_gnu_attributes) */
+    for (SyntaxElement x : n.elements())
+        if (x.is(SyntaxKind::GnuAttributeSpecifier)) {
+            AnalysisResult a = lambda_gnu_attributes(x);
+            if (a != AnalysisResult::WellFormed)
+                return a;
+        }
+    LambdaContext l;
+    l.at = n;
+    l.enclosing_function = function_state.function;
+    l.enclosing_class = function_state.this_class;
+    l.default_capture = CaptureDefault::Copy;
+    if (function_state.this_entity)
+        l.enclosing_this = entity_table[function_state.this_entity].type;
+    EntityIndex c =
+        entity_table.make(Entity::Kind::ClassType, 0, current_scope);
+    entity_table[c].type = QualifiedType::make(
+        type_table.of_entity(Type::Kind::ClassType, c), cv_none);
+    entity_table[c].defined = true;
+    entity_table[c].first_member = class_members.size();
+    entity_table.set(entity_table[c], &EntityDetails::first_base,
+                     class_bases.size());
+    entity_table.add_declaration(c, n);
+    l.closure = c;
+    l.first_capture = lambda_captures.size();
+    QualifiedType type;
+    OwnedArray<ParameterMeaning> parameters;
+    AnalysisResult r =
+        lambda_call_type(n, n.lambda_declarator(), l, type, parameters);
+    uint32_t call_name = operator_name(PreprocessingOpOrPunc::LeftParenthesis);
+    EntityIndex f = entity_table.make(Entity::Kind::Function, call_name, c);
+    entity_table[f].type = type;
+    entity_table[f].nonstatic_member = true;
+    entity_table[f].member_cv = cv_const;
+    entity_table[f].inline_ = true;
+    entity_table[f].defined = true;
+    entity_table[f].operator_function = true;
+    entity_table.set(entity_table[f], &EntityDetails::implemented,
+                     PreprocessingOpOrPunc::LeftParenthesis);
+    entity_table[f].placeholder_return = true;
+    entity_table.add_declaration(f, n);
+    entity_table.bind(c, call_name, f);
+    entity_table.set(entity_table[c], &EntityDetails::call_operator, f);
+    l.call = f;
+    OwnedArray<CaptureRecord> captures;
+    if (r == AnalysisResult::WellFormed)
+        r = lambda_body(n, n.compound_statement(), l, parameters, captures);
+    if (r == AnalysisResult::WellFormed)
+        r = closure_class(c, n, true);
+    if (r == AnalysisResult::WellFormed)
+        r = closure_object(l, captures, m);
+    if (r != AnalysisResult::WellFormed) {
+        lambda_captures.resize(l.first_capture);
+        entity_table[c].kind = Entity::Kind::None;
+        note_held(c);
+        return r;
+    }
+    m.node = expression_node(SemanticNode::Kind::BlockLiteral, m,
+                             n.first_token(), m.node);
+    m.type = QualifiedType::make(
+        type_table.block_pointer_to(entity_table[f].type), cv_none);
+    m.category = ValueCategory::Prvalue;
+    m.evaluation = Constness::Unknown;
+    m.entity = {};
+    return AnalysisResult::WellFormed;
+}
+
+/*
  * [dcl.fct.default]/3: the default arguments of a non-generic lambda's
  * function call operator f.  One that names a local entity or this is not
  * analysed here (/8, [dcl.fct.default]/9: mostly ill-formed).

@@ -2354,6 +2354,36 @@ template <> class SemanticEdit<SemanticNode::Kind::StatementExpression>
     [[maybe_unused]] SemanticNode &n;
 };
 
+template <> class SemanticView<SemanticNode::Kind::BlockLiteral>
+{
+  public:
+    explicit SemanticView(const SemanticNode &node) : n(node)
+    {
+    }
+    SemanticIndex closure() const
+    {
+        return SemanticIndex(n.a);
+    }
+
+  private:
+    [[maybe_unused]] const SemanticNode &n;
+};
+
+template <> class SemanticEdit<SemanticNode::Kind::BlockLiteral>
+{
+  public:
+    explicit SemanticEdit(SemanticNode &node) : n(node)
+    {
+    }
+    void set_closure(SemanticIndex v) const
+    {
+        n.a = v.index();
+    }
+
+  private:
+    [[maybe_unused]] SemanticNode &n;
+};
+
 template <> class SemanticView<SemanticNode::Kind::DefaultLabel>
 {
   public:
@@ -2896,7 +2926,7 @@ template <> class SemanticEdit<SemanticNode::Kind::FunctionBody>
 };
 
 /* per kind with a view: bit 0 to 3, its a to d is a child node */
-inline constexpr std::array<uint8_t, 73> semantic_child_mask = {
+inline constexpr std::array<uint8_t, 74> semantic_child_mask = {
     0, /* None */
     0, /* Constant */
     0, /* StringLiteral */
@@ -2956,6 +2986,7 @@ inline constexpr std::array<uint8_t, 73> semantic_child_mask = {
     15, /* SwitchStatement */
     3, /* CaseLabel */
     3, /* StatementExpression */
+    1, /* BlockLiteral */
     1, /* DefaultLabel */
     1, /* IdentifierLabel */
     0, /* GotoStatement */
@@ -2973,7 +3004,7 @@ inline constexpr std::array<uint8_t, 73> semantic_child_mask = {
 };
 
 /* where a kind keeps its list: 0 none, 1 in c and d, 2 in value */
-inline constexpr std::array<uint8_t, 73> semantic_list_place = {
+inline constexpr std::array<uint8_t, 74> semantic_list_place = {
     0, /* None */
     0, /* Constant */
     0, /* StringLiteral */
@@ -3033,6 +3064,7 @@ inline constexpr std::array<uint8_t, 73> semantic_list_place = {
     0, /* SwitchStatement */
     0, /* CaseLabel */
     0, /* StatementExpression */
+    0, /* BlockLiteral */
     0, /* DefaultLabel */
     0, /* IdentifierLabel */
     0, /* GotoStatement */

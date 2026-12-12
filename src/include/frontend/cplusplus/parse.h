@@ -1338,6 +1338,7 @@ class Parser
     /* [ext:clang_pack_indexing] identifier ... [ constant-expression ] */
     bool pack_index_follows();
     NodeIndex clang_pack_index(SyntaxKind kind);
+    NodeIndex clang_block_literal();
     /* ---- ext/gnu/asm-label.cpp: declarator asm ( "name" ) attributes */
     bool gnu_declarator_suffix_follows(const DeclaratorFacts &facts);
     NodeIndex gnu_declarator_suffix(size_t mark, TokenIndex first,
