@@ -172,6 +172,16 @@ AnalysisResult SemanticAnalysis::function_template_attributes(
     TokenIndex &abi_tag)
 {
     gnu_flags = s.gnu_flags | m.gnu_flags;
+    /* [temp.pre]/5 ([dcl.spec.auto]/3 for a placeholder parameter): a
+       template declares no typedef-name ([impl.clang] "a typedef cannot be
+       a template", "'auto' not allowed in function prototype that is not
+       a function declaration") */
+    if (s.typedef_)
+        return ill_formed(n,
+                          "a function template, or a typedef with a "
+                          "placeholder parameter type, declares no "
+                          "typedef-name",
+                          "temp.pre");
     /* [dcl.stc]/1: extern, a storage-class-specifier, names the linkage a
        function template has anyway ([basic.link]/3) */
     if (s.typedef_ || gnu_flags.without(gnu_function_symbol_flags | allowed) ||
