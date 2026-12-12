@@ -1290,8 +1290,10 @@ void SemanticAnalysis::complete_member_class(EntityIndex c)
     EntityIndex outer = entity_table[c].enclosing;
     if (!outer || entity_table[outer].kind != Entity::Kind::ClassType)
         return;
-    /* (X<T>::Y::Z: Y a member class of the specialization) */
-    if (!entity_table[outer].instantiation)
+    /* (X<T>::Y::Z: Y a member class of the specialization, at any depth,
+       X<T>::Y::W::Z) */
+    while (outer && entity_table[outer].kind == Entity::Kind::ClassType &&
+           !entity_table[outer].instantiation)
         outer = entity_table[outer].enclosing;
     if (!outer || entity_table[outer].kind != Entity::Kind::ClassType ||
         !entity_table[outer].instantiation)

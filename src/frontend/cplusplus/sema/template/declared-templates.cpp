@@ -246,10 +246,12 @@ VPRIV SyntaxRef out_of_class_class_member(SyntaxRef only,
     bool member_class = partial && nested.size() == 4 &&
                         first_element(nested.elements(2)).is_identifier() &&
                         class_name.is(SyntaxKind::SimpleTemplateId);
-    /* (or a member class of a member class, O<T>::C::D) */
-    bool deeper = nested.size() == 4 &&
-                  first_element(nested.elements(2)).is_identifier() &&
+    /* (or a member class of a member class, O<T>::C::D, at any depth,
+       O<T>::B::C::D) */
+    bool deeper = nested.size() >= 4 && nested.size() % 2 == 0 &&
                   class_name.is_identifier();
+    for (uint32_t i = 2; deeper && i < nested.size(); i += 2)
+        deeper = first_element(nested.elements(i)).is_identifier();
     if (nested.size() != 2 && !member_class && !deeper)
         return {};
     /* ... or a partial specialization's simple-template-id, O<T>::X<U*>

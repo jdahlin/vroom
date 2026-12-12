@@ -1276,14 +1276,16 @@ EntityIndex SemanticAnalysis::member_class_holder(SyntaxRef only,
                            .class_head_name()
                            .qualified_class_head_name()
                            .nested_name_specifier();
-    if (nested.size() != 4)
-        return specialization;
-    EntityIndex holder = entity_table.find(
-        specialization,
-        tokens.identifier(first_element(nested.elements(2)).token()));
-    if (!holder || entity_table[holder].kind != Entity::Kind::ClassType)
-        return {};
-    define_deferred_member_class(holder);
+    /* (each member class on the way, X<T>::Y::W::Z) */
+    EntityIndex holder = specialization;
+    for (uint32_t i = 2; i + 1 < nested.size(); i += 2) {
+        holder = entity_table.find(
+            holder,
+            tokens.identifier(first_element(nested.elements(i)).token()));
+        if (!holder || entity_table[holder].kind != Entity::Kind::ClassType)
+            return {};
+        define_deferred_member_class(holder);
+    }
     return holder;
 }
 
