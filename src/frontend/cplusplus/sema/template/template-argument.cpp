@@ -2282,6 +2282,28 @@ AnalysisResult SemanticAnalysis::member_pointer_argument(SyntaxRef at,
     out.type = to;
     if (written.is_token() && written.keyword() == StandardKeyword::Nullptr)
         return AnalysisResult::WellFormed;
+    /* [expr.prim.paren]/1: (&C::m) is what &C::m is; before C++11
+       [ext:clang_later_edition_features] clang's -Wc++11-extensions, as
+       address_argument's */
+    SyntaxElement unparenthesized = written;
+    while (unparenthesized.is(SyntaxKind::PrimaryExpression) &&
+           unparenthesized.size() == 3 &&
+           first_element(unparenthesized.elements())
+               .is(PreprocessingOpOrPunc::LeftParenthesis))
+        unparenthesized = first_element(unparenthesized.elements(1));
+    UnaryOperationPrefix inner = unparenthesized.unary_operation().prefix();
+    if (unparenthesized != written && inner &&
+        inner.op().is(PreprocessingOpOrPunc::Ampersand)) {
+        if (!tokens.files.behavior.has(LanguageFeature::RvalueReferences) &&
+            !instantiation_depth) {
+            AnalysisResult extension = recoverable_extension_used(
+                DiagnosticId::SemaCxx11Extension, written.first_token(),
+                "parentheses around address non-type template arguments");
+            if (extension != AnalysisResult::WellFormed)
+                return extension;
+        }
+        return member_pointer_argument(at, to, unparenthesized, out);
+    }
     ExpressionMeaning m;
     VTRY(r, target_expression(written, to, m));
     /* [expr.const]/10: the name of a constexpr variable that was
