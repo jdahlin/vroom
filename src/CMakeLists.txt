@@ -124,6 +124,12 @@ if(VCC_EXTRA_WARNINGS)
   list(APPEND vcc_cflags ${extra_warn})
 endif()
 list(APPEND vcc_cflags ${dialect_warn})
+if(APPLE)
+  # Recent macOS SDKs mark sprintf(3) deprecated in favour of snprintf(3);
+  # vcc's own callers already bound their buffers by hand, and glibc (Linux)
+  # does not deprecate it, so this is SDK noise, not a vcc diagnostic.
+  list(APPEND vcc_cflags -Wno-deprecated-declarations)
+endif()
 if(VCC_WERROR)
   list(APPEND vcc_cflags -Werror)
 endif()
@@ -313,9 +319,30 @@ list(REMOVE_ITEM LD_PARTS ld/vlink-main.cpp)
 set(LD_SRC ld/objcopy.cpp platform/darwin/macho-linker.cpp platform/win/pe-linker.cpp)
 
 # ---- generated builtin tables (tools/gen-builtin-registrations.py) ----
+# A build-time generator only (never part of vcc itself): self-hosting
+# (CMAKE_CXX_COMPILER=vcc) still builds it with a real host compiler, since
+# C++ code generation does not implement exceptions yet (PLAN-vir-eh.md).
 set(reader_SRC tools/clang-builtins/main.cpp tools/clang-builtins/reader.cpp tools/clang-builtins/arm.cpp)
-add_executable(clang-builtin-reader ${reader_SRC})
-target_compile_options(clang-builtin-reader PRIVATE -std=c++23 -O2 -Wall -Wextra -Werror)
+if(VCC_BUILTIN_READER_CXX)
+  # The reader stays at ${OUT}/clang-builtin-reader (bench/vcc-builtins.py finds it
+  # there) and `clang-builtin-reader` stays a buildable target; the imported
+  # executable the generators use has its own name.
+  set(reader_bin "${OUT}/clang-builtin-reader")
+  add_custom_command(OUTPUT ${reader_bin}
+    COMMAND ${VCC_BUILTIN_READER_CXX} -std=c++23 -O2 -Wall -Wextra -Werror
+            ${reader_SRC} -o ${reader_bin}
+    DEPENDS ${reader_SRC} tools/clang-builtins/reader.h
+    WORKING_DIRECTORY "${SRC}" COMMENT "Building clang-builtin-reader with ${VCC_BUILTIN_READER_CXX}")
+  add_custom_target(clang-builtin-reader DEPENDS ${reader_bin})
+  add_executable(clang-builtin-reader-imported IMPORTED GLOBAL)
+  set_target_properties(clang-builtin-reader-imported PROPERTIES IMPORTED_LOCATION ${reader_bin})
+  add_dependencies(clang-builtin-reader-imported clang-builtin-reader)
+  set(reader_target clang-builtin-reader-imported)
+else()
+  add_executable(clang-builtin-reader ${reader_SRC})
+  set(reader_target clang-builtin-reader)
+  target_compile_options(clang-builtin-reader PRIVATE -std=c++23 -O2 -Wall -Wextra -Werror)
+endif()
 file(GLOB builtin_td CONFIGURE_DEPENDS "${SRC}/../contrib/clang-builtins/clang/include/clang/Basic/*.td")
 set(BUILTIN_GENERATED
   ${GEN}/frontend/integer-builtins.inc ${GEN}/frontend/stdc-builtins.inc
@@ -324,16 +351,16 @@ set(BUILTIN_GENERATED
 find_package(Python3 REQUIRED COMPONENTS Interpreter)
 add_custom_command(OUTPUT ${BUILTIN_GENERATED}
   COMMAND Python3::Interpreter tools/gen-builtin-registrations.py
-          --reader $<TARGET_FILE:clang-builtin-reader> --output-root ${GEN}
-  DEPENDS clang-builtin-reader tools/gen-builtin-registrations.py ${builtin_td}
+          --reader $<TARGET_FILE:${reader_target}> --output-root ${GEN}
+  DEPENDS ${reader_target} tools/gen-builtin-registrations.py ${builtin_td}
           frontend/c/builtins-registry.cpp
   WORKING_DIRECTORY "${SRC}" COMMENT "Generating the builtin tables")
 add_custom_target(builtin-registrations DEPENDS ${BUILTIN_GENERATED})
 add_custom_target(clang-builtin-reader-check
   COMMAND Python3::Interpreter ../bench/vcc-builtins.py --check-clang-reader
-          --clang-reader $<TARGET_FILE:clang-builtin-reader>
+          --clang-reader $<TARGET_FILE:${reader_target}>
   COMMAND Python3::Interpreter tools/gen-builtin-registrations.py --check
-          --reader $<TARGET_FILE:clang-builtin-reader> --output-root ${GEN}
+          --reader $<TARGET_FILE:${reader_target}> --output-root ${GEN}
   DEPENDS builtin-registrations WORKING_DIRECTORY "${SRC}" USES_TERMINAL)
 
 # ---- modules: one unity TU (obj/unity/MOD.cpp) or their files ----
@@ -589,8 +616,11 @@ add_custom_target(fuzz DEPENDS fuzz-lex fuzz-pp fuzz-diag)
 # compile_commands.json holds the compiles of vcc (as `make vcc` ran them), not
 # the fuzz targets', vbuild's or the offline reader's own, nor task-test's
 # second port/task.cpp
-set_target_properties(fuzz-lex fuzz-pp fuzz-diag vbuild clang-builtin-reader task_port task_fail
+set_target_properties(fuzz-lex fuzz-pp fuzz-diag vbuild task_port task_fail
   PROPERTIES EXPORT_COMPILE_COMMANDS OFF)
+if(NOT VCC_BUILTIN_READER_CXX)
+  set_target_properties(clang-builtin-reader PROPERTIES EXPORT_COMPILE_COMMANDS OFF)
+endif()
 # (vcc exits with its arenas mapped: no LeakSanitizer, AGENTS.md "Sanitizers")
 set(fuzz_run ${CMAKE_COMMAND} -E env ASAN_OPTIONS=detect_leaks=0)
 add_custom_target(fuzz-regress

@@ -369,7 +369,7 @@ void task_parallel_for(size_t n, int width, port::TaskItemFn *fn, void *arg,
     l.arg = arg;
     l.n = n;
     l.chunk = chunk;
-    std::atomic_init(&l.next, i);
+    std::atomic_store_explicit(&l.next, i, std::memory_order_relaxed);
     l.want = helpers;
     l.active = 0;
     port::cond_init(&l.done);

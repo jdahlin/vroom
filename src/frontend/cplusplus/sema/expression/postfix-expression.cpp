@@ -3842,6 +3842,9 @@ AnalysisResult SemanticAnalysis::template_call(
                 .explicit_specialization;
     if (substituting || written_specialization) {
         VTRY(deleted, deleted_use(name, specialization));
+    } else if (specialization) {
+        /* [ext:gnu_attributes] a call of an unavailable specialization */
+        VTRY(unavailable, unavailable_use(name, specialization));
     }
     AnalysisResult r = AnalysisResult::WellFormed;
     /* no claim is made about the name, whose declaration clang finds is

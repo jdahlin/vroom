@@ -1,0 +1,36 @@
+# macOS/arm64 target: vcc built natively on a macOS runner (no container:
+# macOS runners aren't containerized, unlike arm64.yml/x86.yml).  The normal,
+# ASan and TSan builds, vcc's own suite under each, and a self-host smoke
+# test (vcc compiling and linking itself, thread_local included).
+# ci/premerge.sh macos holds the commands; ci/setup-macos.sh installs
+# Homebrew llvm.  Locally: ci/premerge.sh macos.
+name: macos
+on:
+  workflow_call:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  test:
+    name: macos
+    runs-on: xcode-27
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - run: ci/setup-macos.sh
+        id: setup
+      # ccache and the harnesses' caches of work that does not depend on the
+      # commit's vcc, as arm64.yml/x86.yml (no clang reference outputs here:
+      # macOS has no kernel/qemu suites)
+      - uses: actions/cache@v4
+        with:
+          path: ~/Library/Caches/ccache
+          key: ci-macos-${{ runner.arch }}-${{ steps.setup.outputs.toolfp }}-${{ github.sha }}
+          restore-keys: ci-macos-${{ runner.arch }}-${{ steps.setup.outputs.toolfp }}-
+      - run: ci/premerge.sh macos
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: macos-logs
+          path: build/ci-logs/
+          if-no-files-found: ignore

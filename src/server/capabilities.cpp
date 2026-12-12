@@ -190,7 +190,7 @@ const char capabilities_ld_version_text[] = "Homebrew LLD 23.1.4 (compatible wit
 #ifdef VCC_RESDIR
 const char capabilities_resource_include[] = VCC_RESDIR;
 #else
-const char vccd_capabilities_resource_include[] = "/opt/homebrew/opt/llvm/lib/clang/23/include";
+const char capabilities_resource_include[] = "/opt/homebrew/opt/llvm/lib/clang/23/include";
 #endif
 
 /* vcc builds the kernel only: no target libc, so no user-space links */

@@ -17,6 +17,17 @@ and need rechecking against VIR.
 
 ## Test infrastructure
 
+- [ ] **T-darwin-reserve `reserve-test`'s `low_limit` case under macOS CI.**
+  `src/test/common/reserve-test.c`'s `low_limit` sets `RLIMIT_AS` to 256 MiB
+  then expects a later 64 GiB `port::vaddress_reserve` to still succeed
+  (Linux: the kernel only charges touched pages against `RLIMIT_AS` with
+  `port/reserve.h`'s on-demand mapping).  On macOS `RLIMIT_AS` is not
+  enforced by the kernel at all, so the test's assumption does not hold
+  there; `bench/common-test.py` skips `reserve-test` on Darwin (`ci/macos.yml`)
+  until the test either checks Darwin's actual (non-)enforcement or is
+  rewritten to assert something that holds on both.  Validated by: the skip
+  reason naming this item; done when the test instead passes for a reason
+  verified against Darwin's actual `RLIMIT_AS` behaviour, not a skip.
 - [ ] **T2 `abi` suite: cross-compiler calls.** (partial: `bench/vcc-abi.py`, Linux/qemu, `--host` Darwin half, xfail markers; no generator yet.)  `src/test/abi/NAME/{caller.c,callee.c}`;
   the runner builds the 4 combinations (clang/vcc × caller/callee) and runs
   each, on Linux (qemu, `test/rt`) and on the Darwin host (native, system
@@ -1189,5 +1200,56 @@ Found by CodeRabbit and the CI of PR #1165; each was compiled by the C lowering 
   (`abi.mangle-local-in-constructor`: listed under another variant).
 - Still the C lowering's: the symbol of each variable (`direct_variable` makes
   it on demand), which U2c replaces.
+- `unavailable` on a function template is accepted (the flag is kept and
+  merged on redeclaration) but a use of a specialization is not diagnosed:
+  `unavailable_use` runs only for a one-function overload set
+  (`sema/expression/postfix-expression.cpp`), not for the specialization a
+  call selects.  Validate with an ill-formed `gram` case once it is diagnosed.
+- `ci/premerge.sh macos`'s `vlink-macho` step passes the candidate build as
+  `--base`, so it checks that the 80 programs link and run, not that vld's
+  output equals a reference's: build a base with `bench/vbench.py mkbase`
+  (merge-base) there once the macOS job's checkout has history.
+
+## C++ sema: an implicit deduction guide can't see the class's own member alias templates (2026-12-11)
+
+`src/test/cxx/unsupported/ctad-guide-member-alias-template.cpp` (minimal,
+library-independent; found via libc++'s `pair`'s CTAD, `std::pair{...}` or
+`std::copy`'s internal `pair{...}`, discovered on a macOS CI run with a
+different SDK's libc++ than this dev machine's).  An implicit deduction
+guide ([over.match.class.deduct]/1.1) is the primary template's constructor,
+moved to namespace scope.  A default template argument of that constructor
+(`enable_if_t<CheckArgsDep<Dummy>::...>`) names a sibling member alias
+template unqualified (`CheckArgsDep`); once the guide is synthesized, the
+guide's own scope chain no longer runs through the class, so the name
+resolves nowhere (`declared-templates.cpp`'s `template_type`,
+`[temp.names]`).
+- Tried and abandoned: declaring the alias template directly into the
+  guide's scope (`bind_guide_member_types` in `deduction-guide.cpp`) gets
+  past `CheckArgsDep` but then hits the same gap one level down for a
+  nested class the alias template names (`CheckArgs`), and one level down
+  again for that nested class's own member function templates — each is a
+  separate `[temp.mem]`/`[temp.alias]` validity check keyed on walking from
+  `current_scope` up through `Entity::Kind::ClassType` links to a true
+  `Entity::Kind::NamespaceEntity` (`is_namespace`), which a guide's
+  synthetic non-namespace scope chain breaks.
+- A more general attempt: self-instantiate the class template with its own
+  parameters as arguments (as `pattern_class`/`analyse_unused_templates`
+  do, `instantiate_class` with `own_arguments`), then bind the needed names
+  from that real, fully-analysed class by reference instead of
+  re-analysing each member out of context.  This resolves `CheckArgsDep`
+  and `CheckArgs` themselves, but a self-instantiation's own enclosing
+  scope is not reachable to a genuine namespace either (confirmed with
+  `instantiate_class`'s `EntityIndex scope = entity_table[ft.entity].enclosing;`
+  and a debug dump of the `top` walk in `constructor.cpp`'s
+  `member_template_declaration`), so `CheckArgs`'s own nested member
+  function templates still refuse.  Fixing that means touching class
+  instantiation's own scope-chain invariants, not just the deduction-guide
+  code.
+- Worked around for CI: the `macos` job now runs on `xcode-27` (SDK 27.2,
+  matching this dev machine) instead of `macos-15` (Xcode 16.4's older
+  libc++), which does not hit this construct in `copy_move_common.h`.
+  Validate a fix with the three repros in order: the test above,
+  `std::pair{&a, &b}` against a real libc++ `<utility>`, then
+  `std::copy`'s use inside `__algorithm/copy_move_common.h`.
 
 - C++ mangling of `pass_object_size` parameters: clang appends `U17pass_object_sizeN` to the parameter type (`_Z7size_ofPvU17pass_object_size0`); vcc mangles `_Z7size_ofPv` (found with src/test/cxx/sema pass-object-size.cpp; the function is flagged `GnuFlag::PassObjectSize`, per-parameter info is not kept). Validate with bench/cxx-mangle-unit.py.
