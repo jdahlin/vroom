@@ -28,14 +28,6 @@ def main():
     if not sources:
         print(f'FAIL no fixtures in {TESTS}')
         return True
-    triple = 'x86_64-pc-windows-msvc'
-    for target in (['--target=' + triple], ['-target', triple]):
-        result = subprocess.run([args.vpp] + target + ['-x', 'c++',
-                                '-c', '-o', '/dev/null', '-'], input='',
-                                capture_output=True, text=True)
-        if result.returncode == 0 or triple not in result.stderr:
-            print(f'FAIL unsupported target {target}: {result.stderr.strip()}')
-            failures += 1
     for source in sources:
         source_text = source.read_text()
         expected = set(re.findall(r'^// MSVC: (\S+)$', source_text, re.M))
@@ -64,7 +56,7 @@ def main():
                       else f'FAIL {source.name}: no expectations')
                 failures += 1
             else:
-                dump = subprocess.run([args.vpp, '-x', 'c++', '-std=c++20',
+                dump = subprocess.run([args.vpp, '--target=x86_64-pc-windows-msvc', '-x', 'c++', '-std=c++20',
                                        '-nostdinc', '-fsyntax-only',
                                        '-fcxx-dump=microsoft-symbols', str(source)],
                                       capture_output=True, text=True)

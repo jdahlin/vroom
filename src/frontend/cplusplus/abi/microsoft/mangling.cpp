@@ -444,7 +444,23 @@ bool microsoft_symbol_name(const SemanticAnalysis &analysis,
         common::buffer_string_append(out, "?1");
     else if (x.operator_function) {
         const char *code = microsoft_operator(x);
-        if (!*code || x.details().allocation != AllocationFunction::None)
+        switch (x.details().allocation) {
+        case AllocationFunction::New:
+            code = "?2";
+            break;
+        case AllocationFunction::NewArray:
+            code = "?_U";
+            break;
+        case AllocationFunction::Delete:
+            code = "?3";
+            break;
+        case AllocationFunction::DeleteArray:
+            code = "?_V";
+            break;
+        default:
+            break;
+        }
+        if (!*code)
             return false;
         common::buffer_string_append(out, code);
     } else
