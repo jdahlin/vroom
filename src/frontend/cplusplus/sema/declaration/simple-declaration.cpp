@@ -609,6 +609,12 @@ SemanticAnalysis::function_definition(FunctionDefinition definition)
                               "class.compare.default");
         return defaulted_assignment_definition(n, f);
     }
+    /* [class.base.init]/1: a ctor-initializer is in the definition of a
+       constructor ([dcl.fct.def.general]/1's grammar allows it to any) */
+    if (body.any_ctor_initializer() &&
+        entity_table[f].special != Entity::SpecialMember::Constructor)
+        return ill_formed(n, "only a constructor has a ctor-initializer",
+                          "class.base.init");
     if (!body.plain() && !(body.try_handlers() && !body.try_ctor_initializer()))
         return not_supported_because(n, "dcl.fct.def.general",
                                      "this form of function body");
