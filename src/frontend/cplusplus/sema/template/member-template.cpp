@@ -110,6 +110,16 @@ AnalysisResult SemanticAnalysis::member_function_template(EntityIndex c,
        outside it (member_template_definition_of_template): a
        member-declaration of a decl-specifier-seq and a declarator */
     bool defines = definition.is(SyntaxKind::FunctionDefinition);
+    /* [temp.pre]/2: a template declares a function, a class or a
+       variable; [class.bit]/1: a bit-field is a non-static data member,
+       which no template declares ([impl.clang] "static member cannot be
+       a bit-field") */
+    if (!defines && tail.size() > specifiers &&
+        tail[specifiers].is(SyntaxKind::MemberDeclarator))
+        for (auto x : tail[specifiers].elements())
+            if (x.is(PreprocessingOpOrPunc::Colon))
+                return ill_formed(n, "a bit-field cannot be a template",
+                                  "temp.pre");
     if (!defines &&
         ((!specifiers && !constructor && !conversion) ||
          tail.size() != 2 + specifiers + trailing ||
