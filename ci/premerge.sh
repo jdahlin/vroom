@@ -172,8 +172,7 @@ generic)
 	step cxx-mangle-unit python3 bench/cxx-mangle-unit.py --clang -j "$J"
 	step cxx-mangle-ms python3 bench/cxx-mangle-ms.py --vpp "$BUILD/vpp" \
 		--compiler /usr/lib/llvm-23/bin/clang++ --nm /usr/lib/llvm-23/bin/llvm-nm
-	step cxx-layout-ms /usr/lib/llvm-23/bin/clang++ -target x86_64-pc-windows-msvc \
-		-std=c++20 -fsyntax-only src/test/cxx/layout-ms/plain.cpp
+	step cxx-layout-ms python3 bench/cxx-layout-ms.py --vpp "$BUILD/vpp"
 	# no new analysis function without a citation, no unmarked "as clang"
 	step cxx-spec-anchors python3 bench/cxx-spec-anchors.py --check
 	step cxx-nullptr python3 bench/cxx-nullptr.py --check

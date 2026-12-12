@@ -1253,6 +1253,46 @@ static void dump_layout_claims(const SemanticAnalysis &analysis,
     }
 }
 
+/* Independent Microsoft x64 record claims; never modify the Itanium layout. */
+static void dump_microsoft_layout_claims(const SemanticAnalysis &analysis,
+                                         TokenStream &tokens,
+                                         common::Buffer *out)
+{
+    OwnedBuffer name;
+    for (EntityIndex c{1}; c.index() < analysis.entity_table.size(); c++) {
+        const Entity &x = analysis.entity_table[c];
+        if (x.kind != Entity::Kind::ClassType || !x.defined ||
+            tokens.expansion(x.details().class_key))
+            continue;
+        name.clear();
+        if (!layout_class_name(analysis, tokens, c, false, false, name.get()))
+            continue;
+        MicrosoftLayout layout;
+        if (!microsoft_class_layout(analysis, c, layout)) {
+            print(out, "unsupported\t");
+            common::buffer_append(out, name.data(), name.size());
+            print(out, "\n");
+            continue;
+        }
+        print(out, "record\t");
+        common::buffer_append(out, name.data(), name.size());
+        print(out, "\t", static_cast<unsigned long long>(layout.size), "\t",
+              layout.alignment, "\n");
+        for (const MicrosoftLayoutMember &field : layout.members) {
+            const Entity &member = analysis.entity_table[field.entity];
+            print(out, "field\t", static_cast<unsigned long long>(field.offset),
+                  "\t");
+            if (member.name) {
+                size_t length = 0;
+                const char *spelled =
+                    tokens.pp.identifier_spelling(member.name - 1, &length);
+                common::buffer_append(out, spelled, length);
+            }
+            print(out, "\n");
+        }
+    }
+}
+
 /* -fcxx-dump-sections: whether output d was asked for, after its section
    line when sections were */
 static bool section(const DumpRequest &r, DumpOutput d, common::Buffer *out)
@@ -1333,6 +1373,8 @@ void dump_analysis(const DumpRequest &r, const SemanticAnalysis &analysis,
         dump_symbols(analysis, tokens, out, false);
     if (section(r, DumpOutput::MicrosoftSymbols, out))
         dump_symbols(analysis, tokens, out, true);
+    if (section(r, DumpOutput::MicrosoftLayoutClaims, out))
+        dump_microsoft_layout_claims(analysis, tokens, out);
     if (section(r, DumpOutput::LayoutClaims, out))
         dump_layout_claims(analysis, tokens, out);
     if (section(r, DumpOutput::Stats, out)) {

@@ -11962,6 +11962,20 @@ inline constexpr size_t enum_count<SemanticAnalysis::GnuMember> =
    yet: the class then has no layout, and stays incomplete */
 const char *itanium_class_layout(SemanticAnalysis &analysis, EntityIndex c);
 
+/* Microsoft x64 ordinary record layout. Unsupported constructs return false;
+   the result is cleared and analysis's Itanium layout is not modified. */
+struct MicrosoftLayoutMember {
+    EntityIndex entity;
+    uint64_t offset = 0;
+};
+struct MicrosoftLayout {
+    uint64_t size = 0;
+    uint32_t alignment = 1;
+    OwnedArray<MicrosoftLayoutMember> members;
+};
+bool microsoft_class_layout(const SemanticAnalysis &analysis, EntityIndex c,
+                            MicrosoftLayout &out);
+
 /* Microsoft x64 name, or false for an unsupported production. */
 bool microsoft_symbol_name(const SemanticAnalysis &analysis,
                            TokenStream &tokens, EntityIndex e,

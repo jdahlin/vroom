@@ -50,8 +50,11 @@ producing MinGW or Itanium objects would be incorrect.
   common overloaded operator
   names are covered; deleting destructor variants and the Microsoft object
   model are not implemented. Other
-  productions are refused. This is not yet wired
-  to object generation or target selection.
+  productions are refused. An independent Microsoft class-layout calculator
+  now covers plain records, unions, arrays, references and supported scalar
+  types; it refuses inheritance, virtual classes, bit-fields, packing and
+  other unimplemented rules. Neither component is wired to object generation
+  or target selection.
 - **M3 — libraries and tools (started):** vlink accepts COFF `/MERGE` and
   default-library exclusion directives and supplies the CRT enclave fallback.
   A `cl /MD` object and a mixed MSVC/vcc MinGW C program linked by vlink against
