@@ -1073,8 +1073,8 @@ AnalysisResult SemanticAnalysis::explicit_instantiation(ExplicitInstantiation n)
     /* [temp.explicit]/3: a variable template's specialization named
        through its class or namespace (template int C::v<int>;) */
     EntityIndex variable_qualifier = {};
-    if (SyntaxRef id =
-            qualified_variable_specialization_id(d, variable_qualifier, true))
+    if (SyntaxRef id = qualified_variable_specialization_id(
+            d, variable_qualifier, true, true))
         return variable_explicit_instantiation(n, d, lead, id, extern_,
                                                variable_qualifier);
     if (qid &&
@@ -1284,7 +1284,7 @@ SyntaxRef SemanticAnalysis::variable_specialization_id(SyntaxRef d,
    template-id, N::name<args>, its qualifier a namespace or class the template
    is a member of ([namespace.qual]/2); qualifier is that scope */
 SyntaxRef SemanticAnalysis::qualified_variable_specialization_id(
-    SyntaxRef d, EntityIndex &qualifier, bool references)
+    SyntaxRef d, EntityIndex &qualifier, bool references, bool instantiation)
 {
     qualifier = 0;
     variable_specialization_misplaced = false;
@@ -1340,7 +1340,12 @@ SyntaxRef SemanticAnalysis::qualified_variable_specialization_id(
     EntityIndex scope = home;
     while (scope != current_scope && scope)
         scope = entity_table[scope].enclosing;
-    if (scope != current_scope) {
+    /* ([temp.explicit]/2 before C++11 has no such rule for an explicit
+       instantiation: [impl.clang] accepted, without a diagnostic) */
+    bool anywhere =
+        instantiation && m.qualified_namespace &&
+        !tokens.files.behavior.has(LanguageFeature::RvalueReferences);
+    if (scope != current_scope && !anywhere) {
         variable_specialization_misplaced = true;
         return 0;
     }
@@ -1639,7 +1644,10 @@ AnalysisResult SemanticAnalysis::variable_explicit_instantiation(
              EntityDetails::InstantiationKind::None &&
          entity_table[e].details().explicitly_instantiated !=
              EntityDetails::InstantiationKind::Declaration) ||
-        !namespace_encloses(current_scope, home))
+        (!namespace_encloses(current_scope, home) &&
+         /* ([impl.clang] anywhere before C++11:
+            qualified_variable_specialization_id) */
+         tokens.files.behavior.has(LanguageFeature::RvalueReferences)))
         return ill_formed(n,
                           "a variable instantiation of mismatched "
                           "type, linkage or namespace",

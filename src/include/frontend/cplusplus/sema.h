@@ -9131,7 +9131,8 @@ class SemanticAnalysis
                                             const char *rule);
     SyntaxRef qualified_variable_specialization_id(SyntaxRef d,
                                                    EntityIndex &qualifier,
-                                                   bool references = false);
+                                                   bool references = false,
+                                                   bool instantiation = false);
     /* the last qualified_variable_specialization_id found a variable
        template whose namespace the current scope does not enclose */
     bool variable_specialization_misplaced = false;
