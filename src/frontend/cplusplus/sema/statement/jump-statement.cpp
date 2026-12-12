@@ -241,8 +241,14 @@ AnalysisResult SemanticAnalysis::return_statement(SyntaxRef n,
             m.category == ValueCategory::Lvalue)
             m.category = ValueCategory::Xvalue;
     } else if (movable && m.category == ValueCategory::Lvalue &&
-               object.kind == Type::Kind::ClassType &&
                result_kind == Type::Kind::ClassType &&
+               (object.kind == Type::Kind::ClassType ||
+                /* [class.copy.elision]/3 (cwg1579): a local of any object
+                   type, first tried as an rvalue: int i; return i; for
+                   a result constructed from int&& */
+                (object.kind == Type::Kind::Fundamental &&
+                 tokens.files.behavior.has(
+                     LanguageFeature::RvalueReferences))) &&
                (tokens.files.behavior.has(LanguageFeature::RvalueReferences) ||
                 /* ([ext.clang] before C++11: where the result's class has a
                    constructor taking an rvalue reference) */
