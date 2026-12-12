@@ -329,6 +329,14 @@ SemanticAnalysis::cv_combined_levels(QualifiedType x, QualifiedType y,
  *     composite pointer type is ill-formed."
  * Analysis writes the cv-combined type of one level of pointers.
  */
+bool SemanticAnalysis::known_bases(EntityIndex c) const
+{
+    const Entity &x = entity_table[c];
+    if (x.kind != Entity::Kind::ClassType)
+        return false;
+    return x.details().size || (!x.defined && !x.instantiation);
+}
+
 AnalysisResult SemanticAnalysis::composite_pointer_type(SyntaxRef at,
                                                         ExpressionMeaning &a,
                                                         ExpressionMeaning &b)
@@ -437,6 +445,14 @@ AnalysisResult SemanticAnalysis::composite_pointer_type(SyntaxRef at,
             QualifiedType base = x;
             if (base_step(cx, cy, ambiguous))
                 base = y;
+            else if (!base_step(cy, cx, ambiguous) && !ambiguous &&
+                     known_bases(cx) && known_bases(cy))
+                /* [expr.type]/4: no composite pointer type of pointers to
+                   unrelated classes (an incomplete one has no bases) */
+                return ill_formed(at,
+                                  "a composite pointer type of pointers to "
+                                  "unrelated classes",
+                                  "expr.type");
             else if (!base_step(cy, cx, ambiguous))
                 return not_supported_because(at, "expr.type",
                                              "pointers to unrelated classes in "

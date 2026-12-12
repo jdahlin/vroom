@@ -5945,6 +5945,9 @@ class SemanticAnalysis
     /* [expr.type]/3: the composite pointer type of two operands, one a
        pointer and the other a pointer or a null pointer constant, both
        converted to it; unsupported where analysis has no rule */
+    /* whether the class's bases are known: it is complete, or a plain
+       class declared only (no template's specialization) */
+    bool known_bases(EntityIndex c) const;
     AnalysisResult composite_pointer_type(SyntaxRef at, ExpressionMeaning &a,
                                           ExpressionMeaning &b);
     /* [expr.cond] */
