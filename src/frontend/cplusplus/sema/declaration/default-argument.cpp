@@ -222,9 +222,32 @@ AnalysisResult SemanticAnalysis::default_arguments(SyntaxRef n, EntityIndex f,
         /* (a lambda-expression may declare names of its own: the scan
            below is not made for one) */
         bool declares_names = false;
-        for (TokenIndex t = first; t < end; t++)
-            if (is_operator(tokens[t], PreprocessingOpOrPunc::LeftBracket))
-                declares_names = true;
+        int braces = 0;
+        for (TokenIndex t = first; t < end; t++) {
+            if (is_operator(tokens[t], PreprocessingOpOrPunc::LeftBrace))
+                braces++;
+            else if (is_operator(tokens[t], PreprocessingOpOrPunc::RightBrace))
+                braces--;
+            if (!is_operator(tokens[t], PreprocessingOpOrPunc::LeftBracket))
+                continue;
+            declares_names = true;
+            /* [expr.prim.lambda.capture]/3: a lambda-introducer [=] or
+               [&] (no subscript's operand) outside any lambda's body: its
+               innermost enclosing scope is the parameter scope, no block
+               scope, so it has no capture-default */
+            if (braces == 0 && t + 2 < end &&
+                (is_operator(tokens[t + 1], PreprocessingOpOrPunc::Equal) ||
+                 is_operator(tokens[t + 1],
+                             PreprocessingOpOrPunc::Ampersand)) &&
+                (is_operator(tokens[t + 2],
+                             PreprocessingOpOrPunc::RightBracket) ||
+                 is_operator(tokens[t + 2], PreprocessingOpOrPunc::Comma)))
+                return ill_formed_at_token(
+                    t + 1,
+                    "a lambda-expression shall not have a capture-default "
+                    "unless its innermost enclosing scope is a block scope",
+                    "expr.prim.lambda.capture");
+        }
         /* the names a lambda-declarator's parameter-declaration-clause
            declares: the identifiers of the parenthesized group after a
            lambda-introducer's ] */
