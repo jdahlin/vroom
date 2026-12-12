@@ -745,6 +745,22 @@ AnalysisResult SemanticAnalysis::qualified_id(QualifiedId n,
             return AnalysisResult::WellFormed;
         }
     }
+    if (found.unknown && is_namespace(c) && t && t == overloaded_callee &&
+        !strcmp(found.unknown_because, "namespace.udir")) {
+        /* [namespace.qual]/2, [namespace.udir]/6: the called name's
+           functions in several namespaces the using-directives nominate
+           are one overload set: the call's candidates (call_function) */
+        OwnedArray<EntityIndex> declared;
+        LookupResult again = with_value(collected_names, declared, [&] {
+            return lookup_qualified(c, name, LookupFilter::Any);
+        });
+        if (functions_of_several_namespaces(again, declared)) {
+            for (size_t i = 1; i < declared.size(); i++)
+                qualified_callee_functions.append(declared[i]);
+            m = ExpressionMeaning();
+            return named_entity(t, declared[0], m);
+        }
+    }
     if (found.unknown)
         return not_supported_because(
             n, "over", "a qualified name whose lookup has an unknown result");

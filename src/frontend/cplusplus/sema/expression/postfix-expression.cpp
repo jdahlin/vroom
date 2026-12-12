@@ -2309,7 +2309,11 @@ AnalysisResult SemanticAnalysis::call(SyntaxRef n, ExpressionMeaning &m)
         }
         ScopedValue has_arguments(callee_has_arguments, !arguments.empty());
         member_template_name = {};
+        qualified_callee_functions.clear();
         r = expression(callee, f);
+        for (EntityIndex e : qualified_callee_functions)
+            overload_set(e, found_by_adl);
+        qualified_callee_functions.clear();
     }
     if (EntityIndex held = member_template_name) {
         member_template_name = {};

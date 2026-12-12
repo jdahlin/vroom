@@ -800,6 +800,36 @@ AnalysisResult SemanticAnalysis::using_declarator(UsingDeclarator n,
         used(t, held);
         return AnalysisResult::WellFormed;
     }
+    if (found.unknown && is_namespace(q.entity) &&
+        entity_table[current_scope].kind != Entity::Kind::ClassType &&
+        !strcmp(found.unknown_because, "namespace.udir")) {
+        /* [namespace.udecl]/1, [namespace.udir]/6: the functions of
+           several namespaces the using-directives of the one named
+           nominate are each introduced, joined as one overload set */
+        OwnedArray<EntityIndex> declared;
+        LookupResult again = with_value(collected_names, declared, [&] {
+            return lookup_qualified(q.entity, name, LookupFilter::Any);
+        });
+        if (functions_of_several_namespaces(again, declared)) {
+            for (EntityIndex d : declared) {
+                entity_table[d].named_by_using = true;
+                EntityIndex prior = entity_table.find(current_scope, name);
+                if (!prior) {
+                    entity_table.bind(current_scope, name, d, true);
+                    continue;
+                }
+                if (entity_table[prior].kind != Entity::Kind::Function)
+                    return not_supported_because(
+                        n, "namespace.udecl",
+                        "a using-declaration of functions of several "
+                        "namespaces over another kind of name");
+                VTRY(joined,
+                     using_join_chains(n, t, current_scope, name, prior, d));
+            }
+            used(t, declared[0]);
+            return AnalysisResult::WellFormed;
+        }
+    }
     if (found.unknown)
         return not_supported_because(
             n, "over", "a using-declaration of a name with unknown lookup");

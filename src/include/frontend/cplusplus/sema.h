@@ -4176,6 +4176,9 @@ class SemanticAnalysis
     /* [namespace.udir]/6: template_call's further non-template candidates,
        found in other namespaces than its template */
     OwnedArray<EntityIndex> using_directive_functions;
+    /* [namespace.qual]/2: the further functions a qualified callee's
+       lookup found in other namespaces than the one it names */
+    OwnedArray<EntityIndex> qualified_callee_functions;
     /* [namespace.qual]/2: the name looked up in the namespace n (0: the
        global namespace) */
     LookupResult lookup_in_namespace(EntityIndex n, uint32_t name,

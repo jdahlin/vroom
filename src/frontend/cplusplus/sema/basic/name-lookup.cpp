@@ -792,6 +792,8 @@ SemanticAnalysis::lookup_in_namespace(EntityIndex n, uint32_t name,
                 continue;
             }
             found_also(r, e, searched[i]);
+            if (collected_names)
+                collected_names->append(e);
             found = true;
         }
         if (found)
