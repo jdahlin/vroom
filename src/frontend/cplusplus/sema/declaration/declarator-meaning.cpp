@@ -628,6 +628,15 @@ AnalysisResult SemanticAnalysis::array(SyntaxRef at, SyntaxElement bound,
        sizeof and alignof of a dependent type-id): char p[sizeof(T)] */
     if (!depended)
         depended = dependent_entity_in(bound);
+    /* ... or an alias template's parameter bound to a value-dependent
+       argument (template <int V> using Z = int[V]; Z<sizeof(T)>) */
+    if (!depended && bound.is_token() &&
+        tokens[bound.token()].kind == TokenKind::Identifier) {
+        EntityIndex named =
+            dependent_entity_named(bound.token(), bound.token());
+        if (named && entity_table[named].kind == Entity::Kind::DependentValue)
+            depended = named;
+    }
     if (depended) {
         type = QualifiedType::make(
             type_table.array_of_parameter_bound(type, depended,

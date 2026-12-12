@@ -1366,7 +1366,14 @@ SemanticAnalysis::nested_name_specifier(NestedNameSpecifier n,
             }
             /* a copy: require_complete below can grow type_table */
             const struct Type st = type_table[named];
-            if (st.kind == Type::Kind::Dependent && dependent_allowed) {
+            /* ... or a dependent type of another kind, an array whose
+               bound is value-dependent ([temp.dep.type]/9.6): its members
+               are not known before instantiation */
+            if (dependent_allowed &&
+                (st.kind == Type::Kind::Dependent ||
+                 (st.kind == Type::Kind::Array &&
+                  depends_on_template_parameter(
+                      QualifiedType::make(named, cv_none))))) {
                 /* (::X<A> is not looked up here: it stays unbound) */
                 if (template_id && keep_instantiation_uses &&
                     !(scope.global && !scope.entity))
