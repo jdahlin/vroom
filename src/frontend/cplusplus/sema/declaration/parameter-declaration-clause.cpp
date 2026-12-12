@@ -976,46 +976,89 @@ AnalysisResult
 SemanticAnalysis::dynamic_exception_types(SyntaxRef n, bool member,
                                           OwnedArray<uint32_t> &types)
 {
+    /* [temp.variadic]/5: type-id ... is one type-id for each element of
+       the packs it names; in the template's own declaration they are not
+       known (the types are dependent) */
+    SyntaxElement pending;
     for (auto c : n.elements()) {
+        if (pending && c.is(PreprocessingOpOrPunc::Ellipsis)) {
+            uint32_t count = 0;
+            bool own = false;
+            bool known = expansion_count(pending.first_token(),
+                                         pending.end_token(), count, own);
+            /* (a pattern with an expansion within it, or packs of
+               different lengths) */
+            if (!known && !own)
+                return not_supported_because(
+                    pending, "temp.variadic",
+                    "a dynamic exception specification's pack expansion "
+                    "whose packs are not known");
+            for (uint32_t k = 0; known && k < count; k++) {
+                ExpansionScope element(*this, true, k, true);
+                placeholder_forbidden = "in an exception specification";
+                VTRY_VALUE(type, type_id(pending));
+                VTRY(r, dynamic_exception_type(pending, member, type, types));
+            }
+            pending = SyntaxElement();
+            continue;
+        }
+        if (pending) {
+            placeholder_forbidden = "in an exception specification";
+            VTRY_VALUE(type, type_id(pending));
+            VTRY(r, dynamic_exception_type(pending, member, type, types));
+            pending = SyntaxElement();
+        }
         if (c.is(SyntaxKind::TypeIdList)) {
             VTRY(r, dynamic_exception_types(c, member, types));
             continue;
         }
-        if (!c.is(SyntaxKind::TypeId))
-            continue;
+        if (c.is(SyntaxKind::TypeId))
+            pending = c;
+    }
+    if (pending) {
         placeholder_forbidden = "in an exception specification";
-        VTRY_VALUE(type, type_id(c));
-        types.append(type.unqualified().index());
-        QualifiedType base = type;
-        const struct Type *t = &type_table[base.unqualified()];
-        bool through = false;
-        if (t->kind == Type::Kind::Pointer ||
-            t->kind == Type::Kind::LvalueReference) {
-            through = true;
-            base = t->operand;
-            t = &type_table[base.unqualified()];
-        }
-        if (t->kind == Type::Kind::Fundamental &&
-            (t->fundamental != FundamentalType::Void || through))
-            continue;
-        /* (a reference to a pointer, or a pointer to one: a complete
-           type whatever it points to) */
-        if (through && t->kind == Type::Kind::Pointer)
-            continue;
-        if (t->kind == Type::Kind::Enumeration ||
-            t->kind == Type::Kind::PointerToMember ||
-            t->kind == Type::Kind::TemplateParameter ||
-            t->kind == Type::Kind::Dependent)
-            continue;
-        if (t->kind == Type::Kind::ClassType &&
-            entity_table[t->entity].kind == Entity::Kind::ClassType &&
-            (member || size_of_type(base)))
-            continue;
-        return not_supported_because(
-            c, "except.spec",
-            "a dynamic exception specification type of this kind");
+        VTRY_VALUE(type, type_id(pending));
+        VTRY(r, dynamic_exception_type(pending, member, type, types));
     }
     return AnalysisResult::WellFormed;
+}
+
+/* [except.spec]/2 (C++14): one type of a dynamic-exception-specification,
+   appended to types */
+AnalysisResult
+SemanticAnalysis::dynamic_exception_type(SyntaxElement c, bool member,
+                                         QualifiedType type,
+                                         OwnedArray<uint32_t> &types)
+{
+    types.append(type.unqualified().index());
+    QualifiedType base = type;
+    const struct Type *t = &type_table[base.unqualified()];
+    bool through = false;
+    if (t->kind == Type::Kind::Pointer ||
+        t->kind == Type::Kind::LvalueReference) {
+        through = true;
+        base = t->operand;
+        t = &type_table[base.unqualified()];
+    }
+    if (t->kind == Type::Kind::Fundamental &&
+        (t->fundamental != FundamentalType::Void || through))
+        return AnalysisResult::WellFormed;
+    /* (a reference to a pointer, or a pointer to one: a complete type
+       whatever it points to) */
+    if (through && t->kind == Type::Kind::Pointer)
+        return AnalysisResult::WellFormed;
+    if (t->kind == Type::Kind::Enumeration ||
+        t->kind == Type::Kind::PointerToMember ||
+        t->kind == Type::Kind::TemplateParameter ||
+        t->kind == Type::Kind::Dependent)
+        return AnalysisResult::WellFormed;
+    if (t->kind == Type::Kind::ClassType &&
+        entity_table[t->entity].kind == Entity::Kind::ClassType &&
+        (member || size_of_type(base)))
+        return AnalysisResult::WellFormed;
+    return not_supported_because(
+        c, "except.spec",
+        "a dynamic exception specification type of this kind");
 }
 
 /* [dcl.fct]/22: "An abbreviated function template is equivalent to a

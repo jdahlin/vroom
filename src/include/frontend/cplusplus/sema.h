@@ -6546,6 +6546,9 @@ class SemanticAnalysis
                                  const OwnedArray<ParameterMeaning> &list);
     AnalysisResult dynamic_exception_types(SyntaxRef n, bool member,
                                            OwnedArray<uint32_t> &types);
+    AnalysisResult dynamic_exception_type(SyntaxElement c, bool member,
+                                          QualifiedType type,
+                                          OwnedArray<uint32_t> &types);
     ExceptionSpecification dynamic_exception_value(SyntaxRef n,
                                                    OwnedArray<uint32_t> &types);
     ExceptionSpecification
