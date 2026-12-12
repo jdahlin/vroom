@@ -1488,7 +1488,7 @@ SemanticAnalysis::nested_name_specifier(NestedNameSpecifier n,
                 entity_table[object_class].details().size;
             if (!qualified && !r.unknown &&
                 (!instantiation_depth || object_complete) && !defining_class &&
-                !unparsed_may_declare(name))
+                !unparsed_may_declare_visible(name, {}))
                 return ill_formed_at_token(t, "use of an undeclared identifier",
                                            "basic.lookup.unqual");
             AnalysisResult refused = not_supported(n, "basic.lookup.qual");

@@ -845,13 +845,35 @@ AnalysisResult SemanticAnalysis::deduced_initialization(
                 unnamed_class_object(type))) {
         /* [impl.clang] a closure type unique to the translation unit: the
            variable's symbol is local, as declare() makes one of an unnamed
-           class's */
-        if (!closure)
+           class's; so is one of a type of an unnamed namespace, as
+           declare() makes it when the type is written (its only
+           declaration, not in a C block) */
+        bool first_only = entity_table[e].first_declaration ==
+                          entity_table[e].last_declaration;
+        /* (a class or enumeration of an unnamed namespace, or an unnamed
+           class: a compound or local type stays unjudged) */
+        const struct Type &deduced = type_table[type.unqualified()];
+        bool unnamed_namespace_type =
+            (deduced.kind == Type::Kind::ClassType ||
+             deduced.kind == Type::Kind::Enumeration) &&
+            (within_unnamed_namespace(deduced.entity) ||
+             unnamed_class_object(type)) &&
+            namespace_scope_class(entity_table[deduced.entity].enclosing) &&
+            !entity_table[deduced.entity].details().lambda;
+        if (!closure && (!first_only || c_language || !unnamed_namespace_type))
             return not_supported_because(
                 n, "basic.link",
                 "auto from a type without linkage in an external variable");
         entity_table[e].linkage_of_name = Entity::Linkage::Internal;
         entity_table[e].unnamed_type_linkage = true;
+        /* [ext:gnu_attributes] (as declare's: weak needs external
+           linkage) */
+        if (entity_table[e].gnu_flags.has(GnuFlag::Weak) &&
+            !unnamed_class_object(type))
+            return ill_formed(n,
+                              "a weak declaration cannot have internal "
+                              "linkage",
+                              "ext.gnu");
     }
     VTRY_SET(r, deduced_type_supported(n, type));
     return initialize_with(n, m, type, form).into(value);

@@ -200,9 +200,9 @@ bool SemanticAnalysis::class_operands_convert_to(
    /5: a ref-qualifier & binds an lvalue, or an rvalue to a const&, &&
    an rvalue; a cv-qualifier-seq at least the object's) are viable; the
    arguments' conversions are not compared here */
-QualifiedType
-SemanticAnalysis::viable_surrogate_target(const ExpressionMeaning &object,
-                                          size_t count, bool &several)
+QualifiedType SemanticAnalysis::viable_surrogate_target(
+    const ExpressionMeaning &object, size_t count, bool &several,
+    const OwnedArray<ExpressionMeaning> &operands)
 {
     several = false;
     EntityIndex c = type_table[object.type.unqualified()].entity;
@@ -244,6 +244,18 @@ SemanticAnalysis::viable_surrogate_target(const ExpressionMeaning &object,
             continue;
         if (x.member_ref == RefQualifier::Lvalue && !lvalue &&
             member != cv_const)
+            continue;
+        /* [over.match.viable]/3: an implicit conversion sequence for each
+           argument to its parameter */
+        bool converts = true;
+        if (operands.size() == count + 1)
+            for (uint32_t i = 0; i < fn.parameter_count && converts; i++)
+                if (implicit_conversion_sequence(
+                        operands[i + 1],
+                        type_table.parameters(t.operand.unqualified())[i], true)
+                        .kind == ConversionSequence::Form::Bad)
+                    converts = false;
+        if (!converts)
             continue;
         viable++;
         found = QualifiedType::make(result.type.unqualified(), cv_none);
@@ -719,7 +731,7 @@ SemanticAnalysis::overloaded_operator(SyntaxRef n, TokenIndex at,
         type_table[operands[0].type.unqualified()].kind !=
             Type::Kind::ClassType)
         return AnalysisResult::WellFormed;
-    if (operators_held) {
+    if (operators_held && operator_may_be_held(op)) {
         /* (the detail names the first declaration not analysed that may
            declare an operator function: --why follows it) */
         char at2[256] = "a declaration not analysed";
@@ -1264,7 +1276,8 @@ SemanticAnalysis::overloaded_operator(SyntaxRef n, TokenIndex at,
            candidate: the caller converts the object and calls the result */
         bool several = false;
         if (!exact && candidates.empty() &&
-            (viable_surrogate_target(operands[0], operands.size() - 1, several)
+            (viable_surrogate_target(operands[0], operands.size() - 1, several,
+                                     operands)
                  .unqualified() ||
              !several))
             return AnalysisResult::WellFormed;
@@ -1394,6 +1407,37 @@ SemanticAnalysis::overloaded_operator(SyntaxRef n, TokenIndex at,
                                      .type.unqualified()]
                                     .operand;
                         if (depends_on_template_parameter(ret)) {
+                            /* [over.built]/12-14, [over.match.best]/2
+                               (CWG425): operator T() yields every
+                               promoted arithmetic type, each a built-in
+                               candidate with the other arithmetic operand,
+                               through a different specialization: none is
+                               better ([over.ics.rank]/3.3) */
+                            QualifiedType bare = ret;
+                            const struct Type &rr =
+                                type_table[bare.unqualified()];
+                            if (rr.kind == Type::Kind::LvalueReference ||
+                                rr.kind == Type::Kind::RvalueReference)
+                                bare = rr.operand;
+                            /* (its only template parameter T, and no
+                               constraint: one more, defaulted, may restrict
+                               T, cwg425's is_float<T>) */
+                            const FunctionTemplate &ct = function_templates[g];
+                            if (other && !modifying && !subscript &&
+                                ct.parameter_count == 1 &&
+                                !head_constraint(ct.declaration) &&
+                                !trailing_constraint(ct.declaration) &&
+                                is_arithmetic(other->type) &&
+                                type_table[bare.unqualified()].kind ==
+                                    Type::Kind::TemplateParameter) {
+                                builtin_ambiguous = true;
+                                return ill_formed_at_token(
+                                    at,
+                                    "the built-in candidates through a "
+                                    "conversion function template to any "
+                                    "type are ambiguous",
+                                    "over.match.best");
+                            }
                             open_templates = true;
                             continue;
                         }
@@ -1543,6 +1587,30 @@ SemanticAnalysis::overloaded_operator(SyntaxRef n, TokenIndex at,
                 operands[0] = lhs;
                 operands[1] = rhs;
                 return AnalysisResult::WellFormed;
+            }
+            /* [over.built]/16: a comparison's candidates are of a type
+               an operand has or a conversion function yields:
+               [impl.clang] with pointers to members of two types, the one
+               the other converts to (a composite pointer type of neither
+               is no candidate's) */
+            if (is_member_pointer(lhs.type) && is_member_pointer(rhs.type) &&
+                lhs.type.unqualified() != rhs.type.unqualified()) {
+                ConversionSequence to_left =
+                    implicit_conversion_sequence(rhs, lhs.type, false);
+                ConversionSequence to_right =
+                    implicit_conversion_sequence(lhs, rhs.type, false);
+                if (to_left.kind == ConversionSequence::Form::Unknown ||
+                    to_right.kind == ConversionSequence::Form::Unknown)
+                    return not_supported_because(
+                        n, "over.built",
+                        "a built-in comparison of pointers to members whose "
+                        "conversions are not known");
+                if (to_left.kind != ConversionSequence::Form::Standard &&
+                    to_right.kind != ConversionSequence::Form::Standard)
+                    return ill_formed(n,
+                                      "no built-in comparison candidate takes "
+                                      "both pointers to members",
+                                      "over.built");
             }
             VTRY(br, builtin_binary(n, at, op, lhs, rhs, m));
             handled = true;

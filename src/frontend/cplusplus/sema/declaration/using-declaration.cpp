@@ -348,6 +348,7 @@ AnalysisResult SemanticAnalysis::using_conversion(UsingDeclarator n,
            inaccessible */
         using_accesses.append(
             {.member = f, .c = c, .access = declaration_access});
+        using_conversions.append({.member = f, .c = c});
         named = true;
     }
     if (!named)
@@ -467,6 +468,12 @@ AnalysisResult SemanticAnalysis::using_typename(UsingDeclarator n,
         if (definite && if_exists && !found.entity && !found.unknown_entity &&
             !found.unknown && !found.ambiguous)
             return AnalysisResult::WellFormed;
+        if (definite && instantiation_depth && !found.entity &&
+            !found.unknown_entity && !found.unknown && !found.ambiguous)
+            return not_supported_because(
+                n, "namespace.udecl",
+                "an instantiated using typename naming nothing, whose "
+                "attributes (using_if_exists) are not seen");
         class_member = q.entity && !is_namespace(q.entity) &&
                        entity_table[q.entity].kind == Entity::Kind::ClassType;
         if (found.entity && q.entity && is_namespace(q.entity) &&
@@ -930,6 +937,18 @@ AnalysisResult SemanticAnalysis::using_declarator(UsingDeclarator n,
                     "not be repeated in the class: a double member "
                     "declaration",
                     "namespace.udecl");
+            /* [basic.scope.declarative]/4, [namespace.udecl]/1: the base's
+               variable and a variable of the class of the name (its own, or
+               another base's a using-declaration introduced) are
+               declarations of the name in one scope that correspond and
+               do not declare the same entity (cwg400) */
+            if (kind == Entity::Kind::Variable && own != e &&
+                entity_table[own].kind == Entity::Kind::Variable)
+                return ill_formed_at_token(
+                    t,
+                    "the variable a using-declaration introduces conflicts "
+                    "with a declaration of the name in the class",
+                    "namespace.udecl");
             if (kind == Entity::Kind::Function &&
                 entity_table[e].special == Entity::SpecialMember::None &&
                 entity_table[own].kind == Entity::Kind::None &&
@@ -1081,8 +1100,10 @@ AnalysisResult SemanticAnalysis::using_declarator(UsingDeclarator n,
         /* [namespace.udecl]/9: "A using-declaration is a declaration and can
            therefore be used repeatedly where (and only where) multiple
            declarations are allowed." */
-        /* (in a block too: clang, as CWG issue 36 was resolved) */
-        if (is_namespace(scope) || entity_table.bound_by_using(scope, name)) {
+        /* (in a block too: clang, as CWG issue 36 was resolved; also over
+           a block's own declaration of the same function or variable) */
+        if (is_namespace(scope) || entity_table.bound_by_using(scope, name) ||
+            entity_table[scope].kind != Entity::Kind::ClassType) {
             used(t, e);
             return AnalysisResult::WellFormed;
         }

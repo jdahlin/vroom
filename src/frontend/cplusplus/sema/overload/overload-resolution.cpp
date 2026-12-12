@@ -572,6 +572,9 @@ AnalysisResult SemanticAnalysis::best_viable_function(
             (n - first > count && !f.variadic) ||
             (c.function && entity_table[c.function].constraint_unsatisfied))
             v = Viability::NotViable;
+        if (at && at == address_of_set_call && c.function &&
+            entity_table[c.function].nonstatic_member)
+            v = Viability::NotViable;
         Sequence s;
         s.kind = Sequence::Form::Standard;
         s.any_object = true;

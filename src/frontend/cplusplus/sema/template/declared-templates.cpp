@@ -309,9 +309,31 @@ SemanticAnalysis::template_simple_declaration(TemplateDeclaration t,
        for an unbounded set of related types." (a declaration with no
        declarator: a class's) */
     SyntaxRef only = sole_decl_specifier(s);
+    /* [ext:gnu_attributes] (... or with GNU attributes after its body
+       that change nothing vcc generates: union Tu { T b; }
+       __attribute__((transparent_union)), which clang ignores in C++) */
+    if (!only && s.size() == 2) {
+        SyntaxElement seq = first_element(s.elements());
+        if (seq.is(SyntaxKind::DeclSpecifierSeq) && seq.size() == 2 &&
+            first_element(seq.elements()).is(SyntaxKind::ClassSpecifier) &&
+            first_element(seq.elements(1))
+                .is(SyntaxKind::GnuAttributeSpecifier) &&
+            class_head_attributes_without_effect(
+                first_element(seq.elements(1))))
+            only = first_element(seq.elements());
+    }
     if (only && only.is(SyntaxKind::ClassSpecifier)) {
-        if (out_of_class_class_member(only))
+        if (out_of_class_class_member(only)) {
+            /* [temp.expl.spec]/5: a member class template of an explicit
+               specialization, defined as a normal class's
+               (template<class U> struct A<char>::C {};) */
+            DeclarationTail heading(only.class_specifier().class_head(), 0);
+            SyntaxRef nested =
+                first_element(SyntaxRef(heading.second).elements());
+            if (explicit_specialization_nominated(t, nested))
+                return class_template_definition(t, only);
             return member_definition_of_template(t, s);
+        }
         return class_template_definition(t, only);
     }
     if (out_of_class_member_enum(only, none_value))
@@ -361,6 +383,14 @@ SemanticAnalysis::template_simple_declaration(TemplateDeclaration t,
         EntityIndex qualifier = 0;
         if (SyntaxRef id = qualified_variable_specialization_id(s, qualifier))
             return variable_partial_specialization(t, s, id, qualifier);
+        /* [temp.class.spec]/6: in a namespace that does not enclose the
+           template's (clang: "... not in class 'A' or an enclosing
+           namespace") */
+        if (variable_specialization_misplaced && is_namespace(current_scope))
+            return ill_formed(t,
+                              "a variable partial specialization declared "
+                              "outside the namespaces enclosing its template",
+                              "temp.class.spec");
     }
     /* [temp.static]/1: a static data member of a class template defined
        outside it without an initializer (template<class T> int S<T>::m;) */
@@ -997,7 +1027,15 @@ AnalysisResult SemanticAnalysis::declare_template_parameters(
                            tokens.files.behavior.edition <
                                StandardEdition::Cplusplus20)) ||
                          k == Type::Kind::RvalueReference ||
-                         k == Type::Kind::Complex || k == Type::Kind::Atomic))
+                         k == Type::Kind::Complex || k == Type::Kind::Atomic ||
+                         /* ([ext:gnu_vector_size],
+                            [ext:clang_ext_vector_type] a vector is one
+                            only from C++20, where clang takes it as
+                            structural) */
+                         ((k == Type::Kind::Vector ||
+                           k == Type::Kind::ExtVector) &&
+                          tokens.files.behavior.edition <
+                              StandardEdition::Cplusplus20)))
                         return ill_formed(node,
                                           "a non-type template-parameter "
                                           "shall have a structural type",
@@ -1743,12 +1781,23 @@ AnalysisResult SemanticAnalysis::template_type(SyntaxRef id, EntityIndex scope,
     EntityIndex named = x.entity;
     if (!named)
         named = x.unknown_entity;
-    if (qualified && !in_destructor_name && named && scope &&
-        !is_namespace(scope) &&
-        entity_table[scope].kind == Entity::Kind::ClassType &&
-        entity_table[scope].name == name &&
-        entity_table[named].kind == Entity::Kind::ClassType &&
-        entity_table[named].name == name)
+    bool injected = qualified && !in_destructor_name && named && scope &&
+                    !is_namespace(scope) &&
+                    entity_table[scope].kind == Entity::Kind::ClassType &&
+                    entity_table[scope].name == name &&
+                    entity_table[named].kind == Entity::Kind::ClassType &&
+                    entity_table[named].name == name;
+    if (injected && injected_template_id == InjectedTemplateId::Typename) {
+        size_t length = 0;
+        const char *spelled = identifier_text(name, &length);
+        std::array<char, 128> text{};
+        for (size_t i = 0; i < length && i + 1 < text.size(); i++)
+            text[i] = spelled[i];
+        VTRY(ext,
+             extension_used(DiagnosticId::SemaInjectedClassNameAfterTypename,
+                            template_name.token(), text.data()));
+    }
+    if (injected && injected_template_id == InjectedTemplateId::Constructor)
         /* [class.qual]/2: the injected-class-name of the nominated class C
            after C:: "is instead considered to name the constructor of class
            C", which is not a template-name: [impl.clang] clang's "qualified

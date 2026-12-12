@@ -404,6 +404,15 @@ AnalysisResult SemanticAnalysis::function(SyntaxRef parameters,
                 *qualified |= cv_restrict;
                 continue;
             }
+            /* [ext:clang_atomic] _Atomic is no cv-qualifier of a
+               function's cv-qualifier-seq ([dcl.fct]/1): clang ends the
+               declarator before it ("expected ';'") */
+            if (c.is_token() &&
+                syntax_parser.extension_keyword_of(tokens[c.token()]) ==
+                    ExtensionKeyword::Atomic)
+                return ill_formed_at_token(
+                    c.token(), "_Atomic is no cv-qualifier of a function type",
+                    "dcl.fct");
             /* [dcl.fct]/1 ref-qualifier: a member function's own is kept
                beside its cv-qualifier-seq (function_ref) */
             if (c.is(Punct::Ampersand) || c.is(Punct::AmpersandAmpersand)) {
@@ -685,7 +694,8 @@ AnalysisResult SemanticAnalysis::function(SyntaxRef parameters,
                parameter of non-dependent type void is equivalent to an
                empty parameter list.  Except for this special case, a
                parameter shall not have type cv void." */
-            if (declarations2.size() == 1 && unnamed && !t.cv() && !variadic)
+            if (declarations2.size() == 1 && unnamed && !t.cv() && !variadic &&
+                !substituted_void(declarations2[k]))
                 break;
             return ill_formed(declarations2[k],
                               "except for a parameter list consisting of a "
@@ -891,6 +901,10 @@ AnalysisResult SemanticAnalysis::function(SyntaxRef parameters,
                               "deduction failure",
                               "temp.deduct");
         /* a return type of abstract class type: as a parameter's */
+        /* ([impl.clang] a member function so declared is kept: the class
+           may lack it here) */
+        if (defines_function(parameters) && defining_class)
+            classes_kept_ill_formed.append(defining_class);
         if (defines_function(parameters))
             return ill_formed(parameters,
                               "the return type of a function definition "
@@ -1144,6 +1158,40 @@ bool SemanticAnalysis::invented_parameter_type(SyntaxRef seq,
         return false;
     type = entity_table[e].type;
     return true;
+}
+
+/*
+ * [dcl.fct]/4, [temp.deduct]/11: in an instantiation or a substitution,
+ * whether the parameter declaration n's type void came from a template
+ * argument (its type was dependent in the template: a name bound to an
+ * argument, a typename-specifier, a member typedef of a class
+ * specialization), so that it is a parameter of type void and not the
+ * empty parameter list.
+ */
+bool SemanticAnalysis::substituted_void(SyntaxRef n)
+{
+    if (!instantiation_depth && !substituting)
+        return false;
+    for (TokenIndex t = n.first_token(); t < n.end_token(); t++) {
+        if (tokens[t].kind == TokenKind::Keyword &&
+            syntax_parser.keyword_of(tokens[t]) == StandardKeyword::Typename)
+            return true;
+        if (tokens[t].kind != TokenKind::Identifier)
+            continue;
+        LookupResult found =
+            lookup_unqualified(tokens.identifier(t), LookupFilter::Any);
+        EntityIndex e = found.entity;
+        if (!e)
+            continue;
+        if (entity_table[e].argument_bound)
+            return true;
+        EntityIndex in = entity_table[e].enclosing;
+        if (entity_table[e].kind == Entity::Kind::TypedefName && in &&
+            entity_table[in].kind == Entity::Kind::ClassType &&
+            entity_table[in].instantiation)
+            return true;
+    }
+    return false;
 }
 
 } // namespace cplusplus

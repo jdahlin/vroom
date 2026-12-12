@@ -362,6 +362,26 @@ AnalysisResult SemanticAnalysis::member_access(TokenIndex at, EntityIndex e,
         /* [over.over]/1 (named_entity); with more than one function the
            cv-qualifiers are the implicit object parameter's, of
            overload resolution ([over.match.funcs]/4) */
+        /* [expr.ref]/6.3.2 for each function of the set: a set of
+           non-static member functions only (no templates), named but not
+           called, can never be used ([over.over] forms no pointer from
+           E1.E2) */
+        if (next_overload && at != overloaded_callee && x.nonstatic_member &&
+            !x.details().member_templates) {
+            bool all_nonstatic = true;
+            for (EntityIndex overload : overloads_of(next_overload))
+                if (entity_table[overload].kind != Entity::Kind::Function ||
+                    !entity_table[overload].nonstatic_member ||
+                    entity_table[overload].explicit_object)
+                    all_nonstatic = false;
+            if (all_nonstatic)
+                return ill_formed_at_token(
+                    at,
+                    "an expression designating a non-static member function "
+                    "can be used only as the left-hand operand of a member "
+                    "function call",
+                    "expr.ref");
+        }
         if (next_overload && at != overloaded_callee)
             return not_supported_because(
                 current_declaration, "over.over",
@@ -594,10 +614,28 @@ AnalysisResult SemanticAnalysis::implicit_member_access(TokenIndex at,
             function_state.active && !unevaluated && cls &&
             !entity_table[cls].details().lambda &&
             entity_table[e].kind == Entity::Kind::Variable &&
-            entity_table[e].nonstatic_member && derived_from(cls, member_of))
+            entity_table[e].nonstatic_member &&
+            ((cls == member_of && !instantiation_depth) ||
+             derived_from(cls, member_of)))
             return ill_formed_at_token(
                 at, "invalid use of a member in a static member function",
                 "expr.prim.id");
+        /* [class.mfct.non-static]/3 (its implied this is a nested
+           class's): a non-static member function of an enclosing class
+           called in a member function of the nested one, its only
+           function of that name */
+        if (function_state.this_entity && !of_current && !unevaluated &&
+            entity_table[e].kind == Entity::Kind::Function &&
+            entity_table[e].nonstatic_member &&
+            !entity_table[e].details().next_overload && cls &&
+            !entity_table[cls].details().lambda &&
+            lexically_enclosed_in(cls, member_of) &&
+            !derived_from(cls, member_of))
+            return ill_formed_at_token(
+                at,
+                "a non-static member function of an enclosing class called "
+                "without an object of it",
+                "class.mfct.non-static");
         /* [expr.prim.id]/2 allows an unevaluated operand since C++11 (and a
            default member initializer has a this); before it a non-static
            data member's name is only for a member function's body, a
@@ -611,6 +649,21 @@ AnalysisResult SemanticAnalysis::implicit_member_access(TokenIndex at,
             entity_table[e].nonstatic_member)
             return ill_formed_at_token(
                 at, "invalid use of a non-static data member", "expr.prim.id");
+        /* [expr.prim.id]/2: only a non-static data member may be named in
+           an unevaluated operand without an object; a non-static member
+           function's name outside every function, with no this (sizeof(f)
+           in a nested class's member declaration), is ill-formed (not
+           followed in an instantiation, whose substitution decides) */
+        if (!function_state.this_entity && !in_declarator_with_this() &&
+            !function_state.active && !instantiation_depth && !substituting &&
+            entity_table[e].kind == Entity::Kind::Function &&
+            entity_table[e].nonstatic_member &&
+            !entity_table[e].details().next_overload)
+            return ill_formed_at_token(
+                at,
+                "a non-static member function can be named only as part of "
+                "a class member access or to form a pointer to member",
+                "expr.prim.id");
         /* in a static member function, or a member function unevaluated */
         return not_supported_because(
             current_declaration, "expr.prim.id",
@@ -638,6 +691,23 @@ AnalysisResult SemanticAnalysis::implicit_member_access(TokenIndex at,
             ScopedValue<bool> to_naming(implicit_member_object, true);
             VTRY_SET(r, to_base(at, naming, object, false, true));
         }
+    }
+    /* [class.member.lookup]/6: a non-static data member found in several
+       base class subobjects of its class is an ambiguous lookup, "the
+       program is ill-formed" (a member function is chosen by overload
+       resolution first, and may be static) */
+    if (!naming && entity_table[e].kind == Entity::Kind::Variable &&
+        entity_table[e].nonstatic_member &&
+        type_table[object.type.unqualified()].entity != member_of) {
+        bool several = false;
+        (void)base_step(type_table[object.type.unqualified()].entity, member_of,
+                        several);
+        if (several)
+            return ill_formed_at_token(
+                at,
+                "a non-static member found in several base class subobjects "
+                "of the same type is an ambiguous name lookup",
+                "class.member.lookup");
     }
     ScopedValue<bool> through_this(implicit_member_object, true);
     VTRY_SET(r, member_access(at, e, object, written_class));
@@ -864,6 +934,17 @@ AnalysisResult SemanticAnalysis::member_reference(SyntaxRef n,
                                              "is no enumerator");
             return member_access(member.first_token(), found.entity, m);
         }
+        /* [expr.ref]/4 (E2 names a member of E1's class or of one of
+           its bases): E1.::m or E1.N::m, N a namespace, names none */
+        if (!qscope.dependent &&
+            entity_table[c].kind == Entity::Kind::ClassType &&
+            (qscope.global ||
+             (qscope.entity && entity_table[qscope.entity].kind ==
+                                   Entity::Kind::NamespaceEntity)))
+            return ill_formed(n,
+                              "a qualified member name of a namespace names "
+                              "no member of the object's class",
+                              "expr.ref");
         require_complete(qscope.entity);
         if (qscope.global || qscope.dependent || !qscope.entity ||
             entity_table[qscope.entity].kind != Entity::Kind::ClassType ||
@@ -928,6 +1009,29 @@ AnalysisResult SemanticAnalysis::member_reference(SyntaxRef n,
         bool ambiguous = false, unknown = false;
         EntityIndex f = conversion_function_for(m, conversion_target, true,
                                                 ambiguous, unknown);
+        /* [class.conv.fct], [class.member.lookup]: the name is a
+           conversion function of exactly that type, of the class or a
+           base; with no template among them, none of that type is no
+           member (clang: "no member named 'operator long'") */
+        OwnedArray<EntityIndex> visible, visible_templates;
+        bool named =
+            !visible_conversion_functions(c, visible, visible_templates) ||
+            !visible_templates.empty();
+        for (EntityIndex v : visible)
+            if (type_table[entity_table[v].type.unqualified()].operand ==
+                conversion_target)
+                named = true;
+        /* ([impl.clang] a class kept with an ill-formed member function may
+           lack that member, which clang keeps) */
+        for (EntityIndex kept : classes_kept_ill_formed)
+            if (kept == c || derived_from(c, kept))
+                named = true;
+        if (!named)
+            return ill_formed(n,
+                              "a conversion-function-id names a member: "
+                              "the class has no conversion function to "
+                              "that type",
+                              "class.conv.fct");
         if (unknown || ambiguous || !f ||
             type_table[entity_table[f].type.unqualified()].operand !=
                 conversion_target)

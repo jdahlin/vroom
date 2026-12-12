@@ -235,6 +235,85 @@ bool SemanticAnalysis::composite_multilevel(QualifiedType x, QualifiedType y,
 }
 
 /*
+ * [conv.qual]/3: the cv-combined type T3 of T1 = cv1_0 P1_1 cv1_1 ... U and
+ * T2 = cv2_0 P2_1 cv2_1 ... U, of the same levels (each a pointer, or a
+ * pointer to member), U the same: cv3_j is the union of cv1_j and cv2_j,
+ * and where it differs from either, const is added to every cv3_k between
+ * the top and j.  [impl.clang] the classes of a level of pointers to
+ * members may differ when one derives from the other, the derived one
+ * taken (CWG1512's const int *A::* and volatile int *B::*).
+ */
+SemanticAnalysis::Similarity
+SemanticAnalysis::cv_combined_levels(QualifiedType x, QualifiedType y,
+                                     QualifiedType &composite)
+{
+    constexpr size_t max_levels = 16;
+    std::array<Qualifiers, max_levels + 1> c3{};
+    std::array<bool, max_levels + 1> differs{};
+    std::array<EntityIndex, max_levels + 1> member_of{};
+    size_t n = 0;
+    QualifiedType px = x, py = y;
+    for (;;) {
+        bool pointers = is_pointer(px) && is_pointer(py);
+        bool members = is_member_pointer(px) && is_member_pointer(py);
+        if (!pointers && !members)
+            break;
+        if (n == max_levels)
+            return Similarity::Unknown;
+        n++;
+        member_of[n] = EntityIndex{};
+        if (members) {
+            EntityIndex cx = type_table[px.unqualified()].entity;
+            EntityIndex cy = type_table[py.unqualified()].entity;
+            bool complete = entity_table[cx].details().size &&
+                            entity_table[cy].details().size;
+            if (cx == cy || (complete && base_subobjects(cx, cy)))
+                member_of[n] = cx;
+            else if (complete && base_subobjects(cy, cx))
+                member_of[n] = cy;
+            else if (complete)
+                return Similarity::No;
+            else
+                return Similarity::Unknown;
+        }
+        px = type_table[px.unqualified()].operand;
+        py = type_table[py.unqualified()].operand;
+        c3[n] = px.cv() | py.cv();
+        differs[n] = c3[n] != px.cv() || c3[n] != py.cv();
+    }
+    if (!n)
+        return Similarity::Unknown;
+    if (type_table[px.unqualified()].kind == Type::Kind::Array ||
+        type_table[py.unqualified()].kind == Type::Kind::Array)
+        return Similarity::Unknown;
+    /* (function types that differ, as by noexcept: [conv.fctptr] is not
+       followed here) */
+    if (px.unqualified() != py.unqualified() &&
+        (type_table[px.unqualified()].kind == Type::Kind::Function ||
+         type_table[py.unqualified()].kind == Type::Kind::Function))
+        return Similarity::Unknown;
+    if (px.unqualified() != py.unqualified())
+        return Similarity::No;
+    for (size_t j = 1; j <= n; j++)
+        if (differs[j])
+            for (size_t k = 1; k < j; k++)
+                c3[k] |= cv_const;
+    QualifiedType t = QualifiedType::make(px.unqualified(), c3[n]);
+    for (size_t i = n; i >= 1; i--) {
+        Qualifiers outer = cv_none;
+        if (i > 1)
+            outer = c3[i - 1];
+        if (member_of[i])
+            t = QualifiedType::make(
+                type_table.pointer_to_member(member_of[i], t), outer);
+        else
+            t = QualifiedType::make(type_table.pointer_to(t), outer);
+    }
+    composite = t;
+    return Similarity::Yes;
+}
+
+/*
  * [expr.type]/3: "The composite pointer type of two operands p1 and p2
  * having types T1 and T2, respectively, where at least one is a pointer or
  * pointer-to-member type or std::nullptr_t, is:
@@ -250,6 +329,14 @@ bool SemanticAnalysis::composite_multilevel(QualifiedType x, QualifiedType y,
  *     composite pointer type is ill-formed."
  * Analysis writes the cv-combined type of one level of pointers.
  */
+bool SemanticAnalysis::known_bases(EntityIndex c) const
+{
+    const Entity &x = entity_table[c];
+    if (x.kind != Entity::Kind::ClassType)
+        return false;
+    return x.details().size || (!x.defined && !x.instantiation);
+}
+
 AnalysisResult SemanticAnalysis::composite_pointer_type(SyntaxRef at,
                                                         ExpressionMeaning &a,
                                                         ExpressionMeaning &b)
@@ -277,23 +364,41 @@ AnalysisResult SemanticAnalysis::composite_pointer_type(SyntaxRef at,
         const struct Type x = type_table[a.type.unqualified()];
         const struct Type y = type_table[b.type.unqualified()];
         Type::Kind u = type_table[x.operand.unqualified()].kind;
+        bool combined = false;
         if (a.type.unqualified() == b.type.unqualified())
             composite = a.type;
         /* (a function type U too [impl.clang]: the example's pb == pl,
            [expr.eq]/4 Example 2; a function type has no cv) */
         else if (x.operand.unqualified() != y.operand.unqualified() ||
-                 u == Type::Kind::Array)
-            return not_supported_because(
-                at, "expr.type",
-                "member pointers to different or array member types");
-        else if (base_subobjects(x.entity, y.entity) || x.entity == y.entity)
+                 u == Type::Kind::Array) {
+            /* the cv-combined type, if they are similar; "otherwise, a
+               program that necessitates the determination of a composite
+               pointer type is ill-formed" */
+            Similarity similar = cv_combined_levels(a.type, b.type, composite);
+            if (similar == Similarity::No)
+                return ill_formed(at,
+                                  "a composite pointer type of pointers to "
+                                  "members that are not similar",
+                                  "expr.type");
+            if (similar == Similarity::Unknown)
+                return not_supported_because(
+                    at, "expr.type",
+                    "member pointers to different or array member types");
+            combined = true;
+        } else if (base_subobjects(x.entity, y.entity) || x.entity == y.entity)
             composite = a.type;
         else if (base_subobjects(y.entity, x.entity))
             composite = b.type;
+        else if (entity_table[x.entity].details().size &&
+                 entity_table[y.entity].details().size)
+            return ill_formed(at,
+                              "a composite pointer type of pointers to "
+                              "members of unrelated classes",
+                              "expr.type");
         else
             return not_supported_because(
                 at, "expr.type", "member pointers to unrelated classes");
-        if (a.type.unqualified() != b.type.unqualified()) {
+        if (a.type.unqualified() != b.type.unqualified() && !combined) {
             const struct Type c = type_table[composite.unqualified()];
             composite = QualifiedType::make(
                 type_table.pointer_to_member(
@@ -340,6 +445,14 @@ AnalysisResult SemanticAnalysis::composite_pointer_type(SyntaxRef at,
             QualifiedType base = x;
             if (base_step(cx, cy, ambiguous))
                 base = y;
+            else if (!base_step(cy, cx, ambiguous) && !ambiguous &&
+                     known_bases(cx) && known_bases(cy))
+                /* [expr.type]/3: no composite pointer type of pointers to
+                   unrelated classes (an incomplete one has no bases) */
+                return ill_formed(at,
+                                  "a composite pointer type of pointers to "
+                                  "unrelated classes",
+                                  "expr.type");
             else if (!base_step(cy, cx, ambiguous))
                 return not_supported_because(at, "expr.type",
                                              "pointers to unrelated classes in "
@@ -441,6 +554,16 @@ AnalysisResult SemanticAnalysis::comparison(SyntaxRef n,
     bool nullptrs = fundamental_of(left.type) == FundamentalType::StdNullptrT ||
                     fundamental_of(right.type) == FundamentalType::StdNullptrT;
     if (!pointers && !nullptrs) {
+        /* [expr.rel]/2: a relational operator's operands are of
+           arithmetic, enumeration or pointer type: a pointer to member
+           is none of them */
+        if (!equality && !class_operand(left) && !class_operand(right) &&
+            (is_member_pointer(left.type) || is_member_pointer(right.type)))
+            return ill_formed(n,
+                              "the operands of a relational operator shall "
+                              "be of arithmetic, enumeration, or pointer "
+                              "type",
+                              "expr.rel");
         /* (an operand of class type: no operator function was viable, and
            no conversion function makes a built-in one so) */
         if (!class_operand(left) && !class_operand(right) &&
@@ -1222,6 +1345,34 @@ SemanticAnalysis::conditional_class_operands(SyntaxRef n, ExpressionMeaning &e2,
     return AnalysisResult::WellFormed;
 }
 
+/* a glvalue m as a glvalue of the type target, which is
+   reference-compatible with its type ([dcl.init.ref]/4): the object
+   designated through its address converted ([conv.qual]) */
+AnalysisResult SemanticAnalysis::glvalue_as(SyntaxRef n, ExpressionMeaning &m,
+                                            QualifiedType target)
+{
+    TokenIndex t = n.first_token();
+    ExpressionMeaning address;
+    address.type = QualifiedType::make(type_table.pointer_to(m.type), cv_none);
+    address.category = ValueCategory::Prvalue;
+    address.evaluation = Constness::Unknown;
+    if (m.evaluation == Constness::NotConstant)
+        address.evaluation = Constness::NotConstant;
+    address.node =
+        expression_node(SemanticNode::Kind::Address, address, t, m.node);
+    VTRY(r, pointer_conversion(
+                n, QualifiedType::make(type_table.pointer_to(target), cv_none),
+                address, CastKind::Static));
+    ValueCategory category = m.category;
+    m = ExpressionMeaning();
+    m.type = target;
+    m.category = category;
+    m.evaluation = address.evaluation;
+    m.node =
+        expression_node(SemanticNode::Kind::Indirection, m, t, address.node);
+    return AnalysisResult::WellFormed;
+}
+
 /* [expr.cond]/2-7: the conditional expression of condition c (converted
    to bool) and operands e2 and e3, analysed */
 AnalysisResult SemanticAnalysis::conditional_operands(
@@ -1239,6 +1390,27 @@ AnalysisResult SemanticAnalysis::conditional_operands(
         require_complete(e2.type);
         require_complete(e3.type);
         VTRY_SET(r, conditional_class_operands(n, e2, e3));
+    }
+    /* [expr.cond]/4.1: glvalues of the same value category, pointers of
+       different types: one converts to "reference to" the other's type
+       if it binds directly, so when its type is reference-compatible
+       with the other's ([dcl.init.ref]/4, CWG2352: int ** to
+       const int *const *const); then both have that type */
+    if (e2.category != ValueCategory::Prvalue && e2.category == e3.category &&
+        is_pointer(e2.type) && is_pointer(e3.type) &&
+        e2.type.unqualified() != e3.type.unqualified() && !e2.bit_field_width &&
+        !e3.bit_field_width) {
+        bool into3 = reference_compatible(e3.type, e2.type);
+        bool into2 = reference_compatible(e2.type, e3.type);
+        if (into3 != into2) {
+            ExpressionMeaning *from = &e3;
+            QualifiedType target = e2.type;
+            if (into3) {
+                from = &e2;
+                target = e3.type;
+            }
+            VTRY_SET(r, glvalue_as(n, *from, target));
+        }
     }
     bool chosen_known = c.evaluation == Constness::Constant;
     ExpressionMeaning *chosen_operand = &e3;
@@ -1339,9 +1511,6 @@ AnalysisResult SemanticAnalysis::conditional_operands(
        "Lvalue-to-rvalue, array-to-pointer, and function-to-pointer standard
        conversions are performed on the second and third operands." */
     /* (an array operand becomes a prvalue pointer: no lvalue result) */
-    bool pointer_glvalues = e2.category != ValueCategory::Prvalue &&
-                            e3.category != ValueCategory::Prvalue &&
-                            is_pointer(e2.type) && is_pointer(e3.type);
     r = operand_value(n, e2);
     if (r != AnalysisResult::WellFormed)
         return r;
@@ -1382,18 +1551,6 @@ AnalysisResult SemanticAnalysis::conditional_operands(
                                          "a conditional of a pointer and an "
                                          "operand that is not pointer-like");
         }
-        /* [impl.clang] two lvalues of pointer types that differ in the
-           qualification of pointees below the first level give an lvalue
-           of the more qualified type (a speculative defect resolution,
-           clang's cwg2321): not analysed */
-        if (pointer_glvalues && is_pointer(e2.type) && is_pointer(e3.type) &&
-            e2.type.unqualified() != e3.type.unqualified() &&
-            is_pointer(type_table[e2.type.unqualified()].operand) &&
-            is_pointer(type_table[e3.type.unqualified()].operand))
-            return not_supported_because(
-                n, "expr.cond",
-                "a conditional of lvalues of multi-level pointers that differ "
-                "in qualification");
         VTRY_SET(r, composite_pointer_type(n, e2, e3));
     } else {
         if (fundamental_of(e2.type) == FundamentalType::None ||

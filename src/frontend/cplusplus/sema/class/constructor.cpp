@@ -45,10 +45,24 @@ bool SemanticAnalysis::declares_special_member(EntityIndex c,
     /* (the declarator-id and its parameters-and-qualifiers alone: no
        attributes, trailing-return-type or other wrapper) */
     DeclaratorParts parts(d);
-    if (!d.is_node() || parts.noptr != d.index() || d.size() != 2 ||
-        !parts.parameters())
-        return false;
-    SyntaxElement head = parts.unqualified();
+    SyntaxElement head;
+    /* [dcl.meaning]/6: (X)(int), (~X)(), its declarator-id parenthesized */
+    if (d.is(SyntaxKind::NoptrDeclarator) && d.size() == 4 &&
+        first_element(d.elements(0))
+            .is(PreprocessingOpOrPunc::LeftParenthesis) &&
+        first_element(d.elements(2))
+            .is(PreprocessingOpOrPunc::RightParenthesis) &&
+        first_element(d.elements(3)).is(SyntaxKind::ParametersAndQualifiers) &&
+        (first_element(d.elements(1)).is_identifier() ||
+         first_element(d.elements(1))
+             .is(SyntaxKind::UnqualifiedId, SyntaxKind::SimpleTemplateId))) {
+        head = first_element(d.elements(1));
+    } else {
+        if (!d.is_node() || parts.noptr != d.index() || d.size() != 2 ||
+            !parts.parameters())
+            return false;
+        head = parts.unqualified();
+    }
     if (head.is(SyntaxKind::UnqualifiedId)) {
         if (head.size() != 2 ||
             !first_element(head.elements()).is(PreprocessingOpOrPunc::Tilde))
@@ -295,6 +309,9 @@ AnalysisResult SemanticAnalysis::member_template_declaration(
         SyntaxRef only = sole_decl_specifier(inner);
         if (only && only.is(SyntaxKind::ElaboratedTypeSpecifier)) {
             ScopedValue saved(current_scope, c);
+            /* (a partial specialization only declared, as a defined one:
+               class_specialization_definition, [temp.class.spec]/5) */
+            ScopedValue not_defining(defining_class, {});
             return class_template_declaration(n, only);
         }
     }
@@ -1927,8 +1944,19 @@ AnalysisResult SemanticAnalysis::construct(
                             !arguments[0].type.cv().has(cv_volatile) &&
                             x.details().constructor_templates &&
                             !x.details().constructor_template;
+    /* [class.copy.ctor]/7, [dcl.init.ref]/5: the implicit X(const X&)
+       binds no volatile glvalue of the class, so for one it is no candidate
+       and a user-declared constructor taking a volatile reference is chosen
+       by overload resolution below (cwg535: B(volatile A &) for a volatile
+       B); an aggregate's other initializations ([dcl.init]/17.6.2.2:
+       its elements from a parenthesized list) are not followed here */
+    bool volatile_source = arguments.size() == 1 && !is_aggregate(c) &&
+                           arguments[0].category != ValueCategory::Prvalue &&
+                           arguments[0].type.cv().has(cv_volatile) &&
+                           !x.defaulted_move_constructor;
     if (!arguments.empty() && x.implicit_copy_deleted && !moved && !listed &&
-        !template_may_win && !x.defaulted_move_constructor &&
+        !template_may_win && !volatile_source &&
+        !x.defaulted_move_constructor &&
         copy_argument_candidate(c, arguments)) {
         /* (X(const X&) is the candidate for an argument that is not volatile,
            which it does not bind, unless a constructor template binds a
@@ -2124,9 +2152,17 @@ AnalysisResult SemanticAnalysis::construct(
     Optional<bool &> no_viable_out;
     if (try_paren_aggregate)
         no_viable_out = no_viable;
-    VTRY(resolved, best_viable_function(at, candidates, none_value, arguments,
-                                        best, no_viable_out, !copy,
-                                        written_arguments, list_class));
+    /* ([over.best.ics]/4 keeps user-defined conversions from the
+       parameter of a candidate by [over.match.copy] only: copied from the
+       class itself or a derived one, the constructors are
+       [over.match.ctor]'s, X(XRef) by an operator XRef() of the source,
+       auto_ptr's auto_ptr_ref) */
+    bool same_class_copy =
+        copy && arguments.size() == 1 && same_or_derived_class(arguments[0], c);
+    VTRY(resolved,
+         best_viable_function(at, candidates, none_value, arguments, best,
+                              no_viable_out, !copy || same_class_copy,
+                              written_arguments, list_class));
     if (no_viable)
         return parenthesized_aggregate_initialization(at, type, arguments,
                                                       result);
@@ -2640,6 +2676,24 @@ AnalysisResult SemanticAnalysis::ctor_initializer(
                         id,
                         "a mem-initializer-id shall name a direct or virtual "
                         "base of the constructor's class",
+                        "class.base.init");
+                /* [class.base.init]/2: a non-static data member of a
+                   base class is neither one of the constructor's class
+                   nor a base */
+                if (!e && !qualified_class && found_name &&
+                    !templated_class(c) &&
+                    entity_table[found_name].kind == Entity::Kind::Variable &&
+                    entity_table[found_name].nonstatic_member &&
+                    entity_table[found_name].enclosing != c &&
+                    is_class_entity(entity_table[found_name].enclosing) &&
+                    !entity_table[entity_table[found_name].enclosing]
+                         .details()
+                         .anonymous_object)
+                    return ill_formed_at_token(
+                        id,
+                        "a mem-initializer-id shall name a non-static data "
+                        "member of the constructor's class, not one of its "
+                        "base",
                         "class.base.init");
                 if (!e && (qualified_class || found_name))
                     /* a name of an enclosing scope */
@@ -3409,8 +3463,14 @@ SemanticIndex SemanticAnalysis::array_loop_statement(TokenIndex at,
 
 /* the classes of the subobjects of class c (its bases' and its members',
    arrays' elements), in the order of their construction */
+/* (with_empty_arrays false leaves out a member array with no element,
+   T a[0] ([ext:gnu_zero_length_array]): nothing of it is constructed or
+   destroyed, so a constructor or destructor invokes none of its
+   functions; whether a special member is deleted still counts it, as
+   clang does [impl.clang]) */
 void SemanticAnalysis::subobject_classes(EntityIndex c,
-                                         OwnedArray<EntityIndex> &out) const
+                                         OwnedArray<EntityIndex> &out,
+                                         bool with_empty_arrays) const
 {
     const Entity &x = entity_table[c];
     for (uint32_t i = 0; i < x.details().virtual_base_count; i++)
@@ -3428,8 +3488,15 @@ void SemanticAnalysis::subobject_classes(EntityIndex c,
         if (m.base_subobject)
             continue;
         QualifiedType t = m.type;
-        while (type_table[t.unqualified()].kind == Type::Kind::Array)
-            t = type_table[t.unqualified()].operand;
+        bool empty = false;
+        while (type_table[t.unqualified()].kind == Type::Kind::Array) {
+            const struct Type &dim = type_table[t.unqualified()];
+            if (dim.bound_known && dim.bound == 0)
+                empty = true;
+            t = dim.operand;
+        }
+        if (empty && !with_empty_arrays)
+            continue;
         if (type_table[t.unqualified()].kind == Type::Kind::ClassType)
             out.append(type_table[t.unqualified()].entity);
     }
@@ -3615,18 +3682,14 @@ AnalysisResult SemanticAnalysis::implicit_special_members(EntityIndex c,
                               "a flexible array member of a type with "
                               "non-trivial destruction",
                               "ext:gnu_zero_length_array");
-        /* (whose subobject checks would still see the element's
-           destructor: not yet) */
-        if (r.kind == Type::Kind::ClassType && destroys(r.entity) &&
-            (destructor_deleted(r.entity) ||
-             subobject_destructor_inaccessible(c, r.entity)))
-            return not_supported_because(
-                n, "class.ctor",
-                "a zero-length array member of a class whose destructor is "
-                "deleted or inaccessible");
     }
     OwnedArray<EntityIndex> classes;
     subobject_classes(c, classes);
+    /* (C++03's implicit default and copy constructors construct no
+       element of a zero-length array: their definitions call nothing of
+       a class met only there) */
+    OwnedArray<EntityIndex> constructed;
+    subobject_classes(c, constructed, false);
     /* [class.copy.assign]/12 before C++11: the implicit copy assignment
        operator is defined where it is used and calls each subobject's;
        one it cannot call is an error then, reported at the class
@@ -3708,6 +3771,13 @@ AnalysisResult SemanticAnalysis::implicit_special_members(EntityIndex c,
     bool moved_by_bytes = false, not_by_bytes = false;
     for (EntityIndex k : classes) {
         const Entity sub = entity_table[k];
+        /* (C++03: a class met only as a zero-length array's element) */
+        bool constructed_k = false;
+        for (EntityIndex e : constructed)
+            if (e == k)
+                constructed_k = true;
+        if (cxx03 && !constructed_k)
+            continue;
         /* X() = default beside other constructors may be no entity
            (trivial_defaulted_default_constructor) */
         /* ([class.default.ctor]/1: a constructor template is a
@@ -5181,7 +5251,7 @@ SemanticAnalysis::special_member_body(FunctionDefinition definition,
            type is potentially invoked ([class.dtor])": one that is deleted
            makes the definition ill-formed ([dcl.fct.def.delete]/2) */
         OwnedArray<EntityIndex> subobjects;
-        subobject_classes(g.enclosing, subobjects);
+        subobject_classes(g.enclosing, subobjects, false);
         for (EntityIndex sub : subobjects)
             if (entity_table[sub].kind == Entity::Kind::ClassType &&
                 (destructor_deleted(sub) ||

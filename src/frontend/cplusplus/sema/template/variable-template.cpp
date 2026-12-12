@@ -229,6 +229,25 @@ SemanticAnalysis::variable_template_definition(SyntaxRef n,
             entity_table[record.entity].defined = true;
             return AnalysisResult::WellFormed;
         }
+        /* [temp.pre]/2, [basic.def]/2: a redeclaration that is no
+           definition (extern), of the same template-parameters and type
+           as written: the template's defaults merge */
+        if (vt && !permuted && !has_init && !has_definition &&
+            entity_table[prior].enclosing == outer &&
+            !entity_table.bound_by_using(outer, name) &&
+            function_templates[vt].parameter_count == parameters.size() &&
+            same_template_parameters(first,
+                                     function_templates[vt].first_parameter,
+                                     function_templates[vt].parameter_count) &&
+            function_templates[vt].declarator &&
+            declared_type_text_matches(function_templates[vt].declarator,
+                                       declaration)) {
+            FunctionTemplate &record = function_templates[vt];
+            VTRY(merged,
+                 merge_template_defaults(n, record.first_parameter, first,
+                                         record.parameter_count, false));
+            return AnalysisResult::WellFormed;
+        }
         /* [basic.scope.declarative]/4: a
            variable template beside a variable, function, type or
            namespace of its name declared in the scope itself

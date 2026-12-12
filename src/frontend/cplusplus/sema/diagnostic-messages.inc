@@ -19,6 +19,11 @@ DIAGNOSTIC(SemaDuplicateSpecifier, "sema_duplicate_specifier", ExtensionWarning,
    namespace: clang's -Wextra-qualification, on by default */
 DIAGNOSTIC(SemaExtraQualification, "sema_extra_qualification", Warning, Warning, "extra-qualification",
            "extra qualification on member '%0'")
+/* [impl.clang] typename C::template C<T>: the injected-class-name after
+   C:: names C's constructor ([class.qual]/2), which clang takes as the
+   class after typename, -Winjected-class-name */
+DIAGNOSTIC(SemaInjectedClassNameAfterTypename, "sema_injected_class_name_after_typename", ExtensionWarning, Warning, "injected-class-name",
+           "ISO C++ specifies that qualified reference to '%0' is a constructor name rather than a template name in this context, despite preceding 'template' keyword ([class.qual]/2)")
 DIAGNOSTIC(SemaDynamicExceptionSpecification, "sema_dynamic_exception_specification", ExtensionWarning, Error, "dynamic-exception-spec",
            "ISO C++17 does not allow dynamic exception specifications ([except.spec])")
 /* [impl.clang] the address of a class prvalue: an error clang makes a
@@ -31,6 +36,11 @@ DIAGNOSTIC(SemaDeprecatedAccessDeclaration, "sema_deprecated_access_declaration"
            "access declarations are deprecated; use using declarations instead ([diff.cpp03])")
 DIAGNOSTIC(SemaConstexprFunctionTryBlock, "sema_constexpr_function_try_block", ExtensionWarning, Warning, "c++20-extensions",
            "before C++20 the function-body of a constexpr function shall not be a function-try-block ([dcl.constexpr]/3)")
+/* [temp.res]/5 of C++20 (P0634): a qualified name in the decl-specifier-seq
+   of a member's out-of-class definition names a type without typename;
+   before C++20 clang's -Wc++20-extensions */
+DIAGNOSTIC(SemaMissingTypename, "sema_missing_typename", ExtensionWarning, Warning, "c++20-extensions",
+           "missing 'typename' prior to a dependent type name is a C++20 extension ([temp.res]/5)")
 DIAGNOSTIC(SemaRemovedRegister, "sema_removed_register", ExtensionWarning, Error, "register",
            "ISO C++17 does not allow the '%0' storage class specifier ([dcl.stc])")
 DIAGNOSTIC(SemaDeprecatedRegister, "sema_deprecated_register", ExtensionWarning, Warning, "deprecated-register",

@@ -815,6 +815,7 @@ AnalysisResult SemanticAnalysis::class_definition_body(SyntaxRef n,
     if (!specialization && !head_qualifier && !unnamed && outer &&
         key != StandardKeyword::Union &&
         (entity_table[outer].instantiation ||
+         (deferred_member_defining && outer == deferred_member_defining) ||
          specializes_with_member_class(n, outer))) {
         uint32_t member_name = tokens.identifier(head_name);
         EntityIndex member = entity_table.find(outer, member_name);
@@ -1141,6 +1142,8 @@ AnalysisResult SemanticAnalysis::class_definition_body(SyntaxRef n,
         ScopedValue members_end(defining_members_end, spec.end_token());
         ScopedValue in_bodies(defining_bodies, bodies);
         ScopedValue bodies_class(defining_bodies_class, c);
+        size_t ill_formed_members_before =
+            ill_formed_instantiated_members.size();
         for (auto member : spec.elements()) {
             if (member.is_token()) {
                 switch (member.keyword()) {
@@ -1195,15 +1198,38 @@ AnalysisResult SemanticAnalysis::class_definition_body(SyntaxRef n,
             }
             EntityIndex before_member = EntityIndex{entity_table.size()};
             size_t errors_before = diagnostics.error_count;
+            size_t refusals_before = unsupported.size();
             AnalysisResult declared =
                 member_declaration(c, declaration, access, bodies);
+            /* [temp.inst]/1: a member refused only for a name an earlier
+               ill-formed member of the specialization would have declared
+               (typename foo::bar after typedef typename T::foo foo failed)
+               is a follow-on: the instantiation is ill-formed already */
+            bool follow_on = declared == AnalysisResult::Unsupported &&
+                             specialization &&
+                             unsupported.size() > refusals_before;
+            for (size_t k = refusals_before;
+                 follow_on && k < unsupported.size(); k++)
+                follow_on = unsupported[k].follows_ill_formed_member;
+            if (follow_on)
+                declared = AnalysisResult::IllFormed;
             if (diagnostics.error_count != errors_before)
                 entity_table[c].member_ill_formed = true;
             /* [temp.inst]/3: a specialization's member class is declared, not
            defined, until its definition is needed: a nested class whose
            definition is ill-formed does not make the specialization so */
+            /* (an anonymous union or struct, a class-specifier and no
+               declarator, is defined with the specialization: never
+               deferred) */
+            bool anonymous_member = false;
+            if (SyntaxRef only = sole_decl_specifier(declaration))
+                anonymous_member =
+                    only.is(SyntaxKind::ClassSpecifier) &&
+                    declaration.size() == 2 &&
+                    DeclarationTail(declaration, 0)
+                        .second.is(PreprocessingOpOrPunc::Semicolon);
             if (declared == AnalysisResult::IllFormed &&
-                entity_table[c].instantiation)
+                entity_table[c].instantiation && !anonymous_member)
                 for (EntityIndex e = before_member;
                      e.index() < entity_table.size(); e++)
                     if (entity_table[e].enclosing == c &&
@@ -1214,6 +1240,13 @@ AnalysisResult SemanticAnalysis::class_definition_body(SyntaxRef n,
                             "class template specialization");
             if (declared == AnalysisResult::IllFormed)
                 entity_table[c].member_ill_formed = true;
+            if (declared == AnalysisResult::IllFormed && specialization &&
+                diagnostics.error_count != errors_before)
+                ill_formed_instantiated_members.append(
+                    UnparsedRange{.first = declaration.first_token(),
+                                  .end = declaration.end_token(),
+                                  .scope = c,
+                                  .erroneous = true});
             /* [impl.clang] a member-declaration in error is an invalid
                member of a class clang goes on with: the class is
                completed and its uses analysed, its definition judged
@@ -1226,6 +1259,7 @@ AnalysisResult SemanticAnalysis::class_definition_body(SyntaxRef n,
             }
             result = worse(result, declared);
         }
+        ill_formed_instantiated_members.resize(ill_formed_members_before);
     }
 
     /* [class.mem]/7: complete at the closing }, where its bases and
@@ -1609,6 +1643,8 @@ AnalysisResult SemanticAnalysis::class_definition_body(SyntaxRef n,
     current_scope = enclosing_scope;
     class_kept_ill_formed =
         bodies_only_ill_formed && result == AnalysisResult::IllFormed;
+    if (class_kept_ill_formed)
+        classes_kept_ill_formed.append(c);
     if (result != AnalysisResult::WellFormed && !class_kept_ill_formed) {
         entity_table[c].kind = Entity::Kind::None;
         note_held(c);
@@ -1751,8 +1787,17 @@ SemanticAnalysis::elaborated_type_specifier_resolve(ElaboratedTypeSpecifier n,
            that have been declared.  If the name lookup does not find a
            previously declared type-name, the elaborated-type-specifier is
            ill-formed." */
-        VTRY_VALUE(q, nested_name_specifier(parts.qualifier));
+        VTRY_VALUE(q, nested_name_specifier(parts.qualifier, true));
         TokenIndex t = parts.identifier.token();
+        /* [temp.dep.type]/9: of a dependent class (struct X<T>::Y), a
+           member of an unknown specialization, looked up when the
+           template is instantiated */
+        if (q.dependent) {
+            /* (by its class-key: struct T::X is not typename T::X, nor
+               union T::X, [temp.over.link]) */
+            type = dependent_written_type(n);
+            return AnalysisResult::WellFormed;
+        }
         LookupResult found = lookup_qualified(q.entity, tokens.identifier(t),
                                               LookupFilter::Types);
         if (found.ambiguous)
@@ -1828,7 +1873,12 @@ SemanticAnalysis::elaborated_type_specifier_resolve(ElaboratedTypeSpecifier n,
         EntityIndex scope = 0;
         bool qualified = false;
         if (parts.qualifier) {
-            VTRY_VALUE(q, nested_name_specifier(parts.qualifier));
+            VTRY_VALUE(q, nested_name_specifier(parts.qualifier, true));
+            /* [temp.dep.type]/9: struct X<T>::Y<U>, as the identifier's */
+            if (q.dependent) {
+                type = dependent_written_type(n);
+                return AnalysisResult::WellFormed;
+            }
             scope = q.entity;
             qualified = true;
         }
@@ -1839,7 +1889,12 @@ SemanticAnalysis::elaborated_type_specifier_resolve(ElaboratedTypeSpecifier n,
                 n, "dcl.type.elab",
                 "an elaborated-type-specifier of an unhandled form");
         TypeIndex t = 0;
-        VTRY(r, template_type(parts.template_id, scope, qualified, t));
+        AnalysisResult r = with_value(
+            injected_template_id, InjectedTemplateId::Elaborated, [&] {
+                return template_type(parts.template_id, scope, qualified, t);
+            });
+        if (r != AnalysisResult::WellFormed)
+            return r;
         if (type_table[t].kind == Type::Kind::Dependent)
             return not_supported_because(
                 n, "dcl.type.elab",
@@ -1954,6 +2009,14 @@ SemanticAnalysis::elaborated_type_specifier_resolve(ElaboratedTypeSpecifier n,
             return ill_formed(n,
                               "a class declaration conflicts with the "
                               "target of a using-declaration in its scope",
+                              "basic.scope.declarative");
+        /* [basic.scope.declarative]/4: a class and a namespace of the
+           same name in one scope (namespace A {} class A;) */
+        if (e3 && is_namespace(e3) &&
+            !entity_table.bound_by_using(target, name))
+            return ill_formed(n,
+                              "a class declared with the name of a namespace "
+                              "in the same scope",
                               "basic.scope.declarative");
         if (e3 && (entity_table[e3].kind == Entity::Kind::None ||
                    entity_table.bound_by_using(target, name)))
@@ -3619,6 +3682,16 @@ AnalysisResult SemanticAnalysis::member_declarator(
                                      "an asm label on a member");
     if (!m.abi_tag)
         m.abi_tag = s.abi_tag;
+    /* [class.mem]/1 (n4861 [dcl.type]/2): only a constructor, destructor
+       or conversion function omits the decl-specifier-seq's type: a member
+       named by a plain identifier that is no constructor (static member();)
+       has none (clang: "a type specifier is required") */
+    if (!s.has_type && DeclaratorParts(d).unqualified() &&
+        DeclaratorParts(d).unqualified().is_identifier())
+        return ill_formed(declaration,
+                          "a decl-specifier-seq, omitted only by a "
+                          "constructor, destructor or conversion function",
+                          "class.mem");
     if (!s.has_type)
         return not_supported_because(
             declaration, "dcl.type",
@@ -3763,8 +3836,11 @@ AnalysisResult SemanticAnalysis::member_declarator(
        a static one has no line rows; it changes no code either way) */
     GnuFlags function_flags = (gnu_inline_flags | gnu_function_symbol_flags)
                                   .without(GnuFlag::Nodebug);
+    /* ([impl.clang] visibility on a non-static data member is ignored,
+       without a warning: it has no symbol) */
     if (m.gnu_flags.any(unhandled) ||
-        (!is_function && !is_static && m.gnu_flags.any(function_flags)) ||
+        (!is_function && !is_static &&
+         m.gnu_flags.any(function_flags.without(gnu_visibility_flags))) ||
         (!is_function && is_static &&
          m.gnu_flags.any(function_flags.without(static_member_symbol_flags))))
         return not_supported_because(declaration, "ext.gnu",
@@ -4011,10 +4087,12 @@ AnalysisResult SemanticAnalysis::member_declarator(
                 entity_table[e].immediate = false;
         }
         entity_table[e].defined = definition;
-        /* [ext:gnu_attributes] its symbol's */
+        /* [ext:gnu_attributes] its symbol's; and unavailable, which a
+           use answers */
         entity_table[e].gnu_flags |=
-            m.gnu_flags & (gnu_function_symbol_flags | gnu_inline_flags |
-                           GnuFlag::EnableIf | GnuFlag::Used);
+            m.gnu_flags &
+            (gnu_function_symbol_flags | gnu_inline_flags | GnuFlag::EnableIf |
+             GnuFlag::Used | GnuFlag::Unavailable);
         entity_table[e].abi_tag = m.abi_tag;
         if (m.section) {
             entity_table[e].gnu_flags |= GnuFlag::Section;
@@ -4210,6 +4288,19 @@ AnalysisResult SemanticAnalysis::member_declarator(
         if (record.kind == Type::Kind::ClassType &&
             entity_table[record.entity].kind != Entity::Kind::ClassType) {
             uint32_t inst = entity_table[record.entity].instantiation.number();
+            /* [temp.inst]/1: a member of a specialization whose implicit
+               instantiation is ill-formed: a follow-on of the error
+               reported there (clang drops the specialization's bad
+               members and keeps the class, which is not modelled) */
+            if (inst && instantiations[InstantiationRef::from_number(inst)]
+                            .class_ill_formed) {
+                auto refused = not_supported_because(
+                    declaration, "temp.inst",
+                    "a data member of a class specialization whose "
+                    "instantiation is ill-formed");
+                unsupported[unsupported.size() - 1].follows_error = true;
+                return refused;
+            }
             if (inst && instantiations[InstantiationRef::from_number(inst)]
                             .has_failure) {
                 unsupported.append(
@@ -4734,12 +4825,32 @@ AnalysisResult SemanticAnalysis::member_redeclaration(
         return ill_formed(declaration,
                           "a typedef declarator cannot be qualified",
                           "dcl.meaning");
+    EntityIndex e = entity_table.find(qualifier, tokens.identifier(id));
+    /* [dcl.meaning]/1: a name the class does not declare at all (nor a
+       declaration not parsed may) is no previously declared member */
+    if (!e && entity_table[qualifier].defined &&
+        !unparsed_may_declare_in(tokens.identifier(id), qualifier))
+        return ill_formed_at_token(id,
+                                   "when the declarator-id is qualified, the "
+                                   "declaration shall refer to a previously "
+                                   "declared member of the class",
+                                   "dcl.meaning");
+    /* [class.mfct]/2: "Except for member function definitions that
+       appear outside of a class definition, and except for explicit
+       specializations ... a member function shall not be redeclared" */
+    if (!definition && !s.extern_ && !specialization_declarator &&
+        !specialized_member && e &&
+        entity_table[e].kind == Entity::Kind::Function &&
+        !entity_table[qualifier].instantiation)
+        return ill_formed(declaration,
+                          "an out-of-class declaration of a member function "
+                          "must be a definition",
+                          "class.mfct");
     if (!definition || s.extern_)
         return not_supported_because(
             declaration, "class.mfct",
             "an out-of-class member function that is no definition or is "
             "extern");
-    EntityIndex e = entity_table.find(qualifier, tokens.identifier(id));
     if (e && entity_table[e].kind == Entity::Kind::None)
         return not_supported_because(declaration, "over",
                                      "an out-of-class definition of a name "
@@ -4798,6 +4909,11 @@ AnalysisResult SemanticAnalysis::member_redeclaration(
     }
     if (o)
         e = o;
+    /* (a member a declaration not parsed may declare is not judged) */
+    if (!e && unparsed_may_declare_in(tokens.identifier(id), qualifier))
+        return not_supported_because(declaration, "dcl.meaning",
+                                     "an out-of-class definition of a name a "
+                                     "declaration not parsed may declare");
     if (!e || entity_table[e].kind != Entity::Kind::Function ||
         !(entity_table[e].type == type) ||
         !entity_table[e].has_qualifiers(function_cv, function_ref))
@@ -4976,8 +5092,13 @@ AnalysisResult SemanticAnalysis::static_member_initializer(SyntaxRef declarator,
                           "a static const volatile data member shall be "
                           "initialized out of line",
                           "class.static.data");
+    /* (C++98's const volatile integral member: its initializer is a
+       constant expression, the member none, [expr.const]/2's read of a
+       volatile glvalue) */
+    bool volatile_constant = cv.has(cv_volatile) && integral_or_enumeration &&
+                             !s.constexpr_ && !s.inline_;
     if (!constexpr_reference &&
-        (!cv.has(cv_const) || cv.has(cv_volatile) ||
+        (!cv.has(cv_const) || (cv.has(cv_volatile) && !volatile_constant) ||
          (!integral_or_enumeration && !constexpr_floating && !constexpr_class &&
           !constexpr_null)))
         return not_supported_because(
@@ -5070,6 +5191,8 @@ AnalysisResult SemanticAnalysis::static_member_initializer(SyntaxRef declarator,
     Entity &x = entity_table[e];
     if (!wide) {
         x.usable = Constness::Constant;
+        if (volatile_constant)
+            x.usable = Constness::NotConstant;
         x.value = value.value;
     }
     x.definition = value.node;

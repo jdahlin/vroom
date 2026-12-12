@@ -113,6 +113,14 @@ void SemanticAnalysis::name_lookup_detail(TokenIndex t,
         if (tokens[t].kind == TokenKind::Identifier &&
             unparsed_declarers_in_error(tokens.identifier(t)))
             unsupported[unsupported.size() - 1].follows_error = true;
+        /* (or an ill-formed member of the specialization being
+           instantiated may) */
+        if (tokens[t].kind == TokenKind::Identifier &&
+            ill_formed_member_may_declare(tokens.identifier(t))) {
+            unsupported[unsupported.size() - 1].follows_error = true;
+            unsupported[unsupported.size() - 1].follows_ill_formed_member =
+                true;
+        }
     }
 }
 
@@ -174,6 +182,65 @@ bool SemanticAnalysis::unparsed_may_declare(uint32_t name) const
                            return range_may_declare(tokens, syntax_parser,
                                                     u.first, u.end, name);
                        });
+}
+
+/* whether an unparsed declaration at scope may declare a name of
+   namespace target: it is in target or encloses it (a namespace definition
+   in it), or encloses a namespace a using-directive nominates, or it is in
+   no namespace */
+bool SemanticAnalysis::unparsed_scope_reaches(EntityIndex scope,
+                                              EntityIndex target) const
+{
+    if (!is_namespace(scope) || namespace_encloses(scope, target))
+        return true;
+    return std::any_of(using_directives.begin(), using_directives.end(),
+                       [&](const UsingDirectiveRecord &u) {
+                           return namespace_encloses(scope, u.nominated);
+                       });
+}
+
+bool SemanticAnalysis::unparsed_may_declare_visible(
+    uint32_t name, const OwnedArray<EntityIndex> &spaces) const
+{
+    EntityIndex here = enclosing_namespace(current_scope);
+    auto visible = [&](EntityIndex scope) {
+        return unparsed_scope_reaches(scope, here) ||
+               std::any_of(spaces.begin(), spaces.end(), [&](EntityIndex s) {
+                   return namespace_encloses(scope, s);
+               });
+    };
+    return std::any_of(
+        unparsed_declarations.begin(), unparsed_declarations.end(),
+        [&](const UnparsedRange &u) {
+            return visible(u.scope) && range_may_declare(tokens, syntax_parser,
+                                                         u.first, u.end, name);
+        });
+}
+
+bool SemanticAnalysis::unparsed_may_declare_in(uint32_t name,
+                                               EntityIndex nominated) const
+{
+    /* (a class's members are declared in it, or by a declaration in its
+       namespace that defines it) */
+    EntityIndex target = nominated;
+    if (!is_namespace(target))
+        target = enclosing_namespace(target);
+    return std::any_of(unparsed_declarations.begin(),
+                       unparsed_declarations.end(),
+                       [&](const UnparsedRange &u) {
+                           return unparsed_scope_reaches(u.scope, target) &&
+                                  range_may_declare(tokens, syntax_parser,
+                                                    u.first, u.end, name);
+                       });
+}
+
+bool SemanticAnalysis::ill_formed_member_may_declare(uint32_t name) const
+{
+    bool may = false;
+    for (const UnparsedRange &u : ill_formed_instantiated_members)
+        may = may ||
+              range_may_declare(tokens, syntax_parser, u.first, u.end, name);
+    return may;
 }
 
 bool SemanticAnalysis::unparsed_declarers_in_error(uint32_t name) const
@@ -613,6 +680,7 @@ AnalysisResult SemanticAnalysis::declaration(SyntaxRef n)
         declaration_not_parsed_seen = true;
         unparsed_declarations.append({.first = n.first_token(),
                                       .end = n.end_token(),
+                                      .scope = current_scope,
                                       .erroneous = only_erroneous(n)});
     } else
         d.result = declaration_by_kind(n);

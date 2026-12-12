@@ -641,8 +641,12 @@ AnalysisResult SemanticAnalysis::dynamic_class_record(EntityIndex c,
     /* [class.dtor]/6: an implicitly declared destructor is deleted when a
        subobject's destructor is deleted or inaccessible; its virtual table
        slots point at __cxa_deleted_virtual ([abi:pure-virtual]) */
+    /* (C++03 has no deleted functions: the implicit destructor's
+       definition destroys no element of a zero-length array) */
     OwnedArray<EntityIndex> classes;
-    subobject_classes(c, classes);
+    subobject_classes(
+        c, classes,
+        tokens.files.behavior.has(LanguageFeature::RvalueReferences));
     for (EntityIndex k : classes) {
         EntityIndex kd = entity_table[k].details().destructor;
         if (!(subobject_destructor_inaccessible(c, k) ||

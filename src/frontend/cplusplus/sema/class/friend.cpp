@@ -518,7 +518,7 @@ AnalysisResult SemanticAnalysis::friend_elaborated_class(EntityIndex c,
                               "dcl.type.elab");
         /* a name brought by a using-declaration or directive, an entity
            that is no class */
-        if (!outside || local || tokens.files.behavior.microsoft_extensions)
+        if (!outside || local || tokens.files.behavior.microsoft_compatibility)
             return not_supported_because(
                 n, "class.friend",
                 "a friend class name bound to something other than a class it "
@@ -526,10 +526,10 @@ AnalysisResult SemanticAnalysis::friend_elaborated_class(EntityIndex c,
     }
     /* [ext.microsoft] an unqualified friend class's name is looked up
        outside the innermost enclosing namespace */
-    if (tokens.files.behavior.microsoft_extensions)
+    if (tokens.files.behavior.microsoft_compatibility)
         return not_supported_because(n, "class.friend",
                                      "a friend class with no prior declaration "
-                                     "in scope under Microsoft extensions");
+                                     "in scope under Microsoft compatibility");
     /* no prior declaration in the scope: the class of that name the scope
        declares later ([namespace.memdef]/3, /11: lookup does not find it
        until then) */
@@ -785,7 +785,7 @@ AnalysisResult SemanticAnalysis::friend_function(EntityIndex c, SyntaxRef n,
        operator_function_declaration's), not an allocation function */
     if (!m.has_id || m.qualifier || m.qualified_namespace ||
         m.literal_operator || m.destructor || m.aligned || m.gnu_flags ||
-        function_qualified() || c_language ||
+        function_qualified() ||
         type_table[type.unqualified()].kind != Type::Kind::Function)
         return not_supported_because(
             n, "class.friend",
@@ -948,7 +948,7 @@ AnalysisResult SemanticAnalysis::friend_function(EntityIndex c, SyntaxRef n,
            [over.load]/2, [dcl.link]: a return type or language linkage of
            its own is not analysed */
         if (!(entity_table[befriended].type == type) ||
-            entity_table[befriended].c_language_linkage)
+            entity_table[befriended].c_language_linkage || c_language)
             return not_supported_because(
                 n, "class.friend",
                 "a friend redeclaration with another type, or of an extern "
@@ -960,12 +960,22 @@ AnalysisResult SemanticAnalysis::friend_function(EntityIndex c, SyntaxRef n,
                           !within_unnamed_namespace(space);
         /* (one defined here is defined whatever its type's linkage) */
         bool local_definition = no_linkage && defines;
-        if ((no_linkage && !local_definition) ||
-            tokens.files.behavior.microsoft_extensions)
+        /* ([ext.microsoft] clang's MS compatibility makes the same first
+           declaration of a name no enclosing scope declares) */
+        bool microsoft_unjudged = false;
+        if (tokens.files.behavior.microsoft_compatibility) {
+            for (EntityIndex outer = entity_table[space].enclosing; outer;
+                 outer = entity_table[outer].enclosing)
+                if (entity_table.find(outer, name))
+                    microsoft_unjudged = true;
+            if (entity_table.find(EntityIndex{}, name) && space)
+                microsoft_unjudged = true;
+        }
+        if ((no_linkage && !local_definition) || microsoft_unjudged)
             return not_supported_because(
                 n, "class.friend",
                 "a first declaration by friend with a type without linkage or "
-                "under Microsoft extensions");
+                "under Microsoft compatibility");
         /* /4: first declared here, it has the linkage of its namespace */
         befriended = entity_table.make(Entity::Kind::Function, name, space);
         Entity &made = entity_table[befriended];
@@ -973,6 +983,9 @@ AnalysisResult SemanticAnalysis::friend_function(EntityIndex c, SyntaxRef n,
         entity_table.set(made, &EntityDetails::implemented, m.implemented);
         made.operator_function = m.operator_function;
         made.linkage_of_name = Entity::Linkage::External;
+        /* [dcl.link]/4: in a linkage-specification (its class's), the
+           function has its language linkage: C's */
+        made.c_language_linkage = c_language;
         /* [basic.link]/4: within an unnamed namespace, internal */
         if (within_unnamed_namespace(space))
             made.linkage_of_name = Entity::Linkage::Internal;

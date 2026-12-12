@@ -64,6 +64,7 @@ compile_behavior(const CplusplusCompileOptions *o, const cc::Options *co)
         b.long_double_fraction_bits = 52;
         b.array_cookie_has_element_size = true;
         b.packs_non_pod_fields = true;
+        b.blocks = true;
     } else if (co->target == pp::PpLinuxX8664) {
         b.wchar_t_is_signed = true;
         b.long_double_fraction_bits = 63;
@@ -561,6 +562,8 @@ static bool compile_arguments(const CplusplusCompileOptions *o,
         else if (!strcmp(a, "-fms-compatibility"))
             behavior.microsoft_extensions = behavior.microsoft_compatibility =
                 true;
+        else if (!strcmp(a, "-fblocks") || !strcmp(a, "-fno-blocks"))
+            behavior.blocks = a[2] == 'b';
         else if (!strcmp(a, "-fchar8_t") || !strcmp(a, "-fno-char8_t"))
             behavior.char8_t_keyword = a[2] == 'c';
         else if (!strcmp(a, "-trigraphs") || !strcmp(a, "-ftrigraphs") ||

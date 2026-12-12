@@ -101,7 +101,7 @@ AnalysisResult SemanticAnalysis::decl_specifier_seq(SyntaxRef seq, Specified &s,
              mutable_ = 0, inline_ = 0, constexpr_ = 0, virtual_ = 0,
              friend_ = 0, explicit_ = 0, consteval_ = 0, c11_thread_local = 0,
              atomic_qualifier = 0, constinit_ = 0, thread_local_ = 0,
-             register_ = 0;
+             register_ = 0, restrict_ = 0;
     TokenIndex register_at = 0;
     /* C++03's auto beside a type: a storage class */
     bool auto_class = false;
@@ -156,9 +156,15 @@ AnalysisResult SemanticAnalysis::decl_specifier_seq(SyntaxRef seq, Specified &s,
         if (!defines_class && c.is(SyntaxKind::GnuAttributeSpecifier))
             continue;
         /* [ext:gnu_attributes] aligned after the class-specifier's closing
-           brace: GCC raises the class's alignment (clang's layout too);
-           [ext:microsoft_declspec] clang gives a __declspec there to the
-           declarators, not analysed */
+           brace: GCC raises the class's alignment (clang's layout too) */
+        /* [ext:microsoft_declspec] clang gives a __declspec after the
+           class-specifier's closing brace to the declarators, as one
+           before it (with none it is ignored) */
+        if (c.is(SyntaxKind::GnuAttributeSpecifier) &&
+            syntax_parser.extension_keyword_of(tokens[c.first_token()]) ==
+                ExtensionKeyword::Declspec &&
+            class_specifier_before(seq, i))
+            continue;
         if (c.is(SyntaxKind::GnuAttributeSpecifier) &&
             syntax_parser.extension_keyword_of(tokens[c.first_token()]) !=
                 ExtensionKeyword::Declspec &&
@@ -381,8 +387,10 @@ AnalysisResult SemanticAnalysis::decl_specifier_seq(SyntaxRef seq, Specified &s,
                 }
             } else if (c.is(SyntaxKind::GnuAttributeSpecifier)) {
                 /* (after a class-specifier: the class's alignment, taken
-                   above) */
-                if (class_specifier_before(seq, i))
+                   above; a __declspec there is the declarators') */
+                if (class_specifier_before(seq, i) &&
+                    syntax_parser.extension_keyword_of(
+                        tokens[c.first_token()]) != ExtensionKeyword::Declspec)
                     continue;
                 /* [ext:gnu_attributes] a decl-specifier: it applies to
                    the declaration */
@@ -536,6 +544,13 @@ AnalysisResult SemanticAnalysis::decl_specifier_seq(SyntaxRef seq, Specified &s,
         if (syntax_parser.extension_keyword_of(tok) ==
             ExtensionKeyword::Nullability)
             continue;
+        /* [ext:gnu_restrict] __restrict among the decl-specifiers: C's
+           restrict on the type they name (applied below) */
+        if (syntax_parser.extension_keyword_of(tok) ==
+            ExtensionKeyword::Restrict) {
+            restrict_++;
+            continue;
+        }
         /* [ext:clang_atomic] _Atomic without (: the qualifier */
         if (syntax_parser.extension_keyword_of(tok) ==
             ExtensionKeyword::Atomic) {
@@ -980,7 +995,8 @@ AnalysisResult SemanticAnalysis::decl_specifier_seq(SyntaxRef seq, Specified &s,
     s.extern_ = extern_;
     /* [basic.stc.thread]: thread_local's thread storage duration is
        _Thread_local's (the entity's c11_thread_local) */
-    s.c11_thread_local = c11_thread_local != 0 || thread_local_ != 0;
+    s.thread_keyword = c11_thread_local != 0 || thread_local_ != 0;
+    s.c11_thread_local = s.thread_keyword || s.gnu_flags.has(GnuFlag::MsThread);
     s.cxx_thread_local = thread_local_ != 0;
     s.constinit_ = constinit_ != 0;
     s.mutable_ = mutable_ != 0;
@@ -1037,6 +1053,30 @@ AnalysisResult SemanticAnalysis::decl_specifier_seq(SyntaxRef seq, Specified &s,
         QualifiedType vector = QualifiedType::make(type, cv_none);
         VTRY(r, clang_ext_vector_type(seq, vector_attribute, vector));
         type = vector.unqualified();
+    }
+    if (restrict_ && type) {
+        /* [ext:gnu_restrict] C11 6.7.3/2: restrict qualifies a pointer
+           type only; a reference keeps no qualifier (GCC's restricted
+           reference); a dependent type is checked in its specializations,
+           where clang's "restrict requires a pointer or reference" is
+           also a substitution failure */
+        Type::Kind k2 = type_table[type].kind;
+        bool dependent =
+            depends_on_template_parameter(QualifiedType::make(type, cv_none));
+        /* [impl.clang] a function type substituted for a dependent one
+           drops the qualifier (add_restrict<int()>::type is int()) */
+        bool substituted_function =
+            k2 == Type::Kind::Function && (instantiation_depth || substituting);
+        if (k2 == Type::Kind::Pointer)
+            cv |= cv_restrict;
+        else if (k2 != Type::Kind::LvalueReference &&
+                 k2 != Type::Kind::RvalueReference && !dependent &&
+                 !substituted_function)
+            return ill_formed(seq, "restrict requires a pointer or reference",
+                              "ext.gnu");
+    } else if (restrict_) {
+        return not_supported_because(seq, "ext.gnu",
+                                     "__restrict with no type to apply to");
     }
     if (type)
         s.type = add_cv(QualifiedType::make(type, cv_none), cv);
@@ -1098,6 +1138,9 @@ AnalysisResult SemanticAnalysis::qualified_type_name(SyntaxRef n,
     }
     LookupResult found = lookup_qualified(scope.entity, tokens.identifier(t),
                                           LookupFilter::Types);
+    /* [class.member.lookup]/6 in a class */
+    if (found.ambiguous && !is_namespace(scope.entity))
+        return ambiguous_member_name(t);
     if (found.ambiguous)
         return ill_formed_at_token(t,
                                    "the use of a name is ill-formed if it "
@@ -1110,7 +1153,7 @@ AnalysisResult SemanticAnalysis::qualified_type_name(SyntaxRef n,
        namespace or class does not find is ill-formed, unless a declaration
        analysis does not know may declare it */
     if (!e && !found.unknown && !found.unknown_entity &&
-        !unparsed_may_declare(tokens.identifier(t))) {
+        !unparsed_may_declare_in(tokens.identifier(t), scope.entity)) {
         LookupResult any = lookup_qualified(scope.entity, tokens.identifier(t),
                                             LookupFilter::Any);
         if (!any.entity && !any.unknown && !any.unknown_entity &&
@@ -1221,7 +1264,7 @@ AnalysisResult SemanticAnalysis::named_member_type(
         if (!e && naming && (!instantiation_depth || complete_class) &&
             (!defining_class || complete_class) &&
             !n.is(SyntaxKind::TypeRequirement) &&
-            !unparsed_may_declare(tokens.identifier(t))) {
+            !unparsed_may_declare_in(tokens.identifier(t), naming)) {
             LookupResult any = lookup_qualified(naming, tokens.identifier(t),
                                                 LookupFilter::Any);
             if (!any.entity && !any.unknown && !any.ambiguous &&

@@ -209,8 +209,13 @@ AnalysisResult SemanticAnalysis::id_expression(TokenIndex t,
                                    "template-parameter shall be declared "
                                    "before the template definition",
                                    "temp.res");
+    /* (a declaration not parsed may have the name where this lookup
+       sees it; a call's argument-dependent lookup may look anywhere) */
+    bool unparsed_has = unparsed_may_declare_visible(name, {});
+    if (adl_applies)
+        unparsed_has = unparsed_may_declare(name);
     if (!e && !found.unknown && !found.ambiguous && !implementation_name &&
-        (!adl_applies || !instantiation_depth) && !unparsed_may_declare(name) &&
+        (!adl_applies || !instantiation_depth) && !unparsed_has &&
         !non_call_in_instantiation && !may_name_unbound_declaration(t, name))
         return ill_formed_at_token(t, "use of an undeclared identifier",
                                    "basic.lookup.unqual");

@@ -516,7 +516,7 @@ AnalysisResult SemanticAnalysis::analyse_function_body_of(
         OwnedArray<EntityIndex> subobjects;
         EntityIndex owner = entity_table[f].enclosing;
         if (!entity_table[owner].union_)
-            subobject_classes(owner, subobjects);
+            subobject_classes(owner, subobjects, false);
         for (EntityIndex sub : subobjects)
             if (entity_table[sub].kind == Entity::Kind::ClassType &&
                 (destructor_deleted(sub) ||

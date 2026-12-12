@@ -93,7 +93,14 @@ bool SemanticAnalysis::deduce_type(QualifiedType p, QualifiedType a,
         set[i] = true;
         return true;
     }
-    if (!depends_on_template_parameter(p))
+    /* [temp.arg.nontype]/1, [dcl.type.auto.deduct]/4: a placeholder in a
+       non-type parameter's type (auto (*P)(T, U)'s return type) is deduced
+       from the argument's own; the types around it are compared, and
+       placeholder_type_deduces orders two of them */
+    if (pr.kind == Type::Kind::Placeholder && matching_partial)
+        return true;
+    if (!depends_on_template_parameter(p) &&
+        !(matching_partial && contains_placeholder(p)))
         return p == a;
     if (pr.kind == Type::Kind::Dependent &&
         entity_table[pr.entity].kind == Entity::Kind::DependentMember) {
@@ -647,7 +654,8 @@ bool SemanticAnalysis::deduce_type(QualifiedType p, QualifiedType a,
            deduced from: a template's, dependent, is known after the
            arguments are substituted (std::swap<J>'s) */
         if (pr.variadic != ar.variadic ||
-            (pr.non_throwing != ar.non_throwing && !matching_declaration) ||
+            (pr.non_throwing != ar.non_throwing && !matching_declaration &&
+             !ordering_dependent_noexcept) ||
             pr.function_cv != ar.function_cv ||
             pr.function_ref != ar.function_ref)
             return false;
@@ -1908,15 +1916,20 @@ AnalysisResult SemanticAnalysis::deduce_from_call(
     if (failed)
         for (uint32_t i = 0; i < count && i < parameter_count; i++) {
             QualifiedType p = parameters[i];
-            /* (between scalar types alone: the conversions of classes,
-               through constructor and conversion templates, are left to
-               the call) */
+            /* (to a scalar type alone, from a scalar or a class: the
+               conversions to classes, through constructor templates, are
+               left to the call) */
             if (depends_on_template_parameter(p) ||
                 !scalar_type(p.unqualified()) ||
-                !scalar_type(arguments[i].type.unqualified()))
+                !(scalar_type(arguments[i].type.unqualified()) ||
+                  type_table[arguments[i].type.unqualified()].kind ==
+                      Type::Kind::ClassType))
                 continue;
+            /* (a class's through its conversion functions) */
+            bool of_class = type_table[arguments[i].type.unqualified()].kind ==
+                            Type::Kind::ClassType;
             ConversionSequence s =
-                implicit_conversion_sequence(arguments[i], p, false);
+                implicit_conversion_sequence(arguments[i], p, of_class);
             if (s.kind == ConversionSequence::Form::Bad) {
                 deduction_argument_failures++;
                 failed.value() = true;

@@ -217,6 +217,12 @@ bool Parser::constructor_parameters_follow(unsigned ahead)
     }
     if (!at(PreprocessingOpOrPunc::LeftParenthesis, ahead))
         return false;
+    /* (S (f)(int): a second parameter list after the parentheses makes
+       them the declarator's, not a constructor's parameters, whose
+       function type no function suffix may follow) */
+    unsigned after = group_end(ahead);
+    if (after > ahead && at(PreprocessingOpOrPunc::LeftParenthesis, after))
+        return false;
     if (at(PreprocessingOpOrPunc::RightParenthesis, ahead + 1) ||
         at(PreprocessingOpOrPunc::Ellipsis, ahead + 1) ||
         at_attribute_specifier(ahead + 1))

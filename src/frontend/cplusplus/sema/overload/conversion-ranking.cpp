@@ -209,6 +209,12 @@ int SemanticAnalysis::compare_standard_conversions(
        member to bool is better than one that does." */
     if (a.pointer_to_bool != b.pointer_to_bool)
         return prefer(!a.pointer_to_bool, !b.pointer_to_bool);
+    /* [ext:gnu_vector_size] [impl.clang] of two vector conversions, a
+       compatible one is better than a lax one */
+    if (a.vector != Sequence::VectorConversion::None &&
+        b.vector != Sequence::VectorConversion::None && a.vector != b.vector)
+        return prefer(a.vector == Sequence::VectorConversion::Compatible,
+                      b.vector == Sequence::VectorConversion::Compatible);
     /* /4.2: "A conversion that promotes an enumeration whose underlying
        type is fixed to its underlying type is better than one that
        promotes to the promoted underlying type, if the two are

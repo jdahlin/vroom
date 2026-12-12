@@ -518,6 +518,20 @@ AnalysisResult SemanticAnalysis::constructor_template_candidates(
                     }
                 }
             }
+            /* [class.copy.ctor]/5: "A member function template is never
+               instantiated to produce such a constructor signature", one
+               whose first parameter is of type X (cv-unqualified) and that
+               can be called with one argument: clang's "instantiation
+               would take its own class type by value" */
+            if (g &&
+                type_table[candidates[i].type.unqualified()].parameter_count) {
+                QualifiedType first =
+                    type_table.parameters(candidates[i].type.unqualified())[0];
+                const struct Type &p = type_table[first.unqualified()];
+                if (p.kind == Type::Kind::ClassType && p.entity == c &&
+                    !first.cv())
+                    excluded = true;
+            }
             if (excluded)
                 continue;
             if (kept != i) {

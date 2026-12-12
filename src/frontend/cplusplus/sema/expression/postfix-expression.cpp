@@ -1712,6 +1712,70 @@ AnalysisResult SemanticAnalysis::deduced_class(SyntaxRef n, TemplateRef ct,
         "class template argument deduction in a form that has no rules");
 }
 
+/* [over.match.call]/1: the name of a set of more than one function (no
+   function template) whose address e, & name or & C::name in
+   parentheses, is a call's postfix-expression; {} for anything else */
+SyntaxElement SemanticAnalysis::address_of_overload_set(SyntaxElement e)
+{
+    if (!e.is(SyntaxKind::UnaryExpression) || e.size() != 2 ||
+        !first_element(e.elements()).is(PreprocessingOpOrPunc::Ampersand))
+        return {};
+    SyntaxElement named = last_element(e.elements());
+    while (named.is(SyntaxKind::PrimaryExpression) && named.size() == 3 &&
+           first_element(named.elements())
+               .is(PreprocessingOpOrPunc::LeftParenthesis))
+        named = first_element(named.elements(1));
+    size_t uses_before = name_uses.size();
+    LookupResult x;
+    if (named.is_identifier()) {
+        x = lookup_unqualified(tokens.identifier(named.token()),
+                               LookupFilter::Any);
+    } else if (named.is(SyntaxKind::QualifiedId) && named.size() == 2 &&
+               first_element(named.elements())
+                   .is(SyntaxKind::NestedNameSpecifier) &&
+               last_element(named.elements()).is_identifier()) {
+        NominatedScope scope;
+        size_t errors = diagnostics.error_count;
+        if (nested_name_specifier(first_element(named.elements()))
+                    .into(scope) == AnalysisResult::WellFormed &&
+            scope.entity && diagnostics.error_count == errors)
+            x = lookup_qualified(
+                scope.entity,
+                tokens.identifier(last_element(named.elements()).token()),
+                LookupFilter::Any);
+    }
+    name_uses.resize(uses_before);
+    if (!x.entity || x.ambiguous || x.unknown || x.unknown_entity ||
+        entity_table[x.entity].kind != Entity::Kind::Function ||
+        !entity_table[x.entity].details().next_overload)
+        return {};
+    /* [ext:gnu_attributes] (a function with a pass_object_size parameter
+       has no address, so it is no candidate: not followed yet) */
+    auto object_size_parameter = [&](EntityIndex f) {
+        if (!entity_table[f].first_declaration)
+            return true;
+        SyntaxRef d =
+            entity_table.declaration(entity_table[f].first_declaration).node;
+        for (TokenIndex t = d.first_token(); t < d.end_token(); t++) {
+            if (tokens[t].kind != TokenKind::Identifier)
+                continue;
+            /* (pass_object_size, pass_dynamic_object_size and their
+               __...__ spellings: any name with object_size in it) */
+            size_t length = 0;
+            const char *text = identifier_text(tokens.identifier(t), &length);
+            for (size_t i = 0; i + 11 <= length; i++)
+                if (!memcmp(text + i, "object_size", 11))
+                    return true;
+        }
+        return false;
+    };
+    for (EntityIndex o : overloads_of(x.entity))
+        if (entity_table[o].held_by_template || function_template_of(o) ||
+            object_size_parameter(o))
+            return {};
+    return named;
+}
+
 /*
  * [expr.call]/1: "A function call is a postfix expression followed by
  * parentheses containing a possibly empty, comma-separated list of
@@ -1757,8 +1821,24 @@ AnalysisResult SemanticAnalysis::call(SyntaxRef n, ExpressionMeaning &m)
        keep argument-dependent lookup away, [basic.lookup.argdep]/1) */
     bool parenthesized_template_id =
         within != callee && within.is(SyntaxKind::SimpleTemplateId);
+    /* (and (f)(17), f's function templates: PR10273) */
+    if (within != callee && within.is_token() && within.is_identifier() &&
+        function_template_of(
+            lookup_unqualified(tokens.identifier(within.token()),
+                               LookupFilter::Any)
+                .unknown_entity))
+        parenthesized_template_id = true;
     if (within.is(SyntaxKind::QualifiedId) || parenthesized_template_id)
         callee = within;
+    /* [over.match.call]/1: "If the postfix-expression denotes the address
+       of a set of overloaded functions and/or function templates,
+       overload resolution is applied using that set": (&f)(a), (&C::f)(a)
+       of a set of more than one function, its non-static member
+       functions not among the candidates (clang's cwg162) */
+    if (SyntaxElement named = address_of_overload_set(within)) {
+        callee = named;
+        address_of_set_call = n;
+    }
     if (builtin_addressof_call(n))
         return builtin_addressof(n, m);
     if (builtin_shufflevector_call(n))
@@ -2170,8 +2250,15 @@ AnalysisResult SemanticAnalysis::call(SyntaxRef n, ExpressionMeaning &m)
                      spelled[1] == '_') ||
                     clang_has_builtin(tokens.files.behavior, spelled,
                                       spelled_length);
-                if (associated && classes.empty() && spaces.empty() &&
-                    !implementation && !declaration_not_parsed_seen)
+                /* (ADL found none of the associated classes' and
+                   namespaces' declarations; a declaration not parsed may
+                   be the name's only where this lookup sees it.  In an
+                   instantiation the associated namespaces may declare it
+                   later, below) */
+                bool none_later =
+                    (classes.empty() && spaces.empty()) || !instantiation_depth;
+                if (associated && !implementation && none_later &&
+                    !unparsed_may_declare_visible(name, spaces))
                     return ill_formed_at_token(
                         t, "use of an undeclared identifier",
                         "basic.lookup.unqual");
@@ -2305,7 +2392,7 @@ AnalysisResult SemanticAnalysis::call(SyntaxRef n, ExpressionMeaning &m)
         bool surrogate_converted = false;
         bool several = false;
         QualifiedType surrogate =
-            viable_surrogate_target(f, arguments.size(), several);
+            viable_surrogate_target(f, arguments.size(), several, operands);
         if (surrogate.unqualified() &&
             arguments.size() + 1 == operands.size()) {
             VTRY_VALUE(converted,
@@ -2360,7 +2447,10 @@ AnalysisResult SemanticAnalysis::call(SyntaxRef n, ExpressionMeaning &m)
                f.category != ValueCategory::Lvalue) {
         VTRY_SET(r, operand_value(n, f));
         const struct Type pointer = type_table[f.type.unqualified()];
-        if (pointer.kind == Type::Kind::Pointer &&
+        /* ([ext:clang_blocks] a block pointer is called as a pointer to
+           its function type is) */
+        if ((pointer.kind == Type::Kind::Pointer ||
+             pointer.kind == Type::Kind::BlockPointer) &&
             type_table[pointer.operand.unqualified()].kind ==
                 Type::Kind::Function) {
             function_type = pointer.operand;
@@ -3543,6 +3633,7 @@ AnalysisResult SemanticAnalysis::template_call(
         uint32_t constraint_failures = deduction_constraint_failures;
         uint32_t mismatches = deduction_value_type_mismatches;
         uint32_t argument_failures = deduction_argument_failures;
+        size_t explicit_count = deduced.size();
         VTRY(r,
              deduce_from_call(n, function_template, meanings, deduced, failed));
         /* [over.match]/3: the only candidate's deduction failed by an
@@ -3595,7 +3686,13 @@ AnalysisResult SemanticAnalysis::template_call(
                 form.template_template)
                 function_argument = true;
         }
-        if (!deduced.empty())
+        /* (every template parameter given explicitly, none a pack: no
+           deduction is left, and the substitution decided) */
+        bool all_explicit = explicit_count == single.parameter_count;
+        for (uint32_t i = 0; i < single.parameter_count; i++)
+            if (template_parameter_is_pack(single.first_parameter + i))
+                all_explicit = false;
+        if (!deduced.empty() && !all_explicit)
             function_argument = true;
         if (failed && !substituting && function_argument)
             return not_supported_because(
@@ -3847,9 +3944,14 @@ SemanticAnalysis::call_with(SyntaxRef n, ExpressionMeaning &f,
                               "a call needs a default argument whose "
                               "instantiation is ill-formed",
                               "temp.inst");
-        return not_supported_because(
+        AnalysisResult refused = not_supported_because(
             n, "dcl.fct.default",
             "a call needing default arguments that were not analysed");
+        /* [impl.clang] a default argument in error: the call is a
+           follow-on of that error */
+        if (entity_table[called].defaults_in_error)
+            unsupported[unsupported.size() - 1].follows_error = true;
+        return refused;
     }
     if (arguments.size() + defaults < count ||
         (arguments.size() > count && !function.variadic))

@@ -1835,7 +1835,6 @@ CXX/temp/temp.decls/temp.friend/p5.cpp:254 -std=c++14
 CXX/temp/temp.decls/temp.friend/p5.cpp:254 -std=c++17
 CXX/temp/temp.decls/temp.friend/p5.cpp:254 -std=c++20
 CXX/temp/temp.decls/temp.friend/p5.cpp:254 -std=c++2c
-CXX/temp/temp.decls/temp.mem/p1.cpp:72 -std=c++20
 CXX/temp/temp.decls/temp.mem/p1.cpp:96 -std=c++20
 CXX/temp/temp.decls/temp.mem/p5.cpp:64 -std=c++20
 CXX/temp/temp.decls/temp.mem/p5.cpp:64 -std=c++23
@@ -2295,24 +2294,12 @@ SemaCXX/attr-unavailable.cpp:125 -std=gnu++17
 SemaCXX/attr-unavailable.cpp:153 -std=gnu++17
 SemaCXX/attr-unavailable.cpp:167 -std=gnu++17
 SemaCXX/attr-unavailable.cpp:51 -std=gnu++17
-SemaCXX/attr-weak.cpp:11 -std=c++11
-SemaCXX/attr-weak.cpp:12 -std=c++11
-SemaCXX/attr-weak.cpp:4 -std=c++11
-SemaCXX/attr-weak.cpp:5 -std=c++11
 SemaCXX/attribute-pack-expansion.cpp:16 -std=c++20
 SemaCXX/auto-type-from-cxx.cpp:23 -std=c++14
 SemaCXX/base-class-ambiguity-check.cpp:11 -std=gnu++17
 SemaCXX/binding-value-dependence.cpp:15 -std=c++26
 SemaCXX/binding-value-dependence.cpp:3 -std=c++26
 SemaCXX/binding-value-dependence.cpp:56 -std=c++26
-SemaCXX/block-call.cpp:4 -std=gnu++17
-SemaCXX/block-call.cpp:5 -std=gnu++17
-SemaCXX/blocks.cpp:114 -std=c++11
-SemaCXX/blocks.cpp:125 -std=c++11
-SemaCXX/blocks.cpp:137 -std=c++11
-SemaCXX/blocks.cpp:15 -std=c++11
-SemaCXX/blocks.cpp:91 -std=c++11
-SemaCXX/blocks.cpp:92 -std=c++11
 SemaCXX/bool-compare.cpp:179 -std=gnu++17
 SemaCXX/bool-compare.cpp:4 -std=gnu++17
 SemaCXX/builtin-align-cxx.cpp:41 -std=c++11
@@ -2928,7 +2915,6 @@ SemaCXX/decltype.cpp:76 -std=c++11 -Wno-c99-designator
 SemaCXX/decltype.cpp:76 -std=c++17 -Wno-c99-designator
 SemaCXX/decltype.cpp:77 -std=c++11 -Wno-c99-designator
 SemaCXX/decltype.cpp:77 -std=c++17 -Wno-c99-designator
-SemaCXX/decomposition-blocks.cpp:8 -std=c++17
 SemaCXX/deduced-return-type-cxx14.cpp:136 -std=c++23
 SemaCXX/deduced-return-type-cxx14.cpp:136 -std=c++23 -DDELAYED_TEMPLATE_PARSING
 SemaCXX/deduced-return-type-cxx14.cpp:152 -std=c++23
@@ -2972,7 +2958,6 @@ SemaCXX/deduced-return-type-cxx14.cpp:740 -std=c++23
 SemaCXX/deduced-return-type-cxx14.cpp:740 -std=c++23 -DDELAYED_TEMPLATE_PARSING
 SemaCXX/default-arg-closures.cpp:18 -fms-extensions -std=c++11
 SemaCXX/default-assignment-operator.cpp:103 -std=c++98
-SemaCXX/default-assignment-operator.cpp:143 -std=c++98
 SemaCXX/default-assignment-operator.cpp:18 -std=c++98
 SemaCXX/default-assignment-operator.cpp:5 -std=c++98
 SemaCXX/default-constructor-initializers.cpp:100 -std=c++98
@@ -3094,9 +3079,6 @@ SemaCXX/flexible-array-test.cpp:69 -std=gnu++17
 SemaCXX/flexible-array-test.cpp:86 -std=gnu++17
 SemaCXX/fold_expr_typo.cpp:10 -std=c++17
 SemaCXX/fold_expr_typo.cpp:3 -std=c++17
-SemaCXX/format-strings.cpp:134 -Wformat-nonliteral -Wformat-non-iso -Wformat-pedantic -std=c++11 -isystem /usr/lib/llvm-23/lib/clang/23/include
-SemaCXX/format-strings.cpp:134 -Wformat-nonliteral -Wformat-non-iso -std=c++98 -isystem /usr/lib/llvm-23/lib/clang/23/include
-SemaCXX/format-strings.cpp:134 -std=gnu++17 -Wformat-nonliteral -Wformat-non-iso -Wformat-pedantic -isystem /usr/lib/llvm-23/lib/clang/23/include
 SemaCXX/format-strings.cpp:152 -Wformat-nonliteral -Wformat-non-iso -Wformat-pedantic -std=c++11 -isystem /usr/lib/llvm-23/lib/clang/23/include
 SemaCXX/format-strings.cpp:152 -Wformat-nonliteral -Wformat-non-iso -std=c++98 -isystem /usr/lib/llvm-23/lib/clang/23/include
 SemaCXX/format-strings.cpp:152 -std=gnu++17 -Wformat-nonliteral -Wformat-non-iso -Wformat-pedantic -isystem /usr/lib/llvm-23/lib/clang/23/include
@@ -3182,7 +3164,6 @@ SemaCXX/lambda-expressions.cpp:425 -std=c++03 -Wno-unused-value -Ddecltype=__dec
 SemaCXX/lambda-expressions.cpp:425 -std=c++11 -Wno-unused-value
 SemaCXX/lambda-expressions.cpp:425 -std=c++14 -Wno-unused-value
 SemaCXX/lambda-expressions.cpp:425 -std=c++17 -Wno-unused-value
-SemaCXX/lambda-expressions.cpp:440 -std=c++03 -Wno-unused-value -Ddecltype=__decltype -Dstatic_assert=_Static_assert -Wno-c++11-extensions
 SemaCXX/lambda-expressions.cpp:445 -std=c++03 -Wno-unused-value -Ddecltype=__decltype -Dstatic_assert=_Static_assert -Wno-c++11-extensions
 SemaCXX/lambda-expressions.cpp:445 -std=c++11 -Wno-unused-value
 SemaCXX/lambda-expressions.cpp:445 -std=c++14 -Wno-unused-value
@@ -3190,10 +3171,6 @@ SemaCXX/lambda-expressions.cpp:445 -std=c++17 -Wno-unused-value
 SemaCXX/lambda-expressions.cpp:458 -std=c++11 -Wno-unused-value
 SemaCXX/lambda-expressions.cpp:458 -std=c++14 -Wno-unused-value
 SemaCXX/lambda-expressions.cpp:458 -std=c++17 -Wno-unused-value
-SemaCXX/lambda-expressions.cpp:476 -std=c++03 -Wno-unused-value -Ddecltype=__decltype -Dstatic_assert=_Static_assert -Wno-c++11-extensions
-SemaCXX/lambda-expressions.cpp:476 -std=c++11 -Wno-unused-value
-SemaCXX/lambda-expressions.cpp:476 -std=c++14 -Wno-unused-value
-SemaCXX/lambda-expressions.cpp:476 -std=c++17 -Wno-unused-value
 SemaCXX/lambda-expressions.cpp:575 -std=c++11 -Wno-unused-value
 SemaCXX/lambda-expressions.cpp:700 -std=c++03 -Wno-unused-value -Ddecltype=__decltype -Dstatic_assert=_Static_assert -Wno-c++11-extensions
 SemaCXX/lambda-expressions.cpp:700 -std=c++11 -Wno-unused-value
@@ -3388,10 +3365,8 @@ SemaCXX/no-wchar.cpp:35 -std=gnu++17
 SemaCXX/nothrow-vs-exception-specs.cpp:15 -Wexceptions -std=c++14
 SemaCXX/nothrow-vs-exception-specs.cpp:22 -Wexceptions -std=c++14
 SemaCXX/nothrow-vs-exception-specs.cpp:9 -Wexceptions -std=c++14
-SemaCXX/ns_returns_retained_block_return.cpp:5 -std=gnu++17
 SemaCXX/nullability-declspec.cpp:5 -std=gnu++17 -Werror=nullability-declspec
 SemaCXX/nullability-declspec.cpp:6 -std=gnu++17 -Werror=nullability-declspec
-SemaCXX/nullability-declspec.cpp:7 -std=gnu++17 -Werror=nullability-declspec
 SemaCXX/nullability-declspec.cpp:8 -std=gnu++17 -Werror=nullability-declspec
 SemaCXX/nullability-declspec.cpp:9 -std=gnu++17 -Werror=nullability-declspec
 SemaCXX/nullability.cpp:200 -std=c++11 -Wno-nullability-declspec -Wnullable-to-nonnull-conversion -I./Inputs
@@ -3550,8 +3525,6 @@ SemaCXX/std-compare-cxx2a.cpp:77 -pedantic -Wsign-compare -std=c++2a -DTEST_TRIV
 SemaCXX/struct-class-redecl.cpp:10 -std=gnu++17 -Wmismatched-tags
 SemaCXX/template-specialization.cpp:10 -std=gnu++17
 SemaCXX/template-specialization.cpp:18 -std=gnu++17
-SemaCXX/thread-specifier.cpp:25 -std=c++23
-SemaCXX/thread-specifier.cpp:9 -std=c++23
 SemaCXX/type-aware-new-delete-basic-in-class-declarations.cpp:61 -std=c++26
 SemaCXX/type-aware-new-delete-basic-in-class-declarations.cpp:61 -std=c++26 -Wno-ext-cxx-type-aware-allocators
 SemaCXX/type-aware-new-invalid-type-identity.cpp:15 -Wno-ext-cxx-type-aware-allocators -std=c++26 -DINVALID_TYPE_IDENTITY_VERSION=0
@@ -3613,18 +3586,6 @@ SemaCXX/using-if-exists.cpp:42 -std=c++20
 SemaCXX/using-if-exists.cpp:46 -std=c++20
 SemaCXX/using-if-exists.cpp:64 -std=c++20
 SemaCXX/using-if-exists.cpp:86 -std=c++20
-SemaCXX/vararg-non-pod.cpp:220 -std=gnu++11 -Wno-error=non-pod-varargs
-SemaCXX/vararg-non-pod.cpp:220 -std=gnu++11 -Wno-error=non-pod-varargs -fms-compatibility
-SemaCXX/vararg-non-pod.cpp:220 -std=gnu++17 -Wno-error=non-pod-varargs
-SemaCXX/vararg-non-pod.cpp:220 -std=gnu++17 -Wno-error=non-pod-varargs -fms-compatibility
-SemaCXX/vararg-non-pod.cpp:220 -std=gnu++98 -Wno-error=non-pod-varargs
-SemaCXX/vararg-non-pod.cpp:220 -std=gnu++98 -Wno-error=non-pod-varargs -fms-compatibility
-SemaCXX/vararg-non-pod.cpp:76 -std=gnu++11 -Wno-error=non-pod-varargs
-SemaCXX/vararg-non-pod.cpp:76 -std=gnu++11 -Wno-error=non-pod-varargs -fms-compatibility
-SemaCXX/vararg-non-pod.cpp:76 -std=gnu++17 -Wno-error=non-pod-varargs
-SemaCXX/vararg-non-pod.cpp:76 -std=gnu++17 -Wno-error=non-pod-varargs -fms-compatibility
-SemaCXX/vararg-non-pod.cpp:76 -std=gnu++98 -Wno-error=non-pod-varargs
-SemaCXX/vararg-non-pod.cpp:76 -std=gnu++98 -Wno-error=non-pod-varargs -fms-compatibility
 SemaCXX/vartemplate-lambda.cpp:12 -std=c++14
 SemaCXX/vartemplate-lambda.cpp:27 -std=c++14
 SemaCXX/vartemplate-lambda.cpp:33 -std=c++14
@@ -4124,9 +4085,7 @@ SemaTemplate/dependent-expr.cpp:132 -std=c++2a
 SemaTemplate/dependent-friend-constraints.cpp:49 -std=c++20
 SemaTemplate/dependent-friend-constraints.cpp:77 -std=c++20
 SemaTemplate/dependent-names-no-std.cpp:20 -std=gnu++17
-SemaTemplate/dependent-names.cpp:103 -std=c++11
 SemaTemplate/dependent-names.cpp:148 -std=c++11
-SemaTemplate/dependent-names.cpp:157 -std=c++11
 SemaTemplate/dependent-names.cpp:172 -std=c++11
 SemaTemplate/dependent-names.cpp:178 -std=c++11
 SemaTemplate/dependent-names.cpp:268 -std=c++11
@@ -4483,9 +4442,6 @@ SemaTemplate/member-access-ambig.cpp:49 -std=gnu++17 -Wno-unused-comparison
 SemaTemplate/member-access-expr.cpp:166 -std=c++11
 SemaTemplate/member-access-expr.cpp:166 -std=c++98
 SemaTemplate/member-access-expr.cpp:166 -std=gnu++17
-SemaTemplate/member-access-expr.cpp:71 -std=c++11
-SemaTemplate/member-access-expr.cpp:71 -std=c++98
-SemaTemplate/member-access-expr.cpp:71 -std=gnu++17
 SemaTemplate/metafun-apply.cpp:10 -std=gnu++17
 SemaTemplate/metafun-apply.cpp:23 -std=gnu++17
 SemaTemplate/ms-class-specialization-class-scope.cpp:28 -std=gnu++17 -fms-extensions -Wno-microsoft
@@ -4544,9 +4500,9 @@ SemaTemplate/pack-deduction.cpp:220 -std=c++11
 SemaTemplate/partial-order.cpp:88 -std=c++26
 SemaTemplate/pr52909.cpp:34 -std=c++20
 SemaTemplate/pr52909.cpp:34 -std=c++23
-SemaTemplate/recovery-crash.cpp:17 -std=c++11
-SemaTemplate/recovery-crash.cpp:17 -std=c++98
-SemaTemplate/recovery-crash.cpp:17 -std=gnu++17
+SemaTemplate/recovery-crash.cpp:11 -std=c++11
+SemaTemplate/recovery-crash.cpp:11 -std=c++98
+SemaTemplate/recovery-crash.cpp:11 -std=gnu++17
 SemaTemplate/recovery-crash.cpp:55 -std=c++11
 SemaTemplate/recovery-crash.cpp:55 -std=c++98
 SemaTemplate/recovery-crash.cpp:55 -std=gnu++17
@@ -4661,15 +4617,6 @@ SemaTemplate/temp_arg_template_p0522.cpp:85 -std=c++20
 SemaTemplate/temp_arg_template_p0522.cpp:86 -std=c++20
 SemaTemplate/temp_arg_template_p0522.cpp:88 -std=c++20
 SemaTemplate/temp_class_spec.cpp:332 -std=gnu++17
-SemaTemplate/temp_class_spec_blocks.cpp:14 -std=gnu++17
-SemaTemplate/temp_class_spec_blocks.cpp:15 -std=gnu++17
-SemaTemplate/temp_class_spec_blocks.cpp:24 -std=gnu++17
-SemaTemplate/temp_class_spec_blocks.cpp:30 -std=gnu++17
-SemaTemplate/temp_class_spec_blocks.cpp:31 -std=gnu++17
-SemaTemplate/temp_class_spec_blocks.cpp:32 -std=gnu++17
-SemaTemplate/temp_class_spec_blocks.cpp:34 -std=gnu++17
-SemaTemplate/temp_class_spec_blocks.cpp:35 -std=gnu++17
-SemaTemplate/temp_class_spec_blocks.cpp:8 -std=gnu++17
 SemaTemplate/temp_class_spec_neg.cpp:46 -std=c++11
 SemaTemplate/temp_class_spec_neg.cpp:46 -std=c++98
 SemaTemplate/temp_class_spec_neg.cpp:46 -std=gnu++17
@@ -4839,6 +4786,7 @@ SemaTemplate/virtual-member-functions.cpp:90 -std=gnu++17 -DMSABI
 src/test/cxx/sema/gram/basic.def.odr-function-template-redefinition-renamed-parameters.cpp:7 -std=c++98
 src/test/cxx/sema/gram/basic.lookup-use-of-invalid-declaration.cpp:5 -std=c++98
 src/test/cxx/sema/gram/class.dtor-cxx98-instantiated-virtual-implicit.cpp:8 -std=c++98
+src/test/cxx/sema/gram/class.mem-template-member-without-type.cpp:5 -std=c++98
 src/test/cxx/sema/gram/dcl.attr.class-head-fallthrough.cpp:5 -std=c++20
 src/test/cxx/sema/gram/dcl.fct.default.source-location-object.cpp:3 -std=c++20
 src/test/cxx/sema/gram/except.spec.redeclaration-compatible.cpp:12 -std=c++14
@@ -4850,6 +4798,9 @@ src/test/cxx/sema/gram/expr.const-null-member-ptr-and-freed.cpp:4 -std=c++20
 src/test/cxx/sema/gram/expr.const-placement-void-ptr.cpp:4 -std=c++20
 src/test/cxx/sema/gram/temp.explicit-ill-formed-specialization-declaration.cpp:5 -std=c++98
 src/test/cxx/sema/gram/temp.explicit.member-body-error.cpp:2 -std=c++20
+src/test/cxx/sema/gram/temp.inst-anonymous-union-member-ill-formed.cpp:9 -std=c++98
 src/test/cxx/sema/gram/temp.inst-ill-formed-specialization-initialized.cpp:4 -std=c++98
+src/test/cxx/sema/gram/temp.inst-member-after-ill-formed-member.cpp:5 -std=c++98
+src/test/cxx/sema/gram/temp.inst-nested-member-class-deferred.cpp:5 -std=c++98
 src/test/cxx/sema/gram/temp.inst.member-use.ill-formed.cpp:6 -std=c++20
 src/test/cxx/sema/gram/temp.res-typename-names-no-member-of-complete-class.cpp:7 -std=c++98

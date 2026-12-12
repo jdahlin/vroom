@@ -1401,6 +1401,21 @@ AnalysisResult SemanticAnalysis::template_argument_for(
                     out.value = entity_table[named].value;
                     return AnalysisResult::WellFormed;
                 }
+                /* [temp.class.spec.match]/2, [temp.deduct.type]/13: a
+                   partial specialization's parameter of another type
+                   (template<class T, T N> struct A<Y<T>, N> of a primary's
+                   typename T::value_type) is deduced from the argument,
+                   its type from the argument's; the deduced arguments are
+                   then substituted and matched (substitute_specialization) */
+                if (specialized_arguments && names_parameter &&
+                    !entity_table[named].held_by_template &&
+                    entity_table[named].type.unqualified()) {
+                    out.kind = TemplateArgument::KindT::Value;
+                    out.type = entity_table[named].type;
+                    out.template_entity = named;
+                    out.value = entity_table[named].value;
+                    return AnalysisResult::WellFormed;
+                }
             }
             /* [temp.class.spec]/8.2: "The type of a template parameter
                corresponding to a specialized non-type argument shall not be
@@ -1896,6 +1911,15 @@ AnalysisResult SemanticAnalysis::template_argument_for(
                           "a scoped enumeration value is no converted "
                           "constant expression of an integral type",
                           "temp.arg.nontype");
+    /* [temp.arg.nontype]/2: a converted constant expression of the
+       parameter's integral type ([expr.const]/10), which no conversion
+       from a pointer is (C++03 [temp.arg.nontype]/5: integral promotions
+       and conversions only) */
+    if (type_table[m.type.unqualified()].kind == Type::Kind::Pointer)
+        return ill_formed(at,
+                          "a non-type template argument of pointer type for "
+                          "a parameter of integral type",
+                          "temp.arg.nontype");
     if (!is_integral(m.type)) {
         const char *what = "argument is of a type that is not integral";
         switch (type_table[m.type.unqualified()].kind) {
@@ -1935,6 +1959,9 @@ AnalysisResult SemanticAnalysis::template_argument_for(
                           "parameter of integral type shall be a converted "
                           "constant expression",
                           "temp.arg.nontype");
+    /* (one a rule of [expr.const] makes not constant) */
+    if (!constant && r == AnalysisResult::WellFormed && constant_stop == 3)
+        return not_a_constant_expression(at);
     if (!constant)
         return not_supported_because(at, "temp.arg.nontype",
                                      "argument is not constant");
@@ -1967,6 +1994,26 @@ AnalysisResult SemanticAnalysis::address_argument(SyntaxRef at,
     if (!reference && written.is_token() &&
         written.keyword() == StandardKeyword::Nullptr)
         return AnalysisResult::WellFormed;
+    /* [expr.prim.paren]/1: (&x) is what &x is; before C++11 the
+       argument is an id-expression ([ext:clang_later_edition_features]:
+       clang's -Wc++11-extensions, once) */
+    SyntaxElement unparenthesized = written;
+    while (unparenthesized.is(SyntaxKind::PrimaryExpression) &&
+           unparenthesized.size() == 3 &&
+           first_element(unparenthesized.elements())
+               .is(PreprocessingOpOrPunc::LeftParenthesis))
+        unparenthesized = first_element(unparenthesized.elements(1));
+    if (unparenthesized != written) {
+        if (!tokens.files.behavior.has(LanguageFeature::RvalueReferences) &&
+            !instantiation_depth) {
+            AnalysisResult extension = recoverable_extension_used(
+                DiagnosticId::SemaCxx11Extension, written.first_token(),
+                "parentheses around address non-type template arguments");
+            if (extension != AnalysisResult::WellFormed)
+                return extension;
+        }
+        return address_argument(at, to, unparenthesized, out);
+    }
     SyntaxElement operand = written;
     bool address_of = false;
     UnaryOperationPrefix taken = written.unary_operation().prefix();
@@ -2280,9 +2327,17 @@ AnalysisResult SemanticAnalysis::member_pointer_argument(SyntaxRef at,
                               "the argument's type does not convert to the "
                               "parameter's type",
                               "temp.arg.nontype");
-        return not_supported_because(at, "temp.arg.nontype",
-                                     "pointer to member argument is of "
-                                     "another type than the parameter");
+        /* (a qualification conversion of a pointer to data member, int
+           Y::* to const int Y::*: the member is the value) */
+        bool qualified_data_member =
+            given.kind == Type::Kind::PointerToMember &&
+            type_table[given.operand.unqualified()].kind !=
+                Type::Kind::Function &&
+            qualification_convertible(m.type, to);
+        if (!qualified_data_member)
+            return not_supported_because(at, "temp.arg.nontype",
+                                         "pointer to member argument is of "
+                                         "another type than the parameter");
     }
     EntityIndex e = 0;
     if (value_node &&

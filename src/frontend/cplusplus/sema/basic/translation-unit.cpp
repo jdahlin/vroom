@@ -428,7 +428,7 @@ AnalysisResult SemanticAnalysis::declare(SyntaxRef declaration, TokenIndex id,
     }
     if (variable_instantiating && kind == Entity::Kind::Variable)
         return declare_variable_specialization(declaration, type, s,
-                                               declared_entity);
+                                               initialized, declared_entity);
     if (instantiating && kind == Entity::Kind::Function)
         return declare_specialization(declaration, id, type, s, exceptions,
                                       declared_entity);
@@ -499,6 +499,7 @@ AnalysisResult SemanticAnalysis::declare(SyntaxRef declaration, TokenIndex id,
                declared member */
             bool unbound = false;
             EntityIndex friend_declared = {};
+            EntityIndex block_function = {};
             for (EntityIndex e : block_declared)
                 if (entity_table[e].enclosing == scope &&
                     entity_table[e].name == name) {
@@ -507,11 +508,19 @@ AnalysisResult SemanticAnalysis::declare(SyntaxRef declaration, TokenIndex id,
                         entity_table[e].kind == Entity::Kind::Function &&
                         same_parameters(type_table,
                                         entity_table[e].type.unqualified(),
-                                        type.unqualified()))
+                                        type.unqualified())) {
+                        block_function = e;
                         for (const FriendRecord &f : friends)
                             if (f.befriended == e)
                                 friend_declared = e;
+                    }
                 }
+            /* [impl.clang] a function declared only at block scope (CWG
+               165: not nominable, [dcl.meaning]/1) is the one the
+               qualified definition declares again, as clang has it */
+            if (!friend_declared && block_function &&
+                entity_table[block_function].c_language_linkage == c_language)
+                friend_declared = block_function;
             /* [namespace.memdef]/3 and [dcl.meaning]/1 (CWG 1477): a
                function a friend declaration made a member of the namespace
                is nominable there: this declaration is of it, and binds its
@@ -927,6 +936,18 @@ AnalysisResult SemanticAnalysis::declare(SyntaxRef declaration, TokenIndex id,
                     return ill_formed(declaration,
                                       "the class specialization this "
                                       "declaration needs is ill-formed",
+                                      "temp.inst");
+                /* (a member class of one, its deferred definition
+                   ill-formed) */
+                bool member_ill_formed = false;
+                for (EntityIndex m : ill_formed_member_classes)
+                    if (m == record.entity)
+                        member_ill_formed = true;
+                if (member_ill_formed)
+                    return ill_formed(declaration,
+                                      "the member class of a class template "
+                                      "specialization this declaration needs "
+                                      "is ill-formed",
                                       "temp.inst");
                 AnalysisResult refused =
                     not_supported(declaration, "class.pre");
@@ -1515,11 +1536,18 @@ SemanticAnalysis::using_function_conflict(TokenIndex id, EntityIndex prior,
         class_instantiating || instantiation_depth ||
         entity_table[prior].kind != Entity::Kind::Function)
         return AnalysisResult::WellFormed;
+    /* ([basic.link]/6: a block's function declaration declares a function
+       of the innermost enclosing namespace, the same function as that
+       namespace's) */
+    EntityIndex home = scope;
+    if (!is_namespace(scope) &&
+        entity_table[scope].kind != Entity::Kind::ClassType)
+        home = enclosing_namespace(scope);
     OwnedArray<EntityIndex> introduced;
     overload_set(prior, introduced);
     for (EntityIndex f : introduced)
         if (entity_table[f].kind == Entity::Kind::Function &&
-            entity_table[f].enclosing != scope &&
+            entity_table[f].enclosing != home &&
             same_parameters(type_table, entity_table[f].type.unqualified(),
                             type.unqualified()))
             return ill_formed_at_token(
