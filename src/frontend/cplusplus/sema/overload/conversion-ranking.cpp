@@ -131,11 +131,17 @@ int SemanticAnalysis::compare_standard_conversions(
        considered to be a subsequence of any non-identity conversion
        sequence)".  [impl.clang] only of two that convert to the same type
        (a reference binding's: the type it refers to), as since CWG2352 one
-       may bind directly to a more qualified type; others are told apart
-       by /3.2.5 below */
+       may bind directly to a more qualified pointer type; others are told
+       apart by /3.2.5 below.  An identity that is no such pointer
+       (const int (&)[2] against const int * for an int[2]) is a
+       subsequence whatever the other converts to */
     QualifiedType ta = QualifiedType::make(a.target.unqualified(), cv_none);
     QualifiedType tb = QualifiedType::make(b.target.unqualified(), cv_none);
-    if (a.identity != b.identity && ta == tb)
+    QualifiedType kept = tb;
+    if (a.identity)
+        kept = ta;
+    bool qualified_pointer = is_pointer(kept) || is_member_pointer(kept);
+    if (a.identity != b.identity && (ta == tb || !qualified_pointer))
         return prefer(a.identity, b.identity);
     /* [conv.fctptr]/1: using a noexcept pointer unchanged is also a
        proper subsequence of converting it to a potentially-throwing one. */
