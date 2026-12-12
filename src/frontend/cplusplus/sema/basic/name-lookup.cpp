@@ -1303,6 +1303,14 @@ SemanticAnalysis::nested_name_specifier(NestedNameSpecifier n,
         bool incomplete_allowed = member_pointer && ++part_index == part_count;
         /* [temp.names]/4: template before a simple-template-id after a
            nested-name-specifier */
+        /* (in a class member access, x.template W<int>::m, a member
+           template of the object's class, where the first name is looked
+           up, [basic.lookup.classref]/4) */
+        if (part.has_template && !qualified && object_class &&
+            entity_table[object_class].kind == Entity::Kind::ClassType) {
+            scope.entity = object_class;
+            qualified = true;
+        }
         if (part.has_template && !qualified)
             return not_supported_because(
                 n, "basic.lookup.qual",

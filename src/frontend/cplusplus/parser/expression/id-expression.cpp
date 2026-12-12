@@ -416,6 +416,36 @@ NodeIndex Parser::id_expression(bool member)
         if (failed())
             return 0;
         add_token(); /* :: */
+        /* the components after it (w.template W<int>::W::n), in the
+           specialization the parser does not look into: a name and ::,
+           or template, a simple-template-id and :: ([temp.names]/4: a <
+           after such a name without template is an operator) */
+        for (;;) {
+            unsigned name_at = 0;
+            if (at(StandardKeyword::Template))
+                name_at = 1;
+            if (!at_identifier(name_at))
+                break;
+            if (!name_at && at(PreprocessingOpOrPunc::ColonColon, 1)) {
+                add_token();
+                add_token();
+                continue;
+            }
+            unsigned close = 0;
+            if (!name_at || !at(PreprocessingOpOrPunc::Less, 2) ||
+                !(close = angle_group_end(2)) ||
+                !at(PreprocessingOpOrPunc::ColonColon, close))
+                break;
+            add_token(); /* template */
+            size_t component_mark = begin_node();
+            TokenIndex component_first = position;
+            add_token();
+            template_id_rest(component_mark, component_first,
+                             SyntaxKind::SimpleTemplateId);
+            if (failed())
+                return {};
+            add_token(); /* :: */
+        }
         qualifier = finish_node(SyntaxKind::NestedNameSpecifier, qualifier_mark,
                                 qualifier_first);
         known = false;

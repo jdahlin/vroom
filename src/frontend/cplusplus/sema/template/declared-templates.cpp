@@ -1842,7 +1842,11 @@ AnalysisResult SemanticAnalysis::template_type(SyntaxRef id, EntityIndex scope,
              extension_used(DiagnosticId::SemaInjectedClassNameAfterTypename,
                             template_name.token(), text.data()));
     }
-    if (injected && injected_template_id == InjectedTemplateId::Constructor)
+    /* (not in a nested-name-specifier, C::template C<int>::m: /2 is for "a
+       lookup in which function names are not ignored", and a name before ::
+       is looked up ignoring them, [basic.lookup.qual]/1) */
+    if (injected && injected_template_id == InjectedTemplateId::Constructor &&
+        !nested_template_id)
         /* [class.qual]/2: the injected-class-name of the nominated class C
            after C:: "is instead considered to name the constructor of class
            C", which is not a template-name: [impl.clang] clang's "qualified

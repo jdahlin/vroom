@@ -1479,11 +1479,12 @@ template <> struct SyntaxExtra<NestedNameSpecifier> : SyntaxExtraBase {
                         .scoped =
                             node[i + 1].is(PreprocessingOpOrPunc::ColonColon)};
             }
+            /* (past this part's template, name and ::) */
             Iterator &operator++()
             {
-                at += 2;
                 if (template_before())
                     at++;
+                at += 2;
                 return *this;
             }
             /* (compared with end(): whether the names are not all seen) */
