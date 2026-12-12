@@ -987,22 +987,9 @@ AnalysisResult SemanticAnalysis::declare_template_parameters(
                                                    cv_none);
                 }
                 /* [temp.dep.constexpr]/2: a parameter type whose array bound is
-                   an expression of another parameter (int (*)[sizeof(f(V))]):
-                   the arguments' conversions to it are not analysed */
-                for (QualifiedType walk = type;;) {
-                    const struct Type &w = type_table[walk.unqualified()];
-                    if (w.kind == Type::Kind::Array && w.entity && w.bound)
-                        return not_supported_because(
-                            node, "temp.param",
-                            "a parameter type with an array bound depending on "
-                            "another parameter");
-                    if (w.kind != Type::Kind::Pointer &&
-                        w.kind != Type::Kind::Array &&
-                        w.kind != Type::Kind::LvalueReference &&
-                        w.kind != Type::Kind::RvalueReference)
-                        break;
-                    walk = w.operand;
-                }
+                   an expression of another parameter (int (*)[sizeof(T)]) is
+                   analysed again with the arguments, as one of a parameter's
+                   type, and the argument converted to it then */
                 bool own_parameter_type = own_type_parameter_position(
                                               type, scope, first) != UINT32_MAX;
                 bool placeholder = contains_placeholder(type);
