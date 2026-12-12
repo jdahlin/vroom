@@ -18,8 +18,10 @@ int main(void)
 	CHECK(b[3] == 1 && b[6] == 4 && vbytes_load_u32_be(b + 3) == 0x01020304);
 	vbytes_store_u64_be(b + 7, 0x0102030405060708ull);
 	CHECK(b[7] == 1 && b[14] == 8 && vbytes_load_u64_be(b + 7) == 0x0102030405060708ull);
-	CHECK(vbytes_load_u32_be((const uint8_t[]){ 0xde, 0xad, 0xbe, 0xef }) == 0xdeadbeef);
-	CHECK(vbytes_load_u32((const uint8_t[]){ 0xef, 0xbe, 0xad, 0xde }) == 0xdeadbeef);
+	static const uint8_t big_endian_bytes[] = { 0xde, 0xad, 0xbe, 0xef };
+	static const uint8_t little_endian_bytes[] = { 0xef, 0xbe, 0xad, 0xde };
+	CHECK(vbytes_load_u32_be(big_endian_bytes) == 0xdeadbeef);
+	CHECK(vbytes_load_u32(little_endian_bytes) == 0xdeadbeef);
 
 	CHECK(valign_up(0, 8) == 0 && valign_up(1, 8) == 8 && valign_up(8, 8) == 8 && valign_up(9, 8) == 16);
 	CHECK(valign_up(10, 0) == 10 && valign_up(10, 1) == 10);

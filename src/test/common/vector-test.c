@@ -1,8 +1,14 @@
 /* Unit test of common/vector.h: heap and region growth, widths of the capacity, the old arena form. */
-#include <fcntl.h>
-#include <setjmp.h>
+#include "port/jump.h"
 #include "check.h"
 #include "common/vector.h"
+#include "port/fd.h"
+
+#ifdef _WIN32
+static const char null_device[] = "NUL";
+#else
+static const char null_device[] = "/dev/null";
+#endif
 
 typedef struct { uint8_t *v; uint16_t n, cap; } small16;
 typedef struct { uint64_t *v; size_t n, cap; } wide;
@@ -46,9 +52,9 @@ int main(void)
 		VVECTOR_APPEND(s.v, s.n, s.cap, (uint8_t)i);
 	}
 	CHECK(s.n == 32768 && s.cap == 32768);
-	common::job_fail_fd = open("/dev/null", 1);
+	common::job_fail_fd = port::file_open(null_device, 1);
 	common::job_jb = &jb;
-	if (!setjmp(jb)) {
+	if (!VSETJMP(jb)) {
 		VVECTOR_APPEND(s.v, s.n, s.cap, 1);	/* needs 65536: not representable */
 		CHECK(!"the overflowing append returned");
 	} else {
