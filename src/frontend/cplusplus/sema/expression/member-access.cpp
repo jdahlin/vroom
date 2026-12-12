@@ -956,6 +956,17 @@ AnalysisResult SemanticAnalysis::member_reference(SyntaxRef n,
     }
     uint32_t made_by = entity_table[c].instantiation.number();
     if (entity_table[c].kind != Entity::Kind::ClassType) {
+        /* ([temp.inst]/1: a specialization whose implicit instantiation
+           this declaration found ill-formed, reported there) */
+        if (made_by &&
+            instantiations[InstantiationRef::from_number(made_by)]
+                .class_ill_formed &&
+            instantiations[InstantiationRef::from_number(made_by)].failed_in ==
+                current_declaration)
+            return ill_formed(n,
+                              "member access on a class specialization whose "
+                              "instantiation is ill-formed",
+                              "temp.inst");
         /* a class whose definition was not analysed */
         if (made_by &&
             instantiations[InstantiationRef::from_number(made_by)].has_failure)

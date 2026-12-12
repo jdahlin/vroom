@@ -594,6 +594,32 @@ AnalysisResult SemanticAnalysis::using_declarator(UsingDeclarator n,
             return inheriting_using(n, t, q.entity);
     }
     LookupResult found = lookup_qualified(q.entity, name, LookupFilter::Any);
+    /* [temp.res]/5 (with [namespace.udecl]/20's typename): a qualifier
+       that was dependent in the template (it names a template argument)
+       whose using-declarator turns out to name a type without typename
+       ([impl.clang] "dependent using declaration resolved to type without
+       'typename'") */
+    if (instantiation_depth && found.entity && !found.ambiguous &&
+        (entity_table[found.entity].kind == Entity::Kind::TypedefName ||
+         entity_table[found.entity].kind == Entity::Kind::ClassType ||
+         entity_table[found.entity].kind == Entity::Kind::Enumeration)) {
+        SyntaxRef qualifier = n.nested_name_specifier();
+        bool bound = false;
+        for (TokenIndex u = qualifier.first_token(); u < qualifier.end_token();
+             u++) {
+            if (tokens[u].kind != TokenKind::Identifier)
+                continue;
+            EntityIndex e =
+                lookup_unqualified(tokens.identifier(u), LookupFilter::Any)
+                    .entity;
+            bound = bound || (e && entity_table[e].argument_bound);
+        }
+        if (bound)
+            return ill_formed(n,
+                              "a using-declarator whose dependent qualifier "
+                              "names a type needs typename",
+                              "temp.res");
+    }
     /* [namespace.udecl]/4: "If a constructor or assignment operator brought
        from a base class into a derived class has the signature of a
        copy/move constructor or assignment operator for the derived class
