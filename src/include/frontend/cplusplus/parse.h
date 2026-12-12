@@ -815,6 +815,11 @@ enum class ExtensionKeyword : uint8_t {
     SehTry,
     SehFinally,
     SehLeave,
+    /* [ext:microsoft_calling_convention] __cdecl, __stdcall, __fastcall,
+       __thiscall, __vectorcall (and their _ spellings) */
+    CallingConvention,
+    /* [ext:microsoft_type_keywords] __int64, _int64: long long */
+    Int64,
 };
 
 /*

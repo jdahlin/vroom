@@ -339,6 +339,12 @@ static const auto gnu_attribute_rules = std::to_array<const GnuAttributeRule>({
        "'transparent_union' attribute ignored" (-Wignored-attributes) */
     {.name = "transparent_union", .flag = {}},
     {.name = "no_caller_saved_registers", .flag = {}},
+    /* GCC's warning("text") and error("text") on a function: a diagnostic
+       at a call, which this front end does not raise (MinGW-w64's gets) */
+    {.name = "warning", .flag = {}},
+    /* returns_twice (setjmp): no code vcc generates depends on it */
+    {.name = "returns_twice", .flag = {}},
+    {.name = "error", .flag = {}},
     /* [ext:gnu_attributes] attributes clang accepts and that change no code
        vcc generates: optnone (no optimization), the consumed analysis
        (consumable, callable_when, param_typestate, test_typestate),
@@ -457,6 +463,19 @@ static const auto microsoft_declspec_rules =
         {.name = "align", .flag = GnuFlag::Aligned},
         {.name = "empty_bases", .flag = {}},
         {.name = "layout_version", .flag = {}},
+        /* the CRT's: a COMDAT any variable is a weak one; the others
+           describe a function or class to the optimizer or a tool */
+        {.name = "selectany", .flag = GnuFlag::Weak},
+        {.name = "allocator", .flag = {}},
+        {.name = "jitintrinsic", .flag = {}},
+        {.name = "novtable", .flag = {}},
+        {.name = "noalias", .flag = {}},
+        {.name = "restrict", .flag = {}},
+        {.name = "nothrow", .flag = {}},
+        {.name = "safebuffers", .flag = {}},
+        {.name = "no_sanitize_address", .flag = {}},
+        {.name = "code_seg", .flag = {}},
+        {.name = "no_init_all", .flag = {}},
         {.name = "property", .flag = GnuFlag::MsProperty},
         {.name = "thread", .flag = GnuFlag::MsThread},
     });
@@ -705,6 +724,29 @@ AnalysisResult SemanticAnalysis::gnu_attribute_specifier(SyntaxRef n,
             bare[bare_length - 1] == '_' && bare[bare_length - 2] == '_') {
             bare += 2;
             bare_length -= 4;
+        }
+        /* [ext:gnu_attributes] x86-64 has one calling convention per ABI:
+           cdecl, stdcall, fastcall, thiscall and vectorcall name it, as
+           attributes or as Microsoft's keywords (__cdecl, _cdecl): "calling
+           convention ignored for this target", -Wignored-attributes, in a
+           system header silently; on x86 and elsewhere they change code and
+           stay refused */
+        if (!rule && x86_64_target()) {
+            static constexpr std::array ignored_conventions = {
+                "cdecl", "stdcall", "fastcall", "thiscall", "vectorcall",
+                "ptr64", "ptr32",   "sptr",     "uptr"};
+            const char *convention = bare;
+            size_t convention_length = bare_length;
+            for (int underscores = 0;
+                 underscores < 2 && convention_length > 1 && *convention == '_';
+                 underscores++) {
+                convention++;
+                convention_length--;
+            }
+            for (const char *c : ignored_conventions)
+                if (strlen(c) == convention_length &&
+                    !memcmp(c, convention, convention_length))
+                    rule = system_hint;
         }
         if (!rule && !declspec &&
             !has_gnu_attribute(tokens.files.behavior, bare, bare_length)) {

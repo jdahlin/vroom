@@ -58,8 +58,7 @@ AnalysisResult SemanticAnalysis::array_element(SyntaxRef n, TokenIndex at,
                                                ExpressionMeaning &object,
                                                uint64_t i)
 {
-    ExpressionMeaning index =
-        integer_constant(FundamentalType::UnsignedLongInt, i, at);
+    ExpressionMeaning index = integer_constant(size_fundamental_type(), i, at);
     ExpressionMeaning sum;
     AnalysisResult r =
         builtin_binary(n, at, PreprocessingOpOrPunc::Plus, object, index, sum);

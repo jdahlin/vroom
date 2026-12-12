@@ -929,9 +929,9 @@ AnalysisResult SemanticAnalysis::builtin_binary(SyntaxRef n, TokenIndex at,
                               "cv-qualified or cv-unqualified versions of the "
                               "same completely-defined object type",
                               "expr.add");
-        /* [expr.add]/5: std::ptrdiff_t, long on aarch64 Linux */
+        /* [expr.add]/5: std::ptrdiff_t in the target data model. */
         m.type = QualifiedType::make(
-            type_table.fundamental(FundamentalType::LongInt), cv_none);
+            type_table.fundamental(ptrdiff_fundamental_type()), cv_none);
         return binary_built(AnalysisResult::WellFormed, at, op, left, right, m);
     }
     ExpressionMeaning *pointer_operand = &right, *integer_operand = &left;

@@ -219,6 +219,12 @@ EXTENSION(MicrosoftDeclspec, "microsoft_declspec", Microsoft,
           "ParseMicrosoftDeclSpecs)")
 EXTENSION(MicrosoftUnaligned, "microsoft_unaligned", Microsoft,
           "MSVC: __unaligned, a cv-qualifier (clang's Qualifiers::Unaligned)")
+EXTENSION(MicrosoftCallingConvention, "microsoft_calling_convention", Microsoft,
+          "MSVC: __cdecl, __stdcall, __fastcall, __thiscall and __vectorcall, "
+          "keywords that are attributes of a function type (clang's "
+          "ParseMicrosoftTypeAttributes)")
+EXTENSION(MicrosoftTypeKeywords, "microsoft_type_keywords", Microsoft,
+          "MSVC: __int8 .. __int64 (__int64 is long long) and __nullptr")
 EXTENSION(MicrosoftSeh, "microsoft_seh", Microsoft,
           "MSVC: structured exception handling: __try with an __except or "
           "__finally, __leave, and the builtins _exception_code and "

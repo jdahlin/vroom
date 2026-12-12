@@ -65,13 +65,24 @@ bool Parser::at_gnu_attribute(unsigned ahead)
     /* [ext:microsoft_declspec] clang takes __declspec where an
        attribute-specifier goes */
     ExtensionKeyword k = extension_keyword_of(peek(ahead));
-    return k == ExtensionKeyword::Attribute || k == ExtensionKeyword::Declspec;
+    return k == ExtensionKeyword::Attribute ||
+           k == ExtensionKeyword::Declspec ||
+           k == ExtensionKeyword::CallingConvention;
 }
 
 NodeIndex Parser::gnu_attribute_specifier()
 {
     if (at(ExtensionKeyword::Declspec))
         return microsoft_declspec();
+    if (at(ExtensionKeyword::CallingConvention)) {
+        /* [ext:microsoft_calling_convention] the keyword is the attribute */
+        size_t specifier_mark = begin_node(), attribute_mark = begin_node();
+        TokenIndex keyword = position;
+        add_token();
+        finish_node(SyntaxKind::GnuAttribute, attribute_mark, keyword);
+        return finish_node(SyntaxKind::GnuAttributeSpecifier, specifier_mark,
+                           keyword);
+    }
     size_t mark = begin_node();
     TokenIndex first = position;
     bool ignored = at_ignored_gnu_attribute_specifier();

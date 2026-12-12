@@ -127,6 +127,7 @@ static void source_assemble(driver::Job *job, const driver::Environment *env)
         selected_4 = obj::ObjElf;
     }
     obj::set_format(driver::object, selected_4);
+    obj::set_coff_msvc(driver::object, job->target_msvc);
     auto tn = static_cast<size_t>(got);
 
     if (job->darwin) {
@@ -492,8 +493,9 @@ static void job_compile(driver::Job *job, pp::Context *p,
 #endif
     cc::Options co = {
         .target = job->pp_options.target,
+        .microsoft_abi = job->target_msvc,
         .unsigned_char = job->pp_options.unsigned_char,
-        .ms_anon = job->ms_anonymous_structs,
+        .ms_anon = job->ms_anonymous_structs || job->target_msvc,
         .strict_flex_arrays = job->strict_flex_arrays,
         .short_wchar = job->short_wchar || job->target_win64,
         .ms_bitfields =
@@ -737,6 +739,7 @@ static void job_preprocess(driver::Job *job, pp::Context *p,
             selected_2 = obj::ObjElf;
         }
         obj::set_format(driver::object, selected_2);
+        obj::set_coff_msvc(driver::object, job->target_msvc);
         char *dt = nullptr;
         size_t dn = o.length;
 

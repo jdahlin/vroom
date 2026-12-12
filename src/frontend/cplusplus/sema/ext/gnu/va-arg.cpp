@@ -23,6 +23,10 @@ bool SemanticAnalysis::is_va_list(QualifiedType t, Qualifiers &cv) const
     if (fundamental_of(t) == FundamentalType::BuiltinVaList)
         return true;
     const struct Type &r = type_table[t.unqualified()];
+    /* [impl.clang] the Microsoft x64 ABI's va_list is char * */
+    if (tokens.files.behavior.microsoft_abi && r.kind == Type::Kind::Pointer &&
+        fundamental_of(r.operand) == FundamentalType::Char)
+        return true;
     if (r.kind != Type::Kind::Array && r.kind != Type::Kind::Pointer)
         return false;
     if (fundamental_of(r.operand) != FundamentalType::BuiltinVaListTag)

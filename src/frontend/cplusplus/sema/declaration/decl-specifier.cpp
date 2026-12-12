@@ -116,6 +116,12 @@ AnalysisResult SemanticAnalysis::decl_specifier_seq(SyntaxRef seq, Specified &s,
        contexts analysed allow it (placeholder_allowed) */
     bool allow_placeholder = placeholder_allowed;
     placeholder_allowed = false;
+    /* [dcl.link]/7: this seq is the declaration directly contained in the
+       linkage-specification (extern "C++" class C { static int x; }: the
+       members' seqs are analysed before this one is finished) */
+    bool linkage_direct = linkage_direct_specifiers && !parameter;
+    if (linkage_direct)
+        linkage_direct_specifiers = false;
     const char *forbidden = placeholder_forbidden;
     placeholder_forbidden = "";
     if (allow_placeholder)
@@ -197,10 +203,18 @@ AnalysisResult SemanticAnalysis::decl_specifier_seq(SyntaxRef seq, Specified &s,
                 ExtensionKeyword::Declspec &&
             class_specifier_before(seq, i))
             continue;
+        /* [ext:gnu_attributes] typedef __attribute__((aligned(16))) struct
+           S { ... } T;: the attribute leads the typedef's type, taken as the
+           class's (MinGW-w64's _SETJMP_FLOAT128) */
+        bool leads_typedef_class = false;
+        if (!class_specifier_before(seq, i))
+            for (SyntaxElement part : seq.elements())
+                if (part.is(StandardKeyword::Typedef))
+                    leads_typedef_class = true;
         if (c.is(SyntaxKind::GnuAttributeSpecifier) &&
             syntax_parser.extension_keyword_of(tokens[c.first_token()]) !=
                 ExtensionKeyword::Declspec &&
-            class_specifier_before(seq, i)) {
+            (class_specifier_before(seq, i) || leads_typedef_class)) {
             GnuAttributeSet g;
             VTRY(r, gnu_attribute_specifier(c, g));
             if (!g.flags.without(GnuFlag::Packed | gnu_visibility_flags) &&
@@ -632,6 +646,14 @@ AnalysisResult SemanticAnalysis::decl_specifier_seq(SyntaxRef seq, Specified &s,
             continue;
         }
         if (syntax_parser.extension_keyword_of(tok) ==
+            ExtensionKeyword::Int64) {
+            /* [ext:microsoft_type_keywords] long long */
+            if (!k.first)
+                k.first = t;
+            k.long_ += 2;
+            continue;
+        }
+        if (syntax_parser.extension_keyword_of(tok) ==
             ExtensionKeyword::Int128) {
             /* [ext:gnu_int128] */
             if (!k.first)
@@ -872,8 +894,7 @@ AnalysisResult SemanticAnalysis::decl_specifier_seq(SyntaxRef seq, Specified &s,
                           "decl-specifier-seq",
                           "dcl.spec");
     constexpr_ += consteval_;
-    if (linkage_direct_specifiers && !parameter) {
-        linkage_direct_specifiers = false;
+    if (linkage_direct) {
         /* [dcl.link]/7: "A declaration directly contained in a
            linkage-specification is treated as if it contains the extern
            specifier ... Such a declaration shall not specify a storage

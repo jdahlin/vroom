@@ -279,7 +279,7 @@ struct PeConfig {
     struct {
         const char *from, *to;
     } *merges;
-    uint32_t nmerges;
+    uint32_t nmerges, merge_capacity;
 };
 
 #define PE_PENDING_COMDAT ((ld::PeChunk *)1)

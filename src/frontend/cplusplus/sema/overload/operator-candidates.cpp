@@ -1622,8 +1622,9 @@ SemanticAnalysis::overloaded_operator(SyntaxRef n, TokenIndex at,
                         QualifiedType a =
                             conversion_function_result(arithmetic).type;
                         if (op == PreprocessingOpOrPunc::Minus ||
-                            a.unqualified() == type_table.fundamental(
-                                                   FundamentalType::LongInt)) {
+                            a.unqualified() ==
+                                type_table.fundamental(
+                                    ptrdiff_fundamental_type())) {
                             builtin_ambiguous = true;
                             return ill_formed_at_token(
                                 at,
@@ -1649,7 +1650,7 @@ SemanticAnalysis::overloaded_operator(SyntaxRef n, TokenIndex at,
                             (left || op != PreprocessingOpOrPunc::Minus);
                         bool arithmetic_viable = !subscript;
                         QualifiedType difference = QualifiedType::make(
-                            type_table.fundamental(FundamentalType::LongInt),
+                            type_table.fundamental(ptrdiff_fundamental_type()),
                             cv_none);
                         EntityIndex chosen;
                         if (pointer_viable && arithmetic_viable &&
@@ -2573,7 +2574,8 @@ SemanticAnalysis::overloaded_operator(SyntaxRef n, TokenIndex at,
             ConversionSequence builtin = implicit_conversion_sequence(
                 arguments[1],
                 QualifiedType::make(
-                    type_table.fundamental(FundamentalType::LongInt), cv_none),
+                    type_table.fundamental(ptrdiff_fundamental_type()),
+                    cv_none),
                 false);
             beats_builtin = seq.kind == ConversionSequence::Form::Standard &&
                             builtin.kind == seq.kind &&

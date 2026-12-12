@@ -37,7 +37,7 @@ void SemanticAnalysis::implicit_allocation_functions()
         return;
     allocation_functions_declared = true;
     QualifiedType size = QualifiedType::make(
-        type_table.fundamental(FundamentalType::UnsignedLongInt), cv_none);
+        type_table.fundamental(size_fundamental_type()), cv_none);
     QualifiedType v = QualifiedType::make(
         type_table.fundamental(FundamentalType::Void), cv_none);
     QualifiedType pointer =
@@ -141,7 +141,7 @@ void SemanticAnalysis::implicit_aligned_allocation_functions()
     QualifiedType align = QualifiedType::make(
         entity_table[found.entity].type.unqualified(), cv_none);
     QualifiedType size = QualifiedType::make(
-        type_table.fundamental(FundamentalType::UnsignedLongInt), cv_none);
+        type_table.fundamental(size_fundamental_type()), cv_none);
     QualifiedType v = QualifiedType::make(
         type_table.fundamental(FundamentalType::Void), cv_none);
     QualifiedType pointer =
@@ -232,7 +232,7 @@ bool SemanticAnalysis::usual_global_allocation(EntityIndex f, bool deallocation)
         return false;
     CheckedSpan<const QualifiedType> parameters =
         type_table.parameters(x.type.unqualified());
-    TypeIndex size = type_table.fundamental(FundamentalType::UnsignedLongInt);
+    TypeIndex size = type_table.fundamental(size_fundamental_type());
     TypeIndex pointer = type_table.pointer_to(QualifiedType::make(
         type_table.fundamental(FundamentalType::Void), cv_none));
     auto std_named = [&](TypeIndex t, Entity::Kind kind, const char *name) {
@@ -362,7 +362,7 @@ AnalysisResult SemanticAnalysis::allocation_function_declaration(SyntaxRef n,
     }
     /* (interned before the references into type_table below are taken) */
     QualifiedType size = QualifiedType::make(
-        type_table.fundamental(FundamentalType::UnsignedLongInt), cv_none);
+        type_table.fundamental(size_fundamental_type()), cv_none);
     /* (a member of a class template whose first parameter is a dependent
        type was reported where the template was defined) */
     if (instantiation_depth)

@@ -1485,7 +1485,7 @@ VPRIV void function_begin_append(const cc::Context *c, common::Tbuf *b,
                                  uint32_t s);
 } // namespace codegen
 VPRIV void codegen_symbol_name_append(cc::Context *c, common::Tbuf *b,
-                                      uint32_t s);
+                                      uint32_t s, const char *prefix = "");
 VPRIV bool codegen_symbol_name_is_quoted(cc::Context *c, uint32_t s);
 VPRIV void codegen_reference_name_append(cc::Context *c, common::Tbuf *b,
                                          uint32_t r);

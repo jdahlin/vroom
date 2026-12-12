@@ -1,0 +1,113 @@
+# Windows x64 MSVC target and self-hosting
+
+**Goal:** Build vcc for Windows x64 with the Microsoft C++ ABI and Microsoft
+headers and libraries, run it on Windows, and use it to build itself and pass
+the applicable test suites. MSVC on the Windows VM is the reference for ABI
+and behavior; clang's MSVC target is a second oracle. The product must not
+require clang or LLVM at runtime.
+
+This extends rather than replaces the MinGW target in PLAN-win64.md. The MSVC
+triple permits C and C++ syntax analysis using its scalar model and predefines;
+C++ analysis also applies plain record layout and the symbol dump. Assembly
+and object generation are still refused: emitting MinGW or Itanium objects would be incorrect.
+
+## Stages
+
+- **M0 — reference and baseline (started):** Establish repeatable native MSVC
+  object and execution tests, record tool versions, and compare clang's target.
+  `bench/cxx-mangle-ms.py` checks the first symbol fixtures against both the
+  `microsoft-symbols` developer dump and a clang-compatible compiler. The
+  expected symbols were checked against cl 19.52.37025 in the Windows VM and
+  clang 23 on Linux. `SPEC-msvc-mangling.md` records the implemented rules,
+  sources and fixture coverage; source comments cite its rule labels.
+  `bench/cxx-mangle-msvc.ps1` runs the same fixture
+  expectations against cl and dumpbin in an x64 MSVC developer shell, using
+  a private temporary directory for the objects. The VM's existing virtiofs
+  share is configured independently of this checkout.
+- **M1 — target (started):** Both `--target=TRIPLE` and `-target TRIPLE`
+  now select the same target. Windows x64 C++ syntax analysis models LLP64
+  (32-bit `long`, 64-bit pointers, 16-bit `wchar_t`, and Windows
+  `size_t`/`ptrdiff_t`); MSVC additionally selects binary64 `long double`,
+  target-specific predefines and the Microsoft record layout. C syntax analysis
+  also models binary64 `long double` and Microsoft bit-fields. MSVC headers,
+  object output, startup and diagnostics remain. Verify C
+  objects and interoperability before enabling object generation. The native VM test
+  `bench/vcc-msvc-interop.py` links C objects compiled for MinGW with MSVC
+  objects in both directions and runs them under the MSVC CRT. Integer and
+  floating-point arguments, stack and variadic arguments, callbacks, small and
+  16-byte aggregate returns passed at -O0 through -O3 on MSVC 19.52. The test supplies
+  `main` from MSVC: vcc's MinGW `main` references `__main`, which the MSVC CRT
+  does not supply. This does not establish Microsoft target or C++ ABI support.
+- **M2 — C++ ABI:** Microsoft mangling, class layout, member pointers, virtual
+  dispatch, initialization and destruction, exceptions and RTTI. Check each
+  independently against MSVC; reject unsupported cases instead of emitting
+  Itanium names or layouts. Started: a separate mangler and developer dump
+  cover namespace-scope functions and variables with fundamental types,
+  nested pointers and references to fundamental types in parameters and
+  returns, function pointers and references (including nested and noexcept
+  types), pointer variables, variadic functions, defined namespace-scope
+  class, struct and union types, ordinary member functions and static data
+  members, and name and parameter back-references. Member encodings cover
+  access, static and virtual functions, cv-qualifiers and ref-qualifiers.
+  Named constructors, ordinary destructors, enum and nested class names, and
+  common overloaded operator
+  names are covered; deleting destructor variants and the Microsoft object
+  model are not implemented. Other
+  productions are refused. An independent Microsoft class-layout calculator
+  now covers plain records, unions, arrays, references and supported scalar
+  types; it covers non-virtual single and multiple inheritance of non-empty
+  bases (a base takes its whole size, tail padding included) and a single
+  empty base, checked against clang's MSVC layouts; it refuses virtual
+  bases, several empty bases, virtual functions, bit-fields, packing and
+  other unimplemented rules. The MSVC target uses these for syntax analysis;
+  neither component is wired to object generation.
+- **M3 — libraries and tools (started):** vlink accepts COFF `/MERGE` and
+  default-library exclusion directives and supplies the CRT enclave fallback.
+  A `cl /MD` object and a mixed MSVC/vcc MinGW C program linked by vlink against
+  MSVC 19.52 libraries both ran in the Windows VM. Late default-library
+  exclusions are refused if they would require undoing a loaded archive.
+  Microsoft headers and extensions, runtime and Windows linker/driver
+  integration remain. Exercise separately compiled C and C++
+  objects across vcc and MSVC, including libraries and executable startup.
+- **M4 — hosted build (started):** The host port landed in PR #1303;
+  `doc/PLAN-msvc-host.md` records its separate H0–H6 status and test results.
+  MSVC builds vpp, virtest, vlink and vasm. The remaining tools and complete
+  Windows-hosted suites are not yet finished.
+- **M5 — self-host:** Build vcc on Windows using vcc, run the applicable suites
+  on the resulting tools, and record reproducible commands and failures.
+
+These stages overlap where useful. Status is not a claim that any later stage
+works; establish and maintain test gates as support grows.
+
+## Self-hosting on Windows (status 2026-12-12)
+
+`bench/msvc-self.py` compiles all of `src/msvc-vpp-sources.txt` on Linux with
+`vpp --target=x86_64-pc-windows-msvc`, links them with MSVC's `link.exe` in the VM
+(`bench/msvc-link-self.ps1`, plus `libvccrt.a` built by vcc for the target) and runs the unit
+tests of `src/test/common` and `src/test/port` there (`bench/msvc-unit-tests.ps1`).
+
+- `vpp-self.exe` links with no unresolved symbol; it preprocesses, compiles C and C++ and its object
+  for `src/common/fail.cpp` is byte for byte the Linux-hosted `vpp`'s (under Wine, 2.5 s).
+- 13 of 13 unit tests pass on Windows.
+- `-O1` self-host: fixed.  `x64::vir_value_dies_at_reader` called a load's register dead after a
+  compare when the load's only reader was a block argument whose parameter shares the register
+  (a loop's invariant bound, carried through the loop); the fold into `cmpl slot` then dropped
+  the load.  Reader branches with edge arguments no longer count.  Test:
+  `src/test/cxx/run/loop-bound-reload-fold.cpp`.  The `-O1` vpp-self.exe compiles in 0.08 s
+  natively and writes the Linux-hosted vpp's objects (8 sources compared under Wine).
+- `bench/msvc-same-wine.py`: the Windows-hosted `-O1` vpp-self.exe (Wine) against the Linux-hosted vpp on 410 of
+  src/test/cxx/run: same objects, 0 differ.  It found the 1 MiB default stack (a deep case overflowed): linked with
+  `/STACK:67108864`.
+- `bench/msvc-same-wine.py --suite vcc --ext c`: 483 of src/test/vcc (those without a path in their objects or Arm headers): 0 differ.
+  It found `long double` lowered as the 16-byte x87 type on the Microsoft ABI (the analysis had 8 bytes): the front end's own
+  `strtold`/`sqrtl` calls crashed.  `lower/types.cpp` lowers it as double there; `test/common/long-double-test.c` runs on Windows.
+  14 of 14 Windows unit tests pass.
+- `bench/msvc-run-tests.py`: every src/test/cxx/run program that compiles for the target (2173 of 2350) is linked by
+  link.exe in the VM and run natively; 33 s in all (vcvars once, a pool of 16 processes; the VM has no Defender).  2093 pass
+  against clang++ on Linux; most of the 71 failures are the oracle's data model (LP64), so the oracle is now clang for
+  x86_64-w64-mingw32 under Wine.  Found and fixed: new/delete mangling (`??2`, `??_U`, `??3`, `??_V`), non-trivial class
+  by address on Win64, `__cxa_atexit` and the type_info vtables in libvccrt (Itanium object model on this target for now).
+- Not done: RTTI and exceptions for the MSVC ABI (vcc builds with `-fno-rtti -fno-exceptions`),
+  SEH, the MS mangler for templates and special members, MSVC's own STL (`__vectorcall` types),
+  `vcc` linking MSVC executables itself (vlink's PE linker is MinGW's), the harnesses that need
+  Python, clang or POSIX tools on Windows.

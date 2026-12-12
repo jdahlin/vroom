@@ -40,6 +40,11 @@ static void sym_header_coff(CodegenContext *e, common::Tbuf *b, uint32_t s,
     SymbolInfo y = SymbolInfo::of(c, s, false);
     const Attrs *a = codegen_symbol_attributes(c, s);
     bool global = y.storage != cc::AstStorageStatic && !y.local && y.name_id;
+    /* vague linkage (an inline function, a template's, a selectany
+       variable): a COMDAT of its own that any copy of satisfies, as MSVC's
+       and clang's COFF objects (a weak external would have each object
+       name its own default, which link.exe refuses) */
+    bool linkonce = global && (y.flags & cc::AstSymbolFlagWeak) && !a->section;
 
     if (fn) {
         common::vtext_string_append(b, "\t.def\t");
@@ -65,7 +70,7 @@ static void sym_header_coff(CodegenContext *e, common::Tbuf *b, uint32_t s,
             selected_2 = ",\"dw\"\n";
         }
         common::vtext_string_append(b, selected_2);
-    } else if (c->o->sections & (fn ? 1 : 2)) {
+    } else if (linkonce || (c->o->sections & (fn ? 1 : 2))) {
         static const struct {
             const char *def, *base, *flags;
         } m[] = {
@@ -85,9 +90,12 @@ static void sym_header_coff(CodegenContext *e, common::Tbuf *b, uint32_t s,
             k++;
         if (k < std::size(m)) {
             common::vtext_string_append(b, "\t.section\t");
-            common::vtext_string_append(b, m[k].base);
-            codegen_symbol_name_append(c, b, s);
-            common::vtext_format_append(b, ",\"%s\",one_only,", m[k].flags);
+            codegen_symbol_name_append(c, b, s, m[k].base);
+            const char *selection = "one_only";
+            if (linkonce)
+                selection = "discard";
+            common::vtext_format_append(b, ",\"%s\",%s,", m[k].flags,
+                                        selection);
             codegen_symbol_name_append(c, b, s);
             common::vtext_char_append(b, '\n');
         } else {
@@ -245,7 +253,7 @@ VPRIV void codegen_symbol_header_append(CodegenContext *e, common::Tbuf *b,
     }
     if (global) {
         const char *selected_2;
-        if ((y.flags & cc::AstSymbolFlagWeak)) {
+        if ((y.flags & cc::AstSymbolFlagWeak) && !CODEGEN_IS_WIN64(c)) {
             selected_2 = "\t.weak\t";
         } else {
             selected_2 = "\t.globl\t";
@@ -317,6 +325,30 @@ VPRIV void codegen_constructor_entry_append(cc::Context *c, common::Tbuf *b,
 {
     const Attrs *a = codegen_symbol_attributes(c, s);
 
+    if (CODEGEN_IS_WIN64(c) && c->o->microsoft_abi) {
+        /* MSVC: the CRT walks the tables between __xc_a/__xc_z (.CRT$XCA..XCZ, the initializers; XCU
+           is the user's) and __xt_a/__xt_z (.CRT$XTA..XTZ, the terminators), as clang writes them */
+        /* a priority orders the sections by their suffix: constructors XCT<prio> before XCU
+           (ascending), destructors, which run in the opposite order of the constructors, XTU
+           first and then XTV<65535 - prio> (descending priority) */
+        int prio = 0;
+        if (a)
+            prio = a->prio;
+        if (fini && prio)
+            common::vtext_format_append(b, "\t.section\t.CRT$XTV%05d,\"dr\"",
+                                        65535 - prio);
+        else if (fini)
+            common::vtext_string_append(b, "\t.section\t.CRT$XTU,\"dr\"");
+        else if (prio)
+            common::vtext_format_append(b, "\t.section\t.CRT$XCT%05d,\"dr\"",
+                                        prio);
+        else
+            common::vtext_string_append(b, "\t.section\t.CRT$XCU,\"dr\"");
+        common::vtext_string_append(b, "\n\t.p2align\t3\n\t.quad\t");
+        codegen_symbol_name_append(c, b, s);
+        common::vtext_char_append(b, '\n');
+        return;
+    }
     if (CODEGEN_IS_WIN64(c)) {
         /* MinGW: .ctors/.dtors, a priority as .ctors.NNNNN (65535 - priority), as clang */
         const char *selected;

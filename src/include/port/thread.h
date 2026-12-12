@@ -52,10 +52,10 @@ class thread
         requires(!std::is_same_v<std::decay_t<F>, thread>)
     explicit thread(F &&f, A &&...a)
     {
-        start(
-            [f = static_cast<F &&>(f), ... a = static_cast<A &&>(a)]() mutable {
-                f(static_cast<decltype(a) &&>(a)...);
-            });
+        start([fn = static_cast<F &&>(f),
+               ... args = static_cast<A &&>(a)]() mutable {
+            fn(static_cast<decltype(args) &&>(args)...);
+        });
     }
 
     thread(thread &&o) noexcept : handle(o.handle), running(o.running)

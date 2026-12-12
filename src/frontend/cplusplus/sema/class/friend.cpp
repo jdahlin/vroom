@@ -587,6 +587,26 @@ AnalysisResult SemanticAnalysis::friend_elaborated_class(EntityIndex c,
     return AnalysisResult::WellFormed;
 }
 
+/* [ext.microsoft] whether scope's declaration of name is one a friend
+   declaration of that name and type may redeclare under clang's MS
+   compatibility: a function of the same type, or anything else of the name
+   (an overload of another type is a new function) */
+static bool microsoft_friend_redeclares(const SemanticAnalysis &analysis,
+                                        EntityIndex scope, uint32_t name,
+                                        QualifiedType type)
+{
+    EntityIndex first = analysis.entity_table.find(scope, name);
+    if (!first)
+        return false;
+    if (analysis.entity_table[first].kind != Entity::Kind::Function)
+        return true;
+    bool same_type = false;
+    for (EntityIndex f : analysis.overloads_of(first))
+        if (analysis.entity_table[f].type.unqualified() == type.unqualified())
+            same_type = true;
+    return same_type;
+}
+
 /* ---- a friend function: [class.friend]/4 to /8 --------------------------- */
 
 /* [class.friend]/5: "When a friend declaration refers to an overloaded name
@@ -1030,9 +1050,10 @@ AnalysisResult SemanticAnalysis::friend_function(EntityIndex c, SyntaxRef n,
         if (tokens.files.behavior.microsoft_compatibility) {
             for (EntityIndex outer = entity_table[space].enclosing; outer;
                  outer = entity_table[outer].enclosing)
-                if (entity_table.find(outer, name))
+                if (microsoft_friend_redeclares(*this, outer, name, type))
                     microsoft_unjudged = true;
-            if (entity_table.find(EntityIndex{}, name) && space)
+            if (space &&
+                microsoft_friend_redeclares(*this, EntityIndex{}, name, type))
                 microsoft_unjudged = true;
         }
         if ((no_linkage && !local_definition) || microsoft_unjudged)

@@ -1,24 +1,51 @@
 /* Unit test of port/file.h: mapping, reading, writing and joining paths in a scratch directory; errors keep errno and nothing fails the job. */
 #include <errno.h>
+#include <fcntl.h>
+#include <string.h>
+#ifndef _WIN32
 #include <signal.h>
 #include <sys/wait.h>
-#include <string.h>
+#include <unistd.h>
+#else
+#include <direct.h>
+#include <process.h>
+#endif
 #include "check.h"
 #include "port/file.h"
 
+#ifndef _WIN32
 static volatile sig_atomic_t interrupted;
 static void on_alarm(int sig) { (void)sig; interrupted++; }
+#endif
+
+/* a fresh directory under the system's temporary one, its path in dir */
+static bool scratch_directory(char *dir, size_t size)
+{
+#ifdef _WIN32
+	const char *temp = getenv("TEMP");
+
+	snprintf(dir, size, "%s\\vcc-file-test-%d", temp ? temp : ".", _getpid());
+	_mkdir(dir);
+	return true;
+#else
+	snprintf(dir, size, "/tmp/vcc-file-test-XXXXXX");
+	return mkdtemp(dir) != NULL;
+#endif
+}
 
 int main(void)
 {
-	char dir[] = "/tmp/vcc-file-test-XXXXXX", path[256], big[1 << 16];
+	char dir[256], path[256];
+#ifndef _WIN32
+	char big[1 << 16];
+#endif
 	port::FileMapping m;
 	port::FileStat st;
 	size_t n;
 	char *data;
 	int fd;
 
-	CHECK(mkdtemp(dir) != NULL);
+	CHECK(scratch_directory(dir, sizeof dir));
 	port::Directory directory(dir);
 	CHECK(directory);
 	port::Dir dfd = directory.dir();
@@ -31,9 +58,9 @@ int main(void)
 
 	/* write, then read, map */
 	CHECK(port::vpath_join(dir, "a.txt", path, sizeof path));
-	fd = open(path, O_WRONLY | O_CREAT | O_TRUNC, 0600);
+	fd = port::file_open(path, O_WRONLY | O_CREAT | O_TRUNC, 0600);
 	CHECK(fd >= 0 && port::file_write_all(fd, "hello", 5) && port::file_write_all(fd, "", 0) && port::file_write_all(fd, " world", 6));
-	close(fd);
+	port::file_close(fd);
 	data = static_cast<char *>(port::file_read(dfd, "a.txt", &n));
 	CHECK(data && n == 11 && !strcmp(data, "hello world"));
 	free(data);
@@ -47,8 +74,8 @@ int main(void)
 	}
 
 	/* empty file: no mapping, still success */
-	fd = open((port::vpath_join(dir, "empty", path, sizeof path), path), O_WRONLY | O_CREAT, 0600);
-	close(fd);
+	fd = port::file_open((port::vpath_join(dir, "empty", path, sizeof path), path), O_WRONLY | O_CREAT, 0600);
+	port::file_close(fd);
 	CHECK(port::file_map_at(dfd, "empty", &m) && m.p == NULL && m.n == 0);
 	data = static_cast<char *>(port::file_read(dfd, "empty", &n));
 	CHECK(data && n == 0 && data[0] == 0);
@@ -64,6 +91,7 @@ int main(void)
 	errno = 0;
 	CHECK(!port::file_write_all(-1, "x", 1) && errno == EBADF);
 
+#ifndef _WIN32
 	/* a write to a pipe larger than its buffer, with signals interrupting it: all bytes arrive */
 	{
 		int pfd[2];
@@ -113,11 +141,16 @@ int main(void)
 		}
 		free(src);
 	}
+#endif
 
 	{
 		char cmd[300];
 
+#ifdef _WIN32
+		snprintf(cmd, sizeof cmd, "rmdir /s /q \"%s\"", dir);
+#else
 		snprintf(cmd, sizeof cmd, "rm -rf %s", dir);
+#endif
 		CHECK(system(cmd) == 0);
 	}
 	return check_failures;

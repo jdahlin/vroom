@@ -101,11 +101,13 @@ CC_PRIVATE uint32_t bitint_float_cast_build(cc::Context *c, uint32_t input,
                              AST_NODE(input)->ty),
                          fp = cc::type_is_float(c, to) ? to : from;
     bool into = cc::type_is_float(c, to),
-         x87 = AST_TYPE_KIND(c, fp) == cc::AstTypeLongDouble && CC_X86_64(c);
+         x87 = AST_TYPE_KIND(c, fp) == cc::AstTypeLongDouble && CC_X86_64(c) &&
+               cc::type_size(c, fp) == 16,
+         binary64 = cc::type_size(c, fp) == 8;
     int k = AST_TYPE_KIND(c, fp), p = k == cc::AstTypeFloat16    ? 10
                                       : k == cc::AstTypeBfloat16 ? 7
                                       : k == cc::AstTypeFloat    ? 23
-                                      : k == cc::AstTypeDouble   ? 52
+                                      : binary64                 ? 52
                                       : x87                      ? 63
                                                                  : 112;
     int bias;
@@ -113,7 +115,7 @@ CC_PRIVATE uint32_t bitint_float_cast_build(cc::Context *c, uint32_t input,
         bias = 15;
     } else if (k == cc::AstTypeBfloat16 || k == cc::AstTypeFloat) {
         bias = 127;
-    } else if (k == cc::AstTypeDouble) {
+    } else if (binary64) {
         bias = 1023;
     } else {
         bias = 16383;
@@ -123,7 +125,7 @@ CC_PRIVATE uint32_t bitint_float_cast_build(cc::Context *c, uint32_t input,
         eb = 5;
     } else if (k == cc::AstTypeBfloat16 || k == cc::AstTypeFloat) {
         eb = 8;
-    } else if (k == cc::AstTypeDouble) {
+    } else if (binary64) {
         eb = 11;
     } else {
         eb = 15;

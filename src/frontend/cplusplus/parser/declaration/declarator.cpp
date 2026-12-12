@@ -264,7 +264,7 @@ NodeIndex Parser::noptr_declarator(DeclaratorForm form, DeclaratorFacts &facts)
         return beyond_this_step();
     if (at(PreprocessingOpOrPunc::LeftParenthesis) &&
         form == DeclaratorForm::Abstract && !parameters_follow(form) &&
-        !(at_ptr_operator_at(1) ||
+        !(at_ptr_operator_at(1) || at_gnu_attribute(1) ||
           at(PreprocessingOpOrPunc::LeftParenthesis, 1) ||
           at(PreprocessingOpOrPunc::LeftBracket, 1))) {
         /* ( ptr-abstract-declarator ) needs a ptr-abstract-declarator: a
@@ -276,10 +276,11 @@ NodeIndex Parser::noptr_declarator(DeclaratorForm form, DeclaratorFacts &facts)
         !(form != DeclaratorForm::Concrete && parameters_follow(form))) {
         /* ( ptr-declarator ) */
         add_token();
-        /* [ext:gnu_attributes] attributes at the start of the parentheses
-           (__attribute__ only: [impl.clang] no __declspec there) */
-        while (form == DeclaratorForm::Concrete &&
-               extension_keyword_of(peek(0)) == ExtensionKeyword::Attribute) {
+        /* [ext:gnu_attributes] attributes at the start of the parentheses:
+           __attribute__ or a calling convention (int (__cdecl *f)(void)),
+           [impl.clang] no __declspec there */
+        while (at_gnu_attribute() &&
+               extension_keyword_of(peek(0)) != ExtensionKeyword::Declspec) {
             gnu_attribute_specifier();
             if (failed())
                 return {};

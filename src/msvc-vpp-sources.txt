@@ -652,3 +652,7 @@ vir/register-allocation.cpp
 vir/slot-colouring.cpp
 vir/verify.cpp
 vir/vir.cpp
+frontend/cplusplus/abi/microsoft/layout.cpp
+frontend/cplusplus/abi/microsoft/mangling.cpp
+frontend/cplusplus/parser/ext/microsoft/seh.cpp
+frontend/cplusplus/sema/ext/microsoft/seh.cpp

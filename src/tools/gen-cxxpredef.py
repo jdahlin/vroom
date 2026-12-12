@@ -26,8 +26,9 @@ import glob, os, re, subprocess, sys, tempfile
 CLANG = sys.argv[1] if len(sys.argv) > 1 else "clang-23"
 CLANGXX = CLANG.replace("clang", "clang++", 1)
 OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "frontend", "pp", "ppdata-cxx.inc")
-TARGETS = [("PP_LINUX_X86_64", "x86_64-linux-gnu"), ("PP_LINUX_AARCH64", "aarch64-linux-gnu"),
-           ("PP_DARWIN", "arm64-apple-darwin")]
+TARGETS = [("pp::PpLinuxX8664", "x86_64-linux-gnu"), ("pp::PpLinuxAarch64", "aarch64-linux-gnu"),
+           ("pp::PpDarwin", "arm64-apple-darwin"), ("pp::PpWin64", "x86_64-w64-mingw32"),
+           ("MsvcPredefTarget", "x86_64-pc-windows-msvc")]
 STDS = [98, 11, 14, 17, 20, 23, 26]
 
 
@@ -42,11 +43,11 @@ def dm(cc, args):
 
 
 def delta(c, x):
-    lines = [f"#undef {k}" for k in sorted(c) if k not in x]
+    lines = [f"#undef {k.split(chr(40), 1)[0]}" for k in sorted(c) if k not in x]
     for k in sorted(x):
         if c.get(k) != x[k]:
             if k in c:
-                lines.append(f"#undef {k}")
+                lines.append(f"#undef {k.split(chr(40), 1)[0]}")
             lines.append(f"#define {k} {x[k]}".rstrip())
     return "".join(l + "\\n" for l in lines)
 
@@ -58,12 +59,15 @@ def cstr(s):
 def main():
     rows = []
     for tgt, triple in TARGETS:
-        c = dm(CLANG, ["-target", triple, "-x", "c"])
+        target = ["-target", triple]
+        if tgt == "MsvcPredefTarget":
+            target += ["-fms-compatibility-version=19.52.37032"]
+        c = dm(CLANG, target + ["-x", "c"])
         for std in STDS:
             for gnu in (0, 1):
                 name = ("gnu++" if gnu else "c++") + ("98" if std == 98 else str(std))
-                x = dm(CLANGXX, ["-target", triple, "-x", "c++", "-std=" + name])
-                xa = ["-target", triple, "-x", "c++", "-std=" + name]
+                xa = target + ["-x", "c++", "-std=" + name]
+                x = dm(CLANGXX, xa)
                 ne, nr = dm(CLANGXX, xa + ["-fno-exceptions"]), dm(CLANGXX, xa + ["-fno-rtti"])
                 if set(ne) - set(x) or set(nr) - set(x) or any(ne[k] != x[k] for k in ne) or any(nr[k] != x[k] for k in nr):
                     sys.exit(f"{triple} {name}: -fno-exceptions/-fno-rtti add or change macros")
@@ -74,7 +78,7 @@ def main():
                 "; do not edit */\n")
         f.write("static const struct { int target, standard, gnu; const char *delta, *no_exceptions, *no_rtti; } predef_cxx[] = {\n")
         for tgt, std, gnu, d, ne, nr in rows:
-            f.write(f"\t{{ {tgt}, {std}, {gnu}, \"{d}\", \"{ne}\", \"{nr}\" }},\n")
+            f.write(f"\t{{ .target = {tgt}, .standard = {std}, .gnu = {gnu}, .delta = \"{d}\", .no_exceptions = \"{ne}\", .no_rtti = \"{nr}\" }},\n")
         f.write("};\n")
     print(f"wrote {OUT}: {len(rows)} entries")
     has_table()

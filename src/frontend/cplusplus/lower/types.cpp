@@ -57,6 +57,9 @@ cc::AstQualifiedType CLowering::fundamental(FundamentalType f, TokenIndex at)
     case FundamentalType::Double:
         return cc::ast_builder_type_basic(cc::AstTypeDouble);
     case FundamentalType::LongDouble:
+        /* the Microsoft ABI's long double is a double (8 bytes, SSE) */
+        if (tokens.files.behavior.microsoft_abi)
+            return cc::ast_builder_type_basic(cc::AstTypeDouble);
         return cc::ast_builder_type_basic(cc::AstTypeLongDouble);
     case FundamentalType::Float16:
         return cc::ast_builder_type_basic(cc::AstTypeFloat16);
@@ -213,6 +216,9 @@ cc::AstQualifiedType CLowering::type(QualifiedType t, TokenIndex at)
            member pointer types are those of ptrdiff_t." */
         if (record(r.operand).kind == Type::Kind::Function)
             made = member_function_pointer_type();
+        else if (tokens.files.behavior.microsoft_abi)
+            /* [msvc.layout.memptr]: a 4-byte offset, as the layout says */
+            made = cc::ast_builder_type_basic(cc::AstTypeInt);
         else
             made = cc::ast_builder_type_ptrdiff(c);
         break;

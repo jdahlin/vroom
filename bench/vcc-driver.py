@@ -361,12 +361,34 @@ def native_triple_rows(d):
                       'x86_64-pc-linux-gnu')]
 
 
+def target_spelling_rows(d):
+    """Both target spellings select the same target or reject it."""
+    src = os.path.join(d, 'target.c')
+    open(src, 'w').write('__SIZEOF_LONG__ __SIZEOF_POINTER__\n')
+
+    def compare(triple):
+        options = (['--target=' + triple], ['-target', triple])
+        results = [run([vd.VPP, '-E', '-P'] + option, src) for option in options]
+        return results[0] == results[1] and results[0][0] == 0
+
+    def reject(triple):
+        options = (['--target=' + triple], ['-target', triple])
+        flags = ['-c', '-o', os.devnull] if 'msvc' in triple else ['-fsyntax-only']
+        results = [run([vd.VPP] + flags + option, src) for option in options]
+        return all(rc != 0 and triple in err for rc, _, err in results)
+
+    return ([('target spelling ' + t, lambda t=t: compare(t)) for t in
+             ('aarch64-linux-gnu', 'x86_64-w64-mingw32')] +
+            [('reject target spelling ' + t, lambda t=t: reject(t)) for t in
+             ('x86_64-pc-windows-msvc', 'wasm32-unknown-unknown')])
+
+
 def main():
     verbose = '-v' in sys.argv
     bad = 0
     with tempfile.TemporaryDirectory() as d:
         drows = (diag_rows(d) + return_rows(d) + darwin_cxx_rows(d) +
-                 native_triple_rows(d))
+                 native_triple_rows(d) + target_spelling_rows(d))
         for name, fn in drows:
             ok = fn()
             bad += not ok

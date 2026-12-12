@@ -1956,13 +1956,13 @@ VPRIV void virbuild_params(CodegenContext *e, WalkArgument *a, int n,
         V->function_signature = virbuild_call_signature_make(
             e, groups, count, variadic, e->walk_state->return_type, &rpc);
     }
-    if (CODEGEN_IS_WIN64(c) &&
+    if (CODEGEN_IS_WIN64(c) && !c->o->microsoft_abi &&
         SymbolInfo::of(c, e->walk_state->function_symbol, false).storage !=
             cc::AstStorageStatic &&
         CODEGEN_IDENTIFIER_IS(
             SymbolInfo::of(c, e->walk_state->function_symbol, false).name_id,
             "main")) {
-        /* MinGW: main calls __main first (the constructors), as clang */
+        /* MinGW: main calls __main first (the constructors), as clang; MSVC's CRT runs them */
         e->has_calls = true;
         virbuild_call(e, CODEGEN_FIXED_REFERENCE(FnMain), nullptr, nullptr, 0,
                       false, nullptr, codegen_type_primitive(cc::AstTypeVoid));

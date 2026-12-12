@@ -1002,8 +1002,7 @@ AnalysisResult SemanticAnalysis::clang_type_trait(SyntaxRef n,
             }
             k = at.operand;
         }
-        m = integer_constant(FundamentalType::UnsignedLongInt, extent,
-                             n.first_token());
+        m = integer_constant(size_fundamental_type(), extent, n.first_token());
         return AnalysisResult::WellFormed;
     }
     /* [ext:clang_type_traits] __is_lvalue_expr(expression) and
@@ -1104,7 +1103,7 @@ AnalysisResult SemanticAnalysis::clang_type_trait(SyntaxRef n,
                 "a unary type trait with no answer for this type");
         FundamentalType result = FundamentalType::Bool;
         if (which == static_cast<int>(UnaryTraitKind::ArrayRank))
-            result = FundamentalType::UnsignedLongInt;
+            result = size_fundamental_type();
         m = integer_constant(result, static_cast<uint64_t>(value),
                              n.first_token());
         return AnalysisResult::WellFormed;
@@ -1499,7 +1498,7 @@ SemanticAnalysis::builtin_type_pack_element(SyntaxRef id, TypeIndex &type,
     bool constant = false;
     if (is_integral(m.type)) {
         VTRY_SET(r, converted_constant_expression(
-                        id, m, FundamentalType::UnsignedLongInt, constant));
+                        id, m, size_fundamental_type(), constant));
     }
     if (!constant)
         return ill_formed(id,

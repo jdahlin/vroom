@@ -204,7 +204,7 @@ SymbolInfo SymbolInfo::of(const cc::Context *c, uint32_t s, bool canonical)
 }
 
 VPRIV void codegen_symbol_name_append(cc::Context *c, common::Tbuf *b,
-                                      uint32_t s)
+                                      uint32_t s, const char *prefix)
 {
     SymbolInfo y = SymbolInfo::of(c, s);
     s = y.index;
@@ -221,12 +221,14 @@ VPRIV void codegen_symbol_name_append(cc::Context *c, common::Tbuf *b,
            _GLOBAL__sub_I_a-b.cpp): quoted, as LLVM writes it */
         if (!plain)
             common::vtext_char_append(b, '"');
+        common::vtext_string_append(b, prefix);
         common::vtext_string_append(b, name);
         if (!plain)
             common::vtext_char_append(b, '"');
         return;
     }
     if (!y.name) {
+        common::vtext_string_append(b, prefix);
         common::vtext_string_append(b, ".Lcl.");
         common::vtext_unsigned_append(b, s);
         return;
@@ -237,6 +239,9 @@ VPRIV void codegen_symbol_name_append(cc::Context *c, common::Tbuf *b,
     bool quoted = CODEGEN_IS_X64(c) && codegen_symbol_name_is_quoted(c, s);
     if (quoted)
         common::vtext_char_append(b, '"');
+    /* (prefix: .refptr. or __imp_, one symbol with the name, so inside the
+       quotes) */
+    common::vtext_string_append(b, prefix);
     common::vtext_append(b, y.name, y.name_length);
     if (y.local && y.kind == cc::AstSymbolVariable &&
         y.storage == cc::AstStorageStatic) {
@@ -247,15 +252,18 @@ VPRIV void codegen_symbol_name_append(cc::Context *c, common::Tbuf *b,
         common::vtext_char_append(b, '"');
 }
 
-/* x86 assembly: non-ASCII names need quotes (asm labels are explicit). */
+/* x86 assembly: non-ASCII and Microsoft-mangled names need quotes (asm labels are explicit). */
 VPRIV bool codegen_symbol_name_is_quoted(cc::Context *c, uint32_t s)
 {
     SymbolInfo y = SymbolInfo::of(c, s);
     if (!y.name || y.attributes->asmname)
         return false;
-    for (uint32_t i = 0; i < y.name_length; i++)
-        if (static_cast<unsigned char>(y.name[i]) >= 0x80)
+    /* (and Microsoft's mangling: ?f@@YAHXZ; $ of an Itanium lambda name) */
+    for (uint32_t i = 0; i < y.name_length; i++) {
+        auto ch = static_cast<unsigned char>(y.name[i]);
+        if (ch >= 0x80 || ch == '?' || ch == '@' || ch == '$')
             return true;
+    }
     return false;
 }
 

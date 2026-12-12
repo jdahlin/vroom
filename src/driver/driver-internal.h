@@ -102,6 +102,7 @@ struct Job {
     int darwin;
     int target_x64; /* the x86-64 CPU: x86_64-linux-gnu (PLAN-x86.md), or Windows x64 (target_win64) */
     int target_win64; /* x86_64-w64-mingw32 (PLAN-win64.md): LLP64, MinGW-w64 headers; target_x64 is set too */
+    int target_msvc;  /* Microsoft x64 ABI; target_win64 is set too */
     int ms_bitfields; /* -mms-bitfields / -mno-ms-bitfields; -1: the target's default (on for Windows) */
     const char *sysroot; /* --sysroot= */
     const char *
@@ -149,9 +150,9 @@ struct Job {
     char *prefix_map;
     double start_time;
     int comments, no_line_markers;
-    int dump_macros, show_includes, dump_defines, syntax_only, layout_checks,
-        lint, ms_anonymous_structs, short_wchar, strict_flex_arrays, token_hash,
-        emit_assembly, object_mode;
+    int dump_macros, show_includes, dump_defines, syntax_only,
+        preprocess_explicit, layout_checks, lint, ms_anonymous_structs,
+        short_wchar, strict_flex_arrays, token_hash, emit_assembly, object_mode;
     const char *standard_version, *macos_minimum_version;
     int fast_math, no_fp_contract;
     int macos_minimum_source, unsigned_char,

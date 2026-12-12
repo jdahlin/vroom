@@ -918,7 +918,12 @@ void SemanticAnalysis::begin_translation_unit()
         uint32_t id = tokens.pp.identifier(name, sizeof name - 1) + 1;
         TypeIndex va_list =
             type_table.fundamental(FundamentalType::BuiltinVaList);
-        if (tokens.files.behavior.va_list_is_array) {
+        if (tokens.files.behavior.microsoft_abi) {
+            /* [impl.clang] the Microsoft x64 ABI: char *, the type
+               <vadefs.h> gives va_list too */
+            va_list = type_table.pointer_to(QualifiedType::make(
+                type_table.fundamental(FundamentalType::Char), cv_none));
+        } else if (tokens.files.behavior.va_list_is_array) {
             /* x86-64 System V: struct __va_list_tag[1] */
             QualifiedType tag = QualifiedType::make(
                 type_table.fundamental(FundamentalType::BuiltinVaListTag),

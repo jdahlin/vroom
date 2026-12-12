@@ -54,10 +54,9 @@ AnalysisResult SemanticAnalysis::allocation_template_form(
         fine = result.kind == Type::Kind::Pointer && !fn.operand.cv() &&
                !result.operand.cv() &&
                fundamental_of(result.operand) == FundamentalType::Void &&
-               ps[0] ==
-                   QualifiedType::make(
-                       type_table.fundamental(FundamentalType::UnsignedLongInt),
-                       cv_none);
+               ps[0] == QualifiedType::make(
+                            type_table.fundamental(size_fundamental_type()),
+                            cv_none);
     } else {
         fine = result.kind == Type::Kind::Fundamental &&
                result.fundamental == FundamentalType::Void &&

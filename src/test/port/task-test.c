@@ -6,16 +6,21 @@
  *
  *   bench/vccbuild.py task-test && build/linux/src/task-test
  */
-#include <pthread.h>
 #include <atomic>
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <time.h>
-#include <unistd.h>
 
+#ifdef _WIN32
+#define setenv(name, value, overwrite) _putenv_s(name, value)
+#define unsetenv(name) _putenv_s(name, "")
+#endif
+#include "port/clock.h"
+#include "port/fd.h"
 #include "port/task.h"
+#include "port/thread.h"
 
 #if defined(__SANITIZE_THREAD__)
 #define TASK_TEST_TSAN 1
@@ -147,10 +152,7 @@ static void test_limits(void)
 
 static uint64_t now_ns(void)
 {
-	struct timespec ts;
-
-	clock_gettime(CLOCK_MONOTONIC, &ts);
-	return (uint64_t)ts.tv_sec * 1000000000u + (uint64_t)ts.tv_nsec;
+	return (uint64_t)(port::clock_seconds() * 1e9);
 }
 
 /*
@@ -242,9 +244,8 @@ static void test_nested(void)
 
 /* ---- many outside threads, each with its loops ---- */
 
-static void *outside_main(void *arg)
+static void outside_main()
 {
-	(void)arg;
 	for (int r = 0; r < 30; r++) {
 		Counts *c = counts_new(997, 300);
 
@@ -252,18 +253,17 @@ static void *outside_main(void *arg)
 		counts_check_once(c);
 		counts_free(c);
 	}
-	return NULL;
 }
 
 static void test_outside_threads(void)
 {
-	pthread_t th[12];
+	port::thread th[12];
 
 	port::task_budget_set(4);
 	for (int i = 0; i < 12; i++)
-		pthread_create(&th[i], NULL, outside_main, NULL);
+		th[i] = port::thread(outside_main);
 	for (int i = 0; i < 12; i++)
-		pthread_join(th[i], NULL);
+		th[i].join();
 	CHECK(port::task_stats_get().running == 0);
 }
 
@@ -318,19 +318,15 @@ static void test_jobs(void)
 
 /* ---- blocking: a blocked job gives its slot to the next ---- */
 
-static pthread_mutex_t gate_mu = PTHREAD_MUTEX_INITIALIZER;
-static pthread_cond_t gate_cv = PTHREAD_COND_INITIALIZER;
-static int gate_open;
+static std::atomic<int> gate_open;
 static std::atomic<int> second_ran;
 
 static void blocked_job(void *arg)
 {
 	(void)arg;
 	port::task_blocking_begin();
-	pthread_mutex_lock(&gate_mu);
-	while (!gate_open)
-		pthread_cond_wait(&gate_cv, &gate_mu);
-	pthread_mutex_unlock(&gate_mu);
+	while (!std::atomic_load(&gate_open))
+		port::sleep_microseconds(100);
 	port::task_blocking_end();
 }
 
@@ -339,10 +335,7 @@ static void second_job(void *arg)
 	(void)arg;
 	std::atomic_store(&second_ran, 1);
 	/* the first job waits for this one: it may open the gate */
-	pthread_mutex_lock(&gate_mu);
-	gate_open = 1;
-	pthread_cond_broadcast(&gate_cv);
-	pthread_mutex_unlock(&gate_mu);
+	std::atomic_store(&gate_open, 1);
 }
 
 static void test_blocking(void)
