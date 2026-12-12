@@ -48,6 +48,12 @@ NodeIndex Parser::conversion_type_id()
     decl_specifier_seq(specifiers, true);
     if (failed())
         return 0;
+    /* (a punctuator other than :: starts no type-specifier-seq,
+       whatever the names before it are: operator(T (&)[N])()) */
+    if (!specifiers.node && peek().kind == TokenKind::OperatorOrPunctuator &&
+        !at(PreprocessingOpOrPunc::ColonColon))
+        return violates_whatever_the_names(
+            "a type-specifier-seq after operator", "class.conv.fct", position);
     if (!specifiers.node)
         return expected("a type-specifier-seq after operator",
                         "class.conv.fct");

@@ -190,9 +190,14 @@ AnalysisResult SemanticAnalysis::expression(SyntaxElement e,
     /* (a property assigned: the meaning is its put= call's, not the
        left operand's, property_use) */
     bool claimed = true;
-    if (property_put_left && !e.is_token() &&
-        SyntaxRef(e) == property_put_left) {
-        property_put_left = SyntaxRef();
+    if (property_put_left &&
+        SyntaxChild(e).bits == SyntaxChild(property_put_left).bits) {
+        property_put_left = SyntaxElement();
+        claimed = false;
+    }
+    if (property_put_whole &&
+        SyntaxChild(e).bits == SyntaxChild(property_put_whole).bits) {
+        property_put_whole = SyntaxElement();
         claimed = false;
     }
     /* 88 bytes an expression, read by the analysis dumps alone */

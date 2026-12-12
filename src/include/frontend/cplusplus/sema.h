@@ -47,6 +47,8 @@ enum class Qualifier : uint8_t {
     Const = 1,
     Volatile = 2,
     Restrict = 4,
+    /* [ext:microsoft_unaligned] */
+    Unaligned = 8,
 };
 template <> inline constexpr bool is_flag_enum<Qualifier> = true;
 using Qualifiers = Flags<Qualifier>;
@@ -54,6 +56,7 @@ inline constexpr Qualifiers cv_none = {};
 inline constexpr Qualifier cv_const = Qualifier::Const;
 inline constexpr Qualifier cv_volatile = Qualifier::Volatile;
 inline constexpr Qualifier cv_restrict = Qualifier::Restrict;
+inline constexpr Qualifier cv_unaligned = Qualifier::Unaligned;
 /* [dcl.fct]/1: a non-static member function's ref-qualifier */
 enum class RefQualifier : uint8_t { None, Lvalue, Rvalue };
 
@@ -110,15 +113,15 @@ struct QualifiedType {
     uint32_t bits = 0;
     static QualifiedType make(TypeIndex type, Qualifiers cv)
     {
-        return {type.index() << 3 | cv.raw()};
+        return {type.index() << 4 | cv.raw()};
     }
     TypeIndex unqualified() const
     {
-        return TypeIndex{bits >> 3};
+        return TypeIndex{bits >> 4};
     }
     Qualifiers cv() const
     {
-        return Qualifiers::from_raw(static_cast<uint8_t>(bits & 7));
+        return Qualifiers::from_raw(static_cast<uint8_t>(bits & 15));
     }
     bool operator==(const QualifiedType &other) const
     {
@@ -3234,6 +3237,7 @@ class SemanticAnalysis
     /* whether an object of type t has a pointer to data member in it,
        whose null value is not all zero bits */
     bool holds_data_member_pointer(QualifiedType t) const;
+    uint64_t member_pointer_offset(EntityIndex member) const;
     /* [class.copy.elision]/1.1 as clang applies it (its NRVO): the automatic
        variable a return statement's operand copies, 0 if none; the one
        every return statement of a function body returns, 0 if none */
@@ -3261,6 +3265,9 @@ class SemanticAnalysis
        its class's ([temp.explicit]/10) */
     EntityDetails::InstantiationKind
     explicitly_instantiated(EntityIndex f) const;
+    /* [ext.clang] the functions defined in more than one target_version
+       version (another_function_version) */
+    OwnedArray<EntityIndex> multiversioned_functions;
     /* the explicit instantiation of the class a member function is of */
     EntityDetails::InstantiationKind
     class_explicitly_instantiated(const Entity &x) const;
@@ -3716,6 +3723,12 @@ class SemanticAnalysis
     OwnedArray<uint8_t> spelled_counts;
     size_t spelled_scanned = 1;
     void undeclared_operands(SyntaxRef body);
+    void undeclared_mem_initializer_ids(SyntaxRef body);
+    void atomic_function_qualifiers(SyntaxRef members);
+    /* the tokens a template's definition reported an error at (those two
+       functions): [impl.clang] not reported again by its instantiations */
+    OwnedArray<TokenIndex> reported_definition_errors;
+    bool reported_at_definition(TokenIndex t) const;
     bool names_current_instantiation(TokenIndex first, TokenIndex end,
                                      uint32_t name,
                                      const OwnedArray<uint32_t> &parameters);
@@ -3741,6 +3754,12 @@ class SemanticAnalysis
         const OwnedArray<uint32_t> &type_parameters);
     void nontype_parameter_value_uses(SyntaxRef body,
                                       const OwnedArray<uint32_t> &names);
+    /* the template-ids under n that name one of the template
+       template-parameters template_parameter_entities[first .. + count)
+       with too few or too many arguments for its own parameters */
+    void template_template_argument_counts(SyntaxRef n, uint32_t first,
+                                           uint32_t count);
+    void generic_lambdas_before_cxx14(SyntaxRef n);
     AnalysisResult explicit_specialization(ExplicitSpecialization n);
     AnalysisResult specialization_namespace(ExplicitSpecialization n);
     bool extraneous_template_headers(SyntaxElement n) const;
@@ -4636,6 +4655,16 @@ class SemanticAnalysis
        scope, which the name no longer denotes where claims about the
        declaration's expressions are placed: those are not made */
     void no_claims_after_hiding(uint32_t name);
+    /* [dcl.array]/8: the type a namespace's array variable has in a block
+       whose declaration of it gives or omits the major bound */
+    struct BlockType {
+        EntityIndex scope, entity;
+        QualifiedType type;
+    };
+    OwnedArray<BlockType> block_types;
+    AnalysisResult block_array_type(TokenIndex id, EntityIndex block,
+                                    EntityIndex variable, QualifiedType type);
+    QualifiedType block_type_of(EntityIndex variable) const;
     /* [basic.scope.pdecl]/7.1: the elaborated-type-specifier that is all
        of the declaration analysed now (class-key identifier ;), 0 if
        none */
@@ -6120,6 +6149,9 @@ class SemanticAnalysis
     /* ---- ext/gnu/labels-as-values.cpp ---- */
     AnalysisResult gnu_label_address(SyntaxRef n, ExpressionMeaning &m);
     AnalysisResult gnu_computed_goto(SyntaxRef n, SemanticIndex &built);
+    /* [ext:microsoft_seh] */
+    AnalysisResult microsoft_seh_try_statement(MicrosoftSehTryStatement n);
+    AnalysisResult microsoft_seh_leave_statement(MicrosoftSehLeaveStatement n);
     AnalysisResult check_indirect_gotos();
     /* ---- ext/gnu/asm-statement.cpp ---- */
     AnalysisResult gnu_asm_statement(GnuAsmStatement n, SemanticIndex &built);
@@ -6523,6 +6555,9 @@ class SemanticAnalysis
                                  const OwnedArray<ParameterMeaning> &list);
     AnalysisResult dynamic_exception_types(SyntaxRef n, bool member,
                                            OwnedArray<uint32_t> &types);
+    AnalysisResult dynamic_exception_type(SyntaxElement c, bool member,
+                                          QualifiedType type,
+                                          OwnedArray<uint32_t> &types);
     ExceptionSpecification dynamic_exception_value(SyntaxRef n,
                                                    OwnedArray<uint32_t> &types);
     ExceptionSpecification
@@ -9327,14 +9362,28 @@ class SemanticAnalysis
         uint32_t get = 0, put = 0;
     };
     OwnedArray<MsPropertyAccessors> ms_properties;
-    AnalysisResult property_use(SyntaxRef n, EntityIndex property,
+    /* [ext.clang] function multiversioning (target_version) */
+    bool function_version(SyntaxRef declaration, OwnedBuffer &version) const;
+    bool another_function_version(EntityIndex f, SyntaxRef declaration);
+    bool plain_function_version(SyntaxRef declaration, TokenIndex id,
+                                const OwnedBuffer &version, const Specified &s,
+                                bool definition) const;
+    EntityIndex property_accessor(EntityIndex c, uint32_t name);
+    AnalysisResult property_use(SyntaxElement name, EntityIndex property,
                                 ExpressionMeaning &m);
-    /* the assignment-expression whose left operand is analysed now, while
-       a property on that left may stand for the whole assignment (the
-       put= call); cleared by that use */
-    SyntaxRef property_assigned;
-    /* that left operand, once it stands for the put= call: no claim */
-    SyntaxRef property_put_left;
+    /* the assignment or increment whose operand is analysed now, while a
+       property there may stand for the whole expression (the put= call);
+       cleared by that use */
+    struct PropertyWrite {
+        SyntaxRef expression;
+        SyntaxElement operand, right;
+        PreprocessingOpOrPunc op = PreprocessingOpOrPunc::Equal;
+        bool postfix = false;
+    };
+    PropertyWrite property_write;
+    /* that operand, once it stands for the put= call: no claim; and a
+       postfix increment's, whose value clang has as the old one */
+    SyntaxElement property_put_left, property_put_whole;
     [[gnu::noinline]] AnalysisResult
     held_property(SyntaxRef declaration, EntityIndex c, TokenIndex id);
     bool template_parameter_form(SyntaxRef parameter,
@@ -10740,6 +10789,12 @@ class SemanticAnalysis
         UnitLocalQuery &operator=(const UnitLocalQuery &) = delete;
     };
     bool argument_unit_local(const TemplateArgument &a) const;
+    /* [basic.link]/8 (C++14): whether e has no linkage: a block-scope
+       entity, a member of a local class, or a specialization with a local
+       type among its arguments ([impl.clang] the weakest linkage of its
+       arguments); type_names_local_class: whether t is made of one */
+    bool entity_without_linkage(EntityIndex e) const;
+    bool type_names_local_class(QualifiedType t) const;
     bool type_without_external_linkage(QualifiedType t, bool visible = false,
                                        bool arguments = false) const;
     /* class specialization c's partial specialization's template-id, in its
@@ -10884,6 +10939,11 @@ class SemanticAnalysis
     bool specialization_template_name(EntityIndex e, uint32_t i,
                                       EntityIndex &named, uint32_t &parameter,
                                       uint32_t element = 0) const;
+    /* whether e's argument i is a dependent template-name, T::template TT
+       ([temp.dep.type]/9): member is its dependent member type */
+    bool specialization_dependent_template_name(EntityIndex e, uint32_t i,
+                                                TypeIndex &member,
+                                                uint32_t element = 0) const;
 
   private:
     const TemplateArgument &
@@ -11269,6 +11329,7 @@ class SemanticAnalysis
     /* the first conversion function class c itself declares (the others
        follow by next_overload), 0 if none */
     EntityIndex own_conversion_functions(EntityIndex c) const;
+    bool friend_conversion_known(EntityIndex k) const;
     bool conversion_ignores_value_category(EntityIndex c) const;
     /* [class.conv.fct]/4, [over.match.conv]/1: the conversion functions of
        class c and of its bases that no conversion function to the same type

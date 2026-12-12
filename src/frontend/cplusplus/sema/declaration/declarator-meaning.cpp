@@ -56,6 +56,10 @@ AnalysisResult SemanticAnalysis::pointer_qualifier(SyntaxRef op, TokenIndex t,
     switch (syntax_parser.extension_keyword_of(tokens[t])) {
     case ExtensionKeyword::Nullability:
         return AnalysisResult::WellFormed;
+    case ExtensionKeyword::Unaligned:
+        /* [ext:microsoft_unaligned] */
+        type = add_cv(type, cv_unaligned);
+        return AnalysisResult::WellFormed;
     case ExtensionKeyword::Restrict:
         /* (GCC's restricted reference: nothing of the type changes) */
         if (type_table[type.unqualified()].kind ==
@@ -1467,8 +1471,60 @@ void SemanticAnalysis::hold_names(SyntaxRef declaration)
              !last_element(x.elements()).is_token();
              x = last_element(x.elements()))
             start = first_element(x.elements()).end_token();
+        /* [dcl.type.simple]/2: a declaration that begins with a name no
+           lookup finds, then a declarator (T *x;), uses it as an unknown
+           type-name ([impl.clang] "unknown type name"): it declares the
+           declarator's name, not that one */
+        TokenIndex unknown_type_name;
+        TokenIndex type_specifier_end;
+        /* (or a template-id of it, B<int> *x;: [impl.clang] "no template
+           named 'B'") */
+        TokenIndex after_name = start + 1;
+        if (after_name < declaration.end_token() &&
+            is_punctuator_at(after_name, PreprocessingOpOrPunc::Less)) {
+            int angles = 0;
+            TokenIndex k = after_name;
+            for (; k < declaration.end_token(); k++) {
+                if (is_punctuator_at(k, PreprocessingOpOrPunc::Less))
+                    angles++;
+                else if (is_punctuator_at(k, PreprocessingOpOrPunc::Greater) &&
+                         !--angles)
+                    break;
+            }
+            after_name = k + 1;
+        }
+        if (after_name < declaration.end_token() &&
+            tokens[start].kind == TokenKind::Identifier &&
+            (tokens[after_name].kind == TokenKind::Identifier ||
+             is_punctuator_at(after_name, PreprocessingOpOrPunc::Star) ||
+             is_punctuator_at(after_name, PreprocessingOpOrPunc::Ampersand))) {
+            LookupResult found =
+                lookup_unqualified(tokens.identifier(start), LookupFilter::Any);
+            if (!found.entity && !found.unknown && !found.ambiguous)
+                unknown_type_name = start;
+            /* (one lookup finds a type or a template of: the type-specifier
+               it starts, T1<C2:N1> var;, whose names and template-arguments
+               are used, [dcl.type.simple]/1) */
+            if (found.entity && !found.unknown && !found.ambiguous) {
+                Entity::Kind kind = entity_table[found.entity].kind;
+                if (kind == Entity::Kind::ClassType ||
+                    kind == Entity::Kind::Enumeration ||
+                    kind == Entity::Kind::TypedefName)
+                    type_specifier_end = after_name;
+            }
+            /* (a class template's name is bound to the name its definition
+               holds for it, which class_template_of resolves) */
+            if (!found.entity && !found.ambiguous && found.unknown_entity &&
+                entity_table[found.unknown_entity].held_by_template &&
+                class_template_of(found.unknown_entity))
+                type_specifier_end = after_name;
+        }
         for (TokenIndex t = start; t < declaration.end_token(); t++) {
             const Token &tok = tokens[t];
+            if (t == unknown_type_name)
+                continue;
+            if (t < type_specifier_end)
+                continue;
             /* a name before or after :: is a qualifier or a member of
                another scope declared again ([dcl.meaning]/1), not a name
                this declaration brings into the scope */
@@ -1642,10 +1698,11 @@ void SemanticAnalysis::hold_names(SyntaxRef declaration)
             note_unknown_scope(found);
             continue;
         }
-        /* (an ill-formed redeclaration of a namespace's name in its own
-           scope leaves it the namespace: namespace A {} int A;) */
-        if (found && hold_ill_formed &&
-            !entity_table.bound_by_using(current_scope, name) &&
+        /* (a declaration not analysed leaves a namespace's name in its
+           own scope the namespace: [basic.scope.declarative]/4, only a
+           namespace-definition may redeclare it, and that is above; an
+           ill-formed one too, namespace A {} int A;) */
+        if (found && !entity_table.bound_by_using(current_scope, name) &&
             entity_table[found].kind == Entity::Kind::NamespaceEntity &&
             entity_table[found].enclosing == current_scope)
             continue;
@@ -1654,9 +1711,12 @@ void SemanticAnalysis::hold_names(SyntaxRef declaration)
              entity_table[found].kind == Entity::Kind::NamespaceEntity)) {
             /* the name of another scope's entity, brought here by a
                using-declaration: here it is not known from now on */
+            /* (held by this declaration: a use's refusal says which, and
+               follows its error when it has one) */
             EntityIndex e =
                 entity_table.make(Entity::Kind::None, name, current_scope);
             entity_table.bind(current_scope, name, e);
+            note_held(e);
             continue;
         }
         if (found &&
@@ -1800,6 +1860,19 @@ AnalysisResult SemanticAnalysis::declarator_qualifier(SyntaxRef nested,
        scopes, friend_lookup_class) */
     if (is_namespace(scope.entity) && friend_declarator && defining_class)
         friend_lookup_class = defining_class;
+    /* C++03 [class.friend]/2 named "functions ... of other classes": a
+       friend member function of the class being defined is ill-formed
+       before C++11, which allows it (CWG372; [impl.clang] "friends cannot
+       be members of the declaring class" in C++98 only) */
+    if (friend_declarator && defining_class && scope.entity == defining_class &&
+        tokens.files.behavior.edition < StandardEdition::Cplusplus11)
+        return ill_formed(nested,
+                          "a friend function of a class is no member of "
+                          "that class before C++11",
+                          "class.friend");
+    /* (from C++11 it is the member the class declared before it) */
+    bool own_member_friend =
+        friend_declarator && defining_class && scope.entity == defining_class;
     defining_class = 0;
     if (is_namespace(scope.entity)) {
         m.qualified_namespace = true;
@@ -1808,7 +1881,8 @@ AnalysisResult SemanticAnalysis::declarator_qualifier(SyntaxRef nested,
     }
     require_complete(scope.entity);
     const Entity &c = entity_table[scope.entity];
-    if (c.kind != Entity::Kind::ClassType || !c.details().size)
+    if (c.kind != Entity::Kind::ClassType ||
+        (!c.details().size && !own_member_friend))
         return not_supported_because(
             nested, "basic.lookup.qual",
             "a declarator qualified by an incomplete or non-class type");

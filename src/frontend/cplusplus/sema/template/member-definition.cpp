@@ -821,11 +821,17 @@ AnalysisResult SemanticAnalysis::member_definition_of_template(
     if (!of.definition || !of.parameter_count ||
         mine_count != parameters.size() ||
         of.parameter_count != parameters.size() ||
-        !same_template_parameters(first, of.first_parameter,
-                                  of.parameter_count))
+        !same_template_parameters(first, of.first_parameter, of.parameter_count,
+                                  false))
         return not_supported_because(n, "temp.mem.func",
                                      "a member definition whose parameters do "
                                      "not match the class template's");
+    /* (its own parameters: their inner defaults may differ from the
+       class's, [temp.param]/12) */
+    if (definition.is(SyntaxKind::FunctionDefinition)) {
+        template_template_argument_counts(definition, first, parameters.size());
+        generic_lambdas_before_cxx14(definition);
+    }
     /* [temp.expl.spec]/17: the class the template-id names
        (template<class U> void A<int>::B<U>::g(), A<int> an implicit
        instantiation) is no template: its template-head would be
@@ -1270,14 +1276,16 @@ EntityIndex SemanticAnalysis::member_class_holder(SyntaxRef only,
                            .class_head_name()
                            .qualified_class_head_name()
                            .nested_name_specifier();
-    if (nested.size() != 4)
-        return specialization;
-    EntityIndex holder = entity_table.find(
-        specialization,
-        tokens.identifier(first_element(nested.elements(2)).token()));
-    if (!holder || entity_table[holder].kind != Entity::Kind::ClassType)
-        return {};
-    define_deferred_member_class(holder);
+    /* (each member class on the way, X<T>::Y::W::Z) */
+    EntityIndex holder = specialization;
+    for (uint32_t i = 2; i + 1 < nested.size(); i += 2) {
+        holder = entity_table.find(
+            holder,
+            tokens.identifier(first_element(nested.elements(i)).token()));
+        if (!holder || entity_table[holder].kind != Entity::Kind::ClassType)
+            return {};
+        define_deferred_member_class(holder);
+    }
     return holder;
 }
 

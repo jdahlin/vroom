@@ -2759,6 +2759,11 @@ AnalysisResult SemanticAnalysis::ctor_initializer(
                         item, "class.base.init",
                         "a mem-initializer naming something found that is no "
                         "member or base of the class");
+                /* (in an instantiation, one the template's definition
+                   reported, undeclared_mem_initializer_ids: [impl.clang]
+                   the constructor is invalid there, not again here) */
+                if (instantiation_depth && reported_at_definition(id))
+                    return AnalysisResult::WellFormed;
                 return ill_formed_at_token(
                     id,
                     "unless the mem-initializer-id names "
@@ -5572,8 +5577,7 @@ AnalysisResult SemanticAnalysis::class_conversion(SyntaxRef n, EntityIndex c,
     if (!entity_table[c].details().size) {
         InstantiationRef made = entity_table[c].instantiation;
         if (made && instantiations[made].class_ill_formed &&
-            instantiations[made].failed_in == current_declaration &&
-            !instantiation_depth)
+            instantiations[made].failed_in == current_declaration)
             return ill_formed(n,
                               "a type conversion to a class specialization "
                               "whose instantiation is ill-formed",

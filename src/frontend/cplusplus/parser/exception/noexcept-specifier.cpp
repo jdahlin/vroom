@@ -47,8 +47,8 @@ NodeIndex Parser::noexcept_specifier()
  * without a diagnostic.  Other dynamic-exception-specifications are
  * parsed in every edition; the analysis diagnoses them as clang does
  * (semantic_analysis::dynamic_exception_types); throw ( ... ) is
- * Microsoft's in every edition.  C++03 has no pack expansion: the
- * ... after a type-id is C++11's (variadic templates, P7's). [impl.clang]
+ * Microsoft's in every edition.  The ... after a type-id is C++11's
+ * (variadic templates), which clang accepts in C++03 too. [impl.clang]
  */
 NodeIndex Parser::dynamic_exception_specification()
 {
@@ -107,8 +107,10 @@ NodeIndex Parser::dynamic_exception_specification()
             type_id();
             if (failed())
                 return 0;
+            /* a pack expansion ([temp.variadic]/5), which clang accepts
+               in C++03 too (-Wc++11-extensions) [impl.clang] */
             if (at(PreprocessingOpOrPunc::Ellipsis))
-                return beyond_this_step(); /* a pack expansion: P7 */
+                add_token();
             count++;
             if (!accept(PreprocessingOpOrPunc::Comma))
                 break;

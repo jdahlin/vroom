@@ -73,8 +73,10 @@ compile_behavior(const CplusplusCompileOptions *o, const cc::Options *co)
         b.claims_musttail = true;
         b.bit_precise_maximum_width = 8388608;
     }
-    if (co->target == pp::PpWin64)
+    if (co->target == pp::PpWin64) {
         b.claims_preserve_most = false;
+        b.seh_try = true;
+    }
     b.inline_under_explicit_declaration = co->opt > 0;
     return b;
 }

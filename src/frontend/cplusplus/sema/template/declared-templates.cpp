@@ -246,10 +246,12 @@ VPRIV SyntaxRef out_of_class_class_member(SyntaxRef only,
     bool member_class = partial && nested.size() == 4 &&
                         first_element(nested.elements(2)).is_identifier() &&
                         class_name.is(SyntaxKind::SimpleTemplateId);
-    /* (or a member class of a member class, O<T>::C::D) */
-    bool deeper = nested.size() == 4 &&
-                  first_element(nested.elements(2)).is_identifier() &&
+    /* (or a member class of a member class, O<T>::C::D, at any depth,
+       O<T>::B::C::D) */
+    bool deeper = nested.size() >= 4 && nested.size() % 2 == 0 &&
                   class_name.is_identifier();
+    for (uint32_t i = 2; deeper && i < nested.size(); i += 2)
+        deeper = first_element(nested.elements(i)).is_identifier();
     if (nested.size() != 2 && !member_class && !deeper)
         return {};
     /* ... or a partial specialization's simple-template-id, O<T>::X<U*>
@@ -403,8 +405,22 @@ SemanticAnalysis::template_simple_declaration(TemplateDeclaration t,
        init-declarator; [basic.def]/2: a definition */
     if (s.size() == 3 + lead && !lead &&
         plain.first.is(SyntaxKind::DeclSpecifierSeq) &&
-        plain.second.is_identifier())
+        plain.second.is_identifier()) {
+        /* [dcl.fct]/13: "A typedef of function type may be used to
+           declare a function": of a function template too (template<class
+           T> ftype f;) */
+        SyntaxElement only_name = first_element(plain.first.elements());
+        if (plain.first.size() == 1 && only_name.is_identifier()) {
+            LookupResult named = lookup_unqualified(
+                tokens.identifier(only_name.token()), LookupFilter::Any);
+            if (named.entity &&
+                entity_table[named.entity].kind == Entity::Kind::TypedefName &&
+                type_table[entity_table[named.entity].type.unqualified()]
+                        .kind == Type::Kind::Function)
+                return function_template_definition(t, s);
+        }
         return variable_template_definition(t, s);
+    }
     /* ... of array type (template<class T> extern T v[];): an identifier
        with array suffixes only, no function's */
     if (s.size() == 3 && plain.first.is(SyntaxKind::DeclSpecifierSeq) &&
@@ -987,22 +1003,9 @@ AnalysisResult SemanticAnalysis::declare_template_parameters(
                                                    cv_none);
                 }
                 /* [temp.dep.constexpr]/2: a parameter type whose array bound is
-                   an expression of another parameter (int (*)[sizeof(f(V))]):
-                   the arguments' conversions to it are not analysed */
-                for (QualifiedType walk = type;;) {
-                    const struct Type &w = type_table[walk.unqualified()];
-                    if (w.kind == Type::Kind::Array && w.entity && w.bound)
-                        return not_supported_because(
-                            node, "temp.param",
-                            "a parameter type with an array bound depending on "
-                            "another parameter");
-                    if (w.kind != Type::Kind::Pointer &&
-                        w.kind != Type::Kind::Array &&
-                        w.kind != Type::Kind::LvalueReference &&
-                        w.kind != Type::Kind::RvalueReference)
-                        break;
-                    walk = w.operand;
-                }
+                   an expression of another parameter (int (*)[sizeof(T)]) is
+                   analysed again with the arguments, as one of a parameter's
+                   type, and the argument converted to it then */
                 bool own_parameter_type = own_type_parameter_position(
                                               type, scope, first) != UINT32_MAX;
                 bool placeholder = contains_placeholder(type);
@@ -1841,7 +1844,11 @@ AnalysisResult SemanticAnalysis::template_type(SyntaxRef id, EntityIndex scope,
              extension_used(DiagnosticId::SemaInjectedClassNameAfterTypename,
                             template_name.token(), text.data()));
     }
-    if (injected && injected_template_id == InjectedTemplateId::Constructor)
+    /* (not in a nested-name-specifier, C::template C<int>::m: /2 is for "a
+       lookup in which function names are not ignored", and a name before ::
+       is looked up ignoring them, [basic.lookup.qual]/1) */
+    if (injected && injected_template_id == InjectedTemplateId::Constructor &&
+        !nested_template_id)
         /* [class.qual]/2: the injected-class-name of the nominated class C
            after C:: "is instead considered to name the constructor of class
            C", which is not a template-name: [impl.clang] clang's "qualified

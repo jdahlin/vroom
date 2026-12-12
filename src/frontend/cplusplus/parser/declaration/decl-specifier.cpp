@@ -513,6 +513,11 @@ NodeIndex Parser::decl_specifier_seq(DeclSpecifierFacts &facts,
     /* the position just after a lone signed or unsigned, 0 otherwise */
     TokenIndex sign_only_end = 0;
     bool has_other_specifier = false, has_auto = false;
+    /* C++03's storage-class-specifier auto seen ([diff.cpp03.dcl.dcl]/1) */
+    bool storage_auto = false;
+    /* explicit seen: only a constructor or conversion function has it
+       ([dcl.fct.spec]/4) */
+    bool explicit_seen = false;
     uint64_t dependent_before = names.dependent_found;
     for (;;) {
         /* [ext.gnu] GCC manual 6.39: "An attribute specifier list may
@@ -526,6 +531,7 @@ NodeIndex Parser::decl_specifier_seq(DeclSpecifierFacts &facts,
         }
         /* [ext:gnu_restrict] a cv-qualifier ([dcl.decl]) */
         if (accept(ExtensionKeyword::Restrict) ||
+            accept(ExtensionKeyword::Unaligned) ||
             accept(ExtensionKeyword::Nullability))
             continue;
         /* [ext:clang_c11_thread_local]
@@ -555,6 +561,7 @@ NodeIndex Parser::decl_specifier_seq(DeclSpecifierFacts &facts,
                placeholder: [ext.clang] clang's extension of C++03, P9 */
             if (type_specifiers_only || facts.type_specifier_seq)
                 return beyond_this_step();
+            storage_auto = true;
             add_token();
         } else if (is_non_type_decl_specifier(k)) {
             if (type_specifiers_only)
@@ -716,6 +723,11 @@ NodeIndex Parser::decl_specifier_seq(DeclSpecifierFacts &facts,
             if (facts.constructor_name && at_identifier() &&
                 tokens.identifier(position) == facts.constructor_name &&
                 (constructor_parameters_follow(1) ||
+                 /* (with explicit, its ( opens a constructor's parameters
+                    whatever they name: [impl.clang] an unknown type in
+                    them is the parameter's error) */
+                 (explicit_seen &&
+                  at(PreprocessingOpOrPunc::LeftParenthesis, 1)) ||
                  (!facts.friend_ && template_id_length(1) &&
                   constructor_parameters_follow(1 + template_id_length(1)))))
                 break;
@@ -754,6 +766,10 @@ NodeIndex Parser::decl_specifier_seq(DeclSpecifierFacts &facts,
                        (c == NameClass::Unknown &&
                         (facts.alias_type_id ||
                          (facts.implicit_typename && length > 1) ||
+                         /* (a qualified name and then an identifier: no
+                            expression or declarator-id, so the type-name,
+                            N::T x;, whose lookup is analysis's) */
+                         (length > 1 && at_identifier(length)) ||
                          (facts.count > 0 && length > 1 &&
                           (facts.type_specifier_seq ||
                            !at(PreprocessingOpOrPunc::LeftParenthesis,
@@ -780,6 +796,31 @@ NodeIndex Parser::decl_specifier_seq(DeclSpecifierFacts &facts,
                     add_token();
                 facts.has_defining_type_specifier = true;
             } else if (c == NameClass::Unknown) {
+                /* [impl.clang] before C++11, auto and no type yet: a name
+                   no lookup finds a type ends the decl-specifier-seq, its
+                   declarator-id, and auto is C++11's placeholder (auto
+                   x(ts...)) */
+                if (storage_auto && !facts.has_defining_type_specifier &&
+                    length == 1 &&
+                    undeclared_for_certain(tokens.identifier(position), true))
+                    break;
+                /* (X::* with no type-specifier before it: a pointer to
+                   member's ptr-operator, whatever X is, and a declarator
+                   with no type, which only a constructor, destructor or
+                   conversion function has, [dcl.type]/2 (clang: "a type
+                   specifier is required for all declarations")) */
+                bool member_pointer_follows =
+                    (is_operator(tokens[position + length - 1],
+                                 PreprocessingOpOrPunc::ColonColon) &&
+                     at(PreprocessingOpOrPunc::Star, length)) ||
+                    (at(PreprocessingOpOrPunc::ColonColon, length) &&
+                     at(PreprocessingOpOrPunc::Star, length + 1));
+                if (!facts.has_defining_type_specifier &&
+                    member_pointer_follows)
+                    return violates_whatever_the_names(
+                        "a type-specifier before a pointer to member's "
+                        "nested-name-specifier",
+                        "dcl.type", position);
                 /* a name the parser cannot classify where a type could be:
                    T x; with T undeclared is ill-formed, but the parser
                    cannot tell it from a type a later step declares */
@@ -801,7 +842,8 @@ NodeIndex Parser::decl_specifier_seq(DeclSpecifierFacts &facts,
                     /* [dcl.type.simple]/2: a type-name is a name lookup
                        finds declared as a type; one declared nowhere is
                        clang's "unknown type name" */
-                    if (length == 1 && at_identifier() &&
+                    if ((length == 1 || at(PreprocessingOpOrPunc::Less, 1)) &&
+                        at_identifier() &&
                         undeclared_for_certain(tokens.identifier(position)))
                         return violates_whatever_the_names(
                             "a type-name that lookup finds declared, not "
@@ -821,6 +863,8 @@ NodeIndex Parser::decl_specifier_seq(DeclSpecifierFacts &facts,
             break;
         }
         facts.count++;
+        if (k == StandardKeyword::Explicit)
+            explicit_seen = true;
         if (k == StandardKeyword::Auto && !storage_class_auto)
             has_auto = true;
         if (type_specifier &&
@@ -925,10 +969,14 @@ NodeIndex Parser::simple_type_specifier_with_name()
             lookup_qualified_or_specialization(scope, name, region, dependent);
     if (kind == NameKind::TemplateName && !at(PreprocessingOpOrPunc::Less))
         tree.template_names_as_types.append(name_first);
+    /* ([temp.names]/4: whatever the name is, without template it is no
+       template-name here, and no reading of a < after it is a
+       decl-specifier's) */
     if (at(PreprocessingOpOrPunc::Less) && qualifier && qualifier_dependent &&
         !template_keyword)
-        return violates("template before a dependent template-name",
-                        "temp.names", name_first);
+        return violates_whatever_the_names(
+            "template before a dependent template-name", "temp.names",
+            name_first);
     if (at(PreprocessingOpOrPunc::Less)) {
         bool is_template_id = false;
         if (qualifier && (!known || kind == NameKind::NotDeclared))

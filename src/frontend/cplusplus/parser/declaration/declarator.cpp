@@ -368,6 +368,14 @@ NodeIndex Parser::noptr_declarator(DeclaratorForm form, DeclaratorFacts &facts)
                         failure = failed_with;
                         return 0;
                     }
+                    /* (a member has no parenthesized initializer,
+                       [class.mem]: parameters that break a rule whatever
+                       the names are its error) */
+                    if (member_declarator_context &&
+                        failed_with.whatever_the_names) {
+                        failure = failed_with;
+                        return {};
+                    }
                     /* ... but only when the parenthesis could hold an
                        expression-list: one that starts with a
                        decl-specifier other than a type a functional cast
@@ -375,6 +383,23 @@ NodeIndex Parser::noptr_declarator(DeclaratorForm form, DeclaratorFacts &facts)
                     if (!parenthesis_could_be_initializer()) {
                         failure = failed_with;
                         return 0;
+                    }
+                    /* (a name no declaration has after the ( is no
+                       initializer's either, unless it is called, which
+                       argument-dependent lookup may find
+                       ([basic.lookup.argdep]): the parameters' error is
+                       the declaration's, [impl.clang] "unknown type
+                       name"; a member has no parenthesized initializer,
+                       [class.mem]; the declarator's own name is declared
+                       in its initializer, [basic.scope.pdecl]/1) */
+                    if (at_identifier(1) &&
+                        tokens.identifier(position + 1) != facts.name &&
+                        !at(PreprocessingOpOrPunc::ColonColon, 2) &&
+                        !at(PreprocessingOpOrPunc::LeftParenthesis, 2) &&
+                        undeclared_for_certain(tokens.identifier(position + 1),
+                                               true)) {
+                        failure = failed_with;
+                        return {};
                     }
                     break;
                 }
@@ -589,6 +614,11 @@ NodeIndex Parser::ptr_operator(Derivation *kind)
  *
  *     cv-qualifier:
  *         _Atomic
+ *
+ * [ext:microsoft_unaligned]:
+ *
+ *     cv-qualifier:
+ *         __unaligned
  */
 NodeIndex Parser::cv_qualifier_seq()
 {
@@ -597,6 +627,7 @@ NodeIndex Parser::cv_qualifier_seq()
     while (accept(StandardKeyword::Const) ||
            accept(StandardKeyword::Volatile) ||
            accept(ExtensionKeyword::Restrict) ||
+           accept(ExtensionKeyword::Unaligned) ||
            accept(ExtensionKeyword::Nullability) ||
            (!at(PreprocessingOpOrPunc::LeftParenthesis, 1) &&
             accept(ExtensionKeyword::Atomic)))
