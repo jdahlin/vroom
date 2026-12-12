@@ -5,6 +5,7 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "common/startup.h"
 #include "port/sync.h"
 
 namespace
@@ -12,6 +13,21 @@ namespace
 constexpr int MaxDirs = 256;
 port::Mutex table_mutex = PORT_MUTEX_INIT;
 char *table[MaxDirs];
+
+/* The UCRT ends the program when a CRT function gets an invalid descriptor or argument; the POSIX
+   functions the host layer stands for return -1 and set errno (MinGW's runtime does too), which is
+   what callers test for. */
+void invalid_parameter_ignored(const wchar_t *, const wchar_t *,
+                               const wchar_t *, unsigned, uintptr_t)
+{
+}
+
+void invalid_parameter_install()
+{
+    _set_invalid_parameter_handler(invalid_parameter_ignored);
+}
+
+common::AtStartup invalid_parameter_startup{invalid_parameter_install};
 } // namespace
 
 namespace port

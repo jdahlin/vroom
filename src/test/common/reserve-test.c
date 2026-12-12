@@ -3,18 +3,20 @@
    ulimit -v.  common-test: no-sanitize (the sanitizers' shadow memory lies
    in the zone, so their builds map reservations whole) */
 #include <errno.h>
-#include <pthread.h>
-#include <signal.h>
 #include <stdio.h>
 #include <stdint.h>
 #include <string.h>
-#include <sys/mman.h>
+#ifndef _WIN32
+#include <signal.h>
 #include <sys/resource.h>
 #include <sys/wait.h>
 #include <unistd.h>
+#endif
 
 #include "check.h"
+#include "port/memory.h"
 #include "port/reserve.h"
+#include "port/thread.h"
 
 #define GIB ((size_t)1 << 30)
 #define MIB ((size_t)1 << 20)
@@ -23,14 +25,13 @@
 enum { THREADS = 8, STRIPE = 4096, STRIPES_EACH = 4096 };
 static unsigned char *shared_range;
 
-static void *stripe_writer(void *arg)
+static void stripe_writer(uintptr_t t)
 {
-	uintptr_t t = (uintptr_t)arg;
-
 	for (size_t i = 0; i < STRIPES_EACH; i++)
 		memset(shared_range + (i * THREADS + t) * STRIPE, (int)(t + 1), STRIPE);
-	return NULL;
 }
+
+#ifndef _WIN32
 
 static int child_status(void (*body)(void))
 {
@@ -69,8 +70,11 @@ static void low_limit(void)
 }
 #endif
 
+#endif
+
 int main(void)
 {
+#ifndef _WIN32
 	/* under ulimit -v 256 MiB a 64 GiB reservation works as far as touched
 	   (first: the child inherits what the tests below map) */
 	int st = 0;
@@ -100,6 +104,7 @@ int main(void)
 	p[100] = 9;
 	CHECK(p[100] == 9);
 
+#ifndef _WIN32
 	/* read(2) into a page not touched fails, after port::vaddress_touch it works */
 	int fd[2];
 	CHECK(pipe(fd) == 0);
@@ -109,14 +114,15 @@ int main(void)
 	CHECK(read(fd[0], q + 512 * MIB, 5) == 5 && !memcmp(q + 512 * MIB, "hello", 5));
 	close(fd[0]);
 	close(fd[1]);
+#endif
 
 	/* threads touching the same range at once lose no write */
 	shared_range = (unsigned char *)port::vaddress_reserve((size_t)THREADS * STRIPES_EACH * STRIPE);
-	pthread_t th[THREADS];
+	port::thread th[THREADS];
 	for (uintptr_t t = 0; t < THREADS; t++)
-		pthread_create(&th[t], NULL, stripe_writer, (void *)t);
+		th[t] = port::thread(stripe_writer, t);
 	for (int t = 0; t < THREADS; t++)
-		pthread_join(th[t], NULL);
+		th[t].join();
 	size_t wrong = 0;
 	for (size_t s = 0; s < (size_t)THREADS * STRIPES_EACH; s++)
 		if (shared_range[s * STRIPE] != (unsigned char)(s % THREADS + 1) ||
@@ -137,12 +143,14 @@ int main(void)
 			first = r;
 		CHECK(r[GIB / 2] == 0);
 		r[GIB / 2] = 1;
-		munmap(r, GIB);
+		port::memory_unmap(r, GIB);
 	}
 
+#ifndef _WIN32
 	/* a fault outside the zone is still the program's */
 	st = child_status(null_store);
 	CHECK(WIFSIGNALED(st) && WTERMSIG(st) == SIGSEGV);
+#endif
 
 	return check_failures;
 }
