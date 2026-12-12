@@ -45,7 +45,7 @@ def main():
         if os.path.exists(key):
             return n, int(open(key).read())
         exe = f'{tmp}/{n}.ref.exe'
-        r = subprocess.run([f'{mingw}/x86_64-w64-mingw32-clang++', '-O2', '-w', '-std=gnu++23', sources[n], '-o', exe], capture_output=True)
+        r = subprocess.run([f'{mingw}/x86_64-w64-mingw32-clang++', '-O2', '-w', '-std=gnu++23', '-static', sources[n], '-o', exe], capture_output=True)
         if r.returncode:
             return n, None
         code = subprocess.run(['wine', exe], capture_output=True, timeout=120).returncode
