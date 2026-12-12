@@ -250,7 +250,7 @@ static void pe_defaultlib_exclude(const char *name)
         realloc(pe_excluded_defaultlibs,
                 (pe_excluded_defaultlib_count + 1) * sizeof *grown));
     if (!grown)
-        vout_of_memory();
+        common::out_of_memory();
     pe_excluded_defaultlibs = grown;
     pe_excluded_defaultlibs[pe_excluded_defaultlib_count++] = pe_strdup(name);
 }
