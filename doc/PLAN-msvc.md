@@ -107,6 +107,15 @@ tests of `src/test/common` and `src/test/port` there (`bench/msvc-unit-tests.ps1
   against clang++ on Linux; most of the 71 failures are the oracle's data model (LP64), so the oracle is now clang for
   x86_64-w64-mingw32 under Wine.  Found and fixed: new/delete mangling (`??2`, `??_U`, `??3`, `??_V`), non-trivial class
   by address on Win64, `__cxa_atexit` and the type_info vtables in libvccrt (Itanium object model on this target for now).
+- Native result (compiled by `vpp-self.exe` in the VM, expected exit codes from clang for x86_64-w64-mingw32 under Wine,
+  `--on-windows`): 2160 of 2271 pass, 17 fail, 3 do not link.  Fixed on the way: constructor/destructor priorities
+  (`.CRT$XCT`/`XTV`), a class prvalue built in place on the MS ABI, static destructors (`__cxa_atexit` through the CRT's
+  exit table), a data member pointer is a 4-byte int in the lowering as in the layout.  The rest: tests that assume LP64
+  or the Itanium layout (the oracle's), and what only the direct lowering to VIR does and Windows x64 still declines
+  (`lower/definitions.cpp` `direct_declined`): arithmetic on `_Complex` (now an error, it added the pair's addresses),
+  a temporary asm operand's destructor (`vir-direct-asm-temporary-operand`), and tail calls with by-address vector
+  arguments (`sibling-calls` overflows the stack).  Enabling the direct lowering for Windows x64 is the next step.
+  `__cpu_model` (`vir-direct-cpu-builtins`, `vir-direct-x86-operators`) is not in libvccrt.
 - Not done: RTTI and exceptions for the MSVC ABI (vcc builds with `-fno-rtti -fno-exceptions`),
   SEH, the MS mangler for templates and special members, MSVC's own STL (`__vectorcall` types),
   `vcc` linking MSVC executables itself (vlink's PE linker is MinGW's), the harnesses that need
