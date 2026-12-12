@@ -447,7 +447,7 @@ AnalysisResult SemanticAnalysis::composite_pointer_type(SyntaxRef at,
                 base = y;
             else if (!base_step(cy, cx, ambiguous) && !ambiguous &&
                      known_bases(cx) && known_bases(cy))
-                /* [expr.type]/4: no composite pointer type of pointers to
+                /* [expr.type]/3: no composite pointer type of pointers to
                    unrelated classes (an incomplete one has no bases) */
                 return ill_formed(at,
                                   "a composite pointer type of pointers to "
