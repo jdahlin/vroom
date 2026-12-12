@@ -90,7 +90,7 @@ def main():
     mangler = (ROOT / 'src/frontend/cplusplus/abi/microsoft/mangling.cpp').read_text()
     fundamental_table = mangler.split('static const char *microsoft_fundamental', 1)[1]
     fundamental_table = fundamental_table.split('static const char *microsoft_operator', 1)[0]
-    fundamentals = re.findall(r'case FundamentalType::(\w+): return "(\w+)";',
+    fundamentals = re.findall(r'case FundamentalType::(\w+):\s*return "(\w+)";',
                               fundamental_table)
     missing_types = []
     for name, code in fundamentals:
@@ -102,7 +102,7 @@ def main():
         failures += 1
     operator_table = mangler.split('static const char *microsoft_operator', 1)[1]
     operator_table = operator_table.split('struct MicrosoftNames', 1)[0]
-    codes = re.findall(r'case PreprocessingOpOrPunc::\w+: return "(\?\w+)";',
+    codes = re.findall(r'case PreprocessingOpOrPunc::\w+:\s*return "(\?\w+)";',
                        operator_table)
     missing_codes = [code for code in codes
                      if not any(symbol.startswith('?' + code) for symbol in all_expected)]
