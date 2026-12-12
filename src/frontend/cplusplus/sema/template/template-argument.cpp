@@ -2330,13 +2330,31 @@ AnalysisResult SemanticAnalysis::member_pointer_argument(SyntaxRef at,
         entity_table[m.entity].constexpr_ &&
         entity_table[m.entity].definition) {
         value_node = entity_table[m.entity].definition;
+        bool null = false;
         while (value_node &&
-               semantics[value_node].kind == SemanticNode::Kind::Conversion)
+               semantics[value_node].kind == SemanticNode::Kind::Conversion) {
+            null = null || semantics[value_node].conversion() ==
+                               ConversionKind::NullMemberPointer;
             value_node = semantics[value_node]
                              .as<SemanticNode::Kind::Conversion>()
                              .operand();
+        }
+        /* (a null member pointer value, as nullptr) */
+        if (null && m.type.unqualified() == to.unqualified())
+            return AnalysisResult::WellFormed;
         written_address = value_node && semantics[value_node].kind ==
                                             SemanticNode::Kind::MemberPointer;
+        /* C++14 [temp.arg.nontype]/1: the argument is "a pointer to
+           member expressed as described in 5.3.1" or a constant
+           expression evaluating to a null member pointer value: not a
+           variable's &C::m before C++17 ([impl.clang] "not a pointer to
+           member constant") */
+        if (written_address &&
+            tokens.files.behavior.edition < StandardEdition::Cplusplus17)
+            return ill_formed(at,
+                              "the argument of a pointer to member parameter "
+                              "shall be a pointer to member written as &C::m",
+                              "temp.arg.nontype");
     }
     /* C++03 [temp.arg.nontype]/1: before C++11 the argument is "a pointer
        to member expressed as described in 5.3.1", &C::m (a parenthesized

@@ -943,6 +943,27 @@ AnalysisResult SemanticAnalysis::address_of_bit_field(TokenIndex t)
 }
 
 /*
+ * [abi:data-member-pointers]: a data member pointer's value, "the data
+ * member's offset in bytes from the address point of an object of the
+ * base type": a variant member of an anonymous union or struct is at its
+ * unnamed objects' offsets plus its own ([class.union.anon]/1).
+ */
+uint64_t SemanticAnalysis::member_pointer_offset(EntityIndex member) const
+{
+    uint64_t offset = entity_table[member].details().offset;
+    for (EntityIndex c = entity_table[member].enclosing;
+         c && entity_table[c].kind == Entity::Kind::ClassType &&
+         entity_table[c].details().anonymous_object &&
+         entity_table[entity_table[c].details().anonymous_object]
+             .nonstatic_member;) {
+        EntityIndex object = entity_table[c].details().anonymous_object;
+        offset += entity_table[object].details().offset;
+        c = entity_table[object].enclosing;
+    }
+    return offset;
+}
+
+/*
  * [expr.unary.op]/3.1: "If the operand is a qualified-id naming a
  * non-static or variant member m of some class C with type T, the result
  * has type "pointer to member of class C of type T" and is a prvalue
@@ -959,9 +980,8 @@ AnalysisResult SemanticAnalysis::member_pointer_constant(TokenIndex t,
     /* [expr.unary.op]/3.1 with [class.union.anon]/1: a variant member of
        an anonymous union is a member of the class whose member the
        union's unnamed object is (cwg1800: &A::n has type int A::*); its
-       offset is the objects' plus its own, which the lowerings do not add
-       yet: only the type is taken here, in an unevaluated operand */
-    while (c && unevaluated && x.kind == Entity::Kind::Variable &&
+       offset is the objects' plus its own (member_pointer_offset) */
+    while (c && x.kind == Entity::Kind::Variable &&
            entity_table[c].kind == Entity::Kind::ClassType &&
            entity_table[c].details().anonymous_object &&
            entity_table[entity_table[c].details().anonymous_object]
