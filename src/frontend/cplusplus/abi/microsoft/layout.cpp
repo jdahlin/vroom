@@ -263,7 +263,7 @@ static bool class_layout(const SemanticAnalysis &analysis, EntityIndex index,
             bool leads_empty =
                 t.entity && has_empty_base(analysis, t.entity, 0);
             if ((several_bases && t.entity && analysis.empty_class(t.entity)) ||
-                (listed_bases && leads_empty))
+                (several_bases && leads_empty) || (listed_bases && leads_empty))
                 return false;
             listed_bases++;
         }
@@ -316,11 +316,11 @@ static bool class_layout(const SemanticAnalysis &analysis, EntityIndex index,
         }
         only_empty_bases = seen == x.details().base_count;
     }
-    /* ... or one empty leaf class and one other base with none, the shape
-       of a lambda overload set: the empty one takes no bytes */
+    /* ... or empty leaf classes among other bases that have none, the
+       shape of a lambda overload set (the repeated types are refused
+       above): the empty ones take no bytes */
     bool empty_with_one = false;
-    if (x.details().base_count == 2 && listed_bases == 1 && !has_empty_member &&
-        !x.details().dynamic) {
+    if (listed_bases && !has_empty_member && !x.details().dynamic) {
         empty_with_one = true;
         for (EntityIndex b : analysis.bases_of(x)) {
             EntityIndex of =
@@ -365,8 +365,33 @@ static bool class_layout(const SemanticAnalysis &analysis, EntityIndex index,
        the previous bit-field's; clang's MicrosoftRecordLayoutBuilder */
     bool last_nonzero_bit_field = false, first_member = true;
     uint64_t bit_field_unit = 0, remaining_bits = 0;
+    /* [msvc.layout.base] the empty bases of a run (several in a row) each
+       take a byte but the last one, which the next base or member shares:
+       the run before each listed base, and the one before the members */
+    OwnedArray<uint32_t> runs;
+    uint32_t run = 0, next_run = 0;
+    for (EntityIndex b : analysis.bases_of(x)) {
+        EntityIndex of =
+            analysis.type_table[analysis.entity_table[b].type.unqualified()]
+                .entity;
+        if (of && analysis.empty_class(of)) {
+            run++;
+        } else {
+            runs.append(run);
+            run = 0;
+        }
+    }
+    bool trailing_applied = false;
     for (EntityIndex id : analysis.members_of(x)) {
         const Entity &member = analysis.entity_table[id];
+        if (member.base_subobject && next_run < runs.size() &&
+            runs[next_run++] > 1)
+            size += runs[next_run - 1] - 1;
+        if (!member.base_subobject && !trailing_applied) {
+            trailing_applied = true;
+            if (run > 1)
+                size += run - 1;
+        }
         /* ([ext:clang_no_unique_address] clang's MS ABI ignores
            [[no_unique_address]]: the member is laid out as any other) */
         if (member.details().max_field_alignment)
@@ -378,7 +403,11 @@ static bool class_layout(const SemanticAnalysis &analysis, EntityIndex index,
            no bytes (clang's non-virtual size) */
         if (member.base_subobject && field.zero_sized) {
             /* (after other bases clang places it differently: refused) */
-            if (size || !first_member)
+            bool empty_base_too = false;
+            for (uint32_t r : runs)
+                if (r)
+                    empty_base_too = true;
+            if (size || !first_member || empty_base_too)
                 return false;
             field.size = 0;
         }
@@ -457,6 +486,8 @@ static bool class_layout(const SemanticAnalysis &analysis, EntityIndex index,
             alignment = field.alignment;
         out.members.append({id, offset});
     }
+    if (!trailing_applied && run > 1)
+        size += run - 1;
     /* [msvc.layout.align] __declspec(align(N)) on the class: the larger */
     if (x.details().requested_alignment > alignment)
         alignment = x.details().requested_alignment;
