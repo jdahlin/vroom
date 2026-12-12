@@ -195,6 +195,11 @@ AnalysisResult SemanticAnalysis::expression(SyntaxElement e,
         property_put_left = SyntaxElement();
         claimed = false;
     }
+    if (property_put_whole &&
+        SyntaxChild(e).bits == SyntaxChild(property_put_whole).bits) {
+        property_put_whole = SyntaxElement();
+        claimed = false;
+    }
     /* 88 bytes an expression, read by the analysis dumps alone */
     if (record_claims && claimed) {
         note_expression_of(x.meaning.node);

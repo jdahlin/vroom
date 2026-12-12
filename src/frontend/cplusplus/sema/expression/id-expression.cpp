@@ -794,6 +794,14 @@ AnalysisResult SemanticAnalysis::qualified_id(QualifiedId n,
             if (a.property == found.unknown_entity)
                 return ill_formed(n, "the address of a property is requested",
                                   "ext.gnu");
+    /* ... else C::p in a member function of C or a class derived from it:
+       this->C::p ([impl.clang], property_use) */
+    if (found.unknown && found.unknown_entity && has_this_object())
+        for (const MsPropertyAccessors &a : ms_properties)
+            if (a.property == found.unknown_entity) {
+                VTRY(r, this_object(n.first_token(), m));
+                return property_use(n, found.unknown_entity, m);
+            }
     if (found.unknown)
         return not_supported_because(
             n, "over", "a qualified name whose lookup has an unknown result");

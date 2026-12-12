@@ -518,7 +518,17 @@ AnalysisResult SemanticAnalysis::increment(SyntaxRef n, SyntaxElement operand,
     /* [ext:clang_atomic] ++ and -- of an atomic object: one atomic
        read-modify-write (C's code generator) */
     atomic_object_operand = true;
+    /* [ext:microsoft_declspec] (a property operand: its get= and put=
+       calls, property_use) */
+    ScopedValue<PropertyWrite> written(property_write, PropertyWrite());
+    property_write = {.expression = n, .operand = operand, .postfix = postfix};
+    property_write.op = PreprocessingOpOrPunc::PlusPlus;
+    if (decrement)
+        property_write.op = PreprocessingOpOrPunc::MinusMinus;
     VTRY(r, expression(operand, m));
+    if (!property_write.expression)
+        return r;
+    property_write = PropertyWrite();
     return increment_of(n, n.first_token(), operand, decrement, postfix, m);
 }
 

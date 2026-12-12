@@ -1384,6 +1384,20 @@ bool SemanticAnalysis::vector_element(const ExpressionMeaning &m) const
  * use that has no accessor to call, or whose accessor the class does not
  * declare, and its address are ill-formed.
  */
+/* [ext:microsoft_declspec] a property's get= or put= function named,
+   one non-template function of its class (none otherwise) */
+EntityIndex SemanticAnalysis::property_accessor(EntityIndex c, uint32_t name)
+{
+    if (!name)
+        return {};
+    EntityIndex f = lookup_qualified(c, name, LookupFilter::Any).entity;
+    if (!f || entity_table[f].kind != Entity::Kind::Function ||
+        entity_table[f].details().next_overload ||
+        entity_table[f].template_record)
+        return {};
+    return f;
+}
+
 AnalysisResult SemanticAnalysis::property_use(SyntaxElement name,
                                               EntityIndex property,
                                               ExpressionMeaning &m)
@@ -1434,34 +1448,94 @@ AnalysisResult SemanticAnalysis::property_use(SyntaxElement name,
              (op == Op::PlusPlus || op == Op::MinusMinus) &&
              is_operator(tokens[first - 1], op)))
             read = false;
-    /* the left operand of the assignment analysed now: the call of the
-       put= function with its right operand (of its type, clang's) */
-    SyntaxRef assignment = property_assigned;
-    if (written && assignment && accessor &&
-        SyntaxChild(first_element(assignment.elements())).bits ==
-            SyntaxChild(name).bits &&
-        entity_table[c].defined) {
-        EntityIndex setter =
-            lookup_qualified(c, accessor, LookupFilter::Any).entity;
-        if (setter && entity_table[setter].kind == Entity::Kind::Function &&
-            !entity_table[setter].details().next_overload &&
-            !entity_table[setter].template_record) {
-            property_assigned = SyntaxRef();
-            property_put_left = name;
-            ExpressionMeaning object = m;
-            OwnedArray<SyntaxElement> arguments;
-            arguments.append(first_element(assignment.elements(2)));
-            OwnedArray<ExpressionMeaning> early;
-            return bound_member_call(assignment, setter, object, arguments,
-                                     early, m);
+    /* [impl.clang] the operand of the assignment or increment analysed
+       now: the call of the put= function with the value, the right
+       operand of '=' (of its type), else get()'s value with the right
+       operand or 1; the result is the put= call's, a postfix
+       increment's the old value */
+    PropertyWrite w = property_write;
+    bool operand = w.expression && entity_table[c].defined &&
+                   SyntaxChild(w.operand).bits == SyntaxChild(name).bits;
+    /* (a compound assignment, increment or decrement calls both) */
+    if (w.expression && accessors.property && w.op != Op::Equal &&
+        SyntaxChild(w.operand).bits == SyntaxChild(name).bits) {
+        if (!accessors.put)
+            return ill_formed(n, "no setter (put=) is defined for the property",
+                              "ext.gnu");
+        if (!accessors.get)
+            return ill_formed(n, "no getter (get=) is defined for the property",
+                              "ext.gnu");
+    }
+    EntityIndex setter, getter;
+    if (operand) {
+        setter = property_accessor(c, accessors.put);
+        getter = property_accessor(c, accessors.get);
+    }
+    if (operand && setter && w.op == Op::Equal) {
+        property_write = PropertyWrite();
+        property_put_left = name;
+        ExpressionMeaning object = m;
+        OwnedArray<SyntaxElement> arguments;
+        arguments.append(w.right);
+        OwnedArray<ExpressionMeaning> early;
+        return bound_member_call(w.expression, setter, object, arguments, early,
+                                 m);
+    }
+    /* (the others name the object twice: one that is a name or this) */
+    bool simple_object = name.is_token() || name.is(SyntaxKind::QualifiedId);
+    if (!simple_object) {
+        SyntaxElement object = first_element(n.elements());
+        simple_object =
+            object.is_token() && (object.is_identifier() ||
+                                  object.keyword() == StandardKeyword::This);
+    }
+    /* (the old value is kept by nothing here: a postfix increment whose
+       value an expression statement discards alone) */
+    bool kept = true;
+    if (w.expression && w.postfix) {
+        TokenIndex before = w.expression.first_token();
+        kept = before.index() > 0 &&
+               is_operator(tokens[w.expression.end_token()], Op::Semicolon) &&
+               (is_operator(tokens[before - 1], Op::Semicolon) ||
+                is_operator(tokens[before - 1], Op::LeftBrace) ||
+                is_operator(tokens[before - 1], Op::RightBrace));
+    }
+    if (operand && setter && getter && w.op != Op::Equal && simple_object &&
+        kept) {
+        property_write = PropertyWrite();
+        ExpressionMeaning object = m;
+        OwnedArray<SyntaxElement> none;
+        OwnedArray<ExpressionMeaning> none_early;
+        ExpressionMeaning got;
+        VTRY(g, bound_member_call(n, getter, object, none, none_early, got));
+        ExpressionMeaning right;
+        SyntaxElement at = w.right;
+        Op op = Op::Plus;
+        if (w.op == Op::MinusMinus)
+            op = Op::Minus;
+        if (w.op == Op::PlusPlus || w.op == Op::MinusMinus) {
+            right = integer_constant(FundamentalType::Int, 1, first);
+            at = name;
+        } else {
+            op = compound_assignment_operator(w.op);
+            VTRY(rr, expression(w.right, right));
         }
+        ExpressionMeaning value;
+        VTRY(b, binary_of(w.expression, first, op, SyntaxElement(), got,
+                          w.right, right, value));
+        OwnedArray<SyntaxElement> arguments;
+        arguments.append(at);
+        OwnedArray<ExpressionMeaning> early;
+        early.append(value);
+        property_put_left = name;
+        if (w.postfix)
+            property_put_whole = w.expression;
+        return bound_member_call(w.expression, setter, object, arguments, early,
+                                 m);
     }
     if (read) {
-        EntityIndex getter =
-            lookup_qualified(c, accessor, LookupFilter::Any).entity;
-        if (getter && entity_table[getter].kind == Entity::Kind::Function &&
-            !entity_table[getter].details().next_overload &&
-            !entity_table[getter].template_record) {
+        getter = property_accessor(c, accessor);
+        if (getter) {
             ExpressionMeaning object = m;
             OwnedArray<SyntaxElement> arguments;
             OwnedArray<ExpressionMeaning> early;
