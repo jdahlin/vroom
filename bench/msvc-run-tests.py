@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Run programs of src/test/cxx/run (or another suite) natively on Windows: vpp builds each for
 x86_64-pc-windows-msvc, MSVC's link.exe links it in the VM (bench/msvc-run-tests.ps1), it runs, its exit code is clang++ -O2's on Linux."""
-import argparse, glob, os, subprocess, sys, tarfile, tempfile, time
+import argparse, glob, hashlib, os, subprocess, sys, tarfile, tempfile, time
 from concurrent.futures import ThreadPoolExecutor
 
 R = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -16,6 +16,7 @@ def main():
     a.add_argument('--suite', default='cxx/run')
     a.add_argument('--ext', default='cpp')
     a.add_argument('--on-windows', action='store_true', help='compile on Windows too: vpp-self.exe in the VM (default: vpp on Linux)')
+    a.add_argument('--no-cache', action='store_true', help='run every test again (results are cached per test text, compiler and runtime library)')
     a.add_argument('pattern', nargs='?', default='')
     o = a.parse_args()
     tests = sorted(glob.glob(f'{R}/src/test/{o.suite}/*{o.pattern}*.{o.ext}'))
@@ -33,16 +34,34 @@ def main():
         return n if r.returncode == 0 else None
 
     sources = {os.path.basename(t).rsplit('.', 1)[0]: t for t in tests}
-    cxx = 'clang++' if o.ext == 'cpp' else 'clang'
+    all_sources = dict(sources)
+    mingw = os.environ.get('VCC_MINGW', '/source/vroom/work/llvm-mingw/llvm-mingw-20261104-ucrt-ubuntu-22.04-x86_64/bin')
+    cache = f'{R}/build/msvc-run-expected'
+    os.makedirs(cache, exist_ok=True)
 
     def expected(n):
-        exe = f'{tmp}/{n}.ref'
-        r = subprocess.run([cxx, '-O2', '-w', '-std=gnu++23', sources[n], '-o', exe], capture_output=True)
+        """the exit code of the program built by clang for x86_64-w64-mingw32 (the same data model, LLP64) under Wine"""
+        key = f'{cache}/{n}.{hashlib.sha1(open(sources[n], "rb").read()).hexdigest()[:16]}'
+        if os.path.exists(key):
+            return n, int(open(key).read())
+        exe = f'{tmp}/{n}.ref.exe'
+        r = subprocess.run([f'{mingw}/x86_64-w64-mingw32-clang++', '-O2', '-w', '-std=gnu++23', sources[n], '-o', exe], capture_output=True)
         if r.returncode:
             return n, None
-        return n, subprocess.run([exe], capture_output=True, timeout=60).returncode
+        code = subprocess.run(['wine', exe], capture_output=True, timeout=120).returncode
+        open(key, 'w').write(str(code))
+        return n, code
 
     started = time.time()
+    vm = os.path.expanduser('~/vm/winmsvc')
+    stamp = subprocess.run([f'{vm}/vm.sh', 'ssh', '"$((Get-Item C:\\vccself\\vpp-self.exe).LastWriteTimeUtc.Ticks)-$((Get-Item C:\\vccself\\msvc\\libvccrt.a).LastWriteTimeUtc.Ticks)"'], cwd=vm, capture_output=True, text=True).stdout.strip().splitlines()[-1]
+    results = f'{R}/build/msvc-run-results/{hashlib.sha1((stamp + str(o.on_windows) + o.O).encode()).hexdigest()[:12]}'
+    os.makedirs(results, exist_ok=True)
+
+    def result_key(n):
+        return f'{results}/{n}.{hashlib.sha1(open(all_sources[n], "rb").read()).hexdigest()[:16]}'
+    sources = {n: t for n, t in sources.items() if not os.path.exists(result_key(n))} if not o.no_cache else sources
+    cached = [n for n in {os.path.basename(t).rsplit('.', 1)[0] for t in tests} if os.path.exists(result_key(n))] if not o.no_cache else []
     with ThreadPoolExecutor(o.j) as ex:
         if o.on_windows:
             built = list(sources)
@@ -61,16 +80,21 @@ def main():
             open(f'{tmp}/sources.txt', 'w').write(''.join(f'{n} {os.path.relpath(sources[n], R)}\n' for n in built))
             tf.add(f'{tmp}/sources.txt', arcname='sources.txt')
         tf.add(f'{tmp}/expected.txt', arcname='expected.txt')
-    vm = os.path.expanduser('~/vm/winmsvc')
     subprocess.run(['scp', '-q', *SCP, f'{tmp}/t.tgz', 'Administrator@127.0.0.1:/runtests.tgz'], check=True, cwd=vm)
     p = subprocess.run([f'{vm}/vm.sh', 'ssh', '& Z:\\bench\\msvc-run-tests.ps1' + (' -Compile' if o.on_windows else '')], cwd=vm, capture_output=True, text=True, timeout=3000)
     print(f'VM total {time.time() - started:.1f} s since start; ' + ', '.join(l for l in p.stdout.splitlines() if l.startswith('TIME')))
     lines = [l for l in p.stdout.splitlines() if l.startswith(('PASS', 'FAIL', 'LINK'))]
+    for l in lines:
+        name = l.split()[1]
+        if name in sources:
+            open(result_key(name), 'w').write(l + '\n')
+    for n in cached:
+        lines.append(open(result_key(n)).read().strip())
     counts = {k: sum(l.startswith(k) for l in lines) for k in ('PASS', 'FAIL', 'LINK')}
     for l in lines:
         if not l.startswith('PASS'):
             print(l)
-    print(f'msvc-run-tests: {counts["PASS"]} pass, {counts["FAIL"]} fail, {counts["LINK"]} do not link (of {len(built)})')
+    print(f'msvc-run-tests: {counts["PASS"]} pass, {counts["FAIL"]} fail, {counts["LINK"]} do not link (of {len(built) + len(cached)}; {len(cached)} from the cache)')
     return 1 if counts['FAIL'] else 0
 
 
