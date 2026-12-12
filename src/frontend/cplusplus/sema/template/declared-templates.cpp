@@ -1089,6 +1089,35 @@ TemplateRef SemanticAnalysis::function_template_of(EntityIndex held,
     return 0;
 }
 
+/* whether the qualified name whose last component starts at t is a
+   typename-specifier's ([temp.res]/5): the type it names is required,
+   not one reading of a type-id or an expression */
+bool SemanticAnalysis::after_typename(TokenIndex t) const
+{
+    uint32_t depth = 0;
+    while (t.index() > 0) {
+        TokenIndex before = t - 1;
+        bool keyword = tokens[before].kind == TokenKind::Keyword;
+        if (keyword && syntax_parser.keyword_of(tokens[before]) ==
+                           StandardKeyword::Typename)
+            return !depth;
+        if (is_operator(tokens[before], PreprocessingOpOrPunc::Greater))
+            depth++;
+        else if (is_operator(tokens[before], PreprocessingOpOrPunc::Less) &&
+                 depth)
+            depth--;
+        else if (!depth &&
+                 !is_operator(tokens[before],
+                              PreprocessingOpOrPunc::ColonColon) &&
+                 !(keyword && syntax_parser.keyword_of(tokens[before]) ==
+                                  StandardKeyword::Template) &&
+                 tokens[before].kind != TokenKind::Identifier)
+            return false;
+        t = before;
+    }
+    return false;
+}
+
 bool SemanticAnalysis::nonstatic_member_templates_alone(EntityIndex e) const
 {
     EntityIndex held = member_templates_of(e);
@@ -1862,6 +1891,16 @@ AnalysisResult SemanticAnalysis::template_type(SyntaxRef id, EntityIndex scope,
         if (named && !x.ambiguous && variable_template_of(named))
             return ill_formed_at_token(template_name.token(),
                                        "a variable template's name where a "
+                                       "type is required",
+                                       "temp.names");
+        /* [dcl.type.simple]/1: a type-name is a class-name (a class
+           template's simple-template-id) or a typedef-name (an alias
+           template's, [temp.alias]/2); a function template's is neither */
+        if (named && !x.ambiguous &&
+            (function_template_of(named) || member_templates_of(named)) &&
+            after_typename(template_name.token()))
+            return ill_formed_at_token(template_name.token(),
+                                       "a function template's name where a "
                                        "type is required",
                                        "temp.names");
         AnalysisResult refused = not_supported(id, "temp.names");

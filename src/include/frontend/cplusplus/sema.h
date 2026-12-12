@@ -7623,6 +7623,7 @@ class SemanticAnalysis
     /* whether the member function templates the name e stands for are all
        non-static (and there is one) */
     bool nonstatic_member_templates_alone(EntityIndex e) const;
+    bool after_typename(TokenIndex t) const;
     /* [namespace.udecl]/15: the member function templates of the held
        name `from` (a base class's), which a using-declaration brought into
        the class c, join the templates of the name of the class's own
