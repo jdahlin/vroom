@@ -97,6 +97,16 @@ static bool type_layout(const SemanticAnalysis &analysis, QualifiedType type,
             out.alignment = 64;
         return true;
     }
+    case Type::Kind::Atomic: {
+        /* [ext:clang_atomic] _Atomic(T): T's size, rounded up to a power
+           of two up to 8 bytes (clang's), aligned to it */
+        SizeAlign inner;
+        if (!type_layout(analysis, t.operand, inner, depth + 1) ||
+            inner.size > 8 || (inner.size & (inner.size - 1)))
+            return false;
+        out = {inner.size, static_cast<uint32_t>(inner.size)};
+        return true;
+    }
     case Type::Kind::Enumeration: {
         /* [msvc.layout.scalar] its underlying type's size and alignment */
         uint64_t size = analysis.size_of_type(type);
@@ -106,9 +116,15 @@ static bool type_layout(const SemanticAnalysis &analysis, QualifiedType type,
         return true;
     }
     case Type::Kind::Array: {
-        if (!t.bound_known || !t.bound ||
-            !type_layout(analysis, t.operand, out, depth + 1) ||
-            t.bound > UINT64_MAX / out.size)
+        if (!type_layout(analysis, t.operand, out, depth + 1))
+            return false;
+        /* [dcl.array] a flexible array member (unknown bound) or one of
+           bound 0 ([ext:gnu_zero_length_array]) takes no bytes */
+        if (!t.bound_known || !t.bound) {
+            out.size = 0;
+            return true;
+        }
+        if (t.bound > UINT64_MAX / out.size)
             return false;
         out.size *= t.bound;
         return true;

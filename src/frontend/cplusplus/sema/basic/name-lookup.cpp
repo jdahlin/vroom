@@ -442,6 +442,7 @@ SemanticAnalysis::lookup_unqualified_chain(uint32_t name,
                                            LookupFilter filter) const
 {
     LookupResult r;
+    bool dependent_base_passed = false;
     OwnedArray<VisibleNamespace> visible;
     /* [basic.scope.class]: in a member-specification, the names its
        members declared before */
@@ -614,9 +615,10 @@ SemanticAnalysis::lookup_unqualified_chain(uint32_t name,
                 e = 0;
                 ambiguous = false;
                 /* (clang's -fms-compatibility finds a name
-                   of a dependent base that nothing else declares) */
+                   of a dependent base that nothing else declares: unknown
+                   once no scope outside it has the name) */
                 if (tokens.files.behavior.microsoft_compatibility)
-                    unknown = true;
+                    dependent_base_passed = true;
             }
             if (unknown)
                 mark_unknown(r, "temp.dep");
@@ -708,6 +710,8 @@ SemanticAnalysis::lookup_unqualified_chain(uint32_t name,
        ([temp.variadic]/7) unless it is one analysis has no rules for */
     if (r.entity && entity_table[r.entity].kind == Entity::Kind::Pack)
         mark_unknown(r, "temp.variadic");
+    if (dependent_base_passed && !r.entity && !r.unknown && !r.ambiguous)
+        mark_unknown(r, "temp.dep");
     if (r.unknown || r.ambiguous)
         r.entity = 0;
     /* [temp.dep]: a template argument's name, or a member of the current

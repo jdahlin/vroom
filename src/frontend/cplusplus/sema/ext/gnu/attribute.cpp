@@ -475,6 +475,7 @@ static const auto microsoft_declspec_rules =
         {.name = "safebuffers", .flag = {}},
         {.name = "no_sanitize_address", .flag = {}},
         {.name = "code_seg", .flag = {}},
+        {.name = "no_init_all", .flag = {}},
         {.name = "property", .flag = GnuFlag::MsProperty},
         {.name = "thread", .flag = GnuFlag::MsThread},
     });
