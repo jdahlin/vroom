@@ -3235,7 +3235,8 @@ AnalysisResult SemanticAnalysis::template_candidates(
                 Type::Kind::None;
         if (r == AnalysisResult::WellFormed && !failed) {
             if (value_use) {
-                r = arguments_without_deduction(n, g, d, failed);
+                r = arguments_without_deduction(n, g, d, failed,
+                                                group.size() > 1);
             } else if (target_function) {
                 /* [temp.deduct.funcaddr]/1 */
                 OwnedArray<TemplateArgument> given;

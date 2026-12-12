@@ -11538,7 +11538,7 @@ class SemanticAnalysis
     AnalysisResult
     arguments_without_deduction(SyntaxRef at, TemplateRef function_template,
                                 OwnedArray<TemplateArgument> &arguments,
-                                bool &failed);
+                                bool &failed, bool among_others = false);
     /* ... the token of that name and the function chosen, which
        named_entity takes it for (0 elsewhere) */
     TokenIndex overload_target_token = 0;

@@ -2111,7 +2111,7 @@ AnalysisResult SemanticAnalysis::deduce_from_function_type(
  */
 AnalysisResult SemanticAnalysis::arguments_without_deduction(
     SyntaxRef at, TemplateRef function_template,
-    OwnedArray<TemplateArgument> &arguments, bool &failed)
+    OwnedArray<TemplateArgument> &arguments, bool &failed, bool among_others)
 {
     const struct FunctionTemplate ft = function_templates[function_template];
     auto written = arguments.size();
@@ -2133,8 +2133,17 @@ AnalysisResult SemanticAnalysis::arguments_without_deduction(
             }
         } else {
             TemplateParameterParts form;
-            if (!template_parameter_form(template_parameter_nodes[p], form) ||
-                !(form.has_default || form.pack))
+            bool formed =
+                template_parameter_form(template_parameter_nodes[p], form);
+            /* [temp.arg.explicit]/4: a template-id identifies the
+               specializations its arguments, with the default ones,
+               complete; beside other templates of the name, one they
+               leave incomplete is none of them (CWG115) */
+            if (formed && among_others && !form.has_default && !form.pack) {
+                failed = true;
+                return AnalysisResult::WellFormed;
+            }
+            if (!formed || !(form.has_default || form.pack))
                 return not_supported_because(
                     at, "over.over",
                     "a template-id with not all template arguments in a value "

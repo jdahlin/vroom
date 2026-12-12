@@ -2046,7 +2046,11 @@ AnalysisResult SemanticAnalysis::address_argument(SyntaxRef at,
     /* [over.over]/1: "a non-type template parameter": an overload set's
        name is the function the parameter's type selects */
     FunctionSet set;
-    bool selected = named_function_set(operand, set);
+    /* (a function template-id too: the parameter's type deduces what
+       its arguments leave, [temp.deduct.funcaddr]) */
+    bool selected =
+        named_function_set(operand, set) ||
+        operand.is(SyntaxKind::SimpleTemplateId, SyntaxKind::TemplateId);
     ExpressionMeaning m;
     AnalysisResult result;
     if (selected)
