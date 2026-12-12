@@ -230,6 +230,19 @@ AnalysisResult SemanticAnalysis::id_expression(TokenIndex t,
                                    "the left-hand operand of a member "
                                    "function call",
                                    "expr.ref");
+    /* [ext:microsoft_declspec] a property of the class named alone in a
+       member function: this->p ([impl.clang] its accessors' calls on
+       *this, property_use) */
+    if (!e && found.unknown && found.unknown_entity && has_this_object()) {
+        bool property = false;
+        for (const MsPropertyAccessors &a : ms_properties)
+            property = property || a.property == found.unknown_entity;
+        if (property) {
+            VTRY(r, this_object(t, m));
+            return property_use(SyntaxElement::from_token(t),
+                                found.unknown_entity, m);
+        }
+    }
     if (!e) {
         AnalysisResult r =
             not_supported(current_declaration,

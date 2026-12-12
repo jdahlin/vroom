@@ -9336,14 +9336,14 @@ class SemanticAnalysis
     bool plain_function_version(SyntaxRef declaration, TokenIndex id,
                                 const OwnedBuffer &version, const Specified &s,
                                 bool definition) const;
-    AnalysisResult property_use(SyntaxRef n, EntityIndex property,
+    AnalysisResult property_use(SyntaxElement name, EntityIndex property,
                                 ExpressionMeaning &m);
     /* the assignment-expression whose left operand is analysed now, while
        a property on that left may stand for the whole assignment (the
        put= call); cleared by that use */
     SyntaxRef property_assigned;
     /* that left operand, once it stands for the put= call: no claim */
-    SyntaxRef property_put_left;
+    SyntaxElement property_put_left;
     [[gnu::noinline]] AnalysisResult
     held_property(SyntaxRef declaration, EntityIndex c, TokenIndex id);
     bool template_parameter_form(SyntaxRef parameter,

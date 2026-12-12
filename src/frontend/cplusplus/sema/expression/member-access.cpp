@@ -1384,20 +1384,24 @@ bool SemanticAnalysis::vector_element(const ExpressionMeaning &m) const
  * use that has no accessor to call, or whose accessor the class does not
  * declare, and its address are ill-formed.
  */
-AnalysisResult SemanticAnalysis::property_use(SyntaxRef n, EntityIndex property,
+AnalysisResult SemanticAnalysis::property_use(SyntaxElement name,
+                                              EntityIndex property,
                                               ExpressionMeaning &m)
 {
+    /* (a name alone is reported at its declaration, as other tokens) */
+    SyntaxRef n = current_declaration;
+    TokenIndex first = name.token();
+    TokenIndex end = first + 1;
+    if (name.is_node()) {
+        n = name;
+        first = n.first_token();
+        end = n.end_token();
+    }
     MsPropertyAccessors accessors;
     for (const MsPropertyAccessors &a : ms_properties)
         if (a.property == property)
             accessors = a;
     EntityIndex c = entity_table[property].enclosing;
-    TokenIndex first = n.first_token();
-    TokenIndex end = n.end_token();
-    if (first.index() > 0 &&
-        is_operator(tokens[first - 1], PreprocessingOpOrPunc::Ampersand))
-        return ill_formed(n, "the address of a property is requested",
-                          "ext.gnu");
     /* (the token after it: there is one, the end of the file's) */
     bool written = is_operator(tokens[end], PreprocessingOpOrPunc::Equal);
     uint32_t accessor = accessors.get;
@@ -1434,7 +1438,8 @@ AnalysisResult SemanticAnalysis::property_use(SyntaxRef n, EntityIndex property,
        put= function with its right operand (of its type, clang's) */
     SyntaxRef assignment = property_assigned;
     if (written && assignment && accessor &&
-        SyntaxRef(first_element(assignment.elements())) == n &&
+        SyntaxChild(first_element(assignment.elements())).bits ==
+            SyntaxChild(name).bits &&
         entity_table[c].defined) {
         EntityIndex setter =
             lookup_qualified(c, accessor, LookupFilter::Any).entity;
@@ -1442,7 +1447,7 @@ AnalysisResult SemanticAnalysis::property_use(SyntaxRef n, EntityIndex property,
             !entity_table[setter].details().next_overload &&
             !entity_table[setter].template_record) {
             property_assigned = SyntaxRef();
-            property_put_left = n;
+            property_put_left = name;
             ExpressionMeaning object = m;
             OwnedArray<SyntaxElement> arguments;
             arguments.append(first_element(assignment.elements(2)));
