@@ -389,6 +389,14 @@ AnalysisResult SemanticAnalysis::placeholder_declaration(
         return not_supported_because(
             declaration, "dcl.spec.auto",
             "a placeholder redeclaration of an earlier name");
+    /* [dcl.type.class.deduct]/1: a variable of a deduced class type with no
+       initializer is deduced from an empty one (clang: D a; for a template
+       whose parameters all have defaults): not analysed */
+    if (kind == Entity::Kind::Variable && !initialized &&
+        placeholder_class_template(type))
+        return not_supported_because(
+            declaration, "dcl.type.class.deduct",
+            "a variable of a deduced class type with no initializer");
     if (kind == Entity::Kind::Variable && !initialized)
         return ill_formed_at_token(m.id,
                                    "the decl-specifier-seq shall be followed "
