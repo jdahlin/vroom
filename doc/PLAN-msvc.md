@@ -108,7 +108,8 @@ tests of `src/test/common` and `src/test/port` there (`bench/msvc-unit-tests.ps1
   x86_64-w64-mingw32 under Wine.  Found and fixed: new/delete mangling (`??2`, `??_U`, `??3`, `??_V`), non-trivial class
   by address on Win64, `__cxa_atexit` and the type_info vtables in libvccrt (Itanium object model on this target for now).
 - Native result (compiled by `vpp-self.exe` in the VM, expected exit codes from clang for x86_64-w64-mingw32 under Wine,
-  `--on-windows`): 2160 of 2271 pass, 17 fail, 3 do not link.  Fixed on the way: constructor/destructor priorities
+  `--on-windows`): 2165 of 2272 pass, 0 unexpected failures; `bench/msvc-run-known.txt` lists the 13 oracle differences and the 3 known
+  gaps (a listed test that passes is an error).  Before the list: 2160 pass, 17 fail, 3 do not link.  Fixed on the way: constructor/destructor priorities
   (`.CRT$XCT`/`XTV`), a class prvalue built in place on the MS ABI, static destructors (`__cxa_atexit` through the CRT's
   exit table), a data member pointer is a 4-byte int in the lowering as in the layout.  The rest: tests that assume LP64
   or the Itanium layout (the oracle's), and what only the direct lowering to VIR does and Windows x64 still declines
