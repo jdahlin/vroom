@@ -1476,11 +1476,27 @@ void SemanticAnalysis::hold_names(SyntaxRef declaration)
            type-name ([impl.clang] "unknown type name"): it declares the
            declarator's name, not that one */
         TokenIndex unknown_type_name;
-        if (start + 1 < declaration.end_token() &&
+        /* (or a template-id of it, B<int> *x;: [impl.clang] "no template
+           named 'B'") */
+        TokenIndex after_name = start + 1;
+        if (after_name < declaration.end_token() &&
+            is_punctuator_at(after_name, PreprocessingOpOrPunc::Less)) {
+            int angles = 0;
+            TokenIndex k = after_name;
+            for (; k < declaration.end_token(); k++) {
+                if (is_punctuator_at(k, PreprocessingOpOrPunc::Less))
+                    angles++;
+                else if (is_punctuator_at(k, PreprocessingOpOrPunc::Greater) &&
+                         !--angles)
+                    break;
+            }
+            after_name = k + 1;
+        }
+        if (after_name < declaration.end_token() &&
             tokens[start].kind == TokenKind::Identifier &&
-            (tokens[start + 1].kind == TokenKind::Identifier ||
-             is_punctuator_at(start + 1, PreprocessingOpOrPunc::Star) ||
-             is_punctuator_at(start + 1, PreprocessingOpOrPunc::Ampersand))) {
+            (tokens[after_name].kind == TokenKind::Identifier ||
+             is_punctuator_at(after_name, PreprocessingOpOrPunc::Star) ||
+             is_punctuator_at(after_name, PreprocessingOpOrPunc::Ampersand))) {
             LookupResult found =
                 lookup_unqualified(tokens.identifier(start), LookupFilter::Any);
             if (!found.entity && !found.unknown && !found.ambiguous)
