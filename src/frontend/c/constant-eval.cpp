@@ -46,7 +46,7 @@ static bool constant_eval_address(cc::Context *c, uint32_t n, cc::Value *v);
 
 CC_PRIVATE const cc::Field *node_member_field(cc::Context *c, const cc::Node *x)
 {
-    return &c->tags[x->b].f[x->c];
+    return &c->types.tags[x->b].f[x->c];
 }
 
 static bool constant_eval_address(cc::Context *c, uint32_t n, cc::Value *v)
@@ -746,7 +746,7 @@ CC_PRIVATE bool constexpr_type_is_valid(cc::Context *c, cc::AstQualifiedType t)
     if (cc::type_is_array(c, t))
         return cc::constexpr_type_is_valid(c, AST_TYPE(c, t)->base);
     if (cc::type_is_record(c, t)) {
-        const cc::Tag *r = &c->tags[AST_TYPE(c, t)->aux];
+        const cc::Tag *r = &c->types.tags[AST_TYPE(c, t)->aux];
 
         for (const auto &entry : r->fields_range())
             if (!cc::constexpr_type_is_valid(c, entry.ty))

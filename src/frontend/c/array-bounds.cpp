@@ -269,7 +269,8 @@ CC_PRIVATE void array_bounds_warn(cc::Context *c, uint32_t n, bool addr)
             pp::diag_record_note_add(c->p, d, selected,
                                      "array '%.*s' declared here", m, nm);
         } else { /* a member */
-            const cc::Field *f = &c->tags[AST_NODE(a)->b].f[AST_NODE(a)->c];
+            const cc::Field *f =
+                &c->types.tags[AST_NODE(a)->b].f[AST_NODE(a)->c];
             int m;
             const char *nm = cc::identifier_name(f->name, &m);
             uint32_t at0 = f->loc;

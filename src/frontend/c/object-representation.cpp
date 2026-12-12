@@ -75,7 +75,7 @@ static bool bit_cast_type_is_eligible(cc::Context *c, cc::AstQualifiedType t,
         return cc::bit_cast_type_is_eligible(c, AST_TYPE(c, t)->base,
                                              depth + 1);
     if (k == cc::AstTypeStruct) {
-        const cc::Tag *g = &c->tags[AST_TYPE(c, t)->aux];
+        const cc::Tag *g = &c->types.tags[AST_TYPE(c, t)->aux];
         for (const auto &entry : g->fields_range())
             if (!cc::bit_cast_type_is_eligible(c, entry.ty, depth + 1))
                 return false;
@@ -718,7 +718,7 @@ static bool bit_cast_read(cc::BitCastState *state, cc::Context *c, uint32_t n,
     if (k == cc::AstTypeStruct || k == cc::AstTypeUnion) {
         if (x && x->op != cc::AstNodeInitializer && x->op != cc::AstNodeComplex)
             return false;
-        const cc::Tag *g = &c->tags[AST_TYPE(c, t)->aux];
+        const cc::Tag *g = &c->types.tags[AST_TYPE(c, t)->aux];
         for (uint32_t i = 0; i < g->nfield; i++) {
             const cc::Field *f = &g->f[i];
             if (f->bitfield && !f->name)
@@ -915,7 +915,7 @@ static bool bit_cast_check(cc::BitCastState *state, cc::Context *c, uint32_t n,
         return true;
     }
     if (k == cc::AstTypeStruct) {
-        const cc::Tag *g = &c->tags[AST_TYPE(c, t)->aux];
+        const cc::Tag *g = &c->types.tags[AST_TYPE(c, t)->aux];
         for (const auto &entry : g->fields_range()) {
             const cc::Field *f = &entry;
             if (f->bitfield && !f->name)

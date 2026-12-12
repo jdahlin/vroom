@@ -151,6 +151,22 @@ struct AstAsmStatement {
 };
 
 /*
+ * The types of a unit: what a back end needs to ask a type's size, layout and
+ * members (codegen_type_*), apart from the nodes and symbols.
+ */
+namespace cc
+{
+struct AstTypeTable {
+    cc::Ctype *ty;
+    uint32_t nty;
+    cc::AstQualifiedType *params;
+    uint32_t nparams;
+    cc::Tag *tags;
+    uint32_t ntag;
+};
+} // namespace cc
+
+/*
  * The fields, in this order (the measurement's): the per-node tables first.
  * A macro so that struct cc can hold them both as a named member (c->ast)
  * and as an anonymous one (c->syms) with one layout.
@@ -158,12 +174,8 @@ struct AstAsmStatement {
 #define AST_FIELDS                                                                              \
     pp::Context *p; /* diagnostics */                                                           \
     const cc::Options *o;                                                                       \
-    cc::Ctype *ty;                                                                              \
-    uint32_t nty;                                                                               \
-    cc::AstQualifiedType *params;                                                               \
-    uint32_t nparams;                                                                           \
-    cc::Tag *tags;                                                                              \
-    uint32_t ntag;                                                                              \
+    cc::AstTypeTable                                                                            \
+        types; /* the types, their parameter lists and the records */                           \
     cc::Sym *syms;                                                                              \
     uint32_t nsym;                                                                              \
     cc::Node *nodes;                                                                            \

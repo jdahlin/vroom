@@ -293,6 +293,14 @@ points to, and have `codegen_type_*` take that; the C front end keeps
 filling the same table.  That is a mechanical, shared-code move (the
 `c->types` reads), checked by the C suites -O0..3 on both targets.
 
+U2c, type table, first slice (2026-12-13): `types`, `nty`, `params`, `nparams`,
+`tags` and `ntag` are one `AstTypeTable` (`include/frontend/ast.h`), the member
+`types` of the AST fields (`c->types.ty[i]`; same layout and order as the loose
+fields).  Pure rename of 340 uses in 46 files, found by the compiler.  Checked:
+vcc suite 537/537, `cxx-run.py -O0123` 11464 passed, `vcc-sema.py` batch, unity and
+`--no-unity` builds, `cplusplus-check`.  Next: `codegen_type_*` and `T(c, t)` take
+the `AstTypeTable` instead of `cc::Context`, then the table is built without one.
+
 U3, static initializers, first slice (2026-12-09; floats and doubles too): a non-const object of
 integer, enumeration or bool type (1, 2, 4 or 8 bytes) constant-initialized
 with a value analysis knows is raw data (`CLowering::raw_integer_object`).

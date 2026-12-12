@@ -164,7 +164,7 @@ static void codegen_data_initializer_store(CodegenContext *e, uint64_t off,
             return;
         }
         {
-            const cc::Tag *r = &c->tags[T(c, ty)->aux];
+            const cc::Tag *r = &c->types.tags[T(c, ty)->aux];
 
             for (uint32_t i = 0; i < x->c && i < r->nfield; i++) {
                 const cc::Field *f = &r->f[i];
@@ -238,7 +238,7 @@ static void codegen_data_initializer_store(CodegenContext *e, uint64_t off,
         return;
     }
     if (x->op == cc::AstNodeComplex) {
-        cc::AstQualifiedType et = c->tags[T(c, x->ty)->aux].f[0].ty;
+        cc::AstQualifiedType et = c->types.tags[T(c, x->ty)->aux].f[0].ty;
 
         codegen_data_initializer_store(e, off, et, x->a);
         codegen_data_initializer_store(e, off + codegen_type_size(c, et), et,

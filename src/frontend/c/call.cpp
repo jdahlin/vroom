@@ -34,7 +34,7 @@ static void call_nonnull_check(cc::Context *c, uint32_t fs,
         bool pn = p && (c->syms[p].flags & cc::AstSymbolFlagNonnull),
              idx = i < 31 && (all >> (i + 1) & 1);
         bool any = (all & 1) && i < f->n &&
-                   cc::type_is_pointer(c, c->params[f->aux + i]);
+                   cc::type_is_pointer(c, c->types.params[f->aux + i]);
         cc::Value cv;
 
         if (!pn && !idx && !any)
@@ -247,7 +247,7 @@ CC_PRIVATE VNOINLINE uint32_t call(cc::Context *c, uint32_t fn, uint32_t loc)
             c->cv_callee = cc::node_range(c, callee).b;
             a = cc::conversion_apply_as(
                 c, cc::conversion_decay(c, a),
-                AST_QUALIFIED_TYPE_UNQUALIFIED(c->params[f->aux + i]),
+                AST_QUALIFIED_TYPE_UNQUALIFIED(c->types.params[f->aux + i]),
                 cc::CcConversionContextArgument,
                 loc); /* (clang: the parameter type without its top-level qualifiers) */
             c->cv_fn = 0;
@@ -338,7 +338,7 @@ CC_PRIVATE VNOINLINE uint32_t call(cc::Context *c, uint32_t fn, uint32_t loc)
         const char *nm =
             cc::identifier_name(c->syms[AST_NODE(callee)->a].name, &nl);
 
-        if (f->n == 1 && AST_TYPE_KIND(c, c->params[f->aux]) == k) {
+        if (f->n == 1 && AST_TYPE_KIND(c, c->types.params[f->aux]) == k) {
             uint32_t absolute = cc::builtin_abs_build(
                 c, nm, static_cast<size_t>(nl), args.v[0], loc);
             if (absolute)
@@ -347,7 +347,7 @@ CC_PRIVATE VNOINLINE uint32_t call(cc::Context *c, uint32_t fn, uint32_t loc)
         if (k == cc::AstTypeDouble && f->n == 1 &&
             !(f->flags &
               (cc::AstTypeFlagNoPrototype | cc::AstTypeFlagVariadic)) &&
-            AST_TYPE_KIND(c, c->params[f->aux]) == cc::AstTypeDouble &&
+            AST_TYPE_KIND(c, c->types.params[f->aux]) == cc::AstTypeDouble &&
             c->syms[AST_NODE(callee)->a].sc != cc::AstStorageStatic) {
             uint32_t narrowed = cc::builtin_narrow_math_build(
                 c, nm, static_cast<size_t>(nl), args.v[0], loc);
@@ -369,7 +369,7 @@ CC_PRIVATE VNOINLINE uint32_t call(cc::Context *c, uint32_t fn, uint32_t loc)
         cc::Value cv;
 
         if (k == cc::AstTypeDouble && f->n == 1 &&
-            AST_TYPE_KIND(c, c->params[f->aux]) == cc::AstTypeDouble &&
+            AST_TYPE_KIND(c, c->types.params[f->aux]) == cc::AstTypeDouble &&
             cc::eval(c, args.v[0], &cv) && cv.kind == cc::CcValueFloat)
             for (size_t q = 0; q < std::size(mf); q++)
                 if (static_cast<size_t>(nl) == strlen(mf[q].s) &&

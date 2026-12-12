@@ -203,7 +203,7 @@ CC_PRIVATE int conversion_cast_kind(cc::Context *c, cc::AstQualifiedType from,
 CC_PRIVATE bool conversion_is_union_target(cc::Context *c,
                                            cc::AstQualifiedType u, uint32_t n)
 {
-    const cc::Tag *r = &c->tags[AST_TYPE(c, u)->aux];
+    const cc::Tag *r = &c->types.tags[AST_TYPE(c, u)->aux];
     cc::AstQualifiedType from = AST_NODE(n)->ty;
 
     for (const auto &entry : r->fields_range()) {

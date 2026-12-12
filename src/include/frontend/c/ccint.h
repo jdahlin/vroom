@@ -544,8 +544,8 @@ struct Value {
         sublabel; /* CC_VALUE_ADDRESS: minus &&sublabel (GNU label difference: a constant once laid out) */
 };
 
-#define AST_TYPE_OF(c, t) (&(c)->ty[AST_QUALIFIED_TYPE_INDEX(t)])
-#define AST_TYPE_KIND_OF(c, t) ((c)->ty[AST_QUALIFIED_TYPE_INDEX(t)].kind)
+#define AST_TYPE_OF(c, t) (&(c)->types.ty[AST_QUALIFIED_TYPE_INDEX(t)])
+#define AST_TYPE_KIND_OF(c, t) ((c)->types.ty[AST_QUALIFIED_TYPE_INDEX(t)].kind)
 #define AST_NODE_OF(c, i) (&(c)->nodes[i])
 
 bool eval(cc::Context *c, uint32_t n, cc::Value *v);
@@ -598,10 +598,10 @@ static inline X86Features x86_features_get(const cc::Context *c, uint32_t fn)
  */
 static inline int func_abi(const cc::Context *c, cc::AstQualifiedType t)
 {
-    const cc::Ctype *f = &c->ty[AST_QUALIFIED_TYPE_INDEX(t)];
+    const cc::Ctype *f = &c->types.ty[AST_QUALIFIED_TYPE_INDEX(t)];
 
     if (f->kind == cc::AstTypePointer)
-        f = &c->ty[AST_QUALIFIED_TYPE_INDEX(f->base)];
+        f = &c->types.ty[AST_QUALIFIED_TYPE_INDEX(f->base)];
     if (!PP_IS_X86_64(c->o->target))
         return cc::CcFnabiDefault;
     if (f->kind == cc::AstTypeFunction && f->ext)
@@ -616,7 +616,7 @@ static inline int func_abi(const cc::Context *c, cc::AstQualifiedType t)
    Microsoft one (a char *: Windows' __builtin_va_list, or __builtin_ms_va_list), not System V's */
 static inline bool valist_is_ms(const cc::Context *c, cc::AstQualifiedType t)
 {
-    const cc::Ctype *p = &c->ty[AST_QUALIFIED_TYPE_INDEX(t)];
+    const cc::Ctype *p = &c->types.ty[AST_QUALIFIED_TYPE_INDEX(t)];
 
     if (!PP_IS_X86_64(c->o->target))
         return false;
@@ -624,7 +624,8 @@ static inline bool valist_is_ms(const cc::Context *c, cc::AstQualifiedType t)
         cc::AstTypeArray) /* (System V's struct __va_list_tag[1], not decayed) */
         return false;
     return p->kind == cc::AstTypePointer &&
-           c->ty[AST_QUALIFIED_TYPE_INDEX(p->base)].kind != cc::AstTypeStruct;
+           c->types.ty[AST_QUALIFIED_TYPE_INDEX(p->base)].kind !=
+               cc::AstTypeStruct;
 }
 
 } // namespace cc

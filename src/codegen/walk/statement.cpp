@@ -347,7 +347,7 @@ walk_initializer_elements_store_t(CodegenContext *e, const CodegenLvalue *d,
             return;
         }
         {
-            const cc::Tag *r = &c->tags[T(c, ty)->aux];
+            const cc::Tag *r = &c->types.tags[T(c, ty)->aux];
 
             for (uint32_t i = 0; i < x->c && i < r->nfield; i++) {
                 const cc::Field *f = &r->f[i];
@@ -2060,7 +2060,7 @@ static bool walk_passes_wide_vector_t(cc::Context *c, cc::AstQualifiedType t)
         codegen_type_size(c, ft->base) == 32)
         return true;
     for (uint32_t i = 0; i < ft->n; i++) {
-        cc::AstQualifiedType p = c->params[ft->aux + i];
+        cc::AstQualifiedType p = c->types.params[ft->aux + i];
         if (codegen_type_is_vector(c, p) && codegen_type_size(c, p) == 32)
             return true;
     }

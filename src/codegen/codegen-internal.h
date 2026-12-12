@@ -1127,7 +1127,7 @@ static inline bool codegen_type_is_in_memory(cc::Context *c,
                                              cc::AstQualifiedType t)
 {
     return codegen_type_is_record(c, t) &&
-           (c->tags[T(c, t)->aux].flags & cc::AstRecordFlagCallsInMemory);
+           (c->types.tags[T(c, t)->aux].flags & cc::AstRecordFlagCallsInMemory);
 }
 static inline bool codegen_type_is_array(cc::Context *c,
                                          cc::AstQualifiedType t);

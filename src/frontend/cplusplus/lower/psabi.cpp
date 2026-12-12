@@ -64,7 +64,7 @@ void CLowering::psabi_definition(EntityIndex e, uint32_t s,
 {
     const struct Ast *a = cc::ast_builder_ast(c);
     cc::AstQualifiedType result =
-        a->ty[AST_QUALIFIED_TYPE_INDEX(a->syms[s].ty)].base;
+        a->types.ty[AST_QUALIFIED_TYPE_INDEX(a->syms[s].ty)].base;
     bool wanted = cc::ast_builder_psabi_wanted(c, result);
     for (uint32_t p : parameters)
         wanted |= cc::ast_builder_psabi_wanted(c, a->syms[p].ty);

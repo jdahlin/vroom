@@ -76,19 +76,19 @@ CC_PRIVATE bool token_is_declaration_start(cc::Context *c, const pp::Ptok *t)
 CC_PRIVATE uint32_t tag_new(cc::Context *c, int kind, uint32_t name,
                             uint32_t loc)
 {
-    uint32_t ti = c->ntag++, t;
-    cc::Tag *r = &c->tags[ti];
+    uint32_t ti = c->types.ntag++, t;
+    cc::Tag *r = &c->types.tags[ti];
 
     memset(r, 0, sizeof(*r));
     r->name = name;
     r->loc = loc;
     t = cc::type_new(c, kind);
-    c->ty[t].aux = ti;
-    c->ty[t].align = 1;
+    c->types.ty[t].aux = ti;
+    c->types.ty[t].align = 1;
     if (kind == cc::AstTypeEnum) {
-        c->ty[t].base = cc::type_basic(cc::AstTypeUnsignedInt);
-        c->ty[t].size = 4;
-        c->ty[t].align = 4;
+        c->types.ty[t].base = cc::type_basic(cc::AstTypeUnsignedInt);
+        c->types.ty[t].size = 4;
+        c->types.ty[t].align = 4;
         r->flags |= cc::AstRecordFlagEnum;
     }
     if (kind == cc::AstTypeUnion)
@@ -111,7 +111,7 @@ static uint32_t tag_lookup_or_new(cc::Context *c, int kind, uint32_t name,
     if (s) {
         cc::Sym *y = &c->syms[s];
         auto ti = static_cast<uint32_t>(y->val);
-        int k = c->ty[c->tags[ti].ty].kind;
+        int k = c->types.ty[c->types.tags[ti].ty].kind;
 
         if ((define || bare_decl) && y->depth != c->depth)
             s = 0; /* a new tag in this scope shadows the outer one */
@@ -141,9 +141,9 @@ static uint32_t tag_lookup_or_new(cc::Context *c, int kind, uint32_t name,
                                                           : "enum",
                                CC_IDENTIFIER(name));
         if (name) {
-            uint32_t ns =
-                cc::symbol_new(c, cc::CcSymbolNamespaceTag, name,
-                               AST_QUALIFIED_TYPE(c->tags[ti].ty, 0), loc);
+            uint32_t ns = cc::symbol_new(
+                c, cc::CcSymbolNamespaceTag, name,
+                AST_QUALIFIED_TYPE(c->types.tags[ti].ty, 0), loc);
 
             c->syms[ns].val = ti;
             cc::symbol_bind(c, ns);
@@ -373,7 +373,8 @@ declaration_specifiers_tag_ends_line(cc::Context *c,
         c->in_tyname)
         return false;
     cc::declaration_specifiers_tag_semicolon_recover(
-        c, AST_TYPE_KIND(c, AST_QUALIFIED_TYPE(c->tags[ds->tagdecl].ty, 0)));
+        c,
+        AST_TYPE_KIND(c, AST_QUALIFIED_TYPE(c->types.tags[ds->tagdecl].ty, 0)));
     return true;
 }
 
@@ -381,7 +382,8 @@ static VNOINLINE VCOLD void
 declaration_specifiers_tag_width_report(cc::Context *c,
                                         cc::DeclarationSpecifiers *ds, int kw)
 {
-    int k = AST_TYPE_KIND(c, AST_QUALIFIED_TYPE(c->tags[ds->tagdecl].ty, 0));
+    int k =
+        AST_TYPE_KIND(c, AST_QUALIFIED_TYPE(c->types.tags[ds->tagdecl].ty, 0));
     const char *tn;
     if (k == cc::AstTypeEnum) {
         tn = "enum";
@@ -584,10 +586,10 @@ static VNOINLINE VCOLD void declaration_specifiers_clash_report(
         cc::report_error(
             c, t->loc,
             "cannot combine with previous '%s' declaration specifier",
-            AST_TYPE_KIND(c, AST_QUALIFIED_TYPE(c->tags[ds->tagdecl].ty, 0)) ==
-                    cc::AstTypeEnum
+            AST_TYPE_KIND(c, AST_QUALIFIED_TYPE(c->types.tags[ds->tagdecl].ty,
+                                                0)) == cc::AstTypeEnum
                 ? "enum"
-            : AST_TYPE_KIND(c, AST_QUALIFIED_TYPE(c->tags[ds->tagdecl].ty,
+            : AST_TYPE_KIND(c, AST_QUALIFIED_TYPE(c->types.tags[ds->tagdecl].ty,
                                                   0)) == cc::AstTypeUnion
                 ? "union"
                 : "struct");
@@ -1032,11 +1034,12 @@ again:
                 c, kind, name, loc, body,
                 !body && cc::token_is(c, lex::LexTokenSemicolon) &&
                     !c->in_struct);
-            if (!body && c->tags[ti].depr)
-                cc::deprecated_use_report(
-                    c, loc, name, &c->attr[c->tags[ti].depr], c->tags[ti].loc);
+            if (!body && c->types.tags[ti].depr)
+                cc::deprecated_use_report(c, loc, name,
+                                          &c->attr[c->types.tags[ti].depr],
+                                          c->types.tags[ti].loc);
             if (body) {
-                cc::Tag *r = &c->tags[ti];
+                cc::Tag *r = &c->types.tags[ti];
 
                 cc::tag_deprecate(c, ti, &pre);
                 if ((r->flags & cc::AstRecordFlagComplete) &&
@@ -1055,22 +1058,22 @@ again:
                     cc::declaration_specifiers_tag_body_end(c, kind);
                 } else {
                     CC_REPLAY_TAG_WRITE_LOG(c, ti);
-                    c->tags[ti].flags |=
+                    c->types.tags[ti].flags |=
                         (pre.packed ? cc::AstRecordFlagPacked : 0) |
                         ((pre.ms_struct || c->ms_struct)
                              ? cc::AstRecordFlagMsStruct
                              : 0) |
                         (pre.gcc_struct ? cc::AstRecordFlagGccStruct : 0);
-                    c->tags[ti].maxalign = pre.aligned;
+                    c->types.tags[ti].maxalign = pre.aligned;
                     cc::record_body_parse(c, ti);
                     if (kind == cc::AstTypeUnion && pre.transparent)
-                        c->ty[c->tags[ti].ty].flags |=
+                        c->types.ty[c->types.tags[ti].ty].flags |=
                             cc::AstTypeFlagTransparent;
                     cc::declaration_specifiers_tag_body_end(c, kind);
                     if (cc::extension_is_enabled(c, "gnu-empty-struct",
                                                  cc::warning_group_gnu))
                         [[unlikely]] {
-                        const cc::Tag *r2 = &c->tags[ti];
+                        const cc::Tag *r2 = &c->types.tags[ti];
                         bool named2 = false;
 
                         for (uint32_t i = 0; i < r2->nfield && !named2; i++)
@@ -1092,9 +1095,9 @@ again:
                 ds->tag_bare = true;
             }
             if (kind == cc::AstTypeEnum)
-                c->tags[ti].flags |= cc::AstRecordFlagEnumDeclared;
+                c->types.tags[ti].flags |= cc::AstRecordFlagEnumDeclared;
             ds->tagdecl = ti;
-            named = AST_QUALIFIED_TYPE(c->tags[ti].ty, 0);
+            named = AST_QUALIFIED_TYPE(c->types.tags[ti].ty, 0);
             have_named = true;
             any = true;
             continue;

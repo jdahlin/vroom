@@ -601,7 +601,7 @@ CC_PRIVATE uint32_t conditional_build(cc::Context *c, uint32_t cond, uint32_t a,
 CC_PRIVATE int member_find(cc::Context *c, uint32_t ti, uint32_t name,
                            uint32_t *path, int depth)
 {
-    const cc::Tag *r = &c->tags[ti];
+    const cc::Tag *r = &c->types.tags[ti];
 
     if (depth >= CC_MEMBER_FIND_DEPTH_MAX)
         return -1;
@@ -645,7 +645,7 @@ static VNOINLINE uint32_t member_build_slow(cc::Context *c, uint32_t base,
         return cc::node_error_new(c, loc);
     }
     ti = AST_TYPE(c, bt)->aux;
-    if (!(c->tags[ti].flags & cc::AstRecordFlagComplete)) {
+    if (!(c->types.tags[ti].flags & cc::AstRecordFlagComplete)) {
         if (AST_NODE(base)->op == cc::AstNodeVariable &&
             (c->syms[AST_NODE(base)->a].flags & cc::AstSymbolFlagInvalid))
             return cc::node_error_new(c, loc); /* (already reported) */
@@ -668,7 +668,7 @@ static VNOINLINE uint32_t member_build_slow(cc::Context *c, uint32_t base,
         return cc::node_error_new(c, loc);
     }
     for (int i = 0; i < d; i++) {
-        const cc::Field *f = &c->tags[ti].f[path[static_cast<size_t>(i)]];
+        const cc::Field *f = &c->types.tags[ti].f[path[static_cast<size_t>(i)]];
         uint32_t m = cc::node_new(
             c, cc::AstNodeMember,
             cc::type_qualify(c, f->ty, AST_QUALIFIED_TYPE_QUALIFIERS(bt)), loc);
@@ -701,8 +701,8 @@ CC_PRIVATE uint32_t member(cc::Context *c, uint32_t base, uint32_t name,
     const cc::Ctype *t = AST_TYPE(c, bt);
 
     if ((t->kind == cc::AstTypeStruct || t->kind == cc::AstTypeUnion) &&
-        (c->tags[t->aux].flags & cc::AstRecordFlagComplete)) [[likely]] {
-        const cc::Tag *r = &c->tags[t->aux];
+        (c->types.tags[t->aux].flags & cc::AstRecordFlagComplete)) [[likely]] {
+        const cc::Tag *r = &c->types.tags[t->aux];
 
         for (uint32_t i = 0; i < r->nfield; i++) {
             const cc::Field *f = &r->f[i];
@@ -1396,7 +1396,8 @@ CC_PRIVATE VNOINLINE uint32_t overload_pick(cc::Context *c, uint32_t head,
 
         for (uint32_t i = 0; ok && i < args->n; i++) {
             if (i < f->n) {
-                r[i] = cc::overload_rank(c, args->v[i], c->params[f->aux + i]);
+                r[i] = cc::overload_rank(c, args->v[i],
+                                         c->types.params[f->aux + i]);
             } else {
                 r[i] = 5;
             }

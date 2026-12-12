@@ -419,7 +419,7 @@ CC_PRIVATE uint32_t builtin_atomic_lock_free_apply(cc::Context *c,
     if (AST_NODE(address)->op == cc::AstNodeAddress &&
         AST_NODE(AST_NODE(address)->a)->op == cc::AstNodeMember) {
         const cc::Node *member = AST_NODE(AST_NODE(address)->a);
-        uint64_t member_align = c->tags[member->b].f[member->c].align;
+        uint64_t member_align = c->types.tags[member->b].f[member->c].align;
         if (member_align < alignment)
             alignment = member_align;
     }

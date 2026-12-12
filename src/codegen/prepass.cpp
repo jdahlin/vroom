@@ -58,7 +58,7 @@ VPRIV bool codegen_target_supports_sve(cc::Context *c)
         if (KIND(c, t->base) == cc::AstTypeSveBuiltin)
             loc = s->loc;
         for (uint32_t j = 0; j < t->n && !loc; j++)
-            if (KIND(c, c->params[t->aux + j]) == cc::AstTypeSveBuiltin)
+            if (KIND(c, c->types.params[t->aux + j]) == cc::AstTypeSveBuiltin)
                 loc = s->loc;
     }
     for (uint32_t i = 1; i < c->nnode && !loc; i++) {
@@ -100,7 +100,7 @@ VPRIV bool codegen_target_supports_bitint(cc::Context *c)
             continue;
         bad = codegen_type_is_bitint(c, t->base);
         for (uint32_t j = 0; j < t->n && !bad; j++)
-            bad = codegen_type_is_bitint(c, c->params[t->aux + j]);
+            bad = codegen_type_is_bitint(c, c->types.params[t->aux + j]);
         if (bad) {
             pp::diag_record_emit(
                 c->p,
@@ -319,7 +319,7 @@ static void codegen_prepass_float_write_note(CodegenPrepassState *P, uint32_t s,
             fn->sc != cc::AstStorageStatic &&
             !codegen_symbol_attributes(c, callee)->asmname &&
             ft->kind == cc::AstTypeFunction && KIND(c, ft->base) == want &&
-            ft->n == 1 && KIND(c, c->params[ft->aux]) == want)
+            ft->n == 1 && KIND(c, c->types.params[ft->aux]) == want)
             k = CodegenFloatFactNonnegative;
     }
     uint8_t selected;

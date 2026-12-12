@@ -35,7 +35,7 @@ static void layout_check_fields(cc::Context *c, common::Buffer *o,
                                 const char *rname, uint32_t ti, uint64_t base,
                                 const char *prefix)
 {
-    const cc::Tag *r = &c->tags[ti];
+    const cc::Tag *r = &c->types.tags[ti];
 
     for (const auto &entry : r->fields_range()) {
         const cc::Field *f = &entry;
@@ -67,9 +67,9 @@ CC_PRIVATE void layout_check(cc::Context *c)
         common::out_of_memory();
     common::buffer_fd(&o, storage, 1 << 20, c->o->outfd);
     common::buffer_format_append(&o, "\n/* vcc layout checks */\n");
-    for (uint32_t i = 0; i < c->ntag; i++) {
-        const cc::Tag *r = &c->tags[i];
-        int k = c->ty[r->ty].kind;
+    for (uint32_t i = 0; i < c->types.ntag; i++) {
+        const cc::Tag *r = &c->types.tags[i];
+        int k = c->types.ty[r->ty].kind;
 
         if (!(r->flags & cc::AstRecordFlagComplete))
             continue;
@@ -101,8 +101,8 @@ CC_PRIVATE void layout_check(cc::Context *c)
                                      static_cast<unsigned long long>(r->size),
                                      rn.data(), r->align);
         if (k == cc::AstTypeEnum) {
-            const char *bn =
-                cc::type_integer_name(AST_TYPE_KIND(c, c->ty[r->ty].base));
+            const char *bn = cc::type_integer_name(
+                AST_TYPE_KIND(c, c->types.ty[r->ty].base));
 
             if (bn)
                 common::buffer_format_append(

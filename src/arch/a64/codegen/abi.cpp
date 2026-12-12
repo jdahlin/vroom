@@ -21,7 +21,7 @@ static bool a64_abi_no_data(cc::Context *c, cc::AstQualifiedType t)
     const cc::Ctype *y = T(c, t);
 
     return y->kind == cc::AstTypeStruct &&
-           (c->tags[y->aux].flags & cc::AstRecordFlagNoData);
+           (c->types.tags[y->aux].flags & cc::AstRecordFlagNoData);
 }
 
 static int a64_abi_hfa_scan(cc::Context *c, cc::AstQualifiedType t, int *base,
@@ -59,7 +59,7 @@ static int a64_abi_hfa_scan(cc::Context *c, cc::AstQualifiedType t, int *base,
         return y->n > 0;
     }
     if (y->kind == cc::AstTypeStruct || y->kind == cc::AstTypeUnion) {
-        const cc::Tag *g = &c->tags[y->aux];
+        const cc::Tag *g = &c->types.tags[y->aux];
         uint64_t tot = 0;
 
         for (const auto &entry : g->fields_range()) {
@@ -131,8 +131,8 @@ VPRIV uint32_t a64_abi_type_alignment(cc::Context *c, cc::AstQualifiedType t)
     if (CODEGEN_IS_DARWIN(c))
         return codegen_type_alignment(c, t);
     if (codegen_type_is_record(c, t))
-        return c->tags[ct->aux].ualign;
-    return c->ty[ct->canon].align;
+        return c->types.tags[ct->aux].ualign;
+    return c->types.ty[ct->canon].align;
 }
 
 VPRIV void a64_abi_temporaries_spill(CodegenContext *e, A64AbiSpill *s)

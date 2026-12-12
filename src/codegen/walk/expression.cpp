@@ -608,7 +608,7 @@ static CodegenLvalue walk_lvalue_emit_node_t(CodegenContext *e, uint32_t n)
             e, walk_value_from_register_t<Target>(r), x->ty);
     }
     case cc::AstNodeMember: {
-        const cc::Field *f = &c->tags[x->b].f[x->c];
+        const cc::Field *f = &c->types.tags[x->b].f[x->c];
         const cc::Node *b = N(x->a);
 
         if (b->flags & cc::AstNodeFlagLvalue || b->op == cc::AstNodeVariable ||
@@ -629,7 +629,7 @@ static CodegenLvalue walk_lvalue_emit_node_t(CodegenContext *e, uint32_t n)
             l.width = f->width;
             l.is_signed = codegen_type_is_signed(c, f->ty);
             l.record_offset = l.offset - static_cast<int64_t>(f->off / 8);
-            l.record_size = c->tags[x->b].size;
+            l.record_size = c->types.tags[x->b].size;
         }
         return l;
     }
@@ -5980,7 +5980,7 @@ static CodegenValue walk_value_emit_inner_t(CodegenContext *e, uint32_t n)
         return walk_vla_bytes_t<Target>(e, x->b);
     case cc::AstNodeComplex: {
         /* a _Complex value from its parts: both into a temporary object, its address */
-        cc::AstQualifiedType et = c->tags[T(c, x->ty)->aux].f[0].ty;
+        cc::AstQualifiedType et = c->types.tags[T(c, x->ty)->aux].f[0].ty;
         auto es = static_cast<int64_t>(codegen_type_size(c, et));
         CodegenLvalue d = {.kind = CodegenLvalueFrame,
                            .align = codegen_type_alignment(c, et),

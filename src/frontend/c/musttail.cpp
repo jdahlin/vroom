@@ -84,8 +84,8 @@ static bool musttail_signature_differs(cc::Context *c,
         return true;
     }
     for (uint32_t i = 0; i < x->n; i++) {
-        cc::AstQualifiedType p = c->params[x->aux + i],
-                             q = c->params[y->aux + i];
+        cc::AstQualifiedType p = c->types.params[x->aux + i],
+                             q = c->types.params[y->aux + i];
 
         if (cc::musttail_types_similar(c, p, q))
             continue;

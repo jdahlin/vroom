@@ -41,7 +41,7 @@ static uint32_t sizeof_type_build(cc::Context *c, cc::AstQualifiedType t,
                    "invalid application of 'sizeof' to an incomplete type '%s'",
                    cc::tyname(c, t));
         if (cc::type_is_record(c, t) || k == cc::AstTypeEnum)
-            cc::report_note(c, c->tags[AST_TYPE(c, t)->aux].loc,
+            cc::report_note(c, c->types.tags[AST_TYPE(c, t)->aux].loc,
                             "forward declaration of '%s'", cc::tyname(c, t));
     }
     return cc::node_integer_new(c, static_cast<I128>(cc::type_size(c, t)),
@@ -54,7 +54,7 @@ static uint32_t alignof_expression_build(cc::Context *c, uint32_t e)
     uint32_t a = cc::type_alignment(c, x->ty);
 
     if (x->op == cc::AstNodeMember)
-        return c->tags[x->b].f[x->c].align;
+        return c->types.tags[x->b].f[x->c].align;
     if (x->op == cc::AstNodeVariable && c->syms[x->a].align > a)
         a = c->syms[x->a].align;
     if (cc::type_is_array(c, x->ty)) {

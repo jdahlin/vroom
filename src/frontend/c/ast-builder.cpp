@@ -219,7 +219,7 @@ cc::AstQualifiedType ast_builder_type_va_list(cc::Context *c)
 
 cc::AstQualifiedType ast_builder_type_va_list_tag(cc::Context *c)
 {
-    return AST_QUALIFIED_TYPE(c->tags[c->valist_tag].ty, 0);
+    return AST_QUALIFIED_TYPE(c->types.tags[c->valist_tag].ty, 0);
 }
 
 uint64_t ast_builder_type_size(cc::Context *c, cc::AstQualifiedType t)
@@ -234,7 +234,7 @@ cc::AstQualifiedType ast_builder_type_record(cc::Context *c, const char *name,
         cc::tag_new(c, is_union ? cc::AstTypeUnion : cc::AstTypeStruct,
                     ast_builder_identifier(c, name, length), 0);
 
-    return AST_QUALIFIED_TYPE(c->tags[ti].ty, 0);
+    return AST_QUALIFIED_TYPE(c->types.tags[ti].ty, 0);
 }
 
 void ast_builder_type_record_complete(
@@ -243,7 +243,7 @@ void ast_builder_type_record_complete(
     const size_t *lengths, const uint32_t *aligned, const uint8_t *packed,
     const int32_t *widths, uint32_t count)
 {
-    cc::Tag *r = &c->tags[AST_TYPE(c, record)->aux];
+    cc::Tag *r = &c->types.tags[AST_TYPE(c, record)->aux];
 
     r->nfield = count;
     r->f = static_cast<cc::Field *>(
@@ -265,48 +265,49 @@ void ast_builder_type_record_aligned(cc::Context *c,
                                      cc::AstQualifiedType record,
                                      uint32_t alignment)
 {
-    c->tags[AST_TYPE(c, record)->aux].maxalign = alignment;
+    c->types.tags[AST_TYPE(c, record)->aux].maxalign = alignment;
 }
 
 void ast_builder_type_record_in_memory(cc::Context *c,
                                        cc::AstQualifiedType record)
 {
-    c->tags[AST_TYPE(c, record)->aux].flags |= cc::AstRecordFlagCallsInMemory;
+    c->types.tags[AST_TYPE(c, record)->aux].flags |=
+        cc::AstRecordFlagCallsInMemory;
 }
 
 void ast_builder_type_record_no_data(cc::Context *c,
                                      cc::AstQualifiedType record)
 {
-    c->tags[AST_TYPE(c, record)->aux].flags |= cc::AstRecordFlagNoData;
+    c->types.tags[AST_TYPE(c, record)->aux].flags |= cc::AstRecordFlagNoData;
 }
 
 uint64_t ast_builder_type_record_offset(cc::Context *c,
                                         cc::AstQualifiedType record,
                                         uint32_t field)
 {
-    return c->tags[AST_TYPE(c, record)->aux].f[field].off / 8;
+    return c->types.tags[AST_TYPE(c, record)->aux].f[field].off / 8;
 }
 
 uint64_t ast_builder_type_record_bit_offset(cc::Context *c,
                                             cc::AstQualifiedType record,
                                             uint32_t field)
 {
-    return c->tags[AST_TYPE(c, record)->aux].f[field].off;
+    return c->types.tags[AST_TYPE(c, record)->aux].f[field].off;
 }
 
 void ast_builder_type_record_set_offset(cc::Context *c,
                                         cc::AstQualifiedType record,
                                         uint32_t field, uint64_t bit_offset)
 {
-    c->tags[AST_TYPE(c, record)->aux].f[field].off = bit_offset;
+    c->types.tags[AST_TYPE(c, record)->aux].f[field].off = bit_offset;
 }
 
 void ast_builder_type_record_set_size(cc::Context *c,
                                       cc::AstQualifiedType record,
                                       uint64_t size, uint32_t align)
 {
-    c->tags[AST_TYPE(c, record)->aux].size = size;
-    c->tags[AST_TYPE(c, record)->aux].align = align;
+    c->types.tags[AST_TYPE(c, record)->aux].size = size;
+    c->types.tags[AST_TYPE(c, record)->aux].align = align;
     AST_TYPE(c, record)->size = size;
     AST_TYPE(c, record)->align = align;
 }
@@ -427,9 +428,9 @@ void ast_builder_type_record_debug_kind(cc::Context *c,
                                         uint32_t field, int kind,
                                         cc::AstQualifiedType base)
 {
-    c->tags[AST_TYPE(c, record)->aux].f[field].debug_kind =
+    c->types.tags[AST_TYPE(c, record)->aux].f[field].debug_kind =
         static_cast<uint8_t>(kind);
-    c->tags[AST_TYPE(c, record)->aux].f[field].debug_base = base;
+    c->types.tags[AST_TYPE(c, record)->aux].f[field].debug_base = base;
 }
 
 void ast_builder_symbol_debug_scope(cc::Context *c, uint32_t s,
@@ -449,7 +450,7 @@ void ast_builder_type_record_debug_name(cc::Context *c,
 
     if (!c->describe_location) /* (-g) */
         return;
-    r = &c->tags[AST_TYPE(c, record)->aux];
+    r = &c->types.tags[AST_TYPE(c, record)->aux];
     if (length)
         r->debug_name = ast_builder_attribute_string(c, name, length);
     if (scope_length)
@@ -467,7 +468,7 @@ void ast_builder_type_record_debug_type(cc::Context *c,
                                         cc::AstQualifiedType record,
                                         uint32_t field, cc::AstQualifiedType t)
 {
-    c->tags[AST_TYPE(c, record)->aux].f[field].debug_type = t;
+    c->types.tags[AST_TYPE(c, record)->aux].f[field].debug_type = t;
 }
 
 cc::AstQualifiedType ast_builder_type_debug_enum(
@@ -476,7 +477,7 @@ cc::AstQualifiedType ast_builder_type_debug_enum(
     const uint32_t *enumerators, uint32_t count, bool scoped)
 {
     uint32_t ti = cc::tag_new(c, cc::AstTypeEnum, 0, 0);
-    cc::Tag *r = &c->tags[ti];
+    cc::Tag *r = &c->types.tags[ti];
     cc::AstQualifiedType t = AST_QUALIFIED_TYPE(r->ty, 0);
 
     AST_TYPE(c, t)->base = underlying;
@@ -513,7 +514,7 @@ void ast_builder_type_record_debug_virtual_bases(cc::Context *c,
                                                  const uint32_t *pairs,
                                                  uint32_t count)
 {
-    cc::Tag *r = &c->tags[AST_TYPE(c, record)->aux];
+    cc::Tag *r = &c->types.tags[AST_TYPE(c, record)->aux];
 
     r->debug_virtual_bases = cc::ast_builder_list(c, pairs, 2 * count);
     r->debug_virtual_base_count = count;
@@ -890,7 +891,7 @@ uint32_t ast_builder_builtin_call(cc::Context *c, const char *name,
         for (uint32_t i = 0; i < count; i++) {
             uint32_t a = args[i];
             if (i < 2)
-                a = cc::conversion_apply(c, a, c->params[f->aux + i]);
+                a = cc::conversion_apply(c, a, c->types.params[f->aux + i]);
             cc::id_list_append(c, &typed, a);
         }
         return cc::builtin_node_new(c, b->id, t, 0, &typed);
@@ -928,7 +929,7 @@ uint32_t ast_builder_builtin_call(cc::Context *c, const char *name,
         for (uint32_t i = 0; i < count; i++) {
             uint32_t a = args[i];
             if (i < f->n)
-                a = cc::conversion_apply(c, a, c->params[f->aux + i]);
+                a = cc::conversion_apply(c, a, c->types.params[f->aux + i]);
             cc::id_list_append(c, &typed, a);
         }
         if (b->id == cc::CcBuiltinX86Instruction)
@@ -1008,7 +1009,8 @@ CC_PRIVATE uint32_t library_call_build(cc::Context *c, const char *name,
     cc::id_list_init(&typed);
     for (uint32_t i = 0; i < args.size(); i++)
         cc::id_list_append(
-            c, &typed, cc::conversion_apply(c, args[i], c->params[f->aux + i]));
+            c, &typed,
+            cc::conversion_apply(c, args[i], c->types.params[f->aux + i]));
     uint32_t s = cc::symbol_new(c, cc::AstSymbolBuiltin, 0, ft, loc);
 
     c->syms[s].val = b - cc::builtin_table_get();
