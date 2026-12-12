@@ -392,7 +392,7 @@ static bool class_layout(const SemanticAnalysis &analysis, EntityIndex index,
             if (run > 1)
                 size += run - 1;
         }
-        /* ([ext:clang_no_unique_address] clang's MS ABI ignores
+        /* (clang's no_unique_address: clang's MS ABI ignores
            [[no_unique_address]]: the member is laid out as any other) */
         if (member.details().max_field_alignment)
             return false;

@@ -68,7 +68,7 @@ bool attribute_without_effect(const char *ns, size_t ns_length,
             if (name_is(name, length, s))
                 return true;
     } else if (name_is(ns, ns_length, "msvc")) {
-        /* [ext:microsoft_attributes] the STL's: _MSVC_CONSTEXPR is
+        /* (Microsoft attributes) the STL's: _MSVC_CONSTEXPR is
            [[msvc::constexpr]] (constexpr operator new and delete),
            lifetimebound, known_semantics and intrinsic describe a function
            to the optimizer or a diagnostic */

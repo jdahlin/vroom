@@ -246,8 +246,13 @@ static void pe_defaultlib_exclude(const char *name)
         pe_exclude_all_defaultlibs = true;
         return;
     }
-    PE_PUSH_STR(pe_excluded_defaultlibs, pe_excluded_defaultlib_count,
-                pe_strdup(name));
+    const char **grown = static_cast<const char **>(
+        realloc(pe_excluded_defaultlibs,
+                (pe_excluded_defaultlib_count + 1) * sizeof *grown));
+    if (!grown)
+        vout_of_memory();
+    pe_excluded_defaultlibs = grown;
+    pe_excluded_defaultlibs[pe_excluded_defaultlib_count++] = pe_strdup(name);
 }
 
 static void pe_directives_parse(ld::PeFile *f)

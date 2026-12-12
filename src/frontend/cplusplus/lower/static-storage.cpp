@@ -674,7 +674,7 @@ bool CLowering::global_initializer(EntityIndex e, bool only_destroy)
 
 bool CLowering::needs_thread_wrapper(EntityIndex e) const
 {
-    /* [abi:microsoft] no _ZTH/_ZTW: a thread-local another translation unit
+    /* (Microsoft ABI) no _ZTH/_ZTW: a thread-local another translation unit
        defines is reached directly, through the TLS directory */
     if (tokens.files.behavior.microsoft_abi &&
         !analysis.entity_table[e].defined)

@@ -2264,7 +2264,7 @@ EntityIndex SemanticAnalysis::declare_class(EntityIndex scope, uint32_t name,
         entity_table[c].linkage_of_name = entity_table[scope].linkage_of_name;
     }
     entity_table[c].union_ = is_union;
-    /* [abi:microsoft] a class only declared is named by its class-key */
+    /* (Microsoft ABI) a class only declared is named by its class-key */
     if (class_key)
         entity_table.set(entity_table[c], &EntityDetails::class_key, class_key);
     entity_table[c].type = QualifiedType::make(
