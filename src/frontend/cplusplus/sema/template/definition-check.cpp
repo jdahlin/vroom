@@ -649,6 +649,7 @@ void SemanticAnalysis::class_template_definition_checks(
         !specifier.is(SyntaxKind::ClassSpecifier) || !specifier.size() ||
         !n.is(SyntaxKind::TemplateDeclaration) || !n.size())
         return;
+    template_template_argument_counts(specifier, first, count);
     SyntaxRef head = first_element(specifier.elements());
     SyntaxRef base_clause;
     for (SyntaxElement c : head.elements())
@@ -984,6 +985,103 @@ void SemanticAnalysis::value_parameter_names(
 }
 
 /*
+ * [temp.arg]/4 (with [temp.res]/6): a template template-parameter's
+ * template-id in the template's definition has an argument for each of its
+ * own parameters without a default, and no more than it has parameters
+ * unless one is a pack: no specialization makes either valid ([impl.clang]
+ * "too few/many template arguments for template template parameter").  A
+ * pack expansion among the arguments counts for any number; a local class's
+ * body may declare the name again and is left out.
+ */
+void SemanticAnalysis::template_template_argument_counts(SyntaxRef n,
+                                                         uint32_t first,
+                                                         uint32_t count)
+{
+    if (instantiation_depth || substituting || !n)
+        return;
+    OwnedArray<EntityIndex> templates;
+    for (uint32_t i = 0; i < count; i++) {
+        EntityIndex p = template_parameter_entities[first + i];
+        if (entity_table[p].kind == Entity::Kind::TemplateEntity &&
+            entity_table[p].template_record && entity_table[p].name)
+            templates.append(p);
+    }
+    if (templates.empty())
+        return;
+    /* (n itself may be the class template's class-specifier) */
+    OwnedArray<SyntaxRef> work;
+    for (SyntaxElement c : n.elements())
+        if (c.is_node())
+            work.append(SyntaxRef(c));
+    while (!work.empty()) {
+        SyntaxRef x = work.back();
+        work.resize(work.size() - 1);
+        if (x.is(SyntaxKind::ClassSpecifier))
+            continue;
+        for (SyntaxElement c : x.elements())
+            if (c.is_node())
+                work.append(SyntaxRef(c));
+        if (!x.is(SyntaxKind::SimpleTemplateId) || !x.size())
+            continue;
+        SyntaxElement name = first_element(x.elements());
+        if (!name.is_identifier())
+            continue;
+        EntityIndex named = {};
+        for (EntityIndex p : templates)
+            if (entity_table[p].name == tokens.identifier(name.token()))
+                named = p;
+        if (!named)
+            continue;
+        /* the arguments: the template-argument-list's elements, or the
+           one argument */
+        uint32_t given = 0;
+        bool expansion = false;
+        for (SyntaxElement c : x.elements(2)) {
+            if (c.is(PreprocessingOpOrPunc::Greater))
+                break;
+            if (c.is(SyntaxKind::TemplateArgumentList)) {
+                for (SyntaxElement a : c.elements())
+                    if (!a.is(PreprocessingOpOrPunc::Comma))
+                        given++;
+            } else {
+                given++;
+            }
+        }
+        for (TokenIndex t = x.first_token(); t < x.end_token(); t++)
+            expansion = expansion ||
+                        is_operator(tokens[t], PreprocessingOpOrPunc::Ellipsis);
+        if (expansion)
+            continue;
+        const FunctionTemplate inner =
+            function_templates[entity_table[named].template_record];
+        uint32_t required = 0;
+        bool pack = false;
+        for (uint32_t k = 0; k < inner.parameter_count; k++) {
+            TemplateParameterParts form;
+            if (!template_parameter_form(
+                    template_parameter_nodes[inner.first_parameter + k],
+                    form)) {
+                pack = true;
+                break;
+            }
+            pack = pack || form.pack;
+            if (!form.has_default && !form.pack)
+                required = k + 1;
+        }
+        if (given < required)
+            (void)recovered_error_at(name.token(),
+                                     "too few template arguments for a "
+                                     "template template-parameter",
+                                     "temp.arg");
+        else if (!pack && given > inner.parameter_count)
+            (void)recovered_error_at(name.token(),
+                                     "too many template arguments for a "
+                                     "template template-parameter",
+                                     "temp.arg");
+    }
+}
+
+/*
  * The checks of one template's definition: a function template's at
  * namespace scope (n its template-declaration, its declarator and
  * function-body), its parameters first_parameter .. + count of
@@ -1006,6 +1104,7 @@ void SemanticAnalysis::definition_checks(SyntaxRef n, SyntaxRef declarator,
     value_parameter_names(first_parameter, count, value_parameters);
     if (!value_parameters.empty())
         nontype_parameter_value_uses(body, value_parameters);
+    template_template_argument_counts(body, first_parameter, count);
     OwnedArray<uint32_t> objects;
     dependent_function_parameters(declarator, body, type_parameters, objects);
     if (!objects.empty() || !type_parameters.empty())

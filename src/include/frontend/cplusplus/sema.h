@@ -3754,6 +3754,11 @@ class SemanticAnalysis
         const OwnedArray<uint32_t> &type_parameters);
     void nontype_parameter_value_uses(SyntaxRef body,
                                       const OwnedArray<uint32_t> &names);
+    /* the template-ids under n that name one of the template
+       template-parameters template_parameter_entities[first .. + count)
+       with too few or too many arguments for its own parameters */
+    void template_template_argument_counts(SyntaxRef n, uint32_t first,
+                                           uint32_t count);
     AnalysisResult explicit_specialization(ExplicitSpecialization n);
     AnalysisResult specialization_namespace(ExplicitSpecialization n);
     bool extraneous_template_headers(SyntaxElement n) const;
