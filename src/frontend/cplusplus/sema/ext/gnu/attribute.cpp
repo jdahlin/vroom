@@ -222,6 +222,9 @@ static const auto gnu_attribute_rules = std::to_array<const GnuAttributeRule>({
     {.name = "uninitialized", .flag = GnuFlag::Uninitialized},
     {.name = "min_vector_width", .flag = {}},
     {.name = "target", .flag = {}},
+    /* [ext.clang] target_version("FEATURES"): function multiversioning,
+       one definition per version (function_version, declare()) */
+    {.name = "target_version", .flag = {}},
     {.name = "may_alias", .flag = {}},
     {.name = "nonstring", .flag = {}},
     {.name = "unused", .flag = {}},
@@ -715,6 +718,17 @@ AnalysisResult SemanticAnalysis::gnu_attribute_specifier(SyntaxRef n,
         if (!rule)
             return not_supported_because(
                 at, "ext.gnu", "an unrecognized GNU or __declspec attribute");
+        /* [ext.clang] target_version on a function definition at namespace
+           scope alone (plain_function_version): not on a template's, a
+           member's or a declaration */
+        if (spelling.size() == 14 &&
+            !memcmp(spelling.data(), "target_version", 14) &&
+            (!current_declaration.is(SyntaxKind::FunctionDefinition) ||
+             !is_namespace(current_scope)))
+            return not_supported_because(
+                at, "ext.clang",
+                "a target_version attribute outside a function definition at "
+                "namespace scope");
         /* clang's enable_if: the function a candidate only where the
            condition holds; on a constructor template's declarator
            (enable_if_allowed: libc++'s _CmpUnspecifiedParam, which allows

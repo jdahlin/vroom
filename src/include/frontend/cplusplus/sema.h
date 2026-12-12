@@ -3261,6 +3261,9 @@ class SemanticAnalysis
        its class's ([temp.explicit]/10) */
     EntityDetails::InstantiationKind
     explicitly_instantiated(EntityIndex f) const;
+    /* [ext.clang] the functions defined in more than one target_version
+       version (another_function_version) */
+    OwnedArray<EntityIndex> multiversioned_functions;
     /* the explicit instantiation of the class a member function is of */
     EntityDetails::InstantiationKind
     class_explicitly_instantiated(const Entity &x) const;
@@ -9327,6 +9330,12 @@ class SemanticAnalysis
         uint32_t get = 0, put = 0;
     };
     OwnedArray<MsPropertyAccessors> ms_properties;
+    /* [ext.clang] function multiversioning (target_version) */
+    bool function_version(SyntaxRef declaration, OwnedBuffer &version) const;
+    bool another_function_version(EntityIndex f, SyntaxRef declaration);
+    bool plain_function_version(SyntaxRef declaration, TokenIndex id,
+                                const OwnedBuffer &version, const Specified &s,
+                                bool definition) const;
     AnalysisResult property_use(SyntaxRef n, EntityIndex property,
                                 ExpressionMeaning &m);
     /* the assignment-expression whose left operand is analysed now, while

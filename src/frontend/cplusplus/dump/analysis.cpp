@@ -463,6 +463,11 @@ static void dump_lookup_claims(const SemanticAnalysis &analysis,
             continue;
         first[d.entity] = d.id;
     }
+    /* a function in several target_version versions: a use names its
+       resolver, which clang's AST has as the default version's
+       declaration, not its first */
+    for (EntityIndex f : analysis.multiversioned_functions)
+        first[f] = TokenIndex{};
     OwnedBuffer spelling;
     for (const SemanticAnalysis::NameUse &u : analysis.name_uses) {
         if (!u.entity || u.entity.index() >= analysis.entity_table.size() ||
