@@ -52,7 +52,7 @@ static const char *microsoft_fundamental(FundamentalType t)
     case FundamentalType::Char32T:
         return "_U";
     default:
-        return nullptr;
+        return "";
     }
 }
 
@@ -128,7 +128,7 @@ static const char *microsoft_operator(const Entity &x)
     case PreprocessingOpOrPunc::CaretEqual:
         return "?_6";
     default:
-        return nullptr;
+        return "";
     }
 }
 
@@ -136,7 +136,7 @@ static const char *microsoft_operator(const Entity &x)
    the symbol name and its types. */
 struct MicrosoftNames {
     const Preprocessor &pp;
-    common::Buffer *out = nullptr;
+    common::Buffer *out{};
     uint32_t names[10] = {}; // NOLINT(modernize-avoid-c-arrays)
     unsigned count = 0;
     QualifiedType parameters[10] = {}; // NOLINT(modernize-avoid-c-arrays)
@@ -181,14 +181,14 @@ static bool microsoft_class(const SemanticAnalysis &analysis,
     }
     OwnedBuffer key;
     tokens.spelling(x.details().class_key, key.get());
-    const char *code = nullptr;
+    const char *code = "";
     if (key.size() == 6 && !memcmp(key.data(), "struct", 6))
         code = "U";
     else if (key.size() == 5 && !memcmp(key.data(), "class", 5))
         code = "V";
     else if (key.size() == 5 && !memcmp(key.data(), "union", 5))
         code = "T";
-    if (!code)
+    if (!*code)
         return false;
     common::buffer_string_append(names.out, code);
     names.write(x.name);
@@ -308,8 +308,8 @@ static bool microsoft_indirection(const SemanticAnalysis &analysis,
     if (pointee.kind != Type::Kind::Fundamental)
         return false;
     const char *code = microsoft_fundamental(pointee.fundamental);
-    if (!code || (type.kind != Type::Kind::Pointer &&
-                  pointee.fundamental == FundamentalType::Void))
+    if (!*code || (type.kind != Type::Kind::Pointer &&
+                   pointee.fundamental == FundamentalType::Void))
         return false;
     common::buffer_string_append(out, code);
     return true;
@@ -326,7 +326,7 @@ static bool microsoft_result(const SemanticAnalysis &analysis,
     const Type &r = analysis.type_table[result.unqualified()];
     if (r.kind == Type::Kind::Fundamental) {
         const char *code = microsoft_fundamental(r.fundamental);
-        if (!code || result.cv() != cv_none)
+        if (!*code || result.cv() != cv_none)
             return false;
         common::buffer_string_append(names.out, code);
         return true;
@@ -367,7 +367,7 @@ static bool microsoft_parameters(const SemanticAnalysis &analysis,
             if (pt.kind == Type::Kind::Fundamental) {
                 const char *code = microsoft_fundamental(pt.fundamental);
                 if (p.cv() != cv_none ||
-                    pt.fundamental == FundamentalType::Void || !code)
+                    pt.fundamental == FundamentalType::Void || !*code)
                     return false;
                 common::buffer_string_append(names.out, code);
                 remember = code[1] != '\0';
@@ -444,7 +444,7 @@ bool microsoft_symbol_name(const SemanticAnalysis &analysis,
         common::buffer_string_append(out, "?1");
     else if (x.operator_function) {
         const char *code = microsoft_operator(x);
-        if (!code || x.details().allocation != AllocationFunction::None)
+        if (!*code || x.details().allocation != AllocationFunction::None)
             return false;
         common::buffer_string_append(out, code);
     } else
@@ -486,7 +486,7 @@ bool microsoft_symbol_name(const SemanticAnalysis &analysis,
         if (type.kind != Type::Kind::Fundamental)
             return false;
         const char *code = microsoft_fundamental(type.fundamental);
-        if (!code || type.fundamental == FundamentalType::Void)
+        if (!*code || type.fundamental == FundamentalType::Void)
             return false;
         common::buffer_string_append(out, code);
         char cv = static_cast<char>('A' + x.type.cv().raw());

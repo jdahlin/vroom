@@ -1336,7 +1336,7 @@ AnalysisResult SemanticAnalysis::class_definition_body(SyntaxRef n,
        initialization needs ([abi:class-types] I) */
     if (result == AnalysisResult::WellFormed)
         result = dynamic_class_record(c, n);
-    const char *layout_rule = nullptr;
+    const char *layout_rule = "";
     if (tokens.files.behavior.microsoft_abi)
         layout_rule = microsoft_class_layout_apply(*this, c);
     else

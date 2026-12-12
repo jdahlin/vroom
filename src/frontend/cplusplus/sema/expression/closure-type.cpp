@@ -35,7 +35,7 @@ AnalysisResult SemanticAnalysis::closure_class(EntityIndex c, SyntaxRef n,
         entity_table[c].closure_assignment_deleted = true;
     }
     /* [class.mem]/7: complete, its members laid out ([abi:class-types]) */
-    const char *rule = nullptr;
+    const char *rule = "";
     if (tokens.files.behavior.microsoft_abi)
         rule = microsoft_class_layout_apply(*this, c);
     else
