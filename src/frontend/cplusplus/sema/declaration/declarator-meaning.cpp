@@ -1471,8 +1471,25 @@ void SemanticAnalysis::hold_names(SyntaxRef declaration)
              !last_element(x.elements()).is_token();
              x = last_element(x.elements()))
             start = first_element(x.elements()).end_token();
+        /* [dcl.type.simple]/2: a declaration that begins with a name no
+           lookup finds, then a declarator (T *x;), uses it as an unknown
+           type-name ([impl.clang] "unknown type name"): it declares the
+           declarator's name, not that one */
+        TokenIndex unknown_type_name;
+        if (start + 1 < declaration.end_token() &&
+            tokens[start].kind == TokenKind::Identifier &&
+            (tokens[start + 1].kind == TokenKind::Identifier ||
+             is_punctuator_at(start + 1, PreprocessingOpOrPunc::Star) ||
+             is_punctuator_at(start + 1, PreprocessingOpOrPunc::Ampersand))) {
+            LookupResult found =
+                lookup_unqualified(tokens.identifier(start), LookupFilter::Any);
+            if (!found.entity && !found.unknown && !found.ambiguous)
+                unknown_type_name = start;
+        }
         for (TokenIndex t = start; t < declaration.end_token(); t++) {
             const Token &tok = tokens[t];
+            if (t == unknown_type_name)
+                continue;
             /* a name before or after :: is a qualifier or a member of
                another scope declared again ([dcl.meaning]/1), not a name
                this declaration brings into the scope */
