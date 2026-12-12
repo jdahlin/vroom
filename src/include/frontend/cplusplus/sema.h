@@ -3404,7 +3404,10 @@ class SemanticAnalysis
     /* the size (and alignment) of a pointer, which a reference member
        takes in a class ([abi:class-types]) */
     uint64_t pointer_size() const;
-    /* whether the target is x86-64 (its va_list is an array) */
+    /* [expr.sizeof]/5, [expr.add]/5: target size_t and ptrdiff_t. */
+    FundamentalType size_fundamental_type() const;
+    FundamentalType ptrdiff_fundamental_type() const;
+    /* whether the target CPU is x86-64 */
     bool x86_64_target() const;
     uint64_t alignment_of_type(QualifiedType t) const;
     /* [class.virtual]/2: whether member function e has the name,

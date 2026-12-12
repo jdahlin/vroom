@@ -26,8 +26,8 @@ import glob, os, re, subprocess, sys, tempfile
 CLANG = sys.argv[1] if len(sys.argv) > 1 else "clang-23"
 CLANGXX = CLANG.replace("clang", "clang++", 1)
 OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "frontend", "pp", "ppdata-cxx.inc")
-TARGETS = [("PP_LINUX_X86_64", "x86_64-linux-gnu"), ("PP_LINUX_AARCH64", "aarch64-linux-gnu"),
-           ("PP_DARWIN", "arm64-apple-darwin")]
+TARGETS = [("pp::PpLinuxX8664", "x86_64-linux-gnu"), ("pp::PpLinuxAarch64", "aarch64-linux-gnu"),
+           ("pp::PpDarwin", "arm64-apple-darwin"), ("pp::PpWin64", "x86_64-w64-mingw32")]
 STDS = [98, 11, 14, 17, 20, 23, 26]
 
 
@@ -74,7 +74,7 @@ def main():
                 "; do not edit */\n")
         f.write("static const struct { int target, standard, gnu; const char *delta, *no_exceptions, *no_rtti; } predef_cxx[] = {\n")
         for tgt, std, gnu, d, ne, nr in rows:
-            f.write(f"\t{{ {tgt}, {std}, {gnu}, \"{d}\", \"{ne}\", \"{nr}\" }},\n")
+            f.write(f"\t{{ .target = {tgt}, .standard = {std}, .gnu = {gnu}, .delta = \"{d}\", .no_exceptions = \"{ne}\", .no_rtti = \"{nr}\" }},\n")
         f.write("};\n")
     print(f"wrote {OUT}: {len(rows)} entries")
     has_table()

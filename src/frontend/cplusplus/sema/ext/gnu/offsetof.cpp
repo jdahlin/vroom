@@ -98,9 +98,8 @@ AnalysisResult SemanticAnalysis::gnu_offsetof(SyntaxRef n, ExpressionMeaning &m)
             i++; /* ] */
             t = record.operand;
             if (!constant) {
-                ExpressionMeaning size =
-                    integer_constant(FundamentalType::UnsignedLongInt,
-                                     size_of_type(t), n.first_token());
+                ExpressionMeaning size = integer_constant(
+                    size_fundamental_type(), size_of_type(t), n.first_token());
                 ExpressionMeaning scaled;
                 VTRY(sr, builtin_binary(n, n.first_token(),
                                         PreprocessingOpOrPunc::Star, e, size,
@@ -169,8 +168,7 @@ AnalysisResult SemanticAnalysis::gnu_offsetof(SyntaxRef n, ExpressionMeaning &m)
         }
         t = e.type;
     }
-    m = integer_constant(FundamentalType::UnsignedLongInt, offset,
-                         n.first_token());
+    m = integer_constant(size_fundamental_type(), offset, n.first_token());
     if (has_dynamic) {
         ExpressionMeaning constant_part = m;
         VTRY(dr, builtin_binary(n, n.first_token(), PreprocessingOpOrPunc::Plus,
