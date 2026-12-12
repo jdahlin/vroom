@@ -19,3 +19,15 @@ template <class T> struct B {
                                       // expected-warning@-2 {{'auto' type specifier is a C++11 extension}}
   }
 };
+// (its instantiation analyses the lambda as the generic one clang makes)
+template <class T> struct D { // expected-note {{in instantiation of default member initializer}}
+  int x;
+  A a = [&](auto p) { int y = x; }; // expected-error {{'auto' not allowed in lambda parameter before C++14}}
+                                    // expected-warning@-1 {{lambdas are a C++11 extension}}
+                                    // expected-warning@-2 {{'auto' type specifier is a C++11 extension}}
+                                    // expected-warning@-3 {{default member initializer for non-static data member is a C++11 extension}}
+                                    // expected-warning@-4 {{template argument uses unnamed type}}
+                                    // expected-note@-5 {{while substituting}}
+                                    // expected-note@-6 {{unnamed type used}}
+};
+D<int> d; // expected-note {{in evaluation of exception}}

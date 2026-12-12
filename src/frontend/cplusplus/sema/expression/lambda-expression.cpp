@@ -187,17 +187,12 @@ SemanticAnalysis::lambda_expression_analysed(LambdaExpression n,
         has_placeholder = !placeholders.empty();
         /* generic lambdas are N3649's (C++14): before it [impl.clang]
            clang's error, "'auto' not allowed in lambda parameter" */
+        /* (in an instantiation: reported at the template's definition,
+           generic_lambdas_before_cxx14, and the lambda is analysed as the
+           generic one clang makes of it) */
         if (has_placeholder &&
             tokens.files.behavior.edition < StandardEdition::Cplusplus14 &&
-            instantiation_depth)
-            /* ([impl.clang] reported at the template's definition, which is not
-               analysed alone) */
-            return not_supported_because(
-                n, "expr.prim.lambda",
-                "a placeholder in a lambda's parameter type before C++14, "
-                "in an instantiation");
-        if (has_placeholder &&
-            tokens.files.behavior.edition < StandardEdition::Cplusplus14)
+            !instantiation_depth)
             return ill_formed(placeholders[0],
                               "a placeholder in a lambda's parameter type "
                               "before C++14",
