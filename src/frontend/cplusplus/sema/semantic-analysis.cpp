@@ -225,13 +225,32 @@ bool SemanticAnalysis::unparsed_may_declare_in(uint32_t name,
     EntityIndex target = nominated;
     if (!is_namespace(target))
         target = enclosing_namespace(target);
-    return std::any_of(unparsed_declarations.begin(),
-                       unparsed_declarations.end(),
-                       [&](const UnparsedRange &u) {
-                           return unparsed_scope_reaches(u.scope, target) &&
-                                  range_may_declare(tokens, syntax_parser,
-                                                    u.first, u.end, name);
-                       });
+    for (const UnparsedRange &u : unparsed_declarations) {
+        if (!unparsed_scope_reaches(u.scope, target) ||
+            !range_may_declare(tokens, syntax_parser, u.first, u.end, name))
+            continue;
+        /* [namespace.memdef]/2: a declaration of an enclosing namespace
+           declares no new member of target unless it opens a namespace
+           definition, or target reaches its own namespace by a
+           using-directive (X::X() at the global scope declares no X of
+           N::N) */
+        bool strictly_enclosing = is_namespace(u.scope) && u.scope != target &&
+                                  namespace_encloses(u.scope, target);
+        if (!strictly_enclosing)
+            return true;
+        /* ([namespace.qual]/2: the directives qualified lookup in target
+           follows are those of target, or of a namespace inline in it) */
+        for (const UsingDirectiveRecord &d : using_directives)
+            if (namespace_encloses(target, d.scope) &&
+                namespace_encloses(u.scope, d.nominated))
+                return true;
+        for (TokenIndex t = u.first; t < u.end; t++)
+            if (tokens[t].kind == TokenKind::Keyword &&
+                syntax_parser.keyword_of(tokens[t]) ==
+                    StandardKeyword::Namespace)
+                return true;
+    }
+    return false;
 }
 
 bool SemanticAnalysis::ill_formed_member_may_declare(uint32_t name) const

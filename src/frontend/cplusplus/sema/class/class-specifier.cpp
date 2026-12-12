@@ -1858,7 +1858,8 @@ SemanticAnalysis::elaborated_type_specifier_resolve(ElaboratedTypeSpecifier n,
             entity_table[q.entity].kind == Entity::Kind::ClassType &&
             tokens.identifier(t) == entity_table[q.entity].name)
             c = q.entity;
-        if (!c && !found.unknown && !declaration_not_parsed_seen)
+        if (!c && !found.unknown &&
+            !unparsed_may_declare_in(tokens.identifier(t), q.entity))
             return ill_formed_at_token(t,
                                        "if the name lookup does not find a "
                                        "previously declared type-name, the "
