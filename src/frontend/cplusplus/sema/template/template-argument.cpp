@@ -1911,6 +1911,15 @@ AnalysisResult SemanticAnalysis::template_argument_for(
                           "a scoped enumeration value is no converted "
                           "constant expression of an integral type",
                           "temp.arg.nontype");
+    /* [temp.arg.nontype]/2: a converted constant expression of the
+       parameter's integral type ([expr.const]/10), which no conversion
+       from a pointer is (C++03 [temp.arg.nontype]/5: integral promotions
+       and conversions only) */
+    if (type_table[m.type.unqualified()].kind == Type::Kind::Pointer)
+        return ill_formed(at,
+                          "a non-type template argument of pointer type for "
+                          "a parameter of integral type",
+                          "temp.arg.nontype");
     if (!is_integral(m.type)) {
         const char *what = "argument is of a type that is not integral";
         switch (type_table[m.type.unqualified()].kind) {

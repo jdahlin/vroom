@@ -731,7 +731,7 @@ SemanticAnalysis::overloaded_operator(SyntaxRef n, TokenIndex at,
         type_table[operands[0].type.unqualified()].kind !=
             Type::Kind::ClassType)
         return AnalysisResult::WellFormed;
-    if (operators_held) {
+    if (operators_held && operator_may_be_held(op)) {
         /* (the detail names the first declaration not analysed that may
            declare an operator function: --why follows it) */
         char at2[256] = "a declaration not analysed";

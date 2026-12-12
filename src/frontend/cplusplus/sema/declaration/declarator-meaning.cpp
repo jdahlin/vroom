@@ -1141,6 +1141,12 @@ void SemanticAnalysis::hold_names(SyntaxRef declaration)
         if (conversion_type)
             continue;
         operators_held = true;
+        if (t + 1 < end &&
+            tokens[t + 1].kind == TokenKind::OperatorOrPunctuator)
+            operators_held_symbols.append(
+                preprocessing_op_or_punc_primary(tokens[t + 1].op_or_punc));
+        else
+            operators_held_any = true;
         if (!hold_ill_formed && !only_erroneous(declaration))
             operators_held_unknown = true;
         if (!operators_held_at) {

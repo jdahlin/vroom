@@ -11567,6 +11567,14 @@ class SemanticAnalysis
     /* a declaration analysis did not follow may declare an operator
        function (hold_names): what an operator means is not known */
     bool operators_held = false;
+    /* the operator symbols of the operator-function-ids those declarations
+       spell (operator&: Ampersand), and whether one of them spells none
+       this records (operator new, an alternative token, a refused id) */
+    OwnedArray<PreprocessingOpOrPunc> operators_held_symbols;
+    bool operators_held_any = false;
+    /* whether operator op may have an operator function in a declaration
+       not analysed */
+    bool operator_may_be_held(PreprocessingOpOrPunc op) const;
     /* one of the declarations that hold operators is not in error (no rules
        yet, or unparsed): a refusal for them follows no error */
     bool operators_held_unknown = false;
