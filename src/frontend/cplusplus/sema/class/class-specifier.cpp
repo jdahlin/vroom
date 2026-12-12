@@ -569,6 +569,22 @@ AnalysisResult SemanticAnalysis::class_definition_body(SyntaxRef n,
                 "identifier nor an instantiated template-id");
         }
     } else if (!unnamed) {
+        /* [class.pre]/3: a class-head-name that is a simple-template-id
+           declares an explicit or a partial specialization, which only a
+           template-head introduces (one ends right before the class-key) */
+        TokenIndex key = n.first_token();
+        bool after_head =
+            key.index() > 0 &&
+            (is_operator(tokens[key - 1], PreprocessingOpOrPunc::Greater) ||
+             is_operator(tokens[key - 1],
+                         PreprocessingOpOrPunc::GreaterGreater));
+        if (name_syntax.simple_template_id() && !after_head)
+            return ill_formed(n,
+                              "a class declaration whose class-head-name is "
+                              "a simple-template-id shall be an explicit or "
+                              "partial specialization, introduced by "
+                              "template<>",
+                              "class.pre");
         return not_supported_because(
             n, "class.pre",
             "the class-head-name is not an identifier or a "
