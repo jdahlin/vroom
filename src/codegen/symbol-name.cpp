@@ -247,15 +247,18 @@ VPRIV void codegen_symbol_name_append(cc::Context *c, common::Tbuf *b,
         common::vtext_char_append(b, '"');
 }
 
-/* x86 assembly: non-ASCII names need quotes (asm labels are explicit). */
+/* x86 assembly: non-ASCII and Microsoft-mangled names need quotes (asm labels are explicit). */
 VPRIV bool codegen_symbol_name_is_quoted(cc::Context *c, uint32_t s)
 {
     SymbolInfo y = SymbolInfo::of(c, s);
     if (!y.name || y.attributes->asmname)
         return false;
-    for (uint32_t i = 0; i < y.name_length; i++)
-        if (static_cast<unsigned char>(y.name[i]) >= 0x80)
+    /* (and Microsoft's mangling: ?f@@YAHXZ) */
+    for (uint32_t i = 0; i < y.name_length; i++) {
+        auto ch = static_cast<unsigned char>(y.name[i]);
+        if (ch >= 0x80 || ch == '?' || ch == '@')
             return true;
+    }
     return false;
 }
 

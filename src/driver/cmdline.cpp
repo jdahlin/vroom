@@ -1058,18 +1058,6 @@ VPRIV VNOINLINE int cmdline_parse(driver::Job *job, int argc, char **argv)
 /* an option with a value clang would reject; no input file.  0 to go on; 1: the job ends */
 VPRIV int cmdline_check(driver::Job *job)
 {
-    /* Until the MSVC code generator and CRT integration are ready, permit
-       only syntax analysis; never produce MinGW or Itanium objects. */
-    if (job->target_msvc &&
-        ((!job->syntax_only && !job->preprocess_explicit) || job->object_mode ||
-         job->emit_assembly || job->pch_build)) {
-        dprintf(job->errfd,
-                "vcc: error: unsupported target '%s' (MSVC: only "
-                "syntax analysis and preprocessing are implemented)\n",
-                job->target_name);
-        job->status = 1;
-        return 1;
-    }
     if (job->bad_value_option) {
         const char *eq = strchr(job->bad_value_option, '=');
 

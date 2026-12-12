@@ -238,7 +238,14 @@ uint32_t CLowering::symbol(EntityIndex e, TokenIndex at, int variant)
         return (*table)[e];
     }
     OwnedBuffer why;
-    if (!itanium_symbol_name(analysis, tokens.pp, e, name.get(), variant,
+    /* the Microsoft target names what its mangler covers ([msvc.function]);
+       the rest still gets Itanium's names until it does (doc/PLAN-msvc.md) */
+    bool microsoft_named =
+        tokens.files.behavior.microsoft_abi &&
+        x.special == Entity::SpecialMember::None &&
+        microsoft_symbol_name(analysis, tokens, e, name.get());
+    if (!microsoft_named &&
+        !itanium_symbol_name(analysis, tokens.pp, e, name.get(), variant,
                              why.get())) {
         fail("an entity whose symbol is not mangled", at);
         describe_entity(e, "the mangler does not handle ", why);
