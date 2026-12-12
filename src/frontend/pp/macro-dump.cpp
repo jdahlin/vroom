@@ -142,13 +142,12 @@ VPRIV void macro_define_event_record(pp::Context *p, uint32_t id,
 {
     if (builtin && !p->define_events_printed) {
         if (p->define_event_count == p->define_event_capacity)
-            p->define_events =
-                static_cast<__typeof__(p->define_events)>(realloc(
-                    p->define_events,
-                    (p->define_event_capacity =
-                         p->define_event_capacity ? 2 * p->define_event_capacity
-                                                  : 1024) *
-                        sizeof(*p->define_events)));
+            p->define_events = static_cast<decltype(p->define_events)>(realloc(
+                p->define_events,
+                (p->define_event_capacity = p->define_event_capacity
+                                                ? 2 * p->define_event_capacity
+                                                : 1024) *
+                    sizeof(*p->define_events)));
         p->define_events[p->define_event_count].id = id;
         p->define_events[p->define_event_count++].m = m;
         return;

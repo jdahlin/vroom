@@ -6,19 +6,13 @@
 #ifndef DRIVER_INTERNAL_H
 #define DRIVER_INTERNAL_H
 #include <errno.h>
-#include <fcntl.h>
 #include <setjmp.h>
-#include <poll.h>
-#include <sys/socket.h>
 #include <array>
 #include <atomic>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include <sys/mman.h>
-#include <sys/stat.h>
 #include <time.h>
-#include <unistd.h>
 
 #include "common/intern.h"
 #include "common/fail.h"
@@ -55,7 +49,7 @@ struct Buffer {
 
 /* job-buffer.c */
 extern port::JobRegionPool buffer_pool;
-extern _Thread_local port::JobRegion
+extern thread_local port::JobRegion
     *buffer_region; /* this job's (driver_job_run) */
 
 /* One job's parsed command line and the state its pieces share: what driver_job_run_one held as
@@ -178,9 +172,9 @@ struct Job {
 };
 
 /* output.c: the job's object state (assembler, ELF writer, serialised output) */
-extern _Thread_local as::Context *assembler;
-extern _Thread_local obj::ElfObj *object;
-extern _Thread_local uint8_t *object_buffer;
+extern thread_local as::Context *assembler;
+extern thread_local obj::ElfObj *object;
+extern thread_local uint8_t *object_buffer;
 
 /* job-buffer.c */
 VPRIV void buffer_append(driver::Buffer *b, const char *s, size_t n);

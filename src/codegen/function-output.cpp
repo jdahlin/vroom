@@ -9,6 +9,7 @@
  * -fpatchable-function-entry nops on x86), as text or, in the direct object path, as an item
  * (obj.c).  Called by the backends' function finishers and by data.c.
  */
+#include "port/sync.h"
 #include <array>
 #include <bit>
 #include "common/literal.h"
@@ -18,12 +19,12 @@ VPRIV void codegen_chunk_add(CodegenContext *e, uint64_t key, size_t start)
 {
     CodegenUnit *E = e->unit;
 
-    pthread_mutex_lock(&E->chunk_mutex);
+    port::mutex_lock(&E->chunk_mutex);
     E->chunks[E->chunk_count++] = VCC_LITERAL(
         CodegenChunk, key, e->out.p + start, e->out.n - start,
         e->round_log + e->round_log_item_start,
         (uint32_t)((e->round_log_count - e->round_log_item_start) / 2));
-    pthread_mutex_unlock(&E->chunk_mutex);
+    port::mutex_unlock(&E->chunk_mutex);
 }
 
 /*

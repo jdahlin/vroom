@@ -50,6 +50,7 @@ uint32_t intern_count();
  * table nor the spelling.  Hashes agree with vintern_hash().
  */
 } // namespace common
+#include "common/attributes.h"
 #include "port/crc32c.h"
 namespace common
 {
@@ -83,8 +84,8 @@ extern unsigned long vlex_stat[512];
 extern const uint64_t intern_wmask[17][2];
 
 /* vintern_words for len <= 16: two loads and a mask from a table */
-static inline __attribute__((always_inline)) void
-intern_words16(const char *s, size_t len, uint64_t *w0, uint64_t *w1)
+static inline VALWAYS_INLINE void intern_words16(const char *s, size_t len,
+                                                 uint64_t *w0, uint64_t *w1)
 {
     memcpy(w0, s, 8);
     memcpy(w1, s + 8, 8);
@@ -93,8 +94,8 @@ intern_words16(const char *s, size_t len, uint64_t *w0, uint64_t *w1)
 }
 
 /* the first 16 bytes of s, zero past len (s readable to s[16]) */
-static inline __attribute__((always_inline)) void
-intern_words(const char *s, size_t len, uint64_t *w0, uint64_t *w1)
+static inline VALWAYS_INLINE void intern_words(const char *s, size_t len,
+                                               uint64_t *w0, uint64_t *w1)
 {
     size_t selected;
     if (len < 16) {
@@ -106,8 +107,8 @@ intern_words(const char *s, size_t len, uint64_t *w0, uint64_t *w1)
 }
 
 /* s must be readable to s[16]; no data-dependent branch for len <= 16 */
-static inline __attribute__((always_inline)) uint32_t
-intern_fast(common::InternCache *c, const char *s, size_t len)
+static inline VALWAYS_INLINE uint32_t intern_fast(common::InternCache *c,
+                                                  const char *s, size_t len)
 {
     uint64_t w0, w1;
     uint32_t h;
@@ -119,7 +120,7 @@ intern_fast(common::InternCache *c, const char *s, size_t len)
     common::intern_words16(s, len, &w0, &w1);
     h = vcrc32c_two((uint32_t)len, w0, w1) * 0x9E3779B1u;
     {
-        __typeof__(&c->e[0]) e = &c->e[h & ((1u << VINTERN_CACHE_BITS) - 1)];
+        decltype(&c->e[0]) e = &c->e[h & ((1u << VINTERN_CACHE_BITS) - 1)];
 
         VI_STAT(0);
         /* identifiers hold no NUL: the zero-padded words determine len */

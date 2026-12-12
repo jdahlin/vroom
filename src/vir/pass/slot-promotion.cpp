@@ -31,6 +31,7 @@
  *
  * The slots stay in f->slot, unused: the compiler's row drops them (codegen/vir/pass-table.cpp).
  */
+#include "common/int128.h"
 #include <algorithm>
 #include "../vir-internal.h"
 #include "block-snapshot.h"
@@ -106,8 +107,8 @@ thread_local State S;
 template <typename T> void reserve(T *&p, uint64_t n, const char *what)
 {
     if (!p)
-        p = static_cast<T *>(port::vreserve(static_cast<size_t>(n) * sizeof(T),
-                                            MAP_NORESERVE, what));
+        p = static_cast<T *>(
+            port::vreserve(static_cast<size_t>(n) * sizeof(T), what));
 }
 
 void state_reserve()
@@ -320,10 +321,11 @@ uint32_t fields_find(const vir::Function *f, uint32_t *memset_count)
             }
             /* (in __int128, as alias::overlap: offsets near INT64_MAX, which
                the verifier allows, must not overflow) */
-            __int128 low = std::min<__int128>(g.range.offset, r.offset);
-            __int128 high = std::max<__int128>(
-                static_cast<__int128>(g.range.offset) + g.range.size,
-                static_cast<__int128>(r.offset) + r.size);
+            common::Int128 low =
+                std::min<common::Int128>(g.range.offset, r.offset);
+            common::Int128 high = std::max<common::Int128>(
+                static_cast<common::Int128>(g.range.offset) + g.range.size,
+                static_cast<common::Int128>(r.offset) + r.size);
             if ((g.range.offset == r.offset ||
                  vir::alias::overlap(g.range, r)) &&
                 high - low <= 8) {

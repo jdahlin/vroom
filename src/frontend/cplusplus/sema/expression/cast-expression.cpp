@@ -5,6 +5,7 @@
  *         unary-expression
  *         ( type-id ) cast-expression
  */
+#include "common/int128.h"
 #include <array>
 #include "../../cplusplus-internal.h"
 #include "frontend/cplusplus/sema.h"
@@ -317,7 +318,8 @@ AnalysisResult SemanticAnalysis::explicit_conversion(SyntaxRef at,
         FundamentalType from = fundamental_of(m.type);
         if (m.evaluation == Constness::Constant &&
             fundamental_type_is_integral(from)) {
-            __int128 n = integer_value(tokens.files.behavior, from, m.value);
+            common::Int128 n =
+                integer_value(tokens.files.behavior, from, m.value);
             if (!enumeration->holds(n))
                 m.evaluation = Constness::NotConstant;
         }

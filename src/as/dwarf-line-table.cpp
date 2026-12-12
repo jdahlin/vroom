@@ -16,6 +16,7 @@
  * .debug_aranges and (several sections, DWARF 3 and later) .debug_ranges or .debug_rnglists.  Its
  * sections are .text and, on ELF, every allocated executable one named by .section. */
 #include <array>
+#include "port/fd.h"
 #include "common/literal.h"
 #include "as-internal.h"
 #include "common/span.h"
@@ -212,7 +213,7 @@ VPRIV int directive_file(as::Context *a, const char *p, const char *e)
         if (n) {
             char *cwd =
                 static_cast<char *>(as::region_alloc(&a->definitions, 4096));
-            if (!getcwd(cwd, 4096))
+            if (!port::path_current_directory(cwd, 4096))
                 cwd[0] = 0;
             d = VCC_LITERAL(as::Text, cwd, (uint32_t)strlen(cwd));
         }

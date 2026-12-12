@@ -20,6 +20,7 @@
 #ifndef VCC_FRONTEND_CPLUSPLUS_H
 #define VCC_FRONTEND_CPLUSPLUS_H
 
+#include "common/int128.h"
 #include <stddef.h>
 #include <stdint.h>
 #include <array>
@@ -29,7 +30,10 @@
 #include "frontend/cplusplus/owned.h"
 #include "frontend/cplusplus/optional.h"
 
-struct stat;
+namespace port
+{
+struct FileStat;
+} // namespace port
 
 namespace cplusplus
 {
@@ -619,7 +623,7 @@ static_assert(sizeof(Token) == 16, "token changed size");
    used by its converting lexer. */
 struct RoundedLiterals {
     struct Slot {
-        unsigned __int128 bits;
+        common::UInt128 bits;
         int fraction_bits;
         uint8_t length;
         std::array<char, 47> spelling;
@@ -1195,7 +1199,7 @@ struct Preprocessor {
     /* __DATE__ and __TIME__ of now */
     void set_translation_time();
     /* stat of a path as spelled (source_files::directory) */
-    int stat_file(const char *path, struct stat *st) const;
+    int stat_file(const char *path, port::FileStat *st) const;
     bool find_header(const char *name, size_t length, bool angled,
                      int32_t after_directory, OwnedBuffer &path,
                      int32_t *directory, bool *system);

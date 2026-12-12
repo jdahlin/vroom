@@ -18,6 +18,7 @@
  */
 #include <algorithm>
 #include <array>
+#include "common/startup.h"
 #include "common/attributes.h"
 #include "common/literal.h"
 #include "vir-internal.h"
@@ -29,7 +30,7 @@ namespace vir
 
 /* ---------------- the thread's reservations (22.2) ---------------- */
 
-static _Thread_local vir::Context *context_thread;
+static thread_local vir::Context *context_thread;
 
 vir::Context *context_get()
 {
@@ -41,55 +42,46 @@ vir::Context *context_get()
     if (!c)
         common::out_of_memory();
     for (int i = 0; i < 2; i++) {
-        c->insns[i] = static_cast<vir::Insn *>(
-            port::vreserve(static_cast<size_t>(VIR_MAX_INS) * sizeof(vir::Insn),
-                           MAP_NORESERVE, "vir: ins"));
+        c->insns[i] = static_cast<vir::Insn *>(port::vreserve(
+            static_cast<size_t>(VIR_MAX_INS) * sizeof(vir::Insn), "vir: ins"));
         c->blocks[i] = static_cast<vir::Block *>(port::vreserve(
-            static_cast<size_t>(VIR_MAX_BLK) * sizeof(vir::Block),
-            MAP_NORESERVE, "vir: blk"));
+            static_cast<size_t>(VIR_MAX_BLK) * sizeof(vir::Block), "vir: blk"));
         c->locations[i] = static_cast<vir::Location *>(port::vreserve(
             static_cast<size_t>(VIR_MAX_LOC) * sizeof(vir::Location),
-            MAP_NORESERVE, "vir: loc"));
+            "vir: loc"));
         c->debug_values[static_cast<size_t>(i)] =
             static_cast<vir::DebugValue *>(
                 port::vreserve(static_cast<size_t>(VIR_MAX_DEBUG_VALUE) *
                                    sizeof(vir::DebugValue),
-                               MAP_NORESERVE, "vir: debug values"));
+                               "vir: debug values"));
     }
-    c->debug_anchor = static_cast<uint32_t *>(
-        port::vreserve(static_cast<size_t>(VIR_MAX_INS) * 4, MAP_NORESERVE,
-                       "vir: debug anchors"));
-    c->debug_joined = static_cast<uint32_t *>(
-        port::vreserve(static_cast<size_t>(VIR_MAX_INS) * 4, MAP_NORESERVE,
-                       "vir: debug joins"));
-    c->debug_restart = static_cast<uint32_t *>(
-        port::vreserve(static_cast<size_t>(VIR_MAX_DEBUG_VALUE) * 12,
-                       MAP_NORESERVE, "vir: debug restarts"));
-    c->slots = static_cast<vir::Slot *>(
-        port::vreserve(static_cast<size_t>(VIR_MAX_SLOT) * sizeof(vir::Slot),
-                       MAP_NORESERVE, "vir: slot"));
-    c->extra_words = static_cast<uint32_t *>(port::vreserve(
-        static_cast<size_t>(VIR_MAX_EXTRA) * 4, MAP_NORESERVE, "vir: extra"));
-    c->scratch = static_cast<uint32_t *>(port::vreserve(
-        static_cast<size_t>(VIR_MAX_INS) * 4, MAP_NORESERVE, "vir: tmp"));
+    c->debug_anchor = static_cast<uint32_t *>(port::vreserve(
+        static_cast<size_t>(VIR_MAX_INS) * 4, "vir: debug anchors"));
+    c->debug_joined = static_cast<uint32_t *>(port::vreserve(
+        static_cast<size_t>(VIR_MAX_INS) * 4, "vir: debug joins"));
+    c->debug_restart = static_cast<uint32_t *>(port::vreserve(
+        static_cast<size_t>(VIR_MAX_DEBUG_VALUE) * 12, "vir: debug restarts"));
+    c->slots = static_cast<vir::Slot *>(port::vreserve(
+        static_cast<size_t>(VIR_MAX_SLOT) * sizeof(vir::Slot), "vir: slot"));
+    c->extra_words = static_cast<uint32_t *>(
+        port::vreserve(static_cast<size_t>(VIR_MAX_EXTRA) * 4, "vir: extra"));
+    c->scratch = static_cast<uint32_t *>(
+        port::vreserve(static_cast<size_t>(VIR_MAX_INS) * 4, "vir: tmp"));
     /* a word per value, after a word per block (join-blocks' block and value maps) */
-    c->auxiliary = static_cast<uint32_t *>(
-        port::vreserve((static_cast<size_t>(VIR_MAX_INS) + VIR_MAX_BLK) * 4,
-                       MAP_NORESERVE, "vir: aux"));
+    c->auxiliary = static_cast<uint32_t *>(port::vreserve(
+        (static_cast<size_t>(VIR_MAX_INS) + VIR_MAX_BLK) * 4, "vir: aux"));
     c->ctab = static_cast<vir::Cent *>(port::vreserve(
         (static_cast<size_t>(1) << VIR_CONSTANT_TABLE_BITS) * sizeof(*c->ctab),
-        MAP_NORESERVE, "vir: constants"));
+        "vir: constants"));
     c->ctab_spare = static_cast<vir::Cent *>(
         port::vreserve((static_cast<size_t>(1) << VIR_CONSTANT_TABLE_BITS) *
                            sizeof(*c->ctab_spare),
-                       MAP_NORESERVE, "vir: constants"));
+                       "vir: constants"));
     for (auto &b : c->bs)
-        b = static_cast<uint32_t *>(
-            port::vreserve(static_cast<size_t>(VIR_MAX_BLK) * 4, MAP_NORESERVE,
-                           "vir: block scratch"));
-    c->sc = static_cast<uint32_t *>(
-        port::vreserve(static_cast<size_t>(VIR_MAX_EXTRA) * 4, MAP_NORESERVE,
-                       "vir: successors"));
+        b = static_cast<uint32_t *>(port::vreserve(
+            static_cast<size_t>(VIR_MAX_BLK) * 4, "vir: block scratch"));
+    c->sc = static_cast<uint32_t *>(port::vreserve(
+        static_cast<size_t>(VIR_MAX_EXTRA) * 4, "vir: successors"));
     vir::context_thread = c;
     return c;
 }
@@ -457,7 +449,10 @@ void debug_values_sort(vir::Function *f)
 std::array<uint8_t, std::to_underlying(vir::Op::TargetFirst)>
     operand_field_masks;
 
-__attribute__((constructor)) static void field_masks_init()
+static void field_masks_init();
+static common::AtStartup field_masks_init_startup{field_masks_init};
+
+static void field_masks_init()
 {
     for (uint32_t op = 0; op < std::to_underlying(vir::Op::TargetFirst); op++)
         for (int k = 0; k < 3; k++)
@@ -1219,8 +1214,8 @@ VPRIV const char *unit_string_copy(vir::Unit *u, const char *s, size_t n)
     do {                                                                       \
         if ((n) == (cap)) {                                                    \
             (cap) = (cap) ? (cap) * 2 : 16;                                    \
-            (arr) = (__typeof__(arr))realloc((arr),                            \
-                                             (size_t)(cap) * sizeof(*(arr)));  \
+            (arr) =                                                            \
+                (decltype(arr))realloc((arr), (size_t)(cap) * sizeof(*(arr))); \
             if (!(arr))                                                        \
                 common::out_of_memory();                                       \
         }                                                                      \

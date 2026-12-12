@@ -20,6 +20,7 @@
  * was not analysed may have declared (hold_names).
  */
 #include <algorithm>
+#include "common/attributes.h"
 #include "../../cplusplus-internal.h"
 #include "frontend/cplusplus/sema.h"
 
@@ -90,7 +91,7 @@ bool SemanticAnalysis::within_unnamed_namespace(EntityIndex n) const
  * class or enumeration (entity::hidden_type) for the lookups that ignore
  * non-type names.
  */
-__attribute__((noinline)) EntityIndex
+VNOINLINE EntityIndex
 SemanticAnalysis::using_hidden_type_of(EntityIndex scope, uint32_t name) const
 {
     EntityIndex hidden = {};

@@ -14,6 +14,9 @@
  *     (doc/quality/WORK-scheduler.md 1.4).
  * Either way a connection is served start to end on one thread: its context
  * (driver_client_connection, the request buffers) is in thread-locals. */
+#include "port/memory.h"
+#include "common/attributes.h"
+#include "port/fd.h"
 #include "vccd-internal.h"
 
 namespace vccd
@@ -22,16 +25,14 @@ namespace vccd
 /* the request buffers of this thread: mmap'ed once, kept for its life */
 static vccd::Worker *worker_buffers_get()
 {
-    static _Thread_local vccd::Worker w;
+    static thread_local vccd::Worker w;
 
     if (!w.raw) {
-        w.raw = static_cast<char *>(
-            mmap(nullptr, sizeof(VccdRequestHeader) + VCCD_PROTOCOL_PAYLOAD_MAX,
-                 PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANON, -1, 0));
+        w.raw = static_cast<char *>(port::memory_map(
+            sizeof(VccdRequestHeader) + VCCD_PROTOCOL_PAYLOAD_MAX));
         w.strings = static_cast<char **>(
-            mmap(nullptr, VCCD_STRINGS_MAX * sizeof(char *),
-                 PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANON, -1, 0));
-        if (w.raw == MAP_FAILED || w.strings == MAP_FAILED) {
+            port::memory_map(VCCD_STRINGS_MAX * sizeof(char *)));
+        if (w.raw == nullptr || w.strings == nullptr) {
             perror("vccd: mmap");
             exit(1);
         }
@@ -90,13 +91,13 @@ static void worker_connection_serve(vccd::Worker *w, int conn)
                     (void)vccd::fd_write_full(conn,
                                               reinterpret_cast<char *>(&status),
                                               sizeof(status));
-                    close(conn);
+                    port::file_close(conn);
                     for (i = 0; i < 3; i++)
                         if (r.fds[i] >= 0)
-                            close(r.fds[i]), r.fds[i] = -1;
+                            port::file_close(r.fds[i]), r.fds[i] = -1;
                     vccd::generation_restart();
-                    conn = open("/dev/null",
-                                O_RDWR); /* (exec failed: the close below) */
+                    conn = port::file_open_readwrite(
+                        "/dev/null"); /* (exec failed: the close below) */
                 }
             } else {
                 driver::client_connection = conn;
@@ -109,10 +110,10 @@ static void worker_connection_serve(vccd::Worker *w, int conn)
     port::task_blocking_begin();
     (void)vccd::fd_write_full(conn, reinterpret_cast<char *>(&status),
                               sizeof(status));
-    close(conn);
+    port::file_close(conn);
     for (i = 0; i < 3; i++)
         if (r.fds[i] >= 0)
-            close(r.fds[i]);
+            port::file_close(r.fds[i]);
     port::task_blocking_end();
     vccd::request_log(&r, kind, status, t0);
     std::atomic_fetch_sub(&vccd::active_count, 1);
@@ -142,10 +143,10 @@ VPRIV void worker_pool_job(void *arg)
 }
 
 /* SIGTERM: no new connections; the queued and running jobs finish, then exit */
-VPRIV __attribute__((noreturn)) void server_drain_exit(int ls, const char *sock)
+VPRIV VNORETURN void server_drain_exit(int ls, const char *sock)
 {
-    close(ls);
-    unlink(sock);
+    port::file_close(ls);
+    port::path_remove(sock);
     for (;;) {
         bool idle;
 
@@ -156,7 +157,7 @@ VPRIV __attribute__((noreturn)) void server_drain_exit(int ls, const char *sock)
         }
         if (idle)
             exit(0);
-        usleep(5000);
+        port::sleep_microseconds(5000);
     }
 }
 

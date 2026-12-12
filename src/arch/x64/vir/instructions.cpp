@@ -1,4 +1,5 @@
 /* x86-64 lowering of VIR: one instruction. */
+#include "common/indexed-table.h"
 #include <array>
 #include <bit>
 
@@ -446,19 +447,19 @@ VPRIV void x64_vir_insn_lower(X64VirContext *L, uint32_t b, uint32_t v,
         c = n > 1 ? x64_vir_register_number(p[1]) : X64RegisterNone;
     int sz = x64_vir_type_size(i->type);
     // NOLINTNEXTLINE(modernize-avoid-c-arrays): a table indexed by its designators
-    static constexpr uint8_t alu[vir::op_count] = {
-        [std::to_underlying(vir::Op::Add)] = X64OpAdd,
-        [std::to_underlying(vir::Op::Ptradd)] = X64OpAdd,
-        [std::to_underlying(vir::Op::Sub)] = X64OpSub,
-        [std::to_underlying(vir::Op::Psub)] = X64OpSub,
-        [std::to_underlying(vir::Op::Mul)] = X64OpImul,
-        [std::to_underlying(vir::Op::And)] = X64OpAnd,
-        [std::to_underlying(vir::Op::Or)] = X64OpOr,
-        [std::to_underlying(vir::Op::Xor)] = X64OpXor,
-        [std::to_underlying(vir::Op::Fadd)] = X64OpFadd,
-        [std::to_underlying(vir::Op::Fsub)] = X64OpFsub,
-        [std::to_underlying(vir::Op::Fmul)] = X64OpFmul,
-        [std::to_underlying(vir::Op::Fdiv)] = X64OpFdiv};
+    static constexpr auto alu = common::indexed_table<uint8_t, vir::op_count>(
+        {{std::to_underlying(vir::Op::Add), X64OpAdd},
+         {std::to_underlying(vir::Op::Ptradd), X64OpAdd},
+         {std::to_underlying(vir::Op::Sub), X64OpSub},
+         {std::to_underlying(vir::Op::Psub), X64OpSub},
+         {std::to_underlying(vir::Op::Mul), X64OpImul},
+         {std::to_underlying(vir::Op::And), X64OpAnd},
+         {std::to_underlying(vir::Op::Or), X64OpOr},
+         {std::to_underlying(vir::Op::Xor), X64OpXor},
+         {std::to_underlying(vir::Op::Fadd), X64OpFadd},
+         {std::to_underlying(vir::Op::Fsub), X64OpFsub},
+         {std::to_underlying(vir::Op::Fmul), X64OpFmul},
+         {std::to_underlying(vir::Op::Fdiv), X64OpFdiv}});
     if (L->test_value) {
         if (v < L->test_value)
             return;
@@ -920,15 +921,16 @@ VPRIV void x64_vir_insn_lower(X64VirContext *L, uint32_t b, uint32_t v,
         if (n > 1 && p[1] == vir::VirRegisterNone &&
             !vir::register_class(i->type)) {
             // NOLINTNEXTLINE(modernize-avoid-c-arrays): a table indexed by its designators
-            static constexpr uint8_t immop[vir::op_count] = {
-                [std::to_underlying(vir::Op::Add)] = X64OpAddi,
-                [std::to_underlying(vir::Op::Ptradd)] = X64OpAddi,
-                [std::to_underlying(vir::Op::Sub)] = X64OpSubi,
-                [std::to_underlying(vir::Op::Psub)] = X64OpSubi,
-                [std::to_underlying(vir::Op::And)] = X64OpAndi,
-                [std::to_underlying(vir::Op::Or)] = X64OpOri,
-                [std::to_underlying(vir::Op::Xor)] = X64OpXori,
-                [std::to_underlying(vir::Op::Mul)] = X64OpImuli};
+            static constexpr auto immop =
+                common::indexed_table<uint8_t, vir::op_count>(
+                    {{std::to_underlying(vir::Op::Add), X64OpAddi},
+                     {std::to_underlying(vir::Op::Ptradd), X64OpAddi},
+                     {std::to_underlying(vir::Op::Sub), X64OpSubi},
+                     {std::to_underlying(vir::Op::Psub), X64OpSubi},
+                     {std::to_underlying(vir::Op::And), X64OpAndi},
+                     {std::to_underlying(vir::Op::Or), X64OpOri},
+                     {std::to_underlying(vir::Op::Xor), X64OpXori},
+                     {std::to_underlying(vir::Op::Mul), X64OpImuli}});
             int64_t k, count;
             x64_vir_value_immediate(L->function, i->b, &k);
             /* (the mask of a 32-bit shift's every bit: the shift cleared the rest) */
@@ -2075,7 +2077,7 @@ VPRIV void x64_vir_insn_lower(X64VirContext *L, uint32_t b, uint32_t v,
             x64_record_emit_three_registers(e, X64OpFadd, 8, d, d, x);
             return;
         }
-        __attribute__((fallthrough));
+        [[fallthrough]];
     case vir::Op::S2f: {
         int from = x64_vir_type_size(L->function->insns[i->a].type);
         if (i->op == vir::Op::U2f) {

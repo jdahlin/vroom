@@ -34,6 +34,7 @@
 #include <stdint.h>
 #include <string.h>
 
+#include "common/attributes.h"
 #include "port/job-regions.h"
 #include "common/region.h"
 
@@ -53,7 +54,7 @@ enum {
     ShtPreinitArray = 16,
     ShtGroup = 17,
 };
-enum {
+enum : uint32_t {
     ShfWrite = 1,
     ShfAlloc = 2,
     ShfExecinstr = 4,
@@ -230,8 +231,7 @@ static inline void set_format(obj::ElfObj *o, int f)
 namespace obj
 {
 void elf_free(obj::ElfObj *o);
-__attribute__((format(printf, 2, 3))) void elf_error(obj::ElfObj *o,
-                                                     const char *fmt, ...);
+VFORMAT(2, 3) void elf_error(obj::ElfObj *o, const char *fmt, ...);
 
 /* Sections.  elf_section() returns the existing section for (name, group)
  * or creates it; returns its id (== its subsection-0 frag). */
@@ -423,18 +423,18 @@ void macho_emit(obj::ElfObj *o, uint8_t *out);
  */
 size_t coff_finish(obj::ElfObj *o);
 void coff_emit(obj::ElfObj *o, uint8_t *out);
-enum { /* IMAGE_SCN_* characteristics used by callers */
-       CoffScnCode = 0x20,
-       CoffScnInitData = 0x40,
-       CoffScnUninitData = 0x80,
-       CoffScnLnkInfo = 0x200,
-       CoffScnLnkRemove = 0x800,
-       CoffScnLnkComdat = 0x1000,
-       CoffScnDiscardable = 0x2000000,
-       CoffScnShared = 0x10000000,
-       CoffScnExecute = 0x20000000,
-       CoffScnRead = 0x40000000,
-       CoffScnWrite = 0x80000000u,
+enum : uint32_t { /* IMAGE_SCN_* characteristics used by callers */
+                  CoffScnCode = 0x20,
+                  CoffScnInitData = 0x40,
+                  CoffScnUninitData = 0x80,
+                  CoffScnLnkInfo = 0x200,
+                  CoffScnLnkRemove = 0x800,
+                  CoffScnLnkComdat = 0x1000,
+                  CoffScnDiscardable = 0x2000000,
+                  CoffScnShared = 0x10000000,
+                  CoffScnExecute = 0x20000000,
+                  CoffScnRead = 0x40000000,
+                  CoffScnWrite = 0x80000000u,
 };
 enum {
     CoffSelectNoduplicates = 1,

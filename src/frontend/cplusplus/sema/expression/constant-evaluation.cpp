@@ -30,6 +30,7 @@
  * lifetime began within the evaluation of E".  Only the outermost node's
  * not_constant is taken as it is.
  */
+#include "common/int128.h"
 #include <array>
 #include <bit>
 #include <algorithm>
@@ -378,8 +379,8 @@ bool wide_integer(FundamentalType t)
    double d (the evaluator's long double), in the target's format by its
    fraction bits: 63 x87's 80-bit extended (10 bytes), 112 binary128, 52
    binary64; false: no such format */
-bool long_double_encode(uint8_t fraction_bits, double d,
-                        unsigned __int128 &bits, uint32_t &value_bytes)
+bool long_double_encode(uint8_t fraction_bits, double d, common::UInt128 &bits,
+                        uint32_t &value_bytes)
 {
     auto b = std::bit_cast<uint64_t>(d);
     if (fraction_bits == 52) {
@@ -389,32 +390,31 @@ bool long_double_encode(uint8_t fraction_bits, double d,
     }
     if (fraction_bits != 63 && fraction_bits != 112)
         return false;
-    unsigned __int128 sign = b >> 63;
+    common::UInt128 sign = b >> 63;
     uint64_t exponent = b >> 52 & 0x7ff;
     uint64_t fraction = b & ((UINT64_C(1) << 52) - 1);
     uint64_t e = 0;
-    unsigned __int128 f = 0;
+    common::UInt128 f = 0;
     if (exponent == 0x7ff) {
         e = 0x7fff;
-        f = static_cast<unsigned __int128>(fraction) << (fraction_bits - 52);
+        f = static_cast<common::UInt128>(fraction) << (fraction_bits - 52);
     } else if (exponent) {
         e = exponent - 1023 + 16383;
-        f = static_cast<unsigned __int128>(fraction) << (fraction_bits - 52);
+        f = static_cast<common::UInt128>(fraction) << (fraction_bits - 52);
     } else if (fraction) {
         /* a subnormal double is a normal number in the wider format */
         int top = 63 - std::countl_zero(fraction);
         e = static_cast<uint64_t>(top - 1074 + 16383);
-        f = (static_cast<unsigned __int128>(fraction)
-             << (fraction_bits - top)) &
-            ((static_cast<unsigned __int128>(1) << fraction_bits) - 1);
+        f = (static_cast<common::UInt128>(fraction) << (fraction_bits - top)) &
+            ((static_cast<common::UInt128>(1) << fraction_bits) - 1);
     }
     /* x87's explicit integer bit: set for a normal number, infinity and
        NaN */
-    unsigned __int128 integer_bit = 0;
+    common::UInt128 integer_bit = 0;
     if (fraction_bits == 63 && (exponent || fraction))
-        integer_bit = static_cast<unsigned __int128>(1) << 63;
+        integer_bit = static_cast<common::UInt128>(1) << 63;
     bits = sign << (fraction_bits + 15 + (fraction_bits == 63)) |
-           static_cast<unsigned __int128>(e)
+           static_cast<common::UInt128>(e)
                << (fraction_bits + (fraction_bits == 63)) |
            integer_bit | f;
     value_bytes = 16;
@@ -425,8 +425,7 @@ bool long_double_encode(uint8_t fraction_bits, double d,
 
 /* [basic.fundamental]/12: ... and the double whose encoding bits are;
    false: none is (a value a double does not hold, a pseudo-denormal) */
-bool long_double_decode(uint8_t fraction_bits, unsigned __int128 bits,
-                        double &d)
+bool long_double_decode(uint8_t fraction_bits, common::UInt128 bits, double &d)
 {
     if (fraction_bits == 52) {
         d = std::bit_cast<double>(static_cast<uint64_t>(bits));
@@ -435,10 +434,10 @@ bool long_double_decode(uint8_t fraction_bits, unsigned __int128 bits,
     if (fraction_bits != 63 && fraction_bits != 112)
         return false;
     unsigned shift = fraction_bits + (fraction_bits == 63);
-    bool negative = (bits >> (shift + 15)) & 1;
+    bool negative = static_cast<bool>((bits >> (shift + 15)) & 1);
     int e = static_cast<int>(bits >> shift & 0x7fff);
-    unsigned __int128 f =
-        bits & ((static_cast<unsigned __int128>(1) << fraction_bits) - 1);
+    common::UInt128 f =
+        bits & ((static_cast<common::UInt128>(1) << fraction_bits) - 1);
     double candidate = 0;
     if (e == 0x7fff) {
         auto top = static_cast<uint64_t>(f >> (fraction_bits - 52));
@@ -446,13 +445,12 @@ bool long_double_decode(uint8_t fraction_bits, unsigned __int128 bits,
     } else {
         /* the significand, the implicit bit of binary128's normal numbers
            added, as two doubles' worth of bits */
-        unsigned __int128 significand = f;
+        common::UInt128 significand = f;
         if (fraction_bits == 112 && e)
-            significand |= static_cast<unsigned __int128>(1) << 112;
+            significand |= static_cast<common::UInt128>(1) << 112;
         /* (x87's integer bit is explicit, bit 63) */
         if (fraction_bits == 63)
-            significand =
-                bits & ((static_cast<unsigned __int128>(1) << 64) - 1);
+            significand = bits & ((static_cast<common::UInt128>(1) << 64) - 1);
         int scale = e - 16383 - static_cast<int>(fraction_bits);
         if (!e)
             scale = 1 - 16383 - static_cast<int>(fraction_bits);
@@ -464,7 +462,7 @@ bool long_double_decode(uint8_t fraction_bits, unsigned __int128 bits,
     }
     if (negative)
         candidate = -candidate;
-    unsigned __int128 again = 0;
+    common::UInt128 again = 0;
     uint32_t value_bytes = 0;
     if (!long_double_encode(fraction_bits, candidate, again, value_bytes) ||
         again != bits)
@@ -539,7 +537,7 @@ ConstantValue SemanticAnalysis::value_of(FundamentalType t, uint64_t kept) const
         return r;
     }
     r.kind = ConstantValue::Kind::Integer;
-    r.integer = static_cast<unsigned __int128>(
+    r.integer = static_cast<common::UInt128>(
         integer_value(tokens.files.behavior, t, kept));
     return r;
 }
@@ -634,7 +632,7 @@ bool SemanticAnalysis::bit_cast_store(const ConstantEvaluation &state,
     /* an indeterminate value ([basic.indet]) gives no bytes */
     if (v.kind == ConstantValue::Kind::None)
         return true;
-    unsigned __int128 bits = 0;
+    common::UInt128 bits = 0;
     if (f == FundamentalType::LongDouble) {
         /* (x87's padding bytes, past its 10, give no value) */
         uint32_t value_bytes = 0;
@@ -767,7 +765,7 @@ bool SemanticAnalysis::bit_cast_load(ConstantEvaluation &state, QualifiedType t,
     }
     if (f == FundamentalType::None)
         return false;
-    unsigned __int128 bits = 0;
+    common::UInt128 bits = 0;
     if (f == FundamentalType::LongDouble) {
         uint64_t value_bytes = size;
         if (fraction_bits == 63)
@@ -777,7 +775,7 @@ bool SemanticAnalysis::bit_cast_load(ConstantEvaluation &state, QualifiedType t,
                 indeterminate = true;
                 return false;
             }
-            bits |= static_cast<unsigned __int128>(bytes[i]) << (8 * i);
+            bits |= static_cast<common::UInt128>(bytes[i]) << (8 * i);
         }
         double d = 0;
         if (!long_double_decode(fraction_bits, bits, d))
@@ -801,7 +799,7 @@ bool SemanticAnalysis::bit_cast_load(ConstantEvaluation &state, QualifiedType t,
             indeterminate = true;
             return false;
         }
-        bits |= static_cast<unsigned __int128>(bytes[i]) << (8 * i);
+        bits |= static_cast<common::UInt128>(bytes[i]) << (8 * i);
     }
     if (wide_integer(f)) {
         out = ConstantValue();
@@ -927,15 +925,15 @@ Constness SemanticAnalysis::evaluate_wide_binary(uint8_t op, FundamentalType t,
     auto o = static_cast<PreprocessingOpOrPunc>(op);
     common::IntegerType type = {.bits = 128,
                                 .is_signed = t == FundamentalType::Int128};
-    auto a = static_cast<__int128>(x.integer),
-         b = static_cast<__int128>(y.integer);
+    auto a = static_cast<common::Int128>(x.integer),
+         b = static_cast<common::Int128>(y.integer);
     if (o == PreprocessingOpOrPunc::LessLess ||
         o == PreprocessingOpOrPunc::GreaterGreater) {
         if (wide_integer(right) || fundamental_type_is_floating(right))
             return CONST_UNKNOWN;
         b = integer_value(tokens.files.behavior, right, kept_of(right, y));
     }
-    __int128 r = 0;
+    common::Int128 r = 0;
     Constness c = fold_integer(tokens.files.behavior, o, type, a, b, r);
     if (c == Constness::NotConstant)
         return CONST_NOT_CONSTANT;
@@ -948,7 +946,7 @@ Constness SemanticAnalysis::evaluate_wide_binary(uint8_t op, FundamentalType t,
     }
     out = ConstantValue();
     out.kind = ConstantValue::Kind::Integer;
-    out.integer = static_cast<unsigned __int128>(r);
+    out.integer = static_cast<common::UInt128>(r);
     return Constness::Constant;
 }
 
@@ -1298,7 +1296,7 @@ Constness SemanticAnalysis::evaluate_object_initializer(
     return evaluate_initialization(state, t, init, false, 0);
 }
 
-unsigned __int128 SemanticAnalysis::wide_variable_value(EntityIndex e) const
+common::UInt128 SemanticAnalysis::wide_variable_value(EntityIndex e) const
 {
     for (const WideVariable &w : wide_variables)
         if (w.entity == e)
@@ -3876,7 +3874,7 @@ Constness SemanticAnalysis::evaluate_object(ConstantEvaluation &state,
             const ConstantValue old = place_value(state, target);
             if (old.kind != ConstantValue::Kind::Pointer)
                 return undefined_value(evaluation_trace, state);
-            __int128 n = 0;
+            common::Int128 n = 0;
             if (!pointer_offset_count(semantics[assignment_node.right()].type,
                                       y, n))
                 return CONST_NOT_CONSTANT;
@@ -5082,7 +5080,7 @@ Constness SemanticAnalysis::evaluate_subscript_pointer(
     if (p.kind != ConstantValue::Kind::Pointer ||
         index.kind != ConstantValue::Kind::Integer)
         return CONST_UNKNOWN;
-    __int128 n = 0;
+    common::Int128 n = 0;
     if (!pointer_offset_count(semantics[index_node].type, index, n))
         return CONST_NOT_CONSTANT;
     return offset_pointer(p, n, moved);
@@ -5311,9 +5309,9 @@ ConstantValue SemanticAnalysis::bit_field_member_stored(EntityIndex member,
     FundamentalType t = evaluated_type(m.type);
     if (t == FundamentalType::None || fundamental_type_is_floating(t))
         return v;
-    unsigned __int128 mask =
-        (static_cast<unsigned __int128>(1) << m.details().bit_width) - 1;
-    unsigned __int128 kept = v.integer & mask;
+    common::UInt128 mask =
+        (static_cast<common::UInt128>(1) << m.details().bit_width) - 1;
+    common::UInt128 kept = v.integer & mask;
     if (t != FundamentalType::Bool &&
         fundamental_type_is_signed(tokens.files.behavior, t) &&
         (kept >> (m.details().bit_width - 1)) & 1)
@@ -5327,14 +5325,14 @@ ConstantValue SemanticAnalysis::bit_field_member_stored(EntityIndex member,
    array ([expr.add]/4) */
 bool SemanticAnalysis::pointer_offset_count(QualifiedType type,
                                             const ConstantValue &i,
-                                            __int128 &n) const
+                                            common::Int128 &n) const
 {
     FundamentalType t = evaluated_type(type);
-    n = static_cast<__int128>(i.integer);
+    n = static_cast<common::Int128>(i.integer);
     if (t == FundamentalType::None ||
         fundamental_type_is_signed(tokens.files.behavior, t))
         return true;
-    return i.integer <= static_cast<unsigned __int128>(INT64_MAX);
+    return i.integer <= static_cast<common::UInt128>(INT64_MAX);
 }
 
 /* [expr.add]/4: "If P points to an element x[i] of an array object x with n
@@ -5343,7 +5341,8 @@ bool SemanticAnalysis::pointer_offset_count(QualifiedType type,
    otherwise, the behavior is undefined."  The null pointer plus 0 is null
    (/4.1).  A pointer to an object that is not an element is not moved
    (unknown) except by 0. */
-Constness SemanticAnalysis::offset_pointer(const ConstantValue &p, __int128 n,
+Constness SemanticAnalysis::offset_pointer(const ConstantValue &p,
+                                           common::Int128 n,
                                            ConstantValue &moved) const
 {
     if (p.kind != ConstantValue::Kind::Pointer)
@@ -5361,9 +5360,9 @@ Constness SemanticAnalysis::offset_pointer(const ConstantValue &p, __int128 n,
         /* [expr.add]/4.2 ([basic.compound]/3.3): "an object that is not an
            array element is considered to belong to an array with one
            element of that type": the pointer to it moved by 0 or 1 */
-        __int128 j = n;
+        common::Int128 j = n;
         if (p.extent)
-            j += static_cast<__int128>(p.offset);
+            j += static_cast<common::Int128>(p.offset);
         if (j < 0 || j > 1)
             return CONST_NOT_CONSTANT_RULE;
         moved.offset = static_cast<uint64_t>(j);
@@ -5375,9 +5374,9 @@ Constness SemanticAnalysis::offset_pointer(const ConstantValue &p, __int128 n,
         }
         return Constness::Constant;
     }
-    __int128 i = static_cast<__int128>(p.offset) + n;
+    common::Int128 i = static_cast<common::Int128>(p.offset) + n;
     /* [expr.add]/4.2, [expr.const]/5.7: undefined behavior */
-    if (i < 0 || i > static_cast<__int128>(p.extent))
+    if (i < 0 || i > static_cast<common::Int128>(p.extent))
         return CONST_NOT_CONSTANT_RULE;
     moved.offset = static_cast<uint64_t>(i);
     moved.first = element_place | (p.base + static_cast<uint32_t>(i));
@@ -6026,14 +6025,14 @@ Constness SemanticAnalysis::evaluate_pointer_binary(ConstantEvaluation &state,
                 (!p.extent || p.base == single_object_base) &&
                 (!q.extent || q.base == single_object_base) &&
                 p.first == q.first) {
-                __int128 po = 0, qo = 0;
+                common::Int128 po = 0, qo = 0;
                 if (p.extent)
-                    po = static_cast<__int128>(p.offset);
+                    po = static_cast<common::Int128>(p.offset);
                 if (q.extent)
-                    qo = static_cast<__int128>(q.offset);
+                    qo = static_cast<common::Int128>(q.offset);
                 v = ConstantValue();
                 v.kind = ConstantValue::Kind::Integer;
-                v.integer = static_cast<unsigned __int128>(po - qo);
+                v.integer = static_cast<common::UInt128>(po - qo);
                 return Constness::Constant;
             }
             /* [expr.add]/5.3: pointers to different complete objects */
@@ -6054,11 +6053,11 @@ Constness SemanticAnalysis::evaluate_pointer_binary(ConstantEvaluation &state,
                 p.base != q.base ||
                 (p.base == single_object_base && p.first != q.first))
                 return CONST_UNKNOWN;
-            __int128 d = static_cast<__int128>(p.offset) -
-                         static_cast<__int128>(q.offset);
+            common::Int128 d = static_cast<common::Int128>(p.offset) -
+                               static_cast<common::Int128>(q.offset);
             v = ConstantValue();
             v.kind = ConstantValue::Kind::Integer;
-            v.integer = static_cast<unsigned __int128>(d);
+            v.integer = static_cast<common::UInt128>(d);
             return Constness::Constant;
         }
         const ConstantValue *pointer_operand = &q, *integer_operand = &p;
@@ -6074,7 +6073,7 @@ Constness SemanticAnalysis::evaluate_pointer_binary(ConstantEvaluation &state,
         SemanticIndex integer_node = x.as<SemanticNode::Kind::Binary>().left();
         if (left_pointer)
             integer_node = x.as<SemanticNode::Kind::Binary>().right();
-        __int128 n = 0;
+        common::Int128 n = 0;
         if (!pointer_offset_count(semantics[integer_node].type, integer, n))
             return CONST_NOT_CONSTANT;
         if (op == PreprocessingOpOrPunc::Minus)
@@ -6681,7 +6680,7 @@ Constness SemanticAnalysis::evaluate_vector_unary(ConstantEvaluation &state,
         }
         if (lane.kind != ConstantValue::Kind::Integer)
             return CONST_UNKNOWN;
-        unsigned __int128 bits = ~lane.integer;
+        common::UInt128 bits = ~lane.integer;
         if (op == PreprocessingOpOrPunc::Minus)
             bits++;
         values.append(value_of(t, static_cast<uint64_t>(bits)));
@@ -6815,9 +6814,9 @@ Constness SemanticAnalysis::evaluate_vector_lanes(
         if (c != Constness::Constant)
             return CONST_UNKNOWN;
         if (compare) {
-            unsigned __int128 all = 0;
+            common::UInt128 all = 0;
             if (r.integer)
-                all = ~static_cast<unsigned __int128>(0);
+                all = ~static_cast<common::UInt128>(0);
             r = value_of(out, static_cast<uint64_t>(all));
         }
         values.append(r);
@@ -7560,14 +7559,14 @@ Constness SemanticAnalysis::evaluate_node(ConstantEvaluation &state,
             type_table[x.type.unqualified()].kind == Type::Kind::BitInt) {
             const struct Type &bi = type_table[x.type.unqualified()];
             if (bi.bound > 0 && bi.bound <= 128) {
-                unsigned __int128 mask = ~static_cast<unsigned __int128>(0);
+                common::UInt128 mask = ~static_cast<common::UInt128>(0);
                 if (bi.bound < 128)
-                    mask = (static_cast<unsigned __int128>(1) << bi.bound) - 1;
-                unsigned __int128 bits = v.integer & mask;
+                    mask = (static_cast<common::UInt128>(1) << bi.bound) - 1;
+                common::UInt128 bits = v.integer & mask;
                 bool is_signed = bi.fundamental != FundamentalType::UnsignedInt;
                 if (is_signed && bi.bound < 128 &&
                     (bits &
-                     (static_cast<unsigned __int128>(1) << (bi.bound - 1))))
+                     (static_cast<common::UInt128>(1) << (bi.bound - 1))))
                     bits |= ~mask;
                 v.integer = bits;
                 return Constness::Constant;
@@ -7636,13 +7635,14 @@ Constness SemanticAnalysis::evaluate_node(ConstantEvaluation &state,
                 return CONST_UNKNOWN;
             common::IntegerType type = {
                 .bits = 128, .is_signed = operand == FundamentalType::Int128};
-            __int128 p = static_cast<__int128>(v.integer), q = 0, r = 0;
+            common::Int128 p = static_cast<common::Int128>(v.integer), q = 0,
+                           r = 0;
             if (op == PreprocessingOpOrPunc::Minus)
                 q = p, p = 0;
             if (fold_integer(tokens.files.behavior, op, type, p, q, r) !=
                 Constness::Constant)
                 return CONST_NOT_CONSTANT;
-            v.integer = static_cast<unsigned __int128>(r);
+            v.integer = static_cast<common::UInt128>(r);
             return Constness::Constant;
         }
         uint64_t value = 0;
@@ -7992,7 +7992,7 @@ Constness SemanticAnalysis::evaluate_node(ConstantEvaluation &state,
             if (old.kind != ConstantValue::Kind::Pointer)
                 return CONST_UNKNOWN;
             ConstantValue moved;
-            __int128 step = 1;
+            common::Int128 step = 1;
             if (k == IncrementKind::PreDecrement ||
                 k == IncrementKind::PostDecrement)
                 step = -1;
@@ -10395,7 +10395,8 @@ bool SemanticAnalysis::ordering_values_evaluated(EntityIndex category,
             v.kind != ConstantValue::Kind::ClassObject || v.count != 1 ||
             state.elements[v.first].kind != ConstantValue::Kind::Integer)
             return false;
-        auto value = static_cast<__int128>(state.elements[v.first].integer);
+        auto value =
+            static_cast<common::Int128>(state.elements[v.first].integer);
         if (value < -128 || value > 127)
             return false;
         values[i] = static_cast<int8_t>(value);
@@ -11267,7 +11268,7 @@ SemanticIndex SemanticAnalysis::value_tree(const ConstantEvaluation &state,
         if (!value_kept_exactly(t, v)) {
             if (v.kind != ConstantValue::Kind::Integer || !wide_integer(f))
                 return {};
-            QualifiedType u128 = QualifiedType::make(
+            QualifiedType UInt128 = QualifiedType::make(
                 type_table.fundamental(FundamentalType::UnsignedInt128),
                 cv_none);
             QualifiedType ull = QualifiedType::make(
@@ -11290,19 +11291,19 @@ SemanticIndex SemanticAnalysis::value_tree(const ConstantEvaluation &state,
             auto bin_node = [&](SemanticIndex lhs, SemanticIndex rhs,
                                 PreprocessingOpOrPunc op) {
                 ExpressionMeaning nm = m;
-                nm.type = u128;
+                nm.type = UInt128;
                 return expression_node(SemanticNode::Kind::Binary, nm, at, lhs,
                                        rhs, static_cast<uint8_t>(op));
             };
             SemanticIndex high = cast_node(
-                u128, int_node(ull, static_cast<uint64_t>(v.integer >> 64)));
+                UInt128, int_node(ull, static_cast<uint64_t>(v.integer >> 64)));
             SemanticIndex shifted = bin_node(high, int_node(int_t, 64),
                                              PreprocessingOpOrPunc::LessLess);
             SemanticIndex low = cast_node(
-                u128, int_node(ull, static_cast<uint64_t>(v.integer)));
+                UInt128, int_node(ull, static_cast<uint64_t>(v.integer)));
             SemanticIndex combined =
                 bin_node(shifted, low, PreprocessingOpOrPunc::Bar);
-            if (m.type.unqualified() == u128.unqualified())
+            if (m.type.unqualified() == UInt128.unqualified())
                 return combined;
             return cast_node(m.type, combined);
         }

@@ -121,9 +121,10 @@ static const pp::Macro *macro_canonical_get(const pp::Macro *m)
 }
 
 /* -Wvariadic-macros (-pedantic): "#define M(args...)"; out of line, pp_macro_define() is hot */
-static __attribute__((noinline, cold)) void
-macro_named_variadic_warn(pp::Context *p, pp::PpContext *c,
-                          const lex::Token *vt, uint32_t b, uint32_t e)
+static VNOINLINE VCOLD void macro_named_variadic_warn(pp::Context *p,
+                                                      pp::PpContext *c,
+                                                      const lex::Token *vt,
+                                                      uint32_t b, uint32_t e)
 {
     for (uint32_t i = b + 2; i + 1 < e && vt[i].kind != lex::LexTokenRightParen;
          i++)

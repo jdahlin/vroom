@@ -1,5 +1,6 @@
 /* vcc front end: diagnostics in clang's format, the report entries and their flags */
 #include <array>
+#include "common/attributes.h"
 #include "cc-internal.h"
 #include "common/span.h"
 #include "port/cpu.h"
@@ -64,8 +65,8 @@ static void report_unknown_tokens(cc::Context *c)
     }
 }
 
-__attribute__((format(printf, 3, 4))) CC_PRIVATE void
-report_error(cc::Context *c, uint32_t loc, const char *fmt, ...)
+VFORMAT(3, 4)
+CC_PRIVATE void report_error(cc::Context *c, uint32_t loc, const char *fmt, ...)
 {
     pp::diag_report_site_pc = port::return_address();
     va_list ap;
@@ -78,8 +79,9 @@ report_error(cc::Context *c, uint32_t loc, const char *fmt, ...)
     c->errors++;
 }
 
-__attribute__((format(printf, 3, 4), noreturn)) CC_PRIVATE void
-report_fatal(cc::Context *c, uint32_t loc, const char *fmt, ...)
+VFORMAT(3, 4)
+VNORETURN CC_PRIVATE void report_fatal(cc::Context *c, uint32_t loc,
+                                       const char *fmt, ...)
 {
     pp::diag_report_site_pc = port::return_address();
     va_list ap;
@@ -121,9 +123,9 @@ CC_PRIVATE const char *punctuator_spelling(int k)
         "<<=", ">", ">>", ">=", ">>=", "^",  "^=", "|",   "||", "|=",
         "?",   ":", "::", ";",  "=",   "==", ",",  "#",   "##",
     });
-    _Static_assert(std::size(s) ==
-                       lex::LexTokenKindCount - lex::LexTokenLeftSquare,
-                   "punctuators");
+    static_assert(std::size(s) ==
+                      lex::LexTokenKindCount - lex::LexTokenLeftSquare,
+                  "punctuators");
     if (k >= lex::LexTokenLeftSquare && k < lex::LexTokenKindCount) {
         return s[static_cast<size_t>(k - lex::LexTokenLeftSquare)];
     }
@@ -147,9 +149,10 @@ static pp::DiagRecord *rec(cc::Context *c, int level, uint32_t loc,
 }
 
 /* a diagnostic with ranges and fix-its (clang's rendering, pp.c) */
-__attribute__((format(printf, 8, 9))) CC_PRIVATE void
-report(cc::Context *c, const char *what, uint32_t loc, const pp::DiagSpan *r,
-       int nr, const pp::DiagFixit *fx, int nfx, const char *fmt, ...)
+VFORMAT(8, 9)
+CC_PRIVATE void report(cc::Context *c, const char *what, uint32_t loc,
+                       const pp::DiagSpan *r, int nr, const pp::DiagFixit *fx,
+                       int nfx, const char *fmt, ...)
 {
     pp::diag_report_site_pc = port::return_address();
     int lv;
@@ -171,8 +174,8 @@ report(cc::Context *c, const char *what, uint32_t loc, const pp::DiagSpan *r,
     va_end(ap);
 }
 
-__attribute__((format(printf, 3, 4))) CC_PRIVATE void
-report_note(cc::Context *c, uint32_t loc, const char *fmt, ...)
+VFORMAT(3, 4)
+CC_PRIVATE void report_note(cc::Context *c, uint32_t loc, const char *fmt, ...)
 {
     pp::diag_report_site_pc = port::return_address();
     va_list ap;
@@ -230,10 +233,12 @@ CC_PRIVATE void report_runtime_flush(cc::Context *c)
 }
 
 /* a warning of clang's flag (on: on by default); false if it is off */
-__attribute__((format(printf, 10, 11))) CC_PRIVATE bool
-report_warning(cc::Context *c, const char *flag, bool on,
-               const char *const *groups, uint32_t loc, const pp::DiagSpan *r,
-               int nr, const pp::DiagFixit *fx, int nfx, const char *fmt, ...)
+VFORMAT(10, 11)
+CC_PRIVATE
+bool report_warning(cc::Context *c, const char *flag, bool on,
+                    const char *const *groups, uint32_t loc,
+                    const pp::DiagSpan *r, int nr, const pp::DiagFixit *fx,
+                    int nfx, const char *fmt, ...)
 {
     pp::diag_report_site_pc = port::return_address();
     int lv = pp::diag_warning_level(c->p, flag, on, groups, loc);
@@ -254,10 +259,11 @@ report_warning(cc::Context *c, const char *flag, bool on,
 }
 
 /* A default error that participates in named -W controls and pragmas. */
-__attribute__((format(printf, 7, 8))) CC_PRIVATE void
-report_flag_error(cc::Context *c, const char *flag, const char *const *groups,
-                  uint32_t loc, const pp::DiagSpan *r, int nr, const char *fmt,
-                  ...)
+VFORMAT(7, 8)
+CC_PRIVATE
+void report_flag_error(cc::Context *c, const char *flag,
+                       const char *const *groups, uint32_t loc,
+                       const pp::DiagSpan *r, int nr, const char *fmt, ...)
 {
     int lv = pp::diag_error_level(c->p, flag, groups, loc);
     va_list ap;
@@ -280,10 +286,12 @@ report_flag_error(cc::Context *c, const char *flag, const char *const *groups,
 }
 
 /* a warning record of clang's flag to fill in (labels, help) and diag_record_emit; NULL if off */
-__attribute__((format(printf, 6, 7))) CC_PRIVATE pp::DiagRecord *
-report_warning_begin(cc::Context *c, const char *flag, bool on,
-                     const char *const *groups, uint32_t loc, const char *fmt,
-                     ...)
+VFORMAT(6, 7)
+CC_PRIVATE pp::DiagRecord *report_warning_begin(cc::Context *c,
+                                                const char *flag, bool on,
+                                                const char *const *groups,
+                                                uint32_t loc, const char *fmt,
+                                                ...)
 {
     int lv = pp::diag_warning_level(c->p, flag, on, groups, loc);
     pp::DiagRecord *d;
@@ -404,11 +412,12 @@ CC_PRIVATE void report_extension(cc::Context *c, const char *flag,
 }
 
 /* a warning for the end of the function body (clang's DiagRuntimeBehavior); ms: the macro note's spelling */
-__attribute__((format(printf, 9, 10))) CC_PRIVATE void
-report_runtime_defer(cc::Context *c, const char *flag,
-                     const char *const *groups, uint32_t loc,
-                     const pp::DiagSpan *r, int nr, const char *ms,
-                     uint32_t mlen, const char *fmt, ...)
+VFORMAT(9, 10)
+CC_PRIVATE
+void report_runtime_defer(cc::Context *c, const char *flag,
+                          const char *const *groups, uint32_t loc,
+                          const pp::DiagSpan *r, int nr, const char *ms,
+                          uint32_t mlen, const char *fmt, ...)
 {
     va_list ap;
     int lv;

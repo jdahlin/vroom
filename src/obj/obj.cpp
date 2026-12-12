@@ -4,6 +4,7 @@
  * writing the file per format (platform/linux/elf.cpp, platform/darwin/macho.cpp).
  */
 #include <array>
+#include "port/memory.h"
 #include "common/literal.h"
 #include "objimpl.h"
 
@@ -61,13 +62,13 @@ void elf_free(obj::ElfObj *o)
     vregion_unpoison(&o->syms);
     vregion_unpoison(&o->fixes);
     vregion_unpoison(&o->regs);
-    munmap(o->arena.base, o->arena.cap);
-    munmap(o->secs.base, o->secs.cap);
-    munmap(o->frags.base, o->frags.cap);
-    munmap(o->syms.base, o->syms.cap);
-    munmap(o->fixes.base, o->fixes.cap);
-    munmap(o->regs.base, o->regs.cap);
-    munmap(o, sizeof *o);
+    port::memory_unmap(o->arena.base, o->arena.cap);
+    port::memory_unmap(o->secs.base, o->secs.cap);
+    port::memory_unmap(o->frags.base, o->frags.cap);
+    port::memory_unmap(o->syms.base, o->syms.cap);
+    port::memory_unmap(o->fixes.base, o->fixes.cap);
+    port::memory_unmap(o->regs.base, o->regs.cap);
+    port::memory_unmap(o, sizeof *o);
 }
 
 void elf_reset(obj::ElfObj *o)

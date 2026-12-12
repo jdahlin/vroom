@@ -15,14 +15,15 @@
  * outlive a job; the hash is CRC32C over 8-byte words (port/crc32c.h).
  */
 #include <array>
+#include "port/memory.h"
+#include "common/attributes.h"
 #include "common/literal.h"
 #include "port/crc32c.h"
 #include <atomic>
-#include <pthread.h>
+#include "port/sync.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include <sys/mman.h>
 
 #include "common/intern.h"
 #include "common/fail.h"
@@ -35,8 +36,8 @@ constexpr auto SLOT_BITS_MAX = 24;
 
 namespace common
 {
-_Static_assert(MAX_ENT <= (1u << VINTERN_ID_BITS),
-               "ids must fit the id-indexed tables");
+static_assert(MAX_ENT <= (1u << VINTERN_ID_BITS),
+              "ids must fit the id-indexed tables");
 
 #define CL8(n) ((n) < 0 ? 0 : (n) > 8 ? 8 : (n))
 #define BM(n)                                                                  \
@@ -56,7 +57,7 @@ struct InternTable {
 };
 
 static std::atomic<common::InternTable *> table;
-static pthread_mutex_t table_lock = PTHREAD_MUTEX_INITIALIZER;
+static port::Mutex table_lock = PORT_MUTEX_INIT;
 static uint32_t table_used; /* slots in use (table_lock) */
 common::Vident *intern_ents;
 static std::atomic<uint32_t> nent = 1; /* id 0 = none */
@@ -65,7 +66,7 @@ static std::atomic<uint32_t> nent = 1; /* id 0 = none */
    written front to back */
 static void *reserve(size_t n)
 {
-    return port::vreserve(n, MAP_NORESERVE, "vcc: mmap");
+    return port::vreserve(n, "vcc: mmap");
 }
 
 /* little-endian load of the first n (< 8) bytes of the word at s */
@@ -115,7 +116,7 @@ static inline int same(const char *a, const char *b, size_t len)
     return tail(a + i, len - i) == tail(b + i, len - i);
 }
 
-static __attribute__((noreturn, noinline)) void intern_full()
+static VNORETURN VNOINLINE void intern_full()
 {
     std::array<char, 96> m;
 
@@ -192,20 +193,19 @@ static void grow(common::InternTable *t)
 }
 
 /* a miss: under the lock, looked up again and inserted */
-static __attribute__((noinline)) uint32_t insert(const char *s, size_t len,
-                                                 uint32_t hash, uint64_t w0,
-                                                 uint64_t w1)
+static VNOINLINE uint32_t insert(const char *s, size_t len, uint32_t hash,
+                                 uint64_t w0, uint64_t w1)
 {
     uint32_t empty, id;
 
-    pthread_mutex_lock(&table_lock);
+    port::mutex_lock(&table_lock);
     common::InternTable *t =
         std::atomic_load_explicit(&table, std::memory_order_relaxed);
     id = probe(t, s, len, hash, w0, w1, &empty);
     if (!id) {
         id = std::atomic_load_explicit(&nent, std::memory_order_relaxed);
         if (id >= MAX_ENT) {
-            pthread_mutex_unlock(&table_lock);
+            port::mutex_unlock(&table_lock);
             common::intern_full();
         }
         common::intern_ents[id] =
@@ -217,7 +217,7 @@ static __attribute__((noinline)) uint32_t insert(const char *s, size_t len,
         if (++table_used * 2 > (1u << t->bits))
             grow(t);
     }
-    pthread_mutex_unlock(&table_lock);
+    port::mutex_unlock(&table_lock);
     return id;
 }
 
@@ -312,6 +312,8 @@ static size_t npreset;
 
 void intern_preset(const char *const *names, size_t n)
 {
+    if (std::atomic_load_explicit(&table, std::memory_order_acquire))
+        VBUG("keyword names registered after the first intern");
     preset = names;
     npreset = n;
 }
@@ -335,14 +337,14 @@ static void init_once()
 
 void intern_init()
 {
-    static pthread_once_t once = PTHREAD_ONCE_INIT;
+    static port::Once once = PORT_ONCE_INIT;
 
-    pthread_once(&once, init_once);
+    port::once(&once, init_once);
 }
 
 common::InternCache *intern_local()
 {
-    static _Thread_local common::InternCache *c;
+    static thread_local common::InternCache *c;
 
     if (!c)
         c = static_cast<common::InternCache *>(reserve(sizeof(*c)));

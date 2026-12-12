@@ -6,6 +6,7 @@
 #ifndef VCC_FRONTEND_CPLUSPLUS_SEMA_ENUM_H
 #define VCC_FRONTEND_CPLUSPLUS_SEMA_ENUM_H
 
+#include "common/int128.h"
 #include "frontend/cplusplus/sema.h"
 
 namespace cplusplus::sema
@@ -61,7 +62,7 @@ class Enum
     /* [dcl.enum]/8: whether n is a value of it: in the smallest bit-field
        that holds every enumerator value ([expr.static.cast]/10); every value
        of one whose underlying type is fixed or that is not defined */
-    bool holds(__int128 n) const;
+    bool holds(common::Int128 n) const;
     /* the enum-head (enum-key, enum-base): [dcl.enum]/6, a fixed underlying
        type makes it complete (fixed is none for another) */
     void declare(bool scoped, bool is_fixed, FundamentalType fixed) const;
@@ -82,8 +83,9 @@ class Enum
        (unknown after a refused initializer) and binds its name; added is
        it, the enumerators declared so far being the caller's */
     AnalysisResult add_enumerator(SyntaxRef n, TokenIndex at,
-                                  FundamentalType value_type, __int128 value,
-                                  bool value_unknown, EntityIndex &added) const;
+                                  FundamentalType value_type,
+                                  common::Int128 value, bool value_unknown,
+                                  EntityIndex &added) const;
     /* [enum.udecl]/2: its enumerators' names brought into scope */
     AnalysisResult introduce_enumerators(SyntaxRef n, EntityIndex scope) const;
     /* a definition analysis gave up in leaves it incomplete */

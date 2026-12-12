@@ -1,5 +1,6 @@
 /* vcc front end: warnings of the expression parsers: division and shift, tautological compares, integer overflow, self-assignment */
 #include <array>
+#include "common/attributes.h"
 #include "cc-internal.h"
 
 namespace cc
@@ -83,7 +84,7 @@ CC_PRIVATE void expression_runtime_warn(cc::Context *c, int op, uint32_t l,
 
 /* clang's -Wconstant-logical-operand: 'x && 4' where '&' was likely meant (the right
    operand a constant other than 0 and 1, an integer non-bool left one, no enumerator) */
-static __attribute__((cold, noinline)) void
+static VCOLD VNOINLINE void
 expression_logical_constant_warn(cc::Context *c, int op, uint32_t l, uint32_t r,
                                  uint32_t loc, I128 v)
 {
@@ -182,9 +183,10 @@ CC_PRIVATE bool expression_is_same_reference(cc::Context *c, uint32_t a,
 }
 
 /* clang's -Wtautological-compare for x == x and friends (not floating: NaN) */
-CC_PRIVATE __attribute__((cold, noinline)) void
-expression_self_compare_warn(cc::Context *c, int op, uint32_t l, uint32_t r,
-                             uint32_t loc)
+CC_PRIVATE VCOLD VNOINLINE void expression_self_compare_warn(cc::Context *c,
+                                                             int op, uint32_t l,
+                                                             uint32_t r,
+                                                             uint32_t loc)
 {
     bool t = op == lex::LexTokenEqualEqual || op == lex::LexTokenLessEqual ||
              op == lex::LexTokenGreaterEqual;
@@ -256,7 +258,7 @@ static void expression_operand_name(cc::Context *c, uint32_t n, char *b,
 }
 
 /* clang's -Wtautological-pointer-compare: an array, a function or &object against null */
-CC_PRIVATE __attribute__((cold, noinline)) void
+CC_PRIVATE VCOLD VNOINLINE void
 expression_null_compare_warn(cc::Context *c, int op, uint32_t x, uint32_t nul)
 {
     uint32_t n = cc::node_without_implicit(c, x), at;
@@ -349,7 +351,7 @@ expression_null_compare_warn(cc::Context *c, int op, uint32_t x, uint32_t nul)
 
 /* clang's -Wtautological-constant-out-of-range-compare: a constant the other operand's own type
    (implicit conversions stripped) cannot hold, compared in the comparison's type */
-CC_PRIVATE __attribute__((cold, noinline)) void
+CC_PRIVATE VCOLD VNOINLINE void
 expression_range_compare_warn(cc::Context *c, uint32_t n, int nk, uint32_t loc)
 {
     const cc::Node *x = AST_NODE(n);

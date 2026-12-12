@@ -12,6 +12,7 @@
  * behavior" makes an expression no core constant expression: each
  * operator checks its own (signed overflow, division by zero, shifts).
  */
+#include "common/int128.h"
 #include <array>
 #include <bit>
 #include <math.h>
@@ -67,7 +68,7 @@ bool fundamental_type_is_floating(FundamentalType t)
 }
 
 uint64_t integer_wrap(const ImplementationDefinedBehavior &behavior,
-                      FundamentalType t, unsigned __int128 v)
+                      FundamentalType t, common::UInt128 v)
 {
     /* [conv.bool]/1: "A zero value ... is converted to false; any other
        value is converted to true." */
@@ -86,9 +87,8 @@ uint64_t integer_wrap(const ImplementationDefinedBehavior &behavior,
     return bits;
 }
 
-unsigned __int128
-evaluated_integer(const ImplementationDefinedBehavior &behavior,
-                  FundamentalType t, unsigned __int128 v)
+common::UInt128 evaluated_integer(const ImplementationDefinedBehavior &behavior,
+                                  FundamentalType t, common::UInt128 v)
 {
     if (fundamental_type_width(behavior, t) >= 128)
         return v;
@@ -96,12 +96,12 @@ evaluated_integer(const ImplementationDefinedBehavior &behavior,
 }
 
 bool integer_holds(const ImplementationDefinedBehavior &behavior,
-                   FundamentalType t, __int128 v)
+                   FundamentalType t, common::Int128 v)
 {
     if (t == FundamentalType::Bool)
         return v == 0 || v == 1;
     unsigned width = fundamental_type_width(behavior, t);
-    __int128 one = 1;
+    common::Int128 one = 1;
     if (width >= 128)
         return fundamental_type_is_signed(behavior, t) || v >= 0;
     if (fundamental_type_is_signed(behavior, t))
@@ -109,8 +109,8 @@ bool integer_holds(const ImplementationDefinedBehavior &behavior,
     return v >= 0 && v < (one << width);
 }
 
-__int128 integer_value(const ImplementationDefinedBehavior &behavior,
-                       FundamentalType t, uint64_t kept)
+common::Int128 integer_value(const ImplementationDefinedBehavior &behavior,
+                             FundamentalType t, uint64_t kept)
 {
     if (fundamental_type_is_signed(behavior, t))
         return static_cast<int64_t>(kept);
@@ -118,12 +118,12 @@ __int128 integer_value(const ImplementationDefinedBehavior &behavior,
 }
 
 bool integer_kept_exactly(const ImplementationDefinedBehavior &behavior,
-                          FundamentalType t, unsigned __int128 v)
+                          FundamentalType t, common::UInt128 v)
 {
     if (fundamental_type_width(behavior, t) < 128)
         return true;
     if (fundamental_type_is_signed(behavior, t))
-        return static_cast<__int128>(v) ==
+        return static_cast<common::Int128>(v) ==
                static_cast<int64_t>(static_cast<uint64_t>(v));
     return v == static_cast<uint64_t>(v);
 }

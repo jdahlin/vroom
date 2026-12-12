@@ -5,11 +5,7 @@
 #include "common/buffer.h"
 #include "port/cpu.h"
 #include <ctype.h>
-#include <dlfcn.h>
 #include <errno.h>
-#include <fcntl.h>
-#include <sys/stat.h>
-#include <unistd.h>
 
 namespace pp
 {
@@ -52,8 +48,8 @@ const char *diag_format_id_find(const char *fmt)
     return diag_format_id_lookup(fmt);
 }
 
-_Thread_local const void *diag_report_site_pc;
-_Thread_local const char *
+thread_local const void *diag_report_site_pc;
+thread_local const char *
     diag_next_id; /* the next record's id when its format serves several (then NULL) */
 
 static const auto diag_level_names = std::to_array<const char *const>(

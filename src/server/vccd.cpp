@@ -52,6 +52,7 @@
  */
 
 #include <array>
+#include "port/fd.h"
 #include "common/cmdlib.h"
 #include "vccd-internal.h"
 
@@ -170,7 +171,7 @@ int main(int argc, char **argv)
     { /* the shims next to vccd: recipes may run them here (rsh) */
         char self[4096], *sl;
 
-        if (realpath(argv[0], self) && (sl = strrchr(self, '/'))) {
+        if (port::path_real(argv[0], self) && (sl = strrchr(self, '/'))) {
             vccd::self_build_id = vccd_build_id(self);
             snprintf(vccd::self_executable, sizeof(vccd::self_executable), "%s",
                      self);
@@ -198,7 +199,7 @@ int main(int argc, char **argv)
         fcntl(ls, F_SETFD, FD_CLOEXEC);
         goto listening;
     }
-    unlink(sock);
+    port::path_remove(sock);
     strncpy(sa.sun_path, sock, sizeof(sa.sun_path) - 1);
     ls = socket(AF_UNIX, SOCK_STREAM, 0);
     vccd::listen_fd = ls;
@@ -214,7 +215,7 @@ int main(int argc, char **argv)
         }
     }
 listening:
-    fcntl(ls, F_SETFL, O_NONBLOCK);
+    fcntl(ls, F_SETFL, port::OPEN_NONBLOCK);
 #ifndef __APPLE__
     { /* USR1/TERM go to the signalfd below: block them before the workers inherit the mask */
         sigset_t ss;
@@ -234,13 +235,10 @@ listening:
                     port::task_budget());
     }
     for (i = 0; i < (shared_pool ? 0 : nworkers); i++) {
-        pthread_t t;
-        pthread_attr_t at;
+        port::Thread t{};
 
-        pthread_attr_init(&at);
-        pthread_attr_setstacksize(&at, VCCD_WORKER_STACK_SIZE);
-        pthread_create(&t, &at, vccd::worker_main, nullptr);
-        pthread_attr_destroy(&at);
+        port::thread_start(&t, VCCD_WORKER_STACK_SIZE, false, vccd::worker_main,
+                           nullptr);
     }
 
     /* accept thread: kqueue (epoll on Linux), drain the backlog on every wakeup */
@@ -313,7 +311,7 @@ listening:
             if (out.data.fd == sfd) {
                 signalfd_siginfo si;
 
-                if (read(sfd, &si, sizeof si) != sizeof si)
+                if (port::file_read_bytes(sfd, &si, sizeof si) != sizeof si)
                     continue;
                 vccd::counters_print();
                 if (si.ssi_signo == SIGTERM)
@@ -332,10 +330,11 @@ listening:
                 break;
             if (!vccd::peer_is_us(
                     c)) { /* another user: refused before reading anything */
-                close(c);
+                port::file_close(c);
                 continue;
             }
-            fcntl(c, F_SETFL, 0); /* BSD: accept() inherits O_NONBLOCK */
+            fcntl(c, F_SETFL,
+                  0); /* BSD: accept() inherits port::OPEN_NONBLOCK */
             fcntl(c, F_SETFD, FD_CLOEXEC);
             { /* the shim sends its request right after connecting: a client that
 				   stays silent frees its worker instead of holding it */

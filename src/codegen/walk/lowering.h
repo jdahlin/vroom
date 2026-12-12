@@ -160,8 +160,8 @@ VPRIV void WALK_LOWER(debugtrap)(
 VPRIV void WALK_LOWER(asm)(CodegenContext *e, uint32_t n);
 VPRIV void WALK_LOWER(barrier)(
     CodegenContext *e); /* compiler barrier: no machine instruction */
-VPRIV CodegenValue WALK_LOWER(setjmp)(CodegenContext *e, int rbuf);
-VPRIV void WALK_LOWER(longjmp)(CodegenContext *e, int rbuf);
+VPRIV CodegenValue WALK_LOWER(set_jump)(CodegenContext *e, int rbuf);
+VPRIV void WALK_LOWER(long_jump)(CodegenContext *e, int rbuf);
 VPRIV CodegenValue WALK_LOWER(frame)(
     CodegenContext *e, bool ret,
     uint32_t level); /* the return address (ret) or the frame address */
@@ -219,9 +219,9 @@ VPRIV void WALK_LOWER(retrec)(
     CodegenContext *e, int raddr, const WalkArgument *r,
     uint32_t lbl); /* a record result from the object at raddr */
 VPRIV CodegenValue WALK_LOWER(pcmpstr)(CodegenContext *e, uint32_t n);
-VPRIV void WALK_LOWER(va_start)(CodegenContext *e,
-                                int rap); /* the va_list at rap */
-VPRIV int WALK_LOWER(va_arg)(
+VPRIV void WALK_LOWER(variadic_start)(CodegenContext *e,
+                                      int rap); /* the va_list at rap */
+VPRIV int WALK_LOWER(variadic_next)(
     CodegenContext *e, int rap,
     cc::AstQualifiedType t); /* the next argument's address */
 /* the function: before its body, and once it is generated (frame, prologue, output) */

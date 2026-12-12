@@ -397,8 +397,9 @@ static bool pe_implib_write(const char *path)
         static constexpr uint8_t dir[20] = {0};
         PeMiniSection secs[2] = {
             {.name = ".idata$2",
-             .chars = ImageScnAlign4bytes | ImageScnCntInitializedData |
-                      ImageScnMemRead | ImageScnMemWrite,
+             .chars = static_cast<uint32_t>(ImageScnAlign4bytes |
+                                            ImageScnCntInitializedData |
+                                            ImageScnMemRead | ImageScnMemWrite),
              .data = dir,
              .size = 20,
              .rel = {{.off = 12, .sym = 2, .type = ImageRelAmd64Addr32nb},
@@ -406,8 +407,9 @@ static bool pe_implib_write(const char *path)
                      {.off = 16, .sym = 4, .type = ImageRelAmd64Addr32nb}},
              .nrel = 3},
             {.name = ".idata$6",
-             .chars = ImageScnAlign2bytes | ImageScnCntInitializedData |
-                      ImageScnMemRead | ImageScnMemWrite,
+             .chars = static_cast<uint32_t>(ImageScnAlign2bytes |
+                                            ImageScnCntInitializedData |
+                                            ImageScnMemRead | ImageScnMemWrite),
              .data = name,
              .size = static_cast<uint32_t>(dn + (dn & 1)),
              .rel = {{.off = 0}},
@@ -454,14 +456,15 @@ static bool pe_implib_write(const char *path)
         memset(&mem, 0, sizeof mem);
         mem.name = dll;
         static constexpr uint8_t z[20] = {0};
-        PeMiniSection secs[1] = {{.name = ".idata$3",
-                                  .chars = ImageScnAlign4bytes |
-                                           ImageScnCntInitializedData |
-                                           ImageScnMemRead | ImageScnMemWrite,
-                                  .data = z,
-                                  .size = 20,
-                                  .rel = {{.off = 0}},
-                                  .nrel = 0}};
+        PeMiniSection secs[1] = {
+            {.name = ".idata$3",
+             .chars = static_cast<uint32_t>(ImageScnAlign4bytes |
+                                            ImageScnCntInitializedData |
+                                            ImageScnMemRead | ImageScnMemWrite),
+             .data = z,
+             .size = 20,
+             .rel = {{.off = 0}},
+             .nrel = 0}};
         PeMiniSymbol syms[1] = {{.name = "__NULL_IMPORT_DESCRIPTOR",
                                  .value = 0,
                                  .sec = 1,
@@ -479,15 +482,17 @@ static bool pe_implib_write(const char *path)
         static constexpr uint8_t z[8] = {0};
         PeMiniSection secs[2] = {
             {.name = ".idata$5",
-             .chars = ImageScnAlign8bytes | ImageScnCntInitializedData |
-                      ImageScnMemRead | ImageScnMemWrite,
+             .chars = static_cast<uint32_t>(ImageScnAlign8bytes |
+                                            ImageScnCntInitializedData |
+                                            ImageScnMemRead | ImageScnMemWrite),
              .data = z,
              .size = 8,
              .rel = {{.off = 0}},
              .nrel = 0},
             {.name = ".idata$4",
-             .chars = ImageScnAlign8bytes | ImageScnCntInitializedData |
-                      ImageScnMemRead | ImageScnMemWrite,
+             .chars = static_cast<uint32_t>(ImageScnAlign8bytes |
+                                            ImageScnCntInitializedData |
+                                            ImageScnMemRead | ImageScnMemWrite),
              .data = z,
              .size = 8,
              .rel = {{.off = 0}},
@@ -629,14 +634,14 @@ static bool pe_implib_write(const char *path)
     free(as);
     free(longnames.p);
     bool ok = true;
-    int fd =
-        openat(pe_dirfd, path, O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, 0644);
-    if (fd < 0 || write(fd, out.p, out.n) != static_cast<ssize_t>(out.n)) {
+    int fd = port::file_create_at(pe_dirfd, path, 0644);
+    if (fd < 0 || port::file_write_bytes(fd, out.p, out.n) !=
+                      static_cast<ptrdiff_t>(out.n)) {
         pe_error("cannot write %s: %s", path, strerror(errno));
         ok = false;
     }
     if (fd >= 0)
-        close(fd);
+        port::file_close(fd);
     free(out.p);
     return ok;
 }

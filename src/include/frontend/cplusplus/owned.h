@@ -108,7 +108,7 @@ template <typename T> class CheckedSpan
     }
     /* a run of T is a run of const T */
     template <typename U>
-        requires(__is_same(const U, T) && !__is_same(U, T))
+        requires(std::is_same_v<const U, T> && !std::is_same_v<U, T>)
     CheckedSpan(CheckedSpan<U> run) : elements(run.data()), length(run.size())
     {
     }
@@ -149,7 +149,7 @@ template <typename T> class CheckedSpan
  * specializes this.
  */
 template <typename T>
-inline constexpr bool relocatable_record = __is_trivially_copyable(T);
+inline constexpr bool relocatable_record = std::is_trivially_copyable_v<T>;
 
 /* a run of a table: elements [first, first + n), checked against the
    table when made and each subscript against n; every access reads the
@@ -266,7 +266,7 @@ inline constexpr size_t asan_exact_growth_below = 1024;
 template <typename T, typename Index = size_t> class OwnedArray
 {
     /* the elements are moved with realloc and never destroyed */
-    static_assert(relocatable_record<T> && __is_trivially_destructible(T),
+    static_assert(relocatable_record<T> && std::is_trivially_destructible_v<T>,
                   "owned_array<T>: T is not trivially copyable");
 
   public:

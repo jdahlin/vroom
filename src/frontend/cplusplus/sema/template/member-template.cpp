@@ -18,6 +18,7 @@
  * name (unqualified in a member function, X::f, &X::f, an explicit
  * template argument list) is not analysed.
  */
+#include "common/attributes.h"
 #include "../../cplusplus-internal.h"
 #include "frontend/cplusplus/sema.h"
 
@@ -616,7 +617,7 @@ void SemanticAnalysis::introduce_member_templates(EntityIndex c,
  * one that uses `this` or such a name (an identifier that is not after
  * `.`, `->` or `::`) is not analysed.
  */
-__attribute__((noinline)) AnalysisResult SemanticAnalysis::explicit_object_body(
+VNOINLINE AnalysisResult SemanticAnalysis::explicit_object_body(
     SyntaxRef n, EntityIndex c, SyntaxElement body, bool members,
     uint32_t own_name)
 {

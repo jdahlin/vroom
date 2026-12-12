@@ -14,6 +14,7 @@
 #include <errno.h>
 #include <setjmp.h>
 
+#include "common/attributes.h"
 #include "vir-internal.h"
 #include "common/span.h"
 #include "common/fail.h"
@@ -29,8 +30,8 @@
     do {                                                                       \
         if ((a).n == (a).cap) {                                                \
             (a).cap = (a).cap ? (a).cap * 2 : 64;                              \
-            (a).v = (__typeof__((a).v))realloc((a).v, (size_t)(a).cap *        \
-                                                          sizeof(*(a).v));     \
+            (a).v = (decltype((a).v))realloc((a).v, (size_t)(a).cap *          \
+                                                        sizeof(*(a).v));       \
             if (!(a).v)                                                        \
                 common::out_of_memory();                                       \
         }                                                                      \
@@ -255,9 +256,9 @@ struct ParseState {
     uint32_t function_signature_offset;
 };
 
-static void parse_error_at(vir::ParseState *p, uint32_t line, uint32_t col,
-                           const char *fmt, ...)
-    __attribute__((noreturn, format(printf, 4, 5)));
+VNORETURN static void parse_error_at(vir::ParseState *p, uint32_t line,
+                                     uint32_t col, const char *fmt, ...)
+    VFORMAT(4, 5);
 static void parse_error_at(vir::ParseState *p, uint32_t line, uint32_t col,
                            const char *fmt, ...)
 {

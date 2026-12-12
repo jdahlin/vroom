@@ -10,7 +10,7 @@ namespace ld
  */
 
 struct PeMapping {
-    void *base;
+    const void *base;
     size_t size;
 };
 static PeMapping *pe_mappings;
@@ -21,7 +21,7 @@ static uint32_t pe_archive_count, pe_archive_capacity;
 static void pe_input_reset()
 {
     for (uint32_t i = 0; i < pe_mapping_count; i++)
-        munmap(pe_mappings[i].base, pe_mappings[i].size);
+        port::file_unmap_read(pe_mappings[i].base, pe_mappings[i].size);
     free(pe_mappings);
     pe_mappings = nullptr;
     pe_mapping_count = pe_mapping_capacity = 0;
@@ -44,26 +44,27 @@ static void pe_input_reset()
 /* the whole file, mapped read-only; NULL (with an error) when it cannot be read */
 static const uint8_t *pe_file_map(const char *path, size_t *size)
 {
-    int fd = openat(pe_dirfd, path, O_RDONLY | O_CLOEXEC);
+    int fd = port::file_open_read_at(pe_dirfd, path);
     if (fd < 0) {
         pe_error("could not open '%s': %s", path, strerror(errno));
         return nullptr;
     }
-    struct stat st;
-    if (fstat(fd, &st) < 0 || !S_ISREG(st.st_mode)) {
+    port::FileStat st;
+    if (port::file_stat(fd, &st) < 0 || !port::mode_is_regular(st.st_mode)) {
         pe_error("cannot open %s: not a regular file", path);
-        close(fd);
+        port::file_close(fd);
         return nullptr;
     }
     *size = static_cast<size_t>(st.st_size);
     if (!*size) {
-        close(fd);
+        port::file_close(fd);
         static constexpr uint8_t empty[1] = {0};
         return empty;
     }
-    void *p = mmap(nullptr, *size, PROT_READ, MAP_PRIVATE, fd, 0);
-    close(fd);
-    if (p == MAP_FAILED) {
+    const void *p = nullptr;
+    bool mapped = port::file_map_read(fd, *size, &p);
+    port::file_close(fd);
+    if (!mapped) {
         pe_error("cannot map %s: %s", path, strerror(errno));
         return nullptr;
     }
@@ -680,7 +681,7 @@ static bool pe_obj_parse(ld::PeFile *f)
         ld::PeSymbol *sym;
         uint32_t tag;
         uint32_t characteristics;
-    } *weak = static_cast<__typeof__(weak)>(
+    } *weak = static_cast<decltype(weak)>(
         pe_alloc((static_cast<size_t>(f->nsyms) + 1) * sizeof *weak));
     uint32_t nweak = 0;
     const char *fn = pe_file_name(f);
@@ -688,7 +689,7 @@ static bool pe_obj_parse(ld::PeFile *f)
         const char *s;
         size_t n;
         uint32_t sec;
-    } *prevailing_names = static_cast<__typeof__(prevailing_names)>(pe_alloc(
+    } *prevailing_names = static_cast<decltype(prevailing_names)>(pe_alloc(
         (static_cast<size_t>(f->nsections) + 1) * sizeof *prevailing_names));
     uint32_t nprevailing = 0;
 
@@ -1238,7 +1239,7 @@ static ld::PeArchive *pe_archive_open(const char *path, const uint8_t *data,
         } else {
             __nmemb = 1;
         }
-        a->symbols = static_cast<__typeof__(a->symbols)>(
+        a->symbols = static_cast<decltype(a->symbols)>(
             calloc(__nmemb, sizeof *a->symbols));
         if (!a->symbols)
             pe_oom();
@@ -1275,7 +1276,7 @@ static ld::PeArchive *pe_archive_open(const char *path, const uint8_t *data,
         } else {
             __nmemb_2 = 1;
         }
-        a->symbols = static_cast<__typeof__(a->symbols)>(
+        a->symbols = static_cast<decltype(a->symbols)>(
             calloc(__nmemb_2, sizeof *a->symbols));
         if (!a->symbols)
             pe_oom();

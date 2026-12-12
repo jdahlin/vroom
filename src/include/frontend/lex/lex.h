@@ -140,7 +140,7 @@ const char *token_name(int kind);
  * LEX_TOKEN_EOF not counted.
  */
 size_t scratch_size(size_t size);
-extern _Thread_local int
+extern thread_local int
     identifiers_not_interned; /* this thread: no interning (ids 0) */
 uint32_t tokenize(const char *src, size_t size, lex::Token *out, void *scratch);
 

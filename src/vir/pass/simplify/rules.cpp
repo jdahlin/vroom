@@ -1,5 +1,6 @@
 /* The simplifier's rewrite rules: what one instruction becomes, given its operands (ported from
  * the pre-IR's, removed with its simplifier). */
+#include "common/int128.h"
 #include <bit>
 #include <array>
 #include "common/checked-arithmetic.h"
@@ -625,17 +626,17 @@ bool slot_address_inside(const vir::Function *f, uint32_t v)
 /* the values x of type ty (signed or unsigned, by the domain) for which
    `icmp cc x, k` holds, as [lo, hi]; false for ne, which is not one range */
 struct ValueRange {
-    __int128 lo = 0, hi = 0;
+    common::Int128 lo = 0, hi = 0;
     bool is_signed = false;
 };
 
-__int128 domain_value(vir::Type ty, bool is_signed, int64_t k)
+common::Int128 domain_value(vir::Type ty, bool is_signed, int64_t k)
 {
     if (is_signed)
-        return static_cast<__int128>(k);
+        return static_cast<common::Int128>(k);
     if (ty != vir::Type::I32)
-        return static_cast<__int128>(static_cast<uint64_t>(k));
-    return static_cast<__int128>(static_cast<uint32_t>(k));
+        return static_cast<common::Int128>(static_cast<uint64_t>(k));
+    return static_cast<common::Int128>(static_cast<uint32_t>(k));
 }
 
 bool range_of(uint32_t cc, vir::Type ty, int64_t k, ValueRange *out)
@@ -644,12 +645,12 @@ bool range_of(uint32_t cc, vir::Type ty, int64_t k, ValueRange *out)
         return false;
     bool is_signed = cc >= 2 && cc <= 5;
     unsigned bits = 8 * vir::type_size(ty);
-    __int128 min = 0, max = (static_cast<__int128>(1) << bits) - 1;
+    common::Int128 min = 0, max = (static_cast<common::Int128>(1) << bits) - 1;
     if (is_signed) {
-        min = -(static_cast<__int128>(1) << (bits - 1));
-        max = (static_cast<__int128>(1) << (bits - 1)) - 1;
+        min = -(static_cast<common::Int128>(1) << (bits - 1));
+        max = (static_cast<common::Int128>(1) << (bits - 1)) - 1;
     }
-    __int128 v = domain_value(ty, is_signed, k);
+    common::Int128 v = domain_value(ty, is_signed, k);
     ValueRange x = {.lo = min, .hi = max, .is_signed = is_signed};
     switch (cc) {
     case 0: /* eq */
@@ -725,7 +726,7 @@ int dominating_comparison(const State *S, uint32_t q, uint32_t x, uint32_t cc,
         if (!range_of(fcc, ty, fk, &known))
             continue;
         if (cc <= 1) {
-            __int128 v = domain_value(ty, known.is_signed, k);
+            common::Int128 v = domain_value(ty, known.is_signed, k);
             bool inside = v >= known.lo && v <= known.hi;
             if (!inside)
                 return cc == 1;
@@ -1057,17 +1058,17 @@ bool integer_fold(State *S, const vir::Insn &in, uint32_t *r)
     /* (VIR's shifts read their count modulo the width) */
     if (shift)
         k2 &= type.bits - 1;
-    __int128 left = k, right = k2;
-    left = common::integer_extend(type, static_cast<unsigned __int128>(left));
+    common::Int128 left = k, right = k2;
+    left = common::integer_extend(type, static_cast<common::UInt128>(left));
     if (!shift)
         right =
-            common::integer_extend(type, static_cast<unsigned __int128>(right));
+            common::integer_extend(type, static_cast<common::UInt128>(right));
     common::IntegerResult result =
         common::integer_operate(operation, type, left, right);
     bool division = operation == common::IntegerOperation::Divide ||
                     operation == common::IntegerOperation::Remainder;
     /* (sdiv and srem of the least value by -1 trap on x86) */
-    __int128 least = -(static_cast<__int128>(1) << (type.bits - 1));
+    common::Int128 least = -(static_cast<common::Int128>(1) << (type.bits - 1));
     if (division && (!right || (is_signed && right == -1 && left == least)))
         return false;
     if (result.trapped)

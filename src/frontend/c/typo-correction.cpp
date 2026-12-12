@@ -1,4 +1,5 @@
 /* vcc front end: "did you mean" for undeclared identifiers and keywords (clang's typo correction) */
+#include "port/cpu.h"
 #include <array>
 #include "common/literal.h"
 #include "cc-internal.h"
@@ -11,7 +12,7 @@ namespace cc
 static int typo_edit_distance(const char *a, int na, const char *b, int nb,
                               int max)
 {
-    int row[nb + 1];
+    int *row = VALLOCA(int, static_cast<size_t>(nb) + 1);
 
     if (na - nb > max || nb - na > max)
         return max + 1;

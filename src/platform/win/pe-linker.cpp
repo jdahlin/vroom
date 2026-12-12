@@ -29,6 +29,8 @@
 #include <algorithm>
 #include <bit>
 #include <array>
+#include "common/attributes.h"
+#include "port/fd.h"
 #include "common/literal.h"
 #include "ld/ld.h"
 #include "common/digest.h"
@@ -42,18 +44,14 @@
 
 #include <ctype.h>
 #include <errno.h>
-#include <fcntl.h>
-#include <pthread.h>
+#include "port/sync.h"
 #include <stdarg.h>
 #include <stdbool.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include <sys/mman.h>
-#include <sys/stat.h>
 #include <time.h>
-#include <unistd.h>
 
 namespace ld
 {
@@ -64,7 +62,7 @@ static ld::PeConfig cfg;
 static FILE *pe_err_stream;
 static const char *pe_prog = "vlink";
 static int pe_error_count, pe_warning_count;
-static int pe_dirfd = AT_FDCWD;
+static port::Dir pe_dirfd = port::CURRENT_DIR;
 
 static ld::PeFile **pe_objects; /* lld's objFileInstances */
 static uint32_t pe_object_count, pe_object_capacity;
@@ -84,7 +82,7 @@ struct PeArenaBlock {
 };
 static PeArenaBlock *pe_arena;
 
-static __attribute__((noreturn)) void pe_oom()
+static VNORETURN void pe_oom()
 {
     fputs("vlink: out of memory\n", stderr);
     exit(1);
@@ -137,8 +135,7 @@ static char *pe_strdup(const char *s)
     return pe_strndup(s, strlen(s));
 }
 
-static char *pe_format(const char *fmt, ...)
-    __attribute__((format(printf, 1, 2)));
+static char *pe_format(const char *fmt, ...) VFORMAT(1, 2);
 static char *pe_format(const char *fmt, ...)
 {
     va_list ap, aq;
@@ -157,8 +154,7 @@ static char *pe_format(const char *fmt, ...)
 
 /* ---------------- diagnostics ---------------- */
 
-static void pe_error(const char *fmt, ...)
-    __attribute__((format(printf, 1, 2)));
+static void pe_error(const char *fmt, ...) VFORMAT(1, 2);
 static void pe_error(const char *fmt, ...)
 {
     va_list ap;
@@ -173,7 +169,7 @@ static void pe_error(const char *fmt, ...)
     va_end(ap);
 }
 
-static void pe_warn(const char *fmt, ...) __attribute__((format(printf, 1, 2)));
+static void pe_warn(const char *fmt, ...) VFORMAT(1, 2);
 static void pe_warn(const char *fmt, ...)
 {
     va_list ap;
@@ -189,7 +185,7 @@ static void pe_warn(const char *fmt, ...)
     va_end(ap);
 }
 
-static void pe_log(const char *fmt, ...) __attribute__((format(printf, 1, 2)));
+static void pe_log(const char *fmt, ...) VFORMAT(1, 2);
 static void pe_log(const char *fmt, ...)
 {
     if (!cfg.verbose)
@@ -288,7 +284,7 @@ static void pe_state_reset()
     memset(&cfg, 0, sizeof cfg);
 }
 
-static int pe_link_locked(int argc, char **argv, int dirfd, FILE *err)
+static int pe_link_locked(int argc, char **argv, port::Dir dirfd, FILE *err)
 {
     pe_err_stream = err ? err : stderr;
     pe_dirfd = dirfd;
@@ -316,18 +312,18 @@ static int pe_link_locked(int argc, char **argv, int dirfd, FILE *err)
     return 0;
 }
 
-int pe_link(int argc, char **argv, int dirfd, FILE *err)
+int pe_link(int argc, char **argv, port::Dir dirfd, FILE *err)
 {
-    static pthread_mutex_t lock = PTHREAD_MUTEX_INITIALIZER;
+    static port::Mutex lock = PORT_MUTEX_INIT;
     port::task_mutex_lock(&lock);
     int rc = pe_link_locked(argc, argv, dirfd, err);
     pe_state_reset();
-    pthread_mutex_unlock(&lock);
+    port::mutex_unlock(&lock);
     return rc;
 }
 
 /* the first input is a COFF x86-64 object (or an archive of them), or -m i386pep is given */
-bool pe_link_wanted(int argc, char **argv, int dirfd)
+bool pe_link_wanted(int argc, char **argv, port::Dir dirfd)
 {
     for (int i = 1; i < argc; i++) {
         const char *a = argv[i];
@@ -347,12 +343,13 @@ bool pe_link_wanted(int argc, char **argv, int dirfd)
                 i++;
             continue;
         }
-        int fd = openat(dirfd, a, O_RDONLY | O_CLOEXEC);
+        int fd = port::file_open_read_at(dirfd, a);
         if (fd < 0)
             return false;
         uint8_t m[4] = {0};
-        bool r = read(fd, m, 4) == 4 && m[0] == 0x64 && m[1] == 0x86;
-        close(fd);
+        bool r = port::file_read_bytes(fd, m, 4) == 4 && m[0] == 0x64 &&
+                 m[1] == 0x86;
+        port::file_close(fd);
         return r;
     }
     return false;

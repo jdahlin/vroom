@@ -1,6 +1,9 @@
 /* vcc code generator: record-level clean-ups once a function is generated */
+#include "common/indexed-table.h"
 #include <array>
 #include <bit>
+#include "common/attributes.h"
+#include "common/startup.h"
 #include "common/literal.h"
 #include "../../../codegen/codegen-internal.h"
 #include "common/span.h"
@@ -56,8 +59,8 @@ enum {
      OpTail) /* reads()/writes() beyond the operand fields */
 
 /* the function's raw text, for the registers of inline asm (A64_RAW_HAS_REGISTER_MASKS) */
-static _Thread_local const char *rawp;
-static _Thread_local RecordRegisterMask retreads;
+static thread_local const char *rawp;
+static thread_local RecordRegisterMask retreads;
 /* control */
 enum { BrNone, BrUncond, BrCond, BrEnd, BrIndirect };
 
@@ -188,8 +191,7 @@ static std::array<uint8_t, 256>
 static std::array<RecordRegisterMask, 256> RBT;
 
 static int brkind_sw(const A64Record *i);
-__attribute__((constructor)) static void opt_tables()
-{
+static common::AtStartup opt_tables_startup{[] {
     for (unsigned op = 0; op < 256; op++) {
         A64Record x = {.opcode = static_cast<uint8_t>(op)};
 
@@ -200,7 +202,7 @@ __attribute__((constructor)) static void opt_tables()
     XT[A64OpUbfm] = XT[A64OpSbfm] = XT[A64OpMov] = XT[A64OpAndi] = 1;
     for (unsigned r = 0; r < 64; r++)
         RBT[r] = RB(r);
-}
+}};
 
 static inline unsigned roles(const A64Record *i)
 {
@@ -248,8 +250,7 @@ static inline RecordRegisterMask m(int r)
 }
 
 /* reads(), writes() of calls, asm, ret and unknown records */
-__attribute__((noinline)) static RecordRegisterMask
-reads_slow(const A64Record *i, unsigned ro)
+VNOINLINE static RecordRegisterMask reads_slow(const A64Record *i, unsigned ro)
 {
     RecordRegisterMask s = 0;
 
@@ -284,8 +285,7 @@ reads_slow(const A64Record *i, unsigned ro)
     return s;
 }
 
-__attribute__((noinline)) static RecordRegisterMask
-writes_slow(const A64Record *i, unsigned ro)
+VNOINLINE static RecordRegisterMask writes_slow(const A64Record *i, unsigned ro)
 {
     RecordRegisterMask s = 0;
 
@@ -323,7 +323,7 @@ static inline RecordRegisterMask writes(const A64Record *i, unsigned ro)
 }
 
 /* scratch, per thread: grows to the largest function */
-static _Thread_local struct {
+static thread_local struct {
     RecordRegisterMask *la; /* per record: live after it */
     RecordRegisterMask *rr,
         *ww; /* per record: registers read, written (OP_ALL: rr GPRS), kept up to date by the rewrites */
@@ -611,7 +611,7 @@ static bool backward(CodegenContext *e, uint32_t k)
  * stops there) and anything may read it (no store goes).  An untagged
  * address turns the pass off for the function.
  */
-static _Thread_local struct {
+static thread_local struct {
     RecordSlotCells cells;
     int32_t *rc; /* per record: its cell, or -1 */
     uint32_t caprc;
@@ -823,7 +823,7 @@ struct Xf {
 }; /* z[r], then s[r] at z[32 + r] */
 #define XS(f) ((f)->z + 32)
 
-static _Thread_local struct {
+static thread_local struct {
     Xf *in; /* per block */
     uint8_t *
         vis; /* per block: 0 in not set, 1 set, 2 changed since the block was gone through */
@@ -2058,11 +2058,16 @@ static bool fconst(CodegenContext *e, uint32_t k)
             int64_t u = v;
             if (v < 0)
                 u = static_cast<int64_t>(0 - static_cast<uint64_t>(v));
-            static constexpr uint8_t to[] = {
-                [A64OpAdd] = A64OpAddi,   [A64OpSub] = A64OpSubi,
-                [A64OpAdds] = A64OpAddsi, [A64OpSubs] = A64OpSubsi,
-                [A64OpAnd] = A64OpAndi,   [A64OpOrr] = A64OpOrri,
-                [A64OpEor] = A64OpEori,   [A64OpAnds] = A64OpAndsi};
+            static constexpr auto to =
+                common::indexed_table<uint8_t, (A64OpAnds) + 1>(
+                    {{A64OpAdd, A64OpAddi},
+                     {A64OpSub, A64OpSubi},
+                     {A64OpAdds, A64OpAddsi},
+                     {A64OpSubs, A64OpSubsi},
+                     {A64OpAnd, A64OpAndi},
+                     {A64OpOrr, A64OpOrri},
+                     {A64OpEor, A64OpEori},
+                     {A64OpAnds, A64OpAndsi}});
 
             if (as ? v == INT64_MIN ||
                          !(u < 4096 || (!(u & 0xfff) && u < (1 << 24))) ||
@@ -2408,9 +2413,9 @@ static inline bool sets_flags(unsigned op)
 #define MIXED (UINT32_MAX - 1)
 static void flags(CodegenContext *e)
 {
-    static _Thread_local uint32_t *ls,
+    static thread_local uint32_t *ls,
         *lp; /* per label: the compare branches bring (NOCMP, MIXED); its record */
-    static _Thread_local uint32_t cap;
+    static thread_local uint32_t cap;
     A64Record *in = e->records;
     uint32_t c = NOCMP, nl = e->label_count;
     bool fall = true; /* the previous record falls through */
@@ -2572,28 +2577,28 @@ static void copies(CodegenContext *e)
 // NOLINTNEXTLINE(modernize-avoid-c-arrays): a table indexed by its designators
 /* ---------------- VCC_REC_STATS: the clean-up passes' counters ---------------- */
 
-static constexpr const char *const rp_names[A64RecordPassCount] = {
-    [A64RecordPassFunction] = "functions",
-    [A64RecordPassUnreachable] = "unreachable",
-    [A64RecordPassFallthrough] = "fallthrough",
-    [A64RecordPassLiveness] = "liveness",
-    [A64RecordPassSpillPairs] = "spill_pairs",
-    [A64RecordPassCopiesFirst] = "copies_1",
-    [A64RecordPassSlots] = "slots",
-    [A64RecordPassExtensions] = "exts",
-    [A64RecordPassCopiesSecond] = "copies_2",
-    [A64RecordPassDead] = "dead",
-    [A64RecordPassFold] = "fold",
-    [A64RecordPassFlags] = "flags",
-    [A64RecordPassRegistersUsed] = "opt_regs",
-    [A64RecordPassJumpTablesExpand] = "expand_tables",
-    [A64RecordPassFrameless] = "opt_noframe",
-    [A64RecordPassTailExpand] = "tail_expand",
-    [A64RecordPassFrameRewrite] = "frame_rewrite",
-    [A64RecordPassTestBranchRelax] = "tbz_relax",
-};
-static _Thread_local A64Record *rp_buf;
-static _Thread_local uint32_t rp_cap, rp_n;
+static constexpr auto rp_names =
+    common::indexed_table<const char *, A64RecordPassCount>(
+        {{A64RecordPassFunction, "functions"},
+         {A64RecordPassUnreachable, "unreachable"},
+         {A64RecordPassFallthrough, "fallthrough"},
+         {A64RecordPassLiveness, "liveness"},
+         {A64RecordPassSpillPairs, "spill_pairs"},
+         {A64RecordPassCopiesFirst, "copies_1"},
+         {A64RecordPassSlots, "slots"},
+         {A64RecordPassExtensions, "exts"},
+         {A64RecordPassCopiesSecond, "copies_2"},
+         {A64RecordPassDead, "dead"},
+         {A64RecordPassFold, "fold"},
+         {A64RecordPassFlags, "flags"},
+         {A64RecordPassRegistersUsed, "opt_regs"},
+         {A64RecordPassJumpTablesExpand, "expand_tables"},
+         {A64RecordPassFrameless, "opt_noframe"},
+         {A64RecordPassTailExpand, "tail_expand"},
+         {A64RecordPassFrameRewrite, "frame_rewrite"},
+         {A64RecordPassTestBranchRelax, "tbz_relax"}});
+static thread_local A64Record *rp_buf;
+static thread_local uint32_t rp_cap, rp_n;
 
 /* the records before a pass (only with VCC_REC_STATS) */
 VPRIV void rp_snap(CodegenContext *e)

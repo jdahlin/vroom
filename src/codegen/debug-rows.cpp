@@ -10,6 +10,7 @@
  * the main file 1.  Users: arm64's and x86-64's direct emitters, and VIR's lowering driver
  * (codegen/vir/lowering-driver.cpp) at each block and each run of f->loc (x86-64 through x64_dbgrow).
  */
+#include "port/sync.h"
 #include "common/literal.h"
 #include "codegen-internal.h"
 
@@ -27,7 +28,7 @@ static uint32_t codegen_debug_file_find(CodegenContext *e, const char *name,
         return e->debug_last_file_number;
     if (mf && strlen(mf) == len && !memcmp(mf, name, len))
         return 0; /* the main file is file 0 (as clang; MC maps a .file N of it to 0) */
-    pthread_mutex_lock(&E->debug_mutex);
+    port::mutex_lock(&E->debug_mutex);
     for (uint32_t i = 0; i < E->debug_file_count && !f; i++)
         if (strlen(E->debug_files[i]) == len &&
             !memcmp(E->debug_files[i], name, len))
@@ -46,7 +47,7 @@ static uint32_t codegen_debug_file_find(CodegenContext *e, const char *name,
         E->debug_files[E->debug_file_count] = strndup(name, len);
         f = ++E->debug_file_count;
     }
-    pthread_mutex_unlock(&E->debug_mutex);
+    port::mutex_unlock(&E->debug_mutex);
     e->debug_last_file_name = name, e->debug_last_file_name_length = len,
     e->debug_last_file_number = f;
     return f;

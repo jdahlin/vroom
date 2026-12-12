@@ -67,7 +67,7 @@ static bool em_unused_pure(cc::Context *c, uint32_t n, unsigned *left)
         default:
             return false;
         }
-        __attribute__((fallthrough));
+        [[fallthrough]];
     case cc::AstNodeLogicalAnd:
     case cc::AstNodeLogicalOr:
     case cc::AstNodeComma:

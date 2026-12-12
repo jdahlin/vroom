@@ -3,8 +3,8 @@
 #include "common/literal.h"
 #include "../codegen-internal.h"
 
-_Static_assert(std::has_single_bit(static_cast<unsigned>(EM_VALUES_SLOTS)),
-               "value table size must be a power of two");
+static_assert(std::has_single_bit(static_cast<unsigned>(EM_VALUES_SLOTS)),
+              "value table size must be a power of two");
 
 static uint32_t em_values_hash(EmValueKey k)
 {

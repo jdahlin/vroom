@@ -2,6 +2,7 @@
  * enumeration.cpp: sema::Enum, one enumeration ([dcl.enum]): what its
  * enum-head and its closing brace determine.
  */
+#include "common/int128.h"
 #include <array>
 #include "../../cplusplus-internal.h"
 #include "frontend/cplusplus/sema.h"
@@ -102,38 +103,38 @@ bool Enum::define(unsigned positive_bits, unsigned negative_bits, bool packed,
     analysis->entity_table[id].defined = true;
     for (EntityIndex enumerator : enumerators) {
         struct Entity &constant = analysis->entity_table[enumerator];
-        __int128 value = integer_value(
+        common::Int128 value = integer_value(
             b, analysis->fundamental_of(constant.type), constant.value);
         constant.value = integer_wrap(b, known.underlying,
-                                      static_cast<unsigned __int128>(value));
+                                      static_cast<common::UInt128>(value));
     }
     type_enumerators(enumerators);
     return fits;
 }
 
-bool Enum::holds(__int128 n) const
+bool Enum::holds(common::Int128 n) const
 {
     const EnumProperties &known = properties();
     if (known.fixed_underlying || !defined())
         return true;
     unsigned neg = known.negative_bits;
     unsigned width = known.positive_bits;
-    __int128 low = 0;
+    common::Int128 low = 0;
     if (neg) {
         if (width + 1 > neg)
             width = width + 1;
         else
             width = neg;
-        low = -(static_cast<__int128>(1) << (width - 1));
+        low = -(static_cast<common::Int128>(1) << (width - 1));
         width = width - 1;
     }
-    __int128 high = (static_cast<__int128>(1) << width) - 1;
+    common::Int128 high = (static_cast<common::Int128>(1) << width) - 1;
     return n >= low && n <= high;
 }
 
 AnalysisResult Enum::add_enumerator(SyntaxRef n, TokenIndex at,
-                                    FundamentalType value_type, __int128 value,
-                                    bool value_unknown,
+                                    FundamentalType value_type,
+                                    common::Int128 value, bool value_unknown,
                                     EntityIndex &added) const
 {
     auto &entities = analysis->entity_table;
@@ -181,8 +182,7 @@ AnalysisResult Enum::add_enumerator(SyntaxRef n, TokenIndex at,
        the closing brace is the underlying type" */
     y.type = QualifiedType::make(analysis->type_table.fundamental(value_type),
                                  cv_none);
-    y.value =
-        integer_wrap(b, value_type, static_cast<unsigned __int128>(value));
+    y.value = integer_wrap(b, value_type, static_cast<common::UInt128>(value));
     y.usable = Constness::Constant;
     if (value_unknown)
         y.usable = Constness::Unknown;

@@ -11,7 +11,7 @@ VPRIV bool record_copy_forward(const RecordCopyScan *s, uint32_t k,
     uint64_t tb = static_cast<uint64_t>(1) << t, vb = static_cast<uint64_t>(1)
                                                       << v;
     uint32_t j, nrw = 0;
-    static _Thread_local uint32_t rw[256];
+    static thread_local uint32_t rw[256];
 
     for (j = k + 1; j <= end; j++) {
         const unsigned char *i = records + static_cast<size_t>(j) * s->stride;

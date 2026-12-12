@@ -7,11 +7,13 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "common/startup.h"
 #include "port/crc32c.h"
+#include <host/x86.h>
 
 namespace port
 {
-#if defined(__x86_64__)
+#if defined(__x86_64__) || defined(_M_X64)
 } // namespace port
 #include "port/x86native.h"
 namespace port
@@ -44,15 +46,12 @@ static uint32_t crc_pair_soft(uint32_t h, uint64_t a, uint64_t b)
 
 static uint32_t crc_byte_hw(uint32_t h, uint8_t b)
 {
-    __asm__("crc32b %1, %0" : "+r"(h) : "r"(b));
-    return h;
+    return host::x86_crc32_u8(h, b);
 }
 
 static uint32_t crc_word_hw(uint32_t h, uint64_t w)
 {
-    uint64_t crc = h;
-    __asm__("crc32q %1, %0" : "+r"(crc) : "r"(w));
-    return static_cast<uint32_t>(crc);
+    return host::x86_crc32_u64(h, w);
 }
 
 static uint32_t crc_pair_hw(uint32_t h, uint64_t a, uint64_t b)
@@ -65,7 +64,10 @@ uint32_t (*crc32cb)(uint32_t, uint8_t) = crc_byte_soft;
 uint32_t (*crc32cd)(uint32_t, uint64_t) = crc_word_soft;
 uint32_t (*crc32c_pair)(uint32_t, uint64_t, uint64_t) = crc_pair_soft;
 
-__attribute__((constructor)) static void init_host_crc()
+static void init_host_crc();
+static common::AtStartup init_host_crc_startup{init_host_crc};
+
+static void init_host_crc()
 {
     const char *cap = getenv("VCC_CRC");
     unsigned eax, ebx, ecx, edx;

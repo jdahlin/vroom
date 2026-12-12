@@ -1,4 +1,5 @@
 /* definitions.cpp: definitions: functions, variables, the translation unit (lower-internal.h) */
+#include "common/int128.h"
 #include <algorithm>
 
 #include "codegen/x86-stencil.h"
@@ -1406,7 +1407,7 @@ bool CLowering::function_definition(EntityIndex e)
 
 /* a value of a 128-bit integer type t: ((unsigned __int128)high << 64) |
    low, converted to t, which C folds */
-uint32_t CLowering::wide_integer(QualifiedType t, unsigned __int128 v)
+uint32_t CLowering::wide_integer(QualifiedType t, common::UInt128 v)
 {
     cc::AstQualifiedType u = cc::ast_builder_type_basic(cc::AstTypeUint128);
     cc::AstQualifiedType ull =

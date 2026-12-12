@@ -1,5 +1,6 @@
 /* vcc front end: function calls: argument checks, overload choice at the call, rewrites of library calls */
 #include <array>
+#include "common/attributes.h"
 #include "cc-internal.h"
 
 namespace cc
@@ -61,8 +62,7 @@ static void call_nonnull_check(cc::Context *c, uint32_t fs,
     }
 }
 
-CC_PRIVATE __attribute__((noinline)) uint32_t call(cc::Context *c, uint32_t fn,
-                                                   uint32_t loc)
+CC_PRIVATE VNOINLINE uint32_t call(cc::Context *c, uint32_t fn, uint32_t loc)
 {
     uint32_t callee;
     cc::IdList args;

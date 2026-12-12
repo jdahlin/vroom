@@ -48,20 +48,17 @@
  * libLLVM.dylib), and Kbuild runs it once per directory (~420 times).
  */
 #include <array>
+#include "common/attributes.h"
 #include "common/literal.h"
 #include "common/response-files.h"
 #include <stdarg.h>
 #include <errno.h>
-#include <fcntl.h>
 #include <stdbool.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include <sys/mman.h>
-#include <sys/stat.h>
 #include <time.h>
-#include <unistd.h>
 
 #include "utils/ar.h"
 #include "common/archive-reader.h"
@@ -110,8 +107,7 @@ struct Request {
     int64_t now;
 };
 
-static __attribute__((format(printf, 2, 3))) void
-error_report(utils::Request *q, const char *fmt, ...)
+static VFORMAT(2, 3) void error_report(utils::Request *q, const char *fmt, ...)
 {
     std::array<char, 4200> line;
     va_list ap;
@@ -123,10 +119,10 @@ error_report(utils::Request *q, const char *fmt, ...)
 
     q->failed = true;
     if (q->errfd >= 0 && n > 0)
-        (void)!write(q->errfd, line.data(),
-                     n < static_cast<int>(sizeof(line))
-                         ? static_cast<size_t>(n)
-                         : static_cast<int>(sizeof(line)) - 1);
+        (void)!port::file_write_bytes(q->errfd, line.data(),
+                                      n < static_cast<int>(sizeof(line))
+                                          ? static_cast<size_t>(n)
+                                          : static_cast<int>(sizeof(line)) - 1);
 }
 
 static bool member_list_push(utils::MemberList *l, utils::Member m)
@@ -164,14 +160,11 @@ static void ar_member_list_free(utils::MemberList *l)
 /* ---------------- paths ---------------- */
 
 /* base + path, absolute and lexically normalized ("." and ".." resolved) */
-/* scoped: the members of a list, the bytes of a vbuffer, an ar_request's directory */
-#define MLIST VCLEANUP(ar_member_list_free)
 static void ar_buffer_finish(common::Buffer *b)
 {
     free(b->p);
     b->p = nullptr;
 }
-#define SBUF VCLEANUP(ar_buffer_finish)
 
 static char *path_normalize(const char *base, const char *path)
 {
@@ -284,7 +277,7 @@ static bool thin_archive_read(utils::Request *q, const char *abs,
                               const char *shown, const port::FileMapping *d,
                               utils::MemberList *l)
 {
-    VAUTOFREE char *adir = utils::path_directory(abs);
+    common::AutoFree adir = utils::path_directory(abs);
     common::ArchiveCursor cursor;
     common::ArchiveMember member;
     bool ok = adir != nullptr;
@@ -302,7 +295,7 @@ static bool thin_archive_read(utils::Request *q, const char *abs,
         } else if (member.NameKind == common::VarchiveNameLong &&
                    cursor.long_names) {
             utils::Member m = {.name = nullptr};
-            VAUTOFREE char *nm = nullptr;
+            common::AutoFree<char> nm = nullptr;
 
             if (!member.name || !member.name_length ||
                 !member.name_ends_in_slash) {
@@ -355,9 +348,9 @@ static bool thin_archive_read(utils::Request *q, const char *abs,
 static bool member_file_add(utils::Request *q, const char *path,
                             utils::MemberList *l)
 {
-    VAUTOFREE char *abs = utils::path_normalize(q->cwd, path);
-    struct stat st;
-    VAUTOUNMAP port::FileMapping d = {.p = nullptr};
+    common::AutoFree abs = utils::path_normalize(q->cwd, path);
+    port::FileStat st;
+    port::MappedFile d;
     bool ok;
 
     if (!abs)
@@ -377,10 +370,10 @@ static bool member_file_add(utils::Request *q, const char *path,
     } else {
         utils::Member m = {.name = utils::path_relative(q->directory, abs),
                            .absolute_name = abs,
-                           .mode = static_cast<uint32_t>(st.st_mode & 07777),
+                           .mode = (st.st_mode & 07777),
                            .size = static_cast<uint64_t>(st.st_size),
                            .data = nullptr,
-                           .mtime = static_cast<int64_t>(st.st_mtime),
+                           .mtime = static_cast<int64_t>(st.st_mtim.tv_sec),
                            .uid = static_cast<uint64_t>(st.st_uid),
                            .gid = static_cast<uint64_t>(st.st_gid)};
 
@@ -619,7 +612,7 @@ static utils::FileType file_type_identify(const unsigned char *p, size_t n)
     case 0xc4:
         if (p[1] == 0x01)
             return utils::ArFileCoff;
-        __attribute__((fallthrough));
+        [[fallthrough]];
     case 0x90:
     case 0x68: {
         if (p[1] == 0x02) {
@@ -816,7 +809,7 @@ static utils::ReadResult coff_import_symbols_read(const unsigned char *p,
 /* a member's bytes: the old archive's, or the file mapped */
 static bool member_map(const utils::Member *m, port::FileMapping *d)
 {
-    struct stat st;
+    port::FileStat st;
 
     if (m->data) {
         d->p = m->data;
@@ -1056,9 +1049,9 @@ static constexpr char zero_padding[8] = {0};
 static bool bsd_symbol_table_build(utils::Request *q, common::Buffer *out,
                                    const utils::MemberList *l, bool symtab)
 {
-    VCLEANUP(ar_symbol_table_finish)
     utils::SymbolTable syms = {.names = VBUFFER_STICKY_INIT};
-    VAUTOFREE auto *mpos =
+    common::ScopeExit syms_finish{[&] { ar_symbol_table_finish(&syms); }};
+    common::AutoFree mpos =
         static_cast<uint64_t *>(calloc(l->count + 1, sizeof(uint64_t)));
     uint64_t pos, symsize = 0, total;
     port::FileMapping d;
@@ -1211,7 +1204,7 @@ static bool long_names_build(const utils::MemberList *l, bool thin, bool coff,
                              common::Buffer *names, uint64_t *offset)
 {
     size_t slots = 16;
-    VAUTOFREE size_t *slot = nullptr;
+    common::AutoFree<size_t> slot = nullptr;
 
     names->n = 0;
     while (slots < 2 * l->count)
@@ -1262,13 +1255,15 @@ static bool archive_write(utils::Request *q, const char *archive_abs,
                           const char *shown, const utils::MemberList *l,
                           bool symtab, bool thin, utils::Kind kind)
 {
-    SBUF common::Buffer out = VBUFFER_STICKY_INIT, names = VBUFFER_STICKY_INIT;
-    VCLEANUP(ar_symbol_table_finish)
+    common::Buffer out = VBUFFER_STICKY_INIT, names = VBUFFER_STICKY_INIT;
+    common::ScopeExit out_finish{[&] { ar_buffer_finish(&out); }};
+    common::ScopeExit names_finish{[&] { ar_buffer_finish(&names); }};
     utils::SymbolTable syms = {.names = VBUFFER_STICKY_INIT};
-    VAUTOFREE bool *keep = nullptr;
-    VAUTOFREE uint32_t *sorted = nullptr;
-    VAUTOFREE uint64_t *name_offset = nullptr;
-    VAUTOFREE char *tmp = nullptr;
+    common::ScopeExit syms_finish{[&] { ar_symbol_table_finish(&syms); }};
+    common::AutoFree<bool> keep = nullptr;
+    common::AutoFree<uint32_t> sorted = nullptr;
+    common::AutoFree<uint64_t> name_offset = nullptr;
+    common::AutoFree<char> tmp = nullptr;
     uint64_t total = 0, total_bytes = 0, unique = 0, unique_bytes = 0;
     uint64_t pos, symsize = 0, symsize2 = 0;
     size_t i;
@@ -1327,7 +1322,7 @@ static bool archive_write(utils::Request *q, const char *archive_abs,
     }
     common::buffer_append(&out, selected, 8);
     if (l->count || symtab) {
-        VAUTOFREE auto *mpos =
+        common::AutoFree mpos =
             static_cast<uint64_t *>(calloc(l->count + 1, sizeof(uint64_t)));
 
         if (!mpos)
@@ -1402,8 +1397,7 @@ static bool archive_write(utils::Request *q, const char *archive_abs,
             } else {
                 selected_2 = static_cast<uint32_t>(total);
             }
-            utils::buffer_append_u32_be(&out,
-                                        static_cast<uint32_t>(selected_2));
+            utils::buffer_append_u32_be(&out, selected_2);
             for (size_t k = 0; k < syms.count; k++) {
                 if (coff && !keep[k])
                     continue;
@@ -1431,7 +1425,7 @@ static bool archive_write(utils::Request *q, const char *archive_abs,
                                                 static_cast<uint32_t>(mpos[i]));
                 utils::buffer_append_u32_le(&out,
                                             static_cast<uint32_t>(unique));
-                for (auto entry : common::vspan(sorted, unique)) {
+                for (auto entry : common::vspan(sorted.get(), unique)) {
                     uint32_t m = syms.symbols[entry].member + 1;
                     std::array<unsigned char, 2> c = {
                         static_cast<unsigned char>(m),
@@ -1439,7 +1433,7 @@ static bool archive_write(utils::Request *q, const char *archive_abs,
 
                     common::buffer_append(&out, c.data(), 2);
                 }
-                for (auto entry : common::vspan(sorted, unique))
+                for (auto entry : common::vspan(sorted.get(), unique))
                     common::buffer_append(
                         &out, syms.names.p + syms.symbols[entry].offset,
                         syms.symbols[entry].length + 1);
@@ -1509,7 +1503,7 @@ write:
 
         ok = true;
         while (n && ok) {
-            ssize_t w = write(fd, p, n);
+            ptrdiff_t w = port::file_write_bytes(fd, p, n);
 
             if (w < 0 && errno == EINTR)
                 continue;
@@ -1526,11 +1520,11 @@ write:
             }
         }
     }
-    if (close(fd))
+    if (port::file_close(fd))
         ok = false;
     if (!ok || rename(tmp, archive_abs)) {
         utils::error_report(q, "ar: error: %s: %s\n", shown, strerror(errno));
-        unlink(tmp);
+        port::path_remove(tmp);
         ok = false;
     }
     return ok;
@@ -1541,7 +1535,7 @@ write:
 static bool fd_write_all(int fd, const void *p, size_t n)
 {
     while (n) {
-        ssize_t w = write(fd, p, n);
+        ptrdiff_t w = port::file_write_bytes(fd, p, n);
 
         if (w < 0 && errno == EINTR)
             continue;
@@ -1629,10 +1623,12 @@ static int regular_archive_operate(utils::Request *q,
                                    const char *shown, char op, char **files,
                                    int nfiles)
 {
-    MLIST utils::MemberList l = {.members = nullptr};
-    VAUTOFREE bool *found =
+    utils::MemberList l = {.members = nullptr};
+    common::ScopeExit l_free{[&] { ar_member_list_free(&l); }};
+    common::AutoFree found =
         static_cast<bool *>(calloc(static_cast<size_t>(nfiles) + 1, 1));
-    SBUF common::Buffer out = VBUFFER_STICKY_INIT;
+    common::Buffer out = VBUFFER_STICKY_INIT;
+    common::ScopeExit out_finish{[&] { ar_buffer_finish(&out); }};
     int rc = 0;
 
     utils::OldFormat format = {.bsd = false};
@@ -1664,8 +1660,7 @@ static int regular_archive_operate(utils::Request *q,
             std::array<char, 8192> path;
 
             snprintf(path.data(), sizeof path, "%s/%s", q->cwd, name);
-            VAUTOCLOSE int fd =
-                open(path.data(), O_WRONLY | O_CREAT | O_TRUNC, 0644);
+            port::File fd = port::file_create(path.data(), 0644);
 
             if (fd < 0 || !utils::fd_write_all(fd, member.data, member.size)) {
                 utils::error_report(q, "ar: error: %s: %s\n", name,
@@ -1694,27 +1689,30 @@ static void ar_response_free(common::ResponseMemory ***keep)
 
 int run(const char *cwd, int argc, char **argv, int outfd, int errfd)
 {
-    VCLEANUP(ar_request_finish)
     utils::Request q = {.cwd = cwd, .outfd = outfd, .errfd = errfd};
+    common::ScopeExit q_finish{[&] { ar_request_finish(&q); }};
     const char *ops = nullptr, *relpos = nullptr, *archive = nullptr;
     bool thin = false, symtab = true, create = false, before = false,
          after = false, fullpath = false, sflag = false;
     char op = 0;
-    VAUTOFREE char *archive_abs = nullptr;
-    VAUTOFREE char **files = nullptr;
+    common::AutoFree<char> archive_abs = nullptr;
+    common::AutoFree<char *> files = nullptr;
     int nfiles = 0, i, rc = 1;
-    MLIST utils::MemberList old = {.members = nullptr},
-                            res = {.members = nullptr},
-                            moved = {.members = nullptr};
-    struct stat st;
-    VAUTOUNMAP port::FileMapping d = {.p = nullptr};
+    utils::MemberList old = {.members = nullptr}, res = {.members = nullptr},
+                      moved = {.members = nullptr};
+    common::ScopeExit old_free{[&] { ar_member_list_free(&old); }};
+    common::ScopeExit res_free{[&] { ar_member_list_free(&res); }};
+    common::ScopeExit moved_free{[&] { ar_member_list_free(&moved); }};
+    port::FileStat st;
+    port::MappedFile d;
     bool have_old = false, regular_old = false;
     utils::OldFormat format = {.bsd = false};
     utils::Kind kind = utils::ArKindGnu;
 
     /* ar rcs lib.a @lib.a.rsp (GN's archives): the file's words, as llvm-ar reads them */
     common::ResponseMemory *rsp = nullptr;
-    VCLEANUP(ar_response_free) common::ResponseMemory **rsp_keep = &rsp;
+    common::ResponseMemory **rsp_keep = &rsp;
+    common::ScopeExit rsp_free{[&] { ar_response_free(&rsp_keep); }};
     {
         const char *__file;
         if (cwd) {
@@ -1722,12 +1720,10 @@ int run(const char *cwd, int argc, char **argv, int outfd, int errfd)
         } else {
             __file = ".";
         }
-        int dfd = open(__file, O_RDONLY | O_DIRECTORY | O_CLOEXEC);
+        port::Directory dir(__file);
 
-        if (dfd >= 0) {
-            common::response_files_expand(&argc, &argv, dfd, &rsp);
-            close(dfd);
-        }
+        if (dir)
+            common::response_files_expand(&argc, &argv, dir.dir(), &rsp);
     }
     if (!(files = static_cast<char **>(
               calloc(static_cast<size_t>(argc), sizeof(*files)))))
@@ -1852,7 +1848,8 @@ int run(const char *cwd, int argc, char **argv, int outfd, int errfd)
         } else {
             dl = 0;
         }
-        SBUF common::Buffer b = VBUFFER_STICKY_INIT;
+        common::Buffer b = VBUFFER_STICKY_INIT;
+        common::ScopeExit b_finish{[&] { ar_buffer_finish(&b); }};
 
         for (const auto &member : old.members_range()) {
             if (s) {
@@ -1871,7 +1868,7 @@ int run(const char *cwd, int argc, char **argv, int outfd, int errfd)
         }
         rc = 0;
         for (size_t off = 0; off < b.n;) {
-            ssize_t w = write(outfd, b.p + off, b.n - off);
+            ptrdiff_t w = port::file_write_bytes(outfd, b.p + off, b.n - off);
 
             if (w < 0 && errno == EINTR)
                 continue;
@@ -1911,7 +1908,7 @@ int run(const char *cwd, int argc, char **argv, int outfd, int errfd)
 
     {
         /* llvm-ar's computeNewArchiveMembers for r and m */
-        VAUTOFREE bool *used = static_cast<bool *>(
+        common::AutoFree used = static_cast<bool *>(
             calloc(static_cast<size_t>(nfiles + 1), sizeof(bool)));
         long insert = -1;
 

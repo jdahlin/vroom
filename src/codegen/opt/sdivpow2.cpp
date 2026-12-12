@@ -18,7 +18,7 @@ VPRIV bool em_sdivpow2(cc::Context *c, cc::AstQualifiedType ty, int op,
         codegen_type_size(c, ty) > 8)
         return false;
     d = codegen_integer_truncate(c, rhs, ty);
-    /* i128 contains every supported dividend/divisor, including INT64_MIN. */
+    /* Int128 contains every supported dividend/divisor, including INT64_MIN. */
     uint64_t selected;
     if (d < 0) {
         selected = static_cast<uint64_t>(-d);

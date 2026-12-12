@@ -212,9 +212,9 @@ static const struct cc::LibraryBuiltinEntry *library_builtin_find(const char *n,
 
 /* The generated table gives disable flags stable indices within this binary.
  * Unknown names have no builtin semantics to disable. */
-_Static_assert(std::size(cc::library_builtins) <=
-                   cc::CcDisabledBuiltinWords * 64,
-               "increase the disabled-builtin bitset for libbuiltins.inc");
+static_assert(std::size(cc::library_builtins) <=
+                  cc::CcDisabledBuiltinWords * 64,
+              "increase the disabled-builtin bitset for libbuiltins.inc");
 
 static const struct cc::LibraryBuiltinEntry *
 library_disabled_find(const char *name, size_t len)

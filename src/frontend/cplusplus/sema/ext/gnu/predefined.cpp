@@ -12,9 +12,9 @@
  *                      01:03:52 1973"
  */
 #include <stdio.h>
-#include <sys/stat.h>
 #include <time.h>
 
+#include "port/fd.h"
 #include "../../../cplusplus-internal.h"
 #include "frontend/cplusplus/sema.h"
 #include "frontend/cplusplus/print.h"
@@ -47,11 +47,11 @@ bool Preprocessor::gnu_dynamic_macro(const MacroDefinition &m,
             string_literal_of("", text.get());
         return true;
     case DynamicMacro::Timestamp: {
-        struct stat st;
+        port::FileStat st;
         char stamp[64];
         if (stat_file(inclusions.back().file->name.c_str(), &st) == 0) {
             tm t;
-            localtime_r(&st.st_mtime, &t);
+            localtime_r(&st.st_mtim.tv_sec, &t);
             strftime(stamp, sizeof stamp, "\"%a %b %e %H:%M:%S %Y\"", &t);
         } else
             snprintf(stamp, sizeof stamp, "\"??? ??? ?? ??:??:?? ????\"");

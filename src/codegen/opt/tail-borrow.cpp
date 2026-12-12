@@ -470,9 +470,9 @@ struct BorrowAnswer {
     uint64_t key; /* 0: empty */
     bool borrows, returned;
 };
-_Thread_local BorrowAnswer *em_borrow_answers;
-_Thread_local size_t em_borrow_answer_capacity, em_borrow_answer_count;
-_Thread_local uint64_t em_borrow_answer_serial;
+thread_local BorrowAnswer *em_borrow_answers;
+thread_local size_t em_borrow_answer_capacity, em_borrow_answer_count;
+thread_local uint64_t em_borrow_answer_serial;
 
 uint64_t em_borrow_answer_key(uint32_t fn, uint32_t i, int depth,
                               bool with_returns)

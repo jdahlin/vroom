@@ -662,11 +662,11 @@ Step insn_number(State *S, uint32_t q)
                 } else {
                     /* q holds the bytes from here on: for the blocks it dominates (or in
                        place, an entry of this block's) */
-                    ValueEntry far = *g;
+                    ValueEntry distant = *g;
 
                     if (S->block_of[g->source] != S->block_of[q])
                         g = S->value_shadow();
-                    *g = far;
+                    *g = distant;
                     g->value = q;
                     g->source = q;
                 }

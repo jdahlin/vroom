@@ -1,5 +1,8 @@
 /* vcc preprocessor: macro expansion: arguments, stringizing, token pasting, substitution */
+#include "port/cpu.h"
+#include <algorithm>
 #include <array>
+#include "common/attributes.h"
 #include "pp-internal.h"
 #include <ctype.h>
 
@@ -298,8 +301,8 @@ done:
 }
 
 /* collect failed: the name stays, as clang's; at the end of the file it is dropped */
-static __attribute__((noinline, cold)) int
-macro_arguments_collect_fail(pp::Ptok *t, const pp::Ptok *rp)
+static VNOINLINE VCOLD int macro_arguments_collect_fail(pp::Ptok *t,
+                                                        const pp::Ptok *rp)
 {
     if (rp->kind == lex::LexTokenEof)
         *t = *rp;
@@ -335,7 +338,7 @@ static bool macro_argument_needs_preexpansion(pp::Context *p, const pp::Ptok *t,
  * keep: the result stays in sv[base, svn) (it is only read, and only until
  * pp_macro_expand() resets svn); else it is copied to tmp (pp_va_opt_expand: sv is in use above)
  */
-static __attribute__((noinline)) void
+static VNOINLINE void
 macro_argument_preexpand_run(pp::Context *p, pp::MacroArguments *a, uint32_t k,
                              bool keep, const pp::Ptok *at, uint32_t n)
 {
@@ -424,8 +427,16 @@ static void macro_argument_stringify(pp::Context *p, const pp::Ptok *t,
     size_t cap = 3;
     char *b, *w;
 
-    for (uint32_t i = 0; i < n; i++)
+    size_t longest = 0;
+
+    for (uint32_t i = 0; i < n; i++) {
         cap += 2 * t[i].len + 1;
+        longest = std::max<size_t>(longest, t[i].len);
+    }
+    /* one spelling buffer for every string literal: a VALLOCA per token would
+       keep all of them on the stack until the function returns */
+    char *spelling = static_cast<char *>(
+        common::arena_alloc(&p->temporary_region, longest + 1));
     /* __COUNTER__ digit runs, in order: (run, its offset in the result) */
     std::array<uint16_t, 64> runs;
     std::array<uint32_t, 64> roff;
@@ -441,7 +452,7 @@ static void macro_argument_stringify(pp::Context *p, const pp::Ptok *t,
                   (lex::LexTokenFlagSpaceBefore | lex::LexTokenFlagLineStart)))
             *w++ = ' ';
         if (pp::kind_is_string_literal(t[i].kind)) {
-            char tmp[t[i].len + 1];
+            char *tmp = spelling;
             size_t l;
             const char *s = pp::token_spell(&t[i], tmp, &l);
 
@@ -571,55 +582,18 @@ static const struct {
     {.s = "%:%:", .k = lex::LexTokenHashHash},
 };
 
-#define PP_IDENTIFIER_CHARACTER_ROW(b)                                         \
-    [b] = 1, [b + 1] = 1, [b + 2] = 1, [b + 3] = 1, [b + 4] = 1, [b + 5] = 1,  \
-    [b + 6] = 1, [b + 7] = 1
-const uint8_t identifier_character_table[256] = {
-    /* [a-zA-Z0-9_$] and >= 0x80 */
-    ['0'] = 1,
-    ['1'] = 1,
-    ['2'] = 1,
-    ['3'] = 1,
-    ['4'] = 1,
-    ['5'] = 1,
-    ['6'] = 1,
-    ['7'] = 1,
-    ['8'] = 1,
-    ['9'] = 1,
-    PP_IDENTIFIER_CHARACTER_ROW('A'),
-    PP_IDENTIFIER_CHARACTER_ROW('I'),
-    PP_IDENTIFIER_CHARACTER_ROW('Q'),
-    ['Y'] = 1,
-    ['Z'] = 1,
-    PP_IDENTIFIER_CHARACTER_ROW('a'),
-    PP_IDENTIFIER_CHARACTER_ROW('i'),
-    PP_IDENTIFIER_CHARACTER_ROW('q'),
-    ['y'] = 1,
-    ['z'] = 1,
-    ['_'] = 1,
-    ['$'] = 1,
-    PP_IDENTIFIER_CHARACTER_ROW(0x80),
-    PP_IDENTIFIER_CHARACTER_ROW(0x88),
-    PP_IDENTIFIER_CHARACTER_ROW(0x90),
-    PP_IDENTIFIER_CHARACTER_ROW(0x98),
-    PP_IDENTIFIER_CHARACTER_ROW(0xa0),
-    PP_IDENTIFIER_CHARACTER_ROW(0xa8),
-    PP_IDENTIFIER_CHARACTER_ROW(0xb0),
-    PP_IDENTIFIER_CHARACTER_ROW(0xb8),
-    PP_IDENTIFIER_CHARACTER_ROW(0xc0),
-    PP_IDENTIFIER_CHARACTER_ROW(0xc8),
-    PP_IDENTIFIER_CHARACTER_ROW(0xd0),
-    PP_IDENTIFIER_CHARACTER_ROW(0xd8),
-    PP_IDENTIFIER_CHARACTER_ROW(0xe0),
-    PP_IDENTIFIER_CHARACTER_ROW(0xe8),
-    PP_IDENTIFIER_CHARACTER_ROW(0xf0),
-    PP_IDENTIFIER_CHARACTER_ROW(0xf8),
-};
+/* [a-zA-Z0-9_$] and >= 0x80 */
+const common::IndexedTable<uint8_t, 256> identifier_character_table =
+    common::indexed_table<uint8_t, 256>({{'0', '9', 1},
+                                         {'A', 'Z', 1},
+                                         {'a', 'z', 1},
+                                         {'_', 1},
+                                         {'$', 1},
+                                         {0x80, 0xff, 1}});
 #undef PP_IDENTIFIER_CHARACTER_ROW
 
 /* a UCN (\\uXXXX, \\UXXXXXXXX) at s[i]: its length, else 0 */
-static __attribute__((noinline, cold)) size_t ucn_length(const char *s,
-                                                         size_t n, size_t i)
+static VNOINLINE VCOLD size_t ucn_length(const char *s, size_t n, size_t i)
 {
     size_t d;
     if (i + 1 < n && s[i] == '\\') {
@@ -724,7 +698,7 @@ static int paste_result_classify(const char *s, size_t n, int rkind)
 
 static bool paste_is_valid(const pp::Ptok *l, const pp::Ptok *r)
 {
-    char b[l->len + r->len + 1], *w = pp::token_spell_to(b, l);
+    char *b = VALLOCA(char, l->len + r->len + 1), *w = pp::token_spell_to(b, l);
 
     w = pp::token_spell_to(w, r);
     return pp::paste_result_classify(b, static_cast<size_t>(w - b), r->kind) >=
@@ -1232,8 +1206,8 @@ static void macro_single_token_expand(pp::Context *p, const pp::Macro *m,
 }
 
 /* -E text: before a macro name read from a file is expanded (its column, -C's comments) */
-static __attribute__((noinline, cold)) void
-macro_text_position_note(pp::Context *p, pp::Ptok *t)
+static VNOINLINE VCOLD void macro_text_position_note(pp::Context *p,
+                                                     pp::Ptok *t)
 {
     pp::PpContext *fc = &p->contexts[p->context_depth - 1];
 

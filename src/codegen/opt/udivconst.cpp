@@ -32,7 +32,7 @@ VPRIV bool em_udivconst32(uint32_t d, bool remainder, EmUdivconstRecipe *r)
     return true;
 }
 
-/* This wider construction is isolated: unsigned32 never pays for host u128
+/* This wider construction is isolated: unsigned32 never pays for host UInt128
  * division. With d<2^63, numerator<=2^126 and the doubled multiplier fits. */
 VPRIV bool em_udivconst64(uint64_t d, bool remainder, EmUdivconstRecipe *r)
 {

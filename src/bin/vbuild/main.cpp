@@ -1,13 +1,12 @@
 // vbuild's command line: ninja's (-C, -f, -j, -k, -n, -v, -d, -t), so CMake,
 // GN and Meson can run it as their ninja.  Run as `ninja` (argv[0]) it says
 // so in --version as a ninja would.
+#include "port/fd.h"
 #include "vbuild.h"
 
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
-
-#include <unistd.h>
 
 using namespace vbuild;
 
@@ -160,7 +159,7 @@ static int tool(State &state, const std::string &name,
     }
     if (name == "compdb") {
         char cwd[4096];
-        if (!getcwd(cwd, sizeof cwd))
+        if (!port::path_current_directory(cwd, sizeof cwd))
             return 1;
         std::printf("[");
         bool first = true;
@@ -233,7 +232,7 @@ int main(int argc, char **argv)
         }
         if (a.rfind("-C", 0) == 0) {
             std::string dir = value("-C");
-            if (chdir(dir.c_str()) != 0) {
+            if (port::path_change_directory(dir.c_str()) != 0) {
                 std::fprintf(stderr, "vbuild: fatal: chdir to '%s': %s\n",
                              dir.c_str(), std::strerror(errno));
                 return 1;

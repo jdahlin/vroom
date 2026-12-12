@@ -12,6 +12,7 @@
 #include <algorithm>
 #include <array>
 #include <ctype.h>
+#include "common/attributes.h"
 #include "vir-internal.h"
 #include "common/span.h"
 
@@ -54,8 +55,8 @@ static void print_append(vir::PrintState *p, const char *s)
     common::buffer_string_append(p->buffer, s);
 }
 
-__attribute__((format(printf, 2, 3))) static void
-print_append_format(vir::PrintState *p, const char *fmt, ...)
+VFORMAT(2, 3)
+static void print_append_format(vir::PrintState *p, const char *fmt, ...)
 {
     std::array<char, 512> t;
     va_list ap;

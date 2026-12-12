@@ -17,6 +17,7 @@
 #ifndef VCC_FRONTEND_CPLUSPLUS_STABLE_ARRAY_H
 #define VCC_FRONTEND_CPLUSPLUS_STABLE_ARRAY_H
 
+#include <type_traits>
 #include <stddef.h>
 
 #include "frontend/cplusplus/c-headers.h"
@@ -37,7 +38,7 @@ inline port::JobRegionPool stable_array_regions = VJOB_REGION_POOL_INIT(1);
 template <typename T, typename Index = size_t> class StableArray
 {
     /* the elements are never destroyed */
-    static_assert(relocatable_record<T> && __is_trivially_destructible(T),
+    static_assert(relocatable_record<T> && std::is_trivially_destructible_v<T>,
                   "stable_array<T>: T is not trivially copyable");
 
   public:

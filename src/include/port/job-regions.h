@@ -36,13 +36,12 @@
 #define VCC_PORT_JOB_REGIONS_H
 
 #include <atomic>
-#include <pthread.h>
+#include "port/memory.h"
+#include "port/sync.h"
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include <sys/mman.h>
-#include <unistd.h>
 
 #include "common/asan.h"
 #include "common/attributes.h"
@@ -81,8 +80,7 @@ static inline VUSE VRETNONNULL void *job_region_map(size_t n)
 extern int
     job_region_debug_mode; /* -1 until read from the environment; bit 0 check, bit 1 stats */
 int job_region_debug_init(); /* reads the environment (once), returns the mode */
-__attribute__((noinline, cold)) void
-job_region_debug_release(port::JobRegion *r, size_t used);
+VNOINLINE VCOLD void job_region_debug_release(port::JobRegion *r, size_t used);
 
 static inline int job_region_debug()
 {
@@ -107,7 +105,7 @@ static inline VUSE VNONNULL(1) void *job_region_acquire(port::JobRegion *r,
     if (r->cap < n || r->busy) [[unlikely]] {
         if (r->p) {
             VASAN_UNPOISON(r->p, r->cap);
-            munmap(r->p, r->cap);
+            port::memory_unmap(r->p, r->cap);
         }
         n = (n + VJOB_REGION_PAGE - 1) & ~(VJOB_REGION_PAGE - 1);
         if (r->cap <
@@ -144,22 +142,22 @@ static inline void job_region_release(port::JobRegion *r, size_t used)
 /* ---- pools of region sets ---- */
 
 struct JobRegionPool {
-    pthread_mutex_t mu;
+    port::Mutex mu;
     int n;      /* regions per set */
     void *free; /* sets handed back: a list through the word before the set */
 };
 
-#define VJOB_REGION_POOL_INIT(nreg) {PTHREAD_MUTEX_INITIALIZER, (nreg), NULL}
+#define VJOB_REGION_POOL_INIT(nreg) {PORT_MUTEX_INIT, (nreg), NULL}
 
 static inline port::JobRegion *job_region_pool_take(port::JobRegionPool *pl)
 {
     void **s;
 
-    pthread_mutex_lock(&pl->mu);
+    port::mutex_lock(&pl->mu);
     s = static_cast<void **>(pl->free);
     if (s)
         pl->free = *s;
-    pthread_mutex_unlock(&pl->mu);
+    port::mutex_unlock(&pl->mu);
     if (!s) {
         s = static_cast<void **>(
             calloc(1, sizeof(void *) + static_cast<size_t>(pl->n) *
@@ -175,29 +173,20 @@ static inline void job_region_pool_give(port::JobRegionPool *pl,
 {
     void **s = reinterpret_cast<void **>(r) - 1;
 
-    pthread_mutex_lock(&pl->mu);
+    port::mutex_lock(&pl->mu);
     *s = pl->free;
     pl->free = s;
-    pthread_mutex_unlock(&pl->mu);
+    port::mutex_unlock(&pl->mu);
 }
 
 /* ---------------- reservations, regions, arenas ---------------- */
 
-/* n bytes of anonymous memory (flags: MAP_NORESERVE or 0); fails the job with msg and errno when the mapping fails */
-static inline VUSE VRETNONNULL void *vreserve(size_t n, int flags,
-                                              const char *msg)
+/* n bytes of anonymous memory fails the job with msg and errno when the mapping fails */
+static inline VUSE VRETNONNULL void *vreserve(size_t n, const char *msg)
 {
-    void *p;
+    void *p = port::vaddress_reserve(n);
 
-    if (flags & MAP_NORESERVE) {
-        p = port::vaddress_reserve(n);
-        if (!p)
-            common::job_fail_errno(msg);
-        return p;
-    }
-    p = mmap(nullptr, n, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANON | flags,
-             -1, 0);
-    if (p == MAP_FAILED)
+    if (!p)
         common::job_fail_errno(msg);
     return p;
 }

@@ -13,6 +13,7 @@
  * is declared in the global namespace with C language linkage ([dcl.link])
  * under the library's name, which is its symbol.
  */
+#include "common/int128.h"
 #include <bit>
 #include <array>
 #include "../../../cplusplus-internal.h"
@@ -1225,15 +1226,15 @@ SemanticAnalysis::align_result(SyntaxRef n, EntityIndex called,
         if (integer)
             width = fundamental_type_width(tokens.files.behavior, f);
         if (fundamental_type_is_signed(tokens.files.behavior, af) &&
-            static_cast<__int128>(v.integer) < 1)
+            static_cast<common::Int128>(v.integer) < 1)
             return ill_formed(n, "requested alignment must be 1 or greater",
                               "ext.clang");
         if (!v.integer)
             return ill_formed(n, "requested alignment must be 1 or greater",
                               "ext.clang");
-        if (v.integer > (static_cast<unsigned __int128>(1) << (width - 1)))
+        if (v.integer > (static_cast<common::UInt128>(1) << (width - 1)))
             return ill_formed(n, "requested alignment is too big", "ext.clang");
-        if (!std::has_single_bit(v.integer))
+        if (!(v.integer && !(v.integer & (v.integer - 1))))
             return ill_formed(n, "requested alignment is not a power of 2",
                               "ext.clang");
     }
@@ -1397,15 +1398,15 @@ Constness SemanticAnalysis::evaluate_stdc_bits(ConstantEvaluation &state,
     if (f == FundamentalType::Bool)
         width = 1;
     /* a count of a signed type is negative by its value */
-    unsigned __int128 count = 0;
+    common::UInt128 count = 0;
     bool negative = false;
     if (invocation.arguments_count() > 1) {
         FundamentalType g = fundamental_of(semantics[items[1]].type);
         count = x[1].integer;
         negative = fundamental_type_is_signed(tokens.files.behavior, g) &&
-                   static_cast<__int128>(count) < 0;
+                   static_cast<common::Int128>(count) < 0;
     }
-    unsigned __int128 r = 0;
+    common::UInt128 r = 0;
     if (!vfold_stdc(which, x[0].integer, width, count, negative, &r))
         return Constness::NotConstant;
     v = ConstantValue();
@@ -1456,14 +1457,14 @@ Constness SemanticAnalysis::evaluate_align(ConstantEvaluation &state, int which,
     FundamentalType g = fundamental_of(semantics[items[1]].type);
     if (g == FundamentalType::None || !width)
         return Constness::Unknown;
-    unsigned __int128 a = x[1].integer;
+    common::UInt128 a = x[1].integer;
     /* [impl.clang] clang's constant evaluation of the alignment: "requested
        alignment is not a positive power of two", or one above what the
        operand's type has room for, is not a constant expression */
     if ((fundamental_type_is_signed(tokens.files.behavior, g) &&
-         static_cast<__int128>(a) <= 0) ||
-        !std::has_single_bit(a) ||
-        a > (static_cast<unsigned __int128>(1) << (width - 1)))
+         static_cast<common::Int128>(a) <= 0) ||
+        !(a && !(a & (a - 1))) || /* NOLINT(modernize-use-std-bit): UInt128 */
+        a > (static_cast<common::UInt128>(1) << (width - 1)))
         return Constness::NotConstant;
     if (pointer && x[0].kind == ConstantValue::Kind::Pointer && x[0].literal) {
         uint64_t base = alignment_of_type(type_table[t.unqualified()].operand);
@@ -1540,11 +1541,12 @@ Constness SemanticAnalysis::evaluate_align(ConstantEvaluation &state, int which,
         uint64_t aligned = offset & ~mask;
         if (which == VfoldAlignUp)
             aligned = (offset + mask) & ~mask;
-        __int128 moved =
-            static_cast<__int128>(aligned) - static_cast<__int128>(offset);
-        if (moved % static_cast<__int128>(step))
+        common::Int128 moved = static_cast<common::Int128>(aligned) -
+                               static_cast<common::Int128>(offset);
+        if (moved % static_cast<common::Int128>(step))
             return Constness::Unknown;
-        return offset_pointer(x[0], moved / static_cast<__int128>(step), v);
+        return offset_pointer(x[0], moved / static_cast<common::Int128>(step),
+                              v);
     }
     /* (a null pointer is the integer 0) */
     if (pointer && x[0].kind == ConstantValue::Kind::Pointer) {
@@ -1559,7 +1561,7 @@ Constness SemanticAnalysis::evaluate_align(ConstantEvaluation &state, int which,
     }
     if (pointer || x[0].kind != ConstantValue::Kind::Integer)
         return Constness::Unknown;
-    unsigned __int128 r = 0;
+    common::UInt128 r = 0;
     if (!vfold_align_integer(which, x[0].integer, a, width, &r))
         return Constness::Unknown;
     v = ConstantValue();
@@ -1584,7 +1586,7 @@ int SemanticAnalysis::query_builtin(EntityIndex e) const
    same as the lowering's: 1, 2, 4 and 8 are lock-free, a size above 16 or
    not a power of two is not; 0 and 16 (clang: lock-free on aarch64, the C
    front end's lowering: libatomic) are left undecided */
-static bool lock_free_decided(unsigned __int128 size, bool &free)
+static bool lock_free_decided(common::UInt128 size, bool &free)
 {
     free = size == 1 || size == 2 || size == 4 || size == 8;
     if (free)
@@ -1683,7 +1685,7 @@ Constness SemanticAnalysis::evaluate_floating_builtin(ConstantEvaluation &state,
         else if (bits == UINT64_C(0x7ff0000000000000))
             v.integer = 1;
         else if (bits == UINT64_C(0xfff0000000000000))
-            v.integer = static_cast<unsigned __int128>(-1);
+            v.integer = static_cast<common::UInt128>(-1);
         return Constness::Constant;
     }
     double number = std::numeric_limits<double>::infinity();
@@ -1703,7 +1705,7 @@ Constness SemanticAnalysis::evaluate_floating_builtin(ConstantEvaluation &state,
         if (fundamental_of(call.type) == FundamentalType::Float)
             precision = 23;
         bool signaling = kind == FloatingBuiltin::SignalingNan;
-        unsigned __int128 bits = 0;
+        common::UInt128 bits = 0;
         if (!common::softfloat_nan_payload(payload.data(), precision, signaling,
                                            &bits))
             return Constness::Unknown;
@@ -1923,7 +1925,7 @@ Constness SemanticAnalysis::evaluate_bit_count(ConstantEvaluation &state,
         width = fundamental_type_width(
             tokens.files.behavior, fundamental_of(semantics[items[0]].type));
     }
-    unsigned __int128 bits = vfold_mask(x.integer, width);
+    common::UInt128 bits = vfold_mask(x.integer, width);
     /* C23's stdc_trailing_zeros of 0 is the width; the g forms take the
        fallback */
     if (bits == 0 && which == 5) {
@@ -1942,7 +1944,7 @@ Constness SemanticAnalysis::evaluate_bit_count(ConstantEvaluation &state,
         operation = VfoldClz;
     else if (which == 3 || which == 5)
         operation = VfoldCtz;
-    unsigned __int128 count = 0;
+    common::UInt128 count = 0;
     if (!vfold_integer(operation, bits, width, &count))
         return Constness::NotConstant;
     v = ConstantValue();
@@ -1969,7 +1971,7 @@ Constness SemanticAnalysis::evaluate_bswap(ConstantEvaluation &state,
     unsigned width = fundamental_type_width(tokens.files.behavior, f);
     if (f == FundamentalType::Bool)
         width = 8;
-    unsigned __int128 bits = x.integer, swapped = 0;
+    common::UInt128 bits = x.integer, swapped = 0;
     for (unsigned i = 0; i < width / 8; i++) {
         swapped = (swapped << 8) | (bits & 0xff);
         bits >>= 8;
@@ -2378,9 +2380,9 @@ AnalysisResult SemanticAnalysis::builtin_shufflevector(SyntaxRef n,
             return not_supported_because(
                 n, "ext.gnu",
                 "__builtin_shufflevector with an index that is not a constant");
-        __int128 v = integer_value(tokens.files.behavior,
-                                   fundamental_of(e.type), e.value);
-        if (v < -1 || v >= static_cast<__int128>(2 * vector.bound))
+        common::Int128 v = integer_value(tokens.files.behavior,
+                                         fundamental_of(e.type), e.value);
+        if (v < -1 || v >= static_cast<common::Int128>(2 * vector.bound))
             return ill_formed(n,
                               "an index of __builtin_shufflevector shall be "
                               "a constant integer in range",

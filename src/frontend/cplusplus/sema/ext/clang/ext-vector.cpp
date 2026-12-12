@@ -11,6 +11,7 @@
  * (Dv N _ element).  Its values (element access, operators, conversions)
  * are not analysed yet: an expression of the type is unsupported.
  */
+#include "common/int128.h"
 #include "../../../cplusplus-internal.h"
 #include "frontend/cplusplus/sema.h"
 #include "frontend/cplusplus/sema/enum.h"
@@ -48,7 +49,7 @@ AnalysisResult SemanticAnalysis::clang_ext_vector_count(SyntaxRef at,
         return not_supported_because(
             at, "ext.clang",
             "an ext_vector_type length that is not an integral constant");
-    __int128 n =
+    common::Int128 n =
         integer_value(tokens.files.behavior, fundamental_of(m.type), m.value);
     if (n < 1)
         return ill_formed(at, "a vector's element count shall be positive",

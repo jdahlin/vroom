@@ -70,7 +70,6 @@ template <typename T> void reserve(T *&p, uint64_t n)
 {
     if (!p)
         p = static_cast<T *>(port::vreserve(static_cast<size_t>(n) * sizeof(T),
-                                            MAP_NORESERVE,
                                             "vir: slot-address-loads"));
 }
 

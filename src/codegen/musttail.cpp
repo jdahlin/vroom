@@ -4,10 +4,10 @@
  * to destroy); here and in the targets' call lowering, a case with no guarantee is an error, never
  * an ordinary call.  A function with such a call is not inlined (prepass.cpp).
  */
+#include "common/attributes.h"
 #include "codegen-internal.h"
 
-VPRIV __attribute__((noreturn)) void codegen_musttail_refuse(CodegenContext *e,
-                                                             const char *why)
+VPRIV VNORETURN void codegen_musttail_refuse(CodegenContext *e, const char *why)
 {
     codegen_fatal_report(
         e, e->current_location,

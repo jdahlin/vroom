@@ -274,7 +274,7 @@ uint32_t CLowering::symbol(EntityIndex e, TokenIndex at, int variant)
         OwnedBuffer identifier;
         spelling(e, identifier);
         /* [basic.stc.thread]: a static local that is thread_local (or C's
-           _Thread_local, __thread) has one object per thread, as one of
+           thread_local, __thread) has one object per thread, as one of
            namespace scope below */
         uint32_t local_flags = 0;
         if (kind == cc::AstSymbolVariable && x.c11_thread_local)
@@ -299,7 +299,7 @@ uint32_t CLowering::symbol(EntityIndex e, TokenIndex at, int variant)
     if (!function)
         symbol_linkage(e, storage, flags);
     /* [ext:clang_c11_thread_local] thread storage duration, C's
-       _Thread_local (accessed directly: no wrapper function) */
+       thread_local (accessed directly: no wrapper function) */
     if (x.kind == Entity::Kind::Variable && x.c11_thread_local)
         flags |= cc::AstSymbolFlagThread;
     s = cc::ast_builder_symbol(c, kind, name.data(), name.size(), t, storage,

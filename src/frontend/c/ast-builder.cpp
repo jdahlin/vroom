@@ -6,7 +6,7 @@
 #include "frontend/c/ast-builder.h"
 #include "common/span.h"
 #include "common/string-index.h"
-#include <pthread.h>
+#include "port/sync.h"
 
 namespace cc
 {
@@ -765,7 +765,7 @@ uint32_t ast_builder_list(cc::Context *c, const uint32_t *items, uint32_t count)
    library builtin: the C++ parser asks for every name it classifies, and a
    scan of the table (strlen of each row) was 3% of a V8 TU */
 static common::StringIndex ast_builder_builtin_names;
-static pthread_once_t ast_builder_builtin_names_once = PTHREAD_ONCE_INIT;
+static port::Once ast_builder_builtin_names_once = PORT_ONCE_INIT;
 
 static const char *ast_builder_builtin_name(const void *entries, uint32_t index,
                                             uint32_t *length)
@@ -795,8 +795,7 @@ static const cc::Builtin *ast_builder_builtin(const char *name, size_t length)
 
     if (length >= UINT32_MAX)
         return nullptr;
-    pthread_once(&ast_builder_builtin_names_once,
-                 ast_builder_builtin_names_init);
+    port::once(&ast_builder_builtin_names_once, ast_builder_builtin_names_init);
     i = common::string_index_find(&ast_builder_builtin_names, table,
                                   ast_builder_builtin_name, name,
                                   static_cast<uint32_t>(length));

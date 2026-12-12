@@ -11,6 +11,7 @@
  * contents are what the kernel's configuration then enables.
  */
 #include <array>
+#include "port/fd.h"
 #include "vccd-internal.h"
 
 namespace vccd
@@ -102,20 +103,20 @@ VPRIV int probe_kind_classify(const struct vccd::Request *r)
 }
 
 /* the probe's stdin, up to sizeof(buf); -1 if it is larger or unreadable */
-static ssize_t probe_stdin_read(const struct vccd::Request *r, char *buf,
-                                size_t size)
+static ptrdiff_t probe_stdin_read(const struct vccd::Request *r, char *buf,
+                                  size_t size)
 {
     size_t n = 0;
 
     for (;;) {
-        ssize_t k = read(r->fds[0], buf + n, size - n);
+        ptrdiff_t k = port::file_read_bytes(r->fds[0], buf + n, size - n);
 
         if (k < 0 && errno == EINTR)
             continue;
         if (k < 0)
             return -1;
         if (k == 0)
-            return static_cast<ssize_t>(n);
+            return static_cast<ptrdiff_t>(n);
         n += static_cast<size_t>(k);
         if (n == size)
             return -1;
@@ -147,9 +148,10 @@ VPRIV int probe_stdin_compile(const struct vccd::Request *r, const char *src,
         snprintf(path.data(), sizeof(path), "%s/vccd-stdin.XXXXXX", selected);
         if ((fd = mkstemp(path.data())) < 0)
             return 127;
-        unlink(path.data());
-        if (!vccd::fd_write_full(fd, src, n) || lseek(fd, 0, SEEK_SET)) {
-            close(fd);
+        port::path_remove(path.data());
+        if (!vccd::fd_write_full(fd, src, n) ||
+            port::file_seek(fd, 0, SEEK_SET)) {
+            port::file_close(fd);
             return 127;
         }
     } else {
@@ -159,16 +161,16 @@ VPRIV int probe_stdin_compile(const struct vccd::Request *r, const char *src,
             return 127;
         /* a probe source fits in the pipe buffer: write it all, then compile */
         if (!vccd::fd_write_full(p[1], src, n)) {
-            close(p[0]);
-            close(p[1]);
+            port::file_close(p[0]);
+            port::file_close(p[1]);
             return 127;
         }
-        close(p[1]);
+        port::file_close(p[1]);
         fd = p[0];
     }
     e.infd = fd;
     status = driver::job_run(r->argc, r->argv, &e);
-    close(fd);
+    port::file_close(fd);
     return status;
 }
 
@@ -221,7 +223,7 @@ VPRIV int probe_cc_answer(const struct vccd::Request *r, int kind)
     }
     if (kind == vccd::VccdProbeAs || kind == vccd::VccdProbeSource) {
         std::array<char, 4096> src;
-        ssize_t len = vccd::probe_stdin_read(r, src.data(), sizeof(src));
+        ptrdiff_t len = vccd::probe_stdin_read(r, src.data(), sizeof(src));
         int ok;
 
         if (len < 0) {
@@ -256,13 +258,13 @@ VPRIV int probe_cc_answer(const struct vccd::Request *r, int kind)
             snprintf(path.data(), sizeof(path), "%s", out);
         else
             snprintf(path.data(), sizeof(path), "%s/%s", r->cwd, out);
-        fd = open(path.data(), O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, 0644);
+        fd = port::file_create(path.data(), 0644);
         if (fd < 0) {
             vccd::request_message_write(
                 r, "%s: error: cannot open output '%s'\n", out);
             return 1;
         }
-        close(fd);
+        port::file_close(fd);
     }
     return 0;
 }

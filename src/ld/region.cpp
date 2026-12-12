@@ -1,5 +1,7 @@
 /* Per-thread bump arenas that every allocation of a link comes from, and the release of big mappings. */
 
+#include "port/memory.h"
+#include "port/sync.h"
 #include "common/asan.h"
 #include "common/attributes.h"
 #include "ld-internal.h"
@@ -16,11 +18,11 @@ struct RegionBlock {
     size_t size;
 };
 static ld::RegionBlock *region_blocks; /* all blocks, freed after the link */
-static pthread_mutex_t region_blocks_lock = PTHREAD_MUTEX_INITIALIZER;
-static __thread uint8_t *region_current, *region_end;
+static port::Mutex region_blocks_lock = PORT_MUTEX_INIT;
+static thread_local uint8_t *region_current, *region_end;
 static std::atomic<unsigned>
     region_generation; /* bumped when all arenas are freed */
-static __thread unsigned region_thread_generation;
+static thread_local unsigned region_thread_generation;
 
 /* set by main for the last link of the process: exit tears the mappings down
  * in bulk, cheaper than ~900 munmap calls */
@@ -29,15 +31,14 @@ VPRIV void region_unmap(const void *p, size_t n)
 {
     if (!ld::keep_mappings) {
         VASAN_UNPOISON(p, n);
-        munmap(VUNCONST(void *, p), n);
+        port::memory_unmap(VUNCONST(void *, p), n);
     }
 }
 
 VPRIV void *region_large_alloc(size_t n)
 {
-    void *p =
-        mmap(nullptr, n, PROT_READ | PROT_WRITE, MAP_ANON | MAP_PRIVATE, -1, 0);
-    if (p == MAP_FAILED) {
+    void *p = port::memory_map(n);
+    if (p == nullptr) {
         common::out_of_memory();
     }
     return p;

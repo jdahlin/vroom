@@ -1,6 +1,7 @@
 /*
  * vcc lexer, see lex.h.
  */
+#include "port/clock.h"
 #include <array>
 #include <bit>
 #ifdef __ARM_NEON
@@ -8,26 +9,22 @@
 #endif
 #if defined(__x86_64__) && !defined(VLEX_SCALAR)
 #define LEX_X86_SIMD 1
+#include "port/memory.h"
+#include "common/attributes.h"
+#include "common/startup.h"
 #include "port/x86native.h"
 #endif
 #include <errno.h>
+#include "port/fd.h"
 #include "common/fail.h"
 #include "port/reserve.h"
-#include <fcntl.h>
-#include <pthread.h>
-#ifdef __APPLE__
-#include <pthread/qos.h>
-#endif
-#include <sched.h>
+#include "port/sync.h"
 #include <atomic>
 #include <stdbool.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include <sys/mman.h>
-#include <sys/stat.h>
 #include <time.h>
-#include <unistd.h>
 
 #include "common/intern.h"
 #include "frontend/lex/lex.h"
@@ -124,9 +121,9 @@ const char *token_name(int kind)
  */
 #ifdef LEX_X86_SIMD
 #ifdef __cplusplus
-#define LEX_TABLE extern "C" __attribute__((visibility("hidden")))
+#define LEX_TABLE extern "C" VHIDDEN
 #else
-#define LEX_TABLE __attribute__((visibility("hidden")))
+#define LEX_TABLE VHIDDEN
 #endif
 #else
 #define LEX_TABLE static
@@ -981,8 +978,8 @@ size_t scratch_size(size_t size)
            (size + 2) * sizeof(uint32_t);
 }
 
-_Thread_local int identifiers_not_interned;
-static pthread_once_t tables_once = PTHREAD_ONCE_INIT;
+thread_local int identifiers_not_interned;
+static port::Once tables_once = PORT_ONCE_INIT;
 
 /*
  * Mask bits from position p: one unaligned load at byte p / 8, so only the
@@ -1002,8 +999,9 @@ static inline uint64_t mask_window(const uint64_t *m, size_t p)
  * a quote (perhaps after splices) follows.  Returns the end of the literal
  * and sets *kind, or 0 if st..p is not a prefix (it is an identifier).
  */
-static __attribute__((noinline)) size_t literal_prefixed_end(
-    const char *s, size_t n, size_t st, size_t p, unsigned *fl, unsigned *kind)
+static VNOINLINE size_t literal_prefixed_end(const char *s, size_t n, size_t st,
+                                             size_t p, unsigned *fl,
+                                             unsigned *kind)
 {
     static const struct {
         char s[4];
@@ -1081,9 +1079,8 @@ static __attribute__((noinline)) size_t literal_prefixed_end(
 }
 
 /* an identifier with a splice in it: intern its cleaned spelling */
-static __attribute__((noinline)) uint32_t identifier_dirty_intern(const char *s,
-                                                                  size_t st,
-                                                                  size_t p)
+static VNOINLINE uint32_t identifier_dirty_intern(const char *s, size_t st,
+                                                  size_t p)
 {
     char tmp[4096];
     lex::Token tt = {.off = static_cast<uint32_t>(st),
@@ -1103,16 +1100,14 @@ static __attribute__((noinline)) uint32_t identifier_dirty_intern(const char *s,
  * intern the identifiers il[0..ni): their token addresses truncated to 32
  * bits, taken relative to out (a loop of its own: registers)
  */
-static __attribute__((noinline)) void
-identifiers_intern(common::InternCache *ic, const char *s, lex::Token *out,
-                   const uint32_t *il, uint32_t ni)
+static VNOINLINE void identifiers_intern(common::InternCache *ic, const char *s,
+                                         lex::Token *out, const uint32_t *il,
+                                         uint32_t ni)
 {
     for (uint32_t i = 0; i < ni; i++) {
         auto *k = reinterpret_cast<lex::Token *>(
             reinterpret_cast<char *>(out) +
-            static_cast<uint32_t>(
-                il[i] -
-                static_cast<uint32_t>(reinterpret_cast<uintptr_t>(out))));
+            (il[i] - static_cast<uint32_t>(reinterpret_cast<uintptr_t>(out))));
 
         k->id = common::intern_fast(ic, s + k->off, k->len);
     }
@@ -1143,10 +1138,65 @@ static size_t blocks_classify(const char *s, size_t n, size_t nblk, size_t from,
 /* a token with a splice before its first character starts at the splice */
 #define FLAGS() ((uint8_t)(fl | (gap != st ? lex::LexTokenFlagSpliced : 0)))
 
+/* the byte handlers: one id per label (a switch, since MSVC has no computed goto) */
+// NOLINTNEXTLINE(cppcoreguidelines-macro-usage): an X-macro list of labels
+#define LEX_HANDLERS(X)                                                        \
+    X(nul)                                                                     \
+    X(high)                                                                    \
+    X(ident)                                                                   \
+    X(other)                                                                   \
+    X(lsquare)                                                                 \
+    X(rsquare)                                                                 \
+    X(lparen)                                                                  \
+    X(rparen)                                                                  \
+    X(lbrace)                                                                  \
+    X(rbrace)                                                                  \
+    X(tilde)                                                                   \
+    X(question)                                                                \
+    X(semi)                                                                    \
+    X(comma)                                                                   \
+    X(period)                                                                  \
+    X(amp)                                                                     \
+    X(pipe)                                                                    \
+    X(plus)                                                                    \
+    X(minus)                                                                   \
+    X(star)                                                                    \
+    X(caret)                                                                   \
+    X(equal)                                                                   \
+    X(exclaim)                                                                 \
+    X(hash)                                                                    \
+    X(colon)                                                                   \
+    X(less)                                                                    \
+    X(greater)                                                                 \
+    X(percent)                                                                 \
+    X(slash)                                                                   \
+    X(dquote)                                                                  \
+    X(squote)                                                                  \
+    X(bslash)                                                                  \
+    X(prefix)                                                                  \
+    X(digit)                                                                   \
+    X(space)
+
+// NOLINTNEXTLINE(cppcoreguidelines-use-enum-class): the ids index disp[]
+enum LexHandler : uint8_t {
+    LexHandlerNone,
+#define X(n) LexHandler_##n,
+    LEX_HANDLERS(X)
+#undef X
+};
+
+#define LEX_CASE(n)                                                            \
+    case LexHandler_##n:                                                       \
+        goto l_##n;
+
 #define DISPATCH()                                                             \
     do {                                                                       \
         STAT((uint8_t)s[p]);                                                   \
-        goto *disp[(uint8_t)s[st = p]];                                        \
+        switch (disp[(uint8_t)s[st = p]]) {                                    \
+            LEX_HANDLERS(LEX_CASE)                                             \
+        default:                                                               \
+            goto l_other;                                                      \
+        }                                                                      \
     } while (0)
 
 #ifdef VLEX_STATS
@@ -1154,7 +1204,10 @@ unsigned long vlex_stat[512];
 #define STAT(i) (vlex_stat[i]++)
 #define STAT_T0() uint64_t t0_ = port::cycle_counter()
 #define STAT_T1(i) (vlex_stat[i] += port::cycle_counter() - t0_)
-__attribute__((destructor)) static void lex_statistics_dump(void)
+static void lex_statistics_dump();
+static common::AtExit lex_statistics_dump_exit{lex_statistics_dump};
+
+static void lex_statistics_dump()
 {
     fprintf(stderr,
             "intern: lookups %lu local-miss %lu long %lu global-ticks %lu\n",
@@ -1225,7 +1278,7 @@ __attribute__((destructor)) static void lex_statistics_dump(void)
 static uint32_t tokenize_mode(const char *s, size_t n, lex::Token *out,
                               void *lex_scratch, bool digraphs)
 {
-    static const void *disp[256];
+    static uint8_t disp[256];
     size_t nb = n / 64 + 3, nblk = n / 64 + 1, p = 0, st = 0, q, a, b, bad;
     uint64_t *m[LEX_MASK_COUNT];
     uint32_t *il = reinterpret_cast<uint32_t *>(
@@ -1241,46 +1294,46 @@ static uint32_t tokenize_mode(const char *s, size_t n, lex::Token *out,
 	 */
     size_t gap = 0;
 
-    if (!std::atomic_ref<const void *>(disp[0]).load(std::memory_order_acquire))
+    if (!std::atomic_ref<uint8_t>(disp[0]).load(std::memory_order_acquire))
         [[unlikely]] {
-        static pthread_mutex_t lock = PTHREAD_MUTEX_INITIALIZER;
+        static port::Mutex lock = PORT_MUTEX_INIT;
 
-        pthread_mutex_lock(&lock);
+        port::mutex_lock(&lock);
         static const struct {
             const char *chars;
-            const void *label;
+            LexHandler label;
         } map[] = {
-            {.chars = "[", .label = &&l_lsquare},
-            {.chars = "]", .label = &&l_rsquare},
-            {.chars = "(", .label = &&l_lparen},
-            {.chars = ")", .label = &&l_rparen},
-            {.chars = "{", .label = &&l_lbrace},
-            {.chars = "}", .label = &&l_rbrace},
-            {.chars = "~", .label = &&l_tilde},
-            {.chars = "?", .label = &&l_question},
-            {.chars = ";", .label = &&l_semi},
-            {.chars = ",", .label = &&l_comma},
-            {.chars = ".", .label = &&l_period},
-            {.chars = "&", .label = &&l_amp},
-            {.chars = "|", .label = &&l_pipe},
-            {.chars = "+", .label = &&l_plus},
-            {.chars = "-", .label = &&l_minus},
-            {.chars = "*", .label = &&l_star},
-            {.chars = "^", .label = &&l_caret},
-            {.chars = "=", .label = &&l_equal},
-            {.chars = "!", .label = &&l_exclaim},
-            {.chars = "#", .label = &&l_hash},
-            {.chars = ":", .label = &&l_colon},
-            {.chars = "<", .label = &&l_less},
-            {.chars = ">", .label = &&l_greater},
-            {.chars = "%", .label = &&l_percent},
-            {.chars = "/", .label = &&l_slash},
-            {.chars = "\"", .label = &&l_dquote},
-            {.chars = "'", .label = &&l_squote},
-            {.chars = "\\", .label = &&l_bslash},
-            {.chars = "LuUR", .label = &&l_prefix},
-            {.chars = "0123456789", .label = &&l_digit},
-            {.chars = " \t\v\f\n\r", .label = &&l_space},
+            {.chars = "[", .label = LexHandler_lsquare},
+            {.chars = "]", .label = LexHandler_rsquare},
+            {.chars = "(", .label = LexHandler_lparen},
+            {.chars = ")", .label = LexHandler_rparen},
+            {.chars = "{", .label = LexHandler_lbrace},
+            {.chars = "}", .label = LexHandler_rbrace},
+            {.chars = "~", .label = LexHandler_tilde},
+            {.chars = "?", .label = LexHandler_question},
+            {.chars = ";", .label = LexHandler_semi},
+            {.chars = ",", .label = LexHandler_comma},
+            {.chars = ".", .label = LexHandler_period},
+            {.chars = "&", .label = LexHandler_amp},
+            {.chars = "|", .label = LexHandler_pipe},
+            {.chars = "+", .label = LexHandler_plus},
+            {.chars = "-", .label = LexHandler_minus},
+            {.chars = "*", .label = LexHandler_star},
+            {.chars = "^", .label = LexHandler_caret},
+            {.chars = "=", .label = LexHandler_equal},
+            {.chars = "!", .label = LexHandler_exclaim},
+            {.chars = "#", .label = LexHandler_hash},
+            {.chars = ":", .label = LexHandler_colon},
+            {.chars = "<", .label = LexHandler_less},
+            {.chars = ">", .label = LexHandler_greater},
+            {.chars = "%", .label = LexHandler_percent},
+            {.chars = "/", .label = LexHandler_slash},
+            {.chars = "\"", .label = LexHandler_dquote},
+            {.chars = "'", .label = LexHandler_squote},
+            {.chars = "\\", .label = LexHandler_bslash},
+            {.chars = "LuUR", .label = LexHandler_prefix},
+            {.chars = "0123456789", .label = LexHandler_digit},
+            {.chars = " \t\v\f\n\r", .label = LexHandler_space},
         };
 
         /*
@@ -1289,26 +1342,26 @@ static uint32_t tokenize_mode(const char *s, size_t n, lex::Token *out,
 		 * thread is already lexing with the table.
 		 */
         if (!std::atomic_load_explicit(
-                reinterpret_cast<std::atomic<const void *> *>(&disp[0]),
+                reinterpret_cast<std::atomic<uint8_t> *>(&disp[0]),
                 std::memory_order_relaxed)) {
-            pthread_once(&lex::tables_once, lex::tables_init);
+            port::once(&lex::tables_once, lex::tables_init);
             lex::structure_tables_init();
             for (int c = 1; c < 256; c++) {
                 if (c >= 0x80) {
-                    disp[c] = &&l_high;
+                    disp[c] = LexHandler_high;
                 } else if (lex::identifier_byte_table[c]) {
-                    disp[c] = &&l_ident;
+                    disp[c] = LexHandler_ident;
                 } else {
-                    disp[c] = &&l_other;
+                    disp[c] = LexHandler_other;
                 }
             }
             for (auto i : map)
                 for (const char *c = i.chars; *c; c++)
                     disp[static_cast<uint8_t>(*c)] = i.label;
-            std::atomic_ref<const void *>(disp[0]).store(
-                &&l_nul, std::memory_order_release);
+            std::atomic_ref<uint8_t>(disp[0]).store(LexHandler_nul,
+                                                    std::memory_order_release);
         }
-        pthread_mutex_unlock(&lock);
+        port::mutex_unlock(&lock);
     }
 
     for (int i = 0; i < LEX_MASK_COUNT; i++)
@@ -1852,7 +1905,7 @@ size_t token_spell(const char *s, const lex::Token *t, char *buf)
 /* ---- token cache ---------------------------------------------------- */
 
 /* per-thread bump arena: virtual reservations, pages faulted on use */
-static _Thread_local char *region_cursor, *region_end;
+static thread_local char *region_cursor, *region_end;
 
 static void *region_allocate(size_t n)
 {
@@ -1885,8 +1938,8 @@ static void region_trim(void *p, size_t used)
         static_cast<char *>(p) + ((used + 63) & ~static_cast<size_t>(63));
 }
 
-static _Thread_local void *scratch;
-static _Thread_local size_t scratch_bytes;
+static thread_local void *scratch;
+static thread_local size_t scratch_bytes;
 
 /*
  * The file's bytes, read into the arena with 128 zero bytes after them (the
@@ -1902,7 +1955,7 @@ static char *file_read(int fd, size_t size, size_t *got)
 
     port::vaddress_touch(b, size);
     while (n < size) {
-        ssize_t r = read(fd, b + n, size - n);
+        ptrdiff_t r = port::file_read_bytes(fd, b + n, size - n);
 
         if (r < 0 && errno == EINTR)
             continue;
@@ -1924,7 +1977,7 @@ static char *file_read(int fd, size_t size, size_t *got)
 static bool source_read(const char *path, const char **src, size_t *size,
                         uint64_t id[4])
 {
-    struct stat st;
+    port::FileStat st;
     int fd;
 
 #ifdef VCC_REFACTOR
@@ -1935,26 +1988,22 @@ static bool source_read(const char *path, const char **src, size_t *size,
         path = overlay;
 #endif
     do
-        fd = open(path, O_RDONLY | O_CLOEXEC);
+        fd = port::file_open_read(path);
     while (fd < 0 && errno == EINTR);
     if (fd < 0)
         return false;
-    if (fstat(fd, &st) || !S_ISREG(st.st_mode) || st.st_size >= (1ll << 31)) {
-        close(fd);
+    if (port::file_stat(fd, &st) || !port::mode_is_regular(st.st_mode) ||
+        st.st_size >= (1ll << 31)) {
+        port::file_close(fd);
         return false;
     }
     *src = lex::file_read(fd, static_cast<size_t>(st.st_size), size);
-    id[0] = static_cast<uint64_t>(st.st_dev);
-    id[1] = static_cast<uint64_t>(st.st_ino);
+    id[0] = st.st_dev;
+    id[1] = st.st_ino;
     id[2] = static_cast<uint64_t>(st.st_size);
-#ifdef __APPLE__
-    id[3] = (uint64_t)st.st_mtimespec.tv_sec * 1000000000u +
-            (uint64_t)st.st_mtimespec.tv_nsec;
-#else
     id[3] = static_cast<uint64_t>(st.st_mtim.tv_sec) * 1000000000u +
             static_cast<uint64_t>(st.st_mtim.tv_nsec);
-#endif
-    close(fd);
+    port::file_close(fd);
     return true;
 }
 
@@ -1967,15 +2016,14 @@ static void source_tokenize_mode(lex::File *f, const char *src, size_t size,
 
     if (need > lex::scratch_bytes) {
         if (lex::scratch)
-            munmap(lex::scratch, lex::scratch_bytes);
+            port::memory_unmap(lex::scratch, lex::scratch_bytes);
         if (need < (1u << 20)) {
             lex::scratch_bytes = (1u << 20);
         } else {
             lex::scratch_bytes = need * 2;
         }
-        lex::scratch = mmap(nullptr, lex::scratch_bytes, PROT_READ | PROT_WRITE,
-                            MAP_PRIVATE | MAP_ANON, -1, 0);
-        if (lex::scratch == MAP_FAILED)
+        lex::scratch = port::memory_map(lex::scratch_bytes);
+        if (lex::scratch == nullptr)
             common::out_of_memory();
     }
     tok = static_cast<lex::Token *>(
@@ -2090,24 +2138,18 @@ void vcache_new_epoch()
 
 static bool entry_fresh(const lex::CacheEntry *e, int st)
 {
-    struct stat s;
+    port::FileStat s;
 
-    if (stat(lex::cache_path(e), &s))
+    if (port::path_stat(lex::cache_path(e), &s))
         return st == lex::LexCacheMissing;
     if (st != lex::LexCacheOk)
         return false; /* it exists now */
-    return S_ISREG(s.st_mode) && static_cast<uint64_t>(s.st_dev) == e->f.dev &&
-           static_cast<uint64_t>(s.st_ino) == e->f.ino &&
+    return port::mode_is_regular(s.st_mode) && s.st_dev == e->f.dev &&
+           s.st_ino == e->f.ino &&
            static_cast<uint64_t>(s.st_size) == e->sm[0] &&
-#ifdef __APPLE__
-           (uint64_t)s.st_mtimespec.tv_sec * 1000000000u +
-                   (uint64_t)s.st_mtimespec.tv_nsec ==
-               e->sm[1];
-#else
            static_cast<uint64_t>(s.st_mtim.tv_sec) * 1000000000u +
                    static_cast<uint64_t>(s.st_mtim.tv_nsec) ==
                e->sm[1];
-#endif
 }
 
 /*
@@ -2181,11 +2223,7 @@ constexpr auto LEX_RACY_NANOSECONDS = 3000000000ull;
 
 static uint64_t now_nanoseconds()
 {
-    timespec t;
-
-    clock_gettime(CLOCK_REALTIME, &t);
-    return static_cast<uint64_t>(t.tv_sec) * 1000000000u +
-           static_cast<uint64_t>(t.tv_nsec);
+    return static_cast<uint64_t>(port::wall_seconds() * 1e9);
 }
 
 static void cache_entry_publish(lex::CacheEntry *e, bool ok)
@@ -2502,7 +2540,7 @@ const lex::File *file_get(const char *path, size_t len)
             __asm__ volatile("pause");
         else
 #endif
-            sched_yield();
+            port::thread_yield();
     }
 }
 
@@ -2513,27 +2551,25 @@ const lex::File *file_get(const char *path, size_t len)
  * needed, and the lexing threads only lex.
  */
 enum { LexPrefetchThreads = 3 };
-static pthread_mutex_t prefetch_queue_mutex = PTHREAD_MUTEX_INITIALIZER;
-static pthread_cond_t prefetch_queue_condition = PTHREAD_COND_INITIALIZER;
+static port::Mutex prefetch_queue_mutex = PORT_MUTEX_INIT;
+static port::Cond prefetch_queue_condition = PORT_COND_INIT;
 static lex::CacheEntry **prefetch_queue;
 static size_t prefetch_queue_head, prefetch_queue_tail, prefetch_queue_capacity;
 
 static void *prefetch_thread_run(void *arg)
 {
     (void)arg;
-#ifdef __APPLE__
-    pthread_set_qos_class_self_np(QOS_CLASS_USER_INTERACTIVE, 0);
-#endif
+    port::thread_prefer_interactive();
     for (;;) {
         lex::CacheEntry *e;
 
-        pthread_mutex_lock(&lex::prefetch_queue_mutex);
+        port::mutex_lock(&lex::prefetch_queue_mutex);
         while (lex::prefetch_queue_head == lex::prefetch_queue_tail)
-            pthread_cond_wait(&lex::prefetch_queue_condition,
-                              &lex::prefetch_queue_mutex);
+            port::cond_wait(&lex::prefetch_queue_condition,
+                            &lex::prefetch_queue_mutex);
         e = lex::prefetch_queue[lex::prefetch_queue_head++ %
                                 lex::prefetch_queue_capacity];
-        pthread_mutex_unlock(&lex::prefetch_queue_mutex);
+        port::mutex_unlock(&lex::prefetch_queue_mutex);
         if (lex::cache_entry_claim(e, lex::LexCacheQueued,
                                    lex::LexCacheReading)) {
             const char *src;
@@ -2570,24 +2606,19 @@ static void prefetch_threads_start()
         n = lex::LexPrefetchThreads;
     }
 
-    pthread_attr_t at;
-
     /* the threads only read files: a small stack, not the default 8 MiB
        of address space each */
-    pthread_attr_init(&at);
-    pthread_attr_setstacksize(&at, LEX_PREFETCH_STACK);
     for (int i = 0; i < (n > 0 && n <= 32 ? n : lex::LexPrefetchThreads); i++) {
-        pthread_t t;
+        port::Thread t{};
 
-        pthread_create(&t, &at, lex::prefetch_thread_run, nullptr);
-        pthread_detach(t);
+        port::thread_start(&t, LEX_PREFETCH_STACK, true,
+                           lex::prefetch_thread_run, nullptr);
     }
-    pthread_attr_destroy(&at);
 }
 
 void file_prefetch(const char *path, size_t len)
 {
-    static pthread_once_t once = PTHREAD_ONCE_INIT;
+    static port::Once once = PORT_ONCE_INIT;
     bool ins;
     lex::CacheEntry *e;
 
@@ -2597,7 +2628,7 @@ void file_prefetch(const char *path, size_t len)
     e = lex::cache_entry_get(path, len, lex::LexCacheQueued, &ins);
     if (!ins)
         return;
-    pthread_mutex_lock(&lex::prefetch_queue_mutex);
+    port::mutex_lock(&lex::prefetch_queue_mutex);
     if (lex::prefetch_queue_tail - lex::prefetch_queue_head ==
         lex::prefetch_queue_capacity) { /* grow, keeping FIFO order */
         size_t cap;
@@ -2621,9 +2652,9 @@ void file_prefetch(const char *path, size_t len)
     }
     lex::prefetch_queue[lex::prefetch_queue_tail++ %
                         lex::prefetch_queue_capacity] = e;
-    pthread_cond_signal(&lex::prefetch_queue_condition);
-    pthread_mutex_unlock(&lex::prefetch_queue_mutex);
-    pthread_once(&once, lex::prefetch_threads_start);
+    port::cond_signal(&lex::prefetch_queue_condition);
+    port::mutex_unlock(&lex::prefetch_queue_mutex);
+    port::once(&once, lex::prefetch_threads_start);
 }
 
 } // namespace lex

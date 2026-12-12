@@ -1,6 +1,7 @@
 /* Bounded block-local expression identities. This is not an instruction IR. */
 #ifndef VCC_EMIT_FLOW_VALUES_H
 #define VCC_EMIT_FLOW_VALUES_H
+#include "common/attributes.h"
 #include <stdbool.h>
 #include <stdint.h>
 
@@ -26,10 +27,8 @@ struct EmValueTable {
  * On budget exhaustion all lookups fail until the next reset. A returned ID
  * is an abstract value, not a live machine register: each adapter must prove
  * that a usable location still holds it before eliminating an operation. */
-VPRIV void em_values_reset(EmValueTable *t, uint32_t budget)
-    __attribute__((unused));
-VPRIV uint32_t em_values_lookup(EmValueTable *t, EmValueKey key)
-    __attribute__((unused));
-VPRIV bool em_values_insert(EmValueTable *t, EmValueKey key, uint32_t value)
-    __attribute__((unused));
+VPRIV void em_values_reset(EmValueTable *t, uint32_t budget) VUNUSED;
+VPRIV uint32_t em_values_lookup(EmValueTable *t, EmValueKey key) VUNUSED;
+VPRIV bool em_values_insert(EmValueTable *t, EmValueKey key,
+                            uint32_t value) VUNUSED;
 #endif

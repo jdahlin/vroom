@@ -12,6 +12,7 @@
  * carries the VCC_FIXDEP_* variables.
  */
 #include <array>
+#include "port/fd.h"
 #include "vccd-internal.h"
 
 namespace vccd
@@ -23,7 +24,7 @@ namespace vccd
    diagnostics go to the client too.  Its records replace the TU's in the
    build's store (diagnostics-store.c).  src[0..len): the input `-` when vccd has read it
    already (NULL: fd 0). */
-static _Thread_local int compile_capture_fd = -1;
+static thread_local int compile_capture_fd = -1;
 
 VPRIV int compile_in_process(const struct vccd::Request *r, const char *src,
                              size_t len, bool final)
@@ -35,7 +36,8 @@ VPRIV int compile_in_process(const struct vccd::Request *r, const char *src,
                              .errfd = -1,
                              .envp = r->envp,
                              .diagnostic_sink = &j.sink,
-                             .error_is_terminal = isatty(r->fds[2]),
+                             .error_is_terminal =
+                                 port::file_is_terminal(r->fds[2]),
                              .infd = r->fds[0],
                              .input_text = src,
                              .input_length = len};
@@ -67,7 +69,7 @@ VPRIV int compile_in_process(const struct vccd::Request *r, const char *src,
         st = driver::job_run(r->argc, r->argv, &e);
     vccd::diagnostics_job_end(&j, st == 0 || final);
     if (vccd::compile_capture_fd >= 0 &&
-        (n = lseek(vccd::compile_capture_fd, 0, SEEK_CUR)) > 0) {
+        (n = port::file_seek(vccd::compile_capture_fd, 0, SEEK_CUR)) > 0) {
         std::array<char, 1 << 14> buf;
 
         if (st == 0 || final) {
@@ -84,17 +86,19 @@ VPRIV int compile_in_process(const struct vccd::Request *r, const char *src,
             } else {
                 selected = static_cast<size_t>(static_cast<off_t>(sizeof buf));
             }
-            ssize_t k = pread(vccd::compile_capture_fd, buf.data(),
-                              static_cast<size_t>(selected), o);
+            ptrdiff_t k =
+                port::file_pread_bytes(vccd::compile_capture_fd, buf.data(),
+                                       static_cast<size_t>(selected), o);
 
             if (k <= 0 ||
                 !vccd::fd_write_full(to, buf.data(), static_cast<size_t>(k)))
                 break;
             o += k;
         }
-        if (ftruncate(vccd::compile_capture_fd, 0) ||
-            lseek(vccd::compile_capture_fd, 0, SEEK_SET))
-            close(vccd::compile_capture_fd), vccd::compile_capture_fd = -1;
+        if (port::file_truncate(vccd::compile_capture_fd, 0) ||
+            port::file_seek(vccd::compile_capture_fd, 0, SEEK_SET))
+            port::file_close(vccd::compile_capture_fd),
+                vccd::compile_capture_fd = -1;
     }
     return st;
 }

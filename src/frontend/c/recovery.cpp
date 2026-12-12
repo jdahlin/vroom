@@ -1,4 +1,5 @@
 /* vcc front end: parser recovery, the jump out of a parse error and the delayed bugs */
+#include "port/jump.h"
 #include "cc-internal.h"
 
 namespace cc
@@ -8,7 +9,7 @@ namespace cc
 CC_PRIVATE void recovery_jump(cc::Context *c)
 {
     if (c->rec)
-        _longjmp(c->rec->jb, 1);
+        VLONGJMP(c->rec->jb, 1);
     longjmp(c->bail, 1);
 }
 

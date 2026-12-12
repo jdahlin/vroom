@@ -6,10 +6,9 @@
  * files in this document."
  */
 #include <stdio.h>
-#include <sys/mman.h>
-#include <sys/stat.h>
-#include <unistd.h>
 
+#include "port/memory.h"
+#include "port/fd.h"
 #include "../cplusplus-internal.h"
 #include "frontend/cplusplus/compile.h"
 #include "port/image-zone.h"
@@ -73,8 +72,9 @@ bool SourceFile::open(const char *path)
     /* a regular file of 16 KB or more is mapped, as clang's MemoryBuffer
        does: its pages are the page cache's, shared by the build's
        compilers, not copied into each */
-    struct stat mapped_st;
-    if (fstat(fileno(f), &mapped_st) == 0 && S_ISREG(mapped_st.st_mode) &&
+    port::FileStat mapped_st;
+    if (port::file_stat(fileno(f), &mapped_st) == 0 &&
+        port::mode_is_regular(mapped_st.st_mode) &&
         mapped_st.st_size >= 16384 &&
         static_cast<uint64_t>(mapped_st.st_size) <
             UINT32_MAX - source_file_padding &&
@@ -88,8 +88,9 @@ bool SourceFile::open(const char *path)
        padding (most headers are far smaller than a chunk); anything else,
        and a file that grew meanwhile, chunk by chunk */
     size_t chunk = 65536;
-    struct stat st;
-    if (fstat(fileno(f), &st) == 0 && S_ISREG(st.st_mode)) {
+    port::FileStat st;
+    if (port::file_stat(fileno(f), &st) == 0 &&
+        port::mode_is_regular(st.st_mode)) {
         /* too big for the 32-bit offsets: refused here, with f closed (the
            array's own limit check would leave it open) */
         if (static_cast<uint64_t>(st.st_size) >=
@@ -120,20 +121,12 @@ bool SourceFile::open(const char *path)
 
 bool SourceFile::map(int fd, size_t length)
 {
-    auto page = static_cast<size_t>(sysconf(_SC_PAGESIZE));
-    size_t file_pages = (length + page - 1) / page * page;
+    size_t page = port::page_size();
     size_t all = (length + source_file_padding + page - 1) / page * page;
     /* the whole range in zero pages, then the file over its front */
-    void *anywhere = {};
-    void *at =
-        mmap(anywhere, all, PROT_READ, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
-    if (at == MAP_FAILED)
+    const void *at = port::file_map_padded(fd, length, all);
+    if (!at)
         return false;
-    if (mmap(at, file_pages, PROT_READ, MAP_PRIVATE | MAP_FIXED, fd, 0) ==
-        MAP_FAILED) {
-        munmap(at, all);
-        return false;
-    }
     mapped = Mapping();
     /* reinterpret_cast: the address mmap returned, kept as a number so that
        "none" is 0 */
@@ -151,7 +144,7 @@ void SourceFile::Mapping::release()
     if (address) {
         /* reinterpret_cast: back to what mmap returned */
         // NOLINTNEXTLINE(cppcoreguidelines-pro-type-reinterpret-cast)
-        munmap(reinterpret_cast<void *>(address), bytes);
+        port::memory_unmap(reinterpret_cast<void *>(address), bytes);
         address = 0;
         bytes = 0;
     }

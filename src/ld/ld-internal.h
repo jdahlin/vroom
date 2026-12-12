@@ -29,6 +29,8 @@
 #define VPRIV
 #endif
 
+#include "common/indexed-table.h"
+#include "common/attributes.h"
 #include "ld/ld.h"
 #include "arch/x64/reloc.h"
 #include "common/archive-reader.h"
@@ -45,9 +47,6 @@
 
 #include <ctype.h>
 #include <errno.h>
-#include <fcntl.h>
-#include <pthread.h>
-#include <sched.h>
 #include <stdarg.h>
 #include <atomic>
 #include <stdbool.h>
@@ -55,14 +54,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include <sys/mman.h>
-#include <sys/resource.h>
-#include <sys/stat.h>
-#ifdef __APPLE__
-#include <sys/sysctl.h>
-#endif
 #include <time.h>
-#include <unistd.h>
 
 inline constexpr auto LD_NONE = 0xffffffffu;
 
@@ -107,7 +99,8 @@ struct Options {
     const char *dynlinker;
     bool
         eh_frame_header; /* --eh-frame-hdr: .eh_frame_hdr and PT_GNU_EH_FRAME */
-    int directory_fd; /* relative paths are relative to it (ld_main's dirfd) */
+    port::Dir
+        directory_fd; /* relative paths are relative to it (ld_main's dirfd) */
 };
 
 /* ---- the inputs: objects, input sections, merge inputs and merge sets, all addressed by index ---- */
@@ -758,15 +751,16 @@ inline constexpr auto DT_VERDEFNUM = 0x6ffffffdu;
 
 /* ---- process-wide state (defined in the file named) ---- */
 
-extern bool keep_mappings;                          /* region.c */
-extern int thread_count;                            /* thread-pool.c */
-extern bool standalone;                             /* thread-pool.c */
-extern const uint8_t script_character_classes[256]; /* script-lexer.c */
+extern bool keep_mappings; /* region.c */
+extern int thread_count;   /* thread-pool.c */
+extern bool standalone;    /* thread-pool.c */
+extern const common::IndexedTable<uint8_t, 256>
+    script_character_classes; /* script-lexer.c */
 
 /* ---- functions one part defines and another calls, by part ---- */
 
 /* link-context.c */
-VPRIV ld::Context *context_create(FILE *error_stream, int directory_fd);
+VPRIV ld::Context *context_create(FILE *error_stream, port::Dir directory_fd);
 VPRIV void context_destroy(ld::Context *ctx);
 /* diagnostics.c */
 VPRIV void error_report(ld::Context *ctx, const char *fmt, ...);
@@ -1035,7 +1029,7 @@ VPRIV int link_run(ld::Context *ctx, int argc, char **argv);
 /* relocatable-link.c */
 VPRIV int relocatable_link(ld::Context *ctx);
 /* macho-probe.c */
-VPRIV bool first_input_is_macho(int argc, char **argv, int dirfd);
+VPRIV bool first_input_is_macho(int argc, char **argv, port::Dir dirfd);
 
 /* ---- small helpers every part inlines ---- */
 
@@ -1148,8 +1142,8 @@ static inline uint64_t merge_piece_length(ld::Context *ctx,
     return end - m->input_offsets[p];
 }
 
-static inline __attribute__((always_inline)) bool
-script_word_consume(ld::Context *ctx, const char *w)
+static inline VALWAYS_INLINE bool script_word_consume(ld::Context *ctx,
+                                                      const char *w)
 {
     ld::script_whitespace_skip(ctx);
     size_t n = strlen(w);

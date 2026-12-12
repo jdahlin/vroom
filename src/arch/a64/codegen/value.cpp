@@ -1,4 +1,5 @@
 /* vcc code generator: temporaries, frame slots, values, lvalues */
+#include "port/jump.h"
 #include "../../../codegen/codegen-internal.h"
 
 /* ---------------- temporaries and frame slots ---------------- */
@@ -16,7 +17,7 @@ VPRIV int treg(CodegenContext *e)
         (e->inline_free_temporaries &&
          e->inline_free_temporaries < CODEGEN_INLINE_FREE_SAFE) ||
         !e->spill)
-        _longjmp(e->bail_jump,
+        VLONGJMP(e->bail_jump,
                  2); /* emit_function tries again more carefully */
     {
         const CodegenFunctionInstance *f = e->function_instance;

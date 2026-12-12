@@ -14,8 +14,9 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include <sys/mman.h>
 
+#include "port/memory.h"
+#include "common/attributes.h"
 #include "port/job-regions.h"
 
 namespace common
@@ -28,7 +29,7 @@ struct Tbuf {
 
 static inline void vtext_init(common::Tbuf *b, size_t cap)
 {
-    b->p = static_cast<char *>(port::vreserve(cap, MAP_NORESERVE, "vcc: mmap"));
+    b->p = static_cast<char *>(port::vreserve(cap, "vcc: mmap"));
     b->n = 0;
     b->cap = cap;
 }
@@ -151,8 +152,8 @@ static inline void vtext_name_append(common::Tbuf *b, const char s[8])
     }
 }
 
-__attribute__((format(printf, 2, 3))) static inline void
-vtext_format_append(common::Tbuf *b, const char *fmt, ...)
+VFORMAT(2, 3)
+static inline void vtext_format_append(common::Tbuf *b, const char *fmt, ...)
 {
     va_list ap;
     int n;

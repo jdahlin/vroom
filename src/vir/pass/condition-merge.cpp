@@ -47,14 +47,14 @@ using vir::snapshot::predecessor;
 using vir::snapshot::terminator;
 
 /* per value: its uses */
-_Thread_local uint32_t *use_counts;
+thread_local uint32_t *use_counts;
 
 void use_counts_reserve()
 {
     if (!use_counts)
         use_counts = static_cast<uint32_t *>(
             port::vreserve(static_cast<size_t>(VIR_MAX_INS) * sizeof(uint32_t),
-                           MAP_NORESERVE, "vir: condition-merge uses"));
+                           "vir: condition-merge uses"));
 }
 
 bool integer_constant(const vir::Function *f, uint32_t v, int64_t *k)

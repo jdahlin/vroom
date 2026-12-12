@@ -22,13 +22,14 @@
  *
  * VCC_NODC=1 turns it off; VCC_DC_MAX_MB caps the memory (default 256).
  */
+#include <type_traits>
 #include <array>
-#include <pthread.h>
+#include "port/memory.h"
+#include "port/sync.h"
 #include <atomic>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include <sys/mman.h>
 
 #include "frontend/c/ccint.h"
 #include "driver/declaration-cache.h"
@@ -282,8 +283,9 @@ static void snapshot_pointers_translate(driver::SnapshotCoder *k, char **img,
         img[driver::DriverSnapshotArrayAsmStatements]);
 
 #define P(x)                                                                   \
-    ((x) = (__typeof__(x))(enc ? driver::snapshot_pointer_encode(k, (x))       \
-                               : driver::snapshot_pointer_decode(k, (x))))
+    ((x) = (std::remove_reference_t<                                           \
+            decltype(x)>)(enc ? driver::snapshot_pointer_encode(k, (x))        \
+                              : driver::snapshot_pointer_decode(k, (x))))
     for (uint32_t i = 0; i < c->ntag; i++)
         P(tg[i].f);
     for (uint32_t i = 0; i < c->nstr; i++)
@@ -301,8 +303,9 @@ static void snapshot_state_translate(driver::SnapshotCoder *k, cc::Context *s,
                                      bool enc)
 {
 #define P(x)                                                                   \
-    ((x) = (__typeof__(x))(enc ? driver::snapshot_pointer_encode(k, (x))       \
-                               : driver::snapshot_pointer_decode(k, (x))))
+    ((x) = (std::remove_reference_t<                                           \
+            decltype(x)>)(enc ? driver::snapshot_pointer_encode(k, (x))        \
+                              : driver::snapshot_pointer_decode(k, (x))))
     P(s->ptag);
     P(s->tyhash);
     P(s->fnhash); /* (dops: the TU keeps its own, see driver_snapshot_restore) */
@@ -349,8 +352,8 @@ snapshot_ancestor_find(const driver::SnapshotNode *n)
     return nullptr;
 }
 
-static _Thread_local char *snapshot_image_buffer;
-static _Thread_local size_t snapshot_image_capacity;
+static thread_local char *snapshot_image_buffer;
+static thread_local size_t snapshot_image_capacity;
 
 static driver::Snapshot *snapshot_take(const cc::Context *c,
                                        const driver::SnapshotNode *n,
@@ -375,15 +378,14 @@ static driver::Snapshot *snapshot_take(const cc::Context *c,
     }
     if (tot > driver::snapshot_image_capacity) {
         if (driver::snapshot_image_buffer)
-            munmap(driver::snapshot_image_buffer,
-                   driver::snapshot_image_capacity);
+            port::memory_unmap(driver::snapshot_image_buffer,
+                               driver::snapshot_image_capacity);
         driver::snapshot_image_capacity =
             (tot + (static_cast<size_t>(1) << 24)) &
             ~((static_cast<size_t>(1) << 24) - 1);
         driver::snapshot_image_buffer = static_cast<char *>(
-            mmap(nullptr, driver::snapshot_image_capacity,
-                 PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANON, -1, 0));
-        if (driver::snapshot_image_buffer == MAP_FAILED) {
+            port::memory_map(driver::snapshot_image_capacity));
+        if (driver::snapshot_image_buffer == nullptr) {
             driver::snapshot_image_buffer = nullptr,
             driver::snapshot_image_capacity = 0;
             return nullptr;
@@ -619,9 +621,9 @@ static void snapshot_environment_read()
 
 void declaration_cache_begin(cc::Context *c)
 {
-    static pthread_once_t once = PTHREAD_ONCE_INIT;
+    static port::Once once = PORT_ONCE_INIT;
 
-    pthread_once(
+    port::once(
         &once,
         driver::
             snapshot_environment_read); /* worker threads race to the first TU */

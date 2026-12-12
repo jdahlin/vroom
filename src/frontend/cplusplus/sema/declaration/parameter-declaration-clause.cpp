@@ -7,6 +7,7 @@
  *             ref-qualifier_opt noexcept-specifier_opt attribute-specifier-seq_opt
  */
 #include <array>
+#include "common/attributes.h"
 #include "../../cplusplus-internal.h"
 #include "frontend/cplusplus/sema.h"
 #include "frontend/cplusplus/syntax-parts.h"
@@ -21,8 +22,7 @@ namespace cplusplus
  * function, for which clang diagnoses their use.  Kept out of the
  * declarator's function, which recurses with the instantiations.
  */
-__attribute__((noinline)) bool
-SemanticAnalysis::counts_the_object(SyntaxRef parameters)
+VNOINLINE bool SemanticAnalysis::counts_the_object(SyntaxRef parameters)
 {
     for (TokenIndex t = parameters.first_token(); t < parameters.end_token();
          t++) {

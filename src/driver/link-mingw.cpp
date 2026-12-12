@@ -19,7 +19,10 @@
  * program (bench/vccbuild.py vccrt puts it there).  The linker itself is the caller's: vpp spawns the vlink
  * beside it, vccd calls ld_main in its own process.
  */
+#include "port/path.h"
+#include "port/resources.h"
 #include <array>
+#include "port/fd.h"
 #include "common/attributes.h"
 #include "driver-internal.h"
 
@@ -131,18 +134,16 @@ static bool mingw_runtime_find(const driver::Environment *env, char *path,
         return true;
     }
     std::array<char, PATH_MAX> self;
-    ssize_t n = readlink("/proc/self/exe", self.data(), sizeof self - 1);
 
-    if (n <= 0)
+    if (!port::executable_path(self.data(), self.size()))
         return false;
-    self[static_cast<size_t>(n)] = 0;
-    char *slash = strrchr(self.data(), '/');
+    char *slash = port::path_last_separator(self.data());
 
     if (!slash)
         return false;
     *slash = 0;
     snprintf(path, cap, "%s/vccrt/libvccrt.a", self.data());
-    return access(path, R_OK) == 0;
+    return port::path_access(path, port::ACCESS_READ) == 0;
 }
 
 int mingw_link_run(int argc, char **argv, const driver::Environment *env,
@@ -218,7 +219,9 @@ int mingw_link_run(int argc, char **argv, const driver::Environment *env,
     size_t cap = static_cast<size_t>(argc) * 2 + 96;
     char **cav = static_cast<char **>(
              malloc((static_cast<size_t>(argc) + 8) * sizeof(char *))),
-         **lav = static_cast<char **>(malloc(cap * sizeof(char *)));
+         **lav_storage = static_cast<char **>(malloc(cap * sizeof(char *)));
+    const char **lav = const_cast<const char **>(
+        lav_storage); /* const_cast: the entries are literals and arguments the link only reads */
     char (*tmp)[PATH_MAX + 32] = static_cast<decltype(tmp)>(
         nsrc ? malloc(static_cast<size_t>(nsrc) * sizeof(*tmp)) : nullptr);
     char (*own)[PATH_MAX + 64] = static_cast<decltype(own)>(
@@ -229,7 +232,7 @@ int mingw_link_run(int argc, char **argv, const driver::Environment *env,
                                     sizeof(char *))); /* the -Wl, copies */
     int nc = 1, nl = 0, ntmp = 0, nown = 0, nwl = 0, status = 0;
 
-    if (!cav || !lav || (nsrc && !tmp) || !own || !wl) {
+    if (!cav || !lav_storage || (nsrc && !tmp) || !own || !wl) {
         dprintf(errfd, "vcc: error: out of memory\n");
         status = 1;
         goto done;
@@ -348,16 +351,15 @@ int mingw_link_run(int argc, char **argv, const driver::Environment *env,
             continue;
         }
         if (!driver::mingw_is_source(a)) {
-            lav[nl++] = VUNCONST(
-                char *, a); /* an object, archive, import library or .def */
+            lav[nl++] = a; /* an object, archive, import library or .def */
             continue;
         }
         snprintf(tmp[ntmp], sizeof(tmp[ntmp]), "%s.vcc-%d.o", out, ntmp);
         int k = nc;
 
-        cav[k++] = "-c";
+        cav[k++] = VUNCONST(char *, "-c");
         cav[k++] = VUNCONST(char *, a);
-        cav[k++] = "-o";
+        cav[k++] = VUNCONST(char *, "-o");
         cav[k++] = tmp[ntmp];
         cav[k] = nullptr;
         lav[nl++] = tmp[ntmp++];
@@ -388,7 +390,7 @@ int mingw_link_run(int argc, char **argv, const driver::Environment *env,
             if (subsystem && !strcmp(subsystem, "windows"))
                 lav[nl++] = "-lgdi32", lav[nl++] = "-lcomdlg32";
             for (size_t t = 0; t < sizeof tail / sizeof *tail; t++)
-                lav[nl++] = VUNCONST(char *, tail[t]);
+                lav[nl++] = tail[t];
         }
         if (static_)
             lav[nl++] = "--end-group";
@@ -399,21 +401,29 @@ int mingw_link_run(int argc, char **argv, const driver::Environment *env,
 #undef OWN
     if (verbose &&
         !status) /* -v: the link line, as clang's driver prints its commands */
-        for (int i = 0; i < nl; i++)
-            dprintf(errfd, "%s%s", lav[i], i + 1 < nl ? " " : "\n");
+        for (int i = 0; i < nl; i++) {
+            /* no formatted copy: an argument may be longer than any buffer */
+            const char *separator = "\n";
+
+            if (i + 1 < nl)
+                separator = " ";
+            port::file_write_bytes(errfd, lav[i], strlen(lav[i]));
+            port::file_write_bytes(errfd, separator, 1);
+        }
     if (!status)
-        status = link(nl, lav, ctx);
+        status = link(nl, lav_storage, ctx);
     for (auto &entry : common::vspan(tmp, ntmp)) {
         std::array<char, PATH_MAX + 64> path;
 
-        unlink(driver::path_resolve(env->cwd, entry, path.data(), sizeof path));
+        port::path_remove(
+            driver::path_resolve(env->cwd, entry, path.data(), sizeof path));
     }
 done:
     for (auto *entry : common::vspan(wl, nwl))
         free(entry);
     free(wl);
     free(cav);
-    free(lav);
+    free(lav_storage);
     free(tmp);
     free(own);
     return status;

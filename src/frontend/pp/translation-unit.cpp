@@ -1,6 +1,9 @@
 /* vcc preprocessor: opening, closing and describing one translation unit (pp_open, pp_close) */
+#include "port/memory.h"
+#include "common/attributes.h"
+#include "port/fd.h"
+#include "port/sync.h"
 #include <array>
-#include <sys/stat.h>
 #include "pp-internal.h"
 #include "port/reserve.h"
 #include "common/fail.h"
@@ -78,11 +81,11 @@ static void builtin_macros_init()
 
 /* a TU's tables, reused from one TU to the next (pp_open takes a set, pp_close gives it back) */
 static port::JobRegionPool translation_unit_pool = VJOB_REGION_POOL_INIT(8);
-static _Thread_local port::JobRegion *translation_unit_regions;
+static thread_local port::JobRegion *translation_unit_regions;
 
 /* the main file from stdin (pp_opts.main_src): lexed here as <built-in> is, its bytes immortal like a cached file's */
-static __attribute__((noinline, cold)) const lex::File *
-stdin_file_lex(pp::Context *p, const pp::Opts *o)
+static VNOINLINE VCOLD const lex::File *stdin_file_lex(pp::Context *p,
+                                                       const pp::Opts *o)
 {
     size_t ml = o->main_len;
     char *ms = static_cast<char *>(pp::shared_allocate(ml + 129));
@@ -134,7 +137,7 @@ pp::Context *pp_open(const pp::Opts *o)
     }
     p->diagnostic_color =
         o->diag_color > 0 ||
-        (o->diag_color == 0 && isatty(o->errfd ? o->errfd : 2));
+        (o->diag_color == 0 && port::file_is_terminal(o->errfd ? o->errfd : 2));
     p->contexts = static_cast<pp::PpContext *>(port::job_region_acquire(
         &pp::translation_unit_regions[1],
         PP_CONTEXT_MAX * sizeof(pp::PpContext), "pp.cx"));
@@ -164,15 +167,15 @@ pp::Context *pp_open(const pp::Opts *o)
         &p->permanent_region, 256 * sizeof(*p->once_files)));
     p->once_file_capacity = 256;
     p->pushed_macros =
-        static_cast<__typeof__(p->pushed_macros)>(common::arena_alloc(
+        static_cast<decltype(p->pushed_macros)>(common::arena_alloc(
             &p->permanent_region, 4096 * sizeof(*p->pushed_macros)));
     p->line_marks = static_cast<pp::LineMark *>(
         port::job_region_acquire(&pp::translation_unit_regions[6],
                                  65536 * sizeof(*p->line_marks), "pp.lm"));
     {
-        static pthread_once_t once = PTHREAD_ONCE_INIT;
+        static port::Once once = PORT_ONCE_INIT;
 
-        pthread_once(&once, pp::builtin_macros_init);
+        port::once(&once, pp::builtin_macros_init);
         for (size_t i = 0; i < std::size(pp::builtin_macro_names); i++) {
             int selected;
             if (o->cxx) {
@@ -209,7 +212,7 @@ pp::Context *pp_open(const pp::Opts *o)
     if (!mf) {
         std::array<char, 4200> m;
         std::array<char, 4200> fp;
-        struct stat st;
+        port::FileStat st;
         bool big;
 
         /* the lexer takes files below 2 GB (32-bit offsets): say so rather than "cannot read" */
@@ -227,7 +230,7 @@ pp::Context *pp_open(const pp::Opts *o)
         }
         snprintf(fp.data(), sizeof(fp), "%s%s%s", selected_2, selected_3,
                  o->main);
-        big = !stat(fp.data(), &st) && st.st_size >= (1ll << 31);
+        big = !port::path_stat(fp.data(), &st) && st.st_size >= (1ll << 31);
         int l = snprintf(m.data(), sizeof(m),
                          big ? "vcc: error: %s: file too large (2 GB or more)\n"
                              : "vcc: error: %s: cannot read\n",
@@ -245,7 +248,8 @@ pp::Context *pp_open(const pp::Opts *o)
         } else {
             selected_4 = static_cast<size_t>(static_cast<int>(sizeof(m)) - 1);
         }
-        (void)!write(__fd, m.data(), static_cast<size_t>(selected_4));
+        (void)!port::file_write_bytes(__fd, m.data(),
+                                      static_cast<size_t>(selected_4));
         pp::pp_close(p);
         return nullptr;
     }
@@ -360,11 +364,11 @@ void pp_close(pp::Context *p)
     if (p->output) {
         if (pp::output_spare_capacity < p->output_capacity) {
             if (pp::output_spare)
-                munmap(pp::output_spare, pp::output_spare_capacity);
+                port::memory_unmap(pp::output_spare, pp::output_spare_capacity);
             pp::output_spare = p->output,
             pp::output_spare_capacity = p->output_capacity;
         } else {
-            munmap(p->output, p->output_capacity);
+            port::memory_unmap(p->output, p->output_capacity);
         }
     }
     if (p->recording.tokens) {
@@ -372,9 +376,10 @@ void pp_close(pp::Context *p)
             pp::recording_spare_tokens = p->recording.tokens,
             pp::recording_spare_spellings = p->recording.spellings;
         } else {
-            munmap(p->recording.tokens,
-                   PP_HEADER_CACHE_TOKEN_MAX * sizeof(pp::Ptok));
-            munmap(p->recording.spellings, PP_HEADER_CACHE_SPELLING_BYTES_MAX);
+            port::memory_unmap(p->recording.tokens,
+                               PP_HEADER_CACHE_TOKEN_MAX * sizeof(pp::Ptok));
+            port::memory_unmap(p->recording.spellings,
+                               PP_HEADER_CACHE_SPELLING_BYTES_MAX);
         }
     }
     if (p->recording.touches && !pp::recording_spare_buffers.t) {
@@ -388,24 +393,27 @@ void pp_close(pp::Context *p)
         pp::recording_spare_buffers.kex = p->recording.child_exclusions,
         pp::recording_spare_buffers.lk = p->recording.lookups;
     } else if (p->recording.touches) {
-        munmap(p->recording.touches,
-               PP_HEADER_CACHE_TOUCH_MAX * sizeof(pp::HeaderCacheTouchRecord));
-        munmap(p->recording.once_marks,
-               PP_HEADER_CACHE_ONCE_MARK_MAX * sizeof(pp::HeaderCacheOnceMark));
-        munmap(p->recording.counter_positions,
-               PP_HEADER_CACHE_COUNTER_PROVENANCE_MAX *
-                   sizeof(pp::HeaderCacheCounterPosition));
-        munmap(p->recording.counter_reads,
-               PP_HEADER_CACHE_COUNTER_READ_MAX *
-                   sizeof(pp::HeaderCacheCounterRead));
-        munmap(p->recording.segments,
-               PP_HEADER_CACHE_SEGMENT_MAX *
-                   sizeof(pp::HeaderCacheRecordedSegment));
-        munmap(p->recording.counter_provenance,
-               (PP_HEADER_CACHE_COUNTER_PROVENANCE_MAX + 1) *
-                   sizeof(pp::HeaderCacheCounterProvenance));
-        munmap(p->recording.lookups,
-               PP_HEADER_CACHE_LOOKUP_MAX * sizeof(pp::HeaderCacheLookup));
+        port::memory_unmap(p->recording.touches,
+                           PP_HEADER_CACHE_TOUCH_MAX *
+                               sizeof(pp::HeaderCacheTouchRecord));
+        port::memory_unmap(p->recording.once_marks,
+                           PP_HEADER_CACHE_ONCE_MARK_MAX *
+                               sizeof(pp::HeaderCacheOnceMark));
+        port::memory_unmap(p->recording.counter_positions,
+                           PP_HEADER_CACHE_COUNTER_PROVENANCE_MAX *
+                               sizeof(pp::HeaderCacheCounterPosition));
+        port::memory_unmap(p->recording.counter_reads,
+                           PP_HEADER_CACHE_COUNTER_READ_MAX *
+                               sizeof(pp::HeaderCacheCounterRead));
+        port::memory_unmap(p->recording.segments,
+                           PP_HEADER_CACHE_SEGMENT_MAX *
+                               sizeof(pp::HeaderCacheRecordedSegment));
+        port::memory_unmap(p->recording.counter_provenance,
+                           (PP_HEADER_CACHE_COUNTER_PROVENANCE_MAX + 1) *
+                               sizeof(pp::HeaderCacheCounterProvenance));
+        port::memory_unmap(p->recording.lookups,
+                           PP_HEADER_CACHE_LOOKUP_MAX *
+                               sizeof(pp::HeaderCacheLookup));
     }
     port::job_region_release(&pp::translation_unit_regions[0],
                              sizeof(pp::Context));

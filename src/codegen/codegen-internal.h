@@ -63,18 +63,16 @@
  * record buffer, text buffer and binding tables (mmap'd, indexed by 32-bit
  * sym/label/node numbers); chunks are stitched in a fixed order at the end.
  */
+#include "common/attributes.h"
 #include "codegen/x86-stencil.h"
-#include <pthread.h>
+#include "port/sync.h"
 #include <stdarg.h>
 #include <atomic>
 #include <stddef.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include <sys/mman.h>
-#include <sys/uio.h>
 #include <time.h>
-#include <unistd.h>
 #include "common/span.h"
 
 #include "frontend/c/ccint.h"
@@ -375,7 +373,7 @@ struct CodegenUnit {
     uint16_t *inline_sizes;
     std::atomic<uint8_t> *
         inline_sized; /* per function: inline_sizes and recursion_groups are final */
-    pthread_mutex_t call_edge_mutex, inline_size_mutex;
+    port::Mutex call_edge_mutex, inline_size_mutex;
     CodegenInlineSearchState inline_search; /* under inline_size_mutex */
     uint16_t *
         local_use_weights; /* per local: uses weighted by loop depth (prepass) */
@@ -401,13 +399,13 @@ struct CodegenUnit {
     uint16_t
         *label_cleanup_depth; /* per label: cleanup depth at its definition */
     /* work queue (syms) */
-    pthread_mutex_t queue_mutex;
-    pthread_cond_t queue_condition;
+    port::Mutex queue_mutex;
+    port::Cond queue_condition;
     uint32_t *queue;
     uint32_t queue_head, queue_tail;
     int busy_count, thread_count, done;
     /* output */
-    pthread_mutex_t chunk_mutex;
+    port::Mutex chunk_mutex;
     CodegenChunk *chunks;
     uint32_t chunk_count;
     std::atomic<int> errors;
@@ -441,10 +439,10 @@ struct CodegenUnit {
     std::atomic<uint64_t> record_pass_counts[CODEGEN_RECORD_PASS_MAX][4];
     bool
         object_text; /* VCC_OBJ_TEXT: objects through the printer and as_run (checks the object backend) */
-    pthread_mutex_t debug_mutex; /* -g: the file table */
-    char **debug_files;          /* .file N (1-based) names */
+    port::Mutex debug_mutex; /* -g: the file table */
+    char **debug_files;      /* .file N (1-based) names */
     uint32_t debug_file_count, debug_file_capacity;
-    pthread_mutex_t diagnostic_mutex; /* diagnostics */
+    port::Mutex diagnostic_mutex; /* diagnostics */
     uint32_t errcall[256]; /* error() call sites already reported (under emu) */
     uint32_t nerrcall_loc;
     CodegenDebugFrame *
@@ -1109,7 +1107,6 @@ VPRIV void em_switch_values_reset(CodegenContext *e);
 VPRIV void em_switch_values_emit(CodegenContext *e);
 /* tu.c */
 VPRIV void *codegen_memory_reserve(size_t n);
-VPRIV double codegen_clock_seconds();
 /* unit-emit.cpp: a definition emitted whether or not anything refers to it */
 VPRIV bool codegen_symbol_is_root(cc::Context *c, uint32_t s);
 /* psabi-warnings.cpp: -Wpsabi; the number that -Werror made errors */
@@ -1263,8 +1260,8 @@ VPRIV unsigned em_unused_init(CodegenContext *e, const cc::Node *decl,
    the error saying what keeps this one from it */
 VPRIV void codegen_musttail_check(CodegenContext *e, uint32_t call,
                                   uint32_t function);
-VPRIV __attribute__((noreturn)) void codegen_musttail_refuse(CodegenContext *e,
-                                                             const char *why);
+VPRIV VNORETURN void codegen_musttail_refuse(CodegenContext *e,
+                                             const char *why);
 VPRIV bool codegen_prepass_lvalue_is_outside_frame(cc::Context *c, uint32_t n);
 VPRIV bool em_tail_caller_ok(CodegenContext *e, uint32_t fn);
 VPRIV bool em_tail_target_ok(CodegenContext *e, uint32_t s);
@@ -1332,13 +1329,14 @@ static inline int codegen_temporary_index(int r)
     }
     return -1;
 }
-VPRIV __attribute__((format(printf, 3, 4))) void
-codegen_diagnostic_report(CodegenContext *e, uint32_t loc, const char *fmt,
-                          ...);
-VPRIV __attribute__((format(printf, 3, 4))) void
-codegen_error_report(CodegenContext *e, uint32_t loc, const char *fmt, ...);
-VPRIV __attribute__((format(printf, 3, 4), noreturn)) void
-codegen_fatal_report(CodegenContext *e, uint32_t loc, const char *fmt, ...);
+VPRIV VFORMAT(3, 4) void codegen_diagnostic_report(CodegenContext *e,
+                                                   uint32_t loc,
+                                                   const char *fmt, ...);
+VPRIV VFORMAT(3, 4) void codegen_error_report(CodegenContext *e, uint32_t loc,
+                                              const char *fmt, ...);
+VPRIV VFORMAT(3, 4) VNORETURN
+    void codegen_fatal_report(CodegenContext *e, uint32_t loc, const char *fmt,
+                              ...);
 /* type.c */
 /*
  * What the back end reads of a symbol, in one place (doc/PLAN-cxx-emit.md,

@@ -17,6 +17,8 @@
 #ifndef VCC_CPLUSPLUS_SEMA_H
 #define VCC_CPLUSPLUS_SEMA_H
 
+#include "common/int128.h"
+#include "common/attributes.h"
 #include "common/bytes.h"
 #include "common/constant-arithmetic.h"
 #include "frontend/cplusplus/parse.h"
@@ -1996,7 +1998,7 @@ struct ConstantValue {
     };
 
     /* (first, and the one-byte members last: 64 bytes, not 96) */
-    unsigned __int128 integer = 0;
+    common::UInt128 integer = 0;
     double floating = 0;
     /* pointer and lvalue: the byte offset in the entity designated, and
        that entity, 0 for a null pointer */
@@ -2046,22 +2048,21 @@ bool fundamental_type_is_floating(FundamentalType t);
    congruent to the source integer modulo 2^N": as an expression_meaning
    keeps it, sign-extended for a signed type ([conv.bool] for bool) */
 uint64_t integer_wrap(const ImplementationDefinedBehavior &behavior,
-                      FundamentalType t, unsigned __int128 v);
+                      FundamentalType t, common::UInt128 v);
 /* the same as the evaluator keeps it: all the bits of a 128-bit type */
-unsigned __int128
-evaluated_integer(const ImplementationDefinedBehavior &behavior,
-                  FundamentalType t, unsigned __int128 v);
+common::UInt128 evaluated_integer(const ImplementationDefinedBehavior &behavior,
+                                  FundamentalType t, common::UInt128 v);
 /* whether the integer type t can represent v */
 bool integer_holds(const ImplementationDefinedBehavior &behavior,
-                   FundamentalType t, __int128 v);
+                   FundamentalType t, common::Int128 v);
 /* whether the value v of the integer type t (wrapped to it) is what
    integer_wrap keeps: a 128-bit type's value only when it fits in 64 bits
    (an operation's result otherwise has no value analysis knows) */
 bool integer_kept_exactly(const ImplementationDefinedBehavior &behavior,
-                          FundamentalType t, unsigned __int128 v);
+                          FundamentalType t, common::UInt128 v);
 /* the value an expression_meaning keeps for the integer type t */
-__int128 integer_value(const ImplementationDefinedBehavior &behavior,
-                       FundamentalType t, uint64_t kept);
+common::Int128 integer_value(const ImplementationDefinedBehavior &behavior,
+                             FundamentalType t, uint64_t kept);
 /* the constness of an operation on operands of the given constnesses,
    before it is evaluated */
 Constness combined_constness(Constness a, Constness b);
@@ -2093,7 +2094,7 @@ bool bit_cast_kept(const ImplementationDefinedBehavior &behavior,
    type of any width up to 128 bits; q is a shift's count */
 Constness fold_integer(const ImplementationDefinedBehavior &b,
                        PreprocessingOpOrPunc op, common::IntegerType type,
-                       __int128 p, __int128 q, __int128 &out);
+                       common::Int128 p, common::Int128 q, common::Int128 &out);
 Constness fold_binary(const ImplementationDefinedBehavior &b,
                       SourceFiles::FloatingRoundingMode floating_point_pragma,
                       PreprocessingOpOrPunc op, FundamentalType t,
@@ -2611,7 +2612,7 @@ class SemanticTree
        node, n itself when edit changes nothing */
     /* (out of line: the copy stays out of the recursive callers' frames) */
     template <typename Edit>
-    __attribute__((noinline)) SemanticIndex with(SemanticIndex n, Edit edit)
+    VNOINLINE SemanticIndex with(SemanticIndex n, Edit edit)
     {
         SemanticNode changed = records[n];
         edit(changed);
@@ -2985,12 +2986,12 @@ class SemanticAnalysis
     /* [expr.const]/4: the values of the variables marked wide_value */
     struct WideVariable {
         EntityIndex entity = 0;
-        unsigned __int128 value = 0;
+        common::UInt128 value = 0;
     };
     OwnedArray<WideVariable> wide_variables;
     /* [dcl.asm] each asm-declaration's string-literal token, in order */
     OwnedArray<TokenIndex> file_asms;
-    unsigned __int128 wide_variable_value(EntityIndex e) const;
+    common::UInt128 wide_variable_value(EntityIndex e) const;
     OwnedArray<AnalysedDeclaration> declarations;
     /* [temp.dep.candidate]/1: a call in an instantiated body whose name
        neither unqualified lookup at the definition nor argument-dependent
@@ -3564,20 +3565,19 @@ class SemanticAnalysis
                                        const char *what, size_t refusals_before,
                                        CallSite where = CallSite());
     /* the last refusal recorded gets this text as its detail (a copy) */
-    __attribute__((noinline, cold)) void
-    last_unsupported_detail(const char *text, size_t size);
+    VNOINLINE VCOLD void last_unsupported_detail(const char *text, size_t size);
     /* the last refusal recorded was of a use of e, a name held by a
        declaration not analysed: it names that declaration */
     void last_unsupported_held_by(EntityIndex e);
     /* the last refusal of an instantiation: the failure of the
        specialization's own analysis, "instantiation refused: [SUBCLAUSE]
        FILE:LINE DETAIL" */
-    __attribute__((noinline, cold)) void
+    VNOINLINE VCOLD void
     instantiation_detail(const UnsupportedConstruct &inner);
     /* the last refusal of a constant evaluation: where the evaluator gave
        up, "evaluator met LINE (KIND)" */
     /* the evaluator's last "no rules" line as the last refusal's detail */
-    __attribute__((noinline, cold)) void evaluator_stop_detail();
+    VNOINLINE VCOLD void evaluator_stop_detail();
     /* why constant_expression answered no (1: analysis folded it as not
        constant, 2: no node, 3: the evaluator applied a rule of [expr.const]/5), for evaluator_stop_detail */
     uint8_t constant_stop = 0;
@@ -3608,8 +3608,8 @@ class SemanticAnalysis
     /* whether the last certain "not a constant expression" was a read of a
        variable that is not usable in constant expressions ([expr.const]/5.9) */
     bool not_constant_by_variable_read() const;
-    __attribute__((noinline, cold)) void
-    evaluation_detail(SemanticIndex node, bool gave_up, const ConstantValue &v);
+    VNOINLINE VCOLD void evaluation_detail(SemanticIndex node, bool gave_up,
+                                           const ConstantValue &v);
     AnalysisResult not_supported(SyntaxRef n, const char *subclause,
                                  CallSite where = CallSite());
     /* whether the parser gave up on a part of the declaration */
@@ -7000,7 +7000,7 @@ class SemanticAnalysis
     ConstantValue bit_field_member_stored(EntityIndex member,
                                           ConstantValue v) const;
     bool pointer_offset_count(QualifiedType type, const ConstantValue &i,
-                              __int128 &n) const;
+                              common::Int128 &n) const;
     void pin_objects(ConstantEvaluation &state) const;
     /* (constructed: or the innermost object under construction or
        destruction on the way, [class.cdtor]/4) */
@@ -7187,7 +7187,7 @@ class SemanticAnalysis
                                      EntityIndex function,
                                      QualifiedType pointer, ConstantValue &v);
     /* [expr.add]/4: p moved by n elements */
-    Constness offset_pointer(const ConstantValue &p, __int128 n,
+    Constness offset_pointer(const ConstantValue &p, common::Int128 n,
                              ConstantValue &moved) const;
     /* [expr.unary.op]/1: the place of the object p points to */
     Constness pointed_place(const ConstantEvaluation &state,

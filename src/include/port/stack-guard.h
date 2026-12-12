@@ -4,7 +4,6 @@
  * this thread's stack are left; it costs a TLS load and a compare. */
 #ifndef VCC_PORT_STACK_GUARD_H
 #define VCC_PORT_STACK_GUARD_H
-#include <pthread.h>
 #include "port/cpu.h"
 #include <stdint.h>
 
@@ -12,7 +11,7 @@ inline constexpr auto VSTACK_GUARD_RESERVE = 128u << 10;
 
 namespace port
 {
-extern _Thread_local uintptr_t stack_guard_limit;
+extern thread_local uintptr_t stack_guard_limit;
 void stack_guard_init();
 
 static inline int stack_guard_low()

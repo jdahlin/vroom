@@ -32,6 +32,7 @@
  * grammar.  With clang_type_trait_names the keyword is an identifier when
  * no '(' follows (parse/token-stream.cpp).
  */
+#include "common/int128.h"
 #include <array>
 #include "../../../cplusplus-internal.h"
 #include "frontend/cplusplus/sema.h"
@@ -983,14 +984,14 @@ AnalysisResult SemanticAnalysis::clang_type_trait(SyntaxRef n,
             return not_supported_because(n, "ext.clang",
                                          "__array_extent with a dimension that "
                                          "is not an integral constant");
-        __int128 dimension = integer_value(
+        common::Int128 dimension = integer_value(
             tokens.files.behavior, fundamental_of(index.type), index.value);
         if (dimension < 0)
             return not_supported_because(
                 n, "ext.clang", "__array_extent with a negative dimension");
         uint64_t extent = 0;
         QualifiedType k = t;
-        for (__int128 i = 0;; i++) {
+        for (common::Int128 i = 0;; i++) {
             const struct Type &at = type_table[k.unqualified()];
             if (at.kind != Type::Kind::Array)
                 break;

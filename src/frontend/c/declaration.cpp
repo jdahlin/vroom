@@ -1,5 +1,6 @@
 /* vcc front end: declarations, cc_declaration_bind(), K&R parameters and the declaration list */
 #include <array>
+#include "common/attributes.h"
 #include "cc-internal.h"
 #include "frontend/c/ast-builder.h"
 
@@ -33,7 +34,7 @@ CC_PRIVATE uint32_t attribute_new(cc::Context *c, const Attrs *a)
 }
 
 /* clang's -Wdeprecated-declarations for a use at loc of name, a: the record */
-CC_PRIVATE __attribute__((noinline, cold)) void
+CC_PRIVATE VNOINLINE VCOLD void
 deprecated_use_report(cc::Context *c, uint32_t loc, uint32_t name,
                       const Attrs *a, uint32_t dloc)
 {
@@ -280,7 +281,7 @@ CC_PRIVATE uint32_t declaration_bind(cc::Context *c,
             c->syms[s].tdef = 0;
         }
         if (at.depr) [[unlikely]] { /* only what a typedef's use needs */
-            Attrs da = {.x86_features.bits[0] = 0};
+            Attrs da = {};
 
             da.depr = at.depr, da.deprmsg = at.deprmsg;
             cc::attribute_apply_symbol(c, &c->syms[s], &da);

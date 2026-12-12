@@ -14,6 +14,7 @@
  * including the initialization of a function parameter, the initialization
  * of a return value, or when an initializer follows a declarator."
  */
+#include "common/int128.h"
 #include <array>
 #include "../../cplusplus-internal.h"
 #include "frontend/cplusplus/sema.h"
@@ -193,8 +194,8 @@ AnalysisResult SemanticAnalysis::narrowing(SyntaxRef at,
         /* [dcl.init.list]/7.3: the integer's value is kept when the
            significant bits (from the highest set bit to the lowest) fit
            long double's significand, the fraction bits and the leading one */
-        __int128 v = integer_value(b, f, m.value);
-        auto magnitude = static_cast<unsigned __int128>(v);
+        common::Int128 v = integer_value(b, f, m.value);
+        auto magnitude = static_cast<common::UInt128>(v);
         if (fundamental_type_is_signed(b, f) && v < 0)
             magnitude = -magnitude;
         unsigned significant = 0;
@@ -4228,14 +4229,14 @@ AnalysisResult SemanticAnalysis::designator_elements(
             return not_supported_because(
                 at, "expr.const",
                 "an array designator index not evaluated as a constant");
-        __int128 value =
+        common::Int128 value =
             integer_value(behavior, fundamental_of(e.type), e.value);
         if (value < 0)
             return ill_formed(at,
                               "an array designator's index shall not be "
                               "negative",
                               "dcl.init.aggr");
-        if (value > static_cast<__int128>(UINT32_MAX))
+        if (value > static_cast<common::Int128>(UINT32_MAX))
             return not_supported_because(at, "dcl.init.aggr",
                                          "an array designator index too large");
         entry = static_cast<uint64_t>(value);

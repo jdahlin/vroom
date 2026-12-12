@@ -1,4 +1,5 @@
 /* vcc arm64 code generator: frame slots, addresses and typed loads and stores that VIR's lowering shares with the walker */
+#include "port/jump.h"
 #include "common/literal.h"
 #include "../../../codegen/codegen-internal.h"
 
@@ -11,7 +12,7 @@ VPRIV int64_t a64_frame_slot_allocate(CodegenContext *e, uint64_t size,
     if (align >
         16) { /* x28: the base of the realigned frame if it turns out dynamic */
         if (e->local_register_candidate_count)
-            _longjmp(
+            VLONGJMP(
                 e->bail_jump,
                 2); /* it holds a register variable (they start at x28): again without */
         e->temporaries_reserved |=

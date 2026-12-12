@@ -2,8 +2,12 @@
  * (the input, macro and .rept expansions), the statement scanner, directive dispatch, the
  * instruction hand-off, and the lifecycle (as_new, as_begin, as_snippet_assemble, as_end).
  * Everything else is in the files beside it, one job each; as_SRC in the Makefile lists them. */
+#include "common/indexed-table.h"
+#include "port/strings.h"
 #include <array>
 #include <bit>
+#include "port/memory.h"
+#include "common/attributes.h"
 #include "common/literal.h"
 #include "as-internal.h"
 #include <ctype.h>
@@ -85,8 +89,9 @@ VPRIV void frame_pop(as::Context *a)
 
 /* bytes as_statement_next must look at: newline, ';', comments, strings */
 // NOLINTNEXTLINE(modernize-avoid-c-arrays): a table indexed by its designators
-static constexpr uint8_t statement_stop_table[256] = {
-    ['\n'] = 1, [';'] = 1, ['/'] = 1, ['"'] = 1};
+static constexpr auto statement_stop_table =
+    common::indexed_table<uint8_t, 256>(
+        {{'\n', 1}, {';', 1}, {'/', 1}, {'"', 1}});
 
 /* first byte of [p, e) in sstop (or e) */
 static inline const char *statement_stop_find(const char *p, const char *e)
@@ -120,8 +125,7 @@ static inline const char *statement_stop_find_x64(const char *p, const char *e)
 }
 
 /* The general case: copy the statement into a->statement_buffer without comments. */
-static __attribute__((noinline)) size_t statement_next_copy(as::Context *a,
-                                                            as::Frame *f)
+static VNOINLINE size_t statement_next_copy(as::Context *a, as::Frame *f)
 {
     const char *p = f->cursor, *e = f->end;
     char *o = reinterpret_cast<char *>(a->statement_buffer.base);
@@ -257,10 +261,8 @@ static __attribute__((noinline)) size_t statement_next_copy(as::Context *a,
  * the frame text (no comment or string in it, the common case) or in
  * a->statement_buffer.  Returns its length; sets *raw to where it started in the frame
  * text.  The text is not NUL-terminated. */
-VPRIV __attribute__((always_inline)) size_t statement_next(as::Context *a,
-                                                           as::Frame *f,
-                                                           const char **raw,
-                                                           const char **s)
+VPRIV VALWAYS_INLINE size_t statement_next(as::Context *a, as::Frame *f,
+                                           const char **raw, const char **s)
 {
     const char *p = f->cursor, *e = f->end;
     *raw = p;
@@ -381,7 +383,7 @@ static int symbol_assign(as::Context *a, as::Text n, const char *p,
                                sizeof *a->register_aliases *
                                    a->register_alias_count);
                     a->register_aliases =
-                        static_cast<__typeof__(a->register_aliases)>(nb),
+                        static_cast<decltype(a->register_aliases)>(nb),
                     a->register_alias_capacity = nc;
                 }
                 a->register_aliases[a->register_alias_count].sym = y;
@@ -445,8 +447,8 @@ static int symbol_assign(as::Context *a, as::Text n, const char *p,
 }
 
 /* Keep the directive handlers out of the per-instruction statement loop. */
-static __attribute__((noinline)) int
-directive_dispatch(as::Context *a, as::Text w, const char *p, const char *e)
+static VNOINLINE int directive_dispatch(as::Context *a, as::Text w,
+                                        const char *p, const char *e)
 {
     const char *d = w.text + 1;
     size_t n = w.length - 1;
@@ -864,7 +866,7 @@ directive_dispatch(as::Context *a, as::Text w, const char *p, const char *e)
                     as::region_alloc(&a->definitions, sizeof *a->symvers * nc);
                 if (a->symver_count)
                     memcpy(t, a->symvers, sizeof *a->symvers * a->symver_count);
-                a->symvers = static_cast<__typeof__(a->symvers)>(t);
+                a->symvers = static_cast<decltype(a->symvers)>(t);
                 a->symver_capacity = nc;
             }
             a->symvers[a->symver_count].orig = ya;
@@ -1086,10 +1088,10 @@ void as_free(as::Context *a)
 {
     vregion_unpoison(&a->expansion_text);
     vregion_unpoison(&a->definitions);
-    munmap(a->expansion_text.base, a->expansion_text.cap);
-    munmap(a->definitions.base, a->definitions.cap);
-    munmap(a->statement_buffer.base, a->statement_buffer.cap);
-    munmap(a, sizeof *a);
+    port::memory_unmap(a->expansion_text.base, a->expansion_text.cap);
+    port::memory_unmap(a->definitions.base, a->definitions.cap);
+    port::memory_unmap(a->statement_buffer.base, a->statement_buffer.cap);
+    port::memory_unmap(a, sizeof *a);
 }
 
 void include_directory_set(as::Context *a, const char *dir)

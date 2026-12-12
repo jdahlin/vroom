@@ -16,6 +16,7 @@
  * to read one that may be none.
  */
 
+#include <type_traits>
 #include "common/asan.h"
 #include "common/fail.h"
 #include "frontend/cplusplus/table-index.h"
@@ -45,7 +46,8 @@ template <typename Tag> struct IndexNone {
 
 template <typename T> class Optional
 {
-    static_assert(__is_trivially_copyable(T) && __is_trivially_destructible(T),
+    static_assert(std::is_trivially_copyable_v<T> &&
+                      std::is_trivially_destructible_v<T>,
                   "optional holds trivially copyable values");
 
   public:

@@ -4,6 +4,7 @@
  */
 #ifndef VCC_EMIT_FLOW_H
 #define VCC_EMIT_FLOW_H
+#include "common/attributes.h"
 #include <stdbool.h>
 #include <stdint.h>
 
@@ -44,6 +45,6 @@ VPRIV bool em_flow_build(EmFlowGraph *g, uint32_t blocks,
  */
 VPRIV bool em_flow_liveness(const EmFlowGraph *g, const EmFlowTransfer *t,
                             EmFlowLive *live, uint32_t budget);
-VPRIV void em_flow_graph_free(EmFlowGraph *g) __attribute__((unused));
-VPRIV void em_flow_live_free(EmFlowLive *live) __attribute__((unused));
+VPRIV void em_flow_graph_free(EmFlowGraph *g) VUNUSED;
+VPRIV void em_flow_live_free(EmFlowLive *live) VUNUSED;
 #endif

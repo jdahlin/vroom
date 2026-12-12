@@ -27,7 +27,8 @@ CAMEL = re.compile(r'[A-Z][A-Za-z0-9]*')
 # names the language or the library looks up by their spelling
 PROTOCOL = {'difference_type', 'iterator_concept', 'value_type', 'native_handle_type', 'type_'}
 # (port/thread.h is std::thread's interface)
-PROTOCOL_OF = {'src/include/port/thread.h': {'thread', 'type', 'decay'},
+PROTOCOL_OF = {'src/include/host-windows/host/posix.h': {'ssize_t'},  # POSIX's own name
+               'src/include/port/thread.h': {'thread', 'type', 'decay'},
                # (`using type =`: a trait's)
                'src/include/frontend/cplusplus/sema.h': {'type'}}
 

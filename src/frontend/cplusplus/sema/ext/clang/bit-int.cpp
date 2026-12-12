@@ -13,6 +13,7 @@
  * (conversions, promotions, arithmetic) are not analysed yet: an
  * expression of the type is unsupported, and so is unsigned _BitInt(N).
  */
+#include "common/int128.h"
 #include "../../../cplusplus-internal.h"
 #include "frontend/cplusplus/sema.h"
 
@@ -52,10 +53,10 @@ AnalysisResult SemanticAnalysis::clang_bit_int_type(SyntaxRef n,
     if (!constant)
         return not_supported_because(
             n, "ext.clang", "a _BitInt width that is not an integral constant");
-    __int128 bits =
+    common::Int128 bits =
         integer_value(tokens.files.behavior, fundamental_of(m.type), m.value);
     /* (an unsigned _BitInt may be one bit wide) */
-    __int128 least = 2;
+    common::Int128 least = 2;
     if (is_unsigned)
         least = 1;
     if (bits < least || bits > tokens.files.behavior.bit_precise_maximum_width)

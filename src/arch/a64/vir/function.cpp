@@ -19,6 +19,7 @@
  * go into a small block after the branch's own (a label, the moves, a jump).
  */
 
+#include "port/jump.h"
 #include <array>
 #include "common/attributes.h"
 #include "common/literal.h"
@@ -27,7 +28,7 @@
 #include "common/span.h"
 #include "port/cpu.h"
 
-_Thread_local A64VirThreadState a64_vir_thread_state_instance;
+thread_local A64VirThreadState a64_vir_thread_state_instance;
 
 /* The callbacks of the shared driver (codegen/vir/lowering-driver.h) */
 
@@ -113,7 +114,7 @@ static void vl_target_block_end(void *ctx, uint32_t b)
         uint32_t n = L->edge_branch_count;
         struct {
             uint32_t l, e, to;
-        } *tr = VALLOCA(__typeof__(*tr), n);
+        } *tr = VALLOCA(std::remove_pointer_t<decltype(tr)>, n);
 
         memcpy(tr, L->edge_branches, n * sizeof *tr);
         L->edge_branch_count = 0;
@@ -174,7 +175,7 @@ static void vl_target_after_blocks(void *ctx)
         }
 }
 
-static __attribute__((noreturn)) void vl_target_fail(void *ctx, const char *why)
+static VNORETURN void vl_target_fail(void *ctx, const char *why)
 {
     a64_vir_fail(static_cast<A64VirContext *>(ctx), why);
 }
@@ -609,7 +610,7 @@ VPRIV bool a64_vir_function_lower(CodegenContext *e, uint32_t s,
     e->function_instance = nullptr;
     e->vir_failure_reason = nullptr;
     e->vir_try = true; /* efatal, eerror: back here */
-    switch (_setjmp(e->bail_jump)) {
+    switch (VSETJMP(e->bail_jump)) {
     case 0:
         break;
     default:

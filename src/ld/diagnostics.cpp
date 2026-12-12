@@ -9,17 +9,18 @@
  * binary because a binary links only one of the two.
  */
 
+#include "common/attributes.h"
+#include "port/sync.h"
 #include "ld-internal.h"
 
 namespace ld
 {
 
 /* one line at a time from all threads and all links of the process */
-static pthread_mutex_t diagnostics_lock = PTHREAD_MUTEX_INITIALIZER;
+static port::Mutex diagnostics_lock = PORT_MUTEX_INIT;
 
-static __attribute__((format(printf, 3, 0))) void
-diagnostic_print(ld::Diagnostics *d, const char *kind, const char *fmt,
-                 va_list ap)
+static VFORMAT(3, 0) void diagnostic_print(ld::Diagnostics *d, const char *kind,
+                                           const char *fmt, va_list ap)
 {
     va_list aq;
     char small[512], *m = small;

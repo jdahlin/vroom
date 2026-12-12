@@ -14,15 +14,13 @@
 #include <array>
 #include <ctype.h>
 #include <errno.h>
-#include <fcntl.h>
 #include <stdbool.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include <sys/stat.h>
-#include <unistd.h>
 
+#include "port/fd.h"
 #include "common/attributes.h"
 #include "common/intern.h"
 #include "frontend/lex/lex.h"
@@ -319,7 +317,7 @@ static int depfile_parse(utils::Job *j, char *p, const char *target)
 
 static char *file_read(const char *cwd, const char *path, char *abs, size_t cap)
 {
-    struct stat st;
+    port::FileStat st;
     char *buf;
     int fd;
 
@@ -327,21 +325,23 @@ static char *file_read(const char *cwd, const char *path, char *abs, size_t cap)
         snprintf(abs, cap, "%s/%s", cwd, path);
     else
         snprintf(abs, cap, "%s", path);
-    fd = open(abs, O_RDONLY);
+    fd = port::file_open_read(abs);
     if (fd < 0)
         return nullptr;
-    if (fstat(fd, &st) || !(buf = static_cast<char *>(
-                                malloc(static_cast<size_t>(st.st_size) + 1)))) {
-        close(fd);
+    if (port::file_stat(fd, &st) ||
+        !(buf = static_cast<char *>(
+              malloc(static_cast<size_t>(st.st_size) + 1)))) {
+        port::file_close(fd);
         return nullptr;
     }
-    if (read(fd, buf, static_cast<size_t>(st.st_size)) != st.st_size) {
+    if (port::file_read_bytes(fd, buf, static_cast<size_t>(st.st_size)) !=
+        st.st_size) {
         free(buf);
-        close(fd);
+        port::file_close(fd);
         return nullptr;
     }
     buf[st.st_size] = 0;
-    close(fd);
+    port::file_close(fd);
     return buf;
 }
 
@@ -381,16 +381,17 @@ int fixdep_run(const char *cwd, const char *depfile, const char *target,
         snprintf(oabs.data(), sizeof(oabs), "%s/%s", cwd, cmdfile);
     else
         snprintf(oabs.data(), sizeof(oabs), "%s", cmdfile);
-    fd = open(oabs.data(), O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, 0644);
-    rc = fd < 0 || write(fd, o.p, o.n) != static_cast<ssize_t>(o.n);
-    if (fd >= 0 && close(fd))
+    fd = port::file_create(oabs.data(), 0644);
+    rc = fd < 0 ||
+         port::file_write_bytes(fd, o.p, o.n) != static_cast<ptrdiff_t>(o.n);
+    if (fd >= 0 && port::file_close(fd))
         rc = 1;
     free(o.p);
     if (rc) {
         dprintf(errfd, "fixdep: not all data was written to the output\n");
         return 1;
     }
-    unlink(dabs.data()); /* rm -f $(depfile) */
+    port::path_remove(dabs.data()); /* rm -f $(depfile) */
     return 0;
 }
 

@@ -284,7 +284,7 @@ static inline bool walk_slot_free_take(WalkState *W, uint64_t size,
 } // namespace codegen
 
 /* x86-64: the calling convention of the call, function or va_list the next WALK_LOWER(classify), WALK_LOWER(call),
-   WALK_LOWER(params), WALK_LOWER(va_start) or WALK_LOWER(va_arg) is for (e->msabi; PLAN-win64.md WIN2): fty a function
+   WALK_LOWER(params), WALK_LOWER(variadic_start) or WALK_LOWER(variadic_next) is for (e->msabi; PLAN-win64.md WIN2): fty a function
    type or a pointer to one, 0 the target's own (library helpers).  Set right before each: the
    evaluation of an argument may make other calls in between.  (em_: one copy for both walkers) */
 static inline void em_abi(CodegenContext *e, cc::AstQualifiedType fty)

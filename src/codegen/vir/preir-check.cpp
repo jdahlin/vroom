@@ -23,6 +23,7 @@
  * What it does not check because nothing writes it down: types, that every reachable block
  * is in V->order.
  */
+#include "common/attributes.h"
 #include "../walk/walk.h"
 #include "../walk/proto.h"
 #include "preir.h"
@@ -39,8 +40,7 @@ struct VirbuildPreirChecker {
 };
 
 static void virbuild_preir_check_fail(VirbuildPreirChecker *k, const char *fmt,
-                                      ...)
-    __attribute__((format(printf, 2, 3)));
+                                      ...) VFORMAT(2, 3);
 static void virbuild_preir_check_fail(VirbuildPreirChecker *k, const char *fmt,
                                       ...)
 {

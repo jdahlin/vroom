@@ -15,15 +15,15 @@
  */
 #include <algorithm>
 #include <array>
+#include "port/fd.h"
 #include "common/attributes.h"
 #include "common/literal.h"
 #include "diagnostics-store.h"
 #include "common/scoped-cleanup.h"
-#include <pthread.h>
+#include "port/sync.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include <unistd.h>
 #include "common/span.h"
 #include "common/fail.h"
 
@@ -60,7 +60,7 @@ static inline char *diagnostics_string_text(vccd::DiagnosticsInternedString *p)
 
 constexpr auto VCCD_DIAGNOSTICS_BUCKETS = 4096;
 
-static pthread_mutex_t diagnostics_lock = PTHREAD_MUTEX_INITIALIZER;
+static port::Mutex diagnostics_lock = PORT_MUTEX_INIT;
 static vccd::DiagnosticsUnit
     *diagnostics_unit_buckets[VCCD_DIAGNOSTICS_BUCKETS];
 static uint64_t
@@ -385,7 +385,7 @@ static bool diagnostics_key_before(const vccd::DiagnosticsKeyCount &x,
 static bool diagnostics_write(int fd, const char *s, size_t n)
 {
     while (n) {
-        ssize_t w = write(fd, s, n);
+        ptrdiff_t w = port::file_write_bytes(fd, s, n);
 
         if (w <= 0)
             return false;
@@ -442,7 +442,7 @@ int diagnostics_query(const char *what, int fd, int errfd)
                 what);
         return 1;
     }
-    VLOCK_AS(dg, vccd::diagnostics_lock);
+    common::Lock dg{vccd::diagnostics_lock};
     for (vccd::DiagnosticsUnit *head : vccd::diagnostics_unit_buckets)
         for (vccd::DiagnosticsUnit *t = head; t; t = t->next) {
             if (n == c)
@@ -538,7 +538,7 @@ int diagnostics_query(const char *what, int fd, int errfd)
         free(fl);
         free(fi);
     }
-    VUNLOCK(dg);
+    dg.unlock();
     free(all);
     return 0;
 }

@@ -19,7 +19,7 @@
  *   vstring_index_free(t)                        the slots; the table is empty again
  *
  * A zero table is empty and ready.  Do not add under a scope that holds a
- * VAUTO* or VLOCK resource (it can fail the job).
+ * scoped resource (common/scoped-cleanup.h) (it can fail the job).
  */
 #ifndef VCC_COMMON_STRING_INDEX_H
 #define VCC_COMMON_STRING_INDEX_H

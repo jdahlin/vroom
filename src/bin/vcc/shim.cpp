@@ -15,13 +15,13 @@
  * (shell.c); anything vccd declines, any other argv, and a missing vccd run
  * the real shell, $VSH_REAL (default /bin/sh), with the same arguments.
  */
+#include <stddef.h>
+#include "port/fd.h"
 #include "common/attributes.h"
 #include "driver/options-help.h"
 #include "ld/options-help.h"
 #include "common/cmdlib.h"
-#include <sys/stat.h>
 #include <sys/file.h>
-#include <fcntl.h>
 #include <spawn.h>
 #ifdef __APPLE__
 #include <mach-o/dyld.h>
@@ -34,7 +34,6 @@
 #include <string.h>
 #include <sys/socket.h>
 #include <sys/un.h>
-#include <unistd.h>
 
 #include "protocol.h"
 
@@ -54,7 +53,7 @@ static char
 static char **shim_argv;
 
 /* the real shell, in this process: nothing has been written or run yet */
-static __attribute__((noreturn)) void shim_real_shell_exec()
+static VNORETURN void shim_real_shell_exec()
 {
     const char *sh = getenv("VSH_REAL");
 
@@ -62,14 +61,14 @@ static __attribute__((noreturn)) void shim_real_shell_exec()
         sh = "/bin/sh";
     shim_argv[0] = VUNCONST(char *, sh);
     execv(sh, shim_argv);
-    (void)!write(2, "vsh: cannot run the real shell\n", 31);
+    (void)!port::file_write_bytes(2, "vsh: cannot run the real shell\n", 31);
     _exit(127);
 }
 #endif
 
-static __attribute__((noreturn)) void shim_die(const char *msg)
+static VNORETURN void shim_die(const char *msg)
 {
-    (void)!write(2, msg, strlen(msg));
+    (void)!port::file_write_bytes(2, msg, strlen(msg));
     _exit(127);
 }
 
@@ -88,23 +87,23 @@ static int shim_vccd_path_find(char *v, size_t cap)
 {
     char exe[4096], rp[4096], *sl;
     uint32_t el = sizeof(exe);
-    struct stat st;
+    port::FileStat st;
 
 #ifdef __APPLE__
-    if (_NSGetExecutablePath(exe, &el) || !realpath(exe, rp) ||
+    if (_NSGetExecutablePath(exe, &el) || !port::path_real(exe, rp) ||
         !(sl = strrchr(rp, '/')))
         return -1;
 #else
     (void)el, (void)exe;
-    if (!realpath("/proc/self/exe", rp) || !(sl = strrchr(rp, '/')))
+    if (!port::path_real("/proc/self/exe", rp) || !(sl = strrchr(rp, '/')))
         return -1;
 #endif
     *sl = 0;
     if (static_cast<size_t>(snprintf(v, cap, "%s/vccd", rp)) < cap &&
-        !stat(v, &st))
+        !port::path_stat(v, &st))
         return 0;
     if (static_cast<size_t>(snprintf(v, cap, "%s/../vccd", rp)) < cap &&
-        !stat(v, &st))
+        !port::path_stat(v, &st))
         return 0;
     return -1;
 }
@@ -125,7 +124,7 @@ static int shim_vccd_start(const char *dir, const struct sockaddr_un *sa)
         return -1;
     snprintf(lk, sizeof(lk), "%s/lock", dir);
     snprintf(lg, sizeof(lg), "%s/vccd.log", dir);
-    if ((lfd = open(lk, O_RDWR | O_CREAT | O_CLOEXEC, 0600)) < 0 ||
+    if ((lfd = port::file_create_readwrite(lk, 0600)) < 0 ||
         flock(lfd, LOCK_EX))
         return -1;
     for (int t = 0; t < 500; t++) {
@@ -134,13 +133,13 @@ static int shim_vccd_start(const char *dir, const struct sockaddr_un *sa)
                                sizeof(*sa)))
             break; /* another client started it while we waited for the lock */
         if (s >= 0)
-            close(s);
+            port::file_close(s);
         s = -1;
         if (t == 0) {
             av[0] = v, av[1] = "--sock", av[2] = VUNCONST(char *, sa->sun_path),
             av[3] = nullptr;
-            nul = open("/dev/null", O_RDWR | O_CLOEXEC);
-            log = open(lg, O_WRONLY | O_CREAT | O_APPEND | O_CLOEXEC, 0600);
+            nul = port::file_open_readwrite("/dev/null");
+            log = port::file_append(lg, 0600);
             posix_spawn_file_actions_init(&fa);
             posix_spawn_file_actions_adddup2(&fa, nul, 0);
             posix_spawn_file_actions_adddup2(&fa, nul, 1);
@@ -157,13 +156,13 @@ static int shim_vccd_start(const char *dir, const struct sockaddr_un *sa)
                 t = 500;
             posix_spawnattr_destroy(&at);
             posix_spawn_file_actions_destroy(&fa);
-            close(nul);
+            port::file_close(nul);
             if (log >= 0)
-                close(log);
+                port::file_close(log);
         }
-        usleep(10000);
+        port::sleep_microseconds(10000);
     }
-    close(lfd); /* (releases the lock) */
+    port::file_close(lfd); /* (releases the lock) */
     return s;
 }
 #endif
@@ -216,7 +215,7 @@ int main(int argc, char **argv)
     cmsghdr *c;
     int32_t status = 0;
     size_t off, got;
-    ssize_t n;
+    ptrdiff_t n;
     char **e;
     int s, i;
 
@@ -254,13 +253,13 @@ int main(int argc, char **argv)
         shim_real_shell_exec();
 #else
         if (s >= 0)
-            close(s);
+            port::file_close(s);
         if (!deflt || (s = shim_vccd_start(ddir, &sa)) < 0)
             shim_die("vcc: cannot connect to vccd (VCC_SOCK)\n");
 #endif
     }
 
-    if (!getcwd(p, VCCD_PROTOCOL_PAYLOAD_MAX))
+    if (!port::path_current_directory(p, VCCD_PROTOCOL_PAYLOAD_MAX))
         shim_die("vcc: getcwd failed\n");
     p += strlen(p) + 1;
     for (i = 0; i < argc; i++)
@@ -341,8 +340,9 @@ int main(int argc, char **argv)
         }
 
         for (got = 0; got < sizeof(status); got += static_cast<size_t>(n)) {
-            n = read(s, reinterpret_cast<char *>(&status) + got,
-                     sizeof(status) - got);
+            n = port::file_read_bytes(s,
+                                      reinterpret_cast<char *>(&status) + got,
+                                      sizeof(status) - got);
             if (n < 0 && errno == EINTR) {
                 n = 0;
                 continue;
@@ -352,16 +352,16 @@ int main(int argc, char **argv)
         }
         if (status != static_cast<int32_t>(VCCD_STATUS_RETRY) || tries == 20)
             break;
-        close(s);
+        port::file_close(s);
         for (int t = 0; t < 500; t++) {
             s = socket(AF_UNIX, SOCK_STREAM, 0);
             if (s >= 0 &&
                 !connect(s, reinterpret_cast<sockaddr *>(&sa), sizeof(sa)))
                 break;
             if (s >= 0)
-                close(s);
+                port::file_close(s);
             s = -1;
-            usleep(10000);
+            port::sleep_microseconds(10000);
         }
         if (s < 0)
             shim_die("vcc: vccd did not come back after restarting\n");
@@ -371,7 +371,7 @@ int main(int argc, char **argv)
             "vcc: vccd runs another build of vcc than this shim; restart it\n");
 #ifdef VSH
     if (status == static_cast<int32_t>(VCCD_STATUS_DECLINE)) {
-        close(s);
+        port::file_close(s);
         shim_real_shell_exec();
     }
 #endif

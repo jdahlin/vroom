@@ -1,5 +1,6 @@
 /* arm64 lowering of VIR: the ABI (AAPCS64, Apple's), the fixed operands of calls, parameters and returns, and the registers offered to the allocator. */
 
+#include "common/indexed-table.h"
 #include <array>
 #include "common/literal.h"
 #include "lowering-internal.h"
@@ -481,42 +482,42 @@ static void a64_vir_fixed_registers_get(const vir::Function *f, uint32_t v,
 /* the operations whose operands the allocator must place where the lowering wants them:
    a constant table, since every lowering thread hands it to the allocator */
 // NOLINTNEXTLINE(modernize-avoid-c-arrays): a table indexed by its designators
-static constexpr uint8_t a64_vir_operand_fixes[256] = {
-    [std::to_underlying(vir::Op::Param)] = 1,
-    [std::to_underlying(vir::Op::Asm)] = 1,
-    [std::to_underlying(vir::Op::Asmgoto)] = 1,
-    [std::to_underlying(vir::Op::Call)] = 1,
-    [std::to_underlying(vir::Op::Invoke)] = 1,
-    [std::to_underlying(vir::Op::Landingpad)] = 1,
-    [std::to_underlying(vir::Op::Proj)] = 1,
-    [std::to_underlying(vir::Op::Ret)] = 1,
-    [std::to_underlying(vir::Op::Memcpy)] = 1,
-    [std::to_underlying(vir::Op::Memset)] = 1,
-    [std::to_underlying(vir::Op::Load)] = 1,
-    [std::to_underlying(vir::Op::VaStart)] = 1,
-    [std::to_underlying(vir::Op::Store)] = 1,
-    [std::to_underlying(vir::Op::Add)] = 1,
-    [std::to_underlying(vir::Op::Sub)] = 1,
-    [std::to_underlying(vir::Op::And)] = 1,
-    [std::to_underlying(vir::Op::Or)] = 1,
-    [std::to_underlying(vir::Op::Xor)] = 1,
-    [std::to_underlying(vir::Op::Icmp)] = 1,
-    [std::to_underlying(vir::Op::Ptradd)] = 1,
-    [std::to_underlying(vir::Op::Shl)] = 1,
-    [std::to_underlying(vir::Op::Lshr)] = 1,
-    [std::to_underlying(vir::Op::Ashr)] = 1,
-    [std::to_underlying(vir::Op::Mul)] = 1,
-    [std::to_underlying(vir::Op::I2p)] = 1,
-    [std::to_underlying(vir::Op::P2i)] = 1,
-    [std::to_underlying(vir::Op::Trunc)] = 1,
-    [std::to_underlying(vir::Op::Ext)] = 1,
-    [std::to_underlying(vir::Op::Select)] = 1,
-    [std::to_underlying(vir::Op::Tlsaddr)] = 1,
-    [std::to_underlying(vir::Op::Setjmp)] = 1,
-    [std::to_underlying(vir::Op::Axchg)] = 1,
-    [std::to_underlying(vir::Op::Axadd)] = 1,
-    [std::to_underlying(vir::Op::Acas)] = 1,
-};
+static constexpr auto a64_vir_operand_fixes =
+    common::indexed_table<uint8_t, 256>(
+        {{std::to_underlying(vir::Op::Param), 1},
+         {std::to_underlying(vir::Op::Asm), 1},
+         {std::to_underlying(vir::Op::Asmgoto), 1},
+         {std::to_underlying(vir::Op::Call), 1},
+         {std::to_underlying(vir::Op::Invoke), 1},
+         {std::to_underlying(vir::Op::Landingpad), 1},
+         {std::to_underlying(vir::Op::Proj), 1},
+         {std::to_underlying(vir::Op::Ret), 1},
+         {std::to_underlying(vir::Op::Memcpy), 1},
+         {std::to_underlying(vir::Op::Memset), 1},
+         {std::to_underlying(vir::Op::Load), 1},
+         {std::to_underlying(vir::Op::VaStart), 1},
+         {std::to_underlying(vir::Op::Store), 1},
+         {std::to_underlying(vir::Op::Add), 1},
+         {std::to_underlying(vir::Op::Sub), 1},
+         {std::to_underlying(vir::Op::And), 1},
+         {std::to_underlying(vir::Op::Or), 1},
+         {std::to_underlying(vir::Op::Xor), 1},
+         {std::to_underlying(vir::Op::Icmp), 1},
+         {std::to_underlying(vir::Op::Ptradd), 1},
+         {std::to_underlying(vir::Op::Shl), 1},
+         {std::to_underlying(vir::Op::Lshr), 1},
+         {std::to_underlying(vir::Op::Ashr), 1},
+         {std::to_underlying(vir::Op::Mul), 1},
+         {std::to_underlying(vir::Op::I2p), 1},
+         {std::to_underlying(vir::Op::P2i), 1},
+         {std::to_underlying(vir::Op::Trunc), 1},
+         {std::to_underlying(vir::Op::Ext), 1},
+         {std::to_underlying(vir::Op::Select), 1},
+         {std::to_underlying(vir::Op::Tlsaddr), 1},
+         {std::to_underlying(vir::Op::Setjmp), 1},
+         {std::to_underlying(vir::Op::Axchg), 1},
+         {std::to_underlying(vir::Op::Axadd), 1},
+         {std::to_underlying(vir::Op::Acas), 1}});
 
 VPRIV void a64_vir_registers_describe(vir::TargetRegisters *r, bool darwin,
                                       bool fcs)
@@ -537,5 +538,5 @@ VPRIV void a64_vir_registers_describe(vir::TargetRegisters *r, bool darwin,
     } else {
         r->context = nullptr;
     }
-    r->operand_fixes = a64_vir_operand_fixes;
+    r->operand_fixes = a64_vir_operand_fixes.data();
 }

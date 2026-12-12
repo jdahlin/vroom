@@ -15,14 +15,13 @@
  * tried and measured slower: the few misses in existing directories are
  * cheaper than listing them.
  */
-#include <fcntl.h>
 #include <atomic>
 #include <stdint.h>
 #include <stdlib.h>
 #include <string.h>
-#include <sys/mman.h>
-#include <sys/stat.h>
 
+#include "port/memory.h"
+#include "port/fd.h"
 #include "frontend/pp/dircache.h"
 #include "common/fail.h"
 #include "port/reserve.h"
@@ -87,7 +86,7 @@ static void *directory_cache_allocate(size_t n)
                                          std::memory_order_acquire))
             b0 = b;
         else
-            munmap(b, PP_DIRECTORY_CACHE_SIZE),
+            port::memory_unmap(b, PP_DIRECTORY_CACHE_SIZE),
                 b0 = z; /* the winner's; never re-read base plainly (TSan) */
     }
     off = std::atomic_fetch_add(&pp::directory_cache_used,
@@ -132,7 +131,7 @@ static pp::DirectoryNode *directory_cache_node_get(const char *path,
 static int directory_state_probe(pp::DirectoryNode *n)
 {
     int s = std::atomic_load_explicit(&n->state, std::memory_order_acquire);
-    struct stat st;
+    port::FileStat st;
 
     uint32_t cur = lex::vcache_epoch();
 
@@ -143,8 +142,9 @@ static int directory_state_probe(pp::DirectoryNode *n)
         if (std::atomic_load_explicit(&n->epoch, std::memory_order_relaxed) ==
             cur)
             return s;
-        if (!stat(n->path_length ? pp::directory_path(n) : ".", &st) &&
-            S_ISDIR(st.st_mode)) {
+        if (!port::path_stat(n->path_length ? pp::directory_path(n) : ".",
+                             &st) &&
+            port::mode_is_directory(st.st_mode)) {
             std::atomic_store_explicit(&n->state, pp::PpDirectoryExists,
                                        std::memory_order_release);
             return pp::PpDirectoryExists;
@@ -157,8 +157,9 @@ static int directory_state_probe(pp::DirectoryNode *n)
                                             pp::PpDirectoryProbing)) {
         std::atomic_fetch_add_explicit(&pp::directory_probe_count, 1,
                                        std::memory_order_relaxed);
-        if (!stat(n->path_length ? pp::directory_path(n) : ".", &st) &&
-            S_ISDIR(st.st_mode)) {
+        if (!port::path_stat(n->path_length ? pp::directory_path(n) : ".",
+                             &st) &&
+            port::mode_is_directory(st.st_mode)) {
             s = pp::PpDirectoryExists;
         } else {
             s = pp::PpDirectoryMissing;
