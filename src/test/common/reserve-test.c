@@ -5,6 +5,7 @@
 #include <errno.h>
 #include <pthread.h>
 #include <signal.h>
+#include <stdio.h>
 #include <stdint.h>
 #include <string.h>
 #include <sys/mman.h>
@@ -75,6 +76,7 @@ int main(void)
 	int st = 0;
 #ifndef __APPLE__
 	/* (Darwin does not enforce RLIMIT_AS: TODO.md T-darwin-reserve) */
+	puts("reserve-test: low_limit skipped on Darwin (T-darwin-reserve)");
 	st = child_status(low_limit);
 	CHECK(WIFEXITED(st) && WEXITSTATUS(st) == 0);
 #endif

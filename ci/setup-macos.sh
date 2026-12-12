@@ -54,6 +54,7 @@ baked=$(grep -m1 'Cellar/llvm/[0-9.]*/lib/clang/[0-9]*/include' "$root/src/front
 real=$("$LLVM_PREFIX/bin/clang" -print-resource-dir)/include
 if [ -n "$baked" ] && [ "$baked" != "$real" ] && [ ! -e "$baked" ]; then
 	mkdir -p "$(dirname "$baked")"
+	[ -L "$baked" ] && rm "$baked" # dangling link of an earlier run
 	ln -s "$real" "$baked"
 	echo "setup-macos.sh: symlinked $baked -> $real"
 fi

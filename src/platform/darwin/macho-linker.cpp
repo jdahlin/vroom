@@ -72,6 +72,7 @@ enum {
     NSect = 0xe,
     NStab = 0xe0,
     NPext = 0x10,
+    NWeakRef = 0x40,
     NWeakDef = 0x80,
     SZerofill = 1,
     SNonLazySymbolPointers = 6,
@@ -145,6 +146,8 @@ struct MachoGlobalSymbol {
     const char *name;
     uint32_t object, symbol; /* definition, or MACHO_NONE */
     bool weak, common;
+    bool
+        strong_reference; /* some object references it without weak_reference */
     uint64_t common_size; /* common: size */
     uint32_t common_alignment;
     uint32_t import_index;           /* index in imports, or MACHO_NONE */
@@ -1266,6 +1269,8 @@ int macho_link(int argc, char **argv, port::Dir dirfd, FILE *err)
             if (ty == ld::NUndf) {
                 if (x->first_reference_object == MACHO_NONE)
                     x->first_reference_object = oi;
+                if (!(n->description & ld::NWeakRef))
+                    x->strong_reference = true;
                 continue;
             }
             bool weak = n->description & ld::NWeakDef;
@@ -1318,6 +1323,12 @@ int macho_link(int argc, char **argv, port::Dir dirfd, FILE *err)
         MachoGlobalSymbol *x = &ctx->globals[g];
         if (x->object != MACHO_NONE || x->common)
             continue;
+        /* a weak reference to a symbol nothing defines (the _ZTH of an
+           extern thread_local) binds as a weak import: null at run time */
+        if (!macho_libsystem_is_exported(x->name) && !x->strong_reference) {
+            macho_import_index(ctx, g);
+            continue;
+        }
         if (!macho_libsystem_is_exported(x->name)) {
             const char *selected;
             if (x->first_reference_object != MACHO_NONE) {
@@ -1584,9 +1595,14 @@ int macho_link(int argc, char **argv, port::Dir dirfd, FILE *err)
             auto no = static_cast<uint32_t>(names.length);
             macho_buffer_append(ctx, &names, ctx->globals[ctx->imports[i]].name,
                                 strlen(ctx->globals[ctx->imports[i]].name) + 1);
+            const MachoGlobalSymbol &import = ctx->globals[ctx->imports[i]];
+            uint32_t weak_import = 0;
+            if (!import.strong_reference &&
+                !macho_libsystem_is_exported(import.name))
+                weak_import = 1u << 8;
             macho_buffer_append_u32(
                 ctx, &cf,
-                1u | no << 9); /* lib ordinal 1 (libSystem), not weak */
+                1u | weak_import | no << 9); /* lib ordinal 1 (libSystem) */
         }
         auto symbols_off = static_cast<uint32_t>(cf.length);
         macho_buffer_append(ctx, &cf, names.bytes, names.length);
