@@ -74,7 +74,8 @@ AnalysisResult SemanticAnalysis::pointer_qualifier(SyntaxRef op, TokenIndex t,
         Type::Kind k = type_table[type.unqualified()].kind;
         if (k == Type::Kind::Atomic)
             return AnalysisResult::WellFormed;
-        if (k != Type::Kind::Pointer)
+        /* (a pointer to member alike: A::*_Atomic) */
+        if (k != Type::Kind::Pointer && k != Type::Kind::PointerToMember)
             return not_supported_because(
                 op, "ext.clang",
                 "a nullability or _Atomic qualifier on a non-pointer");
