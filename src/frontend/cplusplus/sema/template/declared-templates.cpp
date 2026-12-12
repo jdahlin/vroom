@@ -145,6 +145,19 @@ AnalysisResult SemanticAnalysis::template_declaration(TemplateDeclaration t)
                     out_of_class_class_member(only, none_value, true))
                     return member_definition_of_template(t, d, inner);
             }
+            /* [temp.mem]/1: a member class of a member class template,
+               template<class T> template<class U> struct X<T>::Y<U>::D,
+               behind a template-head for each class template */
+            SyntaxRef innermost = d;
+            size_t heads = 2;
+            while (innermost.is(SyntaxKind::TemplateDeclaration) &&
+                   innermost.size() == 2) {
+                innermost = innermost.template_declaration().declaration();
+                heads++;
+            }
+            if (innermost.is(SyntaxKind::SimpleDeclaration) &&
+                member_class_of_member_template(innermost, heads, none_value))
+                return member_definition_of_template(t, innermost, inner);
             /* what the nested template declaration is, for the detail */
             if (d.is(SyntaxKind::FunctionDefinition)) {
                 SyntaxRef nested = out_of_class_nested(d);

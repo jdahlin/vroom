@@ -9875,6 +9875,14 @@ class SemanticAnalysis
     /* the member's simple-template-id of a member variable template's
        partial specialization defined outside its class (S<T>::v<U *>), or 0 */
     SyntaxRef out_of_class_partial_member(SyntaxRef declaration) const;
+    SyntaxRef
+    member_class_of_member_template(SyntaxRef declaration, size_t heads,
+                                    Optional<TokenIndex &> name) const;
+    SyntaxRef member_definition_qualifier(SyntaxRef definition,
+                                          Optional<TokenIndex &> name) const;
+    EntityIndex member_class_definition(const TemplateMemberDefinition &o,
+                                        EntityIndex specialization,
+                                        TokenIndex &name);
     bool out_of_class_constructor_template_id(SyntaxRef definition) const;
     bool out_of_class_destructor_mismatch(SyntaxRef definition);
     SyntaxRef out_of_class_nested(SyntaxRef definition,

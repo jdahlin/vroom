@@ -1305,15 +1305,12 @@ void SemanticAnalysis::complete_member_class(EntityIndex c)
     for (uint32_t m = 0; m < template_member_definitions.size(); m++) {
         const TemplateMemberDefinition o = template_member_definitions[m];
         if (o.template_entity != record.template_entity ||
-            o.pattern != record.pattern || o.inner ||
-            !o.definition.is(SyntaxKind::SimpleDeclaration))
+            o.pattern != record.pattern)
             continue;
         TokenIndex name = 0;
-        if (!out_of_class_class_member(sole_decl_specifier(o.definition),
-                                       name) ||
-            tokens.identifier(name) != entity_table[c].name ||
-            member_class_holder(sole_decl_specifier(o.definition), outer) !=
-                entity_table[c].enclosing)
+        EntityIndex holder = member_class_definition(o, outer, name);
+        if (!holder || tokens.identifier(name) != entity_table[c].name ||
+            holder != entity_table[c].enclosing)
             continue;
         /* (a failure is the use's to report: the class stays incomplete) */
         /* the outcome is kept on the member and its refusals */
@@ -1542,15 +1539,15 @@ AnalysisResult SemanticAnalysis::defer_or_define_member(uint32_t m,
         if (!member || !member->scoped())
             now = true;
     }
-    if (!now && o.definition.is(SyntaxKind::SimpleDeclaration) &&
-        out_of_class_class_member(sole_decl_specifier(o.definition),
-                                  class_name)) {
+    EntityIndex holder = {};
+    if (!now)
+        holder = member_class_definition(
+            o, instantiations.at_index(index).specialization, class_name);
+    if (holder) {
         /* (one already needed complete within the class's instantiation:
            complete_member_class) */
-        EntityIndex mc = entity_table.find(
-            member_class_holder(sole_decl_specifier(o.definition),
-                                instantiations.at_index(index).specialization),
-            tokens.identifier(class_name));
+        EntityIndex mc =
+            entity_table.find(holder, tokens.identifier(class_name));
         if (mc && entity_table[mc].kind == Entity::Kind::ClassType &&
             entity_table[mc].defined)
             return AnalysisResult::WellFormed;
