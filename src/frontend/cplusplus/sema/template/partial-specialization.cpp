@@ -492,6 +492,20 @@ bool SemanticAnalysis::member_class_specialization(SyntaxRef n,
         return true;
     }
     EntityIndex member = entity_table.find(ns.entity, tokens.identifier(id));
+    /* [temp.expl.spec]/7: a member class the enclosing specialization's
+       instantiation has defined already (a use needed it complete) is
+       specialized after that implicit instantiation */
+    if (member && entity_table[member].kind == Entity::Kind::ClassType &&
+        entity_table[member].defined && !entity_table[member].instantiation &&
+        entity_table[member].details().explicitly_instantiated !=
+            EntityDetails::InstantiationKind::Specialization) {
+        result = ill_formed(n,
+                            "a specialization shall be declared before the "
+                            "first use that would cause an implicit "
+                            "instantiation",
+                            "temp.expl.spec");
+        return true;
+    }
     if (!member || entity_table[member].kind != Entity::Kind::ClassType ||
         entity_table[member].defined || entity_table[member].instantiation)
         return false;
@@ -770,6 +784,35 @@ AnalysisResult SemanticAnalysis::class_specialization_definition(
     TemplateRef ct = class_template_of(named);
     /* [temp.class.spec]/6, [temp.expl.spec]/3: declared where the
        primary template is, by its name (not an injected-class-name) */
+    /* [temp.class.spec]/1: what is specialized is a class template; a
+       template template-parameter of the head (not in scope for the
+       lookup above) is none */
+    bool parameter_named = false;
+    SyntaxElement specialized = written.simple_template_id().template_name();
+    for (SyntaxRef parameter : parameters) {
+        TemplateParameterParts form;
+        if (!ct && !qualified_head && specialized &&
+            template_parameter_form(parameter, form) &&
+            form.template_template && form.id &&
+            tokens.identifier(form.id) ==
+                tokens.identifier(specialized.token()))
+            parameter_named = true;
+    }
+    /* ... nor an enclosing template's template template-parameter */
+    if (!ct && !qualified_head && named &&
+        is_template_template_parameter(named))
+        parameter_named = true;
+    /* [temp.alias]/1, [temp.expl.spec]/1: an alias template has no
+       specializations of its own (also the one an instantiation bound to
+       such a parameter) */
+    if (!ct && !qualified_head && named && alias_template_of(named))
+        return ill_formed(n, "an alias template cannot be specialized",
+                          "temp.alias");
+    if (!ct && parameter_named)
+        return ill_formed(n,
+                          "a template template-parameter is not a class "
+                          "template and cannot be specialized",
+                          "temp.class.spec");
     if (!ct) {
         AnalysisResult refused = not_supported(n, rule);
         SyntaxElement template_name =
@@ -1609,10 +1652,17 @@ AnalysisResult SemanticAnalysis::matching_specialization(
             function_templates[TemplateRef::from_number(found[i])];
         if (head_constraint(f.declaration))
             values_only = false;
-        for (uint32_t k = 0; values_only && k < f.pattern_count; k++)
-            if (template_arguments[f.first_pattern + k].kind !=
-                TemplateArgument::KindT::Value)
+        for (uint32_t k = 0; values_only && k < f.pattern_count; k++) {
+            /* (or a type that is a template parameter alone, or names
+               none: X<T, int> and X<int, T>) */
+            const TemplateArgument &a = template_arguments[f.first_pattern + k];
+            bool simple_type = a.kind == TemplateArgument::KindT::Type &&
+                               (type_table[a.type.unqualified()].kind ==
+                                    Type::Kind::TemplateParameter ||
+                                !depends_on_template_parameter(a.type));
+            if (a.kind != TemplateArgument::KindT::Value && !simple_type)
                 values_only = false;
+        }
     }
     if (values_only)
         return ill_formed(at,

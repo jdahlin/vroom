@@ -1085,8 +1085,10 @@ static void copy_deduction(const OwnedArray<T> &from,
    an added one (but the top) is const in the result; none when A is no
    such pointer or nothing is added */
 QualifiedType SemanticAnalysis::qualified_argument(QualifiedType p,
-                                                   QualifiedType a)
+                                                   QualifiedType a,
+                                                   bool &blocked)
 {
+    blocked = false;
     OwnedArray<Qualifiers> cvs;
     /* (a level that is a pointer to member keeps A's class, its own
        deduced against P's by the match after) */
@@ -1107,8 +1109,10 @@ QualifiedType SemanticAnalysis::qualified_argument(QualifiedType p,
         y = type_table[y.unqualified()].operand;
         Qualifiers cv = y.cv() | x.cv();
         if (cv != y.cv()) {
-            if (!constant)
+            if (!constant) {
+                blocked = true;
                 return {};
+            }
             added = true;
         }
         constant = constant && cv.has(cv_const);
@@ -1737,8 +1741,9 @@ AnalysisResult SemanticAnalysis::deduce_from_call(
                     "a call argument whose deduction against the parameter is "
                     "unknown");
             copy_deduction(before, before_set, values, set);
-            if (qualified_argument(p, a).bits &&
-                deduce_type(p, qualified_argument(p, a), values, set))
+            bool blocked = false;
+            QualifiedType qualified = qualified_argument(p, a, blocked);
+            if (qualified.bits && deduce_type(p, qualified, values, set))
                 continue;
             copy_deduction(before, before_set, values, set);
             /* [temp.deduct.call]/4.2: "The transformed A can be another
@@ -1763,6 +1768,13 @@ AnalysisResult SemanticAnalysis::deduce_from_call(
                                   "differs from its parameter's, so deduction "
                                   "fails",
                                   "temp.deduct.type");
+            /* (a chain of pointers whose qualification conversion is
+               impossible: no deduced A is reached, [temp.deduct.call]/4.2,
+               cwg522's b2a) */
+            if (failed && blocked && base <= 0) {
+                failed.value() = true;
+                return AnalysisResult::WellFormed;
+            }
             if (!failed ||
                 (base < 0 && deduction_may_succeed(type_table, p, a)))
                 return not_supported_because(at, "temp.deduct.call",
@@ -1886,7 +1898,17 @@ AnalysisResult SemanticAnalysis::deduce_from_call(
             }
         }
     }
-    VTRY(r, default_template_arguments(at, function_template, values, set));
+    /* (as a candidate's deduction, an ill-formed default fails it) */
+    AnalysisResult r = AnalysisResult::WellFormed;
+    if (failed) {
+        VTRY_SET(r, substituted_default_template_arguments(
+                        at, function_template, values, set, failed.value()));
+        if (failed.value())
+            return AnalysisResult::WellFormed;
+    } else {
+        VTRY_SET(
+            r, default_template_arguments(at, function_template, values, set));
+    }
     /* [temp.deduct]/5: "If the function template has associated
        constraints ([temp.constr.decl]), those constraints are checked for
        satisfaction ([temp.constr.constr]).  If the constraints are not
@@ -2077,7 +2099,10 @@ AnalysisResult SemanticAnalysis::deduce_from_function_type(
                 return AnalysisResult::WellFormed;
             }
         }
-    VTRY(r, default_template_arguments(at, function_template, values, set));
+    VTRY(r, substituted_default_template_arguments(at, function_template,
+                                                   values, set, failed));
+    if (failed)
+        return AnalysisResult::WellFormed;
     bool satisfied = true;
     VTRY_SET(r, template_constraints_satisfied(function_template, values,
                                                satisfied));
@@ -2091,6 +2116,52 @@ AnalysisResult SemanticAnalysis::deduce_from_function_type(
     return AnalysisResult::WellFormed;
 }
 
+/* [temp.deduct]/5: the default template arguments of the parameters
+   neither given nor deduced, substituted; /8: one that is ill-formed for
+   the arguments (an alias template's type-id naming no member, PR15673's
+   enable_if<false>::type) fails the deduction */
+AnalysisResult SemanticAnalysis::substituted_default_template_arguments(
+    SyntaxRef at, TemplateRef function_template,
+    OwnedArray<TemplateArgument> &values, const OwnedArray<bool> &set,
+    bool &failed)
+{
+    /* [temp.deduct]/9: a lambda-expression in a template parameter is not
+       part of the immediate context: a default with one is substituted
+       as before, its errors not a deduction failure */
+    const FunctionTemplate ft = function_templates[function_template];
+    OwnedArray<SyntaxElement> pending;
+    for (auto [i, parameter_node] : enumerate(template_parameter_nodes.run(
+             ft.first_parameter, ft.parameter_count))) {
+        TemplateParameterParts form;
+        if (!set[i] && template_parameter_form(parameter_node, form) &&
+            form.has_default && form.default_argument)
+            pending.append(form.default_argument);
+    }
+    while (!pending.empty()) {
+        SyntaxElement x = pending.back();
+        pending.resize(pending.size() - 1);
+        if (x.is_token())
+            continue;
+        if (x.is(SyntaxKind::LambdaExpression))
+            return default_template_arguments(at, function_template, values,
+                                              set);
+        for (SyntaxElement child : x.elements())
+            pending.append(child);
+    }
+    SubstitutionMark mark = mark_substitution();
+    substituting++;
+    AnalysisResult r =
+        default_template_arguments(at, function_template, values, set);
+    substituting--;
+    if (r == AnalysisResult::IllFormed) {
+        undo_substitution(mark);
+        deduction_default_failures++;
+        failed = true;
+        return AnalysisResult::WellFormed;
+    }
+    return r;
+}
+
 /*
  * [temp.arg.explicit]/4: the arguments of a template-id naming a function
  * with no call and no target type: those written, then the default
@@ -2099,7 +2170,7 @@ AnalysisResult SemanticAnalysis::deduce_from_function_type(
  */
 AnalysisResult SemanticAnalysis::arguments_without_deduction(
     SyntaxRef at, TemplateRef function_template,
-    OwnedArray<TemplateArgument> &arguments, bool &failed)
+    OwnedArray<TemplateArgument> &arguments, bool &failed, bool among_others)
 {
     const struct FunctionTemplate ft = function_templates[function_template];
     auto written = arguments.size();
@@ -2121,8 +2192,17 @@ AnalysisResult SemanticAnalysis::arguments_without_deduction(
             }
         } else {
             TemplateParameterParts form;
-            if (!template_parameter_form(template_parameter_nodes[p], form) ||
-                !(form.has_default || form.pack))
+            bool formed =
+                template_parameter_form(template_parameter_nodes[p], form);
+            /* [temp.arg.explicit]/4: a template-id identifies the
+               specializations its arguments, with the default ones,
+               complete; beside other templates of the name, one they
+               leave incomplete is none of them (CWG115) */
+            if (formed && among_others && !form.has_default && !form.pack) {
+                failed = true;
+                return AnalysisResult::WellFormed;
+            }
+            if (!formed || !(form.has_default || form.pack))
                 return not_supported_because(
                     at, "over.over",
                     "a template-id with not all template arguments in a value "
@@ -2134,7 +2214,10 @@ AnalysisResult SemanticAnalysis::arguments_without_deduction(
         values.append(v);
         set.append(i < written);
     }
-    VTRY(r, default_template_arguments(at, function_template, values, set));
+    VTRY(r, substituted_default_template_arguments(at, function_template,
+                                                   values, set, failed));
+    if (failed)
+        return AnalysisResult::WellFormed;
     bool satisfied = true;
     VTRY_SET(r, template_constraints_satisfied(function_template, values,
                                                satisfied));
@@ -2193,6 +2276,17 @@ AnalysisResult SemanticAnalysis::deduce_from_overload_set(
         return not_supported_because(
             at, "temp.deduct.call",
             "an overload set argument whose functions cannot be listed");
+    /* (a template-id's set is its specializations, functions trial
+       deduction would try: not analysed, CWG115) */
+    TokenIndex after = argument.overload_name + 1;
+    if (!members.templates.empty() &&
+        tokens[after].kind == TokenKind::OperatorOrPunctuator &&
+        preprocessing_op_or_punc_primary(tokens[after].op_or_punc) ==
+            PreprocessingOpOrPunc::Less)
+        return not_supported_because(
+            at, "temp.deduct.call",
+            "a template-id naming several specializations as the argument "
+            "of a parameter of function type");
     if (!members.templates.empty())
         return AnalysisResult::WellFormed;
     /* a pointer to member of a class that depends on a template

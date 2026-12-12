@@ -1096,11 +1096,17 @@ AnalysisResult SemanticAnalysis::undeduced_use(TokenIndex t, EntityIndex e)
             body_failures[x2.details().unsupported_body - 1]);
     if (!undeduced) {
         const Entity &after = entity_table[e];
-        if (after.kind == Entity::Kind::Variable)
-            return not_supported_because(
+        if (after.kind == Entity::Kind::Variable) {
+            AnalysisResult refused = not_supported_because(
                 current_declaration, "dcl.spec.auto",
                 "a variable whose placeholder type is not deduced "
                 "(its initializer was not analysed)");
+            /* [impl.clang] one its initializer's error left undeduced:
+               a follow-on of that error, which clang does not report */
+            if (after.initializer_in_error)
+                unsupported[unsupported.size() - 1].follows_error = true;
+            return refused;
+        }
         if (after.kind == Entity::Kind::Function && after.instantiation) {
             if (after.details().unsupported_body)
                 return not_supported_caused_by(

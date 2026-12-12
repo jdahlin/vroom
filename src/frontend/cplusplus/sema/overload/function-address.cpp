@@ -586,6 +586,7 @@ AnalysisResult SemanticAnalysis::select_for_target(
        [temp.func.order]": the one more specialized than every other is
        selected; none such (or an order not known) is not decided */
     size_t best = matched.size();
+    bool order_unknown = false;
     for (size_t i = 0; i < matched.size() && best == matched.size(); i++) {
         bool beats_all = true;
         for (size_t j = 0; j < matched.size() && beats_all; j++) {
@@ -595,14 +596,20 @@ AnalysisResult SemanticAnalysis::select_for_target(
             int order = function_template_order(matched[i], matched[j], 0,
                                                 unknown, false, false,
                                                 OrderingContext::FunctionType);
+            if (unknown)
+                order_unknown = true;
             if (unknown || order <= 0)
                 beats_all = false;
         }
         if (beats_all)
             best = i;
     }
+    /* every order known and none more specialized than the others:
+       [over.over]/5 leaves several, and the address is ambiguous */
     if (matched.size() > 1 && best == matched.size()) {
-        how = SetSelection::Unknown;
+        how = SetSelection::Ambiguous;
+        if (order_unknown)
+            how = SetSelection::Unknown;
         why = "temp.func.order";
         return AnalysisResult::WellFormed;
     }
@@ -804,7 +811,8 @@ SemanticAnalysis::overload_set_sequence(const ExpressionMeaning &a,
     const char *why = "";
     AnalysisResult r = select_for_target(
         0, set, ft, how, function, template_index, deduced, why, member_class);
-    if (r != AnalysisResult::WellFormed || how == SetSelection::Unknown) {
+    if (r != AnalysisResult::WellFormed || how == SetSelection::Unknown ||
+        how == SetSelection::Ambiguous) {
         s.kind = ConversionSequence::Form::Unknown;
         return s;
     }
@@ -894,6 +902,13 @@ AnalysisResult SemanticAnalysis::target_expression(SyntaxElement e,
     const char *why = "";
     VTRY(r, select_for_target(at, set, ft, how, chosen, template_index, deduced,
                               why, member_class));
+    if (how == SetSelection::Ambiguous)
+        return ill_formed_at_token(set.at,
+                                   "several function template "
+                                   "specializations of the overload set have "
+                                   "the target's type, none of a template "
+                                   "more specialized than the others",
+                                   "over.over");
     if (how == SetSelection::Unknown)
         return not_supported_because(current_declaration, why,
                                      "an overload set whose selection for the "

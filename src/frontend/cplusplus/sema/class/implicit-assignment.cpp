@@ -425,6 +425,13 @@ SemanticAnalysis::subobject_assignment(EntityIndex k, EntityIndex c, bool move,
             defaulted_usable = true;
         }
     }
+    /* [impl.clang] before C++11 a defaulted move assignment's subobject
+       has no overload resolution: its copy assignment operator is called,
+       whatever member templates the class has (p28-cxx11.cpp's C++98
+       run) */
+    if (move && !movings && copies == 1 &&
+        !tokens.files.behavior.has(LanguageFeature::RvalueReferences))
+        move = false;
     EntityIndex chosen = copy;
     uint32_t count = copies;
     if (move && movings) {
@@ -1089,8 +1096,11 @@ AnalysisResult SemanticAnalysis::implicit_assignment_body(EntityIndex c,
     QualifiedType parameter =
         type_table.parameters(entity_table[f].type.unqualified())[0];
     EntityIndex source = synthesized_variable(sf, parameter, true);
-    bool move =
-        type_table[parameter.unqualified()].kind == Type::Kind::RvalueReference;
+    /* ([impl.clang] before C++11 the subobjects are copied, as
+       subobject_assignment has it) */
+    bool move = type_table[parameter.unqualified()].kind ==
+                    Type::Kind::RvalueReference &&
+                tokens.files.behavior.has(LanguageFeature::RvalueReferences);
     OwnedArray<SemanticIndex> statements;
     AnalysisResult r = implicit_assignment(c, n, source, move, statements);
     if (r == AnalysisResult::WellFormed) {
@@ -1119,7 +1129,16 @@ SemanticAnalysis::implicit_assignment(EntityIndex c, SyntaxRef n,
     for (EntityIndex e : order) {
         ExpressionMeaning from;
         from.category = ValueCategory::Lvalue;
-        from.type = type_table[entity_table[source].type.unqualified()].operand;
+        const struct Type &parameter =
+            type_table[entity_table[source].type.unqualified()];
+        from.type = parameter.operand;
+        /* ([impl.clang] before C++11 a defaulted move assignment copies
+           its subobjects by their copy assignment operators, chosen with
+           no overload resolution: as from a const lvalue, which no member
+           template's T&& binds better) */
+        if (!move && parameter.kind == Type::Kind::RvalueReference)
+            from.type = QualifiedType::make(from.type.unqualified(),
+                                            from.type.cv() | cv_const);
         from.evaluation = Constness::NotConstant;
         from.node = expression_node(SemanticNode::Kind::Entity, from, at,
                                     source.index());

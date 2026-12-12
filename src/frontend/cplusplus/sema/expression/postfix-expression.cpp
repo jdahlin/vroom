@@ -1797,6 +1797,13 @@ AnalysisResult SemanticAnalysis::call(SyntaxRef n, ExpressionMeaning &m)
     SyntaxElement callee = syntax.callee();
     SyntaxElement arguments_written = syntax.arguments();
     SyntaxElement parenthesis = syntax.parenthesis();
+    /* (this call's own: a call among its arguments has its own) */
+    ScopedValue<bool> through_using(callee_through_using, false);
+    ScopedValue<EntityIndex> using_scope(callee_using_scope, EntityIndex{});
+    ScopedValue<EntityIndex> found_callee(callee_found, EntityIndex{});
+    if (!using_default_views.empty())
+        callee_through_using =
+            callee_using_scope_of(callee, callee_using_scope, callee_found);
     if (!syntax) {
         PostfixOperationTypeConversion conversion =
             n.postfix_operation().type_conversion();
@@ -2101,6 +2108,9 @@ AnalysisResult SemanticAnalysis::call(SyntaxRef n, ExpressionMeaning &m)
             }
         } else if (dependent) {
             OwnedArray<QualifiedType> types;
+            /* [temp.dep]/2: an argument naming a template argument (a
+               parameter of type T) makes the call dependent */
+            uint32_t names_before = argument_names_found;
             for (SyntaxElement a : arguments) {
                 ExpressionMeaning e;
                 FunctionSet named_set;
@@ -2173,9 +2183,15 @@ AnalysisResult SemanticAnalysis::call(SyntaxRef n, ExpressionMeaning &m)
                         n, "temp.dep.candidate",
                         "functions declared after the template beside "
                         "function templates or other namespaces' functions");
-                if (associated)
+                /* [temp.dep.candidate]/1: a dependent call's
+                   argument-dependent lookup at the point of instantiation
+                   finds them: they are candidates like the others
+                   (cwg164) */
+                bool dependent_call =
+                    argument_names_found != names_before && held.empty();
+                if (associated && !dependent_call)
                     late_associated = x.found_in;
-                else {
+                else if (!associated) {
                     hides_late = x.found_in;
                     hiding_late = true;
                 }
@@ -2309,7 +2325,11 @@ AnalysisResult SemanticAnalysis::call(SyntaxRef n, ExpressionMeaning &m)
         }
         ScopedValue has_arguments(callee_has_arguments, !arguments.empty());
         member_template_name = {};
+        qualified_callee_functions.clear();
         r = expression(callee, f);
+        for (EntityIndex e : qualified_callee_functions)
+            overload_set(e, found_by_adl);
+        qualified_callee_functions.clear();
     }
     if (EntityIndex held = member_template_name) {
         member_template_name = {};
@@ -3090,6 +3110,34 @@ uint32_t SemanticAnalysis::explicit_argument_position(TemplateRef ft,
     return i;
 }
 
+bool SemanticAnalysis::deduction_failure_undecided(
+    TemplateRef g, CheckedSpan<const ExpressionMeaning> arguments)
+{
+    /* ([temp.deduct.call]/4.2: a function type argument may deduce a
+       noexcept-specifier of the parameter's, which is not analysed) */
+    bool undecided = false;
+    for (const ExpressionMeaning &e : arguments) {
+        TypeIndex t = referenced_type(e.type).unqualified();
+        while (type_table[t].kind == Type::Kind::Pointer)
+            t = type_table[t].operand.unqualified();
+        undecided |= type_table[t].kind == Type::Kind::Function;
+        /* ([ext:clang_bit_int]: the bound of a parameter's _BitInt(N)
+           is not deduced) */
+        undecided |= type_table[t].kind == Type::Kind::BitInt;
+    }
+    /* (template template parameters matching variadic templates,
+       [temp.arg.template]/4, deduce more than the analysis does) */
+    const struct FunctionTemplate &single = function_templates[g];
+    for (const auto &parameter_node : template_parameter_nodes.run(
+             single.first_parameter, single.parameter_count)) {
+        TemplateParameterParts form;
+        if (template_parameter_form(parameter_node, form) &&
+            form.template_template)
+            undecided = true;
+    }
+    return undecided;
+}
+
 /*
  * [temp.over]/1: "For each function template, if the argument deduction
  * and checking succeeds, the template-arguments (deduced and/or explicit)
@@ -3187,7 +3235,8 @@ AnalysisResult SemanticAnalysis::template_candidates(
                 Type::Kind::None;
         if (r == AnalysisResult::WellFormed && !failed) {
             if (value_use) {
-                r = arguments_without_deduction(n, g, d, failed);
+                r = arguments_without_deduction(n, g, d, failed,
+                                                group.size() > 1);
             } else if (target_function) {
                 /* [temp.deduct.funcaddr]/1 */
                 OwnedArray<TemplateArgument> given;
@@ -3197,6 +3246,8 @@ AnalysisResult SemanticAnalysis::template_candidates(
                                               failed, given);
             } else {
                 r = deduce_from_call(n, g, meanings, d, failed);
+                if (r == AnalysisResult::WellFormed && failed)
+                    deduction_call_failures++;
             }
         }
         EntityIndex e = {};
@@ -3333,7 +3384,10 @@ AnalysisResult SemanticAnalysis::template_call(
                 VTRY(r, braced_deduction_elements(arguments[i], early[i]));
             }
     for (const ExpressionMeaning &e : early) {
-        if (e.overload_name)
+        /* (an overload set argument-dependent lookup looked into, as
+           overload_set_operand leaves it: its name only, no type; [temp.
+           deduct.call]/6 below) */
+        if (e.overload_name && !(e.type == QualifiedType()))
             return not_supported_because(n, "temp.deduct.call",
                                          "an overloaded function as an "
                                          "argument analysed before the call "
@@ -3366,8 +3420,38 @@ AnalysisResult SemanticAnalysis::template_call(
             early.append(e);
             continue;
         }
+        /* (a template-id naming specializations of several function
+           templates that substitution leaves more than one of: an
+           overload set containing function templates, a non-deduced
+           context, CWG115; its analysis, refused, is dropped) */
+        TokenIndex probe{};
+        {
+            OwnedArray<QualifiedType> associated;
+            bool one_specialization = false;
+            FunctionSet members;
+            if (template_id_argument_types(a, associated, probe,
+                                           one_specialization) &&
+                (one_specialization || !function_set_at(probe, members) ||
+                 members.templates.size() < 2))
+                probe = {};
+        }
         size_t uses_before = name_uses.size();
-        VTRY(r, passed_expression(a, e));
+        size_t unsupported_before = unsupported.size();
+        several_specializations_at = probe;
+        several_specializations_seen = false;
+        AnalysisResult passed = passed_expression(a, e);
+        several_specializations_at = {};
+        if (probe && several_specializations_seen) {
+            unsupported.resize(unsupported_before);
+            name_uses.resize(uses_before);
+            e = ExpressionMeaning();
+            e.overload_name = probe;
+            types.append(e.type);
+            early.append(e);
+            continue;
+        }
+        if (passed != AnalysisResult::WellFormed)
+            return passed;
         /* (a function's name whose other declarations analysis did not
            follow may be such a set too; a cast has chosen one already:
            static_cast<F &>(f), clang's SPECIFIC_MATCHER_OVERLOAD) */
@@ -3633,9 +3717,19 @@ AnalysisResult SemanticAnalysis::template_call(
         uint32_t constraint_failures = deduction_constraint_failures;
         uint32_t mismatches = deduction_value_type_mismatches;
         uint32_t argument_failures = deduction_argument_failures;
+        uint32_t default_failures = deduction_default_failures;
         size_t explicit_count = deduced.size();
         VTRY(r,
              deduce_from_call(n, function_template, meanings, deduced, failed));
+        /* [temp.deduct]/5, /8: the only candidate's default template
+           argument is ill-formed for its arguments */
+        if (failed && !substituting &&
+            deduction_default_failures != default_failures)
+            return ill_formed(n,
+                              "no viable function: a default template "
+                              "argument of the only candidate is ill-formed "
+                              "for its arguments",
+                              "temp.deduct");
         /* [over.match]/3: the only candidate's deduction failed by an
            argument that does not convert to its non-dependent parameter */
         if (failed && !substituting &&
@@ -3664,28 +3758,10 @@ AnalysisResult SemanticAnalysis::template_call(
            no viable function */
         /* ([temp.deduct.call]/4.2: a function type argument may deduce a
            noexcept-specifier of the parameter's, which is not analysed) */
-        bool function_argument = false;
-        for (const ExpressionMeaning &e : early) {
-            TypeIndex t = referenced_type(e.type).unqualified();
-            while (type_table[t].kind == Type::Kind::Pointer)
-                t = type_table[t].operand.unqualified();
-            function_argument |= type_table[t].kind == Type::Kind::Function;
-            /* ([ext:clang_bit_int]: the bound of a parameter's _BitInt(N)
-               is not deduced) */
-            function_argument |= type_table[t].kind == Type::Kind::BitInt;
-        }
-        /* (explicit arguments extending a pack, and template template
-           parameters matching variadic templates, [temp.arg.explicit]/9
-           and [temp.arg.template]/4, deduce more than the analysis does) */
+        bool function_argument = deduction_failure_undecided(
+            function_template, {early.data(), early.size()});
         const struct FunctionTemplate &single =
             function_templates[function_template];
-        for (const auto &parameter_node : template_parameter_nodes.run(
-                 single.first_parameter, single.parameter_count)) {
-            TemplateParameterParts form;
-            if (template_parameter_form(parameter_node, form) &&
-                form.template_template)
-                function_argument = true;
-        }
         /* (every template parameter given explicitly, none a pack: no
            deduction is left, and the substitution decided) */
         bool all_explicit = explicit_count == single.parameter_count;
@@ -3931,8 +4007,13 @@ SemanticAnalysis::call_with(SyntaxRef n, ExpressionMeaning &f,
     }
     size_t defaults = 0;
     if (called)
-        defaults = entity_table[called].details().default_arguments;
-    if (called && entity_table[called].unknown_defaults &&
+        defaults = visible_default_arguments(called);
+    bool by_argument_dependence =
+        called && !operator_expression && !callee_through_using &&
+        !entity_table[called].unknown_defaults &&
+        defaults_unknown_here(called) &&
+        argument_dependent_defaults(n, called, early, defaults);
+    if (called && !by_argument_dependence && defaults_unknown_here(called) &&
         arguments.size() < count &&
         !(entity_table[called].details().unknown_defaults_through &&
           arguments.size() >=
@@ -4233,6 +4314,22 @@ AnalysisResult SemanticAnalysis::ellipsis_argument(SyntaxRef n,
                 VTRY(r, extension_used(DiagnosticId::SemaNonPodVarargs,
                                        n.first_token(), ""));
             }
+        }
+        /* [expr.call]/12: "Passing a potentially-evaluated argument of a
+           scoped enumeration type or of a class type having an eligible
+           non-trivial copy constructor, an eligible non-trivial move
+           constructor, or a non-trivial destructor ... is
+           conditionally-supported": [impl.clang] the call aborts at run
+           time (code generation refuses it), clang's -Wnon-pod-varargs
+           (C++03's non-POD one above covers it) */
+        if (!builtin_call && !deferred_comparison &&
+            argument_type.kind == Type::Kind::ClassType &&
+            !class_trivially_copyable(argument_type.entity, known) && known) {
+            if (tokens.files.behavior.edition >= StandardEdition::Cplusplus11) {
+                VTRY(r, extension_used(DiagnosticId::SemaNonTrivialVarargs,
+                                       n.first_token(), ""));
+            }
+            return AnalysisResult::WellFormed;
         }
         if (builtin_call || deferred_comparison ||
             argument_type.kind != Type::Kind::ClassType ||

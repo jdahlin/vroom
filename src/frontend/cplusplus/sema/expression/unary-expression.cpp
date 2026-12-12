@@ -946,6 +946,17 @@ AnalysisResult SemanticAnalysis::member_pointer_constant(TokenIndex t,
 {
     const Entity &x = entity_table[e];
     EntityIndex c = x.enclosing;
+    /* [expr.unary.op]/3.1 with [class.union.anon]/1: a variant member of
+       an anonymous union is a member of the class whose member the
+       union's unnamed object is (cwg1800: &A::n has type int A::*); its
+       offset is the objects' plus its own, which the lowerings do not add
+       yet: only the type is taken here, in an unevaluated operand */
+    while (c && unevaluated && x.kind == Entity::Kind::Variable &&
+           entity_table[c].kind == Entity::Kind::ClassType &&
+           entity_table[c].details().anonymous_object &&
+           entity_table[entity_table[c].details().anonymous_object]
+               .nonstatic_member)
+        c = entity_table[entity_table[c].details().anonymous_object].enclosing;
     if (x.kind != Entity::Kind::Variable && x.kind != Entity::Kind::Function)
         return not_supported_because(
             current_declaration, "expr.unary.op",

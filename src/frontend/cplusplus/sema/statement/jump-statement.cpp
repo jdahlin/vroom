@@ -214,8 +214,7 @@ AnalysisResult SemanticAnalysis::return_statement(SyntaxRef n,
        accepts an instantiation of a forwarding function (std::move) in the
        old modes that a plain function is refused in: not analysed */
     if (movable && reference_result &&
-        (instantiating || entity_table[function_state.function].instantiation ||
-         depends_on_template_parameter(returns) ||
+        (depends_on_template_parameter(returns) ||
          depends_on_template_parameter(entity_table[movable].type)))
         return not_supported_because(
             n, "class.copy.elision",

@@ -832,6 +832,8 @@ SemanticAnalysis::function_template_id_value(SyntaxRef n, TemplateRef ft,
                                            none_value, 0, specified, none_value,
                                            no_target));
         }
+        if (candidates.size() > 1 && name == several_specializations_at)
+            several_specializations_seen = true;
         if (candidates.size() != 1)
             return not_supported_because(n, "over.over", none);
         EntityIndex chosen = 0;
@@ -925,6 +927,17 @@ bool SemanticAnalysis::template_parameters_renamed(SyntaxRef a, SyntaxRef b)
             }
             continue;
         }
+        /* [dcl.type.elab]/4: before the body a class-key is an
+           elaborated-type-specifier's, where struct and class name the
+           same class */
+        bool x_key =
+            syntax_parser.keyword_of(tokens[x]) == StandardKeyword::Struct ||
+            syntax_parser.keyword_of(tokens[x]) == StandardKeyword::Class;
+        bool y_key =
+            syntax_parser.keyword_of(tokens[y]) == StandardKeyword::Struct ||
+            syntax_parser.keyword_of(tokens[y]) == StandardKeyword::Class;
+        if (x_key && y_key)
+            continue;
         if (!same_token_spelling(x, y))
             return false;
     }

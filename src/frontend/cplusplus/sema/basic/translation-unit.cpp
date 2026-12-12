@@ -736,10 +736,19 @@ AnalysisResult SemanticAnalysis::declare(SyntaxRef declaration, TokenIndex id,
            namespace is another overload of the name here: the first of
            the scope's chain, the introduced ones after it (as
            void f(int); using M::f; makes it) */
-        if (!join && kind == Entity::Kind::Function && is_namespace(scope) &&
-            !c_language && !qualified &&
+        /* (a block's function declaration redeclaring the function its
+           using-declaration introduced: declare_in_block_with_linkage) */
+        if (!join && kind == Entity::Kind::Function && !is_namespace(scope) &&
+            entity_table[scope].kind != Entity::Kind::ClassType && !qualified &&
             entity_table[prior].kind == Entity::Kind::Function &&
-            entity_table[prior].enclosing != scope) {
+            is_namespace(entity_table[prior].enclosing) &&
+            same_parameters(type_table, entity_table[prior].type.unqualified(),
+                            type.unqualified()))
+            prior = {};
+        else if (!join && kind == Entity::Kind::Function &&
+                 is_namespace(scope) && !c_language && !qualified &&
+                 entity_table[prior].kind == Entity::Kind::Function &&
+                 entity_table[prior].enclosing != scope) {
             using_tail = prior;
             prior = {};
         } else if (!join) {
@@ -1701,7 +1710,22 @@ AnalysisResult SemanticAnalysis::declare_in_block_with_linkage(
     };
     EntityIndex target = 0;
     EntityIndex here = entity_table.find(block, name);
-    if (here) {
+    /* [namespace.udecl]/14's "declare the same function": the function of
+       the innermost enclosing namespace that the block's using-declaration
+       introduced, declared again with its parameters (cwg1's k: using
+       cwg1::i; void i(int = 1);), is redeclared, as without the using */
+    if (here && kind == Entity::Kind::Function &&
+        entity_table.bound_by_using(block, name) &&
+        entity_table[here].kind == Entity::Kind::Function &&
+        entity_table[here].enclosing == space &&
+        !entity_table[here].details().next_overload &&
+        same_parameters(type_table, entity_table[here].type.unqualified(),
+                        type.unqualified())) {
+        AnalysisResult r = AnalysisResult::WellFormed;
+        if (!matches(here, r))
+            return r;
+        target = here;
+    } else if (here) {
         const Entity &x = entity_table[here];
         if (x.kind == Entity::Kind::None ||
             entity_table.bound_by_using(block, name))
@@ -1718,7 +1742,11 @@ AnalysisResult SemanticAnalysis::declare_in_block_with_linkage(
                                        "basic.scope.declarative");
     }
     bool overloading = false;
-    LookupResult visible = lookup_unqualified(name, LookupFilter::Any);
+    /* (the namespace's name is a using-declaration's, ignored) */
+    bool using_ignored = false;
+    LookupResult visible;
+    if (!target)
+        visible = lookup_unqualified(name, LookupFilter::Any);
     if (visible.unknown || visible.ambiguous)
         return not_supported_because(
             declaration, "basic.link",
@@ -1778,6 +1806,15 @@ AnalysisResult SemanticAnalysis::declare_in_block_with_linkage(
             } else {
                 overloading = true;
             }
+        } else if (visible.found_in == space && has_linkage &&
+                   x.enclosing != space && x.kind != kind &&
+                   entity_table.bound_by_using(space, name)) {
+            /* [basic.link]/6: an entity of another namespace that the
+               namespace's using-declaration names is "declared outside the
+               innermost enclosing namespace scope", ignored: of another
+               kind it is no redeclaration either, and the block declares
+               a new entity of the namespace */
+            using_ignored = true;
         } else if ((!is_namespace(visible.found_in) &&
                     entity_table[visible.found_in].kind !=
                         Entity::Kind::ClassType) ||
@@ -1802,7 +1839,7 @@ AnalysisResult SemanticAnalysis::declare_in_block_with_linkage(
                 entity_table[e].name == name)
                 target = e;
         EntityIndex member = entity_table.find(space, name);
-        if (!target && member)
+        if (!target && member && !using_ignored)
             /* hidden by an outer namespace's name found first? not so:
                lookup would have found it */
             return not_supported_because(declaration, "basic.link",

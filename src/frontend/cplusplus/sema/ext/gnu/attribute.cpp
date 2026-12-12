@@ -692,6 +692,26 @@ AnalysisResult SemanticAnalysis::gnu_attribute_specifier(SyntaxRef n,
             !memcmp(spelling.data(), "align_value", 11) &&
             in_system_header(name_token))
             rule = system_hint;
+        /* [impl.clang] one clang does not know itself is ignored, with
+           -Wunknown-attributes; its arguments are not analysed */
+        /* (asked as clang asks __has_attribute: __name__ is name) */
+        const char *bare = spelling.data();
+        size_t bare_length = spelling.size();
+        if (bare_length > 4 && bare[0] == '_' && bare[1] == '_' &&
+            bare[bare_length - 1] == '_' && bare[bare_length - 2] == '_') {
+            bare += 2;
+            bare_length -= 4;
+        }
+        if (!rule && !declspec &&
+            !has_gnu_attribute(tokens.files.behavior, bare, bare_length)) {
+            OwnedBuffer named;
+            common::buffer_append(named.get(), spelling.data(),
+                                  spelling.size());
+            common::buffer_append(named.get(), "", 1);
+            VTRY(r, extension_used(DiagnosticId::SemaUnknownAttributeIgnored,
+                                   name_token, named.data()));
+            continue;
+        }
         if (!rule)
             return not_supported_because(
                 at, "ext.gnu", "an unrecognized GNU or __declspec attribute");
