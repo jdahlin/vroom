@@ -3836,8 +3836,11 @@ AnalysisResult SemanticAnalysis::member_declarator(
        a static one has no line rows; it changes no code either way) */
     GnuFlags function_flags = (gnu_inline_flags | gnu_function_symbol_flags)
                                   .without(GnuFlag::Nodebug);
+    /* ([impl.clang] visibility on a non-static data member is ignored,
+       without a warning: it has no symbol) */
     if (m.gnu_flags.any(unhandled) ||
-        (!is_function && !is_static && m.gnu_flags.any(function_flags)) ||
+        (!is_function && !is_static &&
+         m.gnu_flags.any(function_flags.without(gnu_visibility_flags))) ||
         (!is_function && is_static &&
          m.gnu_flags.any(function_flags.without(static_member_symbol_flags))))
         return not_supported_because(declaration, "ext.gnu",
