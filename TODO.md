@@ -1157,6 +1157,15 @@ instantiates a member class's definition where it is needed complete
 ([temp.inst]/2-3); do the same, or attach the base after the class it
 names is complete.  Validated: a cxx-run test of that form (base
 member typedef shadowing an enclosing one), cxx-sema no worse.
+The same holds for the member classes of member class templates
+(`template<class T> template<class U> struct A<T>::B<U>::D { U x; };`,
+CodeRabbit on #1312): `A<int>::B<void> b;` defines `D` and reports its
+void field, which clang does not, as nothing needs `D` complete.  And
+neither form is checked where it is defined: `struct A<T>::B<U>::D {
+void x; };` (or cwg5xx.cpp:1241 and :1246's field of an incomplete
+type of the current instantiation) is accepted until instantiated, where
+clang rejects the definition (the non-dependent checks of
+class-specifier.cpp's member analysis never run on this path).
 
 ## C++ parser: unparsed declarations scanned per name (2026-12-11, CodeRabbit on #1293)
 `Parser::unparsed_may_declare` walks the whole syntax tree for each

@@ -416,15 +416,22 @@ void SemanticAnalysis::last_unsupported_held_by(EntityIndex e)
 
 void SemanticAnalysis::last_unsupported_held_by_unparsed(uint32_t name)
 {
+    /* (held by the first unparsed declaration that may declare the name;
+       a follow-on error only when each such declaration is erroneous) */
+    bool held = false, all_erroneous = true;
+    UnsupportedConstruct &last = unsupported[unsupported.size() - 1];
     for (const UnparsedRange &u : unparsed_declarations) {
         if (!u.node ||
             !range_may_declare(tokens, syntax_parser, u.first, u.end, name))
             continue;
-        UnsupportedConstruct &last = unsupported[unsupported.size() - 1];
-        last.holder = u.node;
-        last.follows_error = u.erroneous;
-        return;
+        if (!held)
+            last.holder = u.node;
+        held = true;
+        if (!u.erroneous)
+            all_erroneous = false;
     }
+    if (held)
+        last.follows_error = all_erroneous;
 }
 
 bool SemanticAnalysis::only_erroneous(SyntaxRef n) const

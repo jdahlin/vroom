@@ -276,11 +276,13 @@ NodeIndex Parser::noptr_declarator(DeclaratorForm form, DeclaratorFacts &facts)
         !(form != DeclaratorForm::Concrete && parameters_follow(form))) {
         /* ( ptr-declarator ) */
         add_token();
-        /* [ext:gnu_attributes] attributes at the start of the parentheses */
-        if (form == DeclaratorForm::Concrete) {
-            gnu_attributes_opt();
+        /* [ext:gnu_attributes] attributes at the start of the parentheses
+           (__attribute__ only: [impl.clang] no __declspec there) */
+        while (form == DeclaratorForm::Concrete &&
+               extension_keyword_of(peek(0)) == ExtensionKeyword::Attribute) {
+            gnu_attribute_specifier();
             if (failed())
-                return 0;
+                return {};
         }
         ptr_declarator(form, facts);
         if (failed())

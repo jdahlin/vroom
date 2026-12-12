@@ -707,7 +707,7 @@ NodeIndex Parser::declarator_id(DeclaratorFacts &facts)
             template_id_rest(name_mark, name_first,
                              SyntaxKind::SimpleTemplateId);
             if (failed())
-                return 0;
+                return {};
         }
         unqualified =
             finish_node(SyntaxKind::UnqualifiedId, tilde_mark, facts.id_first);

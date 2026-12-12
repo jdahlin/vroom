@@ -484,6 +484,10 @@ AnalysisResult SemanticAnalysis::clang_block_literal(ClangBlockLiteral n,
     entity_table.bind(c, call_name, f);
     entity_table.set(entity_table[c], &EntityDetails::call_operator, f);
     l.call = f;
+    /* ([dcl.fct.default]/3: the parameters' default arguments, as a
+       lambda's) */
+    if (r == AnalysisResult::WellFormed)
+        r = lambda_default_arguments(n, f, parameters);
     OwnedArray<CaptureRecord> captures;
     if (r == AnalysisResult::WellFormed)
         r = lambda_body(n, n.compound_statement(), l, parameters, captures);

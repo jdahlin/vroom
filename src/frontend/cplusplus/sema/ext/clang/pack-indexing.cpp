@@ -94,8 +94,8 @@ AnalysisResult SemanticAnalysis::pack_index_type(SyntaxRef n,
        template arguments for template template parameter" */
     /* (the template's own error, whatever its argument: in an
        instantiation not the specialization's, count_error) */
-    if (pack_index_template_parameter(n) &&
-        tokens.files.behavior.edition < StandardEdition::Cplusplus17) {
+    if (tokens.files.behavior.edition < StandardEdition::Cplusplus17 &&
+        pack_index_template_parameter(n, element, dependent)) {
         ScopedValue<bool> independent(argument_named, false);
         return ill_formed(n,
                           "a template template-parameter pack's element "
@@ -122,7 +122,9 @@ AnalysisResult SemanticAnalysis::pack_index_type(SyntaxRef n,
     return AnalysisResult::WellFormed;
 }
 
-bool SemanticAnalysis::pack_index_template_parameter(SyntaxRef n)
+bool SemanticAnalysis::pack_index_template_parameter(SyntaxRef n,
+                                                     uint32_t element,
+                                                     bool dependent)
 {
     TokenIndex name = first_element(n.elements()).token();
     LookupResult found =
@@ -130,10 +132,7 @@ bool SemanticAnalysis::pack_index_template_parameter(SyntaxRef n)
     if (found.entity && is_template_template_parameter(found.entity))
         return true;
     /* (in an instantiation the pack is bound: its element's kind) */
-    uint32_t element = 0;
-    bool dependent = false;
-    if (pack_index(n, element, dependent) != AnalysisResult::WellFormed ||
-        dependent)
+    if (dependent)
         return false;
     EntityIndex pack = find_pack(tokens.identifier(name));
     return pack && element < entity_table[pack].member_count &&

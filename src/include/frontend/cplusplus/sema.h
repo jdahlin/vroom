@@ -6321,7 +6321,8 @@ class SemanticAnalysis
     AnalysisResult pack_index_expression(SyntaxRef n, ExpressionMeaning &m);
     /* whether a pack index names a template template-parameter pack's
        element */
-    bool pack_index_template_parameter(SyntaxRef n);
+    bool pack_index_template_parameter(SyntaxRef n, uint32_t element,
+                                       bool dependent);
     AnalysisResult clang_bit_int_type(SyntaxRef n, bool is_unsigned,
                                       QualifiedType &type);
     /* [ext:gnu_typeof] the type typeof ( expression or type-id ) denotes */
@@ -9820,11 +9821,12 @@ class SemanticAnalysis
            the definition's qualifier also names */
         bool member_class = false;
         uint32_t outer_record = 0, outer_instantiation = 0;
-        /* the entities there were when it was recorded: a specialization
-           of the class below that number was instantiated before it */
-        uint32_t entities_before = 0;
     };
     OwnedArray<TemplateMemberDefinition> template_member_definitions;
+    /* record_template_member defines a member for a specialization
+       complete before the member's definition (one only named, S<T> *p,
+       is completed later) */
+    bool defining_for_complete_specialization = false;
     /* the enum-key and enum-base of the enum-head whose name is the token
        name, as written */
     struct WrittenEnumHead {

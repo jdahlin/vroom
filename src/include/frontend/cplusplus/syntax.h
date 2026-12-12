@@ -1076,6 +1076,13 @@ struct NoptrDeclaratorParts : SyntaxRef {
             count++;
         return count;
     }
+    /* ... and the k-th of them */
+    SyntaxElement parenthesized_attribute(uint32_t k) const
+    {
+        if (k >= parenthesized_attributes())
+            return {};
+        return (*this)[1 + k];
+    }
     /* the ... of a parameter pack's declarator */
     SyntaxElement ellipsis() const
     {

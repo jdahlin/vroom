@@ -204,7 +204,7 @@ SyntaxRef SemanticAnalysis::out_of_class_variable_member(
         SyntaxElement template_name =
             SyntaxRef(member_id).simple_template_id().template_name();
         if (!template_name.is_identifier())
-            return 0;
+            return {};
         member_id = template_name;
     }
     if (!nested || !nested.is(SyntaxKind::NestedNameSpecifier) ||
@@ -245,13 +245,13 @@ SemanticAnalysis::out_of_class_partial_member(SyntaxRef declaration) const
 {
     if (!out_of_class_variable_member(declaration, none_value, false, true) ||
         out_of_class_variable_member(declaration))
-        return 0;
+        return {};
     SyntaxElement id = DeclaratorParts::of_declaration(declaration).id;
     if (!id.is(SyntaxKind::QualifiedId))
-        return 0;
+        return {};
     SyntaxElement member = last_element(SyntaxRef(id).elements());
     if (!member.is(SyntaxKind::SimpleTemplateId))
-        return 0;
+        return {};
     return member;
 }
 
@@ -281,15 +281,15 @@ bool SemanticAnalysis::out_of_class_constructor_template_id(
 }
 
 /* [class.dtor]/1: a function-definition's declarator-id X<A...>::~Y<B...>
-   whose class-name is not the nested-name-specifier's last name as written
-   (another template, or other arguments) */
+   whose class-name is not the nested-name-specifier's last
+   simple-template-id as written (another template, or other arguments) */
 bool SemanticAnalysis::out_of_class_destructor_mismatch(SyntaxRef definition)
 {
     SyntaxRef nested = out_of_class_nested(definition, none_value);
     if (!nested)
         return false;
     SyntaxTail parts(definition, leading_gnu_attributes(definition));
-    DeclaratorParts d(parts[static_cast<uint32_t>(parts.size() - 2)]);
+    DeclaratorParts d(parts[parts.size() - 2]);
     SyntaxElement member = d.unqualified();
     if (!member.is(SyntaxKind::UnqualifiedId) || member.size() != 2 ||
         !last_element(member.elements()).is(SyntaxKind::SimpleTemplateId))
@@ -297,8 +297,11 @@ bool SemanticAnalysis::out_of_class_destructor_mismatch(SyntaxRef definition)
     SyntaxElement written = last_element(member.elements());
     QualifierSegments path(nested);
     SyntaxElement last = path.names.back();
-    return !last.is(SyntaxKind::SimpleTemplateId) ||
-           !same_tokens(last, written);
+    /* (an identifier may be the class's injected-class-name,
+       A<T>::A::~A<T>: which class it names is not judged here) */
+    if (!last.is(SyntaxKind::SimpleTemplateId))
+        return false;
+    return !same_tokens(last, written);
 }
 
 /* a function-definition's declarator-id N::f (behind ptr-operators): the
@@ -1491,6 +1494,9 @@ AnalysisResult SemanticAnalysis::define_template_member(uint32_t member,
     size_t refusals_before = unsupported.size();
     const TemplateMemberDefinition o = template_member_definitions[member];
     const InstantiationRecord x = instantiations.at_index(index);
+    /* (for this specialization only, not what defining it instantiates) */
+    bool for_complete = defining_for_complete_specialization;
+    ScopedValue<bool> nested(defining_for_complete_specialization, false);
     if (instantiation_depth >= 64)
         return not_supported_because(
             o.declaration, "temp.inst",
@@ -1637,8 +1643,7 @@ AnalysisResult SemanticAnalysis::define_template_member(uint32_t member,
                partial specializations added after the primary template is
                instantiated") */
             if (r == AnalysisResult::WellFormed &&
-                function_templates.size() > templates_before &&
-                x.specialization.index() < o.entities_before)
+                function_templates.size() > templates_before && for_complete)
                 function_templates.truncate(templates_before);
         } else
             r = variable_template_definition(o.inner, o.definition);
@@ -1836,7 +1841,7 @@ AnalysisResult SemanticAnalysis::define_member_of_member_class(uint32_t member,
     size_t refusals_before = unsupported.size();
     const TemplateMemberDefinition o = template_member_definitions[member];
     EntityIndex c = instantiations.at_index(index).specialization;
-    TokenIndex declarator_name = 0;
+    TokenIndex declarator_name;
     SyntaxRef nested =
         member_definition_qualifier(o.definition, declarator_name);
     /* (the qualifier's simple-template-id of this level: one for each
@@ -1985,7 +1990,6 @@ SemanticAnalysis::record_template_member(const TemplateMemberDefinition &m)
 {
     auto member = template_member_definitions.size();
     template_member_definitions.append(m);
-    template_member_definitions[member].entities_before = entity_table.size();
     AnalysisResult result = AnalysisResult::WellFormed;
     /* (by the index of instantiations by template, brought up to date at
        each step: the loop's own instantiations are visited too, as by the
@@ -2019,6 +2023,7 @@ SemanticAnalysis::record_template_member(const TemplateMemberDefinition &m)
            instantiation"): this one waits for use too (CWG 546) */
         EntityDetails::InstantiationKind explicit_kind =
             entity_table[y.specialization].details().explicitly_instantiated;
+        ScopedValue<bool> complete(defining_for_complete_specialization, true);
         if (special ||
             explicit_kind == EntityDetails::InstantiationKind::Specialization)
             one = define_template_member(member, k - 1, false);

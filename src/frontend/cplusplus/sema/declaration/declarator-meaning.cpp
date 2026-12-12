@@ -2115,7 +2115,8 @@ AnalysisResult SemanticAnalysis::declarator(SyntaxRef declaration,
         /* [ext:gnu_attributes] ( gnu-attribute-specifier-seq ptr-declarator ):
            the attributes are the declarator's, as after it */
         for (uint32_t k = 0; k < parts.parenthesized_attributes(); k++) {
-            VTRY(r, gnu_attribute_specifier(parts[1 + k], m));
+            VTRY(r,
+                 gnu_attribute_specifier(parts.parenthesized_attribute(k), m));
             i++;
         }
         /* the suffixes are of the type the parenthesized declarator
@@ -2303,8 +2304,12 @@ AnalysisResult SemanticAnalysis::declarator(SyntaxRef declaration,
         has_head = true;
         head = u.identifier();
         if (class_id) {
-            /* (the class whose member-declaration this is) */
-            VTRY(r, destructor_template_id(class_id, special_member_class));
+            /* (the class whose member-declaration this is: a special
+               member's, else the class being defined, = default's) */
+            EntityIndex owner = special_member_class;
+            if (!owner)
+                owner = defining_class;
+            VTRY(r, destructor_template_id(class_id, owner));
             head = SyntaxRef(class_id).simple_template_id().template_name();
         }
         i = 1;

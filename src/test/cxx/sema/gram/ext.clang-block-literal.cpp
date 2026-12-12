@@ -15,3 +15,8 @@ void h() {
   int k = 0;
   void (^w)(void) = ^{ k = 1; }; // expected-error {{variable is not assignable (missing __block type specifier)}}
 }
+void arrays() {
+  int a[2] = {1, 2}; // expected-note {{'a' declared here}}
+  int (^first)(void) = ^{ return a[0]; }; // expected-error {{cannot refer to declaration with an array type inside block}}
+}
+int (^defaulted)(int) = ^(int x = "x") { return x; }; // expected-error {{cannot initialize a parameter of type 'int' with an lvalue of type 'const char[2]'}} expected-note {{passing argument to parameter 'x' here}}
