@@ -14634,7 +14634,9 @@ Value Emitter::call(const SemanticNode &n, Optional<const Address &> into)
         /* (not inlined: the external definition's) */
         GnuFlag::InlineDefinition};
     /* (always_inline: inlined here, or defined elsewhere and called) */
-    GnuFlags inlinable = {GnuFlag::AlwaysInline};
+    /* (pass_object_size: the callee takes the size as it is inlined; one
+       called gets an argument more) */
+    GnuFlags inlinable = {GnuFlag::AlwaysInline, GnuFlag::PassObjectSize};
     auto changing = f.gnu_flags.raw() & ~harmless.raw();
     if (always)
         changing &= ~inlinable.raw();

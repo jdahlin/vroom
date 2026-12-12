@@ -602,12 +602,8 @@ AnalysisResult SemanticAnalysis::dynamic_class_record(EntityIndex c,
         if (!chosen)
             chosen = first;
         if (chosen) {
-            /* its secondary tables are not followed */
-            if (dynamic_of(chosen)->group_count != 1)
-                return not_supported_because(
-                    n, "class.mi",
-                    "a primary virtual base with more than one virtual "
-                    "table group");
+            /* (its other groups are in its own virtual bases, nearly
+               empty as it is: placed with c's virtual bases below) */
             primary = virtual_base_of(c, chosen);
             primary_virtual = true;
         }
@@ -1015,8 +1011,8 @@ AnalysisResult SemanticAnalysis::dynamic_class_record(EntityIndex c,
             dr = AnalysisResult::WellFormed;
         }
         /* [class.dtor]/6 (C++11): no usable deallocation function deletes
-           the destructor; one that overrides a non-deleted virtual one is
-           an error clang reports at the class, which stays declared */
+           the destructor; [impl.clang] one that overrides a non-deleted
+           virtual one is an error clang reports at the class, which stays declared */
         if (dr == AnalysisResult::IllFormed && dtor_defined &&
             tokens.files.behavior.has(LanguageFeature::RvalueReferences) &&
             unsupported.size() == unsupported_before &&
