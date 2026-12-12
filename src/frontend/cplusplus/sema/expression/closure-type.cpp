@@ -35,7 +35,12 @@ AnalysisResult SemanticAnalysis::closure_class(EntityIndex c, SyntaxRef n,
         entity_table[c].closure_assignment_deleted = true;
     }
     /* [class.mem]/7: complete, its members laid out ([abi:class-types]) */
-    if (const char *rule = itanium_class_layout(*this, c); rule[0])
+    const char *rule = nullptr;
+    if (tokens.files.behavior.microsoft_abi)
+        rule = microsoft_class_layout_apply(*this, c);
+    else
+        rule = itanium_class_layout(*this, c);
+    if (rule[0])
         return not_supported_because(
             n, rule, "a closure type the class layout cannot place");
     VTRY(r, implicit_special_members(c, n));

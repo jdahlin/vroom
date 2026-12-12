@@ -116,6 +116,8 @@ struct ImplementationDefinedBehavior {
     bool gnu_extensions = true;
     bool microsoft_extensions = false;
     bool microsoft_compatibility = false;
+    /* Select the Microsoft C++ object model, independently of target CPU. */
+    bool microsoft_abi = false;
     /* [ext:microsoft_seh] a target that has structured exception handling
        (clang's: Windows) */
     bool seh_try = false;

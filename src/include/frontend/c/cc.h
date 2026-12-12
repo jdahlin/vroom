@@ -604,6 +604,7 @@ namespace cc
 struct
     Options { /* fields before outfd: parse options, all in the decl cache key */
     int target; /* PP_LINUX_AARCH64 / PP_DARWIN / PP_LINUX_X86_64 / PP_WIN64 */
+    int microsoft_abi; /* Microsoft x64 environment, distinct from MinGW */
     int unsigned_char;
     int ms_anon; /* -fms-anonymous-structs / -fms-extensions: "struct S;" members */
     int strict_flex_arrays; /* -fstrict-flex-arrays=0..3 */

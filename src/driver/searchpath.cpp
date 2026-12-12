@@ -208,7 +208,7 @@ VPRIV void searchpath_build(driver::Job *job, const driver::Environment *env)
             ADD(VCC_INCDIR "/freestanding");
             ADD(VCC_INCDIR "/x86");
         }
-        if (job->sysroot && *job->sysroot) {
+        if (!job->target_msvc && job->sysroot && *job->sysroot) {
             snprintf(win[0], sizeof(win[0]), "%s/x86_64-w64-mingw32/include",
                      job->sysroot);
             snprintf(win[1], sizeof(win[1]),

@@ -7,9 +7,9 @@ and behavior; clang's MSVC target is a second oracle. The product must not
 require clang or LLVM at runtime.
 
 This extends rather than replaces the MinGW target in PLAN-win64.md. The MSVC
-triple is currently rejected explicitly. Do not remove that refusal until the
-target's data model, predefined macros, and ABI selection are wired up: silently
-producing MinGW or Itanium objects would be incorrect.
+triple permits C++ syntax analysis using its scalar model, predefines, plain
+record layout and symbol dump. C compilation, assembly and object generation
+are still refused: emitting MinGW or Itanium objects would be incorrect.
 
 ## Stages
 
@@ -25,13 +25,12 @@ producing MinGW or Itanium objects would be incorrect.
   a private temporary directory for the objects. The VM's existing virtiofs
   share is configured independently of this checkout.
 - **M1 — target (started):** Both `--target=TRIPLE` and `-target TRIPLE`
-  now select the same target; both reject the unsupported MSVC triple.
-  Windows x64 C++ syntax analysis now models LLP64 (32-bit `long`,
-  64-bit pointers, 16-bit `wchar_t`, and Windows `size_t`/`ptrdiff_t`)
-  and has target-specific C++ predefines; C++ object generation stays
-  refused. Distinguish MSVC from MinGW through the driver, predefined
-  macros, include paths, data model, object output, and diagnostics. Verify C
-  objects and interoperability before enabling the triple. The native VM test
+  now select the same target. Windows x64 C++ syntax analysis models LLP64
+  (32-bit `long`, 64-bit pointers, 16-bit `wchar_t`, and Windows
+  `size_t`/`ptrdiff_t`); MSVC additionally selects binary64 `long double`,
+  target-specific predefines and the Microsoft record layout. C compilation,
+  MSVC headers, object output, startup and diagnostics remain. Verify C
+  objects and interoperability before enabling object generation. The native VM test
   `bench/vcc-msvc-interop.py` links C objects compiled for MinGW with MSVC
   objects in both directions and runs them under the MSVC CRT. Integer and
   floating-point arguments, stack and variadic arguments, callbacks, small and
@@ -56,8 +55,8 @@ producing MinGW or Itanium objects would be incorrect.
   productions are refused. An independent Microsoft class-layout calculator
   now covers plain records, unions, arrays, references and supported scalar
   types; it refuses inheritance, virtual classes, bit-fields, packing and
-  other unimplemented rules. Neither component is wired to object generation
-  or target selection.
+  other unimplemented rules. The MSVC target uses these for syntax analysis;
+  neither component is wired to object generation.
 - **M3 — libraries and tools (started):** vlink accepts COFF `/MERGE` and
   default-library exclusion directives and supplies the CRT enclave fallback.
   A `cl /MD` object and a mixed MSVC/vcc MinGW C program linked by vlink against

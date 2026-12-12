@@ -2,8 +2,9 @@
 
 The Microsoft layout calculator handles ordinary records independently of the
 semantic analyser's Itanium layout. `-fcxx-dump=microsoft-layout-claims`
-reports its results for comparison; it is not wired into target compilation.
-The MSVC target remains unsupported.
+reports its results for comparison. The MSVC target applies supported layouts
+for syntax analysis, refusing classes with unimplemented rules. MSVC object
+generation remains unsupported.
 
 Microsoft's [x64 ABI conventions](https://learn.microsoft.com/en-us/cpp/build/x64-software-conventions)
 describe scalar storage and alignment, array alignment, aggregate member

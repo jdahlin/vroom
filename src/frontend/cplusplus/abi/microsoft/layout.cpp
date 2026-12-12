@@ -162,4 +162,28 @@ bool microsoft_class_layout(const SemanticAnalysis &analysis, EntityIndex index,
     out.alignment = 1;
     return false;
 }
+/* [msvc.layout.aggregate] Publish a layout only after every member has
+   succeeded, so an unsupported class cannot retain an Itanium layout. */
+const char *microsoft_class_layout_apply(SemanticAnalysis &analysis,
+                                         EntityIndex index)
+{
+    MicrosoftLayout layout;
+    Entity &record = analysis.entity_table[index];
+    if (!microsoft_class_layout(analysis, index, layout)) {
+        analysis.entity_table.set(record, &EntityDetails::size, 0);
+        return "impl.msvc.layout";
+    }
+    for (const MicrosoftLayoutMember &member : layout.members)
+        analysis.entity_table.set(analysis.entity_table[member.entity],
+                                  &EntityDetails::offset, member.offset);
+    analysis.entity_table.set(record, &EntityDetails::size, layout.size);
+    analysis.entity_table.set(record, &EntityDetails::data_size, layout.size);
+    analysis.entity_table.set(record, &EntityDetails::alignment,
+                              layout.alignment);
+    analysis.entity_table.set(record, &EntityDetails::nv_size, layout.size);
+    analysis.entity_table.set(record, &EntityDetails::nv_alignment,
+                              layout.alignment);
+    record.no_bytes = false;
+    return "";
+}
 } // namespace cplusplus

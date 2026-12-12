@@ -288,9 +288,11 @@ Constness fold_binary(const ImplementationDefinedBehavior &b,
     /* [ext:gnu_float128] binary128 values are not kept: nothing folded */
     if (t == FundamentalType::Float128 || right == FundamentalType::Float128)
         return Constness::Unknown;
-    /* a long double's values are exact in a double, its results need not
-       be: comparisons only */
-    if (t == FundamentalType::LongDouble && !compares)
+    /* A wider long double's kept operands fit in a double, but its results
+       may not.  Microsoft x64 and Darwin use binary64 for long double, so
+       the binary64 arithmetic below is exact for their target format. */
+    if (t == FundamentalType::LongDouble && b.long_double_fraction_bits != 52 &&
+        !compares)
         return Constness::Unknown;
     if (folds_as_floating(t)) {
         double p = floating_value(x), q = floating_value(y);
