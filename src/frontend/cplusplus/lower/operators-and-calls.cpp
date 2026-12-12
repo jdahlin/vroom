@@ -214,6 +214,13 @@ uint32_t CLowering::binary(const SemanticNode &n)
     if (record(node(binary_node.left()).type).kind ==
         Type::Kind::PointerToMember)
         return member_pointer_equality(n, op);
+    /* [ext:gnu_complex] only the direct lowering to VIR does arithmetic on
+       complex values; here it would be an operation on the pair's address */
+    if (record(node(binary_node.left()).type).kind == Type::Kind::Complex ||
+        record(node(binary_node.right()).type).kind == Type::Kind::Complex)
+        return fail("arithmetic on a complex value outside the direct "
+                    "lowering to VIR",
+                    n.at);
     uint32_t a = expression(binary_node.left()),
              b = expression(binary_node.right());
     if (!a || !b)
