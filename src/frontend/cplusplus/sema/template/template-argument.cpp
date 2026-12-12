@@ -1581,6 +1581,29 @@ AnalysisResult SemanticAnalysis::template_argument_for(
                 bound.kind == Type::Kind::LvalueReference &&
                 bound.operand.unqualified() == binding.operand.unqualified())
                 matched_elsewhere = true;
+            /* (in a partial specialization's arguments, a parameter of a
+               dependent type, X<T> with X an alias template the
+               instantiation bound: [temp.deduct.type]/17 compares it, as a
+               template parameter's) */
+            if (declaring_specializations && is_integral(to) &&
+                type_table[from.unqualified()].kind == Type::Kind::Dependent)
+                matched_elsewhere = true;
+            /* [temp.class.spec]/8.2: "The specialization shall
+               be more specialized than the primary template": a parameter
+               of a type that is no template parameter as the argument of
+               one whose type is the specialization's own type parameter
+               (template<class U, U V> struct F; template<class W, int V>
+               struct F<W, V>): deducing the primary's from it fails
+               ([impl.clang], in an instantiation) */
+            if (declaring_specializations &&
+                type_table[to.unqualified()].kind ==
+                    Type::Kind::TemplateParameter &&
+                !depends_on_template_parameter(from))
+                return ill_formed(at,
+                                  "a class template partial specialization "
+                                  "shall be more specialized than the primary "
+                                  "template",
+                                  "temp.class.spec");
             if (matched_elsewhere)
                 deferred = true;
             if (!deferred && !converted && !(entity_table[named].type == to))
