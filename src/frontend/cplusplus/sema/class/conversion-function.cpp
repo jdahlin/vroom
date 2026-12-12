@@ -1014,6 +1014,19 @@ Analysed<bool> SemanticAnalysis::conversion_function_call(SyntaxRef at,
                           "potentially invoked and it is deleted or "
                           "inaccessible",
                           "class.temporary");
+    /* [class.dtor]/14, [class.temporary]/4: the result object of a
+       conversion function returning a class by value is destroyed at the
+       end of the full-expression; its destructor is potentially invoked
+       and shall be usable there */
+    if (aggregate_prvalue(m) && !entity_table[c].details().lambda &&
+        !unevaluated &&
+        conversion_function_result(f).category == ValueCategory::Prvalue &&
+        !result_destructible(to))
+        return ill_formed(at,
+                          "the destructor of a temporary object is "
+                          "potentially invoked and it is deleted or "
+                          "inaccessible",
+                          "class.dtor");
     if (aggregate_prvalue(m) && !entity_table[c].details().lambda) {
         const char *why = "";
         /* (at namespace scope too: the temporary is the initializer's own,
