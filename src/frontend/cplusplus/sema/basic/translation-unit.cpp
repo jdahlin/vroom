@@ -1718,6 +1718,8 @@ AnalysisResult SemanticAnalysis::declare_in_block_with_linkage(
                                        "basic.scope.declarative");
     }
     bool overloading = false;
+    /* (the namespace's name is a using-declaration's, ignored) */
+    bool using_ignored = false;
     LookupResult visible = lookup_unqualified(name, LookupFilter::Any);
     if (visible.unknown || visible.ambiguous)
         return not_supported_because(
@@ -1778,6 +1780,15 @@ AnalysisResult SemanticAnalysis::declare_in_block_with_linkage(
             } else {
                 overloading = true;
             }
+        } else if (visible.found_in == space && has_linkage &&
+                   x.enclosing != space && x.kind != kind &&
+                   entity_table.bound_by_using(space, name)) {
+            /* [basic.link]/6: an entity of another namespace that the
+               namespace's using-declaration names is "declared outside the
+               innermost enclosing namespace scope", ignored: of another
+               kind it is no redeclaration either, and the block declares
+               a new entity of the namespace */
+            using_ignored = true;
         } else if ((!is_namespace(visible.found_in) &&
                     entity_table[visible.found_in].kind !=
                         Entity::Kind::ClassType) ||
@@ -1802,7 +1813,7 @@ AnalysisResult SemanticAnalysis::declare_in_block_with_linkage(
                 entity_table[e].name == name)
                 target = e;
         EntityIndex member = entity_table.find(space, name);
-        if (!target && member)
+        if (!target && member && !using_ignored)
             /* hidden by an outer namespace's name found first? not so:
                lookup would have found it */
             return not_supported_because(declaration, "basic.link",
