@@ -1347,6 +1347,24 @@ AnalysisResult SemanticAnalysis::template_argument_for(
                 at, "temp.arg.nontype",
                 "a parameter typed by a type parameter with no argument yet");
         to = QualifiedType::make(before[typed_by].type.unqualified(), cv_none);
+        /* [temp.param]/10: a parameter of type "array of T" or of
+           function type T is adjusted to "pointer to T" (before C++17 its
+           argument needs linkage, [temp.arg.nontype]/1, not checked) */
+        bool adjusted =
+            type_table[to.unqualified()].kind == Type::Kind::Function ||
+            type_table[to.unqualified()].kind == Type::Kind::Array;
+        if (adjusted &&
+            tokens.files.behavior.edition < StandardEdition::Cplusplus17)
+            return not_supported_because(
+                at, "temp.arg.nontype",
+                "a parameter of function or array type typed by a type "
+                "parameter, before C++17");
+        if (type_table[to.unqualified()].kind == Type::Kind::Function)
+            to = QualifiedType::make(type_table.pointer_to(to), cv_none);
+        else if (type_table[to.unqualified()].kind == Type::Kind::Array)
+            to = QualifiedType::make(
+                type_table.pointer_to(type_table[to.unqualified()].operand),
+                cv_none);
         /* (a type that is itself a template parameter, in a partial
            specialization's arguments: a name of the same type or a
            value-dependent expression below, else refused there) */
