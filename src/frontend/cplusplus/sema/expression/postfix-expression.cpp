@@ -3717,9 +3717,19 @@ AnalysisResult SemanticAnalysis::template_call(
         uint32_t constraint_failures = deduction_constraint_failures;
         uint32_t mismatches = deduction_value_type_mismatches;
         uint32_t argument_failures = deduction_argument_failures;
+        uint32_t default_failures = deduction_default_failures;
         size_t explicit_count = deduced.size();
         VTRY(r,
              deduce_from_call(n, function_template, meanings, deduced, failed));
+        /* [temp.deduct]/5, /8: the only candidate's default template
+           argument is ill-formed for its arguments */
+        if (failed && !substituting &&
+            deduction_default_failures != default_failures)
+            return ill_formed(n,
+                              "no viable function: a default template "
+                              "argument of the only candidate is ill-formed "
+                              "for its arguments",
+                              "temp.deduct");
         /* [over.match]/3: the only candidate's deduction failed by an
            argument that does not convert to its non-dependent parameter */
         if (failed && !substituting &&

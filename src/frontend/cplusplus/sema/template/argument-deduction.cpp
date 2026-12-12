@@ -1898,7 +1898,17 @@ AnalysisResult SemanticAnalysis::deduce_from_call(
             }
         }
     }
-    VTRY(r, default_template_arguments(at, function_template, values, set));
+    /* (as a candidate's deduction, an ill-formed default fails it) */
+    AnalysisResult r = AnalysisResult::WellFormed;
+    if (failed) {
+        VTRY_SET(r, substituted_default_template_arguments(
+                        at, function_template, values, set, failed.value()));
+        if (failed.value())
+            return AnalysisResult::WellFormed;
+    } else {
+        VTRY_SET(
+            r, default_template_arguments(at, function_template, values, set));
+    }
     /* [temp.deduct]/5: "If the function template has associated
        constraints ([temp.constr.decl]), those constraints are checked for
        satisfaction ([temp.constr.constr]).  If the constraints are not
@@ -2089,7 +2099,10 @@ AnalysisResult SemanticAnalysis::deduce_from_function_type(
                 return AnalysisResult::WellFormed;
             }
         }
-    VTRY(r, default_template_arguments(at, function_template, values, set));
+    VTRY(r, substituted_default_template_arguments(at, function_template,
+                                                   values, set, failed));
+    if (failed)
+        return AnalysisResult::WellFormed;
     bool satisfied = true;
     VTRY_SET(r, template_constraints_satisfied(function_template, values,
                                                satisfied));
@@ -2101,6 +2114,52 @@ AnalysisResult SemanticAnalysis::deduce_from_function_type(
     for (const TemplateArgument &x : values)
         deduced.append(x);
     return AnalysisResult::WellFormed;
+}
+
+/* [temp.deduct]/5: the default template arguments of the parameters
+   neither given nor deduced, substituted; /8: one that is ill-formed for
+   the arguments (an alias template's type-id naming no member, PR15673's
+   enable_if<false>::type) fails the deduction */
+AnalysisResult SemanticAnalysis::substituted_default_template_arguments(
+    SyntaxRef at, TemplateRef function_template,
+    OwnedArray<TemplateArgument> &values, const OwnedArray<bool> &set,
+    bool &failed)
+{
+    /* [temp.deduct]/9: a lambda-expression in a template parameter is not
+       part of the immediate context: a default with one is substituted
+       as before, its errors not a deduction failure */
+    const FunctionTemplate ft = function_templates[function_template];
+    OwnedArray<SyntaxElement> pending;
+    for (auto [i, parameter_node] : enumerate(template_parameter_nodes.run(
+             ft.first_parameter, ft.parameter_count))) {
+        TemplateParameterParts form;
+        if (!set[i] && template_parameter_form(parameter_node, form) &&
+            form.has_default && form.default_argument)
+            pending.append(form.default_argument);
+    }
+    while (!pending.empty()) {
+        SyntaxElement x = pending.back();
+        pending.resize(pending.size() - 1);
+        if (x.is_token())
+            continue;
+        if (x.is(SyntaxKind::LambdaExpression))
+            return default_template_arguments(at, function_template, values,
+                                              set);
+        for (SyntaxElement child : x.elements())
+            pending.append(child);
+    }
+    SubstitutionMark mark = mark_substitution();
+    substituting++;
+    AnalysisResult r =
+        default_template_arguments(at, function_template, values, set);
+    substituting--;
+    if (r == AnalysisResult::IllFormed) {
+        undo_substitution(mark);
+        deduction_default_failures++;
+        failed = true;
+        return AnalysisResult::WellFormed;
+    }
+    return r;
 }
 
 /*
@@ -2155,7 +2214,10 @@ AnalysisResult SemanticAnalysis::arguments_without_deduction(
         values.append(v);
         set.append(i < written);
     }
-    VTRY(r, default_template_arguments(at, function_template, values, set));
+    VTRY(r, substituted_default_template_arguments(at, function_template,
+                                                   values, set, failed));
+    if (failed)
+        return AnalysisResult::WellFormed;
     bool satisfied = true;
     VTRY_SET(r, template_constraints_satisfied(function_template, values,
                                                satisfied));

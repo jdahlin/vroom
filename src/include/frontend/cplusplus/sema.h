@@ -9481,6 +9481,11 @@ class SemanticAnalysis
     default_template_arguments(SyntaxRef at, TemplateRef template_index,
                                OwnedArray<TemplateArgument> &arguments,
                                const OwnedArray<bool> &set);
+    /* ... substituted in a deduction: one ill-formed fails it */
+    AnalysisResult substituted_default_template_arguments(
+        SyntaxRef at, TemplateRef function_template,
+        OwnedArray<TemplateArgument> &values, const OwnedArray<bool> &set,
+        bool &failed);
     /* [temp.arg.template]/1: the name of the class or alias template a
        template_name argument gives, or none */
     EntityIndex template_name_of_argument(const TemplateArgument &a) const;
@@ -9893,6 +9898,9 @@ class SemanticAnalysis
     /* deductions failed by an argument that does not convert to its
        non-dependent parameter (deduce_from_call, CWG1391) */
     uint32_t deduction_argument_failures = 0;
+    /* ... and of those that failed by a default template argument
+       ill-formed for the arguments ([temp.deduct]/5, /8) */
+    uint32_t deduction_default_failures = 0;
     /* template_candidates' deductions from a call that failed */
     uint32_t deduction_call_failures = 0;
     /* whether a deduction failure of template g from the arguments may be
