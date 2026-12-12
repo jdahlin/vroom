@@ -95,6 +95,9 @@ tests of `src/test/common` and `src/test/port` there (`bench/msvc-unit-tests.ps1
   the load.  Reader branches with edge arguments no longer count.  Test:
   `src/test/cxx/run/loop-bound-reload-fold.cpp`.  The `-O1` vpp-self.exe compiles in 0.08 s
   natively and writes the Linux-hosted vpp's objects (8 sources compared under Wine).
+- `bench/msvc-same-wine.py`: the Windows-hosted `-O1` vpp-self.exe (Wine) against the Linux-hosted vpp on 410 of
+  src/test/cxx/run: same objects, 0 differ.  It found the 1 MiB default stack (a deep case overflowed): linked with
+  `/STACK:67108864`.
 - Not done: RTTI and exceptions for the MSVC ABI (vcc builds with `-fno-rtti -fno-exceptions`),
   SEH, the MS mangler for templates and special members, MSVC's own STL (`__vectorcall` types),
   `vcc` linking MSVC executables itself (vlink's PE linker is MinGW's), the harnesses that need
