@@ -10,6 +10,7 @@
  */
 #include <bit>
 #include <intrin.h>
+#include <limits>
 #include <stdint.h>
 #include <type_traits>
 
@@ -393,4 +394,28 @@ inline int popcount128(UInt128 v)
 }
 
 } // namespace common
+
+/* __int128's limits, which <limits> has for the compiler's own types */
+template <bool S> struct std::numeric_limits<common::Wide<S>> {
+    static constexpr bool is_specialized = true;
+    static constexpr bool is_signed = S;
+    static constexpr bool is_integer = true;
+    static constexpr int digits = S ? 127 : 128;
+    static constexpr common::Wide<S> min()
+    {
+        if (S)
+            return common::Wide<S>(uint64_t{1} << 63, 0);
+        return common::Wide<S>(0, 0);
+    }
+    static constexpr common::Wide<S> max()
+    {
+        if (S)
+            return common::Wide<S>(~uint64_t{0} >> 1, ~uint64_t{0});
+        return common::Wide<S>(~uint64_t{0}, ~uint64_t{0});
+    }
+    static constexpr common::Wide<S> lowest()
+    {
+        return min();
+    }
+};
 #endif

@@ -26,10 +26,13 @@ def flags(sysroot):
             "-isystem", os.path.join(sysroot, "usr", "include")]
 
 
-def one(vpp, sysroot, src):
+CXX_FLAGS = ["-x", "c++", "-std=c++20", "-fno-exceptions", "-fno-rtti", "-w"]
+
+
+def one(vpp, sysroot, src, extra=()):
     with tempfile.TemporaryDirectory() as d:
         out = os.path.join(d, "o.o")
-        r = subprocess.run([vpp, *flags(sysroot), os.path.basename(src), "-o", out], capture_output=True, cwd=os.path.dirname(src))
+        r = subprocess.run([vpp, *flags(sysroot), *extra, os.path.basename(src), "-o", out], capture_output=True, cwd=os.path.dirname(src))
         if r.returncode == 0 and os.path.exists(out):
             return os.path.basename(src), hashlib.sha256(open(out, "rb").read()).hexdigest()[:16]
         if os.environ.get("MSVC_SAME_SHOW"):
@@ -77,7 +80,7 @@ def main():
     ap.add_argument("--vpp", default=os.path.join(ROOT, "build", "linux", "src", "vpp"))
     ap.add_argument("-j", type=int, default=6)
     ap.add_argument("--sysroot", default=os.path.join(ROOT, "build", "msvc-sysroot"))
-    ap.add_argument("--tool", choices=["vpp", "vasm", "vlink"], default="vpp")
+    ap.add_argument("--tool", choices=["vpp", "vasm", "vlink", "cxx"], default="vpp")
     ap.add_argument("--vlink", default=os.path.join(ROOT, "build", "linux", "src", "vlink"))
     ap.add_argument("pat", nargs="*")
     a = ap.parse_args()
@@ -87,6 +90,10 @@ def main():
     if a.tool == "vlink":
         ref_file = REF.replace("same-ref", "same-vlink-ref")
         run = lambda s: link(a.vpp, a.vlink, a.sysroot, s)
+    if a.tool == "cxx":
+        ref_file = REF.replace("same-ref", "same-cxx-ref")
+        srcs = sorted(glob.glob(os.path.join(ROOT, "src", "test", "cxx", "run", "*.cpp")))
+        run = lambda s: one(a.vpp, a.sysroot, s, [*CXX_FLAGS, "-I", os.path.join(ROOT, "src", "test", "rt", "include")])
     if a.tool == "vasm":
         ref_file = REF.replace("same-ref", "same-vasm-ref")
         srcs = sorted(glob.glob(os.path.join(ROOT, "src", "test", "vas-obj", "*.s")))
