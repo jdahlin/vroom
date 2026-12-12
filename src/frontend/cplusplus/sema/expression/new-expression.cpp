@@ -1134,7 +1134,24 @@ AnalysisResult SemanticAnalysis::new_expression(NewExpression n,
                 .with(Deallocation::Global, global)
                 .with(Deallocation::Array, array)
                 .with(Deallocation::Cookie, array && cookie != 0);
-        VTRY_SET(r, usual_deallocation(n, c, how, deallocation, sized));
+        /* [expr.new]/25: "and a suitable deallocation function can be
+           found": none (only a placement operator delete in the class) is no
+           error of the new-expression, clang's too */
+        size_t unsupported_before = unsupported.size();
+        {
+            /* (before C++11 clang requires the destructor's operator delete
+               here: reported) */
+            DiagnosticsSuppressedIf hush(
+                diagnostics,
+                tokens.files.behavior.has(LanguageFeature::RvalueReferences));
+            r = usual_deallocation(n, c, how, deallocation, sized);
+        }
+        if (r == AnalysisResult::IllFormed &&
+            unsupported.size() == unsupported_before &&
+            tokens.files.behavior.has(LanguageFeature::RvalueReferences))
+            return AnalysisResult::WellFormed;
+        if (r != AnalysisResult::WellFormed)
+            return r;
         /* (a class's operator delete[] defined as deleted is referred to
            by delete[], not here: clang) [impl.clang] */
         if (array && deallocation && entity_table[deallocation].deleted)
