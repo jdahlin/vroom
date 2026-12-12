@@ -21,10 +21,20 @@ static struct {
     void *argument;
 } registered[ATEXIT_MAX];
 static unsigned registered_count;
+static void cxa_atexit_run(void);
+#ifdef _WIN32
+static char hooked;
+extern int _crt_atexit(void (*)(void));
+#endif
 
 int __cxa_atexit(void (*function)(void *), void *argument, void *dso)
 {
     (void)dso;
+#ifdef _WIN32
+    /* one entry in the CRT's exit table runs ours, last registered first */
+    if (!__atomic_exchange_n(&hooked, 1, __ATOMIC_ACQ_REL))
+        _crt_atexit(cxa_atexit_run);
+#endif
     unsigned i = __atomic_fetch_add(&registered_count, 1, __ATOMIC_ACQ_REL);
     if (i >= ATEXIT_MAX) {
         __atomic_fetch_sub(&registered_count, 1, __ATOMIC_ACQ_REL);
@@ -41,11 +51,6 @@ static void cxa_atexit_run(void)
     while (i--)
         registered[i].function(registered[i].argument);
 }
-
-#ifdef _WIN32
-__attribute__((used, section(".CRT$XPU"))) static void (*cxa_atexit_hook)(
-    void) = cxa_atexit_run;
-#endif
 
 void __cxa_pure_virtual(void)
 {
