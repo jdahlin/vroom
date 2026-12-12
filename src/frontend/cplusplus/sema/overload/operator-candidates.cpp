@@ -549,8 +549,13 @@ SemanticAnalysis::overloaded_operator(SyntaxRef n, TokenIndex at,
     } guard(overloaded_operator_depth);
     /* [temp.inst]/2: the members the candidates come from: a specialization
        named only is defined here */
-    for (const ExpressionMeaning &e : operands)
-        require_complete(e.type);
+    /* ([over.call.object]/1: a call's candidates are the object's class's
+       function call operators and surrogates, none from the arguments'
+       classes, which stay incomplete: overload-call.cpp's
+       c(make<int()>()) with U<int()> & [impl.clang]) */
+    for (size_t i = 0; i < operands.size(); i++)
+        if (i == 0 || op != PreprocessingOpOrPunc::LeftParenthesis)
+            require_complete(operands[i].type);
     /* an operand of a class with conversion functions: built-in candidates
        ([over.built]) may be viable, which are not formed.  ! && || go on
        here only to find whether an operator function is a candidate:
