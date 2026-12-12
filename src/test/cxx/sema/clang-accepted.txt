@@ -4068,7 +4068,6 @@ SemaTemplate/dependent-names.cpp:97 -std=c++11
 SemaTemplate/dependent-sized_array.cpp:12 -std=gnu++17 -pedantic
 SemaTemplate/dependent-type-identity.cpp:26 -std=c++11
 SemaTemplate/dependent-typos-recovery.cpp:17 -std=gnu++17
-SemaTemplate/dependent-typos-recovery.cpp:22 -std=gnu++17
 SemaTemplate/destructor-template.cpp:124 -std=c++11
 SemaTemplate/elaborated-type-specifier.cpp:19 -std=gnu++17
 SemaTemplate/elaborated-type-specifier.cpp:23 -std=gnu++17
