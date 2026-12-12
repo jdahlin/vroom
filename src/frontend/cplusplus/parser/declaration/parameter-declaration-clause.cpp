@@ -28,6 +28,28 @@ bool Parser::parameters_follow(DeclaratorForm form)
     if (at(PreprocessingOpOrPunc::RightParenthesis, 1) ||
         at(PreprocessingOpOrPunc::Ellipsis, 1))
         return true;
+    if (at_gnu_attribute(1)) {
+        /* [ext:gnu_attributes] ( __attribute__((cdecl)) * ...: the
+           attributes lead a ptr-abstract-declarator, as in the
+           parameter void (__cdecl *)(void) */
+        unsigned ahead = 1;
+        while (at_gnu_attribute(ahead) &&
+               at(PreprocessingOpOrPunc::LeftParenthesis, ahead + 1)) {
+            unsigned depth = 0;
+            ahead++;
+            do {
+                if (at(PreprocessingOpOrPunc::LeftParenthesis, ahead))
+                    depth++;
+                else if (at(PreprocessingOpOrPunc::RightParenthesis, ahead))
+                    depth--;
+                else if (peek(ahead).kind == TokenKind::EndOfFile)
+                    return true;
+                ahead++;
+            } while (depth);
+        }
+        if (at_ptr_operator_at(ahead))
+            return false;
+    }
     if (at_attribute_specifier(1))
         return true; /* a parameter's attribute-specifier-seq */
     /* [dcl.ptr]/1 ptr-operator: decltype ( ... ) :: * starts a pointer to

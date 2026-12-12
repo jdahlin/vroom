@@ -361,6 +361,12 @@ bool has_builtin(const ImplementationDefinedBehavior &b, const char *name,
     for (const char *n : builtins_not_had)
         if (strlen(n) == length && !memcmp(n, name, length))
             return false;
+    /* the table is aarch64's: an arm builtin is none on x86-64
+       (__builtin_sponentry, __builtin_arm_*), as clang answers there */
+    if (b.x86_64 &&
+        ((length == 19 && !memcmp(name, "__builtin_sponentry", 19)) ||
+         (length > 14 && !memcmp(name, "__builtin_arm_", 14))))
+        return false;
     return answer(b, CheckKind::Builtin, name, length) != 0;
 }
 

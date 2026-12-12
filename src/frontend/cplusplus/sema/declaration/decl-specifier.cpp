@@ -197,10 +197,18 @@ AnalysisResult SemanticAnalysis::decl_specifier_seq(SyntaxRef seq, Specified &s,
                 ExtensionKeyword::Declspec &&
             class_specifier_before(seq, i))
             continue;
+        /* [ext:gnu_attributes] typedef __attribute__((aligned(16))) struct
+           S { ... } T;: the attribute leads the typedef's type, taken as the
+           class's (MinGW-w64's _SETJMP_FLOAT128) */
+        bool leads_typedef_class = false;
+        if (!class_specifier_before(seq, i))
+            for (SyntaxElement part : seq.elements())
+                if (part.is(StandardKeyword::Typedef))
+                    leads_typedef_class = true;
         if (c.is(SyntaxKind::GnuAttributeSpecifier) &&
             syntax_parser.extension_keyword_of(tokens[c.first_token()]) !=
                 ExtensionKeyword::Declspec &&
-            class_specifier_before(seq, i)) {
+            (class_specifier_before(seq, i) || leads_typedef_class)) {
             GnuAttributeSet g;
             VTRY(r, gnu_attribute_specifier(c, g));
             if (!g.flags.without(GnuFlag::Packed | gnu_visibility_flags) &&

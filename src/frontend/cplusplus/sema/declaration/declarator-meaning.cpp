@@ -196,6 +196,14 @@ AnalysisResult SemanticAnalysis::pointer_operator(SyntaxRef op,
             VTRY(r, gnu_attribute_specifier(c, m));
             continue;
         }
+        if (c.is_attribute() && c.is_node() && only_gnu_attributes(tree, c)) {
+            /* a sequence of GNU attributes (void *__cdecl __attribute__((x))
+               f()): each as above */
+            for (auto a : c.elements()) {
+                VTRY(r, gnu_attribute_specifier(a, m));
+            }
+            continue;
+        }
         if (c.is_attribute())
             return not_supported_because(
                 op, "dcl.attr",

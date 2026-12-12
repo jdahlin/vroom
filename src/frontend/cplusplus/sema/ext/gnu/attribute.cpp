@@ -339,6 +339,12 @@ static const auto gnu_attribute_rules = std::to_array<const GnuAttributeRule>({
        "'transparent_union' attribute ignored" (-Wignored-attributes) */
     {.name = "transparent_union", .flag = {}},
     {.name = "no_caller_saved_registers", .flag = {}},
+    /* GCC's warning("text") and error("text") on a function: a diagnostic
+       at a call, which this front end does not raise (MinGW-w64's gets) */
+    {.name = "warning", .flag = {}},
+    /* returns_twice (setjmp): no code vcc generates depends on it */
+    {.name = "returns_twice", .flag = {}},
+    {.name = "error", .flag = {}},
     /* [ext:gnu_attributes] attributes clang accepts and that change no code
        vcc generates: optnone (no optimization), the consumed analysis
        (consumable, callable_when, param_typestate, test_typestate),
@@ -715,6 +721,18 @@ AnalysisResult SemanticAnalysis::gnu_attribute_specifier(SyntaxRef n,
             VTRY(r, extension_used(DiagnosticId::SemaUnknownAttributeIgnored,
                                    name_token, named.data()));
             continue;
+        }
+        /* [ext:gnu_attributes] x86-64 has one calling convention per ABI:
+           cdecl, stdcall, fastcall and thiscall name it ("calling
+           convention ignored for this target", -Wignored-attributes, in a
+           system header silently); on x86 and elsewhere they change code
+           and stay refused */
+        if (!rule && x86_64_target()) {
+            static constexpr std::array ignored_conventions = {
+                "cdecl", "stdcall", "fastcall", "thiscall"};
+            for (const char *c : ignored_conventions)
+                if (strlen(c) == bare_length && !memcmp(c, bare, bare_length))
+                    rule = system_hint;
         }
         if (!rule)
             return not_supported_because(

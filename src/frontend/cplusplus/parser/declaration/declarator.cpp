@@ -264,7 +264,7 @@ NodeIndex Parser::noptr_declarator(DeclaratorForm form, DeclaratorFacts &facts)
         return beyond_this_step();
     if (at(PreprocessingOpOrPunc::LeftParenthesis) &&
         form == DeclaratorForm::Abstract && !parameters_follow(form) &&
-        !(at_ptr_operator_at(1) ||
+        !(at_ptr_operator_at(1) || at_gnu_attribute(1) ||
           at(PreprocessingOpOrPunc::LeftParenthesis, 1) ||
           at(PreprocessingOpOrPunc::LeftBracket, 1))) {
         /* ( ptr-abstract-declarator ) needs a ptr-abstract-declarator: a
