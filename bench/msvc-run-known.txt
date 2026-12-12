@@ -13,3 +13,4 @@ old-class-templates	oracle	exit 0 want 3	1L << 40 in a 32-bit long
 temp.friend.namespace-qualified-template	oracle	exit 0 want 3	the mingw clang aborts where Linux clang and vcc return 0
 vir-direct-long-double-unsigned	oracle	exit 2 want 0	long double is 80-bit in the oracle, a double on the MSVC ABI
 sibling-calls	gap	exit -1073741571 want 1	tail calls with by-address vector arguments: direct VIR lowering for Windows x64 (PLAN-msvc.md)
+elementwise-scalar-saturation	oracle	exit 512 want 1	checks 64-bit long (LLP64 truncates it: bit 512 on both); the oracle also fails bit 1 (signed char saturation), vcc does not

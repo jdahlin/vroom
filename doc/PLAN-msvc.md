@@ -115,7 +115,7 @@ tests of `src/test/common` and `src/test/port` there (`bench/msvc-unit-tests.ps1
   or the Itanium layout (the oracle's), and what only the direct lowering to VIR does and Windows x64 still declines
   (`lower/definitions.cpp` `direct_declined`): arithmetic on `_Complex` (now an error, it added the pair's addresses),
   a temporary asm operand's destructor (`vir-direct-asm-temporary-operand`), and tail calls with by-address vector
-  arguments (`sibling-calls` overflows the stack).  The direct lowering is now tried first for Windows x64 (it declines
+  arguments (`sibling-calls` overflows the stack).  The direct lowering is now tried first for Windows x64 (vcc built by itself with it passes the native `cxx/run` suite compiled on Windows: 2169 of 2274, the rest the known list; the one crash it exposed was the direct builder's Linux TLS model, now `_tls_index`) (it declines
   variadic definitions, `va_arg`, `setjmp`, data member pointers, 128-bit and wide floats, exceptions).
   `__cpu_model` is in libvccrt (`src/runtime/cpu-model.c`).
 - Not done: RTTI and exceptions for the MSVC ABI (vcc builds with `-fno-rtti -fno-exceptions`),

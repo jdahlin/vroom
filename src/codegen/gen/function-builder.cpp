@@ -1254,6 +1254,9 @@ Value FunctionBuilder::thread_address(uint32_t symbol, int model)
     auto reference = [](uint32_t kind, uint32_t s) {
         return (kind << 28) | (s & 0x0fffffffU);
     };
+    /* Windows has one model: _tls_index and the TEB's array (the printer's) */
+    if (microsoft)
+        model = 0;
     if (model == 2) {
         Signature get;
         get.result(Scalar::Ptr);
