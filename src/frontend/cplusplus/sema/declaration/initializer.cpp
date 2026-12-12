@@ -450,11 +450,30 @@ AnalysisResult SemanticAnalysis::reference_binding(SyntaxRef at,
                 return reference_binding(at, m, reference);
             }
         }
+        /* ([over.match.ref]/1.1: explicit conversion functions too in a
+           direct-initialization) */
+        bool direct = direct_reference_binding;
         VTRY_VALUE(
             converted,
             conversion_function_call(
-                at, m, QualifiedType::make(t1.unqualified(), cv_none), false));
+                at, m, QualifiedType::make(t1.unqualified(), cv_none), direct));
         require_complete(y.entity);
+        /* [over.match.ref]/1.1: a copy-initialization has only the
+           non-explicit conversion functions: a class with no base whose
+           own are all explicit has no candidate (clang: no viable
+           conversion) */
+        bool only_explicit = !converted && !direct &&
+                             entity_table[y.entity].details().size &&
+                             !entity_table[y.entity].details().base_count &&
+                             has_conversion_functions(y.entity);
+        for (EntityIndex f : overloads_of(own_conversion_functions(y.entity)))
+            if (!entity_table[f].explicit_)
+                only_explicit = false;
+        if (only_explicit)
+            return ill_formed(at,
+                              "a copy-initialization of a reference does not "
+                              "use an explicit conversion function",
+                              "over.match.ref");
         if (!converted && entity_table[y.entity].details().size &&
             !has_conversion_functions(y.entity))
             /* [dcl.init.ref]/5.4: "Otherwise, ... the initializer expression
