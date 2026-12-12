@@ -314,7 +314,6 @@ bool Parser::undeclared_for_certain(uint32_t name, bool in_template,
         (!type_name && names.within_class_template_member()) ||
         (!type_name && !in_template && names.within_template()) ||
         names_compiler_builtin(name) ||
-        tokens.files.behavior.microsoft_compatibility ||
         (tree.count(SyntaxKind::Unparsed) && !deferring &&
          unparsed_may_declare(name)))
         return false;
