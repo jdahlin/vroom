@@ -2454,8 +2454,6 @@ AnalysisResult SemanticAnalysis::declare_with_initializer(
         ScopedValue<EntityIndex> deducing(deducing_variable, declared_entity);
         r = deduced_initializer(init, declared_entity, type, value);
     }
-    if (placeholder && declared_entity && r == AnalysisResult::IllFormed)
-        entity_table[declared_entity].deduction_in_error = true;
     if (!placeholder && !supplied) {
         /* (a constexpr reference to a static temporary: the evaluator has
            no rule for it) */
@@ -2465,6 +2463,8 @@ AnalysisResult SemanticAnalysis::declare_with_initializer(
         r = initializer(init, type, value);
         declared_initializer = false;
     }
+    if (declared_entity && r == AnalysisResult::IllFormed)
+        entity_table[declared_entity].initializer_in_error = true;
     if (r != AnalysisResult::WellFormed)
         return r;
     if (kind == Entity::Kind::Variable && m.exceptions.written) {

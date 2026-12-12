@@ -1373,10 +1373,10 @@ struct Entity {
        (pr20055_f(int y = UNDEFINED)): a call that needs them is a
        follow-on of that error, which clang does not report */
     bool defaults_in_error : 1 = false;
-    /* a variable whose placeholder type its initializer's error left
-       undeduced: a use of it is a follow-on of that error, which clang
-       does not report */
-    bool deduction_in_error : 1 = false;
+    /* a variable whose initializer was ill-formed (its placeholder type
+       perhaps left undeduced, its value unknown): a use of it that needs
+       them is a follow-on of that error, which clang does not report */
+    bool initializer_in_error : 1 = false;
     /* a class: one of its member declarations was ill-formed, so it lacks
        that member (clang marks it invalid and judges no initialization
        of it) */

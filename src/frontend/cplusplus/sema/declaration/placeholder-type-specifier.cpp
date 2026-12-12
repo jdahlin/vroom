@@ -1103,7 +1103,7 @@ AnalysisResult SemanticAnalysis::undeduced_use(TokenIndex t, EntityIndex e)
                 "(its initializer was not analysed)");
             /* [impl.clang] one its initializer's error left undeduced:
                a follow-on of that error, which clang does not report */
-            if (after.deduction_in_error)
+            if (after.initializer_in_error)
                 unsupported[unsupported.size() - 1].follows_error = true;
             return refused;
         }
