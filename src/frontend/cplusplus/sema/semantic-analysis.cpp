@@ -953,6 +953,17 @@ void SemanticAnalysis::check_late_undeclared_calls()
         for (AnalysedDeclaration &d : declarations) {
             bool contains =
                 d.node.first_token() <= c.at && c.at < d.node.end_token();
+            /* (and an explicit instantiation that took the call's refusal
+               as its verdict, instantiate_pending: the declaration clang's
+               note "in instantiation of" names) */
+            if (!contains && d.result == AnalysisResult::Unsupported) {
+                const UnsupportedConstruct &u =
+                    unsupported[d.first_unsupported];
+                contains =
+                    tree[d.node].kind == SyntaxKind::ExplicitInstantiation &&
+                    !strcmp(u.subclause, "basic.lookup.unqual") &&
+                    u.node.first_token() <= c.at && c.at < u.node.end_token();
+            }
             if (contains && d.result != AnalysisResult::IllFormed)
                 d.result = AnalysisResult::IllFormed;
         }
