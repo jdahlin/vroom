@@ -785,7 +785,7 @@ AnalysisResult SemanticAnalysis::friend_function(EntityIndex c, SyntaxRef n,
        operator_function_declaration's), not an allocation function */
     if (!m.has_id || m.qualifier || m.qualified_namespace ||
         m.literal_operator || m.destructor || m.aligned || m.gnu_flags ||
-        function_qualified() || c_language ||
+        function_qualified() ||
         type_table[type.unqualified()].kind != Type::Kind::Function)
         return not_supported_because(
             n, "class.friend",
@@ -948,7 +948,7 @@ AnalysisResult SemanticAnalysis::friend_function(EntityIndex c, SyntaxRef n,
            [over.load]/2, [dcl.link]: a return type or language linkage of
            its own is not analysed */
         if (!(entity_table[befriended].type == type) ||
-            entity_table[befriended].c_language_linkage)
+            entity_table[befriended].c_language_linkage || c_language)
             return not_supported_because(
                 n, "class.friend",
                 "a friend redeclaration with another type, or of an extern "
@@ -983,6 +983,9 @@ AnalysisResult SemanticAnalysis::friend_function(EntityIndex c, SyntaxRef n,
         entity_table.set(made, &EntityDetails::implemented, m.implemented);
         made.operator_function = m.operator_function;
         made.linkage_of_name = Entity::Linkage::External;
+        /* [dcl.link]/4: in a linkage-specification (its class's), the
+           function has its language linkage: C's */
+        made.c_language_linkage = c_language;
         /* [basic.link]/4: within an unnamed namespace, internal */
         if (within_unnamed_namespace(space))
             made.linkage_of_name = Entity::Linkage::Internal;
