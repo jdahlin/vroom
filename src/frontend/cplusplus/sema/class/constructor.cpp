@@ -5574,8 +5574,7 @@ AnalysisResult SemanticAnalysis::class_conversion(SyntaxRef n, EntityIndex c,
     if (!entity_table[c].details().size) {
         InstantiationRef made = entity_table[c].instantiation;
         if (made && instantiations[made].class_ill_formed &&
-            instantiations[made].failed_in == current_declaration &&
-            !instantiation_depth)
+            instantiations[made].failed_in == current_declaration)
             return ill_formed(n,
                               "a type conversion to a class specialization "
                               "whose instantiation is ill-formed",
