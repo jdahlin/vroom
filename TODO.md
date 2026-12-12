@@ -1169,13 +1169,3 @@ Found by CodeRabbit and the CI of PR #1165; each was compiled by the C lowering 
 - Still the C lowering's: the symbol of each variable (`direct_variable` makes
   it on demand), which U2c replaces.
 
-## MSVC host: an inlining decision that differs from run to run
-
-With the MSVC-built `vpp.exe`, `-S -O1` of `src/test/vcc/dead_after_inline_return.c` gives one of two results in about a quarter
-of the runs, with no load and with one thread: `f` is inlined into `main`, or it is not (the Linux build never inlines it).
-Found so far: the VIR inliner's size for `f` (`codegen_inline_size`, `codegen/prepass.cpp`) is 12 in one run and 45 in the other
-(the 45 includes `ia`, which `f` inlines), and which functions the search walks first differs
-(`codegen_inline_is_candidate` is asked about `f` in one run and only about `ia` in the other).
-Not an optimizer artifact (the same at `/Od`), not `/RTC1`-detectable, gone at `-O0`, and adding a `fprintf` to the emit loop hides it.
-Check next: the order the emit queue is drained in, the search's use of `calloc`/`malloc` state, and `std::sort`/hash order
-on addresses.  Validated by: 64 parallel runs of the file all giving one object (`bench/msvc-same.py check`).

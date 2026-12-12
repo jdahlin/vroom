@@ -87,6 +87,10 @@ inline void *lazy_reserve(void *at, size_t n)
             r.size.store(n, std::memory_order_relaxed);
             r.base.store(reinterpret_cast<uintptr_t>(p),
                          std::memory_order_release);
+            /* the first chunk now: a first write faulting inside a
+               string instruction was lost under the VM's emulation */
+            VirtualAlloc(p, std::min(LAZY_CHUNK, n), MEM_COMMIT,
+                         PAGE_READWRITE);
             return p;
         }
     }
