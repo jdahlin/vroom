@@ -927,7 +927,7 @@ bool SemanticAnalysis::template_parameters_renamed(SyntaxRef a, SyntaxRef b)
             }
             continue;
         }
-        /* [dcl.type.elab]/4: before the body a class-key is an
+        /* [dcl.type.elab]/3: before the body a class-key is an
            elaborated-type-specifier's, where struct and class name the
            same class */
         bool x_key =

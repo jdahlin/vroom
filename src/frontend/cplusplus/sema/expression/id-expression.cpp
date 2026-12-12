@@ -219,7 +219,7 @@ AnalysisResult SemanticAnalysis::id_expression(TokenIndex t,
         !non_call_in_instantiation && !may_name_unbound_declaration(t, name))
         return ill_formed_at_token(t, "use of an undeclared identifier",
                                    "basic.lookup.unqual");
-    /* [expr.prim.id]/2 with [class.mfct.non.static]/2: the name of a
+    /* [expr.prim.id]/2 with [class.mfct.non-static]/2: the name of a
        class's non-static member function templates alone, not called, is
        this->name, which [expr.ref]/6.3.2 allows only before a call */
     if (!e && !callee && found.unknown && found.unknown_entity &&

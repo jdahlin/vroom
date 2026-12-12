@@ -2453,7 +2453,7 @@ AnalysisResult SemanticAnalysis::declare_variable_specialization(
        of a static data member template declared before (without an
        initializer): the same entity, now defined (variable_specialization) */
     if (EntityIndex declared = instantiations.at_index(index).specialization) {
-        /* [dcl.array]/3 ([basic.types.general]/6): an array of unknown
+        /* [dcl.array]/3 ([basic.types]/6): an array of unknown
            bound completed by the definition */
         const struct Type &before =
             type_table[entity_table[declared].type.unqualified()];

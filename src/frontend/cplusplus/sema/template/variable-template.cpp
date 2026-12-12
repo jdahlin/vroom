@@ -481,7 +481,7 @@ AnalysisResult SemanticAnalysis::variable_template_id(SyntaxRef n,
         }
         if (ft)
             return function_template_id_value(n, ft, m);
-        /* [expr.prim.id]/2 with [class.mfct.non.static]/2: an unqualified
+        /* [expr.prim.id]/2 with [class.mfct.non-static]/2: an unqualified
            template-id of a class's non-static member functions alone, not
            called, is this->name<...>, which [expr.ref]/6.3.2 allows only
            before a call */

@@ -221,6 +221,23 @@ AnalysisResult SemanticAnalysis::default_arguments(SyntaxRef n, EntityIndex f,
         };
         /* (a lambda-expression may declare names of its own: the scan
            below is not made for one) */
+        /* [expr.prim.lambda.capture]/3 example g4: [=]{ return 0; } in a
+           default argument is OK, a capture-default whose body names
+           nothing captures nothing */
+        auto lambda_body_names_something = [&](TokenIndex from) {
+            int depth = 0;
+            for (TokenIndex k = from; k < end; k++) {
+                if (is_operator(tokens[k], PreprocessingOpOrPunc::LeftBrace))
+                    depth++;
+                else if (is_operator(tokens[k],
+                                     PreprocessingOpOrPunc::RightBrace)) {
+                    if (--depth <= 0)
+                        return false;
+                } else if (depth > 0 && tokens[k].kind == TokenKind::Identifier)
+                    return true;
+            }
+            return false;
+        };
         bool declares_names = false;
         int braces = 0;
         for (TokenIndex t = first; t < end; t++) {
@@ -241,7 +258,8 @@ AnalysisResult SemanticAnalysis::default_arguments(SyntaxRef n, EntityIndex f,
                              PreprocessingOpOrPunc::Ampersand)) &&
                 (is_operator(tokens[t + 2],
                              PreprocessingOpOrPunc::RightBracket) ||
-                 is_operator(tokens[t + 2], PreprocessingOpOrPunc::Comma)))
+                 is_operator(tokens[t + 2], PreprocessingOpOrPunc::Comma)) &&
+                lambda_body_names_something(t + 2))
                 return ill_formed_at_token(
                     t + 1,
                     "a lambda-expression shall not have a capture-default "
