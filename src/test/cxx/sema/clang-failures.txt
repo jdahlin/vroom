@@ -292,6 +292,7 @@ types SemaCXX/inline-namespace-redeclarations.cpp -std=c++11: 34:93: `static_cas
 types SemaCXX/inline-namespace-redeclarations.cpp -std=c++20: 34:93: `static_cast < int > ( alias :: E :: test ) == 1` is not the constant 1ULL
 types SemaCXX/inline-namespace-redeclarations.cpp -std=c++20: 34:93: `static_cast < int > ( alias :: E :: test )` is not the constant 1ULL
 types SemaCXX/lambda-expressions.cpp -std=c++03 -Wno-unused-value -Ddecltype=__decltype -Dstatic_assert=_Static_assert -Wno-c++11-extensions: 152:18: `v` is no `::vcc_claim::lvalue_reference_to<::vcc_claim::const_<int>>`
+types SemaCXX/lambda-expressions.cpp -std=c++03 -Wno-unused-value -Ddecltype=__decltype -Dstatic_assert=_Static_assert -Wno-c++11-extensions: 744:67: `"xx"` is no `::vcc_claim::lvalue_reference_to<::vcc_claim::array_of<::vcc_claim::const_<char>, (3)>>`
 types SemaCXX/lambda-invalid-capture.cpp -std=gnu++17: 18:27: `sizeof ( q )` is not the constant 100ULL
 types SemaCXX/overload-0x.cpp -std=c++11: 86:19: `g ( 0 , 0 )` is no `int`
 types SemaCXX/overload-0x.cpp -std=gnu++17: 86:19: `g ( 0 , 0 )` is no `int`
