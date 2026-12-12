@@ -7839,7 +7839,8 @@ class SemanticAnalysis
     /* [class.dtor]/9: whether class c's implicit destructor is constexpr
        (it satisfies a constexpr destructor's requirements); marks it so */
     bool implicit_destructor_constexpr(EntityIndex c, unsigned depth = 0);
-    void subobject_classes(EntityIndex c, OwnedArray<EntityIndex> &out) const;
+    void subobject_classes(EntityIndex c, OwnedArray<EntityIndex> &out,
+                           bool with_empty_arrays = true) const;
     /* [class.default.ctor]/4, [class.dtor]/11: what an implicitly
        defined constructor or destructor of c would do that analysis does
        not; checked when c is complete */

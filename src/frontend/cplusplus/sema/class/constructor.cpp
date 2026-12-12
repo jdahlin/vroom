@@ -3442,8 +3442,14 @@ SemanticIndex SemanticAnalysis::array_loop_statement(TokenIndex at,
 
 /* the classes of the subobjects of class c (its bases' and its members',
    arrays' elements), in the order of their construction */
+/* (with_empty_arrays false leaves out a member array with no element,
+   T a[0] ([ext:gnu_zero_length_array]): nothing of it is constructed or
+   destroyed, so a constructor or destructor invokes none of its
+   functions; whether a special member is deleted still counts it, as
+   clang does [impl.clang]) */
 void SemanticAnalysis::subobject_classes(EntityIndex c,
-                                         OwnedArray<EntityIndex> &out) const
+                                         OwnedArray<EntityIndex> &out,
+                                         bool with_empty_arrays) const
 {
     const Entity &x = entity_table[c];
     for (uint32_t i = 0; i < x.details().virtual_base_count; i++)
@@ -3461,8 +3467,15 @@ void SemanticAnalysis::subobject_classes(EntityIndex c,
         if (m.base_subobject)
             continue;
         QualifiedType t = m.type;
-        while (type_table[t.unqualified()].kind == Type::Kind::Array)
-            t = type_table[t.unqualified()].operand;
+        bool empty = false;
+        while (type_table[t.unqualified()].kind == Type::Kind::Array) {
+            const struct Type &dim = type_table[t.unqualified()];
+            if (dim.bound_known && dim.bound == 0)
+                empty = true;
+            t = dim.operand;
+        }
+        if (empty && !with_empty_arrays)
+            continue;
         if (type_table[t.unqualified()].kind == Type::Kind::ClassType)
             out.append(type_table[t.unqualified()].entity);
     }
@@ -3648,18 +3661,14 @@ AnalysisResult SemanticAnalysis::implicit_special_members(EntityIndex c,
                               "a flexible array member of a type with "
                               "non-trivial destruction",
                               "ext:gnu_zero_length_array");
-        /* (whose subobject checks would still see the element's
-           destructor: not yet) */
-        if (r.kind == Type::Kind::ClassType && destroys(r.entity) &&
-            (destructor_deleted(r.entity) ||
-             subobject_destructor_inaccessible(c, r.entity)))
-            return not_supported_because(
-                n, "class.ctor",
-                "a zero-length array member of a class whose destructor is "
-                "deleted or inaccessible");
     }
     OwnedArray<EntityIndex> classes;
     subobject_classes(c, classes);
+    /* (C++03's implicit default and copy constructors construct no
+       element of a zero-length array: their definitions call nothing of
+       a class met only there) */
+    OwnedArray<EntityIndex> constructed;
+    subobject_classes(c, constructed, false);
     /* [class.copy.assign]/12 before C++11: the implicit copy assignment
        operator is defined where it is used and calls each subobject's;
        one it cannot call is an error then, reported at the class
@@ -3741,6 +3750,13 @@ AnalysisResult SemanticAnalysis::implicit_special_members(EntityIndex c,
     bool moved_by_bytes = false, not_by_bytes = false;
     for (EntityIndex k : classes) {
         const Entity sub = entity_table[k];
+        /* (C++03: a class met only as a zero-length array's element) */
+        bool constructed_k = false;
+        for (EntityIndex e : constructed)
+            if (e == k)
+                constructed_k = true;
+        if (cxx03 && !constructed_k)
+            continue;
         /* X() = default beside other constructors may be no entity
            (trivial_defaulted_default_constructor) */
         /* ([class.default.ctor]/1: a constructor template is a
@@ -5214,7 +5230,7 @@ SemanticAnalysis::special_member_body(FunctionDefinition definition,
            type is potentially invoked ([class.dtor])": one that is deleted
            makes the definition ill-formed ([dcl.fct.def.delete]/2) */
         OwnedArray<EntityIndex> subobjects;
-        subobject_classes(g.enclosing, subobjects);
+        subobject_classes(g.enclosing, subobjects, false);
         for (EntityIndex sub : subobjects)
             if (entity_table[sub].kind == Entity::Kind::ClassType &&
                 (destructor_deleted(sub) ||
