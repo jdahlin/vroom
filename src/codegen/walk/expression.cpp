@@ -4551,16 +4551,17 @@ static CodegenValue walk_overflow_wide_emit_t(CodegenContext *e,
             walk_overflow_limb_store_t<Target>(e, carry, 0,
                                                codegen_value_constant(0));
             for (int j = 0; j < 8 - i; j++) {
+                CodegenValue left = walk_overflow_limb_load_t<Target>(e, as, i);
+                CodegenValue right =
+                    walk_overflow_limb_load_t<Target>(e, bs, j);
                 CodegenValue v =
-                    Target::op_bin(e, lex::LexTokenStar, 8, false,
-                                   walk_overflow_limb_load_t<Target>(e, as, i),
-                                   walk_overflow_limb_load_t<Target>(e, bs, j));
-                v = Target::op_bin(
-                    e, lex::LexTokenPlus, 8, false, v,
-                    walk_overflow_limb_load_t<Target>(e, rs, i + j));
-                v = Target::op_bin(
-                    e, lex::LexTokenPlus, 8, false, v,
-                    walk_overflow_limb_load_t<Target>(e, carry, 0));
+                    Target::op_bin(e, lex::LexTokenStar, 8, false, left, right);
+                CodegenValue partial =
+                    walk_overflow_limb_load_t<Target>(e, rs, i + j);
+                v = Target::op_bin(e, lex::LexTokenPlus, 8, false, v, partial);
+                CodegenValue carried =
+                    walk_overflow_limb_load_t<Target>(e, carry, 0);
+                v = Target::op_bin(e, lex::LexTokenPlus, 8, false, v, carried);
                 int r = walk_value_to_register_t<Target>(e, &v);
                 walk_overflow_limb_store_t<Target>(
                     e, rs, i + j,
