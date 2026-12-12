@@ -804,6 +804,23 @@ NodeIndex Parser::decl_specifier_seq(DeclSpecifierFacts &facts,
                     length == 1 &&
                     undeclared_for_certain(tokens.identifier(position), true))
                     break;
+                /* (X::* with no type-specifier before it: a pointer to
+                   member's ptr-operator, whatever X is, and a declarator
+                   with no type, which only a constructor, destructor or
+                   conversion function has, [dcl.type]/2 (clang: "a type
+                   specifier is required for all declarations")) */
+                bool member_pointer_follows =
+                    (is_operator(tokens[position + length - 1],
+                                 PreprocessingOpOrPunc::ColonColon) &&
+                     at(PreprocessingOpOrPunc::Star, length)) ||
+                    (at(PreprocessingOpOrPunc::ColonColon, length) &&
+                     at(PreprocessingOpOrPunc::Star, length + 1));
+                if (!facts.has_defining_type_specifier &&
+                    member_pointer_follows)
+                    return violates_whatever_the_names(
+                        "a type-specifier before a pointer to member's "
+                        "nested-name-specifier",
+                        "dcl.type", position);
                 /* a name the parser cannot classify where a type could be:
                    T x; with T undeclared is ill-formed, but the parser
                    cannot tell it from a type a later step declares */

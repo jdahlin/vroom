@@ -368,6 +368,14 @@ NodeIndex Parser::noptr_declarator(DeclaratorForm form, DeclaratorFacts &facts)
                         failure = failed_with;
                         return 0;
                     }
+                    /* (a member has no parenthesized initializer,
+                       [class.mem]: parameters that break a rule whatever
+                       the names are its error) */
+                    if (member_declarator_context &&
+                        failed_with.whatever_the_names) {
+                        failure = failed_with;
+                        return {};
+                    }
                     /* ... but only when the parenthesis could hold an
                        expression-list: one that starts with a
                        decl-specifier other than a type a functional cast
