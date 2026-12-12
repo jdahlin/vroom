@@ -1094,8 +1094,10 @@ AnalysisResult SemanticAnalysis::using_declarator(UsingDeclarator n,
                                    "namespace.udecl");
     EntityIndex scope = current_scope;
     EntityIndex prior = entity_table.find(scope, name);
-    if (kind == Entity::Kind::Function)
+    if (kind == Entity::Kind::Function) {
         entity_table[e].named_by_using = true;
+        record_using_defaults(e, q.entity, name);
+    }
     if (!prior) {
         entity_table.bind(scope, name, e, true);
         used(t, e);

@@ -105,12 +105,6 @@ AnalysisResult SemanticAnalysis::default_arguments(SyntaxRef n, EntityIndex f,
             entity_table[f].unknown_defaults = true;
         return AnalysisResult::WellFormed;
     }
-    /* a default argument added after a using-declaration named the
-       function (so by a redeclaration): the standard's using-declaration
-       sees it, clang's does not [impl.clang]: the arguments are analysed,
-       and a call relying on the function's defaults is not judged */
-    bool after_using = kind == Entity::Kind::Function && f && !specialization &&
-                       entity_table[f].named_by_using;
     /* [temp.spec]/6: a default argument is checked */
     FlagSet checked(explicit_declaration_names, false);
     /* [temp.inst]/4: a function template specialization a default
@@ -495,7 +489,7 @@ AnalysisResult SemanticAnalysis::default_arguments(SyntaxRef n, EntityIndex f,
     /* [impl.clang] another scope's set with as many default arguments as
        the earlier declarations': a call takes the latest declaration's
        (CWG 1, open) */
-    if (after_using || (new_set && earlier_defaults != trailing))
+    if (new_set && earlier_defaults != trailing)
         entity_table[f].unknown_defaults = true;
     /* two namespaces' sets (extern "C"): which one a call sees depends on
        its scope, which the entity's one set does not say: not judged */
@@ -703,6 +697,94 @@ SemanticAnalysis::default_argument_literal(EntityIndex f, uint32_t i) const
         return w;
     }
     return w;
+}
+
+/* the default arguments of e's overloads a using-declaration in the
+   current scope introduces, naming them in from: those they have now, or
+   those from's own using-declaration saw */
+void SemanticAnalysis::record_using_defaults(EntityIndex e, EntityIndex from,
+                                             uint32_t name)
+{
+    bool through = entity_table.bound_by_using(from, name);
+    for (EntityIndex o : overloads_of(e)) {
+        uint32_t seen = entity_table[o].details().default_arguments;
+        if (through)
+            for (const UsingDefaultsView &v : using_default_views)
+                if (v.function == o && v.scope == from)
+                    seen = v.seen;
+        using_default_views.append(
+            {.function = o, .scope = current_scope, .seen = seen});
+    }
+}
+
+/* the scope in which an unqualified or namespace-qualified callee's name
+   is bound by a using-declaration, if it is (0: the global namespace), and
+   what its lookup found */
+bool SemanticAnalysis::callee_using_scope_of(SyntaxElement callee,
+                                             EntityIndex &scope,
+                                             EntityIndex &found) const
+{
+    if (callee.is_token() && callee.is_identifier()) {
+        uint32_t name = tokens.identifier(callee.token());
+        LookupResult r = lookup_unqualified(name, LookupFilter::Any);
+        if (!r.entity || r.unknown || r.ambiguous)
+            return false;
+        scope = r.found_in;
+        found = r.entity;
+        return entity_table.bound_by_using(r.found_in, name);
+    }
+    if (!callee.is(SyntaxKind::QualifiedId) || callee.size() != 2 ||
+        !last_element(callee.elements()).is_identifier())
+        return false;
+    SyntaxElement qual = first_element(callee.elements());
+    if (!qual.is(SyntaxKind::NestedNameSpecifier) || qual.size() != 2 ||
+        !first_element(qual.elements()).is_identifier())
+        return false;
+    LookupResult space = lookup_unqualified(
+        tokens.identifier(first_element(qual.elements()).token()),
+        LookupFilter::Any);
+    if (!space.entity || !is_namespace(space.entity))
+        return false;
+    uint32_t name = tokens.identifier(last_element(callee.elements()).token());
+    LookupResult r = lookup_qualified(space.entity, name, LookupFilter::Any);
+    if (!r.entity || r.unknown || r.ambiguous)
+        return false;
+    scope = space.entity;
+    found = r.entity;
+    return entity_table.bound_by_using(space.entity, name);
+}
+
+/* whether f is among the functions the callee's own lookup found */
+static bool among_found(const Entities &table, EntityIndex found, EntityIndex f)
+{
+    EntityIndex o = found;
+    while (o && o != f)
+        o = table[o].details().next_overload;
+    return o == f;
+}
+
+uint32_t SemanticAnalysis::visible_default_arguments(EntityIndex f) const
+{
+    if (callee_through_using && among_found(entity_table, callee_found, f))
+        for (const UsingDefaultsView &v : using_default_views)
+            if (v.function == f && v.scope == callee_using_scope)
+                return v.seen;
+    return entity_table[f].details().default_arguments;
+}
+
+bool SemanticAnalysis::defaults_unknown_here(EntityIndex f) const
+{
+    if (entity_table[f].unknown_defaults)
+        return true;
+    if (callee_found && among_found(entity_table, callee_found, f))
+        return false;
+    /* (a view that saw fewer than the function has now) */
+    bool fewer = false;
+    for (const UsingDefaultsView &v : using_default_views)
+        if (v.function == f &&
+            v.seen != entity_table[f].details().default_arguments)
+            fewer = true;
+    return fewer;
 }
 
 } // namespace cplusplus

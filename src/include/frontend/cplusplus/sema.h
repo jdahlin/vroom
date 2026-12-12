@@ -4179,6 +4179,32 @@ class SemanticAnalysis
     /* [namespace.qual]/2: the further functions a qualified callee's
        lookup found in other namespaces than the one it names */
     OwnedArray<EntityIndex> qualified_callee_functions;
+    /* [impl.clang] a using-declaration names a function as declared at
+       its point: the number of default arguments a function had when a
+       using-declaration in scope introduced it, which a call through that
+       scope's name sees (a later redeclaration's are not; [namespace.udecl]
+       /11 would see them, CWG 1) */
+    struct UsingDefaultsView {
+        EntityIndex function;
+        EntityIndex scope;
+        uint32_t seen = 0;
+    };
+    OwnedArray<UsingDefaultsView> using_default_views;
+    void record_using_defaults(EntityIndex e, EntityIndex from, uint32_t name);
+    /* the scope a callee's name was found in through a using-declaration,
+       while the call is analysed */
+    EntityIndex callee_using_scope;
+    bool callee_through_using = false;
+    /* ... the function (the first of its overloads) the callee's own
+       lookup found */
+    EntityIndex callee_found;
+    bool callee_using_scope_of(SyntaxElement callee, EntityIndex &scope,
+                               EntityIndex &found) const;
+    uint32_t visible_default_arguments(EntityIndex f) const;
+    /* whether a call cannot tell which of f's default arguments it sees:
+       its own are not known, or a using-declaration saw fewer and the
+       call found f another way than by its callee's lookup */
+    bool defaults_unknown_here(EntityIndex f) const;
     /* [temp.deduct.call]/6: the template name of a call argument's
        template-id, and whether its analysis found it naming several
        specializations (an overload set) */

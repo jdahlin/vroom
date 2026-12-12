@@ -1797,6 +1797,13 @@ AnalysisResult SemanticAnalysis::call(SyntaxRef n, ExpressionMeaning &m)
     SyntaxElement callee = syntax.callee();
     SyntaxElement arguments_written = syntax.arguments();
     SyntaxElement parenthesis = syntax.parenthesis();
+    /* (this call's own: a call among its arguments has its own) */
+    ScopedValue<bool> through_using(callee_through_using, false);
+    ScopedValue<EntityIndex> using_scope(callee_using_scope, EntityIndex{});
+    ScopedValue<EntityIndex> found_callee(callee_found, EntityIndex{});
+    if (!using_default_views.empty())
+        callee_through_using =
+            callee_using_scope_of(callee, callee_using_scope, callee_found);
     if (!syntax) {
         PostfixOperationTypeConversion conversion =
             n.postfix_operation().type_conversion();
@@ -3965,9 +3972,8 @@ SemanticAnalysis::call_with(SyntaxRef n, ExpressionMeaning &f,
     }
     size_t defaults = 0;
     if (called)
-        defaults = entity_table[called].details().default_arguments;
-    if (called && entity_table[called].unknown_defaults &&
-        arguments.size() < count &&
+        defaults = visible_default_arguments(called);
+    if (called && defaults_unknown_here(called) && arguments.size() < count &&
         !(entity_table[called].details().unknown_defaults_through &&
           arguments.size() >=
               entity_table[called].details().unknown_defaults_through)) {
