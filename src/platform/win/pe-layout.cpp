@@ -738,6 +738,26 @@ static void pe_export_table()
 
 /* ---------------- merging, addresses ---------------- */
 
+/* /MERGE combines named output sections, or renames the source when the
+   destination is absent (Microsoft LINK /MERGE documentation):
+   https://learn.microsoft.com/en-us/cpp/build/reference/merge-combine-sections
+   Resolve chains after $ suffixes have been grouped; reject cycles. */
+static const char *pe_directive_merge_target(const char *name)
+{
+    const char *target = name;
+    for (uint32_t depth = 0; depth <= cfg.nmerges; depth++) {
+        const char *next = nullptr;
+        for (uint32_t i = 0; i < cfg.nmerges; i++)
+            if (!strcmp(cfg.merges[i].from, target))
+                next = cfg.merges[i].to;
+        if (!next || !strcmp(next, target))
+            return target;
+        target = next;
+    }
+    pe_error("cyclic /merge directive for %s", name);
+    return name;
+}
+
 static void pe_merge_sections()
 {
     if (pe_pdata->nchunks) {
@@ -761,6 +781,20 @@ static void pe_merge_sections()
         ld::PeOutput *to = pe_output_find(merge.to);
         if (!to) {
             from->name = merge.to;
+            continue;
+        }
+        for (uint32_t k = 0; k < from->nchunks; k++)
+            pe_output_add(to, from->chunks[k]);
+        from->nchunks = 0;
+    }
+    for (uint32_t i = 0; i < pe_output_count; i++) {
+        ld::PeOutput *from = pe_outputs[i];
+        const char *target = pe_directive_merge_target(from->name);
+        if (!strcmp(from->name, target))
+            continue;
+        ld::PeOutput *to = pe_output_find(target);
+        if (!to) {
+            from->name = target;
             continue;
         }
         for (uint32_t k = 0; k < from->nchunks; k++)

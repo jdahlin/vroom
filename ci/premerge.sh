@@ -356,6 +356,7 @@ win64)
 		skip win64-own "no --own in bench/vcc-win64.py (WIN1-WIN5 not merged)"
 		skip win64-own-vir "no --own in bench/vcc-win64.py"
 	fi
+	step vlink-pe-msvc python3 bench/vlink-msvc-directives.py --vlink "$BUILD/vlink"
 	step vlink-pe      python3 bench/vlink-pe.py --run
 	step vccrt-diff    python3 bench/vccrt-test.py diff --export "$X"
 	step vccrt-chkstk  python3 bench/vccrt-test.py chkstk --export "$X"

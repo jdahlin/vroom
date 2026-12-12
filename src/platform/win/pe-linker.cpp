@@ -259,6 +259,7 @@ static void pe_state_reset()
     free(cfg.exports);
     free(cfg.align_comm);
     free(cfg.alternate_names);
+    free(cfg.merges);
     free(static_cast<void *>(cfg.includes));
     free(static_cast<void *>(cfg.optional_includes));
     free(static_cast<void *>(cfg.exclude_libs));
