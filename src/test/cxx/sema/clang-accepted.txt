@@ -3792,7 +3792,6 @@ SemaTemplate/address_space-dependent.cpp:26 -std=c++14
 SemaTemplate/address_space-dependent.cpp:61 -std=c++14
 SemaTemplate/alias-template-with-lambdas.cpp:10 -std=c++2c
 SemaTemplate/alias-templates.cpp:125 -std=c++11
-SemaTemplate/alias-templates.cpp:284 -std=c++11
 SemaTemplate/alias-templates.cpp:306 -std=c++11
 SemaTemplate/alias-templates.cpp:317 -std=c++11
 SemaTemplate/alias-templates.cpp:321 -std=c++11
