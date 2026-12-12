@@ -2355,6 +2355,7 @@ SemaCXX/constant-expression-cxx14.cpp:262 -std=c++23 -Werror=return-type
 SemaCXX/constant-expression-cxx14.cpp:263 -std=c++14 -Werror=return-type
 SemaCXX/constant-expression-cxx14.cpp:263 -std=c++20 -Werror=return-type
 SemaCXX/constant-expression-cxx14.cpp:263 -std=c++23 -Werror=return-type
+SemaCXX/constant-expression-cxx14.cpp:279 -std=c++23 -Werror=return-type
 SemaCXX/constant-expression-cxx14.cpp:59 -std=c++23 -Werror=return-type
 SemaCXX/constant-expression-cxx14.cpp:830 -std=c++14 -Werror=return-type
 SemaCXX/constant-expression-cxx14.cpp:830 -std=c++20 -Werror=return-type
@@ -2880,8 +2881,6 @@ SemaCXX/decltype.cpp:76 -std=c++11 -Wno-c99-designator
 SemaCXX/decltype.cpp:76 -std=c++17 -Wno-c99-designator
 SemaCXX/decltype.cpp:77 -std=c++11 -Wno-c99-designator
 SemaCXX/decltype.cpp:77 -std=c++17 -Wno-c99-designator
-SemaCXX/deduced-return-type-cxx14.cpp:136 -std=c++23
-SemaCXX/deduced-return-type-cxx14.cpp:136 -std=c++23 -DDELAYED_TEMPLATE_PARSING
 SemaCXX/deduced-return-type-cxx14.cpp:152 -std=c++23
 SemaCXX/deduced-return-type-cxx14.cpp:152 -std=c++23 -DDELAYED_TEMPLATE_PARSING
 SemaCXX/deduced-return-type-cxx14.cpp:321 -std=c++14
