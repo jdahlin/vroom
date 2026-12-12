@@ -1009,6 +1009,29 @@ AnalysisResult SemanticAnalysis::member_reference(SyntaxRef n,
         bool ambiguous = false, unknown = false;
         EntityIndex f = conversion_function_for(m, conversion_target, true,
                                                 ambiguous, unknown);
+        /* [class.conv.fct], [class.member.lookup]: the name is a
+           conversion function of exactly that type, of the class or a
+           base; with no template among them, none of that type is no
+           member (clang: "no member named 'operator long'") */
+        OwnedArray<EntityIndex> visible, visible_templates;
+        bool named =
+            !visible_conversion_functions(c, visible, visible_templates) ||
+            !visible_templates.empty();
+        for (EntityIndex v : visible)
+            if (type_table[entity_table[v].type.unqualified()].operand ==
+                conversion_target)
+                named = true;
+        /* ([impl.clang] a class kept with an ill-formed member function may
+           lack that member, which clang keeps) */
+        for (EntityIndex kept : classes_kept_ill_formed)
+            if (kept == c || derived_from(c, kept))
+                named = true;
+        if (!named)
+            return ill_formed(n,
+                              "a conversion-function-id names a member: "
+                              "the class has no conversion function to "
+                              "that type",
+                              "class.conv.fct");
         if (unknown || ambiguous || !f ||
             type_table[entity_table[f].type.unqualified()].operand !=
                 conversion_target)

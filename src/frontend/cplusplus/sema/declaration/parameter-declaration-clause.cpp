@@ -901,6 +901,10 @@ AnalysisResult SemanticAnalysis::function(SyntaxRef parameters,
                               "deduction failure",
                               "temp.deduct");
         /* a return type of abstract class type: as a parameter's */
+        /* ([impl.clang] a member function so declared is kept: the class
+           may lack it here) */
+        if (defines_function(parameters) && defining_class)
+            classes_kept_ill_formed.append(defining_class);
         if (defines_function(parameters))
             return ill_formed(parameters,
                               "the return type of a function definition "

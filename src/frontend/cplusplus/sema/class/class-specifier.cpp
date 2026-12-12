@@ -1643,6 +1643,8 @@ AnalysisResult SemanticAnalysis::class_definition_body(SyntaxRef n,
     current_scope = enclosing_scope;
     class_kept_ill_formed =
         bodies_only_ill_formed && result == AnalysisResult::IllFormed;
+    if (class_kept_ill_formed)
+        classes_kept_ill_formed.append(c);
     if (result != AnalysisResult::WellFormed && !class_kept_ill_formed) {
         entity_table[c].kind = Entity::Kind::None;
         note_held(c);

@@ -11605,6 +11605,8 @@ class SemanticAnalysis
     /* the last class definition was kept complete though a member
        function body was ill-formed ([class.mem]/6) */
     bool class_kept_ill_formed = false;
+    /* ... every class kept so: a member it declared may be missing */
+    OwnedArray<EntityIndex> classes_kept_ill_formed;
     /* hold_names runs for an ill-formed declaration: a function it
        redeclares stays known */
     bool hold_ill_formed = false;
