@@ -603,7 +603,9 @@ AnalysisResult SemanticAnalysis::new_expression(NewExpression n,
                                   "an array new's new-initializer shall be "
                                   "() or a braced-init-list",
                                   "expr.new");
-            if ((!value_initialized && !listed_array) || !bound)
+            /* (new A() of an array type-id A: its known count) */
+            if ((!value_initialized && !listed_array) ||
+                (listed_array && !bound))
                 return not_supported_because(
                     n, "expr.new",
                     "an array new with an initializer other than () or {}");
@@ -834,6 +836,9 @@ AnalysisResult SemanticAnalysis::new_expression(NewExpression n,
                           "over.match");
     }
     EntityIndex function = candidates[chosen].function;
+    /* [ext:gnu_attributes] an unavailable allocation function (clang:
+       "'operator new[]' is unavailable") */
+    VTRY_SET(r, unavailable_use(n.first_token(), function));
     if (candidates[chosen].template_index) {
         /* [temp.inst]/4: the specialization chosen is referenced: its
            definition is instantiated */

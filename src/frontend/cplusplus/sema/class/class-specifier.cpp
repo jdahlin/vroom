@@ -4082,10 +4082,12 @@ AnalysisResult SemanticAnalysis::member_declarator(
                 entity_table[e].immediate = false;
         }
         entity_table[e].defined = definition;
-        /* [ext:gnu_attributes] its symbol's */
+        /* [ext:gnu_attributes] its symbol's; and unavailable, which a
+           use answers */
         entity_table[e].gnu_flags |=
-            m.gnu_flags & (gnu_function_symbol_flags | gnu_inline_flags |
-                           GnuFlag::EnableIf | GnuFlag::Used);
+            m.gnu_flags &
+            (gnu_function_symbol_flags | gnu_inline_flags | GnuFlag::EnableIf |
+             GnuFlag::Used | GnuFlag::Unavailable);
         entity_table[e].abi_tag = m.abi_tag;
         if (m.section) {
             entity_table[e].gnu_flags |= GnuFlag::Section;
