@@ -1941,12 +1941,34 @@ SemanticAnalysis::elaborated_type_specifier_resolve(ElaboratedTypeSpecifier n,
             scope = q.entity;
             qualified = true;
         }
-        /* (with the template keyword in an instantiation, which may name
-           an alias template: not analysed) */
-        if (parts.template_keyword && instantiation_depth)
-            return not_supported_because(
-                n, "dcl.type.elab",
-                "an elaborated-type-specifier of an unhandled form");
+        /* [dcl.type.elab]/3: the template-id names a class template's
+           specialization, never an alias template's (with the template
+           keyword in an instantiation, where the qualifier was dependent) */
+        if (parts.template_keyword && instantiation_depth) {
+            SyntaxElement name =
+                parts.template_id.simple_template_id().template_name();
+            EntityIndex named{};
+            if (name) {
+                uint32_t identifier = tokens.identifier(name.token());
+                LookupResult x;
+                if (qualified)
+                    x = lookup_qualified(scope, identifier, LookupFilter::Any);
+                else
+                    x = lookup_unqualified(identifier, LookupFilter::Any);
+                named = x.entity;
+                if (!named)
+                    named = x.unknown_entity;
+            }
+            if (!named)
+                return not_supported_because(
+                    n, "dcl.type.elab",
+                    "an elaborated-type-specifier of an unhandled form");
+            if (alias_template_of(named))
+                return ill_formed(n,
+                                  "an elaborated-type-specifier shall not "
+                                  "name an alias template",
+                                  "dcl.type.elab");
+        }
         TypeIndex t = 0;
         AnalysisResult r = with_value(
             injected_template_id, InjectedTemplateId::Elaborated, [&] {
