@@ -1178,8 +1178,10 @@ AnalysisResult SemanticAnalysis::substituted_parameter_type(
  */
 bool SemanticAnalysis::template_parameters_accept(
     const FunctionTemplate &wanted, const FunctionTemplate &given,
-    TemplateRef outer, uint32_t position, const TemplateArgument *before)
+    TemplateRef outer, uint32_t position, const TemplateArgument *before,
+    bool &narrowing)
 {
+    narrowing = false;
     if (!outer || wanted.parameter_count != given.parameter_count)
         return false;
     const ImplementationDefinedBehavior &b = tokens.files.behavior;
@@ -1252,8 +1254,15 @@ bool SemanticAnalysis::template_parameters_accept(
                 return false;
             from = sp.type;
         }
-        if (!holds(from, y.type))
+        if (!holds(from, y.type)) {
+            const struct Type &f = type_table[from.unqualified()];
+            const struct Type &t = type_table[y.type.unqualified()];
+            narrowing = f.kind == Type::Kind::Fundamental &&
+                        t.kind == Type::Kind::Fundamental &&
+                        fundamental_type_is_integral(f.fundamental) &&
+                        fundamental_type_is_integral(t.fundamental);
             return false;
+        }
     }
     return true;
 }
@@ -2604,11 +2613,24 @@ AnalysisResult SemanticAnalysis::template_template_argument(
     const FunctionTemplate given = function_templates[a];
     const FunctionTemplate wanted =
         function_templates[entity_table[parameter].template_record];
+    bool narrowing = false;
     if (!template_parameters_match(wanted, given) &&
-        !template_parameters_accept(wanted, given, outer, position, before))
+        !template_parameters_accept(wanted, given, outer, position, before,
+                                    narrowing)) {
+        /* [temp.arg.template]/3, [temp.arg.nontype]/2: a value of P's
+           parameter that A's parameter's type does not hold would be a
+           narrowing conversion ([dcl.init.list]/7), so A is not at least
+           as specialized */
+        if (narrowing)
+            return ill_formed(at,
+                              "a template template argument whose non-type "
+                              "parameter's type does not hold the values of "
+                              "the template template-parameter's",
+                              "temp.arg.template");
         return not_supported_because(
             at, "temp.arg.template",
             "a template template argument whose parameters do not match");
+    }
     /* [temp.arg.template]/3: "P is at least as specialized as A": a
        constrained A needs P's constraints to subsume its own
        ([temp.constr.order]); the templates of this analysis compare by

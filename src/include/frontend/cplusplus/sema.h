@@ -9459,11 +9459,13 @@ class SemanticAnalysis
                                const TemplateArgument *before);
     /* [temp.arg.template]/3: the argument template's non-type parameters
        accept the values of the template template-parameter's, whose types
-       the earlier arguments of outer substitute */
+       the earlier arguments of outer substitute; narrowing: an integral
+       value of the template-parameter's is not one of the argument's */
     bool template_parameters_accept(const FunctionTemplate &wanted,
                                     const FunctionTemplate &given,
                                     TemplateRef outer, uint32_t position,
-                                    const TemplateArgument *before);
+                                    const TemplateArgument *before,
+                                    bool &narrowing);
     /* [temp.arg]/4, [temp.param]/12: the arguments not given (set[i]
        false) from the parameters' default template-arguments */
     AnalysisResult
