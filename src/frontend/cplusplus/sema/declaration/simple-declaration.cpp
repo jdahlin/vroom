@@ -2084,6 +2084,19 @@ AnalysisResult SemanticAnalysis::declare_with_initializer(
             return not_supported_because(
                 declaration, "ext.gnu",
                 "a section attribute on an automatic variable");
+        /* [ext:gnu_attributes] a weak symbol is one other units may
+           replace: an entity of internal linkage cannot be weak (clang:
+           "weak declaration cannot have internal linkage"; an object of
+           an unnamed class is [impl.clang] not internal to it) */
+        if (gnu_flags.has(GnuFlag::Weak) && !x.automatic &&
+            (x.kind == Entity::Kind::Variable ||
+             x.kind == Entity::Kind::Function) &&
+            x.linkage_of_name == Entity::Linkage::Internal &&
+            !unnamed_class_object(x.type))
+            return ill_formed(declaration,
+                              "a weak declaration cannot have internal "
+                              "linkage",
+                              "ext.gnu");
         if ((gnu_flags & (GnuFlag::AbiTag | GnuFlag::HiddenVisibility)) &&
             (x.automatic ||
              (x.abi_tag && abi_tag && !same_abi_tag(x.abi_tag, abi_tag)) ||
