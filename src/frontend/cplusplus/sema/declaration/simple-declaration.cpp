@@ -2453,7 +2453,10 @@ AnalysisResult SemanticAnalysis::declare_with_initializer(
     } else if (placeholder) {
         ScopedValue<EntityIndex> deducing(deducing_variable, declared_entity);
         r = deduced_initializer(init, declared_entity, type, value);
-    } else {
+    }
+    if (placeholder && declared_entity && r == AnalysisResult::IllFormed)
+        entity_table[declared_entity].deduction_in_error = true;
+    if (!placeholder && !supplied) {
         /* (a constexpr reference to a static temporary: the evaluator has
            no rule for it) */
         ScopedValue<EntityIndex> initializing(initializing_variable,
