@@ -420,20 +420,13 @@ AnalysisResult SemanticAnalysis::variable_template_id(SyntaxRef n,
            template-id of a class's non-static member functions alone, not
            called, is this->name<...>, which [expr.ref]/6.3.2 allows only
            before a call */
-        EntityIndex held = member_templates_of(named);
-        bool all_nonstatic = held && n.simple_template_id();
-        const RecordChains &chains = held_templates();
-        for (uint32_t i = chains.first(held); all_nonstatic && i;
-             i = chains.after(i))
-            all_nonstatic =
-                entity_table[function_templates[TemplateRef::from_number(i)]
-                                 .entity]
-                    .nonstatic_member;
+        bool all_nonstatic =
+            n.simple_template_id() && nonstatic_member_templates_alone(named);
         if (all_nonstatic && entity_table[named].kind == Entity::Kind::Function)
             for (EntityIndex o : overloads_of(named))
                 all_nonstatic =
                     all_nonstatic && entity_table[o].nonstatic_member;
-        if (all_nonstatic && member_function_template_of(held))
+        if (all_nonstatic)
             return ill_formed(n,
                               "a non-static member function named by a class "
                               "member access can be used only as the "

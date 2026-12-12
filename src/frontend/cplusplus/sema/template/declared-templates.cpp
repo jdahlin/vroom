@@ -1089,6 +1089,21 @@ TemplateRef SemanticAnalysis::function_template_of(EntityIndex held,
     return 0;
 }
 
+bool SemanticAnalysis::nonstatic_member_templates_alone(EntityIndex e) const
+{
+    EntityIndex held = member_templates_of(e);
+    if (!member_function_template_of(held))
+        return false;
+    const RecordChains &chains = held_templates();
+    uint32_t static_ones = 0;
+    for (uint32_t i = chains.first(held); i; i = chains.after(i))
+        if (!entity_table[function_templates[TemplateRef::from_number(i)]
+                              .entity]
+                 .nonstatic_member)
+            static_ones++;
+    return !static_ones;
+}
+
 EntityIndex SemanticAnalysis::member_templates_of(EntityIndex e) const
 {
     if (!e)

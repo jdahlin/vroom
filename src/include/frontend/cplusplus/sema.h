@@ -7620,6 +7620,9 @@ class SemanticAnalysis
        the templates overloaded with the functions of e's chain
        (entity::member_templates), 0 if none */
     EntityIndex member_templates_of(EntityIndex e) const;
+    /* whether the member function templates the name e stands for are all
+       non-static (and there is one) */
+    bool nonstatic_member_templates_alone(EntityIndex e) const;
     /* [namespace.udecl]/15: the member function templates of the held
        name `from` (a base class's), which a using-declaration brought into
        the class c, join the templates of the name of the class's own

@@ -219,6 +219,17 @@ AnalysisResult SemanticAnalysis::id_expression(TokenIndex t,
         !non_call_in_instantiation && !may_name_unbound_declaration(t, name))
         return ill_formed_at_token(t, "use of an undeclared identifier",
                                    "basic.lookup.unqual");
+    /* [expr.prim.id]/2 with [class.mfct.non.static]/2: the name of a
+       class's non-static member function templates alone, not called, is
+       this->name, which [expr.ref]/6.3.2 allows only before a call */
+    if (!e && !callee && found.unknown && found.unknown_entity &&
+        nonstatic_member_templates_alone(found.unknown_entity))
+        return ill_formed_at_token(t,
+                                   "a non-static member function named by a "
+                                   "class member access can be used only as "
+                                   "the left-hand operand of a member "
+                                   "function call",
+                                   "expr.ref");
     if (!e) {
         AnalysisResult r =
             not_supported(current_declaration,
