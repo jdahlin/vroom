@@ -232,6 +232,20 @@ static void pe_directives_parse(ld::PeFile *f)
             else
                 pe_alternate_name_add(
                     pe_strndup(v, static_cast<size_t>(eq - v)), eq + 1);
+        } else if ((v = pe_directive_opt(t, "merge"))) {
+            /* MSVC CRT objects use /MERGE:.rtc=.rdata.  Keep the names in
+               the link arena until output sections have been collected. */
+            const char *eq = strchr(v, '=');
+            if (!eq || eq == v || !eq[1]) {
+                pe_error("/merge: invalid argument: %s", v);
+                continue;
+            }
+            // NOLINTNEXTLINE(cppcoreguidelines-pro-type-cstyle-cast)
+            VVECTOR_NEED(cfg.merges, cfg.nmerges, cfg.merge_capacity, 1);
+            cfg.merges[cfg.nmerges].from =
+                pe_strndup(v, static_cast<size_t>(eq - v));
+            cfg.merges[cfg.nmerges].to = pe_strdup(eq + 1);
+            cfg.nmerges++;
         } else if ((v = pe_directive_opt(t, "defaultlib"))) {
             /* lld findLib: the name as given, with .lib appended without an extension */
             const char *name = v;
@@ -254,8 +268,7 @@ static void pe_directives_parse(ld::PeFile *f)
                    pe_directive_opt(t, "inferasanlibs") ||
                    pe_directive_opt(t, "inferasanlibs:no")) {
             /* nothing to do for these here */
-        } else if ((v = pe_directive_opt(t, "merge")) ||
-                   (v = pe_directive_opt(t, "section")) ||
+        } else if ((v = pe_directive_opt(t, "section")) ||
                    (v = pe_directive_opt(t, "entry")) ||
                    (v = pe_directive_opt(t, "subsystem")) ||
                    (v = pe_directive_opt(t, "stack"))) {
