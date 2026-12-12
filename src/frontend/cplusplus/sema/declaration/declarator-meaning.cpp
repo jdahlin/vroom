@@ -1860,6 +1860,19 @@ AnalysisResult SemanticAnalysis::declarator_qualifier(SyntaxRef nested,
        scopes, friend_lookup_class) */
     if (is_namespace(scope.entity) && friend_declarator && defining_class)
         friend_lookup_class = defining_class;
+    /* C++03 [class.friend]/2 named "functions ... of other classes": a
+       friend member function of the class being defined is ill-formed
+       before C++11, which allows it (CWG372; [impl.clang] "friends cannot
+       be members of the declaring class" in C++98 only) */
+    if (friend_declarator && defining_class && scope.entity == defining_class &&
+        tokens.files.behavior.edition < StandardEdition::Cplusplus11)
+        return ill_formed(nested,
+                          "a friend function of a class is no member of "
+                          "that class before C++11",
+                          "class.friend");
+    /* (from C++11 it is the member the class declared before it) */
+    bool own_member_friend =
+        friend_declarator && defining_class && scope.entity == defining_class;
     defining_class = 0;
     if (is_namespace(scope.entity)) {
         m.qualified_namespace = true;
@@ -1868,7 +1881,8 @@ AnalysisResult SemanticAnalysis::declarator_qualifier(SyntaxRef nested,
     }
     require_complete(scope.entity);
     const Entity &c = entity_table[scope.entity];
-    if (c.kind != Entity::Kind::ClassType || !c.details().size)
+    if (c.kind != Entity::Kind::ClassType ||
+        (!c.details().size && !own_member_friend))
         return not_supported_because(
             nested, "basic.lookup.qual",
             "a declarator qualified by an incomplete or non-class type");
