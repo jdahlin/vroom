@@ -2167,7 +2167,14 @@ AnalysisResult SemanticAnalysis::declarator(SyntaxRef declaration,
            the class's, [temp.local]) */
         if (m.qualifier && entity_table[scope_before].enclosing == m.qualifier)
             current_scope = scope_before;
-        else if (m.qualifier)
+        else if (m.qualifier && entity_table[scope_before].template_scope &&
+                 entity_table[m.qualifier].instantiation) {
+            /* (a member template's definition instantiated for a
+               specialization of its class: its template-parameters'
+               scope inside that specialization, [temp.local]) */
+            entity_table[scope_before].enclosing = m.qualifier;
+            current_scope = scope_before;
+        } else if (m.qualifier)
             current_scope = m.qualifier;
         else if (entity_table[scope_before].kind == Entity::Kind::BlockScope &&
                  entity_table[scope_before].enclosing == m.namespace_qualifier)

@@ -544,6 +544,13 @@ SemanticAnalysis::instantiate_variable(SyntaxRef at, TemplateRef vt,
                                          "a variable template specialization "
                                          "used by itself or failed before");
         e = x.specialization;
+        /* [temp.inst]/7: one instantiated from the template's declaration
+           before its definition (a static data member template's, outside
+           its class) is defined by that definition */
+        if (!entity_table[e].defined && entity_table[ft.entity].defined &&
+            !x.explicit_specialization && !x.pattern &&
+            ft.declarator.is(SyntaxKind::SimpleDeclaration))
+            return define_variable_instantiation(at, ft, prior, e);
         return AnalysisResult::WellFormed;
     }
     /* [temp.names]/8: "When the template-name of a simple-template-id
@@ -584,6 +591,20 @@ SemanticAnalysis::instantiate_variable(SyntaxRef at, TemplateRef vt,
         instantiations.at_index(index).scope = bound;
         instantiations.at_index(index).pattern = pattern;
     }
+    return define_variable_instantiation(at, definition, index + 1, e,
+                                         pattern != 0);
+}
+
+/* [temp.inst]/7: the specialization's variable, from the template's
+   declaration (or definition, once given) with its arguments bound */
+AnalysisResult SemanticAnalysis::define_variable_instantiation(
+    SyntaxRef at, FunctionTemplate definition, uint32_t number, EntityIndex &e,
+    bool partial)
+{
+    uint32_t index = number - 1;
+    uint32_t pattern = 0;
+    if (partial)
+        pattern = instantiations.at_index(index).pattern;
     EntityIndex scope = instantiations.at_index(index).scope;
     InstantiationContext context;
     enter_instantiation(context, scope, definition.declaration);

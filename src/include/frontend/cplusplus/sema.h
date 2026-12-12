@@ -9186,6 +9186,12 @@ class SemanticAnalysis
     AnalysisResult instantiate_variable(SyntaxRef at, TemplateRef vt,
                                         const TemplateArgument *arguments,
                                         uint32_t count, EntityIndex &e);
+    /* ... its definition, for the instantiation numbered NUMBER */
+    AnalysisResult define_variable_instantiation(SyntaxRef at,
+                                                 FunctionTemplate definition,
+                                                 uint32_t number,
+                                                 EntityIndex &e,
+                                                 bool partial = false);
     /* the instantiation whose variable the declaration analysed now
        declares (its record's index plus one) */
     uint32_t variable_instantiating = 0;

@@ -290,11 +290,10 @@ AnalysisResult SemanticAnalysis::member_template_declaration(
         while (declared_id.is(SyntaxKind::PtrDeclarator) &&
                declared_id.size() == 2)
             declared_id = last_element(declared_id.elements());
-        /* (and its array bounds: static T x[]; not in a class template's
-           specialization, whose later definition may give the bound after a
-           first use) */
-        while (!entity_table[c].instantiation &&
-               declared_id.is(SyntaxKind::NoptrDeclarator) &&
+        /* (and its array bounds: static T x[]; in a class template's
+           specialization a later definition may give the bound after a
+           first use, define_variable_instantiation) */
+        while (declared_id.is(SyntaxKind::NoptrDeclarator) &&
                declared_id.size() >= 3 &&
                first_element(declared_id.elements(1))
                    .is(PreprocessingOpOrPunc::LeftBracket))
