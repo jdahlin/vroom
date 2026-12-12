@@ -192,6 +192,9 @@ constexpr const char *placement_new_changes_type =
 constexpr const char read_inactive_union_member[] =
     "read of member of union with a different active member is not "
     "allowed in a constant expression";
+constexpr const char *read_reference_variable =
+    "read of a variable of reference type is not allowed in an integral "
+    "constant expression";
 } // namespace rule_note
 
 /* CONST_UNKNOWN for a read of the entity E whose value is unknown because
@@ -1046,6 +1049,14 @@ Constness SemanticAnalysis::unusable_variable_read(const Entity &e,
     /* [expr.const]/4: only a const or constexpr object may be usable;
        another variable (a reference, a const one) may be one analysis could
        not classify */
+    /* C++03 [expr.const]/1: only const variables of integral or
+       enumeration type are read in an integral constant expression; a
+       reference is not one (C++11's /3 made it potentially-constant) */
+    if (e.kind == Entity::Kind::Variable && !potential &&
+        type_table[e.type.unqualified()].kind == Type::Kind::LvalueReference &&
+        !tokens.files.behavior.has(
+            LanguageFeature::GeneralizedConstantExpressions))
+        return CONST_NOT_CONSTANT_NOTE(rule_note::read_reference_variable);
     if (e.kind == Entity::Kind::Variable && !e.automatic && !e.constexpr_ &&
         !e.type.cv().has(cv_const) &&
         evaluated_type(e.type) != FundamentalType::None) {

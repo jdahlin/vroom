@@ -1959,6 +1959,9 @@ AnalysisResult SemanticAnalysis::template_argument_for(
                           "parameter of integral type shall be a converted "
                           "constant expression",
                           "temp.arg.nontype");
+    /* (one a rule of [expr.const] makes not constant) */
+    if (!constant && r == AnalysisResult::WellFormed && constant_stop == 3)
+        return not_a_constant_expression(at);
     if (!constant)
         return not_supported_because(at, "temp.arg.nontype",
                                      "argument is not constant");
