@@ -337,7 +337,11 @@ AnalysisResult SemanticAnalysis::friend_elaborated_class(EntityIndex c,
         return not_supported_because(
             n, "class.friend",
             "a friend elaborated type that does not use a class-key");
-    if (type.size() == 3) {
+    /* (N::template X<args>: the template keyword before the name) */
+    bool template_keyword =
+        type.size() == 4 &&
+        is_keyword(first_element(type.elements(2)), StandardKeyword::Template);
+    if (type.size() == 3 || template_keyword) {
         /* a qualified name: [basic.lookup.elab]/3, a class declared
            before */
         TypeIndex named = 0;
@@ -347,12 +351,11 @@ AnalysisResult SemanticAnalysis::friend_elaborated_class(EntityIndex c,
            crdtp::ProtocolTypeTraits<std::unique_ptr<Object>> in Object,
            whose partial specializations ask what Object derives from) */
         uint32_t outer_naming = naming_friend;
-        if (first_element(type.elements(2)).is(SyntaxKind::SimpleTemplateId) &&
-            first_element(first_element(type.elements(2)).elements())
-                .is_token())
-            naming_friend = tokens.identifier(
-                first_element(first_element(type.elements(2)).elements())
-                    .token());
+        SyntaxElement last = first_element(type.elements(type.size() - 1));
+        if (last.is(SyntaxKind::SimpleTemplateId) &&
+            first_element(last.elements()).is_token())
+            naming_friend =
+                tokens.identifier(first_element(last.elements()).token());
         AnalysisResult r = elaborated_type_specifier(type, named);
         naming_friend = outer_naming;
         declaring_specializations--;
