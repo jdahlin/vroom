@@ -293,8 +293,10 @@ AnalysisResult SemanticAnalysis::destructor_call(SyntaxRef n,
             }
         } else {
             scalar_qualifier_allowed = true;
+            /* (p->template Y<int>::~Y<int>(): a member template of the
+               object's class, [basic.lookup.classref]/4) */
             Analysed<NominatedScope> analysed =
-                nested_name_specifier(specifier);
+                nested_name_specifier(specifier, false, false, c);
             scalar_qualifier_allowed = false;
             VTRY_VALUE(nominated, analysed);
             if (nominated.scalar) {
