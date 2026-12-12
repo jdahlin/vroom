@@ -3529,8 +3529,6 @@ SemaCXX/std-compare-cxx2a.cpp:77 -pedantic -Wsign-compare -std=c++2a -DTEST_TRIV
 SemaCXX/struct-class-redecl.cpp:10 -std=gnu++17 -Wmismatched-tags
 SemaCXX/template-specialization.cpp:10 -std=gnu++17
 SemaCXX/template-specialization.cpp:18 -std=gnu++17
-SemaCXX/thread-specifier.cpp:25 -std=c++23
-SemaCXX/thread-specifier.cpp:9 -std=c++23
 SemaCXX/type-aware-new-delete-basic-in-class-declarations.cpp:61 -std=c++26
 SemaCXX/type-aware-new-delete-basic-in-class-declarations.cpp:61 -std=c++26 -Wno-ext-cxx-type-aware-allocators
 SemaCXX/type-aware-new-invalid-type-identity.cpp:15 -Wno-ext-cxx-type-aware-allocators -std=c++26 -DINVALID_TYPE_IDENTITY_VERSION=0
