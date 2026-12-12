@@ -582,6 +582,8 @@ static bool compile_arguments(const CplusplusCompileOptions *o,
                 true;
         else if (!strcmp(a, "-fblocks") || !strcmp(a, "-fno-blocks"))
             behavior.blocks = a[2] == 'b';
+        else if (!strcmp(a, "-fdeclspec") || !strcmp(a, "-fno-declspec"))
+            behavior.declspec_keyword = a[2] == 'd';
         else if (!strcmp(a, "-fchar8_t") || !strcmp(a, "-fno-char8_t"))
             behavior.char8_t_keyword = a[2] == 'c';
         else if (!strcmp(a, "-trigraphs") || !strcmp(a, "-ftrigraphs") ||

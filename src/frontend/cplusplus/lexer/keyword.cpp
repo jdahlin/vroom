@@ -200,7 +200,8 @@ VPRIV int lookup_keyword(const ImplementationDefinedBehavior &behavior,
                 return index;
             /* [ext:microsoft_declspec] clang's DeclSpecKeyword (-fms-extensions
                or -fdeclspec): __declspec has no flag in TokenKinds.def */
-            if (!keyword.flags && behavior.microsoft_extensions &&
+            if (!keyword.flags &&
+                (behavior.microsoft_extensions || behavior.declspec_keyword) &&
                 !strcmp(keyword.clang_name, "kw___declspec"))
                 return index;
             return -1;

@@ -142,6 +142,63 @@ NodeIndex Parser::lambda_expression()
     return finish_node(SyntaxKind::LambdaExpression, mark, first);
 }
 
+/*
+ * [ext:clang_blocks] a block literal (clang Language Extensions, Blocks):
+ *
+ *     primary-expression:
+ *         clang-block-literal
+ *
+ *     clang-block-literal:
+ *         ^ attribute-specifier-seq_opt lambda-declarator_opt compound-statement
+ *
+ * whose lambda-declarator is ( parameter-declaration-clause ) and GNU
+ * attributes; a written return type (^ int (int x) {...}) is not parsed
+ * yet.  Its parameters are in scope in the compound-statement.
+ */
+NodeIndex Parser::clang_block_literal()
+{
+    FlagSet greater(greater_is_operator, true);
+    size_t mark = begin_node();
+    TokenIndex first = position;
+    add_token(); /* ^ */
+    attribute_specifier_seq();
+    if (failed())
+        return {};
+    ScopeIndex enclosing = names.current();
+    if (at(PreprocessingOpOrPunc::LeftParenthesis)) {
+        size_t declarator_mark = begin_node();
+        TokenIndex declarator_first = position;
+        ScopeIndex parameters = names.enter(ScopeKind::FunctionPrototype);
+        add_token(); /* ( */
+        parameter_declaration_clause();
+        if (failed()) {
+            names.reenter(enclosing);
+            return {};
+        }
+        if (!accept(PreprocessingOpOrPunc::RightParenthesis)) {
+            names.reenter(enclosing);
+            return expected("')' to close the block's parameters", "ext.clang");
+        }
+        gnu_attributes_opt();
+        if (failed()) {
+            names.reenter(enclosing);
+            return {};
+        }
+        finish_node(SyntaxKind::LambdaDeclarator, declarator_mark,
+                    declarator_first);
+        names.reenter(parameters);
+    }
+    if (!at(PreprocessingOpOrPunc::LeftBrace)) {
+        names.reenter(enclosing);
+        return beyond_this_step();
+    }
+    compound_statement();
+    names.reenter(enclosing);
+    if (failed())
+        return {};
+    return finish_node(SyntaxKind::ClangBlockLiteral, mark, first);
+}
+
 NodeIndex Parser::lambda_introducer()
 {
     size_t mark = begin_node();

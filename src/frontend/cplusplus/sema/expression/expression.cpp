@@ -307,6 +307,8 @@ AnalysisResult SemanticAnalysis::expression_kind(SyntaxElement e,
         return fold(e, m);
     case SyntaxKind::LambdaExpression:
         return lambda_expression(e, m);
+    case SyntaxKind::ClangBlockLiteral:
+        return clang_block_literal(e, m);
     case SyntaxKind::NoexceptExpression:
         return noexcept_operator(e, m);
     case SyntaxKind::SimpleTemplateId:

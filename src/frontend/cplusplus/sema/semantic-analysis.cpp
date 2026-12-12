@@ -414,6 +414,26 @@ void SemanticAnalysis::last_unsupported_held_by(EntityIndex e)
                        u.holder.index() && only_erroneous(u.holder));
 }
 
+void SemanticAnalysis::last_unsupported_held_by_unparsed(uint32_t name)
+{
+    /* (held by the first unparsed declaration that may declare the name;
+       a follow-on error only when each such declaration is erroneous) */
+    bool held = false, all_erroneous = true;
+    UnsupportedConstruct &last = unsupported[unsupported.size() - 1];
+    for (const UnparsedRange &u : unparsed_declarations) {
+        if (!u.node ||
+            !range_may_declare(tokens, syntax_parser, u.first, u.end, name))
+            continue;
+        if (!held)
+            last.holder = u.node;
+        held = true;
+        if (!u.erroneous)
+            all_erroneous = false;
+    }
+    if (held)
+        last.follows_error = all_erroneous;
+}
+
 bool SemanticAnalysis::only_erroneous(SyntaxRef n) const
 {
     bool erroneous = false;
@@ -700,7 +720,8 @@ AnalysisResult SemanticAnalysis::declaration(SyntaxRef n)
         unparsed_declarations.append({.first = n.first_token(),
                                       .end = n.end_token(),
                                       .scope = current_scope,
-                                      .erroneous = only_erroneous(n)});
+                                      .erroneous = only_erroneous(n),
+                                      .node = n});
     } else
         d.result = declaration_by_kind(n);
     analysing = outer_analysing;

@@ -812,6 +812,14 @@ AnalysisResult SemanticAnalysis::capture_variable(LambdaContext &l,
     if (record.by_reference)
         captured =
             enclosing_capture_type(e, lambdas.size() - 1, l.first_capture);
+    /* [ext:clang_blocks] a block does not copy an array ("cannot refer to
+       declaration with an array type inside block") */
+    if (l.at.is(SyntaxKind::ClangBlockLiteral) &&
+        type_table[captured.unqualified()].kind == Type::Kind::Array)
+        return ill_formed_at_token(t,
+                                   "a block cannot refer to a variable of "
+                                   "array type",
+                                   "ext.clang");
     VTRY(r, capture_type(current_declaration, captured, record.by_reference,
                          type));
     record.member = make_data_member(l.closure, 0, type);
