@@ -2,7 +2,6 @@
 # MSVC target's (Itanium layout, 80-bit long double, LP64 assumptions in the test), vcc's result is right.
 # KIND gap: vcc is wrong or refuses, with the step that fixes it.  A test that passes while listed is an error.
 block-storage-reuse	oracle	Itanium reuses tail padding; the Microsoft layout does not
-dcl.align-unscoped-enum	oracle	Microsoft layout of an aligned enumeration
 derived-nested-local	oracle	sizeof of a class with a base: Itanium reuses the base's tail padding
 old-alignas-layout	oracle	Microsoft layout
 old-anonymous-members	oracle	Microsoft layout

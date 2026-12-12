@@ -425,6 +425,10 @@ static bool class_layout(const SemanticAnalysis &analysis, EntityIndex index,
            alignment (never lowers it) */
         if (member.details().requested_alignment > field.alignment)
             field.alignment = member.details().requested_alignment;
+        /* [dcl.align] an alignment-specifier (alignas) of the member is its
+           entity's alignment */
+        if (member.details().alignment > field.alignment)
+            field.alignment = member.details().alignment;
         uint64_t offset = 0;
         if (member.bit_field) {
             uint64_t width = member.details().bit_width;
