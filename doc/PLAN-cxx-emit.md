@@ -576,5 +576,5 @@ the `_N`-suffixed names) in the Emitter, a CAS loop as `__atomic_*`'s;
 unsigned order of [conv.integral], [expr.arith.conv]); the x86 stencil probe
 only for x86-64; static locals of function-try handlers and statement
 expressions defined; `-g` keeps the C body until U2d moves the scopes and
-variable list to the builder; `-Wpsabi` calls stay with `-fvir-cxx=off`
+variable list to the builder (done: U2d slice 1, 487060720, `-g` is built without it); `-Wpsabi` calls stay with `-fvir-cxx=off`
 (TODO.md); consistency baseline blessed (direct default refusals listed).
