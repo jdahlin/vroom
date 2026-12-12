@@ -4761,6 +4761,7 @@ src/test/cxx/sema/gram/expr.const-bit-cast-indeterminate.cpp:3 -std=c++20
 src/test/cxx/sema/gram/expr.const-non-void-pointer-cast.cpp:2 -std=c++14
 src/test/cxx/sema/gram/expr.const-null-member-ptr-and-freed.cpp:4 -std=c++20
 src/test/cxx/sema/gram/expr.const-placement-void-ptr.cpp:4 -std=c++20
+src/test/cxx/sema/gram/temp.arg.template-narrowing-non-type-parameter.cpp:7 -std=c++98
 src/test/cxx/sema/gram/temp.dep-member-class-dependent-base.cpp:6 -std=c++98
 src/test/cxx/sema/gram/temp.explicit-ill-formed-specialization-declaration.cpp:5 -std=c++98
 src/test/cxx/sema/gram/temp.explicit-member-or-class-instantiation-fails.cpp:7 -std=c++98
