@@ -14,6 +14,24 @@
 namespace cplusplus
 {
 
+namespace
+{
+/* [ext:microsoft_seh] the builtins clang's Builtins.td declares for an
+   __except (ExceptionCode, ExceptionInfo) */
+bool spelled_as(const char *spelled, size_t length, const char *name)
+{
+    return strlen(name) == length && !memcmp(name, spelled, length);
+}
+
+bool seh_builtin_spelled(const char *spelled, size_t length)
+{
+    return spelled_as(spelled, length, "__exception_code") ||
+           spelled_as(spelled, length, "_exception_code") ||
+           spelled_as(spelled, length, "__exception_info") ||
+           spelled_as(spelled, length, "_exception_info");
+}
+} // namespace
+
 /*
  * [expr.prim.id.unqual]/2: "The result is the entity denoted by the
  * identifier. ... Otherwise, the type of the expression is the type of the
@@ -209,6 +227,21 @@ AnalysisResult SemanticAnalysis::id_expression(TokenIndex t,
                                    "template-parameter shall be declared "
                                    "before the template definition",
                                    "temp.res");
+    /* [ext:microsoft_seh] (-fms-extensions) _exception_code() and
+       _exception_info() are builtins of an __except's filter or block,
+       which none encloses here; named alone, a builtin that is not called
+       ([impl.clang] "builtin functions must be directly called") */
+    if (!e && !found.unknown && tokens.files.behavior.microsoft_extensions &&
+        seh_builtin_spelled(spelled, spelled_length)) {
+        if (callee)
+            return ill_formed_at_token(t,
+                                       "a structured exception handling "
+                                       "builtin is only allowed in an "
+                                       "__except block or filter expression",
+                                       "ext.microsoft");
+        return ill_formed_at_token(
+            t, "builtin functions must be directly called", "ext.microsoft");
+    }
     /* (a declaration not parsed may have the name where this lookup
        sees it; a call's argument-dependent lookup may look anywhere) */
     bool unparsed_has = unparsed_may_declare_visible(name, {});

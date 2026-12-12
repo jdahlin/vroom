@@ -219,6 +219,9 @@ EXTENSION(MicrosoftDeclspec, "microsoft_declspec", Microsoft,
           "ParseMicrosoftDeclSpecs)")
 EXTENSION(MicrosoftUnaligned, "microsoft_unaligned", Microsoft,
           "MSVC: __unaligned, a cv-qualifier (clang's Qualifiers::Unaligned)")
+EXTENSION(MicrosoftSeh, "microsoft_seh", Microsoft,
+          "MSVC: structured exception handling's builtins _exception_code and "
+          "_exception_info (and their __ spellings), usable in an __except only")
 EXTENSION(MicrosoftPragmaOperator, "microsoft_pragma_operator", Microsoft, "MSVC: __pragma(pp-tokens), the #pragma operator")
 EXTENSION(MicrosoftOperatorNameMacros, "microsoft_operator_name_macros", Microsoft,
           "MSVC: and, or, ... can be macro names")
