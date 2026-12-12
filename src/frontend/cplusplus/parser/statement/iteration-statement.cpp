@@ -62,8 +62,6 @@ NodeIndex Parser::iteration_statement()
     } else {
         ParenthesizedParts parts = scan_parenthesized(*this);
         if (parts.range_colon) {
-            if (!b.has(LanguageFeature::RangeBasedFor))
-                return beyond_this_step();
             if (parts.semicolons) {
                 if (!b.has(LanguageFeature::RangeForInitStatement))
                     return beyond_this_step();
@@ -74,6 +72,13 @@ NodeIndex Parser::iteration_statement()
             for_range_declaration();
             if (failed())
                 return 0;
+            /* N2930 (C++11); before it clang's extension, reported at
+               the ':' ([ext:clang_later_edition_features]) */
+            if (at(PreprocessingOpOrPunc::Colon) &&
+                later_edition_extension(LanguageFeature::RangeBasedFor,
+                                        position))
+                diagnostics.issue(DiagnosticId::ExtForRange,
+                                  tokens.location(position));
             if (!accept(PreprocessingOpOrPunc::Colon))
                 return expected("':' after the for-range-declaration",
                                 "stmt.ranged");
