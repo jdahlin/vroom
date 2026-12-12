@@ -15,6 +15,7 @@ def main():
     a.add_argument("-j", type=int, default=10)
     a.add_argument('--suite', default='cxx/run')
     a.add_argument('--ext', default='cpp')
+    a.add_argument('--on-windows', action='store_true', help='compile on Windows too: vpp-self.exe in the VM (default: vpp on Linux)')
     a.add_argument('pattern', nargs='?', default='')
     o = a.parse_args()
     tests = sorted(glob.glob(f'{R}/src/test/{o.suite}/*{o.pattern}*.{o.ext}'))
@@ -43,18 +44,26 @@ def main():
 
     started = time.time()
     with ThreadPoolExecutor(o.j) as ex:
-        built = [n for n in ex.map(one, tests) if n]
+        if o.on_windows:
+            built = list(sources)
+        else:
+            built = [n for n in ex.map(one, tests) if n]
         want = dict(ex.map(expected, built))
     built = [n for n in built if want.get(n) is not None]
     open(f'{tmp}/expected.txt', 'w').write(''.join(f'{n} {want[n]}\n' for n in built))
     print(f'{len(built)} of {len(tests)} compile for the target ({time.time() - started:.1f} s: vpp and clang++, {o.j} jobs)')
     with tarfile.open(f'{tmp}/t.tgz', 'w:gz') as tf:
         for n in built:
+            if o.on_windows:
+                continue
             tf.add(f'{tmp}/{n}.obj', arcname=f'{n}.obj')
+        if o.on_windows:
+            open(f'{tmp}/sources.txt', 'w').write(''.join(f'{n} {os.path.relpath(sources[n], R)}\n' for n in built))
+            tf.add(f'{tmp}/sources.txt', arcname='sources.txt')
         tf.add(f'{tmp}/expected.txt', arcname='expected.txt')
     vm = os.path.expanduser('~/vm/winmsvc')
     subprocess.run(['scp', '-q', *SCP, f'{tmp}/t.tgz', 'Administrator@127.0.0.1:/runtests.tgz'], check=True, cwd=vm)
-    p = subprocess.run([f'{vm}/vm.sh', 'ssh', '& Z:\\bench\\msvc-run-tests.ps1'], cwd=vm, capture_output=True, text=True, timeout=3000)
+    p = subprocess.run([f'{vm}/vm.sh', 'ssh', '& Z:\\bench\\msvc-run-tests.ps1' + (' -Compile' if o.on_windows else '')], cwd=vm, capture_output=True, text=True, timeout=3000)
     print(f'VM total {time.time() - started:.1f} s since start; ' + ', '.join(l for l in p.stdout.splitlines() if l.startswith('TIME')))
     lines = [l for l in p.stdout.splitlines() if l.startswith(('PASS', 'FAIL', 'LINK'))]
     counts = {k: sum(l.startswith(k) for l in lines) for k in ('PASS', 'FAIL', 'LINK')}

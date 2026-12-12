@@ -45,8 +45,8 @@ def main():
         obj = pathlib.Path(name) / 'test.obj'
         result = subprocess.run([args.vpp, *flags, '-c', str(SOURCE), '-o', str(obj)],
                                 text=True, capture_output=True)
-        if result.returncode == 0 or obj.exists() or 'not compiled for this target' not in result.stderr:
-            raise SystemExit('Windows C++ object generation was not refused')
+        if result.returncode != 0 or not obj.exists():
+            raise SystemExit(f'Windows C++ object generation failed: {result.stderr}')
     # Microsoft x64 has the same LLP64 types, with binary64 long double.
     triple = 'x86_64-pc-windows-msvc'
     for target_args in (['--target=' + triple], ['-target', triple]):
@@ -61,15 +61,15 @@ def main():
             obj = pathlib.Path(name) / 'test.obj'
             result = subprocess.run([args.vpp, *flags, '-c', str(SOURCE), '-o', str(obj)],
                                     text=True, capture_output=True)
-            if result.returncode == 0 or obj.exists() or 'only syntax' not in result.stderr:
-                raise SystemExit('MSVC object generation was not refused')
+            if result.returncode != 0 or not obj.exists():
+                raise SystemExit(f'MSVC object generation failed: {result.stderr}')
     oracle = subprocess.run([args.compiler, '--target=' + triple,
                              '-fms-compatibility-version=19.52.37032', '-std=c++20',
                              '-fsyntax-only', str(SOURCE)], text=True, capture_output=True)
     if oracle.returncode:
         raise SystemExit(oracle.stderr)
     print(f'cxx-win64-model: {len(lines)} MinGW and {len(claims)} MSVC declarations; '
-          f'{len(names)} macros agree; object emission refused')
+          f'{len(names)} macros agree; objects are written')
 
 
 if __name__ == '__main__':

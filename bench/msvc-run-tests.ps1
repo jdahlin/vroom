@@ -1,3 +1,4 @@
+param([switch]$Compile)
 # Link and run every object of C:\runtests.tgz (compiled by vpp for x86_64-pc-windows-msvc) as a program with libvccrt.a,
 # and compare its exit code with C:\run\expected.txt: "PASS name", "FAIL name exit N want M" or "LINK name".
 # vcvars runs once (its environment is imported); the links run 8 at a time, the programs 8 at a time.
@@ -12,6 +13,7 @@ foreach ($l in Get-Content C:\run\expected.txt) { $f = $l -split ' '; $want[$f[0
 $libs = 'msvcrt.lib vcruntime.lib ucrt.lib kernel32.lib oldnames.lib legacy_stdio_definitions.lib C:\vccself\msvc\libvccrt.a'
 # a rolling pool of $width processes: a new one starts as soon as one ends
 $width = 16
+$clock = [Diagnostics.Stopwatch]::StartNew()
 function Start-Pool($jobs) {
     $running = [System.Collections.Generic.List[object]]::new()
     $done = @()
@@ -30,6 +32,13 @@ function Start-Pool($jobs) {
     $done
 }
 $clock = [Diagnostics.Stopwatch]::StartNew()
+if ($Compile) {
+    # compile on Windows: vpp-self.exe (vcc built for this target, linked by link.exe) on the sources of the share
+    $inc = @('Z:/build/msvc-libcxx/v1', 'Z:/build/msvc-clang-include') + (0..4 | ForEach-Object { "Z:/build/msvc-win/$_" })
+    $flags = '--target=x86_64-pc-windows-msvc -std=gnu++23 -w -O1 -x c++ -c ' + (($inc | ForEach-Object { "-isystem $_" }) -join ' ')
+    $compiled = Start-Pool (Get-Content C:\run\sources.txt | ForEach-Object { $f = $_ -split ' '; @{ Name = $f[0]; File = 'C:\vccself\vpp-self.exe'; Arguments = "$flags Z:/$($f[1]) -o C:\run\$($f[0]).obj" } })
+    "TIME compile $($clock.Elapsed.TotalSeconds)"; $clock.Restart()
+}
 $objs = Get-ChildItem C:\run -Filter *.obj
 $linked = Start-Pool ($objs | ForEach-Object { @{ Name = $_.BaseName; File = (Get-Command link.exe).Source; Arguments = "/nologo /OUT:$($_.BaseName).exe /SUBSYSTEM:CONSOLE $($_.FullName) $libs" } })
 "TIME link $($clock.Elapsed.TotalSeconds)"; $clock.Restart()

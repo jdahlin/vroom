@@ -30,9 +30,9 @@ def main():
             obj = pathlib.Path(name) / 'test.obj'
             result = subprocess.run([args.vpp, *target, *flags, '-c', str(SOURCE),
                                      '-o', str(obj)], text=True, capture_output=True)
-            if result.returncode == 0 or obj.exists() or 'only syntax' not in result.stderr:
-                raise SystemExit('MSVC C object generation was not refused')
-    print('vcc-msvc-model: MSVC C data-model assertions pass; object emission refused')
+            if result.returncode != 0 or not obj.exists():
+                raise SystemExit(f'MSVC C object generation failed: {result.stderr}')
+    print('vcc-msvc-model: MSVC C data-model assertions pass; objects are written')
 
 
 if __name__ == '__main__':
