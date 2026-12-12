@@ -1527,6 +1527,18 @@ SemanticAnalysis::nested_name_specifier(NestedNameSpecifier n,
                     "the name found before :: shall designate a namespace "
                     "or a class, enumeration, or dependent type",
                     "basic.lookup.qual");
+            /* [basic.lookup.qual]/1 of C++03: the name before :: is a class
+               or a namespace; [ext:clang_later_edition_features] clang
+               takes an enumeration named as written (a C++11 extension),
+               but not one a template argument substitutes */
+            if (named.kind == Type::Kind::Enumeration &&
+                entity_table[e].argument_bound &&
+                tokens.files.behavior.edition < StandardEdition::Cplusplus11)
+                return ill_formed_at_token(
+                    t,
+                    "before C++11 the name found before :: shall designate a "
+                    "class or a namespace",
+                    "basic.lookup.qual");
             e = named.entity;
         }
         if (entity_table[e].kind == Entity::Kind::ClassType)
