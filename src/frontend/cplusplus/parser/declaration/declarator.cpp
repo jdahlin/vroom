@@ -376,6 +376,23 @@ NodeIndex Parser::noptr_declarator(DeclaratorForm form, DeclaratorFacts &facts)
                         failure = failed_with;
                         return 0;
                     }
+                    /* (a name no declaration has after the ( is no
+                       initializer's either, unless it is called, which
+                       argument-dependent lookup may find
+                       ([basic.lookup.argdep]): the parameters' error is
+                       the declaration's, [impl.clang] "unknown type
+                       name"; a member has no parenthesized initializer,
+                       [class.mem]; the declarator's own name is declared
+                       in its initializer, [basic.scope.pdecl]/1) */
+                    if (at_identifier(1) &&
+                        tokens.identifier(position + 1) != facts.name &&
+                        !at(PreprocessingOpOrPunc::ColonColon, 2) &&
+                        !at(PreprocessingOpOrPunc::LeftParenthesis, 2) &&
+                        undeclared_for_certain(tokens.identifier(position + 1),
+                                               true)) {
+                        failure = failed_with;
+                        return {};
+                    }
                     break;
                 }
             }

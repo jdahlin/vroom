@@ -515,6 +515,9 @@ NodeIndex Parser::decl_specifier_seq(DeclSpecifierFacts &facts,
     bool has_other_specifier = false, has_auto = false;
     /* C++03's storage-class-specifier auto seen ([diff.cpp03.dcl.dcl]/1) */
     bool storage_auto = false;
+    /* explicit seen: only a constructor or conversion function has it
+       ([dcl.fct.spec]/4) */
+    bool explicit_seen = false;
     uint64_t dependent_before = names.dependent_found;
     for (;;) {
         /* [ext.gnu] GCC manual 6.39: "An attribute specifier list may
@@ -720,6 +723,11 @@ NodeIndex Parser::decl_specifier_seq(DeclSpecifierFacts &facts,
             if (facts.constructor_name && at_identifier() &&
                 tokens.identifier(position) == facts.constructor_name &&
                 (constructor_parameters_follow(1) ||
+                 /* (with explicit, its ( opens a constructor's parameters
+                    whatever they name: [impl.clang] an unknown type in
+                    them is the parameter's error) */
+                 (explicit_seen &&
+                  at(PreprocessingOpOrPunc::LeftParenthesis, 1)) ||
                  (!facts.friend_ && template_id_length(1) &&
                   constructor_parameters_follow(1 + template_id_length(1)))))
                 break;
@@ -817,7 +825,8 @@ NodeIndex Parser::decl_specifier_seq(DeclSpecifierFacts &facts,
                     /* [dcl.type.simple]/2: a type-name is a name lookup
                        finds declared as a type; one declared nowhere is
                        clang's "unknown type name" */
-                    if (length == 1 && at_identifier() &&
+                    if ((length == 1 || at(PreprocessingOpOrPunc::Less, 1)) &&
+                        at_identifier() &&
                         undeclared_for_certain(tokens.identifier(position)))
                         return violates_whatever_the_names(
                             "a type-name that lookup finds declared, not "
@@ -837,6 +846,8 @@ NodeIndex Parser::decl_specifier_seq(DeclSpecifierFacts &facts,
             break;
         }
         facts.count++;
+        if (k == StandardKeyword::Explicit)
+            explicit_seen = true;
         if (k == StandardKeyword::Auto && !storage_class_auto)
             has_auto = true;
         if (type_specifier &&
