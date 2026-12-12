@@ -916,6 +916,55 @@ AnalysisResult SemanticAnalysis::class_specialization_definition(
                           "a class template partial specialization does not "
                           "specialize any template argument",
                           "temp.class.spec");
+    /* C++98 [temp.class.spec]/9: "The argument list of the
+       specialization shall not be identical to the implicit argument list
+       of the primary template" (unconstrained) */
+    /* (each parameter the primary's own: as many, of the same kinds, a
+       non-type one of the same type, a template template one with the
+       same template-head) */
+    bool same_parameters = false;
+    {
+        OwnedArray<SyntaxRef> spec_params, prim_params;
+        SyntaxElement spec_head = first_element(n.elements());
+        SyntaxElement prim_head = first_element(primary.declaration.elements());
+        if (identity && n.size() && spec_head.is(SyntaxKind::TemplateHead) &&
+            primary.declaration.size() &&
+            prim_head.is(SyntaxKind::TemplateHead) &&
+            template_head_list(spec_head, spec_params) &&
+            template_head_list(prim_head, prim_params) &&
+            spec_params.size() == prim_params.size() &&
+            spec_params.size() == parameters.size())
+            same_parameters = true;
+        for (size_t i = 0; same_parameters && i < spec_params.size(); i++) {
+            TemplateParameterParts sp, pp;
+            if (!template_parameter_form(spec_params[i], sp) ||
+                !template_parameter_form(prim_params[i], pp) ||
+                sp.type != pp.type ||
+                sp.template_template != pp.template_template ||
+                sp.pack != pp.pack || sp.constraint || pp.constraint) {
+                same_parameters = false;
+                break;
+            }
+            if (sp.template_template &&
+                (!sp.head || !pp.head || !same_tokens(sp.head, pp.head)))
+                same_parameters = false;
+            const Entity &mine =
+                entity_table[template_parameter_entities[first + i]];
+            const Entity &theirs = entity_table
+                [template_parameter_entities[primary.first_parameter + i]];
+            if (!sp.type && !sp.template_template &&
+                (!(mine.type == theirs.type) ||
+                 depends_on_template_parameter(mine.type)))
+                same_parameters = false;
+        }
+    }
+    if (identity && same_parameters && !parameters.empty() && dependent &&
+        !template_head_constrained(n))
+        return ill_formed(n,
+                          "the argument list of a partial specialization "
+                          "shall not be identical to the implicit argument "
+                          "list of the primary template",
+                          "temp.class.spec");
     if (parameters.empty() == dependent || identity)
         return not_supported_because(
             n, rule,
