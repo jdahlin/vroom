@@ -296,9 +296,7 @@ NodeIndex Parser::violates_whatever_the_names(const char *rule,
  * template (a dependent base class may declare it, [temp.dep]/3) nor,
  * unless in_template, in any template (analysis does not bind the
  * non-dependent names of a template's body yet), not declared only by a friend declaration, not a
- * builtin the compiler declares at its first use, and not in clang's
- * Microsoft compatibility, which declares names of its own (size_t) and
- * looks up more [impl.clang].  A type-name of a decl-specifier (type_name)
+ * builtin the compiler declares at its first use.  A type-name of a decl-specifier (type_name)
  * is looked up where it is, in a template too: unqualified lookup does not
  * examine a dependent base class ([temp.dep]/3), and a member declaration
  * is no complete-class context ([class.mem]/6), so a member declared later
