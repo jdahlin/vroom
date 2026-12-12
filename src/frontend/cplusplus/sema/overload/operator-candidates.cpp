@@ -1467,6 +1467,35 @@ SemanticAnalysis::overloaded_operator(SyntaxRef n, TokenIndex at,
                         n, "over.built",
                         "a built-in operator on a class with conversion "
                         "function templates");
+                /* [over.built]/14-15, /6, /13: the built-in subscript,
+                   indirection and pointer arithmetic take pointers to
+                   object types alone: a conversion to a pointer to void
+                   is no candidate's (PR7851's operator void *() beside
+                   operator unsigned *()) */
+                if (subscript ||
+                    (op == PreprocessingOpOrPunc::Star && !other) ||
+                    ((op == PreprocessingOpOrPunc::Plus ||
+                      op == PreprocessingOpOrPunc::Minus) &&
+                     other)) {
+                    OwnedArray<EntityIndex> kept;
+                    for (EntityIndex f : fns) {
+                        const struct Type &yields =
+                            type_table[conversion_function_result(f)
+                                           .type.unqualified()];
+                        bool to_void = false;
+                        if (yields.kind == Type::Kind::Pointer) {
+                            const struct Type &pointee =
+                                type_table[yields.operand.unqualified()];
+                            to_void =
+                                pointee.kind == Type::Kind::Fundamental &&
+                                pointee.fundamental == FundamentalType::Void;
+                        }
+                        if (!to_void)
+                            kept.append(f);
+                    }
+                    if (!kept.empty())
+                        fns = static_cast<OwnedArray<EntityIndex> &&>(kept);
+                }
                 /* pointer conversion functions that differ in the cv of
                    the object and of the pointee (operator T *() and
                    operator const T *() const) are one choice */
