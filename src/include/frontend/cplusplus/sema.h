@@ -10939,6 +10939,11 @@ class SemanticAnalysis
     bool specialization_template_name(EntityIndex e, uint32_t i,
                                       EntityIndex &named, uint32_t &parameter,
                                       uint32_t element = 0) const;
+    /* whether e's argument i is a dependent template-name, T::template TT
+       ([temp.dep.type]/9): member is its dependent member type */
+    bool specialization_dependent_template_name(EntityIndex e, uint32_t i,
+                                                TypeIndex &member,
+                                                uint32_t element = 0) const;
 
   private:
     const TemplateArgument &

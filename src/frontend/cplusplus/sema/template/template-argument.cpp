@@ -2619,7 +2619,19 @@ AnalysisResult SemanticAnalysis::template_template_argument(
             "a template template argument that does not end in an identifier");
     LookupResult x;
     if (qualifier) {
-        VTRY_VALUE(scope, nested_name_specifier(qualifier));
+        VTRY_VALUE(scope, nested_name_specifier(qualifier, true));
+        /* [temp.dep.type]/9: T::template TT, a member of a dependent type,
+           is known only in a specialization: the argument is dependent
+           (its written form is analysed again there), and so is the
+           template-id ([temp.dep.type]/9.8) */
+        if (scope.dependent) {
+            out.kind = TemplateArgument::KindT::TemplateName;
+            out.type = QualifiedType::make(
+                dependent_member_type(scope.dependent,
+                                      tokens.identifier(name.token())),
+                cv_none);
+            return AnalysisResult::WellFormed;
+        }
         if (scope.entity && !is_namespace(scope.entity) &&
             entity_table[scope.entity].kind != Entity::Kind::ClassType)
             return not_supported_because(
