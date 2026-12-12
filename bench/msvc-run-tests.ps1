@@ -36,7 +36,7 @@ if ($Compile) {
     # compile on Windows: vpp-self.exe (vcc built for this target, linked by link.exe) on the sources of the share
     $inc = @('Z:/build/msvc-libcxx/v1', 'Z:/build/msvc-clang-include') + (0..4 | ForEach-Object { "Z:/build/msvc-win/$_" })
     $flags = '--target=x86_64-pc-windows-msvc -std=gnu++23 -w -O1 -x c++ -c ' + (($inc | ForEach-Object { "-isystem $_" }) -join ' ')
-    $compiled = Start-Pool (Get-Content C:\run\sources.txt | ForEach-Object { $f = $_ -split ' '; @{ Name = $f[0]; File = 'C:\vccself\vpp-self.exe'; Arguments = "$flags Z:/$($f[1]) -o C:\run\$($f[0]).obj" } })
+    $compiled = Start-Pool (Get-Content C:\run\sources.txt | ForEach-Object { $f = $_ -split ' '; @{ Name = $f[0]; File = 'C:\vccself\vpp-self.exe'; Arguments = "$flags $($f[2..($f.Length-1)] -join ' ') Z:/$($f[1]) -o C:\run\$($f[0]).obj" } })
     "TIME compile $($clock.Elapsed.TotalSeconds)"; $clock.Restart()
 }
 $objs = Get-ChildItem C:\run -Filter *.obj

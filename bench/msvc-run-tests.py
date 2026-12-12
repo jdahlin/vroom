@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Run programs of src/test/cxx/run (or another suite) natively on Windows: vpp builds each for
 x86_64-pc-windows-msvc, MSVC's link.exe links it in the VM (bench/msvc-run-tests.ps1), it runs, its exit code is clang++ -O2's on Linux."""
-import argparse, glob, hashlib, os, subprocess, sys, tarfile, tempfile, time
+import re, argparse, glob, hashlib, os, subprocess, sys, tarfile, tempfile, time
 from concurrent.futures import ThreadPoolExecutor
 
 R = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -28,9 +28,13 @@ def main():
         flags += ['-isystem', i]
     tmp = tempfile.mkdtemp(dir='/tmp/claude-1000')
 
+    def test_flags(t):
+        m = re.search(r'cxx-run-flags:([^*\n]*)', open(t, errors='replace').read())
+        return m.group(1).split() if m else []
+
     def one(t):
         n = os.path.basename(t).rsplit('.', 1)[0]
-        r = subprocess.run([f'{R}/build/linux/src/vpp'] + flags + [t, '-o', f'{tmp}/{n}.obj'], capture_output=True)
+        r = subprocess.run([f'{R}/build/linux/src/vpp'] + flags + test_flags(t) + [t, '-o', f'{tmp}/{n}.obj'], capture_output=True)
         return n if r.returncode == 0 else None
 
     sources = {os.path.basename(t).rsplit('.', 1)[0]: t for t in tests}
@@ -45,7 +49,7 @@ def main():
         if os.path.exists(key):
             return n, int(open(key).read())
         exe = f'{tmp}/{n}.ref.exe'
-        r = subprocess.run([f'{mingw}/x86_64-w64-mingw32-clang++', '-O2', '-w', '-std=gnu++23', '-static', sources[n], '-o', exe], capture_output=True)
+        r = subprocess.run([f'{mingw}/x86_64-w64-mingw32-clang++', '-O2', '-w', '-std=gnu++23'] + test_flags(sources[n]) + ['-static', sources[n], '-o', exe], capture_output=True)
         if r.returncode:
             return n, None
         code = subprocess.run(['wine', exe], capture_output=True, timeout=120).returncode
@@ -77,7 +81,7 @@ def main():
                 continue
             tf.add(f'{tmp}/{n}.obj', arcname=f'{n}.obj')
         if o.on_windows:
-            open(f'{tmp}/sources.txt', 'w').write(''.join(f'{n} {os.path.relpath(sources[n], R)}\n' for n in built))
+            open(f'{tmp}/sources.txt', 'w').write(''.join(f'{n} {os.path.relpath(sources[n], R)} {" ".join(test_flags(sources[n]))}\n' for n in built))
             tf.add(f'{tmp}/sources.txt', arcname='sources.txt')
         tf.add(f'{tmp}/expected.txt', arcname='expected.txt')
     subprocess.run(['scp', '-q', *SCP, f'{tmp}/t.tgz', 'Administrator@127.0.0.1:/runtests.tgz'], check=True, cwd=vm)
