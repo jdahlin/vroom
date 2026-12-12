@@ -189,6 +189,19 @@ AnalysisResult SemanticAnalysis::anonymous_union_member(EntityIndex c,
                                                         const Specified &s,
                                                         Access access)
 {
+    /* [ext:clang_atomic] _Atomic on an anonymous union or struct is
+       ignored with clang's warning "anonymous union cannot be '_Atomic'" */
+    {
+        const struct Type &atomic = type_table[s.type.unqualified()];
+        if (atomic.kind == Type::Kind::Atomic &&
+            type_table[atomic.operand.unqualified()].kind ==
+                Type::Kind::ClassType) {
+            Specified plain = s;
+            plain.type =
+                QualifiedType::make(atomic.operand.unqualified(), s.type.cv());
+            return anonymous_union_member(c, n, plain, access);
+        }
+    }
     const struct Type record = type_table[s.type.unqualified()];
     /* [class.union.anon]/3: an anonymous union declared in a namespace
        shall be declared static (or be in an unnamed namespace, not
