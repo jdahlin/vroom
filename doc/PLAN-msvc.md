@@ -102,6 +102,11 @@ tests of `src/test/common` and `src/test/port` there (`bench/msvc-unit-tests.ps1
   It found `long double` lowered as the 16-byte x87 type on the Microsoft ABI (the analysis had 8 bytes): the front end's own
   `strtold`/`sqrtl` calls crashed.  `lower/types.cpp` lowers it as double there; `test/common/long-double-test.c` runs on Windows.
   14 of 14 Windows unit tests pass.
+- `bench/msvc-run-tests.py`: every src/test/cxx/run program that compiles for the target (2173 of 2350) is linked by
+  link.exe in the VM and run natively; 33 s in all (vcvars once, a pool of 16 processes; the VM has no Defender).  2093 pass
+  against clang++ on Linux; most of the 71 failures are the oracle's data model (LP64), so the oracle is now clang for
+  x86_64-w64-mingw32 under Wine.  Found and fixed: new/delete mangling (`??2`, `??_U`, `??3`, `??_V`), non-trivial class
+  by address on Win64, `__cxa_atexit` and the type_info vtables in libvccrt (Itanium object model on this target for now).
 - Not done: RTTI and exceptions for the MSVC ABI (vcc builds with `-fno-rtti -fno-exceptions`),
   SEH, the MS mangler for templates and special members, MSVC's own STL (`__vectorcall` types),
   `vcc` linking MSVC executables itself (vlink's PE linker is MinGW's), the harnesses that need
