@@ -1093,8 +1093,23 @@ AnalysisResult SemanticAnalysis::class_member_value(SyntaxRef n, TokenIndex t,
     if (x.nonstatic_member)
         return implicit_member_access(t, e, m, qualified_naming_class(n));
     /* [impl.clang]: -fms-compatibility takes a dependent type name without
-       typename */
-    if (instantiation_depth && !tokens.files.behavior.microsoft_compatibility &&
+       typename where a type-id may stand (sizeof's parenthesized operand,
+       with clang's -Wtypename-missing), not as an expression's operand */
+    bool type_id_operand = false;
+    if (tokens.files.behavior.microsoft_compatibility &&
+        n.first_token().index() >= 2) {
+        TokenIndex before = n.first_token() - 1;
+        const Token &keyword = tokens[before - 1];
+        type_id_operand =
+            is_operator(tokens[before],
+                        PreprocessingOpOrPunc::LeftParenthesis) &&
+            is_operator(tokens[n.end_token()],
+                        PreprocessingOpOrPunc::RightParenthesis) &&
+            keyword.kind == TokenKind::Keyword &&
+            (syntax_parser.keyword_of(keyword) == StandardKeyword::Sizeof ||
+             syntax_parser.keyword_of(keyword) == StandardKeyword::Alignof);
+    }
+    if (instantiation_depth && !type_id_operand &&
         (x.kind == Entity::Kind::ClassType ||
          x.kind == Entity::Kind::Enumeration ||
          x.kind == Entity::Kind::TypedefName))
