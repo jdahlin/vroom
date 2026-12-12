@@ -1973,6 +1973,21 @@ AnalysisResult SemanticAnalysis::declarator(SyntaxRef declaration,
     case SyntaxKind::SimpleTemplateId:
         /* [temp.expl.spec]/1: a specialization's template-id, the whole
            declarator (a variable template's) */
+        /* [temp.expl.spec]/1: a variable's template-id declarator
+           outside template<> ([impl.clang] "template specialization
+           requires 'template<>'"; a function's below) */
+        if (!declarator_template_id &&
+            first_element(d.elements()).is_identifier() &&
+            current_declaration &&
+            current_declaration.is(SyntaxKind::SimpleDeclaration) &&
+            is_namespace(current_scope)) {
+            if (analysing)
+                analysing->specialization_without_head = true;
+            return ill_formed(n,
+                              "an explicit specialization is introduced by "
+                              "template<>",
+                              "temp.expl.spec");
+        }
         if (!declarator_template_id ||
             !first_element(d.elements()).is_identifier())
             return not_supported_because(
@@ -2050,6 +2065,18 @@ AnalysisResult SemanticAnalysis::declarator(SyntaxRef declaration,
         has_head = true;
         head = id;
         i = 1;
+    } else if (!declarator_template_id &&
+               id.simple_template_id().template_name() && current_declaration &&
+               current_declaration.is(SyntaxKind::SimpleDeclaration) &&
+               is_namespace(current_scope)) {
+        /* [temp.expl.spec]/1: a function's template-id declarator outside
+           template<>, as a variable's above) */
+        if (analysing)
+            analysing->specialization_without_head = true;
+        return ill_formed(n,
+                          "an explicit specialization is introduced by "
+                          "template<>",
+                          "temp.expl.spec");
     } else if (declarator_template_id &&
                id.simple_template_id().template_name()) {
         /* [temp.expl.spec]/1, [temp.explicit]/3: a specialization's

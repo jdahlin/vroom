@@ -1937,6 +1937,9 @@ struct AnalysedDeclaration {
        semantic_analysis::unsupported) */
     bool refused_instantiation = false;
     uint32_t refused_at = 0;
+    /* a specialization's template-id declarator without template<>
+       ([temp.expl.spec]/1): ill-formed, it declares no name of its own */
+    bool specialization_without_head = false;
 };
 
 /* a name a declaration declared, with the type analysis gave it: what

@@ -715,7 +715,8 @@ AnalysisResult SemanticAnalysis::declaration(SyntaxRef n)
     if (d.result == AnalysisResult::IllFormed &&
         unsupported.size() == unsupported_before &&
         (tree[n].kind == SyntaxKind::ExplicitSpecialization ||
-         tree[n].kind == SyntaxKind::ExplicitInstantiation))
+         tree[n].kind == SyntaxKind::ExplicitInstantiation ||
+         d.specialization_without_head))
         declares = true;
     bool refused_use =
         d.refused_instantiation && d.result == AnalysisResult::WellFormed;
