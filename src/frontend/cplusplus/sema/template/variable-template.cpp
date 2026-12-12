@@ -293,6 +293,24 @@ SemanticAnalysis::variable_template_definition(SyntaxRef n,
                               "a variable template conflicts with the target "
                               "of a using-declaration",
                               "namespace.udecl");
+        /* [basic.link]/11: the types of all declarations of a variable
+           are identical: a template parameter alone and a fundamental
+           type never are ([impl.clang] "redeclaration of 'v' with a
+           different type") */
+        if (vt && function_templates[vt].declarator) {
+            WrittenVariableType before =
+                written_variable_type(function_templates[vt].declarator,
+                                      function_templates[vt].first_parameter,
+                                      function_templates[vt].parameter_count);
+            WrittenVariableType now =
+                written_variable_type(declaration, first, parameters.size());
+            if (before != now && before != WrittenVariableType::Other &&
+                now != WrittenVariableType::Other)
+                return ill_formed(n,
+                                  "a variable template is redeclared with "
+                                  "another type",
+                                  "basic.link");
+        }
         return not_supported_because(
             n, "temp.pre",
             "a variable template whose name is already declared in the scope");
@@ -315,6 +333,53 @@ SemanticAnalysis::variable_template_definition(SyntaxRef n,
     record.is_variable = true;
     hold_template_name(record, name, outer);
     return AnalysisResult::WellFormed;
+}
+
+SemanticAnalysis::WrittenVariableType
+SemanticAnalysis::written_variable_type(SyntaxRef d, uint32_t first,
+                                        uint32_t count)
+{
+    uint32_t skip = attributes_without_effect_before(d);
+    DeclarationTail tail(d, skip);
+    SyntaxElement declarator = tail.second;
+    if (declarator.is(SyntaxKind::InitDeclarator) && declarator.size())
+        declarator = first_element(declarator.elements());
+    if (!tail.first.is(SyntaxKind::DeclSpecifierSeq) ||
+        !declarator.is_identifier())
+        return WrittenVariableType::Other;
+    uint32_t keywords = 0, parameters = 0;
+    for (SyntaxElement x : tail.first.elements()) {
+        if (!x.is_token())
+            return WrittenVariableType::Other;
+        const Token &t = tokens[x.token()];
+        if (t.kind == TokenKind::Keyword) {
+            StandardKeyword k = syntax_parser.keyword_of(t);
+            if (k == StandardKeyword::Extern || k == StandardKeyword::Static ||
+                k == StandardKeyword::Inline || k == StandardKeyword::Const ||
+                k == StandardKeyword::Volatile ||
+                k == StandardKeyword::Constexpr)
+                continue;
+            if (!is_simple_type_keyword(k))
+                return WrittenVariableType::Other;
+            keywords++;
+            continue;
+        }
+        if (t.kind != TokenKind::Identifier)
+            return WrittenVariableType::Other;
+        bool parameter = false;
+        for (uint32_t i = 0; i < count; i++)
+            if (EntityIndex e = template_parameter_entities[first + i];
+                e && entity_table[e].name == tokens.identifier(x.token()))
+                parameter = true;
+        if (!parameter)
+            return WrittenVariableType::Other;
+        parameters++;
+    }
+    if (parameters == 1 && keywords == 0)
+        return WrittenVariableType::Parameter;
+    if (parameters == 0 && keywords > 0)
+        return WrittenVariableType::Keywords;
+    return WrittenVariableType::Other;
 }
 
 bool SemanticAnalysis::declared_type_text_matches(SyntaxRef a, SyntaxRef b)

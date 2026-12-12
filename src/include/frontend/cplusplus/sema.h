@@ -9273,6 +9273,12 @@ class SemanticAnalysis
     /* whether two declarations of a variable template spell their type
        (decl-specifiers but extern, declarator up to the name) alike */
     bool declared_type_text_matches(SyntaxRef a, SyntaxRef b);
+    /* how a variable template's declaration d writes its type before a
+       plain name: one of its own template parameters (first, count) alone,
+       simple type keywords alone, or otherwise */
+    enum class WrittenVariableType : uint8_t { Other, Parameter, Keywords };
+    WrittenVariableType written_variable_type(SyntaxRef d, uint32_t first,
+                                              uint32_t count);
     size_t parameter_named_by(TokenIndex t,
                               const OwnedArray<SyntaxRef> &parameters) const;
     bool same_constraint_tokens(SyntaxRef a, SyntaxRef b,
