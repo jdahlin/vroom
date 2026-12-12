@@ -316,7 +316,22 @@ static bool class_layout(const SemanticAnalysis &analysis, EntityIndex index,
         }
         only_empty_bases = seen == x.details().base_count;
     }
+    /* ... or one empty leaf class and one other base with none, the shape
+       of a lambda overload set: the empty one takes no bytes */
+    bool empty_with_one = false;
+    if (x.details().base_count == 2 && listed_bases == 1 && !has_empty_member &&
+        !x.details().dynamic) {
+        empty_with_one = true;
+        for (EntityIndex b : analysis.bases_of(x)) {
+            EntityIndex of =
+                analysis.type_table[analysis.entity_table[b].type.unqualified()]
+                    .entity;
+            if (!of || analysis.entity_table[of].details().base_count)
+                empty_with_one = false;
+        }
+    }
     if (listed_bases != x.details().base_count && !only_empty_bases &&
+        !empty_with_one &&
         (x.details().base_count != 1 || has_empty_member ||
          x.details().dynamic))
         return false;
@@ -352,7 +367,9 @@ static bool class_layout(const SemanticAnalysis &analysis, EntityIndex index,
     uint64_t bit_field_unit = 0, remaining_bits = 0;
     for (EntityIndex id : analysis.members_of(x)) {
         const Entity &member = analysis.entity_table[id];
-        if (member.no_unique_address || member.details().max_field_alignment)
+        /* ([ext:clang_no_unique_address] clang's MS ABI ignores
+           [[no_unique_address]]: the member is laid out as any other) */
+        if (member.details().max_field_alignment)
             return false;
         SizeAlign field;
         if (!type_layout(analysis, member.type, field, depth + 1))
