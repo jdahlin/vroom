@@ -1997,6 +1997,14 @@ SemanticAnalysis::elaborated_type_specifier_resolve(ElaboratedTypeSpecifier n,
                               "a class declaration conflicts with the "
                               "target of a using-declaration in its scope",
                               "basic.scope.declarative");
+        /* [basic.scope.declarative]/4: a class and a namespace of the
+           same name in one scope (namespace A {} class A;) */
+        if (e3 && is_namespace(e3) &&
+            !entity_table.bound_by_using(target, name))
+            return ill_formed(n,
+                              "a class declared with the name of a namespace "
+                              "in the same scope",
+                              "basic.scope.declarative");
         if (e3 && (entity_table[e3].kind == Entity::Kind::None ||
                    entity_table.bound_by_using(target, name)))
             return not_supported_because(

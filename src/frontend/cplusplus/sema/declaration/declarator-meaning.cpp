@@ -1632,6 +1632,13 @@ void SemanticAnalysis::hold_names(SyntaxRef declaration)
             note_unknown_scope(found);
             continue;
         }
+        /* (an ill-formed redeclaration of a namespace's name in its own
+           scope leaves it the namespace: namespace A {} int A;) */
+        if (found && hold_ill_formed &&
+            !entity_table.bound_by_using(current_scope, name) &&
+            entity_table[found].kind == Entity::Kind::NamespaceEntity &&
+            entity_table[found].enclosing == current_scope)
+            continue;
         if (found &&
             (entity_table.bound_by_using(current_scope, name) ||
              entity_table[found].kind == Entity::Kind::NamespaceEntity)) {
