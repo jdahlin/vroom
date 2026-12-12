@@ -126,7 +126,13 @@ def main():
             for line in v.stderr.splitlines():
                 if 'static assertion failed' in line:
                     failures += 1
-                    print(f'seed {seed}: {line}')
+                    if failures <= 10:
+                        print(f'seed {seed}: {line}')
+                        name = re.search(r'failed: (\w+)', line)
+                        if name:
+                            for text in lines:
+                                if re.match(rf'struct (__attribute__\(\(packed\)\) )?{name.group(1)}\b', text):
+                                    print('   ', text)
                 elif 'impl.msvc.layout' in line:
                     refusals += 1
     print(f'{checked} records, {failures} differ from clang, {refusals} refused')

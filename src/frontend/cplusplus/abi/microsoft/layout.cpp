@@ -96,6 +96,47 @@ static bool inheritance_bases(const SemanticAnalysis &analysis, EntityIndex c,
     return ok;
 }
 
+/* whether class c has an empty class anywhere among its bases */
+static bool has_empty_base(const SemanticAnalysis &analysis, EntityIndex c,
+                           unsigned depth)
+{
+    bool found = false;
+    for (EntityIndex b : analysis.bases_of(c)) {
+        EntityIndex of =
+            analysis.type_table[analysis.entity_table[b].type.unqualified()]
+                .entity;
+        if (!of || depth >= 64)
+            return true;
+        if (analysis.empty_class(of) || has_empty_base(analysis, of, depth + 1))
+            found = true;
+    }
+    return found;
+}
+
+/* whether one class is a base more than once in c's hierarchy: clang then
+   moves empty subobjects that would share an offset, not modelled */
+static bool repeated_base(const SemanticAnalysis &analysis, EntityIndex c,
+                          OwnedArray<EntityIndex> &seen, unsigned depth)
+{
+    if (depth >= 64)
+        return true;
+    bool repeated = false;
+    for (EntityIndex b : analysis.bases_of(c)) {
+        EntityIndex of =
+            analysis.type_table[analysis.entity_table[b].type.unqualified()]
+                .entity;
+        if (!of)
+            return true;
+        for (EntityIndex earlier : seen)
+            if (earlier == of)
+                repeated = true;
+        seen.append(of);
+        if (repeated_base(analysis, of, seen, depth + 1))
+            repeated = true;
+    }
+    return repeated;
+}
+
 static bool type_layout(const SemanticAnalysis &analysis, QualifiedType type,
                         SizeAlign &out, unsigned depth)
 {
@@ -219,15 +260,8 @@ static bool class_layout(const SemanticAnalysis &analysis, EntityIndex index,
             bool several_bases =
                 t.entity &&
                 analysis.entity_table[t.entity].details().base_count > 1;
-            bool leads_empty = false;
-            if (t.entity)
-                for (EntityIndex bb : analysis.bases_of(t.entity)) {
-                    const Type &bt =
-                        analysis.type_table[analysis.entity_table[bb]
-                                                .type.unqualified()];
-                    if (bt.entity && analysis.empty_class(bt.entity))
-                        leads_empty = true;
-                }
+            bool leads_empty =
+                t.entity && has_empty_base(analysis, t.entity, 0);
             if ((several_bases && t.entity && analysis.empty_class(t.entity)) ||
                 (listed_bases && leads_empty))
                 return false;
@@ -236,6 +270,11 @@ static bool class_layout(const SemanticAnalysis &analysis, EntityIndex index,
         if (!member.base_subobject && t.kind == Type::Kind::ClassType &&
             t.entity && analysis.empty_class(t.entity))
             has_empty_member = true;
+    }
+    {
+        OwnedArray<EntityIndex> seen;
+        if (repeated_base(analysis, index, seen, 0))
+            return false;
     }
     /* [msvc.layout.base] an empty base of several empty bases takes bytes
        (clang puts the second at offset 1), which is not modelled */
@@ -268,6 +307,8 @@ static bool class_layout(const SemanticAnalysis &analysis, EntityIndex index,
             SizeAlign base;
             if (!type_layout(analysis, analysis.entity_table[b].type, base,
                              depth + 1))
+                return false;
+            if (base.zero_sized)
                 return false;
             if (base.alignment > alignment)
                 alignment = base.alignment;
@@ -311,9 +352,7 @@ static bool class_layout(const SemanticAnalysis &analysis, EntityIndex index,
     uint64_t bit_field_unit = 0, remaining_bits = 0;
     for (EntityIndex id : analysis.members_of(x)) {
         const Entity &member = analysis.entity_table[id];
-        if (member.no_unique_address || member.packed ||
-            member.gnu_flags.has(GnuFlag::Packed) ||
-            member.details().max_field_alignment)
+        if (member.no_unique_address || member.details().max_field_alignment)
             return false;
         SizeAlign field;
         if (!type_layout(analysis, member.type, field, depth + 1))
@@ -331,7 +370,8 @@ static bool class_layout(const SemanticAnalysis &analysis, EntityIndex index,
            most N; __declspec(align(N)) on the member raises it after */
         uint32_t pack = x.details().max_field_alignment;
         /* [ext:gnu_attributes] packed on the class: pack(1) */
-        if (x.gnu_flags.has(GnuFlag::Packed))
+        if (x.gnu_flags.has(GnuFlag::Packed) || member.packed ||
+            member.gnu_flags.has(GnuFlag::Packed))
             pack = 1;
         if (pack && field.alignment > pack)
             field.alignment = pack;
