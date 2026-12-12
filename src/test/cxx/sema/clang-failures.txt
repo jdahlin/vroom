@@ -645,4 +645,5 @@ verdict SemaTemplate/typename-specifier.cpp -std=gnu++17 -Wno-unused: ill-formed
 verdict SemaTemplate/typo-dependent-name.cpp -std=c++14: ill-formed for us, accepted by clang: line 48 (1 declarations)
 verdict src/test/cxx/sema/gram/basic.lookup-use-of-erroneous-declaration.cpp -std=c++98: ill-formed for us, accepted by clang: line 5 (1 declarations)
 verdict src/test/cxx/sema/gram/basic.lookup-use-of-invalid-declaration.cpp -std=c++98: ill-formed for us, accepted by clang: line 9 (1 declarations)
+verdict src/test/cxx/sema/gram/class.mem-template-member-without-type.cpp -std=c++98: ill-formed for us, accepted by clang: line 10 (1 declarations)
 verdict src/test/cxx/sema/gram/dcl.fct.default-in-error-call.cpp -std=c++98: ill-formed for us, accepted by clang: line 6 (1 declarations)

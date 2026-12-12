@@ -3680,6 +3680,16 @@ AnalysisResult SemanticAnalysis::member_declarator(
                                      "an asm label on a member");
     if (!m.abi_tag)
         m.abi_tag = s.abi_tag;
+    /* [class.mem]/1 (n4861 [dcl.type]/2): only a constructor, destructor
+       or conversion function omits the decl-specifier-seq's type: a member
+       named by a plain identifier that is no constructor (static member();)
+       has none (clang: "a type specifier is required") */
+    if (!s.has_type && DeclaratorParts(d).unqualified() &&
+        DeclaratorParts(d).unqualified().is_identifier())
+        return ill_formed(declaration,
+                          "a decl-specifier-seq, omitted only by a "
+                          "constructor, destructor or conversion function",
+                          "class.mem");
     if (!s.has_type)
         return not_supported_because(
             declaration, "dcl.type",
