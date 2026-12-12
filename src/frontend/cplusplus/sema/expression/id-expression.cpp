@@ -772,6 +772,15 @@ AnalysisResult SemanticAnalysis::qualified_id(QualifiedId n,
             return named_entity(t, declared[0], m);
         }
     }
+    /* [ext:microsoft_declspec] &C::p of a property ([impl.clang]
+       "address of property expression requested") */
+    if (found.unknown && found.unknown_entity && n.first_token().index() > 0 &&
+        is_operator(tokens[n.first_token() - 1],
+                    PreprocessingOpOrPunc::Ampersand))
+        for (const MsPropertyAccessors &a : ms_properties)
+            if (a.property == found.unknown_entity)
+                return ill_formed(n, "the address of a property is requested",
+                                  "ext.gnu");
     if (found.unknown)
         return not_supported_because(
             n, "over", "a qualified name whose lookup has an unknown result");
