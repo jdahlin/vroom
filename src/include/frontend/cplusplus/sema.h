@@ -11508,7 +11508,7 @@ class SemanticAnalysis
        function type of the target): none, one (a function, or a function
        template and the arguments deduced, [temp.deduct.funcaddr]) or
        unknown (the reason, a subclause label, in why) */
-    enum class SetSelection : uint8_t { None, One, Unknown };
+    enum class SetSelection : uint8_t { None, One, Unknown, Ambiguous };
     AnalysisResult select_for_target(SyntaxRef at, const FunctionSet &set,
                                      QualifiedType ft, SetSelection &how,
                                      EntityIndex &function,
