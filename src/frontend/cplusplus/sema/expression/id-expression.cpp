@@ -459,6 +459,10 @@ AnalysisResult SemanticAnalysis::named_entity(TokenIndex t, EntityIndex e,
     QualifiedType captured_view;
     m.category = ValueCategory::Lvalue;
     m.type = x.type;
+    /* [dcl.array]/8: the type an unqualified name has in this block */
+    if (x.kind == Entity::Kind::Variable && !block_types.empty() && t &&
+        !is_operator(tokens[t - 1], PreprocessingOpOrPunc::ColonColon))
+        m.type = block_type_of(e);
     m.entity = e;
     /* the address of an object or function with static storage duration
        is a constant ([expr.const]/11) */

@@ -1665,6 +1665,8 @@ AnalysisResult SemanticAnalysis::declare_in_block_with_linkage(
                 declaration, "basic.types",
                 "a block extern variable of type void");
     }
+    /* the variable redeclared with another major array bound */
+    bool rebound = false;
     /* whether the entity e is what this declaration would redeclare */
     auto matches = [&](EntityIndex e, AnalysisResult &r) {
         const Entity &x = entity_table[e];
@@ -1721,14 +1723,9 @@ AnalysisResult SemanticAnalysis::declare_in_block_with_linkage(
            entity in the same scope in which the bound was specified, an
            omitted array bound is taken to be the same as in that earlier
            declaration": a bound this block's declaration gives or omits is
-           the type the name has in this scope only, which an entity's one
-           type does not say */
-        if (!(x.type == type)) {
-            r = not_supported_because(
-                declaration, "dcl.array",
-                "a block redeclaration that gives or omits an array bound");
-            return false;
-        }
+           the type the name has in this scope only (block_types) */
+        if (!(x.type == type))
+            rebound = true;
         return true;
     };
     EntityIndex target = 0;
@@ -1897,6 +1894,9 @@ AnalysisResult SemanticAnalysis::declare_in_block_with_linkage(
                                    "the inline specifier shall not appear on "
                                    "a block scope declaration",
                                    "dcl.inline");
+    if (rebound) {
+        VTRY(r, block_array_type(id, block, target, type));
+    }
     entity_table.add_declaration(target, declaration);
     if (kind == Entity::Kind::Function) {
         UsingHiddenType b;
@@ -1927,6 +1927,62 @@ AnalysisResult SemanticAnalysis::declare_in_block_with_linkage(
     d.claimable = declarations_claimable;
     declared_names.append(d);
     return AnalysisResult::WellFormed;
+}
+
+/*
+ * [dcl.array]/8: a block's declaration of a namespace's array variable
+ * whose type differs from the variable's by a major array bound: the type
+ * the block's name has (an omitted bound is the one an earlier declaration
+ * of this block gave).  [basic.link]/11: [impl.clang] a bound a block gives
+ * is the variable's; another block giving another one is an error.
+ */
+AnalysisResult SemanticAnalysis::block_array_type(TokenIndex id,
+                                                  EntityIndex block,
+                                                  EntityIndex variable,
+                                                  QualifiedType type)
+{
+    bool bounded = type_table[type.unqualified()].bound_known;
+    /* (this block's record, + 1) */
+    size_t here = 0;
+    for (size_t i = 0; i < block_types.size(); i++) {
+        const BlockType &b = block_types[i];
+        if (b.entity != variable)
+            continue;
+        if (b.scope == block)
+            here = i + 1;
+        if (bounded && type_table[b.type.unqualified()].bound_known &&
+            !(b.type == type))
+            return ill_formed_at_token(id,
+                                       "the types specified by all "
+                                       "declarations referring to a given "
+                                       "variable shall be identical",
+                                       "basic.link");
+    }
+    if (here) {
+        BlockType &earlier = block_types[here - 1];
+        if (bounded || !type_table[earlier.type.unqualified()].bound_known)
+            earlier.type = type;
+        return AnalysisResult::WellFormed;
+    }
+    /* (declared in this block before with the variable's own type) */
+    if (!bounded &&
+        entity_table.find(block, entity_table[variable].name) == variable)
+        return AnalysisResult::WellFormed;
+    block_types.append({.scope = block, .entity = variable, .type = type});
+    return AnalysisResult::WellFormed;
+}
+
+QualifiedType SemanticAnalysis::block_type_of(EntityIndex variable) const
+{
+    QualifiedType type = entity_table[variable].type;
+    if (block_types.empty())
+        return type;
+    for (EntityIndex s = current_scope; s && !is_namespace(s);
+         s = entity_table[s].enclosing)
+        for (const BlockType &b : block_types)
+            if (b.scope == s && b.entity == variable)
+                return b.type;
+    return type;
 }
 
 void SemanticAnalysis::no_claims_after_hiding(uint32_t name)

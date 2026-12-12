@@ -4649,6 +4649,16 @@ class SemanticAnalysis
        scope, which the name no longer denotes where claims about the
        declaration's expressions are placed: those are not made */
     void no_claims_after_hiding(uint32_t name);
+    /* [dcl.array]/8: the type a namespace's array variable has in a block
+       whose declaration of it gives or omits the major bound */
+    struct BlockType {
+        EntityIndex scope, entity;
+        QualifiedType type;
+    };
+    OwnedArray<BlockType> block_types;
+    AnalysisResult block_array_type(TokenIndex id, EntityIndex block,
+                                    EntityIndex variable, QualifiedType type);
+    QualifiedType block_type_of(EntityIndex variable) const;
     /* [basic.scope.pdecl]/7.1: the elaborated-type-specifier that is all
        of the declaration analysed now (class-key identifier ;), 0 if
        none */
