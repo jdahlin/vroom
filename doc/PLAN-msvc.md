@@ -52,8 +52,13 @@ producing MinGW or Itanium objects would be incorrect.
   model are not implemented. Other
   productions are refused. This is not yet wired
   to object generation or target selection.
-- **M3 — libraries and tools:** Microsoft headers and extensions, runtime and
-  Windows linker/driver integration. Exercise separately compiled C and C++
+- **M3 — libraries and tools (started):** vlink accepts COFF `/MERGE` and
+  default-library exclusion directives and supplies the CRT enclave fallback.
+  A `cl /MD` object and a mixed MSVC/vcc MinGW C program linked by vlink against
+  MSVC 19.52 libraries both ran in the Windows VM. Late default-library
+  exclusions are refused if they would require undoing a loaded archive.
+  Microsoft headers and extensions, runtime and Windows linker/driver
+  integration remain. Exercise separately compiled C and C++
   objects across vcc and MSVC, including libraries and executable startup.
 - **M4 — hosted build (started):** The host port landed in PR #1303;
   `doc/PLAN-msvc-host.md` records its separate H0–H6 status and test results.
