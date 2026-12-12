@@ -1609,6 +1609,14 @@ SemanticAnalysis::nested_name_specifier(NestedNameSpecifier n,
                 if (substituting && !open && !member &&
                     !x.instantiation.number())
                     return AnalysisResult::IllFormed;
+                /* [basic.lookup.qual]/1: a namespace-scope class only
+                   declared so far has no members to find */
+                if (!substituting && !instantiation_depth && !open && !member &&
+                    !x.instantiation.number() && is_namespace(x.enclosing))
+                    return ill_formed(n,
+                                      "a class named before :: shall be "
+                                      "complete: its members are looked up",
+                                      "basic.lookup.qual");
                 return not_supported_because(
                     n, "basic.lookup.qual",
                     "a member lookup in a class that is not yet defined");
