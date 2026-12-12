@@ -9,6 +9,7 @@
  * layout. It returns false for features whose Microsoft rules are not yet
  * implemented; callers must never use the Itanium layout as a fallback.
  */
+#include <algorithm>
 #include "frontend/cplusplus/sema.h"
 
 namespace cplusplus
@@ -32,13 +33,13 @@ static bool scalar_layout(FundamentalType type, SizeAlign &out)
     case FundamentalType::SignedChar:
     case FundamentalType::UnsignedChar:
     case FundamentalType::Char8T:
-        out = {1, 1};
+        out = {.size = 1, .alignment = 1};
         return true;
     case FundamentalType::ShortInt:
     case FundamentalType::UnsignedShortInt:
     case FundamentalType::Char16T:
     case FundamentalType::WcharT:
-        out = {2, 2};
+        out = {.size = 2, .alignment = 2};
         return true;
     case FundamentalType::Int:
     case FundamentalType::UnsignedInt:
@@ -46,7 +47,7 @@ static bool scalar_layout(FundamentalType type, SizeAlign &out)
     case FundamentalType::UnsignedLongInt:
     case FundamentalType::Char32T:
     case FundamentalType::Float:
-        out = {4, 4};
+        out = {.size = 4, .alignment = 4};
         return true;
     case FundamentalType::LongLongInt:
     case FundamentalType::UnsignedLongLongInt:
@@ -54,16 +55,16 @@ static bool scalar_layout(FundamentalType type, SizeAlign &out)
     case FundamentalType::LongDouble:
     case FundamentalType::StdNullptrT:
     case FundamentalType::BuiltinVaList:
-        out = {8, 8};
+        out = {.size = 8, .alignment = 8};
         return true;
     case FundamentalType::Int128:
     case FundamentalType::UnsignedInt128:
     case FundamentalType::Float128:
-        out = {16, 16};
+        out = {.size = 16, .alignment = 16};
         return true;
     case FundamentalType::Float16:
     case FundamentalType::Bfloat16:
-        out = {2, 2};
+        out = {.size = 2, .alignment = 2};
         return true;
     default:
         return false;
@@ -91,8 +92,7 @@ static bool inheritance_bases(const SemanticAnalysis &analysis, EntityIndex c,
         if (!of || !inheritance_bases(analysis, of, most, depth + 1))
             ok = false;
     }
-    if (direct > most)
-        most = direct;
+    most = std::max(most, direct);
     return ok;
 }
 
@@ -149,7 +149,7 @@ static bool type_layout(const SemanticAnalysis &analysis, QualifiedType type,
     case Type::Kind::Pointer:
     case Type::Kind::LvalueReference:
     case Type::Kind::RvalueReference:
-        out = {8, 8};
+        out = {.size = 8, .alignment = 8};
         return true;
     case Type::Kind::Vector:
     case Type::Kind::ExtVector: {
@@ -157,7 +157,7 @@ static bool type_layout(const SemanticAnalysis &analysis, QualifiedType type,
         uint64_t size = analysis.size_of_type(type);
         if (!size || (size & (size - 1)))
             return false;
-        out = {size, static_cast<uint32_t>(size)};
+        out = {.size = size, .alignment = static_cast<uint32_t>(size)};
         if (size > 64)
             out.alignment = 64;
         return true;
@@ -169,7 +169,8 @@ static bool type_layout(const SemanticAnalysis &analysis, QualifiedType type,
         if (!type_layout(analysis, t.operand, inner, depth + 1) ||
             inner.size > 8 || (inner.size & (inner.size - 1)))
             return false;
-        out = {inner.size, static_cast<uint32_t>(inner.size)};
+        out = {.size = inner.size,
+               .alignment = static_cast<uint32_t>(inner.size)};
         return true;
     }
     case Type::Kind::Enumeration: {
@@ -177,7 +178,7 @@ static bool type_layout(const SemanticAnalysis &analysis, QualifiedType type,
         uint64_t size = analysis.size_of_type(type);
         if (!size || size > 8)
             return false;
-        out = {size, static_cast<uint32_t>(size)};
+        out = {.size = size, .alignment = static_cast<uint32_t>(size)};
         return true;
     }
     case Type::Kind::Array: {
@@ -207,19 +208,21 @@ static bool type_layout(const SemanticAnalysis &analysis, QualifiedType type,
         bool function = analysis.type_table[t.operand.unqualified()].kind ==
                         Type::Kind::Function;
         if (!function) {
-            out = {4, 4};
+            out = {.size = 4, .alignment = 4};
             return true;
         }
-        out = {8, 8};
+        out = {.size = 8, .alignment = 8};
         if (bases > 1)
-            out = {16, 8};
+            out = {.size = 16, .alignment = 8};
         return true;
     }
     case Type::Kind::ClassType: {
         MicrosoftLayout nested;
         if (!t.entity || !class_layout(analysis, t.entity, nested, depth + 1))
             return false;
-        out = {nested.size, nested.alignment, nested.zero_sized};
+        out = {.size = nested.size,
+               .alignment = nested.alignment,
+               .zero_sized = nested.zero_sized};
         return true;
     }
     default:
@@ -310,8 +313,7 @@ static bool class_layout(const SemanticAnalysis &analysis, EntityIndex index,
                 return false;
             if (base.zero_sized)
                 return false;
-            if (base.alignment > alignment)
-                alignment = base.alignment;
+            alignment = std::max(alignment, base.alignment);
             seen++;
         }
         only_empty_bases = seen == x.details().base_count;
@@ -419,35 +421,31 @@ static bool class_layout(const SemanticAnalysis &analysis, EntityIndex index,
         if (x.gnu_flags.has(GnuFlag::Packed) || member.packed ||
             member.gnu_flags.has(GnuFlag::Packed))
             pack = 1;
-        if (pack && field.alignment > pack)
-            field.alignment = pack;
+        if (pack)
+            field.alignment = std::min<uint32_t>(field.alignment, pack);
         /* [msvc.layout.align] __declspec(align(N)) on a member raises its
            alignment (never lowers it) */
-        if (member.details().requested_alignment > field.alignment)
-            field.alignment = member.details().requested_alignment;
+        field.alignment =
+            std::max(field.alignment, member.details().requested_alignment);
         /* [dcl.align] an alignment-specifier (alignas) of the member is its
            entity's alignment */
-        if (member.details().alignment > field.alignment)
-            field.alignment = member.details().alignment;
+        field.alignment = std::max(field.alignment, member.details().alignment);
         uint64_t offset = 0;
         if (member.bit_field) {
             uint64_t width = member.details().bit_width;
-            if (width > field.size * 8)
-                width = field.size * 8;
+            width = std::min<uint64_t>(width, field.size * 8);
             if (!width) {
                 /* a zero width: ignored unless it follows a bit-field,
                    then the next member starts a new unit */
-                out.members.append({id, 0, 0, true});
+                out.members.append({.entity = id, .bit_field = true});
                 if (!last_nonzero_bit_field)
                     continue;
                 last_nonzero_bit_field = false;
                 if (x.union_) {
-                    if (field.size > size)
-                        size = field.size;
+                    size = std::max(size, field.size);
                     continue;
                 }
-                if (field.alignment > alignment)
-                    alignment = field.alignment;
+                alignment = std::max(alignment, field.alignment);
                 if (!align_checked(size, field.alignment, offset))
                     return false;
                 size = offset;
@@ -457,25 +455,29 @@ static bool class_layout(const SemanticAnalysis &analysis, EntityIndex index,
                 bit_field_unit == field.size && width <= remaining_bits) {
                 uint64_t at = size * 8 - remaining_bits;
                 remaining_bits -= width;
-                out.members.append({id, at / 8, at, true});
+                out.members.append({.entity = id,
+                                    .offset = at / 8,
+                                    .bit_offset = at,
+                                    .bit_field = true});
                 continue;
             }
             last_nonzero_bit_field = true;
             bit_field_unit = field.size;
             if (x.union_) {
-                if (field.size > size)
-                    size = field.size;
-                out.members.append({id, 0, 0, true});
+                size = std::max(size, field.size);
+                out.members.append({.entity = id, .bit_field = true});
                 continue;
             }
             if (!align_checked(size, field.alignment, offset) ||
                 offset > UINT64_MAX - field.size)
                 return false;
             size = offset + field.size;
-            if (field.alignment > alignment)
-                alignment = field.alignment;
+            alignment = std::max(alignment, field.alignment);
             remaining_bits = field.size * 8 - width;
-            out.members.append({id, offset, offset * 8, true});
+            out.members.append({.entity = id,
+                                .offset = offset,
+                                .bit_offset = offset * 8,
+                                .bit_field = true});
             continue;
         }
         last_nonzero_bit_field = false;
@@ -484,17 +486,14 @@ static bool class_layout(const SemanticAnalysis &analysis, EntityIndex index,
         if (offset > UINT64_MAX - field.size)
             return false;
         uint64_t end = offset + field.size;
-        if (end > size)
-            size = end;
-        if (field.alignment > alignment)
-            alignment = field.alignment;
-        out.members.append({id, offset});
+        size = std::max(size, end);
+        alignment = std::max(alignment, field.alignment);
+        out.members.append({.entity = id, .offset = offset});
     }
     if (!trailing_applied && run > 1)
         size += run - 1;
     /* [msvc.layout.align] __declspec(align(N)) on the class: the larger */
-    if (x.details().requested_alignment > alignment)
-        alignment = x.details().requested_alignment;
+    alignment = std::max(alignment, x.details().requested_alignment);
     /* [msvc.layout.empty] a class with no bytes is as big as it is
        aligned (1 when it has no alignment of its own) */
     out.zero_sized = !size && !analysis.empty_class(index);
