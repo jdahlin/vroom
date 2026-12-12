@@ -29,7 +29,7 @@ target_compile_options(vpp PRIVATE /nologo /std:c++latest /permissive- /Zc:__cpl
 target_compile_definitions(vpp PRIVATE _CRT_SECURE_NO_WARNINGS NOMINMAX
   _CRT_NONSTDC_NO_DEPRECATE WIN32_LEAN_AND_MEAN VLEX_SCALAR=1
   "VCC_INCDIR=\"${CMAKE_CURRENT_SOURCE_DIR}/headers\"")
-target_link_options(vpp PRIVATE /STACK:8388608 /INCREMENTAL:NO)
+target_link_options(vpp PRIVATE /STACK:67108864 /INCREMENTAL:NO)
 target_link_libraries(vpp PRIVATE kernel32 user32 psapi ws2_32)
 
 # the other tools: sources from the Linux build's targets (--no-unity), properties as vpp's

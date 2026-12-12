@@ -8216,14 +8216,20 @@ bool Emitter::wide_apply(const Address &out, Wide w, PreprocessingOpOrPunc o,
         };
         Value low, high;
         switch (o) {
-        case PreprocessingOpOrPunc::Plus:
+        case PreprocessingOpOrPunc::Plus: {
             low = op(Binary::Add, xl, yl);
-            high = op(Binary::Add, op(Binary::Add, xh, yh), carried(low, xl));
+            auto first_operand_8232 = op(Binary::Add, xh, yh);
+            auto second_operand_8232 = carried(low, xl);
+            high = op(Binary::Add, first_operand_8232, second_operand_8232);
             break;
-        case PreprocessingOpOrPunc::Minus:
+        }
+        case PreprocessingOpOrPunc::Minus: {
             low = op(Binary::Sub, xl, yl);
-            high = op(Binary::Sub, op(Binary::Sub, xh, yh), carried(xl, yl));
+            auto first_operand_8238 = op(Binary::Sub, xh, yh);
+            auto second_operand_8238 = carried(xl, yl);
+            high = op(Binary::Sub, first_operand_8238, second_operand_8238);
             break;
+        }
         case PreprocessingOpOrPunc::Star: {
             low = op(Binary::Mul, xl, yl);
             Value first_operand_8219 = b->multiply_high(xl, yl, false);
@@ -8279,8 +8285,10 @@ bool Emitter::wide_apply(const Address &out, Wide w, PreprocessingOpOrPunc o,
         b->x87(vir::Type::Void, out.at, y.at, vir::x87_operand(x87));
         return true;
     }
-    Value result = arithmetic(o, half_to_float(w, x, Scalar::F32),
-                              half_to_float(w, y, Scalar::F32), Scalar::F32);
+    auto first_operand_8297 = half_to_float(w, x, Scalar::F32);
+    auto second_operand_8297 = half_to_float(w, y, Scalar::F32);
+    Value result =
+        arithmetic(o, first_operand_8297, second_operand_8297, Scalar::F32);
     return result && round_half(out, w, result, Scalar::F32);
 }
 
@@ -8324,9 +8332,11 @@ Value Emitter::wide_compare(Compare c, Wide w, const Address &x,
         return b->x87(
             vir::Type::I32, x.at, y.at,
             vir::x87_operand(vir::X87Op::Compare, static_cast<uint32_t>(c)));
-    if (w == Wide::Half || w == Wide::Bfloat)
-        return b->compare(c, half_to_float(w, x, Scalar::F32),
-                          half_to_float(w, y, Scalar::F32), true);
+    if (w == Wide::Half || w == Wide::Bfloat) {
+        Value left = half_to_float(w, x, Scalar::F32);
+        Value right = half_to_float(w, y, Scalar::F32);
+        return b->compare(c, left, right, true);
+    }
     if (w == Wide::Quad) {
         static constexpr std::array helpers = {Runtime::Eqtf2, Runtime::Netf2,
                                                Runtime::Lttf2, Runtime::Letf2,
@@ -8741,8 +8751,12 @@ bool Emitter::three_way(const Address &x, QualifiedType t,
     };
     /* less, equal, greater, unordered */
     Value chosen = choose(compare(Compare::Gt), of(2), of(3));
-    chosen = choose(compare(Compare::Eq), of(1), chosen);
-    chosen = choose(compare(Compare::Lt), of(0), chosen);
+    auto first_operand_8760 = compare(Compare::Eq);
+    auto second_operand_8760 = of(1);
+    chosen = choose(first_operand_8760, second_operand_8760, chosen);
+    auto first_operand_8763 = compare(Compare::Lt);
+    auto second_operand_8763 = of(0);
+    chosen = choose(first_operand_8763, second_operand_8763, chosen);
     b->fill(x.at, x.align, 0, copy_size(t));
     auto offset = static_cast<int64_t>(a.entity_table[member].details().offset);
     Value stored_at = b->offset(x.at, offset);
@@ -10783,9 +10797,10 @@ bool Emitter::initialize_member_function(const Address &x, SemanticIndex init)
             auto slot = static_cast<int64_t>(f.details().vtable_slot) *
                             static_cast<int64_t>(a.pointer_size()) +
                         (1 - adj_shift());
-            return words(b->convert(b->integer(vir::Type::I64, slot),
-                                    Scalar::I64, Scalar::Ptr),
-                         adj_shift());
+            auto first_operand_10808 = b->convert(
+                b->integer(vir::Type::I64, slot), Scalar::I64, Scalar::Ptr);
+            auto second_operand_10808 = adj_shift();
+            return words(first_operand_10808, second_operand_10808);
         }
         SymbolIndex symbol = r.unit.symbol_of(n.entity_a());
         if (!symbol)
@@ -11797,7 +11812,9 @@ Value Emitter::mixed_overflow(::codegen::gen::Binary o, Signed x, Signed y,
                        op(Binary::And, op(Binary::Xor, sum, difference), m));
         /* of opposite signs: that of the larger */
         negative = op(Binary::Xor, xs, op(Binary::And, apart, less));
-        over = op(Binary::And, below(sum, xm), op(Binary::Xor, apart, word(1)));
+        Value wrapped = below(sum, xm);
+        Value same_signs = op(Binary::Xor, apart, word(1));
+        over = op(Binary::And, wrapped, same_signs);
     }
     stored = negated(magnitude, negative);
     uint32_t bits = ::codegen::gen::scalar_size(to) * 8;
@@ -11808,8 +11825,10 @@ Value Emitter::mixed_overflow(::codegen::gen::Binary o, Signed x, Signed y,
         out_of_range =
             below(op(Binary::Add, word(largest), negative), magnitude);
     } else {
-        out_of_range = op(Binary::Or, below(word(largest), magnitude),
-                          op(Binary::And, negative, differs(magnitude, zero)));
+        Value too_big = below(word(largest), magnitude);
+        Value nonzero = differs(magnitude, zero);
+        Value negative_nonzero = op(Binary::And, negative, nonzero);
+        out_of_range = op(Binary::Or, too_big, negative_nonzero);
     }
     over = op(Binary::Or, over, out_of_range);
     return b->convert(over, Scalar::I64, Scalar::U32);
@@ -12040,7 +12059,9 @@ Value Emitter::int128_overflow(NodeList items, Binary o, bool is_signed)
         auto set = [&](Value v) {
             return b->compare(Compare::Ne, v, zero, false);
         };
-        over = op(Binary::And, set(xh), set(yh));
+        Value x_set = set(xh);
+        Value y_set = set(yh);
+        over = op(Binary::And, x_set, y_set);
         over = op(Binary::Or, over, set(b->multiply_high(xl, yh, false)));
         over = op(Binary::Or, over, set(b->multiply_high(xh, yl, false)));
         over = op(Binary::Or, over,
@@ -12053,9 +12074,11 @@ Value Emitter::int128_overflow(NodeList items, Binary o, bool is_signed)
             Value past = b->compare(Compare::Lt, top, high, false);
             Value first_operand_12029 =
                 b->compare(Compare::Eq, high, top, false);
+            auto first_operand_12086 = set(low);
+            auto second_operand_12086 =
+                b->compare(Compare::Eq, minus, zero, false);
             Value second_operand_12029 =
-                op(Binary::Or, set(low),
-                   b->compare(Compare::Eq, minus, zero, false));
+                op(Binary::Or, first_operand_12086, second_operand_12086);
             Value at =
                 op(Binary::And, first_operand_12029, second_operand_12029);
             over = op(Binary::Or, over, op(Binary::Or, past, at));
@@ -12277,7 +12300,9 @@ Value Emitter::bit_operation(Name name, Name what, Value v, Value fallback,
         return count_zeros(vir::Op::Ctz, y);
     };
     auto after = [&](Value y, Value counted_zeros) {
-        return unless(is_zero(y), op(Binary::Add, counted_zeros, one), zero);
+        auto first_operand_12310 = is_zero(y);
+        auto second_operand_12310 = op(Binary::Add, counted_zeros, one);
+        return unless(first_operand_12310, second_operand_12310, zero);
     };
     Value inverted = op(Binary::Xor, x, word(mask));
     Value made;
@@ -12340,7 +12365,9 @@ Value Emitter::bit_operation(Name name, Name what, Value v, Value fallback,
         Value counted = count_zeros(vir::Op::Clz, x);
         Value from_top = op(Binary::Sub, word(63), counted);
         Value top = op(Binary::And, from_top, word(63));
-        made = unless(is_zero(x), op(Binary::Shl, one, top), zero);
+        auto first_operand_12375 = is_zero(x);
+        auto second_operand_12375 = op(Binary::Shl, one, top);
+        made = unless(first_operand_12375, second_operand_12375, zero);
     } else {
         return refused("a bit builtin");
     }
@@ -13152,7 +13179,9 @@ Value Emitter::signaling_test(const SemanticNode &n, bool &handled)
         auto of = [&](uint64_t c) {
             return b->integer(t, static_cast<int64_t>(c));
         };
-        Value bits = op(Binary::And, b->bitcast(v, t), of(magnitude));
+        auto first_operand_13189 = b->bitcast(v, t);
+        auto second_operand_13189 = of(magnitude);
+        Value bits = op(Binary::And, first_operand_13189, second_operand_13189);
         test = b->compare(Compare::Lt, op(Binary::Sub, bits, of(first)),
                           of(count), false);
     }
@@ -13198,24 +13227,32 @@ Value Emitter::wide_class_test(const SemanticNode &n, WideClass test_for,
     case WideClass::Zero:
         test = is(Compare::Eq, rest, 0);
         break;
-    case WideClass::Subnormal:
-        test =
-            op(Binary::And, is(Compare::Eq, top, 0), is(Compare::Ne, rest, 0));
+    case WideClass::Subnormal: {
+        Value no_exponent = is(Compare::Eq, top, 0);
+        Value some_bits = is(Compare::Ne, rest, 0);
+        test = op(Binary::And, no_exponent, some_bits);
         /* (x87: a subnormal's integer bit is 0) */
         if (w == Wide::X87)
             test = op(Binary::And, test,
                       b->compare(Compare::Ge, low, word(0), true));
         break;
-    case WideClass::Normal:
-        test = op(Binary::And, is(Compare::Ne, top, 0),
-                  is(Compare::Ne, top, exponent));
+    }
+    case WideClass::Normal: {
+        Value some_exponent = is(Compare::Ne, top, 0);
+        Value not_all_ones = is(Compare::Ne, top, exponent);
+        test = op(Binary::And, some_exponent, not_all_ones);
         break;
-    case WideClass::Nan:
-        test = op(Binary::And, all_ones, is(Compare::Ne, fraction, 0));
+    }
+    case WideClass::Nan: {
+        Value some_fraction = is(Compare::Ne, fraction, 0);
+        test = op(Binary::And, all_ones, some_fraction);
         break;
-    case WideClass::Infinite:
-        test = op(Binary::And, all_ones, is(Compare::Eq, fraction, 0));
+    }
+    case WideClass::Infinite: {
+        Value no_fraction = is(Compare::Eq, fraction, 0);
+        test = op(Binary::And, all_ones, no_fraction);
         break;
+    }
     case WideClass::Finite:
         test = is(Compare::Ne, top, exponent);
         break;

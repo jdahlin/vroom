@@ -16,7 +16,7 @@ inline uintptr_t stack_low()
     return low;
 }
 
-/* the main thread's stack: the size the linker reserved (vcc links with /STACK:8 MB) */
+/* the main thread's stack: the size the linker reserved (vcc links with /STACK:64 MB: cl's frames are larger than clang's) */
 inline size_t main_stack_size()
 {
     ULONG_PTR low, high;
