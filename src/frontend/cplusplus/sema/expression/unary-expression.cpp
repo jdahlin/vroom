@@ -563,10 +563,45 @@ AnalysisResult SemanticAnalysis::increment_of(SyntaxRef n, TokenIndex at,
        function may be the meaning */
     {
         Type::Kind operand_kind = type_table[m.type.unqualified()].kind;
-        if (substituting && (operand_kind == Type::Kind::Enumeration ||
-                             (operand_kind == Type::Kind::ClassType &&
-                              !has_implicit_conversion_functions(
-                                  type_table[m.type.unqualified()].entity))))
+        EntityIndex operand_class;
+        if (operand_kind == Type::Kind::ClassType)
+            operand_class = type_table[m.type.unqualified()].entity;
+        /* [impl.clang] a class that lost a member to an error clang
+           reported (an operator function it keeps, invalid): the use is a
+           follow-on it does not report; in a constexpr function it makes
+           the body never constant, which is not judged */
+        bool in_constexpr = function_state.active && function_state.function &&
+                            entity_table[function_state.function].constexpr_;
+        if (!substituting && operand_class &&
+            entity_table[operand_class].member_ill_formed) {
+            if (in_constexpr)
+                return not_supported_because(
+                    n, "over.match.oper",
+                    "an increment or decrement of a class that lost a member, "
+                    "in a constexpr function");
+            IncrementKind kind = IncrementKind::PreIncrement;
+            if (decrement)
+                kind = IncrementKind::PreDecrement;
+            if (postfix) {
+                m.type = QualifiedType::make(m.type.unqualified(), cv_none);
+                m.category = ValueCategory::Prvalue;
+                kind = IncrementKind::PostIncrement;
+                if (decrement)
+                    kind = IncrementKind::PostDecrement;
+            }
+            m.evaluation = Constness::NotConstant;
+            m.entity = EntityIndex{};
+            m.node = expression_node(SemanticNode::Kind::Increment, m, at,
+                                     m.node, 0, static_cast<uint8_t>(kind));
+            return AnalysisResult::WellFormed;
+        }
+        /* (no operator function was found, and no built-in candidate
+           takes the operand: [over.built]/3's take an lvalue of an
+           arithmetic or pointer type, which neither an enumeration nor a
+           class without conversion functions converts to) */
+        if (operand_kind == Type::Kind::Enumeration ||
+            (operand_class &&
+             !has_implicit_conversion_functions(operand_class)))
             return ill_formed(n,
                               "the type of the operand shall be an arithmetic "
                               "type other than cv bool, or a pointer to a "
