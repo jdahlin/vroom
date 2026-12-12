@@ -2150,6 +2150,16 @@ AnalysisResult SemanticAnalysis::named_specialization(
     bool constructor = !friend_of && member_of && !m.destructor &&
                        !m.template_id && !conversion &&
                        entity_table[member_of].name == tokens.identifier(m.id);
+    /* [class.ctor]/1 (CWG1435): a constructor's declarator-id is the
+       injected-class-name, never a template-id of the class's name (clang:
+       "out-of-line constructor ... cannot have template arguments") */
+    if (!friend_of && member_of && !m.destructor && m.template_id &&
+        !conversion && !s.has_type && m.id &&
+        entity_table[member_of].name == tokens.identifier(m.id))
+        return ill_formed(n,
+                          "a constructor's declarator-id shall not be a "
+                          "template-id",
+                          "class.ctor");
     if (!friend_of && !conversion && !s.has_type && !constructor &&
         !m.destructor)
         return not_supported_because(n, rule,
