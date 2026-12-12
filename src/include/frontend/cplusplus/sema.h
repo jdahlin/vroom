@@ -10864,6 +10864,9 @@ class SemanticAnalysis
         bool string_literal_to_char_pointer = false;
         /* to cv void* ([over.ics.rank]/4.4.1) */
         bool to_void_pointer = false;
+        /* ... with a qualification adjustment after it: the pointee's
+           cv-qualifiers are fewer than void's ([over.ics.rank]/3.2.1) */
+        bool qualification_after = false;
         /* [conv.prom]/4: an enumeration with a fixed underlying type to it
            ([over.ics.rank]/4.2) */
         bool to_underlying = false;

@@ -327,6 +327,8 @@ SemanticAnalysis::standard_conversion_sequence(const ExpressionMeaning &a,
         if (!cv_kept)
             return of_form(Sequence::Form::Bad);
         s.to_void_pointer = true;
+        s.qualification_after =
+            static_cast<bool>(target_pointee.cv().without(pointee.cv()));
         if (fp.kind == Type::Kind::ClassType)
             s.base_from = fp.entity;
         return s;

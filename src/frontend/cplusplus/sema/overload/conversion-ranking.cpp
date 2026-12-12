@@ -143,6 +143,13 @@ int SemanticAnalysis::compare_standard_conversions(
     bool qualified_pointer = is_pointer(kept) || is_member_pointer(kept);
     if (a.identity != b.identity && (ta == tb || !qualified_pointer))
         return prefer(a.identity, b.identity);
+    /* (two pointer conversions to the same cv void*, one with a
+       qualification adjustment after it and one without: the other's is
+       a proper subsequence of it, overload-call.cpp's const X0* against
+       X0* to const void*) */
+    if (a.to_void_pointer && b.to_void_pointer && ta == tb &&
+        a.qualification_after != b.qualification_after)
+        return prefer(!a.qualification_after, !b.qualification_after);
     /* [conv.fctptr]/1: using a noexcept pointer unchanged is also a
        proper subsequence of converting it to a potentially-throwing one. */
     if (a.identity && !b.identity && function_pointer_convertible(ta, tb))
