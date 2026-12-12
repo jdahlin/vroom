@@ -79,7 +79,7 @@ Token Lexer::convert(const PreprocessingToken &pp)
                 /* its value is 0, as value_of() gives without an entry */
                 out.literal = LiteralKind::BooleanLiteral,
                 out.type = FundamentalType::Bool, out.value_known = true;
-            else if (k == nullptr_keyword)
+            else if (k == nullptr_keyword || k == microsoft_nullptr_keyword)
                 out.literal = LiteralKind::PointerLiteral,
                 out.type = FundamentalType::StdNullptrT;
             else if (k == null_keyword)

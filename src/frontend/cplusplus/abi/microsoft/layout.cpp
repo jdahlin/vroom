@@ -52,7 +52,17 @@ static bool scalar_layout(FundamentalType type, SizeAlign &out)
     case FundamentalType::Double:
     case FundamentalType::LongDouble:
     case FundamentalType::StdNullptrT:
+    case FundamentalType::BuiltinVaList:
         out = {8, 8};
+        return true;
+    case FundamentalType::Int128:
+    case FundamentalType::UnsignedInt128:
+    case FundamentalType::Float128:
+        out = {16, 16};
+        return true;
+    case FundamentalType::Float16:
+    case FundamentalType::Bfloat16:
+        out = {2, 2};
         return true;
     default:
         return false;
@@ -76,6 +86,25 @@ static bool type_layout(const SemanticAnalysis &analysis, QualifiedType type,
     case Type::Kind::RvalueReference:
         out = {8, 8};
         return true;
+    case Type::Kind::Vector:
+    case Type::Kind::ExtVector: {
+        /* [msvc.layout.vector] aligned as wide as it is, to 64 bytes */
+        uint64_t size = analysis.size_of_type(type);
+        if (!size || (size & (size - 1)))
+            return false;
+        out = {size, static_cast<uint32_t>(size)};
+        if (size > 64)
+            out.alignment = 64;
+        return true;
+    }
+    case Type::Kind::Enumeration: {
+        /* [msvc.layout.scalar] its underlying type's size and alignment */
+        uint64_t size = analysis.size_of_type(type);
+        if (!size || size > 8)
+            return false;
+        out = {size, static_cast<uint32_t>(size)};
+        return true;
+    }
     case Type::Kind::Array: {
         if (!t.bound_known || !t.bound ||
             !type_layout(analysis, t.operand, out, depth + 1) ||
@@ -113,8 +142,7 @@ static bool class_layout(const SemanticAnalysis &analysis, EntityIndex index,
     const Entity &x = analysis.entity_table[index];
     if (x.kind != Entity::Kind::ClassType || !x.defined ||
         x.member_ill_formed || x.details().virtual_base_count ||
-        x.details().dynamic || x.details().requested_alignment ||
-        x.details().max_field_alignment || x.gnu_flags.has(GnuFlag::Packed))
+        x.gnu_flags.has(GnuFlag::Packed))
         return false;
     uint64_t size = 0;
     uint32_t alignment = 1;
@@ -134,19 +162,132 @@ static bool class_layout(const SemanticAnalysis &analysis, EntityIndex index,
        empty; an empty base takes no room only when it is the single base
        and no member is empty too, other cases are refused until checked
        against MSVC. */
-    if (listed_bases != x.details().base_count &&
-        (x.details().base_count != 1 || has_empty_member))
+    /* ... or when every base is empty, of its own type, and the class has
+       no member: they all take offset 0 and the class its minimum size */
+    bool only_empty_bases = !x.details().dynamic && !has_empty_member &&
+                            !listed_bases && !x.member_count;
+    if (only_empty_bases) {
+        uint32_t seen = 0;
+        for (EntityIndex b : analysis.bases_of(x)) {
+            TypeIndex base_type = analysis.entity_table[b].type.unqualified();
+            for (EntityIndex c : analysis.bases_of(x)) {
+                if (c == b)
+                    break;
+                if (analysis.entity_table[c].type.unqualified() == base_type)
+                    return false;
+            }
+            SizeAlign base;
+            if (!type_layout(analysis, analysis.entity_table[b].type, base,
+                             depth + 1))
+                return false;
+            if (base.alignment > alignment)
+                alignment = base.alignment;
+            seen++;
+        }
+        only_empty_bases = seen == x.details().base_count;
+    }
+    if (listed_bases != x.details().base_count && !only_empty_bases &&
+        (x.details().base_count != 1 || has_empty_member ||
+         x.details().dynamic))
         return false;
+    /* [msvc.layout.vfptr] a dynamic class has a vfptr at offset 0: its
+       first base's when that one is dynamic, else its own before the bases
+       and members */
+    bool dynamic_first_base = false;
+    bool dynamic_base = false;
+    bool first = true;
     for (EntityIndex id : analysis.members_of(x)) {
         const Entity &member = analysis.entity_table[id];
-        if (member.bit_field || member.no_unique_address || member.packed ||
+        if (member.base_subobject) {
+            const Type &t = analysis.type_table[member.type.unqualified()];
+            bool dynamic =
+                t.entity && analysis.entity_table[t.entity].details().dynamic;
+            if (dynamic)
+                dynamic_base = true;
+            if (dynamic && first)
+                dynamic_first_base = true;
+        }
+        first = false;
+    }
+    if (x.details().dynamic && dynamic_base && !dynamic_first_base)
+        return false;
+    if (x.details().dynamic && !dynamic_base) {
+        size = 8;
+        alignment = 8;
+    }
+    /* [msvc.layout.bitfield] bit-fields share a storage unit of their
+       type's size while the width fits and the type's size is the same as
+       the previous bit-field's; clang's MicrosoftRecordLayoutBuilder */
+    bool last_nonzero_bit_field = false;
+    uint64_t bit_field_unit = 0, remaining_bits = 0;
+    for (EntityIndex id : analysis.members_of(x)) {
+        const Entity &member = analysis.entity_table[id];
+        if (member.no_unique_address || member.packed ||
             member.gnu_flags.has(GnuFlag::Packed) ||
-            member.details().requested_alignment)
+            member.details().max_field_alignment)
             return false;
         SizeAlign field;
         if (!type_layout(analysis, member.type, field, depth + 1))
             return false;
+        /* [msvc.layout.pack] #pragma pack(N): the member's alignment is at
+           most N; __declspec(align(N)) on the member raises it after */
+        if (x.details().max_field_alignment &&
+            field.alignment > x.details().max_field_alignment)
+            field.alignment = x.details().max_field_alignment;
+        /* [msvc.layout.align] __declspec(align(N)) on a member raises its
+           alignment (never lowers it) */
+        if (member.details().requested_alignment > field.alignment)
+            field.alignment = member.details().requested_alignment;
         uint64_t offset = 0;
+        if (member.bit_field) {
+            uint64_t width = member.details().bit_width;
+            if (width > field.size * 8)
+                width = field.size * 8;
+            if (!width) {
+                /* a zero width: ignored unless it follows a bit-field,
+                   then the next member starts a new unit */
+                out.members.append({id, 0, 0, true});
+                if (!last_nonzero_bit_field)
+                    continue;
+                last_nonzero_bit_field = false;
+                if (x.union_) {
+                    if (field.size > size)
+                        size = field.size;
+                    continue;
+                }
+                if (field.alignment > alignment)
+                    alignment = field.alignment;
+                if (!align_checked(size, field.alignment, offset))
+                    return false;
+                size = offset;
+                continue;
+            }
+            if (!x.union_ && last_nonzero_bit_field &&
+                bit_field_unit == field.size && width <= remaining_bits) {
+                uint64_t at = size * 8 - remaining_bits;
+                remaining_bits -= width;
+                out.members.append({id, at / 8, at, true});
+                continue;
+            }
+            last_nonzero_bit_field = true;
+            bit_field_unit = field.size;
+            if (x.union_) {
+                if (field.size > size)
+                    size = field.size;
+                out.members.append({id, 0, 0, true});
+                continue;
+            }
+            if (!align_checked(size, field.alignment, offset) ||
+                offset > UINT64_MAX - field.size)
+                return false;
+            size = offset + field.size;
+            if (field.alignment > alignment)
+                alignment = field.alignment;
+            remaining_bits = field.size * 8 - width;
+            out.members.append({id, offset, offset * 8, true});
+            continue;
+        }
+        last_nonzero_bit_field = false;
         if (!x.union_ && !align_checked(size, field.alignment, offset))
             return false;
         if (offset > UINT64_MAX - field.size)
@@ -158,6 +299,9 @@ static bool class_layout(const SemanticAnalysis &analysis, EntityIndex index,
             alignment = field.alignment;
         out.members.append({id, offset});
     }
+    /* [msvc.layout.align] __declspec(align(N)) on the class: the larger */
+    if (x.details().requested_alignment > alignment)
+        alignment = x.details().requested_alignment;
     if (!size)
         size = 1;
     if (!align_checked(size, alignment, out.size))
@@ -194,6 +338,11 @@ const char *microsoft_class_layout_apply(SemanticAnalysis &analysis,
     for (const MicrosoftLayoutMember &member : layout.members)
         analysis.entity_table.set(analysis.entity_table[member.entity],
                                   &EntityDetails::offset, member.offset);
+    for (const MicrosoftLayoutMember &member : layout.members)
+        if (member.bit_field)
+            analysis.entity_table.set(analysis.entity_table[member.entity],
+                                      &EntityDetails::bit_offset,
+                                      member.bit_offset);
     analysis.entity_table.set(record, &EntityDetails::size, layout.size);
     analysis.entity_table.set(record, &EntityDetails::data_size, layout.size);
     analysis.entity_table.set(record, &EntityDetails::alignment,

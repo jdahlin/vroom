@@ -284,7 +284,12 @@ bool SemanticAnalysis::builtin_letter_type(char letter, QualifiedType &t)
         t = builtin_pointer(FundamentalType::Char, cv_const);
         return true;
     case 'V':
-        if (tokens.files.behavior.va_list_is_array) {
+        if (tokens.files.behavior.microsoft_abi) {
+            t = QualifiedType::make(
+                type_table.pointer_to(QualifiedType::make(
+                    type_table.fundamental(FundamentalType::Char), cv_none)),
+                cv_none);
+        } else if (tokens.files.behavior.va_list_is_array) {
             QualifiedType tag = QualifiedType::make(
                 type_table.fundamental(FundamentalType::BuiltinVaListTag),
                 cv_none);

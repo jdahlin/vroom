@@ -37,6 +37,7 @@ Lexer::Lexer(const SourceFile &f, const ImplementationDefinedBehavior &b,
     false_keyword = keyword_of_spelling("false");
     nullptr_keyword = keyword_of_spelling("nullptr");
     null_keyword = keyword_of_spelling("__null");
+    microsoft_nullptr_keyword = keyword_of_spelling("__nullptr");
 }
 
 PreprocessingToken Lexer::next()

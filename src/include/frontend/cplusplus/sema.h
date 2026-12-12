@@ -12007,6 +12007,9 @@ const char *itanium_class_layout(SemanticAnalysis &analysis, EntityIndex c);
 struct MicrosoftLayoutMember {
     EntityIndex entity;
     uint64_t offset = 0;
+    /* a bit-field's first bit, from the class's start */
+    uint64_t bit_offset = 0;
+    bool bit_field = false;
 };
 struct MicrosoftLayout {
     uint64_t size = 0;

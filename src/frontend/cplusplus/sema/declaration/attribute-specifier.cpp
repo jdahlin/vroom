@@ -67,6 +67,16 @@ bool attribute_without_effect(const char *ns, size_t ns_length,
         for (const char *s : gnu_without_effect)
             if (name_is(name, length, s))
                 return true;
+    } else if (name_is(ns, ns_length, "msvc")) {
+        /* [ext:microsoft_attributes] the STL's: _MSVC_CONSTEXPR is
+           [[msvc::constexpr]] (constexpr operator new and delete),
+           lifetimebound, known_semantics and intrinsic describe a function
+           to the optimizer or a diagnostic */
+        static const auto msvc = std::to_array<const char *const>(
+            {"constexpr", "lifetimebound", "known_semantics", "intrinsic"});
+        for (const char *s : msvc)
+            if (name_is(name, length, s))
+                return true;
     } else if (name_is(ns, ns_length, "clang") ||
                name_is(ns, ns_length, "_Clang")) {
         for (const char *s : clang)

@@ -2,7 +2,7 @@
 #define VCC_HOST_POSIX_MISSING_H
 /*
  * The POSIX and GNU names that neither MSVC's runtime nor MinGW-w64's has
- * (host/posix.h includes this one for MSVC, include/host-mingw/host/posix.h
+ * (host/posix.h includes this one for MSVC, include/host-vcc/host/posix.h
  * alone for MinGW).
  */
 #include <malloc.h>

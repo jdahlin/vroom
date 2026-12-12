@@ -652,6 +652,18 @@ AnalysisResult SemanticAnalysis::declare(SyntaxRef declaration, TokenIndex id,
         bind_used(id, prior);
         return AnalysisResult::WellFormed;
     }
+    /* [impl.clang] [dcl.typedef]/3 for a typedef-name a using-declaration
+       brought into the scope: the same type is a redeclaration (the UCRT's
+       using ::std::nullptr_t, then libc++'s typedef decltype(nullptr)
+       nullptr_t) */
+    if (prior && kind == Entity::Kind::TypedefName &&
+        entity_table[prior].kind == Entity::Kind::TypedefName &&
+        entity_table[prior].enclosing != scope &&
+        type == entity_table[prior].type) {
+        declared_entity = prior;
+        bind_used(id, prior);
+        return AnalysisResult::WellFormed;
+    }
     /* a name a using-declaration brought into the scope ([namespace.udecl]/12:
        "Since a using-declaration is a declaration, the restrictions on
        declarations of the same name in the same declarative region also apply

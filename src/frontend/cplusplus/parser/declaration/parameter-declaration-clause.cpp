@@ -33,8 +33,13 @@ bool Parser::parameters_follow(DeclaratorForm form)
            attributes lead a ptr-abstract-declarator, as in the
            parameter void (__cdecl *)(void) */
         unsigned ahead = 1;
-        while (at_gnu_attribute(ahead) &&
-               at(PreprocessingOpOrPunc::LeftParenthesis, ahead + 1)) {
+        while (at_gnu_attribute(ahead)) {
+            if (at(ExtensionKeyword::CallingConvention, ahead)) {
+                ahead++; /* [ext:microsoft_calling_convention] a keyword */
+                continue;
+            }
+            if (!at(PreprocessingOpOrPunc::LeftParenthesis, ahead + 1))
+                break;
             unsigned depth = 0;
             ahead++;
             do {

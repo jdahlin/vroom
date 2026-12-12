@@ -353,6 +353,10 @@ struct TypeSpecifierCount {
             return float128 == 1 && !char_ && !int_ && !double_ && !other &&
                    !short_ && !long_ && !sign && !int128;
         }
+        /* [ext:microsoft_type_keywords] long long */
+        if (ext == ExtensionKeyword::Int64)
+            return add(StandardKeyword::Long, ExtensionKeyword::None) &&
+                   add(StandardKeyword::Long, ExtensionKeyword::None);
         if (ext == ExtensionKeyword::Int128) {
             int128++;
             return int128 == 1 && !char_ && !int_ && !double_ && !other &&
@@ -693,8 +697,9 @@ NodeIndex Parser::decl_specifier_seq(DeclSpecifierFacts &facts,
             if (failed())
                 return 0;
             facts.has_defining_type_specifier = true;
-        } else if (at(ExtensionKeyword::Int128)) {
-            /* [ext:gnu_int128] a simple-type-specifier */
+        } else if (at(ExtensionKeyword::Int128) ||
+                   at(ExtensionKeyword::Int64)) {
+            /* [ext:gnu_int128], [ext:microsoft_type_keywords] a simple-type-specifier */
             add_token();
             facts.has_defining_type_specifier = true;
         } else if (at(ExtensionKeyword::Float128) ||

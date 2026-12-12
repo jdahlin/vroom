@@ -685,7 +685,8 @@ class Lexer
     OwnedArray<int16_t> keyword_by_identifier;
     /* the keywords that are literals ([lex.bool], [lex.nullptr], GNU's
        __null): their indexes in the keyword table */
-    int true_keyword, false_keyword, nullptr_keyword, null_keyword;
+    int true_keyword, false_keyword, nullptr_keyword, null_keyword,
+        microsoft_nullptr_keyword;
     /* [lex.phases]/1.5-1.6: adjacent string-literal preprocessing tokens
        (user-defined ones too) concatenated into one token */
     Token convert_string_literals(const PreprocessingToken *pieces,
