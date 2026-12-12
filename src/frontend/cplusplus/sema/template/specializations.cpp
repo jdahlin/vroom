@@ -1413,6 +1413,16 @@ AnalysisResult SemanticAnalysis::held_specialization_name(SyntaxRef n,
                               "it",
                               rule);
     }
+    /* [temp.expl.spec]/1, [temp.explicit]/3: a declarator that is no
+       function's names a variable template's specialization: a name that
+       only function templates have names none ([impl.clang] "no variable
+       template matches specialization") */
+    if (names_function_template(x.unknown_entity) &&
+        !names_variable_template(x.unknown_entity))
+        return ill_formed(n,
+                          "a variable's template-id names no variable "
+                          "template",
+                          rule);
     AnalysisResult refused = not_supported(n, rule);
     name_lookup_detail(first_element(id.elements()).token(), x);
     return refused;
