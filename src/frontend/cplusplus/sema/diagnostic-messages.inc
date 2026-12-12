@@ -89,6 +89,11 @@ DIAGNOSTIC(SemaConstexprNeverConstant, "sema_constexpr_never_constant", Extensio
    behaviour; clang's -Wnon-pod-varargs, an error by default */
 DIAGNOSTIC(SemaNonPodVarargs, "sema_non_pod_varargs", Warning, Error, "non-pod-varargs",
            "an object of non-POD class type passed through a variadic function has undefined behaviour before C++11 ([expr.call])")
+/* [expr.call]/12: a class that is not trivially copyable through the
+   ellipsis, conditionally-supported; [impl.clang] clang's call aborts at
+   run time, -Wnon-pod-varargs, an error by default */
+DIAGNOSTIC(SemaNonTrivialVarargs, "sema_non_trivial_varargs", Warning, Error, "non-pod-varargs",
+           "an object of a class that is not trivially copyable passed through a variadic function is not supported: the call aborts at run time ([expr.call])")
 /* [ext:clang_later_edition_features] a C++11 construct clang accepts before
    C++11 with -Wc++11-extensions (an error under -pedantic-errors) */
 DIAGNOSTIC(SemaCxx11Extension, "sema_cxx11_extension", ExtensionWarning, Warning, "c++11-extensions",

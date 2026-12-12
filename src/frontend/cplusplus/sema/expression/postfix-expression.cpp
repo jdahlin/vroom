@@ -4274,6 +4274,22 @@ AnalysisResult SemanticAnalysis::ellipsis_argument(SyntaxRef n,
                                        n.first_token(), ""));
             }
         }
+        /* [expr.call]/12: "Passing a potentially-evaluated argument of a
+           scoped enumeration type or of a class type having an eligible
+           non-trivial copy constructor, an eligible non-trivial move
+           constructor, or a non-trivial destructor ... is
+           conditionally-supported": [impl.clang] the call aborts at run
+           time (code generation refuses it), clang's -Wnon-pod-varargs
+           (C++03's non-POD one above covers it) */
+        if (!builtin_call && !deferred_comparison &&
+            argument_type.kind == Type::Kind::ClassType &&
+            !class_trivially_copyable(argument_type.entity, known) && known) {
+            if (tokens.files.behavior.edition >= StandardEdition::Cplusplus11) {
+                VTRY(r, extension_used(DiagnosticId::SemaNonTrivialVarargs,
+                                       n.first_token(), ""));
+            }
+            return AnalysisResult::WellFormed;
+        }
         if (builtin_call || deferred_comparison ||
             argument_type.kind != Type::Kind::ClassType ||
             !class_trivially_copyable(argument_type.entity, known) || !known ||
