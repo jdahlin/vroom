@@ -2115,8 +2115,13 @@ int types_main(const Options &o)
             if (!port::path_real(under[i], cwd_real.data()))
                 refuse("--under %s: %s", under[i], strerror(errno));
             std::array<char, PATH_MAX + 2> with_slash;
-            snprintf(with_slash.data(), sizeof with_slash, "%s/",
-                     cwd_real.data());
+            /* the separator that port::path_real's paths use (Windows: '\\') */
+            const char *separator = "/";
+
+            if (strchr(cwd_real.data(), '\\'))
+                separator = "\\";
+            snprintf(with_slash.data(), sizeof with_slash, "%s%s",
+                     cwd_real.data(), separator);
             under_prefixes.append(
                 copy_of(with_slash.data(), strlen(with_slash.data())));
         }

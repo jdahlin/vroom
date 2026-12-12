@@ -42,5 +42,52 @@ template <class A, class B, class R>
     return !detail::fits<R>(v);
 }
 
+/* 128-bit operands: the wrapped result checked by its signs (an unsigned one by
+   its order), a product by dividing back; the 64-bit rule above would take
+   every 128-bit result as in range. */
+[[nodiscard]] inline bool overflow_add(Int128 a, Int128 b, Int128 *r)
+{
+    Int128 v = a + b;
+    *r = v;
+    return (a < Int128(0)) == (b < Int128(0)) &&
+           (v < Int128(0)) != (a < Int128(0));
+}
+[[nodiscard]] inline bool overflow_subtract(Int128 a, Int128 b, Int128 *r)
+{
+    Int128 v = a - b;
+    *r = v;
+    return (a < Int128(0)) != (b < Int128(0)) &&
+           (v < Int128(0)) != (a < Int128(0));
+}
+[[nodiscard]] inline bool overflow_multiply(Int128 a, Int128 b, Int128 *r)
+{
+    Int128 v = a * b;
+    *r = v;
+    if (a == Int128(0) || b == Int128(0))
+        return false;
+    if (a == Int128(-1))
+        return b == std::numeric_limits<Int128>::min();
+    if (b == Int128(-1))
+        return a == std::numeric_limits<Int128>::min();
+    return v / a != b;
+}
+[[nodiscard]] inline bool overflow_add(UInt128 a, UInt128 b, UInt128 *r)
+{
+    UInt128 v = a + b;
+    *r = v;
+    return v < a;
+}
+[[nodiscard]] inline bool overflow_subtract(UInt128 a, UInt128 b, UInt128 *r)
+{
+    *r = a - b;
+    return a < b;
+}
+[[nodiscard]] inline bool overflow_multiply(UInt128 a, UInt128 b, UInt128 *r)
+{
+    UInt128 v = a * b;
+    *r = v;
+    return !(a == UInt128(0)) && v / a != b;
+}
+
 } // namespace common
 #endif

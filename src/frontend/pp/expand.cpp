@@ -1,5 +1,6 @@
 /* vcc preprocessor: macro expansion: arguments, stringizing, token pasting, substitution */
 #include "port/cpu.h"
+#include <algorithm>
 #include <array>
 #include "common/attributes.h"
 #include "pp-internal.h"
@@ -426,8 +427,16 @@ static void macro_argument_stringify(pp::Context *p, const pp::Ptok *t,
     size_t cap = 3;
     char *b, *w;
 
-    for (uint32_t i = 0; i < n; i++)
+    size_t longest = 0;
+
+    for (uint32_t i = 0; i < n; i++) {
         cap += 2 * t[i].len + 1;
+        longest = std::max<size_t>(longest, t[i].len);
+    }
+    /* one spelling buffer for every string literal: a VALLOCA per token would
+       keep all of them on the stack until the function returns */
+    char *spelling = static_cast<char *>(
+        common::arena_alloc(&p->temporary_region, longest + 1));
     /* __COUNTER__ digit runs, in order: (run, its offset in the result) */
     std::array<uint16_t, 64> runs;
     std::array<uint32_t, 64> roff;
@@ -443,7 +452,7 @@ static void macro_argument_stringify(pp::Context *p, const pp::Ptok *t,
                   (lex::LexTokenFlagSpaceBefore | lex::LexTokenFlagLineStart)))
             *w++ = ' ';
         if (pp::kind_is_string_literal(t[i].kind)) {
-            char *tmp = VALLOCA(char, t[i].len + 1);
+            char *tmp = spelling;
             size_t l;
             const char *s = pp::token_spell(&t[i], tmp, &l);
 

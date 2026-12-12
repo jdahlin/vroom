@@ -243,6 +243,7 @@ static void objcopy_elf_close(ObjcopyElf *e)
         port::memory_unmap(
             const_cast<void *>(static_cast<const void *>(e->file_bytes)),
             e->size);
+    e->file_bytes = nullptr; /* closed once, whoever comes first */
 }
 
 /* ---------------- StringTableBuilder (ELF, optimized) ---------------- */
@@ -632,8 +633,11 @@ static bool objcopy_segment_is_before(const ObjcopySegment *a,
     return a->index < b->index;
 }
 
+/* input: the mapped input file, released before the rename (Windows cannot
+   replace a file that is mapped or open); the bytes written are not in it */
 static int objcopy_file_write(port::Dir dirfd, const char *path,
-                              const uint8_t *b, uint64_t n, int mode)
+                              const uint8_t *b, uint64_t n, int mode,
+                              ObjcopyElf *input = nullptr)
 {
     if (!strcmp(path, "/dev/null"))
         return 0;
@@ -659,6 +663,9 @@ static int objcopy_file_write(port::Dir dirfd, const char *path,
         }
         off += static_cast<uint64_t>(w);
     }
+    fd.close(); /* an open file cannot be renamed on Windows */
+    if (input)
+        objcopy_elf_close(input);
     /* rename over the target: the input may be the output */
     if (port::path_rename_at(dirfd, tmp.data(), path)) {
         objcopy_error_report("rename '%s': %s", path, strerror(errno));
@@ -669,11 +676,12 @@ static int objcopy_file_write(port::Dir dirfd, const char *path,
 
 /* the output file, unless an error was reported: 1 then */
 static int objcopy_output_write(port::Dir dirfd, const uint8_t *b, uint64_t n,
-                                int mode)
+                                int mode, ObjcopyElf *input = nullptr)
 {
     if (objcopy_diagnostics.error_count.load())
         return 1;
-    return objcopy_file_write(dirfd, objcopy_options.output_path, b, n, mode);
+    return objcopy_file_write(dirfd, objcopy_options.output_path, b, n, mode,
+                              input);
 }
 
 /* -I binary: the file as .data with _binary_<name>_start/_end/_size, laid out as llvm-objcopy */
@@ -1266,7 +1274,7 @@ static int objcopy_run(port::Dir dirfd)
                 continue;
             memcpy(b + lma[k] - min, s->data, s->size);
         }
-        int rc = objcopy_output_write(dirfd, b, total, 0777);
+        int rc = objcopy_output_write(dirfd, b, total, 0777, &e);
         if (b)
             port::memory_unmap(b, total);
         return rc;
@@ -1536,7 +1544,7 @@ static int objcopy_run(port::Dir dirfd)
     int mode = 0777;
     if (rel)
         mode = 0666;
-    int rc = objcopy_output_write(dirfd, b, total, mode);
+    int rc = objcopy_output_write(dirfd, b, total, mode, &e);
     port::memory_unmap(b, total);
     return rc;
 }

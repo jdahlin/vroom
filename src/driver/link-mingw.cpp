@@ -402,13 +402,13 @@ int mingw_link_run(int argc, char **argv, const driver::Environment *env,
     if (verbose &&
         !status) /* -v: the link line, as clang's driver prints its commands */
         for (int i = 0; i < nl; i++) {
-            std::array<char, PATH_MAX + 80> word{};
-            int len = snprintf(word.data(), word.size(), "%s%s", lav[i],
-                               i + 1 < nl ? " " : "\n");
+            /* no formatted copy: an argument may be longer than any buffer */
+            const char *separator = "\n";
 
-            if (len > 0)
-                port::file_write_bytes(errfd, word.data(),
-                                       static_cast<size_t>(len));
+            if (i + 1 < nl)
+                separator = " ";
+            port::file_write_bytes(errfd, lav[i], strlen(lav[i]));
+            port::file_write_bytes(errfd, separator, 1);
         }
     if (!status)
         status = link(nl, lav_storage, ctx);

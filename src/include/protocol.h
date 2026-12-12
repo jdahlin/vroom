@@ -43,13 +43,8 @@ static inline uint64_t vccd_build_id(const char *path)
 
     if (port::path_stat(path, &st))
         return 0;
-#ifdef __APPLE__
-    uint64_t t = (uint64_t)st.st_mtimespec.tv_sec * 1000000000u +
-                 (uint64_t)st.st_mtimespec.tv_nsec;
-#else
     uint64_t t = static_cast<uint64_t>(st.st_mtim.tv_sec) * 1000000000u +
                  static_cast<uint64_t>(st.st_mtim.tv_nsec);
-#endif
     return (t * 0x9e3779b97f4a7c15ull ^ static_cast<uint64_t>(st.st_size)) | 1;
 }
 

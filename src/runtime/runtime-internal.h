@@ -90,7 +90,8 @@ typedef union {
 /* functions one file defines and others call: in the implementation
    namespace (COFF has no hidden visibility) */
 #define VCCRT_HIDDEN
-#define VCCRT_INLINE static inline VALWAYS_INLINE
+/* the runtime builds with -nostdinc: no host headers to define this */
+#define VCCRT_INLINE static inline __attribute__((always_inline))
 
 /* leading zero bits of a nonzero 64-bit value */
 VCCRT_INLINE int vccrt_clz64(vccrt_u64 x)

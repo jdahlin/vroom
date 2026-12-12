@@ -68,15 +68,24 @@ inline bool mode_is_directory(uint32_t m)
 
 namespace detail
 {
+/* the modification time: Darwin names the member st_mtimespec */
+inline timespec file_stat_mtime(const struct stat &s)
+{
+#ifdef __APPLE__
+    return s.st_mtimespec;
+#else
+    return s.st_mtim;
+#endif
+}
 inline FileStat file_stat_of(const struct stat &s)
 {
     return {.st_size = s.st_size,
             .st_mode = s.st_mode,
             .st_ino = s.st_ino,
-            .st_dev = s.st_dev,
+            .st_dev = static_cast<uint64_t>(s.st_dev),
             .st_uid = s.st_uid,
             .st_gid = s.st_gid,
-            .st_mtim = s.st_mtim};
+            .st_mtim = file_stat_mtime(s)};
 }
 } // namespace detail
 

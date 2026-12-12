@@ -2001,13 +2001,8 @@ static bool source_read(const char *path, const char **src, size_t *size,
     id[0] = st.st_dev;
     id[1] = st.st_ino;
     id[2] = static_cast<uint64_t>(st.st_size);
-#ifdef __APPLE__
-    id[3] = (uint64_t)st.st_mtimespec.tv_sec * 1000000000u +
-            (uint64_t)st.st_mtimespec.tv_nsec;
-#else
     id[3] = static_cast<uint64_t>(st.st_mtim.tv_sec) * 1000000000u +
             static_cast<uint64_t>(st.st_mtim.tv_nsec);
-#endif
     port::file_close(fd);
     return true;
 }
@@ -2152,15 +2147,9 @@ static bool entry_fresh(const lex::CacheEntry *e, int st)
     return port::mode_is_regular(s.st_mode) && s.st_dev == e->f.dev &&
            s.st_ino == e->f.ino &&
            static_cast<uint64_t>(s.st_size) == e->sm[0] &&
-#ifdef __APPLE__
-           (uint64_t)s.st_mtimespec.tv_sec * 1000000000u +
-                   (uint64_t)s.st_mtimespec.tv_nsec ==
-               e->sm[1];
-#else
            static_cast<uint64_t>(s.st_mtim.tv_sec) * 1000000000u +
                    static_cast<uint64_t>(s.st_mtim.tv_nsec) ==
                e->sm[1];
-#endif
 }
 
 /*

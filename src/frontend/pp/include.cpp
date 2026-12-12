@@ -583,7 +583,7 @@ static void include_show(pp::Context *p, const char *path)
     } else {
         selected = 1;
     }
-    std::array<char, 4096> line{};
+    std::array<char, 4096 + 128> line{}; /* 64 dots, a path of PATH_MAX, \n */
     int len = snprintf(
         line.data(), line.size(), "%.*s %s\n", static_cast<int>(selected),
         "................................................................",

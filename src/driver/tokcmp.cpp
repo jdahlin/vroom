@@ -20,15 +20,9 @@
 #include "driver-internal.h"
 #include "common/span.h"
 
-#ifdef __APPLE__
-#define ST_MTIME_NS(st)                                                        \
-    ((unsigned long long)(st)->st_mtimespec.tv_sec * 1000000000ull +           \
-     (unsigned long long)(st)->st_mtimespec.tv_nsec)
-#else
 #define ST_MTIME_NS(st)                                                        \
     ((unsigned long long)(st)->st_mtim.tv_sec * 1000000000ull +                \
      (unsigned long long)(st)->st_mtim.tv_nsec)
-#endif
 
 namespace driver
 {
@@ -214,8 +208,11 @@ int tokens_compare(const char *ours, size_t on, const char *refpath)
     {
         const void *m = nullptr;
         size_t mapped_bytes = static_cast<size_t>(st.st_size) + 1;
-        if (!port::file_map_read(fd, mapped_bytes, &m))
+        if (!port::file_map_read(fd, mapped_bytes, &m)) {
+            lex::identifiers_not_interned = 0;
+            driver::tokens_lex_free(&A);
             return 2;
+        }
         fd.close();
         B = driver::tokens_lex_string(static_cast<const char *>(m),
                                       static_cast<size_t>(st.st_size));

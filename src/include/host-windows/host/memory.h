@@ -12,6 +12,7 @@
 #include <stddef.h>
 #include <stdint.h>
 #include <windows.h>
+#include <psapi.h> /* PSAPI_WORKING_SET_EX_INFORMATION */
 
 namespace port
 {
@@ -172,19 +173,38 @@ inline void memory_advise_huge(void *p, size_t n)
     (void)n;
 }
 
-/* vec[k] & 1: page k of the n bytes at p is committed (the closest Windows has to resident) */
+/* vec[k] & 1: page k of the n bytes at p is in the working set (resident);
+   K32QueryWorkingSetEx is looked up, so that no import library is needed */
 inline void memory_residency(void *p, size_t n, unsigned char *vec)
 {
+    using QueryFunction = BOOL(WINAPI *)(HANDLE, PVOID, DWORD);
     const size_t page = page_size();
+    const size_t pages = n / page;
+    HMODULE kernel = GetModuleHandleA("kernel32.dll");
+    auto query = reinterpret_cast<QueryFunction>(reinterpret_cast<void *>(
+        GetProcAddress(kernel, "K32QueryWorkingSetEx")));
 
-    for (size_t k = 0; k < n / page; k++) {
-        MEMORY_BASIC_INFORMATION info;
-
+    for (size_t k = 0; k < pages; k++)
         vec[k] = 0;
-        if (VirtualQuery(static_cast<char *>(p) + k * page, &info,
-                         sizeof info) &&
-            info.State == MEM_COMMIT)
-            vec[k] = 1;
+    if (!query)
+        return;
+    for (size_t first = 0; first < pages; first += 1024) {
+        PSAPI_WORKING_SET_EX_INFORMATION info[1024];
+        size_t count = pages - first;
+
+        if (count > 1024)
+            count = 1024;
+        for (size_t k = 0; k < count; k++) {
+            info[k].VirtualAddress =
+                static_cast<char *>(p) + (first + k) * page;
+            info[k].VirtualAttributes.Flags = 0;
+        }
+        if (!query(GetCurrentProcess(), info,
+                   static_cast<DWORD>(count * sizeof info[0])))
+            return;
+        for (size_t k = 0; k < count; k++)
+            if (info[k].VirtualAttributes.Valid)
+                vec[first + k] = 1;
     }
 }
 

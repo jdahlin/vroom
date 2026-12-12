@@ -22,6 +22,12 @@ inline void *memory_map(size_t n)
     return p;
 }
 
+/* without MAP_FIXED_NOREPLACE (Darwin) `at` is only a hint, which never
+   replaces a mapping; the check of the result below rejects another address */
+#ifndef MAP_FIXED_NOREPLACE
+#define MAP_FIXED_NOREPLACE 0
+#endif
+
 /* the same, at exactly `at`, if that range is free; nullptr when it is not */
 inline void *memory_map_at(void *at, size_t n)
 {
@@ -59,7 +65,9 @@ inline bool memory_reset(void *p, size_t n)
 /* a hint that the range will be dense: huge pages where the host has them */
 inline void memory_advise_huge(void *p, size_t n)
 {
+#ifdef MADV_HUGEPAGE
     (void)madvise(p, n, MADV_HUGEPAGE);
+#endif
 #ifdef MADV_COLLAPSE
     (void)madvise(p, n, MADV_COLLAPSE);
 #endif
