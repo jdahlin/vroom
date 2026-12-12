@@ -10,26 +10,31 @@ cmd /c "`"$vcvars`" > nul && set" | ForEach-Object { if ($_ -match '^([^=]+)=(.*
 $want = @{}
 foreach ($l in Get-Content C:\run\expected.txt) { $f = $l -split ' '; $want[$f[0]] = [int]$f[1] }
 $libs = 'msvcrt.lib vcruntime.lib ucrt.lib kernel32.lib oldnames.lib legacy_stdio_definitions.lib C:\vccself\msvc\libvccrt.a'
-function Wait-Batch($batch) { foreach ($p in $batch) { $p.WaitForExit() } }
-$batch = @()
-foreach ($o in Get-ChildItem C:\run -Filter *.obj) {
-    $n = $o.BaseName
-    $batch += Start-Process -FilePath link.exe -ArgumentList "/nologo /OUT:$n.exe /SUBSYSTEM:CONSOLE $($o.FullName) $libs" -PassThru -NoNewWindow -RedirectStandardOutput "$n.log"
-    if ($batch.Count -ge 8) { Wait-Batch $batch; $batch = @() }
-}
-Wait-Batch $batch
-$batch = @(); $names = @()
-foreach ($o in Get-ChildItem C:\run -Filter *.obj) {
-    $n = $o.BaseName
-    if (-not (Test-Path "$n.exe")) { "LINK  $n"; continue }
-    $batch += Start-Process -FilePath ".\$n.exe" -PassThru -NoNewWindow -RedirectStandardOutput "$n.out" -RedirectStandardError "$n.err"
-    $null = $batch[-1].Handle   # (keeps the exit code readable)
-    $names += $n
-    if ($batch.Count -ge 8) {
-        Wait-Batch $batch
-        for ($i = 0; $i -lt $batch.Count; $i++) { $c = $batch[$i].ExitCode; if ($c -eq $want[$names[$i]]) { "PASS  $($names[$i])" } else { "FAIL  $($names[$i]) exit $c want $($want[$names[$i]])" } }
-        $batch = @(); $names = @()
+# a rolling pool of $width processes: a new one starts as soon as one ends
+$width = 16
+function Start-Pool($jobs) {
+    $running = [System.Collections.Generic.List[object]]::new()
+    $done = @()
+    foreach ($j in $jobs) {
+        while ($running.Count -ge $width) {
+            $finished = $running | Where-Object { $_.Process.HasExited } | Select-Object -First 1
+            if ($finished) { $running.Remove($finished) | Out-Null; $done += $finished } else { Start-Sleep -Milliseconds 5 }
+        }
+        $psi = [System.Diagnostics.ProcessStartInfo]::new($j.File, $j.Arguments)
+        $psi.UseShellExecute = $false; $psi.RedirectStandardOutput = $true; $psi.RedirectStandardError = $true; $psi.CreateNoWindow = $true; $psi.WorkingDirectory = "C:\run"
+        $p = [System.Diagnostics.Process]::Start($psi)
+        $null = $p.StandardOutput.ReadToEndAsync(); $null = $p.StandardError.ReadToEndAsync()
+        $running.Add(@{ Name = $j.Name; Process = $p })
     }
+    foreach ($r in $running) { $r.Process.WaitForExit(); $done += $r }
+    $done
 }
-Wait-Batch $batch
-for ($i = 0; $i -lt $batch.Count; $i++) { $c = $batch[$i].ExitCode; if ($c -eq $want[$names[$i]]) { "PASS  $($names[$i])" } else { "FAIL  $($names[$i]) exit $c want $($want[$names[$i]])" } }
+$clock = [Diagnostics.Stopwatch]::StartNew()
+$objs = Get-ChildItem C:\run -Filter *.obj
+$linked = Start-Pool ($objs | ForEach-Object { @{ Name = $_.BaseName; File = (Get-Command link.exe).Source; Arguments = "/nologo /OUT:$($_.BaseName).exe /SUBSYSTEM:CONSOLE $($_.FullName) $libs" } })
+"TIME link $($clock.Elapsed.TotalSeconds)"; $clock.Restart()
+$runnable = @()
+foreach ($o in $objs) { if (Test-Path "$($o.BaseName).exe") { $runnable += $o.BaseName } else { "LINK  $($o.BaseName)" } }
+$ran = Start-Pool ($runnable | ForEach-Object { @{ Name = $_; File = "C:\run\$_.exe"; Arguments = "" } })
+foreach ($r in $ran) { $c = $r.Process.ExitCode; if ($c -eq $want[$r.Name]) { "PASS  $($r.Name)" } else { "FAIL  $($r.Name) exit $c want $($want[$r.Name])" } }
+"TIME run $($clock.Elapsed.TotalSeconds)"

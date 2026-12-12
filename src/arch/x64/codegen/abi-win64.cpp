@@ -45,7 +45,11 @@ VPRIV void x64w_classify(CodegenContext *e, cc::AstQualifiedType t,
     if (codegen_type_is_record(c, t) || codegen_type_is_array(c, t)) {
         /* "Any argument that doesn't fit in 8 bytes, or is not 1, 2, 4, or 8 bytes, must be
 		   passed by reference" (an empty record too) */
-        if (size == 1 || size == 2 || size == 4 || size == 8)
+        /* ([abi:calls]: a C++ class non-trivial for calls goes by address whatever its size,
+		   on the Microsoft ABI as under the Itanium one) */
+        bool in_register = !codegen_type_is_in_memory(c, t) &&
+                           (size == 1 || size == 2 || size == 4 || size == 8);
+        if (in_register)
             a->eightbyte_count = 1, a->classes[0] = WalkArgumentInteger;
         else
             a->is_in_memory = true;
