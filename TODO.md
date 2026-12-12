@@ -1122,6 +1122,17 @@ check the tentative access against the selected function.  Validated: a
 `src/test/diag` case with the two overloads (clang: private member), and
 `src/test/cxx/run/friend-member-parameter-access.cpp` still accepted.
 
+## C++ front end: out-of-class member classes instantiated with their class (2026-12-12)
+`template<class T> struct A<T>::B::C : A<T> { M m; };` is instantiated
+while `A<char>` itself is (define_template_member from the class's
+instantiation), when `A<char>` is still incomplete: the base is not
+searched, and `M` finds `B::M` instead of `A<char>::M` (an ill-formed
+member where clang accepts, cwg591's `A<T>::B::C` instantiated).  Clang
+instantiates a member class's definition where it is needed complete
+([temp.inst]/2-3); do the same, or attach the base after the class it
+names is complete.  Validated: a cxx-run test of that form (base
+member typedef shadowing an enclosing one), cxx-sema no worse.
+
 ## C++ parser: unparsed declarations scanned per name (2026-12-11, CodeRabbit on #1293)
 `Parser::unparsed_may_declare` walks the whole syntax tree for each
 undeclared-for-certain question while one `Unparsed` node exists (up to
