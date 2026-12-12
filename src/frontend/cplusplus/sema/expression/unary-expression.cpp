@@ -30,12 +30,30 @@ namespace cplusplus
 
 bool SemanticAnalysis::x86_64_target() const
 {
-    return tokens.files.behavior.va_list_is_array;
+    return tokens.files.behavior.x86_64;
 }
 
 uint64_t SemanticAnalysis::pointer_size() const
 {
-    return tokens.files.behavior.long_width / 8;
+    return tokens.files.behavior.pointer_width / 8;
+}
+
+/* [expr.sizeof]/5 and [expr.add]/5: LLP64 uses long long for both
+   size_t and ptrdiff_t, while LP64 uses long. */
+FundamentalType SemanticAnalysis::size_fundamental_type() const
+{
+    const auto &b = tokens.files.behavior;
+    if (b.pointer_width > b.long_width)
+        return FundamentalType::UnsignedLongLongInt;
+    return FundamentalType::UnsignedLongInt;
+}
+
+FundamentalType SemanticAnalysis::ptrdiff_fundamental_type() const
+{
+    const auto &b = tokens.files.behavior;
+    if (b.pointer_width > b.long_width)
+        return FundamentalType::LongLongInt;
+    return FundamentalType::LongInt;
 }
 
 /* the size in bytes of an object of type t on the target (aarch64 Linux,
@@ -76,8 +94,10 @@ uint64_t SemanticAnalysis::size_of_type(QualifiedType t) const
         case FundamentalType::Bfloat16:
             return 2;
         case FundamentalType::StdNullptrT:
-            return b.long_width / 8;
+            return b.pointer_width / 8;
         case FundamentalType::BuiltinVaList:
+            if (b.va_list_is_pointer)
+                return b.pointer_width / 8;
             return 32;
         case FundamentalType::BuiltinVaListTag:
             return 24;
@@ -88,7 +108,7 @@ uint64_t SemanticAnalysis::size_of_type(QualifiedType t) const
         }
     case Type::Kind::Pointer:
     case Type::Kind::BlockPointer:
-        return b.long_width / 8;
+        return b.pointer_width / 8;
     case Type::Kind::PointerToMember:
         /* [abi:data-member-pointers]: "The basic ABI properties of data
            member pointer types are those of ptrdiff_t."
@@ -97,8 +117,8 @@ uint64_t SemanticAnalysis::size_of_type(QualifiedType t) const
            ... struct { fnptr_t ptr; ptrdiff_t adj; };" */
         if (type_table[record.operand.unqualified()].kind ==
             Type::Kind::Function)
-            return 2 * (b.long_width / 8);
-        return b.long_width / 8;
+            return 2 * (b.pointer_width / 8);
+        return b.pointer_width / 8;
     case Type::Kind::LvalueReference:
     case Type::Kind::RvalueReference:
         return size_of_type(record.operand);
@@ -222,7 +242,7 @@ uint64_t SemanticAnalysis::alignment_of_type(QualifiedType t) const
         return entity_table[record.entity].details().alignment;
     case Type::Kind::PointerToMember:
         /* (ptrdiff_t's, and the pair's: its members') */
-        return tokens.files.behavior.long_width / 8;
+        return tokens.files.behavior.pointer_width / 8;
     case Type::Kind::Fundamental:
         if (record.fundamental == FundamentalType::BuiltinVaList ||
             record.fundamental == FundamentalType::BuiltinVaListTag)
@@ -333,8 +353,7 @@ AnalysisResult SemanticAnalysis::size_of(SyntaxRef n, bool alignment,
             t = type_table[t.unqualified()].operand;
         if (variable_length_array(t)) {
             m.type = QualifiedType::make(
-                type_table.fundamental(FundamentalType::UnsignedLongInt),
-                cv_none);
+                type_table.fundamental(size_fundamental_type()), cv_none);
             m.category = ValueCategory::Prvalue;
             m.evaluation = Constness::NotConstant;
             m.value = 0;
@@ -366,7 +385,7 @@ AnalysisResult SemanticAnalysis::size_of(SyntaxRef n, bool alignment,
             size = typedef_alignment;
     }
     m.type = QualifiedType::make(
-        type_table.fundamental(FundamentalType::UnsignedLongInt), cv_none);
+        type_table.fundamental(size_fundamental_type()), cv_none);
     m.category = ValueCategory::Prvalue;
     m.evaluation = Constness::Constant;
     m.value = size;
@@ -410,7 +429,7 @@ AnalysisResult SemanticAnalysis::pack_size(SyntaxRef n, ExpressionMeaning &m)
             n, "temp.variadic", "a sizeof... of a pack that has no rules here");
     }
     m.type = QualifiedType::make(
-        type_table.fundamental(FundamentalType::UnsignedLongInt), cv_none);
+        type_table.fundamental(size_fundamental_type()), cv_none);
     m.category = ValueCategory::Prvalue;
     m.evaluation = Constness::Constant;
     m.value = entity_table[pack].member_count;

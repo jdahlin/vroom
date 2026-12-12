@@ -67,6 +67,7 @@ compile_behavior(const CplusplusCompileOptions *o, const cc::Options *co)
         b.packs_non_pod_fields = true;
         b.blocks = true;
     } else if (co->target == pp::PpLinuxX8664) {
+        b.x86_64 = true;
         b.wchar_t_is_signed = true;
         b.long_double_fraction_bits = 63;
         b.vector_alignment_uncapped = true;
@@ -75,6 +76,19 @@ compile_behavior(const CplusplusCompileOptions *o, const cc::Options *co)
         b.bit_precise_maximum_width = 8388608;
     }
     if (co->target == pp::PpWin64) {
+        /* Windows x64 is LLP64; MinGW uses x87 long double, unlike MSVC. */
+        b.x86_64 = true;
+        b.long_width = 32;
+        b.wchar_t_width = 16;
+        b.wchar_t_is_signed = false;
+        b.long_double_fraction_bits = 63;
+        b.va_list_is_pointer = true;
+        if (co->microsoft_abi) {
+            b.microsoft_abi = true;
+            b.microsoft_extensions = true;
+            b.microsoft_compatibility = true;
+            b.long_double_fraction_bits = 52;
+        }
         b.claims_preserve_most = false;
         b.seh_try = true;
     }
@@ -637,8 +651,11 @@ static bool compile_write(int fd, const OwnedBuffer &b)
 static int compile(const CplusplusCompileOptions *o, pp::Context *p,
                    const cc::Options *co)
 {
+    /* Windows x64 syntax analysis may run before code generation supports
+       its target; never emit objects through an unimplemented ABI. */
     if (co->target != pp::PpLinuxAarch64 && co->target != pp::PpDarwin &&
-        co->target != pp::PpLinuxX8664) {
+        co->target != pp::PpLinuxX8664 &&
+        !(co->target == pp::PpWin64 && !co->emit)) {
         dprintf(o->errfd, "vcc: error: C++ is not compiled for this target "
                           "yet\n");
         return 1;

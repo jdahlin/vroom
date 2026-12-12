@@ -299,8 +299,7 @@ AnalysisResult SemanticAnalysis::delete_expression(DeleteExpression n,
                overhead in an array delete expression" */
             ExpressionMeaning held;
             held.type = QualifiedType::make(
-                type_table.fundamental(FundamentalType::UnsignedLongInt),
-                cv_none);
+                type_table.fundamental(size_fundamental_type()), cv_none);
             held.category = ValueCategory::Prvalue;
             held.evaluation = Constness::NotConstant;
             ExpressionMeaning bytes = held;
@@ -313,7 +312,7 @@ AnalysisResult SemanticAnalysis::delete_expression(DeleteExpression n,
             arguments.append(bytes);
         } else {
             arguments.append(
-                integer_constant(FundamentalType::UnsignedLongInt, size, at));
+                integer_constant(size_fundamental_type(), size, at));
         }
     }
     if (over_aligned) {
@@ -393,7 +392,7 @@ AnalysisResult SemanticAnalysis::array_cookie(SyntaxRef n, EntityIndex c,
         VTRY(r, allocation_functions(n, AllocationFunction::DeleteArray, c, set,
                                      in_class));
         QualifiedType size_type = QualifiedType::make(
-            type_table.fundamental(FundamentalType::UnsignedLongInt), cv_none);
+            type_table.fundamental(size_fundamental_type()), cv_none);
         bool unsized = false, sized = false;
         for (EntityIndex f : set) {
             TypeIndex ft = entity_table[f].type.unqualified();
@@ -449,7 +448,7 @@ AnalysisResult SemanticAnalysis::usual_deallocation(SyntaxRef n, EntityIndex c,
        optionally, a parameter of type std::size_t" (the other forms are
        not declared: see implicit_allocation_functions) */
     QualifiedType size_type = QualifiedType::make(
-        type_table.fundamental(FundamentalType::UnsignedLongInt), cv_none);
+        type_table.fundamental(size_fundamental_type()), cv_none);
     EntityIndex unsized = 0, sized = 0;
     bool other = false;
     /* a destroying delete's first parameter is the class, not void*

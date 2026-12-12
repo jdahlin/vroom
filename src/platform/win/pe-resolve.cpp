@@ -16,6 +16,8 @@ namespace ld
 struct PeTask {
     const char *path; /* a command-line file, or NULL: an archive member */
     bool whole;
+    bool default_library;
+    bool loaded;
     ld::PeArchive *archive;
     uint32_t offset;
     const char *why;
@@ -30,6 +32,9 @@ static uint32_t pe_directive_export_count;
 static ld::PeChunk **pe_local_import_chunks;
 static uint32_t pe_local_import_count, pe_local_import_capacity;
 static ld::PeSymbol *pe_entry_sym;
+static const char **pe_excluded_defaultlibs;
+static uint32_t pe_excluded_defaultlib_count;
+static bool pe_exclude_all_defaultlibs;
 
 static void pe_resolve_reset()
 {
@@ -46,6 +51,10 @@ static void pe_resolve_reset()
     pe_local_import_chunks = nullptr;
     pe_local_import_count = pe_local_import_capacity = 0;
     pe_entry_sym = nullptr;
+    free(pe_excluded_defaultlibs);
+    pe_excluded_defaultlibs = nullptr;
+    pe_excluded_defaultlib_count = 0;
+    pe_exclude_all_defaultlibs = false;
 }
 
 static void pe_queue_member(ld::PeArchive *a, uint32_t offset, const char *why)
@@ -54,6 +63,8 @@ static void pe_queue_member(ld::PeArchive *a, uint32_t offset, const char *why)
         return;
     PeTask t = {.path = nullptr,
                 .whole = false,
+                .default_library = false,
+                .loaded = false,
                 .archive = a,
                 .offset = offset,
                 .why = why};
@@ -191,7 +202,53 @@ static void pe_alternate_name_add(const char *from, const char *to)
     cfg.nalternate_names++;
 }
 
-static void pe_queue_path(const char *path, bool whole);
+static void pe_queue_path(const char *path, bool whole,
+                          bool default_library = false);
+
+/* /DISALLOWLIB is lld's alias for /NODEFAULTLIB: it suppresses implicit
+   libraries, but never a library explicitly named on the command line.
+   https://learn.microsoft.com/en-us/cpp/build/reference/nodefaultlib-ignore-libraries */
+static bool pe_defaultlib_matches(const char *a, const char *b)
+{
+    a = pe_basename(a);
+    b = pe_basename(b);
+    size_t an = strlen(a), bn = strlen(b);
+    if (an >= 4 && !strcasecmp(a + an - 4, ".lib"))
+        an -= 4;
+    if (bn >= 4 && !strcasecmp(b + bn - 4, ".lib"))
+        bn -= 4;
+    return an == bn && !strncasecmp(a, b, an);
+}
+
+static bool pe_defaultlib_excluded(const char *name)
+{
+    if (pe_exclude_all_defaultlibs)
+        return true;
+    for (uint32_t i = 0; i < pe_excluded_defaultlib_count; i++)
+        if (pe_defaultlib_matches(pe_excluded_defaultlibs[i], name))
+            return true;
+    return false;
+}
+
+static void pe_defaultlib_exclude(const char *name)
+{
+    /* A late exclusion cannot safely undo symbols already loaded from a
+       default library. Diagnose that case until resolution is replayable. */
+    for (uint32_t i = 0; i < pe_task_next; i++)
+        if (pe_tasks[i].default_library && pe_tasks[i].loaded &&
+            (!*name || pe_defaultlib_matches(name, pe_tasks[i].path))) {
+            pe_error(
+                "late /nodefaultlib excludes an already loaded library: %s",
+                pe_tasks[i].path);
+            return;
+        }
+    if (!*name) {
+        pe_exclude_all_defaultlibs = true;
+        return;
+    }
+    PE_PUSH_STR(pe_excluded_defaultlibs, pe_excluded_defaultlib_count,
+                pe_strdup(name));
+}
 
 static void pe_directives_parse(ld::PeFile *f)
 {
@@ -232,6 +289,20 @@ static void pe_directives_parse(ld::PeFile *f)
             else
                 pe_alternate_name_add(
                     pe_strndup(v, static_cast<size_t>(eq - v)), eq + 1);
+        } else if ((v = pe_directive_opt(t, "merge"))) {
+            /* MSVC CRT objects use /MERGE:.rtc=.rdata.  Keep the names in
+               the link arena until output sections have been collected. */
+            const char *eq = strchr(v, '=');
+            if (!eq || eq == v || !eq[1]) {
+                pe_error("/merge: invalid argument: %s", v);
+                continue;
+            }
+            // NOLINTNEXTLINE(cppcoreguidelines-pro-type-cstyle-cast)
+            VVECTOR_NEED(cfg.merges, cfg.nmerges, cfg.merge_capacity, 1);
+            cfg.merges[cfg.nmerges].from =
+                pe_strndup(v, static_cast<size_t>(eq - v));
+            cfg.merges[cfg.nmerges].to = pe_strdup(eq + 1);
+            cfg.nmerges++;
         } else if ((v = pe_directive_opt(t, "defaultlib"))) {
             /* lld findLib: the name as given, with .lib appended without an extension */
             const char *name = v;
@@ -240,12 +311,14 @@ static void pe_directives_parse(ld::PeFile *f)
             for (uint32_t d = 0; d < pe_search_dir_count; d++) {
                 const char *p = pe_path_join(pe_search_dirs[d], name);
                 if (pe_file_exists(p)) {
-                    pe_queue_path(p, false);
+                    pe_queue_path(p, false, true);
                     break;
                 }
             }
-        } else if (pe_directive_opt(t, "nodefaultlib") ||
-                   pe_directive_opt(t, "failifmismatch") ||
+        } else if ((v = pe_directive_opt(t, "nodefaultlib")) ||
+                   (v = pe_directive_opt(t, "disallowlib"))) {
+            pe_defaultlib_exclude(v);
+        } else if (pe_directive_opt(t, "failifmismatch") ||
                    pe_directive_opt(t, "editandcontinue") ||
                    pe_directive_opt(t, "guardsym") ||
                    pe_directive_opt(t, "throwingnew") ||
@@ -254,8 +327,7 @@ static void pe_directives_parse(ld::PeFile *f)
                    pe_directive_opt(t, "inferasanlibs") ||
                    pe_directive_opt(t, "inferasanlibs:no")) {
             /* nothing to do for these here */
-        } else if ((v = pe_directive_opt(t, "merge")) ||
-                   (v = pe_directive_opt(t, "section")) ||
+        } else if ((v = pe_directive_opt(t, "section")) ||
                    (v = pe_directive_opt(t, "entry")) ||
                    (v = pe_directive_opt(t, "subsystem")) ||
                    (v = pe_directive_opt(t, "stack"))) {
@@ -325,10 +397,12 @@ static void pe_buffer_add(const char *path, const char *parent,
     pe_directives_parse(f);
 }
 
-static void pe_queue_path(const char *path, bool whole)
+static void pe_queue_path(const char *path, bool whole, bool default_library)
 {
     PeTask t = {.path = path,
                 .whole = whole,
+                .default_library = default_library,
+                .loaded = false,
                 .archive = nullptr,
                 .offset = 0,
                 .why = nullptr};
@@ -337,6 +411,8 @@ static void pe_queue_path(const char *path, bool whole)
 
 static void pe_task_run(PeTask *t)
 {
+    if (t->path && t->default_library && pe_defaultlib_excluded(t->path))
+        return;
     if (!t->path) {
         const uint8_t *body;
         size_t n;
@@ -390,7 +466,10 @@ static bool pe_run()
 {
     bool did = pe_task_next < pe_task_count;
     while (pe_task_next < pe_task_count && pe_error_count == 0) {
-        PeTask t = pe_tasks[pe_task_next++];
+        uint32_t index = pe_task_next++;
+        PeTask t = pe_tasks[index];
+        if (t.path && t.default_library && !pe_defaultlib_excluded(t.path))
+            pe_tasks[index].loaded = true;
         pe_task_run(&t);
     }
     return did;
@@ -759,12 +838,14 @@ static bool pe_resolve_run()
 
     /* the linker's symbols */
     pe_add_synthetic("__ImageBase", nullptr);
+    /* lld provides a zero enclave configuration when no object defines one:
+       https://reviews.llvm.org/D52053 (MSVC CRT load configuration). */
     static constexpr const char *const guards[] = {
         "__guard_fids_count",    "__guard_fids_table",
         "__guard_flags",         "__guard_iat_count",
         "__guard_iat_table",     "__guard_longjmp_count",
         "__guard_longjmp_table", "__guard_eh_cont_count",
-        "__guard_eh_cont_table",
+        "__guard_eh_cont_table", "__enclave_config",
     };
     for (const auto *guard : guards)
         pe_add_absolute(guard, strlen(guard), 0, nullptr, nullptr);

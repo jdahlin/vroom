@@ -492,8 +492,9 @@ static void job_compile(driver::Job *job, pp::Context *p,
 #endif
     cc::Options co = {
         .target = job->pp_options.target,
+        .microsoft_abi = job->target_msvc,
         .unsigned_char = job->pp_options.unsigned_char,
-        .ms_anon = job->ms_anonymous_structs,
+        .ms_anon = job->ms_anonymous_structs || job->target_msvc,
         .strict_flex_arrays = job->strict_flex_arrays,
         .short_wchar = job->short_wchar || job->target_win64,
         .ms_bitfields =

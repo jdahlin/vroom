@@ -170,6 +170,11 @@ generic)
 	# the C++ front end's citations and quoted grammar against work/spec/cxx-spec
 	step cxx-spec-refs python3 bench/cxx-spec-refs.py
 	step cxx-mangle-unit python3 bench/cxx-mangle-unit.py --clang -j "$J"
+	step cxx-mangle-ms python3 bench/cxx-mangle-ms.py --vpp "$BUILD/vpp" \
+		--compiler /usr/lib/llvm-23/bin/clang++ --nm /usr/lib/llvm-23/bin/llvm-nm
+	step cxx-layout-ms python3 bench/cxx-layout-ms.py --vpp "$BUILD/vpp"
+	step cxx-win64-model python3 bench/cxx-win64-model.py --vpp "$BUILD/vpp"
+	step c-msvc-model python3 bench/vcc-msvc-model.py --vpp "$BUILD/vpp"
 	# no new analysis function without a citation, no unmarked "as clang"
 	step cxx-spec-anchors python3 bench/cxx-spec-anchors.py --check
 	step cxx-nullptr python3 bench/cxx-nullptr.py --check
@@ -353,6 +358,7 @@ win64)
 		skip win64-own "no --own in bench/vcc-win64.py (WIN1-WIN5 not merged)"
 		skip win64-own-vir "no --own in bench/vcc-win64.py"
 	fi
+	step vlink-pe-msvc python3 bench/vlink-msvc-directives.py --vlink "$BUILD/vlink"
 	step vlink-pe      python3 bench/vlink-pe.py --run
 	step vccrt-diff    python3 bench/vccrt-test.py diff --export "$X"
 	step vccrt-chkstk  python3 bench/vccrt-test.py chkstk --export "$X"

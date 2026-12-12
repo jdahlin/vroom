@@ -3404,7 +3404,10 @@ class SemanticAnalysis
     /* the size (and alignment) of a pointer, which a reference member
        takes in a class ([abi:class-types]) */
     uint64_t pointer_size() const;
-    /* whether the target is x86-64 (its va_list is an array) */
+    /* [expr.sizeof]/5, [expr.add]/5: target size_t and ptrdiff_t. */
+    FundamentalType size_fundamental_type() const;
+    FundamentalType ptrdiff_fundamental_type() const;
+    /* whether the target CPU is x86-64 */
     bool x86_64_target() const;
     uint64_t alignment_of_type(QualifiedType t) const;
     /* [class.virtual]/2: whether member function e has the name,
@@ -11961,6 +11964,28 @@ inline constexpr size_t enum_count<SemanticAnalysis::GnuMember> =
    subclause whose rules a part of the layout needs that are not written
    yet: the class then has no layout, and stays incomplete */
 const char *itanium_class_layout(SemanticAnalysis &analysis, EntityIndex c);
+
+/* Microsoft x64 ordinary record layout. Unsupported constructs return false;
+   the result is cleared and analysis's Itanium layout is not modified. */
+struct MicrosoftLayoutMember {
+    EntityIndex entity;
+    uint64_t offset = 0;
+};
+struct MicrosoftLayout {
+    uint64_t size = 0;
+    uint32_t alignment = 1;
+    OwnedArray<MicrosoftLayoutMember> members;
+};
+bool microsoft_class_layout(const SemanticAnalysis &analysis, EntityIndex c,
+                            MicrosoftLayout &out);
+/* Apply a supported Microsoft layout to analysis, or return the missing rule. */
+const char *microsoft_class_layout_apply(SemanticAnalysis &analysis,
+                                         EntityIndex c);
+
+/* Microsoft x64 name, or false for an unsupported production. */
+bool microsoft_symbol_name(const SemanticAnalysis &analysis,
+                           TokenStream &tokens, EntityIndex e,
+                           common::Buffer *out);
 
 /* [abi:mangling]: the symbol of entity e, a function or a variable,
    appended to out: its mangled name, or its identifier where the ABI does

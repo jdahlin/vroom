@@ -152,10 +152,10 @@ AnalysisResult SemanticAnalysis::literal_operator_declaration(SyntaxRef n,
                t == FundamentalType::LongDouble || character(t) ||
                const_character_pointer(parameters[0]) == FundamentalType::Char;
     } else if (function.parameter_count == 2 && !function.variadic) {
-        /* std::size_t is unsigned long on the targets analysis has */
+        /* std::size_t follows the target data model. */
         fits =
             const_character_pointer(parameters[0]) != FundamentalType::None &&
-            fundamental_of(parameters[1]) == FundamentalType::UnsignedLongInt;
+            fundamental_of(parameters[1]) == size_fundamental_type();
     }
     if (!fits)
         return ill_formed(n,
@@ -442,7 +442,7 @@ AnalysisResult SemanticAnalysis::user_defined_literal(TokenIndex t,
         str.node = expression_node(SemanticNode::Kind::StringLiteral, str, t);
         arguments.append(str);
         arguments.append(
-            integer_constant(FundamentalType::UnsignedLongInt,
+            integer_constant(size_fundamental_type(),
                              tokens.files.value_of(k).string_length, t));
         OwnedArray<OverloadCandidate> candidates;
         function_candidates(set, false, candidates);

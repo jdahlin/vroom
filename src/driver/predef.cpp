@@ -21,6 +21,8 @@
 #define PPDATA_WIN64_PREDEF
 #include "../frontend/pp/ppdata-win64.inc"
 #include "x86-predefines.h"
+#include "../frontend/pp/ppdata-msvc.inc"
+static constexpr int MsvcPredefTarget = 4;
 #include "../frontend/pp/ppdata-cxx.inc"
 
 namespace driver
@@ -135,12 +137,18 @@ VPRIV void predef_build(driver::Job *job)
                                      : job->target_win64 ? predef_x86_64_win64
                                      : job->target_x64 ? predef_x86_64_linux
                                                        : predef_aarch64_linux);
+    if (job->target_msvc && !job->undefine_predefined)
+        driver::buffer_append_string(&job->predefines, predef_msvc_delta);
     if (job->cxx && !job->undefine_predefined) {
         /* C++: the C base plus clang++'s difference for the target and standard (gen-cxxpredef.py);
 		   the C base is clang's gnu17, so __STDC_VERSION__ is replaced, not appended */
         int t;
         if (job->darwin) {
             t = pp::PpDarwin;
+        } else if (job->target_msvc) {
+            t = MsvcPredefTarget;
+        } else if (job->target_win64) {
+            t = pp::PpWin64;
         } else if (job->target_x64) {
             t = pp::PpLinuxX8664;
         } else {

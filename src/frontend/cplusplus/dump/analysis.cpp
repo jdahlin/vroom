@@ -371,7 +371,7 @@ static void dump_type_claims(const SemanticAnalysis &analysis,
  * tab and FILE:LINE:COLUMN of its name.
  */
 static void dump_symbols(const SemanticAnalysis &analysis, TokenStream &tokens,
-                         common::Buffer *out)
+                         common::Buffer *out, bool microsoft)
 {
     OwnedArray<EntityIndex> seen;
     OwnedBuffer symbol;
@@ -396,7 +396,14 @@ static void dump_symbols(const SemanticAnalysis &analysis, TokenStream &tokens,
             continue;
         seen.append(d.entity);
         symbol.clear();
-        if (!itanium_symbol_name(analysis, tokens.pp, d.entity, symbol.get())) {
+        bool encoded = false;
+        if (microsoft)
+            encoded =
+                microsoft_symbol_name(analysis, tokens, d.entity, symbol.get());
+        else
+            encoded = itanium_symbol_name(analysis, tokens.pp, d.entity,
+                                          symbol.get());
+        if (!encoded) {
             /* (and where the name is declared) */
             common::buffer_string_append(out, "unsupported");
             if (d.id) {
@@ -430,6 +437,43 @@ static void dump_symbols(const SemanticAnalysis &analysis, TokenStream &tokens,
         if (e.deleted)
             defined = "declared";
         print(out, "\t", defined, "\t", linkage, "\n");
+    }
+    /* Member function definitions and declarations in linkage specifications
+       may not be recorded in declared_names. Include their defined entities. */
+    if (microsoft) {
+        for (uint32_t i = 1; i < analysis.entity_table.size(); ++i) {
+            EntityIndex id{i};
+            const Entity &e = analysis.entity_table[id];
+            bool member_definition = e.kind == Entity::Kind::Function &&
+                                     e.enclosing && e.definition &&
+                                     analysis.entity_table[e.enclosing].kind ==
+                                         Entity::Kind::ClassType;
+            bool c_definition =
+                e.c_language_linkage &&
+                (e.kind == Entity::Kind::Function ||
+                 (e.kind == Entity::Kind::Variable && !e.automatic));
+            if ((!member_definition && !c_definition) || e.implicit ||
+                !e.defined)
+                continue;
+            bool again = false;
+            for (EntityIndex s : seen)
+                if (s == id)
+                    again = true;
+            if (again)
+                continue;
+            symbol.clear();
+            if (!microsoft_symbol_name(analysis, tokens, id, symbol.get())) {
+                common::buffer_string_append(out, "unsupported\n");
+                continue;
+            }
+            common::buffer_append(out, symbol.data(), symbol.size());
+            const char *definition = "defined", *linkage = "internal";
+            if (e.inline_)
+                definition = "inline";
+            if (e.linkage_of_name == Entity::Linkage::External)
+                linkage = "external";
+            print(out, "\t", definition, "\t", linkage, "\n");
+        }
     }
 }
 
@@ -1209,6 +1253,46 @@ static void dump_layout_claims(const SemanticAnalysis &analysis,
     }
 }
 
+/* Independent Microsoft x64 record claims; never modify the Itanium layout. */
+static void dump_microsoft_layout_claims(const SemanticAnalysis &analysis,
+                                         TokenStream &tokens,
+                                         common::Buffer *out)
+{
+    OwnedBuffer name;
+    for (EntityIndex c{1}; c.index() < analysis.entity_table.size(); c++) {
+        const Entity &x = analysis.entity_table[c];
+        if (x.kind != Entity::Kind::ClassType || !x.defined ||
+            tokens.expansion(x.details().class_key))
+            continue;
+        name.clear();
+        if (!layout_class_name(analysis, tokens, c, false, false, name.get()))
+            continue;
+        MicrosoftLayout layout;
+        if (!microsoft_class_layout(analysis, c, layout)) {
+            print(out, "unsupported\t");
+            common::buffer_append(out, name.data(), name.size());
+            print(out, "\n");
+            continue;
+        }
+        print(out, "record\t");
+        common::buffer_append(out, name.data(), name.size());
+        print(out, "\t", static_cast<unsigned long long>(layout.size), "\t",
+              layout.alignment, "\n");
+        for (const MicrosoftLayoutMember &field : layout.members) {
+            const Entity &member = analysis.entity_table[field.entity];
+            print(out, "field\t", static_cast<unsigned long long>(field.offset),
+                  "\t");
+            if (member.name) {
+                size_t length = 0;
+                const char *spelled =
+                    tokens.pp.identifier_spelling(member.name - 1, &length);
+                common::buffer_append(out, spelled, length);
+            }
+            print(out, "\n");
+        }
+    }
+}
+
 /* -fcxx-dump-sections: whether output d was asked for, after its section
    line when sections were */
 static bool section(const DumpRequest &r, DumpOutput d, common::Buffer *out)
@@ -1286,7 +1370,12 @@ void dump_analysis(const DumpRequest &r, const SemanticAnalysis &analysis,
     if (section(r, DumpOutput::Tree, out))
         dump_tree(analysis, tokens, out);
     if (section(r, DumpOutput::Symbols, out))
-        dump_symbols(analysis, tokens, out);
+        dump_symbols(analysis, tokens, out,
+                     tokens.files.behavior.microsoft_abi);
+    if (section(r, DumpOutput::MicrosoftSymbols, out))
+        dump_symbols(analysis, tokens, out, true);
+    if (section(r, DumpOutput::MicrosoftLayoutClaims, out))
+        dump_microsoft_layout_claims(analysis, tokens, out);
     if (section(r, DumpOutput::LayoutClaims, out))
         dump_layout_claims(analysis, tokens, out);
     if (section(r, DumpOutput::Stats, out)) {

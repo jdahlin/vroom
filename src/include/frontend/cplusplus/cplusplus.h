@@ -116,6 +116,8 @@ struct ImplementationDefinedBehavior {
     bool gnu_extensions = true;
     bool microsoft_extensions = false;
     bool microsoft_compatibility = false;
+    /* Select the Microsoft C++ object model, independently of target CPU. */
+    bool microsoft_abi = false;
     /* [ext:microsoft_seh] a target that has structured exception handling
        (clang's: Windows) */
     bool seh_try = false;
@@ -144,6 +146,9 @@ struct ImplementationDefinedBehavior {
     bool plain_char_is_signed = false;
     /* [basic.fundamental]/1: the widths in bits of the standard integer types */
     uint8_t int_width = 32, long_width = 64, long_long_width = 64;
+    /* The pointer width is independent of long (Windows x64 is LLP64). */
+    uint8_t pointer_width = 64;
+    bool x86_64 = false;
     /* [basic.fundamental]/12: "The value representation of floating-point
        types is implementation-defined": IEEE binary32, binary64 and, for
        long double, binary128 (aarch64 Linux; 52 where it is binary64) */
@@ -161,6 +166,8 @@ struct ImplementationDefinedBehavior {
        __va_list_tag[1], not AAPCS64's struct (a va_list passed as an
        argument or received as a parameter is a pointer to the tag) */
     bool va_list_is_array = false;
+    /* Windows x64 va_list is a pointer, not the System V array or AAPCS struct. */
+    bool va_list_is_pointer = false;
     /* [impl.clang] whether __has_attribute and __has_cpp_attribute claim
        clang::musttail: on x86-64 Linux, where Skia's and skcms's stages were
        checked to compile to jumps */

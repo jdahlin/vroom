@@ -1336,7 +1336,11 @@ AnalysisResult SemanticAnalysis::class_definition_body(SyntaxRef n,
        initialization needs ([abi:class-types] I) */
     if (result == AnalysisResult::WellFormed)
         result = dynamic_class_record(c, n);
-    const char *layout_rule = itanium_class_layout(*this, c);
+    const char *layout_rule = nullptr;
+    if (tokens.files.behavior.microsoft_abi)
+        layout_rule = microsoft_class_layout_apply(*this, c);
+    else
+        layout_rule = itanium_class_layout(*this, c);
     if (!layout_rule[0] && result == AnalysisResult::WellFormed)
         dynamic_class_offsets(c);
     resume_outer();

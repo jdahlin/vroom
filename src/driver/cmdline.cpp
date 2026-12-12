@@ -729,42 +729,46 @@ VPRIV VNOINLINE int cmdline_parse(driver::Job *job, int argc, char **argv)
             continue;
         }
         if (!strncmp(a, "--target=", 9) || !strcmp(a, "-target")) {
-            const char *m = strstr(a, "-macos");
-
+            const char *triple = nullptr;
             if (a[1] == '-')
-                job->target_name = a + 9;
+                triple = a + 9;
+            else if (i + 1 < argc)
+                triple = argv[++i];
+            else {
+                dprintf(job->errfd,
+                        "vcc: error: missing argument to '-target'\n");
+                job->status = 1;
+                return 1;
+            }
+            job->target_name = triple;
+            const char *m = strstr(triple, "-macos");
 
-            if (strstr(a, "wasm")) {
-                const char *triple = a;
-
-                if (a[1] == '-')
-                    triple = a + 9;
+            if (strstr(triple, "wasm")) {
                 dprintf(job->errfd, "vcc: error: unsupported target '%s'\n",
                         triple);
                 job->status = 1;
                 return 1;
             }
-            job->darwin = strstr(a, "darwin") || strstr(a, "apple");
-            job->target_x64 = !job->darwin && strstr(a, "x86_64");
+            job->darwin = strstr(triple, "darwin") || strstr(triple, "apple");
+            job->target_x64 = !job->darwin && strstr(triple, "x86_64");
             /* Windows x64, the MinGW-w64 flavour: x86_64-w64-mingw32, x86_64-w64-windows-gnu, x86_64-pc-windows-gnu */
-            job->target_win64 =
-                job->target_x64 && (strstr(a, "mingw32") ||
-                                    strstr(a, "windows") || strstr(a, "win32"));
-            if (job->target_win64 && strstr(a, "msvc")) {
-                dprintf(job->errfd,
-                        "vcc: error: unsupported target '%s' (MSVC "
-                        "environment; use x86_64-w64-mingw32)\n",
-                        a + 9);
+            job->target_win64 = job->target_x64 && (strstr(triple, "mingw32") ||
+                                                    strstr(triple, "windows") ||
+                                                    strstr(triple, "win32"));
+            if (strstr(triple, "msvc") && !job->target_win64) {
+                dprintf(job->errfd, "vcc: error: unsupported target '%s'\n",
+                        triple);
                 job->status = 1;
                 return 1;
             }
+            job->target_msvc = job->target_win64 && strstr(triple, "msvc");
             /* the host's own triple, however its vendor is spelled, keeps
                the host's system headers, as clang does.  x86-64 hosts only:
                the arm64 harnesses name the host's triple and expect vcc's own
                headers */
             job->hosted = 0;
 #if defined(__x86_64__) && defined(__linux__)
-            if (job->target_x64 && is_linux_gnu_triple(a))
+            if (job->target_x64 && is_linux_gnu_triple(triple))
                 job->hosted = 1;
 #endif
             if (m && m[6] >= '0' && m[6] <= '9')
@@ -1050,6 +1054,17 @@ VPRIV VNOINLINE int cmdline_parse(driver::Job *job, int argc, char **argv)
 /* an option with a value clang would reject; no input file.  0 to go on; 1: the job ends */
 VPRIV int cmdline_check(driver::Job *job)
 {
+    /* Until the MSVC code generator and CRT integration are ready, permit
+       only syntax analysis; never produce MinGW or Itanium objects. */
+    if (job->target_msvc && (!job->syntax_only || job->object_mode ||
+                             job->emit_assembly || job->pch_build)) {
+        dprintf(job->errfd,
+                "vcc: error: unsupported target '%s' (MSVC: only "
+                "syntax analysis is implemented)\n",
+                job->target_name);
+        job->status = 1;
+        return 1;
+    }
     if (job->bad_value_option) {
         const char *eq = strchr(job->bad_value_option, '=');
 
