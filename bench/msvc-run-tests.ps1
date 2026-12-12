@@ -38,6 +38,8 @@ if ($Compile) {
     $flags = '--target=x86_64-pc-windows-msvc -std=gnu++23 -w -O1 -x c++ -c ' + (($inc | ForEach-Object { "-isystem $_" }) -join ' ')
     $compiled = Start-Pool (Get-Content C:\run\sources.txt | ForEach-Object { $f = $_ -split ' '; @{ Name = $f[0]; File = 'C:\vccself\vpp-self.exe'; Arguments = "$flags $($f[2..($f.Length-1)] -join ' ') Z:/$($f[1]) -o C:\run\$($f[0]).obj" } })
     "TIME compile $($clock.Elapsed.TotalSeconds)"; $clock.Restart()
+    # a source that produced no object did not compile: say so (it is not a pass)
+    foreach ($l in Get-Content C:\run\sources.txt) { $nm = ($l -split ' ')[0]; if (-not (Test-Path "C:\run\$nm.obj")) { "COMPILE  $nm" } }
 }
 $objs = Get-ChildItem C:\run -Filter *.obj
 $linked = Start-Pool ($objs | ForEach-Object { @{ Name = $_.BaseName; File = (Get-Command link.exe).Source; Arguments = "/nologo /OUT:$($_.BaseName).exe /SUBSYSTEM:CONSOLE $($_.FullName) $libs" } })
