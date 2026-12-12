@@ -1,0 +1,66 @@
+# Windows x64 MSVC target and self-hosting
+
+**Goal:** Build vcc for Windows x64 with the Microsoft C++ ABI and Microsoft
+headers and libraries, run it on Windows, and use it to build itself and pass
+the applicable test suites. MSVC on the Windows VM is the reference for ABI
+and behavior; clang's MSVC target is a second oracle. The product must not
+require clang or LLVM at runtime.
+
+This extends rather than replaces the MinGW target in PLAN-win64.md. The MSVC
+triple is currently rejected explicitly. Do not remove that refusal until the
+target's data model, predefined macros, and ABI selection are wired up: silently
+producing MinGW or Itanium objects would be incorrect.
+
+## Stages
+
+- **M0 — reference and baseline (started):** Establish repeatable native MSVC
+  object and execution tests, record tool versions, and compare clang's target.
+  `bench/cxx-mangle-ms.py` checks the first symbol fixtures against both the
+  `microsoft-symbols` developer dump and a clang-compatible compiler. The
+  expected symbols were checked against cl 19.52.37025 in the Windows VM and
+  clang 23 on Linux. `SPEC-msvc-mangling.md` records the implemented rules,
+  sources and fixture coverage; source comments cite its rule labels.
+  `bench/cxx-mangle-msvc.ps1` runs the same fixture
+  expectations against cl and dumpbin in an x64 MSVC developer shell, using
+  a private temporary directory for the objects. The VM's existing virtiofs
+  share is configured independently of this checkout.
+- **M1 — target (started):** Both `--target=TRIPLE` and `-target TRIPLE`
+  now select the same target; both reject the unsupported MSVC triple.
+  Distinguish MSVC from MinGW through the driver, predefined
+  macros, include paths, data model, object output, and diagnostics. Verify C
+  objects and interoperability before enabling the triple. The native VM test
+  `bench/vcc-msvc-interop.py` links C objects compiled for MinGW with MSVC
+  objects in both directions and runs them under the MSVC CRT. Integer and
+  floating-point arguments, stack and variadic arguments, callbacks, small and
+  16-byte aggregate returns passed at -O0 through -O3 on MSVC 19.52. The test supplies
+  `main` from MSVC: vcc's MinGW `main` references `__main`, which the MSVC CRT
+  does not supply. This does not establish Microsoft target or C++ ABI support.
+- **M2 — C++ ABI:** Microsoft mangling, class layout, member pointers, virtual
+  dispatch, initialization and destruction, exceptions and RTTI. Check each
+  independently against MSVC; reject unsupported cases instead of emitting
+  Itanium names or layouts. Started: a separate mangler and developer dump
+  cover namespace-scope functions and variables with fundamental types,
+  nested pointers and references to fundamental types in parameters and
+  returns, function pointers and references (including nested and noexcept
+  types), pointer variables, variadic functions, defined namespace-scope
+  class, struct and union types, ordinary member functions and static data
+  members, and name and parameter back-references. Member encodings cover
+  access, static and virtual functions, cv-qualifiers and ref-qualifiers.
+  Named constructors, ordinary destructors, enum and nested class names, and
+  common overloaded operator
+  names are covered; deleting destructor variants and the Microsoft object
+  model are not implemented. Other
+  productions are refused. This is not yet wired
+  to object generation or target selection.
+- **M3 — libraries and tools:** Microsoft headers and extensions, runtime and
+  Windows linker/driver integration. Exercise separately compiled C and C++
+  objects across vcc and MSVC, including libraries and executable startup.
+- **M4 — hosted build (started):** The host port landed in PR #1303;
+  `doc/PLAN-msvc-host.md` records its separate H0–H6 status and test results.
+  MSVC builds vpp, virtest, vlink and vasm. The remaining tools and complete
+  Windows-hosted suites are not yet finished.
+- **M5 — self-host:** Build vcc on Windows using vcc, run the applicable suites
+  on the resulting tools, and record reproducible commands and failures.
+
+These stages overlap where useful. Status is not a claim that any later stage
+works; establish and maintain test gates as support grows.
