@@ -81,6 +81,30 @@ void SemanticAnalysis::befriend_template(EntityIndex c, EntityIndex t)
     friends.append(f);
 }
 
+AnalysisResult SemanticAnalysis::closure_member_friend(SyntaxRef n,
+                                                       EntityIndex c,
+                                                       EntityIndex closure)
+{
+    for (TokenIndex t = n.first_token(); t + 2 < n.end_token(); t = t + 1)
+        if (tokens[t].kind == TokenKind::Keyword &&
+            syntax_parser.keyword_of(tokens[t]) == StandardKeyword::Operator &&
+            is_operator(tokens[t + 1],
+                        PreprocessingOpOrPunc::LeftParenthesis) &&
+            is_operator(tokens[t + 2],
+                        PreprocessingOpOrPunc::RightParenthesis)) {
+            EntityIndex op = entity_table[closure].details().call_operator;
+            if (op) {
+                befriend(c, op);
+                befriend_template(c, op);
+            }
+            break;
+        }
+    return ill_formed(n,
+                      "a member of a closure type is no friend declaration's "
+                      "target",
+                      "expr.prim.lambda.closure");
+}
+
 /* whether the friend declaration f names e */
 bool SemanticAnalysis::friend_names(const FriendRecord &f, EntityIndex e) const
 {
@@ -1337,6 +1361,13 @@ AnalysisResult SemanticAnalysis::friend_member_function(
 {
     EntityIndex k = m.qualifier;
     uint32_t name = tokens.identifier(m.id);
+    /* [expr.prim.lambda.closure]/2 ([impl.clang] "a member of a lambda
+       should not be the target of a friend declaration"): a closure type's
+       members are unspecified beyond what the standard names, and none
+       is a friend's target */
+    if (k && entity_table[k].kind == Entity::Kind::ClassType &&
+        entity_table[k].details().lambda)
+        return closure_member_friend(n, c, k);
     if ((m.operator_function && m.allocation != AllocationFunction::None) ||
         m.literal_operator || m.conversion_function || m.aligned ||
         m.gnu_flags || c_language ||

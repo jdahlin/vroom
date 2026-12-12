@@ -4476,6 +4476,11 @@ class SemanticAnalysis
     void befriend(EntityIndex c, EntityIndex e);
     void befriend_by_name(EntityIndex c, EntityIndex scope, uint32_t name);
     void befriend_template(EntityIndex c, EntityIndex t);
+    /* [impl.clang] a friend declaration naming a closure type's member is
+       an error, and its friendship granted all the same: of the call
+       operator, when the declaration names it */
+    AnalysisResult closure_member_friend(SyntaxRef n, EntityIndex c,
+                                         EntityIndex closure);
     /* [class.local]: the block scope around class c, 0 if it is not a
        local class or nested in one */
     EntityIndex local_scope_of(EntityIndex c) const;
