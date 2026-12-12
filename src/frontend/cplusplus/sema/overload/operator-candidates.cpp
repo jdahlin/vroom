@@ -1919,6 +1919,31 @@ SemanticAnalysis::overloaded_operator(SyntaxRef n, TokenIndex at,
                 }
                 if (!same_type_candidate)
                     return AnalysisResult::WellFormed;
+                /* [over.ics.rank]/3.2.6: a non-template operator=(C&) binds
+                   a non-const lvalue C by a less cv-qualified reference
+                   than the implicit operator=(const C&): it beats the
+                   implicit one, which is then no best viable function */
+                bool beaten = false;
+                if (operands[1].category == ValueCategory::Lvalue &&
+                    operands[1].type.cv() == cv_none)
+                    for (const OverloadCandidate &k : others) {
+                        if (k.template_index || !k.function)
+                            continue;
+                        const struct Type &kt =
+                            type_table[entity_table[k.function]
+                                           .type.unqualified()];
+                        if (kt.kind != Type::Kind::Function ||
+                            kt.parameter_count != 1 || kt.variadic)
+                            continue;
+                        QualifiedType p = type_table.parameters(
+                            entity_table[k.function].type.unqualified())[0];
+                        const struct Type &ref = type_table[p.unqualified()];
+                        if (ref.kind == Type::Kind::LvalueReference &&
+                            ref.operand.unqualified() ==
+                                operands[0].type.unqualified() &&
+                            ref.operand.cv() == cv_none)
+                            beaten = true;
+                    }
                 OwnedArray<ExpressionMeaning> trial;
                 for (const ExpressionMeaning &e : operands)
                     trial.append(e);
@@ -1937,6 +1962,8 @@ SemanticAnalysis::overloaded_operator(SyntaxRef n, TokenIndex at,
                 unsupported.resize(unsupported_before);
                 if (t == AnalysisResult::WellFormed && none)
                     return AnalysisResult::WellFormed;
+                if (beaten)
+                    implicit_viable = false;
             }
             bool derived_right_wins = true;
             if (implicit_viable && operands.size() == 2 &&
