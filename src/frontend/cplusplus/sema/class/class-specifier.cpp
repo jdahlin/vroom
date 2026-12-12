@@ -2072,7 +2072,7 @@ SemanticAnalysis::elaborated_type_specifier_resolve(ElaboratedTypeSpecifier n,
                a nested class Y may be declared in class X and later defined
                in the definition of class X or be later defined in a
                namespace scope enclosing the definition of class X." */
-            c = declare_class(defining_class, name, is_union);
+            c = declare_class(defining_class, name, is_union, n.first_token());
             bind_declared(id, c);
             entity_table[c].access = declaration_access;
             entity_table[c].linkage_of_name =
@@ -2136,7 +2136,7 @@ SemanticAnalysis::elaborated_type_specifier_resolve(ElaboratedTypeSpecifier n,
                 "a class declaration of a name bound to a non-class, "
                 "non-variable, non-function entity");
         } else {
-            c = declare_class(target, name, is_union);
+            c = declare_class(target, name, is_union, n.first_token());
             bind_declared(id, c);
             type = entity_table[c].type.unqualified();
             return declared(c);
@@ -2201,7 +2201,7 @@ SemanticAnalysis::elaborated_type_specifier_resolve(ElaboratedTypeSpecifier n,
                     n, "basic.lookup.elab",
                     "an undeclared elaborated class name bound by using or by "
                     "a declaration that was not analysed");
-            c = declare_class(target, name, is_union);
+            c = declare_class(target, name, is_union, n.first_token());
             bind_declared(id, c);
             type = entity_table[c].type.unqualified();
             return declared(c);
@@ -2251,7 +2251,7 @@ SemanticAnalysis::elaborated_type_specifier_resolve(ElaboratedTypeSpecifier n,
  * declared in the scope hides it.
  */
 EntityIndex SemanticAnalysis::declare_class(EntityIndex scope, uint32_t name,
-                                            bool is_union)
+                                            bool is_union, TokenIndex class_key)
 {
     EntityIndex c = entity_table.make(Entity::Kind::ClassType, name, scope);
     /* [basic.link]/4: a named class of namespace scope has its namespace's
@@ -2264,6 +2264,9 @@ EntityIndex SemanticAnalysis::declare_class(EntityIndex scope, uint32_t name,
         entity_table[c].linkage_of_name = entity_table[scope].linkage_of_name;
     }
     entity_table[c].union_ = is_union;
+    /* [abi:microsoft] a class only declared is named by its class-key */
+    if (class_key)
+        entity_table.set(entity_table[c], &EntityDetails::class_key, class_key);
     entity_table[c].type = QualifiedType::make(
         type_table.of_entity(Type::Kind::ClassType, c), cv_none);
     entity_table.add_declaration(c, current_declaration);

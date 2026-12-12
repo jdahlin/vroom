@@ -464,8 +464,12 @@ static void x64w_prologue(CodegenContext *e, common::Tbuf *b, uint32_t s,
         else
             common::vtext_format_append(b, "\tmovl\t$%lld, %%eax\n",
                                         static_cast<long long>(frame));
-        common::vtext_string_append(
-            b, "\tcallq\t___chkstk_ms\n\tsubq\t%rax, %rsp\n");
+        /* MinGW's libgcc has ___chkstk_ms, MSVC's runtime __chkstk: one convention */
+        const char *chkstk = "___chkstk_ms";
+        if (e->unit->options->microsoft_abi)
+            chkstk = "__chkstk";
+        common::vtext_format_append(b, "\tcallq\t%s\n\tsubq\t%%rax, %%rsp\n",
+                                    chkstk);
     } else if (frame > INT32_MAX) {
         common::vtext_format_append(
             b, "\tmovabsq\t$%lld, %%r11\n\tsubq\t%%r11, %%rsp\n",
@@ -1556,7 +1560,10 @@ VPRIV void x64_function_print(CodegenContext *e, common::Tbuf *b, uint32_t s)
             common::vtext_string_append(b, "\t# compiler barrier");
             break;
         case X64OpProbe:
-            common::vtext_string_append(b, "\tcallq\t___chkstk_ms");
+            if (e->unit->options->microsoft_abi)
+                common::vtext_string_append(b, "\tcallq\t__chkstk");
+            else
+                common::vtext_string_append(b, "\tcallq\t___chkstk_ms");
             break;
         case X64OpFrameaddr:
             common::vtext_format_append(b, "\tleaq\t%lld(%%rbp), ",

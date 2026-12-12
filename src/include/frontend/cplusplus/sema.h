@@ -4691,7 +4691,8 @@ class SemanticAnalysis
     /* [basic.scope.pdecl]/7: the class an elaborated-type-specifier
        declares in scope, hidden by a non-type of the name if there is
        one */
-    EntityIndex declare_class(EntityIndex scope, uint32_t name, bool is_union);
+    EntityIndex declare_class(EntityIndex scope, uint32_t name, bool is_union,
+                              TokenIndex class_key = TokenIndex());
     /* [dcl.meaning]/1: the declarator-id analysed now is a qualified-id
        that nominates a namespace: the scope whose member declare()
        declares again */

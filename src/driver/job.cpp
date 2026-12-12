@@ -127,6 +127,7 @@ static void source_assemble(driver::Job *job, const driver::Environment *env)
         selected_4 = obj::ObjElf;
     }
     obj::set_format(driver::object, selected_4);
+    obj::set_coff_msvc(driver::object, job->target_msvc);
     auto tn = static_cast<size_t>(got);
 
     if (job->darwin) {
@@ -738,6 +739,7 @@ static void job_preprocess(driver::Job *job, pp::Context *p,
             selected_2 = obj::ObjElf;
         }
         obj::set_format(driver::object, selected_2);
+        obj::set_coff_msvc(driver::object, job->target_msvc);
         char *dt = nullptr;
         size_t dn = o.length;
 

@@ -35,7 +35,11 @@ inline void *thread_pointer()
 /* the calling function's frame address */
 __forceinline void *frame_address()
 {
+#if defined(_MSC_VER) && !defined(__clang__)
     return _AddressOfReturnAddress();
+#else
+    return __builtin_frame_address(0);
+#endif
 }
 
 /* p will be read soon */
@@ -55,5 +59,10 @@ caller_function(const char *name = __builtin_FUNCTION())
 } // namespace port
 
 /* COUNT objects of type T on the calling function's stack */
+#if defined(_MSC_VER) && !defined(__clang__)
 #define VALLOCA(T, count) static_cast<T *>(_alloca(sizeof(T) * (count)))
+#else
+#define VALLOCA(T, count)                                                      \
+    static_cast<T *>(__builtin_alloca(sizeof(T) * (count)))
+#endif
 #endif

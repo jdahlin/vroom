@@ -207,6 +207,8 @@ struct ElfObj {
         machine; /* EM_AARCH64 (183, the default) or EM_X86_64 (62): elf_set_machine */
     uint8_t
         format; /* OBJ_ELF (the default) or OBJ_COFF: obj_set_format, kept across elf_reset */
+    uint8_t
+        coff_msvc; /* COFF for x86_64-pc-windows-msvc: set_coff_msvc, kept across elf_reset */
     struct CoffState *
         coff; /* COFF: .file names, SEH frames (platform/win), in the arena; 0 after elf_reset */
 };
@@ -225,6 +227,12 @@ enum { ObjElf = 0, ObjCoff = 1 };
 static inline void set_format(obj::ElfObj *o, int f)
 {
     o->format = static_cast<uint8_t>(f);
+} /* kept across elf_reset */
+/* COFF objects for link.exe: a COMDAT function's unwind sections are associative with it (MC for MSVC),
+ * where MinGW's are COMDATs of their own that lld pairs by name */
+static inline void set_coff_msvc(obj::ElfObj *o, int msvc)
+{
+    o->coff_msvc = static_cast<uint8_t>(msvc);
 } /* kept across elf_reset */
 } // namespace obj
 #include "common/fail.h" /* vjob_fail: input-driven overflow (an arena or region full) ends the job */

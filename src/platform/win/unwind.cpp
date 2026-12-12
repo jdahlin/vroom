@@ -269,6 +269,9 @@ static uint32_t coff_seh_table_section(obj::ElfObj *o, uint32_t text, int pdata)
         n[6] = '$';
         if (k)
             memcpy(n + 7, dollar + 1, k);
+        if (o->coff_msvc && t->group)
+            return obj::coff_section(o, n, 7 + k, flags | obj::CoffScnLnkComdat,
+                                     t->group, obj::CoffSelectAssociative);
         return obj::coff_section(o, n, 7 + k, flags | obj::CoffScnLnkComdat, 0,
                                  obj::CoffSelectAny);
     }

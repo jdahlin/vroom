@@ -469,6 +469,7 @@ static void codegen_object_target_set(cc::Context *c, obj::ElfObj *obj)
     obj::elf_set_machine(obj,
                          CODEGEN_IS_X64(c) ? obj::EmX8664 : obj::EmAarch64);
     obj::set_format(obj, CODEGEN_IS_WIN64(c) ? obj::ObjCoff : obj::ObjElf);
+    obj::set_coff_msvc(obj, c->o->microsoft_abi);
 }
 
 /* the object backend: header text, chunks (items), tail text */

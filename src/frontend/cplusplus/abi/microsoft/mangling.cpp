@@ -161,7 +161,7 @@ struct MicrosoftNames {
     }
 };
 
-/* [msvc.named] A defined named class within named namespace or class scopes. Incomplete
+/* [msvc.named] A named class within named namespace or class scopes (a declared-only class too: the key is its declaration's). Incomplete
    classes, local classes, and specializations require additional rules. */
 static bool microsoft_class(const SemanticAnalysis &analysis,
                             TokenStream &tokens, EntityIndex e,
@@ -169,7 +169,7 @@ static bool microsoft_class(const SemanticAnalysis &analysis,
 {
     const Entity &x = analysis.entity_table[e];
     if (x.kind != Entity::Kind::ClassType || !x.name || x.instantiation ||
-        x.template_record || !x.defined)
+        x.template_record)
         return false;
     for (EntityIndex scope = x.enclosing; scope;
          scope = analysis.entity_table[scope].enclosing) {
