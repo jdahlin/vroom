@@ -430,6 +430,9 @@ bool SemanticAnalysis::standard_attribute_token(TokenIndex t, TokenIndex first,
  */
 AnalysisResult SemanticAnalysis::simple_declaration(SyntaxRef n)
 {
+    /* (a pass_object_size parameter of a member function, which no member
+       path consumes, is no mark of this declaration) */
+    pass_object_size_seen = false;
     uint32_t k = 0;
     for (SyntaxElement part : n.elements()) {
         if (part.is_token())
@@ -767,6 +770,20 @@ SemanticAnalysis::declarator_function_name(SyntaxRef declaration)
     if (!id)
         return named;
     TokenIndex at = {};
+    if (id.is(SyntaxKind::QualifiedId)) {
+        /* [class.access]/6: void A::f(B::t x) {}, A::f a friend of B: the
+           member function's name, in its class */
+        auto nested = id.qualified_id().nested_name_specifier();
+        TokenIndex last = id.end_token() - 1;
+        EntityIndex owner = {};
+        if (nested)
+            owner = qualifier_class(nested);
+        if (!owner || tokens[last].kind != TokenKind::Identifier)
+            return named;
+        named.scope = owner;
+        named.name = tokens.identifier(last);
+        return named;
+    }
     if (id.is_identifier()) {
         at = id.token();
     } else if (id.is(SyntaxKind::OperatorFunctionId) &&
@@ -2086,6 +2103,11 @@ AnalysisResult SemanticAnalysis::declare_with_initializer(
                               "ext.gnu");
         entity_table.set(x, &EntityDetails::gnu_priority, gnu_priority);
     }
+    if (r == AnalysisResult::WellFormed && pass_object_size_seen &&
+        declared_entity &&
+        entity_table[declared_entity].kind == Entity::Kind::Function)
+        entity_table[declared_entity].gnu_flags |= GnuFlag::PassObjectSize;
+    pass_object_size_seen = false;
     if (r == AnalysisResult::WellFormed && !s.typedef_ &&
         (aligned || gnu_flags || object_alignment)) {
         Entity &x = entity_table[declared_entity];

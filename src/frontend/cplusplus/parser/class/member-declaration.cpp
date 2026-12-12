@@ -99,7 +99,12 @@ bool Parser::spelled(const char *word)
  */
 bool Parser::at_virt_specifier(unsigned ahead)
 {
-    return at_word("override", ahead) || at_word("final", ahead);
+    if (at_word("override", ahead) || at_word("final", ahead))
+        return true;
+    /* [impl.clang] Microsoft's sealed, final's spelling there */
+    const ImplementationDefinedBehavior &b = tokens.files.behavior;
+    return (b.microsoft_extensions || b.microsoft_compatibility) &&
+           at_word("sealed", ahead);
 }
 
 /*

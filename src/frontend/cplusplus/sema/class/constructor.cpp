@@ -1020,6 +1020,10 @@ bool SemanticAnalysis::function_specifiers_only(
 {
     constexpr_specified = false;
     bool virtual_seen = false, explicit_seen = false, inline_seen = false;
+    bool constexpr_seen = false, consteval_seen = false;
+    /* (explicit(...) with another explicit is an error, a repeated keyword
+       a warning) */
+    bool explicit_conditional = false;
     if (inline_specified)
         inline_specified.value() = false;
     if (explicit_specified)
@@ -1044,6 +1048,7 @@ bool SemanticAnalysis::function_specifiers_only(
             if (r != AnalysisResult::WellFormed || !constant)
                 return false;
             explicit_seen = true;
+            explicit_conditional = true;
             explicit_specified.value() = value;
             continue;
         }
@@ -1052,12 +1057,20 @@ bool SemanticAnalysis::function_specifiers_only(
         switch (c.keyword()) {
         case StandardKeyword::Constexpr:
         case StandardKeyword::Consteval:
-            if (constexpr_specified)
+            /* [impl.clang] a repeated function specifier is a warning
+               (-Wduplicate-decl-specifier), as for the others below;
+               [dcl.constexpr]/2: constexpr and consteval together are an
+               error, left to the caller's diagnostic */
+            if (c.keyword() == StandardKeyword::Constexpr)
+                constexpr_seen = true;
+            else
+                consteval_seen = true;
+            if (constexpr_seen && consteval_seen)
                 return false;
             constexpr_specified = true;
             break;
         case StandardKeyword::Virtual:
-            if (!virtual_specified || virtual_seen)
+            if (!virtual_specified)
                 return false;
             virtual_seen = true;
             virtual_specified.value() = true;
@@ -1065,14 +1078,14 @@ bool SemanticAnalysis::function_specifiers_only(
         case StandardKeyword::Explicit:
             /* [class.ctor]/1: "an explicit-specifier" (the keyword alone;
                explicit ( constant-expression ) is a node) */
-            if (!explicit_specified || explicit_seen)
+            if (!explicit_specified || explicit_conditional)
                 return false;
             explicit_seen = true;
             explicit_specified.value() = true;
             break;
         case StandardKeyword::Inline:
             /* [class.ctor]/1: inline, where the caller takes it */
-            if (!inline_specified || inline_seen)
+            if (!inline_specified)
                 return false;
             inline_seen = true;
             inline_specified.value() = true;
@@ -2067,6 +2080,30 @@ AnalysisResult SemanticAnalysis::construct(
         if ((copy && entity_table[k].explicit_) ||
             entity_table[k].constraint_unsatisfied)
             continue;
+        /* [over.match.funcs]/8: "A constructor inherited from class type C
+           that has a first parameter of type 'reference to cv1 P' ... is
+           excluded from the set of candidate functions when constructing an
+           object of type cv2 D if the argument list has exactly one
+           argument and C is reference-related to P and P is
+           reference-related to D." */
+        EntityIndex inherited = entity_table[k].details().inherited_constructor;
+        if (inherited && arguments.size() == 1 &&
+            type_table[entity_table[k].type.unqualified()].parameter_count) {
+            const struct Type &p = type_table
+                [type_table.parameters(entity_table[k].type.unqualified())[0]
+                     .unqualified()];
+            if (p.kind == Type::Kind::LvalueReference ||
+                p.kind == Type::Kind::RvalueReference) {
+                const struct Type &o = type_table[p.operand.unqualified()];
+                EntityIndex from = entity_table[inherited].enclosing;
+                bool ambiguous = false;
+                if (o.kind == Type::Kind::ClassType &&
+                    (o.entity == from ||
+                     base_step(o.entity, from, ambiguous)) &&
+                    (o.entity == c || base_step(c, o.entity, ambiguous)))
+                    continue;
+            }
+        }
         OverloadCandidate one;
         one.function = k;
         one.type = entity_table[k].type;
@@ -4976,7 +5013,17 @@ AnalysisResult SemanticAnalysis::implicit_copy(EntityIndex c, SyntaxRef n,
     OwnedArray<EntityIndex> order;
     construction_order(c, order);
     OwnedArray<SemanticIndex> statements;
+    /* (read once: a virtual base's construct may add a dynamic class and
+       move the table) */
+    bool abstract_class = false;
+    if (Optional<const DynamicClass &> dynamic = dynamic_of(c))
+        abstract_class = dynamic->abstract;
     for (EntityIndex e : order) {
+        /* [special]/7 (cwg1658): "For an abstract class, the virtual base
+           classes are not copied or moved": the abstract class is never a
+           most derived class */
+        if (entity_table[e].virtual_base && abstract_class)
+            continue;
         ExpressionMeaning from;
         from.category = ValueCategory::Lvalue;
         from.type = type_table[entity_table[source].type.unqualified()].operand;

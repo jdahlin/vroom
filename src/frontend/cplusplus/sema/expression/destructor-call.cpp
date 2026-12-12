@@ -159,9 +159,13 @@ AnalysisResult SemanticAnalysis::destructor_call(SyntaxRef n,
     SyntaxElement access = first_element(n.elements());
     bool arrow =
         first_element(access.elements(1)).is(PreprocessingOpOrPunc::Arrow);
+    /* (p->template ~T(): the keyword, diagnosed by the caller, comes first) */
+    uint32_t name_at = 2;
+    if (PostfixOperationMemberAccess(access).template_keyword())
+        name_at = 3;
     bool qualified =
-        first_element(access.elements(2)).is(SyntaxKind::QualifiedId);
-    SyntaxElement name = destructor_id(first_element(access.elements(2)));
+        first_element(access.elements(name_at)).is(SyntaxKind::QualifiedId);
+    SyntaxElement name = destructor_id(first_element(access.elements(name_at)));
     TokenIndex at = n.first_token();
     VTRY(r, member_object(access, arrow, true, m));
     const struct Type object = type_table[m.type.unqualified()];
@@ -205,7 +209,7 @@ AnalysisResult SemanticAnalysis::destructor_call(SyntaxRef n,
     TypeIndex named = 0;
     if (qualified) {
         NestedNameSpecifier specifier =
-            first_element(first_element(access.elements(2)).elements());
+            first_element(first_element(access.elements(name_at)).elements());
         uint32_t parts = 0;
         SyntaxElement first;
         for (auto part : specifier.parts()) {

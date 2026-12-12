@@ -257,6 +257,64 @@ void SemanticAnalysis::dependent_function_parameters(
 }
 
 /*
+ * [basic.stc.dynamic.allocation]/1: "The first parameter shall have type
+ * std::size_t", and [impl.clang] a first parameter that is a type
+ * template-parameter ("'operator new' cannot take a dependent type as its
+ * 1st parameter; use size_t") is the template's error, whatever its argument:
+ * member m's operator new or new[] declared as operator new ( T [name] , ...
+ */
+void SemanticAnalysis::dependent_allocation_size(
+    SyntaxRef m, const OwnedArray<uint32_t> &type_parameters)
+{
+    auto is_type_parameter = [&](TokenIndex t) {
+        bool found = false;
+        if (tokens[t].kind == TokenKind::Identifier)
+            for (uint32_t n : type_parameters)
+                found |= n == tokens.identifier(t);
+        return found;
+    };
+    auto at_op = [&](TokenIndex t, PreprocessingOpOrPunc op) {
+        return SyntaxElement::from_token(t).is(op);
+    };
+    /* (the declaration alone: a function body's call of operator new is
+       none) */
+    TokenIndex end = m.end_token();
+    for (TokenIndex t = m.first_token(); t < end; t++)
+        if (at_op(t, PreprocessingOpOrPunc::LeftBrace)) {
+            end = t;
+            break;
+        }
+    for (TokenIndex t = m.first_token(); t + 3 < end; t++) {
+        if (!is_keyword(SyntaxElement::from_token(t),
+                        StandardKeyword::Operator) ||
+            !is_keyword(SyntaxElement::from_token(t + 1), StandardKeyword::New))
+            continue;
+        TokenIndex j = t + 2;
+        if (at_op(j, PreprocessingOpOrPunc::LeftBracket) &&
+            at_op(j + 1, PreprocessingOpOrPunc::RightBracket))
+            j += 2;
+        if (!at_op(j, PreprocessingOpOrPunc::LeftParenthesis) || j + 2 >= end ||
+            !is_type_parameter(j + 1))
+            continue;
+        /* the type alone, then its name or the end of the parameter */
+        TokenIndex after = j + 2;
+        if (tokens[after].kind == TokenKind::Identifier)
+            after++;
+        if (after < end &&
+            (at_op(after, PreprocessingOpOrPunc::Comma) ||
+             at_op(after, PreprocessingOpOrPunc::RightParenthesis))) {
+            (void)recovered_error_at(
+                j + 1,
+                "the first parameter of an allocation function shall have "
+                "type std::size_t, not a dependent type",
+                "basic.stc.dynamic.allocation");
+            dependent_allocation_errors.append(j + 1);
+            return;
+        }
+    }
+}
+
+/*
  * Whether a declaration in body may declare name: an identifier of the
  * name where a declarator-id or another declaring name goes, or one in a
  * part the parser kept as tokens after a token a declaration's name may
@@ -676,6 +734,8 @@ void SemanticAnalysis::class_template_definition_checks(
         return;
     atomic_function_qualifiers(members);
     for (SyntaxElement m : members.elements()) {
+        if (m.is(SyntaxKind::MemberDeclaration, SyntaxKind::FunctionDefinition))
+            dependent_allocation_size(m, type_parameters);
         if (m.is(SyntaxKind::FunctionDefinition)) {
             SyntaxRef f = m;
             SyntaxRef declarator, body;

@@ -14626,6 +14626,8 @@ Value Emitter::call(const SemanticNode &n, Optional<const Address &> into)
         GnuFlag::AbiTag, GnuFlag::ExcludeFromExplicitInstantiation,
         GnuFlag::Nonnull, GnuFlag::NonnullAll, GnuFlag::DiagnoseIf,
         GnuFlag::Nodebug, GnuFlag::NoInstrument, GnuFlag::NoStackProtector,
+        /* (pass_object_size: the size is no argument of the call here) */
+        GnuFlag::PassObjectSize,
         /* (the callee keeps more registers than the
                             caller counts on) */
         GnuFlag::PreserveMost, GnuFlag::PreserveAll,

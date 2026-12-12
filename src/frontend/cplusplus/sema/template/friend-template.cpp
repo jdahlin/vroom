@@ -207,12 +207,14 @@ AnalysisResult SemanticAnalysis::qualified_friend_class_template(
         last_component(first_element(elaborated.elements(1)), earlier_id);
     if (last.is(SyntaxKind::SimpleTemplateId))
         return dependent_member_friend(c, n, elaborated, last);
-    if (earlier_id)
+    if (earlier_id) {
+        entity_table[c].access_unchecked = true;
         return recovered_error_at(
             first_element(elaborated.elements(1)).first_token(),
             "the nested-name-specifier of a friend member of a dependent type "
             "ends with a simple-template-id",
             "temp.friend");
+    }
     for (SyntaxElement x : first_element(elaborated.elements(1)).elements())
         if (!x.is_token() && !x.is_identifier())
             /* decltype(...):: */

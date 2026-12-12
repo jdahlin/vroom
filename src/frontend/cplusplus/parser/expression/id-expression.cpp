@@ -466,7 +466,10 @@ NodeIndex Parser::id_expression(bool member)
             return expected("an id-expression", "expr.prim.id");
         add_token();
         template_keyword = true;
-        if (!at_identifier() && !at(StandardKeyword::Operator))
+        /* [expr.prim.id.dtor]: p->template ~T() is parsed as the destructor
+           name; sema diagnoses the keyword ([impl.clang]) */
+        if (!at_identifier() && !at(StandardKeyword::Operator) &&
+            !(member && at(PreprocessingOpOrPunc::Tilde)))
             return expected("a template-id after template", "temp.names");
     }
     bool dependent_qualifier = qualifier && qualifier_dependent;
@@ -706,12 +709,15 @@ NodeIndex Parser::declarator_id(DeclaratorFacts &facts)
         return expected("an identifier", "expr.prim.id.unqual");
     }
     (void)unqualified;
+    /* [temp.names]/4: a name of the current instantiation (E<T>::e<U*> in
+       the declarator of E<T>'s member) is not "template" dependent: its
+       class is known */
     /* (whatever the names are when the nested-name-specifier is a
        template parameter's T::, which never nominates a class whose member
        a declarator may declare, [dcl.meaning]/1; A<T>:: may be the
        current instantiation) */
     if (at(PreprocessingOpOrPunc::Less) && dependent_qualifier &&
-        !template_keyword) {
+        !template_keyword && !facts.has_member_of) {
         if (tokens[first].kind == TokenKind::Identifier &&
             is_operator(tokens[first + 1], PreprocessingOpOrPunc::ColonColon) &&
             names.finds_template_parameter(tokens.identifier(first)))

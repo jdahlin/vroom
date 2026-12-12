@@ -54,12 +54,24 @@ AnalysisResult SemanticAnalysis::noexcept_specifier(NoexceptSpecifier n,
     bool constant = false, value = false;
     VTRY(r, bool_constant_expression(n, first_element(n.elements(2)), constant,
                                      value));
-    if (!constant)
+    if (!constant && !member)
         return ill_formed(n,
                           "in a noexcept-specifier, the constant-expression "
                           "shall be a contextually converted constant "
                           "expression of type bool",
                           "except.spec");
+    if (!constant) {
+        /* ([impl.clang] a member function is declared all the same, with
+           no exception specification: a class that holds a virtual one is
+           dynamic) */
+        non_throwing = false;
+        return recovered_error_at(n.first_token(),
+                                  "in a noexcept-specifier, the "
+                                  "constant-expression shall be a "
+                                  "contextually converted constant "
+                                  "expression of type bool",
+                                  "except.spec");
+    }
     non_throwing = value;
     return AnalysisResult::WellFormed;
 }
