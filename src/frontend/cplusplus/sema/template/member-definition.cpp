@@ -374,13 +374,47 @@ SemanticAnalysis::member_enum_head_match(SyntaxRef class_definition,
     return EnumHeadMatch::Unknown;
 }
 
+/* the first token of a qualified name in the decl-specifier-seq seq, with
+   no typename before it, whose nested-name-specifier names a template
+   parameter of names (T::type, Outer<T>::Inner): a dependent name that
+   [temp.res]/2 assumes is no type; 0 when there is none */
+TokenIndex SemanticAnalysis::dependent_name_without_typename(
+    SyntaxElement seq, const OwnedArray<uint32_t> &names) const
+{
+    if (!seq.is(SyntaxKind::DeclSpecifierSeq))
+        return {};
+    TokenIndex start = {};
+    bool dependent = false;
+    for (TokenIndex t = seq.first_token(); t < seq.end_token(); t++) {
+        const Token &x = tokens[t];
+        if (syntax_parser.keyword_of(x) == StandardKeyword::Typename)
+            return {};
+        if (x.kind == TokenKind::Identifier) {
+            if (!start)
+                start = t;
+            for (uint32_t name : names)
+                if (name == tokens.identifier(t))
+                    dependent = true;
+            continue;
+        }
+        if (x.kind == TokenKind::OperatorOrPunctuator &&
+            preprocessing_op_or_punc_primary(x.op_or_punc) ==
+                PreprocessingOpOrPunc::ColonColon) {
+            if (dependent)
+                return start;
+            break;
+        }
+    }
+    return {};
+}
+
 /* a function-definition of a member of a member class of a class template
    (X<T>::Y::f) that has a default argument ([dcl.fct.default]/6: "default
    arguments ... shall not be specified in the definition of a member
    function outside its class") or a qualified type in its decl-specifier-seq
    without typename ([temp.res]/5): neither is judged here */
 bool SemanticAnalysis::member_class_function_unjudged(
-    const SyntaxTail &parts) const
+    const SyntaxTail &parts, const OwnedArray<uint32_t> &names) const
 {
     size_t last = parts.size() - 1, declarator = last - 1;
     /* ([dcl.decl]/4: a trailing requires-clause behind the declarator) */
@@ -403,7 +437,9 @@ bool SemanticAnalysis::member_class_function_unjudged(
             if (syntax_parser.keyword_of(x) == StandardKeyword::Typename)
                 typename_seen = true;
         }
-        if (qualified && !typename_seen)
+        /* (one naming a template parameter: dependent_name_without_typename) */
+        if (qualified && !typename_seen &&
+            !dependent_name_without_typename(parts[0], names))
             return true;
     }
     bool in_params = false;
@@ -598,11 +634,32 @@ AnalysisResult SemanticAnalysis::member_definition_of_template(
         id = out_of_class_member(definition);
         if (!id) {
             id = out_of_class_member_class_function(definition);
-            if (id && member_class_function_unjudged(parts))
+            /* the template parameters' names of the template-heads */
+            OwnedArray<uint32_t> names;
+            OwnedArray<SyntaxRef> heads;
+            VTRY(rh,
+                 template_head_parameters(n, heads, true, true, true, true));
+            for (SyntaxRef x : heads) {
+                TemplateParameterParts form;
+                if (template_parameter_form(x, form) && form.named)
+                    names.append(tokens.identifier(form.id));
+            }
+            if (id && member_class_function_unjudged(parts, names))
                 return not_supported_because(
                     n, "dcl.fct.default",
                     "an unjudged out-of-class definition of a member class's "
                     "function");
+            /* [temp.res]/5 (C++20): the return type's qualified name is
+               a type without typename (Outer<T>::Inner*
+               Outer<T>::Inner::self(), CWG560); before C++20 clang's
+               extension */
+            if (id && !instantiation_depth &&
+                !tokens.files.behavior.has(LanguageFeature::ImplicitTypename))
+                if (TokenIndex missing =
+                        dependent_name_without_typename(parts[0], names))
+                    VTRY_SET(r,
+                             recoverable_extension_used(
+                                 DiagnosticId::SemaMissingTypename, missing));
         }
     }
     LookupResult x;

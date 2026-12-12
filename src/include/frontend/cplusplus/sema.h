@@ -9642,7 +9642,12 @@ class SemanticAnalysis
     EnumHeadMatch member_enum_head_match(SyntaxRef class_definition,
                                          TokenIndex name) const;
     SyntaxRef out_of_class_member_class_function(SyntaxRef definition) const;
-    bool member_class_function_unjudged(const SyntaxTail &parts) const;
+    TokenIndex
+    dependent_name_without_typename(SyntaxElement seq,
+                                    const OwnedArray<uint32_t> &names) const;
+    bool
+    member_class_function_unjudged(const SyntaxTail &parts,
+                                   const OwnedArray<uint32_t> &names) const;
     void record_renamed_parameters(const TemplateMemberDefinition &o,
                                    const InstantiationRecord &x);
     bool parameters_renamed(uint32_t mine, uint32_t theirs,
