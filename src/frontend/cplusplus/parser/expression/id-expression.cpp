@@ -651,8 +651,11 @@ NodeIndex Parser::declarator_id(DeclaratorFacts &facts)
         return expected("an identifier", "expr.prim.id.unqual");
     }
     (void)unqualified;
+    /* [temp.names]/4: a name of the current instantiation (E<T>::e<U*> in
+       the declarator of E<T>'s member) is not "template" dependent: its
+       class is known */
     if (at(PreprocessingOpOrPunc::Less) && dependent_qualifier &&
-        !template_keyword)
+        !template_keyword && !facts.has_member_of)
         return violates("template before a dependent template-name",
                         "temp.names", position - 1);
     if (at(PreprocessingOpOrPunc::Less)) {
