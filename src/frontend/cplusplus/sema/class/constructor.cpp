@@ -2674,6 +2674,24 @@ AnalysisResult SemanticAnalysis::ctor_initializer(
                         "a mem-initializer-id shall name a direct or virtual "
                         "base of the constructor's class",
                         "class.base.init");
+                /* [class.base.init]/2: a non-static data member of a
+                   base class is neither one of the constructor's class
+                   nor a base */
+                if (!e && !qualified_class && found_name &&
+                    !templated_class(c) &&
+                    entity_table[found_name].kind == Entity::Kind::Variable &&
+                    entity_table[found_name].nonstatic_member &&
+                    entity_table[found_name].enclosing != c &&
+                    is_class_entity(entity_table[found_name].enclosing) &&
+                    !entity_table[entity_table[found_name].enclosing]
+                         .details()
+                         .anonymous_object)
+                    return ill_formed_at_token(
+                        id,
+                        "a mem-initializer-id shall name a non-static data "
+                        "member of the constructor's class, not one of its "
+                        "base",
+                        "class.base.init");
                 if (!e && (qualified_class || found_name))
                     /* a name of an enclosing scope */
                     return not_supported_because(
