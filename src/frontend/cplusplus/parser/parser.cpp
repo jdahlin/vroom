@@ -298,15 +298,21 @@ NodeIndex Parser::violates_whatever_the_names(const char *rule,
  * non-dependent names of a template's body yet), not declared only by a friend declaration, not a
  * builtin the compiler declares at its first use, and not in clang's
  * Microsoft compatibility, which declares names of its own (size_t) and
- * looks up more [impl.clang].
+ * looks up more [impl.clang].  A type-name of a decl-specifier (type_name)
+ * is looked up where it is, in a template too: unqualified lookup does not
+ * examine a dependent base class ([temp.dep]/3), and a member declaration
+ * is no complete-class context ([class.mem]/6), so a member declared later
+ * is not found either ([basic.scope.class]/2 in C++98).
  */
-bool Parser::undeclared_for_certain(uint32_t name, bool in_template)
+bool Parser::undeclared_for_certain(uint32_t name, bool in_template,
+                                    bool type_name)
 {
     /* (the scan of the tree's unparsed declarations last: it costs a
        pass over the tree) */
-    if ((collecting_members && !deferring) || lookup_in_member_scope ||
-        names.within_class_template_member() ||
-        (!in_template && names.within_template()) ||
+    if ((!type_name && collecting_members && !deferring) ||
+        lookup_in_member_scope ||
+        (!type_name && names.within_class_template_member()) ||
+        (!type_name && !in_template && names.within_template()) ||
         names_compiler_builtin(name) ||
         tokens.files.behavior.microsoft_compatibility ||
         (tree.count(SyntaxKind::Unparsed) && !deferring &&

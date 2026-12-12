@@ -1470,8 +1470,10 @@ class Parser
     /* unqualified lookup of name finds nothing, and nothing the parser did
        not read could declare it: the name is undeclared, not a later
        step's (in_template: also in a template that is no class template's
-       member, where only the parser's diagnostic reports it) */
-    bool undeclared_for_certain(uint32_t name, bool in_template = false);
+       member, where only the parser's diagnostic reports it; type_name: a
+       type-name of a decl-specifier, in any template or class) */
+    bool undeclared_for_certain(uint32_t name, bool in_template = false,
+                                bool type_name = false);
     /* whether a declaration kept as tokens may declare the name: one of
        them spells it, or a using or namespace may bring names in; true
        when there are too many to look through */

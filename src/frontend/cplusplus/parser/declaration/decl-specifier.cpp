@@ -851,7 +851,8 @@ NodeIndex Parser::decl_specifier_seq(DeclSpecifierFacts &facts,
                        clang's "unknown type name" */
                     if ((length == 1 || at(PreprocessingOpOrPunc::Less, 1)) &&
                         at_identifier() &&
-                        undeclared_for_certain(tokens.identifier(position)))
+                        undeclared_for_certain(tokens.identifier(position),
+                                               false, true))
                         return violates_whatever_the_names(
                             "a type-name that lookup finds declared, not "
                             "an undeclared name",
