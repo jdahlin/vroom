@@ -2686,17 +2686,51 @@ SemanticAnalysis::explicitly_instantiate_class(SyntaxRef n, EntityIndex c,
     bool member_class = !entity_table[c].instantiation;
     if (member_class) {
         /* (a member class of a class template's specialization) */
-        if (!outer || entity_table[outer].kind != Entity::Kind::ClassType ||
-            !entity_table[outer].instantiation)
+        /* [temp.explicit]/3: "If the explicit instantiation is for a
+           class or member class, the elaborated-type-specifier in the
+           declaration shall include a simple-template-id; otherwise, the
+           declaration shall be a ... member of a class template
+           specialization": a class of a namespace, of a plain class or of
+           an explicit specialization is no templated class (clang:
+           "explicit instantiation of non-templated type") */
+        bool templated_outer =
+            outer && entity_table[outer].kind == Entity::Kind::ClassType &&
+            entity_table[outer].instantiation &&
+            !is_explicit_specialization(outer);
+        /* (each enclosing class plain or an explicit specialization) */
+        bool plain_outer = true;
+        for (EntityIndex k = outer;
+             k && entity_table[k].kind == Entity::Kind::ClassType;
+             k = entity_table[k].enclosing)
+            if (entity_table[k].instantiation && !is_explicit_specialization(k))
+                plain_outer = false;
+        if (outer && !is_namespace(outer) &&
+            entity_table[outer].kind != Entity::Kind::ClassType)
+            plain_outer = false;
+        if (!templated_outer && plain_outer)
+            return ill_formed(n,
+                              "an explicit instantiation of a class shall "
+                              "name a template's specialization or a member "
+                              "class of one",
+                              "temp.explicit");
+        if (!templated_outer)
             return not_supported_because(n, "temp.explicit",
                                          "a member class instantiation not "
                                          "within a class specialization");
-        /* [temp.explicit]/2: in a namespace enclosing the template's */
+        /* [temp.explicit]/2: in a namespace enclosing the template's
+           (C++11; [impl.clang] before it a warning) */
         EntityIndex home = outer;
         while (home && !is_namespace(home))
             home = entity_table[home].enclosing;
-        if (!is_namespace(current_scope) ||
-            !namespace_encloses(current_scope, home))
+        bool enclosing = is_namespace(current_scope) &&
+                         namespace_encloses(current_scope, home);
+        if (!enclosing && is_namespace(current_scope) &&
+            tokens.files.behavior.has(LanguageFeature::RvalueReferences))
+            return ill_formed(n,
+                              "an explicit instantiation shall appear in an "
+                              "enclosing namespace of its template",
+                              "temp.explicit");
+        if (!enclosing && !is_namespace(current_scope))
             return not_supported_because(n, "temp.explicit",
                                          "a member class instantiation outside "
                                          "the enclosing namespaces");
