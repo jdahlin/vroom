@@ -518,7 +518,7 @@ AnalysisResult SemanticAnalysis::friend_elaborated_class(EntityIndex c,
                               "dcl.type.elab");
         /* a name brought by a using-declaration or directive, an entity
            that is no class */
-        if (!outside || local || tokens.files.behavior.microsoft_extensions)
+        if (!outside || local || tokens.files.behavior.microsoft_compatibility)
             return not_supported_because(
                 n, "class.friend",
                 "a friend class name bound to something other than a class it "
@@ -526,10 +526,10 @@ AnalysisResult SemanticAnalysis::friend_elaborated_class(EntityIndex c,
     }
     /* [ext.microsoft] an unqualified friend class's name is looked up
        outside the innermost enclosing namespace */
-    if (tokens.files.behavior.microsoft_extensions)
+    if (tokens.files.behavior.microsoft_compatibility)
         return not_supported_because(n, "class.friend",
                                      "a friend class with no prior declaration "
-                                     "in scope under Microsoft extensions");
+                                     "in scope under Microsoft compatibility");
     /* no prior declaration in the scope: the class of that name the scope
        declares later ([namespace.memdef]/3, /11: lookup does not find it
        until then) */
@@ -963,7 +963,7 @@ AnalysisResult SemanticAnalysis::friend_function(EntityIndex c, SyntaxRef n,
         /* ([ext.microsoft] clang's MS compatibility makes the same first
            declaration of a name no enclosing scope declares) */
         bool microsoft_unjudged = false;
-        if (tokens.files.behavior.microsoft_extensions) {
+        if (tokens.files.behavior.microsoft_compatibility) {
             for (EntityIndex outer = entity_table[space].enclosing; outer;
                  outer = entity_table[outer].enclosing)
                 if (entity_table.find(outer, name))
@@ -975,7 +975,7 @@ AnalysisResult SemanticAnalysis::friend_function(EntityIndex c, SyntaxRef n,
             return not_supported_because(
                 n, "class.friend",
                 "a first declaration by friend with a type without linkage or "
-                "under Microsoft extensions");
+                "under Microsoft compatibility");
         /* /4: first declared here, it has the linkage of its namespace */
         befriended = entity_table.make(Entity::Kind::Function, name, space);
         Entity &made = entity_table[befriended];
