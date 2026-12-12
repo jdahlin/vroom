@@ -1632,8 +1632,13 @@ AnalysisResult SemanticAnalysis::declare_with_initializer(
        partition_alloc's [[noreturn]] void C::f()) */
     /* (nodebug on a member function's definition: no line rows of its
        own, which lowering reads from the definition) */
+    /* (nothrow on a member function's definition: its exception
+       specification, which member_redeclaration matches against the
+       member's; [ext:microsoft_declspec] dllimport, ignored on clang's
+       target) */
     if (is_function_type && m.qualifier)
-        qualified_others -= GnuFlag::Noreturn | GnuFlag::Nodebug;
+        qualified_others -= GnuFlag::Noreturn | GnuFlag::Nodebug |
+                            GnuFlag::Nothrow | GnuFlag::Dllimport;
     /* [dcl.align]/6: the defining declaration of a variable may have an
        alignment its other declarations have not (partition_alloc's static
        member); [ext:gnu_attributes] visibility on the definition of a
@@ -1701,6 +1706,28 @@ AnalysisResult SemanticAnalysis::declare_with_initializer(
                              GnuFlag::PreserveMost | GnuFlag::PreserveAll |
                              GnuFlag::Weak | GnuFlag::Nodebug |
                              GnuFlag::NoInstrument | GnuFlag::NoStackProtector);
+        /* [except.spec]/4 (C++98 /2): [ext:gnu_attributes] nothrow on
+           the definition makes its exception specification non-throwing,
+           which must be the member's (clang: "exception specification in
+           declaration does not match previous declaration") */
+        ExceptionSpecification::Allowance member_allows =
+            ExceptionSpecification::Allowance::None;
+        if (redeclared == AnalysisResult::WellFormed && last_declared)
+            member_allows = entity_table[last_declared].exceptions.allows;
+        if (gnu_flags.has(GnuFlag::Nothrow) &&
+            (member_allows == ExceptionSpecification::Allowance::All ||
+             member_allows == ExceptionSpecification::Allowance::Types ||
+             member_allows == ExceptionSpecification::Allowance::Implicit))
+            return ill_formed(declaration,
+                              "a redeclaration's exception specification "
+                              "shall be its first declaration's",
+                              "except.spec");
+        if (gnu_flags.has(GnuFlag::Nothrow) &&
+            member_allows == ExceptionSpecification::Allowance::Unknown)
+            return not_supported_because(
+                declaration, "except.spec",
+                "nothrow on the definition of a member whose exception "
+                "specification is not known");
         if (redeclared != AnalysisResult::WellFormed ||
             !added_member_defaults || !last_declared)
             return redeclared;

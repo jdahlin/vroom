@@ -156,9 +156,15 @@ AnalysisResult SemanticAnalysis::decl_specifier_seq(SyntaxRef seq, Specified &s,
         if (!defines_class && c.is(SyntaxKind::GnuAttributeSpecifier))
             continue;
         /* [ext:gnu_attributes] aligned after the class-specifier's closing
-           brace: GCC raises the class's alignment (clang's layout too);
-           [ext:microsoft_declspec] clang gives a __declspec there to the
-           declarators, not analysed */
+           brace: GCC raises the class's alignment (clang's layout too) */
+        /* [ext:microsoft_declspec] clang gives a __declspec after the
+           class-specifier's closing brace to the declarators, as one
+           before it (with none it is ignored) */
+        if (c.is(SyntaxKind::GnuAttributeSpecifier) &&
+            syntax_parser.extension_keyword_of(tokens[c.first_token()]) ==
+                ExtensionKeyword::Declspec &&
+            class_specifier_before(seq, i))
+            continue;
         if (c.is(SyntaxKind::GnuAttributeSpecifier) &&
             syntax_parser.extension_keyword_of(tokens[c.first_token()]) !=
                 ExtensionKeyword::Declspec &&
@@ -381,8 +387,10 @@ AnalysisResult SemanticAnalysis::decl_specifier_seq(SyntaxRef seq, Specified &s,
                 }
             } else if (c.is(SyntaxKind::GnuAttributeSpecifier)) {
                 /* (after a class-specifier: the class's alignment, taken
-                   above) */
-                if (class_specifier_before(seq, i))
+                   above; a __declspec there is the declarators') */
+                if (class_specifier_before(seq, i) &&
+                    syntax_parser.extension_keyword_of(
+                        tokens[c.first_token()]) != ExtensionKeyword::Declspec)
                     continue;
                 /* [ext:gnu_attributes] a decl-specifier: it applies to
                    the declaration */
