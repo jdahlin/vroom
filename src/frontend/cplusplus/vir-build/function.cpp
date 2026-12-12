@@ -14626,6 +14626,8 @@ Value Emitter::call(const SemanticNode &n, Optional<const Address &> into)
         GnuFlag::AbiTag, GnuFlag::ExcludeFromExplicitInstantiation,
         GnuFlag::Nonnull, GnuFlag::NonnullAll, GnuFlag::DiagnoseIf,
         GnuFlag::Nodebug, GnuFlag::NoInstrument, GnuFlag::NoStackProtector,
+        /* (pass_object_size: the size is no argument of the call here) */
+        GnuFlag::PassObjectSize,
         /* (the callee keeps more registers than the
                             caller counts on) */
         GnuFlag::PreserveMost, GnuFlag::PreserveAll,
@@ -14634,9 +14636,7 @@ Value Emitter::call(const SemanticNode &n, Optional<const Address &> into)
         /* (not inlined: the external definition's) */
         GnuFlag::InlineDefinition};
     /* (always_inline: inlined here, or defined elsewhere and called) */
-    /* (pass_object_size: the callee takes the size as it is inlined; one
-       called gets an argument more) */
-    GnuFlags inlinable = {GnuFlag::AlwaysInline, GnuFlag::PassObjectSize};
+    GnuFlags inlinable = {GnuFlag::AlwaysInline};
     auto changing = f.gnu_flags.raw() & ~harmless.raw();
     if (always)
         changing &= ~inlinable.raw();
