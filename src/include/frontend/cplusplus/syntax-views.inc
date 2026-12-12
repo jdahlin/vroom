@@ -44,6 +44,7 @@ struct CastNotation;
 struct ClangAtomicTypeSpecifier;
 struct ClangBitCastExpression;
 struct ClangBitIntTypeSpecifier;
+struct ClangBlockLiteral;
 struct ClangConvertvectorExpression;
 struct ClangPackIndexExpression;
 struct ClangPackIndexSpecifier;
@@ -387,6 +388,7 @@ template <> inline constexpr bool syntax_converts<AdditiveOperation, AdditiveExp
 template <> inline constexpr bool syntax_converts<AwaitExpression, AdditiveExpression> = true;
 template <> inline constexpr bool syntax_converts<CastNotation, AdditiveExpression> = true;
 template <> inline constexpr bool syntax_converts<ClangBitCastExpression, AdditiveExpression> = true;
+template <> inline constexpr bool syntax_converts<ClangBlockLiteral, AdditiveExpression> = true;
 template <> inline constexpr bool syntax_converts<ClangConvertvectorExpression, AdditiveExpression> = true;
 template <> inline constexpr bool syntax_converts<ClangPackIndexExpression, AdditiveExpression> = true;
 template <> inline constexpr bool syntax_converts<ClangSourceLocationExpression, AdditiveExpression> = true;
@@ -428,6 +430,7 @@ template <> inline constexpr bool syntax_converts<AndOperation, AndExpression> =
 template <> inline constexpr bool syntax_converts<AwaitExpression, AndExpression> = true;
 template <> inline constexpr bool syntax_converts<CastNotation, AndExpression> = true;
 template <> inline constexpr bool syntax_converts<ClangBitCastExpression, AndExpression> = true;
+template <> inline constexpr bool syntax_converts<ClangBlockLiteral, AndExpression> = true;
 template <> inline constexpr bool syntax_converts<ClangConvertvectorExpression, AndExpression> = true;
 template <> inline constexpr bool syntax_converts<ClangPackIndexExpression, AndExpression> = true;
 template <> inline constexpr bool syntax_converts<ClangSourceLocationExpression, AndExpression> = true;
@@ -479,6 +482,7 @@ template <> inline constexpr bool syntax_converts<Assignment, AssignmentExpressi
 template <> inline constexpr bool syntax_converts<AwaitExpression, AssignmentExpression> = true;
 template <> inline constexpr bool syntax_converts<CastNotation, AssignmentExpression> = true;
 template <> inline constexpr bool syntax_converts<ClangBitCastExpression, AssignmentExpression> = true;
+template <> inline constexpr bool syntax_converts<ClangBlockLiteral, AssignmentExpression> = true;
 template <> inline constexpr bool syntax_converts<ClangConvertvectorExpression, AssignmentExpression> = true;
 template <> inline constexpr bool syntax_converts<ClangPackIndexExpression, AssignmentExpression> = true;
 template <> inline constexpr bool syntax_converts<ClangSourceLocationExpression, AssignmentExpression> = true;
@@ -590,6 +594,7 @@ template <> inline constexpr bool syntax_converts<Capture, CaptureList> = true;
 template <> inline constexpr bool syntax_converts<AwaitExpression, CastExpression> = true;
 template <> inline constexpr bool syntax_converts<CastNotation, CastExpression> = true;
 template <> inline constexpr bool syntax_converts<ClangBitCastExpression, CastExpression> = true;
+template <> inline constexpr bool syntax_converts<ClangBlockLiteral, CastExpression> = true;
 template <> inline constexpr bool syntax_converts<ClangConvertvectorExpression, CastExpression> = true;
 template <> inline constexpr bool syntax_converts<ClangPackIndexExpression, CastExpression> = true;
 template <> inline constexpr bool syntax_converts<ClangSourceLocationExpression, CastExpression> = true;
@@ -627,6 +632,7 @@ template <> inline constexpr bool syntax_converts<Assignment, ClangTypeTraitArgu
 template <> inline constexpr bool syntax_converts<AwaitExpression, ClangTypeTraitArgument> = true;
 template <> inline constexpr bool syntax_converts<CastNotation, ClangTypeTraitArgument> = true;
 template <> inline constexpr bool syntax_converts<ClangBitCastExpression, ClangTypeTraitArgument> = true;
+template <> inline constexpr bool syntax_converts<ClangBlockLiteral, ClangTypeTraitArgument> = true;
 template <> inline constexpr bool syntax_converts<ClangConvertvectorExpression, ClangTypeTraitArgument> = true;
 template <> inline constexpr bool syntax_converts<ClangPackIndexExpression, ClangTypeTraitArgument> = true;
 template <> inline constexpr bool syntax_converts<ClangSourceLocationExpression, ClangTypeTraitArgument> = true;
@@ -696,6 +702,7 @@ template <> inline constexpr bool syntax_converts<Assignment, ClangTypeTraitArgu
 template <> inline constexpr bool syntax_converts<AwaitExpression, ClangTypeTraitArgumentList> = true;
 template <> inline constexpr bool syntax_converts<CastNotation, ClangTypeTraitArgumentList> = true;
 template <> inline constexpr bool syntax_converts<ClangBitCastExpression, ClangTypeTraitArgumentList> = true;
+template <> inline constexpr bool syntax_converts<ClangBlockLiteral, ClangTypeTraitArgumentList> = true;
 template <> inline constexpr bool syntax_converts<ClangConvertvectorExpression, ClangTypeTraitArgumentList> = true;
 template <> inline constexpr bool syntax_converts<ClangPackIndexExpression, ClangTypeTraitArgumentList> = true;
 template <> inline constexpr bool syntax_converts<ClangSourceLocationExpression, ClangTypeTraitArgumentList> = true;
@@ -768,6 +775,7 @@ template <> inline constexpr bool syntax_converts<AdditiveOperation, CompareExpr
 template <> inline constexpr bool syntax_converts<AwaitExpression, CompareExpression> = true;
 template <> inline constexpr bool syntax_converts<CastNotation, CompareExpression> = true;
 template <> inline constexpr bool syntax_converts<ClangBitCastExpression, CompareExpression> = true;
+template <> inline constexpr bool syntax_converts<ClangBlockLiteral, CompareExpression> = true;
 template <> inline constexpr bool syntax_converts<ClangConvertvectorExpression, CompareExpression> = true;
 template <> inline constexpr bool syntax_converts<ClangPackIndexExpression, CompareExpression> = true;
 template <> inline constexpr bool syntax_converts<ClangSourceLocationExpression, CompareExpression> = true;
@@ -814,6 +822,7 @@ template <> inline constexpr bool syntax_converts<Assignment, Condition> = true;
 template <> inline constexpr bool syntax_converts<AwaitExpression, Condition> = true;
 template <> inline constexpr bool syntax_converts<CastNotation, Condition> = true;
 template <> inline constexpr bool syntax_converts<ClangBitCastExpression, Condition> = true;
+template <> inline constexpr bool syntax_converts<ClangBlockLiteral, Condition> = true;
 template <> inline constexpr bool syntax_converts<ClangConvertvectorExpression, Condition> = true;
 template <> inline constexpr bool syntax_converts<ClangPackIndexExpression, Condition> = true;
 template <> inline constexpr bool syntax_converts<ClangSourceLocationExpression, Condition> = true;
@@ -883,6 +892,7 @@ template <> inline constexpr bool syntax_converts<AndOperation, ConditionalExpre
 template <> inline constexpr bool syntax_converts<AwaitExpression, ConditionalExpression> = true;
 template <> inline constexpr bool syntax_converts<CastNotation, ConditionalExpression> = true;
 template <> inline constexpr bool syntax_converts<ClangBitCastExpression, ConditionalExpression> = true;
+template <> inline constexpr bool syntax_converts<ClangBlockLiteral, ConditionalExpression> = true;
 template <> inline constexpr bool syntax_converts<ClangConvertvectorExpression, ConditionalExpression> = true;
 template <> inline constexpr bool syntax_converts<ClangPackIndexExpression, ConditionalExpression> = true;
 template <> inline constexpr bool syntax_converts<ClangSourceLocationExpression, ConditionalExpression> = true;
@@ -944,6 +954,7 @@ template <> inline constexpr bool syntax_converts<AndOperation, ConstantExpressi
 template <> inline constexpr bool syntax_converts<AwaitExpression, ConstantExpression> = true;
 template <> inline constexpr bool syntax_converts<CastNotation, ConstantExpression> = true;
 template <> inline constexpr bool syntax_converts<ClangBitCastExpression, ConstantExpression> = true;
+template <> inline constexpr bool syntax_converts<ClangBlockLiteral, ConstantExpression> = true;
 template <> inline constexpr bool syntax_converts<ClangConvertvectorExpression, ConstantExpression> = true;
 template <> inline constexpr bool syntax_converts<ClangPackIndexExpression, ConstantExpression> = true;
 template <> inline constexpr bool syntax_converts<ClangSourceLocationExpression, ConstantExpression> = true;
@@ -1005,6 +1016,7 @@ template <> inline constexpr bool syntax_converts<AndOperation, ConstraintExpres
 template <> inline constexpr bool syntax_converts<AwaitExpression, ConstraintExpression> = true;
 template <> inline constexpr bool syntax_converts<CastNotation, ConstraintExpression> = true;
 template <> inline constexpr bool syntax_converts<ClangBitCastExpression, ConstraintExpression> = true;
+template <> inline constexpr bool syntax_converts<ClangBlockLiteral, ConstraintExpression> = true;
 template <> inline constexpr bool syntax_converts<ClangConvertvectorExpression, ConstraintExpression> = true;
 template <> inline constexpr bool syntax_converts<ClangPackIndexExpression, ConstraintExpression> = true;
 template <> inline constexpr bool syntax_converts<ClangSourceLocationExpression, ConstraintExpression> = true;
@@ -1059,6 +1071,7 @@ template <> inline constexpr bool syntax_converts<TemplateId, ConstraintExpressi
 template <> inline constexpr bool syntax_converts<UnaryExpression, ConstraintExpression> = true;
 template <> inline constexpr bool syntax_converts<UnqualifiedId, ConstraintExpression> = true;
 template <> inline constexpr bool syntax_converts<ClangBitCastExpression, ConstraintLogicalAndExpression> = true;
+template <> inline constexpr bool syntax_converts<ClangBlockLiteral, ConstraintLogicalAndExpression> = true;
 template <> inline constexpr bool syntax_converts<ClangConvertvectorExpression, ConstraintLogicalAndExpression> = true;
 template <> inline constexpr bool syntax_converts<ClangPackIndexExpression, ConstraintLogicalAndExpression> = true;
 template <> inline constexpr bool syntax_converts<ClangSourceLocationExpression, ConstraintLogicalAndExpression> = true;
@@ -1082,6 +1095,7 @@ template <> inline constexpr bool syntax_converts<PrimaryExpression, ConstraintL
 template <> inline constexpr bool syntax_converts<TemplateId, ConstraintLogicalAndExpression> = true;
 template <> inline constexpr bool syntax_converts<UnqualifiedId, ConstraintLogicalAndExpression> = true;
 template <> inline constexpr bool syntax_converts<ClangBitCastExpression, ConstraintLogicalOrExpression> = true;
+template <> inline constexpr bool syntax_converts<ClangBlockLiteral, ConstraintLogicalOrExpression> = true;
 template <> inline constexpr bool syntax_converts<ClangConvertvectorExpression, ConstraintLogicalOrExpression> = true;
 template <> inline constexpr bool syntax_converts<ClangPackIndexExpression, ConstraintLogicalOrExpression> = true;
 template <> inline constexpr bool syntax_converts<ClangSourceLocationExpression, ConstraintLogicalOrExpression> = true;
@@ -1253,6 +1267,7 @@ template <> inline constexpr bool syntax_converts<AdditiveOperation, EqualityExp
 template <> inline constexpr bool syntax_converts<AwaitExpression, EqualityExpression> = true;
 template <> inline constexpr bool syntax_converts<CastNotation, EqualityExpression> = true;
 template <> inline constexpr bool syntax_converts<ClangBitCastExpression, EqualityExpression> = true;
+template <> inline constexpr bool syntax_converts<ClangBlockLiteral, EqualityExpression> = true;
 template <> inline constexpr bool syntax_converts<ClangConvertvectorExpression, EqualityExpression> = true;
 template <> inline constexpr bool syntax_converts<ClangPackIndexExpression, EqualityExpression> = true;
 template <> inline constexpr bool syntax_converts<ClangSourceLocationExpression, EqualityExpression> = true;
@@ -1302,6 +1317,7 @@ template <> inline constexpr bool syntax_converts<AndOperation, ExclusiveOrExpre
 template <> inline constexpr bool syntax_converts<AwaitExpression, ExclusiveOrExpression> = true;
 template <> inline constexpr bool syntax_converts<CastNotation, ExclusiveOrExpression> = true;
 template <> inline constexpr bool syntax_converts<ClangBitCastExpression, ExclusiveOrExpression> = true;
+template <> inline constexpr bool syntax_converts<ClangBlockLiteral, ExclusiveOrExpression> = true;
 template <> inline constexpr bool syntax_converts<ClangConvertvectorExpression, ExclusiveOrExpression> = true;
 template <> inline constexpr bool syntax_converts<ClangPackIndexExpression, ExclusiveOrExpression> = true;
 template <> inline constexpr bool syntax_converts<ClangSourceLocationExpression, ExclusiveOrExpression> = true;
@@ -1356,6 +1372,7 @@ template <> inline constexpr bool syntax_converts<AwaitExpression, ExprOrBracedI
 template <> inline constexpr bool syntax_converts<BracedInitList, ExprOrBracedInitList> = true;
 template <> inline constexpr bool syntax_converts<CastNotation, ExprOrBracedInitList> = true;
 template <> inline constexpr bool syntax_converts<ClangBitCastExpression, ExprOrBracedInitList> = true;
+template <> inline constexpr bool syntax_converts<ClangBlockLiteral, ExprOrBracedInitList> = true;
 template <> inline constexpr bool syntax_converts<ClangConvertvectorExpression, ExprOrBracedInitList> = true;
 template <> inline constexpr bool syntax_converts<ClangPackIndexExpression, ExprOrBracedInitList> = true;
 template <> inline constexpr bool syntax_converts<ClangSourceLocationExpression, ExprOrBracedInitList> = true;
@@ -1426,6 +1443,7 @@ template <> inline constexpr bool syntax_converts<Assignment, Expression> = true
 template <> inline constexpr bool syntax_converts<AwaitExpression, Expression> = true;
 template <> inline constexpr bool syntax_converts<CastNotation, Expression> = true;
 template <> inline constexpr bool syntax_converts<ClangBitCastExpression, Expression> = true;
+template <> inline constexpr bool syntax_converts<ClangBlockLiteral, Expression> = true;
 template <> inline constexpr bool syntax_converts<ClangConvertvectorExpression, Expression> = true;
 template <> inline constexpr bool syntax_converts<ClangPackIndexExpression, Expression> = true;
 template <> inline constexpr bool syntax_converts<ClangSourceLocationExpression, Expression> = true;
@@ -1495,6 +1513,7 @@ template <> inline constexpr bool syntax_converts<AwaitExpression, ExpressionLis
 template <> inline constexpr bool syntax_converts<BracedInitList, ExpressionList> = true;
 template <> inline constexpr bool syntax_converts<CastNotation, ExpressionList> = true;
 template <> inline constexpr bool syntax_converts<ClangBitCastExpression, ExpressionList> = true;
+template <> inline constexpr bool syntax_converts<ClangBlockLiteral, ExpressionList> = true;
 template <> inline constexpr bool syntax_converts<ClangConvertvectorExpression, ExpressionList> = true;
 template <> inline constexpr bool syntax_converts<ClangPackIndexExpression, ExpressionList> = true;
 template <> inline constexpr bool syntax_converts<ClangSourceLocationExpression, ExpressionList> = true;
@@ -1565,6 +1584,7 @@ template <> inline constexpr bool syntax_converts<AwaitExpression, ForRangeIniti
 template <> inline constexpr bool syntax_converts<BracedInitList, ForRangeInitializer> = true;
 template <> inline constexpr bool syntax_converts<CastNotation, ForRangeInitializer> = true;
 template <> inline constexpr bool syntax_converts<ClangBitCastExpression, ForRangeInitializer> = true;
+template <> inline constexpr bool syntax_converts<ClangBlockLiteral, ForRangeInitializer> = true;
 template <> inline constexpr bool syntax_converts<ClangConvertvectorExpression, ForRangeInitializer> = true;
 template <> inline constexpr bool syntax_converts<ClangPackIndexExpression, ForRangeInitializer> = true;
 template <> inline constexpr bool syntax_converts<ClangSourceLocationExpression, ForRangeInitializer> = true;
@@ -1638,6 +1658,7 @@ template <> inline constexpr bool syntax_converts<AwaitExpression, GnuAttributeA
 template <> inline constexpr bool syntax_converts<BracedInitList, GnuAttributeArguments> = true;
 template <> inline constexpr bool syntax_converts<CastNotation, GnuAttributeArguments> = true;
 template <> inline constexpr bool syntax_converts<ClangBitCastExpression, GnuAttributeArguments> = true;
+template <> inline constexpr bool syntax_converts<ClangBlockLiteral, GnuAttributeArguments> = true;
 template <> inline constexpr bool syntax_converts<ClangConvertvectorExpression, GnuAttributeArguments> = true;
 template <> inline constexpr bool syntax_converts<ClangPackIndexExpression, GnuAttributeArguments> = true;
 template <> inline constexpr bool syntax_converts<ClangSourceLocationExpression, GnuAttributeArguments> = true;
@@ -1712,6 +1733,7 @@ template <> inline constexpr bool syntax_converts<AwaitExpression, GnuInitialize
 template <> inline constexpr bool syntax_converts<BracedInitList, GnuInitializerList> = true;
 template <> inline constexpr bool syntax_converts<CastNotation, GnuInitializerList> = true;
 template <> inline constexpr bool syntax_converts<ClangBitCastExpression, GnuInitializerList> = true;
+template <> inline constexpr bool syntax_converts<ClangBlockLiteral, GnuInitializerList> = true;
 template <> inline constexpr bool syntax_converts<ClangConvertvectorExpression, GnuInitializerList> = true;
 template <> inline constexpr bool syntax_converts<ClangPackIndexExpression, GnuInitializerList> = true;
 template <> inline constexpr bool syntax_converts<ClangSourceLocationExpression, GnuInitializerList> = true;
@@ -1799,6 +1821,7 @@ template <> inline constexpr bool syntax_converts<AndOperation, InclusiveOrExpre
 template <> inline constexpr bool syntax_converts<AwaitExpression, InclusiveOrExpression> = true;
 template <> inline constexpr bool syntax_converts<CastNotation, InclusiveOrExpression> = true;
 template <> inline constexpr bool syntax_converts<ClangBitCastExpression, InclusiveOrExpression> = true;
+template <> inline constexpr bool syntax_converts<ClangBlockLiteral, InclusiveOrExpression> = true;
 template <> inline constexpr bool syntax_converts<ClangConvertvectorExpression, InclusiveOrExpression> = true;
 template <> inline constexpr bool syntax_converts<ClangPackIndexExpression, InclusiveOrExpression> = true;
 template <> inline constexpr bool syntax_converts<ClangSourceLocationExpression, InclusiveOrExpression> = true;
@@ -1901,6 +1924,7 @@ template <> inline constexpr bool syntax_converts<AwaitExpression, InitializerCl
 template <> inline constexpr bool syntax_converts<BracedInitList, InitializerClause> = true;
 template <> inline constexpr bool syntax_converts<CastNotation, InitializerClause> = true;
 template <> inline constexpr bool syntax_converts<ClangBitCastExpression, InitializerClause> = true;
+template <> inline constexpr bool syntax_converts<ClangBlockLiteral, InitializerClause> = true;
 template <> inline constexpr bool syntax_converts<ClangConvertvectorExpression, InitializerClause> = true;
 template <> inline constexpr bool syntax_converts<ClangPackIndexExpression, InitializerClause> = true;
 template <> inline constexpr bool syntax_converts<ClangSourceLocationExpression, InitializerClause> = true;
@@ -1969,6 +1993,7 @@ template <> inline constexpr bool syntax_converts<AwaitExpression, InitializerLi
 template <> inline constexpr bool syntax_converts<BracedInitList, InitializerList> = true;
 template <> inline constexpr bool syntax_converts<CastNotation, InitializerList> = true;
 template <> inline constexpr bool syntax_converts<ClangBitCastExpression, InitializerList> = true;
+template <> inline constexpr bool syntax_converts<ClangBlockLiteral, InitializerList> = true;
 template <> inline constexpr bool syntax_converts<ClangConvertvectorExpression, InitializerList> = true;
 template <> inline constexpr bool syntax_converts<ClangPackIndexExpression, InitializerList> = true;
 template <> inline constexpr bool syntax_converts<ClangSourceLocationExpression, InitializerList> = true;
@@ -2047,6 +2072,7 @@ template <> inline constexpr bool syntax_converts<AndOperation, LogicalAndExpres
 template <> inline constexpr bool syntax_converts<AwaitExpression, LogicalAndExpression> = true;
 template <> inline constexpr bool syntax_converts<CastNotation, LogicalAndExpression> = true;
 template <> inline constexpr bool syntax_converts<ClangBitCastExpression, LogicalAndExpression> = true;
+template <> inline constexpr bool syntax_converts<ClangBlockLiteral, LogicalAndExpression> = true;
 template <> inline constexpr bool syntax_converts<ClangConvertvectorExpression, LogicalAndExpression> = true;
 template <> inline constexpr bool syntax_converts<ClangPackIndexExpression, LogicalAndExpression> = true;
 template <> inline constexpr bool syntax_converts<ClangSourceLocationExpression, LogicalAndExpression> = true;
@@ -2103,6 +2129,7 @@ template <> inline constexpr bool syntax_converts<AndOperation, LogicalOrExpress
 template <> inline constexpr bool syntax_converts<AwaitExpression, LogicalOrExpression> = true;
 template <> inline constexpr bool syntax_converts<CastNotation, LogicalOrExpression> = true;
 template <> inline constexpr bool syntax_converts<ClangBitCastExpression, LogicalOrExpression> = true;
+template <> inline constexpr bool syntax_converts<ClangBlockLiteral, LogicalOrExpression> = true;
 template <> inline constexpr bool syntax_converts<ClangConvertvectorExpression, LogicalOrExpression> = true;
 template <> inline constexpr bool syntax_converts<ClangPackIndexExpression, LogicalOrExpression> = true;
 template <> inline constexpr bool syntax_converts<ClangSourceLocationExpression, LogicalOrExpression> = true;
@@ -2216,6 +2243,7 @@ template <> inline constexpr bool syntax_converts<UnqualifiedId, MemberDeclarato
 template <> inline constexpr bool syntax_converts<AwaitExpression, MultiplicativeExpression> = true;
 template <> inline constexpr bool syntax_converts<CastNotation, MultiplicativeExpression> = true;
 template <> inline constexpr bool syntax_converts<ClangBitCastExpression, MultiplicativeExpression> = true;
+template <> inline constexpr bool syntax_converts<ClangBlockLiteral, MultiplicativeExpression> = true;
 template <> inline constexpr bool syntax_converts<ClangConvertvectorExpression, MultiplicativeExpression> = true;
 template <> inline constexpr bool syntax_converts<ClangPackIndexExpression, MultiplicativeExpression> = true;
 template <> inline constexpr bool syntax_converts<ClangSourceLocationExpression, MultiplicativeExpression> = true;
@@ -2309,6 +2337,7 @@ template <> inline constexpr bool syntax_converts<ParameterDeclarations, Paramet
 template <> inline constexpr bool syntax_converts<AwaitExpression, PmExpression> = true;
 template <> inline constexpr bool syntax_converts<CastNotation, PmExpression> = true;
 template <> inline constexpr bool syntax_converts<ClangBitCastExpression, PmExpression> = true;
+template <> inline constexpr bool syntax_converts<ClangBlockLiteral, PmExpression> = true;
 template <> inline constexpr bool syntax_converts<ClangConvertvectorExpression, PmExpression> = true;
 template <> inline constexpr bool syntax_converts<ClangPackIndexExpression, PmExpression> = true;
 template <> inline constexpr bool syntax_converts<ClangSourceLocationExpression, PmExpression> = true;
@@ -2343,6 +2372,7 @@ template <> inline constexpr bool syntax_converts<TemplateId, PmExpression> = tr
 template <> inline constexpr bool syntax_converts<UnaryExpression, PmExpression> = true;
 template <> inline constexpr bool syntax_converts<UnqualifiedId, PmExpression> = true;
 template <> inline constexpr bool syntax_converts<ClangBitCastExpression, PostfixExpression> = true;
+template <> inline constexpr bool syntax_converts<ClangBlockLiteral, PostfixExpression> = true;
 template <> inline constexpr bool syntax_converts<ClangConvertvectorExpression, PostfixExpression> = true;
 template <> inline constexpr bool syntax_converts<ClangPackIndexExpression, PostfixExpression> = true;
 template <> inline constexpr bool syntax_converts<ClangSourceLocationExpression, PostfixExpression> = true;
@@ -2367,6 +2397,7 @@ template <> inline constexpr bool syntax_converts<PrimaryExpression, PostfixExpr
 template <> inline constexpr bool syntax_converts<TemplateId, PostfixExpression> = true;
 template <> inline constexpr bool syntax_converts<UnqualifiedId, PostfixExpression> = true;
 template <> inline constexpr bool syntax_converts<ClangBitCastExpression, PrimaryExpression> = true;
+template <> inline constexpr bool syntax_converts<ClangBlockLiteral, PrimaryExpression> = true;
 template <> inline constexpr bool syntax_converts<ClangConvertvectorExpression, PrimaryExpression> = true;
 template <> inline constexpr bool syntax_converts<ClangPackIndexExpression, PrimaryExpression> = true;
 template <> inline constexpr bool syntax_converts<ClangSourceLocationExpression, PrimaryExpression> = true;
@@ -2409,6 +2440,7 @@ template <> inline constexpr bool syntax_converts<AdditiveOperation, RelationalE
 template <> inline constexpr bool syntax_converts<AwaitExpression, RelationalExpression> = true;
 template <> inline constexpr bool syntax_converts<CastNotation, RelationalExpression> = true;
 template <> inline constexpr bool syntax_converts<ClangBitCastExpression, RelationalExpression> = true;
+template <> inline constexpr bool syntax_converts<ClangBlockLiteral, RelationalExpression> = true;
 template <> inline constexpr bool syntax_converts<ClangConvertvectorExpression, RelationalExpression> = true;
 template <> inline constexpr bool syntax_converts<ClangPackIndexExpression, RelationalExpression> = true;
 template <> inline constexpr bool syntax_converts<ClangSourceLocationExpression, RelationalExpression> = true;
@@ -2465,6 +2497,7 @@ template <> inline constexpr bool syntax_converts<AdditiveOperation, ShiftExpres
 template <> inline constexpr bool syntax_converts<AwaitExpression, ShiftExpression> = true;
 template <> inline constexpr bool syntax_converts<CastNotation, ShiftExpression> = true;
 template <> inline constexpr bool syntax_converts<ClangBitCastExpression, ShiftExpression> = true;
+template <> inline constexpr bool syntax_converts<ClangBlockLiteral, ShiftExpression> = true;
 template <> inline constexpr bool syntax_converts<ClangConvertvectorExpression, ShiftExpression> = true;
 template <> inline constexpr bool syntax_converts<ClangPackIndexExpression, ShiftExpression> = true;
 template <> inline constexpr bool syntax_converts<ClangSourceLocationExpression, ShiftExpression> = true;
@@ -2573,6 +2606,7 @@ template <> inline constexpr bool syntax_converts<AndOperation, TemplateArgument
 template <> inline constexpr bool syntax_converts<AwaitExpression, TemplateArgument> = true;
 template <> inline constexpr bool syntax_converts<CastNotation, TemplateArgument> = true;
 template <> inline constexpr bool syntax_converts<ClangBitCastExpression, TemplateArgument> = true;
+template <> inline constexpr bool syntax_converts<ClangBlockLiteral, TemplateArgument> = true;
 template <> inline constexpr bool syntax_converts<ClangConvertvectorExpression, TemplateArgument> = true;
 template <> inline constexpr bool syntax_converts<ClangPackIndexExpression, TemplateArgument> = true;
 template <> inline constexpr bool syntax_converts<ClangSourceLocationExpression, TemplateArgument> = true;
@@ -2637,6 +2671,7 @@ template <> inline constexpr bool syntax_converts<AndOperation, TemplateArgument
 template <> inline constexpr bool syntax_converts<AwaitExpression, TemplateArgumentList> = true;
 template <> inline constexpr bool syntax_converts<CastNotation, TemplateArgumentList> = true;
 template <> inline constexpr bool syntax_converts<ClangBitCastExpression, TemplateArgumentList> = true;
+template <> inline constexpr bool syntax_converts<ClangBlockLiteral, TemplateArgumentList> = true;
 template <> inline constexpr bool syntax_converts<ClangConvertvectorExpression, TemplateArgumentList> = true;
 template <> inline constexpr bool syntax_converts<ClangPackIndexExpression, TemplateArgumentList> = true;
 template <> inline constexpr bool syntax_converts<ClangSourceLocationExpression, TemplateArgumentList> = true;
@@ -2722,6 +2757,7 @@ template <> inline constexpr bool syntax_converts<ElaboratedTypeSpecifier, TypeS
 template <> inline constexpr bool syntax_converts<SimpleTypeSpecifier, TypeSpecifier> = true;
 template <> inline constexpr bool syntax_converts<AwaitExpression, UnaryExpression> = true;
 template <> inline constexpr bool syntax_converts<ClangBitCastExpression, UnaryExpression> = true;
+template <> inline constexpr bool syntax_converts<ClangBlockLiteral, UnaryExpression> = true;
 template <> inline constexpr bool syntax_converts<ClangConvertvectorExpression, UnaryExpression> = true;
 template <> inline constexpr bool syntax_converts<ClangPackIndexExpression, UnaryExpression> = true;
 template <> inline constexpr bool syntax_converts<ClangSourceLocationExpression, UnaryExpression> = true;
@@ -2796,6 +2832,7 @@ CastExpression cast_expression() const;
 ClangAtomicTypeSpecifier clang_atomic_type_specifier() const;
 ClangBitCastExpression clang_bit_cast_expression() const;
 ClangBitIntTypeSpecifier clang_bit_int_type_specifier() const;
+ClangBlockLiteral clang_block_literal() const;
 ClangConvertvectorExpression clang_convertvector_expression() const;
 ClangPackIndexExpression clang_pack_index_expression() const;
 ClangPackIndexSpecifier clang_pack_index_specifier() const;
@@ -3129,7 +3166,7 @@ struct AbstractDeclarator : SyntaxExtra<AbstractDeclarator> {
     }
 };
 
-/* additive-expression: one of additive_expression, await_expression, cast_expression, clang_bit_cast_expression, clang_convertvector_expression, clang_pack_index_expression, clang_source_location_expression, clang_type_trait_expression, conversion_function_id, delete_expression, fold_expression, gnu_compound_literal, gnu_extension_expression, gnu_label_address, gnu_offsetof_expression, gnu_va_arg_expression, lambda_expression, literal_operator_id, multiplicative_expression, new_expression, noexcept_expression, operator_function_id, pm_expression, postfix_expression, primary_expression, qualified_id, requires_expression, simple_template_id, template_id, unary_expression, unqualified_id */
+/* additive-expression: one of additive_expression, await_expression, cast_expression, clang_bit_cast_expression, clang_block_literal, clang_convertvector_expression, clang_pack_index_expression, clang_source_location_expression, clang_type_trait_expression, conversion_function_id, delete_expression, fold_expression, gnu_compound_literal, gnu_extension_expression, gnu_label_address, gnu_offsetof_expression, gnu_va_arg_expression, lambda_expression, literal_operator_id, multiplicative_expression, new_expression, noexcept_expression, operator_function_id, pm_expression, postfix_expression, primary_expression, qualified_id, requires_expression, simple_template_id, template_id, unary_expression, unqualified_id */
 struct AdditiveExpression : SyntaxExtra<AdditiveExpression> {
     using SyntaxExtra<AdditiveExpression>::SyntaxExtra;
     /* a node of one of its kinds, as this view: the kind is checked */
@@ -3230,7 +3267,7 @@ struct AlignmentSpecifier : SyntaxExtra<AlignmentSpecifier> {
     AlignmentSpecifierPlain plain() const;
 };
 
-/* and-expression: one of additive_expression, and_expression, await_expression, cast_expression, clang_bit_cast_expression, clang_convertvector_expression, clang_pack_index_expression, clang_source_location_expression, clang_type_trait_expression, compare_expression, conversion_function_id, delete_expression, equality_expression, fold_expression, gnu_compound_literal, gnu_extension_expression, gnu_label_address, gnu_offsetof_expression, gnu_va_arg_expression, lambda_expression, literal_operator_id, multiplicative_expression, new_expression, noexcept_expression, operator_function_id, pm_expression, postfix_expression, primary_expression, qualified_id, relational_expression, requires_expression, shift_expression, simple_template_id, template_id, unary_expression, unqualified_id */
+/* and-expression: one of additive_expression, and_expression, await_expression, cast_expression, clang_bit_cast_expression, clang_block_literal, clang_convertvector_expression, clang_pack_index_expression, clang_source_location_expression, clang_type_trait_expression, compare_expression, conversion_function_id, delete_expression, equality_expression, fold_expression, gnu_compound_literal, gnu_extension_expression, gnu_label_address, gnu_offsetof_expression, gnu_va_arg_expression, lambda_expression, literal_operator_id, multiplicative_expression, new_expression, noexcept_expression, operator_function_id, pm_expression, postfix_expression, primary_expression, qualified_id, relational_expression, requires_expression, shift_expression, simple_template_id, template_id, unary_expression, unqualified_id */
 struct AndExpression : SyntaxExtra<AndExpression> {
     using SyntaxExtra<AndExpression>::SyntaxExtra;
     /* a node of one of its kinds, as this view: the kind is checked */
@@ -3348,7 +3385,7 @@ struct Assignment : SyntaxExtra<Assignment> {
     static bool accepts(SyntaxKind k);
 };
 
-/* assignment-expression: one of additive_expression, and_expression, assignment_expression, await_expression, cast_expression, clang_bit_cast_expression, clang_convertvector_expression, clang_pack_index_expression, clang_source_location_expression, clang_type_trait_expression, compare_expression, conditional_expression, conversion_function_id, delete_expression, equality_expression, exclusive_or_expression, fold_expression, gnu_compound_literal, gnu_extension_expression, gnu_label_address, gnu_offsetof_expression, gnu_va_arg_expression, inclusive_or_expression, lambda_expression, literal_operator_id, logical_and_expression, logical_or_expression, multiplicative_expression, new_expression, noexcept_expression, operator_function_id, pm_expression, postfix_expression, primary_expression, qualified_id, relational_expression, requires_expression, shift_expression, simple_template_id, template_id, throw_expression, unary_expression, unqualified_id, yield_expression */
+/* assignment-expression: one of additive_expression, and_expression, assignment_expression, await_expression, cast_expression, clang_bit_cast_expression, clang_block_literal, clang_convertvector_expression, clang_pack_index_expression, clang_source_location_expression, clang_type_trait_expression, compare_expression, conditional_expression, conversion_function_id, delete_expression, equality_expression, exclusive_or_expression, fold_expression, gnu_compound_literal, gnu_extension_expression, gnu_label_address, gnu_offsetof_expression, gnu_va_arg_expression, inclusive_or_expression, lambda_expression, literal_operator_id, logical_and_expression, logical_or_expression, multiplicative_expression, new_expression, noexcept_expression, operator_function_id, pm_expression, postfix_expression, primary_expression, qualified_id, relational_expression, requires_expression, shift_expression, simple_template_id, template_id, throw_expression, unary_expression, unqualified_id, yield_expression */
 struct AssignmentExpression : SyntaxExtra<AssignmentExpression> {
     using SyntaxExtra<AssignmentExpression>::SyntaxExtra;
     /* a node of one of its kinds, as this view: the kind is checked */
@@ -4047,7 +4084,7 @@ struct Captures : SyntaxExtra<Captures> {
     static bool accepts(SyntaxKind k);
 };
 
-/* cast-expression: one of await_expression, cast_expression, clang_bit_cast_expression, clang_convertvector_expression, clang_pack_index_expression, clang_source_location_expression, clang_type_trait_expression, conversion_function_id, delete_expression, fold_expression, gnu_compound_literal, gnu_extension_expression, gnu_label_address, gnu_offsetof_expression, gnu_va_arg_expression, lambda_expression, literal_operator_id, new_expression, noexcept_expression, operator_function_id, postfix_expression, primary_expression, qualified_id, requires_expression, simple_template_id, template_id, unary_expression, unqualified_id */
+/* cast-expression: one of await_expression, cast_expression, clang_bit_cast_expression, clang_block_literal, clang_convertvector_expression, clang_pack_index_expression, clang_source_location_expression, clang_type_trait_expression, conversion_function_id, delete_expression, fold_expression, gnu_compound_literal, gnu_extension_expression, gnu_label_address, gnu_offsetof_expression, gnu_va_arg_expression, lambda_expression, literal_operator_id, new_expression, noexcept_expression, operator_function_id, postfix_expression, primary_expression, qualified_id, requires_expression, simple_template_id, template_id, unary_expression, unqualified_id */
 struct CastExpression : SyntaxExtra<CastExpression> {
     using SyntaxExtra<CastExpression>::SyntaxExtra;
     /* a node of one of its kinds, as this view: the kind is checked */
@@ -4169,6 +4206,29 @@ struct ClangBitIntTypeSpecifier : SyntaxExtra<ClangBitIntTypeSpecifier> {
     SyntaxElement identifier() const;
 };
 
+/* the clang-block-literal node */
+struct ClangBlockLiteral : SyntaxExtra<ClangBlockLiteral> {
+    using SyntaxExtra<ClangBlockLiteral>::SyntaxExtra;
+    ClangBlockLiteral() = default;
+    /* a node of one of its kinds, as this view: the kind is checked */
+    ClangBlockLiteral(const SyntaxRef &r,
+        std::source_location at = std::source_location::current())
+        : SyntaxExtra<ClangBlockLiteral>(r)
+    {
+        narrow(!r || accepts(r.kind()), at);
+    }
+    ClangBlockLiteral(const SyntaxElement &e,
+        std::source_location at = std::source_location::current())
+        : SyntaxExtra<ClangBlockLiteral>(e)
+    {
+        narrow(!e.is_token() && (!e || accepts(e.kind())), at);
+    }
+    static bool accepts(SyntaxKind k);
+    AttributeSpecifierSeq attribute_specifier_seq() const;
+    CompoundStatement compound_statement() const;
+    LambdaDeclarator lambda_declarator() const;
+};
+
 /* the clang-convertvector-expression node */
 struct ClangConvertvectorExpression : SyntaxExtra<ClangConvertvectorExpression> {
     using SyntaxExtra<ClangConvertvectorExpression>::SyntaxExtra;
@@ -4254,7 +4314,7 @@ struct ClangSourceLocationExpression : SyntaxExtra<ClangSourceLocationExpression
     static bool accepts(SyntaxKind k);
 };
 
-/* clang-type-trait-argument: one of additive_expression, and_expression, assignment_expression, await_expression, cast_expression, clang_bit_cast_expression, clang_convertvector_expression, clang_pack_index_expression, clang_source_location_expression, clang_type_trait_expression, compare_expression, conditional_expression, conversion_function_id, delete_expression, equality_expression, exclusive_or_expression, fold_expression, gnu_compound_literal, gnu_extension_expression, gnu_label_address, gnu_offsetof_expression, gnu_va_arg_expression, inclusive_or_expression, lambda_expression, literal_operator_id, logical_and_expression, logical_or_expression, multiplicative_expression, new_expression, noexcept_expression, operator_function_id, pm_expression, postfix_expression, primary_expression, qualified_id, relational_expression, requires_expression, shift_expression, simple_template_id, template_id, throw_expression, type_id, unary_expression, unqualified_id, yield_expression */
+/* clang-type-trait-argument: one of additive_expression, and_expression, assignment_expression, await_expression, cast_expression, clang_bit_cast_expression, clang_block_literal, clang_convertvector_expression, clang_pack_index_expression, clang_source_location_expression, clang_type_trait_expression, compare_expression, conditional_expression, conversion_function_id, delete_expression, equality_expression, exclusive_or_expression, fold_expression, gnu_compound_literal, gnu_extension_expression, gnu_label_address, gnu_offsetof_expression, gnu_va_arg_expression, inclusive_or_expression, lambda_expression, literal_operator_id, logical_and_expression, logical_or_expression, multiplicative_expression, new_expression, noexcept_expression, operator_function_id, pm_expression, postfix_expression, primary_expression, qualified_id, relational_expression, requires_expression, shift_expression, simple_template_id, template_id, throw_expression, type_id, unary_expression, unqualified_id, yield_expression */
 struct ClangTypeTraitArgument : SyntaxExtra<ClangTypeTraitArgument> {
     using SyntaxExtra<ClangTypeTraitArgument>::SyntaxExtra;
     /* a node of one of its kinds, as this view: the kind is checked */
@@ -4285,7 +4345,7 @@ struct ClangTypeTraitArgument : SyntaxExtra<ClangTypeTraitArgument> {
     }
 };
 
-/* clang-type-trait-argument-list: one of additive_expression, and_expression, assignment_expression, await_expression, cast_expression, clang_bit_cast_expression, clang_convertvector_expression, clang_pack_index_expression, clang_source_location_expression, clang_type_trait_expression, compare_expression, conditional_expression, conversion_function_id, delete_expression, equality_expression, exclusive_or_expression, fold_expression, gnu_compound_literal, gnu_extension_expression, gnu_label_address, gnu_offsetof_expression, gnu_va_arg_expression, inclusive_or_expression, lambda_expression, literal_operator_id, logical_and_expression, logical_or_expression, multiplicative_expression, new_expression, noexcept_expression, operator_function_id, pm_expression, postfix_expression, primary_expression, qualified_id, relational_expression, requires_expression, shift_expression, simple_template_id, template_id, throw_expression, type_id, unary_expression, unqualified_id, yield_expression */
+/* clang-type-trait-argument-list: one of additive_expression, and_expression, assignment_expression, await_expression, cast_expression, clang_bit_cast_expression, clang_block_literal, clang_convertvector_expression, clang_pack_index_expression, clang_source_location_expression, clang_type_trait_expression, compare_expression, conditional_expression, conversion_function_id, delete_expression, equality_expression, exclusive_or_expression, fold_expression, gnu_compound_literal, gnu_extension_expression, gnu_label_address, gnu_offsetof_expression, gnu_va_arg_expression, inclusive_or_expression, lambda_expression, literal_operator_id, logical_and_expression, logical_or_expression, multiplicative_expression, new_expression, noexcept_expression, operator_function_id, pm_expression, postfix_expression, primary_expression, qualified_id, relational_expression, requires_expression, shift_expression, simple_template_id, template_id, throw_expression, type_id, unary_expression, unqualified_id, yield_expression */
 struct ClangTypeTraitArgumentList : SyntaxExtra<ClangTypeTraitArgumentList> {
     using SyntaxExtra<ClangTypeTraitArgumentList>::SyntaxExtra;
     /* a node of one of its kinds, as this view: the kind is checked */
@@ -4488,7 +4548,7 @@ struct CommaExpression : SyntaxExtra<CommaExpression> {
     CommaExpressionComma comma() const;
 };
 
-/* compare-expression: one of additive_expression, await_expression, cast_expression, clang_bit_cast_expression, clang_convertvector_expression, clang_pack_index_expression, clang_source_location_expression, clang_type_trait_expression, compare_expression, conversion_function_id, delete_expression, fold_expression, gnu_compound_literal, gnu_extension_expression, gnu_label_address, gnu_offsetof_expression, gnu_va_arg_expression, lambda_expression, literal_operator_id, multiplicative_expression, new_expression, noexcept_expression, operator_function_id, pm_expression, postfix_expression, primary_expression, qualified_id, requires_expression, shift_expression, simple_template_id, template_id, unary_expression, unqualified_id */
+/* compare-expression: one of additive_expression, await_expression, cast_expression, clang_bit_cast_expression, clang_block_literal, clang_convertvector_expression, clang_pack_index_expression, clang_source_location_expression, clang_type_trait_expression, compare_expression, conversion_function_id, delete_expression, fold_expression, gnu_compound_literal, gnu_extension_expression, gnu_label_address, gnu_offsetof_expression, gnu_va_arg_expression, lambda_expression, literal_operator_id, multiplicative_expression, new_expression, noexcept_expression, operator_function_id, pm_expression, postfix_expression, primary_expression, qualified_id, requires_expression, shift_expression, simple_template_id, template_id, unary_expression, unqualified_id */
 struct CompareExpression : SyntaxExtra<CompareExpression> {
     using SyntaxExtra<CompareExpression>::SyntaxExtra;
     /* a node of one of its kinds, as this view: the kind is checked */
@@ -4586,7 +4646,7 @@ struct ConceptDefinition : SyntaxExtra<ConceptDefinition> {
     ConstraintExpression constraint_expression() const;
 };
 
-/* condition: one of additive_expression, and_expression, assignment_expression, await_expression, cast_expression, clang_bit_cast_expression, clang_convertvector_expression, clang_pack_index_expression, clang_source_location_expression, clang_type_trait_expression, compare_expression, condition, conditional_expression, conversion_function_id, delete_expression, equality_expression, exclusive_or_expression, expression, fold_expression, gnu_compound_literal, gnu_extension_expression, gnu_label_address, gnu_offsetof_expression, gnu_va_arg_expression, inclusive_or_expression, lambda_expression, literal_operator_id, logical_and_expression, logical_or_expression, multiplicative_expression, new_expression, noexcept_expression, operator_function_id, pm_expression, postfix_expression, primary_expression, qualified_id, relational_expression, requires_expression, shift_expression, simple_template_id, template_id, throw_expression, unary_expression, unqualified_id, yield_expression */
+/* condition: one of additive_expression, and_expression, assignment_expression, await_expression, cast_expression, clang_bit_cast_expression, clang_block_literal, clang_convertvector_expression, clang_pack_index_expression, clang_source_location_expression, clang_type_trait_expression, compare_expression, condition, conditional_expression, conversion_function_id, delete_expression, equality_expression, exclusive_or_expression, expression, fold_expression, gnu_compound_literal, gnu_extension_expression, gnu_label_address, gnu_offsetof_expression, gnu_va_arg_expression, inclusive_or_expression, lambda_expression, literal_operator_id, logical_and_expression, logical_or_expression, multiplicative_expression, new_expression, noexcept_expression, operator_function_id, pm_expression, postfix_expression, primary_expression, qualified_id, relational_expression, requires_expression, shift_expression, simple_template_id, template_id, throw_expression, unary_expression, unqualified_id, yield_expression */
 struct Condition : SyntaxExtra<Condition> {
     using SyntaxExtra<Condition>::SyntaxExtra;
     /* a node of one of its kinds, as this view: the kind is checked */
@@ -4642,7 +4702,7 @@ struct ConditionDeclaration : SyntaxExtra<ConditionDeclaration> {
     SyntaxElement identifier() const;
 };
 
-/* conditional-expression: one of additive_expression, and_expression, await_expression, cast_expression, clang_bit_cast_expression, clang_convertvector_expression, clang_pack_index_expression, clang_source_location_expression, clang_type_trait_expression, compare_expression, conditional_expression, conversion_function_id, delete_expression, equality_expression, exclusive_or_expression, fold_expression, gnu_compound_literal, gnu_extension_expression, gnu_label_address, gnu_offsetof_expression, gnu_va_arg_expression, inclusive_or_expression, lambda_expression, literal_operator_id, logical_and_expression, logical_or_expression, multiplicative_expression, new_expression, noexcept_expression, operator_function_id, pm_expression, postfix_expression, primary_expression, qualified_id, relational_expression, requires_expression, shift_expression, simple_template_id, template_id, unary_expression, unqualified_id */
+/* conditional-expression: one of additive_expression, and_expression, await_expression, cast_expression, clang_bit_cast_expression, clang_block_literal, clang_convertvector_expression, clang_pack_index_expression, clang_source_location_expression, clang_type_trait_expression, compare_expression, conditional_expression, conversion_function_id, delete_expression, equality_expression, exclusive_or_expression, fold_expression, gnu_compound_literal, gnu_extension_expression, gnu_label_address, gnu_offsetof_expression, gnu_va_arg_expression, inclusive_or_expression, lambda_expression, literal_operator_id, logical_and_expression, logical_or_expression, multiplicative_expression, new_expression, noexcept_expression, operator_function_id, pm_expression, postfix_expression, primary_expression, qualified_id, relational_expression, requires_expression, shift_expression, simple_template_id, template_id, unary_expression, unqualified_id */
 struct ConditionalExpression : SyntaxExtra<ConditionalExpression> {
     using SyntaxExtra<ConditionalExpression>::SyntaxExtra;
     /* a node of one of its kinds, as this view: the kind is checked */
@@ -4695,7 +4755,7 @@ struct ConditionalOperation : SyntaxExtra<ConditionalOperation> {
     ConditionalOperationConditional conditional() const;
 };
 
-/* constant-expression: one of additive_expression, and_expression, await_expression, cast_expression, clang_bit_cast_expression, clang_convertvector_expression, clang_pack_index_expression, clang_source_location_expression, clang_type_trait_expression, compare_expression, conditional_expression, conversion_function_id, delete_expression, equality_expression, exclusive_or_expression, fold_expression, gnu_compound_literal, gnu_extension_expression, gnu_label_address, gnu_offsetof_expression, gnu_va_arg_expression, inclusive_or_expression, lambda_expression, literal_operator_id, logical_and_expression, logical_or_expression, multiplicative_expression, new_expression, noexcept_expression, operator_function_id, pm_expression, postfix_expression, primary_expression, qualified_id, relational_expression, requires_expression, shift_expression, simple_template_id, template_id, unary_expression, unqualified_id */
+/* constant-expression: one of additive_expression, and_expression, await_expression, cast_expression, clang_bit_cast_expression, clang_block_literal, clang_convertvector_expression, clang_pack_index_expression, clang_source_location_expression, clang_type_trait_expression, compare_expression, conditional_expression, conversion_function_id, delete_expression, equality_expression, exclusive_or_expression, fold_expression, gnu_compound_literal, gnu_extension_expression, gnu_label_address, gnu_offsetof_expression, gnu_va_arg_expression, inclusive_or_expression, lambda_expression, literal_operator_id, logical_and_expression, logical_or_expression, multiplicative_expression, new_expression, noexcept_expression, operator_function_id, pm_expression, postfix_expression, primary_expression, qualified_id, relational_expression, requires_expression, shift_expression, simple_template_id, template_id, unary_expression, unqualified_id */
 struct ConstantExpression : SyntaxExtra<ConstantExpression> {
     using SyntaxExtra<ConstantExpression>::SyntaxExtra;
     /* a node of one of its kinds, as this view: the kind is checked */
@@ -4770,7 +4830,7 @@ struct ConstraintDisjunction : SyntaxExtra<ConstraintDisjunction> {
     ConstraintDisjunctionBinary binary() const;
 };
 
-/* constraint-expression: one of additive_expression, and_expression, await_expression, cast_expression, clang_bit_cast_expression, clang_convertvector_expression, clang_pack_index_expression, clang_source_location_expression, clang_type_trait_expression, compare_expression, conversion_function_id, delete_expression, equality_expression, exclusive_or_expression, fold_expression, gnu_compound_literal, gnu_extension_expression, gnu_label_address, gnu_offsetof_expression, gnu_va_arg_expression, inclusive_or_expression, lambda_expression, literal_operator_id, logical_and_expression, logical_or_expression, multiplicative_expression, new_expression, noexcept_expression, operator_function_id, pm_expression, postfix_expression, primary_expression, qualified_id, relational_expression, requires_expression, shift_expression, simple_template_id, template_id, unary_expression, unqualified_id */
+/* constraint-expression: one of additive_expression, and_expression, await_expression, cast_expression, clang_bit_cast_expression, clang_block_literal, clang_convertvector_expression, clang_pack_index_expression, clang_source_location_expression, clang_type_trait_expression, compare_expression, conversion_function_id, delete_expression, equality_expression, exclusive_or_expression, fold_expression, gnu_compound_literal, gnu_extension_expression, gnu_label_address, gnu_offsetof_expression, gnu_va_arg_expression, inclusive_or_expression, lambda_expression, literal_operator_id, logical_and_expression, logical_or_expression, multiplicative_expression, new_expression, noexcept_expression, operator_function_id, pm_expression, postfix_expression, primary_expression, qualified_id, relational_expression, requires_expression, shift_expression, simple_template_id, template_id, unary_expression, unqualified_id */
 struct ConstraintExpression : SyntaxExtra<ConstraintExpression> {
     using SyntaxExtra<ConstraintExpression>::SyntaxExtra;
     /* a node of one of its kinds, as this view: the kind is checked */
@@ -4801,7 +4861,7 @@ struct ConstraintExpression : SyntaxExtra<ConstraintExpression> {
     }
 };
 
-/* constraint-logical-and-expression: one of clang_bit_cast_expression, clang_convertvector_expression, clang_pack_index_expression, clang_source_location_expression, clang_type_trait_expression, constraint_logical_and_expression, conversion_function_id, fold_expression, gnu_offsetof_expression, gnu_va_arg_expression, lambda_expression, literal_operator_id, operator_function_id, primary_expression, qualified_id, requires_expression, simple_template_id, template_id, unqualified_id */
+/* constraint-logical-and-expression: one of clang_bit_cast_expression, clang_block_literal, clang_convertvector_expression, clang_pack_index_expression, clang_source_location_expression, clang_type_trait_expression, constraint_logical_and_expression, conversion_function_id, fold_expression, gnu_offsetof_expression, gnu_va_arg_expression, lambda_expression, literal_operator_id, operator_function_id, primary_expression, qualified_id, requires_expression, simple_template_id, template_id, unqualified_id */
 struct ConstraintLogicalAndExpression : SyntaxExtra<ConstraintLogicalAndExpression> {
     using SyntaxExtra<ConstraintLogicalAndExpression>::SyntaxExtra;
     /* a node of one of its kinds, as this view: the kind is checked */
@@ -4832,7 +4892,7 @@ struct ConstraintLogicalAndExpression : SyntaxExtra<ConstraintLogicalAndExpressi
     }
 };
 
-/* constraint-logical-or-expression: one of clang_bit_cast_expression, clang_convertvector_expression, clang_pack_index_expression, clang_source_location_expression, clang_type_trait_expression, constraint_logical_and_expression, constraint_logical_or_expression, conversion_function_id, fold_expression, gnu_offsetof_expression, gnu_va_arg_expression, lambda_expression, literal_operator_id, operator_function_id, primary_expression, qualified_id, requires_expression, simple_template_id, template_id, unqualified_id */
+/* constraint-logical-or-expression: one of clang_bit_cast_expression, clang_block_literal, clang_convertvector_expression, clang_pack_index_expression, clang_source_location_expression, clang_type_trait_expression, constraint_logical_and_expression, constraint_logical_or_expression, conversion_function_id, fold_expression, gnu_offsetof_expression, gnu_va_arg_expression, lambda_expression, literal_operator_id, operator_function_id, primary_expression, qualified_id, requires_expression, simple_template_id, template_id, unqualified_id */
 struct ConstraintLogicalOrExpression : SyntaxExtra<ConstraintLogicalOrExpression> {
     using SyntaxExtra<ConstraintLogicalOrExpression>::SyntaxExtra;
     /* a node of one of its kinds, as this view: the kind is checked */
@@ -5978,7 +6038,7 @@ struct EqualInitializer : SyntaxExtra<EqualInitializer> {
     SyntaxElement identifier() const;
 };
 
-/* equality-expression: one of additive_expression, await_expression, cast_expression, clang_bit_cast_expression, clang_convertvector_expression, clang_pack_index_expression, clang_source_location_expression, clang_type_trait_expression, compare_expression, conversion_function_id, delete_expression, equality_expression, fold_expression, gnu_compound_literal, gnu_extension_expression, gnu_label_address, gnu_offsetof_expression, gnu_va_arg_expression, lambda_expression, literal_operator_id, multiplicative_expression, new_expression, noexcept_expression, operator_function_id, pm_expression, postfix_expression, primary_expression, qualified_id, relational_expression, requires_expression, shift_expression, simple_template_id, template_id, unary_expression, unqualified_id */
+/* equality-expression: one of additive_expression, await_expression, cast_expression, clang_bit_cast_expression, clang_block_literal, clang_convertvector_expression, clang_pack_index_expression, clang_source_location_expression, clang_type_trait_expression, compare_expression, conversion_function_id, delete_expression, equality_expression, fold_expression, gnu_compound_literal, gnu_extension_expression, gnu_label_address, gnu_offsetof_expression, gnu_va_arg_expression, lambda_expression, literal_operator_id, multiplicative_expression, new_expression, noexcept_expression, operator_function_id, pm_expression, postfix_expression, primary_expression, qualified_id, relational_expression, requires_expression, shift_expression, simple_template_id, template_id, unary_expression, unqualified_id */
 struct EqualityExpression : SyntaxExtra<EqualityExpression> {
     using SyntaxExtra<EqualityExpression>::SyntaxExtra;
     /* a node of one of its kinds, as this view: the kind is checked */
@@ -6076,7 +6136,7 @@ struct ExceptionDeclaration : SyntaxExtra<ExceptionDeclaration> {
     SyntaxElement identifier() const;
 };
 
-/* exclusive-or-expression: one of additive_expression, and_expression, await_expression, cast_expression, clang_bit_cast_expression, clang_convertvector_expression, clang_pack_index_expression, clang_source_location_expression, clang_type_trait_expression, compare_expression, conversion_function_id, delete_expression, equality_expression, exclusive_or_expression, fold_expression, gnu_compound_literal, gnu_extension_expression, gnu_label_address, gnu_offsetof_expression, gnu_va_arg_expression, lambda_expression, literal_operator_id, multiplicative_expression, new_expression, noexcept_expression, operator_function_id, pm_expression, postfix_expression, primary_expression, qualified_id, relational_expression, requires_expression, shift_expression, simple_template_id, template_id, unary_expression, unqualified_id */
+/* exclusive-or-expression: one of additive_expression, and_expression, await_expression, cast_expression, clang_bit_cast_expression, clang_block_literal, clang_convertvector_expression, clang_pack_index_expression, clang_source_location_expression, clang_type_trait_expression, compare_expression, conversion_function_id, delete_expression, equality_expression, exclusive_or_expression, fold_expression, gnu_compound_literal, gnu_extension_expression, gnu_label_address, gnu_offsetof_expression, gnu_va_arg_expression, lambda_expression, literal_operator_id, multiplicative_expression, new_expression, noexcept_expression, operator_function_id, pm_expression, postfix_expression, primary_expression, qualified_id, relational_expression, requires_expression, shift_expression, simple_template_id, template_id, unary_expression, unqualified_id */
 struct ExclusiveOrExpression : SyntaxExtra<ExclusiveOrExpression> {
     using SyntaxExtra<ExclusiveOrExpression>::SyntaxExtra;
     /* a node of one of its kinds, as this view: the kind is checked */
@@ -6213,7 +6273,7 @@ struct ExportDeclaration : SyntaxExtra<ExportDeclaration> {
     static bool accepts(SyntaxKind k);
 };
 
-/* expr-or-braced-init-list: one of additive_expression, and_expression, assignment_expression, await_expression, braced_init_list, cast_expression, clang_bit_cast_expression, clang_convertvector_expression, clang_pack_index_expression, clang_source_location_expression, clang_type_trait_expression, compare_expression, conditional_expression, conversion_function_id, delete_expression, equality_expression, exclusive_or_expression, expression, fold_expression, gnu_compound_literal, gnu_extension_expression, gnu_label_address, gnu_offsetof_expression, gnu_va_arg_expression, inclusive_or_expression, lambda_expression, literal_operator_id, logical_and_expression, logical_or_expression, multiplicative_expression, new_expression, noexcept_expression, operator_function_id, pm_expression, postfix_expression, primary_expression, qualified_id, relational_expression, requires_expression, shift_expression, simple_template_id, template_id, throw_expression, unary_expression, unqualified_id, yield_expression */
+/* expr-or-braced-init-list: one of additive_expression, and_expression, assignment_expression, await_expression, braced_init_list, cast_expression, clang_bit_cast_expression, clang_block_literal, clang_convertvector_expression, clang_pack_index_expression, clang_source_location_expression, clang_type_trait_expression, compare_expression, conditional_expression, conversion_function_id, delete_expression, equality_expression, exclusive_or_expression, expression, fold_expression, gnu_compound_literal, gnu_extension_expression, gnu_label_address, gnu_offsetof_expression, gnu_va_arg_expression, inclusive_or_expression, lambda_expression, literal_operator_id, logical_and_expression, logical_or_expression, multiplicative_expression, new_expression, noexcept_expression, operator_function_id, pm_expression, postfix_expression, primary_expression, qualified_id, relational_expression, requires_expression, shift_expression, simple_template_id, template_id, throw_expression, unary_expression, unqualified_id, yield_expression */
 struct ExprOrBracedInitList : SyntaxExtra<ExprOrBracedInitList> {
     using SyntaxExtra<ExprOrBracedInitList>::SyntaxExtra;
     /* a node of one of its kinds, as this view: the kind is checked */
@@ -6244,7 +6304,7 @@ struct ExprOrBracedInitList : SyntaxExtra<ExprOrBracedInitList> {
     }
 };
 
-/* expression: one of additive_expression, and_expression, assignment_expression, await_expression, cast_expression, clang_bit_cast_expression, clang_convertvector_expression, clang_pack_index_expression, clang_source_location_expression, clang_type_trait_expression, compare_expression, conditional_expression, conversion_function_id, delete_expression, equality_expression, exclusive_or_expression, expression, fold_expression, gnu_compound_literal, gnu_extension_expression, gnu_label_address, gnu_offsetof_expression, gnu_va_arg_expression, inclusive_or_expression, lambda_expression, literal_operator_id, logical_and_expression, logical_or_expression, multiplicative_expression, new_expression, noexcept_expression, operator_function_id, pm_expression, postfix_expression, primary_expression, qualified_id, relational_expression, requires_expression, shift_expression, simple_template_id, template_id, throw_expression, unary_expression, unqualified_id, yield_expression */
+/* expression: one of additive_expression, and_expression, assignment_expression, await_expression, cast_expression, clang_bit_cast_expression, clang_block_literal, clang_convertvector_expression, clang_pack_index_expression, clang_source_location_expression, clang_type_trait_expression, compare_expression, conditional_expression, conversion_function_id, delete_expression, equality_expression, exclusive_or_expression, expression, fold_expression, gnu_compound_literal, gnu_extension_expression, gnu_label_address, gnu_offsetof_expression, gnu_va_arg_expression, inclusive_or_expression, lambda_expression, literal_operator_id, logical_and_expression, logical_or_expression, multiplicative_expression, new_expression, noexcept_expression, operator_function_id, pm_expression, postfix_expression, primary_expression, qualified_id, relational_expression, requires_expression, shift_expression, simple_template_id, template_id, throw_expression, unary_expression, unqualified_id, yield_expression */
 struct Expression : SyntaxExtra<Expression> {
     using SyntaxExtra<Expression>::SyntaxExtra;
     /* a node of one of its kinds, as this view: the kind is checked */
@@ -6275,7 +6335,7 @@ struct Expression : SyntaxExtra<Expression> {
     }
 };
 
-/* expression-list: one of additive_expression, and_expression, assignment_expression, await_expression, braced_init_list, cast_expression, clang_bit_cast_expression, clang_convertvector_expression, clang_pack_index_expression, clang_source_location_expression, clang_type_trait_expression, compare_expression, conditional_expression, conversion_function_id, delete_expression, equality_expression, exclusive_or_expression, fold_expression, gnu_compound_literal, gnu_extension_expression, gnu_label_address, gnu_offsetof_expression, gnu_va_arg_expression, inclusive_or_expression, initializer_list, lambda_expression, literal_operator_id, logical_and_expression, logical_or_expression, multiplicative_expression, new_expression, noexcept_expression, operator_function_id, pm_expression, postfix_expression, primary_expression, qualified_id, relational_expression, requires_expression, shift_expression, simple_template_id, template_id, throw_expression, unary_expression, unqualified_id, yield_expression */
+/* expression-list: one of additive_expression, and_expression, assignment_expression, await_expression, braced_init_list, cast_expression, clang_bit_cast_expression, clang_block_literal, clang_convertvector_expression, clang_pack_index_expression, clang_source_location_expression, clang_type_trait_expression, compare_expression, conditional_expression, conversion_function_id, delete_expression, equality_expression, exclusive_or_expression, fold_expression, gnu_compound_literal, gnu_extension_expression, gnu_label_address, gnu_offsetof_expression, gnu_va_arg_expression, inclusive_or_expression, initializer_list, lambda_expression, literal_operator_id, logical_and_expression, logical_or_expression, multiplicative_expression, new_expression, noexcept_expression, operator_function_id, pm_expression, postfix_expression, primary_expression, qualified_id, relational_expression, requires_expression, shift_expression, simple_template_id, template_id, throw_expression, unary_expression, unqualified_id, yield_expression */
 struct ExpressionList : SyntaxExtra<ExpressionList> {
     using SyntaxExtra<ExpressionList>::SyntaxExtra;
     /* a node of one of its kinds, as this view: the kind is checked */
@@ -6379,7 +6439,7 @@ struct ForRangeDeclaration : SyntaxExtra<ForRangeDeclaration> {
     SyntaxElement identifier() const;
 };
 
-/* for-range-initializer: one of additive_expression, and_expression, assignment_expression, await_expression, braced_init_list, cast_expression, clang_bit_cast_expression, clang_convertvector_expression, clang_pack_index_expression, clang_source_location_expression, clang_type_trait_expression, compare_expression, conditional_expression, conversion_function_id, delete_expression, equality_expression, exclusive_or_expression, expression, fold_expression, gnu_compound_literal, gnu_extension_expression, gnu_label_address, gnu_offsetof_expression, gnu_va_arg_expression, inclusive_or_expression, lambda_expression, literal_operator_id, logical_and_expression, logical_or_expression, multiplicative_expression, new_expression, noexcept_expression, operator_function_id, pm_expression, postfix_expression, primary_expression, qualified_id, relational_expression, requires_expression, shift_expression, simple_template_id, template_id, throw_expression, unary_expression, unqualified_id, yield_expression */
+/* for-range-initializer: one of additive_expression, and_expression, assignment_expression, await_expression, braced_init_list, cast_expression, clang_bit_cast_expression, clang_block_literal, clang_convertvector_expression, clang_pack_index_expression, clang_source_location_expression, clang_type_trait_expression, compare_expression, conditional_expression, conversion_function_id, delete_expression, equality_expression, exclusive_or_expression, expression, fold_expression, gnu_compound_literal, gnu_extension_expression, gnu_label_address, gnu_offsetof_expression, gnu_va_arg_expression, inclusive_or_expression, lambda_expression, literal_operator_id, logical_and_expression, logical_or_expression, multiplicative_expression, new_expression, noexcept_expression, operator_function_id, pm_expression, postfix_expression, primary_expression, qualified_id, relational_expression, requires_expression, shift_expression, simple_template_id, template_id, throw_expression, unary_expression, unqualified_id, yield_expression */
 struct ForRangeInitializer : SyntaxExtra<ForRangeInitializer> {
     using SyntaxExtra<ForRangeInitializer>::SyntaxExtra;
     /* a node of one of its kinds, as this view: the kind is checked */
@@ -6597,7 +6657,7 @@ struct GnuAttribute : SyntaxExtra<GnuAttribute> {
     GnuAttributeArguments gnu_attribute_arguments() const;
 };
 
-/* gnu-attribute-arguments: one of additive_expression, and_expression, assignment_expression, await_expression, braced_init_list, cast_expression, clang_bit_cast_expression, clang_convertvector_expression, clang_pack_index_expression, clang_source_location_expression, clang_type_trait_expression, compare_expression, conditional_expression, conversion_function_id, delete_expression, equality_expression, exclusive_or_expression, fold_expression, gnu_compound_literal, gnu_extension_expression, gnu_label_address, gnu_offsetof_expression, gnu_va_arg_expression, inclusive_or_expression, initializer_list, lambda_expression, literal_operator_id, logical_and_expression, logical_or_expression, multiplicative_expression, new_expression, noexcept_expression, operator_function_id, pm_expression, postfix_expression, primary_expression, qualified_id, relational_expression, requires_expression, shift_expression, simple_template_id, template_id, throw_expression, unary_expression, unqualified_id, yield_expression */
+/* gnu-attribute-arguments: one of additive_expression, and_expression, assignment_expression, await_expression, braced_init_list, cast_expression, clang_bit_cast_expression, clang_block_literal, clang_convertvector_expression, clang_pack_index_expression, clang_source_location_expression, clang_type_trait_expression, compare_expression, conditional_expression, conversion_function_id, delete_expression, equality_expression, exclusive_or_expression, fold_expression, gnu_compound_literal, gnu_extension_expression, gnu_label_address, gnu_offsetof_expression, gnu_va_arg_expression, inclusive_or_expression, initializer_list, lambda_expression, literal_operator_id, logical_and_expression, logical_or_expression, multiplicative_expression, new_expression, noexcept_expression, operator_function_id, pm_expression, postfix_expression, primary_expression, qualified_id, relational_expression, requires_expression, shift_expression, simple_template_id, template_id, throw_expression, unary_expression, unqualified_id, yield_expression */
 struct GnuAttributeArguments : SyntaxExtra<GnuAttributeArguments> {
     using SyntaxExtra<GnuAttributeArguments>::SyntaxExtra;
     /* a node of one of its kinds, as this view: the kind is checked */
@@ -6857,7 +6917,7 @@ struct GnuInitializerClauses : SyntaxExtra<GnuInitializerClauses> {
     GnuDesignation gnu_designation() const;
 };
 
-/* gnu-initializer-list: one of additive_expression, and_expression, assignment_expression, await_expression, braced_init_list, cast_expression, clang_bit_cast_expression, clang_convertvector_expression, clang_pack_index_expression, clang_source_location_expression, clang_type_trait_expression, compare_expression, conditional_expression, conversion_function_id, delete_expression, equality_expression, exclusive_or_expression, fold_expression, gnu_compound_literal, gnu_extension_expression, gnu_initializer_list, gnu_label_address, gnu_offsetof_expression, gnu_va_arg_expression, inclusive_or_expression, lambda_expression, literal_operator_id, logical_and_expression, logical_or_expression, multiplicative_expression, new_expression, noexcept_expression, operator_function_id, pm_expression, postfix_expression, primary_expression, qualified_id, relational_expression, requires_expression, shift_expression, simple_template_id, template_id, throw_expression, unary_expression, unqualified_id, yield_expression */
+/* gnu-initializer-list: one of additive_expression, and_expression, assignment_expression, await_expression, braced_init_list, cast_expression, clang_bit_cast_expression, clang_block_literal, clang_convertvector_expression, clang_pack_index_expression, clang_source_location_expression, clang_type_trait_expression, compare_expression, conditional_expression, conversion_function_id, delete_expression, equality_expression, exclusive_or_expression, fold_expression, gnu_compound_literal, gnu_extension_expression, gnu_initializer_list, gnu_label_address, gnu_offsetof_expression, gnu_va_arg_expression, inclusive_or_expression, lambda_expression, literal_operator_id, logical_and_expression, logical_or_expression, multiplicative_expression, new_expression, noexcept_expression, operator_function_id, pm_expression, postfix_expression, primary_expression, qualified_id, relational_expression, requires_expression, shift_expression, simple_template_id, template_id, throw_expression, unary_expression, unqualified_id, yield_expression */
 struct GnuInitializerList : SyntaxExtra<GnuInitializerList> {
     using SyntaxExtra<GnuInitializerList>::SyntaxExtra;
     /* a node of one of its kinds, as this view: the kind is checked */
@@ -7187,7 +7247,7 @@ struct IdentifierList : SyntaxExtra<IdentifierList> {
     IdentifierList identifier_list() const;
 };
 
-/* inclusive-or-expression: one of additive_expression, and_expression, await_expression, cast_expression, clang_bit_cast_expression, clang_convertvector_expression, clang_pack_index_expression, clang_source_location_expression, clang_type_trait_expression, compare_expression, conversion_function_id, delete_expression, equality_expression, exclusive_or_expression, fold_expression, gnu_compound_literal, gnu_extension_expression, gnu_label_address, gnu_offsetof_expression, gnu_va_arg_expression, inclusive_or_expression, lambda_expression, literal_operator_id, multiplicative_expression, new_expression, noexcept_expression, operator_function_id, pm_expression, postfix_expression, primary_expression, qualified_id, relational_expression, requires_expression, shift_expression, simple_template_id, template_id, unary_expression, unqualified_id */
+/* inclusive-or-expression: one of additive_expression, and_expression, await_expression, cast_expression, clang_bit_cast_expression, clang_block_literal, clang_convertvector_expression, clang_pack_index_expression, clang_source_location_expression, clang_type_trait_expression, compare_expression, conversion_function_id, delete_expression, equality_expression, exclusive_or_expression, fold_expression, gnu_compound_literal, gnu_extension_expression, gnu_label_address, gnu_offsetof_expression, gnu_va_arg_expression, inclusive_or_expression, lambda_expression, literal_operator_id, multiplicative_expression, new_expression, noexcept_expression, operator_function_id, pm_expression, postfix_expression, primary_expression, qualified_id, relational_expression, requires_expression, shift_expression, simple_template_id, template_id, unary_expression, unqualified_id */
 struct InclusiveOrExpression : SyntaxExtra<InclusiveOrExpression> {
     using SyntaxExtra<InclusiveOrExpression>::SyntaxExtra;
     /* a node of one of its kinds, as this view: the kind is checked */
@@ -7407,7 +7467,7 @@ struct Initializer : SyntaxExtra<Initializer> {
     }
 };
 
-/* initializer-clause: one of additive_expression, and_expression, assignment_expression, await_expression, braced_init_list, cast_expression, clang_bit_cast_expression, clang_convertvector_expression, clang_pack_index_expression, clang_source_location_expression, clang_type_trait_expression, compare_expression, conditional_expression, conversion_function_id, delete_expression, equality_expression, exclusive_or_expression, fold_expression, gnu_compound_literal, gnu_extension_expression, gnu_label_address, gnu_offsetof_expression, gnu_va_arg_expression, inclusive_or_expression, lambda_expression, literal_operator_id, logical_and_expression, logical_or_expression, multiplicative_expression, new_expression, noexcept_expression, operator_function_id, pm_expression, postfix_expression, primary_expression, qualified_id, relational_expression, requires_expression, shift_expression, simple_template_id, template_id, throw_expression, unary_expression, unqualified_id, yield_expression */
+/* initializer-clause: one of additive_expression, and_expression, assignment_expression, await_expression, braced_init_list, cast_expression, clang_bit_cast_expression, clang_block_literal, clang_convertvector_expression, clang_pack_index_expression, clang_source_location_expression, clang_type_trait_expression, compare_expression, conditional_expression, conversion_function_id, delete_expression, equality_expression, exclusive_or_expression, fold_expression, gnu_compound_literal, gnu_extension_expression, gnu_label_address, gnu_offsetof_expression, gnu_va_arg_expression, inclusive_or_expression, lambda_expression, literal_operator_id, logical_and_expression, logical_or_expression, multiplicative_expression, new_expression, noexcept_expression, operator_function_id, pm_expression, postfix_expression, primary_expression, qualified_id, relational_expression, requires_expression, shift_expression, simple_template_id, template_id, throw_expression, unary_expression, unqualified_id, yield_expression */
 struct InitializerClause : SyntaxExtra<InitializerClause> {
     using SyntaxExtra<InitializerClause>::SyntaxExtra;
     /* a node of one of its kinds, as this view: the kind is checked */
@@ -7458,7 +7518,7 @@ struct InitializerClauses : SyntaxExtra<InitializerClauses> {
     static bool accepts(SyntaxKind k);
 };
 
-/* initializer-list: one of additive_expression, and_expression, assignment_expression, await_expression, braced_init_list, cast_expression, clang_bit_cast_expression, clang_convertvector_expression, clang_pack_index_expression, clang_source_location_expression, clang_type_trait_expression, compare_expression, conditional_expression, conversion_function_id, delete_expression, equality_expression, exclusive_or_expression, fold_expression, gnu_compound_literal, gnu_extension_expression, gnu_label_address, gnu_offsetof_expression, gnu_va_arg_expression, inclusive_or_expression, initializer_list, lambda_expression, literal_operator_id, logical_and_expression, logical_or_expression, multiplicative_expression, new_expression, noexcept_expression, operator_function_id, pm_expression, postfix_expression, primary_expression, qualified_id, relational_expression, requires_expression, shift_expression, simple_template_id, template_id, throw_expression, unary_expression, unqualified_id, yield_expression */
+/* initializer-list: one of additive_expression, and_expression, assignment_expression, await_expression, braced_init_list, cast_expression, clang_bit_cast_expression, clang_block_literal, clang_convertvector_expression, clang_pack_index_expression, clang_source_location_expression, clang_type_trait_expression, compare_expression, conditional_expression, conversion_function_id, delete_expression, equality_expression, exclusive_or_expression, fold_expression, gnu_compound_literal, gnu_extension_expression, gnu_label_address, gnu_offsetof_expression, gnu_va_arg_expression, inclusive_or_expression, initializer_list, lambda_expression, literal_operator_id, logical_and_expression, logical_or_expression, multiplicative_expression, new_expression, noexcept_expression, operator_function_id, pm_expression, postfix_expression, primary_expression, qualified_id, relational_expression, requires_expression, shift_expression, simple_template_id, template_id, throw_expression, unary_expression, unqualified_id, yield_expression */
 struct InitializerList : SyntaxExtra<InitializerList> {
     using SyntaxExtra<InitializerList>::SyntaxExtra;
     /* a node of one of its kinds, as this view: the kind is checked */
@@ -7735,7 +7795,7 @@ struct LiteralOperatorId : SyntaxExtra<LiteralOperatorId> {
     SyntaxElement string_literal() const;
 };
 
-/* logical-and-expression: one of additive_expression, and_expression, await_expression, cast_expression, clang_bit_cast_expression, clang_convertvector_expression, clang_pack_index_expression, clang_source_location_expression, clang_type_trait_expression, compare_expression, conversion_function_id, delete_expression, equality_expression, exclusive_or_expression, fold_expression, gnu_compound_literal, gnu_extension_expression, gnu_label_address, gnu_offsetof_expression, gnu_va_arg_expression, inclusive_or_expression, lambda_expression, literal_operator_id, logical_and_expression, multiplicative_expression, new_expression, noexcept_expression, operator_function_id, pm_expression, postfix_expression, primary_expression, qualified_id, relational_expression, requires_expression, shift_expression, simple_template_id, template_id, unary_expression, unqualified_id */
+/* logical-and-expression: one of additive_expression, and_expression, await_expression, cast_expression, clang_bit_cast_expression, clang_block_literal, clang_convertvector_expression, clang_pack_index_expression, clang_source_location_expression, clang_type_trait_expression, compare_expression, conversion_function_id, delete_expression, equality_expression, exclusive_or_expression, fold_expression, gnu_compound_literal, gnu_extension_expression, gnu_label_address, gnu_offsetof_expression, gnu_va_arg_expression, inclusive_or_expression, lambda_expression, literal_operator_id, logical_and_expression, multiplicative_expression, new_expression, noexcept_expression, operator_function_id, pm_expression, postfix_expression, primary_expression, qualified_id, relational_expression, requires_expression, shift_expression, simple_template_id, template_id, unary_expression, unqualified_id */
 struct LogicalAndExpression : SyntaxExtra<LogicalAndExpression> {
     using SyntaxExtra<LogicalAndExpression>::SyntaxExtra;
     /* a node of one of its kinds, as this view: the kind is checked */
@@ -7788,7 +7848,7 @@ struct LogicalAndOperation : SyntaxExtra<LogicalAndOperation> {
     LogicalAndOperationBinary binary() const;
 };
 
-/* logical-or-expression: one of additive_expression, and_expression, await_expression, cast_expression, clang_bit_cast_expression, clang_convertvector_expression, clang_pack_index_expression, clang_source_location_expression, clang_type_trait_expression, compare_expression, conversion_function_id, delete_expression, equality_expression, exclusive_or_expression, fold_expression, gnu_compound_literal, gnu_extension_expression, gnu_label_address, gnu_offsetof_expression, gnu_va_arg_expression, inclusive_or_expression, lambda_expression, literal_operator_id, logical_and_expression, logical_or_expression, multiplicative_expression, new_expression, noexcept_expression, operator_function_id, pm_expression, postfix_expression, primary_expression, qualified_id, relational_expression, requires_expression, shift_expression, simple_template_id, template_id, unary_expression, unqualified_id */
+/* logical-or-expression: one of additive_expression, and_expression, await_expression, cast_expression, clang_bit_cast_expression, clang_block_literal, clang_convertvector_expression, clang_pack_index_expression, clang_source_location_expression, clang_type_trait_expression, compare_expression, conversion_function_id, delete_expression, equality_expression, exclusive_or_expression, fold_expression, gnu_compound_literal, gnu_extension_expression, gnu_label_address, gnu_offsetof_expression, gnu_va_arg_expression, inclusive_or_expression, lambda_expression, literal_operator_id, logical_and_expression, logical_or_expression, multiplicative_expression, new_expression, noexcept_expression, operator_function_id, pm_expression, postfix_expression, primary_expression, qualified_id, relational_expression, requires_expression, shift_expression, simple_template_id, template_id, unary_expression, unqualified_id */
 struct LogicalOrExpression : SyntaxExtra<LogicalOrExpression> {
     using SyntaxExtra<LogicalOrExpression>::SyntaxExtra;
     /* a node of one of its kinds, as this view: the kind is checked */
@@ -8312,7 +8372,7 @@ struct ModulePartition : SyntaxExtra<ModulePartition> {
     SyntaxElement identifier() const;
 };
 
-/* multiplicative-expression: one of await_expression, cast_expression, clang_bit_cast_expression, clang_convertvector_expression, clang_pack_index_expression, clang_source_location_expression, clang_type_trait_expression, conversion_function_id, delete_expression, fold_expression, gnu_compound_literal, gnu_extension_expression, gnu_label_address, gnu_offsetof_expression, gnu_va_arg_expression, lambda_expression, literal_operator_id, multiplicative_expression, new_expression, noexcept_expression, operator_function_id, pm_expression, postfix_expression, primary_expression, qualified_id, requires_expression, simple_template_id, template_id, unary_expression, unqualified_id */
+/* multiplicative-expression: one of await_expression, cast_expression, clang_bit_cast_expression, clang_block_literal, clang_convertvector_expression, clang_pack_index_expression, clang_source_location_expression, clang_type_trait_expression, conversion_function_id, delete_expression, fold_expression, gnu_compound_literal, gnu_extension_expression, gnu_label_address, gnu_offsetof_expression, gnu_va_arg_expression, lambda_expression, literal_operator_id, multiplicative_expression, new_expression, noexcept_expression, operator_function_id, pm_expression, postfix_expression, primary_expression, qualified_id, requires_expression, simple_template_id, template_id, unary_expression, unqualified_id */
 struct MultiplicativeExpression : SyntaxExtra<MultiplicativeExpression> {
     using SyntaxExtra<MultiplicativeExpression>::SyntaxExtra;
     /* a node of one of its kinds, as this view: the kind is checked */
@@ -9144,7 +9204,7 @@ struct PlaceholderTypeSpecifier : SyntaxExtra<PlaceholderTypeSpecifier> {
     SyntaxElement identifier() const;
 };
 
-/* pm-expression: one of await_expression, cast_expression, clang_bit_cast_expression, clang_convertvector_expression, clang_pack_index_expression, clang_source_location_expression, clang_type_trait_expression, conversion_function_id, delete_expression, fold_expression, gnu_compound_literal, gnu_extension_expression, gnu_label_address, gnu_offsetof_expression, gnu_va_arg_expression, lambda_expression, literal_operator_id, new_expression, noexcept_expression, operator_function_id, pm_expression, postfix_expression, primary_expression, qualified_id, requires_expression, simple_template_id, template_id, unary_expression, unqualified_id */
+/* pm-expression: one of await_expression, cast_expression, clang_bit_cast_expression, clang_block_literal, clang_convertvector_expression, clang_pack_index_expression, clang_source_location_expression, clang_type_trait_expression, conversion_function_id, delete_expression, fold_expression, gnu_compound_literal, gnu_extension_expression, gnu_label_address, gnu_offsetof_expression, gnu_va_arg_expression, lambda_expression, literal_operator_id, new_expression, noexcept_expression, operator_function_id, pm_expression, postfix_expression, primary_expression, qualified_id, requires_expression, simple_template_id, template_id, unary_expression, unqualified_id */
 struct PmExpression : SyntaxExtra<PmExpression> {
     using SyntaxExtra<PmExpression>::SyntaxExtra;
     /* a node of one of its kinds, as this view: the kind is checked */
@@ -9280,7 +9340,7 @@ struct PointerToMemberOperation : SyntaxExtra<PointerToMemberOperation> {
     PointerToMemberOperationBinary binary() const;
 };
 
-/* postfix-expression: one of clang_bit_cast_expression, clang_convertvector_expression, clang_pack_index_expression, clang_source_location_expression, clang_type_trait_expression, conversion_function_id, fold_expression, gnu_compound_literal, gnu_offsetof_expression, gnu_va_arg_expression, lambda_expression, literal_operator_id, operator_function_id, postfix_expression, primary_expression, qualified_id, requires_expression, simple_template_id, template_id, unqualified_id */
+/* postfix-expression: one of clang_bit_cast_expression, clang_block_literal, clang_convertvector_expression, clang_pack_index_expression, clang_source_location_expression, clang_type_trait_expression, conversion_function_id, fold_expression, gnu_compound_literal, gnu_offsetof_expression, gnu_va_arg_expression, lambda_expression, literal_operator_id, operator_function_id, postfix_expression, primary_expression, qualified_id, requires_expression, simple_template_id, template_id, unqualified_id */
 struct PostfixExpression : SyntaxExtra<PostfixExpression> {
     using SyntaxExtra<PostfixExpression>::SyntaxExtra;
     /* a node of one of its kinds, as this view: the kind is checked */
@@ -9347,7 +9407,7 @@ struct PostfixOperation : SyntaxExtra<PostfixOperation> {
     PostfixOperationTypeidOperation typeid_operation() const;
 };
 
-/* primary-expression: one of clang_bit_cast_expression, clang_convertvector_expression, clang_pack_index_expression, clang_source_location_expression, clang_type_trait_expression, conversion_function_id, fold_expression, gnu_offsetof_expression, gnu_va_arg_expression, lambda_expression, literal_operator_id, operator_function_id, primary_expression, qualified_id, requires_expression, simple_template_id, template_id, unqualified_id */
+/* primary-expression: one of clang_bit_cast_expression, clang_block_literal, clang_convertvector_expression, clang_pack_index_expression, clang_source_location_expression, clang_type_trait_expression, conversion_function_id, fold_expression, gnu_offsetof_expression, gnu_va_arg_expression, lambda_expression, literal_operator_id, operator_function_id, primary_expression, qualified_id, requires_expression, simple_template_id, template_id, unqualified_id */
 struct PrimaryExpression : SyntaxExtra<PrimaryExpression> {
     using SyntaxExtra<PrimaryExpression>::SyntaxExtra;
     /* a node of one of its kinds, as this view: the kind is checked */
@@ -9596,7 +9656,7 @@ struct QualifiedNamespaceSpecifier : SyntaxExtra<QualifiedNamespaceSpecifier> {
     SyntaxElement identifier() const;
 };
 
-/* relational-expression: one of additive_expression, await_expression, cast_expression, clang_bit_cast_expression, clang_convertvector_expression, clang_pack_index_expression, clang_source_location_expression, clang_type_trait_expression, compare_expression, conversion_function_id, delete_expression, fold_expression, gnu_compound_literal, gnu_extension_expression, gnu_label_address, gnu_offsetof_expression, gnu_va_arg_expression, lambda_expression, literal_operator_id, multiplicative_expression, new_expression, noexcept_expression, operator_function_id, pm_expression, postfix_expression, primary_expression, qualified_id, relational_expression, requires_expression, shift_expression, simple_template_id, template_id, unary_expression, unqualified_id */
+/* relational-expression: one of additive_expression, await_expression, cast_expression, clang_bit_cast_expression, clang_block_literal, clang_convertvector_expression, clang_pack_index_expression, clang_source_location_expression, clang_type_trait_expression, compare_expression, conversion_function_id, delete_expression, fold_expression, gnu_compound_literal, gnu_extension_expression, gnu_label_address, gnu_offsetof_expression, gnu_va_arg_expression, lambda_expression, literal_operator_id, multiplicative_expression, new_expression, noexcept_expression, operator_function_id, pm_expression, postfix_expression, primary_expression, qualified_id, relational_expression, requires_expression, shift_expression, simple_template_id, template_id, unary_expression, unqualified_id */
 struct RelationalExpression : SyntaxExtra<RelationalExpression> {
     using SyntaxExtra<RelationalExpression>::SyntaxExtra;
     /* a node of one of its kinds, as this view: the kind is checked */
@@ -9870,7 +9930,7 @@ struct SelectionStatement : SyntaxExtra<SelectionStatement> {
     SyntaxElement identifier() const;
 };
 
-/* shift-expression: one of additive_expression, await_expression, cast_expression, clang_bit_cast_expression, clang_convertvector_expression, clang_pack_index_expression, clang_source_location_expression, clang_type_trait_expression, conversion_function_id, delete_expression, fold_expression, gnu_compound_literal, gnu_extension_expression, gnu_label_address, gnu_offsetof_expression, gnu_va_arg_expression, lambda_expression, literal_operator_id, multiplicative_expression, new_expression, noexcept_expression, operator_function_id, pm_expression, postfix_expression, primary_expression, qualified_id, requires_expression, shift_expression, simple_template_id, template_id, unary_expression, unqualified_id */
+/* shift-expression: one of additive_expression, await_expression, cast_expression, clang_bit_cast_expression, clang_block_literal, clang_convertvector_expression, clang_pack_index_expression, clang_source_location_expression, clang_type_trait_expression, conversion_function_id, delete_expression, fold_expression, gnu_compound_literal, gnu_extension_expression, gnu_label_address, gnu_offsetof_expression, gnu_va_arg_expression, lambda_expression, literal_operator_id, multiplicative_expression, new_expression, noexcept_expression, operator_function_id, pm_expression, postfix_expression, primary_expression, qualified_id, requires_expression, shift_expression, simple_template_id, template_id, unary_expression, unqualified_id */
 struct ShiftExpression : SyntaxExtra<ShiftExpression> {
     using SyntaxExtra<ShiftExpression>::SyntaxExtra;
     /* a node of one of its kinds, as this view: the kind is checked */
@@ -10217,11 +10277,10 @@ struct SuffixedDeclarator : SyntaxExtra<SuffixedDeclarator> {
         narrow(!e.is_token() && (!e || accepts(e.kind())), at);
     }
     static bool accepts(SyntaxKind k);
-    AttributeSpecifierSeq attribute_specifier_seq() const;
     ParametersAndQualifiers parameters_and_qualifiers() const;
 };
 
-/* template-argument: one of additive_expression, and_expression, await_expression, cast_expression, clang_bit_cast_expression, clang_convertvector_expression, clang_pack_index_expression, clang_source_location_expression, clang_type_trait_expression, compare_expression, conditional_expression, conversion_function_id, delete_expression, equality_expression, exclusive_or_expression, fold_expression, gnu_compound_literal, gnu_extension_expression, gnu_label_address, gnu_offsetof_expression, gnu_va_arg_expression, inclusive_or_expression, lambda_expression, literal_operator_id, logical_and_expression, logical_or_expression, multiplicative_expression, new_expression, noexcept_expression, operator_function_id, pm_expression, postfix_expression, primary_expression, qualified_id, relational_expression, requires_expression, shift_expression, simple_template_id, template_id, type_id, unary_expression, unqualified_id */
+/* template-argument: one of additive_expression, and_expression, await_expression, cast_expression, clang_bit_cast_expression, clang_block_literal, clang_convertvector_expression, clang_pack_index_expression, clang_source_location_expression, clang_type_trait_expression, compare_expression, conditional_expression, conversion_function_id, delete_expression, equality_expression, exclusive_or_expression, fold_expression, gnu_compound_literal, gnu_extension_expression, gnu_label_address, gnu_offsetof_expression, gnu_va_arg_expression, inclusive_or_expression, lambda_expression, literal_operator_id, logical_and_expression, logical_or_expression, multiplicative_expression, new_expression, noexcept_expression, operator_function_id, pm_expression, postfix_expression, primary_expression, qualified_id, relational_expression, requires_expression, shift_expression, simple_template_id, template_id, type_id, unary_expression, unqualified_id */
 struct TemplateArgument : SyntaxExtra<TemplateArgument> {
     using SyntaxExtra<TemplateArgument>::SyntaxExtra;
     /* a node of one of its kinds, as this view: the kind is checked */
@@ -10252,7 +10311,7 @@ struct TemplateArgument : SyntaxExtra<TemplateArgument> {
     }
 };
 
-/* template-argument-list: one of additive_expression, and_expression, await_expression, cast_expression, clang_bit_cast_expression, clang_convertvector_expression, clang_pack_index_expression, clang_source_location_expression, clang_type_trait_expression, compare_expression, conditional_expression, conversion_function_id, delete_expression, equality_expression, exclusive_or_expression, fold_expression, gnu_compound_literal, gnu_extension_expression, gnu_label_address, gnu_offsetof_expression, gnu_va_arg_expression, inclusive_or_expression, lambda_expression, literal_operator_id, logical_and_expression, logical_or_expression, multiplicative_expression, new_expression, noexcept_expression, operator_function_id, pm_expression, postfix_expression, primary_expression, qualified_id, relational_expression, requires_expression, shift_expression, simple_template_id, template_argument_list, template_id, type_id, unary_expression, unqualified_id */
+/* template-argument-list: one of additive_expression, and_expression, await_expression, cast_expression, clang_bit_cast_expression, clang_block_literal, clang_convertvector_expression, clang_pack_index_expression, clang_source_location_expression, clang_type_trait_expression, compare_expression, conditional_expression, conversion_function_id, delete_expression, equality_expression, exclusive_or_expression, fold_expression, gnu_compound_literal, gnu_extension_expression, gnu_label_address, gnu_offsetof_expression, gnu_va_arg_expression, inclusive_or_expression, lambda_expression, literal_operator_id, logical_and_expression, logical_or_expression, multiplicative_expression, new_expression, noexcept_expression, operator_function_id, pm_expression, postfix_expression, primary_expression, qualified_id, relational_expression, requires_expression, shift_expression, simple_template_id, template_argument_list, template_id, type_id, unary_expression, unqualified_id */
 struct TemplateArgumentList : SyntaxExtra<TemplateArgumentList> {
     using SyntaxExtra<TemplateArgumentList>::SyntaxExtra;
     /* a node of one of its kinds, as this view: the kind is checked */
@@ -10814,7 +10873,7 @@ struct TypenameSpecifier : SyntaxExtra<TypenameSpecifier> {
     TypenameSpecifierNamed named() const;
 };
 
-/* unary-expression: one of await_expression, clang_bit_cast_expression, clang_convertvector_expression, clang_pack_index_expression, clang_source_location_expression, clang_type_trait_expression, conversion_function_id, delete_expression, fold_expression, gnu_compound_literal, gnu_extension_expression, gnu_label_address, gnu_offsetof_expression, gnu_va_arg_expression, lambda_expression, literal_operator_id, new_expression, noexcept_expression, operator_function_id, postfix_expression, primary_expression, qualified_id, requires_expression, simple_template_id, template_id, unary_expression, unqualified_id */
+/* unary-expression: one of await_expression, clang_bit_cast_expression, clang_block_literal, clang_convertvector_expression, clang_pack_index_expression, clang_source_location_expression, clang_type_trait_expression, conversion_function_id, delete_expression, fold_expression, gnu_compound_literal, gnu_extension_expression, gnu_label_address, gnu_offsetof_expression, gnu_va_arg_expression, lambda_expression, literal_operator_id, new_expression, noexcept_expression, operator_function_id, postfix_expression, primary_expression, qualified_id, requires_expression, simple_template_id, template_id, unary_expression, unqualified_id */
 struct UnaryExpression : SyntaxExtra<UnaryExpression> {
     using SyntaxExtra<UnaryExpression>::SyntaxExtra;
     /* a node of one of its kinds, as this view: the kind is checked */
@@ -11150,7 +11209,7 @@ template <class F> decltype(auto) AbstractDeclarator::visit(F &&f) const
 
 inline bool AdditiveExpression::accepts(SyntaxKind k)
 {
-    static const uint64_t kinds[] = {0x3e0813f8000000u, 0x1c000000000000u, 0x30003000000000u, 0x43d81c0u};
+    static const uint64_t kinds[] = {0x3e0813f8000000u, 0x1c000000000000u, 0x30003000000000u, 0xc3d81c0u};
     return syntax_kind_in(k, kinds);
 }
 
@@ -11206,7 +11265,7 @@ inline SyntaxElement AlignmentSpecifier::identifier() const
 
 inline bool AndExpression::accepts(SyntaxKind k)
 {
-    static const uint64_t kinds[] = {0x7fe0813f8000000u, 0x1c000000000000u, 0x30003000000000u, 0x43d81c0u};
+    static const uint64_t kinds[] = {0x7fe0813f8000000u, 0x1c000000000000u, 0x30003000000000u, 0xc3d81c0u};
     return syntax_kind_in(k, kinds);
 }
 
@@ -11262,7 +11321,7 @@ inline bool Assignment::accepts(SyntaxKind k)
 
 inline bool AssignmentExpression::accepts(SyntaxKind k)
 {
-    static const uint64_t kinds[] = {0xfffe081ff8000000u, 0x1c000000000001u, 0x30003000000000u, 0x43d81c0u};
+    static const uint64_t kinds[] = {0xfffe081ff8000000u, 0x1c000000000001u, 0x30003000000000u, 0xc3d81c0u};
     return syntax_kind_in(k, kinds);
 }
 
@@ -11602,7 +11661,7 @@ inline bool Captures::accepts(SyntaxKind k)
 
 inline bool CastExpression::accepts(SyntaxKind k)
 {
-    static const uint64_t kinds[] = {0x60813f8000000u, 0x1c000000000000u, 0x30003000000000u, 0x43d81c0u};
+    static const uint64_t kinds[] = {0x60813f8000000u, 0x1c000000000000u, 0x30003000000000u, 0xc3d81c0u};
     return syntax_kind_in(k, kinds);
 }
 
@@ -11676,6 +11735,26 @@ inline SyntaxElement ClangBitIntTypeSpecifier::identifier() const
     return token_of_kind(TokenKind::Identifier);
 }
 
+inline bool ClangBlockLiteral::accepts(SyntaxKind k)
+{
+    return k == SyntaxKind::ClangBlockLiteral;
+}
+
+inline AttributeSpecifierSeq ClangBlockLiteral::attribute_specifier_seq() const
+{
+    return first<AttributeSpecifierSeq>();
+}
+
+inline CompoundStatement ClangBlockLiteral::compound_statement() const
+{
+    return first<CompoundStatement>();
+}
+
+inline LambdaDeclarator ClangBlockLiteral::lambda_declarator() const
+{
+    return first<LambdaDeclarator>();
+}
+
 inline bool ClangConvertvectorExpression::accepts(SyntaxKind k)
 {
     return k == SyntaxKind::ClangConvertvectorExpression;
@@ -11723,7 +11802,7 @@ inline bool ClangSourceLocationExpression::accepts(SyntaxKind k)
 
 inline bool ClangTypeTraitArgument::accepts(SyntaxKind k)
 {
-    static const uint64_t kinds[] = {0xfffe081ff8000000u, 0x1c000000001001u, 0x30003000000000u, 0x43d81c0u};
+    static const uint64_t kinds[] = {0xfffe081ff8000000u, 0x1c000000001001u, 0x30003000000000u, 0xc3d81c0u};
     return syntax_kind_in(k, kinds);
 }
 
@@ -11734,7 +11813,7 @@ template <class F> decltype(auto) ClangTypeTraitArgument::visit(F &&f) const
 
 inline bool ClangTypeTraitArgumentList::accepts(SyntaxKind k)
 {
-    static const uint64_t kinds[] = {0xfffe081ff8000000u, 0x1c000000001001u, 0x30003000000000u, 0x43d81c0u};
+    static const uint64_t kinds[] = {0xfffe081ff8000000u, 0x1c000000001001u, 0x30003000000000u, 0xc3d81c0u};
     return syntax_kind_in(k, kinds);
 }
 
@@ -11832,7 +11911,7 @@ inline bool CommaExpression::accepts(SyntaxKind k)
 
 inline bool CompareExpression::accepts(SyntaxKind k)
 {
-    static const uint64_t kinds[] = {0xfe0813f8000000u, 0x1c000000000000u, 0x30003000000000u, 0x43d81c0u};
+    static const uint64_t kinds[] = {0xfe0813f8000000u, 0x1c000000000000u, 0x30003000000000u, 0xc3d81c0u};
     return syntax_kind_in(k, kinds);
 }
 
@@ -11883,7 +11962,7 @@ inline ConstraintExpression ConceptDefinition::constraint_expression() const
 
 inline bool Condition::accepts(SyntaxKind k)
 {
-    static const uint64_t kinds[] = {0xfffe081ff8000000u, 0x11c000000000003u, 0x30003000000000u, 0x43d81c0u};
+    static const uint64_t kinds[] = {0xfffe081ff8000000u, 0x11c000000000003u, 0x30003000000000u, 0xc3d81c0u};
     return syntax_kind_in(k, kinds);
 }
 
@@ -11924,7 +12003,7 @@ inline SyntaxElement ConditionDeclaration::identifier() const
 
 inline bool ConditionalExpression::accepts(SyntaxKind k)
 {
-    static const uint64_t kinds[] = {0xfffe0813f8000000u, 0x1c000000000000u, 0x30003000000000u, 0x43d81c0u};
+    static const uint64_t kinds[] = {0xfffe0813f8000000u, 0x1c000000000000u, 0x30003000000000u, 0xc3d81c0u};
     return syntax_kind_in(k, kinds);
 }
 
@@ -11940,7 +12019,7 @@ inline bool ConditionalOperation::accepts(SyntaxKind k)
 
 inline bool ConstantExpression::accepts(SyntaxKind k)
 {
-    static const uint64_t kinds[] = {0xfffe0813f8000000u, 0x1c000000000000u, 0x30003000000000u, 0x43d81c0u};
+    static const uint64_t kinds[] = {0xfffe0813f8000000u, 0x1c000000000000u, 0x30003000000000u, 0xc3d81c0u};
     return syntax_kind_in(k, kinds);
 }
 
@@ -11961,7 +12040,7 @@ inline bool ConstraintDisjunction::accepts(SyntaxKind k)
 
 inline bool ConstraintExpression::accepts(SyntaxKind k)
 {
-    static const uint64_t kinds[] = {0x7ffe0813f8000000u, 0x1c000000000000u, 0x30003000000000u, 0x43d81c0u};
+    static const uint64_t kinds[] = {0x7ffe0813f8000000u, 0x1c000000000000u, 0x30003000000000u, 0xc3d81c0u};
     return syntax_kind_in(k, kinds);
 }
 
@@ -11972,7 +12051,7 @@ template <class F> decltype(auto) ConstraintExpression::visit(F &&f) const
 
 inline bool ConstraintLogicalAndExpression::accepts(SyntaxKind k)
 {
-    static const uint64_t kinds[] = {0x1038000000u, 0x1c000000000000u, 0x30003200000000u, 0x43d8000u};
+    static const uint64_t kinds[] = {0x1038000000u, 0x1c000000000000u, 0x30003200000000u, 0xc3d8000u};
     return syntax_kind_in(k, kinds);
 }
 
@@ -11983,7 +12062,7 @@ template <class F> decltype(auto) ConstraintLogicalAndExpression::visit(F &&f) c
 
 inline bool ConstraintLogicalOrExpression::accepts(SyntaxKind k)
 {
-    static const uint64_t kinds[] = {0x1038000000u, 0x1c000000000000u, 0x30003300000000u, 0x43d8000u};
+    static const uint64_t kinds[] = {0x1038000000u, 0x1c000000000000u, 0x30003300000000u, 0xc3d8000u};
     return syntax_kind_in(k, kinds);
 }
 
@@ -12619,7 +12698,7 @@ inline SyntaxElement EqualInitializer::identifier() const
 
 inline bool EqualityExpression::accepts(SyntaxKind k)
 {
-    static const uint64_t kinds[] = {0x3fe0813f8000000u, 0x1c000000000000u, 0x30003000000000u, 0x43d81c0u};
+    static const uint64_t kinds[] = {0x3fe0813f8000000u, 0x1c000000000000u, 0x30003000000000u, 0xc3d81c0u};
     return syntax_kind_in(k, kinds);
 }
 
@@ -12670,7 +12749,7 @@ inline SyntaxElement ExceptionDeclaration::identifier() const
 
 inline bool ExclusiveOrExpression::accepts(SyntaxKind k)
 {
-    static const uint64_t kinds[] = {0xffe0813f8000000u, 0x1c000000000000u, 0x30003000000000u, 0x43d81c0u};
+    static const uint64_t kinds[] = {0xffe0813f8000000u, 0x1c000000000000u, 0x30003000000000u, 0xc3d81c0u};
     return syntax_kind_in(k, kinds);
 }
 
@@ -12726,7 +12805,7 @@ inline bool ExportDeclaration::accepts(SyntaxKind k)
 
 inline bool ExprOrBracedInitList::accepts(SyntaxKind k)
 {
-    static const uint64_t kinds[] = {0xfffe081ff8000000u, 0x1c000002000003u, 0x30003000000000u, 0x43d81c0u};
+    static const uint64_t kinds[] = {0xfffe081ff8000000u, 0x1c000002000003u, 0x30003000000000u, 0xc3d81c0u};
     return syntax_kind_in(k, kinds);
 }
 
@@ -12737,7 +12816,7 @@ template <class F> decltype(auto) ExprOrBracedInitList::visit(F &&f) const
 
 inline bool Expression::accepts(SyntaxKind k)
 {
-    static const uint64_t kinds[] = {0xfffe081ff8000000u, 0x1c000000000003u, 0x30003000000000u, 0x43d81c0u};
+    static const uint64_t kinds[] = {0xfffe081ff8000000u, 0x1c000000000003u, 0x30003000000000u, 0xc3d81c0u};
     return syntax_kind_in(k, kinds);
 }
 
@@ -12748,7 +12827,7 @@ template <class F> decltype(auto) Expression::visit(F &&f) const
 
 inline bool ExpressionList::accepts(SyntaxKind k)
 {
-    static const uint64_t kinds[] = {0xfffe081ff8000000u, 0x1c000006000001u, 0x30003000000000u, 0x43d81c0u};
+    static const uint64_t kinds[] = {0xfffe081ff8000000u, 0x1c000006000001u, 0x30003000000000u, 0xc3d81c0u};
     return syntax_kind_in(k, kinds);
 }
 
@@ -12809,7 +12888,7 @@ inline SyntaxElement ForRangeDeclaration::identifier() const
 
 inline bool ForRangeInitializer::accepts(SyntaxKind k)
 {
-    static const uint64_t kinds[] = {0xfffe081ff8000000u, 0x1c000002000003u, 0x30003000000000u, 0x43d81c0u};
+    static const uint64_t kinds[] = {0xfffe081ff8000000u, 0x1c000002000003u, 0x30003000000000u, 0xc3d81c0u};
     return syntax_kind_in(k, kinds);
 }
 
@@ -12946,7 +13025,7 @@ inline GnuAttributeArguments GnuAttribute::gnu_attribute_arguments() const
 
 inline bool GnuAttributeArguments::accepts(SyntaxKind k)
 {
-    static const uint64_t kinds[] = {0xfffe081ff8000000u, 0x1c000006000001u, 0x30003000000000u, 0x43d81c0u};
+    static const uint64_t kinds[] = {0xfffe081ff8000000u, 0x1c000006000001u, 0x30003000000000u, 0xc3d81c0u};
     return syntax_kind_in(k, kinds);
 }
 
@@ -13054,7 +13133,7 @@ inline GnuDesignation GnuInitializerClauses::gnu_designation() const
 
 inline bool GnuInitializerList::accepts(SyntaxKind k)
 {
-    static const uint64_t kinds[] = {0xfffe081ff8000000u, 0x1c000002000001u, 0x30003000000000u, 0x43d85c0u};
+    static const uint64_t kinds[] = {0xfffe081ff8000000u, 0x1c000002000001u, 0x30003000000000u, 0xc3d85c0u};
     return syntax_kind_in(k, kinds);
 }
 
@@ -13224,7 +13303,7 @@ inline IdentifierList IdentifierList::identifier_list() const
 
 inline bool InclusiveOrExpression::accepts(SyntaxKind k)
 {
-    static const uint64_t kinds[] = {0x1ffe0813f8000000u, 0x1c000000000000u, 0x30003000000000u, 0x43d81c0u};
+    static const uint64_t kinds[] = {0x1ffe0813f8000000u, 0x1c000000000000u, 0x30003000000000u, 0xc3d81c0u};
     return syntax_kind_in(k, kinds);
 }
 
@@ -13313,7 +13392,7 @@ template <class F> decltype(auto) Initializer::visit(F &&f) const
 
 inline bool InitializerClause::accepts(SyntaxKind k)
 {
-    static const uint64_t kinds[] = {0xfffe081ff8000000u, 0x1c000002000001u, 0x30003000000000u, 0x43d81c0u};
+    static const uint64_t kinds[] = {0xfffe081ff8000000u, 0x1c000002000001u, 0x30003000000000u, 0xc3d81c0u};
     return syntax_kind_in(k, kinds);
 }
 
@@ -13329,7 +13408,7 @@ inline bool InitializerClauses::accepts(SyntaxKind k)
 
 inline bool InitializerList::accepts(SyntaxKind k)
 {
-    static const uint64_t kinds[] = {0xfffe081ff8000000u, 0x1c000006000001u, 0x30003000000000u, 0x43d81c0u};
+    static const uint64_t kinds[] = {0xfffe081ff8000000u, 0x1c000006000001u, 0x30003000000000u, 0xc3d81c0u};
     return syntax_kind_in(k, kinds);
 }
 
@@ -13522,7 +13601,7 @@ inline SyntaxElement LiteralOperatorId::string_literal() const
 
 inline bool LogicalAndExpression::accepts(SyntaxKind k)
 {
-    static const uint64_t kinds[] = {0x3ffe0813f8000000u, 0x1c000000000000u, 0x30003000000000u, 0x43d81c0u};
+    static const uint64_t kinds[] = {0x3ffe0813f8000000u, 0x1c000000000000u, 0x30003000000000u, 0xc3d81c0u};
     return syntax_kind_in(k, kinds);
 }
 
@@ -13538,7 +13617,7 @@ inline bool LogicalAndOperation::accepts(SyntaxKind k)
 
 inline bool LogicalOrExpression::accepts(SyntaxKind k)
 {
-    static const uint64_t kinds[] = {0x7ffe0813f8000000u, 0x1c000000000000u, 0x30003000000000u, 0x43d81c0u};
+    static const uint64_t kinds[] = {0x7ffe0813f8000000u, 0x1c000000000000u, 0x30003000000000u, 0xc3d81c0u};
     return syntax_kind_in(k, kinds);
 }
 
@@ -13843,7 +13922,7 @@ inline SyntaxElement ModulePartition::identifier() const
 
 inline bool MultiplicativeExpression::accepts(SyntaxKind k)
 {
-    static const uint64_t kinds[] = {0x1e0813f8000000u, 0x1c000000000000u, 0x30003000000000u, 0x43d81c0u};
+    static const uint64_t kinds[] = {0x1e0813f8000000u, 0x1c000000000000u, 0x30003000000000u, 0xc3d81c0u};
     return syntax_kind_in(k, kinds);
 }
 
@@ -14355,7 +14434,7 @@ inline SyntaxElement PlaceholderTypeSpecifier::identifier() const
 
 inline bool PmExpression::accepts(SyntaxKind k)
 {
-    static const uint64_t kinds[] = {0xe0813f8000000u, 0x1c000000000000u, 0x30003000000000u, 0x43d81c0u};
+    static const uint64_t kinds[] = {0xe0813f8000000u, 0x1c000000000000u, 0x30003000000000u, 0xc3d81c0u};
     return syntax_kind_in(k, kinds);
 }
 
@@ -14406,7 +14485,7 @@ inline bool PointerToMemberOperation::accepts(SyntaxKind k)
 
 inline bool PostfixExpression::accepts(SyntaxKind k)
 {
-    static const uint64_t kinds[] = {0x1078000000u, 0x1c000000000000u, 0x30003000000000u, 0x43d8080u};
+    static const uint64_t kinds[] = {0x1078000000u, 0x1c000000000000u, 0x30003000000000u, 0xc3d8080u};
     return syntax_kind_in(k, kinds);
 }
 
@@ -14432,7 +14511,7 @@ inline TypenameSpecifier PostfixOperation::typename_specifier() const
 
 inline bool PrimaryExpression::accepts(SyntaxKind k)
 {
-    static const uint64_t kinds[] = {0x1038000000u, 0x1c000000000000u, 0x30003000000000u, 0x43d8000u};
+    static const uint64_t kinds[] = {0x1038000000u, 0x1c000000000000u, 0x30003000000000u, 0xc3d8000u};
     return syntax_kind_in(k, kinds);
 }
 
@@ -14570,7 +14649,7 @@ inline SyntaxElement QualifiedNamespaceSpecifier::identifier() const
 
 inline bool RelationalExpression::accepts(SyntaxKind k)
 {
-    static const uint64_t kinds[] = {0x1fe0813f8000000u, 0x1c000000000000u, 0x30003000000000u, 0x43d81c0u};
+    static const uint64_t kinds[] = {0x1fe0813f8000000u, 0x1c000000000000u, 0x30003000000000u, 0xc3d81c0u};
     return syntax_kind_in(k, kinds);
 }
 
@@ -14702,7 +14781,7 @@ inline SyntaxElement SelectionStatement::identifier() const
 
 inline bool ShiftExpression::accepts(SyntaxKind k)
 {
-    static const uint64_t kinds[] = {0x7e0813f8000000u, 0x1c000000000000u, 0x30003000000000u, 0x43d81c0u};
+    static const uint64_t kinds[] = {0x7e0813f8000000u, 0x1c000000000000u, 0x30003000000000u, 0xc3d81c0u};
     return syntax_kind_in(k, kinds);
 }
 
@@ -14893,11 +14972,6 @@ inline bool SuffixedDeclarator::accepts(SyntaxKind k)
     return k == SyntaxKind::NoptrDeclarator;
 }
 
-inline AttributeSpecifierSeq SuffixedDeclarator::attribute_specifier_seq() const
-{
-    return first<AttributeSpecifierSeq>();
-}
-
 inline ParametersAndQualifiers SuffixedDeclarator::parameters_and_qualifiers() const
 {
     return first<ParametersAndQualifiers>();
@@ -14905,7 +14979,7 @@ inline ParametersAndQualifiers SuffixedDeclarator::parameters_and_qualifiers() c
 
 inline bool TemplateArgument::accepts(SyntaxKind k)
 {
-    static const uint64_t kinds[] = {0xfffe0813f8000000u, 0x1c000000001000u, 0x30003000000000u, 0x43d81c0u};
+    static const uint64_t kinds[] = {0xfffe0813f8000000u, 0x1c000000001000u, 0x30003000000000u, 0xc3d81c0u};
     return syntax_kind_in(k, kinds);
 }
 
@@ -14916,7 +14990,7 @@ template <class F> decltype(auto) TemplateArgument::visit(F &&f) const
 
 inline bool TemplateArgumentList::accepts(SyntaxKind k)
 {
-    static const uint64_t kinds[] = {0xfffe0813f8000000u, 0x1c000000001000u, 0x30007000000000u, 0x43d81c0u};
+    static const uint64_t kinds[] = {0xfffe0813f8000000u, 0x1c000000001000u, 0x30007000000000u, 0xc3d81c0u};
     return syntax_kind_in(k, kinds);
 }
 
@@ -15270,7 +15344,7 @@ inline SyntaxElement TypenameSpecifier::identifier() const
 
 inline bool UnaryExpression::accepts(SyntaxKind k)
 {
-    static const uint64_t kinds[] = {0x20813f8000000u, 0x1c000000000000u, 0x30003000000000u, 0x43d81c0u};
+    static const uint64_t kinds[] = {0x20813f8000000u, 0x1c000000000000u, 0x30003000000000u, 0xc3d81c0u};
     return syntax_kind_in(k, kinds);
 }
 
@@ -18246,6 +18320,10 @@ template <class S, class F> decltype(auto) syntax_visit(const S &s, F &f)
         if constexpr (syntax_converts<ClangPackIndexExpression, S>)
             return syntax_call<PrimaryExpression, ConstraintLogicalAndExpression, ConstraintLogicalOrExpression, PostfixExpression, UnaryExpression, CastExpression, PmExpression, MultiplicativeExpression, AdditiveExpression, ShiftExpression, CompareExpression, RelationalExpression, EqualityExpression, AndExpression, ExclusiveOrExpression, InclusiveOrExpression, LogicalAndExpression, ConstraintExpression, LogicalOrExpression, ConditionalExpression, ConstantExpression, TemplateArgument, TemplateArgumentList, AssignmentExpression, ClangTypeTraitArgument, ClangTypeTraitArgumentList, Expression, InitializerClause, Condition, ExprOrBracedInitList, ExpressionList, ForRangeInitializer, GnuAttributeArguments, GnuInitializerList, InitializerList>(f, ClangPackIndexExpression(s.index()));
         break;
+    case SyntaxKind::ClangBlockLiteral:
+        if constexpr (syntax_converts<ClangBlockLiteral, S>)
+            return syntax_call<PrimaryExpression, ConstraintLogicalAndExpression, ConstraintLogicalOrExpression, PostfixExpression, UnaryExpression, CastExpression, PmExpression, MultiplicativeExpression, AdditiveExpression, ShiftExpression, CompareExpression, RelationalExpression, EqualityExpression, AndExpression, ExclusiveOrExpression, InclusiveOrExpression, LogicalAndExpression, ConstraintExpression, LogicalOrExpression, ConditionalExpression, ConstantExpression, TemplateArgument, TemplateArgumentList, AssignmentExpression, ClangTypeTraitArgument, ClangTypeTraitArgumentList, Expression, InitializerClause, Condition, ExprOrBracedInitList, ExpressionList, ForRangeInitializer, GnuAttributeArguments, GnuInitializerList, InitializerList>(f, ClangBlockLiteral(s.index()));
+        break;
     case SyntaxKind::Unparsed:
         if constexpr (syntax_converts<Unparsed, S>)
             return syntax_call<>(f, Unparsed(s.index()));
@@ -18414,6 +18492,11 @@ inline ClangBitCastExpression SyntaxRef::clang_bit_cast_expression() const
 inline ClangBitIntTypeSpecifier SyntaxRef::clang_bit_int_type_specifier() const
 {
     return as<ClangBitIntTypeSpecifier>();
+}
+
+inline ClangBlockLiteral SyntaxRef::clang_block_literal() const
+{
+    return as<ClangBlockLiteral>();
 }
 
 inline ClangConvertvectorExpression SyntaxRef::clang_convertvector_expression() const
@@ -19912,227 +19995,228 @@ inline UsingDeclarators SyntaxRef::using_declarators() const
    ((unparsed) and (erroneous) anywhere) */
 static constexpr EnumArray<SyntaxKind, uint64_t[4]>
     syntax_allowed_children = {{
-    {0x208007eu, 0x40000000u, 0xf1e00100275c0u, 0x18000020u}, /* translation_unit */
-    {0x208007eu, 0x40000000u, 0x30e00100275c0u, 0x18000020u}, /* declaration_seq */
-    {0x18000080u, 0x1c0002038000fcu, 0x40000030801c0000u, 0x18000010u}, /* simple_declaration */
-    {0x0u, 0x0u, 0x0u, 0x18000000u}, /* empty_declaration */
-    {0xfffe0813f8000000u, 0x1c000000000000u, 0x30003000000000u, 0x1c3d81c0u}, /* static_assert_declaration */
-    {0x0u, 0x2000u, 0x40000000001c0000u, 0x18000000u}, /* alias_declaration */
-    {0x0u, 0x0u, 0x40000000001c0000u, 0x18000000u}, /* attribute_declaration */
-    {0x1fc80u, 0x2000000000000u, 0x40000090001c0000u, 0x1bc20000u}, /* decl_specifier_seq */
-    {0x7d00u, 0x0u, 0x40000090001c0000u, 0x1bc20000u}, /* type_specifier_seq */
-    {0x1fe00u, 0x0u, 0x40000090001c0000u, 0x1bc20000u}, /* defining_type_specifier_seq */
-    {0x4000000u, 0x0u, 0x1000000000u, 0x18000000u}, /* simple_type_specifier */
-    {0x4000000u, 0x0u, 0x40000010001c0000u, 0x18000000u}, /* elaborated_type_specifier */
-    {0x4040000u, 0x0u, 0x0u, 0x18000000u}, /* elaborated_enum_specifier */
-    {0xfffe081ff8000000u, 0x1c000000000003u, 0x30003000000000u, 0x1c3d81c0u}, /* decltype_specifier */
-    {0x4000u, 0x0u, 0x800000000u, 0x18000000u}, /* placeholder_type_specifier */
-    {0x0u, 0x1400000000u, 0x0u, 0x18000000u}, /* class_specifier */
-    {0x1c20000u, 0x0u, 0x0u, 0x18000000u}, /* enum_specifier */
-    {0x340000u, 0x0u, 0x40000000001c0000u, 0x18000000u}, /* enum_head */
-    {0x4000000u, 0x0u, 0x0u, 0x18000000u}, /* enum_head_name */
-    {0x340000u, 0x0u, 0x40000000001c0000u, 0x18000000u}, /* opaque_enum_declaration */
-    {0x0u, 0x0u, 0x0u, 0x18000000u}, /* enum_key */
-    {0x100u, 0x0u, 0x0u, 0x18000000u}, /* enum_base */
-    {0x1c00000u, 0x0u, 0x0u, 0x18000000u}, /* enumerator_list */
-    {0xfffe0813f9000000u, 0x1c000000000000u, 0x30003000000000u, 0x1c3d81c0u}, /* enumerator_definition */
-    {0x0u, 0x0u, 0x40000000001c0000u, 0x18000000u}, /* enumerator */
-    {0x1000u, 0x0u, 0x0u, 0x18000000u}, /* using_enum_declaration */
-    {0x4002000u, 0x0u, 0x1000000000u, 0x18000000u}, /* nested_name_specifier */
-    {0x14000000u, 0x1c000000000000u, 0x3000000000u, 0x18000000u}, /* qualified_id */
-    {0x6000u, 0x0u, 0x1000000000u, 0x18000000u}, /* unqualified_id */
-    {0xfffe081ff8000000u, 0x81c000000000003u, 0x30003000000000u, 0x1c3d81c0u}, /* primary_expression */
-    {0xfffe081ff8006400u, 0x1c000006001003u, 0x3000b000000000u, 0x1fff81c0u}, /* postfix_expression */
-    {0x60813f8000000u, 0x1c000000001000u, 0x30003000000000u, 0x1c3d81c0u}, /* unary_expression */
-    {0xfffe081ff8000000u, 0x1c000000000003u, 0x30003000000000u, 0x1c3d81c0u}, /* noexcept_expression */
-    {0x60813f8000000u, 0x1c000000000000u, 0x30003000000000u, 0x1c3d81c0u}, /* await_expression */
-    {0xfffe081ff8000000u, 0x1c000002000001u, 0x30003000000000u, 0x1c3d81c0u}, /* yield_expression */
-    {0xfffe081ff8000000u, 0x1c000000000001u, 0x30003000000000u, 0x1c3d81c0u}, /* throw_expression */
-    {0x6000000000u, 0x800000000080000u, 0x40000004c01c0000u, 0x18000000u}, /* lambda_expression */
-    {0x78000000000u, 0x0u, 0x0u, 0x18000000u}, /* lambda_introducer */
-    {0x80u, 0x1e0800u, 0x40000000801c0000u, 0x18000000u}, /* lambda_declarator */
-    {0x70000000000u, 0x0u, 0x0u, 0x18000000u}, /* lambda_capture */
-    {0x70000000000u, 0x0u, 0x0u, 0x18000000u}, /* capture_list */
-    {0x0u, 0x0u, 0x0u, 0x18000000u}, /* simple_capture */
-    {0x0u, 0x3800000u, 0x0u, 0x18000000u}, /* init_capture */
-    {0x1300000000000u, 0x2001000u, 0x0u, 0x18000000u}, /* new_expression */
-    {0xfffe081ff8000000u, 0x1c000006000001u, 0x30003000000000u, 0x1c3d81c0u}, /* new_placement */
-    {0xc00000000100u, 0x100u, 0x0u, 0x18000000u}, /* new_type_id */
-    {0xc00000000000u, 0x100u, 0x0u, 0x18000000u}, /* new_declarator */
-    {0xfffe881ff8000000u, 0x1c000000000003u, 0x40300030001c0000u, 0x1c3d81c0u}, /* noptr_new_declarator */
-    {0xfffe081ff8000000u, 0x1c000006000001u, 0x30003000000000u, 0x1c3d81c0u}, /* new_initializer */
-    {0x60813f8000000u, 0x1c000000000000u, 0x30003000000000u, 0x1c3d81c0u}, /* delete_expression */
-    {0x60813f8000000u, 0x1c000000001000u, 0x30003000000000u, 0x1c3d81c0u}, /* cast_expression */
-    {0xe0813f8000000u, 0x1c000000000000u, 0x30003000000000u, 0x1c3d81c0u}, /* pm_expression */
-    {0x1e0813f8000000u, 0x1c000000000000u, 0x30003000000000u, 0x1c3d81c0u}, /* multiplicative_expression */
-    {0x3e0813f8000000u, 0x1c000000000000u, 0x30003000000000u, 0x1c3d81c0u}, /* additive_expression */
-    {0x7e0813f8000000u, 0x1c000000000000u, 0x30003000000000u, 0x1c3d81c0u}, /* shift_expression */
-    {0xfe0813f8000000u, 0x1c000000000000u, 0x30003000000000u, 0x1c3d81c0u}, /* compare_expression */
-    {0x1fe0813f8000000u, 0x1c000000000000u, 0x30003000000000u, 0x1c3d81c0u}, /* relational_expression */
-    {0x3fe0813f8000000u, 0x1c000000000000u, 0x30003000000000u, 0x1c3d81c0u}, /* equality_expression */
-    {0x7fe0813f8000000u, 0x1c000000000000u, 0x30003000000000u, 0x1c3d81c0u}, /* and_expression */
-    {0xffe0813f8000000u, 0x1c000000000000u, 0x30003000000000u, 0x1c3d81c0u}, /* exclusive_or_expression */
-    {0x1ffe0813f8000000u, 0x1c000000000000u, 0x30003000000000u, 0x1c3d81c0u}, /* inclusive_or_expression */
-    {0x3ffe0813f8000000u, 0x1c000000000000u, 0x30003000000000u, 0x1c3d81c0u}, /* logical_and_expression */
-    {0x7ffe0813f8000000u, 0x1c000000000000u, 0x30003000000000u, 0x1c3d81c0u}, /* logical_or_expression */
-    {0xfffe081ff8000000u, 0x1c000000000003u, 0x30003000000000u, 0x1c3d81c0u}, /* conditional_expression */
-    {0xfffe081ff8000000u, 0x1c000002000001u, 0x30003000000000u, 0x1c3d81c0u}, /* assignment_expression */
-    {0xfffe081ff8000000u, 0x1c000000000003u, 0x30003000000000u, 0x1c3d81c0u}, /* expression */
-    {0x18000000u, 0x1c0000000000fcu, 0x3000000000u, 0x18000000u}, /* init_declarator_list */
-    {0x18000000u, 0x1c0000038000f0u, 0x3080000000u, 0x18000010u}, /* init_declarator */
-    {0x18000000u, 0x1c000000000ce0u, 0x4000003000000000u, 0x18000002u}, /* declarator */
-    {0x18000000u, 0x1c0000000001e0u, 0x3000000000u, 0x18000000u}, /* ptr_declarator */
-    {0xfffe0813f8000000u, 0x1c0000000004e0u, 0x40300030001c0000u, 0x1c3d81c0u}, /* noptr_declarator */
-    {0x18000000u, 0x1c000000000000u, 0x3000000000u, 0x18000000u}, /* declarator_id */
-    {0x4000000u, 0x200u, 0x40000000001c0000u, 0x18000000u}, /* ptr_operator */
-    {0x0u, 0x200u, 0x0u, 0x18000000u}, /* cv_qualifier_seq */
-    {0x0u, 0x3e0200u, 0x40000000001c0000u, 0x18000000u}, /* parameters_and_qualifiers */
-    {0x0u, 0x1000u, 0x0u, 0x18000000u}, /* trailing_return_type */
-    {0x100u, 0x1c100u, 0x0u, 0x18000000u}, /* type_id */
-    {0x200u, 0x1c100u, 0x0u, 0x18000000u}, /* defining_type_id */
-    {0x0u, 0x10c00u, 0x0u, 0x18000000u}, /* abstract_declarator */
-    {0x0u, 0x18100u, 0x0u, 0x18000000u}, /* ptr_abstract_declarator */
-    {0xfffe0813f8000000u, 0x1c000000018500u, 0x40300030001c0000u, 0x1c3d81c0u}, /* noptr_abstract_declarator */
-    {0x0u, 0xc0000u, 0x0u, 0x18000000u}, /* parameter_declaration_clause */
-    {0x0u, 0xc0000u, 0x0u, 0x18000000u}, /* parameter_declaration_list */
-    {0xfffe081ff8000080u, 0x1c00000201c1f1u, 0x40300030001c0000u, 0x1c3d81c0u}, /* parameter_declaration */
-    {0xfffe0813f8000000u, 0x1c000000000000u, 0x30003000000000u, 0x1c3d81c0u}, /* noexcept_specifier */
-    {0xffffffffffffffffu, 0xffffffffffffffffu, 0xffffffffffffffffu, 0x1fffffffu}, /* dynamic_exception_specification */
-    {0xffffffffffffffffu, 0xffffffffffffffffu, 0xffffffffffffffffu, 0x1fffffffu}, /* type_id_list */
-    {0xfffe081ff8000000u, 0x1c000006000001u, 0x30003000000000u, 0x1c3d81c0u}, /* initializer */
-    {0xfffe081ff8000000u, 0x1c000002000001u, 0x30003000000000u, 0x1c3d81c0u}, /* brace_or_equal_initializer */
-    {0xfffe081ff8000000u, 0x1c00001e000001u, 0x30003000000000u, 0x1c3d85c0u}, /* braced_init_list */
-    {0xfffe081ff8000000u, 0x1c000006000001u, 0x30003000000000u, 0x1c3d81c0u}, /* initializer_list */
-    {0x0u, 0x18000000u, 0x0u, 0x18000000u}, /* designated_initializer_list */
-    {0x0u, 0x23000000u, 0x0u, 0x18000000u}, /* designated_initializer_clause */
-    {0xfffe0813f8000000u, 0x1c000000000000u, 0x30003000000000u, 0x1c3d81c0u}, /* designator */
-    {0x18000080u, 0x1c0101800000f0u, 0x40000030801c0000u, 0x18000000u}, /* function_definition */
-    {0x0u, 0x800400000000000u, 0x0u, 0x18000000u}, /* function_body */
-    {0x0u, 0x800400000000000u, 0x18u, 0x18000000u}, /* function_try_block */
-    {0x0u, 0x200000000u, 0x0u, 0x18000000u}, /* identifier_list */
-    {0x0u, 0x40800000000u, 0x40000010001c0000u, 0x18000000u}, /* class_head */
-    {0x4000000u, 0x0u, 0x1000000000u, 0x18000000u}, /* class_head_name */
-    {0x2080038u, 0x3040000000u, 0xe0010004000u, 0x18000020u}, /* member_specification */
-    {0x1a0800b8u, 0x1c00e0400000f0u, 0x40000c30901c4000u, 0x18000020u}, /* member_declaration */
-    {0x18000000u, 0x1c00c0000000f0u, 0x3080000000u, 0x18000000u}, /* member_declarator_list */
-    {0xfffe0813f8000000u, 0x1c0300030000f0u, 0x40300030801c0000u, 0x1c3d81c0u}, /* member_declarator */
-    {0x0u, 0x10000000000u, 0x4000000000000000u, 0x18000000u}, /* virt_specifier_seq */
-    {0x0u, 0x0u, 0x0u, 0x18000000u}, /* pure_specifier */
-    {0x6000u, 0x380000000000u, 0x1000000000u, 0x18000000u}, /* base_clause */
-    {0x2000u, 0x380000000000u, 0x1000000000u, 0x18000000u}, /* base_specifier_list */
-    {0x2000u, 0x200000000000u, 0x40000010001c0000u, 0x18000000u}, /* base_specifier */
-    {0x4000000u, 0x0u, 0x1000000000u, 0x18000000u}, /* class_or_decltype */
-    {0x0u, 0x1800000000000u, 0x0u, 0x18000000u}, /* ctor_initializer */
-    {0x0u, 0x1800000000000u, 0x0u, 0x18000000u}, /* mem_initializer_list */
-    {0xfffe081ff8006000u, 0x1c200006000001u, 0x30003000000000u, 0x1c3d81c0u}, /* mem_initializer */
-    {0xfffe0813f8000000u, 0x1c000000000000u, 0x30003000000000u, 0x1c3d81c0u}, /* explicit_specifier */
-    {0x0u, 0x0u, 0x0u, 0x18000000u}, /* operator_function_id */
-    {0x0u, 0x0u, 0x0u, 0x18000000u}, /* literal_operator_id */
-    {0x100u, 0x20000000000000u, 0x0u, 0x18000000u}, /* conversion_function_id */
-    {0x100u, 0x40000000000100u, 0x0u, 0x18000000u}, /* conversion_type_id */
-    {0x0u, 0x40000000000100u, 0x0u, 0x18000000u}, /* conversion_declarator */
-    {0x0u, 0x6c00000000000000u, 0x40000000001c0007u, 0x18004200u}, /* statement */
-    {0x18000080u, 0x1c0000030000f0u, 0x40000030001c0000u, 0x18000000u}, /* condition */
-    {0xfffe0813fa080034u, 0x6e9c000000000000u, 0x40300030001e5407u, 0x1c3dd3e4u}, /* labeled_statement */
-    {0xfffe081ff8000000u, 0x1c000000000003u, 0x30003000000000u, 0x1c3d81c0u}, /* expression_statement */
-    {0x2080034u, 0x7e80000000000000u, 0x25407u, 0x18005224u}, /* compound_statement */
-    {0x2080034u, 0x7e80000000000000u, 0x25407u, 0x18005224u}, /* statement_seq */
-    {0xfffe081ffa080034u, 0x6f9c000000000003u, 0x30003000025407u, 0x1c3dd3e4u}, /* selection_statement */
-    {0xfffe081ffa080034u, 0xef9c000002000003u, 0x30003000025407u, 0x1c3dd3e4u}, /* iteration_statement */
-    {0x18000080u, 0x1c0002000000f0u, 0x40000030001c0000u, 0x18000000u}, /* for_range_declaration */
-    {0xfffe081ff8000000u, 0x1c000002000003u, 0x30003000000000u, 0x1c3d81c0u}, /* jump_statement */
-    {0xfffe081ff8000000u, 0x1c000002000003u, 0x30003000000000u, 0x1c3d81c0u}, /* coroutine_return_statement */
-    {0x0u, 0x800000000000000u, 0x18u, 0x18000000u}, /* try_block */
-    {0x0u, 0x0u, 0x18u, 0x18000000u}, /* handler_seq */
-    {0x0u, 0x800000000000000u, 0x20u, 0x18000000u}, /* handler */
-    {0x18000100u, 0x1c00000001c1f0u, 0x40000030001c0000u, 0x18000000u}, /* exception_declaration */
-    {0x208007eu, 0x40000000u, 0x40030e00101e75c0u, 0x18000020u}, /* named_namespace_definition */
-    {0x208007eu, 0x40000000u, 0x40030e00101e75c0u, 0x18000020u}, /* unnamed_namespace_definition */
-    {0x208007eu, 0x40000000u, 0x30e00100277c0u, 0x18000020u}, /* nested_namespace_definition */
-    {0x0u, 0x0u, 0x200u, 0x18000000u}, /* enclosing_namespace_specifier */
-    {0x0u, 0x0u, 0x800u, 0x18000000u}, /* namespace_alias_definition */
-    {0x4000000u, 0x0u, 0x0u, 0x18000000u}, /* qualified_namespace_specifier */
-    {0x4000000u, 0x0u, 0x40000000001c0000u, 0x18000000u}, /* using_directive */
-    {0x208007eu, 0x40000000u, 0x30e00100275c0u, 0x18000020u}, /* linkage_specification */
-    {0x0u, 0x0u, 0x40000000001d8000u, 0x18000000u}, /* using_declaration */
-    {0x0u, 0x0u, 0x40000000001d8000u, 0x18000000u}, /* using_declarator_list */
-    {0x14000000u, 0x1c000000000000u, 0x3000000000u, 0x18000000u}, /* using_declarator */
-    {0x0u, 0x0u, 0x40000000001c0000u, 0x18000000u}, /* asm_declaration */
-    {0x0u, 0x0u, 0x40000000001c0000u, 0x18000000u}, /* attribute_specifier_seq */
-    {0x0u, 0x0u, 0x1e00000u, 0x18000000u}, /* attribute_specifier */
-    {0xfffe0813f8000000u, 0x1c000000001000u, 0x30003000000000u, 0x1c3d81c0u}, /* alignment_specifier */
-    {0x0u, 0x0u, 0x0u, 0x18000000u}, /* attribute_using_prefix */
-    {0x0u, 0x0u, 0x1c00000u, 0x18000000u}, /* attribute_list */
-    {0x0u, 0x0u, 0x3000000u, 0x18000000u}, /* attribute */
-    {0x0u, 0x0u, 0x0u, 0x18000000u}, /* attribute_scoped_token */
-    {0xfffe0813f8000000u, 0x1c000000000000u, 0x3000300c000000u, 0x1c3d81c0u}, /* attribute_argument_clause */
-    {0x0u, 0x0u, 0xc000000u, 0x18000000u}, /* balanced_token_seq */
-    {0x0u, 0x0u, 0xc000000u, 0x18000000u}, /* balanced_token */
-    {0x208007cu, 0x2040000000u, 0x30f00300275c0u, 0x18000020u}, /* template_declaration */
-    {0x0u, 0x80000u, 0x4c0000000u, 0x18000000u}, /* template_head */
-    {0x0u, 0x80000u, 0x440000000u, 0x18000000u}, /* template_parameter_list */
-    {0x1038000000u, 0x1c000000000000u, 0x30003300000000u, 0x1c3d8000u}, /* requires_clause */
-    {0x1038000000u, 0x1c000000000000u, 0x30003300000000u, 0x1c3d8000u}, /* constraint_logical_or_expression */
-    {0x1038000000u, 0x1c000000000000u, 0x30003200000000u, 0x1c3d8000u}, /* constraint_logical_and_expression */
-    {0x18000000u, 0x1c000000001000u, 0x3820000000u, 0x18000000u}, /* type_parameter */
-    {0xfffe0813fc000000u, 0x1c000000001000u, 0x30007000000000u, 0x1c3d81c0u}, /* type_constraint */
-    {0xfffe0813f8000000u, 0x1c000000001000u, 0x30007000000000u, 0x1c3d81c0u}, /* simple_template_id */
-    {0xfffe0813f8000000u, 0x1c000000001000u, 0x30007000000000u, 0x1c3d81c0u}, /* template_id */
-    {0xfffe0813f8000000u, 0x1c000000001000u, 0x30007000000000u, 0x1c3d81c0u}, /* template_argument_list */
-    {0x4000000u, 0x0u, 0x1000000000u, 0x18000000u}, /* typename_specifier */
-    {0x7ffe0813f8000000u, 0x1c000000000000u, 0x30003000000000u, 0x1c3d81c0u}, /* concept_definition */
-    {0x208007cu, 0x2040000000u, 0x30e00100275c0u, 0x18000020u}, /* explicit_instantiation */
-    {0x208007cu, 0x2040000000u, 0x30e00100275c0u, 0x18000020u}, /* explicit_specialization */
-    {0x0u, 0x20000000e0400u, 0x40000010001c0000u, 0x18000000u}, /* deduction_guide */
-    {0x0u, 0x0u, 0x40006000001c0000u, 0x18000000u}, /* module_declaration */
-    {0x0u, 0x0u, 0x800000000000u, 0x18000000u}, /* module_name */
-    {0x0u, 0x0u, 0x800000000000u, 0x18000000u}, /* module_partition */
-    {0x0u, 0x0u, 0x800000000000u, 0x18000000u}, /* module_name_qualifier */
-    {0x208007eu, 0x40000000u, 0x30e00100275c0u, 0x18000020u}, /* export_declaration */
-    {0x0u, 0x0u, 0x40006000001c0000u, 0x18000000u}, /* module_import_declaration */
-    {0x208007eu, 0x40000000u, 0x30e00100275c0u, 0x18000020u}, /* global_module_fragment */
-    {0x208007eu, 0x40000000u, 0x30e00100275c0u, 0x18000020u}, /* private_module_fragment */
-    {0x60813f8000000u, 0x1c000000000000u, 0x30003000000000u, 0x1c3d81c0u}, /* fold_expression */
-    {0x0u, 0x0u, 0xc0000000000000u, 0x18000000u}, /* requires_expression */
-    {0x0u, 0xe0000u, 0x0u, 0x18000000u}, /* requirement_parameter_list */
-    {0x0u, 0x0u, 0x2f00000000000000u, 0x18000000u}, /* requirement_body */
-    {0x0u, 0x0u, 0x2f00000000000000u, 0x18000000u}, /* requirement_seq */
-    {0xfffe081ff8000000u, 0x1c000000000003u, 0x30003000000000u, 0x1c3d81c0u}, /* simple_requirement */
-    {0x4000000u, 0x0u, 0x1000000000u, 0x18000000u}, /* type_requirement */
-    {0xfffe081ff8000000u, 0x1c000000000003u, 0x1030003000000000u, 0x1c3d81c0u}, /* compound_requirement */
-    {0x0u, 0x0u, 0x800000000u, 0x18000000u}, /* return_type_requirement */
-    {0x7ffe0813f8000000u, 0x1c000000000000u, 0x30003000000000u, 0x1c3d81c0u}, /* nested_requirement */
-    {0x0u, 0x0u, 0x8000000001a00000u, 0x18000001u}, /* gnu_attribute_specifier */
-    {0x0u, 0x0u, 0x8000000000000000u, 0x18000001u}, /* gnu_attribute_list */
-    {0xfffe081ff8000000u, 0x1c000006000001u, 0x30003000000000u, 0x1c3d81c0u}, /* gnu_attribute */
-    {0x0u, 0x0u, 0x0u, 0x18000000u}, /* gnu_asm_label */
-    {0x0u, 0x0u, 0x0u, 0x18000008u}, /* gnu_asm_statement */
-    {0xfffe081ff8000000u, 0x1c000000000003u, 0x30003000000000u, 0x1c3d81c0u}, /* gnu_asm_operand */
-    {0xffffffffffffffffu, 0xffffffffffffffffu, 0xffffffffffffffffu, 0x1fffffffu}, /* gnu_declarator */
-    {0xffffffffffffffffu, 0xffffffffffffffffu, 0xffffffffffffffffu, 0x1fffffffu}, /* gnu_extension_declaration */
-    {0xffffffffffffffffu, 0xffffffffffffffffu, 0xffffffffffffffffu, 0x1fffffffu}, /* gnu_extension_expression */
-    {0x0u, 0x2001000u, 0x0u, 0x18000000u}, /* gnu_compound_literal */
-    {0x0u, 0x0u, 0x0u, 0x18000000u}, /* gnu_label_address */
-    {0xfffe081ff8000000u, 0x1c000000000003u, 0x30003000000000u, 0x1c3d81c0u}, /* gnu_computed_goto */
-    {0xfffe081ff8000000u, 0x1c000022000001u, 0x30003000000000u, 0x1c3d8dc0u}, /* gnu_initializer_list */
-    {0x0u, 0x20000000u, 0x0u, 0x18000000u}, /* gnu_designation */
-    {0x0u, 0x800000000000000u, 0x0u, 0x18002000u}, /* microsoft_seh_try_statement */
-    {0xfffe081ff8000000u, 0x81c000000000003u, 0x30003000000000u, 0x1c3d81c0u}, /* microsoft_seh_handler */
-    {0x0u, 0x0u, 0x0u, 0x18000000u}, /* microsoft_seh_leave_statement */
-    {0xfffe081ff8000000u, 0x1c000000001003u, 0x30003000000000u, 0x1c3d81c0u}, /* gnu_offsetof_expression */
-    {0xfffe081ff8000000u, 0x1c000000001003u, 0x30003000000000u, 0x1c3d81c0u}, /* clang_type_trait_expression */
-    {0x0u, 0x1000u, 0x0u, 0x18000000u}, /* clang_type_transformation */
-    {0xfffe081ff8000000u, 0x1c000000001001u, 0x30003000000000u, 0x1c3d81c0u}, /* gnu_va_arg_expression */
-    {0xfffe081ff8000000u, 0x1c000000001001u, 0x30003000000000u, 0x1c3d81c0u}, /* clang_bit_cast_expression */
-    {0xfffe081ff8000000u, 0x1c000000001001u, 0x30003000000000u, 0x1c3d81c0u}, /* clang_convertvector_expression */
-    {0x0u, 0x0u, 0x0u, 0x18000000u}, /* clang_source_location_expression */
-    {0xfffe081ff8000000u, 0x1c000000001003u, 0x30003000000000u, 0x1c3d81c0u}, /* gnu_typeof_specifier */
-    {0x0u, 0x1000u, 0x0u, 0x18000000u}, /* clang_atomic_type_specifier */
-    {0xfffe0813f8000000u, 0x1c000000000000u, 0x30003000000000u, 0x1c3d81c0u}, /* clang_bit_int_type_specifier */
-    {0xfffe0813f8000000u, 0x1c000000000000u, 0x30003000000000u, 0x1c3d81c0u}, /* clang_pack_index_specifier */
-    {0xfffe0813f8000000u, 0x1c000000000000u, 0x30003000000000u, 0x1c3d81c0u}, /* clang_pack_index_expression */
-    {0xffffffffffffffffu, 0xffffffffffffffffu, 0xffffffffffffffffu, 0x1fffffffu}, /* unparsed */
-    {0xffffffffffffffffu, 0xffffffffffffffffu, 0xffffffffffffffffu, 0x1fffffffu}, /* erroneous */
+    {0x208007eu, 0x40000000u, 0xf1e00100275c0u, 0x30000020u}, /* translation_unit */
+    {0x208007eu, 0x40000000u, 0x30e00100275c0u, 0x30000020u}, /* declaration_seq */
+    {0x18000080u, 0x1c0002038000fcu, 0x40000030801c0000u, 0x30000010u}, /* simple_declaration */
+    {0x0u, 0x0u, 0x0u, 0x30000000u}, /* empty_declaration */
+    {0xfffe0813f8000000u, 0x1c000000000000u, 0x30003000000000u, 0x3c3d81c0u}, /* static_assert_declaration */
+    {0x0u, 0x2000u, 0x40000000001c0000u, 0x30000000u}, /* alias_declaration */
+    {0x0u, 0x0u, 0x40000000001c0000u, 0x30000000u}, /* attribute_declaration */
+    {0x1fc80u, 0x2000000000000u, 0x40000090001c0000u, 0x33c20000u}, /* decl_specifier_seq */
+    {0x7d00u, 0x0u, 0x40000090001c0000u, 0x33c20000u}, /* type_specifier_seq */
+    {0x1fe00u, 0x0u, 0x40000090001c0000u, 0x33c20000u}, /* defining_type_specifier_seq */
+    {0x4000000u, 0x0u, 0x1000000000u, 0x30000000u}, /* simple_type_specifier */
+    {0x4000000u, 0x0u, 0x40000010001c0000u, 0x30000000u}, /* elaborated_type_specifier */
+    {0x4040000u, 0x0u, 0x0u, 0x30000000u}, /* elaborated_enum_specifier */
+    {0xfffe081ff8000000u, 0x1c000000000003u, 0x30003000000000u, 0x3c3d81c0u}, /* decltype_specifier */
+    {0x4000u, 0x0u, 0x800000000u, 0x30000000u}, /* placeholder_type_specifier */
+    {0x0u, 0x1400000000u, 0x0u, 0x30000000u}, /* class_specifier */
+    {0x1c20000u, 0x0u, 0x0u, 0x30000000u}, /* enum_specifier */
+    {0x340000u, 0x0u, 0x40000000001c0000u, 0x30000000u}, /* enum_head */
+    {0x4000000u, 0x0u, 0x0u, 0x30000000u}, /* enum_head_name */
+    {0x340000u, 0x0u, 0x40000000001c0000u, 0x30000000u}, /* opaque_enum_declaration */
+    {0x0u, 0x0u, 0x0u, 0x30000000u}, /* enum_key */
+    {0x100u, 0x0u, 0x0u, 0x30000000u}, /* enum_base */
+    {0x1c00000u, 0x0u, 0x0u, 0x30000000u}, /* enumerator_list */
+    {0xfffe0813f9000000u, 0x1c000000000000u, 0x30003000000000u, 0x3c3d81c0u}, /* enumerator_definition */
+    {0x0u, 0x0u, 0x40000000001c0000u, 0x30000000u}, /* enumerator */
+    {0x1000u, 0x0u, 0x0u, 0x30000000u}, /* using_enum_declaration */
+    {0x4002000u, 0x0u, 0x1000000000u, 0x30000000u}, /* nested_name_specifier */
+    {0x14000000u, 0x1c000000000000u, 0x3000000000u, 0x30000000u}, /* qualified_id */
+    {0x6000u, 0x0u, 0x1000000000u, 0x30000000u}, /* unqualified_id */
+    {0xfffe081ff8000000u, 0x81c000000000003u, 0x30003000000000u, 0x3c3d81c0u}, /* primary_expression */
+    {0xfffe081ff8006400u, 0x1c000006001003u, 0x3000b000000000u, 0x3fff81c0u}, /* postfix_expression */
+    {0x60813f8000000u, 0x1c000000001000u, 0x30003000000000u, 0x3c3d81c0u}, /* unary_expression */
+    {0xfffe081ff8000000u, 0x1c000000000003u, 0x30003000000000u, 0x3c3d81c0u}, /* noexcept_expression */
+    {0x60813f8000000u, 0x1c000000000000u, 0x30003000000000u, 0x3c3d81c0u}, /* await_expression */
+    {0xfffe081ff8000000u, 0x1c000002000001u, 0x30003000000000u, 0x3c3d81c0u}, /* yield_expression */
+    {0xfffe081ff8000000u, 0x1c000000000001u, 0x30003000000000u, 0x3c3d81c0u}, /* throw_expression */
+    {0x6000000000u, 0x800000000080000u, 0x40000004c01c0000u, 0x30000000u}, /* lambda_expression */
+    {0x78000000000u, 0x0u, 0x0u, 0x30000000u}, /* lambda_introducer */
+    {0x80u, 0x1e0800u, 0x40000000801c0000u, 0x30000000u}, /* lambda_declarator */
+    {0x70000000000u, 0x0u, 0x0u, 0x30000000u}, /* lambda_capture */
+    {0x70000000000u, 0x0u, 0x0u, 0x30000000u}, /* capture_list */
+    {0x0u, 0x0u, 0x0u, 0x30000000u}, /* simple_capture */
+    {0x0u, 0x3800000u, 0x0u, 0x30000000u}, /* init_capture */
+    {0x1300000000000u, 0x2001000u, 0x0u, 0x30000000u}, /* new_expression */
+    {0xfffe081ff8000000u, 0x1c000006000001u, 0x30003000000000u, 0x3c3d81c0u}, /* new_placement */
+    {0xc00000000100u, 0x100u, 0x0u, 0x30000000u}, /* new_type_id */
+    {0xc00000000000u, 0x100u, 0x0u, 0x30000000u}, /* new_declarator */
+    {0xfffe881ff8000000u, 0x1c000000000003u, 0x40300030001c0000u, 0x3c3d81c0u}, /* noptr_new_declarator */
+    {0xfffe081ff8000000u, 0x1c000006000001u, 0x30003000000000u, 0x3c3d81c0u}, /* new_initializer */
+    {0x60813f8000000u, 0x1c000000000000u, 0x30003000000000u, 0x3c3d81c0u}, /* delete_expression */
+    {0x60813f8000000u, 0x1c000000001000u, 0x30003000000000u, 0x3c3d81c0u}, /* cast_expression */
+    {0xe0813f8000000u, 0x1c000000000000u, 0x30003000000000u, 0x3c3d81c0u}, /* pm_expression */
+    {0x1e0813f8000000u, 0x1c000000000000u, 0x30003000000000u, 0x3c3d81c0u}, /* multiplicative_expression */
+    {0x3e0813f8000000u, 0x1c000000000000u, 0x30003000000000u, 0x3c3d81c0u}, /* additive_expression */
+    {0x7e0813f8000000u, 0x1c000000000000u, 0x30003000000000u, 0x3c3d81c0u}, /* shift_expression */
+    {0xfe0813f8000000u, 0x1c000000000000u, 0x30003000000000u, 0x3c3d81c0u}, /* compare_expression */
+    {0x1fe0813f8000000u, 0x1c000000000000u, 0x30003000000000u, 0x3c3d81c0u}, /* relational_expression */
+    {0x3fe0813f8000000u, 0x1c000000000000u, 0x30003000000000u, 0x3c3d81c0u}, /* equality_expression */
+    {0x7fe0813f8000000u, 0x1c000000000000u, 0x30003000000000u, 0x3c3d81c0u}, /* and_expression */
+    {0xffe0813f8000000u, 0x1c000000000000u, 0x30003000000000u, 0x3c3d81c0u}, /* exclusive_or_expression */
+    {0x1ffe0813f8000000u, 0x1c000000000000u, 0x30003000000000u, 0x3c3d81c0u}, /* inclusive_or_expression */
+    {0x3ffe0813f8000000u, 0x1c000000000000u, 0x30003000000000u, 0x3c3d81c0u}, /* logical_and_expression */
+    {0x7ffe0813f8000000u, 0x1c000000000000u, 0x30003000000000u, 0x3c3d81c0u}, /* logical_or_expression */
+    {0xfffe081ff8000000u, 0x1c000000000003u, 0x30003000000000u, 0x3c3d81c0u}, /* conditional_expression */
+    {0xfffe081ff8000000u, 0x1c000002000001u, 0x30003000000000u, 0x3c3d81c0u}, /* assignment_expression */
+    {0xfffe081ff8000000u, 0x1c000000000003u, 0x30003000000000u, 0x3c3d81c0u}, /* expression */
+    {0x18000000u, 0x1c0000000000fcu, 0x3000000000u, 0x30000000u}, /* init_declarator_list */
+    {0x18000000u, 0x1c0000038000f0u, 0x3080000000u, 0x30000010u}, /* init_declarator */
+    {0x18000000u, 0x1c000000000ce0u, 0x4000003000000000u, 0x30000002u}, /* declarator */
+    {0x18000000u, 0x1c0000000001e0u, 0x3000000000u, 0x30000000u}, /* ptr_declarator */
+    {0xfffe0813f8000000u, 0x1c0000000004e0u, 0x40300030001c0000u, 0x3c3d81c0u}, /* noptr_declarator */
+    {0x18000000u, 0x1c000000000000u, 0x3000000000u, 0x30000000u}, /* declarator_id */
+    {0x4000000u, 0x200u, 0x40000000001c0000u, 0x30000000u}, /* ptr_operator */
+    {0x0u, 0x200u, 0x0u, 0x30000000u}, /* cv_qualifier_seq */
+    {0x0u, 0x3e0200u, 0x40000000001c0000u, 0x30000000u}, /* parameters_and_qualifiers */
+    {0x0u, 0x1000u, 0x0u, 0x30000000u}, /* trailing_return_type */
+    {0x100u, 0x1c100u, 0x0u, 0x30000000u}, /* type_id */
+    {0x200u, 0x1c100u, 0x0u, 0x30000000u}, /* defining_type_id */
+    {0x0u, 0x10c00u, 0x0u, 0x30000000u}, /* abstract_declarator */
+    {0x0u, 0x18100u, 0x0u, 0x30000000u}, /* ptr_abstract_declarator */
+    {0xfffe0813f8000000u, 0x1c000000018500u, 0x40300030001c0000u, 0x3c3d81c0u}, /* noptr_abstract_declarator */
+    {0x0u, 0xc0000u, 0x0u, 0x30000000u}, /* parameter_declaration_clause */
+    {0x0u, 0xc0000u, 0x0u, 0x30000000u}, /* parameter_declaration_list */
+    {0xfffe081ff8000080u, 0x1c00000201c1f1u, 0x40300030001c0000u, 0x3c3d81c0u}, /* parameter_declaration */
+    {0xfffe0813f8000000u, 0x1c000000000000u, 0x30003000000000u, 0x3c3d81c0u}, /* noexcept_specifier */
+    {0xffffffffffffffffu, 0xffffffffffffffffu, 0xffffffffffffffffu, 0x3fffffffu}, /* dynamic_exception_specification */
+    {0xffffffffffffffffu, 0xffffffffffffffffu, 0xffffffffffffffffu, 0x3fffffffu}, /* type_id_list */
+    {0xfffe081ff8000000u, 0x1c000006000001u, 0x30003000000000u, 0x3c3d81c0u}, /* initializer */
+    {0xfffe081ff8000000u, 0x1c000002000001u, 0x30003000000000u, 0x3c3d81c0u}, /* brace_or_equal_initializer */
+    {0xfffe081ff8000000u, 0x1c00001e000001u, 0x30003000000000u, 0x3c3d85c0u}, /* braced_init_list */
+    {0xfffe081ff8000000u, 0x1c000006000001u, 0x30003000000000u, 0x3c3d81c0u}, /* initializer_list */
+    {0x0u, 0x18000000u, 0x0u, 0x30000000u}, /* designated_initializer_list */
+    {0x0u, 0x23000000u, 0x0u, 0x30000000u}, /* designated_initializer_clause */
+    {0xfffe0813f8000000u, 0x1c000000000000u, 0x30003000000000u, 0x3c3d81c0u}, /* designator */
+    {0x18000080u, 0x1c0101800000f0u, 0x40000030801c0000u, 0x30000000u}, /* function_definition */
+    {0x0u, 0x800400000000000u, 0x0u, 0x30000000u}, /* function_body */
+    {0x0u, 0x800400000000000u, 0x18u, 0x30000000u}, /* function_try_block */
+    {0x0u, 0x200000000u, 0x0u, 0x30000000u}, /* identifier_list */
+    {0x0u, 0x40800000000u, 0x40000010001c0000u, 0x30000000u}, /* class_head */
+    {0x4000000u, 0x0u, 0x1000000000u, 0x30000000u}, /* class_head_name */
+    {0x2080038u, 0x3040000000u, 0xe0010004000u, 0x30000020u}, /* member_specification */
+    {0x1a0800b8u, 0x1c00e0400000f0u, 0x40000c30901c4000u, 0x30000020u}, /* member_declaration */
+    {0x18000000u, 0x1c00c0000000f0u, 0x3080000000u, 0x30000000u}, /* member_declarator_list */
+    {0xfffe0813f8000000u, 0x1c0300030000f0u, 0x40300030801c0000u, 0x3c3d81c0u}, /* member_declarator */
+    {0x0u, 0x10000000000u, 0x4000000000000000u, 0x30000000u}, /* virt_specifier_seq */
+    {0x0u, 0x0u, 0x0u, 0x30000000u}, /* pure_specifier */
+    {0x6000u, 0x380000000000u, 0x1000000000u, 0x30000000u}, /* base_clause */
+    {0x2000u, 0x380000000000u, 0x1000000000u, 0x30000000u}, /* base_specifier_list */
+    {0x2000u, 0x200000000000u, 0x40000010001c0000u, 0x30000000u}, /* base_specifier */
+    {0x4000000u, 0x0u, 0x1000000000u, 0x30000000u}, /* class_or_decltype */
+    {0x0u, 0x1800000000000u, 0x0u, 0x30000000u}, /* ctor_initializer */
+    {0x0u, 0x1800000000000u, 0x0u, 0x30000000u}, /* mem_initializer_list */
+    {0xfffe081ff8006000u, 0x1c200006000001u, 0x30003000000000u, 0x3c3d81c0u}, /* mem_initializer */
+    {0xfffe0813f8000000u, 0x1c000000000000u, 0x30003000000000u, 0x3c3d81c0u}, /* explicit_specifier */
+    {0x0u, 0x0u, 0x0u, 0x30000000u}, /* operator_function_id */
+    {0x0u, 0x0u, 0x0u, 0x30000000u}, /* literal_operator_id */
+    {0x100u, 0x20000000000000u, 0x0u, 0x30000000u}, /* conversion_function_id */
+    {0x100u, 0x40000000000100u, 0x0u, 0x30000000u}, /* conversion_type_id */
+    {0x0u, 0x40000000000100u, 0x0u, 0x30000000u}, /* conversion_declarator */
+    {0x0u, 0x6c00000000000000u, 0x40000000001c0007u, 0x30004200u}, /* statement */
+    {0x18000080u, 0x1c0000030000f0u, 0x40000030001c0000u, 0x30000000u}, /* condition */
+    {0xfffe0813fa080034u, 0x6e9c000000000000u, 0x40300030001e5407u, 0x3c3dd3e4u}, /* labeled_statement */
+    {0xfffe081ff8000000u, 0x1c000000000003u, 0x30003000000000u, 0x3c3d81c0u}, /* expression_statement */
+    {0x2080034u, 0x7e80000000000000u, 0x25407u, 0x30005224u}, /* compound_statement */
+    {0x2080034u, 0x7e80000000000000u, 0x25407u, 0x30005224u}, /* statement_seq */
+    {0xfffe081ffa080034u, 0x6f9c000000000003u, 0x30003000025407u, 0x3c3dd3e4u}, /* selection_statement */
+    {0xfffe081ffa080034u, 0xef9c000002000003u, 0x30003000025407u, 0x3c3dd3e4u}, /* iteration_statement */
+    {0x18000080u, 0x1c0002000000f0u, 0x40000030001c0000u, 0x30000000u}, /* for_range_declaration */
+    {0xfffe081ff8000000u, 0x1c000002000003u, 0x30003000000000u, 0x3c3d81c0u}, /* jump_statement */
+    {0xfffe081ff8000000u, 0x1c000002000003u, 0x30003000000000u, 0x3c3d81c0u}, /* coroutine_return_statement */
+    {0x0u, 0x800000000000000u, 0x18u, 0x30000000u}, /* try_block */
+    {0x0u, 0x0u, 0x18u, 0x30000000u}, /* handler_seq */
+    {0x0u, 0x800000000000000u, 0x20u, 0x30000000u}, /* handler */
+    {0x18000100u, 0x1c00000001c1f0u, 0x40000030001c0000u, 0x30000000u}, /* exception_declaration */
+    {0x208007eu, 0x40000000u, 0x40030e00101e75c0u, 0x30000020u}, /* named_namespace_definition */
+    {0x208007eu, 0x40000000u, 0x40030e00101e75c0u, 0x30000020u}, /* unnamed_namespace_definition */
+    {0x208007eu, 0x40000000u, 0x30e00100277c0u, 0x30000020u}, /* nested_namespace_definition */
+    {0x0u, 0x0u, 0x200u, 0x30000000u}, /* enclosing_namespace_specifier */
+    {0x0u, 0x0u, 0x800u, 0x30000000u}, /* namespace_alias_definition */
+    {0x4000000u, 0x0u, 0x0u, 0x30000000u}, /* qualified_namespace_specifier */
+    {0x4000000u, 0x0u, 0x40000000001c0000u, 0x30000000u}, /* using_directive */
+    {0x208007eu, 0x40000000u, 0x30e00100275c0u, 0x30000020u}, /* linkage_specification */
+    {0x0u, 0x0u, 0x40000000001d8000u, 0x30000000u}, /* using_declaration */
+    {0x0u, 0x0u, 0x40000000001d8000u, 0x30000000u}, /* using_declarator_list */
+    {0x14000000u, 0x1c000000000000u, 0x3000000000u, 0x30000000u}, /* using_declarator */
+    {0x0u, 0x0u, 0x40000000001c0000u, 0x30000000u}, /* asm_declaration */
+    {0x0u, 0x0u, 0x40000000001c0000u, 0x30000000u}, /* attribute_specifier_seq */
+    {0x0u, 0x0u, 0x1e00000u, 0x30000000u}, /* attribute_specifier */
+    {0xfffe0813f8000000u, 0x1c000000001000u, 0x30003000000000u, 0x3c3d81c0u}, /* alignment_specifier */
+    {0x0u, 0x0u, 0x0u, 0x30000000u}, /* attribute_using_prefix */
+    {0x0u, 0x0u, 0x1c00000u, 0x30000000u}, /* attribute_list */
+    {0x0u, 0x0u, 0x3000000u, 0x30000000u}, /* attribute */
+    {0x0u, 0x0u, 0x0u, 0x30000000u}, /* attribute_scoped_token */
+    {0xfffe0813f8000000u, 0x1c000000000000u, 0x3000300c000000u, 0x3c3d81c0u}, /* attribute_argument_clause */
+    {0x0u, 0x0u, 0xc000000u, 0x30000000u}, /* balanced_token_seq */
+    {0x0u, 0x0u, 0xc000000u, 0x30000000u}, /* balanced_token */
+    {0x208007cu, 0x2040000000u, 0x30f00300275c0u, 0x30000020u}, /* template_declaration */
+    {0x0u, 0x80000u, 0x4c0000000u, 0x30000000u}, /* template_head */
+    {0x0u, 0x80000u, 0x440000000u, 0x30000000u}, /* template_parameter_list */
+    {0x1038000000u, 0x1c000000000000u, 0x30003300000000u, 0x3c3d8000u}, /* requires_clause */
+    {0x1038000000u, 0x1c000000000000u, 0x30003300000000u, 0x3c3d8000u}, /* constraint_logical_or_expression */
+    {0x1038000000u, 0x1c000000000000u, 0x30003200000000u, 0x3c3d8000u}, /* constraint_logical_and_expression */
+    {0x18000000u, 0x1c000000001000u, 0x3820000000u, 0x30000000u}, /* type_parameter */
+    {0xfffe0813fc000000u, 0x1c000000001000u, 0x30007000000000u, 0x3c3d81c0u}, /* type_constraint */
+    {0xfffe0813f8000000u, 0x1c000000001000u, 0x30007000000000u, 0x3c3d81c0u}, /* simple_template_id */
+    {0xfffe0813f8000000u, 0x1c000000001000u, 0x30007000000000u, 0x3c3d81c0u}, /* template_id */
+    {0xfffe0813f8000000u, 0x1c000000001000u, 0x30007000000000u, 0x3c3d81c0u}, /* template_argument_list */
+    {0x4000000u, 0x0u, 0x1000000000u, 0x30000000u}, /* typename_specifier */
+    {0x7ffe0813f8000000u, 0x1c000000000000u, 0x30003000000000u, 0x3c3d81c0u}, /* concept_definition */
+    {0x208007cu, 0x2040000000u, 0x30e00100275c0u, 0x30000020u}, /* explicit_instantiation */
+    {0x208007cu, 0x2040000000u, 0x30e00100275c0u, 0x30000020u}, /* explicit_specialization */
+    {0x0u, 0x20000000e0400u, 0x40000010001c0000u, 0x30000000u}, /* deduction_guide */
+    {0x0u, 0x0u, 0x40006000001c0000u, 0x30000000u}, /* module_declaration */
+    {0x0u, 0x0u, 0x800000000000u, 0x30000000u}, /* module_name */
+    {0x0u, 0x0u, 0x800000000000u, 0x30000000u}, /* module_partition */
+    {0x0u, 0x0u, 0x800000000000u, 0x30000000u}, /* module_name_qualifier */
+    {0x208007eu, 0x40000000u, 0x30e00100275c0u, 0x30000020u}, /* export_declaration */
+    {0x0u, 0x0u, 0x40006000001c0000u, 0x30000000u}, /* module_import_declaration */
+    {0x208007eu, 0x40000000u, 0x30e00100275c0u, 0x30000020u}, /* global_module_fragment */
+    {0x208007eu, 0x40000000u, 0x30e00100275c0u, 0x30000020u}, /* private_module_fragment */
+    {0x60813f8000000u, 0x1c000000000000u, 0x30003000000000u, 0x3c3d81c0u}, /* fold_expression */
+    {0x0u, 0x0u, 0xc0000000000000u, 0x30000000u}, /* requires_expression */
+    {0x0u, 0xe0000u, 0x0u, 0x30000000u}, /* requirement_parameter_list */
+    {0x0u, 0x0u, 0x2f00000000000000u, 0x30000000u}, /* requirement_body */
+    {0x0u, 0x0u, 0x2f00000000000000u, 0x30000000u}, /* requirement_seq */
+    {0xfffe081ff8000000u, 0x1c000000000003u, 0x30003000000000u, 0x3c3d81c0u}, /* simple_requirement */
+    {0x4000000u, 0x0u, 0x1000000000u, 0x30000000u}, /* type_requirement */
+    {0xfffe081ff8000000u, 0x1c000000000003u, 0x1030003000000000u, 0x3c3d81c0u}, /* compound_requirement */
+    {0x0u, 0x0u, 0x800000000u, 0x30000000u}, /* return_type_requirement */
+    {0x7ffe0813f8000000u, 0x1c000000000000u, 0x30003000000000u, 0x3c3d81c0u}, /* nested_requirement */
+    {0x0u, 0x0u, 0x8000000001a00000u, 0x30000001u}, /* gnu_attribute_specifier */
+    {0x0u, 0x0u, 0x8000000000000000u, 0x30000001u}, /* gnu_attribute_list */
+    {0xfffe081ff8000000u, 0x1c000006000001u, 0x30003000000000u, 0x3c3d81c0u}, /* gnu_attribute */
+    {0x0u, 0x0u, 0x0u, 0x30000000u}, /* gnu_asm_label */
+    {0x0u, 0x0u, 0x0u, 0x30000008u}, /* gnu_asm_statement */
+    {0xfffe081ff8000000u, 0x1c000000000003u, 0x30003000000000u, 0x3c3d81c0u}, /* gnu_asm_operand */
+    {0xffffffffffffffffu, 0xffffffffffffffffu, 0xffffffffffffffffu, 0x3fffffffu}, /* gnu_declarator */
+    {0xffffffffffffffffu, 0xffffffffffffffffu, 0xffffffffffffffffu, 0x3fffffffu}, /* gnu_extension_declaration */
+    {0xffffffffffffffffu, 0xffffffffffffffffu, 0xffffffffffffffffu, 0x3fffffffu}, /* gnu_extension_expression */
+    {0x0u, 0x2001000u, 0x0u, 0x30000000u}, /* gnu_compound_literal */
+    {0x0u, 0x0u, 0x0u, 0x30000000u}, /* gnu_label_address */
+    {0xfffe081ff8000000u, 0x1c000000000003u, 0x30003000000000u, 0x3c3d81c0u}, /* gnu_computed_goto */
+    {0xfffe081ff8000000u, 0x1c000022000001u, 0x30003000000000u, 0x3c3d8dc0u}, /* gnu_initializer_list */
+    {0x0u, 0x20000000u, 0x0u, 0x30000000u}, /* gnu_designation */
+    {0x0u, 0x800000000000000u, 0x0u, 0x30002000u}, /* microsoft_seh_try_statement */
+    {0xfffe081ff8000000u, 0x81c000000000003u, 0x30003000000000u, 0x3c3d81c0u}, /* microsoft_seh_handler */
+    {0x0u, 0x0u, 0x0u, 0x30000000u}, /* microsoft_seh_leave_statement */
+    {0xfffe081ff8000000u, 0x1c000000001003u, 0x30003000000000u, 0x3c3d81c0u}, /* gnu_offsetof_expression */
+    {0xfffe081ff8000000u, 0x1c000000001003u, 0x30003000000000u, 0x3c3d81c0u}, /* clang_type_trait_expression */
+    {0x0u, 0x1000u, 0x0u, 0x30000000u}, /* clang_type_transformation */
+    {0xfffe081ff8000000u, 0x1c000000001001u, 0x30003000000000u, 0x3c3d81c0u}, /* gnu_va_arg_expression */
+    {0xfffe081ff8000000u, 0x1c000000001001u, 0x30003000000000u, 0x3c3d81c0u}, /* clang_bit_cast_expression */
+    {0xfffe081ff8000000u, 0x1c000000001001u, 0x30003000000000u, 0x3c3d81c0u}, /* clang_convertvector_expression */
+    {0x0u, 0x0u, 0x0u, 0x30000000u}, /* clang_source_location_expression */
+    {0xfffe081ff8000000u, 0x1c000000001003u, 0x30003000000000u, 0x3c3d81c0u}, /* gnu_typeof_specifier */
+    {0x0u, 0x1000u, 0x0u, 0x30000000u}, /* clang_atomic_type_specifier */
+    {0xfffe0813f8000000u, 0x1c000000000000u, 0x30003000000000u, 0x3c3d81c0u}, /* clang_bit_int_type_specifier */
+    {0xfffe0813f8000000u, 0x1c000000000000u, 0x30003000000000u, 0x3c3d81c0u}, /* clang_pack_index_specifier */
+    {0xfffe0813f8000000u, 0x1c000000000000u, 0x30003000000000u, 0x3c3d81c0u}, /* clang_pack_index_expression */
+    {0x4000000000u, 0x800000000000000u, 0x40000000001c0000u, 0x30000000u}, /* clang_block_literal */
+    {0xffffffffffffffffu, 0xffffffffffffffffu, 0xffffffffffffffffu, 0x3fffffffu}, /* unparsed */
+    {0xffffffffffffffffu, 0xffffffffffffffffu, 0xffffffffffffffffu, 0x3fffffffu}, /* erroneous */
 }};
 /* the list kinds: a child of the same kind is a list not flattened */
 static const uint64_t syntax_list_kinds[4] = {0x10000400002u, 0x1000004008040004u, 0x100000044000000u, 0x0u};

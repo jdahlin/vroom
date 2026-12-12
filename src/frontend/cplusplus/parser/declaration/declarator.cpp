@@ -226,7 +226,11 @@ NodeIndex Parser::ptr_declarator(DeclaratorForm form, DeclaratorFacts &facts)
  *
  * An attribute-specifier-seq follows only a declarator-id or an array's ']':
  * [[ anywhere else in a declarator is no attribute-specifier, and
- * [dcl.attr.grammar]/7 forbids it.
+ * [dcl.attr.grammar]/7 forbids it.  [ext:gnu_attributes] GNU attributes may
+ * open the parentheses (clang's ParseParenDeclarator):
+ *
+ *     noptr-declarator:
+ *         ( gnu-attribute-specifier-seq ptr-declarator )
  */
 /* ... before a declarator-id */
 bool Parser::named_pack_follows()
@@ -272,6 +276,12 @@ NodeIndex Parser::noptr_declarator(DeclaratorForm form, DeclaratorFacts &facts)
         !(form != DeclaratorForm::Concrete && parameters_follow(form))) {
         /* ( ptr-declarator ) */
         add_token();
+        /* [ext:gnu_attributes] attributes at the start of the parentheses */
+        if (form == DeclaratorForm::Concrete) {
+            gnu_attributes_opt();
+            if (failed())
+                return 0;
+        }
         ptr_declarator(form, facts);
         if (failed())
             return 0;

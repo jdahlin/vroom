@@ -71,6 +71,9 @@ constexpr EnumArray<Extension, ExtensionDescription> extensions = {{
 bool ImplementationDefinedBehavior::has(Extension e) const
 {
     auto vendor = static_cast<unsigned>(extensions[e].vendor);
+    /* (-fdeclspec: __declspec alone, clang's DeclSpecKeyword) */
+    if (e == Extension::MicrosoftDeclspec && declspec_keyword)
+        return true;
     if (vendor == static_cast<unsigned>(ExtensionVendor::Microsoft))
         return microsoft_extensions;
     if (e == Extension::ClangBlocks)

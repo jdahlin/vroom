@@ -3569,6 +3569,9 @@ class SemanticAnalysis
     /* the last refusal recorded was of a use of e, a name held by a
        declaration not analysed: it names that declaration */
     void last_unsupported_held_by(EntityIndex e);
+    /* the last refusal is of a name no declaration analysed declares: held
+       by the first declaration not parsed that may declare it */
+    void last_unsupported_held_by_unparsed(uint32_t name);
     /* the last refusal of an instantiation: the failure of the
        specialization's own analysis, "instantiation refused: [SUBCLAUSE]
        FILE:LINE DETAIL" */
@@ -5266,6 +5269,9 @@ class SemanticAnalysis
     /* a declarator analysed now may have a cv-qualifier-seq: a member
        declarator, or one whose declarator-id is a qualified-id */
     bool in_member_declarator = false;
+    /* the class whose constructor or destructor special_member_declarator
+       analyses */
+    EntityIndex special_member_class;
     /* in a member-declaration, where clang::reinitializes is without
        effect; elsewhere clang rejects it, and vcc refuses it */
     bool in_member_declaration = false;
@@ -5849,6 +5855,10 @@ class SemanticAnalysis
     AnalysisResult lambda_call_type(SyntaxRef n, SyntaxRef d, LambdaContext &l,
                                     QualifiedType &type,
                                     OwnedArray<ParameterMeaning> &parameters);
+    /* [ext:clang_blocks] a block literal: a lambda's closure that
+       captures by copy, as a block pointer to its call operator's type */
+    AnalysisResult clang_block_literal(ClangBlockLiteral n,
+                                       ExpressionMeaning &m);
     AnalysisResult lambda_body(SyntaxRef n, SyntaxElement body,
                                LambdaContext &l,
                                OwnedArray<ParameterMeaning> &parameters,
@@ -6309,6 +6319,9 @@ class SemanticAnalysis
     AnalysisResult pack_index_type(SyntaxRef n, QualifiedType &type,
                                    Qualifiers &cv);
     AnalysisResult pack_index_expression(SyntaxRef n, ExpressionMeaning &m);
+    /* whether a pack index names a template template-parameter pack's
+       element */
+    bool pack_index_template_parameter(SyntaxRef n);
     AnalysisResult clang_bit_int_type(SyntaxRef n, bool is_unsigned,
                                       QualifiedType &type);
     /* [ext:gnu_typeof] the type typeof ( expression or type-id ) denotes */
@@ -9807,6 +9820,9 @@ class SemanticAnalysis
            the definition's qualifier also names */
         bool member_class = false;
         uint32_t outer_record = 0, outer_instantiation = 0;
+        /* the entities there were when it was recorded: a specialization
+           of the class below that number was instantiated before it */
+        uint32_t entities_before = 0;
     };
     OwnedArray<TemplateMemberDefinition> template_member_definitions;
     /* the enum-key and enum-base of the enum-head whose name is the token
@@ -9854,7 +9870,21 @@ class SemanticAnalysis
                                   Optional<TokenIndex &> name = {}) const;
     SyntaxRef out_of_class_variable_member(SyntaxRef declaration,
                                            Optional<TokenIndex &> name = {},
-                                           bool class_named = false) const;
+                                           bool class_named = false,
+                                           bool partial = false) const;
+    /* the member's simple-template-id of a member variable template's
+       partial specialization defined outside its class (S<T>::v<U *>), or 0 */
+    SyntaxRef out_of_class_partial_member(SyntaxRef declaration) const;
+    SyntaxRef
+    member_class_of_member_template(SyntaxRef declaration, size_t heads,
+                                    Optional<TokenIndex &> name) const;
+    SyntaxRef member_definition_qualifier(SyntaxRef definition,
+                                          Optional<TokenIndex &> name) const;
+    EntityIndex member_class_definition(const TemplateMemberDefinition &o,
+                                        EntityIndex specialization,
+                                        TokenIndex &name);
+    bool out_of_class_constructor_template_id(SyntaxRef definition) const;
+    bool out_of_class_destructor_mismatch(SyntaxRef definition);
     SyntaxRef out_of_class_nested(SyntaxRef definition,
                                   Optional<TokenIndex &> name = {}) const;
     EntityIndex explicit_specialization_nominated(TemplateDeclaration t,
@@ -9911,6 +9941,8 @@ class SemanticAnalysis
     AnalysisResult template_type(SyntaxRef id, EntityIndex scope,
                                  bool qualified, TypeIndex &type,
                                  Optional<Qualifiers &> cv = {});
+    /* [class.dtor]/1: ~ simple-template-id names the class c */
+    AnalysisResult destructor_template_id(SyntaxRef id, EntityIndex c);
     AnalysisResult specialization_matching_in_progress(
         SyntaxRef at, TemplateRef class_template,
         const TemplateArgument *arguments, uint32_t count);
@@ -11531,6 +11563,9 @@ class SemanticAnalysis
         EntityIndex scope;
         /* its syntax error was reported and nothing in it is unparsed */
         bool erroneous = false;
+        /* the declaration (a refusal of a name it may declare is held by
+           it, last_unsupported_held_by_unparsed) */
+        SyntaxRef node;
     };
     OwnedArray<UnparsedRange> unparsed_declarations;
     /* [temp.inst]/1: the member-declarations of the specialization being

@@ -886,9 +886,12 @@ AnalysisResult SemanticAnalysis::declare(SyntaxRef declaration, TokenIndex id,
                        record.fundamental == FundamentalType::Void;
         /* [basic.def]/5: "In the definition of an object, the type of that
            object shall not be an incomplete type" */
-        if (definition && !initialized &&
-            (is_void ||
-             (record.kind == Type::Kind::Array && !record.bound_known)))
+        /* (one with an initializer is a definition, [basic.def]/2, extern
+           too) */
+        if (((definition && !initialized) &&
+             (is_void ||
+              (record.kind == Type::Kind::Array && !record.bound_known))) ||
+            (is_void && initialized))
             return ill_formed_at_token(id,
                                        "in the definition of an object, the "
                                        "type of that object shall not be an "
@@ -897,9 +900,6 @@ AnalysisResult SemanticAnalysis::declare(SyntaxRef declaration, TokenIndex id,
         /* an extern object of type cv void, no definition: [impl.clang]
            "variable has incomplete type 'void'" ([basic.types]/5 forbids
            only defining one) */
-        if (is_void && initialized)
-            return not_supported_because(declaration, "basic.types",
-                                         "an initialized object of type void");
         if (is_void)
             return ill_formed_at_token(
                 id, "a variable shall not have type void", "basic.types");
