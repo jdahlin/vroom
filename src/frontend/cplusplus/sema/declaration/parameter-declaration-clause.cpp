@@ -710,7 +710,8 @@ AnalysisResult SemanticAnalysis::function(SyntaxRef parameters,
            deleted when forming the function type." */
         /* [class.abstract]/3 (Note), [dcl.fct.def.general]/2: a
            parameter of abstract class type is checked where the function
-           is defined or called: not analysed */
+           is defined or called ([expr.call]/7, call_with); a declaration
+           alone has it (P0929R2, which clang applies to every edition) */
         if (abstract_class(t)) {
             /* [impl.clang] C++17's [temp.deduct]/8.12, which clang keeps
                after P0929R2: a substitution that makes a parameter of
@@ -726,8 +727,6 @@ AnalysisResult SemanticAnalysis::function(SyntaxRef parameters,
                                   "the type of a parameter of a function "
                                   "definition shall not be an abstract class",
                                   "dcl.fct.def.general");
-            return not_supported_because(declarations2[k], "class.abstract",
-                                         "a parameter of abstract class type");
         }
         if (record.kind == Type::Kind::Array)
             t = QualifiedType::make(type_table.pointer_to(record.operand),
@@ -927,8 +926,7 @@ AnalysisResult SemanticAnalysis::function(SyntaxRef parameters,
                               "the return type of a function definition "
                               "shall not be an abstract class",
                               "dcl.fct.def.general");
-        return not_supported_because(parameters, "class.abstract",
-                                     "a return type that is an abstract class");
+        /* (a declaration alone has it, P0929R2) */
     }
     /* [except.spec]/2: part of the type since C++17 (P0012R1); before it
        a function's own, which nothing analysed asks about */
