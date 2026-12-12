@@ -6316,6 +6316,9 @@ class SemanticAnalysis
     AnalysisResult pack_index_type(SyntaxRef n, QualifiedType &type,
                                    Qualifiers &cv);
     AnalysisResult pack_index_expression(SyntaxRef n, ExpressionMeaning &m);
+    /* whether a pack index names a template template-parameter pack's
+       element */
+    bool pack_index_template_parameter(SyntaxRef n);
     AnalysisResult clang_bit_int_type(SyntaxRef n, bool is_unsigned,
                                       QualifiedType &type);
     /* [ext:gnu_typeof] the type typeof ( expression or type-id ) denotes */

@@ -87,6 +87,21 @@ AnalysisResult SemanticAnalysis::pack_index_type(SyntaxRef n,
     uint32_t element = 0;
     bool dependent = false;
     VTRY(r, pack_index(n, element, dependent));
+    /* [temp.names]/1, [temp.arg.template]: a template template-parameter's
+       element names a class template, whose specialization a type needs
+       its arguments for (before C++17, which deduces them from an
+       initializer, [dcl.type.class.deduct]): [impl.clang] "too few
+       template arguments for template template parameter" */
+    /* (the template's own error, whatever its argument: in an
+       instantiation not the specialization's, count_error) */
+    if (pack_index_template_parameter(n) &&
+        tokens.files.behavior.edition < StandardEdition::Cplusplus17) {
+        ScopedValue<bool> independent(argument_named, false);
+        return ill_formed(n,
+                          "a template template-parameter pack's element "
+                          "used as a type without template arguments",
+                          "temp.names");
+    }
     if (dependent) {
         /* [temp.dep.type]: a type known by how it is written */
         type = QualifiedType::make(dependent_written_type(n), cv_none);
@@ -105,6 +120,24 @@ AnalysisResult SemanticAnalysis::pack_index_type(SyntaxRef n,
     type = QualifiedType::make(t.unqualified(), cv_none);
     cv |= t.cv();
     return AnalysisResult::WellFormed;
+}
+
+bool SemanticAnalysis::pack_index_template_parameter(SyntaxRef n)
+{
+    TokenIndex name = first_element(n.elements()).token();
+    LookupResult found =
+        lookup_unqualified(tokens.identifier(name), LookupFilter::Any);
+    if (found.entity && is_template_template_parameter(found.entity))
+        return true;
+    /* (in an instantiation the pack is bound: its element's kind) */
+    uint32_t element = 0;
+    bool dependent = false;
+    if (pack_index(n, element, dependent) != AnalysisResult::WellFormed ||
+        dependent)
+        return false;
+    EntityIndex pack = find_pack(tokens.identifier(name));
+    return pack && element < entity_table[pack].member_count &&
+           class_template_of(pack_elements[entity_table[pack].value + element]);
 }
 
 /* [ext:clang_pack_indexing] E...[I] as an expression */

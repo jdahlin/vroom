@@ -1122,6 +1122,20 @@ check the tentative access against the selected function.  Validated: a
 `src/test/diag` case with the two overloads (clang: private member), and
 `src/test/cxx/run/friend-member-parameter-access.cpp` still accepted.
 
+## C++ front end: a class template member's syntax error fails its instantiations (2026-12-12)
+`template<class T> struct S { typedef int a b; }; S<int> s;`: the member is
+an `Erroneous` node, its error reported at the definition; an instantiation
+of `S` is ill-formed for it (class_specifier), so `S<int> s` is too, where
+clang drops the member and accepts the use
+(SemaCXX/cxx2d-pack-indexing-template-ext-diags.cpp:44, `TT...[0]<int>`).
+Dropping every `Erroneous` member in an instantiation is wrong the other
+way: a member the parser refuses by a rule on its form
+(`violates_whatever_the_names`, `W operator++(int) = default;`) is one
+clang reports again in each instantiation and its uses fail
+(cxx2d-defaulted-postfix-operators.cpp:51).  Record on the node which kind
+of failure made it and drop only syntax errors.  Validated: both tests'
+declarations as clang's, cxx-sema no worse.
+
 ## C++ front end: unexpanded packs in a template's lambda or block body (2026-12-12)
 `[](Args *...a) { return f(a); }` in a template's definition (the same
 with a block literal, `^(Args *...a) { ... }`): `a` is a pack that no

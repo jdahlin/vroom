@@ -739,6 +739,13 @@ NodeIndex Parser::decl_specifier_seq(DeclSpecifierFacts &facts,
                 clang_pack_index(SyntaxKind::ClangPackIndexSpecifier);
                 if (failed())
                     return 0;
+                /* [impl.clang] a template-argument-list after it (P3670's
+                   TT...[0]<int>, C++2d) is not taken: "expected member
+                   name or ';' after declaration specifiers" */
+                if (at(PreprocessingOpOrPunc::Less))
+                    return violates_whatever_the_names(
+                        "a declarator after a pack-index-specifier",
+                        "ext.clang", position);
                 facts.has_defining_type_specifier = true;
             } else if (c == NameClass::Concept &&
                        (at(StandardKeyword::Auto, length) ||
