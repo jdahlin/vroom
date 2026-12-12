@@ -5829,7 +5829,8 @@ static CodegenValue walk_value_emit_inner_t(CodegenContext *e, uint32_t n)
 
         Target::op_store(e, r, &at, 8);
         Target::op_tfree(e, r);
-        if (walk_type_is_in_memory_t<Target>(e, rt) && !CODEGEN_IS_WIN64(c)) {
+        if (walk_type_is_in_memory_t<Target>(e, rt) &&
+            (!CODEGEN_IS_WIN64(c) || c->o->microsoft_abi)) {
             e->call_destination = at.offset;
             CodegenValue done = walk_value_emit_t<Target>(e, x->b);
 
