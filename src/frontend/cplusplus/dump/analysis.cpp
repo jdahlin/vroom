@@ -1282,7 +1282,19 @@ static void dump_microsoft_layout_claims(const SemanticAnalysis &analysis,
             const Entity &member = analysis.entity_table[field.entity];
             print(out, "field\t", static_cast<unsigned long long>(field.offset),
                   "\t");
-            if (member.name) {
+            if (member.base_subobject) {
+                /* a base subobject has no name: "base:" and its class's */
+                const Type &base =
+                    analysis.type_table[member.type.unqualified()];
+                OwnedBuffer base_name;
+                if (base.entity &&
+                    layout_class_name(analysis, tokens, base.entity, false,
+                                      false, base_name.get())) {
+                    print(out, "base:");
+                    common::buffer_append(out, base_name.data(),
+                                          base_name.size());
+                }
+            } else if (member.name) {
                 size_t length = 0;
                 const char *spelled =
                     tokens.pp.identifier_spelling(member.name - 1, &length);
