@@ -562,6 +562,9 @@ enum class GnuFlag : uint64_t {
     /* [ext:microsoft_declspec] __declspec(property(get=, put=)): a member
        that names accessor functions and has no storage */
     MsProperty = 1ull << 39,
+    /* clang's pass_object_size on a parameter, recorded on the function: its
+       type has information (ExtParameterInfo) no type spelling carries */
+    PassObjectSize = 1ull << 42,
 };
 template <> inline constexpr bool is_flag_enum<GnuFlag> = true;
 using GnuFlags = Flags<GnuFlag>;
@@ -3158,6 +3161,8 @@ class SemanticAnalysis
     /* class c declares a constructor template not deleted on its first
        declaration (a user-declared constructor, [impl.clang]) */
     bool has_user_constructor_template(EntityIndex c) const;
+    /* member function f's first declaration is defaulted ([dcl.fct.def.default]) */
+    bool declared_defaulted(EntityIndex f) const;
     /* class c has a constructor entity or a constructor template */
     bool has_constructors(EntityIndex c) const;
     /* whether entity e has a name and it is spelled text */
@@ -3744,6 +3749,11 @@ class SemanticAnalysis
     bool ambiguous_injected_base(EntityIndex outer, SyntaxRef base_clause,
                                  SyntaxRef members, uint32_t name,
                                  const OwnedArray<uint32_t> &parameters);
+    void dependent_allocation_size(SyntaxRef m,
+                                   const OwnedArray<uint32_t> &type_parameters);
+    /* the first parameters of allocation functions in class templates that
+       dependent_allocation_size reported: instantiated, not again */
+    OwnedArray<TokenIndex> dependent_allocation_errors;
     void
     dependent_function_parameters(SyntaxRef declarator, SyntaxRef body,
                                   const OwnedArray<uint32_t> &type_parameters,
@@ -4423,6 +4433,9 @@ class SemanticAnalysis
            specializations are friends */
         EntityIndex template_entity = 0;
     };
+    /* a parameter with pass_object_size was analysed since the last
+       function declaration took its flags */
+    bool pass_object_size_seen = false;
     OwnedArray<FriendRecord> friends;
     /* a member function that a using-declaration in class c made more
        accessible than it is declared ([namespace.udecl]/19) */
@@ -6136,9 +6149,17 @@ class SemanticAnalysis
   private:
     bool virtual_destructor(EntityIndex c) const;
     bool triviality_unknown(EntityIndex c) const;
-    bool declared_defaulted(EntityIndex f) const;
-    bool clang_trivial_special_members(EntityIndex c);
-    bool class_trivially_copyable(EntityIndex c, bool &known);
+    /* the classes of c's mutable members (arrays too): their copy is made
+       from a non-const object, so a T& constructor is not set aside */
+    void subobject_copy_contexts(EntityIndex c,
+                                 OwnedArray<EntityIndex> &classes,
+                                 OwnedArray<bool> &from_const) const;
+    void mutable_member_classes(EntityIndex c,
+                                OwnedArray<EntityIndex> &out) const;
+    bool clang_trivial_special_members(EntityIndex c,
+                                       bool as_subobject = false);
+    bool class_trivially_copyable(EntityIndex c, bool &known,
+                                  bool as_subobject = false);
     bool offsetof_member(EntityIndex c, uint32_t name, uint64_t at,
                          OwnedArray<EntityIndex> &found, uint64_t &offset);
     AnalysisResult gnu_offsetof(SyntaxRef n, ExpressionMeaning &m);
@@ -7529,7 +7550,8 @@ class SemanticAnalysis
                                      QualifiedType reference);
     /* [dcl.init.list]/7: whether converting m to to narrows */
     AnalysisResult narrowing(SyntaxRef at, const ExpressionMeaning &m,
-                             QualifiedType to, bool &narrows);
+                             QualifiedType to, bool &narrows,
+                             unsigned bit_field_width = 0);
 
     /* ---- classes ([class]) ---- */
     /* [class.pre]: a class-specifier, the class's type */
@@ -11752,6 +11774,9 @@ class SemanticAnalysis
         OverAligned = 16,
         AtDefinition = 32,
         UnsizedOnly = 64,
+        /* no suitable function is no error: function stays 0 (a failed
+           lookup, an ambiguity, still is) */
+        NoneIsFine = 128,
     };
     using DeallocationLookup = Flags<Deallocation>;
     AnalysisResult usual_deallocation(SyntaxRef n, EntityIndex c,

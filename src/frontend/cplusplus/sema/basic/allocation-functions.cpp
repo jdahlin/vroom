@@ -363,6 +363,14 @@ AnalysisResult SemanticAnalysis::allocation_function_declaration(SyntaxRef n,
     /* (interned before the references into type_table below are taken) */
     QualifiedType size = QualifiedType::make(
         type_table.fundamental(FundamentalType::UnsignedLongInt), cv_none);
+    /* (a member of a class template whose first parameter is a dependent
+       type was reported where the template was defined) */
+    if (instantiation_depth)
+        for (TokenIndex t : dependent_allocation_errors)
+            if (t >= n.first_token() && t < n.end_token()) {
+                entity_table[f].invalid_allocation = true;
+                return AnalysisResult::WellFormed;
+            }
     const struct Type &function = type_table[x.type.unqualified()];
     CheckedSpan<const QualifiedType> parameters =
         type_table.parameters(x.type.unqualified());
@@ -381,11 +389,19 @@ AnalysisResult SemanticAnalysis::allocation_function_declaration(SyntaxRef n,
         /* a first parameter of class type: C++26's type-aware allocation
            functions (std::type_identity<T>, P2719), which C++20 has no
            rules for */
+        /* [impl.clang] a dependent first parameter type is the template's
+           error ("cannot take a dependent type as its 1st parameter") */
         if (function.parameter_count &&
-            (type_table[parameters[0].unqualified()].kind ==
-                 Type::Kind::ClassType ||
-             type_table[parameters[0].unqualified()].kind ==
-                 Type::Kind::Dependent))
+            type_table[parameters[0].unqualified()].kind ==
+                Type::Kind::Dependent)
+            return invalid_allocation_function(
+                f, n,
+                "the first parameter of an allocation function "
+                "shall have type std::size_t, not a dependent type",
+                subclause);
+        if (function.parameter_count &&
+            type_table[parameters[0].unqualified()].kind ==
+                Type::Kind::ClassType)
             return not_supported_because(n, subclause,
                                          "an allocation function whose first "
                                          "parameter is class or dependent");

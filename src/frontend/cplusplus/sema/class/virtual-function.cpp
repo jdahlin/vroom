@@ -574,15 +574,41 @@ AnalysisResult SemanticAnalysis::dynamic_class_record(EntityIndex c,
     OwnedArray<EntityIndex> virtual_order;
     virtual_bases_in_graph_order(c, virtual_order);
     bool primary_virtual = false;
-    if (!primary)
+    if (!primary) {
+        /* [abi:class-types] I: the first one that is not an indirect
+           primary base of another base's primary chain (C : B, B : virtual
+           A makes A one), else the first */
+        /* (base classes only: a member's class is no base) */
+        OwnedArray<EntityIndex> subobjects;
         for (EntityIndex v : virtual_order)
-            if (!primary && entity_table[v].details().dynamic &&
-                entity_table[v].details().nv_size == pointer_size()) {
-                /* (its other groups are in its own virtual bases, nearly
-                   empty as it is: placed with c's virtual bases below) */
-                primary = virtual_base_of(c, v);
-                primary_virtual = true;
-            }
+            subobjects.append(v);
+        for (EntityIndex base : bases_of(x))
+            if (!entity_table[base].virtual_base)
+                subobjects.append(
+                    type_table[entity_table[base].type.unqualified()].entity);
+        EntityIndex chosen = {}, first = {};
+        for (EntityIndex v : virtual_order) {
+            if (!entity_table[v].details().dynamic ||
+                entity_table[v].details().nv_size != pointer_size())
+                continue;
+            if (!first)
+                first = v;
+            bool indirect = false;
+            for (EntityIndex k : subobjects)
+                if (k != v && primary_chain_has(k, v))
+                    indirect = true;
+            if (!indirect && !chosen)
+                chosen = v;
+        }
+        if (!chosen)
+            chosen = first;
+        if (chosen) {
+            /* (its other groups are in its own virtual bases, nearly
+               empty as it is: placed with c's virtual bases below) */
+            primary = virtual_base_of(c, chosen);
+            primary_virtual = true;
+        }
+    }
     /* the virtual bases allocated with the primary base chain */
     EntityIndex primary_class = {};
     if (primary)
@@ -981,6 +1007,21 @@ AnalysisResult SemanticAnalysis::dynamic_class_record(EntityIndex c,
             record_recovered_error();
             if (entity_table[destructor].implicit)
                 implicit_destructor_errors.append(c);
+            d.deallocation = {};
+            d.deallocation_sized = false;
+            dr = AnalysisResult::WellFormed;
+        }
+        /* [class.dtor]/6 (C++11): no usable deallocation function deletes
+           the destructor; [impl.clang] one that overrides a non-deleted
+           virtual one is an error clang reports at the class, which stays declared */
+        if (dr == AnalysisResult::IllFormed && dtor_defined &&
+            tokens.files.behavior.has(LanguageFeature::RvalueReferences) &&
+            unsupported.size() == unsupported_before &&
+            entity_table[destructor].implicit &&
+            !bases_of(entity_table[c]).empty()) {
+            record_recovered_error();
+            entity_table[destructor].deleted = true;
+            implicit_destructor_errors.append(c);
             d.deallocation = {};
             d.deallocation_sized = false;
             dr = AnalysisResult::WellFormed;

@@ -1855,8 +1855,16 @@ AnalysisResult SemanticAnalysis::call(SyntaxRef n, ExpressionMeaning &m)
     /* [expr.prim.id.dtor]/2: a destructor's name is a call's callee alone */
     PostfixOperationMemberAccess access =
         callee.postfix_operation().member_access();
-    if (access && !access.template_keyword() && destructor_id(access.member()))
+    if (access && destructor_id(access.member())) {
+        /* [impl.clang] "'template' keyword not permitted in destructor name":
+           recovered, the call is the destructor's */
+        if (access.template_keyword())
+            (void)recovered_error_at(access.template_keyword().token(),
+                                     "the template keyword is not permitted "
+                                     "in a destructor name",
+                                     "expr.prim.id.dtor");
         return destructor_call(n, m);
+    }
     OwnedArray<SyntaxElement> arguments;
     /* [temp.variadic]/5: the arguments, pack expansions instantiated: each
        analysed now, one per element of the packs its pattern names */

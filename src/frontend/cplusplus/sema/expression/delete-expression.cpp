@@ -543,15 +543,21 @@ AnalysisResult SemanticAnalysis::usual_deallocation(SyntaxRef n, EntityIndex c,
         function = sized;
     is_sized = function && function == sized;
     if (!function && in_class && !how.has(Deallocation::AtDefinition) &&
-        all_void_first)
+        all_void_first) {
+        if (how.has(Deallocation::NoneIsFine))
+            return AnalysisResult::WellFormed;
         /* [expr.delete]/9 finds the class's deallocation functions, and
            none is usual ([basic.stc.dynamic.deallocation]/2): clang's "no
            suitable member 'operator delete' in 'C'" */
         return ill_formed(n, "no suitable member 'operator delete'",
                           "expr.delete");
-    if (!function && all_void_first)
+    }
+    if (!function && all_void_first) {
+        if (how.has(Deallocation::NoneIsFine))
+            return AnalysisResult::WellFormed;
         return ill_formed(n, "no deallocation function can be selected",
                           "expr.delete");
+    }
     if (!function)
         return not_supported_because(
             n, "expr.delete",

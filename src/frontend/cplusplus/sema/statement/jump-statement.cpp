@@ -240,8 +240,14 @@ AnalysisResult SemanticAnalysis::return_statement(SyntaxRef n,
             m.category == ValueCategory::Lvalue)
             m.category = ValueCategory::Xvalue;
     } else if (movable && m.category == ValueCategory::Lvalue &&
-               object.kind == Type::Kind::ClassType &&
                result_kind == Type::Kind::ClassType &&
+               (object.kind == Type::Kind::ClassType ||
+                /* [class.copy.elision]/3 (cwg1579): a local of any object
+                   type, first tried as an rvalue: int i; return i; for
+                   a result constructed from int&& */
+                (object.kind == Type::Kind::Fundamental &&
+                 tokens.files.behavior.has(
+                     LanguageFeature::RvalueReferences))) &&
                (tokens.files.behavior.has(LanguageFeature::RvalueReferences) ||
                 /* ([ext.clang] before C++11: where the result's class has a
                    constructor taking an rvalue reference) */
@@ -383,6 +389,12 @@ AnalysisResult SemanticAnalysis::move_to_other_class(SyntaxRef n,
             return not_supported_because(
                 n, "class.copy.elision",
                 "an implicit move whose first overload resolution is unknown");
+        /* [impl.clang] an int returned as R(int&&) and R(int&&, int = 0)
+           is ambiguous as an rvalue: the second resolution as an lvalue
+           stands */
+        if (first.ambiguous &&
+            type_table[m.type.unqualified()].kind == Type::Kind::Fundamental)
+            return AnalysisResult::WellFormed;
     }
     /* [impl.clang] before C++11 the rvalue's choice stands where it takes
        an rvalue reference, or is a conversion function with a

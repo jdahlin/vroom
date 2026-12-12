@@ -478,24 +478,44 @@ def without_warnings(opts):
     return [o for o in opts if not o.startswith('-W')]
 
 
+LAYOUT_DUMPS_APART = '\n*** vcc: -fdump-record-layouts follows\n'
+
+
 def clang_record_layouts(test, opts, clang, cache=True):
-    """parse_record_layouts of clang's dump for the test (cached), or None"""
+    """parse_record_layouts of clang's dump for the test (cached), or None.
+    -fdump-record-layouts-complete lays each class out where its definition
+    ends, before an attribute after the closing brace applies
+    (struct A {} __attribute__((aligned(16))) dumps align 1, and clang's
+    own static_assert on __alignof(A) then fails); the layouts that
+    -fdump-record-layouts dumps, where the program needs them, replace those"""
     cwd, name = os.path.dirname(test), os.path.basename(test)
     opts = without_warnings(opts)
 
     def compute():
-        r = cxxparse.run([clang, '-cc1'] + TARGET + ['-x', 'c++'] + opts +
-                         ['-fsyntax-only', '-w', '-fdump-record-layouts-complete', name], cwd, timeout=60)
-        if r[0] == 'timeout':
-            return None
-        return r[1]
+        texts = []
+        for dump in ('-fdump-record-layouts-complete', '-fdump-record-layouts'):
+            r = cxxparse.run([clang, '-cc1'] + TARGET + ['-x', 'c++'] + opts +
+                             ['-fsyntax-only', '-w', dump, name], cwd, timeout=60)
+            if r[0] == 'timeout':
+                return None
+            texts.append(r[1])
+        return LAYOUT_DUMPS_APART.join(texts)
     if cache:
-        text = cxxparse.cached('record-layouts' + ''.join(TARGET), clang, test, opts, compute)
+        text = cxxparse.cached('record-layouts-needed' + ''.join(TARGET), clang, test, opts, compute)
     else:
         text = compute()
     if text is None:
         return None
-    return parse_record_layouts(text)
+    complete, _, needed = text.partition(LAYOUT_DUMPS_APART)
+    records = parse_record_layouts(complete)
+    for name, laid_out in parse_record_layouts(needed).items():
+        # (a name of several classes stays several, and not checkable)
+        if len(laid_out) == 1 and len(records.get(name, [])) <= 1:
+            records[name] = laid_out
+        else:
+            records.setdefault(name, [])
+            records[name] += [r for r in laid_out if r not in records[name]]
+    return records
 
 
 def layout_claims(text, test):
@@ -565,6 +585,7 @@ typedef struct { long y; } T;
 struct V { virtual void f(); int v; };
 void f() { struct L { int a; }; }
 void g() { struct L { char b; }; }
+struct alignas(1) P {} __attribute__((aligned(16))); static_assert(alignof(P) == 16, "");
 """
 # (claim lines, expected): what -fcxx-dump=layout-claims would write
 LAYOUT_SELFTEST_CLAIMS = [
@@ -589,6 +610,8 @@ LAYOUT_SELFTEST_CLAIMS = [
     # two classes of one name in clang's dump, a class clang has none for
     ('record\tclaims.cpp:8:12\tL\t4\t4\t4\nfield\t0\ta', 'unchecked'),
     ('record\tclaims.cpp:9:1\tNone\t4\t4\t4', 'unchecked'),
+    # an attribute after the closing brace: laid out where it is needed
+    ('record\tclaims.cpp:10:1\tP\t16\t16\t16', 'verified'),
 ]
 
 
@@ -752,6 +775,11 @@ def check_lookup_claims(test, opts, clang, vpp, error_lines, unanalysed_lines):
     for row, column, spelled, kind, declared in claims:
         chains = theirs.get(f'{row}:{column}')
         found = [c[0] for c in chains or []]
+        # the type of a conversion-function-id (a.operator T()) is no
+        # reference clang's AST records: its location is the member's
+        if re.search(r'\boperator\s*$', lines[row - 1][:column - 1]):
+            counts['unchecked'] += 1
+            continue
         later = [c[:c.index(list(declared))] for c in chains or [] if list(declared) in c[1:]]
         if not found or row in error_lines:
             counts['unchecked'] += 1

@@ -2728,6 +2728,11 @@ void SemanticAnalysis::explicitly_instantiated_data_members(SyntaxRef n,
             entity_table[e].kind != Entity::Kind::Variable ||
             entity_table[e].nonstatic_member || !entity_table[e].name)
             continue;
+        /* [ext:gnu_attributes] exclude_from_explicit_instantiation: a member
+           an explicit instantiation of its class leaves implicit */
+        if (entity_table[e].gnu_flags.has(
+                GnuFlag::ExcludeFromExplicitInstantiation))
+            continue;
         mark_explicit_instantiation(e, false);
         DeclaredName x;
         x.declaration = n;
@@ -3365,13 +3370,16 @@ EntityDetails::InstantiationKind
 SemanticAnalysis::explicitly_instantiated(EntityIndex f) const
 {
     const Entity &x = entity_table[f];
+    /* [ext:gnu_attributes] exclude_from_explicit_instantiation: a member
+       an explicit instantiation of its class leaves implicit */
+    if ((x.kind == Entity::Kind::Variable ||
+         x.kind == Entity::Kind::Function) &&
+        x.gnu_flags.has(GnuFlag::ExcludeFromExplicitInstantiation))
+        /* (its own explicit instantiation counts, its class's does not) */
+        return x.details().explicitly_instantiated;
     if (x.kind == Entity::Kind::Variable)
         return x.details().explicitly_instantiated;
     if (x.kind != Entity::Kind::Function)
-        return EntityDetails::InstantiationKind::None;
-    /* [ext:gnu_attributes] exclude_from_explicit_instantiation: a member
-       an explicit instantiation of its class leaves implicit */
-    if (x.gnu_flags.has(GnuFlag::ExcludeFromExplicitInstantiation))
         return EntityDetails::InstantiationKind::None;
     if (x.details().explicitly_instantiated !=
         EntityDetails::InstantiationKind::None)

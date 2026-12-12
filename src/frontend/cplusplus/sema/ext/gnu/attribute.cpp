@@ -287,8 +287,8 @@ static const auto gnu_attribute_rules = std::to_array<const GnuAttributeRule>({
        C++); pass_[dynamic_]object_size passes hidden object-size info for
        __builtin_object_size (no-op without fortify lowering) */
     {.name = "overloadable", .flag = GnuFlag::Overloadable},
-    {.name = "pass_object_size", .flag = {}},
-    {.name = "pass_dynamic_object_size", .flag = {}},
+    {.name = "pass_object_size", .flag = GnuFlag::PassObjectSize},
+    {.name = "pass_dynamic_object_size", .flag = GnuFlag::PassObjectSize},
     /* clang's diagnose_if(condition, message, "warning" | "error"): a
        diagnostic at a call where the condition holds (libc++'s
        _LIBCPP_DIAGNOSE_WARNING and _LIBCPP_CHECK_*_MEMORY_ORDER), analysed
@@ -1009,7 +1009,8 @@ AnalysisResult SemanticAnalysis::gnu_attribute_specifier(SyntaxRef n,
             return not_supported_because(
                 at, "ext.gnu",
                 "a property attribute without get=NAME or put=NAME alone");
-        if (count > 1 && rule->flag && rule->flag != GnuFlag::MsProperty)
+        if (count > 1 && rule->flag && rule->flag != GnuFlag::MsProperty &&
+            rule->flag != GnuFlag::PassObjectSize)
             return not_supported_because(at, "ext.gnu",
                                          "an argument on a GNU attribute that "
                                          "has no rules for arguments");
