@@ -2615,6 +2615,10 @@ AnalysisResult SemanticAnalysis::class_explicit_instantiation(
     uint32_t prior = find_instantiation(t, arguments.data(), arguments.size());
     TypeIndex type = 0;
     r = template_type(id, qualifier, qualifier != 0, type);
+    /* (the specialization's instantiation was ill-formed: [impl.clang]
+       an error reported with a note of this instantiation) */
+    if (r == AnalysisResult::IllFormed && unsupported.size() == refusals_before)
+        return r;
     if (r != AnalysisResult::WellFormed)
         return not_supported_since(
             n, "temp.explicit",
@@ -3008,6 +3012,27 @@ AnalysisResult SemanticAnalysis::member_explicit_instantiation(
        [temp.explicit]/10) */
     EntityIndex f = explicit_instantiation_target(c, m, type, cv, ref,
                                                   has_specifiers, variable);
+    /* [temp.explicit]/4: the name of a member function of the
+       instantiated class whose functions of the name, none a template, are
+       all of other types designates none (clang: "does not refer to a
+       function template, variable, or static data member") */
+    if (!f && !variable && c.defined && has_specifiers && !m.destructor &&
+        !m.conversion_function && !m.operator_function && m.id) {
+        OwnedArray<EntityIndex> functions;
+        if (EntityIndex named =
+                entity_table.find(m.qualifier, tokens.identifier(m.id)))
+            overload_set(named, functions);
+        bool plain = !functions.empty();
+        for (EntityIndex g : functions)
+            if (entity_table[g].kind != Entity::Kind::Function ||
+                entity_table[g].enclosing != m.qualifier)
+                plain = false;
+        if (plain)
+            return ill_formed(n,
+                              "an explicit instantiation of a member function "
+                              "shall name a member of the class",
+                              "temp.explicit");
+    }
     if (!f || entity_table[f].enclosing != m.qualifier)
         return not_supported_because(
             n, "temp.explicit",
