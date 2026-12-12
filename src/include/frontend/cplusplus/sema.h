@@ -11962,6 +11962,11 @@ inline constexpr size_t enum_count<SemanticAnalysis::GnuMember> =
    yet: the class then has no layout, and stays incomplete */
 const char *itanium_class_layout(SemanticAnalysis &analysis, EntityIndex c);
 
+/* Microsoft x64 name, or false for an unsupported production. */
+bool microsoft_symbol_name(const SemanticAnalysis &analysis,
+                           TokenStream &tokens, EntityIndex e,
+                           common::Buffer *out);
+
 /* [abi:mangling]: the symbol of entity e, a function or a variable,
    appended to out: its mangled name, or its identifier where the ABI does
    not mangle it; false if the name needs rules not written yet (out may

@@ -78,6 +78,8 @@ namespace cplusplus
       "the semantic tree of each definition, a node per line")                 \
     X(Symbols, "symbols", Analysis,                                            \
       "per function and variable of a well-formed declaration: its symbol")    \
+    X(MicrosoftSymbols, "microsoft-symbols", Analysis,                         \
+      "per declaration: its Microsoft x64 symbol, or unsupported")             \
     X(LayoutClaims, "layout-claims", Analysis,                                 \
       "per complete class: its size, data size and alignment, and the "        \
       "offset of each base and non-static data member")                        \

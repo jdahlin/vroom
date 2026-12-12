@@ -170,6 +170,8 @@ generic)
 	# the C++ front end's citations and quoted grammar against work/spec/cxx-spec
 	step cxx-spec-refs python3 bench/cxx-spec-refs.py
 	step cxx-mangle-unit python3 bench/cxx-mangle-unit.py --clang -j "$J"
+	step cxx-mangle-ms python3 bench/cxx-mangle-ms.py --vpp "$BUILD/vpp" \
+		--compiler /usr/lib/llvm-23/bin/clang++ --nm /usr/lib/llvm-23/bin/llvm-nm
 	# no new analysis function without a citation, no unmarked "as clang"
 	step cxx-spec-anchors python3 bench/cxx-spec-anchors.py --check
 	step cxx-nullptr python3 bench/cxx-nullptr.py --check
