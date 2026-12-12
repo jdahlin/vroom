@@ -211,18 +211,35 @@ bool SemanticAnalysis::clang_trivial_special_members(EntityIndex c,
         if (entity_table[member_index].details().default_initializer)
             return false;
     OwnedArray<EntityIndex> classes;
-    subobject_classes(c, classes);
-    for (EntityIndex k : classes)
-        if (!clang_trivial_special_members(k, true))
-            return false;
-    /* a mutable member is copied from a non-const object: the class's own
-       T& constructor counts */
-    OwnedArray<EntityIndex> copied_mutable;
-    mutable_member_classes(c, copied_mutable);
-    for (EntityIndex k : copied_mutable)
-        if (!clang_trivial_special_members(k, false))
+    OwnedArray<bool> from_const;
+    subobject_copy_contexts(c, classes, from_const);
+    for (size_t i = 0; i < classes.size(); i++)
+        if (!clang_trivial_special_members(classes[i], from_const[i]))
             return false;
     return true;
+}
+
+/* what the subobject classes of a class are copied from: from a const
+   object only when the class's implicit copy constructor takes a const
+   reference, and a mutable member's class from a non-const one */
+void SemanticAnalysis::subobject_copy_contexts(
+    EntityIndex c, OwnedArray<EntityIndex> &classes,
+    OwnedArray<bool> &from_const) const
+{
+    subobject_classes(c, classes);
+    OwnedArray<EntityIndex> mutable_classes;
+    mutable_member_classes(c, mutable_classes);
+    bool const_parameter = true;
+    for (EntityIndex k : classes)
+        if (!has_const_copy_constructor(k))
+            const_parameter = false;
+    for (EntityIndex k : classes) {
+        bool constant = const_parameter;
+        for (EntityIndex m : mutable_classes)
+            if (m == k)
+                constant = false;
+        from_const.append(constant);
+    }
 }
 
 void SemanticAnalysis::mutable_member_classes(
@@ -316,20 +333,17 @@ bool SemanticAnalysis::class_trivially_copyable(EntityIndex c, bool &known,
             !declared_defaulted(o))
             return false;
     OwnedArray<EntityIndex> classes;
-    subobject_classes(c, classes);
-    for (EntityIndex k : classes) {
-        if (entity_table[k].kind != Entity::Kind::ClassType) {
+    OwnedArray<bool> from_const;
+    subobject_copy_contexts(c, classes, from_const);
+    for (size_t i = 0; i < classes.size(); i++) {
+        if (entity_table[classes[i]].kind != Entity::Kind::ClassType) {
             known = false;
             return false;
         }
-        if (!class_trivially_copyable(k, known, true) || !known)
+        if (!class_trivially_copyable(classes[i], known, from_const[i]) ||
+            !known)
             return false;
     }
-    OwnedArray<EntityIndex> copied_mutable;
-    mutable_member_classes(c, copied_mutable);
-    for (EntityIndex k : copied_mutable)
-        if (!class_trivially_copyable(k, known, false) || !known)
-            return false;
     return true;
 }
 

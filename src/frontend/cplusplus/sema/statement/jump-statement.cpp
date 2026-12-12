@@ -389,6 +389,12 @@ AnalysisResult SemanticAnalysis::move_to_other_class(SyntaxRef n,
             return not_supported_because(
                 n, "class.copy.elision",
                 "an implicit move whose first overload resolution is unknown");
+        /* [impl.clang] an int returned as R(int&&) and R(int&&, int = 0)
+           is ambiguous as an rvalue: the second resolution as an lvalue
+           stands */
+        if (first.ambiguous &&
+            type_table[m.type.unqualified()].kind == Type::Kind::Fundamental)
+            return AnalysisResult::WellFormed;
     }
     /* [impl.clang] before C++11 the rvalue's choice stands where it takes
        an rvalue reference, or is a conversion function with a

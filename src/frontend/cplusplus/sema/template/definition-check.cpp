@@ -276,7 +276,15 @@ void SemanticAnalysis::dependent_allocation_size(
     auto at_op = [&](TokenIndex t, PreprocessingOpOrPunc op) {
         return SyntaxElement::from_token(t).is(op);
     };
-    for (TokenIndex t = m.first_token(); t + 3 < m.end_token(); t++) {
+    /* (the declaration alone: a function body's call of operator new is
+       none) */
+    TokenIndex end = m.end_token();
+    for (TokenIndex t = m.first_token(); t < end; t++)
+        if (at_op(t, PreprocessingOpOrPunc::LeftBrace)) {
+            end = t;
+            break;
+        }
+    for (TokenIndex t = m.first_token(); t + 3 < end; t++) {
         if (!is_keyword(SyntaxElement::from_token(t),
                         StandardKeyword::Operator) ||
             !is_keyword(SyntaxElement::from_token(t + 1), StandardKeyword::New))
@@ -285,14 +293,14 @@ void SemanticAnalysis::dependent_allocation_size(
         if (at_op(j, PreprocessingOpOrPunc::LeftBracket) &&
             at_op(j + 1, PreprocessingOpOrPunc::RightBracket))
             j += 2;
-        if (!at_op(j, PreprocessingOpOrPunc::LeftParenthesis) ||
-            j + 2 >= m.end_token() || !is_type_parameter(j + 1))
+        if (!at_op(j, PreprocessingOpOrPunc::LeftParenthesis) || j + 2 >= end ||
+            !is_type_parameter(j + 1))
             continue;
         /* the type alone, then its name or the end of the parameter */
         TokenIndex after = j + 2;
         if (tokens[after].kind == TokenKind::Identifier)
             after++;
-        if (after < m.end_token() &&
+        if (after < end &&
             (at_op(after, PreprocessingOpOrPunc::Comma) ||
              at_op(after, PreprocessingOpOrPunc::RightParenthesis))) {
             (void)recovered_error_at(

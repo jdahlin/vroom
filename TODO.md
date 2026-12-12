@@ -1101,6 +1101,17 @@ generator, T14 KUnit, T15 static sizes, T13, T16, T17 after PIC/PIE.
 - [ ] vas: EVEX byte and word rows (`vpsubb`, `vpaddusb`, ...) accept an embedded broadcast `{1toN}` that clang rejects (CodeRabbit on #1163); validate with `bench/vas-enc.py` on a rejected-forms list.
 - [ ] `-fvir-cxx`: wide-vector aggregates passed through `...` go in ymm registers, clang passes them on the stack; unsigned 64-bit conversion from x87 sets a spurious invalid (CodeRabbit on #1163).
 
+## C++ layout: empty-subobject records at provisional virtual base offsets (2026-12-12, CodeRabbit on #1306)
+The Itanium layout's prepass (`abi/itanium/layout.cpp`, `with_primary_chain`)
+records a virtual base's empty subobjects at the offset it has through the
+primary base chain; `place_with` may move that base later without removing
+the records.  Reported case: `struct E{}; struct F:E{}; struct V:E{virtual void
+f(){}}; struct A:virtual V{int x;}; struct N:virtual V{}; struct C:virtual A,
+N, virtual F{};`: clang places V at 8 and F at 0, ours would put F at 20.
+Resolve claim ownership before recording, or update the records on a move.
+Validated: that case in `src/test/cxx/run` (offsets printed as clang++'s), and
+`bench/cxx-sema.py` layout_verified no worse.
+
 ## C++ sema: a friend member function's access is granted by name, not by overload (2026-12-12, CodeRabbit on #1306)
 `friend void A::f(int);` with `A::f(double)` also declared grants the
 parameter types of `void A::f(B::T) {}` (T private, T = double) in

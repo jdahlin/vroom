@@ -3375,7 +3375,8 @@ SemanticAnalysis::explicitly_instantiated(EntityIndex f) const
     if ((x.kind == Entity::Kind::Variable ||
          x.kind == Entity::Kind::Function) &&
         x.gnu_flags.has(GnuFlag::ExcludeFromExplicitInstantiation))
-        return EntityDetails::InstantiationKind::None;
+        /* (its own explicit instantiation counts, its class's does not) */
+        return x.details().explicitly_instantiated;
     if (x.kind == Entity::Kind::Variable)
         return x.details().explicitly_instantiated;
     if (x.kind != Entity::Kind::Function)

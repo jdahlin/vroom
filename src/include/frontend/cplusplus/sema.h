@@ -6151,6 +6151,9 @@ class SemanticAnalysis
     bool triviality_unknown(EntityIndex c) const;
     /* the classes of c's mutable members (arrays too): their copy is made
        from a non-const object, so a T& constructor is not set aside */
+    void subobject_copy_contexts(EntityIndex c,
+                                 OwnedArray<EntityIndex> &classes,
+                                 OwnedArray<bool> &from_const) const;
     void mutable_member_classes(EntityIndex c,
                                 OwnedArray<EntityIndex> &out) const;
     bool clang_trivial_special_members(EntityIndex c,
