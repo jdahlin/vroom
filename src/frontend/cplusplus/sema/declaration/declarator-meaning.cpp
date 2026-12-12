@@ -1699,7 +1699,7 @@ void SemanticAnalysis::hold_names(SyntaxRef declaration)
             continue;
         }
         /* (a declaration not analysed leaves a namespace's name in its
-           own scope the namespace: [basic.scope.scope]/4, only a
+           own scope the namespace: [basic.scope.declarative]/4, only a
            namespace-definition may redeclare it, and that is above; an
            ill-formed one too, namespace A {} int A;) */
         if (found && !entity_table.bound_by_using(current_scope, name) &&

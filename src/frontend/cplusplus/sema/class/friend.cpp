@@ -966,7 +966,7 @@ AnalysisResult SemanticAnalysis::friend_function(EntityIndex c, SyntaxRef n,
                                     type.unqualified()))
                     befriended = x.function;
         } else if (entity_table[prior].kind != Entity::Kind::Function) {
-            /* [basic.scope.scope]: a variable or typedef-name of the
+            /* [basic.scope.declarative]: a variable or typedef-name of the
                namespace and a function cannot share a name */
             if (entity_table[prior].enclosing == space &&
                 (entity_table[prior].kind == Entity::Kind::Variable ||

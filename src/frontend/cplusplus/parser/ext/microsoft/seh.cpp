@@ -37,7 +37,7 @@ NodeIndex Parser::microsoft_seh_try_statement()
                         "ext.microsoft");
     compound_statement();
     if (failed())
-        return 0;
+        return {};
     size_t handler_mark = begin_node();
     TokenIndex handler_first = position;
     if (at_word("__except")) {
@@ -46,7 +46,7 @@ NodeIndex Parser::microsoft_seh_try_statement()
             return expected("'(' after __except", "ext.microsoft");
         expression();
         if (failed())
-            return 0;
+            return {};
         if (!accept(PreprocessingOpOrPunc::RightParenthesis))
             return expected("')' after the filter expression", "ext.microsoft");
     } else if (at(ExtensionKeyword::SehFinally)) {
@@ -59,7 +59,7 @@ NodeIndex Parser::microsoft_seh_try_statement()
                         "ext.microsoft");
     compound_statement();
     if (failed())
-        return 0;
+        return {};
     finish_node(SyntaxKind::MicrosoftSehHandler, handler_mark, handler_first);
     return finish_node(SyntaxKind::MicrosoftSehTryStatement, mark, first);
 }
