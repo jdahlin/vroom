@@ -110,6 +110,7 @@ CXX/class.derived/class.derived.general/p2.cpp:4 -std=gnu++17
 CXX/class.derived/class.derived.general/p2.cpp:65 -std=gnu++17
 CXX/class.derived/class.derived.general/p2.cpp:87 -std=gnu++17
 CXX/class.derived/class.derived.general/p2.cpp:97 -std=gnu++17
+CXX/class.derived/class.member.lookup/p8.cpp:55 -std=gnu++17
 CXX/class.derived/class.virtual/p3-0x.cpp:105 -std=c++11
 CXX/class.derived/class.virtual/p3-0x.cpp:148 -std=c++11
 CXX/class.derived/class.virtual/p3-0x.cpp:27 -std=c++11
