@@ -1238,8 +1238,14 @@ bool SemanticAnalysis::define_deferred_member_class(EntityIndex c,
         if (templated_class(outer) || !entity_table[outer].defined)
             postpone_member_bodies = true;
         TypeIndex type = 0;
+        ScopedValue<EntityIndex> defining_member(deferred_member_defining, c);
         /* a failure leaves the class incomplete, for its use to report */
-        (void)class_specifier(ClassSpecifier(d.specifier), type);
+        size_t refusals = unsupported.size();
+        AnalysisResult defined =
+            class_specifier(ClassSpecifier(d.specifier), type);
+        if (defined == AnalysisResult::IllFormed &&
+            unsupported.size() == refusals)
+            ill_formed_member_classes.append(c);
     }
     leave_instantiation(context);
     /* [temp.mem]/1, [temp.inst]/2: attach any out-of-class member template

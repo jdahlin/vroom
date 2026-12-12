@@ -10988,6 +10988,13 @@ class SemanticAnalysis
         SyntaxRef declaration = 0;
     };
     OwnedArray<DeferredMemberClass> deferred_member_classes;
+    /* the member class whose deferred definition is being instantiated
+       (define_deferred_member_class): its own member classes are
+       deferred in turn ([temp.inst]/2) */
+    EntityIndex deferred_member_defining;
+    /* the member classes whose deferred definition was ill-formed (no
+       refusal in it): a use that needs them complete is ill-formed */
+    OwnedArray<EntityIndex> ill_formed_member_classes;
     bool argument_being_defined(EntityIndex specialization) const;
     bool define_deferred_member_class(EntityIndex c, bool required = false);
     void define_deferred_member_classes(EntityIndex specialization);

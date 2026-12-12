@@ -815,6 +815,7 @@ AnalysisResult SemanticAnalysis::class_definition_body(SyntaxRef n,
     if (!specialization && !head_qualifier && !unnamed && outer &&
         key != StandardKeyword::Union &&
         (entity_table[outer].instantiation ||
+         (deferred_member_defining && outer == deferred_member_defining) ||
          specializes_with_member_class(n, outer))) {
         uint32_t member_name = tokens.identifier(head_name);
         EntityIndex member = entity_table.find(outer, member_name);

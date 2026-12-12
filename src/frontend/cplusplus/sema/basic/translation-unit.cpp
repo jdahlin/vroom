@@ -937,6 +937,18 @@ AnalysisResult SemanticAnalysis::declare(SyntaxRef declaration, TokenIndex id,
                                       "the class specialization this "
                                       "declaration needs is ill-formed",
                                       "temp.inst");
+                /* (a member class of one, its deferred definition
+                   ill-formed) */
+                bool member_ill_formed = false;
+                for (EntityIndex m : ill_formed_member_classes)
+                    if (m == record.entity)
+                        member_ill_formed = true;
+                if (member_ill_formed)
+                    return ill_formed(declaration,
+                                      "the member class of a class template "
+                                      "specialization this declaration needs "
+                                      "is ill-formed",
+                                      "temp.inst");
                 AnalysisResult refused =
                     not_supported(declaration, "class.pre");
                 if (c.instantiation &&
