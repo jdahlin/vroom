@@ -5506,9 +5506,20 @@ AnalysisResult SemanticAnalysis::class_conversion(SyntaxRef n, EntityIndex c,
            void (a substitution failure: requires { std::tuple_size<T>(); }) */
         return ill_formed(n, "a type conversion to an incomplete class",
                           "expr.type.conv");
-    if (!entity_table[c].details().size)
+    /* ([temp.inst]/1: a specialization whose implicit instantiation this
+       declaration found ill-formed, reported there) */
+    if (!entity_table[c].details().size) {
+        InstantiationRef made = entity_table[c].instantiation;
+        if (made && instantiations[made].class_ill_formed &&
+            instantiations[made].failed_in == current_declaration &&
+            !instantiation_depth)
+            return ill_formed(n,
+                              "a type conversion to a class specialization "
+                              "whose instantiation is ill-formed",
+                              "temp.inst");
         return not_supported_because(
             n, "expr.type.conv", "a type conversion to a class with no size");
+    }
     OwnedArray<ExpressionMeaning> arguments;
     InitializedValue value;
     AnalysisResult r = AnalysisResult::WellFormed;
