@@ -1992,6 +1992,34 @@ AnalysisResult SemanticAnalysis::named_specialization(
             n, rule, "a declaration of another form (no declarator)");
     if (!tail[has_spec].is(SyntaxKind::NoptrDeclarator, SyntaxKind::Declarator,
                            SyntaxKind::PtrDeclarator)) {
+        /* [class.qual]/2: in A<int>::A<int>(...) the name after :: is the
+           injected-class-name, which names the constructor; a constructor
+           name takes no template arguments ([temp.names]/3: clang's
+           "qualified reference to 'A' is a constructor name rather than a
+           template name") */
+        SyntaxElement declared = tail[has_spec];
+        if (declared.is(SyntaxKind::InitDeclarator) && declared.size())
+            declared = first_element(declared.elements());
+        if (declared.is(SyntaxKind::QualifiedId) && declared.size() == 2) {
+            SyntaxElement qualifier = first_element(declared.elements());
+            SyntaxElement last = last_element(declared.elements());
+            SyntaxElement before;
+            if (qualifier.is(SyntaxKind::NestedNameSpecifier) &&
+                qualifier.size() == 2)
+                before = first_element(qualifier.elements());
+            if (last.is(SyntaxKind::SimpleTemplateId) && last.size() &&
+                before.is(SyntaxKind::SimpleTemplateId) && before.size() &&
+                first_element(last.elements()).is_identifier() &&
+                first_element(before.elements()).is_identifier() &&
+                tokens.identifier(first_element(last.elements()).token()) ==
+                    tokens.identifier(first_element(before.elements()).token()))
+                return ill_formed(last,
+                                  "a name after :: that is its class's "
+                                  "injected-class-name names the "
+                                  "constructor, which takes no template "
+                                  "arguments",
+                                  "class.qual");
+        }
         VTRY(held, held_specialization_name(n, tail[has_spec], rule));
         return not_supported_because(
             n, rule, "a declarator that is neither noptr nor ptr");
