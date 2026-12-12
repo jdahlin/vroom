@@ -4715,6 +4715,7 @@ class SemanticAnalysis
        class template specialization c's class-specifier names one of the
        template-parameters (bound in c) */
     bool dependent_base_specifier(EntityIndex c, SyntaxElement name) const;
+    bool member_class_dependent_base(EntityIndex c, SyntaxElement name) const;
     uint32_t own_pack_parameter(uint32_t name) const;
     uint32_t explicit_argument_position(TemplateRef ft, uint32_t i) const;
     AnalysisResult base_class_name(SyntaxElement name, SyntaxRef n,
