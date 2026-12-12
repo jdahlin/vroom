@@ -176,6 +176,7 @@ generic)
 	step cxx-mangle-ms python3 bench/cxx-mangle-ms.py --vpp "$BUILD/vpp" \
 		--compiler /usr/lib/llvm-23/bin/clang++ --nm /usr/lib/llvm-23/bin/llvm-nm
 	step cxx-layout-ms python3 bench/cxx-layout-ms.py --vpp "$BUILD/vpp"
+	step cxx-layout-ms-random python3 bench/cxx-layout-ms-random.py --vpp "$BUILD/vpp" --seeds 2
 	step cxx-win64-model python3 bench/cxx-win64-model.py --vpp "$BUILD/vpp"
 	step c-msvc-model python3 bench/vcc-msvc-model.py --vpp "$BUILD/vpp"
 	# no new analysis function without a citation, no unmarked "as clang"

@@ -202,8 +202,7 @@ static bool class_layout(const SemanticAnalysis &analysis, EntityIndex index,
         return false;
     const Entity &x = analysis.entity_table[index];
     if (x.kind != Entity::Kind::ClassType || !x.defined ||
-        x.member_ill_formed || x.details().virtual_base_count ||
-        x.gnu_flags.has(GnuFlag::Packed))
+        x.member_ill_formed || x.details().virtual_base_count)
         return false;
     uint64_t size = 0;
     uint32_t alignment = 1;
@@ -330,9 +329,12 @@ static bool class_layout(const SemanticAnalysis &analysis, EntityIndex index,
         first_member = false;
         /* [msvc.layout.pack] #pragma pack(N): the member's alignment is at
            most N; __declspec(align(N)) on the member raises it after */
-        if (x.details().max_field_alignment &&
-            field.alignment > x.details().max_field_alignment)
-            field.alignment = x.details().max_field_alignment;
+        uint32_t pack = x.details().max_field_alignment;
+        /* [ext:gnu_attributes] packed on the class: pack(1) */
+        if (x.gnu_flags.has(GnuFlag::Packed))
+            pack = 1;
+        if (pack && field.alignment > pack)
+            field.alignment = pack;
         /* [msvc.layout.align] __declspec(align(N)) on a member raises its
            alignment (never lowers it) */
         if (member.details().requested_alignment > field.alignment)
