@@ -284,6 +284,37 @@ AnalysisResult SemanticAnalysis::default_arguments(SyntaxRef n, EntityIndex f,
         int unevaluated_depth = -1;
         bool names_parameter = false;
         for (TokenIndex t = first; t < end; t++) {
+            /* a local class in a lambda's body: its member-specification
+               declares names of its own, and what it uses is analysed
+               with the lambda ([class.local]/1: no non-static member of an
+               enclosing class is usable there) */
+            if (declares_names && tokens[t].kind == TokenKind::Keyword &&
+                (syntax_parser.keyword_of(tokens[t]) ==
+                     StandardKeyword::Struct ||
+                 syntax_parser.keyword_of(tokens[t]) ==
+                     StandardKeyword::Class ||
+                 syntax_parser.keyword_of(tokens[t]) ==
+                     StandardKeyword::Union)) {
+                TokenIndex body = t + 1;
+                if (body < end && tokens[body].kind == TokenKind::Identifier)
+                    body++;
+                if (body < end &&
+                    is_operator(tokens[body],
+                                PreprocessingOpOrPunc::LeftBrace)) {
+                    int level = 0;
+                    for (t = body; t < end; t++) {
+                        if (is_operator(tokens[t],
+                                        PreprocessingOpOrPunc::LeftBrace))
+                            level++;
+                        else if (is_operator(
+                                     tokens[t],
+                                     PreprocessingOpOrPunc::RightBrace) &&
+                                 --level == 0)
+                            break;
+                    }
+                    continue;
+                }
+            }
             if (is_operator(tokens[t],
                             PreprocessingOpOrPunc::LeftParenthesis)) {
                 if (unevaluated_depth < 0 && t > first &&
