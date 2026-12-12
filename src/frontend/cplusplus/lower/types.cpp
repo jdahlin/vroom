@@ -34,7 +34,7 @@ static constexpr std::array<uint8_t, 21> c_basic_kinds = {{
     cc::AstTypeDouble,
     cc::AstTypeLongDouble,
     cc::AstTypeFloat128,
-};
+}};
 
 cc::AstQualifiedType CLowering::basic(BasicType b, TokenIndex at,
                                       const char *refusal)
