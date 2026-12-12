@@ -3134,10 +3134,6 @@ SemaCXX/lambda-expressions.cpp:445 -std=c++03 -Wno-unused-value -Ddecltype=__dec
 SemaCXX/lambda-expressions.cpp:445 -std=c++11 -Wno-unused-value
 SemaCXX/lambda-expressions.cpp:445 -std=c++14 -Wno-unused-value
 SemaCXX/lambda-expressions.cpp:445 -std=c++17 -Wno-unused-value
-SemaCXX/lambda-expressions.cpp:458 -std=c++03 -Wno-unused-value -Ddecltype=__decltype -Dstatic_assert=_Static_assert -Wno-c++11-extensions
-SemaCXX/lambda-expressions.cpp:458 -std=c++11 -Wno-unused-value
-SemaCXX/lambda-expressions.cpp:458 -std=c++14 -Wno-unused-value
-SemaCXX/lambda-expressions.cpp:458 -std=c++17 -Wno-unused-value
 SemaCXX/lambda-expressions.cpp:700 -std=c++03 -Wno-unused-value -Ddecltype=__decltype -Dstatic_assert=_Static_assert -Wno-c++11-extensions
 SemaCXX/lambda-expressions.cpp:700 -std=c++11 -Wno-unused-value
 SemaCXX/lambda-expressions.cpp:700 -std=c++14 -Wno-unused-value
@@ -4772,6 +4768,7 @@ src/test/cxx/sema/gram/temp.inst-ill-formed-specialization-initialized.cpp:4 -st
 src/test/cxx/sema/gram/temp.inst-member-after-ill-formed-member.cpp:5 -std=c++98
 src/test/cxx/sema/gram/temp.inst-nested-member-class-deferred.cpp:5 -std=c++98
 src/test/cxx/sema/gram/temp.inst-operator-on-ill-formed-specialization.cpp:5 -std=c++98
+src/test/cxx/sema/gram/temp.inst-type-conversion-to-ill-formed-specialization-in-instantiation.cpp:5 -std=c++98
 src/test/cxx/sema/gram/temp.inst-type-conversion-to-ill-formed-specialization.cpp:4 -std=c++98
 src/test/cxx/sema/gram/temp.inst.member-use.ill-formed.cpp:6 -std=c++20
 src/test/cxx/sema/gram/temp.res-typename-names-no-member-of-complete-class.cpp:7 -std=c++98
