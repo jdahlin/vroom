@@ -1652,10 +1652,17 @@ AnalysisResult SemanticAnalysis::matching_specialization(
             function_templates[TemplateRef::from_number(found[i])];
         if (head_constraint(f.declaration))
             values_only = false;
-        for (uint32_t k = 0; values_only && k < f.pattern_count; k++)
-            if (template_arguments[f.first_pattern + k].kind !=
-                TemplateArgument::KindT::Value)
+        for (uint32_t k = 0; values_only && k < f.pattern_count; k++) {
+            /* (or a type that is a template parameter alone, or names
+               none: X<T, int> and X<int, T>) */
+            const TemplateArgument &a = template_arguments[f.first_pattern + k];
+            bool simple_type = a.kind == TemplateArgument::KindT::Type &&
+                               (type_table[a.type.unqualified()].kind ==
+                                    Type::Kind::TemplateParameter ||
+                                !depends_on_template_parameter(a.type));
+            if (a.kind != TemplateArgument::KindT::Value && !simple_type)
                 values_only = false;
+        }
     }
     if (values_only)
         return ill_formed(at,
