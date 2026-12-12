@@ -2756,6 +2756,14 @@ AnalysisResult SemanticAnalysis::ctor_initializer(
                         item, "class.base.init",
                         "a mem-initializer naming something found that is no "
                         "member or base of the class");
+                /* (in an instantiation, one the template's definition
+                   reported, undeclared_mem_initializer_ids: [impl.clang]
+                   the constructor is invalid there, not again here) */
+                bool reported = false;
+                for (TokenIndex t : reported_mem_initializer_ids)
+                    reported = reported || t == id;
+                if (instantiation_depth && reported)
+                    return AnalysisResult::WellFormed;
                 return ill_formed_at_token(
                     id,
                     "unless the mem-initializer-id names "

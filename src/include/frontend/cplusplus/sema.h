@@ -3719,6 +3719,9 @@ class SemanticAnalysis
     OwnedArray<uint8_t> spelled_counts;
     size_t spelled_scanned = 1;
     void undeclared_operands(SyntaxRef body);
+    void undeclared_mem_initializer_ids(SyntaxRef body);
+    /* the mem-initializer-ids it reported */
+    OwnedArray<TokenIndex> reported_mem_initializer_ids;
     bool names_current_instantiation(TokenIndex first, TokenIndex end,
                                      uint32_t name,
                                      const OwnedArray<uint32_t> &parameters);

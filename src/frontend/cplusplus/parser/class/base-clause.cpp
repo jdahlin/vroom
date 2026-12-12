@@ -261,6 +261,12 @@ NodeIndex Parser::class_or_decltype(ScopeIndex *region)
        expression (nested_name_specifier) */
     bool in_class =
         qualifier && known && names.kind_of(scope) == ScopeKind::Class;
+    /* (a mem-initializer-id: the identifier, which the analysis finds
+       no member or base by, [class.base.init]/2) */
+    if (kind == NameKind::NotDeclared && !qualifier && in_mem_initializer_id &&
+        (at(PreprocessingOpOrPunc::LeftParenthesis) ||
+         at(PreprocessingOpOrPunc::LeftBrace)))
+        return NodeIndex{};
     if (kind == NameKind::NotDeclared && (!qualifier || known) && !in_class) {
         unknown_name = true;
         return expected("a class-name", "class.derived");

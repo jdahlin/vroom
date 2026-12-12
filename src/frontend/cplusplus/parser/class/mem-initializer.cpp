@@ -46,7 +46,10 @@ NodeIndex Parser::mem_initializer()
     size_t mark = begin_node();
     TokenIndex first = position;
     ScopeIndex base = 0;
-    class_or_decltype(&base);
+    {
+        FlagSet id(in_mem_initializer_id, true);
+        class_or_decltype(&base);
+    }
     if (failed())
         return 0;
     if (at(PreprocessingOpOrPunc::LeftParenthesis)) {

@@ -524,6 +524,43 @@ void SemanticAnalysis::undeclared_operands(SyntaxRef body)
 }
 
 /*
+ * [class.base.init]/2: "In a mem-initializer-id an initial unqualified
+ * identifier is looked up in the scope of the constructor's class"; it
+ * shall name a non-static data member or a base.  Unqualified lookup
+ * does not look in a dependent base ([temp.dep]/3), so an identifier no
+ * declaration of the translation unit has (spelled_once) names neither
+ * for every argument: [impl.clang] diagnosed at the definition.
+ */
+void SemanticAnalysis::undeclared_mem_initializer_ids(SyntaxRef body)
+{
+    OwnedArray<SyntaxRef> work;
+    work.append(body);
+    while (!work.empty()) {
+        SyntaxRef n = work.back();
+        work.resize(work.size() - 1);
+        if (n.is(SyntaxKind::MemInitializer)) {
+            SyntaxElement id = first_element(n.elements());
+            if (id.is_token() &&
+                tokens[id.token()].kind == TokenKind::Identifier &&
+                spelled_once(tokens.identifier(id.token()))) {
+                reported_mem_initializer_ids.append(id.token());
+                (void)recovered_error_at(
+                    id.token(),
+                    "unless the mem-initializer-id names the constructor's "
+                    "class, a non-static data member of the constructor's "
+                    "class, or a direct or virtual base of that class, the "
+                    "mem-initializer is ill-formed",
+                    "class.base.init");
+            }
+            continue;
+        }
+        for (SyntaxElement child : n.elements())
+            if (child.is_node())
+                work.append(child);
+    }
+}
+
+/*
  * The class template's own name with its parameters as arguments
  * (A<T, U>, [temp.dep.type]/1.2), tokens first .. end: whether they are.
  */
@@ -623,6 +660,7 @@ void SemanticAnalysis::class_template_definition_checks(
             }
             if (!(ms && bases))
                 undeclared_operands(body);
+            undeclared_mem_initializer_ids(body);
         }
         /* [temp.local]/5: the template's name from the enclosing scope
            (::X at namespace scope) is the class template, not the
