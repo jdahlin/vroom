@@ -2112,6 +2112,12 @@ AnalysisResult SemanticAnalysis::declarator(SyntaxRef declaration,
         has_head = true;
         head = inner;
         i = 3;
+        /* [ext:gnu_attributes] ( gnu-attribute-specifier-seq ptr-declarator ):
+           the attributes are the declarator's, as after it */
+        for (uint32_t k = 0; k < parts.parenthesized_attributes(); k++) {
+            VTRY(r, gnu_attribute_specifier(parts[1 + k], m));
+            i++;
+        }
         /* the suffixes are of the type the parenthesized declarator
            derives from (a pointer's or a pointer to member's function
            type, [dcl.mptr]/1), whose cv-qualifier-seq is not a member

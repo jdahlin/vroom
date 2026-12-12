@@ -10277,7 +10277,6 @@ struct SuffixedDeclarator : SyntaxExtra<SuffixedDeclarator> {
         narrow(!e.is_token() && (!e || accepts(e.kind())), at);
     }
     static bool accepts(SyntaxKind k);
-    AttributeSpecifierSeq attribute_specifier_seq() const;
     ParametersAndQualifiers parameters_and_qualifiers() const;
 };
 
@@ -14971,11 +14970,6 @@ inline SyntaxElement StaticAssertDeclaration::string_literal() const
 inline bool SuffixedDeclarator::accepts(SyntaxKind k)
 {
     return k == SyntaxKind::NoptrDeclarator;
-}
-
-inline AttributeSpecifierSeq SuffixedDeclarator::attribute_specifier_seq() const
-{
-    return first<AttributeSpecifierSeq>();
 }
 
 inline ParametersAndQualifiers SuffixedDeclarator::parameters_and_qualifiers() const

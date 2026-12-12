@@ -100,6 +100,8 @@ PRODUCTION(microsoft_seh, "microsoft-seh-handler", "__finally compound-statement
 PRODUCTION(microsoft_seh, "jump-statement", "microsoft-seh-leave-statement")
 PRODUCTION(microsoft_seh, "microsoft-seh-leave-statement", "__leave ;")
 PRODUCTION(gnu_attributes, "declarator", "ptr-declarator gnu-attribute-specifier-seq")
+/* at the start of a parenthesized declarator (clang's ParseParenDeclarator) */
+PRODUCTION(gnu_attributes, "noptr-declarator", "( gnu-attribute-specifier-seq ptr-declarator )")
 PRODUCTION(gnu_attributes, "declarator",
            "noptr-declarator parameters-and-qualifiers trailing-return-type gnu-attribute-specifier-seq")
 PRODUCTION(gnu_attributes, "named-namespace-definition",

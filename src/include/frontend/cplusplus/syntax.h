@@ -1059,10 +1059,22 @@ struct NoptrDeclaratorParts : SyntaxRef {
     /* ( ptr-declarator ): the declarator in the parentheses */
     SyntaxElement parenthesized() const
     {
+        uint32_t at = 1 + parenthesized_attributes();
         if (!(*this)[0].is(PreprocessingOpOrPunc::LeftParenthesis) ||
-            !(*this)[2].is(PreprocessingOpOrPunc::RightParenthesis))
+            !(*this)[at + 1].is(PreprocessingOpOrPunc::RightParenthesis))
             return {};
-        return (*this)[1];
+        return (*this)[at];
+    }
+    /* [ext:gnu_attributes] ( gnu-attribute-specifier-seq ptr-declarator ):
+       how many gnu-attribute-specifiers follow the ( */
+    uint32_t parenthesized_attributes() const
+    {
+        uint32_t count = 0;
+        if (!(*this)[0].is(PreprocessingOpOrPunc::LeftParenthesis))
+            return 0;
+        while ((*this)[1 + count].is(SyntaxKind::GnuAttributeSpecifier))
+            count++;
+        return count;
     }
     /* the ... of a parameter pack's declarator */
     SyntaxElement ellipsis() const
