@@ -1553,7 +1553,6 @@ CXX/except/except.spec/p4.cpp:12 -std=c++11
 CXX/except/except.spec/p4.cpp:22 -std=c++11
 CXX/except/except.spec/p4.cpp:35 -std=c++11
 CXX/except/except.spec/p4.cpp:36 -std=c++11
-CXX/except/except.spec/p5-delayed.cpp:8 -std=c++11
 CXX/except/except.spec/p5-pointers.cpp:76 -std=c++11
 CXX/expr/expr.const/p2-0x.cpp:456 -std=c++11 -pedantic
 CXX/expr/expr.const/p2-0x.cpp:461 -std=c++11 -pedantic
