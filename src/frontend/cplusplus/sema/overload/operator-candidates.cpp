@@ -790,6 +790,16 @@ SemanticAnalysis::overloaded_operator(SyntaxRef n, TokenIndex at,
         }
         if (members_looked_up) {
             EntityIndex c = t1.entity;
+            /* ([temp.inst]/1: a specialization whose implicit
+               instantiation this declaration found ill-formed) */
+            InstantiationRef made = entity_table[c].instantiation;
+            if (entity_table[c].kind != Entity::Kind::ClassType && made &&
+                instantiations[made].class_ill_formed &&
+                instantiations[made].failed_in == current_declaration)
+                return ill_formed(n,
+                                  "the class specialization of the operand is "
+                                  "ill-formed",
+                                  "temp.inst");
             if (entity_table[c].kind != Entity::Kind::ClassType ||
                 !entity_table[c].details().size)
                 return not_supported_because(
