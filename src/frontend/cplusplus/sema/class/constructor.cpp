@@ -48,12 +48,15 @@ bool SemanticAnalysis::declares_special_member(EntityIndex c,
     SyntaxElement head;
     /* [dcl.meaning]/6: (X)(int), (~X)(), its declarator-id parenthesized */
     if (d.is(SyntaxKind::NoptrDeclarator) && d.size() == 4 &&
-        d[0].is(PreprocessingOpOrPunc::LeftParenthesis) &&
-        d[2].is(PreprocessingOpOrPunc::RightParenthesis) &&
-        d[3].is(SyntaxKind::ParametersAndQualifiers) &&
-        (d[1].is_identifier() ||
-         d[1].is(SyntaxKind::UnqualifiedId, SyntaxKind::SimpleTemplateId))) {
-        head = d[1];
+        first_element(d.elements(0))
+            .is(PreprocessingOpOrPunc::LeftParenthesis) &&
+        first_element(d.elements(2))
+            .is(PreprocessingOpOrPunc::RightParenthesis) &&
+        first_element(d.elements(3)).is(SyntaxKind::ParametersAndQualifiers) &&
+        (first_element(d.elements(1)).is_identifier() ||
+         first_element(d.elements(1))
+             .is(SyntaxKind::UnqualifiedId, SyntaxKind::SimpleTemplateId))) {
+        head = first_element(d.elements(1));
     } else {
         if (!d.is_node() || parts.noptr != d.index() || d.size() != 2 ||
             !parts.parameters())
