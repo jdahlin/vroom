@@ -640,7 +640,7 @@ static int compile(const CplusplusCompileOptions *o, pp::Context *p,
                    const cc::Options *co)
 {
     if (co->target != pp::PpLinuxAarch64 && co->target != pp::PpDarwin &&
-        co->target != pp::PpLinuxX8664) {
+        co->target != pp::PpLinuxX8664 && co->target != pp::PpWin64) {
         dprintf(o->errfd, "vcc: error: C++ is not compiled for this target "
                           "yet\n");
         return 1;
