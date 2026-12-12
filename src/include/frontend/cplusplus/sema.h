@@ -4179,6 +4179,11 @@ class SemanticAnalysis
     /* [namespace.qual]/2: the further functions a qualified callee's
        lookup found in other namespaces than the one it names */
     OwnedArray<EntityIndex> qualified_callee_functions;
+    /* [temp.deduct.call]/6: the template name of a call argument's
+       template-id, and whether its analysis found it naming several
+       specializations (an overload set) */
+    TokenIndex several_specializations_at;
+    bool several_specializations_seen = false;
     /* [namespace.qual]/2: the name looked up in the namespace n (0: the
        global namespace) */
     LookupResult lookup_in_namespace(EntityIndex n, uint32_t name,

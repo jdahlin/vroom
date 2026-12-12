@@ -832,6 +832,8 @@ SemanticAnalysis::function_template_id_value(SyntaxRef n, TemplateRef ft,
                                            none_value, 0, specified, none_value,
                                            no_target));
         }
+        if (candidates.size() > 1 && name == several_specializations_at)
+            several_specializations_seen = true;
         if (candidates.size() != 1)
             return not_supported_because(n, "over.over", none);
         EntityIndex chosen = 0;

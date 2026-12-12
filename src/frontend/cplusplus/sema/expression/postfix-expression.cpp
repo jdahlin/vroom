@@ -3370,8 +3370,38 @@ AnalysisResult SemanticAnalysis::template_call(
             early.append(e);
             continue;
         }
+        /* (a template-id naming specializations of several function
+           templates that substitution leaves more than one of: an
+           overload set containing function templates, a non-deduced
+           context, CWG115; its analysis, refused, is dropped) */
+        TokenIndex probe{};
+        {
+            OwnedArray<QualifiedType> associated;
+            bool one_specialization = false;
+            FunctionSet members;
+            if (template_id_argument_types(a, associated, probe,
+                                           one_specialization) &&
+                (one_specialization || !function_set_at(probe, members) ||
+                 members.templates.size() < 2))
+                probe = {};
+        }
         size_t uses_before = name_uses.size();
-        VTRY(r, passed_expression(a, e));
+        size_t unsupported_before = unsupported.size();
+        several_specializations_at = probe;
+        several_specializations_seen = false;
+        AnalysisResult passed = passed_expression(a, e);
+        several_specializations_at = {};
+        if (probe && several_specializations_seen) {
+            unsupported.resize(unsupported_before);
+            name_uses.resize(uses_before);
+            e = ExpressionMeaning();
+            e.overload_name = probe;
+            types.append(e.type);
+            early.append(e);
+            continue;
+        }
+        if (passed != AnalysisResult::WellFormed)
+            return passed;
         /* (a function's name whose other declarations analysis did not
            follow may be such a set too; a cast has chosen one already:
            static_cast<F &>(f), clang's SPECIFIC_MATCHER_OVERLOAD) */

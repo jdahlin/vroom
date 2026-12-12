@@ -2193,6 +2193,17 @@ AnalysisResult SemanticAnalysis::deduce_from_overload_set(
         return not_supported_because(
             at, "temp.deduct.call",
             "an overload set argument whose functions cannot be listed");
+    /* (a template-id's set is its specializations, functions trial
+       deduction would try: not analysed, CWG115) */
+    TokenIndex after = argument.overload_name + 1;
+    if (!members.templates.empty() &&
+        tokens[after].kind == TokenKind::OperatorOrPunctuator &&
+        preprocessing_op_or_punc_primary(tokens[after].op_or_punc) ==
+            PreprocessingOpOrPunc::Less)
+        return not_supported_because(
+            at, "temp.deduct.call",
+            "a template-id naming several specializations as the argument "
+            "of a parameter of function type");
     if (!members.templates.empty())
         return AnalysisResult::WellFormed;
     /* a pointer to member of a class that depends on a template
