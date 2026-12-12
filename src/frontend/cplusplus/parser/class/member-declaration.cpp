@@ -547,6 +547,8 @@ NodeIndex Parser::member_declaration_alternative()
        without decl-specifiers, as clang does) */
     if (tokens.files.behavior.edition < StandardEdition::Cplusplus11 &&
         ((at_identifier() && at(PreprocessingOpOrPunc::ColonColon, 1)) ||
+         (at_identifier() && template_id_length(1) &&
+          at(PreprocessingOpOrPunc::ColonColon, 1 + template_id_length(1))) ||
          at(PreprocessingOpOrPunc::ColonColon))) {
         TentativeParse attempt(*this);
         using_declarator();

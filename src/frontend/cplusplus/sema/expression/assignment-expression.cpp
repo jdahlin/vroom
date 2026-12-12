@@ -40,20 +40,22 @@ AnalysisResult SemanticAnalysis::assignment(SyntaxRef n, ExpressionMeaning &m)
     atomic_object_operand = true;
     /* [ext:microsoft_declspec] (a property on the left is the call of its
        put= function with the right operand: property_use) */
-    ScopedValue<SyntaxRef> assigned(property_assigned, SyntaxRef());
+    ScopedValue<PropertyWrite> assigned(property_write, PropertyWrite());
     bool to_property =
-        op == PreprocessingOpOrPunc::Equal &&
         !first_element(n.elements(2)).is(SyntaxKind::BracedInitList);
     if (to_property)
-        property_assigned = n;
+        property_write = {.expression = n,
+                          .operand = first_element(n.elements()),
+                          .right = first_element(n.elements(2)),
+                          .op = op};
     AnalysisResult r = expression(first_element(n.elements()), left);
     if (r != AnalysisResult::WellFormed)
         return r;
-    if (to_property && !property_assigned) {
+    if (to_property && !property_write.expression) {
         m = left;
         return r;
     }
-    property_assigned = SyntaxRef();
+    property_write = PropertyWrite();
     if (first_element(n.elements(2)).is(SyntaxKind::BracedInitList)) {
         /* [expr.ass]/8: a braced-init-list on the right of '=' initializes a
            temporary of the left operand's type, which is then assigned; of a
@@ -188,6 +190,27 @@ AnalysisResult SemanticAnalysis::assignment_of(
     const struct Type record = type_table[assigned_type.unqualified()];
     if (record.kind == Type::Kind::ClassType)
         return class_assignment(n, op, left, right, m);
+    /* [ext:clang_atomic] an atomic object of a trivially copyable class:
+       [impl.clang] the right operand converted to the class and stored,
+       its bytes copied (no operator function of the class is called) */
+    if (record.kind == Type::Kind::Atomic &&
+        op == PreprocessingOpOrPunc::Equal &&
+        type_table[record.operand.unqualified()].kind ==
+            Type::Kind::ClassType) {
+        bool known = false;
+        EntityIndex c = type_table[record.operand.unqualified()].entity;
+        if (entity_table[c].kind == Entity::Kind::ClassType) {
+            require_complete(c);
+            if (class_trivially_copyable(c, known) && known) {
+                ExpressionMeaning value = left;
+                value.type = QualifiedType::make(record.operand.unqualified(),
+                                                 left.type.cv());
+                VTRY(assigned, class_assignment(n, op, value, right, m));
+                m.type = left.type;
+                return AnalysisResult::WellFormed;
+            }
+        }
+    }
     if (record.kind != Type::Kind::Fundamental &&
         record.kind != Type::Kind::Pointer &&
         !(record.kind == Type::Kind::PointerToMember &&

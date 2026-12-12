@@ -14,6 +14,24 @@
 namespace cplusplus
 {
 
+namespace
+{
+/* [ext:microsoft_seh] the builtins clang's Builtins.td declares for an
+   __except (ExceptionCode, ExceptionInfo) */
+bool spelled_as(const char *spelled, size_t length, const char *name)
+{
+    return strlen(name) == length && !memcmp(name, spelled, length);
+}
+
+bool seh_builtin_spelled(const char *spelled, size_t length)
+{
+    return spelled_as(spelled, length, "__exception_code") ||
+           spelled_as(spelled, length, "_exception_code") ||
+           spelled_as(spelled, length, "__exception_info") ||
+           spelled_as(spelled, length, "_exception_info");
+}
+} // namespace
+
 /*
  * [expr.prim.id.unqual]/2: "The result is the entity denoted by the
  * identifier. ... Otherwise, the type of the expression is the type of the
@@ -209,6 +227,21 @@ AnalysisResult SemanticAnalysis::id_expression(TokenIndex t,
                                    "template-parameter shall be declared "
                                    "before the template definition",
                                    "temp.res");
+    /* [ext:microsoft_seh] (-fms-extensions) _exception_code() and
+       _exception_info() are builtins of an __except's filter or block,
+       which none encloses here; named alone, a builtin that is not called
+       ([impl.clang] "builtin functions must be directly called") */
+    if (!e && !found.unknown && tokens.files.behavior.microsoft_extensions &&
+        seh_builtin_spelled(spelled, spelled_length)) {
+        if (callee)
+            return ill_formed_at_token(t,
+                                       "a structured exception handling "
+                                       "builtin is only allowed in an "
+                                       "__except block or filter expression",
+                                       "ext.microsoft");
+        return ill_formed_at_token(
+            t, "builtin functions must be directly called", "ext.microsoft");
+    }
     /* (a declaration not parsed may have the name where this lookup
        sees it; a call's argument-dependent lookup may look anywhere) */
     bool unparsed_has = unparsed_may_declare_visible(name, {});
@@ -230,6 +263,19 @@ AnalysisResult SemanticAnalysis::id_expression(TokenIndex t,
                                    "the left-hand operand of a member "
                                    "function call",
                                    "expr.ref");
+    /* [ext:microsoft_declspec] a property of the class named alone in a
+       member function: this->p ([impl.clang] its accessors' calls on
+       *this, property_use) */
+    if (!e && found.unknown && found.unknown_entity && has_this_object()) {
+        bool property = false;
+        for (const MsPropertyAccessors &a : ms_properties)
+            property = property || a.property == found.unknown_entity;
+        if (property) {
+            VTRY(r, this_object(t, m));
+            return property_use(SyntaxElement::from_token(t),
+                                found.unknown_entity, m);
+        }
+    }
     if (!e) {
         AnalysisResult r =
             not_supported(current_declaration,
@@ -245,11 +291,14 @@ AnalysisResult SemanticAnalysis::id_expression(TokenIndex t,
                                        "declaration by unqualified lookup: "
                                        "argument-dependent lookup found "
                                        "none either");
-        else if (!called && !found.unknown)
+        else if (!called && !found.unknown) {
             name_unsupported_detail(t, "is no call's name and has no "
                                        "declaration the analysis knows: no "
                                        "scope has it");
-        else
+            /* (only declarations in error may declare it: a follow-on) */
+            if (unparsed_declarers_in_error(name))
+                unsupported[unsupported.size() - 1].follows_error = true;
+        } else
             name_lookup_detail(t, found);
         return r;
     }
@@ -446,6 +495,10 @@ AnalysisResult SemanticAnalysis::named_entity(TokenIndex t, EntityIndex e,
     QualifiedType captured_view;
     m.category = ValueCategory::Lvalue;
     m.type = x.type;
+    /* [dcl.array]/8: the type an unqualified name has in this block */
+    if (x.kind == Entity::Kind::Variable && !block_types.empty() && t &&
+        !is_operator(tokens[t - 1], PreprocessingOpOrPunc::ColonColon))
+        m.type = block_type_of(e);
     m.entity = e;
     /* the address of an object or function with static storage duration
        is a constant ([expr.const]/11) */
@@ -781,6 +834,14 @@ AnalysisResult SemanticAnalysis::qualified_id(QualifiedId n,
             if (a.property == found.unknown_entity)
                 return ill_formed(n, "the address of a property is requested",
                                   "ext.gnu");
+    /* ... else C::p in a member function of C or a class derived from it:
+       this->C::p ([impl.clang], property_use) */
+    if (found.unknown && found.unknown_entity && has_this_object())
+        for (const MsPropertyAccessors &a : ms_properties)
+            if (a.property == found.unknown_entity) {
+                VTRY(r, this_object(n.first_token(), m));
+                return property_use(n, found.unknown_entity, m);
+            }
     if (found.unknown)
         return not_supported_because(
             n, "over", "a qualified name whose lookup has an unknown result");

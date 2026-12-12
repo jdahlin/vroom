@@ -318,7 +318,8 @@ SemanticAnalysis::standard_conversion_sequence(const ExpressionMeaning &a,
        [conv.fctptr]/1 has no conversion in the reverse direction. */
     if (fp.kind == Type::Kind::Function && tp.kind == Type::Kind::Function)
         return of_form(Sequence::Form::Bad);
-    bool cv_kept = !pointee.cv().without(target_pointee.cv());
+    /* ([ext:microsoft_unaligned] __unaligned may be dropped) */
+    bool cv_kept = !pointee.cv().without(target_pointee.cv() | cv_unaligned);
     /* [conv.ptr]/2: "A prvalue of type "pointer to cv T", where T is an
        object type, can be converted to a prvalue of type "pointer to cv
        void"" (then a qualification conversion) */
@@ -865,8 +866,9 @@ SemanticAnalysis::reference_sequence(const ExpressionMeaning &a,
                reference-compatible; /5.4.4: "cv1 shall be the same
                cv-qualification as, or greater cv-qualification than, cv2;
                and if the reference is an rvalue reference, the initializer
-               expression shall not be an lvalue" */
-            if (t2.cv().without(t1.cv()))
+               expression shall not be an lvalue" ([ext:microsoft_unaligned]
+               [impl.clang] whatever __unaligned) */
+            if (t2.cv().without(t1.cv() | cv_unaligned))
                 return of_form(Sequence::Form::Bad);
             if ((!lvalue && !binds_rvalues) || (rvalue_reference && lvalue))
                 return of_form(Sequence::Form::Bad);
@@ -1270,7 +1272,8 @@ SemanticAnalysis::object_sequence(const ExpressionMeaning &object,
         s.any_object = true;
         return s;
     }
-    if (object.type.cv().without(x.member_cv))
+    /* ([ext:microsoft_unaligned] [impl.clang] whatever __unaligned) */
+    if (object.type.cv().without(x.member_cv | cv_unaligned))
         return of_form(Sequence::Form::Bad);
     s.reference = true;
     s.implicit_object = true;

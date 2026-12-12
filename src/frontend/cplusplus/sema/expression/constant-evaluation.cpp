@@ -2419,8 +2419,13 @@ Constness SemanticAnalysis::accessed_member(ConstantEvaluation &state,
     if (pointer.kind != Type::Kind::Pointer)
         return CONST_UNKNOWN;
     const struct Type &object = type_table[pointer.operand.unqualified()];
+    /* (a variant member of an anonymous union: its object's member,
+       which the object's value does not list) */
+    EntityIndex holder = entity_table[p.designator].enclosing;
     if (object.kind != Type::Kind::ClassType ||
-        entity_table[p.designator].virtual_)
+        entity_table[p.designator].virtual_ ||
+        (entity_table[holder].kind == Entity::Kind::ClassType &&
+         entity_table[holder].details().anonymous_object))
         return CONST_UNKNOWN;
     member = p.designator;
     return Constness::Constant;

@@ -172,6 +172,16 @@ AnalysisResult SemanticAnalysis::function_template_attributes(
     TokenIndex &abi_tag)
 {
     gnu_flags = s.gnu_flags | m.gnu_flags;
+    /* [temp.pre]/5 ([dcl.spec.auto]/3 for a placeholder parameter): a
+       template declares no typedef-name ([impl.clang] "a typedef cannot be
+       a template", "'auto' not allowed in function prototype that is not
+       a function declaration") */
+    if (s.typedef_)
+        return ill_formed(n,
+                          "a function template, or a typedef with a "
+                          "placeholder parameter type, declares no "
+                          "typedef-name",
+                          "temp.pre");
     /* [dcl.stc]/1: extern, a storage-class-specifier, names the linkage a
        function template has anyway ([basic.link]/3) */
     if (s.typedef_ || gnu_flags.without(gnu_function_symbol_flags | allowed) ||
@@ -220,14 +230,19 @@ SemanticAnalysis::function_template_definition(SyntaxRef n,
         return not_supported_because(
             n, "temp.constr",
             "a function template with requires-clauses both in head and after");
+    /* (a plain identifier declares one through a typedef of function
+       type, [dcl.fct]/13) */
+    bool typedef_declared = !defines && tail[1].is_identifier();
     if (tail.size() != 3 + trailing ||
-        !tail[0].is(SyntaxKind::DeclSpecifierSeq) || tail[1].is_token() ||
+        !tail[0].is(SyntaxKind::DeclSpecifierSeq) ||
+        (tail[1].is_token() && !typedef_declared) ||
         (defines && !tail[2 + trailing].is(SyntaxKind::FunctionBody,
                                            SyntaxKind::FunctionTryBlock)) ||
         (!defines &&
          (!tail[2 + trailing].is(PreprocessingOpOrPunc::Semicolon) ||
           (!tail[1].is(SyntaxKind::NoptrDeclarator, SyntaxKind::PtrDeclarator,
-                       SyntaxKind::Declarator)))))
+                       SyntaxKind::Declarator) &&
+           !typedef_declared))))
         return not_supported_because(
             n, "temp.fct",
             "a function template declaration of an unhandled form");

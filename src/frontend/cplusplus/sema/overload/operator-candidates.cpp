@@ -790,6 +790,16 @@ SemanticAnalysis::overloaded_operator(SyntaxRef n, TokenIndex at,
         }
         if (members_looked_up) {
             EntityIndex c = t1.entity;
+            /* ([temp.inst]/1: a specialization whose implicit
+               instantiation this declaration found ill-formed) */
+            InstantiationRef made = entity_table[c].instantiation;
+            if (entity_table[c].kind != Entity::Kind::ClassType && made &&
+                instantiations[made].class_ill_formed &&
+                instantiations[made].failed_in == current_declaration)
+                return ill_formed(n,
+                                  "the class specialization of the operand is "
+                                  "ill-formed",
+                                  "temp.inst");
             if (entity_table[c].kind != Entity::Kind::ClassType ||
                 !entity_table[c].details().size)
                 return not_supported_because(
@@ -1669,6 +1679,49 @@ SemanticAnalysis::overloaded_operator(SyntaxRef n, TokenIndex at,
                             if (converted)
                                 return AnalysisResult::WellFormed;
                         }
+                    }
+                }
+                /* [over.built]/9: unary + has a candidate T *operator+(T *)
+                   for every pointer type.  With conversion functions to
+                   several pointer types, each one's own candidate takes
+                   the function [over.match.conv] selects for it; two that
+                   take different ones are indistinguishable
+                   ([over.ics.rank]/3.3), and so is every other candidate
+                   from one of them: none is best ([over.match.best]/2) */
+                if (!other && op == PreprocessingOpOrPunc::Plus &&
+                    fns.size() > 1) {
+                    EntityIndex first_chosen;
+                    bool pointers = true, decided = true, differ = false;
+                    for (EntityIndex f : fns) {
+                        if (entity_table[f].explicit_)
+                            continue;
+                        QualifiedType rt = conversion_function_result(f).type;
+                        if (type_table[rt.unqualified()].kind !=
+                            Type::Kind::Pointer) {
+                            pointers = false;
+                            break;
+                        }
+                        bool ambiguous = false, unknown = false;
+                        EntityIndex chosen = conversion_function_for(
+                            op_val,
+                            QualifiedType::make(rt.unqualified(), cv_none),
+                            false, ambiguous, unknown);
+                        if (!chosen) {
+                            decided = false;
+                            break;
+                        }
+                        if (!first_chosen)
+                            first_chosen = chosen;
+                        else if (chosen != first_chosen)
+                            differ = true;
+                    }
+                    if (pointers && decided && differ) {
+                        builtin_ambiguous = true;
+                        return ill_formed_at_token(
+                            at,
+                            "the built-in candidates through different "
+                            "conversion functions are ambiguous",
+                            "over.match.best");
                     }
                 }
                 for (EntityIndex f : fns) {

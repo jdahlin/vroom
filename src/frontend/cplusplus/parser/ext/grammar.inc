@@ -89,6 +89,16 @@ PRODUCTION(gnu_attributes, "virt-specifier-seq", "virt-specifier-seq gnu-attribu
 PRODUCTION(microsoft_declspec, "microsoft-declspec", "__declspec ( gnu-attribute-list )")
 PRODUCTION(microsoft_declspec, "attribute-specifier", "microsoft-declspec")
 PRODUCTION(microsoft_declspec, "decl-specifier", "microsoft-declspec")
+/* MSVC's __unaligned (clang's ParseMicrosoftTypeAttributes) */
+PRODUCTION(microsoft_unaligned, "cv-qualifier", "__unaligned")
+/* MSVC's structured exception handling (clang's ParseSEHTryBlock,
+   ParseSEHLeaveStatement); __except is an identifier, not a keyword */
+PRODUCTION(microsoft_seh, "statement", "microsoft-seh-try-statement")
+PRODUCTION(microsoft_seh, "microsoft-seh-try-statement", "__try compound-statement microsoft-seh-handler")
+PRODUCTION(microsoft_seh, "microsoft-seh-handler", "__except ( expression ) compound-statement")
+PRODUCTION(microsoft_seh, "microsoft-seh-handler", "__finally compound-statement")
+PRODUCTION(microsoft_seh, "jump-statement", "microsoft-seh-leave-statement")
+PRODUCTION(microsoft_seh, "microsoft-seh-leave-statement", "__leave ;")
 PRODUCTION(gnu_attributes, "declarator", "ptr-declarator gnu-attribute-specifier-seq")
 PRODUCTION(gnu_attributes, "declarator",
            "noptr-declarator parameters-and-qualifiers trailing-return-type gnu-attribute-specifier-seq")

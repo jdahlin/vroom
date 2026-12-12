@@ -391,10 +391,21 @@ AnalysisResult SemanticAnalysis::virtual_member(EntityIndex c, EntityIndex e,
            in any derived class shall only allow exceptions that are allowed
            by the exception-specification of the base class virtual
            function" (C++17's /8 asks only for non-throwing) */
+        int no_laxer = 1;
         if (!tokens.files.behavior.has(
                 LanguageFeature::ExceptionSpecificationInType) &&
-            entity_table[e].exceptions.written &&
-            exceptions_no_laxer(entity_table[e].exceptions, g.exceptions) == 0)
+            entity_table[e].exceptions.written)
+            no_laxer =
+                exceptions_no_laxer(entity_table[e].exceptions, g.exceptions);
+        /* ([temp.inst]/15: a specialization's member whose specification
+           is not instantiated yet: what it allows is not known) */
+        if (no_laxer < 0 &&
+            g.exceptions.allows == ExceptionSpecification::Allowance::Unknown)
+            return not_supported_because(
+                declaration, "except.spec",
+                "an override of a function whose exception specification is "
+                "not instantiated");
+        if (no_laxer == 0)
             return ill_formed_at_token(id,
                                        "an overriding function shall only "
                                        "allow exceptions allowed by the "

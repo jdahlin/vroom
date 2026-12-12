@@ -603,6 +603,39 @@ bool ItaniumMangler::template_parameter_object_name(EntityIndex object)
     return parameter_object_arg(object);
 }
 
+/*
+ * A dependent template-name as a template argument, T::template TT: as
+ * clang 23 writes it [impl.clang], sr, the qualifier (a template-param, or
+ * N <prefix> E for T::A::), the name; the whole a substitution candidate
+ * of its own, after the qualifier's.
+ */
+bool ItaniumMangler::dependent_template_name_arg(TypeIndex member)
+{
+    const struct Type &r = record(QualifiedType::make(member, cv_none));
+    if (r.kind != Type::Kind::Dependent ||
+        analysis.entity_table[r.entity].kind != Entity::Kind::DependentMember)
+        return refuse("a dependent template-name argument of another form");
+    const Entity &m = analysis.entity_table[r.entity];
+    if (substitution(r.entity))
+        return true;
+    enc.write(Terminal::SrUnresolvedScope);
+    TypeIndex q = type_index_in(m.value);
+    if (record(QualifiedType::make(q, cv_none)).kind ==
+        Type::Kind::TemplateParameter) {
+        if (!type(QualifiedType::make(q, cv_none)))
+            return false;
+    } else {
+        enc.write(Terminal::NNestedName);
+        if (!prefix_of_dependent_member(q))
+            return false;
+        enc.write(Terminal::EEnd);
+    }
+    if (!source_name(m.name))
+        return false;
+    add_candidate(r.entity);
+    return true;
+}
+
 bool ItaniumMangler::template_arg(EntityIndex c, uint32_t i, uint32_t element)
 {
     if (template_arg_of(c, i, element))
@@ -619,6 +652,9 @@ bool ItaniumMangler::template_arg_of(EntityIndex c, uint32_t i,
     EntityIndex named = 0;
     if (analysis.specialization_template_name(c, i, named, parameter, element))
         return template_template_arg(named, parameter);
+    TypeIndex member{};
+    if (analysis.specialization_dependent_template_name(c, i, member, element))
+        return dependent_template_name_arg(member);
     bool reference = false;
     if (analysis.specialization_address(c, i, named, reference, element)) {
         /* [abi:expressions]: an object or function,

@@ -1290,8 +1290,10 @@ void SemanticAnalysis::complete_member_class(EntityIndex c)
     EntityIndex outer = entity_table[c].enclosing;
     if (!outer || entity_table[outer].kind != Entity::Kind::ClassType)
         return;
-    /* (X<T>::Y::Z: Y a member class of the specialization) */
-    if (!entity_table[outer].instantiation)
+    /* (X<T>::Y::Z: Y a member class of the specialization, at any depth,
+       X<T>::Y::W::Z) */
+    while (outer && entity_table[outer].kind == Entity::Kind::ClassType &&
+           !entity_table[outer].instantiation)
         outer = entity_table[outer].enclosing;
     if (!outer || entity_table[outer].kind != Entity::Kind::ClassType ||
         !entity_table[outer].instantiation)
@@ -2626,11 +2628,26 @@ bool SemanticAnalysis::specialization_template_name(EntityIndex e, uint32_t i,
     parameter = 0;
     if (a.kind != TemplateArgument::KindT::TemplateName)
         return false;
+    /* (a dependent one names no template yet) */
+    if (!a.template_entity && a.type.unqualified())
+        return false;
     named = entity_index_in(a.value);
     if (a.template_entity) {
         named = a.template_entity;
         parameter = static_cast<uint32_t>(a.value) + 1;
     }
+    return true;
+}
+
+bool SemanticAnalysis::specialization_dependent_template_name(
+    EntityIndex e, uint32_t i, TypeIndex &member, uint32_t element) const
+{
+    const TemplateArgument &a = specialization_template_argument(e, i, element);
+    member = {};
+    if (a.kind != TemplateArgument::KindT::TemplateName || a.template_entity ||
+        !a.type.unqualified())
+        return false;
+    member = a.type.unqualified();
     return true;
 }
 

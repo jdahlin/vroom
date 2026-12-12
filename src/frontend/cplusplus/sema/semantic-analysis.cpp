@@ -770,7 +770,12 @@ AnalysisResult SemanticAnalysis::declaration(SyntaxRef n)
         if (d.has_unsupported && !held.details().held_because[0])
             entity_table.set(held, &EntityDetails::held_because,
                              unsupported[unsupported_before].subclause);
-        else if (!d.has_unsupported && !held.details().held_because[0])
+        else if (!d.has_unsupported &&
+                 (!held.details().held_because[0] ||
+                  cause != EntityDetails::HeldCause::Refused))
+            /* (a refusal noted while the declaration was analysed and then
+               dropped as a follow-on of its error leaves the cause the
+               declaration's) */
             entity_table.set(held, &EntityDetails::held_by, cause);
         /* (a well-formed declaration that holds a name, a definition of a
            class template whose first declaration was refused, keeps the

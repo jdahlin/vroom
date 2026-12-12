@@ -55,6 +55,38 @@ const char *specifier_subclause(StandardKeyword k)
         return "dcl.spec";
     }
 }
+
+/* whether the parameter-declaration-clause a parameter's tokens starting at
+   first are in follows a ')': the parameters of a parenthesized
+   declarator's function type, (*p)(...) */
+bool parameters_after_parenthesis(TokenStream &tokens, TokenIndex first)
+{
+    uint32_t depth = 0;
+    for (TokenIndex t = first; t;) {
+        t--;
+        if (is_operator(tokens[t], PreprocessingOpOrPunc::RightParenthesis) ||
+            is_operator(tokens[t], PreprocessingOpOrPunc::RightBracket) ||
+            is_operator(tokens[t], PreprocessingOpOrPunc::RightBrace)) {
+            depth++;
+            continue;
+        }
+        bool opening =
+            is_operator(tokens[t], PreprocessingOpOrPunc::LeftParenthesis) ||
+            is_operator(tokens[t], PreprocessingOpOrPunc::LeftBracket) ||
+            is_operator(tokens[t], PreprocessingOpOrPunc::LeftBrace);
+        if (!opening)
+            continue;
+        if (depth) {
+            depth--;
+            continue;
+        }
+        return t &&
+               is_operator(tokens[t], PreprocessingOpOrPunc::LeftParenthesis) &&
+               is_operator(tokens[t - 1],
+                           PreprocessingOpOrPunc::RightParenthesis);
+    }
+    return false;
+}
 } // namespace
 
 /* a class-specifier among the decl-specifiers of seq before its i-th */
@@ -544,6 +576,12 @@ AnalysisResult SemanticAnalysis::decl_specifier_seq(SyntaxRef seq, Specified &s,
         if (syntax_parser.extension_keyword_of(tok) ==
             ExtensionKeyword::Nullability)
             continue;
+        /* [ext:microsoft_unaligned] a cv-qualifier of the type */
+        if (syntax_parser.extension_keyword_of(tok) ==
+            ExtensionKeyword::Unaligned) {
+            cv |= cv_unaligned;
+            continue;
+        }
         /* [ext:gnu_restrict] __restrict among the decl-specifiers: C's
            restrict on the type they name (applied below) */
         if (syntax_parser.extension_keyword_of(tok) ==
@@ -743,6 +781,19 @@ AnalysisResult SemanticAnalysis::decl_specifier_seq(SyntaxRef seq, Specified &s,
                context does not take one, the detail says which */
             if (!allow_placeholder && forbidden[0])
                 return placeholder_not_allowed(t);
+            /* [dcl.spec.auto]/3: a placeholder in a parameter-declaration
+               is one of a function declaration's or a lambda's (whose
+               parameters invented_parameter_type has): not of the function
+               type of a pointer or a reference, (*p)(auto) ([impl.clang]
+               "'auto' not allowed in function prototype that is not a
+               function declaration") */
+            if (!allow_placeholder && parameter &&
+                parameters_after_parenthesis(tokens, seq.first_token()))
+                return ill_formed_at_token(
+                    t,
+                    "a placeholder type in a parameter of a function type "
+                    "that is not a function declaration's",
+                    "dcl.spec.auto");
             if (!allow_placeholder) {
                 const char *context = "in a declaration that takes none";
                 if (parameter)

@@ -434,6 +434,15 @@ AnalysisResult SemanticAnalysis::declare(SyntaxRef declaration, TokenIndex id,
                                       declared_entity);
     if (kind == Entity::Kind::Function)
         exceptions = resolved_exceptions(exceptions, type, s.gnu_flags);
+    /* [ext.clang] function multiversioning: the plain form alone
+       (plain_function_version) */
+    if (OwnedBuffer version;
+        kind == Entity::Kind::Function &&
+        function_version(declaration, version) &&
+        !plain_function_version(declaration, id, version, s, definition))
+        return not_supported_because(
+            declaration, "ext.clang",
+            "a target_version declaration of a form without rules");
     uint32_t name = tokens.identifier(id);
     EntityIndex scope = current_scope;
     EntityIndex prior = 0;
@@ -1325,8 +1334,22 @@ AnalysisResult SemanticAnalysis::declare(SyntaxRef declaration, TokenIndex id,
                                        "basic.link");
         }
         /* [basic.def.odr]/1: "No translation unit shall contain more than
-           one definition of any variable, function" */
-        if (definition && e.defined)
+           one definition of any variable, function" ([ext.clang] a
+           function's versions, target_version, each defined once) */
+        /* ([impl.clang] a function's second definition: an error, the
+           function still the one the first declared, its other overloads
+           unaffected) */
+        bool redefinition = definition && e.defined &&
+                            !(kind == Entity::Kind::Function &&
+                              another_function_version(prior, declaration));
+        if (redefinition && kind == Entity::Kind::Function &&
+            e.kind == Entity::Kind::Function)
+            static_cast<void>(recovered_error_at(
+                id,
+                "no translation unit shall contain more than one definition "
+                "of any variable or function",
+                "basic.def.odr"));
+        else if (redefinition)
             return ill_formed_at_token(id,
                                        "no translation unit shall contain "
                                        "more than one definition of any "
@@ -1642,6 +1665,8 @@ AnalysisResult SemanticAnalysis::declare_in_block_with_linkage(
                 declaration, "basic.types",
                 "a block extern variable of type void");
     }
+    /* the variable redeclared with another major array bound */
+    bool rebound = false;
     /* whether the entity e is what this declaration would redeclare */
     auto matches = [&](EntityIndex e, AnalysisResult &r) {
         const Entity &x = entity_table[e];
@@ -1698,14 +1723,9 @@ AnalysisResult SemanticAnalysis::declare_in_block_with_linkage(
            entity in the same scope in which the bound was specified, an
            omitted array bound is taken to be the same as in that earlier
            declaration": a bound this block's declaration gives or omits is
-           the type the name has in this scope only, which an entity's one
-           type does not say */
-        if (!(x.type == type)) {
-            r = not_supported_because(
-                declaration, "dcl.array",
-                "a block redeclaration that gives or omits an array bound");
-            return false;
-        }
+           the type the name has in this scope only (block_types) */
+        if (!(x.type == type))
+            rebound = true;
         return true;
     };
     EntityIndex target = 0;
@@ -1874,6 +1894,9 @@ AnalysisResult SemanticAnalysis::declare_in_block_with_linkage(
                                    "the inline specifier shall not appear on "
                                    "a block scope declaration",
                                    "dcl.inline");
+    if (rebound) {
+        VTRY(r, block_array_type(id, block, target, type));
+    }
     entity_table.add_declaration(target, declaration);
     if (kind == Entity::Kind::Function) {
         UsingHiddenType b;
@@ -1904,6 +1927,62 @@ AnalysisResult SemanticAnalysis::declare_in_block_with_linkage(
     d.claimable = declarations_claimable;
     declared_names.append(d);
     return AnalysisResult::WellFormed;
+}
+
+/*
+ * [dcl.array]/8: a block's declaration of a namespace's array variable
+ * whose type differs from the variable's by a major array bound: the type
+ * the block's name has (an omitted bound is the one an earlier declaration
+ * of this block gave).  [basic.link]/11: [impl.clang] a bound a block gives
+ * is the variable's; another block giving another one is an error.
+ */
+AnalysisResult SemanticAnalysis::block_array_type(TokenIndex id,
+                                                  EntityIndex block,
+                                                  EntityIndex variable,
+                                                  QualifiedType type)
+{
+    bool bounded = type_table[type.unqualified()].bound_known;
+    /* (this block's record, + 1) */
+    size_t here = 0;
+    for (size_t i = 0; i < block_types.size(); i++) {
+        const BlockType &b = block_types[i];
+        if (b.entity != variable)
+            continue;
+        if (b.scope == block)
+            here = i + 1;
+        if (bounded && type_table[b.type.unqualified()].bound_known &&
+            !(b.type == type))
+            return ill_formed_at_token(id,
+                                       "the types specified by all "
+                                       "declarations referring to a given "
+                                       "variable shall be identical",
+                                       "basic.link");
+    }
+    if (here) {
+        BlockType &earlier = block_types[here - 1];
+        if (bounded || !type_table[earlier.type.unqualified()].bound_known)
+            earlier.type = type;
+        return AnalysisResult::WellFormed;
+    }
+    /* (declared in this block before with the variable's own type) */
+    if (!bounded &&
+        entity_table.find(block, entity_table[variable].name) == variable)
+        return AnalysisResult::WellFormed;
+    block_types.append({.scope = block, .entity = variable, .type = type});
+    return AnalysisResult::WellFormed;
+}
+
+QualifiedType SemanticAnalysis::block_type_of(EntityIndex variable) const
+{
+    QualifiedType type = entity_table[variable].type;
+    if (block_types.empty())
+        return type;
+    for (EntityIndex s = current_scope; s && !is_namespace(s);
+         s = entity_table[s].enclosing)
+        for (const BlockType &b : block_types)
+            if (b.scope == s && b.entity == variable)
+                return b.type;
+    return type;
 }
 
 void SemanticAnalysis::no_claims_after_hiding(uint32_t name)
@@ -2066,6 +2145,144 @@ EntityIndex SemanticAnalysis::open_scope(EntityIndex conflicts, bool parameters)
     entity_table[s].parameter_scope = parameters;
     current_scope = s;
     return s;
+}
+
+/*
+ * [ext.clang] function multiversioning: target_version("FEATURES") on a
+ * definition makes it one version of its function, chosen at run time.
+ * The version's string-literal, read from the declaration's tokens before
+ * its body; false without one.
+ */
+bool SemanticAnalysis::function_version(SyntaxRef declaration,
+                                        OwnedBuffer &version) const
+{
+    for (TokenIndex t = declaration.first_token();
+         t + 3 < declaration.end_token(); t++) {
+        if (is_operator(tokens[t], PreprocessingOpOrPunc::LeftBrace))
+            return false;
+        if (tokens[t].kind != TokenKind::Identifier ||
+            !is_operator(tokens[t + 1],
+                         PreprocessingOpOrPunc::LeftParenthesis) ||
+            tokens[t + 2].literal != LiteralKind::StringLiteral)
+            continue;
+        OwnedBuffer name;
+        tokens.spelling(t, name.get());
+        if (name.size() != 14 || memcmp(name.data(), "target_version", 14))
+            continue;
+        tokens.spelling(t + 2, version.get());
+        return true;
+    }
+    return false;
+}
+
+/* [ext.clang] the form of a version analysed: a definition at namespace
+   scope, outside a template and a linkage-specification, neither inline,
+   constexpr nor extern, with no exception specification or placeholder
+   return type, of '+'-separated features clang knows ([impl.clang] its
+   AArch64 FMV names) */
+bool SemanticAnalysis::plain_function_version(SyntaxRef declaration,
+                                              TokenIndex id,
+                                              const OwnedBuffer &version,
+                                              const Specified &s,
+                                              bool definition) const
+{
+    if (!definition || s.inline_ || s.constexpr_ || s.extern_ || s.friend_ ||
+        !is_namespace(current_scope) ||
+        !current_declaration.is(SyntaxKind::FunctionDefinition))
+        return false;
+    /* (every earlier declaration of its name a version's definition) */
+    if (EntityIndex prior =
+            entity_table.find(current_scope, tokens.identifier(id))) {
+        const Entity &x = entity_table[prior];
+        if (x.kind != Entity::Kind::Function || x.c_language_linkage ||
+            x.details().next_overload || !x.first_declaration)
+            return false;
+        for (uint32_t d = x.first_declaration; d;) {
+            SyntaxRef other = entity_table.declaration(d).node;
+            OwnedBuffer theirs;
+            if (!other.is(SyntaxKind::FunctionDefinition) ||
+                !function_version(other, theirs))
+                return false;
+            if (d == x.last_declaration)
+                break;
+            d = entity_table.declaration(d).next;
+        }
+    }
+    for (TokenIndex t = declaration.first_token(); t < declaration.end_token();
+         t++) {
+        if (is_operator(tokens[t], PreprocessingOpOrPunc::LeftBrace))
+            break;
+        if (tokens[t].kind != TokenKind::Identifier &&
+            tokens[t].kind != TokenKind::Keyword)
+            continue;
+        OwnedBuffer word;
+        tokens.spelling(t, word.get());
+        static constexpr auto refused = std::to_array<const char *>(
+            {"auto", "decltype", "noexcept", "throw", "consteval"});
+        for (const char *k : refused)
+            if (word.size() == strlen(k) &&
+                !memcmp(word.data(), k, word.size()))
+                return false;
+    }
+    static constexpr auto known = std::to_array<const char *>(
+        {"default",    "rng",        "flagm",        "flagm2",    "fp16fml",
+         "dotprod",    "sm4",        "rdm",          "lse",       "fp",
+         "simd",       "crc",        "sha2",         "sha3",      "aes",
+         "fp16",       "dit",        "dpb",          "dpb2",      "jscvt",
+         "fcma",       "rcpc",       "rcpc2",        "rcpc3",     "frintts",
+         "i8mm",       "bf16",       "sve",          "f32mm",     "f64mm",
+         "sve2",       "sve2-aes",   "sve2-bitperm", "sve2-sha3", "sve2-sm4",
+         "sme",        "sb",         "ssbs",         "bti",       "wfxt",
+         "sme-f64f64", "sme-i16i64", "sme2",         "mops",      "memtag",
+         "cssc"});
+    /* the literal's characters between its quotes, '+'-separated */
+    const char *v = version.data();
+    size_t n = version.size();
+    if (n < 3 || v[0] != '"' || v[n - 1] != '"')
+        return false;
+    size_t start = 1;
+    for (size_t i = 1; i < n; i++) {
+        if (v[i] != '+' && i != n - 1)
+            continue;
+        bool found = false;
+        for (const char *k : known)
+            found = found || (i - start == strlen(k) &&
+                              !memcmp(v + start, k, i - start));
+        if (!found)
+            return false;
+        start = i + 1;
+    }
+    return true;
+}
+
+/* [ext.clang] a definition of function f that is a version no earlier
+   definition of f is: f is multiversioned (each version's definition is
+   analysed; lowering refuses the function) */
+bool SemanticAnalysis::another_function_version(EntityIndex f,
+                                                SyntaxRef declaration)
+{
+    OwnedBuffer mine;
+    if (!function_version(declaration, mine))
+        return false;
+    const Entity &x = entity_table[f];
+    for (uint32_t d = x.first_declaration; d;) {
+        SyntaxRef other = entity_table.declaration(d).node;
+        OwnedBuffer theirs;
+        if (other.is(SyntaxKind::FunctionDefinition) &&
+            (!function_version(other, theirs) ||
+             (theirs.size() == mine.size() &&
+              !memcmp(theirs.data(), mine.data(), mine.size()))))
+            return false;
+        if (d == x.last_declaration)
+            break;
+        d = entity_table.declaration(d).next;
+    }
+    bool known = false;
+    for (EntityIndex g : multiversioned_functions)
+        known = known || g == f;
+    if (!known)
+        multiversioned_functions.append(f);
+    return true;
 }
 
 } // namespace cplusplus
