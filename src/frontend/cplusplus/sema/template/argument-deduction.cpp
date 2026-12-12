@@ -892,7 +892,7 @@ bool SemanticAnalysis::deduce_bound(EntityIndex parameter, uint64_t bound,
         if (t >= deduced.size())
             return false;
         QualifiedType size_type = QualifiedType::make(
-            type_table.fundamental(FundamentalType::UnsignedLongInt), cv_none);
+            type_table.fundamental(size_fundamental_type()), cv_none);
         /* (T already deduced from elsewhere, as int from b({1, 2, 3})
            in clang's SemaTemplate/deduction.cpp: the bound converts to it) */
         if (set[t]) {

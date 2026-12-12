@@ -171,8 +171,7 @@ AnalysisResult SemanticAnalysis::decltype_type(SyntaxRef n, QualifiedType &type)
              first_element(inner.elements()).is(StandardKeyword::Alignof)) &&
             (instantiating || class_instantiating || substituting)) {
             type = QualifiedType::make(
-                type_table.fundamental(FundamentalType::UnsignedLongInt),
-                cv_none);
+                type_table.fundamental(size_fundamental_type()), cv_none);
             return AnalysisResult::WellFormed;
         }
         /* [temp.dep.type]/10.3: "denoted by decltype(expression), where

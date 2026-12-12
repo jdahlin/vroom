@@ -566,7 +566,7 @@ AnalysisResult SemanticAnalysis::new_expression(NewExpression n,
         with_alignment = true;
     }
     QualifiedType size_type = QualifiedType::make(
-        type_table.fundamental(FundamentalType::UnsignedLongInt), cv_none);
+        type_table.fundamental(size_fundamental_type()), cv_none);
     ExpressionMeaning requested;
     /* an array of a class with a constructor or destructor: each element
        initialized ([expr.new]/22), and, with a cookie (array_cookie), the
@@ -699,10 +699,10 @@ AnalysisResult SemanticAnalysis::new_expression(NewExpression n,
                                   "is erroneous: negative, or the allocated "
                                   "object too large",
                                   "expr.new");
-            requested = integer_constant(FundamentalType::UnsignedLongInt,
+            requested = integer_constant(size_fundamental_type(),
                                          b.value * size + cookie, at);
             element_count =
-                integer_constant(FundamentalType::UnsignedLongInt, b.value, at);
+                integer_constant(size_fundamental_type(), b.value, at);
         } else {
             requested.type = size_type;
             requested.category = ValueCategory::Prvalue;
@@ -729,14 +729,14 @@ AnalysisResult SemanticAnalysis::new_expression(NewExpression n,
                               "expr.new");
         if (array) {
             size *= known_count;
-            element_count = integer_constant(FundamentalType::UnsignedLongInt,
-                                             known_count, at);
+            element_count =
+                integer_constant(size_fundamental_type(), known_count, at);
         }
         /* [expr.new]/15: "the new-expression passes the amount of space
            requested to the allocation function as the first argument of
            type std::size_t" */
-        requested = integer_constant(FundamentalType::UnsignedLongInt,
-                                     size + cookie, at);
+        requested =
+            integer_constant(size_fundamental_type(), size + cookie, at);
     }
     /* /18: "Overload resolution is performed on a function call created by
        assembling an argument list.  The first argument is the amount of
@@ -1225,8 +1225,7 @@ AnalysisResult SemanticAnalysis::new_expression(NewExpression n,
                the cookie holds */
             ExpressionMeaning held;
             held.type = QualifiedType::make(
-                type_table.fundamental(FundamentalType::UnsignedLongInt),
-                cv_none);
+                type_table.fundamental(size_fundamental_type()), cv_none);
             held.category = ValueCategory::Prvalue;
             held.evaluation = Constness::NotConstant;
             ExpressionMeaning bytes = held;
@@ -1238,8 +1237,7 @@ AnalysisResult SemanticAnalysis::new_expression(NewExpression n,
                                          at, counted, 0, 0, &counts);
             release.append(bytes);
         } else if (sized) {
-            release.append(
-                integer_constant(FundamentalType::UnsignedLongInt, size, at));
+            release.append(integer_constant(size_fundamental_type(), size, at));
         }
         ExpressionMeaning release_call;
         VTRY_SET(r, call_function(n, at, deallocation, release, release_call));

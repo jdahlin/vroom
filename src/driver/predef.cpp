@@ -141,6 +141,8 @@ VPRIV void predef_build(driver::Job *job)
         int t;
         if (job->darwin) {
             t = pp::PpDarwin;
+        } else if (job->target_win64) {
+            t = pp::PpWin64;
         } else if (job->target_x64) {
             t = pp::PpLinuxX8664;
         } else {

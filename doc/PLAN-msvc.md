@@ -26,7 +26,10 @@ producing MinGW or Itanium objects would be incorrect.
   share is configured independently of this checkout.
 - **M1 — target (started):** Both `--target=TRIPLE` and `-target TRIPLE`
   now select the same target; both reject the unsupported MSVC triple.
-  Distinguish MSVC from MinGW through the driver, predefined
+  Windows x64 C++ syntax analysis now models LLP64 (32-bit `long`,
+  64-bit pointers, 16-bit `wchar_t`, and Windows `size_t`/`ptrdiff_t`)
+  and has target-specific C++ predefines; C++ object generation stays
+  refused. Distinguish MSVC from MinGW through the driver, predefined
   macros, include paths, data model, object output, and diagnostics. Verify C
   objects and interoperability before enabling the triple. The native VM test
   `bench/vcc-msvc-interop.py` links C objects compiled for MinGW with MSVC

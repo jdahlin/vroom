@@ -446,8 +446,8 @@ AnalysisResult SemanticAnalysis::range_based_for(SyntaxRef n,
                               "array of incomplete type, the program "
                               "is ill-formed",
                               "stmt.ranged");
-        ExpressionMeaning bound = integer_constant(
-            FundamentalType::UnsignedLongInt, record.bound, at);
+        ExpressionMeaning bound =
+            integer_constant(size_fundamental_type(), record.bound, at);
         ExpressionMeaning base = range;
         r = builtin_binary(n, at, PreprocessingOpOrPunc::Plus, base, bound,
                            last);
