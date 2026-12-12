@@ -445,7 +445,7 @@ static bool class_layout(const SemanticAnalysis &analysis, EntityIndex index,
         alignment = x.details().requested_alignment;
     /* [msvc.layout.empty] a class with no bytes is as big as it is
        aligned (1 when it has no alignment of its own) */
-    out.zero_sized = !size;
+    out.zero_sized = !size && !analysis.empty_class(index);
     if (!size)
         size = alignment;
     if (!align_checked(size, alignment, out.size))
