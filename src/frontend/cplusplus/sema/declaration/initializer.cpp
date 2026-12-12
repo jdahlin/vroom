@@ -890,6 +890,14 @@ AnalysisResult SemanticAnalysis::vector_initialization(SyntaxRef at,
     if (type_table[m.type.unqualified()].kind == Type::Kind::ClassType) {
         /* [dcl.init]/17.7: by a conversion function */
         VTRY(conversion, conversion_function_call(at, m, type, false).result());
+        /* ... [over.match.copy]/1: none whose result converts to the
+           vector ([impl.clang] lax conversions between two different
+           extended vectors are no implicit conversion) */
+        if (type_table[m.type.unqualified()].kind == Type::Kind::ClassType)
+            return ill_formed(at,
+                              "no conversion function converts the class to "
+                              "the vector type",
+                              "over.match.copy");
     }
     const struct Type source = type_table[m.type.unqualified()];
     bool bits = m.type.unqualified() != type.unqualified() &&
