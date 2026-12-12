@@ -300,6 +300,14 @@ NodeIndex Parser::nested_name_specifier(ScopeIndex *scope, bool *known,
                designate a namespace or a class, enumeration, or dependent
                type, the program is ill-formed": a semantic rule; a name
                declared where the parser cannot see it is the same to it */
+            /* (a first name no declaration has, std:: without <...>, is
+               an error whatever the rest is: [impl.clang] "use of
+               undeclared identifier") */
+            if (!qualified && kind == NameKind::NotDeclared && !arguments &&
+                undeclared_for_certain(name, true))
+                return violates_whatever_the_names(
+                    "a nested-name-specifier's first name that lookup finds",
+                    "basic.lookup.qual", id_first);
             return beyond_this_step();
         }
         last_qualifier_name = name;
@@ -408,6 +416,36 @@ NodeIndex Parser::id_expression(bool member)
         if (failed())
             return 0;
         add_token(); /* :: */
+        /* the components after it (w.template W<int>::W::n), in the
+           specialization the parser does not look into: a name and ::,
+           or template, a simple-template-id and :: ([temp.names]/4: a <
+           after such a name without template is an operator) */
+        for (;;) {
+            unsigned name_at = 0;
+            if (at(StandardKeyword::Template))
+                name_at = 1;
+            if (!at_identifier(name_at))
+                break;
+            if (!name_at && at(PreprocessingOpOrPunc::ColonColon, 1)) {
+                add_token();
+                add_token();
+                continue;
+            }
+            unsigned close = 0;
+            if (!name_at || !at(PreprocessingOpOrPunc::Less, 2) ||
+                !(close = angle_group_end(2)) ||
+                !at(PreprocessingOpOrPunc::ColonColon, close))
+                break;
+            add_token(); /* template */
+            size_t component_mark = begin_node();
+            TokenIndex component_first = position;
+            add_token();
+            template_id_rest(component_mark, component_first,
+                             SyntaxKind::SimpleTemplateId);
+            if (failed())
+                return {};
+            add_token(); /* :: */
+        }
         qualifier = finish_node(SyntaxKind::NestedNameSpecifier, qualifier_mark,
                                 qualifier_first);
         known = false;
@@ -485,10 +523,30 @@ NodeIndex Parser::id_expression(bool member)
            alias template": after . or -> it names a member, never a class
            template in an expression */
         if (template_keyword && member && !qualifier &&
-            !at(PreprocessingOpOrPunc::Less))
+            !at(PreprocessingOpOrPunc::Less)) {
+            /* (whatever it names, unless :: follows: a class template's
+               name before :: may be one, [temp.names]/5's second case) */
+            if (!at(PreprocessingOpOrPunc::ColonColon))
+                return violates_whatever_the_names(
+                    "a template-argument-list after a member name prefixed "
+                    "by template",
+                    "temp.names", position);
             return expected("a template-argument-list after a member name "
                             "prefixed by template",
                             "temp.names");
+        }
+        /* [temp.names]/4: after a dependent nested-name-specifier a name
+           without template is no template-name, so its < is an operator,
+           and a < int > ... is no expression whatever the names are
+           (clang: "use 'template' keyword to treat 'f' as a dependent
+           template name") */
+        if (dependent_qualifier && !template_keyword &&
+            at(PreprocessingOpOrPunc::Less) &&
+            is_simple_type_keyword(keyword_of(peek(1))) &&
+            at(PreprocessingOpOrPunc::Greater, 2))
+            return violates_whatever_the_names(
+                "template before a dependent template-name", "temp.names",
+                id_first);
         if (at(PreprocessingOpOrPunc::Less)) {
             if (template_keyword ||
                 (known && !member && is_template_kind(kind))) {
@@ -654,10 +712,21 @@ NodeIndex Parser::declarator_id(DeclaratorFacts &facts)
     /* [temp.names]/4: a name of the current instantiation (E<T>::e<U*> in
        the declarator of E<T>'s member) is not "template" dependent: its
        class is known */
+    /* (whatever the names are when the nested-name-specifier is a
+       template parameter's T::, which never nominates a class whose member
+       a declarator may declare, [dcl.meaning]/1; A<T>:: may be the
+       current instantiation) */
     if (at(PreprocessingOpOrPunc::Less) && dependent_qualifier &&
-        !template_keyword && !facts.has_member_of)
+        !template_keyword && !facts.has_member_of) {
+        if (tokens[first].kind == TokenKind::Identifier &&
+            is_operator(tokens[first + 1], PreprocessingOpOrPunc::ColonColon) &&
+            names.finds_template_parameter(tokens.identifier(first)))
+            return violates_whatever_the_names(
+                "template before a dependent template-name", "temp.names",
+                position - 1);
         return violates("template before a dependent template-name",
                         "temp.names", position - 1);
+    }
     if (at(PreprocessingOpOrPunc::Less)) {
         /* a template-id: an explicit specialization's or a partial
            specialization's name ([temp.expl.spec], [temp.spec.partial]),

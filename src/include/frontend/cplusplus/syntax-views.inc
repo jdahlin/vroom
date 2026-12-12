@@ -201,6 +201,9 @@ struct MemberDeclaratorWithParts;
 struct MemberDeclarators;
 struct MemberSimpleDeclaration;
 struct MemberSpecification;
+struct MicrosoftSehHandler;
+struct MicrosoftSehLeaveStatement;
+struct MicrosoftSehTryStatement;
 struct ModuleDeclaration;
 struct ModuleImportDeclaration;
 struct ModuleName;
@@ -2032,6 +2035,7 @@ template <> inline constexpr bool syntax_converts<UnqualifiedId, InitializerList
 template <> inline constexpr bool syntax_converts<CoroutineReturnStatement, JumpStatement> = true;
 template <> inline constexpr bool syntax_converts<GnuComputedGoto, JumpStatement> = true;
 template <> inline constexpr bool syntax_converts<Jump, JumpStatement> = true;
+template <> inline constexpr bool syntax_converts<MicrosoftSehLeaveStatement, JumpStatement> = true;
 template <> inline constexpr bool syntax_converts<Captures, LambdaCapture> = true;
 template <> inline constexpr bool syntax_converts<DefaultAndCaptures, LambdaCapture> = true;
 template <> inline constexpr bool syntax_converts<InitCapture, LambdaCapture> = true;
@@ -2520,6 +2524,8 @@ template <> inline constexpr bool syntax_converts<GnuExtensionDeclaration, State
 template <> inline constexpr bool syntax_converts<IterationStatement, Statement> = true;
 template <> inline constexpr bool syntax_converts<Jump, Statement> = true;
 template <> inline constexpr bool syntax_converts<LabeledStatement, Statement> = true;
+template <> inline constexpr bool syntax_converts<MicrosoftSehLeaveStatement, Statement> = true;
+template <> inline constexpr bool syntax_converts<MicrosoftSehTryStatement, Statement> = true;
 template <> inline constexpr bool syntax_converts<NamespaceAliasDefinition, Statement> = true;
 template <> inline constexpr bool syntax_converts<OpaqueEnumDeclaration, Statement> = true;
 template <> inline constexpr bool syntax_converts<SelectionStatement, Statement> = true;
@@ -2545,6 +2551,8 @@ template <> inline constexpr bool syntax_converts<GnuExtensionDeclaration, State
 template <> inline constexpr bool syntax_converts<IterationStatement, StatementSeq> = true;
 template <> inline constexpr bool syntax_converts<Jump, StatementSeq> = true;
 template <> inline constexpr bool syntax_converts<LabeledStatement, StatementSeq> = true;
+template <> inline constexpr bool syntax_converts<MicrosoftSehLeaveStatement, StatementSeq> = true;
+template <> inline constexpr bool syntax_converts<MicrosoftSehTryStatement, StatementSeq> = true;
 template <> inline constexpr bool syntax_converts<NamespaceAliasDefinition, StatementSeq> = true;
 template <> inline constexpr bool syntax_converts<OpaqueEnumDeclaration, StatementSeq> = true;
 template <> inline constexpr bool syntax_converts<SelectionStatement, StatementSeq> = true;
@@ -2919,6 +2927,9 @@ MemberDeclaration member_declaration() const;
 MemberDeclarator member_declarator() const;
 MemberDeclaratorList member_declarator_list() const;
 MemberSpecification member_specification() const;
+MicrosoftSehHandler microsoft_seh_handler() const;
+MicrosoftSehLeaveStatement microsoft_seh_leave_statement() const;
+MicrosoftSehTryStatement microsoft_seh_try_statement() const;
 ModuleDeclaration module_declaration() const;
 ModuleImportDeclaration module_import_declaration() const;
 ModuleName module_name() const;
@@ -7521,7 +7532,7 @@ struct Jump : SyntaxExtra<Jump> {
     SyntaxElement identifier() const;
 };
 
-/* jump-statement: one of coroutine_return_statement, gnu_computed_goto, jump_statement */
+/* jump-statement: one of coroutine_return_statement, gnu_computed_goto, jump_statement, microsoft_seh_leave_statement */
 struct JumpStatement : SyntaxExtra<JumpStatement> {
     using SyntaxExtra<JumpStatement>::SyntaxExtra;
     /* a node of one of its kinds, as this view: the kind is checked */
@@ -8120,6 +8131,71 @@ struct MemberSpecification : SyntaxExtra<MemberSpecification> {
     static bool accepts(SyntaxKind k);
     MemberDeclaration member_declaration() const;
     MemberSpecification member_specification() const;
+};
+
+/* the microsoft-seh-handler node */
+struct MicrosoftSehHandler : SyntaxExtra<MicrosoftSehHandler> {
+    using SyntaxExtra<MicrosoftSehHandler>::SyntaxExtra;
+    MicrosoftSehHandler() = default;
+    /* a node of one of its kinds, as this view: the kind is checked */
+    MicrosoftSehHandler(const SyntaxRef &r,
+        std::source_location at = std::source_location::current())
+        : SyntaxExtra<MicrosoftSehHandler>(r)
+    {
+        narrow(!r || accepts(r.kind()), at);
+    }
+    MicrosoftSehHandler(const SyntaxElement &e,
+        std::source_location at = std::source_location::current())
+        : SyntaxExtra<MicrosoftSehHandler>(e)
+    {
+        narrow(!e.is_token() && (!e || accepts(e.kind())), at);
+    }
+    static bool accepts(SyntaxKind k);
+    CompoundStatement compound_statement() const;
+    Expression expression() const;
+    SyntaxElement identifier() const;
+};
+
+/* the microsoft-seh-leave-statement node */
+struct MicrosoftSehLeaveStatement : SyntaxExtra<MicrosoftSehLeaveStatement> {
+    using SyntaxExtra<MicrosoftSehLeaveStatement>::SyntaxExtra;
+    MicrosoftSehLeaveStatement() = default;
+    /* a node of one of its kinds, as this view: the kind is checked */
+    MicrosoftSehLeaveStatement(const SyntaxRef &r,
+        std::source_location at = std::source_location::current())
+        : SyntaxExtra<MicrosoftSehLeaveStatement>(r)
+    {
+        narrow(!r || accepts(r.kind()), at);
+    }
+    MicrosoftSehLeaveStatement(const SyntaxElement &e,
+        std::source_location at = std::source_location::current())
+        : SyntaxExtra<MicrosoftSehLeaveStatement>(e)
+    {
+        narrow(!e.is_token() && (!e || accepts(e.kind())), at);
+    }
+    static bool accepts(SyntaxKind k);
+};
+
+/* the microsoft-seh-try-statement node */
+struct MicrosoftSehTryStatement : SyntaxExtra<MicrosoftSehTryStatement> {
+    using SyntaxExtra<MicrosoftSehTryStatement>::SyntaxExtra;
+    MicrosoftSehTryStatement() = default;
+    /* a node of one of its kinds, as this view: the kind is checked */
+    MicrosoftSehTryStatement(const SyntaxRef &r,
+        std::source_location at = std::source_location::current())
+        : SyntaxExtra<MicrosoftSehTryStatement>(r)
+    {
+        narrow(!r || accepts(r.kind()), at);
+    }
+    MicrosoftSehTryStatement(const SyntaxElement &e,
+        std::source_location at = std::source_location::current())
+        : SyntaxExtra<MicrosoftSehTryStatement>(e)
+    {
+        narrow(!e.is_token() && (!e || accepts(e.kind())), at);
+    }
+    static bool accepts(SyntaxKind k);
+    CompoundStatement compound_statement() const;
+    MicrosoftSehHandler microsoft_seh_handler() const;
 };
 
 /* the module-declaration node */
@@ -10017,7 +10093,7 @@ struct StandardAttributeSpecifier : SyntaxExtra<StandardAttributeSpecifier> {
     SyntaxElement identifier() const;
 };
 
-/* statement: one of alias_declaration, asm_declaration, compound_statement, coroutine_return_statement, expression_statement, gnu_asm_statement, gnu_computed_goto, gnu_extension_declaration, iteration_statement, jump_statement, labeled_statement, namespace_alias_definition, opaque_enum_declaration, selection_statement, simple_declaration, statement, static_assert_declaration, try_block, using_declaration, using_directive, using_enum_declaration */
+/* statement: one of alias_declaration, asm_declaration, compound_statement, coroutine_return_statement, expression_statement, gnu_asm_statement, gnu_computed_goto, gnu_extension_declaration, iteration_statement, jump_statement, labeled_statement, microsoft_seh_leave_statement, microsoft_seh_try_statement, namespace_alias_definition, opaque_enum_declaration, selection_statement, simple_declaration, statement, static_assert_declaration, try_block, using_declaration, using_directive, using_enum_declaration */
 struct Statement : SyntaxExtra<Statement> {
     using SyntaxExtra<Statement>::SyntaxExtra;
     /* a node of one of its kinds, as this view: the kind is checked */
@@ -10048,7 +10124,7 @@ struct Statement : SyntaxExtra<Statement> {
     }
 };
 
-/* statement-seq: one of alias_declaration, asm_declaration, compound_statement, coroutine_return_statement, expression_statement, gnu_asm_statement, gnu_computed_goto, gnu_extension_declaration, iteration_statement, jump_statement, labeled_statement, namespace_alias_definition, opaque_enum_declaration, selection_statement, simple_declaration, statement, statement_seq, static_assert_declaration, try_block, using_declaration, using_directive, using_enum_declaration */
+/* statement-seq: one of alias_declaration, asm_declaration, compound_statement, coroutine_return_statement, expression_statement, gnu_asm_statement, gnu_computed_goto, gnu_extension_declaration, iteration_statement, jump_statement, labeled_statement, microsoft_seh_leave_statement, microsoft_seh_try_statement, namespace_alias_definition, opaque_enum_declaration, selection_statement, simple_declaration, statement, statement_seq, static_assert_declaration, try_block, using_declaration, using_directive, using_enum_declaration */
 struct StatementSeq : SyntaxExtra<StatementSeq> {
     using SyntaxExtra<StatementSeq>::SyntaxExtra;
     /* a node of one of its kinds, as this view: the kind is checked */
@@ -11074,7 +11150,7 @@ template <class F> decltype(auto) AbstractDeclarator::visit(F &&f) const
 
 inline bool AdditiveExpression::accepts(SyntaxKind k)
 {
-    static const uint64_t kinds[] = {0x3e0813f8000000u, 0x1c000000000000u, 0x30003000000000u, 0x87b1c0u};
+    static const uint64_t kinds[] = {0x3e0813f8000000u, 0x1c000000000000u, 0x30003000000000u, 0x43d81c0u};
     return syntax_kind_in(k, kinds);
 }
 
@@ -11130,7 +11206,7 @@ inline SyntaxElement AlignmentSpecifier::identifier() const
 
 inline bool AndExpression::accepts(SyntaxKind k)
 {
-    static const uint64_t kinds[] = {0x7fe0813f8000000u, 0x1c000000000000u, 0x30003000000000u, 0x87b1c0u};
+    static const uint64_t kinds[] = {0x7fe0813f8000000u, 0x1c000000000000u, 0x30003000000000u, 0x43d81c0u};
     return syntax_kind_in(k, kinds);
 }
 
@@ -11186,7 +11262,7 @@ inline bool Assignment::accepts(SyntaxKind k)
 
 inline bool AssignmentExpression::accepts(SyntaxKind k)
 {
-    static const uint64_t kinds[] = {0xfffe081ff8000000u, 0x1c000000000001u, 0x30003000000000u, 0x87b1c0u};
+    static const uint64_t kinds[] = {0xfffe081ff8000000u, 0x1c000000000001u, 0x30003000000000u, 0x43d81c0u};
     return syntax_kind_in(k, kinds);
 }
 
@@ -11526,7 +11602,7 @@ inline bool Captures::accepts(SyntaxKind k)
 
 inline bool CastExpression::accepts(SyntaxKind k)
 {
-    static const uint64_t kinds[] = {0x60813f8000000u, 0x1c000000000000u, 0x30003000000000u, 0x87b1c0u};
+    static const uint64_t kinds[] = {0x60813f8000000u, 0x1c000000000000u, 0x30003000000000u, 0x43d81c0u};
     return syntax_kind_in(k, kinds);
 }
 
@@ -11647,7 +11723,7 @@ inline bool ClangSourceLocationExpression::accepts(SyntaxKind k)
 
 inline bool ClangTypeTraitArgument::accepts(SyntaxKind k)
 {
-    static const uint64_t kinds[] = {0xfffe081ff8000000u, 0x1c000000001001u, 0x30003000000000u, 0x87b1c0u};
+    static const uint64_t kinds[] = {0xfffe081ff8000000u, 0x1c000000001001u, 0x30003000000000u, 0x43d81c0u};
     return syntax_kind_in(k, kinds);
 }
 
@@ -11658,7 +11734,7 @@ template <class F> decltype(auto) ClangTypeTraitArgument::visit(F &&f) const
 
 inline bool ClangTypeTraitArgumentList::accepts(SyntaxKind k)
 {
-    static const uint64_t kinds[] = {0xfffe081ff8000000u, 0x1c000000001001u, 0x30003000000000u, 0x87b1c0u};
+    static const uint64_t kinds[] = {0xfffe081ff8000000u, 0x1c000000001001u, 0x30003000000000u, 0x43d81c0u};
     return syntax_kind_in(k, kinds);
 }
 
@@ -11756,7 +11832,7 @@ inline bool CommaExpression::accepts(SyntaxKind k)
 
 inline bool CompareExpression::accepts(SyntaxKind k)
 {
-    static const uint64_t kinds[] = {0xfe0813f8000000u, 0x1c000000000000u, 0x30003000000000u, 0x87b1c0u};
+    static const uint64_t kinds[] = {0xfe0813f8000000u, 0x1c000000000000u, 0x30003000000000u, 0x43d81c0u};
     return syntax_kind_in(k, kinds);
 }
 
@@ -11807,7 +11883,7 @@ inline ConstraintExpression ConceptDefinition::constraint_expression() const
 
 inline bool Condition::accepts(SyntaxKind k)
 {
-    static const uint64_t kinds[] = {0xfffe081ff8000000u, 0x11c000000000003u, 0x30003000000000u, 0x87b1c0u};
+    static const uint64_t kinds[] = {0xfffe081ff8000000u, 0x11c000000000003u, 0x30003000000000u, 0x43d81c0u};
     return syntax_kind_in(k, kinds);
 }
 
@@ -11848,7 +11924,7 @@ inline SyntaxElement ConditionDeclaration::identifier() const
 
 inline bool ConditionalExpression::accepts(SyntaxKind k)
 {
-    static const uint64_t kinds[] = {0xfffe0813f8000000u, 0x1c000000000000u, 0x30003000000000u, 0x87b1c0u};
+    static const uint64_t kinds[] = {0xfffe0813f8000000u, 0x1c000000000000u, 0x30003000000000u, 0x43d81c0u};
     return syntax_kind_in(k, kinds);
 }
 
@@ -11864,7 +11940,7 @@ inline bool ConditionalOperation::accepts(SyntaxKind k)
 
 inline bool ConstantExpression::accepts(SyntaxKind k)
 {
-    static const uint64_t kinds[] = {0xfffe0813f8000000u, 0x1c000000000000u, 0x30003000000000u, 0x87b1c0u};
+    static const uint64_t kinds[] = {0xfffe0813f8000000u, 0x1c000000000000u, 0x30003000000000u, 0x43d81c0u};
     return syntax_kind_in(k, kinds);
 }
 
@@ -11885,7 +11961,7 @@ inline bool ConstraintDisjunction::accepts(SyntaxKind k)
 
 inline bool ConstraintExpression::accepts(SyntaxKind k)
 {
-    static const uint64_t kinds[] = {0x7ffe0813f8000000u, 0x1c000000000000u, 0x30003000000000u, 0x87b1c0u};
+    static const uint64_t kinds[] = {0x7ffe0813f8000000u, 0x1c000000000000u, 0x30003000000000u, 0x43d81c0u};
     return syntax_kind_in(k, kinds);
 }
 
@@ -11896,7 +11972,7 @@ template <class F> decltype(auto) ConstraintExpression::visit(F &&f) const
 
 inline bool ConstraintLogicalAndExpression::accepts(SyntaxKind k)
 {
-    static const uint64_t kinds[] = {0x1038000000u, 0x1c000000000000u, 0x30003200000000u, 0x87b000u};
+    static const uint64_t kinds[] = {0x1038000000u, 0x1c000000000000u, 0x30003200000000u, 0x43d8000u};
     return syntax_kind_in(k, kinds);
 }
 
@@ -11907,7 +11983,7 @@ template <class F> decltype(auto) ConstraintLogicalAndExpression::visit(F &&f) c
 
 inline bool ConstraintLogicalOrExpression::accepts(SyntaxKind k)
 {
-    static const uint64_t kinds[] = {0x1038000000u, 0x1c000000000000u, 0x30003300000000u, 0x87b000u};
+    static const uint64_t kinds[] = {0x1038000000u, 0x1c000000000000u, 0x30003300000000u, 0x43d8000u};
     return syntax_kind_in(k, kinds);
 }
 
@@ -12000,7 +12076,7 @@ inline CvQualifierSeq CvQualifierSeq::cv_qualifier_seq() const
 
 inline bool DeclSpecifier::accepts(SyntaxKind k)
 {
-    static const uint64_t kinds[] = {0x1fc00u, 0x2000000000000u, 0x4000009000000000u, 0x784000u};
+    static const uint64_t kinds[] = {0x1fc00u, 0x2000000000000u, 0x4000009000000000u, 0x3c20000u};
     return syntax_kind_in(k, kinds);
 }
 
@@ -12195,7 +12271,7 @@ inline DefiningTypeSpecifierSeq DefiningTypeId::defining_type_specifier_seq() co
 
 inline bool DefiningTypeSpecifier::accepts(SyntaxKind k)
 {
-    static const uint64_t kinds[] = {0x1fc00u, 0x0u, 0x9000000000u, 0x784000u};
+    static const uint64_t kinds[] = {0x1fc00u, 0x0u, 0x9000000000u, 0x3c20000u};
     return syntax_kind_in(k, kinds);
 }
 
@@ -12543,7 +12619,7 @@ inline SyntaxElement EqualInitializer::identifier() const
 
 inline bool EqualityExpression::accepts(SyntaxKind k)
 {
-    static const uint64_t kinds[] = {0x3fe0813f8000000u, 0x1c000000000000u, 0x30003000000000u, 0x87b1c0u};
+    static const uint64_t kinds[] = {0x3fe0813f8000000u, 0x1c000000000000u, 0x30003000000000u, 0x43d81c0u};
     return syntax_kind_in(k, kinds);
 }
 
@@ -12594,7 +12670,7 @@ inline SyntaxElement ExceptionDeclaration::identifier() const
 
 inline bool ExclusiveOrExpression::accepts(SyntaxKind k)
 {
-    static const uint64_t kinds[] = {0xffe0813f8000000u, 0x1c000000000000u, 0x30003000000000u, 0x87b1c0u};
+    static const uint64_t kinds[] = {0xffe0813f8000000u, 0x1c000000000000u, 0x30003000000000u, 0x43d81c0u};
     return syntax_kind_in(k, kinds);
 }
 
@@ -12650,7 +12726,7 @@ inline bool ExportDeclaration::accepts(SyntaxKind k)
 
 inline bool ExprOrBracedInitList::accepts(SyntaxKind k)
 {
-    static const uint64_t kinds[] = {0xfffe081ff8000000u, 0x1c000002000003u, 0x30003000000000u, 0x87b1c0u};
+    static const uint64_t kinds[] = {0xfffe081ff8000000u, 0x1c000002000003u, 0x30003000000000u, 0x43d81c0u};
     return syntax_kind_in(k, kinds);
 }
 
@@ -12661,7 +12737,7 @@ template <class F> decltype(auto) ExprOrBracedInitList::visit(F &&f) const
 
 inline bool Expression::accepts(SyntaxKind k)
 {
-    static const uint64_t kinds[] = {0xfffe081ff8000000u, 0x1c000000000003u, 0x30003000000000u, 0x87b1c0u};
+    static const uint64_t kinds[] = {0xfffe081ff8000000u, 0x1c000000000003u, 0x30003000000000u, 0x43d81c0u};
     return syntax_kind_in(k, kinds);
 }
 
@@ -12672,7 +12748,7 @@ template <class F> decltype(auto) Expression::visit(F &&f) const
 
 inline bool ExpressionList::accepts(SyntaxKind k)
 {
-    static const uint64_t kinds[] = {0xfffe081ff8000000u, 0x1c000006000001u, 0x30003000000000u, 0x87b1c0u};
+    static const uint64_t kinds[] = {0xfffe081ff8000000u, 0x1c000006000001u, 0x30003000000000u, 0x43d81c0u};
     return syntax_kind_in(k, kinds);
 }
 
@@ -12733,7 +12809,7 @@ inline SyntaxElement ForRangeDeclaration::identifier() const
 
 inline bool ForRangeInitializer::accepts(SyntaxKind k)
 {
-    static const uint64_t kinds[] = {0xfffe081ff8000000u, 0x1c000002000003u, 0x30003000000000u, 0x87b1c0u};
+    static const uint64_t kinds[] = {0xfffe081ff8000000u, 0x1c000002000003u, 0x30003000000000u, 0x43d81c0u};
     return syntax_kind_in(k, kinds);
 }
 
@@ -12870,7 +12946,7 @@ inline GnuAttributeArguments GnuAttribute::gnu_attribute_arguments() const
 
 inline bool GnuAttributeArguments::accepts(SyntaxKind k)
 {
-    static const uint64_t kinds[] = {0xfffe081ff8000000u, 0x1c000006000001u, 0x30003000000000u, 0x87b1c0u};
+    static const uint64_t kinds[] = {0xfffe081ff8000000u, 0x1c000006000001u, 0x30003000000000u, 0x43d81c0u};
     return syntax_kind_in(k, kinds);
 }
 
@@ -12978,7 +13054,7 @@ inline GnuDesignation GnuInitializerClauses::gnu_designation() const
 
 inline bool GnuInitializerList::accepts(SyntaxKind k)
 {
-    static const uint64_t kinds[] = {0xfffe081ff8000000u, 0x1c000002000001u, 0x30003000000000u, 0x87b5c0u};
+    static const uint64_t kinds[] = {0xfffe081ff8000000u, 0x1c000002000001u, 0x30003000000000u, 0x43d85c0u};
     return syntax_kind_in(k, kinds);
 }
 
@@ -13148,7 +13224,7 @@ inline IdentifierList IdentifierList::identifier_list() const
 
 inline bool InclusiveOrExpression::accepts(SyntaxKind k)
 {
-    static const uint64_t kinds[] = {0x1ffe0813f8000000u, 0x1c000000000000u, 0x30003000000000u, 0x87b1c0u};
+    static const uint64_t kinds[] = {0x1ffe0813f8000000u, 0x1c000000000000u, 0x30003000000000u, 0x43d81c0u};
     return syntax_kind_in(k, kinds);
 }
 
@@ -13237,7 +13313,7 @@ template <class F> decltype(auto) Initializer::visit(F &&f) const
 
 inline bool InitializerClause::accepts(SyntaxKind k)
 {
-    static const uint64_t kinds[] = {0xfffe081ff8000000u, 0x1c000002000001u, 0x30003000000000u, 0x87b1c0u};
+    static const uint64_t kinds[] = {0xfffe081ff8000000u, 0x1c000002000001u, 0x30003000000000u, 0x43d81c0u};
     return syntax_kind_in(k, kinds);
 }
 
@@ -13253,7 +13329,7 @@ inline bool InitializerClauses::accepts(SyntaxKind k)
 
 inline bool InitializerList::accepts(SyntaxKind k)
 {
-    static const uint64_t kinds[] = {0xfffe081ff8000000u, 0x1c000006000001u, 0x30003000000000u, 0x87b1c0u};
+    static const uint64_t kinds[] = {0xfffe081ff8000000u, 0x1c000006000001u, 0x30003000000000u, 0x43d81c0u};
     return syntax_kind_in(k, kinds);
 }
 
@@ -13289,7 +13365,7 @@ inline SyntaxElement Jump::identifier() const
 
 inline bool JumpStatement::accepts(SyntaxKind k)
 {
-    static const uint64_t kinds[] = {0x0u, 0x0u, 0x3u, 0x200u};
+    static const uint64_t kinds[] = {0x0u, 0x0u, 0x3u, 0x4200u};
     return syntax_kind_in(k, kinds);
 }
 
@@ -13446,7 +13522,7 @@ inline SyntaxElement LiteralOperatorId::string_literal() const
 
 inline bool LogicalAndExpression::accepts(SyntaxKind k)
 {
-    static const uint64_t kinds[] = {0x3ffe0813f8000000u, 0x1c000000000000u, 0x30003000000000u, 0x87b1c0u};
+    static const uint64_t kinds[] = {0x3ffe0813f8000000u, 0x1c000000000000u, 0x30003000000000u, 0x43d81c0u};
     return syntax_kind_in(k, kinds);
 }
 
@@ -13462,7 +13538,7 @@ inline bool LogicalAndOperation::accepts(SyntaxKind k)
 
 inline bool LogicalOrExpression::accepts(SyntaxKind k)
 {
-    static const uint64_t kinds[] = {0x7ffe0813f8000000u, 0x1c000000000000u, 0x30003000000000u, 0x87b1c0u};
+    static const uint64_t kinds[] = {0x7ffe0813f8000000u, 0x1c000000000000u, 0x30003000000000u, 0x43d81c0u};
     return syntax_kind_in(k, kinds);
 }
 
@@ -13630,6 +13706,46 @@ inline MemberSpecification MemberSpecification::member_specification() const
     return first<MemberSpecification>();
 }
 
+inline bool MicrosoftSehHandler::accepts(SyntaxKind k)
+{
+    return k == SyntaxKind::MicrosoftSehHandler;
+}
+
+inline CompoundStatement MicrosoftSehHandler::compound_statement() const
+{
+    return first<CompoundStatement>();
+}
+
+inline Expression MicrosoftSehHandler::expression() const
+{
+    return first<Expression>();
+}
+
+inline SyntaxElement MicrosoftSehHandler::identifier() const
+{
+    return token_of_kind(TokenKind::Identifier);
+}
+
+inline bool MicrosoftSehLeaveStatement::accepts(SyntaxKind k)
+{
+    return k == SyntaxKind::MicrosoftSehLeaveStatement;
+}
+
+inline bool MicrosoftSehTryStatement::accepts(SyntaxKind k)
+{
+    return k == SyntaxKind::MicrosoftSehTryStatement;
+}
+
+inline CompoundStatement MicrosoftSehTryStatement::compound_statement() const
+{
+    return first<CompoundStatement>();
+}
+
+inline MicrosoftSehHandler MicrosoftSehTryStatement::microsoft_seh_handler() const
+{
+    return first<MicrosoftSehHandler>();
+}
+
 inline bool ModuleDeclaration::accepts(SyntaxKind k)
 {
     return k == SyntaxKind::ModuleDeclaration;
@@ -13727,7 +13843,7 @@ inline SyntaxElement ModulePartition::identifier() const
 
 inline bool MultiplicativeExpression::accepts(SyntaxKind k)
 {
-    static const uint64_t kinds[] = {0x1e0813f8000000u, 0x1c000000000000u, 0x30003000000000u, 0x87b1c0u};
+    static const uint64_t kinds[] = {0x1e0813f8000000u, 0x1c000000000000u, 0x30003000000000u, 0x43d81c0u};
     return syntax_kind_in(k, kinds);
 }
 
@@ -14239,7 +14355,7 @@ inline SyntaxElement PlaceholderTypeSpecifier::identifier() const
 
 inline bool PmExpression::accepts(SyntaxKind k)
 {
-    static const uint64_t kinds[] = {0xe0813f8000000u, 0x1c000000000000u, 0x30003000000000u, 0x87b1c0u};
+    static const uint64_t kinds[] = {0xe0813f8000000u, 0x1c000000000000u, 0x30003000000000u, 0x43d81c0u};
     return syntax_kind_in(k, kinds);
 }
 
@@ -14290,7 +14406,7 @@ inline bool PointerToMemberOperation::accepts(SyntaxKind k)
 
 inline bool PostfixExpression::accepts(SyntaxKind k)
 {
-    static const uint64_t kinds[] = {0x1078000000u, 0x1c000000000000u, 0x30003000000000u, 0x87b080u};
+    static const uint64_t kinds[] = {0x1078000000u, 0x1c000000000000u, 0x30003000000000u, 0x43d8080u};
     return syntax_kind_in(k, kinds);
 }
 
@@ -14316,7 +14432,7 @@ inline TypenameSpecifier PostfixOperation::typename_specifier() const
 
 inline bool PrimaryExpression::accepts(SyntaxKind k)
 {
-    static const uint64_t kinds[] = {0x1038000000u, 0x1c000000000000u, 0x30003000000000u, 0x87b000u};
+    static const uint64_t kinds[] = {0x1038000000u, 0x1c000000000000u, 0x30003000000000u, 0x43d8000u};
     return syntax_kind_in(k, kinds);
 }
 
@@ -14454,7 +14570,7 @@ inline SyntaxElement QualifiedNamespaceSpecifier::identifier() const
 
 inline bool RelationalExpression::accepts(SyntaxKind k)
 {
-    static const uint64_t kinds[] = {0x1fe0813f8000000u, 0x1c000000000000u, 0x30003000000000u, 0x87b1c0u};
+    static const uint64_t kinds[] = {0x1fe0813f8000000u, 0x1c000000000000u, 0x30003000000000u, 0x43d81c0u};
     return syntax_kind_in(k, kinds);
 }
 
@@ -14586,7 +14702,7 @@ inline SyntaxElement SelectionStatement::identifier() const
 
 inline bool ShiftExpression::accepts(SyntaxKind k)
 {
-    static const uint64_t kinds[] = {0x7e0813f8000000u, 0x1c000000000000u, 0x30003000000000u, 0x87b1c0u};
+    static const uint64_t kinds[] = {0x7e0813f8000000u, 0x1c000000000000u, 0x30003000000000u, 0x43d81c0u};
     return syntax_kind_in(k, kinds);
 }
 
@@ -14687,7 +14803,7 @@ inline SyntaxElement SimpleTypeName::identifier() const
 
 inline bool SimpleTypeSpecifier::accepts(SyntaxKind k)
 {
-    static const uint64_t kinds[] = {0x6400u, 0x0u, 0x1000000000u, 0x784000u};
+    static const uint64_t kinds[] = {0x6400u, 0x0u, 0x1000000000u, 0x3c20000u};
     return syntax_kind_in(k, kinds);
 }
 
@@ -14718,7 +14834,7 @@ inline SyntaxElement StandardAttributeSpecifier::identifier() const
 
 inline bool Statement::accepts(SyntaxKind k)
 {
-    static const uint64_t kinds[] = {0x2080034u, 0x6e80000000000000u, 0x25407u, 0x224u};
+    static const uint64_t kinds[] = {0x2080034u, 0x6e80000000000000u, 0x25407u, 0x5224u};
     return syntax_kind_in(k, kinds);
 }
 
@@ -14729,7 +14845,7 @@ template <class F> decltype(auto) Statement::visit(F &&f) const
 
 inline bool StatementSeq::accepts(SyntaxKind k)
 {
-    static const uint64_t kinds[] = {0x2080034u, 0x7e80000000000000u, 0x25407u, 0x224u};
+    static const uint64_t kinds[] = {0x2080034u, 0x7e80000000000000u, 0x25407u, 0x5224u};
     return syntax_kind_in(k, kinds);
 }
 
@@ -14789,7 +14905,7 @@ inline ParametersAndQualifiers SuffixedDeclarator::parameters_and_qualifiers() c
 
 inline bool TemplateArgument::accepts(SyntaxKind k)
 {
-    static const uint64_t kinds[] = {0xfffe0813f8000000u, 0x1c000000001000u, 0x30003000000000u, 0x87b1c0u};
+    static const uint64_t kinds[] = {0xfffe0813f8000000u, 0x1c000000001000u, 0x30003000000000u, 0x43d81c0u};
     return syntax_kind_in(k, kinds);
 }
 
@@ -14800,7 +14916,7 @@ template <class F> decltype(auto) TemplateArgument::visit(F &&f) const
 
 inline bool TemplateArgumentList::accepts(SyntaxKind k)
 {
-    static const uint64_t kinds[] = {0xfffe0813f8000000u, 0x1c000000001000u, 0x30007000000000u, 0x87b1c0u};
+    static const uint64_t kinds[] = {0xfffe0813f8000000u, 0x1c000000001000u, 0x30007000000000u, 0x43d81c0u};
     return syntax_kind_in(k, kinds);
 }
 
@@ -15098,7 +15214,7 @@ inline SyntaxElement TypeRequirement::identifier() const
 
 inline bool TypeSpecifier::accepts(SyntaxKind k)
 {
-    static const uint64_t kinds[] = {0x7c00u, 0x0u, 0x9000000000u, 0x784000u};
+    static const uint64_t kinds[] = {0x7c00u, 0x0u, 0x9000000000u, 0x3c20000u};
     return syntax_kind_in(k, kinds);
 }
 
@@ -15154,7 +15270,7 @@ inline SyntaxElement TypenameSpecifier::identifier() const
 
 inline bool UnaryExpression::accepts(SyntaxKind k)
 {
-    static const uint64_t kinds[] = {0x20813f8000000u, 0x1c000000000000u, 0x30003000000000u, 0x87b1c0u};
+    static const uint64_t kinds[] = {0x20813f8000000u, 0x1c000000000000u, 0x30003000000000u, 0x43d81c0u};
     return syntax_kind_in(k, kinds);
 }
 
@@ -17264,7 +17380,7 @@ template <class S, class F> decltype(auto) syntax_visit(const S &s, F &f)
         break;
     case SyntaxKind::SimpleDeclaration:
         if constexpr (syntax_converts<SimpleDeclaration, S>)
-            return syntax_call<InitStatement, BlockDeclaration, DeclarationStatement, Statement, StatementSeq, Declaration, DeclarationSeq, NamespaceBody>(f, SimpleDeclaration(s.index()));
+            return syntax_call<InitStatement, BlockDeclaration, DeclarationStatement, Declaration, Statement, DeclarationSeq, NamespaceBody, StatementSeq>(f, SimpleDeclaration(s.index()));
         break;
     case SyntaxKind::EmptyDeclaration:
         if constexpr (syntax_converts<EmptyDeclaration, S>)
@@ -17272,11 +17388,11 @@ template <class S, class F> decltype(auto) syntax_visit(const S &s, F &f)
         break;
     case SyntaxKind::StaticAssertDeclaration:
         if constexpr (syntax_converts<StaticAssertDeclaration, S>)
-            return syntax_call<BlockDeclaration, DeclarationStatement, MemberDeclaration, Statement, StatementSeq, Declaration, DeclarationSeq, NamespaceBody>(f, StaticAssertDeclaration(s.index()));
+            return syntax_call<BlockDeclaration, DeclarationStatement, MemberDeclaration, Declaration, Statement, DeclarationSeq, NamespaceBody, StatementSeq>(f, StaticAssertDeclaration(s.index()));
         break;
     case SyntaxKind::AliasDeclaration:
         if constexpr (syntax_converts<AliasDeclaration, S>)
-            return syntax_call<BlockDeclaration, DeclarationStatement, MemberDeclaration, Statement, StatementSeq, Declaration, DeclarationSeq, NamespaceBody>(f, AliasDeclaration(s.index()));
+            return syntax_call<BlockDeclaration, DeclarationStatement, MemberDeclaration, Declaration, Statement, DeclarationSeq, NamespaceBody, StatementSeq>(f, AliasDeclaration(s.index()));
         break;
     case SyntaxKind::AttributeDeclaration:
         if constexpr (syntax_converts<AttributeDeclaration, S>)
@@ -17332,7 +17448,7 @@ template <class S, class F> decltype(auto) syntax_visit(const S &s, F &f)
         break;
     case SyntaxKind::OpaqueEnumDeclaration:
         if constexpr (syntax_converts<OpaqueEnumDeclaration, S>)
-            return syntax_call<BlockDeclaration, DeclarationStatement, MemberDeclaration, Statement, StatementSeq, Declaration, DeclarationSeq, NamespaceBody>(f, OpaqueEnumDeclaration(s.index()));
+            return syntax_call<BlockDeclaration, DeclarationStatement, MemberDeclaration, Declaration, Statement, DeclarationSeq, NamespaceBody, StatementSeq>(f, OpaqueEnumDeclaration(s.index()));
         break;
     case SyntaxKind::EnumKey:
         if constexpr (syntax_converts<EnumKey, S>)
@@ -17356,7 +17472,7 @@ template <class S, class F> decltype(auto) syntax_visit(const S &s, F &f)
         break;
     case SyntaxKind::UsingEnumDeclaration:
         if constexpr (syntax_converts<UsingEnumDeclaration, S>)
-            return syntax_call<BlockDeclaration, DeclarationStatement, MemberDeclaration, Statement, StatementSeq, Declaration, DeclarationSeq, NamespaceBody>(f, UsingEnumDeclaration(s.index()));
+            return syntax_call<BlockDeclaration, DeclarationStatement, MemberDeclaration, Declaration, Statement, DeclarationSeq, NamespaceBody, StatementSeq>(f, UsingEnumDeclaration(s.index()));
         break;
     case SyntaxKind::NestedNameSpecifier:
         if constexpr (syntax_converts<NestedNameSpecifier, S>)
@@ -17808,7 +17924,7 @@ template <class S, class F> decltype(auto) syntax_visit(const S &s, F &f)
         break;
     case SyntaxKind::NamespaceAliasDefinition:
         if constexpr (syntax_converts<NamespaceAliasDefinition, S>)
-            return syntax_call<BlockDeclaration, DeclarationStatement, Statement, StatementSeq, Declaration, DeclarationSeq, NamespaceBody>(f, NamespaceAliasDefinition(s.index()));
+            return syntax_call<BlockDeclaration, DeclarationStatement, Declaration, Statement, DeclarationSeq, NamespaceBody, StatementSeq>(f, NamespaceAliasDefinition(s.index()));
         break;
     case SyntaxKind::QualifiedNamespaceSpecifier:
         if constexpr (syntax_converts<QualifiedNamespaceSpecifier, S>)
@@ -17816,7 +17932,7 @@ template <class S, class F> decltype(auto) syntax_visit(const S &s, F &f)
         break;
     case SyntaxKind::UsingDirective:
         if constexpr (syntax_converts<UsingDirective, S>)
-            return syntax_call<BlockDeclaration, DeclarationStatement, Statement, StatementSeq, Declaration, DeclarationSeq, NamespaceBody>(f, UsingDirective(s.index()));
+            return syntax_call<BlockDeclaration, DeclarationStatement, Declaration, Statement, DeclarationSeq, NamespaceBody, StatementSeq>(f, UsingDirective(s.index()));
         break;
     case SyntaxKind::LinkageSpecification:
         if constexpr (syntax_converts<LinkageSpecification, S>)
@@ -17824,7 +17940,7 @@ template <class S, class F> decltype(auto) syntax_visit(const S &s, F &f)
         break;
     case SyntaxKind::UsingDeclaration:
         if constexpr (syntax_converts<UsingDeclaration, S>)
-            return syntax_call<BlockDeclaration, DeclarationStatement, MemberDeclaration, Statement, StatementSeq, Declaration, DeclarationSeq, NamespaceBody>(f, UsingDeclaration(s.index()));
+            return syntax_call<BlockDeclaration, DeclarationStatement, MemberDeclaration, Declaration, Statement, DeclarationSeq, NamespaceBody, StatementSeq>(f, UsingDeclaration(s.index()));
         break;
     case SyntaxKind::UsingDeclaratorList:
         if constexpr (syntax_converts<UsingDeclarators, S>)
@@ -17836,7 +17952,7 @@ template <class S, class F> decltype(auto) syntax_visit(const S &s, F &f)
         break;
     case SyntaxKind::AsmDeclaration:
         if constexpr (syntax_converts<AsmDeclaration, S>)
-            return syntax_call<BlockDeclaration, DeclarationStatement, Statement, StatementSeq, Declaration, DeclarationSeq, NamespaceBody>(f, AsmDeclaration(s.index()));
+            return syntax_call<BlockDeclaration, DeclarationStatement, Declaration, Statement, DeclarationSeq, NamespaceBody, StatementSeq>(f, AsmDeclaration(s.index()));
         break;
     case SyntaxKind::AttributeSpecifierSeq:
         if constexpr (syntax_converts<AttributeSpecifiers, S>)
@@ -18044,7 +18160,7 @@ template <class S, class F> decltype(auto) syntax_visit(const S &s, F &f)
         break;
     case SyntaxKind::GnuExtensionDeclaration:
         if constexpr (syntax_converts<GnuExtensionDeclaration, S>)
-            return syntax_call<BlockDeclaration, DeclarationStatement, MemberDeclaration, Statement, StatementSeq, Declaration, DeclarationSeq, NamespaceBody>(f, GnuExtensionDeclaration(s.index()));
+            return syntax_call<BlockDeclaration, DeclarationStatement, MemberDeclaration, Declaration, Statement, DeclarationSeq, NamespaceBody, StatementSeq>(f, GnuExtensionDeclaration(s.index()));
         break;
     case SyntaxKind::GnuExtensionExpression:
         if constexpr (syntax_converts<GnuExtensionExpression, S>)
@@ -18069,6 +18185,18 @@ template <class S, class F> decltype(auto) syntax_visit(const S &s, F &f)
     case SyntaxKind::GnuDesignation:
         if constexpr (syntax_converts<GnuOldDesignation, S>)
             return syntax_call<GnuDesignation>(f, GnuOldDesignation(s.index()));
+        break;
+    case SyntaxKind::MicrosoftSehTryStatement:
+        if constexpr (syntax_converts<MicrosoftSehTryStatement, S>)
+            return syntax_call<Statement, StatementSeq>(f, MicrosoftSehTryStatement(s.index()));
+        break;
+    case SyntaxKind::MicrosoftSehHandler:
+        if constexpr (syntax_converts<MicrosoftSehHandler, S>)
+            return syntax_call<>(f, MicrosoftSehHandler(s.index()));
+        break;
+    case SyntaxKind::MicrosoftSehLeaveStatement:
+        if constexpr (syntax_converts<MicrosoftSehLeaveStatement, S>)
+            return syntax_call<JumpStatement, Statement, StatementSeq>(f, MicrosoftSehLeaveStatement(s.index()));
         break;
     case SyntaxKind::GnuOffsetofExpression:
         if constexpr (syntax_converts<GnuOffsetofExpression, S>)
@@ -18943,6 +19071,21 @@ inline MemberSpecification SyntaxRef::member_specification() const
     return as<MemberSpecification>();
 }
 
+inline MicrosoftSehHandler SyntaxRef::microsoft_seh_handler() const
+{
+    return as<MicrosoftSehHandler>();
+}
+
+inline MicrosoftSehLeaveStatement SyntaxRef::microsoft_seh_leave_statement() const
+{
+    return as<MicrosoftSehLeaveStatement>();
+}
+
+inline MicrosoftSehTryStatement SyntaxRef::microsoft_seh_try_statement() const
+{
+    return as<MicrosoftSehTryStatement>();
+}
+
 inline ModuleDeclaration SyntaxRef::module_declaration() const
 {
     return as<ModuleDeclaration>();
@@ -19769,224 +19912,227 @@ inline UsingDeclarators SyntaxRef::using_declarators() const
    ((unparsed) and (erroneous) anywhere) */
 static constexpr EnumArray<SyntaxKind, uint64_t[4]>
     syntax_allowed_children = {{
-    {0x208007eu, 0x40000000u, 0xf1e00100275c0u, 0x3000020u}, /* translation_unit */
-    {0x208007eu, 0x40000000u, 0x30e00100275c0u, 0x3000020u}, /* declaration_seq */
-    {0x18000080u, 0x1c0002038000fcu, 0x40000030801c0000u, 0x3000010u}, /* simple_declaration */
-    {0x0u, 0x0u, 0x0u, 0x3000000u}, /* empty_declaration */
-    {0xfffe0813f8000000u, 0x1c000000000000u, 0x30003000000000u, 0x387b1c0u}, /* static_assert_declaration */
-    {0x0u, 0x2000u, 0x40000000001c0000u, 0x3000000u}, /* alias_declaration */
-    {0x0u, 0x0u, 0x40000000001c0000u, 0x3000000u}, /* attribute_declaration */
-    {0x1fc80u, 0x2000000000000u, 0x40000090001c0000u, 0x3784000u}, /* decl_specifier_seq */
-    {0x7d00u, 0x0u, 0x40000090001c0000u, 0x3784000u}, /* type_specifier_seq */
-    {0x1fe00u, 0x0u, 0x40000090001c0000u, 0x3784000u}, /* defining_type_specifier_seq */
-    {0x4000000u, 0x0u, 0x1000000000u, 0x3000000u}, /* simple_type_specifier */
-    {0x4000000u, 0x0u, 0x40000010001c0000u, 0x3000000u}, /* elaborated_type_specifier */
-    {0x4040000u, 0x0u, 0x0u, 0x3000000u}, /* elaborated_enum_specifier */
-    {0xfffe081ff8000000u, 0x1c000000000003u, 0x30003000000000u, 0x387b1c0u}, /* decltype_specifier */
-    {0x4000u, 0x0u, 0x800000000u, 0x3000000u}, /* placeholder_type_specifier */
-    {0x0u, 0x1400000000u, 0x0u, 0x3000000u}, /* class_specifier */
-    {0x1c20000u, 0x0u, 0x0u, 0x3000000u}, /* enum_specifier */
-    {0x340000u, 0x0u, 0x40000000001c0000u, 0x3000000u}, /* enum_head */
-    {0x4000000u, 0x0u, 0x0u, 0x3000000u}, /* enum_head_name */
-    {0x340000u, 0x0u, 0x40000000001c0000u, 0x3000000u}, /* opaque_enum_declaration */
-    {0x0u, 0x0u, 0x0u, 0x3000000u}, /* enum_key */
-    {0x100u, 0x0u, 0x0u, 0x3000000u}, /* enum_base */
-    {0x1c00000u, 0x0u, 0x0u, 0x3000000u}, /* enumerator_list */
-    {0xfffe0813f9000000u, 0x1c000000000000u, 0x30003000000000u, 0x387b1c0u}, /* enumerator_definition */
-    {0x0u, 0x0u, 0x40000000001c0000u, 0x3000000u}, /* enumerator */
-    {0x1000u, 0x0u, 0x0u, 0x3000000u}, /* using_enum_declaration */
-    {0x4002000u, 0x0u, 0x1000000000u, 0x3000000u}, /* nested_name_specifier */
-    {0x14000000u, 0x1c000000000000u, 0x3000000000u, 0x3000000u}, /* qualified_id */
-    {0x6000u, 0x0u, 0x1000000000u, 0x3000000u}, /* unqualified_id */
-    {0xfffe081ff8000000u, 0x81c000000000003u, 0x30003000000000u, 0x387b1c0u}, /* primary_expression */
-    {0xfffe081ff8006400u, 0x1c000006001003u, 0x3000b000000000u, 0x3fff1c0u}, /* postfix_expression */
-    {0x60813f8000000u, 0x1c000000001000u, 0x30003000000000u, 0x387b1c0u}, /* unary_expression */
-    {0xfffe081ff8000000u, 0x1c000000000003u, 0x30003000000000u, 0x387b1c0u}, /* noexcept_expression */
-    {0x60813f8000000u, 0x1c000000000000u, 0x30003000000000u, 0x387b1c0u}, /* await_expression */
-    {0xfffe081ff8000000u, 0x1c000002000001u, 0x30003000000000u, 0x387b1c0u}, /* yield_expression */
-    {0xfffe081ff8000000u, 0x1c000000000001u, 0x30003000000000u, 0x387b1c0u}, /* throw_expression */
-    {0x6000000000u, 0x800000000080000u, 0x40000004c01c0000u, 0x3000000u}, /* lambda_expression */
-    {0x78000000000u, 0x0u, 0x0u, 0x3000000u}, /* lambda_introducer */
-    {0x80u, 0x1e0800u, 0x40000000801c0000u, 0x3000000u}, /* lambda_declarator */
-    {0x70000000000u, 0x0u, 0x0u, 0x3000000u}, /* lambda_capture */
-    {0x70000000000u, 0x0u, 0x0u, 0x3000000u}, /* capture_list */
-    {0x0u, 0x0u, 0x0u, 0x3000000u}, /* simple_capture */
-    {0x0u, 0x3800000u, 0x0u, 0x3000000u}, /* init_capture */
-    {0x1300000000000u, 0x2001000u, 0x0u, 0x3000000u}, /* new_expression */
-    {0xfffe081ff8000000u, 0x1c000006000001u, 0x30003000000000u, 0x387b1c0u}, /* new_placement */
-    {0xc00000000100u, 0x100u, 0x0u, 0x3000000u}, /* new_type_id */
-    {0xc00000000000u, 0x100u, 0x0u, 0x3000000u}, /* new_declarator */
-    {0xfffe881ff8000000u, 0x1c000000000003u, 0x40300030001c0000u, 0x387b1c0u}, /* noptr_new_declarator */
-    {0xfffe081ff8000000u, 0x1c000006000001u, 0x30003000000000u, 0x387b1c0u}, /* new_initializer */
-    {0x60813f8000000u, 0x1c000000000000u, 0x30003000000000u, 0x387b1c0u}, /* delete_expression */
-    {0x60813f8000000u, 0x1c000000001000u, 0x30003000000000u, 0x387b1c0u}, /* cast_expression */
-    {0xe0813f8000000u, 0x1c000000000000u, 0x30003000000000u, 0x387b1c0u}, /* pm_expression */
-    {0x1e0813f8000000u, 0x1c000000000000u, 0x30003000000000u, 0x387b1c0u}, /* multiplicative_expression */
-    {0x3e0813f8000000u, 0x1c000000000000u, 0x30003000000000u, 0x387b1c0u}, /* additive_expression */
-    {0x7e0813f8000000u, 0x1c000000000000u, 0x30003000000000u, 0x387b1c0u}, /* shift_expression */
-    {0xfe0813f8000000u, 0x1c000000000000u, 0x30003000000000u, 0x387b1c0u}, /* compare_expression */
-    {0x1fe0813f8000000u, 0x1c000000000000u, 0x30003000000000u, 0x387b1c0u}, /* relational_expression */
-    {0x3fe0813f8000000u, 0x1c000000000000u, 0x30003000000000u, 0x387b1c0u}, /* equality_expression */
-    {0x7fe0813f8000000u, 0x1c000000000000u, 0x30003000000000u, 0x387b1c0u}, /* and_expression */
-    {0xffe0813f8000000u, 0x1c000000000000u, 0x30003000000000u, 0x387b1c0u}, /* exclusive_or_expression */
-    {0x1ffe0813f8000000u, 0x1c000000000000u, 0x30003000000000u, 0x387b1c0u}, /* inclusive_or_expression */
-    {0x3ffe0813f8000000u, 0x1c000000000000u, 0x30003000000000u, 0x387b1c0u}, /* logical_and_expression */
-    {0x7ffe0813f8000000u, 0x1c000000000000u, 0x30003000000000u, 0x387b1c0u}, /* logical_or_expression */
-    {0xfffe081ff8000000u, 0x1c000000000003u, 0x30003000000000u, 0x387b1c0u}, /* conditional_expression */
-    {0xfffe081ff8000000u, 0x1c000002000001u, 0x30003000000000u, 0x387b1c0u}, /* assignment_expression */
-    {0xfffe081ff8000000u, 0x1c000000000003u, 0x30003000000000u, 0x387b1c0u}, /* expression */
-    {0x18000000u, 0x1c0000000000fcu, 0x3000000000u, 0x3000000u}, /* init_declarator_list */
-    {0x18000000u, 0x1c0000038000f0u, 0x3080000000u, 0x3000010u}, /* init_declarator */
-    {0x18000000u, 0x1c000000000ce0u, 0x4000003000000000u, 0x3000002u}, /* declarator */
-    {0x18000000u, 0x1c0000000001e0u, 0x3000000000u, 0x3000000u}, /* ptr_declarator */
-    {0xfffe0813f8000000u, 0x1c0000000004e0u, 0x40300030001c0000u, 0x387b1c0u}, /* noptr_declarator */
-    {0x18000000u, 0x1c000000000000u, 0x3000000000u, 0x3000000u}, /* declarator_id */
-    {0x4000000u, 0x200u, 0x40000000001c0000u, 0x3000000u}, /* ptr_operator */
-    {0x0u, 0x200u, 0x0u, 0x3000000u}, /* cv_qualifier_seq */
-    {0x0u, 0x3e0200u, 0x40000000001c0000u, 0x3000000u}, /* parameters_and_qualifiers */
-    {0x0u, 0x1000u, 0x0u, 0x3000000u}, /* trailing_return_type */
-    {0x100u, 0x1c100u, 0x0u, 0x3000000u}, /* type_id */
-    {0x200u, 0x1c100u, 0x0u, 0x3000000u}, /* defining_type_id */
-    {0x0u, 0x10c00u, 0x0u, 0x3000000u}, /* abstract_declarator */
-    {0x0u, 0x18100u, 0x0u, 0x3000000u}, /* ptr_abstract_declarator */
-    {0xfffe0813f8000000u, 0x1c000000018500u, 0x40300030001c0000u, 0x387b1c0u}, /* noptr_abstract_declarator */
-    {0x0u, 0xc0000u, 0x0u, 0x3000000u}, /* parameter_declaration_clause */
-    {0x0u, 0xc0000u, 0x0u, 0x3000000u}, /* parameter_declaration_list */
-    {0xfffe081ff8000080u, 0x1c00000201c1f1u, 0x40300030001c0000u, 0x387b1c0u}, /* parameter_declaration */
-    {0xfffe0813f8000000u, 0x1c000000000000u, 0x30003000000000u, 0x387b1c0u}, /* noexcept_specifier */
-    {0xffffffffffffffffu, 0xffffffffffffffffu, 0xffffffffffffffffu, 0x3ffffffu}, /* dynamic_exception_specification */
-    {0xffffffffffffffffu, 0xffffffffffffffffu, 0xffffffffffffffffu, 0x3ffffffu}, /* type_id_list */
-    {0xfffe081ff8000000u, 0x1c000006000001u, 0x30003000000000u, 0x387b1c0u}, /* initializer */
-    {0xfffe081ff8000000u, 0x1c000002000001u, 0x30003000000000u, 0x387b1c0u}, /* brace_or_equal_initializer */
-    {0xfffe081ff8000000u, 0x1c00001e000001u, 0x30003000000000u, 0x387b5c0u}, /* braced_init_list */
-    {0xfffe081ff8000000u, 0x1c000006000001u, 0x30003000000000u, 0x387b1c0u}, /* initializer_list */
-    {0x0u, 0x18000000u, 0x0u, 0x3000000u}, /* designated_initializer_list */
-    {0x0u, 0x23000000u, 0x0u, 0x3000000u}, /* designated_initializer_clause */
-    {0xfffe0813f8000000u, 0x1c000000000000u, 0x30003000000000u, 0x387b1c0u}, /* designator */
-    {0x18000080u, 0x1c0101800000f0u, 0x40000030801c0000u, 0x3000000u}, /* function_definition */
-    {0x0u, 0x800400000000000u, 0x0u, 0x3000000u}, /* function_body */
-    {0x0u, 0x800400000000000u, 0x18u, 0x3000000u}, /* function_try_block */
-    {0x0u, 0x200000000u, 0x0u, 0x3000000u}, /* identifier_list */
-    {0x0u, 0x40800000000u, 0x40000010001c0000u, 0x3000000u}, /* class_head */
-    {0x4000000u, 0x0u, 0x1000000000u, 0x3000000u}, /* class_head_name */
-    {0x2080038u, 0x3040000000u, 0xe0010004000u, 0x3000020u}, /* member_specification */
-    {0x1a0800b8u, 0x1c00e0400000f0u, 0x40000c30901c4000u, 0x3000020u}, /* member_declaration */
-    {0x18000000u, 0x1c00c0000000f0u, 0x3080000000u, 0x3000000u}, /* member_declarator_list */
-    {0xfffe0813f8000000u, 0x1c0300030000f0u, 0x40300030801c0000u, 0x387b1c0u}, /* member_declarator */
-    {0x0u, 0x10000000000u, 0x4000000000000000u, 0x3000000u}, /* virt_specifier_seq */
-    {0x0u, 0x0u, 0x0u, 0x3000000u}, /* pure_specifier */
-    {0x6000u, 0x380000000000u, 0x1000000000u, 0x3000000u}, /* base_clause */
-    {0x2000u, 0x380000000000u, 0x1000000000u, 0x3000000u}, /* base_specifier_list */
-    {0x2000u, 0x200000000000u, 0x40000010001c0000u, 0x3000000u}, /* base_specifier */
-    {0x4000000u, 0x0u, 0x1000000000u, 0x3000000u}, /* class_or_decltype */
-    {0x0u, 0x1800000000000u, 0x0u, 0x3000000u}, /* ctor_initializer */
-    {0x0u, 0x1800000000000u, 0x0u, 0x3000000u}, /* mem_initializer_list */
-    {0xfffe081ff8006000u, 0x1c200006000001u, 0x30003000000000u, 0x387b1c0u}, /* mem_initializer */
-    {0xfffe0813f8000000u, 0x1c000000000000u, 0x30003000000000u, 0x387b1c0u}, /* explicit_specifier */
-    {0x0u, 0x0u, 0x0u, 0x3000000u}, /* operator_function_id */
-    {0x0u, 0x0u, 0x0u, 0x3000000u}, /* literal_operator_id */
-    {0x100u, 0x20000000000000u, 0x0u, 0x3000000u}, /* conversion_function_id */
-    {0x100u, 0x40000000000100u, 0x0u, 0x3000000u}, /* conversion_type_id */
-    {0x0u, 0x40000000000100u, 0x0u, 0x3000000u}, /* conversion_declarator */
-    {0x0u, 0x6c00000000000000u, 0x40000000001c0007u, 0x3000200u}, /* statement */
-    {0x18000080u, 0x1c0000030000f0u, 0x40000030001c0000u, 0x3000000u}, /* condition */
-    {0xfffe0813fa080034u, 0x6e9c000000000000u, 0x40300030001e5407u, 0x387b3e4u}, /* labeled_statement */
-    {0xfffe081ff8000000u, 0x1c000000000003u, 0x30003000000000u, 0x387b1c0u}, /* expression_statement */
-    {0x2080034u, 0x7e80000000000000u, 0x25407u, 0x3000224u}, /* compound_statement */
-    {0x2080034u, 0x7e80000000000000u, 0x25407u, 0x3000224u}, /* statement_seq */
-    {0xfffe081ffa080034u, 0x6f9c000000000003u, 0x30003000025407u, 0x387b3e4u}, /* selection_statement */
-    {0xfffe081ffa080034u, 0xef9c000002000003u, 0x30003000025407u, 0x387b3e4u}, /* iteration_statement */
-    {0x18000080u, 0x1c0002000000f0u, 0x40000030001c0000u, 0x3000000u}, /* for_range_declaration */
-    {0xfffe081ff8000000u, 0x1c000002000003u, 0x30003000000000u, 0x387b1c0u}, /* jump_statement */
-    {0xfffe081ff8000000u, 0x1c000002000003u, 0x30003000000000u, 0x387b1c0u}, /* coroutine_return_statement */
-    {0x0u, 0x800000000000000u, 0x18u, 0x3000000u}, /* try_block */
-    {0x0u, 0x0u, 0x18u, 0x3000000u}, /* handler_seq */
-    {0x0u, 0x800000000000000u, 0x20u, 0x3000000u}, /* handler */
-    {0x18000100u, 0x1c00000001c1f0u, 0x40000030001c0000u, 0x3000000u}, /* exception_declaration */
-    {0x208007eu, 0x40000000u, 0x40030e00101e75c0u, 0x3000020u}, /* named_namespace_definition */
-    {0x208007eu, 0x40000000u, 0x40030e00101e75c0u, 0x3000020u}, /* unnamed_namespace_definition */
-    {0x208007eu, 0x40000000u, 0x30e00100277c0u, 0x3000020u}, /* nested_namespace_definition */
-    {0x0u, 0x0u, 0x200u, 0x3000000u}, /* enclosing_namespace_specifier */
-    {0x0u, 0x0u, 0x800u, 0x3000000u}, /* namespace_alias_definition */
-    {0x4000000u, 0x0u, 0x0u, 0x3000000u}, /* qualified_namespace_specifier */
-    {0x4000000u, 0x0u, 0x40000000001c0000u, 0x3000000u}, /* using_directive */
-    {0x208007eu, 0x40000000u, 0x30e00100275c0u, 0x3000020u}, /* linkage_specification */
-    {0x0u, 0x0u, 0x40000000001d8000u, 0x3000000u}, /* using_declaration */
-    {0x0u, 0x0u, 0x40000000001d8000u, 0x3000000u}, /* using_declarator_list */
-    {0x14000000u, 0x1c000000000000u, 0x3000000000u, 0x3000000u}, /* using_declarator */
-    {0x0u, 0x0u, 0x40000000001c0000u, 0x3000000u}, /* asm_declaration */
-    {0x0u, 0x0u, 0x40000000001c0000u, 0x3000000u}, /* attribute_specifier_seq */
-    {0x0u, 0x0u, 0x1e00000u, 0x3000000u}, /* attribute_specifier */
-    {0xfffe0813f8000000u, 0x1c000000001000u, 0x30003000000000u, 0x387b1c0u}, /* alignment_specifier */
-    {0x0u, 0x0u, 0x0u, 0x3000000u}, /* attribute_using_prefix */
-    {0x0u, 0x0u, 0x1c00000u, 0x3000000u}, /* attribute_list */
-    {0x0u, 0x0u, 0x3000000u, 0x3000000u}, /* attribute */
-    {0x0u, 0x0u, 0x0u, 0x3000000u}, /* attribute_scoped_token */
-    {0xfffe0813f8000000u, 0x1c000000000000u, 0x3000300c000000u, 0x387b1c0u}, /* attribute_argument_clause */
-    {0x0u, 0x0u, 0xc000000u, 0x3000000u}, /* balanced_token_seq */
-    {0x0u, 0x0u, 0xc000000u, 0x3000000u}, /* balanced_token */
-    {0x208007cu, 0x2040000000u, 0x30f00300275c0u, 0x3000020u}, /* template_declaration */
-    {0x0u, 0x80000u, 0x4c0000000u, 0x3000000u}, /* template_head */
-    {0x0u, 0x80000u, 0x440000000u, 0x3000000u}, /* template_parameter_list */
-    {0x1038000000u, 0x1c000000000000u, 0x30003300000000u, 0x387b000u}, /* requires_clause */
-    {0x1038000000u, 0x1c000000000000u, 0x30003300000000u, 0x387b000u}, /* constraint_logical_or_expression */
-    {0x1038000000u, 0x1c000000000000u, 0x30003200000000u, 0x387b000u}, /* constraint_logical_and_expression */
-    {0x18000000u, 0x1c000000001000u, 0x3820000000u, 0x3000000u}, /* type_parameter */
-    {0xfffe0813fc000000u, 0x1c000000001000u, 0x30007000000000u, 0x387b1c0u}, /* type_constraint */
-    {0xfffe0813f8000000u, 0x1c000000001000u, 0x30007000000000u, 0x387b1c0u}, /* simple_template_id */
-    {0xfffe0813f8000000u, 0x1c000000001000u, 0x30007000000000u, 0x387b1c0u}, /* template_id */
-    {0xfffe0813f8000000u, 0x1c000000001000u, 0x30007000000000u, 0x387b1c0u}, /* template_argument_list */
-    {0x4000000u, 0x0u, 0x1000000000u, 0x3000000u}, /* typename_specifier */
-    {0x7ffe0813f8000000u, 0x1c000000000000u, 0x30003000000000u, 0x387b1c0u}, /* concept_definition */
-    {0x208007cu, 0x2040000000u, 0x30e00100275c0u, 0x3000020u}, /* explicit_instantiation */
-    {0x208007cu, 0x2040000000u, 0x30e00100275c0u, 0x3000020u}, /* explicit_specialization */
-    {0x0u, 0x20000000e0400u, 0x40000010001c0000u, 0x3000000u}, /* deduction_guide */
-    {0x0u, 0x0u, 0x40006000001c0000u, 0x3000000u}, /* module_declaration */
-    {0x0u, 0x0u, 0x800000000000u, 0x3000000u}, /* module_name */
-    {0x0u, 0x0u, 0x800000000000u, 0x3000000u}, /* module_partition */
-    {0x0u, 0x0u, 0x800000000000u, 0x3000000u}, /* module_name_qualifier */
-    {0x208007eu, 0x40000000u, 0x30e00100275c0u, 0x3000020u}, /* export_declaration */
-    {0x0u, 0x0u, 0x40006000001c0000u, 0x3000000u}, /* module_import_declaration */
-    {0x208007eu, 0x40000000u, 0x30e00100275c0u, 0x3000020u}, /* global_module_fragment */
-    {0x208007eu, 0x40000000u, 0x30e00100275c0u, 0x3000020u}, /* private_module_fragment */
-    {0x60813f8000000u, 0x1c000000000000u, 0x30003000000000u, 0x387b1c0u}, /* fold_expression */
-    {0x0u, 0x0u, 0xc0000000000000u, 0x3000000u}, /* requires_expression */
-    {0x0u, 0xe0000u, 0x0u, 0x3000000u}, /* requirement_parameter_list */
-    {0x0u, 0x0u, 0x2f00000000000000u, 0x3000000u}, /* requirement_body */
-    {0x0u, 0x0u, 0x2f00000000000000u, 0x3000000u}, /* requirement_seq */
-    {0xfffe081ff8000000u, 0x1c000000000003u, 0x30003000000000u, 0x387b1c0u}, /* simple_requirement */
-    {0x4000000u, 0x0u, 0x1000000000u, 0x3000000u}, /* type_requirement */
-    {0xfffe081ff8000000u, 0x1c000000000003u, 0x1030003000000000u, 0x387b1c0u}, /* compound_requirement */
-    {0x0u, 0x0u, 0x800000000u, 0x3000000u}, /* return_type_requirement */
-    {0x7ffe0813f8000000u, 0x1c000000000000u, 0x30003000000000u, 0x387b1c0u}, /* nested_requirement */
-    {0x0u, 0x0u, 0x8000000001a00000u, 0x3000001u}, /* gnu_attribute_specifier */
-    {0x0u, 0x0u, 0x8000000000000000u, 0x3000001u}, /* gnu_attribute_list */
-    {0xfffe081ff8000000u, 0x1c000006000001u, 0x30003000000000u, 0x387b1c0u}, /* gnu_attribute */
-    {0x0u, 0x0u, 0x0u, 0x3000000u}, /* gnu_asm_label */
-    {0x0u, 0x0u, 0x0u, 0x3000008u}, /* gnu_asm_statement */
-    {0xfffe081ff8000000u, 0x1c000000000003u, 0x30003000000000u, 0x387b1c0u}, /* gnu_asm_operand */
-    {0xffffffffffffffffu, 0xffffffffffffffffu, 0xffffffffffffffffu, 0x3ffffffu}, /* gnu_declarator */
-    {0xffffffffffffffffu, 0xffffffffffffffffu, 0xffffffffffffffffu, 0x3ffffffu}, /* gnu_extension_declaration */
-    {0xffffffffffffffffu, 0xffffffffffffffffu, 0xffffffffffffffffu, 0x3ffffffu}, /* gnu_extension_expression */
-    {0x0u, 0x2001000u, 0x0u, 0x3000000u}, /* gnu_compound_literal */
-    {0x0u, 0x0u, 0x0u, 0x3000000u}, /* gnu_label_address */
-    {0xfffe081ff8000000u, 0x1c000000000003u, 0x30003000000000u, 0x387b1c0u}, /* gnu_computed_goto */
-    {0xfffe081ff8000000u, 0x1c000022000001u, 0x30003000000000u, 0x387bdc0u}, /* gnu_initializer_list */
-    {0x0u, 0x20000000u, 0x0u, 0x3000000u}, /* gnu_designation */
-    {0xfffe081ff8000000u, 0x1c000000001003u, 0x30003000000000u, 0x387b1c0u}, /* gnu_offsetof_expression */
-    {0xfffe081ff8000000u, 0x1c000000001003u, 0x30003000000000u, 0x387b1c0u}, /* clang_type_trait_expression */
-    {0x0u, 0x1000u, 0x0u, 0x3000000u}, /* clang_type_transformation */
-    {0xfffe081ff8000000u, 0x1c000000001001u, 0x30003000000000u, 0x387b1c0u}, /* gnu_va_arg_expression */
-    {0xfffe081ff8000000u, 0x1c000000001001u, 0x30003000000000u, 0x387b1c0u}, /* clang_bit_cast_expression */
-    {0xfffe081ff8000000u, 0x1c000000001001u, 0x30003000000000u, 0x387b1c0u}, /* clang_convertvector_expression */
-    {0x0u, 0x0u, 0x0u, 0x3000000u}, /* clang_source_location_expression */
-    {0xfffe081ff8000000u, 0x1c000000001003u, 0x30003000000000u, 0x387b1c0u}, /* gnu_typeof_specifier */
-    {0x0u, 0x1000u, 0x0u, 0x3000000u}, /* clang_atomic_type_specifier */
-    {0xfffe0813f8000000u, 0x1c000000000000u, 0x30003000000000u, 0x387b1c0u}, /* clang_bit_int_type_specifier */
-    {0xfffe0813f8000000u, 0x1c000000000000u, 0x30003000000000u, 0x387b1c0u}, /* clang_pack_index_specifier */
-    {0xfffe0813f8000000u, 0x1c000000000000u, 0x30003000000000u, 0x387b1c0u}, /* clang_pack_index_expression */
-    {0xffffffffffffffffu, 0xffffffffffffffffu, 0xffffffffffffffffu, 0x3ffffffu}, /* unparsed */
-    {0xffffffffffffffffu, 0xffffffffffffffffu, 0xffffffffffffffffu, 0x3ffffffu}, /* erroneous */
+    {0x208007eu, 0x40000000u, 0xf1e00100275c0u, 0x18000020u}, /* translation_unit */
+    {0x208007eu, 0x40000000u, 0x30e00100275c0u, 0x18000020u}, /* declaration_seq */
+    {0x18000080u, 0x1c0002038000fcu, 0x40000030801c0000u, 0x18000010u}, /* simple_declaration */
+    {0x0u, 0x0u, 0x0u, 0x18000000u}, /* empty_declaration */
+    {0xfffe0813f8000000u, 0x1c000000000000u, 0x30003000000000u, 0x1c3d81c0u}, /* static_assert_declaration */
+    {0x0u, 0x2000u, 0x40000000001c0000u, 0x18000000u}, /* alias_declaration */
+    {0x0u, 0x0u, 0x40000000001c0000u, 0x18000000u}, /* attribute_declaration */
+    {0x1fc80u, 0x2000000000000u, 0x40000090001c0000u, 0x1bc20000u}, /* decl_specifier_seq */
+    {0x7d00u, 0x0u, 0x40000090001c0000u, 0x1bc20000u}, /* type_specifier_seq */
+    {0x1fe00u, 0x0u, 0x40000090001c0000u, 0x1bc20000u}, /* defining_type_specifier_seq */
+    {0x4000000u, 0x0u, 0x1000000000u, 0x18000000u}, /* simple_type_specifier */
+    {0x4000000u, 0x0u, 0x40000010001c0000u, 0x18000000u}, /* elaborated_type_specifier */
+    {0x4040000u, 0x0u, 0x0u, 0x18000000u}, /* elaborated_enum_specifier */
+    {0xfffe081ff8000000u, 0x1c000000000003u, 0x30003000000000u, 0x1c3d81c0u}, /* decltype_specifier */
+    {0x4000u, 0x0u, 0x800000000u, 0x18000000u}, /* placeholder_type_specifier */
+    {0x0u, 0x1400000000u, 0x0u, 0x18000000u}, /* class_specifier */
+    {0x1c20000u, 0x0u, 0x0u, 0x18000000u}, /* enum_specifier */
+    {0x340000u, 0x0u, 0x40000000001c0000u, 0x18000000u}, /* enum_head */
+    {0x4000000u, 0x0u, 0x0u, 0x18000000u}, /* enum_head_name */
+    {0x340000u, 0x0u, 0x40000000001c0000u, 0x18000000u}, /* opaque_enum_declaration */
+    {0x0u, 0x0u, 0x0u, 0x18000000u}, /* enum_key */
+    {0x100u, 0x0u, 0x0u, 0x18000000u}, /* enum_base */
+    {0x1c00000u, 0x0u, 0x0u, 0x18000000u}, /* enumerator_list */
+    {0xfffe0813f9000000u, 0x1c000000000000u, 0x30003000000000u, 0x1c3d81c0u}, /* enumerator_definition */
+    {0x0u, 0x0u, 0x40000000001c0000u, 0x18000000u}, /* enumerator */
+    {0x1000u, 0x0u, 0x0u, 0x18000000u}, /* using_enum_declaration */
+    {0x4002000u, 0x0u, 0x1000000000u, 0x18000000u}, /* nested_name_specifier */
+    {0x14000000u, 0x1c000000000000u, 0x3000000000u, 0x18000000u}, /* qualified_id */
+    {0x6000u, 0x0u, 0x1000000000u, 0x18000000u}, /* unqualified_id */
+    {0xfffe081ff8000000u, 0x81c000000000003u, 0x30003000000000u, 0x1c3d81c0u}, /* primary_expression */
+    {0xfffe081ff8006400u, 0x1c000006001003u, 0x3000b000000000u, 0x1fff81c0u}, /* postfix_expression */
+    {0x60813f8000000u, 0x1c000000001000u, 0x30003000000000u, 0x1c3d81c0u}, /* unary_expression */
+    {0xfffe081ff8000000u, 0x1c000000000003u, 0x30003000000000u, 0x1c3d81c0u}, /* noexcept_expression */
+    {0x60813f8000000u, 0x1c000000000000u, 0x30003000000000u, 0x1c3d81c0u}, /* await_expression */
+    {0xfffe081ff8000000u, 0x1c000002000001u, 0x30003000000000u, 0x1c3d81c0u}, /* yield_expression */
+    {0xfffe081ff8000000u, 0x1c000000000001u, 0x30003000000000u, 0x1c3d81c0u}, /* throw_expression */
+    {0x6000000000u, 0x800000000080000u, 0x40000004c01c0000u, 0x18000000u}, /* lambda_expression */
+    {0x78000000000u, 0x0u, 0x0u, 0x18000000u}, /* lambda_introducer */
+    {0x80u, 0x1e0800u, 0x40000000801c0000u, 0x18000000u}, /* lambda_declarator */
+    {0x70000000000u, 0x0u, 0x0u, 0x18000000u}, /* lambda_capture */
+    {0x70000000000u, 0x0u, 0x0u, 0x18000000u}, /* capture_list */
+    {0x0u, 0x0u, 0x0u, 0x18000000u}, /* simple_capture */
+    {0x0u, 0x3800000u, 0x0u, 0x18000000u}, /* init_capture */
+    {0x1300000000000u, 0x2001000u, 0x0u, 0x18000000u}, /* new_expression */
+    {0xfffe081ff8000000u, 0x1c000006000001u, 0x30003000000000u, 0x1c3d81c0u}, /* new_placement */
+    {0xc00000000100u, 0x100u, 0x0u, 0x18000000u}, /* new_type_id */
+    {0xc00000000000u, 0x100u, 0x0u, 0x18000000u}, /* new_declarator */
+    {0xfffe881ff8000000u, 0x1c000000000003u, 0x40300030001c0000u, 0x1c3d81c0u}, /* noptr_new_declarator */
+    {0xfffe081ff8000000u, 0x1c000006000001u, 0x30003000000000u, 0x1c3d81c0u}, /* new_initializer */
+    {0x60813f8000000u, 0x1c000000000000u, 0x30003000000000u, 0x1c3d81c0u}, /* delete_expression */
+    {0x60813f8000000u, 0x1c000000001000u, 0x30003000000000u, 0x1c3d81c0u}, /* cast_expression */
+    {0xe0813f8000000u, 0x1c000000000000u, 0x30003000000000u, 0x1c3d81c0u}, /* pm_expression */
+    {0x1e0813f8000000u, 0x1c000000000000u, 0x30003000000000u, 0x1c3d81c0u}, /* multiplicative_expression */
+    {0x3e0813f8000000u, 0x1c000000000000u, 0x30003000000000u, 0x1c3d81c0u}, /* additive_expression */
+    {0x7e0813f8000000u, 0x1c000000000000u, 0x30003000000000u, 0x1c3d81c0u}, /* shift_expression */
+    {0xfe0813f8000000u, 0x1c000000000000u, 0x30003000000000u, 0x1c3d81c0u}, /* compare_expression */
+    {0x1fe0813f8000000u, 0x1c000000000000u, 0x30003000000000u, 0x1c3d81c0u}, /* relational_expression */
+    {0x3fe0813f8000000u, 0x1c000000000000u, 0x30003000000000u, 0x1c3d81c0u}, /* equality_expression */
+    {0x7fe0813f8000000u, 0x1c000000000000u, 0x30003000000000u, 0x1c3d81c0u}, /* and_expression */
+    {0xffe0813f8000000u, 0x1c000000000000u, 0x30003000000000u, 0x1c3d81c0u}, /* exclusive_or_expression */
+    {0x1ffe0813f8000000u, 0x1c000000000000u, 0x30003000000000u, 0x1c3d81c0u}, /* inclusive_or_expression */
+    {0x3ffe0813f8000000u, 0x1c000000000000u, 0x30003000000000u, 0x1c3d81c0u}, /* logical_and_expression */
+    {0x7ffe0813f8000000u, 0x1c000000000000u, 0x30003000000000u, 0x1c3d81c0u}, /* logical_or_expression */
+    {0xfffe081ff8000000u, 0x1c000000000003u, 0x30003000000000u, 0x1c3d81c0u}, /* conditional_expression */
+    {0xfffe081ff8000000u, 0x1c000002000001u, 0x30003000000000u, 0x1c3d81c0u}, /* assignment_expression */
+    {0xfffe081ff8000000u, 0x1c000000000003u, 0x30003000000000u, 0x1c3d81c0u}, /* expression */
+    {0x18000000u, 0x1c0000000000fcu, 0x3000000000u, 0x18000000u}, /* init_declarator_list */
+    {0x18000000u, 0x1c0000038000f0u, 0x3080000000u, 0x18000010u}, /* init_declarator */
+    {0x18000000u, 0x1c000000000ce0u, 0x4000003000000000u, 0x18000002u}, /* declarator */
+    {0x18000000u, 0x1c0000000001e0u, 0x3000000000u, 0x18000000u}, /* ptr_declarator */
+    {0xfffe0813f8000000u, 0x1c0000000004e0u, 0x40300030001c0000u, 0x1c3d81c0u}, /* noptr_declarator */
+    {0x18000000u, 0x1c000000000000u, 0x3000000000u, 0x18000000u}, /* declarator_id */
+    {0x4000000u, 0x200u, 0x40000000001c0000u, 0x18000000u}, /* ptr_operator */
+    {0x0u, 0x200u, 0x0u, 0x18000000u}, /* cv_qualifier_seq */
+    {0x0u, 0x3e0200u, 0x40000000001c0000u, 0x18000000u}, /* parameters_and_qualifiers */
+    {0x0u, 0x1000u, 0x0u, 0x18000000u}, /* trailing_return_type */
+    {0x100u, 0x1c100u, 0x0u, 0x18000000u}, /* type_id */
+    {0x200u, 0x1c100u, 0x0u, 0x18000000u}, /* defining_type_id */
+    {0x0u, 0x10c00u, 0x0u, 0x18000000u}, /* abstract_declarator */
+    {0x0u, 0x18100u, 0x0u, 0x18000000u}, /* ptr_abstract_declarator */
+    {0xfffe0813f8000000u, 0x1c000000018500u, 0x40300030001c0000u, 0x1c3d81c0u}, /* noptr_abstract_declarator */
+    {0x0u, 0xc0000u, 0x0u, 0x18000000u}, /* parameter_declaration_clause */
+    {0x0u, 0xc0000u, 0x0u, 0x18000000u}, /* parameter_declaration_list */
+    {0xfffe081ff8000080u, 0x1c00000201c1f1u, 0x40300030001c0000u, 0x1c3d81c0u}, /* parameter_declaration */
+    {0xfffe0813f8000000u, 0x1c000000000000u, 0x30003000000000u, 0x1c3d81c0u}, /* noexcept_specifier */
+    {0xffffffffffffffffu, 0xffffffffffffffffu, 0xffffffffffffffffu, 0x1fffffffu}, /* dynamic_exception_specification */
+    {0xffffffffffffffffu, 0xffffffffffffffffu, 0xffffffffffffffffu, 0x1fffffffu}, /* type_id_list */
+    {0xfffe081ff8000000u, 0x1c000006000001u, 0x30003000000000u, 0x1c3d81c0u}, /* initializer */
+    {0xfffe081ff8000000u, 0x1c000002000001u, 0x30003000000000u, 0x1c3d81c0u}, /* brace_or_equal_initializer */
+    {0xfffe081ff8000000u, 0x1c00001e000001u, 0x30003000000000u, 0x1c3d85c0u}, /* braced_init_list */
+    {0xfffe081ff8000000u, 0x1c000006000001u, 0x30003000000000u, 0x1c3d81c0u}, /* initializer_list */
+    {0x0u, 0x18000000u, 0x0u, 0x18000000u}, /* designated_initializer_list */
+    {0x0u, 0x23000000u, 0x0u, 0x18000000u}, /* designated_initializer_clause */
+    {0xfffe0813f8000000u, 0x1c000000000000u, 0x30003000000000u, 0x1c3d81c0u}, /* designator */
+    {0x18000080u, 0x1c0101800000f0u, 0x40000030801c0000u, 0x18000000u}, /* function_definition */
+    {0x0u, 0x800400000000000u, 0x0u, 0x18000000u}, /* function_body */
+    {0x0u, 0x800400000000000u, 0x18u, 0x18000000u}, /* function_try_block */
+    {0x0u, 0x200000000u, 0x0u, 0x18000000u}, /* identifier_list */
+    {0x0u, 0x40800000000u, 0x40000010001c0000u, 0x18000000u}, /* class_head */
+    {0x4000000u, 0x0u, 0x1000000000u, 0x18000000u}, /* class_head_name */
+    {0x2080038u, 0x3040000000u, 0xe0010004000u, 0x18000020u}, /* member_specification */
+    {0x1a0800b8u, 0x1c00e0400000f0u, 0x40000c30901c4000u, 0x18000020u}, /* member_declaration */
+    {0x18000000u, 0x1c00c0000000f0u, 0x3080000000u, 0x18000000u}, /* member_declarator_list */
+    {0xfffe0813f8000000u, 0x1c0300030000f0u, 0x40300030801c0000u, 0x1c3d81c0u}, /* member_declarator */
+    {0x0u, 0x10000000000u, 0x4000000000000000u, 0x18000000u}, /* virt_specifier_seq */
+    {0x0u, 0x0u, 0x0u, 0x18000000u}, /* pure_specifier */
+    {0x6000u, 0x380000000000u, 0x1000000000u, 0x18000000u}, /* base_clause */
+    {0x2000u, 0x380000000000u, 0x1000000000u, 0x18000000u}, /* base_specifier_list */
+    {0x2000u, 0x200000000000u, 0x40000010001c0000u, 0x18000000u}, /* base_specifier */
+    {0x4000000u, 0x0u, 0x1000000000u, 0x18000000u}, /* class_or_decltype */
+    {0x0u, 0x1800000000000u, 0x0u, 0x18000000u}, /* ctor_initializer */
+    {0x0u, 0x1800000000000u, 0x0u, 0x18000000u}, /* mem_initializer_list */
+    {0xfffe081ff8006000u, 0x1c200006000001u, 0x30003000000000u, 0x1c3d81c0u}, /* mem_initializer */
+    {0xfffe0813f8000000u, 0x1c000000000000u, 0x30003000000000u, 0x1c3d81c0u}, /* explicit_specifier */
+    {0x0u, 0x0u, 0x0u, 0x18000000u}, /* operator_function_id */
+    {0x0u, 0x0u, 0x0u, 0x18000000u}, /* literal_operator_id */
+    {0x100u, 0x20000000000000u, 0x0u, 0x18000000u}, /* conversion_function_id */
+    {0x100u, 0x40000000000100u, 0x0u, 0x18000000u}, /* conversion_type_id */
+    {0x0u, 0x40000000000100u, 0x0u, 0x18000000u}, /* conversion_declarator */
+    {0x0u, 0x6c00000000000000u, 0x40000000001c0007u, 0x18004200u}, /* statement */
+    {0x18000080u, 0x1c0000030000f0u, 0x40000030001c0000u, 0x18000000u}, /* condition */
+    {0xfffe0813fa080034u, 0x6e9c000000000000u, 0x40300030001e5407u, 0x1c3dd3e4u}, /* labeled_statement */
+    {0xfffe081ff8000000u, 0x1c000000000003u, 0x30003000000000u, 0x1c3d81c0u}, /* expression_statement */
+    {0x2080034u, 0x7e80000000000000u, 0x25407u, 0x18005224u}, /* compound_statement */
+    {0x2080034u, 0x7e80000000000000u, 0x25407u, 0x18005224u}, /* statement_seq */
+    {0xfffe081ffa080034u, 0x6f9c000000000003u, 0x30003000025407u, 0x1c3dd3e4u}, /* selection_statement */
+    {0xfffe081ffa080034u, 0xef9c000002000003u, 0x30003000025407u, 0x1c3dd3e4u}, /* iteration_statement */
+    {0x18000080u, 0x1c0002000000f0u, 0x40000030001c0000u, 0x18000000u}, /* for_range_declaration */
+    {0xfffe081ff8000000u, 0x1c000002000003u, 0x30003000000000u, 0x1c3d81c0u}, /* jump_statement */
+    {0xfffe081ff8000000u, 0x1c000002000003u, 0x30003000000000u, 0x1c3d81c0u}, /* coroutine_return_statement */
+    {0x0u, 0x800000000000000u, 0x18u, 0x18000000u}, /* try_block */
+    {0x0u, 0x0u, 0x18u, 0x18000000u}, /* handler_seq */
+    {0x0u, 0x800000000000000u, 0x20u, 0x18000000u}, /* handler */
+    {0x18000100u, 0x1c00000001c1f0u, 0x40000030001c0000u, 0x18000000u}, /* exception_declaration */
+    {0x208007eu, 0x40000000u, 0x40030e00101e75c0u, 0x18000020u}, /* named_namespace_definition */
+    {0x208007eu, 0x40000000u, 0x40030e00101e75c0u, 0x18000020u}, /* unnamed_namespace_definition */
+    {0x208007eu, 0x40000000u, 0x30e00100277c0u, 0x18000020u}, /* nested_namespace_definition */
+    {0x0u, 0x0u, 0x200u, 0x18000000u}, /* enclosing_namespace_specifier */
+    {0x0u, 0x0u, 0x800u, 0x18000000u}, /* namespace_alias_definition */
+    {0x4000000u, 0x0u, 0x0u, 0x18000000u}, /* qualified_namespace_specifier */
+    {0x4000000u, 0x0u, 0x40000000001c0000u, 0x18000000u}, /* using_directive */
+    {0x208007eu, 0x40000000u, 0x30e00100275c0u, 0x18000020u}, /* linkage_specification */
+    {0x0u, 0x0u, 0x40000000001d8000u, 0x18000000u}, /* using_declaration */
+    {0x0u, 0x0u, 0x40000000001d8000u, 0x18000000u}, /* using_declarator_list */
+    {0x14000000u, 0x1c000000000000u, 0x3000000000u, 0x18000000u}, /* using_declarator */
+    {0x0u, 0x0u, 0x40000000001c0000u, 0x18000000u}, /* asm_declaration */
+    {0x0u, 0x0u, 0x40000000001c0000u, 0x18000000u}, /* attribute_specifier_seq */
+    {0x0u, 0x0u, 0x1e00000u, 0x18000000u}, /* attribute_specifier */
+    {0xfffe0813f8000000u, 0x1c000000001000u, 0x30003000000000u, 0x1c3d81c0u}, /* alignment_specifier */
+    {0x0u, 0x0u, 0x0u, 0x18000000u}, /* attribute_using_prefix */
+    {0x0u, 0x0u, 0x1c00000u, 0x18000000u}, /* attribute_list */
+    {0x0u, 0x0u, 0x3000000u, 0x18000000u}, /* attribute */
+    {0x0u, 0x0u, 0x0u, 0x18000000u}, /* attribute_scoped_token */
+    {0xfffe0813f8000000u, 0x1c000000000000u, 0x3000300c000000u, 0x1c3d81c0u}, /* attribute_argument_clause */
+    {0x0u, 0x0u, 0xc000000u, 0x18000000u}, /* balanced_token_seq */
+    {0x0u, 0x0u, 0xc000000u, 0x18000000u}, /* balanced_token */
+    {0x208007cu, 0x2040000000u, 0x30f00300275c0u, 0x18000020u}, /* template_declaration */
+    {0x0u, 0x80000u, 0x4c0000000u, 0x18000000u}, /* template_head */
+    {0x0u, 0x80000u, 0x440000000u, 0x18000000u}, /* template_parameter_list */
+    {0x1038000000u, 0x1c000000000000u, 0x30003300000000u, 0x1c3d8000u}, /* requires_clause */
+    {0x1038000000u, 0x1c000000000000u, 0x30003300000000u, 0x1c3d8000u}, /* constraint_logical_or_expression */
+    {0x1038000000u, 0x1c000000000000u, 0x30003200000000u, 0x1c3d8000u}, /* constraint_logical_and_expression */
+    {0x18000000u, 0x1c000000001000u, 0x3820000000u, 0x18000000u}, /* type_parameter */
+    {0xfffe0813fc000000u, 0x1c000000001000u, 0x30007000000000u, 0x1c3d81c0u}, /* type_constraint */
+    {0xfffe0813f8000000u, 0x1c000000001000u, 0x30007000000000u, 0x1c3d81c0u}, /* simple_template_id */
+    {0xfffe0813f8000000u, 0x1c000000001000u, 0x30007000000000u, 0x1c3d81c0u}, /* template_id */
+    {0xfffe0813f8000000u, 0x1c000000001000u, 0x30007000000000u, 0x1c3d81c0u}, /* template_argument_list */
+    {0x4000000u, 0x0u, 0x1000000000u, 0x18000000u}, /* typename_specifier */
+    {0x7ffe0813f8000000u, 0x1c000000000000u, 0x30003000000000u, 0x1c3d81c0u}, /* concept_definition */
+    {0x208007cu, 0x2040000000u, 0x30e00100275c0u, 0x18000020u}, /* explicit_instantiation */
+    {0x208007cu, 0x2040000000u, 0x30e00100275c0u, 0x18000020u}, /* explicit_specialization */
+    {0x0u, 0x20000000e0400u, 0x40000010001c0000u, 0x18000000u}, /* deduction_guide */
+    {0x0u, 0x0u, 0x40006000001c0000u, 0x18000000u}, /* module_declaration */
+    {0x0u, 0x0u, 0x800000000000u, 0x18000000u}, /* module_name */
+    {0x0u, 0x0u, 0x800000000000u, 0x18000000u}, /* module_partition */
+    {0x0u, 0x0u, 0x800000000000u, 0x18000000u}, /* module_name_qualifier */
+    {0x208007eu, 0x40000000u, 0x30e00100275c0u, 0x18000020u}, /* export_declaration */
+    {0x0u, 0x0u, 0x40006000001c0000u, 0x18000000u}, /* module_import_declaration */
+    {0x208007eu, 0x40000000u, 0x30e00100275c0u, 0x18000020u}, /* global_module_fragment */
+    {0x208007eu, 0x40000000u, 0x30e00100275c0u, 0x18000020u}, /* private_module_fragment */
+    {0x60813f8000000u, 0x1c000000000000u, 0x30003000000000u, 0x1c3d81c0u}, /* fold_expression */
+    {0x0u, 0x0u, 0xc0000000000000u, 0x18000000u}, /* requires_expression */
+    {0x0u, 0xe0000u, 0x0u, 0x18000000u}, /* requirement_parameter_list */
+    {0x0u, 0x0u, 0x2f00000000000000u, 0x18000000u}, /* requirement_body */
+    {0x0u, 0x0u, 0x2f00000000000000u, 0x18000000u}, /* requirement_seq */
+    {0xfffe081ff8000000u, 0x1c000000000003u, 0x30003000000000u, 0x1c3d81c0u}, /* simple_requirement */
+    {0x4000000u, 0x0u, 0x1000000000u, 0x18000000u}, /* type_requirement */
+    {0xfffe081ff8000000u, 0x1c000000000003u, 0x1030003000000000u, 0x1c3d81c0u}, /* compound_requirement */
+    {0x0u, 0x0u, 0x800000000u, 0x18000000u}, /* return_type_requirement */
+    {0x7ffe0813f8000000u, 0x1c000000000000u, 0x30003000000000u, 0x1c3d81c0u}, /* nested_requirement */
+    {0x0u, 0x0u, 0x8000000001a00000u, 0x18000001u}, /* gnu_attribute_specifier */
+    {0x0u, 0x0u, 0x8000000000000000u, 0x18000001u}, /* gnu_attribute_list */
+    {0xfffe081ff8000000u, 0x1c000006000001u, 0x30003000000000u, 0x1c3d81c0u}, /* gnu_attribute */
+    {0x0u, 0x0u, 0x0u, 0x18000000u}, /* gnu_asm_label */
+    {0x0u, 0x0u, 0x0u, 0x18000008u}, /* gnu_asm_statement */
+    {0xfffe081ff8000000u, 0x1c000000000003u, 0x30003000000000u, 0x1c3d81c0u}, /* gnu_asm_operand */
+    {0xffffffffffffffffu, 0xffffffffffffffffu, 0xffffffffffffffffu, 0x1fffffffu}, /* gnu_declarator */
+    {0xffffffffffffffffu, 0xffffffffffffffffu, 0xffffffffffffffffu, 0x1fffffffu}, /* gnu_extension_declaration */
+    {0xffffffffffffffffu, 0xffffffffffffffffu, 0xffffffffffffffffu, 0x1fffffffu}, /* gnu_extension_expression */
+    {0x0u, 0x2001000u, 0x0u, 0x18000000u}, /* gnu_compound_literal */
+    {0x0u, 0x0u, 0x0u, 0x18000000u}, /* gnu_label_address */
+    {0xfffe081ff8000000u, 0x1c000000000003u, 0x30003000000000u, 0x1c3d81c0u}, /* gnu_computed_goto */
+    {0xfffe081ff8000000u, 0x1c000022000001u, 0x30003000000000u, 0x1c3d8dc0u}, /* gnu_initializer_list */
+    {0x0u, 0x20000000u, 0x0u, 0x18000000u}, /* gnu_designation */
+    {0x0u, 0x800000000000000u, 0x0u, 0x18002000u}, /* microsoft_seh_try_statement */
+    {0xfffe081ff8000000u, 0x81c000000000003u, 0x30003000000000u, 0x1c3d81c0u}, /* microsoft_seh_handler */
+    {0x0u, 0x0u, 0x0u, 0x18000000u}, /* microsoft_seh_leave_statement */
+    {0xfffe081ff8000000u, 0x1c000000001003u, 0x30003000000000u, 0x1c3d81c0u}, /* gnu_offsetof_expression */
+    {0xfffe081ff8000000u, 0x1c000000001003u, 0x30003000000000u, 0x1c3d81c0u}, /* clang_type_trait_expression */
+    {0x0u, 0x1000u, 0x0u, 0x18000000u}, /* clang_type_transformation */
+    {0xfffe081ff8000000u, 0x1c000000001001u, 0x30003000000000u, 0x1c3d81c0u}, /* gnu_va_arg_expression */
+    {0xfffe081ff8000000u, 0x1c000000001001u, 0x30003000000000u, 0x1c3d81c0u}, /* clang_bit_cast_expression */
+    {0xfffe081ff8000000u, 0x1c000000001001u, 0x30003000000000u, 0x1c3d81c0u}, /* clang_convertvector_expression */
+    {0x0u, 0x0u, 0x0u, 0x18000000u}, /* clang_source_location_expression */
+    {0xfffe081ff8000000u, 0x1c000000001003u, 0x30003000000000u, 0x1c3d81c0u}, /* gnu_typeof_specifier */
+    {0x0u, 0x1000u, 0x0u, 0x18000000u}, /* clang_atomic_type_specifier */
+    {0xfffe0813f8000000u, 0x1c000000000000u, 0x30003000000000u, 0x1c3d81c0u}, /* clang_bit_int_type_specifier */
+    {0xfffe0813f8000000u, 0x1c000000000000u, 0x30003000000000u, 0x1c3d81c0u}, /* clang_pack_index_specifier */
+    {0xfffe0813f8000000u, 0x1c000000000000u, 0x30003000000000u, 0x1c3d81c0u}, /* clang_pack_index_expression */
+    {0xffffffffffffffffu, 0xffffffffffffffffu, 0xffffffffffffffffu, 0x1fffffffu}, /* unparsed */
+    {0xffffffffffffffffu, 0xffffffffffffffffu, 0xffffffffffffffffu, 0x1fffffffu}, /* erroneous */
 }};
 /* the list kinds: a child of the same kind is a list not flattened */
 static const uint64_t syntax_list_kinds[4] = {0x10000400002u, 0x1000004008040004u, 0x100000044000000u, 0x0u};

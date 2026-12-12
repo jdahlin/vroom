@@ -112,6 +112,11 @@ struct ImplementationDefinedBehavior {
     bool gnu_extensions = true;
     bool microsoft_extensions = false;
     bool microsoft_compatibility = false;
+    /* [ext:microsoft_seh] a target that has structured exception handling
+       (clang's: Windows) */
+    bool seh_try = false;
+    /* [ext:clang_blocks] -fblocks, on by default on Darwin as in clang */
+    bool blocks = false;
     /* not -fno-exceptions or -fno-cxx-exceptions */
     bool exceptions = true;
     /* -pedantic-errors: an extension clang only warns about otherwise is

@@ -148,6 +148,16 @@ AnalysisResult SemanticAnalysis::variable_partial_specialization(
             n, "temp.class.spec",
             "a partial specialization naming no variable template");
     const FunctionTemplate primary = function_templates[vt];
+    /* [temp.class.spec]/6: a member variable template's in another class,
+       where the primary may not be defined (clang: "variable template
+       partial specialization of 'N' not in class 'A' ...") */
+    if (!qualifier && entity_table[outer].kind == Entity::Kind::ClassType &&
+        is_class_entity(entity_table[primary.entity].enclosing) &&
+        entity_table[primary.entity].enclosing != outer)
+        return ill_formed(n,
+                          "a member variable template's partial "
+                          "specialization declared in another class",
+                          "temp.class.spec");
     if (parameters.empty() || function_templates[vt].name != named ||
         entity_table[primary.entity].enclosing != outer)
         return not_supported_because(n, "temp.class.spec",
@@ -482,6 +492,20 @@ bool SemanticAnalysis::member_class_specialization(SyntaxRef n,
         return true;
     }
     EntityIndex member = entity_table.find(ns.entity, tokens.identifier(id));
+    /* [temp.expl.spec]/7: a member class the enclosing specialization's
+       instantiation has defined already (a use needed it complete) is
+       specialized after that implicit instantiation */
+    if (member && entity_table[member].kind == Entity::Kind::ClassType &&
+        entity_table[member].defined && !entity_table[member].instantiation &&
+        entity_table[member].details().explicitly_instantiated !=
+            EntityDetails::InstantiationKind::Specialization) {
+        result = ill_formed(n,
+                            "a specialization shall be declared before the "
+                            "first use that would cause an implicit "
+                            "instantiation",
+                            "temp.expl.spec");
+        return true;
+    }
     if (!member || entity_table[member].kind != Entity::Kind::ClassType ||
         entity_table[member].defined || entity_table[member].instantiation)
         return false;
@@ -490,14 +514,11 @@ bool SemanticAnalysis::member_class_specialization(SyntaxRef n,
     entity_table.set(entity_table[member],
                      &EntityDetails::explicitly_instantiated,
                      EntityDetails::InstantiationKind::Specialization);
-    if (!defines) {
-        result = AnalysisResult::WellFormed;
-        return true;
-    }
     /* [temp.expl.spec]/17: the specialization is the member's definition
        for this specialization, not the template's, which the implicit
        instantiation had left to define where the class must be complete
-       (define_deferred_member_class) */
+       (define_deferred_member_class); one only declared leaves the member
+       incomplete until it is defined */
     for (size_t i = 0; i < deferred_member_classes.size(); i++) {
         if (deferred_member_classes[i].member != member)
             continue;
@@ -505,6 +526,10 @@ bool SemanticAnalysis::member_class_specialization(SyntaxRef n,
             deferred_member_classes[deferred_member_classes.size() - 1];
         deferred_member_classes.resize(deferred_member_classes.size() - 1);
         break;
+    }
+    if (!defines) {
+        result = AnalysisResult::WellFormed;
+        return true;
     }
     FlagSet exempt(explicit_declaration_names, true);
     result = simple_declaration(first_element(n.elements(3)));
@@ -658,11 +683,10 @@ AnalysisResult SemanticAnalysis::class_specialization_definition(
     EntityIndex outer = current_scope;
     /* [temp.class.spec]/5: a partial specialization of a member class
        template is declared in the member's class (member_template_declaration
-       leaves defining_class clear); [temp.expl.spec]'s are not analysed
-       there ([temp.expl.spec]/2) */
+       leaves defining_class clear); an explicit one too ([temp.expl.spec]/2,
+       CWG727: explicit_specialization leaves it clear) */
     bool member = entity_table[outer].kind == Entity::Kind::ClassType;
-    if ((!is_namespace(outer) && !(member && !parameters.empty())) ||
-        defining_class)
+    if ((!is_namespace(outer) && !member) || defining_class)
         return not_supported_because(
             n, rule, "a class specialization in this scope or inside a class");
     /* [temp.expl.spec]/17: a member class of a class template
@@ -702,6 +726,15 @@ AnalysisResult SemanticAnalysis::class_specialization_definition(
         nested_part = first_element(written.elements());
         written = last_element(written.elements());
     }
+    /* [temp.expl.spec]/2, [temp.class.spec]/6: in a class, by its
+       member template's own name, not a qualified one (clang: "non-friend
+       class member cannot have a qualified name"; a member's out of
+       its class is in the class's scope, member_partial_class) */
+    if (nested_part && member && !member_partial_class)
+        return ill_formed(nested_part,
+                          "a specialization declared in a class by a "
+                          "qualified name",
+                          rule);
     if (nested_part) {
         NominatedScope ns;
         if (member_partial_class)
@@ -714,9 +747,13 @@ AnalysisResult SemanticAnalysis::class_specialization_definition(
         if (!is_class_entity(ns.entity) && !is_namespace(ns.entity))
             return not_supported_because(
                 n, rule, "a specialization qualified by no class or namespace");
-        /* [temp.expl.spec]/2: in a namespace enclosing the primary's */
-        if (is_namespace(ns.entity) &&
-            !namespace_encloses(current_scope, ns.entity) &&
+        /* [temp.expl.spec]/2: in a namespace enclosing the primary's
+           (a member's: its class's, [temp.class.spec]/6) */
+        EntityIndex home = ns.entity;
+        if (is_class_entity(home) && is_namespace(current_scope))
+            home = enclosing_namespace(home);
+        if (is_namespace(home) && is_namespace(current_scope) &&
+            !namespace_encloses(current_scope, home) &&
             !tokens.files.behavior.microsoft_extensions)
             return ill_formed(n,
                               "a specialization shall be declared in a "
@@ -747,6 +784,35 @@ AnalysisResult SemanticAnalysis::class_specialization_definition(
     TemplateRef ct = class_template_of(named);
     /* [temp.class.spec]/6, [temp.expl.spec]/3: declared where the
        primary template is, by its name (not an injected-class-name) */
+    /* [temp.class.spec]/1: what is specialized is a class template; a
+       template template-parameter of the head (not in scope for the
+       lookup above) is none */
+    bool parameter_named = false;
+    SyntaxElement specialized = written.simple_template_id().template_name();
+    for (SyntaxRef parameter : parameters) {
+        TemplateParameterParts form;
+        if (!ct && !qualified_head && specialized &&
+            template_parameter_form(parameter, form) &&
+            form.template_template && form.id &&
+            tokens.identifier(form.id) ==
+                tokens.identifier(specialized.token()))
+            parameter_named = true;
+    }
+    /* ... nor an enclosing template's template template-parameter */
+    if (!ct && !qualified_head && named &&
+        is_template_template_parameter(named))
+        parameter_named = true;
+    /* [temp.alias]/1, [temp.expl.spec]/1: an alias template has no
+       specializations of its own (also the one an instantiation bound to
+       such a parameter) */
+    if (!ct && !qualified_head && named && alias_template_of(named))
+        return ill_formed(n, "an alias template cannot be specialized",
+                          "temp.alias");
+    if (!ct && parameter_named)
+        return ill_formed(n,
+                          "a template template-parameter is not a class "
+                          "template and cannot be specialized",
+                          "temp.class.spec");
     if (!ct) {
         AnalysisResult refused = not_supported(n, rule);
         SyntaxElement template_name =
@@ -776,10 +842,22 @@ AnalysisResult SemanticAnalysis::class_specialization_definition(
     if (!declared_in_scope_of(function_templates[ct].entity, outer) &&
         !(is_namespace(outer) &&
           namespace_encloses(
-              outer, entity_table[function_templates[ct].entity].enclosing)))
+              outer, entity_table[function_templates[ct].entity].enclosing))) {
+        /* [temp.class.spec]/6, [temp.expl.spec]/2: a member class
+           template's specialization in another class, where the primary
+           may not be defined (clang: "... not in class 'A' or an
+           enclosing namespace") */
+        if (entity_table[outer].kind == Entity::Kind::ClassType &&
+            is_class_entity(
+                entity_table[function_templates[ct].entity].enclosing))
+            return ill_formed(n,
+                              "a member class template's specialization "
+                              "declared in another class",
+                              rule);
         return not_supported_because(
             n, rule,
             "a specialization of a class template declared in another scope");
+    }
     const FunctionTemplate primary = function_templates[ct];
     uint32_t index = 0, first = 0;
     EntityIndex scope = 0;
@@ -880,6 +958,55 @@ AnalysisResult SemanticAnalysis::class_specialization_definition(
         return ill_formed(n,
                           "a class template partial specialization does not "
                           "specialize any template argument",
+                          "temp.class.spec");
+    /* C++98 [temp.class.spec]/9: "The argument list of the
+       specialization shall not be identical to the implicit argument list
+       of the primary template" (unconstrained) */
+    /* (each parameter the primary's own: as many, of the same kinds, a
+       non-type one of the same type, a template template one with the
+       same template-head) */
+    bool same_parameters = false;
+    {
+        OwnedArray<SyntaxRef> spec_params, prim_params;
+        SyntaxElement spec_head = first_element(n.elements());
+        SyntaxElement prim_head = first_element(primary.declaration.elements());
+        if (identity && n.size() && spec_head.is(SyntaxKind::TemplateHead) &&
+            primary.declaration.size() &&
+            prim_head.is(SyntaxKind::TemplateHead) &&
+            template_head_list(spec_head, spec_params) &&
+            template_head_list(prim_head, prim_params) &&
+            spec_params.size() == prim_params.size() &&
+            spec_params.size() == parameters.size())
+            same_parameters = true;
+        for (size_t i = 0; same_parameters && i < spec_params.size(); i++) {
+            TemplateParameterParts sp, pp;
+            if (!template_parameter_form(spec_params[i], sp) ||
+                !template_parameter_form(prim_params[i], pp) ||
+                sp.type != pp.type ||
+                sp.template_template != pp.template_template ||
+                sp.pack != pp.pack || sp.constraint || pp.constraint) {
+                same_parameters = false;
+                break;
+            }
+            if (sp.template_template &&
+                (!sp.head || !pp.head || !same_tokens(sp.head, pp.head)))
+                same_parameters = false;
+            const Entity &mine =
+                entity_table[template_parameter_entities[first + i]];
+            const Entity &theirs = entity_table
+                [template_parameter_entities[primary.first_parameter + i]];
+            if (!sp.type && !sp.template_template &&
+                (!(mine.type == theirs.type) ||
+                 depends_on_template_parameter(mine.type)))
+                same_parameters = false;
+        }
+    }
+    if (identity && same_parameters && !parameters.empty() && dependent &&
+        !template_head_constrained(n))
+        return ill_formed(n,
+                          "the argument list of a partial specialization "
+                          "shall not be identical to the implicit argument "
+                          "list of the primary template",
                           "temp.class.spec");
     if (parameters.empty() == dependent || identity)
         return not_supported_because(
@@ -1209,8 +1336,11 @@ bool SemanticAnalysis::deduce_argument(const TemplateArgument &x,
         return true;
     /* [temp.deduct.type]/13 (the type of a non-type parameter declared
        with a dependent type, R (*F)(A...)): the parameters of that type
-       are deduced from the type of the argument */
-    if (x.type.unqualified() && depends_on_template_parameter(x.type) &&
+       are deduced from the type of the argument; one with a placeholder
+       (auto (*F)(int)) is compared with it so too */
+    if (x.type.unqualified() &&
+        (depends_on_template_parameter(x.type) ||
+         (matching_partial && contains_placeholder(x.type))) &&
         y.type.unqualified() && !deduce_type(x.type, y.type, d, set, true))
         return false;
     if (!placeholder_type_deduces(x.type, y.type))
@@ -1249,22 +1379,27 @@ bool SemanticAnalysis::deduce_argument(const TemplateArgument &x,
 /* [temp.deduct.type]/13, [temp.class.order]/1: the placeholder types of
    two non-type parameters (auto* p, auto v) deduce from one another by their
    pointers: the type of x from the type of y when y has at least as many
-   (auto from auto*, not auto* from auto) */
+   (auto from auto*, not auto* from auto), and a placeholder from a type
+   that holds one, not the other way (auto * from auto (*)(T), not
+   auto (*)(T) from auto *) */
 bool SemanticAnalysis::placeholder_type_deduces(QualifiedType x,
                                                 QualifiedType y) const
 {
     if (!x.unqualified() || !y.unqualified() || !contains_placeholder(x) ||
         !contains_placeholder(y))
         return true;
-    auto depth = [&](QualifiedType t) {
-        uint32_t levels = 0;
-        while (type_table[t.unqualified()].kind == Type::Kind::Pointer) {
-            t = type_table[t.unqualified()].operand;
-            levels++;
-        }
-        return levels;
-    };
-    return depth(y) >= depth(x);
+    /* x's pointers are y's ... */
+    while (type_table[x.unqualified()].kind == Type::Kind::Pointer) {
+        if (type_table[y.unqualified()].kind != Type::Kind::Pointer)
+            return false;
+        x = type_table[x.unqualified()].operand;
+        y = type_table[y.unqualified()].operand;
+    }
+    /* ... and below them x is the placeholder, which deduces from
+       anything; or a type that holds one (auto (*)(T, U)'s function),
+       which y's bare placeholder (auto *'s) is not */
+    return type_table[x.unqualified()].kind == Type::Kind::Placeholder ||
+           type_table[y.unqualified()].kind != Type::Kind::Placeholder;
 }
 
 /* an element of a pack of arguments that is itself a pack expansion */
@@ -1508,6 +1643,32 @@ AnalysisResult SemanticAnalysis::matching_specialization(
         if (best)
             chosen = i;
     }
+    /* (known for specializations without constraints whose arguments
+       are all non-type ones, CWG1315's B<I, I * 2, K> and B<I, I + 1, K>;
+       ambiguity of others is not told from an order not analysed) */
+    bool values_only = chosen == found.size();
+    for (size_t i = 0; values_only && i < found.size(); i++) {
+        const FunctionTemplate &f =
+            function_templates[TemplateRef::from_number(found[i])];
+        if (head_constraint(f.declaration))
+            values_only = false;
+        for (uint32_t k = 0; values_only && k < f.pattern_count; k++) {
+            /* (or a type that is a template parameter alone, or names
+               none: X<T, int> and X<int, T>) */
+            const TemplateArgument &a = template_arguments[f.first_pattern + k];
+            bool simple_type = a.kind == TemplateArgument::KindT::Type &&
+                               (type_table[a.type.unqualified()].kind ==
+                                    Type::Kind::TemplateParameter ||
+                                !depends_on_template_parameter(a.type));
+            if (a.kind != TemplateArgument::KindT::Value && !simple_type)
+                values_only = false;
+        }
+    }
+    if (values_only)
+        return ill_formed(at,
+                          "ambiguous partial specializations: none is more "
+                          "specialized than the other matching ones",
+                          "temp.class.spec.match");
     if (chosen == found.size())
         return not_supported_because(
             at, "temp.class.order",

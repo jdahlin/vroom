@@ -131,12 +131,25 @@ int SemanticAnalysis::compare_standard_conversions(
        considered to be a subsequence of any non-identity conversion
        sequence)".  [impl.clang] only of two that convert to the same type
        (a reference binding's: the type it refers to), as since CWG2352 one
-       may bind directly to a more qualified type; others are told apart
-       by /3.2.5 below */
+       may bind directly to a more qualified pointer type; others are told
+       apart by /3.2.5 below.  An identity that is no such pointer
+       (const int (&)[2] against const int * for an int[2]) is a
+       subsequence whatever the other converts to */
     QualifiedType ta = QualifiedType::make(a.target.unqualified(), cv_none);
     QualifiedType tb = QualifiedType::make(b.target.unqualified(), cv_none);
-    if (a.identity != b.identity && ta == tb)
+    QualifiedType kept = tb;
+    if (a.identity)
+        kept = ta;
+    bool qualified_pointer = is_pointer(kept) || is_member_pointer(kept);
+    if (a.identity != b.identity && (ta == tb || !qualified_pointer))
         return prefer(a.identity, b.identity);
+    /* (two pointer conversions to the same cv void*, one with a
+       qualification adjustment after it and one without: the other's is
+       a proper subsequence of it, overload-call.cpp's const X0* against
+       X0* to const void*) */
+    if (a.to_void_pointer && b.to_void_pointer && ta == tb &&
+        a.qualification_after != b.qualification_after)
+        return prefer(!a.qualification_after, !b.qualification_after);
     /* [conv.fctptr]/1: using a noexcept pointer unchanged is also a
        proper subsequence of converting it to a potentially-throwing one. */
     if (a.identity && !b.identity && function_pointer_convertible(ta, tb))
@@ -180,6 +193,10 @@ int SemanticAnalysis::compare_standard_conversions(
                        qualification_convertible(tb, ta));
         if (c)
             return c;
+        /* [ext:microsoft_unaligned] (types apart only by __unaligned
+           convert both ways: [impl.clang] the identity is better) */
+        if (a.identity != b.identity)
+            return prefer(a.identity, b.identity);
     }
     /* /3.2.6: "S1 and S2 include reference bindings, and the types to
        which the references refer are the same type except for top-level
@@ -209,6 +226,12 @@ int SemanticAnalysis::compare_standard_conversions(
        member to bool is better than one that does." */
     if (a.pointer_to_bool != b.pointer_to_bool)
         return prefer(!a.pointer_to_bool, !b.pointer_to_bool);
+    /* [ext:gnu_vector_size] [impl.clang] of two vector conversions, a
+       compatible one is better than a lax one */
+    if (a.vector != Sequence::VectorConversion::None &&
+        b.vector != Sequence::VectorConversion::None && a.vector != b.vector)
+        return prefer(a.vector == Sequence::VectorConversion::Compatible,
+                      b.vector == Sequence::VectorConversion::Compatible);
     /* /4.2: "A conversion that promotes an enumeration whose underlying
        type is fixed to its underlying type is better than one that
        promotes to the promoted underlying type, if the two are

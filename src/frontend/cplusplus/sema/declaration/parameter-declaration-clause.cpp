@@ -384,6 +384,11 @@ AnalysisResult SemanticAnalysis::function(SyntaxRef parameters,
                                                  tokens[q.token()]) ==
                                                  ExtensionKeyword::Restrict)
                         added |= cv_restrict;
+                    /* [ext:microsoft_unaligned] */
+                    else if (q.is_token() && syntax_parser.extension_keyword_of(
+                                                 tokens[q.token()]) ==
+                                                 ExtensionKeyword::Unaligned)
+                        added |= cv_unaligned;
                     else
                         all = false;
                 }
@@ -412,6 +417,30 @@ AnalysisResult SemanticAnalysis::function(SyntaxRef parameters,
                     ExtensionKeyword::Restrict &&
                 !qualified->has(cv_restrict)) {
                 *qualified |= cv_restrict;
+                continue;
+            }
+            if (c.is_token() &&
+                syntax_parser.extension_keyword_of(tokens[c.token()]) ==
+                    ExtensionKeyword::Unaligned &&
+                !qualified->has(cv_unaligned)) {
+                *qualified |= cv_unaligned;
+                continue;
+            }
+            /* [ext:clang_atomic] _Atomic is no cv-qualifier of a
+               function's cv-qualifier-seq ([dcl.fct]/1): clang ends the
+               declarator before it ("expected ';'"), the function
+               declared without it (in a class template, reported at its
+               definition: atomic_function_qualifiers) */
+            if (c.is_token() &&
+                syntax_parser.extension_keyword_of(tokens[c.token()]) ==
+                    ExtensionKeyword::Atomic) {
+                if (!reported_at_definition(c.token())) {
+                    reported_definition_errors.append(c.token());
+                    VTRY(r, recovered_error_at(
+                                c.token(),
+                                "_Atomic is no cv-qualifier of a function type",
+                                "dcl.fct"));
+                }
                 continue;
             }
             /* [dcl.fct]/1 ref-qualifier: a member function's own is kept
@@ -695,7 +724,8 @@ AnalysisResult SemanticAnalysis::function(SyntaxRef parameters,
                parameter of non-dependent type void is equivalent to an
                empty parameter list.  Except for this special case, a
                parameter shall not have type cv void." */
-            if (declarations2.size() == 1 && unnamed && !t.cv() && !variadic)
+            if (declarations2.size() == 1 && unnamed && !t.cv() && !variadic &&
+                !substituted_void(declarations2[k]))
                 break;
             return ill_formed(declarations2[k],
                               "except for a parameter list consisting of a "
@@ -710,7 +740,8 @@ AnalysisResult SemanticAnalysis::function(SyntaxRef parameters,
            deleted when forming the function type." */
         /* [class.abstract]/3 (Note), [dcl.fct.def.general]/2: a
            parameter of abstract class type is checked where the function
-           is defined or called: not analysed */
+           is defined or called ([expr.call]/7, call_with); a declaration
+           alone has it (P0929R2, which clang applies to every edition) */
         if (abstract_class(t)) {
             /* [impl.clang] C++17's [temp.deduct]/8.12, which clang keeps
                after P0929R2: a substitution that makes a parameter of
@@ -726,8 +757,6 @@ AnalysisResult SemanticAnalysis::function(SyntaxRef parameters,
                                   "the type of a parameter of a function "
                                   "definition shall not be an abstract class",
                                   "dcl.fct.def.general");
-            return not_supported_because(declarations2[k], "class.abstract",
-                                         "a parameter of abstract class type");
         }
         if (record.kind == Type::Kind::Array)
             t = QualifiedType::make(type_table.pointer_to(record.operand),
@@ -816,6 +845,23 @@ AnalysisResult SemanticAnalysis::function(SyntaxRef parameters,
             undo_substitution(listed_mark);
             unsupported.resize(unsupported_before);
             value.allows = ExceptionSpecification::Allowance::Unknown;
+            /* [impl.clang] before C++11 a member class declared later is
+               "not yet instantiated" here, an error of the class's
+               instantiation; once the translation unit has had an error,
+               clang says nothing more (FindInstantiatedDecl) and keeps the
+               function with a specification that allows every exception:
+               a pointer with a dynamic specification is "not superset of
+               source" whatever it lists (cwg1330's bpf1, bpf2, bpf4) */
+            if (!tokens.files.behavior.has(LanguageFeature::RvalueReferences)) {
+                if (!diagnostics.error_count && !substituting)
+                    return ill_formed(dynamic_exceptions,
+                                      "a member class named before its "
+                                      "declaration in a class template's "
+                                      "exception specification is not yet "
+                                      "instantiated",
+                                      "temp.inst");
+                value.allows = ExceptionSpecification::Allowance::All;
+            }
         } else if (listed == AnalysisResult::Unsupported && may_qualify &&
                    defining_class &&
                    !entity_table[defining_class].instantiation) {
@@ -901,13 +947,16 @@ AnalysisResult SemanticAnalysis::function(SyntaxRef parameters,
                               "deduction failure",
                               "temp.deduct");
         /* a return type of abstract class type: as a parameter's */
+        /* ([impl.clang] a member function so declared is kept: the class
+           may lack it here) */
+        if (defines_function(parameters) && defining_class)
+            classes_kept_ill_formed.append(defining_class);
         if (defines_function(parameters))
             return ill_formed(parameters,
                               "the return type of a function definition "
                               "shall not be an abstract class",
                               "dcl.fct.def.general");
-        return not_supported_because(parameters, "class.abstract",
-                                     "a return type that is an abstract class");
+        /* (a declaration alone has it, P0929R2) */
     }
     /* [except.spec]/2: part of the type since C++17 (P0012R1); before it
        a function's own, which nothing analysed asks about */
@@ -937,46 +986,89 @@ AnalysisResult
 SemanticAnalysis::dynamic_exception_types(SyntaxRef n, bool member,
                                           OwnedArray<uint32_t> &types)
 {
+    /* [temp.variadic]/5: type-id ... is one type-id for each element of
+       the packs it names; in the template's own declaration they are not
+       known (the types are dependent) */
+    SyntaxElement pending;
     for (auto c : n.elements()) {
+        if (pending && c.is(PreprocessingOpOrPunc::Ellipsis)) {
+            uint32_t count = 0;
+            bool own = false;
+            bool known = expansion_count(pending.first_token(),
+                                         pending.end_token(), count, own);
+            /* (a pattern with an expansion within it, or packs of
+               different lengths) */
+            if (!known && !own)
+                return not_supported_because(
+                    pending, "temp.variadic",
+                    "a dynamic exception specification's pack expansion "
+                    "whose packs are not known");
+            for (uint32_t k = 0; known && k < count; k++) {
+                ExpansionScope element(*this, true, k, true);
+                placeholder_forbidden = "in an exception specification";
+                VTRY_VALUE(type, type_id(pending));
+                VTRY(r, dynamic_exception_type(pending, member, type, types));
+            }
+            pending = SyntaxElement();
+            continue;
+        }
+        if (pending) {
+            placeholder_forbidden = "in an exception specification";
+            VTRY_VALUE(type, type_id(pending));
+            VTRY(r, dynamic_exception_type(pending, member, type, types));
+            pending = SyntaxElement();
+        }
         if (c.is(SyntaxKind::TypeIdList)) {
             VTRY(r, dynamic_exception_types(c, member, types));
             continue;
         }
-        if (!c.is(SyntaxKind::TypeId))
-            continue;
+        if (c.is(SyntaxKind::TypeId))
+            pending = c;
+    }
+    if (pending) {
         placeholder_forbidden = "in an exception specification";
-        VTRY_VALUE(type, type_id(c));
-        types.append(type.unqualified().index());
-        QualifiedType base = type;
-        const struct Type *t = &type_table[base.unqualified()];
-        bool through = false;
-        if (t->kind == Type::Kind::Pointer ||
-            t->kind == Type::Kind::LvalueReference) {
-            through = true;
-            base = t->operand;
-            t = &type_table[base.unqualified()];
-        }
-        if (t->kind == Type::Kind::Fundamental &&
-            (t->fundamental != FundamentalType::Void || through))
-            continue;
-        /* (a reference to a pointer, or a pointer to one: a complete
-           type whatever it points to) */
-        if (through && t->kind == Type::Kind::Pointer)
-            continue;
-        if (t->kind == Type::Kind::Enumeration ||
-            t->kind == Type::Kind::PointerToMember ||
-            t->kind == Type::Kind::TemplateParameter ||
-            t->kind == Type::Kind::Dependent)
-            continue;
-        if (t->kind == Type::Kind::ClassType &&
-            entity_table[t->entity].kind == Entity::Kind::ClassType &&
-            (member || size_of_type(base)))
-            continue;
-        return not_supported_because(
-            c, "except.spec",
-            "a dynamic exception specification type of this kind");
+        VTRY_VALUE(type, type_id(pending));
+        VTRY(r, dynamic_exception_type(pending, member, type, types));
     }
     return AnalysisResult::WellFormed;
+}
+
+/* [except.spec]/2 (C++14): one type of a dynamic-exception-specification,
+   appended to types */
+AnalysisResult
+SemanticAnalysis::dynamic_exception_type(SyntaxElement c, bool member,
+                                         QualifiedType type,
+                                         OwnedArray<uint32_t> &types)
+{
+    types.append(type.unqualified().index());
+    QualifiedType base = type;
+    const struct Type *t = &type_table[base.unqualified()];
+    bool through = false;
+    if (t->kind == Type::Kind::Pointer ||
+        t->kind == Type::Kind::LvalueReference) {
+        through = true;
+        base = t->operand;
+        t = &type_table[base.unqualified()];
+    }
+    if (t->kind == Type::Kind::Fundamental &&
+        (t->fundamental != FundamentalType::Void || through))
+        return AnalysisResult::WellFormed;
+    /* (a reference to a pointer, or a pointer to one: a complete type
+       whatever it points to) */
+    if (through && t->kind == Type::Kind::Pointer)
+        return AnalysisResult::WellFormed;
+    if (t->kind == Type::Kind::Enumeration ||
+        t->kind == Type::Kind::PointerToMember ||
+        t->kind == Type::Kind::TemplateParameter ||
+        t->kind == Type::Kind::Dependent)
+        return AnalysisResult::WellFormed;
+    if (t->kind == Type::Kind::ClassType &&
+        entity_table[t->entity].kind == Entity::Kind::ClassType &&
+        (member || size_of_type(base)))
+        return AnalysisResult::WellFormed;
+    return not_supported_because(
+        c, "except.spec",
+        "a dynamic exception specification type of this kind");
 }
 
 /* [dcl.fct]/22: "An abbreviated function template is equivalent to a
@@ -1154,6 +1246,40 @@ bool SemanticAnalysis::invented_parameter_type(SyntaxRef seq,
         return false;
     type = entity_table[e].type;
     return true;
+}
+
+/*
+ * [dcl.fct]/4, [temp.deduct]/11: in an instantiation or a substitution,
+ * whether the parameter declaration n's type void came from a template
+ * argument (its type was dependent in the template: a name bound to an
+ * argument, a typename-specifier, a member typedef of a class
+ * specialization), so that it is a parameter of type void and not the
+ * empty parameter list.
+ */
+bool SemanticAnalysis::substituted_void(SyntaxRef n)
+{
+    if (!instantiation_depth && !substituting)
+        return false;
+    for (TokenIndex t = n.first_token(); t < n.end_token(); t++) {
+        if (tokens[t].kind == TokenKind::Keyword &&
+            syntax_parser.keyword_of(tokens[t]) == StandardKeyword::Typename)
+            return true;
+        if (tokens[t].kind != TokenKind::Identifier)
+            continue;
+        LookupResult found =
+            lookup_unqualified(tokens.identifier(t), LookupFilter::Any);
+        EntityIndex e = found.entity;
+        if (!e)
+            continue;
+        if (entity_table[e].argument_bound)
+            return true;
+        EntityIndex in = entity_table[e].enclosing;
+        if (entity_table[e].kind == Entity::Kind::TypedefName && in &&
+            entity_table[in].kind == Entity::Kind::ClassType &&
+            entity_table[in].instantiation)
+            return true;
+    }
+    return false;
 }
 
 } // namespace cplusplus

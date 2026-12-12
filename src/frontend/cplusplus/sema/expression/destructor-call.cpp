@@ -61,6 +61,19 @@ SemanticAnalysis::destructor_type_name(SyntaxRef n, SyntaxElement name,
     size_t uses_before = name_uses.size();
     SyntaxElement written = first_element(name.elements(1));
     if (written.is(SyntaxKind::SimpleTemplateId)) {
+        /* [basic.lookup.classref]/3: the context's lookup finds a class
+           that is no template (struct X {}; x->~X<char>() in a block): it
+           names no type of a template-id, the class's lookup is the other */
+        SyntaxElement template_name = first_element(written.elements());
+        if (!in_scope && template_name.is_identifier()) {
+            LookupResult x = lookup_unqualified(
+                tokens.identifier(template_name.token()), LookupFilter::Types);
+            if (x.entity && !x.ambiguous && !x.unknown &&
+                entity_table[x.entity].kind == Entity::Kind::ClassType &&
+                !class_template_of(x.entity) &&
+                !entity_table[x.entity].instantiation)
+                return AnalysisResult::WellFormed;
+        }
         Qualifiers cv = cv_none;
         in_destructor_name = true;
         AnalysisResult r = template_type(written, scope, in_scope, type, cv);

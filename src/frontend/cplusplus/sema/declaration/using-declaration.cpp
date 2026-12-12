@@ -348,6 +348,7 @@ AnalysisResult SemanticAnalysis::using_conversion(UsingDeclarator n,
            inaccessible */
         using_accesses.append(
             {.member = f, .c = c, .access = declaration_access});
+        using_conversions.append({.member = f, .c = c});
         named = true;
     }
     if (!named)
@@ -467,6 +468,12 @@ AnalysisResult SemanticAnalysis::using_typename(UsingDeclarator n,
         if (definite && if_exists && !found.entity && !found.unknown_entity &&
             !found.unknown && !found.ambiguous)
             return AnalysisResult::WellFormed;
+        if (definite && instantiation_depth && !found.entity &&
+            !found.unknown_entity && !found.unknown && !found.ambiguous)
+            return not_supported_because(
+                n, "namespace.udecl",
+                "an instantiated using typename naming nothing, whose "
+                "attributes (using_if_exists) are not seen");
         class_member = q.entity && !is_namespace(q.entity) &&
                        entity_table[q.entity].kind == Entity::Kind::ClassType;
         if (found.entity && q.entity && is_namespace(q.entity) &&
@@ -587,6 +594,32 @@ AnalysisResult SemanticAnalysis::using_declarator(UsingDeclarator n,
             return inheriting_using(n, t, q.entity);
     }
     LookupResult found = lookup_qualified(q.entity, name, LookupFilter::Any);
+    /* [temp.res]/5 (with [namespace.udecl]/20's typename): a qualifier
+       that was dependent in the template (it names a template argument)
+       whose using-declarator turns out to name a type without typename
+       ([impl.clang] "dependent using declaration resolved to type without
+       'typename'") */
+    if (instantiation_depth && found.entity && !found.ambiguous &&
+        (entity_table[found.entity].kind == Entity::Kind::TypedefName ||
+         entity_table[found.entity].kind == Entity::Kind::ClassType ||
+         entity_table[found.entity].kind == Entity::Kind::Enumeration)) {
+        SyntaxRef qualifier = n.nested_name_specifier();
+        bool bound = false;
+        for (TokenIndex u = qualifier.first_token(); u < qualifier.end_token();
+             u++) {
+            if (tokens[u].kind != TokenKind::Identifier)
+                continue;
+            EntityIndex e =
+                lookup_unqualified(tokens.identifier(u), LookupFilter::Any)
+                    .entity;
+            bound = bound || (e && entity_table[e].argument_bound);
+        }
+        if (bound)
+            return ill_formed(n,
+                              "a using-declarator whose dependent qualifier "
+                              "names a type needs typename",
+                              "temp.res");
+    }
     /* [namespace.udecl]/4: "If a constructor or assignment operator brought
        from a base class into a derived class has the signature of a
        copy/move constructor or assignment operator for the derived class
@@ -793,6 +826,36 @@ AnalysisResult SemanticAnalysis::using_declarator(UsingDeclarator n,
         used(t, held);
         return AnalysisResult::WellFormed;
     }
+    if (found.unknown && is_namespace(q.entity) &&
+        entity_table[current_scope].kind != Entity::Kind::ClassType &&
+        !strcmp(found.unknown_because, "namespace.udir")) {
+        /* [namespace.udecl]/1, [namespace.udir]/6: the functions of
+           several namespaces the using-directives of the one named
+           nominate are each introduced, joined as one overload set */
+        OwnedArray<EntityIndex> declared;
+        LookupResult again = with_value(collected_names, declared, [&] {
+            return lookup_qualified(q.entity, name, LookupFilter::Any);
+        });
+        if (functions_of_several_namespaces(again, declared)) {
+            for (EntityIndex d : declared) {
+                entity_table[d].named_by_using = true;
+                EntityIndex prior = entity_table.find(current_scope, name);
+                if (!prior) {
+                    entity_table.bind(current_scope, name, d, true);
+                    continue;
+                }
+                if (entity_table[prior].kind != Entity::Kind::Function)
+                    return not_supported_because(
+                        n, "namespace.udecl",
+                        "a using-declaration of functions of several "
+                        "namespaces over another kind of name");
+                VTRY(joined,
+                     using_join_chains(n, t, current_scope, name, prior, d));
+            }
+            used(t, declared[0]);
+            return AnalysisResult::WellFormed;
+        }
+    }
     if (found.unknown)
         return not_supported_because(
             n, "over", "a using-declaration of a name with unknown lookup");
@@ -930,6 +993,18 @@ AnalysisResult SemanticAnalysis::using_declarator(UsingDeclarator n,
                     "not be repeated in the class: a double member "
                     "declaration",
                     "namespace.udecl");
+            /* [basic.scope.declarative]/4, [namespace.udecl]/1: the base's
+               variable and a variable of the class of the name (its own, or
+               another base's a using-declaration introduced) are
+               declarations of the name in one scope that correspond and
+               do not declare the same entity (cwg400) */
+            if (kind == Entity::Kind::Variable && own != e &&
+                entity_table[own].kind == Entity::Kind::Variable)
+                return ill_formed_at_token(
+                    t,
+                    "the variable a using-declaration introduces conflicts "
+                    "with a declaration of the name in the class",
+                    "namespace.udecl");
             if (kind == Entity::Kind::Function &&
                 entity_table[e].special == Entity::SpecialMember::None &&
                 entity_table[own].kind == Entity::Kind::None &&
@@ -1045,8 +1120,10 @@ AnalysisResult SemanticAnalysis::using_declarator(UsingDeclarator n,
                                    "namespace.udecl");
     EntityIndex scope = current_scope;
     EntityIndex prior = entity_table.find(scope, name);
-    if (kind == Entity::Kind::Function)
+    if (kind == Entity::Kind::Function) {
         entity_table[e].named_by_using = true;
+        record_using_defaults(e, q.entity, name);
+    }
     if (!prior) {
         entity_table.bind(scope, name, e, true);
         used(t, e);
@@ -1081,8 +1158,10 @@ AnalysisResult SemanticAnalysis::using_declarator(UsingDeclarator n,
         /* [namespace.udecl]/9: "A using-declaration is a declaration and can
            therefore be used repeatedly where (and only where) multiple
            declarations are allowed." */
-        /* (in a block too: clang, as CWG issue 36 was resolved) */
-        if (is_namespace(scope) || entity_table.bound_by_using(scope, name)) {
+        /* (in a block too: clang, as CWG issue 36 was resolved; also over
+           a block's own declaration of the same function or variable) */
+        if (is_namespace(scope) || entity_table.bound_by_using(scope, name) ||
+            entity_table[scope].kind != Entity::Kind::ClassType) {
             used(t, e);
             return AnalysisResult::WellFormed;
         }

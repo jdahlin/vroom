@@ -179,6 +179,41 @@ AnalysisResult SemanticAnalysis::vector_logical(SyntaxRef n, TokenIndex at,
     using OpT = PreprocessingOpOrPunc;
     VTRY(r, operand_value(n, left));
     VTRY_SET(r, operand_value(n, right));
+    /* ([impl.clang] a scalar operand in every lane, where it fits the
+       element type as for the arithmetic operators: vector_binary) */
+    bool left_vector = is_vector_kind(type_table[left.type.unqualified()].kind),
+         right_vector =
+             is_vector_kind(type_table[right.type.unqualified()].kind);
+    if (left_vector != right_vector) {
+        ExpressionMeaning *scalar = &left;
+        QualifiedType vector = right.type;
+        if (left_vector) {
+            scalar = &right;
+            vector = left.type;
+        }
+        vector = QualifiedType::make(vector.unqualified(), cv_none);
+        QualifiedType element = type_table[vector.unqualified()].operand;
+        bool fits = true;
+        /* (any integer that is no constant, for an extended vector of
+           integers, as vector_binary's; a bool, 0 or 1, fits every
+           integer element) */
+        bool truncated =
+            (type_table[vector.unqualified()].kind == Type::Kind::ExtVector &&
+             scalar->evaluation == Constness::NotConstant &&
+             is_integral(element) && is_integral(scalar->type)) ||
+            (is_integral(element) &&
+             fundamental_of(scalar->type) == FundamentalType::Bool);
+        if (is_arithmetic(scalar->type) &&
+            (truncated || vector_scalar_fits(*scalar, element, fits))) {
+            if (!fits)
+                return ill_formed(n,
+                                  "a scalar cannot be converted to a vector "
+                                  "element type, as the implicit conversion "
+                                  "would cause truncation",
+                                  "ext.gnu");
+            VTRY_SET(r, vector_splat(n, *scalar, vector));
+        }
+    }
     if (left.type.unqualified() != right.type.unqualified())
         return not_supported_because(
             n, "ext.gnu",
@@ -258,11 +293,26 @@ AnalysisResult SemanticAnalysis::vector_binary(SyntaxRef n, TokenIndex at,
         bool truncated = record.kind == Type::Kind::ExtVector &&
                          scalar->evaluation == Constness::NotConstant &&
                          is_integral(element) && is_integral(scalar->type);
-        if (!shift && !truncated && !vector_scalar_fits(*scalar, element, fits))
-            return not_supported_because(
+        if (!shift && !truncated &&
+            !vector_scalar_fits(*scalar, element, fits)) {
+            AnalysisResult refused = not_supported_because(
                 n, "ext.gnu",
                 "a vector operator with a scalar whose fit in the element type "
                 "is unknown");
+            /* [impl.clang] the scalar a variable whose initializer had an
+               error, its value unknown for that error's sake */
+            SyntaxElement written = last_element(n.elements());
+            if (right_vector)
+                written = first_element(n.elements());
+            if (n.size() == 3 && written.is_token() &&
+                tokens[written.token()].kind == TokenKind::Identifier) {
+                LookupResult x = lookup_unqualified(
+                    tokens.identifier(written.token()), LookupFilter::Any);
+                if (x.entity && entity_table[x.entity].initializer_in_error)
+                    unsupported[unsupported.size() - 1].follows_error = true;
+            }
+            return refused;
+        }
         if (!fits)
             return ill_formed(n,
                               "a scalar cannot be converted to a vector "

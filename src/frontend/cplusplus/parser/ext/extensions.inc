@@ -150,6 +150,9 @@ EXTENSION(ClangC11Keywords, "clang_c11_keywords", Clang,
           "clang Language Extensions, C11 keywords in C++: _Static_assert, _Alignas and "
           "_Alignof, other spellings of static_assert, alignas and alignof with the same "
           "meaning (clang: -Wc11-extensions)")
+EXTENSION(ClangDecltype, "clang_decltype", Clang,
+          "clang Language Extensions, __decltype: another spelling of decltype, in every "
+          "edition (C++98 too, with decltype's meaning)")
 EXTENSION(ClangC11ThreadLocal, "clang_c11_thread_local", Clang,
           "clang Language Extensions, C11 _Thread_local in C++: a storage-class-specifier with "
           "C11's rules (constant initialization, trivial destruction, static or namespace "
@@ -214,6 +217,12 @@ EXTENSION(ClangLambdaAttributes, "clang_lambda_attributes", Clang,
 EXTENSION(MicrosoftDeclspec, "microsoft_declspec", Microsoft,
           "MSVC: __declspec(attribute-list) among the declaration specifiers (clang's "
           "ParseMicrosoftDeclSpecs)")
+EXTENSION(MicrosoftUnaligned, "microsoft_unaligned", Microsoft,
+          "MSVC: __unaligned, a cv-qualifier (clang's Qualifiers::Unaligned)")
+EXTENSION(MicrosoftSeh, "microsoft_seh", Microsoft,
+          "MSVC: structured exception handling: __try with an __except or "
+          "__finally, __leave, and the builtins _exception_code and "
+          "_exception_info (and their __ spellings), usable in an __except only")
 EXTENSION(MicrosoftPragmaOperator, "microsoft_pragma_operator", Microsoft, "MSVC: __pragma(pp-tokens), the #pragma operator")
 EXTENSION(MicrosoftOperatorNameMacros, "microsoft_operator_name_macros", Microsoft,
           "MSVC: and, or, ... can be macro names")

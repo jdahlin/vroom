@@ -81,6 +81,30 @@ void SemanticAnalysis::befriend_template(EntityIndex c, EntityIndex t)
     friends.append(f);
 }
 
+AnalysisResult SemanticAnalysis::closure_member_friend(SyntaxRef n,
+                                                       EntityIndex c,
+                                                       EntityIndex closure)
+{
+    for (TokenIndex t = n.first_token(); t + 2 < n.end_token(); t = t + 1)
+        if (tokens[t].kind == TokenKind::Keyword &&
+            syntax_parser.keyword_of(tokens[t]) == StandardKeyword::Operator &&
+            is_operator(tokens[t + 1],
+                        PreprocessingOpOrPunc::LeftParenthesis) &&
+            is_operator(tokens[t + 2],
+                        PreprocessingOpOrPunc::RightParenthesis)) {
+            EntityIndex op = entity_table[closure].details().call_operator;
+            if (op) {
+                befriend(c, op);
+                befriend_template(c, op);
+            }
+            break;
+        }
+    return ill_formed(n,
+                      "a member of a closure type is no friend declaration's "
+                      "target",
+                      "expr.prim.lambda.closure");
+}
+
 /* whether the friend declaration f names e */
 bool SemanticAnalysis::friend_names(const FriendRecord &f, EntityIndex e) const
 {
@@ -238,6 +262,8 @@ AnalysisResult SemanticAnalysis::friend_type(EntityIndex c, SyntaxRef n,
                 syntax_parser.extension_keyword_of(tokens[t]) ==
                     ExtensionKeyword::Restrict ||
                 syntax_parser.extension_keyword_of(tokens[t]) ==
+                    ExtensionKeyword::Unaligned ||
+                syntax_parser.extension_keyword_of(tokens[t]) ==
                     ExtensionKeyword::Atomic)
                 return ill_formed_at_token(
                     t,
@@ -337,7 +363,11 @@ AnalysisResult SemanticAnalysis::friend_elaborated_class(EntityIndex c,
         return not_supported_because(
             n, "class.friend",
             "a friend elaborated type that does not use a class-key");
-    if (type.size() == 3) {
+    /* (N::template X<args>: the template keyword before the name) */
+    bool template_keyword =
+        type.size() == 4 &&
+        is_keyword(first_element(type.elements(2)), StandardKeyword::Template);
+    if (type.size() == 3 || template_keyword) {
         /* a qualified name: [basic.lookup.elab]/3, a class declared
            before */
         TypeIndex named = 0;
@@ -347,12 +377,11 @@ AnalysisResult SemanticAnalysis::friend_elaborated_class(EntityIndex c,
            crdtp::ProtocolTypeTraits<std::unique_ptr<Object>> in Object,
            whose partial specializations ask what Object derives from) */
         uint32_t outer_naming = naming_friend;
-        if (first_element(type.elements(2)).is(SyntaxKind::SimpleTemplateId) &&
-            first_element(first_element(type.elements(2)).elements())
-                .is_token())
-            naming_friend = tokens.identifier(
-                first_element(first_element(type.elements(2)).elements())
-                    .token());
+        SyntaxElement last = first_element(type.elements(type.size() - 1));
+        if (last.is(SyntaxKind::SimpleTemplateId) &&
+            first_element(last.elements()).is_token())
+            naming_friend =
+                tokens.identifier(first_element(last.elements()).token());
         AnalysisResult r = elaborated_type_specifier(type, named);
         naming_friend = outer_naming;
         declaring_specializations--;
@@ -375,6 +404,27 @@ AnalysisResult SemanticAnalysis::friend_elaborated_class(EntityIndex c,
         TypeIndex named = 0;
         Qualifiers cv = cv_none;
         declaring_specializations++;
+        /* [dcl.type.elab]/3: an elaborated-type-specifier's template-id
+           names a class template's specialization, never an alias
+           template's (also one an instantiation bound to a template
+           template-parameter) */
+        SyntaxElement template_name =
+            first_element(first_element(type.elements(1)).elements());
+        if (template_name.is_token() &&
+            tokens[template_name.token()].kind == TokenKind::Identifier) {
+            LookupResult x = lookup_unqualified(
+                tokens.identifier(template_name.token()), LookupFilter::Any);
+            EntityIndex named_template = x.entity;
+            if (!named_template)
+                named_template = x.unknown_entity;
+            if (alias_template_of(named_template)) {
+                declaring_specializations--;
+                return ill_formed(n,
+                                  "an elaborated-type-specifier shall not "
+                                  "name an alias template",
+                                  "dcl.type.elab");
+            }
+        }
         uint32_t outer_naming = naming_friend;
         if (first_element(first_element(type.elements(1)).elements())
                 .is_token())
@@ -518,7 +568,7 @@ AnalysisResult SemanticAnalysis::friend_elaborated_class(EntityIndex c,
                               "dcl.type.elab");
         /* a name brought by a using-declaration or directive, an entity
            that is no class */
-        if (!outside || local || tokens.files.behavior.microsoft_extensions)
+        if (!outside || local || tokens.files.behavior.microsoft_compatibility)
             return not_supported_because(
                 n, "class.friend",
                 "a friend class name bound to something other than a class it "
@@ -526,10 +576,10 @@ AnalysisResult SemanticAnalysis::friend_elaborated_class(EntityIndex c,
     }
     /* [ext.microsoft] an unqualified friend class's name is looked up
        outside the innermost enclosing namespace */
-    if (tokens.files.behavior.microsoft_extensions)
+    if (tokens.files.behavior.microsoft_compatibility)
         return not_supported_because(n, "class.friend",
                                      "a friend class with no prior declaration "
-                                     "in scope under Microsoft extensions");
+                                     "in scope under Microsoft compatibility");
     /* no prior declaration in the scope: the class of that name the scope
        declares later ([namespace.memdef]/3, /11: lookup does not find it
        until then) */
@@ -735,6 +785,17 @@ AnalysisResult SemanticAnalysis::friend_function(EntityIndex c, SyntaxRef n,
     if (r != AnalysisResult::WellFormed)
         return r;
     VTRY_SET(r, misplaced_function_qualifiers(n, type, false));
+    /* /3: a friend declaration that does not declare a function is of a
+       class (friend class X;, friend T;): one with a declarator of another
+       type, friend int X::m;, is ill-formed ([impl.clang] "friends can
+       only be classes or functions") */
+    if (!no_type &&
+        type_table[type.unqualified()].kind != Type::Kind::Function &&
+        !depends_on_template_parameter(type))
+        return ill_formed_at_token(n.first_token(),
+                                   "a friend declaration with a declarator "
+                                   "declares a function",
+                                   "class.friend");
     /* /6: "the function name is unqualified" */
     if (defines && (m.qualifier || m.qualified_namespace))
         return ill_formed_at_token(m.id,
@@ -785,7 +846,7 @@ AnalysisResult SemanticAnalysis::friend_function(EntityIndex c, SyntaxRef n,
        operator_function_declaration's), not an allocation function */
     if (!m.has_id || m.qualifier || m.qualified_namespace ||
         m.literal_operator || m.destructor || m.aligned || m.gnu_flags ||
-        function_qualified() || c_language ||
+        function_qualified() ||
         type_table[type.unqualified()].kind != Type::Kind::Function)
         return not_supported_because(
             n, "class.friend",
@@ -905,7 +966,7 @@ AnalysisResult SemanticAnalysis::friend_function(EntityIndex c, SyntaxRef n,
                                     type.unqualified()))
                     befriended = x.function;
         } else if (entity_table[prior].kind != Entity::Kind::Function) {
-            /* [basic.scope.scope]: a variable or typedef-name of the
+            /* [basic.scope.declarative]: a variable or typedef-name of the
                namespace and a function cannot share a name */
             if (entity_table[prior].enclosing == space &&
                 (entity_table[prior].kind == Entity::Kind::Variable ||
@@ -946,9 +1007,12 @@ AnalysisResult SemanticAnalysis::friend_function(EntityIndex c, SyntaxRef n,
         withdraw_friend_equality(c, befriended);
         /* /4: "Otherwise, the function retains its previous linkage";
            [over.load]/2, [dcl.link]: a return type or language linkage of
-           its own is not analysed */
+           its own is not analysed.  [dcl.link]/5: an extern "C" function
+           declared again without a linkage-specification keeps its
+           language linkage (a definition here is not analysed) */
         if (!(entity_table[befriended].type == type) ||
-            entity_table[befriended].c_language_linkage)
+            (entity_table[befriended].c_language_linkage && defines) ||
+            c_language)
             return not_supported_because(
                 n, "class.friend",
                 "a friend redeclaration with another type, or of an extern "
@@ -960,12 +1024,22 @@ AnalysisResult SemanticAnalysis::friend_function(EntityIndex c, SyntaxRef n,
                           !within_unnamed_namespace(space);
         /* (one defined here is defined whatever its type's linkage) */
         bool local_definition = no_linkage && defines;
-        if ((no_linkage && !local_definition) ||
-            tokens.files.behavior.microsoft_extensions)
+        /* ([ext.microsoft] clang's MS compatibility makes the same first
+           declaration of a name no enclosing scope declares) */
+        bool microsoft_unjudged = false;
+        if (tokens.files.behavior.microsoft_compatibility) {
+            for (EntityIndex outer = entity_table[space].enclosing; outer;
+                 outer = entity_table[outer].enclosing)
+                if (entity_table.find(outer, name))
+                    microsoft_unjudged = true;
+            if (entity_table.find(EntityIndex{}, name) && space)
+                microsoft_unjudged = true;
+        }
+        if ((no_linkage && !local_definition) || microsoft_unjudged)
             return not_supported_because(
                 n, "class.friend",
                 "a first declaration by friend with a type without linkage or "
-                "under Microsoft extensions");
+                "under Microsoft compatibility");
         /* /4: first declared here, it has the linkage of its namespace */
         befriended = entity_table.make(Entity::Kind::Function, name, space);
         Entity &made = entity_table[befriended];
@@ -973,6 +1047,9 @@ AnalysisResult SemanticAnalysis::friend_function(EntityIndex c, SyntaxRef n,
         entity_table.set(made, &EntityDetails::implemented, m.implemented);
         made.operator_function = m.operator_function;
         made.linkage_of_name = Entity::Linkage::External;
+        /* [dcl.link]/4: in a linkage-specification (its class's), the
+           function has its language linkage: C's */
+        made.c_language_linkage = c_language;
         /* [basic.link]/4: within an unnamed namespace, internal */
         if (within_unnamed_namespace(space))
             made.linkage_of_name = Entity::Linkage::Internal;
@@ -1305,6 +1382,21 @@ AnalysisResult SemanticAnalysis::friend_specialization(EntityIndex c,
     return AnalysisResult::WellFormed;
 }
 
+/* whether the conversion functions a friend may name are all known: k is
+   a complete class with no base, whose own conversion functions are no
+   templates (one of a base, or a template's specialization, is not
+   looked for) */
+bool SemanticAnalysis::friend_conversion_known(EntityIndex k) const
+{
+    if (!k || entity_table[k].kind != Entity::Kind::ClassType ||
+        !entity_table[k].defined || base_has_conversion_functions(k))
+        return false;
+    bool templates = false;
+    for (EntityIndex o : overloads_of(own_conversion_functions(k)))
+        templates = templates || entity_table[o].kind != Entity::Kind::Function;
+    return !templates;
+}
+
 /*
  * [class.friend]/5: "A member function of a class X can be a friend of a
  * class Y": friend R A::f(P); friend A::A(P); friend A::~A();
@@ -1321,8 +1413,16 @@ AnalysisResult SemanticAnalysis::friend_member_function(
 {
     EntityIndex k = m.qualifier;
     uint32_t name = tokens.identifier(m.id);
+    /* [expr.prim.lambda.closure]/2 ([impl.clang] "a member of a lambda
+       should not be the target of a friend declaration"): a closure type's
+       members are unspecified beyond what the standard names, and none
+       is a friend's target */
+    if (k && entity_table[k].kind == Entity::Kind::ClassType &&
+        entity_table[k].details().lambda)
+        return closure_member_friend(n, c, k);
     if ((m.operator_function && m.allocation != AllocationFunction::None) ||
-        m.literal_operator || m.conversion_function || m.aligned ||
+        m.literal_operator ||
+        (m.conversion_function && !friend_conversion_known(k)) || m.aligned ||
         m.gnu_flags || c_language ||
         entity_table[k].kind != Entity::Kind::ClassType ||
         type_table[type.unqualified()].kind != Type::Kind::Function)
@@ -1331,10 +1431,27 @@ AnalysisResult SemanticAnalysis::friend_member_function(
             "a friend member function of an unhandled form (such as a "
             "conversion function or allocation function)");
     EntityIndex befriended = 0;
-    bool special = m.destructor || no_type;
+    bool special = (m.destructor || no_type) && !m.conversion_function;
     bool assignment =
         m.operator_function && m.implemented == PreprocessingOpOrPunc::Equal;
-    if (special) {
+    if (m.conversion_function) {
+        /* [class.conv.fct]/1: the conversion function of k to the same
+           type ([over.load]/2: with the same cv-qualifiers), whose
+           conversion-type-id is looked up in k too ([basic.lookup.unqual]
+           /8) */
+        SyntaxRef conversion = conversion_function_id_of(n);
+        if (!conversion)
+            return not_supported_because(
+                n, "class.friend",
+                "a friend conversion function of an unhandled form");
+        QualifiedType to;
+        VTRY(cr, qualified_conversion_type(n, conversion, to));
+        for (EntityIndex o : overloads_of(own_conversion_functions(k)))
+            if (entity_table[o].kind == Entity::Kind::Function &&
+                type_table[entity_table[o].type.unqualified()].operand == to &&
+                entity_table[o].has_qualifiers(function_cv, function_ref))
+                befriended = o;
+    } else if (special) {
         if (name != entity_table[k].name || function_qualified())
             return not_supported_because(
                 n, "class.friend",
@@ -1541,6 +1658,18 @@ AnalysisResult SemanticAnalysis::qualified_friend_function(
         befriend(c, prior);
         return AnalysisResult::WellFormed;
     }
+    /* [impl.clang] a function the namespace has only by a
+       using-declaration (the qualified name's lookup finds its target,
+       [namespace.udecl]/1): clang does not befriend it, "cannot befriend
+       target of using declaration" (cwg386; [dcl.meaning]/2.2 would) */
+    if (entity_table[prior].kind == Entity::Kind::Function &&
+        found.found_in == scope && in != scope &&
+        entity_table.bound_by_using(scope, name) &&
+        !entity_table[prior].c_language_linkage)
+        return ill_formed_at_token(m.id,
+                                   "a friend declaration names the target of "
+                                   "a using-declaration",
+                                   "namespace.udecl");
     if (entity_table[prior].kind != Entity::Kind::Function ||
         entity_table.find(found.found_in, name) != prior ||
         found.found_in != in)

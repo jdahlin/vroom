@@ -172,6 +172,16 @@ AnalysisResult SemanticAnalysis::function_template_attributes(
     TokenIndex &abi_tag)
 {
     gnu_flags = s.gnu_flags | m.gnu_flags;
+    /* [temp.pre]/5 ([dcl.spec.auto]/3 for a placeholder parameter): a
+       template declares no typedef-name ([impl.clang] "a typedef cannot be
+       a template", "'auto' not allowed in function prototype that is not
+       a function declaration") */
+    if (s.typedef_)
+        return ill_formed(n,
+                          "a function template, or a typedef with a "
+                          "placeholder parameter type, declares no "
+                          "typedef-name",
+                          "temp.pre");
     /* [dcl.stc]/1: extern, a storage-class-specifier, names the linkage a
        function template has anyway ([basic.link]/3) */
     if (s.typedef_ || gnu_flags.without(gnu_function_symbol_flags | allowed) ||
@@ -220,14 +230,19 @@ SemanticAnalysis::function_template_definition(SyntaxRef n,
         return not_supported_because(
             n, "temp.constr",
             "a function template with requires-clauses both in head and after");
+    /* (a plain identifier declares one through a typedef of function
+       type, [dcl.fct]/13) */
+    bool typedef_declared = !defines && tail[1].is_identifier();
     if (tail.size() != 3 + trailing ||
-        !tail[0].is(SyntaxKind::DeclSpecifierSeq) || tail[1].is_token() ||
+        !tail[0].is(SyntaxKind::DeclSpecifierSeq) ||
+        (tail[1].is_token() && !typedef_declared) ||
         (defines && !tail[2 + trailing].is(SyntaxKind::FunctionBody,
                                            SyntaxKind::FunctionTryBlock)) ||
         (!defines &&
          (!tail[2 + trailing].is(PreprocessingOpOrPunc::Semicolon) ||
           (!tail[1].is(SyntaxKind::NoptrDeclarator, SyntaxKind::PtrDeclarator,
-                       SyntaxKind::Declarator)))))
+                       SyntaxKind::Declarator) &&
+           !typedef_declared))))
         return not_supported_because(
             n, "temp.fct",
             "a function template declaration of an unhandled form");
@@ -832,6 +847,8 @@ SemanticAnalysis::function_template_id_value(SyntaxRef n, TemplateRef ft,
                                            none_value, 0, specified, none_value,
                                            no_target));
         }
+        if (candidates.size() > 1 && name == several_specializations_at)
+            several_specializations_seen = true;
         if (candidates.size() != 1)
             return not_supported_because(n, "over.over", none);
         EntityIndex chosen = 0;
@@ -925,6 +942,17 @@ bool SemanticAnalysis::template_parameters_renamed(SyntaxRef a, SyntaxRef b)
             }
             continue;
         }
+        /* [dcl.type.elab]/3: before the body a class-key is an
+           elaborated-type-specifier's, where struct and class name the
+           same class */
+        bool x_key =
+            syntax_parser.keyword_of(tokens[x]) == StandardKeyword::Struct ||
+            syntax_parser.keyword_of(tokens[x]) == StandardKeyword::Class;
+        bool y_key =
+            syntax_parser.keyword_of(tokens[y]) == StandardKeyword::Struct ||
+            syntax_parser.keyword_of(tokens[y]) == StandardKeyword::Class;
+        if (x_key && y_key)
+            continue;
         if (!same_token_spelling(x, y))
             return false;
     }

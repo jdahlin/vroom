@@ -1238,8 +1238,14 @@ bool SemanticAnalysis::define_deferred_member_class(EntityIndex c,
         if (templated_class(outer) || !entity_table[outer].defined)
             postpone_member_bodies = true;
         TypeIndex type = 0;
+        ScopedValue<EntityIndex> defining_member(deferred_member_defining, c);
         /* a failure leaves the class incomplete, for its use to report */
-        (void)class_specifier(ClassSpecifier(d.specifier), type);
+        size_t refusals = unsupported.size();
+        AnalysisResult defined =
+            class_specifier(ClassSpecifier(d.specifier), type);
+        if (defined == AnalysisResult::IllFormed &&
+            unsupported.size() == refusals)
+            ill_formed_member_classes.append(c);
     }
     leave_instantiation(context);
     /* [temp.mem]/1, [temp.inst]/2: attach any out-of-class member template
@@ -1284,8 +1290,10 @@ void SemanticAnalysis::complete_member_class(EntityIndex c)
     EntityIndex outer = entity_table[c].enclosing;
     if (!outer || entity_table[outer].kind != Entity::Kind::ClassType)
         return;
-    /* (X<T>::Y::Z: Y a member class of the specialization) */
-    if (!entity_table[outer].instantiation)
+    /* (X<T>::Y::Z: Y a member class of the specialization, at any depth,
+       X<T>::Y::W::Z) */
+    while (outer && entity_table[outer].kind == Entity::Kind::ClassType &&
+           !entity_table[outer].instantiation)
         outer = entity_table[outer].enclosing;
     if (!outer || entity_table[outer].kind != Entity::Kind::ClassType ||
         !entity_table[outer].instantiation)
@@ -1477,11 +1485,15 @@ AnalysisResult SemanticAnalysis::define_class_instantiation(SyntaxRef at,
        instantiation, not the template, ill-formed ([impl.clang] clang reports
        it at the use, "in instantiation of"); the use cannot go on without the
        class and is not judged */
-    if (unsupported.size() > unsupported_before) {
-        instantiations.at_index(index).failure =
-            unsupported[unsupported_before];
-        instantiations.at_index(index).has_failure = true;
-    }
+    /* (a refusal that follows an error the instantiation reported, a
+       later member's, is no failure of it: class_specifier) */
+    for (size_t k = unsupported_before; k < unsupported.size(); k++)
+        if (!unsupported[k].follows_ill_formed_member ||
+            r != AnalysisResult::IllFormed) {
+            instantiations.at_index(index).failure = unsupported[k];
+            instantiations.at_index(index).has_failure = true;
+            break;
+        }
     c = 0;
     /* [temp.inst]: no rule was missing, so the class the template and its
        arguments make is ill-formed */
@@ -2435,10 +2447,30 @@ SemanticAnalysis::declare_specialization(SyntaxRef declaration, TokenIndex id,
  */
 AnalysisResult SemanticAnalysis::declare_variable_specialization(
     SyntaxRef declaration, QualifiedType type, const Specified &s,
-    EntityIndex &declared_entity)
+    bool initialized, EntityIndex &declared_entity)
 {
     uint32_t index = variable_instantiating - 1;
     variable_instantiating = 0;
+    /* [temp.expl.spec]/14: the definition of an explicit specialization
+       of a static data member template declared before (without an
+       initializer): the same entity, now defined (variable_specialization) */
+    if (EntityIndex declared = instantiations.at_index(index).specialization) {
+        /* [dcl.array]/3 ([basic.types]/6): an array of unknown
+           bound completed by the definition */
+        const struct Type &before =
+            type_table[entity_table[declared].type.unqualified()];
+        if (before.kind == Type::Kind::Array && !before.bound_known &&
+            type_table[type.unqualified()].kind == Type::Kind::Array)
+            entity_table[declared].type = type;
+        /* (an implicit instantiation defined after its first use:
+           inline, as instantiated defined) */
+        if (!instantiations.at_index(index).explicit_specialization)
+            entity_table[declared].inline_ = true;
+        entity_table.add_declaration(declared, declaration);
+        entity_table[declared].defined = true;
+        declared_entity = declared;
+        return AnalysisResult::WellFormed;
+    }
     /* (a copy: making the entity can move the table) */
     const Entity t =
         entity_table[instantiations.at_index(index).template_entity];
@@ -2467,6 +2499,12 @@ AnalysisResult SemanticAnalysis::declare_variable_specialization(
        defined) is an implicit instantiation of no definition: an external
        reference */
     entity_table[e].defined = explicit_ || t.defined;
+    /* [temp.expl.spec]/14: "An explicit specialization of a static data
+       member of a template ... is a definition if the declaration includes
+       an initializer; otherwise, it is a declaration" */
+    if (explicit_ && !initialized && !s.inline_ && !s.constexpr_ &&
+        is_class_entity(t.enclosing))
+        entity_table[e].defined = false;
     if (!entity_table[e].defined)
         entity_table[e].inline_ = false;
     entity_table[e].instantiation = InstantiationRef::at(index);
@@ -2590,11 +2628,26 @@ bool SemanticAnalysis::specialization_template_name(EntityIndex e, uint32_t i,
     parameter = 0;
     if (a.kind != TemplateArgument::KindT::TemplateName)
         return false;
+    /* (a dependent one names no template yet) */
+    if (!a.template_entity && a.type.unqualified())
+        return false;
     named = entity_index_in(a.value);
     if (a.template_entity) {
         named = a.template_entity;
         parameter = static_cast<uint32_t>(a.value) + 1;
     }
+    return true;
+}
+
+bool SemanticAnalysis::specialization_dependent_template_name(
+    EntityIndex e, uint32_t i, TypeIndex &member, uint32_t element) const
+{
+    const TemplateArgument &a = specialization_template_argument(e, i, element);
+    member = {};
+    if (a.kind != TemplateArgument::KindT::TemplateName || a.template_entity ||
+        !a.type.unqualified())
+        return false;
+    member = a.type.unqualified();
     return true;
 }
 
