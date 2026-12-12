@@ -952,10 +952,14 @@ NodeIndex Parser::simple_type_specifier_with_name()
             lookup_qualified_or_specialization(scope, name, region, dependent);
     if (kind == NameKind::TemplateName && !at(PreprocessingOpOrPunc::Less))
         tree.template_names_as_types.append(name_first);
+    /* ([temp.names]/4: whatever the name is, without template it is no
+       template-name here, and no reading of a < after it is a
+       decl-specifier's) */
     if (at(PreprocessingOpOrPunc::Less) && qualifier && qualifier_dependent &&
         !template_keyword)
-        return violates("template before a dependent template-name",
-                        "temp.names", name_first);
+        return violates_whatever_the_names(
+            "template before a dependent template-name", "temp.names",
+            name_first);
     if (at(PreprocessingOpOrPunc::Less)) {
         bool is_template_id = false;
         if (qualifier && (!known || kind == NameKind::NotDeclared))

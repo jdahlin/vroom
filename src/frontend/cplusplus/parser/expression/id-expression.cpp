@@ -706,10 +706,21 @@ NodeIndex Parser::declarator_id(DeclaratorFacts &facts)
         return expected("an identifier", "expr.prim.id.unqual");
     }
     (void)unqualified;
+    /* (whatever the names are when the nested-name-specifier is a
+       template parameter's T::, which never nominates a class whose member
+       a declarator may declare, [dcl.meaning]/1; A<T>:: may be the
+       current instantiation) */
     if (at(PreprocessingOpOrPunc::Less) && dependent_qualifier &&
-        !template_keyword)
+        !template_keyword) {
+        if (tokens[first].kind == TokenKind::Identifier &&
+            is_operator(tokens[first + 1], PreprocessingOpOrPunc::ColonColon) &&
+            names.finds_template_parameter(tokens.identifier(first)))
+            return violates_whatever_the_names(
+                "template before a dependent template-name", "temp.names",
+                position - 1);
         return violates("template before a dependent template-name",
                         "temp.names", position - 1);
+    }
     if (at(PreprocessingOpOrPunc::Less)) {
         /* a template-id: an explicit specialization's or a partial
            specialization's name ([temp.expl.spec], [temp.spec.partial]),

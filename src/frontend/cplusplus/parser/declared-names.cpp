@@ -583,6 +583,24 @@ NameKind DeclaredNames::lookup_unqualified(uint32_t name,
     return found;
 }
 
+bool DeclaredNames::finds_template_parameter(uint32_t name)
+{
+    bool concrete = false;
+    bool parameters_searched = false;
+    for (ScopeIndex s = current_scope;; s = scopes[s].enclosing) {
+        if (!parameters_searched && scopes[s].kind == ScopeKind::Namespace) {
+            parameters_searched = true;
+            for (size_t i = template_parameters_in_effect.size(); i-- > 0;)
+                if (find(template_parameters_in_effect[i], name, 0, concrete))
+                    return true;
+        }
+        if (find(s, name, 0, concrete))
+            return scopes[s].kind == ScopeKind::TemplateParameter;
+        if (s == global_namespace)
+            return false;
+    }
+}
+
 NameKind DeclaredNames::lookup_elaborated(uint32_t name)
 {
     ignoring_non_types = true;

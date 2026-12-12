@@ -602,6 +602,9 @@ class DeclaredNames
        looked up according to [basic.lookup.unqual] but ignoring any
        non-type names that have been declared" */
     NameKind lookup_elaborated(uint32_t name);
+    /* whether unqualified lookup of name finds a template parameter
+       ([temp.local]/6, /8) */
+    bool finds_template_parameter(uint32_t name);
     /* while on, lookups skip the names of no type */
     void types_only_lookups(bool on)
     {
