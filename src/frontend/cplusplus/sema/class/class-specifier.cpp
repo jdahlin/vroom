@@ -3470,6 +3470,23 @@ AnalysisResult SemanticAnalysis::held_property(SyntaxRef declaration,
     entity_table.set(entity_table[e], &EntityDetails::held_because, "ext.gnu");
     note_held(e);
     last_declared = e;
+    /* its accessors' names: property ( get = NAME , put = NAME ) */
+    MsPropertyAccessors accessors;
+    accessors.property = e;
+    for (TokenIndex t = declaration.first_token();
+         t + 3 < declaration.end_token(); t++) {
+        if (tokens[t].kind != TokenKind::Identifier ||
+            tokens[t + 2].kind != TokenKind::Identifier ||
+            !is_operator(tokens[t + 1], PreprocessingOpOrPunc::Equal))
+            continue;
+        OwnedBuffer key;
+        tokens.spelling(t, key.get());
+        if (key.size() == 3 && !memcmp(key.data(), "get", 3))
+            accessors.get = tokens.identifier(t + 2);
+        if (key.size() == 3 && !memcmp(key.data(), "put", 3))
+            accessors.put = tokens.identifier(t + 2);
+    }
+    ms_properties.append(accessors);
     return AnalysisResult::WellFormed;
 }
 

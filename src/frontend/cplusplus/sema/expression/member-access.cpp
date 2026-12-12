@@ -1112,8 +1112,7 @@ AnalysisResult SemanticAnalysis::member_reference(SyntaxRef n,
         /* [ext:microsoft_declspec] a property, whose use has no rules */
         if (e && entity_table[e].kind == Entity::Kind::None &&
             entity_table[e].details().held_because[0])
-            return not_supported_because(n, "ext.gnu",
-                                         "a use of a __declspec property");
+            return property_use(n, e);
         return ill_formed(n, "no member of this name in the class", "expr.ref");
     }
     if (e && member_template_id(n).is(SyntaxKind::SimpleTemplateId,
@@ -1222,6 +1221,49 @@ bool SemanticAnalysis::vector_element(const ExpressionMeaning &m) const
     SemanticIndex base =
         semantics[m.node].as<SemanticNode::Kind::Subscript>().base();
     return is_vector_kind(type_table[semantics[base].type.unqualified()].kind);
+}
+
+/*
+ * [ext:microsoft_declspec] a property named by a class member access: a
+ * use reads it through its get= function, an assignment to it writes it
+ * through its put= function ([impl.clang] clang's pseudo-object).  The
+ * accessors' calls are not analysed; a use that has no accessor to call,
+ * or whose accessor the class does not declare, and its address are
+ * ill-formed.
+ */
+AnalysisResult SemanticAnalysis::property_use(SyntaxRef n, EntityIndex property)
+{
+    MsPropertyAccessors accessors;
+    for (const MsPropertyAccessors &a : ms_properties)
+        if (a.property == property)
+            accessors = a;
+    EntityIndex c = entity_table[property].enclosing;
+    TokenIndex first = n.first_token();
+    TokenIndex end = n.end_token();
+    if (first.index() > 0 &&
+        is_operator(tokens[first - 1], PreprocessingOpOrPunc::Ampersand))
+        return ill_formed(n, "the address of a property is requested",
+                          "ext.gnu");
+    /* (the token after it: there is one, the end of the file's) */
+    bool written = is_operator(tokens[end], PreprocessingOpOrPunc::Equal);
+    uint32_t accessor = accessors.get;
+    if (written)
+        accessor = accessors.put;
+    if (accessors.property && !accessor && written)
+        return ill_formed(n, "no setter (put=) is defined for the property",
+                          "ext.gnu");
+    if (accessors.property && !accessor)
+        return ill_formed(n, "no getter (get=) is defined for the property",
+                          "ext.gnu");
+    if (accessors.property && entity_table[c].defined &&
+        !lookup_qualified(c, accessor, LookupFilter::Any).entity &&
+        !lookup_qualified(c, accessor, LookupFilter::Any).unknown)
+        return ill_formed(n,
+                          "the property's accessor is no member of its "
+                          "class",
+                          "ext.gnu");
+    return not_supported_because(n, "ext.gnu",
+                                 "a use of a __declspec property");
 }
 
 } // namespace cplusplus

@@ -9283,6 +9283,14 @@ class SemanticAnalysis
         SyntaxElement default_argument, declarator;
     };
     bool property_accessors(SyntaxRef a) const;
+    /* [ext:microsoft_declspec] a property's accessors' names, get= and
+       put= (0 for one not given) */
+    struct MsPropertyAccessors {
+        EntityIndex property;
+        uint32_t get = 0, put = 0;
+    };
+    OwnedArray<MsPropertyAccessors> ms_properties;
+    AnalysisResult property_use(SyntaxRef n, EntityIndex property);
     [[gnu::noinline]] AnalysisResult
     held_property(SyntaxRef declaration, EntityIndex c, TokenIndex id);
     bool template_parameter_form(SyntaxRef parameter,
