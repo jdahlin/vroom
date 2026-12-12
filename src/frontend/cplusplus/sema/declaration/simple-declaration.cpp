@@ -761,6 +761,20 @@ SemanticAnalysis::declarator_function_name(SyntaxRef declaration)
     if (!id)
         return named;
     TokenIndex at = {};
+    if (id.is(SyntaxKind::QualifiedId)) {
+        /* [class.access]/6: void A::f(B::t x) {}, A::f a friend of B: the
+           member function's name, in its class */
+        auto nested = id.qualified_id().nested_name_specifier();
+        TokenIndex last = id.end_token() - 1;
+        EntityIndex owner = {};
+        if (nested)
+            owner = qualifier_class(nested);
+        if (!owner || tokens[last].kind != TokenKind::Identifier)
+            return named;
+        named.scope = owner;
+        named.name = tokens.identifier(last);
+        return named;
+    }
     if (id.is_identifier()) {
         at = id.token();
     } else if (id.is(SyntaxKind::OperatorFunctionId) &&
