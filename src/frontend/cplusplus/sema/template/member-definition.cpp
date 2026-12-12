@@ -86,9 +86,12 @@ SemanticAnalysis::out_of_class_member_class_function(SyntaxRef definition) const
    simple-declaration of one init-declarator (template<class T> int S<T>::m
    = 1;) or of one declarator without an initializer (template<class T> int
    S<T>::m;: [temp.static]/1, a definition, [basic.def]/2), else 0; and the
-   member's name */
+   member's name.  partial: the member's name may be a simple-template-id
+   ([temp.class.spec.mfunc]: a member variable template's partial
+   specialization, S<T>::v<U *>), its template-name the name */
 SyntaxRef SemanticAnalysis::out_of_class_variable_member(
-    SyntaxRef declaration, Optional<TokenIndex &> name, bool class_named) const
+    SyntaxRef declaration, Optional<TokenIndex &> name, bool class_named,
+    bool partial) const
 {
     if (!declaration.is(SyntaxKind::SimpleDeclaration))
         return 0;
@@ -127,6 +130,13 @@ SyntaxRef SemanticAnalysis::out_of_class_variable_member(
         nested = first_element(q.elements());
         member_id = last_element(q.elements());
     }
+    if (partial && member_id.is(SyntaxKind::SimpleTemplateId)) {
+        SyntaxElement template_name =
+            SyntaxRef(member_id).simple_template_id().template_name();
+        if (!template_name.is_identifier())
+            return 0;
+        member_id = template_name;
+    }
     if (!nested || !nested.is(SyntaxKind::NestedNameSpecifier) ||
         !member_id.is_identifier())
         return 0;
@@ -158,6 +168,21 @@ SyntaxRef SemanticAnalysis::out_of_class_variable_member(
     if (named)
         return nested;
     return path.outer;
+}
+
+SyntaxRef
+SemanticAnalysis::out_of_class_partial_member(SyntaxRef declaration) const
+{
+    if (!out_of_class_variable_member(declaration, none_value, false, true) ||
+        out_of_class_variable_member(declaration))
+        return 0;
+    SyntaxElement id = DeclaratorParts::of_declaration(declaration).id;
+    if (!id.is(SyntaxKind::QualifiedId))
+        return 0;
+    SyntaxElement member = last_element(SyntaxRef(id).elements());
+    if (!member.is(SyntaxKind::SimpleTemplateId))
+        return 0;
+    return member;
 }
 
 /* a function-definition's declarator-id N::f (behind ptr-operators): the
@@ -627,7 +652,8 @@ AnalysisResult SemanticAnalysis::member_definition_of_template(
         id = out_of_class_class_member(class_member, class_member_name,
                                        static_cast<bool>(inner));
     } else if (variable) {
-        id = out_of_class_variable_member(definition);
+        id = out_of_class_variable_member(definition, none_value, false,
+                                          static_cast<bool>(inner));
     } else if (specialized_owner) {
         id = Qualification(out_of_class_nested(definition)).inner;
     } else {
@@ -1331,7 +1357,7 @@ AnalysisResult SemanticAnalysis::define_template_member(uint32_t member,
             "member definition instantiations nested too deeply");
     bool member_variable_template =
         o.inner && o.definition.is(SyntaxKind::SimpleDeclaration) &&
-        out_of_class_variable_member(o.definition);
+        out_of_class_variable_member(o.definition, none_value, false, true);
     if (o.member_class)
         return define_member_of_member_class(member, index, recorded);
     /* [temp.expl.spec]/1.7: a member enumeration explicitly specialized for
@@ -1447,8 +1473,24 @@ AnalysisResult SemanticAnalysis::define_template_member(uint32_t member,
     AnalysisResult r = AnalysisResult::WellFormed;
     if (member_variable_template) {
         /* [temp.static]/1: the member variable template of this
-           specialization takes the definition (variable_template_definition) */
-        r = variable_template_definition(o.inner, o.definition);
+           specialization takes the definition (variable_template_definition);
+           [temp.class.spec.mfunc]: its partial specialization's, the one
+           the class's instantiation declared */
+        if (SyntaxRef partial = out_of_class_partial_member(o.definition)) {
+            auto templates_before = function_templates.size();
+            r = variable_partial_specialization(o.inner, o.definition, partial,
+                                                x.specialization);
+            /* [impl.clang] a specialization of the class instantiated before
+               the definition does not get a partial specialization its class
+               did not declare (clang's FIXME on PR17294: "not picking up
+               partial specializations added after the primary template is
+               instantiated") */
+            if (r == AnalysisResult::WellFormed &&
+                function_templates.size() > templates_before &&
+                x.specialization.index() < o.entities_before)
+                function_templates.truncate(templates_before);
+        } else
+            r = variable_template_definition(o.inner, o.definition);
         leave_instantiation(context);
         if (r == AnalysisResult::WellFormed)
             return r;
@@ -1771,6 +1813,7 @@ SemanticAnalysis::record_template_member(const TemplateMemberDefinition &m)
 {
     auto member = template_member_definitions.size();
     template_member_definitions.append(m);
+    template_member_definitions[member].entities_before = entity_table.size();
     AnalysisResult result = AnalysisResult::WellFormed;
     /* (by the index of instantiations by template, brought up to date at
        each step: the loop's own instantiations are visited too, as by the

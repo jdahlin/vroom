@@ -9817,6 +9817,9 @@ class SemanticAnalysis
            the definition's qualifier also names */
         bool member_class = false;
         uint32_t outer_record = 0, outer_instantiation = 0;
+        /* the entities there were when it was recorded: a specialization
+           of the class below that number was instantiated before it */
+        uint32_t entities_before = 0;
     };
     OwnedArray<TemplateMemberDefinition> template_member_definitions;
     /* the enum-key and enum-base of the enum-head whose name is the token
@@ -9864,7 +9867,11 @@ class SemanticAnalysis
                                   Optional<TokenIndex &> name = {}) const;
     SyntaxRef out_of_class_variable_member(SyntaxRef declaration,
                                            Optional<TokenIndex &> name = {},
-                                           bool class_named = false) const;
+                                           bool class_named = false,
+                                           bool partial = false) const;
+    /* the member's simple-template-id of a member variable template's
+       partial specialization defined outside its class (S<T>::v<U *>), or 0 */
+    SyntaxRef out_of_class_partial_member(SyntaxRef declaration) const;
     SyntaxRef out_of_class_nested(SyntaxRef definition,
                                   Optional<TokenIndex &> name = {}) const;
     EntityIndex explicit_specialization_nominated(TemplateDeclaration t,

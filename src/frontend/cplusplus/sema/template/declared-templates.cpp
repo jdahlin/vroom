@@ -115,8 +115,10 @@ AnalysisResult SemanticAnalysis::template_declaration(TemplateDeclaration t)
                defined outside it */
             /* [temp.static]/1's static data member template, defined
                outside the class template */
+            /* [temp.class.spec.mfunc]: and a partial specialization of
+               a member variable template (A<T>::v<U *>) */
             if (d.is(SyntaxKind::SimpleDeclaration) &&
-                out_of_class_variable_member(d))
+                out_of_class_variable_member(d, none_value, false, true))
                 return member_definition_of_template(t, d, inner);
             if (d.is(SyntaxKind::SimpleDeclaration)) {
                 SyntaxRef only = sole_decl_specifier(d);
