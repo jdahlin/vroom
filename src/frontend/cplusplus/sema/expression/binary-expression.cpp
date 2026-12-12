@@ -1002,6 +1002,14 @@ AnalysisResult SemanticAnalysis::conditional(SyntaxRef n, ExpressionMeaning &m)
             n, "expr.cond", "a conditional expression of an unhandled form");
     ExpressionMeaning c, e2, e3;
     AnalysisResult r = expression(first_element(n.elements()), c);
+    /* [ext:gnu_vector_size] a vector condition selects lane by lane: not
+       converted to bool */
+    if (r == AnalysisResult::WellFormed &&
+        is_vector_kind(type_table[c.type.unqualified()].kind))
+        return not_supported_because(
+            n, "ext.gnu",
+            "a conditional expression with a vector condition or operands "
+            "of different vector types");
     VTRY_SET(r, contextual_bool(n, c));
     VTRY_SET(r, expression(first_element(n.elements(2)), e2));
     VTRY_SET(r, expression(first_element(n.elements(4)), e3));

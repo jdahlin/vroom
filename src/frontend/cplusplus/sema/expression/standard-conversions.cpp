@@ -1011,8 +1011,12 @@ AnalysisResult SemanticAnalysis::implicit_conversion(SyntaxRef at,
                 converted(m, ConversionKind::Boolean);
                 return AnalysisResult::WellFormed;
             }
+            /* ([ext:gnu_vector_size] a vector converts to no scalar,
+               whatever its size: [impl.clang] lax vector conversions are
+               between vectors) */
             if (from == FundamentalType::None &&
-                type_table[m.type.unqualified()].kind != Type::Kind::Pointer)
+                type_table[m.type.unqualified()].kind != Type::Kind::Pointer &&
+                !is_vector_kind(type_table[m.type.unqualified()].kind))
                 return not_supported_because(
                     at, "conv",
                     "an arithmetic or bool conversion from an unhandled type");
