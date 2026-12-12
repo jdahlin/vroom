@@ -35,7 +35,7 @@ def main():
     o = a.parse_args()
     tests = sorted(glob.glob(f'{R}/src/test/{o.suite}/*{o.pattern}*.' + o.ext))
     # (a path in the object: __FILE__ and assert differ between Z:/... and /...; the Arm headers are not this target's)
-    tests = [t for t in tests if not any(k in open(t, errors='replace').read() for k in ('__FILE__', 'assert', 'arm_neon.h', 'arm_acle.h', 'arm_sve.h'))]
+    tests = [t for t in tests if not any(k in open(t, errors='replace').read() for k in ('__FILE__', 'assert', 'source_location', 'arm_neon.h', 'arm_acle.h', 'arm_sve.h'))]
     step = max(1, len(tests) // o.n)
     tests = tests[::step]
     tmp = '/tmp/claude-1000/same'
