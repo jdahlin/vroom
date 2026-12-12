@@ -219,6 +219,17 @@ AnalysisResult SemanticAnalysis::id_expression(TokenIndex t,
         !non_call_in_instantiation && !may_name_unbound_declaration(t, name))
         return ill_formed_at_token(t, "use of an undeclared identifier",
                                    "basic.lookup.unqual");
+    /* [expr.prim.id]/2 with [class.mfct.non-static]/2: the name of a
+       class's non-static member function templates alone, not called, is
+       this->name, which [expr.ref]/6.3.2 allows only before a call */
+    if (!e && !callee && found.unknown && found.unknown_entity &&
+        nonstatic_member_templates_alone(found.unknown_entity))
+        return ill_formed_at_token(t,
+                                   "a non-static member function named by a "
+                                   "class member access can be used only as "
+                                   "the left-hand operand of a member "
+                                   "function call",
+                                   "expr.ref");
     if (!e) {
         AnalysisResult r =
             not_supported(current_declaration,
@@ -745,6 +756,31 @@ AnalysisResult SemanticAnalysis::qualified_id(QualifiedId n,
             return AnalysisResult::WellFormed;
         }
     }
+    if (found.unknown && is_namespace(c) && t && t == overloaded_callee &&
+        !strcmp(found.unknown_because, "namespace.udir")) {
+        /* [namespace.qual]/2, [namespace.udir]/6: the called name's
+           functions in several namespaces the using-directives nominate
+           are one overload set: the call's candidates (call_function) */
+        OwnedArray<EntityIndex> declared;
+        LookupResult again = with_value(collected_names, declared, [&] {
+            return lookup_qualified(c, name, LookupFilter::Any);
+        });
+        if (functions_of_several_namespaces(again, declared)) {
+            for (size_t i = 1; i < declared.size(); i++)
+                qualified_callee_functions.append(declared[i]);
+            m = ExpressionMeaning();
+            return named_entity(t, declared[0], m);
+        }
+    }
+    /* [ext:microsoft_declspec] &C::p of a property ([impl.clang]
+       "address of property expression requested") */
+    if (found.unknown && found.unknown_entity && n.first_token().index() > 0 &&
+        is_operator(tokens[n.first_token() - 1],
+                    PreprocessingOpOrPunc::Ampersand))
+        for (const MsPropertyAccessors &a : ms_properties)
+            if (a.property == found.unknown_entity)
+                return ill_formed(n, "the address of a property is requested",
+                                  "ext.gnu");
     if (found.unknown)
         return not_supported_because(
             n, "over", "a qualified name whose lookup has an unknown result");
@@ -1077,8 +1113,23 @@ AnalysisResult SemanticAnalysis::class_member_value(SyntaxRef n, TokenIndex t,
     if (x.nonstatic_member)
         return implicit_member_access(t, e, m, qualified_naming_class(n));
     /* [impl.clang]: -fms-compatibility takes a dependent type name without
-       typename */
-    if (instantiation_depth && !tokens.files.behavior.microsoft_compatibility &&
+       typename where a type-id may stand (sizeof's parenthesized operand,
+       with clang's -Wtypename-missing), not as an expression's operand */
+    bool type_id_operand = false;
+    if (tokens.files.behavior.microsoft_compatibility &&
+        n.first_token().index() >= 2) {
+        TokenIndex before = n.first_token() - 1;
+        const Token &keyword = tokens[before - 1];
+        type_id_operand =
+            is_operator(tokens[before],
+                        PreprocessingOpOrPunc::LeftParenthesis) &&
+            is_operator(tokens[n.end_token()],
+                        PreprocessingOpOrPunc::RightParenthesis) &&
+            keyword.kind == TokenKind::Keyword &&
+            (syntax_parser.keyword_of(keyword) == StandardKeyword::Sizeof ||
+             syntax_parser.keyword_of(keyword) == StandardKeyword::Alignof);
+    }
+    if (instantiation_depth && !type_id_operand &&
         (x.kind == Entity::Kind::ClassType ||
          x.kind == Entity::Kind::Enumeration ||
          x.kind == Entity::Kind::TypedefName))

@@ -350,7 +350,12 @@ static void *vaddress_claim(size_t n)
            vaddress_range_count < port::VaddressRanges) {
         uintptr_t base = vaddress_zone_next;
         vaddress_zone_next += size;
-        if (vaddress_map_fixed(base, vaddress_page))
+        int e = vaddress_map_fixed(base, vaddress_page);
+        if (e == ENOMEM || e == EAGAIN)
+            return nullptr; /* ulimit -v: every later range fails too, and
+                               trying the whole zone one range at a time
+                               never ends */
+        if (e)
             continue; /* something is there: past it */
         VaddressRange *r = &vaddress_ranges[vaddress_range_count];
         r->base = base;

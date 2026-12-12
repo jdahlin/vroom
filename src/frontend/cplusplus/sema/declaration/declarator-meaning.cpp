@@ -74,7 +74,8 @@ AnalysisResult SemanticAnalysis::pointer_qualifier(SyntaxRef op, TokenIndex t,
         Type::Kind k = type_table[type.unqualified()].kind;
         if (k == Type::Kind::Atomic)
             return AnalysisResult::WellFormed;
-        if (k != Type::Kind::Pointer)
+        /* (a pointer to member alike: A::*_Atomic) */
+        if (k != Type::Kind::Pointer && k != Type::Kind::PointerToMember)
             return not_supported_because(
                 op, "ext.clang",
                 "a nullability or _Atomic qualifier on a non-pointer");
@@ -628,6 +629,15 @@ AnalysisResult SemanticAnalysis::array(SyntaxRef at, SyntaxElement bound,
        sizeof and alignof of a dependent type-id): char p[sizeof(T)] */
     if (!depended)
         depended = dependent_entity_in(bound);
+    /* ... or an alias template's parameter bound to a value-dependent
+       argument (template <int V> using Z = int[V]; Z<sizeof(T)>) */
+    if (!depended && bound.is_token() &&
+        tokens[bound.token()].kind == TokenKind::Identifier) {
+        EntityIndex named =
+            dependent_entity_named(bound.token(), bound.token());
+        if (named && entity_table[named].kind == Entity::Kind::DependentValue)
+            depended = named;
+    }
     if (depended) {
         type = QualifiedType::make(
             type_table.array_of_parameter_bound(type, depended,
@@ -1963,6 +1973,21 @@ AnalysisResult SemanticAnalysis::declarator(SyntaxRef declaration,
     case SyntaxKind::SimpleTemplateId:
         /* [temp.expl.spec]/1: a specialization's template-id, the whole
            declarator (a variable template's) */
+        /* [temp.expl.spec]/1: a variable's template-id declarator
+           outside template<> ([impl.clang] "template specialization
+           requires 'template<>'"; a function's below) */
+        if (!declarator_template_id &&
+            first_element(d.elements()).is_identifier() &&
+            current_declaration &&
+            current_declaration.is(SyntaxKind::SimpleDeclaration) &&
+            is_namespace(current_scope)) {
+            if (analysing)
+                analysing->specialization_without_head = true;
+            return ill_formed(n,
+                              "an explicit specialization is introduced by "
+                              "template<>",
+                              "temp.expl.spec");
+        }
         if (!declarator_template_id ||
             !first_element(d.elements()).is_identifier())
             return not_supported_because(
@@ -2040,6 +2065,18 @@ AnalysisResult SemanticAnalysis::declarator(SyntaxRef declaration,
         has_head = true;
         head = id;
         i = 1;
+    } else if (!declarator_template_id &&
+               id.simple_template_id().template_name() && current_declaration &&
+               current_declaration.is(SyntaxKind::SimpleDeclaration) &&
+               is_namespace(current_scope)) {
+        /* [temp.expl.spec]/1: a function's template-id declarator outside
+           template<>, as a variable's above) */
+        if (analysing)
+            analysing->specialization_without_head = true;
+        return ill_formed(n,
+                          "an explicit specialization is introduced by "
+                          "template<>",
+                          "temp.expl.spec");
     } else if (declarator_template_id &&
                id.simple_template_id().template_name()) {
         /* [temp.expl.spec]/1, [temp.explicit]/3: a specialization's
@@ -2130,7 +2167,14 @@ AnalysisResult SemanticAnalysis::declarator(SyntaxRef declaration,
            the class's, [temp.local]) */
         if (m.qualifier && entity_table[scope_before].enclosing == m.qualifier)
             current_scope = scope_before;
-        else if (m.qualifier)
+        else if (m.qualifier && entity_table[scope_before].template_scope &&
+                 entity_table[m.qualifier].instantiation) {
+            /* (a member template's definition instantiated for a
+               specialization of its class: its template-parameters'
+               scope inside that specialization, [temp.local]) */
+            entity_table[scope_before].enclosing = m.qualifier;
+            current_scope = scope_before;
+        } else if (m.qualifier)
             current_scope = m.qualifier;
         else if (entity_table[scope_before].kind == Entity::Kind::BlockScope &&
                  entity_table[scope_before].enclosing == m.namespace_qualifier)

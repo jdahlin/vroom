@@ -510,7 +510,7 @@ bool SemanticAnalysis::dependent_base_specifier(EntityIndex c,
                                                 SyntaxElement name) const
 {
     if (!entity_table[c].instantiation)
-        return false;
+        return member_class_dependent_base(c, name);
     TokenIndex first = name.token(), end = name.token() + 1;
     if (!name.is_token()) {
         first = name.first_token();
@@ -563,6 +563,44 @@ bool SemanticAnalysis::in_dependent_base_only(EntityIndex c, uint32_t name,
         return false;
     }
     return in_dependent;
+}
+
+/*
+ * [temp.dep.type]/1, /7: in a member class c of a class template (here a
+ * member of its specialization), a base-specifier whose first name is a
+ * class member of an enclosing class up to that specialization (a member
+ * of the current instantiation of the template, not c's), or that
+ * specialization's injected-class-name, names a dependent type that is
+ * not c's current instantiation: a dependent base ([temp.dep]/3)
+ */
+bool SemanticAnalysis::member_class_dependent_base(EntityIndex c,
+                                                   SyntaxElement name) const
+{
+    TokenIndex first = name.token();
+    if (!name.is_token())
+        first = name.first_token();
+    if (tokens[first].kind != TokenKind::Identifier)
+        return false;
+    uint32_t id = tokens.identifier(first);
+    bool templated = false;
+    for (EntityIndex k = entity_table[c].enclosing;
+         k && entity_table[k].kind == Entity::Kind::ClassType;
+         k = entity_table[k].enclosing)
+        if (entity_table[k].instantiation)
+            templated = true;
+    if (!templated)
+        return false;
+    for (EntityIndex k = entity_table[c].enclosing;
+         k && entity_table[k].kind == Entity::Kind::ClassType;
+         k = entity_table[k].enclosing) {
+        EntityIndex e = entity_table.find(k, id);
+        if (e && (e == k || (entity_table[e].kind == Entity::Kind::ClassType &&
+                             entity_table[e].enclosing == k)))
+            return true;
+        if (e || entity_table[k].instantiation)
+            return false;
+    }
+    return false;
 }
 
 /*

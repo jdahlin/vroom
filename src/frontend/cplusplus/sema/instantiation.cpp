@@ -2453,6 +2453,17 @@ AnalysisResult SemanticAnalysis::declare_variable_specialization(
        of a static data member template declared before (without an
        initializer): the same entity, now defined (variable_specialization) */
     if (EntityIndex declared = instantiations.at_index(index).specialization) {
+        /* [dcl.array]/3 ([basic.types]/6): an array of unknown
+           bound completed by the definition */
+        const struct Type &before =
+            type_table[entity_table[declared].type.unqualified()];
+        if (before.kind == Type::Kind::Array && !before.bound_known &&
+            type_table[type.unqualified()].kind == Type::Kind::Array)
+            entity_table[declared].type = type;
+        /* (an implicit instantiation defined after its first use:
+           inline, as instantiated defined) */
+        if (!instantiations.at_index(index).explicit_specialization)
+            entity_table[declared].inline_ = true;
         entity_table.add_declaration(declared, declaration);
         entity_table[declared].defined = true;
         declared_entity = declared;

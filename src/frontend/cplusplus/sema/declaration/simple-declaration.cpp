@@ -2041,10 +2041,17 @@ AnalysisResult SemanticAnalysis::declare_with_initializer(
                               "the constinit specifier shall be applied to "
                               "the initializing declaration",
                               "dcl.constinit");
+        /* (an extern redeclaration after the definition: the same, the
+           attribute clang's warning and constinit its error, "added after
+           initialization of variable") */
+        if (s.extern_ && !initialized && x.defined && !x.constinit_ &&
+            !s.constinit_)
+            return AnalysisResult::WellFormed;
         if (s.extern_ && !initialized && x.defined && !x.constinit_)
-            return not_supported_because(
-                declaration, "dcl.constinit",
-                "constinit added on a later declaration");
+            return ill_formed(declaration,
+                              "the constinit specifier shall be applied to "
+                              "the initializing declaration",
+                              "dcl.constinit");
         x.constinit_ = true;
     }
     if (r == AnalysisResult::WellFormed && placeholder &&
@@ -2446,7 +2453,8 @@ AnalysisResult SemanticAnalysis::declare_with_initializer(
     } else if (placeholder) {
         ScopedValue<EntityIndex> deducing(deducing_variable, declared_entity);
         r = deduced_initializer(init, declared_entity, type, value);
-    } else {
+    }
+    if (!placeholder && !supplied) {
         /* (a constexpr reference to a static temporary: the evaluator has
            no rule for it) */
         ScopedValue<EntityIndex> initializing(initializing_variable,
@@ -2455,6 +2463,8 @@ AnalysisResult SemanticAnalysis::declare_with_initializer(
         r = initializer(init, type, value);
         declared_initializer = false;
     }
+    if (declared_entity && r == AnalysisResult::IllFormed)
+        entity_table[declared_entity].initializer_in_error = true;
     if (r != AnalysisResult::WellFormed)
         return r;
     if (kind == Entity::Kind::Variable && m.exceptions.written) {

@@ -34,6 +34,8 @@ ALTERNATE_KEYWORD("__alignof__", Alignof, GnuAlternateKeywords)
 ALTERNATE_KEYWORD("_Static_assert", StaticAssert, ClangC11Keywords)
 ALTERNATE_KEYWORD("_Alignas", Alignas, ClangC11Keywords)
 ALTERNATE_KEYWORD("_Alignof", Alignof, ClangC11Keywords)
+/* [ext:clang_decltype] */
+ALTERNATE_KEYWORD("__decltype", Decltype, ClangDecltype)
 
 EXTENSION_KEYWORD(Attribute, "__attribute", GnuAttributes)
 EXTENSION_KEYWORD(Attribute, "__attribute__", GnuAttributes)

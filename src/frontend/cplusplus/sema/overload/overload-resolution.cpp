@@ -547,11 +547,11 @@ AnalysisResult SemanticAnalysis::best_viable_function(
             first = 1;
         size_t defaults = 0;
         if (c.function)
-            defaults = entity_table[c.function].details().default_arguments;
+            defaults = visible_default_arguments(c.function);
         /* default arguments that are not known: the candidate is taken to
            have them until an argument given rules it out */
         bool assumed =
-            c.function && entity_table[c.function].unknown_defaults &&
+            c.function && defaults_unknown_here(c.function) &&
             n < count + first &&
             !(entity_table[c.function].details().unknown_defaults_through &&
               n >= first + entity_table[c.function]

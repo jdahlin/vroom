@@ -81,6 +81,30 @@ void SemanticAnalysis::befriend_template(EntityIndex c, EntityIndex t)
     friends.append(f);
 }
 
+AnalysisResult SemanticAnalysis::closure_member_friend(SyntaxRef n,
+                                                       EntityIndex c,
+                                                       EntityIndex closure)
+{
+    for (TokenIndex t = n.first_token(); t + 2 < n.end_token(); t = t + 1)
+        if (tokens[t].kind == TokenKind::Keyword &&
+            syntax_parser.keyword_of(tokens[t]) == StandardKeyword::Operator &&
+            is_operator(tokens[t + 1],
+                        PreprocessingOpOrPunc::LeftParenthesis) &&
+            is_operator(tokens[t + 2],
+                        PreprocessingOpOrPunc::RightParenthesis)) {
+            EntityIndex op = entity_table[closure].details().call_operator;
+            if (op) {
+                befriend(c, op);
+                befriend_template(c, op);
+            }
+            break;
+        }
+    return ill_formed(n,
+                      "a member of a closure type is no friend declaration's "
+                      "target",
+                      "expr.prim.lambda.closure");
+}
+
 /* whether the friend declaration f names e */
 bool SemanticAnalysis::friend_names(const FriendRecord &f, EntityIndex e) const
 {
@@ -337,7 +361,11 @@ AnalysisResult SemanticAnalysis::friend_elaborated_class(EntityIndex c,
         return not_supported_because(
             n, "class.friend",
             "a friend elaborated type that does not use a class-key");
-    if (type.size() == 3) {
+    /* (N::template X<args>: the template keyword before the name) */
+    bool template_keyword =
+        type.size() == 4 &&
+        is_keyword(first_element(type.elements(2)), StandardKeyword::Template);
+    if (type.size() == 3 || template_keyword) {
         /* a qualified name: [basic.lookup.elab]/3, a class declared
            before */
         TypeIndex named = 0;
@@ -347,12 +375,11 @@ AnalysisResult SemanticAnalysis::friend_elaborated_class(EntityIndex c,
            crdtp::ProtocolTypeTraits<std::unique_ptr<Object>> in Object,
            whose partial specializations ask what Object derives from) */
         uint32_t outer_naming = naming_friend;
-        if (first_element(type.elements(2)).is(SyntaxKind::SimpleTemplateId) &&
-            first_element(first_element(type.elements(2)).elements())
-                .is_token())
-            naming_friend = tokens.identifier(
-                first_element(first_element(type.elements(2)).elements())
-                    .token());
+        SyntaxElement last = first_element(type.elements(type.size() - 1));
+        if (last.is(SyntaxKind::SimpleTemplateId) &&
+            first_element(last.elements()).is_token())
+            naming_friend =
+                tokens.identifier(first_element(last.elements()).token());
         AnalysisResult r = elaborated_type_specifier(type, named);
         naming_friend = outer_naming;
         declaring_specializations--;
@@ -375,6 +402,27 @@ AnalysisResult SemanticAnalysis::friend_elaborated_class(EntityIndex c,
         TypeIndex named = 0;
         Qualifiers cv = cv_none;
         declaring_specializations++;
+        /* [dcl.type.elab]/3: an elaborated-type-specifier's template-id
+           names a class template's specialization, never an alias
+           template's (also one an instantiation bound to a template
+           template-parameter) */
+        SyntaxElement template_name =
+            first_element(first_element(type.elements(1)).elements());
+        if (template_name.is_token() &&
+            tokens[template_name.token()].kind == TokenKind::Identifier) {
+            LookupResult x = lookup_unqualified(
+                tokens.identifier(template_name.token()), LookupFilter::Any);
+            EntityIndex named_template = x.entity;
+            if (!named_template)
+                named_template = x.unknown_entity;
+            if (alias_template_of(named_template)) {
+                declaring_specializations--;
+                return ill_formed(n,
+                                  "an elaborated-type-specifier shall not "
+                                  "name an alias template",
+                                  "dcl.type.elab");
+            }
+        }
         uint32_t outer_naming = naming_friend;
         if (first_element(first_element(type.elements(1)).elements())
                 .is_token())
@@ -1334,6 +1382,13 @@ AnalysisResult SemanticAnalysis::friend_member_function(
 {
     EntityIndex k = m.qualifier;
     uint32_t name = tokens.identifier(m.id);
+    /* [expr.prim.lambda.closure]/2 ([impl.clang] "a member of a lambda
+       should not be the target of a friend declaration"): a closure type's
+       members are unspecified beyond what the standard names, and none
+       is a friend's target */
+    if (k && entity_table[k].kind == Entity::Kind::ClassType &&
+        entity_table[k].details().lambda)
+        return closure_member_friend(n, c, k);
     if ((m.operator_function && m.allocation != AllocationFunction::None) ||
         m.literal_operator || m.conversion_function || m.aligned ||
         m.gnu_flags || c_language ||
@@ -1554,6 +1609,18 @@ AnalysisResult SemanticAnalysis::qualified_friend_function(
         befriend(c, prior);
         return AnalysisResult::WellFormed;
     }
+    /* [impl.clang] a function the namespace has only by a
+       using-declaration (the qualified name's lookup finds its target,
+       [namespace.udecl]/1): clang does not befriend it, "cannot befriend
+       target of using declaration" (cwg386; [dcl.meaning]/2.2 would) */
+    if (entity_table[prior].kind == Entity::Kind::Function &&
+        found.found_in == scope && in != scope &&
+        entity_table.bound_by_using(scope, name) &&
+        !entity_table[prior].c_language_linkage)
+        return ill_formed_at_token(m.id,
+                                   "a friend declaration names the target of "
+                                   "a using-declaration",
+                                   "namespace.udecl");
     if (entity_table[prior].kind != Entity::Kind::Function ||
         entity_table.find(found.found_in, name) != prior ||
         found.found_in != in)

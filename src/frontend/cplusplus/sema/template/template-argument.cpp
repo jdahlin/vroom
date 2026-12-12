@@ -1178,8 +1178,10 @@ AnalysisResult SemanticAnalysis::substituted_parameter_type(
  */
 bool SemanticAnalysis::template_parameters_accept(
     const FunctionTemplate &wanted, const FunctionTemplate &given,
-    TemplateRef outer, uint32_t position, const TemplateArgument *before)
+    TemplateRef outer, uint32_t position, const TemplateArgument *before,
+    bool &narrowing)
 {
+    narrowing = false;
     if (!outer || wanted.parameter_count != given.parameter_count)
         return false;
     const ImplementationDefinedBehavior &b = tokens.files.behavior;
@@ -1252,8 +1254,15 @@ bool SemanticAnalysis::template_parameters_accept(
                 return false;
             from = sp.type;
         }
-        if (!holds(from, y.type))
+        if (!holds(from, y.type)) {
+            const struct Type &f = type_table[from.unqualified()];
+            const struct Type &t = type_table[y.type.unqualified()];
+            narrowing = f.kind == Type::Kind::Fundamental &&
+                        t.kind == Type::Kind::Fundamental &&
+                        fundamental_type_is_integral(f.fundamental) &&
+                        fundamental_type_is_integral(t.fundamental);
             return false;
+        }
     }
     return true;
 }
@@ -1347,6 +1356,24 @@ AnalysisResult SemanticAnalysis::template_argument_for(
                 at, "temp.arg.nontype",
                 "a parameter typed by a type parameter with no argument yet");
         to = QualifiedType::make(before[typed_by].type.unqualified(), cv_none);
+        /* [temp.param]/10: a parameter of type "array of T" or of
+           function type T is adjusted to "pointer to T" (before C++17 its
+           argument needs linkage, [temp.arg.nontype]/1, not checked) */
+        bool adjusted =
+            type_table[to.unqualified()].kind == Type::Kind::Function ||
+            type_table[to.unqualified()].kind == Type::Kind::Array;
+        if (adjusted &&
+            tokens.files.behavior.edition < StandardEdition::Cplusplus17)
+            return not_supported_because(
+                at, "temp.arg.nontype",
+                "a parameter of function or array type typed by a type "
+                "parameter, before C++17");
+        if (type_table[to.unqualified()].kind == Type::Kind::Function)
+            to = QualifiedType::make(type_table.pointer_to(to), cv_none);
+        else if (type_table[to.unqualified()].kind == Type::Kind::Array)
+            to = QualifiedType::make(
+                type_table.pointer_to(type_table[to.unqualified()].operand),
+                cv_none);
         /* (a type that is itself a template parameter, in a partial
            specialization's arguments: a name of the same type or a
            value-dependent expression below, else refused there) */
@@ -2028,7 +2055,11 @@ AnalysisResult SemanticAnalysis::address_argument(SyntaxRef at,
     /* [over.over]/1: "a non-type template parameter": an overload set's
        name is the function the parameter's type selects */
     FunctionSet set;
-    bool selected = named_function_set(operand, set);
+    /* (a function template-id too: the parameter's type deduces what
+       its arguments leave, [temp.deduct.funcaddr]) */
+    bool selected =
+        named_function_set(operand, set) ||
+        operand.is(SyntaxKind::SimpleTemplateId, SyntaxKind::TemplateId);
     ExpressionMeaning m;
     AnalysisResult result;
     if (selected)
@@ -2264,6 +2295,28 @@ AnalysisResult SemanticAnalysis::member_pointer_argument(SyntaxRef at,
     out.type = to;
     if (written.is_token() && written.keyword() == StandardKeyword::Nullptr)
         return AnalysisResult::WellFormed;
+    /* [expr.prim.paren]/1: (&C::m) is what &C::m is; before C++11
+       [ext:clang_later_edition_features] clang's -Wc++11-extensions, as
+       address_argument's */
+    SyntaxElement unparenthesized = written;
+    while (unparenthesized.is(SyntaxKind::PrimaryExpression) &&
+           unparenthesized.size() == 3 &&
+           first_element(unparenthesized.elements())
+               .is(PreprocessingOpOrPunc::LeftParenthesis))
+        unparenthesized = first_element(unparenthesized.elements(1));
+    UnaryOperationPrefix inner = unparenthesized.unary_operation().prefix();
+    if (unparenthesized != written && inner &&
+        inner.op().is(PreprocessingOpOrPunc::Ampersand)) {
+        if (!tokens.files.behavior.has(LanguageFeature::RvalueReferences) &&
+            !instantiation_depth) {
+            AnalysisResult extension = recoverable_extension_used(
+                DiagnosticId::SemaCxx11Extension, written.first_token(),
+                "parentheses around address non-type template arguments");
+            if (extension != AnalysisResult::WellFormed)
+                return extension;
+        }
+        return member_pointer_argument(at, to, unparenthesized, out);
+    }
     ExpressionMeaning m;
     VTRY(r, target_expression(written, to, m));
     /* [expr.const]/10: the name of a constexpr variable that was
@@ -2560,11 +2613,24 @@ AnalysisResult SemanticAnalysis::template_template_argument(
     const FunctionTemplate given = function_templates[a];
     const FunctionTemplate wanted =
         function_templates[entity_table[parameter].template_record];
+    bool narrowing = false;
     if (!template_parameters_match(wanted, given) &&
-        !template_parameters_accept(wanted, given, outer, position, before))
+        !template_parameters_accept(wanted, given, outer, position, before,
+                                    narrowing)) {
+        /* [temp.arg.template]/3, [temp.arg.nontype]/2: a value of P's
+           parameter that A's parameter's type does not hold would be a
+           narrowing conversion ([dcl.init.list]/7), so A is not at least
+           as specialized */
+        if (narrowing)
+            return ill_formed(at,
+                              "a template template argument whose non-type "
+                              "parameter's type does not hold the values of "
+                              "the template template-parameter's",
+                              "temp.arg.template");
         return not_supported_because(
             at, "temp.arg.template",
             "a template template argument whose parameters do not match");
+    }
     /* [temp.arg.template]/3: "P is at least as specialized as A": a
        constrained A needs P's constraints to subsume its own
        ([temp.constr.order]); the templates of this analysis compare by

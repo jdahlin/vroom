@@ -372,6 +372,8 @@ SemanticAnalysis::conversion_function_result(EntityIndex f) const
     ExpressionMeaning value;
     value.type = result;
     value.category = ValueCategory::Prvalue;
+    /* a call's result: no null pointer constant ([conv.ptr]/1) */
+    value.evaluation = Constness::NotConstant;
     const struct Type &r = type_table[result.unqualified()];
     if (r.kind == Type::Kind::LvalueReference) {
         value.type = r.operand;
@@ -958,17 +960,8 @@ Analysed<bool> SemanticAnalysis::conversion_function_call(SyntaxRef at,
     /* (and no second base, where lookup of the conversion functions
        through using-declarations is not known to be right) */
     /* ([over.ics.rank]/3-/4 compared both standard conversion sequences
-       of each pair of candidates, compare_conversions; not to a void
-       pointer, where [impl.clang] a const X0* source is a proper
-       subsequence ([over.ics.rank]/3.2.1) of an X0* one) */
-    const struct Type &target = type_table[to.unqualified()];
-    bool to_void_pointer =
-        target.kind == Type::Kind::Pointer &&
-        type_table[target.operand.unqualified()].kind ==
-            Type::Kind::Fundamental &&
-        type_table[target.operand.unqualified()].fundamental ==
-            FundamentalType::Void;
-    if (ambiguous && !to_void_pointer &&
+       of each pair of candidates, compare_conversions) */
+    if (ambiguous &&
         !repeated_base_class(type_table[m.type.unqualified()].entity) &&
         !templated_class(type_table[m.type.unqualified()].entity))
         return ill_formed(at, "an ambiguous conversion function",
@@ -1021,6 +1014,19 @@ Analysed<bool> SemanticAnalysis::conversion_function_call(SyntaxRef at,
                           "potentially invoked and it is deleted or "
                           "inaccessible",
                           "class.temporary");
+    /* [class.dtor]/14, [class.temporary]/4: the result object of a
+       conversion function returning a class by value is destroyed at the
+       end of the full-expression; its destructor is potentially invoked
+       and shall be usable there */
+    if (aggregate_prvalue(m) && !entity_table[c].details().lambda &&
+        !unevaluated &&
+        conversion_function_result(f).category == ValueCategory::Prvalue &&
+        !result_destructible(to))
+        return ill_formed(at,
+                          "the destructor of a temporary object is "
+                          "potentially invoked and it is deleted or "
+                          "inaccessible",
+                          "class.dtor");
     if (aggregate_prvalue(m) && !entity_table[c].details().lambda) {
         const char *why = "";
         /* (at namespace scope too: the temporary is the initializer's own,

@@ -225,13 +225,32 @@ bool SemanticAnalysis::unparsed_may_declare_in(uint32_t name,
     EntityIndex target = nominated;
     if (!is_namespace(target))
         target = enclosing_namespace(target);
-    return std::any_of(unparsed_declarations.begin(),
-                       unparsed_declarations.end(),
-                       [&](const UnparsedRange &u) {
-                           return unparsed_scope_reaches(u.scope, target) &&
-                                  range_may_declare(tokens, syntax_parser,
-                                                    u.first, u.end, name);
-                       });
+    for (const UnparsedRange &u : unparsed_declarations) {
+        if (!unparsed_scope_reaches(u.scope, target) ||
+            !range_may_declare(tokens, syntax_parser, u.first, u.end, name))
+            continue;
+        /* [namespace.memdef]/2: a declaration of an enclosing namespace
+           declares no new member of target unless it opens a namespace
+           definition, or target reaches its own namespace by a
+           using-directive (X::X() at the global scope declares no X of
+           N::N) */
+        bool strictly_enclosing = is_namespace(u.scope) && u.scope != target &&
+                                  namespace_encloses(u.scope, target);
+        if (!strictly_enclosing)
+            return true;
+        /* ([namespace.qual]/2: the directives qualified lookup in target
+           follows are those of target, or of a namespace inline in it) */
+        for (const UsingDirectiveRecord &d : using_directives)
+            if (namespace_encloses(target, d.scope) &&
+                namespace_encloses(u.scope, d.nominated))
+                return true;
+        for (TokenIndex t = u.first; t < u.end; t++)
+            if (tokens[t].kind == TokenKind::Keyword &&
+                syntax_parser.keyword_of(tokens[t]) ==
+                    StandardKeyword::Namespace)
+                return true;
+    }
+    return false;
 }
 
 bool SemanticAnalysis::ill_formed_member_may_declare(uint32_t name) const
@@ -696,7 +715,8 @@ AnalysisResult SemanticAnalysis::declaration(SyntaxRef n)
     if (d.result == AnalysisResult::IllFormed &&
         unsupported.size() == unsupported_before &&
         (tree[n].kind == SyntaxKind::ExplicitSpecialization ||
-         tree[n].kind == SyntaxKind::ExplicitInstantiation))
+         tree[n].kind == SyntaxKind::ExplicitInstantiation ||
+         d.specialization_without_head))
         declares = true;
     bool refused_use =
         d.refused_instantiation && d.result == AnalysisResult::WellFormed;
@@ -953,6 +973,17 @@ void SemanticAnalysis::check_late_undeclared_calls()
         for (AnalysedDeclaration &d : declarations) {
             bool contains =
                 d.node.first_token() <= c.at && c.at < d.node.end_token();
+            /* (and an explicit instantiation that took the call's refusal
+               as its verdict, instantiate_pending: the declaration clang's
+               note "in instantiation of" names) */
+            if (!contains && d.result == AnalysisResult::Unsupported) {
+                const UnsupportedConstruct &u =
+                    unsupported[d.first_unsupported];
+                contains =
+                    tree[d.node].kind == SyntaxKind::ExplicitInstantiation &&
+                    !strcmp(u.subclause, "basic.lookup.unqual") &&
+                    u.node.first_token() <= c.at && c.at < u.node.end_token();
+            }
             if (contains && d.result != AnalysisResult::IllFormed)
                 d.result = AnalysisResult::IllFormed;
         }

@@ -189,6 +189,19 @@ AnalysisResult SemanticAnalysis::anonymous_union_member(EntityIndex c,
                                                         const Specified &s,
                                                         Access access)
 {
+    /* [ext:clang_atomic] _Atomic on an anonymous union or struct is
+       ignored with clang's warning "anonymous union cannot be '_Atomic'" */
+    {
+        const struct Type &atomic = type_table[s.type.unqualified()];
+        if (atomic.kind == Type::Kind::Atomic &&
+            type_table[atomic.operand.unqualified()].kind ==
+                Type::Kind::ClassType) {
+            Specified plain = s;
+            plain.type =
+                QualifiedType::make(atomic.operand.unqualified(), s.type.cv());
+            return anonymous_union_member(c, n, plain, access);
+        }
+    }
     const struct Type record = type_table[s.type.unqualified()];
     /* [class.union.anon]/3: an anonymous union declared in a namespace
        shall be declared static (or be in an unnamed namespace, not
@@ -556,6 +569,22 @@ AnalysisResult SemanticAnalysis::class_definition_body(SyntaxRef n,
                 "identifier nor an instantiated template-id");
         }
     } else if (!unnamed) {
+        /* [class.pre]/3: a class-head-name that is a simple-template-id
+           declares an explicit or a partial specialization, which only a
+           template-head introduces (one ends right before the class-key) */
+        TokenIndex key = n.first_token();
+        bool after_head =
+            key.index() > 0 &&
+            (is_operator(tokens[key - 1], PreprocessingOpOrPunc::Greater) ||
+             is_operator(tokens[key - 1],
+                         PreprocessingOpOrPunc::GreaterGreater));
+        if (name_syntax.simple_template_id() && !after_head)
+            return ill_formed(n,
+                              "a class declaration whose class-head-name is "
+                              "a simple-template-id shall be an explicit or "
+                              "partial specialization, introduced by "
+                              "template<>",
+                              "class.pre");
         return not_supported_because(
             n, "class.pre",
             "the class-head-name is not an identifier or a "
@@ -638,6 +667,18 @@ AnalysisResult SemanticAnalysis::class_definition_body(SyntaxRef n,
                 entity_table.find(q.entity, tokens.identifier(head_name));
             if (y && entity_table[y].details().hidden_type)
                 y = entity_table[y].details().hidden_type;
+            /* [impl.clang] a base's member class the class has by a
+               using-declaration (cwg284: struct D::X {} after using C::X)
+               is defined as that base's: clang accepts it */
+            if (y &&
+                entity_table.bound_by_using(q.entity,
+                                            tokens.identifier(head_name)) &&
+                entity_table[y].kind == Entity::Kind::ClassType &&
+                !entity_table[y].defined &&
+                entity_table[entity_table[y].enclosing].kind ==
+                    Entity::Kind::ClassType &&
+                !entity_table[entity_table[y].enclosing].instantiation)
+                q.entity = entity_table[y].enclosing;
             bool declared = y &&
                             entity_table[y].kind == Entity::Kind::ClassType &&
                             entity_table[y].enclosing == q.entity;
@@ -1180,6 +1221,23 @@ AnalysisResult SemanticAnalysis::class_definition_body(SyntaxRef n,
                 continue;
             }
             auto declaration = member.member_declaration();
+            /* [temp.explicit]/3: an explicit instantiation appears at
+               namespace scope, never in a member-specification ([impl.clang]
+               a syntax error there) */
+            if (!declaration && member.is(SyntaxKind::ExplicitInstantiation)) {
+                entity_table[c].member_ill_formed = true;
+                if (analysing && !entity_table[c].instantiation &&
+                    !instantiation_depth)
+                    result = worse(
+                        result,
+                        ill_formed(member,
+                                   "an explicit instantiation shall appear "
+                                   "at namespace scope",
+                                   "temp.explicit"));
+                else
+                    result = worse(result, AnalysisResult::IllFormed);
+                continue;
+            }
             if (!declaration) {
                 /* a node the grammar does not place here (unparsed, an
                explicit instantiation kept as an error) */
@@ -1817,7 +1875,8 @@ SemanticAnalysis::elaborated_type_specifier_resolve(ElaboratedTypeSpecifier n,
             entity_table[q.entity].kind == Entity::Kind::ClassType &&
             tokens.identifier(t) == entity_table[q.entity].name)
             c = q.entity;
-        if (!c && !found.unknown && !declaration_not_parsed_seen)
+        if (!c && !found.unknown &&
+            !unparsed_may_declare_in(tokens.identifier(t), q.entity))
             return ill_formed_at_token(t,
                                        "if the name lookup does not find a "
                                        "previously declared type-name, the "
@@ -1882,12 +1941,34 @@ SemanticAnalysis::elaborated_type_specifier_resolve(ElaboratedTypeSpecifier n,
             scope = q.entity;
             qualified = true;
         }
-        /* (with the template keyword in an instantiation, which may name
-           an alias template: not analysed) */
-        if (parts.template_keyword && instantiation_depth)
-            return not_supported_because(
-                n, "dcl.type.elab",
-                "an elaborated-type-specifier of an unhandled form");
+        /* [dcl.type.elab]/3: the template-id names a class template's
+           specialization, never an alias template's (with the template
+           keyword in an instantiation, where the qualifier was dependent) */
+        if (parts.template_keyword && instantiation_depth) {
+            SyntaxElement name =
+                parts.template_id.simple_template_id().template_name();
+            EntityIndex named{};
+            if (name) {
+                uint32_t identifier = tokens.identifier(name.token());
+                LookupResult x;
+                if (qualified)
+                    x = lookup_qualified(scope, identifier, LookupFilter::Any);
+                else
+                    x = lookup_unqualified(identifier, LookupFilter::Any);
+                named = x.entity;
+                if (!named)
+                    named = x.unknown_entity;
+            }
+            if (!named)
+                return not_supported_because(
+                    n, "dcl.type.elab",
+                    "an elaborated-type-specifier of an unhandled form");
+            if (alias_template_of(named))
+                return ill_formed(n,
+                                  "an elaborated-type-specifier shall not "
+                                  "name an alias template",
+                                  "dcl.type.elab");
+        }
         TypeIndex t = 0;
         AnalysisResult r = with_value(
             injected_template_id, InjectedTemplateId::Elaborated, [&] {
@@ -3441,6 +3522,23 @@ AnalysisResult SemanticAnalysis::held_property(SyntaxRef declaration,
     entity_table.set(entity_table[e], &EntityDetails::held_because, "ext.gnu");
     note_held(e);
     last_declared = e;
+    /* its accessors' names: property ( get = NAME , put = NAME ) */
+    MsPropertyAccessors accessors;
+    accessors.property = e;
+    for (TokenIndex t = declaration.first_token();
+         t + 3 < declaration.end_token(); t++) {
+        if (tokens[t].kind != TokenKind::Identifier ||
+            tokens[t + 2].kind != TokenKind::Identifier ||
+            !is_operator(tokens[t + 1], PreprocessingOpOrPunc::Equal))
+            continue;
+        OwnedBuffer key;
+        tokens.spelling(t, key.get());
+        if (key.size() == 3 && !memcmp(key.data(), "get", 3))
+            accessors.get = tokens.identifier(t + 2);
+        if (key.size() == 3 && !memcmp(key.data(), "put", 3))
+            accessors.put = tokens.identifier(t + 2);
+    }
+    ms_properties.append(accessors);
     return AnalysisResult::WellFormed;
 }
 

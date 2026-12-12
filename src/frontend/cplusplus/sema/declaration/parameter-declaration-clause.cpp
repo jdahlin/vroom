@@ -710,7 +710,8 @@ AnalysisResult SemanticAnalysis::function(SyntaxRef parameters,
            deleted when forming the function type." */
         /* [class.abstract]/3 (Note), [dcl.fct.def.general]/2: a
            parameter of abstract class type is checked where the function
-           is defined or called: not analysed */
+           is defined or called ([expr.call]/7, call_with); a declaration
+           alone has it (P0929R2, which clang applies to every edition) */
         if (abstract_class(t)) {
             /* [impl.clang] C++17's [temp.deduct]/8.12, which clang keeps
                after P0929R2: a substitution that makes a parameter of
@@ -726,8 +727,6 @@ AnalysisResult SemanticAnalysis::function(SyntaxRef parameters,
                                   "the type of a parameter of a function "
                                   "definition shall not be an abstract class",
                                   "dcl.fct.def.general");
-            return not_supported_because(declarations2[k], "class.abstract",
-                                         "a parameter of abstract class type");
         }
         if (record.kind == Type::Kind::Array)
             t = QualifiedType::make(type_table.pointer_to(record.operand),
@@ -816,6 +815,23 @@ AnalysisResult SemanticAnalysis::function(SyntaxRef parameters,
             undo_substitution(listed_mark);
             unsupported.resize(unsupported_before);
             value.allows = ExceptionSpecification::Allowance::Unknown;
+            /* [impl.clang] before C++11 a member class declared later is
+               "not yet instantiated" here, an error of the class's
+               instantiation; once the translation unit has had an error,
+               clang says nothing more (FindInstantiatedDecl) and keeps the
+               function with a specification that allows every exception:
+               a pointer with a dynamic specification is "not superset of
+               source" whatever it lists (cwg1330's bpf1, bpf2, bpf4) */
+            if (!tokens.files.behavior.has(LanguageFeature::RvalueReferences)) {
+                if (!diagnostics.error_count && !substituting)
+                    return ill_formed(dynamic_exceptions,
+                                      "a member class named before its "
+                                      "declaration in a class template's "
+                                      "exception specification is not yet "
+                                      "instantiated",
+                                      "temp.inst");
+                value.allows = ExceptionSpecification::Allowance::All;
+            }
         } else if (listed == AnalysisResult::Unsupported && may_qualify &&
                    defining_class &&
                    !entity_table[defining_class].instantiation) {
@@ -910,8 +926,7 @@ AnalysisResult SemanticAnalysis::function(SyntaxRef parameters,
                               "the return type of a function definition "
                               "shall not be an abstract class",
                               "dcl.fct.def.general");
-        return not_supported_because(parameters, "class.abstract",
-                                     "a return type that is an abstract class");
+        /* (a declaration alone has it, P0929R2) */
     }
     /* [except.spec]/2: part of the type since C++17 (P0012R1); before it
        a function's own, which nothing analysed asks about */

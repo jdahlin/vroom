@@ -150,6 +150,9 @@ EXTENSION(ClangC11Keywords, "clang_c11_keywords", Clang,
           "clang Language Extensions, C11 keywords in C++: _Static_assert, _Alignas and "
           "_Alignof, other spellings of static_assert, alignas and alignof with the same "
           "meaning (clang: -Wc11-extensions)")
+EXTENSION(ClangDecltype, "clang_decltype", Clang,
+          "clang Language Extensions, __decltype: another spelling of decltype, in every "
+          "edition (C++98 too, with decltype's meaning)")
 EXTENSION(ClangC11ThreadLocal, "clang_c11_thread_local", Clang,
           "clang Language Extensions, C11 _Thread_local in C++: a storage-class-specifier with "
           "C11's rules (constant initialization, trivial destruction, static or namespace "

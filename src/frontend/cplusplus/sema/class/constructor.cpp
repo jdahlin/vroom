@@ -79,6 +79,45 @@ bool SemanticAnalysis::declares_special_member(EntityIndex c,
 
 /* whether the default argument is, all of it, class c's name and one
    parenthesized group: X(...), not X(...).m() */
+/* whether e is a call f(...) of a member function of class c, of one
+   declaration, already declared, whose type returns an lvalue reference to
+   c (C &f(); C(const C &, C = f())) */
+bool SemanticAnalysis::names_member_returning_reference(SyntaxElement e,
+                                                        EntityIndex c)
+{
+    TokenIndex t = e.first_token();
+    TokenIndex end = e.end_token();
+    if (is_operator(tokens[t], PreprocessingOpOrPunc::Equal))
+        t++;
+    if (tokens[t].kind != TokenKind::Identifier)
+        return false;
+    EntityIndex f = entity_table.find(c, tokens.identifier(t));
+    if (!f || entity_table[f].kind != Entity::Kind::Function ||
+        entity_table[f].details().next_overload ||
+        entity_table[f].details().member_templates)
+        return false;
+    const struct Type &ft = type_table[entity_table[f].type.unqualified()];
+    if (ft.kind != Type::Kind::Function)
+        return false;
+    const struct Type &r = type_table[ft.operand.unqualified()];
+    if (r.kind != Type::Kind::LvalueReference ||
+        r.operand.unqualified() != entity_table[c].type.unqualified())
+        return false;
+    t++;
+    if (!is_operator(tokens[t], PreprocessingOpOrPunc::LeftParenthesis))
+        return false;
+    uint32_t depth = 0;
+    for (; t < end; t++) {
+        if (is_operator(tokens[t], PreprocessingOpOrPunc::LeftParenthesis))
+            depth++;
+        else if (is_operator(tokens[t],
+                             PreprocessingOpOrPunc::RightParenthesis) &&
+                 !--depth)
+            return t + 1 == end;
+    }
+    return false;
+}
+
 bool SemanticAnalysis::names_class_call(SyntaxElement e, EntityIndex c)
 {
     TokenIndex t = e.first_token();
@@ -254,11 +293,10 @@ AnalysisResult SemanticAnalysis::member_template_declaration(
         while (declared_id.is(SyntaxKind::PtrDeclarator) &&
                declared_id.size() == 2)
             declared_id = last_element(declared_id.elements());
-        /* (and its array bounds: static T x[]; not in a class template's
-           specialization, whose later definition may give the bound after a
-           first use) */
-        while (!entity_table[c].instantiation &&
-               declared_id.is(SyntaxKind::NoptrDeclarator) &&
+        /* (and its array bounds: static T x[]; in a class template's
+           specialization a later definition may give the bound after a
+           first use, define_variable_instantiation) */
+        while (declared_id.is(SyntaxKind::NoptrDeclarator) &&
                declared_id.size() >= 3 &&
                first_element(declared_id.elements(1))
                    .is(PreprocessingOpOrPunc::LeftBracket))
@@ -1215,6 +1253,26 @@ AnalysisResult SemanticAnalysis::special_member_declarator(
                    calls this constructor where it is copied (a reference
                    binds a copy before C++11, a value before C++17):
                    clang's "recursive evaluation of default argument" */
+                /* [dcl.fct.default]/9: a default argument that is a call
+                   of the class's own function returning X& is an lvalue
+                   of the class: a parameter of type X copies it with this
+                   constructor, in every edition */
+                if (listed[i].default_argument &&
+                    parameters[i].unqualified() ==
+                        entity_table[c].type.unqualified() &&
+                    names_member_returning_reference(listed[i].default_argument,
+                                                     c))
+                    return ill_formed_at_token(
+                        m.id, "recursive evaluation of default argument",
+                        "dcl.fct.default");
+                /* (an lvalue reference binds to that lvalue directly,
+                   [dcl.init.ref]/5.1: no copy) */
+                if (listed[i].default_argument &&
+                    type_table[parameters[i].unqualified()].kind ==
+                        Type::Kind::LvalueReference &&
+                    names_member_returning_reference(listed[i].default_argument,
+                                                     c))
+                    continue;
                 if (!listed[i].default_argument ||
                     !names_class_call(listed[i].default_argument, c))
                     return not_supported_because(
@@ -5509,9 +5567,20 @@ AnalysisResult SemanticAnalysis::class_conversion(SyntaxRef n, EntityIndex c,
            void (a substitution failure: requires { std::tuple_size<T>(); }) */
         return ill_formed(n, "a type conversion to an incomplete class",
                           "expr.type.conv");
-    if (!entity_table[c].details().size)
+    /* ([temp.inst]/1: a specialization whose implicit instantiation this
+       declaration found ill-formed, reported there) */
+    if (!entity_table[c].details().size) {
+        InstantiationRef made = entity_table[c].instantiation;
+        if (made && instantiations[made].class_ill_formed &&
+            instantiations[made].failed_in == current_declaration &&
+            !instantiation_depth)
+            return ill_formed(n,
+                              "a type conversion to a class specialization "
+                              "whose instantiation is ill-formed",
+                              "temp.inst");
         return not_supported_because(
             n, "expr.type.conv", "a type conversion to a class with no size");
+    }
     OwnedArray<ExpressionMeaning> arguments;
     InitializedValue value;
     AnalysisResult r = AnalysisResult::WellFormed;

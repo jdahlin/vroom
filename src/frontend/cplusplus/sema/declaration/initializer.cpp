@@ -890,6 +890,14 @@ AnalysisResult SemanticAnalysis::vector_initialization(SyntaxRef at,
     if (type_table[m.type.unqualified()].kind == Type::Kind::ClassType) {
         /* [dcl.init]/17.7: by a conversion function */
         VTRY(conversion, conversion_function_call(at, m, type, false).result());
+        /* ... [over.match.copy]/1: none whose result converts to the
+           vector ([impl.clang] lax conversions between two different
+           extended vectors are no implicit conversion) */
+        if (type_table[m.type.unqualified()].kind == Type::Kind::ClassType)
+            return ill_formed(at,
+                              "no conversion function converts the class to "
+                              "the vector type",
+                              "over.match.copy");
     }
     const struct Type source = type_table[m.type.unqualified()];
     bool bits = m.type.unqualified() != type.unqualified() &&
@@ -900,6 +908,17 @@ AnalysisResult SemanticAnalysis::vector_initialization(SyntaxRef at,
     bool splat = target.kind == Type::Kind::ExtVector &&
                  is_arithmetic(m.type) &&
                  fundamental_of(m.type) != FundamentalType::Bool;
+    /* [ext:clang_ext_vector_type] there is no conversion between two
+       different extended vector types (the implicit conversion
+       sequence's rule) */
+    if (!bits && !splat && source.kind == Type::Kind::ExtVector &&
+        target.kind == Type::Kind::ExtVector &&
+        (source.bound != target.bound ||
+         source.operand.unqualified() != target.operand.unqualified()))
+        return ill_formed(at,
+                          "there is no conversion between two different "
+                          "extended vector types",
+                          "dcl.init");
     if (!bits && !splat)
         return same_type_copy(at, m, type, Constness::NotConstant, result);
     VTRY(r, operand_value(at, m));

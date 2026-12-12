@@ -1073,8 +1073,8 @@ AnalysisResult SemanticAnalysis::explicit_instantiation(ExplicitInstantiation n)
     /* [temp.explicit]/3: a variable template's specialization named
        through its class or namespace (template int C::v<int>;) */
     EntityIndex variable_qualifier = {};
-    if (SyntaxRef id =
-            qualified_variable_specialization_id(d, variable_qualifier, true))
+    if (SyntaxRef id = qualified_variable_specialization_id(
+            d, variable_qualifier, true, true))
         return variable_explicit_instantiation(n, d, lead, id, extern_,
                                                variable_qualifier);
     if (qid &&
@@ -1284,7 +1284,7 @@ SyntaxRef SemanticAnalysis::variable_specialization_id(SyntaxRef d,
    template-id, N::name<args>, its qualifier a namespace or class the template
    is a member of ([namespace.qual]/2); qualifier is that scope */
 SyntaxRef SemanticAnalysis::qualified_variable_specialization_id(
-    SyntaxRef d, EntityIndex &qualifier, bool references)
+    SyntaxRef d, EntityIndex &qualifier, bool references, bool instantiation)
 {
     qualifier = 0;
     variable_specialization_misplaced = false;
@@ -1340,7 +1340,12 @@ SyntaxRef SemanticAnalysis::qualified_variable_specialization_id(
     EntityIndex scope = home;
     while (scope != current_scope && scope)
         scope = entity_table[scope].enclosing;
-    if (scope != current_scope) {
+    /* ([temp.explicit]/2 before C++11 has no such rule for an explicit
+       instantiation: [impl.clang] accepted, without a diagnostic) */
+    bool anywhere =
+        instantiation && m.qualified_namespace &&
+        !tokens.files.behavior.has(LanguageFeature::RvalueReferences);
+    if (scope != current_scope && !anywhere) {
         variable_specialization_misplaced = true;
         return 0;
     }
@@ -1408,6 +1413,16 @@ AnalysisResult SemanticAnalysis::held_specialization_name(SyntaxRef n,
                               "it",
                               rule);
     }
+    /* [temp.expl.spec]/1, [temp.explicit]/3: a declarator that is no
+       function's names a variable template's specialization: a name that
+       only function templates have names none ([impl.clang] "no variable
+       template matches specialization") */
+    if (names_function_template(x.unknown_entity) &&
+        !names_variable_template(x.unknown_entity))
+        return ill_formed(n,
+                          "a variable's template-id names no variable "
+                          "template",
+                          rule);
     AnalysisResult refused = not_supported(n, rule);
     name_lookup_detail(first_element(id.elements()).token(), x);
     return refused;
@@ -1639,7 +1654,10 @@ AnalysisResult SemanticAnalysis::variable_explicit_instantiation(
              EntityDetails::InstantiationKind::None &&
          entity_table[e].details().explicitly_instantiated !=
              EntityDetails::InstantiationKind::Declaration) ||
-        !namespace_encloses(current_scope, home))
+        (!namespace_encloses(current_scope, home) &&
+         /* ([impl.clang] anywhere before C++11:
+            qualified_variable_specialization_id) */
+         tokens.files.behavior.has(LanguageFeature::RvalueReferences)))
         return ill_formed(n,
                           "a variable instantiation of mismatched "
                           "type, linkage or namespace",
@@ -1992,6 +2010,34 @@ AnalysisResult SemanticAnalysis::named_specialization(
             n, rule, "a declaration of another form (no declarator)");
     if (!tail[has_spec].is(SyntaxKind::NoptrDeclarator, SyntaxKind::Declarator,
                            SyntaxKind::PtrDeclarator)) {
+        /* [class.qual]/2: in A<int>::A<int>(...) the name after :: is the
+           injected-class-name, which names the constructor; a constructor
+           name takes no template arguments ([temp.names]/3: clang's
+           "qualified reference to 'A' is a constructor name rather than a
+           template name") */
+        SyntaxElement declared = tail[has_spec];
+        if (declared.is(SyntaxKind::InitDeclarator) && declared.size())
+            declared = first_element(declared.elements());
+        if (declared.is(SyntaxKind::QualifiedId) && declared.size() == 2) {
+            SyntaxElement qualifier = first_element(declared.elements());
+            SyntaxElement last = last_element(declared.elements());
+            SyntaxElement before;
+            if (qualifier.is(SyntaxKind::NestedNameSpecifier) &&
+                qualifier.size() == 2)
+                before = first_element(qualifier.elements());
+            if (last.is(SyntaxKind::SimpleTemplateId) && last.size() &&
+                before.is(SyntaxKind::SimpleTemplateId) && before.size() &&
+                first_element(last.elements()).is_identifier() &&
+                first_element(before.elements()).is_identifier() &&
+                tokens.identifier(first_element(last.elements()).token()) ==
+                    tokens.identifier(first_element(before.elements()).token()))
+                return ill_formed(last,
+                                  "a name after :: that is its class's "
+                                  "injected-class-name names the "
+                                  "constructor, which takes no template "
+                                  "arguments",
+                                  "class.qual");
+        }
         VTRY(held, held_specialization_name(n, tail[has_spec], rule));
         return not_supported_because(
             n, rule, "a declarator that is neither noptr nor ptr");
@@ -2150,6 +2196,16 @@ AnalysisResult SemanticAnalysis::named_specialization(
     bool constructor = !friend_of && member_of && !m.destructor &&
                        !m.template_id && !conversion &&
                        entity_table[member_of].name == tokens.identifier(m.id);
+    /* [class.ctor]/1 (CWG1435): a constructor's declarator-id is the
+       injected-class-name, never a template-id of the class's name (clang:
+       "out-of-line constructor ... cannot have template arguments") */
+    if (!friend_of && member_of && !m.destructor && m.template_id &&
+        !conversion && !s.has_type && m.id &&
+        entity_table[member_of].name == tokens.identifier(m.id))
+        return ill_formed(n,
+                          "a constructor's declarator-id shall not be a "
+                          "template-id",
+                          "class.ctor");
     if (!friend_of && !conversion && !s.has_type && !constructor &&
         !m.destructor)
         return not_supported_because(n, rule,
@@ -2264,6 +2320,21 @@ AnalysisResult SemanticAnalysis::named_specialization(
                     "function template",
                     rule);
         }
+        /* [temp.expl.spec]/16: a member of a specialization explicitly
+           specialized is one its template declares; a class that declares
+           no constructor has only the implicit ones (clang: "does not
+           specialize an instantiated member") */
+        if (constructor && entity_table[member_of].instantiation &&
+            entity_table[member_of].defined &&
+            !entity_table[member_of].details().first_constructor &&
+            !entity_table[member_of].details().constructor_templates &&
+            !strcmp(rule, "temp.expl.spec"))
+            return ill_formed_at_token(m.id,
+                                       "an explicit specialization of a "
+                                       "member of a specialization names a "
+                                       "member its template declares, not an "
+                                       "implicit constructor",
+                                       rule);
         return not_supported_because(
             n, rule, "no function template found for the declarator-id");
     }
@@ -2605,6 +2676,10 @@ AnalysisResult SemanticAnalysis::class_explicit_instantiation(
     uint32_t prior = find_instantiation(t, arguments.data(), arguments.size());
     TypeIndex type = 0;
     r = template_type(id, qualifier, qualifier != 0, type);
+    /* (the specialization's instantiation was ill-formed: [impl.clang]
+       an error reported with a note of this instantiation) */
+    if (r == AnalysisResult::IllFormed && unsupported.size() == refusals_before)
+        return r;
     if (r != AnalysisResult::WellFormed)
         return not_supported_since(
             n, "temp.explicit",
@@ -2998,6 +3073,27 @@ AnalysisResult SemanticAnalysis::member_explicit_instantiation(
        [temp.explicit]/10) */
     EntityIndex f = explicit_instantiation_target(c, m, type, cv, ref,
                                                   has_specifiers, variable);
+    /* [temp.explicit]/4: the name of a member function of the
+       instantiated class whose functions of the name, none a template, are
+       all of other types designates none (clang: "does not refer to a
+       function template, variable, or static data member") */
+    if (!f && !variable && c.defined && has_specifiers && !m.destructor &&
+        !m.conversion_function && !m.operator_function && m.id) {
+        OwnedArray<EntityIndex> functions;
+        if (EntityIndex named =
+                entity_table.find(m.qualifier, tokens.identifier(m.id)))
+            overload_set(named, functions);
+        bool plain = !functions.empty();
+        for (EntityIndex g : functions)
+            if (entity_table[g].kind != Entity::Kind::Function ||
+                entity_table[g].enclosing != m.qualifier)
+                plain = false;
+        if (plain)
+            return ill_formed(n,
+                              "an explicit instantiation of a member function "
+                              "shall name a member of the class",
+                              "temp.explicit");
+    }
     if (!f || entity_table[f].enclosing != m.qualifier)
         return not_supported_because(
             n, "temp.explicit",
