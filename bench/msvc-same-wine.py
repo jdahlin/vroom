@@ -29,9 +29,13 @@ def main():
     a.add_argument('-j', type=int, default=6)
     a.add_argument('-n', type=int, default=200)
     a.add_argument('-O', default='1')
+    a.add_argument('--suite', default='cxx/run')
+    a.add_argument('--ext', default='cpp')
     a.add_argument('pattern', nargs='?', default='')
     o = a.parse_args()
-    tests = sorted(glob.glob(f'{R}/src/test/cxx/run/*{o.pattern}*.cpp'))
+    tests = sorted(glob.glob(f'{R}/src/test/{o.suite}/*{o.pattern}*.' + o.ext))
+    # (a path in the object: __FILE__ and assert differ between Z:/... and /...; the Arm headers are not this target's)
+    tests = [t for t in tests if not any(k in open(t, errors='replace').read() for k in ('__FILE__', 'assert', 'arm_neon.h', 'arm_acle.h', 'arm_sve.h'))]
     step = max(1, len(tests) // o.n)
     tests = tests[::step]
     tmp = '/tmp/claude-1000/same'
@@ -43,7 +47,7 @@ def main():
         for f in (x, y):
             if os.path.exists(f):
                 os.unlink(f)
-        base = ['-x', 'c++', f'-O{o.O}', '-c']
+        base = ['-x', 'c++' if o.ext == 'cpp' else 'c', f'-O{o.O}', '-c']
         rw = run(['wine', o.self] + flags(R, 'wine') + base + ['Z:' + t, '-o', 'Z:' + x])
         rl = run([f'{R}/build/linux/src/vpp'] + flags(R, 'linux') + base + [t, '-o', y])
         if (rw == 0) != (rl == 0):

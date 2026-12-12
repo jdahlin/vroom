@@ -98,6 +98,10 @@ tests of `src/test/common` and `src/test/port` there (`bench/msvc-unit-tests.ps1
 - `bench/msvc-same-wine.py`: the Windows-hosted `-O1` vpp-self.exe (Wine) against the Linux-hosted vpp on 410 of
   src/test/cxx/run: same objects, 0 differ.  It found the 1 MiB default stack (a deep case overflowed): linked with
   `/STACK:67108864`.
+- `bench/msvc-same-wine.py --suite vcc --ext c`: 483 of src/test/vcc (those without a path in their objects or Arm headers): 0 differ.
+  It found `long double` lowered as the 16-byte x87 type on the Microsoft ABI (the analysis had 8 bytes): the front end's own
+  `strtold`/`sqrtl` calls crashed.  `lower/types.cpp` lowers it as double there; `test/common/long-double-test.c` runs on Windows.
+  14 of 14 Windows unit tests pass.
 - Not done: RTTI and exceptions for the MSVC ABI (vcc builds with `-fno-rtti -fno-exceptions`),
   SEH, the MS mangler for templates and special members, MSVC's own STL (`__vectorcall` types),
   `vcc` linking MSVC executables itself (vlink's PE linker is MinGW's), the harnesses that need

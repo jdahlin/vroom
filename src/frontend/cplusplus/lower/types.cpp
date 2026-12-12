@@ -57,6 +57,9 @@ cc::AstQualifiedType CLowering::fundamental(FundamentalType f, TokenIndex at)
     case FundamentalType::Double:
         return cc::ast_builder_type_basic(cc::AstTypeDouble);
     case FundamentalType::LongDouble:
+        /* the Microsoft ABI's long double is a double (8 bytes, SSE) */
+        if (tokens.files.behavior.microsoft_abi)
+            return cc::ast_builder_type_basic(cc::AstTypeDouble);
         return cc::ast_builder_type_basic(cc::AstTypeLongDouble);
     case FundamentalType::Float16:
         return cc::ast_builder_type_basic(cc::AstTypeFloat16);
