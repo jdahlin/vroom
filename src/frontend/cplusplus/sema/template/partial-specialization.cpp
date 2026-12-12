@@ -784,6 +784,25 @@ AnalysisResult SemanticAnalysis::class_specialization_definition(
     TemplateRef ct = class_template_of(named);
     /* [temp.class.spec]/6, [temp.expl.spec]/3: declared where the
        primary template is, by its name (not an injected-class-name) */
+    /* [temp.class.spec]/1: what is specialized is a class template; a
+       template template-parameter of the head (not in scope for the
+       lookup above) is none */
+    bool parameter_named = false;
+    SyntaxElement specialized = written.simple_template_id().template_name();
+    for (SyntaxRef parameter : parameters) {
+        TemplateParameterParts form;
+        if (!ct && !qualified_head && specialized &&
+            template_parameter_form(parameter, form) &&
+            form.template_template && form.id &&
+            tokens.identifier(form.id) ==
+                tokens.identifier(specialized.token()))
+            parameter_named = true;
+    }
+    if (!ct && parameter_named)
+        return ill_formed(n,
+                          "a template template-parameter is not a class "
+                          "template and cannot be specialized",
+                          "temp.class.spec");
     if (!ct) {
         AnalysisResult refused = not_supported(n, rule);
         SyntaxElement template_name =
