@@ -2041,10 +2041,17 @@ AnalysisResult SemanticAnalysis::declare_with_initializer(
                               "the constinit specifier shall be applied to "
                               "the initializing declaration",
                               "dcl.constinit");
+        /* (an extern redeclaration after the definition: the same, the
+           attribute clang's warning and constinit its error, "added after
+           initialization of variable") */
+        if (s.extern_ && !initialized && x.defined && !x.constinit_ &&
+            !s.constinit_)
+            return AnalysisResult::WellFormed;
         if (s.extern_ && !initialized && x.defined && !x.constinit_)
-            return not_supported_because(
-                declaration, "dcl.constinit",
-                "constinit added on a later declaration");
+            return ill_formed(declaration,
+                              "the constinit specifier shall be applied to "
+                              "the initializing declaration",
+                              "dcl.constinit");
         x.constinit_ = true;
     }
     if (r == AnalysisResult::WellFormed && placeholder &&

@@ -1461,6 +1461,11 @@ Constness SemanticAnalysis::evaluate_reference_binding(SemanticIndex node,
             semantics[node].as<SemanticNode::Kind::BindReference>().operand()) {
         if (automatic)
             return CONST_NOT_CONSTANT_RULE;
+        /* [impl.clang] (as the whole temporary's: one with a non-trivial
+           destructor is not a constant expression) */
+        QualifiedType destroyed;
+        if (element_destructor(semantics[root].type, destroyed))
+            return CONST_NOT_CONSTANT_RULE;
         ConstantEvaluation state;
         evaluation_trace.forget_refusal();
         ConstantValue v;
