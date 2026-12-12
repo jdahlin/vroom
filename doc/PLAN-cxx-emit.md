@@ -300,6 +300,14 @@ fields).  Pure rename of 340 uses in 46 files, found by the compiler.  Checked:
 vcc suite 537/537, `cxx-run.py -O0123` 11464 passed, `vcc-sema.py` batch, unity and
 `--no-unity` builds, `cplusplus-check`.  Next: `codegen_type_*` and `T(c, t)` take
 the `AstTypeTable` instead of `cc::Context`, then the table is built without one.
+Second slice (2026-12-13): the 26 `codegen_type_*` predicates take a
+`codegen::TypeView` (`codegen-internal.h`: the table by reference, built from a
+`cc::Context *` or an `AstTypeTable &`), so callers are unchanged and a unit can
+call them with its table alone.  `codegen_type_is_signed` and `_is_darwin_narrow`
+stay on `cc::Context` (they read options: plain char's sign, the target).
+Checked: vcc-ctests -O0..3 all pass, cxx-run -O0123 11464, unity and
+`--no-unity` builds; `vbench.py gate` not run (no perf counters here).  Next:
+`T(c, t)` in the other 190 places, then a table built without a `cc::Context`.
 
 U3, static initializers, first slice (2026-12-09; floats and doubles too): a non-const object of
 integer, enumeration or bool type (1, 2, 4 or 8 bytes) constant-initialized
