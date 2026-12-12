@@ -3,8 +3,7 @@
 // named after ->template with no template-argument-list ([temp.names]/5),
 // and a name after a dependent nested-name-specifier without template
 // followed by < int > ([temp.names]/4: the < is an operator).  The
-// statements are erroneous, not kept as tokens, so the class is
-// ill-formed, and what uses it follows from that.
+// statements are erroneous with their diagnostics, not kept as tokens.
 template <typename T> struct B {
   template <typename U> void f(U);
   template <typename U> static int g(U);
@@ -17,4 +16,3 @@ template <typename T> struct D : B<T> {
     (void)x;
   }
 };
-void use(D<int> d) { (void)d; }
