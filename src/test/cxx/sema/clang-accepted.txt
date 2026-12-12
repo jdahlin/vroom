@@ -4753,6 +4753,7 @@ src/test/cxx/sema/gram/class.dtor-cxx98-instantiated-virtual-implicit.cpp:8 -std
 src/test/cxx/sema/gram/class.mem-template-member-without-type.cpp:5 -std=c++98
 src/test/cxx/sema/gram/dcl.attr.class-head-fallthrough.cpp:5 -std=c++20
 src/test/cxx/sema/gram/dcl.fct.default.source-location-object.cpp:3 -std=c++20
+src/test/cxx/sema/gram/dcl.type.simple-function-template-id-as-type.cpp:7 -std=c++98
 src/test/cxx/sema/gram/except.spec.redeclaration-compatible.cpp:12 -std=c++14
 src/test/cxx/sema/gram/except.spec.redeclaration-compatible.cpp:14 -std=c++14
 src/test/cxx/sema/gram/except.spec.redeclaration-compatible.cpp:6 -std=c++14
