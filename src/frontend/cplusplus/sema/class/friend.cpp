@@ -785,6 +785,17 @@ AnalysisResult SemanticAnalysis::friend_function(EntityIndex c, SyntaxRef n,
     if (r != AnalysisResult::WellFormed)
         return r;
     VTRY_SET(r, misplaced_function_qualifiers(n, type, false));
+    /* /3: a friend declaration that does not declare a function is of a
+       class (friend class X;, friend T;): one with a declarator of another
+       type, friend int X::m;, is ill-formed ([impl.clang] "friends can
+       only be classes or functions") */
+    if (!no_type &&
+        type_table[type.unqualified()].kind != Type::Kind::Function &&
+        !depends_on_template_parameter(type))
+        return ill_formed_at_token(n.first_token(),
+                                   "a friend declaration with a declarator "
+                                   "declares a function",
+                                   "class.friend");
     /* /6: "the function name is unqualified" */
     if (defines && (m.qualifier || m.qualified_namespace))
         return ill_formed_at_token(m.id,
@@ -996,9 +1007,12 @@ AnalysisResult SemanticAnalysis::friend_function(EntityIndex c, SyntaxRef n,
         withdraw_friend_equality(c, befriended);
         /* /4: "Otherwise, the function retains its previous linkage";
            [over.load]/2, [dcl.link]: a return type or language linkage of
-           its own is not analysed */
+           its own is not analysed.  [dcl.link]/5: an extern "C" function
+           declared again without a linkage-specification keeps its
+           language linkage (a definition here is not analysed) */
         if (!(entity_table[befriended].type == type) ||
-            entity_table[befriended].c_language_linkage || c_language)
+            (entity_table[befriended].c_language_linkage && defines) ||
+            c_language)
             return not_supported_because(
                 n, "class.friend",
                 "a friend redeclaration with another type, or of an extern "
@@ -1368,6 +1382,21 @@ AnalysisResult SemanticAnalysis::friend_specialization(EntityIndex c,
     return AnalysisResult::WellFormed;
 }
 
+/* whether the conversion functions a friend may name are all known: k is
+   a complete class with no base, whose own conversion functions are no
+   templates (one of a base, or a template's specialization, is not
+   looked for) */
+bool SemanticAnalysis::friend_conversion_known(EntityIndex k) const
+{
+    if (!k || entity_table[k].kind != Entity::Kind::ClassType ||
+        !entity_table[k].defined || base_has_conversion_functions(k))
+        return false;
+    bool templates = false;
+    for (EntityIndex o : overloads_of(own_conversion_functions(k)))
+        templates = templates || entity_table[o].kind != Entity::Kind::Function;
+    return !templates;
+}
+
 /*
  * [class.friend]/5: "A member function of a class X can be a friend of a
  * class Y": friend R A::f(P); friend A::A(P); friend A::~A();
@@ -1392,7 +1421,8 @@ AnalysisResult SemanticAnalysis::friend_member_function(
         entity_table[k].details().lambda)
         return closure_member_friend(n, c, k);
     if ((m.operator_function && m.allocation != AllocationFunction::None) ||
-        m.literal_operator || m.conversion_function || m.aligned ||
+        m.literal_operator ||
+        (m.conversion_function && !friend_conversion_known(k)) || m.aligned ||
         m.gnu_flags || c_language ||
         entity_table[k].kind != Entity::Kind::ClassType ||
         type_table[type.unqualified()].kind != Type::Kind::Function)
@@ -1401,10 +1431,27 @@ AnalysisResult SemanticAnalysis::friend_member_function(
             "a friend member function of an unhandled form (such as a "
             "conversion function or allocation function)");
     EntityIndex befriended = 0;
-    bool special = m.destructor || no_type;
+    bool special = (m.destructor || no_type) && !m.conversion_function;
     bool assignment =
         m.operator_function && m.implemented == PreprocessingOpOrPunc::Equal;
-    if (special) {
+    if (m.conversion_function) {
+        /* [class.conv.fct]/1: the conversion function of k to the same
+           type ([over.load]/2: with the same cv-qualifiers), whose
+           conversion-type-id is looked up in k too ([basic.lookup.unqual]
+           /8) */
+        SyntaxRef conversion = conversion_function_id_of(n);
+        if (!conversion)
+            return not_supported_because(
+                n, "class.friend",
+                "a friend conversion function of an unhandled form");
+        QualifiedType to;
+        VTRY(cr, qualified_conversion_type(n, conversion, to));
+        for (EntityIndex o : overloads_of(own_conversion_functions(k)))
+            if (entity_table[o].kind == Entity::Kind::Function &&
+                type_table[entity_table[o].type.unqualified()].operand == to &&
+                entity_table[o].has_qualifiers(function_cv, function_ref))
+                befriended = o;
+    } else if (special) {
         if (name != entity_table[k].name || function_qualified())
             return not_supported_because(
                 n, "class.friend",

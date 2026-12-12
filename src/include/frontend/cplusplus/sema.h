@@ -11324,6 +11324,7 @@ class SemanticAnalysis
     /* the first conversion function class c itself declares (the others
        follow by next_overload), 0 if none */
     EntityIndex own_conversion_functions(EntityIndex c) const;
+    bool friend_conversion_known(EntityIndex k) const;
     bool conversion_ignores_value_category(EntityIndex c) const;
     /* [class.conv.fct]/4, [over.match.conv]/1: the conversion functions of
        class c and of its bases that no conversion function to the same type
