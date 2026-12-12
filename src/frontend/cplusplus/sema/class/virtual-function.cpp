@@ -577,8 +577,14 @@ AnalysisResult SemanticAnalysis::dynamic_class_record(EntityIndex c,
         /* [abi:class-types] I: the first one that is not an indirect
            primary base of another base's primary chain (C : B, B : virtual
            A makes A one), else the first */
+        /* (base classes only: a member's class is no base) */
         OwnedArray<EntityIndex> subobjects;
-        subobject_classes(c, subobjects);
+        for (EntityIndex v : virtual_order)
+            subobjects.append(v);
+        for (EntityIndex base : bases_of(x))
+            if (!entity_table[base].virtual_base)
+                subobjects.append(
+                    type_table[entity_table[base].type.unqualified()].entity);
         EntityIndex chosen = {}, first = {};
         for (EntityIndex v : virtual_order) {
             if (!entity_table[v].details().dynamic ||

@@ -76,8 +76,12 @@ AnalysisResult SemanticAnalysis::parameter_declaration(
                                   "applies to variables with static or "
                                   "thread storage duration",
                                   "ext.gnu");
-            if ((g.flags.without(GnuFlag::DefaultVisibility)) || g.aligned ||
-                g.section || g.abi_tag)
+            /* (pass_object_size: the function's, as after the declarator) */
+            if (g.flags.has(GnuFlag::PassObjectSize))
+                pass_object_size_seen = true;
+            if ((g.flags.without(GnuFlag::DefaultVisibility)
+                     .without(GnuFlag::PassObjectSize)) ||
+                g.aligned || g.section || g.abi_tag)
                 break;
         } else if (!c.is(SyntaxKind::AttributeSpecifierSeq,
                          SyntaxKind::AttributeSpecifier) ||

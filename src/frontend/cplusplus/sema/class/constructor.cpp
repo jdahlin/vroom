@@ -1020,6 +1020,7 @@ bool SemanticAnalysis::function_specifiers_only(
 {
     constexpr_specified = false;
     bool virtual_seen = false, explicit_seen = false, inline_seen = false;
+    bool constexpr_seen = false, consteval_seen = false;
     /* (explicit(...) with another explicit is an error, a repeated keyword
        a warning) */
     bool explicit_conditional = false;
@@ -1057,7 +1058,15 @@ bool SemanticAnalysis::function_specifiers_only(
         case StandardKeyword::Constexpr:
         case StandardKeyword::Consteval:
             /* [impl.clang] a repeated function specifier is a warning
-               (-Wduplicate-decl-specifier), as for the others below */
+               (-Wduplicate-decl-specifier), as for the others below;
+               [dcl.constexpr]/2: constexpr and consteval together are an
+               error, left to the caller's diagnostic */
+            if (c.keyword() == StandardKeyword::Constexpr)
+                constexpr_seen = true;
+            else
+                consteval_seen = true;
+            if (constexpr_seen && consteval_seen)
+                return false;
             constexpr_specified = true;
             break;
         case StandardKeyword::Virtual:
@@ -5004,12 +5013,16 @@ AnalysisResult SemanticAnalysis::implicit_copy(EntityIndex c, SyntaxRef n,
     OwnedArray<EntityIndex> order;
     construction_order(c, order);
     OwnedArray<SemanticIndex> statements;
-    Optional<const DynamicClass &> dynamic = dynamic_of(c);
+    /* (read once: a virtual base's construct may add a dynamic class and
+       move the table) */
+    bool abstract_class = false;
+    if (Optional<const DynamicClass &> dynamic = dynamic_of(c))
+        abstract_class = dynamic->abstract;
     for (EntityIndex e : order) {
         /* [special]/7 (cwg1658): "For an abstract class, the virtual base
            classes are not copied or moved": the abstract class is never a
            most derived class */
-        if (entity_table[e].virtual_base && dynamic && dynamic->abstract)
+        if (entity_table[e].virtual_base && abstract_class)
             continue;
         ExpressionMeaning from;
         from.category = ValueCategory::Lvalue;

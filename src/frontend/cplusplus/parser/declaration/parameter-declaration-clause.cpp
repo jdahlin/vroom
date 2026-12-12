@@ -32,12 +32,8 @@ bool Parser::parameters_follow(DeclaratorForm form)
         return true; /* a parameter's attribute-specifier-seq */
     /* [dcl.ptr]/1 ptr-operator: decltype ( ... ) :: * starts a pointer to
        member (a nested-name-specifier), not a decl-specifier-seq */
-    if (at(StandardKeyword::Decltype, 1) &&
-        at(PreprocessingOpOrPunc::LeftParenthesis, 2)) {
-        unsigned after = group_end(2);
-        if (after > 2 && at(PreprocessingOpOrPunc::ColonColon, after))
-            return false;
-    }
+    if (at(StandardKeyword::Decltype, 1) && at_ptr_operator_at(1))
+        return false;
     /* a type-name, not a name the parser cannot classify: (a) with a
        undeclared is a parenthesized declarator-id (unless this is the
        reading in which such a name is a type) */

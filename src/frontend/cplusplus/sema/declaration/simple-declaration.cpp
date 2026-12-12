@@ -430,6 +430,9 @@ bool SemanticAnalysis::standard_attribute_token(TokenIndex t, TokenIndex first,
  */
 AnalysisResult SemanticAnalysis::simple_declaration(SyntaxRef n)
 {
+    /* (a pass_object_size parameter of a member function, which no member
+       path consumes, is no mark of this declaration) */
+    pass_object_size_seen = false;
     uint32_t k = 0;
     for (SyntaxElement part : n.elements()) {
         if (part.is_token())

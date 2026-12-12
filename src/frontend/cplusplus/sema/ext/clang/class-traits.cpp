@@ -215,7 +215,29 @@ bool SemanticAnalysis::clang_trivial_special_members(EntityIndex c,
     for (EntityIndex k : classes)
         if (!clang_trivial_special_members(k, true))
             return false;
+    /* a mutable member is copied from a non-const object: the class's own
+       T& constructor counts */
+    OwnedArray<EntityIndex> copied_mutable;
+    mutable_member_classes(c, copied_mutable);
+    for (EntityIndex k : copied_mutable)
+        if (!clang_trivial_special_members(k, false))
+            return false;
     return true;
+}
+
+void SemanticAnalysis::mutable_member_classes(
+    EntityIndex c, OwnedArray<EntityIndex> &out) const
+{
+    for (EntityIndex member : members_of(entity_table[c])) {
+        const Entity &m = entity_table[member];
+        if (m.base_subobject || !m.mutable_member)
+            continue;
+        QualifiedType t = m.type;
+        while (type_table[t.unqualified()].kind == Type::Kind::Array)
+            t = type_table[t.unqualified()].operand;
+        if (type_table[t.unqualified()].kind == Type::Kind::ClassType)
+            out.append(type_table[t.unqualified()].entity);
+    }
 }
 
 /* [class.prop]/1: whether class c is trivially copyable; known is false
@@ -303,6 +325,11 @@ bool SemanticAnalysis::class_trivially_copyable(EntityIndex c, bool &known,
         if (!class_trivially_copyable(k, known, true) || !known)
             return false;
     }
+    OwnedArray<EntityIndex> copied_mutable;
+    mutable_member_classes(c, copied_mutable);
+    for (EntityIndex k : copied_mutable)
+        if (!class_trivially_copyable(k, known, false) || !known)
+            return false;
     return true;
 }
 

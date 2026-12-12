@@ -562,7 +562,7 @@ enum class GnuFlag : uint64_t {
     MsProperty = 1ull << 39,
     /* clang's pass_object_size on a parameter, recorded on the function: its
        type has information (ExtParameterInfo) no type spelling carries */
-    PassObjectSize = 1ull << 40,
+    PassObjectSize = 1ull << 42,
 };
 template <> inline constexpr bool is_flag_enum<GnuFlag> = true;
 using GnuFlags = Flags<GnuFlag>;
@@ -6149,6 +6149,10 @@ class SemanticAnalysis
   private:
     bool virtual_destructor(EntityIndex c) const;
     bool triviality_unknown(EntityIndex c) const;
+    /* the classes of c's mutable members (arrays too): their copy is made
+       from a non-const object, so a T& constructor is not set aside */
+    void mutable_member_classes(EntityIndex c,
+                                OwnedArray<EntityIndex> &out) const;
     bool clang_trivial_special_members(EntityIndex c,
                                        bool as_subobject = false);
     bool class_trivially_copyable(EntityIndex c, bool &known,
@@ -11767,6 +11771,9 @@ class SemanticAnalysis
         OverAligned = 16,
         AtDefinition = 32,
         UnsizedOnly = 64,
+        /* no suitable function is no error: function stays 0 (a failed
+           lookup, an ambiguity, still is) */
+        NoneIsFine = 128,
     };
     using DeallocationLookup = Flags<Deallocation>;
     AnalysisResult usual_deallocation(SyntaxRef n, EntityIndex c,

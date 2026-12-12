@@ -1101,6 +1101,16 @@ generator, T14 KUnit, T15 static sizes, T13, T16, T17 after PIC/PIE.
 - [ ] vas: EVEX byte and word rows (`vpsubb`, `vpaddusb`, ...) accept an embedded broadcast `{1toN}` that clang rejects (CodeRabbit on #1163); validate with `bench/vas-enc.py` on a rejected-forms list.
 - [ ] `-fvir-cxx`: wide-vector aggregates passed through `...` go in ymm registers, clang passes them on the stack; unsigned 64-bit conversion from x87 sets a spurious invalid (CodeRabbit on #1163).
 
+## C++ sema: a friend member function's access is granted by name, not by overload (2026-12-12, CodeRabbit on #1306)
+`friend void A::f(int);` with `A::f(double)` also declared grants the
+parameter types of `void A::f(B::T) {}` (T private, T = double) in
+`has_access` (class-specifier.cpp, `friend_function_head`): the head holds
+the name and scope only, the overload is not resolved yet when the
+parameters are analysed.  clang rejects it.  Resolve the overload first and
+check the tentative access against the selected function.  Validated: a
+`src/test/diag` case with the two overloads (clang: private member), and
+`src/test/cxx/run/friend-member-parameter-access.cpp` still accepted.
+
 ## C++ parser: unparsed declarations scanned per name (2026-12-11, CodeRabbit on #1293)
 `Parser::unparsed_may_declare` walks the whole syntax tree for each
 undeclared-for-certain question while one `Unparsed` node exists (up to

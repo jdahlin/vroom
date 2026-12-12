@@ -845,6 +845,9 @@ AnalysisResult SemanticAnalysis::unary(SyntaxRef n, ExpressionMeaning &m)
         /* "Integral promotion is performed on integral or enumeration
            operands." */
         promote(m);
+        /* the result is a prvalue of its own, no bit-field: the values a
+           width could hold are no longer its range ([dcl.init.list]/7.4) */
+        m.bit_field_width = 0;
         FundamentalType t = fundamental_of(m.type);
         if (m.evaluation != Constness::Constant ||
             o == PreprocessingOpOrPunc::Plus)
