@@ -373,7 +373,8 @@ def target_spelling_rows(d):
 
     def reject(triple):
         options = (['--target=' + triple], ['-target', triple])
-        results = [run([vd.VPP, '-fsyntax-only'] + option, src) for option in options]
+        flags = ['-c', '-o', os.devnull] if 'msvc' in triple else ['-fsyntax-only']
+        results = [run([vd.VPP] + flags + option, src) for option in options]
         return all(rc != 0 and triple in err for rc, _, err in results)
 
     return ([('target spelling ' + t, lambda t=t: compare(t)) for t in

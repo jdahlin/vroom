@@ -1092,9 +1092,13 @@ static inline bool type_is_float128(cc::Context *c, cc::AstQualifiedType t)
             c->ty[AST_QUALIFIED_TYPE_INDEX(t)].size == 16) ||
            AST_TYPE_KIND(c, t) == cc::AstTypeFloat128;
 }
-/* the fraction bits a wide constant of type t is rounded to: 112, or x87's 63 */
+/* Fraction bits for long double: binary64 on Darwin and MSVC, x87 on
+   x86-64 MinGW and Linux, binary128 on arm64 Linux. */
 static inline int float_precision_bits(cc::Context *c, cc::AstQualifiedType t)
 {
+    if (AST_TYPE_KIND(c, t) == cc::AstTypeLongDouble &&
+        c->ty[AST_QUALIFIED_TYPE_INDEX(t)].size == 8)
+        return 52;
     return CC_X86_64(c) && AST_TYPE_KIND(c, t) == cc::AstTypeLongDouble
                ? VSOFTFLOAT_X87_80
                : 112;

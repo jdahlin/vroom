@@ -352,7 +352,8 @@ CC_PRIVATE bool bitint_conversion_is_exact(cc::Context *c, const cc::Value *v,
             maximum = 16;
         } else if (k == cc::AstTypeBfloat16 || k == cc::AstTypeFloat) {
             maximum = 128;
-        } else if (k == cc::AstTypeDouble) {
+        } else if (k == cc::AstTypeDouble ||
+                   (k == cc::AstTypeLongDouble && cc::type_size(c, to) == 8)) {
             maximum = 1024;
         } else {
             maximum = 16384;

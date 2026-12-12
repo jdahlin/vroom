@@ -1055,12 +1055,11 @@ VPRIV VNOINLINE int cmdline_parse(driver::Job *job, int argc, char **argv)
 VPRIV int cmdline_check(driver::Job *job)
 {
     /* Until the MSVC code generator and CRT integration are ready, permit
-       only C++ syntax analysis; never produce MinGW or Itanium objects. */
-    if (job->target_msvc &&
-        (!job->cxx || !job->syntax_only || job->object_mode ||
-         job->emit_assembly || job->pch_build)) {
+       only syntax analysis; never produce MinGW or Itanium objects. */
+    if (job->target_msvc && (!job->syntax_only || job->object_mode ||
+                             job->emit_assembly || job->pch_build)) {
         dprintf(job->errfd,
-                "vcc: error: unsupported target '%s' (MSVC: only C++ "
+                "vcc: error: unsupported target '%s' (MSVC: only "
                 "syntax analysis is implemented)\n",
                 job->target_name);
         job->status = 1;
