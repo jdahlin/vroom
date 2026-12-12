@@ -1013,6 +1013,32 @@ AnalysisResult SemanticAnalysis::conditional(SyntaxRef n, ExpressionMeaning &m)
     VTRY_SET(r, contextual_bool(n, c));
     VTRY_SET(r, expression(first_element(n.elements(2)), e2));
     VTRY_SET(r, expression(first_element(n.elements(4)), e3));
+    /* [ext:gnu_vector_size] ([impl.clang] the operands' vector rules, as
+       a binary operator's, with lax vector conversions as the implicit
+       conversion sequences have them, -cc1's =all; between two extended
+       vectors too, which no initialization converts): vectors of
+       different types of one size meet in the extended vector a GCC
+       vector of the same lanes is, or else in the second operand's type,
+       the other one's bits reinterpreted */
+    const struct Type &second = type_table[e2.type.unqualified()];
+    const struct Type &third = type_table[e3.type.unqualified()];
+    if (r == AnalysisResult::WellFormed && is_vector_kind(second.kind) &&
+        is_vector_kind(third.kind) &&
+        e2.type.unqualified() != e3.type.unqualified() &&
+        fundamental_of(second.operand) != FundamentalType::Bool &&
+        fundamental_of(third.operand) != FundamentalType::Bool &&
+        vector_value_bytes(e2.type) == vector_value_bytes(e3.type)) {
+        bool to_third = vectors_compatible(e2.type, e3.type) &&
+                        third.kind == Type::Kind::ExtVector;
+        ExpressionMeaning *converted = &e3;
+        QualifiedType to = QualifiedType::make(e2.type.unqualified(), cv_none);
+        if (to_third) {
+            converted = &e2;
+            to = QualifiedType::make(e3.type.unqualified(), cv_none);
+        }
+        VTRY_SET(r, operand_value(n, *converted));
+        vector_converted(*converted, to, ConversionKind::VectorCast);
+    }
     auto operands = std::to_array<const ExpressionMeaning *>({&c, &e2, &e3});
     for (const ExpressionMeaning *x : operands)
         if (is_vector_kind(type_table[x->type.unqualified()].kind) &&
