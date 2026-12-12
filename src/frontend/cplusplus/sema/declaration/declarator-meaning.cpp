@@ -1476,6 +1476,7 @@ void SemanticAnalysis::hold_names(SyntaxRef declaration)
            type-name ([impl.clang] "unknown type name"): it declares the
            declarator's name, not that one */
         TokenIndex unknown_type_name;
+        TokenIndex type_specifier_end;
         /* (or a template-id of it, B<int> *x;: [impl.clang] "no template
            named 'B'") */
         TokenIndex after_name = start + 1;
@@ -1501,10 +1502,28 @@ void SemanticAnalysis::hold_names(SyntaxRef declaration)
                 lookup_unqualified(tokens.identifier(start), LookupFilter::Any);
             if (!found.entity && !found.unknown && !found.ambiguous)
                 unknown_type_name = start;
+            /* (one lookup finds a type or a template of: the type-specifier
+               it starts, T1<C2:N1> var;, whose names and template-arguments
+               are used, [dcl.type.simple]/1) */
+            if (found.entity && !found.unknown && !found.ambiguous) {
+                Entity::Kind kind = entity_table[found.entity].kind;
+                if (kind == Entity::Kind::ClassType ||
+                    kind == Entity::Kind::Enumeration ||
+                    kind == Entity::Kind::TypedefName)
+                    type_specifier_end = after_name;
+            }
+            /* (a class template's name is bound to the name its definition
+               holds for it, which class_template_of resolves) */
+            if (!found.entity && !found.ambiguous && found.unknown_entity &&
+                entity_table[found.unknown_entity].held_by_template &&
+                class_template_of(found.unknown_entity))
+                type_specifier_end = after_name;
         }
         for (TokenIndex t = start; t < declaration.end_token(); t++) {
             const Token &tok = tokens[t];
             if (t == unknown_type_name)
+                continue;
+            if (t < type_specifier_end)
                 continue;
             /* a name before or after :: is a qualifier or a member of
                another scope declared again ([dcl.meaning]/1), not a name
@@ -1679,10 +1698,11 @@ void SemanticAnalysis::hold_names(SyntaxRef declaration)
             note_unknown_scope(found);
             continue;
         }
-        /* (an ill-formed redeclaration of a namespace's name in its own
-           scope leaves it the namespace: namespace A {} int A;) */
-        if (found && hold_ill_formed &&
-            !entity_table.bound_by_using(current_scope, name) &&
+        /* (a declaration not analysed leaves a namespace's name in its
+           own scope the namespace: [basic.scope.scope]/4, only a
+           namespace-definition may redeclare it, and that is above; an
+           ill-formed one too, namespace A {} int A;) */
+        if (found && !entity_table.bound_by_using(current_scope, name) &&
             entity_table[found].kind == Entity::Kind::NamespaceEntity &&
             entity_table[found].enclosing == current_scope)
             continue;
@@ -1691,9 +1711,12 @@ void SemanticAnalysis::hold_names(SyntaxRef declaration)
              entity_table[found].kind == Entity::Kind::NamespaceEntity)) {
             /* the name of another scope's entity, brought here by a
                using-declaration: here it is not known from now on */
+            /* (held by this declaration: a use's refusal says which, and
+               follows its error when it has one) */
             EntityIndex e =
                 entity_table.make(Entity::Kind::None, name, current_scope);
             entity_table.bind(current_scope, name, e);
+            note_held(e);
             continue;
         }
         if (found &&

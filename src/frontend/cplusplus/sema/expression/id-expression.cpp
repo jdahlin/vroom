@@ -291,11 +291,14 @@ AnalysisResult SemanticAnalysis::id_expression(TokenIndex t,
                                        "declaration by unqualified lookup: "
                                        "argument-dependent lookup found "
                                        "none either");
-        else if (!called && !found.unknown)
+        else if (!called && !found.unknown) {
             name_unsupported_detail(t, "is no call's name and has no "
                                        "declaration the analysis knows: no "
                                        "scope has it");
-        else
+            /* (only declarations in error may declare it: a follow-on) */
+            if (unparsed_declarers_in_error(name))
+                unsupported[unsupported.size() - 1].follows_error = true;
+        } else
             name_lookup_detail(t, found);
         return r;
     }

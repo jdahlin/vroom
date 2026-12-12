@@ -306,14 +306,15 @@ NodeIndex Parser::template_argument()
        production): a later edition's */
     if (at(PreprocessingOpOrPunc::LeftBrace))
         return beyond_this_step();
-    /* a namespace's name and then ':' is neither a type-id nor an
-       expression whatever the names are ([impl.clang] "unexpected ':' in
-       nested name specifier; did you mean '::'?") */
+    /* a namespace's or a type's name and then ':' is neither a type-id
+       nor an expression whatever the names are ([impl.clang] "unexpected
+       ':' in nested name specifier; did you mean '::'?") */
     if (at_identifier() && at(PreprocessingOpOrPunc::Colon, 1)) {
         ScopeIndex region{};
         bool dependent = false;
-        if (names.lookup_unqualified(tokens.identifier(position), region,
-                                     dependent) == NameKind::NamespaceName)
+        NameKind kind = names.lookup_unqualified(tokens.identifier(position),
+                                                 region, dependent);
+        if (kind == NameKind::NamespaceName || kind == NameKind::TypeName)
             return violates_whatever_the_names(
                 "'::' after a namespace-name in a nested-name-specifier, "
                 "not ':'",
