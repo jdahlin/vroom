@@ -403,8 +403,22 @@ SemanticAnalysis::template_simple_declaration(TemplateDeclaration t,
        init-declarator; [basic.def]/2: a definition */
     if (s.size() == 3 + lead && !lead &&
         plain.first.is(SyntaxKind::DeclSpecifierSeq) &&
-        plain.second.is_identifier())
+        plain.second.is_identifier()) {
+        /* [dcl.fct]/13: "A typedef of function type may be used to
+           declare a function": of a function template too (template<class
+           T> ftype f;) */
+        SyntaxElement only_name = first_element(plain.first.elements());
+        if (plain.first.size() == 1 && only_name.is_identifier()) {
+            LookupResult named = lookup_unqualified(
+                tokens.identifier(only_name.token()), LookupFilter::Any);
+            if (named.entity &&
+                entity_table[named.entity].kind == Entity::Kind::TypedefName &&
+                type_table[entity_table[named.entity].type.unqualified()]
+                        .kind == Type::Kind::Function)
+                return function_template_definition(t, s);
+        }
         return variable_template_definition(t, s);
+    }
     /* ... of array type (template<class T> extern T v[];): an identifier
        with array suffixes only, no function's */
     if (s.size() == 3 && plain.first.is(SyntaxKind::DeclSpecifierSeq) &&

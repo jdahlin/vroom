@@ -230,14 +230,19 @@ SemanticAnalysis::function_template_definition(SyntaxRef n,
         return not_supported_because(
             n, "temp.constr",
             "a function template with requires-clauses both in head and after");
+    /* (a plain identifier declares one through a typedef of function
+       type, [dcl.fct]/13) */
+    bool typedef_declared = !defines && tail[1].is_identifier();
     if (tail.size() != 3 + trailing ||
-        !tail[0].is(SyntaxKind::DeclSpecifierSeq) || tail[1].is_token() ||
+        !tail[0].is(SyntaxKind::DeclSpecifierSeq) ||
+        (tail[1].is_token() && !typedef_declared) ||
         (defines && !tail[2 + trailing].is(SyntaxKind::FunctionBody,
                                            SyntaxKind::FunctionTryBlock)) ||
         (!defines &&
          (!tail[2 + trailing].is(PreprocessingOpOrPunc::Semicolon) ||
           (!tail[1].is(SyntaxKind::NoptrDeclarator, SyntaxKind::PtrDeclarator,
-                       SyntaxKind::Declarator)))))
+                       SyntaxKind::Declarator) &&
+           !typedef_declared))))
         return not_supported_because(
             n, "temp.fct",
             "a function template declaration of an unhandled form");
