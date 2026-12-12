@@ -805,6 +805,8 @@ enum class ExtensionKeyword : uint8_t {
     C11ThreadLocal,
     /* [ext:microsoft_declspec] __declspec, _declspec */
     Declspec,
+    /* [ext:microsoft_unaligned] __unaligned, _unaligned */
+    Unaligned,
 };
 
 /*

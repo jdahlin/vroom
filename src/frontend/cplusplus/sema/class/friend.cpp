@@ -262,6 +262,8 @@ AnalysisResult SemanticAnalysis::friend_type(EntityIndex c, SyntaxRef n,
                 syntax_parser.extension_keyword_of(tokens[t]) ==
                     ExtensionKeyword::Restrict ||
                 syntax_parser.extension_keyword_of(tokens[t]) ==
+                    ExtensionKeyword::Unaligned ||
+                syntax_parser.extension_keyword_of(tokens[t]) ==
                     ExtensionKeyword::Atomic)
                 return ill_formed_at_token(
                     t,

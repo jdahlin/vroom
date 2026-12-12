@@ -1336,9 +1336,20 @@ AnalysisResult SemanticAnalysis::declare(SyntaxRef declaration, TokenIndex id,
         /* [basic.def.odr]/1: "No translation unit shall contain more than
            one definition of any variable, function" ([ext.clang] a
            function's versions, target_version, each defined once) */
-        if (definition && e.defined &&
-            !(kind == Entity::Kind::Function &&
-              another_function_version(prior, declaration)))
+        /* ([impl.clang] a function's second definition: an error, the
+           function still the one the first declared, its other overloads
+           unaffected) */
+        bool redefinition = definition && e.defined &&
+                            !(kind == Entity::Kind::Function &&
+                              another_function_version(prior, declaration));
+        if (redefinition && kind == Entity::Kind::Function &&
+            e.kind == Entity::Kind::Function)
+            static_cast<void>(recovered_error_at(
+                id,
+                "no translation unit shall contain more than one definition "
+                "of any variable or function",
+                "basic.def.odr"));
+        else if (redefinition)
             return ill_formed_at_token(id,
                                        "no translation unit shall contain "
                                        "more than one definition of any "

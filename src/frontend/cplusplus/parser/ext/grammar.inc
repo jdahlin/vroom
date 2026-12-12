@@ -89,6 +89,8 @@ PRODUCTION(gnu_attributes, "virt-specifier-seq", "virt-specifier-seq gnu-attribu
 PRODUCTION(microsoft_declspec, "microsoft-declspec", "__declspec ( gnu-attribute-list )")
 PRODUCTION(microsoft_declspec, "attribute-specifier", "microsoft-declspec")
 PRODUCTION(microsoft_declspec, "decl-specifier", "microsoft-declspec")
+/* MSVC's __unaligned (clang's ParseMicrosoftTypeAttributes) */
+PRODUCTION(microsoft_unaligned, "cv-qualifier", "__unaligned")
 PRODUCTION(gnu_attributes, "declarator", "ptr-declarator gnu-attribute-specifier-seq")
 PRODUCTION(gnu_attributes, "declarator",
            "noptr-declarator parameters-and-qualifiers trailing-return-type gnu-attribute-specifier-seq")

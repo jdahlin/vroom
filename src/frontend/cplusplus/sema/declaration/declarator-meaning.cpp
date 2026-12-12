@@ -56,6 +56,10 @@ AnalysisResult SemanticAnalysis::pointer_qualifier(SyntaxRef op, TokenIndex t,
     switch (syntax_parser.extension_keyword_of(tokens[t])) {
     case ExtensionKeyword::Nullability:
         return AnalysisResult::WellFormed;
+    case ExtensionKeyword::Unaligned:
+        /* [ext:microsoft_unaligned] */
+        type = add_cv(type, cv_unaligned);
+        return AnalysisResult::WellFormed;
     case ExtensionKeyword::Restrict:
         /* (GCC's restricted reference: nothing of the type changes) */
         if (type_table[type.unqualified()].kind ==

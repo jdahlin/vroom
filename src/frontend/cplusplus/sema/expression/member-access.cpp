@@ -390,7 +390,7 @@ AnalysisResult SemanticAnalysis::member_access(TokenIndex at, EntityIndex e,
             /* [dcl.fct.def.delete]/2 */
             VTRY(r, deleted_use(at, e));
         }
-        if (m.type.cv().without(x.member_cv) && !next_overload &&
+        if (m.type.cv().without(x.member_cv | cv_unaligned) && !next_overload &&
             !explicit_object)
             return ill_formed_at_token(at,
                                        "a member function can be called on "

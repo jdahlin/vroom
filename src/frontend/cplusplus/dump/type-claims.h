@@ -139,6 +139,11 @@ static bool write_type_claim(const Types &table, QualifiedType t,
         common::buffer_string_append(out, "::vcc_claim::volatile_<");
         wrappers++;
     }
+    /* (clang's claims have no __unaligned to name) */
+    if (t.cv().has(cv_unaligned)) {
+        out->n = size;
+        return false;
+    }
     if (t.cv().has(cv_restrict)) {
         common::buffer_string_append(out, "::vcc_claim::restrict_<");
         wrappers++;

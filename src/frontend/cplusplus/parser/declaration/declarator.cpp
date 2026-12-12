@@ -589,6 +589,11 @@ NodeIndex Parser::ptr_operator(Derivation *kind)
  *
  *     cv-qualifier:
  *         _Atomic
+ *
+ * [ext:microsoft_unaligned]:
+ *
+ *     cv-qualifier:
+ *         __unaligned
  */
 NodeIndex Parser::cv_qualifier_seq()
 {
@@ -597,6 +602,7 @@ NodeIndex Parser::cv_qualifier_seq()
     while (accept(StandardKeyword::Const) ||
            accept(StandardKeyword::Volatile) ||
            accept(ExtensionKeyword::Restrict) ||
+           accept(ExtensionKeyword::Unaligned) ||
            accept(ExtensionKeyword::Nullability) ||
            (!at(PreprocessingOpOrPunc::LeftParenthesis, 1) &&
             accept(ExtensionKeyword::Atomic)))

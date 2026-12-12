@@ -544,6 +544,12 @@ AnalysisResult SemanticAnalysis::decl_specifier_seq(SyntaxRef seq, Specified &s,
         if (syntax_parser.extension_keyword_of(tok) ==
             ExtensionKeyword::Nullability)
             continue;
+        /* [ext:microsoft_unaligned] a cv-qualifier of the type */
+        if (syntax_parser.extension_keyword_of(tok) ==
+            ExtensionKeyword::Unaligned) {
+            cv |= cv_unaligned;
+            continue;
+        }
         /* [ext:gnu_restrict] __restrict among the decl-specifiers: C's
            restrict on the type they name (applied below) */
         if (syntax_parser.extension_keyword_of(tok) ==

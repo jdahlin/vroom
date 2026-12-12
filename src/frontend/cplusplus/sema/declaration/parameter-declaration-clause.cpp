@@ -374,6 +374,11 @@ AnalysisResult SemanticAnalysis::function(SyntaxRef parameters,
                                                  tokens[q.token()]) ==
                                                  ExtensionKeyword::Restrict)
                         added |= cv_restrict;
+                    /* [ext:microsoft_unaligned] */
+                    else if (q.is_token() && syntax_parser.extension_keyword_of(
+                                                 tokens[q.token()]) ==
+                                                 ExtensionKeyword::Unaligned)
+                        added |= cv_unaligned;
                     else
                         all = false;
                 }
@@ -402,6 +407,13 @@ AnalysisResult SemanticAnalysis::function(SyntaxRef parameters,
                     ExtensionKeyword::Restrict &&
                 !qualified->has(cv_restrict)) {
                 *qualified |= cv_restrict;
+                continue;
+            }
+            if (c.is_token() &&
+                syntax_parser.extension_keyword_of(tokens[c.token()]) ==
+                    ExtensionKeyword::Unaligned &&
+                !qualified->has(cv_unaligned)) {
+                *qualified |= cv_unaligned;
                 continue;
             }
             /* [ext:clang_atomic] _Atomic is no cv-qualifier of a

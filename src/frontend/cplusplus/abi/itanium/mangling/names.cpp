@@ -70,7 +70,7 @@ bool ItaniumMangler::name(EntityIndex e)
  */
 void ItaniumMangler::member_cv_ref_qualifiers(const Entity &x)
 {
-    cv_qualifiers(x.member_cv & (cv_volatile | cv_const));
+    cv_qualifiers(x.member_cv & (cv_volatile | cv_const | cv_unaligned));
     ref_qualifier(x.member_ref);
 }
 

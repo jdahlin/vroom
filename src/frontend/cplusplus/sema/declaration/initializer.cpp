@@ -711,7 +711,8 @@ SemanticAnalysis::class_reference_binding(SyntaxRef at, ExpressionMeaning &m,
         return not_supported_because(
             at, "dcl.init.ref",
             "a reference binding between unrelated classes");
-    if (t2.cv().without(t1.cv())) {
+    /* ([ext:microsoft_unaligned] [impl.clang] whatever __unaligned) */
+    if (t2.cv().without(t1.cv() | cv_unaligned)) {
         if (!rvalue_reference && !t1.cv().has(cv_const))
             return ill_formed(at,
                               "an lvalue reference to a type that is not "

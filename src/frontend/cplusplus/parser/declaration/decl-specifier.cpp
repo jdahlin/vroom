@@ -526,6 +526,7 @@ NodeIndex Parser::decl_specifier_seq(DeclSpecifierFacts &facts,
         }
         /* [ext:gnu_restrict] a cv-qualifier ([dcl.decl]) */
         if (accept(ExtensionKeyword::Restrict) ||
+            accept(ExtensionKeyword::Unaligned) ||
             accept(ExtensionKeyword::Nullability))
             continue;
         /* [ext:clang_c11_thread_local]

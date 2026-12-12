@@ -848,6 +848,10 @@ bool SemanticAnalysis::qualification_convertible(QualifiedType from,
             e = type_table[e.unqualified()].operand;
             cvt |= e.cv();
         }
+        /* [ext:microsoft_unaligned] [impl.clang] __unaligned is added and
+           dropped at any level (dropping it warns) */
+        cvf = cvf.without(cv_unaligned);
+        cvt = cvt.without(cv_unaligned);
         if (cvf.without(cvt))
             return false;
         const struct Type pf = type_table[f.unqualified()];
@@ -1086,7 +1090,7 @@ AnalysisResult SemanticAnalysis::implicit_conversion(SyntaxRef at,
         if (!converts && tp.kind == Type::Kind::Fundamental &&
             tp.fundamental == FundamentalType::Void &&
             is_object_pointer(m.type) &&
-            !pointee.cv().without(target_pointee.cv()))
+            !pointee.cv().without(target_pointee.cv() | cv_unaligned))
             converts = true;
         /* [diff.lex]/3: "String literals made const. ... char* p =
            "abc"; // valid in C, invalid in C++": C++03's deprecated
@@ -1108,7 +1112,7 @@ AnalysisResult SemanticAnalysis::implicit_conversion(SyntaxRef at,
             if (fp.kind == Type::Kind::ClassType &&
                 tp.kind == Type::Kind::ClassType &&
                 entity_table[fp.entity].details().size &&
-                !pointee.cv().without(target_pointee.cv()) &&
+                !pointee.cv().without(target_pointee.cv() | cv_unaligned) &&
                 base_step(fp.entity, tp.entity, ambiguous))
                 return pointer_to_base(at.first_token(), fp.entity, tp.entity,
                                        to, m);

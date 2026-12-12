@@ -47,6 +47,8 @@ enum class Qualifier : uint8_t {
     Const = 1,
     Volatile = 2,
     Restrict = 4,
+    /* [ext:microsoft_unaligned] */
+    Unaligned = 8,
 };
 template <> inline constexpr bool is_flag_enum<Qualifier> = true;
 using Qualifiers = Flags<Qualifier>;
@@ -54,6 +56,7 @@ inline constexpr Qualifiers cv_none = {};
 inline constexpr Qualifier cv_const = Qualifier::Const;
 inline constexpr Qualifier cv_volatile = Qualifier::Volatile;
 inline constexpr Qualifier cv_restrict = Qualifier::Restrict;
+inline constexpr Qualifier cv_unaligned = Qualifier::Unaligned;
 /* [dcl.fct]/1: a non-static member function's ref-qualifier */
 enum class RefQualifier : uint8_t { None, Lvalue, Rvalue };
 
@@ -110,15 +113,15 @@ struct QualifiedType {
     uint32_t bits = 0;
     static QualifiedType make(TypeIndex type, Qualifiers cv)
     {
-        return {type.index() << 3 | cv.raw()};
+        return {type.index() << 4 | cv.raw()};
     }
     TypeIndex unqualified() const
     {
-        return TypeIndex{bits >> 3};
+        return TypeIndex{bits >> 4};
     }
     Qualifiers cv() const
     {
-        return Qualifiers::from_raw(static_cast<uint8_t>(bits & 7));
+        return Qualifiers::from_raw(static_cast<uint8_t>(bits & 15));
     }
     bool operator==(const QualifiedType &other) const
     {
