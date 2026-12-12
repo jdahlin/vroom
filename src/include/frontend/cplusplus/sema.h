@@ -5269,6 +5269,9 @@ class SemanticAnalysis
     /* a declarator analysed now may have a cv-qualifier-seq: a member
        declarator, or one whose declarator-id is a qualified-id */
     bool in_member_declarator = false;
+    /* the class whose constructor or destructor special_member_declarator
+       analyses */
+    EntityIndex special_member_class;
     /* in a member-declaration, where clang::reinitializes is without
        effect; elsewhere clang rejects it, and vcc refuses it */
     bool in_member_declaration = false;
@@ -9872,6 +9875,8 @@ class SemanticAnalysis
     /* the member's simple-template-id of a member variable template's
        partial specialization defined outside its class (S<T>::v<U *>), or 0 */
     SyntaxRef out_of_class_partial_member(SyntaxRef declaration) const;
+    bool out_of_class_constructor_template_id(SyntaxRef definition) const;
+    bool out_of_class_destructor_mismatch(SyntaxRef definition);
     SyntaxRef out_of_class_nested(SyntaxRef definition,
                                   Optional<TokenIndex &> name = {}) const;
     EntityIndex explicit_specialization_nominated(TemplateDeclaration t,
@@ -9928,6 +9933,8 @@ class SemanticAnalysis
     AnalysisResult template_type(SyntaxRef id, EntityIndex scope,
                                  bool qualified, TypeIndex &type,
                                  Optional<Qualifiers &> cv = {});
+    /* [class.dtor]/1: ~ simple-template-id names the class c */
+    AnalysisResult destructor_template_id(SyntaxRef id, EntityIndex c);
     AnalysisResult specialization_matching_in_progress(
         SyntaxRef at, TemplateRef class_template,
         const TemplateArgument *arguments, uint32_t count);

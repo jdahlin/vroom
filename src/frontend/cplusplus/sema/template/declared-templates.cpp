@@ -93,8 +93,27 @@ AnalysisResult SemanticAnalysis::template_declaration(TemplateDeclaration t)
                 if (EntityIndex c =
                         explicit_specialization_nominated(t, nested))
                     return define_plain_member_template(t, f, c);
+            /* [class.dtor]/1: "a nested-name-specifier followed by ~ and
+               a class-name that names the same class as the
+               nested-name-specifier" (clang: "expected the class name
+               after '~' to name the enclosing class") */
+            if (out_of_class_destructor_mismatch(f))
+                return ill_formed(f,
+                                  "expected the class name after '~' to "
+                                  "name the enclosing class",
+                                  "class.dtor");
             if (out_of_class_member(f) || out_of_class_member_class_function(f))
                 return member_definition_of_template(t, f);
+            /* [class.ctor]/1: a constructor's declarator-id outside its
+               class is a qualified-id that names the constructor
+               ([class.qual]/2: by the injected-class-name), not A<T>::A<T>
+               (clang: "out-of-line constructor for 'A' cannot have
+               template arguments") */
+            if (out_of_class_constructor_template_id(f))
+                return ill_formed(f,
+                                  "an out-of-line constructor cannot have "
+                                  "template arguments",
+                                  "class.ctor");
             if (SyntaxRef nested = out_of_class_nested(f))
                 if (EntityIndex c = plain_class_nominated(nested))
                     return define_plain_member_template(t, f, c);

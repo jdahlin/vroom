@@ -698,7 +698,17 @@ NodeIndex Parser::declarator_id(DeclaratorFacts &facts)
             return beyond_this_step();
         if (!at_identifier())
             return expected("a type-name after '~'", "expr.prim.id.unqual");
+        size_t name_mark = begin_node();
+        TokenIndex name_first = position;
         add_token();
+        /* ~ simple-template-id: the class-name of [class.dtor]/1 that
+           names a specialization (~A<T>) */
+        if (at(PreprocessingOpOrPunc::Less)) {
+            template_id_rest(name_mark, name_first,
+                             SyntaxKind::SimpleTemplateId);
+            if (failed())
+                return 0;
+        }
         unqualified =
             finish_node(SyntaxKind::UnqualifiedId, tilde_mark, facts.id_first);
     } else if (at_identifier()) {

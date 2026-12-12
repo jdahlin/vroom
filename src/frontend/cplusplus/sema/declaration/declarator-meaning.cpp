@@ -2192,11 +2192,20 @@ AnalysisResult SemanticAnalysis::declarator(SyntaxRef declaration,
         SyntaxElement name;
         if (q.size() == 2)
             name = last_element(q.elements());
+        SyntaxElement destructor_id;
         if (auto dtor = name.destructor_type_id();
             q.size() == 2 && dtor.size() == 2 && dtor.identifier()) {
             /* [class.dtor]/1: ~ class-name */
             m.destructor = true;
             name = dtor.identifier();
+        } else if (q.size() == 2 && dtor.size() == 2 &&
+                   last_element(dtor.elements())
+                       .is(SyntaxKind::SimpleTemplateId)) {
+            /* ... a class-name that is a simple-template-id (~A<T>) */
+            m.destructor = true;
+            destructor_id = last_element(dtor.elements());
+            name =
+                SyntaxRef(destructor_id).simple_template_id().template_name();
         }
         /* [over.oper]/1: an operator function's name, X::operator@,
            or X::operator T (conversion-function-id), or X::f<A>
@@ -2221,6 +2230,11 @@ AnalysisResult SemanticAnalysis::declarator(SyntaxRef declaration,
         if (m.destructor && !m.qualifier)
             return not_supported_because(
                 q, "class.dtor", "a destructor qualified by a namespace");
+        if (destructor_id) {
+            /* (looked up in the class, [basic.lookup.qual]/3) */
+            ScopedValue<EntityIndex> in_class(current_scope, m.qualifier);
+            VTRY_SET(r, destructor_template_id(destructor_id, m.qualifier));
+        }
         has_head = true;
         if (template_name || operator_template) {
             m.template_id = name;
@@ -2270,13 +2284,23 @@ AnalysisResult SemanticAnalysis::declarator(SyntaxRef declaration,
             current_scope = m.namespace_qualifier;
     } else if (auto u = qualified.destructor_type_id()) {
         /* [class.dtor]/1: ~ class-name, in its class */
-        if (!in_member_declarator || u.size() != 2 || !u.identifier())
+        SyntaxElement class_id;
+        if (u.size() == 2 &&
+            last_element(u.elements()).is(SyntaxKind::SimpleTemplateId))
+            class_id = last_element(u.elements());
+        if (!in_member_declarator || u.size() != 2 ||
+            (!u.identifier() && !class_id))
             return not_supported_because(
                 qualified, "dcl.meaning",
                 "a destructor name outside its member declaration");
         m.destructor = true;
         has_head = true;
         head = u.identifier();
+        if (class_id) {
+            /* (the class whose member-declaration this is) */
+            VTRY(r, destructor_template_id(class_id, special_member_class));
+            head = SyntaxRef(class_id).simple_template_id().template_name();
+        }
         i = 1;
         if (parenthesized_qualified)
             i = 3;
@@ -2402,6 +2426,23 @@ AnalysisResult SemanticAnalysis::declarator(SyntaxRef declaration,
     if (r == AnalysisResult::WellFormed)
         implicitly_non_throwing(m, type);
     return r;
+}
+
+/* [class.dtor]/1: the class-name after ~ of a destructor's declarator-id,
+   a simple-template-id, "names the same class as the nested-name-specifier"
+   or, in its member-declaration, the class */
+AnalysisResult SemanticAnalysis::destructor_template_id(SyntaxRef id,
+                                                        EntityIndex c)
+{
+    TypeIndex named;
+    VTRY(r, template_type(id, {}, false, named));
+    if (type_table[named].kind != Type::Kind::ClassType ||
+        type_table[named].entity != c)
+        return ill_formed(id,
+                          "expected the class name after '~' to name the "
+                          "enclosing class",
+                          "class.dtor");
+    return AnalysisResult::WellFormed;
 }
 
 /* [except.spec]/8: "The exception specification for an implicitly-

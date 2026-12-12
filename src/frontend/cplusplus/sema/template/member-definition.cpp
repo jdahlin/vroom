@@ -185,6 +185,52 @@ SemanticAnalysis::out_of_class_partial_member(SyntaxRef declaration) const
     return member;
 }
 
+/* a function-definition whose declarator-id is X<A...>::X<B...> */
+bool SemanticAnalysis::out_of_class_constructor_template_id(
+    SyntaxRef definition) const
+{
+    SyntaxRef nested = out_of_class_nested(definition, none_value);
+    if (nested || !definition.is(SyntaxKind::FunctionDefinition))
+        return false;
+    SyntaxTail parts(definition, leading_gnu_attributes(definition));
+    if (parts.size() != 2)
+        return false;
+    DeclaratorParts d(parts[0]);
+    SyntaxElement qualifier = d.qualifier();
+    SyntaxElement member = d.unqualified();
+    if (!qualifier || !member.is(SyntaxKind::SimpleTemplateId))
+        return false;
+    Qualification path{SyntaxRef(qualifier)};
+    if (path.names != 1 || !path.outer.is(SyntaxKind::SimpleTemplateId))
+        return false;
+    SyntaxElement class_name = path.outer.simple_template_id().template_name();
+    SyntaxElement own = SyntaxRef(member).simple_template_id().template_name();
+    return class_name.is_identifier() && own.is_identifier() &&
+           tokens.identifier(class_name.token()) ==
+               tokens.identifier(own.token());
+}
+
+/* [class.dtor]/1: a function-definition's declarator-id X<A...>::~Y<B...>
+   whose class-name is not the nested-name-specifier's last name as written
+   (another template, or other arguments) */
+bool SemanticAnalysis::out_of_class_destructor_mismatch(SyntaxRef definition)
+{
+    SyntaxRef nested = out_of_class_nested(definition, none_value);
+    if (!nested)
+        return false;
+    SyntaxTail parts(definition, leading_gnu_attributes(definition));
+    DeclaratorParts d(parts[static_cast<uint32_t>(parts.size() - 2)]);
+    SyntaxElement member = d.unqualified();
+    if (!member.is(SyntaxKind::UnqualifiedId) || member.size() != 2 ||
+        !last_element(member.elements()).is(SyntaxKind::SimpleTemplateId))
+        return false;
+    SyntaxElement written = last_element(member.elements());
+    QualifierSegments path(nested);
+    SyntaxElement last = path.names.back();
+    return !last.is(SyntaxKind::SimpleTemplateId) ||
+           !same_tokens(last, written);
+}
+
 /* a function-definition's declarator-id N::f (behind ptr-operators): the
    nested-name-specifier N::, else 0; and the member's name */
 SyntaxRef
@@ -217,15 +263,21 @@ SemanticAnalysis::out_of_class_nested(SyntaxRef definition,
        analysed: [over.oper]) */
     bool operator_name = static_cast<bool>(member.operator_function_id());
     bool conversion_name = member.is(SyntaxKind::ConversionFunctionId);
-    /* ([class.dtor]/1: ~ and the class's name) */
-    bool destructor = member.is(SyntaxKind::UnqualifiedId) &&
-                      member.size() == 2 &&
-                      last_element(member.elements()).is_identifier();
+    /* ([class.dtor]/1: ~ and the class's name, an identifier or a
+       simple-template-id) */
+    SyntaxElement class_name;
+    if (member.is(SyntaxKind::UnqualifiedId) && member.size() == 2) {
+        class_name = last_element(member.elements());
+        if (class_name.is(SyntaxKind::SimpleTemplateId))
+            class_name =
+                SyntaxRef(class_name).simple_template_id().template_name();
+    }
+    bool destructor = class_name.is_identifier();
     if (!operator_name && !conversion_name && !destructor &&
         !member.is_identifier())
         return 0;
     if (name && destructor)
-        name.value() = last_element(member.elements()).token();
+        name.value() = class_name.token();
     else if (name && operator_name)
         name.value() = member.operator_function_id().operator_keyword().token();
     else if (name && conversion_name)
