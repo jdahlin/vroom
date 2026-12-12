@@ -247,7 +247,10 @@ NodeIndex Parser::statement()
     bool unterminated = !ended && !(position > first &&
                                     is_operator(tokens[position - 1],
                                                 PreprocessingOpOrPunc::Colon));
-    if (!unterminated &&
+    /* (a rule the tokens break whatever the names are is the statement's
+       error even when it names something the parser does not know, as for
+       a declaration) */
+    if (!unterminated && !failed_with.whatever_the_names &&
         (failed_with.beyond_step || unknown ||
          statement_uses_later_grammar(*this, first, position))) {
         counters.beyond_step++;

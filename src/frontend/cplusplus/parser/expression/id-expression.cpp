@@ -520,10 +520,30 @@ NodeIndex Parser::id_expression(bool member)
            alias template": after . or -> it names a member, never a class
            template in an expression */
         if (template_keyword && member && !qualifier &&
-            !at(PreprocessingOpOrPunc::Less))
+            !at(PreprocessingOpOrPunc::Less)) {
+            /* (whatever it names, unless :: follows: a class template's
+               name before :: may be one, [temp.names]/5's second case) */
+            if (!at(PreprocessingOpOrPunc::ColonColon))
+                return violates_whatever_the_names(
+                    "a template-argument-list after a member name prefixed "
+                    "by template",
+                    "temp.names", position);
             return expected("a template-argument-list after a member name "
                             "prefixed by template",
                             "temp.names");
+        }
+        /* [temp.names]/4: after a dependent nested-name-specifier a name
+           without template is no template-name, so its < is an operator,
+           and a < int > ... is no expression whatever the names are
+           (clang: "use 'template' keyword to treat 'f' as a dependent
+           template name") */
+        if (dependent_qualifier && !template_keyword &&
+            at(PreprocessingOpOrPunc::Less) &&
+            is_simple_type_keyword(keyword_of(peek(1))) &&
+            at(PreprocessingOpOrPunc::Greater, 2))
+            return violates_whatever_the_names(
+                "template before a dependent template-name", "temp.names",
+                id_first);
         if (at(PreprocessingOpOrPunc::Less)) {
             if (template_keyword ||
                 (known && !member && is_template_kind(kind))) {
