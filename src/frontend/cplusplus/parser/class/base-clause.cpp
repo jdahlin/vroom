@@ -267,6 +267,13 @@ NodeIndex Parser::class_or_decltype(ScopeIndex *region)
         (at(PreprocessingOpOrPunc::LeftParenthesis) ||
          at(PreprocessingOpOrPunc::LeftBrace)))
         return NodeIndex{};
+    /* (one no declaration has, where no dependent base can supply it: no
+       reading makes it a class-name, [impl.clang] "no template named",
+       "unknown class name") */
+    if (kind == NameKind::NotDeclared && !qualifier && !in_mem_initializer_id &&
+        undeclared_for_certain(name, true))
+        return violates_whatever_the_names("a class-name that lookup finds",
+                                           "class.derived", id_first);
     if (kind == NameKind::NotDeclared && (!qualifier || known) && !in_class) {
         unknown_name = true;
         return expected("a class-name", "class.derived");
