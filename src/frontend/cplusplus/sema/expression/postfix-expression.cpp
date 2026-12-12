@@ -2108,6 +2108,9 @@ AnalysisResult SemanticAnalysis::call(SyntaxRef n, ExpressionMeaning &m)
             }
         } else if (dependent) {
             OwnedArray<QualifiedType> types;
+            /* [temp.dep]/2: an argument naming a template argument (a
+               parameter of type T) makes the call dependent */
+            uint32_t names_before = argument_names_found;
             for (SyntaxElement a : arguments) {
                 ExpressionMeaning e;
                 FunctionSet named_set;
@@ -2180,9 +2183,15 @@ AnalysisResult SemanticAnalysis::call(SyntaxRef n, ExpressionMeaning &m)
                         n, "temp.dep.candidate",
                         "functions declared after the template beside "
                         "function templates or other namespaces' functions");
-                if (associated)
+                /* [temp.dep.candidate]/1: a dependent call's
+                   argument-dependent lookup at the point of instantiation
+                   finds them: they are candidates like the others
+                   (cwg164) */
+                bool dependent_call =
+                    argument_names_found != names_before && held.empty();
+                if (associated && !dependent_call)
                     late_associated = x.found_in;
-                else {
+                else if (!associated) {
                     hides_late = x.found_in;
                     hiding_late = true;
                 }

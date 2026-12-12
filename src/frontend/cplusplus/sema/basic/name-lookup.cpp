@@ -714,8 +714,10 @@ SemanticAnalysis::lookup_unqualified_chain(uint32_t name,
     if (r.entity &&
         (entity_table[r.entity].argument_bound ||
          (entity_table[r.found_in].kind == Entity::Kind::ClassType &&
-          entity_table[r.found_in].instantiation)))
+          entity_table[r.found_in].instantiation))) {
         argument_named = true;
+        argument_names_found++;
+    }
     return r;
 }
 

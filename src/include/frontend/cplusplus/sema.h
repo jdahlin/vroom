@@ -8754,6 +8754,9 @@ class SemanticAnalysis
        reports at the definition, with no note at the use.  The errors
        issued (not in a substitution, [temp.deduct]/8) of each kind */
     mutable bool argument_named = false;
+    /* how many names lookup has found naming a template argument (as it
+       sets argument_named): whether one construct's operands did */
+    mutable uint32_t argument_names_found = 0;
     /* the simple-template-id analysed is a destructor's type-name, where
        the injected-class-name of the nominated class is a type
        ([class.dtor]/1), not a constructor name ([class.qual]/2) */
