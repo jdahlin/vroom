@@ -372,6 +372,8 @@ SemanticAnalysis::conversion_function_result(EntityIndex f) const
     ExpressionMeaning value;
     value.type = result;
     value.category = ValueCategory::Prvalue;
+    /* a call's result: no null pointer constant ([conv.ptr]/1) */
+    value.evaluation = Constness::NotConstant;
     const struct Type &r = type_table[result.unqualified()];
     if (r.kind == Type::Kind::LvalueReference) {
         value.type = r.operand;

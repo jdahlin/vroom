@@ -1534,6 +1534,114 @@ SemanticAnalysis::overloaded_operator(SyntaxRef n, TokenIndex at,
                     if (exact == 1)
                         scoped = wanted;
                 }
+                /* [over.built]/14-15, [over.match.best]/2: one conversion
+                   function to an arithmetic type and one to an object
+                   pointer, the other operand arithmetic (PR8477's
+                   operator bool() and operator const char *() + a long
+                   long).  The class operand's conversions through the two
+                   functions are indistinguishable ([over.ics.rank]/3.3),
+                   so the other operand decides: to the arithmetic
+                   candidate's promoted type it converts exactly or by a
+                   promotion, to the pointer candidate's std::ptrdiff_t
+                   exactly only when it has that type, which leaves the
+                   two ambiguous.  A floating operand, or an integer minus
+                   the class, has no pointer candidate; a subscript has no
+                   arithmetic one */
+                /* (both operands of the class: the arithmetic candidate
+                   and a pointer one take different conversion functions
+                   for one operand at least; the pointer difference takes
+                   them for both, which leaves it and the arithmetic one
+                   ambiguous, and pointer + integer converts the integer
+                   operand, by the arithmetic function, worse than the
+                   arithmetic candidate's promotion unless that yields
+                   std::ptrdiff_t: PR8477's foo - foo) */
+                bool same_class =
+                    other && !subscript &&
+                    other->type.unqualified() == op_val.type.unqualified();
+                if (other && !scoped.unqualified() && fns.size() == 2 &&
+                    (is_arithmetic(other->type) || same_class) &&
+                    (subscript || op == PreprocessingOpOrPunc::Plus ||
+                     op == PreprocessingOpOrPunc::Minus)) {
+                    EntityIndex arithmetic, pointer;
+                    for (EntityIndex f : fns) {
+                        if (entity_table[f].explicit_)
+                            continue;
+                        ExpressionMeaning result =
+                            conversion_function_result(f);
+                        if (type_table[result.type.unqualified()].kind ==
+                                Type::Kind::Fundamental &&
+                            is_arithmetic(result.type))
+                            arithmetic = f;
+                        else if (is_object_pointer(result.type) &&
+                                 require_complete(
+                                     type_table[result.type.unqualified()]
+                                         .operand))
+                            pointer = f;
+                    }
+                    bool left = &other.value() != &operands[0];
+                    if (arithmetic && pointer && same_class) {
+                        QualifiedType a =
+                            conversion_function_result(arithmetic).type;
+                        if (op == PreprocessingOpOrPunc::Minus ||
+                            a.unqualified() == type_table.fundamental(
+                                                   FundamentalType::LongInt)) {
+                            builtin_ambiguous = true;
+                            return ill_formed_at_token(
+                                at,
+                                "the built-in candidates through an "
+                                "arithmetic and a pointer conversion "
+                                "function are ambiguous",
+                                "over.match.best");
+                        }
+                        VTRY_VALUE(converted, conversion_function_call(
+                                                  n, op_val,
+                                                  QualifiedType::make(
+                                                      a.unqualified(), cv_none),
+                                                  false));
+                        if (converted)
+                            return AnalysisResult::WellFormed;
+                    } else if (arithmetic && pointer) {
+                        bool integral_other =
+                            is_integral(other->type) &&
+                            type_table[other->type.unqualified()].kind ==
+                                Type::Kind::Fundamental;
+                        bool pointer_viable =
+                            integral_other &&
+                            (left || op != PreprocessingOpOrPunc::Minus);
+                        bool arithmetic_viable = !subscript;
+                        QualifiedType difference = QualifiedType::make(
+                            type_table.fundamental(FundamentalType::LongInt),
+                            cv_none);
+                        EntityIndex chosen;
+                        if (pointer_viable && arithmetic_viable &&
+                            other->type.unqualified() ==
+                                difference.unqualified()) {
+                            builtin_ambiguous = true;
+                            return ill_formed_at_token(
+                                at,
+                                "the built-in candidates through an "
+                                "arithmetic and a pointer conversion "
+                                "function are ambiguous",
+                                "over.match.best");
+                        }
+                        if (arithmetic_viable)
+                            chosen = arithmetic;
+                        else if (pointer_viable)
+                            chosen = pointer;
+                        if (chosen) {
+                            QualifiedType to =
+                                conversion_function_result(chosen).type;
+                            VTRY_VALUE(converted,
+                                       conversion_function_call(
+                                           n, op_val,
+                                           QualifiedType::make(to.unqualified(),
+                                                               cv_none),
+                                           false));
+                            if (converted)
+                                return AnalysisResult::WellFormed;
+                        }
+                    }
+                }
                 for (EntityIndex f : fns) {
                     if (entity_table[f].explicit_ ||
                         (preferred && f != preferred))
