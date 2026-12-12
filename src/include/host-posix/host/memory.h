@@ -62,9 +62,12 @@ inline bool memory_reset(void *p, size_t n)
                 0) != MAP_FAILED;
 }
 
-/* a hint that the range will be dense: huge pages where the host has them */
+/* a hint that the range will be dense: huge pages where the host has them
+   (neither on Darwin, where this is a no-op) */
 inline void memory_advise_huge(void *p, size_t n)
 {
+    (void)p;
+    (void)n;
 #ifdef MADV_HUGEPAGE
     (void)madvise(p, n, MADV_HUGEPAGE);
 #endif

@@ -13,3 +13,9 @@ int user() {
 int user2() {
   return old_variable; // expected-error {{'old_variable' is unavailable}}
 }
+extern int old_nested __attribute__((unavailable)); // expected-note {{explicitly marked unavailable}}
+int direct __attribute__((unavailable)) = old_nested;
+int nested __attribute__((unavailable)) = [] {
+  auto x = old_nested; // expected-error {{'old_nested' is unavailable}}
+  return x;
+}();

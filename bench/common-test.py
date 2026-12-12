@@ -10,6 +10,7 @@ that compiler has them (unless the test says "common-test: no-sanitize"),
 with warnings as errors, and run.  Needs only the
 checkout (no build of vcc), so it is part of ci/premerge.sh.
 """
+import platform
 import shutil
 import concurrent.futures, os, subprocess, sys, tempfile
 
@@ -63,7 +64,7 @@ def main():
     bad = 0
     with concurrent.futures.ThreadPoolExecutor(jobs) as ex:
         for name, ok, msg in ex.map(lambda n: run_one(n, flags), names):
-            print(f'{"pass" if ok else "FAIL"}  {name}')
+            print(f'{"pass" if ok else "FAIL"}  {name}' + (f'  ({msg})' if ok and msg else ''))
             if not ok:
                 bad += 1
                 print(msg)

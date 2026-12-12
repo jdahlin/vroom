@@ -3801,7 +3801,8 @@ AnalysisResult SemanticAnalysis::member_declarator(
             "a member declaration without a type specifier");
     if (s.typedef_) {
         if (s.static_ || s.inline_ || s.constexpr_ || s.virtual_ ||
-            (s.gnu_flags | m.gnu_flags).without(GnuFlag::DefaultVisibility) ||
+            (s.gnu_flags | m.gnu_flags)
+                .without(GnuFlag::DefaultVisibility | GnuFlag::Nodebug) ||
             m.section)
             return not_supported_because(declaration, "dcl.typedef",
                                          "a member typedef with a specifier "

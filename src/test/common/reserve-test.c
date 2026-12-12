@@ -5,6 +5,7 @@
 #include <errno.h>
 #include <pthread.h>
 #include <signal.h>
+#include <stdio.h>
 #include <stdint.h>
 #include <string.h>
 #include <sys/mman.h>
@@ -49,6 +50,7 @@ static void null_store(void)
 	*(volatile int *)(uintptr_t)8 = 1; /* not in the zone: still a crash */
 }
 
+#ifndef __APPLE__
 static void low_limit(void)
 {
 	struct rlimit rl = {256 * MIB, 256 * MIB};
@@ -65,13 +67,19 @@ static void low_limit(void)
 		_exit(5);
 	_exit(0);
 }
+#endif
 
 int main(void)
 {
 	/* under ulimit -v 256 MiB a 64 GiB reservation works as far as touched
 	   (first: the child inherits what the tests below map) */
-	int st = child_status(low_limit);
+	int st = 0;
+#ifndef __APPLE__
+	/* (Darwin does not enforce RLIMIT_AS: TODO.md T-darwin-reserve) */
+	puts("reserve-test: low_limit skipped on Darwin (T-darwin-reserve)");
+	st = child_status(low_limit);
 	CHECK(WIFEXITED(st) && WEXITSTATUS(st) == 0);
+#endif
 
 	/* a big range reads zero, keeps what is written anywhere in it */
 	unsigned char *p = (unsigned char *)port::vaddress_reserve(4 * GIB);
