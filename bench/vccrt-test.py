@@ -425,7 +425,8 @@ def native(n):
     objs, vcc_objs = [], []
     vpp = os.path.join(os.environ.get('VCC_BIN') or BUILD, 'vpp')
     for f in sorted(os.listdir(f'{R}/src/runtime')):
-        if f.endswith('.c'):
+        # (cpu-model.c needs cpuid.S, and the host's libgcc has its own __cpu_model)
+        if f.endswith('.c') and f != 'cpu-model.c':
             flags = ['-O2', '-ffreestanding', '-fno-builtin', '-ffp-contract=off', '-c', f'{R}/src/runtime/{f}']
             o = f'{d}/{f[:-2]}.o'
             r = sh([CL] + flags + ['-o', o], text=True)

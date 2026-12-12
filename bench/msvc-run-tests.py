@@ -97,26 +97,29 @@ def main():
     known = {}
     for l in open(f'{R}/bench/msvc-run-known.txt'):
         if l.strip() and not l.startswith('#'):
-            name, kind, why = l.rstrip('\n').split('\t')
-            known[name] = kind
+            name, kind, result, why = l.rstrip('\n').split('\t')
+            known[name] = (kind, result)
     ran = {l.split()[1] for l in lines}
     unexpected = 0
     known_count = {'oracle': 0, 'gap': 0}
     for l in lines:
         words = l.split()
         name = words[1]
-        if name in known and not l.startswith('PASS'):
-            known_count[known[name]] += 1
+        if name in known and ' '.join(words[2:]) == known[name][1]:
+            known_count[known[name][0]] += 1
             continue
-        if name in known:
+        if name in known and l.startswith('PASS'):
             print(f'XPASS {name} passes but is listed in bench/msvc-run-known.txt')
+            unexpected += 1
+        elif name in known:
+            print(f'{l}  (listed with: {known[name][1]})')
             unexpected += 1
         elif not l.startswith('PASS'):
             print(l)
             unexpected += 1
     # a listed test that was not run (refused to compile for the target) is a known gap when it says so
-    for name, kind in known.items():
-        if name not in ran and not o.pattern and o.n >= 5000:
+    for name, (kind, _) in known.items():
+        if name in all_sources and name not in ran and not o.pattern and o.n >= 5000:
             known_count[kind] += 1
     counts = {k: sum(l.startswith(k) for l in lines) for k in ('PASS', 'FAIL', 'LINK')}
     print(f'msvc-run-tests: {counts["PASS"]} pass, {unexpected} unexpected, {known_count["oracle"]} oracle differences, {known_count["gap"]} known gaps (of {len(built) + len(cached)}; {len(cached)} from the cache)')
