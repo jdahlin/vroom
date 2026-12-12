@@ -1597,6 +1597,15 @@ AnalysisResult SemanticAnalysis::template_argument_for(
                                   "temp.class.spec");
             if (matched_elsewhere)
                 deferred = true;
+            /* ([temp.arg.nontype]/2: a parameter of a dependent type, a
+               template template-parameter's T<A, B> with template<class U,
+               U> class T, takes the argument converted once an
+               instantiation gives the type) */
+            bool dependent_parameter_type = !declaring_specializations &&
+                                            !converted &&
+                                            depends_on_template_parameter(to);
+            if (dependent_parameter_type)
+                deferred = true;
             if (!deferred && !converted && !(entity_table[named].type == to))
                 return not_supported_because(
                     at, "temp.arg.nontype",
@@ -1616,6 +1625,10 @@ AnalysisResult SemanticAnalysis::template_argument_for(
                 if (matched_elsewhere &&
                     binding.kind == Type::Kind::LvalueReference)
                     out.type = from;
+                /* (the argument's own type, which deduction compares with
+                   the deduced parameter's, [temp.deduct.type]/17) */
+                if (dependent_parameter_type && !matched_elsewhere)
+                    out.type = entity_table[named].type;
                 out.template_entity = named;
                 out.value = entity_table[named].value;
                 return AnalysisResult::WellFormed;
@@ -1802,6 +1815,17 @@ AnalysisResult SemanticAnalysis::template_argument_for(
                 at, "temp.dep.constexpr",
                 "a dependent argument for a non-integral, non-enumeration "
                 "parameter");
+        out.kind = TemplateArgument::KindT::Value;
+        out.type = to;
+        out.template_entity = dependent_value_entity(written);
+        out.value = UINT32_MAX;
+        return AnalysisResult::WellFormed;
+    }
+    /* [temp.arg.nontype]/2: an argument for a parameter whose type is
+       dependent (X<A> of template<class A, A B = &n>) is converted to it
+       once an instantiation gives the type: kept, as a value-dependent
+       one is */
+    if (!specialized_arguments && depends_on_template_parameter(to)) {
         out.kind = TemplateArgument::KindT::Value;
         out.type = to;
         out.template_entity = dependent_value_entity(written);
