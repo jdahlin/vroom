@@ -279,7 +279,7 @@ NodeIndex Parser::noptr_declarator(DeclaratorForm form, DeclaratorFacts &facts)
         /* [ext:gnu_attributes] attributes at the start of the parentheses:
            __attribute__ or a calling convention (int (__cdecl *f)(void)),
            [impl.clang] no __declspec there */
-        while (form == DeclaratorForm::Concrete && at_gnu_attribute() &&
+        while (at_gnu_attribute() &&
                extension_keyword_of(peek(0)) != ExtensionKeyword::Declspec) {
             gnu_attribute_specifier();
             if (failed())

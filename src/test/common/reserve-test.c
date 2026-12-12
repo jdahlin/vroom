@@ -84,6 +84,7 @@ int main(void)
 	st = child_status(low_limit);
 	CHECK(WIFEXITED(st) && WEXITSTATUS(st) == 0);
 #endif
+#endif
 
 	/* a big range reads zero, keeps what is written anywhere in it */
 	unsigned char *p = (unsigned char *)port::vaddress_reserve(4 * GIB);

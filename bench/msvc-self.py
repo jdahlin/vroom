@@ -26,7 +26,7 @@ LIBRARY = ['common/fail.cpp', 'common/constant-arithmetic.cpp', 'port/reserve.cp
            'port/windows/directory.cpp']
 
 
-LEVEL = '-O0'
+LEVEL = '-O1'
 LOW = {}  # source -> flags added for it alone (bisecting a miscompile: -O0, -fvir-passes=-NAME)
 
 
@@ -76,7 +76,7 @@ def main():
     p.add_argument('--sources', action='store_true')
     p.add_argument('--tests', action='store_true')
     p.add_argument('-j', type=int, default=6)
-    p.add_argument('-O', default='0', choices=['0', '1', '2', '3'], help='the level vcc is built at (default 0: -O1 miscompiles, doc/PLAN-msvc.md)')
+    p.add_argument('-O', default='1', choices=['0', '1', '2', '3'], help='the level vcc is built at (default 1)')
     p.add_argument('--low', action='append', default=[], metavar='SOURCE', help='SOURCE or SOURCE=FLAG: compile it at -O0, or with FLAG (bisecting)')
     p.add_argument('--vm', default=os.path.expanduser('~/vm/winmsvc/vm.sh'))
     p.add_argument('--vpp', default=f'{R}/build/linux/src/vpp')

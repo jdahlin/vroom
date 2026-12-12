@@ -89,14 +89,12 @@ tests of `src/test/common` and `src/test/port` there (`bench/msvc-unit-tests.ps1
 - `vpp-self.exe` links with no unresolved symbol; it preprocesses, compiles C and C++ and its object
   for `src/common/fail.cpp` is byte for byte the Linux-hosted `vpp`'s (under Wine, 2.5 s).
 - 13 of 13 unit tests pass on Windows.
-- Built at `-O1` the compiler is unusably slow and crashes: `-O1` code for the MSVC target
-  miscompiles `virbuild_block_predecessors_compute` (`codegen/vir/cfg.cpp`).  A loop bound that is a
-  block parameter (`n`, loaded from a slot in the loop's pre-header) is compared in `r12` on the back
-  edge, but only one of the entry paths loads `r12`; the others compare against the slot and jump
-  into the body.  `-fvir-check` does not report it, `-fno-rotate-loops` does not change it, the
-  x86-64 Linux target does not show it (other registers).  Reproducer: a copy of the three
-  functions with stub types (`bench/msvc-self.py --low codegen/vir/cfg.cpp` shows it goes away at
-  `-O0`).  Until fixed `bench/msvc-self.py` builds vcc at `-O0`.
+- `-O1` self-host: fixed.  `x64::vir_value_dies_at_reader` called a load's register dead after a
+  compare when the load's only reader was a block argument whose parameter shares the register
+  (a loop's invariant bound, carried through the loop); the fold into `cmpl slot` then dropped
+  the load.  Reader branches with edge arguments no longer count.  Test:
+  `src/test/cxx/run/loop-bound-reload-fold.cpp`.  The `-O1` vpp-self.exe compiles in 0.08 s
+  natively and writes the Linux-hosted vpp's objects (8 sources compared under Wine).
 - Not done: RTTI and exceptions for the MSVC ABI (vcc builds with `-fno-rtti -fno-exceptions`),
   SEH, the MS mangler for templates and special members, MSVC's own STL (`__vectorcall` types),
   `vcc` linking MSVC executables itself (vlink's PE linker is MinGW's), the harnesses that need
