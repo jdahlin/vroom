@@ -55,7 +55,10 @@ and object generation are still refused: emitting MinGW or Itanium objects would
   model are not implemented. Other
   productions are refused. An independent Microsoft class-layout calculator
   now covers plain records, unions, arrays, references and supported scalar
-  types; it refuses inheritance, virtual classes, bit-fields, packing and
+  types; it covers non-virtual single and multiple inheritance of non-empty
+  bases (a base takes its whole size, tail padding included) and a single
+  empty base, checked against clang's MSVC layouts; it refuses virtual
+  bases, several empty bases, virtual functions, bit-fields, packing and
   other unimplemented rules. The MSVC target uses these for syntax analysis;
   neither component is wired to object generation.
 - **M3 — libraries and tools (started):** vlink accepts COFF `/MERGE` and

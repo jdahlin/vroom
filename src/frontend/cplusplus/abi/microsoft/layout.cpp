@@ -112,16 +112,34 @@ static bool class_layout(const SemanticAnalysis &analysis, EntityIndex index,
         return false;
     const Entity &x = analysis.entity_table[index];
     if (x.kind != Entity::Kind::ClassType || !x.defined ||
-        x.member_ill_formed || x.details().base_count || x.details().dynamic ||
-        x.details().requested_alignment || x.details().max_field_alignment ||
-        x.gnu_flags.has(GnuFlag::Packed))
+        x.member_ill_formed || x.details().virtual_base_count ||
+        x.details().dynamic || x.details().requested_alignment ||
+        x.details().max_field_alignment || x.gnu_flags.has(GnuFlag::Packed))
         return false;
     uint64_t size = 0;
     uint32_t alignment = 1;
+    /* an empty member beside an empty base: MSVC's placement is refused */
+    bool has_empty_member = false;
+    uint32_t listed_bases = 0;
     for (EntityIndex id : analysis.members_of(x)) {
         const Entity &member = analysis.entity_table[id];
-        if (member.base_subobject || member.bit_field ||
-            member.no_unique_address || member.packed ||
+        if (member.base_subobject)
+            listed_bases++;
+        const Type &t = analysis.type_table[member.type.unqualified()];
+        if (!member.base_subobject && t.kind == Type::Kind::ClassType &&
+            t.entity && analysis.empty_class(t.entity))
+            has_empty_member = true;
+    }
+    /* [msvc.layout.base] the members list holds the bases that are not
+       empty; an empty base takes no room only when it is the single base
+       and no member is empty too, other cases are refused until checked
+       against MSVC. */
+    if (listed_bases != x.details().base_count &&
+        (x.details().base_count != 1 || has_empty_member))
+        return false;
+    for (EntityIndex id : analysis.members_of(x)) {
+        const Entity &member = analysis.entity_table[id];
+        if (member.bit_field || member.no_unique_address || member.packed ||
             member.gnu_flags.has(GnuFlag::Packed) ||
             member.details().requested_alignment)
             return false;
