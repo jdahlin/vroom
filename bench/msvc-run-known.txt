@@ -1,18 +1,18 @@
-# NAME, KIND, reason.  KIND oracle: the expected exit code (clang for x86_64-w64-mingw32 under Wine) is not the
+# NAME, KIND, RESULT, reason.  RESULT: the result line's text after the name (what vcc's binary gives); any other result is unexpected.
+# KIND oracle: the expected exit code (clang for x86_64-w64-mingw32 under Wine) is not the
 # MSVC target's (Itanium layout, 80-bit long double, LP64 assumptions in the test), vcc's result is right.
 # KIND gap: vcc is wrong or refuses, with the step that fixes it.  A test that passes while listed is an error.
-block-storage-reuse	oracle	Itanium reuses tail padding; the Microsoft layout does not
-derived-nested-local	oracle	sizeof of a class with a base: Itanium reuses the base's tail padding
-old-alignas-layout	oracle	Microsoft layout
-old-anonymous-members	oracle	Microsoft layout
-old-empty-member-copy	oracle	Microsoft layout of an empty member
-tail-padding	oracle	Itanium reuses tail padding
-elementwise-scalar-saturation	oracle	checks 64-bit long (LP64)
-gnu-vector-operators	oracle	vector of long has four lanes on LLP64
-old-builtin-bit-count	oracle	checks 64-bit long (LP64)
-old-class-templates	oracle	1L << 40 in a 32-bit long
-temp.friend.namespace-qualified-template	oracle	the mingw clang aborts where Linux clang and vcc return 0
-vir-direct-long-double-unsigned	oracle	long double is 80-bit in the oracle, a double on the MSVC ABI
-sibling-calls	gap	tail calls with by-address vector arguments: direct VIR lowering for Windows x64 (PLAN-msvc.md)
-vir-direct-asm-temporary-operand	gap	direct VIR lowering for Windows x64
-gnu-complex-arithmetic	gap	complex arithmetic: direct VIR lowering for Windows x64 (refused to compile now)
+derived-nested-local	oracle	exit 0 want 4	sizeof of a class with a base: Itanium reuses the base's tail padding
+old-alignas-layout	oracle	exit 1 want 0	Microsoft layout
+old-anonymous-members	oracle	exit 4 want 0	Microsoft layout
+old-empty-member-copy	oracle	exit 1 want 0	Microsoft layout of an empty member
+tail-padding	oracle	exit 1 want 0	Itanium reuses tail padding
+gnu-vector-operators	oracle	exit 262144 want 1	vector of long has four lanes on LLP64
+old-builtin-bit-count	oracle	exit 1 want 3	checks 64-bit long (LP64)
+old-class-templates	oracle	exit 0 want 3	1L << 40 in a 32-bit long
+temp.friend.namespace-qualified-template	oracle	exit 0 want 3	the mingw clang aborts where Linux clang and vcc return 0
+vir-direct-long-double-unsigned	oracle	exit 2 want 0	long double is 80-bit in the oracle, a double on the MSVC ABI
+sibling-calls	gap	exit -1073741571 want 1	tail calls with by-address vector arguments: direct VIR lowering for Windows x64 (PLAN-msvc.md)
+block-storage-reuse	oracle	exit 1 want 0	Itanium reuses tail padding; the Microsoft layout does not
+vir-direct-asm-temporary-operand	gap	exit 1 want 0	direct VIR lowering for Windows x64
+gnu-complex-arithmetic	gap	refused	complex arithmetic: direct VIR lowering for Windows x64 (refused to compile now)

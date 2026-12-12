@@ -32,6 +32,11 @@ void __cpu_indicator_init(void)
         return;
     __vccrt_cpuid(0, 0, r);
     maximum = r[0];
+    /* the vendor string is ebx, edx, ecx: "GenuineIntel", "AuthenticAMD" (1 and 2, as the table's) */
+    if (r[1] == 0x756e6547u && r[3] == 0x49656e69u && r[2] == 0x6c65746eu)
+        __cpu_model.vendor = 1;
+    if (r[1] == 0x68747541u && r[3] == 0x69746e65u && r[2] == 0x444d4163u)
+        __cpu_model.vendor = 2;
     if (maximum < 1)
         return;
     __vccrt_cpuid(1, 0, r);
@@ -91,7 +96,7 @@ void __cpu_indicator_init(void)
     f1 |= 1u << 31;
     if ((m & 0x1fcu) == 0x1fcu) {
         f2 |= 1u << 0;
-        unsigned v3 = (1u << 10) | (1u << 17) | (1u << 14);
+        unsigned v3 = (1u << 10) | (1u << 16) | (1u << 17) | (1u << 14);
         if ((m & v3) == v3 && (f0 & (1u << 17)) && (f0 & (1u << 25)) &&
             (f0 & (1u << 26))) {
             f2 |= 1u << 1;
