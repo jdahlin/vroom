@@ -5595,6 +5595,9 @@ class SemanticAnalysis
     /* [expr.prim.this] */
     AnalysisResult function_this(TokenIndex t, ExpressionMeaning &m);
     bool this_outside_local_class() const;
+    AnalysisResult ext_vector_components(SyntaxRef n, TokenIndex name,
+                                         const char *text, size_t length,
+                                         ExpressionMeaning &m);
     AnalysisResult ext_vector_component(SyntaxRef n, TokenIndex name,
                                         ExpressionMeaning &m);
     bool vector_element(const ExpressionMeaning &m) const;

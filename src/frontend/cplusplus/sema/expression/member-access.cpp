@@ -1178,9 +1178,7 @@ AnalysisResult SemanticAnalysis::ext_vector_component(SyntaxRef n,
             index = d - 'A' + 10;
     }
     if (index < 0)
-        return not_supported_because(
-            n, "ext.clang",
-            "an ext_vector_type access of several or unknown elements");
+        return ext_vector_components(n, name, text, length, m);
     const struct Type vector = type_table[m.type.unqualified()];
     if (static_cast<uint64_t>(index) >= vector.bound)
         return ill_formed_at_token(name,
@@ -1210,6 +1208,158 @@ AnalysisResult SemanticAnalysis::ext_vector_component(SyntaxRef n,
     lane.node = expression_node(SemanticNode::Kind::Subscript, lane,
                                 n.first_token(), m.node, i.node);
     m = lane;
+    return AnalysisResult::WellFormed;
+}
+
+/* [ext:clang_ext_vector_type] the index of lane name c of a swizzle in
+   the set xyzw or rgba (set 0 or 1), or -1 */
+static int64_t swizzle_lane(char c, int set)
+{
+    const char *names = "xyzw";
+    if (set)
+        names = "rgba";
+    for (int64_t k = 0; k < 4; k++)
+        if (c == names[k])
+            return k;
+    return -1;
+}
+
+/* whether op modifies its operand (=, a compound assignment, ++, --):
+   a swizzle followed by it is assigned */
+static bool modifying_operator(PreprocessingOpOrPunc op)
+{
+    switch (op) {
+    case PreprocessingOpOrPunc::Equal:
+    case PreprocessingOpOrPunc::PlusEqual:
+    case PreprocessingOpOrPunc::MinusEqual:
+    case PreprocessingOpOrPunc::StarEqual:
+    case PreprocessingOpOrPunc::SlashEqual:
+    case PreprocessingOpOrPunc::PercentEqual:
+    case PreprocessingOpOrPunc::LessLessEqual:
+    case PreprocessingOpOrPunc::GreaterGreaterEqual:
+    case PreprocessingOpOrPunc::AmpersandEqual:
+    case PreprocessingOpOrPunc::CaretEqual:
+    case PreprocessingOpOrPunc::BarEqual:
+    case PreprocessingOpOrPunc::PlusPlus:
+    case PreprocessingOpOrPunc::MinusMinus:
+        return true;
+    default:
+        return false;
+    }
+}
+
+/* whether the length bytes at text spell word */
+static bool spelled(const char *text, size_t length, const char *word)
+{
+    return strlen(word) == length && !memcmp(text, word, length);
+}
+
+/* ... v.xy, v.s01, v.hi: a vector of the elements named, in order (all
+   from one set: x y z w, r g b a, or s/S and hexadecimal indices; hi,
+   lo, even and odd the halves), the vector shuffled with itself as
+   __builtin_shufflevector(v, v, ...) does.  As the left operand of an
+   assignment it designates the elements themselves: not yet */
+AnalysisResult SemanticAnalysis::ext_vector_components(SyntaxRef n,
+                                                       TokenIndex name,
+                                                       const char *text,
+                                                       size_t length,
+                                                       ExpressionMeaning &m)
+{
+    const struct Type vector = type_table[m.type.unqualified()];
+    OwnedArray<int64_t> lanes;
+    bool known = length > 1;
+    bool hi = spelled(text, length, "hi"), lo = spelled(text, length, "lo"),
+         even = spelled(text, length, "even"),
+         odd = spelled(text, length, "odd");
+    if (known && (text[0] == 's' || text[0] == 'S')) {
+        for (size_t k = 1; k < length; k++) {
+            char d = text[k];
+            int64_t v = -1;
+            if (d >= '0' && d <= '9')
+                v = d - '0';
+            else if (d >= 'a' && d <= 'f')
+                v = d - 'a' + 10;
+            else if (d >= 'A' && d <= 'F')
+                v = d - 'A' + 10;
+            known = known && v >= 0;
+            lanes.append(v);
+        }
+    } else if (known && (hi || lo || even || odd)) {
+        /* (of an even number of elements: halves of others are padded) */
+        known = vector.bound % 2 == 0;
+        for (uint64_t k = 0; known && k < vector.bound / 2; k++) {
+            uint64_t v = k;
+            if (hi)
+                v = k + vector.bound / 2;
+            else if (even)
+                v = 2 * k;
+            else if (odd)
+                v = 2 * k + 1;
+            lanes.append(static_cast<int64_t>(v));
+        }
+    } else if (known) {
+        int set = 0;
+        if (swizzle_lane(text[0], 0) < 0)
+            set = 1;
+        for (size_t k = 0; k < length; k++) {
+            int64_t v = swizzle_lane(text[k], set);
+            known = known && v >= 0;
+            lanes.append(v);
+        }
+    }
+    /* (before an assignment, or after ++, -- or &: its elements
+       designated) */
+    TokenIndex after = n.end_token(), before = n.first_token();
+    bool assigned = !tokens.at_end(after) &&
+                    tokens[after].kind == TokenKind::OperatorOrPunctuator &&
+                    modifying_operator(preprocessing_op_or_punc_primary(
+                        tokens[after].op_or_punc));
+    if (before.index() > 0 &&
+        tokens[before - 1].kind == TokenKind::OperatorOrPunctuator) {
+        PreprocessingOpOrPunc prior =
+            preprocessing_op_or_punc_primary(tokens[before - 1].op_or_punc);
+        assigned = assigned || prior == PreprocessingOpOrPunc::PlusPlus ||
+                   prior == PreprocessingOpOrPunc::MinusMinus ||
+                   prior == PreprocessingOpOrPunc::Ampersand;
+    }
+    if (!known || assigned || lanes.size() < 2)
+        return not_supported_because(
+            n, "ext.clang",
+            "an ext_vector_type access of several or unknown elements");
+    for (int64_t v : lanes)
+        if (static_cast<uint64_t>(v) >= vector.bound)
+            return ill_formed_at_token(name,
+                                       "a vector component access beyond the "
+                                       "vector's elements",
+                                       "ext.clang");
+    uint64_t count = lanes.size();
+    if (std::popcount(count) > 1 || count * size_of_type(vector.operand) > 64)
+        return not_supported_because(
+            n, "ext.clang",
+            "an ext_vector_type access of a non-power-of-two number of "
+            "elements");
+    VTRY(r, operand_value(n, m));
+    OwnedArray<SemanticIndex> indices;
+    for (int64_t v : lanes) {
+        ExpressionMeaning i;
+        i.type = QualifiedType::make(
+            type_table.fundamental(FundamentalType::Int), cv_none);
+        i.category = ValueCategory::Prvalue;
+        i.evaluation = Constness::Constant;
+        i.value = static_cast<uint64_t>(v);
+        i.node = expression_node(SemanticNode::Kind::Constant, i, name);
+        indices.append(i.node);
+    }
+    SemanticIndex whole = m.node;
+    m = ExpressionMeaning();
+    m.type = QualifiedType::make(
+        type_table.vector_like(vector.kind, vector.operand, count), cv_none);
+    m.category = ValueCategory::Prvalue;
+    m.evaluation = Constness::NotConstant;
+    m.beyond_integral_constant = true;
+    m.node = expression_node(SemanticNode::Kind::VectorShuffle, m,
+                             n.first_token(), whole, whole);
+    semantics.set_list(m.node, {indices.data(), indices.size()});
     return AnalysisResult::WellFormed;
 }
 
