@@ -3356,6 +3356,7 @@ class SemanticAnalysis
     /* [class.copy.elision]/3, a returned entity of another class */
     bool same_specifiers_but_extern(SyntaxRef a, SyntaxRef b);
     bool names_class_call(SyntaxElement e, EntityIndex c);
+    bool names_member_returning_reference(SyntaxElement e, EntityIndex c);
     bool same_ptr_operators(SyntaxElement a, SyntaxElement b);
     bool base_class_of(QualifiedType base, QualifiedType derived);
     bool takes_only_lvalue_of(QualifiedType result, QualifiedType from);

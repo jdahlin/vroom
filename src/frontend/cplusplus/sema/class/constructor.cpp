@@ -76,6 +76,45 @@ bool SemanticAnalysis::declares_special_member(EntityIndex c,
 
 /* whether the default argument is, all of it, class c's name and one
    parenthesized group: X(...), not X(...).m() */
+/* whether e is a call f(...) of a member function of class c, of one
+   declaration, already declared, whose type returns an lvalue reference to
+   c (C &f(); C(const C &, C = f())) */
+bool SemanticAnalysis::names_member_returning_reference(SyntaxElement e,
+                                                        EntityIndex c)
+{
+    TokenIndex t = e.first_token();
+    TokenIndex end = e.end_token();
+    if (is_operator(tokens[t], PreprocessingOpOrPunc::Equal))
+        t++;
+    if (tokens[t].kind != TokenKind::Identifier)
+        return false;
+    EntityIndex f = entity_table.find(c, tokens.identifier(t));
+    if (!f || entity_table[f].kind != Entity::Kind::Function ||
+        entity_table[f].details().next_overload ||
+        entity_table[f].details().member_templates)
+        return false;
+    const struct Type &ft = type_table[entity_table[f].type.unqualified()];
+    if (ft.kind != Type::Kind::Function)
+        return false;
+    const struct Type &r = type_table[ft.operand.unqualified()];
+    if (r.kind != Type::Kind::LvalueReference ||
+        r.operand.unqualified() != entity_table[c].type.unqualified())
+        return false;
+    t++;
+    if (!is_operator(tokens[t], PreprocessingOpOrPunc::LeftParenthesis))
+        return false;
+    uint32_t depth = 0;
+    for (; t < end; t++) {
+        if (is_operator(tokens[t], PreprocessingOpOrPunc::LeftParenthesis))
+            depth++;
+        else if (is_operator(tokens[t],
+                             PreprocessingOpOrPunc::RightParenthesis) &&
+                 !--depth)
+            return t + 1 == end;
+    }
+    return false;
+}
+
 bool SemanticAnalysis::names_class_call(SyntaxElement e, EntityIndex c)
 {
     TokenIndex t = e.first_token();
@@ -1212,6 +1251,26 @@ AnalysisResult SemanticAnalysis::special_member_declarator(
                    calls this constructor where it is copied (a reference
                    binds a copy before C++11, a value before C++17):
                    clang's "recursive evaluation of default argument" */
+                /* [dcl.fct.default]/9: a default argument that is a call
+                   of the class's own function returning X& is an lvalue
+                   of the class: a parameter of type X copies it with this
+                   constructor, in every edition */
+                if (listed[i].default_argument &&
+                    parameters[i].unqualified() ==
+                        entity_table[c].type.unqualified() &&
+                    names_member_returning_reference(listed[i].default_argument,
+                                                     c))
+                    return ill_formed_at_token(
+                        m.id, "recursive evaluation of default argument",
+                        "dcl.fct.default");
+                /* (an lvalue reference binds to that lvalue directly,
+                   [dcl.init.ref]/5.1: no copy) */
+                if (listed[i].default_argument &&
+                    type_table[parameters[i].unqualified()].kind ==
+                        Type::Kind::LvalueReference &&
+                    names_member_returning_reference(listed[i].default_argument,
+                                                     c))
+                    continue;
                 if (!listed[i].default_argument ||
                     !names_class_call(listed[i].default_argument, c))
                     return not_supported_because(
