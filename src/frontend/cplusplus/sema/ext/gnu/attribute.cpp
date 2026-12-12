@@ -454,6 +454,7 @@ static const auto microsoft_declspec_rules =
         {.name = "empty_bases", .flag = {}},
         {.name = "layout_version", .flag = {}},
         {.name = "property", .flag = GnuFlag::MsProperty},
+        {.name = "thread", .flag = GnuFlag::MsThread},
     });
 
 VPRIV AttributeRule gnu_attribute_rule_named(const char *name, size_t length)
@@ -1505,6 +1506,8 @@ AnalysisResult SemanticAnalysis::gnu_attribute_specifier(SyntaxRef n,
     s.vector_bytes = g.vector_bytes;
     s.aligned = g.aligned;
     s.gnu_flags = g.flags;
+    if (g.flags.has(GnuFlag::MsThread))
+        s.c11_thread_local = true;
     s.section = g.section;
     s.abi_tag = g.abi_tag;
     return r;

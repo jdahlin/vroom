@@ -1113,8 +1113,26 @@ AnalysisResult SemanticAnalysis::thread_local_mismatch(SyntaxRef declaration)
                       "dcl.stc");
 }
 
-AnalysisResult SemanticAnalysis::dynamic_constinit(SyntaxRef declaration)
+/* [ext:clang_c11_thread_local] a _Thread_local, __thread or
+   __declspec(thread) variable (static thread storage, not C++11's
+   thread_local): clang requires its initialization be constant ("initializer
+   for thread-local variable must be a constant expression") */
+bool SemanticAnalysis::static_thread_local(EntityIndex variable) const
 {
+    return variable && entity_table[variable].kind == Entity::Kind::Variable &&
+           entity_table[variable].c11_thread_local &&
+           !entity_table[variable].cxx_thread_local;
+}
+
+AnalysisResult SemanticAnalysis::dynamic_constinit(SyntaxRef declaration,
+                                                   EntityIndex variable)
+{
+    if (static_thread_local(variable) && !entity_table[variable].constinit_)
+        return ill_formed(declaration,
+                          "the initializer of a _Thread_local, __thread or "
+                          "__declspec(thread) variable shall be a constant "
+                          "expression",
+                          "ext.clang");
     return ill_formed(declaration,
                       "a variable declared with the constinit specifier "
                       "shall have constant initialization",
@@ -1130,7 +1148,8 @@ AnalysisResult SemanticAnalysis::dynamic_constinit(SyntaxRef declaration)
  */
 AnalysisResult SemanticAnalysis::constant_initialized(SyntaxRef declaration,
                                                       QualifiedType type,
-                                                      InitializedValue &value)
+                                                      InitializedValue &value,
+                                                      EntityIndex variable)
 {
     QualifiedType element = type;
     while (type_table[element.unqualified()].kind == Type::Kind::Array)
@@ -1173,7 +1192,7 @@ AnalysisResult SemanticAnalysis::constant_initialized(SyntaxRef declaration,
         }
     }
     if (value.evaluation == Constness::NotConstant)
-        return dynamic_constinit(declaration);
+        return dynamic_constinit(declaration, variable);
     if (value.evaluation != Constness::Constant)
         return not_supported_because(
             declaration, "dcl.constinit",
@@ -1272,9 +1291,11 @@ AnalysisResult SemanticAnalysis::default_initialize_variable(
                 value.node = data;
             /* [dcl.constinit]/2: static initialization only if the
                evaluator ran the constructor */
-            if (entity_table[e].constinit_ && c == Constness::NotConstant)
-                return dynamic_constinit(declaration);
-            if (entity_table[e].constinit_ && c != Constness::Constant)
+            bool constant_required =
+                entity_table[e].constinit_ || static_thread_local(e);
+            if (constant_required && c == Constness::NotConstant)
+                return dynamic_constinit(declaration, e);
+            if (constant_required && c != Constness::Constant)
                 return not_supported_because(
                     declaration, "dcl.constinit",
                     "constinit initialization not known to be constant");
@@ -2095,7 +2116,22 @@ AnalysisResult SemanticAnalysis::declare_with_initializer(
     /* [ext:clang_c11_thread_local] _Thread_local: a variable of thread
        storage duration; clang: "'_Thread_local' variables must have global
        storage" (at block scope, static too) */
-    if (r == AnalysisResult::WellFormed && s.c11_thread_local) {
+    /* [ext:microsoft_declspec] __declspec(thread) beside a keyword that
+       gives thread storage duration (clang: "already has a thread-local
+       storage specifier"); on anything but a variable it is ignored
+       (clang's -Wignored-attributes) */
+    bool ms_thread = s.gnu_flags.has(GnuFlag::MsThread);
+    if (r == AnalysisResult::WellFormed && ms_thread && s.thread_keyword)
+        return ill_formed(declaration,
+                          "a variable has one thread storage specifier: "
+                          "__declspec(thread) beside _Thread_local, __thread "
+                          "or thread_local",
+                          "ext.gnu");
+    bool ms_thread_ignored =
+        ms_thread && !s.thread_keyword &&
+        entity_table[declared_entity].kind != Entity::Kind::Variable;
+    if (r == AnalysisResult::WellFormed && s.c11_thread_local &&
+        !ms_thread_ignored) {
         Entity &x = entity_table[declared_entity];
         if (x.kind != Entity::Kind::Variable)
             return ill_formed(declaration,
@@ -2693,8 +2729,10 @@ AnalysisResult SemanticAnalysis::declare_with_initializer(
                                    "of that object shall not be an "
                                    "incomplete type",
                                    "basic.def");
-    if (entity_table[declared_entity].constinit_) {
-        VTRY(made, constant_initialized(declaration, type, value));
+    if (entity_table[declared_entity].constinit_ ||
+        static_thread_local(declared_entity)) {
+        VTRY(made,
+             constant_initialized(declaration, type, value, declared_entity));
     }
     Entity &e = entity_table[declared_entity];
     e.definition = value.node;

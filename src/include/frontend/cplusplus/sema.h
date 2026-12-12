@@ -542,6 +542,9 @@ enum class GnuFlag : uint64_t {
     /* clang's weak_import: a declaration's symbol is weak, a definition's
        is not */
     WeakImport = 1ull << 40,
+    /* [ext:microsoft_declspec] __declspec(thread): _Thread_local's static
+       thread storage duration */
+    MsThread = 1ull << 41,
     /* clang's nodebug: an inlined copy keeps its caller's line rows
        (<immintrin.h>'s intrinsics, AstSymbolFlagNodebug) */
     Nodebug = 1ull << 35,
@@ -3834,8 +3837,11 @@ class SemanticAnalysis
         bool friend_ = false;
         /* [dcl.stc]/8: mutable (only where mutable_allowed) */
         bool mutable_ = false;
-        /* [ext:clang_c11_thread_local] _Thread_local */
+        /* [ext:clang_c11_thread_local] _Thread_local (__declspec(thread)
+           too) */
         bool c11_thread_local = false;
+        /* (_Thread_local, __thread or thread_local written as a keyword) */
+        bool thread_keyword = false;
         /* [dcl.stc]/1: thread_local (c11_thread_local too) */
         bool cxx_thread_local = false;
         /* [dcl.constinit]/1: constinit */
@@ -7152,7 +7158,9 @@ class SemanticAnalysis
     SemanticIndex value_tree(const ConstantEvaluation &state, QualifiedType t,
                              const ConstantValue &v, TokenIndex at);
     AnalysisResult thread_local_mismatch(SyntaxRef declaration);
-    AnalysisResult dynamic_constinit(SyntaxRef declaration);
+    AnalysisResult dynamic_constinit(SyntaxRef declaration,
+                                     EntityIndex variable = {});
+    bool static_thread_local(EntityIndex variable) const;
     AnalysisResult default_initialize_variable(SyntaxRef declaration,
                                                EntityIndex e,
                                                QualifiedType type,
@@ -7230,7 +7238,8 @@ class SemanticAnalysis
     };
     AnalysisResult constant_initialized(SyntaxRef declaration,
                                         QualifiedType type,
-                                        InitializedValue &value);
+                                        InitializedValue &value,
+                                        EntityIndex variable = {});
     /* [basic.start.static]/2: a static variable's construction, evaluated */
     void constant_construction(EntityIndex variable, QualifiedType type,
                                InitializedValue &value);

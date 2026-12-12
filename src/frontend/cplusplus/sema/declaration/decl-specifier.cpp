@@ -987,7 +987,8 @@ AnalysisResult SemanticAnalysis::decl_specifier_seq(SyntaxRef seq, Specified &s,
     s.extern_ = extern_;
     /* [basic.stc.thread]: thread_local's thread storage duration is
        _Thread_local's (the entity's c11_thread_local) */
-    s.c11_thread_local = c11_thread_local != 0 || thread_local_ != 0;
+    s.thread_keyword = c11_thread_local != 0 || thread_local_ != 0;
+    s.c11_thread_local = s.thread_keyword || s.gnu_flags.has(GnuFlag::MsThread);
     s.cxx_thread_local = thread_local_ != 0;
     s.constinit_ = constinit_ != 0;
     s.mutable_ = mutable_ != 0;
