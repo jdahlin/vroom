@@ -1575,11 +1575,12 @@ AnalysisResult SemanticAnalysis::matching_specialization(
         }
         /* [temp.class.spec.match]/2: a parameter the arguments do not
            determine is not deduced (clang's "can never be used") */
+        bool undeduced = false;
         for (uint32_t i = 0; i < s.parameter_count; i++)
             if (!set[i])
-                return not_supported_because(
-                    at, "temp.class.spec",
-                    "a partial specialization with an undeduced parameter");
+                undeduced = true;
+        if (undeduced)
+            continue;
         bool substituted = false;
         VTRY(again, substitute_specialization(k + 1, d, arguments, count,
                                               substituted));
