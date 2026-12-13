@@ -283,6 +283,19 @@ VPRIV void x64_vir_constant_materialize(X64VirContext *L, uint8_t dst,
                 x64_record_emit_three_registers(L->context, X64OpAddi, 8, d, d,
                                                 X64RegisterNone)
                     ->immediate = addend;
+        } else if (d == L->general_temporary) {
+            /* (past a 32-bit immediate, and no other register: in steps) */
+            while (addend) {
+                int64_t step = addend;
+                if (step > INT32_MAX)
+                    step = INT32_MAX;
+                if (step < INT32_MIN)
+                    step = INT32_MIN;
+                x64_record_emit_three_registers(L->context, X64OpAddi, 8, d, d,
+                                                X64RegisterNone)
+                    ->immediate = step;
+                addend -= step;
+            }
         } else {
             /* (past a 32-bit immediate: from a register) */
             x64_record_emit_three_registers(L->context, X64OpMovi, 8,

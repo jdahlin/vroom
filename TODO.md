@@ -40,6 +40,10 @@ and need rechecking against VIR.
   one ends in an editor `finish` whose canon renumbers the whole function
   (60% now).  Batching the independent loops of one scan into one editor
   session would remove it; the whole `vtest build` is 2.7 s on 6 threads.
+  vtest's loader, from review: `atexit` callbacks of host libc run only at native exit (run them before the finalizers);
+  `_exit`/`_Exit` should skip finalizers and the stdio flush; an ifunc resolver runs before the signal and timeout
+  handling (a looping resolver hangs the run); a test that closes both stdout and stderr needs a restart of the runner
+  (stdio's flush state is not only the FILE bytes).
 
 - [ ] **T-darwin-reserve `reserve-test`'s `low_limit` case under macOS CI.**
   `src/test/common/reserve-test.c`'s `low_limit` sets `RLIMIT_AS` to 256 MiB

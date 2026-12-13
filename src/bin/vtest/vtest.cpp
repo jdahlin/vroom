@@ -511,6 +511,15 @@ bool image_load(const char *path, Image *img, char *why, size_t why_size)
             if (syms[k].st_shndx == SHN_UNDEF ||
                 ELF64_ST_TYPE(syms[k].st_info) != STT_GNU_IFUNC)
                 continue;
+            bool patched =
+                false; /* (aliases share one resolver: patched once) */
+            for (size_t q = 0; q < k; q++)
+                if (syms[q].st_shndx != SHN_UNDEF &&
+                    ELF64_ST_TYPE(syms[q].st_info) == STT_GNU_IFUNC &&
+                    syms[q].st_value == syms[k].st_value)
+                    patched = true;
+            if (patched)
+                continue;
             if (!writable_text) { /* (the segments get their final protection below) */
                 writable_text = true;
                 for (int q = 0; q < eh->e_phnum; q++)
@@ -611,6 +620,11 @@ void test_run_native(Test *t)
     test_path(errfile.data(), errfile.size(), t, ".runerr");
     fflush(nullptr);
     pid_t child = fork();
+    if (child < 0) {
+        t->status = "load";
+        t->code = 1;
+        return;
+    }
     if (child == 0) {
         int out = open(outfile.data(), O_WRONLY | O_CREAT | O_TRUNC, 0666);
         int rerr = open(errfile.data(), O_WRONLY | O_CREAT | O_TRUNC, 0666);
@@ -766,7 +780,8 @@ int build_main(const char *manifest, int nthr)
        zeroed regions at 4 MB each; VTEST_KEEP_KB sets it */
     port::job_region_keep_bytes = 256 << 10;
     if (const char *kb = getenv("VTEST_KEEP_KB"))
-        port::job_region_keep_bytes = static_cast<size_t>(atoi(kb)) << 10;
+        port::job_region_keep_bytes =
+            (static_cast<size_t>(atoi(kb)) << 10) + 4095 & ~size_t{4095};
     port::job_region_trim_scratch =
         true; /* memory before the faults of the next test */
     std::array<char, 4096> stale{};
