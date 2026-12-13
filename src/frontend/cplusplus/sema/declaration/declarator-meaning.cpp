@@ -2145,7 +2145,13 @@ AnalysisResult SemanticAnalysis::declarator(SyntaxRef declaration,
            parameter-declaration.  When it is part of a
            parameter-declaration-clause, the parameter-declaration declares
            a function parameter pack" */
-        if (!pack_declarator || m.pack)
+        if (!pack_declarator)
+            return ill_formed(n,
+                              "a declarator-id or abstract-declarator "
+                              "containing an ellipsis shall only be used in a "
+                              "parameter-declaration",
+                              "dcl.fct");
+        if (m.pack)
             return not_supported_because(n, "temp.variadic",
                                          "an ellipsis here declaring no pack");
         m.pack = parts.ellipsis().token();
