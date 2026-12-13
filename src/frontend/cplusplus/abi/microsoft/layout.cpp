@@ -113,6 +113,34 @@ static bool has_empty_base(const SemanticAnalysis &analysis, EntityIndex c,
     return found;
 }
 
+/* whether a class has an empty subobject (a base or a member) beside its
+   bytes: clang moves empty subobjects of one type that would share an
+   offset, which the general path does not model */
+static bool has_empty_subobject(const SemanticAnalysis &analysis, EntityIndex c,
+                                unsigned depth)
+{
+    if (depth >= 64)
+        return true;
+    const Entity &x = analysis.entity_table[c];
+    for (EntityIndex id : analysis.bases_of(x)) {
+        const Type &t =
+            analysis.type_table[analysis.entity_table[id].type.unqualified()];
+        if (!t.entity || analysis.empty_class(t.entity) ||
+            has_empty_subobject(analysis, t.entity, depth + 1))
+            return true;
+    }
+    for (EntityIndex id : analysis.members_of(x)) {
+        if (analysis.entity_table[id].base_subobject)
+            continue;
+        const Type &t =
+            analysis.type_table[analysis.entity_table[id].type.unqualified()];
+        if (t.entity && (analysis.empty_class(t.entity) ||
+                         has_empty_subobject(analysis, t.entity, depth + 1)))
+            return true;
+    }
+    return false;
+}
+
 /* whether one class is a base more than once in c's hierarchy: clang then
    moves empty subobjects that would share an offset, not modelled */
 static bool repeated_base(const SemanticAnalysis &analysis, EntityIndex c,
@@ -239,8 +267,9 @@ static bool align_checked(uint64_t n, uint32_t alignment, uint64_t &result)
     return true;
 }
 
-static bool class_layout(const SemanticAnalysis &analysis, EntityIndex index,
-                         MicrosoftLayout &out, unsigned depth)
+static bool class_layout_first(const SemanticAnalysis &analysis,
+                               EntityIndex index, MicrosoftLayout &out,
+                               unsigned depth)
 {
     if (depth >= 64)
         return false;
@@ -357,6 +386,17 @@ static bool class_layout(const SemanticAnalysis &analysis, EntityIndex index,
         first = false;
     }
     if (x.details().dynamic && dynamic_base && !dynamic_first_base)
+        return false;
+    /* (a second base with a vfptr is placed by the general path's rules) */
+    uint32_t dynamic_bases = 0;
+    for (EntityIndex b : analysis.bases_of(x)) {
+        EntityIndex of =
+            analysis.type_table[analysis.entity_table[b].type.unqualified()]
+                .entity;
+        if (of && analysis.entity_table[of].details().dynamic)
+            dynamic_bases++;
+    }
+    if (dynamic_bases > 1)
         return false;
     if (x.details().dynamic && !dynamic_base) {
         size = 8;
@@ -503,6 +543,226 @@ static bool class_layout(const SemanticAnalysis &analysis, EntityIndex index,
         return false;
     out.alignment = alignment;
     return true;
+}
+
+/* the direct bases in layout order: those with a vfptr first, in
+   declaration order (the first is clang's primary base), then the others */
+static void bases_in_layout_order(const SemanticAnalysis &analysis,
+                                  const Entity &x,
+                                  OwnedArray<EntityIndex> &order)
+{
+    for (int pass = 0; pass < 2; pass++)
+        for (EntityIndex id : analysis.bases_of(x)) {
+            EntityIndex of =
+                analysis
+                    .type_table[analysis.entity_table[id].type.unqualified()]
+                    .entity;
+            bool dynamic = of && analysis.entity_table[of].details().dynamic;
+            if (dynamic == (pass == 0))
+                order.append(id);
+        }
+}
+
+/* [msvc.layout.base] whether a class's first subobject (at offset 0) is a
+   zero-sized one: clang's LeadsWithZeroSizedBase */
+static bool leads_with_zero_sized(const SemanticAnalysis &analysis,
+                                  EntityIndex c, unsigned depth)
+{
+    const Entity &x = analysis.entity_table[c];
+    if (depth >= 64)
+        return false;
+    OwnedArray<EntityIndex> order;
+    bases_in_layout_order(analysis, x, order);
+    bool dynamic_base = false;
+    for (EntityIndex id : order) {
+        EntityIndex of =
+            analysis.type_table[analysis.entity_table[id].type.unqualified()]
+                .entity;
+        if (of && analysis.entity_table[of].details().dynamic)
+            dynamic_base = true;
+    }
+    if (x.details().dynamic && !dynamic_base)
+        return false;
+    for (EntityIndex id : order) {
+        EntityIndex of =
+            analysis.type_table[analysis.entity_table[id].type.unqualified()]
+                .entity;
+        return of && leads_with_zero_sized(analysis, of, depth + 1);
+    }
+    for (EntityIndex id : analysis.members_of(x)) {
+        const Entity &member = analysis.entity_table[id];
+        if (member.base_subobject)
+            continue;
+        const Type &t = analysis.type_table[member.type.unqualified()];
+        return t.entity && analysis.empty_class(t.entity);
+    }
+    return true;
+}
+
+/* [msvc.layout.base] clang's MicrosoftRecordLayoutBuilder for a class
+   without virtual bases, bit-fields, packing or alignment attributes: the
+   vfptr, then each base (a byte more when a base that ends with a
+   zero-sized object is followed by one that leads with one), then the
+   members.  The cases class_layout_first knows are its; this one takes
+   what that one refuses. */
+static bool class_layout_general(const SemanticAnalysis &analysis,
+                                 EntityIndex index, MicrosoftLayout &out,
+                                 unsigned depth)
+{
+    if (depth >= 64)
+        return false;
+    const Entity &x = analysis.entity_table[index];
+    if (x.kind != Entity::Kind::ClassType || !x.defined ||
+        x.member_ill_formed || x.union_ || x.details().virtual_base_count ||
+        x.details().max_field_alignment || x.details().requested_alignment ||
+        x.gnu_flags.has(GnuFlag::Packed))
+        return false;
+    OwnedArray<EntityIndex> seen;
+    if (repeated_base(analysis, index, seen, 0))
+        return false;
+    /* a base with bytes and empty subobjects beside any other base that has
+       or is one */
+    uint32_t bases_with_empties = 0;
+    bool bytes_with_empties = false;
+    for (EntityIndex b : analysis.bases_of(x)) {
+        EntityIndex of =
+            analysis.type_table[analysis.entity_table[b].type.unqualified()]
+                .entity;
+        if (!of)
+            return false;
+        bool empty = analysis.empty_class(of);
+        if (empty || has_empty_subobject(analysis, of, 0))
+            bases_with_empties++;
+        if (!empty && has_empty_subobject(analysis, of, 0))
+            bytes_with_empties = true;
+    }
+    if (bytes_with_empties && bases_with_empties > 1)
+        return false;
+    /* (an own vfptr before an empty base that has empty bases itself) */
+    if (x.details().dynamic) {
+        for (EntityIndex b : analysis.bases_of(x)) {
+            EntityIndex of =
+                analysis.type_table[analysis.entity_table[b].type.unqualified()]
+                    .entity;
+            if (of && has_empty_subobject(analysis, of, 0))
+                return false;
+        }
+    }
+    /* (a base with a vfptr beside empty bases or empty subobjects: clang's
+       primary-base rules on top of the zero-sized ones, not modelled) */
+    if (bases_with_empties) {
+        for (EntityIndex b : analysis.bases_of(x)) {
+            EntityIndex of =
+                analysis.type_table[analysis.entity_table[b].type.unqualified()]
+                    .entity;
+            if (of && analysis.entity_table[of].details().dynamic)
+                return false;
+        }
+    }
+    uint64_t size = 0;
+    uint32_t alignment = 1;
+    OwnedArray<EntityIndex> order;
+    bases_in_layout_order(analysis, x, order);
+    bool dynamic_base = false;
+    for (EntityIndex id : order) {
+        EntityIndex of =
+            analysis.type_table[analysis.entity_table[id].type.unqualified()]
+                .entity;
+        if (of && analysis.entity_table[of].details().dynamic)
+            dynamic_base = true;
+    }
+    if (x.details().dynamic && !dynamic_base) {
+        size = 8;
+        alignment = 8;
+    }
+    EntityIndex previous;
+    bool have_previous = false, have_empty_member = false,
+         have_empty_base = false;
+    /* (the empty bases are among bases_of only) */
+    for (EntityIndex id : order) {
+        const Entity &member = analysis.entity_table[id];
+        SizeAlign field;
+        if (!type_layout(analysis, member.type, field, depth + 1))
+            return false;
+        EntityIndex of = analysis.type_table[member.type.unqualified()].entity;
+        if (!of)
+            return false;
+        uint64_t offset = 0;
+        if (have_previous &&
+            (analysis.empty_class(previous) ||
+             has_empty_subobject(analysis, previous, 0)) &&
+            leads_with_zero_sized(analysis, of, depth + 1)) {
+            /* (a base with bytes that leads with a zero-sized member
+               overlaps the empty base in clang's placement: not modelled) */
+            if (!analysis.empty_class(of))
+                return false;
+            size++;
+        }
+        if (!align_checked(size, field.alignment, offset))
+            return false;
+        size = offset;
+        if (!analysis.empty_class(of))
+            size += field.size;
+        previous = of;
+        have_previous = true;
+        have_empty_base = have_empty_base ||
+                          has_empty_subobject(analysis, of, 0) ||
+                          analysis.empty_class(of);
+        alignment = std::max(alignment, field.alignment);
+        if (!analysis.empty_class(of))
+            out.members.append({.entity = id, .offset = offset});
+    }
+    for (EntityIndex id : analysis.members_of(x)) {
+        const Entity &member = analysis.entity_table[id];
+        if (member.base_subobject)
+            continue;
+        if (member.bit_field || member.details().max_field_alignment ||
+            member.gnu_flags.has(GnuFlag::Packed))
+            return false;
+        SizeAlign field;
+        if (!type_layout(analysis, member.type, field, depth + 1))
+            return false;
+        /* (an alignment attribute that raises it: the first path's) */
+        if (member.details().requested_alignment > field.alignment ||
+            member.details().alignment > field.alignment)
+            return false;
+        /* (an empty member beside an empty base or an empty member: clang
+           moves them apart by rules not modelled) */
+        const Type &mt = analysis.type_table[member.type.unqualified()];
+        bool empty_member = mt.entity && analysis.empty_class(mt.entity);
+        if (empty_member && (have_empty_base || have_empty_member))
+            return false;
+        have_empty_member = have_empty_member || empty_member;
+        uint64_t offset = 0;
+        if (!align_checked(size, field.alignment, offset))
+            return false;
+        size = offset + field.size;
+        alignment = std::max(alignment, field.alignment);
+        out.members.append({.entity = id, .offset = offset});
+    }
+    if (!size)
+        size = alignment;
+    if (!align_checked(size, alignment, out.size))
+        return false;
+    out.alignment = alignment;
+    return true;
+}
+
+static bool class_layout(const SemanticAnalysis &analysis, EntityIndex index,
+                         MicrosoftLayout &out, unsigned depth)
+{
+    if (class_layout_general(analysis, index, out, depth))
+        return true;
+    out.members.clear();
+    out.size = 0;
+    out.alignment = 1;
+    /* bit-fields, packing and alignment attributes: the first path's,
+       for classes with no empty subobject (whose placement it lacks) */
+    if (!has_empty_subobject(analysis, index, 0) &&
+        class_layout_first(analysis, index, out, depth))
+        return true;
+    out.members.clear();
+    return false;
 }
 } // namespace
 
