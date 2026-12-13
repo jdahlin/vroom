@@ -18,7 +18,6 @@ bool CEmitter::definition_body(EntityIndex e, uint32_t s, int variant)
         cc::ast_builder_symbol_target(c, s, features, strlen(features));
     }
     labels.clear();
-    label_paths.clear();
     in_function = true;
     defining_symbol = s;
     body_may_throw = false;
@@ -77,62 +76,26 @@ bool CEmitter::definition_body(EntityIndex e, uint32_t s, int variant)
         for (uint32_t p : with_vtt)
             parameters.append(p);
     }
-    live.clear();
-    named_return = 0;
-    returned_in_place = QualifiedType();
-    result_local = 0;
-    /* declarations the whole body is inside */
-    OwnedArray<uint32_t> opening;
-    if (built_in_place(analysis, f.operand)) {
-        returned_in_place = f.operand;
-        if (result_in_memory(analysis, f.operand)) {
-            /* (the inliners do not follow the result object) */
-            cc::ast_builder_symbol_flags_add(c, s, cc::AstSymbolFlagNoinline);
-        } else {
-            result_local = c_local(c, type(f.operand, body.at));
-            opening.append(c_declare(c, result_local));
-        }
-        named_return = analysis.named_return_variable(
-            body.as<SemanticNode::Kind::FunctionBody>().block());
-    }
-    /* [impl.clang] the parameters destroyed here, not by the caller: after
-       the body, last declared first.  An inheriting constructor hands its
-       own on to the constructor it inherits, which destroys them */
+    /* (the inliners do not follow the result object) */
+    if (built_in_place(analysis, f.operand) &&
+        result_in_memory(analysis, f.operand))
+        cc::ast_builder_symbol_flags_add(c, s, cc::AstSymbolFlagNoinline);
+    /* [impl.clang] the parameters destroyed here, not by the caller: their
+       address is taken.  An inheriting constructor hands its own on to the
+       constructor it inherits, which destroys them */
     if (!x.details().inherited_constructor)
         for (uint32_t i = implicit;
              i < body.as<SemanticNode::Kind::FunctionBody>().parameters_count();
              i++) {
-            QualifiedType t = types[i - implicit];
-            if (!analysis.destroyed_by_callee(t))
+            if (!analysis.destroyed_by_callee(types[i - implicit]))
                 continue;
-            QualifiedType element;
-            EntityIndex destructor = analysis.element_destructor(t, element);
             /* (the VTT parameter is after this) */
             uint32_t at = i;
             if (variant == 2 && i)
                 at++;
-            ScopeRecord r;
-            r.kind = ScopeRecord::Kind::Object;
-            r.symbol = parameters[at];
-            r.object_type = t;
-            if (items[i])
-                r.owner = entity_index_in(items[i]);
-            cc::ast_builder_symbol_flags_add(c, r.symbol,
+            cc::ast_builder_symbol_flags_add(c, parameters[at],
                                              cc::AstSymbolFlagAddressTaken);
-            if (destructor)
-                r.guard =
-                    guard_object(r.symbol, t, destructor, body.at, opening);
-            live.append(r);
         }
-    if (body.as<SemanticNode::Kind::FunctionBody>().destructions()) {
-        ScopeRecord r;
-        r.kind = ScopeRecord::Kind::Subobjects;
-        r.symbol =
-            body.as<SemanticNode::Kind::FunctionBody>().destructions().index();
-        live.append(r);
-    }
-    OwnedArray<uint32_t> initializations, ending;
-    destruction_guards.clear();
     /* the direct builder only: no C body, but the static locals'
            definitions (their symbols hold their initializers) */
     define_static_locals(body.as<SemanticNode::Kind::FunctionBody>().block());
@@ -161,7 +124,6 @@ bool CEmitter::definition_body(EntityIndex e, uint32_t s, int variant)
     nb.aux = static_cast<uint16_t>(n);
     cc::ast_builder_symbol_body(c, s, empty);
     cc::ast_builder_symbol_flags_add(c, s, cc::AstSymbolFlagDefined);
-    live.clear();
     in_function = false;
     defining_symbol = 0;
     structor_variant = 0;

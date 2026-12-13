@@ -10,11 +10,6 @@ namespace cplusplus::emission
 
 /* ---- expressions ---------------------------------------------------- */
 
-cc::AstQualifiedType CEmitter::type_of(uint32_t n)
-{
-    return cc::ast_builder_ast(c)->nodes[n].ty;
-}
-
 /* a value whose truth is tested (the operand of !, && and ||, a
    condition): a conversion to bool tests as its operand does
    ([conv.bool]/1: "A zero value, null pointer value, or null member
@@ -190,15 +185,6 @@ uint32_t CEmitter::SourceLocation(const SemanticNode &n)
         common::buffer_string_append(text.get(), name);
     }
     return make_cstr(text.data(), text.size(), t);
-}
-
-/* C adds a pointer and an integer of ptrdiff_t's type */
-uint32_t CEmitter::to_ptrdiff(uint32_t integer)
-{
-    cc::AstQualifiedType d = cc::ast_builder_type_ptrdiff(c);
-    if (ast_unqualified_type(type_of(integer)) == d)
-        return integer;
-    return cast(integer, d, cc::AstCastInteger);
 }
 
 } // namespace cplusplus::emission

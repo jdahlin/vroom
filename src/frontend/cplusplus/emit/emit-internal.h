@@ -184,12 +184,9 @@ class CEmitter : public CSymbolTable, public codegen::UnitServices
     uint32_t guard_symbol(EntityIndex e, EntityIndex function, TokenIndex at);
     bool guarded_static_symbols(EntityIndex e);
     uint32_t local_function(const char *name, size_t length);
-    /* the class whose initializer list is such a base's */
-    EntityIndex data_initialized = 0;
     /* the aggregate object being initialized, for default_member_initializer
        nodes that reference `this` ([dcl.init.aggr]) */
     uint32_t aggregate_object = 0;
-    cc::AstQualifiedType aggregate_type = {};
     /* the labels of the function being lowered: identifier, C label */
     struct LabelRecord {
         uint32_t identifier = 0, label = 0;
@@ -204,7 +201,6 @@ class CEmitter : public CSymbolTable, public codegen::UnitServices
     /* the std::type_info symbol of the specification's i-th type */
     uint32_t filter_type(const ExceptionSpecification &allowed, uint32_t i,
                          TokenIndex at);
-    uint32_t terminate_function = 0;
     /* a call in the body being lowered: one whose callee may throw by its
        type but is a function named directly is kept in throwing_callees,
        which may yet be found not to throw (non_throwing_inference) */
@@ -347,7 +343,6 @@ class CEmitter : public CSymbolTable, public codegen::UnitServices
     /* [ext:clang_builtin_functions] the function of a no-operation
        coroutine's frame */
     uint32_t noop_coroutine_function();
-    /* each __builtin_object_size call lowered, and its C node */
     struct ObjectSizeRecord {
         Optional<const SemanticNode &> node;
         uint32_t made = 0;
@@ -410,118 +405,16 @@ class CEmitter : public CSymbolTable, public codegen::UnitServices
     bool thunk_body(const ThunkRecord &r, TokenIndex at);
     uint32_t virtual_function(EntityIndex f, uint32_t object, TokenIndex at,
                               uint32_t next = 0);
-    /* [stmt.dcl]/2: the automatic objects with a destructor that are in
-       scope where the lowering is, in the order they were constructed,
-       with the statements a break or continue leaves; in a destructor,
-       first the destruction of its class's members and bases
-       ([class.dtor]/13), the semantic block in symbol */
-    struct ScopeRecord {
-        enum class Kind : uint8_t {
-            Object,
-            Loop,
-            Switch,
-            Subobjects,
-            /* a base or member the constructor has constructed: its
-               guard, cleared when the constructor is left normally
-               ([except.ctor]/3) */
-            Constructed
-        } kind = Kind::Object;
-        uint32_t symbol = 0;
-        /* an object's type: a class or an array of classes */
-        QualifiedType object_type;
-        /* an object constructed in an operand that may not be evaluated:
-           the bool variable set once it is ([class.temporary]/4), 0 if
-           none */
-        uint32_t flag = 0;
-        /* the variable the object is (or whose reference it is bound to,
-           [class.temporary]/6): what a goto's target has in scope */
-        EntityIndex owner = 0;
-        /* a loop whose continue is a goto to continue_label (a for
-           statement whose condition declares: [stmt.for]/1 runs the step
-           before the condition's variable is destroyed), leaving
-           live[continue_mark ..] */
-        uint32_t continue_label = 0;
-        size_t continue_mark = 0;
-        /* with exceptions: the void * variable holding the object's address, a cleanup variable
-           whose function destroys the object when an exception unwinds past it ([except.ctor]/1);
-           set to null where the lowering destroys the object itself; 0 if none */
-        uint32_t guard = 0;
-        /* the named return variable, which is the result object: guard
-           (set whether or not exceptions are enabled) holds its address
-           until a return statement naming it clears it, and every other
-           way out of its scope destroys it */
-        bool in_result = false;
-    };
-    OwnedArray<ScopeRecord> live;
     /* [except]: the exception run-time functions, 0 until declared; in a handler, the void *
        variable holding what __cxa_begin_catch returned; per destructor the function that
        destroys the object its guard points to */
     uint32_t call_unexpected_function = 0;
     uint32_t cxa_allocate_exception = 0, cxa_throw = 0, cxa_rethrow = 0,
              cxa_begin_catch = 0, cxa_free_exception = 0;
-    uint32_t exception_symbol = 0;
-    OwnedArray<EntityIndex> unwind_destructors;
-    OwnedArray<uint32_t> unwind_functions;
-    /* (parallel to them: the function takes a base object destructor's
-       sub-VTT too) */
-    OwnedArray<uint8_t> unwind_with_vtt;
-    /* (parallel: the elements of the array destroyed, 0 for one object) */
-    OwnedArray<uint64_t> unwind_counts;
-    /* [except.ctor]/3 for an array part way through its initialization: the
-       guard of a pair, the first element and how many are built, which
-       partial_array_set stores before each element's initialization */
-    struct PartialArray {
-        uint32_t pair = 0, guard = 0;
-        cc::AstQualifiedType array{};
-    };
-    /* the unwind_counts value of that function */
-    static constexpr uint64_t counted_at_run_time = UINT64_MAX;
-    uint32_t cleanup_body(uint32_t f, uint32_t g, uint32_t statement);
-    /* the member array whose array_loop is being lowered */
-    PartialArray member_array;
-    /* a destructor's guards of its subobjects, by the index of their destruction in the
-       function_body's c (0: none), which subobject_destructions clears as each begins */
-    OwnedArray<uint32_t> destruction_guards;
-    void unwind_function_nothrow(uint32_t f, EntityIndex destructor);
-    uint32_t unwind_function(EntityIndex destructor, QualifiedType object,
-                             TokenIndex at, bool with_vtt = false);
-    /* void f(void **g) { if (*g) __cxa_guard_abort(*g); }, 0 until made */
-    uint32_t guard_abort_cleanup = 0;
-    uint32_t guard_object(uint32_t symbol, QualifiedType object,
-                          EntityIndex destructor, TokenIndex at,
-                          OwnedArray<uint32_t> &out);
-    uint32_t guard_subobject(uint32_t lvalue, QualifiedType object,
-                             EntityIndex destructor, TokenIndex at,
-                             OwnedArray<uint32_t> &out);
-    /* [expr.new]/28: a placement new-expression's arguments kept for its deallocation function, in a
-       record of the frame (field 0 the allocated pointer, field 1 + i argument i: a glvalue's address,
-       another's value) that the guard points to; while saved_arguments is not empty, expression()
-       of one of them reads its field, through saved_frame_pointer (a local of the unwinding
-       function) when that is not 0 */
-    OwnedArray<SemanticIndex> saved_arguments;
-    OwnedArray<cc::AstQualifiedType> saved_types;
-    OwnedArray<uint8_t> saved_addresses;
-    /* per saved argument: its guard in handed_guards' sense, or 0 */
-    OwnedArray<uint32_t> saved_guards;
-    /* [except.ctor]/1, [impl.clang] trivial_abi: the guards of the arguments lowered so far that
-       the function called destroys, cleared by hand_over_arguments as it is called */
-    OwnedArray<uint32_t> handed_guards;
     uint32_t hand_over_arguments(size_t first, OwnedArray<uint32_t> &arguments,
                                  Optional<uint32_t &> callee = {});
-    uint32_t saved_frame = 0, saved_frame_pointer = 0;
-    cc::AstQualifiedType saved_frame_type = 0;
     /* the declaration lowered now: the owner of what it makes live */
     EntityIndex declaring = 0;
-    /* [stmt.dcl]/2 for a goto: per label of the function lowered, the
-       automatic variables in scope at it, as identifier, count, then the
-       variables; made at the function's first goto */
-    OwnedArray<uint32_t> label_paths;
-    /* for each element of the array in symbol s (type array, elements of
-       type element), first to last or last to first: a call of special
-       member e on its address (a construct's arguments, each element's
-       own evaluation of them, [dcl.fct.default]/9) */
-    uint32_t counted_loop(uint32_t i, cc::AstQualifiedType t, uint32_t count,
-                          bool reverse, uint32_t body);
 
     const SemanticNode &node(SemanticIndex n) const
     {
@@ -557,13 +450,6 @@ class CEmitter : public CSymbolTable, public codegen::UnitServices
     /* class k's virtual table, VTT or type_info object s: the class's */
     /* a constructor or destructor called: its symbol for a call */
     uint32_t special_callee(EntityIndex e, TokenIndex at);
-    bool trivial_default_constructor_entity(EntityIndex e) const;
-    /* a call of the constructor or destructor e on the object at the
-       address object, with the arguments; with a VTT argument, of its
-       base object variant */
-    uint32_t special_call(EntityIndex e, uint32_t object,
-                          CheckedSpan<const uint32_t> arguments, TokenIndex at,
-                          uint32_t vtt_argument = 0);
     /* whether e is a constructor or destructor of a class with virtual
        bases ([abi:mangling-special-ctor-dtor]: its variants differ) */
     bool with_virtual_bases(EntityIndex e) const override;
@@ -571,27 +457,6 @@ class CEmitter : public CSymbolTable, public codegen::UnitServices
        class with virtual bases; of an inline one, made once called */
     bool complete_variant(EntityIndex e);
     bool complete_variants();
-    /* while it lives: the pointer new or delete holds (a variable of type
-       t) and the element count array_count reads */
-    struct Allocation {
-        CEmitter &l;
-        uint32_t symbol, count;
-        cc::AstQualifiedType type;
-        Allocation(CEmitter &l, uint32_t s, cc::AstQualifiedType t, uint32_t k)
-            : l(l), symbol(l.allocated_symbol), count(l.count_symbol),
-              type(l.allocated_type)
-        {
-            l.allocated_symbol = s;
-            l.allocated_type = t;
-            l.count_symbol = k;
-        }
-        ~Allocation()
-        {
-            l.allocated_symbol = symbol;
-            l.allocated_type = type;
-            l.count_symbol = count;
-        }
-    };
     /* the class or array of classes type: its innermost element type in
        element, and that class's destructor (0 if none or not a class) */
     EntityIndex element_destructor(QualifiedType type,
@@ -613,47 +478,11 @@ class CEmitter : public CSymbolTable, public codegen::UnitServices
     OwnedArray<const char *> generated_names;
     unsigned generated_suffix = 0;
     uint32_t generated_function(const char *base);
-    /* [dcl.stc]/8: the class or array of classes type has a mutable
-       subobject (a const object of it is not in read-only memory) */
-    /* [expr.new], [expr.delete]: the pointer the enclosing new_object or
-       delete_object holds (a variable of type allocated_type) */
-    uint32_t allocated_symbol = 0;
-    cc::AstQualifiedType allocated_type = {};
-    /* [abi:array-cookies]: the element count array_count reads */
-    uint32_t count_symbol = 0;
-    /* the index (a long variable) of the innermost enclosing array_loop,
-       which array_index reads */
-    uint32_t array_index_symbol = 0;
-    /* [class.temporary]: the arguments' temporaries of the full-expression
-       lowered now (collecting): their declarations, constructed where
-       their argument is, and their destructor calls, run after it */
-    bool collecting = false;
     /* [dcl.init]/17.6.1: the prvalue whose result object is the object
        being initialized (a declared variable, a returned value, an
        argument's temporary), and whether expression() is at it now */
     SemanticIndex result_object;
-    /* [class.cdtor]: while a constant's base subobject is lowered, the
-       class of the complete object, whose virtual table its virtual
-       table pointer addresses, and the subobject's offset in it */
-    EntityIndex vptr_class = 0;
-    uint64_t vptr_offset = 0;
-    bool at_result_object = false;
-    /* [class.copy.elision]/1.1: the automatic variable every return
-       statement of the function lowered returns, constructed in the
-       result object (clang's NRVO), 0 if none */
-    EntityIndex named_return = 0;
-    /* the return type of a function that returns a class by address, which
-       is built in the result object (AST_NODE_RESULT_OBJECT); none (0)
-       for another */
-    QualifiedType returned_in_place;
-    /* ... in this local, where the result is C's return value */
-    uint32_t result_local = 0;
-    uint32_t function_symbol = 0;
     /* the temporary's destructor call, in destructions */
-    /* [class.temporary]/6: the prvalue whose temporary lives as long as
-       the reference it initializes (a declared variable's), not to the
-       end of the full-expression */
-    Optional<const SemanticNode &> extended_temporary;
     /* the same for the reference members an aggregate's braced list
        initializes */
     OwnedArray<const SemanticNode *> extended_members;
@@ -661,9 +490,6 @@ class CEmitter : public CSymbolTable, public codegen::UnitServices
        variable is (or is bound to by reference): the array's initializer,
        none if init makes none */
     Optional<const SemanticNode &> backing_array(SemanticIndex init) const;
-    /* ... of a variable of static storage being initialized: its array
-       has static storage too */
-    Optional<const SemanticNode &> static_backing;
     void declare_atexit(bool thread_local_var);
     uint32_t reference_temporary_symbol(cc::AstQualifiedType t, TokenIndex at);
     /* [basic.stc.static]: the namespace-scope variable whose dynamic
@@ -675,9 +501,6 @@ class CEmitter : public CSymbolTable, public codegen::UnitServices
     /* the temporaries of static_owner named so far (the discriminator of
        the next one's symbol, itanium_reference_temporary_name) */
     uint32_t static_temporaries = 0;
-    /* the glvalue of that reference is being lowered: a temporary under it
-       would be automatic, not extended */
-    bool static_glvalue = false;
     uint32_t static_temporary(const SemanticNode &n,
                               cc::AstQualifiedType pointer);
     uint32_t extended_temporary_data(EntityIndex e, SemanticIndex binding);
@@ -685,21 +508,9 @@ class CEmitter : public CSymbolTable, public codegen::UnitServices
                         SemanticIndex prvalue);
     uint32_t extended_member_data(EntityIndex e, SemanticIndex binding,
                                   SemanticIndex whole);
-    unsigned conditional_depth = 0;
     OwnedArray<uint32_t> temporaries, destructions;
     /* the full-expression e: its temporaries' declarations in before,
        their destruction in after */
-    /* collecting the temporaries of a full-expression, from collect() to
-       collected(): their declarations in before, their destruction in
-       after */
-    struct Collection {
-        bool outer = false, outer_in_block = false;
-        size_t first = 0, first_destruction = 0;
-    };
-    /* the temporaries collected go to the items of a block (not into an
-       expression): the walker sees a guard declared there
-       ([except.ctor]/1: guard_temporary) */
-    bool temporaries_in_block = false;
 
     /* expressions */
     uint32_t make(int op, cc::AstQualifiedType t, uint32_t a, uint32_t b,
@@ -743,11 +554,7 @@ class CEmitter : public CSymbolTable, public codegen::UnitServices
     {
         return block(OwnedArray<uint32_t>());
     }
-    cc::AstQualifiedType type_of(uint32_t n);
     uint32_t truth(uint32_t value);
-    uint32_t to_ptrdiff(uint32_t integer);
-    /* whether discard's operand is a discarded-value expression as written */
-    bool materialize_discarded = false;
     uint32_t member_access(const SemanticNode &n, uint32_t object);
     uint32_t address_of(uint32_t lvalue, cc::AstQualifiedType pointer);
     /* [ext:clang_source_location] __builtin_FILE() and the others, and the
@@ -758,9 +565,6 @@ class CEmitter : public CSymbolTable, public codegen::UnitServices
        parameters, and of a call */
     void psabi_definition(EntityIndex e, uint32_t s, const SemanticNode &body,
                           const OwnedArray<uint32_t> &parameters);
-    void psabi_constructor_call(TokenIndex at, uint32_t call);
-    bool psabi_call_wanted(uint32_t call) const;
-    TokenIndex name_before(TokenIndex at) const;
     TokenIndex type_specifier_token(TokenIndex at) const;
     TokenIndex parameter_token(EntityIndex e, TokenIndex first,
                                TokenIndex end) const;
@@ -789,13 +593,6 @@ class CEmitter : public CSymbolTable, public codegen::UnitServices
     uint32_t null_member_pointer(QualifiedType t, TokenIndex at);
     uint32_t member_function_pointer_of(uint32_t ptr, uint32_t adj,
                                         TokenIndex at);
-    /* a value read more than once: lowered again when that has no effect,
-       else held in a temporary of the full-expression */
-    struct Reread {
-        SemanticIndex node;
-        uint32_t symbol = 0;
-        cc::AstQualifiedType type = 0;
-    };
     bool static_zero_initialization(const Entity &x, uint32_t s, TokenIndex at);
     uint32_t zero_with_null_members(QualifiedType t, TokenIndex at);
     void address_taken(uint32_t lvalue);
@@ -812,8 +609,6 @@ class CEmitter : public CSymbolTable, public codegen::UnitServices
     OwnedArray<AsmRecord> asm_records;
     bool asm_statement(const SemanticNode &n, uint32_t *index) override;
     bool unreached_static(const SemanticNode &n);
-    /* the statements of a condition that does not declare: none */
-    OwnedArray<uint32_t> no_statements;
     uint32_t block(const uint32_t *items, uint32_t count);
     uint32_t label(uint32_t identifier);
     bool function_definition(EntityIndex e);

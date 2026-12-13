@@ -311,7 +311,6 @@ bool CEmitter::global_initializer(EntityIndex e, bool only_destroy)
     uint32_t f = generated_function("__cxx_global_var_init");
     in_function = true;
     labels.clear();
-    live.clear();
     /* [basic.start.term]/3: registered with __cxa_atexit once
        constructed ([abi:dso-dtor]) */
     if (!*failure.what)
@@ -530,7 +529,6 @@ bool CEmitter::thread_initializer(EntityIndex e)
     uint32_t f = generated_function("__cxx_global_var_init");
     in_function = true;
     labels.clear();
-    live.clear();
     if (!*failure.what)
         static_destruction(e, at);
     in_function = false;

@@ -117,32 +117,4 @@ void CEmitter::psabi_definition(EntityIndex e, uint32_t s,
     }
 }
 
-bool CEmitter::psabi_call_wanted(uint32_t call) const
-{
-    const struct Ast *a = cc::ast_builder_ast(c);
-    const struct cc::Node &made = a->nodes[call];
-    bool wanted = cc::ast_builder_psabi_wanted(c, made.ty);
-    for (uint32_t i = 0; i < made.c; i++)
-        wanted |=
-            cc::ast_builder_psabi_wanted(c, a->nodes[a->lists[made.b + i]].ty);
-    return wanted;
-}
-
-void CEmitter::psabi_constructor_call(TokenIndex at, uint32_t call)
-{
-    if (psabi_call_wanted(call) && !analysis.token_in_system_header(at))
-        cc::ast_builder_psabi_site(c, cc::AstBuilderPsabiCall, call,
-                                   tokens.location(name_before(at)));
-}
-
-/* the declared name, where at is its initializer's '(' or '{' */
-TokenIndex CEmitter::name_before(TokenIndex at) const
-{
-    OwnedBuffer word;
-    analysis.token_spelling(at, word.get());
-    if (at && word.size() == 1 && strchr("({", word.data()[0]))
-        return at - 1;
-    return at;
-}
-
 } // namespace cplusplus::emission

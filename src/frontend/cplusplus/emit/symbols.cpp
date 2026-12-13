@@ -28,50 +28,6 @@ uint32_t CEmitter::special_callee(EntityIndex e, TokenIndex at)
     return s;
 }
 
-/* whether e is a trivial default constructor, an entity only for its access
-   (X() = default that is not public): [class.default.ctor]/3, it performs
-   nothing, so nothing calls it and, as clang, no code is made for it */
-bool CEmitter::trivial_default_constructor_entity(EntityIndex e) const
-{
-    return implicit_trivial_default_constructor(analysis, e);
-}
-
-uint32_t CEmitter::special_call(EntityIndex e, uint32_t object,
-                                CheckedSpan<const uint32_t> arguments,
-                                TokenIndex at, uint32_t vtt_argument)
-{
-    if (object && !vtt_argument && trivial_default_constructor_entity(e))
-        return cast(object, void_type, cc::AstCastVoid);
-    uint32_t s = 0;
-    cc::AstQualifiedType f = 0;
-    if (vtt_argument) {
-        /* the base object variant, given its sub-VTT */
-        s = symbol(e, at, 2);
-        if (s)
-            cc::ast_builder_symbol_flags_add(c, s, cc::AstSymbolFlagUsed);
-        f = structor_type(e, at);
-    } else {
-        s = special_callee(e, at);
-        f = entity_type(e, at);
-    }
-    if (!s || !object)
-        return 0;
-    note_call_may_throw(e, analysis.entity_table[e].type);
-    uint32_t callee = cast(make(cc::AstNodeVariable, f, s, 0, 0, 0, 0),
-                           pointer_to(f), cc::AstCastFunctionDecay);
-    OwnedArray<uint32_t> all;
-    all.append(object);
-    if (vtt_argument)
-        all.append(vtt_argument);
-    for (uint32_t argument : arguments)
-        all.append(argument);
-    auto n = all.size();
-    uint32_t made = make(cc::AstNodeCall, void_type, callee,
-                         cc::ast_builder_list(c, all.data(), n), n, 0, 0);
-    psabi_constructor_call(at, made);
-    return made;
-}
-
 /* [temp.param]/8: a template parameter object's value */
 bool CEmitter::parameter_object_data(uint32_t s, EntityIndex e)
 {

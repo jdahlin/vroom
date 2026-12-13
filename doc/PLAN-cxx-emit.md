@@ -973,3 +973,21 @@ harness set pass.  The C node builders (`make`, `cast`, `assign`, ...) stay for
 the function-record code in `definitions.cpp` (thunks, structor variants,
 psabi, unwind functions), `typeinfo.cpp`, `vtables.cpp` and `virtual-bases.cpp`;
 to cut them the call-graph information has to come from the direct builder.
+
+The unwind and scope code is gone (2026-12-13): `definition_body` built, for
+each parameter the callee destroys, a guard, an unwind function
+(`.Lcxx_unwind`) and the C statements of its destructor call, none of which
+anything read (the cleanup function's body is its parameter list, and nothing
+refers to the function); it now only marks such a parameter's address taken.
+`guard_object`, `guard_subobject`, `unwind_function`, `cleanup_body`,
+`counted_loop`, `special_call`, the psabi constructor-call check and forty
+unused members (`ScopeRecord`, `live`, `Collection`, `PartialArray`, the saved
+argument state, ...) went with it: 497 lines.  Objects as before.  What still
+builds C nodes is what the C code generator does read: the data initializers
+(`raw_data_set`, the member-pointer and string-literal data, `wide_integer`),
+the forwarding thunk of a complete constructor on Linux (Darwin's is built by
+the direct builder; the same for Linux would change the object), the asm
+operand stand-ins, the call statements of the start functions (`calls_body`),
+and empty bodies that only carry the parameter list.  Those leave when the
+direct builder takes the thunk, the data initializers move to the symbol
+records, and the inliner gets its call graph from VIR.
