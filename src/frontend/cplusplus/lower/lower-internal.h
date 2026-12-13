@@ -208,8 +208,6 @@ class CLowering : public CSymbolTable, public codegen::UnitServices
                                      uint32_t object,
                                      bool thread_local_var = false);
     uint32_t initialization(EntityIndex e, SemanticIndex init, TokenIndex at);
-    void static_initialization(EntityIndex e, SemanticIndex init,
-                               OwnedArray<uint32_t> &out, TokenIndex at);
     uint32_t guard_symbol(EntityIndex e, EntityIndex function, TokenIndex at);
     bool guarded_static_symbols(EntityIndex e);
     void guarded_initialization(const SemanticNode &n, EntityIndex destructor,
@@ -232,13 +230,9 @@ class CLowering : public CSymbolTable, public codegen::UnitServices
     bool body_may_throw = false;
     /* [except.spec]/5, [except.terminate]/1.4: block of a function that
        cannot throw, with a handler that calls std::terminate */
-    uint32_t terminating_body(uint32_t block_node, TokenIndex at);
     /* the std::type_info symbol of the specification's i-th type */
     uint32_t filter_type(const ExceptionSpecification &allowed, uint32_t i,
                          TokenIndex at);
-    uint32_t unexpected_filter(uint32_t block_node,
-                               const ExceptionSpecification &allowed,
-                               TokenIndex at);
     uint32_t terminate_function = 0;
     /* a call in the body being lowered: one whose callee may throw by its
        type but is a function named directly is kept in throwing_callees,
@@ -286,8 +280,6 @@ class CLowering : public CSymbolTable, public codegen::UnitServices
     bool class_internal(EntityIndex k) const;
     uint32_t typeinfo_class_vtable(const char *name);
     bool fundamental_typeinfos();
-    uint32_t string_symbol_pointer(uint32_t s, cc::AstQualifiedType array,
-                                   cc::AstQualifiedType element);
     OwnedArray<TypeIndex> typeinfo_types;
     OwnedArray<uint32_t> typeinfo_symbols;
     OwnedArray<cc::AstQualifiedType> typeinfo_arrays;
@@ -553,7 +545,6 @@ class CLowering : public CSymbolTable, public codegen::UnitServices
     /* a destructor's guards of its subobjects, by the index of their destruction in the
        function_body's c (0: none), which subobject_destructions clears as each begins */
     OwnedArray<uint32_t> destruction_guards;
-    void guard_subobjects(SemanticIndex subobjects, OwnedArray<uint32_t> &out);
     uint32_t subobject_destructions(SemanticIndex subobjects);
     /* the array statement s destroys (an array_loop of its elements' destructions, or one destroy), 0:
        none */
@@ -571,9 +562,6 @@ class CLowering : public CSymbolTable, public codegen::UnitServices
     /* void f(void **g) { if (*g) __cxa_guard_abort(*g); }, 0 until made */
     uint32_t guard_abort_cleanup = 0;
     uint32_t abort_guard(uint32_t guard_address, OwnedArray<uint32_t> &out);
-    uint32_t guard_base_with_vtt(uint32_t lvalue, QualifiedType object,
-                                 EntityIndex destructor, uint32_t vtt,
-                                 TokenIndex at, OwnedArray<uint32_t> &out);
     uint32_t guard_object(uint32_t symbol, QualifiedType object,
                           EntityIndex destructor, TokenIndex at,
                           OwnedArray<uint32_t> &out);
@@ -586,8 +574,6 @@ class CLowering : public CSymbolTable, public codegen::UnitServices
     /* [except.ctor]/3: the constructor's member initializations, each
        followed by the guard that destroys the base or member it made if
        the constructor is left by an exception; the guards' count */
-    uint32_t member_initializations(SemanticIndex initializations,
-                                    OwnedArray<uint32_t> &out);
     uint32_t guard_temporary(QualifiedType object, EntityIndex destructor,
                              TokenIndex at);
     uint32_t guard_set(uint32_t guard, uint32_t temporary,

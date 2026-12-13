@@ -136,45 +136,6 @@ uint32_t CLowering::initialization(EntityIndex e, SemanticIndex init,
     return initialize_into(s, t, u, init);
 }
 
-/* [intro.execution]/5.3: the initialization of a static variable, a
-   full-expression whose temporaries are made and destroyed with it */
-void CLowering::static_initialization(EntityIndex e, SemanticIndex init,
-                                      OwnedArray<uint32_t> &out, TokenIndex at)
-{
-    /* (in a function's block, where [except.ctor]/3's guards go) */
-    Collection k = collect(in_function);
-    OwnedArray<uint32_t> after;
-    SemanticIndex list = init;
-    if (list && node(list).kind == SemanticNode::Kind::BindReference)
-        list = node(list).as<SemanticNode::Kind::BindReference>().operand();
-    static_backing = none_value;
-    if (list)
-        static_backing = backing_array(list);
-    /* [class.temporary]/6: a local static reference's temporary has static
-       storage as a namespace-scope one's does */
-    bool local = !static_owner && init &&
-                 (node(init).kind == SemanticNode::Kind::BindReference ||
-                  static_backing.has_value());
-    if (local) {
-        static_owner = e;
-        static_temporaries = 0;
-        if (node(init).kind == SemanticNode::Kind::BindReference)
-            static_root = init;
-    }
-    uint32_t done = initialization(e, init, at);
-    if (local) {
-        static_owner = {};
-        static_root = {};
-    }
-    static_backing = none_value;
-    collected(k, out, after);
-    if (!done)
-        return;
-    out.append(c_statement(c, done));
-    for (uint32_t a : after)
-        out.append(a);
-}
-
 /* a call of the run time's function name (declared on first use, in
    slot) */
 uint32_t

@@ -64,18 +64,6 @@ uint32_t CLowering::typeinfo_class_vtable(const char *name)
     return s;
 }
 
-/* a pointer to the first character of the string symbol s, as void * */
-uint32_t CLowering::string_symbol_pointer(uint32_t s,
-                                          cc::AstQualifiedType array,
-                                          cc::AstQualifiedType element)
-{
-    cc::ast_builder_symbol_flags_add(c, s, cc::AstSymbolFlagUsed);
-    uint32_t object = c_variable(c, s, array);
-    address_taken(object);
-    return cast(cast(object, pointer_to(element), cc::AstCastArrayDecay),
-                pointer_to(void_type), cc::AstCastPointerToPointer);
-}
-
 /*
  * [abi:rtti]: "the type_info for a type T is a variable named _ZTI T":
  * the run-time library's class of it, the name, then the class's own
