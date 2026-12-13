@@ -257,10 +257,8 @@ cc::AstQualifiedType CLowering::class_type(EntityIndex e, TokenIndex at,
         return cc::ast_builder_type_basic(cc::AstTypeInt);
     }
     cc::AstQualifiedType made = 0;
-    uint64_t whole = x.object_size();
     if (data_only) {
         made = cc::ast_builder_type_record(c, "", 0, false);
-        whole = x.details().data_size;
     } else {
         made = class_tag(e);
         deferred_class[e] = 0;
@@ -269,19 +267,19 @@ cc::AstQualifiedType CLowering::class_type(EntityIndex e, TokenIndex at,
         /* incomplete: a pointer to it is all a program can have */
         return made;
     classes_in_progress++;
+    ClassStructPlan plan = class_struct_plan(analysis, e, data_only);
+    uint64_t whole = plan.whole;
     OwnedArray<cc::AstQualifiedType> fields;
     OwnedArray<const char *> names;
     OwnedArray<size_t> lengths;
     OwnedArray<uint32_t> aligned;
     OwnedArray<uint8_t> packed;
     OwnedArray<int32_t> widths;
-    OwnedArray<uint64_t> offsets;
     /* the generated names (__base, __pad), NUL-separated, for the fields
        generated_fields lists, in its order */
     OwnedBuffer generated;
     OwnedArray<size_t> generated_fields;
     cc::AstQualifiedType byte = cc::ast_builder_type_basic(cc::AstTypeChar);
-    uint64_t end = 0;
     auto add = [&](cc::AstQualifiedType t, const char *n, size_t length,
                    uint32_t align, bool pack, int32_t width) {
         fields.append(t);
@@ -296,164 +294,63 @@ cc::AstQualifiedType CLowering::class_type(EntityIndex e, TokenIndex at,
         generated_fields.append(fields.size());
         add(t, "", 0, align, pack, width);
     };
-    Optional<const DynamicClass &> dynamic = analysis.dynamic_of(e);
-    if (dynamic && !dynamic->primary_base) {
-        /* [abi:class-types] I: the virtual table pointer at offset 0 */
-        add(pointer_to(cc::ast_builder_type_pointer(c, void_type)), "__vptr", 6,
-            0, false, -1);
-        offsets.append(0);
-        end = analysis.pointer_size();
-    }
-    auto padding = [&](uint64_t bytes) {
-        print(generated.get(), "__pad", fields.size());
-        common::buffer_append(generated.get(), "", 1);
-        add_generated(cc::ast_builder_type_array(c, byte, bytes, true), 0,
-                      false, -1);
-        offsets.append(UINT64_MAX);
-    };
-    OwnedArray<EntityIndex> member_order;
-    if (!x.union_ && dynamic && dynamic->primary_base &&
-        !dynamic->primary_is_virtual)
-        member_order.append(dynamic->primary_base);
-    for (EntityIndex member : analysis.members_of(x)) {
-        if (!x.union_ && dynamic && !dynamic->primary_is_virtual &&
-            member == dynamic->primary_base)
-            continue;
-        member_order.append(member);
-    }
-    for (uint32_t i = 0; i < member_order.size(); i++) {
-        EntityIndex member = member_order[i];
-        const Entity &m = analysis.entity_table[member];
-        cc::AstQualifiedType t = type(m.type, at);
-        uint64_t size = analysis.size_of_type(m.type);
-        uint64_t align = analysis.alignment_of_type(m.type);
-        if (is_reference(m.type)) {
-            /* a pointer in the C struct */
-            size = analysis.pointer_size();
-            align = size;
-        }
-        if (m.gnu_flags.has(GnuFlag::Packed))
-            align = 1;
-        align = std::max<uint64_t>(m.details().alignment, align);
-        if (!x.union_ && !m.bit_field) {
-            uint64_t natural = end;
-            if (align)
-                natural = (end + align - 1) / align * align;
-            if (m.details().offset > natural && m.details().offset > end)
-                padding(m.details().offset - end);
-            /* the next member placed inside this base's tail padding */
-            uint64_t next = x.object_size();
-            if (i + 1 < member_order.size())
-                next =
-                    analysis.entity_table[member_order[i + 1]].details().offset;
-            const Entity &of = analysis.entity_table[record(m.type).entity];
-            if (m.base_subobject && of.details().virtual_base_count) {
-                /* a base with virtual bases: its non-virtual part
-                   ([abi:class-types] nvsize), its virtual bases the
-                   class's own */
-                size = of.details().nv_size;
-                align = of.details().nv_alignment;
-                t = cc::ast_builder_type_array(c, byte, size, true);
+    const OwnedArray<EntityIndex> &member_order = plan.member_order;
+    for (const ClassStructSlot &slot : plan.slots) {
+        switch (slot.kind) {
+        case ClassStructSlot::Kind::VirtualTablePointer:
+            add(pointer_to(cc::ast_builder_type_pointer(c, void_type)),
+                "__vptr", 6, 0, false, -1);
+            break;
+        case ClassStructSlot::Kind::Padding:
+            print(generated.get(), "__pad", fields.size());
+            common::buffer_append(generated.get(), "", 1);
+            add_generated(cc::ast_builder_type_array(c, byte, slot.size, true),
+                          0, false, -1);
+            break;
+        case ClassStructSlot::Kind::Member: {
+            EntityIndex member = slot.member;
+            const Entity &m = analysis.entity_table[member];
+            cc::AstQualifiedType t = type(m.type, at);
+            if (slot.tail == TailUse::NonVirtualPart) {
+                const Entity &of = analysis.entity_table[record(m.type).entity];
+                t = cc::ast_builder_type_array(c, byte, of.details().nv_size,
+                                               true);
                 tail_reused[member] = 1;
-            } else if (m.base_subobject && next < m.details().offset + size) {
-                size = of.details().data_size;
+            } else if (slot.tail == TailUse::DataOnly) {
                 t = data_type(record(m.type).entity, at);
                 tail_reused[member] = 1;
             }
+            c_fields[member] = fields.size();
+            if (m.base_subobject || (!m.name && !m.bit_field)) {
+                /* a base class subobject or an anonymous union's object: a
+                   field no C name can refer to */
+                print(generated.get(), "__base", slot.ordinal);
+                common::buffer_append(generated.get(), "", 1);
+                add_generated(t, slot.alignment, slot.packed, slot.width);
+            } else if (!m.name) {
+                /* an unnamed bit-field */
+                add(t, "", 0, slot.alignment, slot.packed, slot.width);
+            } else {
+                size_t length = 0;
+                const char *spelled =
+                    tokens.pp.identifier_spelling(m.name - 1, &length);
+                add(t, spelled, length, slot.alignment, slot.packed,
+                    slot.width);
+            }
+            break;
         }
-        c_fields[member] = fields.size();
-        offsets.append(m.details().offset);
-        int32_t width = -1;
-        if (m.bit_field)
-            width = m.details().bit_width;
-        uint32_t field_align = m.details().alignment;
-        if (tail_reused[member])
-            /* the base without its tail padding: its alignment */
-            field_align = static_cast<uint32_t>(align);
-        if (m.base_subobject || (!m.name && !m.bit_field)) {
-            /* a base class subobject or an anonymous union's object: a
-               field no C name can refer to */
-            print(generated.get(), "__base", i);
+        case ClassStructSlot::Kind::VirtualBase:
+            print(generated.get(), "__vbase", slot.ordinal);
             common::buffer_append(generated.get(), "", 1);
-            add_generated(t, field_align, m.gnu_flags.has(GnuFlag::Packed),
-                          width);
-        } else if (!m.name) {
-            /* an unnamed bit-field */
-            add(t, "", 0, field_align, m.gnu_flags.has(GnuFlag::Packed), width);
-        } else {
-            size_t length = 0;
-            const char *spelled =
-                tokens.pp.identifier_spelling(m.name - 1, &length);
-            add(t, spelled, length, field_align,
-                m.gnu_flags.has(GnuFlag::Packed), width);
+            add_generated(cc::ast_builder_type_array(c, byte, slot.size, true),
+                          slot.alignment, false, -1);
+            break;
+        case ClassStructSlot::Kind::Empty:
+            add(byte, "__empty", 7, 0, false, -1);
+            break;
         }
-        if (m.bit_field)
-            end = (m.details().bit_offset + m.details().bit_width + 7) / 8;
-        else if (m.details().offset + size > end)
-            end = m.details().offset + size;
     }
-    /* [abi:class-types] III: the virtual bases of a complete object, each
-       its non-virtual part (an empty one has no bytes); no C name refers
-       to them, the lowering reaches them through their offsets.  They
-       are placed in inheritance graph order, not in the order of the
-       list (clang's vbases()): by offset here */
-    OwnedArray<uint32_t> placed;
-    for (uint32_t i = 0; i < x.details().virtual_base_count; i++) {
-        auto at_index = placed.size();
-        uint64_t offset =
-            analysis
-                .entity_table[analysis.class_virtual_bases
-                                  [x.details().first_virtual_base + i]]
-                .details()
-                .offset;
-        while (at_index &&
-               analysis.entity_table[analysis.class_virtual_bases
-                                         [x.details().first_virtual_base +
-                                          placed[at_index - 1]]]
-                       .details()
-                       .offset > offset)
-            at_index--;
-        placed.append(0);
-        for (uint32_t j = placed.size() - 1; j > at_index; j--)
-            placed[j] = placed[j - 1];
-        placed[at_index] = i;
-    }
-    for (uint32_t i : placed) {
-        const Entity &v =
-            analysis.entity_table[analysis.class_virtual_bases
-                                      [x.details().first_virtual_base + i]];
-        const Entity &of = analysis.entity_table[record(v.type).entity];
-        if (analysis.empty_class(record(v.type).entity))
-            continue;
-        if (v.details().offset > end)
-            padding(v.details().offset - end);
-        print(generated.get(), "__vbase", i);
-        common::buffer_append(generated.get(), "", 1);
-        add_generated(
-            cc::ast_builder_type_array(c, byte, of.details().nv_size, true),
-            of.details().nv_alignment, false, -1);
-        offsets.append(v.details().offset);
-        end = v.details().offset + of.details().nv_size;
-    }
-    bool no_data = false;
-    if (!x.member_count && !end) {
-        no_data = true;
-        /* [intro.object]/8: an empty class is one byte, a C struct without
-           members none: a char of padding */
-        add(byte, "__empty", 7, 0, false, -1);
-        offsets.append(UINT64_MAX);
-        end = 1;
-    }
-    if (!x.union_ && end < whole) {
-        /* the C struct's size, rounded to its alignment, may fall short of
-           the class's: padding at the end where it would */
-        uint64_t rounded = end;
-        if (x.details().alignment)
-            rounded = (end + x.details().alignment - 1) /
-                      x.details().alignment * x.details().alignment;
-        if (data_only || rounded < whole)
-            padding(whole - end);
-    }
+    bool no_data = plan.no_data;
     size_t at_name = 0;
     for (size_t i : generated_fields) {
         names[i] = generated.data() + at_name;

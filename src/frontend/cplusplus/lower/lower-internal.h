@@ -40,6 +40,7 @@
 #include "frontend/cplusplus/symbol-linkage.h"
 #include "frontend/cplusplus/basic-type.h"
 #include "frontend/cplusplus/call-rules.h"
+#include "frontend/cplusplus/class-struct-plan.h"
 #include "frontend/cplusplus/symbol-rules.h"
 #include "frontend/cplusplus/symbol-visibility.h"
 #include "frontend/cplusplus/typeinfo-plan.h"

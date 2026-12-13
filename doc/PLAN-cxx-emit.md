@@ -318,9 +318,15 @@ maps it.  Checked: `cxx-run.py -O0123` 11464, `cxx-reuse.py` 2861 identical,
 `call-rules.h`), free functions over the analysis in place of `CLowering`
 members; `lower/` calls them (-84 lines there).  1179 objects of cxx/run -O2
 byte for byte against the previous build, `cxx-run.py -O0123` 11464,
-`vcc-eh.py` 344/344, `cxx-reuse.py` 2861 identical.  Left in `CLowering::type`: arrays (a VLA's bound is a C node),
-functions and parameters, classes (`class_type`, 400 lines of layout), member
-pointers.
+`vcc-eh.py` 344/344, `cxx-reuse.py` 2861 identical.  Slice 5: a class as a struct of bytes is planned from the analysis alone
+(`emit/class-struct-plan.cpp`, `class_struct_plan`: slots for the virtual table
+pointer, members and bases with their tail use, padding, virtual bases, the
+empty byte; names and C types stay with `CLowering::class_type`, which walks
+the slots; `lower/types.cpp` 708 -> 502 lines).  All 2828 objects of cxx/run
+at -O0 -g and at -O2 byte for byte against the previous build, `cxx-run.py`
+-O0123 11464, `cxx-reuse.py` 2861 identical, `vcc-eh.py` 344/344,
+`cxx-mangle-unit.py` 180 symbols.  Left in `CLowering::type`: arrays (a VLA's bound is a C node),
+functions and parameters, the C types of the slots, member pointers.
 
 U3, static initializers, first slice (2026-12-09; floats and doubles too): a non-const object of
 integer, enumeration or bool type (1, 2, 4 or 8 bytes) constant-initialized
