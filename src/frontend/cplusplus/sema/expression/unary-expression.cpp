@@ -118,6 +118,12 @@ uint64_t SemanticAnalysis::size_of_type(QualifiedType t) const
         if (type_table[record.operand.unqualified()].kind ==
             Type::Kind::Function)
             return 2 * (b.pointer_width / 8);
+        if (b.microsoft_abi) {
+            uint64_t size = 0;
+            uint32_t alignment = 1;
+            if (microsoft_member_pointer_layout(*this, t, size, alignment))
+                return size;
+        }
         return b.pointer_width / 8;
     case Type::Kind::LvalueReference:
     case Type::Kind::RvalueReference:
@@ -129,6 +135,8 @@ uint64_t SemanticAnalysis::size_of_type(QualifiedType t) const
         return 2 * size_of_type(record.operand);
     case Type::Kind::BitInt:
         return bit_int_layout(record.bound, false);
+    case Type::Kind::Matrix:
+        return matrix_layout(record, false);
     case Type::Kind::ExtVector:
         return ext_vector_layout(record, false);
     case Type::Kind::Vector:
@@ -230,6 +238,8 @@ uint64_t SemanticAnalysis::alignment_of_type(QualifiedType t) const
         return alignment_of_type(record.operand);
     case Type::Kind::BitInt:
         return bit_int_layout(record.bound, true);
+    case Type::Kind::Matrix:
+        return matrix_layout(record, true);
     case Type::Kind::ExtVector:
         return ext_vector_layout(record, true);
     case Type::Kind::Vector:
@@ -241,6 +251,12 @@ uint64_t SemanticAnalysis::alignment_of_type(QualifiedType t) const
     case Type::Kind::ClassType:
         return entity_table[record.entity].details().alignment;
     case Type::Kind::PointerToMember:
+        if (tokens.files.behavior.microsoft_abi) {
+            uint64_t size = 0;
+            uint32_t alignment = 1;
+            if (microsoft_member_pointer_layout(*this, t, size, alignment))
+                return alignment;
+        }
         /* (ptrdiff_t's, and the pair's: its members') */
         return tokens.files.behavior.pointer_width / 8;
     case Type::Kind::Fundamental:

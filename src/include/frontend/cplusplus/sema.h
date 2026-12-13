@@ -184,6 +184,9 @@ struct Type {
         ExtVector,
         /* [ext:gnu_vector_size] a GNU vector: bound elements of type operand */
         Vector,
+        /* [ext:clang_matrix_type] matrix_type(R, C): a matrix of element
+           type operand, bound = rows | columns << 32 */
+        Matrix,
     };
 
     Kind kind = Kind::None;
@@ -214,6 +217,9 @@ struct Type {
     /* class, enumeration: the entity; pointer to member: the class's (0
        for a dependent class, whose type is bound) */
     EntityIndex entity = 0;
+    /* [ext:clang_matrix_type] matrix: the non-type template-parameter the
+       columns are (entity is the rows'), or 0 */
+    EntityIndex second_entity;
     /* array: the bound N; in a template's own declaration a bound that is
        a non-type template-parameter's name (T[N], [temp.deduct.type]/8's
        T[i]) is that parameter's entity, with bound_known and bound 0; an
@@ -292,6 +298,10 @@ class Types
                              bool long_is_64);
     TypeIndex ext_vector_of(QualifiedType element, uint64_t count,
                             EntityIndex parameter);
+    /* [ext:clang_matrix_type] a matrix of rows by columns elements */
+    TypeIndex matrix_of(QualifiedType element, uint32_t rows, uint32_t columns,
+                        EntityIndex rows_parameter = {},
+                        EntityIndex columns_parameter = {});
 
     const Type &operator[](TypeIndex t) const
     {
@@ -604,9 +614,13 @@ struct ExtVectorAttribute {
     bool allowed = false;
     uint64_t count = 0;
     EntityIndex parameter = 0;
+    /* [ext:clang_matrix_type] matrix_type(rows, columns), both given */
+    bool matrix = false;
+    uint32_t matrix_rows = 0, matrix_columns = 0;
+    EntityIndex matrix_rows_parameter, matrix_columns_parameter;
     bool given() const
     {
-        return count || parameter;
+        return count || parameter || matrix;
     }
 };
 
@@ -2160,6 +2174,9 @@ struct ExpressionMeaning {
        vector.  category is prvalue: a lane is no object a reference binds
        (clang reads it first), so every other use reads it */
     bool xvalue_lane = false;
+    /* [ext:clang_matrix_type] m[i] of a matrix m: the row, which only a
+       second subscript takes (type is the matrix's) */
+    bool matrix_row = false;
     Qualifiers xvalue_lane_cv;
     /* the expression in the semantic tree, with the conversions applied to
        it so far: 0 while it has none */
@@ -4972,6 +4989,9 @@ class SemanticAnalysis
        values in a function body (a cast's, sizeof's, typeof's, a block
        alias's; type_id clears it) */
     bool variable_type_id = false;
+    /* [ext:clang_matrix_type] the subscript operand about to be analysed is
+       the first subscript of a matrix element m[i][j] */
+    bool matrix_row_allowed = false;
     /* [ext:clang_vla] the next type-id is a type trait's argument, whose
        array bounds may be run-time values anywhere (type_id clears it) */
     bool variable_trait_type_id = false;
@@ -6355,6 +6375,24 @@ class SemanticAnalysis
                                               GnuAttributeSet &g, bool &is);
     uint64_t vector_layout(const Type &record, bool alignment) const;
     uint64_t ext_vector_layout(const Type &record, bool alignment) const;
+    /* [ext:clang_matrix_type] */
+    AnalysisResult clang_matrix_dimension(SyntaxRef at, SyntaxElement count,
+                                          uint32_t &dimension,
+                                          EntityIndex &parameter);
+    AnalysisResult clang_matrix_dimensions(SyntaxRef at, SyntaxElement first,
+                                           SyntaxElement second,
+                                           GnuAttributeSet &g);
+    AnalysisResult clang_matrix_type(SyntaxRef at, const GnuAttributeSet &g,
+                                     QualifiedType &type);
+    uint64_t matrix_layout(const Type &record, bool alignment) const;
+    AnalysisResult matrix_subscript(SyntaxRef n, bool row_allowed,
+                                    ExpressionMeaning &base,
+                                    ExpressionMeaning &index,
+                                    ExpressionMeaning &m);
+    AnalysisResult matrix_arithmetic(SyntaxRef n, PreprocessingOpOrPunc op,
+                                     ExpressionMeaning &left,
+                                     ExpressionMeaning &right,
+                                     ExpressionMeaning &m);
     uint64_t bit_int_layout(uint64_t width, bool alignment) const;
     EntityIndex value_parameter_named(SyntaxElement e);
     EntityIndex value_parameter_in(SyntaxElement e);
@@ -6645,8 +6683,17 @@ class SemanticAnalysis
     struct PendingNoexcept {
         EntityIndex function = 0;
         SyntaxRef specifier = 0;
+        /* the declarator's parameters, which the specifier may name: a
+           range of pending_noexcept_parameters */
+        size_t first_parameter = 0, parameter_count = 0;
     };
     OwnedArray<PendingNoexcept> pending_noexcepts;
+    /* never shrunk: an instantiation inside member_noexcept_specifiers
+       finishes another class, whose own run must leave the ranges of the
+       outer pending entries valid */
+    OwnedArray<ParameterMeaning> pending_noexcept_parameters;
+    size_t deferred_first_parameter = 0, deferred_parameter_count = 0;
+    void defer_noexcept(EntityIndex function, PendingNoexcept &p);
     /* [special]/6: the classes with a defaulted assignment operator whose
        requires-clause is satisfied, and which of the two it is */
     struct ConstrainedDefault {
@@ -12036,11 +12083,23 @@ struct MicrosoftLayout {
     bool zero_sized = false;
     OwnedArray<MicrosoftLayoutMember> members;
 };
-bool microsoft_class_layout(const SemanticAnalysis &analysis, EntityIndex c,
+bool microsoft_class_layout(const SemanticAnalysis &analysis, EntityIndex index,
                             MicrosoftLayout &out);
+/* [msvc.layout.memptr] the size and alignment of a pointer to member type
+   on the Microsoft ABI (by its class's inheritance model), false if the
+   class has a virtual base or is incomplete */
+bool microsoft_member_pointer_layout(const SemanticAnalysis &analysis,
+                                     QualifiedType t, uint64_t &size,
+                                     uint32_t &alignment);
 /* Apply a supported Microsoft layout to analysis, or return the missing rule. */
 const char *microsoft_class_layout_apply(SemanticAnalysis &analysis,
-                                         EntityIndex c);
+                                         EntityIndex index);
+
+/* [msvc.rtti] the decorated name a type descriptor holds for a type that
+   is thrown or caught (without the leading "."), or false */
+bool microsoft_type_encoding(const SemanticAnalysis &analysis,
+                             TokenStream &tokens, QualifiedType t,
+                             common::Buffer *out);
 
 /* Microsoft x64 name, or false for an unsupported production. */
 bool microsoft_symbol_name(const SemanticAnalysis &analysis,

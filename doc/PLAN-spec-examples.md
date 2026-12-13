@@ -208,7 +208,7 @@ examples are listed, not scored.  The headline is the C++20 language
 clauses (not `lib`); `lib` and other drafts are separate rows.
 
 CI: `--check` against `results.tsv` (no pass lost, no failing line passing),
-in `ci/premerge.sh` (generic job, ~3 s at -j 8; `ci/setup-debian.sh` installs
+in `src/ci-tests.cmake` (generic job, ~3 s at -j 8; `ci/setup-debian.sh` installs
 libc++).  The generator's `--check` needs clang on every example (~45 s, 5
 CPU minutes) and is run by hand when the generator or `work/spec/cxx-spec/`
 changes, not in CI.  A pass gained updates the
@@ -354,9 +354,9 @@ lines, see the Harness section); the hand inspection of every wrong line is
 SE8.
 
 ### SE4: CI
-`--check` in `ci/premerge.sh` (generic job) and the generator's `--check`.
+`--check` in `src/ci-tests.cmake` (generic job) and the generator's `--check`.
 Verified: CI time under 5 s; a deliberately broken front end change fails
-it.  Status: done in `ci/premerge.sh` (generic job, ~3 s); a baseline
+it.  Status: done in `src/ci-tests.cmake` (generic job, ~3 s); a baseline
 line flipped by hand fails it.  The generator's `--check` stays manual (~45 s).
 
 ### SE5: C++23

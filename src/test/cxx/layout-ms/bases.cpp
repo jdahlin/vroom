@@ -40,3 +40,21 @@ struct Q : A, I { char w; };
 // LAYOUT: field Q base:A 0
 // LAYOUT: field Q base:I 8
 // LAYOUT: field Q w 9
+
+/* Several empty bases, an empty base beside a vptr, and polymorphic bases
+   (clang's -fdump-record-layouts for x86_64-pc-windows-msvc). */
+struct E2 {};
+struct EF : E, E2 { int x; };
+struct G1 { int a; };
+struct EV : E { virtual void f(); };
+struct EEV : E, E2 { virtual void f(); };
+struct PV : G1 { virtual void f(); };
+// LAYOUT: record E2 1 1
+// LAYOUT: record EF 8 4
+// LAYOUT: field EF x 4
+// LAYOUT: record G1 4 4
+// LAYOUT: field G1 a 0
+// LAYOUT: record EV 8 8
+// LAYOUT: record EEV 16 8
+// LAYOUT: record PV 16 8
+// LAYOUT: field PV base:G1 8

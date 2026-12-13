@@ -616,7 +616,7 @@ void ast_builder_exception_symbols(const cc::Context *c, uint32_t *personality,
 
 void ast_builder_exceptions_ready(cc::Context *c, bool cxx)
 {
-    if (!c->o->eh)
+    if (!c->o->eh && !c->o->ms_eh)
         return;
     if (c->eh_resume_sym && !(cxx && !c->eh_begin_catch_sym))
         return;
@@ -625,7 +625,16 @@ void ast_builder_exceptions_ready(cc::Context *c, bool cxx)
             ast_builder_runtime_function(c, "_Unwind_Resume", true);
     /* (a TU that began with C's cleanups and gets a try block: C++'s personality from here on, the one
        the unit's tail names; C's cannot match a catch type) */
-    if (cxx) {
+    if (c->o->ms_eh) {
+        /* [ext:microsoft] the handler named by .seh_handler, and the resume
+           that continues an unwind (libvccrt); no catch yet (EW3) */
+        c->eh_begin_catch_sym =
+            ast_builder_runtime_function(c, "__cxa_begin_catch", true);
+        c->eh_terminate_sym = ast_builder_runtime_function(c, "abort", false);
+        c->eh_personality = "__vccxx_handler";
+        c->eh_personality_sym =
+            ast_builder_runtime_function(c, c->eh_personality, false);
+    } else if (cxx) {
         c->eh_begin_catch_sym =
             ast_builder_runtime_function(c, "__cxa_begin_catch", true);
         c->eh_terminate_sym =
@@ -1408,7 +1417,19 @@ uint32_t ast_builder_catch_filter(cc::Context *c, const uint32_t *types,
 
 bool ast_builder_exceptions_enabled(cc::Context *c)
 {
+    return c->o->eh != 0 || c->o->ms_eh != 0;
+}
+
+/* the Itanium run time's catch handlers, guards and terminate filters (not on the Microsoft ABI yet: EW3, EW4) */
+bool ast_builder_exceptions_itanium(cc::Context *c)
+{
     return c->o->eh != 0;
+}
+
+/* [ext:microsoft] exceptions on x86_64-pc-windows-msvc: only the throw-expression is lowered (doc/PLAN-msvc.md EW1) */
+bool ast_builder_exceptions_ms(cc::Context *c)
+{
+    return c->o->ms_eh != 0;
 }
 
 bool ast_builder_has_popcount(cc::Context *c, uint32_t s)

@@ -28,7 +28,7 @@ uint32_t CEmitter::filter_type(const ExceptionSpecification &allowed,
     if (r.kind == Type::Kind::LvalueReference ||
         r.kind == Type::Kind::RvalueReference)
         t = r.operand;
-    return typeinfo(t.unqualified(), at);
+    return exception_type_object(t.unqualified(), at);
 }
 
 } // namespace cplusplus::emission

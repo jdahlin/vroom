@@ -1021,7 +1021,8 @@ AnalysisResult SemanticAnalysis::implicit_conversion(SyntaxRef at,
                between vectors) */
             if (from == FundamentalType::None &&
                 type_table[m.type.unqualified()].kind != Type::Kind::Pointer &&
-                !is_vector_kind(type_table[m.type.unqualified()].kind))
+                !is_vector_kind(type_table[m.type.unqualified()].kind) &&
+                type_table[m.type.unqualified()].kind != Type::Kind::Matrix)
                 return not_supported_because(
                     at, "conv",
                     "an arithmetic or bool conversion from an unhandled type");
@@ -1062,6 +1063,18 @@ AnalysisResult SemanticAnalysis::implicit_conversion(SyntaxRef at,
     AnalysisResult member = member_pointer_conversion(at, m, to, handled);
     if (handled || member != AnalysisResult::WellFormed)
         return member;
+    /* [ext:clang_matrix_type] a matrix is converted from its own type only
+       (no scalar or other matrix converts to it) */
+    if (target.kind == Type::Kind::Matrix &&
+        m.type.unqualified() == to.unqualified()) {
+        m.type = QualifiedType::make(to.unqualified(), cv_none);
+        return AnalysisResult::WellFormed;
+    }
+    if (target.kind == Type::Kind::Matrix &&
+        type_table[m.type.unqualified()].kind != Type::Kind::ClassType &&
+        !depends_on_template_parameter(m.type) &&
+        !depends_on_template_parameter(to))
+        return ill_formed(at, rule, "dcl.init");
     if (target.kind != Type::Kind::Pointer)
         return not_supported_because(
             at, "conv", "a conversion to a target type that has no rules");

@@ -767,6 +767,27 @@ AnalysisResult SemanticAnalysis::switch_class_condition(SyntaxRef at,
                           "of class type to an integral or enumeration type "
                           "is ambiguous",
                           "over.match.conv");
+    /* [stmt.switch]/2: no conversion function to an integral or
+       enumeration type at all (explicit ones count, [over.match.conv]):
+       "statement requires expression of integral or enumeration type" */
+    if (followed && templates.empty() && !integral_functions) {
+        bool any_integral = false;
+        for (EntityIndex f : functions) {
+            QualifiedType result = conversion_function_result(f).type;
+            const struct Type &r = type_table[result.unqualified()];
+            if (r.kind == Type::Kind::LvalueReference ||
+                r.kind == Type::Kind::RvalueReference)
+                result = r.operand;
+            any_integral = any_integral || is_integral(result) ||
+                           type_table[result.unqualified()].kind ==
+                               Type::Kind::Enumeration;
+        }
+        if (!any_integral)
+            return ill_formed(at,
+                              "the condition of a switch statement requires "
+                              "an expression of integral or enumeration type",
+                              "stmt.switch");
+    }
     bool converted = false;
     if (followed && types == 1) {
         VTRY(r, conversion_function_call(

@@ -17,6 +17,36 @@ and need rechecking against VIR.
 
 ## Test infrastructure
 
+- [ ] **T-vtest-more vtest (src/bin/vtest) and the harnesses.**  New work uses
+  `bench/vtestlib.py` (AGENTS.md, Working conventions).  `vcc-x86.py`,
+  `vcc-torture-execute.py` and `vcc-gcc-dg.py` run the x86-64 C suites in two
+  processes (a build, a run).  Left: (1) the arm64 harnesses (`vcc-ctests.py`,
+  the aarch64 modes of the two above, `vcc-abi.py`): they need a vtest for arm64
+  on an arm64 host (loader with R_AARCH64 relocations), see the plan to run arm64
+  and Windows on hosts of their own; (2) harnesses that need what vtest does not
+  give yet: run arguments and stdin (`vcc-small.py`, `vcc-c90.py`), several
+  programs per test (`vcc-abi.py`: caller and callee compilers differ), libc++
+  and `-pthread` linking (`cxx-run.py`, `cxx-thread.py`, `cxx-json.py`),
+  libc-test's make graph (`vcc-libc-test.py`), the exception harness
+  (`vcc-eh.py`: C++ halves by clang++); C++ exceptions need the unwinder, which
+  vtest registers per image already; (3) Vtest's loader replaces an ifunc's resolver by a jump to its
+  answer (vlink emits no IRELATIVE for a locally defined ifunc: the vlink gap
+  stays), and runs thread-local storage programs as processes of their own
+  with the C runtime around them (the runner's own TLS block sits where the
+  image's would).  Memory: 6 threads peak near 0.9 GB (was 3.8 GB: vlink kept
+  every file it mapped; zeroed job regions keep 256 KB, `VTEST_KEEP_KB`).
+  (4) `vcc/x86_pcmpstr` takes 2.3 s at -O2 (was 3.7 s;
+  clang 3.2 s): one function of 16 000 blocks gets 514 loops unrolled, and each
+  one ends in an editor `finish` whose canon renumbers the whole function
+  (60% now).  Batching the independent loops of one scan into one editor
+  session would remove it; the whole `vtest build` is 2.7 s on 6 threads.
+  From review of the harness port: vtest build has no per-compile timeout (vcc-gcc-dg.py's --compile-timeout is lost on x86-64);
+  the harnesses of tests.cmake read the default tool directory, not -DVCC_OUT; test-runtime-oracle.py checks plan() not vtest_run().
+  vtest's loader, from review: `atexit` callbacks of host libc run only at native exit (run them before the finalizers);
+  `_exit`/`_Exit` should skip finalizers and the stdio flush; an ifunc resolver runs before the signal and timeout
+  handling (a looping resolver hangs the run); a test that closes both stdout and stderr needs a restart of the runner
+  (stdio's flush state is not only the FILE bytes).
+
 - [ ] **T-darwin-reserve `reserve-test`'s `low_limit` case under macOS CI.**
   `src/test/common/reserve-test.c`'s `low_limit` sets `RLIMIT_AS` to 256 MiB
   then expects a later 64 GiB `port::vaddress_reserve` to still succeed
@@ -65,7 +95,7 @@ and need rechecking against VIR.
   csmith/yarpgen programs as a differential oracle under qemu), `fuzz-as`
   (assembler text), `fuzz-elf` (ld `parse_obj`/`add_archive`, objcopy
   `elf_open`, nm on raw bytes), `fuzz-ar`.  Each with `regress/<target>/`
-  replayed by `bench/vccbuild.py fuzz-regress`.
+  replayed by `cmake --build --preset vcc --target fuzz-regress`.
 - [ ] **T10 random-program differential testing.**  `bench/vcc-csmith.py`:
   csmith / yarpgen programs (checksum output) built by clang -O0 and vcc,
   run under qemu, compare.  Minutes per run, reduce failures with creduce
@@ -1112,6 +1142,16 @@ generator, T14 KUnit, T15 static sizes, T13, T16, T17 after PIC/PIE.
 - [ ] vas: EVEX byte and word rows (`vpsubb`, `vpaddusb`, ...) accept an embedded broadcast `{1toN}` that clang rejects (CodeRabbit on #1163); validate with `bench/vas-enc.py` on a rejected-forms list.
 - [ ] `-fvir-cxx`: wide-vector aggregates passed through `...` go in ymm registers, clang passes them on the stack; unsigned 64-bit conversion from x87 sets a spurious invalid (CodeRabbit on #1163).
 
+## C++ layout: Microsoft's vbptr/vtordisp layout for classes with virtual bases (2026-12-13, CodeRabbit on #1315)
+A class with virtual bases keeps the Itanium layout on x86_64-pc-windows-msvc
+(`class_definition_body`): vcc's own sources need it to compile, and the
+lowering's vtables and base offsets follow it, but it is not cl.exe's
+(`struct B { virtual int f(); }; struct D : virtual B { int y; };` is 16 bytes
+here, 24 for clang), so such a class does not interoperate with MSVC-built
+code.  Write the vbptr/vtordisp layout in `abi/microsoft/layout.cpp`, then
+refuse (impl.msvc.layout) what it does not cover.  Validated by
+`bench/cxx-layout-ms.py` fixtures checked against clang's sizeof/offsetof.
+
 ## C++ layout: empty-subobject records at provisional virtual base offsets (2026-12-12, CodeRabbit on #1306)
 The Itanium layout's prepass (`abi/itanium/layout.cpp`, `with_primary_chain`)
 records a virtual base's empty subobjects at the offset it has through the
@@ -1252,7 +1292,7 @@ Found by CodeRabbit and the CI of PR #1165; each was compiled by the C lowering 
   `unavailable_use` runs only for a one-function overload set
   (`sema/expression/postfix-expression.cpp`), not for the specialization a
   call selects.  Validate with an ill-formed `gram` case once it is diagnosed.
-- `ci/premerge.sh macos`'s `vlink-macho` step passes the candidate build as
+- `cmake --workflow --preset macos`'s `vlink-macho` step passes the candidate build as
   `--base`, so it checks that the 80 programs link and run, not that vld's
   output equals a reference's: build a base with `bench/vbench.py mkbase`
   (merge-base) there once the macOS job's checkout has history.
@@ -1300,3 +1340,14 @@ resolves nowhere (`declared-templates.cpp`'s `template_type`,
   `std::copy`'s use inside `__algorithm/copy_move_common.h`.
 
 - C++ mangling of `pass_object_size` parameters: clang appends `U17pass_object_sizeN` to the parameter type (`_Z7size_ofPvU17pass_object_size0`); vcc mangles `_Z7size_ofPv` (found with src/test/cxx/sema pass-object-size.cpp; the function is flagged `GnuFlag::PassObjectSize`, per-parameter info is not kept). Validate with bench/cxx-mangle-unit.py.
+
+- MSVC exceptions in vcc's runtime (`src/runtime/seh-handler.c`, `lower/ms-exceptions.cpp`), found by
+  CodeRabbit on #1316 and not fixed there: (1) a reference catch binds to the copy the handler makes
+  with the registered copy constructor, where it must bind to the thrown object (the handler cannot
+  tell a reference catch from a by-value one: `HandlerType` adjectives carry it, to be read); (2) the
+  original allocation of a thrown object is not released after a vcc handler caught it (cl.exe's
+  `__CxxFrameHandler4` frees its own, vcc's `__cxa_allocate_exception` memory needs the same owner
+  to be known); (3) a bare `throw;` rethrows the handler's copy while the new throw is dispatched
+  (lifetime of the copy); (4) a copy constructor with defaulted parameters (`B(const B&, int = 71)`)
+  is registered directly: the callback needs a thunk taking (to, from).  Validate with
+  `bench/msvc-run-tests.py --on-windows` over `except.*` and a test per item.

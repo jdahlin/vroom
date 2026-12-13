@@ -305,6 +305,13 @@ Place atomic_place(Value at, Scalar s);
 
 bool has_filter(const Entity &x);
 
+/* a pointer to a data member inside an object: its offset and its size (the ABI's: 4 for
+   Microsoft's, a ptrdiff_t for Itanium's and MinGW's) */
+struct NullMemberPointer {
+    uint64_t offset;
+    uint64_t size;
+};
+
 class Emitter
 {
   public:
@@ -791,6 +798,8 @@ class Emitter
     }
     bool scalar_of(QualifiedType t, Scalar &s) const;
     bool data_member_pointer(QualifiedType t) const;
+    bool null_member_pointers(QualifiedType t, uint64_t base,
+                              OwnedArray<NullMemberPointer> &offsets) const;
     bool member_function_pointer(QualifiedType t) const;
     /* a value that lives in memory: a class, or a pointer to member
        function's pair */
@@ -996,6 +1005,11 @@ class Emitter
     EntityIndex this_entity;
     Value this_value;
     Value vtt_parameter;
+    /* [ext:clang_musttail] the objects the caller made for the parameters
+       this function takes by the address of a copy (Windows x64), by
+       parameter, where a musttail call puts its own: the callee finds them
+       where it is told, as clang's */
+    OwnedArray<Value> memory_parameters;
     bool at_this(SemanticIndex n) const;
     /* the VTT argument of the construction or destruction of the object at
        n, none if it takes none */
@@ -1302,6 +1316,55 @@ bool Emitter::data_member_pointer(QualifiedType t) const
            record(k.operand).kind != Type::Kind::Function;
 }
 
+/* [abi:data-member-pointers] where the pointers to data members of an object
+   of type t at offset base are: each is null (-1), not zero bytes.  False for
+   a class with virtual bases */
+bool Emitter::null_member_pointers(QualifiedType t, uint64_t base,
+                                   OwnedArray<NullMemberPointer> &offsets) const
+{
+    if (!a.holds_data_member_pointer(t))
+        return true;
+    const Type &k = record(t);
+    if (k.kind == Type::Kind::Array) {
+        uint64_t element = a.size_of_type(k.operand);
+        uint64_t count = 0;
+        if (element)
+            count = a.size_of_type(t) / element;
+        for (uint64_t i = 0; i < count; i++)
+            if (!null_member_pointers(k.operand, base + i * element, offsets))
+                return false;
+        return true;
+    }
+    if (data_member_pointer(t)) {
+        uint64_t size = a.size_of_type(t);
+        if (size != 4 && size != 8)
+            return false;
+        offsets.append({.offset = base, .size = size});
+        return true;
+    }
+    if (k.kind != Type::Kind::ClassType)
+        return false;
+    const Entity &c = a.entity_table[k.entity];
+    /* (a union's members overlap: only its first is active, and a -1 would be written over it) */
+    if (c.details().virtual_base_count || c.union_)
+        return false;
+    for (EntityIndex bi : a.bases_of(c)) {
+        const Entity &base_class = a.entity_table[bi];
+        if (!null_member_pointers(base_class.type,
+                                  base + base_class.details().offset, offsets))
+            return false;
+    }
+    for (EntityIndex m : a.members_of(c)) {
+        const Entity &member = a.entity_table[m];
+        if (member.base_subobject)
+            continue;
+        if (!null_member_pointers(member.type, base + member.details().offset,
+                                  offsets))
+            return false;
+    }
+    return true;
+}
+
 bool Emitter::member_function_pointer(QualifiedType t) const
 {
     const Type &k = record(t);
@@ -1515,6 +1578,10 @@ Wide Emitter::wide_kind(QualifiedType t) const
     const Type &k = record(t);
     if (k.kind != Type::Kind::Fundamental || t.cv().has(cv_volatile))
         return Wide::None;
+    /* (Windows x64: 128-bit integers and the wide floats go to the C
+       lowering) */
+    if (r.windows)
+        return Wide::None;
     bool x64 = r.target == vir::Target::X8664linux;
     bool linux_target = x64 || r.target == vir::Target::A64Linux;
     if (!linux_target && r.target != vir::Target::A64Darwin)
@@ -1613,6 +1680,9 @@ bool Emitter::scalar_of(QualifiedType t, Scalar &s) const
     }
     /* [abi:data-member-pointers] the member's offset, -1 null */
     if (data_member_pointer(t)) {
+        /* (Windows x64's is 4 bytes: left to the C lowering) */
+        if (r.windows)
+            return false;
         s = Scalar::I64;
         return true;
     }
@@ -1894,6 +1964,35 @@ bool Emitter::argument_of(QualifiedType t, bool result, Argument &out) const
         out.scalar = Scalar::Ptr;
         out.passing = {
             .kind = Passing::Kind::Result, .size = size, .align = align};
+        return true;
+    }
+    if (r.windows) {
+        /* [abi:calls] Windows x64: a class of 1, 2, 4 or 8 bytes in one
+           integer register, any other by the address of a copy (a result
+           through a pointer in rcx); vectors, wide scalars and the like
+           are not built yet */
+        /* (a 16-byte vector argument is by the address of a copy as any
+           other; one returned is in xmm0: not built yet) */
+        bool plain_vector = vector(t) && size == 16 && !result;
+        if (wide(t) || (is_vector_kind(k.kind) && !plain_vector) ||
+            va_list_record(t) || bool_vector(t) || lone_half(t))
+            return false;
+        bool small = size == 1 || size == 2 || size == 4 || size == 8;
+        /* (a _Complex float is eight bytes, one integer register, as the C
+           lowering passes it; a _Complex double is sixteen: memory) */
+        bool complex_float = k.kind == Type::Kind::Complex && size == 8;
+        if ((small && k.kind == Type::Kind::ClassType) || complex_float) {
+            out.passing = {.kind = Passing::Kind::Registers,
+                           .pieces = 1,
+                           .classes = {vir::VirClassInt},
+                           .size = size,
+                           .align = align};
+            return true;
+        }
+        Passing::Kind kind = Passing::Kind::Memory;
+        if (result)
+            kind = Passing::Kind::Result;
+        out.passing = {.kind = kind, .size = size, .align = align};
         return true;
     }
     if (va_list_record(t)) {
@@ -2931,6 +3030,8 @@ bool Emitter::signature_of(QualifiedType function_type, bool with_this,
         return false;
     if (f.variadic)
         signature.variadic();
+    if (r.windows)
+        signature.microsoft();
     returns = true;
     const Type &rt = record(f.operand);
     if (rt.kind == Type::Kind::Fundamental &&
@@ -3355,13 +3456,16 @@ bool Emitter::build(vir::Function *f)
     if (!signature_of(x.type, with_this, signature, result_argument, has_result,
                       declared_arguments, with_vtt))
         return refuse(signature_reason);
+    /* (Windows x64's va_list is a pointer into the home area: not built) */
+    if (r.windows && record(x.type).variadic)
+        return refuse("a variadic function on Windows x64");
     result_scalar = result_argument.scalar;
     bool returns_this = structors_return_this() &&
                         (x.special == Entity::SpecialMember::Constructor ||
                          x.special == Entity::SpecialMember::Destructor);
     if (returns_this)
         signature.result(Scalar::Ptr);
-    FunctionBuilder builder(f, r.target, r.symbol, signature);
+    FunctionBuilder builder(f, r.target, r.symbol, signature, r.windows);
     b = builder;
     /* -g: what runs before the first statement is the prologue's, at the
        function's own location, which the code generator puts for 0 */
@@ -3425,6 +3529,7 @@ bool Emitter::build(vir::Function *f)
     for (uint32_t i = 0; i < count; i++) {
         const Argument &p = arguments[i];
         first_piece.append(pieces.size());
+        Value incoming;
         if (!p.aggregate || p.indirect) {
             pieces.append(b->parameter(i, p.scalar));
         } else if (p.passing.kind == Passing::Kind::Registers) {
@@ -3433,7 +3538,9 @@ bool Emitter::build(vir::Function *f)
         } else {
             /* (the bytes' address, SPEC-vir.md 9.3) */
             pieces.append(b->parameter(i, Scalar::Ptr));
+            incoming = pieces.back();
         }
+        memory_parameters.append(incoming);
     }
     if (with_vtt)
         vtt_parameter = pieces[first_piece[1]];
@@ -4186,6 +4293,10 @@ static constexpr std::array<X86Instruction, 12> x86_instructions = {{
 bool Emitter::x86_instruction(const SemanticNode &n, const Name &name,
                               Value &out)
 {
+    /* (the templates name 64-bit registers as the System V target prints
+       them: Windows x64's headers have their own bodies) */
+    if (r.windows)
+        return false;
     const Operands operands = builtin_operands(n);
     Optional<const X86Instruction &> k;
     for (const X86Instruction &x : x86_instructions)
@@ -8847,18 +8958,23 @@ bool Emitter::initialize(const Address &x, QualifiedType t, SemanticIndex init)
            member is not all zero bytes; an empty class has no bytes of
            its own) */
         if (a.holds_data_member_pointer(t)) {
-            /* a pointer to data member, or an array of them: each -1;
-               a class holding one is not lowered */
-            QualifiedType element = t;
-            while (record(element).kind == Type::Kind::Array)
-                element = record(element).operand;
-            if (!data_member_pointer(element))
+            /* the bytes zero, then each pointer to a data member -1 */
+            OwnedArray<NullMemberPointer> nulls;
+            if (!null_member_pointers(t, 0, nulls))
                 return refuse("a zero-initialized pointer to data member");
-            for (uint64_t at = 0; at < a.size_of_type(t); at += 8)
-                b->store({.address = b->offset(x.at, word(at)),
-                          .scalar = Scalar::I64,
-                          .align = align_at(x.align, at)},
-                         word(~uint64_t{0}));
+            b->fill(x.at, x.align, 0, copy_size(t));
+            for (const NullMemberPointer &null : nulls) {
+                vir::Type width = vir::Type::I64;
+                Scalar scalar = Scalar::I64;
+                if (null.size == 4) {
+                    width = vir::Type::I32;
+                    scalar = Scalar::I32;
+                }
+                b->store({.address = b->offset(x.at, word(null.offset)),
+                          .scalar = scalar,
+                          .align = align_at(x.align, null.offset)},
+                         b->integer(width, -1));
+            }
             return true;
         }
         b->fill(x.at, x.align, 0, copy_size(t));
@@ -10209,6 +10325,33 @@ Value Emitter::call_symbol(Value callee, QualifiedType function_type,
         if (slot_after >= 0)
             callee = virtual_callee(object, slot_after);
     }
+    if (tail && r.windows) {
+        /* [ext:clang_musttail] the arguments by the address of a copy are
+           copied (all made already) to the caller's own incoming copies,
+           which the callee is given; the prototypes are the same */
+        uint32_t first = 0;
+        if (with_this)
+            first++;
+        if (vtt.id)
+            first++;
+        for (uint32_t i = 0; i < parameters.size(); i++) {
+            const Argument &p = parameters[i];
+            if (!p.aggregate || p.indirect ||
+                p.passing.kind != Passing::Kind::Memory)
+                continue;
+            if (first + i >= memory_parameters.size() ||
+                !memory_parameters[first + i].id)
+                return refused("a musttail call to a function of another "
+                               "prototype");
+            Address to = {.at = memory_parameters[first + i],
+                          .align = align_of(p.type)};
+            Address from = {.at = arguments[object_at + first + i],
+                            .align = align_of(p.type)};
+            if (to.at.id != from.at.id)
+                copy_object(to, from, p.type);
+            arguments[object_at + first + i] = to.at;
+        }
+    }
     /* the callee owns the arguments it destroys from here on; the pad has
        the temporaries the arguments made ([except.ctor]/3) */
     forget(mark, [](const Cleanup &c) { return c.argument; });
@@ -10319,15 +10462,19 @@ bool Emitter::tail_possible(QualifiedType function_type, const Argument &result,
     const Entity &own = a.entity_table[r.function];
     if (r.exceptions && !non_throwing && record(own.type).non_throwing)
         return refuse("a musttail call that needs a terminate pad");
+    /* (Windows x64: the stack arguments go to the caller's own words, and a
+       parameter by the address of a copy to the caller's own copy) */
     if (record(function_type).variadic ||
-        !arguments_in_registers(parameters, with_this, vtt))
+        (!r.windows && !arguments_in_registers(parameters, with_this, vtt)))
         return refuse("a musttail call with arguments on the stack");
     if (returns && result.aggregate &&
         result.passing.kind != Passing::Kind::Registers)
         return refuse("a musttail call with a result in memory");
     for (uint32_t i = 0; i < parameters.size(); i++) {
         const Argument &p = parameters[i];
-        if (p.aggregate &&
+        bool own_copy =
+            r.windows && !p.indirect && p.passing.kind == Passing::Kind::Memory;
+        if (p.aggregate && !own_copy &&
             (p.indirect || p.passing.kind != Passing::Kind::Registers))
             return refuse("a musttail call with a class argument in memory");
         QualifiedType to;
@@ -10596,6 +10743,8 @@ Value Emitter::value(SemanticIndex index)
             return refused("a constant whose value analysis does not know");
         }
         if (data_member_pointer(n.type)) {
+            if (r.windows)
+                return refused("a pointer to data member on Windows x64");
             /* [expr.type.conv]/2: T() of a pointer to member is null */
             if (!constant_node.constant())
                 return b->integer(vir::Type::I64, -1);
@@ -10607,6 +10756,8 @@ Value Emitter::value(SemanticIndex index)
         return conversion(n);
     case SemanticNode::Kind::Zero:
         /* [dcl.init]/6.1: a scalar's zero */
+        if (data_member_pointer(n.type) && r.windows)
+            return refused("a pointer to data member on Windows x64");
         if (data_member_pointer(n.type))
             return b->integer(vir::Type::I64, -1);
         if (s == Scalar::Ptr)
@@ -10615,7 +10766,7 @@ Value Emitter::value(SemanticIndex index)
             return b->floating(::codegen::gen::scalar_type(s), 0);
         return b->integer(::codegen::gen::scalar_type(s), 0);
     case SemanticNode::Kind::MemberPointer: {
-        if (!data_member_pointer(n.type))
+        if (!data_member_pointer(n.type) || r.windows)
             return refused("a pointer to member function");
         return b->integer(
             vir::Type::I64,
@@ -11228,6 +11379,9 @@ Value Emitter::conversion(const SemanticNode &n)
         Value v = value(conversion_node.operand());
         if (!v)
             return {};
+        if (data_member_pointer(node(conversion_node.operand()).type) &&
+            r.windows)
+            return refused("a pointer to data member on Windows x64");
         if (data_member_pointer(node(conversion_node.operand()).type))
             return b->compare(Compare::Ne, v, b->integer(vir::Type::I64, -1),
                               false);
@@ -11238,7 +11392,7 @@ Value Emitter::conversion(const SemanticNode &n)
     case ConversionKind::DynamicCastReference:
         return dynamic_cast_reference(n);
     case ConversionKind::NullMemberPointer:
-        if (!data_member_pointer(n.type))
+        if (!data_member_pointer(n.type) || r.windows)
             return refused("a conversion");
         if (!discard(conversion_node.operand()))
             return {};
@@ -11249,7 +11403,7 @@ Value Emitter::conversion(const SemanticNode &n)
     case ConversionKind::MemberPointerToBase: {
         /* [abi:data-member-pointers] the base's offset added or
            subtracted, a null pointer kept */
-        if (!data_member_pointer(n.type))
+        if (!data_member_pointer(n.type) || r.windows)
             return refused("a conversion");
         auto by = static_cast<int64_t>(conversion_node.offset());
         if (n.conversion() == ConversionKind::MemberPointerToBase)
@@ -12400,6 +12554,8 @@ Value Emitter::va_list_address(SemanticIndex index)
 bool Emitter::va_argument(const SemanticNode &n, Address &x)
 {
     auto va_arg_node = n.as<SemanticNode::Kind::VaArg>();
+    if (r.windows)
+        return refuse("a va_arg on Windows x64");
     Argument as;
     if (!argument_of(n.type, false, as) || as.indirect)
         return refuse("a va_arg of this type");
@@ -13579,6 +13735,12 @@ Value Emitter::builtin(const SemanticNode &n, TokenIndex name,
                !memcmp(spelled.data(), text, length);
     };
     NodeList items = a.semantics.nodes(call_node.arguments_first());
+    /* (Windows x64's _setjmp takes the frame as a second argument: the C
+       lowering gives it) */
+    if (r.windows && (is("_setjmp") || is("setjmp"))) {
+        handled = true;
+        return refused("setjmp on Windows x64");
+    }
     Name whole = {.text = spelled.data(), .length = spelled.size()};
     Name rest = whole;
     if (whole.starts_with("__builtin_"))
@@ -14605,6 +14767,16 @@ Value Emitter::call(const SemanticNode &n, Optional<const Address &> into)
             return refused("a library builtin of several arguments");
         return reference(a.semantics.nodes(call_node.arguments_first())[0]);
     }
+    if (r.windows) {
+        /* (_setjmp takes the frame as a second argument: the C lowering
+           gives it) */
+        OwnedBuffer called_name;
+        a.token_spelling(node(named).at, called_name.get());
+        Name called = {.text = called_name.data(),
+                       .length = called_name.size()};
+        if (called.contains("setjmp"))
+            return refused("setjmp on Windows x64");
+    }
     /* [meta.const.eval]/1: evaluated at run time, false */
     Scalar answered = Scalar::I64;
     if ((f.gnu_flags & GnuFlag::IsConstantEvaluated) &&
@@ -15105,17 +15277,43 @@ bool Emitter::complex_binary(const Address &x, QualifiedType t,
         ::codegen::gen::Field{.offset = static_cast<uint64_t>(size),
                               .scalar = s}};
     Passing returned;
-    if (!::codegen::gen::classify(r.target, fields.data(), 2, a.size_of_type(t),
-                                  static_cast<uint32_t>(a.alignment_of_type(t)),
-                                  true, returned) ||
-        returned.kind != Passing::Kind::Registers)
+    uint64_t total = a.size_of_type(t);
+    bool in_memory = false;
+    if (r.windows) {
+        /* Windows x64: 8 bytes in rax, 16 through a pointer the caller gives
+           (the helper's own convention, libvccrt's) */
+        in_memory = total == 16;
+        if (in_memory)
+            returned = {.kind = Passing::Kind::Result,
+                        .size = total,
+                        .align = static_cast<uint32_t>(a.alignment_of_type(t))};
+        else
+            returned = {.kind = Passing::Kind::Registers,
+                        .pieces = 1,
+                        .classes = {vir::VirClassInt},
+                        .size = total,
+                        .align = static_cast<uint32_t>(a.alignment_of_type(t))};
+    } else if (!::codegen::gen::classify(
+                   r.target, fields.data(), 2, total,
+                   static_cast<uint32_t>(a.alignment_of_type(t)), true,
+                   returned) ||
+               returned.kind != Passing::Kind::Registers)
         return refuse("a complex result the target returns in memory");
     Signature signature;
+    if (r.windows)
+        signature.microsoft();
     signature.result(returned);
     for (size_t i = 0; i < 4; i++)
         signature.parameter(s);
     Value callee = b->symbol_address(::codegen::gen::runtime_reference(h));
-    std::array<Value, 4> pieces;
+    std::array<Value, 5> pieces;
+    if (in_memory) {
+        /* (the pointer first, SPEC-vir.md 9.2: the result is built in x) */
+        std::array<Value, 5> words = {x.at, parts[0], parts[1], parts[2],
+                                      parts[3]};
+        b->call(callee, signature, words.data(), 5, &returned, pieces.data());
+        return true;
+    }
     b->call(callee, signature, parts.data(), 4, &returned, pieces.data());
     b->store_pieces(returned, x.at, x.align, pieces.data());
     return true;
@@ -15358,7 +15556,7 @@ bool Emitter::build_thunk(vir::Function *f)
         signature.result(Scalar::Ptr);
         called.result(Scalar::Ptr);
     }
-    FunctionBuilder builder(f, r.target, r.symbol, signature);
+    FunctionBuilder builder(f, r.target, r.symbol, signature, r.windows);
     b = builder;
     OwnedArray<Value> arguments;
     bool in_result = returns && result.aggregate &&
@@ -15425,7 +15623,7 @@ bool Emitter::build_deleting(vir::Function *f)
     signature.parameter(Scalar::Ptr);
     one.parameter(Scalar::Ptr);
     released.parameter(Scalar::Ptr);
-    FunctionBuilder builder(f, r.target, r.symbol, signature);
+    FunctionBuilder builder(f, r.target, r.symbol, signature, r.windows);
     b = builder;
     Value self = b->parameter(0, Scalar::Ptr);
     /* (declared as the destructor has it, its result not used) */
@@ -15470,7 +15668,7 @@ bool Emitter::build_deleting(vir::Function *f)
 bool Emitter::build_calls(vir::Function *f)
 {
     Signature signature, none;
-    FunctionBuilder builder(f, r.target, r.symbol, signature);
+    FunctionBuilder builder(f, r.target, r.symbol, signature, r.windows);
     b = builder;
     Label done = b->label();
     if (r.synthesis.guard) {
@@ -15496,7 +15694,7 @@ bool Emitter::build_calls(vir::Function *f)
 bool Emitter::build_destroy_array(vir::Function *f)
 {
     Signature signature;
-    FunctionBuilder builder(f, r.target, r.symbol, signature);
+    FunctionBuilder builder(f, r.target, r.symbol, signature, r.windows);
     b = builder;
     Value first;
     if (r.synthesis.per_thread)
@@ -15521,7 +15719,7 @@ bool Emitter::build_thread_wrapper(vir::Function *f)
 {
     Signature signature, none;
     signature.result(Scalar::Ptr);
-    FunctionBuilder builder(f, r.target, r.symbol, signature);
+    FunctionBuilder builder(f, r.target, r.symbol, signature, r.windows);
     b = builder;
     if (r.synthesis.target) {
         Value init = b->symbol_address(r.synthesis.target);
@@ -15563,7 +15761,7 @@ bool Emitter::build_initializer(vir::Function *f)
     if (!guard_of(r.function, &g) || !object_symbol)
         return refuse("a static without a symbol");
     Signature signature;
-    FunctionBuilder builder(f, r.target, r.symbol, signature);
+    FunctionBuilder builder(f, r.target, r.symbol, signature, r.windows);
     b = builder;
     static_root = init;
     Label entry, start;

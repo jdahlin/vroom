@@ -574,6 +574,7 @@ struct CodegenDataRelocation {
     uint32_t reference, sequence;
     int64_t addend;
     uint32_t subtrahend, size_bytes;
+    bool image_relative;
 };
 
 struct CodegenDebugRow {
@@ -944,6 +945,7 @@ struct CodegenItemRelocation {
     uint32_t reference, sequence;
     int64_t addend;
     uint32_t subtrahend, size_bytes;
+    bool image_relative;
 };
 /*
  * A symbol's header after its section directive, what the assembler does
@@ -1890,6 +1892,10 @@ VPRIV void virbuild_pass_switch_read(
     const char *
         dump_after); /* -fvir-passes=ITEMS, -fvir-dump-after=PASS[@F] (NULL: none) */
 VPRIV void virbuild_walk_context_free(CodegenContext *e);
+namespace codegen
+{
+VPRIV void x64_context_free(CodegenContext *e);
+} // namespace codegen
 /* prepass.c */
 VPRIV bool codegen_expression_is_constant_index(cc::Context *c, uint32_t n);
 VPRIV uint32_t codegen_expression_constant_index(cc::Context *c, uint32_t n);

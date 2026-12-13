@@ -30,6 +30,10 @@ ALTERNATE_KEYWORD("__asm__", Asm, GnuAlternateKeywords)
 ALTERNATE_KEYWORD("__alignof", Alignof, GnuAlternateKeywords)
 ALTERNATE_KEYWORD("__alignof__", Alignof, GnuAlternateKeywords)
 
+/* [ext:clang_char_type_keywords] */
+ALTERNATE_KEYWORD("__char16_t", Char16T, ClangCharTypeKeywords)
+ALTERNATE_KEYWORD("__char32_t", Char32T, ClangCharTypeKeywords)
+
 /* [ext:microsoft_type_keywords] the fixed-width types and __nullptr */
 ALTERNATE_KEYWORD("__int8", Char, MicrosoftTypeKeywords)
 ALTERNATE_KEYWORD("__int16", Short, MicrosoftTypeKeywords)
@@ -101,6 +105,22 @@ EXTENSION_KEYWORD(Nullability, "_Nonnull", ClangNullability)
 EXTENSION_KEYWORD(Nullability, "_Nullable", ClangNullability)
 EXTENSION_KEYWORD(Nullability, "_Nullable_result", ClangNullability)
 EXTENSION_KEYWORD(Nullability, "_Null_unspecified", ClangNullability)
+/* calling conventions (clang takes them as type attributes among the
+   specifiers and before a declarator): kept as tokens that change nothing
+   analysis uses, as the nullability qualifiers */
+EXTENSION_KEYWORD(Nullability, "__cdecl", ClangNullability)
+EXTENSION_KEYWORD(Nullability, "__stdcall", ClangNullability)
+EXTENSION_KEYWORD(Nullability, "__fastcall", ClangNullability)
+EXTENSION_KEYWORD(Nullability, "__thiscall", ClangNullability)
+EXTENSION_KEYWORD(Nullability, "__vectorcall", ClangNullability)
+EXTENSION_KEYWORD(Nullability, "__pascal", ClangNullability)
+EXTENSION_KEYWORD(Nullability, "__regcall", ClangNullability)
+EXTENSION_KEYWORD(Nullability, "_cdecl", ClangNullability)
+EXTENSION_KEYWORD(Nullability, "_stdcall", ClangNullability)
+EXTENSION_KEYWORD(Nullability, "_fastcall", ClangNullability)
+EXTENSION_KEYWORD(Nullability, "_thiscall", ClangNullability)
+EXTENSION_KEYWORD(Nullability, "_vectorcall", ClangNullability)
+EXTENSION_KEYWORD(Nullability, "_pascal", ClangNullability)
 EXTENSION_KEYWORD(Offsetof, "__builtin_offsetof", GnuOffsetof)
 EXTENSION_KEYWORD(VaArg, "__builtin_va_arg", GnuVaArg)
 EXTENSION_KEYWORD(BitCast, "__builtin_bit_cast", ClangBitCast)

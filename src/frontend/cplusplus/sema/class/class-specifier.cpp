@@ -1337,9 +1337,15 @@ AnalysisResult SemanticAnalysis::class_definition_body(SyntaxRef n,
     if (result == AnalysisResult::WellFormed)
         result = dynamic_class_record(c, n);
     const char *layout_rule = "";
-    if (tokens.files.behavior.microsoft_abi)
+    if (tokens.files.behavior.microsoft_abi) {
         layout_rule = microsoft_class_layout_apply(*this, c);
-    else
+        /* [impl.msvc.layout] virtual bases (vbptr, vtordisp) are not
+           modelled: the class keeps the Itanium layout, which the lowering's
+           own vtables and base offsets follow; it is not cl.exe's, so such
+           a class does not interoperate with MSVC-built code */
+        if (layout_rule[0] && entity_table[c].details().virtual_base_count)
+            layout_rule = itanium_class_layout(*this, c);
+    } else
         layout_rule = itanium_class_layout(*this, c);
     if (!layout_rule[0] && result == AnalysisResult::WellFormed)
         dynamic_class_offsets(c);
@@ -4162,6 +4168,8 @@ AnalysisResult SemanticAnalysis::member_declarator(
             PendingNoexcept p;
             p.function = e;
             p.specifier = deferred_noexcept;
+            p.first_parameter = deferred_first_parameter;
+            p.parameter_count = deferred_parameter_count;
             pending_noexcepts.append(p);
             deferred_noexcept = SyntaxRef();
         }

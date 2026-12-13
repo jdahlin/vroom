@@ -342,7 +342,7 @@ def main():
         else:
             pattern = a
     if not os.path.exists(VPP):
-        sys.exit(f'cxx-run: no {VPP} (bench/vccbuild.py vcc)')
+        sys.exit(f'cxx-run: no {VPP} (cmake --build --preset vcc)')
     clang = subprocess.run([ct.CL, '--version'], capture_output=True, text=True).stdout
     ORACLE = ct.build_rt() + clang
     usable, unusable = eh.targets('aarch64')
@@ -367,7 +367,14 @@ def main():
                 continue
             if name in xfail:
                 bad = [(lv, w) for lv, w in results if w is not None]
-                if bad:
+                # (xfail.txt lists -O0 symbol differences: any other failure, or a symbol
+                # difference at another level, is a failure of its own)
+                other = [(lv, w) for lv, w in bad
+                         if str(lv) != '0' or not w.startswith('symbols:')]
+                if other:
+                    failed += 1
+                    print(f'FAIL {name} -O{other[0][0]}: {other[0][1]} (xfail.txt covers -O0 symbols only)')
+                elif bad:
                     expected += 1
                     if verbose:
                         print(f'XFAIL {name} -O{bad[0][0]}: {bad[0][1]}')

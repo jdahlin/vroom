@@ -8,7 +8,7 @@ number of failed CHECKs; it is compiled here with the host C compiler ($CC,
 else cc) against -Isrc/include, common/fail.cpp, common/constant-arithmetic.cpp and port/reserve.cpp, under ASan and UBSan when
 that compiler has them (unless the test says "common-test: no-sanitize"),
 with warnings as errors, and run.  Needs only the
-checkout (no build of vcc), so it is part of ci/premerge.sh.
+checkout (no build of vcc), so it is part of src/ci-tests.cmake.
 """
 import platform
 import shutil

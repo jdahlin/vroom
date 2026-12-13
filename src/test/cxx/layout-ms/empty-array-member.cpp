@@ -1,0 +1,13 @@
+/* An array of empty classes is an empty subobject: clang moves D's base
+   apart (x at 3, size 4), which is not modelled, so the layout is refused. */
+struct E {};
+struct B { char b; };
+struct A : B { E e[1]; };
+struct D : A, E { char x; };
+// LAYOUT: record E 1 1
+// LAYOUT: record B 1 1
+// LAYOUT: field B b 0
+// LAYOUT: record A 2 1
+// LAYOUT: field A base:B 0
+// LAYOUT: field A e 1
+// UNSUPPORTED: D

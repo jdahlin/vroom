@@ -270,6 +270,9 @@ struct FunctionRequest {
     /* the symbol the code generator compiles it as */
     uint32_t symbol = 0;
     vir::Target target = vir::Target::A64Linux;
+    /* Windows x64 (the Microsoft convention; target is X8664linux for the
+       instruction set): signatures say so, aggregates by address */
+    bool windows = false;
     /* a population count instruction may be used (x86-64: POPCNT) */
     bool popcount = true;
     /* the widest vector register's bytes */

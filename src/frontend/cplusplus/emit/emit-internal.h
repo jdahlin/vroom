@@ -570,6 +570,32 @@ class CEmitter : public CSymbolTable, public codegen::UnitServices
     bool variable_definition(EntityIndex e);
     bool raw_object(uint32_t s, QualifiedType object, SemanticIndex definition,
                     EntityIndex variable);
+    /* [ext:microsoft_throw] the type_info vftable the descriptors
+       point to, and what each thrown type's ThrowInfo is (by descriptor name) */
+    uint32_t ms_type_info_vftable = 0;
+    OwnedArray<TypeIndex> ms_thrown_types;
+    OwnedArray<uint32_t> ms_throw_infos;
+    uint32_t ms_data_object(const OwnedBuffer &name, OwnedArray<uint8_t> &bytes,
+                            const OwnedArray<cc::RawRelocation> &rel);
+    OwnedArray<uint64_t> ms_object_hashes;
+    OwnedArray<uint32_t> ms_object_symbols;
+    OwnedArray<TypeIndex> ms_descriptor_types;
+    OwnedArray<uint32_t> ms_descriptors;
+    uint32_t ms_type_descriptor(QualifiedType object, TokenIndex at,
+                                OwnedBuffer *name);
+    /* what a handler's type table names: the descriptor on the Microsoft ABI, else the type_info object */
+    uint32_t exception_type_object(TypeIndex t, TokenIndex at);
+    /* the descriptor of a decorated name ("PEAX" is void *), made once */
+    uint32_t ms_descriptor_of(const OwnedBuffer &encoding,
+                              const OwnedBuffer &descriptor_name);
+    uint32_t ms_catchable_of(uint32_t descriptor,
+                             const OwnedBuffer &descriptor_name,
+                             uint64_t offset, uint64_t size, bool simple,
+                             uint32_t copy);
+    uint32_t ms_catchable_type(QualifiedType type, TokenIndex at,
+                               uint64_t offset, uint64_t size, bool simple,
+                               uint32_t copy);
+    uint32_t ms_throw_info(QualifiedType object, TokenIndex at, uint64_t size);
     bool raw_data_set(uint32_t s, const RawObject &raw);
     bool null_object_data(QualifiedType t, uint32_t s, TokenIndex at);
     bool needs_run_time(SemanticIndex n) const;

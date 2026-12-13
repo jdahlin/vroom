@@ -2,8 +2,8 @@
 # macOS runners aren't containerized, unlike arm64.yml/x86.yml).  The normal,
 # ASan and TSan builds, vcc's own suite under each, and a self-host smoke
 # test (vcc compiling and linking itself, thread_local included).
-# ci/premerge.sh macos holds the commands; ci/setup-macos.sh installs
-# Homebrew llvm.  Locally: ci/premerge.sh macos.
+# src/ci-tests.cmake holds the commands; ci/setup-macos.sh installs
+# Homebrew llvm.  Locally: cd src && cmake --workflow --preset macos.
 name: macos
 on:
   workflow_call:
@@ -27,7 +27,7 @@ jobs:
           path: ~/Library/Caches/ccache
           key: ci-macos-${{ runner.arch }}-${{ steps.setup.outputs.toolfp }}-${{ github.sha }}
           restore-keys: ci-macos-${{ runner.arch }}-${{ steps.setup.outputs.toolfp }}-
-      - run: ci/premerge.sh macos
+      - run: cd src && cmake --workflow --preset macos
       - uses: actions/upload-artifact@v4
         if: failure()
         with:

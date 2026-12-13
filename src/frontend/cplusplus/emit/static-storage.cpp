@@ -88,7 +88,7 @@ void CEmitter::runtime_symbol(
     }
     cc::ast_builder_symbol_flags_add(c, slot, cc::AstSymbolFlagUsed);
     if (!strcmp(name, "__cxa_throw") || !strcmp(name, "__cxa_rethrow") ||
-        !strncmp(name, "__cxa_bad_", 10))
+        !strcmp(name, "_CxxThrowException") || !strncmp(name, "__cxa_bad_", 10))
         body_may_throw = true;
 }
 

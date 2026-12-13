@@ -11,7 +11,8 @@ namespace ld
 
 struct OrphanEntry {
     uint64_t key;
-    uint32_t ordinal; /* equal keys keep the input order */
+    uint32_t priority; /* .init_array.N, .fini_array.N: N, as lld; else 0 */
+    uint32_t ordinal;  /* equal keys keep the input order */
     uint32_t section;
 };
 
@@ -25,9 +26,29 @@ static int orphan_entry_compare(const void *a, const void *b)
             return -1;
         return 1;
     }
+    if (x->priority != y->priority) {
+        if (x->priority < y->priority)
+            return -1;
+        return 1;
+    }
     if (x->ordinal < y->ordinal)
         return -1;
     return 1;
+}
+
+/* lld sorts .init_array.N and .fini_array.N by N, the unsuffixed ones last */
+static uint32_t array_priority(const char *name)
+{
+    constexpr size_t prefix = 11;
+    if (strncmp(name, ".init_array", prefix) &&
+        strncmp(name, ".fini_array", prefix))
+        return 0;
+    if (!name[prefix])
+        return 65535;
+    if (name[prefix] != '.' ||
+        !isdigit(static_cast<unsigned char>(name[prefix + 1])))
+        return 65535;
+    return static_cast<uint32_t>(strtoul(name + prefix + 1, nullptr, 10));
 }
 
 static void orphans_sort(ld::Context *ctx)
@@ -41,6 +62,8 @@ static void orphans_sort(ld::Context *ctx)
 
         v[i].key =
             ld::orphan_section_key(ctx, &ctx->inputs.sections.v[section]);
+        v[i].priority =
+            ld::array_priority(ctx->inputs.sections.v[section].name);
         v[i].ordinal = i;
         v[i].section = section;
     }

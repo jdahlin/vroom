@@ -103,7 +103,7 @@ section 6.10 of that file notes PG's header-cache misses fell; I did not bisect 
   - about 17 hook sites in 8 files, none shared with a second feature.
 - **Harnesses that exist for it**: `bench/vcc-bitint-replay.py` (37 lines),
   `vcc-c2y-cache.py` (43), `vcc-tail-controls.py` (108), `vcc-x86-leaf-frame.py` (239),
-  `vcc-x86target.py` (167): 594 lines, five premerge steps (`ci/premerge.sh:88, 94, 99,
+  `vcc-x86target.py` (167): 594 lines, five premerge steps (`src/ci-tests.cmake:88, 94, 99,
   103, 146`), each setting `VCC_DR=1 VCC_DR_GAIN=0` (and `VCC_DRCHECK=1`) to run the
   replay path as one of two modes.  Four of them (x86 and tail-control ones) compare
   replay against no replay for their own feature; `vcc-bitint-replay.py` is

@@ -19,7 +19,7 @@ listed for hand work.
 
 Before any edit the tree must be clean; HEAD is built into
 build/refactor/base.  After the edits `check` runs:
-  1. vccbuild.py vcc (the unity build) and cplusplus-check;
+  1. cmake --build --preset vcc (the unity build) and cplusplus-check;
   2. the symbols each binary defines are the base's: a rewrite that renames
      nothing must not change one.  For a rename the map old -> new (written
      by `tidy` from its own edits, or --rename-map: "old new" per line) is
@@ -27,7 +27,7 @@ build/refactor/base.  After the edits `check` runs:
      the rename changed by accident, such as one a ## macro builds;
   3. bench/vcc-same.py --base build/refactor/base: every output byte-identical;
   4. bench/vcc-ctests.py --suite vcc, bench/common-test.py and the fuzz
-     targets' replay (vccbuild.py fuzz-regress).
+     targets' replay (the fuzz-regress target).
 --commit commits the result with this command line in the message, so after
 a rebase the commit is made again by rerunning it, not merged.
 """
@@ -39,8 +39,8 @@ WORK = f'{R}/build/refactor'
 BASE = f'{WORK}/base'
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from hostenv import BUILD  # noqa: E402
-import vccbuild  # noqa: E402
-DB = f'{BUILD}/compile_commands.json'  # vccbuild.py --no-unity compile-commands
+from hostenv import cmake_build  # noqa: E402
+DB = f'{BUILD}/compile_commands.json'  # the no-unity build's compile-commands target
 # --unity: the unity build's TUs (a VPRIV function is static there, with
 # every caller in the TU), from src/tools/compile-commands.py
 UNITY_DB_DIR = f'{WORK}/unity-db'
@@ -86,7 +86,7 @@ def changed_files():
 
 
 def make(out, jobs, target='vcc', **kw):
-    if vccbuild.build([target], out, jobs, stdout=subprocess.DEVNULL, **kw):
+    if cmake_build([target], out, jobs, stdout=subprocess.DEVNULL, **kw):
         sys.exit(f'refactor: building {target} into {out} failed')
 
 
@@ -161,7 +161,7 @@ def check(args, mapping):
     if run(['python3', f'{R}/bench/common-test.py'], stdout=subprocess.DEVNULL).returncode:
         failed.append('common-test.py')
     # (the fuzz targets compile vcc's sources themselves)
-    if vccbuild.build(['fuzz-regress'], newdir, args.jobs, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL):
+    if cmake_build(['fuzz-regress'], newdir, args.jobs, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL):
         failed.append('fuzz-regress')
     if failed:
         sys.exit('refactor: check failed: ' + ', '.join(failed))
@@ -507,7 +507,7 @@ def main():
         tidy(args)
     else:
         if not os.path.exists(f'{BASE}/vpp'):
-            sys.exit(f'refactor: no base build in {BASE}: run tidy, or bench/vccbuild.py --out {BASE} vcc at the base')
+            sys.exit(f'refactor: no base build in {BASE}: run tidy, or cmake --build --preset vcc at the base')
         check(args, read_map(args.rename_map) if args.rename_map else {})
 
 

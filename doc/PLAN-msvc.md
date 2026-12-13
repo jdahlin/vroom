@@ -107,7 +107,107 @@ tests of `src/test/common` and `src/test/port` there (`bench/msvc-unit-tests.ps1
   against clang++ on Linux; most of the 71 failures are the oracle's data model (LP64), so the oracle is now clang for
   x86_64-w64-mingw32 under Wine.  Found and fixed: new/delete mangling (`??2`, `??_U`, `??3`, `??_V`), non-trivial class
   by address on Win64, `__cxa_atexit` and the type_info vtables in libvccrt (Itanium object model on this target for now).
+- Native result (compiled by `vpp-self.exe` in the VM, expected exit codes from clang for x86_64-w64-mingw32 under Wine,
+  `--on-windows`): 2165 of 2272 pass, 0 unexpected failures; `bench/msvc-run-known.txt` lists the 13 oracle differences and the 3 known
+  gaps (a listed test that passes is an error).  Before the list: 2160 pass, 17 fail, 3 do not link.  Fixed on the way: constructor/destructor priorities
+  (`.CRT$XCT`/`XTV`), a class prvalue built in place on the MS ABI, static destructors (`__cxa_atexit` through the CRT's
+  exit table), a data member pointer is a 4-byte int in the lowering as in the layout.  The rest: tests that assume LP64
+  or the Itanium layout (the oracle's), and what only the direct lowering to VIR does and Windows x64 still declines
+  (`lower/definitions.cpp` `direct_declined`): arithmetic on `_Complex` (now an error, it added the pair's addresses),
+  a temporary asm operand's destructor (`vir-direct-asm-temporary-operand`), and tail calls with by-address vector
+  arguments (`sibling-calls` overflows the stack).  The direct lowering is now tried first for Windows x64 (vcc built by itself with it passes the native `cxx/run` suite compiled on Windows: 2169 of 2274, the rest the known list; the one crash it exposed was the direct builder's Linux TLS model, now `_tls_index`).  The harness now reports a source that did not compile on Windows (`COMPILE`): those are front end refusals for this target, each listed as a gap in `bench/msvc-run-known.txt`.  A class with virtual bases now keeps the Itanium layout on this target (cl.exe's vbptr/vtordisp layout is not written, so it does not interoperate with MSVC-built code), which turned 26 of them into passes (the figures of that run: 2215 pass, 0 unexpected, 11 oracle differences, 51 gaps, of 2277 (2026-12-14, EW1 to EW3: 2261 pass, 0 unexpected, 16 oracle differences, 5 gaps (of 2282) (of 2281; layouts of repeated empty types done, 2026-12-13); `thread_local` with dynamic initialization then passed natively too through the lazy wrappers (`__tls_init`, a guard per thread, as on Linux): code of cl.exe that reads such a variable of vcc's directly, without the wrapper, would see it uninitialized until a TLS callback (`.CRT$XLD`, `_tls_used`) runs `__tls_init` on thread start; that callback is not written)).  What is left: 16 exceptions (`try`/`throw`), the rest single refusals (friend classes, thread_local dynamic initialization, computed goto, `__float128`, ...) (it declines
+  variadic definitions, `va_arg`, `setjmp`, data member pointers, 128-bit and wide floats, exceptions).
+  `__cpu_model` is in libvccrt (`src/runtime/cpu-model.c`).
 - Not done: RTTI and exceptions for the MSVC ABI (vcc builds with `-fno-rtti -fno-exceptions`),
   SEH, the MS mangler for templates and special members, MSVC's own STL (`__vectorcall` types),
   `vcc` linking MSVC executables itself (vlink's PE linker is MinGW's), the harnesses that need
   Python, clang or POSIX tools on Windows.
+
+## Exceptions on the MSVC ABI (steps EW0-EW6; decided 2026-12-14: cl.exe-compatible tables)
+
+Decision: vcc emits what cl.exe emits, so that a throw crosses object files
+of both compilers and the MSVC STL's `std::exception` hierarchy works:
+`.xdata` with `UNW_FLAG_EHANDLER` and `__CxxFrameHandler3` (the version-3
+`FuncInfo`, magic `0x19930522`, uncompressed; vcruntime140 exports it, and
+`__CxxFrameHandler4`'s compressed format is not needed), `_CxxThrowException`
+with a `ThrowInfo`, and MS RTTI type descriptors (`??_R0`) for what is thrown
+or caught.  The 16 gaps behind it are the `try`/`throw` tests of
+`bench/msvc-run-known.txt` ("exceptions on the MSVC ABI").  The VIR side
+(`invoke`, landing pads: `PLAN-vir-eh.md`) exists; this plan reuses it:
+
+- EW0 (this text): the shape.  Cleanups and catch bodies become *funclets*,
+  separate functions the unwinder calls with `rdx` = the parent's establisher
+  frame (vcc's x64 frame is `rbp`-based and `.seh_setframe %rbp, 0`, so a
+  funclet sets `rbp = rdx` and reads the parent's slots at the same
+  offsets).  Anything a funclet uses from the parent must be in a frame slot,
+  not a register: a VIR pass (`eh-prepare`, as LLVM's WinEHPrepare) demotes
+  values live into a funclet to slots.  States come from `IPtoStateMap`
+  (code ranges, no state variable), `UnwindMap` (state -> parent state +
+  cleanup funclet), `TryBlockMap` and `HandlerType` (adjectives, type
+  descriptor, catch-object frame offset, catch funclet which returns the
+  address to continue at).
+- EW1: `throw e` : `ThrowInfo`, `CatchableTypeArray`, `CatchableType`s (copy
+  constructor, destructor), `??_R0` descriptors in COMDAT sections, the call
+  of `_CxxThrowException`.  Test: a throw by vcc caught by cl.exe-built code
+  (`bench/vcc-msvc-throw.py`).  Status: done for integers, floating-point
+  types, enumerations and classes with or without a destructor and
+  non-virtual bases (a `CatchableType` per base), also with virtual
+  functions or a copy constructor of their own (`ThrowInfo`'s first catchable
+  names it; the handler copies the complete object by it) and object pointers
+  (`int *`, `const char *`, a pointer to a class without bases; a second
+  catchable makes `catch (void *)` take them, and a handler for a pointer type
+  is given the pointer) (`lower/ms-exceptions.cpp`, behind `-fexceptions` on
+  the MSVC target; the data uses a 4-byte image-relative relocation,
+  `RawRelocation::image_relative`).  Classes with virtual bases get a catchable
+  per virtual base at its constant offset in the thrown (most derived)
+  object; the layout of such a class is the Itanium one (not cl.exe's), so it
+  does not interoperate.  Pointers to functions and to classes with bases are
+  refused with a reason.  A
+  virtual call across vcc and cl.exe does not work (vcc's vftable is
+  Itanium-ordered), so the interop test calls none.
+- EW2: cleanups (`UnwindMap`, `IPtoStateMap`, the funclet, `.xdata` handler
+  data in `platform/win/unwind.cpp`) : destructors run while an exception
+  of cl.exe's passes through vcc frames.
+  Design finding (2026-12-14): the assembler already writes `.seh_handler` and
+  `.seh_handlerdata` (`as/coff-directives.cpp`, `platform/win/unwind.cpp`
+  `coff_seh_handler`), and VIR already has `invoke` and landing pads for
+  Itanium.  So EW2 can reuse those landing pads, as MinGW's GCC does
+  (`__gxx_personality_seh0`): the `.xdata` names a vcc handler in libvccrt with
+  the call-site table (LSDA) as its handler data; for an exception of cl.exe's
+  (code 0xE06D7363) in the unwind pass the handler finds the call site, and
+  runs the landing pad with `RtlUnwindEx`; the pad's resume continues the
+  unwind to the frame the catch chose (kept per thread).  That needs no
+  funclets, no `eh-prepare` pass and no FuncInfo tables for cleanups; the
+  `__CxxFrameHandler3` tables stay for EW3 (catch in vcc frames), where cl.exe's
+  throw must find vcc's handlers by type.
+  Status: done for cleanups (landing pads of the direct VIR lowering;
+  `__vccxx_handler` and `_Unwind_Resume` in `src/runtime/seh-handler.c` and
+  `seh-pad.S`: in the unwind pass the handler runs a cleanup pad through
+  `__vccxx_run_pad`, a function of its own on the stack below the unwinder's,
+  which returns to the handler, and the handler answers CONTINUE_SEARCH).  `bench/vcc-msvc-throw.py`: a vcc
+  frame with two destructors between cl.exe's throw and its catch, at -O0..-O3.
+  A `noexcept` function terminates (the pad's abort runs), checked natively
+  (`f() noexcept { g(); }` called under a `catch (...)`).
+- EW3 design (2026-12-14), on EW2's handler: the catch pads of the direct
+  lowering keep their Itanium shape (`__cxa_begin_catch`, the type-index
+  chain).  In the search pass `__vccxx_handler` matches the thrown type
+  (`ExceptionInformation[2]` is the `ThrowInfo`; its `CatchableType`s hold the
+  descriptor, the base's offsets) against the call site's catch types, whose
+  LSDA entries name MS descriptors (`??_R0...`, image-relative) instead of
+  `_ZTI`; on a match it copies the object (the `CatchableType`'s size and copy
+  constructor) to the heap and `RtlUnwindEx`es to the pad with that copy in
+  `rax`; `__cxa_begin_catch` returns it, `__cxa_end_catch` frees it, a rethrow
+  is `_CxxThrowException(0, 0)` re-raising the saved record.  The throw side
+  needs `ThrowInfo` for classes with bases, destructors and copy constructors
+  (the 16 tests throw `Derived`, classes with destructors, ...).  Tests:
+  `except.throw-unwind`, `vir-direct-handlers` first.
+- EW3: `try`/`catch`, `catch (...)`, rethrow `throw;` in vcc frames, by the
+  handler above (no `TryBlockMap`).  Status: done (`except.*` tests natively,
+  `bench/vcc-msvc-throw.py`).  `std::current_exception` helpers are open.
+- EW4: `noexcept` (terminate funclet), exception specifications, a destructor
+  that throws, `function-try-block`.
+- EW5: the 16 tests natively; `bench/cxx-run.py`'s EH tests as the Linux side.
+- EW6: cross-checks against cl.exe: the same tests built by cl.exe and by vcc
+  run in the VM with the outputs compared; the MS STL's `<exception>`.
+
+Not planned: SEH (`__try`/`__except`), `/EHa`, `__CxxFrameHandler4`.

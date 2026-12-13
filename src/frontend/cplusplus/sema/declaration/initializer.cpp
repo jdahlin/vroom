@@ -858,9 +858,10 @@ SemanticAnalysis::initialize_with(SyntaxRef at, ExpressionMeaning &m,
     case Type::Kind::Vector:
         r = vector_initialization(at, m, type, result);
         break;
+    case Type::Kind::Matrix:
     case Type::Kind::Complex:
         /* [ext:gnu_complex] a complex value initialized from the same
-           complex type */
+           complex type, [ext:clang_matrix_type] a matrix likewise */
         r = same_type_copy(at, m, type, m.evaluation, result);
         break;
     default:
@@ -1652,9 +1653,12 @@ AnalysisResult SemanticAnalysis::scalar_initialization(SyntaxRef at,
         tokens.files.behavior.has(LanguageFeature::ListInitialization)) {
         bool narrows = false;
         VTRY_SET(r, narrowing(at, m, type, narrows, bit_field_width));
-        /* Microsoft's extensions: [ext.microsoft] clang accepts a narrowing
-           conversion by the -fms-compatibility-version it emulates */
-        if (narrows && tokens.files.behavior.microsoft_extensions)
+        /* [ext:microsoft_narrowing] clang accepts a narrowing conversion when it
+           emulates a -fms-compatibility-version before 19.00 (-fms-extensions
+           on another target); the MSVC target's is 19.52, where it is the
+           error of the standard */
+        if (narrows && tokens.files.behavior.microsoft_extensions &&
+            !tokens.files.behavior.microsoft_abi)
             return not_supported_because(
                 at, "dcl.init.list",
                 "a narrowing conversion under Microsoft extensions");

@@ -394,6 +394,49 @@ static bool microsoft_parameters(const SemanticAnalysis &analysis,
     return true;
 }
 
+/* [msvc.rtti] the decorated name of a type that is thrown or caught, as a
+   type descriptor's name field (after its "."): a fundamental type's code
+   ("H"), or "?A" and a class's or enumeration's ("?AUS@@", "?AW4E@@") */
+bool microsoft_type_encoding(const SemanticAnalysis &analysis,
+                             TokenStream &tokens, QualifiedType t,
+                             common::Buffer *out)
+{
+    const Type &type = analysis.type_table[t.unqualified()];
+    if (type.kind == Type::Kind::Fundamental) {
+        const char *code = microsoft_fundamental(type.fundamental);
+        if (!*code || type.fundamental == FundamentalType::Void)
+            return false;
+        common::buffer_string_append(out, code);
+        return true;
+    }
+    if (type.kind == Type::Kind::Pointer) {
+        /* a pointer to an object: P E <cv of the pointee> then the pointee's code (void is X, a
+           class U<name>@@, no "?A" inside); pointers to functions and members are not written */
+        const Type &pointee = analysis.type_table[type.operand.unqualified()];
+        if (pointee.kind == Type::Kind::Function ||
+            pointee.kind == Type::Kind::PointerToMember ||
+            pointee.kind == Type::Kind::Array || type.operand.cv().raw() > 3)
+            return false;
+        char cv = static_cast<char>('A' + type.operand.cv().raw());
+        common::buffer_string_append(out, "PE");
+        common::buffer_append(out, &cv, 1);
+        if (pointee.kind == Type::Kind::Fundamental &&
+            pointee.fundamental == FundamentalType::Void) {
+            common::buffer_string_append(out, "X");
+            return true;
+        }
+        if (pointee.kind == Type::Kind::Pointer)
+            return microsoft_type_encoding(analysis, tokens, type.operand, out);
+        if (pointee.kind == Type::Kind::Fundamental)
+            return microsoft_type_encoding(analysis, tokens, type.operand, out);
+        MicrosoftNames names{.pp = tokens.pp, .out = out};
+        return microsoft_named_type(analysis, tokens, pointee, names);
+    }
+    MicrosoftNames names{.pp = tokens.pp, .out = out};
+    common::buffer_string_append(out, "?A");
+    return microsoft_named_type(analysis, tokens, type, names);
+}
+
 /* [msvc.function] [msvc.object] [msvc.special]: functions and objects: unsupported type and name
    productions are refused rather than guessed. */
 bool microsoft_symbol_name(const SemanticAnalysis &analysis,
@@ -463,6 +506,11 @@ bool microsoft_symbol_name(const SemanticAnalysis &analysis,
         if (!*code)
             return false;
         common::buffer_string_append(out, code);
+    } else if (length > 10 && !memcmp(name, "operator\"\"", 10)) {
+        /* [msvc.special] a literal operator: ?__K and its suffix (operator"" _x is ??__K_x@@...) */
+        common::buffer_string_append(out, "?__K");
+        common::buffer_append(out, name + 10, length - 10);
+        common::buffer_string_append(out, "@");
     } else
         names.write(x.name);
     for (EntityIndex scope = x.enclosing; scope;

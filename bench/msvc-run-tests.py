@@ -87,19 +87,52 @@ def main():
     subprocess.run(['scp', '-q', *SCP, f'{tmp}/t.tgz', 'Administrator@127.0.0.1:/runtests.tgz'], check=True, cwd=vm)
     p = subprocess.run([f'{vm}/vm.sh', 'ssh', '& Z:\\bench\\msvc-run-tests.ps1' + (' -Compile' if o.on_windows else '')], cwd=vm, capture_output=True, text=True, timeout=3000)
     print(f'VM total {time.time() - started:.1f} s since start; ' + ', '.join(l for l in p.stdout.splitlines() if l.startswith('TIME')))
-    lines = [l for l in p.stdout.splitlines() if l.startswith(('PASS', 'FAIL', 'LINK'))]
+    for l in p.stderr.splitlines():
+        if l.startswith(('compile ', 'link ', 'retry ')):
+            print(l)
+    lines = [l for l in p.stdout.splitlines() if l.startswith(('PASS', 'FAIL', 'LINK', 'COMPILE'))]
     for l in lines:
         name = l.split()[1]
         if name in sources:
             open(result_key(name), 'w').write(l + '\n')
     for n in cached:
         lines.append(open(result_key(n)).read().strip())
-    counts = {k: sum(l.startswith(k) for l in lines) for k in ('PASS', 'FAIL', 'LINK')}
+    known = {}
+    for l in open(f'{R}/bench/msvc-run-known.txt'):
+        if l.strip() and not l.startswith('#'):
+            name, kind, result, why = l.rstrip('\n').split('\t')
+            known[name] = (kind, result)
+    ran = {l.split()[1] for l in lines}
+    unexpected = 0
+    known_count = {'oracle': 0, 'gap': 0}
     for l in lines:
-        if not l.startswith('PASS'):
+        words = l.split()
+        name = words[1]
+        # a known entry with no result is a source the compiler refuses
+        # (COMPILE); one with a result is a run that fails (FAIL): a LINK
+        # failure matches neither
+        stage = 'FAIL'
+        if not known.get(name, ('', 'x'))[1]:
+            stage = 'COMPILE'
+        if name in known and words[0] == stage and ' '.join(words[2:]) == known[name][1]:
+            known_count[known[name][0]] += 1
+            continue
+        if name in known and l.startswith('PASS'):
+            print(f'XPASS {name} passes but is listed in bench/msvc-run-known.txt')
+            unexpected += 1
+        elif name in known:
+            print(f'{l}  (listed with: {known[name][1]})')
+            unexpected += 1
+        elif not l.startswith('PASS'):
             print(l)
-    print(f'msvc-run-tests: {counts["PASS"]} pass, {counts["FAIL"]} fail, {counts["LINK"]} do not link (of {len(built) + len(cached)}; {len(cached)} from the cache)')
-    return 1 if counts['FAIL'] else 0
+            unexpected += 1
+    # a listed test that was not run (refused to compile for the target) is a known gap when it says so
+    for name, (kind, _) in known.items():
+        if name in all_sources and name not in ran and not o.pattern and o.n >= 5000:
+            known_count[kind] += 1
+    counts = {k: sum(l.startswith(k) for l in lines) for k in ('PASS', 'FAIL', 'LINK')}
+    print(f'msvc-run-tests: {counts["PASS"]} pass, {unexpected} unexpected, {known_count["oracle"]} oracle differences, {known_count["gap"]} known gaps (of {len(built) + len(cached)}; {len(cached)} from the cache)')
+    return 1 if unexpected else 0
 
 
 sys.exit(main())

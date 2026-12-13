@@ -280,7 +280,7 @@ no second return.
   rejects 10 741 functions of the suites and 31 vcc tests miscompile, as
   -O2 does not verify" (`codegen/vir/pass-table.cpp:168`).  CI runs them
   at `-O0` and `-O3`, not at the default `-O2` or at `-O1`
-  (`ci/premerge.sh:95-98`).
+  (`src/ci-tests.cmake:95-98`).
 - **The verifiable IR carries no optimization.**  All passes run on the
   pre-IR, which cannot be written to a file, read back, tested or fuzzed
   one pass at a time.

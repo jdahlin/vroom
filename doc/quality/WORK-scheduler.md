@@ -236,7 +236,7 @@ covered here or in 3 with a reason).
 - `src/port/task.c`, `src/include/port/task.h` as in 1.2-1.3 (spawn and
   blocking regions included, used from stage 3 on); unit test
   `src/test/port/task-test.c` (`make -C src task-test`, run by
-  `ci/premerge.sh`): every index once, nested loops, loops from many
+  `src/ci-tests.cmake`): every index once, nested loops, loops from many
   outside threads at once, width 1, budget 1, budget changes at run time,
   spawn ordering, blocking hand-off, the cpu probe's invariants.
 - `vpp --batch`: its private threads go; the TUs are one
@@ -266,7 +266,7 @@ lives with the pool's threads instead of leaking per round (Q-SCHED-05).
 
 Proof: the `vcc-threads-same` cases of `bench/vcc-ctests.py` (`-S` with
 `VCC_THREADS=1` and `8` byte-identical), `bench/vcc-ctests.py --no-cache`
-with `VCC_THREADS=8` against `=1`, the TSan suite (`ci/premerge.sh tsan`'s
+with `VCC_THREADS=8` against `=1`, the TSan suite (`cmake --workflow --preset tsan`'s
 threaded emitter tests), measurements B (`sched-measure.py batch --emit
 4`: resident size per `--warm` pass must stay flat) and C
 (`sched-measure.py emit`: one large TU at 1/2/4/8).

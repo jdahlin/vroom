@@ -1369,6 +1369,8 @@ AnalysisResult SemanticAnalysis::special_member_declarator(
         PendingNoexcept p;
         p.function = e;
         p.specifier = deferred_noexcept;
+        p.first_parameter = deferred_first_parameter;
+        p.parameter_count = deferred_parameter_count;
         pending_noexcepts.append(p);
         deferred_noexcept = {};
     }
@@ -1675,6 +1677,16 @@ AnalysisResult SemanticAnalysis::defaulted_copy_assignment(EntityIndex c,
        APSIntPtr); the class keeps the implicit one's unqualified type, so
        an assignment to an rvalue is not diagnosed, and one beside another
        user-declared assignment is refused (class_definition) */
+    /* [dcl.fct.def.default]/2: the type of an explicitly defaulted
+       function shall match the implicit declaration's: a cv-qualified
+       copy assignment differs */
+    if (m.has_id && m.operator_function &&
+        m.implemented == PreprocessingOpOrPunc::Equal && !m.qualifier &&
+        function_cv)
+        return ill_formed(n,
+                          "an explicitly defaulted copy assignment operator "
+                          "shall not be cv-qualified",
+                          "dcl.fct.def.default");
     if (!m.has_id || m.qualifier || function_cv ||
         function_ref == RefQualifier::Rvalue || m.aligned ||
         !m.operator_function || m.implemented != PreprocessingOpOrPunc::Equal)
@@ -4351,8 +4363,13 @@ AnalysisResult SemanticAnalysis::implicit_special_members(EntityIndex c,
  * nested-name-specifier shall name a direct base class of the class being
  * defined", and /1 "it declares that the class inherits the set of
  * constructor declarations introduced by the using-declarator".  Kept until
- * the class is complete (inherit_constructors).  A virtual base, a base
- * that is no direct one, and a class with virtual bases have no rules.
+ * the class is complete (inherit_constructors).  A base that is no direct
+ * one has no rules.  [class.inhctor.init]/1: the inheriting constructor
+ * initializes c's virtual bases itself, as a defaulted default constructor
+ * does, and invokes the inherited one as for a mem-initializer of the base,
+ * which for a base with virtual bases of its own is its base-object
+ * constructor; a virtual base named by the using-declaration is initialized
+ * by the inherited constructor itself.
  */
 AnalysisResult SemanticAnalysis::inheriting_using(UsingDeclarator n,
                                                   TokenIndex at,
@@ -4365,13 +4382,11 @@ AnalysisResult SemanticAnalysis::inheriting_using(UsingDeclarator n,
             entity_table[base].type.unqualified())
             b = k;
     }
-    if (!b || entity_table[b].virtual_base ||
-        entity_table[c].details().virtual_base_count ||
-        entity_table[base].details().virtual_base_count)
-        return not_supported_because(
-            n, "class.inhctor.init",
-            "inherited constructors with a virtual base or a base not found "
-            "among the direct bases");
+    if (!b)
+        return ill_formed(n,
+                          "a using-declarator naming a constructor shall "
+                          "name a direct base class",
+                          "namespace.udecl");
     for (const InheritingDeclaration &d : inheriting)
         if (d.c == c && d.base == b)
             /* [namespace.udecl]/9: again */
@@ -4967,10 +4982,13 @@ AnalysisResult SemanticAnalysis::define_defaulted_special_member(
             cxx03_ill_formed_copies.append({.entity = c, .specifier = n});
             return AnalysisResult::WellFormed;
         }
+        /* [class.copy.ctor]/10: defined as deleted; the definition is
+           requested by a use ([dcl.fct.def.delete]/2: ill-formed) */
         if (source)
-            return not_supported_because(
-                n, "class.default.ctor",
-                "a copy or move that would be deleted");
+            return ill_formed(n,
+                              "a defaulted copy or move that would be "
+                              "deleted is used",
+                              "dcl.fct.def.delete");
         /* [class.mem]/6: an ill-formed default member initializer is
            an error of the class (reported there), whether the constructor
            is deleted or not */

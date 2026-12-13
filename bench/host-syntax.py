@@ -8,7 +8,7 @@ of each file (doc/PLAN-msvc-host.md):
     uv run bench/host-syntax.py [--compiler msvc|gcc] [-j N] [--dir src/common] [--top 25] [-v] [PAT...]
 
 msvc (default on Windows) is `cl /Zs`, run in the Windows VM; gcc (default
-elsewhere) is `g++ -fsyntax-only`, which needs `bench/vccbuild.py vcc` once
+elsewhere) is `g++ -fsyntax-only`, which needs `cmake --build --preset vcc` once
 for the generated headers.  A compiler stops at a fatal error (a missing
 header), so a file's first error is what is reported; fixing the biggest
 group moves the most files.  The result of each run is written to

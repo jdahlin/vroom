@@ -301,6 +301,8 @@ struct RawRelocation {
     int64_t addend;
     /* 8 or 4 */
     uint8_t size;
+    /* Windows x64: a 4-byte image-relative address (IMAGE_REL_AMD64_ADDR32NB, `.rva`) */
+    bool image_relative;
 };
 struct RawData {
     const uint8_t *bytes;
@@ -666,6 +668,7 @@ struct
     int eh; /* exceptions (C++ unless -fno-exceptions, C with -fexceptions; x86-64 ELF, cfi): cleanup
 				   variables run when an exception unwinds their scope (landing pads, .gcc_except_table);
 				   ast_builder_exceptions_ready makes the run-time symbols they need */
+    int ms_eh; /* x86_64-pc-windows-msvc, C++ exceptions on: throw-expressions are lowered (doc/PLAN-msvc.md EW1); try-blocks and unwinding are not yet */
     int rtti; /* C++: -frtti (clang's default): the type_info objects of [abi:rtti] and the virtual tables' pointers to them */
     int no_exceptions; /* C++: -fno-exceptions */
     int no_seh; /* Windows: -fno-asynchronous-unwind-tables without -funwind-tables: no .seh_* (no .pdata/.xdata) */

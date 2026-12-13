@@ -811,13 +811,24 @@ AnalysisResult SemanticAnalysis::analyse_function_body_of(
                 continue;
             }
         }
-        if (jump_bypasses(g.point, target.value().point))
-            result = worse(result,
-                           ill_formed(g.node,
-                                      "it is possible to transfer into a "
-                                      "block, but not in a way that bypasses "
-                                      "declarations with initialization",
-                                      "stmt.dcl"));
+        /* [ext:microsoft_goto] Microsoft's modes make a jump past a variable's
+           initialization (-fms-compatibility, not -fms-extensions alone) a warning
+           (-Wmicrosoft-goto: "jump from this goto statement to its label is a
+           Microsoft extension"), which clang accepts unless -Werror makes it one */
+        if (!jump_bypasses(g.point, target.value().point))
+            continue;
+        if (tokens.files.behavior.microsoft_compatibility) {
+            result = worse(result, recoverable_extension_used(
+                                       DiagnosticId::SemaMicrosoftGoto,
+                                       first_token(g.node)));
+            continue;
+        }
+        result =
+            worse(result, ill_formed(g.node,
+                                     "it is possible to transfer into a "
+                                     "block, but not in a way that bypasses "
+                                     "declarations with initialization",
+                                     "stmt.dcl"));
     }
     result = worse(result, check_indirect_gotos());
     if (!function_state.label_addresses.empty())

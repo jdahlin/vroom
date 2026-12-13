@@ -4,7 +4,7 @@
 # build tree holds CMake's files and the objects.  Every choice is a cache
 # option set at configure time; nothing is read from the environment.
 #
-#   bench/vccbuild.py [-j N] TARGET...     # what scripts and CI run (tree: OUT's sibling cmake/NAME)
+#   bench/cmake [-j N] TARGET...     # what scripts and CI run (tree: OUT's sibling cmake/NAME)
 #   cmake --preset vcc && cmake --build --preset vcc     # by hand, from src/ (tree: build/cmake/PRESET)
 #
 # Targets: vcc (every tool, the default), vref, vbuild, vccrt,
@@ -51,10 +51,14 @@ set(VCC_PGO "" CACHE STRING "PGO flag: -fprofile-instr-generate, or -fprofile-in
 set(VCC_HOST_CPU "" CACHE STRING "Host CPU flags (default: -mcpu=native or apple-m1 on arm64, -march=x86-64 -mtune=generic on x86-64)")
 set(VCCRT_CC "" CACHE STRING "vccrt: the target compiler (runtime/build.sh's CC; default vcc's own vpp)")
 set(VCCRT_AR "" CACHE STRING "vccrt: the archiver (runtime/build.sh's AR; default vcc's own var)")
-find_program(VCC_CCACHE ccache)
-if(VCC_CCACHE)
-  set(CMAKE_C_COMPILER_LAUNCHER "${VCC_CCACHE}")
-  set(CMAKE_CXX_COMPILER_LAUNCHER "${VCC_CCACHE}")
+# ccache, when installed, for every compile (rebuilds after a switch of branch or a clean
+# are mostly hits); -DVCC_CCACHE=OFF compiles without it
+option(VCC_CCACHE "Compile through ccache when it is installed" ON)
+find_program(VCC_CCACHE_PROGRAM ccache)
+if(VCC_CCACHE AND VCC_CCACHE_PROGRAM)
+  set(CMAKE_C_COMPILER_LAUNCHER "${VCC_CCACHE_PROGRAM}")
+  set(CMAKE_CXX_COMPILER_LAUNCHER "${VCC_CCACHE_PROGRAM}")
+  set(CMAKE_ASM_COMPILER_LAUNCHER "${VCC_CCACHE_PROGRAM}")
 endif()
 
 set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
@@ -436,6 +440,16 @@ endif()
 vcc_tool(vpp HOST_LIBS OBJECTS vpp_main lex lib ${LEX_OBJECT} ${AS_OBJ} ${PP_OBJ}
   LINK_FLAGS ${vpp_ld})
 vcc_tool(vccd HOST_LIBS OBJECTS vccd_files lex lib mod_server ${LEX_OBJECT} ${AS_OBJ} ${PP_OBJ} ${VCCD_LD} ld_files)
+# vtest: compile, link (vlink) and run many tests in one process (x86-64 Linux)
+set(vtest_dep "")
+include(CheckCXXSymbolExists)
+check_cxx_symbol_exists(gnu_get_libc_version gnu/libc-version.h VCC_HOST_GLIBC) # vtest's loader is glibc's (not musl)
+if(host_arch STREQUAL "x86_64" AND CMAKE_SYSTEM_NAME STREQUAL "Linux" AND VCC_HOST_GLIBC)
+vcc_objects(vtest_main SOURCES bin/vtest/vtest.cpp)
+vcc_tool(vtest HOST_LIBS OBJECTS vtest_main lex lib ${LEX_OBJECT} ${AS_OBJ} ${PP_OBJ} ${VCCD_LD} ld_files
+  LINK_FLAGS ${vcc_ldflags} -pthread -ldl -lm)
+  set(vtest_dep vtest)
+endif()
 vcc_objects(vasm_main SOURCES bin/vasm/vasm.cpp)
 vcc_tool(vasm OBJECTS vasm_main lib ${AS_OBJ}
   LINK_FLAGS ${vcc_ldflags})
@@ -489,7 +503,7 @@ vcc_tool(vsh OBJECTS vsh_shim LINK_FLAGS ${vcc_ldflags})
 set_target_properties(vsh PROPERTIES OUTPUT_NAME sh RUNTIME_OUTPUT_DIRECTORY "${OUT}/vsh")
 
 # vcc: every tool, the default target
-add_custom_target(vcc ALL DEPENDS vcc-shim vsh vccd lextest vpp vlink vasm virtest viralloc task-test)
+add_custom_target(vcc ALL DEPENDS vcc-shim vsh vccd ${vtest_dep} lextest vpp vlink vasm virtest viralloc task-test)
 
 # ---- vbuild: a drop-in ninja (doc/PLAN-build.md), hosted C++20 ----
 add_executable(vbuild EXCLUDE_FROM_ALL bin/vbuild/main.cpp bin/vbuild/manifest.cpp
@@ -635,3 +649,5 @@ add_custom_target(fuzz-regress
 add_custom_target(fuzz-diff
   COMMAND test/fuzz/pp-diff.py -j 4 test/fuzz/regress/pp test/fuzz/seeds/pp
   DEPENDS vpp WORKING_DIRECTORY "${SRC}" USES_TERMINAL)
+include(tests.cmake)
+include(ci-tests.cmake)

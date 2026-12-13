@@ -47,7 +47,8 @@ def vcc_at(index, ref, jobs):
     if os.path.exists(tree):
         sh(['git', 'worktree', 'remove', '--force', tree])
     sh(['git', 'worktree', 'add', '--detach', tree, ref])
-    sh([sys.executable, 'bench/vccbuild.py', '-j', str(jobs), 'vcc'], cwd=tree)
+    sh(['cmake', '-S', 'src', '-B', 'build/cmake/vcc', '-G', 'Ninja', '--log-level=WARNING', '-DCMAKE_C_COMPILER=clang', '-DCMAKE_CXX_COMPILER=clang++', '-DCMAKE_ASM_COMPILER=clang'], cwd=tree)
+    sh(['cmake', '--build', 'build/cmake/vcc', '--target', 'vcc', '-j', str(jobs)], cwd=tree)
     return name, os.path.join(tree, 'build', 'linux', 'src')
 
 

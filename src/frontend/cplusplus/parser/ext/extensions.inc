@@ -59,6 +59,9 @@ EXTENSION(GnuFloat128, "gnu_float128", Gnu,
 EXTENSION(ClangFloat16, "clang_float16", Clang,
           "clang Language Extensions, Half-Precision Floating Point: _Float16 and __bf16, "
           "types of 16 bits")
+EXTENSION(ClangCharTypeKeywords, "clang_char_type_keywords", Clang,
+          "clang: __char16_t and __char32_t, the spellings of char16_t and char32_t that libc++ "
+          "uses where the standard's keywords are off (C++03)")
 EXTENSION(GnuComplex, "gnu_complex", Gnu,
           "GCC manual 6.12, Complex Numbers: _Complex, __complex__ and __complex with float, "
           "double and long double")
@@ -172,6 +175,9 @@ EXTENSION(ClangExtVectorType, "clang_ext_vector_type", Clang,
           "clang Language Extensions, Vectors and Extended Vectors: "
           "__attribute__((ext_vector_type(N))) on an alias-declaration, a vector of N "
           "elements (libc++'s __algorithm/simd_utils.h)")
+EXTENSION(ClangMatrixType, "clang_matrix_type", Clang,
+          "clang Language Extensions, Matrices: __attribute__((matrix_type(R, C))) "
+          "a matrix of R rows and C columns of an arithmetic type (-fenable-matrix)")
 EXTENSION(ClangUsingDeclaratorAttributes, "clang_using_declarator_attributes", Clang,
           "clang: attributes after a using-declarator (abseil's [[clang::annotate]], "
           "libc++'s using_if_exists)")
@@ -234,6 +240,15 @@ EXTENSION(MicrosoftOperatorNameMacros, "microsoft_operator_name_macros", Microso
           "MSVC: and, or, ... can be macro names")
 EXTENSION(MicrosoftInvalidPaste, "microsoft_invalid_paste", Microsoft,
           "MSVC: a ## that forms no token keeps both, with a warning")
+EXTENSION(MicrosoftThrow, "microsoft_throw", Microsoft,
+          "MSVC: a thrown object's ThrowInfo (type descriptors, catchable types, copy and destroy "
+          "callbacks) is what cl.exe's runtime reads of a throw")
+EXTENSION(MicrosoftGoto, "microsoft_goto", Microsoft,
+          "MSVC (-fms-compatibility): a goto past a variable's initialization is a warning "
+          "(-Wmicrosoft-goto)")
+EXTENSION(MicrosoftNarrowing, "microsoft_narrowing", Microsoft,
+          "MSVC (-fms-extensions on another target, or -fms-compatibility-version before 19.00): a "
+          "narrowing conversion in a list initialization is accepted")
 EXTENSION(MicrosoftInaccessibleDirectBase, "microsoft_inaccessible_direct_base", Microsoft,
           "MSVC (-fms-compatibility): a conversion to a direct base that is also an inherited "
           "one, ambiguous, reaches the direct base, with a warning")

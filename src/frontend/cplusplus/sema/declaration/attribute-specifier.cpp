@@ -27,7 +27,13 @@ namespace
    attribute ignored") */
 constexpr auto gnu_without_effect = std::to_array<const char *>(
     {"nodebug", "unused", "deprecated", "returns_nonnull", "alloc_size",
-     "alloc_align", "nonnull", "pure", "const", "transparent_union"});
+     "alloc_align", "nonnull", "pure", "const", "transparent_union",
+     /* x86-32 calling conventions: clang ignores them on a target without
+        them, "calling convention is not supported for this target" */
+     "fastcall", "stdcall", "thiscall", "cdecl", "pascal", "regparm",
+     /* [ext:microsoft_declspec] "__declspec attribute 'dllexport' is not
+        supported" on clang's target: ignored */
+     "dllimport", "dllexport"});
 
 /*
  * The attributes that change nothing vcc generates or lays out: they ask
@@ -57,6 +63,10 @@ bool attribute_without_effect(const char *ns, size_t ns_length,
     static const auto clang = std::to_array<const char *const>(
         {"preferred_name", "no_specializations", "lifetimebound",
          "availability", "trivial_abi", "nomerge", "not_tail_called",
+         /* hardening and LTO hints, optnone: no optimization, which
+            changes no result */
+         "lto_visibility_public", "no_speculative_load_hardening",
+         "speculative_load_hardening", "optnone",
          /* -Wunsafe-buffer-usage */
          "unsafe_buffer_usage"});
     if (!ns_length) {

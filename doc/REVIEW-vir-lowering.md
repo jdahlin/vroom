@@ -320,6 +320,6 @@ spec's 65 535 groups.
 The register allocator and its checker.  x86-64: `bench/vcc-x86.py` could not
 run on the review machine, and the walker changes for volatile (F4) are shared
 with it.  `bench/vcc-volatile.py` has only run on macOS and is not in
-`ci/premerge.sh`.  The Apple-ABI harness through VIR has 4 failures that
+`src/ci-tests.cmake`.  The Apple-ABI harness through VIR has 4 failures that
 predate this work and were not looked into.  The latent items listed above
 were traced, not triggered.

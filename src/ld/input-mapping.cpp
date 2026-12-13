@@ -24,6 +24,8 @@ VPRIV uint8_t *file_map(ld::Context *ctx, const char *path, size_t *size)
         return nullptr;
     }
     *size = m.n;
+    if (m.n)
+        ld::file_map_record(const_cast<uint8_t *>(m.p), m.n);
     return m.n ? VUNCONST(uint8_t *, m.p)
                : VUNCONST(uint8_t *, ""); /* an empty file is not a failure */
 }

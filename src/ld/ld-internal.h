@@ -843,6 +843,7 @@ VPRIV bool glob_match(const char *p, const char *s);
 VPRIV bool pattern_match(const ld::Pattern *p, const char *name);
 /* input-mapping.c */
 VPRIV uint8_t *file_map(ld::Context *ctx, const char *path, size_t *size);
+VPRIV void file_map_record(const void *p, size_t n);
 VPRIV void archive_add(ld::Context *ctx, const char *path, const uint8_t *b,
                        size_t n);
 /* object-validate.c */

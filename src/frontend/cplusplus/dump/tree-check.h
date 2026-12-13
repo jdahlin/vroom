@@ -283,14 +283,21 @@ struct TreeChecker {
                of that object, which the vector operand is */
             if (!analysis.semantics.contains(
                     node.as<SemanticNode::Kind::Subscript>().base()) ||
-                !is_vector_kind(
-                    analysis
-                        .type_table[analysis
-                                        .semantics[node.as<SemanticNode::Kind::
-                                                               Subscript>()
-                                                       .base()]
-                                        .type.unqualified()]
-                        .kind))
+                (!is_vector_kind(
+                     analysis
+                         .type_table[analysis
+                                         .semantics[node.as<SemanticNode::Kind::
+                                                                Subscript>()
+                                                        .base()]
+                                         .type.unqualified()]
+                         .kind) &&
+                 /* [ext:clang_matrix_type] m[i][j] likewise */
+                 analysis.type_table[analysis
+                                         .semantics[node.as<SemanticNode::Kind::
+                                                                Subscript>()
+                                                        .base()]
+                                         .type.unqualified()]
+                         .kind != Type::Kind::Matrix))
                 prvalue(n, node.as<SemanticNode::Kind::Subscript>().base(),
                         "left operand");
             prvalue(n, node.as<SemanticNode::Kind::Subscript>().index(),

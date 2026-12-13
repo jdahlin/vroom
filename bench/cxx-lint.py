@@ -95,8 +95,8 @@ def findings(paths, jobs, checks=None):
     from hostenv import BUILD
     db = f'{BUILD}/compile_commands.json'
     if not os.path.exists(db):
-        import vccbuild
-        if vccbuild.build(['compile-commands'], BUILD, unity=False, stdout=subprocess.DEVNULL):
+        from hostenv import cmake_build
+        if cmake_build(['compile-commands'], BUILD, unity=False, stdout=subprocess.DEVNULL):
             sys.exit('cxx-lint: compile-commands failed')
     def wanted(name):
         for p in paths:

@@ -160,14 +160,21 @@ static int codegen_commit_data(CodegenCommitContext *R,
                                                 8 * b);
             } else {
                 memset(p, 0, sz);
-                obj::elf_fixup(o, frag, off, p,
-                               CODEGEN_IS_X64(R->compile_context)
-                                   ? (sz == 1   ? RX86648
-                                      : sz == 2 ? RX866416
-                                      : sz == 4 ? RX866432
-                                                : RX866464)
-                                   : (sz == 4 ? RAarch64Abs32 : RAarch64Abs64),
-                               v);
+                uint32_t kind = RAarch64Abs64;
+                if (rel[k].image_relative)
+                    kind = RVccCoffImgrel32;
+                else if (!CODEGEN_IS_X64(R->compile_context)) {
+                    if (sz == 4)
+                        kind = RAarch64Abs32;
+                } else if (sz == 1)
+                    kind = RX86648;
+                else if (sz == 2)
+                    kind = RX866416;
+                else if (sz == 4)
+                    kind = RX866432;
+                else
+                    kind = RX866464;
+                obj::elf_fixup(o, frag, off, p, kind, v);
             }
             at += sz;
         }

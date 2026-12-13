@@ -2160,7 +2160,8 @@ VPRIV void virbuild_ecx_free(CodegenContext *e)
         free(V->predecessors), free(V->value_map), free(V->block_order),
         free(V->block_map);
     free(V->lowering_slots), free(V->lowering_spills), free(V->lowering_labels),
-        free(V->lowering_uses), free(V->lowering_edge_labels);
+        free(V->lowering_uses), free(V->lowering_edge_labels),
+        free(V->lowering_layout);
     free(V->eh_pad_blocks), free(V->eh_node_slots), free(V->eh_run_blocks);
     free(V);
     e->vir_builder = nullptr;

@@ -293,7 +293,7 @@ def main():
 
     for gone in (f'{WALK}/prefix.h', f'{WALK}/unprefix.h', f'{SRC}/tools/gen-walkprefix.py', f'{SRC}/codegen/vir/walker-instance.cpp'):
         os.remove(gone)
-    ci = f'{TOP}/ci/premerge.sh'
+    ci = f'{TOP}/src/ci-tests.cmake'
     write(ci, re.sub(r'^[^\n]*gen-walkprefix\.py[^\n]*\n', '', read(ci), flags=re.M))
     describe()
     print(f'walker-single: {len(entries)} lowering operations, {len(used_by_vir)} functions for codegen/vir')

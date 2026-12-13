@@ -29,13 +29,46 @@ unsigned search_rank(IncludeSearch s)
 
 } // namespace
 
+namespace
+{
+
+const char *stat_memo_name(const void *entries, uint32_t index,
+                           uint32_t *length)
+{
+    const auto &memo = *static_cast<const StatMemo *>(entries);
+    const StatMemoEntry &e = memo.entries[index];
+    *length = e.length;
+    return memo.text.data() + e.offset;
+}
+
+} // namespace
+
 int Preprocessor::stat_file(const char *path, port::FileStat *st) const
 {
     OwnedBuffer storage;
     const char *real = files.on_disk(path, storage);
     if (options.probe)
         options.probe.value()(real);
-    return port::path_stat(real, st);
+    auto length = static_cast<uint32_t>(strlen(path));
+    uint32_t known = common::string_index_find(&stat_memo.index, &stat_memo,
+                                               stat_memo_name, path, length);
+    if (known != VSTRING_INDEX_NONE) {
+        const StatMemoEntry &e = stat_memo.entries[known];
+        if (e.result == 0)
+            *st = e.stat;
+        return e.result;
+    }
+    StatMemoEntry e{};
+    e.offset = static_cast<uint32_t>(stat_memo.text.size());
+    e.length = length;
+    e.result = port::path_stat(real, st);
+    if (e.result == 0)
+        e.stat = *st;
+    common::buffer_append(stat_memo.text.get(), path, length);
+    stat_memo.entries.append(e);
+    common::string_index_add(&stat_memo.index, &stat_memo, stat_memo_name,
+                             stat_memo.entries.size() - 1);
+    return e.result;
 }
 
 void Preprocessor::note_dependency(const char *path, bool system)

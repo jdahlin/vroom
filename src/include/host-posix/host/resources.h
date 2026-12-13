@@ -4,12 +4,42 @@
 #include <algorithm>
 #include <sys/resource.h>
 #include <unistd.h>
+#ifdef __APPLE__
+#include <mach/mach.h>
+#else
+#include <stdio.h>
+#endif
 #include <stddef.h>
 #include <sys/resource.h>
 #include <time.h>
 
 namespace port
 {
+
+/* resident memory now: the mach task's on macOS, /proc/self/statm elsewhere (glibc and musl) */
+inline uint64_t resident_bytes_now()
+{
+#ifdef __APPLE__
+    mach_task_basic_info_data_t info{};
+    mach_msg_type_number_t count = MACH_TASK_BASIC_INFO_COUNT;
+
+    if (task_info(mach_task_self(), MACH_TASK_BASIC_INFO,
+                  reinterpret_cast<task_info_t>(&info), &count) != KERN_SUCCESS)
+        return 0;
+    return info.resident_size;
+#else
+    long total = 0, resident = 0;
+    FILE *f = fopen("/proc/self/statm", "r");
+
+    if (!f)
+        return 0;
+    if (fscanf(f, "%ld %ld", &total, &resident) != 2)
+        resident = 0;
+    fclose(f);
+    return static_cast<uint64_t>(resident) *
+           static_cast<uint64_t>(sysconf(_SC_PAGESIZE));
+#endif
+}
 
 inline ResourceUsage resource_usage()
 {
@@ -28,7 +58,8 @@ inline ResourceUsage resource_usage()
                           static_cast<double>(ru.ru_stime.tv_usec) * 1e-6,
         .minor_faults = static_cast<uint64_t>(ru.ru_minflt),
         .peak_resident_bytes =
-            static_cast<uint64_t>(ru.ru_maxrss) * resident_unit};
+            static_cast<uint64_t>(ru.ru_maxrss) * resident_unit,
+        .resident_bytes = resident_bytes_now()};
 }
 
 inline double thread_cpu_seconds()

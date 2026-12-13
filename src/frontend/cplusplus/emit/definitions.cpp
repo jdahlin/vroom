@@ -348,7 +348,7 @@ bool CEmitter::eh_symbols(uint32_t *personality, uint32_t *begin_catch,
     CEmitter *l = this;
     const cc::Options *o = cc::ast_builder_options(l->c);
     /* (the tables are written with the unwind information, for ELF) */
-    if (!o->cfi || o->target == pp::PpDarwin)
+    if ((!o->cfi && !o->ms_eh) || o->target == pp::PpDarwin)
         return false;
     cc::ast_builder_exceptions_ready(l->c, true);
     cc::ast_builder_exception_symbols(l->c, personality, begin_catch,
@@ -381,9 +381,17 @@ bool CEmitter::throw_symbols(Optional<const SemanticNode &> n,
     out->allocate = l->cxa_allocate_exception;
     out->free = l->cxa_free_exception;
     out->thrown = l->cxa_throw;
-    out->type = l->typeinfo(
-        n->as<SemanticNode::Kind::ThrowException>().thrown().unqualified(),
-        n->at);
+    /* [ext:microsoft_throw] __cxa_throw's second argument is the ThrowInfo, which libvccrt's __cxa_throw
+       gives to _CxxThrowException */
+    if (cc::ast_builder_exceptions_ms(c)) {
+        QualifiedType thrown =
+            n->as<SemanticNode::Kind::ThrowException>().thrown();
+        out->type =
+            l->ms_throw_info(thrown, n->at, analysis.size_of_type(thrown));
+    } else
+        out->type = l->typeinfo(
+            n->as<SemanticNode::Kind::ThrowException>().thrown().unqualified(),
+            n->at);
     QualifiedType element;
     EntityIndex destructor = l->element_destructor(
         n->as<SemanticNode::Kind::ThrowException>().thrown(), element);
@@ -399,7 +407,7 @@ bool CEmitter::throw_symbols(Optional<const SemanticNode &> n,
 
 codegen::SymbolIndex CEmitter::typeinfo_symbol(TypeIndex t, TokenIndex at)
 {
-    return {.index = this->typeinfo(t, at)};
+    return {.index = this->exception_type_object(t, at)};
 }
 
 codegen::SymbolIndex CEmitter::cpu_symbol(const char *name, uint32_t words)
@@ -1003,13 +1011,16 @@ bool CEmitter::direct_function_built(EntityIndex e, uint32_t s, TokenIndex at,
     /* (what the walker does around a body the builder does not yet: Windows
        x64's prologues) */
     vir::Target target = vir::Target::A64Linux;
-    if (o->target == pp::PpLinuxX8664)
+    /* (Windows x64: the Microsoft convention on x86-64's instructions;
+       exceptions: cleanups only, by __vccxx_handler's tables, EW2) */
+    if (o->target == pp::PpLinuxX8664 || o->target == pp::PpWin64)
         target = vir::Target::X8664linux;
     else if (o->target == pp::PpDarwin)
         target = vir::Target::A64Darwin;
     else if (o->target != pp::PpLinuxAarch64)
         return direct_declined(
-            e, "a target other than arm64 and x86-64 Linux, Apple arm64", at);
+            e, "a target other than arm64, x86-64 and Windows x64, Apple arm64",
+            at);
     ::codegen::gen::NamedBlocks named_blocks;
     codegen::FunctionRequest request{.analysis = analysis,
                                      .behavior = tokens.files.behavior,
@@ -1029,6 +1040,7 @@ bool CEmitter::direct_function_built(EntityIndex e, uint32_t s, TokenIndex at,
     request.variant = variant;
     request.synthesis = made;
     request.target = target;
+    request.windows = o->target == pp::PpWin64;
     request.popcount = cc::ast_builder_has_popcount(c, s);
     request.vector_bytes = cc::ast_builder_vector_bytes(c, s);
     request.integer_vector_bytes = cc::ast_builder_integer_vector_bytes(c, s);
@@ -1351,11 +1363,6 @@ bool CEmitter::variable_definition(EntityIndex e)
                by dynamic_initialization */
             cc::ast_builder_symbol_flags_add(c, s, cc::AstSymbolFlagDefined);
             if (needs_thread_wrapper(e)) {
-                if (tokens.files.behavior.microsoft_abi)
-                    return fail("a thread_local variable with dynamic "
-                                "initialization under the Microsoft ABI "
-                                "(the TLS callbacks are not written)",
-                                node(x.definition).at);
                 return thread_initializer(e);
             }
             return global_initializer(e, false);

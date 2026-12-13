@@ -130,6 +130,9 @@ cc::AstQualifiedType CTypeTable::type(QualifiedType t, TokenIndex at)
     case Type::Kind::Atomic:
         made = cc::ast_builder_type_atomic(c, type(r.operand, at));
         break;
+    case Type::Kind::Matrix:
+        fail("a matrix type", at);
+        return cc::ast_builder_type_basic(cc::AstTypeInt);
     case Type::Kind::Complex:
         made = cc::ast_builder_type_complex(c, type(r.operand, at));
         break;

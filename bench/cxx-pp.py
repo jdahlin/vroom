@@ -39,7 +39,7 @@ SPEC = os.path.join(R, 'src', 'test', 'cxx', 'cpp')
 TRIPLE = ['-triple', 'aarch64-unknown-linux-gnu']
 
 # clang -cc1 options passed to both; options taking a value (kept or dropped)
-KEEP = re.compile(r'^(-std=.*|-fms-extensions|-fms-compatibility|-f(no-)?declspec|-f(no-)?blocks|-f(no-)?char8_t|-f?(no-)?trigraphs|'
+KEEP = re.compile(r'^(-std=.*|-fms-extensions|-fms-compatibility|-f(no-)?declspec|-f(no-)?blocks|-fenable-matrix|-f(no-)?char8_t|-f?(no-)?trigraphs|'
                   r'-f(no-)?dollars-in-identifiers|-pedantic(-errors)?|-W[^l].*|-w|-undef|'
                   r'-[DUI].+|--embed-dir=.*|-fno-operator-names)$')
 VALUE_KEEP = {'-D', '-U', '-I', '-isystem', '-iquote', '-idirafter'}
@@ -72,7 +72,7 @@ def find_vpp(bin_dir):
         if os.path.exists(p):
             # each run's directory is its test's: the path must not be relative
             return os.path.abspath(p)
-    sys.exit('no vpp; bench/vccbuild.py vcc')
+    sys.exit('no vpp; cmake --build --preset vcc')
 
 
 def vpp_command(vpp, outputs, opts, path, extra=()):

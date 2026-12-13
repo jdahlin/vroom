@@ -3,6 +3,7 @@
 #include "common/literal.h"
 #include "x64-internal.h"
 #include "common/span.h"
+#include "port/reserve.h"
 
 constexpr auto X64_RECORD_MAX = 1u << 22;
 #define X64_RECORD_BUFFER                                                      \
@@ -28,6 +29,23 @@ VPRIV X64LoweringContext *x64_context_get(CodegenContext *e)
     }
     return X;
 }
+
+namespace codegen
+{
+/* the worker's records are written once and never read again: their pages go back, the context is freed */
+void x64_context_free(CodegenContext *e)
+{
+    X64LoweringContext *X = e->x64_context;
+
+    if (!X)
+        return;
+    port::vaddress_drop(X->records, X64_RECORD_BUFFER * sizeof(Record));
+    port::vaddress_drop(X->two_address_records,
+                        X64_RECORD_BUFFER * sizeof(Record));
+    free(X);
+    e->x64_context = nullptr;
+}
+} // namespace codegen
 
 VPRIV Record *x64_record_emit(CodegenContext *e, int op)
 {
@@ -313,7 +331,7 @@ static void x64_preserved_registers_save(CodegenContext *e, uint32_t s)
 
     if (preserve == AstPreserveNothing)
         return;
-    if (X->winframe || X->interrupt)
+    if (X->interrupt)
         codegen_fatal_report(e, c->syms[s].loc,
                              "x86-64: preserve_most and preserve_all are not "
                              "supported with this calling convention");

@@ -343,6 +343,36 @@ AnalysisResult SemanticAnalysis::explicit_conversion(SyntaxRef at,
         converted(m, ConversionKind::Integral);
         return AnalysisResult::WellFormed;
     }
+    /* [ext:clang_matrix_type] a matrix is cast to a matrix of the same
+       dimensions (the elements converted), and to nothing else; no other
+       type is cast to one */
+    bool from_matrix =
+        type_table[m.type.unqualified()].kind == Type::Kind::Matrix;
+    if (target.kind == Type::Kind::Matrix ||
+        (from_matrix && (target.kind == Type::Kind::Fundamental ||
+                         target.kind == Type::Kind::Pointer))) {
+        VTRY(r, operand_value(at, m));
+        const struct Type source = type_table[m.type.unqualified()];
+        if (type_table[m.type.unqualified()].kind == Type::Kind::ClassType ||
+            depends_on_template_parameter(m.type) ||
+            depends_on_template_parameter(to))
+            return not_supported_because(
+                at, "ext.clang",
+                "a cast with a dependent or class matrix operand");
+        if (source.kind != Type::Kind::Matrix ||
+            target.kind != Type::Kind::Matrix || source.bound != target.bound)
+            return ill_formed(at,
+                              "invalid conversion between a matrix type and "
+                              "another type",
+                              "ext.clang");
+        m.evaluation = Constness::NotConstant;
+        m.beyond_integral_constant = true;
+        m.zero_literal = false;
+        m.category = ValueCategory::Prvalue;
+        m.type = QualifiedType::make(to.unqualified(), cv_none);
+        converted(m, ConversionKind::VectorCast);
+        return AnalysisResult::WellFormed;
+    }
     if (target.kind != Type::Kind::Fundamental &&
         target.kind != Type::Kind::Pointer)
         return not_supported_because(at, "expr.cast",
