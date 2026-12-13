@@ -278,6 +278,99 @@ char *judge_arity(int language)
     return nullptr;
 }
 
+struct SampleCall {
+    const char *name;
+    const char *target;
+    const char *flags; /* space separated */
+    const char *header;
+    const char *body;
+};
+
+/* valid calls of builtins of clang's tables on both targets; vpp may refuse one (exit 1) but not crash */
+const std::array<SampleCall, 16> sample_calls = {{
+    {"__builtin_popcount", "x86_64-linux-gnu", "", "",
+     "int f(unsigned x) { return __builtin_popcount(x); }"},
+    {"__builtin_popcountl", "x86_64-linux-gnu", "", "",
+     "int f(unsigned long x) { return __builtin_popcountl(x); }"},
+    {"__builtin_ia32_crc32qi", "x86_64-linux-gnu", "-msse4.2", "",
+     "unsigned f(unsigned a, unsigned char b) { return "
+     "__builtin_ia32_crc32qi(a, b); }"},
+    {"__builtin_ia32_crc32si", "x86_64-linux-gnu", "-msse4.2", "",
+     "unsigned f(unsigned a, unsigned b) { return __builtin_ia32_crc32si(a, "
+     "b); }"},
+    {"__builtin_ia32_crc32di", "x86_64-linux-gnu", "-msse4.2", "",
+     "unsigned long long f(unsigned long long a, unsigned long long b) { "
+     "return __builtin_ia32_crc32di(a, b); }"},
+    {"__builtin_ia32_addcarryx_u64", "x86_64-linux-gnu", "-madx", "",
+     "unsigned char f(unsigned char c, unsigned long long a, unsigned long "
+     "long b, unsigned long long *out) { return "
+     "__builtin_ia32_addcarryx_u64(c, a, b, out); }"},
+    {"__builtin_arm_rbit", "aarch64-linux-gnu", "", "",
+     "unsigned f(unsigned x) { return __builtin_arm_rbit(x); }"},
+    {"__builtin_arm_clz64", "aarch64-linux-gnu", "", "",
+     "unsigned f(unsigned long long x) { return __builtin_arm_clz64(x); }"},
+    {"__builtin_neon_vcntq_v", "aarch64-linux-gnu", "", "arm_neon.h",
+     "uint8x16_t f(uint8x16_t x) { return vcntq_u8(x); }"},
+    {"__builtin_neon_vminq_v", "aarch64-linux-gnu", "", "arm_neon.h",
+     "uint8x16_t f(uint8x16_t a, uint8x16_t b) { return vminq_u8(a, b); }"},
+    {"__builtin_neon_vaddh_f16", "aarch64-linux-gnu", "-march=armv8.2-a+fp16",
+     "",
+     "__fp16 f(__fp16 a, __fp16 b) { return __builtin_neon_vaddh_f16(a, "
+     "b); }"},
+    {"__builtin_neon_vsubh_f16", "aarch64-linux-gnu", "-march=armv8.2-a+fp16",
+     "",
+     "__fp16 f(__fp16 a, __fp16 b) { return __builtin_neon_vsubh_f16(a, "
+     "b); }"},
+    {"__builtin_sve_svcntb", "aarch64-linux-gnu", "-march=armv8-a+sve",
+     "arm_sve.h", "unsigned long long f(void) { return svcntb(); }"},
+    {"__builtin_sve_svcntd", "aarch64-linux-gnu", "-march=armv8-a+sve",
+     "arm_sve.h", "unsigned long long f(void) { return svcntd(); }"},
+    {"__builtin_sme_svcntsb", "aarch64-linux-gnu", "-march=armv9-a+sme",
+     "arm_sme.h", "unsigned long long f(void) { return svcntsb(); }"},
+    {"__builtin_sme_svcntsd", "aarch64-linux-gnu", "-march=armv9-a+sme",
+     "arm_sme.h", "unsigned long long f(void) { return svcntsd(); }"},
+}};
+
+char *judge_sample(int index)
+{
+    const SampleCall &c = sample_calls[static_cast<size_t>(index)];
+    char *source = text_format("%s/sample-%d.c", builtins.scratch, index);
+    FILE *f = fopen(source, "wb");
+    if (!f)
+        return text_dup("cannot write the probe");
+    if (*c.header)
+        fprintf(f, "#include <%s>\n", c.header);
+    fprintf(f, "%s\n", c.body);
+    fclose(f);
+    for (int level = 0; level < 4; level++) {
+        Array<char *> args;
+        args.add() = text_format("--target=%s", c.target);
+        char *flags = text_dup(c.flags);
+        char *rest = flags;
+        for (char *w = nullptr; (w = strsep(&rest, " "));)
+            if (*w)
+                args.add() = text_dup(w);
+        args.add() = text_dup("-ffreestanding");
+        args.add() = text_dup("-isystem");
+        args.add() = text_format("%s/src/headers", builtins.root);
+        args.add() = text_dup("-Werror=implicit-function-declaration");
+        args.add() = text_format("-O%d", level);
+        args.add() = text_dup("-c");
+        args.add() = source;
+        args.add() = text_dup("-o");
+        args.add() = text_dup("/dev/null");
+        char *err = nullptr;
+        int status =
+            compile_capture(builtins.scratch, args.v, args.n, &err, nullptr);
+        if (status != 0 && status != 1) {
+            unlink(source);
+            return text_format("%s at -O%d: exit %d", c.name, level, status);
+        }
+    }
+    unlink(source);
+    return nullptr;
+}
+
 char *judge_builtins(void *, int index)
 {
     if (index < static_cast<int>(stub_cases.size()))
@@ -285,7 +378,10 @@ char *judge_builtins(void *, int index)
     int k = index - static_cast<int>(stub_cases.size());
     if (k < 2)
         return judge_arity(k);
-    return judge_body(k - 2);
+    k -= 2;
+    if (k < static_cast<int>(sample_calls.size()))
+        return judge_sample(k);
+    return judge_body(k - static_cast<int>(sample_calls.size()));
 }
 
 int run_builtins(const Host &h, const Options &o)
@@ -307,6 +403,8 @@ int run_builtins(const Host &h, const Options &o)
             text_format("stub/%s", stub_cases[static_cast<size_t>(i)].name);
     builtins.cases.names.add() = text_dup("arity/c");
     builtins.cases.names.add() = text_dup("arity/c++");
+    for (const SampleCall &c : sample_calls)
+        builtins.cases.names.add() = text_format("sample/%s", c.name);
     for (int i = 0; i < all.n; i++)
         if (!strncmp(all.v[i], "builtin_body_", 13)) {
             builtins.bodies.add() = all.v[i];

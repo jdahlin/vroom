@@ -70,7 +70,7 @@ ci_test(generic builtin-integer-arity "" [=["$BUILD/vtest" suite builtins -k ari
 ci_test(generic builtin-integer-arity-current "" [=["$BUILD/vtest" gen builtin-tests --invalid-arity --registry "$BUILD/generated/include/frontend/integer-builtins.inc" | cmp - src/test/builtins/invalid-arity.c]=])
 ci_test(generic builtin-stubs "" [=["$BUILD/vtest" suite builtins -k stub/]=])
 ci_test(generic clang-builtin-reader "" [=[cd src && cmake --build --preset vcc --target clang-builtin-reader-check -j "$J"]=])
-ci_test(generic builtin-typed-samples "" [=[python3 bench/vcc-builtins.py --clang-vendored --sample-calls  --clang-reader "$BUILD/clang-builtin-reader" --vpp "$BUILD/vpp"]=])
+ci_test(generic builtin-typed-samples "" [=["$BUILD/vtest" suite builtins -k sample/]=])
 ci_test(generic memory-cells-generated "" [=[python3 src/tools/gen-memory-cells.py --check]=])
 ci_test(generic spec "" [=[sh bench/fetch-testsuites.sh spec]=])
 ci_test(generic spec-examples "" [=[python3 bench/cxx-spec-examples.py --check]=])

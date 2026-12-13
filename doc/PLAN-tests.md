@@ -234,6 +234,8 @@ come from `vtest`'s own counters (T1 adds them).
   200 KB each) replace `cxx-layout-ms-random.py`.
   `vtest suite builtins -k arity/` (src/test/builtins/invalid-arity.c, the output of `vtest gen builtin-tests --invalid-arity` checked in; ctest
   `builtin-integer-arity-current` keeps it equal to the registry's) replaces `vcc-builtins.py --check-integer-arity`; its clang run is gone.
+  `vtest suite builtins -k sample/` (the 16 typed sample calls at -O0..-O3: no crash; vpp's `--sample-calls` half, clang's compile of the same
+  samples and its table-membership check are gone from the test path; the python ledger modes stay as developer tools) replaces `builtin-typed-samples`.
   Not ported, and why: `vcc-builtins.py --check-consistency` (a 600-line generator of
   thousands of probes reading the C++ registry tables; arity needs gen-builtin-tests.py), `cxx-sema.py`,
   `cxx-mangle.py`, `cxx-mangle-same.py`, `vref-*`, `vcc-diff/sema/verify/mutate`.
