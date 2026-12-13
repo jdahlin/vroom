@@ -239,6 +239,9 @@ struct PeConfig {
         large_address_aware, no_seh;
     bool appcontainer, integrity_check, relocatable, no_isolation, no_bind;
     bool gc;
+    bool msvc_gc_set; /* /OPT or /DEBUG decided cfg.gc */
+    bool
+        force_unresolved; /* /FORCE:UNRESOLVED: undefined symbols are warnings, bound to the image base */
     int debug; /* 0: -s, 1: -S (symbol table only), 2: DWARF and symbol table */
     bool build_id;
     bool insert_timestamp;

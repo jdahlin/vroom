@@ -255,6 +255,22 @@ static void pe_defaultlib_exclude(const char *name)
     pe_excluded_defaultlibs[pe_excluded_defaultlib_count++] = pe_strdup(name);
 }
 
+/* /MERGE:FROM=TO.  MSVC CRT objects use /MERGE:.rtc=.rdata.  The names stay
+   in the link arena until output sections have been collected. */
+static void pe_merge_add(const char *v)
+{
+    const char *eq = strchr(v, '=');
+    if (!eq || eq == v || !eq[1]) {
+        pe_error("/merge: invalid argument: %s", v);
+        return;
+    }
+    // NOLINTNEXTLINE(cppcoreguidelines-pro-type-cstyle-cast)
+    VVECTOR_NEED(cfg.merges, cfg.nmerges, cfg.merge_capacity, 1);
+    cfg.merges[cfg.nmerges].from = pe_strndup(v, static_cast<size_t>(eq - v));
+    cfg.merges[cfg.nmerges].to = pe_strdup(eq + 1);
+    cfg.nmerges++;
+}
+
 static void pe_directives_parse(ld::PeFile *f)
 {
     if (!f->directives_len)
@@ -295,27 +311,16 @@ static void pe_directives_parse(ld::PeFile *f)
                 pe_alternate_name_add(
                     pe_strndup(v, static_cast<size_t>(eq - v)), eq + 1);
         } else if ((v = pe_directive_opt(t, "merge"))) {
-            /* MSVC CRT objects use /MERGE:.rtc=.rdata.  Keep the names in
-               the link arena until output sections have been collected. */
-            const char *eq = strchr(v, '=');
-            if (!eq || eq == v || !eq[1]) {
-                pe_error("/merge: invalid argument: %s", v);
-                continue;
-            }
-            // NOLINTNEXTLINE(cppcoreguidelines-pro-type-cstyle-cast)
-            VVECTOR_NEED(cfg.merges, cfg.nmerges, cfg.merge_capacity, 1);
-            cfg.merges[cfg.nmerges].from =
-                pe_strndup(v, static_cast<size_t>(eq - v));
-            cfg.merges[cfg.nmerges].to = pe_strdup(eq + 1);
-            cfg.nmerges++;
+            pe_merge_add(v);
         } else if ((v = pe_directive_opt(t, "defaultlib"))) {
             /* lld findLib: the name as given, with .lib appended without an extension */
             const char *name = v;
             if (!strchr(pe_basename(name), '.'))
                 name = pe_format("%s.lib", name);
             for (uint32_t d = 0; d < pe_search_dir_count; d++) {
-                const char *p = pe_path_join(pe_search_dirs[d], name);
-                if (pe_file_exists(p)) {
+                const char *p =
+                    pe_msvc_exists(pe_path_join(pe_search_dirs[d], name));
+                if (p) {
                     pe_queue_path(p, false, true);
                     break;
                 }
@@ -348,7 +353,9 @@ static void pe_directives_parse(ld::PeFile *f)
 
 static bool pe_is_coff_object(const uint8_t *d, size_t n)
 {
-    return n >= CoffFileHeaderSize && pe_rd16(d) == ImageFileMachineAmd64;
+    /* machine 0 (IMAGE_FILE_MACHINE_UNKNOWN): objects of the CRT that hold only debug sections, taken as x64 as lld does */
+    return n >= CoffFileHeaderSize &&
+           (pe_rd16(d) == ImageFileMachineAmd64 || pe_rd16(d) == 0);
 }
 
 static bool pe_is_short_import(const uint8_t *d, size_t n)
@@ -684,6 +691,13 @@ static void pe_resolve_remaining()
         }
         if (cfg.auto_import && pe_auto_import(s))
             continue;
+        if (cfg.force_unresolved) {
+            /* /FORCE:UNRESOLVED: a warning; the symbol is the image base */
+            pe_warn("undefined symbol: %s [LNK4006 forced]", s->name);
+            pe_sym_replace(s, ld::PeSymAbsolute, nullptr);
+            s->value = cfg.image_base;
+            continue;
+        }
         PE_PUSH(undefs, nundef, cap, s);
     }
     pe_report_undefined(undefs, nundef);

@@ -74,6 +74,7 @@ ci_test(arm64 bitint-float "" [=[python3 bench/vcc-bitint-float.py --target aarc
 ci_test(arm64 pic "" [=[         python3 bench/vcc-pic.py]=])
 ci_test(arm64 vas-obj "" [=[     python3 bench/vas-obj.py]=])
 ci_test(arm64 vlink-opts "" [=[  python3 bench/vlink-opts.py]=])
+ci_test(arm64 vlink-msvc-cmdline "" [=[python3 bench/vlink-msvc-cmdline.py]=])
 ci_test(arm64 onboarding "" [=[  python3 bench/vcc-onboarding.py --target aarch64-linux-gnu --baseline]=])
 ci_test(arm64 bflayout "" [=[    python3 bench/vcc-bflayout.py]=])
 ci_test(arm64 ldconst "" [=[     python3 bench/vcc-ldconst.py]=])

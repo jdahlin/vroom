@@ -227,6 +227,7 @@ static inline uint64_t pe_align_up(uint64_t v, uint64_t a)
 
 } // namespace ld
 #include "pe-options.cpp"
+#include "pe-options-msvc.cpp"
 namespace ld
 {
 } // namespace ld
@@ -326,6 +327,8 @@ int pe_link(int argc, char **argv, port::Dir dirfd, FILE *err)
 /* the first input is a COFF x86-64 object (or an archive of them), or -m i386pep is given */
 bool pe_link_wanted(int argc, char **argv, port::Dir dirfd)
 {
+    if (pe_msvc_style(argc, argv))
+        return true;
     for (int i = 1; i < argc; i++) {
         const char *a = argv[i];
         if (!strcmp(a, "-m") && i + 1 < argc)
