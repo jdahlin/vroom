@@ -3335,6 +3335,10 @@ class SemanticAnalysis
     /* ... likewise a float or double expression: the value as a double's
        bits, as a Constant node holds it */
     bool floating_constant(SemanticIndex n, uint64_t &bits);
+    /* ... and a pointer: the entity it points into (0: none, the value is
+       `offset`) and the byte offset in it */
+    bool pointer_constant(SemanticIndex n, EntityIndex &entity,
+                          int64_t &offset);
     /* [dcl.fct.def.delete]: which defaulted special member functions are
        defined as deleted (class/deleted-special-members.cpp) */
     bool default_constructed(EntityIndex c, EntityIndex k) const;

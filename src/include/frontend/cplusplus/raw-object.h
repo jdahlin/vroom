@@ -89,6 +89,12 @@ class RawObjectBuilder
     member_pointer_bytes(SemanticIndex index, QualifiedType object,
                          uint64_t base, OwnedArray<uint8_t> &bytes,
                          OwnedArray<RawObjectRelocation> &relocations) const;
+    bool address_bytes(SemanticIndex index, uint64_t base,
+                       OwnedArray<uint8_t> &bytes,
+                       OwnedArray<RawObjectRelocation> &relocations) const;
+    bool evaluated_pointer(SemanticIndex index, uint64_t base,
+                           OwnedArray<uint8_t> &bytes,
+                           OwnedArray<RawObjectRelocation> &relocations) const;
     bool place_relocation(SemanticIndex place, int64_t addend, uint64_t base,
                           TokenIndex at,
                           OwnedArray<RawObjectRelocation> &relocations) const;
