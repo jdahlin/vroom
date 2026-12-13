@@ -4,7 +4,7 @@
 // labels cost a block each).  Consecutive labels share one block.
 // ROW: none
 // TARGETS: x64 a64
-// FLAGS: -fvir-cxx=on
+// FLAGS: -fvir-cxx=only
 // CHECK: _Z1fi: switch
 // CHECK-NOT: _Z1fi: icmp.eq
 int f(int x)

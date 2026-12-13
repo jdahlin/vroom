@@ -1,4 +1,4 @@
-// eh-vflags: -fvir-cxx=on
+// eh-vflags: -fvir-cxx=only
 // eh-prebuilt: _ZL19by_cleanup_functionv
 // eh-prebuilt: _ZL13by_destructorv
 // [stmt.dcl]/2, [except.ctor]: a forward goto destroys what it leaves, and

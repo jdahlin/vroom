@@ -500,11 +500,6 @@ void CLowering::guarded_initialization(const SemanticNode &n,
         /* [stmt.dcl]/3, [impl.clang]: one thread's object, so no
            concurrent initialization: a thread-local guard byte, set once
            the object is made */
-        if (!constant && !direct_only())
-            static_initialization(
-                e,
-                n.as<SemanticNode::Kind::DeclarationStatement>().initializer(),
-                inner, n.at);
         if (destructor)
             static_destruction(e, inner, n.at);
         if (*failure.what)
@@ -524,10 +519,6 @@ void CLowering::guarded_initialization(const SemanticNode &n,
         if (!aborting)
             return;
     }
-    if (!constant && !direct_only())
-        static_initialization(
-            e, n.as<SemanticNode::Kind::DeclarationStatement>().initializer(),
-            inner, n.at);
     if (destructor)
         static_destruction(e, inner, n.at);
     if (*failure.what)
@@ -581,19 +572,11 @@ bool CLowering::global_initializer(EntityIndex e, bool only_destroy)
     labels.clear();
     live.clear();
     OwnedArray<uint32_t> statements;
-    if (!only_destroy && !direct_only()) {
-        static_owner = e;
-        static_root = x.definition;
-        static_temporaries = 0;
-        static_initialization(e, x.definition, statements, init.at);
-        static_owner = {};
-        static_root = {};
-    }
     /* [basic.start.term]/3: registered with __cxa_atexit once
        constructed ([abi:dso-dtor]) */
     if (!*failure.what)
         static_destruction(e, statements, init.at);
-    if (direct_only() && statements.empty())
+    if (statements.empty())
         statements.append(block());
     in_function = false;
     if (*failure.what || statements.empty())
@@ -822,8 +805,7 @@ size_t CLowering::thread_entry(EntityIndex e, TokenIndex at)
                                            returned, 0, 0, 0, 0));
     cc::ast_builder_symbol_body(c, made.wrapper, block(statements));
     cc::ast_builder_symbol_flags_add(c, made.wrapper, cc::AstSymbolFlagDefined);
-    if (cc::ast_builder_options(c)->vir_aid.cxx_vir &&
-        !direct_function(
+    if (!direct_function(
             EntityIndex(), made.wrapper, at, 0,
             {.kind = codegen::Synthesis::Kind::ThreadWrapper,
              .target = made.init,
@@ -899,17 +881,6 @@ bool CLowering::thread_initializer(EntityIndex e)
     labels.clear();
     live.clear();
     OwnedArray<uint32_t> statements;
-    if (x.definition && !direct_only() &&
-        !constants.constant_initializer(x.definition)) {
-        static_owner = e;
-        static_root = x.definition;
-        static_temporaries = 0;
-        static_initialization(e, x.definition, statements, at);
-        static_owner = {};
-        static_root = {};
-        if (static_temporaries)
-            fail("a temporary bound to a thread_local reference", at);
-    }
     if (!*failure.what)
         static_destruction(e, statements, at);
     in_function = false;

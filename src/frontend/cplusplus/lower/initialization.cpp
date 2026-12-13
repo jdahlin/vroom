@@ -1211,7 +1211,7 @@ uint32_t CLowering::extended_temporary_data(EntityIndex e,
     uint32_t value = 0;
     RawObject raw;
     bool bytes = false;
-    if (s && cc::ast_builder_options(c)->vir_aid.cxx_skip_body)
+    if (s)
         bytes = RawObjectBuilder(analysis, constants, vtable_layout,
                                  member_function_adj_shift(), evaluator,
                                  PP_IS_X86_64(target_id))

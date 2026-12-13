@@ -418,100 +418,17 @@ bool CLowering::thunk_body(const ThunkRecord &r, TokenIndex at)
     const struct Type &ft = record(x.type);
     if (ft.variadic)
         return fail("a thunk of a variadic function", at);
-    if (direct_only()) {
-        /* the direct builder alone: no C body, only the symbol of the
+    /* the direct builder alone: no C body, only the symbol of the
            function it calls */
-        uint32_t callee = 0;
-        if (x.special == Entity::SpecialMember::Destructor && r.variant == 1)
-            callee = special_callee(f, at);
-        else
-            callee = symbol(f, at, r.variant);
-        if (!callee)
-            return false;
-        cc::ast_builder_symbol_flags_add(c, callee, cc::AstSymbolFlagUsed);
-        cc::ast_builder_symbol_body(c, r.symbol, block());
-        cc::ast_builder_symbol_flags_add(c, r.symbol, cc::AstSymbolFlagDefined);
-        return direct_function(
-            f, r.symbol, at, 0,
-            {.kind = codegen::Synthesis::Kind::Thunk,
-             .returns_this = x.special == Entity::SpecialMember::Destructor &&
-                             r.variant != 0,
-             .adjustment = r.adjustment,
-             .vcall = r.vcall,
-             .target = callee});
-    }
-    cc::AstQualifiedType function = entity_type(f, at);
-    CheckedSpan<const QualifiedType> types =
-        analysis.type_table.parameters(x.type.unqualified());
-    OwnedArray<cc::AstQualifiedType> parameter_types;
-    parameter_types.append(
-        pointer_to(type(member_object_type(analysis, f), at)));
-    for (uint32_t k = 0; k < ft.parameter_count; k++)
-        parameter_types.append(parameter_type(types[k], at));
-    uint32_t count = ft.parameter_count + 1;
-    OwnedArray<uint32_t> forwarded, arguments;
-    for (uint32_t k = 0; k < count; k++) {
-        cc::AstQualifiedType t = parameter_types[k];
-        uint32_t p = c_local(c, t);
-        cc::ast_builder_symbol_flags_add(c, p, cc::AstSymbolFlagParameter);
-        forwarded.append(p);
-        auto read = [&] { return c_variable(c, p, t); };
-        uint32_t value = read();
-        if (!k && r.adjustment)
-            value = offset_pointer(value, r.adjustment, t);
-        if (!k && r.vcall)
-            /* the vcall offset at r.vcall bytes from the address point */
-            value = table_adjusted(
-                read(), value,
-                r.vcall / static_cast<int64_t>(analysis.pointer_size()), t);
-        arguments.append(value);
-    }
-    uint32_t target = 0;
+    uint32_t callee = 0;
     if (x.special == Entity::SpecialMember::Destructor && r.variant == 1)
-        /* the complete object destructor its calls use: D2 where no D1
-           is made (special_callee) */
-        target = special_callee(f, at);
+        callee = special_callee(f, at);
     else
-        target = symbol(f, at, r.variant);
-    if (!target)
+        callee = symbol(f, at, r.variant);
+    if (!callee)
         return false;
-    cc::ast_builder_symbol_flags_add(c, target, cc::AstSymbolFlagUsed);
-    uint32_t callee =
-        cast(make(cc::AstNodeVariable, function, target, 0, 0, 0, 0),
-             pointer_to(function), cc::AstCastFunctionDecay);
-    cc::AstQualifiedType result = type(ft.operand, at);
-    uint32_t call =
-        make(cc::AstNodeCall, result, callee,
-             cc::ast_builder_list(c, arguments.data(), count), count, 0, 0);
-    uint32_t statement_node = 0;
-    if (result_in_memory(analysis, ft.operand)) {
-        /* [class.copy.elision]/1, [abi:calls]: the function builds its
-           result where the thunk's caller wants it */
-        uint32_t into = store(result, ft.operand, result_node(result), call);
-        if (!into)
-            return false;
-        std::array<uint32_t, 2> held = {
-            c_statement(c, into),
-            cc::ast_builder_node(c, cc::AstNodeExpression, result,
-                                 result_node(result), 0, 0, 0, 0)};
-        uint32_t value = statement_expression(result, block(held.data(), 2));
-        if (!value)
-            return false;
-        statement_node = cc::ast_builder_node(c, cc::AstNodeReturn, void_type,
-                                              value, 0, 0, 0, 0);
-        cc::ast_builder_symbol_flags_add(c, r.symbol,
-                                         cc::AstSymbolFlagNoinline);
-    } else if (record(ft.operand).kind == Type::Kind::Fundamental &&
-               ast_unqualified_type(result) == void_type)
-        statement_node = c_statement(c, call);
-    else
-        statement_node = cc::ast_builder_node(c, cc::AstNodeReturn, void_type,
-                                              call, 0, 0, 0, 0);
-    uint32_t body = block(&statement_node, 1);
-    struct cc::Node &b = cc::ast_builder_ast(c)->nodes[body];
-    b.a = cc::ast_builder_list(c, forwarded.data(), count);
-    b.aux = static_cast<uint16_t>(count);
-    cc::ast_builder_symbol_body(c, r.symbol, body);
+    cc::ast_builder_symbol_flags_add(c, callee, cc::AstSymbolFlagUsed);
+    cc::ast_builder_symbol_body(c, r.symbol, block());
     cc::ast_builder_symbol_flags_add(c, r.symbol, cc::AstSymbolFlagDefined);
     return direct_function(
         f, r.symbol, at, 0,
@@ -520,7 +437,7 @@ bool CLowering::thunk_body(const ThunkRecord &r, TokenIndex at)
              x.special == Entity::SpecialMember::Destructor && r.variant != 0,
          .adjustment = r.adjustment,
          .vcall = r.vcall,
-         .target = target});
+         .target = callee});
 }
 
 /*
@@ -544,73 +461,20 @@ bool CLowering::deleting_destructor(EntityIndex e, TokenIndex at, bool define)
         fail("a deleting destructor without a deallocation function", at);
         return false;
     }
-    if (direct_only()) {
-        /* no C body: the symbols of the destructor and the deallocation
+    /* no C body: the symbols of the destructor and the deallocation
            function, which the direct builder calls */
-        uint32_t freeing = symbol(d->deallocation, at);
-        uint32_t destroying = special_callee(e, at);
-        if (!freeing || !destroying)
-            return false;
-        cc::ast_builder_symbol_flags_add(c, freeing, cc::AstSymbolFlagUsed);
-        cc::ast_builder_symbol_flags_add(c, destroying, cc::AstSymbolFlagUsed);
-        cc::ast_builder_symbol_body(c, s, block());
-        cc::ast_builder_symbol_flags_add(c, s, cc::AstSymbolFlagDefined);
-        return direct_function(
-            e, s, at, 0,
-            {.kind = codegen::Synthesis::Kind::Deleting,
-             .target = destroying,
-             .deallocation = freeing,
-             .sized = d->deallocation_sized,
-             .size = analysis.entity_table[k].details().size});
-    }
-    cc::AstQualifiedType self =
-        pointer_to(type(analysis.entity_table[k].type, at));
-    uint32_t p = c_local(c, self);
-    cc::ast_builder_symbol_flags_add(c, p, cc::AstSymbolFlagParameter);
-    auto self_value = [&] { return c_variable(c, p, self); };
-    std::array<uint32_t, 2> statements;
-    statements[0] = special_call(e, self_value(), {}, at);
-    if (!statements[0])
+    uint32_t freeing = symbol(d->deallocation, at);
+    uint32_t destroying = special_callee(e, at);
+    if (!freeing || !destroying)
         return false;
-    statements[0] = c_statement(c, statements[0]);
-    EntityIndex f = d->deallocation;
-    uint32_t target = symbol(f, at);
-    if (!target)
-        return false;
-    cc::ast_builder_symbol_flags_add(c, target, cc::AstSymbolFlagUsed);
-    cc::AstQualifiedType function = entity_type(f, at);
-    CheckedSpan<const QualifiedType> types = analysis.type_table.parameters(
-        analysis.entity_table[f].type.unqualified());
-    std::array<uint32_t, 2> arguments;
-    uint32_t count = 1;
-    arguments[0] = cast(self_value(), parameter_type(types[0], at),
-                        cc::AstCastPointerToPointer);
-    if (d->deallocation_sized) {
-        arguments[1] = cc::ast_builder_integer(
-            c, ast_unqualified_type(parameter_type(types[1], at)),
-            static_cast<int64_t>(analysis.entity_table[k].details().size));
-        count = 2;
-    }
-    uint32_t callee =
-        cast(make(cc::AstNodeVariable, function, target, 0, 0, 0, 0),
-             pointer_to(function), cc::AstCastFunctionDecay);
-    uint32_t call =
-        make(cc::AstNodeCall, void_type, callee,
-             cc::ast_builder_list(c, arguments.data(), count), count, 0, 0);
-    statements[1] = c_statement(c, call);
-    uint32_t body = block(statements.data(), 2);
-    struct cc::Node &b = cc::ast_builder_ast(c)->nodes[body];
-    b.a = cc::ast_builder_list(c, &p, 1);
-    b.aux = 1;
-    cc::ast_builder_symbol_body(c, s, body);
+    cc::ast_builder_symbol_flags_add(c, freeing, cc::AstSymbolFlagUsed);
+    cc::ast_builder_symbol_flags_add(c, destroying, cc::AstSymbolFlagUsed);
+    cc::ast_builder_symbol_body(c, s, block());
     cc::ast_builder_symbol_flags_add(c, s, cc::AstSymbolFlagDefined);
-    uint32_t destructor = special_callee(e, at);
-    if (!destructor)
-        return false;
     return direct_function(e, s, at, 0,
                            {.kind = codegen::Synthesis::Kind::Deleting,
-                            .target = destructor,
-                            .deallocation = target,
+                            .target = destroying,
+                            .deallocation = freeing,
                             .sized = d->deallocation_sized,
                             .size = analysis.entity_table[k].details().size});
 }
@@ -671,58 +535,14 @@ bool CLowering::complete_variant(EntityIndex e)
         return false;
     if (x.special != Entity::SpecialMember::Destructor)
         return definition_body(e, complete, 1);
-    if (direct_only()) {
-        /* no C body: the class's VTT and the base object destructor, which
+    /* no C body: the class's VTT and the base object destructor, which
            the direct builder calls */
-        uint32_t table = vtt(x.enclosing, body.at);
-        uint32_t base = symbol(e, body.at, 2);
-        if (!table || !base)
-            return false;
-        cc::ast_builder_symbol_flags_add(c, base, cc::AstSymbolFlagUsed);
-        cc::ast_builder_symbol_body(c, complete, block());
-        cc::ast_builder_symbol_flags_add(c, complete, cc::AstSymbolFlagDefined);
-        return direct_function(e, complete, body.at, 3);
-    }
-    CheckedSpan<const uint32_t> items = analysis.semantics.items(
-        body.as<SemanticNode::Kind::FunctionBody>().parameters_first());
-    uint32_t self = symbol(entity_index_in(items[0]), body.at);
-    if (!self)
+    uint32_t table = vtt(x.enclosing, body.at);
+    uint32_t base = symbol(e, body.at, 2);
+    if (!table || !base)
         return false;
-    cc::ast_builder_symbol_flags_add(c, self, cc::AstSymbolFlagParameter);
-    EntityIndex k = x.enclosing;
-    uint32_t table = vtt(k, body.at);
-    if (!table)
-        return false;
-    VttLayout layout;
-    vtable_layout.vtt_of(k, layout);
-    cc::AstQualifiedType array = cc::ast_builder_type_array(
-        c, pointer_to(void_type), layout.entries.size(), true);
-    cc::AstQualifiedType pointer =
-        pointer_to(type(analysis.entity_table[k].type, body.at));
-    uint32_t call = special_call(e, c_variable(c, self, pointer), {}, body.at,
-                                 element_address(table, array, 0));
-    if (!call)
-        return false;
-    labels.clear();
-    live.clear();
-    in_function = true;
-    structor_variant = 3;
-    structor_class = k;
-    structor_this = entity_index_in(items[0]);
-    std::array<uint32_t, 2> statements = {
-        c_statement(c, call),
-        statement(body.as<SemanticNode::Kind::FunctionBody>().destructions())};
-    in_function = false;
-    structor_variant = 0;
-    structor_class = 0;
-    structor_this = 0;
-    if (*failure.what)
-        return false;
-    uint32_t block_node = block(statements.data(), 2);
-    struct cc::Node &b = cc::ast_builder_ast(c)->nodes[block_node];
-    b.a = cc::ast_builder_list(c, &self, 1);
-    b.aux = 1;
-    cc::ast_builder_symbol_body(c, complete, block_node);
+    cc::ast_builder_symbol_flags_add(c, base, cc::AstSymbolFlagUsed);
+    cc::ast_builder_symbol_body(c, complete, block());
     cc::ast_builder_symbol_flags_add(c, complete, cc::AstSymbolFlagDefined);
     return direct_function(e, complete, body.at, 3);
 }

@@ -1,4 +1,4 @@
-// eh-vflags: -fvir-cxx=on
+// eh-vflags: -fvir-cxx=only
 // the members and bases built are destroyed when a constructor throws
 // ([except.ctor]/3), through landing pads built directly
 int order[8], n;

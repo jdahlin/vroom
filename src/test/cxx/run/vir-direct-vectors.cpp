@@ -1,4 +1,4 @@
-/* vectors built directly (-fvir-cxx=on): parameters and results in
+/* vectors built directly (-fvir-cxx=only): parameters and results in
    registers, on the stack and by reference, lists, lanes, operators and
    casts */
 typedef int I4 __attribute__((__vector_size__(16)));

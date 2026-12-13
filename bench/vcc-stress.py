@@ -180,7 +180,7 @@ def cases(d):
     # arm64 asm clobbers of no register, in both consumers (codegen/vir/lower-asm.cpp and the C++
     # direct builder): refused, and no shift by the number (the sanitizer build's UBSan)
     for reg in ('x99', 'v99'):
-        for mode in ('off', 'only'):
+        for mode in ('only',):
             case(f'cxx-asm-clobber-{reg}-{mode}', 'error', {'a.cpp': f'void f() {{ asm("" ::: "{reg}"); }}\n'},
                  'a.cpp', ['-x', 'c++', '-O2', f'-fvir-cxx={mode}'], regex='clobber')
     # control: a normal TU

@@ -254,7 +254,7 @@ def one(job):
         # /* cxx-run-refused: NAME */: the direct lowering must decline NAME
         refused = re.findall(r'cxx-run-refused:\s*(\S+)\s*\*/', head)
         report = []
-        if only or (refused and '-fvir-cxx=on' in vflags):
+        if only or (refused and '-fvir-cxx=only' in vflags):
             report = ['-fvir-report']
         rc, _, err = ct.sh([VPP] + cxx + vflags + report + [f'-O{level}', '-c', src, '-o', o])
         if rc:
@@ -333,7 +333,7 @@ def main():
         elif a == '-O':
             levels = av.pop(0)
         elif a == '--vflags':
-            # flags for vcc alone (-fvir-cxx=on: doc/PLAN-cxx-vir.md)
+            # flags for vcc alone (-fvir-cxx=only: doc/PLAN-cxx-vir.md)
             VFLAGS = shlex.split(av.pop(0))
         elif a == '--no-cache':
             NOCACHE = True

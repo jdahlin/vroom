@@ -2,7 +2,7 @@
 // overloaded assignment written as an operator, virtual too, whose right
 // operand is evaluated first ([over.match.oper]/2), and a by-value argument
 // aligned above what a VIR signature records.
-/* cxx-run-vflags: -fvir-cxx=on */
+/* cxx-run-vflags: -fvir-cxx=only */
 int order[4], steps = 0;
 struct C {
     int v = 0;

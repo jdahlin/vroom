@@ -1,4 +1,4 @@
-/* cxx-run-vflags: -fvir-cxx=on */
+/* cxx-run-vflags: -fvir-cxx=only */
 /* [basic.def.odr]/4: in the direct VIR builder, the name of a reference
    usable in constant expressions is the object it is bound to */
 struct S {

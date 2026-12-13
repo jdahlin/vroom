@@ -1206,10 +1206,12 @@ listed operations "only", which 7.5.1c and the opcode table contradict.
 ## C++ direct builder: -Wpsabi on calls (2026-12-09)
 `-Wpsabi` for a call that passes or returns a vector over 16 bytes
 (x86-64) is found by `codegen_psabi_warn` walking the C bodies of the C
-lowering; the direct builder has none, so `src/test/diag/psabi_x86_vector_cxx.cpp`
-runs with `-fvir-cxx=off`.  Done when the direct path reports the same
-warnings (walk semantic trees, or report at the call in the Emitter) and the
-test drops the flag.
+lowering; the direct builder has none, and the C lowering is gone (2026-12-13), so
+the call sites, and the definitions of templates, inline functions and
+constructors, are no longer reported.  `src/test/diag/psabi_x86_vector_cxx.cpp`
+keeps the out-of-line definition (git history has the full test).  Done when the
+direct path reports the same warnings (walk semantic trees, or report at the
+call in the Emitter) and the full test is back.
 
 ## C++ direct builder as the default: what it still refuses or changes (2026-12-09)
 Found by CodeRabbit and the CI of PR #1165; each was compiled by the C lowering before

@@ -1,4 +1,4 @@
-/* cxx-run-vflags: -fvir-cxx=on */
+/* cxx-run-vflags: -fvir-cxx=only */
 /* [class.temporary]/6: in the direct VIR builder, a temporary with a
    destructor lives as long as a reference bound to its base, its member or
    a cast of it; one converted to a base for a call ends with the

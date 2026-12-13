@@ -1,4 +1,4 @@
-/* cxx-run-vflags: -fvir-cxx=on */
+/* cxx-run-vflags: -fvir-cxx=only */
 // the direct VIR builder: an unsigned 64-bit value becomes a float rounded
 // once (x86-64 has no instruction for it, [conv.fpint]/2)
 #include <stdio.h>

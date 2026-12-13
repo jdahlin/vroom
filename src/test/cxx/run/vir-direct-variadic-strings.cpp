@@ -1,4 +1,4 @@
-// -fvir-cxx=on: variadic calls ([expr.call]/12) and string literals built directly
+// -fvir-cxx=only: variadic calls ([expr.call]/12) and string literals built directly
 /* cxx-run-vflags: -fvir-cxx=only */
 extern "C" int snprintf(char *, unsigned long, const char *, ...);
 extern "C" int strcmp(const char *, const char *);

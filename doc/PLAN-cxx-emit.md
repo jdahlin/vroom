@@ -835,3 +835,19 @@ files' lines are reached only by the modes that still build a C body
 the C initializer).  So the order is: first the producers of unit symbols
 (`definitions`, `static-storage`, `vtables`, `psabi`, `typeinfo`) onto
 `emit/`, then drop the C-body modes and delete the expression/statement files.
+
+D4 step 3 (2026-12-13): the C-body modes are gone.  `-fvir-cxx=on|off` is
+refused (`-fvir-cxx=only` and `-fvir-cxx-skip-body` are accepted and do
+nothing: C++ is built as VIR from the analysis, with no C body, on every
+target; Windows x64 C++ is therefore refused until its builder exists).
+`cxx_vir`, `cxx_skip_body` and `direct_only()` are removed, the C body of
+`definition_body`, thunks, deleting destructors and the variants after the
+direct builder returned are deleted, and tests that named `on`/`off` run as
+`only`.  Objects over `cxx/run` at -O0 -g and -O2 are identical but for
+`implicit-move-converting`, which now drops the guard of a static after a
+`return` as clang does (`define_static_locals` ports `unreached_static`).
+Lost: -Wpsabi at call sites and in the definitions of templates, inline
+functions and constructors (TODO.md; the diag test keeps the out-of-line
+definition).  Next: delete what nothing calls any more in `lower/` (coverage:
+`new-delete`, `exceptions`, most of `statements`, `expression`,
+`operators-and-calls`).

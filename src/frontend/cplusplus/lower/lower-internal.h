@@ -461,12 +461,6 @@ class CLowering : public CSymbolTable, public codegen::UnitServices
                    int64_t vcall = 0, int variant = 2);
     bool thunk_definitions(EntityIndex f, TokenIndex at);
     bool thunk_body(const ThunkRecord &r, TokenIndex at);
-    /* the C++ is built by the direct builder alone, without a C body */
-    bool direct_only() const
-    {
-        const cc::Options *o = cc::ast_builder_options(c);
-        return o->vir_aid.cxx_vir == 2 && o->vir_aid.cxx_skip_body;
-    }
     /* &((char *)p)[offset] as a pointer of type t */
     uint32_t offset_pointer(uint32_t p, int64_t offset, cc::AstQualifiedType t);
     /* the pointer conversion n's operand plus offset bytes, a null pointer
