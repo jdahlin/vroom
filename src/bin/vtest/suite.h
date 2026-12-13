@@ -82,7 +82,31 @@ struct Compile {
     int argc = 0;
 };
 
+/* what a snapshot probe records of one compile */
+enum class ProbeFormat {
+    Stderr, /* the diagnostics */
+    Report /* standard output, then `exit N` when not 0, then `stderr:` and the diagnostics */
+};
+/* checks on a probe's diagnostics, besides the snapshot (bits of Probe::checks) */
+constexpr unsigned check_every_diagnostic_has_id =
+    1; /* -fdiagnostics-show-id: each one ends in [id] */
+constexpr unsigned check_exit_matches_errors =
+    2; /* non-zero exactly when an error is reported */
+constexpr unsigned check_fix_converges =
+    4; /* --fix repeated on a copy gives the snapshot file, and stops changing it */
+/* one compile of a snapshot suite, run in this process (driver::job_run), its text compared with a file */
+struct Probe {
+    Compile compile;
+    Array<char *> environment; /* NAME=VALUE: the job's, not this process's */
+    char *expect_path = nullptr;
+    char *selection_text =
+        nullptr; /* written to a file the job names in VCC_FIELD_USES (field-uses) */
+    ProbeFormat format = ProbeFormat::Stderr;
+    unsigned checks = 0;
+};
+
 struct Case {
+    Array<Probe> probes;  /* snapshot suites: these instead of sources */
     char *id = nullptr;   /* names the files in the output directory: no '/' */
     char *name = nullptr; /* what a person calls it: suite/NAME */
     char *cwd = nullptr;
@@ -127,6 +151,8 @@ struct Suite {
     const char *name = nullptr;
     const char *about = nullptr;
     void (*collect)(const Host &, const Options &, Collected *) = nullptr;
+    bool snapshot =
+        false; /* its cases are probes (snapshot.cpp): no build, no run */
     bool native_c =
         false; /* builds C programs for this host and links them against its C runtime */
     Suite *next = nullptr;
@@ -148,6 +174,12 @@ void case_drop(Collected *c, const char *name, const char *why);
 Case &case_add(Collected *c, const char *suite, const char *name,
                const char *path, const Options &o, bool plain_ok = false);
 void compile_add(Case *c, const char *const *argv, int argc);
+
+/* run a snapshot suite's probes in this process on the pool and judge them */
+int snapshot_run(const Suite &suite, const Options &o, Array<Case> &cases,
+                 int dropped, double started);
+Probe &probe_add(Case *c, const char *const *argv, int argc,
+                 const char *expect_path);
 
 int suite_main(int argc, char **argv);
 

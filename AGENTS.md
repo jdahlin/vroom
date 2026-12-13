@@ -458,11 +458,8 @@ bench/cxx-layering.py                # no C++ parser file (parser/, lexer/, prep
 bench/cxx-nullptr.py [--check]        # no nullptr in the C++ front end, generated .inc files included (only optional.h, owned.h, stable-array.h and the nullptr type excepted): absence is Optional, an empty run CheckedSpan, an absent string "" (<1 s)
 bench/cxx-syntax-conformance.py -j 6 [--suites]   # the C++ syntax tree against the grammar the views are generated from (src/tools/gen-syntax-views.py --check: syntax-views.inc current); --suites adds clang's C++ tests (<2 s, ~10 s)
 bench/itanium-abi.py [--check]      # work/spec/itanium-abi-index.tsv from the fetched ABI (fetch-testsuites.sh itanium-abi); section text in work/itanium-abi/
-bench/vcc-diag.py -j 6             # test/diag: vcc's .stderr snapshots, clang's locations/levels/flags (~2 s)
 bench/vcc-field-uses.py -j 6       # VCC_FIELD_USES: every use of selected struct fields with its bytes, snapshots (src/test/field-uses, <1 s)
-bench/vcc-diag.py lint_naming       # vpp --lint (style checks, off elsewhere; frontend/c/naming-lint.cpp): cases with /* diag-vpp-flags: --lint */
-bench/vcc-diag.py --bin-dir build/linux/src-asan   # ... with a sanitizer build (also vcc-mutate.py, VCC_BIN=$PWD/build/linux/src-asan)
-bench/vcc-diag.py --bless PATTERN   # ... rewrite the snapshots of a changed message (review the diff)
+build/linux/src/vtest suite diag [-k PATTERN]   # test/diag: vcc's .stderr snapshots, ids, JSON/SARIF/narrated files, --fix, in process (<0.1 s; --bless rewrites the files of a changed message: review the diff; also cases with /* diag-vpp-flags: --lint */ for `lint_naming`)
 src/tools/gen-diagids.py [--check]      # diag/diagnostic-ids.inc: each diagnostic format's id (clang's name or vcc_*)
 VCC_TRACK_DIAG=1 vpp ... -fdiagnostics-show-id   # each diagnostic's id and where vcc reported it
 bench/vcc-mutate.py -j 6 --formats  # ... and every mutant's JSON rebuilds its text (diag-render.py), SARIF checked, HTML page has the text

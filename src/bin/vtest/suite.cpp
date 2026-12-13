@@ -353,6 +353,8 @@ int suite_main(int argc, char **argv)
                 all.dropped.n, hint);
         return 2;
     }
+    if (suite->snapshot)
+        return snapshot_run(*suite, o, cases, all.dropped.n, t0);
     if (!o.out_directory) {
         /* beside the tools: build/linux/src/vtest-out/NAME-O2 */
         std::array<char, 4096> self = {};

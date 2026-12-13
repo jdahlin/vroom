@@ -9,13 +9,31 @@ to a message shows up as a page to read, not only as snapshot diffs.
   bench/vcc-diag-catalog.py [-o FILE] [--bin-dir DIR] [PATTERN]
       default FILE: BUILD/diag-catalog.html (bench/hostenv.py)
 """
-import html, importlib.util, json, os, re, sys
+import html, json, os, re, subprocess, sys
 from multiprocessing import Pool
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from hostenv import llvm, BUILD
 
 R = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-spec = importlib.util.spec_from_file_location('vccdiag', f'{R}/bench/vcc-diag.py')
-vd = importlib.util.module_from_spec(spec)
-spec.loader.exec_module(vd)
+
+
+class vd:
+    """what the catalog needs of a diagnostics case: vpp (or clang) run on it from its directory"""
+    D = f'{R}/src/test/diag'
+    BUILD = BUILD
+    CL = llvm('clang')
+    VPP = f'{os.environ.get("VCC_BIN", BUILD)}/vpp'
+
+    @staticmethod
+    def run(cmd, name, extra=()):
+        fl = ['--target=aarch64-linux-gnu', '-fsyntax-only', '-fno-color-diagnostics']
+        src = open(os.path.join(vd.D, name), errors='replace').read()
+        m = re.search(r'/\*\s*diag-flags:\s*(.*?)\s*\*/', src)
+        if m:
+            fl += m.group(1).split()
+        p = subprocess.run(cmd + fl + list(extra) + [name], cwd=vd.D, capture_output=True, timeout=30)
+        return p.returncode, p.stderr.decode(errors='replace')
+
 
 SGR = re.compile(r'\x1b\[([0-9;]*)m|\x1b\]8;;([^\x1b]*)\x1b\\')
 COLORS = {'30': 'k', '31': 'r', '32': 'g', '33': 'y', '34': 'b', '35': 'm', '36': 'c', '37': 'w'}

@@ -1,0 +1,442 @@
+/*
+ * Snapshot suites: a case is a few compiles of one input, each run in this process
+ * (driver::job_run, on the pool, its descriptors and environment its own), and the text they
+ * write is compared with a checked-in file (NAME.c.stderr, NAME.expect).  `--bless` rewrites
+ * the file.  No build step, no run step, no other compiler.
+ */
+#include "collect.h"
+#include <atomic>
+#include <stddef.h>
+#include "driver/driver.h"
+#include "port/clock.h"
+#include "port/task.h"
+#include <array>
+#include <fcntl.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <sys/stat.h>
+#include <unistd.h>
+
+namespace vtest_suite
+{
+
+Probe &probe_add(Case *c, const char *const *argv, int argc,
+                 const char *expect_path)
+{
+    Probe &p = c->probes.add();
+    p.compile.argv = static_cast<char **>(
+        calloc(static_cast<size_t>(argc) + 2, sizeof(char *)));
+    for (int i = 0; i < argc; i++)
+        p.compile.argv[p.compile.argc++] = text_dup(argv[i]);
+    if (expect_path)
+        p.expect_path = text_dup(expect_path);
+    return p;
+}
+
+namespace
+{
+
+struct Result {
+    bool ok = true;
+    char *detail = nullptr;
+    double milliseconds = 0;
+};
+
+struct Run {
+    const Options *options = nullptr;
+    Array<Case> *cases = nullptr;
+    Array<Result> *results = nullptr;
+    const char *directory = nullptr;
+};
+Run run_state;
+
+struct Captured {
+    int status = 0;
+    char *out = nullptr;
+    char *err = nullptr;
+};
+
+char *capture_read(const char *path)
+{
+    size_t n = 0;
+    char *text = file_text(path, &n);
+    if (!text)
+        return text_dup("");
+    return text;
+}
+
+/* one compile in this process: the status and what it wrote to stdout and stderr */
+Captured compile_run(const Case &c, const Probe &p, const char *tag,
+                     const char *cwd, const char *extra_flag)
+{
+    char *out_path =
+        text_format("%s/%s.%s.out", run_state.directory, c.id, tag);
+    char *err_path =
+        text_format("%s/%s.%s.err", run_state.directory, c.id, tag);
+    int out_fd = open(out_path, O_WRONLY | O_CREAT | O_TRUNC, 0666);
+    int err_fd = open(err_path, O_WRONLY | O_CREAT | O_TRUNC, 0666);
+    Array<char *> argv;
+    argv.add() = p.compile.argv[0];
+    if (extra_flag)
+        argv.add() = const_cast<char *>(extra_flag);
+    for (int i = 1; i < p.compile.argc; i++)
+        argv.add() = p.compile.argv[i];
+    argv.add() = nullptr;
+    Array<char *> env;
+    for (int i = 0; i < p.environment.n; i++)
+        env.add() = p.environment.v[i];
+    if (p.selection_text) {
+        char *selection = text_format("%s/%s.sel", run_state.directory, c.id);
+        FILE *f = fopen(selection, "wb");
+        if (f) {
+            fputs(p.selection_text, f);
+            fclose(f);
+        }
+        env.add() = text_format("VCC_FIELD_USES=%s", selection);
+    }
+    env.add() = nullptr;
+    driver::Environment e = {.cwd = cwd, .outfd = out_fd, .errfd = err_fd};
+    if (p.environment.n || p.selection_text)
+        e.envp = env.v;
+    Captured r;
+    r.status = driver::job_run(argv.n - 1, argv.v, &e);
+    close(out_fd);
+    close(err_fd);
+    r.out = capture_read(out_path);
+    r.err = capture_read(err_path);
+    free(out_path);
+    free(err_path);
+    return r;
+}
+
+/* the text without the job's working directory in front of its paths (vpp, run in that directory, writes them relative) */
+char *replace_all(const char *text, const char *from, const char *to)
+{
+    size_t from_length = strlen(from);
+    size_t to_length = strlen(to);
+    size_t count = 0;
+    for (const char *at = text; (at = strstr(at, from)); at += from_length)
+        count++;
+    char *result =
+        static_cast<char *>(malloc(strlen(text) + count * (to_length + 1) + 1));
+    size_t n = 0;
+    for (const char *at = text; *at;) {
+        if (!strncmp(at, from, from_length)) {
+            memcpy(result + n, to, to_length);
+            n += to_length;
+            at += from_length;
+            continue;
+        }
+        result[n++] = *at++;
+    }
+    result[n] = 0;
+    return result;
+}
+
+char *relative_paths(const char *original, const char *cwd)
+{
+    char *uri = text_format("file://%s/", cwd);
+    const char *text = replace_all(original, uri, "file:///SRCROOT/");
+    free(uri);
+    char *prefix = text_format("%s/", cwd);
+    size_t plen = strlen(prefix);
+    char *result = static_cast<char *>(malloc(strlen(text) + 1));
+    size_t n = 0;
+    for (const char *at = text; *at;) {
+        if (!strncmp(at, prefix, plen)) {
+            at += plen;
+            continue;
+        }
+        result[n++] = *at++;
+    }
+    result[n] = 0;
+    free(prefix);
+    return result;
+}
+
+bool snapshot_compare(const Options &o, const char *path, const char *got,
+                      char **detail)
+{
+    size_t length = 0;
+    char *want = file_text(path, &length);
+    bool same = want && !strcmp(want, got);
+    free(want);
+    if (same)
+        return true;
+    if (o.bless) {
+        FILE *f = fopen(path, "wb");
+        if (f) {
+            fputs(got, f);
+            fclose(f);
+        }
+        return true;
+    }
+    if (!want)
+        *detail = text_format("no %s (vtest suite --bless makes it)", path);
+    else
+        *detail = text_format("the text differs from %s", path);
+    return false;
+}
+
+/* a line of a diagnostic: FILE:LINE:COL: error|warning|note|...: text */
+bool is_head(const char *line, const char *end)
+{
+    const char *p = line;
+    int colons = 0;
+    while (p < end && colons < 3) {
+        if (*p == ':')
+            colons++;
+        p++;
+    }
+    if (colons < 3)
+        return false;
+    return p < end && *p == ' ' &&
+           (!strncmp(p + 1, "error: ", 7) || !strncmp(p + 1, "warning: ", 9) ||
+            !strncmp(p + 1, "note: ", 6) ||
+            !strncmp(p + 1, "fatal error: ", 13) ||
+            !strncmp(p + 1, "remark: ", 8));
+}
+
+/* the first diagnostic line of TEXT that does not end in an id, or null */
+const char *line_without_id(const char *text, char **copy)
+{
+    for (const char *line = text; *line;) {
+        const char *end = strchr(line, '\n');
+        if (!end)
+            end = line + strlen(line);
+        if (is_head(line, end)) {
+            const char *close = end;
+            bool has = end > line && end[-1] == ']';
+            const char *open = nullptr;
+            if (has) {
+                for (open = close - 1; open > line && *open != '['; open--) {
+                }
+                has = *open == '[' && (end - open) > 3;
+            }
+            bool unknown = has && !strncmp(open, "[vcc_unknown]", 13);
+            if (!has || unknown) {
+                *copy = text_format("%.*s", static_cast<int>(end - line), line);
+                return *copy;
+            }
+        }
+        if (!*end)
+            break;
+        line = end + 1;
+    }
+    return nullptr;
+}
+
+bool has_error(const char *text)
+{
+    for (const char *line = text; *line;) {
+        const char *end = strchr(line, '\n');
+        if (!end)
+            end = line + strlen(line);
+        if (is_head(line, end)) {
+            const char *p = strstr(line, ": error: ");
+            const char *q = strstr(line, ": fatal error: ");
+            if ((p && p < end) || (q && q < end))
+                return true;
+        }
+        if (!*end)
+            break;
+        line = end + 1;
+    }
+    return false;
+}
+
+/* --fix on a copy, again while it changes something; the file is the snapshot, and it settles */
+bool fix_check(const Options &o, const Case &c, const Probe &p, char **detail)
+{
+    char *dir = text_format("%s/%s.fix", run_state.directory, c.id);
+    char *command = text_format("rm -rf '%s' && mkdir -p '%s'", dir, dir);
+    if (system(command)) {
+        *detail = text_dup("cannot make the --fix directory");
+        return false;
+    }
+    char *cmd = text_format("cp '%s'/*.h '%s' 2>/dev/null; cp '%s' '%s'", c.cwd,
+                            dir, c.path, dir);
+    if (system(cmd)) {
+    }
+    const char *slash = strrchr(c.path, '/');
+    char *copy = text_format("%s/%s", dir, slash + 1);
+    bool settled = false;
+    for (int pass = 0; pass < 4; pass++) {
+        Captured r = compile_run(c, p, "fix", dir, "--fix");
+        settled = !strstr(r.err, "note: applied");
+        if (settled)
+            break;
+    }
+    if (!settled) {
+        *detail = text_dup("--fix still changes the file after 4 passes");
+        return false;
+    }
+    size_t n = 0;
+    char *got = file_text(copy, &n);
+    bool ok = got && snapshot_compare(o, p.expect_path, got, detail);
+    free(got);
+    free(copy);
+    free(cmd);
+    free(command);
+    free(dir);
+    return ok;
+}
+
+void judge_case(void *, size_t k)
+{
+    const Options &o = *run_state.options;
+    Case &c = (*run_state.cases)[static_cast<int>(k)];
+    Result &r = (*run_state.results)[static_cast<int>(k)];
+    double started = port::clock_seconds();
+    for (int i = 0; i < c.probes.n && r.ok; i++) {
+        Probe &p = c.probes[i];
+        char *detail = nullptr;
+        if (p.checks & check_fix_converges) {
+            r.ok = fix_check(o, c, p, &detail);
+            r.detail = detail;
+            continue;
+        }
+        Captured got = compile_run(c, p, text_format("p%d", i), c.cwd, nullptr);
+        char *text = relative_paths(got.err, c.cwd);
+        if (p.format == ProbeFormat::Report) {
+            char *exit_line = text_dup("");
+            if (got.status)
+                exit_line = text_format("exit %d\n", got.status);
+            const char *stderr_head = "";
+            if (*got.err)
+                stderr_head = "stderr:\n";
+            text = text_format("%s%s%s%s", relative_paths(got.out, c.cwd),
+                               exit_line, stderr_head, text);
+        }
+        if (p.expect_path)
+            r.ok = snapshot_compare(o, p.expect_path, text, &detail);
+        if (r.ok && (p.checks & check_exit_matches_errors) &&
+            (got.status != 0) != has_error(got.err)) {
+            r.ok = false;
+            if (has_error(got.err))
+                detail = text_format("exit status %d with an error reported",
+                                     got.status);
+            else
+                detail = text_format("exit status %d without an error reported",
+                                     got.status);
+        }
+        if (r.ok && (p.checks & check_every_diagnostic_has_id)) {
+            Captured ids =
+                compile_run(c, p, "id", c.cwd, "-fdiagnostics-show-id");
+            char *line = nullptr;
+            if (line_without_id(ids.err, &line)) {
+                r.ok = false;
+                detail = text_format("diagnostic without an id: %s", line);
+            }
+        }
+        r.detail = detail;
+    }
+    r.milliseconds = (port::clock_seconds() - started) * 1000;
+}
+
+void junit_write(const Options &o, const char *suite, Array<Case> &cases,
+                 Array<Result> &results, double seconds)
+{
+    FILE *f = fopen(o.junit, "w");
+    if (!f)
+        return;
+    int failures = 0;
+    for (int i = 0; i < results.n; i++)
+        failures += !results[i].ok;
+    fprintf(f, R"(<?xml version="1.0"?>
+<testsuite name="%s" tests="%d" failures="%d" time="%.3f">
+)",
+            suite, cases.n, failures, seconds);
+    for (int i = 0; i < cases.n; i++) {
+        fprintf(f, R"(<testcase name="%s" time="%.3f")", cases[i].name,
+                results[i].milliseconds / 1000);
+        if (results[i].ok) {
+            fprintf(f, "/>\n");
+            continue;
+        }
+        fprintf(f, R"(><failure message=")");
+        for (const char *p = results[i].detail; p && *p; p++) {
+            if (*p == '<' || *p == '>' || *p == '&' || *p == '"')
+                fprintf(f, "&#%d;", *p);
+            else if (static_cast<unsigned char>(*p) >= 32)
+                fputc(*p, f);
+        }
+        fprintf(f, R"("/></testcase>
+)");
+    }
+    fprintf(f, "</testsuite>\n");
+    fclose(f);
+}
+
+} // namespace
+
+int snapshot_run(const Suite &suite, const Options &o, Array<Case> &cases,
+                 int dropped, double started)
+{
+    std::array<char, 4096> self = {};
+    ssize_t len = readlink("/proc/self/exe", self.data(), self.size() - 1);
+    const char *base = ".";
+    char *slash = nullptr;
+    if (len > 0)
+        slash = strrchr(self.data(), '/');
+    if (slash) {
+        *slash = 0;
+        base = self.data();
+    }
+    const char *directory = o.out_directory;
+    if (!directory)
+        directory = text_format("%s/vtest-out/%s", base, suite.name);
+    char *command =
+        text_format("rm -rf '%s' && mkdir -p '%s'", directory, directory);
+    if (system(command)) {
+        fprintf(stderr, "vtest: cannot make %s\n", directory);
+        return 2;
+    }
+    Array<Result> results;
+    for (int i = 0; i < cases.n; i++)
+        results.add();
+    run_state = {.options = &o,
+                 .cases = &cases,
+                 .results = &results,
+                 .directory = realpath(directory, nullptr)};
+    port::task_budget_set(o.jobs);
+    double ran0 = port::clock_seconds();
+    port::task_parallel_for(static_cast<size_t>(cases.n), o.jobs, judge_case,
+                            nullptr, 0);
+    double ran = port::clock_seconds();
+    int pass = 0, fail = 0, xfail = 0, xpass = 0;
+    for (int i = 0; i < cases.n; i++) {
+        Case &c = cases[i];
+        bool ok = results[i].ok;
+        if (c.xfail && !ok)
+            xfail++;
+        else if (c.xfail) {
+            xpass++;
+            results[i].ok = false;
+            results[i].detail =
+                text_format("passes now: remove the xfail (%s)", c.xfail);
+            printf("XPASS %s %s\n", c.name, results[i].detail);
+        } else if (ok)
+            pass++;
+        else {
+            fail++;
+            if (!o.quiet)
+                printf("FAIL %s: %s\n", c.name, results[i].detail);
+        }
+        if (c.xfail && !ok)
+            results[i].ok = true;
+    }
+    double done = port::clock_seconds();
+    if (o.junit)
+        junit_write(o, suite.name, cases, results, done - started);
+    printf("%s: %d passed, %d failed, %d xfail, %d xpass, %d dropped  (%.2f s: "
+           "collect %.2f, run %.2f)\n",
+           suite.name, pass, fail, xfail, xpass, dropped, done - started,
+           ran0 - started, ran - ran0);
+    if (fail || xpass)
+        return 1;
+    return 0;
+}
+
+} // namespace vtest_suite

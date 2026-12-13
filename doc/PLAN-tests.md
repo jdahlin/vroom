@@ -152,6 +152,16 @@ come from `vtest`'s own counters (T1 adds them).
 - T7: the families below; 128 distinct scripts (1 MB of Python) stand behind the 171
   `ci_test` entries of `src/ci-tests.cmake`.
 
+- T7 diagnostics and objects: in progress on branch `tests/t7-diag`.  `vtest suite diag`
+  (`snapshot.cpp`: the engine of snapshot suites, a case is probes run in process through `driver::job_run`
+  on the pool with the job's own environment and descriptors; `suite-diag.cpp`) replaces `vcc-diag.py`: 373 cases
+  in 0.03 s (the Python: 1.2 s wall).  Kept: the `.stderr`, `.json`, `.sarif`, `.narrated` and `.fixed` files, an id on
+  every C diagnostic, exit status non-zero exactly when an error is reported, `--fix` settling.  Dropped with the
+  clang runs: the location comparison (the snapshot holds the locations), the JSON-rebuilds-the-text and SARIF
+  validity checks (`bench/diag-render.py` and `sarif-check.py` stay: `vcc-mutate.py` uses them).  The `.sarif`
+  and `.json` files are vpp's raw output, no longer re-indented.  Found: `cxx_narrowing_unary_bit_field` now
+  accepts what clang rejects (xfail, TODO.md); two snapshots held stale source line numbers.
+
 ### T7 families
 
 | family | scripts | how |

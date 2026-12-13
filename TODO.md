@@ -1369,3 +1369,5 @@ resolves nowhere (`declared-templates.cpp`'s `template_type`,
   (lifetime of the copy); (4) a copy constructor with defaulted parameters (`B(const B&, int = 71)`)
   is registered directly: the callback needs a thunk taking (to, from).  Validate with
   `bench/msvc-run-tests.py --on-windows` over `except.*` and a test per item.
+
+- diag: narrowing of -s.x: `signed char b{-s.x}` over a bit-field member is accepted without a diagnostic (clang: narrowing error); src/test/diag/cxx_narrowing_unary_bit_field.cpp is xfail in `vtest suite diag`.
