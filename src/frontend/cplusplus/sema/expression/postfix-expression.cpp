@@ -809,6 +809,17 @@ AnalysisResult SemanticAnalysis::postfix(SyntaxRef n, ExpressionMeaning &m)
             return explicit_conversion(n, to, m);
         }
         if (braced) {
+            if (is_void && SyntaxRef(written.clause).size() == 2) {
+                /* [expr.type.conv]/2 (CWG2351): cv void and {} is a prvalue
+                   of the type that performs no initialization */
+                m = ExpressionMeaning();
+                m.type = to;
+                m.evaluation = Constness::Constant;
+                m.value = 0;
+                m.node = expression_node(SemanticNode::Kind::Constant, m,
+                                         n.first_token());
+                return AnalysisResult::WellFormed;
+            }
             if (is_void)
                 return not_supported_because(n, "expr.type.conv",
                                              "a braced conversion to void");
