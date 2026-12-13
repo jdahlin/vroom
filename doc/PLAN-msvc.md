@@ -122,3 +122,43 @@ tests of `src/test/common` and `src/test/port` there (`bench/msvc-unit-tests.ps1
   SEH, the MS mangler for templates and special members, MSVC's own STL (`__vectorcall` types),
   `vcc` linking MSVC executables itself (vlink's PE linker is MinGW's), the harnesses that need
   Python, clang or POSIX tools on Windows.
+
+## Exceptions on the MSVC ABI (steps EW0-EW6; decided 2026-12-14: cl.exe-compatible tables)
+
+Decision: vcc emits what cl.exe emits, so that a throw crosses object files
+of both compilers and the MSVC STL's `std::exception` hierarchy works:
+`.xdata` with `UNW_FLAG_EHANDLER` and `__CxxFrameHandler3` (the version-3
+`FuncInfo`, magic `0x19930522`, uncompressed; vcruntime140 exports it, and
+`__CxxFrameHandler4`'s compressed format is not needed), `_CxxThrowException`
+with a `ThrowInfo`, and MS RTTI type descriptors (`??_R0`) for what is thrown
+or caught.  The 16 gaps behind it are the `try`/`throw` tests of
+`bench/msvc-run-known.txt` ("exceptions on the MSVC ABI").  The VIR side
+(`invoke`, landing pads: `PLAN-vir-eh.md`) exists; this plan reuses it:
+
+- EW0 (this text): the shape.  Cleanups and catch bodies become *funclets*,
+  separate functions the unwinder calls with `rdx` = the parent's establisher
+  frame (vcc's x64 frame is `rbp`-based and `.seh_setframe %rbp, 0`, so a
+  funclet sets `rbp = rdx` and reads the parent's slots at the same
+  offsets).  Anything a funclet uses from the parent must be in a frame slot,
+  not a register: a VIR pass (`eh-prepare`, as LLVM's WinEHPrepare) demotes
+  values live into a funclet to slots.  States come from `IPtoStateMap`
+  (code ranges, no state variable), `UnwindMap` (state -> parent state +
+  cleanup funclet), `TryBlockMap` and `HandlerType` (adjectives, type
+  descriptor, catch-object frame offset, catch funclet which returns the
+  address to continue at).
+- EW1: `throw e` : `ThrowInfo`, `CatchableTypeArray`, `CatchableType`s (copy
+  constructor, destructor), `??_R0` descriptors in COMDAT sections, the call
+  of `_CxxThrowException`.  Test: a throw by vcc caught by cl.exe-built code
+  (`bench/vcc-msvc-interop.py`).
+- EW2: cleanups (`UnwindMap`, `IPtoStateMap`, the funclet, `.xdata` handler
+  data in `platform/win/unwind.cpp`) : destructors run while an exception
+  of cl.exe's passes through vcc frames.
+- EW3: `try`/`catch` (`TryBlockMap`, catch funclets with `.seh_*` of their
+  own, `catch (...)`, rethrow `throw;`, `std::current_exception` helpers).
+- EW4: `noexcept` (terminate funclet), exception specifications, a destructor
+  that throws, `function-try-block`.
+- EW5: the 16 tests natively; `bench/cxx-run.py`'s EH tests as the Linux side.
+- EW6: cross-checks against cl.exe: the same tests built by cl.exe and by vcc
+  run in the VM with the outputs compared; the MS STL's `<exception>`.
+
+Not planned: SEH (`__try`/`__except`), `/EHa`, `__CxxFrameHandler4`.
