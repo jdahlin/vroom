@@ -3695,10 +3695,6 @@ AnalysisResult SemanticAnalysis::template_call(
                [impl.clang] clang reports with each template's reason) */
             /* (from C++11 deduction of auto, auto * and packs is not
                complete enough to say no) */
-            if (tokens.files.behavior.has(LanguageFeature::RvalueReferences))
-                return not_supported_because(
-                    n, "temp.over",
-                    "a call where deduction left no candidate template");
             return ill_formed(n,
                               "no matching function: deduction failed for "
                               "each function template",
