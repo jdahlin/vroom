@@ -204,10 +204,43 @@ bool RawObjectBuilder::bytes_of(
                 return false;
             place = x.as<SemanticNode::Kind::Conversion>().operand();
         }
-        const SemanticNode &target = node(place);
-        if (target.kind != SemanticNode::Kind::Entity ||
-            !constants.static_lvalue(place))
+        if (!constants.static_lvalue(place))
             return false;
+        /* &s.m, &a[2]: the object's relocation and the offset in it */
+        int64_t addend = 0;
+        for (;;) {
+            const SemanticNode &x = node(place);
+            if (x.kind == SemanticNode::Kind::Entity)
+                break;
+            if (x.kind == SemanticNode::Kind::Member) {
+                EntityIndex member =
+                    x.as<SemanticNode::Kind::Member>().member();
+                const Entity &m = analysis.entity_table[member];
+                if (!analysis.initializer_member(member) || m.bit_field ||
+                    m.base_subobject)
+                    return false;
+                addend += static_cast<int64_t>(m.details().offset);
+                place = x.as<SemanticNode::Kind::Member>().object();
+                continue;
+            }
+            if (x.kind != SemanticNode::Kind::Subscript)
+                return false;
+            SemanticIndex array = x.as<SemanticNode::Kind::Subscript>().base();
+            SemanticIndex element =
+                x.as<SemanticNode::Kind::Subscript>().index();
+            if (x.as<SemanticNode::Kind::Subscript>().index_first())
+                std::swap(array, element);
+            const SemanticNode &a = node(array);
+            uint64_t position = 0;
+            if (a.kind != SemanticNode::Kind::Conversion ||
+                a.conversion() != ConversionKind::ArrayToPointer ||
+                !evaluator.integer_constant(element, position))
+                return false;
+            addend += static_cast<int64_t>(position) *
+                      static_cast<int64_t>(analysis.size_of_type(x.type));
+            place = a.as<SemanticNode::Kind::Conversion>().operand();
+        }
+        const SemanticNode &target = node(place);
         const Entity &e = analysis.entity_table[target.entity_a()];
         /* (a reference's symbol is not the address of its object) */
         if (analysis.type_table[e.type.unqualified()].kind ==
@@ -223,7 +256,7 @@ bool RawObjectBuilder::bytes_of(
                             .target = {.kind = RawObjectTarget::Kind::Address,
                                        .entity = target.entity_a(),
                                        .at = n.at},
-                            .addend = 0,
+                            .addend = addend,
                             .size = 8});
         return true;
     }
