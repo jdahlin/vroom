@@ -1435,26 +1435,10 @@ bool CLowering::raw_object(uint32_t s, QualifiedType object,
 {
     RawObject raw;
     if (!RawObjectBuilder(analysis, constants, vtable_layout,
-                          member_function_adj_shift())
+                          member_function_adj_shift(), evaluator)
              .build(object, definition,
-                    cc::ast_builder_options(c)->vir_aid.cxx_skip_body, raw)) {
-        /* an integer, enumeration or bool whose initializer is an
-           expression the analysis evaluates (a conversion, an operator) */
-        const Type &t = analysis.type_table[object.unqualified()];
-        uint64_t size = analysis.size_of_type(object);
-        bool integral = t.kind == Type::Kind::Enumeration ||
-                        (t.kind == Type::Kind::Fundamental &&
-                         fundamental_type_is_integral(t.fundamental));
-        uint64_t value = 0;
-        if (!cc::ast_builder_options(c)->vir_aid.cxx_skip_body || !integral ||
-            (size != 1 && size != 2 && size != 4 && size != 8) ||
-            node(definition).evaluation != Constness::Constant ||
-            !integer_value(definition, &value))
-            return false;
-        raw.bytes.clear();
-        for (uint64_t i = 0; i < size; i++)
-            raw.bytes.append(static_cast<uint8_t>(value >> (8 * i)));
-    }
+                    cc::ast_builder_options(c)->vir_aid.cxx_skip_body, raw))
+        return false;
     OwnedArray<cc::RawRelocation> relocations;
     for (const RawObjectRelocation &r : raw.relocations) {
         uint32_t sym = 0;

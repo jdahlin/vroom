@@ -49,8 +49,9 @@ class RawObjectBuilder
   public:
     RawObjectBuilder(const SemanticAnalysis &analysis,
                      const codegen::ConstantData &constants,
-                     const VtableLayout &vtable_layout, int adj_shift)
-        : analysis(analysis), constants(constants),
+                     const VtableLayout &vtable_layout, int adj_shift,
+                     SemanticAnalysis &evaluator)
+        : analysis(analysis), evaluator(evaluator), constants(constants),
           vtable_layout(vtable_layout), adj_shift(adj_shift)
     {
     }
@@ -63,6 +64,8 @@ class RawObjectBuilder
 
   private:
     const SemanticAnalysis &analysis;
+    /* the same analysis, to evaluate an expression (it is not const) */
+    SemanticAnalysis &evaluator;
     const codegen::ConstantData &constants;
     const VtableLayout &vtable_layout;
     /* how many bits of a member function pointer's adj the virtual flag takes (x86-64 0, else 1) */

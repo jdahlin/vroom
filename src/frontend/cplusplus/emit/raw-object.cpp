@@ -49,7 +49,8 @@ bool RawObjectBuilder::bytes_of(
         if (r.kind == Type::Kind::ClassType)
             return !analysis.dynamic_of(r.entity);
         return r.kind == Type::Kind::Fundamental ||
-               r.kind == Type::Kind::Enumeration || r.kind == Type::Kind::Array;
+               r.kind == Type::Kind::Enumeration ||
+               r.kind == Type::Kind::Pointer || r.kind == Type::Kind::Array;
     }
     if (n.kind == SemanticNode::Kind::InitializerList) {
         NodeList items = analysis.semantics.nodes(
@@ -225,17 +226,25 @@ bool RawObjectBuilder::bytes_of(
                             .size = 8});
         return true;
     }
-    if (n.kind != SemanticNode::Kind::Constant ||
-        n.evaluation != Constness::Constant ||
-        n.type.unqualified() != object.unqualified())
-        return false;
+    bool constant = n.kind == SemanticNode::Kind::Constant &&
+                    n.evaluation == Constness::Constant &&
+                    n.type.unqualified() == object.unqualified();
+    uint64_t value = n.value;
+    bool integral = r.kind == Type::Kind::Enumeration ||
+                    (r.kind == Type::Kind::Fundamental &&
+                     fundamental_type_is_integral(r.fundamental));
+    if (!constant) {
+        /* an integer the analysis evaluates (a conversion, an operator) */
+        if (!integral || n.kind == SemanticNode::Kind::Constant ||
+            !evaluator.integer_constant(index, value))
+            return false;
+    }
     /* a null pointer: zero bits, as the walker's null pointer constant */
     if (r.kind == Type::Kind::Pointer ||
         (r.kind == Type::Kind::Fundamental &&
          r.fundamental == FundamentalType::StdNullptrT))
-        return !n.value && size == 8;
+        return constant && !n.value && size == 8;
     bool scalar = r.kind == Type::Kind::Enumeration;
-    uint64_t value = n.value;
     if (r.kind == Type::Kind::Fundamental) {
         scalar = fundamental_type_is_integral(r.fundamental);
         /* a float's bits as the target stores it, a double's as held */
