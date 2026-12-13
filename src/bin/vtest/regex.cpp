@@ -236,9 +236,10 @@ struct Capture {
 };
 
 struct Subject {
-    const char *text;
-    size_t length;
-    std::array<Capture, 10> *captures;
+    const char *text = nullptr;
+    size_t length = 0;
+    std::array<Capture, 10> *captures = nullptr;
+    const char **matched_end = nullptr;
 };
 
 bool word_character(char c)
@@ -252,8 +253,11 @@ bool match_at(const Subject &s, const Sequence *seq, int index, const char *p,
 
 bool match_next(const Subject &s, const Next *n, const char *p)
 {
-    if (!n)
+    if (!n) {
+        if (s.matched_end)
+            *s.matched_end = p;
         return true;
+    }
     if (n->close) {
         Capture was = (*s.captures)[static_cast<size_t>(n->close)];
         (*s.captures)[static_cast<size_t>(n->close)] = {.begin = n->started,
@@ -383,6 +387,34 @@ bool regex_match(const Regex *r, const char *text, size_t length)
     for (int i = 0; i < r->alternatives.n; i++)
         if (match_at(s, r->alternatives.v[i], 0, text, nullptr))
             return true;
+    return false;
+}
+
+bool regex_find(const Regex *r, const char *text, size_t length, size_t from,
+                Match *m)
+{
+    std::array<Capture, 10> captures = {};
+    const char *end = nullptr;
+    Subject s = {.text = text,
+                 .length = length,
+                 .captures = &captures,
+                 .matched_end = &end};
+    for (size_t start = from; start <= length; start++)
+        for (int i = 0; i < r->alternatives.n; i++)
+            if (match_at(s, r->alternatives.v[i], 0, text + start, nullptr)) {
+                m->begin = start;
+                m->end = static_cast<size_t>(end - text);
+                for (size_t g = 0; g < 10; g++) {
+                    m->group_begin[g] = m->group_end[g] = 0;
+                    if (captures[g].begin) {
+                        m->group_begin[g] =
+                            static_cast<size_t>(captures[g].begin - text);
+                        m->group_end[g] =
+                            static_cast<size_t>(captures[g].end - text);
+                    }
+                }
+                return true;
+            }
     return false;
 }
 

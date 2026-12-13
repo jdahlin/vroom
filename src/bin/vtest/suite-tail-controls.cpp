@@ -84,52 +84,6 @@ struct TailContext {
 
 TailContext tail_context;
 
-/* the text of function NAME in the assembly: after its label up to its .size line; null when missing */
-char *function_body(const char *assembly, const char *name)
-{
-    char *label = text_format("\n%s:", name);
-    const char *at = strstr(assembly, label);
-    free(label);
-    if (!at)
-        return nullptr;
-    const char *start = strchr(at + 1, '\n');
-    if (!start)
-        return nullptr;
-    start++;
-    const char *end = nullptr;
-    for (const char *line = start; *line;) {
-        const char *p = line;
-        while (*p == ' ' || *p == '\t')
-            p++;
-        if (!strncmp(p, ".size", 5) && (p[5] == ' ' || p[5] == '\t')) {
-            p += 5;
-            while (*p == ' ' || *p == '\t')
-                p++;
-            size_t n = strlen(name);
-            if (!strncmp(p, name, n)) {
-                const char *q = p + n;
-                while (*q == ' ' || *q == '\t')
-                    q++;
-                if (*q == ',') {
-                    end = line;
-                    break;
-                }
-            }
-        }
-        const char *next = strchr(line, '\n');
-        if (!next)
-            break;
-        line = next + 1;
-    }
-    if (!end)
-        return nullptr;
-    auto length = static_cast<size_t>(end - start);
-    char *copy = static_cast<char *>(malloc(length + 1));
-    memcpy(copy, start, length);
-    copy[length] = 0;
-    return copy;
-}
-
 bool body_matches(const char *body, const char *pattern)
 {
     const char *why = nullptr;
@@ -139,7 +93,7 @@ bool body_matches(const char *body, const char *pattern)
 
 char *check_assembly(const char *assembly, bool tail)
 {
-    char *plain = function_body(assembly, "ctl_plain");
+    char *plain = asm_function_body(assembly, "ctl_plain");
     if (!plain)
         return text_dup("missing function ctl_plain");
     const char *transfer = "\\b(?:callq?|bl)\\s+ctl_callee\\b";
@@ -163,7 +117,7 @@ char *check_assembly(const char *assembly, bool tail)
         {"ctl_twice_use", "ctl_twice_callee"},
     }};
     for (const Negative &n : negatives) {
-        char *text = function_body(assembly, n.name);
+        char *text = asm_function_body(assembly, n.name);
         if (!text)
             return text_format("missing function %s", n.name);
         char *pattern = text_format("\\b(?:callq?|bl)\\s+%s\\b", n.callee);
