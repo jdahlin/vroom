@@ -1,0 +1,404 @@
+## -fno-pic
+reloc 549 tls
+reloc 551 tls
+sym def 1 1 0
+sym ext 0 1 0
+sym ext_def 1 1 0
+sym f 2 1 0
+sym pushed_default 1 1 0
+sym pushed_hidden 1 1 2
+sym st 1 0 0
+sym tent 1 1 0
+sym tls 6 1 0
+sym undef_fn 0 1 0
+sym use 2 1 0
+sym vdef 1 1 0
+sym vhid_ext 0 1 2
+sym vprot 1 1 3
+sym weakfn 2 2 0
+## -fPIE
+reloc 311 ext
+reloc 312 ext
+reloc 549 tls
+reloc 551 tls
+sym def 1 1 0
+sym ext 0 1 0
+sym ext_def 1 1 0
+sym f 2 1 0
+sym pushed_default 1 1 0
+sym pushed_hidden 1 1 2
+sym st 1 0 0
+sym tent 1 1 0
+sym tls 6 1 0
+sym undef_fn 0 1 0
+sym use 2 1 0
+sym vdef 1 1 0
+sym vhid_ext 0 1 2
+sym vprot 1 1 3
+sym weakfn 2 2 0
+## -fPIC
+reloc 311 def
+reloc 311 ext
+reloc 311 ext_def
+reloc 311 pushed_default
+reloc 311 tent
+reloc 311 vdef
+reloc 312 def
+reloc 312 ext
+reloc 312 ext_def
+reloc 312 pushed_default
+reloc 312 tent
+reloc 312 vdef
+reloc 562 tls
+reloc 563 tls
+reloc 564 tls
+reloc 569 tls
+sym def 1 1 0
+sym ext 0 1 0
+sym ext_def 1 1 0
+sym f 2 1 0
+sym pushed_default 1 1 0
+sym pushed_hidden 1 1 2
+sym st 1 0 0
+sym tent 1 1 0
+sym tls 6 1 0
+sym undef_fn 0 1 0
+sym use 2 1 0
+sym vdef 1 1 0
+sym vhid_ext 0 1 2
+sym vprot 1 1 3
+sym weakfn 2 2 0
+## -fpie
+reloc 311 ext
+reloc 312 ext
+reloc 549 tls
+reloc 551 tls
+sym def 1 1 0
+sym ext 0 1 0
+sym ext_def 1 1 0
+sym f 2 1 0
+sym pushed_default 1 1 0
+sym pushed_hidden 1 1 2
+sym st 1 0 0
+sym tent 1 1 0
+sym tls 6 1 0
+sym undef_fn 0 1 0
+sym use 2 1 0
+sym vdef 1 1 0
+sym vhid_ext 0 1 2
+sym vprot 1 1 3
+sym weakfn 2 2 0
+## -fpic
+reloc 311 def
+reloc 311 ext
+reloc 311 ext_def
+reloc 311 pushed_default
+reloc 311 tent
+reloc 311 vdef
+reloc 312 def
+reloc 312 ext
+reloc 312 ext_def
+reloc 312 pushed_default
+reloc 312 tent
+reloc 312 vdef
+reloc 562 tls
+reloc 563 tls
+reloc 564 tls
+reloc 569 tls
+sym def 1 1 0
+sym ext 0 1 0
+sym ext_def 1 1 0
+sym f 2 1 0
+sym pushed_default 1 1 0
+sym pushed_hidden 1 1 2
+sym st 1 0 0
+sym tent 1 1 0
+sym tls 6 1 0
+sym undef_fn 0 1 0
+sym use 2 1 0
+sym vdef 1 1 0
+sym vhid_ext 0 1 2
+sym vprot 1 1 3
+sym weakfn 2 2 0
+## (default)
+reloc 311 ext
+reloc 312 ext
+reloc 549 tls
+reloc 551 tls
+sym def 1 1 0
+sym ext 0 1 0
+sym ext_def 1 1 0
+sym f 2 1 0
+sym pushed_default 1 1 0
+sym pushed_hidden 1 1 2
+sym st 1 0 0
+sym tent 1 1 0
+sym tls 6 1 0
+sym undef_fn 0 1 0
+sym use 2 1 0
+sym vdef 1 1 0
+sym vhid_ext 0 1 2
+sym vprot 1 1 3
+sym weakfn 2 2 0
+## -fPIC -fvisibility=hidden
+reloc 311 ext
+reloc 311 pushed_default
+reloc 311 vdef
+reloc 312 ext
+reloc 312 pushed_default
+reloc 312 vdef
+reloc 562 tls
+reloc 563 tls
+reloc 564 tls
+reloc 569 tls
+sym def 1 1 2
+sym ext 0 1 0
+sym ext_def 1 1 2
+sym f 2 1 2
+sym pushed_default 1 1 0
+sym pushed_hidden 1 1 2
+sym st 1 0 0
+sym tent 1 1 2
+sym tls 6 1 2
+sym undef_fn 0 1 0
+sym use 2 1 2
+sym vdef 1 1 0
+sym vhid_ext 0 1 2
+sym vprot 1 1 3
+sym weakfn 2 2 2
+## -fPIC -fvisibility=protected
+reloc 311 ext
+reloc 311 pushed_default
+reloc 311 vdef
+reloc 312 ext
+reloc 312 pushed_default
+reloc 312 vdef
+reloc 562 tls
+reloc 563 tls
+reloc 564 tls
+reloc 569 tls
+sym def 1 1 3
+sym ext 0 1 0
+sym ext_def 1 1 3
+sym f 2 1 3
+sym pushed_default 1 1 0
+sym pushed_hidden 1 1 2
+sym st 1 0 0
+sym tent 1 1 3
+sym tls 6 1 3
+sym undef_fn 0 1 0
+sym use 2 1 3
+sym vdef 1 1 0
+sym vhid_ext 0 1 2
+sym vprot 1 1 3
+sym weakfn 2 2 3
+## -fPIC -fvisibility=default
+reloc 311 def
+reloc 311 ext
+reloc 311 ext_def
+reloc 311 pushed_default
+reloc 311 tent
+reloc 311 vdef
+reloc 312 def
+reloc 312 ext
+reloc 312 ext_def
+reloc 312 pushed_default
+reloc 312 tent
+reloc 312 vdef
+reloc 562 tls
+reloc 563 tls
+reloc 564 tls
+reloc 569 tls
+sym def 1 1 0
+sym ext 0 1 0
+sym ext_def 1 1 0
+sym f 2 1 0
+sym pushed_default 1 1 0
+sym pushed_hidden 1 1 2
+sym st 1 0 0
+sym tent 1 1 0
+sym tls 6 1 0
+sym undef_fn 0 1 0
+sym use 2 1 0
+sym vdef 1 1 0
+sym vhid_ext 0 1 2
+sym vprot 1 1 3
+sym weakfn 2 2 0
+## -fPIC -fvisibility=internal
+reloc 311 ext
+reloc 311 pushed_default
+reloc 311 vdef
+reloc 312 ext
+reloc 312 pushed_default
+reloc 312 vdef
+reloc 562 tls
+reloc 563 tls
+reloc 564 tls
+reloc 569 tls
+sym def 1 1 2
+sym ext 0 1 0
+sym ext_def 1 1 2
+sym f 2 1 2
+sym pushed_default 1 1 0
+sym pushed_hidden 1 1 2
+sym st 1 0 0
+sym tent 1 1 2
+sym tls 6 1 2
+sym undef_fn 0 1 0
+sym use 2 1 2
+sym vdef 1 1 0
+sym vhid_ext 0 1 2
+sym vprot 1 1 3
+sym weakfn 2 2 2
+## -fPIE -fvisibility=hidden
+reloc 311 ext
+reloc 312 ext
+reloc 549 tls
+reloc 551 tls
+sym def 1 1 2
+sym ext 0 1 0
+sym ext_def 1 1 2
+sym f 2 1 2
+sym pushed_default 1 1 0
+sym pushed_hidden 1 1 2
+sym st 1 0 0
+sym tent 1 1 2
+sym tls 6 1 2
+sym undef_fn 0 1 0
+sym use 2 1 2
+sym vdef 1 1 0
+sym vhid_ext 0 1 2
+sym vprot 1 1 3
+sym weakfn 2 2 2
+## -fPIE -fvisibility=protected
+reloc 311 ext
+reloc 312 ext
+reloc 549 tls
+reloc 551 tls
+sym def 1 1 3
+sym ext 0 1 0
+sym ext_def 1 1 3
+sym f 2 1 3
+sym pushed_default 1 1 0
+sym pushed_hidden 1 1 2
+sym st 1 0 0
+sym tent 1 1 3
+sym tls 6 1 3
+sym undef_fn 0 1 0
+sym use 2 1 3
+sym vdef 1 1 0
+sym vhid_ext 0 1 2
+sym vprot 1 1 3
+sym weakfn 2 2 3
+## -fPIE -fvisibility=default
+reloc 311 ext
+reloc 312 ext
+reloc 549 tls
+reloc 551 tls
+sym def 1 1 0
+sym ext 0 1 0
+sym ext_def 1 1 0
+sym f 2 1 0
+sym pushed_default 1 1 0
+sym pushed_hidden 1 1 2
+sym st 1 0 0
+sym tent 1 1 0
+sym tls 6 1 0
+sym undef_fn 0 1 0
+sym use 2 1 0
+sym vdef 1 1 0
+sym vhid_ext 0 1 2
+sym vprot 1 1 3
+sym weakfn 2 2 0
+## -fPIE -fvisibility=internal
+reloc 311 ext
+reloc 312 ext
+reloc 549 tls
+reloc 551 tls
+sym def 1 1 2
+sym ext 0 1 0
+sym ext_def 1 1 2
+sym f 2 1 2
+sym pushed_default 1 1 0
+sym pushed_hidden 1 1 2
+sym st 1 0 0
+sym tent 1 1 2
+sym tls 6 1 2
+sym undef_fn 0 1 0
+sym use 2 1 2
+sym vdef 1 1 0
+sym vhid_ext 0 1 2
+sym vprot 1 1 3
+sym weakfn 2 2 2
+## -fno-pic -fvisibility=hidden
+reloc 549 tls
+reloc 551 tls
+sym def 1 1 2
+sym ext 0 1 0
+sym ext_def 1 1 2
+sym f 2 1 2
+sym pushed_default 1 1 0
+sym pushed_hidden 1 1 2
+sym st 1 0 0
+sym tent 1 1 2
+sym tls 6 1 2
+sym undef_fn 0 1 0
+sym use 2 1 2
+sym vdef 1 1 0
+sym vhid_ext 0 1 2
+sym vprot 1 1 3
+sym weakfn 2 2 2
+## -fno-pic -fvisibility=protected
+reloc 549 tls
+reloc 551 tls
+sym def 1 1 3
+sym ext 0 1 0
+sym ext_def 1 1 3
+sym f 2 1 3
+sym pushed_default 1 1 0
+sym pushed_hidden 1 1 2
+sym st 1 0 0
+sym tent 1 1 3
+sym tls 6 1 3
+sym undef_fn 0 1 0
+sym use 2 1 3
+sym vdef 1 1 0
+sym vhid_ext 0 1 2
+sym vprot 1 1 3
+sym weakfn 2 2 3
+## -fno-pic -fvisibility=default
+reloc 549 tls
+reloc 551 tls
+sym def 1 1 0
+sym ext 0 1 0
+sym ext_def 1 1 0
+sym f 2 1 0
+sym pushed_default 1 1 0
+sym pushed_hidden 1 1 2
+sym st 1 0 0
+sym tent 1 1 0
+sym tls 6 1 0
+sym undef_fn 0 1 0
+sym use 2 1 0
+sym vdef 1 1 0
+sym vhid_ext 0 1 2
+sym vprot 1 1 3
+sym weakfn 2 2 0
+## -fno-pic -fvisibility=internal
+reloc 549 tls
+reloc 551 tls
+sym def 1 1 2
+sym ext 0 1 0
+sym ext_def 1 1 2
+sym f 2 1 2
+sym pushed_default 1 1 0
+sym pushed_hidden 1 1 2
+sym st 1 0 0
+sym tent 1 1 2
+sym tls 6 1 2
+sym undef_fn 0 1 0
+sym use 2 1 2
+sym vdef 1 1 0
+sym vhid_ext 0 1 2
+sym vprot 1 1 3
+sym weakfn 2 2 2

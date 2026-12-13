@@ -172,6 +172,9 @@ come from `vtest`'s own counters (T1 adds them).
   (the object holds the compilation directory, which the driver takes from the process's cwd: a job-directory option is the
   fix).  Found by running the assembler in one process: `as_begin` left `.intel_syntax`, the x86 prefix state and the
   register-alias table (a dangling pointer into the truncated definitions region) from the previous source: fixed.
+  `vtest suite pic` replaces `vcc-pic.py` (12 cases, 184 compiles: 0.03 s, Python 5 s): GOT/TLS relocations and symbols read from the
+  object in process (`snapshot-elf.cpp`), expectations from clang's objects (`pic/*.expect`, `const-reloc.sections`); the variants
+  that assembled vcc's `-S` output with clang are dropped (clang is not run).
 
 ### T7 families
 

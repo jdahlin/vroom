@@ -1,0 +1,34 @@
+## -fno-pic
+sym al 2 1 0
+sym p 2 1 0
+sym t 2 1 0
+sym u 2 1 0
+## -fPIE
+sym al 2 1 0
+sym p 2 1 0
+sym t 2 1 0
+sym u 2 1 0
+## -fPIC
+reloc 311 al
+reloc 312 al
+sym al 2 1 0
+sym p 2 1 0
+sym t 2 1 0
+sym u 2 1 0
+## -fpie
+sym al 2 1 0
+sym p 2 1 0
+sym t 2 1 0
+sym u 2 1 0
+## -fpic
+reloc 311 al
+reloc 312 al
+sym al 2 1 0
+sym p 2 1 0
+sym t 2 1 0
+sym u 2 1 0
+## (default)
+sym al 2 1 0
+sym p 2 1 0
+sym t 2 1 0
+sym u 2 1 0

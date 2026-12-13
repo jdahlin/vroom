@@ -1,0 +1,266 @@
+## -fno-pic
+reloc 541 b
+reloc 542 b
+reloc 549 a
+reloc 549 c
+reloc 549 d
+reloc 549 e
+reloc 551 a
+reloc 551 c
+reloc 551 d
+reloc 551 e
+sym a 6 1 0
+sym b 6 1 0
+sym c 6 1 0
+sym d 6 1 0
+sym e 6 1 0
+sym f 2 1 0
+## -fPIE
+reloc 541 b
+reloc 542 b
+reloc 549 a
+reloc 549 c
+reloc 549 d
+reloc 549 e
+reloc 551 a
+reloc 551 c
+reloc 551 d
+reloc 551 e
+sym a 6 1 0
+sym b 6 1 0
+sym c 6 1 0
+sym d 6 1 0
+sym e 6 1 0
+sym f 2 1 0
+## -fPIC
+reloc 541 c
+reloc 542 c
+reloc 549 d
+reloc 551 d
+reloc 562 a
+reloc 562 b
+reloc 562 e
+reloc 563 a
+reloc 563 b
+reloc 563 e
+reloc 564 a
+reloc 564 b
+reloc 564 e
+reloc 569 a
+reloc 569 b
+reloc 569 e
+sym a 6 1 0
+sym b 6 1 0
+sym c 6 1 0
+sym d 6 1 0
+sym e 6 1 0
+sym f 2 1 0
+## -fpie
+reloc 541 b
+reloc 542 b
+reloc 549 a
+reloc 549 c
+reloc 549 d
+reloc 549 e
+reloc 551 a
+reloc 551 c
+reloc 551 d
+reloc 551 e
+sym a 6 1 0
+sym b 6 1 0
+sym c 6 1 0
+sym d 6 1 0
+sym e 6 1 0
+sym f 2 1 0
+## -fpic
+reloc 541 c
+reloc 542 c
+reloc 549 d
+reloc 551 d
+reloc 562 a
+reloc 562 b
+reloc 562 e
+reloc 563 a
+reloc 563 b
+reloc 563 e
+reloc 564 a
+reloc 564 b
+reloc 564 e
+reloc 569 a
+reloc 569 b
+reloc 569 e
+sym a 6 1 0
+sym b 6 1 0
+sym c 6 1 0
+sym d 6 1 0
+sym e 6 1 0
+sym f 2 1 0
+## (default)
+reloc 541 b
+reloc 542 b
+reloc 549 a
+reloc 549 c
+reloc 549 d
+reloc 549 e
+reloc 551 a
+reloc 551 c
+reloc 551 d
+reloc 551 e
+sym a 6 1 0
+sym b 6 1 0
+sym c 6 1 0
+sym d 6 1 0
+sym e 6 1 0
+sym f 2 1 0
+## -fPIC -ftls-model=global-dynamic
+reloc 541 c
+reloc 542 c
+reloc 549 d
+reloc 551 d
+reloc 562 a
+reloc 562 b
+reloc 562 e
+reloc 563 a
+reloc 563 b
+reloc 563 e
+reloc 564 a
+reloc 564 b
+reloc 564 e
+reloc 569 a
+reloc 569 b
+reloc 569 e
+sym a 6 1 0
+sym b 6 1 0
+sym c 6 1 0
+sym d 6 1 0
+sym e 6 1 0
+sym f 2 1 0
+## -fPIC -ftls-model=local-dynamic
+reloc 541 c
+reloc 542 c
+reloc 549 d
+reloc 551 d
+reloc 562 a
+reloc 562 b
+reloc 562 e
+reloc 563 a
+reloc 563 b
+reloc 563 e
+reloc 564 a
+reloc 564 b
+reloc 564 e
+reloc 569 a
+reloc 569 b
+reloc 569 e
+sym a 6 1 0
+sym b 6 1 0
+sym c 6 1 0
+sym d 6 1 0
+sym e 6 1 0
+sym f 2 1 0
+## -fPIC -ftls-model=initial-exec
+reloc 541 a
+reloc 541 b
+reloc 541 c
+reloc 542 a
+reloc 542 b
+reloc 542 c
+reloc 549 d
+reloc 551 d
+reloc 562 e
+reloc 563 e
+reloc 564 e
+reloc 569 e
+sym a 6 1 0
+sym b 6 1 0
+sym c 6 1 0
+sym d 6 1 0
+sym e 6 1 0
+sym f 2 1 0
+## -fPIC -ftls-model=local-exec
+reloc 541 c
+reloc 542 c
+reloc 549 a
+reloc 549 b
+reloc 549 d
+reloc 551 a
+reloc 551 b
+reloc 551 d
+reloc 562 e
+reloc 563 e
+reloc 564 e
+reloc 569 e
+sym a 6 1 0
+sym b 6 1 0
+sym c 6 1 0
+sym d 6 1 0
+sym e 6 1 0
+sym f 2 1 0
+## -fno-pic -ftls-model=global-dynamic
+reloc 541 b
+reloc 542 b
+reloc 549 a
+reloc 549 c
+reloc 549 d
+reloc 549 e
+reloc 551 a
+reloc 551 c
+reloc 551 d
+reloc 551 e
+sym a 6 1 0
+sym b 6 1 0
+sym c 6 1 0
+sym d 6 1 0
+sym e 6 1 0
+sym f 2 1 0
+## -fno-pic -ftls-model=local-dynamic
+reloc 541 b
+reloc 542 b
+reloc 549 a
+reloc 549 c
+reloc 549 d
+reloc 549 e
+reloc 551 a
+reloc 551 c
+reloc 551 d
+reloc 551 e
+sym a 6 1 0
+sym b 6 1 0
+sym c 6 1 0
+sym d 6 1 0
+sym e 6 1 0
+sym f 2 1 0
+## -fno-pic -ftls-model=initial-exec
+reloc 541 b
+reloc 542 b
+reloc 549 a
+reloc 549 c
+reloc 549 d
+reloc 549 e
+reloc 551 a
+reloc 551 c
+reloc 551 d
+reloc 551 e
+sym a 6 1 0
+sym b 6 1 0
+sym c 6 1 0
+sym d 6 1 0
+sym e 6 1 0
+sym f 2 1 0
+## -fno-pic -ftls-model=local-exec
+reloc 549 a
+reloc 549 b
+reloc 549 c
+reloc 549 d
+reloc 549 e
+reloc 551 a
+reloc 551 b
+reloc 551 c
+reloc 551 d
+reloc 551 e
+sym a 6 1 0
+sym b 6 1 0
+sym c 6 1 0
+sym d 6 1 0
+sym e 6 1 0
+sym f 2 1 0

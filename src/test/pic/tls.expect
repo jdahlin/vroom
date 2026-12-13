@@ -1,0 +1,306 @@
+## -fno-pic
+reloc 541 et
+reloc 542 et
+reloc 549 ht
+reloc 549 st
+reloc 549 t
+reloc 549 tb
+reloc 551 ht
+reloc 551 st
+reloc 551 t
+reloc 551 tb
+sym addr 2 1 0
+sym et 6 1 0
+sym get 2 1 0
+sym ht 6 1 2
+sym set 2 1 0
+sym st 6 0 0
+sym t 6 1 0
+sym tb 6 1 0
+## -fPIE
+reloc 541 et
+reloc 542 et
+reloc 549 ht
+reloc 549 st
+reloc 549 t
+reloc 549 tb
+reloc 551 ht
+reloc 551 st
+reloc 551 t
+reloc 551 tb
+sym addr 2 1 0
+sym et 6 1 0
+sym get 2 1 0
+sym ht 6 1 2
+sym set 2 1 0
+sym st 6 0 0
+sym t 6 1 0
+sym tb 6 1 0
+## -fPIC
+reloc 562 et
+reloc 562 ht
+reloc 562 st
+reloc 562 t
+reloc 562 tb
+reloc 563 et
+reloc 563 ht
+reloc 563 st
+reloc 563 t
+reloc 563 tb
+reloc 564 et
+reloc 564 ht
+reloc 564 st
+reloc 564 t
+reloc 564 tb
+reloc 569 et
+reloc 569 ht
+reloc 569 st
+reloc 569 t
+reloc 569 tb
+sym addr 2 1 0
+sym et 6 1 0
+sym get 2 1 0
+sym ht 6 1 2
+sym set 2 1 0
+sym st 6 0 0
+sym t 6 1 0
+sym tb 6 1 0
+## -fpie
+reloc 541 et
+reloc 542 et
+reloc 549 ht
+reloc 549 st
+reloc 549 t
+reloc 549 tb
+reloc 551 ht
+reloc 551 st
+reloc 551 t
+reloc 551 tb
+sym addr 2 1 0
+sym et 6 1 0
+sym get 2 1 0
+sym ht 6 1 2
+sym set 2 1 0
+sym st 6 0 0
+sym t 6 1 0
+sym tb 6 1 0
+## -fpic
+reloc 562 et
+reloc 562 ht
+reloc 562 st
+reloc 562 t
+reloc 562 tb
+reloc 563 et
+reloc 563 ht
+reloc 563 st
+reloc 563 t
+reloc 563 tb
+reloc 564 et
+reloc 564 ht
+reloc 564 st
+reloc 564 t
+reloc 564 tb
+reloc 569 et
+reloc 569 ht
+reloc 569 st
+reloc 569 t
+reloc 569 tb
+sym addr 2 1 0
+sym et 6 1 0
+sym get 2 1 0
+sym ht 6 1 2
+sym set 2 1 0
+sym st 6 0 0
+sym t 6 1 0
+sym tb 6 1 0
+## (default)
+reloc 541 et
+reloc 542 et
+reloc 549 ht
+reloc 549 st
+reloc 549 t
+reloc 549 tb
+reloc 551 ht
+reloc 551 st
+reloc 551 t
+reloc 551 tb
+sym addr 2 1 0
+sym et 6 1 0
+sym get 2 1 0
+sym ht 6 1 2
+sym set 2 1 0
+sym st 6 0 0
+sym t 6 1 0
+sym tb 6 1 0
+## -fPIC -ftls-model=global-dynamic
+reloc 562 et
+reloc 562 ht
+reloc 562 st
+reloc 562 t
+reloc 562 tb
+reloc 563 et
+reloc 563 ht
+reloc 563 st
+reloc 563 t
+reloc 563 tb
+reloc 564 et
+reloc 564 ht
+reloc 564 st
+reloc 564 t
+reloc 564 tb
+reloc 569 et
+reloc 569 ht
+reloc 569 st
+reloc 569 t
+reloc 569 tb
+sym addr 2 1 0
+sym et 6 1 0
+sym get 2 1 0
+sym ht 6 1 2
+sym set 2 1 0
+sym st 6 0 0
+sym t 6 1 0
+sym tb 6 1 0
+## -fPIC -ftls-model=local-dynamic
+reloc 562 et
+reloc 562 ht
+reloc 562 st
+reloc 562 t
+reloc 562 tb
+reloc 563 et
+reloc 563 ht
+reloc 563 st
+reloc 563 t
+reloc 563 tb
+reloc 564 et
+reloc 564 ht
+reloc 564 st
+reloc 564 t
+reloc 564 tb
+reloc 569 et
+reloc 569 ht
+reloc 569 st
+reloc 569 t
+reloc 569 tb
+sym addr 2 1 0
+sym et 6 1 0
+sym get 2 1 0
+sym ht 6 1 2
+sym set 2 1 0
+sym st 6 0 0
+sym t 6 1 0
+sym tb 6 1 0
+## -fPIC -ftls-model=initial-exec
+reloc 541 et
+reloc 541 ht
+reloc 541 st
+reloc 541 t
+reloc 541 tb
+reloc 542 et
+reloc 542 ht
+reloc 542 st
+reloc 542 t
+reloc 542 tb
+sym addr 2 1 0
+sym et 6 1 0
+sym get 2 1 0
+sym ht 6 1 2
+sym set 2 1 0
+sym st 6 0 0
+sym t 6 1 0
+sym tb 6 1 0
+## -fPIC -ftls-model=local-exec
+reloc 549 et
+reloc 549 ht
+reloc 549 st
+reloc 549 t
+reloc 549 tb
+reloc 551 et
+reloc 551 ht
+reloc 551 st
+reloc 551 t
+reloc 551 tb
+sym addr 2 1 0
+sym et 6 1 0
+sym get 2 1 0
+sym ht 6 1 2
+sym set 2 1 0
+sym st 6 0 0
+sym t 6 1 0
+sym tb 6 1 0
+## -fno-pic -ftls-model=global-dynamic
+reloc 541 et
+reloc 542 et
+reloc 549 ht
+reloc 549 st
+reloc 549 t
+reloc 549 tb
+reloc 551 ht
+reloc 551 st
+reloc 551 t
+reloc 551 tb
+sym addr 2 1 0
+sym et 6 1 0
+sym get 2 1 0
+sym ht 6 1 2
+sym set 2 1 0
+sym st 6 0 0
+sym t 6 1 0
+sym tb 6 1 0
+## -fno-pic -ftls-model=local-dynamic
+reloc 541 et
+reloc 542 et
+reloc 549 ht
+reloc 549 st
+reloc 549 t
+reloc 549 tb
+reloc 551 ht
+reloc 551 st
+reloc 551 t
+reloc 551 tb
+sym addr 2 1 0
+sym et 6 1 0
+sym get 2 1 0
+sym ht 6 1 2
+sym set 2 1 0
+sym st 6 0 0
+sym t 6 1 0
+sym tb 6 1 0
+## -fno-pic -ftls-model=initial-exec
+reloc 541 et
+reloc 542 et
+reloc 549 ht
+reloc 549 st
+reloc 549 t
+reloc 549 tb
+reloc 551 ht
+reloc 551 st
+reloc 551 t
+reloc 551 tb
+sym addr 2 1 0
+sym et 6 1 0
+sym get 2 1 0
+sym ht 6 1 2
+sym set 2 1 0
+sym st 6 0 0
+sym t 6 1 0
+sym tb 6 1 0
+## -fno-pic -ftls-model=local-exec
+reloc 549 et
+reloc 549 ht
+reloc 549 st
+reloc 549 t
+reloc 549 tb
+reloc 551 et
+reloc 551 ht
+reloc 551 st
+reloc 551 t
+reloc 551 tb
+sym addr 2 1 0
+sym et 6 1 0
+sym get 2 1 0
+sym ht 6 1 2
+sym set 2 1 0
+sym st 6 0 0
+sym t 6 1 0
+sym tb 6 1 0

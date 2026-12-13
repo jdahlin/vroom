@@ -1,0 +1,152 @@
+/*
+ * What a snapshot probe records of an ELF64 object (snapshot formats ElfSummary and ObjectSections):
+ *   ElfSummary      "reloc TYPE SYMBOL" for each relocation that is a GOT or TLS kind (aarch64), and
+ *                   "sym NAME TYPE BIND VISIBILITY" for each symbol that is not a section or file
+ *                   symbol, nor a local label (.L, $), as sorted unique lines; numbers, not names
+ *   ObjectSections  "NAME SECTION WRITABLE" for each defined data object symbol: an absolute pointer in
+ *                   .rodata prevents a PIE link even when the relocation kind is right
+ * The checked-in expectations were made from clang's objects by the same rules (doc/PLAN-tests.md T7).
+ */
+#include "collect.h"
+#include <algorithm>
+#include <array>
+#include <elf.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+namespace vtest_suite
+{
+
+namespace
+{
+
+/* the aarch64 relocation types whose names have GOT or TLS in them (llvm's AArch64.def) */
+constexpr std::array<uint32_t, 155> got_or_tls_types = {
+    25,  26,  27,  28,  80,  81,  82,  83,   84,   85,   86,   87,  88,
+    89,  90,  91,  92,  93,  94,  95,  96,   97,   98,   99,   100, 101,
+    102, 103, 104, 105, 106, 107, 108, 109,  110,  111,  112,  113, 114,
+    115, 116, 117, 118, 119, 120, 121, 122,  123,  124,  125,  126, 127,
+    184, 185, 186, 187, 300, 301, 302, 303,  304,  305,  306,  307, 308,
+    309, 310, 311, 312, 313, 315, 512, 513,  514,  515,  516,  517, 518,
+    519, 520, 521, 522, 523, 524, 525, 526,  527,  528,  529,  530, 531,
+    532, 533, 534, 535, 536, 537, 538, 539,  540,  541,  542,  543, 544,
+    545, 546, 547, 548, 549, 550, 551, 552,  553,  554,  555,  556, 557,
+    558, 559, 560, 561, 562, 563, 564, 565,  566,  567,  568,  569, 570,
+    571, 572, 573, 581, 582, 583, 584, 585,  586,  587,  588,  589, 590,
+    591, 592, 593, 594, 595, 596, 597, 1028, 1029, 1030, 1031, 1043};
+
+int compare_lines(const void *a, const void *b)
+{
+    return strcmp(*static_cast<char *const *>(a),
+                  *static_cast<char *const *>(b));
+}
+
+template <class T>
+bool read_at(const char *file, size_t length, uint64_t offset, T *out)
+{
+    if (offset > length || sizeof(T) > length - offset)
+        return false;
+    memcpy(out, file + offset, sizeof(T));
+    return true;
+}
+
+char *lines_text(Array<char *> *lines)
+{
+    qsort(lines->v, static_cast<size_t>(lines->n), sizeof(char *),
+          compare_lines);
+    char *text = text_dup("");
+    for (int i = 0; i < lines->n; i++)
+        if (!i || strcmp(lines->v[i], lines->v[i - 1]))
+            text = text_format("%s%s\n", text, lines->v[i]);
+    return text;
+}
+
+bool skipped_name(const char *name)
+{
+    return !*name || !strncmp(name, ".L", 2) || *name == '$';
+}
+
+} // namespace
+
+char *elf_summary_text(const char *path, bool sections_only)
+{
+    size_t length = 0;
+    char *file = file_text(path, &length);
+    Elf64_Ehdr header = {};
+    if (!file || !read_at(file, length, 0, &header) ||
+        memcmp(file, ELFMAG, SELFMAG))
+        return text_dup("(not an ELF64 object)\n");
+    Array<Elf64_Shdr> sections;
+    for (int i = 0; i < header.e_shnum; i++) {
+        Elf64_Shdr s = {};
+        read_at(file, length,
+                header.e_shoff + static_cast<uint64_t>(i) * sizeof s, &s);
+        sections.add() = s;
+    }
+    const Elf64_Shdr &names = sections[header.e_shstrndx];
+    Array<char *> lines;
+    for (int i = 0; i < sections.n; i++) {
+        const Elf64_Shdr &table = sections[i];
+        if (table.sh_type != SHT_SYMTAB ||
+            table.sh_link >= static_cast<uint32_t>(sections.n))
+            continue;
+        const Elf64_Shdr &strings = sections[static_cast<int>(table.sh_link)];
+        for (uint64_t k = 1; k < table.sh_size / sizeof(Elf64_Sym); k++) {
+            Elf64_Sym sym = {};
+            if (!read_at(file, length, table.sh_offset + k * sizeof sym, &sym))
+                break;
+            const char *name = file + strings.sh_offset + sym.st_name;
+            int type = ELF64_ST_TYPE(sym.st_info);
+            if (type == STT_SECTION || type == STT_FILE || skipped_name(name))
+                continue;
+            if (!sections_only) {
+                lines.add() =
+                    text_format("sym %s %d %d %d", name, type,
+                                ELF64_ST_BIND(sym.st_info), sym.st_other & 3);
+                continue;
+            }
+            if (type == STT_OBJECT && sym.st_shndx &&
+                sym.st_shndx < sections.n) {
+                const Elf64_Shdr &target = sections[sym.st_shndx];
+                lines.add() = text_format(
+                    "%s %s %d", name, file + names.sh_offset + target.sh_name,
+                    static_cast<int>(target.sh_flags & SHF_WRITE));
+            }
+        }
+    }
+    if (!sections_only) {
+        for (int i = 0; i < sections.n; i++) {
+            const Elf64_Shdr &rela = sections[i];
+            if (rela.sh_type != SHT_RELA ||
+                rela.sh_link >= static_cast<uint32_t>(sections.n))
+                continue;
+            const Elf64_Shdr &table = sections[static_cast<int>(rela.sh_link)];
+            const Elf64_Shdr &strings =
+                sections[static_cast<int>(table.sh_link)];
+            for (uint64_t k = 0; k < rela.sh_size / sizeof(Elf64_Rela); k++) {
+                Elf64_Rela r = {};
+                Elf64_Sym sym = {};
+                if (!read_at(file, length, rela.sh_offset + k * sizeof r, &r) ||
+                    !read_at(file, length,
+                             table.sh_offset +
+                                 ELF64_R_SYM(r.r_info) * sizeof sym,
+                             &sym))
+                    continue;
+                uint32_t type = static_cast<uint32_t>(ELF64_R_TYPE(r.r_info));
+                if (!std::binary_search(got_or_tls_types.begin(),
+                                        got_or_tls_types.end(), type))
+                    continue;
+                const char *name = file + strings.sh_offset + sym.st_name;
+                if (ELF64_ST_TYPE(sym.st_info) == STT_SECTION)
+                    name =
+                        file + names.sh_offset + sections[sym.st_shndx].sh_name;
+                lines.add() = text_format("reloc %u %s", type, name);
+            }
+        }
+    }
+    free(file);
+    return lines_text(&lines);
+}
+
+} // namespace vtest_suite

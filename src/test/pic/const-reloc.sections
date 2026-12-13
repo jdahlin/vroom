@@ -1,0 +1,72 @@
+## aarch64-linux-gnu -fno-pic 0
+const_data_pointer .rodata 0
+const_function_pointer .rodata 0
+const_string_table .rodata 0
+mutable_pointer .data 1
+plain_constant .rodata 0
+## aarch64-linux-gnu -fno-pic 1
+const_data_pointer .rodata.const_data_pointer 0
+const_function_pointer .rodata.const_function_pointer 0
+const_string_table .rodata.const_string_table 0
+mutable_pointer .data.mutable_pointer 1
+plain_constant .rodata.plain_constant 0
+## aarch64-linux-gnu -fPIE 0
+const_data_pointer .data.rel.ro 1
+const_function_pointer .data.rel.ro 1
+const_string_table .data.rel.ro 1
+mutable_pointer .data 1
+plain_constant .rodata 0
+## aarch64-linux-gnu -fPIE 1
+const_data_pointer .data.rel.ro.const_data_pointer 1
+const_function_pointer .data.rel.ro.const_function_pointer 1
+const_string_table .data.rel.ro.const_string_table 1
+mutable_pointer .data.mutable_pointer 1
+plain_constant .rodata.plain_constant 0
+## aarch64-linux-gnu -fPIC 0
+const_data_pointer .data.rel.ro 1
+const_function_pointer .data.rel.ro 1
+const_string_table .data.rel.ro 1
+mutable_pointer .data 1
+plain_constant .rodata 0
+## aarch64-linux-gnu -fPIC 1
+const_data_pointer .data.rel.ro.const_data_pointer 1
+const_function_pointer .data.rel.ro.const_function_pointer 1
+const_string_table .data.rel.ro.const_string_table 1
+mutable_pointer .data.mutable_pointer 1
+plain_constant .rodata.plain_constant 0
+## x86_64-linux-gnu -fno-pic 0
+const_data_pointer .rodata 0
+const_function_pointer .rodata 0
+const_string_table .rodata 0
+mutable_pointer .data 1
+plain_constant .rodata 0
+## x86_64-linux-gnu -fno-pic 1
+const_data_pointer .rodata.const_data_pointer 0
+const_function_pointer .rodata.const_function_pointer 0
+const_string_table .rodata.const_string_table 0
+mutable_pointer .data.mutable_pointer 1
+plain_constant .rodata.plain_constant 0
+## x86_64-linux-gnu -fPIE 0
+const_data_pointer .data.rel.ro 1
+const_function_pointer .data.rel.ro 1
+const_string_table .data.rel.ro 1
+mutable_pointer .data 1
+plain_constant .rodata 0
+## x86_64-linux-gnu -fPIE 1
+const_data_pointer .data.rel.ro.const_data_pointer 1
+const_function_pointer .data.rel.ro.const_function_pointer 1
+const_string_table .data.rel.ro.const_string_table 1
+mutable_pointer .data.mutable_pointer 1
+plain_constant .rodata.plain_constant 0
+## x86_64-linux-gnu -fPIC 0
+const_data_pointer .data.rel.ro 1
+const_function_pointer .data.rel.ro 1
+const_string_table .data.rel.ro 1
+mutable_pointer .data 1
+plain_constant .rodata 0
+## x86_64-linux-gnu -fPIC 1
+const_data_pointer .data.rel.ro.const_data_pointer 1
+const_function_pointer .data.rel.ro.const_function_pointer 1
+const_string_table .data.rel.ro.const_string_table 1
+mutable_pointer .data.mutable_pointer 1
+plain_constant .rodata.plain_constant 0

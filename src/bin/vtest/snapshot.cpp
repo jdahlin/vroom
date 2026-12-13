@@ -405,6 +405,8 @@ void judge_case(void *, size_t k)
     Case &c = (*run_state.cases)[static_cast<int>(k)];
     Result &r = (*run_state.results)[static_cast<int>(k)];
     double started = port::clock_seconds();
+    char *combined = text_dup("");
+    const char *combined_path = nullptr;
     for (int i = 0; i < c.probes.n && r.ok; i++) {
         Probe &p = c.probes[i];
         char *detail = nullptr;
@@ -443,6 +445,22 @@ void judge_case(void *, size_t k)
             } else {
                 text = object_digest_text(output_path(c, p, cwd));
             }
+        }
+        if (p.format == ProbeFormat::ElfSummary ||
+            p.format == ProbeFormat::ObjectSections) {
+            if (got.status) {
+                text = text_format("failed\n%s", text);
+            } else {
+                text =
+                    elf_summary_text(output_path(c, p, cwd),
+                                     p.format == ProbeFormat::ObjectSections);
+            }
+        }
+        if (p.section) {
+            combined = text_format("%s## %s\n%s", combined, p.section, text);
+            combined_path = p.expect_path;
+            r.detail = nullptr;
+            continue;
         }
         if (p.format == ProbeFormat::OutputFile) {
             char *file = output_path(c, p, cwd);
@@ -484,6 +502,11 @@ void judge_case(void *, size_t k)
                 detail = text_format("diagnostic without an id: %s", line);
             }
         }
+        r.detail = detail;
+    }
+    if (combined_path && r.ok) {
+        char *detail = nullptr;
+        r.ok = snapshot_compare(o, combined_path, combined, &detail);
         r.detail = detail;
     }
     r.milliseconds = (port::clock_seconds() - started) * 1000;

@@ -86,6 +86,8 @@ struct Compile {
 enum class ProbeFormat {
     Stderr,               /* the diagnostics */
     TokensAndDiagnostics, /* standard output as one token a line, then each `FILE:L:C: warning|error: text` line of stderr */
+    ElfSummary, /* snapshot-elf.cpp: GOT and TLS relocations and the symbols of the object */
+    ObjectSections, /* snapshot-elf.cpp: the section and write permission of each data symbol */
     Assembled, /* the object Probe::output_file as `sha256 HEX SIZE`; when the job fails, the FILE:LINE of each error and note */
     OutputFile, /* the file Probe::output_file the job wrote */
     Report /* standard output, then `exit N` when not 0, then `stderr:` and the diagnostics */
@@ -107,6 +109,8 @@ struct Probe {
     char *expect_path = nullptr;
     char *copy_directory =
         nullptr; /* the job runs in a copy of this directory (LINKS: `NEW EXISTING` hard links) */
+    char *section =
+        nullptr; /* a heading: probes of a case sharing one expectation file add a `## section` each */
     char *output_file =
         nullptr; /* ProbeFormat::OutputFile: relative to the job's directory */
     char *selection_text =
@@ -132,6 +136,7 @@ struct Case {
 };
 
 /* the defined symbols of an object as the text of a .symbols file (symbols.cpp); malloc'ed, null with *why */
+char *elf_summary_text(const char *path, bool sections_only);
 char *object_symbols_text(const char *path, const char **why);
 
 struct Dropped {
