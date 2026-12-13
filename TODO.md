@@ -655,7 +655,7 @@ generator, T14 KUnit, T15 static sizes, T13, T16, T17 after PIC/PIE.
   is rejected: the first overload resolution as an rvalue is made only for
   a move constructor (`statement/jump-statement.cpp`).  Validate: a cxx-run
   case with `-std=c++98`.
-- **C++: the standard's examples vcc gets wrong.**  `bench/cxx-spec-conformance.py
+- **C++: the standard's examples vcc gets wrong.**  `vtest suite cxx-spec
   -v` lists 31 examples of n4861 where vcc's verdict is not the standard's: 26
   error lines accepted (access checks in `[class.access.spec]`,
   `[class.protected]`; `[dcl.link]`, `[dcl.stc]`, `[temp.local]`,

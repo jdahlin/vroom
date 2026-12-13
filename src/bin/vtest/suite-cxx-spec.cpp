@@ -1,0 +1,594 @@
+/*
+ * The cxx-spec suite: vcc on the C++ standard's examples (doc/PLAN-spec-examples.md).  The
+ * examples are rendered into work/spec/conformance-examples/DRAFT by src/tools/gen-spec-examples.py
+ * --render; their verdict lines (accept, reject) are the manifest in src/test/cxx/spec/DRAFT, and
+ * results.tsv there is the expectation: the outcome (pass, refused, wrong) of every verdict line.
+ * A line that passes there must pass now, and a line listed as failing must not pass now (then
+ * `vtest suite cxx-spec --bless` rewrites the file, in the commit that made the fix).
+ *
+ * Per example: the example with every error line blanked scores the accept lines and the example as
+ * a whole; then one variant per error line, the other error lines blanked (vcc may stop at a
+ * function's first error).  A refusal (vcc says it lacks the rule) is not a verdict.  This is
+ * bench/cxx-spec-conformance.py, which it replaced.  The compiles run in a child per example.
+ */
+#include "check.h"
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <sys/stat.h>
+#include <unistd.h>
+
+namespace vtest_suite
+{
+
+namespace
+{
+
+constexpr const char *draft_name = "n4861";
+
+struct Piece {
+    const char *p = nullptr;
+    size_t n = 0;
+};
+
+struct Entry {
+    char *file = nullptr;
+    Array<int> accept, reject,
+        marked; /* marked: accept, reject, ifndr and ub lines */
+};
+
+struct Outcome {
+    int line = 0;
+    int kind = 0; /* 0 pass, 1 refused, 2 wrong */
+};
+
+struct Verdicts {
+    Array<Outcome> lines;
+    char *why = nullptr;
+};
+
+struct Error {
+    int line = 0;
+    char *message = nullptr;
+};
+
+struct SpecContext {
+    char *root = nullptr;
+    char *examples = nullptr;
+    char *library = nullptr;
+    char *work = nullptr;
+    char *expectation_text = nullptr;
+    Array<Entry> entries;
+    Array<Verdicts> results; /* by index; filled by an unforked run (--bless) */
+    CheckCases cases = {};
+};
+
+SpecContext spec;
+
+const std::array<const char *, 3> kind_names = {"pass", "refused", "wrong"};
+
+bool is_refusal(const char *m)
+{
+    if (strstr(m, "are not implemented yet"))
+        return true;
+    const char *at = strstr(m, "does not handle ");
+    return at && strstr(at + 16, " yet");
+}
+
+void numbers_read(const char *field, Array<int> *out)
+{
+    if (!strcmp(field, "-"))
+        return;
+    for (const char *p = field; *p;) {
+        out->add() = atoi(p);
+        const char *comma = strchr(p, ',');
+        if (!comma)
+            break;
+        p = comma + 1;
+    }
+}
+
+bool has(const Array<int> &a, int v)
+{
+    for (int i = 0; i < a.n; i++)
+        if (a.v[i] == v)
+            return true;
+    return false;
+}
+
+/* the source split at '\n' (the pieces keep nothing of it) */
+void split_lines(const char *text, Array<Piece> *out)
+{
+    const char *start = text;
+    for (const char *p = text;; p++) {
+        if (*p == '\n' || !*p) {
+            Piece &l = out->add();
+            l.p = start;
+            l.n = static_cast<size_t>(p - start);
+            start = p + 1;
+            if (!*p)
+                break;
+        }
+    }
+}
+
+/* the line without its // comment and the space around the rest */
+Piece code_of(Piece l)
+{
+    for (size_t i = 0; i + 1 < l.n; i++)
+        if (l.p[i] == '/' && l.p[i + 1] == '/') {
+            l.n = i;
+            break;
+        }
+    while (l.n && (l.p[0] == ' ' || l.p[0] == '\t')) {
+        l.p++;
+        l.n--;
+    }
+    while (l.n && (l.p[l.n - 1] == ' ' || l.p[l.n - 1] == '\t' ||
+                   l.p[l.n - 1] == '\r'))
+        l.n--;
+    return l;
+}
+
+int count_of(Piece l, char c)
+{
+    int n = 0;
+    for (size_t i = 0; i < l.n; i++)
+        if (l.p[i] == c)
+            n++;
+    return n;
+}
+
+/* the lines of a reject line's span: the line, or through the matching brace */
+struct Span {
+    int line = 0;
+    int last = 0; /* 0: not blankable */
+};
+
+void spans_find(const Array<Piece> &src, const Entry &e, Array<Span> *out)
+{
+    for (int k = 0; k < e.reject.n; k++) {
+        int l = e.reject.v[k];
+        Span &s = out->add();
+        s.line = l;
+        Piece prev;
+        for (int i = l - 2; i >= 0; i--) {
+            Piece c = code_of(src.v[i]);
+            if (c.n) {
+                prev = c;
+                break;
+            }
+        }
+        if (prev.n && !strchr(";{}:", prev.p[prev.n - 1]) && prev.p[0] != '#')
+            continue;
+        Piece c = code_of(src.v[l - 1]);
+        int depth = count_of(c, '(') - count_of(c, ')') + count_of(c, '[') -
+                    count_of(c, ']') + count_of(c, '{') - count_of(c, '}');
+        if (depth == 0) {
+            s.last = l;
+            continue;
+        }
+        if (depth < 0 || count_of(c, '{') <= count_of(c, '}'))
+            continue;
+        int d = count_of(c, '{') - count_of(c, '}');
+        int i = l;
+        bool clash = false;
+        while (d > 0 && i < src.n) {
+            i++;
+            Piece x = code_of(src.v[i - 1]);
+            d += count_of(x, '{') - count_of(x, '}');
+            if (has(e.accept, i) || has(e.reject, i))
+                clash = true;
+        }
+        if (d == 0 && !clash)
+            s.last = i;
+    }
+}
+
+/* the example with the error lines but KEEP blanked (keep 0: all of them) */
+char *variant_make(const Array<Piece> &src, const Array<Span> &spans, int keep)
+{
+    size_t total = 1;
+    for (int i = 0; i < src.n; i++)
+        total += src.v[i].n + 1;
+    char *out = static_cast<char *>(malloc(total));
+    size_t at = 0;
+    for (int i = 0; i < src.n; i++) {
+        bool gone = false;
+        for (int k = 0; k < spans.n; k++) {
+            const Span &s = spans.v[k];
+            if (s.last && s.line != keep && i + 1 >= s.line && i + 1 <= s.last)
+                gone = true;
+        }
+        if (!gone) {
+            memcpy(out + at, src.v[i].p, src.v[i].n);
+            at += src.v[i].n;
+        }
+        if (i + 1 < src.n)
+            out[at++] = '\n';
+    }
+    out[at] = 0;
+    return out;
+}
+
+/* vcc's errors on one variant of the example: line (0: a crash) and message */
+bool variant_compile(const char *standard, const char *directory,
+                     const char *name, const char *text, Array<Error> *errors)
+{
+    char *path = text_format("%s/%s", directory, name);
+    FILE *f = fopen(path, "wb");
+    if (!f)
+        return true;
+    fputs(text, f);
+    fclose(f);
+    free(path);
+    Array<char *> args;
+    args.add() = text_dup("-x");
+    args.add() = text_dup("c++");
+    args.add() = text_format("-std=%s", standard);
+    args.add() = text_dup("-nostdinc++");
+    args.add() = text_dup("-isystem");
+    args.add() = spec.library;
+    args.add() = text_dup("-fsyntax-only");
+    args.add() = const_cast<char *>(name);
+    char *diagnostics = nullptr;
+    int status =
+        compile_capture(directory, args.v, args.n, &diagnostics, nullptr);
+    bool crashed = status != 0 && status != 1;
+    size_t name_length = strlen(name);
+    for (char *line = diagnostics; line && *line;) {
+        char *next = strchr(line, '\n');
+        if (next)
+            *next = 0;
+        /* [^:\n]*NAME:LINE:COL: (fatal )?error: MESSAGE */
+        const char *colon = strchr(line, ':');
+        const char *at = strstr(line, name);
+        if (at && (!colon || colon >= at + name_length) &&
+            at[name_length] == ':') {
+            const char *p = at + name_length + 1;
+            char *end = nullptr;
+            long ln = strtol(p, &end, 10);
+            if (end != p && *end == ':') {
+                p = end + 1;
+                long col = strtol(p, &end, 10);
+                if (end != p && !strncmp(end, ": ", 2)) {
+                    p = end + 2;
+                    if (!strncmp(p, "fatal ", 6))
+                        p += 6;
+                    if (!strncmp(p, "error: ", 7)) {
+                        const char *m = p + 7;
+                        if (col == 1 && strstr(m, "expected"))
+                            ln--;
+                        Error &er = errors->add();
+                        er.line = static_cast<int>(ln);
+                        er.message = text_dup(m);
+                    }
+                }
+            }
+        }
+        if (!next)
+            break;
+        line = next + 1;
+    }
+    if (crashed && !errors->n) {
+        size_t n = strlen(diagnostics);
+        Error &er = errors->add();
+        er.line = 0;
+        const char *tail = diagnostics;
+        if (n > 200)
+            tail = diagnostics + n - 200;
+        er.message = text_dup(tail);
+        if (!er.message[0])
+            er.message = text_dup("crashed");
+    }
+    return crashed;
+}
+
+void outcome_set(Verdicts *v, int line, int kind)
+{
+    Outcome &o = v->lines.add();
+    o.line = line;
+    o.kind = kind;
+}
+
+bool in_errors(const Array<Error> &e, int line, bool refusals_too)
+{
+    for (int i = 0; i < e.n; i++)
+        if (e.v[i].line == line &&
+            (refusals_too || !is_refusal(e.v[i].message)))
+            return true;
+    return false;
+}
+
+void example_run(int index, Verdicts *v)
+{
+    const Entry &e = spec.entries.v[index];
+    char *path = text_format("%s/%s", spec.examples, e.file);
+    size_t length = 0;
+    char *text = file_text(path, &length);
+    if (!text) {
+        v->why = text_format("%s: unreadable", e.file);
+        return;
+    }
+    const char *tag = strstr(text, "// spec-std: ");
+    std::array<char, 16> standard = {'c', '+', '+', '2', '0'};
+    if (tag) {
+        size_t k = 0;
+        for (const char *p = tag + 13; *p && *p != '\n' && *p != ' ' && k < 15;)
+            standard[k++] = *p++;
+        standard[k] = 0;
+    }
+    Array<Piece> src;
+    split_lines(text, &src);
+    Array<Span> spans;
+    spans_find(src, e, &spans);
+    char *directory = text_format("%s/example-%d", spec.work, index);
+    mkdir(directory, 0777);
+    const char *name = strrchr(e.file, '/');
+    if (name)
+        name++;
+    else
+        name = e.file;
+
+    Array<Error> full, errs;
+    bool full_crash =
+        variant_compile(standard.data(), directory, name, text, &full);
+    char *blank = variant_make(src, spans, 0);
+    bool crashed =
+        variant_compile(standard.data(), directory, name, blank, &errs);
+    free(blank);
+    crashed = crashed || full_crash;
+    int ex = 0;
+    bool stray = crashed;
+    char *why = nullptr;
+    for (int k = 0; k < e.accept.n; k++) {
+        /* an accept line fails only when the error is there as written and with the error lines gone */
+        int l = e.accept.v[k];
+        int kind = 0;
+        if (crashed || (in_errors(errs, l, false) &&
+                        (in_errors(full, l, false) || l == 0)))
+            kind = 2;
+        for (int i = 0; i < errs.n; i++)
+            if (errs.v[i].line == l && is_refusal(errs.v[i].message))
+                kind = 1;
+        outcome_set(v, l, kind);
+    }
+    /* stray: a real error on an unmarked line */
+    for (int i = 0; i < errs.n; i++) {
+        int l = errs.v[i].line;
+        if (is_refusal(errs.v[i].message) || has(e.marked, l))
+            continue;
+        if (l == 0 || in_errors(full, l, false)) {
+            stray = true;
+            if (!why)
+                why = errs.v[i].message;
+        }
+    }
+    if (stray)
+        ex = 2;
+    else {
+        for (int i = 0; i < errs.n; i++)
+            if (is_refusal(errs.v[i].message) &&
+                !has(e.marked, errs.v[i].line)) {
+                ex = 1;
+                why = errs.v[i].message;
+                break;
+            }
+    }
+    int whole = ex;
+    for (int k = 0; k < e.reject.n; k++) {
+        int l = e.reject.v[k];
+        char *one = variant_make(src, spans, l);
+        Array<Error> er;
+        variant_compile(standard.data(), directory, name, one, &er);
+        free(one);
+        bool hit = false;
+        for (int i = 0; i < er.n && !hit; i++)
+            if (er.v[i].line == l && !is_refusal(er.v[i].message))
+                hit = true;
+        for (int i = 0; i < full.n && !hit; i++)
+            if (full.v[i].line == l && !is_refusal(full.v[i].message))
+                hit = true;
+        for (int i = 0; i < er.n && !hit; i++) {
+            int line = er.v[i].line;
+            bool in_base = in_errors(errs, line, true);
+            bool other_marked = has(e.marked, line) && line != l;
+            if (!in_base && !other_marked && !is_refusal(er.v[i].message))
+                hit = true;
+        }
+        int kind = 2;
+        if (hit)
+            kind = 0;
+        else if (er.n) {
+            bool all = true;
+            for (int i = 0; i < er.n; i++)
+                if (!is_refusal(er.v[i].message))
+                    all = false;
+            if (all)
+                kind = 1;
+        }
+        outcome_set(v, l, kind);
+    }
+    if (!e.accept.n && !e.reject.n)
+        outcome_set(v, 0, whole);
+    free(text);
+    free(directory);
+    free(path);
+}
+
+/* the expectation of one line: -1 when results.tsv has none */
+int expected_kind(const char *file, int line)
+{
+    char *key = text_format("\n%s:%d\t", file, line);
+    const char *at = strstr(spec.expectation_text, key);
+    free(key);
+    if (!at)
+        return -1;
+    at = strchr(at + 1, '\t') + 1;
+    for (size_t k = 0; k < kind_names.size(); k++)
+        if (!strncmp(at, kind_names[k], strlen(kind_names[k])) &&
+            (at[strlen(kind_names[k])] == '\n' || !at[strlen(kind_names[k])]))
+            return static_cast<int>(k);
+    return -1;
+}
+
+char *judge_example(void *, int index)
+{
+    Verdicts local;
+    Verdicts *v = &local;
+    if (spec.results.v)
+        v = &spec.results.v[index];
+    example_run(index, v);
+    const Entry &e = spec.entries.v[index];
+    if (v->why && !v->lines.n)
+        return text_dup(v->why);
+    char *problem = nullptr;
+    for (int i = 0; i < v->lines.n; i++) {
+        int now = v->lines.v[i].kind;
+        int before = expected_kind(e.file, v->lines.v[i].line);
+        /* an unlisted line counts as passing, as in the Python's check */
+        char *piece = nullptr;
+        if (before == 0 && now != 0)
+            piece = text_format("LOST %s:%d: %s", e.file, v->lines.v[i].line,
+                                kind_names[static_cast<size_t>(now)]);
+        else if (before > 0 && now == 0)
+            piece = text_format("GAINED %s:%d: passes now, rerun with --bless",
+                                e.file, v->lines.v[i].line);
+        if (!piece)
+            continue;
+        if (problem)
+            problem = text_format("%s; %s", problem, piece);
+        else
+            problem = piece;
+    }
+    return problem;
+}
+
+int run_spec(const Host &h, const Options &o)
+{
+    spec.root = text_dup(h.source_root);
+    const char *spec_env = getenv("VCC_SPEC");
+    char *work = text_format("%s/work/spec", h.source_root);
+    if (spec_env && *spec_env) {
+        free(work);
+        work = text_dup(spec_env);
+    }
+    spec.examples = text_format("%s/conformance-examples/%s", work, draft_name);
+    const char *lib = getenv("LIBCXX_INC");
+    if (lib && *lib)
+        spec.library = text_dup(lib);
+    else
+        spec.library = text_dup("/usr/lib/llvm-23/include/c++/v1");
+    struct stat st = {};
+    if (stat(spec.examples, &st)) {
+        fprintf(stderr,
+                "no %s: bench/fetch-testsuites.sh spec (or "
+                "src/tools/gen-spec-examples.py --render)\n",
+                spec.examples);
+        return 1;
+    }
+    if (stat(spec.library, &st)) {
+        fprintf(stderr, "no libc++ headers in %s (LIBCXX_INC)\n", spec.library);
+        return 1;
+    }
+    char *base =
+        text_format("%s/src/test/cxx/spec/%s", h.source_root, draft_name);
+    char *manifest_path = text_format("%s/manifest.tsv", base);
+    char *results_path = text_format("%s/results.tsv", base);
+    size_t n = 0;
+    char *manifest = file_text(manifest_path, &n);
+    char *old = file_text(results_path, &n);
+    if (!manifest || !old) {
+        fprintf(stderr, "cannot read %s or %s\n", manifest_path, results_path);
+        return 1;
+    }
+    spec.expectation_text = text_format("\n%s", old);
+    for (char *line = manifest; line && *line;) {
+        char *next = strchr(line, '\n');
+        if (next)
+            *next = 0;
+        if (*line != '#' && *line) {
+            std::array<char *, 9> f = {};
+            size_t k = 0;
+            char *rest = line;
+            while (k < f.size() && rest) {
+                f[k++] = rest;
+                char *tab = strchr(rest, '\t');
+                if (tab)
+                    *tab = 0;
+                rest = nullptr;
+                if (tab)
+                    rest = tab + 1;
+            }
+            if (k == 9) {
+                Entry &e = spec.entries.add();
+                e.file = text_dup(f[0]);
+                numbers_read(f[5], &e.accept);
+                numbers_read(f[6], &e.reject);
+                for (int i = 0; i < e.accept.n; i++)
+                    e.marked.add() = e.accept.v[i];
+                for (int i = 0; i < e.reject.n; i++)
+                    e.marked.add() = e.reject.v[i];
+                numbers_read(f[7], &e.marked);
+                numbers_read(f[8], &e.marked);
+            }
+        }
+        if (!next)
+            break;
+        line = next + 1;
+    }
+    const char *scratch = "build";
+    if (o.out_directory)
+        scratch = o.out_directory;
+    spec.work = text_format("%s/cxx-spec-work", scratch);
+    char *make = text_format("mkdir -p '%s'", spec.work);
+    if (system(make))
+        return 1;
+    for (int i = 0; i < spec.entries.n; i++)
+        spec.cases.names.add() = text_dup(spec.entries.v[i].file);
+    for (int i = 0; i < spec.entries.n && o.bless; i++)
+        spec.results.add();
+    spec.cases.suite = "cxx-spec";
+    spec.cases.judge = judge_example;
+    spec.cases.forked = !o.bless;
+    int status = check_run(&spec.cases, o);
+    if (o.bless && !o.list) {
+        FILE *f = fopen(results_path, "wb");
+        if (!f)
+            return 1;
+        fputs("# FILE:LINE (0: the example as a whole)\toutcome; vtest suite "
+              "cxx-spec --bless\n",
+              f);
+        /* the manifest order is the file order; lines sorted as text, as the Python did */
+        Array<char *> rows;
+        for (int i = 0; i < spec.results.n; i++)
+            for (int k = 0; k < spec.results.v[i].lines.n; k++)
+                rows.add() =
+                    text_format("%s:%d\t%s\n", spec.entries.v[i].file,
+                                spec.results.v[i].lines.v[k].line,
+                                kind_names[static_cast<size_t>(
+                                    spec.results.v[i].lines.v[k].kind)]);
+        for (int a = 1; a < rows.n; a++)
+            for (int b = a; b > 0 && strcmp(rows.v[b - 1], rows.v[b]) > 0;
+                 b--) {
+                char *t = rows.v[b];
+                rows.v[b] = rows.v[b - 1];
+                rows.v[b - 1] = t;
+            }
+        for (int i = 0; i < rows.n; i++)
+            fputs(rows.v[i], f);
+        fclose(f);
+        return 0;
+    }
+    return status;
+}
+
+Suite spec_suite = {.name = "cxx-spec",
+                    .about = "vcc against the C++ standard's own verdicts on "
+                             "its examples (src/test/cxx/spec)",
+                    .run = run_spec};
+SuiteRegistration spec_registration(&spec_suite);
+
+} // namespace
+
+} // namespace vtest_suite

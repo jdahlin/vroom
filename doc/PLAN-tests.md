@@ -201,6 +201,12 @@ come from `vtest`'s own counters (T1 adds them).
   fix).  Found by running the assembler in one process: `as_begin` left `.intel_syntax`, the x86 prefix state and the
   register-alias table (a dangling pointer into the truncated definitions region) from the previous source: fixed.
 
+- T7 C++ front end, in progress on branch `tests/t7-cxxfe`: `vtest suite cxx-spec` (`suite-cxx-spec.cpp`) replaces
+  `cxx-spec-conformance.py`: 590 examples, the verdict lines of src/test/cxx/spec/n4861/results.tsv as the expectation
+  (`--bless` rewrites it, byte-identical to the Python's bless), each example in a forked child with in-process compiles;
+  5.1 s (Python 5.4 s: the compiles dominate, 33 s of CPU either way, but 0 vpp processes).  Needs work/spec rendered
+  and libc++ headers (`LIBCXX_INC`); without them it fails, it does not skip.
+
 ### T7 families
 
 | family | scripts | how |
