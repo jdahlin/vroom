@@ -1,0 +1,7 @@
+PRODUCTION(gnu_x, "gnu-extra", "'__x' expression")
+PRODUCTION(gnu_x, "additive-expression", "'+' '+' multiplicative-expression")
+PRODUCTION(gnu_x, "additive-expression", "multiplicative-expression")
+PRODUCTION(gnu_x, "sneaky-expr", "gnu-extra")
+PRODUCTION(gnu_x, "clang-thing", "other-thing")
+PRODUCTION(gnu_z, "gnu-nothing", "a")
+TERMINALS(clang_y, "clang-t", "foo")

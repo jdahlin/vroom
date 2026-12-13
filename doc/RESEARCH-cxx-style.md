@@ -25,7 +25,7 @@ What checks a rule today:
 | `clang-format` (QEMU-style, `src/.clang-format`) | layout | pre-commit; CI on changed files |
 | hook `no-raw-allocation` (a regular expression) | C++: no `malloc`/`free` family outside `owned.h` | pre-commit; CI on all files |
 | hook `no-conditional-operator` (a small tokenizer in Python) | C++: no `?:` | pre-commit only |
-| `bench/cxx-spec-refs.py` | C++: citations, quoted grammar, extension tags | CI |
+| `vtest check spec-refs` | C++: citations, quoted grammar, extension tags | CI |
 | `vpp --lint` (`src/frontend/c/naming-lint.cpp`) | C dialect: module prefix of file-scope names | its tests only; not run over the tree |
 | `bench/quality.py --check` | duplication, private copies of `common/`, threads, state | not in CI |
 | `make vcc-cxx-check` | C dialect compiles as both languages, `-Wpedantic -Werror` | not in CI |
@@ -291,7 +291,7 @@ or matcher that reports the same thing, for section 6.4.
 |---|---|---|---|---|
 | 24 | `lower_case` for everything; macros and X-macro arguments `UPPER_CASE`; template parameters `CamelCase`; a term of the standard that is a keyword takes a trailing underscore | holds | N | `readability-identifier-naming` |
 | 25 | Full words (`STYLE.md`'s list of abbreviations); a short local only in a short scope | not known | N, a word list, scope length | none: `readability-identifier-length` counts characters |
-| 26 | A file is one subclause, named by its stable name; it opens with a comment; a rule cites `[label]/N` and quotes the sentence | checked | T | `bench/cxx-spec-refs.py` |
+| 26 | A file is one subclause, named by its stable name; it opens with a comment; a rule cites `[label]/N` and quotes the sentence | checked | T | `vtest check spec-refs` |
 | 27 | Include guard `VCC_<PATH>_H` | two schemes | T | `llvm-header-guard` (another scheme) |
 | 28 | Every file compiles alone | 2 do not | build | `make VCC_UNITY=` |
 | 29 | A file over 1,500 lines or a function over 300 says in a comment why it is one thing (`STYLE.md`) | not known | S | none |

@@ -225,7 +225,7 @@ are run once, when the step is closed and before its PR is updated
 (decided 2026-11-16: development speed first, robustness and completeness
 passes later).
 
-### V1. Grammar coverage (`bench/cxx-spec-refs.py`, <1 s; L2 of PLAN-cxx-spec)
+### V1. Grammar coverage (`vtest check spec-refs`, <1 s; L2 of PLAN-cxx-spec)
 
 - Every `[label]/N` in a comment exists in `work/spec/cxx-spec`; every production
   quoted before a function is, after white-space normalization, the text of
@@ -347,7 +347,7 @@ balanced token sequence into an `unparsed` node until the step that owns it.
   clang's top-level declarations on the files that have no syntax error.
 - Status (2026-11-16, done): `parse/` (token stream, tree, declared names,
   parser with the splitter), `cxxparse`, `bench/cxx-parse.py`,
-  `bench/cxx-spec-refs.py` (in CI), `bench/cxx-spec-examples.py` (87 files
+  `vtest check spec-refs` (in CI), `bench/cxx-spec-examples.py` (87 files
   for P1's subclauses).  1729 runs of 1050 clang tests: tokens 1729/1729,
   no crash 1729/1729, declarations 1310/1310 where clang finds no syntax
   error; V1: 293 citations, 53 productions, 0 wrong.  ~250 ns per token, all

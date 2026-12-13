@@ -91,7 +91,7 @@ its paragraphs give the structure and the tests.  The ABI is a second,
 smaller reference of the same kind and gets the same treatment:
 
 - its sections cited by their HTML anchor, `[abi:vtable-components]` (2.5.2),
-  `[abi:mangling-type]` (5.1.5), checked by `bench/cxx-spec-refs.py`.  The
+  `[abi:mangling-type]` (5.1.5), checked by `vtest check spec-refs`.  The
   text has no licence that allows copying it into the tree (decided
   2026-11-17): `fetch-testsuites.sh itanium-abi` fetches `abi.html` and
   `abi-eh.html` at a pinned commit, and `bench/itanium-abi.py` writes the
@@ -223,7 +223,7 @@ The principle is the lexer's and the parser's: the front end writes down
 what it concluded as **claims**, in a form clang can check by compiling,
 and nobody compares printed ASTs or message texts.
 
-### C1. Citations and rule coverage (`bench/cxx-spec-refs.py`, <1 s)
+### C1. Citations and rule coverage (`vtest check spec-refs`, <1 s)
 
 - As today: every `[label]/N` exists, every quote matches the spec.
 - The ABI the same way (section 2): every `[abi:label]` exists, every
