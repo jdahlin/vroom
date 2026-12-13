@@ -889,6 +889,7 @@ AnalysisResult SemanticAnalysis::function(SyntaxRef parameters,
         value.allows = ExceptionSpecification::Allowance::Unknown;
     }
     deferred_noexcept = deferred_dynamic;
+    deferred_first_parameter = deferred_parameter_count = 0;
     /* [temp.inst]/15's specification, which is not instantiated yet: one
        that needs itself without end is not accepted for that */
     if (exceptions && may_qualify && defining_class &&

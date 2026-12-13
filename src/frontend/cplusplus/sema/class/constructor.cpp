@@ -1369,7 +1369,8 @@ AnalysisResult SemanticAnalysis::special_member_declarator(
         PendingNoexcept p;
         p.function = e;
         p.specifier = deferred_noexcept;
-        keep_pending_noexcept(p);
+        p.first_parameter = deferred_first_parameter;
+        p.parameter_count = deferred_parameter_count;
         pending_noexcepts.append(p);
         deferred_noexcept = {};
     }
