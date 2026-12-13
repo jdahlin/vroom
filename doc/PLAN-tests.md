@@ -16,7 +16,7 @@ they check stays.
 - CTest exists: `src/ci-tests.cmake` has 171 `ci_test(JOB NAME guard CMD)`
   entries labelled by job; `ci/premerge.sh` is gone.  161 of the 171 commands
   are `python3 bench/X.py`.
-- `bench/` holds 292 scripts.
+- `bench/` holds 292 scripts.  Two registries exist: `src/tests.cmake` (3 `vcc_test` entries and an x86 list, the developer entry point) and `src/ci-tests.cmake` (171 `ci_test` entries); T1 makes it one.
 - `vtest` (`src/bin/vtest/vtest.cpp`) compiles with `driver::job_run` on the
   shared pool, links with `ld::ld_main`, and runs the image mapped and
   relocated in its own process (no exec, no ld.so): two processes for
@@ -87,7 +87,7 @@ Principle: a process is spent only on what must be one.
 | T2 | parallel in-process run (forked batches, crash containment), stdin and arguments | same results, faster than serial at `-j 8` |
 | T3 | clang oracle cache (hash key, parallel cold fill) | warm run: zero clang processes |
 | T4 | port `cxx-run` (-O0..3: symbols = clang's at -O0, output and exit status at all levels, reuse check) | identical pass/fail on src/test/cxx/run at every level; `cxx-run.py`, `cxx-reuse.py` deleted |
-| T5 | port `vcc-ctests` and the C suites (gcc torture, c-testsuite, tcc, c90), x86-64 first | `vcc-ctests.py`, `vcc-x86.py`, `vcc-torture-execute.py`, `vcc-gcc-dg.py` deleted |
+| T5 | the C suites natively: `vcc-x86.py` (gcc torture, tcc tests2, vcc, inline: the oracle is clang's native build, vcc's side runs in vtest) becomes `vtest suite`; `vcc-ctests.py` is arm64 bare metal under qemu-system (its runtime `src/test/rt`, semihosting) and is not ported: the arm64 job gets the same suites natively in T6 | `vcc-x86.py`, `vcc-torture-execute.py`, `vcc-gcc-dg.py` deleted; `vcc-ctests.py` leaves the arm64 job when T6 lands |
 | T6 | native arm64 (Linux, macOS): loader for R_AARCH64; `abi` (two compilers per test), `eh`, `atomic`, `bitint`; the qemu path only as the opt-in edge case | arm64 and macos jobs run with no Python |
 | T7 | pure checks and VIR/sema families (`vir-*`, `cxx-sema`, `diag`, `field-uses`, `vref`, ...) | `ci_test` has no `python3` command |
 | T8 | delete `bench/vtestlib.py`, `hostenv.py` and dead scripts; AGENTS.md's command list becomes `ctest -L` / `vtest suite`; presets for sanitizers | `bench/` holds only what is not a test (fetch, generators, project builds) |
