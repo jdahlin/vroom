@@ -134,7 +134,7 @@ relative to it); `TODO.md` stays at the top.
   (clang-tidy -fix, Transformer, ast-grep, ...), what to write, the frame
   every rewrite runs in.
 - `RESEARCH-std-freestanding.md`: which C++ library headers vcc's own code
-  may use (header-only, non-allocating; `bench/std-headers.py`), what each
+  may use (header-only, non-allocating; `vtest check std-headers`), what each
   replaces, its cost (memory, atomics, start-up, link) and vcc's front end
   on it.
 - `RESEARCH-cxx-performance.md`: the C++ front end's speed: instructions and
@@ -155,7 +155,7 @@ relative to it); `TODO.md` stays at the top.
   analysis are separate TUs: a clause's parser is `parser/CLAUSE/NAME.cpp`
   (`parser/ext/` the extensions'; the parser's own machinery `parser/*.cpp`),
   its analysis `sema/CLAUSE/NAME.cpp`; a parser file never includes
-  `sema.h` (`bench/cxx-layering.py`, in CI) and asks analysis through a VPRIV
+  `sema.h` (`vtest check cxx-layering`, in CI) and asks analysis through a VPRIV
   function in `cplusplus-internal.h`.  The driver compiles
   C++ through it (`driver/compile.cpp`: parse, analyse, lower, write; `include/frontend/cplusplus/compile.h`;
   the lowering to C's AST is `lower/`, files by topic sharing `lower-internal.h`):
@@ -371,8 +371,9 @@ cd src && cmake --preset vcc && cmake --build --preset vcc   # all vcc tools, ho
 cmake --preset vcc-parts && cmake --build --preset vcc-parts   # file by file: each file compiles alone
 cmake --build --preset vcc --target cplusplus-check   # the C++ front end's files, each alone with its flags (CPLUSPLUS_FLAGS: no RTTI, -Werror; ~3 s)
 cmake --preset vcc -DVCC_LTO=-flto=thin   # any cache option of src/CMakeLists.txt (VCC_PGO, VCC_HOST_CPU, VCC_WERROR, VCC_CCACHE=OFF, ...); nothing is read from the environment
-bench/std-headers.py                # no C++ library header outside the allowlist (doc/RESEARCH-std-freestanding.md; <1 s)
-bench/host-portability.py [--check] [-v]   # what keeps the sources buildable by MSVC (doc/PLAN-msvc-host.md): text rules per construct and host name, ENFORCED ones fail --check, the rest are the to-do list; the AST rules are the custom-win-* checks of .clang-tidy; bench/host-syntax.py --compiler msvc|gcc is the compile (<1 s)
+build/linux/src/vtest check host-portability [--check] [-v]   # what keeps vcc's sources buildable by MSVC (doc/PLAN-msvc-host.md; <0.2 s)
+build/linux/src/vtest check std-headers   # no C++ library header outside the allowlist (doc/RESEARCH-std-freestanding.md; <0.1 s); `vtest check all` runs every source check, `vtest check NAME --selftest` its fixtures (src/test/check/NAME)
+vtest check host-portability [--check] [-v]   # what keeps the sources buildable by MSVC (doc/PLAN-msvc-host.md): text rules per construct and host name, ENFORCED ones fail --check, the rest are the to-do list; the AST rules are the custom-win-* checks of .clang-tidy; bench/host-syntax.py --compiler msvc|gcc is the compile (<1 s)
 bench/vcc-diff.py ref -j 6          # clang -E references (once, ~1 min)
 bench/vcc-diff.py cmp -j 6 --kernel # preprocessor parity, kernel TUs
 bench/vcc-diff.py cmp -j 6          # ... including host tools (scripts/)
@@ -453,9 +454,9 @@ bench/cxx-fe-bench.py [--save F|--against F]   # the C++ front end's user-mode i
 bench/cxx-spec-refs.py [--rules CLAUSE]   # citations, quoted grammar, [abi:...] labels, [ext:NAME] and ext/grammar.inc's productions; rules quoted per clause (<1 s)
 bench/cxx-spec-conformance.py [-v] [--check|--bless] [PAT]   # vcc against the standard's own verdicts on its examples (work/spec/conformance-examples, expectations in src/test/cxx/spec/n4861, doc/PLAN-spec-examples.md): pass/refused/wrong per verdict line, by clause; --check as in CI (~3 s)
 src/tools/gen-spec-examples.py [--draft D] [--check|--render]   # work/spec/cxx-spec's examples: manifest.tsv/UNEXTRACTED.md in src/test/cxx/spec/D (clang++-23 picks only the wrapping, ~45 s); --render: the tests into work/spec/conformance-examples (no clang; fetch-testsuites.sh spec does it)
-bench/cxx-spec-anchors.py --check   # no new analysis function of 40+ lines without a [label], no comment on clang's behaviour without [ext:]/[impl.]; today's in bench/cxx-spec-anchors.baseline (--bless) (<1 s)
-bench/cxx-layering.py                # no C++ parser file (parser/, lexer/, preprocessor/, intro/) includes sema.h or sema/*.h (<1 s)
-bench/cxx-nullptr.py [--check]        # no nullptr in the C++ front end, generated .inc files included (only optional.h, owned.h, stable-array.h and the nullptr type excepted): absence is Optional, an empty run CheckedSpan, an absent string "" (<1 s)
+vtest check cxx-spec-anchors --check   # no new analysis function of 40+ lines without a [label], no comment on clang's behaviour without [ext:]/[impl.]; today's in bench/cxx-spec-anchors.baseline (--bless) (<1 s)
+build/linux/src/vtest check cxx-layering   # no C++ parser file (parser/, lexer/, preprocessor/, intro/) includes sema.h or sema/*.h (<1 s)
+build/linux/src/vtest check cxx-nullptr [--check]   # no nullptr in the C++ front end, generated .inc files included (only optional.h, owned.h, stable-array.h and the nullptr type excepted): absence is Optional, an empty run CheckedSpan, an absent string "" (<1 s)
 bench/cxx-syntax-conformance.py -j 6 [--suites]   # the C++ syntax tree against the grammar the views are generated from (src/tools/gen-syntax-views.py --check: syntax-views.inc current); --suites adds clang's C++ tests (<2 s, ~10 s)
 bench/itanium-abi.py [--check]      # work/spec/itanium-abi-index.tsv from the fetched ABI (fetch-testsuites.sh itanium-abi); section text in work/itanium-abi/
 build/linux/src/vtest suite field-uses   # VCC_FIELD_USES: every use of selected struct fields with its bytes, snapshots (src/test/field-uses, <0.1 s); src/tools/rename-table.py --selftest stays apart
@@ -500,7 +501,7 @@ vcc --vccd-diagnostics[=json]       # vccd's diagnostics store: summary by flag/
 VCC_DIAG_DEDUP=1 make ...           # under vccd: a header warning another TU of the build printed is left out
 bench/vccd-kbuild.sh work/build-X -j 6   # cold kernel build, vccd only (no clang/lld; ~10 s)
 python3 bench/boot-test.py --kernel work/build-X/arch/arm64/boot/Image --timeout 60   # boots Debian
-bench/type-names.py [--bless]      # types and enumerators are CamelCase: none beyond bench/type-names.baseline (pre-commit and CI; <5 s)
+build/linux/src/vtest check type-names [--bless] [FILE...]   # types and enumerators are CamelCase: none beyond bench/type-names.baseline (pre-commit and CI; <5 s)
 bench/refactor.py tidy CHECKS [PATH...] [--headers RE] [--options K=V,..] [--commit]   # clang-tidy fix-its over PATH, then build, symbols (renames mapped), vcc-same.py, vcc-ctests.py vs HEAD's build (doc/RESEARCH-refactoring-tools.md; ~30 s for a module)
 bench/vbench.py gate                # performance gate: instructions vs the merge-base, budget 1 % (~1 min)
 bench/quality.py [--clones N]       # source quality numbers: duplication, private copies of what common/ offers; common/ and port/ gated apart, threads, state, module includes (PLAN-quality.md, 3 s)
@@ -693,7 +694,7 @@ argument in the thread.
   behaviour): the reviewer may be wrong.
 - **Decline** with a one-line reply giving the reason: anything that goes
   against this file or `doc/` (C++ library headers outside
-  `bench/std-headers.py`'s allowlist, `?:`, an off switch for what
+  `vtest check std-headers`'s allowlist, `?:`, an off switch for what
   clang does, defensive checks of invariants the code already guarantees,
   diverging from clang's behaviour), style the formatter or `cxx-lint.py`
   already decides, and speculative refactors.
@@ -730,7 +731,7 @@ argument in the thread.
   merges; say "on top of #N" in the description).  Do not open, retarget or
   merge a PR into another branch unless the user asks for that PR.
 - C++ library: only the header-only, non-allocating headers that
-  `bench/std-headers.py` allows (`<utility>`, `<bit>`, `<type_traits>`,
+  `vtest check std-headers` allows (`<utility>`, `<bit>`, `<type_traits>`,
   `<concepts>`, `<limits>`, `<initializer_list>`, `<cstdint>`, `<cstddef>`,
   `<array>`, `<algorithm>`, `<atomic>`), and only in C++-only code (code that
   is still C stays C).  Containers, strings, streams,

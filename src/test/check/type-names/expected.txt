@@ -1,0 +1,9 @@
+exit 1
+src/x.h: FOO: a type or enumerator is CamelCase (FooBar, Foo::BazBoz)
+src/x.h: attr_one: a type or enumerator is CamelCase (FooBar, Foo::BazBoz)
+src/x.h: bad_alias: a type or enumerator is CamelCase (FooBar, Foo::BazBoz)
+src/x.h: inner_name: a type or enumerator is CamelCase (FooBar, Foo::BazBoz)
+src/x.h: my_union: a type or enumerator is CamelCase (FooBar, Foo::BazBoz)
+src/x.h: one: a type or enumerator is CamelCase (FooBar, Foo::BazBoz)
+src/x.h: slow_one: a type or enumerator is CamelCase (FooBar, Foo::BazBoz)
+type-names: 8 not CamelCase, 7 new

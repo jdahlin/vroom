@@ -1,0 +1,12 @@
+exit 1
+src/frontend/cplusplus/parser/expr/a.cpp:1: a parser file includes semantic analysis (move the code to sema/, or ask through cplusplus-internal.h)
+src/frontend/cplusplus/parser/expr/a.cpp:2: a parser file includes semantic analysis (move the code to sema/, or ask through cplusplus-internal.h)
+src/frontend/cplusplus/parser/expr/a.cpp:3: a parser file includes semantic analysis (move the code to sema/, or ask through cplusplus-internal.h)
+src/frontend/cplusplus/parser/expr/a.cpp:4: a parser file includes semantic analysis (move the code to sema/, or ask through cplusplus-internal.h)
+src/frontend/cplusplus/lexer/b.h:1: a parser file includes semantic analysis (move the code to sema/, or ask through cplusplus-internal.h)
+src/frontend/cplusplus/emit/x/e.cpp:1: includes the C-AST lowering (lower/), which is deleted at U6
+src/frontend/cplusplus/emit/x/e.cpp:2: includes the C-AST lowering (lower/), which is deleted at U6
+src/frontend/cplusplus/emit/x/e.cpp:3: includes the C-AST lowering (lower/), which is deleted at U6
+src/frontend/cplusplus/emit/x/e.cpp:4: includes the C-AST lowering (lower/), which is deleted at U6
+src/frontend/cplusplus/abi/f.inc:1: includes the C-AST lowering (lower/), which is deleted at U6
+cxx-layering: 2 parser files, 5 include(s) of sema; 2 emit/abi files, 5 include(s) of lower/

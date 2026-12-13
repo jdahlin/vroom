@@ -170,6 +170,15 @@ come from `vtest`'s own counters (T1 adds them).
   it under qemu, and share the 1000-line opt-rules.py).
 - T7: the families below; 128 distinct scripts (1 MB of Python) stand behind the 171
   `ci_test` entries of `src/ci-tests.cmake`.
+  Source checks: done for std-headers, type-names, cxx-nullptr, cxx-layering,
+  cxx-spec-anchors, host-portability (`vtest check NAME`, `src/bin/vtest/check*.cpp`; the tree is read
+  once, hand-written scanners, no regex; `vtest check all`, `vtest check NAME --selftest` over
+  `src/test/check/NAME/{tree,expected.txt}`; each was diffed against its Python on the tree and on
+  seeded fixtures, then the Python deleted) and process-test (a ctest entry of the `process-test`
+  target).  Wall time, Python to vtest: std-headers 0.39 to 0.03 s, type-names 0.60 to 0.08 s,
+  cxx-nullptr 0.91 to 0.02 s, cxx-layering 0.01 to 0.002 s, cxx-spec-anchors 0.13 to 0.007 s,
+  host-portability 3.4 to 0.19 s; all six in 0.04 s of one process after the 0.04 s read of the tree.
+  Left: cxx-spec-refs (606 lines; needs work/spec) and cxx-syntax-conformance (needs a built vpp).
 
 - T7 diagnostics and objects: in progress on branch `tests/t7-diag`.  `vtest suite diag`
   (`snapshot.cpp`: the engine of snapshot suites, a case is probes run in process through `driver::job_run`

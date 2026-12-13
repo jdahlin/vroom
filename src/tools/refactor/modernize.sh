@@ -25,7 +25,7 @@ checks=$checks,modernize-type-traits,modernize-use-transparent-functors,moderniz
 checks=$checks,modernize-use-default-member-init,modernize-use-constraints,modernize-use-noexcept
 checks=$checks,modernize-min-max-use-initializer-list,modernize-avoid-bind
 checks=$checks,modernize-avoid-c-style-cast,modernize-use-designated-initializers,modernize-avoid-c-arrays
-# the C++ front end keeps 0 for its index types (bench/cxx-nullptr.py): NONULLPTR=1
+# the C++ front end keeps 0 for its index types (vtest check cxx-nullptr): NONULLPTR=1
 [ -n "$NONULLPTR" ] || checks=$checks,modernize-use-nullptr
 # its worklists grow while they are walked (postponed_bodies, pending_uses),
 # which a range-for would miss or read after the storage moved: NOLOOP=1

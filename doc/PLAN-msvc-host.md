@@ -63,7 +63,7 @@ Baseline (2026-12-11, 767 files): 8 compile with `cl`, 30 with `g++` (420 after 
 
 Two nets hold what the port has fixed.
 
-- `bench/host-portability.py` (text rules, `--check` in CI once wired): GNU
+- `vtest check host-portability` (text rules, `--check` in CI once wired): GNU
   attributes, `__int128`, `__typeof__`, `__thread`, inline asm, case ranges,
   array designators, `?:`, statement expressions, flexible and zero-length
   arrays, `#pragma GCC/clang`, POSIX headers outside the host layer, host

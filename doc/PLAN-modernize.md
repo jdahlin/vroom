@@ -46,10 +46,10 @@ Scoping:
   code anyone reads line by line.  A generator may emit designators later.
 - `use-nullptr` leaves out the C++ front end (all 1,820 findings): there a
   0 clang-tidy reads as a null pointer is an index type's, and absence is
-  `optional<T>`/`checked_span` (`bench/cxx-nullptr.py`), as `migrate.sh`
+  `optional<T>`/`checked_span` (`vtest check cxx-nullptr`), as `migrate.sh`
   already decided.
 - `avoid-c-arrays` has no fix-it: `std::array` (allowed by
-  `bench/std-headers.py`) by hand, `NOLINT(modernize-avoid-c-arrays): why`
+  `vtest check std-headers`) by hand, `NOLINT(modernize-avoid-c-arrays): why`
   where the array is an ABI or I/O layout, a flexible member, or a string
   literal's buffer.
 
@@ -66,14 +66,14 @@ Disabled, with the reason:
   rewrite may change behaviour: x86-64's immediate selection emitted `movl`
   for a negative 64-bit constant (235 vcc-same.py outputs changed).
 - `deprecated-headers`: `<cstring>`, `<cstdlib>` and the like are not on
-  `bench/std-headers.py`'s list (the C headers stay).
+  `vtest check std-headers`'s list (the C headers stay).
 - `macro-to-enum`: it makes anonymous enums at global scope, which the
   namespace and `enum class` checks reject; `defines.py` (PLAN-cxx-style C7)
   turns literal `#define`s into `constexpr` instead.
 - `use-std-print`, `use-std-format`, `use-std-numbers`, `use-ranges`,
   `use-starts-ends-with`, `use-string-view`, `use-scoped-lock`,
   `use-emplace`, `make-unique`, `make-shared`, `shrink-to-fit`: they need
-  headers or allocating types that `bench/std-headers.py` bans.
+  headers or allocating types that `vtest check std-headers` bans.
 - `deprecated-ios-base-aliases`, `replace-auto-ptr`,
   `replace-random-shuffle`, `replace-disallow-copy-and-assign-macro`,
   `use-uncaught-exceptions`: nothing in the tree they apply to.
@@ -91,7 +91,7 @@ Disabled, with the reason:
 
 Each module: `bench/refactor.py tidy CHECKS PATH --headers RE --commit
 --enforce CHECKS`, hand fixes for what has no fix-it, then
-`bench/cmake --no-unity`, `bench/std-headers.py`,
+`bench/cmake --no-unity`, `vtest check std-headers`,
 `bench/quality.py --check`, the C++ source checks (`cxx-spec-refs`,
 `cxx-spec-anchors --check`, `cxx-nullptr --check`); the C++ front end also
 `cxx-fe-bench.py --against` (budget +0.5% instructions), hot paths

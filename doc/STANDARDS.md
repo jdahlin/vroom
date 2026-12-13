@@ -15,10 +15,10 @@ citations are dense or sparse; they are not coverage numbers.
 | --- | --- | --- |
 | `[expr.add]`, `[class.mem]/3` | C++ standard (n4861) subclause and paragraph | `bench/cxx-spec-refs.py` (labels exist, quoted grammar matches) |
 | `[abi:NAME]` (472 uses) | Itanium ABI section or mangling production | `bench/cxx-spec-refs.py` |
-| `[ext:NAME]` (887 uses) | a clang/GCC extension, named in `ext/grammar.inc` | `bench/cxx-spec-refs.py`, `bench/cxx-spec-anchors.py` |
-| `[impl.NAME]` (724 uses) | an implementation choice the standard leaves open | `bench/cxx-spec-anchors.py` |
+| `[ext:NAME]` (887 uses) | a clang/GCC extension, named in `ext/grammar.inc` | `bench/cxx-spec-refs.py`, `vtest check cxx-spec-anchors` |
+| `[impl.NAME]` (724 uses) | an implementation choice the standard leaves open | `vtest check cxx-spec-anchors` |
 
-`bench/cxx-spec-anchors.py --check`: no analysis function of 40+ lines
+`vtest check cxx-spec-anchors --check`: no analysis function of 40+ lines
 without a `[label]`; its baseline is empty today.  Nothing equivalent exists
 for any other standard below.
 
@@ -92,7 +92,7 @@ Read from the table, not yet measured per function.  Candidates in order:
 
 ## Proposed gates (not built)
 
-- Extend `bench/cxx-spec-anchors.py` to the files in rows 1, 3 and 4: a
+- Extend `vtest check cxx-spec-anchors` to the files in rows 1, 3 and 4: a
   function over N lines in an emitter needs a `[label]`, baseline empty.
 - A `bench/standards.py` that lists, per standard, citations and tests from
   this table, so it cannot go stale silently.

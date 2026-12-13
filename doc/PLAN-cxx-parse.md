@@ -79,7 +79,7 @@ subclause with rules but no productions (`[dcl.ambig.res]`, `[stmt.ambig]`)
 gets a file for its disambiguation (`ambiguity-resolution.cpp`).
 Semantic analysis of the same subclause is a separate file and TU under
 `sema/` at the same relative path (`sema/expression/new-expression.cpp`);
-the parser files never include `sema.h` (`bench/cxx-layering.py`).
+the parser files never include `sema.h` (`vtest check cxx-layering`).
 
 ### Implementation language
 

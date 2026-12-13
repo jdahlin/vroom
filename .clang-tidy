@@ -13,11 +13,11 @@
 #   modernize-use-integer-sign-comparison  drops the explicit casts -Wsign-compare made us
 #                                        write, so a negative value no longer wraps
 #   modernize-macro-to-enum              anonymous global enums; defines.py makes constexpr instead
-#   modernize-deprecated-headers         <cstring> and the like are not on bench/std-headers.py's list
+#   modernize-deprecated-headers         <cstring> and the like are not on vtest check std-headers's list
 #   modernize-use-std-print, -use-std-format, -use-std-numbers, -use-ranges,
 #   -use-starts-ends-with, -use-string-view, -use-scoped-lock, -use-emplace,
 #   -make-unique, -make-shared, -shrink-to-fit
-#                                        headers or allocating types bench/std-headers.py bans
+#                                        headers or allocating types vtest check std-headers bans
 #   modernize-deprecated-ios-base-aliases, -replace-auto-ptr, -replace-random-shuffle,
 #   -replace-disallow-copy-and-assign-macro, -use-uncaught-exceptions
 #                                        nothing in the tree they apply to
@@ -151,7 +151,7 @@ CustomChecks:
         Level: Warning
   - Name: no-raw-builtin
     # the call forms and the expression forms clang-query has matchers for;
-    # bench/std-headers.py checks the spelling of the others (__builtin_offsetof,
+    # vtest check std-headers checks the spelling of the others (__builtin_offsetof,
     # __builtin_va_arg, __builtin_bit_cast, __builtin_shufflevector,
     # __builtin_FILE/LINE/...).  The wrapper headers, the __builtin_alloca of
     # VALLOCA itself, <stdarg.h>'s va_start/va_end/va_copy and the implicit

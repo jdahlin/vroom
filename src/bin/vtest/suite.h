@@ -14,6 +14,7 @@
 
 #include <array>
 #include <stddef.h>
+#include "common/attributes.h"
 #include <stdint.h>
 #include <stdlib.h>
 #include <string.h>
@@ -178,8 +179,7 @@ struct SuiteRegistration {
 Suite *suite_first();
 
 char *text_dup(const char *s);
-char *text_format(const char *format, ...)
-    __attribute__((format(printf, 1, 2)));
+VFORMAT(1, 2) char *text_format(const char *format, ...);
 char *file_text(
     const char *path,
     size_t *length); /* malloc'ed, NUL after the end; null if unreadable */

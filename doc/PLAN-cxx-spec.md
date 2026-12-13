@@ -58,7 +58,7 @@ the old names.
   `cplusplus`, `enum class`, classes with member functions, RAII.  The module
   is not built with `VCC_LANG=c`.  The compiler holds it: the front end's
   objects are built with `-fno-rtti` and include only the C headers and
-  the C++ library headers `bench/std-headers.py` allows
+  the C++ library headers `vtest check std-headers` allows
   (doc/RESEARCH-std-freestanding.md: header-only, non-allocating), with
   `-Wglobal-constructors -Wexit-time-destructors` (no object with a static
   constructor or destructor) and `-Werror` (`CPLUSPLUS_FLAGS`,
