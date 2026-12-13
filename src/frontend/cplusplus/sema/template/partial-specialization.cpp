@@ -1576,8 +1576,10 @@ AnalysisResult SemanticAnalysis::matching_specialization(
         /* [temp.class.spec.match]/2: a parameter the arguments do not
            determine is not deduced (clang's "can never be used") */
         bool undeduced = false;
+        /* (a pack the arguments leave out is deduced empty) */
         for (uint32_t i = 0; i < s.parameter_count; i++)
-            if (!set[i])
+            if (!set[i] &&
+                !template_parameter_pack(template_parameters_of(s)[i]))
                 undeduced = true;
         if (undeduced)
             continue;
