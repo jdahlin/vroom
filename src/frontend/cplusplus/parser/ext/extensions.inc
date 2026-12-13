@@ -172,6 +172,9 @@ EXTENSION(ClangExtVectorType, "clang_ext_vector_type", Clang,
           "clang Language Extensions, Vectors and Extended Vectors: "
           "__attribute__((ext_vector_type(N))) on an alias-declaration, a vector of N "
           "elements (libc++'s __algorithm/simd_utils.h)")
+EXTENSION(ClangMatrixType, "clang_matrix_type", Clang,
+          "clang Language Extensions, Matrices: __attribute__((matrix_type(R, C))) "
+          "a matrix of R rows and C columns of an arithmetic type (-fenable-matrix)")
 EXTENSION(ClangUsingDeclaratorAttributes, "clang_using_declarator_attributes", Clang,
           "clang: attributes after a using-declarator (abseil's [[clang::annotate]], "
           "libc++'s using_if_exists)")

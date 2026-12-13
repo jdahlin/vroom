@@ -644,6 +644,28 @@ bool SemanticAnalysis::deduce_type(QualifiedType p, QualifiedType a,
             return false;
         }
         return deduce_type(pr.operand, ar.operand, deduced, set, exact);
+    case Type::Kind::Matrix:
+        /* [ext:clang_matrix_type] each dimension deduced as T[N]'s bound
+           when it names a parameter, else the same */
+        if ((pr.entity && ar.entity) ||
+            (pr.second_entity && ar.second_entity)) {
+            deduction_unknowns++;
+            return false;
+        }
+        if (pr.entity) {
+            if (!deduce_bound(pr.entity, ar.bound & 0xffffffff, deduced, set))
+                return false;
+        } else if ((pr.bound & 0xffffffff) != (ar.bound & 0xffffffff) ||
+                   ar.entity) {
+            return false;
+        }
+        if (pr.second_entity) {
+            if (!deduce_bound(pr.second_entity, ar.bound >> 32, deduced, set))
+                return false;
+        } else if ((pr.bound >> 32) != (ar.bound >> 32) || ar.second_entity) {
+            return false;
+        }
+        return deduce_type(pr.operand, ar.operand, deduced, set, exact);
     case Type::Kind::Vector:
         /* [ext:gnu_vector_size] the element deduced, the count the same */
         if (pr.bound != ar.bound)
@@ -1028,6 +1050,7 @@ static bool deduction_may_succeed(const Types &table, QualifiedType p,
     case Type::Kind::BitInt:
     case Type::Kind::ExtVector:
     case Type::Kind::Vector:
+    case Type::Kind::Matrix:
         return false;
     case Type::Kind::PointerToMember: {
         /* (no conversion makes a pointer to member of another type) */

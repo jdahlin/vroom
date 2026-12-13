@@ -112,11 +112,21 @@ SemanticAnalysis::type_id(TypeId n, Optional<uint32_t &> typedef_alignment)
         placeholder_allowed = true;
     if (!placeholder_allowed)
         placeholder_forbidden = forbidden;
+    /* [ext:clang_ext_vector_type] [ext:clang_matrix_type] T
+       __attribute__((ext_vector_type(N))) or matrix_type(R, C) in a type-id
+       makes the type a vector or a matrix */
+    s.ext_vector.allowed =
+        tokens.files.behavior.has(Extension::ClangExtVectorType);
     VTRY(r, decl_specifier_seq(n.type_specifier_seq(), s, false));
     if (!s.has_type)
         return not_supported_because(n, "dcl.name",
                                      "a type-id whose specifiers name no type");
     QualifiedType type = s.type;
+    if (s.ext_vector.given()) {
+        GnuAttributeSet g;
+        g.ext_vector = s.ext_vector;
+        VTRY_SET(r, clang_ext_vector_type(n, g, type));
+    }
     if (count == 1) {
         if (typedef_alignment)
             typedef_alignment.value() = s.typedef_aligned;

@@ -851,7 +851,15 @@ AnalysisResult SemanticAnalysis::postfix(SyntaxRef n, ExpressionMeaning &m)
             return not_supported_because(
                 n, "expr.sub", "a subscript without a single expression");
         ExpressionMeaning a, i;
+        bool row_allowed = matrix_row_allowed;
+        matrix_row_allowed = false;
+        /* [ext:clang_matrix_type] m[i][j]: the first subscript may be of a
+           matrix */
+        if (sub.operand().is(SyntaxKind::PostfixExpression) &&
+            sub.operand().postfix_operation().subscript())
+            matrix_row_allowed = true;
         AnalysisResult r = expression(sub.operand(), a);
+        matrix_row_allowed = false;
         bool listed = sub.index().is(SyntaxKind::BracedInitList);
         if (r != AnalysisResult::WellFormed)
             return r;
@@ -874,6 +882,8 @@ AnalysisResult SemanticAnalysis::postfix(SyntaxRef n, ExpressionMeaning &m)
                 "a braced-init-list subscript with no handled operator "
                 "function");
         ExpressionMeaning *base = &a, *index = &i;
+        if (type_table[a.type.unqualified()].kind == Type::Kind::Matrix)
+            return matrix_subscript(n, row_allowed, a, i, m);
         auto is_vector = [&](const ExpressionMeaning &x) {
             return is_vector_kind(type_table[x.type.unqualified()].kind);
         };
@@ -4342,6 +4352,9 @@ AnalysisResult SemanticAnalysis::ellipsis_argument(SyntaxRef n,
             }
             return AnalysisResult::WellFormed;
         }
+        /* [ext:clang_matrix_type] a matrix is an object like any other */
+        if (argument_type.kind == Type::Kind::Matrix)
+            return AnalysisResult::WellFormed;
         if (builtin_call || deferred_comparison ||
             argument_type.kind != Type::Kind::ClassType ||
             !class_trivially_copyable(argument_type.entity, known) || !known ||

@@ -29,7 +29,7 @@ uint32_t Types::hash(const Type &t,
                      CheckedSpan<const QualifiedType> parameters) const
 {
     /* the record's members as words: its padding is not part of the type */
-    std::array<uint32_t, 10> key = {static_cast<uint32_t>(t.kind),
+    std::array<uint32_t, 11> key = {static_cast<uint32_t>(t.kind),
                                     static_cast<uint32_t>(t.fundamental),
                                     static_cast<uint32_t>(t.non_throwing) << 2 |
                                         static_cast<uint32_t>(t.variadic) << 1 |
@@ -42,7 +42,8 @@ uint32_t Types::hash(const Type &t,
                                     static_cast<uint32_t>(t.function_cv.raw())
                                             << 8 |
                                         static_cast<uint32_t>(t.function_ref),
-                                    t.variable_bound.index()};
+                                    t.variable_bound.index(),
+                                    t.second_entity.index()};
     uint32_t h = common::hash_string(object_bytes(key.data()), sizeof key);
     if (t.parameter_count)
         h ^= common::hash_string(object_bytes(parameters.data()),
@@ -59,8 +60,8 @@ bool Types::same(const Type &a, CheckedSpan<const QualifiedType> a_parameters,
         a.function_cv != other.function_cv ||
         a.function_ref != other.function_ref ||
         a.bound_known != other.bound_known || !(a.operand == other.operand) ||
-        a.entity != other.entity || a.bound != other.bound ||
-        a.variable_bound != other.variable_bound ||
+        a.entity != other.entity || a.second_entity != other.second_entity ||
+        a.bound != other.bound || a.variable_bound != other.variable_bound ||
         a.parameter_count != other.parameter_count)
         return false;
     CheckedSpan<const QualifiedType> b_parameters = parameters(b);
@@ -286,6 +287,20 @@ TypeIndex Types::ext_vector_of(QualifiedType element, uint64_t count,
     t.operand = element;
     t.bound = count;
     t.entity = parameter;
+    return intern(t, {});
+}
+
+/* [ext:clang_matrix_type] a matrix of rows by columns elements */
+TypeIndex Types::matrix_of(QualifiedType element, uint32_t rows,
+                           uint32_t columns, EntityIndex rows_parameter,
+                           EntityIndex columns_parameter)
+{
+    Type t;
+    t.kind = Type::Kind::Matrix;
+    t.operand = element;
+    t.bound = rows | static_cast<uint64_t>(columns) << 32;
+    t.entity = rows_parameter;
+    t.second_entity = columns_parameter;
     return intern(t, {});
 }
 

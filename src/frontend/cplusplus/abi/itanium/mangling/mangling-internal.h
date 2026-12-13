@@ -495,6 +495,7 @@ class ItaniumMangler
     bool pointer_to_member_type(QualifiedType t);
     bool bit_int_type(const struct Type &r);
     bool vector_type(const struct Type &r);
+    bool matrix_type(const struct Type &r);
     bool type_transformation(const struct Type &r);
     bool nested_name_of_dependent_member(EntityIndex e);
     bool prefix_of_dependent_member(TypeIndex q);

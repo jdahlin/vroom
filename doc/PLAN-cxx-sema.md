@@ -2677,6 +2677,16 @@ Shared with C, not copied: the layout and validity rule
   assembler's VEX encoding, mask registers), `_Float16` arithmetic.
 - `ext_vector_type` (clang_ext_vector_type) shares V2-V4 (element
   swizzles `.xyzw` are its own).
+- Matrix types (clang_matrix_type, `-fenable-matrix`): `matrix_type(R, C)`
+  on a typedef, an alias, an alias template (dimensions constants or
+  non-type template parameters, deduced like `T[N]`) and in a type-id;
+  clang's layout (R*C elements, aligned as one) and Itanium mangling;
+  `m[i][j]`, assignment, `+ -` of one type, `*` of R x K by K x C, a scalar
+  of the element type with `+ - * /`, and casts between matrices of one
+  size.  Not yet: the `__builtin_matrix_*` builtins, compound assignment,
+  unary operators, scalars of another type than the elements', conversion
+  functions; code generation refuses a matrix ("does not handle a matrix
+  type yet").
 
 
 ### C++ self-host status after #469
