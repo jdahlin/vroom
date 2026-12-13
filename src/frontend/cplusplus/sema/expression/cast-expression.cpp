@@ -446,6 +446,7 @@ AnalysisResult SemanticAnalysis::explicit_conversion(SyntaxRef at,
            std::nullptr_t can be converted to a prvalue of type bool; the
            resulting value is false." */
         return implicit_conversion(at, m, to, true);
+    const bool from_nullptr = from == FundamentalType::StdNullptrT;
     if (from == FundamentalType::StdNullptrT &&
         fundamental_type_is_integral(target.fundamental) &&
         kinds.has(CastKind::Reinterpret)) {
@@ -470,8 +471,9 @@ AnalysisResult SemanticAnalysis::explicit_conversion(SyntaxRef at,
         /* [impl.clang] on the Microsoft ABI's targets (x86_64-pc-windows-msvc)
            clang only warns, -Wpointer-to-int-cast "cast to smaller integer
            type"; elsewhere it is an error */
+        /* (clang keeps the width check for std::nullptr_t) */
         if (fundamental_type_width(tokens.files.behavior, t) < 64 &&
-            !tokens.files.behavior.microsoft_abi)
+            (from_nullptr || !tokens.files.behavior.microsoft_abi))
             return ill_formed(at,
                               "a pointer can be explicitly converted to any "
                               "integral type large enough to hold all values "

@@ -56,6 +56,7 @@ jobs:
         run: |
           . bench/msvc-common.ps1
           ./bench/msvc-export-headers.ps1 -Out $PWD/msvc-win
+          if ($LASTEXITCODE -ne 0) { exit 1 }
           & $Tar -czf msvc-win.tgz -C msvc-win .
           "{0} MiB" -f [int]((Get-Item msvc-win.tgz).Length / 1MB)
       - uses: actions/upload-artifact@v4
@@ -144,5 +145,6 @@ jobs:
           $root = (Get-Location).Path
           ./bench/msvc-run-tests.ps1 -Compile -Oracle -Work "$env:RUNNER_TEMP\run" -Archive "$root\msvc-out\runtests.tgz" `
             -Self "$env:RUNNER_TEMP\vccself" -Root $root -Width ($env:NUMBER_OF_PROCESSORS * 2) | Tee-Object -FilePath $root\results.txt
+          if ($LASTEXITCODE -ne 0) { exit 1 }
           python -I $root\bench\msvc-run-tests.py --judge $root\results.txt
           exit $LASTEXITCODE

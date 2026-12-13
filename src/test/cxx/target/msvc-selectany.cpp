@@ -4,3 +4,5 @@
 __declspec(selectany) int zero = 0;
 __declspec(selectany) int five = 5;
 __declspec(selectany) extern const int seven = 7;
+// a selectany constant is still usable in constant expressions (clang; GNU weak is not)
+static_assert(seven == 7, "");

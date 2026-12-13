@@ -484,7 +484,7 @@ static const auto microsoft_declspec_rules =
         {.name = "layout_version", .flag = {}},
         /* the CRT's: a COMDAT any variable is a weak one; the others
            describe a function or class to the optimizer or a tool */
-        {.name = "selectany", .flag = GnuFlag::Weak},
+        {.name = "selectany", .flag = GnuFlag::Selectany},
         {.name = "allocator", .flag = {}},
         {.name = "jitintrinsic", .flag = {}},
         {.name = "novtable", .flag = {}},

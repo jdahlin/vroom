@@ -1725,10 +1725,11 @@ AnalysisResult SemanticAnalysis::declare_with_initializer(
            member's (V8's ALWAYS_INLINE), and so is nodebug */
         if (redeclared == AnalysisResult::WellFormed && last_declared)
             entity_table[last_declared].gnu_flags |=
-                gnu_flags & (GnuFlag::Noinline | GnuFlag::AlwaysInline |
-                             GnuFlag::PreserveMost | GnuFlag::PreserveAll |
-                             GnuFlag::Weak | GnuFlag::Nodebug |
-                             GnuFlag::NoInstrument | GnuFlag::NoStackProtector);
+                gnu_flags &
+                (GnuFlag::Noinline | GnuFlag::AlwaysInline |
+                 GnuFlag::PreserveMost | GnuFlag::PreserveAll | GnuFlag::Weak |
+                 GnuFlag::Selectany | GnuFlag::Nodebug | GnuFlag::NoInstrument |
+                 GnuFlag::NoStackProtector);
         /* [except.spec]/4 (C++98 /2): [ext:gnu_attributes] nothrow on
            the definition makes its exception specification non-throwing,
            which must be the member's (clang: "exception specification in

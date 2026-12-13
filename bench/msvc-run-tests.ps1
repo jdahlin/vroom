@@ -106,3 +106,4 @@ foreach ($r in $ran) {
     if ($same) { "PASS  $($r.Name)" } else { "FAIL  $($r.Name) exit $c want $w" }
 }
 "TIME run $($clock.Elapsed.TotalSeconds)"
+exit 0
