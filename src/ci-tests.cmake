@@ -29,7 +29,7 @@ ci_test(arm64 runtime-exceptions "" [=[python3 bench/test-runtime-exceptions.py]
 ci_test(arm64 builtin-consistency "" [=[python3 bench/vcc-builtins.py --check-consistency --vpp "$BUILD/vpp"]=])
 ci_test(arm64 builtin-bodies "" [=[python3 bench/vcc-builtin-bodies.py --vpp "$BUILD/vpp"]=])
 ci_test(arm64 vir-run-check-a64 "" [=[python3 bench/vir-run-check.py -j "$J" --target aarch64-linux-gnu --bin-dir "$BUILD"]=])
-ci_test(arm64 cxx-unsupported "" [=[python3 bench/cxx-unsupported.py --bin-dir "$BUILD"]=])
+ci_test(arm64 cxx-unsupported "" [=["$BUILD/vtest" suite cxx-unsupported]=])
 ci_test(arm64 cxx-libcxx-apps [=[-d "${LIBCXX_INC:-/usr/lib/llvm-23/include/c++/v1}"]=] [=[python3 bench/cxx-libcxx-apps.py -j "$J" --bin-dir "$BUILD"]=])
 ci_test(arm64 ctests "" [=[      python3 bench/vcc-ctests.py -j "$J" --vflags "-fvir-verify -fvir-check -fvir-passes=verify"]=])
 ci_test(arm64 ctests-O0 "" [=[   python3 bench/vcc-ctests.py -j "$J" --suite vcc -O0 --vflags "-fvir-verify -fvir-check -fvir-passes=verify"]=])

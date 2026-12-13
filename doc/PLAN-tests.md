@@ -206,6 +206,8 @@ come from `vtest`'s own counters (T1 adds them).
   (`--bless` rewrites it, byte-identical to the Python's bless), each example in a forked child with in-process compiles;
   5.1 s (Python 5.4 s: the compiles dominate, 33 s of CPU either way, but 0 vpp processes).  Needs work/spec rendered
   and libc++ headers (`LIBCXX_INC`); without them it fails, it does not skip.
+  `vtest suite cxx-unsupported` (17 cases, `ProbeFormat::Refusal`: status 1 and the text with vcc's source line numbers as N;
+  0.01 s, Python 0.07 s) replaces `cxx-unsupported.py`.
 
 ### T7 families
 
