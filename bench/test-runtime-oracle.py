@@ -82,7 +82,8 @@ class OracleTests(unittest.TestCase):
                 path.write_text('/* vcc-xfail: known bug */\nint main(void){return 0;}')
                 if m.__name__=='vcc-ctests': m.init(False,'runtime-hash')
                 with patch.object(m,'OUT',td), patch.object(m,'reference',return_value={'error':'oracle-compile','why':'timed out after 60s'}):
-                    result=m.one(('vcc','sample',str(path)))
+                    if hasattr(m,'one'): result=m.one(('vcc','sample',str(path)))
+                    else: result=m.plan(('vcc','sample',str(path)))[0]	# (vcc-x86: vtest builds and runs the rest)
                     self.assertEqual(result[1:3],('error','oracle-compile'))
 
     def test_link_silent_failure_and_execution_timeout(self):
