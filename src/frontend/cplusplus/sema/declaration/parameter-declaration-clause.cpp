@@ -481,6 +481,13 @@ AnalysisResult SemanticAnalysis::function(SyntaxRef parameters,
             /* a generic lambda's requires-clause (lambda_constraint) */
             if (c.requires_clause())
                 continue;
+            /* [dcl.attr.grammar]/5: attributes after the parameters
+               appertain to the function type; one without effect changes
+               nothing */
+            if (c.is(SyntaxKind::AttributeSpecifierSeq,
+                     SyntaxKind::AttributeSpecifier) &&
+                attributes_without_effect(c))
+                continue;
             /* a ref-qualifier, attributes, a cv-qualifier-seq of a type
                that is not a member function's */
             {
