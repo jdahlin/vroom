@@ -262,6 +262,7 @@ x86)
 	build vcc
 	step host-dispatch python3 bench/vcc-host-dispatch.py --bin-dir "$BUILD"
 	step vlink-dyn python3 bench/vlink-dyn.py
+	step vtest python3 bench/vtest-test.py --bin-dir "$BUILD"
 	step x86-direct-objects python3 bench/vcc-x86.py --suite vcc --objcmp -j "$J"
 	# (VIR's verifier and allocation check on our own tests, natively)
 	step x86-vir-verify python3 bench/vcc-x86.py --suite vcc -j "$J" --vflags "-fvir-verify -fvir-check"
