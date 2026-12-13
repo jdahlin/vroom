@@ -2171,6 +2171,20 @@ AnalysisResult SemanticAnalysis::address_argument(SyntaxRef at,
                               "the argument of a pointer or reference "
                               "parameter shall name an object or function",
                               "temp.arg.nontype");
+        /* [temp.arg.nontype]/2 (C++11, C++14): a reference parameter's
+           argument names an object or function with linkage: a subobject
+           or bit-field is none (clang's "does not refer to any
+           declaration") */
+        if (tokens.files.behavior.edition < StandardEdition::Cplusplus17 &&
+            (r.kind == Type::Kind::LvalueReference ||
+             r.kind == Type::Kind::RvalueReference) &&
+            m.category != ValueCategory::Prvalue && !contains_placeholder(to) &&
+            !depends_on_template_parameter(to) &&
+            !depends_on_template_parameter(m.type))
+            return ill_formed(at,
+                              "the argument of a reference parameter shall "
+                              "name an object or function",
+                              "temp.arg.nontype");
         return not_supported_because(
             at, "temp.arg.nontype",
             "an address argument that does not name an entity");
