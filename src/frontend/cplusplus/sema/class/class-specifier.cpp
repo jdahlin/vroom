@@ -1353,17 +1353,6 @@ AnalysisResult SemanticAnalysis::class_definition_body(SyntaxRef n,
     if (layout_rule[0] && result == AnalysisResult::WellFormed)
         result = not_supported_because(n, layout_rule,
                                        "a class whose layout is not computed");
-    /* [over.match.funcs]/4: a ref-qualified defaulted assignment is told
-       apart from a user-declared one of the other ref-qualifier by its
-       implicit object parameter, which the defaulted member's type does
-       not keep */
-    if (result == AnalysisResult::WellFormed &&
-        entity_table[c].defaulted_assignment_ref_qualified &&
-        entity_table[c].details().user_copy_assignments)
-        result = not_supported_because(
-            n, "dcl.fct.def.default",
-            "a ref-qualified defaulted assignment beside a user-declared "
-            "one");
     if (result == AnalysisResult::WellFormed)
         result = implicit_special_members(c, n);
     if (result == AnalysisResult::WellFormed && awaiting.size()) {
