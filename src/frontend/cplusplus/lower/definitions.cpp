@@ -1447,6 +1447,11 @@ bool CLowering::raw_object(uint32_t s, QualifiedType object,
             if (!sym)
                 return false;
             cc::ast_builder_symbol_flags_add(c, sym, cc::AstSymbolFlagUsed);
+        } else if (r.target.kind == RawObjectTarget::Kind::StringLiteral) {
+            StringLiteralData data;
+            string_literal_data(analysis, node(r.target.literal), data);
+            sym = cc::ast_reference_string(cc::ast_builder_string_data(
+                c, data.bytes.data(), data.count, data.size, data.kind));
         } else if (r.target.kind == RawObjectTarget::Kind::Function) {
             sym = symbol(r.target.entity, r.target.at);
             if (!sym)

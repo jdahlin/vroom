@@ -210,7 +210,8 @@ bool RawObjectBuilder::bytes_of(
         int64_t addend = 0;
         for (;;) {
             const SemanticNode &x = node(place);
-            if (x.kind == SemanticNode::Kind::Entity)
+            if (x.kind == SemanticNode::Kind::Entity ||
+                x.kind == SemanticNode::Kind::StringLiteral)
                 break;
             if (x.kind == SemanticNode::Kind::Member) {
                 EntityIndex member =
@@ -241,6 +242,16 @@ bool RawObjectBuilder::bytes_of(
             place = a.as<SemanticNode::Kind::Conversion>().operand();
         }
         const SemanticNode &target = node(place);
+        if (target.kind == SemanticNode::Kind::StringLiteral) {
+            relocations.append(
+                {.offset = static_cast<uint32_t>(base),
+                 .target = {.kind = RawObjectTarget::Kind::StringLiteral,
+                            .literal = place,
+                            .at = n.at},
+                 .addend = addend,
+                 .size = 8});
+            return true;
+        }
         const Entity &e = analysis.entity_table[target.entity_a()];
         /* (a reference's symbol is not the address of its object) */
         if (analysis.type_table[e.type.unqualified()].kind ==

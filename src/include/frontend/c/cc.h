@@ -288,6 +288,12 @@ enum {
 
 /* an object's bytes and addresses given as they are, with no initializer
    tree (the C++ front end's data it makes itself) */
+/* RawRelocation::reference of string literal i: the code generator's
+   reference of kind CodegenReferenceString (checked in data-objects.cpp) */
+constexpr uint32_t ast_reference_string(uint32_t i)
+{
+    return (1u << 28) | i;
+}
 struct RawRelocation {
     uint32_t offset;
     /* the code generator's reference (kind in the top 4 bits) */
