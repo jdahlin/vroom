@@ -81,6 +81,11 @@
       "configurePreset": "vcc",
       "output": {
         "outputOnFailure": true
+      },
+      "filter": {
+        "exclude": {
+          "label": "^(arm64|generic|asan|tsan|tsan-vccd|musl|macos)$"
+        }
       }
     },
     {

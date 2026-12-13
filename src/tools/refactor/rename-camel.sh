@@ -6,8 +6,7 @@
 set -e
 cd "$(git rev-parse --show-toplevel)"
 git diff --quiet HEAD || { echo "rename-camel: the tree has changes" >&2; exit 1; }
-cmake --build --preset vcc
-cmake --build --preset vcc --target compile-commands
+(cd src && cmake --preset vcc >/dev/null && cmake --build --preset vcc && cmake --build --preset vcc --target compile-commands)
 out=build/linux/rename-camel
 mkdir -p $out
 build/linux/src/vpp --rename-symbol --types --enumerators --no-verify \

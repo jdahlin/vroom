@@ -166,8 +166,10 @@ void test_build_one(Test *t)
         }
         object_count++;
         char **av = static_cast<char **>(
-            calloc(static_cast<size_t>(last - first) + 6, sizeof(char *)));
+            calloc(static_cast<size_t>(last - first) + 7, sizeof(char *)));
         int n = 0;
+        if (first > 0) /* (the driver skips argv[0]: each source gets one) */
+            av[n++] = t->argv[0];
         for (int i = first; i < last; i++)
             av[n++] = t->argv[i];
         av[n++] = const_cast<char *>("-c");
@@ -202,10 +204,11 @@ void test_build_one(Test *t)
         close(devnull);
         return;
     }
-    char **lv = static_cast<char **>(calloc(
-        static_cast<size_t>(link_input_count + exe_pre_count + exe_post_count) +
-            8,
-        sizeof(char *)));
+    char **lv = static_cast<char **>(
+        calloc(static_cast<size_t>(link_input_count + exe_pre_count +
+                                   exe_post_count + object_count) +
+                   8,
+               sizeof(char *)));
     n = 0;
     lv[n++] = const_cast<char *>("vlink");
     if (link_pie && !reason)

@@ -97,7 +97,10 @@ def output(wd, ident):
 
 def program_error(wd, ident):
     """what the program wrote to stderr"""
-    return open(f'{wd}/o/{ident}.runerr', errors='replace').read()
+    try:
+        return open(f'{wd}/o/{ident}.runerr', errors='replace').read()
+    except FileNotFoundError:	# (a program that did not load has none)
+        return ''
 
 
 def build_error(wd, ident):
