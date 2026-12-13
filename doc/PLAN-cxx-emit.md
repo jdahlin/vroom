@@ -1065,3 +1065,18 @@ pointer read make no C nodes or symbols.  The x86 builtin stencils (`stencil`, `
 make the stand-in nodes inside the C layer; the stencil operators
 (`x64_operator_of`, `x64_stencil_operands`) still read that node, so a record
 read by both the C walker and the direct path is what is left.
+
+### Status after merging main, what is left (2026-12-13)
+
+The branch carries main's MSVC work in `emit/` (`ms-exceptions.cpp`, throw
+info, `exception_type_object`); what main added to the C-body lowering has no
+place here (the Windows target has no C fallback).  cxx-sema's lowering count
+went 1316 (main) to 1314 on the merge: three files were refused as "a constant
+initializer that is not emitted as data" (a `constexpr std::nullptr_t`, a bool
+ext-vector constant, an empty `const T[] = {}`) because the raw-object builder
+did not know those; it does now (test `constant-data-nullptr-boolvector-empty`),
+the count is 1317.  Left: the x86 stencil operators and the asm node read C
+nodes inside the C layer (a record both walkers read is the way out, a dozen
+reader functions, no behaviour change); `emit/` still makes C symbols and
+types (U4/U5); speed unmeasured (the once limit 30 to 2000: no Stockfish in
+the worktree); Windows x64 harnesses are paused and did not run on the merge.

@@ -71,11 +71,32 @@ bool RawObjectBuilder::bytes_of(
             n.as<SemanticNode::Kind::InitializerList>().elements_first());
         /* ([ext:gnu_vector_size], [ext:clang_ext_vector]: lanes in order, as
            an array's elements; lanes left out are zero) */
+        /* ([ext:clang_ext_vector]: a bool vector holds a bit per lane) */
+        if (r.kind == Type::Kind::ExtVector &&
+            record(r.operand).kind == Type::Kind::Fundamental &&
+            record(r.operand).fundamental == FundamentalType::Bool) {
+            for (uint32_t i = 0;
+                 i <
+                 n.as<SemanticNode::Kind::InitializerList>().elements_count();
+                 i++) {
+                OwnedArray<uint8_t> lane;
+                OwnedArray<RawObjectRelocation> none;
+                lane.append(0);
+                if (!bytes_of(items[i], r.operand, 0, {}, 0, lane, none))
+                    return false;
+                if (lane[0] && base + i / 8 < bytes.size())
+                    bytes[base + i / 8] |= static_cast<uint8_t>(1U << (i % 8));
+            }
+            return true;
+        }
         if (r.kind == Type::Kind::Array || r.kind == Type::Kind::Vector ||
             r.kind == Type::Kind::ExtVector) {
             QualifiedType element = r.operand;
             uint64_t stride = analysis.size_of_type(element);
-            if (!stride || (element.cv().has(cv_const) && !reads_folded))
+            uint32_t element_count =
+                n.as<SemanticNode::Kind::InitializerList>().elements_count();
+            if (element_count &&
+                (!stride || (element.cv().has(cv_const) && !reads_folded)))
                 return false;
             for (uint32_t i = 0;
                  i <
@@ -224,6 +245,10 @@ bool RawObjectBuilder::bytes_of(
     if (size == 16 && integral_type(r)) {
         return evaluator.wide_integer_constant(index, &bytes[base]);
     }
+    /* std::nullptr_t has one value: zero bits */
+    if (r.kind == Type::Kind::Fundamental &&
+        r.fundamental == FundamentalType::StdNullptrT)
+        return size == 8;
     bool constant = n.kind == SemanticNode::Kind::Constant &&
                     n.evaluation == Constness::Constant &&
                     n.type.unqualified() == object.unqualified();
@@ -798,7 +823,7 @@ bool RawObjectBuilder::build(QualifiedType object, SemanticIndex definition,
         !analysis.is_class_type(object))
         return false;
     uint64_t size = analysis.size_of_type(object);
-    if (!size || size > (1u << 30))
+    if (size > (1u << 30))
         return false;
     out.bytes.resize(size);
     for (uint8_t &b : out.bytes)
