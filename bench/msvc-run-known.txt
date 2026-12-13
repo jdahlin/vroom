@@ -16,7 +16,6 @@ sibling-calls	gap	exit -1073741571 want 1	tail calls with by-address vector argu
 elementwise-scalar-saturation	oracle	exit 512 want 1	checks 64-bit long (LLP64 truncates it: bit 512 on both); the oracle also fails bit 1 (signed char saturation), vcc does not
 class.friend-class-named-through-using-directive	gap		front end refusal for this target: the rules of [class.friend] are not implemented yet: a friend class na
 constant-goto	gap		front end refusal for this target: a computed goto shall not leave the scope of a variable with a non-tri
-dcl.init-value-initialization-cxx03	gap		MS layout of a class with virtual bases or a layout not computed yet (PLAN-msvc.md)
 dcl.spec.auto-lambda-decltype-auto	gap		front end refusal for this target: the rules of [dcl.spec.auto] are not implemented yet: a constrained or
 delete-beside-member-new-template	gap		front end refusal for this target: the C++ front end does not handle a declaration the parser kept as tok
 empty-subobjects	oracle	exit 26 want 0	checks Itanium sizes (B 4, G 5, H 2); cl.exe and clang for MSVC give 8, 4, 1

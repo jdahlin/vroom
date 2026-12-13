@@ -80,7 +80,7 @@ static bool class_layout(const SemanticAnalysis &analysis, EntityIndex index,
 static bool inheritance_bases(const SemanticAnalysis &analysis, EntityIndex c,
                               int &most, unsigned depth)
 {
-    if (depth >= 64 || analysis.entity_table[c].details().virtual_base_count)
+    if (depth >= 256 || analysis.entity_table[c].details().virtual_base_count)
         return false;
     int direct = 0;
     bool ok = true;
@@ -112,7 +112,7 @@ static bool has_empty_base(const SemanticAnalysis &analysis, EntityIndex c,
         EntityIndex of =
             analysis.type_table[analysis.entity_table[b].type.unqualified()]
                 .entity;
-        if (!of || depth >= 64)
+        if (!of || depth >= 256)
             return true;
         if (empty_record(analysis, of) ||
             has_empty_base(analysis, of, depth + 1))
@@ -143,7 +143,7 @@ static bool type_has_empty_subobject(const SemanticAnalysis &analysis,
 static bool has_empty_subobject(const SemanticAnalysis &analysis, EntityIndex c,
                                 unsigned depth)
 {
-    if (depth >= 64)
+    if (depth >= 256)
         return true;
     const Entity &x = analysis.entity_table[c];
     for (EntityIndex id : analysis.bases_of(x)) {
@@ -170,7 +170,7 @@ static bool has_empty_subobject(const SemanticAnalysis &analysis, EntityIndex c,
 static uint64_t empty_extent(const SemanticAnalysis &analysis, EntityIndex c,
                              unsigned depth)
 {
-    if (depth >= 64)
+    if (depth >= 256)
         return 0;
     uint64_t size = 0;
     bool have_previous = false;
@@ -191,7 +191,7 @@ static uint64_t empty_extent(const SemanticAnalysis &analysis, EntityIndex c,
 static bool type_layout(const SemanticAnalysis &analysis, QualifiedType type,
                         SizeAlign &out, unsigned depth)
 {
-    if (depth >= 64)
+    if (depth >= 256)
         return false;
     const Type &t = analysis.type_table[type.unqualified()];
     switch (t.kind) {
@@ -294,7 +294,7 @@ static bool class_layout_first(const SemanticAnalysis &analysis,
                                EntityIndex index, MicrosoftLayout &out,
                                unsigned depth)
 {
-    if (depth >= 64)
+    if (depth >= 256)
         return false;
     const Entity &x = analysis.entity_table[index];
     if (x.kind != Entity::Kind::ClassType || !x.defined ||
@@ -613,7 +613,7 @@ static bool leads_with_zero_sized(const SemanticAnalysis &analysis,
                                   EntityIndex c, unsigned depth)
 {
     const Entity &x = analysis.entity_table[c];
-    if (depth >= 64)
+    if (depth >= 256)
         return false;
     OwnedArray<EntityIndex> order;
     bases_in_layout_order(analysis, x, order);
@@ -654,7 +654,7 @@ static bool class_layout_general(const SemanticAnalysis &analysis,
                                  EntityIndex index, MicrosoftLayout &out,
                                  unsigned depth)
 {
-    if (depth >= 64)
+    if (depth >= 256)
         return false;
     const Entity &x = analysis.entity_table[index];
     if (x.kind != Entity::Kind::ClassType || !x.defined ||
