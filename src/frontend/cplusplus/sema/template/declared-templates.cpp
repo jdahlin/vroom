@@ -1055,6 +1055,17 @@ AnalysisResult SemanticAnalysis::declare_template_parameters(
                        deduced class type"; a fundamental type that is not
                        structural (floating-point before C++20, void) or an
                        rvalue reference is none */
+                    /* [temp.param]/3 ("A storage class shall not be
+                       specified in a template-parameter declaration"), and
+                       no other decl-specifier of a function or variable */
+                    if (sp.typedef_ || sp.static_ || sp.extern_ ||
+                        sp.constexpr_ || sp.inline_)
+                        return ill_formed(
+                            node,
+                            "a storage class, typedef, constexpr or inline "
+                            "shall not be specified in a template-parameter "
+                            "declaration",
+                            "temp.param");
                     Type::Kind k = type_table[type.unqualified()].kind;
                     bool plain = !sp.typedef_ && !sp.static_ && !sp.extern_ &&
                                  !sp.constexpr_ && !sp.inline_ && !sp.gnu_flags;
