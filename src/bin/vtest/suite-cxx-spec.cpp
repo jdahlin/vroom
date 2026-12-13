@@ -537,9 +537,9 @@ int run_spec(const Host &h, const Options &o)
             break;
         line = next + 1;
     }
-    const char *scratch = "build";
+    char *scratch = text_format("%s/build", h.source_root);
     if (o.out_directory)
-        scratch = o.out_directory;
+        scratch = text_dup(o.out_directory);
     spec.work = text_format("%s/cxx-spec-work", scratch);
     char *make = text_format("mkdir -p '%s'", spec.work);
     if (system(make))

@@ -208,6 +208,9 @@ come from `vtest`'s own counters (T1 adds them).
   and libc++ headers (`LIBCXX_INC`); without them it fails, it does not skip.
   `vtest suite cxx-unsupported` (17 cases, `ProbeFormat::Refusal`: status 1 and the text with vcc's source line numbers as N;
   0.01 s, Python 0.07 s) replaces `cxx-unsupported.py`.
+  `vtest suite cxx-mangle-unit` (32 files, 183 symbols read from the object's symbol table in process; 0.01 s, Python 0.09 s)
+  replaces `cxx-mangle-unit.py`; its `--clang` half (are the in-file expectations clang's) is gone from the test path:
+  the expectations were checked against clang++ when written.
 
 ### T7 families
 

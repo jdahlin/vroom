@@ -77,7 +77,7 @@ ci_test(generic memory-cells-generated "" [=[python3 src/tools/gen-memory-cells.
 ci_test(generic spec "" [=[sh bench/fetch-testsuites.sh spec]=])
 ci_test(generic spec-examples "" [=[python3 bench/cxx-spec-examples.py --check]=])
 ci_test(generic cxx-spec-refs "" [=[python3 bench/cxx-spec-refs.py]=])
-ci_test(generic cxx-mangle-unit "" [=[python3 bench/cxx-mangle-unit.py --clang -j "$J"]=])
+ci_test(generic cxx-mangle-unit "" [=["$BUILD/vtest" suite cxx-mangle-unit]=])
 ci_test(generic cxx-mangle-ms "" [=[python3 bench/cxx-mangle-ms.py --vpp "$BUILD/vpp"  --compiler /usr/lib/llvm-23/bin/clang++ --nm /usr/lib/llvm-23/bin/llvm-nm]=])
 ci_test(generic cxx-layout-ms "" [=[python3 bench/cxx-layout-ms.py --vpp "$BUILD/vpp"]=])
 ci_test(generic cxx-layout-ms-random "" [=[python3 bench/cxx-layout-ms-random.py --vpp "$BUILD/vpp" --seeds 2]=])
@@ -213,6 +213,6 @@ set_tests_properties(arm64.vref arm64.vref-bindings PROPERTIES FIXTURES_REQUIRED
 # work/spec is made by generic.spec, and the examples rendered into it by generic.cxx-spec-render
 set_tests_properties(generic.spec PROPERTIES FIXTURES_SETUP spec)
 set_tests_properties(generic.spec-examples generic.cxx-spec-refs generic.cxx-spec-render generic.cxx-spec-conformance
-  generic.cxx-syntax-conformance generic.cxx-mangle-unit PROPERTIES FIXTURES_REQUIRED spec)
+  generic.cxx-syntax-conformance PROPERTIES FIXTURES_REQUIRED spec)
 set_tests_properties(generic.cxx-spec-render PROPERTIES FIXTURES_SETUP spec-render)
 set_tests_properties(generic.cxx-spec-conformance PROPERTIES FIXTURES_REQUIRED "spec;spec-render")
