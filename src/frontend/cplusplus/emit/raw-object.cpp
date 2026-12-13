@@ -184,11 +184,38 @@ bool RawObjectBuilder::bytes_of(
     if (r.kind == Type::Kind::Pointer && size == 8 &&
         n.kind != SemanticNode::Kind::Constant) {
         SemanticIndex place = index;
+        int64_t pointer_addend = 0;
         for (;;) {
             const SemanticNode &x = node(place);
             if (x.kind == SemanticNode::Kind::Address) {
                 place = x.as<SemanticNode::Kind::Address>().operand();
                 break;
+            }
+            if (x.kind == SemanticNode::Kind::Binary &&
+                record(x.type).kind == Type::Kind::Pointer &&
+                (x.operator_token() == PreprocessingOpOrPunc::Plus ||
+                 x.operator_token() == PreprocessingOpOrPunc::Minus)) {
+                /* [expr.add]/4: the pointer moved by whole elements */
+                SemanticIndex left = x.as<SemanticNode::Kind::Binary>().left();
+                SemanticIndex right =
+                    x.as<SemanticNode::Kind::Binary>().right();
+                bool minus = x.operator_token() == PreprocessingOpOrPunc::Minus;
+                if (record(node(left).type).kind != Type::Kind::Pointer) {
+                    if (minus)
+                        return false;
+                    std::swap(left, right);
+                }
+                uint64_t count = 0;
+                if (!evaluator.integer_constant(right, count))
+                    return false;
+                int64_t step = static_cast<int64_t>(count) *
+                               static_cast<int64_t>(analysis.size_of_type(
+                                   record(x.type).operand));
+                if (minus)
+                    step = -step;
+                pointer_addend += step;
+                place = left;
+                continue;
             }
             if (x.kind != SemanticNode::Kind::Conversion)
                 return false;
@@ -210,7 +237,7 @@ bool RawObjectBuilder::bytes_of(
         if (!constants.static_lvalue(place))
             return false;
         /* &s.m, &a[2]: the object's relocation and the offset in it */
-        int64_t addend = 0;
+        int64_t addend = pointer_addend;
         int reference_hops = 0;
         for (;;) {
             const SemanticNode &x = node(place);
