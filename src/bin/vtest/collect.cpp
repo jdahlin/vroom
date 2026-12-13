@@ -4,6 +4,7 @@
  */
 #include "collect.h"
 #include <array>
+#include <string_view>
 #include <dirent.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -30,7 +31,7 @@ void compile_add(Case *c, const char *const *argv, int argc)
 }
 
 Case &case_add(Collected *c, const char *suite, const char *name,
-               const char *path, const Options &)
+               const char *path, const Options &, bool plain_ok)
 {
     Case &k = c->cases.add();
     k.id = text_format("%s__%s", suite, name);
@@ -49,7 +50,7 @@ Case &case_add(Collected *c, const char *suite, const char *name,
     if (dot)
         stem = static_cast<size_t>(dot - path);
     k.expect_path = text_format("%.*s.expect", static_cast<int>(stem), path);
-    expectation_read(k.expect_path, &k.expect);
+    expectation_read(k.expect_path, &k.expect, plain_ok);
     return k;
 }
 
@@ -174,6 +175,192 @@ void runtime_source_add(const Host &h, Case *c)
     free(runtime_headers);
     free(headers);
     free(assert_c);
+}
+
+} // namespace vtest_suite
+
+namespace vtest_suite
+{
+
+namespace
+{
+const char *skip_blanks(const char *p)
+{
+    while (*p == ' ' || *p == '\t' || *p == '\n' || *p == '\r')
+        p++;
+    return p;
+}
+
+bool selector_applies(const char *begin, const char *end)
+{
+    auto text = std::string_view(begin, static_cast<size_t>(end - begin));
+    static constexpr std::array<std::string_view, 5> words = {
+        "aarch64", "*-*-*", "lp64", "int128", "!"};
+    bool found = false;
+    for (std::string_view w : words)
+        found |= text.contains(w);
+    return found;
+}
+} // namespace
+
+/* { dg-options [{] "FLAGS" [}] [{SELECTOR}] }: the selector must name aarch64, all targets, lp64,
+   int128 or negate (the filter vcc-ctests.py used); -m, -fno-tree, -ftree and -fdump flags are gcc's */
+void dg_flags_add(const char *source, Array<char *> *flags)
+{
+    static constexpr std::array<std::string_view, 2> names = {
+        "dg-options", "dg-additional-options"};
+    for (const char *at = source; (at = strchr(at, '{')); at++) {
+        const char *p = skip_blanks(at + 1);
+        size_t name_length = 0;
+        for (std::string_view n : names)
+            if (!strncmp(p, n.data(), n.size()))
+                name_length = n.size();
+        if (!name_length)
+            continue;
+        p += name_length;
+        if (*p != ' ' && *p != '\t' && *p != '\n')
+            continue;
+        p = skip_blanks(p);
+        bool brace = *p == '{';
+        if (brace)
+            p = skip_blanks(p + 1);
+        if (*p != '"')
+            continue;
+        const char *flags_begin = p + 1;
+        const char *flags_end = strchr(flags_begin, '"');
+        if (!flags_end)
+            continue;
+        p = skip_blanks(flags_end + 1);
+        if (brace) {
+            if (*p != '}')
+                continue;
+            p = skip_blanks(p + 1);
+        }
+        bool applies = true;
+        if (*p == '{') {
+            const char *close = strchr(p, '}');
+            if (!close)
+                continue;
+            applies = selector_applies(p, close);
+            p = skip_blanks(close + 1);
+        }
+        if (*p != '}')
+            continue;
+        if (!applies)
+            continue;
+        char *text = text_format(
+            "%.*s", static_cast<int>(flags_end - flags_begin), flags_begin);
+        char *rest = text;
+        for (char *w = nullptr; (w = strsep(&rest, " \t\n"));) {
+            if (!*w || !strncmp(w, "-m", 2) || !strncmp(w, "-fno-tree", 9) ||
+                !strncmp(w, "-ftree", 6) || !strncmp(w, "-fdump", 6))
+                continue;
+            flags->add() = text_dup(w);
+        }
+        free(text);
+        at = p;
+    }
+}
+
+bool inline_flag_wanted(const char *f)
+{
+    if (!strncmp(f, "-O", 2) || !strncmp(f, "-W", 2) || !strcmp(f, "-w"))
+        return true;
+    if ((!strncmp(f, "-D", 2) || !strncmp(f, "-U", 2)) && f[2])
+        return true;
+    if (!strncmp(f, "-std=", 5) && f[5])
+        return true;
+    if (strncmp(f, "-f", 2))
+        return false;
+    const char *name = f + 2;
+    if (!strncmp(name, "no-", 3))
+        name += 3;
+    static constexpr std::array<std::string_view, 11> known = {
+        "inline",
+        "inline-functions",
+        "inline-small-functions",
+        "strict-aliasing",
+        "wrapv",
+        "builtin",
+        "gnu89-inline",
+        "common",
+        "unroll-loops",
+        "omit-frame-pointer",
+        "signed-char"};
+    for (std::string_view k : known)
+        if (k == name)
+            return true;
+    return std::string_view(name) == "unsigned-char";
+}
+
+void skip_table_read(const char *path, Array<SkipEntry> *table)
+{
+    size_t length = 0;
+    char *text = file_text(path, &length);
+    if (!text)
+        return;
+    char *rest = text;
+    for (char *line = nullptr; (line = strsep(&rest, "\n"));) {
+        if (!*line || *line == '#')
+            continue;
+        char *name = strsep(&line, "\t");
+        char *verb = strsep(&line, "\t");
+        if (!verb || !line) {
+            fprintf(stderr, "vtest: %s: bad line for %s\n", path, name);
+            exit(2);
+        }
+        SkipEntry &e = table->add();
+        e.name = text_dup(name);
+        e.verb = text_dup(verb);
+        e.why = text_dup(line);
+    }
+    free(text);
+}
+
+const SkipEntry *skip_find(Array<SkipEntry> &table, const char *name)
+{
+    for (int i = 0; i < table.n; i++)
+        if (!strcmp(table[i].name, name))
+            return &table[i];
+    return nullptr;
+}
+
+Case &native_case_add(const Host &h, const Options &o, Collected *out,
+                      const char *suite, const char *name, const char *path,
+                      const Array<char *> &flags_in, bool hosted, bool plain_ok)
+{
+    Case &c = case_add(out, suite, name, path, o, plain_ok);
+    Array<char *> flags;
+    c_native_flags(h, o, &flags, hosted);
+    for (int i = 0; i < flags_in.n; i++)
+        flags.add() = flags_in.v[i];
+    for (int k = 0; k < o.vflags.n; k++)
+        flags.add() = text_dup(o.vflags.v[k]);
+    /* the source by its file name: the case's cwd is its directory, and __FILE__ stays the same wherever the checkout is */
+    const char *slash = strrchr(path, '/');
+    flags.add() = text_dup(path);
+    if (slash)
+        flags.v[flags.n - 1] = text_dup(slash + 1);
+    compile_add(&c, flags.v, flags.n);
+    runtime_source_add(h, &c);
+    return c;
+}
+
+Case *table_case_add(const Host &h, const Options &o, Collected *out,
+                     Array<SkipEntry> &table, const char *suite,
+                     const char *name, const char *path,
+                     const Array<char *> &flags, bool plain_ok)
+{
+    const SkipEntry *e = skip_find(table, name);
+    if (e && !strcmp(e->verb, "drop")) {
+        case_drop(out, name, e->why);
+        return nullptr;
+    }
+    Case &c =
+        native_case_add(h, o, out, suite, name, path, flags, false, plain_ok);
+    if (e)
+        c.xfail = text_dup(e->why);
+    return &c;
 }
 
 } // namespace vtest_suite

@@ -153,3 +153,7 @@ come from `vtest`'s own counters (T1 adds them).
 | C++ front end vs clang's tests | cxx-sema (74 K), cxx-spec-conformance, cxx-mangle-*, cxx-unsupported, cxx-libcxx-apps, vcc-builtins | the recorded known-failure lists are the expectation; the clang-derived claims are converted once |
 | run-time behaviour | abi, eh, atomic, bitint*, extint, c90, stress, vccd-test, vsh-test, vir-run-check, interrupt | native suites (two compilers per ABI test: the second is a checked-in object or source) |
 | kept as tools | fetch-testsuites.sh, pg/, v8/, skia/, stockfish/, gen-*.py, kbuild | not CI tests |
+### T5 status (partly done)
+
+`vtest suite gcc|tcc|inline|alias` (`src/bin/vtest/suite-gcc.cpp`, `suite-tcc.cpp`; dg-option parsing and skip tables in `collect.cpp`): 1615 gcc torture, 105 tcc, 84+1 xfail inline, 45 alias tests pass at -O0..3 with `-fvir-verify -fvir-check -fvir-passes=verify`, 2.3 s, 0.5 s, 0.1 s, 0.1 s of wall time (the Python harness: 40 s cold).  Verdicts equal vcc-x86.py's (skip sets recorded from its clang references in each suite's `skip.tsv`; the 9+9+1+9 tests that print were blessed only after vcc's output equalled clang's byte for byte).  `ctest`: `{vcc,gcc,tcc,inline,alias}-verify-O{0..3}`.
+Left: `vcc-gcc-dg.py` and `vcc-torture-execute.py` (need the fetched work/testsuites/gcc and share torture_directives with the compile harnesses); `vcc-x86.py` stays because bitint, abi and runtime harnesses import it as a module and `--objcmp`, `--vlink`, `--fpcheck` have no vtest equivalent yet.

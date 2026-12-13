@@ -20,7 +20,7 @@ namespace vtest_suite
 
 static constexpr std::string_view header_text = "vtest-expect exit=";
 
-void expectation_read(const char *path, Expectation *e)
+void expectation_read(const char *path, Expectation *e, bool plain_ok)
 {
     size_t length = 0;
     char *text = file_text(path, &length);
@@ -31,6 +31,12 @@ void expectation_read(const char *path, Expectation *e)
     if (!text)
         return;
     e->file = true;
+    if (plain_ok && strncmp(text, header_text.data(), header_text.size())) {
+        free(e->output);
+        e->output = text;
+        e->length = length;
+        return;
+    }
     if (strncmp(text, header_text.data(), header_text.size())) {
         fprintf(stderr, "vtest: %s: not an expectation file (no '%s' line)\n",
                 path, header_text.data());
