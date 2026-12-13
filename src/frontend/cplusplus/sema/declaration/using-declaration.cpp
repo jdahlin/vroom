@@ -250,11 +250,6 @@ AnalysisResult SemanticAnalysis::using_join_chains(UsingDeclarator n,
                                 "namespace.udecl");
                 if (entity_table[o].enclosing == c)
                     skip = true; /* /15: hidden by the class's own */
-                else if (!skip && is_class)
-                    return not_supported_because(
-                        n, "namespace.udecl",
-                        "a base function with the signature of an earlier "
-                        "using");
             }
         }
         for (EntityIndex o : introduced)
