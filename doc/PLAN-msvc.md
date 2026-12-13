@@ -149,12 +149,14 @@ or caught.  The 16 gaps behind it are the `try`/`throw` tests of
 - EW1: `throw e` : `ThrowInfo`, `CatchableTypeArray`, `CatchableType`s (copy
   constructor, destructor), `??_R0` descriptors in COMDAT sections, the call
   of `_CxxThrowException`.  Test: a throw by vcc caught by cl.exe-built code
-  (`bench/vcc-msvc-throw.py`).  Status: done for scalars, enumerations and
-  trivial classes without bases (`lower/ms-exceptions.cpp`, behind
-  `-fexceptions` on the MSVC target; the data uses a 4-byte image-relative
-  relocation, `RawRelocation::image_relative`); other types are refused with
-  a reason.  A copy constructor, a destructor and base classes in the
-  `CatchableTypeArray` come with EW2.
+  (`bench/vcc-msvc-throw.py`).  Status: done for integers, floating-point
+  types, enumerations and classes with or without a destructor and
+  non-virtual bases (a `CatchableType` per base), whose copy constructor is
+  trivial (`lower/ms-exceptions.cpp`, behind `-fexceptions` on the MSVC
+  target; the data uses a 4-byte image-relative relocation,
+  `RawRelocation::image_relative`).  Pointers, classes with virtual functions
+  or virtual bases and classes with a non-trivial copy constructor are
+  refused with a reason (EW4).
 - EW2: cleanups (`UnwindMap`, `IPtoStateMap`, the funclet, `.xdata` handler
   data in `platform/win/unwind.cpp`) : destructors run while an exception
   of cl.exe's passes through vcc frames.
@@ -172,10 +174,12 @@ or caught.  The 16 gaps behind it are the `try`/`throw` tests of
   throw must find vcc's handlers by type.
   Status: done for cleanups (landing pads of the direct VIR lowering;
   `__vccxx_handler` and `_Unwind_Resume` in `src/runtime/seh-handler.c` and
-  `seh-pad.S`: the pad runs as a function of its own on the stack below the
-  unwinder's, then returns to the handler).  `bench/vcc-msvc-throw.py`: a vcc
+  `seh-pad.S`: in the unwind pass the handler runs a cleanup pad through
+  `__vccxx_run_pad`, a function of its own on the stack below the unwinder's,
+  which returns to the handler, and the handler answers CONTINUE_SEARCH).  `bench/vcc-msvc-throw.py`: a vcc
   frame with two destructors between cl.exe's throw and its catch, at -O0..-O3.
-  `noexcept` terminate pads are skipped (EW4).
+  A `noexcept` function terminates (the pad's abort runs), checked natively
+  (`f() noexcept { g(); }` called under a `catch (...)`).
 - EW3 design (2026-12-14), on EW2's handler: the catch pads of the direct
   lowering keep their Itanium shape (`__cxa_begin_catch`, the type-index
   chain).  In the search pass `__vccxx_handler` matches the thrown type
@@ -189,8 +193,9 @@ or caught.  The 16 gaps behind it are the `try`/`throw` tests of
   needs `ThrowInfo` for classes with bases, destructors and copy constructors
   (the 16 tests throw `Derived`, classes with destructors, ...).  Tests:
   `except.throw-unwind`, `vir-direct-handlers` first.
-- EW3: `try`/`catch` (`TryBlockMap`, catch funclets with `.seh_*` of their
-  own, `catch (...)`, rethrow `throw;`, `std::current_exception` helpers).
+- EW3: `try`/`catch`, `catch (...)`, rethrow `throw;` in vcc frames, by the
+  handler above (no `TryBlockMap`).  Status: done (`except.*` tests natively,
+  `bench/vcc-msvc-throw.py`).  `std::current_exception` helpers are open.
 - EW4: `noexcept` (terminate funclet), exception specifications, a destructor
   that throws, `function-try-block`.
 - EW5: the 16 tests natively; `bench/cxx-run.py`'s EH tests as the Linux side.

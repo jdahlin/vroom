@@ -547,7 +547,9 @@ static void job_compile(driver::Job *job, pp::Context *p,
         .ms_eh = driver::exceptions(job) && job->target_win64,
         .rtti = !job->no_rtti,
         .no_exceptions = job->no_exceptions,
-        .no_seh = job->no_seh,
+        /* [ext:microsoft_seh] the exception handler is registered by the SEH tables: exceptions keep them */
+        .no_seh =
+            job->no_seh && !(driver::exceptions(job) && job->target_win64),
         .dbg_name = job->main_file,
         .tlsmodel = job->tls_model,
         .default_visibility = job->default_visibility,

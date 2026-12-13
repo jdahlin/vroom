@@ -1,1 +1,2 @@
 # expected failures of bench/cxx-run.py: NAME<TAB>vcc first error
+static-local-init-throws	-O0 symbols: clang -O0 gives get() an except table and the personality for the guard abort; vcc -O0 does not (runs right at every level)
