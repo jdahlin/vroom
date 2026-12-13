@@ -69,6 +69,9 @@ class RawObjectBuilder
        body (the direct builder folds from the tree), so it is bytes too */
     bool build(QualifiedType object, SemanticIndex definition, bool folds_reads,
                RawObject &out) const;
+    /* the zero-initialized object of that type: zero bits, but -1 at each
+       pointer to data member */
+    bool null_object(QualifiedType object, RawObject &out) const;
 
   private:
     const SemanticAnalysis &analysis;

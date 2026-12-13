@@ -503,49 +503,21 @@ class CEmitter : public CSymbolTable, public codegen::UnitServices
     uint32_t static_temporaries = 0;
     uint32_t static_temporary(const SemanticNode &n,
                               cc::AstQualifiedType pointer);
-    uint32_t extended_temporary_data(EntityIndex e, SemanticIndex binding);
+    /* the address of an extended temporary's data: a symbol and an offset */
+    struct DataAddress {
+        uint32_t symbol = 0;
+        int64_t addend = 0;
+    };
+    DataAddress extended_temporary_data(EntityIndex e, SemanticIndex binding);
     bool temporary_data(uint32_t s, EntityIndex e, QualifiedType type,
                         SemanticIndex prvalue);
-    uint32_t extended_member_data(EntityIndex e, SemanticIndex binding,
-                                  SemanticIndex whole);
+    DataAddress extended_member_data(EntityIndex e, SemanticIndex binding,
+                                     SemanticIndex whole);
     OwnedArray<uint32_t> temporaries, destructions;
     /* the full-expression e: its temporaries' declarations in before,
        their destruction in after */
 
     /* expressions */
-    uint32_t make(int op, cc::AstQualifiedType t, uint32_t a, uint32_t b,
-                  uint32_t c_, uint16_t aux, uint8_t flags)
-    {
-        return cc::ast_builder_node(c, op, t, a, b, c_, aux, flags);
-    }
-    uint32_t cast(uint32_t operand, cc::AstQualifiedType to, int kind)
-    {
-        return make(cc::AstNodeCast, to, operand, 0, 0,
-                    static_cast<uint16_t>(kind), 0);
-    }
-    uint32_t dereference(uint32_t p, cc::AstQualifiedType t)
-    {
-        return make(cc::AstNodeDereference, t, p, 0, 0, 0,
-                    cc::AstNodeFlagLvalue);
-    }
-    uint32_t assign(cc::AstQualifiedType t, uint32_t a, uint32_t b)
-    {
-        return make(cc::AstNodeAssign, t, a, b, 0, 0, 0);
-    }
-    uint32_t comma(cc::AstQualifiedType t, uint32_t a, uint32_t b)
-    {
-        return make(cc::AstNodeComma, t, a, b, 0, 0, 0);
-    }
-    template <typename Initialize>
-    uint32_t statement_expression(cc::AstQualifiedType t, uint32_t block_node)
-    {
-        return make(cc::AstNodeStatementExpression, t, block_node, 0, 0, 0, 0);
-    }
-    uint32_t if_statement(uint32_t cond, uint32_t then, uint32_t otherwise)
-    {
-        return cc::ast_builder_node(c, cc::AstNodeIf, void_type, cond, then,
-                                    otherwise, 0, 0);
-    }
     uint32_t block(const OwnedArray<uint32_t> &items)
     {
         return block(items.data(), items.size());
@@ -554,13 +526,10 @@ class CEmitter : public CSymbolTable, public codegen::UnitServices
     {
         return block(OwnedArray<uint32_t>());
     }
-    uint32_t truth(uint32_t value);
-    uint32_t member_access(const SemanticNode &n, uint32_t object);
-    uint32_t address_of(uint32_t lvalue, cc::AstQualifiedType pointer);
     /* [ext:clang_source_location] __builtin_FILE() and the others, and the
        default argument whose are those of the call that uses it (the call,
        and the function it is in, while the argument is lowered) */
-    uint32_t SourceLocation(const SemanticNode &n);
+    bool SourceLocation(const SemanticNode &n);
     /* -Wpsabi's places (lower/psabi.cpp): of a definition's result and
        parameters, and of a call */
     void psabi_definition(EntityIndex e, uint32_t s, const SemanticNode &body,
@@ -590,12 +559,7 @@ class CEmitter : public CSymbolTable, public codegen::UnitServices
             return 0;
         return 1;
     }
-    uint32_t null_member_pointer(QualifiedType t, TokenIndex at);
-    uint32_t member_function_pointer_of(uint32_t ptr, uint32_t adj,
-                                        TokenIndex at);
     bool static_zero_initialization(const Entity &x, uint32_t s, TokenIndex at);
-    uint32_t zero_with_null_members(QualifiedType t, TokenIndex at);
-    void address_taken(uint32_t lvalue);
 
     /* detached: the record alone (its template, constraints and clobbers),
        for the direct builder's inlined copy of a body this lowering did not
@@ -630,7 +594,7 @@ class CEmitter : public CSymbolTable, public codegen::UnitServices
     bool raw_object(uint32_t s, QualifiedType object, SemanticIndex definition,
                     EntityIndex variable);
     bool raw_data_set(uint32_t s, const RawObject &raw);
-    uint32_t wide_integer(QualifiedType t, common::UInt128 v);
+    bool null_object_data(QualifiedType t, uint32_t s, TokenIndex at);
     bool needs_run_time(SemanticIndex n) const;
 };
 

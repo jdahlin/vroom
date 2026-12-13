@@ -774,6 +774,17 @@ bool RawObjectBuilder::null_member_pointers(QualifiedType t, uint64_t base,
     return true;
 }
 
+bool RawObjectBuilder::null_object(QualifiedType object, RawObject &out) const
+{
+    uint64_t size = analysis.size_of_type(object);
+    if (!size || size > (1u << 30))
+        return false;
+    out.bytes.resize(size);
+    for (uint8_t &b : out.bytes)
+        b = 0;
+    return null_member_pointers(object, 0, out.bytes);
+}
+
 bool RawObjectBuilder::build(QualifiedType object, SemanticIndex definition,
                              bool folds_reads, RawObject &out) const
 {

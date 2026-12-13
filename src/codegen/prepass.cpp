@@ -376,7 +376,16 @@ VPRIV uint8_t *codegen_function_once_flags(cc::Context *c)
         const cc::Node *x = &c->nodes[n];
         uint32_t s;
 
-        if (x->op == cc::AstNodeVariable) {
+        if (x->op == cc::AstNodeCalls) {
+            /* each callee named once, as the callee of a call */
+            for (uint32_t i = 0; i < x->c; i++) {
+                s = codegen_symbol_canonical(c, c->lists[x->b + i]);
+                if ((r[s] & 3) != 3)
+                    r[s]++;
+                if ((r[s] >> 2) != 3)
+                    r[s] += 4;
+            }
+        } else if (x->op == cc::AstNodeVariable) {
             s = x->a;
             if (s < codegen_symbol_count(c) &&
                 c->syms[s].kind == cc::AstSymbolFunction &&
@@ -687,6 +696,34 @@ VPRIV uint32_t codegen_recursion_group(CodegenUnit *E, cc::Context *c,
  * variables have conservative immutable facts installed before workers start;
  * no lazy walk may update them.
  */
+/* VIR's inlining sizes: a direct call to callee, made at node site */
+static void codegen_prepass_call_edge(CodegenPrepassState *P, uint32_t callee,
+                                      uint32_t site)
+{
+    cc::Context *c = P->c;
+
+    if (!P->record_calls)
+        return;
+    if (P->call_count == codegen_prepass_call_capacity) {
+        uint32_t selected;
+        if (codegen_prepass_call_capacity) {
+            selected = 2 * codegen_prepass_call_capacity;
+        } else {
+            selected = 1024;
+        }
+        auto *g = static_cast<CodegenCallEdge *>(realloc(
+            codegen_prepass_calls,
+            static_cast<size_t>(codegen_prepass_call_capacity = selected) *
+                sizeof(CodegenCallEdge)));
+
+        if (!g)
+            common::out_of_memory();
+        codegen_prepass_calls = g;
+    }
+    codegen_prepass_calls[P->call_count++] =
+        VCC_LITERAL(CodegenCallEdge, codegen_symbol_canonical(c, callee), site);
+}
+
 static int codegen_prepass_node_walk(CodegenPrepassState *P, uint32_t n);
 
 VPRIV void codegen_function_walk_ensure(CodegenUnit *E, cc::Context *c,
@@ -1004,27 +1041,8 @@ static int codegen_prepass_node_walk(CodegenPrepassState *P, uint32_t n)
              CODEGEN_IDENTIFIER_IS(c->syms[callee].name, "sigsetjmp") ||
              CODEGEN_IDENTIFIER_IS(c->syms[callee].name, "__sigsetjmp")))
             P->E->once[P->fn] |= 2;
-        if (callee && P->record_calls) {
-            if (P->call_count == codegen_prepass_call_capacity) {
-                uint32_t selected;
-                if (codegen_prepass_call_capacity) {
-                    selected = 2 * codegen_prepass_call_capacity;
-                } else {
-                    selected = 1024;
-                }
-                auto *g = static_cast<CodegenCallEdge *>(
-                    realloc(codegen_prepass_calls,
-                            static_cast<size_t>(codegen_prepass_call_capacity =
-                                                    selected) *
-                                sizeof(CodegenCallEdge)));
-
-                if (!g)
-                    common::out_of_memory();
-                codegen_prepass_calls = g;
-            }
-            codegen_prepass_calls[P->call_count++] = VCC_LITERAL(
-                CodegenCallEdge, codegen_symbol_canonical(c, callee), n);
-        }
+        if (callee)
+            codegen_prepass_call_edge(P, callee, n);
         lab = codegen_prepass_node_walk(P, x->a);
     }
         [[fallthrough]];
@@ -1082,6 +1100,15 @@ static int codegen_prepass_node_walk(CodegenPrepassState *P, uint32_t n)
             for (uint32_t i = 0; i < x->c; i++)
                 lab |= codegen_prepass_node_walk(P, c->lists[x->b + i]);
         }
+        break;
+    case cc::AstNodeCalls:
+        /* a call edge to each function (no arguments: no site); it weighs
+           what its call statement did (a statement, a call, the callee's
+           decay and name), the size the inliner's limits were tuned on */
+        if (x->c)
+            P->nodes += 4 * x->c - 1;
+        for (uint32_t i = 0; i < x->c; i++)
+            codegen_prepass_call_edge(P, c->lists[x->b + i], 0);
         break;
     case cc::AstNodeBlock: {
         int cd = P->cdepth;

@@ -161,10 +161,8 @@ void CEmitter::static_local_symbols(const SemanticNode &n)
                  n.at);
             return;
         }
-        uint32_t zero = null_member_pointer(x.type, n.at);
-        if (!zero)
+        if (!null_object_data(x.type, s, n.at))
             return;
-        cc::ast_builder_symbol_body(c, s, zero);
     }
     if (destructor || !constant) {
         if (destructor) {
@@ -658,8 +656,7 @@ uint32_t CEmitter::noop_coroutine_function()
     if (!noop_coro_symbol) {
         static constexpr const char *name = "__NoopCoro_ResumeDestroy";
         noop_coro_symbol = local_function(name, strlen(name));
-        cc::ast_builder_symbol_body(c, noop_coro_symbol,
-                                    make(cc::AstNodeBlock, 0, 0, 0, 0, 0, 0));
+        cc::ast_builder_symbol_body(c, noop_coro_symbol, block());
         cc::ast_builder_symbol_flags_add(c, noop_coro_symbol,
                                          cc::AstSymbolFlagDefined);
     }
@@ -1153,9 +1150,6 @@ bool CEmitter::function_definition(EntityIndex e)
     uint32_t s = symbol(e, body.at);
     if (!s || !definition_body(e, s, 0))
         return false;
-    const struct Type &f = record(x.type);
-    CheckedSpan<const QualifiedType> types =
-        analysis.type_table.parameters(x.type.unqualified());
     if (x.virtual_ && !thunk_definitions(e, body.at))
         return false;
     if (x.virtual_ && x.special == Entity::SpecialMember::Destructor &&
@@ -1197,46 +1191,12 @@ bool CEmitter::function_definition(EntityIndex e)
             return true;
         }
     }
-    OwnedArray<uint32_t> forwarded, arguments;
-    OwnedArray<cc::AstQualifiedType> parameter_types;
-    parameter_types.append(
-        pointer_to(type(analysis.entity_table[x.enclosing].type, body.at)));
-    for (uint32_t i = 0; i < f.parameter_count; i++)
-        parameter_types.append(parameter_type(types[i], body.at));
-    for (uint32_t i = 0;
-         i < body.as<SemanticNode::Kind::FunctionBody>().parameters_count();
-         i++) {
-        cc::AstQualifiedType t = parameter_types[i];
-        uint32_t p = c_local(c, t);
-        cc::ast_builder_symbol_flags_add(c, p, cc::AstSymbolFlagParameter);
-        forwarded.append(p);
-        arguments.append(c_variable(c, p, t));
-    }
-    cc::AstQualifiedType function = entity_type(e, body.at);
-    uint32_t callee = cast(make(cc::AstNodeVariable, function, s, 0, 0, 0, 0),
-                           pointer_to(function), cc::AstCastFunctionDecay);
-    cc::ast_builder_symbol_flags_add(c, s, cc::AstSymbolFlagUsed);
-    uint32_t call = make(
-        cc::AstNodeCall, void_type, callee,
-        cc::ast_builder_list(
-            c, arguments.data(),
-            body.as<SemanticNode::Kind::FunctionBody>().parameters_count()),
-        body.as<SemanticNode::Kind::FunctionBody>().parameters_count(), 0, 0);
-    uint32_t statement_node = c_statement(c, call);
-    uint32_t thunk = block(&statement_node, 1);
-    struct cc::Node &t = cc::ast_builder_ast(c)->nodes[thunk];
-    t.a = cc::ast_builder_list(
-        c, forwarded.data(),
-        body.as<SemanticNode::Kind::FunctionBody>().parameters_count());
-    t.aux = static_cast<uint16_t>(
-        body.as<SemanticNode::Kind::FunctionBody>().parameters_count());
-    cc::ast_builder_symbol_body(c, complete, thunk);
-    cc::ast_builder_symbol_flags_add(c, complete, cc::AstSymbolFlagDefined);
-    /* Apple's returns this, which the forwarding above does not: built from
+    /* no alias (Apple, Windows): the complete object variant is built from
        the same body, as clang does without constructor aliases */
-    if (target_id == pp::PpDarwin)
-        return direct_function(e, complete, body.at, 0);
-    return true;
+    cc::ast_builder_symbol_flags_add(c, s, cc::AstSymbolFlagUsed);
+    cc::ast_builder_symbol_body(c, complete, block());
+    cc::ast_builder_symbol_flags_add(c, complete, cc::AstSymbolFlagDefined);
+    return direct_function(e, complete, body.at, 0);
 }
 
 /* [basic.start.static]/2: the object as bytes (raw-object.h), its relocations'
@@ -1290,7 +1250,8 @@ bool CEmitter::raw_data_set(uint32_t s, const RawObject &raw)
         } else if (r.target.kind == RawObjectTarget::Kind::ExtendedTemporary) {
             EntityIndex owner = r.target.entity;
             if (!extended_temporary_data(
-                    owner, analysis.entity_table[owner].definition))
+                     owner, analysis.entity_table[owner].definition)
+                     .symbol)
                 return false;
             for (const ExtendedTemporarySymbol &made : extended_temporaries)
                 if (made.reference == owner)
@@ -1343,15 +1304,16 @@ bool CEmitter::variable_definition(EntityIndex e)
         /* [basic.start.static]/2: constant-initialized with a 128-bit
            value the evaluator found (semantic_analysis::wide_variables) */
         common::UInt128 value = analysis.wide_variable_value(e);
-        if (analysis.size_of_type(x.type) == 16) {
-            /* its bytes, as the target stores them */
-            std::array<uint8_t, 16> bytes = {};
-            for (uint32_t i = 0; i < 16; i++)
-                bytes[i] = static_cast<uint8_t>(value >> (8 * i));
-            cc::ast_builder_symbol_raw_data(c, s, bytes.data(), bytes.size());
-        } else {
-            cc::ast_builder_symbol_body(c, s, wide_integer(x.type, value));
-        }
+        /* its bytes, as the target stores them */
+        std::array<uint8_t, 16> bytes = {};
+        for (uint32_t i = 0; i < 16; i++)
+            bytes[i] = static_cast<uint8_t>(value >> (8 * i));
+        uint64_t size = analysis.size_of_type(x.type);
+        if (size > bytes.size())
+            return fail("a constant wider than 128 bits",
+                        node(x.definition).at);
+        cc::ast_builder_symbol_raw_data(c, s, bytes.data(),
+                                        static_cast<uint32_t>(size));
         cc::ast_builder_symbol_flags_add(c, s, cc::AstSymbolFlagDefined);
         if (exports_thread_wrapper(e))
             return thread_entry(e, TokenIndex()) != SIZE_MAX;
@@ -1359,10 +1321,21 @@ bool CEmitter::variable_definition(EntityIndex e)
     }
     if (x.definition && !x.c11_thread_local &&
         constants.constant_extended_temporary(x.definition)) {
-        uint32_t address = extended_temporary_data(e, x.definition);
-        if (!address)
+        DataAddress target = extended_temporary_data(e, x.definition);
+        if (!target.symbol)
             return false;
-        cc::ast_builder_symbol_body(c, s, address);
+        /* the reference's value: that address, a pointer's bytes */
+        OwnedArray<uint8_t> pointer;
+        pointer.resize(analysis.pointer_size());
+        for (uint8_t &b : pointer)
+            b = 0;
+        cc::RawRelocation relocation = {
+            .offset = 0,
+            .reference = target.symbol,
+            .addend = target.addend,
+            .size = static_cast<uint8_t>(analysis.pointer_size())};
+        cc::ast_builder_symbol_raw_data(c, s, pointer.data(), pointer.size(),
+                                        &relocation, 1);
         cc::ast_builder_symbol_flags_add(c, s, cc::AstSymbolFlagDefined);
         return true;
     }
@@ -1851,29 +1824,6 @@ bool emit_translation_unit(SemanticAnalysis &analysis, TokenStream &tokens,
     bool lowered = lowering.translation_unit();
     why = lowering.failure;
     return lowered;
-}
-
-/* a value of a 128-bit integer type t: ((unsigned __int128)high << 64) |
-   low, converted to t, which C folds */
-uint32_t CEmitter::wide_integer(QualifiedType t, common::UInt128 v)
-{
-    cc::AstQualifiedType u = cc::ast_builder_type_basic(cc::AstTypeUint128);
-    cc::AstQualifiedType ull =
-        cc::ast_builder_type_basic(cc::AstTypeUnsignedLongLong);
-    uint32_t high =
-        cast(cc::ast_builder_integer(c, ull, static_cast<int64_t>(v >> 64)), u,
-             cc::AstCastInteger);
-    uint32_t low =
-        cast(cc::ast_builder_integer(c, ull, static_cast<int64_t>(v)), u,
-             cc::AstCastInteger);
-    uint32_t shifted =
-        make(cc::AstNodeBinary, u, high,
-             cc::ast_builder_integer(
-                 c, cc::ast_builder_type_basic(cc::AstTypeInt), 64),
-             0, lex::LexTokenLessLess, 0);
-    uint32_t value =
-        make(cc::AstNodeBinary, u, shifted, low, 0, lex::LexTokenPipe, 0);
-    return cast(value, type(t, 0), cc::AstCastInteger);
 }
 
 } // namespace cplusplus

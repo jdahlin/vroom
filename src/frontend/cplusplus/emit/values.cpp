@@ -10,53 +10,6 @@ namespace cplusplus::emission
 
 /* ---- expressions ---------------------------------------------------- */
 
-/* a value whose truth is tested (the operand of !, && and ||, a
-   condition): a conversion to bool tests as its operand does
-   ([conv.bool]/1: "A zero value, null pointer value, or null member
-   pointer value is converted to false; any other value is converted to
-   true", as C's test against 0), so the int C's comparisons and logical
-   operators give is tested without being made a bool first */
-uint32_t CEmitter::truth(uint32_t value)
-{
-    if (!value)
-        return 0;
-    const struct cc::Node &x = cc::ast_builder_ast(c)->nodes[value];
-    if (x.op == cc::AstNodeCast && x.aux == cc::AstCastBool)
-        return x.a;
-    return value;
-}
-
-void CEmitter::address_taken(uint32_t lvalue)
-{
-    const struct cc::Node &n = cc::ast_builder_ast(c)->nodes[lvalue];
-    if (n.op == cc::AstNodeVariable)
-        cc::ast_builder_symbol_flags_add(c, n.a, cc::AstSymbolFlagAddressTaken);
-}
-
-uint32_t CEmitter::address_of(uint32_t lvalue, cc::AstQualifiedType pointer)
-{
-    address_taken(lvalue);
-    return make(cc::AstNodeAddress, pointer, lvalue, 0, 0, 0, 0);
-}
-
-/* a glvalue as a C lvalue.  [expr.ass]/1 and [expr.pre.incr]/1: an
-   assignment's or prefix increment's result is its left operand, an
-   lvalue, which C's is not: *({ T *p; p = &lhs; *p op= rhs; p; }), the
-   left operand evaluated once */
-uint32_t CEmitter::member_access(const SemanticNode &n, uint32_t object)
-{
-    const Entity &x = analysis.entity_table[n.entity_b()];
-    if (!is_reference(x.type) || is_reference(n.type))
-        /* a reference member being initialized ([class.base.init]) is the
-           pointer itself */
-        return cc::ast_builder_member(c, object, c_fields[n.entity_b()],
-                                      type(n.type, n.at));
-    /* [expr.ref]/6.1: a reference member is the object it refers to */
-    uint32_t pointer = cc::ast_builder_member(c, object, c_fields[n.entity_b()],
-                                              type(x.type, n.at));
-    return dereference(pointer, type(n.type, n.at));
-}
-
 /* [ext:clang_source_location] the place is the call's inside a default
    argument (default_argument), else where the builtin is written */
 /* two presumed file names, either of them null for none, are the same */
@@ -69,7 +22,7 @@ static bool same_file(const char *a, const char *b)
     return !strcmp(a, b);
 }
 
-uint32_t CEmitter::SourceLocation(const SemanticNode &n)
+bool CEmitter::SourceLocation(const SemanticNode &n)
 {
     TokenIndex at = n.at;
     EntityIndex function = n.entity_b();
@@ -80,13 +33,11 @@ uint32_t CEmitter::SourceLocation(const SemanticNode &n)
         function = call_site_function;
     }
     SourcePosition p = tokens.position(at);
-    cc::AstQualifiedType t = ast_unqualified_type(type(n.type, n.at));
-    if (which == SourceLocationBuiltin::Line)
-        return cc::ast_builder_integer(c, t, p.line);
-    if (which == SourceLocationBuiltin::Column)
-        return cc::ast_builder_integer(c, t, p.column);
-    auto make_cstr = [&](const char *str, size_t len,
-                         cc::AstQualifiedType ptr_t) {
+    /* (a line or a column is a number: no object) */
+    if (which == SourceLocationBuiltin::Line ||
+        which == SourceLocationBuiltin::Column)
+        return true;
+    auto make_cstr = [&](const char *str, size_t len) {
         OwnedArray<uint8_t> bytes;
         bytes.resize(len + 1);
         for (size_t i = 0; i < len; i++)
@@ -100,7 +51,7 @@ uint32_t CEmitter::SourceLocation(const SemanticNode &n)
         /* (CodegenReferenceString, codegen-internal.h) */
         location_reference =
             (1U << 28) | cc::ast_builder_string_index(c, array);
-        return cast(array, ptr_t, cc::AstCastArrayDecay);
+        return true;
     };
     if (which == SourceLocationBuiltin::Object ||
         which == SourceLocationBuiltin::PlacedObject) {
@@ -109,10 +60,10 @@ uint32_t CEmitter::SourceLocation(const SemanticNode &n)
         for (const EmittedSourceLocation &e : source_locations)
             if (e.line == p.line && e.column == p.column &&
                 e.function == function && same_file(e.file, p.file_name)) {
-                uint32_t var = c_variable(c, e.symbol, impl_t);
-                address_taken(var);
+                cc::ast_builder_symbol_flags_add(c, e.symbol,
+                                                 cc::AstSymbolFlagAddressTaken);
                 location_reference = e.symbol;
-                return address_of(var, t);
+                return true;
             }
         const char *fname = "";
         if (p.file_name)
@@ -167,9 +118,8 @@ uint32_t CEmitter::SourceLocation(const SemanticNode &n)
                                  .function = function,
                                  .symbol = s});
         location_reference = s;
-        uint32_t var = c_variable(c, s, impl_t);
-        address_taken(var);
-        return address_of(var, t);
+        cc::ast_builder_symbol_flags_add(c, s, cc::AstSymbolFlagAddressTaken);
+        return true;
     }
     OwnedBuffer text;
     if (which == SourceLocationBuiltin::Function) {
@@ -184,7 +134,7 @@ uint32_t CEmitter::SourceLocation(const SemanticNode &n)
         }
         common::buffer_string_append(text.get(), name);
     }
-    return make_cstr(text.data(), text.size(), t);
+    return make_cstr(text.data(), text.size());
 }
 
 } // namespace cplusplus::emission

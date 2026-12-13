@@ -991,3 +991,19 @@ operand stand-ins, the call statements of the start functions (`calls_body`),
 and empty bodies that only carry the parameter list.  Those leave when the
 direct builder takes the thunk, the data initializers move to the symbol
 records, and the inliner gets its call graph from VIR.
+
+The C node builders are gone but the asm records (2026-12-13): the complete
+constructor's forwarding thunk is the direct builder's (no alias targets build
+it from the same body, as Darwin's did); the data initializers are raw bytes
+and relocations (`null_object_data` for the zero value with -1 at each data
+member pointer, an extended temporary's reference is its address as a
+relocation with a member offset, a 128-bit constant its bytes); the start
+functions' call graph is one `AstNodeCalls` node (the callee symbols), which
+the prepass reads as call edges and as the once-flags' references, weighing
+what the call statements did, so `-O2` objects do not change.  `make`, `cast`,
+`dereference`, `assign`, `address_of`, `truth` and the rest of the node
+helpers are deleted.  Left in the C AST: empty block bodies that mark a
+definition and carry the parameter list, the inline-asm operand records (the
+code generator names registers by their type), and a weak guard's zero value.
+The inliner still lives on the C AST's edges; moving the once and size
+decisions onto VIR (PLAN-vir-inline.md) is what removes `AstNodeCalls`.

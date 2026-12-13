@@ -47,8 +47,8 @@ uint32_t CEmitter::reference_temporary_symbol(cc::AstQualifiedType t,
     cc::ast_builder_symbol_flags_add(c, s, cc::AstSymbolFlagDefined);
     if (weak)
         /* (a weak definition has a value: zero until initialized) */
-        cc::ast_builder_symbol_body(c, s,
-                                    make(cc::AstNodeZero, t, 0, 0, 0, 0, 0));
+        cc::ast_builder_symbol_body(
+            c, s, cc::ast_builder_node(c, cc::AstNodeZero, t, 0, 0, 0, 0, 0));
     cc::ast_builder_symbol_keep(c, s);
     return s;
 }
@@ -79,8 +79,9 @@ bool CEmitter::temporary_data(uint32_t s, EntityIndex e, QualifiedType type,
 
 /* ... the temporary of a member access bound (LitType{}.value): the whole
    as data, the reference's value the member's address */
-uint32_t CEmitter::extended_member_data(EntityIndex e, SemanticIndex binding,
-                                        SemanticIndex whole)
+CEmitter::DataAddress CEmitter::extended_member_data(EntityIndex e,
+                                                     SemanticIndex binding,
+                                                     SemanticIndex whole)
 {
     const SemanticNode &n = node(binding);
     const SemanticNode &bound = node(whole);
@@ -94,22 +95,24 @@ uint32_t CEmitter::extended_member_data(EntityIndex e, SemanticIndex binding,
     static_owner = {};
     static_root = {};
     if (!bytes)
-        return 0;
-    /* the member accesses from the whole outward */
-    OwnedArray<SemanticIndex> accesses;
+        return {};
+    /* the member accesses from the whole outward: their offsets add */
+    int64_t offset = 0;
     for (SemanticIndex p = n.children()[0]; p != whole;
-         p = node(p).children()[0])
-        accesses.append(p);
-    uint32_t object = c_variable(c, s, t);
-    for (size_t i = accesses.size(); i-- > 0;) {
-        object = member_access(node(accesses[i]), object);
-        if (!object)
-            return 0;
+         p = node(p).children()[0]) {
+        EntityIndex member = node(p).entity_b();
+        if (is_reference(analysis.entity_table[member].type)) {
+            fail("a reference member of an extended temporary", n.at);
+            return {};
+        }
+        offset += static_cast<int64_t>(
+            analysis.entity_table[member].details().offset);
     }
-    return address_of(object, type(n.type, n.at));
+    return {s, offset};
 }
 
-uint32_t CEmitter::extended_temporary_data(EntityIndex e, SemanticIndex binding)
+CEmitter::DataAddress CEmitter::extended_temporary_data(EntityIndex e,
+                                                        SemanticIndex binding)
 {
     const SemanticNode &n = node(binding);
     if (SemanticIndex whole = constants.temporary_of_member(
@@ -139,8 +142,7 @@ uint32_t CEmitter::extended_temporary_data(EntityIndex e, SemanticIndex binding)
         type(QualifiedType::make(bound.type.unqualified(), cv), n.at);
     for (const ExtendedTemporarySymbol &made : extended_temporaries)
         if (made.reference == e)
-            return address_of(c_variable(c, made.symbol, made.type),
-                              type(n.type, n.at));
+            return {made.symbol, 0};
     static_owner = e;
     static_root = binding;
     static_temporaries = 0;
@@ -149,9 +151,9 @@ uint32_t CEmitter::extended_temporary_data(EntityIndex e, SemanticIndex binding)
     static_owner = {};
     static_root = {};
     if (!bytes)
-        return 0;
+        return {};
     extended_temporaries.append({.reference = e, .symbol = s, .type = t});
-    return address_of(c_variable(c, s, t), type(n.type, n.at));
+    return {s, 0};
 }
 
 } // namespace cplusplus::emission

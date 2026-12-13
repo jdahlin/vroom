@@ -23,66 +23,23 @@ bool CEmitter::static_zero_initialization(const Entity &x, uint32_t s,
     if (x.definition && constants.constant_initializer(x.definition))
         return true;
     /* (the zero value; a dynamic initializer overwrites it) */
-    uint32_t zero = zero_with_null_members(x.type, at);
-    if (!zero)
-        return false;
-    cc::ast_builder_symbol_body(c, s, zero);
-    return true;
+    return null_object_data(x.type, s, at);
 }
 
-/*
- * The initializer of a zero-initialized object of type t whose pointers to
- * data members are -1: all of a bound array's elements, and a class's
- * members that hold one (the rest zero bits).  A union, a class with
- * virtual bases or a base holding one is not lowered.
- */
-uint32_t CEmitter::zero_with_null_members(QualifiedType t, TokenIndex at)
+/* the symbol s holds the zero-initialized object of type t: zero bits but -1
+   at each pointer to data member; not for a union or a class with virtual
+   bases holding one */
+bool CEmitter::null_object_data(QualifiedType t, uint32_t s, TokenIndex at)
 {
-    const struct Type &r = record(t);
-    if (r.kind == Type::Kind::PointerToMember)
-        return null_member_pointer(t, at);
-    OwnedArray<uint32_t> values;
-    cc::AstQualifiedType made = type(t, at);
-    if (r.kind == Type::Kind::Array && r.bound_known && r.bound) {
-        uint32_t element = zero_with_null_members(r.operand, at);
-        if (!element)
-            return 0;
-        values.append(0);
-        values.append(static_cast<uint32_t>(r.bound - 1));
-        values.append(element);
-        return make(cc::AstNodeInitializer, made, 0,
-                    cc::ast_builder_list(c, values.data(), values.size()), 1, 1,
-                    0);
-    }
-    /* (a virtual base is no member of members_of: its pointers would be
-       missed) */
-    if (r.kind != Type::Kind::ClassType ||
-        analysis.entity_table[r.entity].union_ ||
-        analysis.entity_table[r.entity].details().virtual_base_count) {
-        fail("a pointer to data member zero-initialized as part of an object",
-             at);
-        return 0;
-    }
-    for (EntityIndex member :
-         analysis.members_of(analysis.entity_table[r.entity])) {
-        const Entity &m = analysis.entity_table[member];
-        if (!analysis.initializer_member(member) ||
-            !analysis.holds_data_member_pointer(m.type))
-            continue;
-        if (m.base_subobject || tail_reused[member]) {
-            fail("a pointer to data member zero-initialized in a base", at);
-            return 0;
-        }
-        uint32_t value = zero_with_null_members(m.type, at);
-        if (!value)
-            return 0;
-        while (values.size() <= c_fields[member])
-            values.append(0);
-        values[c_fields[member]] = value;
-    }
-    return make(cc::AstNodeInitializer, made, 0,
-                cc::ast_builder_list(c, values.data(), values.size()),
-                values.size(), 0, 0);
+    RawObject raw;
+    RawObjectBuilder builder(analysis, constants, vtable_layout,
+                             member_function_adj_shift(), evaluator,
+                             PP_IS_X86_64(target_id));
+    if (!builder.null_object(t, raw))
+        return fail("a pointer to data member zero-initialized as part of an "
+                    "object",
+                    at);
+    return raw_data_set(s, raw);
 }
 
 /* a function void name(void) of internal linkage, named as written (its
@@ -431,21 +388,16 @@ uint32_t CEmitter::thread_symbol(EntityIndex e, const char *prefix,
     return s;
 }
 
-/* the body of a function of calls: a call statement of each callee.  The
-   direct builder makes the code; the call graph (which function runs once, so
-   inlines) reads these */
+/* the body of a function of calls.  The direct builder makes the code; the
+   call graph (which function runs once, so inlines) reads this list */
 uint32_t CEmitter::calls_body(const OwnedArray<uint32_t> &callees)
 {
-    cc::AstQualifiedType ft = cc::ast_builder_type_function(c, void_type);
-    OwnedArray<uint32_t> statements;
-    for (uint32_t f : callees) {
+    for (uint32_t f : callees)
         cc::ast_builder_symbol_flags_add(c, f, cc::AstSymbolFlagUsed);
-        uint32_t callee = cast(make(cc::AstNodeVariable, ft, f, 0, 0, 0, 0),
-                               pointer_to(ft), cc::AstCastFunctionDecay);
-        statements.append(c_statement(
-            c, make(cc::AstNodeCall, void_type, callee, 0, 0, 0, 0)));
-    }
-    return block(statements);
+    uint32_t list = cc::ast_builder_list(c, callees.data(), callees.size());
+    uint32_t calls = cc::ast_builder_node(c, cc::AstNodeCalls, void_type, 0,
+                                          list, callees.size(), 0, 0);
+    return block(&calls, 1);
 }
 
 /* [impl.clang] a definition with constant initialization other translation
