@@ -23,6 +23,7 @@ they check stays.
   thousands of tests.  `bench/vtestlib.py` is its Python client; four
   harnesses use it (`vcc-x86`, `vcc-torture-execute`, `vcc-gcc-dg`,
   `test-runtime-oracle`).
+- Many harnesses compare against clang at test time (`cxx-run`, `vcc-x86`, `cxx-sema`, `vcc-diff`, ...); that is what T3 removes.
 - What vtest lacks (TODO.md T-vtest-more): arm64 and macOS hosts, several programs
   per test, run arguments and stdin, libc++ and `-pthread`, clang as an
   oracle, per-case results, parallel run (`vtest run` is one test at a time).
@@ -49,19 +50,29 @@ Principle: a process is spent only on what must be one.
    running `ctest --preset JOB`; a case that needs another CPU is dropped
    at collection there (item 5), not skipped and not emulated.  qemu is an edge case: only a developer
    asking for it (`VTEST_QEMU=aarch64`), through `posix_spawn`, no part of CI.
-4. **Clang is a cached oracle.**  Its object, symbols, output and exit
-   status are a function of (source, flags, C run time, clang version): keyed
-   by that hash under `build/oracle/` (what `cxx-run.py` already does in
-   Python).  A warm run spawns no clang; a cold one spawns clang once per
-   changed case, in parallel with vcc's compile of it.
+4. **Tests do not run clang and do not depend on it.**  Clang is a
+   temporary oracle that taught us what to expect; a test states its
+   expectation itself.  Three forms, in order of preference:
+   - self-checking programs (exit status 0, `abort()` on failure; the gcc
+     torture, c-testsuite and `src/test/cxx/run` tests that already are);
+   - expectation files next to the test (`NAME.expect`: stdout, exit status;
+     `NAME.symbols`: the symbols an -O0 object defines; `NAME.stderr`:
+     diagnostics), checked in, one format shared by all suites;
+   - a recorded list per suite for the external corpora (pass lists, known
+     failures, `xfail` with its TODO.md item), as `clang-failures.txt` is
+     today.
+   Expectations are made once by `vtest bless`, a developer command that may
+   use whatever produced them first (clang, a hand-checked run of vcc); it is
+   not part of `ctest`, and a missing expectation is a collection error, not
+   a reason to run a reference compiler.  Blessing is reviewed as a diff.
+   `PATH` has no clang for the ctest presets.
 5. **Collection is separate from execution, as in pytest.**  `vtest
    collect` walks `src/test/` once and produces the list of cases (id,
    suite, sources, flags, requirements, markers); `vtest run` executes a list.
    A case carries what it needs (`target=aarch64`, `os=linux`, `tool=gdb`,
    `needs=work/testsuites/llvm`, `libcxx`, `wine`) and the host answers once
    at collection (CPU, OS, tools found, directories present).  A case the
-   host cannot run is not in the list at all: no compile, no oracle query,
-   no process, no exit-77 skip.  `vtest collect --why` prints what was
+   host cannot run is not in the list at all: no compile, no process, no exit-77 skip.  `vtest collect --why` prints what was
    dropped and for which requirement, so a silently empty suite is visible,
    and `--require` (CI) fails when a suite collects fewer cases than its
    recorded floor.  The collected list is cached (keyed by directory
@@ -85,9 +96,9 @@ Principle: a process is spent only on what must be one.
 | T0 | baselines: wall time, CPU time and process count (`strace -f -c`, `perf stat`) of `cxx-run`, `vcc-ctests` (-O0..3), `abi`, `vir-*`, `diag`, the whole `ctest --preset generic` and `arm64` | table in this file; every later step reports against it |
 | T1 | `vtest collect` / `vtest run`: requirement markers, host probe, case list and its cache, `--why`, `--require` floors, pool scheduler, JUnit, `--filter`, CTest `add_test` helper replacing `ci_test`'s `sh -c` | `vcc` suite (src/test/vcc) judged by vtest = `vcc-ctests.py --suite vcc` case for case |
 | T2 | parallel in-process run (forked batches, crash containment), stdin and arguments | same results, faster than serial at `-j 8` |
-| T3 | clang oracle cache (hash key, parallel cold fill) | warm run: zero clang processes |
-| T4 | port `cxx-run` (-O0..3: symbols = clang's at -O0, output and exit status at all levels, reuse check) | identical pass/fail on src/test/cxx/run at every level; `cxx-run.py`, `cxx-reuse.py` deleted |
-| T5 | the C suites natively: `vcc-x86.py` (gcc torture, tcc tests2, vcc, inline: the oracle is clang's native build, vcc's side runs in vtest) becomes `vtest suite`; `vcc-ctests.py` is arm64 bare metal under qemu-system (its runtime `src/test/rt`, semihosting) and is not ported: the arm64 job gets the same suites natively in T6 | `vcc-x86.py`, `vcc-torture-execute.py`, `vcc-gcc-dg.py` deleted; `vcc-ctests.py` leaves the arm64 job when T6 lands |
+| T3 | expectation files and `vtest bless` (one format: `.expect`, `.symbols`, `.stderr`), existing clang-derived results converted once, per-suite known-failure lists | the converted suites run with clang absent from `PATH` and give the same verdicts |
+| T4 | port `cxx-run` (-O0..3: `.symbols` and `.expect` files in place of clang's, reuse check) | identical pass/fail on src/test/cxx/run at every level; `cxx-run.py`, `cxx-reuse.py` deleted |
+| T5 | the C suites natively: `vcc-x86.py` (gcc torture, tcc tests2, vcc, inline: expectations from T3 instead of clang's native build) becomes `vtest suite`; `vcc-ctests.py` is arm64 bare metal under qemu-system (its runtime `src/test/rt`, semihosting) and is not ported: the arm64 job gets the same suites natively in T6 | `vcc-x86.py`, `vcc-torture-execute.py`, `vcc-gcc-dg.py` deleted; `vcc-ctests.py` leaves the arm64 job when T6 lands |
 | T6 | native arm64 (Linux, macOS): loader for R_AARCH64; `abi` (two compilers per test), `eh`, `atomic`, `bitint`; the qemu path only as the opt-in edge case | arm64 and macos jobs run with no Python |
 | T7 | pure checks and VIR/sema families (`vir-*`, `cxx-sema`, `diag`, `field-uses`, `vref`, ...) | `ci_test` has no `python3` command |
 | T8 | delete `bench/vtestlib.py`, `hostenv.py` and dead scripts; AGENTS.md's command list becomes `ctest -L` / `vtest suite`; presets for sanitizers | `bench/` holds only what is not a test (fetch, generators, project builds) |
