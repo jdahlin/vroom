@@ -223,3 +223,10 @@ Left: `vcc-gcc-dg.py` and `vcc-torture-execute.py` (need the fetched work/testsu
   is empty since the direct emitter went), so it only compiled and ran the probes; they run in `suite vcc` (the callee-saved
   register check of its `_start` stub and `--tail-obj`'s R_AARCH64 relocation check have no replacement yet).  virgen's 101
   units are files under `src/test/vir/virgen`.
+
+- T7, native programs: `src/bin/vtest/native.{h,cpp}` links objects with vlink (in a forked child) against the host's glibc
+  (crt files, libgcc, libc) and runs them: suites `interrupt` (24), `host-dispatch` (CRC32C/lexer SIMD combinations, probe
+  built by vpp against libc++), `vlink-dyn` (30: six programs, five modes, outputs `src/test/vlink-dyn/*.expected` taken once
+  from clang + lld, dynamic section read in process) replace `vcc-interrupt.py`, `vcc-host-dispatch.py`, `vlink-dyn.py`.  Not
+  kept: clang's half of interrupt's diagnostic comparison, the `--qemu` baseline CPUs of host-dispatch, lld as the second
+  linker of vlink-dyn.

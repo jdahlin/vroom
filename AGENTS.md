@@ -400,7 +400,7 @@ bench/vcc-dwarf.py -j 6             # -g line tables: dwarfdump --verify, .text 
 bench/vcc-dwarf.py -j 6 --target x86_64-w64-mingw32|x86_64-linux-gnu [--gflag=-gdwarf-5] [--cflags=-ffunction-sections]   # ... for x86-64 (COFF: DWARF 4 by default), also vasm of -S = -c
 bench/vlink-bad.py                  # corrupt objects/archives: vlink (ASan) fails cleanly (<1 s)
 bench/vlink-opts.py                 # vlink options vs ld.lld: errors and loaded image (<1 s)
-bench/vlink-dyn.py                  # x86-64 dynamic executables against glibc: PIE, no-PIE, -z now (<5 s)
+build/linux/src/vtest suite vlink-dyn  # x86-64 dynamic executables against glibc: PIE, no-PIE, -z now, -fPIC, -rdynamic --gc-sections; outputs src/test/vlink-dyn/*.expected (<1 s)
 bench/vlink-macho.py --base DIR      # vld's Mach-O linker vs a base build: 80 test programs linked, compared, run (macOS, ~1 min)
 bench/vlink-pe.py [--run]           # vlink's PE linker vs ld.lld -m i386pep: options, errors, DLL+implib, -g objects (clang's, vcc's) with -s/--strip-debug/--gc-sections, byte-identical (~15 s; --run: under Wine)
 bench/vlink-pe-bad.py               # corrupt COFF objects/archives/import records: vlink (ASan) fails cleanly (~1 min)

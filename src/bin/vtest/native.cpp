@@ -28,15 +28,22 @@ bool link_program(const Host &h, const char *directory, const char *image,
     if (child == 0) {
         Array<char *> a;
         a.add() = text_dup("vlink");
-        a.add() = text_dup(pie ? "-pie" : "-no-pie");
+        char *start = h.crt1, *begin = h.crtbegin, *end = h.crtend;
+        a.add() = text_dup("-no-pie");
+        if (pie) {
+            a[1] = text_dup("-pie");
+            start = h.scrt1;
+            begin = h.crtbegin_s;
+            end = h.crtend_s;
+        }
         a.add() = text_dup("-o");
         a.add() = text_dup(image);
         a.add() = text_dup("--eh-frame-hdr");
         a.add() = text_dup("--dynamic-linker");
         a.add() = text_dup("/lib64/ld-linux-x86-64.so.2");
-        a.add() = h.crt1;
+        a.add() = start;
         a.add() = h.crti;
-        a.add() = h.crtbegin;
+        a.add() = begin;
         for (int i = 0; i < object_count; i++)
             a.add() = objects[i];
         for (int i = 0; i < extra_count; i++)
@@ -46,7 +53,7 @@ bool link_program(const Host &h, const char *directory, const char *image,
         a.add() = h.libm;
         a.add() = h.libc;
         a.add() = h.libc_nonshared;
-        a.add() = h.crtend;
+        a.add() = end;
         a.add() = h.crtn;
         a.add() = nullptr;
         port::Directory dir(directory);
@@ -56,7 +63,7 @@ bool link_program(const Host &h, const char *directory, const char *image,
             status = ld::ld_main(a.n - 1, a.v, dir.dir(), err);
         if (err)
             fclose(err);
-        _exit(status ? 1 : 0);
+        _exit(status != 0);
     }
     int ws = 0;
     waitpid(child, &ws, 0);
@@ -102,7 +109,7 @@ NativeResult native_link_and_run(const Host &h, const char *directory,
                       extra_count, pie)) {
         size_t n = 0;
         char *text = file_text(log, &n);
-        r.why = text_format("link failed: %.400s", text ? text : "");
+        r.why = text_format("link failed: %.400s", text_or_empty(text));
         return r;
     }
     native_run(image, out, &r);

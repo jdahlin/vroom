@@ -134,7 +134,7 @@ char *compile_source(const Context *c, const char *mode, const char *source,
     a.add() = text_dup(output);
     char *err = nullptr;
     if (compile_capture(c->root, a.v, a.n, &err, nullptr))
-        return text_format("%s %s: %.600s", mode, source, err ? err : "");
+        return text_format("%s %s: %.600s", mode, source, text_or_empty(err));
     if (diagnostics)
         *diagnostics = err;
     return nullptr;
@@ -167,7 +167,7 @@ char *compile_source(const Context *c, const char *mode, const char *source,
     b.add() = text_dup("-o");
     b.add() = text_format("%s-object", prefix);
     status |= compile_capture(c->root, b.v, b.n, &err, nullptr);
-    _exit(status ? 1 : 0);
+    _exit(status != 0);
 }
 
 bool same_file(const char *x, const char *y)
@@ -210,7 +210,8 @@ char *judge(void *ctx, int)
         a.add() = asm_path;
         char *err = nullptr;
         if (compile_capture(c->root, a.v, a.n, &err, nullptr))
-            compiled_why = text_format("crc32c.cpp: %.600s", err ? err : "");
+            compiled_why =
+                text_format("crc32c.cpp: %.600s", text_or_empty(err));
     }
     char *out = nullptr, *errs = nullptr;
     size_t outn = 0, errn = 0;

@@ -40,6 +40,14 @@ void capture_end(Capture *c, char **out, size_t *out_length, char **err,
 int compile_capture(const char *cwd, char **argv, int argc, char **err,
                     char **out = nullptr);
 
+/* the text, or "" for a null pointer */
+inline const char *text_or_empty(const char *s)
+{
+    if (s)
+        return s;
+    return "";
+}
+
 /* the text of function NAME in assembly: after its label up to its .size line; null when missing */
 char *asm_function_body(const char *assembly, const char *name);
 

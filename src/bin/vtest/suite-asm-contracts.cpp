@@ -539,7 +539,7 @@ void split_fields(bool arm, const char *operands, Array<char *> *out)
                    (operands[start] == ' ' || operands[start] == '\t'))
                 start++;
         if (arm)
-            i = start - 1 + (start > i + 1 ? 0 : 0);
+            i = start - 1;
     }
 }
 
@@ -555,7 +555,9 @@ void decode(Decoder *d, const char *text)
         if (end)
             length = static_cast<size_t>(end - line_start);
         char *line = stripped(line_start, length);
-        line_start = end ? end + 1 : line_start + length;
+        line_start += length;
+        if (end)
+            line_start = end + 1;
         size_t n = strlen(line);
         if (!n || line[n - 1] == ':' || !strncmp(line, ".cfi", 4)) {
             free(line);

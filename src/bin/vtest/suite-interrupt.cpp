@@ -43,7 +43,7 @@ char *vpp(const Context *c, Array<char *> *flags, const char *mode,
     a.add() = text_dup(output);
     char *err = nullptr;
     if (compile_capture(c->root, a.v, a.n, &err, nullptr))
-        return text_format("%s %s: %.600s", mode, input, err ? err : "");
+        return text_format("%s %s: %.600s", mode, input, text_or_empty(err));
     if (assembly) {
         size_t n = 0;
         *assembly = file_text(output, &n);

@@ -161,7 +161,9 @@ char *judge_tail(void *context, int index)
         fputs("#include \"shared.h\"\n", f);
         fclose(f);
     }
-    setenv("VCC_DR", replay ? "1" : "0", 1);
+    setenv("VCC_DR", "0", 1);
+    if (replay)
+        setenv("VCC_DR", "1", 1);
     setenv("VCC_DR_GAIN", "0", 1);
     char *problem = nullptr;
     for (int i = 0; i < 12 && !problem; i++) {

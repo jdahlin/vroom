@@ -95,8 +95,11 @@ void functions_read(char *assembly, Array<AsmFunction> *out)
                 memcpy(in.operands, rest, rest_length);
                 in.operands[rest_length] = 0;
             }
-            current->text_length = static_cast<size_t>(
-                (end ? end + 1 : line + length) - current->text);
+            const char *line_end = line + length;
+            if (end)
+                line_end = end + 1;
+            current->text_length =
+                static_cast<size_t>(line_end - current->text);
         }
         if (!end)
             break;
