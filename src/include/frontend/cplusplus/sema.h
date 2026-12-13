@@ -3332,6 +3332,9 @@ class SemanticAnalysis
        thread may use the analysis meanwhile (lowering to VIR asks one at a
        time) */
     bool integer_constant(SemanticIndex n, uint64_t &value);
+    /* ... likewise a float or double expression: the value as a double's
+       bits, as a Constant node holds it */
+    bool floating_constant(SemanticIndex n, uint64_t &bits);
     /* [dcl.fct.def.delete]: which defaulted special member functions are
        defined as deleted (class/deleted-special-members.cpp) */
     bool default_constructed(EntityIndex c, EntityIndex k) const;

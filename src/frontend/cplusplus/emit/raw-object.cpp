@@ -331,9 +331,17 @@ bool RawObjectBuilder::bytes_of(
                      fundamental_type_is_integral(r.fundamental));
     if (!constant) {
         /* an integer the analysis evaluates (a conversion, an operator) */
-        if (!integral || n.kind == SemanticNode::Kind::Constant ||
-            !evaluator.integer_constant(index, value))
+        bool floating = r.kind == Type::Kind::Fundamental &&
+                        (r.fundamental == FundamentalType::Float ||
+                         r.fundamental == FundamentalType::Double);
+        if (n.kind == SemanticNode::Kind::Constant || (!integral && !floating))
             return false;
+        if (floating) {
+            if (!evaluator.floating_constant(index, value))
+                return false;
+        } else if (!evaluator.integer_constant(index, value)) {
+            return false;
+        }
     }
     /* a null pointer: zero bits, as the walker's null pointer constant */
     if (r.kind == Type::Kind::Pointer ||
@@ -346,7 +354,7 @@ bool RawObjectBuilder::bytes_of(
         /* a float's bits as the target stores it, a double's as held */
         if (r.fundamental == FundamentalType::Float) {
             scalar = true;
-            value = float_storage_bits(n.value);
+            value = float_storage_bits(value);
         } else if (r.fundamental == FundamentalType::Double) {
             scalar = true;
         }
