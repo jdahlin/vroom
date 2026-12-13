@@ -4362,6 +4362,26 @@ AnalysisResult SemanticAnalysis::ellipsis_argument(SyntaxRef n,
         /* [ext:clang_matrix_type] a matrix is an object like any other */
         if (argument_type.kind == Type::Kind::Matrix)
             return AnalysisResult::WellFormed;
+        /* [expr.call]/12 [impl.clang]: an object whose only copy and move
+           constructors are deleted cannot be copied into the argument:
+           clang's "call to deleted constructor" */
+        if (!builtin_call && !deferred_comparison &&
+            argument_type.kind == Type::Kind::ClassType &&
+            argument_type.entity && !instantiation_depth && !substituting) {
+            bool any = false, usable = false;
+            for (EntityIndex k :
+                 constructors_of(entity_table[argument_type.entity]))
+                if (copy_or_move_constructor(argument_type.entity, k)) {
+                    any = true;
+                    usable = usable || !entity_table[k].deleted;
+                }
+            if (any && !usable)
+                return ill_formed(n,
+                                  "an object whose copy and move "
+                                  "constructors are deleted passed through "
+                                  "an ellipsis",
+                                  "expr.call");
+        }
         if (builtin_call || deferred_comparison ||
             argument_type.kind != Type::Kind::ClassType ||
             !class_trivially_copyable(argument_type.entity, known) || !known ||
