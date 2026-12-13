@@ -897,6 +897,23 @@ AnalysisResult SemanticAnalysis::function(SyntaxRef parameters,
             value.allows = ExceptionSpecification::Allowance::Unknown;
             deferred_dynamic = dynamic_exceptions;
         } else {
+            /* a name no scope has, in the exception specification of a
+               function that is no member declarator's (a pointer to
+               function: not a complete-class context): clang's "unknown
+               type name" */
+            if (listed == AnalysisResult::Unsupported &&
+                unsupported.size() == unsupported_before + 1) {
+                const UnsupportedConstruct &u = unsupported[unsupported_before];
+                if (!strcmp(u.subclause, "basic.lookup.unqual") && !u.holder &&
+                    !u.follows_error && !u.follows_ill_formed_member &&
+                    strstr(u.detail, "no scope has it")) {
+                    unsupported.resize(unsupported_before);
+                    return ill_formed(dynamic_exceptions,
+                                      "unknown type name in an exception "
+                                      "specification",
+                                      "basic.lookup.unqual");
+                }
+            }
             VTRY(r, listed);
             value = dynamic_exception_value(dynamic_exceptions, types);
         }
