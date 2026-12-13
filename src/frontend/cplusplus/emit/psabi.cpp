@@ -1,15 +1,15 @@
 /* psabi.cpp: where -Wpsabi's sites are written, for the code generator's
-   check (lower-internal.h; frontend/c/ast-builder.h) */
+   check (emit-internal.h; frontend/c/ast-builder.h) */
 #include <array>
-#include "lower-internal.h"
+#include "emit-internal.h"
 #include <ctype.h>
 
-namespace cplusplus::lowering
+namespace cplusplus::emission
 {
 
 /* the first token from at that is no function or storage specifier and no
    GNU attribute */
-TokenIndex CLowering::type_specifier_token(TokenIndex at) const
+TokenIndex CEmitter::type_specifier_token(TokenIndex at) const
 {
     static const auto specifiers = std::to_array<const char *const>(
         {"inline", "__inline", "__inline__", "static", "extern", "constexpr",
@@ -42,8 +42,8 @@ TokenIndex CLowering::type_specifier_token(TokenIndex at) const
 
 /* the first token in [first, end) that declares parameter e: its name with
    what may follow a parameter's name; first if none */
-TokenIndex CLowering::parameter_token(EntityIndex e, TokenIndex first,
-                                      TokenIndex end) const
+TokenIndex CEmitter::parameter_token(EntityIndex e, TokenIndex first,
+                                     TokenIndex end) const
 {
     for (TokenIndex t = first; e && t < end; t++) {
         if (tokens.identifier(t) != analysis.entity_table[e].name)
@@ -58,9 +58,9 @@ TokenIndex CLowering::parameter_token(EntityIndex e, TokenIndex first,
 
 /* [impl.clang] clang reports a result where the return type is written and
    a parameter at its name */
-void CLowering::psabi_definition(EntityIndex e, uint32_t s,
-                                 const SemanticNode &body,
-                                 const OwnedArray<uint32_t> &parameters)
+void CEmitter::psabi_definition(EntityIndex e, uint32_t s,
+                                const SemanticNode &body,
+                                const OwnedArray<uint32_t> &parameters)
 {
     const struct Ast *a = cc::ast_builder_ast(c);
     cc::AstQualifiedType result =
@@ -117,7 +117,7 @@ void CLowering::psabi_definition(EntityIndex e, uint32_t s,
     }
 }
 
-bool CLowering::psabi_call_wanted(uint32_t call) const
+bool CEmitter::psabi_call_wanted(uint32_t call) const
 {
     const struct Ast *a = cc::ast_builder_ast(c);
     const struct cc::Node &made = a->nodes[call];
@@ -128,7 +128,7 @@ bool CLowering::psabi_call_wanted(uint32_t call) const
     return wanted;
 }
 
-void CLowering::psabi_constructor_call(TokenIndex at, uint32_t call)
+void CEmitter::psabi_constructor_call(TokenIndex at, uint32_t call)
 {
     if (psabi_call_wanted(call) && !analysis.token_in_system_header(at))
         cc::ast_builder_psabi_site(c, cc::AstBuilderPsabiCall, call,
@@ -136,7 +136,7 @@ void CLowering::psabi_constructor_call(TokenIndex at, uint32_t call)
 }
 
 /* the declared name, where at is its initializer's '(' or '{' */
-TokenIndex CLowering::name_before(TokenIndex at) const
+TokenIndex CEmitter::name_before(TokenIndex at) const
 {
     OwnedBuffer word;
     analysis.token_spelling(at, word.get());
@@ -145,4 +145,4 @@ TokenIndex CLowering::name_before(TokenIndex at) const
     return at;
 }
 
-} // namespace cplusplus::lowering
+} // namespace cplusplus::emission

@@ -1,8 +1,8 @@
-/* typeinfo.cpp: the std::type_info objects of [abi:rtti] (lower-internal.h) */
+/* typeinfo.cpp: the std::type_info objects of [abi:rtti] (emit-internal.h) */
 #include <array>
-#include "lower-internal.h"
+#include "emit-internal.h"
 
-namespace cplusplus::lowering
+namespace cplusplus::emission
 {
 
 /* a class without linkage or with internal linkage, or an instantiation
@@ -10,7 +10,7 @@ namespace cplusplus::lowering
    not a local class that other translation units name too
    (visible_local_class: of an inline or templated function), whose virtual
    table and type information link as one */
-bool CLowering::class_internal(EntityIndex k) const
+bool CEmitter::class_internal(EntityIndex k) const
 {
     const Entity &x = analysis.entity_table[k];
     return x.linkage_of_name == Entity::Linkage::Internal ||
@@ -21,7 +21,7 @@ bool CLowering::class_internal(EntityIndex k) const
             analysis.type_without_external_linkage(x.type, true, true));
 }
 
-bool CLowering::typeinfo_internal(TypeIndex t) const
+bool CEmitter::typeinfo_internal(TypeIndex t) const
 {
     const struct Type &r = analysis.type_table[t];
     switch (r.kind) {
@@ -46,7 +46,7 @@ bool CLowering::typeinfo_internal(TypeIndex t) const
 /* the run-time library's virtual table of the type_info class
    __cxxabiv1::NAME that describes a kind of type: its address point, the
    symbol + 16 */
-uint32_t CLowering::typeinfo_class_vtable(const char *name)
+uint32_t CEmitter::typeinfo_class_vtable(const char *name)
 {
     for (size_t i = 0; i < runtime_vtable_names.size(); i++)
         if (!strcmp(runtime_vtable_names[i], name))
@@ -75,7 +75,7 @@ uint32_t CLowering::typeinfo_class_vtable(const char *name)
  * __vmi_class_type_info and a __pointer_type_info's flags go in one
  * (little-endian targets).
  */
-uint32_t CLowering::typeinfo(TypeIndex t, TokenIndex at)
+uint32_t CEmitter::typeinfo(TypeIndex t, TokenIndex at)
 {
     for (size_t i = 0; i < typeinfo_types.size(); i++)
         if (typeinfo_types[i] == t)
@@ -179,7 +179,7 @@ uint32_t CLowering::typeinfo(TypeIndex t, TokenIndex at)
  * and with the default visibility: _ZTI T, _ZTS T for T, PT and PKT, by
  * the types' Itanium codes (clang's EmitFundamentalRTTIDescriptors).
  */
-bool CLowering::fundamental_typeinfos()
+bool CEmitter::fundamental_typeinfos()
 {
     if (!rtti)
         return true;
@@ -271,4 +271,4 @@ bool CLowering::fundamental_typeinfos()
     return true;
 }
 
-} // namespace cplusplus::lowering
+} // namespace cplusplus::emission

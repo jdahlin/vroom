@@ -73,10 +73,9 @@ def files():
     found = sorted(os.path.relpath(os.path.join(d, n), FRONT)
                    for d, _, names in os.walk(FRONT)
                    for n in names if n.endswith(".cpp"))
-    # lower/ and the parser's infrastructure (parser/*.cpp, not its clauses)
+    # the parser's infrastructure (parser/*.cpp, not its clauses)
     return [os.path.join(FRONT, f) for f in found
-            if not f.startswith("lower/")
-            and not (f.startswith("parser/") and f.count("/") == 1)]
+            if not (f.startswith("parser/") and f.count("/") == 1)]
 
 
 CAST = re.compile(r"\b(reinterpret_cast|const_cast)\s*<")

@@ -1,7 +1,7 @@
-/* vtables.cpp: virtual tables and VTTs: their layout and definitions (lower-internal.h) */
-#include "lower-internal.h"
+/* vtables.cpp: virtual tables and VTTs: their layout and definitions (emit-internal.h) */
+#include "emit-internal.h"
 
-namespace cplusplus::lowering
+namespace cplusplus::emission
 {
 
 /* ---- definitions ---------------------------------------------------- */
@@ -9,7 +9,7 @@ namespace cplusplus::lowering
 /* [abi:vtable-components]: the array of class k's virtual table: the
    offset to top, the RTTI pointer (null with -fno-rtti), then a
    function pointer per slot */
-cc::AstQualifiedType CLowering::vtable_type(EntityIndex k)
+cc::AstQualifiedType CEmitter::vtable_type(EntityIndex k)
 {
     TableSpec t;
     t.k = k;
@@ -22,7 +22,7 @@ cc::AstQualifiedType CLowering::vtable_type(EntityIndex k)
    VTT and type_info of a class that an explicit instantiation declaration
    names (or a member class of one) are the unit's with the definition, with
    or without a key function */
-bool CLowering::tables_elsewhere(EntityIndex k) const
+bool CEmitter::tables_elsewhere(EntityIndex k) const
 {
     if (class_internal(k))
         return false;
@@ -44,7 +44,7 @@ bool CLowering::tables_elsewhere(EntityIndex k) const
  * that they link as one, in a COMDAT group (as an inline function's,
  * symbol_linkage).  A class without linkage has a local one.
  */
-uint32_t CLowering::vtable(EntityIndex k, TokenIndex at)
+uint32_t CEmitter::vtable(EntityIndex k, TokenIndex at)
 {
     if (vtables[k])
         return vtables[k];
@@ -100,7 +100,7 @@ uint32_t CLowering::vtable(EntityIndex k, TokenIndex at)
    runs */
 /* a table of pointer-sized entries as bytes and addresses: an entry with a
    symbol is that symbol's address plus value, else the number value */
-void CLowering::define_table(uint32_t s, const OwnedArray<TableEntry> &entries)
+void CEmitter::define_table(uint32_t s, const OwnedArray<TableEntry> &entries)
 {
     OwnedArray<uint8_t> bytes;
     bytes.resize(entries.size() * 8);
@@ -133,7 +133,7 @@ void CLowering::define_table(uint32_t s, const OwnedArray<TableEntry> &entries)
  * table's offsets to top are from k's subobject ([abi:vtable-ctor-entries]:
  * "The offset-to-top fields refer to B").
  */
-bool CLowering::table_definition(const TableSpec &t, uint32_t s, TokenIndex at)
+bool CEmitter::table_definition(const TableSpec &t, uint32_t s, TokenIndex at)
 {
     TableShape sh;
     vtable_layout.table_shape(t, sh);
@@ -249,7 +249,7 @@ bool CLowering::table_definition(const TableSpec &t, uint32_t s, TokenIndex at)
  * table", and the VTT with them, with the virtual table's linkage
  * ([impl.clang]: _ZTT <type>, _ZTC <type> <offset> _ <base type>).
  */
-uint32_t CLowering::vtt(EntityIndex k, TokenIndex at)
+uint32_t CEmitter::vtt(EntityIndex k, TokenIndex at)
 {
     if (!vtable(k, at))
         return 0;
@@ -259,8 +259,8 @@ uint32_t CLowering::vtt(EntityIndex k, TokenIndex at)
     return vtts[k];
 }
 
-uint32_t CLowering::vtt_define(EntityIndex k, uint32_t table, int storage,
-                               uint32_t flags, TokenIndex at)
+uint32_t CEmitter::vtt_define(EntityIndex k, uint32_t table, int storage,
+                              uint32_t flags, TokenIndex at)
 {
     OwnedBuffer name;
     if (!itanium_vtt_name(analysis, tokens.pp, k, name.get()))
@@ -325,4 +325,4 @@ uint32_t CLowering::vtt_define(EntityIndex k, uint32_t table, int storage,
     return s;
 }
 
-} // namespace cplusplus::lowering
+} // namespace cplusplus::emission

@@ -1,8 +1,8 @@
-/* symbols.cpp: symbols: functions and variables, constructors and destructors called (lower-internal.h) */
-#include "lower-internal.h"
+/* symbols.cpp: symbols: functions and variables, constructors and destructors called (emit-internal.h) */
+#include "emit-internal.h"
 #include "common/span.h"
 
-namespace cplusplus::lowering
+namespace cplusplus::emission
 {
 
 /* ---- symbols -------------------------------------------------------- */
@@ -11,7 +11,7 @@ namespace cplusplus::lowering
    is emitted as its base object variant alone, which its calls use (clang
    makes the complete object one an alias of it); another's calls use the
    complete object variant */
-uint32_t CLowering::special_callee(EntityIndex e, TokenIndex at)
+uint32_t CEmitter::special_callee(EntityIndex e, TokenIndex at)
 {
     int variant = 1;
     const Entity &x = analysis.entity_table[e];
@@ -31,14 +31,14 @@ uint32_t CLowering::special_callee(EntityIndex e, TokenIndex at)
 /* whether e is a trivial default constructor, an entity only for its access
    (X() = default that is not public): [class.default.ctor]/3, it performs
    nothing, so nothing calls it and, as clang, no code is made for it */
-bool CLowering::trivial_default_constructor_entity(EntityIndex e) const
+bool CEmitter::trivial_default_constructor_entity(EntityIndex e) const
 {
     return implicit_trivial_default_constructor(analysis, e);
 }
 
-uint32_t CLowering::special_call(EntityIndex e, uint32_t object,
-                                 CheckedSpan<const uint32_t> arguments,
-                                 TokenIndex at, uint32_t vtt_argument)
+uint32_t CEmitter::special_call(EntityIndex e, uint32_t object,
+                                CheckedSpan<const uint32_t> arguments,
+                                TokenIndex at, uint32_t vtt_argument)
 {
     if (object && !vtt_argument && trivial_default_constructor_entity(e))
         return cast(object, void_type, cc::AstCastVoid);
@@ -73,7 +73,7 @@ uint32_t CLowering::special_call(EntityIndex e, uint32_t object,
 }
 
 /* [temp.param]/8: a template parameter object's value */
-bool CLowering::parameter_object_data(uint32_t s, EntityIndex e)
+bool CEmitter::parameter_object_data(uint32_t s, EntityIndex e)
 {
     const Entity &x = analysis.entity_table[e];
     return raw_object(s, x.type, x.definition, e);
@@ -81,10 +81,10 @@ bool CLowering::parameter_object_data(uint32_t s, EntityIndex e)
 
 /* [ext:clang_vla]: the direct builder evaluates a variable length array's bound
    itself; the C type only needs a size node, which nothing reads */
-uint32_t CLowering::variable_bound(SemanticIndex bound)
+uint32_t CEmitter::variable_bound(SemanticIndex bound)
 {
     return cc::ast_builder_integer(
         c, cc::ast_builder_type_basic(cc::AstTypeLong), 1);
 }
 
-} // namespace cplusplus::lowering
+} // namespace cplusplus::emission

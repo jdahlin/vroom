@@ -1,12 +1,11 @@
-/* initialization.cpp: initialization: of an object from its initializer, temporaries, full-expressions, references, initializer lists (lower-internal.h) */
+/* initialization.cpp: initialization: of an object from its initializer, temporaries, full-expressions, references, initializer lists (emit-internal.h) */
 #include <array>
-#include "lower-internal.h"
+#include "emit-internal.h"
 
-namespace cplusplus::lowering
+namespace cplusplus::emission
 {
 
-Optional<const SemanticNode &>
-CLowering::backing_array(SemanticIndex init) const
+Optional<const SemanticNode &> CEmitter::backing_array(SemanticIndex init) const
 {
     const SemanticNode &x = node(init);
     if (x.kind != SemanticNode::Kind::InitializerList ||
@@ -30,8 +29,8 @@ CLowering::backing_array(SemanticIndex init) const
 /* the object _ZGR<static_owner>_ of type t
    ([abi:mangling-special-temporaries]), weak where static_owner's copies
    link as one */
-uint32_t CLowering::reference_temporary_symbol(cc::AstQualifiedType t,
-                                               TokenIndex at)
+uint32_t CEmitter::reference_temporary_symbol(cc::AstQualifiedType t,
+                                              TokenIndex at)
 {
     OwnedBuffer zgr;
     if (!itanium_reference_temporary_name(analysis, tokens.pp, static_owner,
@@ -75,16 +74,16 @@ uint32_t CLowering::reference_temporary_symbol(cc::AstQualifiedType t,
     return s;
 }
 
-EntityIndex CLowering::element_destructor(QualifiedType type,
-                                          QualifiedType &element) const
+EntityIndex CEmitter::element_destructor(QualifiedType type,
+                                         QualifiedType &element) const
 {
     return analysis.element_destructor(type, element);
 }
 
 /* the data of the extended temporary s: the prvalue's bytes, else the
    evaluator's tree of its value */
-bool CLowering::temporary_data(uint32_t s, EntityIndex e, QualifiedType type,
-                               SemanticIndex prvalue)
+bool CEmitter::temporary_data(uint32_t s, EntityIndex e, QualifiedType type,
+                              SemanticIndex prvalue)
 {
     RawObject raw;
     RawObjectBuilder builder(analysis, constants, vtable_layout,
@@ -101,8 +100,8 @@ bool CLowering::temporary_data(uint32_t s, EntityIndex e, QualifiedType type,
 
 /* ... the temporary of a member access bound (LitType{}.value): the whole
    as data, the reference's value the member's address */
-uint32_t CLowering::extended_member_data(EntityIndex e, SemanticIndex binding,
-                                         SemanticIndex whole)
+uint32_t CEmitter::extended_member_data(EntityIndex e, SemanticIndex binding,
+                                        SemanticIndex whole)
 {
     const SemanticNode &n = node(binding);
     const SemanticNode &bound = node(whole);
@@ -131,8 +130,7 @@ uint32_t CLowering::extended_member_data(EntityIndex e, SemanticIndex binding,
     return address_of(object, type(n.type, n.at));
 }
 
-uint32_t CLowering::extended_temporary_data(EntityIndex e,
-                                            SemanticIndex binding)
+uint32_t CEmitter::extended_temporary_data(EntityIndex e, SemanticIndex binding)
 {
     const SemanticNode &n = node(binding);
     if (SemanticIndex whole = constants.temporary_of_member(
@@ -177,4 +175,4 @@ uint32_t CLowering::extended_temporary_data(EntityIndex e,
     return address_of(c_variable(c, s, t), type(n.type, n.at));
 }
 
-} // namespace cplusplus::lowering
+} // namespace cplusplus::emission

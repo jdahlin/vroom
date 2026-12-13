@@ -1,9 +1,9 @@
-/* exceptions.cpp: throw-expressions, try-blocks and handlers, the destruction of objects when an exception unwinds (lower-internal.h; doc/PLAN-vir-eh.md E8) */
+/* exceptions.cpp: throw-expressions, try-blocks and handlers, the destruction of objects when an exception unwinds (emit-internal.h; doc/PLAN-vir-eh.md E8) */
 #include <array>
-#include "lower-internal.h"
+#include "emit-internal.h"
 #include "frontend/cplusplus/print.h"
 
-namespace cplusplus::lowering
+namespace cplusplus::emission
 {
 
 /*
@@ -18,8 +18,8 @@ namespace cplusplus::lowering
  * exception allowed is thrown on, another is replaced by std::bad_exception when the specification
  * allows that (C++14 15.5.2 except.unexpected, paragraphs 2-3), else std::terminate().
  */
-uint32_t CLowering::filter_type(const ExceptionSpecification &allowed,
-                                uint32_t i, TokenIndex at)
+uint32_t CEmitter::filter_type(const ExceptionSpecification &allowed,
+                               uint32_t i, TokenIndex at)
 {
     QualifiedType t =
         QualifiedType::make(analysis.exception_type(allowed, i), cv_none);
@@ -33,9 +33,8 @@ uint32_t CLowering::filter_type(const ExceptionSpecification &allowed,
 
 /* the function that destroys what a guard points to: void f(void **g) { if (*g) ~T(*g); }; with_vtt,
    *g points to the pair of the object and the sub-VTT its base object destructor takes */
-uint32_t CLowering::unwind_function(EntityIndex destructor,
-                                    QualifiedType object, TokenIndex at,
-                                    bool with_vtt)
+uint32_t CEmitter::unwind_function(EntityIndex destructor, QualifiedType object,
+                                   TokenIndex at, bool with_vtt)
 {
     QualifiedType element;
     element_destructor(object, element);
@@ -110,7 +109,7 @@ uint32_t CLowering::unwind_function(EntityIndex destructor,
 }
 
 /* the body of the cleanup function f (void **g): if (*g) statement */
-uint32_t CLowering::cleanup_body(uint32_t f, uint32_t g, uint32_t statement)
+uint32_t CEmitter::cleanup_body(uint32_t f, uint32_t g, uint32_t statement)
 {
     cc::AstQualifiedType vp = pointer_to(void_type), vpp = pointer_to(vp);
     uint32_t guarded = if_statement(
@@ -127,9 +126,9 @@ uint32_t CLowering::cleanup_body(uint32_t f, uint32_t g, uint32_t statement)
 /* [except.ctor]/1: "As control passes from the point where an exception is thrown to a handler, destructors
    are invoked for all automatic objects constructed since the try block was entered": the guard of the
    object in symbol s, declared (with the address as its value) in out after the object's construction */
-uint32_t CLowering::guard_object(uint32_t s, QualifiedType object,
-                                 EntityIndex destructor, TokenIndex at,
-                                 OwnedArray<uint32_t> &out)
+uint32_t CEmitter::guard_object(uint32_t s, QualifiedType object,
+                                EntityIndex destructor, TokenIndex at,
+                                OwnedArray<uint32_t> &out)
 {
     return guard_subobject(c_variable(c, s, type(object, at)), object,
                            destructor, at, out);
@@ -137,9 +136,9 @@ uint32_t CLowering::guard_object(uint32_t s, QualifiedType object,
 
 /* the guard of the object the glvalue names, declared (with the address as its value) in out after the
    object's construction */
-uint32_t CLowering::guard_subobject(uint32_t lvalue, QualifiedType object,
-                                    EntityIndex destructor, TokenIndex at,
-                                    OwnedArray<uint32_t> &out)
+uint32_t CEmitter::guard_subobject(uint32_t lvalue, QualifiedType object,
+                                   EntityIndex destructor, TokenIndex at,
+                                   OwnedArray<uint32_t> &out)
 {
     if (!cc::ast_builder_exceptions_enabled(c) || !in_function)
         return 0;
@@ -157,10 +156,10 @@ uint32_t CLowering::guard_subobject(uint32_t lvalue, QualifiedType object,
 
 /* the unwind function f of a non-throwing destructor ([except.spec]/8) throws nothing either: its calls
    in a landing pad need no terminate pad, as clang's of the destructor (nounwind) */
-void CLowering::unwind_function_nothrow(uint32_t f, EntityIndex destructor)
+void CEmitter::unwind_function_nothrow(uint32_t f, EntityIndex destructor)
 {
     if (record(analysis.entity_table[destructor].type).non_throwing)
         cc::ast_builder_symbol_flags_add(c, f, cc::AstSymbolFlagNothrow);
 }
 
-} // namespace cplusplus::lowering
+} // namespace cplusplus::emission

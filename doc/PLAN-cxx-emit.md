@@ -943,3 +943,14 @@ Objects identical to before (the two differences above), cxx-run -O0123 11468
 and the harness set pass.  Left in `lower/`: the symbol and function-record
 work the direct builder still asks for (definitions, symbols, vtables, typeinfo,
 static storage, psabi), which is the next set to move into `emit/`.
+
+`lower/` is gone (2026-12-13): the fourteen files that remained moved into
+`emit/` (`git mv`, history kept), `lower-internal.h` is `emit/emit-internal.h`,
+`lower.h` is `include/frontend/cplusplus/emit-unit.h`, `CLowering` is
+`CEmitter` (namespace `cplusplus::emission`), `lower_translation_unit` is
+`emit_translation_unit`.  They are still built as their own object set
+(`cxxlower` in `src/CMakeLists.txt`: the files are not part of the unity
+module) and still make C AST symbols for the direct builder; what is left to
+move is that C AST itself.  Objects over cxx/run at -O0 -g and -O2 unchanged,
+cxx-run -O0123 11468, cxx-reuse, vcc-eh, cxx-apple, cxx-mangle-unit,
+vir-shape, cxx-sema --check, cxx-layering, cxx-syntax-audit pass.

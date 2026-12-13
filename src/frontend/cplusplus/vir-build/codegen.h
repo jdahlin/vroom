@@ -9,7 +9,7 @@
  * structors, exceptions, virtual calls, builtins, statics and the functions
  * the lowering synthesizes.  What it does not handle yet is refused with
  * the reason (-fvir-report prints it); whether the function is then
- * compiled from its C lowering depends on -fvir-cxx (CLowering::
+ * compiled from its C lowering depends on -fvir-cxx (CEmitter::
  * direct_declined: `only` makes it an error).
  */
 #ifndef VCC_CPLUSPLUS_CODEGEN_H
@@ -134,7 +134,7 @@ struct Synthesis {
 
 /* What the unit's owner answers while a function is built: the symbols of
    the entities it refers to, and what the lowering of the body made.  The
-   direct builder calls it; CLowering implements it today. */
+   direct builder calls it; CEmitter implements it today. */
 class UnitServices
 {
   protected:

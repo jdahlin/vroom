@@ -1,13 +1,13 @@
-/* member-pointers.cpp: pointers to members: their representation, conversions, comparisons, calls (lower-internal.h) */
+/* member-pointers.cpp: pointers to members: their representation, conversions, comparisons, calls (emit-internal.h) */
 #include <array>
-#include "lower-internal.h"
+#include "emit-internal.h"
 
-namespace cplusplus::lowering
+namespace cplusplus::emission
 {
 
 /* ---- pointers to members ([dcl.mptr]) ------------------------------- */
 
-uint32_t CLowering::null_member_pointer(QualifiedType t, TokenIndex at)
+uint32_t CEmitter::null_member_pointer(QualifiedType t, TokenIndex at)
 {
     if (record(record(t).operand).kind != Type::Kind::Function)
         return cc::ast_builder_integer(c, cc::ast_builder_type_ptrdiff(c), -1);
@@ -30,8 +30,8 @@ uint32_t CLowering::null_member_pointer(QualifiedType t, TokenIndex at)
  * function is one plus its v-table offset, adj the adjustment itself.
  */
 /* {ptr, adj}: an initializer */
-uint32_t CLowering::member_function_pointer_of(uint32_t ptr, uint32_t adj,
-                                               TokenIndex at)
+uint32_t CEmitter::member_function_pointer_of(uint32_t ptr, uint32_t adj,
+                                              TokenIndex at)
 {
     cc::AstQualifiedType t = member_function_pointer_type();
     std::array<uint32_t, 2> values = {ptr, adj};
@@ -40,4 +40,4 @@ uint32_t CLowering::member_function_pointer_of(uint32_t ptr, uint32_t adj,
     return init;
 }
 
-} // namespace cplusplus::lowering
+} // namespace cplusplus::emission

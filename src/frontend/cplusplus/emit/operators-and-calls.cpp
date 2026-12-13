@@ -1,10 +1,10 @@
-/* operators-and-calls.cpp: operators, assignments, calls and conditionals (lower-internal.h) */
+/* operators-and-calls.cpp: operators, assignments, calls and conditionals (emit-internal.h) */
 #include <array>
-#include "lower-internal.h"
+#include "emit-internal.h"
 #include "frontend/cplusplus/builtin-registry.h"
 #include <math.h>
 
-namespace cplusplus::lowering
+namespace cplusplus::emission
 {
 
 /* the C token of an operator */
@@ -81,4 +81,4 @@ bool is_comparison(int op)
            op == lex::LexTokenGreaterEqual;
 }
 
-} // namespace cplusplus::lowering
+} // namespace cplusplus::emission

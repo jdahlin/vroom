@@ -1,5 +1,5 @@
-#ifndef VCC_FRONTEND_CPLUSPLUS_LOWER_H
-#define VCC_FRONTEND_CPLUSPLUS_LOWER_H
+#ifndef VCC_FRONTEND_CPLUSPLUS_EMIT_UNIT_H
+#define VCC_FRONTEND_CPLUSPLUS_EMIT_UNIT_H
 /*
  * lower.h: the semantic tree of a translation unit as the AST C's code
  * generator reads (frontend/c/ast-builder.h; doc/PLAN-cxx-sema.md S1d).
@@ -12,7 +12,7 @@ namespace cplusplus
 {
 
 /* whether every declaration of the translation unit is well-formed; false,
-   and why (as lower_translation_unit gives it), at the first that is not */
+   and why (as emit_translation_unit gives it), at the first that is not */
 bool analysis_complete(const SemanticAnalysis &analysis, LoweringFailure &why);
 
 /* every function and variable of a translation unit whose declarations are
@@ -24,11 +24,11 @@ bool analysis_complete(const SemanticAnalysis &analysis, LoweringFailure &why);
    With inlines_hidden (-fvisibility-inlines-hidden) inline functions are
    hidden; default_visibility (-fvisibility=, STV_*) is what no visibility
    attribute decides */
-bool lower_translation_unit(SemanticAnalysis &analysis, TokenStream &tokens,
-                            cc::Context *c, int target, LoweringFailure &why,
-                            const char *main_path = "", bool rtti = false,
-                            bool inlines_hidden = false,
-                            int default_visibility = 0);
+bool emit_translation_unit(SemanticAnalysis &analysis, TokenStream &tokens,
+                           cc::Context *c, int target, LoweringFailure &why,
+                           const char *main_path = "", bool rtti = false,
+                           bool inlines_hidden = false,
+                           int default_visibility = 0);
 
 } // namespace cplusplus
 

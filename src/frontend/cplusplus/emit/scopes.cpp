@@ -1,15 +1,15 @@
-/* scopes.cpp: scopes: the destruction of objects, element loops, constructed flags, temporaries constructed (lower-internal.h) */
+/* scopes.cpp: scopes: the destruction of objects, element loops, constructed flags, temporaries constructed (emit-internal.h) */
 #include <array>
-#include "lower-internal.h"
+#include "emit-internal.h"
 
-namespace cplusplus::lowering
+namespace cplusplus::emission
 {
 
 /* [class.dtor]/13: the destruction of the object in symbol s, of a class
    or array of classes type; "the elements of an array are destroyed in
    reverse order of their construction" */
-uint32_t CLowering::destruction(uint32_t s, QualifiedType object_type,
-                                TokenIndex at)
+uint32_t CEmitter::destruction(uint32_t s, QualifiedType object_type,
+                               TokenIndex at)
 {
     QualifiedType element;
     EntityIndex destructor = element_destructor(object_type, element);
@@ -24,9 +24,9 @@ uint32_t CLowering::destruction(uint32_t s, QualifiedType object_type,
     return c_statement(c, call);
 }
 
-uint32_t CLowering::each_element(uint32_t s, cc::AstQualifiedType array,
-                                 cc::AstQualifiedType element, uint64_t bound,
-                                 EntityIndex e, TokenIndex at)
+uint32_t CEmitter::each_element(uint32_t s, cc::AstQualifiedType array,
+                                cc::AstQualifiedType element, uint64_t bound,
+                                EntityIndex e, TokenIndex at)
 {
     cc::AstQualifiedType index_type =
         cc::ast_builder_type_basic(cc::AstTypeLong);
@@ -54,8 +54,8 @@ uint32_t CLowering::each_element(uint32_t s, cc::AstQualifiedType array,
 
 /* for (i = 0; i < count; i++) body, or reverse for (i = count; i-- > 0;)
    body; count a constant or a variable */
-uint32_t CLowering::counted_loop(uint32_t i, cc::AstQualifiedType t,
-                                 uint32_t count, bool reverse, uint32_t body)
+uint32_t CEmitter::counted_loop(uint32_t i, cc::AstQualifiedType t,
+                                uint32_t count, bool reverse, uint32_t body)
 {
     cc::AstQualifiedType truth = cc::ast_builder_type_basic(cc::AstTypeInt);
     auto index = [&] { return c_variable(c, i, t); };
@@ -78,4 +78,4 @@ uint32_t CLowering::counted_loop(uint32_t i, cc::AstQualifiedType t,
         cc::ast_builder_list(c, step_body.data(), 2), 0, 0);
 }
 
-} // namespace cplusplus::lowering
+} // namespace cplusplus::emission

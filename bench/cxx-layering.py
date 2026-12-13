@@ -9,9 +9,7 @@ frontend/cplusplus/sema/*.h).  A parser file that needs an answer only
 analysis has asks through a VPRIV function declared in
 cplusplus-internal.h, defined in sema/.
 
-The unit layer (emit/) and the ABI's data (abi/) never include the old C-AST
-lowering (lower/, frontend/cplusplus/lower*): they are what remains when it
-is deleted (doc/PLAN-cxx-emit.md, U5).
+The old C-AST lowering (lower/) is gone: its remains are emit/ (CEmitter).
 
   bench/cxx-layering.py     exit 1 when a parser file includes sema, or an
                             emit/ or abi/ file includes lower/

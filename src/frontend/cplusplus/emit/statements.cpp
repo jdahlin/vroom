@@ -1,13 +1,13 @@
-/* statements.cpp: statements: blocks, declarations, selection, iteration, jumps (lower-internal.h) */
+/* statements.cpp: statements: blocks, declarations, selection, iteration, jumps (emit-internal.h) */
 #include <array>
-#include "lower-internal.h"
+#include "emit-internal.h"
 
-namespace cplusplus::lowering
+namespace cplusplus::emission
 {
 
 /* ---- statements ----------------------------------------------------- */
 
-uint32_t CLowering::block(const uint32_t *items, uint32_t count)
+uint32_t CEmitter::block(const uint32_t *items, uint32_t count)
 {
     return cc::ast_builder_node(c, cc::AstNodeBlock, void_type, 0,
                                 cc::ast_builder_list(c, items, count), count, 0,
@@ -17,7 +17,7 @@ uint32_t CLowering::block(const uint32_t *items, uint32_t count)
 /* [stmt.dcl]/4: control never passes through this declaration, so a
    dynamically initialized static is defined with no guard and no
    initialization ([impl.clang] as clang's -O0) */
-bool CLowering::unreached_static(const SemanticNode &n)
+bool CEmitter::unreached_static(const SemanticNode &n)
 {
     const Entity &x = analysis.entity_table[n.entity_a()];
     if (x.automatic ||
@@ -37,7 +37,7 @@ bool CLowering::unreached_static(const SemanticNode &n)
    has: a call, a constructor, an assignment, a variable's value.  An
    initializer without any that analysis could not fold (clang folds an
    out-of-range shift, say) is not lowered as dynamic initialization */
-bool CLowering::needs_run_time(SemanticIndex n) const
+bool CEmitter::needs_run_time(SemanticIndex n) const
 {
     if (!n)
         return false;
@@ -102,7 +102,7 @@ bool CLowering::needs_run_time(SemanticIndex n) const
     return false;
 }
 
-uint32_t CLowering::label(uint32_t identifier)
+uint32_t CEmitter::label(uint32_t identifier)
 {
     for (const LabelRecord &l : labels)
         if (l.identifier == identifier)
@@ -126,7 +126,7 @@ uint32_t CLowering::label(uint32_t identifier)
  * operand that is not a scalar (a class or union object, which C's code
  * generator cannot put in a register).
  */
-uint32_t CLowering::asm_statement(const SemanticNode &n)
+uint32_t CEmitter::asm_statement(const SemanticNode &n)
 {
     auto gnu_asm_statement_node = n.as<SemanticNode::Kind::GnuAsmStatement>();
     /* the labels of asm goto, which destroys nothing on its way out
@@ -221,4 +221,4 @@ uint32_t CLowering::asm_statement(const SemanticNode &n)
     return made;
 }
 
-} // namespace cplusplus::lowering
+} // namespace cplusplus::emission

@@ -1,35 +1,20 @@
 /*
- * lower-internal.h: lowering the semantic tree as C's AST (include/frontend/cplusplus/
- * lower.h; doc/PLAN-cxx-sema.md S1d), so that the code generator C uses
- * makes the translation unit's code.
- *
- * The semantic tree has every implicit step explicit, so each node maps to
- * the C node of the same operation; what C has no node for is said with
- * the ones it has:
- *
- *   - a reference is a pointer: a variable of reference type holds the
- *     address of the object it is bound to, a name of it is that address
- *     dereferenced, and binding it takes the address (a prvalue's
- *     temporary is a compound literal of the enclosing block);
- *   - a comparison, ! and the logical operators are int in C, so their
- *     value is converted to bool;
- *   - a condition that declares, and an init-statement, are blocks around
- *     the statement, as the standard's equivalences say;
- *   - a glvalue comma or conditional is the object whose address the C
- *     comma or conditional selects.
- *
- * The C AST takes the analysis's word for every rule: lowering checks
- * nothing.  A construct with no rule here fails the translation unit
- * (lowering_failure); nothing is guessed.
+ * emit-internal.h: the C emitter (CEmitter) of a translation unit: the C
+ * AST's symbols, definitions and data that the direct VIR builder and the
+ * code generator read (include/frontend/cplusplus/emit-unit.h;
+ * doc/PLAN-cxx-emit.md), on top of CSymbolTable and CTypeTable.  The
+ * function bodies are the direct builder's (vir-build/); a construct with
+ * no rule here fails the translation unit (lowering_failure), nothing is
+ * guessed.
  */
-#ifndef VCC_CPLUSPLUS_LOWER_INTERNAL_H
-#define VCC_CPLUSPLUS_LOWER_INTERNAL_H
+#ifndef VCC_CPLUSPLUS_EMIT_INTERNAL_H
+#define VCC_CPLUSPLUS_EMIT_INTERNAL_H
 
 #include "common/int128.h"
 #include "../cplusplus-internal.h"
 #include "frontend/cplusplus/constant-data.h"
 #include "frontend/cplusplus/builtin-registry.h"
-#include "frontend/cplusplus/lower.h"
+#include "frontend/cplusplus/emit-unit.h"
 #include "frontend/cplusplus/sema/enum.h"
 #include "../vir-build/codegen.h"
 #include "frontend/cplusplus/emission-worklist.h"
@@ -48,7 +33,7 @@
 #include "frontend/cplusplus/typeinfo-plan.h"
 #include "frontend/cplusplus/vtable-layout.h"
 
-namespace cplusplus::lowering
+namespace cplusplus::emission
 {
 
 /* while it lives, the nodes built are at this source location */
@@ -99,12 +84,12 @@ inline uint32_t c_local(cc::Context *c, cc::AstQualifiedType t)
                                   cc::AstStorageAuto, 0, 1);
 }
 
-class CLowering : public CSymbolTable, public codegen::UnitServices
+class CEmitter : public CSymbolTable, public codegen::UnitServices
 {
   public:
-    CLowering(SemanticAnalysis &semantics, TokenStream &token_stream,
-              cc::Context *unit, int target, const char *main_path, bool rtti,
-              bool inlines_hidden, int default_visibility)
+    CEmitter(SemanticAnalysis &semantics, TokenStream &token_stream,
+             cc::Context *unit, int target, const char *main_path, bool rtti,
+             bool inlines_hidden, int default_visibility)
         : CSymbolTable(semantics, token_stream, unit, target, inlines_hidden,
                        default_visibility),
           evaluator(semantics), main_path(main_path), rtti(rtti)
@@ -602,10 +587,10 @@ class CLowering : public CSymbolTable, public codegen::UnitServices
     /* while it lives: the pointer new or delete holds (a variable of type
        t) and the element count array_count reads */
     struct Allocation {
-        CLowering &l;
+        CEmitter &l;
         uint32_t symbol, count;
         cc::AstQualifiedType type;
-        Allocation(CLowering &l, uint32_t s, cc::AstQualifiedType t, uint32_t k)
+        Allocation(CEmitter &l, uint32_t s, cc::AstQualifiedType t, uint32_t k)
             : l(l), symbol(l.allocated_symbol), count(l.count_symbol),
               type(l.allocated_type)
         {
@@ -874,6 +859,6 @@ class CLowering : public CSymbolTable, public codegen::UnitServices
 int c_operator(PreprocessingOpOrPunc op);
 bool is_comparison(int op);
 
-} // namespace cplusplus::lowering
+} // namespace cplusplus::emission
 
 #endif

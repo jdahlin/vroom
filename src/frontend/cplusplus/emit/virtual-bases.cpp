@@ -1,14 +1,13 @@
-/* virtual-bases.cpp: virtual bases, this adjustments, thunks, deleting destructors, structor variants (lower-internal.h) */
+/* virtual-bases.cpp: virtual bases, this adjustments, thunks, deleting destructors, structor variants (emit-internal.h) */
 #include <array>
-#include "lower-internal.h"
+#include "emit-internal.h"
 
-namespace cplusplus::lowering
+namespace cplusplus::emission
 {
 
 /* [abi:vtable-ctor-vtt]: a virtual base's is one of the virtual VTTs,
    which only the complete object variants pass */
-bool CLowering::base_sub_vtt(EntityIndex k, EntityIndex b,
-                             uint32_t &index) const
+bool CEmitter::base_sub_vtt(EntityIndex k, EntityIndex b, uint32_t &index) const
 {
     const Entity &base = analysis.entity_table[b];
     EntityIndex of = record(base.type).entity;
@@ -24,7 +23,7 @@ bool CLowering::base_sub_vtt(EntityIndex k, EntityIndex b,
     return index != UINT32_MAX;
 }
 
-uint32_t CLowering::vtt_group_index(EntityIndex k, uint32_t group) const
+uint32_t CEmitter::vtt_group_index(EntityIndex k, uint32_t group) const
 {
     VttLayout layout;
     vtable_layout.vtt_of(k, layout);
@@ -34,7 +33,7 @@ uint32_t CLowering::vtt_group_index(EntityIndex k, uint32_t group) const
     return UINT32_MAX;
 }
 
-cc::AstQualifiedType CLowering::structor_type(EntityIndex e, TokenIndex at)
+cc::AstQualifiedType CEmitter::structor_type(EntityIndex e, TokenIndex at)
 {
     const Entity &x = analysis.entity_table[e];
     const struct Type &f = record(x.type);
@@ -61,8 +60,8 @@ cc::AstQualifiedType CLowering::structor_type(EntityIndex e, TokenIndex at)
  * variant.  It is defined where f is (with f's linkage), declared
  * elsewhere.
  */
-uint32_t CLowering::thunk(EntityIndex f, int64_t adjustment, TokenIndex at,
-                          int64_t vcall, int variant)
+uint32_t CEmitter::thunk(EntityIndex f, int64_t adjustment, TokenIndex at,
+                         int64_t vcall, int variant)
 {
     for (const ThunkRecord &t : thunks)
         if (t.f == f && t.adjustment == adjustment && t.vcall == vcall &&
@@ -94,7 +93,7 @@ uint32_t CLowering::thunk(EntityIndex f, int64_t adjustment, TokenIndex at,
 /* where virtual function f is defined: its thunks, one per adjustment
    its class's virtual table group has for it (a destructor's slot pair
    two, D1's and D0's) */
-bool CLowering::thunk_definitions(EntityIndex f, TokenIndex at)
+bool CEmitter::thunk_definitions(EntityIndex f, TokenIndex at)
 {
     const Entity &x = analysis.entity_table[f];
     Optional<const DynamicClass &> d = analysis.dynamic_of(x.enclosing);
@@ -139,7 +138,7 @@ bool CLowering::thunk_definitions(EntityIndex f, TokenIndex at)
 /* the thunk's definition: return f(adjusted this, arguments...), this
    adjusted by ((char *)this + adjustment) and then by the vcall offset
    *(ptrdiff_t *)(*(char **)this + vcall) */
-bool CLowering::thunk_body(const ThunkRecord &r, TokenIndex at)
+bool CEmitter::thunk_body(const ThunkRecord &r, TokenIndex at)
 {
     EntityIndex f = r.f;
     const Entity &x = analysis.entity_table[f];
@@ -175,7 +174,7 @@ bool CLowering::thunk_body(const ThunkRecord &r, TokenIndex at)
  * deallocation function of [class.dtor]/12 given this
  * (and the class's size when it takes one, [expr.delete]/11).
  */
-bool CLowering::deleting_destructor(EntityIndex e, TokenIndex at, bool define)
+bool CEmitter::deleting_destructor(EntityIndex e, TokenIndex at, bool define)
 {
     const Entity &x = analysis.entity_table[e];
     uint32_t s = symbol(e, at, 0);
@@ -213,7 +212,7 @@ bool CLowering::deleting_destructor(EntityIndex e, TokenIndex at, bool define)
  * initialization; [impl.clang] a destructor's calls the base object
  * destructor with the class's own VTT, then destroys the virtual bases.
  */
-bool CLowering::complete_variant(EntityIndex e)
+bool CEmitter::complete_variant(EntityIndex e)
 {
     const Entity &x = analysis.entity_table[e];
     const SemanticNode &body = node(x.definition);
@@ -234,15 +233,15 @@ bool CLowering::complete_variant(EntityIndex e)
     return direct_function(e, complete, body.at, 3);
 }
 
-bool CLowering::complete_variants()
+bool CEmitter::complete_variants()
 {
     return worklist.drain_variants(
         [&](EntityIndex e) { return complete_variant(e); });
 }
 
-bool CLowering::with_virtual_bases(EntityIndex e) const
+bool CEmitter::with_virtual_bases(EntityIndex e) const
 {
     return structor_with_virtual_bases(analysis, e);
 }
 
-} // namespace cplusplus::lowering
+} // namespace cplusplus::emission

@@ -1,16 +1,16 @@
-/* values.cpp: values: reads, constants, string literals, conversions (lower-internal.h) */
+/* values.cpp: values: reads, constants, string literals, conversions (emit-internal.h) */
 
 #include <array>
-#include "lower-internal.h"
+#include "emit-internal.h"
 #include "frontend/cplusplus/sema/enum.h"
 #include "frontend/cplusplus/print.h"
 
-namespace cplusplus::lowering
+namespace cplusplus::emission
 {
 
 /* ---- expressions ---------------------------------------------------- */
 
-cc::AstQualifiedType CLowering::type_of(uint32_t n)
+cc::AstQualifiedType CEmitter::type_of(uint32_t n)
 {
     return cc::ast_builder_ast(c)->nodes[n].ty;
 }
@@ -21,7 +21,7 @@ cc::AstQualifiedType CLowering::type_of(uint32_t n)
    pointer value is converted to false; any other value is converted to
    true", as C's test against 0), so the int C's comparisons and logical
    operators give is tested without being made a bool first */
-uint32_t CLowering::truth(uint32_t value)
+uint32_t CEmitter::truth(uint32_t value)
 {
     if (!value)
         return 0;
@@ -31,14 +31,14 @@ uint32_t CLowering::truth(uint32_t value)
     return value;
 }
 
-void CLowering::address_taken(uint32_t lvalue)
+void CEmitter::address_taken(uint32_t lvalue)
 {
     const struct cc::Node &n = cc::ast_builder_ast(c)->nodes[lvalue];
     if (n.op == cc::AstNodeVariable)
         cc::ast_builder_symbol_flags_add(c, n.a, cc::AstSymbolFlagAddressTaken);
 }
 
-uint32_t CLowering::address_of(uint32_t lvalue, cc::AstQualifiedType pointer)
+uint32_t CEmitter::address_of(uint32_t lvalue, cc::AstQualifiedType pointer)
 {
     address_taken(lvalue);
     return make(cc::AstNodeAddress, pointer, lvalue, 0, 0, 0, 0);
@@ -48,7 +48,7 @@ uint32_t CLowering::address_of(uint32_t lvalue, cc::AstQualifiedType pointer)
    assignment's or prefix increment's result is its left operand, an
    lvalue, which C's is not: *({ T *p; p = &lhs; *p op= rhs; p; }), the
    left operand evaluated once */
-uint32_t CLowering::member_access(const SemanticNode &n, uint32_t object)
+uint32_t CEmitter::member_access(const SemanticNode &n, uint32_t object)
 {
     const Entity &x = analysis.entity_table[n.entity_b()];
     if (!is_reference(x.type) || is_reference(n.type))
@@ -74,7 +74,7 @@ static bool same_file(const char *a, const char *b)
     return !strcmp(a, b);
 }
 
-uint32_t CLowering::SourceLocation(const SemanticNode &n)
+uint32_t CEmitter::SourceLocation(const SemanticNode &n)
 {
     TokenIndex at = n.at;
     EntityIndex function = n.entity_b();
@@ -193,7 +193,7 @@ uint32_t CLowering::SourceLocation(const SemanticNode &n)
 }
 
 /* C adds a pointer and an integer of ptrdiff_t's type */
-uint32_t CLowering::to_ptrdiff(uint32_t integer)
+uint32_t CEmitter::to_ptrdiff(uint32_t integer)
 {
     cc::AstQualifiedType d = cc::ast_builder_type_ptrdiff(c);
     if (ast_unqualified_type(type_of(integer)) == d)
@@ -201,4 +201,4 @@ uint32_t CLowering::to_ptrdiff(uint32_t integer)
     return cast(integer, d, cc::AstCastInteger);
 }
 
-} // namespace cplusplus::lowering
+} // namespace cplusplus::emission

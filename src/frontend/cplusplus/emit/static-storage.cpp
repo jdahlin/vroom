@@ -1,9 +1,9 @@
-/* static-storage.cpp: static storage: zero, dynamic and guarded initialization, destruction at exit (lower-internal.h) */
+/* static-storage.cpp: static storage: zero, dynamic and guarded initialization, destruction at exit (emit-internal.h) */
 #include <array>
-#include "lower-internal.h"
+#include "emit-internal.h"
 #include "frontend/cplusplus/print.h"
 
-namespace cplusplus::lowering
+namespace cplusplus::emission
 {
 
 /*
@@ -15,8 +15,8 @@ namespace cplusplus::lowering
  * pointer to data member without an initializer gets it; one inside a
  * class or array that is not constant-initialized is not lowered.
  */
-bool CLowering::static_zero_initialization(const Entity &x, uint32_t s,
-                                           TokenIndex at)
+bool CEmitter::static_zero_initialization(const Entity &x, uint32_t s,
+                                          TokenIndex at)
 {
     if (!analysis.holds_data_member_pointer(x.type))
         return true;
@@ -36,7 +36,7 @@ bool CLowering::static_zero_initialization(const Entity &x, uint32_t s,
  * members that hold one (the rest zero bits).  A union, a class with
  * virtual bases or a base holding one is not lowered.
  */
-uint32_t CLowering::zero_with_null_members(QualifiedType t, TokenIndex at)
+uint32_t CEmitter::zero_with_null_members(QualifiedType t, TokenIndex at)
 {
     const struct Type &r = record(t);
     if (r.kind == Type::Kind::PointerToMember)
@@ -87,7 +87,7 @@ uint32_t CLowering::zero_with_null_members(QualifiedType t, TokenIndex at)
 
 /* a function void name(void) of internal linkage, named as written (its
    body to come) */
-uint32_t CLowering::generated_function(const char *base)
+uint32_t CEmitter::generated_function(const char *base)
 {
     bool used = false;
     for (const char *n : generated_names)
@@ -101,7 +101,7 @@ uint32_t CLowering::generated_function(const char *base)
     return local_function(name.data(), name.size());
 }
 
-uint32_t CLowering::local_function(const char *name, size_t length)
+uint32_t CEmitter::local_function(const char *name, size_t length)
 {
     cc::AstQualifiedType f = cc::ast_builder_type_function(c, void_type);
     uint32_t s = cc::ast_builder_symbol(c, cc::AstSymbolFunction, name, length,
@@ -118,10 +118,10 @@ uint32_t CLowering::local_function(const char *name, size_t length)
 /* a call of the run time's function name (declared on first use, in
    slot) */
 uint32_t
-CLowering::runtime_call(uint32_t &slot, const char *name,
-                        cc::AstQualifiedType result,
-                        CheckedSpan<const cc::AstQualifiedType> parameters,
-                        CheckedSpan<const uint32_t> arguments)
+CEmitter::runtime_call(uint32_t &slot, const char *name,
+                       cc::AstQualifiedType result,
+                       CheckedSpan<const cc::AstQualifiedType> parameters,
+                       CheckedSpan<const uint32_t> arguments)
 {
     uint32_t count = arguments.size();
     check_element(parameters.size() == count);
@@ -156,7 +156,7 @@ CLowering::runtime_call(uint32_t &slot, const char *name,
 
 /* the registration function and __dso_handle, declared before a call of
    them is built (the direct builder makes the call) */
-void CLowering::declare_atexit(bool thread_local_var)
+void CEmitter::declare_atexit(bool thread_local_var)
 {
     cc::AstQualifiedType pointer = pointer_to(void_type);
     cc::AstQualifiedType dt =
@@ -194,8 +194,8 @@ void CLowering::declare_atexit(bool thread_local_var)
    is called when the shared object d is unloaded": the complete object
    destructor of the object at address object, registered for
    __dso_handle's module, as clang does */
-void CLowering::static_destruction(EntityIndex e, OwnedArray<uint32_t> &out,
-                                   TokenIndex at)
+void CEmitter::static_destruction(EntityIndex e, OwnedArray<uint32_t> &out,
+                                  TokenIndex at)
 {
     const Entity &x = analysis.entity_table[e];
     QualifiedType object;
@@ -236,9 +236,9 @@ void CLowering::static_destruction(EntityIndex e, OwnedArray<uint32_t> &out,
         out.append(c_statement(c, registered));
 }
 
-uint32_t CLowering::destructor_registration(uint32_t d, cc::AstQualifiedType f,
-                                            uint32_t object,
-                                            bool thread_local_var)
+uint32_t CEmitter::destructor_registration(uint32_t d, cc::AstQualifiedType f,
+                                           uint32_t object,
+                                           bool thread_local_var)
 {
     if (!d || !object)
         return 0;
@@ -272,8 +272,8 @@ uint32_t CLowering::destructor_registration(uint32_t d, cc::AstQualifiedType f,
 
 /* [abi:guards]: the guard variable of local static e (in function), made
    once; 0 after a failure */
-uint32_t CLowering::guard_symbol(EntityIndex e, EntityIndex function,
-                                 TokenIndex at)
+uint32_t CEmitter::guard_symbol(EntityIndex e, EntityIndex function,
+                                TokenIndex at)
 {
     bool weak_guard = analysis.entity_table[function].inline_ &&
                       analysis.entity_table[function].linkage_of_name !=
@@ -330,7 +330,7 @@ uint32_t CLowering::guard_symbol(EntityIndex e, EntityIndex function,
    the lowering did not reach the declaration (it stopped at a construct of
    its own it does not handle): what guarded_initialization declares as it
    goes */
-bool CLowering::guarded_static_symbols(EntityIndex e)
+bool CEmitter::guarded_static_symbols(EntityIndex e)
 {
     EntityIndex function = enclosing_function(e);
     if (!function)
@@ -395,7 +395,7 @@ bool CLowering::guarded_static_symbols(EntityIndex e)
  */
 /* the function initializing the static variable e (or, only_destroy,
    registering its destruction), its call appended to initializers */
-bool CLowering::global_initializer(EntityIndex e, bool only_destroy)
+bool CEmitter::global_initializer(EntityIndex e, bool only_destroy)
 {
     const Entity &x = analysis.entity_table[e];
     const SemanticNode &init = node(x.definition);
@@ -487,7 +487,7 @@ bool CLowering::global_initializer(EntityIndex e, bool only_destroy)
                             .constant = only_destroy});
 }
 
-bool CLowering::needs_thread_wrapper(EntityIndex e) const
+bool CEmitter::needs_thread_wrapper(EntityIndex e) const
 {
     /* (Microsoft ABI) no _ZTH/_ZTW: a thread-local another translation unit
        defines is reached directly, through the TLS directory */
@@ -499,8 +499,8 @@ bool CLowering::needs_thread_wrapper(EntityIndex e) const
 
 /* the symbol prefix + the encoding of variable e's name ([abi:mangling]
    special names: TH, TW), of type f, with the variable's linkage */
-uint32_t CLowering::thread_symbol(EntityIndex e, const char *prefix,
-                                  cc::AstQualifiedType f, TokenIndex at)
+uint32_t CEmitter::thread_symbol(EntityIndex e, const char *prefix,
+                                 cc::AstQualifiedType f, TokenIndex at)
 {
     OwnedBuffer symbol_name;
     if (!itanium_symbol_name(analysis, tokens.pp, e, symbol_name.get(), 0)) {
@@ -547,7 +547,7 @@ uint32_t CLowering::thread_symbol(EntityIndex e, const char *prefix,
     return s;
 }
 
-uint32_t CLowering::call_void(uint32_t f)
+uint32_t CEmitter::call_void(uint32_t f)
 {
     cc::AstQualifiedType ft = cc::ast_builder_type_function(c, void_type);
     cc::ast_builder_symbol_flags_add(c, f, cc::AstSymbolFlagUsed);
@@ -560,7 +560,7 @@ uint32_t CLowering::call_void(uint32_t f)
     return statement;
 }
 
-uint32_t CLowering::called_by(uint32_t statement) const
+uint32_t CEmitter::called_by(uint32_t statement) const
 {
     size_t low = 0, high = called_statements.size();
     while (low < high) {
@@ -577,7 +577,7 @@ uint32_t CLowering::called_by(uint32_t statement) const
    units may name through _ZTW: its wrapper only returns the object.  Not an
    inline variable's (clang emits none; an implicit instantiation's it
    does), nor on Darwin */
-bool CLowering::exports_thread_wrapper(EntityIndex e) const
+bool CEmitter::exports_thread_wrapper(EntityIndex e) const
 {
     return constants.exports_thread_wrapper(e, target_id == pp::PpDarwin);
 }
@@ -586,7 +586,7 @@ bool CLowering::exports_thread_wrapper(EntityIndex e) const
    wrapper defined: run the initialization (an _ZTH another translation
    unit may not define; none where there is nothing to run), return the
    thread's object, or what a reference refers to */
-size_t CLowering::thread_entry(EntityIndex e, TokenIndex at)
+size_t CEmitter::thread_entry(EntityIndex e, TokenIndex at)
 {
     for (size_t i = 0; i < thread_variables.size(); i++)
         if (thread_variables[i].variable == e)
@@ -653,8 +653,8 @@ size_t CLowering::thread_entry(EntityIndex e, TokenIndex at)
 
 /* what _ZTW of variable e, lowered to type t, returns: a reference is
    already the pointer to what it refers to */
-cc::AstQualifiedType CLowering::thread_result(EntityIndex e,
-                                              cc::AstQualifiedType t)
+cc::AstQualifiedType CEmitter::thread_result(EntityIndex e,
+                                             cc::AstQualifiedType t)
 {
     if (is_reference(analysis.entity_table[e].type))
         return t;
@@ -662,8 +662,8 @@ cc::AstQualifiedType CLowering::thread_result(EntityIndex e,
 }
 
 /* if (!guard) { guard = 1; calls } of a thread-local guard byte */
-uint32_t CLowering::guarded_by_thread(uint32_t guard,
-                                      const OwnedArray<uint32_t> &calls)
+uint32_t CEmitter::guarded_by_thread(uint32_t guard,
+                                     const OwnedArray<uint32_t> &calls)
 {
     cc::AstQualifiedType byte = cc::ast_builder_type_basic(cc::AstTypeChar);
     cc::AstQualifiedType int_type = cc::ast_builder_type_basic(cc::AstTypeInt);
@@ -681,7 +681,7 @@ uint32_t CLowering::guarded_by_thread(uint32_t guard,
 
 /* the definition of thread_local variable e that code initializes or
    destroys: its function, and what _ZTH does */
-bool CLowering::thread_initializer(EntityIndex e)
+bool CEmitter::thread_initializer(EntityIndex e)
 {
     const Entity &x = analysis.entity_table[e];
     TokenIndex at = {};
@@ -752,7 +752,7 @@ bool CLowering::thread_initializer(EntityIndex e)
     return direct_thread_calls(init, guarded_by, inner);
 }
 
-bool CLowering::thread_initialization()
+bool CEmitter::thread_initialization()
 {
     if (!tls_init)
         return true;
@@ -767,7 +767,7 @@ bool CLowering::thread_initialization()
     return direct_thread_calls(tls_init, guard, tls_calls);
 }
 
-bool CLowering::dynamic_initialization()
+bool CEmitter::dynamic_initialization()
 {
     /* [ext:gnu_attributes] init_priority: [impl.clang] one function per
        priority, _GLOBAL__I_ and the priority in six digits, an entry of
@@ -847,4 +847,4 @@ bool CLowering::dynamic_initialization()
     return direct_calls(start, ordered);
 }
 
-} // namespace cplusplus::lowering
+} // namespace cplusplus::emission
