@@ -1,0 +1,7 @@
+_ZL4takeRK6Holder local
+_ZN3MapIl5Owner4PairIlS0_EE6insertEOSt4pairIlS0_E weak comdat
+_ZN5OwnerC2EOS_ weak comdat
+_ZN5OwnerC2EPi weak comdat
+_ZN6HolderC2ERKiS1_ weak comdat
+_ZNSt4pairIl5OwnerEC2IRlS0_EEOT_OT0_ weak comdat
+main global

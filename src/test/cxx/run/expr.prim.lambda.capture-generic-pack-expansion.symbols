@@ -1,0 +1,5 @@
+_Z4callIZNK4ImplIJ1MS1_EEclIJRiiEEEiDpOT_EUlDpS5_E_JS1_S1_EEiT_DpT0_ weak comdat
+_ZNK1MclEii weak comdat
+_ZNK4ImplIJ1MS0_EEclIJRiiEEEiDpOT_ weak comdat
+_ZZNK4ImplIJ1MS0_EEclIJRiiEEEiDpOT_ENKUlDpS4_E_clIJS0_S0_EEEDaS7_ weak comdat
+main global

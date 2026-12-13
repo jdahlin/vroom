@@ -1,0 +1,8 @@
+_Z3use5Flags global
+_Z4use2RK5Plain global
+_Z8getFlagsv global
+_Z8getHeavyv global
+_Z8getPlainv global
+_ZN5FlagsC2ENS_4KindE weak comdat
+_ZN5HeavyC2Ei weak comdat
+main global

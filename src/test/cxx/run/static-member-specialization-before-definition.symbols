@@ -1,0 +1,6 @@
+_ZN6LookupI4WideE5tableE global
+_ZN6LookupIiE13mutable_tableE global
+_ZN6LookupIiE5tableE global
+_ZN6LookupIlE13mutable_tableE weak comdat
+_ZN6LookupIlE5tableE weak comdat
+main global

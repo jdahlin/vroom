@@ -1,0 +1,12 @@
+_Z1fi2fnIiE global
+_ZN2bj5parseIRA4_KcEES_OT_2fnIlEb weak comdat
+_ZN2bjC2Ev weak comdat
+_ZN2fnIcEC2Ei weak comdat
+_ZN2fnIcED2Ev weak comdat
+_ZN2fnIiEC2EDn weak comdat
+_ZN2fnIiED2Ev weak comdat
+_ZN2fnIlEC2EDn weak comdat
+_ZN2fnIlED2Ev weak comdat
+_ZN6holderC2E2fnIcE weak comdat
+_ZN6holderD2Ev weak comdat
+main global

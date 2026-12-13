@@ -1,0 +1,5 @@
+_Z13make_implicitPi global
+_ZN8SpanLikeIcLb0EEC2EPciQltstT_Li4E weak comdat
+_ZN8SpanLikeIiLb0EEC2EPiQgestT_Li4E weak comdat
+_ZN8SpanLikeIiLb1EEC2EPiQgestT_Li4E weak comdat
+main global

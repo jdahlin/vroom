@@ -1,0 +1,8 @@
+_Z4make8IteratorIiE global
+_Z5plain4View global
+_Z8declaredv global
+_Z9dependentIiEi4View weak comdat
+_ZN7AdapterIi8IteratorIiEEC2ES1_ weak comdat
+_ZN7StorageIiE6insertE4View weak comdat
+_ZN8IteratorIiEC2EPi weak comdat
+main global

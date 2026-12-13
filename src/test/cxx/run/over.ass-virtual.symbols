@@ -1,0 +1,12 @@
+_ZN1BC2Ev weak comdat
+_ZN1BaSERKS_ weak comdat
+_ZN1BaSEi weak comdat
+_ZN1DaSERK1B weak comdat
+_ZN1DaSERKS_ weak comdat
+_ZN1DaSEi weak comdat
+_ZTV1B weak comdat
+_ZTV1D weak comdat
+bptr global
+dobj1 global
+dobj2 global
+main global

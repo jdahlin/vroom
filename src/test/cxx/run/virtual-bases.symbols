@@ -1,0 +1,24 @@
+_Z3useP1D global
+_Z4viaAP1A global
+_Z4viaCP1C global
+_Z7countedP1D global
+_ZN1A2faEv weak comdat
+_ZN1AC2Ev weak comdat
+_ZN1B2fbEv weak comdat
+_ZN1BC1Ev weak comdat
+_ZN1BC2Ev weak comdat
+_ZN1C2fcEv weak comdat
+_ZN1CC1Ev weak comdat
+_ZN1CC2Ev weak comdat
+_ZN1DC1Ev weak comdat
+_ZTC1D0_1B weak comdat
+_ZTC1D16_1C weak comdat
+_ZTT1B weak comdat
+_ZTT1C weak comdat
+_ZTT1D weak comdat
+_ZTV1A weak comdat
+_ZTV1B weak comdat
+_ZTV1C weak comdat
+_ZTV1D weak comdat
+calls global
+main global

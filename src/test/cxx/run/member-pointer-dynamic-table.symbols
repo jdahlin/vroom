@@ -1,0 +1,9 @@
+_GLOBAL__sub_I_member_pointer_dynamic_table.cpp local
+_Z4seenv global
+_ZN6PackedC2Ev weak comdat
+__cxx_global_var_init local
+__cxx_global_var_init.1 local
+before global
+five global
+main global
+table global

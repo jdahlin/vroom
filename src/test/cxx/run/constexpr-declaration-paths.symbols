@@ -1,0 +1,15 @@
+_Z12forward_calli global
+_Z16local_and_branchi weak comdat
+_Z5lateri weak comdat
+_ZL7consumePKii local
+_ZL9destroyed local
+_ZN13InlineCounterC2Ei weak comdat
+_ZN19OutOfLineDestructorD2Ev weak comdat
+_ZN7Counter5twiceEi weak comdat
+_ZN7CounterC2Ei weak comdat
+_ZN7CounterD2Ev weak comdat
+_ZN7numbers3addEii weak comdat
+_ZNK7Counter4plusEi weak comdat
+_ZNK7Counter7currentEv weak comdat
+increment weak comdat
+main global

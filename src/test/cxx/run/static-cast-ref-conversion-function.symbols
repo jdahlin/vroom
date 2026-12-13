@@ -1,0 +1,11 @@
+_ZL7throughI1MEiRK5SpaceIT_E local
+_ZN6HoldercvR1MEv weak comdat
+_ZN6NumberC2Ev weak comdat
+_ZNK1M3sumEv weak comdat
+_ZNK5OnlyMcv1MEv weak comdat
+_ZNK5SpaceI1MEcvRKS0_Ev weak comdat
+_ZNK5SpaceIiEcvRKiEv weak comdat
+_ZNK6NumbercvRKiEv weak comdat
+_ZNK7ByValuecv1MEv weak comdat
+_ZNK7ByValuecviEv weak comdat
+main global

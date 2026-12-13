@@ -1,0 +1,3 @@
+_ZN3set6insertEO5event weak comdat
+_ZN3set6insertESt16initializer_listI5eventE weak comdat
+main global

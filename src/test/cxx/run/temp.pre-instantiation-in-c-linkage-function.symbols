@@ -1,0 +1,6 @@
+_ZNK4SpanIiE3endEv weak comdat
+_ZNK4SpanIiE5beginEv weak comdat
+_ZeqIPiEbRK8IteratorIS0_ERKS1_IT_E weak comdat
+_ZltRK8IteratorIPiES3_ weak comdat
+c_entry global
+main global

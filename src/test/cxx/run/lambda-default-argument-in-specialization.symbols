@@ -1,0 +1,11 @@
+_Z4callIZ8functionIiEiiEUliiE_EiT_ weak comdat
+_Z4callIZN6holderIiE6memberEiEUliiE_EiT_ weak comdat
+_Z4callIZN6holderIiE9dependentEvEUliiE_EiT_ weak comdat
+_Z8functionIiEii weak comdat
+_ZN6holderIiE6memberEi weak comdat
+_ZN6holderIiE9dependentEv weak comdat
+_ZN6holderIiEC2Ev weak comdat
+_ZZ8functionIiEiiENKUliiE_clEii weak comdat
+_ZZN6holderIiE6memberEiENKUliiE_clEii weak comdat
+_ZZN6holderIiE9dependentEvENKUliiE_clEii weak comdat
+main global

@@ -1,0 +1,8 @@
+_ZGVZL3getvE1o local
+_ZL3getv local
+_ZN3SetI5AllocEC2ESt16initializer_listI3StrE weak comdat
+_ZN3StrC2EPKc weak comdat
+_ZN4BaseI5AllocEC2Ev weak comdat
+_ZNKSt16initializer_listI3StrE4sizeEv weak comdat
+_ZZL3getvE1o local
+main global

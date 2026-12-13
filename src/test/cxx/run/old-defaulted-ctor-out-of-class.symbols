@@ -1,0 +1,18 @@
+_ZL4live local
+_ZN2CIC1EOS_ global
+_ZN2CIC1EPii global
+_ZN2CIC1ERKS_ global
+_ZN2CIC1Ev global
+_ZN2CIC2EOS_ global
+_ZN2CIC2EPii global
+_ZN2CIC2ERKS_ global
+_ZN2CIC2Ev global
+_ZN2CID1Ev global
+_ZN2CID2Ev global
+_ZN2spC2EOS_ weak comdat
+_ZN2spC2EPi weak comdat
+_ZN2spC2ERKS_ weak comdat
+_ZN2spC2Ev weak comdat
+_ZN2spD2Ev weak comdat
+_ZN4BaseC2Ev weak comdat
+main global

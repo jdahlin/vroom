@@ -1,0 +1,7 @@
+_ZN6NonPodC1Ev global
+_ZN6NonPodC2Ev global
+doubles global
+main global
+object global
+pod global
+reference global

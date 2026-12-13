@@ -1,0 +1,4 @@
+_Z3getI3StrEiR1HIT_EPF6MaybeHIS2_EiS1_I3ObjEE weak comdat
+_ZL4text local
+_ZN1S8ToStringI3Obj1HEENT0_I3StrE9MaybeTypeEiS3_IT_E weak comdat
+main global

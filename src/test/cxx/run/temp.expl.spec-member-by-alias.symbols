@@ -1,0 +1,5 @@
+_ZN4PassILb0EE2IDE global
+_ZN4PassILb0EE5countE weak comdat
+_ZN4PassILb1EE2IDE weak comdat
+_ZN4PassILb1EE5countE global
+main global

@@ -1,0 +1,36 @@
+_Z10init_minusIJEEiDpT_ weak comdat
+_Z10init_minusIJiiEEiDpT_ weak comdat
+_Z10left_minusIJiiiEEiDpT_ weak comdat
+_Z11forward_allIJiiiEEiDpT_ weak comdat
+_Z11right_minusIJiiiEEiDpT_ weak comdat
+_Z12by_referenceIJiiEEiDpRT_ weak comdat
+_Z12forward_eachIJiiiEEiDpT_ weak comdat
+_Z12forward_someIJiiEEiDpT_ weak comdat
+_Z1giii global
+_Z1hi global
+_Z3allIJEEbDpT_ weak comdat
+_Z3allIJiiEEbDpT_ weak comdat
+_Z3anyIJEEbDpT_ weak comdat
+_Z3anyIJiiEEbDpT_ weak comdat
+_Z3sumIJEEiDpT_ weak comdat
+_Z3sumIJiiiEEiDpT_ weak comdat
+_Z4lastIJiiiEEiDpT_ weak comdat
+_Z5boxedIJEEiDpT_ weak comdat
+_Z5boxedIJiiEEiDpT_ weak comdat
+_Z5countIJEEiDpT_ weak comdat
+_Z5countIJidcEEiDpT_ weak comdat
+_Z5firstIiJEET_S0_DpRKT0_ weak comdat
+_Z5firstIiJdcEET_S0_DpRKT0_ weak comdat
+_Z7countedi global
+_Z8in_orderIJiiiEEiDpT_ weak comdat
+_Z8left_sumIJiliEElDpT_ weak comdat
+_ZN3boxIiJEE3sumEi weak comdat
+_ZN3boxIiJEE4sizeEv weak comdat
+_ZN3boxIiJiiEE3sumEiii weak comdat
+_ZN3boxIiJiiEE4sizeEv weak comdat
+_ZN3boxIlJcsEE3sumElcs weak comdat
+_ZN3boxIlJcsEE4sizeEv weak comdat
+_ZN7counterIJEE1nEv weak comdat
+_ZN7counterIJiicEE1nEv weak comdat
+calls global
+main global

@@ -1,0 +1,12 @@
+_ZL13member_copies local
+_ZL5moves local
+_ZN1KC2ERKS_ weak comdat
+_ZN1KC2Ei weak comdat
+_ZN1MC2ERKS_ weak comdat
+_ZN1MC2Ei weak comdat
+_ZN1PC2EOS_ weak comdat
+_ZN1PC2Ei weak comdat
+_ZN1WC2EOS_ weak comdat
+_ZN1WC2Ev weak comdat
+_ZNK1K5CloneEv weak comdat
+main global

@@ -1,0 +1,22 @@
+_GLOBAL__sub_I_initializer_list_static_backing.cpp local
+_Z5otherv global
+_ZGR1g_ local
+_ZGRZL2sriE1r_ local
+_ZGRZL2stiE1s_ local
+_ZGVZL2sriE1r local
+_ZGVZL2stiE1s local
+_ZL2sri local
+_ZL2sti local
+_ZL4showSt16initializer_listIiE local
+_ZL5twicei local
+_ZL7clobberv local
+_ZN3runC2Ev weak comdat
+_ZNKSt16initializer_listIiE3endEv weak comdat
+_ZNKSt16initializer_listIiE5beginEv weak comdat
+_ZZL2sriE1r local
+_ZZL2stiE1s local
+__cxx_global_var_init local
+__cxx_global_var_init.1 local
+g global
+main global
+r global

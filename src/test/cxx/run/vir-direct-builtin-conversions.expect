@@ -1,0 +1,7 @@
+vtest-expect exit=0
+0 0 63
+fdffffffffffffff feffffff
+7fffffffffffffff bf 8967
+ef fffffffffffffff7
+61 2 1
+4294967291 1

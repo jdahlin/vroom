@@ -1,0 +1,4 @@
+_Z4makeI1SEiMT_FvvE weak comdat
+_Z4makePFvvE global
+_ZN1S1tEv weak comdat
+main global

@@ -1,0 +1,11 @@
+_ZN1BC2Ev weak comdat
+_ZN1BD0Ev weak comdat
+_ZN1BD2Ev weak comdat
+_ZN1DC2Ev weak comdat
+_ZN1DD0Ev weak comdat
+_ZN1DD2Ev weak comdat
+_ZTV1B weak comdat
+_ZTV1D weak comdat
+count_b global
+count_d global
+main global

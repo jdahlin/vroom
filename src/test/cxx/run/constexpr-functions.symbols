@@ -1,0 +1,10 @@
+_Z6squarei weak comdat
+_Z6sum_toi weak comdat
+_Z7collatzj weak comdat
+_ZL1t local
+_ZL5twicel local
+_ZN1n4cubeEi weak comdat
+bound global
+g global
+h global
+main global

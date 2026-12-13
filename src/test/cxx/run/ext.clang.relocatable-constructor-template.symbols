@@ -1,0 +1,11 @@
+_Z11relocatableI10forwardingEiv weak comdat
+_Z11relocatableI11holds_constEiv weak comdat
+_Z11relocatableI15with_destructorEiv weak comdat
+_Z11relocatableI16holds_destructorEiv weak comdat
+_Z11relocatableI5plainEiv weak comdat
+_Z11relocatableI7derivedEiv weak comdat
+_Z11relocatableI7wrapperI15with_destructorEEiv weak comdat
+_Z11relocatableI7wrapperI5plainEEiv weak comdat
+_Z11relocatableI7wrapperIiEEiv weak comdat
+_Z11relocatableI9with_moveEiv weak comdat
+main global

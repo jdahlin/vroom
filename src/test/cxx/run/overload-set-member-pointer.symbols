@@ -1,0 +1,15 @@
+_Z4callRKN5outer1ZEMS0_KFiiE global
+_Z7call_ncRN5outer1ZEMS0_FiiE global
+_Z9call_longRKN5outer1ZEMS0_KFilE global
+_ZN3Asm1pE1O weak comdat
+_ZN3Asm1pE1R weak comdat
+_ZN3Asm2vpEi1O weak comdat
+_ZN3Asm2vpEi1R weak comdat
+_ZN4Base6helperI1OEEiR3AsmMS2_FiiT_EMS2_FiS4_ES4_ weak comdat
+_ZN4Base6helperI1REEiR3AsmMS2_FiiT_EMS2_FiS4_ES4_ weak comdat
+_ZN5outer1Z4nextEi weak comdat
+_ZN7Derived1qER3Asm1O weak comdat
+_ZN7Derived1qER3Asm1R weak comdat
+_ZNK5outer1Z4nextEi weak comdat
+_ZNK5outer1Z4nextEl weak comdat
+main global

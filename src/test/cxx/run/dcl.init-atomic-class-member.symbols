@@ -1,0 +1,5 @@
+_ZN4BaseI1PE4loadEv weak comdat
+_ZN4BaseI1PEC2ES0_ weak comdat
+_ZN4BaseIiE4loadEv weak comdat
+_ZN4BaseIiEC2Ei weak comdat
+main global

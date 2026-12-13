@@ -1,0 +1,11 @@
+_Z11free_inlinei weak comdat
+_ZN1S1gEi weak comdat
+_ZN1S1hEii weak comdat
+_ZN1S3twoEii weak comdat
+_ZNK3$_0clEv local
+_ZZN1S1gEiEd_NKUlvE_clEv weak comdat
+_ZZN1S1hEiiEd_NKUlvE_clEv weak comdat
+_ZZN1S3twoEiiEd0_NKUlvE_clEv weak comdat
+_ZZN1S3twoEiiEd_NKUlvE_clEv weak comdat
+main global
+zero global

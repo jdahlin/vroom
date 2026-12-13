@@ -1,0 +1,4 @@
+_ZN4BaseC2El weak comdat
+_ZN6BracedC2El weak comdat
+_ZN6MemberC2El weak comdat
+main global

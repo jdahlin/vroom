@@ -1,0 +1,15 @@
+_ZN4BaseC2Ev weak comdat
+_ZN4BaseD0Ev weak comdat
+_ZN4BaseD2Ev weak comdat
+_ZN4ImplC2Ev weak comdat
+_ZN4ImplD0Ev weak comdat
+_ZN4ImplD2Ev weak comdat
+_ZN7WrapperIN2AA2PI5StateE4BaseJEEC2Ev weak comdat
+_ZN7WrapperIN2AA2PI5StateE4BaseJEED0Ev weak comdat
+_ZN7WrapperIN2AA2PI5StateE4BaseJEED2Ev weak comdat
+_ZNK2AA2PI5State5beginEv weak comdat
+_ZNK4Impl1fEv weak comdat
+_ZTV4Base weak comdat
+_ZTV4Impl weak comdat
+_ZTV7WrapperIN2AA2PI5StateE4BaseJEE weak comdat
+main global

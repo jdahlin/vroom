@@ -1,0 +1,31 @@
+_Z10make_valuei global
+_Z4nextv global
+_Z6scalarv global
+_Z6secondv global
+_Z6sharedv weak comdat
+_Z7classesi global
+_Z7retriedb global
+_Z9may_throwb global
+_ZGVZ6scalarvE4once local
+_ZGVZ6secondvE5later local
+_ZGVZ6sharedvE4once weak comdat
+_ZGVZ7classesiE5built local
+_ZGVZ7classesiE5first local
+_ZGVZ7classesiE5plain local
+_ZGVZ7classesiE8returned local
+_ZGVZ7retriedbE4once local
+_ZL4made local
+_ZN5NoisyC2Ei weak comdat
+_ZN5NoisyD2Ev weak comdat
+_ZN5PlainD2Ev weak comdat
+_ZN5ValueC2Ei weak comdat
+_ZN7GuardedD2Ev weak comdat
+_ZZ6scalarvE4once local
+_ZZ6secondvE5later local
+_ZZ6sharedvE4once weak comdat
+_ZZ7classesiE5built local
+_ZZ7classesiE5first local
+_ZZ7classesiE5plain local
+_ZZ7classesiE8returned local
+_ZZ7retriedbE4once local
+main global

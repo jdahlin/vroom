@@ -1,0 +1,5 @@
+_ZN4Base2f2Eii weak comdat
+_ZN4Base2f3Eiii weak comdat
+_ZN6Helper4callIXadL_ZN4Base2f2EiiEEEEiii weak comdat
+_ZN6Helper4callIXadL_ZN4Base2f3EiiiEEEEiii weak comdat
+main global

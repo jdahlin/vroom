@@ -1,0 +1,7 @@
+_ZN9Worklists3runEv weak comdat
+_ZN9Worklists5Inner4PushILi2EEEiv weak comdat
+_ZN9Worklists5Inner4PushILi5EEEiv weak comdat
+_ZN9Worklists5Inner5GuardILi2EEC2Ev weak comdat
+_ZN9Worklists5Inner5GuardILi5EEC2Ev weak comdat
+_ZN9Worklists5InnerC2Ev weak comdat
+main global

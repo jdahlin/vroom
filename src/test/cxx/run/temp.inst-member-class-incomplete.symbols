@@ -1,0 +1,10 @@
+_ZN3BigIjE8DivisionC2Ev weak comdat
+_ZN3BigIjEC2Ev weak comdat
+_ZN4SelfC2Ev weak comdat
+_ZN8VariableI4SelfS0_E3getEv weak comdat
+_ZN8VariableI4SelfS0_E3topE weak comdat
+_ZN8VariableI4SelfS0_E5Scope5valueEv weak comdat
+_ZN8VariableI4SelfS0_E5ScopeC2Ev weak comdat
+_ZN8VariableI4SelfS0_E5ScopeD2Ev weak comdat
+_ZNK3BigIjE6divideEj weak comdat
+main global

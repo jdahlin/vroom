@@ -1,0 +1,12 @@
+vtest-expect exit=0
+T 3
+T 2
+3 3 1
+5 2 4
+~T 2
+~T 3
+png
+PNG
+gif
+8
+8

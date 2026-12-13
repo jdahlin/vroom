@@ -1,0 +1,25 @@
+_GLOBAL__sub_I_basic.start.dynamic_array.cpp local
+_Z5localv global
+_ZGVZ5localvE4once local
+_ZL4grid local
+_ZL7next_id local
+_ZN4ItemC2Ev weak comdat
+_ZN4ItemD2Ev weak comdat
+_ZN5PlainC2Ev weak comdat
+_ZN5space4moreE global
+_ZN6HolderC2Ev weak comdat
+_ZN6HolderD2Ev weak comdat
+_ZZ5localvE4once local
+__cxx_global_array_dtor local
+__cxx_global_array_dtor.2 local
+__cxx_global_array_dtor.5 local
+__cxx_global_array_dtor.7 local
+__cxx_global_var_init local
+__cxx_global_var_init.1 local
+__cxx_global_var_init.3 local
+__cxx_global_var_init.4 local
+__cxx_global_var_init.6 local
+holders global
+items global
+main global
+plains global

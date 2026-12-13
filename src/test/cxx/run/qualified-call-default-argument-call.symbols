@@ -1,0 +1,8 @@
+_ZN5TupleC2Ev weak comdat
+_ZN7ElementIlLi1ELb0EEC2Ev weak comdat
+_ZN7StorageIcEC2Ev weak comdat
+_ZNK7StorageIcE18size_and_allocatedEv weak comdat
+_ZNK7StorageIcE9allocatedEv weak comdat
+_ZNKR5Tuple3getILi1EEERKlv weak comdat
+_ZNKR7ElementIlLi1ELb0EE3getEv weak comdat
+main global

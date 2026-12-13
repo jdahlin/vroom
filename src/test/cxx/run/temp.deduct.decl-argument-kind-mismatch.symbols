@@ -1,0 +1,4 @@
+_ZN11log_messageC2Ev weak comdat
+_ZN11log_messagelsILi3EEERS_RAT__Kc weak comdat
+_ZN11log_messagelsIPKwEERS_RKT_ global
+main global

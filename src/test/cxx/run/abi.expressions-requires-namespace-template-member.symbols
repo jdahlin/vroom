@@ -1,0 +1,4 @@
+_ZN5outer8NewArrayIiEEPT_m weak comdat
+_ZN5outer8NewArrayIiEEPT_mS1_Qsr4base11is_copyableIS1_EE5value weak comdat
+_ZZN5outer8NewArrayIiEEPT_mE1a weak comdat
+main global

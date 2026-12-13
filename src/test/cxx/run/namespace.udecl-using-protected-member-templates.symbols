@@ -1,0 +1,5 @@
+_ZN10NodeAccess7getNextIiEEiR4ImplIT_E weak comdat
+_ZN10NodeAccess7getPrevIiEEP4ImplIT_ERS3_ weak comdat
+_ZN10NodeAccess7getPrevIiEEPK4ImplIT_ERS4_ weak comdat
+_ZN4ImplIiEC2Ev weak comdat
+main global

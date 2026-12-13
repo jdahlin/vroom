@@ -1,0 +1,6 @@
+_ZN1C2goIJiiEEEibDpT_ weak comdat
+_ZN1C6reduceIJiiEEEiDpT_ weak comdat
+_ZN1C7explodeIZNS_2goIJiiEEEibDpT_EUlS3_E_EEiT_ weak comdat
+_ZN1CC2Ev weak comdat
+_ZZN1C2goIJiiEEEibDpT_ENKUlS2_E_clIJiiEEEiS2_ weak comdat
+main global

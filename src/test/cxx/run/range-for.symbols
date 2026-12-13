@@ -1,0 +1,23 @@
+_Z5totalI3VecEiRT_ weak comdat
+_Z5totalIA5_iEiRT_ weak comdat
+_Z8make_vecv global
+_Z9sum_constRK3Vec global
+_ZN3Vec3endEv weak comdat
+_ZN3Vec5beginEv weak comdat
+_ZN3lib3endERNS_3BagE global
+_ZN3lib5beginERNS_3BagE global
+_ZN4ItemC2ERKS_ weak comdat
+_ZN4ItemC2Ev weak comdat
+_ZN4ItemD2Ev weak comdat
+_ZN6digits3endENS_3SetE global
+_ZN6digits5beginENS_3SetE global
+_ZN6digits6valuesE global
+_ZN7CounterppEv weak comdat
+_ZNK3Vec3endEv weak comdat
+_ZNK3Vec5beginEv weak comdat
+_ZNK5Range3endEv weak comdat
+_ZNK5Range5beginEv weak comdat
+_ZNK7CounterdeEv weak comdat
+_ZNK7CounterneE8Sentinel weak comdat
+live global
+main global

@@ -1,0 +1,4 @@
+_ZN5PlainC2Eil weak comdat
+_ZN7OptionsC2Ev weak comdat
+_ZN7OptionsaSERKS_ weak comdat
+main global

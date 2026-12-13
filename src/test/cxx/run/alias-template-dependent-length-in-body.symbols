@@ -1,0 +1,7 @@
+_Z6lengthIJLm0ELm1ELm2EEEm3seqImJXspT_EEE weak comdat
+_Z6lengthITpTnmJEEm3seqImJXspT_EEE weak comdat
+_ZN3seqImJEE4sizeEv weak comdat
+_ZN3seqImJLm0ELm1ELm2EEE4sizeEv weak comdat
+_ZN3tupIJEE1fEv weak comdat
+_ZN3tupIJiclEE1fEv weak comdat
+main global

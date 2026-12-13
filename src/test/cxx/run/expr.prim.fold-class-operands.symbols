@@ -1,0 +1,9 @@
+_Z3allIJ1eS0_S0_EEiDpT_ weak comdat
+_Z3sumIJ1zS0_1eEEiDpT_ weak comdat
+_Z4leftIJ1mS0_S0_EEiDpT_ weak comdat
+_Z5rightIJ1mS0_S0_EEiDpT_ weak comdat
+_Z7productIfJ1zfS0_EEfT_DpT0_ weak comdat
+_ZNK1zcvfEv weak comdat
+_Zmi1mS_ local
+_Zor1eS_ local
+main global

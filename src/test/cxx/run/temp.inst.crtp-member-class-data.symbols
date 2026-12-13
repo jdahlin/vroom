@@ -1,0 +1,6 @@
+_ZN4BaseI7DerivedE4Info5ResetEv weak comdat
+_ZN4BaseI7DerivedE4InfoC2Ev weak comdat
+_ZN4BaseI7DerivedEC2Ev weak comdat
+_ZN7DerivedC2Ev weak comdat
+_ZNK4BaseI7DerivedE4Info3HasEv weak comdat
+main global

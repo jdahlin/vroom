@@ -1,0 +1,6 @@
+_ZN4BaseI5StateE3addIcEES0_S0_PKT_i weak comdat
+_ZN4BaseI5StateE3oneEi weak comdat
+_ZN5State3addES_PKhi weak comdat
+_ZN5State3oneEii weak comdat
+_ZN5State6insideEv weak comdat
+main global

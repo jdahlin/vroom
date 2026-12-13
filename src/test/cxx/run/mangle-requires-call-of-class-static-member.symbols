@@ -1,0 +1,4 @@
+_ZN2v81fERNS_5ScopeE global
+_ZN2v85Scope11EscapeMaybeINS_2H1EQrQT__Xclsr5UtilsE12ToMaybeLocalfL0p_EEEEDaS3_ weak comdat
+_ZN2v85Utils12ToMaybeLocalENS_2H1E weak comdat
+main global

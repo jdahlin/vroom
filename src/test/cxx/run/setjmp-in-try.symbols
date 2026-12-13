@@ -1,0 +1,7 @@
+_ZL3env local
+_ZL3runl local
+_ZL4jumpi local
+_ZL5valuel local
+_ZN5GuardC2Ei weak comdat
+_ZN5GuardD2Ev weak comdat
+main global

@@ -1,0 +1,11 @@
+_ZN7Emitter4emitIcEEbRKT_ weak comdat
+_ZN7Emitter4emitIiEEbRKT_ weak comdat
+_ZN7Emitter4emitIjEEbRKT_ weak comdat
+_ZN7Emitter6emitOpIJEEEbiDpRKT_3Loc weak comdat
+_ZN7Emitter6emitOpIJjEEEbiDpRKT_3Loc weak comdat
+_ZN7Emitter6emitOpIJjcEEEbiDpRKT_3Loc weak comdat
+_ZN7Emitter7emitSetEj3Loc weak comdat
+_ZN7Emitter8emitNoneE3Loc weak comdat
+_ZN7Emitter8emitPairEjc3Loc weak comdat
+_ZN7EmitterC2Ev weak comdat
+main global

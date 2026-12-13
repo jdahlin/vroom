@@ -1,0 +1,4 @@
+_ZN6HandleC2EPi weak comdat
+_ZN7StorageI5MatchEC2Ev weak comdat
+_ZN7StorageI5MatchEC2IJ6HandlePiEEEiDpOT_ weak comdat
+main global

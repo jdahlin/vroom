@@ -1,0 +1,32 @@
+_GLOBAL__sub_I_conditional_class_operands.cpp local
+_Z12pick_der_refb global
+_Z6pick_ab global
+_Z7pick_cab global
+_Z8pick_derb global
+_Z8pick_ptrb global
+_Z9pick_convb global
+_ZL2ca local
+_ZL4cder local
+_ZL6copies local
+_ZN1AC2ERKS_ weak comdat
+_ZN1AC2Ei weak comdat
+_ZN3DerC2Ei weak comdat
+_ZN4BaseC2Ei weak comdat
+_ZNK5ToIntcviEv weak comdat
+__cxx_global_var_init local
+__cxx_global_var_init.1 local
+__cxx_global_var_init.2 local
+__cxx_global_var_init.3 local
+__cxx_global_var_init.4 local
+a global
+base global
+bp global
+cbp global
+der global
+dp global
+i global
+main global
+no global
+plain global
+ti global
+yes global

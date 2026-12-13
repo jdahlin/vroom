@@ -1,0 +1,8 @@
+_GLOBAL__sub_I_expr.type.conv_decltype_specifier.cpp local
+_Z4bothIiEiT_ weak comdat
+_ZN3boxC2Ei weak comdat
+_ZN3boxC2Eii weak comdat
+_ZN4manyIPS_IiEEC2Ei weak comdat
+__cxx_global_var_init local
+filters global
+main global

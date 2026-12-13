@@ -1,0 +1,5 @@
+_ZN1NL4lateE local
+_ZN6HolderI1KE4makeEv weak comdat
+_ZN6HolderI1PE4makeEv weak comdat
+_ZN6HolderI1QE4makeEv weak comdat
+main global

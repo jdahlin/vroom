@@ -1,0 +1,4 @@
+_Z3useRK3boxIiE global
+_ZNK3boxIiE3getEv weak comdat
+_ZNK3boxIiE5twiceEv weak comdat
+main global

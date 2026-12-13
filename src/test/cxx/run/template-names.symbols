@@ -1,0 +1,13 @@
+_ZL4makev local
+_ZL7counter local
+_ZN3boxIiEC2Ei weak comdat
+_ZN4util6limitsIiE3lowEv weak comdat
+_ZN4util6limitsIlE3lowEv weak comdat
+_ZN6traitsIcE4sizeEv weak comdat
+_ZN6traitsIdE4sizeEv weak comdat
+_ZN6traitsIiE4sizeEv weak comdat
+_ZN6traitsIlE5twiceEl weak comdat
+_ZN7counted4bumpEi weak comdat
+_ZNK3boxIiE3getEv weak comdat
+_ZZL4makevE1c local
+main global

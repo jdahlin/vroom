@@ -1,0 +1,9 @@
+_Z5twiceB9nqe220106i global hidden
+_Z7largestB9nqe220106IiET_S0_S0_ weak comdat hidden
+_Z7largestB9nqe220106IlET_S0_S0_ weak comdat hidden
+_ZN3boxIiE3getB9nqe220106Ev weak comdat hidden
+_ZN3boxIiE5plainEv weak comdat
+_ZN7counter3addB9nqe220106Ei weak comdat hidden
+_ZN7counter4zeroB9nqe220106Ev weak comdat hidden
+_ZN7counterC2B9nqe220106Ev weak comdat hidden
+main global

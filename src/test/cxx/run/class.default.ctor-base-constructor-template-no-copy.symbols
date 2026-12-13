@@ -1,0 +1,6 @@
+_ZN2PwI6StreamEC2IJEEERS0_DpOT_ weak comdat
+_ZN5FinalC2ER6Stream weak comdat
+_ZN6StreamC2Eb weak comdat
+_ZN7AdaptorI6StreamEC2IJEEERS0_DpOT_ weak comdat
+_ZNK5Final6targetEv weak comdat
+main global

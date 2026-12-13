@@ -1,0 +1,8 @@
+_ZN3SetC2EOS_ weak comdat
+_ZN3SetC2ESt16initializer_listI1EE weak comdat
+_ZN5QueueC2EO3Set weak comdat
+_ZNK3ToEcv1EEv weak comdat
+_ZNK5ToIntcviEv weak comdat
+_ZNKSt16initializer_listI1EE3endEv weak comdat
+_ZNKSt16initializer_listI1EE5beginEv weak comdat
+main global

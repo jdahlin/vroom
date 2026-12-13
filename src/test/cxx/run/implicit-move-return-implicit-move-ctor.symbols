@@ -1,0 +1,4 @@
+_Z10make_statsv global
+_ZN5StatsC2Ev weak comdat
+_ZN6MemberC2Ev weak comdat
+main global

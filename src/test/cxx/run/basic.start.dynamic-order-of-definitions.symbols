@@ -1,0 +1,11 @@
+_GLOBAL__sub_I_basic.start.dynamic_order_of_definitions.cpp local
+_ZL5order local
+_ZN3optC2ER5group weak comdat
+_ZN4opts4dumpE global
+_ZN4opts5plainE global
+_ZN4opts8declaredE global
+_ZN5groupC2Ev weak comdat
+__cxx_global_var_init local
+__cxx_global_var_init.1 local
+__cxx_global_var_init.2 local
+main global

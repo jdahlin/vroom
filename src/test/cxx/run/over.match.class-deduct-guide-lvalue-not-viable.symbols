@@ -1,0 +1,5 @@
+_Z3sumIJR5MovedS1_EEiDpOT_ weak comdat
+_ZN4WrapIR5MovedEC2ES1_ weak comdat
+_ZN5MovedC2Ev weak comdat
+_ZNK4WrapIR5MovedE3getEv weak comdat
+main global

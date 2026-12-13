@@ -1,0 +1,9 @@
+_Z6usablei weak comdat
+_Z7countedi weak comdat
+_ZNK1C1fEv weak comdat
+_ZZ6usableiE1a weak comdat
+_ZZ6usableiE1b weak comdat
+_ZZ6usableiE1s weak comdat
+_ZZ6usableiE1t weak comdat
+_ZZ7countediE5calls weak comdat
+main global

@@ -1,0 +1,7 @@
+_ZN3MapI1R4InfoIS0_EE1fERKS0_ weak comdat
+_ZN4InfoI1RE4hashERKS0_ weak comdat
+_ZN4WrapIPcE1vEv weak comdat
+_ZN6HolderIc4WrapIPcEE3getEv weak comdat
+h global
+m global
+main global

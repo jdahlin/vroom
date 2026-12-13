@@ -1,0 +1,5 @@
+_ZN2MBC2Ei weak comdat
+_ZN2MDC2Ev weak comdat
+_ZNK2MB4sameERKS_ weak comdat
+_ZZ4mainENK3$_0clEPi local
+main global

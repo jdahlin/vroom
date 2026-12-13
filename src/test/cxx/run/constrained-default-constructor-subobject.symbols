@@ -1,0 +1,4 @@
+_ZN6holderI7payloadEC2ES0_ weak comdat
+_ZN6holderIiEC2Ei weak comdat
+_ZN7payloadC2Ei weak comdat
+main global

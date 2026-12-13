@@ -1,0 +1,10 @@
+_Z7throughI1SEiRT_RKS1_ weak comdat
+_ZN1S4bothIicEET_T0_ weak comdat
+_ZN1S4bothIilEET_T0_ weak comdat
+_ZNK1S3getIcEET_v weak comdat
+_ZNK1S3getIiEET_v weak comdat
+_ZNK1S3getIlEET_v weak comdat
+_ZNK1S4convIicEET_T0_ weak comdat
+_ZNK1S4convIiiEET_T0_ weak comdat
+_ZNK1S4convIliEET_T0_ weak comdat
+main global

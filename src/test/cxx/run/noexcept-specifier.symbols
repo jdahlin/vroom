@@ -1,0 +1,10 @@
+_Z11conditionalv global
+_Z11potentiallyv global
+_Z4callPDoFivE global
+_Z5plainv global
+_Z8call_anyPFivE global
+_ZL4base local
+_ZN1S5twiceEi weak comdat
+_ZN1SD2Ev weak comdat
+_ZNK1S3getEv weak comdat
+main global

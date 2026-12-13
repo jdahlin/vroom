@@ -1,0 +1,5 @@
+_Z4callIdET_PFS0_PKcPPcE weak comdat
+_Z4callIfET_PFS0_PKcPPcE weak comdat
+_ZL4halfPKcPPc local
+_ZL5twicePKcPPc local
+main global

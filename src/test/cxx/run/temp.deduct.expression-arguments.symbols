@@ -1,0 +1,12 @@
+_Z3oneIxEiRK3OneIXcl4convIT_EEEES1_ weak comdat
+_Z6streamIJEEiRK4SpecIJXspcl4convIT_EEEEEDpRKS1_ weak comdat
+_Z6streamIJcdiEEiRK4SpecIJXspcl4convIT_EEEEEDpRKS1_ weak comdat
+_Z6streamIJjEEiRK4SpecIJXspcl4convIT_EEEEEDpRKS1_ weak comdat
+_ZN3OneILi8EEC2Ei weak comdat
+_ZN4SpecIJEEC2EPKc weak comdat
+_ZN4SpecIJLi1ELi8ELi4EEEC2EPKc weak comdat
+_ZN4SpecIJLi4EEEC2EPKc weak comdat
+_ZNK4SpecIJEE5totalEv weak comdat
+_ZNK4SpecIJLi1ELi8ELi4EEE5totalEv weak comdat
+_ZNK4SpecIJLi4EEE5totalEv weak comdat
+main global

@@ -1,0 +1,11 @@
+_Z11of_templateIiEiR3BoxIT_E weak comdat
+_Z6objectR1S global
+_Z7pointerP1S global
+_Z8shadowedR1S global
+_Z9dependentI1SEiRT_RS0_ weak comdat
+_ZN1S1fEi weak comdat
+_ZN1S1gIcEEii weak comdat
+_ZN1S1gIiEEii weak comdat
+_ZN3BoxIiE7convertIcEEii weak comdat
+_ZN3BoxIiE7convertIiEEii weak comdat
+main global

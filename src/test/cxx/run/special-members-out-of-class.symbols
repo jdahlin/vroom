@@ -1,0 +1,10 @@
+_ZL4log_ local
+_ZN3BoxIlEC2EOS0_ weak comdat
+_ZN3BoxIlEC2Ei weak comdat
+_ZN3BoxIlED2Ev weak comdat
+_ZN5PlainC1ERKS_ global
+_ZN5PlainC2ERKS_ global
+_ZN5PlainC2Ei weak comdat
+_ZN5PlainD2Ev weak comdat
+_ZNK3BoxIlE3getEv weak comdat
+main global

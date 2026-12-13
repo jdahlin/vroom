@@ -1,0 +1,12 @@
+_ZL4live local
+_ZN1EC2Ei weak comdat
+_ZN1ED2Ev weak comdat
+_ZN1SC2ESt16initializer_listIiE weak comdat
+_ZN1TC2ESt16initializer_listI1EEi weak comdat
+_ZN1UC2Eii weak comdat
+_ZNKSt16initializer_listI1EE3endEv weak comdat
+_ZNKSt16initializer_listI1EE5beginEv weak comdat
+_ZNKSt16initializer_listIiE3endEv weak comdat
+_ZNKSt16initializer_listIiE4sizeEv weak comdat
+_ZNKSt16initializer_listIiE5beginEv weak comdat
+main global

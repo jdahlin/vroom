@@ -1,0 +1,13 @@
+_ZN10overriding5visitEi weak comdat
+_ZN10overridingC2Ev weak comdat
+_ZN7furtherC2Ev weak comdat
+_ZN7visitor5twiceEi weak comdat
+_ZN7visitor5twiceEii weak comdat
+_ZN7visitor5visitEi weak comdat
+_ZN7visitorC2Ev weak comdat
+_ZN9structureC2Ev weak comdat
+_ZTV10overriding weak comdat
+_ZTV7further weak comdat
+_ZTV7visitor weak comdat
+_ZTV9structure weak comdat
+main global

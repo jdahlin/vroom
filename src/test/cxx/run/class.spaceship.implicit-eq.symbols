@@ -1,0 +1,6 @@
+_ZNK6SourceeqERKS_ weak comdat
+_ZNK6SourcessERKS_ weak comdat
+_ZNSt15strong_ordering5equalE weak comdat
+_ZSteqSt15strong_orderingi weak comdat
+_ZStltSt15strong_orderingi weak comdat
+main global

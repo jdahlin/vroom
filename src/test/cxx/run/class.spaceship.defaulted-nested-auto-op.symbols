@@ -1,0 +1,9 @@
+_ZN7WrapperC2Ei weak comdat
+_ZNK7WrapperssERKS_ weak comdat
+_ZNSt15strong_ordering4lessE weak comdat
+_ZNSt15strong_ordering5equalE weak comdat
+_ZNSt15strong_ordering7greaterE weak comdat
+_ZSteqSt15strong_orderingi weak comdat
+_ZStltSt15strong_orderingi weak comdat
+_ZssIiEDaRK3BoxIT_ES4_ weak comdat
+main global

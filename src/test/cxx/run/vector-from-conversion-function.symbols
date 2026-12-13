@@ -1,0 +1,8 @@
+_Z12braced_const7wrapper global
+_Z4cast7wrapper global
+_Z6braced7wrapper global
+_Z8returned7wrapper global
+_ZN4basecvRDv2_xEv weak comdat
+_ZN6zeroedC2Ev weak comdat
+_ZNK4basecvRKDv2_xEv weak comdat
+main global

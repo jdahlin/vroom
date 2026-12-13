@@ -1,0 +1,4 @@
+_Z13as_underlyingI5PlainEu17__underlying_typeIT_ES1_ weak comdat
+_Z13as_underlyingI6ScopedEu17__underlying_typeIT_ES1_ weak comdat
+main global
+s global

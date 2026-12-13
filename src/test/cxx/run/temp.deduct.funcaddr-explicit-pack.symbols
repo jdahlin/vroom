@@ -1,0 +1,5 @@
+_Z6InvokeI3AddiJiiEET0_PvDpN3FwdIT1_E4typeE weak comdat
+_ZN3AddclEii weak comdat
+_ZN3RefIFiiiEEC2I3AddEERT_ weak comdat
+_ZNK3RefIFiiiEEclEii weak comdat
+main global

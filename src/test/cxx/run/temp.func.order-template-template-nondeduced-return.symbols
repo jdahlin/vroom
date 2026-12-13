@@ -1,0 +1,4 @@
+_ZN1FI2FaE4consI1H1X6StringEENT_IS5_E9MaybeTypeES6_IT0_ES6_IT1_Ei weak comdat
+_ZN1FI2FaE4consI1HEENT_I6StringE9MaybeTypeES6_S6_i weak comdat
+_ZN1FI2FaE4consI1IEENT_I6StringE9MaybeTypeES6_S6_i weak comdat
+main global

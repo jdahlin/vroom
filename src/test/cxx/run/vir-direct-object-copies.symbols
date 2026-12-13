@@ -1,0 +1,15 @@
+_Z14temporary_basev global
+_Z4madev global
+_Z6assignR4BothRKS_ global
+_Z7base_ofRK5Empty global
+_Z9discardedv global
+_ZL5calls local
+_ZN1PC2Ei weak comdat
+_ZN4BaseC2E1P weak comdat
+_ZN4BothaSERKS_ weak comdat
+_ZN5CountaSERKS_ weak comdat
+_ZN7DerivedCI24BaseE1P weak comdat
+_ZZ4mainEN3$_08__invokeE1P local
+_ZZ4mainENK3$_0clE1P local
+_ZZ4mainENK3$_0cvPFi1PEEv local
+main global

@@ -1,0 +1,5 @@
+_Z1fRK3BigILm128EE global
+_ZN3BigILm128EEC2Ev weak comdat
+_ZN3BigILm64EEC2ILm128EEERKS_IXT_EE weak comdat
+_ZNK3BigILm128EEcvT_IiEEv weak comdat
+main global

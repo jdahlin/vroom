@@ -1,0 +1,6 @@
+_Z3useIiEiT_ weak comdat
+_Z4makeIiEDaT_ weak comdat
+_ZN7pair_ofIiiEC2ILb1EEERKiS3_ weak comdat
+_ZNK4lessMUlTyTyRKT_RKT0_E_clIiiEEDaS2_S5_QrqXltfp_fp0_Xltfp0_fp_R3anyE weak comdat
+less weak comdat
+main global

@@ -1,0 +1,5 @@
+_ZN5OrderC2Ev weak comdat
+_ZN6ReaderC2Ei weak comdat
+_ZNK5Order3getEv weak comdat
+_ZrsR6ReaderR5Order global
+main global

@@ -1,0 +1,6 @@
+_ZN4baseC2IiEEPT_ weak comdat
+_ZN4baseC2IiEEiT_ weak comdat
+_ZN4loudCI24baseIiEEPT_ weak comdat
+_ZN5quietCI24baseIiEEiT_ weak comdat
+_ZN7throwerC2Ev weak comdat
+main global

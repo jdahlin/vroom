@@ -1,0 +1,32 @@
+vtest-expect exit=0
+T(1)
+if 1
+~T(1)
+T(2)
+cond 2
+~T(2)
+T(3)
+switch 3
+~T(3)
+T(0)
+while 0
+~T(0)
+T(1)
+~T(1)
+T(2)
+~T(2)
+T(10)
+for 10
+for 12
+~T(13)
+T(0)
+for-cond 0
+~T(0)
+T(1)
+for-cond 1
+~T(1)
+T(2)
+for-cond 2
+~T(2)
+T(3)
+~T(3)

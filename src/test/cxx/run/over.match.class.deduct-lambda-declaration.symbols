@@ -1,0 +1,22 @@
+_Z4bumpIcEvT_ weak comdat
+_Z4bumpIlEvT_ weak comdat
+_ZN4bothIZ4mainE3$_3Z4mainE3$_4E3sumEv local
+_ZN5guardIZ4bumpIcEvT_EUlvE_EC2ES2_ weak comdat
+_ZN5guardIZ4bumpIcEvT_EUlvE_ED2Ev weak comdat
+_ZN5guardIZ4bumpIlEvT_EUlvE_EC2ES2_ weak comdat
+_ZN5guardIZ4bumpIlEvT_EUlvE_ED2Ev weak comdat
+_ZN5guardIZ4mainE3$_0EC2ES0_ local
+_ZN5guardIZ4mainE3$_0ED2Ev local
+_ZN5guardIZ4mainE3$_1EC2ES0_ local
+_ZN5guardIZ4mainE3$_1ED2Ev local
+_ZN5guardIZ4mainE3$_2EC2ES0_ local
+_ZN5guardIZ4mainE3$_2ED2Ev local
+_ZZ4bumpIcEvT_ENKUlvE_clEv weak comdat
+_ZZ4bumpIlEvT_ENKUlvE_clEv weak comdat
+_ZZ4mainENK3$_0clEv local
+_ZZ4mainENK3$_1clEv local
+_ZZ4mainENK3$_2clEv local
+_ZZ4mainENK3$_3clEv local
+_ZZ4mainENK3$_4clEv local
+count global
+main global

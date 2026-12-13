@@ -1,0 +1,5 @@
+_ZN1n4baseIiE5spaceC2Ev weak comdat
+_ZN1n5tableIiLi1EE5space3getEv weak comdat
+_ZN1n5tableIiLi1EE5spaceC2Ev weak comdat
+_ZN1n7pointer4peekEv weak comdat
+main global

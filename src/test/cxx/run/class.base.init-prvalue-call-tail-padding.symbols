@@ -1,0 +1,7 @@
+_Z3runb global
+_ZN11OverlappingC2Ev weak comdat
+_ZN5CacheC2Eb weak comdat
+_ZN5InnerC2Ev weak comdat
+_ZN5ModelIJbEEC2EOb weak comdat
+_ZN6HolderC2Ev weak comdat
+main global

@@ -1,0 +1,17 @@
+_Z13reverse_orderv weak comdat
+_Z13runtime_countv global
+_Z14each_iterationv weak comdat
+_Z15array_destroyedv weak comdat
+_Z15base_after_bodyv weak comdat
+_Z4take7Counter weak comdat
+_Z8by_valuev weak comdat
+_Z9block_endv weak comdat
+_Z9temporaryv weak comdat
+_ZN4BaseC2EPi weak comdat
+_ZN4BaseD2Ev weak comdat
+_ZN5OrderC2EPii weak comdat
+_ZN5OrderD2Ev weak comdat
+_ZN7CounterC2EPi weak comdat
+_ZN7CounterD2Ev weak comdat
+_ZNK7Counter3getEv weak comdat
+main global

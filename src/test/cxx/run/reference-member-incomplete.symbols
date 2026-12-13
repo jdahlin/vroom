@@ -1,0 +1,4 @@
+_ZN5outer5guardC2ERS_ weak comdat
+_ZN5outer5guardD2Ev weak comdat
+_ZN6holderC2ER5laterOS0_RA_i weak comdat
+main global

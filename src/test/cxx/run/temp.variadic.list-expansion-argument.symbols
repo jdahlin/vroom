@@ -1,0 +1,13 @@
+_Z3oneIJLi4ELi5EEEiv weak comdat
+_Z3sumSt16initializer_listIiE global
+_Z4take1S global
+_Z6digitsIJLi1ELi2ELi3EEEiv weak comdat
+_Z6singleIJiEEiDpT_ weak comdat
+_Z7literalv global
+_Z9any_smallIJclEEbv weak comdat
+_Z9any_smallIJilEEbv weak comdat
+_ZNK8constantILb0EEcvbEv weak comdat
+_ZNK8constantILb1EEcvbEv weak comdat
+_ZNKSt16initializer_listIiE3endEv weak comdat
+_ZNKSt16initializer_listIiE5beginEv weak comdat
+main global

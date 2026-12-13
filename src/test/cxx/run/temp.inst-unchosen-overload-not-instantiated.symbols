@@ -1,0 +1,6 @@
+_ZN4OnlyC2EOS_ weak comdat
+_ZN4OnlyC2Ei weak comdat
+_ZN5StackI4OnlyE4pushEOS0_ weak comdat
+_ZN5StackI4OnlyEC2Ev weak comdat
+_ZN6Holder4fillEv weak comdat
+main global

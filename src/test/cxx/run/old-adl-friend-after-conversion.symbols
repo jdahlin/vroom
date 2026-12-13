@@ -1,0 +1,5 @@
+_ZN2io2OSC2Ev weak comdat
+_ZN2iolsERNS_2OSEPKc global
+_ZN2iolsERNS_2OSEi global
+_ZN3liblsERN2io2OSERKNS_1JIiEE weak comdat
+main global

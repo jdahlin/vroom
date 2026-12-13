@@ -1,0 +1,8 @@
+_Z4toIdi weak comdat
+_Z8filteredIJiEEiDpT_ weak comdat
+_Z8filteredIJiiiEEiDpT_ weak comdat
+_ZN4IterILj1EEC2EiiRK5ArrayIiLm1EE weak comdat
+_ZN4IterILj3EEC2EiiRK5ArrayIiLm3EE weak comdat
+_ZNK4IterILj1EE3sumEv weak comdat
+_ZNK4IterILj3EE3sumEv weak comdat
+main global

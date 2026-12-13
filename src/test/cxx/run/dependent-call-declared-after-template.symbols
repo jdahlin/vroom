@@ -1,0 +1,5 @@
+_Z3useIN1a1SEEiRKT_ weak comdat
+_Z3useIN1b1SEEiRKT_ weak comdat
+_ZN1a5twiceERKNS_1SE global
+_ZN1b5twiceERKNS_1SE global
+main global

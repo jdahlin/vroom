@@ -1,0 +1,16 @@
+_Z4callRK1SMS_KFivE global
+_Z5whichM1SFivE global
+_Z5whichM1SFivRE global
+_Z5whichM1SKFivE global
+_Z5whichM1SKFivRE global
+_Z5whichM1SVFivE global
+_Z5whichM1SVFivOE global
+_Z5whichM1SVKFivE global
+_ZL4failv local
+_ZN1S5plainEv weak comdat
+_ZNK1S1cEv weak comdat
+_ZNK1S2nxEv weak comdat
+_ZNV1S3volEi weak comdat
+_ZNVK1S2cvEii weak comdat
+_ZNVK1S4bothEv weak comdat
+main global

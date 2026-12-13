@@ -1,0 +1,4 @@
+_Z1fR4Data global
+_Z1fR6FooBar global
+_ZN1N4callI6FooBarEEDTcl1ffp_EERT_ weak comdat
+main global

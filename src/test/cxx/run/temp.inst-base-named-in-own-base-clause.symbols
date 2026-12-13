@@ -1,0 +1,11 @@
+_ZN3MixI5Value6DirectEC2Ev weak comdat
+_ZN3MixI5Value8IdentityEC2Ev weak comdat
+_ZN3MixIS_I5Value6DirectES1_EC2Ev weak comdat
+_ZN3MixIS_I5Value8IdentityES1_EC2Ev weak comdat
+_ZN5FixedI3MixI5Value8IdentityES2_EC2Ev weak comdat
+_ZN5ValueC2Ev weak comdat
+_ZN6DirectC2Ev weak comdat
+_ZN8IdentityC2Ev weak comdat
+_ZNK3MixIS_I5Value6DirectES1_E3getEv weak comdat
+_ZNK3MixIS_I5Value8IdentityES1_E3getEv weak comdat
+main global

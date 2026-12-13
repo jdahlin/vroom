@@ -89,10 +89,15 @@ struct Case {
     char *path = nullptr;        /* the main source */
     char *expect_path = nullptr; /* where its expectation is (or would be) */
     Array<Compile> sources;
+    char *symbols_path =
+        nullptr; /* NAME.symbols: what the main object must define (symbols.cpp); null: not checked */
     char *xfail = nullptr;        /* a known failure: the TODO.md item */
     int timeout_milliseconds = 0; /* 0: the run's */
     Expectation expect;
 };
+
+/* the defined symbols of an object as the text of a .symbols file (symbols.cpp); malloc'ed, null with *why */
+char *object_symbols_text(const char *path, const char **why);
 
 struct Dropped {
     char *name;

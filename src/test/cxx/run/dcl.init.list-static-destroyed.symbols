@@ -1,0 +1,10 @@
+_ZGRZL5localvE4once_ local
+_ZGVZL5localvE4once local
+_ZL5localv local
+_ZN4NameC2Ei weak comdat
+_ZN4NameD2Ev weak comdat
+_ZNKSt16initializer_listI4NameE3endEv weak comdat
+_ZNKSt16initializer_listI4NameE5beginEv weak comdat
+_ZZL5localvE4once local
+__cxx_global_array_dtor local
+main global

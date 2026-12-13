@@ -1,0 +1,4 @@
+_ZN4llvm10hash_valueINS_10sampleprof1FEEEjNS_8ArrayRefIT_EE weak comdat
+_ZNK4llvm10sampleprof1C1gEv weak comdat
+_ZNK4llvm10sampleprof1C6framesEv weak comdat
+main global

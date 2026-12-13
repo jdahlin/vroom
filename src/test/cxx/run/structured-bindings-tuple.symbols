@@ -1,0 +1,9 @@
+_Z4makev global
+_ZN3lib3getILm0EEEOlONS_4PairE weak comdat
+_ZN3lib3getILm0EEERlRNS_4PairE weak comdat
+_ZN3lib3getILm0EEEiRKNS_6TripleE weak comdat
+_ZN3lib3getILm1EEEOlONS_4PairE weak comdat
+_ZN3lib3getILm1EEERlRNS_4PairE weak comdat
+_ZN3lib3getILm1EEEiRKNS_6TripleE weak comdat
+_ZN3lib3getILm2EEEiRKNS_6TripleE weak comdat
+main global

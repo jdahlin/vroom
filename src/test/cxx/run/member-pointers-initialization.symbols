@@ -1,0 +1,16 @@
+_Z4callP1AMS_FivE global
+_Z4pickM1Ai global
+_Z4picki global
+_Z4readRK1AMS_i global
+_Z5nullsv global
+_Z8returnedv global
+_ZN1A1fEv weak comdat
+_ZN1A1gEv weak comdat
+_ZN1AC2Ev weak comdat
+_ZN4HeldC2Ev weak comdat
+_ZTV1A weak comdat
+_ZZ5nullsvE5local local
+aggregate global
+main global
+table global
+zeroed global

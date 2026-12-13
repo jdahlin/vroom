@@ -1,0 +1,4 @@
+_ZN2ns4BaseIiE4growEi weak comdat
+_ZN2ns4BaseIiE5countE weak comdat
+_ZN2ns4BaseIiE6Nested1fEv weak comdat
+main global

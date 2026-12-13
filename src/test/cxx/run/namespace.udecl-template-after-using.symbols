@@ -1,0 +1,6 @@
+_Z4picki global
+_ZN1n4pickIcEEiT_Pi weak comdat
+_ZN1n4pickIiEEiPT_ weak comdat
+_ZN1n4pickIiEEiT_Pi weak comdat
+_ZN1n6insideEv global
+main global

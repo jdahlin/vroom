@@ -1,0 +1,9 @@
+_Z3sumIR3SetIlLi5EEEiOT_ weak comdat
+_ZN6detail4IterIlLi5EEC2ERK3SetIlLi5EEi weak comdat
+_ZN6detail4IterIlLi5EEpLEi weak comdat
+_ZN6detail4IterIlLi5EEppEv weak comdat
+_ZNK3SetIlLi5EE3endEv weak comdat
+_ZNK3SetIlLi5EE5beginEv weak comdat
+_ZNK6detail4IterIlLi5EEdeEv weak comdat
+_ZNK6detail4IterIlLi5EEneERKS1_ weak comdat
+main global

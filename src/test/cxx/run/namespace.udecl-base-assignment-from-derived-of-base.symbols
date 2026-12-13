@@ -1,0 +1,5 @@
+_ZN4BaseC2EPi weak comdat
+_ZN6OwningC2EPi weak comdat
+_ZN6OwningD2Ev weak comdat
+_ZN9NonOwningC2ERK6Owning weak comdat
+main global

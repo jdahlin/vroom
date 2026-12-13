@@ -1,0 +1,11 @@
+_Z4testIhEiv weak comdat
+_Z4testIjEiv weak comdat
+_Z4testImEiv weak comdat
+_Z4testItEiv weak comdat
+_Z4testIyEiv weak comdat
+_ZN5checkIhE3runEhhhhh weak comdat
+_ZN5checkIjE3runEjjjjj weak comdat
+_ZN5checkImE3runEmmmmm weak comdat
+_ZN5checkItE3runEttttt weak comdat
+_ZN5checkIyE3runEyyyyy weak comdat
+main global

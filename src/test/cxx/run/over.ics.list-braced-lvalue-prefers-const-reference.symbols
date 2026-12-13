@@ -1,0 +1,9 @@
+_Z4makeP1T global
+_ZN3Set6insertEOP1T weak comdat
+_ZN3Set6insertERKP1T weak comdat
+_ZN3Set6numberEOi weak comdat
+_ZN3Set6numberERKi weak comdat
+_ZN4PickI1TE3fooEOS0_ weak comdat
+_ZN4PickI1TE3fooERKS0_ weak comdat
+_ZN4PickIiE3fooEOi weak comdat
+main global

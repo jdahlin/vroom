@@ -1,0 +1,24 @@
+_Z10parametersi global
+_Z5countv weak comdat
+_Z5firstv global
+_Z5jumpsi global
+_Z6secondv global
+_Z7resultsi global
+_ZGVZ5countvE1s weak comdat
+_ZN1RC2EOS_ weak comdat
+_ZN1RC2ERKS_ weak comdat
+_ZN1RC2Ei weak comdat
+_ZN1RD2Ev weak comdat
+_ZN1SC1Ev global
+_ZN1SC2Ev global
+_ZZ4eachIcEivE5calls weak comdat
+_ZZ4eachIiEivE5calls weak comdat
+_ZZ5countvE1s weak comdat
+_ZZ5countvE5calls weak comdat
+_ZZ5countvE5table weak comdat
+constructed global
+copied global
+destroyed global
+made global
+main global
+moved global

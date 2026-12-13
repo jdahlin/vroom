@@ -1,0 +1,5 @@
+_Z4makei global
+_ZN2ExI8MoveOnlyEC2IS0_EEOT_PN9enable_ifIXu16__is_convertibleS3_S0_EEvE4typeE weak comdat
+_ZN8MoveOnlyC2Ei weak comdat
+_ZZ4mainENK3$_0clEi local
+main global

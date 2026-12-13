@@ -1,0 +1,4 @@
+_Z8identityIiET_S0_ weak comdat
+_ZN6holderIiE3getEi weak comdat
+_ZN6holderIiE4makeEi weak comdat
+main global

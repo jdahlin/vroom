@@ -1,0 +1,5 @@
+_Z2mvI5ValueEOT_RS1_ weak comdat
+_ZN4BaseC2Ei weak comdat
+_ZN5ValueC2IJRS_EQ13constructibleI4BaseDpT_EEEDpOS3_ weak comdat
+_ZN5ValueC2IJiEQ13constructibleI4BaseDpT_EEEDpOS2_ weak comdat
+main global

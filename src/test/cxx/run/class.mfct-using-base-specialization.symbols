@@ -1,0 +1,9 @@
+_Z8assign_aR5UnionIJP1AP1BEES1_ global
+_Z8assign_bR5UnionIJP1AP1BEES3_ global
+_ZN5UnionIJP1AP1BEEC2Ev weak comdat
+_ZN7MembersILi0EJP1AP1BEEC2Ev weak comdat
+_ZN7MembersILi0EJP1AP1BEEaSES1_ weak comdat
+_ZN7MembersILi1EJP1BEEC2Ev weak comdat
+_ZN7MembersILi1EJP1BEEaSES1_ weak comdat
+_ZN7MembersILi2EJEEC2Ev weak comdat
+main global

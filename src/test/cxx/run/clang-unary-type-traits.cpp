@@ -31,8 +31,8 @@ static_assert(__is_compound(S) && !__is_compound(void), "");
 static_assert(__is_object(S) && !__is_object(int &) && !__is_object(void), "");
 static_assert(__is_const(const int) && !__is_const(const int *), "");
 static_assert(__is_volatile(volatile int) && !__is_volatile(int), "");
-static_assert(__is_signed(int) && __is_signed(float) && !__is_signed(char), "");
-static_assert(__is_unsigned(bool) && __is_unsigned(char) && !__is_unsigned(E), "");
+static_assert(__is_signed(int) && __is_signed(float) && !__is_signed(unsigned char), "");
+static_assert(__is_unsigned(bool) && __is_unsigned(unsigned char) && !__is_unsigned(E), "");
 static_assert(__array_rank(int[2][3]) == 2 && __array_rank(int) == 0, "");
 int main() {
   if (!check<S>::value || check<U>::value)

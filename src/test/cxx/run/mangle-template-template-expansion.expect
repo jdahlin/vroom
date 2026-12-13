@@ -1,0 +1,8 @@
+vtest-expect exit=0
+tup 2
+tup 2
+tup 1
+g
+g
+h
+h

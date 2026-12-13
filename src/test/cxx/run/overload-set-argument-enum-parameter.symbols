@@ -1,0 +1,7 @@
+_Z8end_lineIcER6streamS1_ weak comdat
+_Z8end_lineIiER6streamS1_ weak comdat
+_ZN6streamC2Ev weak comdat
+_ZN6streamlsEPFRS_S0_E weak comdat
+_ZlsR6streamRK4mode global
+_ZlsR6streamRKl global
+main global

@@ -1,0 +1,5 @@
+_ZL13base_assigned local
+_ZN4BaseI5TicksEC2Ev weak comdat
+_ZN5TicksC2Ev weak comdat
+_ZN5TimerC2Ev weak comdat
+main global

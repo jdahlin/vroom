@@ -1,0 +1,9 @@
+_Z14pointed_memberI6recordEDtptfp_5valueEPT_ weak comdat
+_Z3getv global
+_Z4copyIiEDtfp_ET_ weak comdat
+_Z5aliasIiEDTfp_ERT_ weak comdat
+_Z6invokePFivEM1AFivEM1BFivES3_S0_ global
+_Z6memberI6recordEDtdtfp_5valueET_ weak comdat
+_ZN1A3getEv weak comdat
+_ZN1B3getEv weak comdat
+main global

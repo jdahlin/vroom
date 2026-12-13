@@ -1,0 +1,8 @@
+_ZL4gone local
+_ZN3arrcvPiEv weak comdat
+_ZN3objC2Ev weak comdat
+_ZN3objD0Ev weak comdat
+_ZN3objD2Ev weak comdat
+_ZNK3rawI3objEcvPS0_Ev weak comdat
+_ZTV3obj weak comdat
+main global

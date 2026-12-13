@@ -1,0 +1,5 @@
+_ZN3arg5probeIN4temp3BoxINS_1AEEEEEiRKT_ weak comdat
+_ZN3arg5probeIN4temp3BoxIPNS2_INS_1AEEEEEEEiRKT_ weak comdat
+_ZN3arg5probeIN4temp4WithINS_6HolderEEEEEiRKT_ weak comdat
+_ZN4pack6packedIN5other4ListIJiNS_1PEEEEEEiRKT_ weak comdat
+main global

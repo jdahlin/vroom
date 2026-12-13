@@ -1,0 +1,5 @@
+_Z2mkI2AdI3Hasi2TLIJiEEERK1MIiEEiPFT_T0_E weak comdat
+_ZN1CI3Has2TLIJiEES2_E7collectIS1_IJicEEEEvT_ weak comdat
+_ZN1CI3Has2TLIJiEES2_EC2Ev weak comdat
+_ZN1FI3Has2TLIJiEES2_E6createIiEE2AdIS0_T_S2_ERK1MIS6_E weak comdat
+main global

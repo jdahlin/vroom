@@ -1,0 +1,8 @@
+_Z14call_with_packIJicslE12double_valueiEiRT0_T1_ weak comdat
+_Z7size_ofIJEEiR4packIJDpT_EE weak comdat hidden
+_Z7size_ofIJicEEiR4packIJDpT_EE weak comdat hidden
+_Z8value_ofIiET_RK3oneIS0_E weak comdat
+_ZN12double_valueclEi weak comdat
+_ZN4packIJEE1nEv weak comdat
+_ZN4packIJicEE1nEv weak comdat
+main global

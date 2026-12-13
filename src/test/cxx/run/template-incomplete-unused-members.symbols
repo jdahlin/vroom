@@ -1,0 +1,9 @@
+_Z6retainI13CompleteLaterEvPT_ weak comdat
+_Z7releaseI13CompleteLaterEvPT_ weak comdat
+_ZN13CompleteLater3refEv weak comdat
+_ZN13CompleteLater5unrefEv weak comdat
+_ZN13CompleteLaterC2Ev weak comdat
+_ZN3RefI13CompleteLaterEC2EPS0_ weak comdat
+_ZN3RefI13CompleteLaterEC2ERKS1_ weak comdat
+_ZN3RefI13CompleteLaterED2Ev weak comdat
+main global

@@ -1,0 +1,5 @@
+_ZN4pickIiE5whichEv weak comdat
+_ZN4pickIlE5whichEv weak comdat
+_ZN7boundedIiE5whichEv weak comdat
+_ZN7boundedIjE5whichEv weak comdat
+main global

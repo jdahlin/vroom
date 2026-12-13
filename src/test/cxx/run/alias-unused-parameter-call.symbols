@@ -1,0 +1,6 @@
+_Z4lookR3setIP1PERKS1_ global
+_Z4pickI3hasEiiT_ weak comdat
+_Z4pickI7has_notEilT_ weak comdat
+_Z5widenIiElRKl weak comdat
+_ZN3setIP1PE4findIS1_EEiRKS1_ weak comdat
+main global

@@ -1,0 +1,5 @@
+_ZN6detail7StorageIiLi2EEC2Ei weak comdat
+_ZN6detail7StorageIiLi3EEC2Ei weak comdat
+_ZN7AliasedC2Ev weak comdat
+_ZN7DerivedIiEC2Ei weak comdat
+main global

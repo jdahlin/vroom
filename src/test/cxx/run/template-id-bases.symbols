@@ -1,0 +1,5 @@
+_ZN5threeC2Ev weak comdat
+_ZNK6holderIiE3getEv weak comdat
+_ZNK6holderIlE3getEv weak comdat
+_ZNK7countedI5threeE5countEv weak comdat
+main global

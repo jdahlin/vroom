@@ -1,0 +1,6 @@
+_Z8trait_ofIiTnDaL2Tr1EEiRK6holderIT_XT0_EE weak comdat
+_ZL3refIiEPT_S1_ local
+_ZL3refIiTnDaL2Tr1EEPT_RK6holderIS1_XT0_EE local
+_ZNK6holderIiL2Tr1EE3getEv weak comdat
+_ZNK6holderIiL2Tr1EE5traitEv weak comdat
+main global

@@ -1,0 +1,10 @@
+_ZL6resets local
+_ZN11traced_baseC2Ev weak comdat
+_ZN12basic_tracedIiEC2Ev weak comdat
+_ZN6tracedIiE5ResetIiEEvPiPT_ weak comdat
+_ZN6tracedIiE5ResetIiEEvPiPT_i weak comdat
+_ZN6tracedIiEC2Ev weak comdat
+_ZN7console5clearEv weak comdat
+_ZN7consoleC2Ev weak comdat
+_ZNK12basic_tracedIiE3getEv weak comdat
+main global

@@ -1,0 +1,5 @@
+_ZL4pickO6Target local
+_ZL4pickR6Target local
+_ZN6TargetC2Ei weak comdat
+_ZNK21SourceWithPrvalueConvcv6TargetEv weak comdat
+main global

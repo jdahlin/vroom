@@ -1,0 +1,15 @@
+_Z4foldIJiiEEvDpT_ weak comdat
+_ZL2mkv local
+_ZN1AD2Ev weak comdat
+_ZN1BC2Ei weak comdat
+_ZN1BC2Ev weak comdat
+_ZN1BD2Ev weak comdat
+_ZN1MD2Ev weak comdat
+_ZN1TC2ERKS_ weak comdat
+_ZN1TC2Ei weak comdat
+_ZN1TD2Ev weak comdat
+_ZN4PairC2ERKS_ weak comdat
+_ZN4PairD2Ev weak comdat
+_ZZ4mainEN3$_0D2Ev local
+_ZZ4mainENK3$_0clEv local
+main global

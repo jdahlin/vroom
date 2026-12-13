@@ -1,0 +1,23 @@
+_GLOBAL__sub_I_old_function_pointers.cpp local
+_ZL1Fv local
+_ZL1v local
+_ZL2v2 local
+_ZL3regR2TS local
+_ZL4hits local
+_ZL4regfRK2TC local
+_ZL7fp_mainv local
+_ZL7ns_mainv local
+_ZL8consume2PKii local
+_ZL8ns3_mainv local
+_ZN1DC2Ev weak comdat
+_ZN1HC2Ev weak comdat
+_ZN2P2C2Ei weak comdat
+_ZN2P2C2Ev weak comdat
+_ZN2S2C2Ei weak comdat
+_ZN2S2C2Ev weak comdat
+_ZN2TCC2EPFvvEPKc weak comdat
+_ZN2TSC2Ev weak comdat
+_ZN2TSmlEPKc weak comdat
+__cxx_global_var_init local
+__cxx_global_var_init.1 local
+main global

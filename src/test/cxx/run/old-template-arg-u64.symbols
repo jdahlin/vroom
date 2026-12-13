@@ -1,0 +1,4 @@
+_ZN1S6uniqueEm weak comdat
+_ZN1uILy18446744073709551615EE1fEv weak comdat
+_ZN1uILy9223372036854775808EE1fEv weak comdat
+main global

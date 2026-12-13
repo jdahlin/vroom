@@ -1,0 +1,8 @@
+_ZL7deleted local
+_ZN1AI1DEC2Ev weak comdat
+_ZN1AI1DEdlEPv weak comdat
+_ZN1AI1DEnwEmd weak comdat
+_ZN1AIiEC2Ev weak comdat
+_ZN1AIiEnwEmd weak comdat
+_ZN1D7deallocEPv weak comdat
+main global

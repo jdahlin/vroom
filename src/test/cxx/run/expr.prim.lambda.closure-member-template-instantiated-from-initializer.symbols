@@ -1,0 +1,7 @@
+_ZN1O7DefaultE global
+_ZN1PC2I1OEE3tagIT_E weak comdat
+_ZN1RI1OEC2Ev weak comdat
+_ZZN1PC1I1OEE3tagIT_EENKUlvE_clEv weak comdat
+_ZZN1PC1I1OEE3tagIT_EENKUlvE_cvPFPKivEEv weak comdat
+_ZZN1PC1I1OEE3tagIT_EENUlvE_8__invokeEv weak comdat
+main global

@@ -1,0 +1,9 @@
+_ZN1RIiE4headE weak comdat
+_ZN1RIiEC2Ei weak comdat
+_ZN1XIiE1gE weak comdat
+_ZN1XIiE1hE weak comdat
+_ZN1XIiE1rE weak comdat
+_ZN1XIiE2ppE weak comdat
+five global
+main global
+six global

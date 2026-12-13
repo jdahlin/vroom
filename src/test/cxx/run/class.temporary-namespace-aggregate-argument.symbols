@@ -1,0 +1,10 @@
+_GLOBAL__sub_I_class.temporary_namespace_aggregate_argument.cpp local
+_Z1fRK1A global
+_ZN1DC2ERK1A weak comdat
+__cxx_global_var_init local
+__cxx_global_var_init.1 local
+__cxx_global_var_init.2 local
+d global
+e global
+list global
+main global

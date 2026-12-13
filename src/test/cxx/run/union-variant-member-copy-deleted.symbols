@@ -1,0 +1,16 @@
+_ZL4copyRK3TopIJ4TextiEE local
+_ZN3AltILj0E4TextEC2ERKS0_ weak comdat
+_ZN3AltILj0E4TextED2Ev weak comdat
+_ZN3MidIJ4TextiEECI24BaseIJS0_iEEIS0_EERKT_ weak comdat
+_ZN3MidIJ4TextiEED2Ev weak comdat
+_ZN3TopIJ4TextiEEC2ERKS1_ weak comdat
+_ZN3TopIJ4TextiEECI24BaseIJS0_iEEIS0_EERKT_ weak comdat
+_ZN3TopIJ4TextiEED2Ev weak comdat
+_ZN4BaseIJ4TextiEEC2IS0_EERKT_ weak comdat
+_ZN4BaseIJ4TextiEED2Ev weak comdat
+_ZN4TextC2ERKS_ weak comdat
+_ZN4TextC2Ei weak comdat
+_ZN4TextD2Ev weak comdat
+_ZN7StorageILj0EJ4TextiEEC2ERKS0_ weak comdat
+_ZN7StorageILj0EJ4TextiEED2Ev weak comdat
+main global

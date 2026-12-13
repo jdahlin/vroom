@@ -1,0 +1,9 @@
+_ZL9destroyed local
+_ZN5OwnerI3JobEC2EPS0_ weak comdat
+_ZN5OwnerI3JobED2Ev weak comdat
+_ZN8Platform4postE5OwnerI3JobE weak comdat
+_ZN8PlatformC2Ev weak comdat
+_ZN8PlatformD0Ev weak comdat
+_ZN8PlatformD2Ev weak comdat
+_ZTV8Platform weak comdat
+main global

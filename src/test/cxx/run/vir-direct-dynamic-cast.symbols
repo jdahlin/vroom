@@ -1,0 +1,21 @@
+_Z4downP1B global
+_Z5wholeP1B global
+_Z6acrossP1B global
+_ZN1A1aEv weak comdat
+_ZN1AC2Ev weak comdat
+_ZN1B1bEv weak comdat
+_ZN1BC2Ev weak comdat
+_ZN1CC2Ev weak comdat
+_ZTI1A weak comdat
+_ZTI1B weak comdat
+_ZTI1C weak comdat
+_ZTS1A weak comdat
+_ZTS1B weak comdat
+_ZTS1C weak comdat
+_ZTV1A weak comdat
+_ZTV1B weak comdat
+_ZTV1C weak comdat
+_ZTVN10__cxxabiv117__class_type_infoE global
+_ZTVN10__cxxabiv121__vmi_class_type_infoE global
+__dynamic_cast global
+main global

@@ -1,0 +1,15 @@
+_ZN3Box4stepEv weak comdat
+_ZN3Box9get_valueEv weak comdat
+_ZN3Box9set_valueEi weak comdat
+_ZN7Derived9qualifiedEv weak comdat
+_ZN7WrappedI3NumE1gEv weak comdat
+_ZN7WrappedI3NumE1hEv weak comdat
+_ZN7WrappedI3NumE9get_valueEv weak comdat
+_ZN7WrappedI3NumE9set_valueES0_ weak comdat
+_ZN7WrappedIiE1gEv weak comdat
+_ZN7WrappedIiE1hEv weak comdat
+_ZN7WrappedIiE9get_valueEv weak comdat
+_ZN7WrappedIiE9set_valueEi weak comdat
+_ZNK3NummlEi weak comdat
+_ZNK3NumplEi weak comdat
+main global

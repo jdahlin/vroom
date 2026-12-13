@@ -1,0 +1,9 @@
+_ZL10interleaveDv4_iS_ local
+_ZL15elementwise_maxDv4_iS_ local
+_ZL5totalDv4_i local
+_ZL6to_intDv4_f local
+_ZL7add_satDv4_iS_ local
+_ZL7reverseDv4_i local
+_ZL7sub_satDv4_iS_ local
+_ZL8to_floatDv4_i local
+main global

@@ -1,0 +1,5 @@
+_Z3subPi2SV global
+_ZN2SB3setEi weak
+_ZN2SBC2Ev weak comdat
+_ZN2SVC2EPKc weak comdat
+main global

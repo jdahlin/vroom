@@ -1,0 +1,11 @@
+_Z3twoIJiiEEiDpT_ weak comdat
+_Z4listIJEEiDpT_ weak comdat
+_Z4listIJiiiEEiDpT_ weak comdat
+_Z9aggregateIJiiEEiDpT_ weak comdat
+_ZN3TwoC2Eii weak comdat
+_ZN3TwoC2Ev weak comdat
+_ZN4ListC2ESt16initializer_listIiE weak comdat
+_ZN4ListC2Ev weak comdat
+_ZNKSt16initializer_listIiE3endEv weak comdat
+_ZNKSt16initializer_listIiE5beginEv weak comdat
+main global

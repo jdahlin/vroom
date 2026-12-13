@@ -1,0 +1,8 @@
+_ZN1L5whichEi weak comdat
+_ZN1LixEi weak comdat
+_ZN1U6reduceERK1L global
+_ZNK1L5whichEi weak comdat
+_ZNK1LixEi weak comdat
+_ZNK1Q9collapsedEv weak comdat
+_ZNK1U4peekEv global
+main global

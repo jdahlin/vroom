@@ -1,0 +1,10 @@
+_ZN3det10locale_refC1INS_3locEEERKT_ weak comdat
+_ZN3det10locale_refC2INS_3locEEERKT_ weak comdat
+_ZN3det4drag10to_decimalIdEENS0_2fpIT_EES3_ weak comdat
+_ZN3det4drag10to_decimalIfEENS0_2fpIT_EES3_ weak comdat
+_ZN3det6bufferIcE6appendIcEEvPKT_S5_ weak comdat
+_ZN3det6bufferIcEC2Ev weak comdat
+_ZN3det6bufferIwE6appendIwEEvPKT_S5_ weak comdat
+_ZN3det6bufferIwEC2Ev weak comdat
+_ZNK3det10locale_ref3getINS_3locEEET_v weak comdat
+main global

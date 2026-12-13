@@ -1,0 +1,5 @@
+_ZN4root5twiceILi2EiEEiT0_ weak comdat
+_ZN4root7releaseILi1EJEEEiPvDpT0_ weak comdat
+_ZN4root7releaseILi2EJiEEEiPvDpT0_ weak comdat
+_ZN4root7releaseILi3EJicEEEiPvDpT0_ weak comdat
+main global

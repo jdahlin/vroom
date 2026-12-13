@@ -1,0 +1,12 @@
+_Z1aI1SEiRKT_Q1CIS2_E weak comdat
+_Z1bI1SQ1CIKT_EEiRS2_ weak comdat
+_Z1cI1SQaa1CIRT_E1CIRKS1_EEiS4_S2_ weak comdat
+_Z1dITk1C1SEiRKT_Q1DIS2_S1_E weak comdat
+_Z1gI1SEiPT_Qaa1CIS2_E1DIKS1_PS3_E weak comdat
+_Z4callI1SEiRKT_ weak comdat
+_ZZ4callI1SEiRKT_ENKUlS3_E_clIS0_EEDaS3_ weak comdat
+_ZZ4callI1SEiRKT_ENKUlTk1CS3_E_clIS0_EEDaS3_ weak comdat
+_ZZ4callI1SEiRKT_ENKUlTyQ1CIKTL0__ES3_E_clIS0_EEDaS3_ weak comdat
+_ZZ4callI1SEiRKT_ENKUlTyS1_E_clIS0_EEDaS1_Q1CIRKTL0__E weak comdat
+_ZZ4callI1SEiRKT_ENKUlTyS3_E_clIS0_EEDaS3_Q1CIKTL0__E weak comdat
+main global

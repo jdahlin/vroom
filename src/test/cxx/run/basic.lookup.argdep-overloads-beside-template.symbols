@@ -1,0 +1,6 @@
+_ZN4user3putER4jsonNS_1aE global
+_ZN4user3putER4jsonNS_1bE global
+_ZN4user3putER4jsonNS_1cE global
+_ZN7library3putIiEEiR4jsonPKT_ weak comdat
+_ZN7library4callEv global
+main global

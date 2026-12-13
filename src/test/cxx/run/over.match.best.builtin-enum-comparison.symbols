@@ -1,0 +1,5 @@
+_ZN8EncodingC2ENS_2idE weak comdat
+_ZNK8Encoding3mibEv weak comdat
+_ZeqRK8EncodingNS_2idE weak comdat
+_ZeqRK8EncodingS1_ weak comdat
+main global

@@ -1,0 +1,9 @@
+_Z4callIRA2_KcEi1WOT_ weak comdat
+_Z4makev global
+_Z4takeRK5Empty global
+_Z6tagged3tagILi0EE1WPKc global
+_ZN4DtorC2Ev weak comdat
+_ZN4DtorD2Ev weak comdat
+_ZNK5Empty5sevenEv weak comdat
+destroyed global
+main global

@@ -1,0 +1,5 @@
+_Z5twiceIiEDk4WordT_ weak comdat
+_ZN2ns4halfIiEEDkNS_5SmallET_ weak comdat
+_ZNK7counter3addIiEEDk4WordT_ weak comdat
+global global
+main global

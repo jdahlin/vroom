@@ -1,0 +1,6 @@
+_ZN3TagC1Eii global
+_ZN3TagC2Eii global
+_ZN4PairC2Ev weak comdat
+_ZN5RangeC2Eiii weak comdat
+_ZNK5Range5countEv weak comdat
+main global

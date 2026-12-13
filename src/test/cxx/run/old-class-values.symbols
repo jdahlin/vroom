@@ -1,0 +1,17 @@
+_ZL3bigl local
+_ZL4live local
+_ZL4makei local
+_ZL5moves local
+_ZL5total3Buf local
+_ZL6copies local
+_ZL6originv local
+_ZL9total_refRK3Buf local
+_ZN2PtC2Eii weak comdat
+_ZN3BigC2El weak comdat
+_ZN3BufC2ERKS_ weak comdat
+_ZN3BufC2Ei weak comdat
+_ZN3BufD2Ev weak comdat
+_ZNK2Pt4plusES_ weak comdat
+_ZNK3Buf3sumEv weak comdat
+_ZNK3Buf5twiceEv global
+main global

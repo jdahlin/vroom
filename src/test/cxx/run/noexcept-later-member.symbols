@@ -1,0 +1,5 @@
+_ZN1A4swapERS_ global
+_ZN1A5maybeERS_ weak comdat
+_ZN1A6helperERS_ weak comdat
+_ZN1A7throwerERS_ weak comdat
+main global

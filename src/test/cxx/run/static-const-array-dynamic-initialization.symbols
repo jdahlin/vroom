@@ -1,0 +1,13 @@
+_GLOBAL__sub_I_static_const_array_dynamic_initialization.cpp local
+_Z17constant_elementsIaEii weak comdat
+_Z4takeIiET_i weak comdat
+_ZGVZ17constant_elementsIaEiiE5lanes weak comdat
+_ZGVZ4mainE3two local
+_ZGVZ4takeIiET_iE5local weak comdat
+_ZL4next local
+_ZL6global local
+_ZZ17constant_elementsIaEiiE5lanes weak comdat
+_ZZ4mainE3two local
+_ZZ4takeIiET_iE5local weak comdat
+__cxx_global_var_init local
+main global

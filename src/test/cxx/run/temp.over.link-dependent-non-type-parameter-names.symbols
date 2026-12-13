@@ -1,0 +1,7 @@
+_Z4JustIiTnPN9enable_ifIXntsr12is_referenceIT_EE5valueEvE4typeELPv0EE5MaybeIS1_EOS1_ weak comdat
+_Z4JustIlTnPN9enable_ifIXntsr12is_referenceIT_EE5valueEvE4typeELPv0EE5MaybeIS1_EOS1_ weak comdat
+_ZN5MaybeIiEC2EOi weak comdat
+_ZN5MaybeIlEC2EOl weak comdat
+_ZNK5MaybeIiE3getEv weak comdat
+_ZNK5MaybeIlE3getEv weak comdat
+main global

@@ -1,0 +1,8 @@
+_ZL3sum4SpanIK3ArgE local
+_ZN3ArgC2IiEERKT_ weak comdat
+_ZN3ArgC2IlEERKT_ weak comdat
+_ZN4SpanIK3ArgEC2IS1_mEESt16initializer_listIS0_E weak comdat
+_ZN5TakesC2IiEE4PairT_ weak comdat
+_ZNKSt16initializer_listI3ArgE3endEv weak comdat
+_ZNKSt16initializer_listI3ArgE5beginEv weak comdat
+main global

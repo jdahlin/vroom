@@ -1,0 +1,14 @@
+_Z6from_aP1A global
+_Z6from_bP1B global
+_ZN1AC1Ev weak comdat
+_ZN1AC2Ev weak comdat
+_ZN1BC2Ev weak comdat
+_ZN1DC1Ev weak comdat
+_ZN1VC2Ev weak comdat
+_ZTC1D0_1A weak comdat
+_ZTC1D16_1B weak comdat
+_ZTT1A weak comdat
+_ZTT1D weak comdat
+_ZTV1A weak comdat
+_ZTV1D weak comdat
+main global

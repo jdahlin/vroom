@@ -1,0 +1,18 @@
+_Z10delete_arrP10Incomplete global
+_Z10delete_oneP10Incomplete global
+_Z16use_forward_onlyv global
+_ZN4PoolI10IncompleteE5cleanEv weak comdat
+_ZN4PoolI10IncompleteEC2Ev weak comdat
+_ZN4PoolI10IncompleteED0Ev weak comdat
+_ZN4PoolI10IncompleteED2Ev weak comdat
+_ZN4PoolI11ForwardOnlyE5cleanEv weak comdat
+_ZN4PoolI11ForwardOnlyEC2Ev weak comdat
+_ZN4PoolI11ForwardOnlyED0Ev weak comdat
+_ZN4PoolI11ForwardOnlyED2Ev weak comdat
+_ZN8PoolBaseC2Ev weak comdat
+_ZN8PoolBaseD0Ev weak comdat
+_ZN8PoolBaseD2Ev weak comdat
+_ZTV4PoolI10IncompleteE weak comdat
+_ZTV4PoolI11ForwardOnlyE weak comdat
+_ZTV8PoolBase weak comdat
+main global

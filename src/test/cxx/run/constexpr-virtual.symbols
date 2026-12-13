@@ -1,0 +1,25 @@
+_Z11second_basev weak comdat
+_Z15through_pointerv weak comdat
+_Z17through_referencev weak comdat
+_Z18from_base_functionv weak comdat
+_Z6directv weak comdat
+_ZN4BaseC2Ev weak comdat
+_ZN4LeafC2Ev weak comdat
+_ZN5MultiC2Ev weak comdat
+_ZN5OtherC2Ev weak comdat
+_ZN6MiddleC2Ev weak comdat
+_ZNK4Base1fEv weak comdat
+_ZNK4Base1gEv weak comdat
+_ZNK4Base6call_fEv weak comdat
+_ZNK4Leaf1gEv weak comdat
+_ZNK5Multi1fEv weak comdat
+_ZNK5Multi1hEv weak comdat
+_ZNK5Other1hEv weak comdat
+_ZNK6Middle1fEv weak comdat
+_ZTV4Base weak comdat
+_ZTV4Leaf weak comdat
+_ZTV5Multi weak comdat
+_ZTV5Other weak comdat
+_ZTV6Middle weak comdat
+_ZThn16_NK5Multi1fEv weak comdat
+main global

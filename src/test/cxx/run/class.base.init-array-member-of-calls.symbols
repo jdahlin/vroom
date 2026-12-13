@@ -1,0 +1,9 @@
+_ZL6copies local
+_ZL9destroyed local
+_ZN5Table6createEi weak comdat
+_ZN5TableC2Ev weak comdat
+_ZN5TableD2Ev weak comdat
+_ZN5arrayI5TableLm3EED2Ev weak comdat
+_ZN6HolderC2Eiii weak comdat
+_ZN6HolderD2Ev weak comdat
+main global

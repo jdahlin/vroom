@@ -1,0 +1,20 @@
+_GLOBAL__sub_I_expr.ass_overloaded_right_operand_first.cpp local
+_ZL10left_plainv local
+_ZL10left_valuev local
+_ZL11right_plainv local
+_ZL11right_valuev local
+_ZL12left_counterv local
+_ZL13right_counterv local
+_ZL1n local
+_ZL1t local
+_ZL4growv local
+_ZL5order local
+_ZL6plains local
+_ZL6values local
+_ZL8counters local
+_ZN5tableC2Ev weak comdat
+_ZN5tableixEi weak comdat
+_ZN5valueaSERKS_ weak comdat
+_ZpLR7counterRKS_ local
+__cxx_global_var_init local
+main global

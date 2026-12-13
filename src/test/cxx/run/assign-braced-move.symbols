@@ -1,0 +1,5 @@
+_ZN1A5resetEv weak comdat
+_ZN1AC2Eii weak comdat
+_ZN1AC2Ev weak comdat
+_ZN1AaSEOS_ weak comdat
+main global

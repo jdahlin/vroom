@@ -1,0 +1,14 @@
+_Z3runv weak comdat
+_ZL5value local
+_ZN10from_plainCI25plainEi weak comdat
+_ZN3midCI25tbaseIRiEEiOT_ weak comdat
+_ZN3midCI25tbaseIiEEiOT_ weak comdat
+_ZN3midCI25tbaseIlEEiOT_ weak comdat
+_ZN4leafCI25tbaseIiEEiOT_ weak comdat
+_ZN4leafCI25tbaseIlEEiOT_ weak comdat
+_ZN5otherC2Ev weak comdat
+_ZN5plainC2Ei weak comdat
+_ZN5tbaseC2IRiEEiOT_ weak comdat
+_ZN5tbaseC2IiEEiOT_ weak comdat
+_ZN5tbaseC2IlEEiOT_ weak comdat
+main global

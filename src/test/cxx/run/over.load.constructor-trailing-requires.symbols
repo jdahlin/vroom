@@ -1,0 +1,5 @@
+_ZN6taggedIcE4makeEl weak comdat
+_ZN6taggedIcEC2El weak comdat
+_ZN6taggedIlE4makeEl weak comdat
+_ZN6taggedIlEC2ElQ3bigIT_E weak comdat
+main global

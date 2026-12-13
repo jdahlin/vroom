@@ -1,0 +1,4 @@
+_ZN2FTILj32EE1gEv weak comdat
+_ZN2FTILj32EE3SetEi weak comdat
+_ZN2FTILj32EE3SetILj3EEEiRK2SVIfXT_ESt5AllocIfEEi weak comdat
+main global

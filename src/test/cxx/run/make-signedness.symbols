@@ -1,0 +1,4 @@
+_Z11as_unsignedIiEu15__make_unsignedIT_ES0_ weak comdat
+_Z4keepIiEu11__remove_cvIT_ES0_ weak comdat
+_Z5widenIiEu15__make_unsignedIT_ES0_ weak comdat
+main global

@@ -1,0 +1,19 @@
+_Z1fv global
+_Z1gv global
+_Z1hv global
+_Z1kv global
+_ZN1N3getEv weak comdat
+_ZN1PptEv weak comdat
+_ZN1T3runEv weak comdat
+_ZN1T4findIiEEiRKT_ weak comdat
+_ZN1TC2Ev weak comdat
+_ZN2MIC2E2TI weak comdat
+_ZN2PPptEv weak comdat
+_ZN2PrI2MIbEC2I2TIbEEOS_IT_T0_E weak comdat
+_ZN2PrI2TIbEC2ES0_b weak comdat
+_ZN2PrI2TIlEC2ES0_l weak comdat
+_ZN2PrI3BiglEC2I2TIlEEOS_IT_T0_E weak comdat
+_ZN3BigC2E2TI weak comdat
+_ZNK1T4findIiEEiRKT_ weak comdat
+_ZZN1T3runEvENKUlvE_clEv weak comdat
+main global

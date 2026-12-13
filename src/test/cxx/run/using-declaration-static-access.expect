@@ -1,0 +1,7 @@
+vtest-expect exit=0
+f int 1
+f2 2 3
+g 4
+h 5
+h char 97
+f int 6

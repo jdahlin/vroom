@@ -1,0 +1,8 @@
+_Z1fPKc global
+_Z1fl global
+_ZN1VC2EDn weak comdat
+_ZN1VC2ESt16initializer_listIS_E weak comdat
+_ZN1VC2Ei weak comdat
+_ZNKSt16initializer_listI1VE3endEv weak comdat
+_ZNKSt16initializer_listI1VE5beginEv weak comdat
+main global

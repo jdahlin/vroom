@@ -1,0 +1,8 @@
+_ZL5moves local
+_ZL6copies local
+_ZN12small_vectorC2Ev weak comdat
+_ZN12text_builderILi0EEC2EiPi weak comdat
+_ZN12text_builderILi1EEC2EiPi weak comdat
+_ZN13parenthesizedC2Ei weak comdat
+_ZN7builderILi1EEC2Ei weak comdat
+main global

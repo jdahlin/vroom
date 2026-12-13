@@ -1,0 +1,7 @@
+_ZL11from_lvalueRK7Builder local
+_ZL11from_rvalue7Builder local
+_ZN6StatusC2Ei weak comdat
+_ZNKR7Buildercv6StatusEv weak comdat
+_ZNO7Buildercv6StatusEv weak comdat
+_ZNR10OnlyLvaluecv6StatusEv weak comdat
+main global

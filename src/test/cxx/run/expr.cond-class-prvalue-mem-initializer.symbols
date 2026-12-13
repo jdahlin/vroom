@@ -1,0 +1,5 @@
+_ZL4makei local
+_ZN4selfC2Ei weak comdat
+_ZN6holderC2Eb weak comdat
+_ZNK4self2okEv weak comdat
+main global

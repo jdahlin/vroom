@@ -1,0 +1,5 @@
+_ZL6object local
+_ZN5NamedC2Ev weak comdat
+_ZN5OuterC2Ev weak comdat
+_ZN5OuterUt0_C2Ev weak comdat
+main global

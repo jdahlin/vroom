@@ -1,0 +1,7 @@
+_ZN5outer3imp5countE global
+_ZN5outer3imp5plainEi global
+_ZN5outer3imp5twiceIiEEiT_ weak comdat
+_ZN5outer3runEi global
+_ZN5outerC1Ev global
+_ZN5outerC2Ev global
+main global

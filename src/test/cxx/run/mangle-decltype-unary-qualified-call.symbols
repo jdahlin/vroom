@@ -1,0 +1,5 @@
+_Z1fv global
+_ZN2st2mvIiEEOT_RS1_ weak comdat
+_ZN2st3fwdIPiEEOT_RS2_ weak comdat
+_ZNK1FclIPiEEDTclsr2stE2mvdeclsr2stE3fwdIT_Efp_EEERS2_ weak comdat
+main global

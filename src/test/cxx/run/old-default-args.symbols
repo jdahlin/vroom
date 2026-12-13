@@ -1,0 +1,9 @@
+_ZL3addiii local
+_ZL5scale local
+_ZN1n5twiceEi global
+_ZN3Box4unitEi weak comdat
+_ZN3BoxC2Eii weak comdat
+_ZN6HolderIiEC2Ei weak comdat
+_ZNK3Box4areaEi weak comdat
+_ZNK6HolderIiE3getEi weak comdat
+main global

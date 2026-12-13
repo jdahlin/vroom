@@ -1,0 +1,15 @@
+_ZL4callR5Match local
+_ZN5After1gEv weak comdat
+_ZN5AfterC2Ev weak comdat
+_ZN5Match3getEv weak comdat
+_ZN5MatchC2Ev weak comdat
+_ZN5PlainC2Ev weak comdat
+_ZN5Small1fEv weak comdat
+_ZN5SmallC2Ev weak comdat
+_ZN7Derived3getEv weak comdat
+_ZN7DerivedC2Ev weak comdat
+_ZTV5After weak comdat
+_ZTV5Match weak comdat
+_ZTV5Small weak comdat
+_ZTV7Derived weak comdat
+main global

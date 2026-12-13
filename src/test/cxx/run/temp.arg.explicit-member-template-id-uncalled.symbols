@@ -1,0 +1,7 @@
+_Z3useIPFbiEEiT_RK1G weak comdat
+_Z3useIPFiiEEiT_RK1G weak comdat
+_Z7throughRK1G global
+_ZN1G5IsRefILi3EEEbi weak comdat
+_ZN1G5IsRefILi4EEEbi weak comdat
+_ZN1G7size_ofIlEEii weak comdat
+main global

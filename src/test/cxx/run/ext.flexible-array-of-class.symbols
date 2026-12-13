@@ -1,0 +1,10 @@
+_ZN4ZeroC2ERKS_ weak comdat
+_ZN4ZeroC2Ev weak comdat
+_ZN6HeaderC2ERKS_ weak comdat
+_ZN6HeaderC2Ev weak comdat
+_ZN7ElementC2ERKS_ weak comdat
+_ZN7ElementC2Ev weak comdat
+_ZN8FlexibleC2ERKS_ weak comdat
+_ZN8FlexibleC2Ev weak comdat
+made global
+main global

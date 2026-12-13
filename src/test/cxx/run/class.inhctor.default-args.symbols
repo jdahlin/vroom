@@ -1,0 +1,4 @@
+_ZN4BaseC2Eiii weak comdat
+_ZN7DerivedCI24BaseEiii weak comdat
+_ZNK7Derived3sumEv weak comdat
+main global

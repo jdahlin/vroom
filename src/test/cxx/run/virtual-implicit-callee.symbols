@@ -1,0 +1,13 @@
+_Z13parenthesizedR4Base global
+_Z3sumR4Base global
+_ZN4Base3endEv weak comdat
+_ZN4Base3oneEv weak comdat
+_ZN4Base5beginEv weak comdat
+_ZN4BaseC2Ev weak comdat
+_ZN7Derived3endEv weak comdat
+_ZN7Derived3oneEv weak comdat
+_ZN7DerivedC2Ev weak comdat
+_ZTV4Base weak comdat
+_ZTV7Derived weak comdat
+arr global
+main global

@@ -1,0 +1,5 @@
+_ZL6copies local
+_ZN6TargetC2Ei weak comdat
+_ZNK6Sourcecv5PlainEv weak comdat
+_ZNK6Sourcecv6TargetEv weak comdat
+main global

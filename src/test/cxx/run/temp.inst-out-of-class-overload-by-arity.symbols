@@ -1,0 +1,9 @@
+_ZN3vecI9move_onlyE6resizeEi weak comdat
+_ZN3vecI9move_onlyEC2Ev weak comdat
+_ZN3vecIiE6resizeEiRKi weak comdat
+_ZN3vecIiEC2Ev weak comdat
+_ZN9move_onlyC2Ev weak comdat
+_ZNK3vecI9move_onlyE5countEv weak comdat
+_ZNK3vecIiE5countEi weak comdat
+_ZNK3vecIiE5countEv weak comdat
+main global

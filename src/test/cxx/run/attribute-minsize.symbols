@@ -1,0 +1,4 @@
+_ZL3addii local
+_ZN7Counter4bumpEv weak comdat
+_ZN7CounterC2Ev weak comdat
+main global

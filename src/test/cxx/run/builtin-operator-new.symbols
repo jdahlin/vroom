@@ -1,0 +1,12 @@
+_Z10deallocateIiEvPT_ weak comdat
+_Z8allocateI3BigEPT_13element_countm weak comdat
+_Z8allocateIiEPT_13element_countm weak comdat
+_ZL12aligned_news local
+_ZL4used local
+_ZL5arena local
+_ZN1AIiE3getEm weak comdat
+_ZdlPv global
+_ZdlPvSt11align_val_t global
+_Znwm global
+_ZnwmSt11align_val_t global
+main global

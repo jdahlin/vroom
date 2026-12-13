@@ -1,0 +1,4 @@
+vtest-expect exit=0
+1 0 1 0
+first 42
+4096 4 8 8 32 16

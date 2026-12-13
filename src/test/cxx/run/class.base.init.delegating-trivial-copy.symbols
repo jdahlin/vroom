@@ -1,0 +1,4 @@
+_ZN4Date9from_daysEi weak comdat
+_ZN4DateC2Ei weak comdat
+_ZN4DateC2Eiii weak comdat
+main global

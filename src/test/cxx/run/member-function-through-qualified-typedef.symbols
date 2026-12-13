@@ -1,0 +1,6 @@
+_ZNK1S3getEv global
+_ZNK1ScviEv weak comdat
+_ZNO1S4takeEv global
+main global
+pm global
+pq global

@@ -1,0 +1,4 @@
+_ZN1N2IdC2Ei weak comdat
+_ZNK1N4WrapIiE3getERKNS_2IdE weak comdat
+_ZNK1N4hashINS_2IdEEclERKS1_ weak comdat
+main global

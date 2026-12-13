@@ -1,0 +1,6 @@
+_Z3addci global
+_Z3addii global
+_Z4callIJciEEN3resIJDpT_EE4typeEDpOS1_ weak comdat
+_Z4callIJiiEEN3resIJDpT_EE4typeEDpOS1_ weak comdat
+_Z6directIJiiEEN3resIJDpT_EE4typeEDpOS1_ weak comdat
+main global

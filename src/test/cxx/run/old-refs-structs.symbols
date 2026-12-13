@@ -1,0 +1,20 @@
+_Z11through_refi global
+_Z3incRi global
+_Z3mid5PointS_ global
+_Z4areaRK4Rect global
+_Z4growR4Recti global
+_Z4moveP5Pointii global
+_Z4pickRiS_b global
+_Z5swap_RlS_ global
+_Z5twiceRKi global
+_ZN3geo5totalERKNS_3BoxES2_ global
+_ZN7Counter4tickEv weak comdat
+_ZN7Counter5limitEv weak comdat
+_ZN7Counter5resetEi weak comdat
+_ZN7Counter5twiceEv weak comdat
+_ZNK3Vec3dotERKS_ global
+_ZNK3Vec4plusES_ global
+_ZNK3geo3Box4areaEv weak comdat
+_ZNK7Counter5valueEv weak comdat
+_ZNK7Counter6scaledEi weak comdat
+main global

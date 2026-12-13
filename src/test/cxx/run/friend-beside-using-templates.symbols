@@ -1,0 +1,5 @@
+_ZN3lib3OutC2Ev weak comdat
+_ZN3lib5ValueC2Ei weak comdat
+_ZN3lib6detaillsINS_4BitsEEET_S3_j weak comdat
+_ZN3liblsERNS_3OutERKNS_5ValueE weak comdat
+main global

@@ -1,0 +1,46 @@
+vtest-expect exit=0
+1 make 1
+2 base1 1
+3 member
+4 drop 1
+5 sum 1
+6 ~member
+7 make 2
+8 copy 102
+9 base1 102
+10 member
+11 drop 102
+12 sum 102
+13 move 1002
+14 make 4
+15 base3 3010
+16 member
+17 drop 4
+18 drop 1002
+19 sum 3010
+20 ~member
+21 ~member
+22 drop 2
+23 make 5
+24 make 7
+25 base3 37
+26 member
+27 drop 7
+28 drop 5
+29 sum 37
+30 ~member
+31 member
+32 member
+33 unpin 8
+34 member
+35 dropped 9
+36 sum 1 8 9
+37 ~member
+38 ~member
+39 ~member
+40 make 10
+41 base1 10
+42 member
+43 drop 10
+44 sum 10
+45 ~member

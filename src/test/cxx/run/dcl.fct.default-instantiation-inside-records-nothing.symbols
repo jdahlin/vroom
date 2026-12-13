@@ -1,0 +1,5 @@
+_ZN3OptI3TokEC2E4Null weak comdat
+_ZN6ParserIcE10unexpectedEi weak comdat
+_ZN6ParserIcE6reportEi3OptI3TokE weak comdat
+_ZN6ParserIcEC2Ev weak comdat
+main global

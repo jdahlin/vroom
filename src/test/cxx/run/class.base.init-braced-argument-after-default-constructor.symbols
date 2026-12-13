@@ -1,0 +1,7 @@
+_ZN5LexerC2Ev weak comdat
+_ZN5StackI5State9ContainerIS0_EEC2ERKS2_ weak comdat
+_ZN9ContainerI5StateEC2ESt16initializer_listIS0_E weak comdat
+_ZNK5StackI5State9ContainerIS0_EE3topEv weak comdat
+_ZNKSt16initializer_listI5StateE3endEv weak comdat
+_ZNKSt16initializer_listI5StateE5beginEv weak comdat
+main global

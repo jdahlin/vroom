@@ -1,0 +1,6 @@
+_Z3useRK1S global
+_ZL6global local
+_ZL7derived local
+_ZNK1S4bumpEv weak comdat
+_ZNK1S5touchEv weak comdat
+main global

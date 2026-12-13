@@ -1,0 +1,6 @@
+_ZN4IterIiEppEv weak comdat
+_ZNK4BaseI7DerivedIiEiE3endEv weak comdat
+_ZNK4BaseI7DerivedIiEiE5beginEv weak comdat
+_ZNK4IterIiEdeEv weak comdat
+_ZNK4IterIiEneERKS0_ weak comdat
+main global

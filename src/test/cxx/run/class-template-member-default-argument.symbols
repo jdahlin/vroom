@@ -1,0 +1,4 @@
+_ZN14allocator_likeIsE5bytesEmm weak comdat
+_ZN14allocator_likeIsE5sizedEi weak comdat
+_ZN8resource8allocateEmm weak comdat
+main global

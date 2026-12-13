@@ -1,0 +1,13 @@
+vtest-expect exit=0
+number 0
+number 1
+number 2
+pointee 2
+number 40
+note 0 9
+number 0
+number 1
+pointee 7
+number 6
+note 5 9
+40 22

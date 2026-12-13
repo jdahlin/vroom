@@ -1,0 +1,5 @@
+_ZN5OuterC2Ei weak comdat
+_ZNK2ns6helperI5PlainE3getERKS1_ weak comdat
+_ZNK2ns6helperIN5Outer5InnerEE3getERKS1_RKS2_ weak comdat
+_ZNK5Outer3runEv global
+main global

@@ -1,0 +1,5 @@
+_Z4fromIiEDTcl4implfp_tlN6detail12identity_tagIT_EEEEERK1SIS2_E weak comdat
+_Z4implIiET_RK1SIS0_EN6detail12identity_tagIS0_EE weak comdat
+_Z5otherIiET_RK1SIS0_E3tagIPS0_E weak comdat
+_Z8from_tagIiEDTcl5otherfp_tl3tagIPT_EEEERK1SIS1_E weak comdat
+main global

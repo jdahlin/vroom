@@ -1,0 +1,4 @@
+_ZN6StrongIiJ6AddOne8DoubleItEEC2Ei weak comdat
+_ZNK6AddOne5mixinI6StrongIiJS_8DoubleItEEiE3incEv weak comdat
+_ZNK8DoubleIt5mixinI6StrongIiJ6AddOneS_EEiE3dblEv weak comdat
+main global

@@ -1,0 +1,5 @@
+_ZN1S1mEv weak comdat
+_ZN1SC2Ev weak comdat
+_ZN6HolderIi1SE3getERS0_ weak comdat
+_ZN6HolderIi1SE4callERS0_ weak comdat
+main global

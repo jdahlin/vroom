@@ -1,0 +1,7 @@
+_ZN3MidaSERKS_ weak comdat
+_ZN3OptC2Ev weak comdat
+_ZN3OptaSERKS_ weak comdat
+_ZN3OptaSEi weak comdat
+_ZN4BaseaSERKS_ weak comdat
+base_copies global
+main global

@@ -1,0 +1,21 @@
+_Z4as_bP6Square global
+_Z4bitsP6Square global
+_Z4pickILi1EEiv weak comdat
+_Z4pickILi5EEiv weak comdat
+_Z5phasei weak comdat
+_Z6from_bP1B global
+_Z8as_shapeP6Square global
+_Z9as_squareP5Shape global
+_Z9from_bitsm global
+_Z9with_initi global
+_ZN1AC2Ev weak comdat
+_ZN1BC2Ev weak comdat
+_ZN5GuardD2Ev weak comdat
+_ZN5Shape5sidesEv weak comdat
+_ZN5ShapeC2Ev weak comdat
+_ZN6Square5sidesEv weak comdat
+_ZN6SquareC2Ev weak comdat
+_ZTV5Shape weak comdat
+_ZTV6Square weak comdat
+destroyed global
+main global

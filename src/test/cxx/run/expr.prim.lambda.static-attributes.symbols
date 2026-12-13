@@ -1,0 +1,8 @@
+_Z5twicei global
+_Z8plus_oneIdET_S0_ weak comdat
+_Z8plus_oneIiET_S0_ weak comdat
+_ZZ4mainEN3$_0clEii local
+_ZZ5twiceiEN3$_0clEi local
+_ZZ8plus_oneIdET_S0_ENUlS0_E_clIdEEDaS0_ weak comdat
+_ZZ8plus_oneIiET_S0_ENUlS0_E_clIiEEDaS0_ weak comdat
+main global

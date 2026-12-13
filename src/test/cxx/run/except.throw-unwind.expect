@@ -1,0 +1,11 @@
+vtest-expect exit=0
+destroy 0
+destroy 10
+returned 0
+destroy 1
+rethrow 41
+destroy 11
+int 41
+destroy 2
+destroy 12
+base 7

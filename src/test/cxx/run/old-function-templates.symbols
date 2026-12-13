@@ -1,0 +1,35 @@
+_Z10count_downIiEiT_ weak comdat
+_Z10count_downIlEiT_ weak comdat
+_Z11sum_squaresIiET_S0_S0_ weak comdat
+_Z3mixIciElT_T0_ weak comdat
+_Z3mixIilElT_T0_ weak comdat
+_Z4bumpIiEvRT_ weak comdat
+_Z4bumpIlEvRT_ weak comdat
+_Z4max_IdET_S0_S0_ weak comdat
+_Z4max_IiET_S0_S0_ weak comdat
+_Z4max_IlET_S0_S0_ weak comdat
+_Z4overIdEiT_ weak comdat
+_Z4overIiEiPT_ weak comdat
+_Z4overi global
+_Z4pickIiERKT_S2_S2_b weak comdat
+_Z5totalI1PEiRKT_ weak comdat
+_Z5widthIcEiT_ weak comdat
+_Z5widthIiEiT_ weak comdat
+_Z5widthIlEiT_ weak comdat
+_Z6squareIiET_S0_ weak comdat
+_Z7convertIiET_l weak comdat
+_Z7convertIsET_l weak comdat
+_Z7size_ofI1PEiv weak comdat
+_Z7size_ofIdEiv weak comdat
+_Z7size_ofIiEiv weak comdat
+_Z9only_thenIiEiT_ weak comdat
+_Z9only_thenIlEiT_ weak comdat
+_ZL13constexpr_ifsv local
+_ZN3Acc3addIcEEvT_ weak comdat
+_ZN3Acc3addIdEEvT_ weak comdat
+_ZN3Acc3addIiEEvT_ weak comdat
+_ZN4util5clampIdEET_S1_S1_S1_ weak comdat
+_ZN4util5clampIiEET_S1_S1_S1_ weak comdat
+_ZNK3Acc3getIcEET_v weak comdat
+_ZNK3Acc3getIlEET_v weak comdat
+main global

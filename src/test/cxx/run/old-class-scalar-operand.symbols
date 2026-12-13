@@ -1,0 +1,8 @@
+_ZN4atomIiE9fetch_addEi weak comdat
+_ZN4atomIiEC2Ei weak comdat
+_ZNK1BIiEcviEv weak comdat
+_ZNK1CcviEv weak comdat
+_ZNK1S1sEv weak comdat
+_ZNK4atomIiE4loadEv weak comdat
+_ZNK4atomIiEcviEv weak comdat
+main global

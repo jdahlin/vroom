@@ -1,0 +1,25 @@
+_GLOBAL__sub_I_array_temporary_destructors.cpp local
+_Z3sumI2spLi1EEiOAT0__T_ weak comdat
+_Z3sumI2spLi2EEiOAT0__T_ weak comdat
+_Z3sumI2spLi3EEiOAT0__T_ weak comdat
+_Z4sumcI2spLi2EEiRAT0__KT_ weak comdat
+_Z4takeILi2EE3arrOAT__2sp weak comdat
+_Z4takeILi3EE3arrOAT__2sp weak comdat
+_ZGVZL5localvE1a local
+_ZL10global_arr local
+_ZL2n_ local
+_ZL4log_ local
+_ZL4markv local
+_ZL5localv local
+_ZL5total local
+_ZL6styles local
+_ZN2spC2Ei weak comdat
+_ZN2spC2Ev weak comdat
+_ZN2spD2Ev weak comdat
+_ZN3arrC2Ev weak comdat
+_ZN3arrD2Ev weak comdat
+_ZZL5localvE1a local
+__cxx_global_var_init local
+__cxx_global_var_init.1 local
+__cxx_global_var_init.2 local
+main global

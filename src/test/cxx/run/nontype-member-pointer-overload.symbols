@@ -1,0 +1,6 @@
+_Z7call_opIiiJEEvP7EmitterbT_T0_DpT1_ weak comdat
+_ZN6HelperIiiJEE4emitIXadL_ZN7Emitter3vopEiiiEEXadL_ZNS2_2opEiiEEEEvii weak comdat
+_ZN7Emitter2opEii weak comdat
+_ZN7Emitter3vopEiii weak comdat
+_ZN7EmitterC2Ev weak comdat
+main global

@@ -1,0 +1,7 @@
+_ZL3getRK6holder local
+_ZL5plus1i local
+_ZL5twicei local
+_ZNK6holdercvRFiiEEv weak comdat
+_ZNK8callableIFiiEEcvRS0_Ev weak comdat
+_ZNK8iteratorIFiiEE3getEv weak comdat
+main global

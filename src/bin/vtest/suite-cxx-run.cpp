@@ -1,0 +1,258 @@
+/*
+ * The cxx-run suite: the C++ front end's programs, src/test/cxx/run, built by vcc's own driver for this
+ * host (x86-64 Linux) at the level given by -O and run.  A program exits 0 or prints what its NAME.expect
+ * says; at -O0 its object defines the symbols NAME.symbols lists.  Comments steer a program:
+ *   cxx-run-flags: F...    flags for the compile (-std=c++17 replaces the default -std=c++20)
+ *   cxx-run-vflags: F...   flags for the compile too (they were vcc's alone while clang compared)
+ *   cxx-run-units: FILE... other sources of the program, in units/
+ *   cxx-run-requires: cpu=NAME  collected on that CPU only
+ *   cxx-run-xfail: ITEM    a known bug (TODO.md): a failure counts as xfail, a pass is an error
+ *   cxx-run-xfail-levels: L  ... at those -O levels only (digits)
+ * NAME.symbols (-O0 only, made by --bless, absent when vcc's names are not clang's: the program runs
+ * code where clang has constant data): the symbols the main object defines.
+ */
+#include "collect.h"
+#include <array>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <sys/stat.h>
+
+namespace vtest_suite
+{
+
+namespace
+{
+
+/* the flags every program has; a program's own come after */
+void common_flags(const Host &h, const Options &o, bool hosted,
+                  Array<char *> *flags)
+{
+    flags->add() = text_dup("--target=x86_64-linux-gnu");
+    flags->add() = text_dup("-nostdinc");
+    flags->add() = text_dup("-I");
+    flags->add() = text_format("%s/src/test/rt/include", h.source_root);
+    flags->add() = text_dup("-isystem");
+    flags->add() = text_format("%s/freestanding", h.headers);
+    if (h.intrinsics_include) { /* ext.clang.intrinsic-headers: a system's <immintrin.h> */
+        flags->add() = text_dup("-isystem");
+        flags->add() = text_dup(h.intrinsics_include);
+    }
+    flags->add() = text_dup("-fno-PIE");
+    if (!hosted) /* (an exception unwinds through the frame tables) */
+        flags->add() = text_dup("-fno-asynchronous-unwind-tables");
+    flags->add() = text_dup("-fno-stack-protector");
+    flags->add() = text_dup("-x");
+    flags->add() = text_dup("c++");
+    flags->add() = text_dup("-std=c++20");
+    if (!hosted) {
+        flags->add() = text_dup("-fno-exceptions");
+        flags->add() = text_dup("-fno-rtti");
+    }
+    flags->add() = text_dup("-w");
+    flags->add() = text_dup(o.level);
+}
+
+/* words of the first DIRECTIVE comment onto flags */
+void directive_words(const char *source, const char *directive,
+                     Array<char *> *flags)
+{
+    char *text = directive_text(source, directive);
+    if (!text)
+        return;
+    char *rest = text;
+    for (char *w = nullptr; (w = strsep(&rest, " \t\n"));)
+        if (*w)
+            flags->add() = text_dup(w);
+    free(text);
+}
+
+/* [cpp.replace]: a function-like macro with 70,000 parameters whose replacement list names parameters
+   past 32,767 and 65,535, also as the operand of # (the front end once kept a parameter's index in 16 bits) */
+char *macro_parameters_source()
+{
+    constexpr int count = 70000;
+    size_t size = 1 << 20;
+    char *text = static_cast<char *>(malloc(size));
+    size_t n = 0;
+    n += static_cast<size_t>(snprintf(text + n, size - n, "#define M("));
+    for (int i = 0; i < count; i++) {
+        if (i)
+            text[n++] = ',';
+        n += static_cast<size_t>(snprintf(text + n, size - n, "p%d", i));
+    }
+    n += static_cast<size_t>(snprintf(
+        text + n, size - n,
+        ") \\\n    (p1 + p32768 * 2 + p40001 * 3 + p65536 * 5 + p%d * 7 + \\\n"
+        "     (int)sizeof(#p65540 #p%d))\nint main() {\n    return (M(",
+        count - 1, count - 2));
+    for (int i = 0; i < count; i++) {
+        if (i)
+            text[n++] = ',';
+        n += static_cast<size_t>(snprintf(text + n, size - n, "%d", i % 7));
+    }
+    snprintf(text + n, size - n, ")) & 255;\n}\n");
+    return text;
+}
+
+char *generated_path(const Host &h, const char *name)
+{
+    char *dir = text_format("%s/build/vtest-generated", h.source_root);
+    mkdir(dir, 0777);
+    char *path = text_format("%s/%s.cpp", dir, name);
+    free(dir);
+    FILE *f = fopen(path, "wb");
+    if (f) {
+        char *text = macro_parameters_source();
+        fputs(text, f);
+        free(text);
+        fclose(f);
+    }
+    return path;
+}
+
+/* the C++ support of src/test/rt/cxx-native.c, compiled into every program */
+void cxx_runtime_add(const Host &h, Case *c)
+{
+    char *source = text_format("%s/src/test/rt/cxx-native.c", h.source_root);
+    char *runtime_headers =
+        text_format("%s/src/test/rt/include", h.source_root);
+    char *headers = text_format("%s/freestanding", h.headers);
+    const std::array<const char *, 8> argv = {"--target=x86_64-linux-gnu",
+                                              "-nostdinc",
+                                              "-I",
+                                              runtime_headers,
+                                              "-isystem",
+                                              headers,
+                                              "-O2",
+                                              source};
+    compile_add(c, argv.data(), static_cast<int>(argv.size()));
+    free(headers);
+    free(runtime_headers);
+    free(source);
+}
+
+/* the system's libstdc++ (the unwinder and the exception functions of programs with -fexceptions), or null */
+const char *cxx_library_find()
+{
+    static constexpr std::array<const char *, 3> candidates = {
+        "/usr/lib/x86_64-linux-gnu/libstdc++.so.6",
+        "/lib/x86_64-linux-gnu/libstdc++.so.6", "/usr/lib64/libstdc++.so.6"};
+    for (const char *path : candidates)
+        if (file_exists(path))
+            return path;
+    return nullptr;
+}
+
+void add_program(const Host &h, const Options &o, Collected *out,
+                 const char *name, const char *path)
+{
+    size_t length = 0;
+    char *source = file_text(path, &length);
+    if (!source)
+        return;
+    Array<char *> own;
+    directive_words(source, "cxx-run-flags", &own);
+    directive_words(source, "cxx-run-vflags", &own);
+    bool hosted = false;
+    for (int i = 0; i < own.n; i++)
+        hosted |= !strcmp(own[i], "-fexceptions");
+    const char *cxx_library = nullptr;
+    if (hosted) { /* exceptions: libstdc++'s run time (the unwinder, __cxa_throw), the system's loader */
+        cxx_library = cxx_library_find();
+        if (!cxx_library) {
+            case_drop(out, name, "needs libstdc++.so.6 (exceptions)");
+            free(source);
+            return;
+        }
+    }
+    if (char *needs = directive_text(source, "cxx-run-requires")) {
+        /* cpu=NAME: a program of one CPU's assembly, or layout */
+        bool met = true;
+        if (!strncmp(needs, "cpu=", 4))
+            met = !strcmp(needs + 4, h.cpu);
+        if (!met) {
+            case_drop(out, name, "another CPU");
+            free(needs);
+            free(source);
+            return;
+        }
+        free(needs);
+    }
+    Case &c = case_add(out, "cxx-run", name, path, o);
+    Array<char *> flags;
+    common_flags(h, o, hosted, &flags);
+    for (int i = 0; i < own.n; i++)
+        flags.add() = own[i];
+    for (int k = 0; k < o.vflags.n; k++)
+        flags.add() = text_dup(o.vflags.v[k]);
+    Array<char *> compile;
+    for (int i = 0; i < flags.n; i++)
+        compile.add() = flags[i];
+    if (hosted) {
+        compile.add() = text_dup("--vtest-native");
+        compile.add() = text_dup("--vtest-link");
+        compile.add() = text_dup(cxx_library);
+    }
+    compile.add() = text_dup(path);
+    compile_add(&c, compile.v, compile.n);
+    Array<char *> units;
+    directive_words(source, "cxx-run-units", &units);
+    for (int u = 0; u < units.n; u++) {
+        Array<char *> unit;
+        for (int i = 0; i < flags.n; i++)
+            unit.add() = flags[i];
+        unit.add() = text_format("%s/src/test/cxx/run/units/%s", h.source_root,
+                                 units[u]);
+        compile_add(&c, unit.v, unit.n);
+    }
+    runtime_source_add(h, &c);
+    cxx_runtime_add(h, &c);
+    c.xfail = directive_text(source, "cxx-run-xfail");
+    if (c.xfail) {
+        /* cxx-run-xfail-levels: 23: the known failure is at -O2 and -O3 only */
+        if (char *levels = directive_text(source, "cxx-run-xfail-levels")) {
+            if (!strchr(levels, o.level[strlen(o.level) - 1]))
+                c.xfail = nullptr;
+            free(levels);
+        }
+    }
+    /* at -O0 the object defines the symbols NAME.symbols lists (above -O0 an inlined function may be gone) */
+    if (!strcmp(o.level, "-O0")) {
+        auto stem = static_cast<int>(strlen(c.expect_path) - strlen("expect"));
+        char *symbols = text_format("%.*ssymbols", stem, c.expect_path);
+        if (o.bless || file_exists(symbols))
+            c.symbols_path = symbols;
+    }
+    c.cwd = text_dup(
+        h.source_root); /* (-include paths in a test's flags are relative to it) */
+    free(source);
+}
+
+void collect_cxx_run(const Host &h, const Options &o, Collected *out)
+{
+    char *dir = text_format("%s/src/test/cxx/run", h.source_root);
+    char **names = nullptr;
+    int n = directory_names(dir, ".cpp", &names);
+    for (int i = 0; i < n; i++) {
+        char *stem = text_dup(names[i]);
+        stem[strlen(stem) - 4] = 0;
+        char *path = text_format("%s/%s", dir, names[i]);
+        add_program(h, o, out, stem, path);
+        free(path);
+    }
+    char *generated = generated_path(h, "generated-macro-parameters");
+    add_program(h, o, out, "generated-macro-parameters", generated);
+    free(dir);
+}
+
+Suite cxx_run_suite = {.name = "cxx-run",
+                       .about = "the C++ front end's programs "
+                                "(src/test/cxx/run), built and run natively",
+                       .collect = collect_cxx_run,
+                       .native_c = true};
+SuiteRegistration cxx_run_registration(&cxx_run_suite);
+
+} // namespace
+
+} // namespace vtest_suite

@@ -1,0 +1,23 @@
+_ZL5moves local
+_ZL6copies local
+_ZL7genericv local
+_ZL8constantv local
+_ZL9destroyed local
+_ZN1MC2Ei weak comdat
+_ZN1PC2EOS_ weak comdat
+_ZN1PC2Ei weak comdat
+_ZN1PD2Ev weak comdat
+_ZZ4mainEN3$_08__invokeE1P local
+_ZZ4mainEN3$_18__invokeE1MS0_ local
+_ZZ4mainENK3$_0clE1P local
+_ZZ4mainENK3$_0cvPFi1PEEv local
+_ZZ4mainENK3$_1clE1MS0_ local
+_ZZ4mainENK3$_1cvPFi1MS0_EEv local
+_ZZL7genericvEN3$_08__invokeI1PEEDaT_i local
+_ZZL7genericvENK3$_0clI1PEEDaT_i local
+_ZZL7genericvENK3$_0cvPFDaT_iEI1PEEv local
+_ZZL8constantvEN1CC2Ei local
+_ZZL8constantvENKUlZL8constantvE1CE_clES_ local
+_ZZL8constantvENKUlZL8constantvE1CE_cvPFiS_EEv local
+_ZZL8constantvENUlZL8constantvE1CE_8__invokeES_ local
+main global

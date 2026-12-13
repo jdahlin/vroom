@@ -1,0 +1,11 @@
+_Z12array_memberv weak comdat
+_Z15copy_assignmentv weak comdat
+_Z15move_assignmentv weak comdat
+_Z16copy_constructorv weak comdat
+_Z6nestedv weak comdat
+_Z9with_basev weak comdat
+_ZN1AC2Ev weak comdat
+_ZN1DC2Ev weak comdat
+_ZN1PC2Ev weak comdat
+_ZN6NestedC2Ev weak comdat
+main global

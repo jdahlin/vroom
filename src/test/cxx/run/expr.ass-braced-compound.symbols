@@ -1,0 +1,7 @@
+_Z4growIdET_S0_ weak comdat
+_Z4growIiET_S0_ weak comdat
+_ZN4listpLESt16initializer_listIiE weak comdat
+_ZNKSt16initializer_listIiE3endEv weak comdat
+_ZNKSt16initializer_listIiE5beginEv weak comdat
+_ZmIR4pairS_ global
+main global

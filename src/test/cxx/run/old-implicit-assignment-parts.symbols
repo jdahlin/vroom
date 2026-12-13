@@ -1,0 +1,12 @@
+_ZN2ASC2EPKc weak comdat
+_ZN2ASC2Ev weak comdat
+_ZN2ASD2Ev weak comdat
+_ZN2ASaSEOS_ weak comdat
+_ZN2ASaSERKS_ weak comdat
+_ZN3BufC2EPKc weak comdat
+_ZN3BufC2Ev weak comdat
+_ZN3BufD2Ev weak comdat
+_ZN3BufaSERKS_ weak comdat
+copies global
+frees global
+main global

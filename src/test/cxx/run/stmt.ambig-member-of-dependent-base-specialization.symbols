@@ -1,0 +1,21 @@
+_ZN4ImplC2Ev weak comdat
+_ZN4ImplD0Ev weak comdat
+_ZN4ImplD2Ev weak comdat
+_ZN4Leaf10initializeEi weak comdat
+_ZN4Leaf1fEv weak comdat
+_ZN4LeafC2Ev weak comdat
+_ZN4LeafD0Ev weak comdat
+_ZN4LeafD2Ev weak comdat
+_ZN8Abstract10initializeEi weak comdat
+_ZN8AbstractC2Ev weak comdat
+_ZN8AbstractD0Ev weak comdat
+_ZN8AbstractD2Ev weak comdat
+_ZN8ReturnedI8Abstract4ImplE6updateEv weak comdat
+_ZN8ReturnedI8Abstract4ImplEC2Ev weak comdat
+_ZN8ReturnedI8Abstract4ImplED0Ev weak comdat
+_ZN8ReturnedI8Abstract4ImplED2Ev weak comdat
+_ZTV4Impl weak comdat
+_ZTV4Leaf weak comdat
+_ZTV8Abstract weak comdat
+_ZTV8ReturnedI8Abstract4ImplE weak comdat
+main global

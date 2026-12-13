@@ -1,0 +1,7 @@
+_Z12holder_checkv global
+_ZN3Arc4makeEfb weak comdat
+_ZN3ArcC2Ev weak comdat
+_ZN4Rect4makeEf weak comdat
+_ZN6HolderC2Ev weak comdat
+_ZeqRK3ArcS1_ weak comdat
+main global

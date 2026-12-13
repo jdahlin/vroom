@@ -1,0 +1,5 @@
+_Z4pickIiEiT_i weak comdat
+_Z4pickIlEiT_i weak comdat hidden
+_Z4wideIxE1RT_ weak comdat hidden
+_Z5otherIcEiT_ weak comdat hidden
+main global

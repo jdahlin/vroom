@@ -1,0 +1,12 @@
+_ZN2fiI3addiJiiEE5cloneEv weak comdat
+_ZN2fiI3addiJiiEE6invokeEii weak comdat
+_ZN2fiI3addiJiiEEC2ERKS0_ weak comdat
+_ZN2fiI3addiJiiEED0Ev weak comdat
+_ZN2fiI3addiJiiEED2Ev weak comdat
+_ZN2ibIiJiiEEC2Ev weak comdat
+_ZN2ibIiJiiEED0Ev weak comdat
+_ZN2ibIiJiiEED2Ev weak comdat
+_ZN3addclEii weak comdat
+_ZTV2fiI3addiJiiEE weak comdat
+_ZTV2ibIiJiiEE weak comdat
+main global

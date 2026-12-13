@@ -1,0 +1,20 @@
+_Z11local_classv weak comdat
+_Z14bump_in_lambdav weak comdat
+_Z15templated_localIiET_S0_ weak comdat
+_Z4bumpv weak comdat
+_Z5countIZ11local_classvE1MEiT_ weak comdat
+_Z5countIZ7closurevEUlvE_EiT_ weak comdat
+_Z5countIZ9templatedIiEiT_EUlvE_EiS1_ weak comdat
+_Z7closurev weak comdat
+_Z9templatedIiEiT_ weak comdat
+_ZZ11local_classvEN1MclEv weak comdat
+_ZZ14bump_in_lambdavENKUlvE_clEv weak comdat
+_ZZ15templated_localIiET_S0_EN1L3getEv weak comdat
+_ZZ4bumpvE1s weak comdat
+_ZZ5countIZ11local_classvE1MEiT_E1n weak comdat
+_ZZ5countIZ7closurevEUlvE_EiT_E1n weak comdat
+_ZZ5countIZ9templatedIiEiT_EUlvE_EiS1_E1n weak comdat
+_ZZ7closurevENKUlvE_clEv weak comdat
+_ZZ9templatedIiEiT_ENKUlvE_clEv weak comdat
+_ZZZ14bump_in_lambdavENKUlvE_clEvE1q weak comdat
+main global

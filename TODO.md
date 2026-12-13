@@ -1142,6 +1142,26 @@ generator, T14 KUnit, T15 static sizes, T13, T16, T17 after PIC/PIE.
 - [ ] vas: EVEX byte and word rows (`vpsubb`, `vpaddusb`, ...) accept an embedded broadcast `{1toN}` that clang rejects (CodeRabbit on #1163); validate with `bench/vas-enc.py` on a rejected-forms list.
 - [ ] `-fvir-cxx`: wide-vector aggregates passed through `...` go in ymm registers, clang passes them on the stack; unsigned 64-bit conversion from x87 sets a spurious invalid (CodeRabbit on #1163).
 
+## C++ on x86-64 (found porting cxx-run to vtest, 2026-12-14)
+
+- [ ] **x86-64 layout of `_BitInt(N)` and ext_vector_type in the C++ front end.**  Both follow AArch64
+  whatever the target: `alignof(_BitInt(128))` is 16 (x86-64: 8) and `alignof` of a 512-bit
+  `ext_vector_type` is 16 (x86-64: 64).  `bit-int-type` and `ext-vector-type-alias` in
+  `src/test/cxx/run` assert AArch64's layout (`cxx-run-requires: cpu=aarch64`: not collected on x86-64).
+  Validated by: the same asserts with x86-64's values (clang's), compiled on x86-64 without the requirement.
+- [ ] **x86-64 -O2/-O3: a sibling call becomes a self call.**  In `sibling-calls-references`
+  (`src/test/cxx/run`) `pos_stage` ends in a call through `program->fn` of a function with four
+  vector arguments; vcc's -O2 code calls `pos_stage` itself (endless recursion, SIGSEGV); -O0 and
+  -O1 are right.  `cxx-run-xfail` at -O2 and -O3.  Validated by: `vtest suite cxx-run -O 2` XPASS.
+
+- [ ] **C++ x86-64 -O0 symbol attributes.**  Programs of `src/test/cxx/run` marked `cxx-run-xfail` with
+  `cxx-run-xfail-levels: 0` have a `NAME.symbols` that is clang's -O0 list on x86-64 and vcc's object differs:
+  `__cxx_global_var_init*` of an inline or template static variable is not in the variable's COMDAT group,
+  `_ZTH` (thread-local wrapper), inline variables and member functions of templates with
+  `-ffunction-sections` lack their group, a constant `static` that clang emits (`_ZL1c`) is not emitted, and
+  `__clang_call_terminate` is not defined where clang's would be (the tests that flag `cxx-run-symbols-differ` or
+  `cxx-run-local-names-differ` have no `.symbols`).  Validated by: `vtest suite cxx-run -O 0` XPASS on each.
+
 ## C++ layout: Microsoft's vbptr/vtordisp layout for classes with virtual bases (2026-12-13, CodeRabbit on #1315)
 A class with virtual bases keeps the Itanium layout on x86_64-pc-windows-msvc
 (`class_definition_body`): vcc's own sources need it to compile, and the

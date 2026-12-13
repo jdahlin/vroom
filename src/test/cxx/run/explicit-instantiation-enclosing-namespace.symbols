@@ -1,0 +1,8 @@
+_GLOBAL__sub_I_explicit_instantiation_enclosing_namespace.cpp local
+_ZL1a local
+_ZL1b local
+_ZN5tools8RegistryIiE5gHeadE weak comdat
+_ZN5tools8RegistryIiEC2Ei weak comdat
+__cxx_global_var_init local
+__cxx_global_var_init.1 local
+main global

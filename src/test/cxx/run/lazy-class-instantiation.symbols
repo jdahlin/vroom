@@ -1,0 +1,10 @@
+_ZNK3NegI4LeafE1vEv weak comdat
+_ZNK3NegIS_I4LeafEE1vEv weak comdat
+_ZNK4ExprI3NegI4LeafEE1vEv weak comdat
+_ZNK4ExprI3NegI4LeafEE7negatedEv weak comdat
+_ZNK4ExprI3NegIS0_I4LeafEEE1vEv weak comdat
+_ZNK4ExprI4LeafE1vEv weak comdat
+_ZNK4ExprI4LeafE5twiceEv weak comdat
+_ZNK4ExprI4LeafE7negatedEv weak comdat
+_ZNK4Leaf1vEv weak comdat
+main global

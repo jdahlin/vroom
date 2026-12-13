@@ -1,0 +1,8 @@
+_Z9may_throwv global
+_ZN15bit_field_groupI5bits1hEC2Eh weak comdat
+_ZN15bit_field_groupI5bits1hEC2Ev weak comdat
+_ZN15throwing_holderIiEC2Ev weak comdat
+_ZN5bits1C2Ev weak comdat
+_ZN5bits1CI215bit_field_groupIS_hEEh weak comdat
+_ZNK15bit_field_groupI5bits1hE5valueEv weak comdat
+main global

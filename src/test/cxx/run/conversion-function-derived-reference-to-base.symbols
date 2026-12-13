@@ -1,0 +1,7 @@
+_ZN4convIRK4instEC2Ev weak comdat
+_ZN4convIRK4instEcvS2_Ev weak comdat
+_ZN4instC2Ev weak comdat
+_ZN4userC2Ev weak comdat
+_ZN5valueC2Ev weak comdat
+_ZlsR2osRK5value weak comdat
+main global

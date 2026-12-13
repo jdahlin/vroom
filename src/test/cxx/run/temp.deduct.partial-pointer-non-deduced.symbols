@@ -1,0 +1,6 @@
+_Z1fIiEiPT_S1_ weak comdat
+_ZL7is_zeroPi local
+_ZL8is_constPKi local
+_ZN9conditionC2IKivEEPFbPT_EPN8identityIS2_E4typeE weak comdat
+_ZN9conditionC2IiEEPFbPT_ES2_ weak comdat
+main global

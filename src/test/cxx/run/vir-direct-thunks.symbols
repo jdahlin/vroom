@@ -1,0 +1,26 @@
+_ZL7throughR1BR1V local
+_ZN1A3oneEv weak comdat
+_ZN1AC2Ev weak comdat
+_ZN1B3sumEid5Small5Large global
+_ZN1B5largeEl global
+_ZN1B5smallE5Small global
+_ZN1BC2Ev weak comdat
+_ZN1C3sumEid5Small5Large global
+_ZN1C5largeEl global
+_ZN1C5smallE5Small global
+_ZN1CC2Ev weak comdat
+_ZN1D3getEi global
+_ZN1DC1Ev weak comdat
+_ZN1V3getEi global
+_ZN1VC2Ev weak comdat
+_ZTT1D global
+_ZTV1A weak comdat
+_ZTV1B global
+_ZTV1C global
+_ZTV1D global
+_ZTV1V global
+_ZThn16_N1C3sumEid5Small5Large global
+_ZThn16_N1C5largeEl global
+_ZThn16_N1C5smallE5Small global
+_ZTv0_n24_N1D3getEi global
+main global

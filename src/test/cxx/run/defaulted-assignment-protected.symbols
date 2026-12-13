@@ -1,0 +1,12 @@
+_ZN4Base4takeERKS_ weak comdat
+_ZN4Base5clearEv weak comdat
+_ZN4BaseC2Ev weak comdat
+_ZN4BaseaSEOS_ weak comdat
+_ZN4BaseaSERKS_ weak comdat
+_ZN5CountC2Ev weak comdat
+_ZN5CountaSEOS_ weak comdat
+_ZN5CountaSERKS_ weak comdat
+_ZN7DerivedC2Ev weak comdat
+_ZN7DerivedaSEOS_ weak comdat
+_ZN7DerivedaSERKS_ weak comdat
+main global

@@ -1,0 +1,5 @@
+_ZN1VI7WordPtrEC2Ev weak comdat
+_ZN3Asm4LessE8ConstOrVI7WordPtrlES2_ weak comdat
+_ZN8ConstOrVI7WordPtrlEC2E1VIS0_E weak comdat
+_ZNK3VarI7WordPtrEcv8ConstOrVIT_N6traitsIS3_E14constexpr_typeEEIS0_EEvQ8exists_vITL0__E weak comdat
+main global

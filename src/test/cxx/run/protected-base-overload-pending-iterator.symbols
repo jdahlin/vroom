@@ -1,0 +1,8 @@
+_ZN4BaseILi3ELi1EE4makeEi weak comdat
+_ZN4BaseILi3ELi1EE5beginEv weak comdat
+_ZN7DerivedILi3EE12out_of_classEi weak comdat
+_ZN7DerivedILi3EE3runEi weak comdat
+_ZNK4BaseILi3ELi1EE4makeEi weak comdat
+_ZNK4IterI4BaseILi3ELi1EELb0EE3getEv weak comdat
+_ZNK7DerivedILi3EE9run_constEi weak comdat
+main global

@@ -1,0 +1,5 @@
+_ZL6by_intR3Int local
+_ZL7by_textR4Text local
+_ZNK8CallablecvPFiR3IntEEv weak comdat
+_ZNK8CallablecvPFiR4TextEEv weak comdat
+main global

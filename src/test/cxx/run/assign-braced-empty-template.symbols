@@ -1,0 +1,4 @@
+_ZN4SlotC2Ev weak comdat
+_ZN4SlotaSI5ValueEERS_OT_ weak comdat
+_ZN5ValueC2Ev weak comdat
+main global

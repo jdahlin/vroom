@@ -1,0 +1,24 @@
+_Z5earlyi global
+_Z6scopesv global
+_ZL9fixed_sumi local
+_ZN3Acc3addEl weak comdat
+_ZN3AccC1Eli global
+_ZN3AccC1Ev global
+_ZN3AccC2Eli global
+_ZN3AccC2Ev global
+_ZN3AccD1Ev global
+_ZN3AccD2Ev global
+_ZN4BodyC2Ei weak comdat
+_ZN4PairC2Ei weak comdat
+_ZN4PairC2Eii weak comdat
+_ZN4PairC2Ev weak comdat
+_ZN5FixedC2Ei weak comdat
+_ZN7TrackedC2Ei weak comdat
+_ZN7TrackedD2Ev weak comdat
+_ZNK4Pair3sumEv weak comdat
+_ZNK5Fixed3sumEv weak comdat
+_ZNK7Tracked3getEv weak comdat
+live global
+log_ global
+main global
+nlog global

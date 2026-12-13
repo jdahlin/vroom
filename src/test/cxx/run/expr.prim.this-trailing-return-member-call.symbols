@@ -1,0 +1,9 @@
+_Z4lastIiEPT_RA3_S0_ weak comdat
+_Z5firstIiEPT_RA3_S0_ weak comdat
+_ZN6hasher3oneEi weak comdat
+_ZN6hasher5plainEv weak comdat
+_ZN6hasher9add_rangeIA3_iEEDTcl9add_rangecl5firstfp_Ecl4lastfp_EEERT_ weak comdat
+_ZN6hasher9add_rangeIPiEERS_T_S3_ weak comdat
+_ZN6hasher9templatedIiEEDTcldtdefpT3onefp_EET_ weak comdat
+_ZN6hasherC2Ev weak comdat
+main global

@@ -1,0 +1,7 @@
+_Z11copy_holderRK1H global
+_Z4copyRK1B global
+_Z4moveR1B global
+_ZN1BC1EOS_ global
+_ZN1BC2EOS_ global
+_ZN1BC2Ei weak comdat
+main global

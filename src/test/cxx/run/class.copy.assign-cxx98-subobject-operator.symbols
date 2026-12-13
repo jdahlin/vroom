@@ -1,0 +1,8 @@
+_ZL5calls local
+_ZL5order local
+_ZN4BaseaSERKS_ weak comdat
+_ZN6HolderC2Ev weak comdat
+_ZN6HolderaSERKS_ weak comdat
+_ZN7CountedC2Ev weak comdat
+_ZN7CountedaSERKS_ weak comdat
+main global

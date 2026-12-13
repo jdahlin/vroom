@@ -1,0 +1,6 @@
+_ZN6CopiesC2ERKS_ weak comdat
+_ZN6CopiesC2Ev weak comdat
+_ZN7CountedC2ERKS_ weak comdat
+_ZN7CountedC2Ev weak comdat
+_ZNK7Counted3getEv weak comdat
+main global

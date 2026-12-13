@@ -1,0 +1,15 @@
+_ZN1B3getERKN1n2GME weak comdat
+_ZN1B4selfEv weak comdat
+_ZN1BC2Ev weak comdat
+_ZN1BD0Ev weak comdat
+_ZN1BD2Ev weak comdat
+_ZN1n2GMC2Ev weak comdat
+_ZN1n2GMD0Ev weak comdat
+_ZN1n2GMD2Ev weak comdat
+_ZN1n3MidC2Ev weak comdat
+_ZN1n3MidD0Ev weak comdat
+_ZN1n3MidD2Ev weak comdat
+_ZTV1B weak comdat
+_ZTVN1n2GME weak comdat
+_ZTVN1n3MidE weak comdat
+main global

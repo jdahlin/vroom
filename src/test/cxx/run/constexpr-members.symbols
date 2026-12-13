@@ -1,0 +1,7 @@
+_Z3use5Point global
+_ZN5PointC2Eii weak comdat
+_ZN7Counter4bumpEv weak comdat
+_ZN7CounterC2Ev weak comdat
+_ZNK5Point3sumEv weak comdat
+_ZNK5Point6scaledEi weak comdat
+main global

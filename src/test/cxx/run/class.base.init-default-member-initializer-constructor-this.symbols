@@ -1,0 +1,7 @@
+_ZL10registered local
+_ZL5count local
+_ZN6commonC2Ev weak comdat
+_ZN6optionC2EP8category weak comdat
+_ZN7creatorI6commonE4callEv weak comdat
+_ZN8categoryC2Ei weak comdat
+main global

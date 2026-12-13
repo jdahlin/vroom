@@ -1,0 +1,7 @@
+_Z1fv global
+_ZN1RC1EOi global
+_ZN1RC1EOii global
+_ZN1RC2EOi global
+_ZN1RC2EOii global
+_ZN1RC2ERi weak comdat
+main global

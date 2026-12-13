@@ -1,0 +1,23 @@
+_ZN1DC1Ev weak comdat
+_ZN1DC2Ev weak comdat
+_ZN1DD1Ev weak comdat
+_ZN1DD2Ev weak comdat
+_ZN1EC1Ev weak comdat
+_ZN1ED1Ev weak comdat
+_ZN1ED2Ev weak comdat
+_ZN1MD2Ev weak comdat
+_ZN1VC2Ei weak comdat
+_ZN1VD2Ev weak comdat
+_ZTC1E0_1D weak comdat
+_ZTI1D weak comdat
+_ZTI1E weak comdat
+_ZTI1V weak comdat
+_ZTS1D weak comdat
+_ZTS1E weak comdat
+_ZTS1V weak comdat
+_ZTT1D weak comdat
+_ZTT1E weak comdat
+_ZTV1D weak comdat
+_ZTV1E weak comdat
+main global
+order global

@@ -1,0 +1,10 @@
+_ZN3gpu4makeEv global
+_ZN6target5labelEv weak comdat
+_ZN6targetC1Ev weak comdat
+_ZN7surfaceC2Ei weak comdat
+_ZNK6target7stencilEv weak comdat
+_ZNK7surface6formatEv weak comdat
+_ZTT6target weak comdat
+_ZTV6target weak comdat
+_ZTV7surface weak comdat
+main global

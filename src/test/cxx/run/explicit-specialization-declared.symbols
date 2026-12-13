@@ -1,0 +1,5 @@
+_ZN6traitsIcE4sizeEv weak comdat
+_ZN6traitsIiE4sizeEv weak comdat
+_ZN6traitsIlE4sizeEv weak comdat
+main global
+pointer global

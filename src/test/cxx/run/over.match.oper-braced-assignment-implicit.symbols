@@ -1,0 +1,10 @@
+_ZL5moves local
+_ZL6copies local
+_ZN5TakesC2Ev weak comdat
+_ZN5TakesaSEO4Pair weak comdat
+_ZN5ValueC2Ev weak comdat
+_ZN8CountingaSEOS_ weak comdat
+_ZN8OptionalC2EO5Value weak comdat
+_ZN8OptionalC2Ev weak comdat
+_ZN8OptionalaSEOS_ weak comdat
+main global

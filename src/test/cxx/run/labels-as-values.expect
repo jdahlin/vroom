@@ -1,0 +1,5 @@
+vtest-expect exit=0
+steps 15 top 0
+cross 1 1 null 0
+1 -1
+111 110 100

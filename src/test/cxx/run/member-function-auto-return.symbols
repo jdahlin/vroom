@@ -1,0 +1,3 @@
+_ZN7Counter7doubledEi weak comdat
+_ZNK7Counter5valueEv weak comdat
+main global

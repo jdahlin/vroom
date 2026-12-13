@@ -1,0 +1,7 @@
+_Z11is_sentinelPKv global
+_ZL8sentinel local
+_ZNK8SentinelcvPT_I4BaseEEv weak comdat
+_ZNK8SentinelcvPT_IKvEEv weak comdat
+_ZNK8SentinelcvPT_IiEEv weak comdat
+_Zeq8SentinelS_ weak comdat
+main global

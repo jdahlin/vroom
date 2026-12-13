@@ -1,0 +1,9 @@
+_ZL4fivev local
+_ZL4makeii local
+_ZL4pairv local
+_ZL6copies local
+_ZN4selfC2Ei weak comdat
+_ZN4selfD2Ev weak comdat
+_ZNK5maker4makeEi weak comdat
+_ZNK5makercv5smallEv weak comdat
+main global

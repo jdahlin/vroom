@@ -1,0 +1,5 @@
+_ZNK5pointeqERKS_ weak comdat
+_ZNK5pointneERKS_ weak comdat
+_ZeqRK3tagS1_ weak comdat
+_ZneRK3tagS1_ weak comdat
+main global

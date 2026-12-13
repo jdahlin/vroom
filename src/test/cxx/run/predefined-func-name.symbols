@@ -1,0 +1,18 @@
+_ZL5plaini local
+_ZN2ns1S1hEv global
+_ZN2ns1SC1Ev global
+_ZN2ns1SC2Ev global
+_ZN2ns1SD1Ev global
+_ZN2ns1SD2Ev global
+_ZN2ns1ScviEv global
+_ZN2ns1SplEi global
+_ZN2ns2TSIiE1mEv weak comdat
+_ZN2ns2tfIcEEPKcT_ weak comdat
+_ZN2ns2tfIiEEPKcT_ weak comdat
+_ZN2ns2tpIiEEPKcT_ weak comdat
+_ZN2ns2tpIlEEPKcT_ weak comdat
+_ZN2ns2vpEPFiiEM1BiRA2_cPKPKi global
+_ZN2ns9dtor_seenE global
+_ZNK2ns1S1gEi global
+_ZZ4mainENK3$_0clEi local
+main global

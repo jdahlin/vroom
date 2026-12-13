@@ -1,0 +1,12 @@
+_Z14size_of_unusedv global
+_ZL9destroyed local
+_ZN4UsedC1Ev global
+_ZN4UsedC2Ev global
+_ZN4UsedD2Ev weak comdat
+_ZN5LaterD2Ev weak comdat
+_ZN5ownerI5LaterEC2Ev weak comdat
+_ZN5ownerI5LaterED2Ev weak comdat
+_ZN6holderI5LaterEC2Ev weak comdat
+_ZN6holderI5LaterED2Ev weak comdat
+_ZNK7deleterI5LaterEclEPS0_ weak comdat
+main global

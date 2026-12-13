@@ -1,0 +1,5 @@
+_Z5elemsIPKiE7matcherIiET_S4_ weak comdat
+_Z5elemsIPiE7matcherIiET_S3_ weak comdat
+_Z5elemsIiEDTcl5elemsfp_plfp_fp0_EEPKT_m weak comdat
+_ZNK7matcherIiE4sizeEv weak comdat
+main global

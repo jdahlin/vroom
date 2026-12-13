@@ -1,0 +1,3 @@
+_Z5widenPig global
+_ZN1S3getEPid weak comdat
+main global

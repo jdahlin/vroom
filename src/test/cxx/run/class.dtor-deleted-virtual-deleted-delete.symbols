@@ -1,0 +1,9 @@
+_ZL7storage local
+_ZN5SExprC2Ev weak comdat
+_ZN5SExprnwEmPv weak comdat
+_ZN6FutureC2Ev weak comdat
+_ZNK5SExpr5valueEv weak comdat
+_ZNK6Future5valueEv weak comdat
+_ZTV5SExpr weak comdat
+_ZTV6Future weak comdat
+main global

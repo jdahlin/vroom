@@ -1,0 +1,10 @@
+_Z4makev global
+_ZN1BC2Ev weak comdat
+_ZN1BD2Ev weak comdat
+_ZN2B2C2EO2sp weak comdat
+_ZN2B2D2Ev weak comdat
+_ZN2spC2EOS_ weak comdat
+_ZN2spC2EPi weak comdat
+_ZN2spD2Ev weak comdat
+main global
+x global

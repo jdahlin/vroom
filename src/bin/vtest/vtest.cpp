@@ -175,6 +175,22 @@ void test_build_one(Test *t)
     int status = 0;
     const char *reason = nullptr;
     long long t0 = 0;
+    /* "--vtest-native" in the arguments: a program for the system's loader (C++ exceptions need libstdc++'s
+       and the unwinder's run time); "--vtest-link FILE": a library it is linked with.  Both are ours: the
+       driver does not see them */
+    std::array<char *, 8> extra_links{};
+    int extra_link_count = 0;
+    int kept = 0;
+    for (int i = 0; i < t->argc; i++) {
+        if (!strcmp(t->argv[i], "--vtest-native"))
+            reason = "linked for the system's loader";
+        else if (!strcmp(t->argv[i], "--vtest-link") && i + 1 < t->argc &&
+                 extra_link_count < static_cast<int>(extra_links.size()))
+            extra_links[static_cast<size_t>(extra_link_count++)] = t->argv[++i];
+        else
+            t->argv[kept++] = t->argv[i];
+    }
+    t->argc = kept;
     for (int first = 0; first < t->argc && !status;) {
         int last = first;
         while (last < t->argc && strcmp(t->argv[last], "--and"))
@@ -231,11 +247,11 @@ void test_build_one(Test *t)
         close(devnull);
         return;
     }
-    char **lv = static_cast<char **>(
-        calloc(static_cast<size_t>(link_input_count + exe_pre_count +
-                                   exe_post_count + object_count) +
-                   8,
-               sizeof(char *)));
+    char **lv = static_cast<char **>(calloc(
+        static_cast<size_t>(link_input_count + exe_pre_count + exe_post_count +
+                            object_count + extra_link_count) +
+            8,
+        sizeof(char *)));
     n = 0;
     lv[n++] = const_cast<char *>("vlink");
     std::array<char, 4200> out_option{};
@@ -255,6 +271,8 @@ void test_build_one(Test *t)
     }
     if (reason) {
         /* a program for the system's own loader: the C runtime around the object */
+        lv[n++] = const_cast<char *>(
+            "--eh-frame-hdr"); /* (the system's unwinder finds frames through it) */
         lv[n++] = const_cast<char *>("--dynamic-linker");
         lv[n++] = const_cast<char *>("/lib64/ld-linux-x86-64.so.2");
         for (int i = 0; i < exe_pre_count; i++)
@@ -263,6 +281,8 @@ void test_build_one(Test *t)
     for (int i = 0; i < object_count; i++)
         lv[n++] = objects[static_cast<size_t>(i)].data();
     if (reason) {
+        for (int i = 0; i < extra_link_count; i++)
+            lv[n++] = extra_links[static_cast<size_t>(i)];
         for (int i = 0; i < link_input_count; i++)
             lv[n++] = link_inputs[i];
         for (int i = 0; i < exe_post_count; i++)
@@ -337,8 +357,44 @@ volatile int test_exit_code;
 const uint64_t *current_fini;
 size_t current_fini_count;
 
+/* what the program registered with atexit and __cxa_atexit (the destructors of objects with static storage
+   duration are the latter's), run by exit last first; glibc's lists belong to this process, not the test */
+struct ExitHandler {
+    void (*plain)();
+    void (*with_argument)(void *);
+    void *argument;
+};
+constexpr size_t exit_handler_limit = 4096;
+std::array<ExitHandler, exit_handler_limit> exit_handlers;
+size_t exit_handler_count;
+
+int vtest_atexit(void (*function)())
+{
+    if (exit_handler_count == exit_handler_limit)
+        return -1;
+    exit_handlers[exit_handler_count++] = {
+        .plain = function, .with_argument = nullptr, .argument = nullptr};
+    return 0;
+}
+
+int vtest_cxa_atexit(void (*function)(void *), void *argument, void *)
+{
+    if (exit_handler_count == exit_handler_limit)
+        return -1;
+    exit_handlers[exit_handler_count++] = {
+        .plain = nullptr, .with_argument = function, .argument = argument};
+    return 0;
+}
+
 [[noreturn]] void test_end(int code)
 {
+    while (exit_handler_count) {
+        const ExitHandler h = exit_handlers[--exit_handler_count];
+        if (h.plain)
+            h.plain();
+        else
+            h.with_argument(h.argument);
+    }
     /* (what exit does after atexit: the image's destructors, last first) */
     size_t n = current_fini_count;
     current_fini_count = 0;
@@ -360,7 +416,10 @@ struct Override {
     void *address;
 };
 
-const std::array<Override, 4> overrides = {{
+const std::array<Override, 6> overrides = {{
+    {.name = "atexit", .address = std::bit_cast<void *>(&vtest_atexit)},
+    {.name = "__cxa_atexit",
+     .address = std::bit_cast<void *>(&vtest_cxa_atexit)},
     {.name = "exit", .address = std::bit_cast<void *>(&vtest_exit)},
     {.name = "_exit", .address = std::bit_cast<void *>(&vtest_exit)},
     {.name = "_Exit", .address = std::bit_cast<void *>(&vtest_exit)},
@@ -736,6 +795,7 @@ void test_run(Test *t)
     int jumped = sigsetjmp(test_exit, 1);
     if (!jumped) {
         test_running = 1;
+        exit_handler_count = 0;
         current_fini = img.fini_array;
         current_fini_count = img.fini_count;
         if (img.eh_frame)

@@ -1,0 +1,38 @@
+vtest-expect exit=0
+ctor 5
+ctor 1
+copy 11
+dtor 1 1
+r 11 1
+dtor 11 1
+copy 15
+r 15 1
+dtor 15 1
+move 105
+r 105
+dtor 105 1
+ctor 2
+copy 12
+dtor 2 1
+r 12 1
+dtor 12 1
+copy 15
+dtor 15 1
+n 15
+copy 15
+dtor 15 1
+discarded
+ctor 3
+r 3 1
+dtor 3 1
+copy 15
+take 15 1
+dtor 15 1
+copy 15
+r 15 1
+dtor 15 1
+copy 15
+h 15 1
+dtor 15 1
+p 1 7
+dtor 5 1

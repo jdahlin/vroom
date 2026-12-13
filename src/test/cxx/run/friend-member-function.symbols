@@ -1,0 +1,9 @@
+_ZN1X5countE global
+_ZN1XC2Ev weak comdat
+_ZN1Y3getERK1X global
+_ZN1Y4sgetERK1X global
+_ZN1YC1Ev global
+_ZN1YC2Ev global
+_ZN1YD1Ev global
+_ZN1YD2Ev global
+main global
