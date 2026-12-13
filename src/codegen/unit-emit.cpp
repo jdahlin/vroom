@@ -229,6 +229,7 @@ static void ecx_free(CodegenContext *e, port::JobRegion *r)
     port::job_region_release(&r[16], VJOB_REGION_SCRATCH);
     port::job_region_pool_give(&codegen_context_pool, r);
     virbuild_walk_context_free(e);
+    codegen::x64_context_free(e);
     codegen_debug_context_free(e);
 }
 
