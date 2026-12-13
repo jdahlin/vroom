@@ -258,7 +258,8 @@ void usage()
             "usage: vtest collect SUITE [--why] [-k TEXT]... [-O L]\n"
             "       vtest suite SUITE [-j N] [-k TEXT]... [-O L] [--vflags F] "
             "[--timeout MS] [-d OUTDIR]\n"
-            "                         [--junit FILE] [--bless] [--keep] [-q]\n"
+            "                         [--junit FILE] [--bless] [--keep] [-q] "
+            "[--pie|--pic]\n"
             "suites:");
     for (const Suite *s = suite_first(); s; s = s->next)
         fprintf(stderr, " %s", s->name);
@@ -305,6 +306,10 @@ int suite_main(int argc, char **argv)
             o.out_directory = argv[++i];
         else if (!strcmp(argv[i], "--junit") && i + 1 < argc)
             o.junit = argv[++i];
+        else if (!strcmp(argv[i], "--pie"))
+            o.pic = "-fPIE";
+        else if (!strcmp(argv[i], "--pic"))
+            o.pic = "-fPIC";
         else if (!strcmp(argv[i], "--why"))
             o.why = true;
         else if (!strcmp(argv[i], "--bless"))

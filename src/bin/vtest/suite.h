@@ -146,6 +146,8 @@ struct Dropped {
 
 struct Options {
     const char *out_directory = nullptr;
+    const char *pic =
+        "-fno-PIE";            /* --pie, --pic: the code model of vcc's side */
     const char *level = "-O2"; /* vcc's level; a test's own -O flag wins */
     Array<char *> vflags;      /* more flags for vcc alone */
     Array<char *> filters;     /* substring of a case's name; none: all */

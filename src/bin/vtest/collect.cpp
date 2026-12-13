@@ -139,7 +139,7 @@ void c_native_flags(const Host &h, const Options &o, Array<char *> *flags,
     }
     flags->add() = text_dup("-isystem");
     flags->add() = text_format("%s/freestanding", h.headers);
-    flags->add() = text_dup("-fno-PIE");
+    flags->add() = text_dup(o.pic);
     flags->add() = text_dup(o.level);
     /* clang's leniency for old code: the tests were written for gcc -w */
     static constexpr std::array<const char *, 9> lenient_flags = {

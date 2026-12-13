@@ -508,7 +508,6 @@ bench/quality.py [--clones N]       # source quality numbers: duplication, priva
 bench/quality.py --check            # ... none above bench/quality-baseline.json (--bless rewrites it)
 build/linux/src/vtest suite gcc|tcc|inline|alias [-O L] [--vflags F] [-j N] [-k PAT]   # the C suites natively (x86-64 Linux): no clang; expectations are NAME.expect files (tcc: NAME.vcc.expect), drops and xfails in each suite's skip.tsv; every level ~2 s
 build/linux/src/vtest suite gcc-dg|gcc-execute -O 0   # GCC's gcc.dg run + torture and torture execute ieee/builtins (work/testsuites/gcc: bench/fetch-testsuites.sh gcc; dropped with a reason when absent); expectations and clang-derived drops in src/test/gcc-dg and src/test/gcc-execute (skip.tsv)
-bench/vcc-x86.py -j 6 [-O L] [--vflags F] [--no-cache]  # the C suites for x86-64 (-O L: vcc's level, the test's own -O wins; clang stays -O2) on an x86-64 host, vcc's side by one `vtest build` (vcc and vlink in a process) and one `vtest run` (a loader in a process; src/bin/vtest; all 2374 tests in ~5 s; every run's stage times go to build/linux/src/x86tests/vtest-history.tsv; thread-local storage runs as a process of its own); first run ~10 min for the references; --vflags "-fvir-verify -fvir-check": VIR's reports fail a test; VTEST_TIMES=1 prints the slowest builds
 bench/vtest-test.py                  # vtest itself: exit status, libm, SIGSEGV, SIGABRT, a hang, a compile error through one build and one run (<2 s; ctest vtest, CI x86)
 bench/fetch-testsuites.sh llvm-mingw # the pinned MinGW-w64 sysroot (UCRT) -> work/llvm-mingw (SHA-256 checked; no-op when there)
 bench/vcc-win64.py -j 6 --ref-only  # the C suites for x86_64-w64-mingw32: clang + lld + llvm-mingw sysroot, run under Wine (~60 s cold, <1 s cached)
@@ -706,21 +705,14 @@ argument in the thread.
 
 ## Working conventions
 - **Running tests: one build, one run, never a process per test.**  Every
-  test that compiles a program and runs it on this x86-64 Linux host goes
-  through vtest (`src/bin/vtest`, driven from Python by `bench/vtestlib.py`):
-  `vtest build` compiles all cases with vcc's driver and links them with vlink
-  in one process, `vtest run` loads and runs the images in another (thread-local
-  storage programs get a process each, with the system's loader).  A new
-  harness builds `vtestlib.Case`s (one argument list per source), calls
-  `vtestlib.build` and `vtestlib.run` and compares the results; it does not
-  spawn a compiler, a linker or the program per test.  The clang oracle side
-  may stay per test until it is cached (`bench/vcc-x86.py` caches it).  Done:
-  `vcc-x86.py`, `vcc-torture-execute.py` and `vcc-gcc-dg.py` (x86-64
-  targets).  Not yet, because the target cannot run in this process: arm64
-  under qemu (`vcc-ctests.py`, the aarch64 modes), Windows under
-  Wine, and harnesses that need run arguments, stdin or libc++ (TODO.md
-  T-vtest-more); those follow on hosts of their own.  Each x86 run appends its
-  times to `build/linux/src/x86tests/vtest-history.tsv`.
+  test that compiles a program and runs it on this x86-64 Linux host is a
+  `vtest suite` (`src/bin/vtest`, one file `suite-NAME.cpp` per suite):
+  collection (host probe, directives, drops with a reason) apart from `vtest build`
+  (vcc's driver and vlink, all cases in one process) and `vtest run` (the images in
+  shards, stdin/arguments/timeout per case from `vcc-stdin:`, `vcc-args:`,
+  `vcc-timeout:`), judged against `NAME.expect` files; no other compiler runs.
+  Not yet, because the target cannot run in this process: arm64 under qemu
+  (`vcc-ctests.py`, the aarch64 modes), Windows under Wine.
 - All documentation, comments and messages are in English (prompts may be
   in Swedish).
 - Commit after each completed step (small, self-contained commits with a

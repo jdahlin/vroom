@@ -77,7 +77,7 @@ def main():
         spec=importlib.util.spec_from_file_location(name,bench/file)
         m=importlib.util.module_from_spec(spec);spec.loader.exec_module(m);return m
     ct=module('ct','vcc-ctests.py')
-    vx=module('vx','vcc-x86.py') if args.target=='x86_64' else None
+    vx=module('vx','x86host.py') if args.target=='x86_64' else None
     (vx.rt_obj if vx else ct.build_rt)()
     def check(bits):
         wd=args.output/str(bits);wd.mkdir(exist_ok=True)

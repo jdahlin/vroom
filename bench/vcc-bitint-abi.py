@@ -24,7 +24,7 @@ def module(name, filename):
     return m
 
 ct = module('ct', 'vcc-ctests.py')
-vx = module('vx', 'vcc-x86.py') if a.target == 'x86_64' else None
+vx = module('vx', 'x86host.py') if a.target == 'x86_64' else None
 if vx:
     vx.rt_obj()
 else:

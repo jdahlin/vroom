@@ -2,7 +2,7 @@
 # One list, so there is one answer to "what do I run".  A test is one of bench/'s
 # harnesses with its arguments; the tools are built first (`cmake --build --preset vcc`).
 # Labels: x86 (needs an x86-64 Linux host), vtest (runs its programs through
-# vtest: one build process, one run process; bench/vtestlib.py, AGENTS.md
+# vtest: one build process, one run process; AGENTS.md
 # "Running tests").  CI's x86 job is `ctest -L x86`.  New harnesses are added here.
 enable_testing()
 set(BENCH "${SRC}/../bench")
@@ -43,7 +43,6 @@ if(vtest_dep)
   add_test(NAME check-selftest COMMAND ${OUT}/vtest check all --selftest WORKING_DIRECTORY "${SRC}/..")
   set_tests_properties(check-selftest PROPERTIES LABELS "x86;check;fast" TIMEOUT 120)
   vcc_test(vtest "x86;vtest" python3 ${BENCH}/vtest-test.py --bin-dir ${OUT})
-  vcc_test(x86-direct-objects "x86;vtest" python3 ${BENCH}/vcc-x86.py --suite vcc --objcmp -j ${JOBS})
   # the C suites, natively, no clang: VIR's verifier and allocation check on, as CI ran them
   foreach(suite vcc gcc tcc inline alias)
     foreach(level 0 1 2 3)
