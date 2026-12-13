@@ -4365,13 +4365,17 @@ AnalysisResult SemanticAnalysis::inheriting_using(UsingDeclarator n,
             entity_table[base].type.unqualified())
             b = k;
     }
-    if (!b || entity_table[b].virtual_base ||
+    if (!b)
+        return ill_formed(n,
+                          "a using-declarator naming a constructor shall "
+                          "name a direct base class",
+                          "namespace.udecl");
+    if (entity_table[b].virtual_base ||
         entity_table[c].details().virtual_base_count ||
         entity_table[base].details().virtual_base_count)
         return not_supported_because(
             n, "class.inhctor.init",
-            "inherited constructors with a virtual base or a base not found "
-            "among the direct bases");
+            "inherited constructors with a virtual base");
     for (const InheritingDeclaration &d : inheriting)
         if (d.c == c && d.base == b)
             /* [namespace.udecl]/9: again */
