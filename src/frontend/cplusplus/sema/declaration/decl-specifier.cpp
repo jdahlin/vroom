@@ -420,9 +420,13 @@ AnalysisResult SemanticAnalysis::decl_specifier_seq(SyntaxRef seq, Specified &s,
                     if (!allow_placeholder && forbidden[0])
                         return placeholder_not_allowed(
                             final_part.first_token());
+                    /* [ext:clang] decltype(auto) is accepted before C++14
+                       as an extension (-Wc++14-extensions) */
+                    bool extension = decltype_auto && !named_concept;
                     if (!allow_placeholder ||
-                        !tokens.files.behavior.has(
-                            LanguageFeature::ReturnTypeDeduction))
+                        (!extension &&
+                         !tokens.files.behavior.has(
+                             LanguageFeature::ReturnTypeDeduction)))
                         return not_supported_because(
                             seq, "dcl.spec.auto",
                             "a constrained or decltype(auto) placeholder here "
