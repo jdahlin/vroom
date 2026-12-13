@@ -4363,8 +4363,13 @@ AnalysisResult SemanticAnalysis::implicit_special_members(EntityIndex c,
  * nested-name-specifier shall name a direct base class of the class being
  * defined", and /1 "it declares that the class inherits the set of
  * constructor declarations introduced by the using-declarator".  Kept until
- * the class is complete (inherit_constructors).  A virtual base, a base
- * that is no direct one, and a class with virtual bases have no rules.
+ * the class is complete (inherit_constructors).  A base that is no direct
+ * one has no rules.  [class.inhctor.init]/1: the inheriting constructor
+ * initializes c's virtual bases itself, as a defaulted default constructor
+ * does, and invokes the inherited one as for a mem-initializer of the base,
+ * which for a base with virtual bases of its own is its base-object
+ * constructor; a virtual base named by the using-declaration is initialized
+ * by the inherited constructor itself.
  */
 AnalysisResult SemanticAnalysis::inheriting_using(UsingDeclarator n,
                                                   TokenIndex at,
@@ -4382,12 +4387,6 @@ AnalysisResult SemanticAnalysis::inheriting_using(UsingDeclarator n,
                           "a using-declarator naming a constructor shall "
                           "name a direct base class",
                           "namespace.udecl");
-    if (entity_table[b].virtual_base ||
-        entity_table[c].details().virtual_base_count ||
-        entity_table[base].details().virtual_base_count)
-        return not_supported_because(
-            n, "class.inhctor.init",
-            "inherited constructors with a virtual base");
     for (const InheritingDeclaration &d : inheriting)
         if (d.c == c && d.base == b)
             /* [namespace.udecl]/9: again */
