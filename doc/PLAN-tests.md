@@ -126,3 +126,30 @@ kernel), which need `work/` and are not CI tests; the generators in
 Still to measure: `cxx-run` (-O0..3), the other `ctest --preset generic`
 and `x86` entries.  This machine has no `strace` or `perf`, so process counts
 come from `vtest`'s own counters (T1 adds them).
+
+## Status (2026-12-13)
+
+- T0: partly measured (above).
+- T1: done.  `vtest collect|suite` (`src/bin/vtest/suite.cpp`, `collect.cpp`, `host.cpp`,
+  `expect.cpp`; a suite is one self-registering `suite-NAME.cpp`).  The `vcc` suite: 530
+  tests pass at -O0..3 in 3 s each (7 arm64-only tests dropped at collection), no clang.
+- T2: shards (`vtest run --shard K/N`, one process each) and a crash staying in its shard
+  are done; stdin and arguments are not.
+- T3: `.expect` files and `--bless` done for `vcc` (231 files, equal to clang's recorded
+  output for all 526 tests that had a reference).  `.symbols` and `.stderr`: with T4 / T7.
+- T4, T5: in progress on branches `tests/t4-cxx-run`, `tests/t5-c-suites`.
+- T7: the families below; 128 distinct scripts (1 MB of Python) stand behind the 171
+  `ci_test` entries of `src/ci-tests.cmake`.
+
+### T7 families
+
+| family | scripts | how |
+|---|---|---|
+| source checks | std-headers, type-names, cxx-nullptr, cxx-layering, cxx-spec-anchors, cxx-spec-refs, host-portability, process-test | `vtest check NAME`: files read once, scanned with the lexer; baselines stay data files |
+| lint tools | cxx-lint, cxx-syntax-audit, cxx-lambda-escape | clang-tidy/clang-query drivers: a CMake target running the tool, the baseline compared in C++ (the tools are lints, not tests of vcc) |
+| generated-file checks | gen-*.py `--check`, cxx-spec-render, cxx-syntax-views | the generators are Python today; `--check` becomes a C++ regeneration compare or the generators are ported (later plan) |
+| VIR and records | vir-test, vir-exposure, vir-dump, vir-shape, vir-vectorize, asm-shape, vcc-switch-plan, udivconst, sdivconst, rec-*, flow*, slot-observable, opt-rules, tail-controls, constant-control, switch-bitsets, virgen | suites over `.vir` / C inputs with `.expect` / CHECK lines, in process (`virtest` library) |
+| diagnostics and objects | vcc-diag, field-uses, onboarding, vas-obj, vlink-opts, vlink-bad, vlink-pe-bad, pic, cfi, dwarf, debug-*, cxx-depfile, cxx-prefix, cxx-include-guard, bflayout, ldconst | snapshot suites: `.stderr` / `.s` / `.o` expectations next to the input |
+| C++ front end vs clang's tests | cxx-sema (74 K), cxx-spec-conformance, cxx-mangle-*, cxx-unsupported, cxx-libcxx-apps, vcc-builtins | the recorded known-failure lists are the expectation; the clang-derived claims are converted once |
+| run-time behaviour | abi, eh, atomic, bitint*, extint, c90, stress, vccd-test, vsh-test, vir-run-check, interrupt | native suites (two compilers per ABI test: the second is a checked-in object or source) |
+| kept as tools | fetch-testsuites.sh, pg/, v8/, skia/, stockfish/, gen-*.py, kbuild | not CI tests |
