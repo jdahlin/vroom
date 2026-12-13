@@ -102,6 +102,37 @@ static char *find_file(const char *name,
     return nullptr;
 }
 
+char *tool_path(const char *name)
+{
+    /* LLVM's tools: the newest /usr/lib/llvm-N/bin, else the PATH's */
+    const std::array<const char *, 1> directories = {"/usr/lib/llvm-*/bin"};
+    char *found = find_file(name, directories);
+    if (found)
+        return found;
+    if (tool_exists(name))
+        return text_dup(name);
+    return nullptr;
+}
+
+/* a command's standard output (popen), null when it cannot run */
+char *command_output(const char *command)
+{
+    FILE *f = popen(command, "r");
+    if (!f)
+        return nullptr;
+    char *text = text_dup("");
+    std::array<char, 4096> buffer = {};
+    size_t used = 0;
+    for (size_t n = 0; (n = fread(buffer.data(), 1, buffer.size(), f)) > 0;) {
+        text = static_cast<char *>(realloc(text, used + n + 1));
+        memcpy(text + used, buffer.data(), n);
+        used += n;
+        text[used] = 0;
+    }
+    pclose(f);
+    return text;
+}
+
 void host_probe(Host *h, const char *argv0)
 {
     struct utsname u = {};

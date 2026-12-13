@@ -61,6 +61,11 @@ struct Host {
 
 bool file_exists(const char *path);
 bool tool_exists(const char *name);
+char *tool_path(
+    const char *
+        name); /* LLVM's tool NAME (newest /usr/lib/llvm-N/bin, else PATH) or null */
+char *
+command_output(const char *command); /* standard output of a shell command */
 void host_probe(Host *h, const char *argv0);
 bool host_has_runtime(const Host &h);
 
@@ -116,6 +121,11 @@ struct Probe {
     Compile alternative;       /* check_same_as_alternative */
     Array<char *> environment; /* NAME=VALUE: the job's, not this process's */
     char *expect_path = nullptr;
+    bool skip_if_fails =
+        false; /* the case is dropped (not a failure) when this compile fails: the file does not build with this suite's flags */
+    /* after the other checks: the case's objects (RUNDIR/ID.obj, ID.alt.obj); false with *detail set fails it */
+    bool (*verify)(const char *object, const char *alternative_object,
+                   char **detail) = nullptr;
     bool link =
         false; /* compile.argv is vlink's command line, run in process (ld::ld_main) in the case's directory */
     bool compare_as_elf =
@@ -152,6 +162,10 @@ struct Case {
 
 /* the defined symbols of an object as the text of a .symbols file (symbols.cpp); malloc'ed, null with *why */
 char *elf_canonical_text(const char *path);
+char *elf_section_digest(
+    const char *path,
+    const char
+        *section); /* SHA-256 of a section's bytes as hex, null when absent */
 char *elf_data_text(const char *path, bool x87_padding_masked);
 char *elf_summary_text(const char *path, bool sections_only);
 char *object_symbols_text(const char *path, const char **why);

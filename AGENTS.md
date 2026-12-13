@@ -394,7 +394,7 @@ bench/vobjcopy-any.py work/build-X  # ... and with other options on 200 random .
 bench/vbuild-test.py               # vbuild against ninja on a generated project (needs ninja; not in CI, <1 min)
 bench/vcc-driver.py                 # driver: command lines vs clang (predefines from -O), <1 s; Windows: vcc -v's vlink line = clang -###'s ld.lld line, code-generation flags vs clang -S (WIN6)
 bench/vcc-fpcheck.py -j 6           # no generated FP/SIMD code under -mgeneral-regs-only (~10 s)
-bench/vcc-cfi.py -j 6               # -fasynchronous-unwind-tables: .eh_frame per function, .text unchanged (~1 min)
+build/linux/src/vtest suite cfi     # -fasynchronous-unwind-tables over src/test/vcc and gcc-torture: .eh_frame per function (llvm-dwarfdump, llvm-nm), .text unchanged (~5 s; Python ~16 s)
 bench/vcc-dwarf.py -j 6             # -g line tables: dwarfdump --verify, .text unchanged, rows vs clang (~2 min)
 bench/vcc-dwarf.py -j 6 --target x86_64-w64-mingw32|x86_64-linux-gnu [--gflag=-gdwarf-5] [--cflags=-ffunction-sections]   # ... for x86-64 (COFF: DWARF 4 by default), also vasm of -S = -c
 build/linux/src/vtest suite vlink-bad   # corrupt objects/archives (src/test/vlink-bad): vlink, vobjcopy, vnm in process fail cleanly; under ASan: the asan CI job (<0.1 s)

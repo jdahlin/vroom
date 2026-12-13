@@ -43,6 +43,7 @@ namespace
 
 struct Result {
     bool ok = true;
+    bool skipped = false; /* Probe::skip_if_fails */
     char *detail = nullptr;
     double milliseconds = 0;
 };
@@ -461,6 +462,10 @@ void judge_case(void *, size_t k)
             }
         }
         Captured got = compile_run(c, p, text_format("p%d", i), cwd, nullptr);
+        if (p.skip_if_fails && got.status) {
+            r.skipped = true;
+            break;
+        }
         char *text = relative_paths(got.err, cwd);
         if (p.format == ProbeFormat::Report) {
             char *exit_line = text_dup("");
@@ -613,6 +618,13 @@ void judge_case(void *, size_t k)
                 detail = text_format("diagnostic without an id: %s", line);
             }
         }
+        if (r.ok && p.verify) {
+            char *first = text_format("%s/%s.obj", run_state.directory, c.id);
+            char *second =
+                text_format("%s/%s.alt.obj", run_state.directory, c.id);
+            if (!p.verify(first, second, &detail))
+                r.ok = false;
+        }
         r.detail = detail;
     }
     if (combined_path && r.ok) {
@@ -696,6 +708,10 @@ int snapshot_run(const Suite &suite, const Options &o, Array<Case> &cases,
     int pass = 0, fail = 0, xfail = 0, xpass = 0;
     for (int i = 0; i < cases.n; i++) {
         Case &c = cases[i];
+        if (results[i].skipped) {
+            dropped++;
+            continue;
+        }
         bool ok = results[i].ok;
         if (c.xfail && !ok)
             xfail++;

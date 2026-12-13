@@ -201,6 +201,40 @@ char *elf_canonical_text(const char *path)
     return text;
 }
 
+char *elf_section_digest(const char *path, const char *section)
+{
+    size_t length = 0;
+    char *file = file_text(path, &length);
+    Elf64_Ehdr header = {};
+    if (!file || !read_at(file, length, 0, &header) ||
+        memcmp(file, ELFMAG, SELFMAG)) {
+        free(file);
+        return nullptr;
+    }
+    Elf64_Shdr names = {};
+    read_at(file, length,
+            header.e_shoff +
+                static_cast<uint64_t>(header.e_shstrndx) * sizeof names,
+            &names);
+    for (int i = 0; i < header.e_shnum; i++) {
+        Elf64_Shdr s = {};
+        read_at(file, length,
+                header.e_shoff + static_cast<uint64_t>(i) * sizeof s, &s);
+        if (strcmp(file + names.sh_offset + s.sh_name, section) ||
+            s.sh_offset + s.sh_size > length)
+            continue;
+        std::array<uint8_t, 32> digest = {};
+        common::digest_sha256(file + s.sh_offset, s.sh_size, digest.data());
+        char *text = text_dup("");
+        for (uint8_t b : digest)
+            text = text_format("%s%02x", text, b);
+        free(file);
+        return text;
+    }
+    free(file);
+    return nullptr;
+}
+
 char *elf_summary_text(const char *path, bool sections_only)
 {
     size_t length = 0;

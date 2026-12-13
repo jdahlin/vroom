@@ -185,6 +185,9 @@ come from `vtest`'s own counters (T1 adds them).
   `vtest suite embed-search` replaces `vcc-embed-search.py`: the tree is checked in (`src/test/embed-search`), clang's tokens and `-M` lists
   for both targets are `sub/NAME.expect` (made from clang when the old comparison passed), the two rejects must say `file not found`;
   the case with an absolute path into a temp directory is dropped.  0.01 s (Python 0.6 s).
+  `vtest suite cfi` replaces `vcc-cfi.py`: 1722 files checked, 516 dropped (`Probe::skip_if_fails`: they do not compile alone with the
+  flags), 5 s against 16 s; llvm-dwarfdump and llvm-nm are found at collection (`tool_path`), the suite is absent without them; the
+  new `Probe::verify` hook holds the check.
   `vtest suite vlink-bad` replaces `vlink-bad.py` (the 42 corrupt inputs are checked in, made once; vlink, vobjcopy -O binary and vnm run
   through `ld::ld_main`, `objcopy_main`, `nm_main` in process; 0.01 s against 2 s; the asan job runs it).  Found: vobjcopy and vnm keep
   state in globals, so the engine runs them one at a time.
