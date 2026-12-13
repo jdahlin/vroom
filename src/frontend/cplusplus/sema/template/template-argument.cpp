@@ -2123,6 +2123,25 @@ AnalysisResult SemanticAnalysis::address_argument(SyntaxRef at,
             tokens.files.behavior.has(LanguageFeature::RvalueReferences) &&
             (given_kind == Type::Kind::Pointer ||
              given_kind == Type::Kind::PointerToMember) &&
+            r.kind == Type::Kind::Pointer && !contains_placeholder(to) &&
+            !depends_on_template_parameter(to) &&
+            !depends_on_template_parameter(m.type) &&
+            (given_kind == Type::Kind::PointerToMember ||
+             (m.evaluation == Constness::Constant && m.value != 0))) {
+            /* (a cast integer is no address of an object: "is invalid") */
+            if (given_kind == Type::Kind::Pointer)
+                return ill_formed(at,
+                                  "a non-null pointer made from an integer as "
+                                  "a template argument",
+                                  "temp.arg.nontype");
+            return ill_formed(at,
+                              "a null member pointer argument of a pointer "
+                              "parameter",
+                              "temp.arg.nontype");
+        }
+        if (tokens.files.behavior.edition < StandardEdition::Cplusplus17 &&
+            tokens.files.behavior.has(LanguageFeature::RvalueReferences) &&
+            given_kind == Type::Kind::Pointer &&
             r.kind == Type::Kind::Pointer &&
             m.evaluation == Constness::Constant && m.value == 0 &&
             !contains_placeholder(to) && !depends_on_template_parameter(to) &&
