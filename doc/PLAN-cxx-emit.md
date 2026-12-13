@@ -783,3 +783,13 @@ aggregates equals clang's byte for byte on x86-64 and arm64 Linux
 Also in U3 now: half-precision and long double constants (x87, binary128, a
 double), vectors, complex, `_Atomic`, references and pointers to members,
 elements and through reference variables, evaluated pointers (offsetof).
+
+Count after bit-fields (2026-12-13): 47 data objects take the C initializer
+(60 before).  Most remaining leaves of the 11 arrays and 8 classes are 128-bit
+integers (a Constant node holds 64 bits; `SemanticAnalysis::
+wide_integer_constant` on a Conversion/Binary leaf gives zeros for
+`cxx/run/static-member-specialization-before-definition`'s `Wide(1, 3)`, whose
+member initializer shifts an `unsigned __int128`: the evaluator's 128-bit
+shift or cast of a constructor argument is not what the C walker computes,
+so the 128-bit leaf waits for the evaluator, not for emit/); the others are 8
+references bound to a call/indirection/complex part and ~12 pointers.
