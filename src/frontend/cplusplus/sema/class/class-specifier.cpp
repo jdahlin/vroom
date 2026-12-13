@@ -3948,7 +3948,7 @@ AnalysisResult SemanticAnalysis::member_declarator(
        a static data member's, a data member's function attributes) are not
        analysed yet; on a non-static data member they are GCC's error */
     GnuFlags static_member_symbol_flags =
-        gnu_visibility_flags | GnuFlag::AbiTag |
+        gnu_visibility_flags | GnuFlag::AbiTag | GnuFlag::Selectany |
         GnuFlag::ExcludeFromExplicitInstantiation;
     /* (a static data member's require_constant_initialization asks for a
        diagnostic of its definition's initializer, which changes nothing

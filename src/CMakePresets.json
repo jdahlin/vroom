@@ -84,7 +84,7 @@
       },
       "filter": {
         "exclude": {
-          "label": "^(arm64|generic|asan|tsan|tsan-vccd|musl|macos)$"
+          "label": "^(arm64|generic|asan|tsan|tsan-vccd|musl|macos|msvc)$"
         }
       }
     },
@@ -126,6 +126,9 @@
       "filter": {
         "include": {
           "label": "^arm64$"
+        },
+        "exclude": {
+          "label": "^no-such-label$"
         }
       },
       "output": {
@@ -139,6 +142,9 @@
       "filter": {
         "include": {
           "label": "^generic$"
+        },
+        "exclude": {
+          "label": "^no-such-label$"
         }
       },
       "output": {
@@ -152,6 +158,25 @@
       "filter": {
         "include": {
           "label": "^musl$"
+        },
+        "exclude": {
+          "label": "^no-such-label$"
+        }
+      },
+      "output": {
+        "outputOnFailure": true
+      }
+    },
+    {
+      "name": "msvc",
+      "inherits": "vcc",
+      "configurePreset": "vcc",
+      "filter": {
+        "include": {
+          "label": "^msvc$"
+        },
+        "exclude": {
+          "label": "^no-such-label$"
         }
       },
       "output": {
@@ -165,6 +190,9 @@
       "filter": {
         "include": {
           "label": "^macos$"
+        },
+        "exclude": {
+          "label": "^no-such-label$"
         }
       },
       "output": {
@@ -178,6 +206,9 @@
       "filter": {
         "include": {
           "label": "^asan$"
+        },
+        "exclude": {
+          "label": "^no-such-label$"
         }
       },
       "output": {
@@ -191,6 +222,9 @@
       "filter": {
         "include": {
           "label": "^tsan$"
+        },
+        "exclude": {
+          "label": "^no-such-label$"
         }
       },
       "output": {
@@ -204,6 +238,9 @@
       "filter": {
         "include": {
           "label": "^tsan-vccd$"
+        },
+        "exclude": {
+          "label": "^no-such-label$"
         }
       },
       "output": {
@@ -260,6 +297,23 @@
         {
           "type": "test",
           "name": "musl"
+        }
+      ]
+    },
+    {
+      "name": "msvc",
+      "steps": [
+        {
+          "type": "configure",
+          "name": "vcc"
+        },
+        {
+          "type": "build",
+          "name": "vcc"
+        },
+        {
+          "type": "test",
+          "name": "msvc"
         }
       ]
     },

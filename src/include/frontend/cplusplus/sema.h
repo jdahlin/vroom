@@ -575,6 +575,10 @@ enum class GnuFlag : uint64_t {
     /* clang's pass_object_size on a parameter, recorded on the function: its
        type has information (ExtParameterInfo) no type spelling carries */
     PassObjectSize = 1ull << 42,
+    /* [ext:microsoft_declspec] selectany on the Microsoft ABI: a COMDAT
+       definition, weak at link time but, unlike GNU weak, usable in
+       constant expressions (clang) */
+    Selectany = 1ull << 43,
 };
 template <> inline constexpr bool is_flag_enum<GnuFlag> = true;
 using GnuFlags = Flags<GnuFlag>;

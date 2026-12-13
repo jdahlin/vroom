@@ -1,0 +1,150 @@
+# x86_64-pc-windows-msvc (doc/PLAN-msvc.md): vcc compiled by vcc for the MSVC target and run on a real Windows,
+# MSVC's own tools as the linker and clang for the same target as the oracle.  Three jobs:
+#   headers  windows-2025: the MSVC and Windows SDK headers of the runner's Visual Studio, as a one-day artifact
+#            (not redistributable: never committed, never kept)
+#   cross    Linux (the CI image): builds vpp, cross-compiles vcc's sources and the unit tests with
+#            vpp --target=x86_64-pc-windows-msvc, makes libc++'s headers for the target and selects the
+#            src/test/cxx/run programs (cd src && cmake --workflow --preset msvc)
+#   windows  windows-2025: link.exe links vpp-self.exe, it runs, the unit tests (src/test/common, port) link and
+#            run, and vpp-self.exe compiles the cxx/run programs, which link.exe links and which run against the
+#            exit codes of clang++ -O2 for the same target (bench/msvc-run-tests.ps1 -Oracle; the rows of
+#            bench/msvc-run-known.txt)
+# The same scripts run on the local Windows VM (bench/msvc-self.py, bench/msvc-run-tests.py --on-windows).
+name: msvc
+on:
+  workflow_call:
+    inputs:
+      image:
+        description: the CI image's tag (ci-image.yml)
+        type: string
+        required: true
+  workflow_dispatch:
+    inputs:
+      image:
+        description: the CI image's tag (ci/image-tag.sh)
+        type: string
+        required: true
+      probe:
+        description: only print what the Windows image has (no build)
+        type: boolean
+        default: false
+permissions:
+  contents: read
+  packages: read
+jobs:
+  headers:
+    runs-on: windows-2025
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: bench
+      - name: What the image has
+        shell: pwsh
+        run: |
+          . bench/msvc-common.ps1
+          "vcvars: $(Get-Vcvars)"
+          foreach ($c in 'clang++', 'clang-cl', 'lld-link', 'cl', 'link', 'python', 'tar') { $x = Get-Command $c -ErrorAction SilentlyContinue; "$c : $($x.Source)" }
+          clang++ --version
+          Import-Vcvars
+          cl 2>&1 | Select-Object -First 1
+          "INCLUDE: $env:INCLUDE"
+          nproc 2>$null; "cpus: $env:NUMBER_OF_PROCESSORS"
+      - name: Export the headers
+        if: ${{ !inputs.probe }}
+        shell: pwsh
+        run: |
+          . bench/msvc-common.ps1
+          ./bench/msvc-export-headers.ps1 -Out $PWD/msvc-win
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          & $Tar -czf msvc-win.tgz -C msvc-win .
+          "{0} MiB" -f [int]((Get-Item msvc-win.tgz).Length / 1MB)
+      - uses: actions/upload-artifact@v4
+        if: ${{ !inputs.probe }}
+        with:
+          name: msvc-headers
+          path: msvc-win.tgz
+          retention-days: 1
+  cross:
+    needs: headers
+    if: ${{ !inputs.probe }}
+    runs-on: ubuntu-24.04
+    container:
+      image: ghcr.io/${{ github.repository_owner }}/vroom-ci:${{ inputs.image }}-amd64
+      credentials:
+        username: ${{ github.actor }}
+        password: ${{ secrets.GITHUB_TOKEN }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - run: ci/setup-debian.sh
+        id: setup
+      - uses: actions/cache@v4
+        with:
+          path: ~/.cache/ccache
+          key: ci-msvc-${{ runner.arch }}-${{ steps.setup.outputs.toolfp }}-${{ github.sha }}
+          restore-keys: ci-msvc-${{ runner.arch }}-${{ steps.setup.outputs.toolfp }}-
+      - uses: actions/download-artifact@v4
+        with:
+          name: msvc-headers
+          path: build/msvc-in
+      - run: mkdir -p build/msvc-win && tar -xzf build/msvc-in/msvc-win.tgz -C build/msvc-win
+      - run: cd src && cmake --workflow --preset msvc
+      - uses: actions/upload-artifact@v4
+        with:
+          name: msvc-cross
+          path: build/msvc-out/
+          retention-days: 1
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: msvc-cross-logs
+          path: build/linux/ci-logs/
+          if-no-files-found: ignore
+  windows:
+    needs: cross
+    runs-on: windows-2025
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: msvc-cross
+          path: msvc-out
+      - uses: actions/download-artifact@v4
+        with:
+          name: msvc-headers
+          path: msvc-headers
+      - name: Unpack
+        shell: pwsh
+        run: |
+          . bench/msvc-common.ps1
+          New-Item -ItemType Directory -Force build/msvc-win | Out-Null
+          & $Tar -xzf msvc-headers/msvc-win.tgz -C build/msvc-win
+          & $Tar -xzf msvc-out/support.tgz
+          Get-ChildItem build | Select-Object -ExpandProperty Name
+      - name: Link vpp-self.exe with link.exe, run it
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Continue'
+          $w = "$env:RUNNER_TEMP\vccself"
+          ./bench/msvc-link-self.ps1 -Work $w -Archive "$PWD\msvc-out\vccself-objs.tgz"
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          ./bench/msvc-run-self.ps1 -Work $w
+          exit $LASTEXITCODE
+      - name: Unit tests (src/test/common, src/test/port)
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Continue'
+          ./bench/msvc-unit-tests.ps1 -Work "$env:RUNNER_TEMP\vccut" -Archive "$PWD\msvc-out\vccut.tgz"
+          exit $LASTEXITCODE
+      - name: cxx/run programs, compiled by vpp-self.exe, against clang++ for the MSVC target
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Continue'
+          $root = (Get-Location).Path
+          ./bench/msvc-run-tests.ps1 -Compile -Oracle -Work "$env:RUNNER_TEMP\run" -Archive "$root\msvc-out\runtests.tgz" `
+            -Self "$env:RUNNER_TEMP\vccself" -Root $root -Width ($env:NUMBER_OF_PROCESSORS * 2) | Tee-Object -FilePath $root\results.txt
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          python -I $root\bench\msvc-run-tests.py --judge $root\results.txt
+          exit $LASTEXITCODE
