@@ -70,6 +70,8 @@ class RawObjectBuilder
     const VtableLayout &vtable_layout;
     /* how many bits of a member function pointer's adj the virtual flag takes (x86-64 0, else 1) */
     int adj_shift;
+    /* build()'s folds_reads: a const member or element is bytes as well */
+    mutable bool reads_folded = false;
     const SemanticNode &node(SemanticIndex n) const
     {
         return analysis.semantics[n];

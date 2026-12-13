@@ -58,7 +58,7 @@ bool RawObjectBuilder::bytes_of(
         if (r.kind == Type::Kind::Array) {
             QualifiedType element = r.operand;
             uint64_t stride = analysis.size_of_type(element);
-            if (!stride || element.cv().has(cv_const))
+            if (!stride || (element.cv().has(cv_const) && !reads_folded))
                 return false;
             for (uint32_t i = 0;
                  i <
@@ -94,7 +94,8 @@ bool RawObjectBuilder::bytes_of(
             if (!active)
                 return false;
             const Entity &m = analysis.entity_table[active];
-            return !m.bit_field && !m.type.cv().has(cv_const) &&
+            return !m.bit_field &&
+                   (reads_folded || !m.type.cv().has(cv_const)) &&
                    bytes_of(items[0], m.type, base, {}, 0, bytes, relocations);
         }
         if (n.as<SemanticNode::Kind::InitializerList>().union_member())
@@ -378,6 +379,7 @@ bool RawObjectBuilder::reference_to_object(SemanticIndex definition,
 bool RawObjectBuilder::build(QualifiedType object, SemanticIndex definition,
                              bool folds_reads, RawObject &out) const
 {
+    reads_folded = folds_reads;
     Type::Kind kind = record(object).kind;
     if (kind == Type::Kind::LvalueReference ||
         kind == Type::Kind::RvalueReference)
