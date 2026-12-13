@@ -3,6 +3,8 @@
  * on this host.  A test exits 0 (or abort()s) and prints what its NAME.expect says.
  * Comments steer a test:
  *   vcc-flags: F...        extra compiler flags
+ *   vcc-stdin: TEXT        standard input (\n and \t escapes);  vcc-args: WORDS  argv[1...]
+ *   vcc-timeout: SECONDS   a longer limit for compile and run (times VCC_TIMEOUT_SCALE)
  *   vcc-xfail: ITEM        a known bug (TODO.md): a failure counts as xfail, a pass is an error
  *   vcc-skip-vflags: F     not collected when --vflags has F
  *   vcc-requires: R...     cpu=x86_64, os=linux, tool=NAME, hosted (the system's libc headers, not rt/include)
@@ -115,6 +117,7 @@ static void collect_vcc(const Host &h, const Options &o, Collected *out)
         compile_add(&c, flags.v, flags.n);
         runtime_source_add(h, &c);
         c.xfail = directive_text(source, "vcc-xfail");
+        case_settings_read(&c, source);
         free(source);
         free(path);
     }

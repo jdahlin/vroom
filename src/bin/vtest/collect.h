@@ -8,7 +8,7 @@ char *directive_text(const char *source, const char *directive);
 void words_add(char **list_flags, int *count, const char *text);
 int directory_names(const char *dir, const char *suffix, char ***names);
 void c_native_flags(const Host &h, const Options &o, Array<char *> *flags,
-                    bool hosted);
+                    bool hosted, bool lenient = true);
 void runtime_source_add(const Host &h, Case *c);
 
 /* gcc.dg's dg-options / dg-additional-options that apply here, as flags */
@@ -25,11 +25,18 @@ struct SkipEntry {
 void skip_table_read(const char *path, Array<SkipEntry> *table);
 const SkipEntry *skip_find(Array<SkipEntry> &table, const char *name);
 
+char *work_directory(const Host &h);
+
+/* vcc-stdin: TEXT (\\n and \\t escapes), vcc-args: WORDS, vcc-timeout: SECONDS (scaled by VCC_TIMEOUT_SCALE) */
+void case_settings_read(Case *c, const char *source);
+
 /* one native test: the shared flags, FLAGS (the test's own), the vflags, the source, the runtime */
 Case &native_case_add(const Host &h, const Options &o, Collected *out,
                       const char *suite, const char *name, const char *path,
                       const Array<char *> &flags_in, bool hosted,
-                      bool plain_ok = false);
+                      bool plain_ok = false,
+                      const Array<char *> *companions = nullptr,
+                      bool lenient = true);
 /* the case for NAME applying the skip table (a drop is recorded, null; xfail marks the case) */
 Case *table_case_add(const Host &h, const Options &o, Collected *out,
                      Array<SkipEntry> &table, const char *suite,

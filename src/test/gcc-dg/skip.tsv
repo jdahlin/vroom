@@ -1,0 +1,617 @@
+# NAME<TAB>drop|xfail<TAB>reason; names are relative to gcc.dg without .c.  drop: clang (the oracle that made this list) could not build or run it; xfail: a known vcc gap
+20020607-1	drop	clang: clang compile: a function declaration without a prototype is deprecated in all versions of C [-Werror,-Wstrict-prototypes]
+20021006-1	drop	clang: clang compile: a function declaration without a prototype is deprecated in all versions of C [-Werror,-Wstrict-prototypes]
+20030323-1	drop	clang: clang compile: a function declaration without a prototype is deprecated in all versions of C [-Werror,-Wstrict-prototypes]
+20040309-1	drop	clang: clang compile: a function declaration without a prototype is deprecated in all versions of C [-Werror,-Wstrict-prototypes]
+20050527-1	drop	clang: clang compile: fields must have a constant size: 'variable length array in structure' extension will never be supported
+20150306-1	drop	clang: clang compile: unknown argument: '-fstrict-volatile-bitfields'
+alias-14	drop	clang: clang execution -6: (no diagnostic)
+anon-struct-12	drop	clang: clang compile: unknown argument: '-fplan9-extensions'
+atomic-generic	drop	clang: clang compile: cannot redeclare builtin function '__atomic_exchange'
+atomic-lockfree	drop	clang: clang compile: conflicting types for '__atomic_is_lock_free'
+atomic-noinline	drop	clang: clang compile: unknown argument: '-fno-inline-atomics'
+attr-assume-1	drop	clang: clang link: undefined symbol: sqrt
+bf-ms-layout-3	drop	clang: clang compile: a function declaration without a prototype is deprecated in all versions of C [-Werror,-Wstrict-prototypes]
+bf-ms-layout-5	drop	clang: clang compile: a function declaration without a prototype is deprecated in all versions of C [-Werror,-Wstrict-prototypes]
+builtin-apply2	drop	clang: clang compile: use of unknown builtin '__builtin_apply' [-Wimplicit-function-declaration]
+builtin-arith-overflow-3	drop	clang: clang compile: use of undeclared identifier '__LONG_LONG_WIDTH__'
+builtin-bitreverse-1	drop	clang: clang compile: use of undeclared identifier '__builtin_bitreverse128'
+builtin-bswap-11	drop	clang: clang compile: use of undeclared identifier '__builtin_bswap128'
+builtin-bswap-12	drop	clang: clang compile: use of undeclared identifier '__builtin_bswap128'
+builtin-call-info-1	drop	clang: clang compile: function definition is not allowed here
+builtin-call-info-2	drop	clang: clang compile: use of undeclared identifier '__builtin_call_code_address'
+builtin-counted-by-ref-1	drop	clang: clang compile: 'counted_by' argument cannot refer to a union member
+builtin-counted-by-ref-3	drop	clang: clang compile: use of undeclared identifier 'b'
+builtin-dynamic-object-size-13	drop	clang: clang execution -6: (no diagnostic)
+builtin-dynamic-object-size-15	drop	clang: clang execution -6: (no diagnostic)
+builtin-dynamic-object-size-20	drop	clang: clang execution -6: (no diagnostic)
+builtin-dynamic-object-size-5	drop	clang: clang execution -6: (no diagnostic)
+builtin-dynamic-object-size-6	drop	clang: clang execution -6: (no diagnostic)
+builtin-dynamic-object-size-7	drop	clang: clang execution -6: (no diagnostic)
+builtin-dynamic-object-size-8	drop	clang: clang execution -6: (no diagnostic)
+builtin-dynamic-object-size-pr120780	drop	clang: clang execution -6: (no diagnostic)
+builtin-object-size-13	drop	clang: clang execution -6: (no diagnostic)
+builtin-object-size-15	drop	clang: clang execution -6: (no diagnostic)
+builtin-object-size-6	drop	clang: clang execution -6: (no diagnostic)
+builtin-object-size-7	drop	clang: clang execution -6: (no diagnostic)
+builtin-object-size-8	drop	clang: clang execution -6: (no diagnostic)
+builtin-object-size-pr101832	drop	clang: clang execution -6: (no diagnostic)
+builtin-stdc-bit-1	xfail	vcc gap: vcc compile: builtin '__builtin_stdc_leading_zeros' is not implemented
+builtin-stdc-rotate-4	drop	clang: clang execution -6: (no diagnostic)
+builtin-tgmath-1	drop	clang: clang compile: use of undeclared identifier '__builtin_tgmath'
+builtins-32	drop	clang: clang link: undefined symbol: signbit
+builtins-64	drop	clang: clang compile: a function declaration without a prototype is deprecated in all versions of C [-Werror,-Wstrict-prototypes]
+c11-typeof-2	drop	clang: clang compile: redeclaration of 'i' with a different type: 'typeof ((_Atomic(int))ai)' (aka '_Atomic(int)') vs 'typeof (+ai)' (aka 'int')
+c11-uni-string-1	xfail	vcc gap: vcc compile: expected expression
+c23-attr-reproducible-5	drop	clang: clang compile: use of undeclared identifier '__builtin_has_attribute'
+c23-attr-unsequenced-5	drop	clang: clang compile: use of undeclared identifier '__builtin_has_attribute'
+c23-complit-2	drop	clang: clang compile: expected expression
+c23-digit-separators-1	xfail	vcc gap: vcc compile: invalid suffix '-0xe' on integer constant
+c23-empty-init-warn-10	drop	clang: clang compile: unknown argument: '-fzero-init-padding-bits=unions'
+c23-empty-init-warn-11	drop	clang: clang compile: unknown argument: '-fzero-init-padding-bits=unions'
+c23-empty-init-warn-12	drop	clang: clang compile: unknown argument: '-fzero-init-padding-bits=unions'
+c23-empty-init-warn-13	drop	clang: clang compile: unknown argument: '-fzero-init-padding-bits=all'
+c23-empty-init-warn-14	drop	clang: clang compile: unknown argument: '-fzero-init-padding-bits=all'
+c23-empty-init-warn-15	drop	clang: clang compile: unknown argument: '-fzero-init-padding-bits=all'
+c23-empty-init-warn-16	drop	clang: clang compile: unknown argument: '-fzero-init-padding-bits=all'
+c23-empty-init-warn-5	drop	clang: clang compile: unknown argument: '-fzero-init-padding-bits=standard'
+c23-empty-init-warn-6	drop	clang: clang compile: unknown argument: '-fzero-init-padding-bits=standard'
+c23-empty-init-warn-7	drop	clang: clang compile: unknown argument: '-fzero-init-padding-bits=standard'
+c23-empty-init-warn-8	drop	clang: clang compile: unknown argument: '-fzero-init-padding-bits=standard'
+c23-tag-alias-4	xfail	vcc gap: vcc compile: incompatible pointer types initializing 'struct bar *' with an expression of type 'struct bar *' [-Wincompatible-pointer-types]
+c23-tag-alias-6	drop	clang: clang compile: member reference base type 'typeof (*(1 ? &s : &t))' (aka 'void') is not a structure or union
+c23-tag-alias-7	xfail	vcc gap: vcc compile: member reference base type 'void' is not a structure or union
+c23-tag-composite-10	xfail	vcc gap: vcc compile: builtin '__builtin_clear_padding' is not implemented
+c23-tag-incomplete-alias-1	drop	clang: clang execution -6: (no diagnostic)
+c23-typeof-1	drop	clang: clang compile: redeclaration of 'i' with a different type: 'typeof ((_Atomic(int))ai)' (aka '_Atomic(int)') vs 'typeof (+ai)' (aka 'int')
+c2y-if-decls-5	drop	clang: clang compile: expected expression
+c2y-if-decls-6	drop	clang: clang compile: expected expression
+c2y-named-loops-4	drop	clang: clang compile: 'break' label does not name an enclosing loop or 'switch'
+c90-hexfloat-2	drop	clang: clang execution -6: (no diagnostic)
+c99-func-3	drop	clang: clang execution -6: (no diagnostic)
+cleanup-10	drop	clang: clang execution -6: (no diagnostic)
+cleanup-11	drop	clang: clang execution -6: (no diagnostic)
+cleanup-7	drop	clang: clang compile: function definition is not allowed here
+cleanup-8	drop	clang: clang execution -6: (no diagnostic)
+cleanup-9	drop	clang: clang execution -6: (no diagnostic)
+complex-3	drop	clang: clang compile: unknown argument: '-fno-tree-sra'
+counted-by-anonymous-2	drop	clang: clang compile: 'counted_by' argument cannot refer to a union member
+counted-by-anonymous-2-char	drop	clang: clang compile: 'counted_by' argument cannot refer to a union member
+counted-by-anonymous-2-float	drop	clang: clang compile: 'counted_by' argument cannot refer to a union member
+counted-by-anonymous-2-struct	drop	clang: clang compile: 'counted_by' argument cannot refer to a union member
+counted-by-anonymous-2-union	drop	clang: clang compile: 'counted_by' argument cannot refer to a union member
+countof	xfail	vcc gap: vcc compile: call to undeclared function '_Countof'; ISO C99 and later do not support implicit function declarations [-Wimplicit-function-declaration]
+countof-stdcountof	xfail	vcc gap: vcc compile: use of undeclared identifier '_Countof'
+countof-vmt	drop	clang: clang compile: fields must have a constant size: 'variable length array in structure' extension will never be supported
+countof-zero	xfail	vcc gap: vcc compile: call to undeclared function '_Countof'; ISO C99 and later do not support implicit function declarations [-Wimplicit-function-declaration]
+cwsc1	drop	clang: clang execution -6: (no diagnostic)
+errno-2	drop	clang: clang link: undefined symbol: pow
+errno-3	drop	clang: clang link: undefined symbol: powf
+errno-4	drop	clang: clang link: undefined symbol: pow
+errno-5	drop	clang: clang execution -6: (no diagnostic)
+ext-elim-1	drop	clang: clang compile: unknown argument '-free'; did you mean '-fsee'?
+field-merge-26	drop	clang: clang compile: unknown argument: '-fno-tree-ccp'
+flex-array-counted-by-3	drop	clang: clang compile: 'counted_by' argument cannot refer to a union member
+flex-array-counted-by-4	drop	clang: clang execution -6: (no diagnostic)
+flex-array-counted-by-5	drop	clang: clang compile: 'counted_by' argument cannot refer to a union member
+flex-array-counted-by-pr121000	drop	clang: clang compile: fields must have a constant size: 'variable length array in structure' extension will never be supported
+float-exact-1	drop	clang oracle failed: clang compile None: timeout
+fold-cstring	xfail	vcc gap: vcc link: undefined symbol: blah
+fold-cvect	drop	clang: clang compile: address of vector element requested
+fpermitted-flt-eval-methods_2	drop	clang: clang compile: unknown argument: '-fpermitted-flt-eval-methods=c11'
+fuse-caller-save	drop	clang: clang compile: unknown argument: '-fipa-ra'
+fwrapv-2	xfail	vcc gap: vcc execution signal 6: (no diagnostic)
+gcov-info-to-gcda	drop	clang: clang compile: unknown argument: '-fprofile-info-section'
+gimplefe-14	drop	clang: clang compile: unknown argument: '-fgimple'
+gnu-compoundlit-2	drop	clang: clang compile: fields must have a constant size: 'variable length array in structure' extension will never be supported
+gnu11-empty-init-2	drop	clang: clang compile: unknown argument: '-fzero-init-padding-bits=standard'
+gnu11-empty-init-3	drop	clang: clang compile: unknown argument: '-fzero-init-padding-bits=unions'
+gnu11-empty-init-4	drop	clang: clang compile: unknown argument: '-fzero-init-padding-bits=all'
+gnu11-empty-init-warn-10	drop	clang: clang compile: unknown argument: '-fzero-init-padding-bits=unions'
+gnu11-empty-init-warn-11	drop	clang: clang compile: unknown argument: '-fzero-init-padding-bits=unions'
+gnu11-empty-init-warn-12	drop	clang: clang compile: unknown argument: '-fzero-init-padding-bits=unions'
+gnu11-empty-init-warn-13	drop	clang: clang compile: unknown argument: '-fzero-init-padding-bits=all'
+gnu11-empty-init-warn-14	drop	clang: clang compile: unknown argument: '-fzero-init-padding-bits=all'
+gnu11-empty-init-warn-15	drop	clang: clang compile: unknown argument: '-fzero-init-padding-bits=all'
+gnu11-empty-init-warn-16	drop	clang: clang compile: unknown argument: '-fzero-init-padding-bits=all'
+gnu11-empty-init-warn-5	drop	clang: clang compile: unknown argument: '-fzero-init-padding-bits=standard'
+gnu11-empty-init-warn-6	drop	clang: clang compile: unknown argument: '-fzero-init-padding-bits=standard'
+gnu11-empty-init-warn-7	drop	clang: clang compile: unknown argument: '-fzero-init-padding-bits=standard'
+gnu11-empty-init-warn-8	drop	clang: clang compile: unknown argument: '-fzero-init-padding-bits=standard'
+gnu11-typeof-3	drop	clang: clang compile: redeclaration of 'i' with a different type: 'typeof ((_Atomic(int))ai)' (aka '_Atomic(int)') vs 'typeof (+ai)' (aka 'int')
+gnu23-empty-init-1	drop	clang: clang compile: fields must have a constant size: 'variable length array in structure' extension will never be supported
+gnu23-tag-alias-1	drop	clang: clang compile: incompatible pointer types initializing 'struct bar *' with an expression of type 'struct bar *' [-Wincompatible-pointer-types]
+gnu23-tag-alias-2	xfail	vcc gap: vcc execution signal 6: (no diagnostic)
+gnu23-tag-alias-5	xfail	vcc gap: vcc execution signal 6: (no diagnostic)
+gnu23-tag-alias-6	drop	clang: clang compile: fields must have a constant size: 'variable length array in structure' extension will never be supported
+gnu23-tag-alias-7	drop	clang: clang execution -6: (no diagnostic)
+gnu23-tag-alias-8	drop	clang: clang compile: fields must have a constant size: 'variable length array in structure' extension will never be supported
+gnu23-tag-composite-3	drop	clang: clang compile: fields must have a constant size: 'variable length array in structure' extension will never be supported
+gnu23-tag-composite-4	drop	clang: clang compile: fields must have a constant size: 'variable length array in structure' extension will never be supported
+gnu23-varmod-2	drop	clang: clang compile: function definition is not allowed here
+gnu99-named-loops-4	drop	clang: clang compile: named 'break' is only supported in C2y
+inline-28	drop	clang: clang compile: function definition is not allowed here
+inline-29	drop	clang: clang compile: function definition is not allowed here
+inline-30	drop	clang: clang compile: function definition is not allowed here
+loop-2	drop	clang: clang compile: a function declaration without a prototype is deprecated in all versions of C [-Werror,-Wstrict-prototypes]
+nested-func-11	drop	clang: clang compile: function definition is not allowed here
+nested-func-12	drop	clang: clang compile: unknown argument: '-fno-guess-branch-probability'
+nested-func-13	drop	clang: clang compile: unknown argument: '-fno-guess-branch-probability'
+nested-func-14	drop	clang: clang compile: unknown argument: '-fno-guess-branch-probability'
+nested-func-15	drop	clang: clang compile: unknown argument: '-fno-guess-branch-probability'
+nested-func-16	drop	clang: clang compile: unknown argument: '-fno-guess-branch-probability'
+nested-func-17	drop	clang: clang compile: unknown argument: '-fno-guess-branch-probability'
+nested-func-8	drop	clang: clang compile: function definition is not allowed here
+nested-func-9	drop	clang: clang compile: fields must have a constant size: 'variable length array in structure' extension will never be supported
+nextafter-2	drop	clang: clang compile: use of undeclared identifier '__builtin_isnanf'; did you mean '__builtin_nanf'?
+non-local-goto-1	drop	clang: clang compile: function definition is not allowed here
+non-local-goto-2	drop	clang: clang compile: function definition is not allowed here
+nrv1	drop	clang: clang compile: a function declaration without a prototype is deprecated in all versions of C [-Werror,-Wstrict-prototypes]
+pack-test-5	drop	clang: clang compile: a function declaration without a prototype is deprecated in all versions of C [-Werror,-Wstrict-prototypes]
+packed-vla	drop	clang: clang compile: fields must have a constant size: 'variable length array in structure' extension will never be supported
+pointer-counted-by-4	drop	clang: clang compile: use of undeclared identifier 'b'
+pointer-counted-by-4-char	drop	clang: clang compile: use of undeclared identifier 'b'
+pointer-counted-by-4-float	drop	clang: clang compile: use of undeclared identifier 'b'
+pointer-counted-by-4-struct	drop	clang: clang compile: use of undeclared identifier 'b'
+pointer-counted-by-4-union	drop	clang: clang compile: use of undeclared identifier 'b'
+pointer-counted-by-4-void	drop	clang: clang compile: use of undeclared identifier 'b'
+pointer-counted-by-5	drop	clang: clang compile: use of undeclared identifier 'b'
+pointer-counted-by-7	drop	clang: clang execution -6: (no diagnostic)
+postincr-1	drop	clang: clang compile: a function declaration without a prototype is deprecated in all versions of C [-Werror,-Wstrict-prototypes]
+pow-sqrt-1	drop	clang: clang link: undefined symbol: pow
+pow-sqrt-2	drop	clang: clang link: undefined symbol: pow
+pow-sqrt-3	drop	clang: clang link: undefined symbol: pow
+pr101062	drop	clang: clang compile: unknown argument: '-fno-toplevel-reorder'
+pr101836	drop	clang: clang compile: unknown argument: '-fstrict-flex-arrays'
+pr101836_5	drop	clang: clang compile: unknown argument: '-fno-strict-flex-arrays'
+pr102798	drop	clang: clang compile: unknown argument: '-fno-tree-pta'
+pr103431	drop	clang: clang compile: unknown argument: '-fno-tree-bit-ccp'
+pr104389	drop	clang: clang compile: use of undeclared identifier '__builtin_isnanl'; did you mean '__builtin_isnan'?
+pr107107	drop	clang: clang compile: unknown argument: '-ftree-tail-merge'
+pr107131	drop	clang: clang compile: unknown argument: '-fno-ipa-vrp'
+pr108308	drop	clang: clang compile: unknown argument: '-fno-tree-ccp'
+pr108947	drop	clang: clang compile: unknown argument: '-fno-forward-propagate'
+pr109230	drop	clang: clang compile: use of undeclared identifier '__builtin_shuffle'
+pr109732	drop	clang: clang compile: unknown argument: '-fgimple'
+pr109732-1	drop	clang: clang compile: unknown argument: '-fdisable-tree-fre1'
+pr112760	drop	clang: clang compile: unknown argument: '-fno-dce'
+pr113722	drop	clang: clang compile: use of undeclared identifier '__builtin_bswap128'
+pr113907-1	xfail	vcc gap: vcc compile: unsupported x86 target CPU or feature '-minline-all-stringops'
+pr114211	drop	clang: clang compile: unknown argument: '-fno-tree-coalesce-vars'
+pr114310	drop	clang: clang compile: a function declaration without a prototype is deprecated in all versions of C [-Werror,-Wstrict-prototypes]
+pr114902	drop	clang: clang compile: unknown argument: '-fno-tree-fre'
+pr115092	drop	clang: clang compile: unknown argument: '-ftree-pre'
+pr115152	drop	clang: clang compile: unknown argument: '-fno-tree-fre'
+pr115236	drop	clang: clang compile: unknown argument: '-fno-tree-fre'
+pr115579	drop	clang: clang compile: unknown argument: '-fno-tree-sra'
+pr115933	drop	clang: clang compile: unknown argument: '-fno-tree-loop-optimize'
+pr116405	drop	clang: clang compile: unknown argument: '-fno-ssa-phiopt'
+pr117433	drop	clang: clang compile: a function declaration without a prototype is deprecated in all versions of C [-Werror,-Wstrict-prototypes]
+pr118224	drop	clang: clang compile: use of undeclared identifier '__builtin_aligned_alloc'
+pr119071	drop	clang: clang compile: unknown argument: '-fgimple'
+pr119594	drop	clang: clang compile: unknown argument: '-fno-dce'
+pr120630	drop	clang: clang compile: unknown argument: '-fno-tree-loop-im'
+pr120660	drop	clang: clang compile: unknown argument: '-favoid-store-forwarding'
+pr121619	drop	clang: clang compile: unknown argument: '-fno-guess-branch-probability'
+pr124138	drop	clang: clang compile: use of undeclared identifier '__builtin_shuffle'
+pr124476	drop	clang: clang compile: unknown argument: '-favoid-store-forwarding'
+pr124576	drop	clang: clang execution -6: (no diagnostic)
+pr124809	drop	clang: clang compile: unknown argument: '-fno-tree-ch'
+pr124820	drop	clang: clang link: undefined symbol: fma
+pr125375	drop	clang: clang compile: unknown argument: '-fno-compare-elim'
+pr125683	drop	clang: clang compile: unknown argument: '-fno-tree-pre'
+pr126171-1	drop	clang: clang compile: unknown argument: '-fgimple'
+pr126534	drop	clang: clang link: undefined symbol: sqrt
+pr127606	drop	clang: clang compile: unknown argument: '-fno-guess-branch-probability'
+pr127661	drop	clang: clang compile: unknown argument: '-fno-thread-jumps'
+pr127661-2	drop	clang: clang compile: unknown argument: '-fno-thread-jumps'
+pr127916	drop	clang: clang compile: use of unknown builtin '__builtin_exit' [-Wimplicit-function-declaration]
+pr128518	drop	clang: clang compile: function definition is not allowed here
+pr18963-1	drop	clang: clang compile: illegal storage class on function
+pr19633-1	xfail	vcc gap: vcc link: undefined symbol: link_error
+pr23818	drop	clang: clang compile: unknown argument: '-fno-tree-dominator-opts'
+pr28726	drop	clang: clang compile: unknown argument: '-fsched2-use-superblocks'
+pr28796-2	drop	clang: clang compile: use of undeclared identifier '__builtin_isnanf'; did you mean '__builtin_isnan'?
+pr33919	drop	clang: clang compile: '${srcdir}/gcc.dg/pr33919-0.h' file not found
+pr33961	drop	clang: clang compile: unknown argument: '-ftree-cselim'
+pr36017	drop	clang: clang link: undefined symbol: sqrt
+pr37544	drop	clang: clang compile: the '387' unit is not supported with this instruction set
+pr43419	drop	clang: clang link: undefined symbol: pow
+pr45652	drop	clang: clang compile: unknown argument: '-fselective-scheduling2'
+pr46499-1	drop	clang: clang compile: unknown argument: '-fno-tree-ccp'
+pr47028	drop	clang: clang compile: unknown argument: '-fno-forward-propagate'
+pr48156	drop	clang: clang compile: unknown argument: '-fcrossjumping'
+pr48784-1	drop	clang: clang compile: unknown argument: '-fstrict-volatile-bitfields'
+pr48784-2	drop	clang: clang compile: unknown argument: '-fno-strict-volatile-bitfields'
+pr50290	drop	clang: clang compile: unknown argument: '-fno-tree-loop-optimize'
+pr50527	xfail	vcc gap: vcc compile: unknown argument: '--param'
+pr56078	drop	clang: clang compile: designator into flexible array member subobject
+pr56341-1	drop	clang: clang compile: unknown argument: '-fstrict-volatile-bitfields'
+pr56341-2	drop	clang: clang compile: unknown argument: '-fno-strict-volatile-bitfields'
+pr56997-1	drop	clang: clang compile: unknown argument: '-fstrict-volatile-bitfields'
+pr56997-2	drop	clang: clang compile: unknown argument: '-fstrict-volatile-bitfields'
+pr56997-3	drop	clang: clang compile: unknown argument: '-fstrict-volatile-bitfields'
+pr58981	xfail	vcc gap: vcc compile: unsupported x86 target CPU or feature '-minline-all-stringops'
+pr62004	drop	clang: clang compile: unknown argument: '-fno-tree-tail-merge'
+pr62167-run	drop	clang: clang compile: unknown argument: '-ftree-tail-merge'
+pr63665	drop	clang: clang compile: unknown argument: '-fno-tree-ccp'
+pr64252	drop	clang: clang compile: use of undeclared identifier '__builtin_shuffle'
+pr65063	drop	clang: clang compile: unknown argument: '-fno-tree-loop-ivcanon'
+pr66444	drop	clang: clang compile: unknown argument: '-fipa-ra'
+pr67089-5	drop	clang: clang compile: unknown argument: '-ftree-loop-if-convert'
+pr68841	drop	clang: clang compile: unknown argument: '-fif-conversion'
+pr69195	drop	clang: clang compile: unknown argument: '-fno-dce'
+pr69238	drop	clang: clang compile: unknown argument: '-fno-dce'
+pr69307	drop	clang: clang compile: unknown argument: '-fselective-scheduling2'
+pr69391-1	drop	clang: clang compile: unknown argument: '-ftrack-macro-expansion=0'
+pr69391-2	drop	clang: clang compile: unknown argument: '-ftrack-macro-expansion=1'
+pr69535	drop	clang: clang compile: unknown argument: '-fno-tree-bit-ccp'
+pr69896	drop	clang: clang compile: unknown argument: '-fno-dse'
+pr78468	xfail	vcc gap: vcc link: undefined symbol: alloca_with_align
+pr78725	drop	clang: clang compile: unknown argument: '-fsplit-loops'
+pr78725-2	drop	clang: clang compile: unknown argument: '-fsplit-loops'
+pr80170	drop	clang: clang compile: unknown argument: '-fgimple'
+pr80693	drop	clang: clang compile: unknown argument: '-fno-tree-coalesce-vars'
+pr81019	drop	clang: clang compile: unknown argument: '-fno-tree-ccp'
+pr81020	drop	clang: clang compile: unknown argument: '-fno-tree-bit-ccp'
+pr82004	drop	clang: clang link: undefined symbol: exp2
+pr82190	drop	clang: clang compile: unknown argument: '-fno-optimize-strlen'
+pr82274-2	drop	clang: clang compile: use of undeclared identifier '__builtin_mul_overflow_p'; did you mean '__builtin_mul_overflow'?
+pr82703	drop	clang: clang compile: unknown argument: '-fno-tree-sra'
+pr82916	drop	clang: clang compile: unknown argument '-fno-tree-dse'; did you mean '-fno-tree-dce'?
+pr83100-2	xfail	vcc gap: vcc link: duplicate symbol: a
+pr83323	drop	clang: clang compile: unknown argument: '-floop-unroll-and-jam'
+pr83363	drop	clang: clang compile: unknown argument: '-fno-forward-propagate'
+pr83364	drop	clang: clang compile: unknown argument: '-fno-forward-propagate'
+pr83393	drop	clang: clang compile: unknown argument: '-fno-forward-propagate'
+pr83424	drop	clang: clang compile: unknown argument: '-fno-tree-ccp'
+pr83609	drop	clang: clang compile: unknown argument: '-fno-tree-forwprop'
+pr84503-1	drop	clang: clang compile: use of undeclared identifier '__builtin_exit'
+pr84503-2	drop	clang: clang compile: use of undeclared identifier '__builtin_exit'
+pr84607	drop	clang: clang compile: a function declaration without a prototype is deprecated in all versions of C [-Werror,-Wstrict-prototypes]
+pr84614	drop	clang: clang compile: unknown argument: '-fno-split-wide-types'
+pr85257	drop	clang: clang compile: unknown argument: '-fno-tree-ccp'
+pr85376	drop	clang: clang compile: unknown argument: '-fno-dce'
+pr85529	drop	clang: clang compile: unknown argument: '-fno-ssa-phiopt'
+pr87054	xfail	vcc gap: vcc compile: cannot compile function 'main': VIR: inline asm: a vector output of this type, or of asm goto
+pr87074	drop	clang: clang compile: unknown argument: '-floop-unroll-and-jam'
+pr88563	drop	clang: clang compile: unknown argument: '-fno-code-hoisting'
+pr89435	drop	clang: clang compile: unknown argument: '-fno-forward-propagate'
+pr89679	drop	clang: clang compile: unknown argument: '-frerun-cse-after-loop'
+pr89795	drop	clang: clang compile: unknown argument: '-fno-dce'
+pr90095-1	drop	clang: clang compile: unknown argument: '-fno-tree-bit-ccp'
+pr90095-2	drop	clang: clang compile: unknown argument: '-fno-tree-bit-ccp'
+pr91069	drop	clang: clang compile: use of unknown builtin '__builtin_shuffle' [-Wimplicit-function-declaration]
+pr91720	drop	clang: clang compile: unknown argument: '-fno-forward-propagate'
+pr91734	drop	clang: clang compile: a function declaration without a prototype is deprecated in all versions of C [-Werror,-Wstrict-prototypes]
+pr93820	drop	clang: clang compile: unknown argument '-fno-tree-dse'; did you mean '-fno-tree-dce'?
+pr93820-2	drop	clang: clang compile: unknown argument: '-fgimple'
+pr94873	drop	clang: clang compile: unknown argument: '-fno-split-wide-types'
+pr95694	drop	clang: clang compile: unknown argument: '-fno-tree-forwprop'
+pr96298	drop	clang: clang compile: unknown argument: '-fno-tree-forwprop'
+pr97953	drop	clang: clang compile: unknown argument: '-fno-tree-fre'
+pr98211	drop	clang: clang compile: unknown argument: '-fgimple'
+pr98807	drop	clang: clang compile: chained comparison 'X > Y <= Z' does not behave the same as a mathematical expression [-Wparentheses]
+setjmp-2	drop	clang: clang compile: incompatible pointer types passing 'jmp_buf' (aka 'struct __jmp_buf_tag[1]') to parameter of type 'void **' [-Wincompatible-pointer-types]
+setjmp-3	drop	clang: clang compile: incompatible pointer types passing 'jmp_buf' (aka 'struct __jmp_buf_tag[1]') to parameter of type 'void **' [-Wincompatible-pointer-types]
+setjmp-4	drop	clang: clang compile: incompatible pointer types passing 'jmp_buf' (aka 'struct __jmp_buf_tag[1]') to parameter of type 'void **' [-Wincompatible-pointer-types]
+sibcall-1	drop	clang: clang compile: unknown argument: '-fdisable-tree-thread1'
+sibcall-2	drop	clang: clang execution -6: (no diagnostic)
+sibcall-6	drop	clang: clang compile: unknown type name 'b'
+signbit-6	drop	clang: clang execution -6: (no diagnostic)
+sinatan-1	drop	clang: clang link: undefined symbol: atan
+sms-1	drop	clang: clang compile: unknown argument: '-fdump-rtl-sms'
+sms-10	drop	clang: clang compile: unknown argument: '-fdump-rtl-sms'
+sms-11	drop	clang: clang compile: unknown argument: '-fdump-rtl-sms'
+sms-3	drop	clang: clang compile: unknown argument: '-fdump-rtl-sms'
+sms-4	drop	clang: clang compile: unknown argument: '-fdump-rtl-sms'
+sms-5	drop	clang: clang compile: unknown argument: '-fdump-rtl-sms'
+sms-6	drop	clang: clang compile: unknown argument: '-fdump-rtl-sms'
+sms-7	drop	clang: clang compile: unknown argument: '-fdump-rtl-sms'
+sms-8	drop	clang: clang compile: unknown argument: '-fdump-rtl-sms'
+spec-options	drop	clang: clang compile: unknown argument: '-tfoo'
+sso-10	drop	clang: clang compile: unknown argument: '-fsso-struct=native'
+sso-17	drop	clang: clang execution -6: (no diagnostic)
+sso-7	drop	clang: clang compile: unknown argument: '-fsso-struct=big-endian'
+sso-8	drop	clang: clang compile: unknown argument: '-fsso-struct=little-endian'
+store_merging_32	drop	clang: clang compile: unknown argument '-fno-tree-dse'; did you mean '-fno-tree-dce'?
+strict-flex-array-2	drop	clang: clang execution -6: (no diagnostic)
+strict-flex-array-3	drop	clang: clang execution -6: (no diagnostic)
+strlenopt-81	drop	clang: clang link: undefined symbol: test_on_line_102_not_eliminated
+struct-alias-2	xfail	vcc gap: vcc compile: redefinition of 'foo'
+struct-ret-3	drop	clang: clang compile: a function declaration without a prototype is deprecated in all versions of C [-Werror,-Wstrict-prototypes]
+struct-ret-libc	drop	clang: clang compile: a function declaration without a prototype is deprecated in all versions of C [-Werror,-Wstrict-prototypes]
+torture/20110718-1	drop	clang: clang execution -6: (no diagnostic)
+torture/20191011-1	drop	clang: clang compile: unknown argument: '-fgimple'
+torture/builtin-frexp-1	drop	clang: clang compile: use of undeclared identifier '__builtin_isinff'
+torture/builtin-isinf_sign-1	drop	clang: clang link: undefined symbol: link_error
+torture/builtin-logb-1	drop	clang: clang compile: use of undeclared identifier '__builtin_significandf'
+torture/builtin-math-3	drop	clang: clang compile: use of undeclared identifier '__builtin_pow10f'; did you mean '__builtin_exp10f'?
+torture/builtin-math-4	drop	clang: clang compile: use of undeclared identifier '__builtin_j0f'
+torture/builtin-math-6	drop	clang: clang link: undefined symbol: cacosf
+torture/builtin-math-8	drop	clang: clang link: undefined symbol: link_error
+torture/builtin-modf-1	drop	clang: clang link: undefined symbol: link_error
+torture/builtin-round-roundeven	drop	clang: clang link: undefined symbol: roundeven
+torture/builtin-rounding-1	drop	clang: clang compile: use of undeclared identifier '__builtin_lfloor'; did you mean '__builtin_floor'?
+torture/builtin-sin-mpfr-1	drop	clang: clang link: undefined symbol: sin
+torture/builtins-1	drop	clang: clang compile: unknown argument: '-fdump-rtl-expand-all'
+torture/fp-int-convert-float80	drop	clang: clang compile: unknown type name '__float80'
+torture/fp-int-convert-float80-timode	drop	clang: clang compile: unknown type name '__float80'
+torture/hardbool	drop	clang: clang execution -6: clang.exe: /source/vroom/work/testsuites/gcc/gcc/testsuite/gcc.dg/torture/hardbool.c:98: void check_ptrue(hbool *): Assertion `*(basetype*)p
+torture/hardbool-5a	drop	clang: clang execution -6: clang.exe: /source/vroom/work/testsuites/gcc/gcc/testsuite/gcc.dg/torture/hardbool.c:91: void check_pfalse(hbool *): Assertion `*(basetype*)
+torture/hardbool-i	drop	clang: clang execution -6: clang.exe: /source/vroom/work/testsuites/gcc/gcc/testsuite/gcc.dg/torture/hardbool.c:98: void check_ptrue(hbool *): Assertion `*(basetype*)p
+torture/hardbool-i-5a	drop	clang: clang execution -6: clang.exe: /source/vroom/work/testsuites/gcc/gcc/testsuite/gcc.dg/torture/hardbool.c:91: void check_pfalse(hbool *): Assertion `*(basetype*)
+torture/hardbool-ll	drop	clang: clang execution -6: clang.exe: /source/vroom/work/testsuites/gcc/gcc/testsuite/gcc.dg/torture/hardbool.c:98: void check_ptrue(hbool *): Assertion `*(basetype*)p
+torture/hardbool-ll-5a	drop	clang: clang execution -6: clang.exe: /source/vroom/work/testsuites/gcc/gcc/testsuite/gcc.dg/torture/hardbool.c:91: void check_pfalse(hbool *): Assertion `*(basetype*)
+torture/hardbool-s	drop	clang: clang execution -6: clang.exe: /source/vroom/work/testsuites/gcc/gcc/testsuite/gcc.dg/torture/hardbool.c:98: void check_ptrue(hbool *): Assertion `*(basetype*)p
+torture/hardbool-s-5a	drop	clang: clang execution -6: clang.exe: /source/vroom/work/testsuites/gcc/gcc/testsuite/gcc.dg/torture/hardbool.c:91: void check_pfalse(hbool *): Assertion `*(basetype*)
+torture/hardbool-ul	drop	clang: clang execution -6: clang.exe: /source/vroom/work/testsuites/gcc/gcc/testsuite/gcc.dg/torture/hardbool.c:98: void check_ptrue(hbool *): Assertion `*(basetype*)p
+torture/hardbool-ul-5a	drop	clang: clang execution -6: clang.exe: /source/vroom/work/testsuites/gcc/gcc/testsuite/gcc.dg/torture/hardbool.c:91: void check_pfalse(hbool *): Assertion `*(basetype*)
+torture/hardbool-us	drop	clang: clang execution -6: clang.exe: /source/vroom/work/testsuites/gcc/gcc/testsuite/gcc.dg/torture/hardbool.c:98: void check_ptrue(hbool *): Assertion `*(basetype*)p
+torture/hardbool-us-5a	drop	clang: clang execution -6: clang.exe: /source/vroom/work/testsuites/gcc/gcc/testsuite/gcc.dg/torture/hardbool.c:91: void check_pfalse(hbool *): Assertion `*(basetype*)
+torture/hardbool-vi	drop	clang: clang execution -6: clang.exe: /source/vroom/work/testsuites/gcc/gcc/testsuite/gcc.dg/torture/hardbool.c:98: void check_ptrue(hbool *): Assertion `*(basetype*)p
+torture/inline-1	xfail	vcc gap: vcc compile: unknown argument: '--param'
+torture/inline-2	xfail	vcc gap: vcc link: undefined symbol: foo2
+torture/ipa-pta-2	drop	clang: clang compile: unknown argument: '-fipa-pta'
+torture/ipa-pta-3	drop	clang: clang compile: unknown argument: '-fipa-pta'
+torture/memcpy-1	xfail	vcc gap: vcc compile: unsupported x86 target CPU or feature '-minline-all-stringops'
+torture/pr100492	drop	clang: clang compile: unknown argument: '-ftree-loop-distribution'
+torture/pr101009	drop	clang: clang compile: unknown argument: '-fno-tree-sra'
+torture/pr101278	drop	clang: clang compile: use of undeclared identifier '__builtin_exit'
+torture/pr102139	drop	clang: clang compile: use of undeclared identifier '__builtin_exit'
+torture/pr103596	xfail	vcc gap: vcc compile: unknown argument: '--param'
+torture/pr104543	drop	clang: clang compile: unknown argument: '-floop-unroll-and-jam'
+torture/pr104700-1	drop	clang: clang compile: unknown argument: '-ftree-pre'
+torture/pr104825	drop	clang: clang compile: unknown type name 'fmt'
+torture/pr105185	drop	clang: clang compile: unknown type name 'fmt'
+torture/pr105198	drop	clang: clang compile: unknown argument: '-fno-tree-pre'
+torture/pr105484	drop	clang: clang compile: unknown argument: '-fno-tree-forwprop'
+torture/pr105771	drop	clang: clang compile: unknown argument: '-floop-unroll-and-jam'
+torture/pr106521	drop	clang: clang compile: unknown argument: '-floop-unroll-and-jam'
+torture/pr108782	drop	clang: clang compile: unknown argument: '-fno-tree-copy-prop'
+torture/pr108816	drop	clang: clang compile: unknown argument: '-fvect-cost-model=dynamic'
+torture/pr109002	drop	clang: clang compile: unknown argument: '-ftree-pre'
+torture/pr109184	drop	clang: clang compile: unknown argument: '-fno-move-loop-stores'
+torture/pr109652	xfail	vcc gap: vcc compile: cannot compile function 'skeletal_RI5': VIR: a frame access outside every slot
+torture/pr110556	drop	clang: clang compile: unknown argument: '-fno-tree-fre'
+torture/pr110979	xfail	vcc gap: vcc compile: unknown argument: '--param'
+torture/pr111233	drop	clang: clang compile: unknown argument: '-fsplit-loops'
+torture/pr111652	drop	clang: clang compile: unknown argument: '-fsplit-loops'
+torture/pr111727	drop	clang: clang compile: unknown argument: '-fsplit-loops'
+torture/pr111838	drop	clang: clang compile: unknown argument: '-fsplit-loops'
+torture/pr112113	drop	clang: clang compile: unknown argument: '-fsplit-loops'
+torture/pr112281-1	drop	clang: clang compile: unknown argument: '-ftree-loop-distribution'
+torture/pr112281-2	drop	clang: clang compile: unknown argument: '-ftree-loop-distribution'
+torture/pr112487	drop	clang: clang compile: conflicting types for 'f2'
+torture/pr112585	drop	clang: clang compile: unknown argument: '-ftree-loop-distribution'
+torture/pr112859	drop	clang: clang compile: unknown argument: '-ftree-loop-distribution'
+torture/pr113255	drop	clang: clang compile: unknown argument: '-mstringop-strategy=rep_8byte'
+torture/pr113703-1	drop	clang: clang compile: unknown argument: '-fno-tree-loop-distribute-patterns'
+torture/pr113703-2	drop	clang: clang compile: unknown argument: '-fno-tree-loop-distribute-patterns'
+torture/pr113703-3	drop	clang: clang compile: unknown argument: '-fno-tree-loop-distribute-patterns'
+torture/pr113703-4	drop	clang: clang compile: unknown argument: '-fno-tree-loop-distribute-patterns'
+torture/pr113703-5	drop	clang: clang compile: unknown argument: '-fno-tree-loop-distribute-patterns'
+torture/pr113703-6	drop	clang: clang compile: unknown argument: '-fno-tree-loop-distribute-patterns'
+torture/pr113796	drop	clang: clang compile: unknown argument: '-ftree-loop-if-convert'
+torture/pr114792	drop	clang: clang compile: unknown argument: '-fno-tree-ccp'
+torture/pr114998	drop	clang: clang compile: unknown argument: '-ftree-loop-distribution'
+torture/pr115137	drop	clang: clang compile: use of undeclared identifier '__builtin_iscntrl'
+torture/pr115220	xfail	vcc gap: vcc compile: unknown argument: '--param'
+torture/pr115347	drop	clang: clang compile: unknown argument: '-ftree-loop-distribution'
+torture/pr115701	drop	clang: clang compile: unknown argument: '-fipa-pta'
+torture/pr115869-2	drop	clang: clang compile: unknown argument: '-floop-unroll-and-jam'
+torture/pr115869-5	drop	clang: clang compile: unknown argument: '-fno-loop-unroll-and-jam'
+torture/pr115929-1	drop	clang: clang compile: unknown argument: '-fno-guess-branch-probability'
+torture/pr116380	drop	clang: clang compile: unknown argument: '-fno-tree-scev-cprop'
+torture/pr116420	drop	clang: clang compile: unknown argument: '-fno-forward-propagate'
+torture/pr116488	drop	clang: clang compile: unknown argument: '-fno-forward-propagate'
+torture/pr116579	drop	clang: clang compile: unknown argument: '-fno-thread-jumps'
+torture/pr117226	drop	clang: clang compile: unknown argument: '-fno-tree-forwprop'
+torture/pr117363-1	drop	clang: clang compile: unknown argument: '-fgimple'
+torture/pr117476-2	drop	clang: clang compile: use of undeclared identifier '__builtin_add_overflow_p'
+torture/pr117859-1	drop	clang: clang compile: unknown argument: '-fno-ssa-phiopt'
+torture/pr117859-2	drop	clang: clang compile: unknown argument: '-fgimple'
+torture/pr117938	xfail	vcc gap: vcc compile: unknown argument: '--param=max-cse-insns=1'
+torture/pr118552	drop	clang: clang compile: unknown argument: '-fno-tree-ch'
+torture/pr118569	drop	clang: clang compile: unknown argument: '-fno-tree-ch'
+torture/pr118717	drop	clang: clang compile: use of undeclared identifier '__builtin_exit'
+torture/pr118954	drop	clang: clang compile: unknown argument: '-fpredictive-commoning'
+torture/pr119973	drop	clang: clang compile: unknown argument: '-fipa-pta'
+torture/pr120006	drop	clang: clang compile: unknown argument: '-fipa-pta'
+torture/pr120043	drop	clang: clang compile: unknown argument: '-fallow-store-data-races'
+torture/pr120242	drop	clang: clang compile: use of undeclared identifier '__builtin_exit'; did you mean '__builtin_abort'?
+torture/pr120322	drop	clang: clang compile: unknown argument: '-fno-early-inlining'
+torture/pr120341-1	drop	clang: clang compile: unknown argument: '-fallow-store-data-races'
+torture/pr120341-2	drop	clang: clang compile: unknown argument: '-fallow-store-data-races'
+torture/pr120627	drop	clang: clang compile: use of undeclared identifier '__builtin_exit'; did you mean '__builtin_abort'?
+torture/pr120736	drop	clang: clang compile: use of undeclared identifier '__builtin_exit'; did you mean '__builtin_abort'?
+torture/pr120813	drop	clang: clang compile: use of undeclared identifier '__builtin_exit'; did you mean '__builtin_abort'?
+torture/pr121514	drop	clang: clang compile: address of vector element requested
+torture/pr121661-1	drop	clang: clang compile: function definition is not allowed here
+torture/pr122016	drop	clang: clang compile: unknown argument: '-ftree-pre'
+torture/pr122079-1	drop	clang: clang compile: unknown argument: '-fcode-hoisting'
+torture/pr122079-3	drop	clang: clang compile: unknown argument: '-fno-tree-loop-im'
+torture/pr122835	drop	clang: clang compile: cannot jump from this asm goto statement to one of its possible targets
+torture/pr123175-1	drop	clang: clang compile: unknown argument: '-fgimple'
+torture/pr123175-2	drop	clang: clang compile: unknown argument: '-fgimple'
+torture/pr123382-2	drop	clang: clang compile: use of undeclared identifier '__builtin_shuffle'
+torture/pr123778-1	drop	clang: clang compile: unknown argument: '-fgimple'
+torture/pr123864	drop	clang: clang compile: use of undeclared identifier '__builtin_mul_overflow_p'; did you mean '__builtin_add_overflow'?
+torture/pr124810	drop	clang: clang compile: unknown argument: '-fno-tree-ch'
+torture/pr125453-1	drop	clang: clang compile: unknown argument: '-fgimple'
+torture/pr125776-1	drop	clang: clang compile: unknown argument: '-fcompare-debug'
+torture/pr125776-2	drop	clang: clang compile: unknown argument: '-fcompare-debug'
+torture/pr126686	drop	clang: clang compile: unknown argument: '-favoid-store-forwarding'
+torture/pr126977-1	drop	clang: clang compile: use of undeclared identifier '__builtin_crc32_data32'
+torture/pr127689-1	drop	clang: clang compile: unknown argument: '-fno-tree-forwprop'
+torture/pr127981	drop	clang: clang compile: unknown argument: '-fgimple'
+torture/pr128054	drop	clang: clang compile: use of undeclared identifier '__builtin_exit'
+torture/pr128080-2	drop	clang: clang compile: use of undeclared identifier '__builtin_shuffle'
+torture/pr128224	drop	clang: clang compile: unknown argument '-fno-tree-dse'; did you mean '-fno-tree-dce'?
+torture/pr128451	drop	clang: clang compile: use of undeclared identifier '__builtin_shuffle'
+torture/pr128464	drop	clang: clang compile: function definition is not allowed here
+torture/pr17526	drop	clang: clang compile: unknown argument: '-fno-pcc-struct-return'
+torture/pr18582-1	drop	clang: clang compile: use of undeclared identifier '__builtin_ia32_loaddqu'
+torture/pr25967-1	drop	clang: clang compile: non-ASM statement in naked function is not supported
+torture/pr25967-2	drop	clang: clang compile: non-ASM statement in naked function is not supported
+torture/pr26222	drop	clang: clang compile: unknown argument: '-fno-tree-pre'
+torture/pr26898-1	drop	clang: clang link: undefined symbol: link_error
+torture/pr27302	drop	clang: clang link: undefined symbol: link_error
+torture/pr27302-2	drop	clang: clang link: undefined symbol: link_error
+torture/pr36373-1	drop	clang: clang compile: unknown argument: '-fno-tree-sra'
+torture/pr36373-2	drop	clang: clang compile: unknown argument: '-fno-tree-sra'
+torture/pr36373-5	drop	clang: clang compile: unknown argument: '-fno-tree-sra'
+torture/pr36373-6	drop	clang: clang compile: unknown argument: '-fno-tree-sra'
+torture/pr36373-8	drop	clang: clang compile: unknown argument: '-fno-tree-sra'
+torture/pr38948	drop	clang: clang compile: unknown argument: '-fno-tree-sra'
+torture/pr39132	drop	clang: clang compile: unknown argument: '-ftree-loop-distribution'
+torture/pr39204	drop	clang: clang compile: use of undeclared identifier 'mystricmp'
+torture/pr40328	drop	clang: clang compile: unknown argument: '-fno-tree-sra'
+torture/pr41555	drop	clang: clang compile: chained comparison 'X <= Y > Z' does not behave the same as a mathematical expression [-Wparentheses]
+torture/pr41993	drop	clang: clang compile: use of undeclared identifier '__builtin_return'
+torture/pr42878-1	drop	clang: clang compile: unknown argument: '-fcompare-debug'
+torture/pr42878-2	drop	clang: clang compile: unknown argument: '-fcompare-debug'
+torture/pr42952	drop	clang: clang compile: unknown argument: '-fno-tree-ccp'
+torture/pr43879-3	drop	clang: clang compile: unknown argument: '-fipa-pta'
+torture/pr43879_1	drop	clang: clang compile: unknown argument: '-fipa-pta'
+torture/pr44050	drop	clang: clang compile: unknown argument: '-fno-tree-pta'
+torture/pr46183	drop	clang: clang compile: unknown argument: '-fno-dse'
+torture/pr47426-1	drop	clang: clang compile: unknown argument: '-fipa-pta'
+torture/pr47958-1	drop	clang: clang compile: unknown type name 'hdR'
+torture/pr48063	drop	clang: clang compile: unknown argument: '-fno-early-inlining'
+torture/pr48124-1	drop	clang: clang compile: unknown argument: '-fno-toplevel-reorder'
+torture/pr48343	drop	clang: clang compile: unknown argument: '-fcompare-debug'
+torture/pr48953	drop	clang: clang compile: fields must have a constant size: 'variable length array in structure' extension will never be supported
+torture/pr49217	drop	clang: clang compile: unknown argument: '-fno-early-inlining'
+torture/pr50067-3	drop	clang: clang compile: unknown argument: '-fpredictive-commoning'
+torture/pr50092	xfail	vcc gap: vcc compile: cannot compile function 'foo': VIR x86-64: an over-aligned or huge slot
+torture/pr50222	drop	clang: clang compile: unknown argument: '-ftree-loop-distribution'
+torture/pr50363	drop	clang: clang compile: unknown argument: '-fno-tree-ch'
+torture/pr50444	drop	clang: clang compile: use of undeclared identifier '__builtin_ia32_pxor128'
+torture/pr50767	drop	clang: clang compile: unknown argument: '-fno-tree-copy-prop'
+torture/pr51238	drop	clang: clang compile: unknown argument: '-ftree-loop-distribution'
+torture/pr51528	drop	clang: clang compile: unknown argument: '-fno-early-inlining'
+torture/pr51949	drop	clang: clang compile: use of undeclared identifier '__builtin_exit'; did you mean '__builtin_printf'?
+torture/pr52028	drop	clang: clang compile: unknown argument: '-ftree-loop-distribution'
+torture/pr52912	drop	clang: clang compile: chained comparison 'X > Y >= Z' does not behave the same as a mathematical expression [-Wparentheses]
+torture/pr53070	drop	clang: clang compile: unknown argument: '-ftree-loop-if-convert'
+torture/pr53120	drop	clang: clang compile: unknown argument: '-fno-tree-sra'
+torture/pr53272-1	drop	clang: clang compile: use of undeclared identifier '__builtin_exit'; did you mean '__builtin_abort'?
+torture/pr53272-2	drop	clang: clang compile: use of undeclared identifier '__builtin_exit'; did you mean '__builtin_abort'?
+torture/pr53516	drop	clang: clang compile: unknown argument: '-ftree-loop-distribute-patterns'
+torture/pr53908	drop	clang: clang compile: use of undeclared identifier '__builtin_exit'; did you mean '__builtin_abort'?
+torture/pr55107	drop	clang: clang compile: unknown argument: '-fno-split-loops'
+torture/pr55964	drop	clang: clang compile: unknown argument: '-ftree-loop-distribution'
+torture/pr55964-2	drop	clang: clang compile: unknown argument: '-ftree-loop-distribution'
+torture/pr56034	drop	clang: clang compile: unknown argument: '-ftree-loop-distribution'
+torture/pr56195	drop	clang: clang compile: chained comparison 'X < Y < Z' does not behave the same as a mathematical expression [-Wparentheses]
+torture/pr57521	drop	clang: clang compile: unknown argument: '-ftree-loop-if-convert'
+torture/pr57676	drop	clang: clang compile: unknown argument: '-fno-checking'
+torture/pr58830	drop	clang: clang compile: unknown argument: '-ftree-pre'
+torture/pr59166	drop	clang: clang compile: unknown argument: '-fcompare-debug'
+torture/pr60891	drop	clang: clang compile: unknown argument: '-fno-tree-ch'
+torture/pr65517	drop	clang: clang compile: use of undeclared identifier '__builtin_exit'
+torture/pr66076	drop	clang: clang compile: unknown argument: '-mno-prefer-avx128'
+torture/pr66178	drop	clang: clang compile: initializer element is not a compile-time constant
+torture/pr66949-2	drop	clang: clang compile: chained comparison 'X < Y <= Z' does not behave the same as a mathematical expression [-Wparentheses]
+torture/pr67133	drop	clang: clang compile: unknown argument: '-fisolate-erroneous-paths-attribute'
+torture/pr67794	drop	clang: clang compile: invalid input constraint '' in asm
+torture/pr69542	drop	clang: clang compile: unknown argument: '-fcompare-debug'
+torture/pr69886	xfail	vcc gap: vcc compile: unknown argument: '--param=gcse-unrestricted-cost=0'
+torture/pr70123	drop	clang: clang compile: use of undeclared identifier '__builtin_va_arg_pack'
+torture/pr71020	drop	clang: clang compile: use of undeclared identifier '__builtin_significand'
+torture/pr71253	drop	clang: clang compile: unknown argument: '-ftree-loop-distribution'
+torture/pr71428	drop	clang: clang compile: unknown argument: '-fno-tree-forwprop'
+torture/pr71594	xfail	vcc gap: vcc compile: unknown argument: '--param'
+torture/pr71762-1	drop	clang: clang compile: unknown argument: '-fdisable-rtl-init-regs'
+torture/pr71866	drop	clang: clang compile: unknown argument: '-ftree-pre'
+torture/pr77677-2	drop	clang: clang compile: parameter 'a' was not declared, defaults to 'int'; ISO C99 and later do not support implicit int [-Wimplicit-int]
+torture/pr77768	drop	clang: clang compile: use of undeclared identifier '__builtin_exit'
+torture/pr78365	drop	clang: clang compile: unknown type name 'cc'
+torture/pr79244	drop	clang: clang compile: incompatible pointer types passing 'long[5]' to parameter of type 'void **' [-Wincompatible-pointer-types]
+torture/pr79334-0	drop	clang: clang compile: use of undeclared identifier '__builtin_exit'
+torture/pr80122	drop	clang: clang compile: use of undeclared identifier '__builtin_va_arg_pack_len'
+torture/pr80163	drop	clang: clang compile: initializer element is not a compile-time constant
+torture/pr8081	drop	clang: clang compile: fields must have a constant size: 'variable length array in structure' extension will never be supported
+torture/pr81418	drop	clang: clang compile: unknown argument: '-ftree-loop-optimize'
+torture/pr82129	drop	clang: clang compile: unknown argument: '-ftree-pre'
+torture/pr82603	drop	clang: clang compile: unknown argument: '-ftree-loop-vectorize'
+torture/pr84178-2	drop	clang: clang compile: unknown argument: '-fno-tree-forwprop'
+torture/pr84528	drop	clang: clang compile: use of undeclared identifier '__builtin_exit'; did you mean '__builtin_abort'?
+torture/pr84830	drop	clang: clang compile: unknown argument: '-fgimple'
+torture/pr86363	drop	clang: clang compile: address of vector element requested
+torture/pr86438	drop	clang: clang compile: use of undeclared identifier '__builtin_sub_overflow_p'
+torture/pr86505	drop	clang: clang compile: use of undeclared identifier '__builtin_va_arg_pack_len'
+torture/pr87169	xfail	vcc gap: vcc compile: unknown argument: '--param'
+torture/pr87266-1	drop	clang: clang compile: unknown argument: '-fno-tree-ccp'
+torture/pr87266-2	drop	clang: clang compile: unknown argument: '-fno-tree-ccp'
+torture/pr87266-3	drop	clang: clang compile: unknown argument: '-fno-tree-ccp'
+torture/pr87266-4	drop	clang: clang compile: unknown argument: '-fno-tree-dominator-opts'
+torture/pr87280	xfail	vcc gap: vcc compile: unknown argument: '--param'
+torture/pr87328	drop	clang: clang compile: unknown argument: '-fno-tree-ccp'
+torture/pr87693	drop	clang: clang compile: indirect goto in function with no address-of-label expressions
+torture/pr87776	xfail	vcc gap: vcc compile: unknown argument: '--param'
+torture/pr88597	xfail	vcc gap: vcc compile: unknown argument: '--param'
+torture/pr88936-1	drop	clang: clang compile: unknown argument: '-fipa-pta'
+torture/pr88936-2	drop	clang: clang compile: unknown argument: '-fipa-pta'
+torture/pr88936-3	drop	clang: clang compile: unknown argument: '-fipa-pta'
+torture/pr89595	drop	clang: clang compile: unknown argument: '-fgimple'
+torture/pr90553	drop	clang: clang compile: use of undeclared identifier '__builtin_exit'; did you mean '__builtin_abort'?
+torture/pr92088-1	drop	clang: clang compile: fields must have a constant size: 'variable length array in structure' extension will never be supported
+torture/pr92088-2	drop	clang: clang compile: fields must have a constant size: 'variable length array in structure' extension will never be supported
+torture/pr92328	drop	clang: clang compile: unknown argument: '-ftree-pre'
+torture/pr92704	drop	clang: clang compile: unknown argument: '-ftree-loop-if-convert'
+torture/pr93110	drop	clang: clang compile: unknown argument: '-mno-stv'
+torture/pr93124	drop	clang: clang compile: unknown argument: '-fno-rerun-cse-after-loop'
+torture/pr93170	drop	clang: clang compile: unknown argument: '-fno-tree-forwprop'
+torture/pr93586	drop	clang: clang compile: unknown argument: '-fgimple'
+torture/pr93946-2	drop	clang: clang compile: unknown argument '-fno-tree-dse'; did you mean '-fno-tree-dce'?
+torture/pr94949	drop	clang: clang compile: unknown argument: '-fallow-store-data-races'
+torture/pr96522	drop	clang: clang compile: unknown argument: '-fno-tree-pta'
+torture/pr97330-1	drop	clang: clang compile: unknown type name 'e'
+torture/pr97812	drop	clang: clang compile: unknown argument: '-fdisable-tree-evrp'
+torture/pr98117	drop	clang: clang compile: unknown argument: '-fno-tree-scev-cprop'
+torture/pr98219-2	drop	clang: clang compile: use of undeclared identifier 'ptrdiff_t'
+torture/pr98235	drop	clang: clang compile: unknown argument: '-fallow-store-data-races'
+torture/pr99880	drop	clang: clang compile: chained comparison 'X >= Y >= Z' does not behave the same as a mathematical expression [-Wparentheses]
+torture/sub-overflow-1	drop	clang: clang compile: use of undeclared identifier '__builtin_sub_overflow_p'
+torture/switch-dispatch-hwloop	drop	clang: clang compile: unknown argument: '-fduplicate-switch-dispatch'
+torture/switch-dispatch-placement	drop	clang: clang compile: unknown argument: '-fduplicate-switch-dispatch'
+torture/switch-dispatch-run-1	drop	clang: clang compile: unknown argument: '-fduplicate-switch-dispatch'
+torture/switch-dispatch-run-2	drop	clang: clang compile: unknown argument: '-fduplicate-switch-dispatch'
+torture/switch-dispatch-run-3	drop	clang: clang compile: unknown argument: '-fduplicate-switch-dispatch'
+torture/switch-dispatch-run-4	drop	clang: clang compile: unknown argument: '-fduplicate-switch-dispatch'
+torture/switch-dispatch-run-5	drop	clang: clang compile: unknown argument: '-fduplicate-switch-dispatch'
+torture/switch-dispatch-run-8	drop	clang: clang compile: unknown argument: '-fduplicate-switch-dispatch'
+torture/type-generic-1	drop	clang: clang compile: use of undeclared identifier '__builtin_isnanf'; did you mean '__builtin_isnan'?
+torture/vec-perm-bitfield-ref-narrow-input-1	drop	clang: clang compile: unknown argument: '-fgimple'
+torture/vec-perm-bitfield-ref-wide-input-1	drop	clang: clang compile: unknown argument: '-fgimple'
+torture/vec-perm-merge-two-inputs-1	drop	clang: clang compile: unknown argument: '-fgimple'
+torture/vec-perm-merge-wide-input-1	drop	clang: clang compile: unknown argument: '-fgimple'
+torture/vec-perm-merge-wide-input-2	drop	clang: clang compile: unknown argument: '-fgimple'
+torture/vec-perm-merge-wide-input-3	drop	clang: clang compile: unknown argument: '-fgimple'
+torture/vec-perm-wide-input-1	drop	clang: clang compile: unknown argument: '-fgimple'
+torture/vector-shuffle1	drop	clang: clang compile: use of undeclared identifier '__builtin_shuffle'
+typename-vla-5	drop	clang: clang compile: fields must have a constant size: 'variable length array in structure' extension will never be supported
+typename-vla-6	drop	clang: clang compile: fields must have a constant size: 'variable length array in structure' extension will never be supported
+ucnid-1	xfail	vcc gap: vcc compile: use of undeclared identifier '\u00c1'; did you mean '\u00C1'?
+ucnid-14	xfail	vcc gap: vcc compile: no member named '\U000000C1' in 'struct \u00C0'
+ucnid-5	drop	clang: clang compile: character '$' cannot be specified by a universal character name
+union-5	drop	clang: clang compile: unknown argument: '-fno-split-wide-types'
+utf-inc-init	drop	clang: clang compile: use of undeclared identifier 'u'
+utf-type	drop	clang: clang compile: use of undeclared identifier 'u'
+utf16-1	drop	clang: clang compile: use of undeclared identifier 'u'
+utf16-2	drop	clang: clang compile: use of undeclared identifier 'u'
+utf16-3	drop	clang: clang compile: use of undeclared identifier 'u'
+utf32-1	drop	clang: clang compile: use of undeclared identifier 'U'
+utf32-2	drop	clang: clang compile: use of undeclared identifier 'U'
+utf32-3	drop	clang: clang compile: use of undeclared identifier 'U'
+va-arg-pack-len-1	drop	clang: clang compile: use of undeclared identifier '__builtin_va_arg_pack_len'
+vla-4	drop	clang: clang compile: a function declaration without a prototype is deprecated in all versions of C [-Werror,-Wstrict-prototypes]
+vla-stexp-1	drop	clang: clang compile: fields must have a constant size: 'variable length array in structure' extension will never be supported
+vla-stexp-5	drop	clang: clang compile: fields must have a constant size: 'variable length array in structure' extension will never be supported
+vla-tert-1	drop	clang oracle failed: clang compile -11: clang frontend command failed due to signal (use -v to see invocation)
+volatile-bitfields-1	drop	clang: clang compile: unknown argument: '-fstrict-volatile-bitfields'
+volatile-bitfields-2	drop	clang: clang compile: unknown argument: '-fstrict-volatile-bitfields'
+vrp-overflow-1	drop	clang: clang compile: unknown argument: '-fno-tree-forwprop'
+webizer	drop	clang: clang compile: use of undeclared identifier '__builtin_exit'

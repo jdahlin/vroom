@@ -126,7 +126,6 @@ ci_test(generic x86-targets "" [=[ python3 bench/vcc-x86target.py --clang "${LLV
 ci_test(generic task-test "" [=[   "$BUILD/task-test"]=])
 ci_test(generic vsh "" [=[         python3 bench/vsh-test.py]=])
 ci_test(generic torture-dg "" [=[  python3 bench/test-torture-directives.py]=])
-ci_test(generic gcc-dg "" [=[      python3 bench/test-gcc-dg.py]=])
 ci_test(generic libc-test-harness "" [=[python3 bench/test-libc-test.py]=])
 ci_test(generic kefir-harness "" [=[python3 bench/test-kefir.py]=])
 ci_test(generic runtime-oracle-harness "" [=[python3 bench/test-runtime-oracle.py]=])

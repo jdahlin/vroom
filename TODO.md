@@ -19,8 +19,7 @@ and need rechecking against VIR.
 
 - [ ] **T-vtest-more vtest (src/bin/vtest) and the harnesses.**  New work uses
   `bench/vtestlib.py` (AGENTS.md, Working conventions).  `vcc-x86.py`,
-  `vcc-torture-execute.py` and `vcc-gcc-dg.py` run the x86-64 C suites in two
-  processes (a build, a run).  Left: (1) the arm64 harnesses (`vcc-ctests.py`,
+  the C suites run as `vtest suite` (gcc, tcc, inline, alias, gcc-dg, gcc-execute).  Left: (1) the arm64 harnesses (`vcc-ctests.py`,
   the aarch64 modes of the two above, `vcc-abi.py`): they need a vtest for arm64
   on an arm64 host (loader with R_AARCH64 relocations), see the plan to run arm64
   and Windows on hosts of their own; (2) harnesses that need what vtest does not
@@ -40,7 +39,7 @@ and need rechecking against VIR.
   one ends in an editor `finish` whose canon renumbers the whole function
   (60% now).  Batching the independent loops of one scan into one editor
   session would remove it; the whole `vtest build` is 2.7 s on 6 threads.
-  From review of the harness port: vtest build has no per-compile timeout (vcc-gcc-dg.py's --compile-timeout is lost on x86-64);
+  From review of the harness port: vtest build's per-compile limit (`vcc-timeout`) is checked after the compile, not enforced (a job on the pool cannot be killed);
   the harnesses of tests.cmake read the default tool directory, not -DVCC_OUT; test-runtime-oracle.py checks plan() not vtest_run().
   vtest's loader, from review: `atexit` callbacks of host libc run only at native exit (run them before the finalizers);
   `_exit`/`_Exit` should skip finalizers and the stdio flush; an ifunc resolver runs before the signal and timeout
