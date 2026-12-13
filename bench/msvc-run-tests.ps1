@@ -56,7 +56,8 @@ if ($Oracle) {
     if ($want.Count -eq 0) { [Console]::Error.WriteLine("the oracle built and ran no source"); exit 1 }
     "TIME oracle-run $($clock.Elapsed.TotalSeconds)"; $clock.Restart()
     # only what the oracle built is compiled by vcc and compared
-    Get-Content $Work\sources.txt | Where-Object { $want.ContainsKey(($_ -split ' ')[0]) } | Set-Content $Work\sources.txt
+    $kept = @(Get-Content $Work\sources.txt | Where-Object { $want.ContainsKey(($_ -split ' ')[0]) })
+    Set-Content $Work\sources.txt $kept
 }
 if ($Compile) {
     # compile on Windows: vpp-self.exe (vcc built for this target, linked by link.exe) on the sources of the share
