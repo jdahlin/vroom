@@ -55,6 +55,11 @@ bool Parser::parameters_follow(DeclaratorForm form)
         if (at_ptr_operator_at(ahead))
             return false;
     }
+    /* [ext:clang_nullability] a calling convention before the ptr-operator,
+       void (__cdecl *)(void): a nested declarator, not a parameter */
+    if (extension_keyword_of(peek(1)) == ExtensionKeyword::Nullability &&
+        at_ptr_operator_at(1))
+        return false;
     if (at_attribute_specifier(1))
         return true; /* a parameter's attribute-specifier-seq */
     /* [dcl.ptr]/1 ptr-operator: decltype ( ... ) :: * starts a pointer to
