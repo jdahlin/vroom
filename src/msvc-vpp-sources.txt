@@ -302,6 +302,7 @@ frontend/cplusplus/emit/symbol-rules.cpp
 frontend/cplusplus/emit/basic-type.cpp
 frontend/cplusplus/emit/call-rules.cpp
 frontend/cplusplus/emit/class-struct-plan.cpp
+frontend/cplusplus/emit/raw-object.cpp
 frontend/cplusplus/emit/symbol-visibility.cpp
 frontend/cplusplus/emit/typeinfo-plan.cpp
 frontend/cplusplus/emit/vtable-layout.cpp
@@ -566,7 +567,7 @@ frontend/cplusplus/sema/template/typename-specifier.cpp
 frontend/cplusplus/sema/template/variable-template.cpp
 frontend/cplusplus/sema/template/variadic-template.cpp
 frontend/cplusplus/sema/types.cpp
-frontend/cplusplus/vir-build/constant-data.cpp
+frontend/cplusplus/emit/constant-data.cpp
 frontend/cplusplus/vir-build/function.cpp
 frontend/lex/lex.cpp
 frontend/lex/x86-simd.S

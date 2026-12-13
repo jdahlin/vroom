@@ -1,0 +1,82 @@
+#ifndef VCC_CPLUSPLUS_RAW_OBJECT_H
+#define VCC_CPLUSPLUS_RAW_OBJECT_H
+
+/*
+ * [basic.start.static]/2: a constant-initialized object of a variable as its
+ * bytes, as the target stores them (both targets are little-endian), and the
+ * relocations against the symbols it names, from the analysis alone
+ * (doc/PLAN-cxx-emit.md U3).  A constant integer, enumeration, bool, float or
+ * double; a Zero value; an array of such; a null pointer or the address of an
+ * object of static storage duration or a function; a plain class of such (no
+ * virtual bases, no union with a base, a dynamic class's table pointer).
+ * Anything else is false and the caller keeps the initializer.
+ */
+
+#include "frontend/cplusplus/owned.h"
+#include "frontend/cplusplus/sema.h"
+#include "frontend/cplusplus/constant-data.h"
+#include "frontend/cplusplus/vtable-layout.h"
+
+namespace cplusplus
+{
+
+/* the symbol a relocation names; the caller makes it */
+struct RawObjectTarget {
+    enum class Kind : uint8_t {
+        Address,      /* the variable or function entity, its address taken */
+        VirtualTable, /* the virtual table of the class entity */
+    };
+    Kind kind = Kind::Address;
+    EntityIndex entity;
+    TokenIndex at;
+};
+
+struct RawObjectRelocation {
+    uint32_t offset = 0;
+    RawObjectTarget target;
+    int64_t addend = 0;
+    uint8_t size = 8;
+};
+
+struct RawObject {
+    OwnedArray<uint8_t> bytes;
+    OwnedArray<RawObjectRelocation> relocations;
+};
+
+class RawObjectBuilder
+{
+  public:
+    RawObjectBuilder(const SemanticAnalysis &analysis,
+                     const codegen::ConstantData &constants,
+                     const VtableLayout &vtable_layout)
+        : analysis(analysis), constants(constants), vtable_layout(vtable_layout)
+    {
+    }
+    /* the whole object of type `object` initialized by `definition`, or
+       false (a const object's reads are folded from its initializer: the
+       walker needs the body) */
+    bool build(QualifiedType object, SemanticIndex definition,
+               RawObject &out) const;
+
+  private:
+    const SemanticAnalysis &analysis;
+    const codegen::ConstantData &constants;
+    const VtableLayout &vtable_layout;
+    const SemanticNode &node(SemanticIndex n) const
+    {
+        return analysis.semantics[n];
+    }
+    const Type &record(QualifiedType t) const
+    {
+        return analysis.type_table[t.unqualified()];
+    }
+    bool bytes_of(SemanticIndex index, QualifiedType object, uint64_t base,
+                  EntityIndex complete, uint64_t at, OwnedArray<uint8_t> &bytes,
+                  OwnedArray<RawObjectRelocation> &relocations) const;
+    bool bit_field(SemanticIndex index, const Entity &m, uint64_t base,
+                   OwnedArray<uint8_t> &bytes) const;
+};
+
+} // namespace cplusplus
+
+#endif

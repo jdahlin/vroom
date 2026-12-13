@@ -331,7 +331,20 @@ non-static member function is called on) are in `emit/call-rules.cpp`;
 All 2828 objects of cxx/run at -O0 -g and -O2 byte for byte, `cxx-run.py`
 -O0123 11464, `vcc-eh.py` 344/344.  What is left of function types is the
 builder calls themselves (`ast_builder_type_function` with C parameter
-types).  Finding (2026-12-13, after slice 6): what is left of `lower/types.cpp` is
+types).  U3, constant objects (2026-12-13): a constant-initialized variable as raw
+bytes is `RawObjectBuilder` (`emit/raw-object.cpp`, `raw-object.h`): the bytes
+and relocations whose targets are entities (`RawObjectTarget`: an address, a
+class's virtual table), from the analysis alone; `CLowering::raw_object` makes
+the symbols afterwards.  `ConstantData` (the unit's questions of the tree) moved
+from `vir-build/` to `emit/constant-data.cpp` and `include/frontend/cplusplus/`.
+`lower/definitions.cpp` 2126 -> 1996 lines.  All 2828 objects of cxx/run at
+-O0 -g and -O2 byte for byte against the previous build, `cxx-run.py` -O0123
+11464, `cxx-thread.py` 44, `vcc-eh.py` 344/344, `cxx-reuse.py` 2861 identical.
+Left in U3: the objects still given to the back end as a C initializer
+(`CLowering::expression` on `x.definition`: const scalars, strings, wide
+integers, references, member pointers, thread-locals) and the symbol's C type.
+
+Finding (2026-12-13, after slice 6): what is left of `lower/types.cpp` is
 the builder layer.  `CLowering::symbol` gives every symbol a C type
 (`ast_builder_symbol(..., t, ...)`, `Sym.ty`), which the back end reads
 (data objects: size, alignment, the record's fields; `debug-unit.cpp`: -g's

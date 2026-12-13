@@ -9,7 +9,7 @@
 #include "frontend/c/ast-builder.h"
 #include "codegen.h"
 #include "../cplusplus-internal.h"
-#include "constant-data.h"
+#include "frontend/cplusplus/constant-data.h"
 
 #include <algorithm>
 #include <bit>

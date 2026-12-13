@@ -27,7 +27,7 @@
 
 #include "common/int128.h"
 #include "../cplusplus-internal.h"
-#include "../vir-build/constant-data.h"
+#include "frontend/cplusplus/constant-data.h"
 #include "frontend/cplusplus/builtin-registry.h"
 #include "frontend/cplusplus/lower.h"
 #include "frontend/cplusplus/sema/enum.h"
@@ -40,6 +40,7 @@
 #include "frontend/cplusplus/symbol-linkage.h"
 #include "frontend/cplusplus/basic-type.h"
 #include "frontend/cplusplus/call-rules.h"
+#include "frontend/cplusplus/raw-object.h"
 #include "frontend/cplusplus/class-struct-plan.h"
 #include "frontend/cplusplus/symbol-rules.h"
 #include "frontend/cplusplus/symbol-visibility.h"
@@ -1323,13 +1324,7 @@ class CLowering : public codegen::UnitServices
     bool lowering_waiting = false;
     bool lower_waiting_functions();
     bool variable_definition(EntityIndex e);
-    bool raw_bit_field(SemanticIndex index, const Entity &m, uint64_t base,
-                       OwnedArray<uint8_t> &bytes);
     bool raw_object(uint32_t s, QualifiedType object, SemanticIndex definition);
-    bool raw_object_bytes(SemanticIndex index, QualifiedType object,
-                          uint64_t base, EntityIndex complete, uint64_t at,
-                          OwnedArray<uint8_t> &bytes,
-                          OwnedArray<cc::RawRelocation> &relocations);
     bool calls_immediate_function(const SemanticNode &n) const;
     uint32_t wide_integer(QualifiedType t, common::UInt128 v);
     bool nonnull_address(SemanticIndex n) const;
