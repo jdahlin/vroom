@@ -337,6 +337,11 @@ void ast_builder_symbol_visibility(cc::Context *c, uint32_t s, const char *name,
 void ast_builder_symbol_align(cc::Context *c, uint32_t s, uint32_t alignment);
 /* a function's body block, or a variable's initializer */
 void ast_builder_symbol_body(cc::Context *c, uint32_t s, uint32_t node);
+/* s is a function defined by a front end that builds its code apart (as
+   VIR): its parameter symbols and the location of its definition (0: none) */
+void ast_builder_symbol_define(cc::Context *c, uint32_t s,
+                               const uint32_t *parameters, uint32_t count,
+                               uint32_t location = 0);
 /* the next definition or declaration of file scope, in order */
 void ast_builder_toplevel(cc::Context *c, uint32_t s);
 

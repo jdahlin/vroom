@@ -680,6 +680,20 @@ void ast_builder_symbol_body(cc::Context *c, uint32_t s, uint32_t node)
     c->syms[s].body = node;
 }
 
+void ast_builder_symbol_define(cc::Context *c, uint32_t s,
+                               const uint32_t *parameters, uint32_t count,
+                               uint32_t location)
+{
+    uint32_t body = ast_builder_node(c, cc::AstNodeBlock,
+                                     ast_builder_type_basic(cc::AstTypeVoid), 0,
+                                     0, 0, 0, 0);
+    ast_builder_node_location(c, body, location);
+    c->nodes[body].a = ast_builder_list(c, parameters, count);
+    c->nodes[body].aux = static_cast<uint16_t>(count);
+    c->syms[s].body = body;
+    c->syms[s].flags |= cc::AstSymbolFlagDefined;
+}
+
 void ast_builder_toplevel(cc::Context *c, uint32_t s)
 {
     c->toplevel[c->ntoplevel++] = s;

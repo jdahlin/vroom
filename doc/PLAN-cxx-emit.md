@@ -1032,3 +1032,13 @@ location (read by the prepass, debug info, tail-borrow and symbol naming, about
 `asm` names).  Replacing them is a change to the code generator's interface
 that the C front end shares: a symbol-level definition record (parameters,
 location) and a unit asm table.
+
+The definition record (2026-12-13): `ast_builder_symbol_define(c, s,
+parameters, count, location)` makes a directly built function defined; the C
+front end creates the block node that holds the parameter list and location
+(the readers of `syms[s].body` are unchanged), so `emit/` builds no block,
+statement or expression node any more and `block()`, `calls_body` and
+`c_statement` are gone.  What `emit/` still makes of the C AST: the asm
+records and their operand stand-in variables, and the `-Wpsabi` argument
+stand-ins.  Dropping the block itself (readers of `body` moved to a symbol
+record) is the next step if it is wanted.

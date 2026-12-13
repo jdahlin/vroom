@@ -153,7 +153,7 @@ void CEmitter::static_destruction(EntityIndex e, TokenIndex at)
     /* [class.dtor]/13, [impl.clang]: __cxx_global_array_dtor (then
        .1, ...), destroying the elements in reverse order */
     uint32_t f = generated_function("__cxx_global_array_dtor");
-    cc::ast_builder_symbol_body(c, f, block());
+    cc::ast_builder_symbol_define(c, f, nullptr, 0);
     cc::ast_builder_symbol_flags_add(c, f,
                                      cc::AstSymbolFlagDefined |
                                          cc::AstSymbolFlagUsed |
@@ -297,7 +297,7 @@ bool CEmitter::global_initializer(EntityIndex e, bool only_destroy)
         cc::ast_builder_toplevel(c, guard);
         guarded_by = guard;
     }
-    cc::ast_builder_symbol_body(c, f, block());
+    cc::ast_builder_symbol_define(c, f, nullptr, 0);
     cc::ast_builder_symbol_flags_add(
         c, f, cc::AstSymbolFlagDefined | cc::AstSymbolFlagUsed);
     /* [basic.start.static]/2: a constexpr variable is constant-initialized,
@@ -388,13 +388,12 @@ uint32_t CEmitter::thread_symbol(EntityIndex e, const char *prefix,
     return s;
 }
 
-/* the body of a function of calls: the direct builder makes the code, here
-   the callees are marked used (their calls are in its VIR) */
-uint32_t CEmitter::calls_body(const OwnedArray<uint32_t> &callees)
+/* the callees of a function of calls are used (the direct builder makes the
+   calls) */
+void CEmitter::mark_used(const OwnedArray<uint32_t> &callees)
 {
     for (uint32_t f : callees)
         cc::ast_builder_symbol_flags_add(c, f, cc::AstSymbolFlagUsed);
-    return block();
 }
 
 /* [impl.clang] a definition with constant initialization other translation
@@ -437,8 +436,7 @@ size_t CEmitter::thread_entry(EntityIndex e, TokenIndex at)
                                          cc::AstSymbolFlagAddressTaken);
     else if (initialized)
         cc::ast_builder_symbol_flags_add(c, made.init, cc::AstSymbolFlagUsed);
-    cc::ast_builder_symbol_body(c, made.wrapper, block());
-    cc::ast_builder_symbol_flags_add(c, made.wrapper, cc::AstSymbolFlagDefined);
+    cc::ast_builder_symbol_define(c, made.wrapper, nullptr, 0);
     if (!direct_function(
             EntityIndex(), made.wrapper, at, 0,
             {.kind = codegen::Synthesis::Kind::ThreadWrapper,
@@ -483,7 +481,7 @@ bool CEmitter::thread_initializer(EntityIndex e)
     in_function = false;
     if (*failure.what)
         return false;
-    cc::ast_builder_symbol_body(c, f, block());
+    cc::ast_builder_symbol_define(c, f, nullptr, 0);
     cc::ast_builder_symbol_flags_add(
         c, f, cc::AstSymbolFlagDefined | cc::AstSymbolFlagUsed);
     int storage = cc::AstStorageNone;
@@ -527,7 +525,8 @@ bool CEmitter::thread_initializer(EntityIndex e)
         cc::ast_builder_symbol_flags_add(c, tls_init, cc::AstSymbolFlagUsed);
         inner.append(tls_init);
     }
-    cc::ast_builder_symbol_body(c, init, calls_body(inner));
+    mark_used(inner);
+    cc::ast_builder_symbol_define(c, init, nullptr, 0);
     cc::ast_builder_symbol_flags_add(
         c, init, cc::AstSymbolFlagDefined | cc::AstSymbolFlagUsed);
     cc::ast_builder_symbol_keep(c, init);
@@ -543,8 +542,8 @@ bool CEmitter::thread_initialization()
         cc::ast_builder_type_basic(cc::AstTypeChar), cc::AstStorageStatic,
         cc::AstSymbolFlagThread | cc::AstSymbolFlagDefined, 0);
     cc::ast_builder_toplevel(c, guard);
-    cc::ast_builder_symbol_body(c, tls_init, calls_body(tls_calls));
-    cc::ast_builder_symbol_flags_add(c, tls_init, cc::AstSymbolFlagDefined);
+    mark_used(tls_calls);
+    cc::ast_builder_symbol_define(c, tls_init, nullptr, 0);
     return direct_thread_calls(tls_init, guard, tls_calls);
 }
 
@@ -586,8 +585,8 @@ bool CEmitter::dynamic_initialization()
         for (const PrioritizedInitializer &p : prioritized_initializers)
             if (p.priority == priority)
                 calls.append(p.call);
-        cc::ast_builder_symbol_body(c, function, calls_body(calls));
-        cc::ast_builder_symbol_flags_add(c, function, cc::AstSymbolFlagDefined);
+        mark_used(calls);
+        cc::ast_builder_symbol_define(c, function, nullptr, 0);
         cc::ast_builder_symbol_constructor(c, function);
         cc::ast_builder_symbol_priority(c, function, priority);
         if (!direct_calls(function, calls))
@@ -622,8 +621,8 @@ bool CEmitter::dynamic_initialization()
         ordered.append(one);
     for (uint32_t one : initializers)
         ordered.append(one);
-    cc::ast_builder_symbol_body(c, start, calls_body(ordered));
-    cc::ast_builder_symbol_flags_add(c, start, cc::AstSymbolFlagDefined);
+    mark_used(ordered);
+    cc::ast_builder_symbol_define(c, start, nullptr, 0);
     cc::ast_builder_symbol_constructor(c, start);
     return direct_calls(start, ordered);
 }

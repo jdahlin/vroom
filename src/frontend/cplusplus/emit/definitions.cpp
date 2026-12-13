@@ -113,17 +113,10 @@ bool CEmitter::definition_body(EntityIndex e, uint32_t s, int variant)
     }
     if (*failure.what)
         return false;
-    uint32_t empty = block();
-    cc::ast_builder_node_location(
-        c, empty,
+    cc::ast_builder_symbol_define(
+        c, s, parameters.data(), parameters.size(),
         tokens.location(
             node(body.as<SemanticNode::Kind::FunctionBody>().block()).at));
-    struct cc::Node &nb = cc::ast_builder_ast(c)->nodes[empty];
-    auto n = parameters.size();
-    nb.a = cc::ast_builder_list(c, parameters.data(), n);
-    nb.aux = static_cast<uint16_t>(n);
-    cc::ast_builder_symbol_body(c, s, empty);
-    cc::ast_builder_symbol_flags_add(c, s, cc::AstSymbolFlagDefined);
     in_function = false;
     defining_symbol = 0;
     structor_variant = 0;
@@ -656,9 +649,7 @@ uint32_t CEmitter::noop_coroutine_function()
     if (!noop_coro_symbol) {
         static constexpr const char *name = "__NoopCoro_ResumeDestroy";
         noop_coro_symbol = local_function(name, strlen(name));
-        cc::ast_builder_symbol_body(c, noop_coro_symbol, block());
-        cc::ast_builder_symbol_flags_add(c, noop_coro_symbol,
-                                         cc::AstSymbolFlagDefined);
+        cc::ast_builder_symbol_define(c, noop_coro_symbol, nullptr, 0);
     }
     return noop_coro_symbol;
 }
@@ -833,10 +824,7 @@ bool CEmitter::static_temporary(EntityIndex owner, SemanticIndex n,
     uint32_t destroyer = 0;
     if (destroyed) {
         destroyer = l->generated_function("__cxx_global_array_dtor");
-        OwnedArray<uint32_t> none;
-        cc::ast_builder_symbol_body(l->c, destroyer, l->block(none));
-        cc::ast_builder_symbol_flags_add(l->c, destroyer,
-                                         cc::AstSymbolFlagDefined);
+        cc::ast_builder_symbol_define(l->c, destroyer, nullptr, 0);
         l->pending_destroyers.append(
             {.function = destroyer,
              .object = s,
@@ -1194,8 +1182,7 @@ bool CEmitter::function_definition(EntityIndex e)
     /* no alias (Apple, Windows): the complete object variant is built from
        the same body, as clang does without constructor aliases */
     cc::ast_builder_symbol_flags_add(c, s, cc::AstSymbolFlagUsed);
-    cc::ast_builder_symbol_body(c, complete, block());
-    cc::ast_builder_symbol_flags_add(c, complete, cc::AstSymbolFlagDefined);
+    cc::ast_builder_symbol_define(c, complete, nullptr, 0);
     return direct_function(e, complete, body.at, 0);
 }
 

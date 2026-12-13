@@ -7,13 +7,6 @@ namespace cplusplus::emission
 
 /* ---- statements ----------------------------------------------------- */
 
-uint32_t CEmitter::block(const uint32_t *items, uint32_t count)
-{
-    return cc::ast_builder_node(c, cc::AstNodeBlock, void_type, 0,
-                                cc::ast_builder_list(c, items, count), count, 0,
-                                0);
-}
-
 /* [stmt.dcl]/4: control never passes through this declaration, so a
    dynamically initialized static is defined with no guard and no
    initialization ([impl.clang] as clang's -O0) */

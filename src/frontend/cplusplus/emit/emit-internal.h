@@ -63,20 +63,6 @@ inline uint32_t c_variable(cc::Context *c, uint32_t s, cc::AstQualifiedType t)
                                 cc::AstNodeFlagLvalue);
 }
 
-inline uint32_t c_statement(cc::Context *c, uint32_t e)
-{
-    return cc::ast_builder_node(c, cc::AstNodeExpression,
-                                cc::ast_builder_type_basic(cc::AstTypeVoid), e,
-                                0, 0, 0, 0);
-}
-
-inline uint32_t c_declare(cc::Context *c, uint32_t s, uint32_t init = 0)
-{
-    return cc::ast_builder_node(c, cc::AstNodeDeclaration,
-                                cc::ast_builder_type_basic(cc::AstTypeVoid), s,
-                                init, 0, 0, 0);
-}
-
 /* an unnamed automatic variable of type t */
 inline uint32_t c_local(cc::Context *c, cc::AstQualifiedType t)
 {
@@ -152,7 +138,7 @@ class CEmitter : public CSymbolTable, public codegen::UnitServices
     size_t thread_entry(EntityIndex e, TokenIndex at);
     uint32_t thread_symbol(EntityIndex e, const char *prefix,
                            cc::AstQualifiedType f, TokenIndex at);
-    uint32_t calls_body(const OwnedArray<uint32_t> &callees);
+    void mark_used(const OwnedArray<uint32_t> &callees);
     bool thread_initializer(EntityIndex e);
     bool thread_initialization();
     /* [basic.start.term], [abi:guards]: the run time's functions and
@@ -518,14 +504,6 @@ class CEmitter : public CSymbolTable, public codegen::UnitServices
        their destruction in after */
 
     /* expressions */
-    uint32_t block(const OwnedArray<uint32_t> &items)
-    {
-        return block(items.data(), items.size());
-    }
-    uint32_t block()
-    {
-        return block(OwnedArray<uint32_t>());
-    }
     /* [ext:clang_source_location] __builtin_FILE() and the others, and the
        default argument whose are those of the call that uses it (the call,
        and the function it is in, while the argument is lowered) */
@@ -573,7 +551,6 @@ class CEmitter : public CSymbolTable, public codegen::UnitServices
     OwnedArray<AsmRecord> asm_records;
     bool asm_statement(const SemanticNode &n, uint32_t *index) override;
     bool unreached_static(const SemanticNode &n);
-    uint32_t block(const uint32_t *items, uint32_t count);
     uint32_t label(uint32_t identifier);
     bool function_definition(EntityIndex e);
     /* an inline function, a static one of a system header, or a member of

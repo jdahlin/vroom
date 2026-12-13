@@ -155,8 +155,7 @@ bool CEmitter::thunk_body(const ThunkRecord &r, TokenIndex at)
     if (!callee)
         return false;
     cc::ast_builder_symbol_flags_add(c, callee, cc::AstSymbolFlagUsed);
-    cc::ast_builder_symbol_body(c, r.symbol, block());
-    cc::ast_builder_symbol_flags_add(c, r.symbol, cc::AstSymbolFlagDefined);
+    cc::ast_builder_symbol_define(c, r.symbol, nullptr, 0);
     return direct_function(
         f, r.symbol, at, 0,
         {.kind = codegen::Synthesis::Kind::Thunk,
@@ -196,8 +195,7 @@ bool CEmitter::deleting_destructor(EntityIndex e, TokenIndex at, bool define)
         return false;
     cc::ast_builder_symbol_flags_add(c, freeing, cc::AstSymbolFlagUsed);
     cc::ast_builder_symbol_flags_add(c, destroying, cc::AstSymbolFlagUsed);
-    cc::ast_builder_symbol_body(c, s, block());
-    cc::ast_builder_symbol_flags_add(c, s, cc::AstSymbolFlagDefined);
+    cc::ast_builder_symbol_define(c, s, nullptr, 0);
     return direct_function(e, s, at, 0,
                            {.kind = codegen::Synthesis::Kind::Deleting,
                             .target = destroying,
@@ -228,8 +226,7 @@ bool CEmitter::complete_variant(EntityIndex e)
     if (!table || !base)
         return false;
     cc::ast_builder_symbol_flags_add(c, base, cc::AstSymbolFlagUsed);
-    cc::ast_builder_symbol_body(c, complete, block());
-    cc::ast_builder_symbol_flags_add(c, complete, cc::AstSymbolFlagDefined);
+    cc::ast_builder_symbol_define(c, complete, nullptr, 0);
     return direct_function(e, complete, body.at, 3);
 }
 
