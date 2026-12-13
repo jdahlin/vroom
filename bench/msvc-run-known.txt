@@ -25,7 +25,6 @@ class.friend-class-named-through-using-directive	gap		front end refusal for this
 constant-goto	gap		front end refusal for this target: a computed goto shall not leave the scope of a variable with a non-tri
 dcl.init-value-initialization-cxx03	gap		MS layout of a class with virtual bases or a layout not computed yet (PLAN-msvc.md)
 dcl.spec.auto-lambda-decltype-auto	gap		front end refusal for this target: the rules of [dcl.spec.auto] are not implemented yet: a constrained or
-declspec-align-after-class	gap		front end refusal for this target: a pointer can be explicitly converted to any integral type large enoug
 delete-beside-member-new-template	gap		front end refusal for this target: the C++ front end does not handle a declaration the parser kept as tok
 empty-subobjects	gap		MS layout of a class with virtual bases or a layout not computed yet (PLAN-msvc.md)
 expr.eq-member-function-pointer-composite	gap		MS layout of a class with virtual bases or a layout not computed yet (PLAN-msvc.md)
