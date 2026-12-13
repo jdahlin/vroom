@@ -294,3 +294,26 @@ come from `vtest`'s own counters (T1 adds them).
 Done afterwards: `gcc-dg` and `gcc-execute` (work/testsuites/gcc, dropped when absent; -O0 as the old harnesses ran: gcc-dg 1848 pass / 38 xfail, gcc-execute 120 pass) replace `vcc-gcc-dg.py` and `vcc-torture-execute.py` (deleted, with `test-gcc-dg.py`; the old `--suite errors` row-parity mode compared clang's diagnostics and is dropped: diagnostics belong to the diag suite).  At -O1..3 they find optimizer gaps (the `link_error` tests of builtin-cproj-2, builtin-ctype, fp-cmp-6/-9: a constant not folded; pr94988 aborts at -O2/-O3).  Left: `vcc-x86.py` stays because bitint, abi and runtime harnesses import it as a module and `--objcmp`, `--vlink`, `--fpcheck` have no vtest equivalent yet.
 
 T5 finished: `vcc-x86.py`, `vtestlib.py`, `test-runtime-stdio.py` (its program is now the vcc test `stdio-native`) are deleted.  Per-case stdin, arguments and timeout (`vcc-stdin:`, `vcc-args:`, `vcc-timeout:`, T2) are in vtest; `vtest suite --pie|--pic` replace vcc-x86.py's options.  Modes of vcc-x86.py dropped, with the reason: `--objcmp` (vasm against clang's assembler byte for byte: an oracle comparison that `vas-obj.py` and `vas-corpus.py` already make; the `vpp -c` = object of `vpp -S`'s text half is `vtest suite x86-objects`), `--vlink` (lld as the oracle for the loaded image: `vlink-opts.py`/`vlink-dyn.py` and the ld.lld parity runs cover it), `--fpcheck` (`vcc-fpcheck.py`).  The clang-versus-vcc harnesses (`vcc-abi.py`, `vcc-bitint.py`, `vcc-bitint-abi.py`) take their compile/link/run helpers from `bench/x86host.py`: they are oracle comparisons by design.  Not ported: `test-verify.py` (unit tests of `vcc-verify.py`'s checker function, not a suite), `test-libc-test.py`, `test-kefir.py` (see the report).
+
+
+## cxx-sema without clang (T7, re-architecture)
+
+Decision (user): the suite does not run clang.  Clang runs only in an occasional, developer-only
+`snapshot` that records its facts as checked-in data keyed by source location (`FILE:LINE[:COL]`),
+never by text vpp generated; the suite compares vpp's facts against them in process.
+
+Checks and what clang's answer can be keyed on:
+
+| check | clang's fact, keyed on | status |
+|---|---|---|
+| verdicts | error lines per run (`-fsyntax-only`) | done: `src/test/cxx/sema/clang-oracle.tsv` (4930 runs, 511 KB), suite `cxx-sema`, identical to `cxx-sema.py --check` (verified on the same tree, 0 differences) |
+| declaration claims, type claims, constants | `-ast-dump=json` node per `FILE:LINE:COL`: type spelling, constant value | next |
+| layout | `-fdump-record-layouts` per record name and location | next |
+| symbols | mangled name per declaration location (`-emit-llvm` / `-ast-dump` mangledName) | next |
+| lookup | needs a clang query per name use; keyed on the use's location from the AST dump | to be checked: may keep only what `-ast-dump` resolves (DeclRefExpr/TypeLoc referenced decl location) |
+| lowering | compares vcc -O0 code with clang -O0 assembly: not an entity fact, so not snapshot-able | stays developer-only |
+
+`bench/cxx-sema.py` is a developer tool (not in CI: its `cxx-sema-claims` selftest and `--check` lines are
+removed from `src/ci-tests.cmake`) until each claim check has its snapshot; it is deleted with the last one.
+The snapshot mode (`vtest snapshot cxx-sema`, `LLVM=/usr/lib/llvm-23`) records the clang version in the file
+headers so a drift shows in a diff.
