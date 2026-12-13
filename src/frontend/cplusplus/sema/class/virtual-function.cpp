@@ -1101,18 +1101,18 @@ AnalysisResult SemanticAnalysis::dynamic_class_record(EntityIndex c,
                 t.kind != Type::Kind::Function)
                 continue;
             if (t.operand.unqualified() == self)
-                return not_supported_because(
-                    n, "class.abstract",
-                    "a member function returning the class itself in an "
-                    "abstract class");
+                return ill_formed(n,
+                                  "an abstract class shall not be used as a "
+                                  "function return type",
+                                  "class.abstract");
             CheckedSpan<const QualifiedType> ps =
                 type_table.parameters(m.type.unqualified());
             for (uint32_t i = 0; i < t.parameter_count; i++)
                 if (ps[i].unqualified() == self)
-                    return not_supported_because(
-                        n, "class.abstract",
-                        "a member function with a parameter of the class "
-                        "itself in an abstract class");
+                    return ill_formed(n,
+                                      "an abstract class shall not be used "
+                                      "as a parameter type",
+                                      "class.abstract");
         }
     }
     dynamic_classes.append(d);
