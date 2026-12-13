@@ -9,6 +9,9 @@ Everything is compiled here, on Linux, by vpp --target=x86_64-pc-windows-msvc; o
 happen in the VM.
 
   --sources  all of src/msvc-vpp-sources.txt, linked into vpp-self.exe (bench/msvc-link-self.ps1)
+  --vlink DIR  link on Linux with vlink (link.exe's command line) against the SDK and CRT libraries copied
+             to DIR (build/msvc-sdk: ucrt, kernel32, msvcrt, ... .lib), and run the images in the VM
+             (bench/msvc-run-exes.ps1) instead of linking there with link.exe
   --tests    the unit tests of src/test/common and src/test/port, each linked and run (bench/msvc-unit-tests.ps1)
 """
 import argparse
@@ -68,13 +71,32 @@ def vccrt(vpp, directory):
 def in_vm(vm, archive, guest_archive, script):
     vm_dir = os.path.dirname(vm)
     subprocess.run(['scp', '-q', *SCP, archive, f'Administrator@127.0.0.1:/{guest_archive}'], cwd=vm_dir, check=True)
-    subprocess.run([vm, 'ssh', f'& Z:\\bench\\{script}'], cwd=vm_dir)
+    r = subprocess.run([vm, 'ssh', f'& Z:\\bench\\{script}'], cwd=vm_dir)
+    if r.returncode:
+        sys.exit(r.returncode)
+
+
+LIBS = ['msvcrt.lib', 'vcruntime.lib', 'ucrt.lib', 'kernel32.lib', 'user32.lib', 'advapi32.lib', 'ws2_32.lib',
+        'oldnames.lib', 'shell32.lib', 'ole32.lib', 'dbghelp.lib']
+
+
+def vlink_all(vlink, sdk, objects, outputs, extra):
+    """Link each (objects, exe) of `outputs` with vlink in link.exe mode; returns the failures."""
+    failed = 0
+    for objs, exe in outputs:
+        p = subprocess.run([vlink, '/nologo', f'/OUT:{exe}', '/SUBSYSTEM:CONSOLE', '/OPT:REF', f'/LIBPATH:{sdk}',
+                            *objs, *LIBS, *extra], capture_output=True, text=True)
+        if p.returncode:
+            failed += 1
+            print(f'vlink failed: {exe}\n  ' + p.stderr[:300])
+    return failed
 
 
 def main():
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument('--sources', action='store_true')
     p.add_argument('--tests', action='store_true')
+    p.add_argument('--vlink', metavar='SDKLIBDIR')
     p.add_argument('-j', type=int, default=6)
     p.add_argument('-O', default='1', choices=['0', '1', '2', '3'], help='the level vcc is built at (default 1)')
     p.add_argument('--low', action='append', default=[], metavar='SOURCE', help='SOURCE or SOURCE=FLAG: compile it at -O0, or with FLAG (bisecting)')
@@ -111,7 +133,19 @@ def main():
                     os.rename(f'{objs}/{f}', f'{objs}/lib_{f}')
             vccrt(a.vpp, objs)
             subprocess.run(['tar', 'czf', f'{tmp}/ut.tgz', '-C', objs, '.'], check=True)
-            in_vm(a.vm, f'{tmp}/ut.tgz', 'vccut.tgz', 'msvc-unit-tests.ps1')
+            if a.vlink:
+                vlink = os.path.join(os.path.dirname(a.vpp), 'vlink')
+                exes = f'{tmp}/exes'
+                os.makedirs(exes)
+                lib = sorted(f'{objs}/{f}' for f in os.listdir(objs) if f.startswith('lib_'))
+                jobs = [([f'{objs}/{f}', *lib], f'{exes}/{f.split(".")[0]}.exe') for f in sorted(os.listdir(objs))
+                        if '-test.' in f]
+                if vlink_all(vlink, os.path.abspath(a.vlink), objs, jobs, [f'{objs}/libvccrt.a']):
+                    sys.exit(1)
+                subprocess.run(['tar', 'czf', f'{tmp}/exes.tgz', '-C', exes, '.'], check=True)
+                in_vm(a.vm, f'{tmp}/exes.tgz', 'vccexes.tgz', 'msvc-run-exes.ps1')
+            else:
+                in_vm(a.vm, f'{tmp}/ut.tgz', 'vccut.tgz', 'msvc-unit-tests.ps1')
 
 
 main()

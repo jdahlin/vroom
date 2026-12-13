@@ -16,6 +16,11 @@
  *   compile  driver::job_run on the pool (-c -o OUTDIR/ID.o), diagnostics in ID.err
  *   link     ld::ld_main (vlink in this process) as -pie: the object, every --link
  *            FILE (runtime objects, libc.so.6, libm.so.6), into OUTDIR/ID.exe
+ *            --msvc: the objects are x86_64-pc-windows-msvc's (the test's own
+ *            arguments carry --target=...); the link is vlink's link.exe mode,
+ *            `vlink /nologo /OUT:ID.exe /SUBSYSTEM:CONSOLE OBJECT --link ...`
+ *            (--link takes libraries and options such as /LIBPATH:DIR), in
+ *            this process too.  The images are for a Windows host to run.
  *   run      (`vtest run`, every test that built or the IDs named) the image is mapped and relocated here (no ld.so, no exec): symbols
  *            it needs come from this process's libc (dlsym), exit and _Exit end
  *            the test, a signal or the timeout ends it too (siglongjmp), fd 1 and
@@ -36,19 +41,23 @@
 #include "port/fd.h"
 #include "port/resources.h"
 #include "port/task.h"
-#include <dlfcn.h>
-#include <elf.h>
+#include "port/clock.h"
+#include "port/process.h"
 #include <fcntl.h>
-#include <setjmp.h>
-#include <signal.h>
-#include <sys/wait.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include <sys/mman.h>
 #include <sys/stat.h>
+#ifndef _WIN32
+#include <dlfcn.h>
+#include <elf.h>
+#include <setjmp.h>
+#include <signal.h>
+#include <sys/wait.h>
+#include <sys/mman.h>
 #include <sys/time.h>
 #include <unistd.h>
+#endif
 
 namespace
 {
@@ -76,12 +85,14 @@ std::atomic<long long> compile_nanoseconds, link_nanoseconds, scan_nanoseconds;
 
 long long clock_nanoseconds()
 {
-    timespec ts{};
-    clock_gettime(CLOCK_MONOTONIC, &ts);
-    return ts.tv_sec * 1000000000ll + ts.tv_nsec;
+    return static_cast<long long>(port::clock_seconds() * 1e9);
 }
 
+int timeout_milliseconds = 20000;
+char **saved_argv; /* for run_main's exec of itself */
 bool link_pie;
+bool
+    link_msvc; /* --msvc: COFF objects linked as link.exe would (vlink's /OUT: mode), built only */
 char **link_inputs;
 char **exe_pre,
     **exe_post; /* the C runtime around a program for the system's loader */
@@ -102,6 +113,12 @@ const char *status_text(const Test *t)
 
 /* what an object needs that running it in this process cannot give: thread-local
    storage (the image gets no TLS block); the harness builds it the usual way */
+#ifdef _WIN32
+const char *object_unsupported(const char *)
+{
+    return nullptr; /* (no ELF objects on this host) */
+}
+#else
 const char *object_unsupported(const char *path)
 {
     FILE *f = fopen(path, "rb");
@@ -130,6 +147,8 @@ const char *object_unsupported(const char *path)
     return reason;
 }
 
+#endif
+
 /* compile and link one test: the pool's item */
 void test_build_one(Test *t)
 {
@@ -139,7 +158,11 @@ void test_build_one(Test *t)
     test_path(image.data(), image.size(), t, ".exe");
     test_path(errfile.data(), errfile.size(), t, ".err");
     int errfd = open(errfile.data(), O_WRONLY | O_CREAT | O_TRUNC, 0666);
+#ifdef _WIN32
+    int devnull = open("NUL", O_WRONLY);
+#else
     int devnull = open("/dev/null", O_WRONLY);
+#endif
     /* the arguments hold one compile, or several (a test of more than one
        source) apart by "--and": each its own object, all linked */
     constexpr int max_sources = 8;
@@ -183,7 +206,7 @@ void test_build_one(Test *t)
         compile_nanoseconds += clock_nanoseconds() - t0;
         free(av);
         t0 = clock_nanoseconds();
-        if (!status && !reason)
+        if (!status && !reason && !link_msvc) /* (an ELF scan) */
             reason = object_unsupported(path);
         scan_nanoseconds += clock_nanoseconds() - t0;
         first = last + 1;
@@ -211,12 +234,21 @@ void test_build_one(Test *t)
                sizeof(char *)));
     n = 0;
     lv[n++] = const_cast<char *>("vlink");
-    if (link_pie && !reason)
+    std::array<char, 4200> out_option{};
+    if (link_msvc) {
+        snprintf(out_option.data(), out_option.size(), "/OUT:%s", image.data());
+        lv[n++] = const_cast<char *>("/nologo");
+        lv[n++] = out_option.data();
+        lv[n++] = const_cast<char *>("/SUBSYSTEM:CONSOLE");
+        lv[n++] = const_cast<char *>("/OPT:REF");
+    } else if (link_pie && !reason)
         lv[n++] = const_cast<char *>("-pie");
     else
         lv[n++] = const_cast<char *>("-no-pie");
-    lv[n++] = const_cast<char *>("-o");
-    lv[n++] = image.data();
+    if (!link_msvc) {
+        lv[n++] = const_cast<char *>("-o");
+        lv[n++] = image.data();
+    }
     if (reason) {
         /* a program for the system's own loader: the C runtime around the object */
         lv[n++] = const_cast<char *>("--dynamic-linker");
@@ -268,6 +300,7 @@ void test_build(void *arg, size_t k)
         static_cast<double>(clock_nanoseconds() - started) * 1e-6;
 }
 
+#ifndef _WIN32
 /* ---- the loader ---- */
 
 using MainFunction = int (*)(int, char **, char **);
@@ -604,8 +637,6 @@ void signals_install()
         sigaction(s, &sa, nullptr);
 }
 
-int timeout_milliseconds = 20000;
-
 /* libgcc's unwinder learns of the image's .eh_frame, so that backtrace and
    exceptions see through it */
 /* libgcc's names */
@@ -736,6 +767,8 @@ void test_run(Test *t)
     munmap(img.map_start, img.size);
 }
 
+#endif
+
 void results_write(const char *name)
 {
     std::array<char, 4096> path{};
@@ -835,6 +868,7 @@ int build_main(const char *manifest, int nthr)
     return 0;
 }
 
+#ifndef _WIN32
 /* a test that closed or reopened stdout or stderr leaves libc's streams unusable for the next */
 bool stdio_damaged()
 {
@@ -854,7 +888,6 @@ void stdio_repair()
 }
 
 /* the tests build.tsv lists (those named in only, when there are any) are run */
-char **saved_argv; /* for run_main's exec of itself */
 
 int run_main(char **only, int only_count, bool resume)
 {
@@ -922,6 +955,86 @@ int run_main(char **only, int only_count, bool resume)
     _exit(0); /* the tests' atexit handlers point into images that are gone */
 }
 
+#endif
+#ifdef _WIN32
+/* The images are run one process each (no in-process loader for PE here): the exit code is the result. */
+int run_main(char **only, int only_count, bool)
+{
+    std::array<char, 4096> list{};
+    snprintf(list.data(), list.size(), "%s/build.tsv", out_directory);
+    char *text = file_read(list.data());
+    for (char *c = text; *c; c++)
+        test_count += *c == '\n';
+    tests = static_cast<Test *>(
+        calloc(static_cast<size_t>(test_count), sizeof(Test)));
+    test_count = 0;
+    for (char *line = text; *line;) {
+        char *end = strchr(line, '\n');
+        if (!end)
+            break;
+        *end = 0;
+        Test *t = &tests[test_count++];
+        t->id = strsep(&line, "\t");
+        t->status = strsep(&line, "\t");
+        t->code = line ? atoi(strsep(&line, "\t")) : 0;
+        line = end + 1;
+    }
+    double started = port::clock_seconds();
+    int ran = 0, failed = 0;
+    std::array<char, 4096> path{};
+    for (int i = 0; i < test_count; i++) {
+        Test *t = &tests[i];
+        bool wanted = only_count == 0;
+        for (int k = 0; k < only_count; k++)
+            wanted |= !strcmp(only[k], t->id);
+        if (!wanted || strcmp(status_text(t), "built"))
+            continue;
+        test_path(path.data(), path.size(), t, ".exe");
+        struct stat image_stat;
+        if (stat(path.data(), &image_stat)) {
+            t->status = "load"; /* (no image to start) */
+            t->code = 1;
+            failed++;
+            continue;
+        }
+        /* the child inherits fd 1 and 2: ID.out and ID.runerr while it runs */
+        std::array<char, 4096> outfile{}, errfile{};
+        test_path(outfile.data(), outfile.size(), t, ".out");
+        test_path(errfile.data(), errfile.size(), t, ".runerr");
+        int out_fd = open(outfile.data(), O_WRONLY | O_CREAT | O_TRUNC, 0666);
+        int err_fd = open(errfile.data(), O_WRONLY | O_CREAT | O_TRUNC, 0666);
+        fflush(stdout);
+        fflush(stderr);
+        int saved_out = _dup(1), saved_err = _dup(2);
+        if (out_fd >= 0)
+            _dup2(out_fd, 1);
+        if (err_fd >= 0)
+            _dup2(err_fd, 2);
+        char *args[] = {path.data(), nullptr};
+        double t0 = port::clock_seconds();
+        int code = port::process_run(path.data(), args);
+        t->milliseconds = (port::clock_seconds() - t0) * 1e3;
+        _dup2(saved_out, 1);
+        _dup2(saved_err, 2);
+        _close(saved_out);
+        _close(saved_err);
+        if (out_fd >= 0)
+            _close(out_fd);
+        if (err_fd >= 0)
+            _close(err_fd);
+        t->code = code;
+        t->status = "ok";
+        ran++;
+        failed += code != 0;
+    }
+    /* a named run leaves the full run's results alone */
+    results_write(only_count ? "results-named.tsv" : "results.tsv");
+    fprintf(stderr, "vtest run: %d images, %d with a non-zero exit, %.2f s\n",
+            ran, failed, port::clock_seconds() - started);
+    return 0;
+}
+#endif
+
 } // namespace
 
 int main(int argc, char **argv)
@@ -949,6 +1062,8 @@ int main(int argc, char **argv)
             nthr = atoi(argv[++i]);
         else if (!strcmp(argv[i], "--pie"))
             link_pie = true;
+        else if (!strcmp(argv[i], "--msvc"))
+            link_msvc = true;
         else if (!strcmp(argv[i], "--resume"))
             resume = true;
         else if (!strcmp(argv[i], "--exe-pre") && i + 1 < argc)
@@ -968,15 +1083,20 @@ int main(int argc, char **argv)
     if ((!build && !run) || !out_directory || (build && !manifest)) {
         fprintf(
             stderr,
-            "usage: vtest build MANIFEST -d OUTDIR [-j N] [--pie] "
+            "usage: vtest build MANIFEST -d OUTDIR [-j N] [--pie] [--msvc] "
             "[--link FILE]...\n"
             "                  [--exe-pre FILE]... [--exe-post FILE]...\n"
             "       vtest run -d OUTDIR [--timeout MS] [--resume] [ID...]\n");
         return 2;
     }
+#ifdef _WIN32
+    port::path_make_directory(out_directory);
+    out_directory = _fullpath(nullptr, out_directory, 0);
+#else
     mkdir(out_directory, 0777);
     out_directory = realpath(
         out_directory, nullptr); /* (the link resolves paths against it) */
+#endif
     if (!out_directory) {
         perror("vtest: -d");
         return 2;

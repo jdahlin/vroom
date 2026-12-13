@@ -443,7 +443,8 @@ static bool pe_obj_validate(ld::PeFile *f)
         pe_error("%s: machine type x64 conflicts with %s", fn, pe_machine_name);
         return false;
     }
-    if (machine != ImageFileMachineAmd64) {
+    bool unknown_machine = machine == 0 && pe_rd16(d + 2) != 0xffff;
+    if (machine != ImageFileMachineAmd64 && !unknown_machine) {
         if (machine == 0 && pe_rd16(d + 2) == 0xffff)
             pe_error("%s: bigobj COFF objects are not supported by vlink", fn);
         else
