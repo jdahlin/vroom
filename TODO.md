@@ -22,11 +22,7 @@ and need rechecking against VIR.
   (1) the same for `vcc-ctests.py` (arm64, qemu: needs an emulator in the
   runner or another host, see the plan to run arm64 and Windows on hosts of
   their own); (2) C++ tests (`cxx-run.py`: exceptions need the unwinder, which
-  vtest registers per image already); (3) `vcc-x86.py --pie` (vlink -pie): 13
-  gcc tests fail to link, "R_X86_64_64 cannot be used in a read-only section
-  of a PIE": vcc puts pointer tables of a -fPIE object in `.rodata` where
-  clang uses `.data.rel.ro`; (the old clang-linked path let ld add text
-  relocations).  Vtest's loader replaces an ifunc's resolver by a jump to its
+  vtest registers per image already); (3) Vtest's loader replaces an ifunc's resolver by a jump to its
   answer (vlink emits no IRELATIVE for a locally defined ifunc: the vlink gap
   stays), and runs thread-local storage programs as processes of their own
   with the C runtime around them (the runner's own TLS block sits where the

@@ -277,10 +277,21 @@ VPRIV void x64_vir_constant_materialize(X64VirContext *L, uint8_t dst,
         Record *r = x64_record_emit_three_registers(
             L->context, X64OpGot, 8, d, X64RegisterNone, X64RegisterNone);
         r->reference = i->a;
-        if (x64_vir_constant_bits(i))
-            x64_record_emit_three_registers(L->context, X64OpAddi, 8, d, d,
-                                            X64RegisterNone)
-                ->immediate = x64_vir_constant_bits(i);
+        int64_t addend = x64_vir_constant_bits(i);
+        if (addend == static_cast<int32_t>(addend)) {
+            if (addend)
+                x64_record_emit_three_registers(L->context, X64OpAddi, 8, d, d,
+                                                X64RegisterNone)
+                    ->immediate = addend;
+        } else {
+            /* (past a 32-bit immediate: from a register) */
+            x64_record_emit_three_registers(L->context, X64OpMovi, 8,
+                                            L->general_temporary,
+                                            X64RegisterNone, X64RegisterNone)
+                ->immediate = addend;
+            x64_record_emit_three_registers(L->context, X64OpAdd, 8, d, d,
+                                            L->general_temporary);
+        }
     } else {
         CodegenLvalue a = {
             .kind = static_cast<uint8_t>(i->op == vir::Op::Slotaddr

@@ -178,7 +178,9 @@ def plan(t):
     if 'skip' in ref:
         return (t, 'skip', ref['skip'], ref['why']), None
     # vcc's level (-O L) in place of BASE's -O2, before the test's own flags: its -O wins
-    vfl = [VOPT if a == '-O2' else PIC if a == '-fno-PIE' and PIC else a for a in BASE] + ct.CLFL + flags + VFLAGS
+    vfl = [VOPT if a == '-O2' else a for a in BASE] + ct.CLFL + flags + VFLAGS
+    if PIC:	# (-fno-PIE is in BASE and in CLFL: each becomes the requested model)
+        vfl = [PIC if a == '-fno-PIE' else a for a in vfl]
     return None, {'t': t, 'wd': wd, 'cwd': cwd, 'ref': ref, 'vfl': vfl}
 
 # --vtest: vcc's side built and run by two vtest processes for all tests (src/bin/vtest),
@@ -193,7 +195,7 @@ def vtest_run(ts, j):
     stamps = [('start', time.time())]
     def stamp(name):
         stamps.append((name, time.time()))
-    with Pool(j, initializer=init, initargs=(NOCACHE, VFLAGS, VOPT)) as pool:
+    with Pool(j, initializer=init, initargs=(NOCACHE, VFLAGS, VOPT, PIC)) as pool:
         planned = pool.map(plan, ts, chunksize=1)
     stamp('plan (references)')
     results = {}
@@ -446,9 +448,9 @@ def fpcheck(t):
         return t, 'fail', 'fp', bad[0]
     return t, 'pass', 'clean', ''
 
-def init(nocache, vflags, vopt='-O2'):
-    global NOCACHE, VFLAGS, VOPT
-    NOCACHE, VOPT = nocache, vopt
+def init(nocache, vflags, vopt='-O2', pic=None):
+    global NOCACHE, VFLAGS, VOPT, PIC
+    NOCACHE, VOPT, PIC = nocache, vopt, pic
     VFLAGS = vflags	# (workers need not be forks of this process)
 
 if __name__ == '__main__':
@@ -483,7 +485,7 @@ if __name__ == '__main__':
     t0 = time.time()
     rt_obj()
     if fpmode or ocmode or vlmode:
-        with Pool(j, initializer=init, initargs=(nocache, VFLAGS, VOPT)) as pool:
+        with Pool(j, initializer=init, initargs=(nocache, VFLAGS, VOPT, PIC)) as pool:
             res = pool.map(fpcheck if fpmode else objcmp if ocmode else vlink1, ts, chunksize=1)
     else:
         NOCACHE = nocache
