@@ -4599,10 +4599,19 @@ AnalysisResult SemanticAnalysis::member_typedef(EntityIndex c,
         if (!((entity_table[prior].kind == Entity::Kind::ClassType ||
                entity_table[prior].kind == Entity::Kind::Enumeration) &&
               entity_table[prior].enclosing == c && !type.cv() &&
-              entity_table[prior].type == type))
+              entity_table[prior].type == type)) {
+            if ((entity_table[prior].kind == Entity::Kind::ClassType ||
+                 entity_table[prior].kind == Entity::Kind::Enumeration) &&
+                entity_table[prior].enclosing == c)
+                return ill_formed(declaration,
+                                  "a typedef redefinition of a class or "
+                                  "enumeration of the scope with a different "
+                                  "type",
+                                  "dcl.typedef");
             return not_supported_because(
                 declaration, "dcl.typedef",
                 "a member typedef of an already declared name");
+        }
         hides = prior;
     }
     EntityIndex e = make_typedef_name(c, name, type);
