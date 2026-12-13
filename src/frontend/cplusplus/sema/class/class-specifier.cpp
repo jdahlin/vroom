@@ -4321,9 +4321,9 @@ AnalysisResult SemanticAnalysis::member_declarator(
         if (is_local_class(c))
             /* [class.local]/4: "A local class cannot have static data
                members" (a class nested in one neither) */
-            return not_supported_because(
-                declaration, "class.static.data",
-                "a static data member of a local class");
+            return ill_formed(declaration,
+                              "a local class cannot have static data members",
+                              "class.local");
         if (abstract_class(type))
             return not_supported_because(
                 declaration, "class.static.data",

@@ -1697,9 +1697,10 @@ AnalysisResult SemanticAnalysis::defaulted_copy_assignment(EntityIndex c,
             "a qualifier, cv-qualifier or alignment");
     for (const ParameterMeaning &parameter : function_parameters)
         if (parameter.default_argument)
-            return not_supported_because(
-                n, "dcl.fct.def.default",
-                "a defaulted assignment operator with a default argument");
+            return ill_formed(n,
+                              "an explicitly defaulted assignment operator "
+                              "shall have no default argument",
+                              "dcl.fct.def.default");
     const struct Type &f = type_table[type.unqualified()];
     if (f.kind != Type::Kind::Function || f.variadic || f.parameter_count != 1)
         return not_supported_because(n, "dcl.fct.def.default",

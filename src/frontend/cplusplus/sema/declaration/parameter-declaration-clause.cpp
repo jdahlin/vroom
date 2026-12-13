@@ -711,9 +711,10 @@ AnalysisResult SemanticAnalysis::function(SyntaxRef parameters,
                non-deduced context, which calls and ordering do not yet
                analyse) */
             if (default_argument)
-                return not_supported_because(
-                    declarations2[k], "temp.variadic",
-                    "a parameter pack with a default argument");
+                return ill_formed(declarations2[k],
+                                  "a parameter pack cannot have a default "
+                                  "argument",
+                                  "temp.param");
             /* [temp.variadic]/5: the type of a named function parameter
                pack shall contain a template parameter pack */
             if (!depends_on_template_parameter(t) && !unnamed)
