@@ -1,13 +1,3 @@
-#!/usr/bin/env python3
-"""Check shared switch normalization, sorting and bounded table selection."""
-import argparse
-from pathlib import Path
-import subprocess
-import tempfile
-
-from hostenv import R, llvm
-
-SOURCE = r'''
 #include <assert.h>
 #include "codegen/opt/switch.cpp"
 
@@ -58,25 +48,3 @@ int main(void)
     assert(!em_switch_prepare(duplicate, 2, 32, false));
     return 0;
 }
-'''
-
-
-
-def main():
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--cc', default=llvm('clang'))
-    parser.add_argument('--sanitize', action='store_true')
-    args = parser.parse_args()
-    with tempfile.TemporaryDirectory(prefix='vcc-switch-plan-') as tmp:
-        source = Path(tmp) / 'effects.c'
-        binary = Path(tmp) / 'effects'
-        source.write_text(SOURCE)
-        flags = ['-fsanitize=address,undefined', '-fno-omit-frame-pointer'] if args.sanitize else []
-        subprocess.run([args.cc, '-x', 'c++', '-std=gnu++23', '-Wno-c++11-narrowing', '-O1', '-g', '-I', str(Path(R) / 'src'), '-I', str(Path(R) / 'src' / 'include'), '-I', str(Path(R) / 'src' / 'include' / 'host-posix'),
-                        *flags, str(source), '-o', str(binary)], check=True, timeout=30)
-        subprocess.run([str(binary)], check=True, timeout=10)
-    print('shared switch planning contracts: PASS')
-
-
-if __name__ == '__main__':
-    main()

@@ -1,13 +1,3 @@
-#!/usr/bin/env python3
-"""Host-only contracts for the x86 adapter and shared forward-copy scan."""
-import argparse
-from pathlib import Path
-import subprocess
-import tempfile
-
-from hostenv import R, llvm
-
-SOURCE = r'''
 #include <assert.h>
 #include "arch/x64/codegen/effects.cpp"
 #include "codegen/rec/copies.cpp"
@@ -84,24 +74,3 @@ int main(void)
     for (unsigned k=0;k<256;k++) assert(many[k].registers[2]==Rbx);
     return 0;
 }
-'''
-
-
-def main():
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--cc', default=llvm('clang'))
-    parser.add_argument('--sanitize', action='store_true')
-    args = parser.parse_args()
-    with tempfile.TemporaryDirectory(prefix='vcc-rec-copies-') as tmp:
-        source = Path(tmp) / 'copies.c'
-        binary = Path(tmp) / 'copies'
-        source.write_text(SOURCE)
-        flags = ['-fsanitize=address,undefined', '-fno-omit-frame-pointer'] if args.sanitize else []
-        subprocess.run([args.cc, '-x', 'c++', '-std=gnu++20', '-Wno-c++11-narrowing', '-O1', '-g', '-I', str(Path(R) / 'src'), '-I', str(Path(R) / 'src' / 'include'), '-I', str(Path(R) / 'src' / 'include' / 'host-posix'),
-                        *flags, str(source), '-o', str(binary)], check=True, timeout=30)
-        subprocess.run([str(binary)], check=True, timeout=10)
-    print('machine record forward-copy contracts: PASS')
-
-
-if __name__ == '__main__':
-    main()

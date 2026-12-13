@@ -159,7 +159,13 @@ come from `vtest`'s own counters (T1 adds them).
   running the host C++ compiler.  `asm-shape` (78 files = the 201 checks, 0.03 s; Python 0.9 s; regex.cpp grew
   lazy quantifiers, lookahead, back references, `\b`, `{m,n}`) and `vir-dump`, `vir-dump-x86` (2385 TUs each, units read
   back and `--equiv compact,redundant-extensions` run in process, 13.5 s; Python 15.8 s, arm64 only: 20946 functions, 0
-  failed on both).  Left: virgen, the vcc-* record harnesses.
+  failed on both).  The 13 host-program harnesses (`vcc-switch-plan`, `udivconst`, `sdivconst`, `rec-*`, `flow*`,
+  `unused-init`, `emit-names`: Python that wrote a C++ program, compiled it with clang against an implementation file of
+  `src/` and ran it) are `src/test/codegen-units/*.cpp` built by CMake (`unit-tests.cmake`, label `unit`, fixture
+  `unit-tests`) and run by CTest, 16 tests in 0.1 s; the multiply-recipe mutation is a CTest script (`unit-mutant.cmake`);
+  `vcc-rec-slots.py`'s two mutations named code that no longer exists and CI never ran them (dropped).
+  Left: virgen (a Python generator), slot-observable, opt-rules, tail-controls, constant-control, switch-bitsets
+  (they compile C with vpp and read arm64/x86 assembly or run under qemu).
 - T7: the families below; 128 distinct scripts (1 MB of Python) stand behind the 171
   `ci_test` entries of `src/ci-tests.cmake`.
 

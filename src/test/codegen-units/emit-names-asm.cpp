@@ -1,14 +1,3 @@
-#!/usr/bin/env python3
-"""Check interned literal comparisons and x86 inline-asm register decoding."""
-import argparse
-import platform
-from pathlib import Path
-import subprocess
-import tempfile
-
-from hostenv import BUILD, R, llvm
-
-SOURCE = r'''
 #include <assert.h>
 #include <stdio.h>
 #include "arch/x64/codegen/asm.cpp"
@@ -68,54 +57,3 @@ int main(void)
     puts("emitter identifier and x86 register-name contracts pass");
     return 0;
 }
-'''
-
-BUILTINS = r'''
-#include <assert.h>
-#include "frontend/c/builtins-registry.cpp"
-int (*pp::builtin_known)(const char *);
-bool cc::library_builtin_is_known(const char *name) { (void)name; return false; }
-using namespace cc;
-int main(void) {
- unsigned count = 0;
- for (int i = 0; builtin_name_get(i); i++) {
-  const char *s = builtin_name_get(i);
-  int want = !strcmp(s,"__builtin_memcpy") ? CcLibraryKindMemcpy :
-             !strcmp(s,"__builtin_memmove") ? CcLibraryKindMemmove :
-             !strcmp(s,"__builtin_memset") ? CcLibraryKindMemset :
-             !strcmp(s,"__builtin_strcmp") ? CcLibraryKindStrcmp :
-             !strcmp(s,"__builtin_fabsl") ? CcLibraryKindFabsl :
-             !strcmp(s,"__builtin___memcpy_chk") || !strcmp(s,"__builtin___memmove_chk") ||
-             !strcmp(s,"__builtin___memset_chk") || !strcmp(s,"__builtin___strcpy_chk") ||
-             !strcmp(s,"__builtin___strcat_chk") || !strcmp(s,"__builtin___strncpy_chk") ||
-             !strcmp(s,"__builtin___strncat_chk") ? CcLibraryKindChecked : CcLibraryKindOther;
-  assert(builtin_library_kind(i) == want);
-  if (want) { count++; assert((builtin_table[i].flags & 1) == (want == CcLibraryKindFabsl)); }
- }
- assert(count == 12);
- return 0;
-}
-'''
-
-parser = argparse.ArgumentParser(description=__doc__)
-parser.add_argument('--sanitize', action='store_true')
-args = parser.parse_args()
-from hostenv import cmake_build  # noqa: E402
-if cmake_build(['builtin-registrations'], BUILD, 6):
-    raise SystemExit('vcc-emit-names: building the builtin tables failed')
-with tempfile.TemporaryDirectory(prefix='vcc-emit-names-') as tmp:
-    source = Path(tmp) / 'test.c'
-    binary = Path(tmp) / 'test'
-    flags = ['-fsanitize=address,undefined', '-fno-omit-frame-pointer'] if args.sanitize else []
-    for program in (SOURCE, BUILTINS):
-        source.write_text(program)
-        command = [llvm('clang'), '-x', 'c++', '-std=gnu++20', '-D_GNU_SOURCE', '-O1', '-ffunction-sections',
-                   '-fdata-sections', '-I' + str(Path(R) / 'src'),
-                   '-I' + str(Path(R) / 'src' / 'include'),
-                   '-I' + str(Path(R) / 'src' / 'include' / 'host-posix'),
-                   '-I' + str(Path(BUILD) / 'generated' / 'include'), *flags, str(source),
-                   ('-Wl,-dead_strip' if platform.system() == 'Darwin' else '-Wl,--gc-sections'),
-                   '-o', str(binary)]
-        subprocess.run(command, check=True)
-        subprocess.run([binary], check=True)
-    print('builtin dispatch metadata contracts pass')

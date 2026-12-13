@@ -1,13 +1,3 @@
-#!/usr/bin/env python3
-"""Exact-cell/overlap/escape contracts, including a deterministic interval oracle."""
-import argparse
-from pathlib import Path
-import subprocess
-import tempfile
-
-from hostenv import R, llvm
-
-SOURCE = r'''
 #include <assert.h>
 #include "codegen/rec/slots.cpp"
 /* the file alone: the job's failure path is not linked */
@@ -127,41 +117,3 @@ int main(void)
     free(s.allocations); free(s.cells); free(s.writes); free(s.write_ends); free(s.flags);
     return 0;
 }
-'''
-
-
-def main():
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--cc', default=llvm('clang'))
-    parser.add_argument('--sanitize', action='store_true')
-    parser.add_argument('--check-mutation', action='store_true')
-    args = parser.parse_args()
-    with tempfile.TemporaryDirectory(prefix='vcc-rec-slots-') as tmp:
-        source = Path(tmp) / 'slots.c'
-        binary = Path(tmp) / 'slots'
-        source.write_text(SOURCE)
-        flags = ['-fsanitize=address,undefined', '-fno-omit-frame-pointer'] if args.sanitize else []
-        subprocess.run([args.cc, '-x', 'c++', '-std=gnu++20', '-Wno-c++11-narrowing', '-O1', '-g', '-I', str(Path(R) / 'src'), '-I', str(Path(R) / 'src' / 'include'), '-I', str(Path(R) / 'src' / 'include' / 'host-posix'),
-                        *flags, str(source), '-o', str(binary)], check=True, timeout=30)
-        subprocess.run([str(binary)], check=True, timeout=10)
-        if args.check_mutation:
-            implementation=(Path(R)/'src/codegen/rec/slots.cpp').read_text()
-            implementation=implementation.replace('#include "../codegen-internal.h"',
-                '#include "'+str(Path(R)/'src/codegen/codegen-internal.h')+'"')
-            mutations = [
-                ('streaming first-range', implementation.replace('if (before == 1)', 'if (false)')),
-                ('poison width', implementation.replace(' && s->w[s->nw - 1].size == size', '')),
-            ]
-            for name, dropped in mutations:
-                assert dropped != implementation
-                source.write_text(SOURCE.replace('#include "codegen/rec/slots.cpp"',dropped))
-                subprocess.run([args.cc,'-x', 'c++', '-std=gnu++20', '-Wno-c++11-narrowing','-O1','-g','-I',str(Path(R)/'src'),'-I',str(Path(R)/'src'/'include'), '-I', str(Path(R) / 'src' / 'include' / 'host-posix'),
-                                *flags,str(source),'-o',str(binary)],check=True,timeout=30)
-                result=subprocess.run([str(binary)],capture_output=True,cwd=tmp,timeout=10)
-                if result.returncode==0 or b'Assertion' not in result.stderr:
-                    raise RuntimeError(name + ' mutation was not rejected')
-    print('machine record exact-slot contracts: PASS')
-
-
-if __name__ == '__main__':
-    main()

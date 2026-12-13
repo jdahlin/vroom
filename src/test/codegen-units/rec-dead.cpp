@@ -1,13 +1,3 @@
-#!/usr/bin/env python3
-"""Host contracts for x86 dead results and bounded dataflow fallback."""
-import argparse
-from pathlib import Path
-import subprocess
-import tempfile
-
-from hostenv import R, llvm
-
-SOURCE = r'''
 #include <assert.h>
 #include "arch/x64/codegen/effects.cpp"
 #include "codegen/flow/graph.cpp"
@@ -124,24 +114,3 @@ int main(void)
     em_flow_graph_free(&x64_dead_work.graph);
     return 0;
 }
-'''
-
-
-def main():
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--cc', default=llvm('clang'))
-    parser.add_argument('--sanitize', action='store_true')
-    args = parser.parse_args()
-    with tempfile.TemporaryDirectory(prefix='vcc-rec-dead-') as tmp:
-        source = Path(tmp) / 'dead.c'
-        binary = Path(tmp) / 'dead'
-        source.write_text(SOURCE)
-        flags = ['-fsanitize=address,undefined', '-fno-omit-frame-pointer'] if args.sanitize else []
-        subprocess.run([args.cc, '-x', 'c++', '-std=gnu++20', '-Wno-c++11-narrowing', '-O1', '-g', '-I', str(Path(R) / 'src'), '-I', str(Path(R) / 'src' / 'include'), '-I', str(Path(R) / 'src' / 'include' / 'host-posix'),
-                        *flags, str(source), '-o', str(binary)], check=True, timeout=30)
-        subprocess.run([str(binary)], check=True, timeout=10)
-    print('machine record dead-result contracts: PASS')
-
-
-if __name__ == '__main__':
-    main()

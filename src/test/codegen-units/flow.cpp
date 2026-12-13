@@ -1,13 +1,3 @@
-#!/usr/bin/env python3
-"""Shared bounded mask-flow contracts, checked against independent path queries."""
-import argparse
-from pathlib import Path
-import subprocess
-import tempfile
-
-from hostenv import R, llvm
-
-SOURCE = r'''
 #include <assert.h>
 #include "codegen/flow/graph.cpp"
 #include "codegen/flow/maskflow.cpp"
@@ -148,24 +138,3 @@ int main(void)
     assert(!live.valid && !live.in && !live.out && !live.queue && !live.queued && !live.capacity);
     return 0;
 }
-'''
-
-
-def main():
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--cc', default=llvm('clang'))
-    parser.add_argument('--sanitize', action='store_true')
-    parser.add_argument('--source-root', type=Path, default=Path(R))
-    args = parser.parse_args()
-    with tempfile.TemporaryDirectory(prefix='vcc-flow-') as temp:
-        source, binary = Path(temp) / 'flow.c', Path(temp) / 'flow'
-        source.write_text(SOURCE)
-        flags = ['-fsanitize=address,undefined', '-fno-omit-frame-pointer'] if args.sanitize else []
-        subprocess.run([args.cc, '-x', 'c++', '-std=gnu++20', '-Wno-c++11-narrowing', '-O1', '-g', '-I', str(args.source_root / 'src'), '-I', str(args.source_root / 'src' / 'include'), '-I', str(args.source_root / 'src' / 'include' / 'host-posix'),
-                        *flags, str(source), '-o', str(binary)], check=True, timeout=30)
-        subprocess.run([str(binary)], check=True, timeout=10)
-    print('shared bounded flow contracts: PASS')
-
-
-if __name__ == '__main__':
-    main()

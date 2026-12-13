@@ -1,13 +1,3 @@
-#!/usr/bin/env python3
-"""Check unsigned32/64 reciprocal construction against division and remainder."""
-import argparse
-from pathlib import Path
-import subprocess
-import tempfile
-
-from hostenv import R, llvm
-
-SOURCE = r'''
 #define VCC_UNITY
 #include <assert.h>
 #include "codegen/opt/udivconst.cpp"
@@ -162,26 +152,3 @@ int main(void)
     assert(em_udivconst32(10,false,&r) && r.magic==UINT32_C(0xcccccccd) && r.shift==3 && !r.add);
     return 0;
 }
-'''
-
-
-
-
-def main():
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--cc', default=llvm('clang'))
-    parser.add_argument('--sanitize', action='store_true')
-    args = parser.parse_args()
-    with tempfile.TemporaryDirectory(prefix='vcc-udivconst-') as tmp:
-        source = Path(tmp) / 'effects.c'
-        binary = Path(tmp) / 'effects'
-        source.write_text(SOURCE)
-        flags = ['-fsanitize=address,undefined', '-fno-omit-frame-pointer'] if args.sanitize else []
-        subprocess.run([args.cc, '-x', 'c++', '-std=gnu++23', '-Wno-c++11-narrowing', '-O1', '-g', '-Wno-undefined-internal', '-I', str(Path(R) / 'src'), '-I', str(Path(R) / 'src' / 'include'), '-I', str(Path(R) / 'src' / 'include' / 'host-posix'),
-                        *flags, str(source), '-o', str(binary)], check=True, timeout=30)
-        subprocess.run([str(binary)], check=True, timeout=10)
-    print('unsigned32/64 reciprocal arithmetic contracts: PASS')
-
-
-if __name__ == '__main__':
-    main()

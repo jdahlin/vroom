@@ -71,3 +71,4 @@ endforeach()
 # Not here: harnesses that report known failures or need fetched suites (work/testsuites):
 # vcc-torture-execute.py, vcc-gcc-dg.py (vtest on x86-64), vcc-ctests.py and the other
 # arm64/qemu ones (CI's arm64 job); they are run by hand, see AGENTS.md.
+include(unit-tests.cmake)
