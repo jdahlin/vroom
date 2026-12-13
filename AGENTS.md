@@ -529,7 +529,6 @@ bench/vccrt-test.py chkstk          # ___chkstk_ms: registers kept, every page w
 bench/vccrt-test.py native          # the same C sources for x86-64 Linux vs the host's compiler-rt and libgcc (known differences listed) (<1 s)
 bench/vcc-win64.py -j 6 --vasm-ref  # clang -S, vasm's COFF object (= clang -c's), lld, Wine vs the references (~70 s, cached after)
 bench/vcc-same.py --base DIR -j 6    # test-suite outputs byte-identical with DIR/vpp (vbench.py mkbase REV; arm64, Darwin and x86-64 Linux modes), ~80 s
-python3 bench/virgen-test.py --bin-dir build/linux/src  # generated VIR integer/control-flow units verify and round-trip
 build/linux/src/vtest suite vir-shape [-k PAT] # src/test/vir-shape: per builder pass, C in, VIR after canon checked (CHECK/CHECK-NEXT/CHECK-NOT/COUNT), verifier after every pass, checks must fail with the row left out (<5 s)
 bench/vir-coverage.py [--no-build] [--lines F]   # line coverage of src/codegen/vir over the suites and the shape tests (build/linux/src-cov; ~15 min)
 build/linux/src/vtest suite vir-dump|vir-dump-x86 [-O L]   # the suites' functions as -fvir-dump-after units, read back by virtest and run in its interpreter before/after `compact,redundant-extensions` (in process, ~14 s); VTEST_AFTER=PASS, VTEST_SAVE=DIR (the corpus of `virtest --equiv`)

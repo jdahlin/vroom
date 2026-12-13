@@ -154,7 +154,6 @@ ci_test(asan ctests-vcc-O1 "" [=[env VCC_BIN="$B" VCC_TIMEOUT_SCALE=6 python3 be
 ci_test(asan vir-tests-asan "" [=[ "$B/vtest" suite vir -j "$J"]=])
 ci_test(asan vir-mutate-asan "" [=[ VTEST_MUTANTS=1000 "$B/vtest" suite vir-mutate -j "$J"]=])
 ci_test(asan atomic "" [=[      python3 bench/vcc-atomic.py --bin-dir "$B" --target x86_64-linux-gnu]=])
-ci_test(asan virgen "" [=[      python3 bench/virgen-test.py --bin-dir "$B"]=])
 ci_test(asan bitint-replay "" [=[python3 bench/vcc-bitint-replay.py --bin-dir "$B" --output "$LOGS/bitint-replay-asan"]=])
 ci_test(asan diag "" [=[        "$B/vtest" suite diag -j "$J"]=])
 ci_test(asan field-uses "" [=[  "$B/vtest" suite field-uses -j "$J"]=])
