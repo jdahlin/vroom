@@ -644,3 +644,4 @@ add_custom_target(fuzz-diff
   COMMAND test/fuzz/pp-diff.py -j 4 test/fuzz/regress/pp test/fuzz/seeds/pp
   DEPENDS vpp WORKING_DIRECTORY "${SRC}" USES_TERMINAL)
 include(tests.cmake)
+include(ci-tests.cmake)

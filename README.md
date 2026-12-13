@@ -72,7 +72,7 @@ ctest --preset x86                 # one label (x86, vtest, vir); or ctest --tes
 
 A new test is a `vcc_test(...)` line in [src/tests.cmake](src/tests.cmake); programs a test compiles and runs go through vtest (one build process, one run process, see [contributor notes](AGENTS.md)).
 
-Run the arm64 CI suite locally with `env/linux/run.sh ci/premerge.sh arm64`. For sanitizer builds, use `cmake --build --preset vcc-asan` or `vcc-tsan`. The [contributor notes](AGENTS.md) cover file-by-file builds, fuzzing and the kernel parity tests.
+Run the arm64 CI suite locally with `(cd src && cmake --workflow --preset arm64)`. For sanitizer builds, use `cmake --build --preset vcc-asan` or `vcc-tsan`. The [contributor notes](AGENTS.md) cover file-by-file builds, fuzzing and the kernel parity tests.
 
 ## Repository layout
 

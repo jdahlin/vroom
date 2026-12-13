@@ -554,7 +554,7 @@ libstdc++ and json), since sema cannot analyse a declaration kept as tokens.
   compiles `src/test/cxx/run` (statements, references, operators and
   conversions, data and linkage) with it and with clang++ -O2, runs both
   under qemu: 16/16 runs as clang's at -O0 to -O3, and the -O0 objects
-  define clang -O0's symbols with its bindings (in `ci/premerge.sh`).
+  define clang -O0's symbols with its bindings (in `src/ci-tests.cmake`).
   `cxx-sema.py` otherwise unchanged (C3, C4, 0 tree problems).
   The lowering claim: on every run clang accepts, `cxx-sema.py` has
   `cxxsema -S -O0` assemble (clang -cc1as) and checks that the object

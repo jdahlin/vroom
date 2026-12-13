@@ -1,6 +1,10 @@
 {
   "version": 6,
-  "cmakeMinimumRequired": { "major": 3, "minor": 25, "patch": 0 },
+  "cmakeMinimumRequired": {
+    "major": 3,
+    "minor": 25,
+    "patch": 0
+  },
   "configurePresets": [
     {
       "name": "vcc",
@@ -26,27 +30,318 @@
       "name": "vcc-asan",
       "inherits": "vcc",
       "displayName": "ASan + UBSan (make vcc-asan)",
-      "cacheVariables": { "VCC_SANITIZE": "address" }
+      "cacheVariables": {
+        "VCC_SANITIZE": "address"
+      }
     },
     {
       "name": "vcc-tsan",
       "inherits": "vcc",
       "displayName": "TSan (make vcc-tsan)",
-      "cacheVariables": { "VCC_SANITIZE": "thread" }
+      "cacheVariables": {
+        "VCC_SANITIZE": "thread"
+      }
     }
   ],
   "buildPresets": [
-    { "name": "vcc", "configurePreset": "vcc" },
-    { "name": "vcc-parts", "configurePreset": "vcc-parts" },
-    { "name": "vref", "configurePreset": "vcc", "targets": ["vref"] },
-    { "name": "vbuild", "configurePreset": "vcc", "targets": ["vbuild"] },
-    { "name": "vcc-asan", "configurePreset": "vcc-asan" },
-    { "name": "vcc-tsan", "configurePreset": "vcc-tsan" }
+    {
+      "name": "vcc",
+      "configurePreset": "vcc"
+    },
+    {
+      "name": "vcc-parts",
+      "configurePreset": "vcc-parts"
+    },
+    {
+      "name": "vref",
+      "configurePreset": "vcc",
+      "targets": [
+        "vref"
+      ]
+    },
+    {
+      "name": "vbuild",
+      "configurePreset": "vcc",
+      "targets": [
+        "vbuild"
+      ]
+    },
+    {
+      "name": "vcc-asan",
+      "configurePreset": "vcc-asan"
+    },
+    {
+      "name": "vcc-tsan",
+      "configurePreset": "vcc-tsan"
+    }
   ],
   "testPresets": [
-    { "name": "vcc", "configurePreset": "vcc", "output": { "outputOnFailure": true } },
-    { "name": "x86", "inherits": "vcc", "filter": { "include": { "label": "x86" } } },
-    { "name": "vtest", "inherits": "vcc", "filter": { "include": { "label": "vtest" } } },
-    { "name": "vir", "inherits": "vcc", "filter": { "include": { "label": "vir" } } }
+    {
+      "name": "vcc",
+      "configurePreset": "vcc",
+      "output": {
+        "outputOnFailure": true
+      }
+    },
+    {
+      "name": "x86",
+      "inherits": "vcc",
+      "filter": {
+        "include": {
+          "label": "x86"
+        }
+      },
+      "configurePreset": "vcc",
+      "output": {
+        "outputOnFailure": true
+      }
+    },
+    {
+      "name": "vtest",
+      "inherits": "vcc",
+      "filter": {
+        "include": {
+          "label": "vtest"
+        }
+      }
+    },
+    {
+      "name": "vir",
+      "inherits": "vcc",
+      "filter": {
+        "include": {
+          "label": "vir"
+        }
+      }
+    },
+    {
+      "name": "arm64",
+      "inherits": "vcc",
+      "configurePreset": "vcc",
+      "filter": {
+        "include": {
+          "label": "^arm64$"
+        }
+      },
+      "output": {
+        "outputOnFailure": true
+      }
+    },
+    {
+      "name": "generic",
+      "inherits": "vcc",
+      "configurePreset": "vcc",
+      "filter": {
+        "include": {
+          "label": "^generic$"
+        }
+      },
+      "output": {
+        "outputOnFailure": true
+      }
+    },
+    {
+      "name": "musl",
+      "inherits": "vcc",
+      "configurePreset": "vcc",
+      "filter": {
+        "include": {
+          "label": "^musl$"
+        }
+      },
+      "output": {
+        "outputOnFailure": true
+      }
+    },
+    {
+      "name": "macos",
+      "inherits": "vcc",
+      "configurePreset": "vcc",
+      "filter": {
+        "include": {
+          "label": "^macos$"
+        }
+      },
+      "output": {
+        "outputOnFailure": true
+      }
+    },
+    {
+      "name": "asan",
+      "inherits": "vcc",
+      "configurePreset": "vcc-asan",
+      "filter": {
+        "include": {
+          "label": "^asan$"
+        }
+      },
+      "output": {
+        "outputOnFailure": true
+      }
+    },
+    {
+      "name": "tsan",
+      "inherits": "vcc",
+      "configurePreset": "vcc-tsan",
+      "filter": {
+        "include": {
+          "label": "^tsan$"
+        }
+      },
+      "output": {
+        "outputOnFailure": true
+      }
+    },
+    {
+      "name": "tsan-vccd",
+      "inherits": "vcc",
+      "configurePreset": "vcc-tsan",
+      "filter": {
+        "include": {
+          "label": "^tsan-vccd$"
+        }
+      },
+      "output": {
+        "outputOnFailure": true
+      }
+    }
+  ],
+  "workflowPresets": [
+    {
+      "name": "arm64",
+      "steps": [
+        {
+          "type": "configure",
+          "name": "vcc"
+        },
+        {
+          "type": "build",
+          "name": "vcc"
+        },
+        {
+          "type": "test",
+          "name": "arm64"
+        }
+      ]
+    },
+    {
+      "name": "generic",
+      "steps": [
+        {
+          "type": "configure",
+          "name": "vcc"
+        },
+        {
+          "type": "build",
+          "name": "vcc"
+        },
+        {
+          "type": "test",
+          "name": "generic"
+        }
+      ]
+    },
+    {
+      "name": "musl",
+      "steps": [
+        {
+          "type": "configure",
+          "name": "vcc"
+        },
+        {
+          "type": "build",
+          "name": "vcc"
+        },
+        {
+          "type": "test",
+          "name": "musl"
+        }
+      ]
+    },
+    {
+      "name": "macos",
+      "steps": [
+        {
+          "type": "configure",
+          "name": "vcc"
+        },
+        {
+          "type": "build",
+          "name": "vcc"
+        },
+        {
+          "type": "test",
+          "name": "macos"
+        }
+      ]
+    },
+    {
+      "name": "x86",
+      "steps": [
+        {
+          "type": "configure",
+          "name": "vcc"
+        },
+        {
+          "type": "build",
+          "name": "vcc"
+        },
+        {
+          "type": "test",
+          "name": "x86"
+        }
+      ]
+    },
+    {
+      "name": "asan",
+      "steps": [
+        {
+          "type": "configure",
+          "name": "vcc-asan"
+        },
+        {
+          "type": "build",
+          "name": "vcc-asan"
+        },
+        {
+          "type": "test",
+          "name": "asan"
+        }
+      ]
+    },
+    {
+      "name": "tsan",
+      "steps": [
+        {
+          "type": "configure",
+          "name": "vcc-tsan"
+        },
+        {
+          "type": "build",
+          "name": "vcc-tsan"
+        },
+        {
+          "type": "test",
+          "name": "tsan"
+        }
+      ]
+    },
+    {
+      "name": "tsan-vccd",
+      "steps": [
+        {
+          "type": "configure",
+          "name": "vcc-tsan"
+        },
+        {
+          "type": "build",
+          "name": "vcc-tsan"
+        },
+        {
+          "type": "test",
+          "name": "tsan-vccd"
+        }
+      ]
+    }
   ]
 }

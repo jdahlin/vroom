@@ -6,7 +6,8 @@
 # "Running tests").  CI's x86 job is `ctest -L x86`.  New harnesses are added here.
 enable_testing()
 set(BENCH "${SRC}/../bench")
-set(JOBS 6 CACHE STRING "parallel jobs of the harnesses that take -j")
+cmake_host_system_information(RESULT vcc_cores QUERY NUMBER_OF_LOGICAL_CORES)
+set(JOBS ${vcc_cores} CACHE STRING "parallel jobs of the harnesses that take -j (pass -DJOBS=6 on a shared machine)")
 
 function(vcc_test name labels)
   add_test(NAME ${name} COMMAND ${ARGN} WORKING_DIRECTORY "${SRC}/..")

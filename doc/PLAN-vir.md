@@ -273,7 +273,7 @@ The pass switch is read per TU, not per process; a bad value fails the job.
   under ASan at `-O3 -fvir-verify -fvir-check` and at `-O1`; TSVC 151/151 at
   each level; zlib's tests and same output at `-O1`, `-O2`, `-O3`;
   `vcc-volatile.py` 48/48 at the three levels.  CI runs the suites at all
-  three (`ci/premerge.sh`: ctests, ctests-O1, ctests-O3).  The four
+  three (`src/ci-tests.cmake`: ctests, ctests-O1, ctests-O3).  The four
   vectorizer tests in `test/vcc/` carry `vcc-flags: -O3`.
 - Kernel: the arm64 kernel (`-O2`, so through VIR now) builds with
   `vccd-kbuild.sh` (17.1 s at `-j 6`, loaded machine) and boots Debian;

@@ -32,7 +32,7 @@ owns those files.
 Each step is one PR.  Proof for every step unless it says otherwise:
 `make -C src -j 6 vcc` both unity and `VCC_UNITY=`, `bench/vcc-same.py
 --base` byte-identical against a base built before the step,
-`bench/vbench.py gate` within 1 %, `env/linux/run.sh ci/premerge.sh arm64`.
+`bench/vbench.py gate` within 1 %, `(cd src && cmake --workflow --preset arm64)`.
 
 ### 1. Split (moves only)
 
@@ -123,7 +123,7 @@ that can be reached from input.
 
 Each is a header (and a `.c` where needed) with an opening comment and a
 unit test under `src/test/common/`, run by a new `bench/common-test.py`
-(fast, checkout only, added to `ci/premerge.sh`).  Contracts are the
+(fast, checkout only, added to `src/ci-tests.cmake`).  Contracts are the
 review's table "The proposed target"; names by STYLE.md:
 
 | Header | Offers |

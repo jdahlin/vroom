@@ -253,7 +253,7 @@ or matcher that reports the same thing, for section 6.4.
 |---|---|---|---|---|
 | 1 | No exceptions: `throw`, `try`, `catch` | 0 | F | `-fno-exceptions` (in the build) |
 | 2 | No RTTI: `dynamic_cast`, `typeid` | 0 | F | `-fno-rtti` (missing) |
-| 3 | No allocating C++ standard library: only the header-only, non-allocating, non-throwing headers of the allowlist (`<utility>`, `<bit>`, `<type_traits>`, `<concepts>`, `<limits>`, `<initializer_list>`, `<cstdint>`, `<cstddef>`, `<array>`, `<algorithm>`, `<atomic>`; RESEARCH-std-freestanding.md); C headers as `<name.h>`.  Superseded on 2026-11-29: it was no library at all | allowlist | F | `bench/std-headers.py` in `ci/premerge.sh` |
+| 3 | No allocating C++ standard library: only the header-only, non-allocating, non-throwing headers of the allowlist (`<utility>`, `<bit>`, `<type_traits>`, `<concepts>`, `<limits>`, `<initializer_list>`, `<cstdint>`, `<cstddef>`, `<array>`, `<algorithm>`, `<atomic>`; RESEARCH-std-freestanding.md); C headers as `<name.h>`.  Superseded on 2026-11-29: it was no library at all | allowlist | F | `bench/std-headers.py` in `src/ci-tests.cmake` |
 | 4 | No object with a static constructor or destructor; no mutable namespace-scope object | 0 | F, N | `-Wglobal-constructors`, `-Wexit-time-destructors`; `cppcoreguidelines-avoid-non-const-global-variables` |
 | 5 | Memory belongs to an owner: no `new` or `delete` expression and no allocation function outside `owned.h` | 0 outside | S | `cxxNewExpr()`, `cxxDeleteExpr()`, `cppcoreguidelines-no-malloc` |
 | 6 | No conditional operator | 0 | S | `conditionalOperator()` |
@@ -317,7 +317,7 @@ is only called or passed down needs nothing.  Today none of the 257 captures
 escapes, and the front end starts no thread and queues no callback.  A
 finding names the template's line that keeps the closure, not the lambda.
 Cases: `src/test/cxx/lambda-escape/cases.cpp` (`--selftest`).  CI runs both
-(`ci/premerge.sh generic`); about 10 s on 8 cores.
+(`cmake --workflow --preset generic`); about 10 s on 8 cores.
 
 Not seen: a captured `this` that outlives its object; a closure two by-value
 captures deep, or kept in a union; and a capture of something that dies or
@@ -430,7 +430,7 @@ the build's flags (macOS, 5 jobs):
   `doc/diag/`, a fix-it where the fix is not a choice (`vcc --fix` exists).
 - **Suppression**: a comment on the line or the declaration with the rule's
   name and a reason; one that suppresses nothing is an error.
-- **Gate**: a step in `ci/premerge.sh` over the whole tree with `-j`; a
+- **Gate**: a step in `src/ci-tests.cmake` over the whole tree with `-j`; a
   local pre-commit hook on the changed files when a built `vpp` is there.
   The two hooks of today (rules 5 and 6) become rules and go away.
 
@@ -536,7 +536,7 @@ fast code are in `RESEARCH-cxx-performance.md`.
    -Wexit-time-destructors -Werror`) for the front end's objects (rules
    1-4); CI runs the conditional-operator hook on all files; the two files
    include `sema.h`, and `make cplusplus-check` compiles each of the 140
-   files alone with those flags, a step of `ci/premerge.sh arm64` (rule 28).
+   files alone with those flags, a step of `cmake --workflow --preset arm64` (rule 28).
    On 2026-11-29 `-nostdinc++` gave way to the allowlist of
    `bench/std-headers.py` (rule 3, RESEARCH-std-freestanding.md).
    Clean with Apple clang and Debian's clang 23.1.6, also with the

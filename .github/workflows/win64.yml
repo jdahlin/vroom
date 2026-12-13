@@ -2,7 +2,7 @@
 #
 #   wine    x86-64 Linux in the Debian container: Wine and the pinned
 #           llvm-mingw sysroot (ci/setup-debian.sh win64), then
-#           ci/premerge.sh win64: the suites under Wine (clang's reference,
+#           cmake --workflow --preset win64: the suites under Wine (clang's reference,
 #           vlink's PE images, libvccrt), vlink-pe, vccrt-test, var COFF, and
 #           the guarded steps that switch on when vcc's Windows code generator
 #           is merged.  It uploads `win64-exes`: the programs that passed and
@@ -12,7 +12,7 @@
 #           expected results; ci/win64-native-allow.txt lists, with a reason,
 #           a test that legitimately differs from Wine.
 #
-# Locally: ci/premerge.sh win64 (Wine and work/llvm-mingw on the host), then
+# Locally: cmake --workflow --preset win64 (Wine and work/llvm-mingw on the host), then
 # python3 bench/win64-native.py build/linux/win64-exes --wrapper wine.
 name: win64
 on:
@@ -55,7 +55,7 @@ jobs:
             build/linux/src/win64tests/pass
           key: ci-win64-${{ runner.arch }}-${{ steps.setup.outputs.toolfp }}-${{ github.sha }}
           restore-keys: ci-win64-${{ runner.arch }}-${{ steps.setup.outputs.toolfp }}-
-      - run: ci/premerge.sh win64
+      - run: cmake --workflow --preset win64
       - uses: actions/upload-artifact@v4
         if: failure()
         with:

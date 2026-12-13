@@ -1284,7 +1284,7 @@ Found by CodeRabbit and the CI of PR #1165; each was compiled by the C lowering 
   `unavailable_use` runs only for a one-function overload set
   (`sema/expression/postfix-expression.cpp`), not for the specialization a
   call selects.  Validate with an ill-formed `gram` case once it is diagnosed.
-- `ci/premerge.sh macos`'s `vlink-macho` step passes the candidate build as
+- `cmake --workflow --preset macos`'s `vlink-macho` step passes the candidate build as
   `--base`, so it checks that the 80 programs link and run, not that vld's
   output equals a reference's: build a base with `bench/vbench.py mkbase`
   (merge-base) there once the macOS job's checkout has history.

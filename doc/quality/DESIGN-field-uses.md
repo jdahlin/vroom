@@ -590,14 +590,14 @@ Files:
 - `driver/job.c`;
 - (`src/Makefile` needs no change: `cc_SRC` is a wildcard);
 - `pp_macro_text_keep` and `pp::keep_macro_text` (`frontend/pp/`: `macro.c`, `pp-internal.h`, `translation-unit.c`);
-- the tests, `ci/premerge.sh`, and one line in `AGENTS.md`'s Build and test
+- the tests, `src/ci-tests.cmake`, and one line in `AGENTS.md`'s Build and test
   section.
 
 Tests: each `src/test/field-uses/NAME.c` starts with
 `/* select: OWNER.FIELD [NEW] */` lines, and its expected report is in
 `NAME.expect`.  The harness is
 `bench/vcc-field-uses.py [-j N] [--bless] [--bin-dir DIR]`, which works like
-`bench/vcc-diag.py` (snapshots, `--bless`).  `ci/premerge.sh` runs it in the
+`bench/vcc-diag.py` (snapshots, `--bless`).  `src/ci-tests.cmake` runs it in the
 arm64 and asan jobs.  The cases include at least:
 
 - `.` and `->`, and a field with the same name in two structs (one `use`,

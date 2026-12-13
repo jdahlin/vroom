@@ -128,14 +128,14 @@ harnesses green.  If the PR grows too large to review, WIN7 (vlink) and WIN8
 | WIN7 | **vlink writes PE.** `src/platform/win/pe-linker.c` (as `macho-linker.c`: chosen when the first input is COFF or by `-m i386pep`): COFF and archive input, import libraries (short import records and GNU-style `.idata$N` objects), `.idata` synthesis, section merge by `$` suffix, COMDAT and weak-external resolution, `--gc-sections`, base relocations, sorted `.pdata`, the TLS directory, MinGW pseudo-relocations, `.ctors`/`.dtors`, `__ImageBase` and the other linker symbols, deterministic header (timestamp, checksum), `--subsystem`, `--entry`, `-shared` with an export table and `--out-implib` | `vcc-win64.py --vlink`: the loaded image identical to lld's for every test (as `VCC_LDCMP` does for ELF) and it runs under Wine; `vlink-opts.py` cases vs `ld.lld -m i386pep`; corrupt inputs fail cleanly; a DLL built by vlink loads into a clang-built program |
 | WIN7R | **vcc's own runtime library** for the target (`src/runtime/`, built by vcc into `libvccrt.a`, linked by the driver in place of compiler-rt/libgcc): `___chkstk_ms`, the `__int128` helpers (`__udivti3 __divti3 __umodti3 __modti3 __multi3`, shifts), the integer/FP conversions the code generator calls, whatever `long double` and `__float128` operations are not inline | every helper tested against compiler-rt's results on generated inputs (differential, under Wine); the three suites and WIN8's projects link with `-nodefaultlibs` + `libvccrt.a` + the CRT only: `llvm-nm` of each vcc-built executable's link shows no object from compiler-rt, libgcc or libunwind |
 | WIN8 | **Real projects.** zlib, SQLite and FFmpeg (C fallbacks, then with NASM) cross-compiled by vcc, their own test suites run under Wine, against clang's cross build (`bench/zlib/run.py`, `bench/sqlite/run.py`, `bench/ffmpeg/run.py` with `--target win64`); `vccd` serves the cross builds (`CC="vcc --target=..."` in a meson/CMake cross file) | the same test sets pass as with clang; no vcc-only failures; zlib's output bytes equal clang's build |
-| WIN9 | **CI.** `.github/workflows/win64.yml` (reusable, called from `premerge.yml`, added to `gate`'s `needs`) with two jobs: **`wine`** on `ubuntu-24.04` in the Debian container (`ci/setup-debian.sh win64` adds Wine and the pinned llvm-mingw; `ci/premerge.sh win64` runs WIN1-WIN7's harnesses and builds zlib and SQLite with vcc), which uploads the vcc-built executables with a manifest of expected output and exit code per test; **`native`** on `windows-latest`, which downloads that artifact and runs every executable on real Windows with a small Python runner, including the unwind tests | both jobs green and in the gate; the cache keys include the llvm-mingw and Wine versions (`toolfp`) |
+| WIN9 | **CI.** `.github/workflows/win64.yml` (reusable, called from `premerge.yml`, added to `gate`'s `needs`) with two jobs: **`wine`** on `ubuntu-24.04` in the Debian container (`ci/setup-debian.sh win64` adds Wine and the pinned llvm-mingw; `cmake --workflow --preset win64` runs WIN1-WIN7's harnesses and builds zlib and SQLite with vcc), which uploads the vcc-built executables with a manifest of expected output and exit code per test; **`native`** on `windows-latest`, which downloads that artifact and runs every executable on real Windows with a small Python runner, including the unwind tests | both jobs green and in the gate; the cache keys include the llvm-mingw and Wine versions (`toolfp`) |
 | WIN10 | **vcc on Windows** (after the PR; listed so the design leaves room): `src/port/` for Windows (file mapping with `VirtualAlloc` reservations, threads, named pipes for `vccd`, no `fork`), vcc built by vcc for the target, and the `native` CI job compiling the suites on the runner | `vcc.exe` built by vcc compiles the suites on `windows-latest`; `-S` output byte-identical to the Linux-hosted vcc (as `vcc-self.py` for wasm) |
 
 Order: WIN0 first (nothing can be judged without the reference side); WIN1
 and WIN2 are independent of each other; WIN3 gives running programs with
 clang as the assembler and lld as the linker, which is where the suites start
 finding bugs; WIN4-WIN5 remove clang's assembler; WIN7 removes lld; WIN9 can
-start as soon as WIN3 runs (its `ci/premerge.sh win64` grows with the steps).
+start as soon as WIN3 runs (its `cmake --workflow --preset win64` grows with the steps).
 
 ## Design notes
 
@@ -683,7 +683,7 @@ supported (C cannot read MXCSR without an intrinsic).
   `work/llvm-mingw`, where `bench/hostenv.py` looks).  The release tarball
   (80 MB) is cached by `actions/cache` keyed on `MINGW_REL`/`MINGW_SHA256`;
   `toolfp` adds `wine --version` and the pin.  A second cache holds ccache,
-  `win64tests/ref` and the pass caches.  Then `ci/premerge.sh win64`:
+  `win64tests/ref` and the pass caches.  Then `cmake --workflow --preset win64`:
   `vcc-win64.py --ref-only`, `--vlink-ref`, `--vccrt-ref --export`,
   `vlink-pe.py --run`, `vccrt-test.py diff --export` and `chkstk --export`,
   `var-cmp.py coff` (moved here from the arm64 job), and `win64-pack`:
@@ -707,7 +707,7 @@ reason and an allowed test that passes is an error.  `--wrapper wine` runs it
 on Linux.  `vlink-pe-bad.py` runs in the asan job (arm64), beside
 `vlink-bad.py`.
 
-**Guarded** in `ci/premerge.sh` (`has FILE TEXT`; a skipped step prints
+**Guarded** in `src/ci-tests.cmake` (`has FILE TEXT`; a skipped step prints
 `skip NAME (why)` and a summary row), so each switches on when its feature
 is merged, with no CI change:
 
@@ -726,13 +726,13 @@ it); `--vlink-ref` retries a Wine timeout once, as the other modes do.
 
 Measured (this host, 16 threads, `CI_JOBS=4`):
 
-- `ci/premerge.sh win64` on the host (Wine 11.0), cold caches: 5 min
+- `cmake --workflow --preset win64` on the host (Wine 11.0), cold caches: 5 min
   (`win64-ref` 77 s, `--vlink-ref` 70 s, `--vccrt-ref` 116 s, `var-coff`
   24 s, the rest under 5 s each); warm: 2 min 53 s (`ref` 1 s, the two
   link modes 81 s each: compile and vlink again, no Wine).
 - In `debian:trixie` under docker with the checkout copied (no `.git`, no
   `work/`), as CI: `ci/setup-debian.sh win64` 74 s with the llvm-mingw
-  download, 65-68 s from the cached tarball; `ci/premerge.sh win64` 5 min
+  download, 65-68 s from the cached tarball; `cmake --workflow --preset win64` 5 min
   22 s cold (vcc built without ccache), 2 min 36 s warm, all steps green,
   and `win64-native.py --wrapper wine` there on the packed artifact
   2015/2015 in 4 s.  Debian's Wine 10.0
@@ -850,7 +850,7 @@ same 2032/2034; `vcc-win64.py --suite vcc` 312/313 (was 291/294);
 `needs` 70/70; `vcc-x86.py --suite vcc` 324/324, `vcc-ctests.py --suite vcc`
 331/331, `vcc-vir-x86.py` green.
 
-CI locally (`CI_JOBS=4 ci/premerge.sh win64`, this host): every guarded
+CI locally (`CI_JOBS=4 cmake --workflow --preset win64`, this host): every guarded
 step that can run does and passes: win64-ref, win64-vlink (2034/2034
 image-identical), win64-vccrt, **win64-own** and **win64-own-vir**
 (2033/2033 + 1 xfail each), vlink-pe, vccrt-diff, vccrt-chkstk, var-coff,
@@ -884,7 +884,7 @@ compile reads nothing under `lib/clang`.  Trees go to
 `build/linux/win64-projects/`; a runner skips (exit 0, with the reason)
 without the sysroot, Wine or vcc's tools, or when its source cannot be
 fetched (zlib.net and sqlite.org with pinned SHA-256s, FFmpeg's release
-tarball).  `ci/premerge.sh win64` now runs the zlib and SQLite steps.
+tarball).  `cmake --workflow --preset win64` now runs the zlib and SQLite steps.
 
 **Headers.**  For this target the driver's default search path no longer has
 clang's resource directory: `src/headers/freestanding/` (`float.h`,
@@ -977,7 +977,7 @@ xfail; `vcc-x86.py --suite vcc` 325/325; `vcc-ctests.py --suite vcc` 332/332;
 cmp/hdr/deps/dm 990/990, `vcc-sema.py run --win64` 990/990; `vcc-driver.py`
 229/304 (as before); `vlink-opts.py` 66/66; `vcc-diag.py` 229/229;
 `quality.py --check` 22/22 (one blessed: the include pair ld and platform/win,
-vnm reading COFF); unity and file-by-file builds.  `CI_JOBS=4 ci/premerge.sh
+vnm reading COFF); unity and file-by-file builds.  `CI_JOBS=4 src/ci-tests.cmake
 win64`: every step ok, zlib-win64 26 s and sqlite-win64 121 s now running
 (6 min 19 s in all); the export holds 2036 programs.
 
@@ -1137,9 +1137,9 @@ Measured on the merged tree (this host, Wine 11.0, clang 23.1.6, llvm-mingw
 | `vlink-opts.py`, `vlink-bad.py` (ASan) | 66/66, 34/34 | 66/66, 34/34 |
 | `vcc-dwarf.py` aarch64, x86-64 Linux | 1594, 1596 | 1594/1594, 1596/1596 |
 | `quality.py --check` | 22/22 | 22/22 (re-blessed: main's new comparator in macho-linker.c equals pe-export.c's, +60 tokens, +1 run) |
-| `CI_JOBS=4 ci/premerge.sh win64` | every step ok | every step ok (19), 7 min 15 s; export 2041 programs, 6.0 MB packed |
+| `CI_JOBS=4 cmake --workflow --preset win64` | every step ok | every step ok (19), 7 min 15 s; export 2041 programs, 6.0 MB packed |
 | `win64-native.py ... --wrapper wine` | 2036/2036 | 2041/2041 |
-| `ci/premerge.sh arm64` (on this x86-64 host) | - | 97 steps ok, 2 min 6 s |
+| `cmake --workflow --preset arm64` (on this x86-64 host) | - | 97 steps ok, 2 min 6 s |
 | workflows | | `yaml.safe_load` of every file; premerge.yml calls win64.yml and `gate` needs it; main changed no workflow or CI file |
 
 **Not done** (TODO.md items for the target): packed boolean vectors at

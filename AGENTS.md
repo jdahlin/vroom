@@ -612,18 +612,18 @@ parallel (`arm64.yml`: job arm64 on ubuntu-24.04-arm, only what depends on
 the target; `x86.yml` on ubuntu-24.04: generic (the target-independent steps,
 once), x86, asan and the tsan jobs), after the `format` and `image` jobs.  Jobs
 run in the prebuilt image of `ci/Dockerfile` (Debian 13, clang 23, qemu).
-The test set is `ci/premerge.sh JOB`: the vendored C suites under qemu and
+The test set is `cmake --workflow --preset JOB`: the vendored C suites under qemu and
 the fast harnesses, no kernel, PostgreSQL or anything needing `work/`.
-Locally, as CI: `env/linux/run.sh ci/premerge.sh arm64`.  main is not
+Locally, as CI: `(cd src && cmake --workflow --preset arm64)`.  main is not
 protected (private repo, free plan), so the gate is the workflow: push to
 main through `ci/premerge-push [--watch]` (pushes to `premerge`; job `gate`
 fast-forwards main when everything is green).  A new harness belongs in
-`ci/premerge.sh` when it is fast and needs only the checkout.  The asan job also
+`src/ci-tests.cmake` when it is fast and needs only the checkout.  The asan job also
 builds the fuzz targets and replays `test/fuzz/regress` (`cmake --build --preset vcc --target fuzz-regress`).
 
 Windows x64 is paused (since 2026-12-03: VIR has no Windows long double yet)
 and will come back.  The jobs of `win64.yml` are `if: false`,
-`ci/premerge.sh win64` skips, and `libvccrt.a` is only built with
+its CI steps are gone from src/ci-tests.cmake, and `libvccrt.a` is only built with
 `-DVCC_WIN64=ON`, so the Windows harnesses and commands in this file do not
 run today.  How the CI jobs work is in doc/PLAN-win64.md WIN9.
 

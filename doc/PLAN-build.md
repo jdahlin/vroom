@@ -455,7 +455,7 @@ generators and `gn` itself.
 ## Harness and CI
 `bench/build/`: cold build of a project by `ninja` + clang and by vbuild,
 times and peak memory, output comparison; a fast test of manifests and edge
-cases that needs only the checkout goes into `ci/premerge.sh` (B2).  The
+cases that needs only the checkout goes into `src/ci-tests.cmake` (B2).  The
 project builds need `work/` and stay local.
 
 ## Risks

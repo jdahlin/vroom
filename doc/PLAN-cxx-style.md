@@ -151,7 +151,7 @@ path keeps the C form with a comment when it does not.
 | Rewrites only we need | Clang Transformer (`RewriteRule`, a small tool in `src/tools/`) | conditional operator to `if`, `malloc`/`free` to `owned.h`, index aliases to types, `module_x` to `module::x` |
 | Macros, the 120 `##` | by hand, before the rename | no tool renames inside a pasted name |
 | What no rule expresses | an LLM pass, one file per commit, behind the same checks | a struct of function pointers to a class, a macro family to a template |
-| Enforcement, now | `.clang-tidy` in the tree, `bench/cxx-lint.py` (clang-tidy over the tree, findings against a baseline), in `ci/premerge.sh` | needs `clang-tidy-23` in the CI container |
+| Enforcement, now | `.clang-tidy` in the tree, `bench/cxx-lint.py` (clang-tidy over the tree, findings against a baseline), in `src/ci-tests.cmake` | needs `clang-tidy-23` in the CI container |
 | Enforcement, later | `vpp -x c++ --lint` with fix-its through the diagnostics engine (`vcc --fix`) | as fast as the compile; tests the front end on our sources; clang-tidy stays its reference (RESEARCH section 6.4) |
 
 Coccinelle was considered: good on C, weak on C++, and the tree is C++ now.
@@ -187,7 +187,7 @@ redundant typedefs, using, named casts, struct spelling, namespaces `ld`,
 result: the vcc suites at -O1, -O2, -O3, cxx-run, vccd-test, common-test,
 fuzz-regress, vas-obj, vlink-opts, vir-test, the file-by-file build,
 cplusplus-check and cxx-lint pass; vpp's instruction count over 400 test
-files is unchanged at -O0 and -O2.  `ci/premerge.sh` on the result
+files is unchanged at -O0 and -O2.  `src/ci-tests.cmake` on the result
 (host, not the containers): generic and x86 pass after the final harness
 patch; asan passes except `cxx-run instantiation-depth-1000`, which
 unmigrated main refuses the same way under ASan.  Not run: kernel parity and boot, the
@@ -196,7 +196,7 @@ CI containers, Windows, arm64 hosts, `vbench.py gate`.
 | Plan step | Status |
 |---|---|
 | struct spelling | enforced by `cxx-lint.py`'s `vcc-struct-spelling` (the rewrite rule's edits as findings; 0 on the migrated tree) |
-| C1 check | `.clang-tidy` (11 checks), `bench/cxx-lint.py`, `bench/cxx-lint-baseline.json` (7,761 findings) on main; in `ci/premerge.sh generic` |
+| C1 check | `.clang-tidy` (11 checks), `bench/cxx-lint.py`, `bench/cxx-lint-baseline.json` (7,761 findings) on main; in `cmake --workflow --preset generic` |
 | C2 nullptr, named casts | done (what the casts leave: macros, pointer puns, `(void)x`) |
 | C3 typedefs / enum class | typedefs done; `enum class` started (vir: Target, Carry, SymbolKind, BarrierKind, X87Op); `cppcoreguidelines-use-enum-class` in the lint: 276 left in 99 files, none may be added |
 | C4 conditional operator | done where it cannot reorder evaluation; the rest listed |
@@ -238,7 +238,7 @@ while; a rewrite branch lives a day, not a week.
 - **C0. Decide** (section 5) and write `STYLE.md`'s C++ part from section 2.
 - **C1. The check without the fixes.**  `.clang-tidy` with the rules of
   section 2, `bench/cxx-lint.py` with a baseline per check and file (a
-  count that may only fall; `--bless` rewrites it), in `ci/premerge.sh`
+  count that may only fall; `--bless` rewrites it), in `src/ci-tests.cmake`
   and `ci/setup-debian.sh`.  From here no new finding lands.
 - **C2. Casts and null pointers.**  `google-readability-casting`,
   `modernize-use-nullptr` with `-fix`; the C casts it cannot classify by
