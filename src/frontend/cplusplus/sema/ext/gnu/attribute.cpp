@@ -523,6 +523,18 @@ static bool spelling_is_ext_vector_type(const OwnedBuffer &spelling)
     return length == 15 && !memcmp(name, "ext_vector_type", 15);
 }
 
+/* [ext:clang_matrix_type] matrix_type or __matrix_type__ */
+static bool spelling_is_matrix_type(const OwnedBuffer &spelling)
+{
+    const char *name = spelling.data();
+    size_t length = spelling.size();
+    if (length > 4 && name[0] == '_' && name[1] == '_') {
+        name += 2;
+        length -= 4;
+    }
+    return length == 11 && !memcmp(name, "matrix_type", 11);
+}
+
 /* [dcl.spec]/1: an attribute-specifier among the decl-specifiers appertains
    to the type the specifiers before it determine; clang's
    [[clang::ext_vector_type(N)]] (libc++'s libc, a partial specialization on
@@ -718,6 +730,12 @@ AnalysisResult SemanticAnalysis::gnu_attribute_specifier(SyntaxRef n,
         if (!rule && g.ext_vector.allowed && count == 4 &&
             spelling_is_ext_vector_type(spelling)) {
             VTRY(r, clang_ext_vector_count(at, argument, g));
+            continue;
+        }
+        if (!rule && g.ext_vector.allowed && count == 4 && argument &&
+            !argument.is_token() && argument.is(SyntaxKind::InitializerList) &&
+            argument.size() == 3 && spelling_is_matrix_type(spelling)) {
+            VTRY(r, clang_matrix_dimensions(at, argument, g));
             continue;
         }
         if (!rule && declspec)

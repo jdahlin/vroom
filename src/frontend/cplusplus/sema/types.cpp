@@ -289,6 +289,17 @@ TypeIndex Types::ext_vector_of(QualifiedType element, uint64_t count,
     return intern(t, {});
 }
 
+/* [ext:clang_matrix_type] a matrix of rows by columns elements */
+TypeIndex Types::matrix_of(QualifiedType element, uint64_t rows,
+                           uint64_t columns)
+{
+    Type t;
+    t.kind = Type::Kind::Matrix;
+    t.operand = element;
+    t.bound = rows << 32 | columns;
+    return intern(t, {});
+}
+
 /* [ext:gnu_vector_size] a vector of count elements */
 TypeIndex Types::vector_of(QualifiedType element, uint64_t count)
 {

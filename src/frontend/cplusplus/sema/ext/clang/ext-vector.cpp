@@ -62,6 +62,30 @@ AnalysisResult SemanticAnalysis::clang_ext_vector_count(SyntaxRef at,
     return AnalysisResult::WellFormed;
 }
 
+/* [ext:clang_matrix_type] matrix_type(rows, columns)'s two integral
+   constants, in the one initializer-list the attribute's arguments are */
+AnalysisResult SemanticAnalysis::clang_matrix_dimensions(SyntaxRef at,
+                                                         SyntaxElement list,
+                                                         GnuAttributeSet &g)
+{
+    GnuAttributeSet rows;
+    VTRY(r, clang_ext_vector_count(at, first_element(list.elements()), rows));
+    if (rows.ext_vector.parameter || g.ext_vector.parameter)
+        return not_supported_because(
+            at, "temp.dep.constexpr",
+            "a matrix_type dimension naming a template parameter");
+    VTRY_SET(r, clang_ext_vector_count(at, first_element(list.elements(2)), g));
+    if (g.ext_vector.parameter)
+        return not_supported_because(
+            at, "temp.dep.constexpr",
+            "a matrix_type dimension naming a template parameter");
+    /* (clang allows up to 2^20 of either) */
+    if (rows.ext_vector.count > 1048576 || g.ext_vector.count > 1048576)
+        return ill_formed(at, "the matrix dimension is too large", "ext.clang");
+    g.ext_vector.rows = rows.ext_vector.count;
+    return AnalysisResult::WellFormed;
+}
+
 /* the vector of the type's elements g asks for: the element an
    arithmetic type (bool: one bit per element) or a template's type
    parameter */
@@ -70,6 +94,22 @@ AnalysisResult SemanticAnalysis::clang_ext_vector_type(SyntaxRef at,
                                                        QualifiedType &type)
 {
     const struct Type &element = type_table[type.unqualified()];
+    if (g.ext_vector.rows) {
+        /* [ext:clang_matrix_type] "invalid matrix element type": an integer
+           (not bool) or a floating-point type */
+        if (element.kind == Type::Kind::TemplateParameter)
+            return not_supported_because(
+                at, "ext.clang", "a matrix_type of a dependent element type");
+        if (element.kind != Type::Kind::Fundamental || !is_arithmetic(type) ||
+            element.fundamental == FundamentalType::Bool)
+            return ill_formed(at, "invalid matrix element type", "ext.clang");
+        type = QualifiedType::make(
+            type_table.matrix_of(
+                QualifiedType::make(type.unqualified(), cv_none),
+                g.ext_vector.rows, g.ext_vector.count),
+            cv_none);
+        return AnalysisResult::WellFormed;
+    }
     /* [impl.clang] an unscoped enumeration is an element type too (its
        lanes of the enumeration's type) */
     auto en = enumeration_of(type);
