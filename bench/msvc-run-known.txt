@@ -12,14 +12,14 @@ old-builtin-bit-count	oracle	exit 1 want 3	checks 64-bit long (LP64)
 old-class-templates	oracle	exit 0 want 3	1L << 40 in a 32-bit long
 temp.friend.namespace-qualified-template	oracle	exit 0 want 3	the mingw clang aborts where Linux clang and vcc return 0
 vir-direct-long-double-unsigned	oracle	exit 2 want 0	long double is 80-bit in the oracle, a double on the MSVC ABI
-sibling-calls	gap	exit -1073741571 want 1	tail calls with by-address vector arguments: direct VIR lowering for Windows x64 (PLAN-msvc.md)
+sibling-calls	oracle	exit -1073741571 want 1	Windows x64 passes a vector by the address of a copy in the caller's frame: clang -O2 calls (no jump) too, so its 3000000-deep recursion overflows the stack as vcc's does
 elementwise-scalar-saturation	oracle	exit 512 want 1	checks 64-bit long (LLP64 truncates it: bit 512 on both); the oracle also fails bit 1 (signed char saturation), vcc does not
 class.friend-class-named-through-using-directive	oracle		Microsoft lookup: the friend is util::Tracker, so second::Tracker reading secret is ill-formed (clang -target x86_64-pc-windows-msvc rejects it too)
 delete-beside-member-new-template	oracle		-std=c++98 with the Windows SDK: the UCRT headers use noexcept (clang -target x86_64-pc-windows-msvc rejects them too)
 empty-subobjects	oracle	exit 26 want 0	checks Itanium sizes (B 4, G 5, H 2); cl.exe and clang for MSVC give 8, 4, 1
 member-pointer-dynamic-table	gap		front end refusal for this target: Windows x64 runs the C lowering for every function beside the direct builder (-fvir-cxx=on), and that one does not zero a class or array holding a data member pointer (null is -1); the direct builder now does
 musttail-preserve-most	gap		front end refusal for this target: x86-64: preserve_most and preserve_all are not supported with this cal
-musttail	gap		front end refusal for this target: cannot compile function '_ZL3addP10stage_listlDv4_fS1_S1_S1_': VIR: a 
 over.best.ics-float128-to-double-overload	oracle		__float128 is not supported on x86_64-pc-windows-msvc (clang rejects it too)
 vir-direct-attributed-calls	gap		front end refusal for this target: x86-64: preserve_most and preserve_all are not supported with this cal
 vir-direct-wide-arithmetic	oracle		bit-casts a long double to a 16-byte integer: long double is 8 bytes on this target (clang rejects it too)
+musttail	oracle	exit 0 want 5	main returns nothing: the clang-built reference's exit status is not the test's result (vcc prints the same values; every chain is a jump)
