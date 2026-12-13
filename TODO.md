@@ -1357,3 +1357,13 @@ resolves nowhere (`declared-templates.cpp`'s `template_type`,
 ## CodeRabbit follow-ups of PR #1327 (2026-12-13)
 - Windows x64 `wchar_t` (`emit/basic-type.cpp`): the backend type of a wide character is a four-byte `int` on every target; on Windows x64 (16-bit `wchar_t`) a `wchar_t w[2] = {L'A', L'B'}` raw initializer would be four bytes in an eight-byte object.  Windows x64 is paused; map it to a 16-bit unsigned type when it comes back.
 - `pointer_constant` (`sema/expression/constant-evaluation.cpp`, `sema.h`): `evaluate_value` downgrades pointer results, so its success path for pointers is not reached today; a literal-derived pointer must not be written as an absolute address (`ConstantValue::literal` is ignored) when that changes.
+
+## Windows x64 direct builder (2026-12-13)
+The C++ to C lowering is gone, and with it the fallback for what the direct
+builder declines on Windows x64 (MSVC and MinGW).  `msvc.archives` (CI job
+`msvc`, off in `premerge.yml` until this is done) compiled vcc's own sources for
+`x86_64-pc-windows-msvc`; 495 of 497 refusals were: a variable that is not a
+scalar (355), a variadic function on Windows x64 (84), a parameter or result
+of a type with no scalar form (15), a conversion from a type that is not a
+scalar (10), setjmp (4), an operand or assignment that is not a scalar (8).
+Done when the job is back and green.
