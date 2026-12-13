@@ -2310,6 +2310,12 @@ AnalysisResult SemanticAnalysis::declarator(SyntaxRef declaration,
         if (u.size() == 2 &&
             last_element(u.elements()).is(SyntaxKind::SimpleTemplateId))
             class_id = last_element(u.elements());
+        /* [class.dtor]/1: a destructor is a member: an unqualified ~X
+           outside a class is no declaration of one */
+        if (!in_member_declarator && !friend_allowed)
+            return ill_formed(qualified,
+                              "a destructor must be a member function",
+                              "class.dtor");
         if (!in_member_declarator || u.size() != 2 ||
             (!u.identifier() && !class_id))
             return not_supported_because(
