@@ -678,3 +678,7 @@ scalar whose initializer is a Conversion or Binary node (not a Constant), a
 class with a non-plain initializer (InitializerList), an Array of such, and
 references bound to a non-entity.  Those, then the symbol's C type for -g
 (D4), are what is left before `lower/` can go.
+
+Integer, enumeration and bool objects whose initializer is a Conversion or an
+operator the analysis evaluates (`CLowering::raw_object`, through the
+evaluator's `integer_constant`) are bytes too; 2824 of 2828 objects identical.
