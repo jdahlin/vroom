@@ -1169,6 +1169,10 @@ codegen::SymbolIndex CLowering::address_point(EntityIndex k, uint32_t group,
 bool CLowering::direct_function(EntityIndex e, uint32_t s, TokenIndex at,
                                 int variant, const codegen::Synthesis &made)
 {
+    /* (a destroyer built while the enclosing body is lowered must not clear
+       that body's marker) */
+    bool enclosing_marker = complex_arithmetic_unlowered;
+    complex_arithmetic_unlowered = false;
     bool built = direct_function_built(e, s, at, variant, made);
     complex_arithmetic_unlowered = false;
     while (!pending_destroyers.empty()) {
@@ -1178,6 +1182,7 @@ bool CLowering::direct_function(EntityIndex e, uint32_t s, TokenIndex at,
                                   d.per_thread))
             built = false;
     }
+    complex_arithmetic_unlowered = enclosing_marker;
     return built;
 }
 

@@ -1912,7 +1912,10 @@ bool Emitter::argument_of(QualifiedType t, bool result, Argument &out) const
             bool_vector(t) || lone_half(t))
             return false;
         bool small = size == 1 || size == 2 || size == 4 || size == 8;
-        if (small && k.kind == Type::Kind::ClassType) {
+        /* (a _Complex float is eight bytes, one integer register, as the C
+           lowering passes it; a _Complex double is sixteen: memory) */
+        bool complex_float = k.kind == Type::Kind::Complex && size == 8;
+        if ((small && k.kind == Type::Kind::ClassType) || complex_float) {
             out.passing = {.kind = Passing::Kind::Registers,
                            .pieces = 1,
                            .classes = {vir::VirClassInt},

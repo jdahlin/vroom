@@ -105,7 +105,13 @@ def main():
     for l in lines:
         words = l.split()
         name = words[1]
-        if name in known and not l.startswith('PASS') and ' '.join(words[2:]) == known[name][1]:
+        # a known entry with no result is a source the compiler refuses
+        # (COMPILE); one with a result is a run that fails (FAIL): a LINK
+        # failure matches neither
+        stage = 'FAIL'
+        if not known.get(name, ('', 'x'))[1]:
+            stage = 'COMPILE'
+        if name in known and words[0] == stage and ' '.join(words[2:]) == known[name][1]:
             known_count[known[name][0]] += 1
             continue
         if name in known and l.startswith('PASS'):
