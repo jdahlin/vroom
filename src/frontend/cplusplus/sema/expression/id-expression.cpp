@@ -479,6 +479,19 @@ AnalysisResult SemanticAnalysis::named_entity(TokenIndex t, EntityIndex e,
     if (x.kind == Entity::Kind::Variable) {
         VTRY(r, unavailable_use(t, e));
     }
+    /* [ext:gnu_attributes] clang: the address of a function with a
+       non-tautological enable_if condition cannot be taken */
+    if (x.kind == Entity::Kind::Function &&
+        x.gnu_flags.has(GnuFlag::EnableIf) && !x.nonstatic_member &&
+        t != overloaded_callee) {
+        for (const DiagnoseIfCondition &d : enable_ifs_by_call)
+            if (d.function == e && d.condition)
+                return ill_formed_at_token(
+                    t,
+                    "the address of a function with a non-tautological "
+                    "enable_if condition cannot be taken",
+                    "ext.clang");
+    }
     if (x.nonstatic_member)
         return implicit_member_access(t, e, m);
     /* [class.access]/4: of an overload set called, the function selected
