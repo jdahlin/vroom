@@ -397,7 +397,7 @@ bench/vcc-fpcheck.py -j 6           # no generated FP/SIMD code under -mgeneral-
 bench/vcc-cfi.py -j 6               # -fasynchronous-unwind-tables: .eh_frame per function, .text unchanged (~1 min)
 bench/vcc-dwarf.py -j 6             # -g line tables: dwarfdump --verify, .text unchanged, rows vs clang (~2 min)
 bench/vcc-dwarf.py -j 6 --target x86_64-w64-mingw32|x86_64-linux-gnu [--gflag=-gdwarf-5] [--cflags=-ffunction-sections]   # ... for x86-64 (COFF: DWARF 4 by default), also vasm of -S = -c
-bench/vlink-bad.py                  # corrupt objects/archives: vlink (ASan) fails cleanly (<1 s)
+build/linux/src/vtest suite vlink-bad   # corrupt objects/archives (src/test/vlink-bad): vlink, vobjcopy, vnm in process fail cleanly; under ASan: the asan CI job (<0.1 s)
 bench/vlink-opts.py                 # vlink options vs ld.lld: errors and loaded image (<1 s)
 bench/vlink-dyn.py                  # x86-64 dynamic executables against glibc: PIE, no-PIE, -z now (<5 s)
 bench/vlink-macho.py --base DIR      # vld's Mach-O linker vs a base build: 80 test programs linked, compared, run (macOS, ~1 min)

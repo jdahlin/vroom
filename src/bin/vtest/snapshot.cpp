@@ -9,10 +9,13 @@
 #include <stddef.h>
 #include "common/digest.h"
 #include "driver/driver.h"
+#include "ld/ld.h"
+#include "port/fd.h"
 #include "port/clock.h"
 #include "port/task.h"
 #include <array>
 #include <fcntl.h>
+#include <pthread.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -108,9 +111,39 @@ Captured compile_run(const Case &c, const Probe &p, const char *tag,
     if (p.environment.n || p.selection_text)
         e.envp = env.v;
     Captured r;
-    r.status = driver::job_run(argv.n - 1, argv.v, &e);
+    if (p.link) {
+        /* vlink in this process, as vtest build does: the arguments are vlink's, relative to cwd */
+        port::Directory dir(cwd);
+        FILE *err = fdopen(err_fd, "a");
+        r.status = 1;
+        if (dir && err) {
+            /* argv[0] picks the tool as it does for the standalone programs */
+            FILE *out = fdopen(dup(out_fd), "a");
+            /* (objcopy and nm keep their state in globals: one at a time) */
+            static pthread_mutex_t tools = PTHREAD_MUTEX_INITIALIZER;
+            if (!strcmp(argv.v[0], "vobjcopy")) {
+                pthread_mutex_lock(&tools);
+                r.status = ld::objcopy_main(argv.n - 1, argv.v, dir.dir(), err);
+                pthread_mutex_unlock(&tools);
+            } else if (!strcmp(argv.v[0], "vnm")) {
+                pthread_mutex_lock(&tools);
+                r.status = ld::nm_main(argv.n - 1, argv.v, dir.dir(), out, err);
+                pthread_mutex_unlock(&tools);
+            } else
+                r.status = ld::ld_main(argv.n - 1, argv.v, dir.dir(), err);
+            if (out)
+                fclose(out);
+        }
+        if (err)
+            fclose(err);
+        else
+            close(err_fd);
+        err_fd = -1;
+    } else {
+        r.status = driver::job_run(argv.n - 1, argv.v, &e);
+        close(err_fd);
+    }
     close(out_fd);
-    close(err_fd);
     r.out = capture_read(out_path);
     r.err = capture_read(err_path);
     free(out_path);

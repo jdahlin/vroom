@@ -185,6 +185,9 @@ come from `vtest`'s own counters (T1 adds them).
   `vtest suite embed-search` replaces `vcc-embed-search.py`: the tree is checked in (`src/test/embed-search`), clang's tokens and `-M` lists
   for both targets are `sub/NAME.expect` (made from clang when the old comparison passed), the two rejects must say `file not found`;
   the case with an absolute path into a temp directory is dropped.  0.01 s (Python 0.6 s).
+  `vtest suite vlink-bad` replaces `vlink-bad.py` (the 42 corrupt inputs are checked in, made once; vlink, vobjcopy -O binary and vnm run
+  through `ld::ld_main`, `objcopy_main`, `nm_main` in process; 0.01 s against 2 s; the asan job runs it).  Found: vobjcopy and vnm keep
+  state in globals, so the engine runs them one at a time.
   `vtest suite cxx-prefix` replaces `cxx-prefix.py` (x86-64 objects now, the Python compiled for arm64): `-fcxx-prefix=P` against `-include P`
   over src/test/cxx/run and src/test/cxx/prefix, 2885 pairs in 3 s (Python 5 s).  Finding: the two modes number local labels differently
   (`.LCPI88_0` is the function's symbol index, `.L.str.91` counts the strings before it; both depend on the declarations before the

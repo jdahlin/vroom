@@ -114,6 +114,8 @@ struct Probe {
     Compile alternative;       /* check_same_as_alternative */
     Array<char *> environment; /* NAME=VALUE: the job's, not this process's */
     char *expect_path = nullptr;
+    bool link =
+        false; /* compile.argv is vlink's command line, run in process (ld::ld_main) in the case's directory */
     bool compare_as_elf =
         false; /* check_same_as_alternative: equal as elf_canonical_text says (labels renumbered) */
     bool mask_x87_padding =
