@@ -218,9 +218,11 @@ come from `vtest`'s own counters (T1 adds them).
   replaces `cxx-apple.py`.
   `vtest suite builtins` (6 stub diagnostics + 3 `builtin_body_*.c` at both targets and -O0..-O3: 9 cases, 0.04 s; Python 0.27 s) replaces
   `vcc-builtin-bodies.py` and `vcc-builtins.py --check-stubs`.
+  `vtest suite vref-bindings` (`ProbeFormat::Stdout`; 0.00 s) and `cxx-libcxx-apps` (15 programs, -O0..-O3 for five, only a crash fails; 0.45 s,
+  Python 0.35 s: the compiles dominate) replace `vref-bindings.py` and `cxx-libcxx-apps.py`.
   Not ported, and why: `cxx-layout-ms-random.py` and `cxx-mangle-ms.py` (random records / fixtures compared with a clang
   compile at test time: their oracle answers are the test), `vcc-builtins.py --check-consistency` (a 600-line generator of
-  thousands of probes reading the C++ registry tables; arity needs gen-builtin-tests.py), `cxx-sema.py`, `cxx-libcxx-apps.py`,
+  thousands of probes reading the C++ registry tables; arity needs gen-builtin-tests.py), `cxx-sema.py`,
   `cxx-mangle.py`, `cxx-mangle-same.py`, `vref-*`, `vcc-diff/sema/verify/mutate`.
 
 ### T7 families

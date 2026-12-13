@@ -90,6 +90,7 @@ enum class ProbeFormat {
     Assembled, /* the object Probe::output_file as `sha256 HEX SIZE`; when the job fails, the FILE:LINE of each error and note */
     OutputFile, /* the file Probe::output_file the job wrote */
     Refusal, /* the diagnostics of a compile that must fail with status 1, vcc's source line numbers as N */
+    Stdout, /* standard output of a compile that succeeds without a word on stderr */
     RefusalDump, /* standard output (a dump of the refusals), vcc's source line numbers as N */
     Report /* standard output, then `exit N` when not 0, then `stderr:` and the diagnostics */
 };

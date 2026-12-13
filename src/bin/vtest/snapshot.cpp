@@ -505,6 +505,14 @@ void judge_case(void *, size_t k)
             }
             text = refusal_normal(text);
         }
+        if (p.format == ProbeFormat::Stdout) {
+            if (got.status || *got.err) {
+                r.ok = false;
+                r.detail = text_format("exit %d: %s", got.status, got.err);
+                break;
+            }
+            text = got.out;
+        }
         if (p.format == ProbeFormat::TokensAndDiagnostics)
             text = tokens_and_diagnostics(got.out, text);
         if (p.format == ProbeFormat::Assembled) {
