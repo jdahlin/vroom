@@ -442,7 +442,7 @@ build/linux/src/vtest suite debug-info   # -g's function signatures, C types and
 build/linux/src/vtest suite debug-values   # the values gdb prints from -g programs (src/test/debug-info "PRINT", expectations = clang's, checked in); vcc objects linked in process; needs gdb (<1 s)
 build/linux/src/vtest suite debug-coverage   # how much of its function -g -O2 locates each variable for (src/test/debug-coverage floors, llvm-dwarfdump; <0.1 s)
 bench/debug-coverage.py [-j N]      # the same over the C suites, vcc against clang (llvm-dwarfdump --statistics; a measurement, not a test; ~2 min)
-bench/cxx-debug-lines.py            # C++ -g line tables: the marked lines of src/test/cxx/debug-lines have rows, as clang++ -g's (<2 s)
+build/linux/src/vtest suite cxx-debug-lines   # C++ -g line tables: the marked lines of src/test/cxx/debug-lines have rows (also -fvir-cxx=only), functions = subprograms, dwarfdump --verify (llvm-dwarfdump; <0.1 s)
 bench/cxx-thread.py [-v] [PAT]     # src/test/cxx/thread: C++ programs that need threads, built by vpp, linked by clang++ -pthread, self-checking (a variable that should be thread-local or a local emitted as a shared static; <5 s)
 bench/cxx-mangle-unit.py [--clang] [-v] [PAT]   # the mangler's unit tests (src/test/cxx/mangle, a file per ABI section): every `// MANGLE: SYMBOL` in vpp -c's object; --clang: and in clang++'s, so the expectations are clang's (<2 s)
 bench/cxx-mangle-same.py -j 6 --save F | --against F   # the mangler's identity gate: every -fcxx-dump=symbols symbol and refusal and vpp -c's symbols over cxx/run, clang's mangling tests, json, Stockfish, byte for byte against a saved run (~2.5 min at -j 12)
