@@ -288,6 +288,12 @@ enum {
 
 /* an object's bytes and addresses given as they are, with no initializer
    tree (the C++ front end's data it makes itself) */
+/* RawRelocation::reference of string literal i: the code generator's
+   reference of kind CodegenReferenceString (checked in data-objects.cpp) */
+constexpr uint32_t ast_reference_string(uint32_t i)
+{
+    return (1u << 28) | i;
+}
 struct RawRelocation {
     uint32_t offset;
     /* the code generator's reference (kind in the top 4 bits) */
@@ -303,6 +309,14 @@ struct RawData {
     uint32_t size;
     const cc::RawRelocation *relocations;
     uint32_t relocation_count;
+};
+
+/* A function a front end defines and builds apart from the AST (as VIR),
+   which has no body node: its parameters (a list), the location of its
+   definition.  `defined` is false for every other symbol. */
+struct FunctionDefinition {
+    uint32_t parameters, parameter_count, location;
+    bool defined;
 };
 
 struct Sym {
@@ -334,6 +348,8 @@ struct Sym {
         defloc; /* the definition's name (a redeclaration keeps the first loc), 0: loc */
     const cc::RawData
         *raw; /* a variable's bytes instead of its body (0: none) */
+    cc::FunctionDefinition
+        definition; /* a function a front end built apart from its AST */
 };
 
 /*
@@ -345,6 +361,7 @@ struct Sym {
  */
 struct UnitSymbol {
     uint32_t name, loc, flags, body, tdef, attrs, align;
+    cc::FunctionDefinition definition;
     uint32_t
         canonical; /* the symbol's first declaration (a block-scope redeclaration names it), else itself */
     int64_t val;
@@ -562,15 +579,6 @@ struct VirAids {
     bool
         ssa_dominators; /* -fvir-ssa-dominators: every function's SSA by the dominators (codegen/vir/ssa-dominators.cpp) */
     uint8_t ccmp;       /* -fvir-ccmp=select|all|none: CC_CCMP_* */
-    /* -fvir-cxx=off|on|only: C++ functions built as VIR straight from the
-       analysis (doc/PLAN-cxx-vir.md), with on those it cannot build lowered
-       to C as before, with only those an error */
-    uint8_t cxx_vir;
-    bool
-        cxx_skip_body; /* -fvir-cxx-skip-body: no C body for a C++ function (with only) */
-    /* either option given on the command line: the default is only with
-       skip-body, except for Windows x64 (job.cpp) */
-    bool cxx_vir_given, cxx_skip_given;
     int probe; /* -fvir-probe=MASK: a nop after each allocator edit of the kinds in MASK */
     bool
         map; /* -fvir-map: x86-64, each allocator edit between # vl-site and # vl-end, its decisions on stderr */

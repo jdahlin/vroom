@@ -42,7 +42,7 @@ static bool x64_abi_classes_find(cc::Context *c, cc::AstQualifiedType t,
     int k = x->kind;
 
     if (k == cc::AstTypeStruct || k == cc::AstTypeUnion) {
-        const cc::Tag *r = &c->tags[x->aux];
+        const cc::Tag *r = &c->types.tags[x->aux];
 
         /* [abi:calls] and the psABI: an empty class, a field or base too,
            gives its eightbyte no class */
@@ -70,7 +70,7 @@ static bool x64_abi_classes_find(cc::Context *c, cc::AstQualifiedType t,
     }
     /* Natural alignment applies even to zero-length arrays: a packed
 	   array at an unaligned offset still gives the record MEMORY class. */
-    uint32_t align = c->ty[x->canon].align;
+    uint32_t align = c->types.ty[x->canon].align;
     if (align && off % align)
         return false;
     if (k == cc::AstTypeArray) {
@@ -162,7 +162,7 @@ static bool x64_abi_wide_classes_find(cc::Context *c, cc::AstQualifiedType t,
     if (off + size > 64)
         return false;
     if (x->kind == cc::AstTypeStruct || x->kind == cc::AstTypeUnion) {
-        const cc::Tag *r = &c->tags[x->aux];
+        const cc::Tag *r = &c->types.tags[x->aux];
         std::array<int, 8> fields = {0};
 
         for (const auto &entry : r->fields_range()) {
@@ -198,7 +198,7 @@ static bool x64_abi_wide_classes_find(cc::Context *c, cc::AstQualifiedType t,
             cls[i] = x64_abi_class_merge(cls[i], fields[i]);
         return true;
     }
-    uint32_t align = c->ty[x->canon].align;
+    uint32_t align = c->types.ty[x->canon].align;
     if (align && off % align)
         return false;
     if (x->kind == cc::AstTypeArray) {
@@ -296,7 +296,7 @@ static uint32_t x64_abi_bool_lane_count(cc::Context *c, cc::AstQualifiedType t)
         codegen_type_size(c, t) == codegen_type_size(c, ty->base))
         return x64_abi_bool_lane_count(c, ty->base);
     if (codegen_type_is_record(c, t)) {
-        const cc::Tag *r = &c->tags[ty->aux];
+        const cc::Tag *r = &c->types.tags[ty->aux];
         const cc::Field *only = nullptr;
         for (const auto &entry : r->fields_range()) {
             const cc::Field *f = &entry;
@@ -383,8 +383,8 @@ VPRIV void x64_abi_classify_named(CodegenContext *e, cc::AstQualifiedType t,
         return;
     }
     if (codegen_type_is_record(c, t) &&
-        (c->tags[T(c, t)->aux].flags & cc::AstRecordFlagComplex) &&
-        KIND(c, c->tags[T(c, t)->aux].f[0].ty) == cc::AstTypeLongDouble) {
+        (c->types.tags[T(c, t)->aux].flags & cc::AstRecordFlagComplex) &&
+        KIND(c, c->types.tags[T(c, t)->aux].f[0].ty) == cc::AstTypeLongDouble) {
         a->is_in_memory = true,
         a->is_x87 =
             true; /* COMPLEX_X87: passed in memory, returned in st(0) (real), st(1) */

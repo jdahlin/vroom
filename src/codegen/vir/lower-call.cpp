@@ -1648,8 +1648,8 @@ VPRIV void virbuild_params(CodegenContext *e, WalkArgument *a, int n,
 {
     VirbuildContext *V = e->vir_builder;
     cc::Context *c = e->compile_context;
-    const cc::Node *body =
-        N(SymbolInfo::of(c, e->walk_state->function_symbol, false).body);
+    SymbolInfo function =
+        SymbolInfo::of(c, e->walk_state->function_symbol, false);
 
     /* (a boolean vector result through x8: kept as a record's, the walker
        copies its object there) */
@@ -1692,7 +1692,7 @@ VPRIV void virbuild_params(CodegenContext *e, WalkArgument *a, int n,
     }
     uint32_t group = 0;
     for (int k = 0; k < n; k++) {
-        uint32_t sym = c->lists[body->a + static_cast<uint32_t>(k)];
+        uint32_t sym = function.parameter(c, static_cast<uint32_t>(k));
         cc::AstQualifiedType ty = SymbolInfo::of(c, sym, false).type;
         if (a[k].bool_lane_count) {
             for (unsigned i = 0; i < a[k].bool_lane_count; i++)
@@ -1717,7 +1717,7 @@ VPRIV void virbuild_params(CodegenContext *e, WalkArgument *a, int n,
     }
     uint32_t next = pv0;
     for (int k = 0; k < n; k++) {
-        uint32_t sym = c->lists[body->a + static_cast<uint32_t>(k)];
+        uint32_t sym = function.parameter(c, static_cast<uint32_t>(k));
         cc::AstQualifiedType ty = SymbolInfo::of(c, sym, false).type;
         uint32_t pc = vir::VirClassInt;
         if (a[k].classes[0] == WalkArgumentSse)

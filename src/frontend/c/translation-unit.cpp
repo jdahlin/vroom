@@ -59,11 +59,12 @@ CC_PRIVATE void translation_unit_init(cc::Context *c, pp::Context *p,
     c->ext_off = -1; /* (cc_extension_is_enabled: computed at its first use) */
     c->o = o;
     cc::regions = port::job_region_pool_take(&cc::region_pool);
-    c->ty = static_cast<cc::Ctype *>(port::job_region_acquire(
+    c->types.ty = static_cast<cc::Ctype *>(port::job_region_acquire(
         &cc::regions[0], static_cast<size_t>(1) << 30, "cc.ty"));
-    c->params = static_cast<cc::AstQualifiedType *>(port::job_region_acquire(
-        &cc::regions[1], static_cast<size_t>(1) << 28, "cc.params"));
-    c->tags = static_cast<cc::Tag *>(port::job_region_acquire(
+    c->types.params =
+        static_cast<cc::AstQualifiedType *>(port::job_region_acquire(
+            &cc::regions[1], static_cast<size_t>(1) << 28, "cc.params"));
+    c->types.tags = static_cast<cc::Tag *>(port::job_region_acquire(
         &cc::regions[2], static_cast<size_t>(1) << 28, "cc.tags"));
     c->syms = static_cast<cc::Sym *>(port::job_region_acquire(
         &cc::regions[3], static_cast<size_t>(1) << 30, "cc.syms"));
@@ -122,7 +123,7 @@ CC_PRIVATE void translation_unit_init(cc::Context *c, pp::Context *p,
         cc::heap_allocate(c, c->fnhcap * sizeof(uint32_t)));
     memset(c->fnhash, 0, c->fnhcap * sizeof(uint32_t));
     /* index 0 of every table is "none" */
-    c->nsym = c->nnode = c->ntag = c->nlabel = c->nattr = c->nstr = 1;
+    c->nsym = c->nnode = c->types.ntag = c->nlabel = c->nattr = c->nstr = 1;
     memset(c->cplx, 0, sizeof(c->cplx));
     c->nlist = 1;
     /* basic types: index == kind */
@@ -139,13 +140,13 @@ CC_PRIVATE void translation_unit_init(cc::Context *c, pp::Context *p,
         if ((k == cc::AstTypeLong || k == cc::AstTypeUnsignedLong) &&
             o->target == pp::PpWin64)
             t.size = 4, t.align = 4; /* LLP64 */
-        c->ty[k] = t;
-        c->ty[k].canon = static_cast<uint32_t>(k);
-        c->nty++;
+        c->types.ty[k] = t;
+        c->types.ty[k].canon = static_cast<uint32_t>(k);
+        c->types.nty++;
     }
     for (int k = 0; k < cc::AstTypePointer;
          k++) { /* make them findable by cc_type_intern */
-        uint32_t h = cc::type_hash(&c->ty[k]), m = c->tyhcap - 1, i;
+        uint32_t h = cc::type_hash(&c->types.ty[k]), m = c->tyhcap - 1, i;
 
         for (i = h & m; c->tyhash[i]; i = (i + 1) & m)
             ;
@@ -208,7 +209,7 @@ CC_PRIVATE void translation_unit_init(cc::Context *c, pp::Context *p,
                 common::intern_copy(
                     "__va_list_tag\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0", 13),
                 0);
-            cc::Tag *r = &c->tags[ti];
+            cc::Tag *r = &c->types.tags[ti];
             cc::AstQualifiedType vp =
                 cc::type_pointer(c, cc::type_basic(cc::AstTypeVoid));
 
@@ -229,7 +230,7 @@ CC_PRIVATE void translation_unit_init(cc::Context *c, pp::Context *p,
                             common::intern_copy(
                                 "__va_list\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0", 9),
                             0);
-            cc::Tag *r = &c->tags[ti];
+            cc::Tag *r = &c->types.tags[ti];
             cc::AstQualifiedType vp =
                 cc::type_pointer(c, cc::type_basic(cc::AstTypeVoid));
 
@@ -318,12 +319,14 @@ CC_PRIVATE void translation_unit_init(cc::Context *c, pp::Context *p,
 CC_PRIVATE void translation_unit_free(cc::Context *c)
 {
 #define CC_TRANSLATION_UNIT_USED_BYTES(n, a) (((size_t)(n) + 2) * sizeof(*(a)))
-    port::job_region_release(&cc::regions[0],
-                             CC_TRANSLATION_UNIT_USED_BYTES(c->nty, c->ty));
+    port::job_region_release(&cc::regions[0], CC_TRANSLATION_UNIT_USED_BYTES(
+                                                  c->types.nty, c->types.ty));
     port::job_region_release(
-        &cc::regions[1], CC_TRANSLATION_UNIT_USED_BYTES(c->nparams, c->params));
-    port::job_region_release(&cc::regions[2],
-                             CC_TRANSLATION_UNIT_USED_BYTES(c->ntag, c->tags));
+        &cc::regions[1],
+        CC_TRANSLATION_UNIT_USED_BYTES(c->types.nparams, c->types.params));
+    port::job_region_release(
+        &cc::regions[2],
+        CC_TRANSLATION_UNIT_USED_BYTES(c->types.ntag, c->types.tags));
     port::job_region_release(&cc::regions[3],
                              CC_TRANSLATION_UNIT_USED_BYTES(c->nsym, c->syms));
     port::job_region_release(
@@ -356,7 +359,7 @@ CC_PRIVATE void translation_unit_free(cc::Context *c)
     port::job_region_release(&cc::regions[15],
                              static_cast<size_t>(c->hp - c->heap) + 64);
     port::job_region_release(&cc::regions[16],
-                             (static_cast<size_t>(c->nty) + 2) * 8 *
+                             (static_cast<size_t>(c->types.nty) + 2) * 8 *
                                  sizeof(*c->ptrc)); /* indexed by qty */
     port::job_region_release(&cc::regions[17],
                              CC_TRANSLATION_UNIT_USED_BYTES(
@@ -462,7 +465,7 @@ int translation_unit_run(pp::Context *p, const cc::Options *o)
                                  "tentative definition has type '%s' that is "
                                  "never completed",
                                  cc::tyname(c, y->ty));
-                cc::report_note(c, c->tags[AST_TYPE(c, y->ty)->aux].loc,
+                cc::report_note(c, c->types.tags[AST_TYPE(c, y->ty)->aux].loc,
                                 "forward declaration of '%s'",
                                 cc::tyname(c, y->ty));
             }

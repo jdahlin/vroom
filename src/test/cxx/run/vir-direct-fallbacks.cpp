@@ -1,4 +1,4 @@
-/* cxx-run-vflags: -fvir-cxx=on */
+/* cxx-run-vflags: -fvir-cxx=only */
 /* doc/PLAN-cxx-vir.md: functions the direct VIR builder declines are
    compiled from their C lowering, next to ones it builds: a cleanup
    attribute's call, a function that takes a label's address (whose

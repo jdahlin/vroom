@@ -38,7 +38,7 @@ static uint64_t builtin_object_size_initializer_extent(cc::Context *c,
                 size = end;
         }
     } else if (cc::type_is_record(c, ty)) {
-        const cc::Tag *r = &c->tags[AST_TYPE(c, ty)->aux];
+        const cc::Tag *r = &c->types.tags[AST_TYPE(c, ty)->aux];
         for (uint32_t i = 0; i < x->c && i < r->nfield; i++) {
             const cc::Field *f = &r->f[i];
             if (!v[i] || f->bitfield || (x->aux == 2 && i != x->a))
@@ -58,7 +58,7 @@ static bool builtin_object_size_is_flexible_member(cc::Context *c,
                                                    const cc::Node *x)
 {
     cc::AstQualifiedType t = cc::node_member_field(c, x)->ty;
-    if (!cc::type_is_array(c, t) || x->c + 1 != c->tags[x->b].nfield)
+    if (!cc::type_is_array(c, t) || x->c + 1 != c->types.tags[x->b].nfield)
         return false;
     if (AST_TYPE(c, t)->flags & cc::AstTypeFlagIncomplete)
         return true;
@@ -214,7 +214,7 @@ CC_PRIVATE bool builtin_object_size_pointer_bound(cc::Context *c, uint32_t n,
             !cc::type_is_void(c, AST_TYPE(c, ft->base)->base))
             return false;
         for (uint32_t i = 0; i < nargs; i++) {
-            cc::AstQualifiedType p = c->params[ft->aux + i];
+            cc::AstQualifiedType p = c->types.params[ft->aux + i];
             if (ai && i == 0 ? (!cc::type_is_pointer(c, p) ||
                                 !cc::type_is_void(c, AST_TYPE(c, p)->base))
                              : AST_QUALIFIED_TYPE_UNQUALIFIED(p) !=

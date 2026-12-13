@@ -1,4 +1,4 @@
-// eh-vflags: -fvir-cxx=on
+// eh-vflags: -fvir-cxx=only
 // eh-prebuilt: _Z4makei
 // the storage of a new-expression is freed when the initialization throws
 // ([expr.new]/25), through a landing pad built directly

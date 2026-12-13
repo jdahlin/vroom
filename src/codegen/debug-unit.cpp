@@ -617,7 +617,7 @@ static void debug_base_write(DebugWriter *w, cc::AstQualifiedType t)
 static void debug_complex_write(DebugWriter *w, cc::AstQualifiedType t)
 {
     const cc::Context *c = w->c;
-    const cc::Tag *r = &c->tags[T(c, t)->aux];
+    const cc::Tag *r = &c->types.tags[T(c, t)->aux];
     DebugDie d = debug_die_new(DebugTagBaseType, false);
     int encoding = 3;
 
@@ -673,14 +673,14 @@ static void debug_member_write(DebugWriter *w, uint32_t s)
         DebugDie p = debug_die_new(DebugTagFormalParameter, false);
         bool object = false;
 
-        if (!i && N(y.body)->aux) {
-            uint32_t first = c->lists[N(y.body)->a];
+        if (!i && y.parameter_count(c)) {
+            uint32_t first = y.parameter(c, 0);
             const Attrs *f = codegen_symbol_attributes(c, first);
 
             object =
                 f->debug_name && !strcmp(c->strs[f->debug_name - 1].s, "this");
         }
-        debug_die_type(w, &p, c->params[type->aux + i], 0);
+        debug_die_type(w, &p, c->types.params[type->aux + i], 0);
         if (object)
             debug_die_number(&p, DebugAtArtificial, DebugFormFlag, 1);
         debug_die_write(w, &p);
@@ -707,7 +707,7 @@ static void debug_member_note(DebugWriter *w, uint32_t s,
 static void debug_record_write(DebugWriter *w, cc::AstQualifiedType t)
 {
     cc::Context *c = w->c;
-    const cc::Tag *r = &c->tags[T(c, t)->aux];
+    const cc::Tag *r = &c->types.tags[T(c, t)->aux];
     bool complete = r->flags & cc::AstRecordFlagComplete;
     int kind = DebugTagStructureType;
 
@@ -787,7 +787,7 @@ static void debug_enum_write(DebugWriter *w, cc::AstQualifiedType t)
 {
     cc::Context *c = w->c;
     const cc::Ctype *y = T(c, t);
-    const cc::Tag *r = &c->tags[y->aux];
+    const cc::Tag *r = &c->types.tags[y->aux];
     DebugDie d = debug_die_new(DebugTagEnumerationType, true);
     bool negative = false;
 
@@ -854,7 +854,7 @@ static void debug_function_type_write(DebugWriter *w, cc::AstQualifiedType t)
     for (uint32_t i = 0; i < y->n; i++) {
         DebugDie p = debug_die_new(DebugTagFormalParameter, false);
 
-        debug_die_type(w, &p, c->params[y->aux + i], 0);
+        debug_die_type(w, &p, c->types.params[y->aux + i], 0);
         debug_die_write(w, &p);
     }
     if (y->flags & cc::AstTypeFlagVariadic) {
@@ -920,7 +920,7 @@ static void debug_type_write(DebugWriter *w, cc::AstQualifiedType t,
     } else if (y->kind == cc::AstTypeFunction) {
         debug_function_type_write(w, t);
     } else if (y->kind == cc::AstTypeStruct &&
-               (c->tags[y->aux].flags & cc::AstRecordFlagComplex)) {
+               (c->types.tags[y->aux].flags & cc::AstRecordFlagComplex)) {
         debug_complex_write(w, t);
     } else if (y->kind == cc::AstTypeStruct || y->kind == cc::AstTypeUnion) {
         debug_record_write(w, t);
@@ -961,8 +961,9 @@ static void debug_global_write(DebugWriter *w, uint32_t s, bool coff)
     DebugDie d = debug_die_new(DebugTagVariable, false);
 
     const Attrs *a = codegen_symbol_attributes(c, s);
-    bool member = a->debug_class && (c->tags[T(c, a->debug_class)->aux].flags &
-                                     cc::AstRecordFlagComplete);
+    bool member =
+        a->debug_class && (c->types.tags[T(c, a->debug_class)->aux].flags &
+                           cc::AstRecordFlagComplete);
     uint32_t depth = 0;
 
     if (member) {
@@ -996,7 +997,7 @@ static void debug_types_write(DebugWriter *w)
             !(y->flags & cc::AstTypeFlagAtomic) &&
             (y->kind == cc::AstTypeStruct || y->kind == cc::AstTypeUnion ||
              y->kind == cc::AstTypeEnum))
-            depth = debug_scope_open(w, w->c->tags[y->aux].debug_scope);
+            depth = debug_scope_open(w, w->c->types.tags[y->aux].debug_scope);
         common::vtext_format_append(w->b, ".Ldbg_t%u:\n", i + 1);
         w->writing = i;
         debug_type_write(w, t.type, t.tdef);
@@ -1119,10 +1120,10 @@ static void debug_object_write(DebugWriter *w, int tag, uint32_t s,
 static bool debug_is_parameter(const cc::Context *c, uint32_t function,
                                uint32_t s)
 {
-    const cc::Node *body = N(SymbolInfo::of(c, function, false).body);
+    SymbolInfo y = SymbolInfo::of(c, function, false);
 
-    for (uint32_t i = 0; i < body->aux; i++)
-        if (c->lists[body->a + i] == s)
+    for (uint32_t i = 0; i < y.parameter_count(c); i++)
+        if (y.parameter(c, i) == s)
             return true;
     return false;
 }
@@ -1132,7 +1133,7 @@ static bool debug_is_parameter(const cc::Context *c, uint32_t function,
 static bool debug_is_structor(cc::Context *c, uint32_t s)
 {
     const Attrs *a = codegen_symbol_attributes(c, s);
-    const cc::Tag *r = &c->tags[T(c, a->debug_class)->aux];
+    const cc::Tag *r = &c->types.tags[T(c, a->debug_class)->aux];
     const char *name;
 
     if (!a->debug_name)
@@ -1578,7 +1579,7 @@ static void debug_function_append(DebugWriter *w, uint32_t function,
     bool other = c->describe_location != nullptr;
     uint32_t parameters = 0;
 
-    parameters = N(y.body)->aux;
+    parameters = y.parameter_count(c);
     const cc::Ctype *type = T(c, y.type);
     bool variadic = (type->flags & cc::AstTypeFlagVariadic);
     uint32_t first = debug_statics_first(w, function);
@@ -1591,7 +1592,7 @@ static void debug_function_append(DebugWriter *w, uint32_t function,
 
     /* (a class's member: declared in it, which this definition completes) */
     bool member = a->debug_class &&
-                  (c->tags[T(c, a->debug_class)->aux].flags &
+                  (c->types.tags[T(c, a->debug_class)->aux].flags &
                    cc::AstRecordFlagComplete) &&
                   !debug_is_structor(c, function);
 
@@ -1640,7 +1641,7 @@ static void debug_function_append(DebugWriter *w, uint32_t function,
 
     debug_die_write(w, &d);
     for (uint32_t i = 0; i < parameters; i++) {
-        uint32_t p = c->lists[N(y.body)->a + i];
+        uint32_t p = y.parameter(c, i);
         const CodegenDebugLocal *l = nullptr;
 
         /* (the parameters are the first the walker noted) */
@@ -1815,12 +1816,13 @@ VPRIV void codegen_debug_unit_append(cc::Context *c, common::Tbuf *tail,
     if (!writer.abstract_wanted)
         common::out_of_memory();
     writer.version = v;
-    writer.type_labels = static_cast<uint32_t *>(calloc(
-        static_cast<size_t>(AST_QUALIFIED_TYPE(c->nty, 0)), sizeof(uint32_t)));
+    writer.type_labels = static_cast<uint32_t *>(
+        calloc(static_cast<size_t>(AST_QUALIFIED_TYPE(c->types.nty, 0)),
+               sizeof(uint32_t)));
     writer.typedef_labels = static_cast<uint32_t *>(
         calloc(codegen_symbol_count(c), sizeof(uint32_t)));
     writer.reference_labels = static_cast<uint32_t *>(
-        calloc(2 * static_cast<size_t>(AST_QUALIFIED_TYPE(c->nty, 0)),
+        calloc(2 * static_cast<size_t>(AST_QUALIFIED_TYPE(c->types.nty, 0)),
                sizeof(uint32_t)));
     if (!writer.type_labels || !writer.typedef_labels ||
         !writer.reference_labels)

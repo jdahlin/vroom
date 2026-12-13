@@ -395,7 +395,8 @@ struct CodegenUnit {
     uint8_t *symbol_flags; /* SA_* per sym */
     uint8_t *float_facts; /* FF_* per floating local: what every write stores */
     uint8_t *node_flags;  /* NA_* per node */
-    uint8_t *label_flags; /* per label: LR_* */
+    uint8_t *function_flags; /* CodegenNode* of each function, by symbol */
+    uint8_t *label_flags;    /* per label: LR_* */
     uint16_t
         *label_cleanup_depth; /* per label: cleanup depth at its definition */
     /* work queue (syms) */
@@ -1114,43 +1115,64 @@ VPRIV bool codegen_symbol_is_root(cc::Context *c, uint32_t s);
 /* psabi-warnings.cpp: -Wpsabi; the number that -Werror made errors */
 VPRIV int codegen_psabi_warn(cc::Context *c);
 /* type.c */
+namespace codegen
+{
+/* what the type predicates read: the unit's type table, from a context (the C front end's) or
+   a table alone */
+struct TypeView {
+    const cc::AstTypeTable &types;
+    TypeView(const cc::Context *c) : types(c->types)
+    {
+    }
+    TypeView(const cc::AstTypeTable &table) : types(table)
+    {
+    }
+    const TypeView *operator->() const
+    {
+        return this;
+    }
+};
+} // namespace codegen
+
 static inline cc::AstQualifiedType codegen_type_primitive(int k);
 static inline bool codegen_kind_is_integer(int k);
-static inline bool codegen_type_is_integer(cc::Context *c,
+static inline bool codegen_type_is_integer(codegen::TypeView c,
                                            cc::AstQualifiedType t);
-static inline bool codegen_type_is_pointer(cc::Context *c,
+static inline bool codegen_type_is_pointer(codegen::TypeView c,
                                            cc::AstQualifiedType t);
-static inline bool codegen_type_is_float(cc::Context *c,
+static inline bool codegen_type_is_float(codegen::TypeView c,
                                          cc::AstQualifiedType t);
-static inline bool codegen_type_is_record(cc::Context *c,
+static inline bool codegen_type_is_record(codegen::TypeView c,
                                           cc::AstQualifiedType t);
 /* a C++ class returned and passed by address whatever its size */
-static inline bool codegen_type_is_in_memory(cc::Context *c,
+static inline bool codegen_type_is_in_memory(codegen::TypeView c,
                                              cc::AstQualifiedType t)
 {
     return codegen_type_is_record(c, t) &&
-           (c->tags[T(c, t)->aux].flags & cc::AstRecordFlagCallsInMemory);
+           (c->types.tags[T(c, t)->aux].flags & cc::AstRecordFlagCallsInMemory);
 }
-static inline bool codegen_type_is_array(cc::Context *c,
+static inline bool codegen_type_is_array(codegen::TypeView c,
                                          cc::AstQualifiedType t);
-static inline bool codegen_type_is_function(cc::Context *c,
+static inline bool codegen_type_is_function(codegen::TypeView c,
                                             cc::AstQualifiedType t);
-static inline bool codegen_type_is_void(cc::Context *c, cc::AstQualifiedType t);
-static inline bool codegen_type_is_vector(cc::Context *c,
+static inline bool codegen_type_is_void(codegen::TypeView c,
+                                        cc::AstQualifiedType t);
+static inline bool codegen_type_is_vector(codegen::TypeView c,
                                           cc::AstQualifiedType t);
-static inline bool codegen_type_is_record_like(cc::Context *c,
+static inline bool codegen_type_is_record_like(codegen::TypeView c,
                                                cc::AstQualifiedType t);
-static inline bool codegen_type_is_aggregate(cc::Context *c,
+static inline bool codegen_type_is_aggregate(codegen::TypeView c,
                                              cc::AstQualifiedType t);
-static inline uint64_t codegen_type_size(cc::Context *c,
+static inline uint64_t codegen_type_size(codegen::TypeView c,
                                          cc::AstQualifiedType t);
-static inline uint32_t codegen_type_alignment(cc::Context *c,
+static inline uint32_t codegen_type_alignment(codegen::TypeView c,
                                               cc::AstQualifiedType t);
 static inline bool codegen_type_is_signed(cc::Context *c,
                                           cc::AstQualifiedType t);
-static inline bool codegen_type_is_long_double(cc::Context *c,
+static inline bool codegen_type_is_long_double(codegen::TypeView c,
                                                cc::AstQualifiedType t);
-static inline bool codegen_type_is_wide(cc::Context *c, cc::AstQualifiedType t);
+static inline bool codegen_type_is_wide(codegen::TypeView c,
+                                        cc::AstQualifiedType t);
 namespace codegen
 {
 /* the width and signedness of an integer, pointer or _BitInt type (not
@@ -1356,6 +1378,7 @@ struct SymbolInfo {
     uint32_t flags;   /* cc::AstSymbolFlag* */
     bool has_body; /* a function with a body, a variable with an initializer */
     uint32_t body; /* its node (0: none) */
+    cc::FunctionDefinition definition; /* a function built apart from the AST */
     cc::AstQualifiedType type;
     const cc::RawData *raw;  /* a variable's bytes instead of a body */
     uint32_t location;       /* token of the declaration */
@@ -1368,6 +1391,31 @@ struct SymbolInfo {
        scope names it), else exactly s */
     static SymbolInfo of(const cc::Context *c, uint32_t s,
                          bool canonical = true);
+    /* a function's parameters (symbols) and the location its definition
+       starts at (its declaration's: none), whether its body is a node or the
+       front end built it apart from the AST */
+    uint32_t parameter_count(const cc::Context *c) const
+    {
+        if (definition.defined)
+            return definition.parameter_count;
+        if (body)
+            return c->nodes[body].aux;
+        return 0;
+    }
+    uint32_t parameter(const cc::Context *c, uint32_t i) const
+    {
+        if (definition.defined)
+            return c->lists[definition.parameters + i];
+        return c->lists[c->nodes[body].a + i];
+    }
+    uint32_t body_location(const cc::Context *c) const
+    {
+        if (definition.defined)
+            return definition.location;
+        if (body)
+            return c->nodes[body].loc;
+        return location;
+    }
 };
 /*
  * A C99 inline definition or GNU extern inline: not emitted (another TU
@@ -1376,7 +1424,7 @@ struct SymbolInfo {
 static inline bool codegen_symbol_is_inline_only(const SymbolInfo &y)
 {
     if (y.kind != cc::AstSymbolFunction ||
-        !(y.flags & cc::AstSymbolFlagDefined) || !y.body)
+        !(y.flags & cc::AstSymbolFlagDefined) || !y.has_body)
         return false;
     if ((y.flags & cc::AstSymbolFlagGnuInline) &&
         !(y.flags & cc::AstSymbolFlagInlineWithoutExtern))
@@ -1394,7 +1442,7 @@ inline bool symbol_defined_here(const SymbolInfo &y)
 {
     if (!(y.flags & (cc::AstSymbolFlagDefined | cc::AstSymbolFlagTentative)))
         return false;
-    if (y.kind == cc::AstSymbolFunction && !y.body)
+    if (y.kind == cc::AstSymbolFunction && !y.has_body)
         return false;
     return !codegen_symbol_is_inline_only(y);
 }
@@ -1911,18 +1959,18 @@ static inline bool codegen_kind_is_integer(int k)
            k == cc::AstTypeBitint || k == cc::AstTypeUnsignedBitint ||
            k == cc::AstTypeEnum;
 }
-static inline bool codegen_type_is_bitint_big(cc::Context *c,
+static inline bool codegen_type_is_bitint_big(codegen::TypeView c,
                                               cc::AstQualifiedType t)
 {
     int k = KIND(c, t);
     return k == cc::AstTypeBitint || k == cc::AstTypeUnsignedBitint;
 }
-static inline bool codegen_type_is_integer(cc::Context *c,
+static inline bool codegen_type_is_integer(codegen::TypeView c,
                                            cc::AstQualifiedType t)
 {
     return codegen_kind_is_integer(KIND(c, t));
 }
-static inline bool codegen_type_is_bitint(cc::Context *c,
+static inline bool codegen_type_is_bitint(codegen::TypeView c,
                                           cc::AstQualifiedType t)
 {
     return ((KIND(c, t) >= cc::AstTypeChar &&
@@ -1930,71 +1978,76 @@ static inline bool codegen_type_is_bitint(cc::Context *c,
             codegen_type_is_bitint_big(c, t)) &&
            !(T(c, t)->flags & cc::AstTypeFlagAtomic) && T(c, t)->n;
 }
-static inline bool codegen_type_is_pointer(cc::Context *c,
+static inline bool codegen_type_is_pointer(codegen::TypeView c,
                                            cc::AstQualifiedType t)
 {
     return KIND(c, t) == cc::AstTypePointer;
 }
-static inline bool codegen_type_is_float(cc::Context *c, cc::AstQualifiedType t)
+static inline bool codegen_type_is_float(codegen::TypeView c,
+                                         cc::AstQualifiedType t)
 {
     int k = KIND(c, t);
     return k >= cc::AstTypeBfloat16 && k <= cc::AstTypeFloat128;
 }
-static inline bool codegen_type_is_record(cc::Context *c,
+static inline bool codegen_type_is_record(codegen::TypeView c,
                                           cc::AstQualifiedType t)
 {
     int k = KIND(c, t);
     return k == cc::AstTypeStruct || k == cc::AstTypeUnion;
 }
-static inline bool codegen_type_is_array(cc::Context *c, cc::AstQualifiedType t)
+static inline bool codegen_type_is_array(codegen::TypeView c,
+                                         cc::AstQualifiedType t)
 {
     return KIND(c, t) == cc::AstTypeArray;
 }
-static inline bool codegen_type_is_function(cc::Context *c,
+static inline bool codegen_type_is_function(codegen::TypeView c,
                                             cc::AstQualifiedType t)
 {
     return KIND(c, t) == cc::AstTypeFunction;
 }
-static inline bool codegen_type_is_void(cc::Context *c, cc::AstQualifiedType t)
+static inline bool codegen_type_is_void(codegen::TypeView c,
+                                        cc::AstQualifiedType t)
 {
     return KIND(c, t) == cc::AstTypeVoid;
 }
-static inline bool codegen_type_is_vector(cc::Context *c,
+static inline bool codegen_type_is_vector(codegen::TypeView c,
                                           cc::AstQualifiedType t)
 {
     return KIND(c, t) == cc::AstTypeVector;
 }
-static inline bool codegen_type_is_bool_vector(cc::Context *c,
+static inline bool codegen_type_is_bool_vector(codegen::TypeView c,
                                                cc::AstQualifiedType t)
 {
     return codegen_type_is_vector(c, t) &&
            KIND(c, T(c, t)->base) == cc::AstTypeBool;
 }
 /* passed and returned like a record (vcc's own convention for vectors) */
-static inline bool codegen_type_is_record_like(cc::Context *c,
+static inline bool codegen_type_is_record_like(codegen::TypeView c,
                                                cc::AstQualifiedType t)
 {
     return codegen_type_is_record(c, t) || codegen_type_is_vector(c, t) ||
            codegen_type_is_bitint_big(c, t);
 }
 /* an SVE sizeless value: address-valued, in a frame slot of the largest vector length (a predicate's is 32 bytes) */
-static inline bool codegen_type_is_sve(cc::Context *c, cc::AstQualifiedType t)
+static inline bool codegen_type_is_sve(codegen::TypeView c,
+                                       cc::AstQualifiedType t)
 {
     return KIND(c, t) == cc::AstTypeSveBuiltin;
 }
-static inline bool codegen_type_is_sve_predicate(cc::Context *c,
+static inline bool codegen_type_is_sve_predicate(codegen::TypeView c,
                                                  cc::AstQualifiedType t)
 {
     return codegen_type_is_sve(c, t) && T(c, t)->size == 32;
 }
-static inline bool codegen_type_is_aggregate(cc::Context *c,
+static inline bool codegen_type_is_aggregate(codegen::TypeView c,
                                              cc::AstQualifiedType t)
 {
     return codegen_type_is_record(c, t) || codegen_type_is_array(c, t) ||
            codegen_type_is_vector(c, t) || codegen_type_is_sve(c, t) ||
            codegen_type_is_bitint_big(c, t);
 }
-static inline uint64_t codegen_type_size(cc::Context *c, cc::AstQualifiedType t)
+static inline uint64_t codegen_type_size(codegen::TypeView c,
+                                         cc::AstQualifiedType t)
 {
     return T(c, t)->size;
 }
@@ -2008,7 +2061,7 @@ static inline bool codegen_type_is_darwin_narrow(cc::Context *c,
 }
 
 /* a VLA somewhere in t's pointer/array chain (int a[n], int (*p)[n][4]) */
-static inline bool codegen_type_is_variably_modified(cc::Context *c,
+static inline bool codegen_type_is_variably_modified(codegen::TypeView c,
                                                      cc::AstQualifiedType t)
 {
     for (;;) {
@@ -2021,7 +2074,7 @@ static inline bool codegen_type_is_variably_modified(cc::Context *c,
         t = a->base;
     }
 }
-static inline uint32_t codegen_type_alignment(cc::Context *c,
+static inline uint32_t codegen_type_alignment(codegen::TypeView c,
                                               cc::AstQualifiedType t)
 {
     return T(c, t)->align;
@@ -2032,12 +2085,13 @@ static inline bool codegen_type_is_signed(cc::Context *c,
     return cc::cc_is_signed(c, t);
 }
 /* long double: binary128, kept as its bits in a register pair (arithmetic: the __*tf* helpers) */
-static inline bool codegen_type_is_long_double(cc::Context *c,
+static inline bool codegen_type_is_long_double(codegen::TypeView c,
                                                cc::AstQualifiedType t)
 {
     return codegen_type_is_float(c, t) && codegen_type_size(c, t) == 16;
 }
-static inline bool codegen_type_is_wide(cc::Context *c, cc::AstQualifiedType t)
+static inline bool codegen_type_is_wide(codegen::TypeView c,
+                                        cc::AstQualifiedType t)
 {
     return (codegen_type_is_integer(c, t) || codegen_type_is_float(c, t)) &&
            codegen_type_size(c, t) == 16;
@@ -2075,7 +2129,8 @@ static inline bool codegen_reference_is_weak(const cc::Context *c, uint32_t ref)
     return CODEGEN_REFERENCE_KIND(ref) == CodegenReferenceSymbol &&
            (y->flags & cc::AstSymbolFlagWeak) &&
            !(y->kind == cc::AstSymbolFunction
-                 ? (y->flags & cc::AstSymbolFlagDefined) && y->body
+                 ? (y->flags & cc::AstSymbolFlagDefined) &&
+                       (y->body || y->definition.defined)
                  : (y->flags &
                     (cc::AstSymbolFlagDefined | cc::AstSymbolFlagTentative)));
 }

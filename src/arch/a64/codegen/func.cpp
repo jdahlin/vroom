@@ -728,11 +728,7 @@ VPRIV void a64_function_finish(CodegenContext *e, uint32_t s)
 
         /* clang: the line of the body's '{', column 0 */
         uint32_t selected;
-        if (SymbolInfo::of(c, s, false).body) {
-            selected = N(SymbolInfo::of(c, s, false).body)->loc;
-        } else {
-            selected = SymbolInfo::of(c, s, false).location;
-        }
+        selected = SymbolInfo::of(c, s, false).body_location(c);
         if (codegen_debug_location_get(e, selected, &f, &l, &cl))
             common::vtext_format_append(b, "\t.loc\t%u %u 0\n", f, l);
     }

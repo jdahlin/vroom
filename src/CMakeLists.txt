@@ -296,7 +296,11 @@ foreach(g IN LISTS codegen_globs)
   list(APPEND codegen_SRC ${part})
 endforeach()
 vcc_glob(gen_SRC codegen/gen/*.cpp)
-vcc_glob(cxxlower_SRC frontend/cplusplus/lower/*.cpp)
+# the C emitter (CEmitter: symbols, definitions, vtables, static storage), built apart
+set(cxxlower_SRC "")
+foreach(f definitions.cpp exceptions.cpp initialization.cpp member-pointers.cpp operators-and-calls.cpp psabi.cpp scopes.cpp statements.cpp static-storage.cpp symbols.cpp typeinfo.cpp values.cpp virtual-bases.cpp vtables.cpp)
+  list(APPEND cxxlower_SRC frontend/cplusplus/emit/${f})
+endforeach()
 set(cplusplus_SRC "")
 foreach(g frontend/cplusplus/*/*.cpp frontend/cplusplus/parser/*/*.cpp
           frontend/cplusplus/sema/*/*.cpp

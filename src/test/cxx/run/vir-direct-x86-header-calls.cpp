@@ -1,4 +1,4 @@
-/* cxx-run-vflags: -fvir-cxx=on */
+/* cxx-run-vflags: -fvir-cxx=only */
 // the direct VIR builder: x86-64's header functions that are declared and
 // never defined (_mm_pause) are instructions, not calls
 #include <stdio.h>

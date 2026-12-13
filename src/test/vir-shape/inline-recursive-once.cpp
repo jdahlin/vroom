@@ -4,7 +4,7 @@
 // (data.cpp: 6.8 M instructions at -O1, 49 M at -O2).
 // ROW: none
 // TARGETS: x64 a64
-// FLAGS: -fvir-cxx=on
+// FLAGS: -fvir-cxx=only
 // COUNT: main: call.*: 2
 int fib(int n)
 {

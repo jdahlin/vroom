@@ -70,8 +70,8 @@ deprecated_use_report(cc::Context *c, uint32_t loc, uint32_t name,
 /* a deprecated tag: its record */
 CC_PRIVATE void tag_deprecate(cc::Context *c, uint32_t ti, const Attrs *a)
 {
-    if (a->depr && !c->tags[ti].depr)
-        c->tags[ti].depr = cc::attribute_new(c, a);
+    if (a->depr && !c->types.tags[ti].depr)
+        c->types.tags[ti].depr = cc::attribute_new(c, a);
 }
 
 CC_PRIVATE void attribute_apply_symbol(cc::Context *c, cc::Sym *s,
@@ -92,14 +92,14 @@ CC_PRIVATE void attribute_apply_symbol(cc::Context *c, cc::Sym *s,
         else if (AST_TYPE_KIND(c, ft->base) != cc::AstTypeVoid)
             cc::report_error(c, s->loc, "interrupt function must return void");
         else if ((ft->flags & cc::AstTypeFlagNoPrototype) || ft->n < 1 ||
-                 ft->n > 2 || !cc::type_is_pointer(c, c->params[ft->aux]))
+                 ft->n > 2 || !cc::type_is_pointer(c, c->types.params[ft->aux]))
             cc::report_error(c, s->loc,
                              "interrupt function requires a pointer parameter "
                              "optionally followed by an unsigned long");
         else if (ft->n == 2 &&
-                 AST_TYPE_KIND(c, c->params[ft->aux + 1]) !=
+                 AST_TYPE_KIND(c, c->types.params[ft->aux + 1]) !=
                      cc::AstTypeUnsignedLong &&
-                 AST_TYPE_KIND(c, c->params[ft->aux + 1]) !=
+                 AST_TYPE_KIND(c, c->types.params[ft->aux + 1]) !=
                      cc::AstTypeUnsignedLongLong)
             cc::report_error(c, s->loc,
                              "interrupt function second parameter must have "
@@ -259,7 +259,7 @@ CC_PRIVATE uint32_t declaration_bind(cc::Context *c,
             t = cc::type_aligned(c, t, at.aligned);
         if (at.transparent && AST_TYPE_KIND(c, t) == cc::AstTypeUnion) {
             CC_REPLAY_TAG_WRITE_LOG(c, AST_TYPE(c, t)->aux);
-            c->ty[AST_QUALIFIED_TYPE_INDEX(t)].flags |=
+            c->types.ty[AST_QUALIFIED_TYPE_INDEX(t)].flags |=
                 cc::AstTypeFlagTransparent;
         }
         prev = cc::symbol_lookup(c, d->name);
@@ -289,7 +289,7 @@ CC_PRIVATE uint32_t declaration_bind(cc::Context *c,
         cc::symbol_bind(c, s);
         if (cc::type_is_record(c, t) ||
             AST_TYPE_KIND(c, t) == cc::AstTypeEnum) {
-            cc::Tag *r = &c->tags[AST_TYPE(c, t)->aux];
+            cc::Tag *r = &c->types.tags[AST_TYPE(c, t)->aux];
 
             if (!r->name && !r->typedef_name && file) {
                 CC_REPLAY_TAG_WRITE_LOG(c, AST_TYPE(c, t)->aux);
@@ -596,6 +596,7 @@ CC_PRIVATE void psabi_site_note(cc::Context *c, int kind, uint32_t key,
         cc::heap_allocate(c, sizeof(cc::PsabiSite)));
 
     r->kind = static_cast<uint32_t>(kind), r->key = key, r->loc = loc;
+    r->callee = 0, r->type = 0, r->result = 0;
     r->next = c->psabi_sites;
     c->psabi_sites = r;
 }
@@ -942,7 +943,7 @@ CC_PRIVATE void declaration_parse(cc::Context *c, cc::IdList *out, bool file)
                 c->syms[s].flags |= cc::AstSymbolFlagInvalid;
                 if (cc::type_is_record(c, t) ||
                     AST_TYPE_KIND(c, t) == cc::AstTypeEnum)
-                    cc::report_note(c, c->tags[AST_TYPE(c, t)->aux].loc,
+                    cc::report_note(c, c->types.tags[AST_TYPE(c, t)->aux].loc,
                                     "forward declaration of '%s'",
                                     cc::tyname(c, t));
                 if (cc::token_is(c, lex::LexTokenLeftBrace))

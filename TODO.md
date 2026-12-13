@@ -1246,10 +1246,14 @@ listed operations "only", which 7.5.1c and the opcode table contradict.
 ## C++ direct builder: -Wpsabi on calls (2026-12-09)
 `-Wpsabi` for a call that passes or returns a vector over 16 bytes
 (x86-64) is found by `codegen_psabi_warn` walking the C bodies of the C
-lowering; the direct builder has none, so `src/test/diag/psabi_x86_vector_cxx.cpp`
-runs with `-fvir-cxx=off`.  Done when the direct path reports the same
-warnings (walk semantic trees, or report at the call in the Emitter) and the
-test drops the flag.
+lowering; the direct builder has none, and the C lowering is gone (2026-12-13), so
+the call sites, and the definitions of templates, inline functions and
+constructors, are no longer reported.  (2026-12-13: the calls of named and
+virtual functions are reported again, noted by the builder through
+`UnitServices::psabi_call`; a virtual call at the start of its object, not at
+the member name as clang.)  Left: the definitions of templates, inline functions
+and constructors, and the calls of constructors.  `src/test/diag/psabi_x86_vector_cxx.cpp`
+has the out-of-line definition and the calls (git history has the full test).
 
 ## C++ direct builder as the default: what it still refuses or changes (2026-12-09)
 Found by CodeRabbit and the CI of PR #1165; each was compiled by the C lowering before
@@ -1349,3 +1353,40 @@ resolves nowhere (`declared-templates.cpp`'s `template_type`,
   (lifetime of the copy); (4) a copy constructor with defaulted parameters (`B(const B&, int = 71)`)
   is registered directly: the callback needs a thunk taking (to, from).  Validate with
   `bench/msvc-run-tests.py --on-windows` over `except.*` and a test per item.
+
+## CodeRabbit follow-ups of PR #1327 (2026-12-13)
+- Windows x64 `wchar_t` (`emit/basic-type.cpp`): the backend type of a wide character is a four-byte `int` on every target; on Windows x64 (16-bit `wchar_t`) a `wchar_t w[2] = {L'A', L'B'}` raw initializer would be four bytes in an eight-byte object.  Windows x64 is paused; map it to a 16-bit unsigned type when it comes back.
+- `pointer_constant` (`sema/expression/constant-evaluation.cpp`, `sema.h`): `evaluate_value` downgrades pointer results, so its success path for pointers is not reached today; a literal-derived pointer must not be written as an absolute address (`ConstantValue::literal` is ignored) when that changes.
+
+## Windows x64 direct builder (2026-12-14)
+The C++ to C lowering is gone, so the direct builder must decline nothing of
+vcc's own sources on Windows x64: it now builds all 661 of
+`msvc-vpp-sources.txt` (`__int128` by the address of a copy, long double as
+double, variadic functions and `va_list` as a `char *`, pointers to data
+members as four bytes and to member functions of one word, vector arguments
+and results, setjmp with the frame).  Still refused there: a pointer to a
+virtual member function, a member function pointer of more than one word
+(multiple or virtual inheritance), a data member pointer of a class with
+virtual bases, `__float128`/Windows `long double` wider than a double.  The
+`msvc` job (link, unit tests, cxx/run) has not run on this yet.
+
+## Narrowing of a bit-field's arithmetic (2026-12-14)
+`signed char b{-s.x}; signed char c{~s.x};` with `int x : 8` is a narrowing
+error in clang ([dcl.init.list]/7.4: only the bit-field itself is as narrow as
+its width); since "a value analysis could not fold is taken not to narrow"
+vcc accepts both.  Test: src/test/diag/cxx_narrowing_unary_bit_field.cpp had
+them; put them back with the fix.
+
+## Microsoft C++ ABI behind `AbiNames` (2026-12-14)
+`AbiNames` (`abi/names/names.cpp`, `sema.h`) is the one place the emitter asks
+for a symbol's name; it picks Microsoft's mangler where it has the rule
+(functions and variables, `microsoft_symbol_name`) and Itanium's elsewhere.
+Each other method is marked "no Microsoft rule" and still returns Itanium's
+name on a Microsoft target.  Left: the Microsoft virtual table (`??_7`, with
+the complete object locator in slot -1), type descriptors and locators
+(`??_R0`..`??_R4`), vbtables (`??_8`; no VTT), thread-safe statics' guards
+(`?$TSS0@`, `_Init_thread_epoch`) and vtordisp/`W` thunks: they differ in
+structure, not only in name.  Then the Microsoft exception model
+(`__CxxFrameHandler4`, `.xdata` unwind and handler tables; `codegen/eh-table.cpp`
+is Itanium-only).  Each is its own PR, checked against clang's output for
+`x86_64-pc-windows-msvc`.

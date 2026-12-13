@@ -1,15 +1,15 @@
 /* psabi.cpp: where -Wpsabi's sites are written, for the code generator's
-   check (lower-internal.h; frontend/c/ast-builder.h) */
+   check (emit-internal.h; frontend/c/ast-builder.h) */
 #include <array>
-#include "lower-internal.h"
+#include "emit-internal.h"
 #include <ctype.h>
 
-namespace cplusplus::lowering
+namespace cplusplus::emission
 {
 
 /* the first token from at that is no function or storage specifier and no
    GNU attribute */
-TokenIndex CLowering::type_specifier_token(TokenIndex at) const
+TokenIndex CEmitter::type_specifier_token(TokenIndex at) const
 {
     static const auto specifiers = std::to_array<const char *const>(
         {"inline", "__inline", "__inline__", "static", "extern", "constexpr",
@@ -42,8 +42,8 @@ TokenIndex CLowering::type_specifier_token(TokenIndex at) const
 
 /* the first token in [first, end) that declares parameter e: its name with
    what may follow a parameter's name; first if none */
-TokenIndex CLowering::parameter_token(EntityIndex e, TokenIndex first,
-                                      TokenIndex end) const
+TokenIndex CEmitter::parameter_token(EntityIndex e, TokenIndex first,
+                                     TokenIndex end) const
 {
     for (TokenIndex t = first; e && t < end; t++) {
         if (tokens.identifier(t) != analysis.entity_table[e].name)
@@ -58,13 +58,13 @@ TokenIndex CLowering::parameter_token(EntityIndex e, TokenIndex first,
 
 /* [impl.clang] clang reports a result where the return type is written and
    a parameter at its name */
-void CLowering::psabi_definition(EntityIndex e, uint32_t s,
-                                 const SemanticNode &body,
-                                 const OwnedArray<uint32_t> &parameters)
+void CEmitter::psabi_definition(EntityIndex e, uint32_t s,
+                                const SemanticNode &body,
+                                const OwnedArray<uint32_t> &parameters)
 {
     const struct Ast *a = cc::ast_builder_ast(c);
     cc::AstQualifiedType result =
-        a->ty[AST_QUALIFIED_TYPE_INDEX(a->syms[s].ty)].base;
+        a->types.ty[AST_QUALIFIED_TYPE_INDEX(a->syms[s].ty)].base;
     bool wanted = cc::ast_builder_psabi_wanted(c, result);
     for (uint32_t p : parameters)
         wanted |= cc::ast_builder_psabi_wanted(c, a->syms[p].ty);
@@ -117,71 +117,26 @@ void CLowering::psabi_definition(EntityIndex e, uint32_t s,
     }
 }
 
-bool CLowering::psabi_call_wanted(uint32_t call) const
+/* [impl.clang] a call is reported where the callee is named: one note for
+   the type t of an argument or of the result that needs a feature */
+bool CEmitter::psabi_call(codegen::SymbolIndex caller,
+                          codegen::SymbolIndex callee, TokenIndex at,
+                          QualifiedType value_type, bool result)
 {
-    const struct Ast *a = cc::ast_builder_ast(c);
-    const struct cc::Node &made = a->nodes[call];
-    bool wanted = cc::ast_builder_psabi_wanted(c, made.ty);
-    for (uint32_t i = 0; i < made.c; i++)
-        wanted |=
-            cc::ast_builder_psabi_wanted(c, a->nodes[a->lists[made.b + i]].ty);
-    return wanted;
+    if (analysis.token_in_system_header(at))
+        return false;
+    cc::AstQualifiedType t = type(value_type, at);
+    if (!cc::ast_builder_psabi_wanted(c, t))
+        return false;
+    cc::ast_builder_psabi_call(c, caller.index, callee.index,
+                               tokens.location(at), t, result);
+    return true;
 }
 
-/* the declared name, where at is its initializer's '(' or '{' */
-TokenIndex CLowering::name_before(TokenIndex at) const
+void CEmitter::psabi_reference(codegen::SymbolIndex caller,
+                               codegen::SymbolIndex callee)
 {
-    OwnedBuffer word;
-    analysis.token_spelling(at, word.get());
-    if (at && word.size() == 1 && strchr("({", word.data()[0]))
-        return at - 1;
-    return at;
+    cc::ast_builder_psabi_call(c, caller.index, callee.index, 0, 0, false);
 }
 
-void CLowering::psabi_constructor_call(TokenIndex at, uint32_t call)
-{
-    if (psabi_call_wanted(call) && !analysis.token_in_system_header(at))
-        cc::ast_builder_psabi_site(c, cc::AstBuilderPsabiCall, call,
-                                   tokens.location(name_before(at)));
-}
-
-/* [impl.clang] at the member's name in a member access, else where the
-   (qualified) name starts (an overloaded operator: where vcc's node is).  A call through a pointer is not checked */
-void CLowering::psabi_call(const SemanticNode &n, uint32_t call)
-{
-    if (!psabi_call_wanted(call) ||
-        record(node(n.as<SemanticNode::Kind::Call>().callee()).type).kind ==
-            Type::Kind::Pointer ||
-        analysis.token_in_system_header(n.at))
-        return;
-    SemanticIndex named = n.as<SemanticNode::Kind::Call>().callee();
-    if (node(named).kind == SemanticNode::Kind::Conversion)
-        named = node(named).as<SemanticNode::Kind::Conversion>().operand();
-    TokenIndex at = n.at;
-    if (node(named).at)
-        at = node(named).at;
-    auto spelled = [&](TokenIndex t, const char *text) {
-        OwnedBuffer word;
-        analysis.token_spelling(t, word.get());
-        return word.size() == strlen(text) &&
-               !memcmp(word.data(), text, word.size());
-    };
-    /* an operator expression: the node is at the operator, which is no name
-       and no parenthesis */
-    OwnedBuffer word;
-    analysis.token_spelling(n.at, word.get());
-    if (word.size() && ispunct(static_cast<unsigned char>(word.data()[0])) &&
-        word.data()[0] != '_' && !spelled(n.at, "(") && !spelled(n.at, "{") &&
-        !spelled(n.at, "::")) {
-        at = n.at;
-    } else {
-        while (spelled(at + 1, ".") || spelled(at + 1, "->"))
-            at += 2;
-        while (at.index() > 2 && spelled(at - 1, "::"))
-            at -= 2;
-    }
-    cc::ast_builder_psabi_site(c, cc::AstBuilderPsabiCall, call,
-                               tokens.location(at));
-}
-
-} // namespace cplusplus::lowering
+} // namespace cplusplus::emission

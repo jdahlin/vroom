@@ -14,7 +14,7 @@ namespace cc
 static VCOLD void static_assert_layout_note(cc::Context *c,
                                             cc::AstQualifiedType t)
 {
-    const cc::Tag *g = &c->tags[AST_TYPE(c, t)->aux];
+    const cc::Tag *g = &c->types.tags[AST_TYPE(c, t)->aux];
     std::array<char, 96> b;
     int npad = 0;
     uint64_t end = 0, sorted = 0;
@@ -130,7 +130,7 @@ static VCOLD void static_assert_sizeof_layouts(cc::Context *c, pp::DiagSpan r)
                   common::intern_hash(n, static_cast<size_t>(q - n)))))
             continue;
         if (tagged && (s = cc::tag_lookup(c, id)))
-            ty = AST_QUALIFIED_TYPE(c->tags[c->syms[s].val].ty, 0);
+            ty = AST_QUALIFIED_TYPE(c->types.tags[c->syms[s].val].ty, 0);
         else if (!tagged && (s = cc::symbol_lookup(c, id)) &&
                  c->syms[s].kind == cc::AstSymbolTypedef)
             ty = c->syms[s].ty;

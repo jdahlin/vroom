@@ -52,7 +52,18 @@ void ast_builder_close(cc::Context *c);
    function, virtual ones included (the call node, location of the first
    such argument, else of the result).  The report is the other front end's:
    true if the warning is an error. */
-enum { AstBuilderPsabiResult, AstBuilderPsabiParameter, AstBuilderPsabiCall };
+enum {
+    AstBuilderPsabiResult,
+    AstBuilderPsabiParameter,
+    AstBuilderPsabiCall,
+    AstBuilderPsabiDirectCall
+};
+/* a call in function caller (a front end that builds its calls apart from
+   the AST) of callee (0: none named) whose argument, or result, has type t,
+   a vector ast_builder_psabi_wanted takes */
+void ast_builder_psabi_call(cc::Context *c, uint32_t caller, uint32_t callee,
+                            uint32_t location, cc::AstQualifiedType t,
+                            bool result);
 bool ast_builder_psabi_wanted(cc::Context *c, cc::AstQualifiedType t);
 void ast_builder_psabi_site(cc::Context *c, int kind, uint32_t key,
                             uint32_t location);
@@ -339,6 +350,20 @@ void ast_builder_symbol_visibility(cc::Context *c, uint32_t s, const char *name,
 void ast_builder_symbol_align(cc::Context *c, uint32_t s, uint32_t alignment);
 /* a function's body block, or a variable's initializer */
 void ast_builder_symbol_body(cc::Context *c, uint32_t s, uint32_t node);
+/* s is a function defined by a front end that builds its code apart (as
+   VIR): its parameter symbols and the location of its definition (0: none) */
+void ast_builder_symbol_define(cc::Context *c, uint32_t s,
+                               const uint32_t *parameters, uint32_t count,
+                               uint32_t location = 0);
+/* ... with no parameters */
+inline void ast_builder_symbol_define(cc::Context *c, uint32_t s)
+{
+    const uint32_t none = 0;
+    ast_builder_symbol_define(c, s, &none, 0);
+}
+/* s is defined as another symbol is, with the same parameters and place (a
+   constructor's complete object variant built from the base one's body) */
+void ast_builder_symbol_define_as(cc::Context *c, uint32_t s, uint32_t like);
 /* the next definition or declaration of file scope, in order */
 void ast_builder_toplevel(cc::Context *c, uint32_t s);
 
@@ -419,6 +444,22 @@ uint32_t ast_builder_vector_abs(cc::Context *c, uint32_t a);
 uint32_t ast_builder_vector_reduce(cc::Context *c, int op, uint32_t a);
 uint32_t ast_builder_x86_generic(cc::Context *c, const char *name,
                                  const uint32_t *values, uint32_t n);
+/* an operand of an x86 builtin whose code is a stencil: a constant (its
+   value) or a value, which stands for itself by its type */
+struct AstBuilderOperand {
+    cc::AstQualifiedType type = 0;
+    bool constant = false;
+    int64_t value = 0;
+};
+/* the builtin name[0..length) of result type t over such operands, or the
+   type-generic builtin name over them; 0 if it is not one a stencil does */
+uint32_t ast_builder_x86_operands_call(cc::Context *c, const char *name,
+                                       size_t length, cc::AstQualifiedType t,
+                                       const AstBuilderOperand *operands,
+                                       uint32_t count);
+uint32_t ast_builder_x86_generic_operands(cc::Context *c, const char *name,
+                                          const AstBuilderOperand *operands,
+                                          uint32_t count);
 uint32_t ast_builder_complex(cc::Context *c, cc::AstQualifiedType t,
                              uint32_t re, uint32_t im);
 uint32_t ast_builder_complex_part(cc::Context *c, uint32_t v, int op);
@@ -490,6 +531,8 @@ struct AstBuilderAsmText {
 struct AstBuilderAsmOperand {
     cc::AstBuilderAsmText name, constraint;
     uint32_t expr = 0;
+    /* the operand's type, when no node stands for it (expr 0) */
+    uint32_t type = 0;
 };
 /* a file-scope asm("...") of the translation unit */
 void ast_builder_file_asm(cc::Context *c, cc::AstBuilderAsmText tmpl);

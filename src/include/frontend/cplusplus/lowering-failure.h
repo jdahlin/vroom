@@ -1,9 +1,11 @@
-#ifndef VCC_FRONTEND_CPLUSPLUS_LOWER_H
-#define VCC_FRONTEND_CPLUSPLUS_LOWER_H
+#ifndef VCC_FRONTEND_CPLUSPLUS_LOWERING_FAILURE_H
+#define VCC_FRONTEND_CPLUSPLUS_LOWERING_FAILURE_H
 /*
- * lower.h: the semantic tree of a translation unit as the AST C's code
- * generator reads (frontend/c/ast-builder.h; doc/PLAN-cxx-sema.md S1d).
+ * lowering-failure.h: why a translation unit was not emitted (shared by the
+ * C type table in emit/ and the lowering).
  */
+#include <array>
+
 #include "frontend/cplusplus/c-front-end.h"
 #include "frontend/cplusplus/sema.h"
 
@@ -14,7 +16,7 @@ namespace cplusplus
    no rule for, at a token ("" if none: the unit was lowered) */
 struct LoweringFailure {
     const char *what = "";
-    TokenIndex at = 0;
+    TokenIndex at;
     /* a declaration the analysis does not support: the subclause whose
        rules are missing (unsupported_construct), at its first token, ""
        if none */
@@ -29,14 +31,14 @@ struct LoweringFailure {
     /* a refusal because a declaration not analysed holds a name
        (unsupported_construct::holder): what that declaration was refused
        for, the root cause; cause_subclause "" if none */
-    TokenIndex cause_at = 0;
+    TokenIndex cause_at;
     const char *cause_subclause = "", *cause_detail = "";
     const char *cause_file = "";
     uint32_t cause_line = 0;
     /* a declaration kept as tokens: where the parse stopped and what it
        expected there (parser::unparsed_reason), at 0 if not known; ""
        if none */
-    TokenIndex parse_at = 0;
+    TokenIndex parse_at;
     const char *expected = "", *parse_subclause = "";
     bool later_step = false;
     /* the analysis's (analysis_complete), not code generation's */
@@ -44,28 +46,9 @@ struct LoweringFailure {
     /* an entity lowering needs but cannot name: what it is and why
        (symbol_refusal), "" if none; and where it is declared, 0 if not
        known */
-    char entity_text[512] = {};
-    TokenIndex entity_at = 0;
+    std::array<char, 512> entity_text = {};
+    TokenIndex entity_at;
 };
-
-/* whether every declaration of the translation unit is well-formed; false,
-   and why (as lower_translation_unit gives it), at the first that is not */
-bool analysis_complete(const SemanticAnalysis &analysis, LoweringFailure &why);
-
-/* every function and variable of a translation unit whose declarations are
-   all well-formed, added to c (ast_builder_open) with its definition;
-   false, and why, at the first construct not lowered.  main_path is the
-   main source file's path, which names the function that runs the
-   dynamic initializations.  With rtti ([abi:rtti], -frtti) the type_info
-   objects of classes and the virtual tables' pointers to them are made.
-   With inlines_hidden (-fvisibility-inlines-hidden) inline functions are
-   hidden; default_visibility (-fvisibility=, STV_*) is what no visibility
-   attribute decides */
-bool lower_translation_unit(SemanticAnalysis &analysis, TokenStream &tokens,
-                            cc::Context *c, int target, LoweringFailure &why,
-                            const char *main_path = "", bool rtti = false,
-                            bool inlines_hidden = false,
-                            int default_visibility = 0);
 
 } // namespace cplusplus
 

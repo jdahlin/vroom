@@ -258,8 +258,8 @@ CC_PRIVATE void layout_record(cc::Context *c, cc::Tag *r, const uint32_t *fa,
     l.size = cc::layout_align_to(l.size, l.align);
     r->size = l.size / 8;
     r->align = static_cast<uint32_t>(l.align / 8);
-    c->ty[r->ty].size = r->size;
-    c->ty[r->ty].align = r->align;
+    c->types.ty[r->ty].size = r->size;
+    c->types.ty[r->ty].align = r->align;
 }
 
 } // namespace cc

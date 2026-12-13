@@ -1,27 +1,28 @@
-/* symbols.cpp: symbols: functions and variables, constructors and destructors called (lower-internal.h) */
-#include "lower-internal.h"
+/* c-symbol-table.cpp: the C symbol of a function or variable, made at its first use (c-symbol-table.h) */
+#include "frontend/cplusplus/c-symbol-table.h"
 #include "common/span.h"
+#include "frontend/cplusplus/symbol-attributes.h"
+#include "frontend/cplusplus/symbol-linkage.h"
+#include "frontend/cplusplus/symbol-rules.h"
 
-namespace cplusplus::lowering
+namespace cplusplus
 {
 
-/* ---- symbols -------------------------------------------------------- */
-
-void CLowering::spelling(EntityIndex e, OwnedBuffer &out)
+void CSymbolTable::cover_tables()
 {
-    uint32_t id = analysis.entity_table[e].name;
-    if (!id)
-        return;
-    size_t length = 0;
-    /* the identifier's number is the preprocessor's plus one */
-    const char *s = tokens.pp.identifier_spelling(id - 1, &length);
-    common::buffer_append(out.get(), s, length);
+    CTypeTable::cover_tables();
+    size_t n = analysis.entity_table.size();
+    cover(symbols, n);
+    cover(complete_symbols, n);
+    cover(deleting_symbols, n);
+    cover(vtables, n);
+    cover(vtts, n);
 }
 
 /* the storage and flags of the symbol of e, a function or a variable not
    local to a function */
-void CLowering::symbol_linkage(EntityIndex e, int &storage,
-                               uint32_t &flags) const
+void CSymbolTable::symbol_linkage(EntityIndex e, int &storage,
+                                  uint32_t &flags) const
 {
     SymbolLinkage l = symbol_linkage_of(analysis, e);
     storage = cc::AstStorageNone;
@@ -41,7 +42,7 @@ void CLowering::symbol_linkage(EntityIndex e, int &storage,
 /* [abi:rtti]: the std::type_info objects of the fundamental types and of
    pointers to them are in the C++ run-time library (libc++abi, libsupc++);
    a class's, an enumeration's or a function's is the compiler's to emit */
-bool CLowering::typeinfo_in_runtime(TypeIndex t) const
+bool CSymbolTable::typeinfo_in_runtime(TypeIndex t) const
 {
     const struct Type &r = analysis.type_table[t];
     if (r.kind == Type::Kind::Fundamental)
@@ -55,7 +56,8 @@ bool CLowering::typeinfo_in_runtime(TypeIndex t) const
 
 /* the scopes of entity e, outermost first, and its name, as a reader writes
    them ("ns::C<...>::f"; an unnamed namespace "(anonymous namespace)") */
-void CLowering::qualified_entity_name(EntityIndex e, common::Buffer *out) const
+void CSymbolTable::qualified_entity_name(EntityIndex e,
+                                         common::Buffer *out) const
 {
     const Entity &x = analysis.entity_table[e];
     if (x.enclosing &&
@@ -81,8 +83,8 @@ void CLowering::qualified_entity_name(EntityIndex e, common::Buffer *out) const
 
 /* the failure's description of entity e: its kind and name, then the
    reason (lead and why), and where e is declared */
-void CLowering::describe_entity(EntityIndex e, const char *lead,
-                                const OwnedBuffer &why)
+void CSymbolTable::describe_entity(EntityIndex e, const char *lead,
+                                   const OwnedBuffer &why)
 {
     if (failure.entity_text[0])
         return;
@@ -109,9 +111,9 @@ void CLowering::describe_entity(EntityIndex e, const char *lead,
     common::buffer_string_append(text.get(), lead);
     common::buffer_append(text.get(), why.data(), why.size());
     size_t n = text.size();
-    if (n >= sizeof(failure.entity_text))
-        n = sizeof(failure.entity_text) - 1;
-    memcpy(failure.entity_text, text.data(), n);
+    if (n >= failure.entity_text.size())
+        n = failure.entity_text.size() - 1;
+    memcpy(failure.entity_text.data(), text.data(), n);
     failure.entity_text[n] = 0;
     EntityIndex declared = e;
     if (x.instantiation && x.kind == Entity::Kind::Function &&
@@ -125,7 +127,7 @@ void CLowering::describe_entity(EntityIndex e, const char *lead,
 }
 
 /* the C type of t without its cv-qualifiers, an array's elements' too */
-cc::AstQualifiedType CLowering::writable_type(QualifiedType t, TokenIndex at)
+cc::AstQualifiedType CSymbolTable::writable_type(QualifiedType t, TokenIndex at)
 {
     const struct Type &r = record(t);
     if (r.kind != Type::Kind::Array)
@@ -137,7 +139,7 @@ cc::AstQualifiedType CLowering::writable_type(QualifiedType t, TokenIndex at)
 /* the C symbol of a function or variable, made at its first use: named by
    its symbol (itanium_symbol_name) if it has one, by its identifier if it
    is automatic */
-uint32_t CLowering::symbol(EntityIndex e, TokenIndex at, int variant)
+uint32_t CSymbolTable::symbol(EntityIndex e, TokenIndex at, int variant)
 {
     cover_tables();
     /* (a copy: mangling the symbol makes entities, which moves the table) */
@@ -238,18 +240,8 @@ uint32_t CLowering::symbol(EntityIndex e, TokenIndex at, int variant)
         return (*table)[e];
     }
     OwnedBuffer why;
-    /* the Microsoft target names what its mangler covers ([msvc.function]);
-       the rest still gets Itanium's names until it does (doc/PLAN-msvc.md) */
-    size_t name_start = name.get()->n;
-    bool microsoft_named =
-        tokens.files.behavior.microsoft_abi &&
-        x.special == Entity::SpecialMember::None &&
-        microsoft_symbol_name(analysis, tokens, e, name.get());
-    if (!microsoft_named)
-        name.get()->n = name_start; /* (what the refusal wrote is not kept) */
-    if (!microsoft_named &&
-        !itanium_symbol_name(analysis, tokens.pp, e, name.get(), variant,
-                             why.get())) {
+    if (!AbiNames{.analysis = analysis, .tokens = tokens}.symbol(
+            e, name.get(), variant, why.get())) {
         fail("an entity whose symbol is not mangled", at);
         describe_entity(e, "the mangler does not handle ", why);
         return 0;
@@ -263,7 +255,8 @@ uint32_t CLowering::symbol(EntityIndex e, TokenIndex at, int variant)
         kind = cc::AstSymbolFunction;
     int storage = cc::AstStorageNone;
     uint32_t flags = cc::AstSymbolFlagGlobal;
-    EntityIndex function = enclosing_function(e);
+    EntityIndex function =
+        cplusplus::enclosing_function(analysis.entity_table, e);
     if (function)
         symbol_linkage(function, storage, flags);
     /* [dcl.inline]/6: "A static local variable in an inline function with
@@ -377,10 +370,10 @@ uint32_t CLowering::symbol(EntityIndex e, TokenIndex at, int variant)
 /* [temp.param]/8: a template parameter object, defined in every
    translation unit that uses it, weak ([impl.clang] linkonce_odr), with its
    constant value */
-uint32_t CLowering::parameter_object_symbol(EntityIndex e,
-                                            const OwnedBuffer &name,
-                                            cc::AstQualifiedType t,
-                                            TokenIndex at)
+uint32_t CSymbolTable::parameter_object_symbol(EntityIndex e,
+                                               const OwnedBuffer &name,
+                                               cc::AstQualifiedType t,
+                                               TokenIndex at)
 {
     const Entity x = analysis.entity_table[e];
     int storage = cc::AstStorageNone;
@@ -395,30 +388,26 @@ uint32_t CLowering::parameter_object_symbol(EntityIndex e,
     /* (before its value, which may name the object itself) */
     symbols[e] = s;
     cc::ast_builder_toplevel(c, s);
-    ScopedValue<EntityIndex> data(data_initialized, 0);
-    ScopedValue<EntityIndex> complete(vptr_class, 0);
-    uint32_t value = expression(x.definition);
-    if (!value)
+    if (!parameter_object_data(s, e))
         return fail("a template parameter object whose value is not lowered",
                     at);
-    cc::ast_builder_symbol_body(c, s, value);
     cc::ast_builder_symbol_flags_add(c, s, cc::AstSymbolFlagDefined);
     return s;
 }
 
 /* [ext:gnu_attributes] what the entity's GNU attributes ask of its
    symbol, as C's front end gives them */
-void CLowering::symbol_visibility(EntityIndex e, uint32_t s)
+void CSymbolTable::symbol_visibility(EntityIndex e, uint32_t s)
 {
     apply_visibility(visibility.of_entity(e), s);
 }
 
-void CLowering::class_symbol_visibility(TypeIndex t, uint32_t s)
+void CSymbolTable::class_symbol_visibility(TypeIndex t, uint32_t s)
 {
     apply_visibility(visibility.of_class(t), s);
 }
 
-void CLowering::apply_visibility(Optional<SymbolVisibility> v, uint32_t s)
+void CSymbolTable::apply_visibility(Optional<SymbolVisibility> v, uint32_t s)
 {
     if (!v)
         return;
@@ -435,7 +424,7 @@ void CLowering::apply_visibility(Optional<SymbolVisibility> v, uint32_t s)
     }
 }
 
-void CLowering::gnu_attributes(EntityIndex e, uint32_t s)
+void CSymbolTable::gnu_attributes(EntityIndex e, uint32_t s)
 {
     SymbolAttributes a = symbol_attributes_of(analysis, e);
     uint32_t flags = 0;
@@ -490,69 +479,4 @@ void CLowering::gnu_attributes(EntityIndex e, uint32_t s)
         cc::ast_builder_symbol_align(c, s, a.alignment);
 }
 
-/* [abi:mangling-special-ctor-dtor]: an inline constructor or destructor
-   is emitted as its base object variant alone, which its calls use (clang
-   makes the complete object one an alias of it); another's calls use the
-   complete object variant */
-uint32_t CLowering::special_callee(EntityIndex e, TokenIndex at)
-{
-    int variant = 1;
-    const Entity &x = analysis.entity_table[e];
-    /* (an abstract class is constructed and destroyed as a base subobject
-       alone, and clang makes no complete object variant of it) */
-    bool abstract =
-        x.special != Entity::SpecialMember::None &&
-        analysis.abstract_class(analysis.entity_table[x.enclosing].type);
-    if ((x.inline_ || abstract) && !with_virtual_bases(e))
-        variant = 2;
-    uint32_t s = symbol(e, at, variant);
-    if (s)
-        cc::ast_builder_symbol_flags_add(c, s, cc::AstSymbolFlagUsed);
-    return s;
-}
-
-/* whether e is a trivial default constructor, an entity only for its access
-   (X() = default that is not public): [class.default.ctor]/3, it performs
-   nothing, so nothing calls it and, as clang, no code is made for it */
-bool CLowering::trivial_default_constructor_entity(EntityIndex e) const
-{
-    return implicit_trivial_default_constructor(analysis, e);
-}
-
-uint32_t CLowering::special_call(EntityIndex e, uint32_t object,
-                                 CheckedSpan<const uint32_t> arguments,
-                                 TokenIndex at, uint32_t vtt_argument)
-{
-    if (object && !vtt_argument && trivial_default_constructor_entity(e))
-        return cast(object, void_type, cc::AstCastVoid);
-    uint32_t s = 0;
-    cc::AstQualifiedType f = 0;
-    if (vtt_argument) {
-        /* the base object variant, given its sub-VTT */
-        s = symbol(e, at, 2);
-        if (s)
-            cc::ast_builder_symbol_flags_add(c, s, cc::AstSymbolFlagUsed);
-        f = structor_type(e, at);
-    } else {
-        s = special_callee(e, at);
-        f = entity_type(e, at);
-    }
-    if (!s || !object)
-        return 0;
-    note_call_may_throw(e, analysis.entity_table[e].type);
-    uint32_t callee = cast(make(cc::AstNodeVariable, f, s, 0, 0, 0, 0),
-                           pointer_to(f), cc::AstCastFunctionDecay);
-    OwnedArray<uint32_t> all;
-    all.append(object);
-    if (vtt_argument)
-        all.append(vtt_argument);
-    for (uint32_t argument : arguments)
-        all.append(argument);
-    auto n = all.size();
-    uint32_t made = make(cc::AstNodeCall, void_type, callee,
-                         cc::ast_builder_list(c, all.data(), n), n, 0, 0);
-    psabi_constructor_call(at, made);
-    return made;
-}
-
-} // namespace cplusplus::lowering
+} // namespace cplusplus

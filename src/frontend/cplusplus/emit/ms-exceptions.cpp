@@ -1,8 +1,8 @@
-/* ms-exceptions.cpp: throw-expressions on the Microsoft ABI (lower-internal.h; doc/PLAN-msvc.md EW1) */
+/* ms-exceptions.cpp: throw-expressions on the Microsoft ABI (emit-internal.h; doc/PLAN-msvc.md EW1) */
 #include <array>
-#include "lower-internal.h"
+#include "emit-internal.h"
 
-namespace cplusplus::lowering
+namespace cplusplus::emission
 {
 
 /*
@@ -36,9 +36,9 @@ static void ms_decimal(common::Buffer *out, uint64_t value)
 }
 
 /* a defined COMDAT object of the bytes (padded to 8-byte units) and relocations */
-uint32_t CLowering::ms_data_object(const OwnedBuffer &name,
-                                   OwnedArray<uint8_t> &bytes,
-                                   const OwnedArray<cc::RawRelocation> &rel)
+uint32_t CEmitter::ms_data_object(const OwnedBuffer &name,
+                                  OwnedArray<uint8_t> &bytes,
+                                  const OwnedArray<cc::RawRelocation> &rel)
 {
     /* one object per name in a TU (a COMDAT: the descriptor of void * is also each pointer throw's) */
     uint64_t hash = 1469598103934665603ull;
@@ -67,8 +67,8 @@ uint32_t CLowering::ms_data_object(const OwnedBuffer &name,
     return s;
 }
 
-uint32_t CLowering::ms_descriptor_of(const OwnedBuffer &encoding,
-                                     const OwnedBuffer &descriptor_name)
+uint32_t CEmitter::ms_descriptor_of(const OwnedBuffer &encoding,
+                                    const OwnedBuffer &descriptor_name)
 {
     cc::AstQualifiedType vp = pointer_to(void_type);
     if (!ms_type_info_vftable) {
@@ -98,8 +98,8 @@ uint32_t CLowering::ms_descriptor_of(const OwnedBuffer &encoding,
 
 /* the type descriptor of a type thrown or caught: ??_R0 <name> @8 = { &type_info::`vftable', 0,
    ".<name>\0" }, a COMDAT object (cl.exe's handlers compare the name, so each TU has its own) */
-uint32_t CLowering::ms_type_descriptor(QualifiedType object, TokenIndex at,
-                                       OwnedBuffer *name_out)
+uint32_t CEmitter::ms_type_descriptor(QualifiedType object, TokenIndex at,
+                                      OwnedBuffer *name_out)
 {
     OwnedBuffer encoding;
     if (!microsoft_type_encoding(analysis, tokens, object, encoding.get()))
@@ -124,7 +124,7 @@ uint32_t CLowering::ms_type_descriptor(QualifiedType object, TokenIndex at,
     return descriptor;
 }
 
-uint32_t CLowering::exception_type_object(TypeIndex t, TokenIndex at)
+uint32_t CEmitter::exception_type_object(TypeIndex t, TokenIndex at)
 {
     if (cc::ast_builder_exceptions_ms(c)) {
         OwnedBuffer unused_name;
@@ -172,10 +172,10 @@ static void ms_all_bases(const SemanticAnalysis &analysis, EntityIndex k,
 }
 
 /* one CatchableType: { properties, &descriptor, {offset, -1, 0}, size, copy constructor } */
-uint32_t CLowering::ms_catchable_of(uint32_t descriptor,
-                                    const OwnedBuffer &descriptor_name,
-                                    uint64_t offset, uint64_t size, bool simple,
-                                    uint32_t copy)
+uint32_t CEmitter::ms_catchable_of(uint32_t descriptor,
+                                   const OwnedBuffer &descriptor_name,
+                                   uint64_t offset, uint64_t size, bool simple,
+                                   uint32_t copy)
 {
     OwnedBuffer name;
     ms_text(name.get(), "_CT");
@@ -214,9 +214,9 @@ uint32_t CLowering::ms_catchable_of(uint32_t descriptor,
     return ms_data_object(name, bytes, relocations);
 }
 
-uint32_t CLowering::ms_catchable_type(QualifiedType type, TokenIndex at,
-                                      uint64_t offset, uint64_t size,
-                                      bool simple, uint32_t copy)
+uint32_t CEmitter::ms_catchable_type(QualifiedType type, TokenIndex at,
+                                     uint64_t offset, uint64_t size,
+                                     bool simple, uint32_t copy)
 {
     OwnedBuffer descriptor_name;
     uint32_t descriptor = ms_type_descriptor(type, at, &descriptor_name);
@@ -229,8 +229,8 @@ uint32_t CLowering::ms_catchable_type(QualifiedType type, TokenIndex at,
 /* the ThrowInfo of a type thrown by value that is a scalar, an enumeration, an object pointer or a
    class without virtual bases (its destructor, copy constructor and non-virtual bases go in): its
    symbol, 0 (a refusal made) for anything else */
-uint32_t CLowering::ms_throw_info(QualifiedType object, TokenIndex at,
-                                  uint64_t size)
+uint32_t CEmitter::ms_throw_info(QualifiedType object, TokenIndex at,
+                                 uint64_t size)
 {
     const Type &r = analysis.type_table[object.unqualified()];
     bool simple = true;
@@ -365,4 +365,4 @@ uint32_t CLowering::ms_throw_info(QualifiedType object, TokenIndex at,
     return info;
 }
 
-} // namespace cplusplus::lowering
+} // namespace cplusplus::emission

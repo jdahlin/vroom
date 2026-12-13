@@ -3,7 +3,7 @@
 
 Nothing here runs the code: each src/test/cxx/apple/*.cpp is compiled to
 assembly at -O0 and -O2 with VIR's verifier and allocation check, and its
-`// CHECK: SYMBOL: RE` lines must match the text of that function (RE a
+`// CHECK: SYMBOL: RE` (`CHECK-O2:` at -O2 only) lines must match the text of that function (RE a
 Python regular expression, \\n between instructions).
 
     bench/cxx-apple.py [--bin-dir DIR]
@@ -24,7 +24,7 @@ def main():
         sys.exit('cxx-apple: no tests found')
     bad = 0
     for t in tests:
-        checks = re.findall(r'^// CHECK: (\S+): (.*?)\s*$', open(t).read(), re.M)
+        checks = re.findall(r'^// CHECK(-O2)?: (\S+): (.*?)\s*$', open(t).read(), re.M)
         prebuilt = re.findall(r'^// PREBUILT: (\S+)', open(t).read(), re.M)
         for level in ('-O0', '-O2'):
             c = subprocess.run(
@@ -43,7 +43,9 @@ def main():
                 print(f'FAIL {where}: {chr(10).join(other)[:500]}')
                 bad += 1
                 continue
-            for symbol, rx in checks:
+            for only, symbol, rx in checks:
+                if only and level != '-O2':
+                    continue
                 m = re.search(rf'^{symbol}:\n(.*?)^Lfe\d+:', c.stdout, re.M | re.S)
                 if not m or not re.search(rx, m[1]):
                     print(f'FAIL {where}: {symbol}: {rx}')

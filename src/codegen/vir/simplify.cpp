@@ -67,7 +67,7 @@ static bool virbuild_memcmp_callee(CodegenContext *e, const vir::Insn *fn)
     uint32_t symid = CODEGEN_REFERENCE_INDEX(fn->a);
     SymbolInfo y = SymbolInfo::of(c, symid, false);
     if (!CODEGEN_IDENTIFIER_IS(y.name_id, "memcmp") ||
-        y.kind != cc::AstSymbolFunction || y.body ||
+        y.kind != cc::AstSymbolFunction || y.has_body ||
         y.storage == cc::AstStorageStatic ||
         !(y.flags & cc::AstSymbolFlagGlobal) ||
         codegen_symbol_attributes(c, symid)->asmname ||
@@ -85,11 +85,12 @@ static bool virbuild_memcmp_callee(CodegenContext *e, const vir::Insn *fn)
            !(ft->flags &
              (cc::AstTypeFlagNoPrototype | cc::AstTypeFlagVariadic)) &&
            KIND(c, ft->base) == cc::AstTypeInt &&
-           codegen_type_is_pointer(c, c->params[ft->aux]) &&
-           codegen_type_is_pointer(c, c->params[ft->aux + 1]) &&
-           KIND(c, T(c, c->params[ft->aux])->base) == cc::AstTypeVoid &&
-           KIND(c, T(c, c->params[ft->aux + 1])->base) == cc::AstTypeVoid &&
-           KIND(c, c->params[ft->aux + 2]) == size_kind;
+           codegen_type_is_pointer(c, c->types.params[ft->aux]) &&
+           codegen_type_is_pointer(c, c->types.params[ft->aux + 1]) &&
+           KIND(c, T(c, c->types.params[ft->aux])->base) == cc::AstTypeVoid &&
+           KIND(c, T(c, c->types.params[ft->aux + 1])->base) ==
+               cc::AstTypeVoid &&
+           KIND(c, c->types.params[ft->aux + 2]) == size_kind;
 }
 
 static vir::LibraryFunction virbuild_host_library_function(const void *host,

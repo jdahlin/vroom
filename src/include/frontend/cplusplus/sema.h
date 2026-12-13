@@ -3353,6 +3353,22 @@ class SemanticAnalysis
        thread may use the analysis meanwhile (lowering to VIR asks one at a
        time) */
     bool integer_constant(SemanticIndex n, uint64_t &value);
+    /* the value of a variable of type t that `init` initializes, as the tree
+       of constants, address trees (an object's address, a reference's
+       binding) and lists that lowering emits as data; false when the
+       evaluation is not constant or has no such tree */
+    bool constant_tree(QualifiedType t, SemanticIndex init,
+                       EntityIndex variable, SemanticIndex &result);
+    /* ... likewise a 128-bit integer expression: its 16 bytes, little-endian,
+       written at `bytes` */
+    bool wide_integer_constant(SemanticIndex n, uint8_t *bytes);
+    /* ... likewise a float or double expression: the value as a double's
+       bits, as a Constant node holds it */
+    bool floating_constant(SemanticIndex n, uint64_t &bits);
+    /* ... and a pointer: the entity it points into (0: none, the value is
+       `offset`) and the byte offset in it */
+    bool pointer_constant(SemanticIndex n, EntityIndex &entity,
+                          int64_t &offset);
     /* [dcl.fct.def.delete]: which defaulted special member functions are
        defined as deleted (class/deleted-special-members.cpp) */
     bool default_constructed(EntityIndex c, EntityIndex k) const;
@@ -12157,6 +12173,41 @@ bool itanium_thunk_name(const SemanticAnalysis &analysis,
 void itanium_runtime_vtable_name(const SemanticAnalysis &analysis,
                                  const Preprocessor &pp, const char *name,
                                  common::Buffer *out);
+
+/* The C++ ABI of the target ([abi:mangling], [msvc.function]): the names of
+   the symbols a translation unit defines or refers to, Itanium's or, for a
+   Microsoft target, Microsoft's.  The emitter asks this and never an ABI's
+   mangler.  A name the Microsoft ABI has no rule for yet is Itanium's (the
+   Microsoft ABI's virtual tables, run-time type information, guards and
+   thunks differ in structure as well as in name: doc/PLAN-msvc.md); each such
+   place is marked "no Microsoft rule" in abi/names/names.cpp. */
+struct AbiNames {
+    const SemanticAnalysis &analysis;
+    TokenStream &tokens;
+
+    /* entity e's symbol; a constructor's or destructor's variant: 1 the
+       complete object's, 2 the base object's; when false, why */
+    bool symbol(EntityIndex e, common::Buffer *out, int variant,
+                common::Buffer *why) const;
+    bool symbol(EntityIndex e, common::Buffer *out, int variant) const;
+    /* the symbol of a thread-local's wrapper or initializer function is a
+       prefix and this name */
+    bool thread_wrapper_symbol(EntityIndex e, common::Buffer *out) const;
+    bool reference_temporary(EntityIndex e, uint32_t index,
+                             common::Buffer *out) const;
+    /* type t's type_info object (0), its name string (1) or that string's
+       characters (2) */
+    bool typeinfo(TypeIndex t, int what, common::Buffer *out) const;
+    bool vtable(EntityIndex c, common::Buffer *out) const;
+    bool vtt(EntityIndex c, common::Buffer *out) const;
+    bool construction_vtable(EntityIndex c, uint64_t offset, EntityIndex base,
+                             common::Buffer *out) const;
+    bool guard_variable(EntityIndex e, common::Buffer *out) const;
+    bool thunk(EntityIndex f, int variant, int64_t adjustment, int64_t vcall,
+               common::Buffer *out) const;
+    /* the virtual table of the run-time library's class NAME */
+    void runtime_vtable(const char *name, common::Buffer *out) const;
+};
 
 } // namespace cplusplus
 

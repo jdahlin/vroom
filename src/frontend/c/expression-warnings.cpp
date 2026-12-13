@@ -232,7 +232,7 @@ static void expression_operand_name(cc::Context *c, uint32_t n, char *b,
         nm = cc::identifier_name(c->syms[x->a].name, &l);
         CC_EXPRESSION_OPERAND_NAME_APPEND(nm, l);
     } else if (x->op == cc::AstNodeMember) {
-        const cc::Field *f = &c->tags[x->b].f[x->c];
+        const cc::Field *f = &c->types.tags[x->b].f[x->c];
         uint32_t base = cc::node_without_implicit(c, x->a);
 
         if (AST_NODE(base)->op == cc::AstNodeDereference) {

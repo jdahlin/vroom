@@ -173,7 +173,7 @@ def main():
                 av[i] = 'x86_64-linux-gnu' if av[i] == 'x86_64' else 'x86_64-w64-mingw32'
         os.execv(sys.executable, [sys.executable, f'{B}/vcc-abi-generated.py', *av])
     verbose = '-v' in av
-    while '--vflags' in av:	# flags for vcc's side alone (e.g. -fvir-cxx=on)
+    while '--vflags' in av:	# flags for vcc's side alone (e.g. -fvir-cxx=only)
         i = av.index('--vflags')
         if i + 1 == len(av) or av[i + 1] in ('--host', '--target', '--vir', '--vflags'):
             sys.exit('vcc-abi: --vflags needs a value')

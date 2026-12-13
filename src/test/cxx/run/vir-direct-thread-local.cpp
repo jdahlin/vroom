@@ -1,7 +1,7 @@
 // The direct builder's thread-local variables: names of namespace-scope ones
 // (with and without a wrapper) and block-scope ones, initialized once per
 // thread and destroyed.
-/* cxx-run-vflags: -fvir-cxx=on */
+/* cxx-run-vflags: -fvir-cxx=only */
 extern "C" int printf(const char *, ...);
 
 __thread int plain = 3;

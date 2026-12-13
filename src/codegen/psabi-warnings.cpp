@@ -118,10 +118,10 @@ static void codegen_psabi_definition(CodegenPsabi *P, uint32_t s)
         codegen_psabi_report(
             P, codegen_psabi_location(c, cc::AstBuilderPsabiResult, s, y->loc),
             "return", result, feature);
-    const cc::Node *body = N(y->body);
+    SymbolInfo info = SymbolInfo::of(c, s, false);
 
-    for (uint32_t i = 0; i < body->aux; i++) {
-        uint32_t p = c->lists[body->a + i];
+    for (uint32_t i = 0; i < info.parameter_count(c); i++) {
+        uint32_t p = info.parameter(c, i);
         const cc::Sym *parameter = &c->syms[p];
 
         feature = codegen_psabi_feature(c, parameter->ty);
@@ -188,11 +188,80 @@ static void codegen_psabi_queue(CodegenPsabi *P, uint32_t s)
 
     s = codegen_symbol_canonical(c, s);
     if (P->queued[s] || c->syms[s].kind != cc::AstSymbolFunction ||
-        !(c->syms[s].flags & cc::AstSymbolFlagDefined) || !c->syms[s].body)
+        !(c->syms[s].flags & cc::AstSymbolFlagDefined) ||
+        !(c->syms[s].body || c->syms[s].definition.defined))
         return;
     P->queued[s] = 1;
     P->queue[P->count++] = s;
 }
+
+namespace
+{
+
+/* whether the noted call site r needs a feature its function and its callee
+   lack; a call of a function that is not a root reaches that callee's own
+   calls (queued) */
+bool codegen_psabi_site_reportable(CodegenPsabi *P, const cc::PsabiSite *r,
+                                   int &feature)
+{
+    cc::Context *c = P->c;
+    X86Features caller_has = cc::x86_features_get(c, P->function);
+    X86Features callee_has = caller_has;
+
+    if (!r->type)
+        return false;
+    if (r->callee) {
+        uint32_t callee = codegen_symbol_canonical(c, r->callee);
+        if (c->syms[callee].sc == cc::AstStorageStatic ||
+            (c->syms[callee].flags & cc::AstSymbolFlagAlwaysInline))
+            return false;
+        callee_has = cc::x86_features_get(c, callee);
+    }
+    feature = codegen_psabi_feature(c, r->type);
+    return feature &&
+           !x86_feature_has(caller_has, static_cast<unsigned>(feature)) &&
+           !x86_feature_has(callee_has, static_cast<unsigned>(feature));
+}
+
+/* the calls a front end noted for function P->function: one warning a call,
+   as clang's, for its first argument that needs a feature the function and
+   its callee lack, else for its result */
+void codegen_psabi_noted_calls(CodegenPsabi *P)
+{
+    cc::Context *c = P->c;
+
+    for (const struct cc::PsabiSite *r = c->psabi_sites; r; r = r->next) {
+        if (r->kind != cc::AstBuilderPsabiDirectCall || r->key != P->function)
+            continue;
+        /* (what a function calls is checked too: a static helper no AST
+           names is reached through this call) */
+        if (r->callee)
+            codegen_psabi_queue(P, codegen_symbol_canonical(c, r->callee));
+        int feature = 0;
+        if (!codegen_psabi_site_reportable(P, r, feature))
+            continue;
+        /* the sites of one call share its location; the list is newest
+           first, so an argument's earlier ones follow it, a result has
+           every argument before it */
+        bool earlier = false;
+        int other = 0;
+        const struct cc::PsabiSite *s = r->next;
+        if (r->result)
+            s = c->psabi_sites;
+        for (; s && !earlier; s = s->next)
+            earlier = s->kind == cc::AstBuilderPsabiDirectCall &&
+                      s->key == r->key && s->loc == r->loc && !s->result &&
+                      codegen_psabi_site_reportable(P, s, other);
+        if (earlier)
+            continue;
+        const char *what = "argument";
+        if (r->result)
+            what = "return";
+        codegen_psabi_report(P, r->loc, what, r->type, feature);
+    }
+}
+
+} // namespace
 
 /* the calls under n, operands first, and the functions it refers to */
 static void codegen_psabi_walk(CodegenPsabi *P, uint32_t n)
@@ -296,8 +365,9 @@ static void codegen_psabi_walk(CodegenPsabi *P, uint32_t n)
 
 static bool codegen_psabi_has_wide_vector(cc::Context *c)
 {
-    for (uint32_t i = 1; i < c->nty; i++)
-        if (c->ty[i].kind == cc::AstTypeVector && c->ty[i].size > 16)
+    for (uint32_t i = 1; i < c->types.nty; i++)
+        if (c->types.ty[i].kind == cc::AstTypeVector &&
+            c->types.ty[i].size > 16)
             return true;
     return false;
 }
@@ -336,6 +406,7 @@ VPRIV int codegen_psabi_warn(cc::Context *c)
         P.function = P.queue[i];
         codegen_psabi_definition(&P, P.function);
         codegen_psabi_walk(&P, c->syms[P.function].body);
+        codegen_psabi_noted_calls(&P);
     }
     free(P.queued);
     free(P.queue);

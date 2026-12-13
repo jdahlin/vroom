@@ -1,8 +1,8 @@
-/* typeinfo.cpp: the std::type_info objects of [abi:rtti] (lower-internal.h) */
+/* typeinfo.cpp: the std::type_info objects of [abi:rtti] (emit-internal.h) */
 #include <array>
-#include "lower-internal.h"
+#include "emit-internal.h"
 
-namespace cplusplus::lowering
+namespace cplusplus::emission
 {
 
 /* a class without linkage or with internal linkage, or an instantiation
@@ -10,7 +10,7 @@ namespace cplusplus::lowering
    not a local class that other translation units name too
    (visible_local_class: of an inline or templated function), whose virtual
    table and type information link as one */
-bool CLowering::class_internal(EntityIndex k) const
+bool CEmitter::class_internal(EntityIndex k) const
 {
     const Entity &x = analysis.entity_table[k];
     return x.linkage_of_name == Entity::Linkage::Internal ||
@@ -21,7 +21,7 @@ bool CLowering::class_internal(EntityIndex k) const
             analysis.type_without_external_linkage(x.type, true, true));
 }
 
-bool CLowering::typeinfo_internal(TypeIndex t) const
+bool CEmitter::typeinfo_internal(TypeIndex t) const
 {
     const struct Type &r = analysis.type_table[t];
     switch (r.kind) {
@@ -46,14 +46,14 @@ bool CLowering::typeinfo_internal(TypeIndex t) const
 /* the run-time library's virtual table of the type_info class
    __cxxabiv1::NAME that describes a kind of type: its address point, the
    symbol + 16 */
-uint32_t CLowering::typeinfo_class_vtable(const char *name)
+uint32_t CEmitter::typeinfo_class_vtable(const char *name)
 {
     for (size_t i = 0; i < runtime_vtable_names.size(); i++)
         if (!strcmp(runtime_vtable_names[i], name))
             return runtime_vtables[i];
     cc::AstQualifiedType vp = pointer_to(void_type);
     OwnedBuffer symbol;
-    itanium_runtime_vtable_name(analysis, tokens.pp, name, symbol.get());
+    abi().runtime_vtable(name, symbol.get());
     uint32_t s = cc::ast_builder_symbol(
         c, cc::AstSymbolVariable, symbol.data(), symbol.size(),
         cc::ast_builder_type_array(c, vp, 3, true), cc::AstStorageExtern,
@@ -62,18 +62,6 @@ uint32_t CLowering::typeinfo_class_vtable(const char *name)
     runtime_vtable_names.append(name);
     runtime_vtables.append(s);
     return s;
-}
-
-/* a pointer to the first character of the string symbol s, as void * */
-uint32_t CLowering::string_symbol_pointer(uint32_t s,
-                                          cc::AstQualifiedType array,
-                                          cc::AstQualifiedType element)
-{
-    cc::ast_builder_symbol_flags_add(c, s, cc::AstSymbolFlagUsed);
-    uint32_t object = c_variable(c, s, array);
-    address_taken(object);
-    return cast(cast(object, pointer_to(element), cc::AstCastArrayDecay),
-                pointer_to(void_type), cc::AstCastPointerToPointer);
 }
 
 /*
@@ -87,7 +75,7 @@ uint32_t CLowering::string_symbol_pointer(uint32_t s,
  * __vmi_class_type_info and a __pointer_type_info's flags go in one
  * (little-endian targets).
  */
-uint32_t CLowering::typeinfo(TypeIndex t, TokenIndex at)
+uint32_t CEmitter::typeinfo(TypeIndex t, TokenIndex at)
 {
     for (size_t i = 0; i < typeinfo_types.size(); i++)
         if (typeinfo_types[i] == t)
@@ -95,7 +83,7 @@ uint32_t CLowering::typeinfo(TypeIndex t, TokenIndex at)
     const struct Type r = analysis.type_table[t];
     cc::AstQualifiedType vp = pointer_to(void_type);
     OwnedBuffer name;
-    if (!itanium_typeinfo_name(analysis, tokens.pp, t, 0, name.get()))
+    if (!abi().typeinfo(t, 0, name.get()))
         return fail("a std::type_info object whose symbol is not mangled", at);
     TypeinfoPlan plan;
     plan_typeinfo(
@@ -139,10 +127,10 @@ uint32_t CLowering::typeinfo(TypeIndex t, TokenIndex at)
     cc::AstQualifiedType element = cc::ast_builder_type_qualified(
         c, cc::ast_builder_type_basic(cc::AstTypeChar), cc::AstQualifierConst);
     OwnedBuffer text;
-    if (!itanium_typeinfo_name(analysis, tokens.pp, t, 2, text.get()))
+    if (!abi().typeinfo(t, 2, text.get()))
         return fail("a std::type_info object whose symbol is not mangled", at);
     name.clear();
-    if (!itanium_typeinfo_name(analysis, tokens.pp, t, 1, name.get()))
+    if (!abi().typeinfo(t, 1, name.get()))
         return fail("a std::type_info object whose symbol is not mangled", at);
     cc::AstQualifiedType string_type =
         cc::ast_builder_type_array(c, element, text.size() + 1, true);
@@ -183,19 +171,6 @@ uint32_t CLowering::typeinfo(TypeIndex t, TokenIndex at)
     return s;
 }
 
-/* the address of type t's type_info object, a void * */
-uint32_t CLowering::typeinfo_address(TypeIndex t, TokenIndex at)
-{
-    uint32_t s = typeinfo(t, at);
-    if (!s)
-        return 0;
-    size_t i = 0;
-    while (typeinfo_symbols[i] != s)
-        i++;
-    return cast(element_address(s, typeinfo_arrays[i], 0),
-                pointer_to(void_type), cc::AstCastPointerToPointer);
-}
-
 /*
  * [abi:rtti]: "The C++ runtime library ... defines the type_info objects of
  * the fundamental types and of pointers (and pointers to const) to them";
@@ -204,7 +179,7 @@ uint32_t CLowering::typeinfo_address(TypeIndex t, TokenIndex at)
  * and with the default visibility: _ZTI T, _ZTS T for T, PT and PKT, by
  * the types' Itanium codes (clang's EmitFundamentalRTTIDescriptors).
  */
-bool CLowering::fundamental_typeinfos()
+bool CEmitter::fundamental_typeinfos()
 {
     if (!rtti)
         return true;
@@ -296,4 +271,4 @@ bool CLowering::fundamental_typeinfos()
     return true;
 }
 
-} // namespace cplusplus::lowering
+} // namespace cplusplus::emission
