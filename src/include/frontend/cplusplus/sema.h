@@ -3335,6 +3335,8 @@ class SemanticAnalysis
     /* ... likewise a float or double expression: the value as a double's
        bits, as a Constant node holds it */
     bool floating_constant(SemanticIndex n, uint64_t &bits);
+    /* ... and an integer of up to 128 bits, two's complement */
+    bool wide_integer_constant(SemanticIndex n, common::UInt128 &value);
     /* [dcl.fct.def.delete]: which defaulted special member functions are
        defined as deleted (class/deleted-special-members.cpp) */
     bool default_constructed(EntityIndex c, EntityIndex k) const;

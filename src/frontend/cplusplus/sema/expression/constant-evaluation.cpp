@@ -1133,6 +1133,17 @@ bool SemanticAnalysis::integer_constant(SemanticIndex n, uint64_t &value)
     return true;
 }
 
+bool SemanticAnalysis::wide_integer_constant(SemanticIndex n,
+                                             common::UInt128 &value)
+{
+    ConstantValue v;
+    if (evaluate_value(n, v, false) != Constness::Constant ||
+        v.kind != ConstantValue::Kind::Integer)
+        return false;
+    value = v.integer;
+    return true;
+}
+
 bool SemanticAnalysis::floating_constant(SemanticIndex n, uint64_t &bits)
 {
     ConstantValue v;
