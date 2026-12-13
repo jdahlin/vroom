@@ -791,14 +791,11 @@ static bool class_layout_general(const SemanticAnalysis &analysis,
 static bool class_layout(const SemanticAnalysis &analysis, EntityIndex index,
                          MicrosoftLayout &out, unsigned depth)
 {
-    if (class_layout_general(analysis, index, out, depth))
-        return true;
-    out.members.clear();
-    out.size = 0;
-    out.alignment = 1;
-    /* bit-fields, packing and alignment attributes: the first path's,
-       for classes with no empty base (whose placement it lacks) */
+    /* a class with an empty base (or a base with an empty subobject, or a
+       base with a vfptr beside others) takes the general path; every other
+       class the first path, as before the general one existed */
     bool empty_base = false;
+    uint32_t dynamic_bases = 0;
     for (EntityIndex b : analysis.bases_of(analysis.entity_table[index])) {
         EntityIndex of =
             analysis.type_table[analysis.entity_table[b].type.unqualified()]
@@ -806,10 +803,17 @@ static bool class_layout(const SemanticAnalysis &analysis, EntityIndex index,
         if (!of || empty_record(analysis, of) ||
             has_empty_subobject(analysis, of, 0))
             empty_base = true;
+        if (of && analysis.entity_table[of].details().dynamic)
+            dynamic_bases++;
     }
-    if (!empty_base && class_layout_first(analysis, index, out, depth))
+    bool general = empty_base || dynamic_bases > 1;
+    if (general && class_layout_general(analysis, index, out, depth))
+        return true;
+    if (!general && class_layout_first(analysis, index, out, depth))
         return true;
     out.members.clear();
+    out.size = 0;
+    out.alignment = 1;
     return false;
 }
 } // namespace
