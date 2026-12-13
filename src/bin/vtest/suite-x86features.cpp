@@ -1,0 +1,173 @@
+/*
+ * x86 CPU and feature macros: `vpp -march=CPU -mFEATURE... -mno-FEATURE... -dM -E` on an empty file against what clang
+ * printed (src/test/x86features/expected.txt: each case's difference from -march=x86-64, whose macros are baseline.txt;
+ * taken once from clang, build-identity macros left out).  Covers every CPU name, ordered enable/disable pairs on four
+ * CPUs and every command-line feature on and off in both orders.
+ */
+#include "check.h"
+#include <algorithm>
+#include <array>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+namespace vtest_suite
+{
+
+namespace
+{
+
+struct Case {
+    char *flags = nullptr; /* "-march=haswell -msse -mno-avx" */
+    Array<char *> delta;   /* "+K V" or "-K" */
+};
+
+struct Context {
+    char *root = nullptr;
+    Array<char *> baseline; /* "K V" */
+    Array<Case> table;
+    CheckCases cases = {};
+};
+
+Context context;
+
+bool key_is(const char *line, const char *key, size_t n)
+{
+    return !strncmp(line, key, n) && (line[n] == ' ' || line[n] == 0);
+}
+
+bool identity_macro(const char *line)
+{
+    return key_is(line, "__VERSION__", 11) ||
+           key_is(line, "__clang_version__", 17) ||
+           key_is(line, "__clang_patchlevel__", 20);
+}
+
+bool less_text(char *a, char *b)
+{
+    return strcmp(a, b) < 0;
+}
+
+void split_lines(char *text, Array<char *> *out)
+{
+    for (char *line = strtok(text, "\n"); line; line = strtok(nullptr, "\n"))
+        out->add() = line;
+}
+
+void load(Context *c)
+{
+    size_t n = 0;
+    char *text = file_text(
+        text_format("%s/src/test/x86features/baseline.txt", c->root), &n);
+    split_lines(text, &c->baseline);
+    text = file_text(
+        text_format("%s/src/test/x86features/expected.txt", c->root), &n);
+    Array<char *> lines;
+    split_lines(text, &lines);
+    for (int i = 0; i < lines.n; i++) {
+        if (lines[i][0] == '#')
+            continue;
+        if (lines[i][0] == '@') {
+            Case &k = c->table.add();
+            k.flags = lines[i] + 2;
+            continue;
+        }
+        if (c->table.n)
+            c->table[c->table.n - 1].delta.add() = lines[i];
+    }
+}
+
+char *judge(void *ctx, int index)
+{
+    auto *c = static_cast<Context *>(ctx);
+    Case &k = c->table[index];
+    /* the expected set */
+    Array<char *> expected;
+    for (int i = 0; i < c->baseline.n; i++)
+        expected.add() = c->baseline[i];
+    for (int d = 0; d < k.delta.n; d++) {
+        const char *line = k.delta[d];
+        const char *space = strchr(line + 1, ' ');
+        size_t n = strlen(line + 1);
+        if (space)
+            n = static_cast<size_t>(space - (line + 1));
+        for (int i = 0; i < expected.n; i++)
+            if (key_is(expected[i], line + 1, n)) {
+                expected[i] = expected[expected.n - 1];
+                expected.n--;
+                break;
+            }
+        if (line[0] == '+')
+            expected.add() = text_dup(line + 1);
+    }
+    /* vpp's */
+    Array<char *> a;
+    a.add() = text_dup("--target=x86_64-unknown-linux-gnu");
+    char *flags = text_dup(k.flags);
+    for (char *f = strtok(flags, " "); f; f = strtok(nullptr, " "))
+        a.add() = text_dup(f);
+    a.add() = text_dup("-dM");
+    a.add() = text_dup("-E");
+    a.add() = text_dup("-x");
+    a.add() = text_dup("c");
+    a.add() = text_dup("/dev/null");
+    char *err = nullptr, *out = nullptr;
+    if (compile_capture(c->root, a.v, a.n, &err, &out))
+        return text_format("%s: %.300s", k.flags, text_or_empty(err));
+    Array<char *> actual;
+    Array<char *> lines;
+    split_lines(out, &lines);
+    for (int i = 0; i < lines.n; i++)
+        if (!strncmp(lines[i], "#define ", 8) && !identity_macro(lines[i] + 8))
+            actual.add() = lines[i] + 8;
+    std::sort(&expected[0], &expected[0] + expected.n, less_text);
+    std::sort(&actual[0], &actual[0] + actual.n, less_text);
+    Array<char *> problems;
+    int x = 0, y = 0;
+    while (x < expected.n || y < actual.n) {
+        int order = 0;
+        if (x == expected.n)
+            order = 1;
+        else if (y == actual.n)
+            order = -1;
+        else
+            order = strcmp(expected[x], actual[y]);
+        if (order == 0) {
+            x++;
+            y++;
+        } else if (order < 0)
+            problems.add() = text_format("missing: %s", expected[x++]);
+        else
+            problems.add() = text_format("extra: %s", actual[y++]);
+    }
+    if (!problems.n)
+        return nullptr;
+    char *why = text_format("%s: %d differences", k.flags, problems.n);
+    for (int i = 0; i < problems.n && i < 6; i++)
+        why = text_format("%s\n  %s", why, problems[i]);
+    return why;
+}
+
+int run_suite(const Host &h, const Options &o)
+{
+    context.root = text_dup(h.source_root);
+    load(&context);
+    CheckCases &k = context.cases;
+    k.suite = "x86features";
+    for (int i = 0; i < context.table.n; i++)
+        k.names.add() = text_dup(context.table[i].flags);
+    k.judge = judge;
+    k.context = &context;
+    k.forked = true;
+    return check_run(&k, o);
+}
+
+Suite features_suite = {
+    .name = "x86features",
+    .about = "x86 -march and -m options: the predefined macros against clang's",
+    .run = run_suite};
+SuiteRegistration features_registration(&features_suite);
+
+} // namespace
+
+} // namespace vtest_suite
