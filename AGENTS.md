@@ -408,10 +408,10 @@ bench/sched-measure.py batch|emit|link|vccd|kbuild-log   # scheduling measuremen
 bench/vcc-pic.py                    # GOT and TLS relocations per -fno-pic/-fPIE/-fPIC vs clang (<1 s)
 bench/vcc-volatile.py               # volatile loads/stores kept one for one at -O1, -O2 and -O3 (test/volatile, <1 s)
 bench/common-test.py                # src/common and src/port unit tests (src/test/common), host compiler, ASan+UBSan (~5 s)
-bench/vir-test.py -j 6              # VIR: parser/printer round trip, verifier rules, canon, dominators (src/test/vir, ~1 s)
-bench/vir-vectorize.py              # src/test/vectorize: C in, -O3 VIR checked per function (VECTOR, SCALAR, XFAIL), x86-64 and arm64 (<1 s)
-bench/vir-exposure.py               # VIR: generated long, cyclic and multi-slot exposure checks (<1 s)
-bench/vir-test.py --mutate 3000 --bin-dir build/linux/src-asan   # random mutants of those units: virtest never crashes (~1 min)
+build/linux/src/vtest suite vir -j 6    # VIR: parser/printer round trip, verifier rules, canon, dominators, generated exposure cases (src/test/vir, in process, 0.5 s)
+build/linux/src/vtest suite asm-shape      # src/test/asm-shape: C in, assembly checked (WITH/TEXT/MATCH/ORDER lines), x86-64 and arm64 (<1 s)
+build/linux/src/vtest suite vir-vectorize   # src/test/vectorize: C in, -O3 VIR checked per function (VECTOR, SCALAR, XFAIL), x86-64 and arm64 (<1 s)
+VTEST_MUTANTS=3000 build/linux/src-asan/vtest suite vir-mutate   # random mutants of those units: virtest never crashes (a few seconds)
 bench/vcc-ctests.py -j 6 --suite vcc # our own regression tests (src/test/vcc), ~1 s
 bench/vcc-ctests.py -j 6 --suite inline   # gcc/llvm inlining and IPA run tests (src/test/inline)
 bench/vcc-ctests.py -j 6 -O1        # vcc at another level (default -O2; -O2 up the vectorizer); clang stays -O2
@@ -529,9 +529,9 @@ bench/vccrt-test.py native          # the same C sources for x86-64 Linux vs the
 bench/vcc-win64.py -j 6 --vasm-ref  # clang -S, vasm's COFF object (= clang -c's), lld, Wine vs the references (~70 s, cached after)
 bench/vcc-same.py --base DIR -j 6    # test-suite outputs byte-identical with DIR/vpp (vbench.py mkbase REV; arm64, Darwin and x86-64 Linux modes), ~80 s
 python3 bench/virgen-test.py --bin-dir build/linux/src  # generated VIR integer/control-flow units verify and round-trip
-bench/vir-shape.py [-v] [PAT]           # src/test/vir-shape: per builder pass, C in, VIR after canon checked (CHECK/CHECK-NEXT/CHECK-NOT/COUNT), verifier after every pass, checks must fail with the row left out (<5 s)
+build/linux/src/vtest suite vir-shape [-k PAT] # src/test/vir-shape: per builder pass, C in, VIR after canon checked (CHECK/CHECK-NEXT/CHECK-NOT/COUNT), verifier after every pass, checks must fail with the row left out (<5 s)
 bench/vir-coverage.py [--no-build] [--lines F]   # line coverage of src/codegen/vir over the suites and the shape tests (build/linux/src-cov; ~15 min)
-bench/vir-dump.py -j 6 [-O L] [--target T] [--after PASS] [--save DIR] [--equiv PASSES]   # the suites' functions as -fvir-dump-after units, read back by virtest (~6 s); --save: the corpus of virtest --equiv; --equiv: each run in the interpreter before and after PASSES, a difference fails (~14 s)
+build/linux/src/vtest suite vir-dump|vir-dump-x86 [-O L]   # the suites' functions as -fvir-dump-after units, read back by virtest and run in its interpreter before/after `compact,redundant-extensions` (in process, ~14 s); VTEST_AFTER=PASS, VTEST_SAVE=DIR (the corpus of `virtest --equiv`)
 virtest --equiv [--passes A,B] [--seeds N] FILE... | --run [--args X,Y] FILE   # VIR's interpreter (vir/interpret.cpp, SPEC-vir.md 13): before/after the passes on N seeds; --run prints a function's log
 python3 bench/vir-run-check.py -j 6 [-O L] [--target T] [PAT]   # the interpreter against compiled code: each suite function it runs without outside memory or calls, called natively (arm64 under qemu-aarch64) with the same arguments (~13 s)
 bench/vas-enc.py $PWD/src/test/vas   # vas encodings vs llvm-mc

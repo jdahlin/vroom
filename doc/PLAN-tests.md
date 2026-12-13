@@ -149,6 +149,25 @@ come from `vtest`'s own counters (T1 adds them).
   `VCC_VMREG_CHECK=1`, so regions handed back are poisoned in the one-process compile); arm64 coverage of
   cxx-run until T6 (the arm64 job loses it).  Found: TODO.md "C++ on x86-64".
 - T5: in progress on branch `tests/t5-c-suites`.
+- T7 VIR and records, in progress on branch `tests/t7-vir`: check suites (`Suite::run`, `src/bin/vtest/check.cpp`:
+  name filter, pool or a forked child per case, report; `regex.cpp`: the small regular expression the CHECK lines
+  use) and `vtest suite vir` (src/test/vir, 511 cases, 0.8 s; virtest's body runs forked in process as
+  `virtest::run`; the 56 generated exposure cases are now checked-in files under `vir/exposure` and
+  `vir/bad/M1-exposure-*`), `vir-shape` (39, 0.03 s), `vir-vectorize` (4 cases = 12 checks), `vir-mutate`
+  (`VTEST_MUTANTS`, 3000 mutants in 0.14 s).  `vir-test.py`, `vir-exposure.py`, `vir-shape.py` and
+  `vir-vectorize.py` are deleted (Python: 1.3 s, 0.1 s, 0.04 s); the 14 `vir/compile-fail` cases are CTest entries
+  running the host C++ compiler.  `asm-shape` (78 files = the 201 checks, 0.03 s; Python 0.9 s; regex.cpp grew
+  lazy quantifiers, lookahead, back references, `\b`, `{m,n}`) and `vir-dump`, `vir-dump-x86` (2385 TUs each, units read
+  back and `--equiv compact,redundant-extensions` run in process, 13.5 s; Python 15.8 s, arm64 only: 20946 functions, 0
+  failed on both).  The 13 host-program harnesses (`vcc-switch-plan`, `udivconst`, `sdivconst`, `rec-*`, `flow*`,
+  `unused-init`, `emit-names`: Python that wrote a C++ program, compiled it with clang against an implementation file of
+  `src/` and ran it) are `src/test/codegen-units/*.cpp` built by CMake (`unit-tests.cmake`, label `unit`, fixture
+  `unit-tests`) and run by CTest, 16 tests in 0.1 s; the multiply-recipe mutation is a CTest script (`unit-mutant.cmake`);
+  `vcc-rec-slots.py`'s two mutations named code that no longer exists and CI never ran them (dropped).
+  `tail-controls` (`suite-tail-controls.cpp`, 4 cases: both targets, VCC_DR=0 and 1, twelve compiles in one process each;
+  0.01 s against 0.08 s; moved from the arm64 job to generic, where vtest is built).  Left: virgen (a Python
+  generator), slot-observable, opt-rules, constant-control, switch-bitsets (they read assembly of two targets and run
+  it under qemu, and share the 1000-line opt-rules.py).
 - T7: the families below; 128 distinct scripts (1 MB of Python) stand behind the 171
   `ci_test` entries of `src/ci-tests.cmake`.
 
