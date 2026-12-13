@@ -1021,3 +1021,14 @@ last-call-to-static bonus: up to 2000 instructions instead of 30.  25 more
 `src/test/cxx/apple/static-called-once.cpp` fails without it.  The size
 decision of those functions was already `vir::inline_cost`.  The C-body walker
 (C sources) keeps its AST sizes and recursion groups.
+
+A weak guard's zero value is raw zero bytes now (2026-12-13), the last C
+initializer node the emit code made.  What remains of the C AST is two
+contracts with the code generator, not statement building: a function's empty
+block body, which marks a definition and holds the parameter list and the
+location (read by the prepass, debug info, tail-borrow and symbol naming, about
+25 places that read `syms[s].body`), and the inline-asm records
+(`ast_builder_asm`, an index into the code generator's asm table that VIR's
+`asm` names).  Replacing them is a change to the code generator's interface
+that the C front end shares: a symbol-level definition record (parameters,
+location) and a unit asm table.

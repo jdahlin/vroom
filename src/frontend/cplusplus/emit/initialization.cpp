@@ -46,9 +46,14 @@ uint32_t CEmitter::reference_temporary_symbol(cc::AstQualifiedType t,
     cc::ast_builder_symbol_assembler_name(c, s, written.data(), written.size());
     cc::ast_builder_symbol_flags_add(c, s, cc::AstSymbolFlagDefined);
     if (weak)
-        /* (a weak definition has a value: zero until initialized) */
-        cc::ast_builder_symbol_body(
-            c, s, cc::ast_builder_node(c, cc::AstNodeZero, t, 0, 0, 0, 0, 0));
+    /* (a weak definition has a value: zero until initialized) */
+    {
+        OwnedArray<uint8_t> zeros;
+        zeros.resize(cc::ast_builder_type_size(c, t));
+        for (uint8_t &b : zeros)
+            b = 0;
+        cc::ast_builder_symbol_raw_data(c, s, zeros.data(), zeros.size());
+    }
     cc::ast_builder_symbol_keep(c, s);
     return s;
 }
