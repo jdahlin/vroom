@@ -710,10 +710,6 @@ AnalysisResult SemanticAnalysis::function(SyntaxRef parameters,
             /* ([dcl.fct]/? a pack need not be last: it is then a
                non-deduced context, which calls and ordering do not yet
                analyse) */
-            if (variadic)
-                return not_supported_because(
-                    declarations2[k], "temp.variadic",
-                    "a parameter pack before the ellipsis");
             if (default_argument)
                 return not_supported_because(
                     declarations2[k], "temp.variadic",

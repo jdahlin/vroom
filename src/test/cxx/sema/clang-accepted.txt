@@ -1817,6 +1817,7 @@ CXX/temp/temp.decls/temp.variadic/fixed-expansion.cpp:126 -std=c++11
 CXX/temp/temp.decls/temp.variadic/fixed-expansion.cpp:132 -std=c++11
 CXX/temp/temp.decls/temp.variadic/fixed-expansion.cpp:134 -std=c++11
 CXX/temp/temp.decls/temp.variadic/init-capture.cpp:17 -std=c++2a
+CXX/temp/temp.decls/temp.variadic/metafunctions.cpp:257 -std=c++11
 CXX/temp/temp.decls/temp.variadic/multi-level-substitution.cpp:217 -std=c++11
 CXX/temp/temp.decls/temp.variadic/multi-level-substitution.cpp:235 -std=c++11
 CXX/temp/temp.decls/temp.variadic/multi-level-substitution.cpp:279 -std=c++11
