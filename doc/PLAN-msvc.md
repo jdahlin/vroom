@@ -170,6 +170,14 @@ or caught.  The 16 gaps behind it are the `try`/`throw` tests of
   funclets, no `eh-prepare` pass and no FuncInfo tables for cleanups; the
   `__CxxFrameHandler3` tables stay for EW3 (catch in vcc frames), where cl.exe's
   throw must find vcc's handlers by type.
+  Status: done for cleanups (landing pads of the direct VIR lowering;
+  `__vccxx_handler` and `_Unwind_Resume` in `src/runtime/seh-handler.c` and
+  `seh-pad.S`: the pad runs as a function of its own on the stack below the
+  unwinder's, then returns to the handler).  `bench/vcc-msvc-throw.py`: a vcc
+  frame with two destructors between cl.exe's throw and its catch, at -O0..-O3.
+  Not yet: a throw in a function the direct lowering declines (the AST
+  lowering has no pads for the Microsoft ABI), `noexcept` terminate pads
+  (skipped, EW4), multiple threads' exceptions need no state of their own.
 - EW3: `try`/`catch` (`TryBlockMap`, catch funclets with `.seh_*` of their
   own, `catch (...)`, rethrow `throw;`, `std::current_exception` helpers).
 - EW4: `noexcept` (terminate funclet), exception specifications, a destructor

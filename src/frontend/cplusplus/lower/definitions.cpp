@@ -248,7 +248,7 @@ bool CLowering::definition_body(EntityIndex e, uint32_t s, int variant)
     for (EntityIndex callee : throwing_callees)
         throw_record_callees.append(callee);
     if (!*failure.what && (body_may_throw || !throwing_callees.empty()) &&
-        cc::ast_builder_exceptions_enabled(c) &&
+        cc::ast_builder_exceptions_itanium(c) &&
         (x.exceptions.allows == ExceptionSpecification::Allowance::Types ||
          x.exceptions.unexpected_on_violation)) {
         block_node = unexpected_filter(block_node, x.exceptions, body.at);
@@ -256,7 +256,7 @@ bool CLowering::definition_body(EntityIndex e, uint32_t s, int variant)
             return false;
     }
     if (!*failure.what && (body_may_throw || !throwing_callees.empty()) &&
-        cc::ast_builder_exceptions_enabled(c) && record(x.type).non_throwing &&
+        cc::ast_builder_exceptions_itanium(c) && record(x.type).non_throwing &&
         !x.exceptions.unexpected_on_violation) {
         made.guarded = block_node;
         block_node = terminating_body(block_node, body.at);
@@ -463,7 +463,7 @@ bool CLowering::eh_symbols(uint32_t *personality, uint32_t *begin_catch,
     CLowering *l = this;
     const cc::Options *o = cc::ast_builder_options(l->c);
     /* (the tables are written with the unwind information, for ELF) */
-    if (!o->cfi || o->target == pp::PpDarwin)
+    if ((!o->cfi && !o->ms_eh) || o->target == pp::PpDarwin)
         return false;
     cc::ast_builder_exceptions_ready(l->c, true);
     cc::ast_builder_exception_symbols(l->c, personality, begin_catch,
@@ -478,6 +478,9 @@ bool CLowering::eh_symbols(uint32_t *personality, uint32_t *begin_catch,
 bool CLowering::throw_symbols(Optional<const SemanticNode &> n,
                               codegen::ThrowSymbols *out)
 {
+    /* [ext:microsoft] a throw is _CxxThrowException's (ms-exceptions.cpp, the AST lowering's), not __cxa_throw's */
+    if (cc::ast_builder_exceptions_ms(c))
+        return false;
     CLowering *l = this;
     cc::AstQualifiedType v = l->pointer_to(l->void_type);
     cc::AstQualifiedType size =
@@ -1202,17 +1205,13 @@ bool CLowering::direct_function_built(EntityIndex e, uint32_t s, TokenIndex at,
     /* (what the walker does around a body the builder does not yet: Windows
        x64's prologues) */
     vir::Target target = vir::Target::A64Linux;
-    if (o->target == pp::PpLinuxX8664)
+    /* (Windows x64: the Microsoft convention on x86-64's instructions;
+       exceptions: cleanups only, by __vccxx_handler's tables, EW2) */
+    if (o->target == pp::PpLinuxX8664 || o->target == pp::PpWin64)
         target = vir::Target::X8664linux;
     else if (o->target == pp::PpDarwin)
         target = vir::Target::A64Darwin;
-    else if (o->target == pp::PpWin64) {
-        /* (Windows x64: the Microsoft convention on x86-64's instructions;
-           exceptions are not built there) */
-        if (cc::ast_builder_exceptions_enabled(c))
-            return direct_declined(e, "exceptions on Windows x64", at);
-        target = vir::Target::X8664linux;
-    } else if (o->target != pp::PpLinuxAarch64)
+    else if (o->target != pp::PpLinuxAarch64)
         return direct_declined(
             e, "a target other than arm64, x86-64 and Windows x64, Apple arm64",
             at);

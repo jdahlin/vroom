@@ -416,7 +416,7 @@ bool CLowering::guarded_static_symbols(EntityIndex e)
     cc::AstQualifiedType vp = pointer_to(void_type);
     uint32_t none = cast(cc::ast_builder_integer(c, int_type, 0), vp,
                          cc::AstCastIntegerToPointer);
-    if (cc::ast_builder_exceptions_enabled(c))
+    if (cc::ast_builder_exceptions_itanium(c))
         runtime_call(guard_abort, "__cxa_guard_abort", void_type, {&vp, 1},
                      {&none, 1});
     QualifiedType element;
@@ -519,7 +519,7 @@ void CLowering::guarded_initialization(const SemanticNode &n,
         return;
     }
     uint32_t aborting = 0;
-    if (!constant && cc::ast_builder_exceptions_enabled(c)) {
+    if (!constant && cc::ast_builder_exceptions_itanium(c)) {
         aborting = abort_guard(guard_address(), inner);
         if (!aborting)
             return;

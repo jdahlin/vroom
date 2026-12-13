@@ -101,7 +101,7 @@ uint32_t CLowering::exception_object(const SemanticNode &n)
  */
 uint32_t CLowering::try_statement(const SemanticNode &n)
 {
-    if (!in_function || !cc::ast_builder_exceptions_enabled(c))
+    if (!in_function || !cc::ast_builder_exceptions_itanium(c))
         return fail("a try-block without exceptions", n.at);
     uint32_t body = statement(n.as<SemanticNode::Kind::TryStatement>().block());
     if (!body)
@@ -114,7 +114,7 @@ uint32_t CLowering::try_statement(const SemanticNode &n)
 uint32_t CLowering::guarded_by_handlers(uint32_t body, const SemanticNode &n,
                                         bool rethrown)
 {
-    if (!in_function || !cc::ast_builder_exceptions_enabled(c))
+    if (!in_function || !cc::ast_builder_exceptions_itanium(c))
         return fail("a try-block without exceptions", n.at);
     cc::AstQualifiedType vp = pointer_to(void_type);
     cc::AstQualifiedType byte = cc::ast_builder_type_basic(cc::AstTypeChar);
