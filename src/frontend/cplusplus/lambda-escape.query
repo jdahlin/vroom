@@ -2,7 +2,7 @@
 # not outlive its scope.  A closure type has no name and no assignment, and
 # captureless lambdas alone convert to a function pointer, so it leaves its scope
 # only as a template argument: these are the places a template can keep it.
-# Run by bench/cxx-lambda-escape.py; the cases: src/test/cxx/lambda-escape/.
+# Run by vtest check lambda-escape; the cases: src/test/cxx/lambda-escape/.
 set bind-root false
 set output diag
 
