@@ -67,11 +67,16 @@ def _table(path):
     return out
 
 
-def build(cases, wd, vtest, jobs=6, pie=False, link=()):
-    """compile and link every case into wd/o; {ident: Result}, the milliseconds of each"""
+def build(cases, wd, vtest, jobs=6, pie=False, link=(), timeout=None):
+    """compile and link every case into wd/o; {ident: Result}, the milliseconds of each;
+    timeout: seconds for the whole build (None: no limit)"""
     os.makedirs(wd, exist_ok=True)
     write_manifest(cases, f'{wd}/manifest')
-    r = subprocess.run([vtest, 'build', f'{wd}/manifest', '-d', f'{wd}/o', '-j', str(jobs)] + (['--pie'] if pie else []) + list(link))
+    cmd = [vtest, 'build', f'{wd}/manifest', '-d', f'{wd}/o', '-j', str(jobs)] + (['--pie'] if pie else []) + list(link)
+    try:
+        r = subprocess.run(cmd, timeout=timeout)
+    except subprocess.TimeoutExpired:
+        sys.exit(f'vtestlib: vtest build timed out after {timeout}s')
     if r.returncode:
         sys.exit(f'vtestlib: vtest build failed (exit {r.returncode})')
     return _table(f'{wd}/o/build.tsv')
@@ -96,11 +101,11 @@ def output(wd, ident):
 
 
 def program_error(wd, ident):
-    """what the program wrote to stderr"""
-    try:
-        return open(f'{wd}/o/{ident}.runerr', errors='replace').read()
-    except FileNotFoundError:	# (a program that did not load has none)
-        return ''
+    """what the program wrote to stderr; for a program that did not load (no .runerr), the loader's message"""
+    path = f'{wd}/o/{ident}.runerr'
+    if not os.path.exists(path):
+        path = f'{wd}/o/{ident}.err'
+    return open(path, errors='replace').read()
 
 
 def build_error(wd, ident):

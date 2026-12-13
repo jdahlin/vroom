@@ -292,7 +292,9 @@ def vtest_side(results, args):
     ident = {id(r): f"{k}__{r['name']}__{r['variant']}".replace('/', '__') for k, r in enumerate(pending)}
     with tempfile.TemporaryDirectory(prefix='vcc-gcc-dg-vtest-') as wd:
         cases = [vtestlib.Case(ident[id(r)], r['cwd'], *r['sources']) for r in pending]
-        built = vtestlib.build(cases, wd, vtest, args.j, False, vtestlib.link_arguments(None, None, tc.CLANG))
+        # (--compile-timeout is per compile: the one build gets it for each case, spread over the jobs)
+        build_timeout = args.compile_timeout * (len(cases) + args.j - 1) // args.j
+        built = vtestlib.build(cases, wd, vtest, args.j, False, vtestlib.link_arguments(None, None, tc.CLANG), build_timeout)
         runs = [ident[id(r)] for r in pending if r['action'] == 'run' and built[ident[id(r)]].status in vtestlib.RUNNABLE]
         ran = vtestlib.run(wd, vtest, runs, args.timeout * 1000)
         for r in pending:
