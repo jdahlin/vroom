@@ -1435,8 +1435,10 @@ bool SemanticAnalysis::deduce_pack_argument(const TemplateArgument &x,
                is no pack's name (Values+1 ...) is a non-deduced context:
                the substituted arguments decide ([temp.class.spec.match]/2) */
             if (!ordering && matching_partial && k + 1 == x.count &&
-                e.value == UINT32_MAX)
+                e.value == UINT32_MAX) {
+                matched_nondeduced_pattern = true;
                 return true;
+            }
             if (k + 1 != x.count || e.value == UINT32_MAX) {
                 deduction_unknowns++;
                 return false;
@@ -1523,6 +1525,7 @@ AnalysisResult SemanticAnalysis::matching_specialization(
         }
         uint32_t unknowns = deduction_unknowns;
         bool match = true;
+        matched_nondeduced_pattern = false;
         matching_partial = true;
         matching_substituted = true;
         /* [temp.class.order]/1: ordering dependent members involving a
@@ -1577,12 +1580,24 @@ AnalysisResult SemanticAnalysis::matching_specialization(
            determine is not deduced (clang's "can never be used") */
         bool undeduced = false;
         /* (a pack the arguments leave out is deduced empty) */
-        for (uint32_t i = 0; i < s.parameter_count; i++)
-            if (!set[i] &&
-                !template_parameter_pack(template_parameters_of(s)[i]))
+        bool unset_pack = false;
+        for (uint32_t i = 0; i < s.parameter_count; i++) {
+            if (set[i])
+                continue;
+            if (template_parameter_pack(template_parameters_of(s)[i]))
+                unset_pack = true;
+            else
                 undeduced = true;
+        }
         if (undeduced)
             continue;
+        /* a trailing pattern that is not the pack's name (Tail&...) is a
+           non-deduced context here: the pack it names is not known empty */
+        if (unset_pack && matched_nondeduced_pattern)
+            return not_supported_because(
+                at, "temp.class.spec",
+                "a partial specialization with an undeduced parameter pack "
+                "in a pattern");
         bool substituted = false;
         VTRY(again, substitute_specialization(k + 1, d, arguments, count,
                                               substituted));

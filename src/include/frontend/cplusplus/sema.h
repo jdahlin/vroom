@@ -5001,6 +5001,9 @@ class SemanticAnalysis
     bool variable_trait_type_id = false;
     /* a placeholder type's deduction ([dcl.type.auto.deduct]) is running */
     bool placeholder_deduction = false;
+    /* matching a partial specialization met a trailing pack-expansion pattern
+       that is no pack's name: a non-deduced context */
+    bool matched_nondeduced_pattern = false;
     bool depends_on_run_time_state(SemanticIndex n) const;
     /* the checks of a declaration whose type has a variable length array
        in it (declarator-meaning.cpp) */
