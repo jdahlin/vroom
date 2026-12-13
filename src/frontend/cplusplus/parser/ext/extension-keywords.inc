@@ -30,6 +30,10 @@ ALTERNATE_KEYWORD("__asm__", Asm, GnuAlternateKeywords)
 ALTERNATE_KEYWORD("__alignof", Alignof, GnuAlternateKeywords)
 ALTERNATE_KEYWORD("__alignof__", Alignof, GnuAlternateKeywords)
 
+/* [ext:clang_char_type_keywords] */
+ALTERNATE_KEYWORD("__char16_t", Char16T, ClangCharTypeKeywords)
+ALTERNATE_KEYWORD("__char32_t", Char32T, ClangCharTypeKeywords)
+
 /* [ext:microsoft_type_keywords] the fixed-width types and __nullptr */
 ALTERNATE_KEYWORD("__int8", Char, MicrosoftTypeKeywords)
 ALTERNATE_KEYWORD("__int16", Short, MicrosoftTypeKeywords)

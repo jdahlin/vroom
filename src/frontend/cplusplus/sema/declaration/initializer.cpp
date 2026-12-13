@@ -1652,12 +1652,9 @@ AnalysisResult SemanticAnalysis::scalar_initialization(SyntaxRef at,
         tokens.files.behavior.has(LanguageFeature::ListInitialization)) {
         bool narrows = false;
         VTRY_SET(r, narrowing(at, m, type, narrows, bit_field_width));
-        /* Microsoft's extensions: [ext.microsoft] clang accepts a narrowing
-           conversion by the -fms-compatibility-version it emulates */
-        if (narrows && tokens.files.behavior.microsoft_extensions)
-            return not_supported_because(
-                at, "dcl.init.list",
-                "a narrowing conversion under Microsoft extensions");
+        /* [ext:microsoft] clang accepts a narrowing conversion only when it
+           emulates a -fms-compatibility-version before 19.00; vcc's is
+           _MSC_VER 1952, where it is the error of the standard */
         if (narrows) {
             VTRY_SET(r, extension_used(DiagnosticId::SemaNarrowing,
                                        at.first_token()));

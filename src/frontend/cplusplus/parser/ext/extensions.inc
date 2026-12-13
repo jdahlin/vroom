@@ -59,6 +59,9 @@ EXTENSION(GnuFloat128, "gnu_float128", Gnu,
 EXTENSION(ClangFloat16, "clang_float16", Clang,
           "clang Language Extensions, Half-Precision Floating Point: _Float16 and __bf16, "
           "types of 16 bits")
+EXTENSION(ClangCharTypeKeywords, "clang_char_type_keywords", Clang,
+          "clang: __char16_t and __char32_t, the spellings of char16_t and char32_t that libc++ "
+          "uses where the standard's keywords are off (C++03)")
 EXTENSION(GnuComplex, "gnu_complex", Gnu,
           "GCC manual 6.12, Complex Numbers: _Complex, __complex__ and __complex with float, "
           "double and long double")
