@@ -410,7 +410,8 @@ bool RawObjectBuilder::peel_address(SemanticIndex index, SemanticIndex &place,
             break;
         }
         /* [ext:clang_source_location] the address of its static object */
-        if (x.kind == SemanticNode::Kind::SourceLocation)
+        if (x.kind == SemanticNode::Kind::SourceLocation ||
+            x.kind == SemanticNode::Kind::LabelAddress)
             break;
         if (x.kind == SemanticNode::Kind::Binary &&
             record(x.type).kind == Type::Kind::Pointer &&
@@ -555,6 +556,15 @@ bool RawObjectBuilder::place_relocation(
     SemanticIndex place, int64_t addend, uint64_t base, TokenIndex at,
     OwnedArray<RawObjectRelocation> &relocations) const
 {
+    if (node(place).kind == SemanticNode::Kind::LabelAddress) {
+        relocations.append({.offset = static_cast<uint32_t>(base),
+                            .target = {.kind = RawObjectTarget::Kind::Label,
+                                       .literal = place,
+                                       .at = at},
+                            .addend = addend,
+                            .size = 8});
+        return true;
+    }
     if (node(place).kind == SemanticNode::Kind::SourceLocation) {
         relocations.append(
             {.offset = static_cast<uint32_t>(base),

@@ -175,8 +175,59 @@ bool CLowering::definition_body(EntityIndex e, uint32_t s, int variant)
     return direct_function(e, s, body.at, variant);
 }
 
-/* the static locals declared in the statement n: defined as the C body's
-   declarations would */
+/* [stmt.dcl]/4: the symbols of a static local the direct builder's code
+   uses: its data when constant-initialized, else the guard and the runtime
+   calls of the guarded initialization (the code itself is the builder's) */
+void CLowering::static_local_symbols(const SemanticNode &n)
+{
+    EntityIndex e = n.entity_a();
+    const Entity &x = analysis.entity_table[e];
+    QualifiedType object;
+    EntityIndex destructor = element_destructor(x.type, object);
+    SemanticIndex init =
+        n.as<SemanticNode::Kind::DeclarationStatement>().initializer();
+    bool constant = !init || constants.constant_initializer(init);
+    uint32_t s = symbol(e, n.at);
+    if (!s)
+        return;
+    if (init && constant && !raw_object(s, x.type, init, e)) {
+        fail("a constant initializer that is not emitted as data", n.at);
+        return;
+    }
+    if (!init && analysis.holds_data_member_pointer(x.type)) {
+        if (record(x.type).kind != Type::Kind::PointerToMember) {
+            fail("a pointer to data member zero-initialized as part of an "
+                 "object",
+                 n.at);
+            return;
+        }
+        uint32_t zero = null_member_pointer(x.type, n.at);
+        if (!zero)
+            return;
+        cc::ast_builder_symbol_body(c, s, zero);
+    }
+    if (destructor || !constant) {
+        if (destructor) {
+            /* (its destroying function and registration symbols are made
+               as the statements are) */
+            OwnedArray<uint32_t> registration;
+            static_destruction(e, registration, n.at);
+            if (*failure.what)
+                return;
+        }
+        guarded_static_symbols(e);
+        return;
+    }
+    cc::ast_builder_symbol_flags_add(c, s, cc::AstSymbolFlagDefined);
+    /* [impl.clang]: a static local is emitted with its function, referred to
+       or not; an inline function's where the function is */
+    if (analysis.entity_table[enclosing_function(e)].inline_)
+        cc::ast_builder_symbol_with_function(c, s);
+    else
+        cc::ast_builder_symbol_keep(c, s);
+}
+
+/* the static locals declared in the statement n */
 void CLowering::define_static_locals(SemanticIndex n)
 {
     if (!n || *failure.what || !analysis.semantics.contains(n))
@@ -187,10 +238,8 @@ void CLowering::define_static_locals(SemanticIndex n)
     case Kind::DeclarationStatement: {
         EntityIndex variable = x.as<Kind::DeclarationStatement>().variable();
         if (analysis.entity_table[variable].kind == Entity::Kind::Variable &&
-            !analysis.entity_table[variable].automatic) {
-            OwnedArray<uint32_t> discarded;
-            declaration_items(x, discarded);
-        }
+            !analysis.entity_table[variable].automatic)
+            static_local_symbols(x);
         return;
     }
     case Kind::ExpressionStatement:
@@ -1347,6 +1396,10 @@ bool CLowering::raw_data_set(uint32_t s, const RawObject &raw)
             string_literal_data(analysis, node(r.target.literal), data);
             sym = cc::ast_reference_string(cc::ast_builder_string_data(
                 c, data.bytes.data(), data.count, data.size, data.kind));
+        } else if (r.target.kind == RawObjectTarget::Kind::Label) {
+            /* [ext:gnu_labels_as_values]: &&label */
+            sym = label_address(
+                static_cast<uint32_t>(node(r.target.literal).value));
         } else if (r.target.kind == RawObjectTarget::Kind::SourceLocation) {
             location_reference = 0;
             if (!SourceLocation(node(r.target.literal)))

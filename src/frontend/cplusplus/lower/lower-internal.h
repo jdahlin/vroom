@@ -350,6 +350,7 @@ class CLowering : public CSymbolTable, public codegen::UnitServices
     /* a function the direct builder does not take: -fvir-report says why,
        -fvir-cxx=only fails */
     void define_static_locals(SemanticIndex n);
+    void static_local_symbols(const SemanticNode &n);
     void define_static_locals_in(SemanticIndex n);
     bool direct_declined(EntityIndex e, const char *why, TokenIndex at);
     codegen::SymbolIndex symbol_of(EntityIndex e) override;

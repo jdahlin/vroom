@@ -913,3 +913,16 @@ Objects over cxx/run at -O0 -g and -O2 byte-identical to before, cxx-run
 vcc-stress, vir-shape, vcc-abi pass.  `expression()` is still called for an
 extended temporary's data (`extended_temporary_data`) and for template
 parameter objects; those, and the C-body files, are next.
+
+Static locals without the C declaration (2026-12-13): `define_static_locals`
+no longer lowers each static local's declaration as C (`declaration_items`: the
+data's C initializer, the guarded initialization's statements, all discarded
+but for their symbols).  `static_local_symbols` makes only the symbols the
+direct builder uses: raw data for a constant initializer (`raw_object`, a label
+address as a `RawObjectTarget::Kind::Label`), the guard and runtime calls and
+the destroying functions (`static_destruction`, `guarded_static_symbols`)
+for a guarded one.  Objects over cxx/run at -O0 -g and -O2 identical to before
+but for two things: a static local with a destructor no longer has a stray line
+row (as clang's) and a string literal is numbered one lower in
+`expr.const-predefined-function-name`.  cxx-run -O0123 11468 and the harness
+set pass.
