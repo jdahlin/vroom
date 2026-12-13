@@ -127,7 +127,7 @@ ci_test(generic rename-table "" [=[ env VCC_BUILD="$BUILD" python3 src/tools/ren
 ci_test(generic x86-features "" [=[python3 bench/vcc-x86features.py --clang "${LLVM:-/usr/lib/llvm-23}/bin/clang" --vpp "$BUILD/vpp"]=])
 ci_test(generic x86-targets "" [=[ python3 bench/vcc-x86target.py --clang "${LLVM:-/usr/lib/llvm-23}/bin/clang" --vpp "$BUILD/vpp"]=])
 ci_test(generic task-test "" [=[   "$BUILD/task-test"]=])
-ci_test(generic vsh "" [=[         python3 bench/vsh-test.py]=])
+ci_test(generic vsh "" [=["$BUILD/vtest" suite vsh]=])
 ci_test(generic torture-dg "" [=[  python3 bench/test-torture-directives.py]=])
 ci_test(generic gcc-dg "" [=[      python3 bench/test-gcc-dg.py]=])
 ci_test(generic libc-test-harness "" [=[python3 bench/test-libc-test.py]=])

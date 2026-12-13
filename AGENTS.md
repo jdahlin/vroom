@@ -389,7 +389,7 @@ bench/vcc-sema.py batch -j 6        # the same in one vpp --batch process: ~3 s 
 bench/vcc-sema.py layout -j 6       # layouts/constants/decl types checked by clang (~70 s)
 bench/var-cmp.py work/build-x       # vcc ar against llvm-ar on an llvm-ar-built tree
 bench/var-cmp.py coff -j 4 [-n N]   # ... no kernel tree: COFF (MinGW) and ELF members, generated, import records, N mutants (~15 s)
-bench/vsh-test.py                   # vsh/rsh against dash on small recipes
+build/linux/src/vtest suite vsh       # vsh/rsh against dash's recorded answers (src/test/vsh: cases.tsv, cases.expect) on small recipes (0.3 s)
 bench/vobjcopy-cmp.sh               # vnm/vobjcopy against llvm-nm/llvm-objcopy on the build's uses
 bench/vobjcopy-any.py work/build-X  # ... and with other options on 200 random .o files
 bench/vbuild-test.py               # vbuild against ninja on a generated project (needs ninja; not in CI, <1 min)

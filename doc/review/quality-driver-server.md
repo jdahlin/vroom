@@ -167,7 +167,7 @@ be relative or empty).  Six more request fields travel as environment variables 
 `VCC_DIAG_DEDUP`.  The reply shares one int32 between exit statuses and three control codes.
 
 **rsh and shim.**  The subset is written down once, as a grammar, in `rsh.h:9-21`; `bail_char`
-(`rsh.c:60`) is its executable form and `bench/vsh-test.py` its test against dash.  Drift from
+(`rsh.c:60`) is its executable form and `vtest suite vsh` its test against dash.  Drift from
 the grammar, all on the safe side: `/bin/mkdir` is accepted (`rsh.c:386`), `trap` with `EXIT` or
 `0` declines (`:331-334`), an empty `xargs` input declines (`:308`), `2>file` declines (`:126`).
 `shim.c` is one source and two binaries (`vcc`; `vsh/sh` with `-DVSH`); `vld`, `vas`, `var`,

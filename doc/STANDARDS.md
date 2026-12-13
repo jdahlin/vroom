@@ -52,7 +52,7 @@ for any other standard below.
 | CFI / `.eh_frame` | codegen CFI directives | few | `vcc-cfi` |
 | Itanium EH tables (LSDA, `.gcc_except_table`) | `doc/PLAN-vir-eh.md` | 27 files mention LSDA | `vcc-eh`, `vcc-eh --lsda` (`bench/lsda.py`) |
 | Win64 SEH, `.xdata`/`.pdata` | `platform/win/unwind.cpp`, `.seh_*` | 16 files | `vcc-win64 --seh` (paused) |
-| ar archive format | `common/archive-reader.cpp`, `utils/ar.cpp` | n/a | `var-cmp`, `vsh-test` |
+| ar archive format | `common/archive-reader.cpp`, `utils/ar.cpp` | n/a | `var-cmp`, `vtest suite vsh` |
 
 ## Instruction sets and assembler syntax
 

@@ -1013,7 +1013,7 @@ generator, T14 KUnit, T15 static sizes, T13, T16, T17 after PIC/PIE.
   signal traps stay a no-op; rm/mkdir messages from strerror; fixdep only as
   a whole path component and an existing executable.)  **fixdep path match by suffix** (`utils/shell.c:414`): require the
   configured kernel tree.  **Wrong errno text** (`utils/shell.c:552,568,577`).
-  *Validate:* `bench/vsh-test.py` rows against dash (trap, other fixdep
+  *Validate:* `vtest suite vsh` rows against dash (trap, other fixdep
   paths, ENOENT/EACCES/ENOTDIR messages).
 
 ## Tier 4: quality
