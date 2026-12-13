@@ -474,11 +474,39 @@ SemanticAnalysis::constructible_types(SyntaxRef n, QualifiedType t,
             return AnalysisResult::WellFormed;
         }
         /* a volatile object is not copied by an implicit constructor */
-        if (count == 1 && arguments[0].type.cv().has(cv_volatile))
-            return not_supported_because(
-                n, "dcl.init",
-                "a constructibility trait: initialization from a volatile "
-                "object");
+        if (count == 1 && arguments[0].type.cv().has(cv_volatile)) {
+            /* [over.ics.ref]/3: no constructor taking a reference to a
+               non-volatile type binds the volatile object: with no
+               constructor template, none of a volatile parameter, and no
+               conversion function of the class, the class is not
+               constructible from it */
+            bool bindable = has_conversion_functions(c);
+            if (arguments[0].type.unqualified() !=
+                entity_table[c].type.unqualified())
+                bindable = true;
+            if (entity_table[c].details().constructor_templates)
+                bindable = true;
+            for (EntityIndex ctor : constructors_of(c)) {
+                const struct Type &ft =
+                    type_table[entity_table[ctor].type.unqualified()];
+                for (uint32_t i = 0; i < ft.parameter_count; i++) {
+                    QualifiedType p = type_table.parameters(
+                        entity_table[ctor].type.unqualified())[i];
+                    const struct Type &pt = type_table[p.unqualified()];
+                    if (pt.kind == Type::Kind::LvalueReference ||
+                        pt.kind == Type::Kind::RvalueReference)
+                        p = pt.operand;
+                    bindable = bindable || p.cv().has(cv_volatile);
+                }
+            }
+            if (bindable)
+                return not_supported_because(
+                    n, "dcl.init",
+                    "a constructibility trait: initialization from a "
+                    "volatile object");
+            value = false;
+            return AnalysisResult::WellFormed;
+        }
         bool one_of_its_own =
             count == 1 && same_or_derived_class(arguments[0], c);
         if (is_aggregate(c) && !one_of_its_own) {
