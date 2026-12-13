@@ -1,0 +1,13 @@
+_ZL9SafeUnrefIKN1W3RecEEiPT_ local
+_ZN1N1Y5InnerC2Ev weak comdat
+_ZN1N4BaseC2Ev weak comdat
+_ZN1W3RecC2Ev weak comdat
+_ZN1W3TwoC2Ev weak comdat
+_ZN1W3twoEv global
+_ZN1W3useEv weak comdat
+_ZN1W4makeEv global
+_ZN1W5OtherC2Ev weak comdat
+_ZN1WC2Ev weak comdat
+_ZNK1W3recEv weak comdat
+_ZNK3RefIN1W3RecEE5unrefEv weak comdat
+main global

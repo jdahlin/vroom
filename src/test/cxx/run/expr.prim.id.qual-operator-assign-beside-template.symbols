@@ -1,0 +1,5 @@
+_ZN1BC2Ev weak comdat
+_ZN7StorageI1BE3setIS0_EEvRKT_ weak comdat
+_ZN7StorageI1BE4moveEOS0_ weak comdat
+_ZN7StorageI1BEC2Ev weak comdat
+main global

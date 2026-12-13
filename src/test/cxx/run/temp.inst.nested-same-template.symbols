@@ -1,0 +1,14 @@
+_Z3getILi1EEiPK1AIS0_IS0_IS0_IsEEEE weak comdat
+_ZN1AIS_IS_IS_IsEEEEixEi weak comdat
+_ZN1AIS_IS_IsEEEixEi weak comdat
+_ZN1AIS_IsEEixEi weak comdat
+_ZN1AIsEixEi weak comdat
+_ZNK1AIS_IS_IS_IsEEEE2atEv weak comdat
+_ZNK1AIS_IS_IS_IsEEEEixEi weak comdat
+_ZNK1AIS_IS_IsEEE2atEv weak comdat
+_ZNK1AIS_IS_IsEEEixEi weak comdat
+_ZNK1AIS_IsEE2atEv weak comdat
+_ZNK1AIS_IsEEixEi weak comdat
+_ZNK1AIsE2atEv weak comdat
+_ZNK1AIsEixEi weak comdat
+main global

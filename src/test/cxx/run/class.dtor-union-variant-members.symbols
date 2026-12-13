@@ -1,0 +1,9 @@
+_ZN5ChainIJ1AEEC2Ev weak comdat
+_ZN5ChainIJ1AEED2Ev weak comdat
+_ZN5ChainIJi1AS0_EEC2Ev weak comdat
+_ZN5ChainIJi1AS0_EED2Ev weak comdat
+_ZN5NamedC2Ev weak comdat
+_ZN5NamedD2Ev weak comdat
+_ZN6HolderC2Ev weak comdat
+_ZN6HolderD2Ev weak comdat
+main global

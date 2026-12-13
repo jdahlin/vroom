@@ -1,0 +1,9 @@
+_Z4makeILi4EE5arrayIcXT_EEv weak comdat
+_Z5widenILsn2EExv weak comdat
+_Z8narrowedILi200EEiv weak comdat
+_ZN4wideILxn2EE3getEv weak comdat
+_ZN5tupleILi3EE3getEv weak comdat
+_ZN6memberILi6EE5countEv weak comdat
+_ZN6narrowILh200EE3getEv weak comdat
+_ZN7storageILm3EE3getEv weak comdat
+main global

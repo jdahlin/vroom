@@ -1,0 +1,34 @@
+_Z1fv global
+_ZL11dyn_derived local
+_ZL1s local
+_ZL3dyn local
+_ZNK10DynDerived1fEv weak comdat
+_ZNK3Dyn1fEv weak comdat
+_ZNK8DynMixed1fEv weak comdat
+_ZTV10DynDerived weak comdat
+_ZTV3Dyn weak comdat
+_ZTV8DynMixed weak comdat
+db global
+derived global
+dyn_array global
+dyn_mixed global
+fl global
+g global
+h global
+main global
+mixed global
+null_pointer global
+number_d global
+number_i global
+number_zero global
+numbers global
+plain global
+pointers global
+table global
+text global
+to_array global
+to_f global
+to_f2 global
+to_g global
+to_static global
+zeroed global

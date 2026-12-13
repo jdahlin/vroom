@@ -1,0 +1,6 @@
+_Z1fv global
+_ZN1AD2Ev weak comdat
+_ZN1BD2Ev weak comdat
+count global
+main global
+order global

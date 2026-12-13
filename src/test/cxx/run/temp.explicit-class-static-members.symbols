@@ -1,0 +1,5 @@
+_ZN2X0I2X1E1fEv weak comdat
+_ZN2X0I2X1E5valueE weak comdat
+_ZN2X0I2X3E1fEv weak comdat
+_ZN2X0I2X3E5valueE weak comdat
+main global

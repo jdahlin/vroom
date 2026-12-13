@@ -1,0 +1,12 @@
+vtest-expect exit=0
+one 3f80
+neg c000
+nan 7fc1
+inf ff80
+sub 0001
+negzero 8000
+rt 1234 17185
+w 4000
+sw 4040
+h 3c01
+hb 3e00 15872

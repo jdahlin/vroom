@@ -1,0 +1,4 @@
+_ZN3BigILi7EE8DivisionC2Ev weak comdat
+_ZN3BigILi7EEC2Ev weak comdat
+_ZNK3BigILi7EE6divideEi weak comdat
+main global

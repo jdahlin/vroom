@@ -1,0 +1,4 @@
+_Z4readRK4baseIiE global
+_ZN4nodeIiEC2Ev weak comdat
+_ZNK4baseIiE4hashEv weak comdat
+main global

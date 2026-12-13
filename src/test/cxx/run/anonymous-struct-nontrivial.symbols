@@ -1,0 +1,8 @@
+_ZL9destroyed local
+_ZN6HolderC2Ev weak comdat
+_ZN6HolderD2Ev weak comdat
+_ZN6HolderUt_D2Ev weak comdat
+_ZN7CountedC2Ev weak comdat
+_ZN7CountedD2Ev weak comdat
+_ZNK6Holder5totalEv weak comdat
+main global

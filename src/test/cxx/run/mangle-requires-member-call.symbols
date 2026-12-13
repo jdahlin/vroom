@@ -1,0 +1,4 @@
+_ZN6NumberILi1EE3setEiQcl2isILi1EEE weak comdat
+_ZN7InStateIJL6Status0EEE3setEiQcl3anyILS0_0ELS0_1EEE weak comdat
+_ZNK7InStateIJL6Status0EEE3getEvQcl3anyILS0_0ELS0_2EEE weak comdat
+main global

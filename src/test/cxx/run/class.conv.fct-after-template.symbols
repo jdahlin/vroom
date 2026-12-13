@@ -1,0 +1,7 @@
+_ZN5voidpC2EPv weak comdat
+_ZNK5othercvPT_IiEEv weak comdat
+_ZNK5othercvbEv weak comdat
+_ZNK5voidpcvPT_IcEEv weak comdat
+_ZNK5voidpcvPT_IiEEv weak comdat
+_ZNK5voidpcvbEv weak comdat
+main global

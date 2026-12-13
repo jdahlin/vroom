@@ -1,0 +1,28 @@
+_Z11in_externalv global
+_Z11in_templateIiEiv weak comdat
+_Z1fIZ11in_externalvE3$_0EiT_ local
+_Z1fIZ11in_externalvE6c_enumEiT_ local
+_Z1fIZ11in_externalvE8cpp_enumEiT_ local
+_Z1fIZ11in_templateIiEivE1EEiT_ weak comdat
+_Z1fIZ11in_templateIiEivEUt_EiT_ weak comdat
+_Z1fIZ9in_inlinevE1EEiT_ weak comdat
+_Z1fIZ9in_inlinevE1E_0EiT_ weak comdat
+_Z1fIZ9in_inlinevEN1L2InEEiT_ weak comdat
+_Z1fIZ9in_inlinevEN1LUt_EEiT_ weak comdat
+_Z1fIZ9in_inlinevEUlvE_EiT_ weak comdat
+_Z1fIZ9in_inlinevEUt0_EiT_ weak comdat
+_Z1fIZ9in_inlinevEUt1_EiT_ weak comdat
+_Z1fIZ9in_inlinevEUt_EiT_ weak comdat
+_Z1fIZL9in_staticvE3$_1EiT_ local
+_Z1fIZL9in_staticvE3$_2EiT_ local
+_Z1fIZL9in_staticvE3$_3EiT_ local
+_Z1fIZN1M1mEvE1NEiT_ weak comdat
+_Z1fIZN1M1mEvEUt_EiT_ weak comdat
+_Z9in_inlinev weak comdat
+_ZL9in_staticv local
+_ZN1M1mEv weak comdat
+_ZZ9in_inlinevEN1L1hEv weak comdat
+_ZZ9in_inlinevENUt0_1hEv weak comdat
+_ZZL9in_staticvEN3$_01hEv local
+_ZZL9in_staticvEN3$_11hEv local
+main global

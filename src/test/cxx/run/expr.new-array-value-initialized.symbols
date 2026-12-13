@@ -1,0 +1,10 @@
+_ZL4makeI7membersEPT_m local
+_ZL4makeI9destroyedEPT_m local
+_ZL4makeIiEPT_m local
+_ZL5arena local
+_ZN11constructedC2Ev weak comdat
+_ZN7membersC2Ev weak comdat
+_ZN9destroyedD2Ev weak comdat
+_ZdaPv global
+_Znam global
+main global

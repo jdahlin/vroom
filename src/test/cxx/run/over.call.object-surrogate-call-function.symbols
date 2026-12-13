@@ -1,0 +1,7 @@
+_Z2mkPii global
+_Z4callPi global
+_ZN3OptaSEPFP1SPiiE weak comdat
+_ZNK4BasecvPFP1SPiiEEv weak comdat
+main global
+o global
+s global

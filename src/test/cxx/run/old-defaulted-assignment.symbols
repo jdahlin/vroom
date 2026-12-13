@@ -1,0 +1,9 @@
+_ZN1MC2Ev weak comdat
+_ZN1MaSEOS_ weak comdat
+_ZN1MaSERKS_ weak comdat
+_ZN1RC2Ev weak comdat
+_ZN1RaSEOS_ weak comdat
+_ZN1RaSERKS_ weak comdat
+copies global
+main global
+moves global

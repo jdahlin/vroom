@@ -1,0 +1,7 @@
+_Z4makev global
+_ZL5value local
+_ZN3PtrC2E6PtrRef weak comdat
+_ZN3PtrC2EPi weak comdat
+_ZN3PtrC2ERS_ weak comdat
+_ZN3Ptrcv6PtrRefEv weak comdat
+main global

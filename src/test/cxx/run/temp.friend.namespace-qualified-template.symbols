@@ -1,0 +1,4 @@
+_ZN5outer2v16detail3mixIiEET_S3_NS1_4WeakE weak comdat
+_ZN5outer2v16detail3mixIlEET_S3_NS1_4WeakE weak comdat
+_ZNK5outer2v16detail5State4seedEv weak comdat
+main global

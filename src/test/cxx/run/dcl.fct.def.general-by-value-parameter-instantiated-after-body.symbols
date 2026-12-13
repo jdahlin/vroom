@@ -1,0 +1,6 @@
+_ZN12function_refIFbcEE2cbIZ4mainE3$_0EEblc local
+_ZN12function_refIFbcEEC2IZ4mainE3$_0EEOT_ local
+_ZNK12function_refIFbcEEclEc weak comdat
+_ZNK1S7find_ifE12function_refIFbcEE weak comdat
+_ZZ4mainENK3$_0clEc local
+main global

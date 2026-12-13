@@ -1,0 +1,7 @@
+_ZN8CGCallee10forBuiltinEv weak comdat
+_ZN8CGCallee8forPlainEv weak comdat
+_ZN8CGCalleeC2ENS_11SpecialKindE weak comdat
+_ZN8CGCalleeC2ENS_5PlainEi weak comdat
+_ZNK8CGCallee5valueEv weak comdat
+_ZNK8CGCallee7builtinEv weak comdat
+main global

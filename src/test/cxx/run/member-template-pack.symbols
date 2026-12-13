@@ -1,0 +1,5 @@
+_ZN1S10first_plusIiJiiEEEiT_DpOT0_ weak comdat
+_ZN1S5countIJiiiEEEiDpT_ weak comdat
+_ZN1SC2IJEEEDpT_ weak comdat
+_ZN1SC2IJiiEEEDpT_ weak comdat
+main global

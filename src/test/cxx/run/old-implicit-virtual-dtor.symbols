@@ -1,0 +1,19 @@
+_ZN2exC2Ei weak comdat
+_ZN2exD0Ev weak comdat
+_ZN2exD2Ev weak comdat
+_ZN2pe6createEi weak comdat
+_ZN2peC2Ei weak comdat
+_ZN2peD0Ev weak comdat
+_ZN2peD2Ev weak comdat
+_ZN3bufC2Ei weak comdat
+_ZN3bufD2Ev weak comdat
+_ZN4baseC2Ev weak comdat
+_ZN4baseD0Ev weak comdat
+_ZN4baseD2Ev weak comdat
+_ZNK2ex4whatEv weak comdat
+_ZNK4base4whatEv weak comdat
+_ZTV2ex weak comdat
+_ZTV2pe weak comdat
+_ZTV4base weak comdat
+freed global
+main global

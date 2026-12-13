@@ -1,0 +1,6 @@
+_ZN6AtomicI1SE16compare_exchangeERS0_S0_ weak comdat
+_ZN6AtomicI1SE4loadEv weak comdat
+_ZN6AtomicI1SE5storeES0_ weak comdat
+_ZN6AtomicI1SE8exchangeES0_ weak comdat
+main global
+x global

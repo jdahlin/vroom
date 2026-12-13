@@ -1,0 +1,5 @@
+_ZN5relay4pickEc global
+_ZN6source4pickEf global
+_ZN6source4pickIiEEiPT_ weak comdat
+_ZN6target4pickEi global
+main global

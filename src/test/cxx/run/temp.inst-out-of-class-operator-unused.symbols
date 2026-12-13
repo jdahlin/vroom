@@ -1,0 +1,6 @@
+_ZN6holderIiEC2Ev weak comdat
+_ZN6holderIiEaSERKS0_ weak comdat
+_ZN6holderIiElsIiEERS0_T_ weak comdat
+_ZN6holderIiEpLERKS0_ weak comdat
+main global
+unused global

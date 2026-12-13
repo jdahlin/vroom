@@ -1,0 +1,5 @@
+_ZN1AC2Ev weak comdat
+_ZN1AcvPT_IcEEv global
+_ZN1AcvPT_IiEEv weak comdat
+_ZN1AcvPT_IvEEv weak comdat
+main global

@@ -1,0 +1,5 @@
+_Z5plainIiTniLi0EEi3boxIT_E weak comdat
+_Z6nestedIcTnlLl2EEi3boxIT_E weak comdat
+_ZN4sinklsEPi weak comdat
+_ZlsIiTniLi0EER4sinkS1_RK5ownerIT_E weak comdat
+main global

@@ -1,0 +1,6 @@
+_Z4bumpR1P weak comdat
+_ZL3run1PN1n1QES1_ local
+_ZN1PC2Ev weak comdat
+_ZN1n1QC2Ev weak comdat
+_ZN1n3addERNS_1QES1_ weak comdat
+main global

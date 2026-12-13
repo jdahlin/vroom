@@ -1,0 +1,18 @@
+_GLOBAL__sub_I_const_array_dynamic_initialization.cpp local
+_ZGVZ4mainE10aggregates local
+_ZGVZ4mainE5local local
+_ZGVZ4mainE7scalars local
+_ZL4nexti local
+_ZL6global local
+_ZL6nested local
+_ZN1SC2Ei weak comdat
+_ZN1SD2Ev weak comdat
+_ZZ4mainE10aggregates local
+_ZZ4mainE5local local
+_ZZ4mainE7scalars local
+__cxx_global_array_dtor local
+__cxx_global_array_dtor.2 local
+__cxx_global_array_dtor.3 local
+__cxx_global_var_init local
+__cxx_global_var_init.1 local
+main global

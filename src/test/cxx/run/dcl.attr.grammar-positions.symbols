@@ -1,0 +1,16 @@
+_Z10after_typei global
+_Z4openRK3BoxIiE weak comdat
+_Z4samePi global
+_ZN3BoxIiE3refEv weak comdat
+_ZN4SpinC2Ev weak comdat
+_ZN5Alias6lockedEv weak comdat
+_ZN5AliasC2Ei weak comdat
+_ZN5AliasptEv weak comdat
+_ZN6WarnedC2Ev weak comdat
+_ZNK5Alias3getEv weak comdat
+_ZNK5Alias5twiceEv weak comdat
+_ZNR5AliasdeEv weak comdat
+_ZZ4mainENK3$_0clEv local
+counter global
+main global
+mu global

@@ -1,0 +1,6 @@
+_Z4calli global
+_Z4makev global
+_Z4readi6holderIiE global
+_ZN6holderIiEC2Ev weak comdat
+_ZN6holderIiED2Ev weak comdat
+main global

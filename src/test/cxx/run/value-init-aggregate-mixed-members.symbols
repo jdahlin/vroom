@@ -1,0 +1,7 @@
+_ZL11check_mixedl local
+_ZL13check_derivedv local
+_ZL8scribblePvm local
+_ZN5mixedC2Ev weak comdat
+_ZN7counterC2Ev weak comdat
+_ZN7derivedC2Ev weak comdat
+main global

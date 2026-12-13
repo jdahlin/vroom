@@ -1,0 +1,4 @@
+_ZNK12WithEqualityeqERKS_ weak comdat
+_ZeqRK4PairIi12WithEqualityES3_ weak comdat
+_ZneRK4PairIi12WithEqualityES3_ weak comdat
+main global

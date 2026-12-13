@@ -1,0 +1,10 @@
+_ZL2f2v local
+_ZL2f3v local
+_ZL2f4v local
+_ZL8scribblev local
+_ZN3boxIiEC2EPKc weak comdat
+_ZN3boxIiEC2Ev weak comdat
+_ZN3boxIiED2Ev weak comdat
+_ZN3repC2Ei weak comdat
+_ZNK3boxIiE4sizeEv weak comdat
+main global

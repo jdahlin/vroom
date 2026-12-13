@@ -23,7 +23,7 @@ test.  A line `/* vcc-xfail: TODO item */` in caller.c marks a known bug
 --host only.  Exit status 1 on any failure.
 A directory of src/test/cxx/abi (listed as cxx/NAME) is a C++ test
 (doc/PLAN-cxx-sema.md C5.3): caller.cpp and callee.cpp, built by clang++ and
-by vcc's C++ front end with bench/cxx-run.py's options; arm64 Linux, and
+by vcc's C++ front end with vtest suite cxx-run's options; arm64 Linux, and
 --target x86_64 for a test whose caller.cpp says `abi-cxx-x86_64`; skipped
 for the other targets.  `/* abi-vflags: FLAGS */` in either half gives
 vcc's build of that half extra flags (-fvir-cxx=only: the C++ front end's

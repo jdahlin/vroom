@@ -1,0 +1,4 @@
+_ZN1SC2ESt16initializer_listIdE weak comdat
+_ZN1SC2ESt16initializer_listIiE weak comdat
+_ZN1SC2Ev weak comdat
+main global

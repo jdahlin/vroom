@@ -1,0 +1,5 @@
+_ZN5child4nodeEj weak comdat
+_ZN5child5tokenEj weak comdat
+_ZNK5child4nodeEv weak comdat
+_ZNK5child8is_tokenEv weak comdat
+main global

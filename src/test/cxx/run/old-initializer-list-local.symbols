@@ -1,0 +1,6 @@
+_ZL2f1v local
+_ZL2f2v local
+_ZNKSt16initializer_listIhE3endEv weak comdat
+_ZNKSt16initializer_listIhE5beginEv weak comdat
+_ZNKSt16initializer_listIiE4sizeEv weak comdat
+main global

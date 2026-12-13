@@ -1,0 +1,5 @@
+_GLOBAL__sub_I_lex.name_builtin_in_reopened_namespace.cpp local
+_ZN1A1gIdEEdT_ weak comdat
+_ZN1A1zE global
+__cxx_global_var_init local
+main global

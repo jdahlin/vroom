@@ -1,0 +1,4 @@
+_ZN2OpC2E7Storage weak comdat
+_ZN4BitsC2Ej weak comdat
+_ZN7StorageC2E4Bits weak comdat
+main global

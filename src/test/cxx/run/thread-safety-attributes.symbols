@@ -1,0 +1,13 @@
+_ZN1GC2ER1M weak comdat
+_ZN1GD2Ev weak comdat
+_ZN1M11lock_sharedEv weak comdat
+_ZN1M13unlock_sharedEv weak comdat
+_ZN1M3rawEv weak comdat
+_ZN1M4lockEv weak comdat
+_ZN1M5touchEv weak comdat
+_ZN1M6unlockEv weak comdat
+_ZN1M8try_lockEv weak comdat
+_ZN1MC2Ev weak comdat
+_ZN1S1fEv weak comdat
+_ZN1SC2Ev weak comdat
+main global

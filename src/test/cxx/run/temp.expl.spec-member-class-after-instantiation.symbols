@@ -1,0 +1,7 @@
+_ZN5ProxyI1F1MJEE6ResultC2ERS0_ weak comdat
+_ZN5ProxyI1M1FJEE3runERS1_ global
+_ZN5ProxyI1M1FJEE6ResultC2ERS0_i weak comdat
+_ZNK5ProxyI1F1MJEE6Result4kindEv weak comdat
+_ZNK5ProxyI1M1FJEE6Result4kindEv weak comdat
+_ZZN5ProxyI1M1FJEE3runERS1_E1m local
+main global

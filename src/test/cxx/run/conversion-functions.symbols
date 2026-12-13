@@ -1,0 +1,15 @@
+_ZL4text local
+_ZL5seven local
+_ZL5twicei local
+_ZL5whichi local
+_ZL7as_longRK3Int local
+_ZN3RefcvRiEv weak comdat
+_ZN4FlagC2Ei weak comdat
+_ZN4TextcvlEv weak comdat
+_ZN5MovedcvOiEv weak comdat
+_ZN7PointercvPiEv weak comdat
+_ZNK3IntcviEv weak comdat
+_ZNK4FlagcvbEv weak comdat
+_ZNK4TextcvPKcEv weak comdat
+_ZNK8ConstantcvjEv weak comdat
+main global

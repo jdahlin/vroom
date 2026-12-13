@@ -42,7 +42,7 @@ def load(name, path):
 def inputs():
     """(key, source, flags) for every input"""
     out = []
-    run = load('cxxrun', os.path.join(B, 'cxx-run.py'))
+    run = load('cxxrun', os.path.join(B, 'cxx-run-flags.py'))
     for f in sorted(os.listdir(run.TESTS)):
         if not f.endswith('.cpp'):
             continue

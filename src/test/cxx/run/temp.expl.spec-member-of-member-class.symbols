@@ -1,0 +1,5 @@
+_ZN5StackI4NodeE4Iter3getEv global
+_ZN5StackI4NodeE4IterC1EPKS0_b global
+_ZN5StackI4NodeE4IterC2EPKS0_b global
+_ZNK5StackI4NodeE5firstEv global
+main global

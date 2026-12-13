@@ -1,0 +1,8 @@
+_Z5totalIJiiEEiDpT_ weak comdat
+_ZL4use2IZN3Gen3RunIiEEivEUlDpT_E_EiT_ local
+_ZN3Gen3RunIiEEiv weak comdat
+_ZN3Gen6GetArgIiLi1EEEiv weak comdat
+_ZN3Gen6GetArgIiLi2EEEiv weak comdat
+_ZN3GenC2Ev weak comdat
+_ZZN3Gen3RunIiEEivENKUlDpT_E_clIJ1CILi1EES5_ILi2EEEEEDaS2_ weak comdat
+main global

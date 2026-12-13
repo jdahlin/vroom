@@ -1,0 +1,6 @@
+_ZN12_GLOBAL__N_16hidden1mE local
+_ZN12_GLOBAL__N_16hidden1nE local
+_ZN7clock_a5countE weak comdat
+_ZN7clock_a9is_steadyE weak comdat
+_ZN7clock_b9is_steadyE weak comdat
+main global

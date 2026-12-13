@@ -1,0 +1,8 @@
+_ZN1A4LoadI3Arri2FCEE2TNIT1_ES3_IT_EiS3_IT0_Ei weak comdat
+_ZN1A4LoadI3ArriEE2TNINT_8ElementTEES2_IS3_ES2_IT0_Ei weak comdat
+_ZN1A4LoadI3Arrl2MOEE2TNIT1_ES3_IT_EiS3_IT0_Ei weak comdat
+_ZN2TNI2FCEC2Ev weak comdat
+_ZN2TNI2MOEC2Ev weak comdat
+_ZN2TNI3ArrEC2Ev weak comdat
+_ZN2TNIiEC2Ev weak comdat
+main global

@@ -1,0 +1,7 @@
+_Z3sumSt16initializer_listIiE global
+_Z5sizesIJcsiEEiv weak comdat
+_ZN6traitsIJcsiEE5countEv weak comdat
+_ZNKSt16initializer_listIiE3endEv weak comdat
+_ZNKSt16initializer_listIiE4sizeEv weak comdat
+_ZNKSt16initializer_listIiE5beginEv weak comdat
+main global

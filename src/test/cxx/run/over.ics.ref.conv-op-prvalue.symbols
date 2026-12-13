@@ -1,0 +1,4 @@
+_ZL9take_rrefO3Dst local
+_ZN3DstC2Ei weak comdat
+_ZNK3Srccv3DstEv weak comdat
+main global

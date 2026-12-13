@@ -1,0 +1,4 @@
+_ZN1M4findERKPK1D weak comdat
+_ZN6SourceIP1DEC2ES1_ weak comdat
+_ZN6SourceIP1DEcvS1_Ev weak comdat
+main global

@@ -1,0 +1,3 @@
+_ZN4baseC2Ei weak comdat
+_ZN7derivedCI24baseEi weak comdat
+main global

@@ -1,0 +1,10 @@
+_ZL4hits local
+_ZN1LIiE1DC2ERS0_ weak comdat
+_ZN1LIiE1DclEv weak comdat
+_ZN1LIiEC2Ev weak comdat
+_ZN1LIiED2Ev weak comdat
+_ZN1RC2ER1V weak comdat
+_ZN1VC2Ev weak comdat
+_ZNK1LIiE4sizeEv weak comdat
+_ZNK1LIiE5otherEv weak comdat
+main global

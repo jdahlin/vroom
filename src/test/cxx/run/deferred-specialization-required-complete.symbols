@@ -1,0 +1,5 @@
+_ZN2upI6regionED2Ev weak comdat
+_ZN3vecI2upI6regionELj8EED2Ev weak comdat
+_ZN6region4makeEv global
+_ZNK3vecI2upI6regionELj8EE4sizeEv weak comdat
+main global

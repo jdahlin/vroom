@@ -1,0 +1,4 @@
+_ZNK4View4selfEv weak comdat
+_ZNK4View5beginEv weak comdat
+_ZeqRKN4View8IteratorES2_ weak comdat
+main global

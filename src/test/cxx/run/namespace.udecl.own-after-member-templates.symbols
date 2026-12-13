@@ -1,0 +1,5 @@
+_ZN11FactoryBaseI7FactoryE3NewIiEET_S3_ weak comdat
+_ZN11FactoryBaseI7FactoryE3NewIlLi7EEET_v weak comdat
+_ZN7Factory3NewEPKci weak comdat
+_ZN7Factory4bothEv weak comdat
+main global

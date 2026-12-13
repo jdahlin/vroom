@@ -1,0 +1,5 @@
+_ZN5Scale5twiceEi weak comdat
+_ZNK5Scale3sumEiii global
+_ZNK5Scale5applyEii weak comdat
+_ZNK5ScaleclEii weak comdat
+main global

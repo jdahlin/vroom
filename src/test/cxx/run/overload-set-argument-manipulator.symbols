@@ -1,0 +1,14 @@
+_Z2wsR3OutIcE global
+_Z2wsR3OutIwE global
+_Z4bumpR4Free global
+_Z4bumpR4Freei global
+_Z4endlIcER3OutIT_ES3_ weak comdat
+_Z5flushIcER3OutIT_ES3_ weak comdat
+_ZN3OutIcEC2Ev weak comdat
+_ZN4FreeC2Ev weak comdat
+_ZN6StreamC2Ev weak comdat
+_ZN6StreamlsEPFR3OutIcES2_E weak comdat
+_ZN6StreamlsEi weak comdat
+_ZlsR4FreePFS0_S0_E global
+_ZlsR4Freei global
+main global

@@ -1,0 +1,7 @@
+_Z1hIdTnPAstT__iXadL_Z4arr8EEEiv weak comdat
+_Z1hIiTnPAstT__iXadL_Z4arr4EEEiv weak comdat
+_ZN1SILi4EXadL_Z4arr4EEE3getEv weak comdat
+_ZN1SILi8EXadL_Z4arr8EEE3getEv weak comdat
+arr4 global
+arr8 global
+main global

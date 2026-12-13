@@ -1,0 +1,4 @@
+vtest-expect exit=0
+4 99
+6 4
+101 4

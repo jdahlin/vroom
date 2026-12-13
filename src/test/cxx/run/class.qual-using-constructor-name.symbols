@@ -1,0 +1,14 @@
+_ZN12checked_baseI4LessEC2ES0_ weak comdat
+_ZN12checked_baseI4LessECI24LessEii weak comdat
+_ZN1n3BoxIiEC2Ei weak comdat
+_ZN4LessC2Ei weak comdat
+_ZN4LessC2Eii weak comdat
+_ZN5PlainCI24LessEii weak comdat
+_ZN7DerivedIiE4selfEv weak comdat
+_ZN7DerivedIiECI2N1n3BoxIiEEEi weak comdat
+_ZN7adapterI4LessE7checked4baseEv weak comdat
+_ZN7adapterI4LessE7checkedC2ES0_ weak comdat
+_ZN7adapterI4LessE7checkedCI24LessEii weak comdat
+_ZNK12checked_baseI4LessE4copyEv weak comdat
+_ZNK5Plain5twiceEv weak comdat
+main global

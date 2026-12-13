@@ -1,0 +1,6 @@
+_ZN1WIiE5ClearEv weak comdat
+_ZN1WIiE7Segment6DeleteEPS1_ weak comdat
+_ZN1WIiE7SegmentC2Ev weak comdat
+_ZN1WIiEC2Ev weak comdat
+deleted global
+main global

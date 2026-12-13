@@ -1,0 +1,7 @@
+_ZN3lib6detail7to_jsonINS_1JEEEvRT_i weak comdat
+_ZN3udtL7to_jsonERN3lib1JERKNS_7addressE local
+_ZN3udtL7to_jsonIN3lib1JEEEvRT_RKNS_6personE local
+_ZNK3lib6detail2fnclIRKN3udt7addressEEEvRNS_1JEOT_ weak comdat
+_ZNK3lib6detail2fnclIRN3udt6personEEEvRNS_1JEOT_ weak comdat
+_ZNK3lib6detail2fnclIiEEvRNS_1JEOT_ weak comdat
+main global

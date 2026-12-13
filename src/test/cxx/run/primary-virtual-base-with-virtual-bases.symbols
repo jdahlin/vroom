@@ -1,0 +1,29 @@
+_Z6call_bP1B global
+_Z6call_dP1D global
+_Z6call_xP1X global
+_Z6call_yP1Y global
+_ZN1B1bEv weak comdat
+_ZN1BC2Ev weak comdat
+_ZN1CC2Ev weak comdat
+_ZN1D1dEv weak comdat
+_ZN1DC2Ev weak comdat
+_ZN1G1xEv weak comdat
+_ZN1G1yEv weak comdat
+_ZN1GC1Ev weak comdat
+_ZN1X1xEv weak comdat
+_ZN1XC2Ev weak comdat
+_ZN1Y1yEv weak comdat
+_ZN1YC2Ev weak comdat
+_ZN2G2C1Ev weak comdat
+_ZTC1G0_1X weak comdat
+_ZTC2G20_1C weak comdat
+_ZTC2G28_1D weak comdat
+_ZTT1G weak comdat
+_ZTT2G2 weak comdat
+_ZTV1B weak comdat
+_ZTV1G weak comdat
+_ZTV1Y weak comdat
+_ZTV2G2 weak comdat
+_ZTv0_n24_N1G1yEv weak comdat
+_ZTv0_n32_N1G1xEv weak comdat
+main global

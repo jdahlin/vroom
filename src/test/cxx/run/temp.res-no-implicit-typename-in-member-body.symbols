@@ -1,0 +1,4 @@
+_ZN1EC2Ej weak comdat
+_ZNK4BaseILi3EE6biasedEv weak comdat
+_ZNK4ImplILi3EE3getEv weak comdat
+main global

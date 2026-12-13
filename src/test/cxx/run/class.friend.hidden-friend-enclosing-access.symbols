@@ -1,0 +1,7 @@
+_ZN2ns6StrongIiJNS_7CompareEEEC2Ei weak comdat
+_ZN2nsssERKNS_6StrongIiJNS_7CompareEEEES4_ weak comdat
+_ZNSt15strong_ordering4lessE weak comdat
+_ZNSt15strong_ordering5equalE weak comdat
+_ZNSt15strong_ordering7greaterE weak comdat
+_ZStltSt15strong_orderingi weak comdat
+main global

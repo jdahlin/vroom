@@ -1,0 +1,7 @@
+_Z10via_friendR1C global
+_ZN1C3pubIiEET_S1_ weak comdat
+_ZN1C4instIiEET_S1_ weak comdat
+_ZN1C4privIiEET_S1_ weak comdat
+_ZN1C4protIiEET_S1_ weak comdat
+_ZN1E3useEv weak comdat
+main global

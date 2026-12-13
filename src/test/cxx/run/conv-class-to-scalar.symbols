@@ -1,0 +1,5 @@
+_ZL4pick1Q local
+_ZN1WC2E1Q weak comdat
+_ZN4BaseC2Ev weak comdat
+_ZN7DerivedC2Ev weak comdat
+main global

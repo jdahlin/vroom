@@ -1,0 +1,4 @@
+_ZN5StyleC2Eii weak comdat
+_ZN5StyleC2Ev weak comdat
+_ZZ4mainE1c local
+main global

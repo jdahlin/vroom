@@ -1,0 +1,5 @@
+_Z3runv weak comdat
+_ZN4WideC2Ell weak comdat
+_ZN7CounterC2EPiRKi weak comdat
+_ZN7CounterD2Ev weak comdat
+main global

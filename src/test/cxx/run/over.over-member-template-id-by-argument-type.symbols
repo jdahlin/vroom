@@ -1,0 +1,8 @@
+_Z4takePFiRK4InfoEi global
+_ZN1C1aERK4Info weak comdat
+_ZN1C1bERK4Infoi weak comdat
+_ZN1C1cERK4Argsi weak comdat
+_ZN1C4callIXadL_ZNS_1aERK4InfoEEEEiS3_ weak comdat
+_ZN1C4callIXadL_ZNS_1bERK4InfoiEEEEiS3_ weak comdat
+_ZN1C4callIXadL_ZNS_1cERK4ArgsiEEEEiRK4Info weak comdat
+main global

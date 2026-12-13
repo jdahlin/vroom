@@ -1,0 +1,12 @@
+_Z3useR4base global
+_ZN4base6numberEv weak comdat
+_ZN4baseC2Ev weak comdat
+_ZN4textC2Ei weak comdat
+_ZN4textD2Ev weak comdat
+_ZN7derived6numberEv weak comdat
+_ZN7derivedC2Ev weak comdat
+_ZNK4base4nameEv weak comdat
+_ZNK7derived4nameEv weak comdat
+_ZTV4base weak comdat
+_ZTV7derived weak comdat
+main global

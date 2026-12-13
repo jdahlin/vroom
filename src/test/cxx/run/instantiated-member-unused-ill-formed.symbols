@@ -1,0 +1,5 @@
+_ZN8durationIiErMERKi weak comdat
+_ZNK8durationIdE5countEv weak comdat
+_ZNK8durationIiE5countEv weak comdat
+global global
+main global

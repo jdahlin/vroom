@@ -1,0 +1,10 @@
+_Z5call1IXadL_Z5twiceiEEEiv weak comdat
+_Z5call2IL_Z5twiceiiEEiv weak comdat
+_Z5twicei global
+_Z5twiceii global
+_ZN2ItIRKiLb1EXadL_ZN4ListIiE5FirstEPK5BlockEEXadL_ZNS3_7GetItemES6_iEEE3getEPS4_ weak comdat
+_ZN2ItIRiLb0EXadL_ZN4ListIiE5FirstEPK5BlockEEXadL_ZNS2_7GetItemEPS3_iEEE3getES6_ weak comdat
+_ZN4ListIiE5FirstEPK5Block weak comdat
+_ZN4ListIiE7GetItemEP5Blocki weak comdat
+_ZN4ListIiE7GetItemEPK5Blocki weak comdat
+main global

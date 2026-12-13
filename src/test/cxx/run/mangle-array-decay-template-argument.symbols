@@ -1,0 +1,5 @@
+_ZN8Template1aE global
+_ZN8Template1bE global
+_ZN8Template1fIXadL_ZNS_1aEEEEEiv weak comdat
+_ZN8Template1fIXadsoiL_ZNS_1bEEEEEEiv weak comdat
+main global

@@ -1,0 +1,12 @@
+_GLOBAL__sub_I_class.temporary_namespace_argument.cpp local
+_ZL5table local
+_ZN3$_08__invokeEPKv local
+_ZN3$_18__invokeEPKv local
+_ZN3VarC2EO4Mask weak comdat
+_ZN3VarC2EO4Mono weak comdat
+_ZNK3$_0clEPKv local
+_ZNK3$_0cvPFiPKvEEv local
+_ZNK3$_1clEPKv local
+_ZNK3$_1cvPFiPKvEEv local
+__cxx_global_var_init local
+main global

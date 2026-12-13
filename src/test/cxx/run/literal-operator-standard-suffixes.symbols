@@ -1,0 +1,6 @@
+_ZN1Lli2svEPKcm weak comdat
+_ZNSt8literals15chrono_literals5hoursC2El weak comdat
+_ZNSt8literals15chrono_literalsli1hEy weak comdat
+_ZNSt8literals15chrono_literalsli2_xEy weak comdat
+_ZNSt8literals15chrono_literalsli3minEy weak comdat
+main global

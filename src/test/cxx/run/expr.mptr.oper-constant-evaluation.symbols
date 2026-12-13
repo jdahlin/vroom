@@ -1,0 +1,4 @@
+_Z15through_pointerM10InvokeTesti weak comdat
+_Z8call_refv weak comdat
+_ZN10InvokeTest6getRefEv weak comdat
+main global

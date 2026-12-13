@@ -1,0 +1,7 @@
+_ZN1CIisE4makeEv weak comdat
+_ZN1CIisEC2EOS0_ weak comdat
+_ZN1CIisEC2ERKs weak comdat
+_ZNK1CIisE3sumEv weak comdat
+_ZNK1CIisE5firstEv weak comdat
+_ZNK1CIisE6secondEv weak comdat
+main global

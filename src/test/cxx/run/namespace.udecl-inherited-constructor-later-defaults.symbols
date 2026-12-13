@@ -1,0 +1,7 @@
+_ZN1P1RCI2NS_1TEERS_b weak comdat
+_ZN1P1RD2Ev weak comdat
+_ZN1P1T6RevertEv weak comdat
+_ZN1P1TC2ERS_b weak comdat
+_ZN1P1fEv weak comdat
+_ZZN1P1fEvENKUlvE_clEv weak comdat
+main global

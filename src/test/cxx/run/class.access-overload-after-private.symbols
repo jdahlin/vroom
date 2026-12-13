@@ -1,0 +1,4 @@
+_ZN1HC2Ev weak comdat
+_ZNK1H4sizeEv weak comdat
+_ZNK1UIiE4sizeEv weak comdat
+main global

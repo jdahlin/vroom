@@ -1,0 +1,5 @@
+_ZN11slice_arrayIiEC2Ev weak comdat
+_ZN11slice_arrayIlEC2Ev weak comdat
+_ZN8valarrayIiEC2ERK11slice_arrayIiE weak comdat
+_ZN8valarrayIlEC2ERK11slice_arrayIlE weak comdat
+main global

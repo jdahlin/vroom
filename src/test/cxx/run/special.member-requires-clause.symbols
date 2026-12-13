@@ -1,0 +1,6 @@
+_ZL5moves local
+_ZL6copies local
+_ZN3BoxIiEC2Ei weak comdat
+_ZN4PickI8NoAssignEaSERKS1_ weak comdat
+_ZN8DeletingIdE1fEvQnt8integralIT_E weak comdat
+main global

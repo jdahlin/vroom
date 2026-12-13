@@ -1,0 +1,5 @@
+_Z5twicei global
+_ZN12ptr_callableIPFiiEEC2ES1_ weak comdat
+_ZNK12ptr_callableIPFiiEEclIJRiETnN9enable_ifIXneszclclL_Z7declvalIS1_EOT_vEEspcl7declvalIT_EEELi0EEiE4typeELi0EEEDcDpOS9_ weak comdat
+_ZNK6mappedIPFiiEEdeEv weak comdat
+main global

@@ -1,0 +1,21 @@
+vtest-expect exit=4
+-- 0
+T(2)
+~T(2)
+T(4)
+~T(4)
+end
+-- 1
+T(1)
+~T(1)
+T(3)
+~T(3)
+T(6)
+~T(6)
+end
+T(8)
+bound 8
+~T(8)
+T(7)
+bound 7
+~T(7)

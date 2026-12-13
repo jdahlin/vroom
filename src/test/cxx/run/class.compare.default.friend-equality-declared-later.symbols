@@ -1,0 +1,10 @@
+_ZNSt15strong_ordering5equalE weak comdat
+_ZStltSt15strong_orderingi weak comdat
+_ZStneSt15strong_orderingi weak comdat
+_ZeqRK3OwnS1_ weak comdat
+_ZeqRK5AliasI4ATagiES3_ weak comdat
+_ZeqRK5AliasI4BTagiES3_ weak comdat
+_ZeqRK7OutsideS1_ global
+_ZssRK3OwnS1_ weak comdat
+_ZssRK5AliasI4ATagiES3_ weak comdat
+main global

@@ -1,0 +1,4 @@
+_ZN6bufferIiE3getEv weak comdat
+_ZN6bufferIiE3setEPi weak comdat
+_ZN6bufferIiE4sizeEv weak comdat
+main global

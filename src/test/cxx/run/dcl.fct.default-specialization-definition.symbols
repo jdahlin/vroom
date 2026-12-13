@@ -1,0 +1,11 @@
+_Z4justI12should_throwE5maybeIT_ES2_ weak comdat
+_Z7nothingI12should_throwE5maybeIT_Ev weak comdat
+_Z7nothingIiE5maybeIT_Ev weak comdat
+_Z7nothingIlE5maybeIT_Ev weak comdat
+_ZN5maybeI12should_throwEC2Ev weak comdat
+_ZN5maybeIiEC2Ev weak comdat
+_ZN5maybeIlEC2Ev weak comdat
+_ZN6object3getIiEET_S1_5maybeIS1_E weak comdat
+_ZN6object3getIlEET_S1_5maybeIS1_E weak comdat
+_ZN6object3setEi5maybeI12should_throwE global
+main global

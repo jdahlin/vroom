@@ -1,0 +1,5 @@
+_Z5probePKss global
+_ZN4dataC2Eiiiiib weak comdat
+_ZN4leafC2EO4data weak comdat
+_ZN6resultC2EbO4dataPKs weak comdat
+main global

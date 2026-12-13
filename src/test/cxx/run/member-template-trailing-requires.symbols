@@ -1,0 +1,9 @@
+_Z4pickIcEiT_Qnt4fourIS0_E weak comdat
+_Z4pickIiEiT_Q4fourIS0_E weak comdat
+_ZN1S1fIcEEiT_Qnt4fourIS1_E weak comdat
+_ZN1S1fIiEEiT_Q4fourIS1_E weak comdat
+_ZN1S1gIiEEiT_Q4fourIS1_E weak comdat
+_ZN1S6unwrapI6handleEENT_IlE6resultES3_Q4sameIS3_S1_IlEE weak comdat
+_ZN1SC2IiEET_Q4fourIS1_E weak comdat
+_ZN3BoxIsE7size_ofIiEEiT_Q4fourITL0__E weak comdat
+main global

@@ -1,0 +1,17 @@
+_Z3idnI1CIcEEiv weak comdat
+_Z5facetI1CIcEERKT_RK1M weak comdat
+_ZN1CIcE2idE global
+_ZN1CIcEC2Ev weak comdat
+_ZN1CIcED0Ev weak comdat
+_ZN1CIcED2Ev weak comdat
+_ZN1DC2Ev weak comdat
+_ZN1DD0Ev weak comdat
+_ZN1DD2Ev weak comdat
+_ZN1FC2Ev weak comdat
+_ZN1FD0Ev weak comdat
+_ZN1FD2Ev weak comdat
+_ZN1MC2Ev weak comdat
+_ZTV1CIcE weak comdat
+_ZTV1D weak comdat
+_ZTV1F weak comdat
+main global

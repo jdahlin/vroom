@@ -1,0 +1,9 @@
+_ZN3PtrC2ERKS_ weak comdat
+_ZN3PtrC2Ev weak comdat
+_ZN3PtrD2Ev weak comdat
+_ZN5LatchC2Ei weak comdat
+_ZN6NestedC2ERKS_ weak comdat
+_ZN6NestedC2Ev weak comdat
+_ZN6NestedD2Ev weak comdat
+_ZN7CounterC2Ei weak comdat
+main global

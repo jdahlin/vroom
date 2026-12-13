@@ -1,0 +1,5 @@
+_Z4funcIcEvv weak comdat
+_Z4funcIlEvv weak comdat
+_ZN3regIcEC2Ev weak comdat
+_ZN3regIlEC2Ev weak comdat
+main global

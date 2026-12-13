@@ -1,0 +1,6 @@
+_Z5bytesI4spanIcEEiOT_ weak comdat
+_Z5bytesIR4spanIcEEiOT_ weak comdat
+_Z7forwardI4spanIcEEOT_RS2_ weak comdat
+_Z7forwardIR4spanIcEEOT_RS3_ weak comdat
+_ZN4spanIcEC2EPci weak comdat
+main global

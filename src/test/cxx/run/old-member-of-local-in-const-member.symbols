@@ -1,0 +1,8 @@
+_ZN3ArrI1PLi4EEixEi weak comdat
+_ZN3ArrI1PLi7EE5whichEv weak comdat
+_ZN3ArrI1PLi7EEixEi weak comdat
+_ZNK1C4chopEv global
+_ZNK1C5kindsEv weak comdat
+_ZNK3ArrI1PLi4EE5whichEv weak comdat
+_ZNK3ArrI1PLi4EEixEi weak comdat
+main global

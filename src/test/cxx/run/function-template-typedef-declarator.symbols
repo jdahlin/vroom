@@ -1,0 +1,6 @@
+_Z1fIcEii weak comdat
+_Z1fIiEii weak comdat
+_Z1gIcEvv weak comdat
+_Z1gIsEvv weak comdat
+g_calls global
+main global

@@ -1,0 +1,6 @@
+_Z3fwdI3DelIiEEOT_RS2_ weak comdat
+_ZN6holder5movedERS_ weak comdat
+_ZN6holder5plainERS_ weak comdat
+_ZN6holder6directERS_ weak comdat
+main global
+x global

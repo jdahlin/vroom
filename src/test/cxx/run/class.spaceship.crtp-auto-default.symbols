@@ -1,0 +1,7 @@
+_ZN10BaseBitSetI11CompanyMasktEC2Et weak comdat
+_ZN11CompanyMaskC2Et weak comdat
+_ZNK10BaseBitSetI11CompanyMasktEssERKS1_ weak comdat
+_ZNK11CompanyMaskssERKS_ weak comdat
+_ZNSt15strong_ordering5equalE weak comdat
+_ZSteqSt15strong_orderingi weak comdat
+main global

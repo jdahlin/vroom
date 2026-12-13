@@ -1,0 +1,11 @@
+_ZNK4wordssERKS_ weak comdat
+_ZNK5pointssERKS_ weak comdat
+_ZNSt15strong_ordering4lessE weak comdat
+_ZNSt15strong_ordering5equalE weak comdat
+_ZNSt15strong_ordering7greaterE weak comdat
+_ZSteqSt15strong_orderingi weak comdat
+_ZStgtSt15strong_orderingi weak comdat
+_ZStltSt15strong_orderingi weak comdat
+_ZStneSt15strong_orderingi weak comdat
+_ZssRK7segmentS1_ weak comdat
+main global

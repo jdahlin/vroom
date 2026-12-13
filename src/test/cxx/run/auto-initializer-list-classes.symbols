@@ -1,0 +1,13 @@
+_ZL5twicei local
+_ZN1TC2EdSt16initializer_listIiE weak comdat
+_ZN1TD2Ev weak comdat
+_ZNKSt16initializer_listI1TE3endEv weak comdat
+_ZNKSt16initializer_listI1TE5beginEv weak comdat
+_ZNKSt16initializer_listIPFiiEE3endEv weak comdat
+_ZNKSt16initializer_listIPFiiEE5beginEv weak comdat
+_ZNKSt16initializer_listIPKcE3endEv weak comdat
+_ZNKSt16initializer_listIPKcE5beginEv weak comdat
+_ZNKSt16initializer_listIiE3endEv weak comdat
+_ZNKSt16initializer_listIiE4sizeEv weak comdat
+_ZNKSt16initializer_listIiE5beginEv weak comdat
+main global

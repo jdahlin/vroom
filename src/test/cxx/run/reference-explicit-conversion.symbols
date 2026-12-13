@@ -1,0 +1,9 @@
+_ZL1gRK5SpaceI6MatrixE local
+_ZN5SpaceI6MatrixEC2Ev weak comdat
+_ZN6HolderC2Ev weak comdat
+_ZN6MatrixC2Ei weak comdat
+_ZN6MatrixC2Ev weak comdat
+_ZNK5SpaceI6MatrixEcvRKS0_Ev weak comdat
+_ZNK6Holder1fEv weak comdat
+_ZNK7ByValuecv6MatrixEv weak comdat
+main global

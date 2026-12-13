@@ -1,0 +1,10 @@
+vtest-expect exit=0
+M 5
+5 C
+7 C
+5 m
+7 c
+7 m
+9 m
+9 c
+9 m 3

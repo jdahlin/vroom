@@ -1,0 +1,7 @@
+_ZN7Derived1BEv weak comdat
+_ZNK4BasecvNS_4EnumEEv weak comdat
+_ZNK7Derived4is_bEv weak comdat
+_ZNK7Derived5valueEv weak comdat
+_ZNK7DerivedcvNS_4EnumEEv weak comdat
+_Zeq4BaseS_ weak comdat
+main global

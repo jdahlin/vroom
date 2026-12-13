@@ -1,0 +1,16 @@
+_Z4qualv global
+_Z4viaBv global
+_ZN1A1aE global
+_ZN1A1fEv global
+_ZN1A2In4deepE global
+_ZN1B1bE global
+_ZN1B1gEv global
+_ZN1C1hEv global
+_ZN1D1iEv global
+_ZN1E1xE global
+_ZN1F1xE global
+_ZN1F1yE global
+_ZN1G1kEv global
+_ZN3Der4bothEv weak comdat
+_ZN4Base3getEv weak comdat
+main global

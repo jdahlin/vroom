@@ -1,0 +1,6 @@
+_ZN3KeyC2Ei weak comdat
+_ZN3KeyC2I4NameQ4sameIT_IiES1_IiEEEES3_ weak comdat
+_ZN3KeyC2I5OtherQnt4sameIT_IiE4NameIiEEEES3_ weak comdat
+_ZN3KeyC2Ic4NameQ4sameIT0_IT_ES1_IS3_EEEES4_Pb weak comdat
+_ZN3KeyC2IdQgtstT_Li4EEES1_ weak comdat
+main global

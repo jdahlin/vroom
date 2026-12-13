@@ -1,0 +1,8 @@
+_GLOBAL__sub_I_expr.unary.noexcept_temporary_destructor.cpp local
+_ZN1TD2Ev weak comdat
+_ZnwmPvi global
+__cxx_global_array_dtor local
+__cxx_global_var_init local
+array_of global
+at_namespace_scope global
+main global

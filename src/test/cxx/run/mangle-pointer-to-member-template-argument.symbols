@@ -1,0 +1,13 @@
+_Z2f0R1A1TIXadL_ZNS_1fEfEEE global
+_Z2f11TILM1AFifE0EE global
+_Z2f2R1A1UIXadL_ZNS_1dEEEE global
+_Z2f31UILM1Ai0EE global
+_Z2f4R1A1VIXadL_ZNS_1vEvEEE global
+_ZN1A1fEf weak comdat
+_ZN1A1vEv weak comdat
+_ZN1AC2Ev weak comdat
+_ZN1TIXadL_ZN1A1fEfEEE4callERS0_ weak comdat
+_ZN1UIXadL_ZN1A1dEEEE3getERS0_ weak comdat
+_ZN1VIXadL_ZN1A1vEvEEE4callERS0_ weak comdat
+_ZTV1A weak comdat
+main global

@@ -1,0 +1,6 @@
+_ZNKSt16initializer_listIiE4sizeEv weak comdat
+_ZNKSt16initializer_listIiE5beginEv weak comdat
+_ZNKSt16initializer_listIjE3endEv weak comdat
+_ZNKSt16initializer_listIjE4sizeEv weak comdat
+_ZNKSt16initializer_listIjE5beginEv weak comdat
+main global

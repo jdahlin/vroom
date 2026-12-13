@@ -1,0 +1,4 @@
+_ZN3RefcvR2T1Ev weak comdat
+_ZNK3Clscv2T1Ev weak comdat
+_ZNK7Derivedcv2T2Ev weak comdat
+main global

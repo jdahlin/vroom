@@ -1,0 +1,4 @@
+_ZN3refC2E4node weak comdat
+_ZN4crefC2ERK4node weak comdat
+_ZN4nodeC2Ej weak comdat
+main global

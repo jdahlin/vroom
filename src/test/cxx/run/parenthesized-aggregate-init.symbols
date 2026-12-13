@@ -1,0 +1,5 @@
+_Z15my_construct_atI11WithDefaultJiEEPT_S2_DpOT0_ weak comdat
+_Z15my_construct_atI11WithDefaultJiiiEEPT_S2_DpOT0_ weak comdat
+_Z15my_construct_atI7WrapperJR5InnerEEPT_S4_DpOT0_ weak comdat
+_ZNK7Wrapper3sumEv weak comdat
+main global

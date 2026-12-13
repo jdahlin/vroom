@@ -1,0 +1,6 @@
+_ZN6BitsetILj4EEC2Ev weak comdat
+_ZN8ColorSetC2ESt16initializer_listI5ColorE weak comdat
+_ZNK8ColorSet9with_blueEv weak comdat
+_ZNKSt16initializer_listI5ColorE3endEv weak comdat
+_ZNKSt16initializer_listI5ColorE5beginEv weak comdat
+main global

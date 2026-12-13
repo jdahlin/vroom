@@ -1,0 +1,17 @@
+_GLOBAL__sub_I_dcl.constinit_static_member.cpp local
+_ZN3BoxIiE5valueE weak comdat
+_ZN3BoxIlE5twiceE weak comdat
+_ZN5EarlyC2Ev weak comdat
+_ZN5Space5pair_E global
+_ZN5Space6later_E global
+_ZN5Space6setup_E global
+_ZN5Space7inline_E weak comdat
+_ZN5Space8address_E global
+_ZN5Space9in_class_E weak comdat
+__cxx_global_var_init local
+constructed_first global
+early global
+global global
+global_pair global
+main global
+target global

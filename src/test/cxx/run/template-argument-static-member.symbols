@@ -1,0 +1,15 @@
+_Z11object_testv global
+_Z3getIXadL_ZN1B1nEEEEiv weak comdat
+_Z4bumpIL_ZN1B1nEEEvv weak comdat
+_Z4callIXadL_ZN1B3incEPiEEEvS1_ weak comdat
+_Z5callrIL_ZN1B3incEPiEEvS1_ weak comdat
+_Z5takeni global
+_Z5thirdIXadsoiL_ZN1B1aEEEEEiv weak comdat
+_ZN1B1aE global
+_ZN1B1nE global
+_ZN1B3incEPi global
+_ZN1C3runEPi weak comdat
+_ZN8ReferredIL_ZN1B1nEEE1fIiEEDTcl5takenplL_ZNS0_1nEEfp_EET_ weak comdat
+_ZNK2FnIXadL_ZN1B3incEPiEEEclES1_ weak comdat
+_ZNK6ObjectIFvPiEXadL_ZN1B3incES0_EEEclIJS0_EEEDTcladL_ZNS2_3incES0_Espfp_EEDpOT_ weak comdat
+main global

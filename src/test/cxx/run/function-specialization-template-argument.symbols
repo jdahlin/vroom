@@ -1,0 +1,9 @@
+_Z5twiceIfEvPT_ weak comdat
+_Z5twiceIiEvPT_ weak comdat
+_ZL3addIfEvPT_ local
+_ZL3addIiEvPT_ local
+_ZL4eachIfTnPFvPT_EXadL_Z5twiceIfEvS1_EEEvS1_S1_ local
+_ZL4eachIfTnPFvPT_EXadL_ZL3addIfEvS1_EEEvS1_S1_ local
+_ZL4eachIiTnPFvPT_EXadL_Z5twiceIiEvS1_EEEvS1_S1_ local
+_ZL4eachIiTnPFvPT_EXadL_ZL3addIiEvS1_EEEvS1_S1_ local
+main global

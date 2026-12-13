@@ -1,0 +1,7 @@
+_ZL3use4SpanI1PE local
+_ZN1VC2ESt16initializer_listIiE weak comdat
+_ZN4SpanI1PEC2EPS0_i weak comdat
+_ZN4SpanI1PEC2ESt16initializer_listIS0_E weak comdat
+_ZNKSt16initializer_listI1PE4sizeEv weak comdat
+_ZNKSt16initializer_listI1PE5beginEv weak comdat
+main global

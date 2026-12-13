@@ -1,0 +1,22 @@
+_Z4sameIXadL_Z6globalEEEi6pointsIXT_EES1_ weak comdat
+_Z5sevenv global
+_Z5totalI3boxEl6holderIT_E weak comdat
+_Z5totalIN1N3bagEEl6holderIT_E weak comdat
+_Z5twiceI3boxlET0_T_IS1_E weak comdat
+_Z5twiceIN1N3bagEiET0_T_IS2_E weak comdat
+_ZN4rankIL5level0EE3getEv weak comdat
+_ZN4rankIL5level3EE3getEv weak comdat
+_ZN5flagsILb0ELc2EE3getEv weak comdat
+_ZN5flagsILb1ELc97EE3getEv weak comdat
+_ZN5paintIL6colour0EE5valueEv weak comdat
+_ZN5paintIL6colour7EE5valueEv weak comdat
+_ZNK1N3bagIiE3getEv weak comdat
+_ZNK1N3bagIlE3getEv weak comdat
+_ZNK3boxIiE3getEv weak comdat
+_ZNK3boxIlE3getEv weak comdat
+_ZNK3boxIsE3getEv weak comdat
+_ZNK6holderI3boxE3sumEv weak comdat
+_ZNK6holderIN1N3bagEE3sumEv weak comdat
+global global
+main global
+table global

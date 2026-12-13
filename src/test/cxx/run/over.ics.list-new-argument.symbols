@@ -1,0 +1,6 @@
+_ZN4dataC2E4spanPFvPvES1_ weak comdat
+_ZN4dataC2Ei4span weak comdat
+_ZN4spanC2EPii weak comdat
+_ZN4spanC2Ev weak comdat
+_ZZ4mainE1v local
+main global

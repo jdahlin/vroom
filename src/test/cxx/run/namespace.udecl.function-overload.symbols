@@ -1,0 +1,5 @@
+_ZN1N3runEv global
+_ZN1NlsER3Out4TagB global
+_ZN3OutC2Ev weak comdat
+_ZlsR3Out4TagA global
+main global

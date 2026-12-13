@@ -1,0 +1,11 @@
+_ZN1D3refEv global
+_ZN1D3useEv global
+_ZN1D9RegistersEv weak comdat
+_ZN1DC2Ev weak comdat
+_ZN1E4moreEv global
+_ZN1EC2Ev weak comdat
+_ZN1WIiE3getEv weak comdat
+_ZN1WIiE5twiceEi weak comdat
+_ZN1WIiEC2Ev weak comdat
+_ZNK1D5valueEv global
+main global

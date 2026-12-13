@@ -1,0 +1,4 @@
+_ZN5Cache3RecC2Ev weak comdat
+_ZN6Bitmap3Rec4readEPv weak comdat
+_ZN6Bitmap3RecC2Ev weak comdat
+main global

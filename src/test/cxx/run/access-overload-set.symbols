@@ -1,0 +1,5 @@
+_ZL7throughI4RectEbRKT_S3_ local
+_ZN4Rect10IntersectsERKS_S1_ weak comdat
+_ZN4Rect10IntersectsEiiii weak comdat
+_ZN7Derived4testERK4RectS2_ weak comdat
+main global

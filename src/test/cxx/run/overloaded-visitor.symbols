@@ -1,0 +1,15 @@
+_Z5applyI10overloadedIJZ4mainE3$_4Z4mainE3$_5EEEiOT_ local
+_ZNK1AclEi weak comdat
+_ZNK1BclEPc weak comdat
+_ZNK1CclEd weak comdat
+_ZZ4mainENK3$_0clEi local
+_ZZ4mainENK3$_1clEPKc local
+_ZZ4mainENK3$_2clEd local
+_ZZ4mainENK3$_3clEl local
+_ZZ4mainENK3$_4clEi local
+_ZZ4mainENK3$_5clEd local
+_ZZ4mainENK3$_6clEi local
+_ZZ4mainENK3$_7clEd local
+_ZZ4mainENK3$_8clEi local
+_ZZ4mainENK3$_9clEd local
+main global

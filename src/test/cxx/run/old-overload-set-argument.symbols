@@ -1,0 +1,9 @@
+_Z1eIcER1OIT_ES3_ weak comdat
+_Z1gd global
+_Z1gi global
+_Z2tgIiET_S0_ weak comdat
+_Z4callPFiiE global
+_Z5calldRFddE global
+_ZN1SlsEPFR1OIcES2_E weak comdat
+_ZN1SlsEi weak comdat
+main global

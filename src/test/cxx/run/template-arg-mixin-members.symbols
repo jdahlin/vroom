@@ -1,0 +1,7 @@
+_ZN6BottomC2Ev weak comdat
+_ZN7Derived3runEv weak comdat
+_ZN7DerivedC2Ev weak comdat
+_ZN7ReducerI7VisitorI6BottomEEC2Ev weak comdat
+_ZN7VisitorI6BottomEC2Ev weak comdat
+_ZN9AssemblerIJ7Reducer7VisitorEEC2Ev weak comdat
+main global

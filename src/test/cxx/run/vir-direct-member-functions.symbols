@@ -1,0 +1,19 @@
+_Z3setM1AFiiE global
+_Z4picki global
+_Z4sameM1AFiiES1_ global
+_Z5applyP1DMS_FiiEi global
+_Z5widenM1AFiiE global
+_Z6applyAR1AMS_FiiEi global
+_Z6differM1AFiiES1_ global
+_Z6widenBM1BFiiE global
+_ZN1A3getEi weak comdat
+_ZN1A3whoEi weak comdat
+_ZN1A5twiceEi weak comdat
+_ZN1AC2Ev weak comdat
+_ZN1B3ownEi weak comdat
+_ZN1BC2Ev weak comdat
+_ZN1D3whoEi weak comdat
+_ZN1DC2Ev weak comdat
+_ZTV1A weak comdat
+_ZTV1D weak comdat
+main global

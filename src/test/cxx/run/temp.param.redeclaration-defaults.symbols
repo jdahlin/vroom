@@ -1,0 +1,5 @@
+_ZNK4PairIicLi3EE5valueEv weak comdat
+_ZNK4PairIiiLi3EE5valueEv weak comdat
+_ZNK6MemberIc6StrongcE5valueEv weak comdat
+_ZNK6MemberIi6StrongsE5valueEv weak comdat
+main global

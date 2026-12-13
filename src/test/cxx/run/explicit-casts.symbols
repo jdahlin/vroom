@@ -1,0 +1,30 @@
+_ZL10down_constPK5Other local
+_ZL10from_otherP5Other local
+_ZL12hidden_otherP6Hidden local
+_ZL12null_integerv local
+_ZL12up_referenceR7Derived local
+_ZL14down_and_constPK5Other local
+_ZL14down_referenceR5Other local
+_ZL17unconst_referenceRKi local
+_ZL18down_cast_notationP5Other local
+_ZL2upP7Derived local
+_ZL3punRi local
+_ZL4downP5Other local
+_ZL5boxesv local
+_ZL5movedRi local
+_ZL5sliceRK7Derived local
+_ZL6opaqueP7Derived local
+_ZL6up_twoP5Outer local
+_ZL7addressPi local
+_ZL7unconstPKi local
+_ZL8cast_int3Int local
+_ZL8down_farP5Other local
+_ZL8down_twoP5Other local
+_ZL9cast_flag4Flag local
+_ZL9cast_long3Int local
+_ZL9temporaryl local
+_ZN3BoxC2Ei weak comdat
+_ZN6Hidden4baseEv weak comdat
+_ZNK3IntcviEv weak comdat
+_ZNK4FlagcvbEv weak comdat
+main global

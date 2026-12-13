@@ -1,0 +1,6 @@
+_ZN8position6scaledEii global
+_ZN8position7do_moveEiRiPKi weak comdat
+_ZN8position7do_moveEiRibPKi weak comdat
+_ZN8positionC2Ev weak comdat
+_ZNK8position3seeEii global
+main global

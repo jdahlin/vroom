@@ -1,0 +1,5 @@
+_Z4callI7counterEiPT_MN8identityIS1_E4typeEFivE weak comdat
+_Z4readI7counterEiRT_MN8identityIS1_E4typeEi weak comdat
+_Z7throughI5outerEiPT_MNS1_4typeEiR7counter weak comdat
+_ZN7counter3getEv weak comdat
+main global

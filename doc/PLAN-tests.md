@@ -137,7 +137,18 @@ come from `vtest`'s own counters (T1 adds them).
   are done; stdin and arguments are not.
 - T3: `.expect` files and `--bless` done for `vcc` (231 files, equal to clang's recorded
   output for all 526 tests that had a reference).  `.symbols` and `.stderr`: with T4 / T7.
-- T4, T5: in progress on branches `tests/t4-cxx-run`, `tests/t5-c-suites`.
+- T4: done on x86-64.  `vtest suite cxx-run` (`suite-cxx-run.cpp`): 2881 programs of src/test/cxx/run at
+  -O0..3 in 4 to 5 s a level (cxx-run.py: arm64 under qemu, clang's references, minutes cold).  Expectations:
+  `NAME.expect` (578 files; vcc's run blessed, then every one compared with clang x86-64's own run: only
+  explained differences, below) and `NAME.symbols` (-O0; `suite-symbols.cpp` reads the object's symbol table
+  in-process).  Needed in vtest: `atexit`/`__cxa_atexit` run at the test's exit (static destructors),
+  `--vtest-native`/`--vtest-link` (programs with `-fexceptions` link libstdc++ and go through the system
+  loader, vlink `--eh-frame-hdr`), `src/test/rt/cxx-native.c` (`operator new`, guards, pure virtual).  Tests that
+  asserted AArch64 or aborted on both compilers were corrected (lambdas, lambda-capture-*, array-member-special-members,
+  clang-unary-type-traits).  Not ported: `cxx-reuse.py`'s alone-against-batch byte comparison (the ctest entries set
+  `VCC_VMREG_CHECK=1`, so regions handed back are poisoned in the one-process compile); arm64 coverage of
+  cxx-run until T6 (the arm64 job loses it).  Found: TODO.md "C++ on x86-64".
+- T5: in progress on branch `tests/t5-c-suites`.
 - T7: the families below; 128 distinct scripts (1 MB of Python) stand behind the 171
   `ci_test` entries of `src/ci-tests.cmake`.
 

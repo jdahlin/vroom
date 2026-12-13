@@ -1,0 +1,7 @@
+_Z2ati weak comdat
+_Z5checkb weak comdat
+_ZL5table local
+_ZL6checks local
+_ZNK4SpanIiE4backEv weak comdat
+_ZNK4SpanIiE5emptyEv weak comdat
+main global

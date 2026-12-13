@@ -1,0 +1,8 @@
+_ZL3runj local
+_ZN3DayC2Ej weak comdat
+_ZN3DayC2Eli weak comdat
+_ZN5ArrayC2Em weak comdat
+_ZN5ArrayD2Ev weak comdat
+_ZN6TaggedC2B3tagEi weak comdat
+_ZN6TaggedC2Eli weak comdat hidden
+main global

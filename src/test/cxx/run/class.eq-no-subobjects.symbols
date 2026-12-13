@@ -1,0 +1,10 @@
+_ZNK12empty_membereqERKS_ weak comdat
+_ZNK12padding_onlyeqERKS_ weak comdat
+_ZNK12padding_onlyssERKS_ weak comdat
+_ZNSt15strong_ordering5equalE weak comdat
+_ZSteqSt15strong_orderingS_ weak comdat
+_ZSteqSt15strong_orderingi weak comdat
+_ZStltSt15strong_orderingi weak comdat
+_ZeqRK14empty_equalityS1_ weak comdat
+_Zss5emptyS_ weak comdat
+main global

@@ -1,0 +1,7 @@
+_Z3fwdI1GEOT_RN2rrIS1_E4typeE weak comdat
+_Z3fwdIiEOT_RN2rrIS0_E4typeE weak comdat
+_ZN1GC2EOS_ weak comdat
+_ZN1GC2Ei weak comdat
+_ZN4pairI1GiEC2IS0_iEEOT_OT0_ weak comdat
+_ZN4pairIK1GiEC2IS0_iTnN2eiIXclsr5checkIS1_iEE2okIT_T0_EEEiE4typeELi0EEEOS_IS5_S6_E weak comdat
+main global

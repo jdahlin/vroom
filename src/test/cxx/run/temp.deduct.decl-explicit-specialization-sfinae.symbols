@@ -1,0 +1,4 @@
+_Z5equalI3IdxEN9enable_ifIXnt6is_intIT_EEiE4typeES2_S2_ global
+_Z5equalIiEN9enable_ifIX6is_intIT_EEiE4typeES1_S1_ weak comdat
+_Z6is_intIiE global
+main global

@@ -1,0 +1,5 @@
+_Z4JustIiTnPN9enable_ifIXnt9is_lvalueIT_EEE4typeELPv0EE5MaybeIS1_EOS1_ weak comdat
+_ZN5MaybeIiEC2EOi weak comdat
+_ZNK5MaybeIiE3getEv weak comdat
+_ZNK5MaybeIiE9was_movedEv weak comdat
+main global

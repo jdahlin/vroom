@@ -1,0 +1,15 @@
+_Z3nthIcLi2EET_RK5arrayIS0_XT0_EEi weak comdat
+_Z3nthIiLi4EET_RK5arrayIS0_XT0_EEi weak comdat
+_Z4zeroIiET_v weak comdat
+_Z6scaledILi3EEii weak comdat
+_Z6scaledILin2EEii weak comdat
+_ZNK3bigILm4000000000EE3getEv weak comdat
+_ZNK4flagILb0EE5valueEv weak comdat
+_ZNK4flagILb1EE5valueEv weak comdat
+_ZNK5arrayIcLi2EE3sumEv weak comdat
+_ZNK5arrayIcLi2EE4sizeEv weak comdat
+_ZNK5arrayIiLi4EE3sumEv weak comdat
+_ZNK5arrayIiLi4EE4sizeEv weak comdat
+_ZNK6offsetILi5EE5applyEi weak comdat
+_ZNK6offsetILin3EE5applyEi weak comdat
+main global

@@ -1,0 +1,30 @@
+_ZL4log_ local
+_ZL4makei local
+_ZL4notei local
+_ZL4same1S local
+_ZL4take1SS_ local
+_ZL5count local
+_ZL6expectPKii local
+_ZL7through1Sb local
+_ZN14Implementation3runE1S weak comdat
+_ZN14ImplementationC2Ev weak comdat
+_ZN1SC2EOS_ weak comdat
+_ZN1SC2Ei weak comdat
+_ZN1SD2Ev weak comdat
+_ZN3BoxIiEC2EOS0_ weak comdat
+_ZN3BoxIiEC2EPi weak comdat
+_ZN3BoxIiED2Ev weak comdat
+_ZN4BaseC2E1S weak comdat
+_ZN5Other5otherEv weak comdat
+_ZN5OtherC2Ev weak comdat
+_ZN6MemberC2E1S weak comdat
+_ZN6MemberD2Ev weak comdat
+_ZN8InheritsCI24BaseE1S weak comdat
+_ZN9InterfaceC2Ev weak comdat
+_ZTV14Implementation weak comdat
+_ZTV5Other weak comdat
+_ZTV9Interface weak comdat
+_ZThn8_N14Implementation3runE1S weak comdat
+_ZZ4mainENK3$_0clE1S local
+_ZZ4mainENK3$_1clE3BoxIiE local
+main global

@@ -1,0 +1,12 @@
+_Z4keepPl global
+_Z7inlinedv global
+_ZN3ArgD2Ev weak comdat
+_ZN5WatchD2Ev weak comdat
+_ZN6ThrowsC2Ev weak comdat
+_ZZnwm3ArgE2at local
+_ZZnwmP7Inlined5PlainE2at local
+_ZdlPv3Arg global
+_Znwm3Arg global
+_ZnwmP7Inlined5Plain global
+main global
+seen global

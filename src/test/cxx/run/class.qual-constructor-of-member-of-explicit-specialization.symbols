@@ -1,0 +1,6 @@
+_ZN1d3ObjC2Ev weak comdat
+_ZN1y2MTIN1d3ObjEE1Y11denormalizeERNS_2IOE global
+_ZN1y2MTIN1d3ObjEE1YC1ERNS_2IOERS2_ global
+_ZN1y2MTIN1d3ObjEE1YC2ERNS_2IOERS2_ global
+_ZN1y2MTIN1d3ObjEE1mERNS_2IOERS2_ global
+main global

@@ -1,0 +1,7 @@
+_Z5ValueIiET_v weak comdat
+_Z5ValueIlET_v weak comdat
+_Z5ValueIsET_v weak comdat
+_Z7convertIdiET_v weak comdat
+_Z7convertIfsET_v weak comdat
+_Z7convertIslET_v weak comdat
+main global

@@ -1,0 +1,8 @@
+_ZL1fPi local
+_ZL4live local
+_ZN6HandleC2EPi weak comdat
+_ZN6HandleD2Ev weak comdat
+_ZN8TrackingIiEC2EPi weak comdat
+_ZN8TrackingIiED2Ev weak comdat
+_ZNK8TrackingIiEcvPiEv weak comdat
+main global

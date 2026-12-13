@@ -1,0 +1,6 @@
+_ZN1VclIiEEiT_S1_ weak comdat
+_ZN1VpLIcEERS_T_ weak comdat
+_ZNK1VeqIlEEbT_ weak comdat
+_ZNK1VixIiEEiT_ weak comdat
+_ZNK1VplIiEES_T_ weak comdat
+main global

@@ -1,0 +1,10 @@
+_ZN2FnIiEC2EDn weak comdat
+_ZN2FnIiEC2ERKS0_ weak comdat
+_ZN2FnIiED2Ev weak comdat
+_ZN4NameIcEC2EPKc weak comdat
+_ZN4PassC2E7Options weak comdat
+_ZN4PassD2Ev weak comdat
+_ZN7OptionsC2E2FnIiE4NameIcE weak comdat
+_ZN7OptionsC2ERKS_ weak comdat
+_ZN7OptionsD2Ev weak comdat
+main global

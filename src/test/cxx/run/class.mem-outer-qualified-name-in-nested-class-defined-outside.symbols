@@ -1,0 +1,5 @@
+_Z4makeIN7Invoker4Impl4TaskEiEPT_T0_ weak comdat
+_ZN7Invoker4Impl3runEv weak comdat
+_ZN7Invoker4Impl4TaskC2Ei weak comdat
+_ZN7Invoker4Impl4TaskC2Ev weak comdat
+main global

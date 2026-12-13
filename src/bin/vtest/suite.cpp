@@ -119,6 +119,37 @@ char *first_line_of_errors(const char *path)
     return r;
 }
 
+/* the first line of each list the other lacks, for a failure's line */
+char *symbols_difference(const char *want, const char *got)
+{
+    if (!want)
+        return text_dup("no .symbols file (vtest suite --bless makes it)");
+    std::array<char, 400> text{};
+    int used = 0;
+    const std::array<const char *, 2> kinds = {"missing", "extra"};
+    const std::array<std::array<const char *, 2>, 2> lists = {
+        {{want, got}, {got, want}}};
+    for (size_t k = 0; k < 2; k++) {
+        int shown = 0;
+        for (const char *line = lists[k][0]; *line && shown < 2;) {
+            const char *end = strchr(line, '\n');
+            auto n = static_cast<size_t>(end - line);
+            char *copy = text_format("%.*s\n", static_cast<int>(n), line);
+            if (!strstr(lists[k][1], copy)) {
+                int put = snprintf(
+                    text.data() + used, text.size() - static_cast<size_t>(used),
+                    "%s %.*s; ", kinds[k], static_cast<int>(n), line);
+                if (put > 0 && static_cast<size_t>(used + put) < text.size())
+                    used += put;
+                shown++;
+            }
+            free(copy);
+            line = end + 1;
+        }
+    }
+    return text_format("symbols differ: %s", text.data());
+}
+
 struct Row {
     char *id;
     char *status;
@@ -421,6 +452,8 @@ int suite_main(int argc, char **argv)
         /* a shard's file lists every test; only the positions it ran (index mod shards) are its */
         free(path);
         path = text_format("%s/results-shard%d.tsv", out_dir, k);
+        if (shards == 1) /* (a lone shard writes results.tsv) */
+            path = text_format("%s/results.tsv", out_dir);
         Array<Row> mine;
         rows_read(path, &mine);
         for (int i = k; i < mine.n && i < rows.n; i += shards)
@@ -497,6 +530,33 @@ int suite_main(int argc, char **argv)
                 r.detail = text_format("status %s", row->status);
             }
             free(errfile);
+        }
+        if (passed && c.symbols_path) {
+            char *object = text_format("%s/%s.o", out_dir, c.id);
+            const char *why = nullptr;
+            char *got = object_symbols_text(object, &why);
+            size_t want_length = 0;
+            char *want = file_text(c.symbols_path, &want_length);
+            if (!got) {
+                passed = false;
+                r.stage = "symbols";
+                r.detail = text_dup(why);
+            } else if (!want || strcmp(got, want)) {
+                if (o.bless) {
+                    FILE *f = fopen(c.symbols_path, "wb");
+                    if (f) {
+                        fputs(got, f);
+                        fclose(f);
+                    }
+                } else {
+                    passed = false;
+                    r.stage = "symbols";
+                    r.detail = symbols_difference(want, got);
+                }
+            }
+            free(got);
+            free(want);
+            free(object);
         }
         r.kind = "fail";
         if (c.xfail)

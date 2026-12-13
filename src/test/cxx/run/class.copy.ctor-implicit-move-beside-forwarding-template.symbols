@@ -1,0 +1,24 @@
+_ZN11LoadCommandC2EOS_ weak comdat
+_ZN11LoadCommandC2Ev weak comdat
+_ZN11LoadCommandC2IJjEEEDpOT_ weak comdat
+_ZN11LoadCommandD0Ev weak comdat
+_ZN11LoadCommandD2Ev weak comdat
+_ZN7SegmentC2EOS_ weak comdat
+_ZN7SegmentC2Ei weak comdat
+_ZN7SegmentD0Ev weak comdat
+_ZN7SegmentD2Ev weak comdat
+_ZN7WrapperILi0EEC2EOS0_ weak comdat
+_ZN7WrapperILi0EEC2Ev weak comdat
+_ZN7WrapperILi0EED0Ev weak comdat
+_ZN7WrapperILi0EED2Ev weak comdat
+_ZN8WritableC2ERKS_ weak comdat
+_ZN8WritableC2Ev weak comdat
+_ZN8WritableD0Ev weak comdat
+_ZN8WritableD2Ev weak comdat
+_ZNK11LoadCommand7writtenEv weak comdat
+_ZNK8Writable7writtenEv weak comdat
+_ZTV11LoadCommand weak comdat
+_ZTV7Segment weak comdat
+_ZTV7WrapperILi0EE weak comdat
+_ZTV8Writable weak comdat
+main global

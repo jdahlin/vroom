@@ -1,3 +1,4 @@
+/* cxx-run-requires: cpu=aarch64 */
 /* [ext:clang_bit_int] _BitInt(N) as a type-specifier: its layout as clang
    gives it on AArch64, and a function template whose parameter is
    _BitInt(N) of its template-parameter N (libc++'s __math/abs.h), which a

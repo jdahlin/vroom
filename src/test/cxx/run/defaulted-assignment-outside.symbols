@@ -1,0 +1,8 @@
+_ZN4baseC2Ev weak comdat
+_ZN6holderC2Ev weak comdat
+_ZN6holderaSEOS_ global
+_ZN6holderaSERKS_ global
+_ZN7countedC2Ev weak comdat
+_ZN7countedaSEOS_ weak comdat
+_ZN7countedaSERKS_ weak comdat
+main global

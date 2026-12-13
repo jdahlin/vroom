@@ -1,0 +1,4 @@
+_ZN7wrapperIjE3funERj weak comdat
+_ZN7wrapperIjE6chosenE weak comdat
+_ZNK7wrapperIjEcvRjEv weak comdat
+main global

@@ -1,0 +1,6 @@
+_ZN1A4kNewE weak comdat
+_ZN1A7ComputeE5AliasI6GenTagbE weak comdat
+_ZN5AliasI6GenTagbEC2ERKb weak comdat
+_ZeqRK5AliasI6GenTagbES3_ weak comdat
+flag global
+main global

@@ -1,0 +1,4 @@
+_ZN2SVC2EPKc weak comdat
+_ZN6HolderC2ERK3Src weak comdat
+_ZNK3Srccv2SVEv weak comdat
+main global

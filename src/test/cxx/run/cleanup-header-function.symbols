@@ -1,0 +1,6 @@
+_Z20count_cleanup_inlinePi weak comdat
+_Z6scopedIiEvT_ weak comdat
+_ZL13count_cleanupPi local
+_ZL25count_cleanup_in_templatePi local
+cleaned global
+main global

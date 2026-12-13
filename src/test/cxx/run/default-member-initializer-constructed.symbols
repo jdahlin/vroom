@@ -1,0 +1,8 @@
+_ZL5calls local
+_ZN3OwnC2Ei weak comdat
+_ZN3OwnC2Ev weak comdat
+_ZN4NodeC2EDn weak comdat
+_ZN4NodeC2Eii weak comdat
+_ZN4NodeC2Ej weak comdat
+_ZN5FactsC2Ev weak comdat
+main global

@@ -1,0 +1,8 @@
+_Z16emit_commutativeIXadL_ZN9Assembler5imullIJ3RegS2_EEEvDpT_EEXadL_ZNS0_4movlIJS2_S2_EEEvS4_EEEvP16LiftoffAssemblerS2_S2_S2_ weak comdat
+_ZN16LiftoffAssemblerC2Ev weak comdat
+_ZN9Assembler4movlIJ3RegS1_EEEvDpT_ weak comdat
+_ZN9Assembler5imullIJ3RegS1_EEEvDpT_ weak comdat
+_ZN9Assembler8emit_movE3RegS0_i weak comdat
+_ZN9Assembler9emit_imulE3RegS0_i weak comdat
+_ZN9AssemblerC2Ev weak comdat
+main global

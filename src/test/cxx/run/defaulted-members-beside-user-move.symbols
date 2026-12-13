@@ -1,0 +1,19 @@
+_ZL5moves local
+_ZL6copies local
+_ZN3MidC2EOS_ weak comdat
+_ZN3MidC2ERKS_ weak comdat
+_ZN3MidC2Ev weak comdat
+_ZN3MidD2Ev weak comdat
+_ZN3TopIiEC2EOS0_ weak comdat
+_ZN3TopIiEC2ERKS0_ weak comdat
+_ZN3TopIiEC2Ev weak comdat
+_ZN3TopIiED2Ev weak comdat
+_ZN4BaseC2ERKS_ weak comdat
+_ZN4BaseC2Ev weak comdat
+_ZN4BaseD2Ev weak comdat
+_ZN5LayerC2ERKS_ weak comdat
+_ZN5LayerC2Ev weak comdat
+_ZN5LayerD2Ev weak comdat
+_ZN7StorageC2Ev weak comdat
+_ZN7StorageD2Ev weak comdat
+main global

@@ -1,0 +1,23 @@
+_ZN1B1fEv weak comdat
+_ZN1BC2Ev weak comdat
+_ZN1BD0Ev weak comdat
+_ZN1BD2Ev weak comdat
+_ZN5Outer5Inner1fEv weak comdat
+_ZN5Outer5InnerC2Ev weak comdat
+_ZN5Outer5InnerD0Ev weak comdat
+_ZN5Outer5InnerD2Ev weak comdat
+_ZN5Outer6Deeper4Leaf1gEv weak comdat
+_ZN5Outer6Deeper4LeafC2Ev weak comdat
+_ZN5Outer6Deeper4LeafD0Ev weak comdat
+_ZN5Outer6Deeper4LeafD2Ev weak comdat
+_ZN5OuterC2Ev weak comdat
+_ZN5OuterD2Ev weak comdat
+_ZTV1B weak comdat
+_ZTVN5Outer5InnerE weak comdat
+_ZTVN5Outer6Deeper4LeafE weak comdat
+_ZTVZ4mainE5Local local
+_ZZ4mainEN5LocalC2Ev local
+_ZZ4mainEN5LocalD0Ev local
+_ZZ4mainEN5LocalD2Ev local
+_ZZ4mainENK5Local3getEv local
+main global

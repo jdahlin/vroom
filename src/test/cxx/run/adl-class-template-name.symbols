@@ -1,0 +1,5 @@
+_ZN3app3runEv global
+_ZN3app4hashIN3lib3argEEEiRKNS_3boxIT_EE weak comdat
+_ZN3app4nameERKN3lib3argE global
+_ZN3app5valueIN3lib3argEEEiRKT_ weak comdat
+main global

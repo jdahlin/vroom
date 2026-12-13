@@ -1,0 +1,15 @@
+_Z10call_twiceRKN1N7CounterE global
+_Z5get_pR7Derived global
+_ZN1N4peekERKNS_7CounterE global
+_ZN1N5twiceERKNS_7CounterE global
+_ZN1N6Bumper4bumpERNS_7CounterE weak comdat
+_ZN1N6Bumper5Inner4readERKNS_7CounterE weak comdat
+_ZN1N7Counter4madeE global
+_ZN1N7CounterC2Ei weak comdat
+_ZN1N9Inspector4madeEv weak comdat
+_ZN4BaseC2Ev weak comdat
+_ZN4Self4copyERKS_ weak comdat
+_ZN4SelfC2Ev weak comdat
+_ZN5Other4readERK4Self weak comdat
+_ZN7DerivedC2Ev weak comdat
+main global

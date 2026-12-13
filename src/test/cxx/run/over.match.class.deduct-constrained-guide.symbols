@@ -1,0 +1,5 @@
+_ZN1WIiEC2EiQ4TrueIT_E weak comdat
+_ZN1XIiEC2IdEEiRA3_T_Q4TrueIS2_E weak comdat
+_ZN1ZIiEC2IdQ4TrueITL0__EEEiT_ weak comdat
+arr3 global
+main global

@@ -11,7 +11,7 @@ from concurrent.futures import ThreadPoolExecutor
 R = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 TESTS = os.path.join(R, 'src/test/cxx/run')
 spec = importlib.util.spec_from_file_location(
-    'cxx_run', os.path.join(R, 'bench/cxx-run.py'))
+    'cxx_run', os.path.join(R, 'bench/cxx-run-flags.py'))
 cxx_run = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(cxx_run)
 PREFIX = ''.join('#include <%s>\n' % h for h in

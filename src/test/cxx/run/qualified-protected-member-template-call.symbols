@@ -1,0 +1,7 @@
+_ZN1B4zeroI1DEET_v weak comdat
+_ZN1BC2Ev weak comdat
+_ZN1DC2Ei weak comdat
+_ZNK1B4makeI1DEET_i weak comdat
+_ZNK1D5make2Ei weak comdat
+_ZNK1D5make3Ev weak comdat
+main global

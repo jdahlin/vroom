@@ -1,0 +1,19 @@
+_ZNK3$_0clIdEEDaT_ local
+_ZNK3$_0clIiEEDaT_ local
+_ZNK3$_2clIdiEEDaRKT_RKT0_Q5smallIS4_E local
+_ZNK3sumMUlTyT_S0_E_clIiEEDaS0_S0_ weak comdat
+_ZNK4lessMUlTyTyRKT_RKT0_E_clIdiEEDaS2_S5_ weak comdat
+_ZNK4lessMUlTyTyRKT_RKT0_E_clIidEEDaS2_S5_ weak comdat
+_ZNK4pickMUlTyQ5smallIT_ES0_E_clIcEEDaS0_ weak comdat
+_ZNK4pickMUlTyQ5smallIT_ES0_E_clIiEEDaS0_ weak comdat
+_ZNK6squareMUliE_clEi weak comdat
+_ZZ4mainENK3$_0clIcEElT_i local
+_ZZ4mainENK3$_0clIiEElT_i local
+less weak comdat
+main global
+ordered local
+pick weak comdat
+square weak comdat
+sum weak comdat
+twice local
+zero global

@@ -1,0 +1,22 @@
+_ZN1S10by_defaultEv weak comdat
+_ZN1S11member_callEv weak comdat
+_ZN1S6helperEi weak comdat
+_ZN1S7by_copyEv weak comdat
+_ZN1S7by_thisEv weak comdat
+_ZN1SC2Ev weak comdat
+_ZN3BoxIiE5twiceEv weak comdat
+_ZN3BoxIiE8get_plusEi weak comdat
+_ZZ4mainEN3$_1clIiEEDaT_ local
+_ZZ4mainENK3$_0clIiEEDaT_ local
+_ZZ4mainENK3$_2clIiEEDaT_ local
+_ZZ4mainENK3$_3clIiEEDaT_ local
+_ZZN1S10by_defaultEvENKUlT_E_clIiEEDaS0_ weak comdat
+_ZZN1S11member_callEvENKUlT_E_clIiEEDaS0_ weak comdat
+_ZZN1S7by_copyEvENKUlT_E_clIiEEDaS0_ weak comdat
+_ZZN1S7by_thisEvENKUlT_E_clIiEEDaS0_ weak comdat
+_ZZN3BoxIiE5twiceEvENKUlT_E_clIiEEDaS1_ weak comdat
+_ZZN3BoxIiE8get_plusEiENKUlT_E_clIiEEDaS1_ weak comdat
+_ZZZ4mainENK3$_2clIiEEDaT_ENKUlS1_E_clIiEEDaS1_ local
+_ZZZ4mainENK3$_3clIiEEDaT_ENKUlS1_E_clIiEEDaS1_ local
+main global
+zero global

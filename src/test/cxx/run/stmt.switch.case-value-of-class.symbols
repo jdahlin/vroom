@@ -1,0 +1,5 @@
+_ZN14representation4wideEv weak comdat
+_ZN14representation4wordEv weak comdat
+_ZN14representationC2ENS_10value_typeE weak comdat
+_ZNK14representation4bitsEv weak comdat
+main global

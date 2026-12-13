@@ -1,0 +1,4 @@
+_ZN3seqIhJLh0ELh1ELh2ELh3ELh4ELh5ELh6EEE3sumEv weak comdat
+_ZN3seqIiJLi0ELi1ELi2ELi3EEE8weightedEv weak comdat
+_ZN3seqImJLm0ELm1ELm2ELm3ELm4EEE3sumEv weak comdat
+main global

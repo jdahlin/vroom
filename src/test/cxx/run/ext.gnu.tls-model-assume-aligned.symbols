@@ -1,0 +1,6 @@
+_ZL5blockv local
+_ZL7current local
+_ZL7storage local
+isolate global
+main global
+now global

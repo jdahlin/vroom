@@ -1,0 +1,4 @@
+_ZN12pointer_likeIiEC2IiEEv weak comdat
+_ZN5outerC2Ev weak comdat
+_ZN6holderIiEC2Ev weak comdat
+main global

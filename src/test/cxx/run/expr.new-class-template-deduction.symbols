@@ -1,0 +1,5 @@
+_ZN8LiteralTIDnEC2EDn weak comdat
+_ZN8LiteralTIcEC2Ec weak comdat
+_ZnwmPv global
+buffer global
+main global

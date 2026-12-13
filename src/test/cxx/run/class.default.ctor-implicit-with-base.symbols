@@ -1,0 +1,13 @@
+_GLOBAL__sub_I_class.default.ctor_implicit_with_base.cpp local
+_ZL5calls local
+_ZN4UserC2Ev weak comdat
+_ZN5TwiceC2Ev weak comdat
+_ZN7DerivedC2Ev weak comdat
+__cxx_global_var_init local
+__cxx_global_var_init.1 local
+derived global
+from_empty global
+from_initialized global
+from_valued global
+main global
+twice global

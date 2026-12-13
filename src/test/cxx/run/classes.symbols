@@ -1,0 +1,17 @@
+_Z4makeii global
+_Z8by_value5Point global
+_ZN5Point15origin_distanceES_ weak comdat
+_ZN5Point4moveEii global
+_ZN7Counter4tickEv weak comdat
+_ZN7Counter5resetEi weak comdat
+_ZN7Counter5timesEi weak comdat
+_ZN7Counter5twiceEv weak comdat
+_ZNK4Node6lengthEv weak comdat
+_ZNK4Rect4areaEv weak comdat
+_ZNK5Point3sumEv weak comdat
+_ZNK5Point6scaledEi global
+_ZNK7Counter5valueEv weak comdat
+global_rect global
+main global
+origin global
+unit global

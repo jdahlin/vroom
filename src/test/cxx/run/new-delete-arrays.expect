@@ -1,0 +1,2 @@
+vtest-expect exit=0
+new-delete-arrays: 0 failures

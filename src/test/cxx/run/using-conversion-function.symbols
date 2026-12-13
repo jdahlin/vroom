@@ -1,0 +1,6 @@
+_ZN6VertexC2EPv weak comdat
+_ZN6WriterC2Ev weak comdat
+_ZNK6Writer4markEv weak comdat
+_ZNK6WritercvbEv weak comdat
+_ZNK6WritercviEv weak comdat
+main global

@@ -1,0 +1,15 @@
+_Z5totalIdET_i weak comdat
+_Z5totalIiET_i weak comdat
+_ZL12through_loopii local
+_ZL13leave_by_gotoi local
+_ZL23leave_by_break_continuei local
+_ZL3sumPii local
+_ZL4fillPcmc local
+_ZL4nearmm local
+_ZL5boundi local
+_ZL5calls local
+_ZL7alignedi local
+_ZL9in_lambdai local
+_ZNK6Holder3runEi weak comdat
+_ZZL9in_lambdaiENK3$_0clEi local
+main global

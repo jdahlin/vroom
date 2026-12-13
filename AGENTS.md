@@ -430,7 +430,7 @@ bench/cxx-sema.py -j 6 [-v] [PAT]   # C++ semantic analysis (vpp -fcxx-dump=anal
 bench/cxx-sema.py --suites all   # ... also on clang's CodeGenCXX, Parser and Sema directories (no baselines: compare two binaries with --bin-dir)
 bench/cxx-sema.py --check     # ... as in CI: no failure beyond src/test/cxx/sema/clang-failures.txt (known failures, xfail), none of its lines passing now; --bless rewrites it, with the fix (~70 s)
 bench/cxx-sema.py selftest          # the type and layout claims' paths through clang on hand-written claims (<1 s)
-bench/cxx-run.py -j 6 [-O 0123] [PAT]  # src/test/cxx/run: vpp -c (the driver: frontend/cplusplus lowered to C's AST, frontend/c/ast-builder.h) at -O0..3 vs clang++ -O2, run under qemu; -O0 symbols = clang's; /* cxx-run-flags: */ in a test adds flags for both (<10 s)
+build/linux/src/vtest suite cxx-run -j 6 [-O 0|1|2|3] [-k PAT] [--bless]   # src/test/cxx/run built by vcc's driver and vlink in one process, run, judged against NAME.expect (exit status, stdout) and, at -O0, NAME.symbols (the object's defined symbols = clang -O0's); no clang at test time; /* cxx-run-flags: F */, cxx-run-units, cxx-run-xfail (+ -levels), cxx-run-requires: cpu=; ctest -L vtest runs it at -O0..3 with VCC_VMREG_CHECK=1 (~4 s a level)
 bench/cxx-depfile.py                # C++ -MD/-MMD/-MP depfiles byte for byte vs clang++, also run from another directory as vccd does (<2 s)
 bench/cxx-apple.py                  # src/test/cxx/apple: arm64-apple-macos built straight to VIR (-fvir-cxx=only), compile only, assembly checked per function (<1 s)
 cmake --build --preset vcc --target compile-commands   # build/linux/src/compile_commands.json: every compile of vcc (--no-unity: file by file, from a tree of its own)
@@ -443,7 +443,6 @@ bench/debug-info.py                 # -g's function signatures and C types (src/
 bench/debug-values.py               # the values gdb/lldb prints from -g -O0 programs (src/test/debug-info "PRINT") = clang's; skipped without a debugger (<5 s)
 bench/debug-coverage.py [-v] [suites]  # how much of its function -g -O2 locates each variable for (src/test/debug-coverage, in CI, <1 s); suites: llvm-dwarfdump --statistics, vcc vs clang (~2 min)
 bench/cxx-debug-lines.py            # C++ -g line tables: the marked lines of src/test/cxx/debug-lines have rows, as clang++ -g's (<2 s)
-bench/cxx-reuse.py [-j N] [-O L] [PAT]   # src/test/cxx/run compiled alone and then in one process (vpp --batch, VCC_VMREG_CHECK=1: reused regions filled with 0xa5): objects byte for byte (~40 s)
 bench/cxx-thread.py [-v] [PAT]     # src/test/cxx/thread: C++ programs that need threads, built by vpp, linked by clang++ -pthread, self-checking (a variable that should be thread-local or a local emitted as a shared static; <5 s)
 bench/cxx-mangle-unit.py [--clang] [-v] [PAT]   # the mangler's unit tests (src/test/cxx/mangle, a file per ABI section): every `// MANGLE: SYMBOL` in vpp -c's object; --clang: and in clang++'s, so the expectations are clang's (<2 s)
 bench/cxx-mangle-same.py -j 6 --save F | --against F   # the mangler's identity gate: every -fcxx-dump=symbols symbol and refusal and vpp -c's symbols over cxx/run, clang's mangling tests, json, Stockfish, byte for byte against a saved run (~2.5 min at -j 12)
@@ -720,7 +719,7 @@ argument in the thread.
   may stay per test until it is cached (`bench/vcc-x86.py` caches it).  Done:
   `vcc-x86.py`, `vcc-torture-execute.py` and `vcc-gcc-dg.py` (x86-64
   targets).  Not yet, because the target cannot run in this process: arm64
-  under qemu (`vcc-ctests.py`, `cxx-run.py`, the aarch64 modes), Windows under
+  under qemu (`vcc-ctests.py`, the aarch64 modes), Windows under
   Wine, and harnesses that need run arguments, stdin or libc++ (TODO.md
   T-vtest-more); those follow on hosts of their own.  Each x86 run appends its
   times to `build/linux/src/x86tests/vtest-history.tsv`.

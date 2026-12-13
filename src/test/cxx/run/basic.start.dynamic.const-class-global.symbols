@@ -1,0 +1,6 @@
+_GLOBAL__sub_I_basic.start.dynamic.const_class_global.cpp local
+_Z8init_valv global
+_ZL8global_s local
+_ZN1SC2Ei weak comdat
+__cxx_global_var_init local
+main global

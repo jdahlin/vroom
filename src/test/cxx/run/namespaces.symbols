@@ -1,0 +1,26 @@
+_ZL2stv local
+_ZN12_GLOBAL__N_11kEv local
+_ZN12_GLOBAL__N_11uE local
+_ZN1A1B1C3getEv weak comdat
+_ZN1A1B1gEv global
+_ZN1A1B1wE global
+_ZN1A1B2ccEPNS0_1CES2_S1_ global
+_ZN1A1B5innerEv global
+_ZN1A1B6shadowE global
+_ZN1A1I2i1E global
+_ZN1A1fEi global
+_ZN1A1hEv global
+_ZN1A1vE global
+_ZN1A5againEv global
+_ZN1A5outerEv global
+_ZN1A5usekcEv global
+_ZN1A6shadowE global
+_ZN1AL3st2Ev local
+_ZN1X1Y1zE global
+_ZN1X1Y2zzEPiS1_ global
+_ZN1X1Y4moreEv global
+_ZN1X5twiceEv global
+_ZNSt2n21tEv global
+_ZSt2sfi global
+_ZSt2ssPSt1S global
+main global

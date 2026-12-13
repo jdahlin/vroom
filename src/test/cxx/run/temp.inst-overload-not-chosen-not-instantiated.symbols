@@ -1,0 +1,6 @@
+_ZN4iterIiLb0EE3endEi weak comdat
+_ZN4iterIiLb0EEC2Ev weak comdat
+_ZN4iterIiLb1EE3endEiRi weak comdat
+_ZN4iterIiLb1EEC2ERi weak comdat
+_ZN7storageIiLb1EEC2ERi weak comdat
+main global

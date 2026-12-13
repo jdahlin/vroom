@@ -1,0 +1,4 @@
+_Z17follows_the_writev weak comdat
+_Z18active_is_constantv weak comdat
+_ZN3RepC2Ev weak comdat
+main global

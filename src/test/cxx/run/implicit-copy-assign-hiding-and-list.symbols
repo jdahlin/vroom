@@ -1,0 +1,5 @@
+_ZN3OptC2Ev weak comdat
+_ZN3OptaSI4PairEERS_OT_ weak comdat
+_ZN7DerivedC2E5Other weak comdat
+_ZN7DerivedC2Ev weak comdat
+main global

@@ -1,0 +1,11 @@
+_GLOBAL__sub_I_conversion_function_prvalue_destructor.cpp local
+_Z1f1P global
+_ZN1AC2Ei weak comdat
+_ZN1AD2Ev weak comdat
+_ZN1SC2E1Pi weak comdat
+_ZNK1Acv1PEv weak comdat
+_ZNK1AcviEv weak comdat
+__cxx_global_var_init local
+g global
+live global
+main global

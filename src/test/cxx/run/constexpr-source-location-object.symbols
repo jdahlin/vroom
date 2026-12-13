@@ -1,0 +1,9 @@
+_ZL6global local
+_ZNK1K1mEi weak comdat
+_ZNKSt15source_location13function_nameEv weak comdat
+_ZNKSt15source_location4lineEv weak comdat
+_ZNKSt15source_location6columnEv weak comdat
+_ZNKSt15source_location9file_nameEv weak comdat
+_ZNSt15source_location7currentEPKNS_6__implE weak comdat
+_ZNSt15source_locationC2Ev weak comdat
+main global

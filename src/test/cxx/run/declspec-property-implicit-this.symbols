@@ -1,0 +1,7 @@
+_ZN3Box5twiceEv weak comdat
+_ZN3Box9get_valueEv weak comdat
+_ZN3Box9set_valueEi weak comdat
+_ZN7WrappedIlE4bumpEv weak comdat
+_ZN7WrappedIlE9get_valueEv weak comdat
+_ZN7WrappedIlE9set_valueEl weak comdat
+main global

@@ -1,0 +1,8 @@
+_ZN5outer4proflsER6streamRKNS0_6sampleE weak comdat
+_ZN5outer5printINS_4costEEEvR6streamRKT_ weak comdat
+_ZN5outer5printINS_4prof6sampleEEEvR6streamRKT_ weak comdat
+_ZN5outer5printINS_5boxedIiEEEEvR6streamRKT_ weak comdat
+_ZN5outerlsER6streamRKNS_4costE weak comdat
+_ZN5outerlsIiEER6streamS2_RKNS_5boxedIT_EE weak comdat
+_ZN6streamC2Ev weak comdat
+main global

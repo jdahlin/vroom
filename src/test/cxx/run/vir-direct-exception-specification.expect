@@ -1,0 +1,14 @@
+vtest-expect exit=0
+destroyed allows
+caught 1
+destroyed allows
+unexpected
+caught 2
+caught 1
+unexpected
+caught 2
+unexpected
+caught 2
+destroyed none
+unexpected
+terminate

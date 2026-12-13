@@ -1,0 +1,7 @@
+_Z5countRK5Shape global
+_ZN5ShapeC2Ev weak comdat
+_ZN6SquareC2Ev weak comdat
+_ZNK6Square5sidesEv weak comdat
+_ZTV5Shape weak comdat
+_ZTV6Square weak comdat
+main global

@@ -1,0 +1,11 @@
+_Z12class_objectv weak comdat
+_Z12two_in_orderv weak comdat
+_Z15destructor_runsv weak comdat
+_Z6scalarv weak comdat
+_Z8modifiedv weak comdat
+_Z9aggregatev weak comdat
+_Z9in_a_loopv weak comdat
+_ZN1DC2EPi weak comdat
+_ZN1DD2Ev weak comdat
+_ZN1SC2Ei weak comdat
+main global

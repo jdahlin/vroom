@@ -1,0 +1,13 @@
+_ZL3runI1XEvv local
+_ZL3runI1YI7countedEEvv local
+_ZL5moves local
+_ZL6copies local
+_ZN1XC2EOS_ weak comdat
+_ZN1XC2ERKS_ weak comdat
+_ZN1XC2Ei weak comdat
+_ZN1YI7countedEC2EOS1_ weak comdat
+_ZN1YI7countedEC2ERKS1_ weak comdat
+_ZN1YI7countedEC2Ei weak comdat
+_ZN7countedC2EOS_ weak comdat
+_ZN7countedC2ERKS_ weak comdat
+main global

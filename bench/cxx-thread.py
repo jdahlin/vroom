@@ -3,7 +3,7 @@
 
   bench/cxx-thread.py [-v] [PAT]
 
-The run suite (bench/cxx-run.py) links freestanding, without threads, so a bug that only
+The run suite (vtest suite cxx-run) links freestanding, without threads, so a bug that only
 shows with two threads (a variable that should be thread-local or a local, emitted as one
 static) needs these.  Each program is built for the host by vpp (-x c++ -c, at -O0 and -O2),
 linked by clang++ -pthread against the host's C library, run a few times, and must exit 0;

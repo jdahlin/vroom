@@ -1,0 +1,12 @@
+_Z1gii global
+_ZL3useRK6sum_of local
+_ZL4takeRK3two local
+_ZL5basesR7derived local
+_ZL5take2O3two local
+_ZL5widenRKl local
+_ZL7throughRKi local
+_ZN6holder11move_appendEO3rec weak comdat
+_ZN6holder6appendERK3rec weak comdat
+_ZN6holderC2Ev weak comdat
+_ZN6sum_ofC2Eii weak comdat
+main global

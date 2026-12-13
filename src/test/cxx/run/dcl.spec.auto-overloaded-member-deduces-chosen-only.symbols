@@ -1,0 +1,10 @@
+_Z1hI1PEDaRT_ weak comdat
+_ZN1P1gEi weak comdat
+_ZN1P1gEii weak comdat
+_ZN4Mock8AllocateEmm weak comdat
+_ZN4MockC2Ev weak comdat
+_ZN6LockedI4MockE5applyIZNS1_8AllocateEmmEUlRS0_E_EEDaT_ weak comdat
+_ZN6LockedI4MockE8AllocateEmm weak comdat
+_ZN6LockedI4MockEC2Ev weak comdat
+_ZZN6LockedI4MockE8AllocateEmmENKUlRS0_E_clES2_ weak comdat
+main global

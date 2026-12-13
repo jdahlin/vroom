@@ -1,0 +1,14 @@
+_Z12check_memberIiEiT_PN2IdIS0_E4typeE weak comdat
+_Z12check_nestedIiEiT_3BoxIS1_Iu14__remove_constIS0_EEE weak comdat
+_Z14check_decltypeIiEiT_PDTcvS0_Li0EE weak comdat
+_Z8check_fnIiEiT_PFvu14__remove_constIS0_EE weak comdat
+_Z9check_ptrIiEiT_Pu14__remove_constIS0_E weak comdat
+_ZN3BoxIS_IiEEC2ES0_ weak comdat
+_ZN3BoxIiEC2Ei weak comdat
+_ZN4spanIKiEC2I6VectorIS0_EEERKT_ weak comdat
+_ZNK11UniqueArrayIKiE4dataEv weak comdat
+_ZNK11UniqueArrayIKiE4sizeEv weak comdat
+_ZNK6VectorIKiE4dataEv weak comdat
+_ZNK6VectorIKiE4sizeEv weak comdat
+_ZeqIKiEbRK11UniqueArrayIT_E4spanIKu14__remove_constIS2_EE weak comdat
+main global

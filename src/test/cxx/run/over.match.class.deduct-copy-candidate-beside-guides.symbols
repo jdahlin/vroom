@@ -1,0 +1,8 @@
+_ZL10from_const3RefIiE local
+_ZL11from_lvalue3RefIiE local
+_ZL12from_prvalue3RefIiE local
+_ZL3sum3RefIiE local
+_ZN3RefIiEC2EPKim weak comdat
+_ZN3RefIiEC2ILm4EEERAT__Ki weak comdat
+_ZNK3RefIiE10drop_frontEm weak comdat
+main global

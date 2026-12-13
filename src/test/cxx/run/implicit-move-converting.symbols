@@ -1,0 +1,33 @@
+_ZL10const_onlyv local
+_ZL12mutable_onlyv local
+_ZL3refv local
+_ZL4basev local
+_ZL6chosen local
+_ZL6reportPKcii local
+_ZL6targetv local
+_ZL8by_valuev local
+_ZL8optionalv local
+_ZL9destroyed local
+_ZL9parameter6Source local
+_ZL9unreachedi local
+_ZN11MutableOnlyC2ER6Source weak comdat
+_ZN3RefI4WideEC2I6NarrowEEOS_IT_E weak comdat
+_ZN3RefI4WideED2Ev weak comdat
+_ZN3RefI6NarrowEC2EPS0_ weak comdat
+_ZN3RefI6NarrowED2Ev weak comdat
+_ZN4BaseC2EOS_ weak comdat
+_ZN4BaseC2Ev weak comdat
+_ZN6SourceC2EOS_ weak comdat
+_ZN6SourceC2Ei weak comdat
+_ZN6SourceD2Ev weak comdat
+_ZN6TargetC2Ei weak comdat
+_ZN7ByValueC2E6Source weak comdat
+_ZN7ByValueD2Ev weak comdat
+_ZN7DerivedC2Ev weak comdat
+_ZN8Convertscv6TargetEv weak comdat
+_ZN8OptionalC2EO6Source weak comdat
+_ZN8OptionalD2Ev weak comdat
+_ZN9ConstOnlyC2ERK6Source weak comdat
+_ZZL3refvE6narrow local
+_ZZL9unreachediE5never local
+main global

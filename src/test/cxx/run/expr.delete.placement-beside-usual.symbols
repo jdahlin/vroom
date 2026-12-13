@@ -1,0 +1,13 @@
+_ZL13deleted_count local
+_ZN4BaseC2Ev weak comdat
+_ZN4BaseD0Ev weak comdat
+_ZN4BaseD2Ev weak comdat
+_ZN4BasedlEPv weak comdat
+_ZN7DerivedC2Ev weak comdat
+_ZN7DerivedD0Ev weak comdat
+_ZN7DerivedD2Ev weak comdat
+_ZNK4Base2idEv weak comdat
+_ZNK7Derived2idEv weak comdat
+_ZTV4Base weak comdat
+_ZTV7Derived weak comdat
+main global

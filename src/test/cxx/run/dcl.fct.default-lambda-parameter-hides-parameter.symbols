@@ -1,0 +1,9 @@
+_ZL1fiPFiiiE local
+_ZN1S5labelEiPFiiE weak comdat
+_ZN3$_08__invokeEii local
+_ZNK3$_0clEii local
+_ZNK3$_0cvPFiiiEEv local
+_ZZN1S5labelEiPFiiEEd_NKUliE_clEi weak comdat
+_ZZN1S5labelEiPFiiEEd_NKUliE_cvS1_Ev weak comdat
+_ZZN1S5labelEiPFiiEEd_NUliE_8__invokeEi weak comdat
+main global

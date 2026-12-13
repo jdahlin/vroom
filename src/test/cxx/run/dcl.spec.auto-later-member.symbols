@@ -1,0 +1,8 @@
+_ZN4ViewIlE4sizeEv weak comdat
+_ZNK4ViewIiE3endEv weak comdat
+_ZNK4ViewIiE4sizeEv weak comdat
+_ZNK4ViewIiE5beginEv weak comdat
+_ZNK4ViewIiE5firstEv weak comdat
+_ZNK4ViewIlE3endEv weak comdat
+_ZNK4ViewIlE4sizeEv weak comdat
+main global

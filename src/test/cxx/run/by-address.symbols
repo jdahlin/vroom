@@ -1,0 +1,18 @@
+_Z3two1TS_ global
+_Z4notei global
+_Z4take1T global
+_Z6copies8CopyOnly global
+_Z7wrapped7Wrapper global
+_ZN1TC2ERKS_ weak comdat
+_ZN1TC2Ei weak comdat
+_ZN1TD2Ev weak comdat
+_ZN7WrapperC2ERKS_ weak comdat
+_ZN7WrapperC2Ei weak comdat
+_ZN7WrapperD2Ev weak comdat
+_ZN8CopyOnlyC2ERKS_ weak comdat
+_ZN8CopyOnlyC2Ei weak comdat
+_ZNK1S6methodE1T weak comdat
+_ZNK1T3getEv weak comdat
+count global
+events global
+main global

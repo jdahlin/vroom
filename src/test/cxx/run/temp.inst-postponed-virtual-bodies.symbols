@@ -1,0 +1,14 @@
+_Z4makeIN12_GLOBAL__N_14PoolIiEEEPT_i local
+_ZN12_GLOBAL__N_14PoolIiE6borrowEv local
+_ZN12_GLOBAL__N_14PoolIiEC2Ei local
+_ZN12_GLOBAL__N_14PoolIiED0Ev local
+_ZN12_GLOBAL__N_14PoolIiED2Ev local
+_ZN1F6borrowEv weak comdat
+_ZN1FC2Ev weak comdat
+_ZN1FD0Ev weak comdat
+_ZN1FD2Ev weak comdat
+_ZNK12_GLOBAL__N_14PoolIiE3getEv local
+_ZNK1F3getEv weak comdat
+_ZTV1F weak comdat
+_ZTVN12_GLOBAL__N_14PoolIiEE local
+main global

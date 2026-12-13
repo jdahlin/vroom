@@ -1,0 +1,7 @@
+_Z2ofPim global
+_Z5widen3VecIiE global
+_Z8VectorOfIiE3VecIT_EPS1_m weak comdat
+_ZN3VecIKiEC2EPS0_m weak comdat
+_ZN3VecIiEC2EPim weak comdat
+_ZNK3VecIiEcvS_IKT_EIiQaa13convertible_vIPS1_PKTL0__EeqstS6_stS1_EEv weak comdat
+main global

@@ -1,0 +1,6 @@
+_ZNK2ns7TypedefIi4Tag1JEE4baseEv weak comdat
+_ZNK2ns7TypedefIi4Tag2J5PropA5PropBEE4baseEv weak comdat
+_ZNK4HashIN2ns4PairIiiEEEclERKS2_ weak comdat
+_ZNK4HashIN2ns7TypedefIi4Tag1JEEEEclERKS3_ weak comdat
+_ZNK4HashIN2ns7TypedefIi4Tag2J5PropA5PropBEEEEclERKS5_ weak comdat
+main global

@@ -1,0 +1,5 @@
+_ZL3runI7CompareEiv local
+_ZN3MapI7CompareEC2ERKS0_ weak comdat
+_ZN3MapI7CompareEC2IPiEET_S4_RKS0_ weak comdat
+_ZN7CompareC2Ei weak comdat
+main global

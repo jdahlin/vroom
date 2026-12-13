@@ -1,0 +1,11 @@
+_Z4halfIiET_S0_ weak comdat
+_ZL3hitv local
+_ZL5calls local
+_ZN4base10abort_hardEv weak comdat
+_ZN4base5twiceEv weak comdat
+_ZN7counter3addIlEEiT_ weak comdat
+_ZN7counterC1Ev global
+_ZN7counterC2Ev global
+_ZN7counterD2Ev weak comdat
+_ZNK7counter3getEv weak comdat
+main global

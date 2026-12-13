@@ -1,0 +1,8 @@
+_ZN3IsoC2Ev weak comdat
+_ZN4BaseI7FactoryE3useEv weak comdat
+_ZN4BaseI7FactoryE4implEv weak comdat
+_ZN4BaseI7FactoryE7isolateEv weak comdat
+_ZN4BaseI7FactoryE8in_classEv weak comdat
+_ZN7Factory7isolateEv weak comdat
+_ZN7FactoryC2Ev weak comdat
+main global

@@ -1,0 +1,3 @@
+_ZN10serializerIivE4readEi weak comdat
+_ZN6holderI10serializerE3getIiEEiT_ weak comdat
+main global

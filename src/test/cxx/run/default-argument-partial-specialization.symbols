@@ -1,0 +1,5 @@
+_ZL4deadR5ValueRi3refIFvS0_EE local
+_ZN3refIFvR5ValueEEC2EDn weak comdat
+_ZN5Value3getEv weak comdat
+_ZNK3refIFvR5ValueEE5emptyEv weak comdat
+main global

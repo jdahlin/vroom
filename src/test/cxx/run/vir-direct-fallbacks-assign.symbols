@@ -1,0 +1,11 @@
+_Z4leftv global
+_Z4take4Wide global
+_Z5rightv global
+_Z6assignv global
+_ZN1CaSEi weak comdat
+_ZTV1C weak comdat
+_ZZ4mainE1w local
+c global
+main global
+order global
+steps global

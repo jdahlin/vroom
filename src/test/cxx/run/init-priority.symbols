@@ -1,0 +1,19 @@
+_GLOBAL__I_000150 local
+_GLOBAL__I_000200 local
+_GLOBAL__I_000300 local
+_GLOBAL__sub_I_init_priority.cpp local
+_ZL10same_first local
+_ZL4log_ local
+_ZL5count local
+_ZN4NoteC2Ei weak comdat
+_ZN4NoteD2Ev weak comdat
+__cxx_global_var_init local
+__cxx_global_var_init.1 local
+__cxx_global_var_init.2 local
+__cxx_global_var_init.3 local
+__cxx_global_var_init.4 local
+early global
+first global
+late global
+main global
+unprioritized global

@@ -1,0 +1,6 @@
+_Z7forwardIiEOT_RS0_ weak comdat
+_ZN1N3oneIiEC2Ei weak comdat
+_ZNK7factory1fIiQrQT__XcvN1N3oneIS1_EEcl7forwardIS1_EfL0p_EEEEiOS1_ weak comdat
+_ZNK7factoryclIiEEDTcvN1N3oneEcl7forwardIT_Efp_EEOS3_ weak comdat
+_ZNK7factoryclIiiEEDtdtcvN1N4viewE_cl7forwardIT_Efp_Ecl7forwardIT0_Efp0_EE1sEOS3_OS4_ weak comdat
+main global

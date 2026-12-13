@@ -1,0 +1,27 @@
+_ZN12weak_countedC2El weak comdat
+_ZN12weak_countedD0Ev global
+_ZN12weak_countedD1Ev global
+_ZN12weak_countedD2Ev global
+_ZN13implicit_base4goneEv weak comdat
+_ZN13implicit_baseC2Ev weak comdat
+_ZN13implicit_baseD0Ev weak comdat
+_ZN13implicit_baseD2Ev weak comdat
+_ZN4impl4goneEv weak comdat
+_ZN4implC2Ev weak comdat
+_ZN4implD0Ev weak comdat
+_ZN4implD2Ev weak comdat
+_ZN7countedC2El weak comdat
+_ZN7countedC2Ev weak comdat
+_ZN7countedD0Ev global
+_ZN7countedD1Ev global
+_ZN7countedD2Ev global
+_ZNK12weak_counted4bothEv weak comdat
+_ZNK7counted5countEv weak comdat
+_ZTV12weak_counted global
+_ZTV13implicit_base weak comdat
+_ZTV4impl weak comdat
+_ZTV7counted global
+_ZdlPv global
+_ZdlPvm global
+_Znwm global
+main global

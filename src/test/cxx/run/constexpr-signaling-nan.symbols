@@ -1,0 +1,4 @@
+main global
+stored_double_nan global
+stored_float_nan global
+stored_negative_infinity global

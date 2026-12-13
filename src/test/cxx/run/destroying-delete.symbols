@@ -1,0 +1,4 @@
+_ZN1CD2Ev weak comdat
+_ZN1CdlEPS_St19destroying_delete_t weak comdat
+_ZN1DdlEPS_St19destroying_delete_t weak comdat
+main global

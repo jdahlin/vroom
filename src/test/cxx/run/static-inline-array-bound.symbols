@@ -1,0 +1,14 @@
+_ZN13MutableHolder4numsE weak comdat
+_ZN4BaseI7DerivedEC2Ev weak comdat
+_ZN4BaseI7DerivedED0Ev weak comdat
+_ZN4BaseI7DerivedED2Ev weak comdat
+_ZN4SpanIK4ItemEC2ILm3EEERAT__S1_ weak comdat
+_ZN4SpanIiEC2ILm4EEERAT__i weak comdat
+_ZN7Derived5itemsE weak comdat
+_ZN7DerivedC2Ev weak comdat
+_ZN7DerivedD0Ev weak comdat
+_ZN7DerivedD2Ev weak comdat
+_ZNK4BaseI7DerivedE3GetEv weak comdat
+_ZTV4BaseI7DerivedE weak comdat
+_ZTV7Derived weak comdat
+main global

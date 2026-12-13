@@ -1,0 +1,4 @@
+_ZN1SIcE4initIPKcTnN2EIIXsr6is_ptrIT_EE5valueEiE4typeELi0EEEvS5_S5_ weak comdat
+_ZN1SIcE4initIlTnN2EIIXntsr6is_ptrIT_EE5valueEiE4typeELi0EEEvS3_S3_ weak comdat
+_ZN1SIcEC2Ev weak comdat
+main global

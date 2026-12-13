@@ -1,0 +1,4 @@
+_ZN4nodeIcEC2Ev weak comdat
+_ZN4nodeIlEC2Ev weak comdat
+_ZN9assembler4bindIJlcEEEiP5labelIJDpT_EEDpP4nodeIS2_E weak comdat
+main global

@@ -1,0 +1,9 @@
+_Z3fwdI1JEOT_RS1_ weak comdat
+_Z3fwdI4baseEOT_RS1_ weak comdat
+_ZN1JC2EOS_ weak comdat
+_ZN1JC2ERKS_ weak comdat
+_ZN1JC2Ei weak comdat
+_ZN1KC2ERK1J weak comdat
+_ZNK1J4selfEv weak comdat
+calls global
+main global

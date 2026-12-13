@@ -1,0 +1,12 @@
+_ZN1AaSERKS_ weak comdat
+_ZN1BC1Ev weak comdat
+_ZN1BC2Ev weak comdat
+_ZN1BaSERKS_ global
+_ZN1CC1Ev weak comdat
+_ZN1CaSERKS_ weak comdat
+_ZTC1C0_1B weak comdat
+_ZTT1B weak comdat
+_ZTT1C weak comdat
+_ZTV1B weak comdat
+_ZTV1C weak comdat
+main global

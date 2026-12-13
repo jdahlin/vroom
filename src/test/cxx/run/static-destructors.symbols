@@ -1,0 +1,18 @@
+_GLOBAL__sub_I_static_destructors.cpp local
+_ZL8internal local
+_ZN5NoisyC2Ei weak comdat
+_ZN5NoisyD2Ev weak comdat
+_ZN5PlainD1Ev global
+_ZN5PlainD2Ev global
+_ZN6HolderC2Ei weak comdat
+_ZN6HolderD2Ev weak comdat
+__cxx_global_var_init local
+__cxx_global_var_init.1 local
+__cxx_global_var_init.2 local
+__cxx_global_var_init.3 local
+__cxx_global_var_init.4 local
+constant global
+first global
+holder global
+main global
+second global

@@ -1,0 +1,3 @@
+vtest-expect exit=0
+first 5 a
+second 6 b

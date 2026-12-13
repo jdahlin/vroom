@@ -1,0 +1,6 @@
+_Z5countIJllEJEEiP5labelIJDpT_EEDpPT0_ weak comdat
+_Z5countIJllEJiiiEEiP5labelIJDpT_EEDpPT0_ weak comdat
+_ZN5labelIJllEE3addEll weak comdat
+_ZN5labelIJllEEC2Ev weak comdat
+_ZN9assembler2goIJllEJiiEEEvP5labelIJDpT_EEDpT0_ weak comdat
+main global

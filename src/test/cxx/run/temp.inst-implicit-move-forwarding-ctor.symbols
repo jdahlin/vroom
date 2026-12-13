@@ -1,0 +1,6 @@
+_ZN4UsedC2EOS_ weak comdat
+_ZN5ScopeC2IJiEEEDpOT_ weak comdat
+_ZN7MovableC2IJS_EEEDpOT_ weak comdat
+_ZN7MovableC2IJiEEEDpOT_ weak comdat
+_ZNK7MovablecviEv weak comdat
+main global

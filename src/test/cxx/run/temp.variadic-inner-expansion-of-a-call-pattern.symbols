@@ -1,0 +1,8 @@
+_Z3fwdIiEOT_RS0_ weak comdat
+_Z5countIJ4PairIiiES1_EEiDpT_ weak comdat
+_Z6digitsii global
+_ZN4PickILj0EE2ofIJiiiEEEiDpT_ weak comdat
+_ZN4PickILj2EE2ofIJiiiEEEiDpT_ weak comdat
+_ZN8WithArgsIJLj1ELj0EEE5widthIJiiEEEiDpT_ weak comdat
+_ZN8WithArgsIJLj2ELj0EEE3runIJiiiEEEiDpT_ weak comdat
+main global

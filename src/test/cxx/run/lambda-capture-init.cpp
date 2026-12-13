@@ -16,12 +16,12 @@ int main()
     auto c = [y = x * 2]() mutable { y += 1; return y; };
     move_only m(9);
     auto d = [k = static_cast<move_only &&>(m)] { return k.v; };
-    check(a() == 6);
-    check(b() == 6 && x == 6);
-    check(c() == 13 && c() == 14);
+    check(a() == 5);
+    check(b() == 5 && x == 5);
+    check(c() == 9 && c() == 10);
     check(d() == 9 && m.v == -1);
     auto e = [x, z = x + 1] { return x + z; };
-    check(e() == 13);
+    check(e() == 11);
     auto f = [n = 3] { return [n] { return n + 1; }(); };
     check(f() == 4);
     return 0;

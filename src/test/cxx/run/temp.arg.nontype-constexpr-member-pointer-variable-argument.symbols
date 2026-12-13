@@ -1,0 +1,6 @@
+_ZN1P3setEi weak comdat
+_ZN1PC2Ev weak comdat
+_ZN4CallIXadL_ZNK1P1fEiEEE3runERKS0_i weak comdat
+_ZN6SetterIXadL_ZN1P1aEEEXadL_ZNS0_3setEiEEE3runERS0_i weak comdat
+_ZNK1P1fEi weak comdat
+main global

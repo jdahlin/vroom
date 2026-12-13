@@ -1,0 +1,7 @@
+_ZN2ns1H3setEi weak comdat
+_ZN2ns4swapERcS0_ global
+_ZN2ns4swapINS_1HEEEvRT_S3_ weak comdat
+_ZN2ns4swapIiEEvRT_S2_ weak comdat
+_ZN2ns4swapIiLi2EEEvRAT0__T_S3_ weak comdat
+_ZN2ns5outer5inner9unrelatedE global
+main global

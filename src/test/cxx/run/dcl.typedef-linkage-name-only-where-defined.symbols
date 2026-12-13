@@ -1,0 +1,5 @@
+_Z15universal_printIN3elf3$_0EEiRKT_ local
+_Z15universal_printIN3elf3$_1EEiRKT_ local
+_ZN7PrinterIN3elf3$_0EE5printERKS1_ local
+_ZN7PrinterIN3elf3$_1EE5printERKS1_ local
+main global

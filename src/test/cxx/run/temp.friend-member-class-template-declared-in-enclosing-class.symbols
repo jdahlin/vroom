@@ -1,0 +1,4 @@
+_ZN5Outer2ItIicEC2Eic weak comdat
+_ZN5Outer6HandleIicEC2Eic weak comdat
+_ZNK5Outer2ItIicE3getEv weak comdat
+main global

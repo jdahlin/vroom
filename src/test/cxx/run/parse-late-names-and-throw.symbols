@@ -1,0 +1,8 @@
+_Z5plaini global
+_ZN4LateIiE3getEv weak comdat
+_ZN4LateIiEC2Ev weak comdat
+_ZN5Owner1fEv weak comdat
+_ZN5OwnerC2Ev weak comdat
+_ZN7CounterC1EP5Owneri global
+_ZN7CounterC2EP5Owneri global
+main global

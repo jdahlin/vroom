@@ -1,0 +1,18 @@
+_ZL5applyIZ4mainE3$_0EiT_i local
+_ZL5twiceIZ4mainE3$_1EiRKT_i local
+_ZL6nestedi local
+_ZL8countersv local
+_ZN3Acc3runEi weak comdat
+_ZN3AccC2Ev weak comdat
+_ZNK3Acc6scaledEi weak comdat
+_ZZ4mainENK3$_0clEi local
+_ZZ4mainENK3$_1clEi local
+_ZZL6nestediENK3$_0clEi local
+_ZZL8countersvENK3$_0clEv local
+_ZZL8countersvENK3$_1clEv local
+_ZZL8countersvENK3$_2clEi local
+_ZZL8countersvENK3$_3clEii local
+_ZZN3Acc3runEiENKUliE_clEi weak comdat
+_ZZNK3Acc6scaledEiENKUliE_clEi weak comdat
+_ZZZL6nestediENK3$_0clEiENKUliE_clEi local
+main global
