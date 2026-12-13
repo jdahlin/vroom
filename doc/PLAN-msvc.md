@@ -178,6 +178,19 @@ or caught.  The 16 gaps behind it are the `try`/`throw` tests of
   Not yet: a throw in a function the direct lowering declines (the AST
   lowering has no pads for the Microsoft ABI), `noexcept` terminate pads
   (skipped, EW4), multiple threads' exceptions need no state of their own.
+- EW3 design (2026-12-14), on EW2's handler: the catch pads of the direct
+  lowering keep their Itanium shape (`__cxa_begin_catch`, the type-index
+  chain).  In the search pass `__vccxx_handler` matches the thrown type
+  (`ExceptionInformation[2]` is the `ThrowInfo`; its `CatchableType`s hold the
+  descriptor, the base's offsets) against the call site's catch types, whose
+  LSDA entries name MS descriptors (`??_R0...`, image-relative) instead of
+  `_ZTI`; on a match it copies the object (the `CatchableType`'s size and copy
+  constructor) to the heap and `RtlUnwindEx`es to the pad with that copy in
+  `rax`; `__cxa_begin_catch` returns it, `__cxa_end_catch` frees it, a rethrow
+  is `_CxxThrowException(0, 0)` re-raising the saved record.  The throw side
+  needs `ThrowInfo` for classes with bases, destructors and copy constructors
+  (the 16 tests throw `Derived`, classes with destructors, ...).  Tests:
+  `except.throw-unwind`, `vir-direct-handlers` first.
 - EW3: `try`/`catch` (`TryBlockMap`, catch funclets with `.seh_*` of their
   own, `catch (...)`, rethrow `throw;`, `std::current_exception` helpers).
 - EW4: `noexcept` (terminate funclet), exception specifications, a destructor
