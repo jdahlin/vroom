@@ -520,8 +520,8 @@ generator, T14 KUnit, T15 static sizes, T13, T16, T17 after PIC/PIE.
   Vector elements wider than 128 bits and switch bounds outside signed
   128-bit representation remain explicitly unsupported.
   Runtime support on other targets remains incomplete.
-  *Validate:* `bench/vcc-bitint.py`, `vcc-bitint-constants.py`,
-  `vcc-bitint-abi.py`, `vcc-bitint-replay.py`, `vcc-bitint-float.py`, existing
+  *Validate:* `vtest suite bitint` and `vtest suite contracts`,
+  existing
   `test/vcc/bitint_constants.c`, `bitint_runtime.c`,
   `bitint_compound_padding.c` and `test/abi/bitint/`.
 - [ ] **Strict floating environment for wide integer casts**: Linux wide

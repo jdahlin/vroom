@@ -201,6 +201,18 @@ come from `vtest`'s own counters (T1 adds them).
   fix).  Found by running the assembler in one process: `as_begin` left `.intel_syntax`, the x86 prefix state and the
   register-alias table (a dangling pointer into the truncated definitions region) from the previous source: fixed.
 
+- T7 run-time behaviour (branch `tests/t7-runtime`, in progress): `vtest suite bitint` (`suite-bitint.cpp`; 76 programs run
+  natively: 10 wide-arithmetic widths, 30 float conversions, constants, 6 `_ExtInt` widths, 7 C90/C99 modes, 12 calling-convention
+  shapes) and `vtest suite contracts` (`suite-contracts.cpp`; per target: constexpr/vector/switch rejections, snapshot and
+  declaration-cache replay, `_ExtInt` warnings, C90 digraph paste, stdin, mixed-mode batch) replace `vcc-bitint.py`,
+  `vcc-bitint-abi.py`, `vcc-bitint-constants.py`, `vcc-bitint-float.py`, `vcc-bitint-replay.py`, `vcc-extint.py` and
+  `vcc-c90.py` (Python: 1.7 + 1.9 + 0.4 + 25.9 + 0.2 + 1.0 + 1.0 s, 32 s; vtest: bitint 0.2 s, contracts 0.1 s).  The
+  expected values were written once by the scripts' independent integer oracle and are checked in (`src/test/bitint/generated`,
+  3 MB, mostly the 7001-bit float callers); the second compiler of the cross-compiler ABI cases is gone (vcc caller and vcc
+  callee only), so the clang-side half of those cases is not run.  Verdicts equal the Python's: every case passes except
+  `abi/500-*-align32` (the Python's two vcc/vcc failures, 32-aligned `_BitInt(500)` stack argument, xfail with its TODO.md item).
+  Not ported yet: abi, eh, atomic (needs libatomic in the link), stress, vccd-test, vsh-test, common-test, test-runtime-*.
+
 ### T7 families
 
 | family | scripts | how |
