@@ -5,7 +5,7 @@
 
 Each case's first line is `/* vtest: STATUS CODE */`, vtest's result for it
 (src/bin/vtest/vtest.cpp): exit through exit(), a signal, a timeout, a compile
-error.  All cases go through one vtest process; x86-64 Linux hosts only (<2 s).
+error.  Every case is built by one `vtest build` and run by one `vtest run`; x86-64 Linux hosts only (<2 s).
 """
 import glob, os, subprocess, sys, tempfile
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -28,8 +28,9 @@ with tempfile.TemporaryDirectory(dir=os.path.join(BUILD, '..')) as out:
             name = os.path.basename(c)[:-2]
             want[name] = open(c).readline().split('vtest:')[1].split('*/')[0].split()
             m.write('\x1f'.join([name, os.path.dirname(c), '--target=x86_64-linux-gnu', '-fPIE', '-O2', c]) + '\n')
-    r = subprocess.run([f'{BIN}/vtest', manifest, '-d', f'{out}/o', '--link', f'{LIB}/libm.so.6',
-                        '--link', f'{LIB}/libc.so.6', '--timeout', '500'], capture_output=True, text=True)
+    subprocess.run([f'{BIN}/vtest', 'build', manifest, '-d', f'{out}/o', '--link', f'{LIB}/libm.so.6',
+                    '--link', f'{LIB}/libc.so.6'], check=True)
+    subprocess.run([f'{BIN}/vtest', 'run', '-d', f'{out}/o', '--timeout', '500'], check=True)
     got = {}
     for line in open(f'{out}/o/results.tsv'):
         n, st, code = line.split()

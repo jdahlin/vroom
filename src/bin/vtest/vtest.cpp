@@ -1,21 +1,26 @@
 /*
- * vtest: compile, link and run thousands of tests in this one process (x86-64 Linux host).
+ * vtest: compile, link and run thousands of tests, two processes in all (x86-64 Linux host).
  *
- *   vtest MANIFEST -d OUTDIR [-j N] [--link FILE]... [--timeout MS] [--no-run]
+ *   vtest build MANIFEST -d OUTDIR [-j N] [--link FILE]...
+ *   vtest run -d OUTDIR [--timeout MS] [ID...]
  *
+ * The stages are separate processes so that a test can be debugged alone
+ * (gdb --args vtest run -d OUTDIR ID) and a crash in one cannot take the
+ * compiler down.
  * MANIFEST has one test per line: ID, the working directory and the compiler's
  * arguments, separated by \x1f.  ID names the files in OUTDIR, so it has no '/'.
  *
  *   compile  driver::job_run on the pool (-c -o OUTDIR/ID.o), diagnostics in ID.err
  *   link     ld::ld_main (vlink in this process) as -pie: the object, every --link
  *            FILE (runtime objects, libc.so.6, libm.so.6), into OUTDIR/ID.exe
- *   run      the image is mapped and relocated here (no ld.so, no exec): symbols
+ *   run      (`vtest run`, every test that built or the IDs named) the image is mapped and relocated here (no ld.so, no exec): symbols
  *            it needs come from this process's libc (dlsym), exit and _Exit end
  *            the test, a signal or the timeout ends it too (siglongjmp), fd 1 and
  *            2 are ID.out and ID.runerr while it runs.  One test at a time.
  *
- * OUTDIR/results.tsv: ID, status, code per line.  Status: compile, link, load
- * (code 1), ok (code: the exit status), signal (code: the signal), timeout.
+ * OUTDIR/build.tsv (build) and results.tsv (run, every test of build.tsv): ID,
+ * status, code per line.  Status: built, compile, link, load (code 1), ok
+ * (code: the exit status), signal (code: the signal), timeout.
  */
 #include <array>
 #include <atomic>
@@ -425,50 +430,43 @@ void test_run(Test *t)
     munmap(img.base, img.size);
 }
 
-} // namespace
-
-int main(int argc, char **argv)
+void results_write(const char *name)
 {
-    const char *manifest = nullptr;
-    int nthr = port::task_jobs_from_environment(6);
-    bool run = true;
+    std::array<char, 4096> path{};
+    snprintf(path.data(), path.size(), "%s/%s", out_directory, name);
+    FILE *f = fopen(path.data(), "w");
+    if (!f) {
+        perror(path.data());
+        exit(2);
+    }
+    for (int i = 0; i < test_count; i++)
+        fprintf(f, "%s\t%s\t%d\n", tests[i].id, status_text(&tests[i]),
+                tests[i].code);
+    fclose(f);
+}
 
-    port::stack_limit_raise(16u << 20);
-    link_inputs =
-        static_cast<char **>(calloc(static_cast<size_t>(argc), sizeof(char *)));
-    for (int i = 1; i < argc; i++) {
-        if (!strcmp(argv[i], "-d") && i + 1 < argc)
-            out_directory = argv[++i];
-        else if (!strcmp(argv[i], "-j") && i + 1 < argc)
-            nthr = atoi(argv[++i]);
-        else if (!strcmp(argv[i], "--link") && i + 1 < argc)
-            link_inputs[link_input_count++] = argv[++i];
-        else if (!strcmp(argv[i], "--timeout") && i + 1 < argc)
-            timeout_milliseconds = atoi(argv[++i]);
-        else if (!strcmp(argv[i], "--no-run"))
-            run = false;
-        else
-            manifest = argv[i];
+char *file_read(const char *path)
+{
+    FILE *f = fopen(path, "rb");
+    if (!f) {
+        perror(path);
+        exit(2);
     }
-    if (!manifest || !out_directory) {
-        fprintf(stderr, "usage: vtest MANIFEST -d OUTDIR [-j N] [--link "
-                        "FILE]... [--timeout MS] [--no-run]\n");
-        return 2;
-    }
-    FILE *mf = fopen(manifest, "rb");
-    if (!mf) {
-        perror(manifest);
-        return 2;
-    }
-    fseek(mf, 0, SEEK_END);
-    long length = ftell(mf);
-    fseek(mf, 0, SEEK_SET);
+    fseek(f, 0, SEEK_END);
+    long length = ftell(f);
+    fseek(f, 0, SEEK_SET);
     char *text =
         static_cast<char *>(calloc(static_cast<size_t>(length) + 1, 1));
-    if (fread(text, 1, static_cast<size_t>(length), mf) !=
+    if (fread(text, 1, static_cast<size_t>(length), f) !=
         static_cast<size_t>(length))
-        return 2;
-    fclose(mf);
+        exit(2);
+    fclose(f);
+    return text;
+}
+
+int build_main(const char *manifest, int nthr)
+{
+    char *text = file_read(manifest);
     for (char *c = text; *c; c++)
         test_count += *c == '\n';
     tests = static_cast<Test *>(
@@ -492,6 +490,88 @@ int main(int argc, char **argv)
             t->argv[t->argc++] = strsep(&line, "\x1f");
         line = end + 1;
     }
+    port::task_budget_set(nthr);
+    port::task_parallel_for(static_cast<size_t>(test_count), nthr, test_build,
+                            nullptr, 0);
+    results_write("build.tsv");
+    return 0;
+}
+
+/* the tests build.tsv lists (those named in only, when there are any) are run */
+int run_main(char **only, int only_count)
+{
+    std::array<char, 4096> path{};
+    snprintf(path.data(), path.size(), "%s/build.tsv", out_directory);
+    char *text = file_read(path.data());
+    for (char *c = text; *c; c++)
+        test_count += *c == '\n';
+    tests = static_cast<Test *>(
+        calloc(static_cast<size_t>(test_count), sizeof(Test)));
+    test_count = 0;
+    for (char *line = text; *line;) {
+        char *end = strchr(line, '\n');
+        if (!end)
+            break;
+        *end = 0;
+        Test *t = &tests[test_count++];
+        t->id = strsep(&line, "\t");
+        t->status = strsep(&line, "\t");
+        t->code = atoi(line);
+        line = end + 1;
+    }
+    signals_install();
+    int devnull = open("/dev/null", O_RDONLY);
+    dup2(devnull, 0);
+    close(devnull);
+    for (int i = 0; i < test_count; i++) {
+        bool wanted = only_count == 0;
+        for (int k = 0; k < only_count; k++)
+            if (!strcmp(only[k], tests[i].id))
+                wanted = true;
+        if (wanted && !strcmp(tests[i].status, "built"))
+            test_run(&tests[i]);
+    }
+    results_write("results.tsv");
+    fflush(nullptr);
+    _exit(0); /* the tests' atexit handlers point into images that are gone */
+}
+
+} // namespace
+
+int main(int argc, char **argv)
+{
+    const char *manifest = nullptr;
+    int nthr = port::task_jobs_from_environment(6);
+    int only_count = 0;
+    char **only =
+        static_cast<char **>(calloc(static_cast<size_t>(argc), sizeof(char *)));
+    bool build = argc > 1 && !strcmp(argv[1], "build");
+
+    port::stack_limit_raise(16u << 20);
+    link_inputs =
+        static_cast<char **>(calloc(static_cast<size_t>(argc), sizeof(char *)));
+    for (int i = 2; i < argc; i++) {
+        if (!strcmp(argv[i], "-d") && i + 1 < argc)
+            out_directory = argv[++i];
+        else if (!strcmp(argv[i], "-j") && i + 1 < argc)
+            nthr = atoi(argv[++i]);
+        else if (!strcmp(argv[i], "--link") && i + 1 < argc)
+            link_inputs[link_input_count++] = argv[++i];
+        else if (!strcmp(argv[i], "--timeout") && i + 1 < argc)
+            timeout_milliseconds = atoi(argv[++i]);
+        else if (build)
+            manifest = argv[i];
+        else
+            only[only_count++] = argv[i];
+    }
+    bool run = argc > 1 && !strcmp(argv[1], "run");
+    if ((!build && !run) || !out_directory || (build && !manifest)) {
+        fprintf(
+            stderr,
+            "usage: vtest build MANIFEST -d OUTDIR [-j N] [--link FILE]...\n"
+            "       vtest run -d OUTDIR [--timeout MS] [ID...]\n");
+        return 2;
+    }
     mkdir(out_directory, 0777);
     out_directory = realpath(
         out_directory, nullptr); /* (the link resolves paths against it) */
@@ -499,28 +579,7 @@ int main(int argc, char **argv)
         perror("vtest: -d");
         return 2;
     }
-    port::task_budget_set(nthr);
-    port::task_parallel_for(static_cast<size_t>(test_count), nthr, test_build,
-                            nullptr, 0);
-    signals_install();
-    int devnull = open("/dev/null", O_RDONLY);
-    dup2(devnull, 0);
-    close(devnull);
-    for (int i = 0; i < test_count; i++) {
-        if (run && tests[i].status && !strcmp(tests[i].status, "built"))
-            test_run(&tests[i]);
-    }
-    std::array<char, 4096> results{};
-    snprintf(results.data(), results.size(), "%s/results.tsv", out_directory);
-    FILE *rf = fopen(results.data(), "w");
-    if (!rf) {
-        perror(results.data());
-        return 2;
-    }
-    for (int i = 0; i < test_count; i++)
-        fprintf(rf, "%s\t%s\t%d\n", tests[i].id, status_text(&tests[i]),
-                tests[i].code);
-    fclose(rf);
-    fflush(nullptr);
-    _exit(0); /* the tests' atexit handlers point into images that are gone */
+    if (build)
+        return build_main(manifest, nthr);
+    return run_main(only, only_count);
 }
