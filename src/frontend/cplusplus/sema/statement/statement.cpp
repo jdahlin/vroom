@@ -745,8 +745,7 @@ AnalysisResult SemanticAnalysis::switch_class_condition(SyntaxRef at,
            conversion function to an integral or enumeration type": two
            of them (every function followed, none a template) are
            ambiguous */
-        if (followed && templates.empty() && integral_functions > 1 &&
-            ambiguity_is_error)
+        if (followed && templates.empty() && integral_functions > 1)
             return ill_formed(at,
                               "the contextual implicit conversion of an "
                               "operand of class type to an integral or "
