@@ -5,6 +5,8 @@
 param([switch]$Compile, [switch]$Oracle, [string]$Work = 'C:\run', [string]$Archive = 'C:\runtests.tgz',
       [string]$Self = 'C:\vccself', [string]$Root = 'Z:\', [int]$Width = 16)
 . "$PSScriptRoot\msvc-common.ps1"
+# an argument of ProcessStartInfo.Arguments with spaces in it needs quotes
+function Q($p) { return '"' + $p + '"' }
 # Link and run every object of C:\runtests.tgz (compiled by vpp for x86_64-pc-windows-msvc) as a program with libvccrt.a,
 # and compare its exit code with C:\run\expected.txt: "PASS name", "FAIL name exit N want M" or "LINK name".
 # vcvars runs once (its environment is imported); the links run 8 at a time, the programs 8 at a time.
@@ -14,7 +16,7 @@ New-Item -ItemType Directory $Work | Out-Null
 Set-Location $Work
 Import-Vcvars
 $Root = $Root.TrimEnd('\', '/')
-$libs = "msvcrt.lib vcruntime.lib ucrt.lib kernel32.lib oldnames.lib legacy_stdio_definitions.lib $Self\msvc\libvccrt.a"
+$libs = "msvcrt.lib vcruntime.lib ucrt.lib kernel32.lib oldnames.lib legacy_stdio_definitions.lib $(Q "$Self\msvc\libvccrt.a")"
 # a rolling pool of $Width processes: a new one starts as soon as one ends
 $width = $Width
 $clock = [Diagnostics.Stopwatch]::StartNew()
@@ -44,13 +46,14 @@ if ($Oracle) {
     New-Item -ItemType Directory $Work\oracle | Out-Null
     $jobs = Get-Content $Work\sources.txt | ForEach-Object { $f = $_ -split ' '
         $extra = ''; if ($f.Length -gt 2) { $extra = $f[2..($f.Length-1)] -join ' ' }
-        @{ Name = $f[0]; File = $clangxx; Dir = $Root; Arguments = "--target=x86_64-pc-windows-msvc -O2 -w -std=gnu++23 $extra $Root/$($f[1]) -o $Work\oracle\$($f[0]).exe" } }
+        @{ Name = $f[0]; File = $clangxx; Dir = $Root; Arguments = "--target=x86_64-pc-windows-msvc -O2 -w -std=gnu++23 $extra $(Q "$Root/$($f[1])") -o $(Q "$Work\oracle\$($f[0]).exe")" } }
     $null = Start-Pool $jobs
     "TIME oracle-compile $($clock.Elapsed.TotalSeconds)"; $clock.Restart()
     $built = @($jobs | Where-Object { Test-Path "$Work\oracle\$($_.Name).exe" })
     foreach ($j in $jobs) { if (-not (Test-Path "$Work\oracle\$($j.Name).exe")) { "SKIP  $($j.Name)" } }
     $oran = Start-Pool ($built | ForEach-Object { @{ Name = $_.Name; File = "$Work\oracle\$($_.Name).exe"; Arguments = ""; Dir = $Work } })
     foreach ($r in $oran) { $want[$r.Name] = [int]$r.Process.ExitCode }
+    if ($want.Count -eq 0) { [Console]::Error.WriteLine("the oracle built and ran no source"); exit 1 }
     "TIME oracle-run $($clock.Elapsed.TotalSeconds)"; $clock.Restart()
     # only what the oracle built is compiled by vcc and compared
     Get-Content $Work\sources.txt | Where-Object { $want.ContainsKey(($_ -split ' ')[0]) } | Set-Content $Work\sources.txt
@@ -58,11 +61,11 @@ if ($Oracle) {
 if ($Compile) {
     # compile on Windows: vpp-self.exe (vcc built for this target, linked by link.exe) on the sources of the share
     $inc = @("$Root/build/msvc-libcxx/v1", "$Root/build/msvc-clang-include") + (Get-ChildItem "$Root/build/msvc-win" -Directory | Sort-Object { [int]$_.Name } | ForEach-Object { "$Root/build/msvc-win/$($_.Name)" })
-    $flags = '--target=x86_64-pc-windows-msvc -std=gnu++23 -w -O1 -x c++ -c ' + (($inc | ForEach-Object { "-isystem $_" }) -join ' ')
-    $compiled = Start-Pool (Get-Content $Work\sources.txt | ForEach-Object { $f = $_ -split ' '; @{ Name = $f[0]; Dir = $Root; File = "$Self\vpp-self.exe"; Arguments = "$flags $($f[2..($f.Length-1)] -join ' ') $Root/$($f[1]) -o $Work\$($f[0]).obj" } })
+    $flags = '--target=x86_64-pc-windows-msvc -std=gnu++23 -w -O1 -x c++ -c ' + (($inc | ForEach-Object { "-isystem $(Q $_)" }) -join ' ')
+    $compiled = Start-Pool (Get-Content $Work\sources.txt | ForEach-Object { $f = $_ -split ' '; @{ Name = $f[0]; Dir = $Root; File = "$Self\vpp-self.exe"; Arguments = "$flags $($f[2..($f.Length-1)] -join ' ') $(Q "$Root/$($f[1])") -o $(Q "$Work\$($f[0]).obj")" } })
     # a compile that failed is run once more, alone: a header read as cut short on the share (an
     # "unterminated conditional directive" in a file that is whole) passes, a real refusal fails again
-    $again = @($compiled | Where-Object { -not (Test-Path "$Work\$($_.Name).obj") -or (Get-Item "$Work\$($_.Name).obj").Length -le 252 } | ForEach-Object { $c = $_; (Get-Content $Work\sources.txt | ForEach-Object { $f = $_ -split ' '; if ($f[0] -eq $c.Name) { @{ Name = $f[0]; Dir = $Root; File = "$Self\vpp-self.exe"; Arguments = "$flags $($f[2..($f.Length-1)] -join ' ') $Root/$($f[1]) -o $Work\$($f[0]).obj" } } }) })
+    $again = @($compiled | Where-Object { -not (Test-Path "$Work\$($_.Name).obj") -or (Get-Item "$Work\$($_.Name).obj").Length -le 252 } | ForEach-Object { $c = $_; (Get-Content $Work\sources.txt | ForEach-Object { $f = $_ -split ' '; if ($f[0] -eq $c.Name) { @{ Name = $f[0]; Dir = $Root; File = "$Self\vpp-self.exe"; Arguments = "$flags $($f[2..($f.Length-1)] -join ' ') $(Q "$Root/$($f[1])") -o $(Q "$Work\$($f[0]).obj")" } } }) })
     foreach ($j in $again) { [Console]::Error.WriteLine("retry compile $($j.Name)") }
     if ($again.Count) { $second = Start-Pool $again; $compiled = @($compiled | Where-Object { $again.Name -notcontains $_.Name }) + $second }
     # (a source read cut short on the share gives a valid, empty object: 252 bytes, no main; still empty
@@ -81,10 +84,10 @@ if ($Compile) {
         "$token  $nm" ; [Console]::Error.WriteLine("compile $nm : $($why[$nm])") } }
 }
 $objs = Get-ChildItem $Work -Filter *.obj
-$linked = Start-Pool ($objs | ForEach-Object { @{ Name = $_.BaseName; File = (Get-Command link.exe).Source; Arguments = "/nologo /OUT:$($_.BaseName).exe /SUBSYSTEM:CONSOLE $($_.FullName) $libs" } })
+$linked = Start-Pool ($objs | ForEach-Object { @{ Name = $_.BaseName; File = (Get-Command link.exe).Source; Arguments = "/nologo /OUT:$($_.BaseName).exe /SUBSYSTEM:CONSOLE $(Q $_.FullName) $libs" } })
 "TIME link $($clock.Elapsed.TotalSeconds)"; $clock.Restart()
 # a link that failed is run once more (the pool's parallel links sometimes lose one)
-$relink = @($objs | Where-Object { -not (Test-Path "$($_.BaseName).exe") } | ForEach-Object { @{ Name = $_.BaseName; File = (Get-Command link.exe).Source; Arguments = "/nologo /OUT:$($_.BaseName).exe /SUBSYSTEM:CONSOLE $($_.FullName) $libs" } })
+$relink = @($objs | Where-Object { -not (Test-Path "$($_.BaseName).exe") } | ForEach-Object { @{ Name = $_.BaseName; File = (Get-Command link.exe).Source; Arguments = "/nologo /OUT:$($_.BaseName).exe /SUBSYSTEM:CONSOLE $(Q $_.FullName) $libs" } })
 foreach ($j in $relink) { [Console]::Error.WriteLine("retry link $($j.Name)") }
 if ($relink.Count) {
     foreach ($r in (Start-Pool $relink)) { if (-not (Test-Path "$($r.Name).exe")) { [Console]::Error.WriteLine("link $($r.Name) : exit $($r.Process.ExitCode) " + (($r.Out.Result -split "`n" | Where-Object { $_ -match 'error|LNK' } | Select-Object -First 1) -replace '\s+$', '')) } }
@@ -93,5 +96,12 @@ $runnable = @()
 foreach ($o in $objs) { if (Test-Path "$($o.BaseName).exe") { $runnable += $o.BaseName } else { "LINK  $($o.BaseName)" } }
 $ran = Start-Pool ($runnable | ForEach-Object { @{ Name = $_; File = "$Work\$_.exe"; Arguments = "" } })
 # abort() is exit 3 under MinGW and 0xC0000409 (fast fail) under the MSVC CRT
-foreach ($r in $ran) { $c = $r.Process.ExitCode; if ((($c -band 255) -eq ($want[$r.Name] -band 255)) -or ($c -eq -1073740791 -and $want[$r.Name] -eq 3)) { "PASS  $($r.Name)" } else { "FAIL  $($r.Name) exit $c want $($want[$r.Name])" } }
+foreach ($r in $ran) {
+    $c = $r.Process.ExitCode
+    $w = $want[$r.Name]
+    if ($null -eq $w) { "FAIL  $($r.Name) exit $c want (none)"; continue }
+    # the oracle on this machine gives the full Windows exit code; the Wine oracle's is the low byte (and abort() is exit 3 there)
+    if ($Oracle) { $same = ($c -eq $w) } else { $same = (($c -band 255) -eq ($w -band 255)) -or ($c -eq -1073740791 -and $w -eq 3) }
+    if ($same) { "PASS  $($r.Name)" } else { "FAIL  $($r.Name) exit $c want $w" }
+}
 "TIME run $($clock.Elapsed.TotalSeconds)"
