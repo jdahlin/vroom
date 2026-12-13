@@ -1,0 +1,92 @@
+# PLAN-tests: every test through CMake, none in Python
+
+Status: proposal (2026-12-13).  One PR, many small commits (one step or one
+harness family each); each commit leaves CI green.
+
+## Goal
+
+Run the whole validation quickly, with the least overhead, from one place:
+`ctest --preset JOB` (src/CMakePresets.json).  No Python in the test path: the
+harnesses in `bench/` are temporary hacks that spawn a process per compile,
+link, run and oracle query, each with its own scheduler.  They go away; what
+they check stays.
+
+## Where things stand (origin/main, 2026-12-13)
+
+- CTest exists: `src/ci-tests.cmake` has 171 `ci_test(JOB NAME guard CMD)`
+  entries labelled by job; `ci/premerge.sh` is gone.  161 of the 171 commands
+  are `python3 bench/X.py`.
+- `bench/` holds 292 scripts.
+- `vtest` (`src/bin/vtest/vtest.cpp`) compiles with `driver::job_run` on the
+  shared pool, links with `ld::ld_main`, and runs the image mapped and
+  relocated in its own process (no exec, no ld.so): two processes for
+  thousands of tests.  `bench/vtestlib.py` is its Python client; four
+  harnesses use it (`vcc-x86`, `vcc-torture-execute`, `vcc-gcc-dg`,
+  `test-runtime-oracle`).
+- What vtest lacks (TODO.md T-vtest-more): arm64 and qemu, several programs
+  per test, run arguments and stdin, libc++ and `-pthread`, clang as an
+  oracle, per-case results, parallel run (`vtest run` is one test at a time).
+
+## Design
+
+Principle: a process is spent only on what must be one.
+
+1. **One binary, one process per suite.**  `vtest suite NAME` reads the
+   suite's manifest, builds, runs and judges every case itself, on the
+   `vtask` pool (`port/task.h`: one CPU budget, so CTest's `-j` and the
+   suite's threads do not oversubscribe).  CTest has one entry per suite
+   (`cxx-run`, `vcc`, `abi`, ...), not per case; per-case results go to
+   `OUT/NAME.junit.xml` and `vtest suite NAME --filter PAT` runs a subset.
+2. **Compile and link in process** (exists).  Objects are compared in
+   memory (byte compare, ELF symbol table read by `obj/`), never through
+   `nm`.
+3. **Run in process where the host can** (x86-64 Linux: exists, made
+   parallel: a forked child per batch of images, fork without exec, so a
+   crash, hang or `exit` in a test stays contained and results come back
+   over a pipe).  arm64 on an arm64 host: the same loader with R_AARCH64
+   relocations.  arm64 on an x86-64 host: `qemu-aarch64` per program, many
+   in flight, spawned with `posix_spawn`, never a shell.
+4. **Clang is a cached oracle.**  Its object, symbols, output and exit
+   status are a function of (source, flags, C run time, clang version): keyed
+   by that hash under `build/oracle/` (what `cxx-run.py` already does in
+   Python).  A warm run spawns no clang; a cold one spawns clang once per
+   changed case, in parallel with vcc's compile of it.
+5. **Tests are data.**  Directives (`cxx-run-flags:`, `diag-vpp-flags:`,
+   `xfail`, `vcc-timeout`, ...) are read by one C++ parser shared by all
+   suites; manifests are found by scanning `src/test/` once per run.
+6. **Pure checks** (`type-names`, `std-headers`, `cxx-spec-refs`,
+   `cxx-nullptr`, `cxx-layering`, generated-file `--check`s) become
+   `vtest check NAME`: files read once through mmap, one process for all.
+7. **Sanitizer and level variants** are presets, not copies: the same
+   suite with `VCC_BIN`, `-O` list and `VCC_TIMEOUT_SCALE` from the preset.
+8. Typed C++ in `src/bin/vtest/` split by topic (`manifest.cpp`,
+   `oracle.cpp`, `runner.cpp`, `suites/NAME.cpp`); plain loops, no lambda
+   helpers.
+
+## Steps
+
+| step | what | done when |
+|---|---|---|
+| T0 | baselines: wall time, CPU time and process count (`strace -f -c`, `perf stat`) of `cxx-run`, `vcc-ctests` (-O0..3), `abi`, `vir-*`, `diag`, the whole `ctest --preset generic` and `arm64` | table in this file; every later step reports against it |
+| T1 | `vtest suite`: manifest and directive parser, pool scheduler, JUnit, `--filter`, CTest `add_test` helper replacing `ci_test`'s `sh -c` | `vcc` suite (src/test/vcc) judged by vtest = `vcc-ctests.py --suite vcc` case for case |
+| T2 | parallel in-process run (forked batches, crash containment), stdin and arguments | same results, faster than serial at `-j 8` |
+| T3 | clang oracle cache (hash key, parallel cold fill) | warm run: zero clang processes |
+| T4 | port `cxx-run` (-O0..3: symbols = clang's at -O0, output and exit status at all levels, reuse check) | identical pass/fail on src/test/cxx/run at every level; `cxx-run.py`, `cxx-reuse.py` deleted |
+| T5 | port `vcc-ctests` and the C suites (gcc torture, c-testsuite, tcc, c90), x86-64 first | `vcc-ctests.py`, `vcc-x86.py`, `vcc-torture-execute.py`, `vcc-gcc-dg.py` deleted |
+| T6 | arm64: loader for R_AARCH64, qemu-aarch64 spawn path; `abi` (two compilers per test), `eh`, `atomic`, `bitint` | arm64 job runs with no Python |
+| T7 | pure checks and VIR/sema families (`vir-*`, `cxx-sema`, `diag`, `field-uses`, `vref`, ...) | `ci_test` has no `python3` command |
+| T8 | delete `bench/vtestlib.py`, `hostenv.py` and dead scripts; AGENTS.md's command list becomes `ctest -L` / `vtest suite`; presets for sanitizers | `bench/` holds only what is not a test (fetch, generators, project builds) |
+
+Out of scope: the project harnesses (`pg`, `v8`, `skia`, `stockfish`,
+kernel), which need `work/` and are not CI tests; the generators in
+`src/tools/gen-*.py` (a later plan).
+
+## Rules for every commit
+
+- A ported harness is deleted in the commit that makes its replacement pass
+  the same cases; its `ci_test` line and AGENTS.md entry go with it.
+- A case that passes under the Python harness fails under vtest (or the
+  reverse) is a bug in one of them: find which, do not bless it away.
+- Report wall time, CPU time and process count against T0 in the commit
+  message.
+- Known failures (`xfail`) and their TODO.md items carry over unchanged.
