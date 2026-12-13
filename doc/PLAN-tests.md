@@ -25,8 +25,8 @@ they check stays.
   `test-runtime-oracle`).
 - Many harnesses compare against clang at test time (`cxx-run`, `vcc-x86`, `cxx-sema`, `vcc-diff`, ...); that is what T3 removes.
 - What vtest lacks (TODO.md T-vtest-more): arm64 and macOS hosts, several programs
-  per test, run arguments and stdin, libc++ and `-pthread`, clang as an
-  oracle, per-case results, parallel run (`vtest run` is one test at a time).
+  per test, run arguments and stdin, libc++ and `-pthread`, expectation files,
+  per-case results, parallel run (`vtest run` is one test at a time).
 
 ## Design
 
