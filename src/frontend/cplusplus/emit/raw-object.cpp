@@ -434,6 +434,29 @@ bool RawObjectBuilder::address_bytes(
             place = x.as<SemanticNode::Kind::Conversion>().operand();
             break;
         }
+        /* [expr.reinterpret.cast]/5: an integer as a pointer's bits */
+        if (kind == ConversionKind::IntegralToPointer) {
+            uint64_t bits = 0;
+            if (!evaluator.integer_constant(
+                    x.as<SemanticNode::Kind::Conversion>().operand(), bits))
+                return false;
+            bits += static_cast<uint64_t>(pointer_addend);
+            for (uint64_t i = 0; i < 8; i++)
+                bytes[base + i] = static_cast<uint8_t>(bits >> (8 * i));
+            return true;
+        }
+        /* [conv.ptr]/3: the base subobject's address, a fixed offset in the
+           derived object unless the base is virtual */
+        if (kind == ConversionKind::DerivedToBase) {
+            const Entity &sub =
+                analysis.entity_table[x.as<SemanticNode::Kind::Conversion>()
+                                          .base_subobject()];
+            if (sub.virtual_base)
+                return false;
+            pointer_addend += static_cast<int64_t>(sub.details().offset);
+            place = x.as<SemanticNode::Kind::Conversion>().operand();
+            continue;
+        }
         if (kind != ConversionKind::Pointer &&
             kind != ConversionKind::QualificationCast &&
             kind != ConversionKind::PointerCast)

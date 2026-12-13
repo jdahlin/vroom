@@ -869,3 +869,26 @@ zero bits: `.bss`, no bytes), a long double or `__float128` leaf the evaluator
 computes, 128-bit integer leaves (`SemanticAnalysis::wide_integer_constant`),
 and the evaluator reads a constexpr aggregate's 128-bit member right
 (`value_tree` marked its high/low nodes constant with value 0).
+
+U3 fallbacks, pointers (2026-12-13): `address_bytes` follows a derived-to-base
+conversion (the base subobject's offset) and an integer cast to a pointer
+(`expr.reinterpret.cast-static-integer-pointer`), which retires 5 programs:
+19 of cxx/run still need the C initializer (`bench/...` with the fallback made
+a refusal): `constant-array-self-address`, `constexpr-address-of-extended-
+temporary`, `constexpr-complex-part-reference`, `constexpr-downcast-array-
+element`, `constexpr-empty-bases-of-members`, `constexpr-member-pointer-
+classes`, `constexpr-reference-own-initializer`, `constexpr-reference-to-
+element-of-extern-array-member`, `constexpr-source-location-object`,
+`constexpr-static-references`, `constexpr-string-literal-table`,
+`constexpr-subobject-address`, `constinit-reference-binding`,
+`expr.const-reference-result-of-call`, `expr.const-reference-to-extern-member`,
+`int128-constant-array-initializer`, `int128-overflow`, `source-location-stored`,
+`static-member-specialization-before-definition`.  Tried: the evaluator's
+`pointer_constant` never returns a pointer today (evaluate_value turns any
+non-integer, non-float result into "unknown"), and a reference's value is a
+`Lvalue` with no designator (`des=0`: a place in the evaluation's own
+objects), so a reference bound through a conditional, an indirection or a call
+needs the evaluator to name the static object and byte offset of a place
+(entity + member/element path), not a syntactic walk.  Letting a Pointer
+through gave wrong addends for subobjects (4 programs ran wrong), so it was
+not kept.
