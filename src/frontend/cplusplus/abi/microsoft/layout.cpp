@@ -862,6 +862,18 @@ bool microsoft_class_layout(const SemanticAnalysis &analysis, EntityIndex index,
     out.alignment = 1;
     return false;
 }
+bool microsoft_member_pointer_layout(const SemanticAnalysis &analysis,
+                                     QualifiedType t, uint64_t &size,
+                                     uint32_t &alignment)
+{
+    SizeAlign layout;
+    if (!type_layout(analysis, t, layout, 0))
+        return false;
+    size = layout.size;
+    alignment = layout.alignment;
+    return true;
+}
+
 /* [msvc.layout.aggregate] Publish a layout only after every member has
    succeeded, so an unsupported class cannot retain an Itanium layout. */
 const char *microsoft_class_layout_apply(SemanticAnalysis &analysis,

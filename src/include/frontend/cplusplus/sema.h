@@ -12031,6 +12031,12 @@ struct MicrosoftLayout {
 };
 bool microsoft_class_layout(const SemanticAnalysis &analysis, EntityIndex index,
                             MicrosoftLayout &out);
+/* [msvc.layout.memptr] the size and alignment of a pointer to member type
+   on the Microsoft ABI (by its class's inheritance model), false if the
+   class has a virtual base or is incomplete */
+bool microsoft_member_pointer_layout(const SemanticAnalysis &analysis,
+                                     QualifiedType t, uint64_t &size,
+                                     uint32_t &alignment);
 /* Apply a supported Microsoft layout to analysis, or return the missing rule. */
 const char *microsoft_class_layout_apply(SemanticAnalysis &analysis,
                                          EntityIndex index);

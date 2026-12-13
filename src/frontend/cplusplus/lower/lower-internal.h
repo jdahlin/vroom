@@ -1256,6 +1256,22 @@ class CLowering : public codegen::UnitServices
     uint32_t member_pointer_constant(QualifiedType t, EntityIndex member,
                                      int64_t adjustment, TokenIndex at);
     uint32_t null_member_pointer(QualifiedType t, TokenIndex at);
+    /* the places of the pointers to data members in an object of type t at
+       byte base: each a null (-1), not zero bytes; false for a class with
+       virtual bases */
+    bool null_member_slots(QualifiedType t, uint64_t base,
+                           OwnedArray<uint64_t> &offsets,
+                           OwnedArray<QualifiedType> &types);
+    uint32_t zero_with_null_member_pointers(const SemanticNode &n);
+    /* an array of pointers to data members, all null: an initializer (0 if
+       t is no such array) */
+    uint32_t null_member_array(QualifiedType t, TokenIndex at);
+    /* the object (of type object_type, C type t) zeroed in place, then each
+       pointer to a data member in it set null (0 if it holds a class with
+       virtual bases) */
+    uint32_t zero_in_place_nulling(const SemanticNode &x,
+                                   QualifiedType object_type, uint32_t object,
+                                   cc::AstQualifiedType t);
     uint32_t member_function_pointer_of(uint32_t ptr, uint32_t adj,
                                         TokenIndex at);
     uint32_t member_pointer_conversion(const SemanticNode &n);

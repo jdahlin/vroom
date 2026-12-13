@@ -122,6 +122,144 @@ uint32_t CLowering::null_member_pointer(QualifiedType t, TokenIndex at)
         cc::ast_builder_integer(c, cc::ast_builder_type_ptrdiff(c), 0), at);
 }
 
+bool CLowering::null_member_slots(QualifiedType t, uint64_t base,
+                                  OwnedArray<uint64_t> &offsets,
+                                  OwnedArray<QualifiedType> &types)
+{
+    if (!analysis.holds_data_member_pointer(t))
+        return true;
+    const Type &k = record(t);
+    if (k.kind == Type::Kind::Array) {
+        uint64_t element = analysis.size_of_type(k.operand);
+        uint64_t count = 0;
+        if (element)
+            count = analysis.size_of_type(t) / element;
+        for (uint64_t i = 0; i < count; i++)
+            if (!null_member_slots(k.operand, base + i * element, offsets,
+                                   types))
+                return false;
+        return true;
+    }
+    if (k.kind == Type::Kind::PointerToMember) {
+        offsets.append(base);
+        types.append(t);
+        return true;
+    }
+    if (k.kind != Type::Kind::ClassType)
+        return false;
+    const Entity &x = analysis.entity_table[k.entity];
+    if (x.details().virtual_base_count)
+        return false;
+    for (EntityIndex b : analysis.bases_of(x))
+        if (!null_member_slots(analysis.entity_table[b].type,
+                               base + analysis.entity_table[b].details().offset,
+                               offsets, types))
+            return false;
+    for (EntityIndex m : analysis.members_of(x)) {
+        const Entity &member = analysis.entity_table[m];
+        if (member.base_subobject)
+            continue;
+        if (!null_member_slots(member.type, base + member.details().offset,
+                               offsets, types))
+            return false;
+    }
+    return true;
+}
+
+/* [dcl.init]/6 an object holding pointers to data members, zero-initialized:
+   a temporary of the full-expression, zeroed, then each pointer set to -1
+   ([abi:data-member-pointers]) */
+uint32_t CLowering::null_member_array(QualifiedType t, TokenIndex at)
+{
+    const Type &k = record(t);
+    if (k.kind != Type::Kind::Array || !k.bound_known ||
+        record(k.operand).kind != Type::Kind::PointerToMember ||
+        record(record(k.operand).operand).kind == Type::Kind::Function)
+        return 0;
+    OwnedArray<uint32_t> nulls;
+    for (uint64_t i = 0; i < k.bound; i++) {
+        nulls.append(static_cast<uint32_t>(i));
+        nulls.append(static_cast<uint32_t>(i));
+        nulls.append(null_member_pointer(k.operand, at));
+    }
+    return make(cc::AstNodeInitializer, type(t, at), 0,
+                cc::ast_builder_list(c, nulls.data(), nulls.size()),
+                static_cast<uint32_t>(k.bound), 1, 0);
+}
+
+uint32_t CLowering::zero_in_place_nulling(const SemanticNode &x,
+                                          QualifiedType object_type,
+                                          uint32_t object,
+                                          cc::AstQualifiedType t)
+{
+    OwnedArray<uint64_t> offsets;
+    OwnedArray<QualifiedType> types;
+    if (!null_member_slots(object_type, 0, offsets, types))
+        return fail("a zero-initialized object with a pointer to data member "
+                    "in it",
+                    x.at);
+    uint32_t result = zero_in_place(x, object_type, object, t);
+    if (!result)
+        return 0;
+    cc::AstQualifiedType byte = cc::ast_builder_type_basic(cc::AstTypeChar);
+    cc::AstQualifiedType bytes = pointer_to(byte);
+    cc::AstQualifiedType offset_type = cc::ast_builder_type_ptrdiff(c);
+    for (size_t i = 0; i < offsets.size(); i++) {
+        cc::AstQualifiedType mt = type(types[i], x.at);
+        uint32_t base = cast(address_of(object, pointer_to(t)), bytes,
+                             cc::AstCastPointerToPointer);
+        uint32_t at =
+            make(cc::AstNodeIndex, byte, base,
+                 cc::ast_builder_integer(c, offset_type,
+                                         static_cast<int64_t>(offsets[i])),
+                 0, 0, cc::AstNodeFlagLvalue);
+        uint32_t slot =
+            dereference(cast(make(cc::AstNodeAddress, bytes, at, 0, 0, 0, 0),
+                             pointer_to(mt), cc::AstCastPointerToPointer),
+                        mt);
+        result = comma(void_type, result,
+                       assign(mt, slot, null_member_pointer(types[i], x.at)));
+    }
+    return result;
+}
+
+uint32_t CLowering::zero_with_null_member_pointers(const SemanticNode &n)
+{
+    if (uint32_t nulls = null_member_array(n.type, n.at))
+        return nulls;
+    OwnedArray<uint64_t> offsets;
+    OwnedArray<QualifiedType> types;
+    if (!collecting || !null_member_slots(n.type, 0, offsets, types))
+        return fail("a zero-initialized object with a pointer to data "
+                    "member in it",
+                    n.at);
+    cc::AstQualifiedType t = type(n.type, n.at);
+    uint32_t held = full_expression_temporary(t);
+    uint32_t result = assign(t, c_variable(c, held, t),
+                             make(cc::AstNodeZero, t, 0, 0, 0, 0, 0));
+    cc::AstQualifiedType byte = cc::ast_builder_type_basic(cc::AstTypeChar);
+    cc::AstQualifiedType bytes = pointer_to(byte);
+    cc::AstQualifiedType pointer_size = cc::ast_builder_type_ptrdiff(c);
+    for (size_t i = 0; i < offsets.size(); i++) {
+        cc::AstQualifiedType mt = type(types[i], n.at);
+        uint32_t base = cast(
+            make(cc::AstNodeAddress, bytes, c_variable(c, held, t), 0, 0, 0, 0),
+            bytes, cc::AstCastPointerToPointer);
+        uint32_t at =
+            make(cc::AstNodeIndex, byte, base,
+                 cc::ast_builder_integer(c, pointer_size,
+                                         static_cast<int64_t>(offsets[i])),
+                 0, 0, cc::AstNodeFlagLvalue);
+        uint32_t slot =
+            dereference(cast(make(cc::AstNodeAddress, bytes, at, 0, 0, 0, 0),
+                             pointer_to(mt), cc::AstCastPointerToPointer),
+                        mt);
+        result = comma(t, result,
+                       assign(mt, slot, null_member_pointer(types[i], n.at)));
+    }
+    return comma(t, result, c_variable(c, held, t));
+}
+
 uint32_t CLowering::read_first(SemanticIndex n, Reread &r, const char *what)
 {
     r = Reread();

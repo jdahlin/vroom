@@ -251,6 +251,10 @@ uint32_t CLowering::initialize_into(uint32_t s, QualifiedType object_type,
         value = compound_literal(n);
     else if (zeroed_in_place(x, object_type))
         return zero_in_place(x, object_type, object, t);
+    else if (x.kind == SemanticNode::Kind::Zero &&
+             record(object_type).kind != Type::Kind::PointerToMember &&
+             analysis.holds_data_member_pointer(object_type))
+        return zero_in_place_nulling(x, object_type, object, t);
     else if (x.kind == SemanticNode::Kind::Zero)
         value = scalar_zero(x.type, t, x.at);
     else
@@ -505,6 +509,11 @@ uint32_t CLowering::initialize_list_into(uint32_t object,
         value = compound_literal(n);
     else if (zeroed_in_place(x, object_type))
         return zero_in_place(x, object_type, object, ast_unqualified_type(t));
+    else if (x.kind == SemanticNode::Kind::Zero &&
+             record(object_type).kind != Type::Kind::PointerToMember &&
+             analysis.holds_data_member_pointer(object_type))
+        return zero_in_place_nulling(x, object_type, object,
+                                     ast_unqualified_type(t));
     else if (x.kind == SemanticNode::Kind::Zero &&
              record(x.type).kind != Type::Kind::ClassType)
         value = scalar_zero(x.type, t, x.at);
@@ -1378,12 +1387,25 @@ uint32_t CLowering::initializer_list(const SemanticNode &n)
            is not zero bits ([abi:data-member-pointers]) */
         if (analysis.holds_data_member_pointer(n.type)) {
             for (EntityIndex member : analysis.members_of(x)) {
-                if (c_fields[member] >= values.size() &&
-                    analysis.holds_data_member_pointer(
-                        analysis.entity_table[member].type))
+                QualifiedType member_type = analysis.entity_table[member].type;
+                if (c_fields[member] < values.size() ||
+                    !analysis.holds_data_member_pointer(member_type))
+                    continue;
+                /* (a pointer, or an array of them, is made here; a class
+                   of them stays refused) */
+                uint32_t nulls = null_member_array(member_type, n.at);
+                if (record(member_type).kind != Type::Kind::PointerToMember &&
+                    !nulls)
                     return fail("a pointer to data member zero-initialized "
                                 "as part of an object",
                                 n.at);
+                while (values.size() <= c_fields[member])
+                    values.append(0);
+                if (nulls)
+                    values[c_fields[member]] = nulls;
+                else
+                    values[c_fields[member]] =
+                        null_member_pointer(member_type, n.at);
             }
         }
         auto value_count = values.size();
