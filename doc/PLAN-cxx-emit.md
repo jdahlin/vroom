@@ -773,3 +773,13 @@ over the tests without an explicit -fvir-cxx flag (97 before): 14 classes and
 (bound to a Call, an Indirection or a ComplexPart), 11 pointers (conversions
 from integers, Unary), 8 scalars (128-bit, long double).  The type and symbol
 builders (lower/types.cpp, symbols.cpp) and the body-lowering files follow.
+
+Aggregates that hold data member pointers (2026-12-13): `null_member_pointers`
+writes -1 at each data member pointer of the object first, the initializer
+overwrites; vcc accepted none of these before ("a pointer to data member
+zero-initialized as part of an object").  The `.data` of a file of such
+aggregates equals clang's byte for byte on x86-64 and arm64 Linux
+(`llvm-objdump -s`); test `cxx/run/data-member-pointer-aggregate-constant`.
+Also in U3 now: half-precision and long double constants (x87, binary128, a
+double), vectors, complex, `_Atomic`, references and pointers to members,
+elements and through reference variables, evaluated pointers (offsetof).

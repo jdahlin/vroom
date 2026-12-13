@@ -46,9 +46,7 @@ bool RawObjectBuilder::bytes_of(
         size == analysis.size_of_type(r.operand))
         return bytes_of(index, r.operand, base, complete, at, bytes,
                         relocations);
-    if (base + size > bytes.size() ||
-        (analysis.holds_data_member_pointer(object) &&
-         r.kind != Type::Kind::PointerToMember))
+    if (base + size > bytes.size())
         return false;
     if (n.kind == SemanticNode::Kind::Zero) {
         /* (a dynamic class's zero value is not zero bits: its table pointer) */
@@ -56,7 +54,9 @@ bool RawObjectBuilder::bytes_of(
             return !analysis.dynamic_of(r.entity);
         return r.kind == Type::Kind::Fundamental ||
                r.kind == Type::Kind::Enumeration ||
-               r.kind == Type::Kind::Pointer || r.kind == Type::Kind::Array;
+               r.kind == Type::Kind::Pointer ||
+               r.kind == Type::Kind::PointerToMember ||
+               r.kind == Type::Kind::Array;
     }
     if (n.kind == SemanticNode::Kind::InitializerList) {
         NodeList items = analysis.semantics.nodes(
@@ -563,6 +563,49 @@ bool RawObjectBuilder::reference_to_object(SemanticIndex definition,
                             out.relocations);
 }
 
+/* [abi:data-member-pointers]: the null data member pointer is -1, so an
+   aggregate's members that nothing initializes are not zero bits: -1 is
+   written at each of its data member pointers first, the initializer
+   overwrites.  False for a union holding one (which member is null depends
+   on the active one) */
+bool RawObjectBuilder::null_member_pointers(QualifiedType t, uint64_t base,
+                                            OwnedArray<uint8_t> &bytes) const
+{
+    const struct Type &r = record(t);
+    if (!analysis.holds_data_member_pointer(t))
+        return true;
+    if (r.kind == Type::Kind::PointerToMember) {
+        uint64_t size = analysis.size_of_type(t);
+        if ((size != 4 && size != 8) || base + size > bytes.size())
+            return false;
+        for (uint64_t i = 0; i < size; i++)
+            bytes[base + i] = 0xff;
+        return true;
+    }
+    if (r.kind == Type::Kind::Array) {
+        uint64_t stride = analysis.size_of_type(r.operand);
+        if (!stride || !r.bound_known)
+            return false;
+        for (uint64_t i = 0; i < r.bound; i++)
+            if (!null_member_pointers(r.operand, base + i * stride, bytes))
+                return false;
+        return true;
+    }
+    if (r.kind != Type::Kind::ClassType)
+        return false;
+    const Entity &x = analysis.entity_table[r.entity];
+    if (x.union_ || x.details().virtual_base_count)
+        return false;
+    for (EntityIndex member : analysis.members_of(x)) {
+        const Entity &m = analysis.entity_table[member];
+        if (m.bit_field)
+            continue;
+        if (!null_member_pointers(m.type, base + m.details().offset, bytes))
+            return false;
+    }
+    return true;
+}
+
 bool RawObjectBuilder::build(QualifiedType object, SemanticIndex definition,
                              bool folds_reads, RawObject &out) const
 {
@@ -581,6 +624,8 @@ bool RawObjectBuilder::build(QualifiedType object, SemanticIndex definition,
     out.bytes.resize(size);
     for (uint8_t &b : out.bytes)
         b = 0;
+    if (!null_member_pointers(object, 0, out.bytes))
+        return false;
     return bytes_of(definition, object, 0, {}, 0, out.bytes, out.relocations);
 }
 
