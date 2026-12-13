@@ -3345,7 +3345,9 @@ AnalysisResult SemanticAnalysis::braced_deduction_elements(SyntaxElement list,
             continue;
         }
         if (c.is(SyntaxKind::BracedInitList)) {
-            /* an element of no node and no type: a nested list */
+            /* an element of no node and no type: a nested list, with its
+               own elements when they are known */
+            VTRY(nested, braced_deduction_elements(c, e));
             found.append(e);
             continue;
         }

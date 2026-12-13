@@ -1401,8 +1401,16 @@ int SemanticAnalysis::deduce_from_braced_list(
             if (er.kind == Type::Kind::Array ||
                 (er.kind == Type::Kind::Dependent &&
                  entity_table[er.entity].instantiation)) {
-                unknown = true;
-                return 0;
+                /* P' is an array or std::initializer_list: the nested
+                   list deduces against it in turn */
+                if (!e.braced_known) {
+                    unknown = true;
+                    return 0;
+                }
+                int nested = deduce_from_braced_list(element, e, deduced, set,
+                                                     first_deducible, unknown);
+                if (unknown || nested < 0)
+                    return nested;
             }
             continue;
         }
