@@ -486,7 +486,7 @@ bench/vir-alloc.py mutate|time      # the checker catches corrupted allocations;
 bench/vir-failures.py [-n N]        # why VIR gives up on functions (-fvir-stats; reasons: codegen/vir/failure.h; --level -O3): suites, kernel, PostgreSQL, SQLite, most frequent first (~1 min)
 bench/record-passes.py -j 3 [-n 200] [--off FLAG]  # arm64 record clean-ups after VIR's lowering: records each pass changes at -O1 and -O2 (--off: -O2 FLAG against -O2) (VCC_REC_STATS=1); suites, kernel sample, SQLite (~1 min)
 bench/vir-passes.py -j 3 [-n 200]   # VIR builder: runs, changed, instructions and share of the build per pass (-fvir-passes=time: codegen/vir/pass-table.cpp; -NAME, only=, verify); --bisect PAT leaves passes out one by one
-bench/vcc-bflayout.py               # generated bit-field records, layouts checked by clang, Linux + Apple + x86-64 + Windows (MS layout, ms_struct/gcc_struct) (~2 s)
+build/linux/src/vtest suite bflayout   # bit-field record layouts: vpp's --vcc-layout-checks claims (clang-verified once, checked in: src/test/bflayout, <0.1 s)
 bench/vcc-ldconst.py [--target T]   # generated long double literals and folds, bits vs clang (~2 s; T x86_64-linux-gnu / x86_64-w64-mingw32: x87)
 bench/vcc-diff.py MODE -j 6 --win64 # any mode on one TU per MinGW-w64 header (+ flag variants) for x86_64-w64-mingw32 (cmp ~15 s; ref once ~1 min)
 bench/vcc-sema.py run|layout -j 6 --win64   # the same TUs: -fsyntax-only, layout claims checked by clang (layout ~5 min)

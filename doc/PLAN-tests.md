@@ -175,6 +175,9 @@ come from `vtest`'s own counters (T1 adds them).
   `vtest suite pic` replaces `vcc-pic.py` (12 cases, 184 compiles: 0.03 s, Python 5 s): GOT/TLS relocations and symbols read from the
   object in process (`snapshot-elf.cpp`), expectations from clang's objects (`pic/*.expect`, `const-reloc.sections`); the variants
   that assembled vcc's `-S` output with clang are dropped (clang is not run).
+  `vtest suite bflayout` replaces `vcc-bflayout.py`: three generated record files (300 records each) and the claims of
+  `--vcc-layout-checks` for six targets, clang-verified when made (0 rejected), checked in; 0.01 s.  The random generator is gone
+  (a new seed was a new clang check each run).
 
 ### T7 families
 
