@@ -252,93 +252,7 @@ bool RawObjectBuilder::bytes_of(
                 return false;
             place = x.as<SemanticNode::Kind::Conversion>().operand();
         }
-        if (!constants.static_lvalue(place))
-            return false;
-        /* &s.m, &a[2]: the object's relocation and the offset in it */
-        int64_t addend = pointer_addend;
-        int reference_hops = 0;
-        for (;;) {
-            const SemanticNode &x = node(place);
-            if (x.kind == SemanticNode::Kind::Entity) {
-                /* &r of a reference variable bound to a static object: the
-                   address of that object */
-                const Entity &v = analysis.entity_table[x.entity_a()];
-                Type::Kind k = record(v.type).kind;
-                if ((k == Type::Kind::LvalueReference ||
-                     k == Type::Kind::RvalueReference) &&
-                    v.kind == Entity::Kind::Variable && v.definition &&
-                    node(v.definition).kind ==
-                        SemanticNode::Kind::BindReference &&
-                    !v.c11_thread_local && !v.cxx_thread_local &&
-                    ++reference_hops < 8) {
-                    place = node(v.definition)
-                                .as<SemanticNode::Kind::BindReference>()
-                                .operand();
-                    if (!constants.static_lvalue(place))
-                        return false;
-                    continue;
-                }
-                break;
-            }
-            if (x.kind == SemanticNode::Kind::StringLiteral)
-                break;
-            if (x.kind == SemanticNode::Kind::Member) {
-                EntityIndex member =
-                    x.as<SemanticNode::Kind::Member>().member();
-                const Entity &m = analysis.entity_table[member];
-                if (!analysis.initializer_member(member) || m.bit_field ||
-                    m.base_subobject)
-                    return false;
-                addend += static_cast<int64_t>(m.details().offset);
-                place = x.as<SemanticNode::Kind::Member>().object();
-                continue;
-            }
-            if (x.kind != SemanticNode::Kind::Subscript)
-                return false;
-            SemanticIndex array = x.as<SemanticNode::Kind::Subscript>().base();
-            SemanticIndex element =
-                x.as<SemanticNode::Kind::Subscript>().index();
-            if (x.as<SemanticNode::Kind::Subscript>().index_first())
-                std::swap(array, element);
-            const SemanticNode &a = node(array);
-            uint64_t position = 0;
-            if (a.kind != SemanticNode::Kind::Conversion ||
-                a.conversion() != ConversionKind::ArrayToPointer ||
-                !evaluator.integer_constant(element, position))
-                return false;
-            addend += static_cast<int64_t>(position) *
-                      static_cast<int64_t>(analysis.size_of_type(x.type));
-            place = a.as<SemanticNode::Kind::Conversion>().operand();
-        }
-        const SemanticNode &target = node(place);
-        if (target.kind == SemanticNode::Kind::StringLiteral) {
-            relocations.append(
-                {.offset = static_cast<uint32_t>(base),
-                 .target = {.kind = RawObjectTarget::Kind::StringLiteral,
-                            .literal = place,
-                            .at = n.at},
-                 .addend = addend,
-                 .size = 8});
-            return true;
-        }
-        const Entity &e = analysis.entity_table[target.entity_a()];
-        /* (a reference's symbol is not the address of its object) */
-        if (analysis.type_table[e.type.unqualified()].kind ==
-                Type::Kind::LvalueReference ||
-            analysis.type_table[e.type.unqualified()].kind ==
-                Type::Kind::RvalueReference)
-            return false;
-        if (e.c11_thread_local || e.cxx_thread_local ||
-            (e.kind != Entity::Kind::Variable &&
-             e.kind != Entity::Kind::Function))
-            return false;
-        relocations.append({.offset = static_cast<uint32_t>(base),
-                            .target = {.kind = RawObjectTarget::Kind::Address,
-                                       .entity = target.entity_a(),
-                                       .at = n.at},
-                            .addend = addend,
-                            .size = 8});
-        return true;
+        return place_relocation(place, pointer_addend, base, n.at, relocations);
     }
     bool constant = n.kind == SemanticNode::Kind::Constant &&
                     n.evaluation == Constness::Constant &&
@@ -465,6 +379,97 @@ bool RawObjectBuilder::member_pointer_bytes(
     return true;
 }
 
+/* the relocation to the static object `place` names (an entity, a string
+   literal, a member or element of one, through reference variables bound to
+   a static object), `addend` bytes in: false for anything else */
+bool RawObjectBuilder::place_relocation(
+    SemanticIndex place, int64_t addend, uint64_t base, TokenIndex at,
+    OwnedArray<RawObjectRelocation> &relocations) const
+{
+    if (!constants.static_lvalue(place))
+        return false;
+    /* &s.m, &a[2]: the object's relocation and the offset in it */
+    int reference_hops = 0;
+    for (;;) {
+        const SemanticNode &x = node(place);
+        if (x.kind == SemanticNode::Kind::Entity) {
+            /* &r of a reference variable bound to a static object: the
+               address of that object */
+            const Entity &v = analysis.entity_table[x.entity_a()];
+            Type::Kind k = record(v.type).kind;
+            if ((k == Type::Kind::LvalueReference ||
+                 k == Type::Kind::RvalueReference) &&
+                v.kind == Entity::Kind::Variable && v.definition &&
+                node(v.definition).kind == SemanticNode::Kind::BindReference &&
+                !v.c11_thread_local && !v.cxx_thread_local &&
+                ++reference_hops < 8) {
+                place = node(v.definition)
+                            .as<SemanticNode::Kind::BindReference>()
+                            .operand();
+                if (!constants.static_lvalue(place))
+                    return false;
+                continue;
+            }
+            break;
+        }
+        if (x.kind == SemanticNode::Kind::StringLiteral)
+            break;
+        if (x.kind == SemanticNode::Kind::Member) {
+            EntityIndex member = x.as<SemanticNode::Kind::Member>().member();
+            const Entity &m = analysis.entity_table[member];
+            if (!analysis.initializer_member(member) || m.bit_field ||
+                m.base_subobject)
+                return false;
+            addend += static_cast<int64_t>(m.details().offset);
+            place = x.as<SemanticNode::Kind::Member>().object();
+            continue;
+        }
+        if (x.kind != SemanticNode::Kind::Subscript)
+            return false;
+        SemanticIndex array = x.as<SemanticNode::Kind::Subscript>().base();
+        SemanticIndex element = x.as<SemanticNode::Kind::Subscript>().index();
+        if (x.as<SemanticNode::Kind::Subscript>().index_first())
+            std::swap(array, element);
+        const SemanticNode &a = node(array);
+        uint64_t position = 0;
+        if (a.kind != SemanticNode::Kind::Conversion ||
+            a.conversion() != ConversionKind::ArrayToPointer ||
+            !evaluator.integer_constant(element, position))
+            return false;
+        addend += static_cast<int64_t>(position) *
+                  static_cast<int64_t>(analysis.size_of_type(x.type));
+        place = a.as<SemanticNode::Kind::Conversion>().operand();
+    }
+    const SemanticNode &target = node(place);
+    if (target.kind == SemanticNode::Kind::StringLiteral) {
+        relocations.append(
+            {.offset = static_cast<uint32_t>(base),
+             .target = {.kind = RawObjectTarget::Kind::StringLiteral,
+                        .literal = place,
+                        .at = at},
+             .addend = addend,
+             .size = 8});
+        return true;
+    }
+    const Entity &e = analysis.entity_table[target.entity_a()];
+    /* (a reference's symbol is not the address of its object) */
+    if (analysis.type_table[e.type.unqualified()].kind ==
+            Type::Kind::LvalueReference ||
+        analysis.type_table[e.type.unqualified()].kind ==
+            Type::Kind::RvalueReference)
+        return false;
+    if (e.c11_thread_local || e.cxx_thread_local ||
+        (e.kind != Entity::Kind::Variable && e.kind != Entity::Kind::Function))
+        return false;
+    relocations.append({.offset = static_cast<uint32_t>(base),
+                        .target = {.kind = RawObjectTarget::Kind::Address,
+                                   .entity = target.entity_a(),
+                                   .at = at},
+                        .addend = addend,
+                        .size = 8});
+    return true;
+}
+
 /* [dcl.init.ref]: a reference bound to a variable or function of static
    storage duration is that object's address, a pointer's bytes */
 bool RawObjectBuilder::reference_to_object(SemanticIndex definition,
@@ -473,28 +478,11 @@ bool RawObjectBuilder::reference_to_object(SemanticIndex definition,
     if (node(definition).kind == SemanticNode::Kind::BindReference)
         definition =
             node(definition).as<SemanticNode::Kind::BindReference>().operand();
-    const SemanticNode &n = node(definition);
-    if (n.kind != SemanticNode::Kind::Entity ||
-        !constants.static_lvalue(definition))
-        return false;
-    const Entity &e = analysis.entity_table[n.entity_a()];
-    Type::Kind referent = record(e.type).kind;
-    if (referent == Type::Kind::LvalueReference ||
-        referent == Type::Kind::RvalueReference || e.c11_thread_local ||
-        e.cxx_thread_local ||
-        (e.kind != Entity::Kind::Variable && e.kind != Entity::Kind::Function))
-        return false;
     out.bytes.resize(analysis.pointer_size());
     for (uint8_t &b : out.bytes)
         b = 0;
-    out.relocations.append(
-        {.offset = 0,
-         .target = {.kind = RawObjectTarget::Kind::Address,
-                    .entity = n.entity_a(),
-                    .at = n.at},
-         .addend = 0,
-         .size = static_cast<uint8_t>(analysis.pointer_size())});
-    return true;
+    return place_relocation(definition, 0, 0, node(definition).at,
+                            out.relocations);
 }
 
 bool RawObjectBuilder::build(QualifiedType object, SemanticIndex definition,

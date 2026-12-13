@@ -89,6 +89,9 @@ class RawObjectBuilder
     member_pointer_bytes(SemanticIndex index, QualifiedType object,
                          uint64_t base, OwnedArray<uint8_t> &bytes,
                          OwnedArray<RawObjectRelocation> &relocations) const;
+    bool place_relocation(SemanticIndex place, int64_t addend, uint64_t base,
+                          TokenIndex at,
+                          OwnedArray<RawObjectRelocation> &relocations) const;
     bool reference_to_object(SemanticIndex definition, RawObject &out) const;
     bool bit_field(SemanticIndex index, const Entity &m, uint64_t base,
                    OwnedArray<uint8_t> &bytes) const;
