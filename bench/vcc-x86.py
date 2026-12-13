@@ -4,15 +4,17 @@
   bench/vcc-x86.py [-j N] [-O L] [--suite gcc|tcc|vcc] [-v] [--show CAT] [--no-cache] [PAT]
 
 Every test of vcc-ctests.py (gcc torture, tcc tests2, our own) is built for
-x86_64-linux-gnu twice: by clang (the oracle) and by vcc, each linked by
-clang against this host's glibc and run natively (an x86-64 Linux host).
+x86_64-linux-gnu by clang (the oracle, natively built and run against this
+host's glibc) and by vcc.  vcc's side is two vtest processes for all tests
+(src/bin/vtest): `vtest build` compiles with vcc's driver and links with vlink
+in one process, `vtest run` loads each image into its own process and runs it
+(thread-local storage needs the system's loader: those get a process each).
 vcc passes when its program prints what clang's prints and exits the same
-way. By default vcc's side uses `vpp -S`, assembled by clang; --obj uses
-the direct `vpp -c` path, and --objcmp compares both with clang's assembler.  The test runtime headers (src/test/rt/include) are used on
+way.  --objcmp compares vcc's objects with clang's assembler's.  The test runtime headers (src/test/rt/include) are used on
 both sides, glibc behind them, with rt/assert.c's __rt_assert.
 
-Failures by stage: emit (vpp fails; "not supported yet" names the plan
-step), as (clang rejects vcc's assembly), link, run.  Clang's results are
+Failures by stage: emit (the compile fails; "not supported yet" names the plan
+step), link, run.  Clang's results are
 cached in build/.../x86tests/ref (keyed by the source and flags). A signal
 from the native reference is an explicit ref-runtime-fail exclusion with its
 signal and stderr recorded; compiler/linker failures and execution timeouts
@@ -50,7 +52,6 @@ HEADER_HASH = _header_hash.hexdigest()
 # tests that need what the x86-64 target or glibc does not give the same way
 X86_SKIP = {}
 # tests vtest runs the usual way: they read what malloc returns before writing it, and in one process the heap is not fresh
-VTEST_USUAL = set()
 
 def sh(cmd, timeout=60, **kw):
     return ct.sh(cmd, timeout=timeout, **kw)
@@ -66,7 +67,6 @@ def rt_obj():
 # --pie / --pic: vcc's side compiled -fPIE / -fPIC and linked -pie (clang's
 # reference stays the -fno-PIE build: the behaviour is the same)
 PIC = None
-OBJ = False	# --obj: vcc's side by vpp -c
 VOPT = '-O2'	# -O L: vcc's level (clang's reference stays -O2)
 VFLAGS = []	# --vflags F: flags for vcc alone (-fvir-verify -fvir-check)
 
@@ -154,10 +154,6 @@ def reference(suite, name, path, flags, wd):
         json.dump(r, cache)
     return r
 
-def one(t):
-    """one test, with the inline suite's known gaps (vcc-ctests.py INLINE_XFAIL)"""
-    return ct.inline_xfail(*one_(t))
-
 def plan(t):
     """what one test needs before vcc compiles it: (a final result or None, the context)"""
     suite, name, path = t
@@ -185,61 +181,9 @@ def plan(t):
     vfl = [VOPT if a == '-O2' else PIC if a == '-fno-PIE' and PIC else a for a in BASE] + ct.CLFL + flags + VFLAGS
     return None, {'t': t, 'wd': wd, 'cwd': cwd, 'ref': ref, 'vfl': vfl}
 
-def one_(t):
-    final, ctx = plan(t)
-    if final:
-        return final
-    suite, name, path = t
-    wd, cwd, ref, vfl = ctx['wd'], ctx['cwd'], ctx['ref'], ctx['vfl']
-    if OBJ:
-        # --obj: vpp -c (vcc's assembler and object writer), linked and run the same way
-        rc, _, err = sh([VPP, '-c'] + vfl + [path, '-o', f'{wd}/vcc.o'], cwd=cwd)
-        if rc:
-            e = err.decode(errors='replace')
-            return t, 'fail', 'emit', ct.first_err(e) if isinstance(rc, int) and rc > 0 else f'vpp: signal/timeout {rc}: ' + ct.first_err(e)
-        open(f'{wd}/vcc.s', 'wb').write(open(f'{wd}/vcc.o', 'rb').read())	# (the pass key: the object's bytes)
-    else:
-        rc, _, err = sh([VPP, '-S'] + vfl + [path, '-o', f'{wd}/vcc.s'], cwd=cwd)
-    if rc:
-        e = err.decode(errors='replace')
-        return t, 'fail', 'emit', ct.first_err(e) if isinstance(rc, int) and rc > 0 else f'vpp: signal/timeout {rc}: ' + ct.first_err(e)
-    # (-fvir-verify and -fvir-check report on stderr and fall back)
-    m = re.search(r'vir[^:]*: .*(verifier failures|allocation check).*', err.decode(errors='replace')) if VFLAGS else None
-    if m:
-        return t, 'fail', 'vir', m.group(0)[:150]
-    pk = hashlib.sha1(open(f'{wd}/vcc.s', 'rb').read() + ref['key'].encode()).hexdigest()
-    pf = f'{OUT}/pass{PIC or ""}{"-obj" if OBJ else ""}{VOPT if VOPT != "-O2" else ""}/{suite}/{name}'
-    if not NOCACHE:
-        try:
-            if open(pf).read() == pk:
-                shutil.rmtree(wd, ignore_errors=True)
-                return t, 'pass', '', ''
-        except OSError:
-            pass
-    rc, _, err = (0, b'', b'') if OBJ else sh([CL, TGT, '-c', f'{wd}/vcc.s', '-o', f'{wd}/vcc.o'])
-    if rc:
-        m = re.search(r'error: (.*)', err.decode(errors='replace'))
-        return t, 'fail', 'as', re.sub(r'\d+', 'N', m.group(1)) if m else ct.first_err(err.decode(errors='replace'))
-    rc, err = link([f'{wd}/vcc.o'], f'{wd}/vcc', pie=bool(PIC))
-    if rc:
-        m = re.search(r'undefined (?:symbol|reference to) .?(\w+)', err)
-        return t, 'fail', 'link', 'undefined ' + m.group(1) if m else ct.first_err(err)
-    rc, out = run(f'{wd}/vcc')
-    if rc == ref['rc'] and out == ref['out']:
-        os.makedirs(os.path.dirname(pf), exist_ok=True)
-        open(pf, 'w').write(pk)
-        shutil.rmtree(wd, ignore_errors=True)
-        return t, 'pass', '', ''
-    why = f'exit {rc} (clang {ref["rc"]})' if rc != ref['rc'] else 'output differs'
-    open(f'{wd}/vcc.out', 'w').write(out); open(f'{wd}/ref.out', 'w').write(ref['out'])
-    return t, 'fail', 'run', why
-
 # --vtest: vcc's side built and run by two vtest processes for all tests (src/bin/vtest),
 # not a compile, a link and a run process per test.  References and the pass cache are
 # the same; vcc's side is -fno-PIE (vtest links -no-pie) unless --pie or --pic.
-def plan_(t):
-    return plan(t)
-
 def vtest_ident(t):
     return f'{t[0]}__{t[1]}'.replace('/', '__')
 
@@ -250,7 +194,7 @@ def vtest_run(ts, j):
     def stamp(name):
         stamps.append((name, time.time()))
     with Pool(j, initializer=init, initargs=(NOCACHE, VFLAGS, VOPT)) as pool:
-        planned = pool.map(plan_, ts, chunksize=1)
+        planned = pool.map(plan, ts, chunksize=1)
     stamp('plan (references)')
     results = {}
     jobs = []
@@ -273,6 +217,11 @@ def vtest_run(ts, j):
             m.write('\x1f'.join([vtest_ident(c['t']), c['cwd']] + c['vfl'] + [c['t'][2]]) + '\n')
     libs = [subprocess.run([CL, TGT, f'-print-file-name={l}'], capture_output=True, text=True).stdout.strip() for l in ('libm.so.6', 'libc.so.6')]
     link = [x for l in [RTO] + ([LIBGCC] if LIBGCC else []) + libs for x in ('--link', l)]
+    # (thread-local storage needs the system's loader: those tests are linked with the C runtime around them)
+    def crt(n):
+        return subprocess.run(['gcc', f'-print-file-name={n}'], capture_output=True, text=True).stdout.strip()
+    link += [x for n in ('crt1.o', 'crti.o', 'crtbegin.o') for x in ('--exe-pre', crt(n))]
+    link += [x for n in ('libc_nonshared.a', 'crtend.o', 'crtn.o') for x in ('--exe-post', crt(n))]
     r = subprocess.run([VT, 'build', f'{wd}/manifest', '-d', f'{wd}/o', '-j', str(j)] + (['--pie'] if PIC else []) + link)
     if r.returncode:
         sys.exit(f'vcc-x86: vtest build failed (exit {r.returncode})')
@@ -289,7 +238,7 @@ def vtest_run(ts, j):
     todo, keys = [], {}
     for c in jobs:
         i = vtest_ident(c['t'])
-        if built[i] != 'built':
+        if built[i] not in ('built', 'native'):
             continue
         suite, name, _ = c['t']
         keys[i] = hashlib.sha1(open(f'{wd}/o/{i}.o', 'rb').read() + c['ref']['key'].encode()).hexdigest()
@@ -312,15 +261,14 @@ def vtest_run(ts, j):
         for line in open(f'{wd}/o/results-named.tsv'):
             i, st, code, _ = line.split('\t')
             got[i] = (st, int(code))
-    redo = []
     for c in jobs:
         t, i = c['t'], vtest_ident(c['t'])
         if t in results:
             continue
         err = open(f'{wd}/o/{i}.err', errors='replace').read()
         st, code = got.get(i, (built[i], 0))
-        if st == 'unsupported' or t[1] in VTEST_USUAL:	# (thread-local storage, constructor priorities: the usual build)
-            redo.append(t)
+        if st == 'unsupported':
+            results[t] = ct.inline_xfail(t, 'fail', 'run', ct.first_err(err))
             continue
         if st == 'compile':
             results[t] = ct.inline_xfail(t, 'fail', 'emit', ct.first_err(err))
@@ -345,14 +293,12 @@ def vtest_run(ts, j):
                 why = f'exit {rc} (clang {ref["rc"]})' if rc != ref['rc'] else 'output differs'
                 open(f'{wd}/o/{i}.ref', 'w').write(ref['out'])
                 results[t] = ct.inline_xfail(t, 'fail', 'run', why)
-    if redo:
-        with Pool(j, initializer=init, initargs=(NOCACHE, VFLAGS, VOPT)) as pool:
-            for r in pool.map(one, redo, chunksize=1):
-                results[r[0]] = r
-    stamp('fallback + compare')
-    if os.environ.get('VTEST_TIMES'):
-        for (a, x), (b, y) in zip(stamps, stamps[1:]):
-            print(f'  {b:22s} {y - x:6.2f} s', file=sys.stderr)
+    stamp('compare')
+    stages = [(b, y - x) for (a, x), (b, y) in zip(stamps, stamps[1:])]
+    total = stamps[-1][1] - stamps[0][1]
+    print(f'vtest: {len(ts)} tests in {total:.1f} s (' + ', '.join(f'{n} {d:.1f}' for n, d in stages) + ')', file=sys.stderr)
+    with open(f'{OUT}/vtest-history.tsv', 'a') as h:	# (one line per run: how long all the tests take, over time)
+        h.write(f'{time.strftime("%Y-%m-%d %H:%M:%S")}\t{len(ts)}\t{total:.2f}\t' + '\t'.join(f'{d:.2f}' for _, d in stages) + '\n')
     return [results[t] for t in ts]
 
 NOCACHE = False
@@ -515,13 +461,11 @@ if __name__ == '__main__':
     fpmode = '--fpcheck' in av
     ocmode = '--objcmp' in av
     vlmode = '--vlink' in av
-    vtmode = '--vtest' in av
-    av = [a for a in av if a not in ('--fpcheck', '--objcmp', '--vlink', '--vtest')]
+    av = [a for a in av if a not in ('--fpcheck', '--objcmp', '--vlink')]
     for o, f in (('--pie', '-fPIE'), ('--pic', '-fPIC')):
         if o in av: PIC = f; av.remove(o)
     if vlmode:
         rt86()
-    if '--obj' in av: OBJ = True; av.remove('--obj')
     for a in list(av):
         if re.fullmatch(r'-O[0-3sz]', a): VOPT = a; av.remove(a)
     for opt in ('-j', '--suite', '--show', '--vflags', '-O'):
@@ -538,12 +482,12 @@ if __name__ == '__main__':
         sys.exit('no tests matched the requested suite/pattern')
     t0 = time.time()
     rt_obj()
-    if vtmode:
+    if fpmode or ocmode or vlmode:
+        with Pool(j, initializer=init, initargs=(nocache, VFLAGS, VOPT)) as pool:
+            res = pool.map(fpcheck if fpmode else objcmp if ocmode else vlink1, ts, chunksize=1)
+    else:
         NOCACHE = nocache
         res = vtest_run(ts, j)
-    else:
-      with Pool(j, initializer=init, initargs=(nocache, VFLAGS, VOPT)) as pool:
-        res = pool.map(fpcheck if fpmode else objcmp if ocmode else vlink1 if vlmode else one, ts, chunksize=1)
     by = defaultdict(Counter)
     whys = defaultdict(Counter)
     for (s, n, _), st, cat, why in res:

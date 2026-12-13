@@ -42,6 +42,7 @@
 #include <fcntl.h>
 #include <setjmp.h>
 #include <signal.h>
+#include <sys/wait.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -83,6 +84,9 @@ long long clock_nanoseconds()
 
 bool link_pie;
 char **link_inputs;
+char **exe_pre,
+    **exe_post; /* the C runtime around a program for the system's loader */
+int exe_pre_count, exe_post_count;
 int link_input_count;
 
 void test_path(char *buffer, size_t size, const Test *t, const char *suffix)
@@ -98,8 +102,7 @@ const char *status_text(const Test *t)
 }
 
 /* what an object needs that running it in this process cannot give: thread-local
-   storage (the image gets no TLS block) and ifuncs (vlink emits no IRELATIVE);
-   the harness builds those the usual way */
+   storage (the image gets no TLS block); the harness builds it the usual way */
 const char *object_unsupported(const char *path)
 {
     FILE *f = fopen(path, "rb");
@@ -119,12 +122,6 @@ const char *object_unsupported(const char *path)
             const char *n = names + sh[i].sh_name;
             if (sh[i].sh_flags & SHF_TLS)
                 reason = "thread-local storage";
-            if (sh[i].sh_type == SHT_SYMTAB) {
-                auto *syms = at<Elf64_Sym>(file + sh[i].sh_offset);
-                for (size_t k = 0; k < sh[i].sh_size / sizeof(Elf64_Sym); k++)
-                    if (ELF64_ST_TYPE(syms[k].st_info) == STT_GNU_IFUNC)
-                        reason = "ifunc";
-            }
             if (!strncmp(n, ".ctors", 6) || !strncmp(n, ".dtors", 6))
                 reason = "constructor priorities (.ctors)";
         }
@@ -163,8 +160,8 @@ void test_build_one(Test *t)
     if (!status)
         reason = object_unsupported(object.data());
     scan_nanoseconds += clock_nanoseconds() - t0;
-    if (reason) {
-        dprintf(errfd, "vtest: not run here: %s\n", reason);
+    if (reason && !exe_post_count) { /* (no C runtime files given for it) */
+        dprintf(errfd, "vtest: not run in this process: %s\n", reason);
         t->status = "unsupported";
         t->code = 0;
         close(errfd);
@@ -178,19 +175,35 @@ void test_build_one(Test *t)
         close(devnull);
         return;
     }
-    char **lv = static_cast<char **>(
-        calloc(static_cast<size_t>(link_input_count) + 6, sizeof(char *)));
+    char **lv = static_cast<char **>(calloc(
+        static_cast<size_t>(link_input_count + exe_pre_count + exe_post_count) +
+            8,
+        sizeof(char *)));
     n = 0;
     lv[n++] = const_cast<char *>("vlink");
-    if (link_pie)
+    if (link_pie && !reason)
         lv[n++] = const_cast<char *>("-pie");
     else
         lv[n++] = const_cast<char *>("-no-pie");
     lv[n++] = const_cast<char *>("-o");
     lv[n++] = image.data();
+    if (reason) {
+        /* a program for the system's own loader: the C runtime around the object */
+        lv[n++] = const_cast<char *>("--dynamic-linker");
+        lv[n++] = const_cast<char *>("/lib64/ld-linux-x86-64.so.2");
+        for (int i = 0; i < exe_pre_count; i++)
+            lv[n++] = exe_pre[i];
+    }
     lv[n++] = object.data();
-    for (int i = 0; i < link_input_count; i++)
-        lv[n++] = link_inputs[i];
+    if (reason) {
+        for (int i = 0; i < link_input_count; i++)
+            lv[n++] = link_inputs[i];
+        for (int i = 0; i < exe_post_count; i++)
+            lv[n++] = exe_post[i];
+    } else {
+        for (int i = 0; i < link_input_count; i++)
+            lv[n++] = link_inputs[i];
+    }
     lv[n] = nullptr;
     t0 = clock_nanoseconds();
     port::Directory dir(out_directory);
@@ -211,6 +224,8 @@ void test_build_one(Test *t)
         return;
     }
     t->status = "built";
+    if (reason)
+        t->status = "native";
 }
 
 void test_build(void *arg, size_t k)
@@ -452,17 +467,53 @@ bool image_load(const char *path, Image *img, char *why, size_t why_size)
     }
     /* main, from the file's symbol table */
     img->main_function = nullptr;
+    bool writable_text = false;
     auto *sh = at<Elf64_Shdr>(file + eh->e_shoff);
     for (int i = 0; i < eh->e_shnum; i++) {
         if (sh[i].sh_type != SHT_SYMTAB)
             continue;
         auto *syms = at<Elf64_Sym>(file + sh[i].sh_offset);
         const char *names = file + sh[sh[i].sh_link].sh_offset;
-        for (size_t k = 0; k < sh[i].sh_size / sizeof(Elf64_Sym); k++)
+        for (size_t k = 0; k < sh[i].sh_size / sizeof(Elf64_Sym); k++) {
             if (syms[k].st_shndx != SHN_UNDEF &&
                 !strcmp(names + syms[k].st_name, "main"))
                 img->main_function = std::bit_cast<MainFunction>(
                     address_at(img, syms[k].st_value));
+            if (syms[k].st_shndx == SHN_UNDEF ||
+                ELF64_ST_TYPE(syms[k].st_info) != STT_GNU_IFUNC)
+                continue;
+            if (!writable_text) { /* (the segments get their final protection below) */
+                writable_text = true;
+                for (int q = 0; q < eh->e_phnum; q++)
+                    if (ph[q].p_type == PT_LOAD && (ph[q].p_flags & PF_X))
+                        mprotect(
+                            address_at(img, ph[q].p_vaddr & ~uint64_t{4095}),
+                            ((ph[q].p_vaddr & 4095) + ph[q].p_memsz + 4095) &
+                                ~uint64_t{4095},
+                            PROT_READ | PROT_WRITE | PROT_EXEC);
+            }
+            /* vlink emits no IRELATIVE: the calls and the address taken both
+               reach the resolver, so it is replaced by a jump to its answer */
+            char *resolver = address_at(img, syms[k].st_value);
+            char *target =
+                static_cast<char *>(std::bit_cast<void *(*)()>(resolver)());
+            int64_t distance = target - (resolver + 5);
+            if (distance == static_cast<int32_t>(distance) &&
+                syms[k].st_size >= 5) {
+                resolver[0] = static_cast<char>(0xe9);
+                auto d32 = static_cast<int32_t>(distance);
+                memcpy(resolver + 1, &d32, 4);
+            } else if (syms[k].st_size >= 14) {
+                memcpy(resolver, "\xff\x25\0\0\0\0", 6);
+                memcpy(resolver + 6, &target, 8);
+            } else {
+                snprintf(why, why_size, "ifunc %s: resolver too small",
+                         names + syms[k].st_name);
+                munmap(img->map_start, size);
+                free(file);
+                return false;
+            }
+        }
     }
     for (int i = 0; i < eh->e_phnum; i++) {
         if (ph[i].p_type != PT_LOAD)
@@ -521,8 +572,57 @@ int timeout_milliseconds = 20000;
 extern "C" void frame_register(void *) __asm__("__register_frame");
 extern "C" void frame_deregister(void *) __asm__("__deregister_frame");
 
+/* a program linked for the system's loader (thread-local storage needs its
+   block): a process of its own, same files and verdicts */
+void test_run_native(Test *t)
+{
+    std::array<char, 4096> path{}, outfile{}, errfile{};
+    test_path(path.data(), path.size(), t, ".exe");
+    test_path(outfile.data(), outfile.size(), t, ".out");
+    test_path(errfile.data(), errfile.size(), t, ".runerr");
+    fflush(nullptr);
+    pid_t child = fork();
+    if (child == 0) {
+        int out = open(outfile.data(), O_WRONLY | O_CREAT | O_TRUNC, 0666);
+        int rerr = open(errfile.data(), O_WRONLY | O_CREAT | O_TRUNC, 0666);
+        int in = open("/dev/null", O_RDONLY);
+        dup2(in, 0);
+        dup2(out, 1);
+        dup2(rerr, 2);
+        execl(path.data(), path.data(), static_cast<char *>(nullptr));
+        _exit(127);
+    }
+    long long deadline = clock_nanoseconds() + timeout_milliseconds * 1000000LL;
+    int wstatus = 0;
+    bool done = false;
+    while (!done) {
+        done = waitpid(child, &wstatus, WNOHANG) == child;
+        if (done)
+            break;
+        if (clock_nanoseconds() > deadline) {
+            kill(child, SIGKILL);
+            waitpid(child, &wstatus, 0);
+            t->status = "timeout";
+            t->code = 0;
+            return;
+        }
+        usleep(500);
+    }
+    if (WIFSIGNALED(wstatus)) {
+        t->status = "signal";
+        t->code = WTERMSIG(wstatus);
+        return;
+    }
+    t->status = "ok";
+    t->code = WEXITSTATUS(wstatus);
+}
+
 void test_run(Test *t)
 {
+    if (!strcmp(t->status, "native")) {
+        test_run_native(t);
+        return;
+    }
     std::array<char, 4096> path{}, outfile{}, errfile{};
     std::array<char, 256> why{};
     Image img{};
@@ -767,7 +867,8 @@ int run_main(char **only, int only_count, bool resume)
         for (int k = 0; k < only_count; k++)
             if (!strcmp(only[k], tests[i].id))
                 wanted = true;
-        if (wanted && !strcmp(tests[i].status, "built")) {
+        if (wanted && (!strcmp(tests[i].status, "built") ||
+                       !strcmp(tests[i].status, "native"))) {
             test_run(&tests[i]);
             if (stdio_damaged())
                 stdio_repair();
@@ -800,6 +901,10 @@ int main(int argc, char **argv)
     port::stack_limit_raise(16u << 20);
     link_inputs =
         static_cast<char **>(calloc(static_cast<size_t>(argc), sizeof(char *)));
+    exe_pre =
+        static_cast<char **>(calloc(static_cast<size_t>(argc), sizeof(char *)));
+    exe_post =
+        static_cast<char **>(calloc(static_cast<size_t>(argc), sizeof(char *)));
     for (int i = 2; i < argc; i++) {
         if (!strcmp(argv[i], "-d") && i + 1 < argc)
             out_directory = argv[++i];
@@ -809,6 +914,10 @@ int main(int argc, char **argv)
             link_pie = true;
         else if (!strcmp(argv[i], "--resume"))
             resume = true;
+        else if (!strcmp(argv[i], "--exe-pre") && i + 1 < argc)
+            exe_pre[exe_pre_count++] = argv[++i];
+        else if (!strcmp(argv[i], "--exe-post") && i + 1 < argc)
+            exe_post[exe_post_count++] = argv[++i];
         else if (!strcmp(argv[i], "--link") && i + 1 < argc)
             link_inputs[link_input_count++] = argv[++i];
         else if (!strcmp(argv[i], "--timeout") && i + 1 < argc)
@@ -824,6 +933,7 @@ int main(int argc, char **argv)
             stderr,
             "usage: vtest build MANIFEST -d OUTDIR [-j N] [--pie] "
             "[--link FILE]...\n"
+            "                  [--exe-pre FILE]... [--exe-post FILE]...\n"
             "       vtest run -d OUTDIR [--timeout MS] [--resume] [ID...]\n");
         return 2;
     }

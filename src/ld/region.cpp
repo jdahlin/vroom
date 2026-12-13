@@ -31,13 +31,13 @@ bool keep_mappings;
    object it read): unmapped with its regions, for a process that links thousands
    of times (vtest) */
 struct FileMap {
-    void *p;
+    const void *p;
     size_t n;
 };
 static ld::FileMap *file_maps;
 static size_t file_map_count, file_map_capacity;
 
-VPRIV void file_map_record(void *p, size_t n)
+VPRIV void file_map_record(const void *p, size_t n)
 {
     VLOCK(ld::region_blocks_lock);
     if (ld::file_map_count == ld::file_map_capacity) {
