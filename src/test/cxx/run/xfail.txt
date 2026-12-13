@@ -3,3 +3,4 @@ static-local-init-throws	-O0 symbols: clang -O0 gives get() an except table and 
 except.throw-pointer-and-dynamic	-O0 symbols: clang -O0 gives some inline member a personality and __clang_call_terminate that vcc -O0 does not (runs right at every level)
 except.throw-virtual-bases	-O0 symbols: clang -O0 gives the constructors of classes with virtual bases except tables and the personality that vcc -O0 does not (runs right at every level)
 except.dtor-throw-and-function-try	-O0 symbols: clang -O0 gives these functions except tables and the personality that vcc -O0 does not (runs right at every level)
+except.throw-catchable-rules	-O0 symbols: clang -O0 gives each function with a handler an except table and the personality that vcc -O0 does not (runs right at every level)
