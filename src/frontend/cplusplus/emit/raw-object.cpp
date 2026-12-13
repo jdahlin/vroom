@@ -193,6 +193,9 @@ bool RawObjectBuilder::bytes_of(
             if (x.kind != SemanticNode::Kind::Conversion)
                 return false;
             auto kind = x.conversion();
+            /* [conv.ptr]/1: a null pointer constant is zero bits */
+            if (kind == ConversionKind::NullPointer && place == index)
+                return true;
             if (kind == ConversionKind::ArrayToPointer ||
                 kind == ConversionKind::FunctionToPointer) {
                 place = x.as<SemanticNode::Kind::Conversion>().operand();
