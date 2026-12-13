@@ -563,7 +563,7 @@ fast code are in `RESEARCH-cxx-performance.md`.
    **Decided (2026-11-29): named casts only**, done for the C++ front end:
    `-Wold-style-cast` in `CPLUSPLUS_FLAGS`, with the shared C-style headers
    read through `c-headers.h`, `c-front-end.h` and `c-builtin-fold.h`, which
-   turn it off around them; `bench/cxx-syntax-audit.py --casts` (CI) wants a
+   turn it off around them; `vtest check syntax-audit --casts` (CI) wants a
    `reinterpret_cast: why` or `const_cast: why` comment at each such cast.
 2. **Internal linkage** (13): `static` for functions and an unnamed
    namespace only round types (LLVM's rule), or unnamed namespaces
