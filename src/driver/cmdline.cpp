@@ -50,13 +50,27 @@ static bool is_linux_gnu_triple(const char *target)
    compile_arguments); the driver may handle it too */
 static bool cxx_argument(const char *a)
 {
-    static const auto exact = std::to_array<const char *const>(
-        {"-w", "-pedantic", "--pedantic", "-pedantic-errors",
-         "--pedantic-errors", "-fms-extensions", "-fms-compatibility",
-         "-fchar8_t", "-fno-char8_t", "-trigraphs", "-ftrigraphs",
-         "-fno-trigraphs", "-fdollars-in-identifiers",
-         "-fno-dollars-in-identifiers", "-fno-operator-names", "-fblocks",
-         "-fno-blocks", "-fdeclspec", "-fno-declspec"});
+    static const auto exact =
+        std::to_array<const char *const>({"-w",
+                                          "-pedantic",
+                                          "--pedantic",
+                                          "-pedantic-errors",
+                                          "--pedantic-errors",
+                                          "-fms-extensions",
+                                          "-fms-compatibility",
+                                          "-fchar8_t",
+                                          "-fno-char8_t",
+                                          "-trigraphs",
+                                          "-ftrigraphs",
+                                          "-fno-trigraphs",
+                                          "-fdollars-in-identifiers",
+                                          "-fno-dollars-in-identifiers",
+                                          "-fno-operator-names",
+                                          "-fblocks",
+                                          "-fno-blocks",
+                                          "-fenable-matrix",
+                                          "-fdeclspec",
+                                          "-fno-declspec"});
 
     for (const auto *entry : exact)
         if (!strcmp(a, entry))

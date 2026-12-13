@@ -69,6 +69,8 @@ AnalysisResult SemanticAnalysis::clang_ext_vector_type(SyntaxRef at,
                                                        const GnuAttributeSet &g,
                                                        QualifiedType &type)
 {
+    if (g.ext_vector.matrix)
+        return clang_matrix_type(at, g, type);
     const struct Type &element = type_table[type.unqualified()];
     /* [impl.clang] an unscoped enumeration is an element type too (its
        lanes of the enumeration's type) */

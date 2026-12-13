@@ -1895,9 +1895,10 @@ AnalysisResult SemanticAnalysis::declarator_qualifier(SyntaxRef nested,
     const Entity &c = entity_table[scope.entity];
     if (c.kind != Entity::Kind::ClassType ||
         (!c.details().size && !own_member_friend))
-        return not_supported_because(
-            nested, "basic.lookup.qual",
-            "a declarator qualified by an incomplete or non-class type");
+        return ill_formed(nested,
+                          "a declarator's nested-name-specifier shall name a "
+                          "namespace or a complete class",
+                          "basic.lookup.qual");
     m.qualifier = scope.entity;
     return AnalysisResult::WellFormed;
 }

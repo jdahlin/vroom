@@ -596,6 +596,8 @@ static bool compile_arguments(const CplusplusCompileOptions *o,
                 true;
         else if (!strcmp(a, "-fblocks") || !strcmp(a, "-fno-blocks"))
             behavior.blocks = a[2] == 'b';
+        else if (!strcmp(a, "-fenable-matrix"))
+            behavior.enable_matrix = true;
         else if (!strcmp(a, "-fdeclspec") || !strcmp(a, "-fno-declspec"))
             behavior.declspec_keyword = a[2] == 'd';
         else if (!strcmp(a, "-fchar8_t") || !strcmp(a, "-fno-char8_t"))

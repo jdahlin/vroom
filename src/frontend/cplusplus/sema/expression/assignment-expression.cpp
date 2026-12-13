@@ -216,6 +216,8 @@ AnalysisResult SemanticAnalysis::assignment_of(
         !(record.kind == Type::Kind::PointerToMember &&
           op == PreprocessingOpOrPunc::Equal) &&
         !is_vector_kind(record.kind) &&
+        !(record.kind == Type::Kind::Matrix &&
+          op == PreprocessingOpOrPunc::Equal) &&
         !(record.kind == Type::Kind::Enumeration &&
           enumeration_of(assigned_type)))
         return not_supported_because(

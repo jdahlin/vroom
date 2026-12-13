@@ -104,6 +104,10 @@ AnalysisResult SemanticAnalysis::arithmetic(SyntaxRef n,
             m.evaluation = Constness::Unknown;
         return AnalysisResult::WellFormed;
     }
+    /* [ext:clang_matrix_type] */
+    if (type_table[left.type.unqualified()].kind == Type::Kind::Matrix ||
+        type_table[right.type.unqualified()].kind == Type::Kind::Matrix)
+        return matrix_arithmetic(n, op, left, right, m);
     bool allowed = is_arithmetic(left.type) && is_arithmetic(right.type);
     if (integral_only)
         allowed = is_integral(left.type) && is_integral(right.type);

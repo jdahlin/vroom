@@ -481,6 +481,13 @@ AnalysisResult SemanticAnalysis::function(SyntaxRef parameters,
             /* a generic lambda's requires-clause (lambda_constraint) */
             if (c.requires_clause())
                 continue;
+            /* [dcl.attr.grammar]/5: attributes after the parameters
+               appertain to the function type; one without effect changes
+               nothing */
+            if (c.is(SyntaxKind::AttributeSpecifierSeq,
+                     SyntaxKind::AttributeSpecifier) &&
+                attributes_without_effect(c))
+                continue;
             /* a ref-qualifier, attributes, a cv-qualifier-seq of a type
                that is not a member function's */
             {
@@ -703,10 +710,6 @@ AnalysisResult SemanticAnalysis::function(SyntaxRef parameters,
             /* ([dcl.fct]/? a pack need not be last: it is then a
                non-deduced context, which calls and ordering do not yet
                analyse) */
-            if (variadic)
-                return not_supported_because(
-                    declarations2[k], "temp.variadic",
-                    "a parameter pack before the ellipsis");
             if (default_argument)
                 return not_supported_because(
                     declarations2[k], "temp.variadic",

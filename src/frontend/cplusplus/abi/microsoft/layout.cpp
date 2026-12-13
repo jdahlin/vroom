@@ -229,6 +229,8 @@ static bool type_layout(const SemanticAnalysis &analysis, QualifiedType type,
     case Type::Kind::RvalueReference:
         out = {.size = 8, .alignment = 8};
         return true;
+    case Type::Kind::Matrix:
+        return false;
     case Type::Kind::Vector:
     case Type::Kind::ExtVector: {
         /* [msvc.layout.vector] aligned as wide as it is, to 64 bytes */

@@ -1683,6 +1683,7 @@ bool SemanticAnalysis::unique_representation(QualifiedType t, bool &answer,
     case Type::Kind::Atomic:
     case Type::Kind::Complex:
     case Type::Kind::Vector:
+    case Type::Kind::Matrix:
     case Type::Kind::ExtVector:
         return true;
     case Type::Kind::Fundamental:

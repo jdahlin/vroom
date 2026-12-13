@@ -124,6 +124,8 @@ struct ImplementationDefinedBehavior {
     bool seh_try = false;
     /* [ext:clang_blocks] -fblocks, on by default on Darwin as in clang */
     bool blocks = false;
+    /* [ext:clang_matrix_type] -fenable-matrix */
+    bool enable_matrix = false;
     /* [ext:microsoft_declspec] -fdeclspec: __declspec a keyword without
        -fms-extensions (clang's DeclSpecKeyword) */
     bool declspec_keyword = false;

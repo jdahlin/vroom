@@ -174,6 +174,11 @@ NodeIndex Parser::declarator(DeclaratorForm form, DeclaratorFacts &facts)
  */
 NodeIndex Parser::ptr_declarator(DeclaratorForm form, DeclaratorFacts &facts)
 {
+    /* [ext:clang_nullability] a calling convention (__cdecl, ...) before a
+       declarator, as in void (__stdcall *p)(): no effect here, so it is no
+       part of the tree */
+    while (extension_keyword_of(peek()) == ExtensionKeyword::Nullability)
+        consume();
     if (!at_ptr_operator())
         return noptr_declarator(form, facts);
     size_t mark = begin_node();
@@ -520,6 +525,14 @@ bool Parser::at_ptr_operator_at(unsigned ahead)
 
 bool Parser::at_ptr_operator()
 {
+    /* a calling convention before the ptr-operator, (__stdcall *) */
+    if (extension_keyword_of(peek()) == ExtensionKeyword::Nullability) {
+        unsigned skipped = 0;
+        while (extension_keyword_of(peek(skipped)) ==
+               ExtensionKeyword::Nullability)
+            skipped++;
+        return at_ptr_operator_at(skipped);
+    }
     if (at(PreprocessingOpOrPunc::Star) || at(PreprocessingOpOrPunc::Caret) ||
         at(PreprocessingOpOrPunc::Ampersand) ||
         at(PreprocessingOpOrPunc::AmpersandAmpersand))
