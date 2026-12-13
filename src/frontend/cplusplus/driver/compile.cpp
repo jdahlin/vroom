@@ -196,7 +196,8 @@ static void report_failure(int fd, TokenStream &tokens,
         dprintf(fd,
                 "%s:%u:%u: error: C++ code generation does not handle %s "
                 "yet: %s\n",
-                at.file_name, at.line, at.column, why.what, why.entity_text);
+                at.file_name, at.line, at.column, why.what,
+                why.entity_text.data());
     else
         dprintf(fd,
                 "%s:%u:%u: error: C++ code generation does not handle %s "

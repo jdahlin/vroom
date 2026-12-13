@@ -41,6 +41,7 @@
 #include "frontend/cplusplus/basic-type.h"
 #include "frontend/cplusplus/call-rules.h"
 #include "frontend/cplusplus/raw-object.h"
+#include "frontend/cplusplus/c-type-table.h"
 #include "frontend/cplusplus/class-struct-plan.h"
 #include "frontend/cplusplus/symbol-rules.h"
 #include "frontend/cplusplus/symbol-visibility.h"
@@ -70,19 +71,6 @@ class Located
     uint32_t previous;
 };
 
-/* the C qualifiers (cc::AST_QUALIFIER_*) of cv */
-inline int c_qualifiers(Qualifiers cv)
-{
-    int q = 0;
-    if (cv.has(cv_const))
-        q |= cc::AstQualifierConst;
-    if (cv.has(cv_volatile))
-        q |= cc::AstQualifierVolatile;
-    if (cv.has(cv_restrict))
-        q |= cc::AstQualifierRestrict;
-    return q;
-}
-
 /* C nodes said once */
 inline uint32_t c_variable(cc::Context *c, uint32_t s, cc::AstQualifiedType t)
 {
@@ -111,56 +99,24 @@ inline uint32_t c_local(cc::Context *c, cc::AstQualifiedType t)
                                   cc::AstStorageAuto, 0, 1);
 }
 
-class CLowering : public codegen::UnitServices
+class CLowering : public CTypeTable, public codegen::UnitServices
 {
   public:
-    CLowering(SemanticAnalysis &analysis, TokenStream &tokens, cc::Context *c,
-              int target, const char *main_path, bool rtti, bool inlines_hidden,
-              int default_visibility)
-        : analysis(analysis), evaluator(analysis), tokens(tokens), c(c),
-          target_id(target), main_path(main_path), rtti(rtti),
-          constants(analysis),
-          visibility(analysis, inlines_hidden, default_visibility)
+    CLowering(SemanticAnalysis &semantics, TokenStream &token_stream,
+              cc::Context *unit, int target, const char *main_path, bool rtti,
+              bool inlines_hidden, int default_visibility)
+        : CTypeTable(semantics, token_stream, unit, target),
+          evaluator(semantics), main_path(main_path), rtti(rtti),
+          constants(semantics),
+          visibility(semantics, inlines_hidden, default_visibility)
     {
         cover_tables();
     }
-    /* the per-entity and per-type tables cover every entity and type: the
-       analysis may add some while the unit is lowered (an instantiation
-       the lowering asks for); new slots are unset */
-    template <typename T, typename I>
-    static void cover(OwnedArray<T, I> &a, size_t n)
+    void cover_tables() override
     {
-        size_t from = a.size();
-        if (from >= n)
-            return;
-        a.resize_zeroed(n);
-        /* (a type whose unset value is not all zero bytes) */
-        const T unset{};
-        const auto *bytes = static_cast<const unsigned char *>(
-            static_cast<const void *>(&unset));
-        for (size_t k = 0; k < sizeof(T); k++)
-            if (bytes[k]) {
-                for (size_t i = from; i < n; i++)
-                    a[I{static_cast<uint32_t>(i)}] = unset;
-                return;
-            }
-    }
-    void cover_tables()
-    {
+        CTypeTable::cover_tables();
         size_t n = analysis.entity_table.size();
-        if (symbols.size() >= n &&
-            variable_arrays.size() >= analysis.type_table.size())
-            return;
         cover(symbols, n);
-        cover(records, n);
-        cover(debug_enums, n);
-        cover(first_enumerator, n);
-        cover(next_enumerator, n);
-        cover(data_records, n);
-        cover(variable_arrays, analysis.type_table.size());
-        cover(c_fields, n);
-        cover(deferred_class, n);
-        cover(tail_reused, n);
         cover(complete_symbols, n);
         cover(deleting_symbols, n);
         cover(vtables, n);
@@ -171,18 +127,10 @@ class CLowering : public codegen::UnitServices
     bool translation_unit();
     bool names_unanalysed_class(QualifiedType t) const;
 
-    LoweringFailure failure;
-
   private:
-    const SemanticAnalysis &analysis;
     /* the same analysis, for a question that evaluates (integer_value): the
        callbacks run one at a time, as the C AST they build requires */
     SemanticAnalysis &evaluator;
-    /* where everything is in the virtual tables and VTTs */
-    VtableLayout vtable_layout{analysis};
-    TokenStream &tokens;
-    cc::Context *c;
-    int target_id;
     const char *main_path;
     /* -frtti: classes' type_info objects are made */
     bool rtti;
@@ -286,36 +234,12 @@ class CLowering : public codegen::UnitServices
     uint32_t local_function(const char *name, size_t length);
     /* the C symbol of each entity, 0 until made */
     OwnedArray<uint32_t, EntityIndex> symbols;
-    /* the C struct of each class, 0 until made */
-    OwnedArray<cc::AstQualifiedType, EntityIndex> records;
-    OwnedArray<cc::AstQualifiedType, EntityIndex> data_records;
     /* the class whose initializer list is such a base's */
     EntityIndex data_initialized = 0;
     /* the aggregate object being initialized, for default_member_initializer
        nodes that reference `this` ([dcl.init.aggr]) */
     uint32_t aggregate_object = 0;
     cc::AstQualifiedType aggregate_type = {};
-    /* [ext:clang_vla] the C type of each variable length array type (by
-       the type's index), made once: its bound is lowered once, where the
-       array is first named (its declaration) */
-    OwnedArray<cc::AstQualifiedType, TypeIndex> variable_arrays;
-    /* a data member or base subobject: its field's number in its class's
-       C struct, which has padding fields where C's layout would place a
-       member earlier than the ABI does; a class: its C struct's number of
-       fields */
-    OwnedArray<uint32_t, EntityIndex> c_fields;
-    /* a base subobject whose field is the char array of its data size */
-    OwnedArray<uint8_t, EntityIndex> tail_reused;
-    /* a class named through a pointer or reference while another class's
-       struct is being made: its tag exists, its fields wait until the
-       outermost class is complete (else a member of it that is the class
-       being made would be an incomplete struct); the classes waiting,
-       with where each was named */
-    OwnedArray<uint8_t, EntityIndex> deferred_class;
-    OwnedArray<EntityIndex> deferred_classes;
-    OwnedArray<TokenIndex> deferred_at;
-    /* the nesting depth of the classes being made */
-    uint32_t classes_in_progress = 0;
     /* the labels of the function being lowered: identifier, C label */
     struct LabelRecord {
         uint32_t identifier = 0, label = 0;
@@ -769,25 +693,9 @@ class CLowering : public codegen::UnitServices
 
     /* declaring every function's symbol, which uses none */
     bool declaring_symbols = false;
-    OwnedArray<cc::AstQualifiedType, EntityIndex> debug_enums;
-    OwnedArray<EntityIndex, EntityIndex> first_enumerator, next_enumerator;
-    bool enumerators_gathered = false;
-    void gather_enumerators();
     void qualified_entity_name(EntityIndex e, common::Buffer *out) const;
     void describe_entity(EntityIndex e, const char *lead,
                          const OwnedBuffer &why);
-    uint32_t fail(const char *what, TokenIndex at)
-    {
-        if (!*failure.what) {
-            failure.what = what;
-            failure.at = at;
-        }
-        return 0;
-    }
-    const struct Type &record(QualifiedType t) const
-    {
-        return analysis.type_table[t.unqualified()];
-    }
     const SemanticNode &node(SemanticIndex n) const
     {
         return analysis.semantics[n];
@@ -797,33 +705,7 @@ class CLowering : public codegen::UnitServices
         return n.category != ValueCategory::Prvalue;
     }
 
-    /* types and symbols */
-    cc::AstQualifiedType type(QualifiedType t, TokenIndex at);
-    cc::AstQualifiedType fundamental(FundamentalType f, TokenIndex at);
-    /* the C type of a basic type (basic-type.h); refusal says why None is not built */
-    cc::AstQualifiedType basic(BasicType b, TokenIndex at, const char *refusal);
-    cc::AstQualifiedType class_type(EntityIndex e, TokenIndex at,
-                                    bool data_only = false);
-    /* [abi:pod]: a class without its tail padding, as a base whose tail
-       padding the derived class reuses is held in it */
-    cc::AstQualifiedType data_type(EntityIndex e, TokenIndex at);
-    cc::AstQualifiedType class_tag(EntityIndex e);
-    cc::AstQualifiedType pointee_type(QualifiedType t, TokenIndex at);
-    cc::AstQualifiedType entity_type(EntityIndex e, TokenIndex at);
-    bool is_reference(QualifiedType t) const;
-    /* -g (debug-names.cpp) */
-    void debug_scope(EntityIndex e, common::Buffer *out) const;
-    void debug_virtual_bases(EntityIndex e, cc::AstQualifiedType made,
-                             TokenIndex at);
-    cc::AstQualifiedType debug_enum_type(sema::Enum enumeration, TokenIndex at);
-    cc::AstQualifiedType debug_type(QualifiedType t, TokenIndex at);
-    void debug_class_name(EntityIndex e, common::Buffer *out);
-    void debug_type_name(QualifiedType t, common::Buffer *out);
-    void debug_value_name(QualifiedType t, uint64_t value,
-                          common::Buffer *out) const;
-    /* -g: AST_DEBUG_REFERENCE or AST_DEBUG_RVALUE_REFERENCE */
-    int reference_debug_kind(QualifiedType t) const;
-    bool without_linkage(QualifiedType t) const;
+    uint32_t variable_bound(SemanticIndex bound) override;
     /* the function whose definition a block-scope entity is in, 0 if none */
     EntityIndex enclosing_function(EntityIndex e) const
     {
@@ -853,7 +735,6 @@ class CLowering : public codegen::UnitServices
     /* class k's virtual table, VTT or type_info object s: the class's */
     void class_symbol_visibility(TypeIndex t, uint32_t s);
     void apply_visibility(Optional<SymbolVisibility> v, uint32_t s);
-    void spelling(EntityIndex e, OwnedBuffer &out);
     /* a constructor or destructor called: its symbol for a call */
     uint32_t special_callee(EntityIndex e, TokenIndex at);
     bool trivial_default_constructor_entity(EntityIndex e) const;
@@ -970,9 +851,6 @@ class CLowering : public codegen::UnitServices
                            uint32_t count, cc::AstQualifiedType size,
                            TokenIndex at);
     uint32_t delete_object(const SemanticNode &n);
-    void refuse_dropped_trivial_abi(QualifiedType t, TokenIndex at);
-    /* a parameter's C type: a class passed by address is a pointer */
-    cc::AstQualifiedType parameter_type(QualifiedType t, TokenIndex at);
     /* [class.temporary]: the arguments' temporaries of the full-expression
        lowered now (collecting): their declarations, constructed where
        their argument is, and their destructor calls, run after it */
@@ -1096,13 +974,6 @@ class CLowering : public codegen::UnitServices
         return make(cc::AstNodeCast, to, operand, 0, 0,
                     static_cast<uint16_t>(kind), 0);
     }
-    /* C types and nodes said once */
-    cc::AstQualifiedType void_type =
-        cc::ast_builder_type_basic(cc::AstTypeVoid);
-    cc::AstQualifiedType pointer_to(cc::AstQualifiedType t)
-    {
-        return cc::ast_builder_type_pointer(c, t);
-    }
     uint32_t dereference(uint32_t p, cc::AstQualifiedType t)
     {
         return make(cc::AstNodeDereference, t, p, 0, 0, 0,
@@ -1203,8 +1074,6 @@ class CLowering : public codegen::UnitServices
     OwnedArray<EmittedSourceLocation> source_locations;
     uint32_t conversion(const SemanticNode &n);
     /* pointers to members ([dcl.mptr], [abi:member-pointers]) */
-    cc::AstQualifiedType member_function_pair = 0;
-    cc::AstQualifiedType member_function_pointer_type();
     /* [abi:member-function-pointers]: x86-64 has the generic
        representation (a virtual function's ptr is its vtable offset plus
        one, adj the this adjustment), arm64 the 32-bit ARM one: this is
@@ -1215,11 +1084,6 @@ class CLowering : public codegen::UnitServices
             return 0;
         return 1;
     }
-    /* the C type of a member function of type function called on an
-       object of type object: the object's address first ([class.this]) */
-    cc::AstQualifiedType member_function_type(QualifiedType object,
-                                              QualifiedType function,
-                                              TokenIndex at);
     /* whether n is a member pointer constant (&C::m, a null member
        pointer) through conversions: the member (0: the null value) and
        the offset the conversions add */

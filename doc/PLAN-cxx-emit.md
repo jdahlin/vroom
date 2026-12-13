@@ -793,3 +793,18 @@ member initializer shifts an `unsigned __int128`: the evaluator's 128-bit
 shift or cast of a constructor argument is not what the C walker computes,
 so the 128-bit leaf waits for the evaluator, not for emit/); the others are 8
 references bound to a call/indirection/complex part and ~12 pointers.
+
+D4 step 1 (2026-12-13): the C type table is out of `lower/`.  `CTypeTable`
+(`include/frontend/cplusplus/c-type-table.h`, `emit/c-type-table.cpp`: the old
+`lower/types.cpp` and `debug-names.cpp`, `spelling`, `member_function_pointer_type`)
+owns `type`, `class_type`/`class_tag`/`data_type`, `pointee_type`,
+`parameter_type`, `entity_type`, `member_function_type`, -g's names and
+enumerations, and the tables `records`, `data_records`, `variable_arrays`,
+`c_fields`, `tail_reused`, `deferred_*`, `debug_enums`; `CLowering` derives from
+it.  A variable length array's bound comes through the virtual
+`variable_bound` (the lowering's `full_value`), so -g keeps the DWARF
+subrange.  `LoweringFailure` moved to `lowering-failure.h` (emit/ may not
+include `lower.h`).  Objects over `cxx/run` at -O0 -g and -O2 byte-identical
+(5622), cxx-run -O0123 11468 pass, cxx-reuse, vcc-eh, cxx-thread, cxx-apple,
+cxx-layering, cxx-nullptr clean.  Next: `symbols.cpp` (symbol builders, with
+`failure`, `unit`, `cover_tables`) as a second base.

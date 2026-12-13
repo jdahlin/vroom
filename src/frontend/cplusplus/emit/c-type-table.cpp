@@ -1,12 +1,14 @@
-/* types.cpp: types: C types of C++ types, a class as a C struct, parameters (lower-internal.h) */
+/* c-type-table.cpp: the C type table the back end reads: C types of C++ types, a class as a C struct,
+   parameters, -g's names and enumerations (c-type-table.h; doc/PLAN-cxx-emit.md D4) */
 #include <algorithm>
 #include <array>
 
-#include "lower-internal.h"
-#include "frontend/cplusplus/sema/enum.h"
+#include "frontend/cplusplus/c-type-table.h"
+#include "frontend/cplusplus/call-rules.h"
 #include "frontend/cplusplus/print.h"
+#include "frontend/cplusplus/symbol-linkage.h"
 
-namespace cplusplus::lowering
+namespace cplusplus
 {
 
 /* ---- types ---------------------------------------------------------- */
@@ -36,8 +38,8 @@ static constexpr std::array<uint8_t, 21> c_basic_kinds = {{
     cc::AstTypeFloat128,
 }};
 
-cc::AstQualifiedType CLowering::basic(BasicType b, TokenIndex at,
-                                      const char *refusal)
+cc::AstQualifiedType CTypeTable::basic(BasicType b, TokenIndex at,
+                                       const char *refusal)
 {
     switch (b) {
     case BasicType::Void:
@@ -57,7 +59,7 @@ cc::AstQualifiedType CLowering::basic(BasicType b, TokenIndex at,
     }
 }
 
-cc::AstQualifiedType CLowering::fundamental(FundamentalType f, TokenIndex at)
+cc::AstQualifiedType CTypeTable::fundamental(FundamentalType f, TokenIndex at)
 {
     BasicTypeTarget target = {
         .microsoft_abi = tokens.files.behavior.microsoft_abi,
@@ -67,26 +69,26 @@ cc::AstQualifiedType CLowering::fundamental(FundamentalType f, TokenIndex at)
     return basic(basic_type_of(f, target), at, "a bit-precise integer type");
 }
 
-int CLowering::reference_debug_kind(QualifiedType t) const
+int CTypeTable::reference_debug_kind(QualifiedType t) const
 {
     if (record(t).kind == Type::Kind::RvalueReference)
         return cc::AstDebugRvalueReference;
     return cc::AstDebugReference;
 }
 
-bool CLowering::is_reference(QualifiedType t) const
+bool CTypeTable::is_reference(QualifiedType t) const
 {
     Type::Kind k = record(t).kind;
     return k == Type::Kind::LvalueReference || k == Type::Kind::RvalueReference;
 }
 
-bool CLowering::without_linkage(QualifiedType t) const
+bool CTypeTable::without_linkage(QualifiedType t) const
 {
     return type_without_linkage(analysis, t);
 }
 
 /* the C type of a C++ type; a reference is a pointer to what it refers to */
-cc::AstQualifiedType CLowering::type(QualifiedType t, TokenIndex at)
+cc::AstQualifiedType CTypeTable::type(QualifiedType t, TokenIndex at)
 {
     cover_tables();
     const struct Type &r = record(t);
@@ -113,7 +115,7 @@ cc::AstQualifiedType CLowering::type(QualifiedType t, TokenIndex at)
                declared: its first mention */
             TypeIndex index = t.unqualified();
             if (!variable_arrays[index]) {
-                uint32_t size = full_value(r.variable_bound, false);
+                uint32_t size = variable_bound(r.variable_bound);
                 if (!size)
                     return cc::ast_builder_type_basic(cc::AstTypeInt);
                 variable_arrays[index] =
@@ -200,7 +202,7 @@ cc::AstQualifiedType CLowering::type(QualifiedType t, TokenIndex at)
 }
 
 /* the C struct of a class, without fields yet (made once) */
-cc::AstQualifiedType CLowering::class_tag(EntityIndex e)
+cc::AstQualifiedType CTypeTable::class_tag(EntityIndex e)
 {
     if (records[e])
         return records[e];
@@ -239,15 +241,15 @@ cc::AstQualifiedType CLowering::class_tag(EntityIndex e)
  *   - the struct ends with padding to the class's size.
  * The offsets C gives are checked against the analysis's.
  */
-cc::AstQualifiedType CLowering::data_type(EntityIndex e, TokenIndex at)
+cc::AstQualifiedType CTypeTable::data_type(EntityIndex e, TokenIndex at)
 {
     if (!data_records[e])
         data_records[e] = class_type(e, at, true);
     return data_records[e];
 }
 
-cc::AstQualifiedType CLowering::class_type(EntityIndex e, TokenIndex at,
-                                           bool data_only)
+cc::AstQualifiedType CTypeTable::class_type(EntityIndex e, TokenIndex at,
+                                            bool data_only)
 {
     if (!data_only && records[e] && !deferred_class[e])
         return records[e];
@@ -372,8 +374,8 @@ cc::AstQualifiedType CLowering::class_type(EntityIndex e, TokenIndex at,
     for (uint32_t f = 0; f < fields.size(); f++)
         cc::ast_builder_type_record_debug_kind(c, made, f, cc::AstDebugHidden,
                                                0);
-    for (uint32_t i = 0; i < member_order.size(); i++) {
-        const Entity &m = analysis.entity_table[member_order[i]];
+    for (EntityIndex member : member_order) {
+        const Entity &m = analysis.entity_table[member];
         int kind = cc::AstDebugPlain;
         cc::AstQualifiedType base = 0;
         if (m.base_subobject) {
@@ -381,11 +383,11 @@ cc::AstQualifiedType CLowering::class_type(EntityIndex e, TokenIndex at,
             base = type(m.type, at);
         } else if (is_reference(m.type))
             kind = reference_debug_kind(m.type);
-        cc::ast_builder_type_record_debug_kind(
-            c, made, c_fields[member_order[i]], kind, base);
+        cc::ast_builder_type_record_debug_kind(c, made, c_fields[member], kind,
+                                               base);
         if (!m.base_subobject)
-            cc::ast_builder_type_record_debug_type(
-                c, made, c_fields[member_order[i]], debug_type(m.type, at));
+            cc::ast_builder_type_record_debug_type(c, made, c_fields[member],
+                                                   debug_type(m.type, at));
     }
     debug_virtual_bases(e, made, at);
     for (EntityIndex member : analysis.members_of(x)) {
@@ -428,7 +430,7 @@ cc::AstQualifiedType CLowering::class_type(EntityIndex e, TokenIndex at,
    reached through the pointer that has the one being made as a member
    sees it whole; it is made when the outermost class is, or where a
    value of it is needed */
-cc::AstQualifiedType CLowering::pointee_type(QualifiedType t, TokenIndex at)
+cc::AstQualifiedType CTypeTable::pointee_type(QualifiedType t, TokenIndex at)
 {
     const struct Type &r = record(t);
     if (!classes_in_progress || r.kind != Type::Kind::ClassType ||
@@ -447,7 +449,7 @@ cc::AstQualifiedType CLowering::pointee_type(QualifiedType t, TokenIndex at)
 
 /* [impl.clang] a parameter or result whose convention is not implemented
    (passes_by_dropped_trivial_abi) is refused */
-void CLowering::refuse_dropped_trivial_abi(QualifiedType t, TokenIndex at)
+void CTypeTable::refuse_dropped_trivial_abi(QualifiedType t, TokenIndex at)
 {
     if (drops_trivial_abi(analysis, t))
         fail("passing or returning a specialization that trivial_abi is "
@@ -458,7 +460,7 @@ void CLowering::refuse_dropped_trivial_abi(QualifiedType t, TokenIndex at)
 /* [abi:calls]: "If the parameter type is non-trivial for the purposes of
    calls, the caller must allocate space for a temporary and pass that
    temporary by reference" */
-cc::AstQualifiedType CLowering::parameter_type(QualifiedType t, TokenIndex at)
+cc::AstQualifiedType CTypeTable::parameter_type(QualifiedType t, TokenIndex at)
 {
     refuse_dropped_trivial_abi(t, at);
     if (passed_indirectly(analysis, t))
@@ -466,7 +468,7 @@ cc::AstQualifiedType CLowering::parameter_type(QualifiedType t, TokenIndex at)
     return type(t, at);
 }
 
-cc::AstQualifiedType CLowering::entity_type(EntityIndex e, TokenIndex at)
+cc::AstQualifiedType CTypeTable::entity_type(EntityIndex e, TokenIndex at)
 {
     const Entity &x = analysis.entity_table[e];
     if (indirect_parameter(analysis, e))
@@ -476,9 +478,9 @@ cc::AstQualifiedType CLowering::entity_type(EntityIndex e, TokenIndex at)
     return member_function_type(member_object_type(analysis, e), x.type, at);
 }
 
-cc::AstQualifiedType CLowering::member_function_type(QualifiedType object,
-                                                     QualifiedType function,
-                                                     TokenIndex at)
+cc::AstQualifiedType CTypeTable::member_function_type(QualifiedType object,
+                                                      QualifiedType function,
+                                                      TokenIndex at)
 {
     const struct Type &f = record(function);
     OwnedArray<cc::AstQualifiedType> parameters;
@@ -493,4 +495,292 @@ cc::AstQualifiedType CLowering::member_function_type(QualifiedType object,
                                          f.parameter_count + 1, f.variadic);
 }
 
-} // namespace cplusplus::lowering
+void CTypeTable::spelling(EntityIndex e, OwnedBuffer &out)
+{
+    uint32_t id = analysis.entity_table[e].name;
+    if (!id)
+        return;
+    size_t length = 0;
+    /* the identifier's number is the preprocessor's plus one */
+    const char *s = tokens.pp.identifier_spelling(id - 1, &length);
+    common::buffer_append(out.get(), s, length);
+}
+
+cc::AstQualifiedType CTypeTable::member_function_pointer_type()
+{
+    if (member_function_pair)
+        return member_function_pair;
+    std::array<cc::AstQualifiedType, 2> fields = {
+        pointer_to(void_type), cc::ast_builder_type_ptrdiff(c)};
+    std::array<const char *, 2> names = {"ptr", "adj"};
+    std::array<size_t, 2> lengths = {3, 3};
+    std::array<uint32_t, 2> aligned = {0, 0};
+    std::array<uint8_t, 2> packed = {0, 0};
+    std::array<int32_t, 2> widths = {-1, -1};
+    member_function_pair = cc::ast_builder_type_record(c, "", 0, false);
+    cc::ast_builder_type_record_complete(
+        c, member_function_pair, fields.data(), names.data(), lengths.data(),
+        aligned.data(), packed.data(), widths.data(), 2);
+    return member_function_pair;
+}
+
+/* the namespaces around e, outermost first, "a::b", an unnamed one "?" */
+void CTypeTable::debug_scope(EntityIndex e, common::Buffer *out) const
+{
+    EntityIndex around = analysis.entity_table[e].enclosing;
+    while (around &&
+           analysis.entity_table[around].kind != Entity::Kind::NamespaceEntity)
+        around = analysis.entity_table[around].enclosing;
+    if (!around)
+        return;
+    debug_scope(around, out);
+    if (out->n)
+        common::buffer_string_append(out, "::");
+    const Entity &x = analysis.entity_table[around];
+    if (!x.name) {
+        common::buffer_string_append(out, "?");
+        return;
+    }
+    size_t length = 0;
+    const char *text = analysis.identifier_text(x.name, &length);
+    common::buffer_append(out, text, length);
+}
+
+/* a class's or enumeration's name within its namespace: the classes around
+   it, its identifier and, a specialization's, its template arguments */
+void CTypeTable::debug_class_name(EntityIndex e, common::Buffer *out)
+{
+    const Entity x = analysis.entity_table[e];
+    if (x.enclosing &&
+        analysis.entity_table[x.enclosing].kind == Entity::Kind::ClassType) {
+        debug_class_name(x.enclosing, out);
+        common::buffer_string_append(out, "::");
+    }
+    uint32_t name = x.name;
+    if (!name)
+        name = x.details().linkage_name;
+    if (!name)
+        return;
+    size_t length = 0;
+    const char *text = analysis.identifier_text(name, &length);
+    common::buffer_append(out, text, length);
+    if (!x.instantiation)
+        return;
+    /* (arguments nesting one specialization again and again double the
+       name at each level: past a bound they are left out) */
+    constexpr size_t name_bound = 1 << 16;
+    if (out->n > name_bound) {
+        common::buffer_string_append(out, "<...>");
+        return;
+    }
+    common::buffer_string_append(out, "<");
+    bool first = true;
+    uint32_t count = analysis.specialization_argument_count(e);
+    for (uint32_t i = 0; i < count; i++) {
+        uint32_t elements = analysis.specialization_argument_elements(e, i);
+        bool pack = analysis.specialization_argument_is_pack(e, i);
+        for (uint32_t k = 0; k < elements; k++) {
+            uint32_t element = 0;
+            if (pack)
+                element = k + 1;
+            if (!first)
+                common::buffer_string_append(out, ", ");
+            first = false;
+            if (analysis.specialization_argument_is_type(e, i, element))
+                debug_type_name(analysis.specialization_argument(e, i, element),
+                                out);
+            else if (analysis.specialization_argument_is_value(e, i, element))
+                debug_value_name(
+                    analysis.specialization_argument(e, i, element),
+                    analysis.specialization_argument_value(e, i, element), out);
+            else
+                common::buffer_string_append(out, "?");
+        }
+    }
+    common::buffer_string_append(out, ">");
+}
+
+/* a non-type template argument of integral type */
+void CTypeTable::debug_value_name(QualifiedType t, uint64_t value,
+                                  common::Buffer *out) const
+{
+    std::array<char, 24> text{};
+    const struct Type &r = record(t);
+    if (r.kind == Type::Kind::Fundamental &&
+        r.fundamental == FundamentalType::Bool) {
+        const char *word = "false";
+        if (value)
+            word = "true";
+        common::buffer_string_append(out, word);
+        return;
+    }
+    snprintf(text.data(), sizeof text, "%lld", static_cast<long long>(value));
+    common::buffer_string_append(out, text.data());
+}
+
+/* a template argument's type; "?" for the kinds not spelled yet */
+void CTypeTable::debug_type_name(QualifiedType t, common::Buffer *out)
+{
+    /* (a copy: naming an argument may make types, which moves the table) */
+    const struct Type r = record(t);
+    if (t.cv().has(cv_const))
+        common::buffer_string_append(out, "const ");
+    if (t.cv().has(cv_volatile))
+        common::buffer_string_append(out, "volatile ");
+    switch (r.kind) {
+    case Type::Kind::Fundamental:
+        common::buffer_string_append(out, fundamental_type_name(r.fundamental));
+        break;
+    case Type::Kind::ClassType:
+    case Type::Kind::Enumeration: {
+        OwnedBuffer scope;
+        debug_scope(r.entity, scope.get());
+        if (scope.size()) {
+            common::buffer_append(out, scope.data(), scope.size());
+            common::buffer_string_append(out, "::");
+        }
+        debug_class_name(r.entity, out);
+        break;
+    }
+    case Type::Kind::Pointer:
+        debug_type_name(r.operand, out);
+        common::buffer_string_append(out, " *");
+        break;
+    case Type::Kind::LvalueReference:
+        debug_type_name(r.operand, out);
+        common::buffer_string_append(out, " &");
+        break;
+    case Type::Kind::RvalueReference:
+        debug_type_name(r.operand, out);
+        common::buffer_string_append(out, " &&");
+        break;
+    default:
+        common::buffer_string_append(out, "?");
+        break;
+    }
+}
+
+/* -g: every enumeration's enumerators, chained in declaration order, found
+   in one pass over the entities when the first is asked for */
+void CTypeTable::gather_enumerators()
+{
+    if (enumerators_gathered)
+        return;
+    enumerators_gathered = true;
+    /* (backwards, so that each chain is in order) */
+    for (auto i = analysis.entity_table.size(); i-- > 1;) {
+        const Entity &y = analysis.entity_table[EntityIndex(i)];
+        if (y.kind != Entity::Kind::Enumerator ||
+            record(y.type).kind != Type::Kind::Enumeration)
+            continue;
+        EntityIndex of = record(y.type).entity;
+        next_enumerator[EntityIndex(i)] = first_enumerator[of];
+        first_enumerator[of] = EntityIndex(i);
+    }
+}
+
+/* the enumeration as -g describes it (made once) */
+cc::AstQualifiedType CTypeTable::debug_enum_type(sema::Enum enumeration,
+                                                 TokenIndex at)
+{
+    EntityIndex e = enumeration.index();
+    if (debug_enums[e])
+        return debug_enums[e];
+    const EnumProperties &known = enumeration.properties();
+    cc::AstQualifiedType underlying = fundamental(known.underlying, at);
+    gather_enumerators();
+    OwnedArray<uint32_t> enumerators;
+    for (EntityIndex i = first_enumerator[e]; i; i = next_enumerator[i]) {
+        const Entity &y = analysis.entity_table[i];
+        size_t length = 0;
+        const char *text = analysis.identifier_text(y.name, &length);
+        enumerators.append(cc::ast_builder_debug_enumerator(
+            c, text, length, static_cast<int64_t>(y.value)));
+    }
+    OwnedBuffer name, scope;
+    debug_class_name(e, name.get());
+    debug_scope(e, scope.get());
+    cc::AstQualifiedType made = cc::ast_builder_type_debug_enum(
+        c, name.data(), name.size(), scope.data(), scope.size(), underlying,
+        enumerators.data(), enumerators.size(), known.scoped);
+    debug_enums[e] = made;
+    return made;
+}
+
+/* the type -g says for t where C's lost an enumeration: of one, or a
+   pointer, reference or array of one; 0 where C's says it all */
+cc::AstQualifiedType CTypeTable::debug_type(QualifiedType t, TokenIndex at)
+{
+    if (!cc::ast_builder_debugging(c))
+        return 0;
+    const struct Type r = record(t);
+    cc::AstQualifiedType made = 0;
+    switch (r.kind) {
+    case Type::Kind::Enumeration: {
+        auto enumeration = analysis.enumeration_of(t);
+        if (!enumeration)
+            return 0;
+        made = debug_enum_type(enumeration.value(), at);
+        break;
+    }
+    case Type::Kind::Pointer:
+    case Type::Kind::LvalueReference:
+    case Type::Kind::RvalueReference:
+        made = debug_type(r.operand, at);
+        if (made)
+            made = cc::ast_builder_type_pointer(c, made);
+        break;
+    case Type::Kind::Array:
+        made = debug_type(r.operand, at);
+        if (made)
+            made = cc::ast_builder_type_array(c, made, r.bound, r.bound_known);
+        break;
+    default:
+        break;
+    }
+    if (made && t.cv())
+        made = cc::ast_builder_type_qualified(c, made, c_qualifiers(t.cv()));
+    return made;
+}
+
+/* -g: where the direct virtual bases of the class e are: through its
+   virtual table ([abi:vtable-components]: the offset of the i-th virtual
+   base is 3 + i entries below the address point, virtual_base_address) */
+void CTypeTable::debug_virtual_bases(EntityIndex e, cc::AstQualifiedType made,
+                                     TokenIndex at)
+{
+    if (!cc::ast_builder_debugging(c))
+        return;
+    const Entity x = analysis.entity_table[e];
+    OwnedArray<uint32_t> pairs;
+    for (EntityIndex base_index : analysis.bases_of(x)) {
+        const Entity b = analysis.entity_table[base_index];
+        if (!b.virtual_base)
+            continue;
+        uint32_t index =
+            vtable_layout.vbase_offset_index(e, record(b.type).entity);
+        if (!index)
+            continue;
+        pairs.append(type(b.type, at));
+        pairs.append(index * 8);
+    }
+    if (!pairs.empty())
+        cc::ast_builder_type_record_debug_virtual_bases(c, made, pairs.data(),
+                                                        pairs.size() / 2);
+}
+
+void CTypeTable::cover_tables()
+{
+    size_t n = analysis.entity_table.size();
+    cover(records, n);
+    cover(data_records, n);
+    cover(debug_enums, n);
+    cover(first_enumerator, n);
+    cover(next_enumerator, n);
+    cover(variable_arrays, analysis.type_table.size());
+    cover(c_fields, n);
+    cover(deferred_class, n);
+    cover(tail_reused, n);
+}
+
+} // namespace cplusplus

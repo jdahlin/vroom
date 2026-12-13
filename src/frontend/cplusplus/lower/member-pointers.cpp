@@ -18,24 +18,6 @@ namespace cplusplus::lowering
  * offset of a v-table entry."  x86-64 has the generic one: ptr of a virtual
  * function is one plus its v-table offset, adj the adjustment itself.
  */
-cc::AstQualifiedType CLowering::member_function_pointer_type()
-{
-    if (member_function_pair)
-        return member_function_pair;
-    std::array<cc::AstQualifiedType, 2> fields = {
-        pointer_to(void_type), cc::ast_builder_type_ptrdiff(c)};
-    std::array<const char *, 2> names = {"ptr", "adj"};
-    std::array<size_t, 2> lengths = {3, 3};
-    std::array<uint32_t, 2> aligned = {0, 0};
-    std::array<uint8_t, 2> packed = {0, 0};
-    std::array<int32_t, 2> widths = {-1, -1};
-    member_function_pair = cc::ast_builder_type_record(c, "", 0, false);
-    cc::ast_builder_type_record_complete(
-        c, member_function_pair, fields.data(), names.data(), lengths.data(),
-        aligned.data(), packed.data(), widths.data(), 2);
-    return member_function_pair;
-}
-
 /* {ptr, adj}: an initializer at namespace scope, an object in a
    function */
 uint32_t CLowering::member_function_pointer_of(uint32_t ptr, uint32_t adj,

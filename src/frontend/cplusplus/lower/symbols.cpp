@@ -7,17 +7,6 @@ namespace cplusplus::lowering
 
 /* ---- symbols -------------------------------------------------------- */
 
-void CLowering::spelling(EntityIndex e, OwnedBuffer &out)
-{
-    uint32_t id = analysis.entity_table[e].name;
-    if (!id)
-        return;
-    size_t length = 0;
-    /* the identifier's number is the preprocessor's plus one */
-    const char *s = tokens.pp.identifier_spelling(id - 1, &length);
-    common::buffer_append(out.get(), s, length);
-}
-
 /* the storage and flags of the symbol of e, a function or a variable not
    local to a function */
 void CLowering::symbol_linkage(EntityIndex e, int &storage,
@@ -109,9 +98,9 @@ void CLowering::describe_entity(EntityIndex e, const char *lead,
     common::buffer_string_append(text.get(), lead);
     common::buffer_append(text.get(), why.data(), why.size());
     size_t n = text.size();
-    if (n >= sizeof(failure.entity_text))
-        n = sizeof(failure.entity_text) - 1;
-    memcpy(failure.entity_text, text.data(), n);
+    if (n >= failure.entity_text.size())
+        n = failure.entity_text.size() - 1;
+    memcpy(failure.entity_text.data(), text.data(), n);
     failure.entity_text[n] = 0;
     EntityIndex declared = e;
     if (x.instantiation && x.kind == Entity::Kind::Function &&
@@ -553,6 +542,12 @@ uint32_t CLowering::special_call(EntityIndex e, uint32_t object,
                          cc::ast_builder_list(c, all.data(), n), n, 0, 0);
     psabi_constructor_call(at, made);
     return made;
+}
+
+/* [ext:clang_vla]: the C expression of a variable length array's bound */
+uint32_t CLowering::variable_bound(SemanticIndex bound)
+{
+    return full_value(bound, false);
 }
 
 } // namespace cplusplus::lowering
