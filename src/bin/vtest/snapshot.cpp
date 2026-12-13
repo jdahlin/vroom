@@ -446,6 +446,14 @@ void judge_case(void *, size_t k)
                 text = object_digest_text(output_path(c, p, cwd));
             }
         }
+        if (p.format == ProbeFormat::Tokens) {
+            char *joined = replace_all(got.out, "\\\n", " ");
+            text = text_dup("");
+            char *rest = joined;
+            for (char *w = nullptr; (w = strsep(&rest, " \t\n\r"));)
+                if (*w)
+                    text = text_format("%s%s\n", text, w);
+        }
         if (p.format == ProbeFormat::DiagnosticLines) {
             text = text_dup("");
             for (const char *line = got.err; *line;) {
@@ -493,10 +501,14 @@ void judge_case(void *, size_t k)
         if (p.expect_path)
             r.ok = snapshot_compare(o, p.expect_path, text, &detail);
         if (r.ok && (p.checks & check_refused) &&
-            (!got.status || *got.out || !strstr(got.err, p.error_contains))) {
+            (!got.status || !strstr(got.err, p.error_contains))) {
             r.ok = false;
             detail = text_format("not refused with '%s': exit %d, stderr %s",
                                  p.error_contains, got.status, got.err);
+        }
+        if (r.ok && (p.checks & check_no_output) && *got.out) {
+            r.ok = false;
+            detail = text_format("standard output not empty: %s", got.out);
         }
         if (r.ok && (p.checks & check_silent) &&
             (got.status || *got.out || *got.err)) {

@@ -86,6 +86,7 @@ struct Compile {
 enum class ProbeFormat {
     Stderr,               /* the diagnostics */
     TokensAndDiagnostics, /* standard output as one token a line, then each `FILE:L:C: warning|error: text` line of stderr */
+    Tokens, /* standard output, line continuations joined, as one token a line */
     DiagnosticLines, /* only the `FILE:L:C: error|warning|note: text` lines of stderr: not the include stack or the source lines */
     ElfData, /* snapshot-elf.cpp: the bytes of each data symbol (Probe::mask_x87_padding) */
     ElfSummary, /* snapshot-elf.cpp: GOT and TLS relocations and the symbols of the object */
@@ -102,7 +103,8 @@ constexpr unsigned check_exit_matches_errors =
 constexpr unsigned check_fix_converges =
     4; /* --fix repeated on a copy gives the snapshot file, and stops changing it */
 constexpr unsigned check_refused =
-    8; /* fails, writes nothing to stdout, and stderr has Probe::error_contains */
+    8; /* fails and stderr has Probe::error_contains */
+constexpr unsigned check_no_output = 32; /* nothing on standard output */
 constexpr unsigned check_silent = 16; /* succeeds and writes nothing at all */
 /* one compile of a snapshot suite, run in this process (driver::job_run), its text compared with a file */
 struct Probe {

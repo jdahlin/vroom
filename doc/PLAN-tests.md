@@ -182,6 +182,9 @@ come from `vtest`'s own counters (T1 adds them).
   Linux (clang's, identical to vcc's when checked in: 1600/1600 each), 0.08 s.  The Windows `-S` text variant is dropped.
   `vtest suite c2y-cache` replaces `vcc-c2y-cache.py`: the same mixed c23/c2y job sequences as `vpp --batch` ran, now jobs of one vtest
   process (8 cases of 12 jobs), diagnostic lines checked in; run plain and with `VCC_DR=1 VCC_DR_GAIN=0` (ctest `c2y-cache-replay`).
+  `vtest suite embed-search` replaces `vcc-embed-search.py`: the tree is checked in (`src/test/embed-search`), clang's tokens and `-M` lists
+  for both targets are `sub/NAME.expect` (made from clang when the old comparison passed), the two rejects must say `file not found`;
+  the case with an absolute path into a temp directory is dropped.  0.01 s (Python 0.6 s).
 
 ### T7 families
 

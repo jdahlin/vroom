@@ -1,0 +1,12 @@
+## x86_64-linux-gnu -E -P
+33
+## x86_64-linux-gnu -M -MT probe.o
+probe.o:
+sub/first-dir.c
+first/ordered.bin
+## aarch64-linux-gnu -E -P
+33
+## aarch64-linux-gnu -M -MT probe.o
+probe.o:
+sub/first-dir.c
+first/ordered.bin

@@ -99,7 +99,7 @@ void collect_field_uses(const Host &h, const Options &o, Collected *out)
             probe_add(&c, argv.data(), static_cast<int>(argv.size()), nullptr);
         p.selection_text = text_dup("A.n\n");
         environment_add(p, "");
-        p.checks = check_refused;
+        p.checks = check_refused | check_no_output;
         p.error_contains = text_dup("VCC_FIELD_USES needs -fsyntax-only");
     }
     for (const char *missing : variables) {
@@ -119,7 +119,7 @@ void collect_field_uses(const Host &h, const Options &o, Collected *out)
         char *left_out = text_dup(missing);
         *strchr(left_out, '=') = 0;
         environment_add(p, left_out);
-        p.checks = check_refused;
+        p.checks = check_refused | check_no_output;
         p.error_contains = text_dup("needs VCC_EAGER=1 VCC_NODC=1 VPP_NOHC=1");
     }
     {
