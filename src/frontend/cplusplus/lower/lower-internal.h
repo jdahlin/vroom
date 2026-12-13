@@ -632,7 +632,7 @@ class CLowering : public codegen::UnitServices
        variable holding what __cxa_begin_catch returned; per destructor the function that
        destroys the object its guard points to */
     uint32_t call_unexpected_function = 0;
-    /* [ext:microsoft] the type_info vftable the descriptors
+    /* [ext:microsoft_throw] the type_info vftable the descriptors
        point to, and what each thrown type's ThrowInfo is (by descriptor name) */
     uint32_t ms_type_info_vftable = 0;
     OwnedArray<TypeIndex> ms_thrown_types;

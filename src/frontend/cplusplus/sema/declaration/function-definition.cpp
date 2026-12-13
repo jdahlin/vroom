@@ -811,7 +811,7 @@ AnalysisResult SemanticAnalysis::analyse_function_body_of(
                 continue;
             }
         }
-        /* [ext:microsoft] Microsoft's modes make a jump past a variable's
+        /* [ext:microsoft_goto] Microsoft's modes make a jump past a variable's
            initialization (-fms-compatibility, not -fms-extensions alone) a warning
            (-Wmicrosoft-goto: "jump from this goto statement to its label is a
            Microsoft extension"), which clang accepts unless -Werror makes it one */

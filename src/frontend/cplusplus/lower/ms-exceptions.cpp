@@ -6,7 +6,7 @@ namespace cplusplus::lowering
 {
 
 /*
- * [ext:microsoft] What cl.exe's runtime reads of a throw (libvccrt's __cxa_throw gives it _CxxThrowException(object, &ThrowInfo)): the
+ * [ext:microsoft_throw] What cl.exe's runtime reads of a throw (libvccrt's __cxa_throw gives it _CxxThrowException(object, &ThrowInfo)): the
  * ThrowInfo's attributes, its destructor, and an array of CatchableTypes, each with the type's descriptor
  * (a type_info-like object whose name is the decorated type), the object's size and its copy constructor.
  * Every address inside is a 32-bit image-relative one on x64 (.rva).
@@ -25,7 +25,7 @@ static void ms_text(common::Buffer *out, const char *text)
 
 static void ms_decimal(common::Buffer *out, uint64_t value)
 {
-    std::array<char, 24> digits;
+    std::array<char, 24> digits{};
     size_t n = 0;
     do {
         digits[n++] = static_cast<char>('0' + value % 10);
@@ -126,8 +126,11 @@ uint32_t CLowering::ms_type_descriptor(QualifiedType object, TokenIndex at,
 
 uint32_t CLowering::exception_type_object(TypeIndex t, TokenIndex at)
 {
-    if (cc::ast_builder_exceptions_ms(c))
-        return ms_type_descriptor(QualifiedType::make(t, cv_none), at, nullptr);
+    if (cc::ast_builder_exceptions_ms(c)) {
+        OwnedBuffer unused_name;
+        return ms_type_descriptor(QualifiedType::make(t, cv_none), at,
+                                  &unused_name);
+    }
     return typeinfo(t, at);
 }
 
@@ -191,7 +194,7 @@ uint32_t CLowering::ms_catchable_of(uint32_t descriptor,
     if (simple)
         properties = 1;
     ms_put32(bytes, properties);
-    relocations.append({.offset = static_cast<uint32_t>(bytes.size()),
+    relocations.append({.offset = bytes.size(),
                         .reference = descriptor,
                         .addend = 0,
                         .size = 4,
@@ -202,7 +205,7 @@ uint32_t CLowering::ms_catchable_of(uint32_t descriptor,
     ms_put32(bytes, 0);
     ms_put32(bytes, static_cast<uint32_t>(size));
     if (copy)
-        relocations.append({.offset = static_cast<uint32_t>(bytes.size()),
+        relocations.append({.offset = bytes.size(),
                             .reference = copy,
                             .addend = 0,
                             .size = 4,
@@ -265,7 +268,7 @@ uint32_t CLowering::ms_throw_info(QualifiedType object, TokenIndex at,
         if (pointee.kind == Type::Kind::Function)
             return fail("a thrown function pointer on the Microsoft ABI", at);
         if (pointee.kind == Type::Kind::ClassType && pointee.entity &&
-            analysis.bases_of(analysis.entity_table[pointee.entity]).size())
+            !analysis.bases_of(analysis.entity_table[pointee.entity]).empty())
             return fail("a thrown pointer to a class with bases on the "
                         "Microsoft ABI",
                         at);
@@ -324,9 +327,9 @@ uint32_t CLowering::ms_throw_info(QualifiedType object, TokenIndex at,
     common::buffer_append(array_name.get(), encoding.data(), encoding.size());
     OwnedArray<uint8_t> bytes;
     OwnedArray<cc::RawRelocation> relocations;
-    ms_put32(bytes, static_cast<uint32_t>(catchables.size()));
+    ms_put32(bytes, catchables.size());
     for (uint32_t k : catchables) {
-        relocations.append({.offset = static_cast<uint32_t>(bytes.size()),
+        relocations.append({.offset = bytes.size(),
                             .reference = k,
                             .addend = 0,
                             .size = 4,
@@ -343,14 +346,14 @@ uint32_t CLowering::ms_throw_info(QualifiedType object, TokenIndex at,
     relocations.clear();
     ms_put32(bytes, 0);
     if (destructor_symbol)
-        relocations.append({.offset = static_cast<uint32_t>(bytes.size()),
+        relocations.append({.offset = bytes.size(),
                             .reference = destructor_symbol,
                             .addend = 0,
                             .size = 4,
                             .image_relative = true});
     ms_put32(bytes, 0);
     ms_put32(bytes, 0);
-    relocations.append({.offset = static_cast<uint32_t>(bytes.size()),
+    relocations.append({.offset = bytes.size(),
                         .reference = array,
                         .addend = 0,
                         .size = 4,

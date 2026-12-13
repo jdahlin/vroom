@@ -204,14 +204,15 @@ static bool empty_extent_unmodelled(const SemanticAnalysis &analysis,
         if (!analysis.entity_table[m].base_subobject)
             return true;
     }
+    bool unmodelled = false;
     for (EntityIndex b : analysis.bases_of(e)) {
         EntityIndex of =
             analysis.type_table[analysis.entity_table[b].type.unqualified()]
                 .entity;
-        if (!of || empty_extent_unmodelled(analysis, of, depth + 1))
-            return true;
+        unmodelled = unmodelled || !of ||
+                     empty_extent_unmodelled(analysis, of, depth + 1);
     }
-    return false;
+    return unmodelled;
 }
 
 static bool type_layout(const SemanticAnalysis &analysis, QualifiedType type,

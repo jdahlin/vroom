@@ -501,7 +501,7 @@ bool CLowering::throw_symbols(Optional<const SemanticNode &> n,
     out->allocate = l->cxa_allocate_exception;
     out->free = l->cxa_free_exception;
     out->thrown = l->cxa_throw;
-    /* [ext:microsoft] __cxa_throw's second argument is the ThrowInfo, which libvccrt's __cxa_throw
+    /* [ext:microsoft_throw] __cxa_throw's second argument is the ThrowInfo, which libvccrt's __cxa_throw
        gives to _CxxThrowException */
     if (cc::ast_builder_exceptions_ms(c)) {
         QualifiedType thrown =

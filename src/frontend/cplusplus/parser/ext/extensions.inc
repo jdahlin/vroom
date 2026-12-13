@@ -237,6 +237,15 @@ EXTENSION(MicrosoftOperatorNameMacros, "microsoft_operator_name_macros", Microso
           "MSVC: and, or, ... can be macro names")
 EXTENSION(MicrosoftInvalidPaste, "microsoft_invalid_paste", Microsoft,
           "MSVC: a ## that forms no token keeps both, with a warning")
+EXTENSION(MicrosoftThrow, "microsoft_throw", Microsoft,
+          "MSVC: a thrown object's ThrowInfo (type descriptors, catchable types, copy and destroy "
+          "callbacks) is what cl.exe's runtime reads of a throw")
+EXTENSION(MicrosoftGoto, "microsoft_goto", Microsoft,
+          "MSVC (-fms-compatibility): a goto past a variable's initialization is a warning "
+          "(-Wmicrosoft-goto)")
+EXTENSION(MicrosoftNarrowing, "microsoft_narrowing", Microsoft,
+          "MSVC (-fms-extensions on another target, or -fms-compatibility-version before 19.00): a "
+          "narrowing conversion in a list initialization is accepted")
 EXTENSION(MicrosoftInaccessibleDirectBase, "microsoft_inaccessible_direct_base", Microsoft,
           "MSVC (-fms-compatibility): a conversion to a direct base that is also an inherited "
           "one, ambiguous, reaches the direct base, with a warning")

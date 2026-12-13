@@ -1652,7 +1652,7 @@ AnalysisResult SemanticAnalysis::scalar_initialization(SyntaxRef at,
         tokens.files.behavior.has(LanguageFeature::ListInitialization)) {
         bool narrows = false;
         VTRY_SET(r, narrowing(at, m, type, narrows, bit_field_width));
-        /* [ext:microsoft] clang accepts a narrowing conversion when it
+        /* [ext:microsoft_narrowing] clang accepts a narrowing conversion when it
            emulates a -fms-compatibility-version before 19.00 (-fms-extensions
            on another target); the MSVC target's is 19.52, where it is the
            error of the standard */
