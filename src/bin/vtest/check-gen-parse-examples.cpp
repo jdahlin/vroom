@@ -1,0 +1,798 @@
+/*
+ * vtest gen parse-examples [--check] [--extract] [--add LABEL...] [--list [CLAUSE]]: the
+ * standard's examples as test files for the C++ parser (doc/PLAN-cxx-parse.md, V2;
+ * vtest gen parse-examples before it).
+ *
+ *   vtest gen parse-examples                 write every annotated example
+ *   vtest gen parse-examples --check         ... compare instead of writing
+ *   vtest gen parse-examples --add LABEL...  annotate a subclause's examples
+ *   vtest gen parse-examples --extract       the table from edited files
+ *   vtest gen parse-examples --list [CLAUSE] examples per subclause
+ *
+ * Each code block of an example in work/spec/cxx-spec/CLAUSE/LABEL.md becomes
+ * work/spec/parse-examples/LABEL/N.cpp, N counting the subclause's examples from 1 (the
+ * standard's own numbering), which the parse harness runs.  They are not in the tree, as the
+ * standard's text is not (no licence to redistribute it): what is ours is
+ * src/test/cxx/parse/spec-annotations.tsv, a line per edit
+ *
+ *     FILE <tab> LINE <tab> OP <tab> TEXT
+ *
+ * with OP one of `needs` and `status` (the file's second and third lines), `append` (TEXT after
+ * line LINE of the standard's example, as rendered here), `insert` (a line TEXT before line LINE;
+ * one past the end appends) and `blank` (TEXT in place of the blank line LINE).  Every file
+ * listed there is written; a subclause without a line is not a test yet.
+ *
+ * A file starts with where it is from and two lines to fill in by hand once the step that parses
+ * it is written; every line the standard marks as an error gets one of `// syntax-error` or
+ * `// semantic` appended, replacing status: unannotated.  Edit the files in
+ * work/spec/parse-examples, then --extract writes the table back; an edit that changes the
+ * standard's own lines is refused.
+ */
+#include <algorithm>
+#include <array>
+#include <dirent.h>
+#include <stdio.h>
+#include <sys/stat.h>
+#include <unistd.h>
+#include "source-check.h"
+
+namespace vtest_check
+{
+
+namespace
+{
+
+struct Example {
+    int number = 0;
+    int paragraph = 0;
+    char *code = nullptr;
+};
+
+struct Rendered {
+    char *name = nullptr;
+    char *text = nullptr;
+};
+
+struct Edit {
+    int line = 0;
+    char *op = nullptr;
+    char *text = nullptr;
+};
+
+struct TableEntry {
+    char *key = nullptr;
+    Array<Edit> edits;
+};
+
+struct State {
+    Context *c = nullptr;
+    char *spec = nullptr;  /* cxx-spec */
+    char *out = nullptr;   /* parse-examples */
+    char *table = nullptr; /* the annotations */
+    Array<TableEntry> entries;
+    Array<char *> cache_labels;
+    Array<Array<Rendered>> cache;
+};
+
+State state;
+
+bool string_less(char *a, char *b)
+{
+    return strcmp(a, b) < 0;
+}
+
+char *dup_n(const char *s, size_t n)
+{
+    char *r = static_cast<char *>(malloc(n + 1));
+    memcpy(r, s, n);
+    r[n] = 0;
+    return r;
+}
+
+/* text.split('\n') */
+Array<char *> split_nl(const char *text)
+{
+    Array<char *> out;
+    const char *p = text;
+    for (;;) {
+        const char *e = strchr(p, '\n');
+        if (!e) {
+            out.add() = vtest_suite::text_dup(p);
+            break;
+        }
+        out.add() = dup_n(p, static_cast<size_t>(e - p));
+        p = e + 1;
+    }
+    return out;
+}
+
+char *join_nl(Array<char *> lines)
+{
+    size_t total = 1;
+    for (int i = 0; i < lines.n; i++)
+        total += strlen(lines[i]) + 1;
+    char *r = static_cast<char *>(malloc(total));
+    size_t at = 0;
+    for (int i = 0; i < lines.n; i++) {
+        if (i)
+            r[at++] = '\n';
+        size_t l = strlen(lines[i]);
+        memcpy(r + at, lines[i], l);
+        at += l;
+    }
+    r[at] = 0;
+    return r;
+}
+
+bool blank_line(const char *s)
+{
+    for (; *s; s++)
+        if (!(*s == ' ' || *s == '\t' || *s == '\r' || *s == '\f' ||
+              *s == '\v'))
+            return false;
+    return true;
+}
+
+void make_dirs(const char *path)
+{
+    char *copy = vtest_suite::text_dup(path);
+    for (char *p = copy + 1; *p; p++) {
+        if (*p == '/') {
+            *p = 0;
+            mkdir(copy, 0777);
+            *p = '/';
+        }
+    }
+    mkdir(copy, 0777);
+}
+
+void remove_tree(const char *path)
+{
+    DIR *d = opendir(path);
+    if (!d)
+        return;
+    while (dirent *e = readdir(d)) {
+        if (!strcmp(e->d_name, ".") || !strcmp(e->d_name, ".."))
+            continue;
+        char *child = vtest_suite::text_format("%s/%s", path, e->d_name);
+        struct stat st = {};
+        if (lstat(child, &st) == 0 && S_ISDIR(st.st_mode))
+            remove_tree(child);
+        else
+            unlink(child);
+    }
+    closedir(d);
+    rmdir(path);
+}
+
+Array<char *> list_dir(const char *dir, bool directories)
+{
+    Array<char *> names;
+    DIR *d = opendir(dir);
+    if (!d)
+        return names;
+    while (dirent *e = readdir(d)) {
+        if (e->d_name[0] == '.')
+            continue;
+        char *path = vtest_suite::text_format("%s/%s", dir, e->d_name);
+        struct stat st = {};
+        bool is_dir = stat(path, &st) == 0 && S_ISDIR(st.st_mode);
+        if (is_dir == directories)
+            names.add() = vtest_suite::text_dup(e->d_name);
+    }
+    closedir(d);
+    std::sort(names.v, names.v + names.n, string_less);
+    return names;
+}
+
+/* SPEC/DIR/LABEL.md for the first directory that has it */
+char *subclause_path(Context &c, const char *label)
+{
+    Array<char *> dirs = list_dir(state.spec, true);
+    for (int i = 0; i < dirs.n; i++) {
+        char *path =
+            vtest_suite::text_format("%s/%s/%s.md", state.spec, dirs[i], label);
+        if (access(path, 0) == 0)
+            return path;
+    }
+    c.print("cxx-spec-examples: no subclause [%s] in work/spec/cxx-spec",
+            label);
+    return nullptr;
+}
+
+Array<Example> examples(const char *path)
+{
+    Array<Example> out;
+    size_t length = 0;
+    char *text = vtest_suite::file_text(path, &length);
+    if (!text)
+        return out;
+    Array<char *> lines = split_nl(text);
+    int paragraph = 0, number = 0;
+    bool in_example = false;
+    int i = 0;
+    while (i < lines.n) {
+        const char *line = lines[i];
+        if (line[0] == '*' && line[1] == '*' && line[2] >= '0' &&
+            line[2] <= '9') {
+            const char *d = line + 2;
+            int v = 0;
+            while (*d >= '0' && *d <= '9')
+                v = v * 10 + (*d++ - '0');
+            if (d[0] == '*' && d[1] == '*')
+                paragraph = v;
+        }
+        for (const char *p = line; *p;) {
+            if (!strncmp(p, "[*Example", 9)) {
+                const char *q = p + 9;
+                int n = 1;
+                bool ok = true;
+                if (*q == ' ') {
+                    const char *d = q + 1;
+                    if (*d >= '0' && *d <= '9') {
+                        n = 0;
+                        while (*d >= '0' && *d <= '9')
+                            n = n * 10 + (*d++ - '0');
+                        q = d;
+                    } else {
+                        ok = false;
+                    }
+                }
+                if (ok && q[0] == '*' && q[1] == ':') {
+                    in_example = true;
+                    number = n;
+                    p = q + 2;
+                    continue;
+                }
+            } else if (!strncmp(p, "\xe2\x80\x94 *end example*]", 18)) {
+                in_example = false;
+                p += 18;
+                continue;
+            }
+            p++;
+        }
+        if (starts_with(line, "```cpp") && in_example) {
+            int j = i + 1;
+            Array<char *> code;
+            while (j < lines.n && !starts_with(lines[j], "```")) {
+                code.add() = lines[j];
+                j++;
+            }
+            Example &e = out.add();
+            e.number = number;
+            e.paragraph = paragraph;
+            e.code = join_nl(code);
+            i = j;
+        }
+        i++;
+    }
+    return out;
+}
+
+bool has_error_comment(const char *line)
+{
+    const char *slash = strstr(line, "//");
+    if (!slash)
+        return false;
+    const char *p = slash + 2;
+    for (; *p; p++) {
+        if (p > line && is_word(p[-1]))
+            continue;
+        if (!strncasecmp(p, "error", 5) && !is_word(p[5]))
+            return true;
+        if (!strncasecmp(p, "ill-formed", 10) && !is_word(p[10]))
+            return true;
+    }
+    return false;
+}
+
+char *rstrip(const char *s)
+{
+    size_t n = strlen(s);
+    while (n && (s[n - 1] == ' ' || s[n - 1] == '\t' || s[n - 1] == '\n' ||
+                 s[n - 1] == '\r' || s[n - 1] == '\f' || s[n - 1] == '\v'))
+        n--;
+    return dup_n(s, n);
+}
+
+char *render(const char *label, const char *path, int number, int paragraph,
+             const char *code, int part)
+{
+    const char *rel = path + strlen(state.spec) + 1;
+    char *name = vtest_suite::text_format("Example %d", number);
+    if (part)
+        name = vtest_suite::text_format("%s, part %d", name, part);
+    const char *status = "// status: well-formed (as far as the example says)";
+    Array<char *> lines = split_nl(code);
+    for (int i = 0; i < lines.n; i++)
+        if (has_error_comment(lines[i]))
+            status = "// status: unannotated (mark each error line // "
+                     "syntax-error or // semantic)";
+    return vtest_suite::text_format(
+        "// [%s] %s (paragraph %d), work/spec/cxx-spec/%s\n"
+        "// needs: (the step whose grammar parses it)\n%s\n\n%s\n",
+        label, name, paragraph, rel, status, rstrip(code));
+}
+
+/* the examples of a subclause, as the standard has them; null if there is no such subclause */
+Array<Rendered> *rendered(Context &c, const char *label)
+{
+    for (int i = 0; i < state.cache_labels.n; i++)
+        if (!strcmp(state.cache_labels[i], label))
+            return &state.cache.v[i];
+    char *path = subclause_path(c, label);
+    if (!path)
+        return nullptr;
+    Array<Example> list = examples(path);
+    Array<int> seen_numbers;
+    Array<int> seen_counts;
+    Array<Rendered> out;
+    for (int i = 0; i < list.n; i++) {
+        int slot = -1;
+        for (int k = 0; k < seen_numbers.n; k++)
+            if (seen_numbers[k] == list[i].number)
+                slot = k;
+        if (slot < 0) {
+            seen_numbers.add() = list[i].number;
+            seen_counts.add() = 0;
+            slot = seen_numbers.n - 1;
+        }
+        int part = ++seen_counts.v[slot];
+        char *name = nullptr;
+        if (part > 1)
+            name = vtest_suite::text_format("%d.%d.cpp", list[i].number, part);
+        else
+            name = vtest_suite::text_format("%d.cpp", list[i].number);
+        int shown = 0;
+        if (part > 1)
+            shown = part;
+        Rendered *existing = nullptr;
+        for (int k = 0; k < out.n; k++)
+            if (!strcmp(out[k].name, name))
+                existing = &out.v[k];
+        char *text = render(label, path, list[i].number, list[i].paragraph,
+                            list[i].code, shown);
+        if (existing) {
+            existing->text = text;
+        } else {
+            Rendered &r = out.add();
+            r.name = name;
+            r.text = text;
+        }
+    }
+    state.cache_labels.add() = vtest_suite::text_dup(label);
+    state.cache.add() = out;
+    return &state.cache.v[state.cache.n - 1];
+}
+
+/* the example of a table key "LABEL/N.cpp": null (and a message) if there is none */
+char *base_of(Context &c, const char *key)
+{
+    const char *slash = strchr(key, '/');
+    if (!slash) {
+        c.print("%s: %s is no example of [%s]",
+                "src/test/cxx/parse/spec-annotations.tsv", key, key);
+        return nullptr;
+    }
+    char *label = dup_n(key, static_cast<size_t>(slash - key));
+    Array<Rendered> *list = rendered(c, label);
+    if (!list)
+        return nullptr;
+    for (int i = 0; i < list->n; i++)
+        if (!strcmp(list->v[i].name, slash + 1))
+            return list->v[i].text;
+    c.print("src/test/cxx/parse/spec-annotations.tsv: %s is no example of [%s]",
+            key, label);
+    return nullptr;
+}
+
+TableEntry *entry_for(const char *key, bool create)
+{
+    for (int i = 0; i < state.entries.n; i++)
+        if (!strcmp(state.entries[i].key, key))
+            return &state.entries.v[i];
+    if (!create)
+        return nullptr;
+    TableEntry &e = state.entries.add();
+    e.key = vtest_suite::text_dup(key);
+    return &state.entries.v[state.entries.n - 1];
+}
+
+bool read_table(Context &c)
+{
+    size_t length = 0;
+    char *text = vtest_suite::file_text(state.table, &length);
+    if (!text)
+        return true;
+    Array<char *> lines = split_nl(text);
+    for (int n = 0; n < lines.n; n++) {
+        char *line = lines[n];
+        if (!*line || *line == '#')
+            continue;
+        char *t1 = strchr(line, '\t');
+        char *t2 = t1 ? strchr(t1 + 1, '\t') : nullptr;
+        char *t3 = t2 ? strchr(t2 + 1, '\t') : nullptr;
+        bool ok = t3 != nullptr;
+        if (ok) {
+            *t1 = *t2 = *t3 = 0;
+            const char *op = t2 + 1;
+            ok = !strcmp(op, "needs") || !strcmp(op, "status") ||
+                 !strcmp(op, "append") || !strcmp(op, "insert") ||
+                 !strcmp(op, "blank");
+        }
+        if (!ok) {
+            c.print("src/test/cxx/parse/spec-annotations.tsv:%d: not "
+                    "FILE<tab>LINE<tab>OP<tab>TEXT",
+                    n + 1);
+            return false;
+        }
+        Edit e;
+        e.line = atoi(t1 + 1);
+        e.op = t2 + 1;
+        e.text = t3 + 1;
+        entry_for(line, true)->edits.add() = e;
+    }
+    return true;
+}
+
+/* base with the table's edits; null (and a message) on a bad one */
+char *apply(Context &c, const char *base, const TableEntry &entry)
+{
+    Array<char *> lines = split_nl(base);
+    Array<Edit> inserts;
+    TableEntry copy = entry;
+    for (int i = 0; i < copy.edits.n; i++) {
+        Edit e = copy.edits[i];
+        if (!strcmp(e.op, "needs")) {
+            lines.v[1] = vtest_suite::text_format("// needs: %s", e.text);
+        } else if (!strcmp(e.op, "status")) {
+            lines.v[2] = vtest_suite::text_format("// status: %s", e.text);
+        } else if (!strcmp(e.op, "append")) {
+            if (e.line < 1 || e.line > lines.n) {
+                c.print("%s: line %d is outside the example", entry.key,
+                        e.line);
+                return nullptr;
+            }
+            lines.v[e.line - 1] =
+                vtest_suite::text_format("%s%s", lines[e.line - 1], e.text);
+        } else if (!strcmp(e.op, "blank")) {
+            if (e.line < 1 || e.line > lines.n ||
+                !blank_line(lines[e.line - 1])) {
+                c.print("%s: line %d is not blank in the standard's example",
+                        entry.key, e.line);
+                return nullptr;
+            }
+            lines.v[e.line - 1] = e.text;
+        } else {
+            inserts.add() = e;
+        }
+    }
+    Array<char *> out;
+    for (int i = 0; i < lines.n; i++) {
+        for (int k = 0; k < inserts.n; k++)
+            if (inserts[k].line == i + 1)
+                out.add() = inserts[k].text;
+        out.add() = lines[i];
+    }
+    return join_nl(out);
+}
+
+char *py_repr(const char *s)
+{
+    bool single = strchr(s, '\'') != nullptr;
+    bool dbl = strchr(s, '"') != nullptr;
+    char quote = '\'';
+    if (single && !dbl)
+        quote = '"';
+    size_t n = strlen(s);
+    char *r = static_cast<char *>(malloc(n * 2 + 3));
+    size_t k = 0;
+    r[k++] = quote;
+    for (size_t i = 0; i < n; i++) {
+        if (s[i] == '\\' || s[i] == quote)
+            r[k++] = '\\';
+        r[k++] = s[i];
+    }
+    r[k++] = quote;
+    r[k] = 0;
+    return r;
+}
+
+/* the table's edits that turn base into mine; false (and a message) on an edit of the standard's lines */
+bool diff(Context &c, const char *base, const char *mine, const char *where,
+          Array<Edit> *edits)
+{
+    Array<char *> a = split_nl(base), b = split_nl(mine);
+    if (b.n < 3) {
+        c.print("%s: the first three lines are not the header", where);
+        return false;
+    }
+    if (starts_with(b[1], "// needs: ")) {
+        Edit &e = edits->add();
+        e.line = 2;
+        e.op = vtest_suite::text_dup("needs");
+        e.text = b[1] + strlen("// needs: ");
+    }
+    if (starts_with(b[2], "// status: ") && strcmp(b[2], a[2])) {
+        Edit &e = edits->add();
+        e.line = 3;
+        e.op = vtest_suite::text_dup("status");
+        e.text = b[2] + strlen("// status: ");
+    }
+    if (strcmp(a[0], b[0]) || !starts_with(b[1], "// needs: ") ||
+        !starts_with(b[2], "// status: ")) {
+        c.print("%s: the first three lines are not the header", where);
+        return false;
+    }
+    int j = 3;
+    for (int i = 3; i < a.n; i++) {
+        const char *x = a[i];
+        if (i == a.n - 1) {
+            while (j < b.n - 1) {
+                Edit &e = edits->add();
+                e.line = i + 1;
+                e.op = vtest_suite::text_dup("insert");
+                e.text = b[j];
+                j++;
+            }
+            if (!(j == b.n - 1 && !*b[j])) {
+                c.print("%s: does not end in a newline", where);
+                return false;
+            }
+            break;
+        }
+        if (blank_line(x)) {
+            if (j < b.n && strcmp(b[j], x)) {
+                Edit &e = edits->add();
+                e.line = i + 1;
+                e.op = vtest_suite::text_dup("blank");
+                e.text = b[j];
+            }
+            j++;
+            continue;
+        }
+        while (j < b.n && !starts_with(b[j], x)) {
+            Edit &e = edits->add();
+            e.line = i + 1;
+            e.op = vtest_suite::text_dup("insert");
+            e.text = b[j];
+            j++;
+        }
+        if (j == b.n) {
+            c.print("%s: the standard's line %s is missing", where, py_repr(x));
+            return false;
+        }
+        if (strcmp(b[j], x)) {
+            Edit &e = edits->add();
+            e.line = i + 1;
+            e.op = vtest_suite::text_dup("append");
+            e.text = b[j] + strlen(x);
+        }
+        j++;
+    }
+    return true;
+}
+
+/* the table's order of keys: label, then the numbers of the file name */
+bool key_less(const TableEntry &x, const TableEntry &y)
+{
+    const char *ka = x.key, *kb = y.key;
+    const char *sa = strchr(ka, '/'), *sb = strchr(kb, '/');
+    auto la = static_cast<size_t>(sa - ka);
+    auto lb = static_cast<size_t>(sb - kb);
+    int c = strncmp(ka, kb, std::min(la, lb));
+    if (c)
+        return c < 0;
+    if (la != lb)
+        return la < lb;
+    const char *pa = sa + 1, *pb = sb + 1;
+    for (;;) {
+        long na = strtol(pa, nullptr, 10), nb = strtol(pb, nullptr, 10);
+        if (na != nb)
+            return na < nb;
+        const char *da = strchr(pa, '.'), *db = strchr(pb, '.');
+        /* ".cpp" ends the numbers: a name with more numbers is longer */
+        bool more_a = da && da[1] >= '0' && da[1] <= '9';
+        bool more_b = db && db[1] >= '0' && db[1] <= '9';
+        if (!more_a || !more_b)
+            return !more_a && more_b;
+        pa = da + 1;
+        pb = db + 1;
+    }
+}
+
+void write_table(Context &c, Array<TableEntry> entries)
+{
+    std::sort(entries.v, entries.v + entries.n, key_less);
+    FILE *f = fopen(state.table, "w");
+    if (!f) {
+        c.print("%s: cannot write", state.table);
+        return;
+    }
+    fputs("# The standard's examples as parser tests: our edits of each, "
+          "applied by\n"
+          "# vtest gen parse-examples to the text work/spec/cxx-spec gives.\n"
+          "# FILE\tLINE\tOP\tTEXT (OP: needs, status, append, insert, blank)\n",
+          f);
+    for (int i = 0; i < entries.n; i++)
+        for (int k = 0; k < entries[i].edits.n; k++)
+            fprintf(f, "%s\t%d\t%s\t%s\n", entries[i].key,
+                    entries[i].edits[k].line, entries[i].edits[k].op,
+                    entries[i].edits[k].text);
+    fclose(f);
+}
+
+char *file_or_null(const char *path)
+{
+    size_t length = 0;
+    return vtest_suite::file_text(path, &length);
+}
+
+int run_parse_examples(Context &c)
+{
+    bool extract = false;
+    bool list = c.list;
+    const char *list_clause = "";
+    Array<char *> add;
+    for (int i = 0; i < c.files.n; i++) {
+        const char *a = c.files[i];
+        if (!strcmp(a, "--extract")) {
+            extract = true;
+        } else if (c.list && strncmp(a, "--", 2) && !add.n) {
+            list_clause = a;
+        } else if (!strcmp(a, "--add")) {
+            while (i + 1 < c.files.n && strncmp(c.files[i + 1], "--", 2))
+                add.add() = c.files[++i];
+        }
+    }
+    const char *env = getenv("VCC_SPEC");
+    char *spec_dir = nullptr;
+    if (env && *env)
+        spec_dir = vtest_suite::text_dup(env);
+    else
+        spec_dir = vtest_suite::text_format("%s/work/spec", c.root);
+    state.c = &c;
+    state.spec = vtest_suite::text_format("%s/cxx-spec", spec_dir);
+    state.out = vtest_suite::text_format("%s/parse-examples", spec_dir);
+    state.table = c.path("src/test/cxx/parse/spec-annotations.tsv");
+    char *readme = vtest_suite::text_format("%s/README.md", state.spec);
+    if (access(readme, 0) != 0) {
+        c.print(
+            "cxx-spec-examples: no %s; bench/fetch-testsuites.sh spec makes it",
+            state.spec);
+        return 1;
+    }
+    if (list) {
+        int total = 0;
+        Array<char *> paths;
+        Array<char *> dirs = list_dir(state.spec, true);
+        for (int i = 0; i < dirs.n; i++) {
+            if (*list_clause && strcmp(list_clause, dirs[i]))
+                continue;
+            char *dir = vtest_suite::text_format("%s/%s", state.spec, dirs[i]);
+            Array<char *> names = list_dir(dir, false);
+            for (int k = 0; k < names.n; k++)
+                if (ends_with(names[k], ".md"))
+                    paths.add() =
+                        vtest_suite::text_format("%s/%s", dir, names[k]);
+        }
+        std::sort(paths.v, paths.v + paths.n, string_less);
+        for (int i = 0; i < paths.n; i++) {
+            const char *rel = paths[i] + strlen(state.spec) + 1;
+            if (starts_with(rel, "gram") || starts_with(rel, "lib"))
+                continue;
+            int n = examples(paths[i]).n;
+            if (n) {
+                total += n;
+                const char *base = strrchr(paths[i], '/') + 1;
+                c.print("%4d %.*s", n, static_cast<int>(strlen(base) - 3),
+                        base);
+            }
+        }
+        c.print("%4d code blocks in examples", total);
+        return 0;
+    }
+    if (!read_table(c))
+        return 1;
+    if (add.n) {
+        for (int i = 0; i < add.n; i++) {
+            Array<Rendered> *list_of = rendered(c, add[i]);
+            if (!list_of)
+                return 1;
+            for (int k = 0; k < list_of->n; k++) {
+                char *key = vtest_suite::text_format("%s/%s", add[i],
+                                                     list_of->v[k].name);
+                if (entry_for(key, false))
+                    continue;
+                TableEntry *e = entry_for(key, true);
+                Edit &needs = e->edits.add();
+                needs.line = 2;
+                needs.op = vtest_suite::text_dup("needs");
+                needs.text =
+                    vtest_suite::text_dup("(the step whose grammar parses it)");
+                Array<char *> lines = split_nl(list_of->v[k].text);
+                Edit &status = e->edits.add();
+                status.line = 3;
+                status.op = vtest_suite::text_dup("status");
+                status.text = lines[2] + strlen("// status: ");
+                c.print("%s", key);
+            }
+        }
+        write_table(c, state.entries);
+        extract = false;
+    }
+    if (extract) {
+        Array<TableEntry> fresh;
+        Array<char *> labels = list_dir(state.out, true);
+        for (int i = 0; i < labels.n; i++) {
+            char *dir = vtest_suite::text_format("%s/%s", state.out, labels[i]);
+            Array<char *> names = list_dir(dir, false);
+            for (int k = 0; k < names.n; k++) {
+                if (!ends_with(names[k], ".cpp"))
+                    continue;
+                char *path = vtest_suite::text_format("%s/%s", dir, names[k]);
+                char *key =
+                    vtest_suite::text_format("%s/%s", labels[i], names[k]);
+                char *base = base_of(c, key);
+                if (!base)
+                    return 1;
+                char *mine = file_or_null(path);
+                if (!mine)
+                    return 1;
+                TableEntry e;
+                e.key = key;
+                if (!diff(c, base, mine, path, &e.edits))
+                    return 1;
+                fresh.add() = e;
+            }
+        }
+        write_table(c, fresh);
+        c.print("src/test/cxx/parse/spec-annotations.tsv: %d files", fresh.n);
+        return 0;
+    }
+    int status = 0;
+    if (!c.check)
+        remove_tree(state.out);
+    for (int i = 0; i < state.entries.n; i++) {
+        TableEntry entry = state.entries[i];
+        char *base = base_of(c, entry.key);
+        if (!base)
+            return 1;
+        char *text = apply(c, base, entry);
+        if (!text)
+            return 1;
+        char *target = vtest_suite::text_format("%s/%s", state.out, entry.key);
+        if (c.check) {
+            char *current = file_or_null(target);
+            if (!current || strcmp(current, text)) {
+                c.print("%s: not what the table and the standard give", target);
+                status = 1;
+            }
+            continue;
+        }
+        char *dir = vtest_suite::text_dup(target);
+        *strrchr(dir, '/') = 0;
+        make_dirs(dir);
+        FILE *f = fopen(target, "w");
+        if (!f)
+            return 2;
+        fputs(text, f);
+        fclose(f);
+    }
+    if (!c.check)
+        c.print("cxx-spec-examples: %d files -> %s", state.entries.n,
+                state.out);
+    return status;
+}
+
+Check gen_parse_examples = {
+    .name = "gen-parse-examples",
+    .about =
+        "work/spec/parse-examples: the standard's examples as parser tests",
+    .run = run_parse_examples,
+    .in_all = false};
+CheckRegistration gen_parse_examples_registration(&gen_parse_examples);
+
+} // namespace
+
+} // namespace vtest_check

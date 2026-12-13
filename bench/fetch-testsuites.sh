@@ -17,7 +17,7 @@
 # lets us redistribute it: cxx-spec/, the C++20 draft (cplusplus/draft at tag
 # $CXX_DRAFT_TAG) as Markdown by bench/cxx-spec.py, and itanium-abi-*.tsv
 # from the itanium-abi suite by bench/itanium-abi.py, and parse-examples/,
-# the standard's examples as parser tests (bench/cxx-spec-examples.py) and as
+# the standard's examples as parser tests (vtest gen parse-examples) and as
 # conformance tests (src/tools/gen-spec-examples.py --render).  Nothing is done when
 # work/spec/STAMP says it was made from the same pins.
 #
@@ -148,6 +148,6 @@ if [ -n "$spec" ]; then
   fi
   # the parser's tests from the standard's examples (cheap: always rewritten,
   # as src/test/cxx/parse/spec-annotations.tsv changes)
-  VCC_SPEC=$out python3 bench/cxx-spec-examples.py
+  VCC_SPEC=$out "${VTEST:-build/linux/src/vtest}" gen parse-examples
   VCC_SPEC=$out python3 src/tools/gen-spec-examples.py --render
 fi

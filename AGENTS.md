@@ -51,7 +51,7 @@ relative to it); `TODO.md` stays at the top.
   `itanium-abi-index.tsv` and `itanium-abi-grammar.tsv`: the ABI's sections
   and mangling grammar (`bench/itanium-abi.py`).  `parse-examples/`: the
   standard's examples as `bench/cxx-parse.py`'s tests, written by
-  `bench/cxx-spec-examples.py` from our edits of them
+  `vtest gen parse-examples` from our edits of them
   (`src/test/cxx/parse/spec-annotations.tsv`: needs/status, `// semantic`
   marks, wrappers; edit the files there, then `--extract`).
   The C++ front end is written against these files: cite `[label]/paragraph`.

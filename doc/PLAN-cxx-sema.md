@@ -237,7 +237,7 @@ and nobody compares printed ASTs or message texts.
 
 ### C2. The standard's examples (`src/test/cxx/sema/spec/LABEL.cpp`)
 
-- The files `cxx-spec-examples.py` extracted for the parser, with the
+- The files `vtest gen parse-examples` extracted for the parser, with the
   annotation `// semantic` now meaning "must be diagnosed on this line".
 - Comments that state a result (`// OK`, `// calls f(int)`, `// type is
   int&`, `// x is 3`) become claims by hand where they are precise.  The

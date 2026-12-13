@@ -240,7 +240,7 @@ passes later).
 
 ### V2. The standard's examples (`work/spec/parse-examples/LABEL/N.cpp`, edits in `src/test/cxx/parse/spec-annotations.tsv`)
 
-- `bench/cxx-spec-examples.py` extracts every code block of a subclause
+- `vtest gen parse-examples` extracts every code block of a subclause
   from `work/spec/cxx-spec` once; the files are committed and then annotated by
   hand.  The clauses have about 780 examples (dcl 179, temp 215, class 132,
   expr 83, basic 74, over 56, module 18, stmt 14, except 10).
@@ -339,7 +339,7 @@ balanced token sequence into an `unparsed` node until the step that owns it.
 - `translation-unit: declaration-seq_opt` ([basic.link]) with every
   declaration opaque up to its `;` or `}`: the whole pipeline runs on every
   test from day one.
-- The harnesses: `cxx-spec-refs.py` (V1), `cxx-spec-examples.py` (V2's
+- The harnesses: `cxx-spec-refs.py` (V1), `vtest gen parse-examples` (V2's
   extraction), `cxx-parse.py` with the declaration splitter, the V4a
   comparison and `--mutate`.
 - Done when: V6 holds; every clang test and every extracted example goes
@@ -347,7 +347,7 @@ balanced token sequence into an `unparsed` node until the step that owns it.
   clang's top-level declarations on the files that have no syntax error.
 - Status (2026-11-16, done): `parse/` (token stream, tree, declared names,
   parser with the splitter), `cxxparse`, `bench/cxx-parse.py`,
-  `vtest check spec-refs` (in CI), `bench/cxx-spec-examples.py` (87 files
+  `vtest check spec-refs` (in CI), `vtest gen parse-examples` (87 files
   for P1's subclauses).  1729 runs of 1050 clang tests: tokens 1729/1729,
   no crash 1729/1729, declarations 1310/1310 where clang finds no syntax
   error; V1: 293 citations, 53 productions, 0 wrong.  ~250 ns per token, all
@@ -625,7 +625,7 @@ The first grammar, about 55 nonterminals.
     [dcl.fct.def.*] extracted; statements the standard shows outside a
     function (here and in earlier steps' examples) are wrapped in
     `void example() {` ... `}` on the example's blank first line, which
-    `cxx-spec-examples.py` ignores when it compares.
+    `vtest gen parse-examples` ignores when it compares.
   - Surprises: clang's errors after `#pragma` (`#pragma clang attribute
     push` and the like) are about the pragma, not the declaration before
     it, so `cxx-parse.py` does not compare a declaration whose only errors
