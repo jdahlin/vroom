@@ -719,6 +719,15 @@ AnalysisResult SemanticAnalysis::gnu_attribute_specifier(SyntaxRef n,
         tokens.spelling(name_token, spelling.get());
         Optional<const GnuAttributeRule &> rule =
             gnu_attribute_rule_of(spelling.data(), spelling.size());
+        /* [ext:microsoft_declspec] selectany is a COMDAT definition on the
+           Microsoft ABI's targets (the general table's ignored one is
+           clang's aarch64 and Linux behaviour) */
+        if (declspec && tokens.files.behavior.microsoft_abi &&
+            spelling.size() == 9 && !memcmp(spelling.data(), "selectany", 9)) {
+            for (const GnuAttributeRule &r : microsoft_declspec_rules)
+                if (!strcmp(r.name, "selectany"))
+                    rule = r;
+        }
         SyntaxRef at = n;
         if (!a.is_token())
             at = a;

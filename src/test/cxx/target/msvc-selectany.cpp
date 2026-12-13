@@ -1,0 +1,6 @@
+// [ext:microsoft_declspec] selectany on the Microsoft ABI: a COMDAT definition
+// (the UCRT's wchar.h defines _Avx2WmemEnabledWeakValue this way in every
+// translation unit; plain .globl objects are a duplicate symbol at link time).
+__declspec(selectany) int zero = 0;
+__declspec(selectany) int five = 5;
+__declspec(selectany) extern const int seven = 7;
