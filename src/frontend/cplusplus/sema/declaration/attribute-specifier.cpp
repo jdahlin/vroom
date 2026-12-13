@@ -53,7 +53,9 @@ bool attribute_without_effect(const char *ns, size_t ns_length,
                               const char *name, size_t length)
 {
     static const auto standard = std::to_array<const char *const>(
-        {"maybe_unused", "nodiscard", "deprecated", "likely", "unlikely"});
+        {"maybe_unused", "nodiscard", "deprecated", "likely", "unlikely",
+         /* removed by P3475R2: clang 23 ignores it (a warning) */
+         "carries_dependency"});
     /* availability: platform versions, for diagnostics only;
        trivial_abi: a class-head's is the class's
        (class_head_has_trivial_abi), elsewhere clang ignores it */
