@@ -417,7 +417,6 @@ enum {
     AstNodeContinue,
     AstNodeReturn, /* a: expr or 0 */
     AstNodeAsm,    /* a: asm record */
-    AstNodeCalls, /* a statement of the C++ front end's: b: list, c: count of the symbols of the functions its code calls, in order (the call graph; the code is built apart) */
     AstNodeKindCount
 };
 

@@ -388,16 +388,13 @@ uint32_t CEmitter::thread_symbol(EntityIndex e, const char *prefix,
     return s;
 }
 
-/* the body of a function of calls.  The direct builder makes the code; the
-   call graph (which function runs once, so inlines) reads this list */
+/* the body of a function of calls: the direct builder makes the code, here
+   the callees are marked used (their calls are in its VIR) */
 uint32_t CEmitter::calls_body(const OwnedArray<uint32_t> &callees)
 {
     for (uint32_t f : callees)
         cc::ast_builder_symbol_flags_add(c, f, cc::AstSymbolFlagUsed);
-    uint32_t list = cc::ast_builder_list(c, callees.data(), callees.size());
-    uint32_t calls = cc::ast_builder_node(c, cc::AstNodeCalls, void_type, 0,
-                                          list, callees.size(), 0, 0);
-    return block(&calls, 1);
+    return block();
 }
 
 /* [impl.clang] a definition with constant initialization other translation

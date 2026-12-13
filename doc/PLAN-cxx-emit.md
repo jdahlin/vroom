@@ -1007,3 +1007,17 @@ definition and carry the parameter list, the inline-asm operand records (the
 code generator names registers by their type), and a weak guard's zero value.
 The inliner still lives on the C AST's edges; moving the once and size
 decisions onto VIR (PLAN-vir-inline.md) is what removes `AstNodeCalls`.
+
+The once decision is VIR's (2026-12-13): `AstNodeCalls` is gone.  The call
+edges and node weights it carried turned out to matter for nothing (objects
+identical without them); the once flag did, and it now comes from the
+directly built functions' VIR (`codegen_function_once_flags`: a symbol
+constant is a reference, a call of it a call, an address-taken symbol is
+never once).  Before, a static C++ function called from another directly
+built function was never "called once", because those bodies had no C nodes;
+only the start functions' callees were.  Now it is, as clang's
+last-call-to-static bonus: up to 2000 instructions instead of 30.  25 more
+`-O2` objects of `src/test/cxx/run` change (inlined static functions);
+`src/test/cxx/apple/static-called-once.cpp` fails without it.  The size
+decision of those functions was already `vir::inline_cost`.  The C-body walker
+(C sources) keeps its AST sizes and recursion groups.

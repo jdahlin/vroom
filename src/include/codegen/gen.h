@@ -613,6 +613,11 @@ class PrebuiltFunctions
     {
         return unit.target;
     }
+    /* the symbols below this have a function or none (find) */
+    uint32_t symbol_span() const
+    {
+        return by_symbol.size();
+    }
     /* s's function as added, unchanging while code is generated; null: none */
     const vir::Function *find(uint32_t s) const
     {

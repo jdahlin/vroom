@@ -376,16 +376,7 @@ VPRIV uint8_t *codegen_function_once_flags(cc::Context *c)
         const cc::Node *x = &c->nodes[n];
         uint32_t s;
 
-        if (x->op == cc::AstNodeCalls) {
-            /* each callee named once, as the callee of a call */
-            for (uint32_t i = 0; i < x->c; i++) {
-                s = codegen_symbol_canonical(c, c->lists[x->b + i]);
-                if ((r[s] & 3) != 3)
-                    r[s]++;
-                if ((r[s] >> 2) != 3)
-                    r[s] += 4;
-            }
-        } else if (x->op == cc::AstNodeVariable) {
+        if (x->op == cc::AstNodeVariable) {
             s = x->a;
             if (s < codegen_symbol_count(c) &&
                 c->syms[s].kind == cc::AstSymbolFunction &&
@@ -406,6 +397,37 @@ VPRIV uint8_t *codegen_function_once_flags(cc::Context *c)
                 r[s] += 4;
         }
     }
+    /* the front end's directly built functions name theirs in VIR: a symbol
+       constant is a reference (one per function), a call of it a call */
+    if (c->prebuilt_functions) {
+        uint32_t count = codegen_symbol_count(c);
+        for (uint32_t f = 0; f < c->prebuilt_functions->symbol_span(); f++) {
+            const vir::Function *g = c->prebuilt_functions->find(f);
+            if (!g)
+                continue;
+            for (uint32_t i = 0; i < g->insn_count; i++) {
+                const vir::Insn &in = g->insns[i];
+                if (i < g->constant_count) {
+                    if (in.op != vir::Op::Symaddr || in.a >= count)
+                        continue;
+                    uint32_t s = codegen_symbol_canonical(c, in.a);
+                    if ((r[s] & 3) != 3)
+                        r[s]++;
+                    continue;
+                }
+                if (!vir::op_is_call(in.op) ||
+                    g->insns[in.a].op != vir::Op::Symaddr || g->insns[in.a].b ||
+                    g->insns[in.a].c || g->insns[in.a].a >= count)
+                    continue;
+                uint32_t s = codegen_symbol_canonical(c, g->insns[in.a].a);
+                if ((r[s] >> 2) != 3)
+                    r[s] += 4;
+            }
+        }
+    }
+    for (uint32_t s = 0; s < codegen_symbol_count(c); s++)
+        if (c->syms[s].flags & cc::AstSymbolFlagAddressTaken)
+            r[codegen_symbol_canonical(c, s)] |= 3; /* (not a call alone) */
     for (auto &entry : common::vspan(r, codegen_symbol_count(c)))
         entry =
             entry == (1 | 4); /* (bit 1: calls setjmp, set by the prepass) */
@@ -1100,15 +1122,6 @@ static int codegen_prepass_node_walk(CodegenPrepassState *P, uint32_t n)
             for (uint32_t i = 0; i < x->c; i++)
                 lab |= codegen_prepass_node_walk(P, c->lists[x->b + i]);
         }
-        break;
-    case cc::AstNodeCalls:
-        /* a call edge to each function (no arguments: no site); it weighs
-           what its call statement did (a statement, a call, the callee's
-           decay and name), the size the inliner's limits were tuned on */
-        if (x->c)
-            P->nodes += 4 * x->c - 1;
-        for (uint32_t i = 0; i < x->c; i++)
-            codegen_prepass_call_edge(P, c->lists[x->b + i], 0);
         break;
     case cc::AstNodeBlock: {
         int cd = P->cdepth;
