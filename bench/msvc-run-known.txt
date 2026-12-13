@@ -24,7 +24,6 @@ class.copy.ctor-implicit-move-beside-forwarding-template	gap		MS layout of a cla
 class.derived-qualified-argument-base	gap		MS layout of a class with virtual bases or a layout not computed yet (PLAN-msvc.md)
 class.dtor-qualified-base-name	gap		MS layout of a class with virtual bases or a layout not computed yet (PLAN-msvc.md)
 class.friend-class-named-through-using-directive	gap		front end refusal for this target: the rules of [class.friend] are not implemented yet: a friend class na
-class.friend-declared-after-template	gap		front end refusal for this target: the rules of [class.friend] are not implemented yet: a friend class wi
 constant-goto-after-lambda	gap		exceptions on the MSVC ABI (PLAN-msvc.md)
 constant-goto	gap		front end refusal for this target: a computed goto shall not leave the scope of a variable with a non-tri
 dcl.init-value-initialization-cxx03	gap		MS layout of a class with virtual bases or a layout not computed yet (PLAN-msvc.md)
@@ -38,17 +37,13 @@ except.handle-switch-inside-try	gap		exceptions on the MSVC ABI (PLAN-msvc.md)
 except.pre-function-try-block	gap		exceptions on the MSVC ABI (PLAN-msvc.md)
 except.throw-unwind	gap		exceptions on the MSVC ABI (PLAN-msvc.md)
 expr.eq-member-function-pointer-composite	gap		MS layout of a class with virtual bases or a layout not computed yet (PLAN-msvc.md)
-expr.prim.lambda.closure-member-template-instantiated-from-initializer	gap		front end refusal for this target: the rules of [class.friend] are not implemented yet: a friend class wi
 expr.ref-qualified-member-through-naming-class	gap		MS layout of a class with virtual bases or a layout not computed yet (PLAN-msvc.md)
 forced-include-names	gap		front end refusal for this target: unknown
-friend-aggregate-private-constructor	gap		front end refusal for this target: the rules of [class.friend] are not implemented yet: a friend class wi
-friends	gap		front end refusal for this target: the rules of [class.friend] are not implemented yet: a friend class wi
 landing-pad-callee-saved	gap		exceptions on the MSVC ABI (PLAN-msvc.md)
 lex.ext-literal-operators-of-several-namespaces	gap		front end refusal for this target:  unexpected token in directive
 member-pointer-dynamic-table	gap		front end refusal for this target: C++ code generation does not handle a zero-initialized object with a p
 musttail-preserve-most	gap		front end refusal for this target: x86-64: preserve_most and preserve_all are not supported with this cal
 musttail	gap		front end refusal for this target: cannot compile function '_ZL3addP10stage_listlDv4_fS1_S1_S1_': VIR: a 
-namespace.udecl-inherited-constructor-access	gap		front end refusal for this target: the rules of [class.friend] are not implemented yet: a friend class wi
 old-string-literals	gap		front end refusal for this target:  unexpected token in directive
 over.best.ics-float128-to-double-overload	gap		front end refusal for this target: __float128 is not supported on this target ([ext.gnu])
 over.best.ics.ambiguous-base-candidate	gap		MS layout of a class with virtual bases or a layout not computed yet (PLAN-msvc.md)
