@@ -355,9 +355,15 @@ A reference bound to a variable or function of static storage (the
 definition is a `BindReference` of an `Entity`) is a pointer's bytes with one
 relocation.  Same 2824 of 2828 objects byte for byte and the same four label-only
 differences; `cxx-run.py` -O0123 11464.
+Data and function member pointers (`member_pointer_bytes`: the offset or -1;
+{ptr, adj} with the virtual flag by target) are bytes too, a non-virtual
+function a relocation (`RawObjectTarget::Kind::Function`).  The same 2824 of
+2828 objects and four label-only differences; a file of data and function member
+pointers (virtual, inherited, null) equal on x86-64, arm64, Darwin and MinGW at
+-O0 and -O2.
 Left in U3: the objects still given to the back end as a C initializer
 (`CLowering::expression` on `x.definition`: references bound to anything else,
-member pointers, thread-locals) and the symbol's C type.
+thread-locals) and the symbol's C type.
 
 Finding (2026-12-13, after slice 6): what is left of `lower/types.cpp` is
 the builder layer.  `CLowering::symbol` gives every symbol a C type

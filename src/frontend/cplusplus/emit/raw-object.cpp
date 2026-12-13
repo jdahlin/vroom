@@ -41,7 +41,8 @@ bool RawObjectBuilder::bytes_of(
     const struct Type &r = record(object);
     uint64_t size = analysis.size_of_type(object);
     if (base + size > bytes.size() ||
-        analysis.holds_data_member_pointer(object))
+        (analysis.holds_data_member_pointer(object) &&
+         r.kind != Type::Kind::PointerToMember))
         return false;
     if (n.kind == SemanticNode::Kind::Zero) {
         /* (a dynamic class's zero value is not zero bits: its table pointer) */
@@ -158,6 +159,8 @@ bool RawObjectBuilder::bytes_of(
         }
         return true;
     }
+    if (r.kind == Type::Kind::PointerToMember)
+        return member_pointer_bytes(index, object, base, bytes, relocations);
     /* a character array initialized by a string literal of its element's
        width: the units, then zeros (a bound short of the terminator drops
        it, [dcl.init.string]/2) */
@@ -270,6 +273,64 @@ bool RawObjectBuilder::bit_field(SemanticIndex index, const Entity &m,
     for (uint64_t i = 0; i < width; i++)
         if ((n.value >> i) & 1)
             bytes[(at + i) / 8] |= static_cast<uint8_t>(1u << ((at + i) % 8));
+    return true;
+}
+
+/*
+ * [abi:data-member-pointers]: "A data member pointer is represented as the
+ * data member's offset in bytes from the address point of an object of the
+ * base type", null as -1; [abi:member-function-pointers]: {ptr, adj}, ptr the
+ * function's address, or a virtual one's v-table offset plus one (ARM:
+ * the offset, the virtual flag in adj's low bit), a null one zero.
+ */
+bool RawObjectBuilder::member_pointer_bytes(
+    SemanticIndex index, QualifiedType object, uint64_t base,
+    OwnedArray<uint8_t> &bytes,
+    OwnedArray<RawObjectRelocation> &relocations) const
+{
+    EntityIndex member;
+    int64_t adjustment = 0;
+    if (!constants.member_pointer_value(index, member, adjustment))
+        return false;
+    uint64_t size = analysis.size_of_type(object);
+    auto store = [&](uint64_t at, uint64_t width, uint64_t value) {
+        for (uint64_t i = 0; i < width; i++)
+            bytes[base + at + i] = static_cast<uint8_t>(value >> (8 * i));
+    };
+    if (record(record(object).operand).kind != Type::Kind::Function) {
+        int64_t value = -1;
+        if (member)
+            value =
+                static_cast<int64_t>(analysis.member_pointer_offset(member)) +
+                adjustment;
+        if (size != 4 && size != 8)
+            return false;
+        store(0, size, static_cast<uint64_t>(value));
+        return true;
+    }
+    if (!member)
+        return true;
+    uint64_t pointer = analysis.pointer_size();
+    if (size != 2 * pointer)
+        return false;
+    const Entity &f = analysis.entity_table[member];
+    int64_t adj = adjustment * (1 << adj_shift);
+    if (f.virtual_) {
+        store(0, pointer,
+              static_cast<uint64_t>(
+                  static_cast<int64_t>(f.details().vtable_slot) *
+                      static_cast<int64_t>(pointer) +
+                  (1 - adj_shift)));
+        adj |= adj_shift;
+    } else {
+        relocations.append({.offset = static_cast<uint32_t>(base),
+                            .target = {.kind = RawObjectTarget::Kind::Function,
+                                       .entity = member,
+                                       .at = node(index).at},
+                            .addend = 0,
+                            .size = static_cast<uint8_t>(pointer)});
+    }
+    store(pointer, pointer, static_cast<uint64_t>(adj));
     return true;
 }
 

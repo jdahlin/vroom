@@ -24,6 +24,7 @@ namespace cplusplus
 struct RawObjectTarget {
     enum class Kind : uint8_t {
         Address,      /* the variable or function entity, its address taken */
+        Function,     /* the member function entity, used */
         VirtualTable, /* the virtual table of the class entity */
     };
     Kind kind = Kind::Address;
@@ -48,8 +49,9 @@ class RawObjectBuilder
   public:
     RawObjectBuilder(const SemanticAnalysis &analysis,
                      const codegen::ConstantData &constants,
-                     const VtableLayout &vtable_layout)
-        : analysis(analysis), constants(constants), vtable_layout(vtable_layout)
+                     const VtableLayout &vtable_layout, int adj_shift)
+        : analysis(analysis), constants(constants),
+          vtable_layout(vtable_layout), adj_shift(adj_shift)
     {
     }
     /* the whole object of type `object` initialized by `definition`, or
@@ -63,6 +65,8 @@ class RawObjectBuilder
     const SemanticAnalysis &analysis;
     const codegen::ConstantData &constants;
     const VtableLayout &vtable_layout;
+    /* how many bits of a member function pointer's adj the virtual flag takes (x86-64 0, else 1) */
+    int adj_shift;
     const SemanticNode &node(SemanticIndex n) const
     {
         return analysis.semantics[n];
@@ -74,6 +78,10 @@ class RawObjectBuilder
     bool bytes_of(SemanticIndex index, QualifiedType object, uint64_t base,
                   EntityIndex complete, uint64_t at, OwnedArray<uint8_t> &bytes,
                   OwnedArray<RawObjectRelocation> &relocations) const;
+    bool
+    member_pointer_bytes(SemanticIndex index, QualifiedType object,
+                         uint64_t base, OwnedArray<uint8_t> &bytes,
+                         OwnedArray<RawObjectRelocation> &relocations) const;
     bool reference_to_object(SemanticIndex definition, RawObject &out) const;
     bool bit_field(SemanticIndex index, const Entity &m, uint64_t base,
                    OwnedArray<uint8_t> &bytes) const;

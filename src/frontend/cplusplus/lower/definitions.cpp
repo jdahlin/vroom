@@ -1434,7 +1434,8 @@ bool CLowering::raw_object(uint32_t s, QualifiedType object,
                            SemanticIndex definition)
 {
     RawObject raw;
-    if (!RawObjectBuilder(analysis, constants, vtable_layout)
+    if (!RawObjectBuilder(analysis, constants, vtable_layout,
+                          member_function_adj_shift())
              .build(object, definition,
                     cc::ast_builder_options(c)->vir_aid.cxx_skip_body, raw))
         return false;
@@ -1443,6 +1444,11 @@ bool CLowering::raw_object(uint32_t s, QualifiedType object,
         uint32_t sym = 0;
         if (r.target.kind == RawObjectTarget::Kind::VirtualTable) {
             sym = vtable(r.target.entity, r.target.at);
+            if (!sym)
+                return false;
+            cc::ast_builder_symbol_flags_add(c, sym, cc::AstSymbolFlagUsed);
+        } else if (r.target.kind == RawObjectTarget::Kind::Function) {
+            sym = symbol(r.target.entity, r.target.at);
             if (!sym)
                 return false;
             cc::ast_builder_symbol_flags_add(c, sym, cc::AstSymbolFlagUsed);
