@@ -415,6 +415,10 @@ int suite_main(int argc, char **argv)
             build_args.add() = text_dup("--link");
             build_args.add() = text_dup(l);
         }
+        if (suite->link_atomic && host.libatomic) {
+            build_args.add() = text_dup("--link");
+            build_args.add() = text_dup(host.libatomic);
+        }
         const std::array<const char *, 3> pre = {host.crt1, host.crti,
                                                  host.crtbegin};
         for (const char *l : pre) {
