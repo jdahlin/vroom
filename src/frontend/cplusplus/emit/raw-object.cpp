@@ -164,6 +164,16 @@ bool RawObjectBuilder::bytes_of(
         }
         return true;
     }
+    /* [ext:complex]: the real part, then the imaginary part */
+    if (r.kind == Type::Kind::Complex &&
+        n.kind == SemanticNode::Kind::ComplexValue) {
+        uint64_t half = size / 2;
+        return half &&
+               bytes_of(n.as<SemanticNode::Kind::ComplexValue>().real(),
+                        r.operand, base, {}, 0, bytes, relocations) &&
+               bytes_of(n.as<SemanticNode::Kind::ComplexValue>().imaginary(),
+                        r.operand, base + half, {}, 0, bytes, relocations);
+    }
     if (r.kind == Type::Kind::PointerToMember)
         return member_pointer_bytes(index, object, base, bytes, relocations);
     /* a character array initialized by a string literal of its element's
