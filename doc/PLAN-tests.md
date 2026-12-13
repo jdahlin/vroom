@@ -164,8 +164,10 @@ come from `vtest`'s own counters (T1 adds them).
   `src/` and ran it) are `src/test/codegen-units/*.cpp` built by CMake (`unit-tests.cmake`, label `unit`, fixture
   `unit-tests`) and run by CTest, 16 tests in 0.1 s; the multiply-recipe mutation is a CTest script (`unit-mutant.cmake`);
   `vcc-rec-slots.py`'s two mutations named code that no longer exists and CI never ran them (dropped).
-  Left: virgen (a Python generator), slot-observable, opt-rules, tail-controls, constant-control, switch-bitsets
-  (they compile C with vpp and read arm64/x86 assembly or run under qemu).
+  `tail-controls` (`suite-tail-controls.cpp`, 4 cases: both targets, VCC_DR=0 and 1, twelve compiles in one process each;
+  0.01 s against 0.08 s; moved from the arm64 job to generic, where vtest is built).  Left: virgen (a Python
+  generator), slot-observable, opt-rules, constant-control, switch-bitsets (they read assembly of two targets and run
+  it under qemu, and share the 1000-line opt-rules.py).
 - T7: the families below; 128 distinct scripts (1 MB of Python) stand behind the 171
   `ci_test` entries of `src/ci-tests.cmake`.
 

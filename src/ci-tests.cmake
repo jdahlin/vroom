@@ -39,7 +39,7 @@ ci_test(arm64 slot-observable "" [=[python3 bench/vcc-slot-observable.py --check
 ci_test(arm64 switch-bitsets-arm64 "" [=[python3 bench/vcc-switch-bitsets.py --target aarch64-linux-gnu --run]=])
 ci_test(arm64 opt-rules-arm64 "" [=[python3 bench/vcc-opt-rules.py --target aarch64-linux-gnu]=])
 ci_test(arm64 switch-values-arm64 "" [=[python3 bench/vcc-opt-rules.py --target aarch64-linux-gnu --rule switchvalues --run]=])
-ci_test(arm64 tail-controls "" [=[python3 bench/vcc-tail-controls.py]=])
+ci_test(generic tail-controls "" [=["$BUILD/vtest" suite tail-controls -j "$J"]=])
 ci_test(arm64 tail-object-arm64 "" [=[python3 bench/vcc-opt-rules.py --target aarch64-linux-gnu --rule tails --run --tail-obj --cfi]=])
 ci_test(arm64 const-control-arm64 "" [=[python3 bench/vcc-constant-control.py --target aarch64-linux-gnu]=])
 ci_test(arm64 stress "" [=[      python3 bench/vcc-stress.py]=])
