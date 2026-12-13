@@ -5162,7 +5162,8 @@ AnalysisResult SemanticAnalysis::static_member_initializer(SyntaxRef declarator,
     const bool constexpr_class =
         s.constexpr_ && (record.kind == Type::Kind::ClassType ||
                          record.kind == Type::Kind::Array ||
-                         record.kind == Type::Kind::Pointer);
+                         record.kind == Type::Kind::Pointer ||
+                         record.kind == Type::Kind::PointerToMember);
     /* std::nullptr_t, a scalar type ([basic.types]/9) */
     const bool constexpr_null =
         s.constexpr_ && fundamental_of(type) == FundamentalType::StdNullptrT;
