@@ -471,7 +471,7 @@ AnalysisResult SemanticAnalysis::explicit_conversion(SyntaxRef at,
         /* [impl.clang] on the Microsoft ABI's targets (x86_64-pc-windows-msvc)
            clang only warns, -Wpointer-to-int-cast "cast to smaller integer
            type"; elsewhere it is an error */
-        /* (clang keeps the width check for std::nullptr_t) */
+        /* [impl.clang] (clang keeps the width check for std::nullptr_t) */
         if (fundamental_type_width(tokens.files.behavior, t) < 64 &&
             (from_nullptr || !tokens.files.behavior.microsoft_abi))
             return ill_formed(at,
