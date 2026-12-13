@@ -1578,10 +1578,15 @@ Wide Emitter::wide_kind(QualifiedType t) const
     const Type &k = record(t);
     if (k.kind != Type::Kind::Fundamental || t.cv().has(cv_volatile))
         return Wide::None;
-    /* (Windows x64: 128-bit integers and the wide floats go to the C
-       lowering) */
-    if (r.windows)
+    /* Windows x64 has the 128-bit integers (by the address of a copy); its
+       long double is a double and no other wide float is built */
+    if (r.windows) {
+        if (k.fundamental == FundamentalType::Int128)
+            return Wide::Signed128;
+        if (k.fundamental == FundamentalType::UnsignedInt128)
+            return Wide::Unsigned128;
         return Wide::None;
+    }
     bool x64 = r.target == vir::Target::X8664linux;
     bool linux_target = x64 || r.target == vir::Target::A64Linux;
     if (!linux_target && r.target != vir::Target::A64Darwin)
@@ -1710,7 +1715,7 @@ bool Emitter::scalar_of(QualifiedType t, Scalar &s) const
         return true;
     case FundamentalType::LongDouble:
         s = Scalar::F64;
-        return r.target == vir::Target::A64Darwin;
+        return r.target == vir::Target::A64Darwin || r.windows;
     case FundamentalType::BuiltinVaList:
         s = Scalar::Ptr;
         return r.target == vir::Target::A64Darwin;
@@ -1974,8 +1979,9 @@ bool Emitter::argument_of(QualifiedType t, bool result, Argument &out) const
         /* (a 16-byte vector argument is by the address of a copy as any
            other; one returned is in xmm0: not built yet) */
         bool plain_vector = vector(t) && size == 16 && !result;
-        if (wide(t) || (is_vector_kind(k.kind) && !plain_vector) ||
-            va_list_record(t) || bool_vector(t) || lone_half(t))
+        if ((wide(t) && !is_int128(wide_kind(t))) ||
+            (is_vector_kind(k.kind) && !plain_vector) || va_list_record(t) ||
+            bool_vector(t) || lone_half(t))
             return false;
         bool small = size == 1 || size == 2 || size == 4 || size == 8;
         /* (a _Complex float is eight bytes, one integer register, as the C
@@ -3456,9 +3462,6 @@ bool Emitter::build(vir::Function *f)
     if (!signature_of(x.type, with_this, signature, result_argument, has_result,
                       declared_arguments, with_vtt))
         return refuse(signature_reason);
-    /* (Windows x64's va_list is a pointer into the home area: not built) */
-    if (r.windows && record(x.type).variadic)
-        return refuse("a variadic function on Windows x64");
     result_scalar = result_argument.scalar;
     bool returns_this = structors_return_this() &&
                         (x.special == Entity::SpecialMember::Constructor ||
@@ -12539,7 +12542,8 @@ Value Emitter::va_list_address(SemanticIndex index)
     const SemanticNode &n = node(index);
     if (n.kind == SemanticNode::Kind::Conversion &&
         n.conversion() == ConversionKind::LvalueToRvalue &&
-        (va_list_record(n.type) || apple_va_list(n.type)))
+        (va_list_record(n.type) || apple_va_list(n.type) ||
+         (r.windows && record(n.type).kind == Type::Kind::Pointer)))
         return va_list_address(
             n.as<SemanticNode::Kind::Conversion>().operand());
     if (n.category == ValueCategory::Prvalue)
@@ -12547,7 +12551,8 @@ Value Emitter::va_list_address(SemanticIndex index)
     Address x;
     if (!address_of(index, x))
         return {};
-    if (record(n.type).kind == Type::Kind::Pointer)
+    /* (Windows x64's list is a char *, the object itself) */
+    if (record(n.type).kind == Type::Kind::Pointer && !r.windows)
         return b->load({.address = x.at, .scalar = Scalar::Ptr, .align = 8});
     return x.at;
 }
@@ -12555,8 +12560,6 @@ Value Emitter::va_list_address(SemanticIndex index)
 bool Emitter::va_argument(const SemanticNode &n, Address &x)
 {
     auto va_arg_node = n.as<SemanticNode::Kind::VaArg>();
-    if (r.windows)
-        return refuse("a va_arg on Windows x64");
     Argument as;
     if (!argument_of(n.type, false, as) || as.indirect)
         return refuse("a va_arg of this type");
@@ -13786,10 +13789,10 @@ Value Emitter::builtin(const SemanticNode &n, TokenIndex name,
     }
     if (is("__builtin_va_copy") && call_node.arguments_count() == 2) {
         uint64_t size = 32;
-        if (r.target == vir::Target::X8664linux)
-            size = 24;
-        else if (r.target == vir::Target::A64Darwin)
+        if (r.windows || r.target == vir::Target::A64Darwin)
             size = 8;
+        else if (r.target == vir::Target::X8664linux)
+            size = 24;
         Value to = va_list_address(items[0]);
         if (!to)
             return {};
