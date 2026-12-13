@@ -184,9 +184,8 @@ AnalysisResult SemanticAnalysis::dynamic_cast_to_reference(SyntaxRef n,
     require_complete(src);
     require_complete(dst);
     if (!entity_table[src].defined || !entity_table[dst].defined)
-        return not_supported_because(
-            n, "expr.dynamic.cast",
-            "a dynamic_cast involving an incomplete class");
+        return ill_formed(n, "a dynamic_cast to or from an incomplete class",
+                          "expr.dynamic.cast");
     bool ambiguous = false;
     if (src == dst || base_step(src, dst, ambiguous))
         return explicit_conversion(n, to, m, CastKind::Static);
