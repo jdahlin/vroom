@@ -115,15 +115,15 @@ uint64_t SemanticAnalysis::size_of_type(QualifiedType t) const
            [abi:member-function-pointers]: "the basic ABI properties of
            member function pointer types are those of the following class
            ... struct { fnptr_t ptr; ptrdiff_t adj; };" */
+        if (type_table[record.operand.unqualified()].kind ==
+            Type::Kind::Function)
+            return 2 * (b.pointer_width / 8);
         if (b.microsoft_abi) {
             uint64_t size = 0;
             uint32_t alignment = 1;
             if (microsoft_member_pointer_layout(*this, t, size, alignment))
                 return size;
         }
-        if (type_table[record.operand.unqualified()].kind ==
-            Type::Kind::Function)
-            return 2 * (b.pointer_width / 8);
         return b.pointer_width / 8;
     case Type::Kind::LvalueReference:
     case Type::Kind::RvalueReference:
