@@ -1133,6 +1133,17 @@ bool SemanticAnalysis::integer_constant(SemanticIndex n, uint64_t &value)
     return true;
 }
 
+bool SemanticAnalysis::wide_integer_constant(SemanticIndex n, uint8_t *bytes)
+{
+    ConstantValue v;
+    if (evaluate_value(n, v, false) != Constness::Constant ||
+        v.kind != ConstantValue::Kind::Integer)
+        return false;
+    for (uint32_t i = 0; i < 16; i++)
+        bytes[i] = static_cast<uint8_t>(v.integer >> (8 * i));
+    return true;
+}
+
 bool SemanticAnalysis::pointer_constant(SemanticIndex n, EntityIndex &entity,
                                         int64_t &offset)
 {
@@ -11307,6 +11318,7 @@ SemanticIndex SemanticAnalysis::value_tree(const ConstantEvaluation &state,
             auto cast_node = [&](QualifiedType nt, SemanticIndex operand) {
                 ExpressionMeaning nm = m;
                 nm.type = nt;
+                nm.evaluation = Constness::Unknown;
                 return expression_node(SemanticNode::Kind::Conversion, nm, at,
                                        operand, 0, ConversionKind::Integral);
             };
@@ -11314,6 +11326,7 @@ SemanticIndex SemanticAnalysis::value_tree(const ConstantEvaluation &state,
                                 PreprocessingOpOrPunc op) {
                 ExpressionMeaning nm = m;
                 nm.type = UInt128;
+                nm.evaluation = Constness::Unknown;
                 return expression_node(SemanticNode::Kind::Binary, nm, at, lhs,
                                        rhs, static_cast<uint8_t>(op));
             };

@@ -1326,6 +1326,8 @@ bool CLowering::raw_object(uint32_t s, QualifiedType object,
    relocations name */
 bool CLowering::raw_data_set(uint32_t s, const RawObject &raw)
 {
+    if (raw.zero)
+        return true;
     OwnedArray<cc::RawRelocation> relocations;
     for (const RawObjectRelocation &r : raw.relocations) {
         uint32_t sym = 0;

@@ -851,3 +851,21 @@ functions and constructors (TODO.md; the diag test keeps the out-of-line
 definition).  Next: delete what nothing calls any more in `lower/` (coverage:
 `new-delete`, `exceptions`, most of `statements`, `expression`,
 `operators-and-calls`).
+
+U3 fallbacks, what is left (2026-12-13): with the C initializer made a refusal,
+24 of cxx/run's 2867 programs fail (it is kept for now): 128-bit leaves that
+are calls or arithmetic the standalone evaluator does not follow
+(`int128-constant-array-initializer`, `int128-overflow`,
+`static-member-specialization-before-definition`); 8 references bound to a
+call, an indirection or a complex part, and `constinit-reference-binding`,
+`constexpr-reference-own-initializer`; pointers `evaluated_pointer` refuses
+(through a base or a downcast, `constexpr-subobject-address`, a reinterpret
+of an integer, `over.ass-virtual`, `constant-member-pointer-through-base`,
+`constexpr-member-pointer-classes`); `constexpr-source-location-object`,
+`source-location-stored`, `constexpr-string-literal-table` and
+`constexpr-empty-bases-of-members` (a string literal or a class with empty
+bases as a leaf).  Done in this step: an object over 4096 bytes is data (all
+zero bits: `.bss`, no bytes), a long double or `__float128` leaf the evaluator
+computes, 128-bit integer leaves (`SemanticAnalysis::wide_integer_constant`),
+and the evaluator reads a constexpr aggregate's 128-bit member right
+(`value_tree` marked its high/low nodes constant with value 0).

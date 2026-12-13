@@ -3332,6 +3332,9 @@ class SemanticAnalysis
        thread may use the analysis meanwhile (lowering to VIR asks one at a
        time) */
     bool integer_constant(SemanticIndex n, uint64_t &value);
+    /* ... likewise a 128-bit integer expression: its 16 bytes, little-endian,
+       written at `bytes` */
+    bool wide_integer_constant(SemanticIndex n, uint8_t *bytes);
     /* ... likewise a float or double expression: the value as a double's
        bits, as a Constant node holds it */
     bool floating_constant(SemanticIndex n, uint64_t &bits);

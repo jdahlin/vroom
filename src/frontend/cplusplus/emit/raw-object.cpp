@@ -33,6 +33,14 @@ static bool is_character_type(FundamentalType f)
  * functions, no union, no bit-field, no const member).  False for anything
  * else, with `bytes` to be dropped.
  */
+/* an integer or enumeration type */
+static bool integral_type(const Type &r)
+{
+    return r.kind == Type::Kind::Enumeration ||
+           (r.kind == Type::Kind::Fundamental &&
+            fundamental_type_is_integral(r.fundamental));
+}
+
 bool RawObjectBuilder::bytes_of(
     SemanticIndex index, QualifiedType object, uint64_t base,
     EntityIndex complete, uint64_t at, OwnedArray<uint8_t> &bytes,
@@ -202,6 +210,10 @@ bool RawObjectBuilder::bytes_of(
         n.kind != SemanticNode::Kind::Constant)
         return address_bytes(index, base, bytes, relocations) ||
                evaluated_pointer(index, base, bytes, relocations);
+    /* a 128-bit integer: all of its bits from the evaluator */
+    if (size == 16 && integral_type(r)) {
+        return evaluator.wide_integer_constant(index, &bytes[base]);
+    }
     bool constant = n.kind == SemanticNode::Kind::Constant &&
                     n.evaluation == Constness::Constant &&
                     n.type.unqualified() == object.unqualified();
@@ -215,7 +227,9 @@ bool RawObjectBuilder::bytes_of(
                         (r.fundamental == FundamentalType::Float ||
                          r.fundamental == FundamentalType::Double ||
                          r.fundamental == FundamentalType::Float16 ||
-                         r.fundamental == FundamentalType::Bfloat16);
+                         r.fundamental == FundamentalType::Bfloat16 ||
+                         r.fundamental == FundamentalType::LongDouble ||
+                         r.fundamental == FundamentalType::Float128);
         if (n.kind == SemanticNode::Kind::Constant || (!integral && !floating))
             return false;
         if (floating) {
@@ -251,19 +265,19 @@ bool RawObjectBuilder::bytes_of(
     /* a long double of the target's 128-bit kinds: x87's ten bytes (x86-64) or
        binary128, from the double the analysis holds; one as wide as a double
        (Apple, MinGW) is that double */
-    if (constant && r.kind == Type::Kind::Fundamental &&
+    if (r.kind == Type::Kind::Fundamental &&
         (r.fundamental == FundamentalType::LongDouble ||
          r.fundamental == FundamentalType::Float128)) {
         if (size == 8 && r.fundamental == FundamentalType::LongDouble) {
             scalar = true;
         } else if (size == 16) {
-            double d = std::bit_cast<double>(value);
+            auto d = std::bit_cast<double>(value);
             common::F128U q = common::softfloat_of_double(d);
             if (common::softfloat_is_nan(q))
                 return false;
             if (x87_long_double &&
                 r.fundamental == FundamentalType::LongDouble) {
-                std::array<uint8_t, 10> x87;
+                std::array<uint8_t, 10> x87{};
                 common::softfloat_to_x87(q, x87.data());
                 for (uint32_t i = 0; i < 10; i++)
                     bytes[base + i] = x87[i];
@@ -626,14 +640,23 @@ bool RawObjectBuilder::build(QualifiedType object, SemanticIndex definition,
         !analysis.is_class_type(object))
         return false;
     uint64_t size = analysis.size_of_type(object);
-    if (!size || size > 4096)
+    if (!size || size > (1u << 30))
         return false;
     out.bytes.resize(size);
     for (uint8_t &b : out.bytes)
         b = 0;
     if (!null_member_pointers(object, 0, out.bytes))
         return false;
-    return bytes_of(definition, object, 0, {}, 0, out.bytes, out.relocations);
+    if (!bytes_of(definition, object, 0, {}, 0, out.bytes, out.relocations))
+        return false;
+    if (size > 4096) {
+        /* all zero bits: the symbol holds no bytes (.bss) */
+        out.zero = out.relocations.empty();
+        for (const uint8_t &b : out.bytes)
+            if (b)
+                out.zero = false;
+    }
+    return true;
 }
 
 } // namespace cplusplus

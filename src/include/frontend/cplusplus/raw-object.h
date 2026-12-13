@@ -44,6 +44,8 @@ struct RawObjectRelocation {
 struct RawObject {
     OwnedArray<uint8_t> bytes;
     OwnedArray<RawObjectRelocation> relocations;
+    /* a large object that is all zero bits: no bytes, the symbol is .bss */
+    bool zero = false;
 };
 
 class RawObjectBuilder
