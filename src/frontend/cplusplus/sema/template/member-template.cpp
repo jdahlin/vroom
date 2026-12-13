@@ -808,9 +808,10 @@ AnalysisResult SemanticAnalysis::member_template_call(
                               "no viable function: template argument "
                               "deduction fails for every candidate",
                               "temp.over");
-        return not_supported_because(
-            n, "temp.deduct",
-            "no member function template is a candidate of this call");
+        return ill_formed(n,
+                          "no viable function: no member function template "
+                          "is a candidate of this call",
+                          "temp.over");
     }
     OwnedArray<ExpressionMeaning> operands;
     if (object)
