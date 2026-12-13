@@ -317,14 +317,9 @@ static void pe_directives_parse(ld::PeFile *f)
             const char *name = v;
             if (!strchr(pe_basename(name), '.'))
                 name = pe_format("%s.lib", name);
-            for (uint32_t d = 0; d < pe_search_dir_count; d++) {
-                const char *p =
-                    pe_msvc_exists(pe_path_join(pe_search_dirs[d], name));
-                if (p) {
-                    pe_queue_path(p, false, true);
-                    break;
-                }
-            }
+            const char *p = pe_msvc_lookup(name);
+            if (p)
+                pe_queue_path(p, false, true);
         } else if ((v = pe_directive_opt(t, "nodefaultlib")) ||
                    (v = pe_directive_opt(t, "disallowlib"))) {
             pe_defaultlib_exclude(v);
@@ -817,9 +812,11 @@ static bool pe_resolve_run()
     for (uint32_t i = 0; i < pe_input_count; i++) {
         bool seen = false;
         for (uint32_t k = 0; k < i && !seen; k++)
-            seen = !strcasecmp(pe_inputs[k].path, pe_inputs[i].path);
-        if (!seen)
-            pe_queue_path(pe_inputs[i].path, pe_inputs[i].whole_archive);
+            seen = pe_inputs[k].path && pe_inputs[i].path &&
+                   !strcasecmp(pe_inputs[k].path, pe_inputs[i].path);
+        if (!seen && pe_inputs[i].path)
+            pe_queue_path(pe_inputs[i].path, pe_inputs[i].whole_archive,
+                          pe_inputs[i].default_library);
     }
     pe_run();
     if (pe_error_count)

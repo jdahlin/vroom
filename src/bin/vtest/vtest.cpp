@@ -990,16 +990,45 @@ int run_main(char **only, int only_count, bool)
         if (!wanted || strcmp(status_text(t), "built"))
             continue;
         test_path(path.data(), path.size(), t, ".exe");
+        struct stat image_stat;
+        if (stat(path.data(), &image_stat)) {
+            t->status = "load"; /* (no image to start) */
+            t->code = 1;
+            failed++;
+            continue;
+        }
+        /* the child inherits fd 1 and 2: ID.out and ID.runerr while it runs */
+        std::array<char, 4096> outfile{}, errfile{};
+        test_path(outfile.data(), outfile.size(), t, ".out");
+        test_path(errfile.data(), errfile.size(), t, ".runerr");
+        int out_fd = open(outfile.data(), O_WRONLY | O_CREAT | O_TRUNC, 0666);
+        int err_fd = open(errfile.data(), O_WRONLY | O_CREAT | O_TRUNC, 0666);
+        fflush(stdout);
+        fflush(stderr);
+        int saved_out = _dup(1), saved_err = _dup(2);
+        if (out_fd >= 0)
+            _dup2(out_fd, 1);
+        if (err_fd >= 0)
+            _dup2(err_fd, 2);
         char *args[] = {path.data(), nullptr};
         double t0 = port::clock_seconds();
         int code = port::process_run(path.data(), args);
         t->milliseconds = (port::clock_seconds() - t0) * 1e3;
+        _dup2(saved_out, 1);
+        _dup2(saved_err, 2);
+        _close(saved_out);
+        _close(saved_err);
+        if (out_fd >= 0)
+            _close(out_fd);
+        if (err_fd >= 0)
+            _close(err_fd);
         t->code = code;
         t->status = "ok";
         ran++;
         failed += code != 0;
     }
-    results_write("results.tsv");
+    /* a named run leaves the full run's results alone */
+    results_write(only_count ? "results-named.tsv" : "results.tsv");
     fprintf(stderr, "vtest run: %d images, %d with a non-zero exit, %.2f s\n",
             ran, failed, port::clock_seconds() - started);
     return 0;

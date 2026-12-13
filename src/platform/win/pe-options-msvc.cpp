@@ -43,8 +43,8 @@ static bool pe_msvc_known(const char *a)
     size_t n = 0;
     while (a[1 + n] && a[1 + n] != ':')
         n++;
-    if (a[0] == '-' && !a[1 + n])
-        return false; /* -dll, -entry ...: GNU's */
+    if (a[0] == '-' && !a[1 + n] && strcasecmp(a + 1, "nologo"))
+        return false; /* -dll, -entry ...: GNU's; -nologo only link.exe has */
     bool known = false;
     for (const char *name : pe_msvc_names)
         known |= strlen(name) == n && !strncasecmp(a + 1, name, n);
@@ -96,18 +96,19 @@ static const char *pe_msvc_exists(const char *p)
     return nullptr;
 }
 
-static const char *pe_msvc_find_lib(const char *name)
+/* the library file for NAME: as given, or in a /LIBPATH directory, or in LIB's; nullptr when there is none */
+static const char *pe_msvc_lookup(const char *name)
 {
     const char *p = pe_msvc_exists(name);
     if (p || strchr(name, '/') || strchr(name, '\\'))
-        return name;
+        return p;
     for (uint32_t d = 0; d < pe_search_dir_count; d++)
         if ((p = pe_msvc_exists(pe_path_join(pe_search_dirs[d], name))))
             return p;
     for (uint32_t d = 0; d < pe_msvc_lib_env_count; d++)
         if ((p = pe_msvc_exists(pe_path_join(pe_msvc_lib_env[d], name))))
             return p;
-    return name;
+    return nullptr;
 }
 
 /* append to a list kept by this file (short lists, each append reallocates) */
@@ -221,7 +222,7 @@ static bool pe_msvc_option(int, char **argv, int *i)
         const char *name = v;
         if (!strchr(pe_basename(name), '.'))
             name = pe_format("%s.lib", name);
-        pe_input_add(pe_msvc_find_lib(name), false);
+        pe_input_add(name, false, true, true);
     } else if ((v = pe_msvc_value(a, "nodefaultlib"))) {
         pe_defaultlib_exclude(v);
     } else if ((v = pe_msvc_value(a, "force"))) {
@@ -230,14 +231,17 @@ static bool pe_msvc_option(int, char **argv, int *i)
         else if (!strcasecmp(v, "multiple"))
             cfg.allow_multiple = true;
     } else if ((v = pe_msvc_value(a, "opt"))) {
-        if (!strcasecmp(v, "ref")) {
-            cfg.gc = true;
-            cfg.msvc_gc_set = true;
-        } else if (!strcasecmp(v, "noref")) {
-            cfg.gc = false;
-            cfg.msvc_gc_set = true;
+        /* REF, NOREF, ICF, NOICF, LBR, ...: a comma-separated list; folding is not done */
+        char *list = pe_strdup(v);
+        for (char *tok = strtok(list, ","); tok; tok = strtok(nullptr, ",")) {
+            if (!strcasecmp(tok, "ref")) {
+                cfg.gc = true;
+                cfg.msvc_gc_set = true;
+            } else if (!strcasecmp(tok, "noref")) {
+                cfg.gc = false;
+                cfg.msvc_gc_set = true;
+            }
         }
-        /* ICF, NOICF, LBR, NOLBR, ...: accepted; folding is not done */
     } else if ((v = pe_msvc_value(a, "machine"))) {
         if (strcasecmp(v, "x64") && strcasecmp(v, "amd64"))
             pe_error("/machine:%s is not supported by vlink", v);
@@ -245,8 +249,8 @@ static bool pe_msvc_option(int, char **argv, int *i)
         if (!pe_parse_u64(v, &cfg.image_base))
             pe_error("/base: invalid number: %s", v);
         cfg.image_base_set = true;
-    } else if (pe_msvc_value(a, "fixed")) {
-        cfg.relocatable = false;
+    } else if ((v = pe_msvc_value(a, "fixed"))) {
+        cfg.relocatable = strcasecmp(v, "no") == 0;
     } else if ((v = pe_msvc_value(a, "dynamicbase"))) {
         pe_msvc_toggle(v, &cfg.dynamic_base);
     } else if ((v = pe_msvc_value(a, "highentropyva"))) {

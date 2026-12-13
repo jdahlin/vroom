@@ -109,7 +109,7 @@ static bool pe_should_export(ld::PeSymbol *s)
         char *base = pe_strndup(lib, selected);
         /* --whole-archive libraries are not excluded */
         for (uint32_t i = 0; i < pe_input_count; i++)
-            if (pe_inputs[i].whole_archive &&
+            if (pe_inputs[i].whole_archive && pe_inputs[i].path &&
                 !strcmp(pe_inputs[i].path, s->file->parent))
                 return true;
         return !pe_auto_export_excluded_lib(base);
@@ -131,7 +131,8 @@ static void pe_auto_export()
     if (cfg.exclude_all)
         return;
     if (!cfg.export_all) {
-        if (!cfg.dll || cfg.nexports)
+        if (pe_msvc || !cfg.dll ||
+            cfg.nexports) /* (link.exe exports only what is declared) */
             return;
     }
     for (uint32_t i = 0; i < pe_global_count; i++) {

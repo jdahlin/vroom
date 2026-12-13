@@ -5,6 +5,7 @@ Each case links with vlink and with lld-link (the reference for link.exe's comma
 effect of the option (subsystem, stack, entry, map, /FORCE:UNRESOLVED, /DEFAULTLIB, /NODEFAULTLIB, /LIBPATH, /DLL + /IMPLIB, /MERGE).
 """
 import argparse
+import os
 import pathlib
 import subprocess
 import sys
@@ -43,7 +44,8 @@ def main():
 
         main_obj = asm('.text\n.globl mainCRTStartup\nmainCRTStartup: call helper\n xorl %eax,%eax\n retq\n'
                        '.globl helper\nhelper: retq\n'
-                       '.section .rtc$A,"dr"\n.byte 1,2,3,4\n', 'main.obj')
+                       '.section .rtc$A,"dr"\n.byte 1,2,3,4\n'
+                       '.section .text$unused,"xr",discard,unusedfn\n.globl unusedfn\nunusedfn: .byte 0xaa,0xbb,0xcc,0xdd,0xee\n', 'main.obj')
         undef_obj = asm('.text\n.globl mainCRTStartup\nmainCRTStartup: call missing\n retq\n', 'undef.obj')
         lib_src = asm('.text\n.globl fromlib\nfromlib: retq\n', 'lib1.obj')
         use_lib = asm('.text\n.globl mainCRTStartup\nmainCRTStartup: call fromlib\n retq\n', 'uselib.obj')
@@ -51,7 +53,7 @@ def main():
         r = run([ar, 'crs', str(d / 'libs' / 'mylib.Lib'), lib_src])
         if r.returncode:
             sys.exit(r.stderr)
-        dirlib = asm('.text\n.globl mainCRTStartup\nmainCRTStartup: retq\n'
+        dirlib = asm('.text\n.globl mainCRTStartup\nmainCRTStartup: call fromlib\n retq\n'
                      '.section .drectve,"yn"\n.ascii " /DEFAULTLIB:mylib.lib"\n', 'dirlib.obj')
 
         def link(linker, out, *opts):
@@ -59,6 +61,9 @@ def main():
 
         def sections(exe):
             return run([readobj, '--sections', str(exe)], check=True).stdout
+
+        def headers_dll(exe):
+            return run([readobj, '--file-headers', str(exe)], check=True).stdout
 
         def headers(exe):
             return run([readobj, '--file-headers', str(exe)], check=True).stdout
@@ -90,8 +95,27 @@ def main():
         check(r.returncode == 0, 'a .drectve /DEFAULTLIB is searched in /LIBPATH: ' + r.stderr)
         r = link(args.vlink, 'dl2.exe', f'/LIBPATH:{d / "libs"}', '/DEFAULTLIB:mylib', use_lib)
         check(r.returncode == 0, '/DEFAULTLIB: on the command line: ' + r.stderr)
-        r = link(args.vlink, 'nd.exe', f'/LIBPATH:{d / "libs"}', '/NODEFAULTLIB', use_lib)
-        check(r.returncode != 0, '/NODEFAULTLIB leaves fromlib undefined')
+        r = link(args.vlink, 'nd.exe', f'/LIBPATH:{d / "libs"}', '/NODEFAULTLIB', dirlib)
+        check(r.returncode != 0 and 'fromlib' in r.stderr, '/NODEFAULTLIB drops the .drectve default library')
+        r = link(args.vlink, 'nd2.exe', f'/LIBPATH:{d / "libs"}', '/DEFAULTLIB:mylib', '/NODEFAULTLIB:mylib', use_lib)
+        check(r.returncode != 0 and 'fromlib' in r.stderr, '/NODEFAULTLIB:mylib drops /DEFAULTLIB:mylib')
+        r = link(args.vlink, 'late.exe', use_lib, 'mylib.lib', f'/LIBPATH:{d / "libs"}')
+        check(r.returncode == 0, '/LIBPATH after the library it finds: ' + r.stderr)
+        env = dict(os.environ, LIB=str(d / 'libs'))
+        r = run([args.vlink, '/nologo', f'/OUT:{d / "env.exe"}', dirlib], env=env)
+        check(r.returncode == 0, 'a .drectve default library is searched in LIB: ' + r.stderr)
+        r = link(args.vlink, 'opt.exe', '/OPT:NOREF,NOICF', *same, main_obj)
+        marker = b'\xaa\xbb\xcc\xdd\xee'
+        r2 = link(args.vlink, 'optref.exe', '/OPT:REF', *same, main_obj)
+        check(r.returncode == 0 and r2.returncode == 0 and marker in (d / 'opt.exe').read_bytes()
+              and marker not in (d / 'optref.exe').read_bytes(), '/OPT:NOREF,NOICF keeps unreferenced sections, /OPT:REF drops them')
+        r = link(args.vlink, 'fx.exe', '/FIXED:NO', *same, main_obj)
+        check(r.returncode == 0 and 'IMAGE_DLL_CHARACTERISTICS_DYNAMIC_BASE' in headers_dll(d / 'fx.exe'), '/FIXED:NO keeps the relocations')
+        r = run([args.vlink, '-nologo', f'-out:{d / "dash.exe"}', '-dll', '-noentry', main_obj])
+        check(r.returncode == 0 and (d / 'dash.exe').exists(), '-nologo -dll in MSVC mode')
+        r = link(args.vlink, 'noexp.dll', '/DLL', '/NOENTRY', main_obj)
+        check(r.returncode == 0 and 'helper' not in run([readobj, '--coff-exports', str(d / 'noexp.dll')]).stdout,
+              '/DLL without /EXPORT exports nothing')
         r = link(args.vlink, 'dll.dll', '/DLL', f'/IMPLIB:{d / "x.lib"}', '/NOENTRY', '/EXPORT:helper', main_obj)
         check(r.returncode == 0 and (d / 'x.lib').exists() and 'IMAGE_FILE_DLL' in headers(d / 'dll.dll'),
               '/DLL /IMPLIB: /EXPORT:')

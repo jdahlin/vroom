@@ -13,6 +13,10 @@ namespace ld
 struct PeInputArg {
     const char *path;
     bool whole_archive;
+    bool
+        search; /* MSVC mode: a library name, looked up once /LIBPATH is known */
+    bool
+        default_library; /* /DEFAULTLIB: on the command line: /NODEFAULTLIB applies */
 };
 
 static PeInputArg *pe_inputs;
@@ -194,9 +198,13 @@ static const char *pe_library_search(const char *name, bool bstatic)
     return nullptr;
 }
 
-static void pe_input_add(const char *path, bool whole)
+static void pe_input_add(const char *path, bool whole, bool search = false,
+                         bool default_library = false)
 {
-    PeInputArg a = {.path = path, .whole_archive = whole};
+    PeInputArg a = {.path = path,
+                    .whole_archive = whole,
+                    .search = search,
+                    .default_library = default_library};
     PE_PUSH(pe_inputs, pe_input_count, pe_input_capacity, a);
 }
 
@@ -541,7 +549,7 @@ static bool pe_bool_option(const char *a)
 static bool pe_msvc_option(int argc, char **argv, int *i);
 static bool pe_msvc_style(int argc, char **argv);
 static bool pe_msvc_is_path(const char *a);
-static const char *pe_msvc_find_lib(const char *name);
+static const char *pe_msvc_lookup(const char *name);
 static const char *pe_msvc_exists(const char *p);
 static void pe_msvc_env_read();
 static void pe_defaultlib_exclude(const char *name);
@@ -591,7 +599,7 @@ static bool pe_options_parse(int argc, char **argv)
             if (al > 4 && !strcasecmp(a + al - 4, ".def"))
                 pe_def_file_read(a);
             else if (pe_msvc)
-                pe_input_add(pe_msvc_find_lib(a), whole);
+                pe_input_add(a, whole, true);
             else
                 pe_input_add(pe_with_sysroot(a), whole);
             continue;
@@ -926,6 +934,17 @@ static bool pe_options_parse(int argc, char **argv)
             pe_machine_name = "arm64x";
         else
             pe_error("unknown parameter: -m%s", m);
+    }
+    for (uint32_t i = 0; pe_msvc && i < pe_input_count; i++) {
+        if (!pe_inputs[i].search)
+            continue;
+        const char *p = pe_msvc_lookup(pe_inputs[i].path);
+        if (p) {
+            pe_inputs[i].path = p;
+        } else if (pe_inputs[i].default_library) {
+            pe_inputs[i].path =
+                nullptr; /* a default library that is not there: skipped */
+        }
     }
     if (pe_msvc && !cfg.msvc_gc_set)
         cfg.gc = true; /* link.exe: /OPT:REF unless /DEBUG */

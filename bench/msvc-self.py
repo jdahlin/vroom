@@ -71,7 +71,9 @@ def vccrt(vpp, directory):
 def in_vm(vm, archive, guest_archive, script):
     vm_dir = os.path.dirname(vm)
     subprocess.run(['scp', '-q', *SCP, archive, f'Administrator@127.0.0.1:/{guest_archive}'], cwd=vm_dir, check=True)
-    subprocess.run([vm, 'ssh', f'& Z:\\bench\\{script}'], cwd=vm_dir)
+    r = subprocess.run([vm, 'ssh', f'& Z:\\bench\\{script}'], cwd=vm_dir)
+    if r.returncode:
+        sys.exit(r.returncode)
 
 
 LIBS = ['msvcrt.lib', 'vcruntime.lib', 'ucrt.lib', 'kernel32.lib', 'user32.lib', 'advapi32.lib', 'ws2_32.lib',

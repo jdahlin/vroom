@@ -20,6 +20,9 @@ if ($Vlink -and (Test-Path $Out)) {
     $libdirs = ($env:LIB -split ';' | Where-Object { $_ }) | ForEach-Object { "/LIBPATH:$_" }
     $sw = [Diagnostics.Stopwatch]::StartNew()
     & $Vlink /nologo /OUT:vpp-self-vlink.exe /SUBSYSTEM:CONSOLE /STACK:67108864 /OPT:REF /MAP:vpp-self-vlink.map /FORCE:UNRESOLVED $libdirs "@objs.rsp" ($libs -split ' ') 2>&1 | Select-Object -First 30
+    if ($LASTEXITCODE -ne 0 -or -not (Test-Path vpp-self-vlink.exe)) { "vlink failed (exit $LASTEXITCODE)"; exit 1 }
     "vlink: $($sw.Elapsed.TotalSeconds) s, $((Get-Item vpp-self-vlink.exe).Length) bytes"
     & .\vpp-self-vlink.exe --version 2>&1 | Select-Object -First 2
+    # (vpp prints its usage and exits 2 without input: what the link.exe image does too)
+    if ($LASTEXITCODE -ne 2) { "vpp-self-vlink.exe --version: exit $LASTEXITCODE, want 2"; exit 1 }
 }
