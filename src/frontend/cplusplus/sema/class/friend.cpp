@@ -578,10 +578,10 @@ AnalysisResult SemanticAnalysis::friend_elaborated_class(EntityIndex c,
        outside the innermost enclosing namespace */
     if (tokens.files.behavior.microsoft_compatibility && !local &&
         !entity_table.find(space, name)) {
-        /* [ext:microsoft] (clang's MS compatibility: the class is declared
+        /* [impl.msvc.friend] (clang's MS compatibility: the class is declared
            in the innermost enclosing namespace, visible there) */
         befriend(c, declare_class(space, name, key == StandardKeyword::Union,
-                                  n.first_token()));
+                                  first_token(type)));
         return AnalysisResult::WellFormed;
     }
     if (tokens.files.behavior.microsoft_compatibility)

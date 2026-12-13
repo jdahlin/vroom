@@ -121,6 +121,21 @@ static bool has_empty_base(const SemanticAnalysis &analysis, EntityIndex c,
     return found;
 }
 
+static bool has_empty_subobject(const SemanticAnalysis &analysis, EntityIndex c,
+                                unsigned depth);
+
+/* whether a member of type `type` is an empty class or holds an empty
+   subobject; an array is its element type, as clang's */
+static bool type_has_empty_subobject(const SemanticAnalysis &analysis,
+                                     QualifiedType type, unsigned depth)
+{
+    const Type *t = &analysis.type_table[type.unqualified()];
+    while (t->kind == Type::Kind::Array)
+        t = &analysis.type_table[t->operand.unqualified()];
+    return t->entity && (empty_record(analysis, t->entity) ||
+                         has_empty_subobject(analysis, t->entity, depth + 1));
+}
+
 /* whether a class has an empty subobject (a base or a member) beside its
    bytes: clang moves empty subobjects of one type that would share an
    offset, which the general path does not model */
@@ -137,16 +152,14 @@ static bool has_empty_subobject(const SemanticAnalysis &analysis, EntityIndex c,
             has_empty_subobject(analysis, t.entity, depth + 1))
             return true;
     }
+    bool found = false;
     for (EntityIndex id : analysis.members_of(x)) {
-        if (analysis.entity_table[id].base_subobject)
-            continue;
-        const Type &t =
-            analysis.type_table[analysis.entity_table[id].type.unqualified()];
-        if (t.entity && (empty_record(analysis, t.entity) ||
-                         has_empty_subobject(analysis, t.entity, depth + 1)))
-            return true;
+        const Entity &member = analysis.entity_table[id];
+        found =
+            found || (!member.base_subobject &&
+                      type_has_empty_subobject(analysis, member.type, depth));
     }
-    return false;
+    return found;
 }
 
 /* whether a class is a chain of single bases (each with at most one base
@@ -611,9 +624,10 @@ static bool leads_with_zero_sized(const SemanticAnalysis &analysis,
     }
     if (x.details().dynamic && !dynamic_base)
         return false;
-    for (EntityIndex id : order) {
+    if (!order.empty()) {
         EntityIndex of =
-            analysis.type_table[analysis.entity_table[id].type.unqualified()]
+            analysis
+                .type_table[analysis.entity_table[order[0]].type.unqualified()]
                 .entity;
         return of && leads_with_zero_sized(analysis, of, depth + 1);
     }
@@ -723,6 +737,8 @@ static bool class_layout_general(const SemanticAnalysis &analysis,
     if (x.details().dynamic && !dynamic_base) {
         size = 8;
         alignment = 8;
+        if (pack)
+            alignment = std::min<uint32_t>(alignment, pack);
     }
     EntityIndex previous;
     bool have_previous = false, have_empty_member = false,
@@ -792,6 +808,8 @@ static bool class_layout_general(const SemanticAnalysis &analysis,
         uint64_t offset = 0;
         if (!align_checked(size, field.alignment, offset))
             return false;
+        if (field.size > UINT64_MAX - offset)
+            return false;
         size = offset + field.size;
         alignment = std::max(alignment, field.alignment);
         out.members.append({.entity = id, .offset = offset});
@@ -803,6 +821,22 @@ static bool class_layout_general(const SemanticAnalysis &analysis,
         return false;
     out.alignment = alignment;
     return true;
+}
+
+/* whether a class has a bit-field or a member an alignment attribute raises:
+   the general path leaves those to the first one */
+static bool has_bit_field_or_aligned_member(const SemanticAnalysis &analysis,
+                                            const Entity &x)
+{
+    bool found = false;
+    for (EntityIndex id : analysis.members_of(x)) {
+        const Entity &member = analysis.entity_table[id];
+        found = found ||
+                (!member.base_subobject &&
+                 (member.bit_field || member.details().requested_alignment ||
+                  member.details().alignment));
+    }
+    return found;
 }
 
 static bool class_layout(const SemanticAnalysis &analysis, EntityIndex index,
@@ -826,7 +860,14 @@ static bool class_layout(const SemanticAnalysis &analysis, EntityIndex index,
     bool general = empty_base || dynamic_bases > 1;
     if (general && class_layout_general(analysis, index, out, depth))
         return true;
-    if (!general && class_layout_first(analysis, index, out, depth))
+    out.members.clear();
+    /* (a class the general path leaves to the first one, as before it
+       existed: bit-fields and alignment attributes, no vfptr beside other
+       bases) */
+    bool first = !general || (dynamic_bases <= 1 &&
+                              has_bit_field_or_aligned_member(
+                                  analysis, analysis.entity_table[index]));
+    if (first && class_layout_first(analysis, index, out, depth))
         return true;
     out.members.clear();
     out.size = 0;
