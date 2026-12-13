@@ -116,3 +116,13 @@ kernel), which need `work/` and are not CI tests; the generators in
 - Report wall time, CPU time and process count against T0 in the commit
   message.
 - Known failures (`xfail`) and their TODO.md items carry over unchanged.
+
+## T0 baselines (x86-64 Linux, 16 cores, `-j 8`, 2026-12-13)
+
+| harness | cold | warm | notes |
+|---|---|---|---|
+| `vcc-x86.py --suite vcc` (537 tests, 525 pass, 12 skipped) | 41.5 s: clang references 38.3, `vtest build` 3.1, compare 0.1 | 2.6 s wall, 4.8 s user, 1.1 s sys | 93 % of a cold run is clang; the in-process vcc side is 3 s |
+
+Still to measure: `cxx-run` (-O0..3), the other `ctest --preset generic`
+and `x86` entries.  This machine has no `strace` or `perf`, so process counts
+come from `vtest`'s own counters (T1 adds them).
