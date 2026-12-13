@@ -75,7 +75,7 @@ and object generation are still refused: emitting MinGW or Itanium objects would
   that image runs in the VM, compiles a C file to the same object bytes as the link.exe-linked one, and
   the 14 unit tests of `src/test/common` and `src/test/port` linked by vlink pass there
   (`bench/msvc-self.py --tests --vlink build/msvc-sdk`). `vtest build --msvc` compiles and links
-  MSVC-target tests in one process (ld::ld_main); the PE image ran in the VM. Shape test:
+  MSVC-target tests in one process (ld::ld_main); the PE image ran in the VM. vtest also builds for Windows as a vpp-self-style program (`src/bin/vtest/vtest.cpp`: the loader stays POSIX-only, `vtest run` starts each image as a process; `bench/msvc-vtest.ps1`): on the VM, 400 `src/test/cxx/run` sources at `-j 1` compile and link in 2.5 s (362 built, 38 refused by the front end, 1.7 s compile + 0.8 s link) and the 362 images run in 3.7 s (13 non-zero exits not yet compared with an oracle). Parallel jobs (`-j 2` and up) fail on Windows (job-region mapping errors, `vir: loops`): open. Shape test:
   `bench/vlink-msvc-cmdline.py` (no Windows). Not done: `/OPT:ICF` folding (accepted, images 6 % larger
   than link.exe's), `/GL` objects, bigobj, CodeView/PDB (`/DEBUG` keeps symbols only), delay-load,
   manifests, the `src/test/cxx/run` set linked by vlink, and the extra vlink step in `msvc.yml`

@@ -499,6 +499,7 @@ frontend/cplusplus/sema/ext/clang/convertvector.cpp
 frontend/cplusplus/sema/ext/clang/diagnose-if.cpp
 frontend/cplusplus/sema/ext/clang/embed.cpp
 frontend/cplusplus/sema/ext/clang/ext-vector.cpp
+frontend/cplusplus/sema/ext/clang/matrix.cpp
 frontend/cplusplus/sema/ext/clang/feature-checks.cpp
 frontend/cplusplus/sema/ext/clang/pack-indexing.cpp
 frontend/cplusplus/sema/ext/clang/predefined-names.cpp
