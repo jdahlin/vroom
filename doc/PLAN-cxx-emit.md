@@ -707,3 +707,13 @@ integer or long double (a Constant node holds 64 bits), complex and vector
 values, a reference bound to a non-entity, a pointer from an integer
 (`reinterpret_cast`), a class with a virtual base.  Then D4: the symbol's C
 type, which the back end reads for data-object size and -g.
+
+D4 scope (2026-12-13): `codegen/debug-unit.cpp` (1951 lines) writes every -g
+type from the C AST's types (`debug_type_of`, `debug_type_write`,
+`debug_types_write`), and data objects take their size and alignment from
+`Sym.ty`.  So what stays of `lower/` until D4 is `types.cpp` (sema type ->
+`cc` type, now mostly over `emit/basic-type`, `class-struct-plan`) and
+`symbols.cpp`; every body-lowering file (`expression`, `statements`,
+`operators-and-calls`, `initialization`, `new-delete`, `exceptions`, ...)
+goes once the ~70 fallbacks above are bytes.  A second DWARF type writer over
+sema types would let the C types go too.
