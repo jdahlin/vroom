@@ -168,9 +168,9 @@ come from `vtest`'s own counters (T1 adds them).
   their scripts: clang++'s answers (tokens and diagnostics `main.expect`, depfiles `expect-MODE.d`) were checked in after
   a run of the old comparison, 0.01 s each.  Probes can run in a copy of a directory (LINKS) and compare an output file.
   `vtest suite vas-obj` (114 objects: `NAME.s.object` = SHA-256 and size of clang's object, or `failed` and the error lines clang
-  reported) replaces the plain half of `vas-obj.py` in 0.04 s (Python 3 s with 226 clang runs); the `-g` half stays Python
-  (the object holds the compilation directory, which the driver takes from the process's cwd: a job-directory option is the
-  fix).  Found by running the assembler in one process: `as_begin` left `.intel_syntax`, the x86 prefix state and the
+  reported) replaces the plain half of `vas-obj.py` in 0.04 s (Python 3 s with 226 clang runs); the `-g` half too (217 cases, 0.11 s): the driver
+  has `-fdebug-compilation-dir=` and cc1as's `-dwarf-debug-producer`, and the assembler's directory 0 is the job's compilation directory,
+  not the process's cwd; `vas-obj.py` is deleted.  Found by running the assembler in one process: `as_begin` left `.intel_syntax`, the x86 prefix state and the
   register-alias table (a dangling pointer into the truncated definitions region) from the previous source: fixed.
   `vtest suite pic` replaces `vcc-pic.py` (12 cases, 184 compiles: 0.03 s, Python 5 s): GOT/TLS relocations and symbols read from the
   object in process (`snapshot-elf.cpp`), expectations from clang's objects (`pic/*.expect`, `const-reloc.sections`); the variants

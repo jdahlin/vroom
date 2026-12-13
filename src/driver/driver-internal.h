@@ -118,6 +118,10 @@ struct Job {
     int hosted, no_standard_includes, asm_mode, undefine_predefined,
         raw_assembler,
         language_given; /* raw_asm -1: by the suffix; xlang: -x given */
+    const char *
+        debug_compilation_dir; /* -fdebug-compilation-dir=DIR: the compilation directory -g records (NULL: the job's directory) */
+    const char *
+        dwarf_producer; /* -dwarf-debug-producer TEXT (cc1as's): the producer of an assembler source's -g debug info; NULL: "vcc" */
     int march_has_lse, mcpu_has_lse, lse;
     int optimize, optimization_level, optimize_size,
         optimize_minimum_size, /* -Oz: the loop vectorizer off by default, as clang */

@@ -369,7 +369,7 @@ generator, T14 KUnit, T15 static sizes, T13, T16, T17 after PIC/PIE.
 - [ ] **vasm -g: `.symver` symbols after the debug sections' symbols** [C].
   MC creates the `.symver` names in the ELF writer, after the
   `-g`-generated sections; vasm registers them at the directive.
-  *Validate:* `bench/vas-obj.py` `symver.s` -g XPASSes (remove `G_XFAIL`).
+  *Validate:* `vtest suite vas-obj` `symver.s -g` XPASSes (remove its xfail in suite-vas-obj.cpp).
 - [ ] **Windows x64: clang's `.debug$S` with `-g`** [C].  clang's `-g -S`
   for MinGW also writes a CodeView `.debug$S` (S_OBJNAME, S_COMPILE3 with
   its version); vcc writes only DWARF (assembled, it is clang's text either
@@ -818,7 +818,7 @@ generator, T14 KUnit, T15 static sizes, T13, T16, T17 after PIC/PIE.
   1519/1519.
 - [ ] **Directives**: left: `.arch`/`.cpu` gating instructions (T4).
   (`.eqv`, `.nops`, `.inst.n` are GNU-only: clang rejects them.)
-  *Validate:* `bench/vas-obj.py` (`src/test/vas-obj/`: clang -c and
+  *Validate:* `vtest suite vas-obj` (`src/test/vas-obj/`: clang -c and
   vasm byte for byte).  (Done: COMDAT/`"G"` groups (SHT_GROUP, signature
   in the group section when undefined), `.addrsig`/`.addrsig_sym`,
   `.altmacro` (`%expr`, `<text>`, bare parameter names), `.type`

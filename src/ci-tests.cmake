@@ -69,7 +69,6 @@ ci_test(arm64 c90-modes "" [=[   python3 bench/vcc-c90.py --target aarch64-linux
 ci_test(arm64 extint-alias "" [=[python3 bench/vcc-extint.py --target aarch64-linux-gnu --bin-dir "$BUILD" --output "$LOGS/extint-alias"]=])
 ci_test(arm64 bitint-constants "" [=[python3 bench/vcc-bitint-constants.py --target aarch64-linux-gnu --bin-dir "$BUILD" --output "$LOGS/bitint-constants"]=])
 ci_test(arm64 bitint-float "" [=[python3 bench/vcc-bitint-float.py --target aarch64-linux-gnu --bin-dir "$BUILD" --output "$LOGS/bitint-float" --cflag=-O3]=])
-ci_test(arm64 vas-obj "" [=[     python3 bench/vas-obj.py]=])
 ci_test(arm64 vlink-opts "" [=[  python3 bench/vlink-opts.py]=])
 ci_test(arm64 vlink-msvc-cmdline "" [=[python3 bench/vlink-msvc-cmdline.py]=])
 ci_test(arm64 onboarding "" [=[  python3 bench/vcc-onboarding.py --target aarch64-linux-gnu --baseline]=])

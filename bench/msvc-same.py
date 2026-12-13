@@ -41,7 +41,7 @@ def one(vpp, sysroot, src, extra=()):
 
 
 def assemble(vasm, src):
-    """vasm over one src/test/vas-obj file, as bench/vas-obj.py runs it."""
+    """vasm over one src/test/vas-obj file, as vtest suite vas-obj runs it."""
     name = os.path.basename(src)
     target = []
     if name.startswith("x86-"):
