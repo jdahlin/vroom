@@ -143,6 +143,6 @@ jobs:
           $ErrorActionPreference = 'Continue'
           $root = (Get-Location).Path
           ./bench/msvc-run-tests.ps1 -Compile -Oracle -Work "$env:RUNNER_TEMP\run" -Archive "$root\msvc-out\runtests.tgz" `
-            -Self "$env:RUNNER_TEMP\vccself" -Root $root -Width ($env:NUMBER_OF_PROCESSORS * 2) | Tee-Object -FilePath results.txt
-          python -I bench/msvc-run-tests.py --judge results.txt
+            -Self "$env:RUNNER_TEMP\vccself" -Root $root -Width ($env:NUMBER_OF_PROCESSORS * 2) | Tee-Object -FilePath $root\results.txt
+          python -I $root\bench\msvc-run-tests.py --judge $root\results.txt
           exit $LASTEXITCODE
