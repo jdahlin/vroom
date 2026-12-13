@@ -1,7 +1,5 @@
 #include "native.h"
 #include "check.h"
-#include "ld/ld.h"
-#include "port/fd.h"
 #include <fcntl.h>
 #include <signal.h>
 #include <stdio.h>
@@ -56,14 +54,22 @@ bool link_program(const Host &h, const char *directory, const char *image,
         a.add() = end;
         a.add() = h.crtn;
         a.add() = nullptr;
-        port::Directory dir(directory);
-        FILE *err = fopen(log, "w");
-        int status = 1;
-        if (dir && err)
-            status = ld::ld_main(a.n - 1, a.v, dir.dir(), err);
-        if (err)
-            fclose(err);
-        _exit(status != 0);
+        /* the linker as a program of its own: this process may have threads, and a fork of them cannot run vlink's pool */
+        if (chdir(directory) != 0)
+            _exit(1);
+        int log_fd = open(log, O_WRONLY | O_CREAT | O_TRUNC, 0666);
+        dup2(log_fd, 2);
+        char self[4096] = {};
+        ssize_t n = readlink("/proc/self/exe", self, sizeof self - 1);
+        if (n > 0) {
+            char *slash = strrchr(self, '/');
+            if (slash) {
+                *slash = 0;
+                a.v[0] = text_format("%s/vlink", self);
+            }
+        }
+        execv(a.v[0], a.v);
+        _exit(127);
     }
     int ws = 0;
     waitpid(child, &ws, 0);

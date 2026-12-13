@@ -228,6 +228,7 @@ Left: `vcc-gcc-dg.py` and `vcc-torture-execute.py` (need the fetched work/testsu
 - T7, x86target: `suite x86target` (344: probes.txt = clang's verdicts and LLVM signatures taken once, the variadic programs linked with clang's callee and caller assembly in src/test/x86target/variadic, run natively); 0.5 s vs 10.7 s.  Not kept: the declaration-cache replay of the nested-target probe.
 - T7, opt-debug: `suite opt-debug` (4 levels; llvm-dwarfdump --verify not kept).
 - T7, x86-leaf-frame: `suite x86-leaf-frame` (12; the mixed-policy `--batch` cache replay, the signal-unwind probe and dwarfdump verify are not kept).
+- T7, vir-x86: `suite vir-x86` (38: checks.txt directives over the vir_x86_*.c probes, expected outputs from clang -O2 taken once, allocator diagnostics, the C++ direct builder and its options; 0.3 s vs 14 s).  Not kept: the 55 cxx/run programs built with -fvir-cxx=only against clang++ (suite cxx-run runs them), the llvm tools.  vlink runs as a program of its own (a forked thread-pool process deadlocked).
 - T7, native programs: `src/bin/vtest/native.{h,cpp}` links objects with vlink (in a forked child) against the host's glibc
   (crt files, libgcc, libc) and runs them: suites `interrupt` (24), `host-dispatch` (CRC32C/lexer SIMD combinations, probe
   built by vpp against libc++), `vlink-dyn` (30: six programs, five modes, outputs `src/test/vlink-dyn/*.expected` taken once

@@ -45,6 +45,10 @@ template <class T> struct Array {
     {
         return v[i];
     }
+    const T &operator[](int i) const
+    {
+        return v[i];
+    }
 };
 
 /* what the host can run: answered once, at collection */

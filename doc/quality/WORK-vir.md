@@ -79,7 +79,7 @@ bench/vcc-same.py --base DIR -j 3                   (VCC_BIN=$PWD/build/u)
                                                     # c1 is the direct path, c2/s2/d2 the VIR path (-O2): identical too
 bench/vcc-ctests.py -j 3 -O3 --suite vcc --no-cache --bin-dir build/u
 bench/vir-test.py -j 3 --bin-dir build/u ; bench/vir-alloc.py ; bench/vir-exposure.py
-python3 bench/vcc-vir-x86.py --bin-dir build/u      # x86-64's VIR lowering (CI's x86-64 job runs it too)
+build/u/vtest suite vir-x86     # x86-64's VIR lowering (CI's x86-64 job runs it too)
 ```
 
 `vcc-same.py`'s known 8 differences (mode `e` on files that include
@@ -375,7 +375,7 @@ decision 6):
 | `instructions.c` | `vx_ins` |
 | `function.c` | `vx_block`, `vx_twice`, `vw_x64` |
 
-Proof adds: `bench/vcc-vir-x86.py`, and CI's x86-64 job (`bench/vcc-x86.py
+Proof adds: `vtest suite vir-x86`, and CI's x86-64 job (`bench/vcc-x86.py
 --suite vcc --objcmp`) green.
 
 #### 2e. One lowering driver (Q-VIRB-02)
@@ -429,7 +429,7 @@ facilities" below (`VVECTOR_NEED`), and the driver keeps calling each
 target's own until then.
 
 Proof: as for 2d (`bench/vcc-same.py`, its direct and VIR modes,
-`bench/vcc-vir-x86.py`, CI's x86-64 job), and `-fno-rotate-loops` and
+`vtest suite vir-x86`, CI's x86-64 job), and `-fno-rotate-loops` and
 `-fno-shrink-wrap` each once on the VIR path against the base run with the
 same option (`bench/vcc-same.py --modes c2,s3 --vflags F --base-vflags F`).
 
@@ -444,7 +444,7 @@ prove them.  **Proof for every sub-step** is VIR-MIGRATION's "Validation":
 bench/vcc-ctests.py -j 3 --no-cache -O3                            # the C suites under qemu
 bench/vcc-ctests.py -j 3 --no-cache -O3 --cpu cortex-a53           # without LSE
 bench/vcc-abi.py ; bench/vcc-abi.py --host                         # cross-compiler calls; natively (Apple); -O2: VIR
-python3 bench/vcc-vir-x86.py --bin-dir build/u                     # x86-64's VIR lowering
+build/u/vtest suite vir-x86                    # x86-64's VIR lowering
 bench/vccd-kbuild.sh work/build-vir -j 3                           # when work/ exists (the kernel's -O2: VIR), then:
 python3 bench/boot-test.py --kernel work/build-vir/arch/arm64/boot/Image --timeout 60
 bench/pg/build.sh vcc                                              # meson test: the same pass set as clang's
