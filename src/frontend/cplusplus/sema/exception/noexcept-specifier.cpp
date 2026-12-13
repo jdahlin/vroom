@@ -140,17 +140,28 @@ bool SemanticAnalysis::noexcept_needs_itself(TokenIndex first, TokenIndex end,
 AnalysisResult SemanticAnalysis::member_noexcept_specifiers(EntityIndex c)
 {
     AnalysisResult result = AnalysisResult::WellFormed;
-    OwnedArray<PendingNoexcept> kept;
+    OwnedArray<PendingNoexcept> mine;
     if (defining_class && defining_class != c &&
         entity_table[defining_class].kind == Entity::Kind::ClassType &&
         entity_table[c].enclosing == defining_class)
         return result;
+    /* this class's entries leave the list first: analysing one may
+       instantiate a class, whose own run would edit it under the loop */
+    OwnedArray<PendingNoexcept> others;
     for (const PendingNoexcept &p : pending_noexcepts) {
-        if (entity_table[p.function].enclosing != c) {
-            kept.append(p);
-            continue;
-        }
+        if (entity_table[p.function].enclosing == c)
+            mine.append(p);
+        else
+            others.append(p);
+    }
+    pending_noexcepts.clear();
+    for (const PendingNoexcept &p : others)
+        pending_noexcepts.append(p);
+    for (const PendingNoexcept &p : mine) {
         function_parameters.clear();
+        for (size_t i = 0; i < p.parameter_count; i++)
+            function_parameters.append(
+                pending_noexcept_parameters[p.first_parameter + i]);
         bool non_throwing = false;
         /* [temp.inst]/15: a specialization's exception specification is
            instantiated where it is needed; one that fails here (CWG1330's
@@ -177,6 +188,9 @@ AnalysisResult SemanticAnalysis::member_noexcept_specifiers(EntityIndex c)
         {
             ScopedValue in_class(current_scope, c);
             DiagnosticsSuppressedIf hush(diagnostics, specialization);
+            /* the parameters the specifier names ([basic.scope.param]) */
+            ScopedValue outer(current_scope);
+            open_parameter_scope();
             r = noexcept_specifier(p.specifier, false, non_throwing);
         }
         if (specialization && r != AnalysisResult::WellFormed) {
@@ -206,9 +220,6 @@ AnalysisResult SemanticAnalysis::member_noexcept_specifiers(EntityIndex c)
         entity_table[p.function].type =
             QualifiedType::make(changed, f.type.cv());
     }
-    pending_noexcepts.clear();
-    for (const PendingNoexcept &p : kept)
-        pending_noexcepts.append(p);
     return result;
 }
 
@@ -539,8 +550,8 @@ AnalysisResult SemanticAnalysis::parameter_scope_noexcept(SyntaxRef n,
         names_parameter_of_class(n, defining_class);
     if (friend_of_class ||
         (member && !names_dependent_entity(n.first_token(), n.end_token()) &&
-         (noexcept_needs_complete_class(n) || noexcept_names_later_member(n)) &&
-         !names_earlier_parameter(n, function_parameters))) {
+         (noexcept_needs_complete_class(n) ||
+          noexcept_names_later_member(n)))) {
         /* [class.mem]/6: the noexcept-specifier is a complete-class context
            and it names the class being defined (libc++'s
            noexcept(__is_nothrow_swappable_v<__tuple_leaf>)): analysed at
@@ -548,6 +559,10 @@ AnalysisResult SemanticAnalysis::parameter_scope_noexcept(SyntaxRef n,
            the function its type; until then the specification is unknown */
         non_throwing = false;
         deferred_noexcept = n;
+        deferred_first_parameter = pending_noexcept_parameters.size();
+        deferred_parameter_count = function_parameters.size();
+        for (const ParameterMeaning &p : function_parameters)
+            pending_noexcept_parameters.append(p);
     } else if (names_dependent_entity(n.first_token(), n.end_token()))
     /* [temp.dep.constexpr]: value-dependent in the template's own
            declaration; each specialization's declaration is analysed with
