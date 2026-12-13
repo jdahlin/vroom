@@ -3,6 +3,7 @@
  * reason, the directives a test's comments carry, the flags the C suites use.
  */
 #include "collect.h"
+#include <algorithm>
 #include <array>
 #include <dirent.h>
 #include <stdio.h>
@@ -360,6 +361,47 @@ Case *table_case_add(const Host &h, const Options &o, Collected *out,
     if (e)
         c.xfail = text_dup(e->why);
     return &c;
+}
+
+} // namespace vtest_suite
+
+namespace vtest_suite
+{
+
+void case_settings_read(Case *c, const char *source)
+{
+    if (char *text = directive_text(source, "vcc-stdin")) {
+        char *out = static_cast<char *>(malloc(strlen(text) + 1));
+        size_t n = 0;
+        for (const char *p = text; *p; p++) {
+            if (*p == '\\' && p[1] == 'n') {
+                out[n++] = '\n';
+                p++;
+            } else if (*p == '\\' && p[1] == 't') {
+                out[n++] = '\t';
+                p++;
+            } else
+                out[n++] = *p;
+        }
+        out[n] = 0;
+        c->stdin_text = out;
+        free(text);
+    }
+    if (char *text = directive_text(source, "vcc-args")) {
+        char *rest = text;
+        for (char *w = nullptr; (w = strsep(&rest, " \t\n"));)
+            if (*w)
+                c->args.add() = text_dup(w);
+        free(text);
+    }
+    if (char *text = directive_text(source, "vcc-timeout")) {
+        int scale = 1;
+        if (const char *s = getenv("VCC_TIMEOUT_SCALE"))
+            scale = atoi(s);
+        scale = std::max(scale, 1);
+        c->timeout_milliseconds = atoi(text) * 1000 * scale;
+        free(text);
+    }
 }
 
 } // namespace vtest_suite

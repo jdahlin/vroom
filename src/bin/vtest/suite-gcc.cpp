@@ -35,7 +35,9 @@ void collect_directory(const Host &h, const Options &o, Collected *out,
         for (int k = 0; k < all.n; k++)
             if (!filter || inline_flag_wanted(all.v[k]))
                 flags.add() = all.v[k];
-        table_case_add(h, o, out, table, suite, name, path, flags);
+        if (Case *c =
+                table_case_add(h, o, out, table, suite, name, path, flags))
+            case_settings_read(c, source);
         free(source);
         free(path);
         free(name);

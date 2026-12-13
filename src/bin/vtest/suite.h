@@ -128,7 +128,9 @@ struct Case {
     char *symbols_path =
         nullptr; /* NAME.symbols: what the main object must define (symbols.cpp); null: not checked */
     char *xfail = nullptr;        /* a known failure: the TODO.md item */
-    int timeout_milliseconds = 0; /* 0: the run's */
+    int timeout_milliseconds = 0; /* 0: the run's; also the compile's limit */
+    char *stdin_text = nullptr;   /* what the program reads on standard input */
+    Array<char *> args;           /* its arguments after argv[0] */
     Expectation expect;
 };
 

@@ -390,6 +390,8 @@ int suite_main(int argc, char **argv)
     for (int i = 0; i < cases.n; i++) {
         Case &c = cases[i];
         fprintf(m, "%s\x1f%s", c.id, c.cwd);
+        if (c.timeout_milliseconds)
+            fprintf(m, "\x1f--vtest-timeout\x1f%d", c.timeout_milliseconds);
         for (int s = 0; s < c.sources.n; s++) {
             if (s)
                 fprintf(m, "\x1f--and");
@@ -399,6 +401,35 @@ int suite_main(int argc, char **argv)
         fprintf(m, "\n");
     }
     fclose(m);
+    /* what a run needs beside the image: arguments, standard input, a longer limit */
+    for (int i = 0; i < cases.n; i++) {
+        Case &c = cases[i];
+        if (c.args.n) {
+            char *file = text_format("%s/%s.args", out_dir, c.id);
+            if (FILE *f = fopen(file, "w")) {
+                for (int a = 0; a < c.args.n; a++)
+                    fprintf(f, "%s\n", c.args[a]);
+                fclose(f);
+            }
+            free(file);
+        }
+        if (c.stdin_text) {
+            char *file = text_format("%s/%s.stdin", out_dir, c.id);
+            if (FILE *f = fopen(file, "w")) {
+                fputs(c.stdin_text, f);
+                fclose(f);
+            }
+            free(file);
+        }
+        if (c.timeout_milliseconds) {
+            char *file = text_format("%s/%s.timeout", out_dir, c.id);
+            if (FILE *f = fopen(file, "w")) {
+                fprintf(f, "%d", c.timeout_milliseconds);
+                fclose(f);
+            }
+            free(file);
+        }
+    }
     char *jobs = text_format("%d", o.jobs);
     Array<char *> build_args;
     build_args.add() = text_dup("vtest");

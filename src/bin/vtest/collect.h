@@ -25,6 +25,9 @@ struct SkipEntry {
 void skip_table_read(const char *path, Array<SkipEntry> *table);
 const SkipEntry *skip_find(Array<SkipEntry> &table, const char *name);
 
+/* vcc-stdin: TEXT (\\n and \\t escapes), vcc-args: WORDS, vcc-timeout: SECONDS (scaled by VCC_TIMEOUT_SCALE) */
+void case_settings_read(Case *c, const char *source);
+
 /* one native test: the shared flags, FLAGS (the test's own), the vflags, the source, the runtime */
 Case &native_case_add(const Host &h, const Options &o, Collected *out,
                       const char *suite, const char *name, const char *path,

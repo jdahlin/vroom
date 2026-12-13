@@ -109,6 +109,48 @@ void test_path(char *buffer, size_t size, const Test *t, const char *suffix)
     snprintf(buffer, size, "%s/%s%s", out_directory, t->id, suffix);
 }
 
+char *file_read(const char *path);
+
+/* what the suite recorded for a case beside its image: ID.args (one argument per line), ID.stdin
+   (the bytes standard input reads), ID.timeout (milliseconds for the run) */
+struct RunSettings {
+    std::array<char *, 64> argv{};
+    char *args_text = nullptr;
+    std::array<char, 4096> stdin_path{};
+    bool has_stdin = false;
+    int timeout = 0;
+};
+
+void run_settings_read(const Test *t, RunSettings *s)
+{
+    s->timeout = timeout_milliseconds;
+    s->argv[0] = const_cast<char *>("test");
+    std::array<char, 4096> path{};
+    test_path(path.data(), path.size(), t, ".args");
+    if (access(path.data(), R_OK) == 0) {
+        s->args_text = file_read(path.data());
+        int n = 1;
+        char *rest = s->args_text;
+        for (char *line = nullptr;
+             n < 62 && (line = strsep(&rest, "\n")) != nullptr;)
+            if (*line)
+                s->argv[static_cast<size_t>(n++)] = line;
+    }
+    test_path(s->stdin_path.data(), s->stdin_path.size(), t, ".stdin");
+    s->has_stdin = access(s->stdin_path.data(), R_OK) == 0;
+    test_path(path.data(), path.size(), t, ".timeout");
+    if (access(path.data(), R_OK) == 0)
+        s->timeout = atoi(file_read(path.data()));
+}
+
+int run_settings_argc(const RunSettings &s)
+{
+    int n = 0;
+    while (s.argv[static_cast<size_t>(n)])
+        n++;
+    return n;
+}
+
 const char *status_text(const Test *t)
 {
     if (t->status)
@@ -182,9 +224,14 @@ void test_build_one(Test *t)
     std::array<char *, 8> extra_links{};
     int extra_link_count = 0;
     int kept = 0;
+    int compile_limit_milliseconds =
+        0; /* "--vtest-timeout MS": checked after the compile (a job on the pool cannot be killed) */
+    long long compile_started = clock_nanoseconds();
     for (int i = 0; i < t->argc; i++) {
         if (!strcmp(t->argv[i], "--vtest-native"))
             reason = "linked for the system's loader";
+        else if (!strcmp(t->argv[i], "--vtest-timeout") && i + 1 < t->argc)
+            compile_limit_milliseconds = atoi(t->argv[++i]);
         else if (!strcmp(t->argv[i], "--vtest-link") && i + 1 < t->argc &&
                  extra_link_count < static_cast<int>(extra_links.size()))
             extra_links[static_cast<size_t>(extra_link_count++)] = t->argv[++i];
@@ -233,6 +280,13 @@ void test_build_one(Test *t)
         first = last + 1;
     }
     int n = 0;
+    if (!status && compile_limit_milliseconds &&
+        (clock_nanoseconds() - compile_started) / 1000000 >
+            compile_limit_milliseconds) {
+        dprintf(errfd, "vtest: error: the compile took longer than %d ms\n",
+                compile_limit_milliseconds);
+        status = 1;
+    }
     if (reason && !exe_post_count) { /* (no C runtime files given for it) */
         dprintf(errfd, "vtest: not run in this process: %s\n", reason);
         t->status = "unsupported";
@@ -715,6 +769,8 @@ void test_run_native(Test *t)
     test_path(path.data(), path.size(), t, ".exe");
     test_path(outfile.data(), outfile.size(), t, ".out");
     test_path(errfile.data(), errfile.size(), t, ".runerr");
+    RunSettings settings;
+    run_settings_read(t, &settings);
     fflush(nullptr);
     pid_t child = fork();
     if (child < 0) {
@@ -726,13 +782,16 @@ void test_run_native(Test *t)
         int out = open(outfile.data(), O_WRONLY | O_CREAT | O_TRUNC, 0666);
         int rerr = open(errfile.data(), O_WRONLY | O_CREAT | O_TRUNC, 0666);
         int in = open("/dev/null", O_RDONLY);
+        if (settings.has_stdin)
+            in = open(settings.stdin_path.data(), O_RDONLY);
         dup2(in, 0);
         dup2(out, 1);
         dup2(rerr, 2);
-        execl(path.data(), path.data(), static_cast<char *>(nullptr));
+        settings.argv[0] = path.data();
+        execv(path.data(), settings.argv.data());
         _exit(127);
     }
-    long long deadline = clock_nanoseconds() + timeout_milliseconds * 1000000LL;
+    long long deadline = clock_nanoseconds() + settings.timeout * 1000000LL;
     int wstatus = 0;
     bool done = false;
     while (!done) {
@@ -782,7 +841,15 @@ void test_run(Test *t)
     test_path(errfile.data(), errfile.size(), t, ".runerr");
     int out = open(outfile.data(), O_WRONLY | O_CREAT | O_TRUNC, 0666);
     int rerr = open(errfile.data(), O_WRONLY | O_CREAT | O_TRUNC, 0666);
+    RunSettings settings;
+    run_settings_read(t, &settings);
     fflush(nullptr);
+    int saved0 = dup(0);
+    if (settings.has_stdin) {
+        int in = open(settings.stdin_path.data(), O_RDONLY);
+        dup2(in, 0);
+        close(in);
+    }
     int saved1 = dup(1), saved2 = dup(2);
     dup2(out, 1);
     dup2(rerr, 2);
@@ -790,9 +857,10 @@ void test_run(Test *t)
     close(rerr);
     itimerval timer = {
         .it_interval = {},
-        .it_value = {.tv_sec = timeout_milliseconds / 1000,
-                     .tv_usec = (timeout_milliseconds % 1000) * 1000}};
-    std::array<char *, 2> argv = {const_cast<char *>("test"), nullptr};
+        .it_value = {.tv_sec = settings.timeout / 1000,
+                     .tv_usec = (settings.timeout % 1000) * 1000}};
+    std::array<char *, 64> &argv = settings.argv;
+    int argc = run_settings_argc(settings);
     int jumped = sigsetjmp(test_exit, 1);
     if (!jumped) {
         test_running = 1;
@@ -803,9 +871,9 @@ void test_run(Test *t)
             frame_register(img.eh_frame);
         setitimer(ITIMER_REAL, &timer, nullptr);
         for (size_t k = 0; k < img.init_count; k++)
-            std::bit_cast<MainFunction>(img.init_array[k])(1, argv.data(),
+            std::bit_cast<MainFunction>(img.init_array[k])(argc, argv.data(),
                                                            environ);
-        int code = img.main_function(1, argv.data(), environ);
+        int code = img.main_function(argc, argv.data(), environ);
         test_end(code);
     }
     itimerval stop = {.it_interval = {}, .it_value = {}};
@@ -815,6 +883,8 @@ void test_run(Test *t)
     if (img.eh_frame)
         frame_deregister(img.eh_frame);
     fflush(nullptr);
+    dup2(saved0, 0);
+    close(saved0);
     dup2(saved1, 1);
     dup2(saved2, 2);
     close(saved1);
