@@ -84,9 +84,7 @@ int unexplained_casts(Context &c, const SourceFile &f)
                 j++;
             if (j >= to || code[j] != '<')
                 continue;
-            int first = row - reach;
-            if (first < 0)
-                first = 0;
+            int first = std::max(row - reach, 0);
             if (!explained(f.text + starts[first], f.text + to, name)) {
                 c.print("%s:%d: %s without a comment \"%s: why it is safe\"",
                         f.path, row + 1, name, name);
