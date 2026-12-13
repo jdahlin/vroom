@@ -284,7 +284,7 @@ relative to it); `TODO.md` stays at the top.
   - `bin/<prog>/`: one directory per program's main: `vcc/shim.cpp` (the
     `vcc`/`vas`/`vld`/`var`/`vsh` shim), `vpp/` (the driver for parity
     tests), `vasm/`, `lextest/` (with `lexdiff.py`, `lexpmc.sh`), `virtest/`,
-    `viralloc/`.
+    `viralloc/`, `vtest/` (the test runner: see "Running tests").
   - `arch/a64/`: arm64: instructions in GNU as syntax (`as/parse.cpp`:
     registers, `.req`, operands, literal pools), the encoder (`as/enc.cpp`,
     `include/arch/a64/a64.h`), system registers (`a64sysreg.inc`),
@@ -509,6 +509,8 @@ bench/refactor.py tidy CHECKS [PATH...] [--headers RE] [--options K=V,..] [--com
 bench/vbench.py gate                # performance gate: instructions vs the merge-base, budget 1 % (~1 min)
 bench/quality.py [--clones N]       # source quality numbers: duplication, private copies of what common/ offers; common/ and port/ gated apart, threads, state, module includes (PLAN-quality.md, 3 s)
 bench/quality.py --check            # ... none above bench/quality-baseline.json (--bless rewrites it)
+bench/vcc-torture-execute.py -j 6 [--target x86_64-linux-gnu] [--opt L]  # GCC ieee/builtins execution tests, vcc's side through vtest on x86-64 (aarch64: qemu, per process)
+bench/vcc-gcc-dg.py -j 6 [--suite run|torture|errors] [--matrix]   # gcc.dg run and torture tests, vcc's side through vtest on x86-64 (aarch64: qemu, per process)
 bench/vcc-x86.py -j 6 [-O L] [--vflags F] [--no-cache]  # the C suites for x86-64 (-O L: vcc's level, the test's own -O wins; clang stays -O2) on an x86-64 host, vcc's side by one `vtest build` (vcc and vlink in a process) and one `vtest run` (a loader in a process; src/bin/vtest; all 2374 tests in ~5 s; every run's stage times go to build/linux/src/x86tests/vtest-history.tsv; thread-local storage runs as a process of its own); first run ~10 min for the references; --vflags "-fvir-verify -fvir-check": VIR's reports fail a test; VTEST_TIMES=1 prints the slowest builds
 bench/vtest-test.py                  # vtest itself: exit status, libm, SIGSEGV, SIGABRT, a hang, a compile error through one build and one run (<2 s; CMake target vtest-check, CI x86)
 bench/fetch-testsuites.sh llvm-mingw # the pinned MinGW-w64 sysroot (UCRT) -> work/llvm-mingw (SHA-256 checked; no-op when there)
@@ -705,6 +707,22 @@ argument in the thread.
   ones and gate.
 
 ## Working conventions
+- **Running tests: one build, one run, never a process per test.**  Every
+  test that compiles a program and runs it on this x86-64 Linux host goes
+  through vtest (`src/bin/vtest`, driven from Python by `bench/vtestlib.py`):
+  `vtest build` compiles all cases with vcc's driver and links them with vlink
+  in one process, `vtest run` loads and runs the images in another (thread-local
+  storage programs get a process each, with the system's loader).  A new
+  harness builds `vtestlib.Case`s (one argument list per source), calls
+  `vtestlib.build` and `vtestlib.run` and compares the results; it does not
+  spawn a compiler, a linker or the program per test.  The clang oracle side
+  may stay per test until it is cached (`bench/vcc-x86.py` caches it).  Done:
+  `vcc-x86.py`, `vcc-torture-execute.py` and `vcc-gcc-dg.py` (x86-64
+  targets).  Not yet, because the target cannot run in this process: arm64
+  under qemu (`vcc-ctests.py`, `cxx-run.py`, the aarch64 modes), Windows under
+  Wine, and harnesses that need run arguments, stdin or libc++ (TODO.md
+  T-vtest-more); those follow on hosts of their own.  Each x86 run appends its
+  times to `build/linux/src/x86tests/vtest-history.tsv`.
 - All documentation, comments and messages are in English (prompts may be
   in Swedish).
 - Commit after each completed step (small, self-contained commits with a

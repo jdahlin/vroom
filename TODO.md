@@ -17,12 +17,19 @@ and need rechecking against VIR.
 
 ## Test infrastructure
 
-- [ ] **T-vtest-more vtest (src/bin/vtest) and the harnesses.**  `vcc-x86.py
-  --vtest` runs the x86-64 C suites in two processes (a build, a run).  Left:
-  (1) the same for `vcc-ctests.py` (arm64, qemu: needs an emulator in the
-  runner or another host, see the plan to run arm64 and Windows on hosts of
-  their own); (2) C++ tests (`cxx-run.py`: exceptions need the unwinder, which
-  vtest registers per image already); (3) Vtest's loader replaces an ifunc's resolver by a jump to its
+- [ ] **T-vtest-more vtest (src/bin/vtest) and the harnesses.**  New work uses
+  `bench/vtestlib.py` (AGENTS.md, Working conventions).  `vcc-x86.py`,
+  `vcc-torture-execute.py` and `vcc-gcc-dg.py` run the x86-64 C suites in two
+  processes (a build, a run).  Left: (1) the arm64 harnesses (`vcc-ctests.py`,
+  the aarch64 modes of the two above, `vcc-abi.py`): they need a vtest for arm64
+  on an arm64 host (loader with R_AARCH64 relocations), see the plan to run arm64
+  and Windows on hosts of their own; (2) harnesses that need what vtest does not
+  give yet: run arguments and stdin (`vcc-small.py`, `vcc-c90.py`), several
+  programs per test (`vcc-abi.py`: caller and callee compilers differ), libc++
+  and `-pthread` linking (`cxx-run.py`, `cxx-thread.py`, `cxx-json.py`),
+  libc-test's make graph (`vcc-libc-test.py`), the exception harness
+  (`vcc-eh.py`: C++ halves by clang++); C++ exceptions need the unwinder, which
+  vtest registers per image already; (3) Vtest's loader replaces an ifunc's resolver by a jump to its
   answer (vlink emits no IRELATIVE for a locally defined ifunc: the vlink gap
   stays), and runs thread-local storage programs as processes of their own
   with the C runtime around them (the runner's own TLS block sits where the

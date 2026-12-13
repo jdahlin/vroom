@@ -23,6 +23,7 @@ import re
 import shlex
 import shutil
 import subprocess
+import vtestlib
 import sys
 import tempfile
 
@@ -245,8 +246,10 @@ def one(job, args, includes, vpp):
     opts = [f'--target={args.target}', '-std=gnu23', *includes, *VARIANTS.get(variant, []), *flags]
     result['options'] = opts
     runner = ['qemu-aarch64', '-L', '/usr/aarch64-linux-gnu'] if args.target.startswith('aarch64') else []
+    on_host = not args.target.startswith('aarch64')
     with tempfile.TemporaryDirectory(prefix='vcc-gcc-dg-') as wd:
-        for compiler, binary in [('clang', tc.CLANG), ('vcc', vpp)]:
+        # (on this host vcc's side is built and run by vtest, all tests at once: vtest_side)
+        for compiler, binary in ([('clang', tc.CLANG)] if on_host else [('clang', tc.CLANG), ('vcc', vpp)]):
             objects = []
             for i, source in enumerate(sources):
                 obj, asm = f'{wd}/{compiler}-{i}.o', f'{wd}/{compiler}-{i}.s'
@@ -274,7 +277,36 @@ def one(job, args, includes, vpp):
                     return finish('skip' if compiler == 'clang' else 'fail', f'{compiler} execution {rc}: {tc.detail(err)}')
         # dg-do run checks successful exit. Output is unconstrained unless
         # dg-output appears (currently an explicit unsupported-contract skip).
+    if on_host:
+        return {**result, 'status': 'vtest', 'reason': '', 'action': action,
+                'sources': [[*opts, str(source)] for source in sources], 'cwd': str(path.parent)}
     return finish('pass')
+
+
+def vtest_side(results, args):
+    """vcc's side of the configurations clang accepted: one vtest build, one vtest run"""
+    pending = [r for r in results if r['status'] == 'vtest']
+    if not pending:
+        return
+    vtest = os.path.join(os.path.dirname(tc.VPP), 'vtest')
+    ident = {id(r): f"{k}__{r['name']}__{r['variant']}".replace('/', '__') for k, r in enumerate(pending)}
+    with tempfile.TemporaryDirectory(prefix='vcc-gcc-dg-vtest-') as wd:
+        cases = [vtestlib.Case(ident[id(r)], r['cwd'], *r['sources']) for r in pending]
+        built = vtestlib.build(cases, wd, vtest, args.j, False, vtestlib.link_arguments(None, None, tc.CLANG))
+        runs = [ident[id(r)] for r in pending if r['action'] == 'run' and built[ident[id(r)]].status in vtestlib.RUNNABLE]
+        ran = vtestlib.run(wd, vtest, runs, args.timeout * 1000)
+        for r in pending:
+            i = ident[id(r)]
+            b = built[i]
+            r['status'], r['reason'] = 'pass', ''
+            if b.status in ('compile', 'unsupported'):
+                r['status'], r['reason'] = 'fail', 'vcc compile: ' + tc.detail(vtestlib.build_error(wd, i))
+            elif b.status in ('link', 'load') and r['action'] in ('link', 'run'):
+                r['status'], r['reason'] = 'fail', 'vcc link: ' + tc.detail(vtestlib.build_error(wd, i))
+            elif r['action'] == 'run' and (ran[i].status != 'ok' or ran[i].code != 0):
+                r['status'], r['reason'] = 'fail', f'vcc execution {ran[i].status} {ran[i].code}: ' + tc.detail(vtestlib.program_error(wd, i))
+            for k in ('sources', 'cwd'):
+                r.pop(k, None)
 
 
 def main():
@@ -318,6 +350,7 @@ def main():
         shutil.copy2(tc.VPP, vpp)
         with ThreadPoolExecutor(max_workers=args.j) as pool:
             results = list(pool.map(lambda job: one_errors(job[0], args, includes, vpp) if args.suite == 'errors' else one(job, args, includes, vpp), jobs))
+    vtest_side(results, args)
     report = {'target': args.target, 'suite': args.suite,
               'scope': ('direct gcc.dg error-row parity (warning/note text is not checked)' if args.suite == 'errors' else 'direct gcc.dg run tests and/or direct gcc.dg/torture C files'),
               'selected_sources': len(paths), 'matching_sources': selected_count,

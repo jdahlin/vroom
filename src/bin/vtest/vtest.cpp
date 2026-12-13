@@ -141,25 +141,53 @@ void test_build_one(Test *t)
     test_path(errfile.data(), errfile.size(), t, ".err");
     int errfd = open(errfile.data(), O_WRONLY | O_CREAT | O_TRUNC, 0666);
     int devnull = open("/dev/null", O_WRONLY);
-    char **av = static_cast<char **>(
-        calloc(static_cast<size_t>(t->argc) + 6, sizeof(char *)));
-    int n = 0;
-    for (int i = 0; i < t->argc; i++)
-        av[n++] = t->argv[i];
-    av[n++] = const_cast<char *>("-c");
-    av[n++] = const_cast<char *>("-o");
-    av[n++] = object.data();
-    av[n] = nullptr;
-    driver::Environment e = {.cwd = t->cwd, .outfd = devnull, .errfd = errfd};
-    long long t0 = clock_nanoseconds();
-    int status = driver::job_run(n, av, &e);
-    compile_nanoseconds += clock_nanoseconds() - t0;
-    free(av);
+    /* the arguments hold one compile, or several (a test of more than one
+       source) apart by "--and": each its own object, all linked */
+    constexpr int max_sources = 8;
+    std::array<std::array<char, 4096>, max_sources> objects{};
+    int object_count = 0;
+    int status = 0;
     const char *reason = nullptr;
-    t0 = clock_nanoseconds();
-    if (!status)
-        reason = object_unsupported(object.data());
-    scan_nanoseconds += clock_nanoseconds() - t0;
+    long long t0 = 0;
+    for (int first = 0; first < t->argc && !status;) {
+        int last = first;
+        while (last < t->argc && strcmp(t->argv[last], "--and"))
+            last++;
+        if (object_count == max_sources) {
+            dprintf(errfd, "vtest: more than %d sources\n", max_sources);
+            status = 1;
+            break;
+        }
+        char *path = objects[static_cast<size_t>(object_count)].data();
+        if (object_count == 0)
+            snprintf(path, 4096, "%s", object.data());
+        else {
+            snprintf(path, 4096, "%s", object.data());
+            snprintf(path + strlen(path) - 2, 8, ".%d.o", object_count);
+        }
+        object_count++;
+        char **av = static_cast<char **>(
+            calloc(static_cast<size_t>(last - first) + 6, sizeof(char *)));
+        int n = 0;
+        for (int i = first; i < last; i++)
+            av[n++] = t->argv[i];
+        av[n++] = const_cast<char *>("-c");
+        av[n++] = const_cast<char *>("-o");
+        av[n++] = path;
+        av[n] = nullptr;
+        driver::Environment e = {
+            .cwd = t->cwd, .outfd = devnull, .errfd = errfd};
+        t0 = clock_nanoseconds();
+        status = driver::job_run(n, av, &e);
+        compile_nanoseconds += clock_nanoseconds() - t0;
+        free(av);
+        t0 = clock_nanoseconds();
+        if (!status && !reason)
+            reason = object_unsupported(path);
+        scan_nanoseconds += clock_nanoseconds() - t0;
+        first = last + 1;
+    }
+    int n = 0;
     if (reason && !exe_post_count) { /* (no C runtime files given for it) */
         dprintf(errfd, "vtest: not run in this process: %s\n", reason);
         t->status = "unsupported";
@@ -194,7 +222,8 @@ void test_build_one(Test *t)
         for (int i = 0; i < exe_pre_count; i++)
             lv[n++] = exe_pre[i];
     }
-    lv[n++] = object.data();
+    for (int i = 0; i < object_count; i++)
+        lv[n++] = objects[static_cast<size_t>(i)].data();
     if (reason) {
         for (int i = 0; i < link_input_count; i++)
             lv[n++] = link_inputs[i];

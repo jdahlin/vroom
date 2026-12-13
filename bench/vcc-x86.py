@@ -27,6 +27,7 @@ from collections import Counter, defaultdict
 from multiprocessing import Pool
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from hostenv import BUILD
+import vtestlib
 
 _spec = importlib.util.spec_from_file_location('ctests', os.path.join(os.path.dirname(os.path.abspath(__file__)), 'vcc-ctests.py'))
 ct = importlib.util.module_from_spec(_spec)
@@ -214,29 +215,15 @@ def vtest_run(ts, j):
     except (OSError, ValueError):
         times = {}
     jobs.sort(key=lambda c: -times.get(vtest_ident(c['t']), 1e9))
-    with open(f'{wd}/manifest', 'w') as m:
-        for c in jobs:
-            m.write('\x1f'.join([vtest_ident(c['t']), c['cwd']] + c['vfl'] + [c['t'][2]]) + '\n')
-    libs = [subprocess.run([CL, TGT, f'-print-file-name={l}'], capture_output=True, text=True).stdout.strip() for l in ('libm.so.6', 'libc.so.6')]
-    link = [x for l in [RTO] + ([LIBGCC] if LIBGCC else []) + libs for x in ('--link', l)]
-    # (thread-local storage needs the system's loader: those tests are linked with the C runtime around them)
-    def crt(n):
-        return subprocess.run(['gcc', f'-print-file-name={n}'], capture_output=True, text=True).stdout.strip()
-    link += [x for n in ('crt1.o', 'crti.o', 'crtbegin.o') for x in ('--exe-pre', crt(n))]
-    link += [x for n in ('libc_nonshared.a', 'crtend.o', 'crtn.o') for x in ('--exe-post', crt(n))]
-    r = subprocess.run([VT, 'build', f'{wd}/manifest', '-d', f'{wd}/o', '-j', str(j)] + (['--pie'] if PIC else []) + link)
-    if r.returncode:
-        sys.exit(f'vcc-x86: vtest build failed (exit {r.returncode})')
+    cases = [vtestlib.Case(vtest_ident(c['t']), c['cwd'], c['vfl'] + [c['t'][2]]) for c in jobs]
+    link = vtestlib.link_arguments(RTO, LIBGCC, CL)
+    built_results = vtestlib.build(cases, wd, VT, j, bool(PIC), link)
     stamp('vtest build')
     json.dump({l.split('\t')[0]: float(l.split('\t')[3]) for l in open(f'{wd}/o/build.tsv')}, open(f'{OUT}/vtest-times.json', 'w'))
     if os.environ.get('VTEST_TIMES'):
         for i, ms in sorted(((i, float(l.split('\t')[3])) for l in open(f'{wd}/o/build.tsv') for i in [l.split('\t')[0]]), key=lambda x: -x[1])[:8]:
             print(f'    slowest build: {ms:8.1f} ms  {i}', file=sys.stderr)
-    built, built_ms = {}, {}
-    for line in open(f'{wd}/o/build.tsv'):
-        i, st, code, ms = line.split('\t')
-        built[i] = st
-        built_ms[i] = float(ms)
+    built = {i: r.status for i, r in built_results.items()}
     todo, keys = [], {}
     for c in jobs:
         i = vtest_ident(c['t'])
@@ -252,17 +239,8 @@ def vtest_run(ts, j):
         except OSError:
             pass
         todo.append(i)
-    if todo:
-        r = subprocess.run([VT, 'run', '-d', f'{wd}/o', '--timeout', '20000'] + todo)
-        while r.returncode == 3:	# (a test closed or reopened stdout: vtest run saved its results, go on)
-            r = subprocess.run([VT, 'run', '-d', f'{wd}/o', '--timeout', '20000', '--resume'] + todo)
-        if r.returncode:
-            sys.exit(f'vcc-x86: vtest run failed (exit {r.returncode}); rerun one test: gdb --args {VT} run -d {wd}/o ID')
-    got = {}
-    if todo:	# (named tests: vtest run wrote results-named.tsv; nothing ran when every test passed from the cache)
-        for line in open(f'{wd}/o/results-named.tsv'):
-            i, st, code, _ = line.split('\t')
-            got[i] = (st, int(code))
+    ran = vtestlib.run(wd, VT, todo)
+    got = {i: (r.status, r.code) for i, r in ran.items()}
     for c in jobs:
         t, i = c['t'], vtest_ident(c['t'])
         if t in results:

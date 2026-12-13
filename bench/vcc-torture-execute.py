@@ -20,6 +20,7 @@ import re
 import subprocess
 import sys
 import tempfile
+import vtestlib
 
 spec = importlib.util.spec_from_file_location('torture_compile', Path(__file__).with_name('vcc-torture-compile.py'))
 tc = importlib.util.module_from_spec(spec)
@@ -63,9 +64,10 @@ def one(path, args, base, runner):
     if replaces_default_options(src, args.target):
         defaults = []
     opts = [*base, *defaults, *flags]
+    on_host = not args.target.startswith('aarch64')
     with tempfile.TemporaryDirectory(prefix='vcc-torture-run-') as wd:
         outputs = []
-        for compiler in ('clang', 'vcc'):
+        for compiler in (('clang',) if on_host else ('clang', 'vcc')):
             objects = []
             for i, source in enumerate(sources):
                 obj, asm = f'{wd}/{compiler}-{i}.o', f'{wd}/{compiler}-{i}.s'
@@ -89,9 +91,44 @@ def one(path, args, base, runner):
             if rc is None or rc != 0:
                 return result('skip' if compiler == 'clang' else 'fail', f'{compiler} execution: {rc}: {tc.detail(err)}')
             outputs.append(out)
+        if on_host:
+            # (vcc's side is built and run by vtest, all tests at once: main)
+            return {'name': name, 'status': 'vtest', 'reason': '', 'clang_out': outputs[0],
+                    'sources': [[*opts, str(source)] for source in sources], 'cwd': str(path.parent)}
         if outputs[0] != outputs[1]:
             return result('fail', 'stdout differs from clang')
     return result('pass')
+
+
+def vtest_side(results, args):
+    """vcc's side of the tests that have a clang output: one vtest build, one vtest run"""
+    pending = [r for r in results if r['status'] == 'vtest']
+    if not pending:
+        return
+    import tempfile as tmp
+    vtest = os.path.join(os.path.dirname(tc.VPP), 'vtest')
+    ident = {r['name']: r['name'].replace('/', '__') for r in pending}
+    with tmp.TemporaryDirectory(prefix='vcc-torture-vtest-') as wd:
+        cases = [vtestlib.Case(ident[r['name']], r['cwd'], *r['sources']) for r in pending]
+        built = vtestlib.build(cases, wd, vtest, args.j, False, vtestlib.link_arguments(None, None, tc.CLANG))
+        ran = vtestlib.run(wd, vtest, [i for i, b in built.items() if b.status in vtestlib.RUNNABLE], args.timeout * 1000)
+        for r in pending:
+            i = ident[r['name']]
+            b = built[i]
+            if b.status in ('compile', 'unsupported'):
+                r['status'], r['reason'] = 'fail', 'vcc compile: ' + tc.detail(vtestlib.build_error(wd, i))
+            elif b.status in ('link', 'load'):
+                r['status'], r['reason'] = 'fail', 'vcc link: ' + tc.detail(vtestlib.build_error(wd, i))
+            else:
+                x = ran[i]
+                if x.status != 'ok' or x.code != 0:
+                    r['status'], r['reason'] = 'fail', f'vcc execution: {x.status} {x.code}: ' + tc.detail(vtestlib.program_error(wd, i))
+                elif vtestlib.output(wd, i) != r['clang_out']:
+                    r['status'], r['reason'] = 'fail', 'stdout differs from clang'
+                else:
+                    r['status'], r['reason'] = 'pass', ''
+            for k in ('clang_out', 'sources', 'cwd'):
+                r.pop(k, None)
 
 
 def main():
@@ -118,6 +155,7 @@ def main():
         ap.error('no matching tests; fetch GCC with bench/fetch-testsuites.sh gcc')
     with ThreadPoolExecutor(max_workers=args.j) as pool:
         results = list(pool.map(lambda p: one(p, args, base, runner), paths))
+    vtest_side(results, args)
     if args.json:
         args.json.parent.mkdir(parents=True, exist_ok=True)
         args.json.write_text(json.dumps({'target': args.target, 'optimization': args.opt, 'results': results}, indent=2) + '\n')
