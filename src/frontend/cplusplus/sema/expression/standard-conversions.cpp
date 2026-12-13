@@ -93,9 +93,12 @@ AnalysisResult SemanticAnalysis::operand_value(SyntaxRef at,
                           "expr.mptr.oper");
     /* [ext:gnu_vector_size] an operand's value: no xvalue any more */
     m.xvalue_lane = false;
-    if (m.category == ValueCategory::Prvalue)
-        return AnalysisResult::WellFormed;
     const struct Type record = type_table[m.type.unqualified()];
+    /* [conv.array]/1: an rvalue of array type decays too (a temporary
+       array, materialized) */
+    if (m.category == ValueCategory::Prvalue &&
+        record.kind != Type::Kind::Array)
+        return AnalysisResult::WellFormed;
     Constness address = Constness::Unknown;
     if (m.evaluation == Constness::NotConstant)
         address = Constness::NotConstant;
