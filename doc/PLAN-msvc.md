@@ -136,6 +136,37 @@ tests of `src/test/common` and `src/test/port` there (`bench/msvc-unit-tests.ps1
   `vcc` linking MSVC executables itself (vlink takes link.exe's command line since M3; the driver does not call it yet), the harnesses that need
   Python, clang or POSIX tools on Windows.
 
+## CI on a Windows runner (`.github/workflows/msvc.yml`, status 2026-12-13: written, first run pending)
+
+Three jobs in `premerge.yml` (and `gate`'s needs), the same scripts as the local VM flow:
+
+1. `headers` (windows-2025): `bench/msvc-export-headers.ps1 -Out` copies the first five of vcvars' INCLUDE directories
+   (MSVC, its VS include, UCRT, um, shared) into a one-day artifact (never committed: not redistributable).  The job
+   also prints what the image has (clang++, link, vswhere, cores).
+2. `cross` (Linux, the CI image): `ci/premerge.sh msvc` builds vpp, makes libc++'s headers for the target
+   (`bench/msvc-libcxx-headers.sh`: the image's libc++ with a `__config_site` for the Microsoft ABI, Win32 threads, no
+   localization/filesystem), cross-compiles vcc's sources and the unit tests (`bench/msvc-self.py --out`), and selects the
+   cxx/run programs (`bench/msvc-run-tests.py --emit`, `-n 150`).
+3. `windows` (windows-2025): `link.exe` links `vpp-self.exe` and it runs (`msvc-link-self.ps1`, `msvc-run-self.ps1`); the
+   unit tests of `src/test/common` and `src/test/port` link and run (`msvc-unit-tests.ps1`); `vpp-self.exe` compiles the
+   selected programs, link.exe links them and they run, against the exit codes of `clang++ -O2 --target=x86_64-pc-windows-msvc`
+   on the runner (`msvc-run-tests.ps1 -Compile -Oracle`, judged by `msvc-run-tests.py --judge` against
+   `bench/msvc-run-known.txt`).
+
+The scripts take `-Work/-Archive/-Root/-Self` (defaults: the VM's paths) and find vcvars with vswhere
+(`bench/msvc-common.ps1`).  With clang for the MSVC target as the oracle, the `oracle` rows of the known list (written for
+clang for MinGW under Wine) do not apply: CI reads only `gap` and `cioracle` rows, and a source the oracle does not build is
+`SKIP`.  Rows for what the new oracle shows are added by the first runs (kind `cioracle`, with the reason).
+
+Not covered by CI: `-n 150` of the 2350 programs (the VM runs all), the EH/interop tests that need cl.exe-built
+objects (`bench/vcc-msvc-throw.py`, `bench/vcc-msvc-interop.py`: cl.exe is on the runner, not yet driven), the diagnostics
+and mangling harnesses against cl.exe, and `msvc-same-wine.py`.
+
+Found while writing it: at `8ae6c93c8` nothing that includes `<type_traits>` compiles for the target (591 of 658 sources of
+`msvc-vpp-sources.txt`): libc++'s `__max_align_impl : _AlignedAsT<Args>...` has several empty bases with `alignas`, and
+`empty_extent_unmodelled` (`abi/microsoft/layout.cpp`, from d143e1e1d) refuses that layout.  clang's: the bases at 0, 8, 16, the class
+`sizeof` 16 (`struct M : E1, E2` with `alignas(8)` empties: `sizeof` 8, `nvsize` 8).
+
 ## Exceptions on the MSVC ABI (steps EW0-EW6; decided 2026-12-14: cl.exe-compatible tables)
 
 Decision: vcc emits what cl.exe emits, so that a throw crosses object files

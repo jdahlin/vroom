@@ -1,6 +1,8 @@
 # NAME, KIND, RESULT, reason.  RESULT: the result line's text after the name (what vcc's binary gives); any other result is unexpected.
 # KIND oracle: the expected exit code (clang for x86_64-w64-mingw32 under Wine) is not the
 # MSVC target's (Itanium layout, 80-bit long double, LP64 assumptions in the test), vcc's result is right.
+# KIND cioracle: the same for CI, where clang++ for x86_64-pc-windows-msvc on the runner is the oracle (bench/msvc-run-tests.ps1 -Oracle);
+# the `oracle` rows are the VM's (clang for MinGW under Wine) and do not apply there.
 # KIND gap: vcc is wrong or refuses, with the step that fixes it.  A test that passes while listed is an error.
 derived-nested-local	oracle	exit 0 want 4	sizeof of a class with a base: Itanium reuses the base's tail padding
 old-alignas-layout	oracle	exit 1 want 0	Microsoft layout

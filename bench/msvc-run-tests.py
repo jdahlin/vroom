@@ -4,8 +4,51 @@ x86_64-pc-windows-msvc, MSVC's link.exe links it in the VM (bench/msvc-run-tests
 import re, argparse, glob, hashlib, os, subprocess, sys, tarfile, tempfile, time
 from concurrent.futures import ThreadPoolExecutor
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import msvc_common
+
 R = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SCP = ['-P', '2222', '-o', 'UserKnownHostsFile=' + os.path.expanduser('~/vm/winmsvc/run/known_hosts'), '-o', 'LogLevel=ERROR']
+
+
+def judge(lines, kind, sources=None, all_sources=None, ran=None, built=(), cached=(), pattern='', n=0, skipped=0):
+    """Compare result lines with bench/msvc-run-known.txt.  KIND is the oracle kind of the run whose rows apply
+    besides the gaps: 'oracle' (clang for MinGW under Wine, the VM) or 'cioracle' (clang for MSVC on Windows, CI)."""
+    sources = sources or {}
+    all_sources = all_sources or {}
+    ran = ran or {l.split()[1] for l in lines}
+    known = {}
+    for l in open(f'{R}/bench/msvc-run-known.txt'):
+        if l.strip() and not l.startswith('#'):
+            name, k, result, why = l.rstrip('\n').split('\t')
+            if k in ('gap', kind):
+                known[name] = (k, result)
+    unexpected = 0
+    known_count = {'oracle': 0, 'cioracle': 0, 'gap': 0}
+    for l in lines:
+        words = l.split()
+        name = words[1]
+        stage = 'FAIL'
+        if not known.get(name, ('', 'x'))[1]:
+            stage = 'COMPILE'
+        if name in known and words[0] == stage and ' '.join(words[2:]) == known[name][1]:
+            known_count[known[name][0]] += 1
+            continue
+        if name in known and l.startswith('PASS'):
+            print(f'XPASS {name} passes but is listed in bench/msvc-run-known.txt')
+            unexpected += 1
+        elif name in known:
+            print(f'{l}  (listed with: {known[name][1]})')
+            unexpected += 1
+        elif not l.startswith('PASS'):
+            print(l)
+            unexpected += 1
+    for name, (k, _) in known.items():
+        if name in all_sources and name not in ran and not pattern and n >= 5000:
+            known_count[k] += 1
+    counts = {k: sum(l.startswith(k) for l in lines) for k in ('PASS', 'FAIL', 'LINK')}
+    print(f'msvc-run-tests: {counts["PASS"]} pass, {unexpected} unexpected, {known_count["oracle"] + known_count["cioracle"]} oracle differences, {known_count["gap"]} known gaps (of {len(lines)}; {len(cached)} from the cache; {skipped} the oracle does not build)')
+    return 1 if unexpected else 0
 
 
 def main():
@@ -17,16 +60,23 @@ def main():
     a.add_argument('--ext', default='cpp')
     a.add_argument('--on-windows', action='store_true', help='compile on Windows too: vpp-self.exe in the VM (default: vpp on Linux)')
     a.add_argument('--no-cache', action='store_true', help='run every test again (results are cached per test text, compiler and runtime library)')
+    a.add_argument('--emit', metavar='TGZ', help='CI: write the selected sources (sources.txt) to TGZ and stop; Windows compiles them and takes clang++ for MSVC as the oracle')
+    a.add_argument('--judge', metavar='FILE', help='CI (on Windows): judge the result lines of bench/msvc-run-tests.ps1 in FILE against the known rows; --emit selected the tests')
     a.add_argument('pattern', nargs='?', default='')
     o = a.parse_args()
     tests = sorted(glob.glob(f'{R}/src/test/{o.suite}/*{o.pattern}*.{o.ext}'))
     tests = [t for t in tests if not any(k in open(t, errors='replace').read() for k in ('__FILE__', 'assert', 'cxx-run-units', 'source_location', 'arm_neon.h', 'arm_acle.h', 'arm_sve.h'))]
     tests = tests[::max(1, len(tests) // o.n)]
-    inc = [f'{R}/build/msvc-libcxx/v1', '/usr/lib/llvm-23/lib/clang/23/include'] + [f'{R}/build/msvc-win/{i}' for i in range(5)]
+    inc = msvc_common.system_includes(R)
     flags = ['--target=x86_64-pc-windows-msvc', '-std=gnu++23', '-w', f'-O{o.O}', '-x', 'c++' if o.ext == 'cpp' else 'c', '-c']
     for i in inc:
         flags += ['-isystem', i]
-    tmp = tempfile.mkdtemp(dir='/tmp/claude-1000')
+    if o.judge:
+        lines = [l.strip() for l in open(o.judge, errors='replace') if l.startswith(('PASS', 'FAIL', 'LINK', 'COMPILE', 'CRASH', 'EMPTY'))]
+        skipped = sum(l.startswith('SKIP') for l in open(o.judge, errors='replace'))
+        return judge(lines, 'cioracle', skipped=skipped)
+    tmp = tempfile.mkdtemp(dir=os.environ.get('TMPDIR'))
+
 
     def test_flags(t):
         m = re.search(r'cxx-run-flags:([^*\n]*)', open(t, errors='replace').read())
@@ -38,6 +88,14 @@ def main():
         return n if r.returncode == 0 else None
 
     sources = {os.path.basename(t).rsplit('.', 1)[0]: t for t in tests}
+    if o.emit:
+        with open(f'{tmp}/sources.txt', 'w') as f:
+            for n, t in sources.items():
+                f.write(f'{n} {os.path.relpath(t, R)} {" ".join(test_flags(t))}\n')
+        with tarfile.open(o.emit, 'w:gz') as tf:
+            tf.add(f'{tmp}/sources.txt', arcname='sources.txt')
+        print(f'{len(sources)} sources selected')
+        return 0
     all_sources = dict(sources)
     mingw = os.environ.get('VCC_MINGW', '/source/vroom/work/llvm-mingw/llvm-mingw-20261104-ucrt-ubuntu-22.04-x86_64/bin')
     cache = f'{R}/build/msvc-run-expected'
@@ -97,42 +155,7 @@ def main():
             open(result_key(name), 'w').write(l + '\n')
     for n in cached:
         lines.append(open(result_key(n)).read().strip())
-    known = {}
-    for l in open(f'{R}/bench/msvc-run-known.txt'):
-        if l.strip() and not l.startswith('#'):
-            name, kind, result, why = l.rstrip('\n').split('\t')
-            known[name] = (kind, result)
-    ran = {l.split()[1] for l in lines}
-    unexpected = 0
-    known_count = {'oracle': 0, 'gap': 0}
-    for l in lines:
-        words = l.split()
-        name = words[1]
-        # a known entry with no result is a source the compiler refuses
-        # (COMPILE); one with a result is a run that fails (FAIL): a LINK
-        # failure matches neither
-        stage = 'FAIL'
-        if not known.get(name, ('', 'x'))[1]:
-            stage = 'COMPILE'
-        if name in known and words[0] == stage and ' '.join(words[2:]) == known[name][1]:
-            known_count[known[name][0]] += 1
-            continue
-        if name in known and l.startswith('PASS'):
-            print(f'XPASS {name} passes but is listed in bench/msvc-run-known.txt')
-            unexpected += 1
-        elif name in known:
-            print(f'{l}  (listed with: {known[name][1]})')
-            unexpected += 1
-        elif not l.startswith('PASS'):
-            print(l)
-            unexpected += 1
-    # a listed test that was not run (refused to compile for the target) is a known gap when it says so
-    for name, (kind, _) in known.items():
-        if name in all_sources and name not in ran and not o.pattern and o.n >= 5000:
-            known_count[kind] += 1
-    counts = {k: sum(l.startswith(k) for l in lines) for k in ('PASS', 'FAIL', 'LINK')}
-    print(f'msvc-run-tests: {counts["PASS"]} pass, {unexpected} unexpected, {known_count["oracle"]} oracle differences, {known_count["gap"]} known gaps (of {len(built) + len(cached)}; {len(cached)} from the cache)')
-    return 1 if unexpected else 0
+    return judge(lines, 'oracle', sources=sources, all_sources=all_sources, ran={l.split()[1] for l in lines}, built=built, cached=cached, pattern=o.pattern, n=o.n)
 
 
 sys.exit(main())

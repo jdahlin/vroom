@@ -84,7 +84,7 @@
       },
       "filter": {
         "exclude": {
-          "label": "^(arm64|generic|asan|tsan|tsan-vccd|musl|macos)$"
+          "label": "^(arm64|generic|asan|tsan|tsan-vccd|musl|macos|msvc)$"
         }
       }
     },
@@ -152,6 +152,19 @@
       "filter": {
         "include": {
           "label": "^musl$"
+        }
+      },
+      "output": {
+        "outputOnFailure": true
+      }
+    },
+    {
+      "name": "msvc",
+      "inherits": "vcc",
+      "configurePreset": "vcc",
+      "filter": {
+        "include": {
+          "label": "^msvc$"
         }
       },
       "output": {
@@ -260,6 +273,23 @@
         {
           "type": "test",
           "name": "musl"
+        }
+      ]
+    },
+    {
+      "name": "msvc",
+      "steps": [
+        {
+          "type": "configure",
+          "name": "vcc"
+        },
+        {
+          "type": "build",
+          "name": "vcc"
+        },
+        {
+          "type": "test",
+          "name": "msvc"
         }
       ]
     },

@@ -22,6 +22,9 @@ import subprocess
 import sys
 import tempfile
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import msvc_common
+
 R = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SRC = f'{R}/src'
 SCP = ['-P', '2222', '-o', 'UserKnownHostsFile=run/known_hosts', '-o', 'LogLevel=ERROR']
@@ -30,12 +33,12 @@ LIBRARY = ['common/fail.cpp', 'common/constant-arithmetic.cpp', 'port/reserve.cp
 
 
 LEVEL = '-O1'
+OUT = None  # --out DIR: archives go there instead of to the VM
 LOW = {}  # source -> flags added for it alone (bisecting a miscompile: -O0, -fvir-passes=-NAME)
 
 
 def compile_command(vpp, source, out, extra):
-    headers = [f'{R}/build/msvc-libcxx/v1', '/usr/lib/llvm-23/lib/clang/23/include'] + [
-        f'{R}/build/msvc-win/{i}' for i in range(5)]
+    headers = msvc_common.system_includes(R)
     cmd = [vpp, '--target=x86_64-pc-windows-msvc', '-resource-dir=/usr/lib/llvm-23/lib/clang/23', '-x', 'c++',
            '-std=gnu++23', '-fno-exceptions', '-fno-rtti', LEVEL, '-I', 'include', '-I', 'include/host-vcc', '-I',
            'include/host-windows', '-include', 'host/posix.h', '-I', f'{R}/build/linux/src/generated/include', '-I', '.',
@@ -69,6 +72,9 @@ def vccrt(vpp, directory):
 
 
 def in_vm(vm, archive, guest_archive, script):
+    if not vm:  # --out: the archive is the product, a Windows runner links it (bench/msvc-link-self.ps1 -Archive)
+        shutil.copy(archive, f'{OUT}/{guest_archive}')
+        return
     vm_dir = os.path.dirname(vm)
     subprocess.run(['scp', '-q', *SCP, archive, f'Administrator@127.0.0.1:/{guest_archive}'], cwd=vm_dir, check=True)
     r = subprocess.run([vm, 'ssh', f'& Z:\\bench\\{script}'], cwd=vm_dir)
@@ -101,15 +107,21 @@ def main():
     p.add_argument('-O', default='1', choices=['0', '1', '2', '3'], help='the level vcc is built at (default 1)')
     p.add_argument('--low', action='append', default=[], metavar='SOURCE', help='SOURCE or SOURCE=FLAG: compile it at -O0, or with FLAG (bisecting)')
     p.add_argument('--vm', default=os.path.expanduser('~/vm/winmsvc/vm.sh'))
+    p.add_argument('--out', metavar='DIR', help='write vccself-objs.tgz and vccut.tgz to DIR instead of linking in the VM (CI: msvc.yml)')
     p.add_argument('--vpp', default=f'{R}/build/linux/src/vpp')
     a = p.parse_args()
-    global LEVEL
+    global LEVEL, OUT
+    if a.out:
+        OUT = os.path.abspath(a.out)
+        os.makedirs(OUT, exist_ok=True)
+        a.vm = None
     LEVEL = '-O' + a.O
     for item in a.low:
         source, _, flag = item.partition('=')
         LOW[source] = [flag or '-O0']
     if not (a.sources or a.tests):
         a.sources = a.tests = True
+    os.makedirs(f'{R}/build', exist_ok=True)
     with tempfile.TemporaryDirectory(prefix='msvc-self-', dir=f'{R}/build') as tmp:
         if a.sources:
             objs = f'{tmp}/msvc'
