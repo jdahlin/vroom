@@ -327,6 +327,12 @@ int check_main(int argc, char **argv)
             c.verbose = true;
         else if (!strcmp(a, "--selftest"))
             test = true;
+        else if (!strcmp(a, "--report"))
+            c.report = true;
+        else if (!strcmp(a, "-j") && i + 1 < argc)
+            c.jobs = atoi(argv[++i]);
+        else if (!strcmp(a, "--checks") && i + 1 < argc)
+            c.checks = argv[++i];
         else if (!strcmp(a, "--lines") && i + 1 < argc)
             c.lines = atoi(argv[++i]);
         else if (!strcmp(a, "--root") && i + 1 < argc)

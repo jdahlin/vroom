@@ -437,7 +437,7 @@ the build's flags (macOS, 5 jobs):
 ### 6.4 Validation: clang is the reference
 
 As everywhere else in the tree, a rule is right when clang agrees.  Each row
-of `rules.inc` names its reference; a harness (`bench/cxx-lint.py`) runs
+of `rules.inc` names its reference; a harness (`vtest check lint`) runs
 both and compares the sets of `file:line:column`:
 
 - on `src/test/lint/RULE-*.cpp`, small cases with snapshots of the
@@ -549,7 +549,7 @@ fast code are in `RESEARCH-cxx-performance.md`.
 2. **Decide** the open rules (section 8) and write them into `STYLE.md` as
    its C++ part.
 3. **The lint's frame and the syntax rules**: the table, `--lint` for C++,
-   suppression, baseline, `bench/cxx-lint.py` with clang as reference.
+   suppression, baseline, `vtest check lint` with clang as reference.
    First rules 5 and 6, since the hooks give a second oracle; then 7-14,
    16, 17, 19, 22, 27, 29.
 4. **Names** (21, 24, 25, 30) as lookup covers our code.

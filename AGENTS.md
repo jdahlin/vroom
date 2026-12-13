@@ -742,7 +742,7 @@ argument in the thread.
 - Modern C++ (doc/PLAN-modernize.md): `.clang-tidy` enables clang-tidy's
   modernize checks by name (`auto`, range-`for`, designated initializers,
   named casts, `= default`, `override`, structured bindings, ...);
-  `bench/cxx-lint.py` (CI, and the pre-commit hook) holds them against
+  `vtest check lint` (CI, and the pre-commit hook) holds them against
   `bench/cxx-lint-baseline.json`, so new code meets them.  Readable, modern
   code wins over the older style where they disagree.  The checks left out,
   each with its reason, are listed in `.clang-tidy`.
