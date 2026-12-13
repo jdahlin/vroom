@@ -1359,8 +1359,13 @@ SemanticAnalysis::conditional_class_operands(SyntaxRef n, ExpressionMeaning &e2,
                                conversion_function_call(n, e3, to3, false));
                     converted = made_e3;
                 }
-                if (converted)
+                if (converted) {
+                    /* the built-in candidates take promoted types: two
+                       bool conversions give an int */
+                    if (is_arithmetic(e2.type) && is_arithmetic(e3.type))
+                        usual_arithmetic_conversions(e2, e3);
                     return AnalysisResult::WellFormed;
+                }
             }
         }
         if (conversions)

@@ -210,6 +210,12 @@ AnalysisResult SemanticAnalysis::narrowing(SyntaxRef at,
         narrows = significant > b.long_double_fraction_bits + 1u;
         return AnalysisResult::WellFormed;
     }
+    /* a value analysis could not fold: taken not to narrow */
+    if (m.evaluation == Constness::Unknown &&
+        f != FundamentalType::LongDouble && t != FundamentalType::LongDouble) {
+        narrows = false;
+        return AnalysisResult::WellFormed;
+    }
     if (m.evaluation == Constness::Unknown ||
         f == FundamentalType::LongDouble || t == FundamentalType::LongDouble)
         return not_supported_because(

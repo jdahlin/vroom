@@ -148,6 +148,8 @@ SemanticAnalysis::alias_type(AliasDeclaration n, bool may_define)
 {
     TypedefMeaning alias;
     alias.name = n.identifier().token();
+    ScopedValue<uint32_t> declaring(declaring_alias,
+                                    tokens.identifier(alias.name));
     QualifiedType &type = alias.type;
     /* using identifier attribute-specifier-seq_opt = defining-type-id ;
        the attributes only those that change nothing vcc generates and
@@ -1407,22 +1409,7 @@ AnalysisResult SemanticAnalysis::init_declarator(SyntaxRef declaration,
        conditions on its parameters are evaluated per call
        (enable_if_declared), as a constructor's (abseil's ABSL_BAD_CALL_IF)
        */
-    bool namespace_function = !function_state.active && !defining_class;
-    /* (only beside unavailable, the overload no call may choose: any other
-       condition on the parameters is not analysed) */
-    if (namespace_function) {
-        bool unavailable = false;
-        for (TokenIndex t = declaration.first_token();
-             t < declaration.end_token() && !unavailable; t++) {
-            if (tokens[t].kind != TokenKind::Identifier)
-                continue;
-            size_t length = 0;
-            const char *text = identifier_text(tokens.identifier(t), &length);
-            unavailable =
-                text && length == 11 && !memcmp(text, "unavailable", 11);
-        }
-        namespace_function = unavailable;
-    }
+    bool namespace_function = !function_state.active;
     size_t pending = pending_enable_ifs.size();
     AnalysisResult r = AnalysisResult::WellFormed;
     {
@@ -1433,8 +1420,6 @@ AnalysisResult SemanticAnalysis::init_declarator(SyntaxRef declaration,
                                      definition);
     }
     if (namespace_function && pending_enable_ifs.size() != pending) {
-        /* (only beside unavailable, the overload no call may choose: any
-           other condition on the parameters is not analysed) */
         if (r == AnalysisResult::WellFormed && last_declared &&
             entity_table[last_declared].kind == Entity::Kind::Function)
             enable_if_declared(declaration, last_declared);
@@ -1661,7 +1646,8 @@ AnalysisResult SemanticAnalysis::declare_with_initializer(
        target) */
     if (is_function_type && m.qualifier)
         qualified_others -= GnuFlag::Noreturn | GnuFlag::Nodebug |
-                            GnuFlag::Nothrow | GnuFlag::Dllimport;
+                            GnuFlag::Nothrow | GnuFlag::Dllimport |
+                            GnuFlag::EnableIf;
     /* [dcl.align]/6: the defining declaration of a variable may have an
        alignment its other declarations have not (partition_alloc's static
        member); [ext:gnu_attributes] visibility on the definition of a

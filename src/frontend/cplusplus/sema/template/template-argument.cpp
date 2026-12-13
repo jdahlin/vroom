@@ -2114,6 +2114,26 @@ AnalysisResult SemanticAnalysis::address_argument(SyntaxRef at,
         if (last.is_token() && last.keyword() == StandardKeyword::Nullptr &&
             m.type.unqualified() == to.unqualified())
             return AnalysisResult::WellFormed;
+        /* [temp.arg.nontype]/5 (C++11, C++14): a cast null pointer constant
+           of the parameter's type is its null pointer value; of another
+           pointer type it does not match (clang's "null non-type template
+           argument of type ... does not match") */
+        const Type::Kind given_kind = type_table[m.type.unqualified()].kind;
+        if (tokens.files.behavior.edition < StandardEdition::Cplusplus17 &&
+            tokens.files.behavior.has(LanguageFeature::RvalueReferences) &&
+            (given_kind == Type::Kind::Pointer ||
+             given_kind == Type::Kind::PointerToMember) &&
+            r.kind == Type::Kind::Pointer &&
+            m.evaluation == Constness::Constant && m.value == 0 &&
+            !contains_placeholder(to) && !depends_on_template_parameter(to) &&
+            !depends_on_template_parameter(m.type)) {
+            if (m.type.unqualified() == to.unqualified())
+                return AnalysisResult::WellFormed;
+            return ill_formed(at,
+                              "a null pointer argument of another type than "
+                              "the parameter's",
+                              "temp.arg.nontype");
+        }
     }
     if (!e) {
         /* [temp.arg.nontype]/2: the pointer or reference value shall not
@@ -2170,6 +2190,20 @@ AnalysisResult SemanticAnalysis::address_argument(SyntaxRef at,
             return ill_formed(at,
                               "the argument of a pointer or reference "
                               "parameter shall name an object or function",
+                              "temp.arg.nontype");
+        /* [temp.arg.nontype]/2 (C++11, C++14): a reference parameter's
+           argument names an object or function with linkage: a subobject
+           or bit-field is none (clang's "does not refer to any
+           declaration") */
+        if (tokens.files.behavior.edition < StandardEdition::Cplusplus17 &&
+            (r.kind == Type::Kind::LvalueReference ||
+             r.kind == Type::Kind::RvalueReference) &&
+            m.category != ValueCategory::Prvalue && !contains_placeholder(to) &&
+            !depends_on_template_parameter(to) &&
+            !depends_on_template_parameter(m.type))
+            return ill_formed(at,
+                              "the argument of a reference parameter shall "
+                              "name an object or function",
                               "temp.arg.nontype");
         return not_supported_because(
             at, "temp.arg.nontype",

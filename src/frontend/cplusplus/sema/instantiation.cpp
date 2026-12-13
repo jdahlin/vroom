@@ -325,6 +325,8 @@ AnalysisResult SemanticAnalysis::instantiate(SyntaxRef at,
                  "a conversion function template's type is ill-formed",
                  "a function template's declarator is ill-formed",
                  "declaring the specialization is ill-formed"});
+            if (r == AnalysisResult::IllFormed)
+                return ill_formed(at, details[stage], "temp.deduct");
             return not_supported_because(at, "temp.deduct", details[stage]);
         }
     }
@@ -879,8 +881,7 @@ AnalysisResult SemanticAnalysis::instantiate_class(
                construct analysed, reported where it was first needed) */
             /* (in a later declaration clang judges nothing: the class is
                invalid, which this analysis does not follow) */
-            if (x.class_ill_formed && x.failed_in == current_declaration &&
-                !substituting)
+            if (x.class_ill_formed && !substituting)
                 return ill_formed(at,
                                   "the implicit instantiation of this "
                                   "specialization is ill-formed",

@@ -579,6 +579,13 @@ AnalysisResult SemanticAnalysis::named_entity(TokenIndex t, EntityIndex e,
                 } else if (!forced_odr_use && known_constant) {
                     deferred_use = true;
                     not_odr_usable_in = function_state.function;
+                } else if (x.usable == Constness::NotConstant &&
+                           !forced_odr_use) {
+                    return ill_formed_at_token(
+                        t,
+                        "a local variable of the enclosing function is "
+                        "odr-used where it is not odr-usable",
+                        "basic.def.odr");
                 } else {
                     return not_supported_because(
                         current_declaration, "basic.def.odr",

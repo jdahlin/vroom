@@ -1304,9 +1304,10 @@ AnalysisResult SemanticAnalysis::best_viable_function(
             /* two specializations neither more specialized (or partial
                ordering analysis cannot tell): clang's ambiguity, not
                claimed */
-            return not_supported_because(at, "temp.func.order",
-                                         "template specializations that "
-                                         "partial ordering does not separate");
+            return ill_formed(at,
+                              "the call is ambiguous: partial ordering does "
+                              "not separate the specializations",
+                              "temp.func.order");
         bool user_defined2 = false;
         for (size_t k = 0; k < width; k++)
             if (ics[w * width + k].kind ==

@@ -874,7 +874,17 @@ AnalysisResult SemanticAnalysis::member_reference(SyntaxRef n,
         name = function_name.id;
     } else if (destructor_id(member)) {
         /* [expr.prim.id.dtor]/2: a destructor's name can be the callee of
-           a call only (a parenthesized one is not analysed) */
+           a call only (a parenthesized callee, (s.~S)(), is not analysed:
+           the ) and ( after it tell it from (s.~S);) */
+        TokenIndex after = n.end_token();
+        bool parenthesized_callee =
+            is_operator(tokens[after],
+                        PreprocessingOpOrPunc::RightParenthesis) &&
+            is_operator(tokens[after + 1],
+                        PreprocessingOpOrPunc::LeftParenthesis);
+        if (!parenthesized_callee)
+            return ill_formed(n, "a reference to a destructor shall be called",
+                              "expr.prim.id.dtor");
         return not_supported_because(
             n, "expr.prim.id.dtor",
             "a destructor name in a member access that is not called");

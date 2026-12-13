@@ -2400,12 +2400,22 @@ AnalysisResult SemanticAnalysis::named_specialization(
         set.append(i < given);
     }
     matching_declaration = true;
+    uint32_t unknowns = deduction_unknowns;
     bool deduced_from_declaration =
         deduce_type(t.type, type, values, set, true);
     matching_declaration = false;
-    if (!deduced_from_declaration)
+    if (!deduced_from_declaration) {
+        /* [temp.deduct.decl]/1: a deduction that follows every rule and
+           fails matches no template: an error */
+        if (deduction_unknowns == unknowns &&
+            !depends_on_template_parameter(type))
+            return ill_formed(n,
+                              "the declared type deduces no arguments: no "
+                              "function template matches",
+                              "temp.deduct.decl");
         return not_supported_because(n, "temp.deduct.decl",
                                      "the declared type deduces no arguments");
+    }
     size_t refusals_before = unsupported.size();
     r = default_template_arguments(n, ft, values, set);
     if (r != AnalysisResult::WellFormed)

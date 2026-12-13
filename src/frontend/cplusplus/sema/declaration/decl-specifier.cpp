@@ -420,9 +420,13 @@ AnalysisResult SemanticAnalysis::decl_specifier_seq(SyntaxRef seq, Specified &s,
                     if (!allow_placeholder && forbidden[0])
                         return placeholder_not_allowed(
                             final_part.first_token());
+                    /* [ext:clang] decltype(auto) is accepted before C++14
+                       as an extension (-Wc++14-extensions) */
+                    bool extension = decltype_auto && !named_concept;
                     if (!allow_placeholder ||
-                        !tokens.files.behavior.has(
-                            LanguageFeature::ReturnTypeDeduction))
+                        (!extension &&
+                         !tokens.files.behavior.has(
+                             LanguageFeature::ReturnTypeDeduction)))
                         return not_supported_because(
                             seq, "dcl.spec.auto",
                             "a constrained or decltype(auto) placeholder here "
@@ -557,7 +561,13 @@ AnalysisResult SemanticAnalysis::decl_specifier_seq(SyntaxRef seq, Specified &s,
                    template-argument-list, or as a placeholder where
                    deduction is allowed (clang's "use of class template
                    requires template arguments") */
-                if (cand && !allow_placeholder && class_template_of(cand) &&
+                bool alias_without_arguments = cand &&
+                                               alias_template_of(cand) &&
+                                               tokens.files.behavior.edition <
+                                                   StandardEdition::Cplusplus20;
+                if (cand &&
+                    (alias_without_arguments ||
+                     (!allow_placeholder && class_template_of(cand))) &&
                     type_argument_expected(t))
                     return ill_formed_at_token(t,
                                                "a class template's name is "
@@ -565,6 +575,14 @@ AnalysisResult SemanticAnalysis::decl_specifier_seq(SyntaxRef seq, Specified &s,
                                                "template arguments",
                                                "temp.names");
                 EntityIndex unknown = e;
+                /* [basic.scope.pdecl]/3: an alias is declared after its
+                   defining-type-id: using T = T; names nothing */
+                if (!unknown && !found.unknown && !found.ambiguous &&
+                    declaring_alias &&
+                    declaring_alias == tokens.identifier(t) &&
+                    !instantiation_depth && !substituting)
+                    return ill_formed_at_token(t, "unknown type name",
+                                               "basic.scope.pdecl");
                 if (!unknown) {
                     AnalysisResult r = not_supported(
                         seq,

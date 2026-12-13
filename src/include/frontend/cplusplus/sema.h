@@ -5807,6 +5807,9 @@ class SemanticAnalysis
     /* the declarator analysed now is a static member function's, its
        trailing-return-type among them ([over.call.func]/3) */
     bool declarator_static_member = false;
+    /* the identifier of the alias-declaration whose defining-type-id is
+       analysed now ([basic.scope.pdecl]/3: not declared before its end) */
+    uint32_t declaring_alias = 0;
     /* this has only its type here: an unevaluated operand of such a
        declarator */
     bool in_declarator_with_this() const
@@ -6674,6 +6677,9 @@ class SemanticAnalysis
         /* the declarator's parameters, which the specifier may name: a
            range of pending_noexcept_parameters */
         size_t first_parameter = 0, parameter_count = 0;
+        /* the declarator's cv-qualifier-seq: this's pointee in the specifier
+           ([expr.prim.this]/2) */
+        Qualifiers cv = cv_none;
     };
     OwnedArray<PendingNoexcept> pending_noexcepts;
     /* never shrunk: an instantiation inside member_noexcept_specifiers
