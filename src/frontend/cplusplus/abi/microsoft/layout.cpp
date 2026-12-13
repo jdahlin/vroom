@@ -411,8 +411,8 @@ static bool class_layout_first(const SemanticAnalysis &analysis,
         !empty_with_one && (x.details().base_count != 1 || x.details().dynamic))
         return false;
     /* (an empty base left out of the members list that carries an alignment attribute raises the
-       class's alignment: the general path's) */
-    if (listed_bases != x.details().base_count) {
+       class's alignment: the general path's; a class of empty bases only collects them above) */
+    if (listed_bases != x.details().base_count && !only_empty_bases) {
         for (EntityIndex b : analysis.bases_of(x)) {
             EntityIndex of =
                 analysis.type_table[analysis.entity_table[b].type.unqualified()]
@@ -783,7 +783,10 @@ static bool class_layout_general(const SemanticAnalysis &analysis,
             return false;
         size = offset;
         if (empty_record(analysis, of)) {
-            if (empty_extent_unmodelled(analysis, of, 0))
+            /* (with nothing placed after the empty bases the class takes its alignment as its
+               size, as libc++'s __max_align_impl has it; else the extent matters) */
+            if (!analysis.members_of(x).empty() &&
+                empty_extent_unmodelled(analysis, of, 0))
                 return false;
             size += empty_extent(analysis, of, 0);
         } else

@@ -35,3 +35,14 @@ struct H : F {
 };
 // LAYOUT: record H 1 1
 // LAYOUT: field H e 0
+/* libc++'s __max_align_impl: empty bases with alignment attributes, no members */
+struct alignas(8) AlignedE8 {};
+// LAYOUT: record AlignedE8 8 8
+struct alignas(8) AlignedF8 {};
+// LAYOUT: record AlignedF8 8 8
+struct alignas(16) AlignedG16 {};
+// LAYOUT: record AlignedG16 16 16
+struct AlignedBases2 : AlignedE8, AlignedF8 {};
+// LAYOUT: record AlignedBases2 8 8
+struct AlignedBases3 : AlignedE8, AlignedF8, AlignedG16 {};
+// LAYOUT: record AlignedBases3 16 16

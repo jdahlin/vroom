@@ -42,7 +42,7 @@ struct AlignedEmptyBitField : AlignedEmpty {
 };
 // UNSUPPORTED: AlignedEmptyBitField
 struct AlignedEmptyPair : ExtentEmpty, AlignedEmpty {};
-// UNSUPPORTED: AlignedEmptyPair
+// LAYOUT: record AlignedEmptyPair 16 16
 struct AlignedEmptyExtent : AlignedEmptyPair {
     int x;
 };
