@@ -218,6 +218,29 @@ come from `vtest`'s own counters (T1 adds them).
   `abi/500-*-align32` (the Python's two vcc/vcc failures, 32-aligned `_BitInt(500)` stack argument, xfail with its TODO.md item).
   `common-test.py` is the CMake tests `unit-common-*` (src/unit-tests.cmake, label unit; 11 tests, 0.76 s against the Python's 2.7 s, same verdicts, ASan+UBSan on).
   Not ported yet: abi, eh, atomic (needs libatomic in the link), stress, vccd-test, vsh-test, common-test, test-runtime-*.
+- T7 C++ front end, in progress on branch `tests/t7-cxxfe`: `vtest suite cxx-spec` (`suite-cxx-spec.cpp`) replaces
+  `cxx-spec-conformance.py`: 590 examples, the verdict lines of src/test/cxx/spec/n4861/results.tsv as the expectation
+  (`--bless` rewrites it, byte-identical to the Python's bless), each example in a forked child with in-process compiles;
+  5.1 s (Python 5.4 s: the compiles dominate, 33 s of CPU either way, but 0 vpp processes).  Needs work/spec rendered
+  and libc++ headers (`LIBCXX_INC`); without them it fails, it does not skip.
+  `vtest suite cxx-unsupported` (17 cases, `ProbeFormat::Refusal`: status 1 and the text with vcc's source line numbers as N;
+  0.01 s, Python 0.07 s) replaces `cxx-unsupported.py`.
+  `vtest suite cxx-mangle-unit` (32 files, 183 symbols read from the object's symbol table in process; 0.01 s, Python 0.09 s)
+  replaces `cxx-mangle-unit.py`; its `--clang` half (are the in-file expectations clang's) is gone from the test path:
+  the expectations were checked against clang++ when written.
+  `vtest suite cxx-target` (`suite-cxx-target.cpp`, 15 cases: msvc selectany COMDATs, pointer-cast diagnostics, the C and C++ Windows
+  data models, the 11 `layout-ms` fixtures; the LLP64 macro values are written in the suite instead of read from clang; 0.02 s,
+  the four Pythons 0.46 s) replaces `cxx-msvc-comdat.py`, `vcc-msvc-model.py`, `cxx-win64-model.py`, `cxx-layout-ms.py`.
+  `vtest suite cxx-apple` (5 files at -O0 and -O2, `-fvir-report`'s lines read from the child's captured stderr; 0.01 s, Python 0.08 s)
+  replaces `cxx-apple.py`.
+  `vtest suite builtins` (6 stub diagnostics + 3 `builtin_body_*.c` at both targets and -O0..-O3: 9 cases, 0.04 s; Python 0.27 s) replaces
+  `vcc-builtin-bodies.py` and `vcc-builtins.py --check-stubs`.
+  `vtest suite vref-bindings` (`ProbeFormat::Stdout`; 0.00 s) and `cxx-libcxx-apps` (15 programs, -O0..-O3 for five, only a crash fails; 0.45 s,
+  Python 0.35 s: the compiles dominate) replace `vref-bindings.py` and `cxx-libcxx-apps.py`.
+  Not ported, and why: `cxx-layout-ms-random.py` and `cxx-mangle-ms.py` (random records / fixtures compared with a clang
+  compile at test time: their oracle answers are the test), `vcc-builtins.py --check-consistency` (a 600-line generator of
+  thousands of probes reading the C++ registry tables; arity needs gen-builtin-tests.py), `cxx-sema.py`,
+  `cxx-mangle.py`, `cxx-mangle-same.py`, `vref-*`, `vcc-diff/sema/verify/mutate`.
 
 ### T7 families
 

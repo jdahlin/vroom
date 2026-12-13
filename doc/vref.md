@@ -248,7 +248,7 @@ id-expression names, template-ids, constructors' and destructors' names in
 their class, functional casts.  Not yet: members named after `.` and `->`
 and their declarations, parameters and template parameters, a namespace's
 own name, a member's name in an out-of-line definition, and the names in a
-template no translation unit instantiates.  `bench/vref-bindings.py`
+template no translation unit instantiates.  `vtest suite vref-bindings`
 checks `src/test/vref/bindings/` against its snapshots; on vcc's own
 sources every occurrence of `owned_array`, `stable_array`, `checked_span`,
 `table_index`, `owned_buffer` and `source_position` is bound to one key.

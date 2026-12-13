@@ -285,7 +285,7 @@ selects, and CI runs `only` for the constructs already moved to catch
 silent fallback; `-fvir-report` prints each function not prebuilt with the reason.
 
 Each step's gate: `bench/cxx-run.py -j 2 -O 0123`, `bench/vcc-abi.py`
-(cxx cases), `bench/cxx-mangle-unit.py`, `bench/vcc-eh.py -O 0123` (both
+(cxx cases), `vtest suite cxx-mangle-unit`, `bench/vcc-eh.py -O 0123` (both
 targets) and `--lsda`, `bench/cxx-reuse.py`, `bench/cxx-debug-lines.py`,
 `bench/stockfish/run.py` (node count = clang's, and its compile CPU
 time), user-mode instructions of full `vpp -c` compiles of

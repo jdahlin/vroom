@@ -160,6 +160,66 @@ char *relative_paths(const char *original, const char *cwd)
     return result;
 }
 
+/* vcc's own source locations in a refusal moved with every edit: `PATH/frontend/cplusplus/X:12` and
+   `refused by vcc's X:12 ` are compared as N */
+char *refusal_normal(const char *text)
+{
+    const char *marker = "/frontend/cplusplus/";
+    const char *refused = "refused by vcc's ";
+    size_t n = strlen(text);
+    char *out = static_cast<char *>(malloc(n + 16));
+    size_t at = 0;
+    for (size_t i = 0; i < n;) {
+        bool at_marker = !strncmp(text + i, marker, strlen(marker));
+        if (at_marker) {
+            /* drop the token's start already copied */
+            while (at > 0 && out[at - 1] != ' ' && out[at - 1] != '\n' &&
+                   out[at - 1] != '\t')
+                at--;
+            size_t k = i + 1;
+            size_t start = k;
+            while (k < n && text[k] != ' ' && text[k] != ':' && text[k] != '\n')
+                k++;
+            memcpy(out + at, text + start, k - start);
+            at += k - start;
+            i = k;
+            size_t d = i + 1;
+            if (text[i] == ':' && d < n && text[d] >= '0' && text[d] <= '9') {
+                while (d < n && text[d] >= '0' && text[d] <= '9')
+                    d++;
+                memcpy(out + at, ":N", 2);
+                at += 2;
+                i = d;
+            }
+            continue;
+        }
+        if (!strncmp(text + i, refused, strlen(refused))) {
+            size_t k = i + strlen(refused);
+            memcpy(out + at, text + i, k - i);
+            at += k - i;
+            size_t start = k;
+            while (k < n && text[k] != ' ' && text[k] != ':' && text[k] != '\n')
+                k++;
+            memcpy(out + at, text + start, k - start);
+            at += k - start;
+            size_t d = k + 1;
+            if (k < n && text[k] == ':' && d < n && text[d] >= '0' &&
+                text[d] <= '9') {
+                while (d < n && text[d] >= '0' && text[d] <= '9')
+                    d++;
+                memcpy(out + at, ":N", 2);
+                at += 2;
+                k = d;
+            }
+            i = k;
+            continue;
+        }
+        out[at++] = text[i++];
+    }
+    out[at] = 0;
+    return out;
+}
+
 bool snapshot_compare(const Options &o, const char *path, const char *got,
                       char **detail)
 {
@@ -433,6 +493,25 @@ void judge_case(void *, size_t k)
                 stderr_head = "stderr:\n";
             text = text_format("%s%s%s%s", relative_paths(got.out, cwd),
                                exit_line, stderr_head, text);
+        }
+        if (p.format == ProbeFormat::Refusal ||
+            p.format == ProbeFormat::RefusalDump) {
+            if (p.format == ProbeFormat::RefusalDump)
+                text = relative_paths(got.out, cwd);
+            else if (got.status != 1) {
+                r.ok = false;
+                r.detail = text_format("exit status %d, not 1", got.status);
+                break;
+            }
+            text = refusal_normal(text);
+        }
+        if (p.format == ProbeFormat::Stdout) {
+            if (got.status || *got.err) {
+                r.ok = false;
+                r.detail = text_format("exit %d: %s", got.status, got.err);
+                break;
+            }
+            text = got.out;
         }
         if (p.format == ProbeFormat::TokensAndDiagnostics)
             text = tokens_and_diagnostics(got.out, text);
