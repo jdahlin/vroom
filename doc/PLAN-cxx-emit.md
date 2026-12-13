@@ -344,9 +344,16 @@ Const scalars too (2026-12-13): `build(..., folds_reads)` with the direct
 builder only (`cxx_skip_body`: nothing reads a body to fold a const scalar);
 with the C body the walker still folds from it.  All 2828 objects of cxx/run
 byte for byte at -O0, -O0 -g and -O2, `cxx-run.py` -O0123 11464.
+Character arrays initialized by a string literal and 128-bit integers
+(`wide_value`) are raw bytes too (direct builder only for the integers).  2824
+of 2828 objects of cxx/run byte for byte at -O0 -g and -O2; the four others
+(data, dcl.init.string.constant-array, paren-string-init,
+static-member-char-array) differ in `.L.str.N` numbers only, as in the typeinfo
+names' case above (the literal no longer takes a string-table number);
+`cxx-run.py` -O0123 11464.
 Left in U3: the objects still given to the back end as a C initializer
-(`CLowering::expression` on `x.definition`: strings, wide integers,
-references, member pointers, thread-locals) and the symbol's C type.
+(`CLowering::expression` on `x.definition`: references, member pointers,
+thread-locals) and the symbol's C type.
 
 Finding (2026-12-13, after slice 6): what is left of `lower/types.cpp` is
 the builder layer.  `CLowering::symbol` gives every symbol a C type

@@ -1486,8 +1486,17 @@ bool CLowering::variable_definition(EntityIndex e)
     if (x.wide_value) {
         /* [basic.start.static]/2: constant-initialized with a 128-bit
            value the evaluator found (semantic_analysis::wide_variables) */
-        cc::ast_builder_symbol_body(
-            c, s, wide_integer(x.type, analysis.wide_variable_value(e)));
+        common::UInt128 value = analysis.wide_variable_value(e);
+        if (cc::ast_builder_options(c)->vir_aid.cxx_skip_body &&
+            analysis.size_of_type(x.type) == 16) {
+            /* its bytes, as the target stores them */
+            std::array<uint8_t, 16> bytes = {};
+            for (uint32_t i = 0; i < 16; i++)
+                bytes[i] = static_cast<uint8_t>(value >> (8 * i));
+            cc::ast_builder_symbol_raw_data(c, s, bytes.data(), bytes.size());
+        } else {
+            cc::ast_builder_symbol_body(c, s, wide_integer(x.type, value));
+        }
         cc::ast_builder_symbol_flags_add(c, s, cc::AstSymbolFlagDefined);
         if (exports_thread_wrapper(e))
             return thread_entry(e, TokenIndex()) != SIZE_MAX;

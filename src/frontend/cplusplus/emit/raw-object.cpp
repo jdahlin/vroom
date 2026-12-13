@@ -1,8 +1,27 @@
 /* raw-object.cpp: a constant-initialized object as its bytes, from the analysis alone (raw-object.h) */
+#include <algorithm>
+
 #include "frontend/cplusplus/raw-object.h"
+#include "frontend/cplusplus/string-literal-data.h"
 
 namespace cplusplus
 {
+
+static bool is_character_type(FundamentalType f)
+{
+    switch (f) {
+    case FundamentalType::Char:
+    case FundamentalType::SignedChar:
+    case FundamentalType::UnsignedChar:
+    case FundamentalType::Char8T:
+    case FundamentalType::Char16T:
+    case FundamentalType::Char32T:
+    case FundamentalType::WcharT:
+        return true;
+    default:
+        return false;
+    }
+}
 
 /*
  * [basic.start.static]/2: a constant-initialized object of scalar types is
@@ -137,6 +156,22 @@ bool RawObjectBuilder::bytes_of(
                           member_complete, member_at, bytes, relocations))
                 return false;
         }
+        return true;
+    }
+    /* a character array initialized by a string literal of its element's
+       width: the units, then zeros (a bound short of the terminator drops
+       it, [dcl.init.string]/2) */
+    if (n.kind == SemanticNode::Kind::StringLiteral &&
+        r.kind == Type::Kind::Array) {
+        StringLiteralData data;
+        string_literal_data(analysis, n, data);
+        if (data.size != analysis.size_of_type(r.operand) ||
+            record(r.operand).kind != Type::Kind::Fundamental ||
+            !is_character_type(record(r.operand).fundamental))
+            return false;
+        uint64_t count = std::min<uint64_t>(data.bytes.size(), size);
+        for (uint64_t i = 0; i < count; i++)
+            bytes[base + i] = data.bytes[i];
         return true;
     }
     /* the address of a variable of static storage duration or of a function:
