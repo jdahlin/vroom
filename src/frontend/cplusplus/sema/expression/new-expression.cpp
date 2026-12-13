@@ -46,20 +46,37 @@ AnalysisResult SemanticAnalysis::new_type_id(NewTypeId n, QualifiedType &type,
     SyntaxElement d = n.new_declarator();
     for (;;) {
         if (d.is(SyntaxKind::NoptrNewDeclarator)) {
-            auto bounds = d;
             /* [expr.new]/6: the bounds after the first are constant
                expressions; the allocated type is the array of them, the
                last the innermost (new T[n][2][3] allocates n of T[2][3]) */
-            if (bounds.size() < 3 || bounds.size() % 3 != 0)
-                return not_supported_because(
-                    d, "expr.new",
-                    "an array new-declarator with attributes after a bound");
+            /* ([dcl.array]/1: an attribute-specifier-seq after a bound
+               appertains to the array type; one without effect is left
+               out) */
             OwnedArray<SyntaxElement> written;
             listed_elements(d, written);
-            for (uint32_t k = bounds.size() - 2; k >= 4; k -= 3) {
-                VTRY_SET(r, array(d, written[k], type));
+            OwnedArray<SyntaxElement> bound_expressions;
+            for (SyntaxElement piece : written) {
+                if (piece.is(PreprocessingOpOrPunc::LeftBracket) ||
+                    piece.is(PreprocessingOpOrPunc::RightBracket))
+                    continue;
+                if (piece.is(SyntaxKind::AttributeSpecifierSeq,
+                             SyntaxKind::AttributeSpecifier)) {
+                    if (!attributes_without_effect(piece))
+                        return not_supported_because(
+                            d, "expr.new",
+                            "an array new-declarator with attributes after a "
+                            "bound");
+                    continue;
+                }
+                bound_expressions.append(piece);
             }
-            bound = written[1];
+            if (bound_expressions.empty())
+                return not_supported_because(
+                    d, "expr.new", "an array new-declarator with no bound");
+            for (size_t k = bound_expressions.size() - 1; k >= 1; k--) {
+                VTRY_SET(r, array(d, bound_expressions[k], type));
+            }
+            bound = bound_expressions[0];
             return AnalysisResult::WellFormed;
         }
         if (!d.is(SyntaxKind::NewDeclarator))

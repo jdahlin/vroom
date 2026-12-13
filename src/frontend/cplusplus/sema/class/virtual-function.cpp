@@ -377,6 +377,18 @@ AnalysisResult SemanticAnalysis::virtual_member(EntityIndex c, EntityIndex e,
                                     "class.virtual");
                 }
             }
+            /* [class.virtual]/8: a return type that is neither identical
+               nor covariant, of known types, is an error */
+            if (gt.kind == Type::Kind::Function &&
+                et.kind == Type::Kind::Function &&
+                !depends_on_template_parameter(g.type) &&
+                !depends_on_template_parameter(entity_table[e].type))
+                return ill_formed_at_token(
+                    id,
+                    "the return type of an overriding function shall be "
+                    "either identical to the return type of the overridden "
+                    "function or covariant with the classes of the functions",
+                    "class.virtual");
             return not_supported_because(
                 declaration, "class.virtual",
                 "an override with another return type that is not an accepted "
