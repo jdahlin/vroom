@@ -92,7 +92,6 @@ static bool write_type_claim_unqualified(const Types &table, TypeIndex t,
     case Type::Kind::BitInt:
     case Type::Kind::ExtVector:
     case Type::Kind::Vector:
-    case Type::Kind::Matrix:
         return false;
     }
     if (!write_type_claim(table, record.operand, out))

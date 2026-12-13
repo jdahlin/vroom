@@ -184,10 +184,6 @@ struct Type {
         ExtVector,
         /* [ext:gnu_vector_size] a GNU vector: bound elements of type operand */
         Vector,
-        /* [ext:clang_matrix_type] matrix_type(R, C): operand an arithmetic
-           element type, bound R << 32 | C (laid out as an array of R * C
-           elements, column-major) */
-        Matrix,
     };
 
     Kind kind = Kind::None;
@@ -296,7 +292,6 @@ class Types
                              bool long_is_64);
     TypeIndex ext_vector_of(QualifiedType element, uint64_t count,
                             EntityIndex parameter);
-    TypeIndex matrix_of(QualifiedType element, uint64_t rows, uint64_t columns);
 
     const Type &operator[](TypeIndex t) const
     {
@@ -608,8 +603,6 @@ constexpr GnuFlags gnu_inline_flags =
 struct ExtVectorAttribute {
     bool allowed = false;
     uint64_t count = 0;
-    /* matrix_type(rows, count): the rows, 0 for a vector */
-    uint64_t rows = 0;
     EntityIndex parameter = 0;
     bool given() const
     {
@@ -6338,8 +6331,6 @@ class SemanticAnalysis
                                       QualifiedType &type);
     /* [ext:gnu_typeof] the type typeof ( expression or type-id ) denotes */
     AnalysisResult gnu_typeof_type(SyntaxRef n, QualifiedType &type);
-    AnalysisResult clang_matrix_dimensions(SyntaxRef at, SyntaxElement list,
-                                           GnuAttributeSet &g);
     AnalysisResult clang_ext_vector_count(SyntaxRef at, SyntaxElement count,
                                           GnuAttributeSet &g);
     AnalysisResult clang_ext_vector_type(SyntaxRef at, const GnuAttributeSet &g,
