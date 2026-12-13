@@ -270,6 +270,114 @@ Suite cxx_run_suite = {.name = "cxx-run",
                        .native_c = true};
 SuiteRegistration cxx_run_registration(&cxx_run_suite);
 
+/* the words after `// NAME:` of every line of a source that has one */
+void line_words(const char *source, const char *name, Array<char *> *flags)
+{
+    char *prefix = text_format("// %s:", name);
+    for (const char *at = source; at && *at;) {
+        const char *end = strchr(at, '\n');
+        if (!strncmp(at, prefix, strlen(prefix))) {
+            auto n =
+                static_cast<int>(end - at - static_cast<long>(strlen(prefix)));
+            if (!end)
+                n = static_cast<int>(strlen(at + strlen(prefix)));
+            char *text = text_format("%.*s", n, at + strlen(prefix));
+            char *rest = text;
+            for (char *w = nullptr; (w = strsep(&rest, " \t"));)
+                if (*w)
+                    flags->add() = text_dup(w);
+            free(text);
+        }
+        if (!end)
+            break;
+        at = end + 1;
+    }
+    free(prefix);
+}
+
+/* src/test/eh: exceptions through vcc's code, hosted (the system's libstdc++ unwinder).  cxx_NAME.cpp is a C++
+   program; NAME.c is the C half (with NAME.cpp, the C++ half with main, when there is one), both built by vcc with
+   -fexceptions.  `// eh-std: F` and `// eh-vflags: F` steer a C++ file.  The clang builds of the old
+   bench/vcc-eh.py are gone; the -fvir-report markers and the arm64 and --lsda modes stay there. */
+void collect_eh(const Host &h, const Options &o, Collected *out)
+{
+    const char *cxx_library = cxx_library_find();
+    char *dir = text_format("%s/src/test/eh", h.source_root);
+    char **names = nullptr;
+    int n = directory_names(dir, "", &names);
+    for (int i = 0; i < n; i++) {
+        size_t name_length = strlen(names[i]);
+        bool is_c =
+            name_length > 2 && !strcmp(names[i] + name_length - 2, ".c");
+        bool is_cxx = !strncmp(names[i], "cxx_", 4) && name_length > 4 &&
+                      !strcmp(names[i] + name_length - 4, ".cpp");
+        if (!is_c && !is_cxx)
+            continue;
+        char *stem = text_dup(names[i]);
+        if (is_c)
+            stem[strlen(stem) - 2] = 0;
+        else
+            stem[strlen(stem) - 4] = 0;
+        if (!cxx_library) {
+            case_drop(out, stem, "needs libstdc++.so.6 (exceptions)");
+            continue;
+        }
+        char *path = text_format("%s/%s", dir, names[i]);
+        size_t length = 0;
+        char *source = file_text(path, &length);
+        Case &c = case_add(out, "eh", stem, path, o);
+        c.cwd = text_dup(h.source_root);
+        if (is_cxx) {
+            Array<char *> flags;
+            common_flags(h, o, true, &flags);
+            flags.add() = text_dup("-fexceptions");
+            line_words(source, "eh-std", &flags);
+            line_words(source, "eh-vflags", &flags);
+            for (int v = 0; v < o.vflags.n; v++)
+                flags.add() = text_dup(o.vflags.v[v]);
+            flags.add() = text_dup("--vtest-native");
+            flags.add() = text_dup("--vtest-link");
+            flags.add() = text_dup(cxx_library);
+            flags.add() = text_dup(path);
+            compile_add(&c, flags.v, flags.n);
+        } else {
+            char *cpp_path = text_format("%s/%s.cpp", dir, stem);
+            bool has_cpp = file_exists(cpp_path);
+            Array<char *> cflags;
+            c_native_flags(h, o, &cflags, true);
+            cflags.add() = text_dup("-fexceptions");
+            for (int v = 0; v < o.vflags.n; v++)
+                cflags.add() = text_dup(o.vflags.v[v]);
+            if (!has_cpp) {
+                cflags.add() = text_dup("--vtest-native");
+                cflags.add() = text_dup("--vtest-link");
+                cflags.add() = text_dup(cxx_library);
+            }
+            cflags.add() = text_dup(path);
+            if (has_cpp) {
+                Array<char *> flags;
+                common_flags(h, o, true, &flags);
+                flags.add() = text_dup("-fexceptions");
+                flags.add() = text_dup("--vtest-native");
+                flags.add() = text_dup("--vtest-link");
+                flags.add() = text_dup(cxx_library);
+                flags.add() = text_dup(cpp_path);
+                compile_add(&c, flags.v, flags.n);
+            }
+            compile_add(&c, cflags.v, cflags.n);
+        }
+        runtime_source_add(h, &c);
+        cxx_runtime_add(h, &c);
+    }
+}
+
+Suite eh_suite = {.name = "eh",
+                  .about = "exceptions through vcc's code (src/test/eh), built "
+                           "and run natively with libstdc++",
+                  .collect = collect_eh,
+                  .native_c = true};
+SuiteRegistration eh_registration(&eh_suite);
+
 /* src/test/cxx/abi/NAME (caller.cpp, callee.cpp, both by vcc) of the tests that say `abi-cxx-x86_64`: the
    cross-compiler runs of the old bench/vcc-abi.py were checked once, caller.expect is what clang++ printed */
 void collect_cxx_abi(const Host &h, const Options &o, Collected *out)
