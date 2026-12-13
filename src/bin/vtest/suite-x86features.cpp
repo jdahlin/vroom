@@ -2,7 +2,8 @@
  * x86 CPU and feature macros: `vpp -march=CPU -mFEATURE... -mno-FEATURE... -dM -E` on an empty file against what clang
  * printed (src/test/x86features/expected.txt: each case's difference from -march=x86-64, whose macros are baseline.txt;
  * taken once from clang, build-identity macros left out).  Covers every CPU name, ordered enable/disable pairs on four
- * CPUs and every command-line feature on and off in both orders.
+ * CPUs and every command-line feature on and off in both orders.  The cases run on the pool's threads in one process: the
+ * regression test of the shared canonical macros keeping their -dM parameter tokens (they pointed into a job's buffer).
  */
 #include "check.h"
 #include <algorithm>
@@ -50,8 +51,9 @@ bool less_text(char *a, char *b)
 
 void split_lines(char *text, Array<char *> *out)
 {
-    for (char *line = strtok(text, "\n"); line; line = strtok(nullptr, "\n"))
-        out->add() = line;
+    while (char *line = strsep(&text, "\n"))
+        if (*line)
+            out->add() = line;
 }
 
 void load(Context *c)
@@ -104,7 +106,7 @@ char *judge(void *ctx, int index)
     Array<char *> a;
     a.add() = text_dup("--target=x86_64-unknown-linux-gnu");
     char *flags = text_dup(k.flags);
-    for (char *f = strtok(flags, " "); f; f = strtok(nullptr, " "))
+    while (char *f = strsep(&flags, " "))
         a.add() = text_dup(f);
     a.add() = text_dup("-dM");
     a.add() = text_dup("-E");
@@ -158,7 +160,6 @@ int run_suite(const Host &h, const Options &o)
         k.names.add() = text_dup(context.table[i].flags);
     k.judge = judge;
     k.context = &context;
-    k.forked = true;
     return check_run(&k, o);
 }
 

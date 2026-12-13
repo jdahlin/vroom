@@ -90,7 +90,7 @@ char *judge_probe(Context *c, int index, Probe &p)
     Array<char *> a;
     a.add() = text_dup("--target=x86_64-linux-gnu");
     char *flags = text_dup(text_or_empty(p.flags));
-    for (char *f = strtok(flags, " "); f; f = strtok(nullptr, " "))
+    while (char *f = strsep(&flags, " "))
         a.add() = text_dup(f);
     a.add() = text_dup(p.mode);
     a.add() = in;
@@ -161,8 +161,8 @@ char *judge_variadic(Context *c, int index, const char *name)
 {
     /* kind:WIDTH-SHAPE */
     char *copy = text_dup(name);
-    char *kind = strtok(copy, ":");
-    char *tag = strtok(nullptr, ":");
+    char *kind = strsep(&copy, ":");
+    char *tag = strsep(&copy, ":");
     const char *feature = "avx512f";
     if (!strncmp(tag, "32", 2))
         feature = "avx";

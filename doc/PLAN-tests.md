@@ -326,7 +326,7 @@ Left: `vcc-gcc-dg.py` and `vcc-torture-execute.py` (need the fetched work/testsu
   register check of its `_start` stub and `--tail-obj`'s R_AARCH64 relocation check have no replacement yet).  virgen's 101
   units are files under `src/test/vir/virgen`.
 
-- T7, x86features: `suite x86features` (355 cases against src/test/x86features/expected.txt, taken once from clang; `x86native-test.c` is now the unit test `unit-x86native`).  NOTE: in-process `-dM -E` on parallel threads printed corrupted function-like macro names, so the suite forks per case (a thread-safety bug to look at).
+- T7, x86features: `suite x86features` (355 cases against src/test/x86features/expected.txt, taken once from clang; `x86native-test.c` is now the unit test `unit-x86native`).  The cases run on the pool's threads: the regression test of a bug found here (shared canonical macros kept -dM parameter tokens in a job's buffer, fixed in macro.cpp).
 - T7, x86target: `suite x86target` (344: probes.txt = clang's verdicts and LLVM signatures taken once, the variadic programs linked with clang's callee and caller assembly in src/test/x86target/variadic, run natively); 0.5 s vs 10.7 s.  Not kept: the declaration-cache replay of the nested-target probe.
 - T7, opt-debug: `suite opt-debug` (4 levels; llvm-dwarfdump --verify not kept).
 - T7, x86-leaf-frame: `suite x86-leaf-frame` (12; the mixed-policy `--batch` cache replay, the signal-unwind probe and dwarfdump verify are not kept).
