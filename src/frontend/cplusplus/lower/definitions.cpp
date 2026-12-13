@@ -1787,11 +1787,6 @@ bool CLowering::variable_definition(EntityIndex e)
                by dynamic_initialization */
             cc::ast_builder_symbol_flags_add(c, s, cc::AstSymbolFlagDefined);
             if (needs_thread_wrapper(e)) {
-                if (tokens.files.behavior.microsoft_abi)
-                    return fail("a thread_local variable with dynamic "
-                                "initialization under the Microsoft ABI "
-                                "(the TLS callbacks are not written)",
-                                node(x.definition).at);
                 return thread_initializer(e);
             }
             return global_initializer(e, false);

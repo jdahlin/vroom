@@ -14,7 +14,6 @@ temp.friend.namespace-qualified-template	oracle	exit 0 want 3	the mingw clang ab
 vir-direct-long-double-unsigned	oracle	exit 2 want 0	long double is 80-bit in the oracle, a double on the MSVC ABI
 sibling-calls	gap	exit -1073741571 want 1	tail calls with by-address vector arguments: direct VIR lowering for Windows x64 (PLAN-msvc.md)
 elementwise-scalar-saturation	oracle	exit 512 want 1	checks 64-bit long (LLP64 truncates it: bit 512 on both); the oracle also fails bit 1 (signed char saturation), vcc does not
-basic.stc.thread-wrapper-exports	gap		front end refusal for this target: C++ code generation does not handle a thread_local variable with dynam
 class.friend-class-named-through-using-directive	gap		front end refusal for this target: the rules of [class.friend] are not implemented yet: a friend class na
 constant-goto	gap		front end refusal for this target: a computed goto shall not leave the scope of a variable with a non-tri
 dcl.init-value-initialization-cxx03	gap		MS layout of a class with virtual bases or a layout not computed yet (PLAN-msvc.md)
@@ -28,6 +27,4 @@ over.best.ics-float128-to-double-overload	gap		front end refusal for this target
 variant-conversion-function-narrowing	gap		front end refusal for this target: the rules of [dcl.init.list] are not implemented yet: a narrowing conv
 vir-direct-attributed-calls	gap		front end refusal for this target: x86-64: preserve_most and preserve_all are not supported with this cal
 vir-direct-constant-goto	gap		front end refusal for this target: a computed goto shall not leave the scope of a variable with a non-tri
-vir-direct-thread-local-init	gap		front end refusal for this target: C++ code generation does not handle a thread_local variable with dynam
-vir-direct-thread-local	gap		front end refusal for this target: C++ code generation does not handle a thread_local variable with dynam
 vir-direct-wide-arithmetic	gap		front end refusal for this target: __builtin_bit_cast requires sizeof(To) == sizeof(From) ([bit.cast])
