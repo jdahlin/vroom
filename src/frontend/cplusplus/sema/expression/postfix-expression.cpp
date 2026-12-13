@@ -932,13 +932,11 @@ AnalysisResult SemanticAnalysis::postfix(SyntaxRef n, ExpressionMeaning &m)
             base = &i;
             index = &a;
         }
-        if (is_array(*base) && base->category == ValueCategory::Prvalue)
-            return not_supported_because(n, "expr.sub",
-                                         "a subscript of an array prvalue");
         /* "the result is an lvalue if that operand is an lvalue and an
            xvalue otherwise" */
         bool array_xvalue =
-            is_array(*base) && base->category == ValueCategory::Xvalue;
+            is_array(*base) && (base->category == ValueCategory::Xvalue ||
+                                base->category == ValueCategory::Prvalue);
         r = operand_value(n, *base);
         if (r != AnalysisResult::WellFormed)
             return r;
