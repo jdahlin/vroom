@@ -1369,6 +1369,7 @@ AnalysisResult SemanticAnalysis::special_member_declarator(
         PendingNoexcept p;
         p.function = e;
         p.specifier = deferred_noexcept;
+        keep_pending_noexcept(p);
         pending_noexcepts.append(p);
         deferred_noexcept = {};
     }
@@ -1675,6 +1676,16 @@ AnalysisResult SemanticAnalysis::defaulted_copy_assignment(EntityIndex c,
        APSIntPtr); the class keeps the implicit one's unqualified type, so
        an assignment to an rvalue is not diagnosed, and one beside another
        user-declared assignment is refused (class_definition) */
+    /* [dcl.fct.def.default]/2: the type of an explicitly defaulted
+       function shall match the implicit declaration's: a cv-qualified
+       copy assignment differs */
+    if (m.has_id && m.operator_function &&
+        m.implemented == PreprocessingOpOrPunc::Equal && !m.qualifier &&
+        function_cv)
+        return ill_formed(n,
+                          "an explicitly defaulted copy assignment operator "
+                          "shall not be cv-qualified",
+                          "dcl.fct.def.default");
     if (!m.has_id || m.qualifier || function_cv ||
         function_ref == RefQualifier::Rvalue || m.aligned ||
         !m.operator_function || m.implemented != PreprocessingOpOrPunc::Equal)

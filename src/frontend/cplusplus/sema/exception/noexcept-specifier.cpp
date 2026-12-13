@@ -43,7 +43,8 @@ AnalysisResult SemanticAnalysis::noexcept_specifier(NoexceptSpecifier n,
        analyses it with the class complete [impl.clang]) */
     bool in_class = member || (friend_declarator && defining_class &&
                                !entity_table[defining_class].details().size);
-    if (in_class && noexcept_names_later_member(n))
+    if (in_class && !analysing_pending_noexcept &&
+        noexcept_names_later_member(n))
         /* [class.mem]/6: a member function's noexcept-specifier is a
            complete-class context, analysed with the class complete: not
            deferred yet, so a name that a later member could declare is
@@ -132,6 +133,48 @@ bool SemanticAnalysis::noexcept_needs_itself(TokenIndex first, TokenIndex end,
     return false;
 }
 
+/* the parameters the pending specifier names are kept with it: the
+   function declarator's own are gone at the class's closing } */
+void SemanticAnalysis::keep_pending_noexcept(PendingNoexcept &p)
+{
+    p.function_cv = function_cv;
+    if (!names_earlier_parameter(p.specifier, function_parameters))
+        return;
+    p.names_parameters = true;
+    p.first_parameter = pending_noexcept_parameters.size();
+    for (const ParameterMeaning &named : function_parameters)
+        pending_noexcept_parameters.append(named);
+    p.parameter_count = pending_noexcept_parameters.size() - p.first_parameter;
+}
+
+/* [class.mem]/6: the specifier of a member function, analysed with the class
+   complete, its parameters and this in scope ([basic.scope.param]/1,
+   [expr.prim.this]/2) */
+AnalysisResult
+SemanticAnalysis::pending_noexcept_specifier(const PendingNoexcept &p,
+                                             EntityIndex c, bool &non_throwing)
+{
+    ScopedValue in_class(current_scope, c);
+    ScopedValue<bool> analysing_scope(analysing_pending_noexcept, true);
+    if (!p.names_parameters)
+        return noexcept_specifier(p.specifier, false, non_throwing);
+    function_parameters.clear();
+    for (uint32_t i = 0; i < p.parameter_count; i++)
+        function_parameters.append(
+            pending_noexcept_parameters[p.first_parameter + i]);
+    open_parameter_scope();
+    ScopedValue<QualifiedType> self(declarator_this, declarator_this);
+    ScopedValue<EntityIndex> around(function_state.this_class,
+                                    function_state.this_class);
+    function_state.this_class = c;
+    declarator_this =
+        QualifiedType::make(type_table.pointer_to(QualifiedType::make(
+                                entity_table[c].type.unqualified(),
+                                p.function_cv & (cv_const | cv_volatile))),
+                            cv_none);
+    return noexcept_specifier(p.specifier, true, non_throwing);
+}
+
 /*
  * [class.mem]/6: the noexcept-specifier of member functions of the class c
  * that name c, analysed with c complete: each function's type then says
@@ -175,9 +218,8 @@ AnalysisResult SemanticAnalysis::member_noexcept_specifiers(EntityIndex c)
             continue;
         }
         {
-            ScopedValue in_class(current_scope, c);
             DiagnosticsSuppressedIf hush(diagnostics, specialization);
-            r = noexcept_specifier(p.specifier, false, non_throwing);
+            r = pending_noexcept_specifier(p, c, non_throwing);
         }
         if (specialization && r != AnalysisResult::WellFormed) {
             unsupported.resize(unsupported_before);
@@ -326,15 +368,6 @@ bool SemanticAnalysis::noexcept_names_later_member(SyntaxRef n)
             tokens[t - 1].kind == TokenKind::OperatorOrPunctuator &&
             preprocessing_op_or_punc_primary(tokens[t - 1].op_or_punc) ==
                 PreprocessingOpOrPunc::ColonColon)
-            continue;
-        /* ... and after . or ->, in the object's class (not this's) */
-        if (t > first + 1 &&
-            tokens[t - 1].kind == TokenKind::OperatorOrPunctuator &&
-            (preprocessing_op_or_punc_primary(tokens[t - 1].op_or_punc) ==
-                 PreprocessingOpOrPunc::Arrow ||
-             preprocessing_op_or_punc_primary(tokens[t - 1].op_or_punc) ==
-                 PreprocessingOpOrPunc::Dot) &&
-            syntax_parser.keyword_of(tokens[t - 2]) != StandardKeyword::This)
             continue;
         uint32_t name = tokens.identifier(t);
         /* (one outside the noexcept-specifier itself) */
@@ -540,7 +573,7 @@ AnalysisResult SemanticAnalysis::parameter_scope_noexcept(SyntaxRef n,
     if (friend_of_class ||
         (member && !names_dependent_entity(n.first_token(), n.end_token()) &&
          (noexcept_needs_complete_class(n) || noexcept_names_later_member(n)) &&
-         !names_earlier_parameter(n, function_parameters))) {
+         !analysing_pending_noexcept)) {
         /* [class.mem]/6: the noexcept-specifier is a complete-class context
            and it names the class being defined (libc++'s
            noexcept(__is_nothrow_swappable_v<__tuple_leaf>)): analysed at

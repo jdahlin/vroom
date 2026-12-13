@@ -6629,8 +6629,22 @@ class SemanticAnalysis
     struct PendingNoexcept {
         EntityIndex function = 0;
         SyntaxRef specifier = 0;
+        /* the parameters the specifier names ([basic.scope.param]/1), a
+           range of pending_noexcept_parameters, and the cv-qualifiers of
+           the member function's this */
+        uint32_t first_parameter = 0, parameter_count = 0;
+        bool names_parameters = false;
+        Qualifiers function_cv;
     };
     OwnedArray<PendingNoexcept> pending_noexcepts;
+    OwnedArray<ParameterMeaning> pending_noexcept_parameters;
+    /* the specifier of a pending one is being analysed (the class is
+       complete for it, [class.mem]/6) */
+    bool analysing_pending_noexcept = false;
+    void keep_pending_noexcept(PendingNoexcept &p);
+    AnalysisResult pending_noexcept_specifier(const PendingNoexcept &p,
+                                              EntityIndex c,
+                                              bool &non_throwing);
     /* [special]/6: the classes with a defaulted assignment operator whose
        requires-clause is satisfied, and which of the two it is */
     struct ConstrainedDefault {
