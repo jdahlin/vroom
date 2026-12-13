@@ -1,5 +1,8 @@
 #!/usr/bin/env python3
-"""Cross-check the facts vcc keeps about each builtin (doc/PLAN-builtins.md).
+"""(The check itself is `vtest suite builtin-consistency` now; this file stays as the library bench/vcc-builtins-demand.py
+imports, with the table read from the sources.)
+
+Cross-check the facts vcc keeps about each builtin (doc/PLAN-builtins.md).
 
 For every builtin spelling in vcc's C table (frontend/c/builtins-registry.cpp,
 the generated target-builtins.inc, integer-builtins.inc, libbuiltins.inc; not the stub

@@ -654,6 +654,11 @@ generator, T14 KUnit, T15 static sizes, T13, T16, T17 after PIC/PIE.
   is rejected: the first overload resolution as an rvalue is made only for
   a move constructor (`statement/jump-statement.cpp`).  Validate: a cxx-run
   case with `-std=c++98`.
+- **C++: `[dcl.type.decltype]` example 2 lines 16 and 24 turned from refused to wrong.**  `f(42)` (valid: #1 is not viable, its
+  decltype implicitly uses `A<int>::~A()`) is now rejected with "the call is ambiguous: partial ordering does not separate the
+  specializations" instead of "the rules of [...] are not implemented yet": the missing SFINAE-on-implicit-destructor rule
+  now surfaces as a wrong rejection of valid code.  Found by `vtest suite cxx-spec --bless` (results.tsv); validate: the example
+  turns to pass.
 - **C++: the standard's examples vcc gets wrong.**  `vtest suite cxx-spec
   -v` lists 31 examples of n4861 where vcc's verdict is not the standard's: 26
   error lines accepted (access checks in `[class.access.spec]`,

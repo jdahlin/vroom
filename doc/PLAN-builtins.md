@@ -497,8 +497,8 @@ not a body.
 
 ### Consistency check (vcc only)
 
-`bench/vcc-builtins.py --check-consistency --vpp build/linux/src/vpp`
-(`bench/vcc-builtins-consistency.py`, no clang at check time, about 1.9 s,
+`vtest suite builtin-consistency`
+(src/bin/vtest/suite-builtin-consistency.cpp, no clang at check time, about 1.7 s,
 wired into `src/ci-tests.cmake` as `builtin-consistency`) takes every spelling
 of vcc's C table (699 with a typed call; the stub catalog is left out) and
 runs vpp for aarch64-linux-gnu and x86_64-linux-gnu, in C and in C++:

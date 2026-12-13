@@ -10,6 +10,7 @@
 //   layout-ms/NAME   the `microsoft-layout-claims` dump of each fixture, then the MSVC target
 #include "check.h"
 #include <array>
+#include <ctype.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -24,7 +25,9 @@ namespace
 struct TargetContext {
     char *root = nullptr;
     char *scratch = nullptr;
-    Array<char *> fixtures; /* layout-ms file names */
+    Array<char *> fixtures;        /* layout-ms file names */
+    Array<char *> ms_fixtures;     /* mangle-ms file names */
+    Array<char *> random_fixtures; /* layout-ms-random file names */
     CheckCases cases = {};
 };
 
@@ -327,7 +330,255 @@ char *layout_judge(int index)
     return nullptr;
 }
 
-constexpr int fixed_cases = 4;
+/* every `// MSVC: SYMBOL` line of a fixture, '\n' around each */
+char *msvc_expected(const char *text)
+{
+    char *all = text_dup("\n");
+    for (const char *line = text; line && *line;) {
+        size_t n = 0;
+        const char *next = next_line(line, &n);
+        if (n > 9 && !strncmp(line, "// MSVC: ", 9)) {
+            size_t end = 9;
+            while (end < n && line[end] != ' ' && line[end] != '\t' &&
+                   line[end] != '\r')
+                end++;
+            all = text_format("%s%.*s\n", all, static_cast<int>(end - 9),
+                              line + 9);
+        }
+        line = next;
+    }
+    return all;
+}
+
+int refusal_count_of(const char *text)
+{
+    const char *at = strstr(text, "// MSVC-UNSUPPORTED: ");
+    if (!at)
+        return 0;
+    return atoi(at + 21);
+}
+
+/* the sorted set comparison of two '\n'-bounded name lists: the names of A not in B */
+char *names_missing(const char *a, const char *b)
+{
+    char *missing = text_dup("");
+    for (const char *line = a + 1; line && *line;) {
+        size_t n = 0;
+        const char *next = next_line(line, &n);
+        if (n) {
+            char *needle = text_format("\n%.*s\n", static_cast<int>(n), line);
+            if (!strstr(b, needle))
+                missing =
+                    text_format("%s %.*s", missing, static_cast<int>(n), line);
+            free(needle);
+        }
+        line = next;
+    }
+    return missing;
+}
+
+/* the first tab-separated field of each line of the dump, '\n' around; unsupported counted apart */
+char *dump_names(const char *out, int *refusals)
+{
+    char *names = text_dup("\n");
+    *refusals = 0;
+    for (const char *line = out; line && *line;) {
+        size_t n = 0;
+        const char *next = next_line(line, &n);
+        size_t field = 0;
+        while (field < n && line[field] != '\t')
+            field++;
+        if (field == 11 && !strncmp(line, "unsupported", 11))
+            (*refusals)++;
+        else
+            names =
+                text_format("%s%.*s\n", names, static_cast<int>(field), line);
+        line = next;
+    }
+    return names;
+}
+
+char *mangle_ms_judge(int index)
+{
+    const char *name = target.ms_fixtures.v[index];
+    char *relative = text_format("src/test/cxx/mangle-ms/%s", name);
+    size_t length = 0;
+    char *text =
+        file_text(text_format("%s/%s", target.root, relative), &length);
+    if (!text)
+        return text_dup("cannot read the fixture");
+    char *expected = msvc_expected(text);
+    int expected_refusals = refusal_count_of(text);
+    if (!strcmp(expected, "\n") && !expected_refusals)
+        return text_dup("no expectations");
+    Run dump =
+        vpp_run({"--target=x86_64-pc-windows-msvc", "-x", "c++", "-std=c++20",
+                 "-nostdinc", "-fsyntax-only", "-fcxx-dump=microsoft-symbols"},
+                relative);
+    if (dump.status)
+        return text_format("vpp: %s", dump.err);
+    int refusals = 0;
+    char *names = dump_names(dump.out, &refusals);
+    char *missing = names_missing(expected, names);
+    char *unexpected = names_missing(names, expected);
+    if (*missing || *unexpected || refusals != expected_refusals)
+        return text_format("missing%s, unexpected%s, refusals %d, expected %d",
+                           missing, unexpected, refusals, expected_refusals);
+    return nullptr;
+}
+
+/* the symbols of the normal dump on the MSVC target are Microsoft's; and every fundamental type and
+   operator code of the mangler has a fixture */
+char *mangle_ms_model_judge()
+{
+    char *all = text_dup("\n");
+    for (int i = 0; i < target.ms_fixtures.n; i++) {
+        size_t length = 0;
+        char *text =
+            file_text(text_format("%s/src/test/cxx/mangle-ms/%s", target.root,
+                                  target.ms_fixtures.v[i]),
+                      &length);
+        if (text)
+            all = text_format("%s%s", all, msvc_expected(text) + 1);
+    }
+    for (const char *stem : std::array<const char *, 3>{
+             "basics", "fundamental-single", "pointers"}) {
+        char *relative = text_format("src/test/cxx/mangle-ms/%s.cpp", stem);
+        size_t length = 0;
+        char *text =
+            file_text(text_format("%s/%s", target.root, relative), &length);
+        if (!text)
+            return text_format("cannot read %s", relative);
+        char *expected = msvc_expected(text);
+        Run dump = vpp_run({"--target=x86_64-pc-windows-msvc", "-x", "c++",
+                            "-std=c++20", "-nostdinc", "-fsyntax-only",
+                            "-fcxx-dump=symbols"},
+                           relative);
+        int refusals = 0;
+        char *names = dump_names(dump.out, &refusals);
+        char *missing = names_missing(expected, names);
+        char *unexpected = names_missing(names, expected);
+        if (dump.status || *dump.err || *missing || *unexpected || refusals)
+            return text_format("%s: MSVC target symbols differ: %s", stem,
+                               dump.err);
+    }
+    size_t length = 0;
+    char *mangler = file_text(
+        text_format("%s/src/frontend/cplusplus/abi/microsoft/mangling.cpp",
+                    target.root),
+        &length);
+    if (!mangler)
+        return text_dup("cannot read the Microsoft mangler");
+    char *fundamental =
+        strstr(mangler, "static const char *microsoft_fundamental");
+    char *operators = strstr(mangler, "static const char *microsoft_operator");
+    char *end = strstr(mangler, "struct MicrosoftNames");
+    if (!fundamental || !operators || !end || operators < fundamental ||
+        end < operators)
+        return text_dup(
+            "the mangler's tables are not where the suite reads them");
+    int types = 0;
+    char *missing_types = text_dup("");
+    for (const char *p = fundamental; p < operators;) {
+        p = strstr(p, "case FundamentalType::");
+        if (!p || p >= operators)
+            break;
+        p += 22;
+        const char *e = p;
+        while (isalnum(static_cast<unsigned char>(*e)) || *e == '_')
+            e++;
+        char *name = text_format("%.*s", static_cast<int>(e - p), p);
+        const char *r = e;
+        if (*r == ':')
+            r++;
+        while (isspace(static_cast<unsigned char>(*r)))
+            r++;
+        if (strncmp(r, "return \"", 8))
+            continue;
+        r += 8;
+        const char *q = strchr(r, '"');
+        char *code = text_format("%.*s", static_cast<int>(q - r), r);
+        types++;
+        const char *signature_head = "";
+        if (!strcmp(name, "Void"))
+            signature_head = "XZ";
+        char *signature = text_format("%s%s", signature_head, "");
+        if (!*signature)
+            signature = text_format("%s@Z", code);
+        char *needle = text_format("\n?t_%s@@YAX%s\n", name, signature);
+        if (!strstr(all, needle))
+            missing_types = text_format("%s %s", missing_types, name);
+        p = q;
+    }
+    int codes = 0;
+    char *missing_codes = text_dup("");
+    for (const char *p = operators; p < end;) {
+        p = strstr(p, "case PreprocessingOpOrPunc::");
+        if (!p || p >= end)
+            break;
+        p += 28;
+        const char *r = strstr(p, "return \"?");
+        const char *next_case = strstr(p, "case PreprocessingOpOrPunc::");
+        if (!r || (next_case && next_case < r))
+            continue;
+        r += 8;
+        const char *q = strchr(r, '"');
+        char *code = text_format("%.*s", static_cast<int>(q - r), r);
+        codes++;
+        char *needle = text_format("\n?%s", code);
+        if (!strstr(all, needle))
+            missing_codes = text_format("%s %s", missing_codes, code);
+        p = q;
+    }
+    if (!types || *missing_types)
+        return text_format("untested fundamental types:%s", missing_types);
+    if (!codes || *missing_codes)
+        return text_format("untested operator codes:%s", missing_codes);
+    return nullptr;
+}
+
+/* a generated file of random records whose static_asserts hold clang's layout: none may fail; the records
+   vpp refuses ([impl.msvc.layout]) are counted in the file's `// REFUSALS: N` line */
+char *random_layout_judge(int index)
+{
+    const char *name = target.random_fixtures.v[index];
+    char *relative = text_format("src/test/cxx/layout-ms-random/%s", name);
+    size_t length = 0;
+    char *text =
+        file_text(text_format("%s/%s", target.root, relative), &length);
+    if (!text)
+        return text_dup("cannot read the file");
+    const char *tag = strstr(text, "// REFUSALS: ");
+    if (!tag)
+        return text_dup("no REFUSALS line");
+    int wanted = atoi(tag + 13);
+    Run r = vpp_run({"--target=x86_64-pc-windows-msvc", "-x", "c++",
+                     "-std=c++20", "-fsyntax-only"},
+                    relative);
+    int failed = 0, refused = 0;
+    char *first = nullptr;
+    for (const char *line = r.err; line && *line;) {
+        size_t n = 0;
+        const char *next = next_line(line, &n);
+        char *copy = text_format("%.*s", static_cast<int>(n), line);
+        if (strstr(copy, "static assertion failed")) {
+            failed++;
+            if (!first)
+                first = copy;
+        } else if (strstr(copy, "impl.msvc.layout"))
+            refused++;
+        line = next;
+    }
+    if (failed)
+        return text_format("%d layouts differ from clang's, first: %s", failed,
+                           first);
+    if (refused != wanted)
+        return text_format("%d records refused, the file says %d", refused,
+                           wanted);
+    return nullptr;
+}
+
+constexpr int fixed_cases = 5;
 
 char *judge_target(void *, int index)
 {
@@ -340,8 +591,15 @@ char *judge_target(void *, int index)
         return c_model_judge(index);
     case 3:
         return win64_judge(index);
+    case 4:
+        return mangle_ms_model_judge();
     default:
-        return layout_judge(index - fixed_cases);
+        if (index - fixed_cases < target.fixtures.n)
+            return layout_judge(index - fixed_cases);
+        if (index - fixed_cases - target.fixtures.n < target.ms_fixtures.n)
+            return mangle_ms_judge(index - fixed_cases - target.fixtures.n);
+        return random_layout_judge(index - fixed_cases - target.fixtures.n -
+                                   target.ms_fixtures.n);
     }
 }
 
@@ -362,9 +620,21 @@ int run_target(const Host &h, const Options &o)
     target.cases.names.add() = text_dup("msvc-pointer-casts");
     target.cases.names.add() = text_dup("c-msvc-model");
     target.cases.names.add() = text_dup("win64-model");
+    target.cases.names.add() = text_dup("mangle-ms/model");
+    char *ms_dir = text_format("%s/src/test/cxx/mangle-ms", h.source_root);
+    files_below(ms_dir, suffixes.data(), 1, &target.ms_fixtures);
+    char *random_dir =
+        text_format("%s/src/test/cxx/layout-ms-random", h.source_root);
+    files_below(random_dir, suffixes.data(), 1, &target.random_fixtures);
     for (int i = 0; i < target.fixtures.n; i++)
         target.cases.names.add() =
             text_format("layout-ms/%s", target.fixtures.v[i]);
+    for (int i = 0; i < target.ms_fixtures.n; i++)
+        target.cases.names.add() =
+            text_format("mangle-ms/%s", target.ms_fixtures.v[i]);
+    for (int i = 0; i < target.random_fixtures.n; i++)
+        target.cases.names.add() =
+            text_format("layout-ms-random/%s", target.random_fixtures.v[i]);
     target.cases.suite = "cxx-target";
     target.cases.judge = judge_target;
     target.cases.forked = true;

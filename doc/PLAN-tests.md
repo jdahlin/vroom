@@ -241,14 +241,40 @@ come from `vtest`'s own counters (T1 adds them).
   `vcc-builtin-bodies.py` and `vcc-builtins.py --check-stubs`.
   `vtest suite vref-bindings` (`ProbeFormat::Stdout`; 0.00 s) and `cxx-libcxx-apps` (15 programs, -O0..-O3 for five, only a crash fails; 0.45 s,
   Python 0.35 s: the compiles dominate) replace `vref-bindings.py` and `cxx-libcxx-apps.py`.
-  Not ported, and why: `cxx-layout-ms-random.py` and `cxx-mangle-ms.py` (random records / fixtures compared with a clang
-  compile at test time: their oracle answers are the test), `vcc-builtins.py --check-consistency` (a 600-line generator of
-  thousands of probes reading the C++ registry tables; arity needs gen-builtin-tests.py), `cxx-sema.py`,
+  `vtest suite cxx-mangle` (15 clang CodeGenCXX mangling tests, clang's `_Z` symbols converted once into src/test/cxx/mangle-clang/NAME.expect;
+  0.01 s) is the CI test; `cxx-mangle.py` (finds more passing files) and `cxx-mangle-same.py` (build against build identity gate over 2845
+  inputs, imports cxx-mangle.py) stay as developer tools, in no CI job.
+  `cxx-target` also has the 20 `mangle-ms` fixtures (the Microsoft symbol dump against the `// MSVC:` lines, which cl checked; clang's COFF
+  object cross-check is gone) and the table-coverage case: replaces `cxx-mangle-ms.py`.
+  `layout-ms-random/seed1,2.cpp` (the old generator's two CI seeds, 900 random records each, clang's sizes and offsets baked in as static_asserts,
+  200 KB each) replace `cxx-layout-ms-random.py`.
+  `vtest suite builtins -k arity/` (src/test/builtins/invalid-arity.c, the output of `vtest gen builtin-tests --invalid-arity` checked in; ctest
+  `builtin-integer-arity-current` keeps it equal to the registry's) replaces `vcc-builtins.py --check-integer-arity`; its clang run is gone.
+  `vtest suite builtins -k sample/` (the 16 typed sample calls at -O0..-O3: no crash; vpp's `--sample-calls` half, clang's compile of the same
+  samples and its table-membership check are gone from the test path; the python ledger modes stay as developer tools) replaces `builtin-typed-samples`.
+  `vtest suite builtin-consistency` (suite-builtin-consistency.cpp: the C++ port of the probes, 724 builtins from src/test/builtins/table.tsv,
+  written once from the sources; 2 cases (targets), 1.7 s; Python 8.0 s; the same 757 known violations, `--bless` rewrites
+  consistency-failures.txt) replaces `vcc-builtins.py --check-consistency`.  `bench/vcc-builtins-consistency.py` stays as the library of the
+  developer tool `vcc-builtins-demand.py`.  Follow-up: table.tsv is not checked against the sources (a new builtin is not probed until added).
+  Not ported, and why: `cxx-sema.py`,
   `cxx-mangle.py`, `cxx-mangle-same.py`, `vref-*`, `vcc-diff/sema/verify/mutate`.
   `vtest suite atomic` (3 hosted programs with threads; libatomic found by the host probe, resolved in vtest's process by dlopen) replaces `vcc-atomic.py` (0.0 s; the arm64 CI line is gone: vtest's native C builds are x86-64 only).
   `vtest suite stress` (`suite-stress.cpp`: the 50 generated pathological inputs by vpp, 46 of them also through the shim and a private vccd per case, which must survive and still serve a normal TU) replaces `vcc-stress.py`: 96 cases in 9 s at -j 6 (the Python 13.2 s + 14.8 s); same verdicts, all pass.
   `vtest suite vsh` (`suite-vsh.cpp`; scripts in `src/test/vsh/cases.tsv`, dash's answers checked in as `cases.expect`: status, stdout, stderr, the files left, objects as present; the dash run is done once, a vccd and the declined-recipe count are as before) replaces `vsh-test.py`: 35 cases, 0.3 s (Python 0.4 s, 34 cases: it skipped `cc+fixdep` without a kernel tree; the two cases that need kbuild's fixdep are not ported).
   Not ported yet: abi, eh, vccd-test.  test-runtime-exceptions/oracle test the Python qemu harness (vcc-ctests.py) and go with it.
+
+- T7 run-time behaviour (branch `tests/t7-runtime`, in progress): `vtest suite bitint` (`suite-bitint.cpp`; 76 programs run
+  natively: 10 wide-arithmetic widths, 30 float conversions, constants, 6 `_ExtInt` widths, 7 C90/C99 modes, 12 calling-convention
+  shapes) and `vtest suite contracts` (`suite-contracts.cpp`; per target: constexpr/vector/switch rejections, snapshot and
+  declaration-cache replay, `_ExtInt` warnings, C90 digraph paste, stdin, mixed-mode batch) replace `vcc-bitint.py`,
+  `vcc-bitint-abi.py`, `vcc-bitint-constants.py`, `vcc-bitint-float.py`, `vcc-bitint-replay.py`, `vcc-extint.py` and
+  `vcc-c90.py` (Python: 1.7 + 1.9 + 0.4 + 25.9 + 0.2 + 1.0 + 1.0 s, 32 s; vtest: bitint 0.2 s, contracts 0.1 s).  The
+  expected values were written once by the scripts' independent integer oracle and are checked in (`src/test/bitint/generated`,
+  3 MB, mostly the 7001-bit float callers); the second compiler of the cross-compiler ABI cases is gone (vcc caller and vcc
+  callee only), so the clang-side half of those cases is not run.  Verdicts equal the Python's: every case passes except
+  `abi/500-*-align32` (the Python's two vcc/vcc failures, 32-aligned `_BitInt(500)` stack argument, xfail with its TODO.md item).
+  `common-test.py` is the CMake tests `unit-common-*` (src/unit-tests.cmake, label unit; 11 tests, 0.76 s against the Python's 2.7 s, same verdicts, ASan+UBSan on).
+  Not ported yet: abi, eh, atomic (needs libatomic in the link), stress, vccd-test, vsh-test, common-test, test-runtime-*.
 
 ### T7 families
 
