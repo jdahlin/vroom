@@ -1078,6 +1078,18 @@ AnalysisResult SemanticAnalysis::implicit_conversion(SyntaxRef at,
         !depends_on_template_parameter(m.type) &&
         !depends_on_template_parameter(to))
         return ill_formed(at, rule, "dcl.init");
+    /* [conv.integral] (clang's _BitInt): an integer, enumeration, bool or
+       another _BitInt converts to a _BitInt; its value is not folded (the
+       width's wrap-around is not known to the evaluator) */
+    if (target.kind == Type::Kind::BitInt &&
+        (is_integral(m.type) ||
+         type_table[m.type.unqualified()].kind == Type::Kind::BitInt ||
+         type_table[m.type.unqualified()].kind == Type::Kind::Enumeration)) {
+        if (m.type.unqualified() != to.unqualified())
+            m.evaluation = Constness::NotConstant;
+        m.type = QualifiedType::make(to.unqualified(), cv_none);
+        return AnalysisResult::WellFormed;
+    }
     if (target.kind != Type::Kind::Pointer)
         return not_supported_because(
             at, "conv", "a conversion to a target type that has no rules");

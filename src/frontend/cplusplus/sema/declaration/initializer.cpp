@@ -130,6 +130,38 @@ AnalysisResult SemanticAnalysis::narrowing(SyntaxRef at,
     const ImplementationDefinedBehavior &b = tokens.files.behavior;
     narrows = false;
     FundamentalType f = fundamental_of(m.type), t = fundamental_of(to);
+    /* [dcl.init.list]/7.4 with clang's _BitInt: a source whose values the
+       target of this width and signedness cannot all hold narrows (a
+       constant is taken not to) */
+    const struct Type &bit_to = type_table[to.unqualified()];
+    const struct Type &bit_from = type_table[m.type.unqualified()];
+    if (bit_to.kind == Type::Kind::BitInt &&
+        (bit_from.kind == Type::Kind::BitInt ||
+         fundamental_type_is_integral(f)) &&
+        bit_to.bound > 0 &&
+        (bit_from.kind != Type::Kind::BitInt || bit_from.bound > 0)) {
+        if (m.evaluation == Constness::Constant)
+            return AnalysisResult::WellFormed;
+        uint64_t wf = bit_from.bound;
+        bool sf = bit_from.fundamental != FundamentalType::UnsignedInt;
+        if (bit_from.kind != Type::Kind::BitInt) {
+            wf = fundamental_type_width(b, f);
+            sf = fundamental_type_is_signed(b, f);
+            if (f == FundamentalType::Bool)
+                wf = 1;
+        }
+        uint64_t wt = bit_to.bound;
+        bool st = bit_to.fundamental != FundamentalType::UnsignedInt;
+        bool all = false;
+        if (f == FundamentalType::Bool)
+            all = true;
+        else if (sf == st)
+            all = wt >= wf;
+        else if (!sf && st)
+            all = wt > wf;
+        narrows = !all;
+        return AnalysisResult::WellFormed;
+    }
     if (is_pointer(m.type)) {
         narrows = t == FundamentalType::Bool;
         return AnalysisResult::WellFormed;
@@ -1627,6 +1659,7 @@ AnalysisResult SemanticAnalysis::scalar_initialization(SyntaxRef at,
         return AnalysisResult::WellFormed;
     }
     if (target.kind != Type::Kind::Fundamental &&
+        target.kind != Type::Kind::BitInt &&
         target.kind != Type::Kind::Pointer &&
         target.kind != Type::Kind::PointerToMember && !enumeration_of(type))
         return not_supported_because(
@@ -2101,6 +2134,7 @@ AnalysisResult SemanticAnalysis::scalar_list_initialization(
         return ill_formed(list, "illegal initializer type for an _Atomic",
                           "dcl.init.list");
     if (target.kind != Type::Kind::Fundamental &&
+        target.kind != Type::Kind::BitInt &&
         target.kind != Type::Kind::Pointer &&
         target.kind != Type::Kind::PointerToMember &&
         target.kind != Type::Kind::Enumeration)
