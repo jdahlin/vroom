@@ -16,7 +16,6 @@ sibling-calls	gap	exit -1073741571 want 1	tail calls with by-address vector argu
 elementwise-scalar-saturation	oracle	exit 512 want 1	checks 64-bit long (LLP64 truncates it: bit 512 on both); the oracle also fails bit 1 (signed char saturation), vcc does not
 class.friend-class-named-through-using-directive	oracle		Microsoft lookup: the friend is util::Tracker, so second::Tracker reading secret is ill-formed (clang -target x86_64-pc-windows-msvc rejects it too)
 constant-goto	gap		front end refusal for this target: a computed goto shall not leave the scope of a variable with a non-tri
-dcl.spec.auto-lambda-decltype-auto	gap		front end refusal for this target: the rules of [dcl.spec.auto] are not implemented yet: a constrained or
 delete-beside-member-new-template	oracle		-std=c++98 with the Windows SDK: the UCRT headers use noexcept (clang -target x86_64-pc-windows-msvc rejects them too)
 empty-subobjects	oracle	exit 26 want 0	checks Itanium sizes (B 4, G 5, H 2); cl.exe and clang for MSVC give 8, 4, 1
 member-pointer-dynamic-table	gap		front end refusal for this target: C++ code generation does not handle a zero-initialized object with a p
@@ -25,4 +24,4 @@ musttail	gap		front end refusal for this target: cannot compile function '_ZL3ad
 over.best.ics-float128-to-double-overload	gap		front end refusal for this target: __float128 is not supported on this target ([ext.gnu])
 vir-direct-attributed-calls	gap		front end refusal for this target: x86-64: preserve_most and preserve_all are not supported with this cal
 vir-direct-constant-goto	gap		front end refusal for this target: a computed goto shall not leave the scope of a variable with a non-tri
-vir-direct-wide-arithmetic	gap		front end refusal for this target: __builtin_bit_cast requires sizeof(To) == sizeof(From) ([bit.cast])
+vir-direct-wide-arithmetic	oracle		bit-casts a long double to a 16-byte integer: long double is 8 bytes on this target (clang rejects it too)
