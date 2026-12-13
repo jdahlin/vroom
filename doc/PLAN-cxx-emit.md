@@ -690,3 +690,11 @@ need the same `.L.str.N` the walker numbers), pointers to a member or element
 (`&s.m`, `&a[2]`: 15, a constant offset on the object's relocation), pointers to
 a reference variable (31), and 16 references bound to other than a static
 entity; arrays/classes with those leaves follow.  Then D4.
+
+After integer leaves, const members/elements, member and element pointers,
+string-literal pointers and reference-variable pointers (2026-12-13), the
+fallbacks to the C initializer over the same tests are about 140 (from about
+430): 32 classes and 16 arrays with an InitializerList whose leaf is still
+refused, 22 + 13 + 4 pointers (Conversion/Binary/Unary: arithmetic, casts of
+non-addresses), 16 references bound to a non-entity, 9 + 6 of type 19/18
+(complex, vector), 11 scalars (float/double operators).  Then D4.
