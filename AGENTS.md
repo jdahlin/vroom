@@ -389,7 +389,7 @@ bench/vcc-sema.py batch -j 6        # the same in one vpp --batch process: ~3 s 
 bench/vcc-sema.py layout -j 6       # layouts/constants/decl types checked by clang (~70 s)
 bench/var-cmp.py work/build-x       # vcc ar against llvm-ar on an llvm-ar-built tree
 bench/var-cmp.py coff -j 4 [-n N]   # ... no kernel tree: COFF (MinGW) and ELF members, generated, import records, N mutants (~15 s)
-bench/vsh-test.py                   # vsh/rsh against dash on small recipes
+build/linux/src/vtest suite vsh       # vsh/rsh against dash's recorded answers (src/test/vsh: cases.tsv, cases.expect) on small recipes (0.3 s)
 bench/vobjcopy-cmp.sh               # vnm/vobjcopy against llvm-nm/llvm-objcopy on the build's uses
 bench/vobjcopy-any.py work/build-X  # ... and with other options on 200 random .o files
 bench/vbuild-test.py               # vbuild against ninja on a generated project (needs ninja; not in CI, <1 min)
@@ -412,6 +412,7 @@ ctest --test-dir build/cmake/vcc -R unit-common   # src/common and src/port unit
 build/linux/src/vtest suite vir -j 6    # VIR: parser/printer round trip, verifier rules, canon, dominators, generated exposure cases (src/test/vir, in process, 0.5 s)
 build/linux/src/vtest suite bitint -j 6 [-O L]   # wide _BitInt operations, float conversions, constants, _ExtInt, C90 modes and the calling convention, vcc caller and callee, run natively (src/test/bitint/generated: expected values checked in; 0.2 s)
 build/linux/src/vtest suite contracts   # wide-integer constraints, declaration-cache replay, _ExtInt warnings, C90 digraph/stdin/batch contracts, both targets (0.1 s)
+build/linux/src/vtest suite atomic    # src/test/atomic: whole-object atomics with threads and libatomic, native (<0.1 s)
 build/linux/src/vtest suite asm-shape      # src/test/asm-shape: C in, assembly checked (WITH/TEXT/MATCH/ORDER lines), x86-64 and arm64 (<1 s)
 build/linux/src/vtest suite vir-vectorize   # src/test/vectorize: C in, -O3 VIR checked per function (VECTOR, SCALAR, XFAIL), x86-64 and arm64 (<1 s)
 VTEST_MUTANTS=3000 build/linux/src-asan/vtest suite vir-mutate   # random mutants of those units: virtest never crashes (a few seconds)
@@ -424,7 +425,7 @@ VCC_LDCMP=1 bench/vcc-ctests.py -j 6 --no-cache  # also link with vlink: loaded 
                                     # VCC_CFLAGS=-fasynchronous-unwind-tables: extra flags for both compilers (.eh_frame)
 bench/vcc-eh.py -j 6 [-O 0123] [--target aarch64|x86_64]   # src/test/eh: exceptions through vcc's C frames (cleanup variables, -fexceptions), C++ halves by clang++; glibc, arm64 under qemu-aarch64 (<30 s)
 bench/vcc-eh.py --lsda -j 6 [-v] [--target ...]   # the C++ tests' .gcc_except_table at -O0 vs clang++'s, as structure (bench/lsda.py): handlers per function must match; -v also call-site/cleanup-region differences (<10 s)
-bench/vcc-stress.py [--vccd]        # pathological inputs fail cleanly, vccd survives (~2 s)
+build/linux/src/vtest suite stress -j 6 [-k vpp/|-k vccd/]   # pathological inputs fail cleanly, vccd survives and still serves (50 cases by vpp, 46 through the shim and a private vccd; ~9 s)
 bench/vcc-abi.py                    # cross-compiler calls, clang/vcc x caller/callee, qemu (src/test/abi; C++: src/test/cxx/abi, listed as cxx/NAME; ~3 s)
 bench/vcc-abi.py --host             # the same for the Apple arm64 ABI, run natively
 bench/vcc-darwin-s.py -j 6           # Darwin -S assembled by Apple's as, runs as the direct object (~2 min)

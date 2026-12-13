@@ -92,6 +92,16 @@ foreach(source ${common_tests})
   set(unit_targets ${unit_targets} unit-common-${stem})
 endforeach()
 
+# port/thread.h with no C++ library (src/test/port/thread-test.cpp): header-only, built with the library off
+add_executable(unit-thread-test EXCLUDE_FROM_ALL ${SRC}/test/port/thread-test.cpp ${SRC}/common/fail.cpp)
+target_include_directories(unit-thread-test PRIVATE ${SRC}/include ${SRC}/include/host-posix)
+target_compile_options(unit-thread-test PRIVATE -std=gnu++20 -fno-exceptions -fno-rtti -O1 -g -pthread)
+target_link_options(unit-thread-test PRIVATE -pthread)
+set_target_properties(unit-thread-test PROPERTIES RUNTIME_OUTPUT_DIRECTORY "${UNIT_OUT}")
+add_test(NAME unit-thread-test COMMAND unit-thread-test)
+set_tests_properties(unit-thread-test PROPERTIES LABELS "unit;fast;arm64;generic;x86" FIXTURES_REQUIRED unit-tests TIMEOUT 60)
+set(unit_targets ${unit_targets} unit-thread-test)
+
 add_custom_target(unit-tests DEPENDS ${unit_targets})
 add_test(NAME unit-tests-build COMMAND ${CMAKE_COMMAND} --build ${CMAKE_BINARY_DIR} --target unit-tests)
 set_tests_properties(unit-tests-build PROPERTIES FIXTURES_SETUP unit-tests LABELS "unit;arm64;generic" TIMEOUT 1800)

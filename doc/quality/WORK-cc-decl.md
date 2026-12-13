@@ -325,7 +325,7 @@ the engine's count, because `replay.c` reads it (frozen).
 
 Proof adds: `bench/vcc-diag.py -j 3`, `bench/vcc-mutate.py -j 3 --formats`,
 `bench/vcc-verify.py -j 3`, `bench/vcc-sema.py warn -j 3`,
-`bench/vcc-stress.py` and `--vccd` (error limits).
+`vtest suite stress` and `--vccd` (error limits).
 
 ### 10. Format strings mapped once (identical output; Q-ccdecl-15)
 
@@ -358,7 +358,7 @@ Proof adds: `bench/zlib/run.py all` and `bench/sqlite/run.py all` (macOS;
 `1337`, `func.c:508`, `722`), `func.c:840`, `attr.c:53` and `tu.c:297` fail
 through `vout_of_memory()` until the adoption step replaces them.
 
-Proof adds: `bench/vccd-test.py`, `bench/vcc-stress.py --vccd`.
+Proof adds: `bench/vccd-test.py`, `vtest suite stress --vccd`.
 
 ## Not in this order
 

@@ -44,7 +44,7 @@ applies to.  Each gate must have a script with a clear green/red result
 | G5 | Code quality | Run time of optimized code against clang on a fixed benchmark suite, without losing `-O0` compile speed (metric and bound to be defined) |
 | G6 | Diagnostics | `bench/vcc-diag.py` without regressions against clang, and a suite of its own with cases where vcc is provably better than clang (spans through macros, fix-its, explanations) |
 | G7 | Speed | `bench/` publishes compile time per TU and for whole projects: vcc against tcc and clang -O0 (vcc -O0) and against clang -O1 (vcc -O1), both cold in its own process and with vccd. The numbers are in the README |
-| G8 | vccd as default | TODO.md tier 2 empty. Autostart, version check between shim and server, fallback to a plain process if vccd is missing or crashes. `vccd-test.py` + `vcc-stress.py --vccd` run for hours; works in CI and containers |
+| G8 | vccd as default | TODO.md tier 2 empty. Autostart, version check between shim and server, fallback to a plain process if vccd is missing or crashes. `vccd-test.py` + `vtest suite stress --vccd` run for hours; works in CI and containers |
 | G9 | Packaging | A tag yields via CI: source tarball, binary tarballs per platform, Homebrew formula, .deb, container image. README, LICENSE (MIT) and THIRD-PARTY with origin and license for the clang tables (`server/capabilities.cpp`, `ppdata*.inc`), gcc c-torture and tcc tests2 |
 
 ## Order
@@ -324,7 +324,7 @@ compile suite and two small run suites.  Failures and crashes remain; see
 ### Status 2026-11-09: plan written, no gates built
 None of G0-G9 exists as a script yet.  What exists today and becomes parts of
 the gates: `vcc-diff.py`, `vcc-sema.py`, `vcc-ctests.py`, `vcc-abi.py`,
-`vcc-diag.py`, `vcc-driver.py`, `vccd-test.py`, `vcc-stress.py`,
+`vcc-diag.py`, `vcc-driver.py`, `vccd-test.py`, `vtest suite stress`,
 `bench/pg/`, `vccd-kbuild.sh` + `boot-test.py`.  What is missing: README,
 LICENSE, x86-64 backend, wasm backend, -O1, SQLite corpus, Debian selection,
 Csmith/YARPGen rig and packaging.

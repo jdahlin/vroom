@@ -329,7 +329,7 @@ kernel with `bench/vccd-kbuild.sh work/build-X -j 3` when `work/` exists
 | "function too large" (`a64impl.h` abort, `finish.c` x2, `efatal` in `finish.c` and x86-64 `records.c`) | one `em_too_large(e)` in `codegen/function-output.c`: a diagnostic and the job fails | Q-BR-14 |
 | two compactions back to back (`finish_function`, `x64_finish`) | one | Q-BR-09 |
 
-Proof: as above (identical output), plus `bench/vcc-stress.py --vccd`
+Proof: as above (identical output), plus `vtest suite stress --vccd`
 (limits fail the job, the server survives), `bench/vcc-cfi.py -j 3`;
 instructions per TU should go down (`bench/vbench.py gate`, integrator).
 

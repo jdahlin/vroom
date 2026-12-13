@@ -54,7 +54,7 @@ struct Host {
     const char *headers; /* VCC_INCDIR: vcc's own headers */
     /* the C runtime files programs are linked with (x86-64 Linux, glibc); null when absent */
     char *crt1, *crti, *crtn, *crtbegin, *crtend, *libc_nonshared;
-    char *libgcc, *libgcc_s, *libm, *libc;
+    char *libgcc, *libgcc_s, *libm, *libc, *libatomic;
     char *
         intrinsics_include; /* a directory with <immintrin.h> (a system's, not run); null when absent */
     const char *source_root; /* the checkout: src/test is below it */
@@ -176,6 +176,7 @@ struct Suite {
         false; /* its cases are probes (snapshot.cpp): no build, no run */
     bool native_c =
         false; /* builds C programs for this host and links them against its C runtime */
+    bool link_atomic = false; /* also links libatomic (wide atomics call it) */
     /* a check suite (check.h): judges its cases itself, nothing is built; o.list: only list them */
     int (*run)(const Host &, const Options &) = nullptr;
     Suite *next = nullptr;

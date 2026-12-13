@@ -496,12 +496,25 @@ const std::array<Override, 6> overrides = {{
     {.name = "quick_exit", .address = std::bit_cast<void *>(&vtest_exit)},
 }};
 
+void *atomic_library = nullptr;
+bool atomic_tried = false;
+
 void *symbol_resolve(const char *name)
 {
     for (const Override &o : overrides)
         if (!strcmp(o.name, name))
             return o.address;
-    return dlsym(RTLD_DEFAULT, name);
+    void *address = dlsym(RTLD_DEFAULT, name);
+    if (address)
+        return address;
+    /* the wide atomics of the atomic suite live in libatomic, which this process does not link */
+    if (!atomic_tried) {
+        atomic_tried = true;
+        atomic_library = dlopen("libatomic.so.1", RTLD_NOW);
+    }
+    if (atomic_library)
+        return dlsym(atomic_library, name);
+    return nullptr;
 }
 
 bool image_load(const char *path, Image *img, char *why, size_t why_size)

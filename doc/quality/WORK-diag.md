@@ -449,10 +449,10 @@ the context's region instead (the review's first option; growing is what
 every other table of the engine does).  Below each old limit nothing
 changes.
 
-Proof adds: `bench/vcc-stress.py` with new cases (5000 `#pragma clang
+Proof adds: `vtest suite stress` with new cases (5000 `#pragma clang
 diagnostic` lines then a warning that must stay ignored; push depth 100; a
 70-byte flag name; a 3000-byte message) which fail before and pass after;
-`bench/vcc-stress.py --vccd`.
+`vtest suite stress --vccd`.
 
 ### 9. Out of memory and unchecked allocations (Q-diag-03)
 
