@@ -438,7 +438,9 @@ vcc_tool(vpp HOST_LIBS OBJECTS vpp_main lex lib ${LEX_OBJECT} ${AS_OBJ} ${PP_OBJ
 vcc_tool(vccd HOST_LIBS OBJECTS vccd_files lex lib mod_server ${LEX_OBJECT} ${AS_OBJ} ${PP_OBJ} ${VCCD_LD} ld_files)
 # vtest: compile, link (vlink) and run many tests in one process (x86-64 Linux)
 set(vtest_dep "")
-if(host_arch STREQUAL "x86_64" AND CMAKE_SYSTEM_NAME STREQUAL "Linux")
+include(CheckCXXSymbolExists)
+check_cxx_symbol_exists(gnu_get_libc_version gnu/libc-version.h VCC_HOST_GLIBC) # vtest's loader is glibc's (not musl)
+if(host_arch STREQUAL "x86_64" AND CMAKE_SYSTEM_NAME STREQUAL "Linux" AND VCC_HOST_GLIBC)
 vcc_objects(vtest_main SOURCES bin/vtest/vtest.cpp)
 vcc_tool(vtest HOST_LIBS OBJECTS vtest_main lex lib ${LEX_OBJECT} ${AS_OBJ} ${PP_OBJ} ${VCCD_LD} ld_files
   LINK_FLAGS ${vcc_ldflags} -pthread -ldl -lm)

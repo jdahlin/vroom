@@ -26,7 +26,6 @@
  * (code: the exit status), signal (code: the signal), timeout.
  */
 #include <algorithm>
-#include <malloc.h>
 #include <array>
 #include <atomic>
 #include <bit>
@@ -825,12 +824,6 @@ int build_main(const char *manifest, int nthr)
         }
         fprintf(stderr, "vtest build: resident at the end %ld MB\n",
                 resident * sysconf(_SC_PAGESIZE) >> 20);
-        struct mallinfo2 mi = mallinfo2();
-        fprintf(
-            stderr,
-            "vtest build: malloc in use %zu MB, free %zu MB, mmapped %zu MB\n",
-            mi.uordblks >> 20, mi.fordblks >> 20, mi.hblkhd >> 20);
-        malloc_trim(0);
     }
     if (getenv("VTEST_TIMES"))
         fprintf(stderr,
