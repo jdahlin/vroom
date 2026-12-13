@@ -40,6 +40,11 @@ bool RawObjectBuilder::bytes_of(
     const SemanticNode &n = node(index);
     const struct Type &r = record(object);
     uint64_t size = analysis.size_of_type(object);
+    /* [atomics.types.generic]: _Atomic(T) of a lock-free size has T's bytes */
+    if (r.kind == Type::Kind::Atomic &&
+        size == analysis.size_of_type(r.operand))
+        return bytes_of(index, r.operand, base, complete, at, bytes,
+                        relocations);
     if (base + size > bytes.size() ||
         (analysis.holds_data_member_pointer(object) &&
          r.kind != Type::Kind::PointerToMember))
