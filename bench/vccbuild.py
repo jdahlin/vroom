@@ -76,6 +76,11 @@ def build(targets, out=None, jobs=None, keep_going=False, unity=True, defs=(), s
 
 
 def main():
+    if sys.argv[1:2] == ['test']:	# `vccbuild.py test [ctest options]`: build the tools, run ctest (src/tests.cmake)
+        rc = build(['vcc'], None, os.cpu_count())
+        if rc:
+            sys.exit(rc)
+        sys.exit(subprocess.run(['ctest', '--output-on-failure', *sys.argv[2:]], cwd=tree(os.path.abspath(default_out()))).returncode)
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument('targets', nargs='+', metavar='TARGET')
     ap.add_argument('-j', '--jobs', type=int)

@@ -366,6 +366,7 @@ relative to it); `TODO.md` stays at the top.
 
 ## Build and test
 ```
+bench/vccbuild.py test [-L x86|vtest|vir] [-R REGEX]   # build the tools, then ctest: the tests of src/tests.cmake (the one list; CI's x86 job is -L x86); a new harness is added there
 bench/vccbuild.py -j 6 vcc            # all vcc tools, hosted in GNU C++23 (src/CMakeLists.txt, CMake + Ninja; tree build/linux/cmake/src)
 bench/vccbuild.py -j 6 --no-unity --out build/linux/src-parts vcc   # file by file: each file compiles alone
 bench/vccbuild.py -k -j 6 cplusplus-check   # the C++ front end's files, each alone with its flags (CPLUSPLUS_FLAGS: no RTTI, -Werror; ~3 s)
@@ -512,7 +513,7 @@ bench/quality.py --check            # ... none above bench/quality-baseline.json
 bench/vcc-torture-execute.py -j 6 [--target x86_64-linux-gnu] [--opt L]  # GCC ieee/builtins execution tests, vcc's side through vtest on x86-64 (aarch64: qemu, per process)
 bench/vcc-gcc-dg.py -j 6 [--suite run|torture|errors] [--matrix]   # gcc.dg run and torture tests, vcc's side through vtest on x86-64 (aarch64: qemu, per process)
 bench/vcc-x86.py -j 6 [-O L] [--vflags F] [--no-cache]  # the C suites for x86-64 (-O L: vcc's level, the test's own -O wins; clang stays -O2) on an x86-64 host, vcc's side by one `vtest build` (vcc and vlink in a process) and one `vtest run` (a loader in a process; src/bin/vtest; all 2374 tests in ~5 s; every run's stage times go to build/linux/src/x86tests/vtest-history.tsv; thread-local storage runs as a process of its own); first run ~10 min for the references; --vflags "-fvir-verify -fvir-check": VIR's reports fail a test; VTEST_TIMES=1 prints the slowest builds
-bench/vtest-test.py                  # vtest itself: exit status, libm, SIGSEGV, SIGABRT, a hang, a compile error through one build and one run (<2 s; CMake target vtest-check, CI x86)
+bench/vtest-test.py                  # vtest itself: exit status, libm, SIGSEGV, SIGABRT, a hang, a compile error through one build and one run (<2 s; ctest vtest, CI x86)
 bench/fetch-testsuites.sh llvm-mingw # the pinned MinGW-w64 sysroot (UCRT) -> work/llvm-mingw (SHA-256 checked; no-op when there)
 bench/vcc-win64.py -j 6 --ref-only  # the C suites for x86_64-w64-mingw32: clang + lld + llvm-mingw sysroot, run under Wine (~60 s cold, <1 s cached)
 bench/vcc-win64.py -j 6 [--own] [--vir] [--seh]   # ... and vcc's side, by default vcc only: vpp -c, vcc's driver links (vlink + libvccrt.a built by vcc + the CRT), PATH empty on vcc's side, no foreign input in the map (doc/PLAN-win64.md; ~40 s, <2 s cached)

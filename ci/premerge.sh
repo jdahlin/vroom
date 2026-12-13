@@ -258,26 +258,19 @@ generic)
 	step onboarding-verifier python3 bench/test-onboarding.py
 	;;
 x86)
-	# vcc as an x86-64 program on an x86-64 host: the steps that need one
+	# vcc as an x86-64 program on an x86-64 host: the steps that need one;
+	# the ones in src/tests.cmake run through ctest (label x86)
 	build vcc
-	step host-dispatch python3 bench/vcc-host-dispatch.py --bin-dir "$BUILD"
-	step vlink-dyn python3 bench/vlink-dyn.py
-	step vtest python3 bench/vtest-test.py --bin-dir "$BUILD"
-	step x86-direct-objects python3 bench/vcc-x86.py --suite vcc --objcmp -j "$J"
+	step x86-tests ctest --test-dir "$(dirname "$BUILD")/cmake/$(basename "$BUILD")" -L x86 --output-on-failure
 	# (VIR's verifier and allocation check on our own tests, natively)
-	step x86-vir-verify python3 bench/vcc-x86.py --suite vcc -j "$J" --vflags "-fvir-verify -fvir-check"
-	step x86-intrinsics python3 bench/vcc-x86intrinsics.py -j "$J" -O 0 --bin-dir "$BUILD"
 	# (C++ differs in the front end only: a tenth of the builtins)
 	step x86-intrinsics-cxx python3 bench/vcc-x86intrinsics.py -j "$J" -O 0 --cxx --stride 10 --bin-dir "$BUILD"
-	step x86-eh       python3 bench/vcc-eh.py -j "$J" --target x86_64
-	step x86-eh-lsda  python3 bench/vcc-eh.py -j "$J" --lsda --target x86_64
 	# (C++ calls clang x vcc natively: trivial_abi's convention, the direct
 	# VIR builder's stack arguments)
 	step abi-cxx-x86  python3 bench/vcc-abi.py --target x86_64 'cxx/(trivial_abi|vir_direct|half_union)'
 	step interrupt python3 bench/vcc-interrupt.py
 	step vir-x86 python3 bench/vcc-vir-x86.py --bin-dir "$BUILD"
 	# (VIR's interpreter against the compiled functions, natively)
-	step vir-run-check python3 bench/vir-run-check.py -j "$J" --bin-dir "$BUILD"
 	step opt-debug-x86 python3 bench/vcc-opt-debug.py
 	step x86-leaf-frame python3 bench/vcc-x86-leaf-frame.py --no-run
 	step switch-bitsets-x86 python3 bench/vcc-switch-bitsets.py --target x86_64-linux-gnu --run
