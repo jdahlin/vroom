@@ -1,0 +1,142 @@
+/*
+ * The x86-objects suite: the direct object `vpp -c` writes is byte for byte the object of its own
+ * assembly text (`vpp -S`, then `vpp -c` of the .s: the assembler and the record path agree).  Over
+ * the tests of src/test/vcc, x86-64 Linux, in this process, no other compiler.  A test neither path
+ * compiles (it needs headers this host lacks) is not counted.
+ */
+#include "check.h"
+#include "collect.h"
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <sys/stat.h>
+#include <unistd.h>
+
+namespace vtest_suite
+{
+
+namespace
+{
+
+struct ObjectsContext {
+    Host host = {};
+    Options options;
+    char *directory = nullptr;
+    CheckCases cases = {};
+};
+
+ObjectsContext objects_context;
+
+void flags_of(const ObjectsContext &c, const char *source, Array<char *> *flags)
+{
+    c_native_flags(c.host, c.options, flags, false);
+    for (const char *at = source; (at = strstr(at, "vcc-flags:"));) {
+        at += strlen("vcc-flags:");
+        const char *end = strstr(at, "*/");
+        if (!end)
+            break;
+        char *text = text_format("%.*s", static_cast<int>(end - at), at);
+        char *rest = text;
+        for (char *w = nullptr; (w = strsep(&rest, " \t\n"));)
+            if (*w)
+                flags->add() = text_dup(w);
+        free(text);
+    }
+}
+
+char *judge_objects(void *context, int index)
+{
+    auto *c = static_cast<ObjectsContext *>(context);
+    const char *name = c->cases.names[index];
+    char *path = text_format("%s/src/test/vcc/%s.c", c->host.source_root, name);
+    char *dir = text_format("%s/src/test/vcc", c->host.source_root);
+    size_t length = 0;
+    char *source = file_text(path, &length);
+    if (char *needs = directive_text(source, "vcc-requires")) {
+        if (strstr(needs, "cpu=") && !strstr(needs, "cpu=x86_64"))
+            return nullptr; /* another CPU's test */
+    }
+    Array<char *> flags;
+    flags_of(*c, source, &flags);
+    char *file = text_format("%s.c", name);
+    char *scratch = text_format("%s/%s", c->directory, name);
+    mkdir(scratch, 0777);
+    char *asm_file = text_format("%s/text.s", scratch);
+    char *via_text = text_format("%s/via-text.o", scratch);
+    char *direct = text_format("%s/direct.o", scratch);
+
+    /* the assembly text */
+    Array<char *> args;
+    for (int i = 0; i < flags.n; i++)
+        args.add() = flags[i];
+    args.add() = text_dup("-S");
+    args.add() = file;
+    args.add() = text_dup("-o");
+    args.add() = asm_file;
+    char *diagnostics = nullptr;
+    if (compile_capture(dir, args.v, args.n, &diagnostics))
+        return nullptr; /* not compiled on this host: not counted */
+    Array<char *> assemble;
+    assemble.add() = text_dup("--target=x86_64-linux-gnu");
+    assemble.add() = text_dup("-c");
+    assemble.add() = asm_file;
+    assemble.add() = text_dup("-o");
+    assemble.add() = via_text;
+    if (compile_capture(scratch, assemble.v, assemble.n, &diagnostics))
+        return text_format("%s: the assembler refuses vcc's own text: %s", name,
+                           diagnostics);
+    Array<char *> direct_args;
+    for (int i = 0; i < flags.n; i++)
+        direct_args.add() = flags[i];
+    direct_args.add() = text_dup("-c");
+    direct_args.add() = file;
+    direct_args.add() = text_dup("-o");
+    direct_args.add() = direct;
+    if (compile_capture(dir, direct_args.v, direct_args.n, &diagnostics))
+        return text_format("%s: -c fails where -S succeeds: %s", name,
+                           diagnostics);
+    size_t a = 0, b = 0;
+    char *text_object = file_text(via_text, &a);
+    char *direct_object = file_text(direct, &b);
+    char *problem = nullptr;
+    if (!text_object || !direct_object || a != b ||
+        memcmp(text_object, direct_object, a))
+        problem = text_format("%s: the direct object (%zu bytes) differs from "
+                              "the assembled text's (%zu bytes)",
+                              name, b, a);
+    return problem;
+}
+
+int run_objects(const Host &h, const Options &o)
+{
+    objects_context.host = h;
+    objects_context.options = o;
+    objects_context.cases.suite = "x86-objects";
+    char *scratch = text_format("%s/build/vtest-x86-objects", h.source_root);
+    char *make = text_format("rm -rf '%s' && mkdir -p '%s'", scratch, scratch);
+    if (system(make))
+        return 2;
+    objects_context.directory = scratch;
+    char *dir = text_format("%s/src/test/vcc", h.source_root);
+    char **names = nullptr;
+    int n = directory_names(dir, ".c", &names);
+    for (int i = 0; i < n; i++) {
+        char *stem = text_dup(names[i]);
+        stem[strlen(stem) - 2] = 0;
+        objects_context.cases.names.add() = stem;
+    }
+    objects_context.cases.judge = judge_objects;
+    objects_context.cases.context = &objects_context;
+    objects_context.cases.forked = true;
+    return check_run(&objects_context.cases, o);
+}
+
+Suite objects_suite = {
+    .name = "x86-objects",
+    .about = "vpp -c = the object of vpp -S's text (src/test/vcc)",
+    .run = run_objects};
+SuiteRegistration objects_registration(&objects_suite);
+
+} // namespace
+
+} // namespace vtest_suite
