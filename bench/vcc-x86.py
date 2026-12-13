@@ -329,7 +329,8 @@ def objcmp(t):
 # loaded images and program headers must be identical, and vlink's program is run
 # (PLAN-x86.md X7, as VCC_LDCMP for arm64)
 RTO86 = f'{OUT}/rt86'
-LIBGCC = subprocess.run(['gcc', '-print-libgcc-file-name'], capture_output=True, text=True).stdout.strip() if shutil.which('gcc') else ''
+# (the runtime clang links with: the CI image has libgcc-dev but no gcc)
+LIBGCC = subprocess.run([CL, TGT, '-rtlib=libgcc', '-print-libgcc-file-name'], capture_output=True, text=True).stdout.strip()
 VLINK = os.path.join(os.path.dirname(VPP), 'vlink')
 LLD = os.path.join(os.path.dirname(CL), 'ld.lld')
 
