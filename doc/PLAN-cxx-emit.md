@@ -717,3 +717,29 @@ type from the C AST's types (`debug_type_of`, `debug_type_write`,
 `operators-and-calls`, `initialization`, `new-delete`, `exceptions`, ...)
 goes once the ~70 fallbacks above are bytes.  A second DWARF type writer over
 sema types would let the C types go too.
+
+### D4 design: -g types and sizes without the C type table (2026-12-13, proposal)
+
+What reads a symbol's C type today: `debug-unit.cpp` (`debug_type_of(c, s)`
+-> `debug_type_queue/label/write`: `DebugType{AstQualifiedType, tdef,
+reference}` over `T(c, t)`: kind, base, size, members, enumerators), data
+objects (`codegen_type_size`, `codegen_symbol_alignment`, "all const" for
+the section), and the call/return lowering of C bodies (gone with them).
+
+Proposal, in steps that each keep the objects identical:
+1. A `UnitType` record in the unit layer (what `emit/` already computes:
+   `basic_type`, `class_struct_plan`, sizes from `analysis`): kind, size,
+   alignment, qualifiers, base/operand, members (name, offset, bit field,
+   type), enumerators.  `UnitSymbol` carries `unit_type` besides `Sym.ty`.
+2. `data-objects.cpp` takes size, alignment and constness from the symbol's
+   `UnitType` when it has one (raw objects: all of them but the fallbacks).
+3. `debug-unit.cpp` is made generic over a type source (`TypeView`'s idea:
+   one reader over `cc::Ctype`, one over `UnitType`); the C++ symbols use the
+   second.  Byte identity is checked by `bench/cxx-debug-lines.py`,
+   `bench/debug-info.py` (clang's DWARF) and object comparison at -g.
+4. With nothing reading `Sym.ty` of a C++ symbol, `CLowering::type` and
+   `symbols.cpp` go, then the body-lowering files.
+
+The risk is step 3: debug-unit's 1951 lines mix reading the type with writing
+the DIE; the reader interface has to be cut first (a pure refactor with the C
+front end as the other implementation).
