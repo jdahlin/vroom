@@ -242,7 +242,7 @@ bool is_int128(Wide w)
    double in memory (a result in st(0)), a half in a floating register */
 QualifiedType unqualified(QualifiedType t);
 
-Passing passing_of(Wide w, bool x64, bool result)
+Passing passing_of(Wide w, bool x64, bool result, bool microsoft = false)
 {
     Passing out;
     out.kind = Passing::Kind::Registers;
@@ -250,7 +250,14 @@ Passing passing_of(Wide w, bool x64, bool result)
     out.size = 16;
     out.align = 16;
     out.classes[0] = vir::VirClassV128;
-    if (is_int128(w)) {
+    if (is_int128(w) && microsoft) {
+        /* (Microsoft's: an argument by the address of a copy, a result in
+           xmm0) */
+        if (!result) {
+            out.kind = Passing::Kind::Memory;
+            out.pieces = 0;
+        }
+    } else if (is_int128(w)) {
         out.pieces = 2;
         out.classes[0] = out.classes[1] = vir::VirClassInt;
         out.offsets[1] = 8;
@@ -1996,8 +2003,9 @@ bool Emitter::argument_of(QualifiedType t, bool result, Argument &out) const
            copy as any other; one returned is in xmm0, a wider one through
            a pointer) */
         bool plain_vector = vector(t) && size >= 16;
-        if (plain_vector && result && size == 16) {
-            /* (clang's: a 16-byte vector result is in xmm0) */
+        if ((plain_vector || (wide(t) && is_int128(wide_kind(t)))) && result &&
+            size == 16) {
+            /* (clang's: a 16-byte vector or __int128 result is in xmm0) */
             out.passing = {.kind = Passing::Kind::Registers,
                            .pieces = 1,
                            .classes = {vir::VirClassV128},
@@ -7948,8 +7956,10 @@ Value Emitter::runtime_call(Runtime h, Wide result,
     bool x64 = r.target == vir::Target::X8664linux;
     Signature signature;
     Passing returned;
+    if (r.windows)
+        signature.microsoft();
     if (result != Wide::None) {
-        returned = passing_of(result, x64, true);
+        returned = passing_of(result, x64, true, r.windows);
         signature.result(returned);
     } else {
         signature.result(s);
@@ -7962,7 +7972,7 @@ Value Emitter::runtime_call(Runtime h, Wide result,
             words[count++] = b->to_piece(o.v, o.scalar);
             return;
         }
-        Passing p = passing_of(o.wide, x64, false);
+        Passing p = passing_of(o.wide, x64, false, r.windows);
         signature.parameter(p);
         if (p.kind == Passing::Kind::Memory) {
             words[count++] = o.at.at;
