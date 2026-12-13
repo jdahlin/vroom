@@ -6,7 +6,6 @@
 #include <stdlib.h>
 #include <string.h>
 #include <array>
-#include <string_view>
 
 namespace vtest_suite
 {
@@ -17,10 +16,23 @@ namespace
 constexpr const char *host_triple = "x86_64-pc-linux-gnu";
 
 /* TEXT has PREFIX at AT (no exception for an AT past the end) */
-bool starts_with_at(std::string_view text, size_t at, std::string_view prefix)
+constexpr size_t not_found = static_cast<size_t>(-1);
+
+bool starts_with_at(const char *text, size_t size, size_t at,
+                    const char *prefix)
 {
-    return at <= text.size() && text.size() - at >= prefix.size() &&
-           !memcmp(text.data() + at, prefix.data(), prefix.size());
+    size_t length = strlen(prefix);
+    return at <= size && size - at >= length &&
+           !memcmp(text + at, prefix, length);
+}
+
+/* the first C at or after FROM, or not_found */
+size_t find_char(const char *text, size_t size, size_t from, char c)
+{
+    for (size_t i = from; i < size; i++)
+        if (text[i] == c)
+            return i;
+    return not_found;
 }
 
 bool is_blank(char c)
@@ -239,23 +251,23 @@ bool dg_directives(const char *source, Array<Word> *out)
             length = static_cast<size_t>(end - line);
         else
             length = strlen(line);
-        std::string_view text(line, length);
-        for (size_t at = text.find('{'); at != std::string_view::npos;
-             at = text.find('{', at + 1)) {
+        const char *text = line;
+        size_t size = length;
+        for (size_t at = find_char(text, size, 0, '{'); at != not_found;
+             at = find_char(text, size, at + 1, '{')) {
             size_t p = at + 1;
-            while (p < text.size() && is_blank(text[p]))
+            while (p < size && is_blank(text[p]))
                 p++;
-            if (!starts_with_at(text, p, "dg-"))
+            if (!starts_with_at(text, size, p, "dg-"))
                 continue;
             size_t q = p + 3;
-            while (q < text.size() &&
-                   (isalnum(static_cast<unsigned char>(text[q])) ||
-                    text[q] == '-' || text[q] == '_'))
+            while (q < size && (isalnum(static_cast<unsigned char>(text[q])) ||
+                                text[q] == '-' || text[q] == '_'))
                 q++;
             int depth = 0;
             bool quoted = false;
-            size_t finish = std::string_view::npos;
-            for (size_t i = at; i < text.size(); i++) {
+            size_t finish = not_found;
+            for (size_t i = at; i < size; i++) {
                 if (i && text[i - 1] == '\\')
                     continue;
                 if (text[i] == '"')
@@ -271,17 +283,18 @@ bool dg_directives(const char *source, Array<Word> *out)
                     }
                 }
             }
-            if (finish == std::string_view::npos)
+            if (finish == not_found)
                 return false;
-            std::string_view rest(text.data() + finish, text.size() - finish);
-            size_t again = rest.find('{');
-            while (again != std::string_view::npos) {
+            const char *rest = text + finish;
+            size_t rest_size = size - finish;
+            size_t again = find_char(rest, rest_size, 0, '{');
+            while (again != not_found) {
                 size_t r = again + 1;
-                while (r < rest.size() && is_blank(rest[r]))
+                while (r < rest_size && is_blank(rest[r]))
                     r++;
-                if (starts_with_at(rest, r, "dg-"))
+                if (starts_with_at(rest, rest_size, r, "dg-"))
                     return false;
-                again = rest.find('{', again + 1);
+                again = find_char(rest, rest_size, again + 1, '{');
             }
             Word &list = out->add();
             list.is_list = true;
