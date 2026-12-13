@@ -203,3 +203,11 @@ ci_test(macos self-host-run "" [=[sh -c '
 		"$2/tls-smoke"' sh "$SEED" "$LOGS"]=])
 ci_test(musl ctests "" [=[   python3 bench/vcc-ctests.py -j "$J" --vflags "-fvir-verify -fvir-check"]=])
 ci_test(musl ctests-O0 "" [=[python3 bench/vcc-ctests.py -j "$J" --suite vcc -O0]=])
+
+# macOS: its ASan and TSan suites read trees of their own, built by a test they require
+foreach(san asan tsan)
+  add_test(NAME macos.build-${san} COMMAND sh -c "cd src && cmake --preset vcc-${san} && cmake --build --preset vcc-${san} -j ${JOBS}"
+    WORKING_DIRECTORY "${SRC}/..")
+  set_tests_properties(macos.build-${san} PROPERTIES LABELS macos TIMEOUT 3600 FIXTURES_SETUP build-${san})
+  set_tests_properties(macos.ctests-${san} PROPERTIES FIXTURES_REQUIRED build-${san})
+endforeach()
