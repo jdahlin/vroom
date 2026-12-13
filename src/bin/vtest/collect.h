@@ -11,5 +11,30 @@ void c_native_flags(const Host &h, const Options &o, Array<char *> *flags,
                     bool hosted);
 void runtime_source_add(const Host &h, Case *c);
 
+/* gcc.dg's dg-options / dg-additional-options that apply here, as flags */
+void dg_flags_add(const char *source, Array<char *> *flags);
+/* the dg options the inline and alias suites keep: what clang-style compilers understand too */
+bool inline_flag_wanted(const char *flag);
+
+/* a suite's skip table, NAME TAB drop|xfail TAB REASON per line (# comments): next to its tests */
+struct SkipEntry {
+    char *name = nullptr;
+    char *verb = nullptr;
+    char *why = nullptr;
+};
+void skip_table_read(const char *path, Array<SkipEntry> *table);
+const SkipEntry *skip_find(Array<SkipEntry> &table, const char *name);
+
+/* one native test: the shared flags, FLAGS (the test's own), the vflags, the source, the runtime */
+Case &native_case_add(const Host &h, const Options &o, Collected *out,
+                      const char *suite, const char *name, const char *path,
+                      const Array<char *> &flags_in, bool hosted,
+                      bool plain_ok = false);
+/* the case for NAME applying the skip table (a drop is recorded, null; xfail marks the case) */
+Case *table_case_add(const Host &h, const Options &o, Collected *out,
+                     Array<SkipEntry> &table, const char *suite,
+                     const char *name, const char *path,
+                     const Array<char *> &flags, bool plain_ok = false);
+
 } // namespace vtest_suite
 #endif

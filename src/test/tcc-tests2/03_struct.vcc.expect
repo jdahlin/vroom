@@ -1,0 +1,8 @@
+vtest-expect exit=0
+12
+34
+12
+34
+56
+78
+~fred()

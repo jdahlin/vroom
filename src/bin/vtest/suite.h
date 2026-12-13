@@ -72,7 +72,8 @@ struct Expectation {
     size_t length = 0;
     bool file = false; /* there is a file next to the test */
 };
-void expectation_read(const char *path, Expectation *e);
+/* plain_ok: a file without the header line is plain standard output with exit 0 (tcc's own) */
+void expectation_read(const char *path, Expectation *e, bool plain_ok = false);
 bool expectation_write(const char *path, int exit_code, const char *out,
                        size_t length);
 
@@ -141,7 +142,7 @@ char *file_text(
     size_t *length); /* malloc'ed, NUL after the end; null if unreadable */
 void case_drop(Collected *c, const char *name, const char *why);
 Case &case_add(Collected *c, const char *suite, const char *name,
-               const char *path, const Options &o);
+               const char *path, const Options &o, bool plain_ok = false);
 void compile_add(Case *c, const char *const *argv, int argc);
 
 int suite_main(int argc, char **argv);
