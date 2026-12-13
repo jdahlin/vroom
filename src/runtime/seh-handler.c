@@ -57,6 +57,8 @@ extern void free(void *);
 /* a caught exception: its copy follows */
 typedef struct Caught {
     struct Caught *next;
+    void *
+        allocation; /* what malloc returned: the object is aligned past the header */
     void *adjusted, *object;
     const vccrt_u32 *info;
     vccrt_u64 image_base;
@@ -96,6 +98,19 @@ static int same_name(const char *a, const char *b)
     while (*a && *a == *b)
         a++, b++;
     return *a == *b;
+}
+
+/* whether a handler for the type named `caught` takes a thrown type named `thrown`: the same name, or
+   for a pointer ".PE" cv X the qualification conversion that adds const (A: none, B: const) */
+static int handler_matches(const char *caught, const char *thrown)
+{
+    if (same_name(caught, thrown))
+        return 1;
+    if (caught[0] == '.' && caught[1] == 'P' && caught[2] == 'E' &&
+        thrown[0] == '.' && thrown[1] == 'P' && thrown[2] == 'E' &&
+        thrown[3] == 'A' && caught[3] == 'B')
+        return same_name(caught + 4, thrown + 4);
+    return 0;
 }
 
 /* the call site of an address: its pad and action, and the tables */
@@ -165,7 +180,7 @@ static vccrt_i64 site_catch(const Site *site, const vccrt_u64 *information,
             for (vccrt_u32 k = 0; k < array[0]; k++) {
                 const vccrt_u32 *ct = (const vccrt_u32 *)(base + array[1 + k]);
                 if (!name ||
-                    same_name(name, (const char *)(base + ct[1]) + 16)) {
+                    handler_matches(name, (const char *)(base + ct[1]) + 16)) {
                     *catchable = ct;
                     return filter;
                 }
@@ -245,8 +260,11 @@ int __vccxx_handler(vccrt_u32 *record, void *frame, vccrt_u64 *context,
                                 ((const vccrt_u32 *)words[INFO + 2])[3]);
         const vccrt_u32 *whole = (const vccrt_u32 *)(thrown_base + array[1]);
         vccrt_u64 size = whole[5];
-        Caught *c = malloc(sizeof(Caught) + size);
-        char *copy = (char *)(c + 1);
+        /* the object is aligned to 16 (what malloc gives) past the header, whatever its size */
+        char *allocation = malloc(sizeof(Caught) + size + 16);
+        Caught *c = (Caught *)allocation;
+        c->allocation = allocation;
+        char *copy = (char *)(((vccrt_u64)(c + 1) + 15) & ~(vccrt_u64)15);
         const char *from = (const char *)words[INFO + 1];
         if (whole[6])
             ((void *(*)(void *, const void *))(thrown_base + whole[6]))(copy,
@@ -256,11 +274,24 @@ int __vccxx_handler(vccrt_u32 *record, void *frame, vccrt_u64 *context,
                 copy[i] = from[i];
         c->object = copy;
         c->adjusted = copy + (vccrt_i32)ct[2];
+        if ((vccrt_i32)ct[3] >= 0) {
+            /* a virtual base (a foreign record): the vbtable pointer is at pdisp, the base's offset in it at vdisp */
+            const char *where = copy + (vccrt_i32)ct[2] + (vccrt_i32)ct[3];
+            const vccrt_i32 *vbtable = *(const vccrt_i32 **)where;
+            c->adjusted = (char *)where + vbtable[(vccrt_i32)ct[4] / 4];
+        }
         /* a handler for a pointer type is given the pointer, not the object that holds it
            (the descriptor's name is "." and the decorated name: a pointer's starts with P, a class's with ?A) */
-        const char *caught = type_name(site.types, selector);
-        if (caught && caught[1] == 'P' && size >= 8)
-            c->adjusted = *(void **)c->adjusted;
+        const char *caught = 0;
+        if (selector > 0)
+            caught = type_name(site.types, selector);
+        if (caught && caught[1] == 'P' && size >= 8) {
+            /* the pointer is read from the object, then adjusted to the base it converts to */
+            char *pointee = *(char **)copy;
+            if (pointee && (vccrt_i32)ct[2])
+                pointee += (vccrt_i32)ct[2];
+            c->adjusted = pointee;
+        }
         c->info = (const vccrt_u32 *)words[INFO + 2];
         c->image_base = words[INFO + 3];
         words[SELECTOR_WORD] = (vccrt_u64)selector;
@@ -317,12 +348,14 @@ void __cxa_end_catch(void)
     caught_top = c->next;
     if (c->info[1])
         ((void (*)(void *))(c->image_base + c->info[1]))(c->object);
-    free(c);
+    free(c->allocation);
 }
 
 void __cxa_rethrow(void)
 {
     Caught *c = caught_top;
+    if (!c)
+        abort(); /* [except.throw]/4: no exception is being handled */
     vccrt_u64 information[4] = {CXX_MAGIC, (vccrt_u64)c->object,
                                 (vccrt_u64)c->info, c->image_base};
     RaiseException(CXX_EXCEPTION, 1, 4, information);

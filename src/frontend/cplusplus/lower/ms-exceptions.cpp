@@ -139,8 +139,8 @@ static void ms_bases(const SemanticAnalysis &analysis, EntityIndex k,
 {
     for (EntityIndex specifier : analysis.bases_of(analysis.entity_table[k])) {
         const Entity &b = analysis.entity_table[specifier];
-        if (b.virtual_base)
-            continue;
+        if (b.virtual_base || b.access != Access::Public)
+            continue; /* a handler for a private base does not take the exception */
         EntityIndex of = analysis.type_table[b.type.unqualified()].entity;
         classes.append(of);
         offsets.append(at + b.details().offset);
@@ -181,6 +181,10 @@ uint32_t CLowering::ms_catchable_of(uint32_t descriptor,
     ms_decimal(name.get(), offset);
     ms_text(name.get(), "_");
     ms_decimal(name.get(), size);
+    if (copy)
+        ms_text(
+            name.get(),
+            "_copy"); /* a base's record (no copy) is not the thrown type's */
     OwnedArray<uint8_t> bytes;
     OwnedArray<cc::RawRelocation> relocations;
     uint32_t properties = 0;
@@ -284,10 +288,18 @@ uint32_t CLowering::ms_throw_info(QualifiedType object, TokenIndex at,
     OwnedArray<uint32_t> catchables;
     catchables.append(
         ms_catchable_type(object, at, 0, size, simple, copy_symbol));
-    for (size_t i = 0; i < base_classes.size(); i++)
+    for (size_t i = 0; i < base_classes.size(); i++) {
+        /* a base that is more than one subobject is ambiguous: a handler for it takes nothing */
+        bool repeated = false;
+        for (size_t j = 0; j < base_classes.size(); j++)
+            if (j != i && base_classes[j] == base_classes[i])
+                repeated = true;
+        if (repeated)
+            continue;
         catchables.append(ms_catchable_type(
             analysis.entity_table[base_classes[i]].type, at, base_offsets[i],
             analysis.entity_table[base_classes[i]].object_size(), simple, 0));
+    }
     if (pointer && !void_pointee) {
         /* void * (or const void * for a pointer to const): P E <cv> X */
         OwnedBuffer void_encoding, void_name;

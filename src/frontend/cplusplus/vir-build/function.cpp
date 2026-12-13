@@ -305,6 +305,13 @@ Place atomic_place(Value at, Scalar s);
 
 bool has_filter(const Entity &x);
 
+/* a pointer to a data member inside an object: its offset and its size (the ABI's: 4 for
+   Microsoft's, a ptrdiff_t for Itanium's and MinGW's) */
+struct NullMemberPointer {
+    uint64_t offset;
+    uint64_t size;
+};
+
 class Emitter
 {
   public:
@@ -792,7 +799,7 @@ class Emitter
     bool scalar_of(QualifiedType t, Scalar &s) const;
     bool data_member_pointer(QualifiedType t) const;
     bool null_member_pointers(QualifiedType t, uint64_t base,
-                              OwnedArray<uint64_t> &offsets) const;
+                              OwnedArray<NullMemberPointer> &offsets) const;
     bool member_function_pointer(QualifiedType t) const;
     /* a value that lives in memory: a class, or a pointer to member
        function's pair */
@@ -1313,7 +1320,7 @@ bool Emitter::data_member_pointer(QualifiedType t) const
    of type t at offset base are: each is null (-1), not zero bytes.  False for
    a class with virtual bases */
 bool Emitter::null_member_pointers(QualifiedType t, uint64_t base,
-                                   OwnedArray<uint64_t> &offsets) const
+                                   OwnedArray<NullMemberPointer> &offsets) const
 {
     if (!a.holds_data_member_pointer(t))
         return true;
@@ -1329,13 +1336,17 @@ bool Emitter::null_member_pointers(QualifiedType t, uint64_t base,
         return true;
     }
     if (data_member_pointer(t)) {
-        offsets.append(base);
+        uint64_t size = a.size_of_type(t);
+        if (size != 4 && size != 8)
+            return false;
+        offsets.append({.offset = base, .size = size});
         return true;
     }
     if (k.kind != Type::Kind::ClassType)
         return false;
     const Entity &c = a.entity_table[k.entity];
-    if (c.details().virtual_base_count)
+    /* (a union's members overlap: only its first is active, and a -1 would be written over it) */
+    if (c.details().virtual_base_count || c.union_)
         return false;
     for (EntityIndex bi : a.bases_of(c)) {
         const Entity &base_class = a.entity_table[bi];
@@ -8948,21 +8959,21 @@ bool Emitter::initialize(const Address &x, QualifiedType t, SemanticIndex init)
            its own) */
         if (a.holds_data_member_pointer(t)) {
             /* the bytes zero, then each pointer to a data member -1 */
-            OwnedArray<uint64_t> nulls;
+            OwnedArray<NullMemberPointer> nulls;
             if (!null_member_pointers(t, 0, nulls))
                 return refuse("a zero-initialized pointer to data member");
             b->fill(x.at, x.align, 0, copy_size(t));
-            for (uint64_t at : nulls) {
-                if (r.windows)
-                    b->store({.address = b->offset(x.at, word(at)),
-                              .scalar = Scalar::I32,
-                              .align = align_at(x.align, at)},
-                             b->integer(vir::Type::I32, -1));
-                else
-                    b->store({.address = b->offset(x.at, word(at)),
-                              .scalar = Scalar::I64,
-                              .align = align_at(x.align, at)},
-                             word(~uint64_t{0}));
+            for (const NullMemberPointer &null : nulls) {
+                vir::Type width = vir::Type::I64;
+                Scalar scalar = Scalar::I64;
+                if (null.size == 4) {
+                    width = vir::Type::I32;
+                    scalar = Scalar::I32;
+                }
+                b->store({.address = b->offset(x.at, word(null.offset)),
+                          .scalar = scalar,
+                          .align = align_at(x.align, null.offset)},
+                         b->integer(width, -1));
             }
             return true;
         }

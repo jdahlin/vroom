@@ -44,12 +44,18 @@ if ($Compile) {
     if ($again.Count) { $second = Start-Pool $again; $compiled = @($compiled | Where-Object { $again.Name -notcontains $_.Name }) + $second }
     # (a source read cut short on the share gives a valid, empty object: 252 bytes, no main; still empty
     # after the retry, it did not compile)
-    foreach ($j in $again) { $f = "C:\run\$($j.Name).obj"; if ((Test-Path $f) -and (Get-Item $f).Length -le 252) { Remove-Item $f } }
+    $emptied = @{}
+    foreach ($j in $again) { $f = "C:\run\$($j.Name).obj"; if ((Test-Path $f) -and (Get-Item $f).Length -le 252) { Remove-Item $f; $emptied[$j.Name] = $true } }
     "TIME compile $($clock.Elapsed.TotalSeconds)"; $clock.Restart()
     # a source that produced no object did not compile: say so (it is not a pass)
     $why = @{}
     foreach ($c in $compiled) { $why[$c.Name] = "exit $($c.Process.ExitCode) " + (($c.Err.Result -split "`n" | Select-Object -First 1) -replace '\s+$', '') }
-    foreach ($l in Get-Content C:\run\sources.txt) { $nm = ($l -split ' ')[0]; if (-not (Test-Path "C:\run\$nm.obj")) { "COMPILE  $nm" ; [Console]::Error.WriteLine("compile $nm : $($why[$nm])") } }
+    foreach ($l in Get-Content C:\run\sources.txt) { $nm = ($l -split ' ')[0]; if (-not (Test-Path "C:\run\$nm.obj")) {
+        # only the compiler's own refusal (exit 1) is COMPILE, what a known gap may list: an emptied
+        # read of the source or a crash is reported as such, and counts as unexpected
+        $token = 'COMPILE'
+        if ($emptied[$nm]) { $token = 'EMPTY' } elseif ($compiled | Where-Object { $_.Name -eq $nm -and $_.Process.ExitCode -ne 1 }) { $token = 'CRASH' }
+        "$token  $nm" ; [Console]::Error.WriteLine("compile $nm : $($why[$nm])") } }
 }
 $objs = Get-ChildItem C:\run -Filter *.obj
 $linked = Start-Pool ($objs | ForEach-Object { @{ Name = $_.BaseName; File = (Get-Command link.exe).Source; Arguments = "/nologo /OUT:$($_.BaseName).exe /SUBSYSTEM:CONSOLE $($_.FullName) $libs" } })

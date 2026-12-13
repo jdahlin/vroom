@@ -29,3 +29,36 @@ struct ContainsBits { HasBits x; };
 // LAYOUT: field MemberPointer p 0
 // LAYOUT: record ContainsBits 4 4
 // LAYOUT: field ContainsBits x 0
+
+/* an empty base with an alignment attribute, or with a member of its own: its extent as a base is
+   more than its bases' (cl.exe: x at 16, size 32; x at 2, size 3), not modelled, so refused */
+struct alignas(16) AlignedEmpty {};
+// LAYOUT: record AlignedEmpty 16 16
+struct ExtentEmpty {};
+// LAYOUT: record ExtentEmpty 1 1
+struct AlignedEmptyBitField : AlignedEmpty {
+    ExtentEmpty f;
+    unsigned b : 1;
+};
+// UNSUPPORTED: AlignedEmptyBitField
+struct AlignedEmptyPair : ExtentEmpty, AlignedEmpty {};
+// UNSUPPORTED: AlignedEmptyPair
+struct AlignedEmptyExtent : AlignedEmptyPair {
+    int x;
+};
+// UNSUPPORTED: AlignedEmptyExtent
+struct ExtentBaseB {};
+// LAYOUT: record ExtentBaseB 1 1
+struct ExtentBaseC {};
+// LAYOUT: record ExtentBaseC 1 1
+struct EmptyWithMember : ExtentBaseB, ExtentBaseC {
+    [[msvc::no_unique_address]] ExtentEmpty e;
+};
+// LAYOUT: record EmptyWithMember 2 1
+// LAYOUT: field EmptyWithMember e 1
+struct EmptyWithMemberExtent : EmptyWithMember {
+    char x;
+};
+// LAYOUT: record EmptyWithMemberExtent 3 1
+// LAYOUT: field EmptyWithMemberExtent base:EmptyWithMember 0
+// LAYOUT: field EmptyWithMemberExtent x 2

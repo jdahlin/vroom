@@ -16,7 +16,7 @@ sibling-calls	oracle	exit -1073741571 want 1	Windows x64 passes a vector by the 
 elementwise-scalar-saturation	oracle	exit 512 want 1	checks 64-bit long (LLP64 truncates it: bit 512 on both); the oracle also fails bit 1 (signed char saturation), vcc does not
 class.friend-class-named-through-using-directive	oracle		Microsoft lookup: the friend is util::Tracker, so second::Tracker reading secret is ill-formed (clang -target x86_64-pc-windows-msvc rejects it too)
 delete-beside-member-new-template	oracle		-std=c++98 with the Windows SDK: the UCRT headers use noexcept (clang -target x86_64-pc-windows-msvc rejects them too)
-empty-subobjects	oracle	exit 26 want 0	checks Itanium sizes (B 4, G 5, H 2); cl.exe and clang for MSVC give 8, 4, 1
+empty-subobjects	oracle	exit 26 want 0	checks Itanium sizes (B 4, G 5, H 2); cl.exe and clang for MSVC give 8, 4, 1 (vcc's: src/test/cxx/layout-ms/empty-subobjects.cpp, checked against clang)
 over.best.ics-float128-to-double-overload	oracle		__float128 is not supported on x86_64-pc-windows-msvc (clang rejects it too)
 vir-direct-wide-arithmetic	oracle		bit-casts a long double to a 16-byte integer: long double is 8 bytes on this target (clang rejects it too)
 musttail	oracle	exit 0 want 5	main returns nothing: the clang-built reference's exit status is not the test's result (vcc prints the same values; every chain is a jump)

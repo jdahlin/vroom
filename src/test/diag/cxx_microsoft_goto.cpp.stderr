@@ -1,0 +1,1 @@
+cxx_microsoft_goto.cpp:6:5: warning: jump from this goto statement to its label is a Microsoft extension: it bypasses a declaration with initialization ([stmt.dcl]/3) [-Wmicrosoft-goto]

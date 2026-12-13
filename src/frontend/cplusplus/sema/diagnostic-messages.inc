@@ -60,6 +60,8 @@ DIAGNOSTIC(SemaMismatchedExceptionSpecification, "sema_mismatched_exception_spec
            "all declarations of a function shall have a compatible exception specification ([except.spec]/4)")
 DIAGNOSTIC(SemaStaticAfterNonStatic, "sema_static_after_non_static", ExtensionWarning, Warning, "microsoft-redeclare-static",
            "a name declared static after a declaration with external linkage: the linkages implied by successive declarations shall agree ([dcl.stc]/6)")
+DIAGNOSTIC(SemaMicrosoftGoto, "sema_microsoft_goto", ExtensionWarning, Warning, "microsoft-goto",
+           "jump from this goto statement to its label is a Microsoft extension: it bypasses a declaration with initialization ([stmt.dcl]/3)")
 /* [dcl.init.list]/7: an error by default in C++11 and later, as clang's
    -Wc++11-narrowing (none before C++11) */
 /* [dcl.init.aggr]/19: an error by default, as clang's

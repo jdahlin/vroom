@@ -188,6 +188,32 @@ static uint64_t empty_extent(const SemanticAnalysis &analysis, EntityIndex c,
     return size;
 }
 
+/* [msvc.layout.base] whether an empty class (or a base of it) has an alignment attribute or a member
+   of its own (an empty one, [[no_unique_address]]): the extent it takes as a base is then more than
+   its bases' (cl.exe: struct alignas(16) E {}; struct A : F, E {}; struct D : A { int x; } has x at
+   16), which empty_extent does not model, so the layout is refused */
+static bool empty_extent_unmodelled(const SemanticAnalysis &analysis,
+                                    EntityIndex c, unsigned depth)
+{
+    if (depth >= 256)
+        return true;
+    const Entity &e = analysis.entity_table[c];
+    if (e.details().requested_alignment)
+        return true;
+    for (EntityIndex m : analysis.members_of(e)) {
+        if (!analysis.entity_table[m].base_subobject)
+            return true;
+    }
+    for (EntityIndex b : analysis.bases_of(e)) {
+        EntityIndex of =
+            analysis.type_table[analysis.entity_table[b].type.unqualified()]
+                .entity;
+        if (!of || empty_extent_unmodelled(analysis, of, depth + 1))
+            return true;
+    }
+    return false;
+}
+
 static bool type_layout(const SemanticAnalysis &analysis, QualifiedType type,
                         SizeAlign &out, unsigned depth)
 {
@@ -383,6 +409,17 @@ static bool class_layout_first(const SemanticAnalysis &analysis,
     if (listed_bases != x.details().base_count && !only_empty_bases &&
         !empty_with_one && (x.details().base_count != 1 || x.details().dynamic))
         return false;
+    /* (an empty base left out of the members list that carries an alignment attribute raises the
+       class's alignment: the general path's) */
+    if (listed_bases != x.details().base_count) {
+        for (EntityIndex b : analysis.bases_of(x)) {
+            EntityIndex of =
+                analysis.type_table[analysis.entity_table[b].type.unqualified()]
+                    .entity;
+            if (of && empty_extent_unmodelled(analysis, of, 0))
+                return false;
+        }
+    }
     /* [msvc.layout.vfptr] a dynamic class has a vfptr at offset 0: its
        first base's when that one is dynamic, else its own before the bases
        and members */
@@ -744,9 +781,11 @@ static bool class_layout_general(const SemanticAnalysis &analysis,
         if (!align_checked(size, field.alignment, offset))
             return false;
         size = offset;
-        if (empty_record(analysis, of))
+        if (empty_record(analysis, of)) {
+            if (empty_extent_unmodelled(analysis, of, 0))
+                return false;
             size += empty_extent(analysis, of, 0);
-        else
+        } else
             size += field.size;
         previous = of;
         have_previous = true;
