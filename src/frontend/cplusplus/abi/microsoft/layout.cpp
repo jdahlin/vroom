@@ -163,49 +163,29 @@ static bool has_empty_subobject(const SemanticAnalysis &analysis, EntityIndex c,
     return found;
 }
 
-/* whether a class is a chain of single bases (each with at most one base
-   and no members): it is one empty subobject at one offset */
-static bool single_base_chain(const SemanticAnalysis &analysis, EntityIndex c,
-                              unsigned depth)
+/* [msvc.layout.base] the bytes an empty class takes as a base (its non-virtual size): its bases in
+   order, a byte more between one that ends with a zero-sized object and one that leads with one, as
+   for any class (clang's layoutNonVirtualBase); 0 for a chain of single bases, 1 for
+   struct a_m : a_s, m_tag with a_s : s_tag, m_tag : s_tag (m_tag at 1) */
+static uint64_t empty_extent(const SemanticAnalysis &analysis, EntityIndex c,
+                             unsigned depth)
 {
     if (depth >= 64)
-        return false;
-    uint32_t count = 0;
-    EntityIndex only;
+        return 0;
+    uint64_t size = 0;
+    bool have_previous = false;
     for (EntityIndex b : analysis.bases_of(analysis.entity_table[c])) {
-        only = analysis.type_table[analysis.entity_table[b].type.unqualified()]
-                   .entity;
-        count++;
-    }
-    if (count > 1)
-        return false;
-    return !count || (only && single_base_chain(analysis, only, depth + 1));
-}
-
-/* whether one class that is empty or holds an empty subobject is a base more than once in c's
-   hierarchy: clang then moves empty subobjects that would share an offset, not modelled (a repeated
-   class with bytes, as the two B subobjects of L : B, R : B, D : L, R, lays out in order) */
-static bool repeated_base(const SemanticAnalysis &analysis, EntityIndex c,
-                          OwnedArray<EntityIndex> &seen, unsigned depth)
-{
-    if (depth >= 64)
-        return true;
-    bool repeated = false;
-    for (EntityIndex b : analysis.bases_of(c)) {
         EntityIndex of =
             analysis.type_table[analysis.entity_table[b].type.unqualified()]
                 .entity;
         if (!of)
-            return true;
-        for (EntityIndex earlier : seen)
-            if (earlier == of && (empty_record(analysis, of) ||
-                                  has_empty_subobject(analysis, of, 0)))
-                repeated = true;
-        seen.append(of);
-        if (repeated_base(analysis, of, seen, depth + 1))
-            repeated = true;
+            return size;
+        if (have_previous)
+            size++;
+        size += empty_extent(analysis, of, depth + 1);
+        have_previous = true;
     }
-    return repeated;
+    return size;
 }
 
 static bool type_layout(const SemanticAnalysis &analysis, QualifiedType type,
@@ -346,11 +326,6 @@ static bool class_layout_first(const SemanticAnalysis &analysis,
         if (!member.base_subobject && t.kind == Type::Kind::ClassType &&
             t.entity && empty_record(analysis, t.entity))
             has_empty_member = true;
-    }
-    {
-        OwnedArray<EntityIndex> seen;
-        if (repeated_base(analysis, index, seen, 0))
-            return false;
     }
     /* [msvc.layout.base] an empty base of several empty bases takes bytes
        (clang puts the second at offset 1), which is not modelled */
@@ -689,9 +664,6 @@ static bool class_layout_general(const SemanticAnalysis &analysis,
     /* [msvc.layout.pack] #pragma pack(N) caps each base's and member's
        alignment */
     const uint32_t pack = x.details().max_field_alignment;
-    OwnedArray<EntityIndex> seen;
-    if (repeated_base(analysis, index, seen, 0))
-        return false;
     /* a base with bytes and empty subobjects beside any other base that has
        or is one */
     uint32_t bases_with_empties = 0;
@@ -710,16 +682,6 @@ static bool class_layout_general(const SemanticAnalysis &analysis,
     }
     if (bytes_with_empties && bases_with_empties > 1)
         return false;
-    /* (an empty base that has empty bases itself: clang gives each its own
-       byte, not modelled) */
-    for (EntityIndex b : analysis.bases_of(x)) {
-        EntityIndex of =
-            analysis.type_table[analysis.entity_table[b].type.unqualified()]
-                .entity;
-        if (of && empty_record(analysis, of) &&
-            !single_base_chain(analysis, of, 0))
-            return false;
-    }
     bool own_vfptr = x.details().dynamic;
     for (EntityIndex b : analysis.bases_of(x)) {
         EntityIndex of =
@@ -782,7 +744,9 @@ static bool class_layout_general(const SemanticAnalysis &analysis,
         if (!align_checked(size, field.alignment, offset))
             return false;
         size = offset;
-        if (!empty_record(analysis, of))
+        if (empty_record(analysis, of))
+            size += empty_extent(analysis, of, 0);
+        else
             size += field.size;
         previous = of;
         have_previous = true;
