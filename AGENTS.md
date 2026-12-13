@@ -408,8 +408,10 @@ build/linux/src/task-test           # port/task.cpp: the pool and budget (also u
 bench/sched-measure.py batch|emit|link|vccd|kbuild-log   # scheduling measurements A-F of doc/review/quality-scheduling.md
 bench/vcc-pic.py                    # GOT and TLS relocations per -fno-pic/-fPIE/-fPIC vs clang (<1 s)
 bench/vcc-volatile.py               # volatile loads/stores kept one for one at -O1, -O2 and -O3 (test/volatile, <1 s)
-bench/common-test.py                # src/common and src/port unit tests (src/test/common), host compiler, ASan+UBSan (~5 s)
+ctest --test-dir build/cmake/vcc -R unit-common   # src/common and src/port unit tests (src/test/common, CMake targets unit-common-*, host compiler, ASan+UBSan, <1 s)
 build/linux/src/vtest suite vir -j 6    # VIR: parser/printer round trip, verifier rules, canon, dominators, generated exposure cases (src/test/vir, in process, 0.5 s)
+build/linux/src/vtest suite bitint -j 6 [-O L]   # wide _BitInt operations, float conversions, constants, _ExtInt, C90 modes and the calling convention, vcc caller and callee, run natively (src/test/bitint/generated: expected values checked in; 0.2 s)
+build/linux/src/vtest suite contracts   # wide-integer constraints, declaration-cache replay, _ExtInt warnings, C90 digraph/stdin/batch contracts, both targets (0.1 s)
 build/linux/src/vtest suite asm-shape      # src/test/asm-shape: C in, assembly checked (WITH/TEXT/MATCH/ORDER lines), x86-64 and arm64 (<1 s)
 build/linux/src/vtest suite vir-vectorize   # src/test/vectorize: C in, -O3 VIR checked per function (VECTOR, SCALAR, XFAIL), x86-64 and arm64 (<1 s)
 VTEST_MUTANTS=3000 build/linux/src-asan/vtest suite vir-mutate   # random mutants of those units: virtest never crashes (a few seconds)
@@ -438,7 +440,7 @@ cmake --build --preset vcc --target compile-commands   # build/linux/src/compile
 build/linux/src/vref rename-symbol FILE LINE:COL NEW > p.patch   # = vpp --rename-symbol: a C++ entity renamed in every TU of compile_commands.json, in one process, checked by running the TUs that read an edited file again on the edited text (doc/vref.md, ~3 s for owned_array)
 bench/vref-test.py                  # vref's commands: C single-file refactorings, rename-symbol on C++ TUs sharing a header (~5 s)
 build/linux/src/vtest suite vref-bindings [--bless] # vpp -fcxx-dump=bindings (each identifier token: use, declaration or unbound, and its entity's key FILE:OFFSET; what vref reads of C++) vs the snapshots in src/test/vref/bindings (<1 s)
-bench/cxx-lambda-escape.py [--selftest]   # clang-query: no lambda that captures by reference is stored, returned, put on the heap or cast to void * (frontend/cplusplus/lambda-escape.query, cases src/test/cxx/lambda-escape; ~10 s)
+vtest check lambda-escape [--selftest]   # clang-query: no lambda that captures by reference is stored, returned, put on the heap or cast to void * (frontend/cplusplus/lambda-escape.query, cases src/test/cxx/lambda-escape; ~10 s)
 build/linux/src/vtest suite cxx-include-guard   # the C++ preprocessor's multiple-include guard skip: src/test/cxx/include-guard, tokens and diagnostics = clang -E -P's (main.expect, checked in; <0.1 s)
 bench/debug-info.py                 # -g's function signatures and C types (src/test/debug-info) against clang's, x86-64 and arm64 (<2 s)
 bench/debug-values.py               # the values gdb/lldb prints from -g -O0 programs (src/test/debug-info "PRINT") = clang's; skipped without a debugger (<5 s)
@@ -742,7 +744,7 @@ argument in the thread.
 - Modern C++ (doc/PLAN-modernize.md): `.clang-tidy` enables clang-tidy's
   modernize checks by name (`auto`, range-`for`, designated initializers,
   named casts, `= default`, `override`, structured bindings, ...);
-  `bench/cxx-lint.py` (CI, and the pre-commit hook) holds them against
+  `vtest check lint` (CI, and the pre-commit hook) holds them against
   `bench/cxx-lint-baseline.json`, so new code meets them.  Readable, modern
   code wins over the older style where they disagree.  The checks left out,
   each with its reason, are listed in `.clang-tidy`.

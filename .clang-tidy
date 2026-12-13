@@ -1,4 +1,4 @@
-# The style's checks (doc/PLAN-cxx-style.md), run by bench/cxx-lint.py
+# The style's checks (doc/PLAN-cxx-style.md), run by vtest check lint
 # against bench/cxx-lint-baseline.json: a count per check and file may only
 # fall.  Each migration of src/tools/refactor/migrate.sh adds its checks to
 # the list below in the commit that applies it (refactor.py --enforce), so
@@ -112,7 +112,7 @@ CheckOptions:
   readability-identifier-naming.FunctionCase: lower_case
   readability-identifier-naming.MethodCase: lower_case
 # The rules clang-tidy has no check for, as clang-query matchers
-# (clang-tidy --experimental-custom-checks, which bench/cxx-lint.py passes).
+# (clang-tidy --experimental-custom-checks, which vtest check lint passes).
 CustomChecks:
   - Name: struct-all-public
     Query: |

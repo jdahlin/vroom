@@ -327,6 +327,12 @@ int check_main(int argc, char **argv)
             c.verbose = true;
         else if (!strcmp(a, "--selftest"))
             test = true;
+        else if (!strcmp(a, "--report"))
+            c.report = true;
+        else if (!strcmp(a, "-j") && i + 1 < argc)
+            c.jobs = atoi(argv[++i]);
+        else if (!strcmp(a, "--checks") && i + 1 < argc)
+            c.checks = argv[++i];
         else if (!strcmp(a, "--lines") && i + 1 < argc)
             c.lines = atoi(argv[++i]);
         else if (!strcmp(a, "--root") && i + 1 < argc)
@@ -344,6 +350,8 @@ int check_main(int argc, char **argv)
             fprintf(stderr, "  %-18s %s\n", k->name, k->about);
         return 2;
     }
+    if (!strcmp(argv[1], "gen")) /* vtest gen NAME is the check gen-NAME */
+        name = vtest_suite::text_format("gen-%s", name);
     bool all = !strcmp(name, "all");
     Check *one = nullptr;
     for (Check *k = first_check; k && !all; k = k->next)

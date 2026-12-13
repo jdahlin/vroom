@@ -178,7 +178,12 @@ come from `vtest`'s own counters (T1 adds them).
   target).  Wall time, Python to vtest: std-headers 0.39 to 0.03 s, type-names 0.60 to 0.08 s,
   cxx-nullptr 0.91 to 0.02 s, cxx-layering 0.01 to 0.002 s, cxx-spec-anchors 0.13 to 0.007 s,
   host-portability 3.4 to 0.19 s; all six in 0.04 s of one process after the 0.04 s read of the tree.
-  Left: cxx-spec-refs (606 lines; needs work/spec) and cxx-syntax-conformance (needs a built vpp).
+  Lint drivers: `vtest check lint` (run-clang-tidy, the baseline JSON, --bless/--report; the pre-commit hook
+  and CI call it), `vtest check lambda-escape[-cases]` (clang-query on the task pool); `vtest gen builtin-tests
+  [--check]` replaces gen-builtin-tests.py.  Left: cxx-spec-refs (606 lines; needs work/spec),
+  cxx-syntax-conformance, cxx-spec-examples/-conformance, cxx-syntax-audit (clang-tidy custom check, casts
+  rule, sema baseline), gen-diagids (needs clang's .td files), gen-memory-cells, gen-syntax-views (1123
+  lines), gen-semantic-views, gen-spec-examples.
 
 - T7 diagnostics and objects: in progress on branch `tests/t7-diag`.  `vtest suite diag`
   (`snapshot.cpp`: the engine of snapshot suites, a case is probes run in process through `driver::job_run`
@@ -224,6 +229,19 @@ come from `vtest`'s own counters (T1 adds them).
   compile at test time: their oracle answers are the test), `vcc-builtins.py --check-consistency` (a 600-line generator of
   thousands of probes reading the C++ registry tables; arity needs gen-builtin-tests.py), `cxx-sema.py`,
   `cxx-mangle.py`, `cxx-mangle-same.py`, `vref-*`, `vcc-diff/sema/verify/mutate`.
+
+- T7 run-time behaviour (branch `tests/t7-runtime`, in progress): `vtest suite bitint` (`suite-bitint.cpp`; 76 programs run
+  natively: 10 wide-arithmetic widths, 30 float conversions, constants, 6 `_ExtInt` widths, 7 C90/C99 modes, 12 calling-convention
+  shapes) and `vtest suite contracts` (`suite-contracts.cpp`; per target: constexpr/vector/switch rejections, snapshot and
+  declaration-cache replay, `_ExtInt` warnings, C90 digraph paste, stdin, mixed-mode batch) replace `vcc-bitint.py`,
+  `vcc-bitint-abi.py`, `vcc-bitint-constants.py`, `vcc-bitint-float.py`, `vcc-bitint-replay.py`, `vcc-extint.py` and
+  `vcc-c90.py` (Python: 1.7 + 1.9 + 0.4 + 25.9 + 0.2 + 1.0 + 1.0 s, 32 s; vtest: bitint 0.2 s, contracts 0.1 s).  The
+  expected values were written once by the scripts' independent integer oracle and are checked in (`src/test/bitint/generated`,
+  3 MB, mostly the 7001-bit float callers); the second compiler of the cross-compiler ABI cases is gone (vcc caller and vcc
+  callee only), so the clang-side half of those cases is not run.  Verdicts equal the Python's: every case passes except
+  `abi/500-*-align32` (the Python's two vcc/vcc failures, 32-aligned `_BitInt(500)` stack argument, xfail with its TODO.md item).
+  `common-test.py` is the CMake tests `unit-common-*` (src/unit-tests.cmake, label unit; 11 tests, 0.76 s against the Python's 2.7 s, same verdicts, ASan+UBSan on).
+  Not ported yet: abi, eh, atomic (needs libatomic in the link), stress, vccd-test, vsh-test, common-test, test-runtime-*.
 
 ### T7 families
 

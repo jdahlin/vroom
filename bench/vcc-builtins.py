@@ -414,10 +414,9 @@ def sample_calls(clang, vpp, tables):
     return results
 
 def check_integer_arity(clang, vpp):
-    generator = ROOT / 'src/tools/gen-builtin-tests.py'
     registry = vpp.resolve().parent / 'generated/include/frontend/integer-builtins.inc'
-    source = subprocess.check_output([sys.executable, str(generator), '--invalid-arity',
-                                     '--registry', str(registry)],
+    source = subprocess.check_output([str(vpp.resolve().parent / 'vtest'), 'gen', 'builtin-tests',
+                                     '--invalid-arity', '--registry', str(registry)],
                                      text=True)
     expected = set(range(1, len(source.splitlines()) + 1))
     with tempfile.TemporaryDirectory() as directory:

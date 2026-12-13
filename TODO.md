@@ -53,7 +53,7 @@ and need rechecking against VIR.
   (Linux: the kernel only charges touched pages against `RLIMIT_AS` with
   `port/reserve.h`'s on-demand mapping).  On macOS `RLIMIT_AS` is not
   enforced by the kernel at all, so the test's assumption does not hold
-  there; `bench/common-test.py` skips `reserve-test` on Darwin (`ci/macos.yml`)
+  there; the `unit-common-*` tests should skip `reserve-test` on Darwin (`ci/macos.yml`)
   until the test either checks Darwin's actual (non-)enforcement or is
   rewritten to assert something that holds on both.  Validated by: the skip
   reason naming this item; done when the test instead passes for a reason
@@ -520,8 +520,8 @@ generator, T14 KUnit, T15 static sizes, T13, T16, T17 after PIC/PIE.
   Vector elements wider than 128 bits and switch bounds outside signed
   128-bit representation remain explicitly unsupported.
   Runtime support on other targets remains incomplete.
-  *Validate:* `bench/vcc-bitint.py`, `vcc-bitint-constants.py`,
-  `vcc-bitint-abi.py`, `vcc-bitint-replay.py`, `vcc-bitint-float.py`, existing
+  *Validate:* `vtest suite bitint` and `vtest suite contracts`,
+  existing
   `test/vcc/bitint_constants.c`, `bitint_runtime.c`,
   `bitint_compound_padding.c` and `test/abi/bitint/`.
 - [ ] **Strict floating environment for wide integer casts**: Linux wide

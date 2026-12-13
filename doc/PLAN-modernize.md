@@ -16,7 +16,7 @@ C1) built it.
 
 - `.clang-tidy` at the top lists the enforced checks by name (no wildcard:
   a clang-tidy upgrade cannot change the gate).
-- `bench/cxx-lint.py` runs them over `compile_commands.json` and compares
+- `vtest check lint` runs them over `compile_commands.json` and compares
   the count per check and file with `bench/cxx-lint-baseline.json`: a count
   may only fall.  CI runs it (`cmake --workflow --preset generic`).
 - `bench/refactor.py tidy CHECKS PATH --commit --enforce CHECKS` applies
