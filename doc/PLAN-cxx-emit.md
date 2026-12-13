@@ -682,3 +682,11 @@ references bound to a non-entity.  Those, then the symbol's C type for -g
 Integer, enumeration and bool objects whose initializer is a Conversion or an
 operator the analysis evaluates (`CLowering::raw_object`, through the
 evaluator's `integer_constant`) are bytes too; 2824 of 2828 objects identical.
+
+What the C initializer still serves in U3 (counts over the tests without an
+explicit -fvir-cxx flag): pointers to a string literal (28: needs a symbol for
+the literal that the AST builder makes in `string_literal`; the relocation would
+need the same `.L.str.N` the walker numbers), pointers to a member or element
+(`&s.m`, `&a[2]`: 15, a constant offset on the object's relocation), pointers to
+a reference variable (31), and 16 references bound to other than a static
+entity; arrays/classes with those leaves follow.  Then D4.
