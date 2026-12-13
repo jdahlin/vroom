@@ -298,6 +298,22 @@ static const auto gnu_attribute_rules = std::to_array<const GnuAttributeRule>({
        _LIBCPP_ACQUIRE_CAPABILITY, ...): arguments are expressions naming
        members or this, or a string; checked only under -Wthread-safety,
        which vcc does not do */
+    /* clang's consumed-analysis attributes (-Wconsumed): typestates a
+       warning pass tracks; vcc has no such pass */
+    {.name = "consumable", .flag = {}},
+    {.name = "callable_when", .flag = {}},
+    {.name = "set_typestate", .flag = {}},
+    {.name = "test_typestate", .flag = {}},
+    {.name = "param_typestate", .flag = {}},
+    {.name = "return_typestate", .flag = {}},
+    {.name = "consumable_auto_cast_state", .flag = {}},
+    {.name = "consumable_set_state_on_read", .flag = {}},
+    {.name = "fastcall", .flag = {}},
+    {.name = "stdcall", .flag = {}},
+    {.name = "thiscall", .flag = {}},
+    {.name = "cdecl", .flag = {}},
+    {.name = "pascal", .flag = {}},
+    {.name = "regparm", .flag = {}},
     {.name = "capability", .flag = {}},
     {.name = "lockable", .flag = {}},
     {.name = "scoped_lockable", .flag = {}},
