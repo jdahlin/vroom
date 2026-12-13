@@ -4303,9 +4303,10 @@ AnalysisResult SemanticAnalysis::member_declarator(
         VTRY(v, virtual_member(c, e, declaration, m.id, s.virtual_));
     } else if (has_defaults) {
         /* /3: a default argument of a member that is not a function */
-        return not_supported_because(
-            declaration, "dcl.fct.default",
-            "a default argument on a member that is not a function");
+        return ill_formed(declaration,
+                          "default arguments can only be specified for "
+                          "parameters in a function declaration",
+                          "dcl.fct.default");
     } else if (is_static) {
         /* [class.static.data]/3: "The declaration of a non-inline static
            data member in its class definition is not a definition and may
