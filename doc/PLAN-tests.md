@@ -178,7 +178,12 @@ come from `vtest`'s own counters (T1 adds them).
   target).  Wall time, Python to vtest: std-headers 0.39 to 0.03 s, type-names 0.60 to 0.08 s,
   cxx-nullptr 0.91 to 0.02 s, cxx-layering 0.01 to 0.002 s, cxx-spec-anchors 0.13 to 0.007 s,
   host-portability 3.4 to 0.19 s; all six in 0.04 s of one process after the 0.04 s read of the tree.
-  Left: cxx-spec-refs (606 lines; needs work/spec) and cxx-syntax-conformance (needs a built vpp).
+  Lint drivers: `vtest check lint` (run-clang-tidy, the baseline JSON, --bless/--report; the pre-commit hook
+  and CI call it), `vtest check lambda-escape[-cases]` (clang-query on the task pool); `vtest gen builtin-tests
+  [--check]` replaces gen-builtin-tests.py.  Left: cxx-spec-refs (606 lines; needs work/spec),
+  cxx-syntax-conformance, cxx-spec-examples/-conformance, cxx-syntax-audit (clang-tidy custom check, casts
+  rule, sema baseline), gen-diagids (needs clang's .td files), gen-memory-cells, gen-syntax-views (1123
+  lines), gen-semantic-views, gen-spec-examples.
 
 - T7 diagnostics and objects: in progress on branch `tests/t7-diag`.  `vtest suite diag`
   (`snapshot.cpp`: the engine of snapshot suites, a case is probes run in process through `driver::job_run`

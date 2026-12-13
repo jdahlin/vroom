@@ -35,6 +35,9 @@ struct SourceFile {
 struct Context {
     const char *root = ".";
     bool check = false, bless = false, list = false, verbose = false;
+    bool report = false;
+    int jobs = 0;
+    const char *checks = nullptr; /* --checks A,B: only these (lint) */
     int lines = 0; /* --lines N: a check's own threshold; 0: its default */
     Array<char *> files; /* the FILE arguments, relative to the root */
     Array<SourceFile> tree;

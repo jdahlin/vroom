@@ -1113,6 +1113,8 @@ int run_main(char **only, int only_count, bool)
 int main(int argc, char **argv)
 {
     saved_argv = argv;
+    if (argc > 1 && !strcmp(argv[1], "gen"))
+        return vtest_check::check_main(argc, argv);
     if (argc > 1 && !strcmp(argv[1], "check"))
         return vtest_check::check_main(argc, argv);
     if (argc > 1 && (!strcmp(argv[1], "suite") || !strcmp(argv[1], "collect")))
