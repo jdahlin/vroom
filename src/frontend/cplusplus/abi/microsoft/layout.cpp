@@ -404,9 +404,7 @@ static bool class_layout_first(const SemanticAnalysis &analysis,
         }
     }
     if (listed_bases != x.details().base_count && !only_empty_bases &&
-        !empty_with_one &&
-        (x.details().base_count != 1 || has_empty_member ||
-         x.details().dynamic))
+        !empty_with_one && (x.details().base_count != 1 || x.details().dynamic))
         return false;
     /* [msvc.layout.vfptr] a dynamic class has a vfptr at offset 0: its
        first base's when that one is dynamic, else its own before the bases
@@ -742,8 +740,7 @@ static bool class_layout_general(const SemanticAnalysis &analysis,
             alignment = std::min<uint32_t>(alignment, pack);
     }
     EntityIndex previous;
-    bool have_previous = false, have_empty_member = false,
-         have_empty_base = false;
+    bool have_previous = false;
     /* (the empty bases are among bases_of only) */
     for (EntityIndex id : order) {
         const Entity &member = analysis.entity_table[id];
@@ -773,9 +770,6 @@ static bool class_layout_general(const SemanticAnalysis &analysis,
             size += field.size;
         previous = of;
         have_previous = true;
-        have_empty_base = have_empty_base ||
-                          has_empty_subobject(analysis, of, 0) ||
-                          empty_record(analysis, of);
         alignment = std::max(alignment, field.alignment);
         if (!empty_record(analysis, of))
             out.members.append({.entity = id, .offset = offset});
@@ -796,16 +790,14 @@ static bool class_layout_general(const SemanticAnalysis &analysis,
             return false;
         if (pack)
             field.alignment = std::min<uint32_t>(field.alignment, pack);
-        /* (an empty member beside an empty base or an empty member: clang
-           moves them apart by rules not modelled) */
+        /* [msvc.layout.empty] an empty member beside an empty base or another
+           empty member is placed as any member (cl.exe: E e after a base E is
+           at 0, two empty members at 0 and 1) */
         const Type &mt = analysis.type_table[member.type.unqualified()];
         bool empty_member = mt.entity && empty_record(analysis, mt.entity);
         /* (a zero-length array: its placement is the first path's) */
         if (!field.size && !empty_member)
             return false;
-        if (empty_member && (have_empty_base || have_empty_member))
-            return false;
-        have_empty_member = have_empty_member || empty_member;
         uint64_t offset = 0;
         if (!align_checked(size, field.alignment, offset))
             return false;

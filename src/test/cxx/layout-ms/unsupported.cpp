@@ -5,7 +5,8 @@ struct EmptyA {};
 struct EmptyB {};
 struct VirtualBase : virtual Parent { int y; };
 struct EmptyPair : EmptyA, EmptyB { int x; };
-struct EmptyMember : EmptyA { EmptyA e; };
+struct EmptyChild : EmptyA {};
+struct Mixed : EmptyA, Parent, EmptyChild { int k; };
 struct Dynamic { virtual void f(); int x; };
 struct alignas(16) Overaligned { int x; };
 struct MemberPointer { int Parent::*p; };
@@ -20,7 +21,8 @@ struct ContainsBits { HasBits x; };
 // UNSUPPORTED: VirtualBase
 // LAYOUT: record EmptyPair 8 4
 // LAYOUT: field EmptyPair x 4
-// UNSUPPORTED: EmptyMember
+// LAYOUT: record EmptyChild 1 1
+// UNSUPPORTED: Mixed
 // LAYOUT: record Dynamic 16 8
 // LAYOUT: field Dynamic x 8
 // LAYOUT: record Overaligned 16 16
