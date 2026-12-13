@@ -1,7 +1,7 @@
 /* raw-object.cpp: a constant-initialized object as its bytes, from the analysis alone (raw-object.h) */
 #include <algorithm>
 
-#include "common/softfloat.h"
+#include "frontend/cplusplus/c-headers.h"
 #include "frontend/cplusplus/raw-object.h"
 #include "frontend/cplusplus/string-literal-data.h"
 
