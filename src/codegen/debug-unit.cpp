@@ -673,8 +673,8 @@ static void debug_member_write(DebugWriter *w, uint32_t s)
         DebugDie p = debug_die_new(DebugTagFormalParameter, false);
         bool object = false;
 
-        if (!i && N(y.body)->aux) {
-            uint32_t first = c->lists[N(y.body)->a];
+        if (!i && y.parameter_count(c)) {
+            uint32_t first = y.parameter(c, 0);
             const Attrs *f = codegen_symbol_attributes(c, first);
 
             object =
@@ -1120,10 +1120,10 @@ static void debug_object_write(DebugWriter *w, int tag, uint32_t s,
 static bool debug_is_parameter(const cc::Context *c, uint32_t function,
                                uint32_t s)
 {
-    const cc::Node *body = N(SymbolInfo::of(c, function, false).body);
+    SymbolInfo y = SymbolInfo::of(c, function, false);
 
-    for (uint32_t i = 0; i < body->aux; i++)
-        if (c->lists[body->a + i] == s)
+    for (uint32_t i = 0; i < y.parameter_count(c); i++)
+        if (y.parameter(c, i) == s)
             return true;
     return false;
 }
@@ -1579,7 +1579,7 @@ static void debug_function_append(DebugWriter *w, uint32_t function,
     bool other = c->describe_location != nullptr;
     uint32_t parameters = 0;
 
-    parameters = N(y.body)->aux;
+    parameters = y.parameter_count(c);
     const cc::Ctype *type = T(c, y.type);
     bool variadic = (type->flags & cc::AstTypeFlagVariadic);
     uint32_t first = debug_statics_first(w, function);
@@ -1641,7 +1641,7 @@ static void debug_function_append(DebugWriter *w, uint32_t function,
 
     debug_die_write(w, &d);
     for (uint32_t i = 0; i < parameters; i++) {
-        uint32_t p = c->lists[N(y.body)->a + i];
+        uint32_t p = y.parameter(c, i);
         const CodegenDebugLocal *l = nullptr;
 
         /* (the parameters are the first the walker noted) */

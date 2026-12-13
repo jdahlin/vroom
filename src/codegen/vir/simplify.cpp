@@ -67,7 +67,7 @@ static bool virbuild_memcmp_callee(CodegenContext *e, const vir::Insn *fn)
     uint32_t symid = CODEGEN_REFERENCE_INDEX(fn->a);
     SymbolInfo y = SymbolInfo::of(c, symid, false);
     if (!CODEGEN_IDENTIFIER_IS(y.name_id, "memcmp") ||
-        y.kind != cc::AstSymbolFunction || y.body ||
+        y.kind != cc::AstSymbolFunction || y.has_body ||
         y.storage == cc::AstStorageStatic ||
         !(y.flags & cc::AstSymbolFlagGlobal) ||
         codegen_symbol_attributes(c, symid)->asmname ||

@@ -1486,8 +1486,7 @@ static void walk_block_locals_free_t(CodegenContext *e, const cc::Node *x)
     WalkState *W = e->walk_state;
 
     if (W->inline_local_depth ||
-        (e->unit->node_flags[c->syms[W->function_symbol].body] &
-         CodegenNodeCallsSetjmp))
+        (e->unit->function_flags[W->function_symbol] & CodegenNodeCallsSetjmp))
         return;
     for (uint32_t i = 0; i < x->c; i++) {
         const cc::Node *d = N(c->lists[x->b + i]);
@@ -2250,7 +2249,7 @@ bool walk_call_can_inline_t(CodegenContext *e, uint32_t s, uint32_t call)
     if (e->unit->symbol_flags[s] & CodegenSymbolNoInline)
         return false;
     /* VIR names each address-taken label once per function: no copies */
-    if (e->vir_try && (e->unit->node_flags[y->body] & CodegenNodeLabelAddress))
+    if (e->vir_try && (e->unit->function_flags[s] & CodegenNodeLabelAddress))
         return false;
     if (e->vir_try && e->unit->once && (e->unit->once[s] & 2))
         return false; /* (calls setjmp: prepass.c) */
@@ -2446,7 +2445,7 @@ CodegenValue walk_call_inline_t(CodegenContext *e, uint32_t n, uint32_t s)
         walk_vla_scan_t<Target>(e, c->syms[s].body, &top);
     }
     /* alloca belongs to this function instance, including its early returns. */
-    if (e->unit->node_flags[c->syms[s].body] & CodegenNodeHasAlloca) {
+    if (e->unit->function_flags[s] & CodegenNodeHasAlloca) {
         CodegenLvalue l = {.kind = CodegenLvalueFrame,
                            .align = 8,
                            .offset = saved_sp =
@@ -2693,7 +2692,7 @@ static void walk_function_emit_t(CodegenContext *e, uint32_t s)
     W->eh_vir = 0;
     W->eh_cleanup_limit = INT32_MAX;
     W->eh_fn = e->unit->options->eh && e->unit->options->cfi &&
-               (e->unit->node_flags[y->body] & CodegenNodeHasCleanup) &&
+               (e->unit->function_flags[s] & CodegenNodeHasCleanup) &&
                c->eh_resume_sym;
     em_tail_sites_find(e, s);
     walk_statement_emit_t<Target>(e, y->body);

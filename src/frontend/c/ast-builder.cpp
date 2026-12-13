@@ -50,6 +50,7 @@ static void unit_symbols_build(cc::Context *c)
                     .tdef = y.tdef,
                     .attrs = y.attrs,
                     .align = y.align,
+                    .definition = y.definition,
                     .canonical = canonical,
                     .val = y.val,
                     .ty = y.ty,
@@ -684,13 +685,13 @@ void ast_builder_symbol_define(cc::Context *c, uint32_t s,
                                const uint32_t *parameters, uint32_t count,
                                uint32_t location)
 {
-    uint32_t body = ast_builder_node(c, cc::AstNodeBlock,
-                                     ast_builder_type_basic(cc::AstTypeVoid), 0,
-                                     0, 0, 0, 0);
-    ast_builder_node_location(c, body, location);
-    c->nodes[body].a = ast_builder_list(c, parameters, count);
-    c->nodes[body].aux = static_cast<uint16_t>(count);
-    c->syms[s].body = body;
+    c->syms[s].definition = {.parameters =
+                                 ast_builder_list(c, parameters, count),
+                             .parameter_count = count,
+                             .location = 0,
+                             .defined = true};
+    if (c->describe_location)
+        c->syms[s].definition.location = location;
     c->syms[s].flags |= cc::AstSymbolFlagDefined;
 }
 

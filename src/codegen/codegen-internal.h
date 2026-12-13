@@ -395,7 +395,8 @@ struct CodegenUnit {
     uint8_t *symbol_flags; /* SA_* per sym */
     uint8_t *float_facts; /* FF_* per floating local: what every write stores */
     uint8_t *node_flags;  /* NA_* per node */
-    uint8_t *label_flags; /* per label: LR_* */
+    uint8_t *function_flags; /* CodegenNode* of each function, by symbol */
+    uint8_t *label_flags;    /* per label: LR_* */
     uint16_t
         *label_cleanup_depth; /* per label: cleanup depth at its definition */
     /* work queue (syms) */
@@ -1375,6 +1376,7 @@ struct SymbolInfo {
     uint32_t flags;   /* cc::AstSymbolFlag* */
     bool has_body; /* a function with a body, a variable with an initializer */
     uint32_t body; /* its node (0: none) */
+    cc::FunctionDefinition definition; /* a function built apart from the AST */
     cc::AstQualifiedType type;
     const cc::RawData *raw;  /* a variable's bytes instead of a body */
     uint32_t location;       /* token of the declaration */
@@ -1387,6 +1389,31 @@ struct SymbolInfo {
        scope names it), else exactly s */
     static SymbolInfo of(const cc::Context *c, uint32_t s,
                          bool canonical = true);
+    /* a function's parameters (symbols) and the location its definition
+       starts at (its declaration's: none), whether its body is a node or the
+       front end built it apart from the AST */
+    uint32_t parameter_count(const cc::Context *c) const
+    {
+        if (definition.defined)
+            return definition.parameter_count;
+        if (body)
+            return c->nodes[body].aux;
+        return 0;
+    }
+    uint32_t parameter(const cc::Context *c, uint32_t i) const
+    {
+        if (definition.defined)
+            return c->lists[definition.parameters + i];
+        return c->lists[c->nodes[body].a + i];
+    }
+    uint32_t body_location(const cc::Context *c) const
+    {
+        if (definition.defined)
+            return definition.location;
+        if (body)
+            return c->nodes[body].loc;
+        return location;
+    }
 };
 /*
  * A C99 inline definition or GNU extern inline: not emitted (another TU
@@ -1395,7 +1422,7 @@ struct SymbolInfo {
 static inline bool codegen_symbol_is_inline_only(const SymbolInfo &y)
 {
     if (y.kind != cc::AstSymbolFunction ||
-        !(y.flags & cc::AstSymbolFlagDefined) || !y.body)
+        !(y.flags & cc::AstSymbolFlagDefined) || !y.has_body)
         return false;
     if ((y.flags & cc::AstSymbolFlagGnuInline) &&
         !(y.flags & cc::AstSymbolFlagInlineWithoutExtern))
@@ -1413,7 +1440,7 @@ inline bool symbol_defined_here(const SymbolInfo &y)
 {
     if (!(y.flags & (cc::AstSymbolFlagDefined | cc::AstSymbolFlagTentative)))
         return false;
-    if (y.kind == cc::AstSymbolFunction && !y.body)
+    if (y.kind == cc::AstSymbolFunction && !y.has_body)
         return false;
     return !codegen_symbol_is_inline_only(y);
 }
@@ -2096,7 +2123,8 @@ static inline bool codegen_reference_is_weak(const cc::Context *c, uint32_t ref)
     return CODEGEN_REFERENCE_KIND(ref) == CodegenReferenceSymbol &&
            (y->flags & cc::AstSymbolFlagWeak) &&
            !(y->kind == cc::AstSymbolFunction
-                 ? (y->flags & cc::AstSymbolFlagDefined) && y->body
+                 ? (y->flags & cc::AstSymbolFlagDefined) &&
+                       (y->body || y->definition.defined)
                  : (y->flags &
                     (cc::AstSymbolFlagDefined | cc::AstSymbolFlagTentative)));
 }

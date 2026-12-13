@@ -703,6 +703,8 @@ static int codegen_unit_round_emit(cc::Context *c, const cc::Options *o,
         port::job_region_acquire(&er[3], c->nstr + 64, "emit.strdone"));
     E.node_flags = static_cast<uint8_t *>(
         port::job_region_acquire(&er[4], c->nnode + 64, "emit.nflags"));
+    E.function_flags =
+        static_cast<uint8_t *>(calloc(codegen_symbol_count(c) + 64, 1));
     E.label_flags = static_cast<uint8_t *>(port::job_region_acquire(
         &er[5], codegen_label_count(c) + 64, "emit.lref"));
     E.label_cleanup_depth = static_cast<uint16_t *>(port::job_region_acquire(
@@ -845,6 +847,7 @@ static int codegen_unit_round_emit(cc::Context *c, const cc::Options *o,
             &er[18],
             VJOB_REGION_SCRATCH); /* (the calls are written before they are read) */
     codegen_inline_sizes_free(&E);
+    free(E.function_flags);
     free(E.once);
     E.once = nullptr;
     /* stitch */

@@ -342,6 +342,12 @@ void ast_builder_symbol_body(cc::Context *c, uint32_t s, uint32_t node);
 void ast_builder_symbol_define(cc::Context *c, uint32_t s,
                                const uint32_t *parameters, uint32_t count,
                                uint32_t location = 0);
+/* ... with no parameters */
+inline void ast_builder_symbol_define(cc::Context *c, uint32_t s)
+{
+    const uint32_t none = 0;
+    ast_builder_symbol_define(c, s, &none, 0);
+}
 /* the next definition or declaration of file scope, in order */
 void ast_builder_toplevel(cc::Context *c, uint32_t s);
 

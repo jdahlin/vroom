@@ -118,10 +118,10 @@ static void codegen_psabi_definition(CodegenPsabi *P, uint32_t s)
         codegen_psabi_report(
             P, codegen_psabi_location(c, cc::AstBuilderPsabiResult, s, y->loc),
             "return", result, feature);
-    const cc::Node *body = N(y->body);
+    SymbolInfo info = SymbolInfo::of(c, s, false);
 
-    for (uint32_t i = 0; i < body->aux; i++) {
-        uint32_t p = c->lists[body->a + i];
+    for (uint32_t i = 0; i < info.parameter_count(c); i++) {
+        uint32_t p = info.parameter(c, i);
         const cc::Sym *parameter = &c->syms[p];
 
         feature = codegen_psabi_feature(c, parameter->ty);
@@ -188,7 +188,8 @@ static void codegen_psabi_queue(CodegenPsabi *P, uint32_t s)
 
     s = codegen_symbol_canonical(c, s);
     if (P->queued[s] || c->syms[s].kind != cc::AstSymbolFunction ||
-        !(c->syms[s].flags & cc::AstSymbolFlagDefined) || !c->syms[s].body)
+        !(c->syms[s].flags & cc::AstSymbolFlagDefined) ||
+        !(c->syms[s].body || c->syms[s].definition.defined))
         return;
     P->queued[s] = 1;
     P->queue[P->count++] = s;

@@ -649,7 +649,7 @@ uint32_t CEmitter::noop_coroutine_function()
     if (!noop_coro_symbol) {
         static constexpr const char *name = "__NoopCoro_ResumeDestroy";
         noop_coro_symbol = local_function(name, strlen(name));
-        cc::ast_builder_symbol_define(c, noop_coro_symbol, nullptr, 0);
+        cc::ast_builder_symbol_define(c, noop_coro_symbol);
     }
     return noop_coro_symbol;
 }
@@ -824,7 +824,7 @@ bool CEmitter::static_temporary(EntityIndex owner, SemanticIndex n,
     uint32_t destroyer = 0;
     if (destroyed) {
         destroyer = l->generated_function("__cxx_global_array_dtor");
-        cc::ast_builder_symbol_define(l->c, destroyer, nullptr, 0);
+        cc::ast_builder_symbol_define(l->c, destroyer);
         l->pending_destroyers.append(
             {.function = destroyer,
              .object = s,
@@ -1182,7 +1182,7 @@ bool CEmitter::function_definition(EntityIndex e)
     /* no alias (Apple, Windows): the complete object variant is built from
        the same body, as clang does without constructor aliases */
     cc::ast_builder_symbol_flags_add(c, s, cc::AstSymbolFlagUsed);
-    cc::ast_builder_symbol_define(c, complete, nullptr, 0);
+    cc::ast_builder_symbol_define(c, complete);
     return direct_function(e, complete, body.at, 0);
 }
 

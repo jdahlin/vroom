@@ -1042,3 +1042,13 @@ statement or expression node any more and `block()`, `calls_body` and
 records and their operand stand-in variables, and the `-Wpsabi` argument
 stand-ins.  Dropping the block itself (readers of `body` moved to a symbol
 record) is the next step if it is wanted.
+
+The definition record is a record (2026-12-13): a function the C++ front end
+builds as VIR has no body node.  `cc::FunctionDefinition` (parameters,
+location, defined) is in `Sym` and `UnitSymbol`, `SymbolInfo` reports it
+(`has_body`, `parameter_count`, `parameter`, `body_location`), and the readers
+of a function's body in the code generator that run for such functions (the
+prepass, debug info, `-Wpsabi`, musttail, `virbuild_params`, the prologue
+location) read it there.  The per-function frame flags (`CodegenNodeFrameExposed`
+and the rest) are `function_flags[symbol]`, no longer `node_flags` of the body
+node.  The C walker's readers of `y->body` are for C sources and stay.

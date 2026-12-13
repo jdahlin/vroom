@@ -788,11 +788,7 @@ VPRIV void x64_function_print(CodegenContext *e, common::Tbuf *b, uint32_t s)
         uint32_t f, l, cl;
 
         uint32_t selected;
-        if (c->syms[s].body) {
-            selected = N(c->syms[s].body)->loc;
-        } else {
-            selected = c->syms[s].loc;
-        }
+        selected = SymbolInfo::of(c, s, false).body_location(c);
         if (codegen_debug_location_get(e, selected, &f, &l, &cl))
             common::vtext_format_append(b, "\t.loc\t%u %u 0\n", f, l);
     }

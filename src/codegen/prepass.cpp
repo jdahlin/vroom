@@ -53,7 +53,8 @@ VPRIV bool codegen_target_supports_sve(cc::Context *c)
         const cc::Sym *s = &c->syms[i];
         const cc::Ctype *t = T(c, s->ty);
 
-        if (s->kind != cc::AstSymbolFunction || !s->body)
+        if (s->kind != cc::AstSymbolFunction ||
+            !(s->body || s->definition.defined))
             continue;
         if (KIND(c, t->base) == cc::AstTypeSveBuiltin)
             loc = s->loc;
@@ -96,7 +97,8 @@ VPRIV bool codegen_target_supports_bitint(cc::Context *c)
         const cc::Ctype *t = T(c, s->ty);
         bool bad = false;
 
-        if (s->kind != cc::AstSymbolFunction || !s->body)
+        if (s->kind != cc::AstSymbolFunction ||
+            !(s->body || s->definition.defined))
             continue;
         bad = codegen_type_is_bitint(c, t->base);
         for (uint32_t j = 0; j < t->n && !bad; j++)
@@ -495,12 +497,14 @@ VPRIV bool codegen_inline_is_candidate(CodegenUnit *E, cc::Context *c,
     const cc::Ctype *ft;
 
     if (y->kind != cc::AstSymbolFunction ||
-        !(y->flags & cc::AstSymbolFlagDefined) || !y->body)
+        !(y->flags & cc::AstSymbolFlagDefined) ||
+        !(y->body || y->definition.defined))
         return false;
     ft = T(c, y->ty);
     /* (an unprototyped one too: walk_call_can_inline checks each call's
        arguments) */
-    if ((ft->flags & cc::AstTypeFlagVariadic) || N(y->body)->aux > 64 ||
+    if ((ft->flags & cc::AstTypeFlagVariadic) ||
+        SymbolInfo::of(c, s, false).parameter_count(c) > 64 ||
         (E->symbol_flags[s] & CodegenSymbolNoInline) || (E->once[s] & 2))
         return false;
     if (y->flags & cc::AstSymbolFlagAlwaysInline)
@@ -771,15 +775,16 @@ VPRIV void codegen_function_walk_ensure(CodegenUnit *E, cc::Context *c,
         } else {
             t = 0;
         }
-        const cc::Node *b = &c->nodes[c->syms[s].body];
+        SymbolInfo y = SymbolInfo::of(c, s, false);
 
-        for (uint32_t i = 0; i < b->aux; i++) { /* params, used or not */
-            codegen_prepass_local_note(&P, c->lists[b->a + i]);
+        for (uint32_t i = 0; i < y.parameter_count(c);
+             i++) { /* params, used or not */
+            codegen_prepass_local_note(&P, y.parameter(c, i));
             /* a parameter's incoming value is a write of any value: the
                writes seen say nothing of it */
-            E->float_facts[c->lists[b->a + i]] |= CodegenFloatFactBad;
+            E->float_facts[y.parameter(c, i)] |= CodegenFloatFactBad;
         }
-        codegen_prepass_node_walk(&P, c->syms[s].body);
+        codegen_prepass_node_walk(&P, y.body);
         if (P.catches) /* (the allocators know no edge from a call to a landing pad) */
             for (uint32_t l = P.llo; l <= P.lhi && l < codegen_symbol_count(c);
                  l++)
@@ -889,7 +894,7 @@ VPRIV bool codegen_prepass_lvalue_is_outside_frame(cc::Context *c, uint32_t n)
 
 static void codegen_prepass_frame_exposed(CodegenPrepassState *P)
 {
-    P->E->node_flags[P->c->syms[P->fn].body] |= CodegenNodeFrameExposed;
+    P->E->function_flags[P->fn] |= CodegenNodeFrameExposed;
 }
 
 static void codegen_prepass_address_note(CodegenPrepassState *P, uint32_t n)
@@ -948,7 +953,7 @@ static int codegen_prepass_node_walk(CodegenPrepassState *P, uint32_t n)
     case cc::AstNodeLabelAddress:
         P->E->label_flags[x->a] |=
             CodegenLabelReferenced | CodegenLabelBackward;
-        P->E->node_flags[c->syms[P->fn].body] |= CodegenNodeLabelAddress;
+        P->E->function_flags[P->fn] |= CodegenNodeLabelAddress;
         return false;
     case cc::
         AstNodeVaArg: /* va_arg reads and advances a scalar va_list through its address */
@@ -1049,7 +1054,7 @@ static int codegen_prepass_node_walk(CodegenPrepassState *P, uint32_t n)
              CODEGEN_IDENTIFIER_IS(c->syms[callee].name, "sigsetjmp") ||
              CODEGEN_IDENTIFIER_IS(c->syms[callee].name, "__sigsetjmp"))) {
             codegen_prepass_frame_exposed(P);
-            P->E->node_flags[c->syms[P->fn].body] |= CodegenNodeCallsSetjmp;
+            P->E->function_flags[P->fn] |= CodegenNodeCallsSetjmp;
         }
         if (callee && codegen_symbol_attributes(c, callee)->error_fn)
             P->E->symbol_flags[P->fn] |= CodegenSymbolMustFold;
@@ -1072,9 +1077,9 @@ static int codegen_prepass_node_walk(CodegenPrepassState *P, uint32_t n)
         if (x->op == cc::AstNodeBuiltin &&
             (x->aux == cc::CcBuiltinAlloca ||
              x->aux == cc::CcBuiltinAllocaUninitialized))
-            P->E->node_flags[c->syms[P->fn].body] |= CodegenNodeHasAlloca;
+            P->E->function_flags[P->fn] |= CodegenNodeHasAlloca;
         if (x->op == cc::AstNodeBuiltin && x->aux == cc::CcBuiltinSetjmp)
-            P->E->node_flags[c->syms[P->fn].body] |=
+            P->E->function_flags[P->fn] |=
                 CodegenNodeCallsSetjmp | CodegenNodeBuiltinSetjmp;
         if (x->op == cc::AstNodeBuiltin &&
             (x->aux == cc::CcBuiltinAlloca ||
@@ -1171,7 +1176,7 @@ static int codegen_prepass_node_walk(CodegenPrepassState *P, uint32_t n)
                     CodegenLabelReferenced | CodegenLabelBackward;
         }
         if (codegen_symbol_attributes(c, x->a)->cleanup)
-            P->E->node_flags[c->syms[P->fn].body] |= CodegenNodeHasCleanup;
+            P->E->function_flags[P->fn] |= CodegenNodeHasCleanup;
         if (codegen_symbol_attributes(c, x->a)->cleanup && c->o->eh)
             /* (the landing pads are made at the end of the function that runs them: a cleanup
                variable of an inlined copy is out of scope there) */

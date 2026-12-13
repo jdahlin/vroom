@@ -1025,11 +1025,7 @@ namespace codegen
 {
 VPRIV bool virbuild_function_has_builtin_setjmp(CodegenContext *e)
 {
-    const cc::Context *c = e->compile_context;
-
-    return (e->unit->node_flags[SymbolInfo::of(
-                                    c, e->walk_state->function_symbol, false)
-                                    .body] &
+    return (e->unit->function_flags[e->walk_state->function_symbol] &
             CodegenNodeBuiltinSetjmp) != 0;
 }
 } // namespace codegen

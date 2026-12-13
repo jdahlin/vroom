@@ -27,7 +27,8 @@ static void codegen_musttail_preserved_check(CodegenContext *e, uint32_t call,
                                              uint32_t function, uint32_t callee)
 {
     cc::Context *c = e->compile_context;
-    const cc::Node *x = N(call), *body = N(c->syms[function].body);
+    const cc::Node *x = N(call);
+    SymbolInfo own_info = SymbolInfo::of(c, function, false);
     const Attrs *own = codegen_symbol_attributes(c, function);
     const Attrs *theirs = nullptr;
 
@@ -53,8 +54,8 @@ static void codegen_musttail_preserved_check(CodegenContext *e, uint32_t call,
                 break;
         }
         uint32_t p = 0;
-        if (i < body->aux)
-            p = c->lists[body->a + i];
+        if (i < own_info.parameter_count(c))
+            p = own_info.parameter(c, i);
         if (!p || N(argument)->op != cc::AstNodeVariable ||
             N(argument)->a != p ||
             (c->syms[p].flags & cc::AstSymbolFlagAddressTaken) ||

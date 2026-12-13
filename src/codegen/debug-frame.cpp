@@ -355,7 +355,7 @@ static void debug_prebuilt_replay(CodegenContext *e, const uint32_t *events,
 VPRIV void debug_prebuilt_locals(CodegenContext *e, uint32_t function)
 {
     cc::Context *c = e->compile_context;
-    uint32_t body = c->syms[function].body;
+    SymbolInfo y = SymbolInfo::of(c, function, false);
 
     codegen_debug_function_begin(e);
     uint32_t count = 0;
@@ -369,15 +369,14 @@ VPRIV void debug_prebuilt_locals(CodegenContext *e, uint32_t function)
         e->is_reachable = reachable;
         return;
     }
-    if (!e->unit->debug_frames || !body)
+    if (!e->unit->debug_frames || !y.has_body)
         return;
     bool reachable = e->is_reachable;
 
     e->is_reachable = false; /* (no pre-IR block to note a value in) */
-    for (uint32_t i = 0; i < c->nodes[body].aux; i++)
-        codegen_debug_local_add(e, c->lists[c->nodes[body].a + i], 0, false,
-                                false);
-    debug_prebuilt_statement(e, body, function);
+    for (uint32_t i = 0; i < y.parameter_count(c); i++)
+        codegen_debug_local_add(e, y.parameter(c, i), 0, false, false);
+    debug_prebuilt_statement(e, y.body, function);
     e->is_reachable = reachable;
 }
 } // namespace codegen

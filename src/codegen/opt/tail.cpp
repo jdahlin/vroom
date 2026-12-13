@@ -199,7 +199,7 @@ VPRIV void em_tail_sites_find(CodegenContext *e, uint32_t fn)
     if (!em_tail_caller_ok(e, fn))
         return;
     codegen_function_walk_ensure(e->unit, c, fn);
-    if (e->unit->node_flags[c->syms[fn].body] & CodegenNodeFrameExposed)
+    if (e->unit->function_flags[fn] & CodegenNodeFrameExposed)
         return;
     em_tail_statement(e, c->syms[fn].body, T(c, c->syms[fn].ty)->base, true);
 }

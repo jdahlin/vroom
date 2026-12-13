@@ -309,6 +309,14 @@ struct RawData {
     uint32_t relocation_count;
 };
 
+/* A function a front end defines and builds apart from the AST (as VIR),
+   which has no body node: its parameters (a list), the location of its
+   definition.  `defined` is false for every other symbol. */
+struct FunctionDefinition {
+    uint32_t parameters, parameter_count, location;
+    bool defined;
+};
+
 struct Sym {
     uint32_t name, loc;
     uint8_t kind, sc;
@@ -338,6 +346,8 @@ struct Sym {
         defloc; /* the definition's name (a redeclaration keeps the first loc), 0: loc */
     const cc::RawData
         *raw; /* a variable's bytes instead of its body (0: none) */
+    cc::FunctionDefinition
+        definition; /* a function a front end built apart from its AST */
 };
 
 /*
@@ -349,6 +359,7 @@ struct Sym {
  */
 struct UnitSymbol {
     uint32_t name, loc, flags, body, tdef, attrs, align;
+    cc::FunctionDefinition definition;
     uint32_t
         canonical; /* the symbol's first declaration (a block-scope redeclaration names it), else itself */
     int64_t val;
