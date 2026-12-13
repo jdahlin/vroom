@@ -425,8 +425,12 @@ static bool class_layout_first(const SemanticAnalysis &analysis,
         }
         first = false;
     }
-    if (x.details().dynamic && dynamic_base && !dynamic_first_base)
-        return false;
+    /* [msvc.layout.base] cl.exe lays the bases with a vfptr out first, in declaration order, then the
+       others, then the members (struct D : NP, P { int x; } is P at 0, NP at 16, x at 20): measured on
+       cl.exe 19.52; with empty bases in a run of two or more the run's bytes follow the declaration
+       order, which is not modelled together with this */
+    bool dynamic_bases_first =
+        x.details().dynamic && dynamic_base && !dynamic_first_base;
     /* (a second base with a vfptr is placed by the general path's rules) */
     uint32_t dynamic_bases = 0;
     for (EntityIndex b : analysis.bases_of(x)) {
@@ -464,7 +468,30 @@ static bool class_layout_first(const SemanticAnalysis &analysis,
         }
     }
     bool trailing_applied = false;
-    for (EntityIndex id : analysis.members_of(x)) {
+    OwnedArray<EntityIndex> placement;
+    if (dynamic_bases_first) {
+        for (uint32_t r : runs)
+            if (r > 1)
+                return false;
+        if (run > 1)
+            return false;
+        for (int pass = 0; pass < 2; pass++)
+            for (EntityIndex id : analysis.members_of(x)) {
+                const Entity &member = analysis.entity_table[id];
+                const Type &t = analysis.type_table[member.type.unqualified()];
+                bool dynamic_member =
+                    member.base_subobject && t.entity &&
+                    analysis.entity_table[t.entity].details().dynamic;
+                if (pass == 0 && dynamic_member)
+                    placement.append(id);
+                if (pass == 1 && !dynamic_member)
+                    placement.append(id);
+            }
+    } else {
+        for (EntityIndex id : analysis.members_of(x))
+            placement.append(id);
+    }
+    for (EntityIndex id : placement) {
         const Entity &member = analysis.entity_table[id];
         if (member.base_subobject && next_run < runs.size() &&
             runs[next_run++] > 1)
@@ -691,13 +718,11 @@ static bool class_layout_general(const SemanticAnalysis &analysis,
             !single_base_chain(analysis, of, 0))
             return false;
     }
-    uint32_t base_count = 0;
     bool own_vfptr = x.details().dynamic;
     for (EntityIndex b : analysis.bases_of(x)) {
         EntityIndex of =
             analysis.type_table[analysis.entity_table[b].type.unqualified()]
                 .entity;
-        base_count++;
         if (of && analysis.entity_table[of].details().dynamic)
             own_vfptr = false;
     }
@@ -707,17 +732,6 @@ static bool class_layout_general(const SemanticAnalysis &analysis,
                 analysis.type_table[analysis.entity_table[b].type.unqualified()]
                     .entity;
             if (of && has_empty_subobject(analysis, of, 0))
-                return false;
-        }
-    }
-    /* (a base with a vfptr beside empty bases or empty subobjects: clang's
-       primary-base rules on top of the zero-sized ones, not modelled) */
-    if (bases_with_empties && base_count > 1) {
-        for (EntityIndex b : analysis.bases_of(x)) {
-            EntityIndex of =
-                analysis.type_table[analysis.entity_table[b].type.unqualified()]
-                    .entity;
-            if (of && analysis.entity_table[of].details().dynamic)
                 return false;
         }
     }

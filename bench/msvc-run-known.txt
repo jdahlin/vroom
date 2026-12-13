@@ -14,12 +14,8 @@ temp.friend.namespace-qualified-template	oracle	exit 0 want 3	the mingw clang ab
 vir-direct-long-double-unsigned	oracle	exit 2 want 0	long double is 80-bit in the oracle, a double on the MSVC ABI
 sibling-calls	gap	exit -1073741571 want 1	tail calls with by-address vector arguments: direct VIR lowering for Windows x64 (PLAN-msvc.md)
 elementwise-scalar-saturation	oracle	exit 512 want 1	checks 64-bit long (LLP64 truncates it: bit 512 on both); the oracle also fails bit 1 (signed char saturation), vcc does not
-basic.start.static-vptr	gap		MS layout of a class with virtual bases or a layout not computed yet (PLAN-msvc.md)
 basic.stc.thread-wrapper-exports	gap		front end refusal for this target: C++ code generation does not handle a thread_local variable with dynam
 class-argument-empty-bases	gap		MS layout of a class with virtual bases or a layout not computed yet (PLAN-msvc.md)
-class.copy.ctor-implicit-move-beside-forwarding-template	gap		MS layout of a class with virtual bases or a layout not computed yet (PLAN-msvc.md)
-class.derived-qualified-argument-base	gap		MS layout of a class with virtual bases or a layout not computed yet (PLAN-msvc.md)
-class.dtor-qualified-base-name	gap		MS layout of a class with virtual bases or a layout not computed yet (PLAN-msvc.md)
 class.friend-class-named-through-using-directive	gap		front end refusal for this target: the rules of [class.friend] are not implemented yet: a friend class na
 constant-goto	gap		front end refusal for this target: a computed goto shall not leave the scope of a variable with a non-tri
 dcl.init-value-initialization-cxx03	gap		MS layout of a class with virtual bases or a layout not computed yet (PLAN-msvc.md)
@@ -33,9 +29,7 @@ musttail-preserve-most	gap		front end refusal for this target: x86-64: preserve_
 musttail	gap		front end refusal for this target: cannot compile function '_ZL3addP10stage_listlDv4_fS1_S1_S1_': VIR: a 
 over.best.ics-float128-to-double-overload	gap		front end refusal for this target: __float128 is not supported on this target ([ext.gnu])
 over.best.ics.ambiguous-base-candidate	gap		MS layout of a class with virtual bases or a layout not computed yet (PLAN-msvc.md)
-primary-base-nonfirst	gap		MS layout of a class with virtual bases or a layout not computed yet (PLAN-msvc.md)
 secondary-vtables	gap		MS layout of a class with virtual bases or a layout not computed yet (PLAN-msvc.md)
-static-raw-data	gap		MS layout of a class with virtual bases or a layout not computed yet (PLAN-msvc.md)
 variant-conversion-function-narrowing	gap		front end refusal for this target: the rules of [dcl.init.list] are not implemented yet: a narrowing conv
 vir-direct-attributed-calls	gap		front end refusal for this target: x86-64: preserve_most and preserve_all are not supported with this cal
 vir-direct-constant-goto	gap		front end refusal for this target: a computed goto shall not leave the scope of a variable with a non-tri
