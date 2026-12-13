@@ -108,6 +108,23 @@ char *generated_path(const Host &h, const char *name)
         free(text);
         fclose(f);
     }
+    /* its expectation and symbols are checked in (src/test/cxx/generated), copied beside the source */
+    for (const char *suffix : {".expect", ".symbols"}) {
+        char *from = text_format("%s/src/test/cxx/generated/%s%s",
+                                 h.source_root, name, suffix);
+        char *to = text_format("%s/build/vtest-generated/%s%s", h.source_root,
+                               name, suffix);
+        size_t length = 0;
+        if (char *bytes = file_text(from, &length)) {
+            if (FILE *out = fopen(to, "wb")) {
+                fwrite(bytes, 1, length, out);
+                fclose(out);
+            }
+            free(bytes);
+        }
+        free(from);
+        free(to);
+    }
     return path;
 }
 

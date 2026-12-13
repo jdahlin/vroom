@@ -6,7 +6,6 @@
 #include "suite.h"
 #include <array>
 #include <glob.h>
-#include <span>
 #include <stdarg.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -82,7 +81,9 @@ bool tool_exists(const char *name)
 }
 
 /* the first file NAME in the directories (a glob each), or null */
-static char *find_file(const char *name, std::span<const char *const> patterns)
+template <size_t N>
+static char *find_file(const char *name,
+                       const std::array<const char *, N> &patterns)
 {
     for (const char *directory : patterns) {
         char *pattern = text_format("%s/%s", directory, name);

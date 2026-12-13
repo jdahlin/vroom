@@ -4,7 +4,6 @@
  */
 #include "collect.h"
 #include <array>
-#include <string_view>
 #include <dirent.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -193,12 +192,12 @@ const char *skip_blanks(const char *p)
 
 bool selector_applies(const char *begin, const char *end)
 {
-    auto text = std::string_view(begin, static_cast<size_t>(end - begin));
-    static constexpr std::array<std::string_view, 5> words = {
+    static constexpr std::array<const char *, 5> words = {
         "aarch64", "*-*-*", "lp64", "int128", "!"};
     bool found = false;
-    for (std::string_view w : words)
-        found |= text.contains(w);
+    for (const char *w : words)
+        found |= memmem(begin, static_cast<size_t>(end - begin), w,
+                        strlen(w)) != nullptr;
     return found;
 }
 } // namespace
@@ -207,14 +206,14 @@ bool selector_applies(const char *begin, const char *end)
    int128 or negate (the filter vcc-ctests.py used); -m, -fno-tree, -ftree and -fdump flags are gcc's */
 void dg_flags_add(const char *source, Array<char *> *flags)
 {
-    static constexpr std::array<std::string_view, 2> names = {
+    static constexpr std::array<const char *, 2> names = {
         "dg-options", "dg-additional-options"};
     for (const char *at = source; (at = strchr(at, '{')); at++) {
         const char *p = skip_blanks(at + 1);
         size_t name_length = 0;
-        for (std::string_view n : names)
-            if (!strncmp(p, n.data(), n.size()))
-                name_length = n.size();
+        for (const char *n : names)
+            if (!strncmp(p, n, strlen(n)))
+                name_length = strlen(n);
         if (!name_length)
             continue;
         p += name_length;
@@ -275,7 +274,7 @@ bool inline_flag_wanted(const char *f)
     const char *name = f + 2;
     if (!strncmp(name, "no-", 3))
         name += 3;
-    static constexpr std::array<std::string_view, 11> known = {
+    static constexpr std::array<const char *, 11> known = {
         "inline",
         "inline-functions",
         "inline-small-functions",
@@ -287,10 +286,10 @@ bool inline_flag_wanted(const char *f)
         "unroll-loops",
         "omit-frame-pointer",
         "signed-char"};
-    for (std::string_view k : known)
-        if (k == name)
+    for (const char *k : known)
+        if (!strcmp(k, name))
             return true;
-    return std::string_view(name) == "unsigned-char";
+    return !strcmp(name, "unsigned-char");
 }
 
 void skip_table_read(const char *path, Array<SkipEntry> *table)

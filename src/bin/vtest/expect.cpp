@@ -9,7 +9,6 @@
  * not run another compiler to find out what to expect.
  */
 #include "suite.h"
-#include <string_view>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -18,7 +17,7 @@
 namespace vtest_suite
 {
 
-static constexpr std::string_view header_text = "vtest-expect exit=";
+static const char *const header_text = "vtest-expect exit=";
 
 void expectation_read(const char *path, Expectation *e, bool plain_ok)
 {
@@ -31,15 +30,15 @@ void expectation_read(const char *path, Expectation *e, bool plain_ok)
     if (!text)
         return;
     e->file = true;
-    if (plain_ok && strncmp(text, header_text.data(), header_text.size())) {
+    if (plain_ok && strncmp(text, header_text, strlen(header_text))) {
         free(e->output);
         e->output = text;
         e->length = length;
         return;
     }
-    if (strncmp(text, header_text.data(), header_text.size())) {
+    if (strncmp(text, header_text, strlen(header_text))) {
         fprintf(stderr, "vtest: %s: not an expectation file (no '%s' line)\n",
-                path, header_text.data());
+                path, header_text);
         exit(2);
     }
     char *line_end = static_cast<char *>(memchr(text, '\n', length));
@@ -48,7 +47,7 @@ void expectation_read(const char *path, Expectation *e, bool plain_ok)
         exit(2);
     }
     *line_end = 0;
-    e->exit_code = atoi(text + header_text.size());
+    e->exit_code = atoi(text + strlen(header_text));
     auto body = static_cast<size_t>(line_end + 1 - text);
     free(e->output);
     e->length = length - body;
@@ -67,7 +66,7 @@ bool expectation_write(const char *path, int exit_code, const char *out,
     FILE *f = fopen(path, "wb");
     if (!f)
         return false;
-    fprintf(f, "%s%d\n", header_text.data(), exit_code);
+    fprintf(f, "%s%d\n", header_text, exit_code);
     bool ok = fwrite(out, 1, length, f) == length;
     return fclose(f) == 0 && ok;
 }

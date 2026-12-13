@@ -13,7 +13,6 @@
 #define VCC_BIN_VTEST_SUITE_H
 
 #include <array>
-#include <new>
 #include <stddef.h>
 #include <stdint.h>
 #include <stdlib.h>
@@ -38,7 +37,7 @@ template <class T> struct Array {
                 abort();
         }
         T *item = &v[n++];
-        new (item) T();
+        *item = T{};
         return *item;
     }
     T &operator[](int i)
