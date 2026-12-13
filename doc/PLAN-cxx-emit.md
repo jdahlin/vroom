@@ -757,3 +757,11 @@ a `UnitTypes`/`UnitSymbols` pair in `emit/` that owns the table writes
 and that goes with the fallbacks.  Next step: `UnitTypes::type(QualifiedType)`
 from `CLowering::type`, the members that need `CLowering` state
 (`failure`, `tokens`, `target_id`) passed in.
+
+Tried and dropped (2026-12-13): a variable-length array's type as an array of
+unknown bound under `cxx_skip_body` (no `full_value` in `CLowering::type`):
+three objects differ at -g (`variable-length-array`, `vir-direct-vla`,
+`vla-type-ids`): the DWARF subrange carries the bound's value expression.  So
+the type builder keeps a way to make the bound's C expression until -g takes
+it from the tree; the move out of `lower/` passes that in (a callback or the
+bound's SemanticIndex), it does not drop it.
