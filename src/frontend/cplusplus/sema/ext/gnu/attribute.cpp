@@ -209,6 +209,9 @@ static const auto gnu_attribute_rules = std::to_array<const GnuAttributeRule>({
        that do not alias) and allocator change no code vcc generates */
     {.name = "dllexport", .flag = {}},
     {.name = "dllimport", .flag = GnuFlag::Dllimport},
+    /* selectany: a COMDAT definition of a variable, which clang's target
+       ignores like dllexport */
+    {.name = "selectany", .flag = {}},
     {.name = "novtable", .flag = {}},
     {.name = "restrict", .flag = {}},
     {.name = "noalias", .flag = {}},
