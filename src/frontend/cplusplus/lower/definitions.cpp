@@ -1435,7 +1435,8 @@ bool CLowering::raw_object(uint32_t s, QualifiedType object,
 {
     RawObject raw;
     if (!RawObjectBuilder(analysis, constants, vtable_layout)
-             .build(object, definition, raw))
+             .build(object, definition,
+                    cc::ast_builder_options(c)->vir_aid.cxx_skip_body, raw))
         return false;
     OwnedArray<cc::RawRelocation> relocations;
     for (const RawObjectRelocation &r : raw.relocations) {

@@ -239,9 +239,10 @@ bool RawObjectBuilder::bit_field(SemanticIndex index, const Entity &m,
 }
 
 bool RawObjectBuilder::build(QualifiedType object, SemanticIndex definition,
-                             RawObject &out) const
+                             bool folds_reads, RawObject &out) const
 {
-    if (object.cv().has(cv_const) && record(object).kind != Type::Kind::Array &&
+    if (!folds_reads && object.cv().has(cv_const) &&
+        record(object).kind != Type::Kind::Array &&
         !analysis.is_class_type(object))
         return false;
     uint64_t size = analysis.size_of_type(object);

@@ -340,9 +340,13 @@ from `vir-build/` to `emit/constant-data.cpp` and `include/frontend/cplusplus/`.
 `lower/definitions.cpp` 2126 -> 1996 lines.  All 2828 objects of cxx/run at
 -O0 -g and -O2 byte for byte against the previous build, `cxx-run.py` -O0123
 11464, `cxx-thread.py` 44, `vcc-eh.py` 344/344, `cxx-reuse.py` 2861 identical.
+Const scalars too (2026-12-13): `build(..., folds_reads)` with the direct
+builder only (`cxx_skip_body`: nothing reads a body to fold a const scalar);
+with the C body the walker still folds from it.  All 2828 objects of cxx/run
+byte for byte at -O0, -O0 -g and -O2, `cxx-run.py` -O0123 11464.
 Left in U3: the objects still given to the back end as a C initializer
-(`CLowering::expression` on `x.definition`: const scalars, strings, wide
-integers, references, member pointers, thread-locals) and the symbol's C type.
+(`CLowering::expression` on `x.definition`: strings, wide integers,
+references, member pointers, thread-locals) and the symbol's C type.
 
 Finding (2026-12-13, after slice 6): what is left of `lower/types.cpp` is
 the builder layer.  `CLowering::symbol` gives every symbol a C type

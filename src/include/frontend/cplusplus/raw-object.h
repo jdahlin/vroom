@@ -53,9 +53,10 @@ class RawObjectBuilder
     {
     }
     /* the whole object of type `object` initialized by `definition`, or
-       false (a const object's reads are folded from its initializer: the
-       walker needs the body) */
-    bool build(QualifiedType object, SemanticIndex definition,
+       false.  A const scalar's reads are folded from its initializer by the
+       C walker, which needs the body; folds_reads: nothing reads it from a
+       body (the direct builder folds from the tree), so it is bytes too */
+    bool build(QualifiedType object, SemanticIndex definition, bool folds_reads,
                RawObject &out) const;
 
   private:
