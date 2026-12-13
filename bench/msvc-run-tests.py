@@ -88,7 +88,7 @@ def main():
     p = subprocess.run([f'{vm}/vm.sh', 'ssh', '& Z:\\bench\\msvc-run-tests.ps1' + (' -Compile' if o.on_windows else '')], cwd=vm, capture_output=True, text=True, timeout=3000)
     print(f'VM total {time.time() - started:.1f} s since start; ' + ', '.join(l for l in p.stdout.splitlines() if l.startswith('TIME')))
     for l in p.stderr.splitlines():
-        if l.startswith('compile '):
+        if l.startswith(('compile ', 'link ', 'retry ')):
             print(l)
     lines = [l for l in p.stdout.splitlines() if l.startswith(('PASS', 'FAIL', 'LINK', 'COMPILE'))]
     for l in lines:
