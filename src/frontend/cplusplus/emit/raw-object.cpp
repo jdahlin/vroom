@@ -322,16 +322,6 @@ bool RawObjectBuilder::bytes_of(
                             .size = 8});
         return true;
     }
-    /* a 128-bit integer: both halves, as the evaluator holds them */
-    if (size == 16 && r.kind == Type::Kind::Fundamental &&
-        fundamental_type_is_integral(r.fundamental)) {
-        common::UInt128 wide = 0;
-        if (!evaluator.wide_integer_constant(index, wide))
-            return false;
-        for (uint32_t i = 0; i < 16; i++)
-            bytes[base + i] = static_cast<uint8_t>(wide >> (8 * i));
-        return true;
-    }
     bool constant = n.kind == SemanticNode::Kind::Constant &&
                     n.evaluation == Constness::Constant &&
                     n.type.unqualified() == object.unqualified();
