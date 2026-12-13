@@ -502,6 +502,10 @@ AnalysisResult SemanticAnalysis::sized_operand(SyntaxRef n, bool alignment,
         /* [temp.inst]/2: a specialization named only is defined here */
         require_complete(record.entity);
         const Entity &c = entity_table[record.entity];
+        if (c.kind == Entity::Kind::None && c.instantiation && !substituting)
+            /* [temp.inst]/2: a specialization whose definition failed (the
+               instantiation reported why): it has no size */
+            return ill_formed(n, incomplete, subclause);
         if (c.kind != Entity::Kind::ClassType)
             /* a class whose definition was not analysed */
             return not_supported_because(n, "class.pre",
