@@ -478,9 +478,6 @@ bool CLowering::eh_symbols(uint32_t *personality, uint32_t *begin_catch,
 bool CLowering::throw_symbols(Optional<const SemanticNode &> n,
                               codegen::ThrowSymbols *out)
 {
-    /* [ext:microsoft] a throw is _CxxThrowException's (ms-exceptions.cpp, the AST lowering's), not __cxa_throw's */
-    if (cc::ast_builder_exceptions_ms(c))
-        return false;
     CLowering *l = this;
     cc::AstQualifiedType v = l->pointer_to(l->void_type);
     cc::AstQualifiedType size =
@@ -504,9 +501,17 @@ bool CLowering::throw_symbols(Optional<const SemanticNode &> n,
     out->allocate = l->cxa_allocate_exception;
     out->free = l->cxa_free_exception;
     out->thrown = l->cxa_throw;
-    out->type = l->typeinfo(
-        n->as<SemanticNode::Kind::ThrowException>().thrown().unqualified(),
-        n->at);
+    /* [ext:microsoft] __cxa_throw's second argument is the ThrowInfo, which libvccrt's __cxa_throw
+       gives to _CxxThrowException */
+    if (cc::ast_builder_exceptions_ms(c)) {
+        QualifiedType thrown =
+            n->as<SemanticNode::Kind::ThrowException>().thrown();
+        out->type =
+            l->ms_throw_info(thrown, n->at, analysis.size_of_type(thrown));
+    } else
+        out->type = l->typeinfo(
+            n->as<SemanticNode::Kind::ThrowException>().thrown().unqualified(),
+            n->at);
     QualifiedType element;
     EntityIndex destructor = l->element_destructor(
         n->as<SemanticNode::Kind::ThrowException>().thrown(), element);
@@ -522,7 +527,7 @@ bool CLowering::throw_symbols(Optional<const SemanticNode &> n,
 
 codegen::SymbolIndex CLowering::typeinfo_symbol(TypeIndex t, TokenIndex at)
 {
-    return {.index = this->typeinfo(t, at)};
+    return {.index = this->exception_type_object(t, at)};
 }
 
 codegen::SymbolIndex CLowering::cpu_symbol(const char *name, uint32_t words)

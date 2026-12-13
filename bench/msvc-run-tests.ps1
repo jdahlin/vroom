@@ -37,6 +37,11 @@ if ($Compile) {
     $inc = @('Z:/build/msvc-libcxx/v1', 'Z:/build/msvc-clang-include') + (0..4 | ForEach-Object { "Z:/build/msvc-win/$_" })
     $flags = '--target=x86_64-pc-windows-msvc -std=gnu++23 -w -O1 -x c++ -c ' + (($inc | ForEach-Object { "-isystem $_" }) -join ' ')
     $compiled = Start-Pool (Get-Content C:\run\sources.txt | ForEach-Object { $f = $_ -split ' '; @{ Name = $f[0]; File = 'C:\vccself\vpp-self.exe'; Arguments = "$flags $($f[2..($f.Length-1)] -join ' ') Z:/$($f[1]) -o C:\run\$($f[0]).obj" } })
+    # a compile that failed is run once more, alone: a header read as cut short on the share (an
+    # "unterminated conditional directive" in a file that is whole) passes, a real refusal fails again
+    $again = @($compiled | Where-Object { -not (Test-Path "C:\run\$($_.Name).obj") } | ForEach-Object { $c = $_; (Get-Content C:\run\sources.txt | ForEach-Object { $f = $_ -split ' '; if ($f[0] -eq $c.Name) { @{ Name = $f[0]; File = 'C:\vccself\vpp-self.exe'; Arguments = "$flags $($f[2..($f.Length-1)] -join ' ') Z:/$($f[1]) -o C:\run\$($f[0]).obj" } } }) })
+    foreach ($j in $again) { [Console]::Error.WriteLine("retry compile $($j.Name)") }
+    if ($again.Count) { $second = Start-Pool $again; $compiled = @($compiled | Where-Object { $again.Name -notcontains $_.Name }) + $second }
     "TIME compile $($clock.Elapsed.TotalSeconds)"; $clock.Restart()
     # a source that produced no object did not compile: say so (it is not a pass)
     $why = @{}
@@ -46,6 +51,10 @@ if ($Compile) {
 $objs = Get-ChildItem C:\run -Filter *.obj
 $linked = Start-Pool ($objs | ForEach-Object { @{ Name = $_.BaseName; File = (Get-Command link.exe).Source; Arguments = "/nologo /OUT:$($_.BaseName).exe /SUBSYSTEM:CONSOLE $($_.FullName) $libs" } })
 "TIME link $($clock.Elapsed.TotalSeconds)"; $clock.Restart()
+# a link that failed is run once more (the pool's parallel links sometimes lose one)
+$relink = @($objs | Where-Object { -not (Test-Path "$($_.BaseName).exe") } | ForEach-Object { @{ Name = $_.BaseName; File = (Get-Command link.exe).Source; Arguments = "/nologo /OUT:$($_.BaseName).exe /SUBSYSTEM:CONSOLE $($_.FullName) $libs" } })
+foreach ($j in $relink) { [Console]::Error.WriteLine("retry link $($j.Name)") }
+if ($relink.Count) { $null = Start-Pool $relink }
 $runnable = @()
 foreach ($o in $objs) { if (Test-Path "$($o.BaseName).exe") { $runnable += $o.BaseName } else { "LINK  $($o.BaseName)" } }
 $ran = Start-Pool ($runnable | ForEach-Object { @{ Name = $_; File = "C:\run\$_.exe"; Arguments = "" } })

@@ -6,7 +6,7 @@ namespace cplusplus::lowering
 {
 
 /*
- * [ext:microsoft] What cl.exe's runtime reads of a throw: _CxxThrowException(object, &ThrowInfo), the
+ * [ext:microsoft] What cl.exe's runtime reads of a throw (libvccrt's __cxa_throw gives it _CxxThrowException(object, &ThrowInfo)): the
  * ThrowInfo's attributes, its destructor, and an array of CatchableTypes, each with the type's descriptor
  * (a type_info-like object whose name is the decorated type), the object's size and its copy constructor.
  * Every address inside is a 32-bit image-relative one on x64 (.rva).
@@ -58,51 +58,28 @@ uint32_t CLowering::ms_data_object(const OwnedBuffer &name,
     return s;
 }
 
-/* the ThrowInfo of a type thrown by value that is a scalar or a trivial class without bases: its
-   symbol, 0 (a refusal made) for anything else */
-uint32_t CLowering::ms_throw_info(QualifiedType object, TokenIndex at,
-                                  uint64_t size)
+/* the type descriptor of a type thrown or caught: ??_R0 <name> @8 = { &type_info::`vftable', 0,
+   ".<name>\0" }, a COMDAT object (cl.exe's handlers compare the name, so each TU has its own) */
+uint32_t CLowering::ms_type_descriptor(QualifiedType object, TokenIndex at,
+                                       OwnedBuffer *name_out)
 {
-    const Type &r = analysis.type_table[object.unqualified()];
-    bool simple = true;
-    if (r.kind == Type::Kind::ClassType) {
-        simple = false;
-        uint32_t bases = 0;
-        for (EntityIndex b :
-             analysis.bases_of(analysis.entity_table[r.entity])) {
-            (void)b;
-            bases++;
-        }
-        QualifiedType element;
-        if (bases ||
-            analysis.entity_table[r.entity].details().virtual_base_count ||
-            analysis.dynamic_of(r.entity))
-            return fail("a thrown class with bases or virtual functions on "
-                        "the Microsoft ABI",
-                        at);
-        if (element_destructor(object, element) ||
-            !analysis.trivial_copy_constructor(r.entity))
-            return fail("a thrown class that is not trivial on the Microsoft "
-                        "ABI",
-                        at);
-    } else if (r.kind != Type::Kind::Fundamental &&
-               r.kind != Type::Kind::Enumeration) {
-        return fail("a thrown pointer or array on the Microsoft ABI", at);
-    }
-    for (size_t i = 0; i < ms_thrown_types.size(); i++)
-        if (ms_thrown_types[i] == object.unqualified())
-            return ms_throw_infos[i];
     OwnedBuffer encoding;
     if (!microsoft_type_encoding(analysis, tokens, object, encoding.get()))
-        return fail("a thrown type whose Microsoft name is not written", at);
+        return fail("a thrown or caught type whose Microsoft name is not "
+                    "written",
+                    at);
     cc::AstQualifiedType vp = pointer_to(void_type);
-
-    /* the type descriptor: ??_R0 <name> @8 = { &type_info::`vftable', 0, ".<name>\0" } */
     OwnedBuffer descriptor_name;
     ms_text(descriptor_name.get(), "??_R0");
     common::buffer_append(descriptor_name.get(), encoding.data(),
                           encoding.size());
     ms_text(descriptor_name.get(), "@8");
+    if (name_out)
+        common::buffer_append(name_out->get(), descriptor_name.data(),
+                              descriptor_name.size());
+    for (size_t i = 0; i < ms_descriptor_types.size(); i++)
+        if (ms_descriptor_types[i] == object.unqualified())
+            return ms_descriptors[i];
     if (!ms_type_info_vftable) {
         ms_type_info_vftable = cc::ast_builder_symbol(
             c, cc::AstSymbolVariable, "??_7type_info@@6B@", 18,
@@ -126,14 +103,50 @@ uint32_t CLowering::ms_throw_info(QualifiedType object, TokenIndex at,
     bytes.append(0);
     uint32_t descriptor = ms_data_object(descriptor_name, bytes, relocations);
 
-    /* the CatchableType: { properties, &descriptor, {0, -1, 0}, size, copy constructor } */
-    OwnedBuffer catchable_name;
-    ms_text(catchable_name.get(), "_CT");
-    common::buffer_append(catchable_name.get(), descriptor_name.data(),
+    ms_descriptor_types.append(object.unqualified());
+    ms_descriptors.append(descriptor);
+    return descriptor;
+}
+
+uint32_t CLowering::exception_type_object(TypeIndex t, TokenIndex at)
+{
+    if (cc::ast_builder_exceptions_ms(c))
+        return ms_type_descriptor(QualifiedType::make(t, cv_none), at, nullptr);
+    return typeinfo(t, at);
+}
+
+/* the non-virtual bases of class k at offset at, each once, deepest last: (class, offset) */
+static void ms_bases(const SemanticAnalysis &analysis, EntityIndex k,
+                     uint64_t at, OwnedArray<EntityIndex> &classes,
+                     OwnedArray<uint64_t> &offsets)
+{
+    for (EntityIndex specifier : analysis.bases_of(analysis.entity_table[k])) {
+        const Entity &b = analysis.entity_table[specifier];
+        EntityIndex of = analysis.type_table[b.type.unqualified()].entity;
+        classes.append(of);
+        offsets.append(at + b.details().offset);
+        ms_bases(analysis, of, at + b.details().offset, classes, offsets);
+    }
+}
+
+/* one CatchableType: { properties, &descriptor, {offset, -1, 0}, size, copy constructor } */
+uint32_t CLowering::ms_catchable_type(QualifiedType type, TokenIndex at,
+                                      uint64_t offset, uint64_t size,
+                                      bool simple)
+{
+    OwnedBuffer descriptor_name;
+    uint32_t descriptor = ms_type_descriptor(type, at, &descriptor_name);
+    if (!descriptor)
+        return 0;
+    OwnedBuffer name;
+    ms_text(name.get(), "_CT");
+    common::buffer_append(name.get(), descriptor_name.data(),
                           descriptor_name.size());
-    ms_decimal(catchable_name.get(), size);
-    bytes.clear();
-    relocations.clear();
+    ms_decimal(name.get(), offset);
+    ms_text(name.get(), "_");
+    ms_decimal(name.get(), size);
+    OwnedArray<uint8_t> bytes;
+    OwnedArray<cc::RawRelocation> relocations;
     uint32_t properties = 0;
     if (simple)
         properties = 1;
@@ -144,27 +157,81 @@ uint32_t CLowering::ms_throw_info(QualifiedType object, TokenIndex at,
                         .size = 4,
                         .image_relative = true});
     ms_put32(bytes, 0);
-    ms_put32(bytes, 0);
+    ms_put32(bytes, static_cast<uint32_t>(offset));
     ms_put32(bytes, 0xffffffffu);
     ms_put32(bytes, 0);
     ms_put32(bytes, static_cast<uint32_t>(size));
     ms_put32(bytes, 0);
-    uint32_t catchable = ms_data_object(catchable_name, bytes, relocations);
+    return ms_data_object(name, bytes, relocations);
+}
 
-    /* the CatchableTypeArray: { 1, &catchable } */
+/* the ThrowInfo of a type thrown by value that is a scalar, an enumeration or a class with a trivial
+   copy constructor, no virtual functions or virtual bases (its destructor and non-virtual bases go
+   in): its symbol, 0 (a refusal made) for anything else */
+uint32_t CLowering::ms_throw_info(QualifiedType object, TokenIndex at,
+                                  uint64_t size)
+{
+    const Type &r = analysis.type_table[object.unqualified()];
+    bool simple = true;
+    uint32_t destructor_symbol = 0;
+    OwnedArray<EntityIndex> base_classes;
+    OwnedArray<uint64_t> base_offsets;
+    if (r.kind == Type::Kind::ClassType) {
+        simple = false;
+        QualifiedType element;
+        if (analysis.entity_table[r.entity].details().virtual_base_count ||
+            analysis.dynamic_of(r.entity))
+            return fail("a thrown class with virtual functions or virtual "
+                        "bases on the Microsoft ABI",
+                        at);
+        if (!analysis.trivial_copy_constructor(r.entity))
+            return fail("a thrown class with a copy constructor on the "
+                        "Microsoft ABI",
+                        at);
+        EntityIndex destructor = element_destructor(object, element);
+        if (destructor) {
+            destructor_symbol = special_callee(destructor, at);
+            if (!destructor_symbol)
+                return 0;
+        }
+        ms_bases(analysis, r.entity, 0, base_classes, base_offsets);
+    } else if (r.kind != Type::Kind::Fundamental &&
+               r.kind != Type::Kind::Enumeration) {
+        return fail("a thrown pointer or array on the Microsoft ABI", at);
+    }
+    for (size_t i = 0; i < ms_thrown_types.size(); i++)
+        if (ms_thrown_types[i] == object.unqualified())
+            return ms_throw_infos[i];
+    OwnedBuffer encoding;
+    if (!microsoft_type_encoding(analysis, tokens, object, encoding.get()))
+        return fail("a thrown type whose Microsoft name is not written", at);
+
+    /* the CatchableTypeArray: { count, &catchable... }, the type itself first */
+    OwnedArray<uint32_t> catchables;
+    catchables.append(ms_catchable_type(object, at, 0, size, simple));
+    for (size_t i = 0; i < base_classes.size(); i++)
+        catchables.append(ms_catchable_type(
+            analysis.entity_table[base_classes[i]].type, at, base_offsets[i],
+            analysis.entity_table[base_classes[i]].object_size(), simple));
+    for (uint32_t k : catchables)
+        if (!k)
+            return 0;
     OwnedBuffer array_name;
-    ms_text(array_name.get(), "_CTA1");
+    ms_text(array_name.get(), "_CTA");
+    ms_decimal(array_name.get(), catchables.size());
     common::buffer_append(array_name.get(), encoding.data(), encoding.size());
-    bytes.clear();
-    relocations.clear();
-    ms_put32(bytes, 1);
-    relocations.append({.offset = static_cast<uint32_t>(bytes.size()),
-                        .reference = catchable,
-                        .addend = 0,
-                        .size = 4,
-                        .image_relative = true});
-    ms_put32(bytes, 0);
-    uint32_t catchables = ms_data_object(array_name, bytes, relocations);
+    OwnedArray<uint8_t> bytes;
+    OwnedArray<cc::RawRelocation> relocations;
+    ms_put32(bytes, static_cast<uint32_t>(catchables.size()));
+    for (uint32_t k : catchables) {
+        relocations.append({.offset = static_cast<uint32_t>(bytes.size()),
+                            .reference = k,
+                            .addend = 0,
+                            .size = 4,
+                            .image_relative = true});
+        ms_put32(bytes, 0);
+    }
+    uint32_t array = ms_data_object(array_name, bytes, relocations);
 
     /* the ThrowInfo: { attributes, destructor, forward compatibility, &array } */
     OwnedBuffer info_name;
@@ -173,10 +240,16 @@ uint32_t CLowering::ms_throw_info(QualifiedType object, TokenIndex at,
     bytes.clear();
     relocations.clear();
     ms_put32(bytes, 0);
+    if (destructor_symbol)
+        relocations.append({.offset = static_cast<uint32_t>(bytes.size()),
+                            .reference = destructor_symbol,
+                            .addend = 0,
+                            .size = 4,
+                            .image_relative = true});
     ms_put32(bytes, 0);
     ms_put32(bytes, 0);
     relocations.append({.offset = static_cast<uint32_t>(bytes.size()),
-                        .reference = catchables,
+                        .reference = array,
                         .addend = 0,
                         .size = 4,
                         .image_relative = true});
@@ -185,64 +258,6 @@ uint32_t CLowering::ms_throw_info(QualifiedType object, TokenIndex at,
     ms_thrown_types.append(object.unqualified());
     ms_throw_infos.append(info);
     return info;
-}
-
-/*
- * [except.throw]/3 on the Microsoft ABI: ({ T tmp = the initialization; _CxxThrowException(&tmp,
- * &ThrowInfo); }); the runtime copies the object out of tmp.  A rethrow is _CxxThrowException(0, 0).
- */
-uint32_t CLowering::ms_throw_expression(const SemanticNode &n)
-{
-    auto throw_exception_node = n.as<SemanticNode::Kind::ThrowException>();
-    cc::AstQualifiedType vp = pointer_to(void_type);
-    std::array<cc::AstQualifiedType, 2> parameters = {vp, vp};
-    if (!throw_exception_node.initialization()) {
-        cc::AstQualifiedType size_type =
-            cc::ast_builder_type_basic(cc::AstTypeLong);
-        uint32_t none = cast(cc::ast_builder_integer(c, size_type, 0), vp,
-                             cc::AstCastIntegerToPointer);
-        std::array<uint32_t, 2> arguments = {none, none};
-        return runtime_call(cxx_throw_exception, "_CxxThrowException",
-                            void_type, {parameters.data(), 2},
-                            {arguments.data(), 2});
-    }
-    QualifiedType object = throw_exception_node.thrown();
-    cc::AstQualifiedType t = type(object, n.at), pointer = pointer_to(t);
-    uint32_t info = ms_throw_info(object, n.at, analysis.size_of_type(object));
-    if (!info)
-        return 0;
-    cc::ast_builder_symbol_flags_add(c, info, cc::AstSymbolFlagUsed);
-    uint32_t info_object =
-        c_variable(c, info, cc::ast_builder_type_array(c, vp, 1, true));
-    address_taken(info_object);
-    OwnedArray<uint32_t> items;
-    uint32_t tmp = c_local(c, t);
-    items.append(c_declare(c, tmp));
-    uint32_t p = c_local(c, pointer);
-    items.append(c_declare(c, p));
-    uint32_t tmp_object = c_variable(c, tmp, t);
-    address_taken(tmp_object);
-    items.append(c_statement(c, assign(pointer, c_variable(c, p, pointer),
-                                       address_of(tmp_object, pointer))));
-    {
-        Allocation bound(*this, p, pointer, count_symbol);
-        uint32_t done = initialize_into(
-            p, object, t, throw_exception_node.initialization(), true);
-        if (!done)
-            return 0;
-        items.append(c_statement(c, done));
-    }
-    std::array<uint32_t, 2> arguments = {
-        cast(c_variable(c, p, pointer), vp, cc::AstCastPointerToPointer),
-        cast(cast(info_object, pointer_to(vp), cc::AstCastArrayDecay), vp,
-             cc::AstCastPointerToPointer)};
-    uint32_t thrown =
-        runtime_call(cxx_throw_exception, "_CxxThrowException", void_type,
-                     {parameters.data(), 2}, {arguments.data(), 2});
-    if (!thrown)
-        return 0;
-    items.append(c_statement(c, thrown));
-    return statement_expression(void_type, block(items));
 }
 
 } // namespace cplusplus::lowering

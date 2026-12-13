@@ -14,8 +14,6 @@ namespace cplusplus::lowering
 uint32_t CLowering::throw_expression(const SemanticNode &n)
 {
     auto throw_exception_node = n.as<SemanticNode::Kind::ThrowException>();
-    if (in_function && cc::ast_builder_exceptions_ms(c))
-        return ms_throw_expression(n);
     if (!in_function || !cc::ast_builder_exceptions_enabled(c))
         return fail("a throw-expression without exceptions", n.at);
     cc::AstQualifiedType vp = pointer_to(void_type);
@@ -101,7 +99,7 @@ uint32_t CLowering::exception_object(const SemanticNode &n)
  */
 uint32_t CLowering::try_statement(const SemanticNode &n)
 {
-    if (!in_function || !cc::ast_builder_exceptions_itanium(c))
+    if (!in_function || !cc::ast_builder_exceptions_enabled(c))
         return fail("a try-block without exceptions", n.at);
     uint32_t body = statement(n.as<SemanticNode::Kind::TryStatement>().block());
     if (!body)
@@ -114,7 +112,7 @@ uint32_t CLowering::try_statement(const SemanticNode &n)
 uint32_t CLowering::guarded_by_handlers(uint32_t body, const SemanticNode &n,
                                         bool rethrown)
 {
-    if (!in_function || !cc::ast_builder_exceptions_itanium(c))
+    if (!in_function || !cc::ast_builder_exceptions_enabled(c))
         return fail("a try-block without exceptions", n.at);
     cc::AstQualifiedType vp = pointer_to(void_type);
     cc::AstQualifiedType byte = cc::ast_builder_type_basic(cc::AstTypeChar);
@@ -127,7 +125,7 @@ uint32_t CLowering::guarded_by_handlers(uint32_t body, const SemanticNode &n,
         const SemanticNode &h = node(items[i]);
         cc::AstBuilderCatch k = {};
         if (h.as<SemanticNode::Kind::Handler>().caught() != QualifiedType()) {
-            k.type = typeinfo(
+            k.type = exception_type_object(
                 h.as<SemanticNode::Kind::Handler>().caught().unqualified(),
                 h.at);
             if (!k.type)
@@ -224,7 +222,7 @@ uint32_t CLowering::filter_type(const ExceptionSpecification &allowed,
     if (r.kind == Type::Kind::LvalueReference ||
         r.kind == Type::Kind::RvalueReference)
         t = r.operand;
-    return typeinfo(t.unqualified(), at);
+    return exception_type_object(t.unqualified(), at);
 }
 
 uint32_t CLowering::unexpected_filter(uint32_t block_node,

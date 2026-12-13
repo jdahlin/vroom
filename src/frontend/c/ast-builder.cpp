@@ -626,7 +626,8 @@ void ast_builder_exceptions_ready(cc::Context *c, bool cxx)
     if (c->o->ms_eh) {
         /* [ext:microsoft] the handler named by .seh_handler, and the resume
            that continues an unwind (libvccrt); no catch yet (EW3) */
-        c->eh_begin_catch_sym = c->eh_resume_sym;
+        c->eh_begin_catch_sym =
+            ast_builder_runtime_function(c, "__cxa_begin_catch", true);
         c->eh_terminate_sym = ast_builder_runtime_function(c, "abort", false);
         c->eh_personality = "__vccxx_handler";
         c->eh_personality_sym =
