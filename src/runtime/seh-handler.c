@@ -51,6 +51,7 @@ extern void RaiseException(vccrt_u32 code, vccrt_u32 flags, vccrt_u32 count,
                            const vccrt_u64 *information);
 extern void _CxxThrowException(void *object, const void *info);
 extern void *malloc(vccrt_u64);
+extern void abort(void);
 extern void free(void *);
 
 /* a caught exception: its copy follows */
@@ -276,11 +277,11 @@ int __vccxx_handler(vccrt_u32 *record, void *frame, vccrt_u64 *context,
     return CONTINUE_SEARCH;
 }
 
-/* an exception left a function that does not allow it: std::terminate's end (no unexpected handler yet) */
+/* an exception left a function that does not allow it: the unexpected handler is std::terminate */
 void __cxa_call_unexpected(void *exception)
 {
     (void)exception;
-    __builtin_trap();
+    abort();
 }
 
 void *__cxa_allocate_exception(vccrt_u64 size)
