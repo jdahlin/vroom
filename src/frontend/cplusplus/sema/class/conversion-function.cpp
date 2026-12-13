@@ -1036,8 +1036,6 @@ Analysed<bool> SemanticAnalysis::conversion_function_call(SyntaxRef at,
             entity_table[f].instantiation)
             why = "an aggregate prvalue at namespace scope, a conversion "
                   "function of a template";
-        else if (entity_table[c].details().destructor)
-            why = "an aggregate prvalue with a destructor";
         /* (a function returning a reference makes no result object:
            llvm's Value, whose destructor is protected, through gtest's
            ConvertibleTo<const T &>) */
