@@ -33,49 +33,6 @@ bool ends_with(const char *s, const char *suffix)
     return n >= k && !strcmp(s + n - k, suffix);
 }
 
-/* every symbol name of the object's symbol table (defined or not), one per line, '\n' around the list */
-char *object_names(const char *path)
-{
-    size_t length = 0;
-    char *file = file_text(path, &length);
-    if (!file || length < sizeof(Elf64_Ehdr))
-        return nullptr;
-    Elf64_Ehdr header;
-    memcpy(&header, file, sizeof header);
-    if (memcmp(file, ELFMAG, SELFMAG) ||
-        header.e_shoff +
-                static_cast<size_t>(header.e_shnum) * sizeof(Elf64_Shdr) >
-            length)
-        return nullptr;
-    char *names = text_dup("\n");
-    for (int i = 0; i < header.e_shnum; i++) {
-        Elf64_Shdr s;
-        memcpy(&s, file + header.e_shoff + static_cast<size_t>(i) * sizeof s,
-               sizeof s);
-        if (s.sh_type != SHT_SYMTAB || s.sh_link >= header.e_shnum)
-            continue;
-        Elf64_Shdr strtab;
-        memcpy(&strtab,
-               file + header.e_shoff +
-                   static_cast<size_t>(s.sh_link) * sizeof strtab,
-               sizeof strtab);
-        if (s.sh_offset + s.sh_size > length ||
-            strtab.sh_offset + strtab.sh_size > length)
-            return nullptr;
-        for (size_t k = 0; k + sizeof(Elf64_Sym) <= s.sh_size;
-             k += sizeof(Elf64_Sym)) {
-            Elf64_Sym sym;
-            memcpy(&sym, file + s.sh_offset + k, sizeof sym);
-            if (sym.st_name >= strtab.sh_size || !sym.st_name)
-                continue;
-            names = text_format("%s%s\n", names,
-                                file + strtab.sh_offset + sym.st_name);
-        }
-    }
-    free(file);
-    return names;
-}
-
 char *judge_mangle(void *, int index)
 {
     const char *name = mangle.cases.names.v[index];
@@ -113,7 +70,7 @@ char *judge_mangle(void *, int index)
         problems = text_format("vpp -c failed: %s", diagnostics);
         have = text_dup("\n");
     } else
-        have = object_names(object);
+        have = object_all_names(object);
     unlink(object);
     if (!have)
         return text_dup("the object has no readable symbol table");

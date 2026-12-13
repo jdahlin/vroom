@@ -135,6 +135,9 @@ struct Case {
     Expectation expect;
 };
 
+/* every symbol name of an object's symbol table (defined or not), one per line with a '\n' before the first; null when unreadable */
+char *object_all_names(const char *path);
+
 /* the defined symbols of an object as the text of a .symbols file (symbols.cpp); malloc'ed, null with *why */
 char *object_symbols_text(const char *path, const char **why);
 

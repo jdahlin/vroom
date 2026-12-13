@@ -1,0 +1,9 @@
+x86_64-linux-gnu -std=c++11
+_Z1fIiEv6vectorIT_5allocIS1_EE
+_Z1gI6vectorIS0_Ii5allocIiEES1_IS3_EEEvT_
+_Z1gI6vectorIc5allocIcEEEvT_
+_Z1gI6vectorId5allocIdEEEvT_
+_Z1hI3VecEvT_IiE
+_Z1hI5AllocEvT_IiE
+_Z1hI5allocEvT_IiE
+_Z1zv
