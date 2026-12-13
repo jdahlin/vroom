@@ -1048,13 +1048,20 @@ AnalysisResult SemanticAnalysis::dynamic_class_record(EntityIndex c,
         if (d.deallocation && dtor_defined &&
             (entity_table[d.deallocation].access != Access::Public ||
              entity_table[d.deallocation].deleted))
-            /* [class.dtor]/6: the destructor is deleted when the lookup
+        /* [class.dtor]/6: the destructor is deleted when the lookup
                "results in an ambiguity or in a function that is deleted
                or inaccessible from the destructor" (access from the
                class is not followed) */
-            return not_supported_because(n, "class.dtor",
-                                         "a virtual destructor whose operator "
-                                         "delete is deleted or not public");
+        {
+            if (!tokens.files.behavior.has(LanguageFeature::RvalueReferences))
+                return not_supported_because(
+                    n, "class.dtor",
+                    "a virtual destructor whose operator delete is deleted or "
+                    "not public, before C++11");
+            entity_table[destructor].deleted = true;
+            d.deallocation = {};
+            d.deallocation_sized = false;
+        }
     }
     /* the key function is among all the class's virtual functions,
        overriders too, in declaration order.  A local class has none: its
