@@ -149,7 +149,12 @@ or caught.  The 16 gaps behind it are the `try`/`throw` tests of
 - EW1: `throw e` : `ThrowInfo`, `CatchableTypeArray`, `CatchableType`s (copy
   constructor, destructor), `??_R0` descriptors in COMDAT sections, the call
   of `_CxxThrowException`.  Test: a throw by vcc caught by cl.exe-built code
-  (`bench/vcc-msvc-interop.py`).
+  (`bench/vcc-msvc-throw.py`).  Status: done for scalars, enumerations and
+  trivial classes without bases (`lower/ms-exceptions.cpp`, behind
+  `-fexceptions` on the MSVC target; the data uses a 4-byte image-relative
+  relocation, `RawRelocation::image_relative`); other types are refused with
+  a reason.  A copy constructor, a destructor and base classes in the
+  `CatchableTypeArray` come with EW2.
 - EW2: cleanups (`UnwindMap`, `IPtoStateMap`, the funclet, `.xdata` handler
   data in `platform/win/unwind.cpp`) : destructors run while an exception
   of cl.exe's passes through vcc frames.

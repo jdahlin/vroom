@@ -58,12 +58,13 @@ static void codegen_data_bits_or(CodegenContext *e, uint64_t off, uint8_t bits)
 
 /* an n-byte address (8, or 4) */
 static void codegen_data_relocation_add(CodegenContext *e, uint64_t off,
-                                        uint32_t ref, int64_t add, int n)
+                                        uint32_t ref, int64_t add, int n,
+                                        bool image_relative = false)
 {
     codegen_data_store(e, off, 0, n);
     e->relocations[e->relocation_count] =
         VCC_LITERAL(struct CodegenDataRelocation, off, ref, e->relocation_count,
-                    add, 0, n == 8 ? 0 : (uint32_t)n);
+                    add, 0, n == 8 ? 0 : (uint32_t)n, image_relative);
     e->relocation_count++;
     if (off + static_cast<uint64_t>(n) > e->relocation_end)
         e->relocation_end = off + static_cast<uint64_t>(n);
@@ -497,7 +498,9 @@ static void codegen_data_directives_append(CodegenContext *e, common::Tbuf *b,
             }
 
             const char *selected;
-            if (sz == 4) {
+            if (e->relocations[ri].image_relative) {
+                selected = "\t.rva\t";
+            } else if (sz == 4) {
                 if (CODEGEN_IS_X64(e->compile_context)) {
                     selected = "\t.long\t";
                 } else {
@@ -601,7 +604,7 @@ VPRIV void codegen_data_object_emit(CodegenContext *e, uint32_t s)
         for (uint32_t i = 0; i < y.raw->relocation_count; i++) {
             const cc::RawRelocation &r = y.raw->relocations[i];
             codegen_data_relocation_add(e, r.offset, r.reference, r.addend,
-                                        r.size);
+                                        r.size, r.image_relative);
         }
     }
     if (y.body)

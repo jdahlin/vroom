@@ -1394,6 +1394,12 @@ bool ast_builder_exceptions_enabled(cc::Context *c)
     return c->o->eh != 0;
 }
 
+/* [ext:microsoft] exceptions on x86_64-pc-windows-msvc: only the throw-expression is lowered (doc/PLAN-msvc.md EW1) */
+bool ast_builder_exceptions_ms(cc::Context *c)
+{
+    return c->o->ms_eh != 0;
+}
+
 bool ast_builder_has_popcount(cc::Context *c, uint32_t s)
 {
     return !PP_IS_X86_64(c->o->target) ||

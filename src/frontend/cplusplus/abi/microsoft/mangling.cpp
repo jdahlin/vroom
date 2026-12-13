@@ -394,6 +394,26 @@ static bool microsoft_parameters(const SemanticAnalysis &analysis,
     return true;
 }
 
+/* [msvc.rtti] the decorated name of a type that is thrown or caught, as a
+   type descriptor's name field (after its "."): a fundamental type's code
+   ("H"), or "?A" and a class's or enumeration's ("?AUS@@", "?AW4E@@") */
+bool microsoft_type_encoding(const SemanticAnalysis &analysis,
+                             TokenStream &tokens, QualifiedType t,
+                             common::Buffer *out)
+{
+    const Type &type = analysis.type_table[t.unqualified()];
+    if (type.kind == Type::Kind::Fundamental) {
+        const char *code = microsoft_fundamental(type.fundamental);
+        if (!*code || type.fundamental == FundamentalType::Void)
+            return false;
+        common::buffer_string_append(out, code);
+        return true;
+    }
+    MicrosoftNames names{.pp = tokens.pp, .out = out};
+    common::buffer_string_append(out, "?A");
+    return microsoft_named_type(analysis, tokens, type, names);
+}
+
 /* [msvc.function] [msvc.object] [msvc.special]: functions and objects: unsupported type and name
    productions are refused rather than guessed. */
 bool microsoft_symbol_name(const SemanticAnalysis &analysis,

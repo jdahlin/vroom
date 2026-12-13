@@ -544,6 +544,7 @@ static void job_compile(driver::Job *job, pp::Context *p,
         .cfi = job->cfi > 0,
         .eh = driver::exceptions(job) && !job->darwin && !job->target_win64 &&
               job->cfi > 0,
+        .ms_eh = driver::exceptions(job) && job->target_win64,
         .rtti = !job->no_rtti,
         .no_exceptions = job->no_exceptions,
         .no_seh = job->no_seh,

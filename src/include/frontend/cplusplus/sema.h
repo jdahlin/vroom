@@ -12035,6 +12035,12 @@ bool microsoft_class_layout(const SemanticAnalysis &analysis, EntityIndex index,
 const char *microsoft_class_layout_apply(SemanticAnalysis &analysis,
                                          EntityIndex index);
 
+/* [msvc.rtti] the decorated name a type descriptor holds for a type that
+   is thrown or caught (without the leading "."), or false */
+bool microsoft_type_encoding(const SemanticAnalysis &analysis,
+                             TokenStream &tokens, QualifiedType t,
+                             common::Buffer *out);
+
 /* Microsoft x64 name, or false for an unsupported production. */
 bool microsoft_symbol_name(const SemanticAnalysis &analysis,
                            TokenStream &tokens, EntityIndex e,

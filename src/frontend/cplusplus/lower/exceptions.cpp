@@ -14,6 +14,8 @@ namespace cplusplus::lowering
 uint32_t CLowering::throw_expression(const SemanticNode &n)
 {
     auto throw_exception_node = n.as<SemanticNode::Kind::ThrowException>();
+    if (in_function && cc::ast_builder_exceptions_ms(c))
+        return ms_throw_expression(n);
     if (!in_function || !cc::ast_builder_exceptions_enabled(c))
         return fail("a throw-expression without exceptions", n.at);
     cc::AstQualifiedType vp = pointer_to(void_type);
