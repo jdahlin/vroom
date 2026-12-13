@@ -446,6 +446,13 @@ void judge_case(void *, size_t k)
                 text = object_digest_text(output_path(c, p, cwd));
             }
         }
+        if (p.format == ProbeFormat::ElfData) {
+            if (got.status)
+                text = text_format("failed\n%s", text);
+            else
+                text =
+                    elf_data_text(output_path(c, p, cwd), p.mask_x87_padding);
+        }
         if (p.format == ProbeFormat::ElfSummary ||
             p.format == ProbeFormat::ObjectSections) {
             if (got.status) {

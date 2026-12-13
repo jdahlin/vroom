@@ -178,6 +178,8 @@ come from `vtest`'s own counters (T1 adds them).
   `vtest suite bflayout` replaces `vcc-bflayout.py`: three generated record files (300 records each) and the claims of
   `--vcc-layout-checks` for six targets, clang-verified when made (0 rejected), checked in; 0.01 s.  The random generator is gone
   (a new seed was a new clang check each run).
+  `vtest suite ldconst` replaces `vcc-ldconst.py`: 800 generated literals and 800 folds, the bytes of the arrays for aarch64 and x86-64
+  Linux (clang's, identical to vcc's when checked in: 1600/1600 each), 0.08 s.  The Windows `-S` text variant is dropped.
 
 ### T7 families
 

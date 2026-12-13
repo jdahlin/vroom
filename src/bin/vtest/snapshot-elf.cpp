@@ -69,6 +69,59 @@ bool skipped_name(const char *name)
 
 } // namespace
 
+/* "NAME HEX" for each object symbol in a section with contents: the bytes of the data (long double
+   arrays on x86-64: the six padding bytes of the 16 an x87 value takes are not part of the value, so zeroed) */
+char *elf_data_text(const char *path, bool x87_padding_masked)
+{
+    size_t length = 0;
+    char *file = file_text(path, &length);
+    Elf64_Ehdr header = {};
+    if (!file || !read_at(file, length, 0, &header) ||
+        memcmp(file, ELFMAG, SELFMAG))
+        return text_dup("(not an ELF64 object)\n");
+    Array<Elf64_Shdr> sections;
+    for (int i = 0; i < header.e_shnum; i++) {
+        Elf64_Shdr s = {};
+        read_at(file, length,
+                header.e_shoff + static_cast<uint64_t>(i) * sizeof s, &s);
+        sections.add() = s;
+    }
+    Array<char *> lines;
+    for (int i = 0; i < sections.n; i++) {
+        const Elf64_Shdr &table = sections[i];
+        if (table.sh_type != SHT_SYMTAB ||
+            table.sh_link >= static_cast<uint32_t>(sections.n))
+            continue;
+        const Elf64_Shdr &strings = sections[static_cast<int>(table.sh_link)];
+        for (uint64_t k = 1; k < table.sh_size / sizeof(Elf64_Sym); k++) {
+            Elf64_Sym sym = {};
+            if (!read_at(file, length, table.sh_offset + k * sizeof sym, &sym))
+                break;
+            if (ELF64_ST_TYPE(sym.st_info) != STT_OBJECT || !sym.st_shndx ||
+                sym.st_shndx >= sections.n)
+                continue;
+            const Elf64_Shdr &data = sections[sym.st_shndx];
+            if (data.sh_type != SHT_PROGBITS ||
+                data.sh_offset + sym.st_value + sym.st_size > length)
+                continue;
+            const char *name = file + strings.sh_offset + sym.st_name;
+            char *hex = text_dup("");
+            const auto *bytes = reinterpret_cast<const unsigned char *>(
+                file + data.sh_offset + sym.st_value);
+            for (uint64_t b = 0; b < sym.st_size; b++) {
+                unsigned value = bytes[b];
+                if (x87_padding_masked && b % 16 >= 10 &&
+                    (!strcmp(name, "lit") || !strcmp(name, "ex_ld")))
+                    value = 0;
+                hex = text_format("%s%02x", hex, value);
+            }
+            lines.add() = text_format("%s %s", name, hex);
+        }
+    }
+    free(file);
+    return lines_text(&lines);
+}
+
 char *elf_summary_text(const char *path, bool sections_only)
 {
     size_t length = 0;

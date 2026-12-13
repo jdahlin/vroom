@@ -487,7 +487,7 @@ bench/vir-failures.py [-n N]        # why VIR gives up on functions (-fvir-stats
 bench/record-passes.py -j 3 [-n 200] [--off FLAG]  # arm64 record clean-ups after VIR's lowering: records each pass changes at -O1 and -O2 (--off: -O2 FLAG against -O2) (VCC_REC_STATS=1); suites, kernel sample, SQLite (~1 min)
 bench/vir-passes.py -j 3 [-n 200]   # VIR builder: runs, changed, instructions and share of the build per pass (-fvir-passes=time: codegen/vir/pass-table.cpp; -NAME, only=, verify); --bisect PAT leaves passes out one by one
 build/linux/src/vtest suite bflayout   # bit-field record layouts: vpp's --vcc-layout-checks claims (clang-verified once, checked in: src/test/bflayout, <0.1 s)
-bench/vcc-ldconst.py [--target T]   # generated long double literals and folds, bits vs clang (~2 s; T x86_64-linux-gnu / x86_64-w64-mingw32: x87)
+build/linux/src/vtest suite ldconst    # long double literals and folds: the arrays' bytes = clang's (checked in: src/test/ldconst; aarch64 and x86-64 Linux, <0.1 s; the mingw -S text variant is gone with Windows paused)
 bench/vcc-diff.py MODE -j 6 --win64 # any mode on one TU per MinGW-w64 header (+ flag variants) for x86_64-w64-mingw32 (cmp ~15 s; ref once ~1 min)
 bench/vcc-sema.py run|layout -j 6 --win64   # the same TUs: -fsyntax-only, layout claims checked by clang (layout ~5 min)
 src/tools/gen-win64data.sh          # Windows x64's predefines, -dD order, __has_* and attribute names from clang (ppdata-win64.inc, attrnames-win64.inc)

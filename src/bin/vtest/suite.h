@@ -86,6 +86,7 @@ struct Compile {
 enum class ProbeFormat {
     Stderr,               /* the diagnostics */
     TokensAndDiagnostics, /* standard output as one token a line, then each `FILE:L:C: warning|error: text` line of stderr */
+    ElfData, /* snapshot-elf.cpp: the bytes of each data symbol (Probe::mask_x87_padding) */
     ElfSummary, /* snapshot-elf.cpp: GOT and TLS relocations and the symbols of the object */
     ObjectSections, /* snapshot-elf.cpp: the section and write permission of each data symbol */
     Assembled, /* the object Probe::output_file as `sha256 HEX SIZE`; when the job fails, the FILE:LINE of each error and note */
@@ -107,6 +108,8 @@ struct Probe {
     Compile compile;
     Array<char *> environment; /* NAME=VALUE: the job's, not this process's */
     char *expect_path = nullptr;
+    bool mask_x87_padding =
+        false; /* ElfData: zero the padding of an x87 long double array */
     char *copy_directory =
         nullptr; /* the job runs in a copy of this directory (LINKS: `NEW EXISTING` hard links) */
     char *section =
@@ -136,6 +139,7 @@ struct Case {
 };
 
 /* the defined symbols of an object as the text of a .symbols file (symbols.cpp); malloc'ed, null with *why */
+char *elf_data_text(const char *path, bool x87_padding_masked);
 char *elf_summary_text(const char *path, bool sections_only);
 char *object_symbols_text(const char *path, const char **why);
 
