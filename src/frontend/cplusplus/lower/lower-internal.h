@@ -239,7 +239,7 @@ class CLowering : public CSymbolTable, public codegen::UnitServices
        which may yet be found not to throw (non_throwing_inference) */
     void note_call_may_throw(EntityIndex callee,
                              QualifiedType function_type) override;
-    uint32_t parameter_object_value(const Entity &x) override;
+    bool parameter_object_data(uint32_t s, EntityIndex e) override;
     OwnedArray<EntityIndex> throwing_callees;
     /* each lowered definition: whether its body may throw other than
        through its callees, the callees (throw_record_callees[first, first

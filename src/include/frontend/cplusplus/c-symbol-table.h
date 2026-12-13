@@ -72,7 +72,7 @@ class CSymbolTable : public CTypeTable
     virtual uint32_t typeinfo(TypeIndex t, TokenIndex at) = 0;
     /* [temp.param]/8: the C expression of a template parameter object's
        value (0: not lowered) */
-    virtual uint32_t parameter_object_value(const Entity &x) = 0;
+    virtual bool parameter_object_data(uint32_t s, EntityIndex e) = 0;
     virtual cc::AstQualifiedType structor_type(EntityIndex e,
                                                TokenIndex at) = 0;
     virtual bool with_virtual_bases(EntityIndex e) const = 0;

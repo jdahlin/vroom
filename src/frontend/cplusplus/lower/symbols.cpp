@@ -73,11 +73,10 @@ uint32_t CLowering::special_call(EntityIndex e, uint32_t object,
 }
 
 /* [temp.param]/8: a template parameter object's value */
-uint32_t CLowering::parameter_object_value(const Entity &x)
+bool CLowering::parameter_object_data(uint32_t s, EntityIndex e)
 {
-    ScopedValue<EntityIndex> data(data_initialized, 0);
-    ScopedValue<EntityIndex> complete(vptr_class, 0);
-    return expression(x.definition);
+    const Entity &x = analysis.entity_table[e];
+    return raw_object(s, x.type, x.definition, e);
 }
 
 /* [ext:clang_vla]: the C expression of a variable length array's bound */

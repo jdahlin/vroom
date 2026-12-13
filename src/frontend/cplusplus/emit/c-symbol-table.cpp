@@ -398,11 +398,9 @@ uint32_t CSymbolTable::parameter_object_symbol(EntityIndex e,
     /* (before its value, which may name the object itself) */
     symbols[e] = s;
     cc::ast_builder_toplevel(c, s);
-    uint32_t value = parameter_object_value(x);
-    if (!value)
+    if (!parameter_object_data(s, e))
         return fail("a template parameter object whose value is not lowered",
                     at);
-    cc::ast_builder_symbol_body(c, s, value);
     cc::ast_builder_symbol_flags_add(c, s, cc::AstSymbolFlagDefined);
     return s;
 }

@@ -1208,24 +1208,25 @@ uint32_t CLowering::extended_temporary_data(EntityIndex e,
     static_root = binding;
     static_temporaries = 0;
     uint32_t s = reference_temporary_symbol(t, n.at);
-    uint32_t value = 0;
     RawObject raw;
     bool bytes = false;
-    if (s)
-        bytes = RawObjectBuilder(analysis, constants, vtable_layout,
+    if (s) {
+        RawObjectBuilder builder(analysis, constants, vtable_layout,
                                  member_function_adj_shift(), evaluator,
-                                 PP_IS_X86_64(target_id))
-                    .build(bound.type, prvalue, true, raw);
+                                 PP_IS_X86_64(target_id));
+        bytes = builder.build(bound.type, prvalue, true, raw);
+        SemanticIndex tree;
+        if (!bytes && evaluator.constant_tree(bound.type, prvalue, e, tree)) {
+            raw = RawObject();
+            bytes = builder.build(bound.type, tree, true, raw);
+        }
+    }
     if (bytes)
         bytes = raw_data_set(s, raw);
-    else if (s)
-        value = expression(prvalue);
     static_owner = {};
     static_root = {};
-    if (!value && !bytes)
-        return 0;
     if (!bytes)
-        cc::ast_builder_symbol_body(c, s, value);
+        return 0;
     extended_temporaries.append({.reference = e, .symbol = s, .type = t});
     return address_of(c_variable(c, s, t), type(n.type, n.at));
 }
