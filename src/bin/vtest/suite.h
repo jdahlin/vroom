@@ -129,6 +129,8 @@ struct Suite {
     void (*collect)(const Host &, const Options &, Collected *) = nullptr;
     bool native_c =
         false; /* builds C programs for this host and links them against its C runtime */
+    /* a check suite (check.h): judges its cases itself, nothing is built; o.list: only list them */
+    int (*run)(const Host &, const Options &) = nullptr;
     Suite *next = nullptr;
 };
 

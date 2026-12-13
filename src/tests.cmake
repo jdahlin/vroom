@@ -49,9 +49,25 @@ if(vtest_dep)
   vcc_test(x86-eh-lsda "x86" python3 ${BENCH}/vcc-eh.py -j ${JOBS} --lsda --target x86_64)
   vcc_test(vir-run-check "x86" python3 ${BENCH}/vir-run-check.py -j ${JOBS} --bin-dir ${OUT})
 endif()
-vcc_test(vir "vir" python3 ${BENCH}/vir-test.py -j ${JOBS})
-vcc_test(vir-shape "vir" python3 ${BENCH}/vir-shape.py)
-vcc_test(vir-vectorize "vir" python3 ${BENCH}/vir-vectorize.py)
+if(vtest_dep)
+  # VIR: units, shape tests, vectorizer, random mutants (no Python; doc/PLAN-tests.md T7)
+  foreach(suite vir vir-shape vir-vectorize vir-mutate)
+    vtest_suite(${suite} "vir;vtest;fast" ${suite} -d ${OUT}/vtest-out/${suite})
+  endforeach()
+endif()
+# src/test/vir/compile-fail: uses of vir::emit that must not compile (doc/PLAN-vir-typed-build.md TB1): each
+# compiles as it is and, with -DWRONG, fails with an error naming its `// EXPECT:` text; the host's C++ compiler
+file(GLOB vir_compile_fail CONFIGURE_DEPENDS "${SRC}/test/vir/compile-fail/*.cpp")
+foreach(source ${vir_compile_fail})
+  get_filename_component(stem ${source} NAME_WE)
+  file(STRINGS ${source} expect REGEX "^// EXPECT: " LIMIT_COUNT 1)
+  string(REPLACE "// EXPECT: " "" expect "${expect}")
+  set(compile ${CMAKE_CXX_COMPILER} -std=gnu++23 -fsyntax-only -I${SRC}/include -I${SRC}/include/host-posix ${source})
+  add_test(NAME vir-compile-fail-${stem}-right COMMAND ${compile})
+  add_test(NAME vir-compile-fail-${stem}-wrong COMMAND ${compile} -DWRONG)
+  set_tests_properties(vir-compile-fail-${stem}-right PROPERTIES LABELS "vir;fast")
+  set_tests_properties(vir-compile-fail-${stem}-wrong PROPERTIES LABELS "vir;fast" PASS_REGULAR_EXPRESSION "${expect}")
+endforeach()
 # Not here: harnesses that report known failures or need fetched suites (work/testsuites):
 # vcc-torture-execute.py, vcc-gcc-dg.py (vtest on x86-64), vcc-ctests.py and the other
 # arm64/qemu ones (CI's arm64 job); they are run by hand, see AGENTS.md.

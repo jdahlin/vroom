@@ -436,6 +436,7 @@ endif()
 vcc_tool(vpp HOST_LIBS OBJECTS vpp_main lex lib ${LEX_OBJECT} ${AS_OBJ} ${PP_OBJ}
   LINK_FLAGS ${vpp_ld})
 vcc_tool(vccd HOST_LIBS OBJECTS vccd_files lex lib mod_server ${LEX_OBJECT} ${AS_OBJ} ${PP_OBJ} ${VCCD_LD} ld_files)
+vcc_objects(virtest_files SOURCES bin/virtest/virtest.cpp bin/virtest/edit-test.cpp bin/virtest/gen-test.cpp)
 # vtest: compile, link (vlink) and run many tests in one process (x86-64 Linux)
 set(vtest_dep "")
 include(CheckCXXSymbolExists)
@@ -443,16 +444,16 @@ check_cxx_symbol_exists(gnu_get_libc_version gnu/libc-version.h VCC_HOST_GLIBC) 
 if(host_arch STREQUAL "x86_64" AND CMAKE_SYSTEM_NAME STREQUAL "Linux" AND VCC_HOST_GLIBC)
 file(GLOB vtest_suite_files CONFIGURE_DEPENDS "${SRC}/bin/vtest/suite-*.cpp") # a suite is one file, self-registering
 vcc_objects(vtest_main SOURCES bin/vtest/vtest.cpp bin/vtest/suite.cpp bin/vtest/collect.cpp bin/vtest/host.cpp
-  bin/vtest/expect.cpp ${vtest_suite_files})
-vcc_tool(vtest HOST_LIBS OBJECTS vtest_main lex lib ${LEX_OBJECT} ${AS_OBJ} ${PP_OBJ} ${VCCD_LD} ld_files
+  bin/vtest/expect.cpp bin/vtest/check.cpp bin/vtest/regex.cpp ${vtest_suite_files})
+vcc_tool(vtest HOST_LIBS OBJECTS vtest_main virtest_files lex lib ${LEX_OBJECT} ${AS_OBJ} ${PP_OBJ} ${VCCD_LD} ld_files
   LINK_FLAGS ${vcc_ldflags} -pthread -ldl -lm)
   set(vtest_dep vtest)
 endif()
 vcc_objects(vasm_main SOURCES bin/vasm/vasm.cpp)
 vcc_tool(vasm OBJECTS vasm_main lib ${AS_OBJ}
   LINK_FLAGS ${vcc_ldflags})
-vcc_objects(virtest_main SOURCES bin/virtest/virtest.cpp bin/virtest/edit-test.cpp bin/virtest/gen-test.cpp)
-vcc_tool(virtest HOST_LIBS OBJECTS virtest_main lib mod_vir mod_gen
+vcc_objects(virtest_main SOURCES bin/virtest/virtest-main.cpp)
+vcc_tool(virtest HOST_LIBS OBJECTS virtest_main virtest_files lib mod_vir mod_gen
   LINK_FLAGS ${vcc_ldflags})
 vcc_objects(viralloc_main SOURCES bin/viralloc/viralloc.cpp)
 vcc_objects(synthetic_target SOURCES vir/synthetic-target.cpp)

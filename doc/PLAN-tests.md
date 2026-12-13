@@ -149,6 +149,14 @@ come from `vtest`'s own counters (T1 adds them).
   `VCC_VMREG_CHECK=1`, so regions handed back are poisoned in the one-process compile); arm64 coverage of
   cxx-run until T6 (the arm64 job loses it).  Found: TODO.md "C++ on x86-64".
 - T5: in progress on branch `tests/t5-c-suites`.
+- T7 VIR and records, in progress on branch `tests/t7-vir`: check suites (`Suite::run`, `src/bin/vtest/check.cpp`:
+  name filter, pool or a forked child per case, report; `regex.cpp`: the small regular expression the CHECK lines
+  use) and `vtest suite vir` (src/test/vir, 511 cases, 0.8 s; virtest's body runs forked in process as
+  `virtest::run`; the 56 generated exposure cases are now checked-in files under `vir/exposure` and
+  `vir/bad/M1-exposure-*`), `vir-shape` (39, 0.03 s), `vir-vectorize` (4 cases = 12 checks), `vir-mutate`
+  (`VTEST_MUTANTS`, 3000 mutants in 0.14 s).  `vir-test.py`, `vir-exposure.py`, `vir-shape.py` and
+  `vir-vectorize.py` are deleted (Python: 1.3 s, 0.1 s, 0.04 s); the 14 `vir/compile-fail` cases are CTest entries
+  running the host C++ compiler.  Left: vir-dump, asm-shape, virgen, the vcc-*  record harnesses.
 - T7: the families below; 128 distinct scripts (1 MB of Python) stand behind the 171
   `ci_test` entries of `src/ci-tests.cmake`.
 

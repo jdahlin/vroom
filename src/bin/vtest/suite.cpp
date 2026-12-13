@@ -321,6 +321,11 @@ int suite_main(int argc, char **argv)
     double t0 = port::clock_seconds();
     Host host = {};
     host_probe(&host, argv[0]);
+    if (suite->run) {
+        o.list = collect_only;
+        o.why = o.why && collect_only;
+        return suite->run(host, o);
+    }
     Collected all;
     if (suite->native_c && !host_has_runtime(host))
         case_drop(&all, suite->name,

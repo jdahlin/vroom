@@ -44,6 +44,7 @@
 #include "vir/layout.h"
 #include "vir/pass.h"
 #include "common/span.h"
+#include "virtest.h"
 #include "edit-test.h"
 #include "gen-test.h"
 
@@ -1155,7 +1156,9 @@ int virtest_interpret(int argc, char **argv, int i)
 
 } // namespace
 
-int main(int argc, char **argv)
+namespace virtest
+{
+int run(int argc, char **argv)
 {
     if (common::cmdlib_wants_help(argc, argv)) {
         common::cmdlib_print_help("Usage: virtest [OPTIONS] FILE",
@@ -1508,3 +1511,4 @@ done:
     free(src);
     return rc;
 }
+} // namespace virtest
