@@ -11906,6 +11906,7 @@ Value Emitter::virtual_call(const SemanticNode &n,
     }
     NodeList items = a.semantics.nodes(call_node.arguments_first());
     pending_tail = tail_node == n;
+    r.unit.psabi_call({.index = r.symbol}, {}, n.at, f.type);
     return call_symbol(callee, f.type, record(f.type).non_throwing, object,
                        items, into);
 }
@@ -15000,6 +15001,7 @@ Value Emitter::call(const SemanticNode &n, Optional<const Address &> into)
     /* a non-member (or explicit object) assignment operator written as an
        operator */
     right_first = call_node.right_first() && !call_node.object();
+    r.unit.psabi_call({.index = r.symbol}, symbol, node(named).at, f.type);
     return call_symbol(b->symbol_address(symbol.index), f.type,
                        record(f.type).non_throwing, object, items, into);
 }

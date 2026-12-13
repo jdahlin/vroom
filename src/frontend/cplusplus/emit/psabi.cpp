@@ -117,4 +117,27 @@ void CEmitter::psabi_definition(EntityIndex e, uint32_t s,
     }
 }
 
+/* [impl.clang] a call is reported where the callee is named */
+void CEmitter::psabi_call(codegen::SymbolIndex caller,
+                          codegen::SymbolIndex callee, TokenIndex at,
+                          QualifiedType function_type)
+{
+    if (analysis.token_in_system_header(at))
+        return;
+    CheckedSpan<const QualifiedType> types =
+        analysis.type_table.parameters(function_type.unqualified());
+    for (QualifiedType parameter : types) {
+        cc::AstQualifiedType t = type(parameter, at);
+        if (cc::ast_builder_psabi_wanted(c, t)) {
+            cc::ast_builder_psabi_call(c, caller.index, callee.index,
+                                       tokens.location(at), t, false);
+            return;
+        }
+    }
+    cc::AstQualifiedType result = type(record(function_type).operand, at);
+    if (cc::ast_builder_psabi_wanted(c, result))
+        cc::ast_builder_psabi_call(c, caller.index, callee.index,
+                                   tokens.location(at), result, true);
+}
+
 } // namespace cplusplus::emission

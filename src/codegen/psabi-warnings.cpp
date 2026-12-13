@@ -182,6 +182,40 @@ static void codegen_psabi_call(CodegenPsabi *P, uint32_t n)
     }
 }
 
+namespace
+{
+
+/* the calls a front end noted for function P->function */
+void codegen_psabi_noted_calls(CodegenPsabi *P)
+{
+    cc::Context *c = P->c;
+    X86Features caller_has = cc::x86_features_get(c, P->function);
+
+    for (const struct cc::PsabiSite *r = c->psabi_sites; r; r = r->next) {
+        if (r->kind != cc::AstBuilderPsabiDirectCall || r->key != P->function)
+            continue;
+        X86Features callee_has = caller_has;
+        if (r->callee) {
+            uint32_t callee = codegen_symbol_canonical(c, r->callee);
+            if (c->syms[callee].sc == cc::AstStorageStatic ||
+                (c->syms[callee].flags & cc::AstSymbolFlagAlwaysInline))
+                continue;
+            callee_has = cc::x86_features_get(c, callee);
+        }
+        int feature = codegen_psabi_feature(c, r->type);
+        if (feature &&
+            !x86_feature_has(caller_has, static_cast<unsigned>(feature)) &&
+            !x86_feature_has(callee_has, static_cast<unsigned>(feature))) {
+            const char *what = "argument";
+            if (r->result)
+                what = "return";
+            codegen_psabi_report(P, r->loc, what, r->type, feature);
+        }
+    }
+}
+
+} // namespace
+
 static void codegen_psabi_queue(CodegenPsabi *P, uint32_t s)
 {
     cc::Context *c = P->c;
@@ -338,6 +372,7 @@ VPRIV int codegen_psabi_warn(cc::Context *c)
         P.function = P.queue[i];
         codegen_psabi_definition(&P, P.function);
         codegen_psabi_walk(&P, c->syms[P.function].body);
+        codegen_psabi_noted_calls(&P);
     }
     free(P.queued);
     free(P.queue);

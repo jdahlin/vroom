@@ -92,6 +92,9 @@ CEmitter::DataAddress CEmitter::extended_member_data(EntityIndex e,
     const SemanticNode &bound = node(whole);
     cc::AstQualifiedType t =
         type(QualifiedType::make(bound.type.unqualified(), cv_none), n.at);
+    for (const ExtendedTemporarySymbol &made : extended_temporaries)
+        if (made.reference == e)
+            return {made.symbol, made.addend};
     static_owner = e;
     static_root = binding;
     static_temporaries = 0;
@@ -113,6 +116,8 @@ CEmitter::DataAddress CEmitter::extended_member_data(EntityIndex e,
         offset += static_cast<int64_t>(
             analysis.entity_table[member].details().offset);
     }
+    extended_temporaries.append(
+        {.reference = e, .symbol = s, .type = t, .addend = offset});
     return {s, offset};
 }
 
@@ -147,7 +152,7 @@ CEmitter::DataAddress CEmitter::extended_temporary_data(EntityIndex e,
         type(QualifiedType::make(bound.type.unqualified(), cv), n.at);
     for (const ExtendedTemporarySymbol &made : extended_temporaries)
         if (made.reference == e)
-            return {made.symbol, 0};
+            return {made.symbol, made.addend};
     static_owner = e;
     static_root = binding;
     static_temporaries = 0;
@@ -157,7 +162,8 @@ CEmitter::DataAddress CEmitter::extended_temporary_data(EntityIndex e,
     static_root = {};
     if (!bytes)
         return {};
-    extended_temporaries.append({.reference = e, .symbol = s, .type = t});
+    extended_temporaries.append(
+        {.reference = e, .symbol = s, .type = t, .addend = 0});
     return {s, 0};
 }
 

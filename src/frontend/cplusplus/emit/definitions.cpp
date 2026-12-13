@@ -190,6 +190,9 @@ void CEmitter::define_static_locals(SemanticIndex n)
         if (analysis.entity_table[variable].kind == Entity::Kind::Variable &&
             !analysis.entity_table[variable].automatic)
             static_local_symbols(x);
+        else
+            define_static_locals_in(
+                x.as<Kind::DeclarationStatement>().initializer());
         return;
     }
     case Kind::ExpressionStatement:
@@ -292,6 +295,13 @@ void CEmitter::define_static_locals_in(SemanticIndex n)
     case Kind::Unary:
         define_static_locals_in(x.children()[0]);
         return;
+    case Kind::Call: {
+        auto call = x.as<Kind::Call>();
+        NodeList arguments = analysis.semantics.nodes(call.arguments_first());
+        for (uint32_t i = 0; i < call.arguments_count(); i++)
+            define_static_locals_in(arguments[i]);
+        return;
+    }
     default:
         return;
     }
@@ -1192,7 +1202,7 @@ bool CEmitter::function_definition(EntityIndex e)
     /* no alias (Apple, Windows): the complete object variant is built from
        the same body, as clang does without constructor aliases */
     cc::ast_builder_symbol_flags_add(c, s, cc::AstSymbolFlagUsed);
-    cc::ast_builder_symbol_define(c, complete);
+    cc::ast_builder_symbol_define_as(c, complete, s);
     return direct_function(e, complete, body.at, 0);
 }
 
@@ -1225,6 +1235,7 @@ bool CEmitter::raw_data_set(uint32_t s, const RawObject &raw)
     OwnedArray<cc::RawRelocation> relocations;
     for (const RawObjectRelocation &r : raw.relocations) {
         uint32_t sym = 0;
+        int64_t extra_addend = 0;
         if (r.target.kind == RawObjectTarget::Kind::VirtualTable) {
             sym = vtable(r.target.entity, r.target.at);
             if (!sym)
@@ -1246,15 +1257,13 @@ bool CEmitter::raw_data_set(uint32_t s, const RawObject &raw)
             sym = location_reference;
         } else if (r.target.kind == RawObjectTarget::Kind::ExtendedTemporary) {
             EntityIndex owner = r.target.entity;
-            if (!extended_temporary_data(
-                     owner, analysis.entity_table[owner].definition)
-                     .symbol)
+            /* (a member of the temporary: its offset is part of the address) */
+            DataAddress made = extended_temporary_data(
+                owner, analysis.entity_table[owner].definition);
+            if (!made.symbol)
                 return false;
-            for (const ExtendedTemporarySymbol &made : extended_temporaries)
-                if (made.reference == owner)
-                    sym = made.symbol;
-            if (!sym)
-                return false;
+            sym = made.symbol;
+            extra_addend = made.addend;
         } else if (r.target.kind == RawObjectTarget::Kind::Function) {
             sym = symbol(r.target.entity, r.target.at);
             if (!sym)
@@ -1269,7 +1278,7 @@ bool CEmitter::raw_data_set(uint32_t s, const RawObject &raw)
         }
         relocations.append({.offset = r.offset,
                             .reference = sym,
-                            .addend = r.addend,
+                            .addend = r.addend + extra_addend,
                             .size = r.size});
     }
     cc::ast_builder_symbol_raw_data(c, s, raw.bytes.data(), raw.bytes.size(),

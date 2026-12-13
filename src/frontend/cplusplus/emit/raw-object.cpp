@@ -120,6 +120,8 @@ bool RawObjectBuilder::bytes_of(
                 return false;
             if (!n.as<SemanticNode::Kind::InitializerList>().elements_count())
                 return true;
+            for (uint64_t i = 0; i < size; i++)
+                bytes[base + i] = 0;
             EntityIndex active;
             if (n.as<SemanticNode::Kind::InitializerList>().union_member())
                 active = n.entity_a();
@@ -267,6 +269,15 @@ bool RawObjectBuilder::bytes_of(
                          r.fundamental == FundamentalType::Float128);
         if (n.kind == SemanticNode::Kind::Constant || (!integral && !floating))
             return false;
+        /* an address converted to a 64-bit integer: its relocation */
+        if (integral && size == 8 && n.kind == SemanticNode::Kind::Conversion &&
+            n.conversion() == ConversionKind::PointerToIntegral) {
+            SemanticIndex address =
+                n.as<SemanticNode::Kind::Conversion>().operand();
+            if (address_bytes(address, base, bytes, relocations) ||
+                evaluated_pointer(address, base, bytes, relocations))
+                return true;
+        }
         if (floating) {
             if (!evaluator.floating_constant(index, value))
                 return false;
@@ -787,7 +798,7 @@ bool RawObjectBuilder::null_member_pointers(QualifiedType t, uint64_t base,
     if (r.kind != Type::Kind::ClassType)
         return false;
     const Entity &x = analysis.entity_table[r.entity];
-    if (x.union_ || x.details().virtual_base_count)
+    if (x.details().virtual_base_count)
         return false;
     for (EntityIndex member : analysis.members_of(x)) {
         const Entity &m = analysis.entity_table[member];
@@ -795,6 +806,10 @@ bool RawObjectBuilder::null_member_pointers(QualifiedType t, uint64_t base,
             continue;
         if (!null_member_pointers(m.type, base + m.details().offset, bytes))
             return false;
+        /* a union is value-initialized as its first member (an initializer
+           of another one starts from zero bytes, bytes_of) */
+        if (x.union_)
+            break;
     }
     return true;
 }

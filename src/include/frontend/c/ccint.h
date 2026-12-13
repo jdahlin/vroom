@@ -71,6 +71,10 @@ struct SwitchCase {
    every site (frontend/c/ast-builder.h). */
 struct PsabiSite {
     uint32_t kind, key, loc;
+    /* a direct call site (key: the caller): the callee (0: not a named
+       function), the type that needs the feature and whether it is the
+       result */
+    uint32_t callee, type, result;
     cc::PsabiSite *next;
 };
 

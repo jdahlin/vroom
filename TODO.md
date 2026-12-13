@@ -1248,10 +1248,12 @@ listed operations "only", which 7.5.1c and the opcode table contradict.
 (x86-64) is found by `codegen_psabi_warn` walking the C bodies of the C
 lowering; the direct builder has none, and the C lowering is gone (2026-12-13), so
 the call sites, and the definitions of templates, inline functions and
-constructors, are no longer reported.  `src/test/diag/psabi_x86_vector_cxx.cpp`
-keeps the out-of-line definition (git history has the full test).  Done when the
-direct path reports the same warnings (walk semantic trees, or report at the
-call in the Emitter) and the full test is back.
+constructors, are no longer reported.  (2026-12-13: the calls of named and
+virtual functions are reported again, noted by the builder through
+`UnitServices::psabi_call`; a virtual call at the start of its object, not at
+the member name as clang.)  Left: the definitions of templates, inline functions
+and constructors, and the calls of constructors.  `src/test/diag/psabi_x86_vector_cxx.cpp`
+has the out-of-line definition and the calls (git history has the full test).
 
 ## C++ direct builder as the default: what it still refuses or changes (2026-12-09)
 Found by CodeRabbit and the CI of PR #1165; each was compiled by the C lowering before

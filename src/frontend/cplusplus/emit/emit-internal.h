@@ -119,6 +119,8 @@ class CEmitter : public CSymbolTable, public codegen::UnitServices
         EntityIndex reference;
         uint32_t symbol;
         cc::AstQualifiedType type;
+        /* a member of the temporary: its offset */
+        int64_t addend;
     };
     OwnedArray<ExtendedTemporarySymbol> extended_temporaries;
     /* __tls_init and the calls it makes: the ordered ones' initializers
@@ -543,6 +545,8 @@ class CEmitter : public CSymbolTable, public codegen::UnitServices
     };
     OwnedArray<AsmRecord> asm_records;
     bool asm_statement(const SemanticNode &n, uint32_t *index) override;
+    void psabi_call(codegen::SymbolIndex caller, codegen::SymbolIndex callee,
+                    TokenIndex at, QualifiedType function_type) override;
     bool unreached_static(const SemanticNode &n);
     uint32_t label(uint32_t identifier);
     bool function_definition(EntityIndex e);

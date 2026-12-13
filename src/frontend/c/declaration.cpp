@@ -596,6 +596,7 @@ CC_PRIVATE void psabi_site_note(cc::Context *c, int kind, uint32_t key,
         cc::heap_allocate(c, sizeof(cc::PsabiSite)));
 
     r->kind = static_cast<uint32_t>(kind), r->key = key, r->loc = loc;
+    r->callee = 0, r->type = 0, r->result = 0;
     r->next = c->psabi_sites;
     c->psabi_sites = r;
 }

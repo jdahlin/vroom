@@ -86,6 +86,16 @@ void ast_builder_psabi_site(cc::Context *c, int kind, uint32_t key,
     cc::psabi_site_note(c, kind, key, location);
 }
 
+void ast_builder_psabi_call(cc::Context *c, uint32_t caller, uint32_t callee,
+                            uint32_t location, cc::AstQualifiedType t,
+                            bool result)
+{
+    cc::psabi_site_note(c, cc::AstBuilderPsabiDirectCall, caller, location);
+    c->psabi_sites->callee = callee;
+    c->psabi_sites->type = t;
+    c->psabi_sites->result = result;
+}
+
 void ast_builder_psabi_reporter(cc::Context *c,
                                 bool (*report)(void *context, uint32_t location,
                                                const char *text),
@@ -701,6 +711,12 @@ void ast_builder_symbol_define(cc::Context *c, uint32_t s,
                              .defined = true};
     if (c->describe_location)
         c->syms[s].definition.location = location;
+    c->syms[s].flags |= cc::AstSymbolFlagDefined;
+}
+
+void ast_builder_symbol_define_as(cc::Context *c, uint32_t s, uint32_t like)
+{
+    c->syms[s].definition = c->syms[like].definition;
     c->syms[s].flags |= cc::AstSymbolFlagDefined;
 }
 

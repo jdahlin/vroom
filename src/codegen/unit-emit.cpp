@@ -706,6 +706,8 @@ static int codegen_unit_round_emit(cc::Context *c, const cc::Options *o,
         port::job_region_acquire(&er[4], c->nnode + 64, "emit.nflags"));
     E.function_flags =
         static_cast<uint8_t *>(calloc(codegen_symbol_count(c) + 64, 1));
+    if (!E.function_flags)
+        common::out_of_memory();
     E.label_flags = static_cast<uint8_t *>(port::job_region_acquire(
         &er[5], codegen_label_count(c) + 64, "emit.lref"));
     E.label_cleanup_depth = static_cast<uint16_t *>(port::job_region_acquire(

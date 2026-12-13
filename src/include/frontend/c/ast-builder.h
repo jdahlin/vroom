@@ -52,7 +52,18 @@ void ast_builder_close(cc::Context *c);
    function, virtual ones included (the call node, location of the first
    such argument, else of the result).  The report is the other front end's:
    true if the warning is an error. */
-enum { AstBuilderPsabiResult, AstBuilderPsabiParameter, AstBuilderPsabiCall };
+enum {
+    AstBuilderPsabiResult,
+    AstBuilderPsabiParameter,
+    AstBuilderPsabiCall,
+    AstBuilderPsabiDirectCall
+};
+/* a call in function caller (a front end that builds its calls apart from
+   the AST) of callee (0: none named) whose argument, or result, has type t,
+   a vector ast_builder_psabi_wanted takes */
+void ast_builder_psabi_call(cc::Context *c, uint32_t caller, uint32_t callee,
+                            uint32_t location, cc::AstQualifiedType t,
+                            bool result);
 bool ast_builder_psabi_wanted(cc::Context *c, cc::AstQualifiedType t);
 void ast_builder_psabi_site(cc::Context *c, int kind, uint32_t key,
                             uint32_t location);
@@ -350,6 +361,9 @@ inline void ast_builder_symbol_define(cc::Context *c, uint32_t s)
     const uint32_t none = 0;
     ast_builder_symbol_define(c, s, &none, 0);
 }
+/* s is defined as another symbol is, with the same parameters and place (a
+   constructor's complete object variant built from the base one's body) */
+void ast_builder_symbol_define_as(cc::Context *c, uint32_t s, uint32_t like);
 /* the next definition or declaration of file scope, in order */
 void ast_builder_toplevel(cc::Context *c, uint32_t s);
 
