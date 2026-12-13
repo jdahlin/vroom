@@ -432,6 +432,10 @@ endif()
 vcc_tool(vpp HOST_LIBS OBJECTS vpp_main lex lib ${LEX_OBJECT} ${AS_OBJ} ${PP_OBJ}
   LINK_FLAGS ${vpp_ld})
 vcc_tool(vccd HOST_LIBS OBJECTS vccd_files lex lib mod_server ${LEX_OBJECT} ${AS_OBJ} ${PP_OBJ} ${VCCD_LD} ld_files)
+# vtest: compile, link (vlink) and run many tests in one process (x86-64 Linux)
+vcc_objects(vtest_main SOURCES bin/vtest/vtest.cpp)
+vcc_tool(vtest HOST_LIBS OBJECTS vtest_main lex lib ${LEX_OBJECT} ${AS_OBJ} ${PP_OBJ} ${VCCD_LD} ld_files
+  LINK_FLAGS ${vcc_ldflags} -pthread -ldl -lm)
 vcc_objects(vasm_main SOURCES bin/vasm/vasm.cpp)
 vcc_tool(vasm OBJECTS vasm_main lib ${AS_OBJ}
   LINK_FLAGS ${vcc_ldflags})
@@ -485,7 +489,7 @@ vcc_tool(vsh OBJECTS vsh_shim LINK_FLAGS ${vcc_ldflags})
 set_target_properties(vsh PROPERTIES OUTPUT_NAME sh RUNTIME_OUTPUT_DIRECTORY "${OUT}/vsh")
 
 # vcc: every tool, the default target
-add_custom_target(vcc ALL DEPENDS vcc-shim vsh vccd lextest vpp vlink vasm virtest viralloc task-test)
+add_custom_target(vcc ALL DEPENDS vcc-shim vsh vccd vtest lextest vpp vlink vasm virtest viralloc task-test)
 
 # ---- vbuild: a drop-in ninja (doc/PLAN-build.md), hosted C++20 ----
 add_executable(vbuild EXCLUDE_FROM_ALL bin/vbuild/main.cpp bin/vbuild/manifest.cpp
