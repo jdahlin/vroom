@@ -638,7 +638,16 @@ static bool class_layout_general(const SemanticAnalysis &analysis,
     }
     if (bytes_with_empties && bases_with_empties > 1)
         return false;
-    /* (an own vfptr before an empty base that has empty bases itself) */
+    /* (an empty base that has empty bases itself: clang gives each its own
+       byte, not modelled) */
+    for (EntityIndex b : analysis.bases_of(x)) {
+        EntityIndex of =
+            analysis.type_table[analysis.entity_table[b].type.unqualified()]
+                .entity;
+        if (of && analysis.empty_class(of) &&
+            has_empty_subobject(analysis, of, 0))
+            return false;
+    }
     if (x.details().dynamic) {
         for (EntityIndex b : analysis.bases_of(x)) {
             EntityIndex of =
@@ -685,7 +694,7 @@ static bool class_layout_general(const SemanticAnalysis &analysis,
         if (!type_layout(analysis, member.type, field, depth + 1))
             return false;
         EntityIndex of = analysis.type_table[member.type.unqualified()].entity;
-        if (!of)
+        if (!of || field.zero_sized)
             return false;
         uint64_t offset = 0;
         if (have_previous &&
@@ -730,6 +739,9 @@ static bool class_layout_general(const SemanticAnalysis &analysis,
            moves them apart by rules not modelled) */
         const Type &mt = analysis.type_table[member.type.unqualified()];
         bool empty_member = mt.entity && analysis.empty_class(mt.entity);
+        /* (a zero-length array: its placement is the first path's) */
+        if (!field.size && !empty_member)
+            return false;
         if (empty_member && (have_empty_base || have_empty_member))
             return false;
         have_empty_member = have_empty_member || empty_member;
