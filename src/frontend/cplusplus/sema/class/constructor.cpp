@@ -1688,8 +1688,7 @@ AnalysisResult SemanticAnalysis::defaulted_copy_assignment(EntityIndex c,
                           "an explicitly defaulted copy assignment operator "
                           "shall not be cv-qualified",
                           "dcl.fct.def.default");
-    if (!m.has_id || m.qualifier || function_cv ||
-        function_ref == RefQualifier::Rvalue || m.aligned ||
+    if (!m.has_id || m.qualifier || function_cv || m.aligned ||
         !m.operator_function || m.implemented != PreprocessingOpOrPunc::Equal)
         return not_supported_because(
             n, "dcl.fct.def.default",
@@ -1752,9 +1751,13 @@ AnalysisResult SemanticAnalysis::defaulted_copy_assignment(EntityIndex c,
                 declared_here = true;
         }
     }
-    if (found.unknown || found.ambiguous || declared_here ||
-        (move && x.defaulted_move_assignment) ||
-        (!move && x.defaulted_copy_assignment))
+    /* [class.copy.assign]/2: assignment operators with different
+       ref-qualifiers are distinct overloads: this analysis keeps one record
+       of the defaulted ones, all trivial and alike */
+    bool by_ref = function_ref != RefQualifier::None;
+    if (found.unknown || found.ambiguous ||
+        (!by_ref && (declared_here || (move && x.defaulted_move_assignment) ||
+                     (!move && x.defaulted_copy_assignment))))
         return not_supported_because(
             n, "class.mem",
             "a defaulted assignment beside another declaration of that "
@@ -1762,7 +1765,7 @@ AnalysisResult SemanticAnalysis::defaulted_copy_assignment(EntityIndex c,
     if (m.exceptions.written &&
         m.exceptions.allows != ExceptionSpecification::Allowance::None)
         entity_table[c].defaulted_member_throws = true;
-    if (function_ref == RefQualifier::Lvalue)
+    if (function_ref != RefQualifier::None)
         entity_table[c].defaulted_assignment_ref_qualified = true;
     if (move) {
         entity_table[c].defaulted_move_assignment = true;
