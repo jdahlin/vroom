@@ -557,7 +557,13 @@ AnalysisResult SemanticAnalysis::decl_specifier_seq(SyntaxRef seq, Specified &s,
                    template-argument-list, or as a placeholder where
                    deduction is allowed (clang's "use of class template
                    requires template arguments") */
-                if (cand && !allow_placeholder && class_template_of(cand) &&
+                bool alias_without_arguments = cand &&
+                                               alias_template_of(cand) &&
+                                               tokens.files.behavior.edition <
+                                                   StandardEdition::Cplusplus20;
+                if (cand &&
+                    (alias_without_arguments ||
+                     (!allow_placeholder && class_template_of(cand))) &&
                     type_argument_expected(t))
                     return ill_formed_at_token(t,
                                                "a class template's name is "
