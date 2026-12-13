@@ -465,6 +465,15 @@ AnalysisResult SemanticAnalysis::named_entity(TokenIndex t, EntityIndex e,
                                    "a reference to an overloaded function "
                                    "has no members",
                                    "over.over");
+    /* [over.over]/1: an unevaluated operand (decltype, sizeof) has no target
+       to choose the function: clang's "reference to overloaded function
+       could not be resolved" */
+    if (x.kind == Entity::Kind::Function && x.details().next_overload &&
+        t != overloaded_callee && !chosen && unevaluated)
+        return ill_formed_at_token(t,
+                                   "a reference to an overloaded function in "
+                                   "an unevaluated operand has no target",
+                                   "over.over");
     if (x.kind == Entity::Kind::Function && x.details().next_overload &&
         t != overloaded_callee && !chosen)
         return not_supported_because(
