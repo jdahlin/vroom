@@ -371,6 +371,7 @@ cd src && cmake --preset vcc && cmake --build --preset vcc   # all vcc tools, ho
 cmake --preset vcc-parts && cmake --build --preset vcc-parts   # file by file: each file compiles alone
 cmake --build --preset vcc --target cplusplus-check   # the C++ front end's files, each alone with its flags (CPLUSPLUS_FLAGS: no RTTI, -Werror; ~3 s)
 cmake --preset vcc -DVCC_LTO=-flto=thin   # any cache option of src/CMakeLists.txt (VCC_PGO, VCC_HOST_CPU, VCC_WERROR, VCC_CCACHE=OFF, ...); nothing is read from the environment
+build/linux/src/vtest check host-portability [--check] [-v]   # what keeps vcc's sources buildable by MSVC (doc/PLAN-msvc-host.md; <0.2 s)
 build/linux/src/vtest check std-headers   # no C++ library header outside the allowlist (doc/RESEARCH-std-freestanding.md; <0.1 s); `vtest check all` runs every source check, `vtest check NAME --selftest` its fixtures (src/test/check/NAME)
 vtest check host-portability [--check] [-v]   # what keeps the sources buildable by MSVC (doc/PLAN-msvc-host.md): text rules per construct and host name, ENFORCED ones fail --check, the rest are the to-do list; the AST rules are the custom-win-* checks of .clang-tidy; bench/host-syntax.py --compiler msvc|gcc is the compile (<1 s)
 bench/vcc-diff.py ref -j 6          # clang -E references (once, ~1 min)
