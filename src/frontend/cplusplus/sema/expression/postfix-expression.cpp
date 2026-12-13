@@ -2556,7 +2556,11 @@ AnalysisResult SemanticAnalysis::call(SyntaxRef n, ExpressionMeaning &m)
     }
     if (object && member && entity_table[member].explicit_object)
         return explicit_object_call(n, f, object, set, arguments, early, m);
-    if (set.size() > 1 || (hiding_late && set.size() == 1)) {
+    /* [ext:gnu_attributes] a lone function with an enable_if condition is
+       a candidate only where its condition holds: resolution evaluates it */
+    bool conditioned = set.size() == 1 &&
+                       entity_table[set[0]].gnu_flags.has(GnuFlag::EnableIf);
+    if (set.size() > 1 || (hiding_late && set.size() == 1) || conditioned) {
         {
             ResolvingCall scope(resolving_calls);
             ScopedValue<EntityIndex> late(late_candidates_in, late_associated);
