@@ -39,12 +39,12 @@ if ($Compile) {
     $compiled = Start-Pool (Get-Content C:\run\sources.txt | ForEach-Object { $f = $_ -split ' '; @{ Name = $f[0]; Dir = 'Z:\'; File = 'C:\vccself\vpp-self.exe'; Arguments = "$flags $($f[2..($f.Length-1)] -join ' ') Z:/$($f[1]) -o C:\run\$($f[0]).obj" } })
     # a compile that failed is run once more, alone: a header read as cut short on the share (an
     # "unterminated conditional directive" in a file that is whole) passes, a real refusal fails again
-    $again = @($compiled | Where-Object { -not (Test-Path "C:\run\$($_.Name).obj") -or (Get-Item "C:\run\$($_.Name).obj").Length -lt 400 } | ForEach-Object { $c = $_; (Get-Content C:\run\sources.txt | ForEach-Object { $f = $_ -split ' '; if ($f[0] -eq $c.Name) { @{ Name = $f[0]; Dir = 'Z:\'; File = 'C:\vccself\vpp-self.exe'; Arguments = "$flags $($f[2..($f.Length-1)] -join ' ') Z:/$($f[1]) -o C:\run\$($f[0]).obj" } } }) })
+    $again = @($compiled | Where-Object { -not (Test-Path "C:\run\$($_.Name).obj") -or (Get-Item "C:\run\$($_.Name).obj").Length -le 252 } | ForEach-Object { $c = $_; (Get-Content C:\run\sources.txt | ForEach-Object { $f = $_ -split ' '; if ($f[0] -eq $c.Name) { @{ Name = $f[0]; Dir = 'Z:\'; File = 'C:\vccself\vpp-self.exe'; Arguments = "$flags $($f[2..($f.Length-1)] -join ' ') Z:/$($f[1]) -o C:\run\$($f[0]).obj" } } }) })
     foreach ($j in $again) { [Console]::Error.WriteLine("retry compile $($j.Name)") }
     if ($again.Count) { $second = Start-Pool $again; $compiled = @($compiled | Where-Object { $again.Name -notcontains $_.Name }) + $second }
     # (a source read cut short on the share gives a valid, empty object: 252 bytes, no main; still empty
     # after the retry, it did not compile)
-    foreach ($j in $again) { $f = "C:\run\$($j.Name).obj"; if ((Test-Path $f) -and (Get-Item $f).Length -lt 400) { Remove-Item $f } }
+    foreach ($j in $again) { $f = "C:\run\$($j.Name).obj"; if ((Test-Path $f) -and (Get-Item $f).Length -le 252) { Remove-Item $f } }
     "TIME compile $($clock.Elapsed.TotalSeconds)"; $clock.Restart()
     # a source that produced no object did not compile: say so (it is not a pass)
     $why = @{}
