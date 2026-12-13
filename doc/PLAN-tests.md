@@ -180,6 +180,8 @@ come from `vtest`'s own counters (T1 adds them).
   (a new seed was a new clang check each run).
   `vtest suite ldconst` replaces `vcc-ldconst.py`: 800 generated literals and 800 folds, the bytes of the arrays for aarch64 and x86-64
   Linux (clang's, identical to vcc's when checked in: 1600/1600 each), 0.08 s.  The Windows `-S` text variant is dropped.
+  `vtest suite c2y-cache` replaces `vcc-c2y-cache.py`: the same mixed c23/c2y job sequences as `vpp --batch` ran, now jobs of one vtest
+  process (8 cases of 12 jobs), diagnostic lines checked in; run plain and with `VCC_DR=1 VCC_DR_GAIN=0` (ctest `c2y-cache-replay`).
 
 ### T7 families
 

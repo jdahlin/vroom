@@ -1,0 +1,1 @@
+./shared.h:3:51: error: '++' on an object of complex type is a C2y extension [-Werror,-Wc2y-extensions]

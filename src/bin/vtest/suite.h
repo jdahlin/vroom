@@ -86,6 +86,7 @@ struct Compile {
 enum class ProbeFormat {
     Stderr,               /* the diagnostics */
     TokensAndDiagnostics, /* standard output as one token a line, then each `FILE:L:C: warning|error: text` line of stderr */
+    DiagnosticLines, /* only the `FILE:L:C: error|warning|note: text` lines of stderr: not the include stack or the source lines */
     ElfData, /* snapshot-elf.cpp: the bytes of each data symbol (Probe::mask_x87_padding) */
     ElfSummary, /* snapshot-elf.cpp: GOT and TLS relocations and the symbols of the object */
     ObjectSections, /* snapshot-elf.cpp: the section and write permission of each data symbol */

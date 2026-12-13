@@ -446,6 +446,20 @@ void judge_case(void *, size_t k)
                 text = object_digest_text(output_path(c, p, cwd));
             }
         }
+        if (p.format == ProbeFormat::DiagnosticLines) {
+            text = text_dup("");
+            for (const char *line = got.err; *line;) {
+                const char *end = strchr(line, '\n');
+                if (!end)
+                    end = line + strlen(line);
+                if (is_head(line, end))
+                    text = text_format("%s%.*s\n", text,
+                                       static_cast<int>(end - line), line);
+                if (!*end)
+                    break;
+                line = end + 1;
+            }
+        }
         if (p.format == ProbeFormat::ElfData) {
             if (got.status)
                 text = text_format("failed\n%s", text);
