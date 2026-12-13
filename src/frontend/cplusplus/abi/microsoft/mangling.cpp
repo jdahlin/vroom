@@ -483,6 +483,11 @@ bool microsoft_symbol_name(const SemanticAnalysis &analysis,
         if (!*code)
             return false;
         common::buffer_string_append(out, code);
+    } else if (length > 10 && !memcmp(name, "operator\"\"", 10)) {
+        /* [msvc.special] a literal operator: ?__K and its suffix (operator"" _x is ??__K_x@@...) */
+        common::buffer_string_append(out, "?__K");
+        common::buffer_append(out, name + 10, length - 10);
+        common::buffer_string_append(out, "@");
     } else
         names.write(x.name);
     for (EntityIndex scope = x.enclosing; scope;

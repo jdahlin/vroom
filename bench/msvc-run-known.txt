@@ -31,11 +31,9 @@ empty-subobjects	gap		MS layout of a class with virtual bases or a layout not co
 expr.eq-member-function-pointer-composite	gap		MS layout of a class with virtual bases or a layout not computed yet (PLAN-msvc.md)
 expr.ref-qualified-member-through-naming-class	gap		MS layout of a class with virtual bases or a layout not computed yet (PLAN-msvc.md)
 forced-include-names	gap		front end refusal for this target: unknown
-lex.ext-literal-operators-of-several-namespaces	gap		front end refusal for this target:  unexpected token in directive
 member-pointer-dynamic-table	gap		front end refusal for this target: C++ code generation does not handle a zero-initialized object with a p
 musttail-preserve-most	gap		front end refusal for this target: x86-64: preserve_most and preserve_all are not supported with this cal
 musttail	gap		front end refusal for this target: cannot compile function '_ZL3addP10stage_listlDv4_fS1_S1_S1_': VIR: a 
-old-string-literals	gap		front end refusal for this target:  unexpected token in directive
 over.best.ics-float128-to-double-overload	gap		front end refusal for this target: __float128 is not supported on this target ([ext.gnu])
 over.best.ics.ambiguous-base-candidate	gap		MS layout of a class with virtual bases or a layout not computed yet (PLAN-msvc.md)
 primary-base-nonfirst	gap		MS layout of a class with virtual bases or a layout not computed yet (PLAN-msvc.md)
