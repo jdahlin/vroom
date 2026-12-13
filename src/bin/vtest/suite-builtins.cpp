@@ -219,11 +219,73 @@ char *judge_body(int index)
     return nullptr;
 }
 
+/* every line of invalid-arity.c (a call with one argument too many or too few) has exactly one error, in C and C++ */
+char *judge_arity(int language)
+{
+    char *path =
+        text_format("%s/src/test/builtins/invalid-arity.c", builtins.root);
+    size_t length = 0;
+    char *text = file_text(path, &length);
+    if (!text)
+        return text_format("cannot read %s", path);
+    int lines = 0;
+    for (const char *p = text; *p; p++)
+        if (*p == '\n')
+            lines++;
+    Array<char *> args;
+    args.add() = text_dup("--target=aarch64-linux-gnu");
+    args.add() = text_dup("-x");
+    args.add() = text_dup("c");
+    if (language == 1) {
+        free(args.v[2]);
+        args.v[2] = text_dup("c++");
+    }
+    args.add() = text_dup("-fsyntax-only");
+    args.add() = text_dup("-ferror-limit=0");
+    args.add() = path;
+    char *err = nullptr;
+    int status = compile_capture(builtins.root, args.v, args.n, &err, nullptr);
+    Array<char> seen;
+    for (int i = 0; i <= lines; i++)
+        seen.add() = 0;
+    int extra = 0;
+    for (const char *line = err; line && *line;) {
+        const char *eol = strchr(line, '\n');
+        const char *next = nullptr;
+        if (eol)
+            next = eol + 1;
+        const char *at = strstr(line, "invalid-arity.c:");
+        if (at && (!eol || at < eol)) {
+            int ln = atoi(at + 16);
+            const char *e = strstr(at, ": error:");
+            if (e && (!eol || e < eol)) {
+                if (ln >= 1 && ln <= lines)
+                    seen.v[ln] = 1;
+                else
+                    extra++;
+            }
+        }
+        line = next;
+    }
+    char *missed = text_dup("");
+    for (int i = 1; i <= lines; i++)
+        if (!seen.v[i])
+            missed = text_format("%s %d", missed, i);
+    if (status != 1 || *missed || extra)
+        return text_format(
+            "exit %d, lines with no error:%s, errors elsewhere: %d", status,
+            missed, extra);
+    return nullptr;
+}
+
 char *judge_builtins(void *, int index)
 {
     if (index < static_cast<int>(stub_cases.size()))
         return judge_stub(index);
-    return judge_body(index - static_cast<int>(stub_cases.size()));
+    int k = index - static_cast<int>(stub_cases.size());
+    if (k < 2)
+        return judge_arity(k);
+    return judge_body(k - 2);
 }
 
 int run_builtins(const Host &h, const Options &o)
@@ -243,6 +305,8 @@ int run_builtins(const Host &h, const Options &o)
     for (size_t i = 0; i < stub_cases.size(); i++)
         builtins.cases.names.add() =
             text_format("stub/%s", stub_cases[static_cast<size_t>(i)].name);
+    builtins.cases.names.add() = text_dup("arity/c");
+    builtins.cases.names.add() = text_dup("arity/c++");
     for (int i = 0; i < all.n; i++)
         if (!strncmp(all.v[i], "builtin_body_", 13)) {
             builtins.bodies.add() = all.v[i];

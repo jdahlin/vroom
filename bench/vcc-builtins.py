@@ -413,31 +413,6 @@ def sample_calls(clang, vpp, tables):
                             'diagnostic': actual.stderr.strip()})
     return results
 
-def check_integer_arity(clang, vpp):
-    registry = vpp.resolve().parent / 'generated/include/frontend/integer-builtins.inc'
-    source = subprocess.check_output([str(vpp.resolve().parent / 'vtest'), 'gen', 'builtin-tests',
-                                     '--invalid-arity', '--registry', str(registry)],
-                                     text=True)
-    expected = set(range(1, len(source.splitlines()) + 1))
-    with tempfile.TemporaryDirectory() as directory:
-        for language, extension in (('c', 'c'), ('c++', 'cpp')):
-            path = Path(directory) / f'invalid.{extension}'
-            path.write_text(source)
-            for compiler in (clang, str(vpp)):
-                proc = run([compiler, f'--target={A64}', '-fsyntax-only',
-                            '-ferror-limit=0', str(path)], '')
-                diagnostics = set(map(int, re.findall(
-                    rf'{re.escape(str(path))}:(\d+):\d+: error:', proc.stderr)))
-                if proc.returncode != 1 or diagnostics != expected:
-                    missing = sorted(expected - diagnostics)
-                    extra = sorted(diagnostics - expected)
-                    raise RuntimeError(f'{compiler}: {language} arity check exit '
-                                       f'{proc.returncode}, missed lines {missing}, '
-                                       f'unexpected lines {extra}\n{proc.stderr}')
-            print(f'{language}: both compilers rejected all {len(expected)} wrong-arity calls')
-    return 0
-
-
 def default_tool(name):
     if os.environ.get('VCC_BIN'):
         return Path(os.environ['VCC_BIN']) / name
@@ -477,8 +452,6 @@ def main():
     parser.add_argument('--check-consistency', action='store_true',
                         help='bench/vcc-builtins-consistency.py --check: __has_builtin, calls, -c and '
                              'constant folding per language and target against the known list (vcc only)')
-    parser.add_argument('--check-integer-arity', action='store_true',
-                        help='check C and C++ rejection of wrong-arity fixed integer calls')
     parser.add_argument('--sample-calls', action='store_true',
                         help='compile two typed calls per vendored table through both compilers')
     parser.add_argument('--report-only', action='store_true',
@@ -505,8 +478,6 @@ def main():
                                 '--check', '--vpp', str(args.vpp)])
     if not args.clang:
         parser.error('Clang not found. Supply --clang.')
-    if args.check_integer_arity:
-        return check_integer_arity(args.clang, args.vpp)
     if args.all_targets and args.target:
         parser.error('Choose --all-targets or --target.')
     if any(not re.fullmatch(r'[A-Za-z0-9_./-]+\.h', header) for header in args.header):

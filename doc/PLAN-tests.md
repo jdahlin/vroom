@@ -232,6 +232,8 @@ come from `vtest`'s own counters (T1 adds them).
   object cross-check is gone) and the table-coverage case: replaces `cxx-mangle-ms.py`.
   `layout-ms-random/seed1,2.cpp` (the old generator's two CI seeds, 900 random records each, clang's sizes and offsets baked in as static_asserts,
   200 KB each) replace `cxx-layout-ms-random.py`.
+  `vtest suite builtins -k arity/` (src/test/builtins/invalid-arity.c, the output of `vtest gen builtin-tests --invalid-arity` checked in; ctest
+  `builtin-integer-arity-current` keeps it equal to the registry's) replaces `vcc-builtins.py --check-integer-arity`; its clang run is gone.
   Not ported, and why: `vcc-builtins.py --check-consistency` (a 600-line generator of
   thousands of probes reading the C++ registry tables; arity needs gen-builtin-tests.py), `cxx-sema.py`,
   `cxx-mangle.py`, `cxx-mangle-same.py`, `vref-*`, `vcc-diff/sema/verify/mutate`.
