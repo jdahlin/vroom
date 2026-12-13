@@ -3655,6 +3655,14 @@ AnalysisResult SemanticAnalysis::member_declarator(
         if (e && entity_table[e].kind == Entity::Kind::Function &&
             entity_table[e].pure)
             return AnalysisResult::WellFormed;
+        if (e && (entity_table[e].kind == Entity::Kind::TypedefName ||
+                  entity_table[e].kind == Entity::Kind::Function))
+            /* [class.mem]/1: only a data member or a pure function takes an
+               initializer */
+            return ill_formed(d,
+                              "an initializer on a member that is no data "
+                              "member and no pure virtual function",
+                              "class.mem");
         if (!e || entity_table[e].kind != Entity::Kind::Variable)
             /* a pure-specifier ([class.abstract]) */
             return not_supported_because(
