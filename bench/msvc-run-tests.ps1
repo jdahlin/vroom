@@ -23,7 +23,7 @@ function Start-Pool($jobs) {
             if ($finished) { $running.Remove($finished) | Out-Null; $done += $finished } else { Start-Sleep -Milliseconds 5 }
         }
         $psi = [System.Diagnostics.ProcessStartInfo]::new($j.File, $j.Arguments)
-        $psi.UseShellExecute = $false; $psi.RedirectStandardOutput = $true; $psi.RedirectStandardError = $true; $psi.CreateNoWindow = $true; $psi.WorkingDirectory = "C:\run"
+        $psi.UseShellExecute = $false; $psi.RedirectStandardOutput = $true; $psi.RedirectStandardError = $true; $psi.CreateNoWindow = $true; $psi.WorkingDirectory = "C:\run"; if ($j.Dir) { $psi.WorkingDirectory = $j.Dir }
         $p = [System.Diagnostics.Process]::Start($psi)
         $out = $p.StandardOutput.ReadToEndAsync(); $err = $p.StandardError.ReadToEndAsync()
         $running.Add(@{ Name = $j.Name; Process = $p; Err = $err; Out = $out })
@@ -36,10 +36,10 @@ if ($Compile) {
     # compile on Windows: vpp-self.exe (vcc built for this target, linked by link.exe) on the sources of the share
     $inc = @('Z:/build/msvc-libcxx/v1', 'Z:/build/msvc-clang-include') + (0..4 | ForEach-Object { "Z:/build/msvc-win/$_" })
     $flags = '--target=x86_64-pc-windows-msvc -std=gnu++23 -w -O1 -x c++ -c ' + (($inc | ForEach-Object { "-isystem $_" }) -join ' ')
-    $compiled = Start-Pool (Get-Content C:\run\sources.txt | ForEach-Object { $f = $_ -split ' '; @{ Name = $f[0]; File = 'C:\vccself\vpp-self.exe'; Arguments = "$flags $($f[2..($f.Length-1)] -join ' ') Z:/$($f[1]) -o C:\run\$($f[0]).obj" } })
+    $compiled = Start-Pool (Get-Content C:\run\sources.txt | ForEach-Object { $f = $_ -split ' '; @{ Name = $f[0]; Dir = 'Z:\'; File = 'C:\vccself\vpp-self.exe'; Arguments = "$flags $($f[2..($f.Length-1)] -join ' ') Z:/$($f[1]) -o C:\run\$($f[0]).obj" } })
     # a compile that failed is run once more, alone: a header read as cut short on the share (an
     # "unterminated conditional directive" in a file that is whole) passes, a real refusal fails again
-    $again = @($compiled | Where-Object { -not (Test-Path "C:\run\$($_.Name).obj") } | ForEach-Object { $c = $_; (Get-Content C:\run\sources.txt | ForEach-Object { $f = $_ -split ' '; if ($f[0] -eq $c.Name) { @{ Name = $f[0]; File = 'C:\vccself\vpp-self.exe'; Arguments = "$flags $($f[2..($f.Length-1)] -join ' ') Z:/$($f[1]) -o C:\run\$($f[0]).obj" } } }) })
+    $again = @($compiled | Where-Object { -not (Test-Path "C:\run\$($_.Name).obj") } | ForEach-Object { $c = $_; (Get-Content C:\run\sources.txt | ForEach-Object { $f = $_ -split ' '; if ($f[0] -eq $c.Name) { @{ Name = $f[0]; Dir = 'Z:\'; File = 'C:\vccself\vpp-self.exe'; Arguments = "$flags $($f[2..($f.Length-1)] -join ' ') Z:/$($f[1]) -o C:\run\$($f[0]).obj" } } }) })
     foreach ($j in $again) { [Console]::Error.WriteLine("retry compile $($j.Name)") }
     if ($again.Count) { $second = Start-Pool $again; $compiled = @($compiled | Where-Object { $again.Name -notcontains $_.Name }) + $second }
     "TIME compile $($clock.Elapsed.TotalSeconds)"; $clock.Restart()
