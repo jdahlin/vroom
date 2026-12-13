@@ -714,6 +714,13 @@ AnalysisResult SemanticAnalysis::function(SyntaxRef parameters,
                 return not_supported_because(
                     declarations2[k], "temp.variadic",
                     "a parameter pack with a default argument");
+            /* [temp.variadic]/5: the type of a named function parameter
+               pack shall contain a template parameter pack */
+            if (!depends_on_template_parameter(t) && !unnamed)
+                return ill_formed(declarations2[k],
+                                  "the type of a function parameter pack "
+                                  "contains no unexpanded parameter pack",
+                                  "temp.variadic");
             if (!depends_on_template_parameter(t))
                 return not_supported_because(
                     declarations2[k], "temp.variadic",
