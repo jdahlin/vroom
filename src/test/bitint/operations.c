@@ -1,5 +1,5 @@
 /* Runtime operands deliberately arrive as bytes, including dirty padding.
- * The oracle lives in bench/vcc-bitint.py and does not use compiler BitInt. */
+ * The oracle lives in the independent integer oracle that wrote the callers in generated/ and does not use compiler BitInt. */
 typedef unsigned _BitInt(WIDTH) U;
 typedef _BitInt(WIDTH) S;
 enum { WORDS = (WIDTH+63)/64 };

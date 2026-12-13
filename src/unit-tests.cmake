@@ -66,6 +66,43 @@ add_dependencies(unit-emit-names-builtins builtin-registrations)
 set(implementation_include "codegen/opt/mulconst.cpp")
 codegen_unit_mutant(rec-mulconst-mutant rec-mulconst codegen/opt/mulconst.cpp 23 "case[ \t\r\n]+3[ \t\r\n]*:[ \t\r\n]*return[ \t\r\n]+1[ \t\r\n]*;" "case 3: return 2;")
 
+# The unit tests of src/common and src/port (src/test/common/*-test.c, C++ in a .c file): each includes the headers it
+# tests and returns the number of failed CHECKs; linked with common/fail.cpp, constant-arithmetic.cpp and
+# port/reserve.cpp, under ASan and UBSan unless the test says "common-test: no-sanitize" (port/reserve.h maps where the
+# sanitizers' shadow memory is).  They replace bench/common-test.py.
+file(GLOB common_tests CONFIGURE_DEPENDS "${SRC}/test/common/*-test.c")
+foreach(source ${common_tests})
+  get_filename_component(stem ${source} NAME_WE)
+  file(READ ${source} text)
+  set(sanitize -fsanitize=address,undefined -fno-sanitize-recover=undefined)
+  if(text MATCHES "common-test: no-sanitize")
+    set(sanitize "")
+  endif()
+  set_source_files_properties(${source} PROPERTIES LANGUAGE CXX)
+  add_executable(unit-common-${stem} EXCLUDE_FROM_ALL ${source} ${SRC}/common/fail.cpp ${SRC}/common/constant-arithmetic.cpp
+                 ${SRC}/port/reserve.cpp)
+  target_include_directories(unit-common-${stem} PRIVATE ${SRC}/include ${SRC}/include/host-posix ${SRC}/test/common)
+  target_compile_options(unit-common-${stem} PRIVATE -std=gnu++23 -fno-exceptions -O1 -g -Wall -Wextra -Werror -pthread
+    -Wno-missing-field-initializers -Wno-missing-designated-field-initializers -Wno-c99-designator
+    -Wno-deprecated-volatile ${sanitize})
+  target_link_options(unit-common-${stem} PRIVATE -pthread ${sanitize})
+  set_target_properties(unit-common-${stem} PROPERTIES RUNTIME_OUTPUT_DIRECTORY "${UNIT_OUT}")
+  add_test(NAME unit-common-${stem} COMMAND unit-common-${stem})
+  set_tests_properties(unit-common-${stem} PROPERTIES LABELS "unit;fast;arm64;generic;x86" FIXTURES_REQUIRED unit-tests TIMEOUT 120
+    ENVIRONMENT "ASAN_OPTIONS=detect_leaks=0;UBSAN_OPTIONS=halt_on_error=1:print_stacktrace=1")
+  set(unit_targets ${unit_targets} unit-common-${stem})
+endforeach()
+
+# port/thread.h with no C++ library (src/test/port/thread-test.cpp): header-only, built with the library off
+add_executable(unit-thread-test EXCLUDE_FROM_ALL ${SRC}/test/port/thread-test.cpp ${SRC}/common/fail.cpp)
+target_include_directories(unit-thread-test PRIVATE ${SRC}/include ${SRC}/include/host-posix)
+target_compile_options(unit-thread-test PRIVATE -std=gnu++20 -fno-exceptions -fno-rtti -O1 -g -pthread)
+target_link_options(unit-thread-test PRIVATE -pthread)
+set_target_properties(unit-thread-test PROPERTIES RUNTIME_OUTPUT_DIRECTORY "${UNIT_OUT}")
+add_test(NAME unit-thread-test COMMAND unit-thread-test)
+set_tests_properties(unit-thread-test PROPERTIES LABELS "unit;fast;arm64;generic;x86" FIXTURES_REQUIRED unit-tests TIMEOUT 60)
+set(unit_targets ${unit_targets} unit-thread-test)
+
 add_custom_target(unit-tests DEPENDS ${unit_targets})
 add_test(NAME unit-tests-build COMMAND ${CMAKE_COMMAND} --build ${CMAKE_BINARY_DIR} --target unit-tests)
 set_tests_properties(unit-tests-build PROPERTIES FIXTURES_SETUP unit-tests LABELS "unit;arm64;generic" TIMEOUT 1800)

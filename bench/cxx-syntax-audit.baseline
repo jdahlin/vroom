@@ -1,2 +1,2 @@
 # sema/ files and their lines that read a syntax child by position
-# (bench/cxx-syntax-audit.py --bless); a file may go down, never up
+# (vtest check syntax-audit --bless); a file may go down, never up

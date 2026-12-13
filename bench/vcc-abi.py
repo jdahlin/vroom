@@ -31,7 +31,7 @@ direct VIR builder).
 --host (macOS only): both halves built for the host (Apple arm64 ABI,
 system headers), linked by clang and run natively.
 --target x86_64 (an x86-64 Linux host): both halves built for x86_64-linux-gnu
-as bench/vcc-x86.py builds them (vcc's side by `vpp -S` and clang's
+as bench/x86host.py builds them (vcc's side by `vpp -S` and clang's
 assembler), linked against glibc and run natively; `/* vcc-xfail-x86: ... */`
 marks a known bug there.
 --target win64: both halves built for x86_64-w64-mingw32 as bench/vcc-win64.py
@@ -54,7 +54,7 @@ CXXFL = ['-x', 'c++', '-std=c++20', '-fno-exceptions', '-fno-rtti']
 
 
 HOST = False
-X86 = None	# the vcc-x86.py module, for --target x86_64
+X86 = None	# the x86host.py module, for --target x86_64
 W64 = None	# the vcc-win64.py module, for --target win64
 VIRFL = []	# vcc's flags for its code generator (none: VIR is the only one)
 HOSTFL = ['-O2', '-fno-stack-protector']
@@ -200,7 +200,7 @@ def main():
             W64.hostenv.wine_start(W64.PREFIX)
         else:
             global X86
-            spec = importlib.util.spec_from_file_location('vx', f'{B}/vcc-x86.py')
+            spec = importlib.util.spec_from_file_location('vx', f'{B}/x86host.py')
             X86 = importlib.util.module_from_spec(spec); spec.loader.exec_module(X86)
             X86.rt_obj()
     pat = av[0] if av else None

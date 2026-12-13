@@ -29,7 +29,7 @@ for any other standard below.
 | C++20 (n4861), `work/spec/cxx-spec/` | `frontend/cplusplus/` (parser, sema, lower, driver) | dense: ~3300 files carry `[x.y]` labels | `cxx-spec-refs`, `cxx-spec-anchors`, `cxx-spec-conformance` (the standard's own examples, expectations in `src/test/cxx/spec/n4861`), `cxx-sema` (vs clang's SemaCXX, SemaTemplate), `cxx-run`, `cxx-syntax-conformance` |
 | C11 / GNU C (clang's layout and constant rules) | `frontend/c/` (legacy) | sparse: 15 files cite section numbers; no C standard text in `work/spec` | `vcc-sema`, `vcc-verify` (clang's -verify tests), `vcc-ctests` (gcc-torture, tcc-tests2, c90, c-testsuite) |
 | Preprocessor (C and C++ phase 4) | `frontend/pp/`, `frontend/lex/` | by clang parity, not by clause | `vcc-diff.py` modes (-E, -dM, -M, -H, -dD), `cxx-pp.py`, `vtest suite cxx-include-guard`, fuzzing |
-| clang/GCC builtins, attributes | `frontend/*/`, `arch/*/codegen/` | `[ext:]` in C++ only | `vcc-builtins.py`, `vcc-x86intrinsics.py`, `vcc-bitint-abi.py` |
+| clang/GCC builtins, attributes | `frontend/*/`, `arch/*/codegen/` | `[ext:]` in C++ only | `vcc-builtins.py`, `vcc-x86intrinsics.py`, `vtest suite bitint` |
 
 ## ABIs
 
@@ -52,7 +52,7 @@ for any other standard below.
 | CFI / `.eh_frame` | codegen CFI directives | few | `vcc-cfi` |
 | Itanium EH tables (LSDA, `.gcc_except_table`) | `doc/PLAN-vir-eh.md` | 27 files mention LSDA | `vcc-eh`, `vcc-eh --lsda` (`bench/lsda.py`) |
 | Win64 SEH, `.xdata`/`.pdata` | `platform/win/unwind.cpp`, `.seh_*` | 16 files | `vcc-win64 --seh` (paused) |
-| ar archive format | `common/archive-reader.cpp`, `utils/ar.cpp` | n/a | `var-cmp`, `vsh-test` |
+| ar archive format | `common/archive-reader.cpp`, `utils/ar.cpp` | n/a | `var-cmp`, `vtest suite vsh` |
 
 ## Instruction sets and assembler syntax
 

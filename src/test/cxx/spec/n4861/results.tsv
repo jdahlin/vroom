@@ -1,4 +1,4 @@
-# FILE:LINE (0: the example as a whole)	outcome; bench/cxx-spec-conformance.py --bless
+# FILE:LINE (0: the example as a whole)	outcome; vtest suite cxx-spec --bless
 basic/basic.align.1.cpp:0	pass
 basic/basic.def.1.cpp:0	pass
 basic/basic.def.odr.2.cpp:10	refused
@@ -494,7 +494,7 @@ dcl/dcl.spec.auto.4.cpp:4	pass
 dcl/dcl.spec.auto.4.cpp:6	pass
 dcl/dcl.spec.auto.5.cpp:0	pass
 dcl/dcl.spec.auto.6.cpp:11	pass
-dcl/dcl.spec.auto.6.cpp:12	refused
+dcl/dcl.spec.auto.6.cpp:12	pass
 dcl/dcl.spec.auto.6.cpp:13	pass
 dcl/dcl.spec.auto.6.cpp:15	pass
 dcl/dcl.spec.auto.6.cpp:16	pass
@@ -528,8 +528,8 @@ dcl/dcl.type.cv.1.cpp:31	pass
 dcl/dcl.type.cv.1.cpp:33	pass
 dcl/dcl.type.cv.1.cpp:6	pass
 dcl/dcl.type.decltype.1.cpp:0	pass
-dcl/dcl.type.decltype.2.cpp:16	refused
-dcl/dcl.type.decltype.2.cpp:24	refused
+dcl/dcl.type.decltype.2.cpp:16	wrong
+dcl/dcl.type.decltype.2.cpp:24	wrong
 dcl/dcl.type.elab.1.cpp:5	pass
 dcl/dcl.type.elab.1.cpp:7	pass
 dcl/dcl.typedef.1.cpp:0	pass

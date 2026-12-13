@@ -143,6 +143,7 @@ void host_probe(Host *h, const char *argv0)
     h->libm = find_file("libm.so.6", lib_dirs);
     h->libc = find_file("libc.so.6", lib_dirs);
     h->libgcc_s = find_file("libgcc_s.so.1", lib_dirs);
+    h->libatomic = find_file("libatomic.so.1", lib_dirs);
     h->crtbegin = find_file("crtbegin.o", gcc_dirs);
     h->crtend = find_file("crtend.o", gcc_dirs);
     h->crtbegin_s = find_file("crtbeginS.o", gcc_dirs);

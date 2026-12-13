@@ -113,7 +113,7 @@ plan.
 
 Per step: as in the brief.  At each milestone, and before the PR leaves
 draft: also `bench/cxx-c-suites.py -j 8`, `bench/cxx-pp.py -j 8`,
-`bench/cxx-syntax-conformance.py`, `bench/cxx-spec-refs.py`,
+`vtest check syntax-conformance`, `bench/cxx-spec-refs.py`,
 `bench/vcc-ctests.py -j 8`, `bench/quality.py --check`, and the asan build
 over `cxx-sema.py` (`--bin-dir build/linux/src-asan`).
 

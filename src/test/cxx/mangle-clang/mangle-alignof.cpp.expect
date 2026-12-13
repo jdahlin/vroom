@@ -1,0 +1,5 @@
+x86_64-linux-gnu -std=c++11
+_Z2f1IiEvDTatT_E
+_Z2f2IiEvDTu11__alignof__T_EE
+_Z2f3IiEvDTazcvT_Li0EE
+_Z2f4IiEvDTu11__alignof__XcvT_Li0EEEE

@@ -68,7 +68,7 @@ inventory below is the input, section 5 is the work left.
    base=DIR new=build/src` on `work/build-o0`: the vmlinux link with its
    script, `ld -r` of `vmlinux.a`, small `ld -r`; it also gives the time),
    `VCC_LDCMP=1 bench/vcc-ctests.py -j 4 --no-cache`, `bench/vlink-bad.py`,
-   `bench/vlink-opts.py`, `bench/vccd-test.py`, `bench/vcc-stress.py
+   `bench/vlink-opts.py`, `bench/vccd-test.py`, `vtest suite stress
    --vccd`, and the rules' builds and `bench/vcc-ctests.py`.
 6. **How a group is moved** (what step 1 did): add the group's struct to
    `ld-internal.h` (with the types it needs, moved unchanged from the part

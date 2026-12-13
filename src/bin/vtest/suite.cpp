@@ -258,7 +258,8 @@ void usage()
             "usage: vtest collect SUITE [--why] [-k TEXT]... [-O L]\n"
             "       vtest suite SUITE [-j N] [-k TEXT]... [-O L] [--vflags F] "
             "[--timeout MS] [-d OUTDIR]\n"
-            "                         [--junit FILE] [--bless] [--keep] [-q]\n"
+            "                         [--junit FILE] [--bless] [--keep] [-q] "
+            "[--pie|--pic]\n"
             "suites:");
     for (const Suite *s = suite_first(); s; s = s->next)
         fprintf(stderr, " %s", s->name);
@@ -305,6 +306,10 @@ int suite_main(int argc, char **argv)
             o.out_directory = argv[++i];
         else if (!strcmp(argv[i], "--junit") && i + 1 < argc)
             o.junit = argv[++i];
+        else if (!strcmp(argv[i], "--pie"))
+            o.pic = "-fPIE";
+        else if (!strcmp(argv[i], "--pic"))
+            o.pic = "-fPIC";
         else if (!strcmp(argv[i], "--why"))
             o.why = true;
         else if (!strcmp(argv[i], "--bless"))
@@ -390,6 +395,12 @@ int suite_main(int argc, char **argv)
     for (int i = 0; i < cases.n; i++) {
         Case &c = cases[i];
         fprintf(m, "%s\x1f%s", c.id, c.cwd);
+        if (c.build == Case::Build::CompileOnly)
+            fprintf(m, "\x1f--vtest-compile-only");
+        if (c.build == Case::Build::LinkOnly)
+            fprintf(m, "\x1f--vtest-link-only");
+        if (c.timeout_milliseconds)
+            fprintf(m, "\x1f--vtest-timeout\x1f%d", c.timeout_milliseconds);
         for (int s = 0; s < c.sources.n; s++) {
             if (s)
                 fprintf(m, "\x1f--and");
@@ -399,6 +410,35 @@ int suite_main(int argc, char **argv)
         fprintf(m, "\n");
     }
     fclose(m);
+    /* what a run needs beside the image: arguments, standard input, a longer limit */
+    for (int i = 0; i < cases.n; i++) {
+        Case &c = cases[i];
+        if (c.args.n) {
+            char *file = text_format("%s/%s.args", out_dir, c.id);
+            if (FILE *f = fopen(file, "w")) {
+                for (int a = 0; a < c.args.n; a++)
+                    fprintf(f, "%s\n", c.args[a]);
+                fclose(f);
+            }
+            free(file);
+        }
+        if (c.stdin_text) {
+            char *file = text_format("%s/%s.stdin", out_dir, c.id);
+            if (FILE *f = fopen(file, "w")) {
+                fputs(c.stdin_text, f);
+                fclose(f);
+            }
+            free(file);
+        }
+        if (c.timeout_milliseconds) {
+            char *file = text_format("%s/%s.timeout", out_dir, c.id);
+            if (FILE *f = fopen(file, "w")) {
+                fprintf(f, "%d", c.timeout_milliseconds);
+                fclose(f);
+            }
+            free(file);
+        }
+    }
     char *jobs = text_format("%d", o.jobs);
     Array<char *> build_args;
     build_args.add() = text_dup("vtest");
@@ -414,6 +454,10 @@ int suite_main(int argc, char **argv)
         for (const char *l : libs) {
             build_args.add() = text_dup("--link");
             build_args.add() = text_dup(l);
+        }
+        if (suite->link_atomic && host.libatomic) {
+            build_args.add() = text_dup("--link");
+            build_args.add() = text_dup(host.libatomic);
         }
         const std::array<const char *, 3> pre = {host.crt1, host.crti,
                                                  host.crtbegin};
@@ -490,6 +534,11 @@ int suite_main(int argc, char **argv)
                 !strcmp(row->status, "link")) {
                 r.stage = row->status;
                 r.detail = first_line_of_errors(errfile);
+            } else if ((!strcmp(row->status, "compiled") &&
+                        c.build == Case::Build::CompileOnly) ||
+                       (!strcmp(row->status, "linked") &&
+                        c.build == Case::Build::LinkOnly)) {
+                passed = true;
             } else if (!strcmp(row->status, "load") ||
                        !strcmp(row->status, "unsupported")) {
                 r.stage = "load";
@@ -510,8 +559,9 @@ int suite_main(int argc, char **argv)
                     r.stage = "exit";
                     r.detail = text_format("exit %d, expected %d", row->code,
                                            c.expect.exit_code);
-                } else if (got_length != c.expect.length ||
-                           memcmp(got, c.expect.output, got_length)) {
+                } else if (!c.output_free &&
+                           (got_length != c.expect.length ||
+                            memcmp(got, c.expect.output, got_length))) {
                     r.stage = "output";
                     r.detail = text_format(
                         "the output differs from %s (%zu bytes, expected %zu)",
