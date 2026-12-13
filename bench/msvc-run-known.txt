@@ -20,6 +20,6 @@ empty-subobjects	oracle	exit 26 want 0	checks Itanium sizes (B 4, G 5, H 2); cl.
 member-pointer-dynamic-table	gap		front end refusal for this target: C++ code generation does not handle a zero-initialized object with a p
 musttail-preserve-most	gap		front end refusal for this target: x86-64: preserve_most and preserve_all are not supported with this cal
 musttail	gap		front end refusal for this target: cannot compile function '_ZL3addP10stage_listlDv4_fS1_S1_S1_': VIR: a 
-over.best.ics-float128-to-double-overload	gap		front end refusal for this target: __float128 is not supported on this target ([ext.gnu])
+over.best.ics-float128-to-double-overload	oracle		__float128 is not supported on x86_64-pc-windows-msvc (clang rejects it too)
 vir-direct-attributed-calls	gap		front end refusal for this target: x86-64: preserve_most and preserve_all are not supported with this cal
 vir-direct-wide-arithmetic	oracle		bit-casts a long double to a 16-byte integer: long double is 8 bytes on this target (clang rejects it too)
