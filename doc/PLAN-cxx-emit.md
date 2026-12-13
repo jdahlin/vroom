@@ -765,3 +765,11 @@ three objects differ at -g (`variable-length-array`, `vir-direct-vla`,
 the type builder keeps a way to make the bound's C expression until -g takes
 it from the tree; the move out of `lower/` passes that in (a callback or the
 bound's SemanticIndex), it does not drop it.
+
+Count after vectors, complex, _Atomic, references to members/elements and
+evaluated pointers (2026-12-13): 60 data objects still take the C initializer
+over the tests without an explicit -fvir-cxx flag (97 before): 14 classes and
+13 arrays with an InitializerList (a leaf of the kinds below), 8 references
+(bound to a Call, an Indirection or a ComplexPart), 11 pointers (conversions
+from integers, Unary), 8 scalars (128-bit, long double).  The type and symbol
+builders (lower/types.cpp, symbols.cpp) and the body-lowering files follow.
