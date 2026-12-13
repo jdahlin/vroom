@@ -439,24 +439,6 @@ def check_integer_arity(clang, vpp):
     return 0
 
 
-def check_stubs(vpp):
-    cases = (
-        (A64, '__builtin_neon_vabdh_f16', 'is not implemented'),
-        (A64, '__builtin_sve_svcntb', 'is not implemented'),
-        (A64, '__builtin_sme_svcntsb', 'is not implemented'),
-        (X64, '__builtin_ia32_tileloadd64_internal', 'is not implemented'),
-        (X64, '__builtin_sve_svcntb', 'undeclared function'),
-        (A64, '__builtin_vroom_nonexistent', 'undeclared function'),
-    )
-    for target, name, diagnostic in cases:
-        source = f'void test(void) {{ {name}(); }}\n'
-        proc = run([str(vpp), f'--target={target}', '-x', 'c', '-fsyntax-only', '-'], source)
-        if proc.returncode != 1 or diagnostic not in proc.stderr or name not in proc.stderr:
-            raise RuntimeError(f'{target}: unexpected diagnostic for {name}\n{proc.stderr}')
-    print(f'{len(cases)} generated builtin stub diagnostics checked')
-    return 0
-
-
 def default_tool(name):
     if os.environ.get('VCC_BIN'):
         return Path(os.environ['VCC_BIN']) / name
@@ -493,8 +475,6 @@ def main():
     parser.add_argument('--language', action='append', choices=('c', 'c++'))
     parser.add_argument('--flag', action='append', default=[], help='pass as --flag=-mavx2')
     parser.add_argument('--no-calls', action='store_true')
-    parser.add_argument('--check-stubs', action='store_true',
-                        help='check generated C builtin stub diagnostics')
     parser.add_argument('--check-consistency', action='store_true',
                         help='bench/vcc-builtins-consistency.py --check: __has_builtin, calls, -c and '
                              'constant folding per language and target against the known list (vcc only)')
@@ -521,8 +501,6 @@ def main():
     if args.check_clang_reader:
         check_clang_reader(args.clang_reader)
         return 0
-    if args.check_stubs:
-        return check_stubs(args.vpp)
     if args.check_consistency:
         return subprocess.call([sys.executable, str(ROOT / 'bench/vcc-builtins-consistency.py'),
                                 '--check', '--vpp', str(args.vpp)])

@@ -133,7 +133,7 @@ prototype codes from the pinned inputs.
 ```sh
 make -C src -j 6 builtin-registrations
 make -C src -j 6 clang-builtin-reader-check
-bench/vcc-builtins.py --check-stubs
+vtest suite builtins -k stub/
 ```
 
 Generated C stubs cover the inventoried `__builtin_*` spellings on their
@@ -454,7 +454,7 @@ to) and the `body` flag on the spelling's row in the builtin table.
   end's iszero/issubnormal tree and the `stdc` paths of the generic bit counts
   are gone; one id, `CC_BUILTIN_BODY`, stands for every body.  `tests`:
   `src/test/vcc/builtin_body_*.c` (also x86-64, -O0 to -O3),
-  `src/test/cxx/run/builtin-body-calls.cpp`, and `bench/vcc-builtin-bodies.py`
+  `src/test/cxx/run/builtin-body-calls.cpp`, and `vtest suite builtins -k body/`
   (no helper call in `-S` output for either target, in premerge).  The
   long double iszero on arm64 compares through `__eqtf2` as the tree it
   replaced did; clang's `isfpclass` is inline integer code, which needs a

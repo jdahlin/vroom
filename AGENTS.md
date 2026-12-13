@@ -433,7 +433,7 @@ bench/cxx-sema.py --check     # ... as in CI: no failure beyond src/test/cxx/sem
 bench/cxx-sema.py selftest          # the type and layout claims' paths through clang on hand-written claims (<1 s)
 build/linux/src/vtest suite cxx-run -j 6 [-O 0|1|2|3] [-k PAT] [--bless]   # src/test/cxx/run built by vcc's driver and vlink in one process, run, judged against NAME.expect (exit status, stdout) and, at -O0, NAME.symbols (the object's defined symbols = clang -O0's); no clang at test time; /* cxx-run-flags: F */, cxx-run-units, cxx-run-xfail (+ -levels), cxx-run-requires: cpu=; ctest -L vtest runs it at -O0..3 with VCC_VMREG_CHECK=1 (~4 s a level)
 build/linux/src/vtest suite cxx-depfile   # C++ -MD/-MMD/-MP depfiles vs clang++'s (checked in: src/test/cxx/depfile), the job run from another directory as vccd does (<0.1 s)
-bench/cxx-apple.py                  # src/test/cxx/apple: arm64-apple-macos built straight to VIR (-fvir-cxx=only), compile only, assembly checked per function (<1 s)
+build/linux/src/vtest suite cxx-apple      # src/test/cxx/apple: arm64-apple-macos built straight to VIR (-fvir-cxx=only), compile only, assembly checked per function (<1 s)
 cmake --build --preset vcc --target compile-commands   # build/linux/src/compile_commands.json: every compile of vcc (--no-unity: file by file, from a tree of its own)
 build/linux/src/vref rename-symbol FILE LINE:COL NEW > p.patch   # = vpp --rename-symbol: a C++ entity renamed in every TU of compile_commands.json, in one process, checked by running the TUs that read an edited file again on the edited text (doc/vref.md, ~3 s for owned_array)
 bench/vref-test.py                  # vref's commands: C single-file refactorings, rename-symbol on C++ TUs sharing a header (~5 s)

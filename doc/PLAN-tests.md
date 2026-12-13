@@ -214,6 +214,10 @@ come from `vtest`'s own counters (T1 adds them).
   `vtest suite cxx-target` (`suite-cxx-target.cpp`, 15 cases: msvc selectany COMDATs, pointer-cast diagnostics, the C and C++ Windows
   data models, the 11 `layout-ms` fixtures; the LLP64 macro values are written in the suite instead of read from clang; 0.02 s,
   the four Pythons 0.46 s) replaces `cxx-msvc-comdat.py`, `vcc-msvc-model.py`, `cxx-win64-model.py`, `cxx-layout-ms.py`.
+  `vtest suite cxx-apple` (5 files at -O0 and -O2, `-fvir-report`'s lines read from the child's captured stderr; 0.01 s, Python 0.08 s)
+  replaces `cxx-apple.py`.
+  `vtest suite builtins` (6 stub diagnostics + 3 `builtin_body_*.c` at both targets and -O0..-O3: 9 cases, 0.04 s; Python 0.27 s) replaces
+  `vcc-builtin-bodies.py` and `vcc-builtins.py --check-stubs`.
   Not ported, and why: `cxx-layout-ms-random.py` and `cxx-mangle-ms.py` (random records / fixtures compared with a clang
   compile at test time: their oracle answers are the test), `vcc-builtins.py --check-consistency` (a 600-line generator of
   thousands of probes reading the C++ registry tables; arity needs gen-builtin-tests.py), `cxx-sema.py`, `cxx-libcxx-apps.py`,
