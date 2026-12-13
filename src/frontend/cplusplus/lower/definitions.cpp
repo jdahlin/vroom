@@ -1294,6 +1294,7 @@ bool CLowering::function_definition_or_drop(EntityIndex e)
     d.failure = failure;
     dropped_functions.append(d);
     failure = LoweringFailure();
+    complex_arithmetic_unlowered = false;
     in_function = false;
     defining_symbol = 0;
     return true;

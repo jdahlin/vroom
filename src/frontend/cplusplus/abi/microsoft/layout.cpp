@@ -132,8 +132,9 @@ static bool type_has_empty_subobject(const SemanticAnalysis &analysis,
     const Type *t = &analysis.type_table[type.unqualified()];
     while (t->kind == Type::Kind::Array)
         t = &analysis.type_table[t->operand.unqualified()];
-    return t->entity && (empty_record(analysis, t->entity) ||
-                         has_empty_subobject(analysis, t->entity, depth + 1));
+    return t->kind == Type::Kind::ClassType && t->entity &&
+           (empty_record(analysis, t->entity) ||
+            has_empty_subobject(analysis, t->entity, depth + 1));
 }
 
 /* whether a class has an empty subobject (a base or a member) beside its
