@@ -180,10 +180,14 @@ come from `vtest`'s own counters (T1 adds them).
   host-portability 3.4 to 0.19 s; all six in 0.04 s of one process after the 0.04 s read of the tree.
   Lint drivers: `vtest check lint` (run-clang-tidy, the baseline JSON, --bless/--report; the pre-commit hook
   and CI call it), `vtest check lambda-escape[-cases]` (clang-query on the task pool); `vtest gen builtin-tests
-  [--check]` replaces gen-builtin-tests.py.  Left: cxx-spec-refs (606 lines; needs work/spec),
-  cxx-syntax-conformance, cxx-spec-examples/-conformance, cxx-syntax-audit (clang-tidy custom check, casts
-  rule, sema baseline), gen-diagids (needs clang's .td files), gen-memory-cells, gen-syntax-views (1123
-  lines), gen-semantic-views, gen-spec-examples.
+  [--check]` replaces gen-builtin-tests.py; `vtest gen memory-cells` and `vtest gen semantic-views` replace their
+  generators (output byte-identical apart from the header comment); `vtest check syntax-audit` (clang-tidy custom
+  checks on the pool, the casts rule, the sema baseline, --bless; 0.09 s for the casts against 0.34 s, 28 s for
+  the views at -j 4 as the Python) and `vtest check syntax-conformance` (3905 files, popen of vpp per file, 1.1 s
+  against 0.8 s) replace theirs.  Left, with the reason: cxx-spec-refs (606 lines, six modes, 30 regexes, needs
+  work/spec to validate), cxx-spec-examples and cxx-spec-conformance's checker (also work/spec), gen-syntax-views
+  (1123 lines, the grammar tables), gen-diagids (reads clang's .td files through bench/clangdiag.py and
+  vcc-diagcov.py, both Python), gen-spec-examples (needs clang++ to find the wrapping).
 
 - T7 diagnostics and objects: in progress on branch `tests/t7-diag`.  `vtest suite diag`
   (`snapshot.cpp`: the engine of snapshot suites, a case is probes run in process through `driver::job_run`

@@ -534,7 +534,7 @@ The largest front-end change, split so each part is byte-identical to before:
 - CS2b. `parser::translation_unit` as begin / declarations / end; the list of
   top-level declarations without `root`.  Files: `basic/translation-unit.cpp`,
   `declaration/simple-declaration.cpp`, `parse/syntax-tree.cpp`, `parse.h`.
-  Verify: `bench/cxx-syntax-conformance.py`, suites.  Module units keep the
+  Verify: `vtest check syntax-conformance`, suites.  Module units keep the
   one-piece path.
 - CS2c. `semantic_analysis::translation_unit` as begin / declarations(from,
   to) / end; `SyntaxContext` re-reads the tree's arrays after the tree grew.
