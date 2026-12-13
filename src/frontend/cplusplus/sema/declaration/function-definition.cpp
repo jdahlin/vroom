@@ -811,7 +811,12 @@ AnalysisResult SemanticAnalysis::analyse_function_body_of(
                 continue;
             }
         }
-        if (jump_bypasses(g.point, target.value().point))
+        /* [ext:microsoft] Microsoft's modes make a jump past a variable's
+           initialization (-fms-compatibility, not -fms-extensions alone) a warning
+           ("jump from this goto statement to its label is a Microsoft
+           extension"), which clang accepts */
+        if (!tokens.files.behavior.microsoft_compatibility &&
+            jump_bypasses(g.point, target.value().point))
             result = worse(result,
                            ill_formed(g.node,
                                       "it is possible to transfer into a "
