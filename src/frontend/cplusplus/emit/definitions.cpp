@@ -615,11 +615,11 @@ bool CEmitter::machine_asm(const char *text, uint32_t outputs, bool input,
     uint32_t count = 0;
     for (; count < outputs && count < fixed.size(); count++) {
         operands[count].constraint = {.text = fixed[count], .length = 2};
-        operands[count].expr = c_variable(l->c, c_local(l->c, word), word);
+        operands[count].type = word;
     }
     if (input) {
         operands[count].constraint = {.text = "r", .length = 1};
-        operands[count].expr = c_variable(l->c, c_local(l->c, word), word);
+        operands[count].type = word;
         count++;
     }
     uint32_t made =
@@ -641,10 +641,9 @@ bool CEmitter::thread_pointer_asm(uint32_t *index)
     if (!*tmpl)
         return false;
     cc::AstQualifiedType v = l->pointer_to(l->void_type);
-    uint32_t result = c_local(l->c, v);
     cc::AstBuilderAsmOperand output;
     output.constraint = {.text = "=r", .length = 2};
-    output.expr = c_variable(l->c, result, v);
+    output.type = v;
     uint32_t made =
         cc::ast_builder_asm(l->c, {.text = tmpl, .length = strlen(tmpl)}, false,
                             false, true, &output, 1, 1);

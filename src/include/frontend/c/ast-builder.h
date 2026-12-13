@@ -501,6 +501,8 @@ struct AstBuilderAsmText {
 struct AstBuilderAsmOperand {
     cc::AstBuilderAsmText name, constraint;
     uint32_t expr = 0;
+    /* the operand's type, when no node stands for it (expr 0) */
+    uint32_t type = 0;
 };
 /* a file-scope asm("...") of the translation unit */
 void ast_builder_file_asm(cc::Context *c, cc::AstBuilderAsmText tmpl);

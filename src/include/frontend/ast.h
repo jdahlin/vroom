@@ -126,7 +126,8 @@ struct Attrs { /* the attributes of one declaration */
 struct AstAsmOperand {
     uint32_t name;       /* [name] id, 0 */
     uint32_t constraint; /* string index */
-    uint32_t expr;       /* node */
+    uint32_t expr;       /* node; 0 for a front end that gives only the type */
+    uint32_t type;       /* the operand's type when expr is 0 */
 };
 
 struct AstAsmStatement {

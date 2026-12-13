@@ -194,9 +194,7 @@ uint32_t CEmitter::asm_statement(const SemanticNode &n)
         /* (a stand-in of the operand's type: the code generator names a
            register by its size) */
         cc::AstQualifiedType t = type(o.type, o.at);
-        made.expr = c_variable(c, c_local(c, t), t);
-        if (!made.expr)
-            return 0;
+        made.type = t;
         operands.append(made);
     }
     OwnedArray<cc::AstBuilderAsmText> clobber_text;

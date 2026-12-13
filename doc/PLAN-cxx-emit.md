@@ -1052,3 +1052,13 @@ prepass, debug info, `-Wpsabi`, musttail, `virbuild_params`, the prologue
 location) read it there.  The per-function frame flags (`CodegenNodeFrameExposed`
 and the rest) are `function_flags[symbol]`, no longer `node_flags` of the body
 node.  The C walker's readers of `y->body` are for C sources and stay.
+
+The asm records carry their operands' types (2026-12-13).  An inline asm
+statement's operands were stand-in variables of the operand's type, each with
+a fresh local symbol, so that the code generator could read a type from a
+node.  `AstAsmOperand` now has a `type` for a record whose `expr` is 0
+(`AstBuilderAsmOperand::type`), and the two VIR asm lowerings read it; the
+emitter's asm statements, the one-instruction `machine_asm` and the thread
+pointer read make no C nodes or symbols.  What still builds stand-ins is the x86
+builtin stencil path (`stencil`, `generic_stencil`), whose operators
+(`x64_operator_of`, `x64_stencil_operands`) read C nodes.

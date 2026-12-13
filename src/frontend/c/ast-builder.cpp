@@ -1306,7 +1306,7 @@ uint32_t ast_builder_asm(cc::Context *c, cc::AstBuilderAsmText tmpl,
         a->ops[i] =
             VCC_LITERAL(AstAsmOperand, name,
                         ast_builder_asm_string(c, operands[i].constraint),
-                        operands[i].expr);
+                        operands[i].expr, operands[i].type);
     }
     a->nclob = clobber_count;
     a->clob = static_cast<uint32_t *>(
