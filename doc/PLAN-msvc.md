@@ -66,8 +66,21 @@ and object generation are still refused: emitting MinGW or Itanium objects would
   A `cl /MD` object and a mixed MSVC/vcc MinGW C program linked by vlink against
   MSVC 19.52 libraries both ran in the Windows VM. Late default-library
   exclusions are refused if they would require undoing a loaded archive.
-  Microsoft headers and extensions, runtime and Windows linker/driver
-  integration remain. Exercise separately compiled C and C++
+  vlink also takes link.exe's command line (`/OUT:`, `/SUBSYSTEM:`, `/STACK:`, `/OPT:`, `/MAP:`,
+  `/FORCE:UNRESOLVED`, `/LIBPATH:`, `/DEFAULTLIB:`, `/NODEFAULTLIB`, `/MERGE:`, `/ENTRY:`, `/DLL`,
+  `/IMPLIB:`, `/DEBUG`, `/EXPORT:`, `/INCLUDE:`, `/ALTERNATENAME:`, `@file.rsp`, the LIB variable; the
+  mode is chosen by an argument that is one of these, `src/platform/win/pe-options-msvc.cpp`),
+  CRT archive members of machine 0, and SDK library names in any case. On Linux it links the 658 objects
+  of vpp-self.exe with msvcrt/ucrt/vcruntime/kernel32 import libraries in 0.13 s (link.exe: about 7 s);
+  that image runs in the VM, compiles a C file to the same object bytes as the link.exe-linked one, and
+  the 14 unit tests of `src/test/common` and `src/test/port` linked by vlink pass there
+  (`bench/msvc-self.py --tests --vlink build/msvc-sdk`). `vtest build --msvc` compiles and links
+  MSVC-target tests in one process (ld::ld_main); the PE image ran in the VM. Shape test:
+  `bench/vlink-msvc-cmdline.py` (no Windows). Not done: `/OPT:ICF` folding (accepted, images 6 % larger
+  than link.exe's), `/GL` objects, bigobj, CodeView/PDB (`/DEBUG` keeps symbols only), delay-load,
+  manifests, the `src/test/cxx/run` set linked by vlink, and the extra vlink step in `msvc.yml`
+  (that workflow is in PR #1323; `bench/msvc-link-self.ps1 -Vlink PATH` is its hook). Microsoft headers and
+  extensions, runtime and Windows driver integration remain. Exercise separately compiled C and C++
   objects across vcc and MSVC, including libraries and executable startup.
 - **M4 — hosted build (started):** The host port landed in PR #1303;
   `doc/PLAN-msvc-host.md` records its separate H0–H6 status and test results.
@@ -120,7 +133,7 @@ tests of `src/test/common` and `src/test/port` there (`bench/msvc-unit-tests.ps1
   `__cpu_model` is in libvccrt (`src/runtime/cpu-model.c`).
 - Not done: RTTI and exceptions for the MSVC ABI (vcc builds with `-fno-rtti -fno-exceptions`),
   SEH, the MS mangler for templates and special members, MSVC's own STL (`__vectorcall` types),
-  `vcc` linking MSVC executables itself (vlink's PE linker is MinGW's), the harnesses that need
+  `vcc` linking MSVC executables itself (vlink takes link.exe's command line since M3; the driver does not call it yet), the harnesses that need
   Python, clang or POSIX tools on Windows.
 
 ## Exceptions on the MSVC ABI (steps EW0-EW6; decided 2026-12-14: cl.exe-compatible tables)
