@@ -1104,6 +1104,44 @@ uint32_t ast_builder_x86_generic(cc::Context *c, const char *name,
     return cc::x86_generic_build(c, name, values, n, 0);
 }
 
+/* the node an operand stands for: a constant itself, a value by a local of
+   its type (nothing reads the value, only its type and which are constants) */
+static uint32_t ast_builder_operand_node(cc::Context *c,
+                                         const AstBuilderOperand &operand)
+{
+    if (operand.constant)
+        return ast_builder_integer(c, operand.type, operand.value);
+    uint32_t s = ast_builder_symbol(c, cc::AstSymbolVariable, "", 0,
+                                    operand.type, cc::AstStorageAuto, 0, 1);
+    return ast_builder_node(c, cc::AstNodeVariable, operand.type, s, 0, 0, 0,
+                            cc::AstNodeFlagLvalue);
+}
+
+uint32_t ast_builder_x86_operands_call(cc::Context *c, const char *name,
+                                       size_t length, cc::AstQualifiedType t,
+                                       const AstBuilderOperand *operands,
+                                       uint32_t count)
+{
+    std::array<uint32_t, 32> nodes = {};
+    if (count > nodes.size())
+        return 0;
+    for (uint32_t i = 0; i < count; i++)
+        nodes[i] = ast_builder_operand_node(c, operands[i]);
+    return ast_builder_builtin_call(c, name, length, t, nodes.data(), count);
+}
+
+uint32_t ast_builder_x86_generic_operands(cc::Context *c, const char *name,
+                                          const AstBuilderOperand *operands,
+                                          uint32_t count)
+{
+    std::array<uint32_t, 32> nodes = {};
+    if (count > nodes.size())
+        return 0;
+    for (uint32_t i = 0; i < count; i++)
+        nodes[i] = ast_builder_operand_node(c, operands[i]);
+    return ast_builder_x86_generic(c, name, nodes.data(), count);
+}
+
 uint32_t ast_builder_complex(cc::Context *c, cc::AstQualifiedType t,
                              uint32_t re, uint32_t im)
 {

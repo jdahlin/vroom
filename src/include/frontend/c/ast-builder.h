@@ -430,6 +430,22 @@ uint32_t ast_builder_vector_abs(cc::Context *c, uint32_t a);
 uint32_t ast_builder_vector_reduce(cc::Context *c, int op, uint32_t a);
 uint32_t ast_builder_x86_generic(cc::Context *c, const char *name,
                                  const uint32_t *values, uint32_t n);
+/* an operand of an x86 builtin whose code is a stencil: a constant (its
+   value) or a value, which stands for itself by its type */
+struct AstBuilderOperand {
+    cc::AstQualifiedType type = 0;
+    bool constant = false;
+    int64_t value = 0;
+};
+/* the builtin name[0..length) of result type t over such operands, or the
+   type-generic builtin name over them; 0 if it is not one a stencil does */
+uint32_t ast_builder_x86_operands_call(cc::Context *c, const char *name,
+                                       size_t length, cc::AstQualifiedType t,
+                                       const AstBuilderOperand *operands,
+                                       uint32_t count);
+uint32_t ast_builder_x86_generic_operands(cc::Context *c, const char *name,
+                                          const AstBuilderOperand *operands,
+                                          uint32_t count);
 uint32_t ast_builder_complex(cc::Context *c, cc::AstQualifiedType t,
                              uint32_t re, uint32_t im);
 uint32_t ast_builder_complex_part(cc::Context *c, uint32_t v, int op);

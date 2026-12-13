@@ -56,13 +56,6 @@ class Located
     uint32_t previous;
 };
 
-/* C nodes said once */
-inline uint32_t c_variable(cc::Context *c, uint32_t s, cc::AstQualifiedType t)
-{
-    return cc::ast_builder_node(c, cc::AstNodeVariable, t, s, 0, 0, 0,
-                                cc::AstNodeFlagLvalue);
-}
-
 /* an unnamed automatic variable of type t */
 inline uint32_t c_local(cc::Context *c, cc::AstQualifiedType t)
 {

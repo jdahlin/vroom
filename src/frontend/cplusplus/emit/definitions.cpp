@@ -731,21 +731,21 @@ bool CEmitter::stencil(const SemanticNode &n, EntityIndex e,
     if (!memmem(name, length, "_ia32_", 6))
         return false;
     NodeList items = l->analysis.semantics.nodes(operands.first);
-    OwnedArray<uint32_t> arguments;
+    OwnedArray<cc::AstBuilderOperand> arguments;
     for (uint32_t i = 0; i < operands.count; i++) {
         /* a constant is itself; another stands for the value by its type */
         const SemanticNode &x = l->node(items[i]);
-        cc::AstQualifiedType t = l->type(x.type, n.at);
+        cc::AstBuilderOperand argument = {.type = l->type(x.type, n.at)};
         if (x.evaluation == Constness::Constant &&
-            l->record(x.type).kind == Type::Kind::Fundamental)
-            arguments.append(cc::ast_builder_integer(
-                l->c, t, static_cast<int64_t>(x.value)));
-        else
-            arguments.append(c_variable(l->c, c_local(l->c, t), t));
+            l->record(x.type).kind == Type::Kind::Fundamental) {
+            argument.constant = true;
+            argument.value = static_cast<int64_t>(x.value);
+        }
+        arguments.append(argument);
     }
     cc::AstQualifiedType result =
         ast_unqualified_type(l->type(l->record(f.type).operand, n.at));
-    out->record = cc::ast_builder_builtin_call(
+    out->record = cc::ast_builder_x86_operands_call(
         l->c, name, length, result, arguments.data(), operands.count);
     if (*l->failure.what || !out->record)
         return false;
@@ -763,13 +763,12 @@ bool CEmitter::generic_stencil(const SemanticNode &n, codegen::Stencil *out)
         operands.count > 3 || n.op < 15)
         return false;
     NodeList items = l->analysis.semantics.nodes(operands.first);
-    std::array<uint32_t, 3> arguments = {0, 0, 0};
+    std::array<cc::AstBuilderOperand, 3> arguments = {};
     for (uint32_t i = 0; i < operands.count; i++) {
         /* (a value stands for itself by its type) */
-        cc::AstQualifiedType t = l->type(l->node(items[i]).type, n.at);
-        arguments[i] = c_variable(l->c, c_local(l->c, t), t);
+        arguments[i].type = l->type(l->node(items[i]).type, n.at);
     }
-    out->record = cc::ast_builder_x86_generic(
+    out->record = cc::ast_builder_x86_generic_operands(
         l->c, SemanticAnalysis::x86_generic_builtin(n.op), arguments.data(),
         operands.count);
     if (*l->failure.what || !out->record)

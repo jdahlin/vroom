@@ -1059,6 +1059,9 @@ a fresh local symbol, so that the code generator could read a type from a
 node.  `AstAsmOperand` now has a `type` for a record whose `expr` is 0
 (`AstBuilderAsmOperand::type`), and the two VIR asm lowerings read it; the
 emitter's asm statements, the one-instruction `machine_asm` and the thread
-pointer read make no C nodes or symbols.  What still builds stand-ins is the x86
-builtin stencil path (`stencil`, `generic_stencil`), whose operators
-(`x64_operator_of`, `x64_stencil_operands`) read C nodes.
+pointer read make no C nodes or symbols.  The x86 builtin stencils (`stencil`, `generic_stencil`) pass
+`AstBuilderOperand`s (a type, or a constant's value) to
+`ast_builder_x86_operands_call` / `ast_builder_x86_generic_operands`, which
+make the stand-in nodes inside the C layer; the stencil operators
+(`x64_operator_of`, `x64_stencil_operands`) still read that node, so a record
+read by both the C walker and the direct path is what is left.
