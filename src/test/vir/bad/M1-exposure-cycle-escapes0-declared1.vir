@@ -1,0 +1,23 @@
+; Exposure (SPEC-vir.md rule M1): a slot whose address escapes must be declared `exposed`, and only then.
+; Generated once by the former bench/vir-exposure.py (long and cyclic CFG joins, random graphs, several slots).
+vir 1
+target x86_64-linux
+sig %s = (int) -> int
+func @f %s exposure {
+  slot $0 size 8 align 8 exposed
+b0:
+  v0:i64 = param 0.0
+  v1:ptr = i2p v0
+  br b1($0)
+b1(v2:ptr) loop:
+  v3:ptr = ptradd v2, 4
+  v4:ptr = select v0, v3, v1
+  brif v0, b2, b3
+b2:
+  br b1(v4)
+b3:
+  v5:i64 = load.8 v2
+  ret v0
+}
+; ---
+@f: M1: slot $0 is not exposed, the function says exposed

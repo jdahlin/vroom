@@ -1,0 +1,360 @@
+== cc+fixdep
+rc 0
+out   CC      x.o\n
+err 
+file .w.d w: x.c sub/keep\n
+file .x.o.cmd savedcmd_x.o := @BIN@/vcc -Wp,-MMD,.x.o.d -O2 -c -o x.o x.c\n\nsource_x.o := x.c\n\ndeps_x.o := \\\n\nx.o: $(deps_x.o)\n\n$(deps_x.o):\n
+file bad.c int bad( {\n
+file sub/ <dir>
+file sub/keep k\n
+file x.c int x(void) { return 1; }\n
+file x.o <object>
+file y.c int y;\n
+== cc plain + savedcmd
+rc 0
+out   CC y.o\n
+err 
+file .w.d w: x.c sub/keep\n
+file .y.o.cmd savedcmd_y.o := @BIN@/vcc -c -o y.o y.c\n
+file bad.c int bad( {\n
+file sub/ <dir>
+file sub/keep k\n
+file x.c int x(void) { return 1; }\n
+file y.c int y;\n
+file y.o <object>
+== ar with members
+rc 0
+out   AR      built-in.a\n
+err 
+file .built-in.a.cmd savedcmd_built-in.a := rm -f built-in.a;  printf "./%s " x.o y.o | xargs @BIN@/var cDPrST built-in.a\n
+file .w.d w: x.c sub/keep\n
+file bad.c int bad( {\n
+file built-in.a <object>
+file sub/ <dir>
+file sub/keep k\n
+file x.c int x(void) { return 1; }\n
+file x.o <object>
+file y.c int y;\n
+file y.o <object>
+== ar empty
+rc 0
+out 
+err 
+file .e.a.cmd savedcmd_e.a := x\n
+file .w.d w: x.c sub/keep\n
+file bad.c int bad( {\n
+file e.a <object>
+file sub/ <dir>
+file sub/keep k\n
+file x.c int x(void) { return 1; }\n
+file y.c int y;\n
+== printf reuse
+rc 0
+out <a>\n<b>\n<c>\nn%\n1-\n
+err 
+file .w.d w: x.c sub/keep\n
+file bad.c int bad( {\n
+file sub/ <dir>
+file sub/keep k\n
+file x.c int x(void) { return 1; }\n
+file y.c int y;\n
+== echo words
+rc 0
+out a b  c de\n
+err 
+file .w.d w: x.c sub/keep\n
+file bad.c int bad( {\n
+file sub/ <dir>
+file sub/keep k\n
+file x.c int x(void) { return 1; }\n
+file y.c int y;\n
+== echo words ok
+rc 0
+out a b  c de\n
+err 
+file .w.d w: x.c sub/keep\n
+file bad.c int bad( {\n
+file sub/ <dir>
+file sub/keep k\n
+file x.c int x(void) { return 1; }\n
+file y.c int y;\n
+== mkdir -p
+rc 0
+out ok\n
+err 
+file .w.d w: x.c sub/keep\n
+file a/ <dir>
+file a/b/ <dir>
+file a/b/c/ <dir>
+file bad.c int bad( {\n
+file d/ <dir>
+file d/e/ <dir>
+file sub/ <dir>
+file sub/keep k\n
+file x.c int x(void) { return 1; }\n
+file y.c int y;\n
+== mkdir -p over file
+rc 0
+out st\n
+file .w.d w: x.c sub/keep\n
+file bad.c int bad( {\n
+file sub/ <dir>
+file sub/keep k\n
+file x.c int x(void) { return 1; }\n
+file y.c int y;\n
+== mkdir -p file
+rc 1
+out 
+file .w.d w: x.c sub/keep\n
+file bad.c int bad( {\n
+file sub/ <dir>
+file sub/keep k\n
+file x.c int x(void) { return 1; }\n
+file y.c int y;\n
+== trap EXIT not ours
+rc 0
+out ok\n
+err 
+file .w.d w: x.c sub/keep\n
+file bad.c int bad( {\n
+file sub/ <dir>
+file sub/keep k\n
+file x.c int x(void) { return 1; }\n
+file y.c int y;\n
+== trap signal
+rc 0
+out ok\n
+err 
+file .w.d w: x.c sub/keep\n
+file bad.c int bad( {\n
+file sub/ <dir>
+file sub/keep k\n
+file x.c int x(void) { return 1; }\n
+file y.c int y;\n
+== rm missing ok
+rc 0
+out done\n
+err 
+file .w.d w: x.c sub/keep\n
+file bad.c int bad( {\n
+file sub/ <dir>
+file sub/keep k\n
+file x.c int x(void) { return 1; }\n
+file y.c int y;\n
+== rm dir fails
+rc 1
+out 
+file .w.d w: x.c sub/keep\n
+file bad.c int bad( {\n
+file sub/ <dir>
+file sub/keep k\n
+file x.c int x(void) { return 1; }\n
+file y.c int y;\n
+== no errexit
+rc 0
+out after\n
+file .w.d w: x.c sub/keep\n
+file bad.c int bad( {\n
+file sub/ <dir>
+file sub/keep k\n
+file x.c int x(void) { return 1; }\n
+file y.c int y;\n
+== failing compile -e
+rc 1
+out 
+file .w.d w: x.c sub/keep\n
+file bad.c int bad( {\n
+file sub/ <dir>
+file sub/keep k\n
+file x.c int x(void) { return 1; }\n
+file y.c int y;\n
+== failing compile
+rc 0
+out after\n
+file .w.d w: x.c sub/keep\n
+file bad.c int bad( {\n
+file sub/ <dir>
+file sub/keep k\n
+file x.c int x(void) { return 1; }\n
+file y.c int y;\n
+== xargs failure
+rc 0
+out st\n
+file .w.d w: x.c sub/keep\n
+file bad.c int bad( {\n
+file sub/ <dir>
+file sub/keep k\n
+file x.c int x(void) { return 1; }\n
+file y.c int y;\n
+== redir no dir
+rc 2
+out 
+file .w.d w: x.c sub/keep\n
+file bad.c int bad( {\n
+file sub/ <dir>
+file sub/keep k\n
+file x.c int x(void) { return 1; }\n
+file y.c int y;\n
+== assign to tool
+rc 0
+out 
+err 
+file .w.d w: x.c sub/keep\n
+file bad.c int bad( {\n
+file sub/ <dir>
+file sub/keep k\n
+file x.c int x(void) { return 1; }\n
+file x.o <object>
+file y.c int y;\n
+== trailing semi
+rc 0
+out a\n
+err 
+file .w.d w: x.c sub/keep\n
+file bad.c int bad( {\n
+file sub/ <dir>
+file sub/keep k\n
+file x.c int x(void) { return 1; }\n
+file y.c int y;\n
+== escaped quote
+rc 0
+out 
+err 
+file .w.d w: x.c sub/keep\n
+file bad.c int bad( {\n
+file o a '"b"' c\nx y\n$z\n
+file sub/ <dir>
+file sub/keep k\n
+file x.c int x(void) { return 1; }\n
+file y.c int y;\n
+== escaped assign
+rc 127
+out 
+err @SH@: 1: A=1: not found\n
+file .w.d w: x.c sub/keep\n
+file bad.c int bad( {\n
+file sub/ <dir>
+file sub/keep k\n
+file x.c int x(void) { return 1; }\n
+file y.c int y;\n
+== dollar
+rc 0
+out /home/jdahlin\n
+err 
+file .w.d w: x.c sub/keep\n
+file bad.c int bad( {\n
+file sub/ <dir>
+file sub/keep k\n
+file x.c int x(void) { return 1; }\n
+file y.c int y;\n
+== and-list
+rc 0
+out a\n
+err 
+file .w.d w: x.c sub/keep\n
+file bad.c int bad( {\n
+file sub/ <dir>
+file sub/keep k\n
+file x.c int x(void) { return 1; }\n
+file y.c int y;\n
+== subshell
+rc 0
+out a\n
+err 
+file .w.d w: x.c sub/keep\n
+file bad.c int bad( {\n
+file sub/ <dir>
+file sub/keep k\n
+file x.c int x(void) { return 1; }\n
+file y.c int y;\n
+== backslash echo
+rc 0
+out a\tb\n
+err 
+file .w.d w: x.c sub/keep\n
+file bad.c int bad( {\n
+file sub/ <dir>
+file sub/keep k\n
+file x.c int x(void) { return 1; }\n
+file y.c int y;\n
+== glob
+rc 0
+out bad.c x.c y.c\n
+err 
+file .w.d w: x.c sub/keep\n
+file bad.c int bad( {\n
+file sub/ <dir>
+file sub/keep k\n
+file x.c int x(void) { return 1; }\n
+file y.c int y;\n
+== append
+rc 0
+out 
+err 
+file .w.d w: x.c sub/keep\n
+file bad.c int bad( {\n
+file f a\n
+file sub/ <dir>
+file sub/keep k\n
+file x.c int x(void) { return 1; }\n
+file y.c int y;\n
+== fd redir
+rc 0
+out a\n
+err 
+file .w.d w: x.c sub/keep\n
+file bad.c int bad( {\n
+file f 
+file sub/ <dir>
+file sub/keep k\n
+file x.c int x(void) { return 1; }\n
+file y.c int y;\n
+== other cmd
+rc 0
+out int x(void) { return 1; }\n
+err 
+file .w.d w: x.c sub/keep\n
+file bad.c int bad( {\n
+file sub/ <dir>
+file sub/keep k\n
+file x.c int x(void) { return 1; }\n
+file y.c int y;\n
+== assign builtin
+rc 0
+out a\n
+err 
+file .w.d w: x.c sub/keep\n
+file bad.c int bad( {\n
+file sub/ <dir>
+file sub/keep k\n
+file x.c int x(void) { return 1; }\n
+file y.c int y;\n
+== empty cmd
+rc 2
+out 
+file .w.d w: x.c sub/keep\n
+file bad.c int bad( {\n
+file sub/ <dir>
+file sub/keep k\n
+file x.c int x(void) { return 1; }\n
+file y.c int y;\n
+== not ours
+rc 0
+out 
+err 
+file .w.d w: x.c sub/keep\n
+file bad.c int bad( {\n
+file sub/ <dir>
+file sub/keep k\n
+file x.c int x(void) { return 1; }\n
+file y.c int y;\n
+== printf %d
+rc 0
+out 3\n
+err 
+file .w.d w: x.c sub/keep\n
+file bad.c int bad( {\n
+file sub/ <dir>
+file sub/keep k\n
+file x.c int x(void) { return 1; }\n
+file y.c int y;\n

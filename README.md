@@ -57,7 +57,7 @@ The targets are arm64 and x86-64 Linux (ELF) and macOS arm64 (Mach-O). Windows x
 bench/vcc-ctests.py -j 6     # Compare program output with clang under QEMU
 bench/vcc-abi.py             # Mix callers and callees from both compilers
 bench/vcc-diag.py -j 6       # Check diagnostic text, locations and flags
-bench/vir-test.py -j 6       # Check the IR parser, printer and verifier
+vtest suite vir -j 6        # Check the IR parser, printer and verifier
 bench/vbench.py gate         # Compare instructions against the merge base (1% budget)
 ```
 

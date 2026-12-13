@@ -18,7 +18,7 @@ def load(name):
 class OracleTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        cls.modules = [load(n) for n in ('vcc-ctests', 'vcc-x86')]
+        cls.modules = [load('vcc-ctests')]
 
     def invoke(self, m, root):
         path = root / 'sample.c'
@@ -83,21 +83,8 @@ class OracleTests(unittest.TestCase):
                 path.write_text('/* vcc-xfail: known bug */\nint main(void){return 0;}')
                 if m.__name__=='vcc-ctests': m.init(False,'runtime-hash')
                 with patch.object(m,'OUT',td), patch.object(m,'reference',return_value={'error':'oracle-compile','why':'timed out after 60s'}):
-                    if hasattr(m,'one'): result=m.one(('vcc','sample',str(path)))
-                    else: result=m.plan(('vcc','sample',str(path)))[0]	# (vcc-x86: vtest builds and runs the rest)
+                    result=m.one(('vcc','sample',str(path)))
                     self.assertEqual(result[1:3],('error','oracle-compile'))
-                    if not hasattr(m,'one'):
-                        # (and through the production wrapper, which must not build or run it: no vtest exists here)
-                        class SerialPool:	# (one process: the patches above stay in force)
-                            def __init__(self,*a,**k): pass
-                            def __enter__(self): return self
-                            def __exit__(self,*a): return False
-                            def map(self,f,xs,chunksize=1): return [f(x) for x in xs]
-                        with patch.object(m,'Pool',SerialPool), patch.object(m,'OUT',td), \
-                             patch.object(m.vtestlib,'build',side_effect=lambda cases,wd,*a: (os.makedirs(wd+'/o'),open(wd+'/o/build.tsv','w').close(),{})[2]) as built, patch.object(m.vtestlib,'run',return_value={}):
-                            [wrapped]=m.vtest_run([('vcc','sample',str(path))],1)
-                            self.assertEqual(wrapped[1:3],('error','oracle-compile'))
-                            self.assertEqual(built.call_args[0][0],[])	# (nothing was built for it)
 
     def test_link_silent_failure_and_execution_timeout(self):
         ct=self.modules[0]
@@ -124,22 +111,6 @@ class OracleTests(unittest.TestCase):
                 result = self.invoke(ct, Path(td))
                 self.assertEqual(result['skip'], 'ref-fail')
                 self.assertIn('unhandled guest exception', result['why'])
-
-    def test_native_signals_are_explicit_runtime_exclusions(self):
-        m = self.modules[1]
-        for rc, name in ((-6, 'SIGABRT'), (-11, 'SIGSEGV')):
-            with self.subTest(signal=name), tempfile.TemporaryDirectory() as td:
-                with patch.object(m, 'OUT', td), patch.object(m, 'sh', return_value=(0,b'',b'')), \
-                     patch.object(m, 'link', return_value=(0,'')), \
-                     patch.object(m, 'run', return_value=(rc,'',b'assertion detail')):
-                    result = self.invoke(m, Path(td))
-                    self.assertEqual(result['skip'], 'ref-runtime-fail')
-                    self.assertEqual(result['rc'], rc)
-                    self.assertEqual(result['phase'], 'native-run')
-                    self.assertEqual(result['signal'], name)
-                    self.assertEqual(result['stderr'], 'assertion detail')
-                    self.assertIn(name, result['why'])
-                    self.assertIn('assertion detail', result['why'])
 
     def test_runner_process_signal_remains_fatal(self):
         for m in (self.modules[0],):

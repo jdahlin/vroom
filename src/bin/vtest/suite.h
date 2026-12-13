@@ -14,6 +14,7 @@
 
 #include <array>
 #include <stddef.h>
+#include "common/attributes.h"
 #include <stdint.h>
 #include <stdlib.h>
 #include <string.h>
@@ -53,7 +54,7 @@ struct Host {
     const char *headers; /* VCC_INCDIR: vcc's own headers */
     /* the C runtime files programs are linked with (x86-64 Linux, glibc); null when absent */
     char *crt1, *crti, *crtn, *crtbegin, *crtend, *libc_nonshared;
-    char *libgcc, *libgcc_s, *libm, *libc;
+    char *libgcc, *libgcc_s, *libm, *libc, *libatomic;
     char *libstdcxx; /* the C++ runtime (libstdc++.so.6): null when absent */
     char *
         intrinsics_include; /* a directory with <immintrin.h> (a system's, not run); null when absent */
@@ -100,6 +101,9 @@ enum class ProbeFormat {
     Assembled, /* the object Probe::output_file as `sha256 HEX SIZE`; when the job fails, the FILE:LINE of each error and note */
     OutputFile, /* the file Probe::output_file the job wrote */
     Rendered,   /* Probe::render's text from the case's files */
+    Refusal, /* the diagnostics of a compile that must fail with status 1, vcc's source line numbers as N */
+    Stdout, /* standard output of a compile that succeeds without a word on stderr */
+    RefusalDump, /* standard output (a dump of the refusals), vcc's source line numbers as N */
     Report /* standard output, then `exit N` when not 0, then `stderr:` and the diagnostics */
 };
 /* checks on a probe's diagnostics, besides the snapshot (bits of Probe::checks) */
@@ -162,9 +166,16 @@ struct Case {
     char *symbols_path =
         nullptr; /* NAME.symbols: what the main object must define (symbols.cpp); null: not checked */
     char *xfail = nullptr;        /* a known failure: the TODO.md item */
-    int timeout_milliseconds = 0; /* 0: the run's */
+    int timeout_milliseconds = 0; /* 0: the run's; also the compile's limit */
+    enum class Build { Run, LinkOnly, CompileOnly } build = Build::Run;
+    bool output_free = false;   /* only the exit status is checked */
+    char *stdin_text = nullptr; /* what the program reads on standard input */
+    Array<char *> args;         /* its arguments after argv[0] */
     Expectation expect;
 };
+
+/* every symbol name of an object's symbol table (defined or not), one per line with a '\n' before the first; null when unreadable */
+char *object_all_names(const char *path);
 
 /* the defined symbols of an object as the text of a .symbols file (symbols.cpp); malloc'ed, null with *why */
 char *elf_canonical_text(const char *path);
@@ -183,6 +194,8 @@ struct Dropped {
 
 struct Options {
     const char *out_directory = nullptr;
+    const char *pic =
+        "-fno-PIE";            /* --pie, --pic: the code model of vcc's side */
     const char *level = "-O2"; /* vcc's level; a test's own -O flag wins */
     Array<char *> vflags;      /* more flags for vcc alone */
     Array<char *> filters;     /* substring of a case's name; none: all */
@@ -208,6 +221,9 @@ struct Suite {
         false; /* its cases are probes (snapshot.cpp): no build, no run */
     bool native_c =
         false; /* builds C programs for this host and links them against its C runtime */
+    bool link_atomic = false; /* also links libatomic (wide atomics call it) */
+    /* a check suite (check.h): judges its cases itself, nothing is built; o.list: only list them */
+    int (*run)(const Host &, const Options &) = nullptr;
     Suite *next = nullptr;
 };
 
@@ -218,8 +234,7 @@ struct SuiteRegistration {
 Suite *suite_first();
 
 char *text_dup(const char *s);
-char *text_format(const char *format, ...)
-    __attribute__((format(printf, 1, 2)));
+VFORMAT(1, 2) char *text_format(const char *format, ...);
 char *file_text(
     const char *path,
     size_t *length); /* malloc'ed, NUL after the end; null if unreadable */

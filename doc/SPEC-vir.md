@@ -1445,9 +1445,9 @@ not UB.  The interpreter's own tests are `test/vir/interpret/`. The tests of a p
 `keep-*.vir` (inputs it must not). The tests
 under `test/vir/bad/` must make `virtest` exit with status 1; a file named
 `bad/RULE-name.vir` (`RULE` a rule of section 12) must produce failures of
-exactly that rule. `bench/vir-test.py -j 6` runs them all; `--bless PATTERN`
-rewrites expectations; `--mutate N` runs random mutants of the units and
-requires that `virtest` never crashes.
+exactly that rule. `vtest suite vir -j 6` runs them all; `--bless -k PATTERN`
+rewrites expectations; `vtest suite vir-mutate` (`VTEST_MUTANTS=N`) runs random mutants of the
+units and requires that `virtest` never crashes.
 
 17.2 Required test sets before a step is done:
 - parser/printer: every instruction and flag once; round trip identical;

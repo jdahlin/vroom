@@ -21,21 +21,21 @@ repos:
         language: python
         entry: src/tools/check-no-conditional-operator.py
         files: ^src/(frontend/cplusplus|include/frontend/cplusplus)/.*\.(cpp|h)$
-      # The style checks of .clang-tidy (bench/cxx-lint.py, CI's cxx-lint step)
+      # The style checks of .clang-tidy (vtest check lint, CI's cxx-lint step)
       # on the staged .cpp files: no count above bench/cxx-lint-baseline.json.
       # Needs clang-tidy 23 and run-clang-tidy on PATH.
       - id: cxx-lint
         name: cxx-lint (.clang-tidy style checks against the baseline)
         language: system
-        entry: python3 bench/cxx-lint.py
+        entry: build/linux/src/vtest check lint
         files: ^src/.*\.cpp$
         exclude: ^src/(test|headers|runtime)/
         require_serial: true
-      # Types and enumerators are CamelCase (bench/type-names.py, CI's
+      # Types and enumerators are CamelCase (vtest check type-names, CI's
       # type-names step): no name beyond bench/type-names.baseline.
       - id: type-names
         name: types and enumerators are CamelCase
         language: system
-        entry: python3 bench/type-names.py
+        entry: build/linux/src/vtest check type-names
         files: ^src/.*\.(cpp|h)$
         exclude: ^src/(test|headers|runtime)/

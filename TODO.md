@@ -19,8 +19,7 @@ and need rechecking against VIR.
 
 - [ ] **T-vtest-more vtest (src/bin/vtest) and the harnesses.**  New work uses
   `bench/vtestlib.py` (AGENTS.md, Working conventions).  `vcc-x86.py`,
-  `vcc-torture-execute.py` and `vcc-gcc-dg.py` run the x86-64 C suites in two
-  processes (a build, a run).  Left: (1) the arm64 harnesses (`vcc-ctests.py`,
+  the C suites run as `vtest suite` (gcc, tcc, inline, alias, gcc-dg, gcc-execute).  Left: (1) the arm64 harnesses (`vcc-ctests.py`,
   the aarch64 modes of the two above, `vcc-abi.py`): they need a vtest for arm64
   on an arm64 host (loader with R_AARCH64 relocations), see the plan to run arm64
   and Windows on hosts of their own; (2) harnesses that need what vtest does not
@@ -40,7 +39,7 @@ and need rechecking against VIR.
   one ends in an editor `finish` whose canon renumbers the whole function
   (60% now).  Batching the independent loops of one scan into one editor
   session would remove it; the whole `vtest build` is 2.7 s on 6 threads.
-  From review of the harness port: vtest build has no per-compile timeout (vcc-gcc-dg.py's --compile-timeout is lost on x86-64);
+  From review of the harness port: vtest build's per-compile limit (`vcc-timeout`) is checked after the compile, not enforced (a job on the pool cannot be killed);
   the harnesses of tests.cmake read the default tool directory, not -DVCC_OUT; test-runtime-oracle.py checks plan() not vtest_run().
   vtest's loader, from review: `atexit` callbacks of host libc run only at native exit (run them before the finalizers);
   `_exit`/`_Exit` should skip finalizers and the stdio flush; an ifunc resolver runs before the signal and timeout
@@ -53,7 +52,7 @@ and need rechecking against VIR.
   (Linux: the kernel only charges touched pages against `RLIMIT_AS` with
   `port/reserve.h`'s on-demand mapping).  On macOS `RLIMIT_AS` is not
   enforced by the kernel at all, so the test's assumption does not hold
-  there; `bench/common-test.py` skips `reserve-test` on Darwin (`ci/macos.yml`)
+  there; the `unit-common-*` tests should skip `reserve-test` on Darwin (`ci/macos.yml`)
   until the test either checks Darwin's actual (non-)enforcement or is
   rewritten to assert something that holds on both.  Validated by: the skip
   reason naming this item; done when the test instead passes for a reason
@@ -520,8 +519,8 @@ generator, T14 KUnit, T15 static sizes, T13, T16, T17 after PIC/PIE.
   Vector elements wider than 128 bits and switch bounds outside signed
   128-bit representation remain explicitly unsupported.
   Runtime support on other targets remains incomplete.
-  *Validate:* `bench/vcc-bitint.py`, `vcc-bitint-constants.py`,
-  `vcc-bitint-abi.py`, `vcc-bitint-replay.py`, `vcc-bitint-float.py`, existing
+  *Validate:* `vtest suite bitint` and `vtest suite contracts`,
+  existing
   `test/vcc/bitint_constants.c`, `bitint_runtime.c`,
   `bitint_compound_padding.c` and `test/abi/bitint/`.
 - [ ] **Strict floating environment for wide integer casts**: Linux wide
@@ -655,7 +654,12 @@ generator, T14 KUnit, T15 static sizes, T13, T16, T17 after PIC/PIE.
   is rejected: the first overload resolution as an rvalue is made only for
   a move constructor (`statement/jump-statement.cpp`).  Validate: a cxx-run
   case with `-std=c++98`.
-- **C++: the standard's examples vcc gets wrong.**  `bench/cxx-spec-conformance.py
+- **C++: `[dcl.type.decltype]` example 2 lines 16 and 24 turned from refused to wrong.**  `f(42)` (valid: #1 is not viable, its
+  decltype implicitly uses `A<int>::~A()`) is now rejected with "the call is ambiguous: partial ordering does not separate the
+  specializations" instead of "the rules of [...] are not implemented yet": the missing SFINAE-on-implicit-destructor rule
+  now surfaces as a wrong rejection of valid code.  Found by `vtest suite cxx-spec --bless` (results.tsv); validate: the example
+  turns to pass.
+- **C++: the standard's examples vcc gets wrong.**  `vtest suite cxx-spec
   -v` lists 31 examples of n4861 where vcc's verdict is not the standard's: 26
   error lines accepted (access checks in `[class.access.spec]`,
   `[class.protected]`; `[dcl.link]`, `[dcl.stc]`, `[temp.local]`,
@@ -1013,7 +1017,7 @@ generator, T14 KUnit, T15 static sizes, T13, T16, T17 after PIC/PIE.
   signal traps stay a no-op; rm/mkdir messages from strerror; fixdep only as
   a whole path component and an existing executable.)  **fixdep path match by suffix** (`utils/shell.c:414`): require the
   configured kernel tree.  **Wrong errno text** (`utils/shell.c:552,568,577`).
-  *Validate:* `bench/vsh-test.py` rows against dash (trap, other fixdep
+  *Validate:* `vtest suite vsh` rows against dash (trap, other fixdep
   paths, ENOENT/EACCES/ENOTDIR messages).
 
 ## Tier 4: quality
@@ -1170,7 +1174,7 @@ lowering's vtables and base offsets follow it, but it is not cl.exe's
 here, 24 for clang), so such a class does not interoperate with MSVC-built
 code.  Write the vbptr/vtordisp layout in `abi/microsoft/layout.cpp`, then
 refuse (impl.msvc.layout) what it does not cover.  Validated by
-`bench/cxx-layout-ms.py` fixtures checked against clang's sizeof/offsetof.
+`vtest suite cxx-target` fixtures checked against clang's sizeof/offsetof.
 
 ## C++ layout: empty-subobject records at provisional virtual base offsets (2026-12-12, CodeRabbit on #1306)
 The Itanium layout's prepass (`abi/itanium/layout.cpp`, `with_primary_chain`)
@@ -1371,3 +1375,6 @@ resolves nowhere (`declared-templates.cpp`'s `template_type`,
   `bench/msvc-run-tests.py --on-windows` over `except.*` and a test per item.
 
 - diag: narrowing of -s.x: `signed char b{-s.x}` over a bit-field member is accepted without a diagnostic (clang: narrowing error); src/test/diag/cxx_narrowing_unary_bit_field.cpp is xfail in `vtest suite diag`.
+
+- [ ] **T-gcc-optimizer-gaps  gcc-dg / gcc-execute at -O1..3** (`vtest suite gcc-dg -O 2`, found 2026-12-14; the suites are registered at -O0): (1) constants not folded, so the `link_error`/`link_failure_*` call survives: gcc-dg torture/builtin-cproj-2, builtin-ctype-1, builtin-ctype-2, builtin-wctype-1, gcc-execute ieee/fp-cmp-6 and fp-cmp-9; (2) `__builtin_lceil`/`__builtin_lceill` are not builtins (torture/builtin-convert-1, -2, -3); (3) torture/pr94988 aborts at -O2 and -O3 (a miscompile).  Validated by: those tests passing at -O1..3, then registering the suites at all levels.
+- [ ] **T-gcc-dg-xfail  the 38 gcc-dg xfails** (src/test/gcc-dg/skip.tsv, `xfail` lines): `--param`, `-minline-all-stringops`, C23 features (`_Countof`, digit separators, tag compatibility, `__builtin_stdc_*`, `__builtin_clear_padding`), UCNs in identifiers, VIR slot/inline-asm limits.  Validated by: each line removed from the file with its fix.

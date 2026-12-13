@@ -290,7 +290,7 @@ is wired (`vpp -S`, `--obj`, `--objcmp`) and fails at `as` until WIN1-WIN3.
   (from `-S` text: no COFF yet), `--target x86_64-linux-gnu` 6000/6000.
   Existing targets: `vcc-same.py` 23914/23914 identical (new modes x0 x2 xc
   xe for x86-64 Linux), `vcc-diag.py` 229/229, `vcc-x86.py --suite vcc`
-  320/320, `vcc-stress.py` 36/36, the file-by-file build compiles (its link
+  320/320, `vtest suite stress` 36/36, the file-by-file build compiles (its link
   fails on `vir_failure_table`, as before this step); ASan: the sema run on
   135 header TUs and the attribute probes clean.
 - **Not done / deviations:** `-fms-extensions` on Windows (clang then makes

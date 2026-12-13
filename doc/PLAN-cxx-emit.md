@@ -47,7 +47,7 @@ not through VIR.
 - Typed handles (`SymbolIndex`, `StringIndex`, `LabelIndex`, as `EntityIndex`
   and `TypeIndex`), absence as a type and not `0` or an out-parameter,
   `enum class`, designated initializers, `override`, no `void *` context, no
-  ternaries.  Only the `bench/std-headers.py` allowlist's headers.
+  ternaries.  Only the `vtest check std-headers` allowlist's headers.
 - A step cuts lines as well (the net count goes in the step's status).
 - Object output stays byte for byte: `cxx-mangle-same.py --against`,
   `cxx-reuse.py`, `cxx-run.py` `-O0` symbols = clang's.
@@ -215,7 +215,7 @@ renamed `vir-build/` (pure rename; `cxx-run.py`, `cxx-nullptr.py`,
 vtable shape stay in `lower/` until U3.
 `git mv` into `abi/`, `emit/`, `vir-build/`; gather name lookup into
 `sema/lookup/` only if reading `sema/basic/name-lookup.cpp` and its
-neighbours shows it scattered (not read).  `bench/cxx-layering.py` extended (done 2026-12-09, checked on a planted include):
+neighbours shows it scattered (not read).  `vtest check cxx-layering` extended (done 2026-12-09, checked on a planted include):
 `abi/` and `emit/` never include `lower/`.
 
 ### U6 Delete `lower/` (= CV8)
@@ -398,7 +398,7 @@ What fails: `vcc-eh.py` 76 of 344 (10 programs: `cxx_array_dtor`,
 may throw where an exception needs a landing pad", 24 "a destructor that may
 throw", 8 "a throw where ... a landing pad", 8 "a conversion" (CV4's left
 list: partial construction of arrays and new, delegating constructors,
-destructors' epilogues), and `cxx-mangle-unit.py` 1 (`_Z6bitintDB7_DU9_` not
+destructors' epilogues), and `vtest suite cxx-mangle-unit` 1 (`_Z6bitintDB7_DU9_` not
 emitted).  These come first; then the default, then the deletion.
 
 U6, exceptions (2026-12-09): `dynamic_cast` to a reference is built directly;
@@ -441,7 +441,7 @@ throw.  Checked: cxx-run 10756/10756 at -O0..3, vcc-eh 344/344 and --lsda
 cxx-apple, vcc-abi, vccd-test, vcc-ctests (C), Stockfish (23 TUs, `bench`
 nodes as clang++'s), json (71 of 71 -c), Highway (134 of 137 linked and passed;
 the three lost fail in sema, `[temp.arg.nontype]`, on main too).
-`cxx-mangle-unit.py` uses `-fvir-cxx=on` (a `_BitInt` parameter is not built
+`vtest suite cxx-mangle-unit` uses `-fvir-cxx=on` (a `_BitInt` parameter is not built
 directly yet); `cxx-sema.py` blessed (lowering_lowered -8: functions only the C
 lowering built).  What is left of U6: deleting the body files of `lower/`, the
 `off` and `on` options, the type and symbol tables.

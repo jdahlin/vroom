@@ -1,0 +1,281 @@
+/*
+ * The vir-mutate suite: random mutants of the unit tests (src/test/vir) fed to virtest, which must exit 0 or 1
+ * (never crash or hang), alone and with --no-verify.  VTEST_MUTANTS=N sets how many (default 400; run it
+ * with the sanitizer build for the sanitizers' reports, as AGENTS.md says), VTEST_SEED the seed.  Each mutant
+ * is a function of its number and the seed, so a failure names a case that reruns.
+ */
+#include "../virtest/virtest.h"
+#include "check.h"
+#include <array>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <sys/mman.h>
+#include <unistd.h>
+
+namespace vtest_suite
+{
+
+namespace
+{
+
+struct Source {
+    char *text = nullptr;
+    size_t length = 0;
+};
+
+struct Random {
+    unsigned long long state = 0;
+    unsigned long long next()
+    {
+        state += 0x9e3779b97f4a7c15ULL;
+        unsigned long long z = state;
+        z = (z ^ (z >> 30)) * 0xbf58476d1ce4e5b9ULL;
+        z = (z ^ (z >> 27)) * 0x94d049bb133111ebULL;
+        return z ^ (z >> 31);
+    }
+    size_t below(size_t n)
+    {
+        if (!n)
+            return 0;
+        return static_cast<size_t>(next() % n);
+    }
+};
+
+Array<Source> sources;
+unsigned long long seed = 1;
+CheckCases mutate_cases;
+
+const std::array<const char *, 81> words = {"add",
+                                            "sub",
+                                            "br",
+                                            "brif",
+                                            "switch",
+                                            "ibr",
+                                            "asmgoto",
+                                            "ret",
+                                            "trap",
+                                            "call",
+                                            "proj",
+                                            "param",
+                                            "load.8u",
+                                            "store.4",
+                                            "memcpy",
+                                            "va_arg",
+                                            "asm",
+                                            "b0",
+                                            "b1",
+                                            "b999",
+                                            "v0",
+                                            "v1",
+                                            "v99",
+                                            "$0",
+                                            "$7",
+                                            "@f",
+                                            "@x",
+                                            "%s0",
+                                            "!0",
+                                            "&b1",
+                                            ":",
+                                            ",",
+                                            "(",
+                                            ")",
+                                            "[",
+                                            "]",
+                                            "{",
+                                            "}",
+                                            "..",
+                                            "...",
+                                            "->",
+                                            "=",
+                                            "-1",
+                                            "0",
+                                            "4294967296",
+                                            "18446744073709551615",
+                                            "99999999999999999999",
+                                            "0x1p+0",
+                                            "0x1.8p-1074",
+                                            "bits:0x7ff0000000000000",
+                                            ":i32",
+                                            ":i64",
+                                            ":f64",
+                                            ":ptr",
+                                            ":multi",
+                                            "nsw",
+                                            "exact",
+                                            "volatile",
+                                            "align 4",
+                                            "align 3",
+                                            "tag 1",
+                                            "likely",
+                                            "loop",
+                                            "addr",
+                                            "slot",
+                                            "func",
+                                            "sig",
+                                            "data",
+                                            "extern",
+                                            "mem 8 align 8",
+                                            "sret",
+                                            "none",
+                                            "int:int:int:int",
+                                            "labels 99",
+                                            "outs(",
+                                            "ins(",
+                                            "clobber(",
+                                            "\"",
+                                            "\\",
+                                            "\n",
+                                            "exposure"};
+
+/* the bytes of data[0..*length) edited in place or reallocated */
+char *mutate(Random *rng, const Source &src, size_t *length_out)
+{
+    size_t capacity = src.length * 2 + 4096;
+    char *b = static_cast<char *>(malloc(capacity));
+    memcpy(b, src.text, src.length);
+    size_t n = src.length;
+    const std::array<int, 6> counts = {1, 1, 2, 3, 5, 1};
+    int edits = counts[rng->below(counts.size())];
+    for (int e = 0; e < edits && n; e++) {
+        int kind = static_cast<int>(rng->below(7));
+        size_t i = rng->below(n);
+        if (kind == 0) { /* delete a few bytes */
+            size_t k = 1 + rng->below(8);
+            if (i + k > n)
+                k = n - i;
+            memmove(b + i, b + i + k, n - i - k);
+            n -= k;
+        } else if (kind == 1) {
+            b[i] = static_cast<char>(rng->below(256));
+        } else if (kind == 2) { /* insert a word */
+            const char *w = words[rng->below(words.size())];
+            size_t wl = strlen(w);
+            if (n + wl + 1 < capacity) {
+                memmove(b + i + wl + 1, b + i, n - i);
+                memcpy(b + i, w, wl);
+                b[i + wl] = ' ';
+                n += wl + 1;
+            }
+        } else if (kind == 3 || kind == 4 ||
+                   kind == 6) { /* duplicate, swap or delete a line */
+            size_t a = i;
+            while (a > 0 && b[a - 1] != '\n')
+                a--;
+            size_t z = i;
+            while (z < n && b[z] != '\n')
+                z++;
+            if (z < n)
+                z++;
+            size_t other = rng->below(n);
+            while (other > 0 && b[other - 1] != '\n')
+                other--;
+            size_t other_end = other;
+            while (other_end < n && b[other_end] != '\n')
+                other_end++;
+            if (other_end < n)
+                other_end++;
+            if (kind == 6) {
+                memmove(b + a, b + z, n - z);
+                n -= z - a;
+            } else if (kind == 3 && n + (z - a) < capacity) {
+                memmove(b + other + (z - a), b + other, n - other);
+                size_t from = a;
+                if (other <= a)
+                    from = a + (z - a);
+                memcpy(b + other, b + from, z - a);
+                n += z - a;
+            } else if (kind == 4 && z - a == other_end - other) {
+                for (size_t k = 0; k < z - a; k++) {
+                    char t = b[a + k];
+                    b[a + k] = b[other + k];
+                    b[other + k] = t;
+                }
+            }
+        } else if (kind == 5) { /* truncate */
+            n = i;
+        }
+    }
+    *length_out = n;
+    return b;
+}
+
+char *judge_mutant(void *, int index)
+{
+    Random rng;
+    rng.state = seed * 1000003ULL + static_cast<unsigned long long>(index);
+    const Source &src =
+        sources[static_cast<int>(rng.below(static_cast<size_t>(sources.n)))];
+    bool no_verify = rng.below(2) == 0;
+    size_t length = 0;
+    char *data = mutate(&rng, src, &length);
+    int fd = memfd_create("mutant", 0);
+    if (write(fd, data, length) != static_cast<ssize_t>(length))
+        return text_dup("cannot write the mutant");
+    char *path = text_format("/proc/self/fd/%d", fd);
+    std::array<char *, 4> argv = {const_cast<char *>("virtest"), nullptr,
+                                  nullptr, nullptr};
+    int argc = 1;
+    if (no_verify)
+        argv[static_cast<size_t>(argc++)] = const_cast<char *>("--no-verify");
+    argv[static_cast<size_t>(argc++)] = path;
+    alarm(60);
+    Capture capture;
+    capture_begin(&capture);
+    int status = virtest::run(argc, argv.data());
+    char *out = nullptr, *err = nullptr;
+    size_t out_length = 0, err_length = 0;
+    capture_end(&capture, &out, &out_length, &err, &err_length);
+    if (status != 0 && status != 1) {
+        const char *mode = "verified";
+        if (no_verify)
+            mode = "--no-verify";
+        return text_format("status %d (%s):\n%.600s", status, mode, err);
+    }
+    return nullptr;
+}
+
+int run_mutate(const Host &h, const Options &o)
+{
+    mutate_cases.suite = "vir-mutate";
+    char *directory = text_format("%s/src/test/vir", h.source_root);
+    const std::array<const char *, 1> suffixes = {".vir"};
+    Array<char *> files;
+    files_below(directory, suffixes.data(), 1, &files);
+    for (int i = 0; i < files.n; i++) {
+        char *path = text_format("%s/%s", directory, files[i]);
+        Source &s = sources.add();
+        s.text = file_text(path, &s.length);
+        if (!s.text) {
+            sources.n--;
+            continue;
+        }
+        /* the unit without its expectation */
+        for (size_t k = 0; k + 6 <= s.length; k++)
+            if ((k == 0 || s.text[k - 1] == '\n') &&
+                !memcmp(s.text + k, "; ---\n", 6)) {
+                s.length = k;
+                break;
+            }
+    }
+    int count = 400;
+    if (const char *e = getenv("VTEST_MUTANTS"))
+        count = atoi(e);
+    if (const char *e = getenv("VTEST_SEED"))
+        seed = strtoull(e, nullptr, 10);
+    for (int i = 0; i < count; i++)
+        mutate_cases.names.add() = text_format("mutant-%d", i);
+    mutate_cases.judge = judge_mutant;
+    mutate_cases.forked = true;
+    return check_run(&mutate_cases, o);
+}
+
+Suite mutate_suite = {
+    .name = "vir-mutate",
+    .about = "random mutants of the VIR units: virtest never crashes or hangs",
+    .run = run_mutate};
+SuiteRegistration mutate_registration(&mutate_suite);
+
+} // namespace
+
+} // namespace vtest_suite

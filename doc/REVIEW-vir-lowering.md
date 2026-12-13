@@ -63,7 +63,7 @@ were already dropped at the branch start).  F5 predates the lowering work.
   once per block when a variable defined at the top is read after about
   50 000 sequential `if`s that do not touch it: SIGSEGV on the stack guard.
   `vw_readv` now bails to the direct emitter when the stack runs low
-  (`vstack_low`); `bench/vcc-stress.py` case `vir-read-60k-blocks-down`.
+  (`vstack_low`); `vtest suite stress` case `vir-read-60k-blocks-down`.
 - **O2 (silent corruption on a limit), fixed after the review.**
   `vir_blk.nparam` is 16 bits and wrapped: a function with 70 000 locals
   updated in a loop built "successfully" with a block of 70 000 parameters

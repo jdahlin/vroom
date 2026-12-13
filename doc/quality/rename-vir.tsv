@@ -1137,7 +1137,7 @@ tl_ctx	vir_context_thread	variable	vir/vir.c
 # peek	vir_parse_token_peek	unsafe	vir/parse.c	also a word in 12 files outside the VIR set (e.g. src/frontend/c/attribute.c, src/frontend/c/ccimpl.h) [was function]
 # pop	vir_parse_operand_record	unsafe	vir/parse.c	also a word in 47 files outside the VIR set (e.g. TODO.md, bench/clangdiag.py) [was type]
 # ppos	vir_parse_position	unsafe	vir/parse.c	also a word in 1 files outside the VIR set (e.g. src/frontend/c/format-check.c) [was type]
-# ps	vir_parse_state	unsafe	vir/parse.c	also a word in 18 files outside the VIR set (e.g. bench/vcc-stress.py, bench/vcc-x86.py) [was type]
+# ps	vir_parse_state	unsafe	vir/parse.c	also a word in 18 files outside the VIR set (e.g. vtest suite stress, bench/vcc-x86.py) [was type]
 # tok	vir_parse_token	unsafe	vir/parse.c	also a word in 37 files outside the VIR set (e.g. bench/vbench.py, src/bin/lextest/lextest.c) [was type]
 # type_of	vir_parse_token_type	unsafe	vir/parse.c	also a word in 1 files outside the VIR set (e.g. src/platform/wasm/wasm.c) [was function]
 # is_const	vir_print_value_is_constant	unsafe	vir/print.c	same old name in vir/alloc.c, vir/print.c [was function]
