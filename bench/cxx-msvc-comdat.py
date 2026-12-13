@@ -22,6 +22,12 @@ def main():
         if not re.search(r'\.section\t"[^"]*\$' + re.escape(mangled) + r'",[^\n]*,discard,"' + re.escape(mangled) + '"', r.stdout):
             raise SystemExit(f'{name}: not in a discard (COMDAT) section:\n{r.stdout}')
     print('msvc selectany: 3 COMDATs')
+    cast = ROOT / 'src/test/cxx/target/msvc-pointer-to-small-int.cpp'
+    for target, rejected in (('x86_64-pc-windows-msvc', False), ('x86_64-linux-gnu', True)):
+        r = subprocess.run([args.vpp, f'--target={target}', '-x', 'c++', '-fsyntax-only', str(cast)], text=True, capture_output=True)
+        if bool(r.returncode) != rejected:
+            raise SystemExit(f'{target}: a pointer cast to a smaller integer should be {"an error" if rejected else "accepted"}:\n{r.stderr}')
+    print('msvc pointer casts: ok')
 
 
 main()
