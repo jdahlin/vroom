@@ -96,6 +96,13 @@ static bool inheritance_bases(const SemanticAnalysis &analysis, EntityIndex c,
     return ok;
 }
 
+/* a class (not an enum, which has no members either) without data */
+static bool empty_record(const SemanticAnalysis &analysis, EntityIndex e)
+{
+    return analysis.entity_table[e].kind == Entity::Kind::ClassType &&
+           analysis.empty_class(e);
+}
+
 /* whether class c has an empty class anywhere among its bases */
 static bool has_empty_base(const SemanticAnalysis &analysis, EntityIndex c,
                            unsigned depth)
@@ -107,7 +114,8 @@ static bool has_empty_base(const SemanticAnalysis &analysis, EntityIndex c,
                 .entity;
         if (!of || depth >= 64)
             return true;
-        if (analysis.empty_class(of) || has_empty_base(analysis, of, depth + 1))
+        if (empty_record(analysis, of) ||
+            has_empty_base(analysis, of, depth + 1))
             found = true;
     }
     return found;
@@ -125,7 +133,7 @@ static bool has_empty_subobject(const SemanticAnalysis &analysis, EntityIndex c,
     for (EntityIndex id : analysis.bases_of(x)) {
         const Type &t =
             analysis.type_table[analysis.entity_table[id].type.unqualified()];
-        if (!t.entity || analysis.empty_class(t.entity) ||
+        if (!t.entity || empty_record(analysis, t.entity) ||
             has_empty_subobject(analysis, t.entity, depth + 1))
             return true;
     }
@@ -134,7 +142,7 @@ static bool has_empty_subobject(const SemanticAnalysis &analysis, EntityIndex c,
             continue;
         const Type &t =
             analysis.type_table[analysis.entity_table[id].type.unqualified()];
-        if (t.entity && (analysis.empty_class(t.entity) ||
+        if (t.entity && (empty_record(analysis, t.entity) ||
                          has_empty_subobject(analysis, t.entity, depth + 1)))
             return true;
     }
@@ -313,13 +321,14 @@ static bool class_layout_first(const SemanticAnalysis &analysis,
                 analysis.entity_table[t.entity].details().base_count > 1;
             bool leads_empty =
                 t.entity && has_empty_base(analysis, t.entity, 0);
-            if ((several_bases && t.entity && analysis.empty_class(t.entity)) ||
+            if ((several_bases && t.entity &&
+                 empty_record(analysis, t.entity)) ||
                 (several_bases && leads_empty) || (listed_bases && leads_empty))
                 return false;
             listed_bases++;
         }
         if (!member.base_subobject && t.kind == Type::Kind::ClassType &&
-            t.entity && analysis.empty_class(t.entity))
+            t.entity && empty_record(analysis, t.entity))
             has_empty_member = true;
     }
     {
@@ -334,7 +343,7 @@ static bool class_layout_first(const SemanticAnalysis &analysis,
             analysis.type_table[analysis.entity_table[b].type.unqualified()]
                 .entity;
         if (of && analysis.entity_table[of].details().base_count > 1 &&
-            analysis.empty_class(of))
+            empty_record(analysis, of))
             return false;
     }
     /* [msvc.layout.base] the members list holds the bases that are not
@@ -435,7 +444,7 @@ static bool class_layout_first(const SemanticAnalysis &analysis,
         EntityIndex of =
             analysis.type_table[analysis.entity_table[b].type.unqualified()]
                 .entity;
-        if (of && analysis.empty_class(of)) {
+        if (of && empty_record(analysis, of)) {
             run++;
         } else {
             runs.append(run);
@@ -555,7 +564,7 @@ static bool class_layout_first(const SemanticAnalysis &analysis,
     alignment = std::max(alignment, x.details().requested_alignment);
     /* [msvc.layout.empty] a class with no bytes is as big as it is
        aligned (1 when it has no alignment of its own) */
-    out.zero_sized = !size && !analysis.empty_class(index);
+    out.zero_sized = !size && !empty_record(analysis, index);
     if (!size)
         size = alignment;
     if (!align_checked(size, alignment, out.size))
@@ -613,7 +622,7 @@ static bool leads_with_zero_sized(const SemanticAnalysis &analysis,
         if (member.base_subobject)
             continue;
         const Type &t = analysis.type_table[member.type.unqualified()];
-        return t.entity && analysis.empty_class(t.entity);
+        return t.entity && empty_record(analysis, t.entity);
     }
     return true;
 }
@@ -649,7 +658,7 @@ static bool class_layout_general(const SemanticAnalysis &analysis,
                 .entity;
         if (!of)
             return false;
-        bool empty = analysis.empty_class(of);
+        bool empty = empty_record(analysis, of);
         if (empty || has_empty_subobject(analysis, of, 0))
             bases_with_empties++;
         if (!empty && has_empty_subobject(analysis, of, 0))
@@ -663,7 +672,7 @@ static bool class_layout_general(const SemanticAnalysis &analysis,
         EntityIndex of =
             analysis.type_table[analysis.entity_table[b].type.unqualified()]
                 .entity;
-        if (of && analysis.empty_class(of) &&
+        if (of && empty_record(analysis, of) &&
             !single_base_chain(analysis, of, 0))
             return false;
     }
@@ -717,27 +726,27 @@ static bool class_layout_general(const SemanticAnalysis &analysis,
             return false;
         uint64_t offset = 0;
         if (have_previous &&
-            (analysis.empty_class(previous) ||
+            (empty_record(analysis, previous) ||
              has_empty_subobject(analysis, previous, 0)) &&
             leads_with_zero_sized(analysis, of, depth + 1)) {
             /* (a base with bytes that leads with a zero-sized member
                overlaps the empty base in clang's placement: not modelled) */
-            if (!analysis.empty_class(of))
+            if (!empty_record(analysis, of))
                 return false;
             size++;
         }
         if (!align_checked(size, field.alignment, offset))
             return false;
         size = offset;
-        if (!analysis.empty_class(of))
+        if (!empty_record(analysis, of))
             size += field.size;
         previous = of;
         have_previous = true;
         have_empty_base = have_empty_base ||
                           has_empty_subobject(analysis, of, 0) ||
-                          analysis.empty_class(of);
+                          empty_record(analysis, of);
         alignment = std::max(alignment, field.alignment);
-        if (!analysis.empty_class(of))
+        if (!empty_record(analysis, of))
             out.members.append({.entity = id, .offset = offset});
     }
     for (EntityIndex id : analysis.members_of(x)) {
@@ -757,7 +766,7 @@ static bool class_layout_general(const SemanticAnalysis &analysis,
         /* (an empty member beside an empty base or an empty member: clang
            moves them apart by rules not modelled) */
         const Type &mt = analysis.type_table[member.type.unqualified()];
-        bool empty_member = mt.entity && analysis.empty_class(mt.entity);
+        bool empty_member = mt.entity && empty_record(analysis, mt.entity);
         /* (a zero-length array: its placement is the first path's) */
         if (!field.size && !empty_member)
             return false;
@@ -788,9 +797,17 @@ static bool class_layout(const SemanticAnalysis &analysis, EntityIndex index,
     out.size = 0;
     out.alignment = 1;
     /* bit-fields, packing and alignment attributes: the first path's,
-       for classes with no empty subobject (whose placement it lacks) */
-    if (!has_empty_subobject(analysis, index, 0) &&
-        class_layout_first(analysis, index, out, depth))
+       for classes with no empty base (whose placement it lacks) */
+    bool empty_base = false;
+    for (EntityIndex b : analysis.bases_of(analysis.entity_table[index])) {
+        EntityIndex of =
+            analysis.type_table[analysis.entity_table[b].type.unqualified()]
+                .entity;
+        if (!of || empty_record(analysis, of) ||
+            has_empty_subobject(analysis, of, 0))
+            empty_base = true;
+    }
+    if (!empty_base && class_layout_first(analysis, index, out, depth))
         return true;
     out.members.clear();
     return false;
