@@ -510,6 +510,8 @@ bench/vbench.py gate                # performance gate: instructions vs the merg
 bench/quality.py [--clones N]       # source quality numbers: duplication, private copies of what common/ offers; common/ and port/ gated apart, threads, state, module includes (PLAN-quality.md, 3 s)
 bench/quality.py --check            # ... none above bench/quality-baseline.json (--bless rewrites it)
 bench/vcc-x86.py -j 6 [-O L] [--vflags F]  # the C suites for x86-64 (-O L: vcc's level, the test's own -O wins; clang stays -O2) on an x86-64 host: vcc -S, clang -c, glibc, native (~10 s; first run ~10 min for the references); --vflags "-fvir-verify -fvir-check": VIR's reports fail a test
+bench/vcc-x86.py -j 6 --vtest [--no-cache]   # the same suites with vcc's side built by one `vtest build` and run by one `vtest run` (src/bin/vtest: vcc, vlink and a loader in a process each, no process per test; all 2374 tests in ~7 s, was minutes); TLS, constructor priorities and ifuncs are built the usual way; VTEST_TIMES=1 prints stage times and the slowest builds
+bench/vtest-test.py                  # vtest itself: exit status, libm, SIGSEGV, SIGABRT, a hang, a compile error through one build and one run (<2 s; CMake target vtest-check, CI x86)
 bench/fetch-testsuites.sh llvm-mingw # the pinned MinGW-w64 sysroot (UCRT) -> work/llvm-mingw (SHA-256 checked; no-op when there)
 bench/vcc-win64.py -j 6 --ref-only  # the C suites for x86_64-w64-mingw32: clang + lld + llvm-mingw sysroot, run under Wine (~60 s cold, <1 s cached)
 bench/vcc-win64.py -j 6 [--own] [--vir] [--seh]   # ... and vcc's side, by default vcc only: vpp -c, vcc's driver links (vlink + libvccrt.a built by vcc + the CRT), PATH empty on vcc's side, no foreign input in the map (doc/PLAN-win64.md; ~40 s, <2 s cached)

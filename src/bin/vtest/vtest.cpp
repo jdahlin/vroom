@@ -4,6 +4,9 @@
  *   vtest build MANIFEST -d OUTDIR [-j N] [--link FILE]...
  *   vtest run -d OUTDIR [--timeout MS] [ID...]
  *
+ * `run` exits 3 when a test left stdout or stderr unusable (freopen, fclose); it
+ * has saved its results, and running it again goes on with the tests not yet run.
+ *
  * The stages are separate processes so that a test can be debugged alone
  * (gdb --args vtest run -d OUTDIR ID) and a crash in one cannot take the
  * compiler down.
@@ -19,9 +22,10 @@
  *            2 are ID.out and ID.runerr while it runs.  One test at a time.
  *
  * OUTDIR/build.tsv (build) and results.tsv (run, every test of build.tsv): ID,
- * status, code per line.  Status: built, compile, link, load (code 1), ok
+ * status, code per line.  Status: built, unsupported (TLS, constructor priorities, ifunc: built the usual way), compile, link, load (code 1), ok
  * (code: the exit status), signal (code: the signal), timeout.
  */
+#include <algorithm>
 #include <array>
 #include <atomic>
 #include <bit>
@@ -60,11 +64,22 @@ struct Test {
     int argc;
     const char *status; /* see the file comment */
     int code;
+    double milliseconds; /* compile and link */
 };
 
 Test *tests;
 int test_count;
 const char *out_directory;
+std::atomic<long long> compile_nanoseconds, link_nanoseconds, scan_nanoseconds;
+
+long long clock_nanoseconds()
+{
+    timespec ts{};
+    clock_gettime(CLOCK_MONOTONIC, &ts);
+    return ts.tv_sec * 1000000000ll + ts.tv_nsec;
+}
+
+bool link_pie;
 char **link_inputs;
 int link_input_count;
 
@@ -80,12 +95,50 @@ const char *status_text(const Test *t)
     return "?";
 }
 
-/* compile and link one test: the pool's item */
-void test_build(void *arg, size_t k)
+/* what an object needs that running it in this process cannot give: thread-local
+   storage (the image gets no TLS block), constructor priorities (the default
+   layout of vlink keeps input order) and ifuncs (vlink emits no IRELATIVE);
+   the harness builds those the usual way */
+const char *object_unsupported(const char *path)
 {
-    Test *t = &tests[k];
+    FILE *f = fopen(path, "rb");
+    if (!f)
+        return nullptr;
+    fseek(f, 0, SEEK_END);
+    long length = ftell(f);
+    fseek(f, 0, SEEK_SET);
+    char *file = static_cast<char *>(malloc(static_cast<size_t>(length)));
+    const char *reason = nullptr;
+    if (fread(file, 1, static_cast<size_t>(length), f) ==
+        static_cast<size_t>(length)) {
+        auto *eh = at<Elf64_Ehdr>(file);
+        auto *sh = at<Elf64_Shdr>(file + eh->e_shoff);
+        const char *names = file + sh[eh->e_shstrndx].sh_offset;
+        for (int i = 0; i < eh->e_shnum; i++) {
+            const char *n = names + sh[i].sh_name;
+            if (sh[i].sh_flags & SHF_TLS)
+                reason = "thread-local storage";
+            if (sh[i].sh_type == SHT_SYMTAB) {
+                auto *syms = at<Elf64_Sym>(file + sh[i].sh_offset);
+                for (size_t k = 0; k < sh[i].sh_size / sizeof(Elf64_Sym); k++)
+                    if (ELF64_ST_TYPE(syms[k].st_info) == STT_GNU_IFUNC)
+                        reason = "ifunc";
+            }
+            if (!strncmp(n, ".init_array.", 12) ||
+                !strncmp(n, ".fini_array.", 12) || !strncmp(n, ".ctors.", 7) ||
+                !strncmp(n, ".dtors.", 7))
+                reason = "constructor priorities";
+        }
+    }
+    fclose(f);
+    free(file);
+    return reason;
+}
+
+/* compile and link one test: the pool's item */
+void test_build_one(Test *t)
+{
     std::array<char, 4096> object{}, image{}, errfile{};
-    (void)arg;
 
     test_path(object.data(), object.size(), t, ".o");
     test_path(image.data(), image.size(), t, ".exe");
@@ -102,8 +155,23 @@ void test_build(void *arg, size_t k)
     av[n++] = object.data();
     av[n] = nullptr;
     driver::Environment e = {.cwd = t->cwd, .outfd = devnull, .errfd = errfd};
+    long long t0 = clock_nanoseconds();
     int status = driver::job_run(n, av, &e);
+    compile_nanoseconds += clock_nanoseconds() - t0;
     free(av);
+    const char *reason = nullptr;
+    t0 = clock_nanoseconds();
+    if (!status)
+        reason = object_unsupported(object.data());
+    scan_nanoseconds += clock_nanoseconds() - t0;
+    if (reason) {
+        dprintf(errfd, "vtest: not run here: %s\n", reason);
+        t->status = "unsupported";
+        t->code = 0;
+        close(errfd);
+        close(devnull);
+        return;
+    }
     if (status) {
         t->status = "compile";
         t->code = status;
@@ -115,13 +183,17 @@ void test_build(void *arg, size_t k)
         calloc(static_cast<size_t>(link_input_count) + 6, sizeof(char *)));
     n = 0;
     lv[n++] = const_cast<char *>("vlink");
-    lv[n++] = const_cast<char *>("-pie");
+    if (link_pie)
+        lv[n++] = const_cast<char *>("-pie");
+    else
+        lv[n++] = const_cast<char *>("-no-pie");
     lv[n++] = const_cast<char *>("-o");
     lv[n++] = image.data();
     lv[n++] = object.data();
     for (int i = 0; i < link_input_count; i++)
         lv[n++] = link_inputs[i];
     lv[n] = nullptr;
+    t0 = clock_nanoseconds();
     port::Directory dir(out_directory);
     FILE *err = fdopen(errfd, "a");
     if (!dir || !err) {
@@ -129,6 +201,7 @@ void test_build(void *arg, size_t k)
     } else {
         status = ld::ld_main(n, lv, dir.dir(), err);
     }
+    link_nanoseconds += clock_nanoseconds() - t0;
     if (err)
         fclose(err);
     free(lv);
@@ -141,22 +214,54 @@ void test_build(void *arg, size_t k)
     t->status = "built";
 }
 
+void test_build(void *arg, size_t k)
+{
+    long long started = clock_nanoseconds();
+    (void)arg;
+    test_build_one(&tests[k]);
+    tests[k].milliseconds =
+        static_cast<double>(clock_nanoseconds() - started) * 1e-6;
+}
+
 /* ---- the loader ---- */
 
 using MainFunction = int (*)(int, char **, char **);
 
+struct Image;
+char *address_at(const Image *img, uint64_t address);
+
 struct Image {
     char *base;
+    char *map_start;
     size_t size;
     MainFunction main_function;
+    char *
+        eh_frame; /* the image's unwind tables, registered while the test runs */
+    const uint64_t *init_array;
+    size_t init_count;
+    const uint64_t *fini_array;
+    size_t fini_count;
 };
+
+char *address_at(const Image *img, uint64_t address)
+{
+    return std::bit_cast<char *>(std::bit_cast<uint64_t>(img->base) + address);
+}
 
 sigjmp_buf test_exit;
 volatile sig_atomic_t test_running;
 volatile int test_exit_code;
 
+const uint64_t *current_fini;
+size_t current_fini_count;
+
 [[noreturn]] void test_end(int code)
 {
+    /* (what exit does after atexit: the image's destructors, last first) */
+    size_t n = current_fini_count;
+    current_fini_count = 0;
+    while (n--)
+        std::bit_cast<void (*)()>(current_fini[n])();
     fflush(nullptr);
     test_exit_code = code;
     siglongjmp(test_exit, 1);
@@ -209,35 +314,51 @@ bool image_load(const char *path, Image *img, char *why, size_t why_size)
     fclose(f);
     auto *eh = at<Elf64_Ehdr>(file);
     auto *ph = at<Elf64_Phdr>(file + eh->e_phoff);
-    uint64_t high = 0;
+    uint64_t high = 0, low = ~uint64_t{0};
     for (int i = 0; i < eh->e_phnum; i++)
-        if (ph[i].p_type == PT_LOAD && ph[i].p_vaddr + ph[i].p_memsz > high)
-            high = ph[i].p_vaddr + ph[i].p_memsz;
-    size_t size = (high + 4095) & ~size_t{4095};
-    void *base = mmap(nullptr, size, PROT_READ | PROT_WRITE,
-                      MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
+        if (ph[i].p_type == PT_LOAD) {
+            high = std::max(high, ph[i].p_vaddr + ph[i].p_memsz);
+            low = std::min(low, ph[i].p_vaddr);
+        }
+    /* a position independent image goes anywhere; a fixed one (-no-pie) at its
+       addresses, one test at a time */
+    bool fixed = eh->e_type == ET_EXEC;
+    if (!fixed)
+        low = 0;
+    low &= ~uint64_t{4095};
+    size_t size = ((high + 4095) & ~size_t{4095}) - low;
+    void *want = nullptr;
+    int map_flags = MAP_PRIVATE | MAP_ANONYMOUS;
+    if (fixed) {
+        want = std::bit_cast<void *>(low);
+        map_flags |= MAP_FIXED_NOREPLACE;
+    }
+    void *base = mmap(want, size, PROT_READ | PROT_WRITE, map_flags, -1, 0);
     if (base == MAP_FAILED) {
         free(file);
         snprintf(why, why_size, "mmap failed");
         return false;
     }
+    img->map_start = static_cast<char *>(base);
     img->base = static_cast<char *>(base);
+    if (fixed)
+        img->base = nullptr;
     img->size = size;
     const Elf64_Dyn *dynamic = nullptr;
     for (int i = 0; i < eh->e_phnum; i++) {
         if (ph[i].p_type == PT_LOAD)
-            memcpy(img->base + ph[i].p_vaddr, file + ph[i].p_offset,
+            memcpy(address_at(img, ph[i].p_vaddr), file + ph[i].p_offset,
                    ph[i].p_filesz);
         if (ph[i].p_type == PT_DYNAMIC)
-            dynamic = at<Elf64_Dyn>(img->base + ph[i].p_vaddr);
+            dynamic = at<Elf64_Dyn>(address_at(img, ph[i].p_vaddr));
     }
     const Elf64_Rela *rela = nullptr, *jmprel = nullptr;
-    size_t rela_size = 0, jmprel_size = 0, init_count = 0;
+    size_t rela_size = 0, jmprel_size = 0, init_count = 0, fini_count = 0;
     const Elf64_Sym *symtab = nullptr;
     const char *strtab = nullptr;
-    const uint64_t *init_array = nullptr;
+    const uint64_t *init_array = nullptr, *fini_array = nullptr;
     for (const Elf64_Dyn *d = dynamic; d && d->d_tag != DT_NULL; d++) {
-        char *p = img->base + d->d_un.d_ptr;
+        char *p = address_at(img, d->d_un.d_ptr);
         switch (d->d_tag) {
         case DT_RELA:
             rela = at<Elf64_Rela>(p);
@@ -260,6 +381,12 @@ bool image_load(const char *path, Image *img, char *why, size_t why_size)
         case DT_INIT_ARRAY:
             init_array = at<uint64_t>(p);
             break;
+        case DT_FINI_ARRAY:
+            fini_array = at<uint64_t>(p);
+            break;
+        case DT_FINI_ARRAYSZ:
+            fini_count = d->d_un.d_val / 8;
+            break;
         case DT_INIT_ARRAYSZ:
             init_count = d->d_un.d_val / 8;
             break;
@@ -273,38 +400,56 @@ bool image_load(const char *path, Image *img, char *why, size_t why_size)
         for (size_t i = 0; tables[t] && i < sizes[t] / sizeof(Elf64_Rela);
              i++) {
             const Elf64_Rela *r = &tables[t][i];
-            auto *where = at<uint64_t>(img->base + r->r_offset);
+            auto *where = at<uint64_t>(address_at(img, r->r_offset));
             uint32_t type = ELF64_R_TYPE(r->r_info);
+            if (type ==
+                R_X86_64_IRELATIVE) { /* an ifunc: its resolver's answer */
+                *where = std::bit_cast<uint64_t (*)()>(
+                    address_at(img, static_cast<uint64_t>(r->r_addend)))();
+                continue;
+            }
             if (type == R_X86_64_RELATIVE) {
                 *where = std::bit_cast<uint64_t>(img->base) +
                          static_cast<uint64_t>(r->r_addend);
                 continue;
             }
             if (type != R_X86_64_GLOB_DAT && type != R_X86_64_JUMP_SLOT &&
-                type != R_X86_64_64) {
+                type != R_X86_64_64 && type != R_X86_64_COPY) {
                 snprintf(why, why_size, "unsupported relocation type %u", type);
-                munmap(img->base, size);
+                munmap(img->map_start, size);
                 free(file);
                 return false;
             }
             const Elf64_Sym *s = &symtab[ELF64_R_SYM(r->r_info)];
             void *address = nullptr;
-            if (s->st_shndx != SHN_UNDEF) {
-                address = img->base + s->st_value;
+            if (s->st_shndx != SHN_UNDEF && type != R_X86_64_COPY) {
+                address = address_at(img, s->st_value);
             } else {
                 address = symbol_resolve(strtab + s->st_name);
             }
             if (!address && ELF64_ST_BIND(s->st_info) != STB_WEAK) {
                 snprintf(why, why_size, "undefined symbol %s",
                          strtab + s->st_name);
-                munmap(img->base, size);
+                munmap(img->map_start, size);
                 free(file);
                 return false;
+            }
+            if (type == R_X86_64_COPY) {
+                memcpy(where, address, s->st_size);
+                continue;
             }
             *where = std::bit_cast<uint64_t>(address);
             if (type == R_X86_64_64)
                 *where += static_cast<uint64_t>(r->r_addend);
         }
+    }
+    img->eh_frame = nullptr;
+    {
+        auto *shdr = at<Elf64_Shdr>(file + eh->e_shoff);
+        const char *section_names = file + shdr[eh->e_shstrndx].sh_offset;
+        for (int i = 0; i < eh->e_shnum; i++)
+            if (!strcmp(section_names + shdr[i].sh_name, ".eh_frame"))
+                img->eh_frame = address_at(img, shdr[i].sh_addr);
     }
     /* main, from the file's symbol table */
     img->main_function = nullptr;
@@ -317,8 +462,8 @@ bool image_load(const char *path, Image *img, char *why, size_t why_size)
         for (size_t k = 0; k < sh[i].sh_size / sizeof(Elf64_Sym); k++)
             if (syms[k].st_shndx != SHN_UNDEF &&
                 !strcmp(names + syms[k].st_name, "main"))
-                img->main_function =
-                    std::bit_cast<MainFunction>(img->base + syms[k].st_value);
+                img->main_function = std::bit_cast<MainFunction>(
+                    address_at(img, syms[k].st_value));
     }
     for (int i = 0; i < eh->e_phnum; i++) {
         if (ph[i].p_type != PT_LOAD)
@@ -332,17 +477,18 @@ bool image_load(const char *path, Image *img, char *why, size_t why_size)
             prot |= PROT_EXEC;
         uint64_t start = ph[i].p_vaddr & ~uint64_t{4095};
         uint64_t end = (ph[i].p_vaddr + ph[i].p_memsz + 4095) & ~uint64_t{4095};
-        mprotect(img->base + start, end - start, prot);
+        mprotect(address_at(img, start), end - start, prot);
     }
     free(file);
     if (!img->main_function) {
         snprintf(why, why_size, "no main");
-        munmap(img->base, size);
+        munmap(img->map_start, size);
         return false;
     }
-    std::array<char *, 2> argv = {const_cast<char *>("test"), nullptr};
-    for (size_t i = 0; i < init_count; i++)
-        std::bit_cast<MainFunction>(init_array[i])(1, argv.data(), environ);
+    img->fini_array = fini_array;
+    img->fini_count = fini_count;
+    img->init_array = init_array;
+    img->init_count = init_count;
     return true;
 }
 
@@ -369,6 +515,12 @@ void signals_install()
 }
 
 int timeout_milliseconds = 20000;
+
+/* libgcc's unwinder learns of the image's .eh_frame, so that backtrace and
+   exceptions see through it */
+/* libgcc's names */
+extern "C" void frame_register(void *) __asm__("__register_frame");
+extern "C" void frame_deregister(void *) __asm__("__deregister_frame");
 
 void test_run(Test *t)
 {
@@ -405,11 +557,20 @@ void test_run(Test *t)
     int jumped = sigsetjmp(test_exit, 1);
     if (!jumped) {
         test_running = 1;
+        current_fini = img.fini_array;
+        current_fini_count = img.fini_count;
+        if (img.eh_frame)
+            frame_register(img.eh_frame);
         setitimer(ITIMER_REAL, &timer, nullptr);
+        for (size_t k = 0; k < img.init_count; k++)
+            std::bit_cast<MainFunction>(img.init_array[k])(1, argv.data(),
+                                                           environ);
         int code = img.main_function(1, argv.data(), environ);
         test_end(code);
     }
     test_running = 0;
+    if (img.eh_frame)
+        frame_deregister(img.eh_frame);
     itimerval stop = {.it_interval = {}, .it_value = {}};
     setitimer(ITIMER_REAL, &stop, nullptr);
     fflush(nullptr);
@@ -427,7 +588,7 @@ void test_run(Test *t)
         t->status = "signal";
         t->code = jumped - 1000;
     }
-    munmap(img.base, img.size);
+    munmap(img.map_start, img.size);
 }
 
 void results_write(const char *name)
@@ -440,8 +601,8 @@ void results_write(const char *name)
         exit(2);
     }
     for (int i = 0; i < test_count; i++)
-        fprintf(f, "%s\t%s\t%d\n", tests[i].id, status_text(&tests[i]),
-                tests[i].code);
+        fprintf(f, "%s\t%s\t%d\t%.2f\n", tests[i].id, status_text(&tests[i]),
+                tests[i].code, tests[i].milliseconds);
     fclose(f);
 }
 
@@ -494,14 +655,31 @@ int build_main(const char *manifest, int nthr)
     port::task_parallel_for(static_cast<size_t>(test_count), nthr, test_build,
                             nullptr, 0);
     results_write("build.tsv");
+    if (getenv("VTEST_TIMES"))
+        fprintf(stderr,
+                "vtest build: %d tests, compile %.2f s, link %.2f s, object "
+                "scan %.2f s (sums over threads)\n",
+                test_count, static_cast<double>(compile_nanoseconds) * 1e-9,
+                static_cast<double>(link_nanoseconds) * 1e-9,
+                static_cast<double>(scan_nanoseconds) * 1e-9);
     return 0;
+}
+
+/* a test that closed or reopened stdout or stderr leaves libc's streams unusable for the next */
+bool stdio_damaged()
+{
+    return ferror(stdout) || ferror(stderr) || fileno(stdout) != 1 ||
+           fileno(stderr) != 2;
 }
 
 /* the tests build.tsv lists (those named in only, when there are any) are run */
 int run_main(char **only, int only_count)
 {
     std::array<char, 4096> path{};
-    snprintf(path.data(), path.size(), "%s/build.tsv", out_directory);
+    /* the results of an earlier run of this directory, else what the build left */
+    snprintf(path.data(), path.size(), "%s/results.tsv", out_directory);
+    if (access(path.data(), R_OK))
+        snprintf(path.data(), path.size(), "%s/build.tsv", out_directory);
     char *text = file_read(path.data());
     for (char *c = text; *c; c++)
         test_count += *c == '\n';
@@ -516,7 +694,9 @@ int run_main(char **only, int only_count)
         Test *t = &tests[test_count++];
         t->id = strsep(&line, "\t");
         t->status = strsep(&line, "\t");
-        t->code = atoi(line);
+        t->code = atoi(strsep(&line, "\t"));
+        if (line)
+            t->milliseconds = atof(line);
         line = end + 1;
     }
     signals_install();
@@ -528,8 +708,15 @@ int run_main(char **only, int only_count)
         for (int k = 0; k < only_count; k++)
             if (!strcmp(only[k], tests[i].id))
                 wanted = true;
-        if (wanted && !strcmp(tests[i].status, "built"))
+        if (wanted && !strcmp(tests[i].status, "built")) {
             test_run(&tests[i]);
+            if (stdio_damaged()) {
+                /* (freopen or fclose of stdout: the next run goes on from here) */
+                results_write("results.tsv");
+                fflush(nullptr);
+                _exit(3);
+            }
+        }
     }
     results_write("results.tsv");
     fflush(nullptr);
@@ -555,6 +742,8 @@ int main(int argc, char **argv)
             out_directory = argv[++i];
         else if (!strcmp(argv[i], "-j") && i + 1 < argc)
             nthr = atoi(argv[++i]);
+        else if (!strcmp(argv[i], "--pie"))
+            link_pie = true;
         else if (!strcmp(argv[i], "--link") && i + 1 < argc)
             link_inputs[link_input_count++] = argv[++i];
         else if (!strcmp(argv[i], "--timeout") && i + 1 < argc)
@@ -566,10 +755,9 @@ int main(int argc, char **argv)
     }
     bool run = argc > 1 && !strcmp(argv[1], "run");
     if ((!build && !run) || !out_directory || (build && !manifest)) {
-        fprintf(
-            stderr,
-            "usage: vtest build MANIFEST -d OUTDIR [-j N] [--link FILE]...\n"
-            "       vtest run -d OUTDIR [--timeout MS] [ID...]\n");
+        fprintf(stderr, "usage: vtest build MANIFEST -d OUTDIR [-j N] [--pie] "
+                        "[--link FILE]...\n"
+                        "       vtest run -d OUTDIR [--timeout MS] [ID...]\n");
         return 2;
     }
     mkdir(out_directory, 0777);

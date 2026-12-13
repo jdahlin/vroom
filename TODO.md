@@ -17,6 +17,20 @@ and need rechecking against VIR.
 
 ## Test infrastructure
 
+- [ ] **T-vtest-more vtest (src/bin/vtest) and the harnesses.**  `vcc-x86.py
+  --vtest` runs the x86-64 C suites in two processes (a build, a run).  Left:
+  (1) the same for `vcc-ctests.py` (arm64, qemu: needs an emulator in the
+  runner or another host, see the plan to run arm64 and Windows on hosts of
+  their own); (2) C++ tests (`cxx-run.py`: exceptions need the unwinder, which
+  vtest registers per image already); (3) what vtest gives back to the usual
+  build: TLS (no TLS block for an image), constructor priorities
+  (`.init_array.N` is not sorted by vlink's default layout: a vlink gap, lld
+  sorts), ifunc (vlink emits no IRELATIVE), tests reading fresh malloc memory
+  (`VTEST_USUAL`).  (4) `vcc/x86_pcmpstr` takes 4.4 s at -O2 (clang 3.2 s,
+  -O1 0.3 s): 72% in VIR's unroller, `unroll.cpp` `exit_uses` and the canon
+  after each unrolled loop are quadratic in the function's blocks; it is the
+  floor of a whole `vtest build` (~1.6 s without it, 6 threads).
+
 - [ ] **T-darwin-reserve `reserve-test`'s `low_limit` case under macOS CI.**
   `src/test/common/reserve-test.c`'s `low_limit` sets `RLIMIT_AS` to 256 MiB
   then expects a later 64 GiB `port::vaddress_reserve` to still succeed

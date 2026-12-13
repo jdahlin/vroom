@@ -33,7 +33,7 @@ with tempfile.TemporaryDirectory(dir=os.path.join(BUILD, '..')) as out:
     subprocess.run([f'{BIN}/vtest', 'run', '-d', f'{out}/o', '--timeout', '500'], check=True)
     got = {}
     for line in open(f'{out}/o/results.tsv'):
-        n, st, code = line.split()
+        n, st, code = line.split()[:3]
         got[n] = [st, code]
     bad = 0
     for n, w in want.items():
