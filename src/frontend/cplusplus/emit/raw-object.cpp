@@ -273,9 +273,45 @@ bool RawObjectBuilder::bit_field(SemanticIndex index, const Entity &m,
     return true;
 }
 
+/* [dcl.init.ref]: a reference bound to a variable or function of static
+   storage duration is that object's address, a pointer's bytes */
+bool RawObjectBuilder::reference_to_object(SemanticIndex definition,
+                                           RawObject &out) const
+{
+    if (node(definition).kind == SemanticNode::Kind::BindReference)
+        definition =
+            node(definition).as<SemanticNode::Kind::BindReference>().operand();
+    const SemanticNode &n = node(definition);
+    if (n.kind != SemanticNode::Kind::Entity ||
+        !constants.static_lvalue(definition))
+        return false;
+    const Entity &e = analysis.entity_table[n.entity_a()];
+    Type::Kind referent = record(e.type).kind;
+    if (referent == Type::Kind::LvalueReference ||
+        referent == Type::Kind::RvalueReference || e.c11_thread_local ||
+        e.cxx_thread_local ||
+        (e.kind != Entity::Kind::Variable && e.kind != Entity::Kind::Function))
+        return false;
+    out.bytes.resize(analysis.pointer_size());
+    for (uint8_t &b : out.bytes)
+        b = 0;
+    out.relocations.append(
+        {.offset = 0,
+         .target = {.kind = RawObjectTarget::Kind::Address,
+                    .entity = n.entity_a(),
+                    .at = n.at},
+         .addend = 0,
+         .size = static_cast<uint8_t>(analysis.pointer_size())});
+    return true;
+}
+
 bool RawObjectBuilder::build(QualifiedType object, SemanticIndex definition,
                              bool folds_reads, RawObject &out) const
 {
+    Type::Kind kind = record(object).kind;
+    if (kind == Type::Kind::LvalueReference ||
+        kind == Type::Kind::RvalueReference)
+        return reference_to_object(definition, out);
     if (!folds_reads && object.cv().has(cv_const) &&
         record(object).kind != Type::Kind::Array &&
         !analysis.is_class_type(object))

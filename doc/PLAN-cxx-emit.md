@@ -351,9 +351,13 @@ of 2828 objects of cxx/run byte for byte at -O0 -g and -O2; the four others
 static-member-char-array) differ in `.L.str.N` numbers only, as in the typeinfo
 names' case above (the literal no longer takes a string-table number);
 `cxx-run.py` -O0123 11464.
+A reference bound to a variable or function of static storage (the
+definition is a `BindReference` of an `Entity`) is a pointer's bytes with one
+relocation.  Same 2824 of 2828 objects byte for byte and the same four label-only
+differences; `cxx-run.py` -O0123 11464.
 Left in U3: the objects still given to the back end as a C initializer
-(`CLowering::expression` on `x.definition`: references, member pointers,
-thread-locals) and the symbol's C type.
+(`CLowering::expression` on `x.definition`: references bound to anything else,
+member pointers, thread-locals) and the symbol's C type.
 
 Finding (2026-12-13, after slice 6): what is left of `lower/types.cpp` is
 the builder layer.  `CLowering::symbol` gives every symbol a C type

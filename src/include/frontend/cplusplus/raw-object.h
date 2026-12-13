@@ -74,6 +74,7 @@ class RawObjectBuilder
     bool bytes_of(SemanticIndex index, QualifiedType object, uint64_t base,
                   EntityIndex complete, uint64_t at, OwnedArray<uint8_t> &bytes,
                   OwnedArray<RawObjectRelocation> &relocations) const;
+    bool reference_to_object(SemanticIndex definition, RawObject &out) const;
     bool bit_field(SemanticIndex index, const Entity &m, uint64_t base,
                    OwnedArray<uint8_t> &bytes) const;
 };
