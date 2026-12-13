@@ -213,7 +213,8 @@ come from `vtest`'s own counters (T1 adds them).
   `abi/500-*-align32` (the Python's two vcc/vcc failures, 32-aligned `_BitInt(500)` stack argument, xfail with its TODO.md item).
   `common-test.py` is the CMake tests `unit-common-*` (src/unit-tests.cmake, label unit; 11 tests, 0.76 s against the Python's 2.7 s, same verdicts, ASan+UBSan on).
   `vtest suite atomic` (3 hosted programs with threads; libatomic found by the host probe, resolved in vtest's process by dlopen) replaces `vcc-atomic.py` (0.0 s; the arm64 CI line is gone: vtest's native C builds are x86-64 only).
-  Not ported yet: abi, eh, stress, vccd-test, vsh-test, common-test, test-runtime-*.
+  `vtest suite stress` (`suite-stress.cpp`: the 50 generated pathological inputs by vpp, 46 of them also through the shim and a private vccd per case, which must survive and still serve a normal TU) replaces `vcc-stress.py`: 96 cases in 9 s at -j 6 (the Python 13.2 s + 14.8 s); same verdicts, all pass.
+  Not ported yet: abi, eh, vccd-test, vsh-test, common-test, test-runtime-*.
 
 ### T7 families
 

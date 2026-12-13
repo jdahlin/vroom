@@ -309,7 +309,7 @@ programs; host SIMD), **job** (`ppd` job, `dstore_job`, fixdep's `job`, vpp's `j
    environment (`ppd_env.envp`), so `VCC_NOOPT=1 make` works under vccd and the server's own
    environment stops mattering; X and D are deleted.  Recommendation: (b).  It changes what a
    knob set in the server's shell does: the harnesses that put a job knob in a private vccd's
-   environment must move it to the client (`var-cmp.py:113`; `vbench.py` and `vcc-stress.py`
+   environment must move it to the client (`var-cmp.py:113`; `vbench.py` and `vtest suite stress`
    mention both and need a look).
 2. **Option table and unknown options.**  Table-driven parsing (Q-drv-01) is recommended either
    way.  The behaviour question is separate: today an unknown option is ignored by the compiler
