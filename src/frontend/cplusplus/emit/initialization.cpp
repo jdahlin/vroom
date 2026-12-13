@@ -5,27 +5,6 @@
 namespace cplusplus::emission
 {
 
-Optional<const SemanticNode &> CEmitter::backing_array(SemanticIndex init) const
-{
-    const SemanticNode &x = node(init);
-    if (x.kind != SemanticNode::Kind::InitializerList ||
-        x.as<SemanticNode::Kind::InitializerList>().elements_count() != 2 ||
-        record(x.type).kind != Type::Kind::ClassType)
-        return none_value;
-    /* (the initializer_list's pointer: its conversion is marked as a read
-       of the array's compound literal) */
-    const SemanticNode &first = node(analysis.semantics.nodes(
-        x.as<SemanticNode::Kind::InitializerList>().elements_first())[0]);
-    if (first.kind != SemanticNode::Kind::Conversion ||
-        first.conversion() != ConversionKind::LvalueToRvalue ||
-        node(first.as<SemanticNode::Kind::Conversion>().operand()).kind !=
-            SemanticNode::Kind::CompoundLiteral)
-        return none_value;
-    return node(node(first.as<SemanticNode::Kind::Conversion>().operand())
-                    .as<SemanticNode::Kind::CompoundLiteral>()
-                    .initializer());
-}
-
 /* the object _ZGR<static_owner>_ of type t
    ([abi:mangling-special-temporaries]), weak where static_owner's copies
    link as one */

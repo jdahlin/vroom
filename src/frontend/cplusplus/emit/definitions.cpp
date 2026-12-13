@@ -208,8 +208,7 @@ void CEmitter::static_local_symbols(const SemanticNode &n)
         if (destructor) {
             /* (its destroying function and registration symbols are made
                as the statements are) */
-            OwnedArray<uint32_t> registration;
-            static_destruction(e, registration, n.at);
+            static_destruction(e, n.at);
             if (*failure.what)
                 return;
         }
@@ -403,7 +402,7 @@ bool CEmitter::eh_symbols(uint32_t *personality, uint32_t *begin_catch,
                                       terminate);
     *end_catch = cc::ast_builder_end_catch_function(l->c);
     if (!l->cxa_rethrow)
-        l->runtime_call(l->cxa_rethrow, "__cxa_rethrow", l->void_type);
+        l->runtime_symbol(l->cxa_rethrow, "__cxa_rethrow", l->void_type);
     *rethrow = l->cxa_rethrow;
     return true;
 }
@@ -416,21 +415,16 @@ bool CEmitter::throw_symbols(Optional<const SemanticNode &> n,
     cc::AstQualifiedType size =
         cc::ast_builder_type_basic(cc::AstTypeUnsignedLong);
     std::array<cc::AstQualifiedType, 3> pointers = {v, v, v};
-    uint32_t null = l->cast(cc::ast_builder_integer(l->c, size, 0), v,
-                            cc::AstCastIntegerToPointer);
-    std::array<uint32_t, 3> nulls = {null, null, null};
-    /* (the calls are made for their declarations; the nodes are not used) */
-    l->runtime_call(l->cxa_rethrow, "__cxa_rethrow", l->void_type);
+    l->runtime_symbol(l->cxa_rethrow, "__cxa_rethrow", l->void_type);
     out->rethrow = l->cxa_rethrow;
     if (!n)
         return out->rethrow != 0;
-    uint32_t bytes = cc::ast_builder_integer(l->c, size, 0);
-    l->runtime_call(l->cxa_allocate_exception, "__cxa_allocate_exception", v,
-                    {&size, 1}, {&bytes, 1});
-    l->runtime_call(l->cxa_free_exception, "__cxa_free_exception", l->void_type,
-                    {pointers.data(), 1}, {nulls.data(), 1});
-    l->runtime_call(l->cxa_throw, "__cxa_throw", l->void_type,
-                    {pointers.data(), 3}, {nulls.data(), 3});
+    l->runtime_symbol(l->cxa_allocate_exception, "__cxa_allocate_exception", v,
+                      {&size, 1});
+    l->runtime_symbol(l->cxa_free_exception, "__cxa_free_exception",
+                      l->void_type, {pointers.data(), 1});
+    l->runtime_symbol(l->cxa_throw, "__cxa_throw", l->void_type,
+                      {pointers.data(), 3});
     out->allocate = l->cxa_allocate_exception;
     out->free = l->cxa_free_exception;
     out->thrown = l->cxa_throw;
@@ -519,14 +513,9 @@ bool CEmitter::filter_symbols(EntityIndex e, uint32_t *types, uint32_t room,
     }
     *count = x.exceptions.type_count;
     if (!l->call_unexpected_function) {
-        /* (made for its declaration; the node is not used) */
         cc::AstQualifiedType v = l->pointer_to(l->void_type);
-        uint32_t null = l->cast(
-            cc::ast_builder_integer(
-                l->c, cc::ast_builder_type_basic(cc::AstTypeUnsignedLong), 0),
-            v, cc::AstCastIntegerToPointer);
-        l->runtime_call(l->call_unexpected_function, "__cxa_call_unexpected",
-                        l->void_type, {&v, 1}, {&null, 1});
+        l->runtime_symbol(l->call_unexpected_function, "__cxa_call_unexpected",
+                          l->void_type, {&v, 1});
     }
     *unexpected = l->call_unexpected_function;
     return *unexpected != 0;
@@ -537,18 +526,10 @@ bool CEmitter::instrument_symbols(uint32_t *enter, uint32_t *exit)
     CEmitter *l = this;
     cc::AstQualifiedType v = l->pointer_to(l->void_type);
     std::array<cc::AstQualifiedType, 2> parameters = {v, v};
-    std::array<uint32_t, 2> arguments = {};
-    for (uint32_t &x : arguments)
-        x = l->cast(
-            cc::ast_builder_integer(
-                l->c, cc::ast_builder_type_basic(cc::AstTypeUnsignedLong), 0),
-            v, cc::AstCastIntegerToPointer);
-    /* (made for their declarations of the symbols; the nodes are not
-       used) */
-    l->runtime_call(l->enter_hook, "__cyg_profile_func_enter", l->void_type,
-                    {parameters.data(), 2}, {arguments.data(), 2});
-    l->runtime_call(l->exit_hook, "__cyg_profile_func_exit", l->void_type,
-                    {parameters.data(), 2}, {arguments.data(), 2});
+    l->runtime_symbol(l->enter_hook, "__cyg_profile_func_enter", l->void_type,
+                      {parameters.data(), 2});
+    l->runtime_symbol(l->exit_hook, "__cyg_profile_func_exit", l->void_type,
+                      {parameters.data(), 2});
     *enter = l->enter_hook;
     *exit = l->exit_hook;
     return *enter && *exit;
@@ -583,19 +564,14 @@ bool CEmitter::global_guard(EntityIndex e, codegen::StaticGuard *out)
     return true;
 }
 
-bool CEmitter::direct_calls(uint32_t s, const OwnedArray<uint32_t> &statements)
+bool CEmitter::direct_calls(uint32_t s, const OwnedArray<uint32_t> &callees)
 {
-    return direct_thread_calls(s, 0, statements);
+    return direct_thread_calls(s, 0, callees);
 }
 
 bool CEmitter::direct_thread_calls(uint32_t s, uint32_t guard,
-                                   const OwnedArray<uint32_t> &statements)
+                                   const OwnedArray<uint32_t> &callees)
 {
-    OwnedArray<uint32_t> callees;
-    for (uint32_t statement_node : statements) {
-        /* (call_void's: a statement of a call of a function's name) */
-        callees.append(called_by(statement_node));
-    }
     return direct_function(EntityIndex(), s, TokenIndex(), 0,
                            {.kind = codegen::Synthesis::Kind::Calls,
                             .calls = {callees.data(), callees.size()},
@@ -645,14 +621,7 @@ codegen::SymbolIndex CEmitter::memset_symbol()
         cc::ast_builder_type_basic(cc::AstTypeUnsignedLong);
     std::array<cc::AstQualifiedType, 3> parameters = {
         v, cc::ast_builder_type_basic(cc::AstTypeInt), size};
-    std::array<uint32_t, 3> arguments = {
-        l->cast(cc::ast_builder_integer(l->c, size, 0), v,
-                cc::AstCastIntegerToPointer),
-        cc::ast_builder_integer(l->c, parameters[1], 0),
-        cc::ast_builder_integer(l->c, size, 0)};
-    /* (made for its declaration of the symbol; the node is not used) */
-    l->runtime_call(l->memset_function, "memset", v, {parameters.data(), 3},
-                    {arguments.data(), 3});
+    l->runtime_symbol(l->memset_function, "memset", v, {parameters.data(), 3});
     return {.index = l->memset_function};
 }
 
@@ -661,10 +630,6 @@ codegen::SymbolIndex CEmitter::nan_symbol(bool single)
     CEmitter *l = this;
     cc::AstQualifiedType text =
         l->pointer_to(cc::ast_builder_type_basic(cc::AstTypeUnsignedChar));
-    cc::AstQualifiedType size =
-        cc::ast_builder_type_basic(cc::AstTypeUnsignedLong);
-    uint32_t argument = l->cast(cc::ast_builder_integer(l->c, size, 0), text,
-                                cc::AstCastIntegerToPointer);
     uint32_t *slot = &l->nan_function;
     const char *name = "nan";
     int result = cc::AstTypeDouble;
@@ -673,9 +638,8 @@ codegen::SymbolIndex CEmitter::nan_symbol(bool single)
         name = "nanf";
         result = cc::AstTypeFloat;
     }
-    /* (made for its declaration of the symbol; the node is not used) */
-    l->runtime_call(*slot, name, cc::ast_builder_type_basic(result), {&text, 1},
-                    {&argument, 1});
+    l->runtime_symbol(*slot, name, cc::ast_builder_type_basic(result),
+                      {&text, 1});
     return {.index = *slot};
 }
 
@@ -964,17 +928,11 @@ bool CEmitter::dynamic_cast_symbols(TypeIndex source, TypeIndex target,
     cc::AstQualifiedType vp = l->pointer_to(l->void_type);
     cc::AstQualifiedType ptrdiff = cc::ast_builder_type_basic(cc::AstTypeLong);
     std::array<cc::AstQualifiedType, 4> parameters = {vp, vp, vp, ptrdiff};
-    std::array<uint32_t, 4> arguments = {};
-    for (uint32_t i = 0; i < 3; i++)
-        arguments[i] = l->cast(cc::ast_builder_integer(l->c, ptrdiff, 0), vp,
-                               cc::AstCastIntegerToPointer);
-    arguments[3] = cc::ast_builder_integer(l->c, ptrdiff, 0);
-    /* (made for its declaration of the symbol; the node is not used) */
-    l->runtime_call(l->cxa_dynamic_cast, "__dynamic_cast", vp,
-                    {parameters.data(), 4}, {arguments.data(), 4});
+    l->runtime_symbol(l->cxa_dynamic_cast, "__dynamic_cast", vp,
+                      {parameters.data(), 4});
     *function = l->cxa_dynamic_cast;
-    /* [expr.dynamic.cast]/9 (made for its declaration too) */
-    l->runtime_call(l->cxa_bad_cast, "__cxa_bad_cast", l->void_type);
+    /* [expr.dynamic.cast]/9 */
+    l->runtime_symbol(l->cxa_bad_cast, "__cxa_bad_cast", l->void_type);
     *bad_cast = l->cxa_bad_cast;
     return *function != 0 && *bad_cast != 0;
 }

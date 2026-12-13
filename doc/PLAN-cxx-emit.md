@@ -954,3 +954,22 @@ module) and still make C AST symbols for the direct builder; what is left to
 move is that C AST itself.  Objects over cxx/run at -O0 -g and -O2 unchanged,
 cxx-run -O0123 11468, cxx-reuse, vcc-eh, cxx-apple, cxx-mangle-unit,
 vir-shape, cxx-sema --check, cxx-layering, cxx-syntax-audit pass.
+
+C statements out of the static-storage code (2026-12-13): the functions that
+start and finish a program's static data (`__cxx_global_var_init`, the array
+destroyers, `__tls_init`, `_ZTH`/`_ZTW`, `_GLOBAL__sub_I_`) built C statements
+(guard tests, `__cxa_atexit` calls) that nothing read: a trial with every
+function body emptied passed all 11468 runs, and only `bench`-style object
+comparison showed what does read one, the call statements of the functions
+that call others (`calls_body`: the call graph decides which function that runs
+once is inlined at -O2; without them `_GLOBAL__sub_I_` stopped inlining
+`__cxx_global_var_init`).  So those bodies are now the calls alone, the lists of
+initializers are function symbols, not statement nodes (`call_void`,
+`called_by`, `guarded_by_thread`, `destruction`, `each_element` are gone),
+`static_destruction` only declares the destructor and `__cxa_atexit`, and
+`runtime_call` (a call node nobody read) is `runtime_symbol`, a declaration.
+Objects as before (the six differences above), cxx-run -O0123 11468 and the
+harness set pass.  The C node builders (`make`, `cast`, `assign`, ...) stay for
+the function-record code in `definitions.cpp` (thunks, structor variants,
+psabi, unwind functions), `typeinfo.cpp`, `vtables.cpp` and `virtual-bases.cpp`;
+to cut them the call-graph information has to come from the direct builder.

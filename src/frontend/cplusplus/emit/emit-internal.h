@@ -152,13 +152,7 @@ class CEmitter : public CSymbolTable, public codegen::UnitServices
     size_t thread_entry(EntityIndex e, TokenIndex at);
     uint32_t thread_symbol(EntityIndex e, const char *prefix,
                            cc::AstQualifiedType f, TokenIndex at);
-    uint32_t call_void(uint32_t f);
-    /* the function each call_void statement calls: statement nodes rise as
-       they are made, so a binary search finds one */
-    OwnedArray<uint32_t> called_statements, called_functions;
-    uint32_t called_by(uint32_t statement) const;
-    uint32_t guarded_by_thread(uint32_t guard,
-                               const OwnedArray<uint32_t> &calls);
+    uint32_t calls_body(const OwnedArray<uint32_t> &callees);
     bool thread_initializer(EntityIndex e);
     bool thread_initialization();
     /* [basic.start.term], [abi:guards]: the run time's functions and
@@ -183,14 +177,10 @@ class CEmitter : public CSymbolTable, public codegen::UnitServices
     uint32_t cxa_atexit = 0, cxa_thread_atexit = 0, cxa_dynamic_cast = 0,
              cxa_bad_cast = 0, dso_handle = 0, guard_acquire = 0,
              guard_abort = 0, guard_release = 0, noop_coro_symbol = 0;
-    uint32_t
-    runtime_call(uint32_t &slot, const char *name, cc::AstQualifiedType result,
-                 CheckedSpan<const cc::AstQualifiedType> parameters = {},
-                 CheckedSpan<const uint32_t> arguments = {});
-    /* __cxa_atexit(d, object, &__dso_handle): d a function of type f */
-    uint32_t destructor_registration(uint32_t d, cc::AstQualifiedType f,
-                                     uint32_t object,
-                                     bool thread_local_var = false);
+    void
+    runtime_symbol(uint32_t &slot, const char *name,
+                   cc::AstQualifiedType result,
+                   CheckedSpan<const cc::AstQualifiedType> parameters = {});
     uint32_t guard_symbol(EntityIndex e, EntityIndex function, TokenIndex at);
     bool guarded_static_symbols(EntityIndex e);
     uint32_t local_function(const char *name, size_t length);
@@ -344,12 +334,12 @@ class CEmitter : public CSymbolTable, public codegen::UnitServices
     /* the function s that only calls what the statements call, once per
        thread under the guard byte */
     bool direct_thread_calls(uint32_t s, uint32_t guard,
-                             const OwnedArray<uint32_t> &statements);
+                             const OwnedArray<uint32_t> &callees);
     /* the function s that destroys the array object of this type */
     bool direct_destroy_array(uint32_t s, uint32_t object, QualifiedType type,
                               TokenIndex at, bool per_thread);
     /* the function s that only calls what the statements call */
-    bool direct_calls(uint32_t s, const OwnedArray<uint32_t> &statements);
+    bool direct_calls(uint32_t s, const OwnedArray<uint32_t> &callees);
     codegen::SymbolIndex nan_symbol(bool single) override;
     bool thread_pointer_asm(uint32_t *index) override;
     bool noop_coroutine(uint32_t *frame, uint32_t *function) override;
@@ -532,9 +522,6 @@ class CEmitter : public CSymbolTable, public codegen::UnitServices
        own evaluation of them, [dcl.fct.default]/9) */
     uint32_t counted_loop(uint32_t i, cc::AstQualifiedType t, uint32_t count,
                           bool reverse, uint32_t body);
-    uint32_t each_element(uint32_t s, cc::AstQualifiedType array,
-                          cc::AstQualifiedType element, uint64_t bound,
-                          EntityIndex e, TokenIndex at);
 
     const SemanticNode &node(SemanticIndex n) const
     {
@@ -619,9 +606,8 @@ class CEmitter : public CSymbolTable, public codegen::UnitServices
     }
     /* [basic.start.term]/1: the destruction of the static object e (an
        array's elements, last first, by a function of its own) registered
-       with __cxa_atexit, appended to out */
-    void static_destruction(EntityIndex e, OwnedArray<uint32_t> &out,
-                            TokenIndex at);
+       with __cxa_atexit, registered */
+    void static_destruction(EntityIndex e, TokenIndex at);
     /* [impl.clang]: a function lowering makes, named as LLVM names a
        clash: base, then base.N with one counter for the module */
     OwnedArray<const char *> generated_names;
@@ -699,7 +685,6 @@ class CEmitter : public CSymbolTable, public codegen::UnitServices
                         SemanticIndex prvalue);
     uint32_t extended_member_data(EntityIndex e, SemanticIndex binding,
                                   SemanticIndex whole);
-    uint32_t destruction(uint32_t s, QualifiedType object_type, TokenIndex at);
     unsigned conditional_depth = 0;
     OwnedArray<uint32_t> temporaries, destructions;
     /* the full-expression e: its temporaries' declarations in before,

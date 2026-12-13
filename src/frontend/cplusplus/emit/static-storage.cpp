@@ -115,18 +115,14 @@ uint32_t CEmitter::local_function(const char *name, size_t length)
     return s;
 }
 
-/* a call of the run time's function name (declared on first use, in
-   slot) */
-uint32_t
-CEmitter::runtime_call(uint32_t &slot, const char *name,
-                       cc::AstQualifiedType result,
-                       CheckedSpan<const cc::AstQualifiedType> parameters,
-                       CheckedSpan<const uint32_t> arguments)
+/* the run time's function name, declared on first use, in slot */
+void CEmitter::runtime_symbol(
+    uint32_t &slot, const char *name, cc::AstQualifiedType result,
+    CheckedSpan<const cc::AstQualifiedType> parameters)
 {
-    uint32_t count = arguments.size();
-    check_element(parameters.size() == count);
     cc::AstQualifiedType ft = cc::ast_builder_type_function(
-        c, result, parameters.data(), count, false);
+        c, result, parameters.data(), static_cast<uint32_t>(parameters.size()),
+        false);
     if (!slot) {
         slot = cc::ast_builder_symbol(c, cc::AstSymbolFunction, name,
                                       strlen(name), ft, cc::AstStorageNone,
@@ -137,21 +133,6 @@ CEmitter::runtime_call(uint32_t &slot, const char *name,
     if (!strcmp(name, "__cxa_throw") || !strcmp(name, "__cxa_rethrow") ||
         !strncmp(name, "__cxa_bad_", 10))
         body_may_throw = true;
-    uint32_t callee = cast(make(cc::AstNodeVariable, ft, slot, 0, 0, 0, 0),
-                           pointer_to(ft), cc::AstCastFunctionDecay);
-    OwnedArray<uint32_t> all;
-    for (uint32_t i = 0; i < count; i++) {
-        if (!arguments[i])
-            return 0;
-        cc::AstQualifiedType a = type_of(arguments[i]);
-        if (a == parameters[i])
-            all.append(arguments[i]);
-        else
-            all.append(
-                cast(arguments[i], parameters[i], cc::AstCastPointerToPointer));
-    }
-    return make(cc::AstNodeCall, result, callee,
-                cc::ast_builder_list(c, all.data(), count), count, 0, 0);
 }
 
 /* the registration function and __dso_handle, declared before a call of
@@ -194,8 +175,7 @@ void CEmitter::declare_atexit(bool thread_local_var)
    is called when the shared object d is unloaded": the complete object
    destructor of the object at address object, registered for
    __dso_handle's module, as clang does */
-void CEmitter::static_destruction(EntityIndex e, OwnedArray<uint32_t> &out,
-                                  TokenIndex at)
+void CEmitter::static_destruction(EntityIndex e, TokenIndex at)
 {
     const Entity &x = analysis.entity_table[e];
     QualifiedType object;
@@ -205,69 +185,24 @@ void CEmitter::static_destruction(EntityIndex e, OwnedArray<uint32_t> &out,
     uint32_t s = symbol(e, at);
     if (!s)
         return;
-    cc::AstQualifiedType t = type(x.type, at);
-    uint64_t count = element_count(x.type, object);
-    uint32_t registered = 0;
-    if (!count) {
-        registered = destructor_registration(
-            special_callee(destructor, at), entity_type(destructor, at),
-            address_of(c_variable(c, s, t), pointer_to(t)), x.c11_thread_local);
-    } else {
-        /* [class.dtor]/13, [impl.clang]: __cxx_global_array_dtor (then
-           .1, ...), destroying the elements in reverse order */
-        uint32_t f = generated_function("__cxx_global_array_dtor");
-        uint32_t loop = destruction(s, x.type, at);
-        if (!loop)
-            return;
-        cc::ast_builder_symbol_body(c, f, block(&loop, 1));
-        cc::ast_builder_symbol_flags_add(c, f, cc::AstSymbolFlagDefined);
-        cc::ast_builder_symbol_flags_add(c, f, cc::AstSymbolFlagUsed);
-        static_storage.append({.owner = e, .temporary = 0, .destroyer = f});
-        if (!direct_destroy_array(f, s, x.type, at, x.c11_thread_local))
-            return;
-        registered = destructor_registration(
-            f, cc::ast_builder_type_function(c, void_type),
-            cast(cc::ast_builder_integer(
-                     c, cc::ast_builder_type_basic(cc::AstTypeLong), 0),
-                 pointer_to(void_type), cc::AstCastIntegerToPointer),
-            x.c11_thread_local);
+    uint32_t d = special_callee(destructor, at);
+    if (!d)
+        return;
+    declare_atexit(x.c11_thread_local);
+    if (!element_count(x.type, object)) {
+        cc::ast_builder_symbol_flags_add(c, d, cc::AstSymbolFlagAddressTaken);
+        return;
     }
-    if (registered)
-        out.append(c_statement(c, registered));
-}
-
-uint32_t CEmitter::destructor_registration(uint32_t d, cc::AstQualifiedType f,
-                                           uint32_t object,
-                                           bool thread_local_var)
-{
-    if (!d || !object)
-        return 0;
-    cc::ast_builder_symbol_flags_add(c, d, cc::AstSymbolFlagAddressTaken);
-    cc::AstQualifiedType pointer = pointer_to(void_type);
-    cc::AstQualifiedType dt =
-        cc::ast_builder_type_function(c, void_type, &pointer, 1, false);
-    cc::AstQualifiedType byte = cc::ast_builder_type_basic(cc::AstTypeChar);
-    if (!dso_handle) {
-        dso_handle = cc::ast_builder_symbol(
-            c, cc::AstSymbolVariable, "__dso_handle", 12, byte,
-            cc::AstStorageExtern, cc::AstSymbolFlagGlobal, 0);
-        cc::ast_builder_toplevel(c, dso_handle);
-    }
-    cc::ast_builder_symbol_flags_add(c, dso_handle, cc::AstSymbolFlagUsed);
-    uint32_t function = cast(make(cc::AstNodeVariable, f, d, 0, 0, 0, 0),
-                             pointer_to(f), cc::AstCastFunctionDecay);
-    uint32_t handle =
-        address_of(c_variable(c, dso_handle, byte), pointer_to(byte));
-    std::array<cc::AstQualifiedType, 3> parameters = {pointer_to(dt), pointer,
-                                                      pointer};
-    std::array<uint32_t, 3> arguments = {function, object, handle};
-    if (thread_local_var)
-        return runtime_call(cxa_thread_atexit, "__cxa_thread_atexit",
-                            cc::ast_builder_type_basic(cc::AstTypeInt),
-                            {parameters.data(), 3}, {arguments.data(), 3});
-    return runtime_call(cxa_atexit, "__cxa_atexit",
-                        cc::ast_builder_type_basic(cc::AstTypeInt),
-                        {parameters.data(), 3}, {arguments.data(), 3});
+    /* [class.dtor]/13, [impl.clang]: __cxx_global_array_dtor (then
+       .1, ...), destroying the elements in reverse order */
+    uint32_t f = generated_function("__cxx_global_array_dtor");
+    cc::ast_builder_symbol_body(c, f, block());
+    cc::ast_builder_symbol_flags_add(c, f,
+                                     cc::AstSymbolFlagDefined |
+                                         cc::AstSymbolFlagUsed |
+                                         cc::AstSymbolFlagAddressTaken);
+    static_storage.append({.owner = e, .temporary = 0, .destroyer = f});
+    direct_destroy_array(f, s, x.type, at, x.c11_thread_local);
 }
 
 /* [abi:guards]: the guard variable of local static e (in function), made
@@ -347,40 +282,14 @@ bool CEmitter::guarded_static_symbols(EntityIndex e)
         cc::ast_builder_type_basic(cc::AstTypeUnsignedLongLong);
     cc::AstQualifiedType i64p = pointer_to(i64);
     cc::AstQualifiedType int_type = cc::ast_builder_type_basic(cc::AstTypeInt);
-    uint32_t argument = address_of(c_variable(c, guard, i64), i64p);
-    runtime_call(guard_release, "__cxa_guard_release", void_type, {&i64p, 1},
-                 {&argument, 1});
-    argument = address_of(c_variable(c, guard, i64), i64p);
-    runtime_call(guard_acquire, "__cxa_guard_acquire", int_type, {&i64p, 1},
-                 {&argument, 1});
+    runtime_symbol(guard_release, "__cxa_guard_release", void_type, {&i64p, 1});
+    runtime_symbol(guard_acquire, "__cxa_guard_acquire", int_type, {&i64p, 1});
     cc::AstQualifiedType vp = pointer_to(void_type);
-    uint32_t none = cast(cc::ast_builder_integer(c, int_type, 0), vp,
-                         cc::AstCastIntegerToPointer);
     if (cc::ast_builder_exceptions_enabled(c))
-        runtime_call(guard_abort, "__cxa_guard_abort", void_type, {&vp, 1},
-                     {&none, 1});
+        runtime_symbol(guard_abort, "__cxa_guard_abort", void_type, {&vp, 1});
     QualifiedType element;
-    if (element_destructor(analysis.entity_table[e].type, element)) {
-        cc::AstQualifiedType dt =
-            cc::ast_builder_type_function(c, void_type, &vp, 1, false);
-        cc::AstQualifiedType byte = cc::ast_builder_type_basic(cc::AstTypeChar);
-        if (!dso_handle) {
-            dso_handle = cc::ast_builder_symbol(
-                c, cc::AstSymbolVariable, "__dso_handle", 12, byte,
-                cc::AstStorageExtern, cc::AstSymbolFlagGlobal, 0);
-            cc::ast_builder_toplevel(c, dso_handle);
-        }
-        cc::ast_builder_symbol_flags_add(c, dso_handle, cc::AstSymbolFlagUsed);
-        std::array<cc::AstQualifiedType, 3> parameters = {pointer_to(dt), vp,
-                                                          vp};
-        std::array<uint32_t, 3> arguments = {none, none, none};
-        if (analysis.entity_table[e].c11_thread_local)
-            runtime_call(cxa_thread_atexit, "__cxa_thread_atexit", int_type,
-                         {parameters.data(), 3}, {arguments.data(), 3});
-        else
-            runtime_call(cxa_atexit, "__cxa_atexit", int_type,
-                         {parameters.data(), 3}, {arguments.data(), 3});
-    }
+    if (element_destructor(analysis.entity_table[e].type, element))
+        declare_atexit(analysis.entity_table[e].c11_thread_local);
     return true;
 }
 
@@ -403,15 +312,12 @@ bool CEmitter::global_initializer(EntityIndex e, bool only_destroy)
     in_function = true;
     labels.clear();
     live.clear();
-    OwnedArray<uint32_t> statements;
     /* [basic.start.term]/3: registered with __cxa_atexit once
        constructed ([abi:dso-dtor]) */
     if (!*failure.what)
-        static_destruction(e, statements, init.at);
-    if (statements.empty())
-        statements.append(block());
+        static_destruction(e, init.at);
     in_function = false;
-    if (*failure.what || statements.empty())
+    if (*failure.what)
         return false;
     uint32_t guarded_by = 0;
     if (x.inline_ && x.linkage_of_name != Entity::Linkage::Internal &&
@@ -434,36 +340,15 @@ bool CEmitter::global_initializer(EntityIndex e, bool only_destroy)
         cc::ast_builder_symbol_keep(c, guard);
         cc::ast_builder_toplevel(c, guard);
         guarded_by = guard;
-        OwnedArray<uint32_t> guarded;
-        guarded.append(
-            c_statement(c, assign(guard_type, c_variable(c, guard, guard_type),
-                                  cc::ast_builder_integer(c, guard_type, 1))));
-        for (uint32_t st : statements)
-            guarded.append(st);
-        uint32_t test =
-            make(cc::AstNodeBinary, cc::ast_builder_type_basic(cc::AstTypeInt),
-                 c_variable(c, guard, guard_type),
-                 cc::ast_builder_integer(c, guard_type, 0), 0,
-                 lex::LexTokenEqualEqual, 0);
-        uint32_t body = if_statement(test, block(guarded), 0);
-        statements.clear();
-        statements.append(body);
     }
-    cc::ast_builder_symbol_body(c, f, block(statements));
+    cc::ast_builder_symbol_body(c, f, block());
     cc::ast_builder_symbol_flags_add(
         c, f, cc::AstSymbolFlagDefined | cc::AstSymbolFlagUsed);
-    cc::AstQualifiedType ft = cc::ast_builder_type_function(c, void_type);
-    uint32_t callee = cast(make(cc::AstNodeVariable, ft, f, 0, 0, 0, 0),
-                           pointer_to(ft), cc::AstCastFunctionDecay);
     /* [basic.start.static]/2: a constexpr variable is constant-initialized,
        so it holds its value before any dynamic initialization.  Where vcc
        has no constant data for it, its code runs first: a template's static
        members, then the other constexpr variables (copies of those), then
        the rest */
-    uint32_t called =
-        c_statement(c, make(cc::AstNodeCall, void_type, callee, 0, 0, 0, 0));
-    called_statements.append(called);
-    called_functions.append(f);
     bool member_of_specialization =
         x.instantiation ||
         (x.enclosing && analysis.entity_table[x.enclosing].instantiation);
@@ -473,14 +358,14 @@ bool CEmitter::global_initializer(EntityIndex e, bool only_destroy)
            (dynamic_initialization) */
         PrioritizedInitializer p;
         p.priority = x.details().gnu_priority;
-        p.call = called;
+        p.call = f;
         prioritized_initializers.append(p);
     } else if (!x.constexpr_ || only_destroy)
-        initializers.append(called);
+        initializers.append(f);
     else if (member_of_specialization)
-        constant_member_initializers.append(called);
+        constant_member_initializers.append(f);
     else
-        constant_initializers.append(called);
+        constant_initializers.append(f);
     return direct_function(e, f, init.at, 0,
                            {.kind = codegen::Synthesis::Kind::Initialize,
                             .guard = guarded_by,
@@ -547,30 +432,21 @@ uint32_t CEmitter::thread_symbol(EntityIndex e, const char *prefix,
     return s;
 }
 
-uint32_t CEmitter::call_void(uint32_t f)
+/* the body of a function of calls: a call statement of each callee.  The
+   direct builder makes the code; the call graph (which function runs once, so
+   inlines) reads these */
+uint32_t CEmitter::calls_body(const OwnedArray<uint32_t> &callees)
 {
     cc::AstQualifiedType ft = cc::ast_builder_type_function(c, void_type);
-    cc::ast_builder_symbol_flags_add(c, f, cc::AstSymbolFlagUsed);
-    uint32_t callee = cast(make(cc::AstNodeVariable, ft, f, 0, 0, 0, 0),
-                           pointer_to(ft), cc::AstCastFunctionDecay);
-    uint32_t statement =
-        c_statement(c, make(cc::AstNodeCall, void_type, callee, 0, 0, 0, 0));
-    called_statements.append(statement);
-    called_functions.append(f);
-    return statement;
-}
-
-uint32_t CEmitter::called_by(uint32_t statement) const
-{
-    size_t low = 0, high = called_statements.size();
-    while (low < high) {
-        size_t middle = low + (high - low) / 2;
-        if (called_statements[middle] < statement)
-            low = middle + 1;
-        else
-            high = middle;
+    OwnedArray<uint32_t> statements;
+    for (uint32_t f : callees) {
+        cc::ast_builder_symbol_flags_add(c, f, cc::AstSymbolFlagUsed);
+        uint32_t callee = cast(make(cc::AstNodeVariable, ft, f, 0, 0, 0, 0),
+                               pointer_to(ft), cc::AstCastFunctionDecay);
+        statements.append(c_statement(
+            c, make(cc::AstNodeCall, void_type, callee, 0, 0, 0, 0)));
     }
-    return called_functions[low];
+    return block(statements);
 }
 
 /* [impl.clang] a definition with constant initialization other translation
@@ -608,34 +484,12 @@ size_t CEmitter::thread_entry(EntityIndex e, TokenIndex at)
         return SIZE_MAX;
     cc::ast_builder_symbol_flags_add(c, s, cc::AstSymbolFlagUsed);
     cc::ast_builder_symbol_visibility(c, made.wrapper, "hidden", 6);
-    OwnedArray<uint32_t> statements;
-    if (x.defined) {
-        if (initialized)
-            statements.append(call_void(made.init));
-    } else {
+    if (!x.defined)
         cc::ast_builder_symbol_flags_add(c, made.init,
                                          cc::AstSymbolFlagAddressTaken);
-        uint32_t address =
-            cast(make(cc::AstNodeVariable, ft, made.init, 0, 0, 0, 0),
-                 pointer_to(ft), cc::AstCastFunctionDecay);
-        uint32_t null =
-            cast(cc::ast_builder_integer(
-                     c, cc::ast_builder_type_basic(cc::AstTypeInt), 0),
-                 pointer_to(ft), cc::AstCastNullPointer);
-        uint32_t there =
-            make(cc::AstNodeBinary, cc::ast_builder_type_basic(cc::AstTypeInt),
-                 address, null, 0, lex::LexTokenExclamationEqual, 0);
-        uint32_t call = call_void(made.init);
-        statements.append(if_statement(there, call, 0));
-    }
-    uint32_t returned = 0;
-    if (is_reference(x.type))
-        returned = c_variable(c, s, t);
-    else
-        returned = address_of(c_variable(c, s, t), result);
-    statements.append(cc::ast_builder_node(c, cc::AstNodeReturn, void_type,
-                                           returned, 0, 0, 0, 0));
-    cc::ast_builder_symbol_body(c, made.wrapper, block(statements));
+    else if (initialized)
+        cc::ast_builder_symbol_flags_add(c, made.init, cc::AstSymbolFlagUsed);
+    cc::ast_builder_symbol_body(c, made.wrapper, block());
     cc::ast_builder_symbol_flags_add(c, made.wrapper, cc::AstSymbolFlagDefined);
     if (!direct_function(
             EntityIndex(), made.wrapper, at, 0,
@@ -661,24 +515,6 @@ cc::AstQualifiedType CEmitter::thread_result(EntityIndex e,
     return pointer_to(t);
 }
 
-/* if (!guard) { guard = 1; calls } of a thread-local guard byte */
-uint32_t CEmitter::guarded_by_thread(uint32_t guard,
-                                     const OwnedArray<uint32_t> &calls)
-{
-    cc::AstQualifiedType byte = cc::ast_builder_type_basic(cc::AstTypeChar);
-    cc::AstQualifiedType int_type = cc::ast_builder_type_basic(cc::AstTypeInt);
-    OwnedArray<uint32_t> inner;
-    inner.append(c_statement(c, assign(byte, c_variable(c, guard, byte),
-                                       cc::ast_builder_integer(c, byte, 1))));
-    for (uint32_t call : calls)
-        inner.append(call);
-    uint32_t unmade = make(
-        cc::AstNodeBinary, int_type,
-        cast(c_variable(c, guard, byte), int_type, cc::AstCastInteger),
-        cc::ast_builder_integer(c, int_type, 0), 0, lex::LexTokenEqualEqual, 0);
-    return if_statement(unmade, block(inner), 0);
-}
-
 /* the definition of thread_local variable e that code initializes or
    destroys: its function, and what _ZTH does */
 bool CEmitter::thread_initializer(EntityIndex e)
@@ -695,13 +531,12 @@ bool CEmitter::thread_initializer(EntityIndex e)
     in_function = true;
     labels.clear();
     live.clear();
-    OwnedArray<uint32_t> statements;
     if (!*failure.what)
-        static_destruction(e, statements, at);
+        static_destruction(e, at);
     in_function = false;
     if (*failure.what)
         return false;
-    cc::ast_builder_symbol_body(c, f, block(statements));
+    cc::ast_builder_symbol_body(c, f, block());
     cc::ast_builder_symbol_flags_add(
         c, f, cc::AstSymbolFlagDefined | cc::AstSymbolFlagUsed);
     int storage = cc::AstStorageNone;
@@ -715,7 +550,6 @@ bool CEmitter::thread_initializer(EntityIndex e)
              .model = thread_model(true),
              .per_thread = true}))
         return false;
-    uint32_t body = 0;
     uint32_t guarded_by = 0;
     OwnedArray<uint32_t> inner;
     if (flags & cc::AstSymbolFlagWeak) {
@@ -736,16 +570,17 @@ bool CEmitter::thread_initializer(EntityIndex e)
         cc::ast_builder_symbol_keep(c, guard);
         cc::ast_builder_toplevel(c, guard);
         guarded_by = guard;
-        inner.append(call_void(f));
-        body = guarded_by_thread(guard, inner);
+        cc::ast_builder_symbol_flags_add(c, f, cc::AstSymbolFlagUsed);
+        inner.append(f);
     } else {
-        tls_calls.append(call_void(f));
+        cc::ast_builder_symbol_flags_add(c, f, cc::AstSymbolFlagUsed);
+        tls_calls.append(f);
         if (!tls_init)
             tls_init = local_function("__tls_init", 10);
-        body = call_void(tls_init);
-        inner.append(body);
+        cc::ast_builder_symbol_flags_add(c, tls_init, cc::AstSymbolFlagUsed);
+        inner.append(tls_init);
     }
-    cc::ast_builder_symbol_body(c, init, block(&body, 1));
+    cc::ast_builder_symbol_body(c, init, calls_body(inner));
     cc::ast_builder_symbol_flags_add(
         c, init, cc::AstSymbolFlagDefined | cc::AstSymbolFlagUsed);
     cc::ast_builder_symbol_keep(c, init);
@@ -761,8 +596,7 @@ bool CEmitter::thread_initialization()
         cc::ast_builder_type_basic(cc::AstTypeChar), cc::AstStorageStatic,
         cc::AstSymbolFlagThread | cc::AstSymbolFlagDefined, 0);
     cc::ast_builder_toplevel(c, guard);
-    uint32_t body = guarded_by_thread(guard, tls_calls);
-    cc::ast_builder_symbol_body(c, tls_init, block(&body, 1));
+    cc::ast_builder_symbol_body(c, tls_init, calls_body(tls_calls));
     cc::ast_builder_symbol_flags_add(c, tls_init, cc::AstSymbolFlagDefined);
     return direct_thread_calls(tls_init, guard, tls_calls);
 }
@@ -805,7 +639,7 @@ bool CEmitter::dynamic_initialization()
         for (const PrioritizedInitializer &p : prioritized_initializers)
             if (p.priority == priority)
                 calls.append(p.call);
-        cc::ast_builder_symbol_body(c, function, block(calls));
+        cc::ast_builder_symbol_body(c, function, calls_body(calls));
         cc::ast_builder_symbol_flags_add(c, function, cc::AstSymbolFlagDefined);
         cc::ast_builder_symbol_constructor(c, function);
         cc::ast_builder_symbol_priority(c, function, priority);
@@ -841,7 +675,7 @@ bool CEmitter::dynamic_initialization()
         ordered.append(one);
     for (uint32_t one : initializers)
         ordered.append(one);
-    cc::ast_builder_symbol_body(c, start, block(ordered));
+    cc::ast_builder_symbol_body(c, start, calls_body(ordered));
     cc::ast_builder_symbol_flags_add(c, start, cc::AstSymbolFlagDefined);
     cc::ast_builder_symbol_constructor(c, start);
     return direct_calls(start, ordered);
