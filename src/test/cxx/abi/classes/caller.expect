@@ -1,0 +1,16 @@
+vtest-expect exit=0
+sizes 1 8 8 12 4 8 8 4
+initialized 8
+pod 65 3
+derived 100 20 3 sum 123
+more 12 sum 387 same 1
+empty 1234
+bits 5 -9 300 4 sum 300
+either 16909060 4
+take 42
+live 1 copies 1
+made 9 live 2 copies 1
+back 4317
+live 0 copies 2
+member 21 42
+space 42 7

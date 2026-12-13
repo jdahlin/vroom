@@ -1,0 +1,171 @@
+vtest-expect exit=0
+Small 1
+in take_small 1
+Small destroy 1
+after small 0
+small = 1
+Small 2
+Small 4
+in take_two_params 3
+Small destroy 4
+Small destroy 2
+after two params 0
+two params = 6
+Pair 5
+Pair destroy 5
+after pair 0
+pair = 7
+Large 6
+Large destroy 6
+after large 0
+large = 10
+Small 7
+Small destroy 7
+after holder 0
+holder = 7
+Small 8
+Small destroy 8
+after derived 0
+derived = 8
+Small 9
+Small 10
+Small destroy 10
+Small destroy 9
+after two 0
+two = 19
+Small 11
+after own 0
+own = 11
+Own destroy 11
+Small destroy 11
+Virtual 12
+after virtual 0
+virtual = 12
+Virtual destroy 12
+Plain 13
+after holds plain 0
+holds plain = 13
+HoldsPlain destroy 13
+Plain destroy 13
+Box destroy 0
+after box int 0
+box int = 14
+Plain 15
+after box plain 0
+box plain = 15
+Box destroy 0
+Plain destroy 15
+Owner destroy 16
+after owner 0
+owner = 16
+after move only 0
+move only = 17
+after user move 0
+user move = 18
+Small 19
+Small 500
+Small destroy 500
+Small destroy 19
+after early 0
+early = 19
+Small 20
+Small 500
+late 20
+Small destroy 500
+Small destroy 20
+after late 0
+late = 520
+Small 6
+Pair 7
+Small 9
+Small destroy 9
+Pair destroy 7
+Small destroy 6
+after many 0
+many = 45
+Small 30
+Small copy 31
+in take_small 31
+Small destroy 31
+after copy 0
+copy = 31
+Small move 30
+in take_small 30
+Small destroy 30
+after move 0
+move = 30
+after moved move only 0
+moved move only = 31
+Small destroy -1
+Small 40
+Pair 41
+Large 42
+Small 43
+made = 210
+Small 45
+after temporary result 0
+temporary result = 45
+Small destroy 45
+Small 46
+Small destroy 46
+discarded 46
+Small 47
+in take_small 47
+Small destroy 47
+after result as argument 0
+result as argument = 47
+Small 48
+Small move 48
+Small destroy -1
+after pass through 0
+pass through = 48
+Small destroy 48
+Small 49
+after named 0
+named = 50
+Small destroy 50
+Owner destroy 44
+Small destroy 43
+Large destroy 42
+Pair destroy 41
+Small destroy 40
+Small 60
+in Sink 60
+Small destroy 60
+constructed 60
+Small 61
+Pair 62
+Pair destroy 62
+Small destroy 61
+after member 0
+member = 183
+Small 63
+Small destroy 63
+after virtual call 0
+virtual call = -3
+Small 64
+Pair 65
+Pair destroy 65
+Small destroy 64
+after member pointer 0
+member pointer = 189
+Small 66
+in take_small 66
+Small destroy 66
+after function pointer 0
+function pointer = 66
+Small 67
+in Sink 67
+Small destroy 67
+placed 67
+Small 700
+in caller_takes 700
+Small destroy 700
+after caller_takes 700
+Small 710
+Pair 720
+Pair move 720
+Pair destroy -1
+Pair destroy 720
+Small destroy 710
+calls back = 2130

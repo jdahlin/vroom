@@ -270,6 +270,54 @@ Suite cxx_run_suite = {.name = "cxx-run",
                        .native_c = true};
 SuiteRegistration cxx_run_registration(&cxx_run_suite);
 
+/* src/test/cxx/abi/NAME (caller.cpp, callee.cpp, both by vcc) of the tests that say `abi-cxx-x86_64`: the
+   cross-compiler runs of the old bench/vcc-abi.py were checked once, caller.expect is what clang++ printed */
+void collect_cxx_abi(const Host &h, const Options &o, Collected *out)
+{
+    char *dir = text_format("%s/src/test/cxx/abi", h.source_root);
+    char **names = nullptr;
+    int n = directory_names(dir, "", &names);
+    for (int i = 0; i < n; i++) {
+        char *caller = text_format("%s/%s/caller.cpp", dir, names[i]);
+        char *callee = text_format("%s/%s/callee.cpp", dir, names[i]);
+        size_t length = 0;
+        char *caller_source = file_text(caller, &length);
+        char *callee_source = file_text(callee, &length);
+        if (!caller_source || !callee_source)
+            continue;
+        if (!strstr(caller_source, "abi-cxx-x86_64")) {
+            case_drop(out, names[i], "arm64 Linux only");
+            continue;
+        }
+        Case &c = case_add(out, "cxx-abi", names[i], caller, o);
+        const std::array<const char *, 2> sources = {caller, callee};
+        const std::array<char *, 2> texts = {caller_source, callee_source};
+        for (size_t k = 0; k < 2; k++) {
+            Array<char *> flags;
+            common_flags(h, o, false, &flags);
+            flags.add() = text_dup("-I");
+            flags.add() = text_format("%s/%s", dir, names[i]);
+            directive_words(texts[k], "abi-vflags", &flags);
+            for (int v = 0; v < o.vflags.n; v++)
+                flags.add() = text_dup(o.vflags.v[v]);
+            flags.add() = text_dup(sources[k]);
+            compile_add(&c, flags.v, flags.n);
+        }
+        runtime_source_add(h, &c);
+        cxx_runtime_add(h, &c);
+        c.xfail = directive_text(caller_source, "vcc-xfail-x86");
+        if (!c.xfail)
+            c.xfail = directive_text(caller_source, "vcc-xfail");
+    }
+}
+
+Suite cxx_abi_suite = {.name = "cxx-abi",
+                       .about = "C++ calling-convention tests "
+                                "(src/test/cxx/abi), caller and callee by vcc",
+                       .collect = collect_cxx_abi,
+                       .native_c = true};
+SuiteRegistration cxx_abi_registration(&cxx_abi_suite);
+
 } // namespace
 
 } // namespace vtest_suite

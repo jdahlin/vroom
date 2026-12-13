@@ -1,0 +1,6 @@
+vtest-expect exit=0
+sounds 1 2
+destroyed 36 allocations 0
+destroyed 71 allocations 0
+values 0 1 2
+destroyed 571 allocations 0
