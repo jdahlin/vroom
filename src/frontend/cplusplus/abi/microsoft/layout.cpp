@@ -182,8 +182,9 @@ static bool single_base_chain(const SemanticAnalysis &analysis, EntityIndex c,
     return !count || (only && single_base_chain(analysis, only, depth + 1));
 }
 
-/* whether one class is a base more than once in c's hierarchy: clang then
-   moves empty subobjects that would share an offset, not modelled */
+/* whether one class that is empty or holds an empty subobject is a base more than once in c's
+   hierarchy: clang then moves empty subobjects that would share an offset, not modelled (a repeated
+   class with bytes, as the two B subobjects of L : B, R : B, D : L, R, lays out in order) */
 static bool repeated_base(const SemanticAnalysis &analysis, EntityIndex c,
                           OwnedArray<EntityIndex> &seen, unsigned depth)
 {
@@ -197,7 +198,8 @@ static bool repeated_base(const SemanticAnalysis &analysis, EntityIndex c,
         if (!of)
             return true;
         for (EntityIndex earlier : seen)
-            if (earlier == of)
+            if (earlier == of && (empty_record(analysis, of) ||
+                                  has_empty_subobject(analysis, of, 0)))
                 repeated = true;
         seen.append(of);
         if (repeated_base(analysis, of, seen, depth + 1))
