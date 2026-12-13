@@ -119,14 +119,19 @@ struct Collected {
 
 /* a suite: where its tests are, how each is built */
 struct Suite {
-    const char *name;
-    const char *about;
-    void (*collect)(const Host &, const Options &, Collected *);
-    bool
-        native_c; /* builds C programs for this host and links them against its C runtime */
+    const char *name = nullptr;
+    const char *about = nullptr;
+    void (*collect)(const Host &, const Options &, Collected *) = nullptr;
+    bool native_c =
+        false; /* builds C programs for this host and links them against its C runtime */
+    Suite *next = nullptr;
 };
 
-extern const std::array<Suite, 1> suites;
+/* a suite file defines `static Suite s = {...}; static SuiteRegistration r(&s);`: no shared table to edit */
+struct SuiteRegistration {
+    explicit SuiteRegistration(Suite *suite);
+};
+Suite *suite_first();
 
 char *text_dup(const char *s);
 char *text_format(const char *format, ...)

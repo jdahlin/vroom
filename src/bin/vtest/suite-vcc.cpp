@@ -38,7 +38,7 @@ static bool requirement_met(const Host &h, const char *word, const char **why)
     return false;
 }
 
-void collect_vcc(const Host &h, const Options &o, Collected *out)
+static void collect_vcc(const Host &h, const Options &o, Collected *out)
 {
     char *dir = text_format("%s/src/test/vcc", h.source_root);
     char **names = nullptr;
@@ -120,5 +120,12 @@ void collect_vcc(const Host &h, const Options &o, Collected *out)
     }
     free(dir);
 }
+
+static Suite vcc_suite = {
+    .name = "vcc",
+    .about = "our own regression tests (src/test/vcc), built and run natively",
+    .collect = collect_vcc,
+    .native_c = true};
+static SuiteRegistration vcc_registration(&vcc_suite);
 
 } // namespace vtest_suite

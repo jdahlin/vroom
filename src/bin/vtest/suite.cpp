@@ -24,12 +24,18 @@
 namespace vtest_suite
 {
 
-const std::array<Suite, 1> suites = {{
-    {.name = "vcc",
-     .about = "our own regression tests (src/test/vcc), built and run natively",
-     .collect = collect_vcc,
-     .native_c = true},
-}};
+static Suite *suite_head = nullptr;
+
+SuiteRegistration::SuiteRegistration(Suite *suite)
+{
+    suite->next = suite_head;
+    suite_head = suite;
+}
+
+Suite *suite_first()
+{
+    return suite_head;
+}
 
 namespace
 {
@@ -223,8 +229,8 @@ void usage()
             "[--timeout MS] [-d OUTDIR]\n"
             "                         [--junit FILE] [--bless] [--keep] [-q]\n"
             "suites:");
-    for (const Suite &s : suites)
-        fprintf(stderr, " %s", s.name);
+    for (const Suite *s = suite_first(); s; s = s->next)
+        fprintf(stderr, " %s", s->name);
     fprintf(stderr, "\n");
 }
 
@@ -238,9 +244,9 @@ int suite_main(int argc, char **argv)
         return 2;
     }
     const Suite *suite = nullptr;
-    for (const Suite &s : suites)
-        if (!strcmp(s.name, argv[2]))
-            suite = &s;
+    for (const Suite *s = suite_first(); s; s = s->next)
+        if (!strcmp(s->name, argv[2]))
+            suite = s;
     if (!suite) {
         usage();
         return 2;

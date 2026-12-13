@@ -11,6 +11,5 @@ void c_native_flags(const Host &h, const Options &o, Array<char *> *flags,
                     bool hosted);
 void runtime_source_add(const Host &h, Case *c);
 
-void collect_vcc(const Host &, const Options &, Collected *);
 } // namespace vtest_suite
 #endif
