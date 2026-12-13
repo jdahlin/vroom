@@ -809,6 +809,17 @@ AnalysisResult SemanticAnalysis::postfix(SyntaxRef n, ExpressionMeaning &m)
             return explicit_conversion(n, to, m);
         }
         if (braced) {
+            if (is_void && SyntaxRef(written.clause).size() == 2) {
+                /* [expr.type.conv]/2 (CWG2351): cv void and {} is a prvalue
+                   of the type that performs no initialization */
+                m = ExpressionMeaning();
+                m.type = to;
+                m.evaluation = Constness::Constant;
+                m.value = 0;
+                m.node = expression_node(SemanticNode::Kind::Constant, m,
+                                         n.first_token());
+                return AnalysisResult::WellFormed;
+            }
             if (is_void)
                 return not_supported_because(n, "expr.type.conv",
                                              "a braced conversion to void");
@@ -932,13 +943,11 @@ AnalysisResult SemanticAnalysis::postfix(SyntaxRef n, ExpressionMeaning &m)
             base = &i;
             index = &a;
         }
-        if (is_array(*base) && base->category == ValueCategory::Prvalue)
-            return not_supported_because(n, "expr.sub",
-                                         "a subscript of an array prvalue");
         /* "the result is an lvalue if that operand is an lvalue and an
            xvalue otherwise" */
         bool array_xvalue =
-            is_array(*base) && base->category == ValueCategory::Xvalue;
+            is_array(*base) && (base->category == ValueCategory::Xvalue ||
+                                base->category == ValueCategory::Prvalue);
         r = operand_value(n, *base);
         if (r != AnalysisResult::WellFormed)
             return r;
@@ -3345,7 +3354,9 @@ AnalysisResult SemanticAnalysis::braced_deduction_elements(SyntaxElement list,
             continue;
         }
         if (c.is(SyntaxKind::BracedInitList)) {
-            /* an element of no node and no type: a nested list */
+            /* an element of no node and no type: a nested list, with its
+               own elements when they are known */
+            VTRY(nested, braced_deduction_elements(c, e));
             found.append(e);
             continue;
         }
@@ -3693,10 +3704,6 @@ AnalysisResult SemanticAnalysis::template_call(
                [impl.clang] clang reports with each template's reason) */
             /* (from C++11 deduction of auto, auto * and packs is not
                complete enough to say no) */
-            if (tokens.files.behavior.has(LanguageFeature::RvalueReferences))
-                return not_supported_because(
-                    n, "temp.over",
-                    "a call where deduction left no candidate template");
             return ill_formed(n,
                               "no matching function: deduction failed for "
                               "each function template",
@@ -4355,6 +4362,26 @@ AnalysisResult SemanticAnalysis::ellipsis_argument(SyntaxRef n,
         /* [ext:clang_matrix_type] a matrix is an object like any other */
         if (argument_type.kind == Type::Kind::Matrix)
             return AnalysisResult::WellFormed;
+        /* [expr.call]/12 [impl.clang]: an object whose only copy and move
+           constructors are deleted cannot be copied into the argument:
+           clang's "call to deleted constructor" */
+        if (!builtin_call && !deferred_comparison &&
+            argument_type.kind == Type::Kind::ClassType &&
+            argument_type.entity && !instantiation_depth && !substituting) {
+            bool any = false, usable = false;
+            for (EntityIndex k :
+                 constructors_of(entity_table[argument_type.entity]))
+                if (copy_or_move_constructor(argument_type.entity, k)) {
+                    any = true;
+                    usable = usable || !entity_table[k].deleted;
+                }
+            if (any && !usable)
+                return ill_formed(n,
+                                  "an object whose copy and move "
+                                  "constructors are deleted passed through "
+                                  "an ellipsis",
+                                  "expr.call");
+        }
         if (builtin_call || deferred_comparison ||
             argument_type.kind != Type::Kind::ClassType ||
             !class_trivially_copyable(argument_type.entity, known) || !known ||

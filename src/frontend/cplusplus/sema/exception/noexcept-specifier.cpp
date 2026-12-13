@@ -191,6 +191,19 @@ AnalysisResult SemanticAnalysis::member_noexcept_specifiers(EntityIndex c)
             /* the parameters the specifier names ([basic.scope.param]) */
             ScopedValue outer(current_scope);
             open_parameter_scope();
+            /* [expr.prim.this]/2: this in a member's specifier */
+            ScopedValue<QualifiedType> self(declarator_this, declarator_this);
+            ScopedValue<EntityIndex> around(function_state.this_class,
+                                            function_state.this_class);
+            if (entity_table[p.function].nonstatic_member &&
+                !function_state.active) {
+                function_state.this_class = c;
+                declarator_this = QualifiedType::make(
+                    type_table.pointer_to(
+                        QualifiedType::make(entity_table[c].type.unqualified(),
+                                            p.cv & (cv_const | cv_volatile))),
+                    cv_none);
+            }
             r = noexcept_specifier(p.specifier, false, non_throwing);
         }
         if (specialization && r != AnalysisResult::WellFormed) {

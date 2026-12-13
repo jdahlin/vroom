@@ -13,6 +13,10 @@ namespace ld
 struct PeInputArg {
     const char *path;
     bool whole_archive;
+    bool
+        search; /* MSVC mode: a library name, looked up once /LIBPATH is known */
+    bool
+        default_library; /* /DEFAULTLIB: on the command line: /NODEFAULTLIB applies */
 };
 
 static PeInputArg *pe_inputs;
@@ -20,6 +24,9 @@ static uint32_t pe_input_count, pe_input_capacity;
 static const char **pe_search_dirs;
 static uint32_t pe_search_dir_count, pe_search_dir_capacity;
 static const char *pe_sysroot;
+static bool pe_msvc;                 /* the command line is link.exe's */
+static const char **pe_msvc_lib_env; /* LIB's directories, after /LIBPATH's */
+static uint32_t pe_msvc_lib_env_count;
 static const char *
     pe_machine_name; /* -m other than i386pep: the machine every x64 input conflicts with */
 
@@ -191,9 +198,13 @@ static const char *pe_library_search(const char *name, bool bstatic)
     return nullptr;
 }
 
-static void pe_input_add(const char *path, bool whole)
+static void pe_input_add(const char *path, bool whole, bool search = false,
+                         bool default_library = false)
 {
-    PeInputArg a = {.path = path, .whole_archive = whole};
+    PeInputArg a = {.path = path,
+                    .whole_archive = whole,
+                    .search = search,
+                    .default_library = default_library};
     PE_PUSH(pe_inputs, pe_input_count, pe_input_capacity, a);
 }
 
@@ -535,8 +546,21 @@ static bool pe_bool_option(const char *a)
 }
 
 /* false: stop without linking (--version) */
+static bool pe_msvc_option(int argc, char **argv, int *i);
+static bool pe_msvc_style(int argc, char **argv);
+static bool pe_msvc_is_path(const char *a);
+static const char *pe_msvc_lookup(const char *name);
+static const char *pe_msvc_exists(const char *p);
+static void pe_msvc_env_read();
+static void pe_defaultlib_exclude(const char *name);
+static void pe_alternate_name_add(const char *from, const char *to);
+static void pe_merge_add(const char *v);
+
 static bool pe_options_parse(int argc, char **argv)
 {
+    pe_msvc = pe_msvc_style(argc, argv);
+    pe_msvc_lib_env = nullptr;
+    pe_msvc_lib_env_count = 0;
     cfg.output = nullptr;
     cfg.subsystem = ImageSubsystemUnknown;
     cfg.major_subsystem = 6;
@@ -558,13 +582,24 @@ static bool pe_options_parse(int argc, char **argv)
     cfg.allow_duplicate_weak = true;
     bool bstatic = false, whole = false, have_m = false;
     const char *m = nullptr;
+    if (pe_msvc) {
+        /* link.exe's defaults: no MinGW auto-import, no build id */
+        cfg.auto_import = cfg.pseudo_relocs = false;
+        build_id = 0;
+        pe_msvc_env_read();
+    }
 
     for (int i = 1; i < argc; i++) {
         const char *a = argv[i], *v;
-        if (a[0] != '-' || !a[1]) {
+        if (pe_msvc && pe_msvc_option(argc, argv, &i))
+            continue;
+        if ((a[0] != '-' && (!pe_msvc || a[0] != '/' || pe_msvc_is_path(a))) ||
+            !a[1]) {
             size_t al = strlen(a);
             if (al > 4 && !strcasecmp(a + al - 4, ".def"))
                 pe_def_file_read(a);
+            else if (pe_msvc)
+                pe_input_add(a, whole, true);
             else
                 pe_input_add(pe_with_sysroot(a), whole);
             continue;
@@ -900,6 +935,19 @@ static bool pe_options_parse(int argc, char **argv)
         else
             pe_error("unknown parameter: -m%s", m);
     }
+    for (uint32_t i = 0; pe_msvc && i < pe_input_count; i++) {
+        if (!pe_inputs[i].search)
+            continue;
+        const char *p = pe_msvc_lookup(pe_inputs[i].path);
+        if (p) {
+            pe_inputs[i].path = p;
+        } else if (pe_inputs[i].default_library) {
+            pe_inputs[i].path =
+                nullptr; /* a default library that is not there: skipped */
+        }
+    }
+    if (pe_msvc && !cfg.msvc_gc_set)
+        cfg.gc = true; /* link.exe: /OPT:REF unless /DEBUG */
     if (!cfg.output) {
         if (cfg.dll) {
             cfg.output = "a.dll";

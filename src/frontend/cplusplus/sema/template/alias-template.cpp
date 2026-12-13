@@ -31,6 +31,15 @@ SemanticAnalysis::alias_template_definition(SyntaxRef n, AliasDeclaration alias)
            two headers), [ext.clang] as clang accepts it; [temp.alias] has no
            rule for one that differs */
         TemplateRef same = alias_template_of(prior);
+        /* [basic.scope.declarative]/4: not an alias template at all: a
+           different kind of entity (dependent names excepted) */
+        if (!same && !entity_table[prior].details().next_overload &&
+            entity_table[prior].enclosing == outer &&
+            entity_table[prior].kind != Entity::Kind::Function)
+            return ill_formed(n,
+                              "redefinition of a name as a different kind of "
+                              "entity",
+                              "basic.scope.declarative");
         if (!same || !same_tokens(function_templates[same].declaration, n))
             return not_supported_because(
                 n, "temp.alias",
@@ -493,9 +502,10 @@ AnalysisResult SemanticAnalysis::alias_template_specialization(
     if (r == AnalysisResult::IllFormed && substituting)
         return r;
     if (r == AnalysisResult::IllFormed)
-        return not_supported_because(id, "temp.alias",
-                                     "an alias template whose type-id is "
-                                     "ill-formed for these arguments");
+        return ill_formed(id,
+                          "an alias template whose type-id is ill-formed for "
+                          "these arguments",
+                          "temp.alias");
     if (r != AnalysisResult::WellFormed)
         return r;
     /* [ext:gnu_attributes] (a template-id has no typedef-name to keep it) */

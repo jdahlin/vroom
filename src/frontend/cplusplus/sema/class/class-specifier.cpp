@@ -3718,10 +3718,15 @@ AnalysisResult SemanticAnalysis::member_declarator(
     in_member_declarator = !s.typedef_;
     function_parameters.clear();
     AnalysisResult r = AnalysisResult::WellFormed;
+    size_t pending = pending_enable_ifs.size();
     {
         /* (clang's error for a run-time bound of a member: "fields must
            have a constant size") */
         ScopedValue<bool> constant_bound(constant_bound_declarator, true);
+        /* [ext:gnu_attributes] a member function's enable_if conditions on
+           its parameters are evaluated per call (enable_if_declared) */
+        ScopedValue<bool> deferral(enable_if_deferral_allowed, true);
+        pending = pending_enable_ifs.size();
         r = declarator(declaration, d, type, m);
     }
     in_member_declarator = false;
@@ -3948,7 +3953,7 @@ AnalysisResult SemanticAnalysis::member_declarator(
        a static data member's, a data member's function attributes) are not
        analysed yet; on a non-static data member they are GCC's error */
     GnuFlags static_member_symbol_flags =
-        gnu_visibility_flags | GnuFlag::AbiTag |
+        gnu_visibility_flags | GnuFlag::AbiTag | GnuFlag::Selectany |
         GnuFlag::ExcludeFromExplicitInstantiation;
     /* (a static data member's require_constant_initialization asks for a
        diagnostic of its definition's initializer, which changes nothing
@@ -4170,6 +4175,7 @@ AnalysisResult SemanticAnalysis::member_declarator(
             p.specifier = deferred_noexcept;
             p.first_parameter = deferred_first_parameter;
             p.parameter_count = deferred_parameter_count;
+            p.cv = function_cv;
             pending_noexcepts.append(p);
             deferred_noexcept = SyntaxRef();
         }
@@ -4234,6 +4240,8 @@ AnalysisResult SemanticAnalysis::member_declarator(
             entity_table.set(entity_table[e], &EntityDetails::enable_if,
                              m.enable_if);
         diagnose_if_declared(declaration, e);
+        if (pending_enable_ifs.size() != pending)
+            enable_if_declared(declaration, e);
         if (m.operator_function) {
             entity_table[e].operator_function = true;
             entity_table.set(entity_table[e], &EntityDetails::implemented,
@@ -5154,7 +5162,8 @@ AnalysisResult SemanticAnalysis::static_member_initializer(SyntaxRef declarator,
     const bool constexpr_class =
         s.constexpr_ && (record.kind == Type::Kind::ClassType ||
                          record.kind == Type::Kind::Array ||
-                         record.kind == Type::Kind::Pointer);
+                         record.kind == Type::Kind::Pointer ||
+                         record.kind == Type::Kind::PointerToMember);
     /* std::nullptr_t, a scalar type ([basic.types]/9) */
     const bool constexpr_null =
         s.constexpr_ && fundamental_of(type) == FundamentalType::StdNullptrT;

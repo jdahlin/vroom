@@ -74,6 +74,7 @@ ci_test(arm64 bitint-float "" [=[python3 bench/vcc-bitint-float.py --target aarc
 ci_test(arm64 pic "" [=[         python3 bench/vcc-pic.py]=])
 ci_test(arm64 vas-obj "" [=[     python3 bench/vas-obj.py]=])
 ci_test(arm64 vlink-opts "" [=[  python3 bench/vlink-opts.py]=])
+ci_test(arm64 vlink-msvc-cmdline "" [=[python3 bench/vlink-msvc-cmdline.py]=])
 ci_test(arm64 onboarding "" [=[  python3 bench/vcc-onboarding.py --target aarch64-linux-gnu --baseline]=])
 ci_test(arm64 bflayout "" [=[    python3 bench/vcc-bflayout.py]=])
 ci_test(arm64 ldconst "" [=[     python3 bench/vcc-ldconst.py]=])
@@ -96,6 +97,7 @@ ci_test(generic cxx-mangle-ms "" [=[python3 bench/cxx-mangle-ms.py --vpp "$BUILD
 ci_test(generic cxx-layout-ms "" [=[python3 bench/cxx-layout-ms.py --vpp "$BUILD/vpp"]=])
 ci_test(generic cxx-layout-ms-random "" [=[python3 bench/cxx-layout-ms-random.py --vpp "$BUILD/vpp" --seeds 2]=])
 ci_test(generic cxx-win64-model "" [=[python3 bench/cxx-win64-model.py --vpp "$BUILD/vpp"]=])
+ci_test(generic cxx-msvc-comdat "" [=[python3 bench/cxx-msvc-comdat.py --vpp "$BUILD/vpp"]=])
 ci_test(generic c-msvc-model "" [=[python3 bench/vcc-msvc-model.py --vpp "$BUILD/vpp"]=])
 ci_test(generic cxx-spec-anchors "" [=[python3 bench/cxx-spec-anchors.py --check]=])
 ci_test(generic cxx-nullptr "" [=[python3 bench/cxx-nullptr.py --check]=])
@@ -201,6 +203,10 @@ ci_test(macos self-host-run "" [=[pkill -f /vccd 2>/dev/null; sleep 1; sh -c '
 		"$1/vlink" "$2/tls-smoke.o" -o "$2/tls-smoke" -lSystem \
 			-syslibroot "$(xcrun --sdk macosx --show-sdk-path)" || exit 1
 		"$2/tls-smoke"' sh "$SEED" "$LOGS"]=])
+# x86_64-pc-windows-msvc, the Linux half (.github/workflows/msvc.yml): the headers of the Windows
+# runner are in build/msvc-win (the workflow unpacks its artifact); the archives the Windows job takes go to build/msvc-out
+# (one test: the steps depend on each other's files)
+ci_test(msvc archives "" [=[rm -rf build/msvc-out && mkdir -p build/msvc-out && sh bench/msvc-libcxx-headers.sh build/msvc-libcxx && sh bench/msvc-header-links.sh build/msvc-win && python3 bench/msvc-self.py --out build/msvc-out -j "$J" && python3 bench/msvc-run-tests.py --emit build/msvc-out/runtests.tgz -n "${MSVC_RUN_N:-150}" && tar -czf build/msvc-out/support.tgz build/msvc-libcxx build/msvc-clang-include && ls build/msvc-out/vccself-objs.tgz build/msvc-out/vccut.tgz build/msvc-out/runtests.tgz]=])
 ci_test(musl ctests "" [=[   python3 bench/vcc-ctests.py -j "$J" --vflags "-fvir-verify -fvir-check"]=])
 ci_test(musl ctests-O0 "" [=[python3 bench/vcc-ctests.py -j "$J" --suite vcc -O0]=])
 

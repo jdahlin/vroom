@@ -25,6 +25,9 @@ SymbolAttributes symbol_attributes_of(const SemanticAnalysis &analysis,
         out.weak = true;
         out.noinline = true;
     }
+    /* selectany: one of the copies the linker finds is kept */
+    if (x.gnu_flags.has(GnuFlag::Selectany))
+        out.weak = true;
     /* an inline gnu_inline function: C's GNU extern inline, which the
        code generator inlines and never emits */
     out.gnu_inline = x.gnu_flags.has(GnuFlag::InlineDefinition) && x.inline_;

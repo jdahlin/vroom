@@ -1431,6 +1431,12 @@ bool SemanticAnalysis::deduce_pack_argument(const TemplateArgument &x,
                 const TemplateArgument &last = pack_arguments[y.value + k];
                 return is_expansion_element(last) && last.value == UINT32_MAX;
             }
+            /* [temp.deduct.type]/5.7: the last expansion of a pattern that
+               is no pack's name (Values+1 ...) is a non-deduced context:
+               the substituted arguments decide ([temp.class.spec.match]/2) */
+            if (!ordering && matching_partial && k + 1 == x.count &&
+                e.value == UINT32_MAX)
+                return true;
             if (k + 1 != x.count || e.value == UINT32_MAX) {
                 deduction_unknowns++;
                 return false;
