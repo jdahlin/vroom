@@ -1213,7 +1213,8 @@ uint32_t CLowering::extended_temporary_data(EntityIndex e,
     bool bytes = false;
     if (s && cc::ast_builder_options(c)->vir_aid.cxx_skip_body)
         bytes = RawObjectBuilder(analysis, constants, vtable_layout,
-                                 member_function_adj_shift(), evaluator)
+                                 member_function_adj_shift(), evaluator,
+                                 PP_IS_X86_64(target_id))
                     .build(bound.type, prvalue, true, raw);
     if (bytes)
         bytes = raw_data_set(s, raw);

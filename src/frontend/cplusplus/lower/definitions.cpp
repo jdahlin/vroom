@@ -1435,7 +1435,8 @@ bool CLowering::raw_object(uint32_t s, QualifiedType object,
 {
     RawObject raw;
     if (!RawObjectBuilder(analysis, constants, vtable_layout,
-                          member_function_adj_shift(), evaluator)
+                          member_function_adj_shift(), evaluator,
+                          PP_IS_X86_64(target_id))
              .build(object, definition,
                     cc::ast_builder_options(c)->vir_aid.cxx_skip_body, raw))
         return false;

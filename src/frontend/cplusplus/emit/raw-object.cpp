@@ -1,6 +1,7 @@
 /* raw-object.cpp: a constant-initialized object as its bytes, from the analysis alone (raw-object.h) */
 #include <algorithm>
 
+#include "common/softfloat.h"
 #include "frontend/cplusplus/raw-object.h"
 #include "frontend/cplusplus/string-literal-data.h"
 
@@ -245,6 +246,32 @@ bool RawObjectBuilder::bytes_of(
         } else if (r.fundamental == FundamentalType::Bfloat16) {
             scalar = true;
             value = float_storage_bits(value) >> 16;
+        }
+    }
+    /* a long double of the target's 128-bit kinds: x87's ten bytes (x86-64) or
+       binary128, from the double the analysis holds; one as wide as a double
+       (Apple, MinGW) is that double */
+    if (constant && r.kind == Type::Kind::Fundamental &&
+        (r.fundamental == FundamentalType::LongDouble ||
+         r.fundamental == FundamentalType::Float128)) {
+        if (size == 8 && r.fundamental == FundamentalType::LongDouble) {
+            scalar = true;
+        } else if (size == 16) {
+            double d = std::bit_cast<double>(value);
+            common::F128U q = common::softfloat_of_double(d);
+            if (common::softfloat_is_nan(q))
+                return false;
+            if (x87_long_double &&
+                r.fundamental == FundamentalType::LongDouble) {
+                std::array<uint8_t, 10> x87;
+                common::softfloat_to_x87(q, x87.data());
+                for (uint32_t i = 0; i < 10; i++)
+                    bytes[base + i] = x87[i];
+            } else {
+                for (uint32_t i = 0; i < 16; i++)
+                    bytes[base + i] = static_cast<uint8_t>(q >> (8 * i));
+            }
+            return true;
         }
     }
     if (!scalar || (size != 1 && size != 2 && size != 4 && size != 8))

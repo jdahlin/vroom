@@ -52,9 +52,10 @@ class RawObjectBuilder
     RawObjectBuilder(const SemanticAnalysis &analysis,
                      const codegen::ConstantData &constants,
                      const VtableLayout &vtable_layout, int adj_shift,
-                     SemanticAnalysis &evaluator)
+                     SemanticAnalysis &evaluator, bool x87_long_double)
         : analysis(analysis), evaluator(evaluator), constants(constants),
-          vtable_layout(vtable_layout), adj_shift(adj_shift)
+          vtable_layout(vtable_layout), adj_shift(adj_shift),
+          x87_long_double(x87_long_double)
     {
     }
     /* the whole object of type `object` initialized by `definition`, or
@@ -72,6 +73,8 @@ class RawObjectBuilder
     const VtableLayout &vtable_layout;
     /* how many bits of a member function pointer's adj the virtual flag takes (x86-64 0, else 1) */
     int adj_shift;
+    /* long double is x87 extended (x86-64), else binary128 or a double */
+    bool x87_long_double;
     /* build()'s folds_reads: a const member or element is bytes as well */
     mutable bool reads_folded = false;
     const SemanticNode &node(SemanticIndex n) const
