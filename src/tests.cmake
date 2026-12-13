@@ -92,6 +92,6 @@ foreach(source ${vir_compile_fail})
   set_tests_properties(vir-compile-fail-${stem}-wrong PROPERTIES LABELS "vir;fast" PASS_REGULAR_EXPRESSION "${expect}")
 endforeach()
 # Not here: harnesses that report known failures or need fetched suites (work/testsuites):
-# vcc-torture-execute.py, vcc-gcc-dg.py (vtest on x86-64), vcc-ctests.py and the other
+# vcc-ctests.py and the other
 # arm64/qemu ones (CI's arm64 job); they are run by hand, see AGENTS.md.
 include(unit-tests.cmake)
