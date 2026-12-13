@@ -294,12 +294,19 @@ bool RawObjectBuilder::bit_field(SemanticIndex index, const Entity &m,
                      fundamental_type_is_integral(r.fundamental));
     uint64_t width = m.details().bit_width;
     uint64_t at = base * 8 + m.details().bit_offset;
-    if (!integral || n.kind != SemanticNode::Kind::Constant ||
-        n.evaluation != Constness::Constant || !width || width > 64 ||
+    if (!integral || !width || width > 64 ||
         (at + width + 7) / 8 > bytes.size())
         return false;
+    uint64_t value = n.value;
+    if (n.kind != SemanticNode::Kind::Constant ||
+        n.evaluation != Constness::Constant) {
+        /* an expression the analysis evaluates (a conversion, an operator) */
+        if (n.kind == SemanticNode::Kind::Constant ||
+            !evaluator.integer_constant(index, value))
+            return false;
+    }
     for (uint64_t i = 0; i < width; i++)
-        if ((n.value >> i) & 1)
+        if ((value >> i) & 1)
             bytes[(at + i) / 8] |= static_cast<uint8_t>(1u << ((at + i) % 8));
     return true;
 }
