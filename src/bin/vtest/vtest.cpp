@@ -26,12 +26,14 @@
  * (code: the exit status), signal (code: the signal), timeout.
  */
 #include <algorithm>
+#include <malloc.h>
 #include <array>
 #include <atomic>
 #include <bit>
 #include <stddef.h>
 #include "driver/driver.h"
 #include "ld/ld.h"
+#include "port/job-regions.h"
 #include "port/fd.h"
 #include "port/resources.h"
 #include "port/task.h"
@@ -96,8 +98,7 @@ const char *status_text(const Test *t)
 }
 
 /* what an object needs that running it in this process cannot give: thread-local
-   storage (the image gets no TLS block), constructor priorities (the default
-   layout of vlink keeps input order) and ifuncs (vlink emits no IRELATIVE);
+   storage (the image gets no TLS block) and ifuncs (vlink emits no IRELATIVE);
    the harness builds those the usual way */
 const char *object_unsupported(const char *path)
 {
@@ -124,10 +125,8 @@ const char *object_unsupported(const char *path)
                     if (ELF64_ST_TYPE(syms[k].st_info) == STT_GNU_IFUNC)
                         reason = "ifunc";
             }
-            if (!strncmp(n, ".init_array.", 12) ||
-                !strncmp(n, ".fini_array.", 12) || !strncmp(n, ".ctors.", 7) ||
-                !strncmp(n, ".dtors.", 7))
-                reason = "constructor priorities";
+            if (!strncmp(n, ".ctors", 6) || !strncmp(n, ".dtors", 6))
+                reason = "constructor priorities (.ctors)";
         }
     }
     fclose(f);
@@ -568,11 +567,12 @@ void test_run(Test *t)
         int code = img.main_function(1, argv.data(), environ);
         test_end(code);
     }
+    itimerval stop = {.it_interval = {}, .it_value = {}};
+    setitimer(ITIMER_REAL, &stop,
+              nullptr); /* before the flag: a late alarm must still unwind */
     test_running = 0;
     if (img.eh_frame)
         frame_deregister(img.eh_frame);
-    itimerval stop = {.it_interval = {}, .it_value = {}};
-    setitimer(ITIMER_REAL, &stop, nullptr);
     fflush(nullptr);
     dup2(saved1, 1);
     dup2(saved2, 2);
@@ -603,7 +603,13 @@ void results_write(const char *name)
     for (int i = 0; i < test_count; i++)
         fprintf(f, "%s\t%s\t%d\t%.2f\n", tests[i].id, status_text(&tests[i]),
                 tests[i].code, tests[i].milliseconds);
-    fclose(f);
+    bool failed = ferror(f);
+    if (fclose(f))
+        failed = true;
+    if (failed) {
+        perror(path.data());
+        exit(2);
+    }
 }
 
 char *file_read(const char *path)
@@ -627,6 +633,17 @@ char *file_read(const char *path)
 
 int build_main(const char *manifest, int nthr)
 {
+    /* memory before the page faults of the next test: 6 threads kept 1.1 GB of
+       zeroed regions at 4 MB each; VTEST_KEEP_KB sets it */
+    port::job_region_keep_bytes = 256 << 10;
+    if (const char *kb = getenv("VTEST_KEEP_KB"))
+        port::job_region_keep_bytes = static_cast<size_t>(atoi(kb)) << 10;
+    port::job_region_trim_scratch =
+        true; /* memory before the faults of the next test */
+    std::array<char, 4096> stale{};
+    snprintf(stale.data(), stale.size(), "%s/results.tsv", out_directory);
+    unlink(
+        stale.data()); /* the results of an earlier build of this directory */
     char *text = file_read(manifest);
     for (char *c = text; *c; c++)
         test_count += *c == '\n';
@@ -655,6 +672,22 @@ int build_main(const char *manifest, int nthr)
     port::task_parallel_for(static_cast<size_t>(test_count), nthr, test_build,
                             nullptr, 0);
     results_write("build.tsv");
+    if (getenv("VTEST_TIMES")) {
+        long pages = 0, resident = 0;
+        if (FILE *sm = fopen("/proc/self/statm", "r")) {
+            if (fscanf(sm, "%ld %ld", &pages, &resident) != 2)
+                resident = 0;
+            fclose(sm);
+        }
+        fprintf(stderr, "vtest build: resident at the end %ld MB\n",
+                resident * sysconf(_SC_PAGESIZE) >> 20);
+        struct mallinfo2 mi = mallinfo2();
+        fprintf(
+            stderr,
+            "vtest build: malloc in use %zu MB, free %zu MB, mmapped %zu MB\n",
+            mi.uordblks >> 20, mi.fordblks >> 20, mi.hblkhd >> 20);
+        malloc_trim(0);
+    }
     if (getenv("VTEST_TIMES"))
         fprintf(stderr,
                 "vtest build: %d tests, compile %.2f s, link %.2f s, object "
@@ -672,13 +705,37 @@ bool stdio_damaged()
            fileno(stderr) != 2;
 }
 
-/* the tests build.tsv lists (those named in only, when there are any) are run */
-int run_main(char **only, int only_count)
+/* freopen and fclose of stdout or stderr overwrite the libc streams; the bytes
+   of the pristine ones, put back, make them usable for the next test */
+std::array<char, sizeof(FILE) + sizeof(void *)> stdout_pristine;
+std::array<char, sizeof(FILE) + sizeof(void *)> stderr_pristine;
+
+void stdio_repair()
 {
+    memcpy(stdout, stdout_pristine.data(), stdout_pristine.size());
+    memcpy(stderr, stderr_pristine.data(), stderr_pristine.size());
+}
+
+/* the tests build.tsv lists (those named in only, when there are any) are run */
+char **saved_argv; /* for run_main's exec of itself */
+
+int run_main(char **only, int only_count, bool resume)
+{
+    /* a test that reads memory malloc gave it and never wrote sees zeros, as in a
+       fresh process: perturb 0xff fills with 0xff ^ 0xff, and the tcache, which
+       skips the fill, is off; tunables are read at start, so exec ourselves once */
+    if (!getenv("GLIBC_TUNABLES")) {
+        setenv("GLIBC_TUNABLES",
+               "glibc.malloc.perturb=255:glibc.malloc.tcache_count=0", 1);
+        execv("/proc/self/exe", saved_argv);
+    }
+    const char *results_name = "results.tsv";
+    if (only_count > 0)
+        results_name = "results-named.tsv"; /* the full results stay */
     std::array<char, 4096> path{};
-    /* the results of an earlier run of this directory, else what the build left */
-    snprintf(path.data(), path.size(), "%s/results.tsv", out_directory);
-    if (access(path.data(), R_OK))
+    /* what the build left; with --resume (after exit 3) the run's own results so far */
+    snprintf(path.data(), path.size(), "%s/%s", out_directory, results_name);
+    if (!resume || access(path.data(), R_OK))
         snprintf(path.data(), path.size(), "%s/build.tsv", out_directory);
     char *text = file_read(path.data());
     for (char *c = text; *c; c++)
@@ -700,6 +757,8 @@ int run_main(char **only, int only_count)
         line = end + 1;
     }
     signals_install();
+    memcpy(stdout_pristine.data(), stdout, stdout_pristine.size());
+    memcpy(stderr_pristine.data(), stderr, stderr_pristine.size());
     int devnull = open("/dev/null", O_RDONLY);
     dup2(devnull, 0);
     close(devnull);
@@ -710,15 +769,17 @@ int run_main(char **only, int only_count)
                 wanted = true;
         if (wanted && !strcmp(tests[i].status, "built")) {
             test_run(&tests[i]);
+            if (stdio_damaged())
+                stdio_repair();
             if (stdio_damaged()) {
                 /* (freopen or fclose of stdout: the next run goes on from here) */
-                results_write("results.tsv");
+                results_write(results_name);
                 fflush(nullptr);
                 _exit(3);
             }
         }
     }
-    results_write("results.tsv");
+    results_write(results_name);
     fflush(nullptr);
     _exit(0); /* the tests' atexit handlers point into images that are gone */
 }
@@ -727,9 +788,11 @@ int run_main(char **only, int only_count)
 
 int main(int argc, char **argv)
 {
+    saved_argv = argv;
     const char *manifest = nullptr;
     int nthr = port::task_jobs_from_environment(6);
     int only_count = 0;
+    bool resume = false;
     char **only =
         static_cast<char **>(calloc(static_cast<size_t>(argc), sizeof(char *)));
     bool build = argc > 1 && !strcmp(argv[1], "build");
@@ -744,6 +807,8 @@ int main(int argc, char **argv)
             nthr = atoi(argv[++i]);
         else if (!strcmp(argv[i], "--pie"))
             link_pie = true;
+        else if (!strcmp(argv[i], "--resume"))
+            resume = true;
         else if (!strcmp(argv[i], "--link") && i + 1 < argc)
             link_inputs[link_input_count++] = argv[++i];
         else if (!strcmp(argv[i], "--timeout") && i + 1 < argc)
@@ -755,9 +820,11 @@ int main(int argc, char **argv)
     }
     bool run = argc > 1 && !strcmp(argv[1], "run");
     if ((!build && !run) || !out_directory || (build && !manifest)) {
-        fprintf(stderr, "usage: vtest build MANIFEST -d OUTDIR [-j N] [--pie] "
-                        "[--link FILE]...\n"
-                        "       vtest run -d OUTDIR [--timeout MS] [ID...]\n");
+        fprintf(
+            stderr,
+            "usage: vtest build MANIFEST -d OUTDIR [-j N] [--pie] "
+            "[--link FILE]...\n"
+            "       vtest run -d OUTDIR [--timeout MS] [--resume] [ID...]\n");
         return 2;
     }
     mkdir(out_directory, 0777);
@@ -769,5 +836,5 @@ int main(int argc, char **argv)
     }
     if (build)
         return build_main(manifest, nthr);
-    return run_main(only, only_count);
+    return run_main(only, only_count, resume);
 }

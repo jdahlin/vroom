@@ -22,11 +22,16 @@ and need rechecking against VIR.
   (1) the same for `vcc-ctests.py` (arm64, qemu: needs an emulator in the
   runner or another host, see the plan to run arm64 and Windows on hosts of
   their own); (2) C++ tests (`cxx-run.py`: exceptions need the unwinder, which
-  vtest registers per image already); (3) what vtest gives back to the usual
-  build: TLS (no TLS block for an image), constructor priorities
-  (`.init_array.N` is not sorted by vlink's default layout: a vlink gap, lld
-  sorts), ifunc (vlink emits no IRELATIVE), tests reading fresh malloc memory
-  (`VTEST_USUAL`).  (4) `vcc/x86_pcmpstr` takes 4.4 s at -O2 (clang 3.2 s,
+  vtest registers per image already); (3) what vtest still gives back to the usual
+  build: TLS (the image gets no TLS block: the runner's own sits at the thread
+  pointer) and ifuncs (vlink emits no IRELATIVE for a locally defined ifunc).
+  Constructor priorities (vlink sorts `.init_array.N` as lld), tests reading
+  fresh malloc memory (the runner starts with perturb 0xff and no tcache) and
+  tests that close or reopen stdout (the libc streams are put back) run in
+  vtest now.  Memory: 6 threads peak near 0.9 GB (was 3.8 GB: vlink kept every
+  file it mapped; zeroed job regions keep 256 KB, `VTEST_KEEP_KB`); the rest is
+  the compile's own tables.
+  (4) `vcc/x86_pcmpstr` takes 4.4 s at -O2 (clang 3.2 s,
   -O1 0.3 s): 72% in VIR's unroller, `unroll.cpp` `exit_uses` and the canon
   after each unrolled loop are quadratic in the function's blocks; it is the
   floor of a whole `vtest build` (~1.6 s without it, 6 threads).

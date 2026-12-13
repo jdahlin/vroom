@@ -433,9 +433,13 @@ vcc_tool(vpp HOST_LIBS OBJECTS vpp_main lex lib ${LEX_OBJECT} ${AS_OBJ} ${PP_OBJ
   LINK_FLAGS ${vpp_ld})
 vcc_tool(vccd HOST_LIBS OBJECTS vccd_files lex lib mod_server ${LEX_OBJECT} ${AS_OBJ} ${PP_OBJ} ${VCCD_LD} ld_files)
 # vtest: compile, link (vlink) and run many tests in one process (x86-64 Linux)
+set(vtest_dep "")
+if(host_arch STREQUAL "x86_64" AND CMAKE_SYSTEM_NAME STREQUAL "Linux")
 vcc_objects(vtest_main SOURCES bin/vtest/vtest.cpp)
 vcc_tool(vtest HOST_LIBS OBJECTS vtest_main lex lib ${LEX_OBJECT} ${AS_OBJ} ${PP_OBJ} ${VCCD_LD} ld_files
   LINK_FLAGS ${vcc_ldflags} -pthread -ldl -lm)
+  set(vtest_dep vtest)
+endif()
 vcc_objects(vasm_main SOURCES bin/vasm/vasm.cpp)
 vcc_tool(vasm OBJECTS vasm_main lib ${AS_OBJ}
   LINK_FLAGS ${vcc_ldflags})
@@ -489,7 +493,7 @@ vcc_tool(vsh OBJECTS vsh_shim LINK_FLAGS ${vcc_ldflags})
 set_target_properties(vsh PROPERTIES OUTPUT_NAME sh RUNTIME_OUTPUT_DIRECTORY "${OUT}/vsh")
 
 # vcc: every tool, the default target
-add_custom_target(vcc ALL DEPENDS vcc-shim vsh vccd vtest lextest vpp vlink vasm virtest viralloc task-test)
+add_custom_target(vcc ALL DEPENDS vcc-shim vsh vccd ${vtest_dep} lextest vpp vlink vasm virtest viralloc task-test)
 
 # ---- vbuild: a drop-in ninja (doc/PLAN-build.md), hosted C++20 ----
 add_executable(vbuild EXCLUDE_FROM_ALL bin/vbuild/main.cpp bin/vbuild/manifest.cpp
@@ -636,6 +640,8 @@ add_custom_target(fuzz-diff
   COMMAND test/fuzz/pp-diff.py -j 4 test/fuzz/regress/pp test/fuzz/seeds/pp
   DEPENDS vpp WORKING_DIRECTORY "${SRC}" USES_TERMINAL)
 # vtest: build and run the cases of test/vtest through one vtest each (x86-64 Linux)
+if(vtest_dep)
 add_custom_target(vtest-check
   COMMAND "${SRC}/../bench/vtest-test.py" --bin-dir "${OUT}"
   DEPENDS vtest WORKING_DIRECTORY "${SRC}" USES_TERMINAL)
+endif()

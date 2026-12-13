@@ -50,7 +50,7 @@ HEADER_HASH = _header_hash.hexdigest()
 # tests that need what the x86-64 target or glibc does not give the same way
 X86_SKIP = {}
 # tests vtest runs the usual way: they read what malloc returns before writing it, and in one process the heap is not fresh
-VTEST_USUAL = {'941014-2'}
+VTEST_USUAL = set()
 
 def sh(cmd, timeout=60, **kw):
     return ct.sh(cmd, timeout=timeout, **kw)
@@ -296,7 +296,7 @@ def vtest_run(ts, j):
         pf = f'{OUT}/pass{PIC or ""}-obj{VOPT if VOPT != "-O2" else ""}/{suite}/{name}'
         try:
             if not NOCACHE and open(pf).read() == keys[i]:
-                results[c['t']] = (c['t'], 'pass', '', '')
+                results[c['t']] = ct.inline_xfail(c['t'], 'pass', '', '')
                 continue
         except OSError:
             pass
@@ -304,13 +304,14 @@ def vtest_run(ts, j):
     if todo:
         r = subprocess.run([VT, 'run', '-d', f'{wd}/o', '--timeout', '20000'] + todo)
         while r.returncode == 3:	# (a test closed or reopened stdout: vtest run saved its results, go on)
-            r = subprocess.run([VT, 'run', '-d', f'{wd}/o', '--timeout', '20000'] + todo)
+            r = subprocess.run([VT, 'run', '-d', f'{wd}/o', '--timeout', '20000', '--resume'] + todo)
         if r.returncode:
             sys.exit(f'vcc-x86: vtest run failed (exit {r.returncode}); rerun one test: gdb --args {VT} run -d {wd}/o ID')
     got = {}
-    for line in open(f'{wd}/o/results.tsv'):
-        i, st, code, _ = line.split('\t')
-        got[i] = (st, int(code))
+    if todo:	# (named tests: vtest run wrote results-named.tsv; nothing ran when every test passed from the cache)
+        for line in open(f'{wd}/o/results-named.tsv'):
+            i, st, code, _ = line.split('\t')
+            got[i] = (st, int(code))
     redo = []
     for c in jobs:
         t, i = c['t'], vtest_ident(c['t'])
@@ -339,7 +340,7 @@ def vtest_run(ts, j):
                 pf = f'{OUT}/pass{PIC or ""}-obj{VOPT if VOPT != "-O2" else ""}/{suite}/{name}'
                 os.makedirs(os.path.dirname(pf), exist_ok=True)
                 open(pf, 'w').write(keys[i])
-                results[t] = (t, 'pass', '', '')
+                results[t] = ct.inline_xfail(t, 'pass', '', '')
             else:
                 why = f'exit {rc} (clang {ref["rc"]})' if rc != ref['rc'] else 'output differs'
                 open(f'{wd}/o/{i}.ref', 'w').write(ref['out'])
