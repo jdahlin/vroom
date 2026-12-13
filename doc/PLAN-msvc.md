@@ -158,6 +158,18 @@ or caught.  The 16 gaps behind it are the `try`/`throw` tests of
 - EW2: cleanups (`UnwindMap`, `IPtoStateMap`, the funclet, `.xdata` handler
   data in `platform/win/unwind.cpp`) : destructors run while an exception
   of cl.exe's passes through vcc frames.
+  Design finding (2026-12-14): the assembler already writes `.seh_handler` and
+  `.seh_handlerdata` (`as/coff-directives.cpp`, `platform/win/unwind.cpp`
+  `coff_seh_handler`), and VIR already has `invoke` and landing pads for
+  Itanium.  So EW2 can reuse those landing pads, as MinGW's GCC does
+  (`__gxx_personality_seh0`): the `.xdata` names a vcc handler in libvccrt with
+  the call-site table (LSDA) as its handler data; for an exception of cl.exe's
+  (code 0xE06D7363) in the unwind pass the handler finds the call site, and
+  runs the landing pad with `RtlUnwindEx`; the pad's resume continues the
+  unwind to the frame the catch chose (kept per thread).  That needs no
+  funclets, no `eh-prepare` pass and no FuncInfo tables for cleanups; the
+  `__CxxFrameHandler3` tables stay for EW3 (catch in vcc frames), where cl.exe's
+  throw must find vcc's handlers by type.
 - EW3: `try`/`catch` (`TryBlockMap`, catch funclets with `.seh_*` of their
   own, `catch (...)`, rethrow `throw;`, `std::current_exception` helpers).
 - EW4: `noexcept` (terminate funclet), exception specifications, a destructor
