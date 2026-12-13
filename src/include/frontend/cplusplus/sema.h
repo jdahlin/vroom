@@ -5803,6 +5803,9 @@ class SemanticAnalysis
     /* the declarator analysed now is a static member function's, its
        trailing-return-type among them ([over.call.func]/3) */
     bool declarator_static_member = false;
+    /* the identifier of the alias-declaration whose defining-type-id is
+       analysed now ([basic.scope.pdecl]/3: not declared before its end) */
+    uint32_t declaring_alias = 0;
     /* this has only its type here: an unevaluated operand of such a
        declarator */
     bool in_declarator_with_this() const

@@ -148,6 +148,8 @@ SemanticAnalysis::alias_type(AliasDeclaration n, bool may_define)
 {
     TypedefMeaning alias;
     alias.name = n.identifier().token();
+    ScopedValue<uint32_t> declaring(declaring_alias,
+                                    tokens.identifier(alias.name));
     QualifiedType &type = alias.type;
     /* using identifier attribute-specifier-seq_opt = defining-type-id ;
        the attributes only those that change nothing vcc generates and
