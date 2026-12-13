@@ -184,7 +184,9 @@ AnalysisResult SemanticAnalysis::function_template_attributes(
                           "temp.pre");
     /* [dcl.stc]/1: extern, a storage-class-specifier, names the linkage a
        function template has anyway ([basic.link]/3) */
-    if (s.typedef_ || gnu_flags.without(gnu_function_symbol_flags | allowed) ||
+    if (s.typedef_ ||
+        gnu_flags.without(gnu_function_symbol_flags | allowed |
+                          GnuFlag::Dllimport) ||
         s.aligned || m.aligned || s.section || m.section || m.asm_label ||
         (s.abi_tag && m.abi_tag && s.abi_tag != m.abi_tag))
         return not_supported_because(

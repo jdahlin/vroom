@@ -141,9 +141,7 @@ AnalysisResult SemanticAnalysis::member_bit_field(EntityIndex c,
     bool constant_width = false;
     VTRY_SET(r, integral_constant_expression(declaration, w, constant_width));
     if (!constant_width)
-        return not_supported_because(
-            declaration, "class.bit",
-            "a bit-field width not established to be a constant expression");
+        return not_a_constant_expression(declaration);
     common::Int128 width_value =
         integer_value(tokens.files.behavior, fundamental_of(w.type), w.value);
     if (width_value < 0)

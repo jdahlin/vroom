@@ -505,9 +505,10 @@ SemanticAnalysis::explicit_specialization(ExplicitSpecialization n)
                    PA_ALWAYS_INLINE): a member's below, otherwise unused */
                 GnuAttributeSet hints;
                 VTRY(a, gnu_attribute_specifier(attribute, hints));
-                without = hints.flags &&
-                          !(hints.flags.without(GnuFlag::Noinline |
-                                                GnuFlag::AlwaysInline));
+                without =
+                    hints.flags && !(hints.flags.without(GnuFlag::Noinline |
+                                                         GnuFlag::AlwaysInline |
+                                                         GnuFlag::Dllimport));
             }
         } else
             without = attributes_without_effect(attribute);
