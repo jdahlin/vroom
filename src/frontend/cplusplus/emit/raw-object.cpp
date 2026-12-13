@@ -55,7 +55,10 @@ bool RawObjectBuilder::bytes_of(
     if (n.kind == SemanticNode::Kind::InitializerList) {
         NodeList items = analysis.semantics.nodes(
             n.as<SemanticNode::Kind::InitializerList>().elements_first());
-        if (r.kind == Type::Kind::Array) {
+        /* ([ext:gnu_vector_size], [ext:clang_ext_vector]: lanes in order, as
+           an array's elements; lanes left out are zero) */
+        if (r.kind == Type::Kind::Array || r.kind == Type::Kind::Vector ||
+            r.kind == Type::Kind::ExtVector) {
             QualifiedType element = r.operand;
             uint64_t stride = analysis.size_of_type(element);
             if (!stride || (element.cv().has(cv_const) && !reads_folded))
