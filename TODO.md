@@ -40,6 +40,8 @@ and need rechecking against VIR.
   one ends in an editor `finish` whose canon renumbers the whole function
   (60% now).  Batching the independent loops of one scan into one editor
   session would remove it; the whole `vtest build` is 2.7 s on 6 threads.
+  From review of the harness port: vtest build has no per-compile timeout (vcc-gcc-dg.py's --compile-timeout is lost on x86-64);
+  the harnesses of tests.cmake read the default tool directory, not -DVCC_OUT; test-runtime-oracle.py checks plan() not vtest_run().
   vtest's loader, from review: `atexit` callbacks of host libc run only at native exit (run them before the finalizers);
   `_exit`/`_Exit` should skip finalizers and the stdio flush; an ifunc resolver runs before the signal and timeout
   handling (a looping resolver hangs the run); a test that closes both stdout and stderr needs a restart of the runner
