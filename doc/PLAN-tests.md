@@ -230,7 +230,9 @@ come from `vtest`'s own counters (T1 adds them).
   inputs, imports cxx-mangle.py) stay as developer tools, in no CI job.
   `cxx-target` also has the 20 `mangle-ms` fixtures (the Microsoft symbol dump against the `// MSVC:` lines, which cl checked; clang's COFF
   object cross-check is gone) and the table-coverage case: replaces `cxx-mangle-ms.py`.
-  Not ported, and why: `cxx-layout-ms-random.py` (random records compared with a clang compile at test time), `vcc-builtins.py --check-consistency` (a 600-line generator of
+  `layout-ms-random/seed1,2.cpp` (the old generator's two CI seeds, 900 random records each, clang's sizes and offsets baked in as static_asserts,
+  200 KB each) replace `cxx-layout-ms-random.py`.
+  Not ported, and why: `vcc-builtins.py --check-consistency` (a 600-line generator of
   thousands of probes reading the C++ registry tables; arity needs gen-builtin-tests.py), `cxx-sema.py`,
   `cxx-mangle.py`, `cxx-mangle-same.py`, `vref-*`, `vcc-diff/sema/verify/mutate`.
 
