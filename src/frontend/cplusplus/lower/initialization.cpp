@@ -1209,13 +1209,22 @@ uint32_t CLowering::extended_temporary_data(EntityIndex e,
     static_temporaries = 0;
     uint32_t s = reference_temporary_symbol(t, n.at);
     uint32_t value = 0;
-    if (s)
+    RawObject raw;
+    bool bytes = false;
+    if (s && cc::ast_builder_options(c)->vir_aid.cxx_skip_body)
+        bytes = RawObjectBuilder(analysis, constants, vtable_layout,
+                                 member_function_adj_shift(), evaluator)
+                    .build(bound.type, prvalue, true, raw);
+    if (bytes)
+        bytes = raw_data_set(s, raw);
+    else if (s)
         value = expression(prvalue);
     static_owner = {};
     static_root = {};
-    if (!value)
+    if (!value && !bytes)
         return 0;
-    cc::ast_builder_symbol_body(c, s, value);
+    if (!bytes)
+        cc::ast_builder_symbol_body(c, s, value);
     extended_temporaries.append({.reference = e, .symbol = s, .type = t});
     return address_of(c_variable(c, s, t), type(n.type, n.at));
 }

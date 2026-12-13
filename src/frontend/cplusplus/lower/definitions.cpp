@@ -1439,6 +1439,13 @@ bool CLowering::raw_object(uint32_t s, QualifiedType object,
              .build(object, definition,
                     cc::ast_builder_options(c)->vir_aid.cxx_skip_body, raw))
         return false;
+    return raw_data_set(s, raw);
+}
+
+/* the symbol s holds the object raw: its bytes and the symbols its
+   relocations name */
+bool CLowering::raw_data_set(uint32_t s, const RawObject &raw)
+{
     OwnedArray<cc::RawRelocation> relocations;
     for (const RawObjectRelocation &r : raw.relocations) {
         uint32_t sym = 0;
