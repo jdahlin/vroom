@@ -390,6 +390,10 @@ int suite_main(int argc, char **argv)
     for (int i = 0; i < cases.n; i++) {
         Case &c = cases[i];
         fprintf(m, "%s\x1f%s", c.id, c.cwd);
+        if (c.build == Case::Build::CompileOnly)
+            fprintf(m, "\x1f--vtest-compile-only");
+        if (c.build == Case::Build::LinkOnly)
+            fprintf(m, "\x1f--vtest-link-only");
         if (c.timeout_milliseconds)
             fprintf(m, "\x1f--vtest-timeout\x1f%d", c.timeout_milliseconds);
         for (int s = 0; s < c.sources.n; s++) {
@@ -521,6 +525,11 @@ int suite_main(int argc, char **argv)
                 !strcmp(row->status, "link")) {
                 r.stage = row->status;
                 r.detail = first_line_of_errors(errfile);
+            } else if ((!strcmp(row->status, "compiled") &&
+                        c.build == Case::Build::CompileOnly) ||
+                       (!strcmp(row->status, "linked") &&
+                        c.build == Case::Build::LinkOnly)) {
+                passed = true;
             } else if (!strcmp(row->status, "load") ||
                        !strcmp(row->status, "unsupported")) {
                 r.stage = "load";
@@ -541,8 +550,9 @@ int suite_main(int argc, char **argv)
                     r.stage = "exit";
                     r.detail = text_format("exit %d, expected %d", row->code,
                                            c.expect.exit_code);
-                } else if (got_length != c.expect.length ||
-                           memcmp(got, c.expect.output, got_length)) {
+                } else if (!c.output_free &&
+                           (got_length != c.expect.length ||
+                            memcmp(got, c.expect.output, got_length))) {
                     r.stage = "output";
                     r.detail = text_format(
                         "the output differs from %s (%zu bytes, expected %zu)",

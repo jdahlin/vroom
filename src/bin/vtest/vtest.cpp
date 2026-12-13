@@ -224,12 +224,18 @@ void test_build_one(Test *t)
     std::array<char *, 8> extra_links{};
     int extra_link_count = 0;
     int kept = 0;
+    bool compile_only = false,
+         link_only = false; /* not linked or run / not run */
     int compile_limit_milliseconds =
         0; /* "--vtest-timeout MS": checked after the compile (a job on the pool cannot be killed) */
     long long compile_started = clock_nanoseconds();
     for (int i = 0; i < t->argc; i++) {
         if (!strcmp(t->argv[i], "--vtest-native"))
             reason = "linked for the system's loader";
+        else if (!strcmp(t->argv[i], "--vtest-compile-only"))
+            compile_only = true;
+        else if (!strcmp(t->argv[i], "--vtest-link-only"))
+            link_only = true;
         else if (!strcmp(t->argv[i], "--vtest-timeout") && i + 1 < t->argc)
             compile_limit_milliseconds = atoi(t->argv[++i]);
         else if (!strcmp(t->argv[i], "--vtest-link") && i + 1 < t->argc &&
@@ -286,6 +292,13 @@ void test_build_one(Test *t)
         dprintf(errfd, "vtest: error: the compile took longer than %d ms\n",
                 compile_limit_milliseconds);
         status = 1;
+    }
+    if (compile_only && !status) {
+        t->status = "compiled";
+        t->code = 0;
+        close(errfd);
+        close(devnull);
+        return;
     }
     if (reason && !exe_post_count) { /* (no C runtime files given for it) */
         dprintf(errfd, "vtest: not run in this process: %s\n", reason);
@@ -368,6 +381,8 @@ void test_build_one(Test *t)
     t->status = "built";
     if (reason)
         t->status = "native";
+    if (link_only)
+        t->status = "linked";
 }
 
 void test_build(void *arg, size_t k)

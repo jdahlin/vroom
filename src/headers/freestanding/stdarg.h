@@ -7,8 +7,9 @@ typedef __builtin_va_list va_list;
 #define va_arg(ap, type) __builtin_va_arg(ap, type)
 #define va_copy(dest, src) __builtin_va_copy(dest, src)
 #define __va_copy(dest, src) __builtin_va_copy(dest, src)
-#ifndef __STRICT_ANSI__
+/* glibc's <stdio.h> names it in every language mode (clang's <stdarg.h> too) */
 typedef __builtin_va_list __gnuc_va_list;
+#ifndef __STRICT_ANSI__
 #define _VA_LIST_DEFINED
 #endif
 #endif

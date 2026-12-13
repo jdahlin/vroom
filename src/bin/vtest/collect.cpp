@@ -129,7 +129,7 @@ int directory_names(const char *dir, const char *suffix, char ***names)
 /* the flags the C suites share for one native x86-64 Linux test: freestanding headers, the test
    runtime's libc declarations, no clang resource directory */
 void c_native_flags(const Host &h, const Options &o, Array<char *> *flags,
-                    bool hosted)
+                    bool hosted, bool lenient)
 {
     flags->add() = text_dup("--target=x86_64-linux-gnu");
     if (!hosted) { /* the test runtime's libc declarations; a hosted test reads the system's */
@@ -142,7 +142,7 @@ void c_native_flags(const Host &h, const Options &o, Array<char *> *flags,
     flags->add() = text_dup("-fno-PIE");
     flags->add() = text_dup(o.level);
     /* clang's leniency for old code: the tests were written for gcc -w */
-    static constexpr std::array<const char *, 9> lenient = {
+    static constexpr std::array<const char *, 9> lenient_flags = {
         "-w",
         "-Wno-error=implicit-function-declaration",
         "-Wno-error=implicit-int",
@@ -152,8 +152,10 @@ void c_native_flags(const Host &h, const Options &o, Array<char *> *flags,
         "-Wno-error=incompatible-function-pointer-types",
         "-fno-strict-aliasing",
         "-ffp-contract=off"};
-    for (const char *f : lenient)
-        flags->add() = text_dup(f);
+    for (const char *f : lenient_flags) {
+        if (lenient)
+            flags->add() = text_dup(f);
+    }
 }
 
 /* every case also compiles the test runtime's assert.c (__rt_assert) into its image */
@@ -327,21 +329,32 @@ const SkipEntry *skip_find(Array<SkipEntry> &table, const char *name)
 
 Case &native_case_add(const Host &h, const Options &o, Collected *out,
                       const char *suite, const char *name, const char *path,
-                      const Array<char *> &flags_in, bool hosted, bool plain_ok)
+                      const Array<char *> &flags_in, bool hosted, bool plain_ok,
+                      const Array<char *> *companions, bool lenient)
 {
     Case &c = case_add(out, suite, name, path, o, plain_ok);
     Array<char *> flags;
-    c_native_flags(h, o, &flags, hosted);
+    c_native_flags(h, o, &flags, hosted, lenient);
     for (int i = 0; i < flags_in.n; i++)
         flags.add() = flags_in.v[i];
     for (int k = 0; k < o.vflags.n; k++)
         flags.add() = text_dup(o.vflags.v[k]);
-    /* the source by its file name: the case's cwd is its directory, and __FILE__ stays the same wherever the checkout is */
-    const char *slash = strrchr(path, '/');
-    flags.add() = text_dup(path);
-    if (slash)
-        flags.v[flags.n - 1] = text_dup(slash + 1);
-    compile_add(&c, flags.v, flags.n);
+    /* the sources by file name: the case's cwd is its directory, and __FILE__ stays the same wherever the checkout is */
+    Array<char *> sources;
+    sources.add() = text_dup(path);
+    if (companions)
+        for (int i = 0; i < companions->n; i++)
+            sources.add() = companions->v[i];
+    for (int i = 0; i < sources.n; i++) {
+        const char *slash = strrchr(sources[i], '/');
+        if (!slash || i > 0) {
+            flags.add() = sources[i];
+        } else {
+            flags.add() = text_dup(slash + 1);
+        }
+        compile_add(&c, flags.v, flags.n);
+        flags.n--;
+    }
     runtime_source_add(h, &c);
     return c;
 }
@@ -402,6 +415,27 @@ void case_settings_read(Case *c, const char *source)
         c->timeout_milliseconds = atoi(text) * 1000 * scale;
         free(text);
     }
+}
+
+} // namespace vtest_suite
+
+namespace vtest_suite
+{
+
+/* work/ of this checkout, else the main checkout's ($VROOM_WORK): where fetched suites live */
+char *work_directory(const Host &h)
+{
+    if (const char *w = getenv("VROOM_WORK"))
+        return text_dup(w);
+    char *own = text_format("%s/work", h.source_root);
+    if (file_exists(own))
+        return own;
+    const char *marker = strstr(h.source_root, "/.claude/worktrees/");
+    if (marker)
+        return text_format("%.*s/work",
+                           static_cast<int>(marker - h.source_root),
+                           h.source_root);
+    return own;
 }
 
 } // namespace vtest_suite
