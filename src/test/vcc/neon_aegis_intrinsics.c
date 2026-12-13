@@ -1,3 +1,4 @@
+/* vcc-requires: cpu=aarch64 */
 #include <arm_neon.h>
 #include <stdio.h>
 int main(void){

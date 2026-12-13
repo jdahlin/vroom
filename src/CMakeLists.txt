@@ -441,7 +441,8 @@ set(vtest_dep "")
 include(CheckCXXSymbolExists)
 check_cxx_symbol_exists(gnu_get_libc_version gnu/libc-version.h VCC_HOST_GLIBC) # vtest's loader is glibc's (not musl)
 if(host_arch STREQUAL "x86_64" AND CMAKE_SYSTEM_NAME STREQUAL "Linux" AND VCC_HOST_GLIBC)
-vcc_objects(vtest_main SOURCES bin/vtest/vtest.cpp)
+vcc_objects(vtest_main SOURCES bin/vtest/vtest.cpp bin/vtest/suite.cpp bin/vtest/collect.cpp bin/vtest/host.cpp
+  bin/vtest/expect.cpp bin/vtest/suite-vcc.cpp)
 vcc_tool(vtest HOST_LIBS OBJECTS vtest_main lex lib ${LEX_OBJECT} ${AS_OBJ} ${PP_OBJ} ${VCCD_LD} ld_files
   LINK_FLAGS ${vcc_ldflags} -pthread -ldl -lm)
   set(vtest_dep vtest)

@@ -1,3 +1,4 @@
+/* vcc-requires: cpu=aarch64 */
 /* inline asm %=: a number unique per asm instance in the object (inlined
    copies included) and independent of the emitter's threads (TODO.md tier 1,
    "Inline asm %= depends on thread scheduling").  Clang rejects %= on

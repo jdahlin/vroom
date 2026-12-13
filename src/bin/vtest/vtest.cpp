@@ -43,6 +43,7 @@
 #include "port/task.h"
 #include "port/clock.h"
 #include "port/process.h"
+#include "suite.h"
 #include <fcntl.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -91,6 +92,9 @@ long long clock_nanoseconds()
 int timeout_milliseconds = 20000;
 char **saved_argv; /* for run_main's exec of itself */
 bool link_pie;
+int shard_index,
+    shard_count =
+        1; /* run: only the tests whose position in build.tsv is index (mod count) */
 bool
     link_msvc; /* --msvc: COFF objects linked as link.exe would (vlink's /OUT: mode), built only */
 char **link_inputs;
@@ -900,8 +904,14 @@ int run_main(char **only, int only_count, bool resume)
         execv("/proc/self/exe", saved_argv);
     }
     const char *results_name = "results.tsv";
+    std::array<char, 64> shard_name{};
     if (only_count > 0)
         results_name = "results-named.tsv"; /* the full results stay */
+    if (shard_count > 1) {
+        snprintf(shard_name.data(), shard_name.size(), "results-shard%d.tsv",
+                 shard_index);
+        results_name = shard_name.data();
+    }
     std::array<char, 4096> path{};
     /* what the build left; with --resume (after exit 3) the run's own results so far */
     snprintf(path.data(), path.size(), "%s/%s", out_directory, results_name);
@@ -937,6 +947,8 @@ int run_main(char **only, int only_count, bool resume)
         for (int k = 0; k < only_count; k++)
             if (!strcmp(only[k], tests[i].id))
                 wanted = true;
+        if (i % shard_count != shard_index)
+            wanted = false;
         if (wanted && (!strcmp(tests[i].status, "built") ||
                        !strcmp(tests[i].status, "native"))) {
             test_run(&tests[i]);
@@ -1040,6 +1052,8 @@ int run_main(char **only, int only_count, bool)
 int main(int argc, char **argv)
 {
     saved_argv = argv;
+    if (argc > 1 && (!strcmp(argv[1], "suite") || !strcmp(argv[1], "collect")))
+        return vtest_suite::suite_main(argc, argv);
     const char *manifest = nullptr;
     int nthr = port::task_jobs_from_environment(6);
     int only_count = 0;
@@ -1074,7 +1088,14 @@ int main(int argc, char **argv)
             link_inputs[link_input_count++] = argv[++i];
         else if (!strcmp(argv[i], "--timeout") && i + 1 < argc)
             timeout_milliseconds = atoi(argv[++i]);
-        else if (build)
+        else if (!strcmp(argv[i], "--shard") && i + 1 < argc) {
+            if (sscanf(argv[++i], "%d/%d", &shard_index, &shard_count) != 2 ||
+                shard_count < 1 || shard_index < 0 ||
+                shard_index >= shard_count) {
+                fprintf(stderr, "vtest: --shard K/N\n");
+                return 2;
+            }
+        } else if (build)
             manifest = argv[i];
         else
             only[only_count++] = argv[i];

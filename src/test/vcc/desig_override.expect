@@ -1,0 +1,5 @@
+vtest-expect exit=0
+gs ab.z 1 9
+a ab.z
+b 11 99
+arr 3 calls 3

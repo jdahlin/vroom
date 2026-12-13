@@ -1,0 +1,10 @@
+vtest-expect exit=0
+0 6 1 ff0 0
+1 f 3 8fff 0
+2 6 1 3ff0 9
+3 e 3 aff0 0
+4 5 0 5f0f 8
+5 c 2 cf00 3
+6 4 0 6f00 a
+7 d 2 ff0f 2
+84796d61ccb0

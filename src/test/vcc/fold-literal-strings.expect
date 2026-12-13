@@ -1,0 +1,6 @@
+vtest-expect exit=0
+3 0 4 2 2
+hello 0 ##
+0 e
+kept result
+longer than sixteen bytes

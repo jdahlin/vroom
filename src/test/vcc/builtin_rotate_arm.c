@@ -1,3 +1,4 @@
+/* vcc-requires: cpu=aarch64 */
 /* __builtin_rotate*, __builtin_arm_{clz,rbit,cls}, barrier and hint builtins: result hash as clang -O1 */
 #include <stdio.h>
 #include <stdint.h>

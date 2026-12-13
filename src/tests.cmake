@@ -17,7 +17,18 @@ function(vcc_test name labels)
   endif()
 endfunction()
 
+# A suite of `vtest suite NAME`: collected, built, run and judged by one tool, no Python, no other
+# compiler; its expectations are the files next to the tests (doc/PLAN-tests.md).
+function(vtest_suite name labels)
+  add_test(NAME ${name} COMMAND ${OUT}/vtest suite ${ARGN} -j ${JOBS} --junit ${OUT}/vtest-out/${name}.junit.xml
+           WORKING_DIRECTORY "${SRC}/..")
+  set_tests_properties(${name} PROPERTIES LABELS "${labels}" TIMEOUT 1800)
+endfunction()
+
 if(vtest_dep)
+  foreach(level 0 1 2 3)
+    vtest_suite(vcc-O${level} "x86;vtest;fast" vcc -O ${level} -d ${OUT}/vtest-out/vcc-O${level})
+  endforeach()
   vcc_test(vtest "x86;vtest" python3 ${BENCH}/vtest-test.py --bin-dir ${OUT})
   vcc_test(x86-direct-objects "x86;vtest" python3 ${BENCH}/vcc-x86.py --suite vcc --objcmp -j ${JOBS})
   vcc_test(x86-vir-verify "x86;vtest" python3 ${BENCH}/vcc-x86.py --suite vcc -j ${JOBS} --vflags "-fvir-verify -fvir-check")

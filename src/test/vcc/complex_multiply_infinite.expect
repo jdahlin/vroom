@@ -1,0 +1,10 @@
+vtest-expect exit=0
+inf inf
+inf inf
+inf inf
+inf inf
+inf inf
+0 2
+inf inf
+inf nan
+inf inf

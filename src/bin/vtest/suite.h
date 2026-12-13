@@ -1,0 +1,146 @@
+/*
+ * vtest suite: collection apart from execution (doc/PLAN-tests.md).
+ *
+ *   vtest collect SUITE [options]   the cases this host can run, one per line (--why: the dropped ones)
+ *   vtest suite SUITE [options]     collect, build (vtest build), run in shards (vtest run --shard),
+ *                                   judge against the expectation files, report, exit 1 on a failure
+ *
+ * A suite names where its tests are and how each is built; the host probe
+ * (CPU, OS, tools, runtime files) drops a case the host cannot run before
+ * anything is compiled.  Expectations are files next to the test (expect.cpp).
+ */
+#ifndef VCC_BIN_VTEST_SUITE_H
+#define VCC_BIN_VTEST_SUITE_H
+
+#include <array>
+#include <new>
+#include <stddef.h>
+#include <stdint.h>
+#include <stdlib.h>
+#include <string.h>
+
+namespace vtest_suite
+{
+
+/* an array that grows by doubling */
+template <class T> struct Array {
+    T *v = nullptr;
+    int n = 0, cap = 0;
+    T &add()
+    {
+        if (n == cap) {
+            cap *= 2;
+            if (cap == 0)
+                cap = 16;
+            v = static_cast<T *>(realloc(static_cast<void *>(v),
+                                         static_cast<size_t>(cap) * sizeof(T)));
+            if (!v)
+                abort();
+        }
+        T *item = &v[n++];
+        new (item) T();
+        return *item;
+    }
+    T &operator[](int i)
+    {
+        return v[i];
+    }
+};
+
+/* what the host can run: answered once, at collection */
+struct Host {
+    const char *cpu;     /* "x86_64", "aarch64" */
+    const char *os;      /* "linux", "darwin" */
+    const char *headers; /* VCC_INCDIR: vcc's own headers */
+    /* the C runtime files programs are linked with (x86-64 Linux, glibc); null when absent */
+    char *crt1, *crti, *crtn, *crtbegin, *crtend, *libc_nonshared;
+    char *libgcc, *libgcc_s, *libm, *libc;
+    char *
+        intrinsics_include; /* a directory with <immintrin.h> (a system's, not run); null when absent */
+    const char *source_root; /* the checkout: src/test is below it */
+};
+
+bool file_exists(const char *path);
+bool tool_exists(const char *name);
+void host_probe(Host *h, const char *argv0);
+bool host_has_runtime(const Host &h);
+
+/* the expectation of a case: exit status and standard output (expect.cpp) */
+struct Expectation {
+    int exit_code = 0;
+    char *output = nullptr; /* malloc'ed; empty when no file */
+    size_t length = 0;
+    bool file = false; /* there is a file next to the test */
+};
+void expectation_read(const char *path, Expectation *e);
+bool expectation_write(const char *path, int exit_code, const char *out,
+                       size_t length);
+
+/* one argument list per source: flags and the source file, compiled apart and linked together */
+struct Compile {
+    char **argv = nullptr;
+    int argc = 0;
+};
+
+struct Case {
+    char *id = nullptr;   /* names the files in the output directory: no '/' */
+    char *name = nullptr; /* what a person calls it: suite/NAME */
+    char *cwd = nullptr;
+    char *path = nullptr;        /* the main source */
+    char *expect_path = nullptr; /* where its expectation is (or would be) */
+    Array<Compile> sources;
+    char *xfail = nullptr;        /* a known failure: the TODO.md item */
+    int timeout_milliseconds = 0; /* 0: the run's */
+    Expectation expect;
+};
+
+struct Dropped {
+    char *name;
+    const char *why;
+};
+
+struct Options {
+    const char *out_directory = nullptr;
+    const char *level = "-O2"; /* vcc's level; a test's own -O flag wins */
+    Array<char *> vflags;      /* more flags for vcc alone */
+    Array<char *> filters;     /* substring of a case's name; none: all */
+    int jobs = 0;
+    int timeout_milliseconds = 20000;
+    bool why = false, list = false, bless = false, keep = false, quiet = false;
+    const char *junit = nullptr;
+    const char *build_directory =
+        nullptr; /* where vtest and vpp are (the directory of argv[0]) */
+};
+
+struct Collected {
+    Array<Case> cases;
+    Array<Dropped> dropped;
+};
+
+/* a suite: where its tests are, how each is built */
+struct Suite {
+    const char *name;
+    const char *about;
+    void (*collect)(const Host &, const Options &, Collected *);
+    bool
+        native_c; /* builds C programs for this host and links them against its C runtime */
+};
+
+extern const std::array<Suite, 1> suites;
+
+char *text_dup(const char *s);
+char *text_format(const char *format, ...)
+    __attribute__((format(printf, 1, 2)));
+char *file_text(
+    const char *path,
+    size_t *length); /* malloc'ed, NUL after the end; null if unreadable */
+void case_drop(Collected *c, const char *name, const char *why);
+Case &case_add(Collected *c, const char *suite, const char *name,
+               const char *path, const Options &o);
+void compile_add(Case *c, const char *const *argv, int argc);
+
+int suite_main(int argc, char **argv);
+
+} // namespace vtest_suite
+
+#endif
