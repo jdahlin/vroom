@@ -747,6 +747,14 @@ AnalysisResult SemanticAnalysis::friend_function(EntityIndex c, SyntaxRef n,
                                   "a non-template friend declaration with a "
                                   "requires-clause shall be a definition",
                                   "temp.friend");
+        /* [class.friend]/3, [class.mem]: a friend function has no pure
+           specifier, default member initializer or bit-field width */
+        if (tail[1].is(SyntaxKind::MemberDeclarator) && tail[1].size() > 1)
+            return ill_formed(tail[1],
+                              "a friend declaration cannot have a "
+                              "pure-specifier, an initializer or a bit-field "
+                              "width",
+                              "class.friend");
         return not_supported_because(
             n, "class.friend",
             "a friend declaration with a member-declarator list");
