@@ -821,3 +821,17 @@ the tables `symbols`, `complete_symbols`, `deleting_symbols`, `vtables`,
 `special_callee`, `special_call`, `variable_bound`.  Objects over `cxx/run`
 at -O0 -g and -O2 byte-identical to step 1 (5622); the harness set as in
 step 1 passes.  What is left of `lower/` is body lowering.
+
+Body lowering: what still runs (2026-12-13, measured).  Line coverage of
+`lower/` (a `--coverage` vpp, `src/test/cxx/run/*.cpp` at -O0 -g and -O2, the
+default `-fvir-cxx=only -fvir-cxx-skip-body`, no per-test flags): `vtables`
+90%, `symbols` 82%, `static-storage` 79%, `definitions` 74%, `psabi` 72%
+(these make the unit's symbols, initializer functions, guards, tables);
+`values` 46%, `virtual-bases` 32%, `scopes` 31%, `expression` 30%,
+`initialization` 27%, `typeinfo` 26%, `statements` 21%, `operators-and-calls`
+18%, `member-pointers` 8%, `exceptions` 3%, `new-delete` 0%.  The last five
+files' lines are reached only by the modes that still build a C body
+(`-fvir-cxx=on|off`, ~100 tests name one, and the 47 data objects that take
+the C initializer).  So the order is: first the producers of unit symbols
+(`definitions`, `static-storage`, `vtables`, `psabi`, `typeinfo`) onto
+`emit/`, then drop the C-body modes and delete the expression/statement files.
