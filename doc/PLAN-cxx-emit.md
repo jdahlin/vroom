@@ -698,3 +698,12 @@ fallbacks to the C initializer over the same tests are about 140 (from about
 refused, 22 + 13 + 4 pointers (Conversion/Binary/Unary: arithmetic, casts of
 non-addresses), 16 references bound to a non-entity, 9 + 6 of type 19/18
 (complex, vector), 11 scalars (float/double operators).  Then D4.
+
+Null pointer conversions, pointer arithmetic (`p + n`, `&a[5] - 2`) and
+float/double operator values (`SemanticAnalysis::floating_constant`) are bytes
+too.  What the C initializer still serves (about 70 over the tests without an
+explicit -fvir-cxx flag): classes and arrays with a leaf that is a 128-bit
+integer or long double (a Constant node holds 64 bits), complex and vector
+values, a reference bound to a non-entity, a pointer from an integer
+(`reinterpret_cast`), a class with a virtual base.  Then D4: the symbol's C
+type, which the back end reads for data-object size and -g.
