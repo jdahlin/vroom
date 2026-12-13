@@ -1,0 +1,10 @@
+int
+a
+=
+0;
+int
+end
+=
+1;
+--diagnostics
+main.cpp:4:9: warning: macro is not used [-Wunused-macros]

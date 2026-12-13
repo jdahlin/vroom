@@ -84,7 +84,9 @@ struct Compile {
 
 /* what a snapshot probe records of one compile */
 enum class ProbeFormat {
-    Stderr, /* the diagnostics */
+    Stderr,               /* the diagnostics */
+    TokensAndDiagnostics, /* standard output as one token a line, then each `FILE:L:C: warning|error: text` line of stderr */
+    OutputFile,           /* the file Probe::output_file the job wrote */
     Report /* standard output, then `exit N` when not 0, then `stderr:` and the diagnostics */
 };
 /* checks on a probe's diagnostics, besides the snapshot (bits of Probe::checks) */
@@ -102,6 +104,10 @@ struct Probe {
     Compile compile;
     Array<char *> environment; /* NAME=VALUE: the job's, not this process's */
     char *expect_path = nullptr;
+    char *copy_directory =
+        nullptr; /* the job runs in a copy of this directory (LINKS: `NEW EXISTING` hard links) */
+    char *output_file =
+        nullptr; /* ProbeFormat::OutputFile: relative to the job's directory */
     char *selection_text =
         nullptr; /* written to a file the job names in VCC_FIELD_USES (field-uses) */
     ProbeFormat format = ProbeFormat::Stderr;

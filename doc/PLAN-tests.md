@@ -164,6 +164,9 @@ come from `vtest`'s own counters (T1 adds them).
   `vtest suite field-uses` replaces `vcc-field-uses.py` (11 cases + the refusals and the mode off as cases: 0.00 s, the
   Python 2.2 s); the job checks the environment it is given (`driver::environment_get`) and the selection file's errors go
   to the job's errfd (they went to stderr); `rename-table.py --selftest` is its own `ci_test` line.
+  `vtest suite cxx-include-guard` (16 cases) and `cxx-depfile` (3 modes, run from a copy in another directory) replace
+  their scripts: clang++'s answers (tokens and diagnostics `main.expect`, depfiles `expect-MODE.d`) were checked in after
+  a run of the old comparison, 0.01 s each.  Probes can run in a copy of a directory (LINKS) and compare an output file.
 
 ### T7 families
 

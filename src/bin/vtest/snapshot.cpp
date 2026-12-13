@@ -283,6 +283,62 @@ bool fix_check(const Options &o, const Case &c, const Probe &p, char **detail)
     return ok;
 }
 
+/* a copy of the probe's directory for the job to run in (it may write there); LINKS makes hard links */
+char *work_directory_make(const Case &c, const Probe &p, int index)
+{
+    char *dir = text_format("%s/%s.work%d", run_state.directory, c.id, index);
+    char *command = text_format("rm -rf '%s' && cp -a '%s' '%s'", dir,
+                                p.copy_directory, dir);
+    if (system(command))
+        return nullptr;
+    char *links = text_format("%s/LINKS", dir);
+    size_t n = 0;
+    char *text = file_text(links, &n);
+    for (char *line = text; text && *line;) {
+        char *end = strchr(line, '\n');
+        if (end)
+            *end = 0;
+        char *rest = line;
+        char *fresh = strsep(&rest, " \t");
+        char *existing = rest;
+        if (fresh && *fresh && existing && *existing) {
+            char *from = text_format("%s/%s", dir, existing);
+            char *to = text_format("%s/%s", dir, fresh);
+            if (link(from, to)) {
+            }
+        }
+        if (!end)
+            break;
+        line = end + 1;
+    }
+    return dir;
+}
+
+/* stdout as a token a line, then the diagnostics' lines */
+char *tokens_and_diagnostics(const char *out, const char *err)
+{
+    char *copy = text_dup(out);
+    char *text = text_dup("");
+    char *rest = copy;
+    for (char *w = nullptr; (w = strsep(&rest, " \t\n\r"));)
+        if (*w)
+            text = text_format("%s%s\n", text, w);
+    text = text_format("%s--diagnostics\n", text);
+    for (const char *line = err; *line;) {
+        const char *end = strchr(line, '\n');
+        if (!end)
+            end = line + strlen(line);
+        if (is_head(line, end) && !strstr(line, ": note: ") &&
+            !strstr(line, ": remark: "))
+            text = text_format("%s%.*s\n", text, static_cast<int>(end - line),
+                               line);
+        if (!*end)
+            break;
+        line = end + 1;
+    }
+    return text;
+}
+
 void judge_case(void *, size_t k)
 {
     const Options &o = *run_state.options;
@@ -297,8 +353,17 @@ void judge_case(void *, size_t k)
             r.detail = detail;
             continue;
         }
-        Captured got = compile_run(c, p, text_format("p%d", i), c.cwd, nullptr);
-        char *text = relative_paths(got.err, c.cwd);
+        const char *cwd = c.cwd;
+        if (p.copy_directory) {
+            cwd = work_directory_make(c, p, i);
+            if (!cwd) {
+                r.ok = false;
+                r.detail = text_dup("cannot copy the case's directory");
+                break;
+            }
+        }
+        Captured got = compile_run(c, p, text_format("p%d", i), cwd, nullptr);
+        char *text = relative_paths(got.err, cwd);
         if (p.format == ProbeFormat::Report) {
             char *exit_line = text_dup("");
             if (got.status)
@@ -306,8 +371,17 @@ void judge_case(void *, size_t k)
             const char *stderr_head = "";
             if (*got.err)
                 stderr_head = "stderr:\n";
-            text = text_format("%s%s%s%s", relative_paths(got.out, c.cwd),
+            text = text_format("%s%s%s%s", relative_paths(got.out, cwd),
                                exit_line, stderr_head, text);
+        }
+        if (p.format == ProbeFormat::TokensAndDiagnostics)
+            text = tokens_and_diagnostics(got.out, text);
+        if (p.format == ProbeFormat::OutputFile) {
+            char *file = text_format("%s/%s", cwd, p.output_file);
+            size_t length = 0;
+            text = file_text(file, &length);
+            if (!text)
+                text = text_dup("(none)\n");
         }
         if (p.expect_path)
             r.ok = snapshot_compare(o, p.expect_path, text, &detail);
