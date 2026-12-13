@@ -23,7 +23,7 @@ they check stays.
   thousands of tests.  `bench/vtestlib.py` is its Python client; four
   harnesses use it (`vcc-x86`, `vcc-torture-execute`, `vcc-gcc-dg`,
   `test-runtime-oracle`).
-- What vtest lacks (TODO.md T-vtest-more): arm64 and qemu, several programs
+- What vtest lacks (TODO.md T-vtest-more): arm64 and macOS hosts, several programs
   per test, run arguments and stdin, libc++ and `-pthread`, clang as an
   oracle, per-case results, parallel run (`vtest run` is one test at a time).
 
@@ -40,12 +40,15 @@ Principle: a process is spent only on what must be one.
 2. **Compile and link in process** (exists).  Objects are compared in
    memory (byte compare, ELF symbol table read by `obj/`), never through
    `nm`.
-3. **Run in process where the host can** (x86-64 Linux: exists, made
-   parallel: a forked child per batch of images, fork without exec, so a
-   crash, hang or `exit` in a test stays contained and results come back
-   over a pipe).  arm64 on an arm64 host: the same loader with R_AARCH64
-   relocations.  arm64 on an x86-64 host: `qemu-aarch64` per program, many
-   in flight, spawned with `posix_spawn`, never a shell.
+3. **Native only.**  A suite runs on the host's own CPU and OS: x86-64
+   Linux today (exists, made parallel: a forked child per batch of images,
+   fork without exec, so a crash, hang or `exit` in a test stays contained
+   and results come back over a pipe), arm64 Linux and macOS by the same
+   loader with that target's relocations.  Other platform/CPU pairs are other
+   CI jobs on runners of their own (arm64, x86, musl, macos, msvc), each
+   running `ctest --preset JOB`; a suite that needs another CPU is skipped
+   there (exit 77), not emulated.  qemu is an edge case: only a developer
+   asking for it (`VTEST_QEMU=aarch64`), through `posix_spawn`, no part of CI.
 4. **Clang is a cached oracle.**  Its object, symbols, output and exit
    status are a function of (source, flags, C run time, clang version): keyed
    by that hash under `build/oracle/` (what `cxx-run.py` already does in
@@ -73,7 +76,7 @@ Principle: a process is spent only on what must be one.
 | T3 | clang oracle cache (hash key, parallel cold fill) | warm run: zero clang processes |
 | T4 | port `cxx-run` (-O0..3: symbols = clang's at -O0, output and exit status at all levels, reuse check) | identical pass/fail on src/test/cxx/run at every level; `cxx-run.py`, `cxx-reuse.py` deleted |
 | T5 | port `vcc-ctests` and the C suites (gcc torture, c-testsuite, tcc, c90), x86-64 first | `vcc-ctests.py`, `vcc-x86.py`, `vcc-torture-execute.py`, `vcc-gcc-dg.py` deleted |
-| T6 | arm64: loader for R_AARCH64, qemu-aarch64 spawn path; `abi` (two compilers per test), `eh`, `atomic`, `bitint` | arm64 job runs with no Python |
+| T6 | native arm64 (Linux, macOS): loader for R_AARCH64; `abi` (two compilers per test), `eh`, `atomic`, `bitint`; the qemu path only as the opt-in edge case | arm64 and macos jobs run with no Python |
 | T7 | pure checks and VIR/sema families (`vir-*`, `cxx-sema`, `diag`, `field-uses`, `vref`, ...) | `ci_test` has no `python3` command |
 | T8 | delete `bench/vtestlib.py`, `hostenv.py` and dead scripts; AGENTS.md's command list becomes `ctest -L` / `vtest suite`; presets for sanitizers | `bench/` holds only what is not a test (fetch, generators, project builds) |
 
