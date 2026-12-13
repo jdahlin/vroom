@@ -4971,10 +4971,13 @@ AnalysisResult SemanticAnalysis::define_defaulted_special_member(
             cxx03_ill_formed_copies.append({.entity = c, .specifier = n});
             return AnalysisResult::WellFormed;
         }
+        /* [class.copy.ctor]/10: defined as deleted; the definition is
+           requested by a use ([dcl.fct.def.delete]/2: ill-formed) */
         if (source)
-            return not_supported_because(
-                n, "class.default.ctor",
-                "a copy or move that would be deleted");
+            return ill_formed(n,
+                              "a defaulted copy or move that would be "
+                              "deleted is used",
+                              "dcl.fct.def.delete");
         /* [class.mem]/6: an ill-formed default member initializer is
            an error of the class (reported there), whether the constructor
            is deleted or not */
