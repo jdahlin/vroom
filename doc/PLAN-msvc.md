@@ -162,10 +162,9 @@ Not covered by CI: `-n 150` of the 2350 programs (the VM runs all), the EH/inter
 objects (`bench/vcc-msvc-throw.py`, `bench/vcc-msvc-interop.py`: cl.exe is on the runner, not yet driven), the diagnostics
 and mangling harnesses against cl.exe, and `msvc-same-wine.py`.
 
-Found while writing it: at `8ae6c93c8` nothing that includes `<type_traits>` compiles for the target (591 of 658 sources of
-`msvc-vpp-sources.txt`): libc++'s `__max_align_impl : _AlignedAsT<Args>...` has several empty bases with `alignas`, and
-`empty_extent_unmodelled` (`abi/microsoft/layout.cpp`, from d143e1e1d) refuses that layout.  clang's: the bases at 0, 8, 16, the class
-`sizeof` 16 (`struct M : E1, E2` with `alignas(8)` empties: `sizeof` 8, `nvsize` 8).
+Found while writing it (fixed in #1316, 158ed6b6a): at `8ae6c93c8` nothing that includes `<type_traits>` compiled for the target (591 of 658
+sources of `msvc-vpp-sources.txt`): libc++'s `__max_align_impl : _AlignedAsT<Args>...` has several empty bases with `alignas`, which the
+layout refused.
 
 ## Exceptions on the MSVC ABI (steps EW0-EW6; decided 2026-12-14: cl.exe-compatible tables)
 
