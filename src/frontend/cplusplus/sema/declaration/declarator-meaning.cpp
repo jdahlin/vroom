@@ -2134,7 +2134,17 @@ AnalysisResult SemanticAnalysis::declarator(SyntaxRef declaration,
            function's ([dcl.fct]/6); a bare parenthesized declarator-id
            like `T (min)() const` or `(operator int)() const` keeps the member's cv-qualifier-seq
            ([dcl.meaning]/6). */
-        if (!inner.is_identifier() &&
+        /* (a function declarator of the member inside the parentheses,
+           (g() throw(U)): its own suffixes are the member's) */
+        bool member_inside = false;
+        if (inner.is(SyntaxKind::NoptrDeclarator) && inner.size() >= 2) {
+            TokenIndex from = inner.first_token();
+            while (is_operator(tokens[from],
+                               PreprocessingOpOrPunc::LeftParenthesis))
+                from++;
+            member_inside = tokens[from].kind == TokenKind::Identifier;
+        }
+        if (!inner.is_identifier() && !member_inside &&
             !inner.is(SyntaxKind::OperatorFunctionId,
                       SyntaxKind::ConversionFunctionId,
                       SyntaxKind::LiteralOperatorId, SyntaxKind::QualifiedId))
@@ -2450,7 +2460,11 @@ AnalysisResult SemanticAnalysis::declarator(SyntaxRef declaration,
            declarator's outermost type */
         m.reference_made = false;
     }
-    in_member_declarator = false;
+    /* (a parenthesized declarator without suffixes of its own leaves the
+       member's exception specification to the function declarator inside
+       the parentheses: (g() throw(U))) */
+    if (!suffixes.empty() || !has_head || !head.is(SyntaxKind::NoptrDeclarator))
+        in_member_declarator = false;
     current_scope = scope_before;
     if (!has_head)
         return AnalysisResult::WellFormed;
