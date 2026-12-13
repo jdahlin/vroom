@@ -185,6 +185,8 @@ come from `vtest`'s own counters (T1 adds them).
   `vtest suite embed-search` replaces `vcc-embed-search.py`: the tree is checked in (`src/test/embed-search`), clang's tokens and `-M` lists
   for both targets are `sub/NAME.expect` (made from clang when the old comparison passed), the two rejects must say `file not found`;
   the case with an absolute path into a temp directory is dropped.  0.01 s (Python 0.6 s).
+  `vtest suite debug-coverage` replaces the unit-test half of `debug-coverage.py` (10 floors in 0.02 s); the `suites` measurement against clang stays
+  as `bench/debug-coverage.py`, a report and not a test.
   `vtest suite debug-values` replaces `debug-values.py`: vpp -g object linked in process (vlink, glibc runtime), gdb run through popen, values compared
   with the program's `.expect` (clang's values, made once with gdb; the lldb path is gone), 15 cases in 0.5 s.  The suite is absent without gdb.
   `vtest suite debug-info` replaces `debug-info.py`: the renderer of the DIEs is C++ now (llvm-dwarfdump through popen), clang's renderings are

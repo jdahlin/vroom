@@ -30,7 +30,7 @@ struct Function {
     bool seen = false;
 };
 
-bool cfi_verify(const char *base, char **detail)
+bool cfi_verify(const char *base, const char *, char **detail)
 {
     const char *plain = text_format("%s.obj", base);
     const char *tabled = text_format("%s.alt.obj", base);

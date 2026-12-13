@@ -127,7 +127,8 @@ struct Probe {
         false; /* the case is dropped (not a failure) when this compile fails: the file does not build with this suite's flags */
     /* after the other checks: base is RUNDIR/ID, the case's files are base.obj, base.alt.obj, base.third.obj and base.s
        (@OBJECT@, @ALT_OBJECT@, @THIRD_OBJECT@, @ASSEMBLY@); false with *detail set fails it */
-    bool (*verify)(const char *base, char **detail) = nullptr;
+    bool (*verify)(const char *base, const char *argument,
+                   char **detail) = nullptr; /* argument: render_argument */
     char *(*render)(const char *base, const char *argument) =
         nullptr; /* ProbeFormat::Rendered: the text compared with the expectation (base as for verify) */
     char *render_argument = nullptr; /* its second argument */

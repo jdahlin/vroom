@@ -629,7 +629,7 @@ void judge_case(void *, size_t k)
         }
         if (r.ok && p.verify) {
             char *base = text_format("%s/%s", run_state.directory, c.id);
-            if (!p.verify(base, &detail))
+            if (!p.verify(base, p.render_argument, &detail))
                 r.ok = false;
         }
         r.detail = detail;

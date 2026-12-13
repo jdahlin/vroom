@@ -35,7 +35,7 @@ bool files_equal(const char *a, const char *b)
     return same;
 }
 
-bool dwarf_verify(const char *base, char **detail)
+bool dwarf_verify(const char *base, const char *, char **detail)
 {
     const char *plain = text_format("%s.obj", base);
     const char *debug = text_format("%s.alt.obj", base);
