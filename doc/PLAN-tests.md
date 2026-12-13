@@ -188,6 +188,8 @@ come from `vtest`'s own counters (T1 adds them).
   `vtest suite vlink-bad` replaces `vlink-bad.py` (the 42 corrupt inputs are checked in, made once; vlink, vobjcopy -O binary and vnm run
   through `ld::ld_main`, `objcopy_main`, `nm_main` in process; 0.01 s against 2 s; the asan job runs it).  Found: vobjcopy and vnm keep
   state in globals, so the engine runs them one at a time.
+  `vtest suite vlink-pe-bad` replaces `vlink-pe-bad.py` (good object, two archives and an import record checked in, 533 corruptions written at
+  collection, 300 of them random bytes of a fixed xorshift seed, not Python's; 0.08 s against ~1 min; `check_links_or_errors`).
   `vtest suite cxx-prefix` replaces `cxx-prefix.py` (x86-64 objects now, the Python compiled for arm64): `-fcxx-prefix=P` against `-include P`
   over src/test/cxx/run and src/test/cxx/prefix, 2885 pairs in 3 s (Python 5 s).  Finding: the two modes number local labels differently
   (`.LCPI88_0` is the function's symbol index, `.L.str.91` counts the strings before it; both depend on the declarations before the

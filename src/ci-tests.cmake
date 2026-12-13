@@ -177,7 +177,7 @@ ci_test(asan cxx-run "" [=[     for L in $(echo "$CXX_RUN_LEVELS" | fold -w1); d
 ci_test(asan stress "" [=[      python3 bench/vcc-stress.py --bin-dir "$B"]=])
 ci_test(asan vccd "" [=[        python3 bench/vccd-test.py --bin-dir "$B"]=])
 ci_test(asan vlink-bad "" [=[   "$B/vtest" suite vlink-bad]=])
-ci_test(asan vlink-pe-bad "" [=[python3 bench/vlink-pe-bad.py --bin-dir "$B"]=])
+ci_test(asan vlink-pe-bad "" [=[ "$B/vtest" suite vlink-pe-bad]=])
 ci_test(asan fuzz-regress "" [=[cd src && cmake --preset vcc && cmake --build --preset vcc --target fuzz-regress -j "$J"]=])
 ci_test(tsan vir-x86-tsan [=["$(uname -s)/$(uname -m)" = Linux/x86_64]=] [=[python3 bench/vcc-vir-x86.py --bin-dir "$B"]=])
 ci_test(tsan ctests-vcc "" [=[  env VCC_BIN="$B" VCC_TIMEOUT_SCALE=6 python3 bench/vcc-ctests.py -j "$J" --suite vcc]=])

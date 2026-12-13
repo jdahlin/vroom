@@ -542,6 +542,12 @@ void judge_case(void *, size_t k)
             detail = text_format("not refused with '%s': exit %d, stderr %s",
                                  p.error_contains, got.status, got.err);
         }
+        if (r.ok && (p.checks & check_links_or_errors) && got.status &&
+            !strstr(got.err, "error:")) {
+            r.ok = false;
+            detail = text_format("exit %d without an error line, stderr %s",
+                                 got.status, got.err);
+        }
         if (r.ok && (p.checks & check_same_as_alternative)) {
             Probe other = p;
             other.compile = p.alternative;
