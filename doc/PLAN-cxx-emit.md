@@ -743,3 +743,17 @@ Proposal, in steps that each keep the objects identical:
 The risk is step 3: debug-unit's 1951 lines mix reading the type with writing
 the DIE; the reader interface has to be cut first (a pure refactor with the C
 front end as the other implementation).
+
+D4, a cheaper cut (found by counting debug-unit.cpp's reads, same day):
+it reads only a handful of fields of a type (`kind` 17, `flags` 6, `aux` 8,
+`size` 4, `base` 5, array count 3), all of the `cc::Ctype` table.  A second
+DWARF writer over sema types is therefore not needed: the C type table can
+stay as the back end's type table, built by `emit/` instead of `lower/`.  That
+is `lower/types.cpp` (496 lines: `type`, `class_type` over
+`class_struct_plan`, `data_type`, `parameter_type`, `entity_type`,
+`member_function_type`) and `symbols.cpp` (558) moving out of `CLowering` into
+a `UnitTypes`/`UnitSymbols` pair in `emit/` that owns the table writes
+(U2a/U2b, the typed symbols), after which `lower/` holds only body lowering,
+and that goes with the fallbacks.  Next step: `UnitTypes::type(QualifiedType)`
+from `CLowering::type`, the members that need `CLowering` state
+(`failure`, `tokens`, `target_id`) passed in.
