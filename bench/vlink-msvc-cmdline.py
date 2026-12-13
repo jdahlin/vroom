@@ -100,6 +100,24 @@ def main():
         check(r.returncode == 0 and (d / 'rsp.exe').exists(), '@file.rsp')
         check(run([args.vlink, '/nologo', f'/OUT:{d / "e.exe"}', '/MACHINE:ARM64', main_obj]).returncode != 0,
               '/MACHINE:ARM64 is refused')
+        # corrupt input fails cleanly (bench/vlink-pe-bad.py has the full set, in MinGW mode)
+        data = pathlib.Path(main_obj).read_bytes()
+        for tag, blob in (('trunc', data[:len(data) // 2]), ('junk', bytes(range(256)) * 4), ('empty', b'')):
+            (d / f'bad-{tag}.obj').write_bytes(blob)
+            r = link(args.vlink, f'bad-{tag}.exe', f'{d}/bad-{tag}.obj')
+            check(r.returncode == 1 and 'vlink: error' in r.stderr, f'corrupt object ({tag}) is an error, not a crash: rc {r.returncode}')
+        check(link(args.vlink, 'nofile.exe', '@' + str(d / 'missing.rsp'), main_obj).returncode != 0, 'missing response file')
+
+        # vtest --msvc: compile and link in one process, vlink through ld::ld_main
+        vtest = pathlib.Path(args.vlink).with_name('vtest')
+        if vtest.exists():
+            (d / 'vt.c').write_text('int mainCRTStartup(void){return 3;}\n')
+            (d / 'vt.txt').write_text(f'vt\x1f{d}\x1f--target=x86_64-pc-windows-msvc\x1f-ffreestanding\x1fvt.c\n')
+            r = run([str(vtest), 'build', str(d / 'vt.txt'), '-d', str(d / 'vt-out'), '--msvc', '-j', '1'])
+            tsv = (d / 'vt-out' / 'build.tsv').read_text() if (d / 'vt-out' / 'build.tsv').exists() else ''
+            exe = d / 'vt-out' / 'vt.exe'
+            check(r.returncode == 0 and tsv.startswith('vt\tbuilt') and exe.exists() and exe.read_bytes()[:2] == b'MZ',
+                  'vtest build --msvc: a PE image, one process: ' + tsv + r.stderr)
     if failures:
         sys.exit(f'{len(failures)} failed')
 

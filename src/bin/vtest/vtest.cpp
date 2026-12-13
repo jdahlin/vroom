@@ -16,6 +16,11 @@
  *   compile  driver::job_run on the pool (-c -o OUTDIR/ID.o), diagnostics in ID.err
  *   link     ld::ld_main (vlink in this process) as -pie: the object, every --link
  *            FILE (runtime objects, libc.so.6, libm.so.6), into OUTDIR/ID.exe
+ *            --msvc: the objects are x86_64-pc-windows-msvc's (the test's own
+ *            arguments carry --target=...); the link is vlink's link.exe mode,
+ *            `vlink /nologo /OUT:ID.exe /SUBSYSTEM:CONSOLE OBJECT --link ...`
+ *            (--link takes libraries and options such as /LIBPATH:DIR), in
+ *            this process too.  The images are for a Windows host to run.
  *   run      (`vtest run`, every test that built or the IDs named) the image is mapped and relocated here (no ld.so, no exec): symbols
  *            it needs come from this process's libc (dlsym), exit and _Exit end
  *            the test, a signal or the timeout ends it too (siglongjmp), fd 1 and
@@ -82,6 +87,8 @@ long long clock_nanoseconds()
 }
 
 bool link_pie;
+bool
+    link_msvc; /* --msvc: COFF objects linked as link.exe would (vlink's /OUT: mode), built only */
 char **link_inputs;
 char **exe_pre,
     **exe_post; /* the C runtime around a program for the system's loader */
@@ -183,7 +190,7 @@ void test_build_one(Test *t)
         compile_nanoseconds += clock_nanoseconds() - t0;
         free(av);
         t0 = clock_nanoseconds();
-        if (!status && !reason)
+        if (!status && !reason && !link_msvc) /* (an ELF scan) */
             reason = object_unsupported(path);
         scan_nanoseconds += clock_nanoseconds() - t0;
         first = last + 1;
@@ -211,12 +218,21 @@ void test_build_one(Test *t)
                sizeof(char *)));
     n = 0;
     lv[n++] = const_cast<char *>("vlink");
-    if (link_pie && !reason)
+    std::array<char, 4200> out_option{};
+    if (link_msvc) {
+        snprintf(out_option.data(), out_option.size(), "/OUT:%s", image.data());
+        lv[n++] = const_cast<char *>("/nologo");
+        lv[n++] = out_option.data();
+        lv[n++] = const_cast<char *>("/SUBSYSTEM:CONSOLE");
+        lv[n++] = const_cast<char *>("/OPT:REF");
+    } else if (link_pie && !reason)
         lv[n++] = const_cast<char *>("-pie");
     else
         lv[n++] = const_cast<char *>("-no-pie");
-    lv[n++] = const_cast<char *>("-o");
-    lv[n++] = image.data();
+    if (!link_msvc) {
+        lv[n++] = const_cast<char *>("-o");
+        lv[n++] = image.data();
+    }
     if (reason) {
         /* a program for the system's own loader: the C runtime around the object */
         lv[n++] = const_cast<char *>("--dynamic-linker");
@@ -949,6 +965,8 @@ int main(int argc, char **argv)
             nthr = atoi(argv[++i]);
         else if (!strcmp(argv[i], "--pie"))
             link_pie = true;
+        else if (!strcmp(argv[i], "--msvc"))
+            link_msvc = true;
         else if (!strcmp(argv[i], "--resume"))
             resume = true;
         else if (!strcmp(argv[i], "--exe-pre") && i + 1 < argc)
@@ -968,7 +986,7 @@ int main(int argc, char **argv)
     if ((!build && !run) || !out_directory || (build && !manifest)) {
         fprintf(
             stderr,
-            "usage: vtest build MANIFEST -d OUTDIR [-j N] [--pie] "
+            "usage: vtest build MANIFEST -d OUTDIR [-j N] [--pie] [--msvc] "
             "[--link FILE]...\n"
             "                  [--exe-pre FILE]... [--exe-post FILE]...\n"
             "       vtest run -d OUTDIR [--timeout MS] [--resume] [ID...]\n");

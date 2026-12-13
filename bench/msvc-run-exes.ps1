@@ -1,0 +1,9 @@
+# Run each executable of C:\vccexes.tgz (bench/msvc-self.py --vlink: linked on Linux by vlink): PASS when the exit code is 0.
+Remove-Item C:\vccexes -Recurse -Force -ErrorAction SilentlyContinue
+New-Item -ItemType Directory C:\vccexes | Out-Null
+tar -xzf C:\vccexes.tgz -C C:\vccexes
+Set-Location C:\vccexes
+foreach ($t in Get-ChildItem C:\vccexes -Filter *.exe) {
+    $out = & $t.FullName 2>&1
+    if ($LASTEXITCODE -eq 0) { "PASS  $($t.BaseName)" } else { "FAIL  $($t.BaseName) (exit $LASTEXITCODE)"; $out | Select-Object -First 6 }
+}
