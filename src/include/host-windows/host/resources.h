@@ -26,7 +26,8 @@ inline ResourceUsage resource_usage()
     return ResourceUsage{.user_seconds = resource_filetime_seconds(user),
                          .system_seconds = resource_filetime_seconds(kernel),
                          .minor_faults = counters.PageFaultCount,
-                         .peak_resident_bytes = counters.PeakWorkingSetSize};
+                         .peak_resident_bytes = counters.PeakWorkingSetSize,
+                         .resident_bytes = counters.WorkingSetSize};
 }
 
 inline double thread_cpu_seconds()

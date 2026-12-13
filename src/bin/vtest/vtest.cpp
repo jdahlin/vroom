@@ -816,14 +816,11 @@ int build_main(const char *manifest, int nthr)
                             nullptr, 0);
     results_write("build.tsv");
     if (getenv("VTEST_TIMES")) {
-        long pages = 0, resident = 0;
-        if (FILE *sm = fopen("/proc/self/statm", "r")) {
-            if (fscanf(sm, "%ld %ld", &pages, &resident) != 2)
-                resident = 0;
-            fclose(sm);
-        }
-        fprintf(stderr, "vtest build: resident at the end %ld MB\n",
-                resident * sysconf(_SC_PAGESIZE) >> 20);
+        port::ResourceUsage ru = port::resource_usage();
+        fprintf(stderr,
+                "vtest build: resident at the end %llu MB, peak %llu MB\n",
+                static_cast<unsigned long long>(ru.resident_bytes >> 20),
+                static_cast<unsigned long long>(ru.peak_resident_bytes >> 20));
     }
     if (getenv("VTEST_TIMES"))
         fprintf(stderr,
