@@ -350,6 +350,8 @@ int check_main(int argc, char **argv)
             fprintf(stderr, "  %-18s %s\n", k->name, k->about);
         return 2;
     }
+    if (!strcmp(argv[1], "gen")) /* vtest gen NAME is the check gen-NAME */
+        name = vtest_suite::text_format("gen-%s", name);
     bool all = !strcmp(name, "all");
     Check *one = nullptr;
     for (Check *k = first_check; k && !all; k = k->next)

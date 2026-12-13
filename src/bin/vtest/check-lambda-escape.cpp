@@ -71,12 +71,12 @@ char *clang_query()
         FILE *p = popen(command, "r");
         if (!p)
             continue;
-        char buffer[512] = {};
-        char *got = fgets(buffer, sizeof buffer, p);
+        std::array<char, 512> buffer = {};
+        char *got = fgets(buffer.data(), static_cast<int>(buffer.size()), p);
         pclose(p);
         if (got) {
-            buffer[strcspn(buffer, "\n")] = 0;
-            return vtest_suite::text_dup(buffer);
+            buffer[strcspn(buffer.data(), "\n")] = 0;
+            return vtest_suite::text_dup(buffer.data());
         }
     }
     return nullptr;
@@ -87,14 +87,15 @@ void parse_binds(char *out, Array<Found> *found)
 {
     for (char *rest = out, *line = nullptr; (line = strsep(&rest, "\n"));) {
         size_t n = strlen(line);
-        static constexpr const char tail[] = "\" binds here";
-        if (n < sizeof tail || strcmp(line + n - (sizeof tail - 1), tail))
+        static constexpr const char *tail = "\" binds here";
+        static constexpr size_t tail_length = 12;
+        if (n < tail_length || strcmp(line + n - tail_length, tail))
             continue;
         char *note = strstr(line, ": note: \"");
         if (!note)
             continue;
         char *kind = note + 9;
-        line[n - (sizeof tail - 1)] = 0;
+        line[n - tail_length] = 0;
         *note = 0;
         char *col = strrchr(line, ':');
         if (!col)
