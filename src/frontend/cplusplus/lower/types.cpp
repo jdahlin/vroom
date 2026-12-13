@@ -449,10 +449,7 @@ cc::AstQualifiedType CLowering::pointee_type(QualifiedType t, TokenIndex at)
    (passes_by_dropped_trivial_abi) is refused */
 void CLowering::refuse_dropped_trivial_abi(QualifiedType t, TokenIndex at)
 {
-    const struct Type &r = record(t);
-    if (r.kind == Type::Kind::ClassType &&
-        analysis.entity_table[r.entity].kind == Entity::Kind::ClassType &&
-        analysis.passes_by_dropped_trivial_abi(r.entity))
+    if (drops_trivial_abi(analysis, t))
         fail("passing or returning a specialization that trivial_abi is "
              "dropped from for a base or member passed by address",
              at);
@@ -476,10 +473,7 @@ cc::AstQualifiedType CLowering::entity_type(EntityIndex e, TokenIndex at)
         return parameter_type(x.type, at);
     if (x.kind != Entity::Kind::Function || !x.nonstatic_member)
         return type(x.type, at);
-    QualifiedType object = QualifiedType::make(
-        analysis.entity_table[x.enclosing].type.unqualified(),
-        object_cv(x.member_cv));
-    return member_function_type(object, x.type, at);
+    return member_function_type(member_object_type(analysis, e), x.type, at);
 }
 
 cc::AstQualifiedType CLowering::member_function_type(QualifiedType object,

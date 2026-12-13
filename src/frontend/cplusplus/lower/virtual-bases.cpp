@@ -444,11 +444,8 @@ bool CLowering::thunk_body(const ThunkRecord &r, TokenIndex at)
     CheckedSpan<const QualifiedType> types =
         analysis.type_table.parameters(x.type.unqualified());
     OwnedArray<cc::AstQualifiedType> parameter_types;
-    parameter_types.append(pointer_to(
-        type(QualifiedType::make(
-                 analysis.entity_table[x.enclosing].type.unqualified(),
-                 object_cv(x.member_cv)),
-             at)));
+    parameter_types.append(
+        pointer_to(type(member_object_type(analysis, f), at)));
     for (uint32_t k = 0; k < ft.parameter_count; k++)
         parameter_types.append(parameter_type(types[k], at));
     uint32_t count = ft.parameter_count + 1;

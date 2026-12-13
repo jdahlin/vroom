@@ -325,7 +325,13 @@ empty byte; names and C types stay with `CLowering::class_type`, which walks
 the slots; `lower/types.cpp` 708 -> 502 lines).  All 2828 objects of cxx/run
 at -O0 -g and at -O2 byte for byte against the previous build, `cxx-run.py`
 -O0123 11464, `cxx-reuse.py` 2861 identical, `vcc-eh.py` 344/344,
-`cxx-mangle-unit.py` 180 symbols.  Left in `CLowering::type`: arrays (a VLA's bound is a C node),
+`cxx-mangle-unit.py` 180 symbols.  Slice 6: `drops_trivial_abi` and `member_object_type` (the object a
+non-static member function is called on) are in `emit/call-rules.cpp`;
+`entity_type`, `refuse_dropped_trivial_abi` and `virtual-bases.cpp` use them.
+All 2828 objects of cxx/run at -O0 -g and -O2 byte for byte, `cxx-run.py`
+-O0123 11464, `vcc-eh.py` 344/344.  What is left of function types is the
+builder calls themselves (`ast_builder_type_function` with C parameter
+types).  Left in `CLowering::type`: arrays (a VLA's bound is a C node),
 functions and parameters, the C types of the slots, member pointers.
 
 U3, static initializers, first slice (2026-12-09; floats and doubles too): a non-const object of

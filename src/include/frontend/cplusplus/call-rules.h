@@ -34,6 +34,15 @@ bool built_in_place(const SemanticAnalysis &analysis, QualifiedType t);
    pointer or a reference */
 bool holds_address(const SemanticAnalysis &analysis, EntityIndex class_entity);
 
+/* [impl.clang] a parameter or result whose convention is not implemented
+   (passes_by_dropped_trivial_abi): code refuses it */
+bool drops_trivial_abi(const SemanticAnalysis &analysis, QualifiedType t);
+
+/* [class.this] the object a non-static member function is called on: its
+   class, with the function's cv-qualifiers */
+QualifiedType member_object_type(const SemanticAnalysis &analysis,
+                                 EntityIndex function);
+
 /* a parameter passed by address */
 bool indirect_parameter(const SemanticAnalysis &analysis, EntityIndex e);
 

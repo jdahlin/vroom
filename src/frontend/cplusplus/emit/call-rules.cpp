@@ -63,6 +63,22 @@ bool holds_address(const SemanticAnalysis &analysis, EntityIndex class_entity)
     return false;
 }
 
+bool drops_trivial_abi(const SemanticAnalysis &analysis, QualifiedType t)
+{
+    EntityIndex k;
+    return class_type_of(analysis, t, &k) &&
+           analysis.passes_by_dropped_trivial_abi(k);
+}
+
+QualifiedType member_object_type(const SemanticAnalysis &analysis,
+                                 EntityIndex function)
+{
+    const Entity &x = analysis.entity_table[function];
+    return QualifiedType::make(
+        analysis.entity_table[x.enclosing].type.unqualified(),
+        object_cv(x.member_cv));
+}
+
 bool indirect_parameter(const SemanticAnalysis &analysis, EntityIndex e)
 {
     const Entity &x = analysis.entity_table[e];
