@@ -1,3 +1,4 @@
 # expected failures of bench/cxx-run.py: NAME<TAB>vcc first error
 static-local-init-throws	-O0 symbols: clang -O0 gives get() an except table and the personality for the guard abort; vcc -O0 does not (runs right at every level)
 except.throw-pointer-and-dynamic	-O0 symbols: clang -O0 gives some inline member a personality and __clang_call_terminate that vcc -O0 does not (runs right at every level)
+except.throw-virtual-bases	-O0 symbols: clang -O0 gives the constructors of classes with virtual bases except tables and the personality that vcc -O0 does not (runs right at every level)

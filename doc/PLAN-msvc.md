@@ -158,8 +158,11 @@ or caught.  The 16 gaps behind it are the `try`/`throw` tests of
   catchable makes `catch (void *)` take them, and a handler for a pointer type
   is given the pointer) (`lower/ms-exceptions.cpp`, behind `-fexceptions` on
   the MSVC target; the data uses a 4-byte image-relative relocation,
-  `RawRelocation::image_relative`).  Classes with virtual bases, pointers to
-  functions and to classes with bases are refused with a reason (EW4).  A
+  `RawRelocation::image_relative`).  Classes with virtual bases get a catchable
+  per virtual base at its constant offset in the thrown (most derived)
+  object; the layout of such a class is the Itanium one (not cl.exe's), so it
+  does not interoperate.  Pointers to functions and to classes with bases are
+  refused with a reason.  A
   virtual call across vcc and cl.exe does not work (vcc's vftable is
   Itanium-ordered), so the interop test calls none.
 - EW2: cleanups (`UnwindMap`, `IPtoStateMap`, the funclet, `.xdata` handler

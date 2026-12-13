@@ -131,17 +131,40 @@ uint32_t CLowering::exception_type_object(TypeIndex t, TokenIndex at)
     return typeinfo(t, at);
 }
 
-/* the non-virtual bases of class k at offset at, each once, deepest last: (class, offset) */
+/* the non-virtual bases of class k at offset at, each once, deepest last: (class, offset); a virtual
+   base is skipped here (ms_virtual_bases adds them at their offsets in the complete object) */
 static void ms_bases(const SemanticAnalysis &analysis, EntityIndex k,
                      uint64_t at, OwnedArray<EntityIndex> &classes,
                      OwnedArray<uint64_t> &offsets)
 {
     for (EntityIndex specifier : analysis.bases_of(analysis.entity_table[k])) {
         const Entity &b = analysis.entity_table[specifier];
+        if (b.virtual_base)
+            continue;
         EntityIndex of = analysis.type_table[b.type.unqualified()].entity;
         classes.append(of);
         offsets.append(at + b.details().offset);
         ms_bases(analysis, of, at + b.details().offset, classes, offsets);
+    }
+}
+
+/* [ext:microsoft_throw] the bases of the thrown class k: the non-virtual ones, then every virtual base,
+   direct or indirect, at its offset in k's complete object (the thrown object's type is known at the
+   throw, so the offset is a constant) and its non-virtual bases after it */
+static void ms_all_bases(const SemanticAnalysis &analysis, EntityIndex k,
+                         OwnedArray<EntityIndex> &classes,
+                         OwnedArray<uint64_t> &offsets)
+{
+    ms_bases(analysis, k, 0, classes, offsets);
+    const Entity &x = analysis.entity_table[k];
+    for (uint32_t i = 0; i < x.details().virtual_base_count; i++) {
+        const Entity &v =
+            analysis.entity_table[analysis.class_virtual_bases
+                                      [x.details().first_virtual_base + i]];
+        EntityIndex of = analysis.type_table[v.type.unqualified()].entity;
+        classes.append(of);
+        offsets.append(v.details().offset);
+        ms_bases(analysis, of, v.details().offset, classes, offsets);
     }
 }
 
@@ -211,10 +234,6 @@ uint32_t CLowering::ms_throw_info(QualifiedType object, TokenIndex at,
     if (r.kind == Type::Kind::ClassType) {
         simple = false;
         QualifiedType element;
-        if (analysis.entity_table[r.entity].details().virtual_base_count)
-            return fail("a thrown class with virtual bases on the Microsoft "
-                        "ABI",
-                        at);
         if (!analysis.trivial_copy_constructor(r.entity)) {
             /* [class.copy.ctor]: cl.exe's runtime copies the object by this function when it is caught */
             EntityIndex copy =
@@ -234,7 +253,7 @@ uint32_t CLowering::ms_throw_info(QualifiedType object, TokenIndex at,
             if (!destructor_symbol)
                 return 0;
         }
-        ms_bases(analysis, r.entity, 0, base_classes, base_offsets);
+        ms_all_bases(analysis, r.entity, base_classes, base_offsets);
     } else if (r.kind == Type::Kind::Pointer) {
         /* [except.throw]: a pointer to an object; catch (void *) takes it too, a pointer to a class
            with bases would also convert to each base's pointer (not written yet) */
