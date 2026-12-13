@@ -1685,10 +1685,13 @@ bool Emitter::scalar_of(QualifiedType t, Scalar &s) const
     }
     /* [abi:data-member-pointers] the member's offset, -1 null */
     if (data_member_pointer(t)) {
-        /* (Windows x64's is 4 bytes: left to the C lowering) */
-        if (r.windows)
-            return false;
+        /* (Microsoft's, of a class without virtual bases, is a four-byte
+           offset; one with is more words: not built) */
         s = Scalar::I64;
+        if (r.windows) {
+            s = Scalar::I32;
+            return a.size_of_type(t) == 4;
+        }
         return true;
     }
     FundamentalType f = k.fundamental;
@@ -1987,7 +1990,10 @@ bool Emitter::argument_of(QualifiedType t, bool result, Argument &out) const
         /* (a _Complex float is eight bytes, one integer register, as the C
            lowering passes it; a _Complex double is sixteen: memory) */
         bool complex_float = k.kind == Type::Kind::Complex && size == 8;
-        if ((small && k.kind == Type::Kind::ClassType) || complex_float) {
+        /* (a member function pointer, a class to the convention) */
+        bool class_like = k.kind == Type::Kind::ClassType ||
+                          k.kind == Type::Kind::PointerToMember;
+        if ((small && class_like) || complex_float) {
             out.passing = {.kind = Passing::Kind::Registers,
                            .pieces = 1,
                            .classes = {vir::VirClassInt},
@@ -7641,6 +7647,11 @@ bool Emitter::address_of(SemanticIndex index, Address &x)
         Value offset = value(member_pointer_access_node.pointer());
         if (!offset)
             return false;
+        /* (Microsoft's offset is four bytes) */
+        Scalar held = Scalar::I64;
+        if (scalar_of(node(member_pointer_access_node.pointer()).type, held) &&
+            held == Scalar::I32)
+            offset = b->convert(offset, Scalar::I32, Scalar::I64);
         x = {.at = b->offset(object, offset), .align = align_of(n.type)};
         return true;
     }
@@ -10746,11 +10757,9 @@ Value Emitter::value(SemanticIndex index)
             return refused("a constant whose value analysis does not know");
         }
         if (data_member_pointer(n.type)) {
-            if (r.windows)
-                return refused("a pointer to data member on Windows x64");
             /* [expr.type.conv]/2: T() of a pointer to member is null */
             if (!constant_node.constant())
-                return b->integer(vir::Type::I64, -1);
+                return b->integer(::codegen::gen::scalar_type(s), -1);
             return refused("a constant pointer to member");
         }
         return constant(s, constant_node.constant());
@@ -10759,20 +10768,18 @@ Value Emitter::value(SemanticIndex index)
         return conversion(n);
     case SemanticNode::Kind::Zero:
         /* [dcl.init]/6.1: a scalar's zero */
-        if (data_member_pointer(n.type) && r.windows)
-            return refused("a pointer to data member on Windows x64");
         if (data_member_pointer(n.type))
-            return b->integer(vir::Type::I64, -1);
+            return b->integer(::codegen::gen::scalar_type(s), -1);
         if (s == Scalar::Ptr)
             return b->integer(vir::Type::Ptr, 0);
         if (s == Scalar::F32 || s == Scalar::F64)
             return b->floating(::codegen::gen::scalar_type(s), 0);
         return b->integer(::codegen::gen::scalar_type(s), 0);
     case SemanticNode::Kind::MemberPointer: {
-        if (!data_member_pointer(n.type) || r.windows)
+        if (!data_member_pointer(n.type))
             return refused("a pointer to member function");
         return b->integer(
-            vir::Type::I64,
+            ::codegen::gen::scalar_type(s),
             static_cast<int64_t>(a.member_pointer_offset(n.entity_a())));
     }
     case SemanticNode::Kind::Unary: {
@@ -10937,9 +10944,14 @@ Place Emitter::pair_word(const Address &x, uint32_t word)
 bool Emitter::initialize_member_function(const Address &x, SemanticIndex init)
 {
     const SemanticNode &n = node(init);
+    /* (Microsoft's, of a class with one base at most and no virtual
+       bases, is the function's address alone: 8 bytes) */
+    if (r.windows && a.size_of_type(n.type) != 8)
+        return refuse("a pointer to member function of more than a word");
     auto words = [&](Value ptr, int64_t adj) {
         b->store(pair_word(x, 0), ptr);
-        b->store(pair_word(x, 1), b->integer(vir::Type::I64, adj));
+        if (!r.windows)
+            b->store(pair_word(x, 1), b->integer(vir::Type::I64, adj));
         return true;
     };
     switch (n.kind) {
@@ -10947,6 +10959,9 @@ bool Emitter::initialize_member_function(const Address &x, SemanticIndex init)
         return words(b->integer(vir::Type::Ptr, 0), 0);
     case SemanticNode::Kind::MemberPointer: {
         const Entity &f = a.entity_table[n.entity_a()];
+        if (f.virtual_ && r.windows)
+            return refuse("a pointer to a virtual member function on Windows "
+                          "x64");
         if (f.virtual_) {
             auto slot = static_cast<int64_t>(f.details().vtable_slot) *
                             static_cast<int64_t>(a.pointer_size()) +
@@ -11021,6 +11036,12 @@ bool Emitter::initialize_member_function(const Address &x, SemanticIndex init)
             if (!initialize_member_function(
                     x, n.as<SemanticNode::Kind::Conversion>().operand()))
                 return false;
+            if (r.windows) {
+                if (n.as<SemanticNode::Kind::Conversion>().offset())
+                    return refuse("a pointer to member function moved to "
+                                  "another class on Windows x64");
+                return true;
+            }
             auto by = static_cast<int64_t>(
                           n.as<SemanticNode::Kind::Conversion>().offset()) *
                       (1 + adj_shift());
@@ -11045,7 +11066,7 @@ bool Emitter::initialize_member_function(const Address &x, SemanticIndex init)
             if (!address_of(n.as<SemanticNode::Kind::Conversion>().operand(),
                             from))
                 return false;
-            b->copy(x.at, x.align, from.at, from.align, 16);
+            b->copy(x.at, x.align, from.at, from.align, a.size_of_type(n.type));
             return true;
         }
         default:
@@ -11073,7 +11094,7 @@ Value Emitter::member_function_test(SemanticIndex index)
     if (!object_bytes(index, x))
         return {};
     Value ptr = truth(b->load(pair_word(x, 0)), Scalar::Ptr);
-    if (!adj_shift())
+    if (!adj_shift() || r.windows)
         return ptr;
     Value odd = b->binary(::codegen::gen::Binary::And, b->load(pair_word(x, 1)),
                           b->integer(vir::Type::I64, 1), false, false);
@@ -11095,6 +11116,12 @@ Value Emitter::member_function_equality(const SemanticNode &n)
         !object_bytes(binary_node.right(), y))
         return {};
     Value p = b->load(pair_word(x, 0)), q = b->load(pair_word(y, 0));
+    if (r.windows) {
+        Value same = b->compare(Compare::Eq, p, q, false);
+        if (op == PreprocessingOpOrPunc::EqualEqual)
+            return same;
+        return b->compare(Compare::Eq, same, b->integer(same.type, 0), false);
+    }
     Value i = b->load(pair_word(x, 1)), j = b->load(pair_word(y, 1));
     Value zero = b->integer(vir::Type::I64, 0);
     Value either = b->binary(::codegen::gen::Binary::Or, i, j, false, false);
@@ -11138,6 +11165,14 @@ Value Emitter::member_function_call(const SemanticNode &n,
         return {};
     /* (its value before the arguments, which may assign the variable) */
     Value ptr = b->load(pair_word(pair, 0));
+    if (r.windows) {
+        if (a.size_of_type(pointer) != 8)
+            return refused("a pointer to member function of more than a word");
+        NodeList own = a.semantics.nodes(call_node.arguments_first());
+        return call_symbol(ptr, function_type,
+                           record(function_type).non_throwing, object, own,
+                           into);
+    }
     Value adj = b->load(pair_word(pair, 1));
     Value one = b->integer(vir::Type::I64, 1);
     Value by = adj;
@@ -11382,11 +11417,9 @@ Value Emitter::conversion(const SemanticNode &n)
         Value v = value(conversion_node.operand());
         if (!v)
             return {};
-        if (data_member_pointer(node(conversion_node.operand()).type) &&
-            r.windows)
-            return refused("a pointer to data member on Windows x64");
         if (data_member_pointer(node(conversion_node.operand()).type))
-            return b->compare(Compare::Ne, v, b->integer(vir::Type::I64, -1),
+            return b->compare(Compare::Ne, v,
+                              b->integer(::codegen::gen::scalar_type(from), -1),
                               false);
         return truth(v, from);
     }
@@ -11394,19 +11427,22 @@ Value Emitter::conversion(const SemanticNode &n)
         return dynamic_cast_pointer(n);
     case ConversionKind::DynamicCastReference:
         return dynamic_cast_reference(n);
-    case ConversionKind::NullMemberPointer:
-        if (!data_member_pointer(n.type) || r.windows)
+    case ConversionKind::NullMemberPointer: {
+        Scalar null_width = Scalar::I64;
+        if (!data_member_pointer(n.type) || !scalar_of(n.type, null_width))
             return refused("a conversion");
         if (!discard(conversion_node.operand()))
             return {};
-        return b->integer(vir::Type::I64, -1);
+        return b->integer(::codegen::gen::scalar_type(null_width), -1);
+    }
     case ConversionKind::MemberPointerQualification:
         return value(conversion_node.operand());
     case ConversionKind::MemberPointerToDerived:
     case ConversionKind::MemberPointerToBase: {
         /* [abi:data-member-pointers] the base's offset added or
            subtracted, a null pointer kept */
-        if (!data_member_pointer(n.type) || r.windows)
+        Scalar width = Scalar::I64;
+        if (!data_member_pointer(n.type) || !scalar_of(n.type, width))
             return refused("a conversion");
         auto by = static_cast<int64_t>(conversion_node.offset());
         if (n.conversion() == ConversionKind::MemberPointerToBase)
@@ -11414,11 +11450,12 @@ Value Emitter::conversion(const SemanticNode &n)
         Value v = value(conversion_node.operand());
         if (!v)
             return {};
-        Value held = b->convert(
-            b->compare(Compare::Ne, v, b->integer(vir::Type::I64, -1), false),
-            Scalar::Bool, Scalar::I64);
+        vir::Type word = ::codegen::gen::scalar_type(width);
+        Value held =
+            b->convert(b->compare(Compare::Ne, v, b->integer(word, -1), false),
+                       Scalar::Bool, width);
         Value moved = b->binary(::codegen::gen::Binary::Mul, held,
-                                b->integer(vir::Type::I64, by), false, false);
+                                b->integer(word, by), false, false);
         return b->binary(::codegen::gen::Binary::Add, v, moved, false, false);
     }
     case ConversionKind::NullPointer:

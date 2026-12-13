@@ -406,9 +406,22 @@ bool RawObjectBuilder::member_pointer_bytes(
     if (!member)
         return true;
     uint64_t pointer = analysis.pointer_size();
+    const Entity &f = analysis.entity_table[member];
+    /* [msvc.layout.memptr] a class of single inheritance: the function's
+       address alone (a virtual one goes through a thunk: not built) */
+    if (size == pointer) {
+        if (f.virtual_ || adjustment)
+            return false;
+        relocations.append({.offset = static_cast<uint32_t>(base),
+                            .target = {.kind = RawObjectTarget::Kind::Function,
+                                       .entity = member,
+                                       .at = node(index).at},
+                            .addend = 0,
+                            .size = static_cast<uint8_t>(pointer)});
+        return true;
+    }
     if (size != 2 * pointer)
         return false;
-    const Entity &f = analysis.entity_table[member];
     int64_t adj = adjustment * (1 << adj_shift);
     if (f.virtual_) {
         store(0, pointer,
