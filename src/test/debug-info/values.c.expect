@@ -1,0 +1,18 @@
+a 10
+b 20
+q.x 3
+c 65 'A'
+d 2.5
+local 12
+list {20, 21, 22}
+copy.x 3
+counter 109
+ratio 2.5
+origin.x 3
+calls 7
+over 9
+vla[0] 31
+vla[9] 20
+big_one.v[1] 10
+stacked.v[5] 6
+eighth 8

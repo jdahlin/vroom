@@ -458,7 +458,7 @@ char *failures_text(const char *object)
     return text;
 }
 
-char *debug_info_render(const char *base)
+char *debug_info_render(const char *base, const char *)
 {
     char *object = text_format("%s.obj", base);
     char *optimized = text_format("%s.alt.obj", base);

@@ -54,6 +54,7 @@ struct Host {
     /* the C runtime files programs are linked with (x86-64 Linux, glibc); null when absent */
     char *crt1, *crti, *crtn, *crtbegin, *crtend, *libc_nonshared;
     char *libgcc, *libgcc_s, *libm, *libc;
+    char *libstdcxx; /* the C++ runtime (libstdc++.so.6): null when absent */
     char *
         intrinsics_include; /* a directory with <immintrin.h> (a system's, not run); null when absent */
     const char *source_root; /* the checkout: src/test is below it */
@@ -127,8 +128,9 @@ struct Probe {
     /* after the other checks: base is RUNDIR/ID, the case's files are base.obj, base.alt.obj, base.third.obj and base.s
        (@OBJECT@, @ALT_OBJECT@, @THIRD_OBJECT@, @ASSEMBLY@); false with *detail set fails it */
     bool (*verify)(const char *base, char **detail) = nullptr;
-    char *(*render)(const char *base) =
+    char *(*render)(const char *base, const char *argument) =
         nullptr; /* ProbeFormat::Rendered: the text compared with the expectation (base as for verify) */
+    char *render_argument = nullptr; /* its second argument */
     bool link =
         false; /* compile.argv is vlink's command line, run in process (ld::ld_main) in the case's directory */
     bool compare_as_elf =

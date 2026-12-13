@@ -1,0 +1,8 @@
+outer 10
+same 200
+inner 207
+i 2
+n 10
+per_thread 14
+hidden_per_thread 5
+in_function 11

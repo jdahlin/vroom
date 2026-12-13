@@ -1,4 +1,4 @@
-/* bench/debug-values.py: [ext:gnu_statement_expression] a statement
+/* vtest suite debug-values: [ext:gnu_statement_expression] a statement
    expression's locals print as from clang's program */
 static int sink;
 

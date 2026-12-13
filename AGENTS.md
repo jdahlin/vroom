@@ -439,7 +439,7 @@ bench/vref-bindings.py [--bless]    # vpp -fcxx-dump=bindings (each identifier t
 bench/cxx-lambda-escape.py [--selftest]   # clang-query: no lambda that captures by reference is stored, returned, put on the heap or cast to void * (frontend/cplusplus/lambda-escape.query, cases src/test/cxx/lambda-escape; ~10 s)
 build/linux/src/vtest suite cxx-include-guard   # the C++ preprocessor's multiple-include guard skip: src/test/cxx/include-guard, tokens and diagnostics = clang -E -P's (main.expect, checked in; <0.1 s)
 build/linux/src/vtest suite debug-info   # -g's function signatures, C types and inlined calls (src/test/debug-info, expectations = clang's, checked in; llvm-dwarfdump; <0.2 s)
-bench/debug-values.py               # the values gdb/lldb prints from -g -O0 programs (src/test/debug-info "PRINT") = clang's; skipped without a debugger (<5 s)
+build/linux/src/vtest suite debug-values   # the values gdb prints from -g programs (src/test/debug-info "PRINT", expectations = clang's, checked in); vcc objects linked in process; needs gdb (<1 s)
 bench/debug-coverage.py [-v] [suites]  # how much of its function -g -O2 locates each variable for (src/test/debug-coverage, in CI, <1 s); suites: llvm-dwarfdump --statistics, vcc vs clang (~2 min)
 bench/cxx-debug-lines.py            # C++ -g line tables: the marked lines of src/test/cxx/debug-lines have rows, as clang++ -g's (<2 s)
 bench/cxx-thread.py [-v] [PAT]     # src/test/cxx/thread: C++ programs that need threads, built by vpp, linked by clang++ -pthread, self-checking (a variable that should be thread-local or a local emitted as a shared static; <5 s)

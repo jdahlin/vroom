@@ -1,4 +1,4 @@
-/* bench/debug-values.py: at the line marked STOP a debugger prints the same
+/* vtest suite debug-values: at the line marked STOP a debugger prints the same
    values from vcc's -g -O0 program as from clang's */
 struct wide {
     long v[6];

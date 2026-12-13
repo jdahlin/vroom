@@ -1,0 +1,29 @@
+s.m 2
+s.b 1
+s.r (int &) @0x?: 7
+box.item 9
+p->m 2
+p->b 1
+moved (int &&) @0x?: 4
+x 11
+alias (const int &) @0x?: 11
+total 5
+ns::hidden 6
+outer::anonymous 8
+shade outer::Color::green
+plains {plus, minus}
+Counter::count 4
+counter {m = 5, static count = 4}
+diamond.root 21
+diamond.right 22
+through.root 21
+calls 7
+wide.part[0] 10
+wide.part[2] 12
+type:box type = Box<long>
+type:many type = outer::Many<Box<long>, 2>
+type:s type = const S &
+type:p type = S *
+type:shade type = outer::Color
+type:plains type = Plain [2]
+type:counter type = Counter
