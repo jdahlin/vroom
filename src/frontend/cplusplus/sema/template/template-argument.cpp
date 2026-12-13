@@ -2757,6 +2757,17 @@ AnalysisResult SemanticAnalysis::template_template_argument(
                               "parameter's type does not hold the values of "
                               "the template template-parameter's",
                               "temp.arg.template");
+        /* [temp.arg.template]/3 (before C++17's P0522R0): the parameter
+           lists must match.  The matching here does not follow every
+           pack and default clang accepts, so some valid arguments are
+           refused with this message (increased rejects, allowed in the
+           unsupported campaign: they were refused before too) */
+        if (tokens.files.behavior.edition < StandardEdition::Cplusplus17)
+            return ill_formed(at,
+                              "a template template argument whose template "
+                              "parameters this analysis does not find to "
+                              "match the template template-parameter's",
+                              "temp.arg.template");
         return not_supported_because(
             at, "temp.arg.template",
             "a template template argument whose parameters do not match");
