@@ -72,4 +72,3 @@ vir-direct-thread-local	gap		front end refusal for this target: C++ code generat
 vir-direct-throwing-subobject-destructor	gap		exceptions on the MSVC ABI (PLAN-msvc.md)
 vir-direct-throwing-virtual-base-destructor	gap		MS layout of a class with virtual bases or a layout not computed yet (PLAN-msvc.md)
 vir-direct-wide-arithmetic	gap		front end refusal for this target: __builtin_bit_cast requires sizeof(To) == sizeof(From) ([bit.cast])
-virtual-destructor-class-delete	gap		MS layout of a class with virtual bases or a layout not computed yet (PLAN-msvc.md)
