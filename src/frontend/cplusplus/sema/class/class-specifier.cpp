@@ -4175,6 +4175,7 @@ AnalysisResult SemanticAnalysis::member_declarator(
             p.specifier = deferred_noexcept;
             p.first_parameter = deferred_first_parameter;
             p.parameter_count = deferred_parameter_count;
+            p.cv = function_cv;
             pending_noexcepts.append(p);
             deferred_noexcept = SyntaxRef();
         }

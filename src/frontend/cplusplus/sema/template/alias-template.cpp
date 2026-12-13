@@ -493,9 +493,10 @@ AnalysisResult SemanticAnalysis::alias_template_specialization(
     if (r == AnalysisResult::IllFormed && substituting)
         return r;
     if (r == AnalysisResult::IllFormed)
-        return not_supported_because(id, "temp.alias",
-                                     "an alias template whose type-id is "
-                                     "ill-formed for these arguments");
+        return ill_formed(id,
+                          "an alias template whose type-id is ill-formed for "
+                          "these arguments",
+                          "temp.alias");
     if (r != AnalysisResult::WellFormed)
         return r;
     /* [ext:gnu_attributes] (a template-id has no typedef-name to keep it) */

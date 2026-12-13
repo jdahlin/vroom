@@ -6670,6 +6670,9 @@ class SemanticAnalysis
         /* the declarator's parameters, which the specifier may name: a
            range of pending_noexcept_parameters */
         size_t first_parameter = 0, parameter_count = 0;
+        /* the declarator's cv-qualifier-seq: this's pointee in the specifier
+           ([expr.prim.this]/2) */
+        Qualifiers cv = cv_none;
     };
     OwnedArray<PendingNoexcept> pending_noexcepts;
     /* never shrunk: an instantiation inside member_noexcept_specifiers
