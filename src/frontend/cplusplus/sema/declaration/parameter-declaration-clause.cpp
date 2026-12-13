@@ -100,6 +100,14 @@ AnalysisResult SemanticAnalysis::parameter_declaration(
     /* [dcl.fct]/6 (C++23): this decl-specifier-seq declarator, an explicit
        object parameter: its meaning (the member function's object, its
        deduced type) is not analysed yet */
+    /* [dcl.align]/1: an alignment-specifier is not applied to a function
+       parameter */
+    if (n.size() > lead &&
+        first_element(n.elements(lead)).is(SyntaxKind::AlignmentSpecifier))
+        return ill_formed(n,
+                          "an alignment-specifier cannot be applied to a "
+                          "function parameter",
+                          "dcl.align");
     if (!at(0).decl_specifier_seq())
         return not_supported_because(
             n, "dcl.attr", "a parameter without a decl-specifier-seq");
