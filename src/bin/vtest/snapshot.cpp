@@ -311,6 +311,18 @@ void judge_case(void *, size_t k)
         }
         if (p.expect_path)
             r.ok = snapshot_compare(o, p.expect_path, text, &detail);
+        if (r.ok && (p.checks & check_refused) &&
+            (!got.status || *got.out || !strstr(got.err, p.error_contains))) {
+            r.ok = false;
+            detail = text_format("not refused with '%s': exit %d, stderr %s",
+                                 p.error_contains, got.status, got.err);
+        }
+        if (r.ok && (p.checks & check_silent) &&
+            (got.status || *got.out || *got.err)) {
+            r.ok = false;
+            detail = text_format("not silent: exit %d, stdout %s, stderr %s",
+                                 got.status, got.out, got.err);
+        }
         if (r.ok && (p.checks & check_exit_matches_errors) &&
             (got.status != 0) != has_error(got.err)) {
             r.ok = false;

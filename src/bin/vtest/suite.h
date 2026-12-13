@@ -94,6 +94,9 @@ constexpr unsigned check_exit_matches_errors =
     2; /* non-zero exactly when an error is reported */
 constexpr unsigned check_fix_converges =
     4; /* --fix repeated on a copy gives the snapshot file, and stops changing it */
+constexpr unsigned check_refused =
+    8; /* fails, writes nothing to stdout, and stderr has Probe::error_contains */
+constexpr unsigned check_silent = 16; /* succeeds and writes nothing at all */
 /* one compile of a snapshot suite, run in this process (driver::job_run), its text compared with a file */
 struct Probe {
     Compile compile;
@@ -103,6 +106,7 @@ struct Probe {
         nullptr; /* written to a file the job names in VCC_FIELD_USES (field-uses) */
     ProbeFormat format = ProbeFormat::Stderr;
     unsigned checks = 0;
+    char *error_contains = nullptr;
 };
 
 struct Case {

@@ -476,8 +476,9 @@ static void job_compile(driver::Job *job, pp::Context *p,
             job->status = 1;
             return;
         }
-        if (!getenv("VCC_EAGER") || !getenv("VCC_NODC") ||
-            !getenv("VPP_NOHC")) {
+        if (!driver::environment_get(env, "VCC_EAGER") ||
+            !driver::environment_get(env, "VCC_NODC") ||
+            !driver::environment_get(env, "VPP_NOHC")) {
             dprintf(job->errfd, "vcc: error: VCC_FIELD_USES needs VCC_EAGER=1 "
                                 "VCC_NODC=1 VPP_NOHC=1\n");
             job->status = 1;

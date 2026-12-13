@@ -161,6 +161,9 @@ come from `vtest`'s own counters (T1 adds them).
   validity checks (`bench/diag-render.py` and `sarif-check.py` stay: `vcc-mutate.py` uses them).  The `.sarif`
   and `.json` files are vpp's raw output, no longer re-indented.  Found: `cxx_narrowing_unary_bit_field` now
   accepts what clang rejects (xfail, TODO.md); two snapshots held stale source line numbers.
+  `vtest suite field-uses` replaces `vcc-field-uses.py` (11 cases + the refusals and the mode off as cases: 0.00 s, the
+  Python 2.2 s); the job checks the environment it is given (`driver::environment_get`) and the selection file's errors go
+  to the job's errfd (they went to stderr); `rename-table.py --selftest` is its own `ci_test` line.
 
 ### T7 families
 
