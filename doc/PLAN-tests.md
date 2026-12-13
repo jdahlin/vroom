@@ -211,6 +211,7 @@ come from `vtest`'s own counters (T1 adds them).
   3 MB, mostly the 7001-bit float callers); the second compiler of the cross-compiler ABI cases is gone (vcc caller and vcc
   callee only), so the clang-side half of those cases is not run.  Verdicts equal the Python's: every case passes except
   `abi/500-*-align32` (the Python's two vcc/vcc failures, 32-aligned `_BitInt(500)` stack argument, xfail with its TODO.md item).
+  `common-test.py` is the CMake tests `unit-common-*` (src/unit-tests.cmake, label unit; 11 tests, 0.76 s against the Python's 2.7 s, same verdicts, ASan+UBSan on).
   Not ported yet: abi, eh, atomic (needs libatomic in the link), stress, vccd-test, vsh-test, common-test, test-runtime-*.
 
 ### T7 families

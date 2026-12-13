@@ -53,7 +53,7 @@ and need rechecking against VIR.
   (Linux: the kernel only charges touched pages against `RLIMIT_AS` with
   `port/reserve.h`'s on-demand mapping).  On macOS `RLIMIT_AS` is not
   enforced by the kernel at all, so the test's assumption does not hold
-  there; `bench/common-test.py` skips `reserve-test` on Darwin (`ci/macos.yml`)
+  there; the `unit-common-*` tests should skip `reserve-test` on Darwin (`ci/macos.yml`)
   until the test either checks Darwin's actual (non-)enforcement or is
   rewritten to assert something that holds on both.  Validated by: the skip
   reason naming this item; done when the test instead passes for a reason
