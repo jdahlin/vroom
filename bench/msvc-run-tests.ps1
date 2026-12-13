@@ -25,8 +25,8 @@ function Start-Pool($jobs) {
         $psi = [System.Diagnostics.ProcessStartInfo]::new($j.File, $j.Arguments)
         $psi.UseShellExecute = $false; $psi.RedirectStandardOutput = $true; $psi.RedirectStandardError = $true; $psi.CreateNoWindow = $true; $psi.WorkingDirectory = "C:\run"
         $p = [System.Diagnostics.Process]::Start($psi)
-        $null = $p.StandardOutput.ReadToEndAsync(); $err = $p.StandardError.ReadToEndAsync()
-        $running.Add(@{ Name = $j.Name; Process = $p; Err = $err })
+        $out = $p.StandardOutput.ReadToEndAsync(); $err = $p.StandardError.ReadToEndAsync()
+        $running.Add(@{ Name = $j.Name; Process = $p; Err = $err; Out = $out })
     }
     foreach ($r in $running) { $r.Process.WaitForExit(); $done += $r }
     $done
@@ -54,7 +54,9 @@ $linked = Start-Pool ($objs | ForEach-Object { @{ Name = $_.BaseName; File = (Ge
 # a link that failed is run once more (the pool's parallel links sometimes lose one)
 $relink = @($objs | Where-Object { -not (Test-Path "$($_.BaseName).exe") } | ForEach-Object { @{ Name = $_.BaseName; File = (Get-Command link.exe).Source; Arguments = "/nologo /OUT:$($_.BaseName).exe /SUBSYSTEM:CONSOLE $($_.FullName) $libs" } })
 foreach ($j in $relink) { [Console]::Error.WriteLine("retry link $($j.Name)") }
-if ($relink.Count) { $null = Start-Pool $relink }
+if ($relink.Count) {
+    foreach ($r in (Start-Pool $relink)) { if (-not (Test-Path "$($r.Name).exe")) { [Console]::Error.WriteLine("link $($r.Name) : exit $($r.Process.ExitCode) " + (($r.Out.Result -split "`n" | Where-Object { $_ -match 'error|LNK' } | Select-Object -First 1) -replace '\s+$', '')) } }
+}
 $runnable = @()
 foreach ($o in $objs) { if (Test-Path "$($o.BaseName).exe") { $runnable += $o.BaseName } else { "LINK  $($o.BaseName)" } }
 $ran = Start-Pool ($runnable | ForEach-Object { @{ Name = $_; File = "C:\run\$_.exe"; Arguments = "" } })
