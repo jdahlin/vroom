@@ -1112,6 +1112,16 @@ generator, T14 KUnit, T15 static sizes, T13, T16, T17 after PIC/PIE.
 - [ ] vas: EVEX byte and word rows (`vpsubb`, `vpaddusb`, ...) accept an embedded broadcast `{1toN}` that clang rejects (CodeRabbit on #1163); validate with `bench/vas-enc.py` on a rejected-forms list.
 - [ ] `-fvir-cxx`: wide-vector aggregates passed through `...` go in ymm registers, clang passes them on the stack; unsigned 64-bit conversion from x87 sets a spurious invalid (CodeRabbit on #1163).
 
+## C++ layout: Microsoft's vbptr/vtordisp layout for classes with virtual bases (2026-12-13, CodeRabbit on #1315)
+A class with virtual bases keeps the Itanium layout on x86_64-pc-windows-msvc
+(`class_definition_body`): vcc's own sources need it to compile, and the
+lowering's vtables and base offsets follow it, but it is not cl.exe's
+(`struct B { virtual int f(); }; struct D : virtual B { int y; };` is 16 bytes
+here, 24 for clang), so such a class does not interoperate with MSVC-built
+code.  Write the vbptr/vtordisp layout in `abi/microsoft/layout.cpp`, then
+refuse (impl.msvc.layout) what it does not cover.  Validated by
+`bench/cxx-layout-ms.py` fixtures checked against clang's sizeof/offsetof.
+
 ## C++ layout: empty-subobject records at provisional virtual base offsets (2026-12-12, CodeRabbit on #1306)
 The Itanium layout's prepass (`abi/itanium/layout.cpp`, `with_primary_chain`)
 records a virtual base's empty subobjects at the offset it has through the

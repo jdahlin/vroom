@@ -576,6 +576,14 @@ AnalysisResult SemanticAnalysis::friend_elaborated_class(EntityIndex c,
     }
     /* [ext.microsoft] an unqualified friend class's name is looked up
        outside the innermost enclosing namespace */
+    if (tokens.files.behavior.microsoft_compatibility && !local &&
+        !entity_table.find(space, name)) {
+        /* [impl.msvc.friend] (clang's MS compatibility: the class is declared
+           in the innermost enclosing namespace, visible there) */
+        befriend(c, declare_class(space, name, key == StandardKeyword::Union,
+                                  first_token(type)));
+        return AnalysisResult::WellFormed;
+    }
     if (tokens.files.behavior.microsoft_compatibility)
         return not_supported_because(n, "class.friend",
                                      "a friend class with no prior declaration "

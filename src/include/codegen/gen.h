@@ -203,6 +203,11 @@ class Signature
     {
         is_variadic = true;
     }
+    /* x86-64, the Microsoft convention (Windows) */
+    void microsoft()
+    {
+        is_microsoft = true;
+    }
     /* the words of section 9's layout */
     const uint32_t *words(uint32_t *count);
 
@@ -213,7 +218,7 @@ class Signature
     Array<uint32_t> argument_words, built;
     std::array<uint32_t, 2> result_words = {};
     uint32_t groups = 0;
-    bool has_result = false, is_variadic = false;
+    bool has_result = false, is_variadic = false, is_microsoft = false;
 };
 
 /* comparisons: icmp's codes (SPEC-vir.md 7), fcmp's ordered ones */
@@ -310,7 +315,7 @@ class FunctionBuilder
     /* f is the function VIR's thread context builds into (vir::function_begin);
        symbol is the reference the back end resolves (CODEGEN_REFERENCE_MAKE) */
     FunctionBuilder(vir::Function *f, vir::Target target, uint32_t symbol,
-                    Signature &signature);
+                    Signature &signature, bool windows = false);
     FunctionBuilder(const FunctionBuilder &) = delete;
     FunctionBuilder &operator=(const FunctionBuilder &) = delete;
 
@@ -585,6 +590,8 @@ class FunctionBuilder
     void hook(uint32_t symbol, uint32_t self);
     bool x86_64 = false;
     bool aapcs_list = false;
+    /* Windows x64: every signature, the function's and its calls', is Microsoft's */
+    bool microsoft = false;
 };
 
 /* the functions a front end built while its analysis was alive, kept until

@@ -405,6 +405,13 @@ bool CLowering::direct_declined(EntityIndex e, const char *why, TokenIndex at)
     uint8_t mode = o->vir_aid.cxx_vir;
     if (!mode)
         return true;
+    if (complex_arithmetic_unlowered) {
+        complex_arithmetic_unlowered = false;
+        fail("arithmetic on a complex value outside the direct lowering to "
+             "VIR",
+             at);
+        return false;
+    }
     /* (a failure path that did not say why: an internal defect to find) */
     if (!why || !*why)
         why = "internal: the direct builder refused without a reason";
@@ -1162,7 +1169,16 @@ codegen::SymbolIndex CLowering::address_point(EntityIndex k, uint32_t group,
 bool CLowering::direct_function(EntityIndex e, uint32_t s, TokenIndex at,
                                 int variant, const codegen::Synthesis &made)
 {
+    /* (the marker belongs to the body being lowered: a function built while
+       that body is still lowered, a destroyer, neither sees nor clears it;
+       the body's own build keeps it for direct_declined, and clears it
+       when it is done) */
+    bool nested = in_function;
+    bool enclosing_marker = complex_arithmetic_unlowered;
+    if (nested)
+        complex_arithmetic_unlowered = false;
     bool built = direct_function_built(e, s, at, variant, made);
+    complex_arithmetic_unlowered = false;
     while (!pending_destroyers.empty()) {
         PendingDestroyer d = pending_destroyers.back();
         pending_destroyers.resize(pending_destroyers.size() - 1);
@@ -1170,6 +1186,8 @@ bool CLowering::direct_function(EntityIndex e, uint32_t s, TokenIndex at,
                                   d.per_thread))
             built = false;
     }
+    if (nested)
+        complex_arithmetic_unlowered = enclosing_marker;
     return built;
 }
 
@@ -1188,9 +1206,16 @@ bool CLowering::direct_function_built(EntityIndex e, uint32_t s, TokenIndex at,
         target = vir::Target::X8664linux;
     else if (o->target == pp::PpDarwin)
         target = vir::Target::A64Darwin;
-    else if (o->target != pp::PpLinuxAarch64)
+    else if (o->target == pp::PpWin64) {
+        /* (Windows x64: the Microsoft convention on x86-64's instructions;
+           exceptions are not built there) */
+        if (cc::ast_builder_exceptions_enabled(c))
+            return direct_declined(e, "exceptions on Windows x64", at);
+        target = vir::Target::X8664linux;
+    } else if (o->target != pp::PpLinuxAarch64)
         return direct_declined(
-            e, "a target other than arm64 and x86-64 Linux, Apple arm64", at);
+            e, "a target other than arm64, x86-64 and Windows x64, Apple arm64",
+            at);
     ::codegen::gen::NamedBlocks named_blocks;
     codegen::FunctionRequest request{.analysis = analysis,
                                      .behavior = tokens.files.behavior,
@@ -1210,6 +1235,7 @@ bool CLowering::direct_function_built(EntityIndex e, uint32_t s, TokenIndex at,
     request.variant = variant;
     request.synthesis = made;
     request.target = target;
+    request.windows = o->target == pp::PpWin64;
     request.popcount = cc::ast_builder_has_popcount(c, s);
     request.vector_bytes = cc::ast_builder_vector_bytes(c, s);
     request.integer_vector_bytes = cc::ast_builder_integer_vector_bytes(c, s);
@@ -1268,6 +1294,7 @@ bool CLowering::function_definition_or_drop(EntityIndex e)
     d.failure = failure;
     dropped_functions.append(d);
     failure = LoweringFailure();
+    complex_arithmetic_unlowered = false;
     in_function = false;
     defining_symbol = 0;
     return true;

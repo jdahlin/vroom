@@ -22,7 +22,8 @@ void string_literal_data(const SemanticAnalysis &analysis,
         out.kind = lex::LexTokenUtf32String;
         break;
     case FundamentalType::WcharT:
-        out.size = 4;
+        /* (2 bytes on Windows) */
+        out.size = static_cast<uint8_t>(analysis.size_of_type(array.operand));
         out.kind = lex::LexTokenWideString;
         break;
     case FundamentalType::Char8T:

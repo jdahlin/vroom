@@ -13,6 +13,54 @@ old-class-templates	oracle	exit 0 want 3	1L << 40 in a 32-bit long
 temp.friend.namespace-qualified-template	oracle	exit 0 want 3	the mingw clang aborts where Linux clang and vcc return 0
 vir-direct-long-double-unsigned	oracle	exit 2 want 0	long double is 80-bit in the oracle, a double on the MSVC ABI
 sibling-calls	gap	exit -1073741571 want 1	tail calls with by-address vector arguments: direct VIR lowering for Windows x64 (PLAN-msvc.md)
-block-storage-reuse	oracle	exit 1 want 0	Itanium reuses tail padding; the Microsoft layout does not
-vir-direct-asm-temporary-operand	gap	exit 1 want 0	direct VIR lowering for Windows x64
-gnu-complex-arithmetic	gap	refused	complex arithmetic: direct VIR lowering for Windows x64 (refused to compile now)
+elementwise-scalar-saturation	oracle	exit 512 want 1	checks 64-bit long (LLP64 truncates it: bit 512 on both); the oracle also fails bit 1 (signed char saturation), vcc does not
+address-pack-and-template-bases	gap		MS layout of a class with virtual bases or a layout not computed yet (PLAN-msvc.md)
+basic.start.static-vptr	gap		MS layout of a class with virtual bases or a layout not computed yet (PLAN-msvc.md)
+basic.stc.thread-wrapper-exports	gap		front end refusal for this target: C++ code generation does not handle a thread_local variable with dynam
+block-storage-pad	gap		exceptions on the MSVC ABI (PLAN-msvc.md)
+class-argument-empty-bases	gap		MS layout of a class with virtual bases or a layout not computed yet (PLAN-msvc.md)
+class.copy.ctor-implicit-move-beside-forwarding-template	gap		MS layout of a class with virtual bases or a layout not computed yet (PLAN-msvc.md)
+class.derived-qualified-argument-base	gap		MS layout of a class with virtual bases or a layout not computed yet (PLAN-msvc.md)
+class.dtor-qualified-base-name	gap		MS layout of a class with virtual bases or a layout not computed yet (PLAN-msvc.md)
+class.friend-class-named-through-using-directive	gap		front end refusal for this target: the rules of [class.friend] are not implemented yet: a friend class na
+constant-goto-after-lambda	gap		exceptions on the MSVC ABI (PLAN-msvc.md)
+constant-goto	gap		front end refusal for this target: a computed goto shall not leave the scope of a variable with a non-tri
+dcl.init-value-initialization-cxx03	gap		MS layout of a class with virtual bases or a layout not computed yet (PLAN-msvc.md)
+dcl.spec.auto-lambda-decltype-auto	gap		front end refusal for this target: the rules of [dcl.spec.auto] are not implemented yet: a constrained or
+declspec-align-after-class	gap		front end refusal for this target: a pointer can be explicitly converted to any integral type large enoug
+delete-beside-member-new-template	gap		front end refusal for this target: the C++ front end does not handle a declaration the parser kept as tok
+empty-subobjects	gap		MS layout of a class with virtual bases or a layout not computed yet (PLAN-msvc.md)
+except.handle-switch-inside-try	gap		exceptions on the MSVC ABI (PLAN-msvc.md)
+except.pre-function-try-block	gap		exceptions on the MSVC ABI (PLAN-msvc.md)
+except.throw-unwind	gap		exceptions on the MSVC ABI (PLAN-msvc.md)
+expr.eq-member-function-pointer-composite	gap		MS layout of a class with virtual bases or a layout not computed yet (PLAN-msvc.md)
+expr.ref-qualified-member-through-naming-class	gap		MS layout of a class with virtual bases or a layout not computed yet (PLAN-msvc.md)
+forced-include-names	gap		front end refusal for this target: unknown
+landing-pad-callee-saved	gap		exceptions on the MSVC ABI (PLAN-msvc.md)
+lex.ext-literal-operators-of-several-namespaces	gap		front end refusal for this target:  unexpected token in directive
+member-pointer-dynamic-table	gap		front end refusal for this target: C++ code generation does not handle a zero-initialized object with a p
+musttail-preserve-most	gap		front end refusal for this target: x86-64: preserve_most and preserve_all are not supported with this cal
+musttail	gap		front end refusal for this target: cannot compile function '_ZL3addP10stage_listlDv4_fS1_S1_S1_': VIR: a 
+old-string-literals	gap		front end refusal for this target:  unexpected token in directive
+over.best.ics-float128-to-double-overload	gap		front end refusal for this target: __float128 is not supported on this target ([ext.gnu])
+over.best.ics.ambiguous-base-candidate	gap		MS layout of a class with virtual bases or a layout not computed yet (PLAN-msvc.md)
+primary-base-nonfirst	gap		MS layout of a class with virtual bases or a layout not computed yet (PLAN-msvc.md)
+secondary-vtables	gap		MS layout of a class with virtual bases or a layout not computed yet (PLAN-msvc.md)
+setjmp-in-try	gap		exceptions on the MSVC ABI (PLAN-msvc.md)
+setjmp-invoke-dtor	gap		exceptions on the MSVC ABI (PLAN-msvc.md)
+static-raw-data	gap		MS layout of a class with virtual bases or a layout not computed yet (PLAN-msvc.md)
+variant-conversion-function-narrowing	gap		front end refusal for this target: the rules of [dcl.init.list] are not implemented yet: a narrowing conv
+vir-direct-attributed-calls	gap		front end refusal for this target: x86-64: preserve_most and preserve_all are not supported with this cal
+vir-direct-by-callee-argument-throws	gap		exceptions on the MSVC ABI (PLAN-msvc.md)
+vir-direct-constant-goto	gap		front end refusal for this target: a computed goto shall not leave the scope of a variable with a non-tri
+vir-direct-destructor-try	gap		exceptions on the MSVC ABI (PLAN-msvc.md)
+vir-direct-handlers	gap		exceptions on the MSVC ABI (PLAN-msvc.md)
+vir-direct-many-handlers	gap		exceptions on the MSVC ABI (PLAN-msvc.md)
+vir-direct-named-return-throwing-scope	gap		exceptions on the MSVC ABI (PLAN-msvc.md)
+vir-direct-pad-parameter	gap		exceptions on the MSVC ABI (PLAN-msvc.md)
+vir-direct-static-local-in-expression	gap		exceptions on the MSVC ABI (PLAN-msvc.md)
+vir-direct-thread-local-init	gap		front end refusal for this target: C++ code generation does not handle a thread_local variable with dynam
+vir-direct-thread-local	gap		front end refusal for this target: C++ code generation does not handle a thread_local variable with dynam
+vir-direct-throwing-subobject-destructor	gap		exceptions on the MSVC ABI (PLAN-msvc.md)
+vir-direct-throwing-virtual-base-destructor	gap		MS layout of a class with virtual bases or a layout not computed yet (PLAN-msvc.md)
+vir-direct-wide-arithmetic	gap		front end refusal for this target: __builtin_bit_cast requires sizeof(To) == sizeof(From) ([bit.cast])

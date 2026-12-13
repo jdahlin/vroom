@@ -87,7 +87,10 @@ def main():
     subprocess.run(['scp', '-q', *SCP, f'{tmp}/t.tgz', 'Administrator@127.0.0.1:/runtests.tgz'], check=True, cwd=vm)
     p = subprocess.run([f'{vm}/vm.sh', 'ssh', '& Z:\\bench\\msvc-run-tests.ps1' + (' -Compile' if o.on_windows else '')], cwd=vm, capture_output=True, text=True, timeout=3000)
     print(f'VM total {time.time() - started:.1f} s since start; ' + ', '.join(l for l in p.stdout.splitlines() if l.startswith('TIME')))
-    lines = [l for l in p.stdout.splitlines() if l.startswith(('PASS', 'FAIL', 'LINK'))]
+    for l in p.stderr.splitlines():
+        if l.startswith('compile '):
+            print(l)
+    lines = [l for l in p.stdout.splitlines() if l.startswith(('PASS', 'FAIL', 'LINK', 'COMPILE'))]
     for l in lines:
         name = l.split()[1]
         if name in sources:
@@ -105,7 +108,13 @@ def main():
     for l in lines:
         words = l.split()
         name = words[1]
-        if name in known and ' '.join(words[2:]) == known[name][1]:
+        # a known entry with no result is a source the compiler refuses
+        # (COMPILE); one with a result is a run that fails (FAIL): a LINK
+        # failure matches neither
+        stage = 'FAIL'
+        if not known.get(name, ('', 'x'))[1]:
+            stage = 'COMPILE'
+        if name in known and words[0] == stage and ' '.join(words[2:]) == known[name][1]:
             known_count[known[name][0]] += 1
             continue
         if name in known and l.startswith('PASS'):

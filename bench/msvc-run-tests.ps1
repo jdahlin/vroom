@@ -25,8 +25,8 @@ function Start-Pool($jobs) {
         $psi = [System.Diagnostics.ProcessStartInfo]::new($j.File, $j.Arguments)
         $psi.UseShellExecute = $false; $psi.RedirectStandardOutput = $true; $psi.RedirectStandardError = $true; $psi.CreateNoWindow = $true; $psi.WorkingDirectory = "C:\run"
         $p = [System.Diagnostics.Process]::Start($psi)
-        $null = $p.StandardOutput.ReadToEndAsync(); $null = $p.StandardError.ReadToEndAsync()
-        $running.Add(@{ Name = $j.Name; Process = $p })
+        $null = $p.StandardOutput.ReadToEndAsync(); $err = $p.StandardError.ReadToEndAsync()
+        $running.Add(@{ Name = $j.Name; Process = $p; Err = $err })
     }
     foreach ($r in $running) { $r.Process.WaitForExit(); $done += $r }
     $done
@@ -38,6 +38,10 @@ if ($Compile) {
     $flags = '--target=x86_64-pc-windows-msvc -std=gnu++23 -w -O1 -x c++ -c ' + (($inc | ForEach-Object { "-isystem $_" }) -join ' ')
     $compiled = Start-Pool (Get-Content C:\run\sources.txt | ForEach-Object { $f = $_ -split ' '; @{ Name = $f[0]; File = 'C:\vccself\vpp-self.exe'; Arguments = "$flags $($f[2..($f.Length-1)] -join ' ') Z:/$($f[1]) -o C:\run\$($f[0]).obj" } })
     "TIME compile $($clock.Elapsed.TotalSeconds)"; $clock.Restart()
+    # a source that produced no object did not compile: say so (it is not a pass)
+    $why = @{}
+    foreach ($c in $compiled) { $why[$c.Name] = "exit $($c.Process.ExitCode) " + (($c.Err.Result -split "`n" | Select-Object -First 1) -replace '\s+$', '') }
+    foreach ($l in Get-Content C:\run\sources.txt) { $nm = ($l -split ' ')[0]; if (-not (Test-Path "C:\run\$nm.obj")) { "COMPILE  $nm" ; [Console]::Error.WriteLine("compile $nm : $($why[$nm])") } }
 }
 $objs = Get-ChildItem C:\run -Filter *.obj
 $linked = Start-Pool ($objs | ForEach-Object { @{ Name = $_.BaseName; File = (Get-Command link.exe).Source; Arguments = "/nologo /OUT:$($_.BaseName).exe /SUBSYSTEM:CONSOLE $($_.FullName) $libs" } })
