@@ -30,8 +30,10 @@ struct Function {
     bool seen = false;
 };
 
-bool cfi_verify(const char *plain, const char *tabled, char **detail)
+bool cfi_verify(const char *base, char **detail)
 {
+    const char *plain = text_format("%s.obj", base);
+    const char *tabled = text_format("%s.alt.obj", base);
     char *before = elf_section_digest(plain, ".text");
     char *after = elf_section_digest(tabled, ".text");
     if (!before || !after || strcmp(before, after)) {

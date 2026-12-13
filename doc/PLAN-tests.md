@@ -185,6 +185,9 @@ come from `vtest`'s own counters (T1 adds them).
   `vtest suite embed-search` replaces `vcc-embed-search.py`: the tree is checked in (`src/test/embed-search`), clang's tokens and `-M` lists
   for both targets are `sub/NAME.expect` (made from clang when the old comparison passed), the two rejects must say `file not found`;
   the case with an absolute path into a temp directory is dropped.  0.01 s (Python 0.6 s).
+  `vtest suite dwarf` replaces `vcc-dwarf.py`: 3800 checks (aarch64 and x86-64 Linux; the Python's CI line was aarch64 only) in 8 s against
+  ~2 min.  clang is no longer the oracle: its rows were only counted, never failed, and `-c` = assembling `-S` runs through our own assembler
+  in process (vas-obj has its objects equal clang's).  The MinGW and `--gflag` variants of the Python are not ported (Windows is paused).
   `vtest suite cfi` replaces `vcc-cfi.py`: 1722 files checked, 516 dropped (`Probe::skip_if_fails`: they do not compile alone with the
   flags), 5 s against 16 s; llvm-dwarfdump and llvm-nm are found at collection (`tool_path`), the suite is absent without them; the
   new `Probe::verify` hook holds the check.

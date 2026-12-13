@@ -123,9 +123,9 @@ struct Probe {
     char *expect_path = nullptr;
     bool skip_if_fails =
         false; /* the case is dropped (not a failure) when this compile fails: the file does not build with this suite's flags */
-    /* after the other checks: the case's objects (RUNDIR/ID.obj, ID.alt.obj); false with *detail set fails it */
-    bool (*verify)(const char *object, const char *alternative_object,
-                   char **detail) = nullptr;
+    /* after the other checks: base is RUNDIR/ID, the case's files are base.obj, base.alt.obj, base.third.obj and base.s
+       (@OBJECT@, @ALT_OBJECT@, @THIRD_OBJECT@, @ASSEMBLY@); false with *detail set fails it */
+    bool (*verify)(const char *base, char **detail) = nullptr;
     bool link =
         false; /* compile.argv is vlink's command line, run in process (ld::ld_main) in the case's directory */
     bool compare_as_elf =

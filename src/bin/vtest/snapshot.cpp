@@ -88,6 +88,11 @@ Captured compile_run(const Case &c, const Probe &p, const char *tag,
     for (int i = 1; i < p.compile.argc; i++) {
         if (!strcmp(p.compile.argv[i], "@OBJECT@"))
             argv.add() = text_format("%s/%s.obj", run_state.directory, c.id);
+        else if (!strcmp(p.compile.argv[i], "@ASSEMBLY@"))
+            argv.add() = text_format("%s/%s.s", run_state.directory, c.id);
+        else if (!strcmp(p.compile.argv[i], "@THIRD_OBJECT@"))
+            argv.add() =
+                text_format("%s/%s.third.obj", run_state.directory, c.id);
         else if (!strcmp(p.compile.argv[i], "@ALT_OBJECT@"))
             argv.add() =
                 text_format("%s/%s.alt.obj", run_state.directory, c.id);
@@ -619,10 +624,8 @@ void judge_case(void *, size_t k)
             }
         }
         if (r.ok && p.verify) {
-            char *first = text_format("%s/%s.obj", run_state.directory, c.id);
-            char *second =
-                text_format("%s/%s.alt.obj", run_state.directory, c.id);
-            if (!p.verify(first, second, &detail))
+            char *base = text_format("%s/%s", run_state.directory, c.id);
+            if (!p.verify(base, &detail))
                 r.ok = false;
         }
         r.detail = detail;
