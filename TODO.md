@@ -28,10 +28,11 @@ and need rechecking against VIR.
   with the C runtime around them (the runner's own TLS block sits where the
   image's would).  Memory: 6 threads peak near 0.9 GB (was 3.8 GB: vlink kept
   every file it mapped; zeroed job regions keep 256 KB, `VTEST_KEEP_KB`).
-  (4) `vcc/x86_pcmpstr` takes 4.4 s at -O2 (clang 3.2 s,
-  -O1 0.3 s): 72% in VIR's unroller, `unroll.cpp` `exit_uses` and the canon
-  after each unrolled loop are quadratic in the function's blocks; it is the
-  floor of a whole `vtest build` (~1.6 s without it, 6 threads).
+  (4) `vcc/x86_pcmpstr` takes 2.3 s at -O2 (was 3.7 s;
+  clang 3.2 s): one function of 16 000 blocks gets 514 loops unrolled, and each
+  one ends in an editor `finish` whose canon renumbers the whole function
+  (60% now).  Batching the independent loops of one scan into one editor
+  session would remove it; the whole `vtest build` is 2.7 s on 6 threads.
 
 - [ ] **T-darwin-reserve `reserve-test`'s `low_limit` case under macOS CI.**
   `src/test/common/reserve-test.c`'s `low_limit` sets `RLIMIT_AS` to 256 MiB
