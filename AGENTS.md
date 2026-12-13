@@ -22,6 +22,9 @@ the test projects.
 ## Layout
 Plans, specs, research notes and reviews are in `doc/` (names below are
 relative to it); `TODO.md` stays at the top.
+- `STANDARDS.md`: every external standard we follow (C++, Itanium and other
+  ABIs, ELF/COFF/Mach-O, DWARF, SEH, ISAs), its code, how code cites it, its
+  tests, and where spec-alignment comments are still thin.
 - `PLAN-x86.md`
   (x86-64 Linux as a target), `PLAN-win64.md` (Windows x64 through MinGW-w64,
   steps WIN0-WIN10; paused): plans
