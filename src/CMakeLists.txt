@@ -635,3 +635,7 @@ add_custom_target(fuzz-regress
 add_custom_target(fuzz-diff
   COMMAND test/fuzz/pp-diff.py -j 4 test/fuzz/regress/pp test/fuzz/seeds/pp
   DEPENDS vpp WORKING_DIRECTORY "${SRC}" USES_TERMINAL)
+# vtest: build and run the cases of test/vtest through one vtest each (x86-64 Linux)
+add_custom_target(vtest-check
+  COMMAND "${SRC}/../bench/vtest-test.py" --bin-dir "${OUT}"
+  DEPENDS vtest WORKING_DIRECTORY "${SRC}" USES_TERMINAL)
