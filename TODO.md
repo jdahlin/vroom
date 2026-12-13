@@ -1308,3 +1308,14 @@ resolves nowhere (`declared-templates.cpp`'s `template_type`,
   `std::copy`'s use inside `__algorithm/copy_move_common.h`.
 
 - C++ mangling of `pass_object_size` parameters: clang appends `U17pass_object_sizeN` to the parameter type (`_Z7size_ofPvU17pass_object_size0`); vcc mangles `_Z7size_ofPv` (found with src/test/cxx/sema pass-object-size.cpp; the function is flagged `GnuFlag::PassObjectSize`, per-parameter info is not kept). Validate with bench/cxx-mangle-unit.py.
+
+- MSVC exceptions in vcc's runtime (`src/runtime/seh-handler.c`, `lower/ms-exceptions.cpp`), found by
+  CodeRabbit on #1316 and not fixed there: (1) a reference catch binds to the copy the handler makes
+  with the registered copy constructor, where it must bind to the thrown object (the handler cannot
+  tell a reference catch from a by-value one: `HandlerType` adjectives carry it, to be read); (2) the
+  original allocation of a thrown object is not released after a vcc handler caught it (cl.exe's
+  `__CxxFrameHandler4` frees its own, vcc's `__cxa_allocate_exception` memory needs the same owner
+  to be known); (3) a bare `throw;` rethrows the handler's copy while the new throw is dispatched
+  (lifetime of the copy); (4) a copy constructor with defaulted parameters (`B(const B&, int = 71)`)
+  is registered directly: the callback needs a thunk taking (to, from).  Validate with
+  `bench/msvc-run-tests.py --on-windows` over `except.*` and a test per item.
