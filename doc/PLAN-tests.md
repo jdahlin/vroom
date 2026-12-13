@@ -228,8 +228,9 @@ come from `vtest`'s own counters (T1 adds them).
   `vtest suite cxx-mangle` (15 clang CodeGenCXX mangling tests, clang's `_Z` symbols converted once into src/test/cxx/mangle-clang/NAME.expect;
   0.01 s) is the CI test; `cxx-mangle.py` (finds more passing files) and `cxx-mangle-same.py` (build against build identity gate over 2845
   inputs, imports cxx-mangle.py) stay as developer tools, in no CI job.
-  Not ported, and why: `cxx-layout-ms-random.py` and `cxx-mangle-ms.py` (random records / fixtures compared with a clang
-  compile at test time: their oracle answers are the test), `vcc-builtins.py --check-consistency` (a 600-line generator of
+  `cxx-target` also has the 20 `mangle-ms` fixtures (the Microsoft symbol dump against the `// MSVC:` lines, which cl checked; clang's COFF
+  object cross-check is gone) and the table-coverage case: replaces `cxx-mangle-ms.py`.
+  Not ported, and why: `cxx-layout-ms-random.py` (random records compared with a clang compile at test time), `vcc-builtins.py --check-consistency` (a 600-line generator of
   thousands of probes reading the C++ registry tables; arity needs gen-builtin-tests.py), `cxx-sema.py`,
   `cxx-mangle.py`, `cxx-mangle-same.py`, `vref-*`, `vcc-diff/sema/verify/mutate`.
 
