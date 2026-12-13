@@ -1,0 +1,3 @@
+f ("n":int:DW_ATE_signed:4) -> int:DW_ATE_signed:4
+main () -> int:DW_ATE_signed:4
+use ("p":pointer(int:DW_ATE_signed:4)) -> void

@@ -98,6 +98,7 @@ enum class ProbeFormat {
     ObjectSections, /* snapshot-elf.cpp: the section and write permission of each data symbol */
     Assembled, /* the object Probe::output_file as `sha256 HEX SIZE`; when the job fails, the FILE:LINE of each error and note */
     OutputFile, /* the file Probe::output_file the job wrote */
+    Rendered,   /* Probe::render's text from the case's files */
     Report /* standard output, then `exit N` when not 0, then `stderr:` and the diagnostics */
 };
 /* checks on a probe's diagnostics, besides the snapshot (bits of Probe::checks) */
@@ -126,6 +127,8 @@ struct Probe {
     /* after the other checks: base is RUNDIR/ID, the case's files are base.obj, base.alt.obj, base.third.obj and base.s
        (@OBJECT@, @ALT_OBJECT@, @THIRD_OBJECT@, @ASSEMBLY@); false with *detail set fails it */
     bool (*verify)(const char *base, char **detail) = nullptr;
+    char *(*render)(const char *base) =
+        nullptr; /* ProbeFormat::Rendered: the text compared with the expectation (base as for verify) */
     bool link =
         false; /* compile.argv is vlink's command line, run in process (ld::ld_main) in the case's directory */
     bool compare_as_elf =

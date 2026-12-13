@@ -537,6 +537,10 @@ void judge_case(void *, size_t k)
             r.detail = nullptr;
             continue;
         }
+        if (p.format == ProbeFormat::Rendered && p.render) {
+            char *base = text_format("%s/%s", run_state.directory, c.id);
+            text = p.render(base);
+        }
         if (p.format == ProbeFormat::OutputFile) {
             char *file = output_path(c, p, cwd);
             size_t length = 0;
