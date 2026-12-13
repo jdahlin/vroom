@@ -1481,6 +1481,11 @@ AnalysisResult SemanticAnalysis::friend_member_function(
                 entity_table[o].has_qualifiers(function_cv, function_ref))
                 befriended = o;
     } else if (special) {
+        if (m.destructor && name != entity_table[k].name)
+            return ill_formed(n,
+                              "the class name after ~ shall name the "
+                              "enclosing class",
+                              "class.dtor");
         if (name != entity_table[k].name || function_qualified())
             return not_supported_because(
                 n, "class.friend",
