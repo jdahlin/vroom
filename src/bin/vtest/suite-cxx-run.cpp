@@ -272,4 +272,10 @@ SuiteRegistration cxx_run_registration(&cxx_run_suite);
 
 } // namespace
 
+void cxx_run_flags(const Host &h, const Options &o, bool hosted,
+                   Array<char *> *flags)
+{
+    common_flags(h, o, hosted, flags);
+}
+
 } // namespace vtest_suite

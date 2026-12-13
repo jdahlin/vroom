@@ -104,13 +104,18 @@ constexpr unsigned check_fix_converges =
     4; /* --fix repeated on a copy gives the snapshot file, and stops changing it */
 constexpr unsigned check_refused =
     8; /* fails and stderr has Probe::error_contains */
+constexpr unsigned check_same_as_alternative =
+    64; /* Probe::alternative gives the same status, diagnostics and object (@OBJECT@, @ALT_OBJECT@) */
 constexpr unsigned check_no_output = 32; /* nothing on standard output */
 constexpr unsigned check_silent = 16; /* succeeds and writes nothing at all */
 /* one compile of a snapshot suite, run in this process (driver::job_run), its text compared with a file */
 struct Probe {
     Compile compile;
+    Compile alternative;       /* check_same_as_alternative */
     Array<char *> environment; /* NAME=VALUE: the job's, not this process's */
     char *expect_path = nullptr;
+    bool compare_as_elf =
+        false; /* check_same_as_alternative: equal as elf_canonical_text says (labels renumbered) */
     bool mask_x87_padding =
         false; /* ElfData: zero the padding of an x87 long double array */
     char *copy_directory =
@@ -142,6 +147,7 @@ struct Case {
 };
 
 /* the defined symbols of an object as the text of a .symbols file (symbols.cpp); malloc'ed, null with *why */
+char *elf_canonical_text(const char *path);
 char *elf_data_text(const char *path, bool x87_padding_masked);
 char *elf_summary_text(const char *path, bool sections_only);
 char *object_symbols_text(const char *path, const char **why);

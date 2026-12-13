@@ -562,7 +562,7 @@ bench/perf-diff.py [--cwd D] A B -- ARGS   # where build B spends cycles beyond 
 bench/stockfish/threads.py [-j N] [--warm N] [--bin-dir build/linux/src-tsan]   # proof of concept: its TUs on threads of one process = one process each, byte for byte
 bench/stockfish/vccd.py             # ... concurrently through the vcc shim and one vccd (after threads.py)
 bench/stockfish/prefix.py [--fork]  # ... -fcxx-prefix= (the system headers; PLAN-cxx-snapshot.md): symbols and sizes = -include's and own includes'; --fork: one process forks a child per TU
-bench/cxx-prefix.py -j 6            # -fcxx-prefix=P = -include P over src/test/cxx/run: status, diagnostics, object (~1 min)
+build/linux/src/vtest suite cxx-prefix   # -fcxx-prefix=P = -include P over src/test/cxx/run (x86-64): status, diagnostics, object (local labels renumbered ignored), src/test/cxx/prefix (~3 s)
 bench/stockfish/vccd-prefix.py [--bin-dir DIR]   # vccd's -fcxx-prefix= workers: objects, depfiles, diagnostics as one vpp's, through header edits, shadowing, errors, killed workers (~1 min)
 bench/skia/prefix.py [--stride N]  # -fcxx-prefix= (Skia's standard headers) on the 529 files of work/skia-src's out/vcc: failures, instructions, CPU, defined symbols
 bench/skia/dm.py                   # ... Skia's dm rebuilt with it in build/skia-dm (needs out/vcc-test); then run its tests and GMs

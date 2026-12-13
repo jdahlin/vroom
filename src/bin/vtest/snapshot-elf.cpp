@@ -8,6 +8,7 @@
  * The checked-in expectations were made from clang's objects by the same rules (doc/PLAN-tests.md T7).
  */
 #include "collect.h"
+#include "common/digest.h"
 #include <algorithm>
 #include <array>
 #include <elf.h>
@@ -120,6 +121,84 @@ char *elf_data_text(const char *path, bool x87_padding_masked)
     }
     free(file);
     return lines_text(&lines);
+}
+
+/* A local label (.L...) without its numbers (.LCPI88_0, .L.str.91): they count the function's symbol index or the
+   strings before it, which depend on the declarations before them */
+static char *pool_label_name(const char *name)
+{
+    if (strncmp(name, ".L", 2))
+        return text_dup(name);
+    char *text = text_dup("");
+    bool in_number = false;
+    for (const char *at = name; *at; at++) {
+        if (*at >= '0' && *at <= '9') {
+            if (!in_number)
+                text = text_format("%s#", text);
+            in_number = true;
+            continue;
+        }
+        in_number = false;
+        text = text_format("%s%c", text, *at);
+    }
+    return text;
+}
+
+/* the object by what it holds, not by where its pieces are: each section's name, type, flags, size and SHA-256, and each
+   symbol in table order (pool labels without their number); equal text = the same object up to the labels' numbers */
+char *elf_canonical_text(const char *path)
+{
+    size_t length = 0;
+    char *file = file_text(path, &length);
+    Elf64_Ehdr header = {};
+    if (!file || !read_at(file, length, 0, &header) ||
+        memcmp(file, ELFMAG, SELFMAG)) {
+        free(file);
+        return text_dup("(not an ELF64 object)\n");
+    }
+    Array<Elf64_Shdr> sections;
+    for (int i = 0; i < header.e_shnum; i++) {
+        Elf64_Shdr s = {};
+        read_at(file, length,
+                header.e_shoff + static_cast<uint64_t>(i) * sizeof s, &s);
+        sections.add() = s;
+    }
+    const Elf64_Shdr &names = sections[header.e_shstrndx];
+    char *text = text_dup("");
+    for (int i = 0; i < sections.n; i++) {
+        const Elf64_Shdr &s = sections[i];
+        if (s.sh_type == SHT_STRTAB && i != header.e_shstrndx)
+            continue;
+        if (s.sh_type == SHT_SYMTAB) {
+            const Elf64_Shdr &strings = sections[static_cast<int>(s.sh_link)];
+            for (uint64_t k = 0; k < s.sh_size / sizeof(Elf64_Sym); k++) {
+                Elf64_Sym sym = {};
+                if (!read_at(file, length, s.sh_offset + k * sizeof sym, &sym))
+                    break;
+                text = text_format(
+                    "%ssym %s %d %d %d %d %llu %llu\n", text,
+                    pool_label_name(file + strings.sh_offset + sym.st_name),
+                    sym.st_info, sym.st_other, sym.st_shndx, 0,
+                    static_cast<unsigned long long>(sym.st_value),
+                    static_cast<unsigned long long>(sym.st_size));
+            }
+            continue;
+        }
+        if (s.sh_type == SHT_STRTAB)
+            continue;
+        std::array<uint8_t, 32> digest = {};
+        if (s.sh_type != SHT_NOBITS && s.sh_offset + s.sh_size <= length)
+            common::digest_sha256(file + s.sh_offset, s.sh_size, digest.data());
+        text = text_format("%ssection %s %u %llu %llu ", text,
+                           file + names.sh_offset + s.sh_name, s.sh_type,
+                           static_cast<unsigned long long>(s.sh_flags),
+                           static_cast<unsigned long long>(s.sh_size));
+        for (uint8_t b : digest)
+            text = text_format("%s%02x", text, b);
+        text = text_format("%s\n", text);
+    }
+    free(file);
+    return text;
 }
 
 char *elf_summary_text(const char *path, bool sections_only)

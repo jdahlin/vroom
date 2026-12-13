@@ -84,6 +84,9 @@ Captured compile_run(const Case &c, const Probe &p, const char *tag,
     for (int i = 1; i < p.compile.argc; i++) {
         if (!strcmp(p.compile.argv[i], "@OBJECT@"))
             argv.add() = text_format("%s/%s.obj", run_state.directory, c.id);
+        else if (!strcmp(p.compile.argv[i], "@ALT_OBJECT@"))
+            argv.add() =
+                text_format("%s/%s.alt.obj", run_state.directory, c.id);
         else
             argv.add() = p.compile.argv[i];
     }
@@ -505,6 +508,42 @@ void judge_case(void *, size_t k)
             r.ok = false;
             detail = text_format("not refused with '%s': exit %d, stderr %s",
                                  p.error_contains, got.status, got.err);
+        }
+        if (r.ok && (p.checks & check_same_as_alternative)) {
+            Probe other = p;
+            other.compile = p.alternative;
+            Captured alt = compile_run(c, other, "alt", cwd, nullptr);
+            char *first_object =
+                text_format("%s/%s.obj", run_state.directory, c.id);
+            char *second_object =
+                text_format("%s/%s.alt.obj", run_state.directory, c.id);
+            size_t first_length = 0;
+            size_t second_length = 0;
+            char *first_bytes = file_text(first_object, &first_length);
+            char *second_bytes = file_text(second_object, &second_length);
+            bool same_object = first_length == second_length;
+            if (same_object && first_bytes)
+                same_object = !memcmp(first_bytes, second_bytes, first_length);
+            if (!same_object && p.compare_as_elf && first_bytes && second_bytes)
+                same_object = !strcmp(elf_canonical_text(first_object),
+                                      elf_canonical_text(second_object));
+            if (alt.status != got.status) {
+                r.ok = false;
+                detail = text_format("exit status %d, the alternative %d",
+                                     got.status, alt.status);
+            } else if (strcmp(relative_paths(alt.err, cwd),
+                              relative_paths(got.err, cwd))) {
+                r.ok = false;
+                detail = text_format(
+                    "diagnostics differ from the alternative's: %s", alt.err);
+            } else if (!same_object) {
+                r.ok = false;
+                detail = text_dup("the object differs from the alternative's");
+            }
+            if (r.ok) {
+                unlink(first_object);
+                unlink(second_object);
+            }
         }
         if (r.ok && (p.checks & check_no_output) && *got.out) {
             r.ok = false;

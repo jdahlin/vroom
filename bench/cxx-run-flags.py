@@ -1,5 +1,5 @@
 """The flags src/test/cxx/run's programs are compiled with (arm64 Linux, the C suites' run time), for the
-harnesses that compile them for another purpose (cxx-prefix.py, cxx-mangle-same.py).  `vtest suite cxx-run`
+harnesses that compile them for another purpose (cxx-mangle-same.py).  `vtest suite cxx-run`
 builds and runs the programs themselves."""
 import importlib.util, os
 
