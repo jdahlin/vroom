@@ -33,6 +33,13 @@ if(vtest_dep)
     vtest_suite(cxx-run-O${level} "x86;vtest" cxx-run -O ${level} -d ${OUT}/vtest-out/cxx-run-O${level})
     set_tests_properties(cxx-run-O${level} PROPERTIES ENVIRONMENT "VCC_VMREG_CHECK=1")
   endforeach()
+  # the source checks (vtest check, doc/PLAN-tests.md T7): one process each, no Python
+  foreach(check std-headers type-names cxx-nullptr cxx-layering)
+    add_test(NAME check-${check} COMMAND ${OUT}/vtest check ${check} --check WORKING_DIRECTORY "${SRC}/..")
+    set_tests_properties(check-${check} PROPERTIES LABELS "x86;check;fast" TIMEOUT 120)
+  endforeach()
+  add_test(NAME check-selftest COMMAND ${OUT}/vtest check all --selftest WORKING_DIRECTORY "${SRC}/..")
+  set_tests_properties(check-selftest PROPERTIES LABELS "x86;check;fast" TIMEOUT 120)
   vcc_test(vtest "x86;vtest" python3 ${BENCH}/vtest-test.py --bin-dir ${OUT})
   vcc_test(x86-direct-objects "x86;vtest" python3 ${BENCH}/vcc-x86.py --suite vcc --objcmp -j ${JOBS})
   # the C suites, natively, no clang: VIR's verifier and allocation check on, as CI ran them

@@ -43,6 +43,7 @@
 #include "port/task.h"
 #include "port/clock.h"
 #include "port/process.h"
+#include "check.h"
 #include "suite.h"
 #include <fcntl.h>
 #include <stdio.h>
@@ -1112,6 +1113,8 @@ int run_main(char **only, int only_count, bool)
 int main(int argc, char **argv)
 {
     saved_argv = argv;
+    if (argc > 1 && !strcmp(argv[1], "check"))
+        return vtest_check::check_main(argc, argv);
     if (argc > 1 && (!strcmp(argv[1], "suite") || !strcmp(argv[1], "collect")))
         return vtest_suite::suite_main(argc, argv);
     const char *manifest = nullptr;

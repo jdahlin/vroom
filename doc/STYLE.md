@@ -127,7 +127,7 @@ A target's code in a shared module carries both: `a64_as_`, `x64_ld_`.
 ## Library
 
 - Only the header-only, non-allocating standard headers that
-  `bench/std-headers.py` allows (`RESEARCH-std-freestanding.md`).
+  `vtest check std-headers` allows (`RESEARCH-std-freestanding.md`).
   Containers, strings, streams, `std::function` and smart pointers allocate
   and are banned.  `std::sort` gets a comparator; `std::atomic` only of
   lock-free sizes.

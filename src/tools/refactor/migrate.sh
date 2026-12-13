@@ -69,7 +69,7 @@ step patch 05-tests-as-cxx.patch
 step patch 06-driver-forward-diag-sink.patch
 
 # not the C++ front end: written in C++ from the start, its absence is
-# optional<T> and checked_span (bench/cxx-nullptr.py), and a 0 there that
+# optional<T> and checked_span (vtest check cxx-nullptr), and a 0 there that
 # clang-tidy reads as a null pointer is an index type's (table_index)
 EXCLUDE='^(include/)?frontend/cplusplus/'
 step tidy modernize-use-nullptr \

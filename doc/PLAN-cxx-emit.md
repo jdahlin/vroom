@@ -47,7 +47,7 @@ not through VIR.
 - Typed handles (`SymbolIndex`, `StringIndex`, `LabelIndex`, as `EntityIndex`
   and `TypeIndex`), absence as a type and not `0` or an out-parameter,
   `enum class`, designated initializers, `override`, no `void *` context, no
-  ternaries.  Only the `bench/std-headers.py` allowlist's headers.
+  ternaries.  Only the `vtest check std-headers` allowlist's headers.
 - A step cuts lines as well (the net count goes in the step's status).
 - Object output stays byte for byte: `cxx-mangle-same.py --against`,
   `cxx-reuse.py`, `cxx-run.py` `-O0` symbols = clang's.
@@ -215,7 +215,7 @@ renamed `vir-build/` (pure rename; `cxx-run.py`, `cxx-nullptr.py`,
 vtable shape stay in `lower/` until U3.
 `git mv` into `abi/`, `emit/`, `vir-build/`; gather name lookup into
 `sema/lookup/` only if reading `sema/basic/name-lookup.cpp` and its
-neighbours shows it scattered (not read).  `bench/cxx-layering.py` extended (done 2026-12-09, checked on a planted include):
+neighbours shows it scattered (not read).  `vtest check cxx-layering` extended (done 2026-12-09, checked on a planted include):
 `abi/` and `emit/` never include `lower/`.
 
 ### U6 Delete `lower/` (= CV8)
