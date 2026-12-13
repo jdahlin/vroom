@@ -236,8 +236,11 @@ come from `vtest`'s own counters (T1 adds them).
   `builtin-integer-arity-current` keeps it equal to the registry's) replaces `vcc-builtins.py --check-integer-arity`; its clang run is gone.
   `vtest suite builtins -k sample/` (the 16 typed sample calls at -O0..-O3: no crash; vpp's `--sample-calls` half, clang's compile of the same
   samples and its table-membership check are gone from the test path; the python ledger modes stay as developer tools) replaces `builtin-typed-samples`.
-  Not ported, and why: `vcc-builtins.py --check-consistency` (a 600-line generator of
-  thousands of probes reading the C++ registry tables; arity needs gen-builtin-tests.py), `cxx-sema.py`,
+  `vtest suite builtin-consistency` (suite-builtin-consistency.cpp: the C++ port of the probes, 724 builtins from src/test/builtins/table.tsv,
+  written once from the sources; 2 cases (targets), 1.7 s; Python 8.0 s; the same 757 known violations, `--bless` rewrites
+  consistency-failures.txt) replaces `vcc-builtins.py --check-consistency`.  `bench/vcc-builtins-consistency.py` stays as the library of the
+  developer tool `vcc-builtins-demand.py`.  Follow-up: table.tsv is not checked against the sources (a new builtin is not probed until added).
+  Not ported, and why: `cxx-sema.py`,
   `cxx-mangle.py`, `cxx-mangle-same.py`, `vref-*`, `vcc-diff/sema/verify/mutate`.
 
 - T7 run-time behaviour (branch `tests/t7-runtime`, in progress): `vtest suite bitint` (`suite-bitint.cpp`; 76 programs run

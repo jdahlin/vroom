@@ -449,9 +449,6 @@ def main():
     parser.add_argument('--language', action='append', choices=('c', 'c++'))
     parser.add_argument('--flag', action='append', default=[], help='pass as --flag=-mavx2')
     parser.add_argument('--no-calls', action='store_true')
-    parser.add_argument('--check-consistency', action='store_true',
-                        help='bench/vcc-builtins-consistency.py --check: __has_builtin, calls, -c and '
-                             'constant folding per language and target against the known list (vcc only)')
     parser.add_argument('--sample-calls', action='store_true',
                         help='compile two typed calls per vendored table through both compilers')
     parser.add_argument('--report-only', action='store_true',
@@ -473,11 +470,6 @@ def main():
     if args.check_clang_reader:
         check_clang_reader(args.clang_reader)
         return 0
-    if args.check_consistency:
-        return subprocess.call([sys.executable, str(ROOT / 'bench/vcc-builtins-consistency.py'),
-                                '--check', '--vpp', str(args.vpp)])
-    if not args.clang:
-        parser.error('Clang not found. Supply --clang.')
     if args.all_targets and args.target:
         parser.error('Choose --all-targets or --target.')
     if any(not re.fullmatch(r'[A-Za-z0-9_./-]+\.h', header) for header in args.header):
