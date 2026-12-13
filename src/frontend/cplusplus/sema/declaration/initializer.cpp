@@ -858,9 +858,10 @@ SemanticAnalysis::initialize_with(SyntaxRef at, ExpressionMeaning &m,
     case Type::Kind::Vector:
         r = vector_initialization(at, m, type, result);
         break;
+    case Type::Kind::Matrix:
     case Type::Kind::Complex:
         /* [ext:gnu_complex] a complex value initialized from the same
-           complex type */
+           complex type, [ext:clang_matrix_type] a matrix likewise */
         r = same_type_copy(at, m, type, m.evaluation, result);
         break;
     default:

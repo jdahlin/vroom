@@ -1425,6 +1425,14 @@ VPRIV bool made_of_template_parameter(const Types &table, QualifiedType t,
                (!parameters || parameters.value()[r.entity].value >= from);
     case Type::Kind::Vector:
         return made_of_template_parameter(table, r.operand, parameters, from);
+    case Type::Kind::Matrix:
+        if ((r.entity &&
+             (!parameters || parameters.value()[r.entity].value >= from)) ||
+            (r.second_entity &&
+             (!parameters ||
+              parameters.value()[r.second_entity].value >= from)))
+            return true;
+        return made_of_template_parameter(table, r.operand, parameters, from);
     case Type::Kind::ExtVector:
         if (r.entity &&
             (!parameters || parameters.value()[r.entity].value >= from))
@@ -1752,6 +1760,11 @@ bool SemanticAnalysis::deduces_parameter_from(QualifiedType t,
     case Type::Kind::Complex:
     case Type::Kind::BlockPointer:
     case Type::Kind::Vector:
+        return deduces_parameter_from(r.operand, from);
+    case Type::Kind::Matrix:
+        if ((r.entity && entity_table[r.entity].value >= from) ||
+            (r.second_entity && entity_table[r.second_entity].value >= from))
+            return true;
         return deduces_parameter_from(r.operand, from);
     case Type::Kind::ExtVector:
         if (r.entity && entity_table[r.entity].value >= from)

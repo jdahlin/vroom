@@ -431,6 +431,10 @@ AnalysisResult SemanticAnalysis::named_entity(TokenIndex t, EntityIndex e,
         return ill_formed_at_token(t,
                                    "a namespace name is used as an expression",
                                    "expr.prim.id.unqual");
+    /* [expr.prim.id]/1: a type's name is no expression */
+    if (x.kind == Entity::Kind::TypedefName)
+        return ill_formed_at_token(t, "a type name is used as an expression",
+                                   "expr.prim.id");
     if (x.kind != Entity::Kind::Variable && x.kind != Entity::Kind::Function)
         return not_supported_because(
             current_declaration, "expr.prim.id",

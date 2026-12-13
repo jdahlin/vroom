@@ -489,6 +489,8 @@ bool ItaniumMangler::type_alternative(QualifiedType t, EntityIndex member_class)
         /* [abi:mangling-type] <type> ::= <template-param> */
         template_param(analysis.entity_table[r.entity].value);
         return true;
+    case Type::Kind::Matrix:
+        return matrix_type(r);
     default:
         if (is_vector_kind(r.kind))
             return vector_type(r);
@@ -624,6 +626,36 @@ bool ItaniumMangler::vector_type(const struct Type &r)
         enc.number(r.bound);
     enc.write(Terminal::Underscore);
     return type(r.operand);
+}
+
+/* a matrix_type ([ext:clang_matrix_type]) as clang mangles it, a vendor
+   extended type with the size_t dimensions as literals (a dependent one: its
+   template parameter) and the element type:
+   u11matrix_typeI Lm<rows>E Lm<columns>E <type> E */
+bool ItaniumMangler::matrix_type(const struct Type &r)
+{
+    enc.write(Terminal::UVendorType);
+    enc.source_name("matrix_type");
+    enc.write(Terminal::ITemplateArgs);
+    if (r.entity) {
+        enc.write(Terminal::XTemplateArgExpression);
+        template_param(analysis.entity_table[r.entity].value);
+        enc.write(Terminal::EEnd);
+    } else {
+        expr_primary_value(FundamentalType::UnsignedLongInt, false,
+                           r.bound & 0xffffffffu);
+    }
+    if (r.second_entity) {
+        enc.write(Terminal::XTemplateArgExpression);
+        template_param(analysis.entity_table[r.second_entity].value);
+        enc.write(Terminal::EEnd);
+    } else {
+        expr_primary_value(FundamentalType::UnsignedLongInt, false,
+                           r.bound >> 32);
+    }
+    bool done = type(r.operand);
+    enc.write(Terminal::EEnd);
+    return done;
 }
 
 /* [abi:mangling-builtin]'s vendor extended type, as clang mangles a type

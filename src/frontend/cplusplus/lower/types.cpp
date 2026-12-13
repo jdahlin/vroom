@@ -228,6 +228,9 @@ cc::AstQualifiedType CLowering::type(QualifiedType t, TokenIndex at)
            leaves none for code */
         fail("a type with an undeduced placeholder", at);
         return cc::ast_builder_type_basic(cc::AstTypeInt);
+    case Type::Kind::Matrix:
+        fail("a matrix type", at);
+        return cc::ast_builder_type_basic(cc::AstTypeInt);
     default:
         fail("a pointer to member type", at);
         return cc::ast_builder_type_basic(cc::AstTypeInt);

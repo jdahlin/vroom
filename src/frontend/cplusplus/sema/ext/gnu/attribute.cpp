@@ -504,6 +504,18 @@ static bool spelling_is_ext_vector_type(const OwnedBuffer &spelling)
     return length == 15 && !memcmp(name, "ext_vector_type", 15);
 }
 
+/* [ext:clang_matrix_type] matrix_type or __matrix_type__ */
+static bool spelling_is_matrix_type(const OwnedBuffer &spelling)
+{
+    const char *name = spelling.data();
+    size_t length = spelling.size();
+    if (length > 4 && name[0] == '_' && name[1] == '_') {
+        name += 2;
+        length -= 4;
+    }
+    return length == 11 && !memcmp(name, "matrix_type", 11);
+}
+
 /* [dcl.spec]/1: an attribute-specifier among the decl-specifiers appertains
    to the type the specifiers before it determine; clang's
    [[clang::ext_vector_type(N)]] (libc++'s libc, a partial specialization on
@@ -699,6 +711,27 @@ AnalysisResult SemanticAnalysis::gnu_attribute_specifier(SyntaxRef n,
         if (!rule && g.ext_vector.allowed && count == 4 &&
             spelling_is_ext_vector_type(spelling)) {
             VTRY(r, clang_ext_vector_count(at, argument, g));
+            continue;
+        }
+        /* [ext:clang_matrix_type] (rows, columns): one list, or two
+           arguments when a name is among them */
+        if (!rule && g.ext_vector.allowed &&
+            spelling_is_matrix_type(spelling) && (count == 4 || count == 6)) {
+            SyntaxElement second = a;
+            SyntaxElement first = a;
+            if (count == 6) {
+                first = first_element(a.elements(2));
+                second = first_element(a.elements(4));
+            } else if (argument.is(SyntaxKind::InitializerList) &&
+                       argument.size() == 3) {
+                first = first_element(argument.elements(0));
+                second = first_element(argument.elements(2));
+            } else {
+                return ill_formed(at,
+                                  "matrix_type attribute takes two arguments",
+                                  "ext.clang");
+            }
+            VTRY(r, clang_matrix_dimensions(at, first, second, g));
             continue;
         }
         if (!rule && declspec)

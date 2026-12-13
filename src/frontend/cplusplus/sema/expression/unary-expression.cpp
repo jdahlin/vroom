@@ -129,6 +129,8 @@ uint64_t SemanticAnalysis::size_of_type(QualifiedType t) const
         return 2 * size_of_type(record.operand);
     case Type::Kind::BitInt:
         return bit_int_layout(record.bound, false);
+    case Type::Kind::Matrix:
+        return matrix_layout(record, false);
     case Type::Kind::ExtVector:
         return ext_vector_layout(record, false);
     case Type::Kind::Vector:
@@ -230,6 +232,8 @@ uint64_t SemanticAnalysis::alignment_of_type(QualifiedType t) const
         return alignment_of_type(record.operand);
     case Type::Kind::BitInt:
         return bit_int_layout(record.bound, true);
+    case Type::Kind::Matrix:
+        return matrix_layout(record, true);
     case Type::Kind::ExtVector:
         return ext_vector_layout(record, true);
     case Type::Kind::Vector:
