@@ -1,0 +1,2344 @@
+# generated once: each probe is `vpp --target=x86_64-linux-gnu FLAGS MODE -o OUT`; the expectation (ok, or error:TEXT) is clang's verdict for the first groups, the standard's
+# and the ABI guards' for the rest; asm-has / asm-lacks: a string of the -S output (clang's LLVM signature decided where aggregates go)
+@@ inline-0-S
+flags -O2
+mode -S
+expect ok
+---
+__attribute__((target("sse2"),always_inline)) inline int callee(int x){return x+1;}
+__attribute__((target("sse2"))) int caller(int x){return callee(x);}
+
+@@ inline-0-fsyntax-only
+flags -O2
+mode -fsyntax-only
+expect ok
+---
+__attribute__((target("sse2"),always_inline)) inline int callee(int x){return x+1;}
+__attribute__((target("sse2"))) int caller(int x){return callee(x);}
+
+@@ inline-1-S
+flags -O2
+mode -S
+expect ok
+---
+__attribute__((target("sse2"),always_inline)) inline int callee(int x){return x+1;}
+__attribute__((target("sse4.1"))) int caller(int x){return callee(x);}
+
+@@ inline-1-fsyntax-only
+flags -O2
+mode -fsyntax-only
+expect ok
+---
+__attribute__((target("sse2"),always_inline)) inline int callee(int x){return x+1;}
+__attribute__((target("sse4.1"))) int caller(int x){return callee(x);}
+
+@@ inline-2-S
+flags -O2
+mode -S
+expect ok
+---
+__attribute__((target("sse2"),always_inline)) inline int callee(int x){return x+1;}
+__attribute__((target("sse4.2"))) int caller(int x){return callee(x);}
+
+@@ inline-2-fsyntax-only
+flags -O2
+mode -fsyntax-only
+expect ok
+---
+__attribute__((target("sse2"),always_inline)) inline int callee(int x){return x+1;}
+__attribute__((target("sse4.2"))) int caller(int x){return callee(x);}
+
+@@ inline-3-S
+flags -O2
+mode -S
+expect ok
+---
+__attribute__((target("sse2"),always_inline)) inline int callee(int x){return x+1;}
+__attribute__((target("avx2"))) int caller(int x){return callee(x);}
+
+@@ inline-3-fsyntax-only
+flags -O2
+mode -fsyntax-only
+expect ok
+---
+__attribute__((target("sse2"),always_inline)) inline int callee(int x){return x+1;}
+__attribute__((target("avx2"))) int caller(int x){return callee(x);}
+
+@@ inline-4-S
+flags -O2
+mode -S
+expect error
+---
+__attribute__((target("sse2"),always_inline)) inline int callee(int x){return x+1;}
+__attribute__((target("no-sse2"))) int caller(int x){return callee(x);}
+
+@@ inline-4-fsyntax-only
+flags -O2
+mode -fsyntax-only
+expect ok
+---
+__attribute__((target("sse2"),always_inline)) inline int callee(int x){return x+1;}
+__attribute__((target("no-sse2"))) int caller(int x){return callee(x);}
+
+@@ inline-5-S
+flags -O2
+mode -S
+expect error
+---
+__attribute__((target("sse4.1"),always_inline)) inline int callee(int x){return x+1;}
+__attribute__((target("sse2"))) int caller(int x){return callee(x);}
+
+@@ inline-5-fsyntax-only
+flags -O2
+mode -fsyntax-only
+expect ok
+---
+__attribute__((target("sse4.1"),always_inline)) inline int callee(int x){return x+1;}
+__attribute__((target("sse2"))) int caller(int x){return callee(x);}
+
+@@ inline-6-S
+flags -O2
+mode -S
+expect ok
+---
+__attribute__((target("sse4.1"),always_inline)) inline int callee(int x){return x+1;}
+__attribute__((target("sse4.1"))) int caller(int x){return callee(x);}
+
+@@ inline-6-fsyntax-only
+flags -O2
+mode -fsyntax-only
+expect ok
+---
+__attribute__((target("sse4.1"),always_inline)) inline int callee(int x){return x+1;}
+__attribute__((target("sse4.1"))) int caller(int x){return callee(x);}
+
+@@ inline-7-S
+flags -O2
+mode -S
+expect ok
+---
+__attribute__((target("sse4.1"),always_inline)) inline int callee(int x){return x+1;}
+__attribute__((target("sse4.2"))) int caller(int x){return callee(x);}
+
+@@ inline-7-fsyntax-only
+flags -O2
+mode -fsyntax-only
+expect ok
+---
+__attribute__((target("sse4.1"),always_inline)) inline int callee(int x){return x+1;}
+__attribute__((target("sse4.2"))) int caller(int x){return callee(x);}
+
+@@ inline-8-S
+flags -O2
+mode -S
+expect ok
+---
+__attribute__((target("sse4.1"),always_inline)) inline int callee(int x){return x+1;}
+__attribute__((target("avx2"))) int caller(int x){return callee(x);}
+
+@@ inline-8-fsyntax-only
+flags -O2
+mode -fsyntax-only
+expect ok
+---
+__attribute__((target("sse4.1"),always_inline)) inline int callee(int x){return x+1;}
+__attribute__((target("avx2"))) int caller(int x){return callee(x);}
+
+@@ inline-9-S
+flags -O2
+mode -S
+expect error
+---
+__attribute__((target("sse4.1"),always_inline)) inline int callee(int x){return x+1;}
+__attribute__((target("no-sse2"))) int caller(int x){return callee(x);}
+
+@@ inline-9-fsyntax-only
+flags -O2
+mode -fsyntax-only
+expect ok
+---
+__attribute__((target("sse4.1"),always_inline)) inline int callee(int x){return x+1;}
+__attribute__((target("no-sse2"))) int caller(int x){return callee(x);}
+
+@@ inline-10-S
+flags -O2
+mode -S
+expect error
+---
+__attribute__((target("sse4.2"),always_inline)) inline int callee(int x){return x+1;}
+__attribute__((target("sse2"))) int caller(int x){return callee(x);}
+
+@@ inline-10-fsyntax-only
+flags -O2
+mode -fsyntax-only
+expect ok
+---
+__attribute__((target("sse4.2"),always_inline)) inline int callee(int x){return x+1;}
+__attribute__((target("sse2"))) int caller(int x){return callee(x);}
+
+@@ inline-11-S
+flags -O2
+mode -S
+expect error
+---
+__attribute__((target("sse4.2"),always_inline)) inline int callee(int x){return x+1;}
+__attribute__((target("sse4.1"))) int caller(int x){return callee(x);}
+
+@@ inline-11-fsyntax-only
+flags -O2
+mode -fsyntax-only
+expect ok
+---
+__attribute__((target("sse4.2"),always_inline)) inline int callee(int x){return x+1;}
+__attribute__((target("sse4.1"))) int caller(int x){return callee(x);}
+
+@@ inline-12-S
+flags -O2
+mode -S
+expect ok
+---
+__attribute__((target("sse4.2"),always_inline)) inline int callee(int x){return x+1;}
+__attribute__((target("sse4.2"))) int caller(int x){return callee(x);}
+
+@@ inline-12-fsyntax-only
+flags -O2
+mode -fsyntax-only
+expect ok
+---
+__attribute__((target("sse4.2"),always_inline)) inline int callee(int x){return x+1;}
+__attribute__((target("sse4.2"))) int caller(int x){return callee(x);}
+
+@@ inline-13-S
+flags -O2
+mode -S
+expect ok
+---
+__attribute__((target("sse4.2"),always_inline)) inline int callee(int x){return x+1;}
+__attribute__((target("avx2"))) int caller(int x){return callee(x);}
+
+@@ inline-13-fsyntax-only
+flags -O2
+mode -fsyntax-only
+expect ok
+---
+__attribute__((target("sse4.2"),always_inline)) inline int callee(int x){return x+1;}
+__attribute__((target("avx2"))) int caller(int x){return callee(x);}
+
+@@ inline-14-S
+flags -O2
+mode -S
+expect error
+---
+__attribute__((target("sse4.2"),always_inline)) inline int callee(int x){return x+1;}
+__attribute__((target("no-sse2"))) int caller(int x){return callee(x);}
+
+@@ inline-14-fsyntax-only
+flags -O2
+mode -fsyntax-only
+expect ok
+---
+__attribute__((target("sse4.2"),always_inline)) inline int callee(int x){return x+1;}
+__attribute__((target("no-sse2"))) int caller(int x){return callee(x);}
+
+@@ inline-15-S
+flags -O2
+mode -S
+expect error
+---
+__attribute__((target("avx2"),always_inline)) inline int callee(int x){return x+1;}
+__attribute__((target("sse2"))) int caller(int x){return callee(x);}
+
+@@ inline-15-fsyntax-only
+flags -O2
+mode -fsyntax-only
+expect ok
+---
+__attribute__((target("avx2"),always_inline)) inline int callee(int x){return x+1;}
+__attribute__((target("sse2"))) int caller(int x){return callee(x);}
+
+@@ inline-16-S
+flags -O2
+mode -S
+expect error
+---
+__attribute__((target("avx2"),always_inline)) inline int callee(int x){return x+1;}
+__attribute__((target("sse4.1"))) int caller(int x){return callee(x);}
+
+@@ inline-16-fsyntax-only
+flags -O2
+mode -fsyntax-only
+expect ok
+---
+__attribute__((target("avx2"),always_inline)) inline int callee(int x){return x+1;}
+__attribute__((target("sse4.1"))) int caller(int x){return callee(x);}
+
+@@ inline-17-S
+flags -O2
+mode -S
+expect error
+---
+__attribute__((target("avx2"),always_inline)) inline int callee(int x){return x+1;}
+__attribute__((target("sse4.2"))) int caller(int x){return callee(x);}
+
+@@ inline-17-fsyntax-only
+flags -O2
+mode -fsyntax-only
+expect ok
+---
+__attribute__((target("avx2"),always_inline)) inline int callee(int x){return x+1;}
+__attribute__((target("sse4.2"))) int caller(int x){return callee(x);}
+
+@@ inline-18-S
+flags -O2
+mode -S
+expect ok
+---
+__attribute__((target("avx2"),always_inline)) inline int callee(int x){return x+1;}
+__attribute__((target("avx2"))) int caller(int x){return callee(x);}
+
+@@ inline-18-fsyntax-only
+flags -O2
+mode -fsyntax-only
+expect ok
+---
+__attribute__((target("avx2"),always_inline)) inline int callee(int x){return x+1;}
+__attribute__((target("avx2"))) int caller(int x){return callee(x);}
+
+@@ inline-19-S
+flags -O2
+mode -S
+expect error
+---
+__attribute__((target("avx2"),always_inline)) inline int callee(int x){return x+1;}
+__attribute__((target("no-sse2"))) int caller(int x){return callee(x);}
+
+@@ inline-19-fsyntax-only
+flags -O2
+mode -fsyntax-only
+expect ok
+---
+__attribute__((target("avx2"),always_inline)) inline int callee(int x){return x+1;}
+__attribute__((target("no-sse2"))) int caller(int x){return callee(x);}
+
+@@ inline-20-S
+flags -O2
+mode -S
+expect ok
+---
+__attribute__((target("no-sse2"),always_inline)) inline int callee(int x){return x+1;}
+__attribute__((target("sse2"))) int caller(int x){return callee(x);}
+
+@@ inline-20-fsyntax-only
+flags -O2
+mode -fsyntax-only
+expect ok
+---
+__attribute__((target("no-sse2"),always_inline)) inline int callee(int x){return x+1;}
+__attribute__((target("sse2"))) int caller(int x){return callee(x);}
+
+@@ inline-21-S
+flags -O2
+mode -S
+expect ok
+---
+__attribute__((target("no-sse2"),always_inline)) inline int callee(int x){return x+1;}
+__attribute__((target("sse4.1"))) int caller(int x){return callee(x);}
+
+@@ inline-21-fsyntax-only
+flags -O2
+mode -fsyntax-only
+expect ok
+---
+__attribute__((target("no-sse2"),always_inline)) inline int callee(int x){return x+1;}
+__attribute__((target("sse4.1"))) int caller(int x){return callee(x);}
+
+@@ inline-22-S
+flags -O2
+mode -S
+expect ok
+---
+__attribute__((target("no-sse2"),always_inline)) inline int callee(int x){return x+1;}
+__attribute__((target("sse4.2"))) int caller(int x){return callee(x);}
+
+@@ inline-22-fsyntax-only
+flags -O2
+mode -fsyntax-only
+expect ok
+---
+__attribute__((target("no-sse2"),always_inline)) inline int callee(int x){return x+1;}
+__attribute__((target("sse4.2"))) int caller(int x){return callee(x);}
+
+@@ inline-23-S
+flags -O2
+mode -S
+expect ok
+---
+__attribute__((target("no-sse2"),always_inline)) inline int callee(int x){return x+1;}
+__attribute__((target("avx2"))) int caller(int x){return callee(x);}
+
+@@ inline-23-fsyntax-only
+flags -O2
+mode -fsyntax-only
+expect ok
+---
+__attribute__((target("no-sse2"),always_inline)) inline int callee(int x){return x+1;}
+__attribute__((target("avx2"))) int caller(int x){return callee(x);}
+
+@@ inline-24-S
+flags -O2
+mode -S
+expect ok
+---
+__attribute__((target("no-sse2"),always_inline)) inline int callee(int x){return x+1;}
+__attribute__((target("no-sse2"))) int caller(int x){return callee(x);}
+
+@@ inline-24-fsyntax-only
+flags -O2
+mode -fsyntax-only
+expect ok
+---
+__attribute__((target("no-sse2"),always_inline)) inline int callee(int x){return x+1;}
+__attribute__((target("no-sse2"))) int caller(int x){return callee(x);}
+
+@@ inline-25-S
+flags -O2 -msse4.2
+mode -S
+expect ok
+---
+__attribute__((target("sse4.2"),always_inline)) inline int callee(int x){return x+1;}
+__attribute__((target("sse2"))) int caller(int x){return callee(x);}
+
+@@ inline-25-fsyntax-only
+flags -O2 -msse4.2
+mode -fsyntax-only
+expect ok
+---
+__attribute__((target("sse4.2"),always_inline)) inline int callee(int x){return x+1;}
+__attribute__((target("sse2"))) int caller(int x){return callee(x);}
+
+@@ inline-26-S
+flags -O2 -msse4.2
+mode -S
+expect error
+---
+__attribute__((target("arch=nehalem"),always_inline)) inline int callee(int x){return x+1;}
+__attribute__((target("sse4.2"))) int caller(int x){return callee(x);}
+
+@@ inline-26-fsyntax-only
+flags -O2 -msse4.2
+mode -fsyntax-only
+expect ok
+---
+__attribute__((target("arch=nehalem"),always_inline)) inline int callee(int x){return x+1;}
+__attribute__((target("sse4.2"))) int caller(int x){return callee(x);}
+
+@@ inline-27-S
+flags -O2 -msse4.2
+mode -S
+expect error
+---
+__attribute__((target("arch=core2"),always_inline)) inline int callee(int x){return x+1;}
+__attribute__((target("sse2"))) int caller(int x){return callee(x);}
+
+@@ inline-27-fsyntax-only
+flags -O2 -msse4.2
+mode -fsyntax-only
+expect ok
+---
+__attribute__((target("arch=core2"),always_inline)) inline int callee(int x){return x+1;}
+__attribute__((target("sse2"))) int caller(int x){return callee(x);}
+
+@@ inline-28-S
+flags -O2 -msse4.2
+mode -S
+expect ok
+---
+__attribute__((target("no-sse2,sse4.2"),always_inline)) inline int callee(int x){return x+1;}
+__attribute__((target("sse4.2"))) int caller(int x){return callee(x);}
+
+@@ inline-28-fsyntax-only
+flags -O2 -msse4.2
+mode -fsyntax-only
+expect ok
+---
+__attribute__((target("no-sse2,sse4.2"),always_inline)) inline int callee(int x){return x+1;}
+__attribute__((target("sse4.2"))) int caller(int x){return callee(x);}
+
+@@ inline-29-S
+flags -O2 -msse4.2
+mode -S
+expect ok
+---
+__attribute__((target("sse4.2,no-sse2"),always_inline)) inline int callee(int x){return x+1;}
+__attribute__((target("sse2"))) int caller(int x){return callee(x);}
+
+@@ inline-29-fsyntax-only
+flags -O2 -msse4.2
+mode -fsyntax-only
+expect ok
+---
+__attribute__((target("sse4.2,no-sse2"),always_inline)) inline int callee(int x){return x+1;}
+__attribute__((target("sse2"))) int caller(int x){return callee(x);}
+
+@@ inline-30-S
+flags -O2 -mno-sse2
+mode -S
+expect error
+---
+__attribute__((target("sse4.2"),always_inline)) inline int callee(int x){return x+1;}
+__attribute__((target("sse2"))) int caller(int x){return callee(x);}
+
+@@ inline-30-fsyntax-only
+flags -O2 -mno-sse2
+mode -fsyntax-only
+expect ok
+---
+__attribute__((target("sse4.2"),always_inline)) inline int callee(int x){return x+1;}
+__attribute__((target("sse2"))) int caller(int x){return callee(x);}
+
+@@ inline-31-S
+flags -O2 -mno-sse2
+mode -S
+expect error
+---
+__attribute__((target("arch=nehalem"),always_inline)) inline int callee(int x){return x+1;}
+__attribute__((target("sse4.2"))) int caller(int x){return callee(x);}
+
+@@ inline-31-fsyntax-only
+flags -O2 -mno-sse2
+mode -fsyntax-only
+expect ok
+---
+__attribute__((target("arch=nehalem"),always_inline)) inline int callee(int x){return x+1;}
+__attribute__((target("sse4.2"))) int caller(int x){return callee(x);}
+
+@@ inline-32-S
+flags -O2 -mno-sse2
+mode -S
+expect error
+---
+__attribute__((target("arch=core2"),always_inline)) inline int callee(int x){return x+1;}
+__attribute__((target("sse2"))) int caller(int x){return callee(x);}
+
+@@ inline-32-fsyntax-only
+flags -O2 -mno-sse2
+mode -fsyntax-only
+expect ok
+---
+__attribute__((target("arch=core2"),always_inline)) inline int callee(int x){return x+1;}
+__attribute__((target("sse2"))) int caller(int x){return callee(x);}
+
+@@ inline-33-S
+flags -O2 -mno-sse2
+mode -S
+expect ok
+---
+__attribute__((target("no-sse2,sse4.2"),always_inline)) inline int callee(int x){return x+1;}
+__attribute__((target("sse4.2"))) int caller(int x){return callee(x);}
+
+@@ inline-33-fsyntax-only
+flags -O2 -mno-sse2
+mode -fsyntax-only
+expect ok
+---
+__attribute__((target("no-sse2,sse4.2"),always_inline)) inline int callee(int x){return x+1;}
+__attribute__((target("sse4.2"))) int caller(int x){return callee(x);}
+
+@@ inline-34-S
+flags -O2 -mno-sse2
+mode -S
+expect ok
+---
+__attribute__((target("sse4.2,no-sse2"),always_inline)) inline int callee(int x){return x+1;}
+__attribute__((target("sse2"))) int caller(int x){return callee(x);}
+
+@@ inline-34-fsyntax-only
+flags -O2 -mno-sse2
+mode -fsyntax-only
+expect ok
+---
+__attribute__((target("sse4.2,no-sse2"),always_inline)) inline int callee(int x){return x+1;}
+__attribute__((target("sse2"))) int caller(int x){return callee(x);}
+
+@@ inline-35-S
+flags -O2 -mno-popcnt
+mode -S
+expect error
+---
+__attribute__((target("sse4.2"),always_inline)) inline int callee(int x){return x+1;}
+__attribute__((target("sse2"))) int caller(int x){return callee(x);}
+
+@@ inline-35-fsyntax-only
+flags -O2 -mno-popcnt
+mode -fsyntax-only
+expect ok
+---
+__attribute__((target("sse4.2"),always_inline)) inline int callee(int x){return x+1;}
+__attribute__((target("sse2"))) int caller(int x){return callee(x);}
+
+@@ inline-36-S
+flags -O2 -mno-popcnt
+mode -S
+expect error
+---
+__attribute__((target("arch=nehalem"),always_inline)) inline int callee(int x){return x+1;}
+__attribute__((target("sse4.2"))) int caller(int x){return callee(x);}
+
+@@ inline-36-fsyntax-only
+flags -O2 -mno-popcnt
+mode -fsyntax-only
+expect ok
+---
+__attribute__((target("arch=nehalem"),always_inline)) inline int callee(int x){return x+1;}
+__attribute__((target("sse4.2"))) int caller(int x){return callee(x);}
+
+@@ inline-37-S
+flags -O2 -mno-popcnt
+mode -S
+expect error
+---
+__attribute__((target("arch=core2"),always_inline)) inline int callee(int x){return x+1;}
+__attribute__((target("sse2"))) int caller(int x){return callee(x);}
+
+@@ inline-37-fsyntax-only
+flags -O2 -mno-popcnt
+mode -fsyntax-only
+expect ok
+---
+__attribute__((target("arch=core2"),always_inline)) inline int callee(int x){return x+1;}
+__attribute__((target("sse2"))) int caller(int x){return callee(x);}
+
+@@ inline-38-S
+flags -O2 -mno-popcnt
+mode -S
+expect ok
+---
+__attribute__((target("no-sse2,sse4.2"),always_inline)) inline int callee(int x){return x+1;}
+__attribute__((target("sse4.2"))) int caller(int x){return callee(x);}
+
+@@ inline-38-fsyntax-only
+flags -O2 -mno-popcnt
+mode -fsyntax-only
+expect ok
+---
+__attribute__((target("no-sse2,sse4.2"),always_inline)) inline int callee(int x){return x+1;}
+__attribute__((target("sse4.2"))) int caller(int x){return callee(x);}
+
+@@ inline-39-S
+flags -O2 -mno-popcnt
+mode -S
+expect ok
+---
+__attribute__((target("sse4.2,no-sse2"),always_inline)) inline int callee(int x){return x+1;}
+__attribute__((target("sse2"))) int caller(int x){return callee(x);}
+
+@@ inline-39-fsyntax-only
+flags -O2 -mno-popcnt
+mode -fsyntax-only
+expect ok
+---
+__attribute__((target("sse4.2,no-sse2"),always_inline)) inline int callee(int x){return x+1;}
+__attribute__((target("sse2"))) int caller(int x){return callee(x);}
+
+@@ inline-40-S
+flags -O2 -mavx2
+mode -S
+expect ok
+---
+__attribute__((target("sse4.2"),always_inline)) inline int callee(int x){return x+1;}
+__attribute__((target("sse2"))) int caller(int x){return callee(x);}
+
+@@ inline-40-fsyntax-only
+flags -O2 -mavx2
+mode -fsyntax-only
+expect ok
+---
+__attribute__((target("sse4.2"),always_inline)) inline int callee(int x){return x+1;}
+__attribute__((target("sse2"))) int caller(int x){return callee(x);}
+
+@@ inline-41-S
+flags -O2 -mavx2
+mode -S
+expect error
+---
+__attribute__((target("arch=nehalem"),always_inline)) inline int callee(int x){return x+1;}
+__attribute__((target("sse4.2"))) int caller(int x){return callee(x);}
+
+@@ inline-41-fsyntax-only
+flags -O2 -mavx2
+mode -fsyntax-only
+expect ok
+---
+__attribute__((target("arch=nehalem"),always_inline)) inline int callee(int x){return x+1;}
+__attribute__((target("sse4.2"))) int caller(int x){return callee(x);}
+
+@@ inline-42-S
+flags -O2 -mavx2
+mode -S
+expect error
+---
+__attribute__((target("arch=core2"),always_inline)) inline int callee(int x){return x+1;}
+__attribute__((target("sse2"))) int caller(int x){return callee(x);}
+
+@@ inline-42-fsyntax-only
+flags -O2 -mavx2
+mode -fsyntax-only
+expect ok
+---
+__attribute__((target("arch=core2"),always_inline)) inline int callee(int x){return x+1;}
+__attribute__((target("sse2"))) int caller(int x){return callee(x);}
+
+@@ inline-43-S
+flags -O2 -mavx2
+mode -S
+expect ok
+---
+__attribute__((target("no-sse2,sse4.2"),always_inline)) inline int callee(int x){return x+1;}
+__attribute__((target("sse4.2"))) int caller(int x){return callee(x);}
+
+@@ inline-43-fsyntax-only
+flags -O2 -mavx2
+mode -fsyntax-only
+expect ok
+---
+__attribute__((target("no-sse2,sse4.2"),always_inline)) inline int callee(int x){return x+1;}
+__attribute__((target("sse4.2"))) int caller(int x){return callee(x);}
+
+@@ inline-44-S
+flags -O2 -mavx2
+mode -S
+expect ok
+---
+__attribute__((target("sse4.2,no-sse2"),always_inline)) inline int callee(int x){return x+1;}
+__attribute__((target("sse2"))) int caller(int x){return callee(x);}
+
+@@ inline-44-fsyntax-only
+flags -O2 -mavx2
+mode -fsyntax-only
+expect ok
+---
+__attribute__((target("sse4.2,no-sse2"),always_inline)) inline int callee(int x){return x+1;}
+__attribute__((target("sse2"))) int caller(int x){return callee(x);}
+
+@@ nested-avx2-no-avx-avx2-S
+flags -O2
+mode -S
+expect error
+---
+__attribute__((always_inline,target("avx2"))) static inline int f(int x){return x+1;}
+__attribute__((always_inline,target("no-avx"))) static inline int g(int x){return f(x);}
+__attribute__((target("avx2"))) int h(int x){return g(x);}
+
+@@ nested-avx2-no-avx-avx2-fsyntax-only
+flags -O2
+mode -fsyntax-only
+expect ok
+---
+__attribute__((always_inline,target("avx2"))) static inline int f(int x){return x+1;}
+__attribute__((always_inline,target("no-avx"))) static inline int g(int x){return f(x);}
+__attribute__((target("avx2"))) int h(int x){return g(x);}
+
+@@ nested-sse4.2-sse2-sse4.2-S
+flags -O2
+mode -S
+expect error
+---
+__attribute__((always_inline,target("sse4.2"))) static inline int f(int x){return x+1;}
+__attribute__((always_inline,target("sse2"))) static inline int g(int x){return f(x);}
+__attribute__((target("sse4.2"))) int h(int x){return g(x);}
+
+@@ nested-sse4.2-sse2-sse4.2-fsyntax-only
+flags -O2
+mode -fsyntax-only
+expect ok
+---
+__attribute__((always_inline,target("sse4.2"))) static inline int f(int x){return x+1;}
+__attribute__((always_inline,target("sse2"))) static inline int g(int x){return f(x);}
+__attribute__((target("sse4.2"))) int h(int x){return g(x);}
+
+@@ nested-avx2-avx2-avx2-S
+flags -O2
+mode -S
+expect ok
+---
+__attribute__((always_inline,target("avx2"))) static inline int f(int x){return x+1;}
+__attribute__((always_inline,target("avx2"))) static inline int g(int x){return f(x);}
+__attribute__((target("avx2"))) int h(int x){return g(x);}
+
+@@ nested-avx2-avx2-avx2-fsyntax-only
+flags -O2
+mode -fsyntax-only
+expect ok
+---
+__attribute__((always_inline,target("avx2"))) static inline int f(int x){return x+1;}
+__attribute__((always_inline,target("avx2"))) static inline int g(int x){return f(x);}
+__attribute__((target("avx2"))) int h(int x){return g(x);}
+
+@@ nested-sse2-no-avx-avx2-S
+flags -O2
+mode -S
+expect ok
+---
+__attribute__((always_inline,target("sse2"))) static inline int f(int x){return x+1;}
+__attribute__((always_inline,target("no-avx"))) static inline int g(int x){return f(x);}
+__attribute__((target("avx2"))) int h(int x){return g(x);}
+
+@@ nested-sse2-no-avx-avx2-fsyntax-only
+flags -O2
+mode -fsyntax-only
+expect ok
+---
+__attribute__((always_inline,target("sse2"))) static inline int f(int x){return x+1;}
+__attribute__((always_inline,target("no-avx"))) static inline int g(int x){return f(x);}
+__attribute__((target("avx2"))) int h(int x){return g(x);}
+
+@@ avx512-abi-guard
+flags -mavx
+mode -S
+expect error:AVX vector argument or return ABI
+---
+typedef float V __attribute__((vector_size(64))); __attribute__((target("avx512f"))) extern V f(V); V g(V x){return f(x);}
+@@ avx-abi-guard
+flags -msse2
+mode -S
+expect error:AVX vector argument or return ABI
+---
+typedef float V __attribute__((vector_size(32))); __attribute__((target("avx"))) extern V f(V); V g(V x){return f(x);}
+@@ simd-override
+flags -mno-sse2
+mode -S
+expect ok
+---
+__attribute__((target("sse2"))) double f(double a,double b){return a+b;}
+@@ aggregate-0-sse2-global
+flags -msse2
+mode -S
+expect ok
+asm-lacks %ymm0
+---
+typedef float V16 __attribute__((vector_size(16))); typedef float V32 __attribute__((vector_size(32))); typedef float V64 __attribute__((vector_size(64))); typedef struct { V32 v; } R; R probe(R x){return x;}
+@@ aggregate-0-sse2-attribute
+flags 
+mode -S
+expect ok
+asm-lacks %ymm0
+---
+typedef float V16 __attribute__((vector_size(16))); typedef float V32 __attribute__((vector_size(32))); typedef float V64 __attribute__((vector_size(64))); typedef struct { V32 v; } R; __attribute__((target("sse2"))) R probe(R x){return x;}
+@@ aggregate-0-sse2-external
+flags 
+mode -S
+expect ok
+asm-lacks %ymm0
+---
+typedef float V16 __attribute__((vector_size(16))); typedef float V32 __attribute__((vector_size(32))); typedef float V64 __attribute__((vector_size(64))); typedef struct { V32 v; } R; __attribute__((target("sse2"))) extern R callee(R); R probe(R x){return callee(x);}
+@@ aggregate-0-avx-global
+flags -mavx
+mode -S
+expect ok
+asm-has %ymm0
+---
+typedef float V16 __attribute__((vector_size(16))); typedef float V32 __attribute__((vector_size(32))); typedef float V64 __attribute__((vector_size(64))); typedef struct { V32 v; } R; R probe(R x){return x;}
+@@ aggregate-0-avx-attribute
+flags 
+mode -S
+expect ok
+asm-has %ymm0
+---
+typedef float V16 __attribute__((vector_size(16))); typedef float V32 __attribute__((vector_size(32))); typedef float V64 __attribute__((vector_size(64))); typedef struct { V32 v; } R; __attribute__((target("avx"))) R probe(R x){return x;}
+@@ aggregate-0-avx-external
+flags 
+mode -S
+expect error:AVX vector argument or return ABI
+---
+typedef float V16 __attribute__((vector_size(16))); typedef float V32 __attribute__((vector_size(32))); typedef float V64 __attribute__((vector_size(64))); typedef struct { V32 v; } R; __attribute__((target("avx"))) extern R callee(R); R probe(R x){return callee(x);}
+@@ aggregate-0-avx512f-global
+flags -mavx512f
+mode -S
+expect ok
+asm-has %ymm0
+---
+typedef float V16 __attribute__((vector_size(16))); typedef float V32 __attribute__((vector_size(32))); typedef float V64 __attribute__((vector_size(64))); typedef struct { V32 v; } R; R probe(R x){return x;}
+@@ aggregate-0-avx512f-attribute
+flags 
+mode -S
+expect ok
+asm-has %ymm0
+---
+typedef float V16 __attribute__((vector_size(16))); typedef float V32 __attribute__((vector_size(32))); typedef float V64 __attribute__((vector_size(64))); typedef struct { V32 v; } R; __attribute__((target("avx512f"))) R probe(R x){return x;}
+@@ aggregate-0-avx512f-external
+flags 
+mode -S
+expect error:AVX vector argument or return ABI
+---
+typedef float V16 __attribute__((vector_size(16))); typedef float V32 __attribute__((vector_size(32))); typedef float V64 __attribute__((vector_size(64))); typedef struct { V32 v; } R; __attribute__((target("avx512f"))) extern R callee(R); R probe(R x){return callee(x);}
+@@ aggregate-1-sse2-global
+flags -msse2
+mode -S
+expect ok
+asm-lacks %ymm0
+---
+typedef float V16 __attribute__((vector_size(16))); typedef float V32 __attribute__((vector_size(32))); typedef float V64 __attribute__((vector_size(64))); typedef union { V32 v; V32 w; } R; R probe(R x){return x;}
+@@ aggregate-1-sse2-attribute
+flags 
+mode -S
+expect ok
+asm-lacks %ymm0
+---
+typedef float V16 __attribute__((vector_size(16))); typedef float V32 __attribute__((vector_size(32))); typedef float V64 __attribute__((vector_size(64))); typedef union { V32 v; V32 w; } R; __attribute__((target("sse2"))) R probe(R x){return x;}
+@@ aggregate-1-sse2-external
+flags 
+mode -S
+expect ok
+asm-lacks %ymm0
+---
+typedef float V16 __attribute__((vector_size(16))); typedef float V32 __attribute__((vector_size(32))); typedef float V64 __attribute__((vector_size(64))); typedef union { V32 v; V32 w; } R; __attribute__((target("sse2"))) extern R callee(R); R probe(R x){return callee(x);}
+@@ aggregate-1-avx-global
+flags -mavx
+mode -S
+expect ok
+asm-has %ymm0
+---
+typedef float V16 __attribute__((vector_size(16))); typedef float V32 __attribute__((vector_size(32))); typedef float V64 __attribute__((vector_size(64))); typedef union { V32 v; V32 w; } R; R probe(R x){return x;}
+@@ aggregate-1-avx-attribute
+flags 
+mode -S
+expect ok
+asm-has %ymm0
+---
+typedef float V16 __attribute__((vector_size(16))); typedef float V32 __attribute__((vector_size(32))); typedef float V64 __attribute__((vector_size(64))); typedef union { V32 v; V32 w; } R; __attribute__((target("avx"))) R probe(R x){return x;}
+@@ aggregate-1-avx-external
+flags 
+mode -S
+expect error:AVX vector argument or return ABI
+---
+typedef float V16 __attribute__((vector_size(16))); typedef float V32 __attribute__((vector_size(32))); typedef float V64 __attribute__((vector_size(64))); typedef union { V32 v; V32 w; } R; __attribute__((target("avx"))) extern R callee(R); R probe(R x){return callee(x);}
+@@ aggregate-1-avx512f-global
+flags -mavx512f
+mode -S
+expect ok
+asm-has %ymm0
+---
+typedef float V16 __attribute__((vector_size(16))); typedef float V32 __attribute__((vector_size(32))); typedef float V64 __attribute__((vector_size(64))); typedef union { V32 v; V32 w; } R; R probe(R x){return x;}
+@@ aggregate-1-avx512f-attribute
+flags 
+mode -S
+expect ok
+asm-has %ymm0
+---
+typedef float V16 __attribute__((vector_size(16))); typedef float V32 __attribute__((vector_size(32))); typedef float V64 __attribute__((vector_size(64))); typedef union { V32 v; V32 w; } R; __attribute__((target("avx512f"))) R probe(R x){return x;}
+@@ aggregate-1-avx512f-external
+flags 
+mode -S
+expect error:AVX vector argument or return ABI
+---
+typedef float V16 __attribute__((vector_size(16))); typedef float V32 __attribute__((vector_size(32))); typedef float V64 __attribute__((vector_size(64))); typedef union { V32 v; V32 w; } R; __attribute__((target("avx512f"))) extern R callee(R); R probe(R x){return callee(x);}
+@@ aggregate-2-sse2-global
+flags -msse2
+mode -S
+expect ok
+asm-lacks %ymm0
+---
+typedef float V16 __attribute__((vector_size(16))); typedef float V32 __attribute__((vector_size(32))); typedef float V64 __attribute__((vector_size(64))); typedef struct { V32 v[1]; } R; R probe(R x){return x;}
+@@ aggregate-2-sse2-attribute
+flags 
+mode -S
+expect ok
+asm-lacks %ymm0
+---
+typedef float V16 __attribute__((vector_size(16))); typedef float V32 __attribute__((vector_size(32))); typedef float V64 __attribute__((vector_size(64))); typedef struct { V32 v[1]; } R; __attribute__((target("sse2"))) R probe(R x){return x;}
+@@ aggregate-2-sse2-external
+flags 
+mode -S
+expect ok
+asm-lacks %ymm0
+---
+typedef float V16 __attribute__((vector_size(16))); typedef float V32 __attribute__((vector_size(32))); typedef float V64 __attribute__((vector_size(64))); typedef struct { V32 v[1]; } R; __attribute__((target("sse2"))) extern R callee(R); R probe(R x){return callee(x);}
+@@ aggregate-2-avx-global
+flags -mavx
+mode -S
+expect ok
+asm-has %ymm0
+---
+typedef float V16 __attribute__((vector_size(16))); typedef float V32 __attribute__((vector_size(32))); typedef float V64 __attribute__((vector_size(64))); typedef struct { V32 v[1]; } R; R probe(R x){return x;}
+@@ aggregate-2-avx-attribute
+flags 
+mode -S
+expect ok
+asm-has %ymm0
+---
+typedef float V16 __attribute__((vector_size(16))); typedef float V32 __attribute__((vector_size(32))); typedef float V64 __attribute__((vector_size(64))); typedef struct { V32 v[1]; } R; __attribute__((target("avx"))) R probe(R x){return x;}
+@@ aggregate-2-avx-external
+flags 
+mode -S
+expect error:AVX vector argument or return ABI
+---
+typedef float V16 __attribute__((vector_size(16))); typedef float V32 __attribute__((vector_size(32))); typedef float V64 __attribute__((vector_size(64))); typedef struct { V32 v[1]; } R; __attribute__((target("avx"))) extern R callee(R); R probe(R x){return callee(x);}
+@@ aggregate-2-avx512f-global
+flags -mavx512f
+mode -S
+expect ok
+asm-has %ymm0
+---
+typedef float V16 __attribute__((vector_size(16))); typedef float V32 __attribute__((vector_size(32))); typedef float V64 __attribute__((vector_size(64))); typedef struct { V32 v[1]; } R; R probe(R x){return x;}
+@@ aggregate-2-avx512f-attribute
+flags 
+mode -S
+expect ok
+asm-has %ymm0
+---
+typedef float V16 __attribute__((vector_size(16))); typedef float V32 __attribute__((vector_size(32))); typedef float V64 __attribute__((vector_size(64))); typedef struct { V32 v[1]; } R; __attribute__((target("avx512f"))) R probe(R x){return x;}
+@@ aggregate-2-avx512f-external
+flags 
+mode -S
+expect error:AVX vector argument or return ABI
+---
+typedef float V16 __attribute__((vector_size(16))); typedef float V32 __attribute__((vector_size(32))); typedef float V64 __attribute__((vector_size(64))); typedef struct { V32 v[1]; } R; __attribute__((target("avx512f"))) extern R callee(R); R probe(R x){return callee(x);}
+@@ aggregate-3-sse2-global
+flags -msse2
+mode -S
+expect ok
+asm-lacks %ymm0
+---
+typedef float V16 __attribute__((vector_size(16))); typedef float V32 __attribute__((vector_size(32))); typedef float V64 __attribute__((vector_size(64))); typedef struct { struct { V32 v; } n; } R; R probe(R x){return x;}
+@@ aggregate-3-sse2-attribute
+flags 
+mode -S
+expect ok
+asm-lacks %ymm0
+---
+typedef float V16 __attribute__((vector_size(16))); typedef float V32 __attribute__((vector_size(32))); typedef float V64 __attribute__((vector_size(64))); typedef struct { struct { V32 v; } n; } R; __attribute__((target("sse2"))) R probe(R x){return x;}
+@@ aggregate-3-sse2-external
+flags 
+mode -S
+expect ok
+asm-lacks %ymm0
+---
+typedef float V16 __attribute__((vector_size(16))); typedef float V32 __attribute__((vector_size(32))); typedef float V64 __attribute__((vector_size(64))); typedef struct { struct { V32 v; } n; } R; __attribute__((target("sse2"))) extern R callee(R); R probe(R x){return callee(x);}
+@@ aggregate-3-avx-global
+flags -mavx
+mode -S
+expect ok
+asm-has %ymm0
+---
+typedef float V16 __attribute__((vector_size(16))); typedef float V32 __attribute__((vector_size(32))); typedef float V64 __attribute__((vector_size(64))); typedef struct { struct { V32 v; } n; } R; R probe(R x){return x;}
+@@ aggregate-3-avx-attribute
+flags 
+mode -S
+expect ok
+asm-has %ymm0
+---
+typedef float V16 __attribute__((vector_size(16))); typedef float V32 __attribute__((vector_size(32))); typedef float V64 __attribute__((vector_size(64))); typedef struct { struct { V32 v; } n; } R; __attribute__((target("avx"))) R probe(R x){return x;}
+@@ aggregate-3-avx-external
+flags 
+mode -S
+expect error:AVX vector argument or return ABI
+---
+typedef float V16 __attribute__((vector_size(16))); typedef float V32 __attribute__((vector_size(32))); typedef float V64 __attribute__((vector_size(64))); typedef struct { struct { V32 v; } n; } R; __attribute__((target("avx"))) extern R callee(R); R probe(R x){return callee(x);}
+@@ aggregate-3-avx512f-global
+flags -mavx512f
+mode -S
+expect ok
+asm-has %ymm0
+---
+typedef float V16 __attribute__((vector_size(16))); typedef float V32 __attribute__((vector_size(32))); typedef float V64 __attribute__((vector_size(64))); typedef struct { struct { V32 v; } n; } R; R probe(R x){return x;}
+@@ aggregate-3-avx512f-attribute
+flags 
+mode -S
+expect ok
+asm-has %ymm0
+---
+typedef float V16 __attribute__((vector_size(16))); typedef float V32 __attribute__((vector_size(32))); typedef float V64 __attribute__((vector_size(64))); typedef struct { struct { V32 v; } n; } R; __attribute__((target("avx512f"))) R probe(R x){return x;}
+@@ aggregate-3-avx512f-external
+flags 
+mode -S
+expect error:AVX vector argument or return ABI
+---
+typedef float V16 __attribute__((vector_size(16))); typedef float V32 __attribute__((vector_size(32))); typedef float V64 __attribute__((vector_size(64))); typedef struct { struct { V32 v; } n; } R; __attribute__((target("avx512f"))) extern R callee(R); R probe(R x){return callee(x);}
+@@ aggregate-4-sse2-global
+flags -msse2
+mode -S
+expect ok
+asm-lacks %ymm0
+---
+typedef float V16 __attribute__((vector_size(16))); typedef float V32 __attribute__((vector_size(32))); typedef float V64 __attribute__((vector_size(64))); typedef union { V32 v; float f; } R; R probe(R x){return x;}
+@@ aggregate-4-sse2-attribute
+flags 
+mode -S
+expect ok
+asm-lacks %ymm0
+---
+typedef float V16 __attribute__((vector_size(16))); typedef float V32 __attribute__((vector_size(32))); typedef float V64 __attribute__((vector_size(64))); typedef union { V32 v; float f; } R; __attribute__((target("sse2"))) R probe(R x){return x;}
+@@ aggregate-4-sse2-external
+flags 
+mode -S
+expect ok
+asm-lacks %ymm0
+---
+typedef float V16 __attribute__((vector_size(16))); typedef float V32 __attribute__((vector_size(32))); typedef float V64 __attribute__((vector_size(64))); typedef union { V32 v; float f; } R; __attribute__((target("sse2"))) extern R callee(R); R probe(R x){return callee(x);}
+@@ aggregate-4-avx-global
+flags -mavx
+mode -S
+expect ok
+asm-has %ymm0
+---
+typedef float V16 __attribute__((vector_size(16))); typedef float V32 __attribute__((vector_size(32))); typedef float V64 __attribute__((vector_size(64))); typedef union { V32 v; float f; } R; R probe(R x){return x;}
+@@ aggregate-4-avx-attribute
+flags 
+mode -S
+expect ok
+asm-has %ymm0
+---
+typedef float V16 __attribute__((vector_size(16))); typedef float V32 __attribute__((vector_size(32))); typedef float V64 __attribute__((vector_size(64))); typedef union { V32 v; float f; } R; __attribute__((target("avx"))) R probe(R x){return x;}
+@@ aggregate-4-avx-external
+flags 
+mode -S
+expect error:AVX vector argument or return ABI
+---
+typedef float V16 __attribute__((vector_size(16))); typedef float V32 __attribute__((vector_size(32))); typedef float V64 __attribute__((vector_size(64))); typedef union { V32 v; float f; } R; __attribute__((target("avx"))) extern R callee(R); R probe(R x){return callee(x);}
+@@ aggregate-4-avx512f-global
+flags -mavx512f
+mode -S
+expect ok
+asm-has %ymm0
+---
+typedef float V16 __attribute__((vector_size(16))); typedef float V32 __attribute__((vector_size(32))); typedef float V64 __attribute__((vector_size(64))); typedef union { V32 v; float f; } R; R probe(R x){return x;}
+@@ aggregate-4-avx512f-attribute
+flags 
+mode -S
+expect ok
+asm-has %ymm0
+---
+typedef float V16 __attribute__((vector_size(16))); typedef float V32 __attribute__((vector_size(32))); typedef float V64 __attribute__((vector_size(64))); typedef union { V32 v; float f; } R; __attribute__((target("avx512f"))) R probe(R x){return x;}
+@@ aggregate-4-avx512f-external
+flags 
+mode -S
+expect error:AVX vector argument or return ABI
+---
+typedef float V16 __attribute__((vector_size(16))); typedef float V32 __attribute__((vector_size(32))); typedef float V64 __attribute__((vector_size(64))); typedef union { V32 v; float f; } R; __attribute__((target("avx512f"))) extern R callee(R); R probe(R x){return callee(x);}
+@@ aggregate-5-sse2-global
+flags -msse2
+mode -S
+expect ok
+asm-lacks %ymm0
+---
+typedef float V16 __attribute__((vector_size(16))); typedef float V32 __attribute__((vector_size(32))); typedef float V64 __attribute__((vector_size(64))); typedef union { V32 v; __float128 f; } R; R probe(R x){return x;}
+@@ aggregate-5-sse2-attribute
+flags 
+mode -S
+expect ok
+asm-lacks %ymm0
+---
+typedef float V16 __attribute__((vector_size(16))); typedef float V32 __attribute__((vector_size(32))); typedef float V64 __attribute__((vector_size(64))); typedef union { V32 v; __float128 f; } R; __attribute__((target("sse2"))) R probe(R x){return x;}
+@@ aggregate-5-sse2-external
+flags 
+mode -S
+expect ok
+asm-lacks %ymm0
+---
+typedef float V16 __attribute__((vector_size(16))); typedef float V32 __attribute__((vector_size(32))); typedef float V64 __attribute__((vector_size(64))); typedef union { V32 v; __float128 f; } R; __attribute__((target("sse2"))) extern R callee(R); R probe(R x){return callee(x);}
+@@ aggregate-5-avx-global
+flags -mavx
+mode -S
+expect ok
+asm-has %ymm0
+---
+typedef float V16 __attribute__((vector_size(16))); typedef float V32 __attribute__((vector_size(32))); typedef float V64 __attribute__((vector_size(64))); typedef union { V32 v; __float128 f; } R; R probe(R x){return x;}
+@@ aggregate-5-avx-attribute
+flags 
+mode -S
+expect ok
+asm-has %ymm0
+---
+typedef float V16 __attribute__((vector_size(16))); typedef float V32 __attribute__((vector_size(32))); typedef float V64 __attribute__((vector_size(64))); typedef union { V32 v; __float128 f; } R; __attribute__((target("avx"))) R probe(R x){return x;}
+@@ aggregate-5-avx-external
+flags 
+mode -S
+expect error:AVX vector argument or return ABI
+---
+typedef float V16 __attribute__((vector_size(16))); typedef float V32 __attribute__((vector_size(32))); typedef float V64 __attribute__((vector_size(64))); typedef union { V32 v; __float128 f; } R; __attribute__((target("avx"))) extern R callee(R); R probe(R x){return callee(x);}
+@@ aggregate-5-avx512f-global
+flags -mavx512f
+mode -S
+expect ok
+asm-has %ymm0
+---
+typedef float V16 __attribute__((vector_size(16))); typedef float V32 __attribute__((vector_size(32))); typedef float V64 __attribute__((vector_size(64))); typedef union { V32 v; __float128 f; } R; R probe(R x){return x;}
+@@ aggregate-5-avx512f-attribute
+flags 
+mode -S
+expect ok
+asm-has %ymm0
+---
+typedef float V16 __attribute__((vector_size(16))); typedef float V32 __attribute__((vector_size(32))); typedef float V64 __attribute__((vector_size(64))); typedef union { V32 v; __float128 f; } R; __attribute__((target("avx512f"))) R probe(R x){return x;}
+@@ aggregate-5-avx512f-external
+flags 
+mode -S
+expect error:AVX vector argument or return ABI
+---
+typedef float V16 __attribute__((vector_size(16))); typedef float V32 __attribute__((vector_size(32))); typedef float V64 __attribute__((vector_size(64))); typedef union { V32 v; __float128 f; } R; __attribute__((target("avx512f"))) extern R callee(R); R probe(R x){return callee(x);}
+@@ aggregate-6-sse2-global
+flags -msse2
+mode -S
+expect ok
+asm-lacks %ymm0
+---
+typedef float V16 __attribute__((vector_size(16))); typedef float V32 __attribute__((vector_size(32))); typedef float V64 __attribute__((vector_size(64))); typedef union { V32 v; int i; } R; R probe(R x){return x;}
+@@ aggregate-6-sse2-attribute
+flags 
+mode -S
+expect ok
+asm-lacks %ymm0
+---
+typedef float V16 __attribute__((vector_size(16))); typedef float V32 __attribute__((vector_size(32))); typedef float V64 __attribute__((vector_size(64))); typedef union { V32 v; int i; } R; __attribute__((target("sse2"))) R probe(R x){return x;}
+@@ aggregate-6-sse2-external
+flags 
+mode -S
+expect ok
+asm-lacks %ymm0
+---
+typedef float V16 __attribute__((vector_size(16))); typedef float V32 __attribute__((vector_size(32))); typedef float V64 __attribute__((vector_size(64))); typedef union { V32 v; int i; } R; __attribute__((target("sse2"))) extern R callee(R); R probe(R x){return callee(x);}
+@@ aggregate-6-avx-global
+flags -mavx
+mode -S
+expect ok
+asm-lacks %ymm0
+---
+typedef float V16 __attribute__((vector_size(16))); typedef float V32 __attribute__((vector_size(32))); typedef float V64 __attribute__((vector_size(64))); typedef union { V32 v; int i; } R; R probe(R x){return x;}
+@@ aggregate-6-avx-attribute
+flags 
+mode -S
+expect ok
+asm-lacks %ymm0
+---
+typedef float V16 __attribute__((vector_size(16))); typedef float V32 __attribute__((vector_size(32))); typedef float V64 __attribute__((vector_size(64))); typedef union { V32 v; int i; } R; __attribute__((target("avx"))) R probe(R x){return x;}
+@@ aggregate-6-avx-external
+flags 
+mode -S
+expect ok
+asm-lacks %ymm0
+---
+typedef float V16 __attribute__((vector_size(16))); typedef float V32 __attribute__((vector_size(32))); typedef float V64 __attribute__((vector_size(64))); typedef union { V32 v; int i; } R; __attribute__((target("avx"))) extern R callee(R); R probe(R x){return callee(x);}
+@@ aggregate-6-avx512f-global
+flags -mavx512f
+mode -S
+expect ok
+asm-lacks %ymm0
+---
+typedef float V16 __attribute__((vector_size(16))); typedef float V32 __attribute__((vector_size(32))); typedef float V64 __attribute__((vector_size(64))); typedef union { V32 v; int i; } R; R probe(R x){return x;}
+@@ aggregate-6-avx512f-attribute
+flags 
+mode -S
+expect ok
+asm-lacks %ymm0
+---
+typedef float V16 __attribute__((vector_size(16))); typedef float V32 __attribute__((vector_size(32))); typedef float V64 __attribute__((vector_size(64))); typedef union { V32 v; int i; } R; __attribute__((target("avx512f"))) R probe(R x){return x;}
+@@ aggregate-6-avx512f-external
+flags 
+mode -S
+expect ok
+asm-lacks %ymm0
+---
+typedef float V16 __attribute__((vector_size(16))); typedef float V32 __attribute__((vector_size(32))); typedef float V64 __attribute__((vector_size(64))); typedef union { V32 v; int i; } R; __attribute__((target("avx512f"))) extern R callee(R); R probe(R x){return callee(x);}
+@@ aggregate-7-sse2-global
+flags -msse2
+mode -S
+expect ok
+asm-lacks %ymm0
+---
+typedef float V16 __attribute__((vector_size(16))); typedef float V32 __attribute__((vector_size(32))); typedef float V64 __attribute__((vector_size(64))); typedef union { V32 v; long double f; } R; R probe(R x){return x;}
+@@ aggregate-7-sse2-attribute
+flags 
+mode -S
+expect ok
+asm-lacks %ymm0
+---
+typedef float V16 __attribute__((vector_size(16))); typedef float V32 __attribute__((vector_size(32))); typedef float V64 __attribute__((vector_size(64))); typedef union { V32 v; long double f; } R; __attribute__((target("sse2"))) R probe(R x){return x;}
+@@ aggregate-7-sse2-external
+flags 
+mode -S
+expect ok
+asm-lacks %ymm0
+---
+typedef float V16 __attribute__((vector_size(16))); typedef float V32 __attribute__((vector_size(32))); typedef float V64 __attribute__((vector_size(64))); typedef union { V32 v; long double f; } R; __attribute__((target("sse2"))) extern R callee(R); R probe(R x){return callee(x);}
+@@ aggregate-7-avx-global
+flags -mavx
+mode -S
+expect ok
+asm-lacks %ymm0
+---
+typedef float V16 __attribute__((vector_size(16))); typedef float V32 __attribute__((vector_size(32))); typedef float V64 __attribute__((vector_size(64))); typedef union { V32 v; long double f; } R; R probe(R x){return x;}
+@@ aggregate-7-avx-attribute
+flags 
+mode -S
+expect ok
+asm-lacks %ymm0
+---
+typedef float V16 __attribute__((vector_size(16))); typedef float V32 __attribute__((vector_size(32))); typedef float V64 __attribute__((vector_size(64))); typedef union { V32 v; long double f; } R; __attribute__((target("avx"))) R probe(R x){return x;}
+@@ aggregate-7-avx-external
+flags 
+mode -S
+expect ok
+asm-lacks %ymm0
+---
+typedef float V16 __attribute__((vector_size(16))); typedef float V32 __attribute__((vector_size(32))); typedef float V64 __attribute__((vector_size(64))); typedef union { V32 v; long double f; } R; __attribute__((target("avx"))) extern R callee(R); R probe(R x){return callee(x);}
+@@ aggregate-7-avx512f-global
+flags -mavx512f
+mode -S
+expect ok
+asm-lacks %ymm0
+---
+typedef float V16 __attribute__((vector_size(16))); typedef float V32 __attribute__((vector_size(32))); typedef float V64 __attribute__((vector_size(64))); typedef union { V32 v; long double f; } R; R probe(R x){return x;}
+@@ aggregate-7-avx512f-attribute
+flags 
+mode -S
+expect ok
+asm-lacks %ymm0
+---
+typedef float V16 __attribute__((vector_size(16))); typedef float V32 __attribute__((vector_size(32))); typedef float V64 __attribute__((vector_size(64))); typedef union { V32 v; long double f; } R; __attribute__((target("avx512f"))) R probe(R x){return x;}
+@@ aggregate-7-avx512f-external
+flags 
+mode -S
+expect ok
+asm-lacks %ymm0
+---
+typedef float V16 __attribute__((vector_size(16))); typedef float V32 __attribute__((vector_size(32))); typedef float V64 __attribute__((vector_size(64))); typedef union { V32 v; long double f; } R; __attribute__((target("avx512f"))) extern R callee(R); R probe(R x){return callee(x);}
+@@ aggregate-8-sse2-global
+flags -msse2
+mode -S
+expect ok
+asm-lacks %ymm0
+---
+typedef float V16 __attribute__((vector_size(16))); typedef float V32 __attribute__((vector_size(32))); typedef float V64 __attribute__((vector_size(64))); typedef struct { V16 v[2]; } R; R probe(R x){return x;}
+@@ aggregate-8-sse2-attribute
+flags 
+mode -S
+expect ok
+asm-lacks %ymm0
+---
+typedef float V16 __attribute__((vector_size(16))); typedef float V32 __attribute__((vector_size(32))); typedef float V64 __attribute__((vector_size(64))); typedef struct { V16 v[2]; } R; __attribute__((target("sse2"))) R probe(R x){return x;}
+@@ aggregate-8-sse2-external
+flags 
+mode -S
+expect ok
+asm-lacks %ymm0
+---
+typedef float V16 __attribute__((vector_size(16))); typedef float V32 __attribute__((vector_size(32))); typedef float V64 __attribute__((vector_size(64))); typedef struct { V16 v[2]; } R; __attribute__((target("sse2"))) extern R callee(R); R probe(R x){return callee(x);}
+@@ aggregate-8-avx-global
+flags -mavx
+mode -S
+expect ok
+asm-lacks %ymm0
+---
+typedef float V16 __attribute__((vector_size(16))); typedef float V32 __attribute__((vector_size(32))); typedef float V64 __attribute__((vector_size(64))); typedef struct { V16 v[2]; } R; R probe(R x){return x;}
+@@ aggregate-8-avx-attribute
+flags 
+mode -S
+expect ok
+asm-lacks %ymm0
+---
+typedef float V16 __attribute__((vector_size(16))); typedef float V32 __attribute__((vector_size(32))); typedef float V64 __attribute__((vector_size(64))); typedef struct { V16 v[2]; } R; __attribute__((target("avx"))) R probe(R x){return x;}
+@@ aggregate-8-avx-external
+flags 
+mode -S
+expect ok
+asm-lacks %ymm0
+---
+typedef float V16 __attribute__((vector_size(16))); typedef float V32 __attribute__((vector_size(32))); typedef float V64 __attribute__((vector_size(64))); typedef struct { V16 v[2]; } R; __attribute__((target("avx"))) extern R callee(R); R probe(R x){return callee(x);}
+@@ aggregate-8-avx512f-global
+flags -mavx512f
+mode -S
+expect ok
+asm-lacks %ymm0
+---
+typedef float V16 __attribute__((vector_size(16))); typedef float V32 __attribute__((vector_size(32))); typedef float V64 __attribute__((vector_size(64))); typedef struct { V16 v[2]; } R; R probe(R x){return x;}
+@@ aggregate-8-avx512f-attribute
+flags 
+mode -S
+expect ok
+asm-lacks %ymm0
+---
+typedef float V16 __attribute__((vector_size(16))); typedef float V32 __attribute__((vector_size(32))); typedef float V64 __attribute__((vector_size(64))); typedef struct { V16 v[2]; } R; __attribute__((target("avx512f"))) R probe(R x){return x;}
+@@ aggregate-8-avx512f-external
+flags 
+mode -S
+expect ok
+asm-lacks %ymm0
+---
+typedef float V16 __attribute__((vector_size(16))); typedef float V32 __attribute__((vector_size(32))); typedef float V64 __attribute__((vector_size(64))); typedef struct { V16 v[2]; } R; __attribute__((target("avx512f"))) extern R callee(R); R probe(R x){return callee(x);}
+@@ aggregate-9-sse2-global
+flags -msse2
+mode -S
+expect ok
+asm-lacks %ymm0
+---
+typedef float V16 __attribute__((vector_size(16))); typedef float V32 __attribute__((vector_size(32))); typedef float V64 __attribute__((vector_size(64))); typedef struct { long x[4]; } R; R probe(R x){return x;}
+@@ aggregate-9-sse2-attribute
+flags 
+mode -S
+expect ok
+asm-lacks %ymm0
+---
+typedef float V16 __attribute__((vector_size(16))); typedef float V32 __attribute__((vector_size(32))); typedef float V64 __attribute__((vector_size(64))); typedef struct { long x[4]; } R; __attribute__((target("sse2"))) R probe(R x){return x;}
+@@ aggregate-9-sse2-external
+flags 
+mode -S
+expect ok
+asm-lacks %ymm0
+---
+typedef float V16 __attribute__((vector_size(16))); typedef float V32 __attribute__((vector_size(32))); typedef float V64 __attribute__((vector_size(64))); typedef struct { long x[4]; } R; __attribute__((target("sse2"))) extern R callee(R); R probe(R x){return callee(x);}
+@@ aggregate-9-avx-global
+flags -mavx
+mode -S
+expect ok
+asm-lacks %ymm0
+---
+typedef float V16 __attribute__((vector_size(16))); typedef float V32 __attribute__((vector_size(32))); typedef float V64 __attribute__((vector_size(64))); typedef struct { long x[4]; } R; R probe(R x){return x;}
+@@ aggregate-9-avx-attribute
+flags 
+mode -S
+expect ok
+asm-lacks %ymm0
+---
+typedef float V16 __attribute__((vector_size(16))); typedef float V32 __attribute__((vector_size(32))); typedef float V64 __attribute__((vector_size(64))); typedef struct { long x[4]; } R; __attribute__((target("avx"))) R probe(R x){return x;}
+@@ aggregate-9-avx-external
+flags 
+mode -S
+expect ok
+asm-lacks %ymm0
+---
+typedef float V16 __attribute__((vector_size(16))); typedef float V32 __attribute__((vector_size(32))); typedef float V64 __attribute__((vector_size(64))); typedef struct { long x[4]; } R; __attribute__((target("avx"))) extern R callee(R); R probe(R x){return callee(x);}
+@@ aggregate-9-avx512f-global
+flags -mavx512f
+mode -S
+expect ok
+asm-lacks %ymm0
+---
+typedef float V16 __attribute__((vector_size(16))); typedef float V32 __attribute__((vector_size(32))); typedef float V64 __attribute__((vector_size(64))); typedef struct { long x[4]; } R; R probe(R x){return x;}
+@@ aggregate-9-avx512f-attribute
+flags 
+mode -S
+expect ok
+asm-lacks %ymm0
+---
+typedef float V16 __attribute__((vector_size(16))); typedef float V32 __attribute__((vector_size(32))); typedef float V64 __attribute__((vector_size(64))); typedef struct { long x[4]; } R; __attribute__((target("avx512f"))) R probe(R x){return x;}
+@@ aggregate-9-avx512f-external
+flags 
+mode -S
+expect ok
+asm-lacks %ymm0
+---
+typedef float V16 __attribute__((vector_size(16))); typedef float V32 __attribute__((vector_size(32))); typedef float V64 __attribute__((vector_size(64))); typedef struct { long x[4]; } R; __attribute__((target("avx512f"))) extern R callee(R); R probe(R x){return callee(x);}
+@@ aggregate-10-sse2-global
+flags -msse2
+mode -S
+expect ok
+asm-lacks %zmm0
+---
+typedef float V16 __attribute__((vector_size(16))); typedef float V32 __attribute__((vector_size(32))); typedef float V64 __attribute__((vector_size(64))); typedef struct { V64 v; } R; R probe(R x){return x;}
+@@ aggregate-10-sse2-attribute
+flags 
+mode -S
+expect ok
+asm-lacks %zmm0
+---
+typedef float V16 __attribute__((vector_size(16))); typedef float V32 __attribute__((vector_size(32))); typedef float V64 __attribute__((vector_size(64))); typedef struct { V64 v; } R; __attribute__((target("sse2"))) R probe(R x){return x;}
+@@ aggregate-10-sse2-external
+flags 
+mode -S
+expect ok
+asm-lacks %zmm0
+---
+typedef float V16 __attribute__((vector_size(16))); typedef float V32 __attribute__((vector_size(32))); typedef float V64 __attribute__((vector_size(64))); typedef struct { V64 v; } R; __attribute__((target("sse2"))) extern R callee(R); R probe(R x){return callee(x);}
+@@ aggregate-10-avx-global
+flags -mavx
+mode -S
+expect ok
+asm-lacks %zmm0
+---
+typedef float V16 __attribute__((vector_size(16))); typedef float V32 __attribute__((vector_size(32))); typedef float V64 __attribute__((vector_size(64))); typedef struct { V64 v; } R; R probe(R x){return x;}
+@@ aggregate-10-avx-attribute
+flags 
+mode -S
+expect ok
+asm-lacks %zmm0
+---
+typedef float V16 __attribute__((vector_size(16))); typedef float V32 __attribute__((vector_size(32))); typedef float V64 __attribute__((vector_size(64))); typedef struct { V64 v; } R; __attribute__((target("avx"))) R probe(R x){return x;}
+@@ aggregate-10-avx-external
+flags 
+mode -S
+expect ok
+asm-lacks %zmm0
+---
+typedef float V16 __attribute__((vector_size(16))); typedef float V32 __attribute__((vector_size(32))); typedef float V64 __attribute__((vector_size(64))); typedef struct { V64 v; } R; __attribute__((target("avx"))) extern R callee(R); R probe(R x){return callee(x);}
+@@ aggregate-10-avx512f-global
+flags -mavx512f
+mode -S
+expect ok
+asm-has %zmm0
+---
+typedef float V16 __attribute__((vector_size(16))); typedef float V32 __attribute__((vector_size(32))); typedef float V64 __attribute__((vector_size(64))); typedef struct { V64 v; } R; R probe(R x){return x;}
+@@ aggregate-10-avx512f-attribute
+flags 
+mode -S
+expect ok
+asm-has %zmm0
+---
+typedef float V16 __attribute__((vector_size(16))); typedef float V32 __attribute__((vector_size(32))); typedef float V64 __attribute__((vector_size(64))); typedef struct { V64 v; } R; __attribute__((target("avx512f"))) R probe(R x){return x;}
+@@ aggregate-10-avx512f-external
+flags 
+mode -S
+expect error:AVX vector argument or return ABI
+---
+typedef float V16 __attribute__((vector_size(16))); typedef float V32 __attribute__((vector_size(32))); typedef float V64 __attribute__((vector_size(64))); typedef struct { V64 v; } R; __attribute__((target("avx512f"))) extern R callee(R); R probe(R x){return callee(x);}
+@@ aggregate-11-sse2-global
+flags -msse2
+mode -S
+expect ok
+asm-lacks %zmm0
+---
+typedef float V16 __attribute__((vector_size(16))); typedef float V32 __attribute__((vector_size(32))); typedef float V64 __attribute__((vector_size(64))); typedef struct { V64 v[1]; } R; R probe(R x){return x;}
+@@ aggregate-11-sse2-attribute
+flags 
+mode -S
+expect ok
+asm-lacks %zmm0
+---
+typedef float V16 __attribute__((vector_size(16))); typedef float V32 __attribute__((vector_size(32))); typedef float V64 __attribute__((vector_size(64))); typedef struct { V64 v[1]; } R; __attribute__((target("sse2"))) R probe(R x){return x;}
+@@ aggregate-11-sse2-external
+flags 
+mode -S
+expect ok
+asm-lacks %zmm0
+---
+typedef float V16 __attribute__((vector_size(16))); typedef float V32 __attribute__((vector_size(32))); typedef float V64 __attribute__((vector_size(64))); typedef struct { V64 v[1]; } R; __attribute__((target("sse2"))) extern R callee(R); R probe(R x){return callee(x);}
+@@ aggregate-11-avx-global
+flags -mavx
+mode -S
+expect ok
+asm-lacks %zmm0
+---
+typedef float V16 __attribute__((vector_size(16))); typedef float V32 __attribute__((vector_size(32))); typedef float V64 __attribute__((vector_size(64))); typedef struct { V64 v[1]; } R; R probe(R x){return x;}
+@@ aggregate-11-avx-attribute
+flags 
+mode -S
+expect ok
+asm-lacks %zmm0
+---
+typedef float V16 __attribute__((vector_size(16))); typedef float V32 __attribute__((vector_size(32))); typedef float V64 __attribute__((vector_size(64))); typedef struct { V64 v[1]; } R; __attribute__((target("avx"))) R probe(R x){return x;}
+@@ aggregate-11-avx-external
+flags 
+mode -S
+expect ok
+asm-lacks %zmm0
+---
+typedef float V16 __attribute__((vector_size(16))); typedef float V32 __attribute__((vector_size(32))); typedef float V64 __attribute__((vector_size(64))); typedef struct { V64 v[1]; } R; __attribute__((target("avx"))) extern R callee(R); R probe(R x){return callee(x);}
+@@ aggregate-11-avx512f-global
+flags -mavx512f
+mode -S
+expect ok
+asm-has %zmm0
+---
+typedef float V16 __attribute__((vector_size(16))); typedef float V32 __attribute__((vector_size(32))); typedef float V64 __attribute__((vector_size(64))); typedef struct { V64 v[1]; } R; R probe(R x){return x;}
+@@ aggregate-11-avx512f-attribute
+flags 
+mode -S
+expect ok
+asm-has %zmm0
+---
+typedef float V16 __attribute__((vector_size(16))); typedef float V32 __attribute__((vector_size(32))); typedef float V64 __attribute__((vector_size(64))); typedef struct { V64 v[1]; } R; __attribute__((target("avx512f"))) R probe(R x){return x;}
+@@ aggregate-11-avx512f-external
+flags 
+mode -S
+expect error:AVX vector argument or return ABI
+---
+typedef float V16 __attribute__((vector_size(16))); typedef float V32 __attribute__((vector_size(32))); typedef float V64 __attribute__((vector_size(64))); typedef struct { V64 v[1]; } R; __attribute__((target("avx512f"))) extern R callee(R); R probe(R x){return callee(x);}
+@@ aggregate-12-sse2-global
+flags -msse2
+mode -S
+expect ok
+asm-lacks %zmm0
+---
+typedef float V16 __attribute__((vector_size(16))); typedef float V32 __attribute__((vector_size(32))); typedef float V64 __attribute__((vector_size(64))); typedef struct { V32 v[2]; } R; R probe(R x){return x;}
+@@ aggregate-12-sse2-attribute
+flags 
+mode -S
+expect ok
+asm-lacks %zmm0
+---
+typedef float V16 __attribute__((vector_size(16))); typedef float V32 __attribute__((vector_size(32))); typedef float V64 __attribute__((vector_size(64))); typedef struct { V32 v[2]; } R; __attribute__((target("sse2"))) R probe(R x){return x;}
+@@ aggregate-12-sse2-external
+flags 
+mode -S
+expect ok
+asm-lacks %zmm0
+---
+typedef float V16 __attribute__((vector_size(16))); typedef float V32 __attribute__((vector_size(32))); typedef float V64 __attribute__((vector_size(64))); typedef struct { V32 v[2]; } R; __attribute__((target("sse2"))) extern R callee(R); R probe(R x){return callee(x);}
+@@ aggregate-12-avx-global
+flags -mavx
+mode -S
+expect ok
+asm-lacks %zmm0
+---
+typedef float V16 __attribute__((vector_size(16))); typedef float V32 __attribute__((vector_size(32))); typedef float V64 __attribute__((vector_size(64))); typedef struct { V32 v[2]; } R; R probe(R x){return x;}
+@@ aggregate-12-avx-attribute
+flags 
+mode -S
+expect ok
+asm-lacks %zmm0
+---
+typedef float V16 __attribute__((vector_size(16))); typedef float V32 __attribute__((vector_size(32))); typedef float V64 __attribute__((vector_size(64))); typedef struct { V32 v[2]; } R; __attribute__((target("avx"))) R probe(R x){return x;}
+@@ aggregate-12-avx-external
+flags 
+mode -S
+expect ok
+asm-lacks %zmm0
+---
+typedef float V16 __attribute__((vector_size(16))); typedef float V32 __attribute__((vector_size(32))); typedef float V64 __attribute__((vector_size(64))); typedef struct { V32 v[2]; } R; __attribute__((target("avx"))) extern R callee(R); R probe(R x){return callee(x);}
+@@ aggregate-12-avx512f-global
+flags -mavx512f
+mode -S
+expect ok
+asm-lacks %zmm0
+---
+typedef float V16 __attribute__((vector_size(16))); typedef float V32 __attribute__((vector_size(32))); typedef float V64 __attribute__((vector_size(64))); typedef struct { V32 v[2]; } R; R probe(R x){return x;}
+@@ aggregate-12-avx512f-attribute
+flags 
+mode -S
+expect ok
+asm-lacks %zmm0
+---
+typedef float V16 __attribute__((vector_size(16))); typedef float V32 __attribute__((vector_size(32))); typedef float V64 __attribute__((vector_size(64))); typedef struct { V32 v[2]; } R; __attribute__((target("avx512f"))) R probe(R x){return x;}
+@@ aggregate-12-avx512f-external
+flags 
+mode -S
+expect ok
+asm-lacks %zmm0
+---
+typedef float V16 __attribute__((vector_size(16))); typedef float V32 __attribute__((vector_size(32))); typedef float V64 __attribute__((vector_size(64))); typedef struct { V32 v[2]; } R; __attribute__((target("avx512f"))) extern R callee(R); R probe(R x){return callee(x);}
+@@ aggregate-13-sse2-global
+flags -msse2
+mode -S
+expect ok
+asm-lacks %zmm0
+---
+typedef float V16 __attribute__((vector_size(16))); typedef float V32 __attribute__((vector_size(32))); typedef float V64 __attribute__((vector_size(64))); typedef union { V64 v; V32 w; } R; R probe(R x){return x;}
+@@ aggregate-13-sse2-attribute
+flags 
+mode -S
+expect ok
+asm-lacks %zmm0
+---
+typedef float V16 __attribute__((vector_size(16))); typedef float V32 __attribute__((vector_size(32))); typedef float V64 __attribute__((vector_size(64))); typedef union { V64 v; V32 w; } R; __attribute__((target("sse2"))) R probe(R x){return x;}
+@@ aggregate-13-sse2-external
+flags 
+mode -S
+expect ok
+asm-lacks %zmm0
+---
+typedef float V16 __attribute__((vector_size(16))); typedef float V32 __attribute__((vector_size(32))); typedef float V64 __attribute__((vector_size(64))); typedef union { V64 v; V32 w; } R; __attribute__((target("sse2"))) extern R callee(R); R probe(R x){return callee(x);}
+@@ aggregate-13-avx-global
+flags -mavx
+mode -S
+expect ok
+asm-lacks %zmm0
+---
+typedef float V16 __attribute__((vector_size(16))); typedef float V32 __attribute__((vector_size(32))); typedef float V64 __attribute__((vector_size(64))); typedef union { V64 v; V32 w; } R; R probe(R x){return x;}
+@@ aggregate-13-avx-attribute
+flags 
+mode -S
+expect ok
+asm-lacks %zmm0
+---
+typedef float V16 __attribute__((vector_size(16))); typedef float V32 __attribute__((vector_size(32))); typedef float V64 __attribute__((vector_size(64))); typedef union { V64 v; V32 w; } R; __attribute__((target("avx"))) R probe(R x){return x;}
+@@ aggregate-13-avx-external
+flags 
+mode -S
+expect ok
+asm-lacks %zmm0
+---
+typedef float V16 __attribute__((vector_size(16))); typedef float V32 __attribute__((vector_size(32))); typedef float V64 __attribute__((vector_size(64))); typedef union { V64 v; V32 w; } R; __attribute__((target("avx"))) extern R callee(R); R probe(R x){return callee(x);}
+@@ aggregate-13-avx512f-global
+flags -mavx512f
+mode -S
+expect ok
+asm-has %zmm0
+---
+typedef float V16 __attribute__((vector_size(16))); typedef float V32 __attribute__((vector_size(32))); typedef float V64 __attribute__((vector_size(64))); typedef union { V64 v; V32 w; } R; R probe(R x){return x;}
+@@ aggregate-13-avx512f-attribute
+flags 
+mode -S
+expect ok
+asm-has %zmm0
+---
+typedef float V16 __attribute__((vector_size(16))); typedef float V32 __attribute__((vector_size(32))); typedef float V64 __attribute__((vector_size(64))); typedef union { V64 v; V32 w; } R; __attribute__((target("avx512f"))) R probe(R x){return x;}
+@@ aggregate-13-avx512f-external
+flags 
+mode -S
+expect error:AVX vector argument or return ABI
+---
+typedef float V16 __attribute__((vector_size(16))); typedef float V32 __attribute__((vector_size(32))); typedef float V64 __attribute__((vector_size(64))); typedef union { V64 v; V32 w; } R; __attribute__((target("avx512f"))) extern R callee(R); R probe(R x){return callee(x);}
+@@ aggregate-14-sse2-global
+flags -msse2
+mode -S
+expect ok
+asm-lacks %zmm0
+---
+typedef float V16 __attribute__((vector_size(16))); typedef float V32 __attribute__((vector_size(32))); typedef float V64 __attribute__((vector_size(64))); typedef union { V64 v; struct { V32 a,b; } w; } R; R probe(R x){return x;}
+@@ aggregate-14-sse2-attribute
+flags 
+mode -S
+expect ok
+asm-lacks %zmm0
+---
+typedef float V16 __attribute__((vector_size(16))); typedef float V32 __attribute__((vector_size(32))); typedef float V64 __attribute__((vector_size(64))); typedef union { V64 v; struct { V32 a,b; } w; } R; __attribute__((target("sse2"))) R probe(R x){return x;}
+@@ aggregate-14-sse2-external
+flags 
+mode -S
+expect ok
+asm-lacks %zmm0
+---
+typedef float V16 __attribute__((vector_size(16))); typedef float V32 __attribute__((vector_size(32))); typedef float V64 __attribute__((vector_size(64))); typedef union { V64 v; struct { V32 a,b; } w; } R; __attribute__((target("sse2"))) extern R callee(R); R probe(R x){return callee(x);}
+@@ aggregate-14-avx-global
+flags -mavx
+mode -S
+expect ok
+asm-lacks %zmm0
+---
+typedef float V16 __attribute__((vector_size(16))); typedef float V32 __attribute__((vector_size(32))); typedef float V64 __attribute__((vector_size(64))); typedef union { V64 v; struct { V32 a,b; } w; } R; R probe(R x){return x;}
+@@ aggregate-14-avx-attribute
+flags 
+mode -S
+expect ok
+asm-lacks %zmm0
+---
+typedef float V16 __attribute__((vector_size(16))); typedef float V32 __attribute__((vector_size(32))); typedef float V64 __attribute__((vector_size(64))); typedef union { V64 v; struct { V32 a,b; } w; } R; __attribute__((target("avx"))) R probe(R x){return x;}
+@@ aggregate-14-avx-external
+flags 
+mode -S
+expect ok
+asm-lacks %zmm0
+---
+typedef float V16 __attribute__((vector_size(16))); typedef float V32 __attribute__((vector_size(32))); typedef float V64 __attribute__((vector_size(64))); typedef union { V64 v; struct { V32 a,b; } w; } R; __attribute__((target("avx"))) extern R callee(R); R probe(R x){return callee(x);}
+@@ aggregate-14-avx512f-global
+flags -mavx512f
+mode -S
+expect ok
+asm-lacks %zmm0
+---
+typedef float V16 __attribute__((vector_size(16))); typedef float V32 __attribute__((vector_size(32))); typedef float V64 __attribute__((vector_size(64))); typedef union { V64 v; struct { V32 a,b; } w; } R; R probe(R x){return x;}
+@@ aggregate-14-avx512f-attribute
+flags 
+mode -S
+expect ok
+asm-lacks %zmm0
+---
+typedef float V16 __attribute__((vector_size(16))); typedef float V32 __attribute__((vector_size(32))); typedef float V64 __attribute__((vector_size(64))); typedef union { V64 v; struct { V32 a,b; } w; } R; __attribute__((target("avx512f"))) R probe(R x){return x;}
+@@ aggregate-14-avx512f-external
+flags 
+mode -S
+expect ok
+asm-lacks %zmm0
+---
+typedef float V16 __attribute__((vector_size(16))); typedef float V32 __attribute__((vector_size(32))); typedef float V64 __attribute__((vector_size(64))); typedef union { V64 v; struct { V32 a,b; } w; } R; __attribute__((target("avx512f"))) extern R callee(R); R probe(R x){return callee(x);}
+@@ aggregate-15-sse2-global
+flags -msse2
+mode -S
+expect ok
+asm-lacks %ymm0
+---
+typedef float V16 __attribute__((vector_size(16))); typedef float V32 __attribute__((vector_size(32))); typedef float V64 __attribute__((vector_size(64))); typedef struct __attribute__((packed)) { V32 v; } R; R probe(R x){return x;}
+@@ aggregate-15-sse2-attribute
+flags 
+mode -S
+expect ok
+asm-lacks %ymm0
+---
+typedef float V16 __attribute__((vector_size(16))); typedef float V32 __attribute__((vector_size(32))); typedef float V64 __attribute__((vector_size(64))); typedef struct __attribute__((packed)) { V32 v; } R; __attribute__((target("sse2"))) R probe(R x){return x;}
+@@ aggregate-15-sse2-external
+flags 
+mode -S
+expect ok
+asm-lacks %ymm0
+---
+typedef float V16 __attribute__((vector_size(16))); typedef float V32 __attribute__((vector_size(32))); typedef float V64 __attribute__((vector_size(64))); typedef struct __attribute__((packed)) { V32 v; } R; __attribute__((target("sse2"))) extern R callee(R); R probe(R x){return callee(x);}
+@@ aggregate-15-avx-global
+flags -mavx
+mode -S
+expect ok
+asm-has %ymm0
+---
+typedef float V16 __attribute__((vector_size(16))); typedef float V32 __attribute__((vector_size(32))); typedef float V64 __attribute__((vector_size(64))); typedef struct __attribute__((packed)) { V32 v; } R; R probe(R x){return x;}
+@@ aggregate-15-avx-attribute
+flags 
+mode -S
+expect ok
+asm-has %ymm0
+---
+typedef float V16 __attribute__((vector_size(16))); typedef float V32 __attribute__((vector_size(32))); typedef float V64 __attribute__((vector_size(64))); typedef struct __attribute__((packed)) { V32 v; } R; __attribute__((target("avx"))) R probe(R x){return x;}
+@@ aggregate-15-avx-external
+flags 
+mode -S
+expect error:AVX vector argument or return ABI
+---
+typedef float V16 __attribute__((vector_size(16))); typedef float V32 __attribute__((vector_size(32))); typedef float V64 __attribute__((vector_size(64))); typedef struct __attribute__((packed)) { V32 v; } R; __attribute__((target("avx"))) extern R callee(R); R probe(R x){return callee(x);}
+@@ aggregate-15-avx512f-global
+flags -mavx512f
+mode -S
+expect ok
+asm-has %ymm0
+---
+typedef float V16 __attribute__((vector_size(16))); typedef float V32 __attribute__((vector_size(32))); typedef float V64 __attribute__((vector_size(64))); typedef struct __attribute__((packed)) { V32 v; } R; R probe(R x){return x;}
+@@ aggregate-15-avx512f-attribute
+flags 
+mode -S
+expect ok
+asm-has %ymm0
+---
+typedef float V16 __attribute__((vector_size(16))); typedef float V32 __attribute__((vector_size(32))); typedef float V64 __attribute__((vector_size(64))); typedef struct __attribute__((packed)) { V32 v; } R; __attribute__((target("avx512f"))) R probe(R x){return x;}
+@@ aggregate-15-avx512f-external
+flags 
+mode -S
+expect error:AVX vector argument or return ABI
+---
+typedef float V16 __attribute__((vector_size(16))); typedef float V32 __attribute__((vector_size(32))); typedef float V64 __attribute__((vector_size(64))); typedef struct __attribute__((packed)) { V32 v; } R; __attribute__((target("avx512f"))) extern R callee(R); R probe(R x){return callee(x);}
+@@ aggregate-16-sse2-global
+flags -msse2
+mode -S
+expect ok
+asm-lacks %ymm0
+---
+typedef float V16 __attribute__((vector_size(16))); typedef float V32 __attribute__((vector_size(32))); typedef float V64 __attribute__((vector_size(64))); typedef struct __attribute__((aligned(32))) { V16 v; } R; R probe(R x){return x;}
+@@ aggregate-16-sse2-attribute
+flags 
+mode -S
+expect ok
+asm-lacks %ymm0
+---
+typedef float V16 __attribute__((vector_size(16))); typedef float V32 __attribute__((vector_size(32))); typedef float V64 __attribute__((vector_size(64))); typedef struct __attribute__((aligned(32))) { V16 v; } R; __attribute__((target("sse2"))) R probe(R x){return x;}
+@@ aggregate-16-sse2-external
+flags 
+mode -S
+expect ok
+asm-lacks %ymm0
+---
+typedef float V16 __attribute__((vector_size(16))); typedef float V32 __attribute__((vector_size(32))); typedef float V64 __attribute__((vector_size(64))); typedef struct __attribute__((aligned(32))) { V16 v; } R; __attribute__((target("sse2"))) extern R callee(R); R probe(R x){return callee(x);}
+@@ aggregate-16-avx-global
+flags -mavx
+mode -S
+expect ok
+asm-lacks %ymm0
+---
+typedef float V16 __attribute__((vector_size(16))); typedef float V32 __attribute__((vector_size(32))); typedef float V64 __attribute__((vector_size(64))); typedef struct __attribute__((aligned(32))) { V16 v; } R; R probe(R x){return x;}
+@@ aggregate-16-avx-attribute
+flags 
+mode -S
+expect ok
+asm-lacks %ymm0
+---
+typedef float V16 __attribute__((vector_size(16))); typedef float V32 __attribute__((vector_size(32))); typedef float V64 __attribute__((vector_size(64))); typedef struct __attribute__((aligned(32))) { V16 v; } R; __attribute__((target("avx"))) R probe(R x){return x;}
+@@ aggregate-16-avx-external
+flags 
+mode -S
+expect ok
+asm-lacks %ymm0
+---
+typedef float V16 __attribute__((vector_size(16))); typedef float V32 __attribute__((vector_size(32))); typedef float V64 __attribute__((vector_size(64))); typedef struct __attribute__((aligned(32))) { V16 v; } R; __attribute__((target("avx"))) extern R callee(R); R probe(R x){return callee(x);}
+@@ aggregate-16-avx512f-global
+flags -mavx512f
+mode -S
+expect ok
+asm-lacks %ymm0
+---
+typedef float V16 __attribute__((vector_size(16))); typedef float V32 __attribute__((vector_size(32))); typedef float V64 __attribute__((vector_size(64))); typedef struct __attribute__((aligned(32))) { V16 v; } R; R probe(R x){return x;}
+@@ aggregate-16-avx512f-attribute
+flags 
+mode -S
+expect ok
+asm-lacks %ymm0
+---
+typedef float V16 __attribute__((vector_size(16))); typedef float V32 __attribute__((vector_size(32))); typedef float V64 __attribute__((vector_size(64))); typedef struct __attribute__((aligned(32))) { V16 v; } R; __attribute__((target("avx512f"))) R probe(R x){return x;}
+@@ aggregate-16-avx512f-external
+flags 
+mode -S
+expect ok
+asm-lacks %ymm0
+---
+typedef float V16 __attribute__((vector_size(16))); typedef float V32 __attribute__((vector_size(32))); typedef float V64 __attribute__((vector_size(64))); typedef struct __attribute__((aligned(32))) { V16 v; } R; __attribute__((target("avx512f"))) extern R callee(R); R probe(R x){return callee(x);}
+@@ aggregate-17-sse2-global
+flags -msse2
+mode -S
+expect ok
+asm-lacks %ymm0
+---
+typedef float V16 __attribute__((vector_size(16))); typedef float V32 __attribute__((vector_size(32))); typedef float V64 __attribute__((vector_size(64))); typedef union { V32 v; struct { unsigned x:1; } b; } R; R probe(R x){return x;}
+@@ aggregate-17-sse2-attribute
+flags 
+mode -S
+expect ok
+asm-lacks %ymm0
+---
+typedef float V16 __attribute__((vector_size(16))); typedef float V32 __attribute__((vector_size(32))); typedef float V64 __attribute__((vector_size(64))); typedef union { V32 v; struct { unsigned x:1; } b; } R; __attribute__((target("sse2"))) R probe(R x){return x;}
+@@ aggregate-17-sse2-external
+flags 
+mode -S
+expect ok
+asm-lacks %ymm0
+---
+typedef float V16 __attribute__((vector_size(16))); typedef float V32 __attribute__((vector_size(32))); typedef float V64 __attribute__((vector_size(64))); typedef union { V32 v; struct { unsigned x:1; } b; } R; __attribute__((target("sse2"))) extern R callee(R); R probe(R x){return callee(x);}
+@@ aggregate-17-avx-global
+flags -mavx
+mode -S
+expect ok
+asm-lacks %ymm0
+---
+typedef float V16 __attribute__((vector_size(16))); typedef float V32 __attribute__((vector_size(32))); typedef float V64 __attribute__((vector_size(64))); typedef union { V32 v; struct { unsigned x:1; } b; } R; R probe(R x){return x;}
+@@ aggregate-17-avx-attribute
+flags 
+mode -S
+expect ok
+asm-lacks %ymm0
+---
+typedef float V16 __attribute__((vector_size(16))); typedef float V32 __attribute__((vector_size(32))); typedef float V64 __attribute__((vector_size(64))); typedef union { V32 v; struct { unsigned x:1; } b; } R; __attribute__((target("avx"))) R probe(R x){return x;}
+@@ aggregate-17-avx-external
+flags 
+mode -S
+expect ok
+asm-lacks %ymm0
+---
+typedef float V16 __attribute__((vector_size(16))); typedef float V32 __attribute__((vector_size(32))); typedef float V64 __attribute__((vector_size(64))); typedef union { V32 v; struct { unsigned x:1; } b; } R; __attribute__((target("avx"))) extern R callee(R); R probe(R x){return callee(x);}
+@@ aggregate-17-avx512f-global
+flags -mavx512f
+mode -S
+expect ok
+asm-lacks %ymm0
+---
+typedef float V16 __attribute__((vector_size(16))); typedef float V32 __attribute__((vector_size(32))); typedef float V64 __attribute__((vector_size(64))); typedef union { V32 v; struct { unsigned x:1; } b; } R; R probe(R x){return x;}
+@@ aggregate-17-avx512f-attribute
+flags 
+mode -S
+expect ok
+asm-lacks %ymm0
+---
+typedef float V16 __attribute__((vector_size(16))); typedef float V32 __attribute__((vector_size(32))); typedef float V64 __attribute__((vector_size(64))); typedef union { V32 v; struct { unsigned x:1; } b; } R; __attribute__((target("avx512f"))) R probe(R x){return x;}
+@@ aggregate-17-avx512f-external
+flags 
+mode -S
+expect ok
+asm-lacks %ymm0
+---
+typedef float V16 __attribute__((vector_size(16))); typedef float V32 __attribute__((vector_size(32))); typedef float V64 __attribute__((vector_size(64))); typedef union { V32 v; struct { unsigned x:1; } b; } R; __attribute__((target("avx512f"))) extern R callee(R); R probe(R x){return callee(x);}
+@@ aggregate-18-sse2-global
+flags -msse2
+mode -S
+expect ok
+asm-lacks %ymm0
+---
+typedef float V16 __attribute__((vector_size(16))); typedef float V32 __attribute__((vector_size(32))); typedef float V64 __attribute__((vector_size(64))); typedef union { V32 v; V16 a[2]; } R; R probe(R x){return x;}
+@@ aggregate-18-sse2-attribute
+flags 
+mode -S
+expect ok
+asm-lacks %ymm0
+---
+typedef float V16 __attribute__((vector_size(16))); typedef float V32 __attribute__((vector_size(32))); typedef float V64 __attribute__((vector_size(64))); typedef union { V32 v; V16 a[2]; } R; __attribute__((target("sse2"))) R probe(R x){return x;}
+@@ aggregate-18-sse2-external
+flags 
+mode -S
+expect ok
+asm-lacks %ymm0
+---
+typedef float V16 __attribute__((vector_size(16))); typedef float V32 __attribute__((vector_size(32))); typedef float V64 __attribute__((vector_size(64))); typedef union { V32 v; V16 a[2]; } R; __attribute__((target("sse2"))) extern R callee(R); R probe(R x){return callee(x);}
+@@ aggregate-18-avx-global
+flags -mavx
+mode -S
+expect ok
+asm-has %ymm0
+---
+typedef float V16 __attribute__((vector_size(16))); typedef float V32 __attribute__((vector_size(32))); typedef float V64 __attribute__((vector_size(64))); typedef union { V32 v; V16 a[2]; } R; R probe(R x){return x;}
+@@ aggregate-18-avx-attribute
+flags 
+mode -S
+expect ok
+asm-has %ymm0
+---
+typedef float V16 __attribute__((vector_size(16))); typedef float V32 __attribute__((vector_size(32))); typedef float V64 __attribute__((vector_size(64))); typedef union { V32 v; V16 a[2]; } R; __attribute__((target("avx"))) R probe(R x){return x;}
+@@ aggregate-18-avx-external
+flags 
+mode -S
+expect error:AVX vector argument or return ABI
+---
+typedef float V16 __attribute__((vector_size(16))); typedef float V32 __attribute__((vector_size(32))); typedef float V64 __attribute__((vector_size(64))); typedef union { V32 v; V16 a[2]; } R; __attribute__((target("avx"))) extern R callee(R); R probe(R x){return callee(x);}
+@@ aggregate-18-avx512f-global
+flags -mavx512f
+mode -S
+expect ok
+asm-has %ymm0
+---
+typedef float V16 __attribute__((vector_size(16))); typedef float V32 __attribute__((vector_size(32))); typedef float V64 __attribute__((vector_size(64))); typedef union { V32 v; V16 a[2]; } R; R probe(R x){return x;}
+@@ aggregate-18-avx512f-attribute
+flags 
+mode -S
+expect ok
+asm-has %ymm0
+---
+typedef float V16 __attribute__((vector_size(16))); typedef float V32 __attribute__((vector_size(32))); typedef float V64 __attribute__((vector_size(64))); typedef union { V32 v; V16 a[2]; } R; __attribute__((target("avx512f"))) R probe(R x){return x;}
+@@ aggregate-18-avx512f-external
+flags 
+mode -S
+expect error:AVX vector argument or return ABI
+---
+typedef float V16 __attribute__((vector_size(16))); typedef float V32 __attribute__((vector_size(32))); typedef float V64 __attribute__((vector_size(64))); typedef union { V32 v; V16 a[2]; } R; __attribute__((target("avx512f"))) extern R callee(R); R probe(R x){return callee(x);}
+@@ aggregate-19-sse2-global
+flags -msse2
+mode -S
+expect ok
+asm-lacks %ymm0
+---
+typedef float V16 __attribute__((vector_size(16))); typedef float V32 __attribute__((vector_size(32))); typedef float V64 __attribute__((vector_size(64))); typedef union { V32 v; long a[4]; } R; R probe(R x){return x;}
+@@ aggregate-19-sse2-attribute
+flags 
+mode -S
+expect ok
+asm-lacks %ymm0
+---
+typedef float V16 __attribute__((vector_size(16))); typedef float V32 __attribute__((vector_size(32))); typedef float V64 __attribute__((vector_size(64))); typedef union { V32 v; long a[4]; } R; __attribute__((target("sse2"))) R probe(R x){return x;}
+@@ aggregate-19-sse2-external
+flags 
+mode -S
+expect ok
+asm-lacks %ymm0
+---
+typedef float V16 __attribute__((vector_size(16))); typedef float V32 __attribute__((vector_size(32))); typedef float V64 __attribute__((vector_size(64))); typedef union { V32 v; long a[4]; } R; __attribute__((target("sse2"))) extern R callee(R); R probe(R x){return callee(x);}
+@@ aggregate-19-avx-global
+flags -mavx
+mode -S
+expect ok
+asm-has %ymm0
+---
+typedef float V16 __attribute__((vector_size(16))); typedef float V32 __attribute__((vector_size(32))); typedef float V64 __attribute__((vector_size(64))); typedef union { V32 v; long a[4]; } R; R probe(R x){return x;}
+@@ aggregate-19-avx-attribute
+flags 
+mode -S
+expect ok
+asm-has %ymm0
+---
+typedef float V16 __attribute__((vector_size(16))); typedef float V32 __attribute__((vector_size(32))); typedef float V64 __attribute__((vector_size(64))); typedef union { V32 v; long a[4]; } R; __attribute__((target("avx"))) R probe(R x){return x;}
+@@ aggregate-19-avx-external
+flags 
+mode -S
+expect error:AVX vector argument or return ABI
+---
+typedef float V16 __attribute__((vector_size(16))); typedef float V32 __attribute__((vector_size(32))); typedef float V64 __attribute__((vector_size(64))); typedef union { V32 v; long a[4]; } R; __attribute__((target("avx"))) extern R callee(R); R probe(R x){return callee(x);}
+@@ aggregate-19-avx512f-global
+flags -mavx512f
+mode -S
+expect ok
+asm-has %ymm0
+---
+typedef float V16 __attribute__((vector_size(16))); typedef float V32 __attribute__((vector_size(32))); typedef float V64 __attribute__((vector_size(64))); typedef union { V32 v; long a[4]; } R; R probe(R x){return x;}
+@@ aggregate-19-avx512f-attribute
+flags 
+mode -S
+expect ok
+asm-has %ymm0
+---
+typedef float V16 __attribute__((vector_size(16))); typedef float V32 __attribute__((vector_size(32))); typedef float V64 __attribute__((vector_size(64))); typedef union { V32 v; long a[4]; } R; __attribute__((target("avx512f"))) R probe(R x){return x;}
+@@ aggregate-19-avx512f-external
+flags 
+mode -S
+expect error:AVX vector argument or return ABI
+---
+typedef float V16 __attribute__((vector_size(16))); typedef float V32 __attribute__((vector_size(32))); typedef float V64 __attribute__((vector_size(64))); typedef union { V32 v; long a[4]; } R; __attribute__((target("avx512f"))) extern R callee(R); R probe(R x){return callee(x);}
+@@ aggregate-20-sse2-global
+flags -msse2
+mode -S
+expect ok
+asm-lacks %ymm0
+---
+typedef float V16 __attribute__((vector_size(16))); typedef float V32 __attribute__((vector_size(32))); typedef float V64 __attribute__((vector_size(64))); typedef union { V32 v; struct { V16 a[2]; } s; } R; R probe(R x){return x;}
+@@ aggregate-20-sse2-attribute
+flags 
+mode -S
+expect ok
+asm-lacks %ymm0
+---
+typedef float V16 __attribute__((vector_size(16))); typedef float V32 __attribute__((vector_size(32))); typedef float V64 __attribute__((vector_size(64))); typedef union { V32 v; struct { V16 a[2]; } s; } R; __attribute__((target("sse2"))) R probe(R x){return x;}
+@@ aggregate-20-sse2-external
+flags 
+mode -S
+expect ok
+asm-lacks %ymm0
+---
+typedef float V16 __attribute__((vector_size(16))); typedef float V32 __attribute__((vector_size(32))); typedef float V64 __attribute__((vector_size(64))); typedef union { V32 v; struct { V16 a[2]; } s; } R; __attribute__((target("sse2"))) extern R callee(R); R probe(R x){return callee(x);}
+@@ aggregate-20-avx-global
+flags -mavx
+mode -S
+expect ok
+asm-lacks %ymm0
+---
+typedef float V16 __attribute__((vector_size(16))); typedef float V32 __attribute__((vector_size(32))); typedef float V64 __attribute__((vector_size(64))); typedef union { V32 v; struct { V16 a[2]; } s; } R; R probe(R x){return x;}
+@@ aggregate-20-avx-attribute
+flags 
+mode -S
+expect ok
+asm-lacks %ymm0
+---
+typedef float V16 __attribute__((vector_size(16))); typedef float V32 __attribute__((vector_size(32))); typedef float V64 __attribute__((vector_size(64))); typedef union { V32 v; struct { V16 a[2]; } s; } R; __attribute__((target("avx"))) R probe(R x){return x;}
+@@ aggregate-20-avx-external
+flags 
+mode -S
+expect ok
+asm-lacks %ymm0
+---
+typedef float V16 __attribute__((vector_size(16))); typedef float V32 __attribute__((vector_size(32))); typedef float V64 __attribute__((vector_size(64))); typedef union { V32 v; struct { V16 a[2]; } s; } R; __attribute__((target("avx"))) extern R callee(R); R probe(R x){return callee(x);}
+@@ aggregate-20-avx512f-global
+flags -mavx512f
+mode -S
+expect ok
+asm-lacks %ymm0
+---
+typedef float V16 __attribute__((vector_size(16))); typedef float V32 __attribute__((vector_size(32))); typedef float V64 __attribute__((vector_size(64))); typedef union { V32 v; struct { V16 a[2]; } s; } R; R probe(R x){return x;}
+@@ aggregate-20-avx512f-attribute
+flags 
+mode -S
+expect ok
+asm-lacks %ymm0
+---
+typedef float V16 __attribute__((vector_size(16))); typedef float V32 __attribute__((vector_size(32))); typedef float V64 __attribute__((vector_size(64))); typedef union { V32 v; struct { V16 a[2]; } s; } R; __attribute__((target("avx512f"))) R probe(R x){return x;}
+@@ aggregate-20-avx512f-external
+flags 
+mode -S
+expect ok
+asm-lacks %ymm0
+---
+typedef float V16 __attribute__((vector_size(16))); typedef float V32 __attribute__((vector_size(32))); typedef float V64 __attribute__((vector_size(64))); typedef union { V32 v; struct { V16 a[2]; } s; } R; __attribute__((target("avx512f"))) extern R callee(R); R probe(R x){return callee(x);}
+@@ aggregate-21-sse2-global
+flags -msse2
+mode -S
+expect ok
+asm-lacks %ymm0
+---
+typedef float V16 __attribute__((vector_size(16))); typedef float V32 __attribute__((vector_size(32))); typedef float V64 __attribute__((vector_size(64))); typedef union { V32 v; unsigned :1; } R; R probe(R x){return x;}
+@@ aggregate-21-sse2-attribute
+flags 
+mode -S
+expect ok
+asm-lacks %ymm0
+---
+typedef float V16 __attribute__((vector_size(16))); typedef float V32 __attribute__((vector_size(32))); typedef float V64 __attribute__((vector_size(64))); typedef union { V32 v; unsigned :1; } R; __attribute__((target("sse2"))) R probe(R x){return x;}
+@@ aggregate-21-sse2-external
+flags 
+mode -S
+expect ok
+asm-lacks %ymm0
+---
+typedef float V16 __attribute__((vector_size(16))); typedef float V32 __attribute__((vector_size(32))); typedef float V64 __attribute__((vector_size(64))); typedef union { V32 v; unsigned :1; } R; __attribute__((target("sse2"))) extern R callee(R); R probe(R x){return callee(x);}
+@@ aggregate-21-avx-global
+flags -mavx
+mode -S
+expect ok
+asm-has %ymm0
+---
+typedef float V16 __attribute__((vector_size(16))); typedef float V32 __attribute__((vector_size(32))); typedef float V64 __attribute__((vector_size(64))); typedef union { V32 v; unsigned :1; } R; R probe(R x){return x;}
+@@ aggregate-21-avx-attribute
+flags 
+mode -S
+expect ok
+asm-has %ymm0
+---
+typedef float V16 __attribute__((vector_size(16))); typedef float V32 __attribute__((vector_size(32))); typedef float V64 __attribute__((vector_size(64))); typedef union { V32 v; unsigned :1; } R; __attribute__((target("avx"))) R probe(R x){return x;}
+@@ aggregate-21-avx-external
+flags 
+mode -S
+expect error:AVX vector argument or return ABI
+---
+typedef float V16 __attribute__((vector_size(16))); typedef float V32 __attribute__((vector_size(32))); typedef float V64 __attribute__((vector_size(64))); typedef union { V32 v; unsigned :1; } R; __attribute__((target("avx"))) extern R callee(R); R probe(R x){return callee(x);}
+@@ aggregate-21-avx512f-global
+flags -mavx512f
+mode -S
+expect ok
+asm-has %ymm0
+---
+typedef float V16 __attribute__((vector_size(16))); typedef float V32 __attribute__((vector_size(32))); typedef float V64 __attribute__((vector_size(64))); typedef union { V32 v; unsigned :1; } R; R probe(R x){return x;}
+@@ aggregate-21-avx512f-attribute
+flags 
+mode -S
+expect ok
+asm-has %ymm0
+---
+typedef float V16 __attribute__((vector_size(16))); typedef float V32 __attribute__((vector_size(32))); typedef float V64 __attribute__((vector_size(64))); typedef union { V32 v; unsigned :1; } R; __attribute__((target("avx512f"))) R probe(R x){return x;}
+@@ aggregate-21-avx512f-external
+flags 
+mode -S
+expect error:AVX vector argument or return ABI
+---
+typedef float V16 __attribute__((vector_size(16))); typedef float V32 __attribute__((vector_size(32))); typedef float V64 __attribute__((vector_size(64))); typedef union { V32 v; unsigned :1; } R; __attribute__((target("avx512f"))) extern R callee(R); R probe(R x){return callee(x);}
+@@ aggregate-22-sse2-global
+flags -msse2
+mode -S
+expect ok
+asm-lacks %ymm0
+---
+typedef float V16 __attribute__((vector_size(16))); typedef float V32 __attribute__((vector_size(32))); typedef float V64 __attribute__((vector_size(64))); typedef struct { V32 v; unsigned :0; } R; R probe(R x){return x;}
+@@ aggregate-22-sse2-attribute
+flags 
+mode -S
+expect ok
+asm-lacks %ymm0
+---
+typedef float V16 __attribute__((vector_size(16))); typedef float V32 __attribute__((vector_size(32))); typedef float V64 __attribute__((vector_size(64))); typedef struct { V32 v; unsigned :0; } R; __attribute__((target("sse2"))) R probe(R x){return x;}
+@@ aggregate-22-sse2-external
+flags 
+mode -S
+expect ok
+asm-lacks %ymm0
+---
+typedef float V16 __attribute__((vector_size(16))); typedef float V32 __attribute__((vector_size(32))); typedef float V64 __attribute__((vector_size(64))); typedef struct { V32 v; unsigned :0; } R; __attribute__((target("sse2"))) extern R callee(R); R probe(R x){return callee(x);}
+@@ aggregate-22-avx-global
+flags -mavx
+mode -S
+expect ok
+asm-has %ymm0
+---
+typedef float V16 __attribute__((vector_size(16))); typedef float V32 __attribute__((vector_size(32))); typedef float V64 __attribute__((vector_size(64))); typedef struct { V32 v; unsigned :0; } R; R probe(R x){return x;}
+@@ aggregate-22-avx-attribute
+flags 
+mode -S
+expect ok
+asm-has %ymm0
+---
+typedef float V16 __attribute__((vector_size(16))); typedef float V32 __attribute__((vector_size(32))); typedef float V64 __attribute__((vector_size(64))); typedef struct { V32 v; unsigned :0; } R; __attribute__((target("avx"))) R probe(R x){return x;}
+@@ aggregate-22-avx-external
+flags 
+mode -S
+expect error:AVX vector argument or return ABI
+---
+typedef float V16 __attribute__((vector_size(16))); typedef float V32 __attribute__((vector_size(32))); typedef float V64 __attribute__((vector_size(64))); typedef struct { V32 v; unsigned :0; } R; __attribute__((target("avx"))) extern R callee(R); R probe(R x){return callee(x);}
+@@ aggregate-22-avx512f-global
+flags -mavx512f
+mode -S
+expect ok
+asm-has %ymm0
+---
+typedef float V16 __attribute__((vector_size(16))); typedef float V32 __attribute__((vector_size(32))); typedef float V64 __attribute__((vector_size(64))); typedef struct { V32 v; unsigned :0; } R; R probe(R x){return x;}
+@@ aggregate-22-avx512f-attribute
+flags 
+mode -S
+expect ok
+asm-has %ymm0
+---
+typedef float V16 __attribute__((vector_size(16))); typedef float V32 __attribute__((vector_size(32))); typedef float V64 __attribute__((vector_size(64))); typedef struct { V32 v; unsigned :0; } R; __attribute__((target("avx512f"))) R probe(R x){return x;}
+@@ aggregate-22-avx512f-external
+flags 
+mode -S
+expect error:AVX vector argument or return ABI
+---
+typedef float V16 __attribute__((vector_size(16))); typedef float V32 __attribute__((vector_size(32))); typedef float V64 __attribute__((vector_size(64))); typedef struct { V32 v; unsigned :0; } R; __attribute__((target("avx512f"))) extern R callee(R); R probe(R x){return callee(x);}
+@@ layout-32
+flags 
+mode -fsyntax-only
+expect ok
+---
+typedef float V __attribute__((vector_size(32))); struct R {char c; V v;}; _Static_assert(_Alignof(V)==32,"vector alignment"); _Static_assert(__builtin_offsetof(struct R,v)==32,"field offset"); _Static_assert(sizeof(struct R)==64,"record size");
+@@ layout-32-mavx
+flags -mavx
+mode -fsyntax-only
+expect ok
+---
+typedef float V __attribute__((vector_size(32))); struct R {char c; V v;}; _Static_assert(_Alignof(V)==32,"vector alignment"); _Static_assert(__builtin_offsetof(struct R,v)==32,"field offset"); _Static_assert(sizeof(struct R)==64,"record size");
+@@ layout-32-mavx512f
+flags -mavx512f
+mode -fsyntax-only
+expect ok
+---
+typedef float V __attribute__((vector_size(32))); struct R {char c; V v;}; _Static_assert(_Alignof(V)==32,"vector alignment"); _Static_assert(__builtin_offsetof(struct R,v)==32,"field offset"); _Static_assert(sizeof(struct R)==64,"record size");
+@@ layout-64
+flags 
+mode -fsyntax-only
+expect ok
+---
+typedef float V __attribute__((vector_size(64))); struct R {char c; V v;}; _Static_assert(_Alignof(V)==64,"vector alignment"); _Static_assert(__builtin_offsetof(struct R,v)==64,"field offset"); _Static_assert(sizeof(struct R)==128,"record size");
+@@ layout-64-mavx
+flags -mavx
+mode -fsyntax-only
+expect ok
+---
+typedef float V __attribute__((vector_size(64))); struct R {char c; V v;}; _Static_assert(_Alignof(V)==64,"vector alignment"); _Static_assert(__builtin_offsetof(struct R,v)==64,"field offset"); _Static_assert(sizeof(struct R)==128,"record size");
+@@ layout-64-mavx512f
+flags -mavx512f
+mode -fsyntax-only
+expect ok
+---
+typedef float V __attribute__((vector_size(64))); struct R {char c; V v;}; _Static_assert(_Alignof(V)==64,"vector alignment"); _Static_assert(__builtin_offsetof(struct R,v)==64,"field offset"); _Static_assert(sizeof(struct R)==128,"record size");
+@@ named-variadic-32-vector-arg
+flags -mavx
+mode -S
+expect ok
+---
+typedef float V __attribute__((vector_size(32))); typedef V A; extern int named(A,...); int f(A x){return named(x,1);}
+@@ named-variadic-32-vector-result
+flags -mavx
+mode -S
+expect ok
+---
+typedef float V __attribute__((vector_size(32))); typedef V A; extern A named(int,...); A f(void){return named(1,2);}
+@@ named-variadic-32-struct-arg
+flags -mavx
+mode -S
+expect ok
+---
+typedef float V __attribute__((vector_size(32))); typedef struct { V v; } A; extern int named(A,...); int f(A x){return named(x,1);}
+@@ named-variadic-32-struct-result
+flags -mavx
+mode -S
+expect ok
+---
+typedef float V __attribute__((vector_size(32))); typedef struct { V v; } A; extern A named(int,...); A f(void){return named(1,2);}
+@@ named-variadic-32-union-arg
+flags -mavx
+mode -S
+expect ok
+---
+typedef float V __attribute__((vector_size(32))); typedef union { V v; } A; extern int named(A,...); int f(A x){return named(x,1);}
+@@ named-variadic-32-union-result
+flags -mavx
+mode -S
+expect ok
+---
+typedef float V __attribute__((vector_size(32))); typedef union { V v; } A; extern A named(int,...); A f(void){return named(1,2);}
+@@ named-variadic-64-vector-arg
+flags -mavx512f
+mode -S
+expect ok
+---
+typedef float V __attribute__((vector_size(64))); typedef V A; extern int named(A,...); int f(A x){return named(x,1);}
+@@ named-variadic-64-vector-result
+flags -mavx512f
+mode -S
+expect ok
+---
+typedef float V __attribute__((vector_size(64))); typedef V A; extern A named(int,...); A f(void){return named(1,2);}
+@@ named-variadic-64-struct-arg
+flags -mavx512f
+mode -S
+expect ok
+---
+typedef float V __attribute__((vector_size(64))); typedef struct { V v; } A; extern int named(A,...); int f(A x){return named(x,1);}
+@@ named-variadic-64-struct-result
+flags -mavx512f
+mode -S
+expect ok
+---
+typedef float V __attribute__((vector_size(64))); typedef struct { V v; } A; extern A named(int,...); A f(void){return named(1,2);}
+@@ named-variadic-64-union-arg
+flags -mavx512f
+mode -S
+expect ok
+---
+typedef float V __attribute__((vector_size(64))); typedef union { V v; } A; extern int named(A,...); int f(A x){return named(x,1);}
+@@ named-variadic-64-union-result
+flags -mavx512f
+mode -S
+expect ok
+---
+typedef float V __attribute__((vector_size(64))); typedef union { V v; } A; extern A named(int,...); A f(void){return named(1,2);}

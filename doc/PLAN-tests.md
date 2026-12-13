@@ -225,6 +225,7 @@ Left: `vcc-gcc-dg.py` and `vcc-torture-execute.py` (need the fetched work/testsu
   units are files under `src/test/vir/virgen`.
 
 - T7, x86features: `suite x86features` (355 cases against src/test/x86features/expected.txt, taken once from clang; `x86native-test.c` is now the unit test `unit-x86native`).  NOTE: in-process `-dM -E` on parallel threads printed corrupted function-like macro names, so the suite forks per case (a thread-safety bug to look at).
+- T7, x86target: `suite x86target` (344: probes.txt = clang's verdicts and LLVM signatures taken once, the variadic programs linked with clang's callee and caller assembly in src/test/x86target/variadic, run natively); 0.5 s vs 10.7 s.  Not kept: the declaration-cache replay of the nested-target probe.
 - T7, native programs: `src/bin/vtest/native.{h,cpp}` links objects with vlink (in a forked child) against the host's glibc
   (crt files, libgcc, libc) and runs them: suites `interrupt` (24), `host-dispatch` (CRC32C/lexer SIMD combinations, probe
   built by vpp against libc++), `vlink-dyn` (30: six programs, five modes, outputs `src/test/vlink-dyn/*.expected` taken once
