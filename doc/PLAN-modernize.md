@@ -91,7 +91,7 @@ Disabled, with the reason:
 
 Each module: `bench/refactor.py tidy CHECKS PATH --headers RE --commit
 --enforce CHECKS`, hand fixes for what has no fix-it, then
-`bench/vccbuild.py --no-unity`, `bench/std-headers.py`,
+`bench/cmake --no-unity`, `bench/std-headers.py`,
 `bench/quality.py --check`, the C++ source checks (`cxx-spec-refs`,
 `cxx-spec-anchors --check`, `cxx-nullptr --check`); the C++ front end also
 `cxx-fe-bench.py --against` (budget +0.5% instructions), hot paths

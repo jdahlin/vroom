@@ -89,7 +89,7 @@ and need rechecking against VIR.
   csmith/yarpgen programs as a differential oracle under qemu), `fuzz-as`
   (assembler text), `fuzz-elf` (ld `parse_obj`/`add_archive`, objcopy
   `elf_open`, nm on raw bytes), `fuzz-ar`.  Each with `regress/<target>/`
-  replayed by `bench/vccbuild.py fuzz-regress`.
+  replayed by `cmake --build --preset vcc --target fuzz-regress`.
 - [ ] **T10 random-program differential testing.**  `bench/vcc-csmith.py`:
   csmith / yarpgen programs (checksum output) built by clang -O0 and vcc,
   run under qemu, compare.  Minutes per run, reduce failures with creduce

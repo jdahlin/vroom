@@ -306,10 +306,10 @@ def cmd_mkbase(rev, quiet=False):
             a = subprocess.run(['git', '-C', R, 'archive', sha_, *paths], capture_output=True, check=True).stdout
             subprocess.run(['tar', '-x', '-C', d], input=a, check=True)
             if os.path.exists(f'{d}/{top}/CMakeLists.txt'):	# CMake since the Makefile went
-                import vccbuild
+                from hostenv import cmake_build
                 log = f'{d}/build.log'
                 with open(log, 'w') as f:
-                    rc = vccbuild.build(['vcc'], base_out(d, top), 6, src=f'{d}/{top}', stdout=f, stderr=subprocess.STDOUT)
+                    rc = cmake_build(['vcc'], base_out(d, top), 6, src=f'{d}/{top}', stdout=f, stderr=subprocess.STDOUT)
                 if rc: die(f'base build failed:\n{open(log).read()[-3000:]}')
             else:
                 p = subprocess.run(['make', '-C', f'{d}/{top}', '-j', '6', 'vcc'], capture_output=True, text=True)

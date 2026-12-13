@@ -4,7 +4,7 @@
 # build tree holds CMake's files and the objects.  Every choice is a cache
 # option set at configure time; nothing is read from the environment.
 #
-#   bench/vccbuild.py [-j N] TARGET...     # what scripts and CI run (tree: OUT's sibling cmake/NAME)
+#   bench/cmake [-j N] TARGET...     # what scripts and CI run (tree: OUT's sibling cmake/NAME)
 #   cmake --preset vcc && cmake --build --preset vcc     # by hand, from src/ (tree: build/cmake/PRESET)
 #
 # Targets: vcc (every tool, the default), vref, vbuild, vccrt,
@@ -51,10 +51,14 @@ set(VCC_PGO "" CACHE STRING "PGO flag: -fprofile-instr-generate, or -fprofile-in
 set(VCC_HOST_CPU "" CACHE STRING "Host CPU flags (default: -mcpu=native or apple-m1 on arm64, -march=x86-64 -mtune=generic on x86-64)")
 set(VCCRT_CC "" CACHE STRING "vccrt: the target compiler (runtime/build.sh's CC; default vcc's own vpp)")
 set(VCCRT_AR "" CACHE STRING "vccrt: the archiver (runtime/build.sh's AR; default vcc's own var)")
-find_program(VCC_CCACHE ccache)
-if(VCC_CCACHE)
-  set(CMAKE_C_COMPILER_LAUNCHER "${VCC_CCACHE}")
-  set(CMAKE_CXX_COMPILER_LAUNCHER "${VCC_CCACHE}")
+# ccache, when installed, for every compile (rebuilds after a switch of branch or a clean
+# are mostly hits); -DVCC_CCACHE=OFF compiles without it
+option(VCC_CCACHE "Compile through ccache when it is installed" ON)
+find_program(VCC_CCACHE_PROGRAM ccache)
+if(VCC_CCACHE AND VCC_CCACHE_PROGRAM)
+  set(CMAKE_C_COMPILER_LAUNCHER "${VCC_CCACHE_PROGRAM}")
+  set(CMAKE_CXX_COMPILER_LAUNCHER "${VCC_CCACHE_PROGRAM}")
+  set(CMAKE_ASM_COMPILER_LAUNCHER "${VCC_CCACHE_PROGRAM}")
 endif()
 
 set(CMAKE_EXPORT_COMPILE_COMMANDS ON)

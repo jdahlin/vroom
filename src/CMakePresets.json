@@ -38,7 +38,15 @@
   "buildPresets": [
     { "name": "vcc", "configurePreset": "vcc" },
     { "name": "vcc-parts", "configurePreset": "vcc-parts" },
+    { "name": "vref", "configurePreset": "vcc", "targets": ["vref"] },
+    { "name": "vbuild", "configurePreset": "vcc", "targets": ["vbuild"] },
     { "name": "vcc-asan", "configurePreset": "vcc-asan" },
     { "name": "vcc-tsan", "configurePreset": "vcc-tsan" }
+  ],
+  "testPresets": [
+    { "name": "vcc", "configurePreset": "vcc", "output": { "outputOnFailure": true } },
+    { "name": "x86", "inherits": "vcc", "filter": { "include": { "label": "x86" } } },
+    { "name": "vtest", "inherits": "vcc", "filter": { "include": { "label": "vtest" } } },
+    { "name": "vir", "inherits": "vcc", "filter": { "include": { "label": "vir" } } }
   ]
 }

@@ -13,11 +13,11 @@
          host tools) or work/build-linux (Linux: clang, glibc host tools);
          override with $VCC_KTREE.  PPREF/ASREF: clang's reference outputs
          for that tree (work/ppref, work/asref; -linux suffix on Linux)
-  BUILD  where bench/vccbuild.py puts vcc: build/src on macOS, build/linux/src
+  BUILD  where cmake --build --preset vcc --target puts vcc: build/src on macOS, build/linux/src
          on Linux (the tree may be shared with a Mac through a bind mount);
          override with $VCC_BUILD
 """
-import os, platform, re, shutil
+import os, platform, re, shutil, subprocess
 
 R = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 LINUX = platform.system() == 'Linux'
@@ -142,3 +142,21 @@ def wine_start(prefix, persist=60):
     subprocess.run([WINE, 'cmd', '/c', 'exit'], env=env, stdin=subprocess.DEVNULL,
                    stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=300)
     return env
+
+
+def cmake_build(targets, out, jobs=None, src=None, unity=True, defs=(), keep_going=False, **kw):
+    """configure src/ into a tree next to OUT (cmake/NAME) and build TARGETS: for scripts that
+    need a build of another revision, another OUT or flags; by hand it is `cmake --preset vcc`
+    and `cmake --build --preset vcc` in src/"""
+    import subprocess
+    src = src or os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'src')
+    out = os.path.abspath(out)
+    tree = os.path.join(os.path.dirname(out), 'cmake', os.path.basename(out) + ('' if unity else '-parts'))
+    cfg = ['cmake', '-S', src, '-B', tree, '-G', 'Ninja', '--log-level=WARNING', '-DCMAKE_C_COMPILER=clang',
+           '-DCMAKE_CXX_COMPILER=clang++', '-DCMAKE_ASM_COMPILER=clang', f'-DVCC_OUT={out}',
+           f'-DVCC_UNITY={"ON" if unity else "OFF"}'] + [f'-D{d}' for d in defs]
+    rc = subprocess.run(cfg, **kw).returncode
+    if rc:
+        return rc
+    cmd = ['cmake', '--build', tree, '--target', *targets] + (['-j', str(jobs)] if jobs else []) + (['--', '-k', '0'] if keep_going else [])
+    return subprocess.run(cmd, **kw).returncode

@@ -191,7 +191,7 @@ def table(name, tot, ok, bad):
 
 def main():
     if not os.path.exists(VPP):
-        sys.exit(f'{VPP} not found (bench/vccbuild.py vcc, or --bin-dir)')
+        sys.exit(f'{VPP} not found (cmake --build --preset vcc, or --bin-dir)')
     gens = {'suites': suites, 'kernel': kernel, 'sqlite': sqlite}
     missing = []
     for name in want:

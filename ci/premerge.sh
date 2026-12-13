@@ -66,9 +66,9 @@ has() {	# has FILE TEXT: FILE exists and contains TEXT (a feature guard)
 	[ -f "$1" ] && grep -qF -- "$2" "$1"
 }
 
-build() {	# build TARGET [-D VAR=VALUE]: bench/vccbuild.py (CMake); a build failure ends the job
+build() {	# build PRESET: cmake --preset and --build --preset (src/CMakePresets.json); a build failure ends the job
 	echo "::group::build $1"
-	if ! python3 bench/vccbuild.py -j "$J" "$@" > "$LOGS/build-$1.log" 2>&1; then
+	if ! (cd src && cmake --preset "$1" "${@:2}" && cmake --build --preset "$1" -j "$J") > "$LOGS/build-$1.log" 2>&1; then
 		tail -n 60 "$LOGS/build-$1.log"; echo "::endgroup::"
 		echo "FAIL build $1"; exit 1
 	fi
@@ -160,7 +160,7 @@ generic)
 		--registry "$BUILD/generated/include/frontend/integer-builtins.inc"
 	step builtin-integer-arity python3 bench/vcc-builtins.py --check-integer-arity --vpp "$BUILD/vpp"
 	step builtin-stubs python3 bench/vcc-builtins.py --check-stubs --vpp "$BUILD/vpp"
-	step clang-builtin-reader python3 bench/vccbuild.py -j "$J" --out "$BUILD" clang-builtin-reader-check
+	step clang-builtin-reader cmake --build --preset vcc --target clang-builtin-reader-check -j "$J"
 	step builtin-typed-samples python3 bench/vcc-builtins.py --clang-vendored --sample-calls \
 		--clang-reader "$BUILD/clang-builtin-reader" --vpp "$BUILD/vpp"
 	step memory-cells-generated python3 src/tools/gen-memory-cells.py --check
@@ -207,7 +207,7 @@ generic)
 	step host-portability python3 bench/host-portability.py --check
 	step type-names python3 bench/type-names.py
 	# each file of the C++ front end alone, with its flags (no RTTI, no C++ library, -Werror)
-	step cxx-files-alone python3 bench/vccbuild.py -k -j "$J" cplusplus-check
+	step cxx-files-alone cmake --build --preset vcc --target cplusplus-check -j "$J" -- -k 0
 	# no lambda that captures by reference is kept, returned or erased (rule 15)
 	step cxx-lambda-escape-cases env PATH="${LLVM:-/usr/lib/llvm-23}/bin:$PATH" python3 bench/cxx-lambda-escape.py --require --selftest
 	step cxx-lambda-escape env PATH="${LLVM:-/usr/lib/llvm-23}/bin:$PATH" python3 bench/cxx-lambda-escape.py -j "$J" --require --generated "$BUILD/generated/include"
@@ -304,7 +304,7 @@ asan)
 	step vlink-pe-bad python3 bench/vlink-pe-bad.py --bin-dir "$B"
 	# the fuzz targets (ASan+UBSan, libFuzzer from libclang-rt-N-dev when present, else test/fuzz/driver.c)
 	# build and replay test/fuzz/regress: replay only, no fuzzing; a build break or a failing input fails the job
-	step fuzz-regress python3 bench/vccbuild.py -j "$J" fuzz-regress
+	step fuzz-regress cmake --build --preset vcc --target fuzz-regress -j "$J"
 	;;
 tsan)
 	build vcc-tsan
@@ -339,10 +339,8 @@ macos)
 	step ctests-tsan env VCC_BIN="$(dirname "$BUILD")/src-tsan" VCC_TIMEOUT_SCALE=6 python3 bench/vcc-ctests.py -j "$J" --suite vcc
 	step vlink-macho python3 bench/vlink-macho.py --base "$BUILD"
 	SEED=$(dirname "$BUILD")/self-seed
-	step self-host python3 bench/vccbuild.py -j "$J" --out "$SEED" \
-		-D CMAKE_CXX_COMPILER="$BUILD/vcc" -D CMAKE_C_COMPILER="$BUILD/vcc" \
-		-D CMAKE_C_COMPILER_WORKS=1 -D CMAKE_CXX_COMPILER_WORKS=1 \
-		-D VCC_BUILTIN_READER_CXX=clang++ vcc
+	step self-host sh -c 'cmake -S src -B "$1/../cmake/self" -G Ninja -DVCC_OUT="$1" -DCMAKE_CXX_COMPILER="$2/vcc" -DCMAKE_C_COMPILER="$2/vcc" \
+		-DCMAKE_C_COMPILER_WORKS=1 -DCMAKE_CXX_COMPILER_WORKS=1 -DVCC_BUILTIN_READER_CXX=clang++ -DCMAKE_ASM_COMPILER=clang && cmake --build "$1/../cmake/self" -j "$3"' sh "$SEED" "$BUILD" "$J"
 	# the shim's vcc/vccd pair is keyed on $UID only (protocol.h
 	# vccd_socket_default): a vccd left running from an earlier build (the
 	# just-built host vcc, above) would otherwise silently mismatch the

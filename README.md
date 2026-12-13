@@ -20,7 +20,7 @@ For an end-to-end build, the smaller arm64 configuration took **9.9 s** on an M1
 Build with clang on Apple Silicon or Linux (arm64 or x86-64). To compile and run a native C program:
 
 ```sh
-python3 bench/vccbuild.py -j 6 vcc
+(cd src && cmake --preset vcc && cmake --build --preset vcc)
 case "$(uname -s)" in
   Linux) export PATH="$PWD/build/linux/src:$PATH" ;;
   Darwin) export PATH="$PWD/build/src:$PATH" ;;
@@ -39,7 +39,7 @@ bench/vccd-kbuild.sh work/build-X -j 6
 python3 bench/boot-test.py --kernel work/build-X/arch/arm64/boot/Image --timeout 60
 ```
 
-Build the C and C++ source refactoring tool separately with `bench/vccbuild.py -j 6 vref`. It previews local renames, signature changes and statement extraction as unified diffs. [vref commands and supported forms](doc/vref.md)
+Build the C and C++ source refactoring tool separately with `cmake --build --preset vref`. It previews local renames, signature changes and statement extraction as unified diffs. [vref commands and supported forms](doc/vref.md)
 
 ## Compiler status
 
@@ -61,7 +61,18 @@ bench/vir-test.py -j 6       # Check the IR parser, printer and verifier
 bench/vbench.py gate         # Compare instructions against the merge base (1% budget)
 ```
 
-Run the arm64 CI suite locally with `env/linux/run.sh ci/premerge.sh arm64`. For sanitizer builds, use `bench/vccbuild.py -j 6 vcc-asan` or `vcc-tsan`. The [contributor notes](AGENTS.md) cover file-by-file builds, fuzzing and the kernel parity tests.
+Tests are CMake's: configure and build as above, then run them with CTest from `src/`:
+
+```
+cd src
+cmake --preset vcc && cmake --build --preset vcc
+ctest --preset vcc                 # every test in src/tests.cmake
+ctest --preset x86                 # one label (x86, vtest, vir); or ctest --test-dir ../build/cmake/vcc -L vtest -R NAME
+```
+
+A new test is a `vcc_test(...)` line in [src/tests.cmake](src/tests.cmake); programs a test compiles and runs go through vtest (one build process, one run process, see [contributor notes](AGENTS.md)).
+
+Run the arm64 CI suite locally with `env/linux/run.sh ci/premerge.sh arm64`. For sanitizer builds, use `cmake --build --preset vcc-asan` or `vcc-tsan`. The [contributor notes](AGENTS.md) cover file-by-file builds, fuzzing and the kernel parity tests.
 
 ## Repository layout
 

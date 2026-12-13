@@ -1,6 +1,6 @@
-# The tests: `ctest` in the build tree, or `bench/vccbuild.py test [-L LABEL] [-R REGEX]`.
+# The tests: `ctest --preset vcc` (or x86, vtest, vir) in src/; the only entry point.
 # One list, so there is one answer to "what do I run".  A test is one of bench/'s
-# harnesses with its arguments; the tools are built first (`bench/vccbuild.py vcc`).
+# harnesses with its arguments; the tools are built first (`cmake --build --preset vcc`).
 # Labels: x86 (needs an x86-64 Linux host), vtest (runs its programs through
 # vtest: one build process, one run process; bench/vtestlib.py, AGENTS.md
 # "Running tests").  CI's x86 job is `ctest -L x86`.  New harnesses are added here.
