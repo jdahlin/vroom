@@ -662,3 +662,19 @@ only for x86-64; static locals of function-try handlers and statement
 expressions defined; `-g` keeps the C body until U2d moves the scopes and
 variable list to the builder (done: U2d slice 1, 487060720, `-g` is built without it); `-Wpsabi` calls stay with `-fvir-cxx=off`
 (TODO.md); consistency baseline blessed (direct default refusals listed).
+
+### Coverage of `lower/` in the default mode (2026-12-13)
+
+A `--coverage` build over src/test/cxx/run (2718 tests without an explicit
+`-fvir-cxx` flag, at -O0, -O2 and -O0 -g): `lower/` has 596 functions and 11568
+lines; 208 functions (4147 lines) never run, and about 5500 lines run in part.
+What still runs is the unit layer, not bodies: `translation_unit`, `symbol`,
+`class_type`, `type`, `definition_body` (the static locals, -Wpsabi),
+`initializer_list`, `typeinfo`, the vtable and VTT tables, `global_initializer`,
+`dynamic_initialization`, `thread_initializer`, `asm_statement`.  Of the data
+objects, 549 + 1014 const are raw bytes, 24 member pointers, 29 references, 26
+strings, 11 wide integers; the C initializer is still the answer for a const
+scalar whose initializer is a Conversion or Binary node (not a Constant), a
+class with a non-plain initializer (InitializerList), an Array of such, and
+references bound to a non-entity.  Those, then the symbol's C type for -g
+(D4), are what is left before `lower/` can go.
