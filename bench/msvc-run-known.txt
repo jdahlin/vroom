@@ -17,7 +17,7 @@ elementwise-scalar-saturation	oracle	exit 512 want 1	checks 64-bit long (LLP64 t
 class.friend-class-named-through-using-directive	oracle		Microsoft lookup: the friend is util::Tracker, so second::Tracker reading secret is ill-formed (clang -target x86_64-pc-windows-msvc rejects it too)
 delete-beside-member-new-template	oracle		-std=c++98 with the Windows SDK: the UCRT headers use noexcept (clang -target x86_64-pc-windows-msvc rejects them too)
 empty-subobjects	oracle	exit 26 want 0	checks Itanium sizes (B 4, G 5, H 2); cl.exe and clang for MSVC give 8, 4, 1
-member-pointer-dynamic-table	gap		front end refusal for this target: C++ code generation does not handle a zero-initialized object with a p
+member-pointer-dynamic-table	gap		front end refusal for this target: Windows x64 runs the C lowering for every function beside the direct builder (-fvir-cxx=on), and that one does not zero a class or array holding a data member pointer (null is -1); the direct builder now does
 musttail-preserve-most	gap		front end refusal for this target: x86-64: preserve_most and preserve_all are not supported with this cal
 musttail	gap		front end refusal for this target: cannot compile function '_ZL3addP10stage_listlDv4_fS1_S1_S1_': VIR: a 
 over.best.ics-float128-to-double-overload	oracle		__float128 is not supported on x86_64-pc-windows-msvc (clang rejects it too)

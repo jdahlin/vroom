@@ -791,6 +791,8 @@ class Emitter
     }
     bool scalar_of(QualifiedType t, Scalar &s) const;
     bool data_member_pointer(QualifiedType t) const;
+    bool null_member_pointers(QualifiedType t, uint64_t base,
+                              OwnedArray<uint64_t> &offsets) const;
     bool member_function_pointer(QualifiedType t) const;
     /* a value that lives in memory: a class, or a pointer to member
        function's pair */
@@ -1300,6 +1302,51 @@ bool Emitter::data_member_pointer(QualifiedType t) const
     const Type &k = record(t);
     return k.kind == Type::Kind::PointerToMember &&
            record(k.operand).kind != Type::Kind::Function;
+}
+
+/* [abi:data-member-pointers] where the pointers to data members of an object
+   of type t at offset base are: each is null (-1), not zero bytes.  False for
+   a class with virtual bases */
+bool Emitter::null_member_pointers(QualifiedType t, uint64_t base,
+                                   OwnedArray<uint64_t> &offsets) const
+{
+    if (!a.holds_data_member_pointer(t))
+        return true;
+    const Type &k = record(t);
+    if (k.kind == Type::Kind::Array) {
+        uint64_t element = a.size_of_type(k.operand);
+        uint64_t count = 0;
+        if (element)
+            count = a.size_of_type(t) / element;
+        for (uint64_t i = 0; i < count; i++)
+            if (!null_member_pointers(k.operand, base + i * element, offsets))
+                return false;
+        return true;
+    }
+    if (data_member_pointer(t)) {
+        offsets.append(base);
+        return true;
+    }
+    if (k.kind != Type::Kind::ClassType)
+        return false;
+    const Entity &c = a.entity_table[k.entity];
+    if (c.details().virtual_base_count)
+        return false;
+    for (EntityIndex bi : a.bases_of(c)) {
+        const Entity &base_class = a.entity_table[bi];
+        if (!null_member_pointers(base_class.type,
+                                  base + base_class.details().offset, offsets))
+            return false;
+    }
+    for (EntityIndex m : a.members_of(c)) {
+        const Entity &member = a.entity_table[m];
+        if (member.base_subobject)
+            continue;
+        if (!null_member_pointers(member.type, base + member.details().offset,
+                                  offsets))
+            return false;
+    }
+    return true;
 }
 
 bool Emitter::member_function_pointer(QualifiedType t) const
@@ -8889,18 +8936,23 @@ bool Emitter::initialize(const Address &x, QualifiedType t, SemanticIndex init)
            member is not all zero bytes; an empty class has no bytes of
            its own) */
         if (a.holds_data_member_pointer(t)) {
-            /* a pointer to data member, or an array of them: each -1;
-               a class holding one is not lowered */
-            QualifiedType element = t;
-            while (record(element).kind == Type::Kind::Array)
-                element = record(element).operand;
-            if (!data_member_pointer(element) || r.windows)
+            /* the bytes zero, then each pointer to a data member -1 */
+            OwnedArray<uint64_t> nulls;
+            if (!null_member_pointers(t, 0, nulls))
                 return refuse("a zero-initialized pointer to data member");
-            for (uint64_t at = 0; at < a.size_of_type(t); at += 8)
-                b->store({.address = b->offset(x.at, word(at)),
-                          .scalar = Scalar::I64,
-                          .align = align_at(x.align, at)},
-                         word(~uint64_t{0}));
+            b->fill(x.at, x.align, 0, copy_size(t));
+            for (uint64_t at : nulls) {
+                if (r.windows)
+                    b->store({.address = b->offset(x.at, word(at)),
+                              .scalar = Scalar::I32,
+                              .align = align_at(x.align, at)},
+                             b->integer(vir::Type::I32, -1));
+                else
+                    b->store({.address = b->offset(x.at, word(at)),
+                              .scalar = Scalar::I64,
+                              .align = align_at(x.align, at)},
+                             word(~uint64_t{0}));
+            }
             return true;
         }
         b->fill(x.at, x.align, 0, copy_size(t));
