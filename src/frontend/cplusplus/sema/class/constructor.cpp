@@ -4968,10 +4968,13 @@ AnalysisResult SemanticAnalysis::define_defaulted_special_member(
         if (entity_table[f].special == Entity::SpecialMember::Destructor)
             return not_supported_because(n, "class.default.ctor",
                                          "a destructor that would be deleted");
-        if (entity_table[f].details().inherited_constructor)
-            return not_supported_because(
-                n, "class.default.ctor",
-                "an inheriting constructor that would be deleted");
+        /* [namespace.udecl]/16 with [class.default.ctor]/2: an inheriting
+           constructor whose initialization would be ill-formed is deleted,
+           an error where it is used */
+        if (entity_table[f].details().inherited_constructor) {
+            entity_table[f].deleted = true;
+            return AnalysisResult::WellFormed;
+        }
         /* C++03 has no deleted functions: an implicit copy constructor
            whose definition is ill-formed is an error where it is used,
            reported at the class (cxx03_copy_used) */
