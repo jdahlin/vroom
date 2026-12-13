@@ -1311,14 +1311,20 @@ uint32_t CLowering::wide_integer(QualifiedType t, common::UInt128 v)
 /* [basic.start.static]/2: the object as bytes (raw-object.h), its relocations'
    symbols made here: false for anything RawObjectBuilder does not handle */
 bool CLowering::raw_object(uint32_t s, QualifiedType object,
-                           SemanticIndex definition)
+                           SemanticIndex definition, EntityIndex variable)
 {
-    RawObject raw;
-    if (!RawObjectBuilder(analysis, constants, vtable_layout,
-                          member_function_adj_shift(), evaluator,
-                          PP_IS_X86_64(target_id))
-             .build(object, definition, true, raw))
-        return false;
+    RawObject raw, from_tree;
+    RawObjectBuilder builder(analysis, constants, vtable_layout,
+                             member_function_adj_shift(), evaluator,
+                             PP_IS_X86_64(target_id));
+    if (!builder.build(object, definition, true, raw)) {
+        /* what the evaluator makes of it: constants, address trees */
+        SemanticIndex tree;
+        if (!evaluator.constant_tree(object, definition, variable, tree) ||
+            !builder.build(object, tree, true, from_tree))
+            return false;
+        return raw_data_set(s, from_tree);
+    }
     return raw_data_set(s, raw);
 }
 
@@ -1341,6 +1347,21 @@ bool CLowering::raw_data_set(uint32_t s, const RawObject &raw)
             string_literal_data(analysis, node(r.target.literal), data);
             sym = cc::ast_reference_string(cc::ast_builder_string_data(
                 c, data.bytes.data(), data.count, data.size, data.kind));
+        } else if (r.target.kind == RawObjectTarget::Kind::SourceLocation) {
+            location_reference = 0;
+            if (!SourceLocation(node(r.target.literal)))
+                return false;
+            sym = location_reference;
+        } else if (r.target.kind == RawObjectTarget::Kind::ExtendedTemporary) {
+            EntityIndex owner = r.target.entity;
+            if (!extended_temporary_data(
+                    owner, analysis.entity_table[owner].definition))
+                return false;
+            for (const ExtendedTemporarySymbol &made : extended_temporaries)
+                if (made.reference == owner)
+                    sym = made.symbol;
+            if (!sym)
+                return false;
         } else if (r.target.kind == RawObjectTarget::Kind::Function) {
             sym = symbol(r.target.entity, r.target.at);
             if (!sym)
@@ -1444,12 +1465,9 @@ bool CLowering::variable_definition(EntityIndex e)
             }
             return global_initializer(e, false);
         }
-        if (!raw_object(s, x.type, x.definition)) {
-            uint32_t init = expression(x.definition);
-            if (!init)
-                return false;
-            cc::ast_builder_symbol_body(c, s, init);
-        }
+        if (!raw_object(s, x.type, x.definition, e))
+            return fail("a constant initializer that is not emitted as data",
+                        node(x.definition).at);
         if (destructor && !needs_thread_wrapper(e)) {
             /* [basic.start.term]/1: constant-initialized, its destructor
                registered at start-up */

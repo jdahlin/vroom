@@ -1135,13 +1135,29 @@ bool SemanticAnalysis::integer_constant(SemanticIndex n, uint64_t &value)
 
 bool SemanticAnalysis::wide_integer_constant(SemanticIndex n, uint8_t *bytes)
 {
+    /* (evaluate_value answers "unknown" for a 128-bit value the node's 64
+       bits do not hold: this asks for all of it) */
+    ConstantEvaluation state;
+    state.not_manifest = true;
+    evaluation_trace.forget_refusal();
     ConstantValue v;
-    if (evaluate_value(n, v, false) != Constness::Constant ||
+    if (evaluate_node(state, n, v) != Constness::Constant || state.heap_live ||
         v.kind != ConstantValue::Kind::Integer)
         return false;
     for (uint32_t i = 0; i < 16; i++)
         bytes[i] = static_cast<uint8_t>(v.integer >> (8 * i));
     return true;
+}
+
+bool SemanticAnalysis::constant_tree(QualifiedType t, SemanticIndex init,
+                                     EntityIndex variable,
+                                     SemanticIndex &result)
+{
+    result = {};
+    if (evaluate_variable(t, init, semantics[init].at, result, variable) !=
+        Constness::Constant)
+        return false;
+    return result.index() != 0;
 }
 
 bool SemanticAnalysis::pointer_constant(SemanticIndex n, EntityIndex &entity,

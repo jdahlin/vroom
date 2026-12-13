@@ -892,3 +892,24 @@ needs the evaluator to name the static object and byte offset of a place
 (entity + member/element path), not a syntactic walk.  Letting a Pointer
 through gave wrong addends for subobjects (4 programs ran wrong), so it was
 not kept.
+
+U3 fallbacks, done (2026-12-13): no data object takes the C initializer any
+more; `definition_body`'s `expression(x.definition)` is a refusal ("a constant
+initializer that is not emitted as data").  What closed the last 19 of
+cxx/run's 2867 programs: `SemanticAnalysis::constant_tree` (the evaluator's own
+value tree of a variable, with `pointer_tree`/`reference_tree`'s address trees
+and `value_tree`'s 128-bit nodes) as a second try for `RawObjectBuilder::build`;
+`peel_address` (a pointer expression to its place and byte addend: elements,
+base conversions both ways, an integer cast) shared by `address_bytes` and, for
+an `Indirection` in a tree, `place_relocation`; places through `__real`/`__imag`,
+base subobject members and conversions on lvalues; reference members as
+addresses; a static reference's extended temporary and
+`__builtin_source_location()`'s object as relocation targets
+(`RawObjectTarget::Kind::ExtendedTemporary`, `SourceLocation`, made by
+`raw_data_set`); `wide_integer_constant` evaluating the node whole (not through
+`evaluate_value`, which answers unknown for a value its 64 bits do not hold).
+Objects over cxx/run at -O0 -g and -O2 byte-identical to before, cxx-run
+-O0123 11468, cxx-reuse, vcc-eh, cxx-thread, cxx-apple, cxx-mangle-unit,
+vcc-stress, vir-shape, vcc-abi pass.  `expression()` is still called for an
+extended temporary's data (`extended_temporary_data`) and for template
+parameter objects; those, and the C-body files, are next.

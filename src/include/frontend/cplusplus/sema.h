@@ -3332,6 +3332,12 @@ class SemanticAnalysis
        thread may use the analysis meanwhile (lowering to VIR asks one at a
        time) */
     bool integer_constant(SemanticIndex n, uint64_t &value);
+    /* the value of a variable of type t that `init` initializes, as the tree
+       of constants, address trees (an object's address, a reference's
+       binding) and lists that lowering emits as data; false when the
+       evaluation is not constant or has no such tree */
+    bool constant_tree(QualifiedType t, SemanticIndex init,
+                       EntityIndex variable, SemanticIndex &result);
     /* ... likewise a 128-bit integer expression: its 16 bytes, little-endian,
        written at `bytes` */
     bool wide_integer_constant(SemanticIndex n, uint8_t *bytes);

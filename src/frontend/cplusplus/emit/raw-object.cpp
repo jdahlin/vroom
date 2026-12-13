@@ -206,6 +206,16 @@ bool RawObjectBuilder::bytes_of(
             bytes[base + i] = data.bytes[i];
         return true;
     }
+    /* [dcl.init.ref]: a reference member bound to a static object is that
+       object's address */
+    if (r.kind == Type::Kind::LvalueReference ||
+        r.kind == Type::Kind::RvalueReference) {
+        SemanticIndex place = index;
+        if (n.kind == SemanticNode::Kind::BindReference)
+            place = n.as<SemanticNode::Kind::BindReference>().operand();
+        return base + analysis.pointer_size() <= bytes.size() &&
+               place_relocation(place, 0, base, n.at, relocations);
+    }
     if (r.kind == Type::Kind::Pointer && size == 8 &&
         n.kind != SemanticNode::Kind::Constant)
         return address_bytes(index, base, bytes, relocations) ||
@@ -383,21 +393,25 @@ bool RawObjectBuilder::member_pointer_bytes(
     return true;
 }
 
-/* the address of a static object, a place in one or a sum of those: a
-   relocation against its symbol (the walker's address constants) */
-bool RawObjectBuilder::address_bytes(
-    SemanticIndex index, uint64_t base, OwnedArray<uint8_t> &bytes,
-    OwnedArray<RawObjectRelocation> &relocations) const
+/* a pointer expression as the place it points into and the bytes added to
+   it ([expr.add]/4's whole elements, a base subobject's offset); a null
+   pointer or an integer cast to a pointer has no place: `integer`, its bits */
+bool RawObjectBuilder::peel_address(SemanticIndex index, SemanticIndex &place,
+                                    int64_t &pointer_addend, bool &integer,
+                                    uint64_t &bits) const
 {
-    const SemanticNode &n = node(index);
-    SemanticIndex place = index;
-    int64_t pointer_addend = 0;
+    integer = false;
+    place = index;
+    pointer_addend = 0;
     for (;;) {
         const SemanticNode &x = node(place);
         if (x.kind == SemanticNode::Kind::Address) {
             place = x.as<SemanticNode::Kind::Address>().operand();
             break;
         }
+        /* [ext:clang_source_location] the address of its static object */
+        if (x.kind == SemanticNode::Kind::SourceLocation)
+            break;
         if (x.kind == SemanticNode::Kind::Binary &&
             record(x.type).kind == Type::Kind::Pointer &&
             (x.operator_token() == PreprocessingOpOrPunc::Plus ||
@@ -427,8 +441,11 @@ bool RawObjectBuilder::address_bytes(
             return false;
         auto kind = x.conversion();
         /* [conv.ptr]/1: a null pointer constant is zero bits */
-        if (kind == ConversionKind::NullPointer && place == index)
+        if (kind == ConversionKind::NullPointer && place == index) {
+            integer = true;
+            bits = 0;
             return true;
+        }
         if (kind == ConversionKind::ArrayToPointer ||
             kind == ConversionKind::FunctionToPointer) {
             place = x.as<SemanticNode::Kind::Conversion>().operand();
@@ -436,17 +453,26 @@ bool RawObjectBuilder::address_bytes(
         }
         /* [expr.reinterpret.cast]/5: an integer as a pointer's bits */
         if (kind == ConversionKind::IntegralToPointer) {
-            uint64_t bits = 0;
+            bits = 0;
             if (!evaluator.integer_constant(
                     x.as<SemanticNode::Kind::Conversion>().operand(), bits))
                 return false;
+            integer = true;
             bits += static_cast<uint64_t>(pointer_addend);
-            for (uint64_t i = 0; i < 8; i++)
-                bytes[base + i] = static_cast<uint8_t>(bits >> (8 * i));
             return true;
         }
         /* [conv.ptr]/3: the base subobject's address, a fixed offset in the
            derived object unless the base is virtual */
+        if (kind == ConversionKind::BaseToDerived) {
+            const Entity &sub =
+                analysis.entity_table[x.as<SemanticNode::Kind::Conversion>()
+                                          .base_subobject()];
+            if (sub.virtual_base)
+                return false;
+            pointer_addend -= static_cast<int64_t>(sub.details().offset);
+            place = x.as<SemanticNode::Kind::Conversion>().operand();
+            continue;
+        }
         if (kind == ConversionKind::DerivedToBase) {
             const Entity &sub =
                 analysis.entity_table[x.as<SemanticNode::Kind::Conversion>()
@@ -463,7 +489,28 @@ bool RawObjectBuilder::address_bytes(
             return false;
         place = x.as<SemanticNode::Kind::Conversion>().operand();
     }
-    return place_relocation(place, pointer_addend, base, n.at, relocations);
+    return true;
+}
+
+/* the address of a static object, a place in one or a sum of those: a
+   relocation against its symbol (the walker's address constants) */
+bool RawObjectBuilder::address_bytes(
+    SemanticIndex index, uint64_t base, OwnedArray<uint8_t> &bytes,
+    OwnedArray<RawObjectRelocation> &relocations) const
+{
+    SemanticIndex place;
+    int64_t pointer_addend = 0;
+    bool integer = false;
+    uint64_t bits = 0;
+    if (!peel_address(index, place, pointer_addend, integer, bits))
+        return false;
+    if (integer) {
+        for (uint64_t i = 0; i < 8; i++)
+            bytes[base + i] = static_cast<uint8_t>(bits >> (8 * i));
+        return true;
+    }
+    return place_relocation(place, pointer_addend, base, node(index).at,
+                            relocations);
 }
 
 /* an address or integer the analysis evaluates (offsetof's idiom, a cast of
@@ -508,6 +555,16 @@ bool RawObjectBuilder::place_relocation(
     SemanticIndex place, int64_t addend, uint64_t base, TokenIndex at,
     OwnedArray<RawObjectRelocation> &relocations) const
 {
+    if (node(place).kind == SemanticNode::Kind::SourceLocation) {
+        relocations.append(
+            {.offset = static_cast<uint32_t>(base),
+             .target = {.kind = RawObjectTarget::Kind::SourceLocation,
+                        .literal = place,
+                        .at = at},
+             .addend = addend,
+             .size = 8});
+        return true;
+    }
     if (!constants.static_lvalue(place))
         return false;
     /* &s.m, &a[2]: the object's relocation and the offset in it */
@@ -519,6 +576,23 @@ bool RawObjectBuilder::place_relocation(
                address of that object */
             const Entity &v = analysis.entity_table[x.entity_a()];
             Type::Kind k = record(v.type).kind;
+            /* [class.temporary]/6: a static reference extends its temporary,
+               of static storage duration: that object's address */
+            if ((k == Type::Kind::LvalueReference ||
+                 k == Type::Kind::RvalueReference) &&
+                v.kind == Entity::Kind::Variable && v.definition &&
+                !v.c11_thread_local && !v.cxx_thread_local && !v.automatic &&
+                constants.constant_extended_temporary(v.definition)) {
+                relocations.append(
+                    {.offset = static_cast<uint32_t>(base),
+                     .target = {.kind =
+                                    RawObjectTarget::Kind::ExtendedTemporary,
+                                .entity = x.entity_a(),
+                                .at = at},
+                     .addend = addend,
+                     .size = 8});
+                return true;
+            }
             if ((k == Type::Kind::LvalueReference ||
                  k == Type::Kind::RvalueReference) &&
                 v.kind == Entity::Kind::Variable && v.definition &&
@@ -539,11 +613,51 @@ bool RawObjectBuilder::place_relocation(
         if (x.kind == SemanticNode::Kind::Member) {
             EntityIndex member = x.as<SemanticNode::Kind::Member>().member();
             const Entity &m = analysis.entity_table[member];
-            if (!analysis.initializer_member(member) || m.bit_field ||
-                m.base_subobject)
+            if (m.bit_field || m.virtual_base ||
+                (!m.base_subobject && !analysis.initializer_member(member)))
                 return false;
             addend += static_cast<int64_t>(m.details().offset);
             place = x.as<SemanticNode::Kind::Member>().object();
+            continue;
+        }
+        /* __real / __imag of a complex object: its first or second half */
+        if (x.kind == SemanticNode::Kind::ComplexPart) {
+            if (x.as<SemanticNode::Kind::ComplexPart>().part() > 1)
+                return false;
+            if (x.as<SemanticNode::Kind::ComplexPart>().part() == 1)
+                addend += static_cast<int64_t>(analysis.size_of_type(x.type));
+            place = x.as<SemanticNode::Kind::ComplexPart>().operand();
+            continue;
+        }
+        /* a derived object as its base subobject, or back: a fixed offset */
+        if (x.kind == SemanticNode::Kind::Conversion &&
+            (x.conversion() == ConversionKind::DerivedToBase ||
+             x.conversion() == ConversionKind::BaseToDerived)) {
+            const Entity &sub =
+                analysis.entity_table[x.as<SemanticNode::Kind::Conversion>()
+                                          .base_subobject()];
+            if (sub.virtual_base)
+                return false;
+            if (x.conversion() == ConversionKind::DerivedToBase)
+                addend += static_cast<int64_t>(sub.details().offset);
+            else
+                addend -= static_cast<int64_t>(sub.details().offset);
+            place = x.as<SemanticNode::Kind::Conversion>().operand();
+            continue;
+        }
+        /* *p of a pointer the evaluator's tree names: the place p points
+           into */
+        if (x.kind == SemanticNode::Kind::Indirection) {
+            SemanticIndex inner;
+            int64_t moved = 0;
+            bool integer = false;
+            uint64_t bits = 0;
+            if (!peel_address(x.as<SemanticNode::Kind::Indirection>().operand(),
+                              inner, moved, integer, bits) ||
+                integer)
+                return false;
+            addend += moved;
+            place = inner;
             continue;
         }
         if (x.kind != SemanticNode::Kind::Subscript)

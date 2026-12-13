@@ -23,10 +23,12 @@ namespace cplusplus
 /* the symbol a relocation names; the caller makes it */
 struct RawObjectTarget {
     enum class Kind : uint8_t {
-        Address,       /* the variable or function entity, its address taken */
-        Function,      /* the member function entity, used */
-        VirtualTable,  /* the virtual table of the class entity */
-        StringLiteral, /* the string literal node `literal` */
+        Address,        /* the variable or function entity, its address taken */
+        Function,       /* the member function entity, used */
+        VirtualTable,   /* the virtual table of the class entity */
+        StringLiteral,  /* the string literal node `literal` */
+        SourceLocation, /* the object of the source-location node `literal` */
+        ExtendedTemporary, /* the temporary the reference variable `entity` extends */
     };
     Kind kind = Kind::Address;
     EntityIndex entity;
@@ -94,6 +96,9 @@ class RawObjectBuilder
     member_pointer_bytes(SemanticIndex index, QualifiedType object,
                          uint64_t base, OwnedArray<uint8_t> &bytes,
                          OwnedArray<RawObjectRelocation> &relocations) const;
+    bool peel_address(SemanticIndex index, SemanticIndex &place,
+                      int64_t &pointer_addend, bool &integer,
+                      uint64_t &bits) const;
     bool address_bytes(SemanticIndex index, uint64_t base,
                        OwnedArray<uint8_t> &bytes,
                        OwnedArray<RawObjectRelocation> &relocations) const;

@@ -1118,7 +1118,8 @@ class CLowering : public CSymbolTable, public codegen::UnitServices
     bool lowering_waiting = false;
     bool lower_waiting_functions();
     bool variable_definition(EntityIndex e);
-    bool raw_object(uint32_t s, QualifiedType object, SemanticIndex definition);
+    bool raw_object(uint32_t s, QualifiedType object, SemanticIndex definition,
+                    EntityIndex variable);
     bool raw_data_set(uint32_t s, const RawObject &raw);
     bool calls_immediate_function(const SemanticNode &n) const;
     uint32_t wide_integer(QualifiedType t, common::UInt128 v);
