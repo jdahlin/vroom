@@ -22,3 +22,4 @@ empty-subobjects	oracle	exit 26 want 0	checks Itanium sizes (B 4, G 5, H 2); cl.
 over.best.ics-float128-to-double-overload	oracle		__float128 is not supported on x86_64-pc-windows-msvc (clang rejects it too)
 vir-direct-wide-arithmetic	oracle		bit-casts a long double to a 16-byte integer: long double is 8 bytes on this target (clang rejects it too)
 musttail	oracle	exit 0 want 5	main returns nothing: the clang-built reference's exit status is not the test's result (vcc prints the same values; every chain is a jump)
+musttail	cioracle	exit 0 want -1073741819	clang++ -O2 for the MSVC target builds a musttail chain that crashes (access violation) on the runner; vcc's program returns 0 as it does everywhere

@@ -467,7 +467,11 @@ AnalysisResult SemanticAnalysis::explicit_conversion(SyntaxRef at,
             !kinds.has(CastKind::Reinterpret))
             return no_cast(at, kinds);
         /* (the targets' pointers have 64 bits) */
-        if (fundamental_type_width(tokens.files.behavior, t) < 64)
+        /* [impl.clang] on the Microsoft ABI's targets (x86_64-pc-windows-msvc)
+           clang only warns, -Wpointer-to-int-cast "cast to smaller integer
+           type"; elsewhere it is an error */
+        if (fundamental_type_width(tokens.files.behavior, t) < 64 &&
+            !tokens.files.behavior.microsoft_abi)
             return ill_formed(at,
                               "a pointer can be explicitly converted to any "
                               "integral type large enough to hold all values "
