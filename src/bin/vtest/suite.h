@@ -86,7 +86,8 @@ struct Compile {
 enum class ProbeFormat {
     Stderr,               /* the diagnostics */
     TokensAndDiagnostics, /* standard output as one token a line, then each `FILE:L:C: warning|error: text` line of stderr */
-    OutputFile,           /* the file Probe::output_file the job wrote */
+    Assembled, /* the object Probe::output_file as `sha256 HEX SIZE`; when the job fails, the FILE:LINE of each error and note */
+    OutputFile, /* the file Probe::output_file the job wrote */
     Report /* standard output, then `exit N` when not 0, then `stderr:` and the diagnostics */
 };
 /* checks on a probe's diagnostics, besides the snapshot (bits of Probe::checks) */

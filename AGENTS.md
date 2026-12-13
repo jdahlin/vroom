@@ -311,7 +311,7 @@ relative to it); `TODO.md` stays at the top.
   - `arch/x64/as/`: the x86-64 assembler, AT&T syntax with MC's encodings:
     operands, the encoder (REX, VEX and EVEX) and the dispatcher in `asm.cpp`
     (shared header `x64as.h`), one file per instruction family (`sys.cpp`,
-    `gpr.cpp`, `x87.cpp`, `sse.cpp`, `avx.cpp`), `intel.cpp` for `.intel_syntax noprefix`; `vas-obj.py` checks `x86-*.s` (ELF) and `win64-*.s` (COFF).  The
+    `gpr.cpp`, `x87.cpp`, `sse.cpp`, `avx.cpp`), `intel.cpp` for `.intel_syntax noprefix`; `vtest suite vas-obj` checks `x86-*.s` (ELF) and `win64-*.s` (COFF).  The
     x86-64 target's feature table is `include/arch/x64/x86features.h`.
   - `platform/linux/`: the ELF writer (`elf.cpp`: relocations, string table,
     file layout as LLVM MC).
@@ -535,7 +535,8 @@ bench/vir-dump.py -j 6 [-O L] [--target T] [--after PASS] [--save DIR] [--equiv 
 virtest --equiv [--passes A,B] [--seeds N] FILE... | --run [--args X,Y] FILE   # VIR's interpreter (vir/interpret.cpp, SPEC-vir.md 13): before/after the passes on N seeds; --run prints a function's log
 python3 bench/vir-run-check.py -j 6 [-O L] [--target T] [PAT]   # the interpreter against compiled code: each suite function it runs without outside memory or calls, called natively (arm64 under qemu-aarch64) with the same arguments (~13 s)
 bench/vas-enc.py $PWD/src/test/vas   # vas encodings vs llvm-mc
-bench/vas-obj.py                    # vasm objects vs clang -c byte for byte (src/test/vas-obj, <1 s); each also with -g (MC's debug info for assembler sources)
+build/linux/src/vtest suite vas-obj   # assembler objects = clang -c's (SHA-256 and error lines checked in: NAME.s.object; src/test/vas-obj, <0.1 s)
+bench/vas-obj.py                    # ... the -g half against clang -c byte for byte (MC's debug info for assembler sources; <3 s)
 bench/vas-corpus.py -j 6 [-O2] [PAT] # clang -S of the test C files: clang -c vs vasm (~6 min for -O0 -O2)
 bench/vas-corpus.py -j 6 --target x86_64-w64-mingw32   # ... COFF objects (test runtime headers, no sysroot; ~2 min)
 bench/vas-corpus.py -j 6 -g [--as-g] --target x86_64-w64-mingw32   # ... clang -S -g (DWARF 4 line tables; -O '0 -gdwarf-5'); --as-g: -g to both assemblers too

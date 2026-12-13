@@ -1139,6 +1139,16 @@ void as_begin(as::Context *a, obj::ElfObj *o, const char *name)
     a->ident_count = 0;
     a->end_seen = 0;
     a->altmacro_mode = 0;
+    /* x86-64 state of a previous source (.intel_syntax, a prefix left pending) is not this one's */
+    a->x64_intel_syntax = false;
+    a->register_alias_count = a->register_alias_capacity =
+        0; /* (their table was in the definitions region, truncated above) */
+    a->register_aliases = nullptr;
+    a->x64_vex_derived = 0;
+    a->x64_vex_derived_256 = false;
+    a->x64_lock_prefix = 0;
+    a->x64_operand_size = 0;
+    a->x64_high_byte = 0;
     a->end_line = 0;
     a->cfi_instruction_count = a->cfi_instruction_capacity =
         a->frame_description_count = a->frame_description_capacity = 0;

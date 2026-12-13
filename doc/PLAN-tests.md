@@ -167,6 +167,11 @@ come from `vtest`'s own counters (T1 adds them).
   `vtest suite cxx-include-guard` (16 cases) and `cxx-depfile` (3 modes, run from a copy in another directory) replace
   their scripts: clang++'s answers (tokens and diagnostics `main.expect`, depfiles `expect-MODE.d`) were checked in after
   a run of the old comparison, 0.01 s each.  Probes can run in a copy of a directory (LINKS) and compare an output file.
+  `vtest suite vas-obj` (114 objects: `NAME.s.object` = SHA-256 and size of clang's object, or `failed` and the error lines clang
+  reported) replaces the plain half of `vas-obj.py` in 0.04 s (Python 3 s with 226 clang runs); the `-g` half stays Python
+  (the object holds the compilation directory, which the driver takes from the process's cwd: a job-directory option is the
+  fix).  Found by running the assembler in one process: `as_begin` left `.intel_syntax`, the x86 prefix state and the
+  register-alias table (a dangling pointer into the truncated definitions region) from the previous source: fixed.
 
 ### T7 families
 

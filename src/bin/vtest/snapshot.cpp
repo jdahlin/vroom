@@ -7,6 +7,7 @@
 #include "collect.h"
 #include <atomic>
 #include <stddef.h>
+#include "common/digest.h"
 #include "driver/driver.h"
 #include "port/clock.h"
 #include "port/task.h"
@@ -80,8 +81,12 @@ Captured compile_run(const Case &c, const Probe &p, const char *tag,
     argv.add() = p.compile.argv[0];
     if (extra_flag)
         argv.add() = const_cast<char *>(extra_flag);
-    for (int i = 1; i < p.compile.argc; i++)
-        argv.add() = p.compile.argv[i];
+    for (int i = 1; i < p.compile.argc; i++) {
+        if (!strcmp(p.compile.argv[i], "@OBJECT@"))
+            argv.add() = text_format("%s/%s.obj", run_state.directory, c.id);
+        else
+            argv.add() = p.compile.argv[i];
+    }
     argv.add() = nullptr;
     Array<char *> env;
     for (int i = 0; i < p.environment.n; i++)
@@ -339,6 +344,61 @@ char *tokens_and_diagnostics(const char *out, const char *err)
     return text;
 }
 
+/* where the job wrote Probe::output_file: "@OBJECT@" is a file of the run's directory, else relative to cwd */
+char *output_path(const Case &c, const Probe &p, const char *cwd)
+{
+    if (!strcmp(p.output_file, "@OBJECT@"))
+        return text_format("%s/%s.obj", run_state.directory, c.id);
+    return text_format("%s/%s", cwd, p.output_file);
+}
+
+/* the places of the errors and notes of a failed assembly: FILE:LINE (a column may follow the line) */
+char *error_locations(const char *err)
+{
+    char *text = text_dup("");
+    for (const char *line = err; *line;) {
+        const char *end = strchr(line, '\n');
+        if (!end)
+            end = line + strlen(line);
+        if (!strncmp(line, "vcc: error: ", 12))
+            line += 12; /* (the driver's own prefix) */
+        const char *colon = static_cast<const char *>(
+            memchr(line, ':', static_cast<size_t>(end - line)));
+        if (colon && colon > line && colon[1] >= '0' && colon[1] <= '9') {
+            const char *after = colon + 1;
+            while (*after >= '0' && *after <= '9')
+                after++;
+            const char *number_end = after;
+            if (*after == ':' && after[1] >= '0' && after[1] <= '9') {
+                after++;
+                while (*after >= '0' && *after <= '9')
+                    after++;
+            }
+            if (!strncmp(after, ": error", 7) || !strncmp(after, ": note", 6))
+                text = text_format("%s%.*s\n", text,
+                                   static_cast<int>(number_end - line), line);
+        }
+        if (!*end)
+            break;
+        line = end + 1;
+    }
+    return text;
+}
+
+char *object_digest_text(const char *path)
+{
+    size_t length = 0;
+    char *bytes = file_text(path, &length);
+    if (!bytes)
+        return text_dup("(no object)\n");
+    std::array<uint8_t, 32> digest = {};
+    common::digest_sha256(bytes, length, digest.data());
+    char *text = text_dup("sha256 ");
+    for (uint8_t b : digest)
+        text = text_format("%s%02x", text, b);
+    return text_format("%s %zu\n", text, length);
+}
+
 void judge_case(void *, size_t k)
 {
     const Options &o = *run_state.options;
@@ -376,8 +436,16 @@ void judge_case(void *, size_t k)
         }
         if (p.format == ProbeFormat::TokensAndDiagnostics)
             text = tokens_and_diagnostics(got.out, text);
+        if (p.format == ProbeFormat::Assembled) {
+            if (got.status) {
+                text = error_locations(text);
+                text = text_format("failed\n%s", text);
+            } else {
+                text = object_digest_text(output_path(c, p, cwd));
+            }
+        }
         if (p.format == ProbeFormat::OutputFile) {
-            char *file = text_format("%s/%s", cwd, p.output_file);
+            char *file = output_path(c, p, cwd);
             size_t length = 0;
             text = file_text(file, &length);
             if (!text)

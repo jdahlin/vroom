@@ -123,6 +123,7 @@ ci_test(generic cxx-debug-lines "" [=[env PATH="${LLVM:-/usr/lib/llvm-23}/bin:$P
 ci_test(generic debug-info "" [=[env PATH="${LLVM:-/usr/lib/llvm-23}/bin:$PATH" python3 bench/debug-info.py --bin-dir "$BUILD"]=])
 ci_test(generic debug-values "" [=[env PATH="${LLVM:-/usr/lib/llvm-23}/bin:$PATH" python3 bench/debug-values.py ${CI:+--require} --bin-dir "$BUILD"]=])
 ci_test(generic debug-coverage "" [=[env PATH="${LLVM:-/usr/lib/llvm-23}/bin:$PATH" python3 bench/debug-coverage.py --bin-dir "$BUILD"]=])
+ci_test(generic vas-obj "" [=["$BUILD/vtest" suite vas-obj]=])
 ci_test(generic cxx-depfile "" [=["$BUILD/vtest" suite cxx-depfile]=])
 ci_test(generic cxx-prefix "" [=[  python3 bench/cxx-prefix.py -j "$J" --bin-dir "$BUILD"]=])
 ci_test(generic cxx-sema-clang "" [=[sh -c 'sh bench/fetch-testsuites.sh llvm && env PATH="${LLVM:-/usr/lib/llvm-23}/bin:$PATH" python3 bench/cxx-sema.py -j "$1" --bin-dir "$2" --check' sh "$J" "$BUILD"]=])
