@@ -1192,10 +1192,8 @@ bool CEmitter::function_definition(EntityIndex e)
        group named by the C5/D5 variant */
     if (target_id != pp::PpDarwin && target_id != pp::PpWin64) {
         OwnedBuffer base_name, group_name, why;
-        if (itanium_symbol_name(analysis, tokens.pp, e, base_name.get(), 2,
-                                why.get()) &&
-            itanium_symbol_name(analysis, tokens.pp, e, group_name.get(), 5,
-                                why.get())) {
+        if (abi().symbol(e, base_name.get(), 2, why.get()) &&
+            abi().symbol(e, group_name.get(), 5, why.get())) {
             cc::ast_builder_symbol_alias(c, complete, base_name.data(),
                                          base_name.size());
             if (analysis.explicitly_instantiated(e) ==
@@ -1521,8 +1519,7 @@ bool CEmitter::translation_unit()
         if (!x.defined || x.instantiation) {
             OwnedBuffer probe;
             analysis.number_closures = false;
-            bool mangled = itanium_symbol_name(analysis, tokens.pp, d.entity,
-                                               probe.get(), 0);
+            bool mangled = abi().symbol(d.entity, probe.get(), 0);
             analysis.number_closures = true;
             if (!mangled)
                 continue;

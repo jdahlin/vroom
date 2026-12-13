@@ -53,7 +53,7 @@ uint32_t CEmitter::typeinfo_class_vtable(const char *name)
             return runtime_vtables[i];
     cc::AstQualifiedType vp = pointer_to(void_type);
     OwnedBuffer symbol;
-    itanium_runtime_vtable_name(analysis, tokens.pp, name, symbol.get());
+    abi().runtime_vtable(name, symbol.get());
     uint32_t s = cc::ast_builder_symbol(
         c, cc::AstSymbolVariable, symbol.data(), symbol.size(),
         cc::ast_builder_type_array(c, vp, 3, true), cc::AstStorageExtern,
@@ -83,7 +83,7 @@ uint32_t CEmitter::typeinfo(TypeIndex t, TokenIndex at)
     const struct Type r = analysis.type_table[t];
     cc::AstQualifiedType vp = pointer_to(void_type);
     OwnedBuffer name;
-    if (!itanium_typeinfo_name(analysis, tokens.pp, t, 0, name.get()))
+    if (!abi().typeinfo(t, 0, name.get()))
         return fail("a std::type_info object whose symbol is not mangled", at);
     TypeinfoPlan plan;
     plan_typeinfo(
@@ -127,10 +127,10 @@ uint32_t CEmitter::typeinfo(TypeIndex t, TokenIndex at)
     cc::AstQualifiedType element = cc::ast_builder_type_qualified(
         c, cc::ast_builder_type_basic(cc::AstTypeChar), cc::AstQualifierConst);
     OwnedBuffer text;
-    if (!itanium_typeinfo_name(analysis, tokens.pp, t, 2, text.get()))
+    if (!abi().typeinfo(t, 2, text.get()))
         return fail("a std::type_info object whose symbol is not mangled", at);
     name.clear();
-    if (!itanium_typeinfo_name(analysis, tokens.pp, t, 1, name.get()))
+    if (!abi().typeinfo(t, 1, name.get()))
         return fail("a std::type_info object whose symbol is not mangled", at);
     cc::AstQualifiedType string_type =
         cc::ast_builder_type_array(c, element, text.size() + 1, true);

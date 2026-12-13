@@ -12,8 +12,7 @@ uint32_t CEmitter::reference_temporary_symbol(cc::AstQualifiedType t,
                                               TokenIndex at)
 {
     OwnedBuffer zgr;
-    if (!itanium_reference_temporary_name(analysis, tokens.pp, static_owner,
-                                          static_temporaries, zgr.get()))
+    if (!abi().reference_temporary(static_owner, static_temporaries, zgr.get()))
         return fail("an entity whose symbol is not mangled", at);
     static_temporaries++;
     OwnedBuffer written;

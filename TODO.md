@@ -1376,3 +1376,17 @@ error in clang ([dcl.init.list]/7.4: only the bit-field itself is as narrow as
 its width); since "a value analysis could not fold is taken not to narrow"
 vcc accepts both.  Test: src/test/diag/cxx_narrowing_unary_bit_field.cpp had
 them; put them back with the fix.
+
+## Microsoft C++ ABI behind `AbiNames` (2026-12-14)
+`AbiNames` (`abi/names/names.cpp`, `sema.h`) is the one place the emitter asks
+for a symbol's name; it picks Microsoft's mangler where it has the rule
+(functions and variables, `microsoft_symbol_name`) and Itanium's elsewhere.
+Each other method is marked "no Microsoft rule" and still returns Itanium's
+name on a Microsoft target.  Left: the Microsoft virtual table (`??_7`, with
+the complete object locator in slot -1), type descriptors and locators
+(`??_R0`..`??_R4`), vbtables (`??_8`; no VTT), thread-safe statics' guards
+(`?$TSS0@`, `_Init_thread_epoch`) and vtordisp/`W` thunks: they differ in
+structure, not only in name.  Then the Microsoft exception model
+(`__CxxFrameHandler4`, `.xdata` unwind and handler tables; `codegen/eh-table.cpp`
+is Itanium-only).  Each is its own PR, checked against clang's output for
+`x86_64-pc-windows-msvc`.

@@ -127,6 +127,11 @@ class CEmitter : public CSymbolTable, public codegen::UnitServices
        ([basic.start.dynamic]/7) */
     uint32_t tls_init = 0;
     OwnedArray<uint32_t> tls_calls;
+    /* the target's C++ ABI: the names of the unit's symbols */
+    AbiNames abi() const
+    {
+        return {.analysis = analysis, .tokens = tokens};
+    }
     bool needs_thread_wrapper(EntityIndex e) const;
     bool exports_thread_wrapper(EntityIndex e) const;
     cc::AstQualifiedType thread_result(EntityIndex e, cc::AstQualifiedType t);

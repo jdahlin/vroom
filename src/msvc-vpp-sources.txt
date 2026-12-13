@@ -274,6 +274,7 @@ frontend/c/uninitialized.cpp
 frontend/c/unused-declaration.cpp
 frontend/c/unused-value.cpp
 frontend/c/x86-target-attribute.cpp
+frontend/cplusplus/abi/names/names.cpp
 frontend/cplusplus/abi/itanium/layout.cpp
 frontend/cplusplus/abi/itanium/mangling/compression.cpp
 frontend/cplusplus/abi/itanium/mangling/encoder.cpp

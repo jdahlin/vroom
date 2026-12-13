@@ -172,8 +172,7 @@ uint32_t CEmitter::guard_symbol(EntityIndex e, EntityIndex function,
                           Entity::Linkage::Internal &&
                       !analysis.unit_local(function);
     OwnedBuffer guard_name;
-    if (!itanium_guard_variable_name(analysis, tokens.pp, e,
-                                     guard_name.get())) {
+    if (!abi().guard_variable(e, guard_name.get())) {
         fail("an entity whose symbol is not mangled", at);
         return 0;
     }
@@ -281,8 +280,7 @@ bool CEmitter::global_initializer(EntityIndex e, bool only_destroy)
         /* [basic.start.dynamic]/1, [abi:guards]: guard an inline variable's
            dynamic initialization with a weak guard variable */
         OwnedBuffer guard_name;
-        if (!itanium_guard_variable_name(analysis, tokens.pp, e,
-                                         guard_name.get()))
+        if (!abi().guard_variable(e, guard_name.get()))
             return fail("an entity whose symbol is not mangled", init.at);
         cc::AstQualifiedType guard_type =
             cc::ast_builder_type_basic(cc::AstTypeLongLong);
@@ -344,7 +342,7 @@ uint32_t CEmitter::thread_symbol(EntityIndex e, const char *prefix,
                                  cc::AstQualifiedType f, TokenIndex at)
 {
     OwnedBuffer symbol_name;
-    if (!itanium_symbol_name(analysis, tokens.pp, e, symbol_name.get(), 0)) {
+    if (!abi().thread_wrapper_symbol(e, symbol_name.get())) {
         fail("an entity whose symbol is not mangled", at);
         return 0;
     }
@@ -501,8 +499,7 @@ bool CEmitter::thread_initializer(EntityIndex e)
         /* unordered or partially ordered ([basic.start.dynamic]/1): its
            own guard, shared by the copies */
         OwnedBuffer guard_name;
-        if (!itanium_guard_variable_name(analysis, tokens.pp, e,
-                                         guard_name.get()))
+        if (!abi().guard_variable(e, guard_name.get()))
             return fail("an entity whose symbol is not mangled", at);
         cc::AstQualifiedType byte = cc::ast_builder_type_basic(cc::AstTypeChar);
         uint32_t guard = cc::ast_builder_symbol(

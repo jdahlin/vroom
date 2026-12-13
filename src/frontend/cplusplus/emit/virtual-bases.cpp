@@ -68,8 +68,7 @@ uint32_t CEmitter::thunk(EntityIndex f, int64_t adjustment, TokenIndex at,
             t.variant == variant)
             return t.symbol;
     OwnedBuffer name;
-    if (!itanium_thunk_name(analysis, tokens.pp, f, variant, adjustment, vcall,
-                            name.get()))
+    if (!abi().thunk(f, variant, adjustment, vcall, name.get()))
         return fail("a thunk whose function's symbol is not mangled", at);
     /* f's linkage, as symbol() gives it */
     int storage = cc::AstStorageNone;
