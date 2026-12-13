@@ -313,7 +313,7 @@ static void x64_preserved_registers_save(CodegenContext *e, uint32_t s)
 
     if (preserve == AstPreserveNothing)
         return;
-    if (X->winframe || X->interrupt)
+    if (X->interrupt)
         codegen_fatal_report(e, c->syms[s].loc,
                              "x86-64: preserve_most and preserve_all are not "
                              "supported with this calling convention");

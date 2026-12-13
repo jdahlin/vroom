@@ -798,7 +798,12 @@ VPRIV void x64_function_print(CodegenContext *e, common::Tbuf *b, uint32_t s)
     }
     if (cfi)
         common::vtext_string_append(b, "\t.cfi_startproc\n");
-    if (cfi && x64_eh_wanted(e))
+    /* [ext:microsoft] a function with landing pads: its handler and the call-site table's RVA */
+    bool ms_eh = seh && c->o->ms_eh && x64_eh_wanted(e);
+    if (ms_eh)
+        common::vtext_string_append(
+            b, "\t.seh_handler\t__vccxx_handler, @unwind, @except\n");
+    if ((cfi || ms_eh) && x64_eh_wanted(e))
         e->walk_state->eh_seen =
             static_cast<uint8_t *>(calloc(e->walk_state->eh_marks + 1, 1));
     if (cfi &&
@@ -2024,6 +2029,12 @@ VPRIV void x64_function_print(CodegenContext *e, common::Tbuf *b, uint32_t s)
         common::vtext_format_append(
             b, ".Lspfail%u:\n\tcallq\t__stack_chk_fail%s\n", s,
             e->unit->options->pic ? "@PLT" : "");
+    if (seh && c->o->ms_eh && x64_eh_wanted(e))
+        common::vtext_format_append(
+            b,
+            "\t.pushsection\t.rdata,\"dr\"\n\t.seh_handlerdata\n\t.long\t."
+            "Lvcclsda%u@IMGREL\n\t.popsection\n",
+            e->walk_state->function_symbol);
     if (seh)
         common::vtext_string_append(b, "\t.seh_endproc\n");
     const char *selected_40;
@@ -2038,6 +2049,13 @@ VPRIV void x64_function_print(CodegenContext *e, common::Tbuf *b, uint32_t s)
     if (CODEGEN_IS_WIN64(c)) { /* (COFF: no .size) */
         common::vtext_string_append(b, ":\n");
         x64w_tables(e, b, s);
+        if (seh && c->o->ms_eh && x64_eh_wanted(e)) {
+            common::vtext_string_append(b, "\t.pushsection\t.rdata,\"dr\"\n");
+            x64_eh_table(e, b, s);
+            common::vtext_string_append(b, "\t.popsection\n");
+            free(e->walk_state->eh_seen);
+            e->walk_state->eh_seen = nullptr;
+        }
         codegen_item_close(e, objitem);
         return;
     }

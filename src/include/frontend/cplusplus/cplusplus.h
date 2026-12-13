@@ -21,6 +21,7 @@
 #define VCC_FRONTEND_CPLUSPLUS_H
 
 #include "common/int128.h"
+#include "common/string-index.h"
 #include <stddef.h>
 #include <stdint.h>
 #include <array>
@@ -1076,6 +1077,28 @@ enum class DirectiveKind : uint8_t {
     Embed, /* C23, an extension in C++ */
 };
 
+/* what stat_file answered for a path, found or not: the same header is asked
+   about again for every include of it (85% of the probes of a large
+   translation unit repeat one), and on a network or virtio share each is a
+   round trip.  One translation unit's, as clang's file manager keeps. */
+struct StatMemoEntry {
+    uint32_t offset, length; /* the path in StatMemo::text */
+    int result;
+    port::FileStat stat;
+};
+struct StatMemo {
+    OwnedArray<StatMemoEntry> entries;
+    OwnedBuffer text;
+    common::StringIndex index{};
+    StatMemo() = default;
+    StatMemo(const StatMemo &) = delete;
+    StatMemo &operator=(const StatMemo &) = delete;
+    ~StatMemo()
+    {
+        common::string_index_free(&index);
+    }
+};
+
 struct Preprocessor {
   public:
     Preprocessor(SourceFiles &files, const PreprocessorOptions &options);
@@ -1217,6 +1240,7 @@ struct Preprocessor {
     void set_translation_time();
     /* stat of a path as spelled (source_files::directory) */
     int stat_file(const char *path, port::FileStat *st) const;
+    mutable StatMemo stat_memo;
     bool find_header(const char *name, size_t length, bool angled,
                      int32_t after_directory, OwnedBuffer &path,
                      int32_t *directory, bool *system);

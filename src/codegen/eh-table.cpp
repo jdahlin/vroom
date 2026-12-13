@@ -194,12 +194,16 @@ VPRIV void codegen_eh_table_end(common::Tbuf *b, cc::Context *c,
     for (uint32_t i = 1; i <= l->type_count; i++) {
         if (!l->types[i - 1])
             continue;
-        common::vtext_string_append(
-            b, "\t.pushsection\t.data.rel.ro,\"aw\",@progbits\n");
+        /* (COFF: a self-relative offset needs the cell in the table's own section) */
+        if (!CODEGEN_IS_WIN64(c))
+            common::vtext_string_append(
+                b, "\t.pushsection\t.data.rel.ro,\"aw\",@progbits\n");
         common::vtext_format_append(
             b, "\t.p2align\t3\n.Lvccty%u_%u:\n\t.quad\t", id, i);
         codegen_symbol_name_append(c, b, l->types[i - 1]);
-        common::vtext_string_append(b, "\n\t.popsection\n");
+        common::vtext_char_append(b, '\n');
+        if (!CODEGEN_IS_WIN64(c))
+            common::vtext_string_append(b, "\t.popsection\n");
     }
 }
 

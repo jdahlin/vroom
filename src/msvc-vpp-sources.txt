@@ -321,6 +321,7 @@ frontend/cplusplus/lexer/user-defined-literal.cpp
 frontend/cplusplus/lower/debug-names.cpp
 frontend/cplusplus/lower/definitions.cpp
 frontend/cplusplus/lower/exceptions.cpp
+frontend/cplusplus/lower/ms-exceptions.cpp
 frontend/cplusplus/lower/expression.cpp
 frontend/cplusplus/lower/initialization.cpp
 frontend/cplusplus/lower/member-pointers.cpp

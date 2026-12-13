@@ -573,6 +573,7 @@ struct CodegenDataRelocation {
     uint32_t reference, sequence;
     int64_t addend;
     uint32_t subtrahend, size_bytes;
+    bool image_relative;
 };
 
 struct CodegenDebugRow {
@@ -943,6 +944,7 @@ struct CodegenItemRelocation {
     uint32_t reference, sequence;
     int64_t addend;
     uint32_t subtrahend, size_bytes;
+    bool image_relative;
 };
 /*
  * A symbol's header after its section directive, what the assembler does

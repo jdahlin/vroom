@@ -632,6 +632,32 @@ class CLowering : public codegen::UnitServices
        variable holding what __cxa_begin_catch returned; per destructor the function that
        destroys the object its guard points to */
     uint32_t call_unexpected_function = 0;
+    /* [ext:microsoft_throw] the type_info vftable the descriptors
+       point to, and what each thrown type's ThrowInfo is (by descriptor name) */
+    uint32_t ms_type_info_vftable = 0;
+    OwnedArray<TypeIndex> ms_thrown_types;
+    OwnedArray<uint32_t> ms_throw_infos;
+    uint32_t ms_data_object(const OwnedBuffer &name, OwnedArray<uint8_t> &bytes,
+                            const OwnedArray<cc::RawRelocation> &rel);
+    OwnedArray<uint64_t> ms_object_hashes;
+    OwnedArray<uint32_t> ms_object_symbols;
+    OwnedArray<TypeIndex> ms_descriptor_types;
+    OwnedArray<uint32_t> ms_descriptors;
+    uint32_t ms_type_descriptor(QualifiedType object, TokenIndex at,
+                                OwnedBuffer *name);
+    /* what a handler's type table names: the descriptor on the Microsoft ABI, else the type_info object */
+    uint32_t exception_type_object(TypeIndex t, TokenIndex at);
+    /* the descriptor of a decorated name ("PEAX" is void *), made once */
+    uint32_t ms_descriptor_of(const OwnedBuffer &encoding,
+                              const OwnedBuffer &descriptor_name);
+    uint32_t ms_catchable_of(uint32_t descriptor,
+                             const OwnedBuffer &descriptor_name,
+                             uint64_t offset, uint64_t size, bool simple,
+                             uint32_t copy);
+    uint32_t ms_catchable_type(QualifiedType type, TokenIndex at,
+                               uint64_t offset, uint64_t size, bool simple,
+                               uint32_t copy);
+    uint32_t ms_throw_info(QualifiedType object, TokenIndex at, uint64_t size);
     uint32_t cxa_allocate_exception = 0, cxa_throw = 0, cxa_rethrow = 0,
              cxa_begin_catch = 0, cxa_free_exception = 0;
     uint32_t exception_symbol = 0;
@@ -1230,6 +1256,22 @@ class CLowering : public codegen::UnitServices
     uint32_t member_pointer_constant(QualifiedType t, EntityIndex member,
                                      int64_t adjustment, TokenIndex at);
     uint32_t null_member_pointer(QualifiedType t, TokenIndex at);
+    /* the places of the pointers to data members in an object of type t at
+       byte base: each a null (-1), not zero bytes; false for a class with
+       virtual bases */
+    bool null_member_slots(QualifiedType t, uint64_t base,
+                           OwnedArray<uint64_t> &offsets,
+                           OwnedArray<QualifiedType> &types);
+    uint32_t zero_with_null_member_pointers(const SemanticNode &n);
+    /* an array of pointers to data members, all null: an initializer (0 if
+       t is no such array) */
+    uint32_t null_member_array(QualifiedType t, TokenIndex at);
+    /* the object (of type object_type, C type t) zeroed in place, then each
+       pointer to a data member in it set null (0 if it holds a class with
+       virtual bases) */
+    uint32_t zero_in_place_nulling(const SemanticNode &x,
+                                   QualifiedType object_type, uint32_t object,
+                                   cc::AstQualifiedType t);
     uint32_t member_function_pointer_of(uint32_t ptr, uint32_t adj,
                                         TokenIndex at);
     uint32_t member_pointer_conversion(const SemanticNode &n);

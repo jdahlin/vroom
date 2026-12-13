@@ -193,18 +193,48 @@ inline int file_stat(int fd, FileStat *out)
     detail::file_identity(reinterpret_cast<HANDLE>(_get_osfhandle(fd)), out);
     return 0;
 }
+/* One open and one query: the C runtime's _stat64 makes several system calls of its own (each a
+   round trip on a network or virtio share), and a second open for the identity followed.  Symbolic
+   links are followed, as _stat64 did. */
 inline int path_stat(const char *path, FileStat *out)
 {
-    struct _stat64 s{};
-    if (_stat64(path, &s))
-        return -1;
-    *out = detail::file_stat_of(s);
     HANDLE h = CreateFileA(
-        path, 0, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
-        nullptr, OPEN_EXISTING, FILE_FLAG_BACKUP_SEMANTICS, nullptr);
-    detail::file_identity(h, out);
-    if (h != INVALID_HANDLE_VALUE)
-        CloseHandle(h);
+        path, FILE_READ_ATTRIBUTES,
+        FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, nullptr,
+        OPEN_EXISTING, FILE_FLAG_BACKUP_SEMANTICS, nullptr);
+    if (h == INVALID_HANDLE_VALUE) {
+        DWORD e = GetLastError();
+        errno = ENOENT;
+        if (e == ERROR_ACCESS_DENIED || e == ERROR_SHARING_VIOLATION)
+            errno = EACCES;
+        return -1;
+    }
+    BY_HANDLE_FILE_INFORMATION info;
+    bool ok = GetFileInformationByHandle(h, &info) != 0;
+    CloseHandle(h);
+    if (!ok) {
+        errno = EIO;
+        return -1;
+    }
+    uint32_t mode = _S_IREAD;
+    if (!(info.dwFileAttributes & FILE_ATTRIBUTE_READONLY))
+        mode |= _S_IWRITE;
+    if (info.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY)
+        mode |= _S_IFDIR | _S_IEXEC;
+    else
+        mode |= _S_IFREG;
+    uint64_t t =
+        (static_cast<uint64_t>(info.ftLastWriteTime.dwHighDateTime) << 32) |
+        info.ftLastWriteTime.dwLowDateTime;
+    *out = {
+        (static_cast<int64_t>(info.nFileSizeHigh) << 32) | info.nFileSizeLow,
+        mode,
+        (static_cast<uint64_t>(info.nFileIndexHigh) << 32) | info.nFileIndexLow,
+        info.dwVolumeSerialNumber,
+        0,
+        0,
+        {static_cast<time_t>(t / 10000000ull - 11644473600ull),
+         static_cast<long>(t % 10000000ull * 100)}};
     return 0;
 }
 inline int path_stat_link(const char *path, FileStat *out)

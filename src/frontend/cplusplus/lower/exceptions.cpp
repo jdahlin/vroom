@@ -125,7 +125,7 @@ uint32_t CLowering::guarded_by_handlers(uint32_t body, const SemanticNode &n,
         const SemanticNode &h = node(items[i]);
         cc::AstBuilderCatch k = {};
         if (h.as<SemanticNode::Kind::Handler>().caught() != QualifiedType()) {
-            k.type = typeinfo(
+            k.type = exception_type_object(
                 h.as<SemanticNode::Kind::Handler>().caught().unqualified(),
                 h.at);
             if (!k.type)
@@ -222,7 +222,7 @@ uint32_t CLowering::filter_type(const ExceptionSpecification &allowed,
     if (r.kind == Type::Kind::LvalueReference ||
         r.kind == Type::Kind::RvalueReference)
         t = r.operand;
-    return typeinfo(t.unqualified(), at);
+    return exception_type_object(t.unqualified(), at);
 }
 
 uint32_t CLowering::unexpected_filter(uint32_t block_node,

@@ -303,9 +303,7 @@ uint32_t CLowering::expression(SemanticIndex index)
         if (record(n.type).kind == Type::Kind::PointerToMember)
             return null_member_pointer(n.type, n.at);
         if (analysis.holds_data_member_pointer(n.type))
-            return fail("a zero-initialized object with a pointer to data "
-                        "member in it",
-                        n.at);
+            return zero_with_null_member_pointers(n);
         return make(cc::AstNodeZero, type(n.type, n.at), 0, 0, 0, 0, 0);
     case SemanticNode::Kind::InitializerList:
         return initializer_list(n);

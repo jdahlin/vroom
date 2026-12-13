@@ -752,10 +752,7 @@ SemanticAnalysis::lambda_call_type(SyntaxRef n, SyntaxRef d, LambdaContext &l,
                 if (r == AnalysisResult::WellFormed) {
                     open_parameter_scope();
                     /* [dcl.spec.auto]/3: -> auto, -> decltype(auto) */
-                    /* (not from C++23, whose implicit move of a returned
-                       name decltype(auto) sees: not analysed) */
-                    placeholder_allowed = tokens.files.behavior.edition <
-                                          StandardEdition::Cplusplus23;
+                    placeholder_allowed = true;
                     r = type_id(first_element(part.elements(1))).into(returns);
                 }
                 current_scope = outer;

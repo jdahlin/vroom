@@ -305,6 +305,13 @@ Place atomic_place(Value at, Scalar s);
 
 bool has_filter(const Entity &x);
 
+/* a pointer to a data member inside an object: its offset and its size (the ABI's: 4 for
+   Microsoft's, a ptrdiff_t for Itanium's and MinGW's) */
+struct NullMemberPointer {
+    uint64_t offset;
+    uint64_t size;
+};
+
 class Emitter
 {
   public:
@@ -791,6 +798,8 @@ class Emitter
     }
     bool scalar_of(QualifiedType t, Scalar &s) const;
     bool data_member_pointer(QualifiedType t) const;
+    bool null_member_pointers(QualifiedType t, uint64_t base,
+                              OwnedArray<NullMemberPointer> &offsets) const;
     bool member_function_pointer(QualifiedType t) const;
     /* a value that lives in memory: a class, or a pointer to member
        function's pair */
@@ -996,6 +1005,11 @@ class Emitter
     EntityIndex this_entity;
     Value this_value;
     Value vtt_parameter;
+    /* [ext:clang_musttail] the objects the caller made for the parameters
+       this function takes by the address of a copy (Windows x64), by
+       parameter, where a musttail call puts its own: the callee finds them
+       where it is told, as clang's */
+    OwnedArray<Value> memory_parameters;
     bool at_this(SemanticIndex n) const;
     /* the VTT argument of the construction or destruction of the object at
        n, none if it takes none */
@@ -1300,6 +1314,55 @@ bool Emitter::data_member_pointer(QualifiedType t) const
     const Type &k = record(t);
     return k.kind == Type::Kind::PointerToMember &&
            record(k.operand).kind != Type::Kind::Function;
+}
+
+/* [abi:data-member-pointers] where the pointers to data members of an object
+   of type t at offset base are: each is null (-1), not zero bytes.  False for
+   a class with virtual bases */
+bool Emitter::null_member_pointers(QualifiedType t, uint64_t base,
+                                   OwnedArray<NullMemberPointer> &offsets) const
+{
+    if (!a.holds_data_member_pointer(t))
+        return true;
+    const Type &k = record(t);
+    if (k.kind == Type::Kind::Array) {
+        uint64_t element = a.size_of_type(k.operand);
+        uint64_t count = 0;
+        if (element)
+            count = a.size_of_type(t) / element;
+        for (uint64_t i = 0; i < count; i++)
+            if (!null_member_pointers(k.operand, base + i * element, offsets))
+                return false;
+        return true;
+    }
+    if (data_member_pointer(t)) {
+        uint64_t size = a.size_of_type(t);
+        if (size != 4 && size != 8)
+            return false;
+        offsets.append({.offset = base, .size = size});
+        return true;
+    }
+    if (k.kind != Type::Kind::ClassType)
+        return false;
+    const Entity &c = a.entity_table[k.entity];
+    /* (a union's members overlap: only its first is active, and a -1 would be written over it) */
+    if (c.details().virtual_base_count || c.union_)
+        return false;
+    for (EntityIndex bi : a.bases_of(c)) {
+        const Entity &base_class = a.entity_table[bi];
+        if (!null_member_pointers(base_class.type,
+                                  base + base_class.details().offset, offsets))
+            return false;
+    }
+    for (EntityIndex m : a.members_of(c)) {
+        const Entity &member = a.entity_table[m];
+        if (member.base_subobject)
+            continue;
+        if (!null_member_pointers(member.type, base + member.details().offset,
+                                  offsets))
+            return false;
+    }
+    return true;
 }
 
 bool Emitter::member_function_pointer(QualifiedType t) const
@@ -1908,8 +1971,11 @@ bool Emitter::argument_of(QualifiedType t, bool result, Argument &out) const
            integer register, any other by the address of a copy (a result
            through a pointer in rcx); vectors, wide scalars and the like
            are not built yet */
-        if (wide(t) || is_vector_kind(k.kind) || va_list_record(t) ||
-            bool_vector(t) || lone_half(t))
+        /* (a 16-byte vector argument is by the address of a copy as any
+           other; one returned is in xmm0: not built yet) */
+        bool plain_vector = vector(t) && size == 16 && !result;
+        if (wide(t) || (is_vector_kind(k.kind) && !plain_vector) ||
+            va_list_record(t) || bool_vector(t) || lone_half(t))
             return false;
         bool small = size == 1 || size == 2 || size == 4 || size == 8;
         /* (a _Complex float is eight bytes, one integer register, as the C
@@ -3463,6 +3529,7 @@ bool Emitter::build(vir::Function *f)
     for (uint32_t i = 0; i < count; i++) {
         const Argument &p = arguments[i];
         first_piece.append(pieces.size());
+        Value incoming;
         if (!p.aggregate || p.indirect) {
             pieces.append(b->parameter(i, p.scalar));
         } else if (p.passing.kind == Passing::Kind::Registers) {
@@ -3471,7 +3538,9 @@ bool Emitter::build(vir::Function *f)
         } else {
             /* (the bytes' address, SPEC-vir.md 9.3) */
             pieces.append(b->parameter(i, Scalar::Ptr));
+            incoming = pieces.back();
         }
+        memory_parameters.append(incoming);
     }
     if (with_vtt)
         vtt_parameter = pieces[first_piece[1]];
@@ -8889,18 +8958,23 @@ bool Emitter::initialize(const Address &x, QualifiedType t, SemanticIndex init)
            member is not all zero bytes; an empty class has no bytes of
            its own) */
         if (a.holds_data_member_pointer(t)) {
-            /* a pointer to data member, or an array of them: each -1;
-               a class holding one is not lowered */
-            QualifiedType element = t;
-            while (record(element).kind == Type::Kind::Array)
-                element = record(element).operand;
-            if (!data_member_pointer(element) || r.windows)
+            /* the bytes zero, then each pointer to a data member -1 */
+            OwnedArray<NullMemberPointer> nulls;
+            if (!null_member_pointers(t, 0, nulls))
                 return refuse("a zero-initialized pointer to data member");
-            for (uint64_t at = 0; at < a.size_of_type(t); at += 8)
-                b->store({.address = b->offset(x.at, word(at)),
-                          .scalar = Scalar::I64,
-                          .align = align_at(x.align, at)},
-                         word(~uint64_t{0}));
+            b->fill(x.at, x.align, 0, copy_size(t));
+            for (const NullMemberPointer &null : nulls) {
+                vir::Type width = vir::Type::I64;
+                Scalar scalar = Scalar::I64;
+                if (null.size == 4) {
+                    width = vir::Type::I32;
+                    scalar = Scalar::I32;
+                }
+                b->store({.address = b->offset(x.at, word(null.offset)),
+                          .scalar = scalar,
+                          .align = align_at(x.align, null.offset)},
+                         b->integer(width, -1));
+            }
             return true;
         }
         b->fill(x.at, x.align, 0, copy_size(t));
@@ -10251,6 +10325,33 @@ Value Emitter::call_symbol(Value callee, QualifiedType function_type,
         if (slot_after >= 0)
             callee = virtual_callee(object, slot_after);
     }
+    if (tail && r.windows) {
+        /* [ext:clang_musttail] the arguments by the address of a copy are
+           copied (all made already) to the caller's own incoming copies,
+           which the callee is given; the prototypes are the same */
+        uint32_t first = 0;
+        if (with_this)
+            first++;
+        if (vtt.id)
+            first++;
+        for (uint32_t i = 0; i < parameters.size(); i++) {
+            const Argument &p = parameters[i];
+            if (!p.aggregate || p.indirect ||
+                p.passing.kind != Passing::Kind::Memory)
+                continue;
+            if (first + i >= memory_parameters.size() ||
+                !memory_parameters[first + i].id)
+                return refused("a musttail call to a function of another "
+                               "prototype");
+            Address to = {.at = memory_parameters[first + i],
+                          .align = align_of(p.type)};
+            Address from = {.at = arguments[object_at + first + i],
+                            .align = align_of(p.type)};
+            if (to.at.id != from.at.id)
+                copy_object(to, from, p.type);
+            arguments[object_at + first + i] = to.at;
+        }
+    }
     /* the callee owns the arguments it destroys from here on; the pad has
        the temporaries the arguments made ([except.ctor]/3) */
     forget(mark, [](const Cleanup &c) { return c.argument; });
@@ -10361,15 +10462,19 @@ bool Emitter::tail_possible(QualifiedType function_type, const Argument &result,
     const Entity &own = a.entity_table[r.function];
     if (r.exceptions && !non_throwing && record(own.type).non_throwing)
         return refuse("a musttail call that needs a terminate pad");
+    /* (Windows x64: the stack arguments go to the caller's own words, and a
+       parameter by the address of a copy to the caller's own copy) */
     if (record(function_type).variadic ||
-        !arguments_in_registers(parameters, with_this, vtt))
+        (!r.windows && !arguments_in_registers(parameters, with_this, vtt)))
         return refuse("a musttail call with arguments on the stack");
     if (returns && result.aggregate &&
         result.passing.kind != Passing::Kind::Registers)
         return refuse("a musttail call with a result in memory");
     for (uint32_t i = 0; i < parameters.size(); i++) {
         const Argument &p = parameters[i];
-        if (p.aggregate &&
+        bool own_copy =
+            r.windows && !p.indirect && p.passing.kind == Passing::Kind::Memory;
+        if (p.aggregate && !own_copy &&
             (p.indirect || p.passing.kind != Passing::Kind::Registers))
             return refuse("a musttail call with a class argument in memory");
         QualifiedType to;

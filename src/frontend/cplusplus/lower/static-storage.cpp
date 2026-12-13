@@ -195,7 +195,7 @@ CLowering::runtime_call(uint32_t &slot, const char *name,
     }
     cc::ast_builder_symbol_flags_add(c, slot, cc::AstSymbolFlagUsed);
     if (!strcmp(name, "__cxa_throw") || !strcmp(name, "__cxa_rethrow") ||
-        !strncmp(name, "__cxa_bad_", 10))
+        !strcmp(name, "_CxxThrowException") || !strncmp(name, "__cxa_bad_", 10))
         body_may_throw = true;
     uint32_t callee = cast(make(cc::AstNodeVariable, ft, slot, 0, 0, 0, 0),
                            pointer_to(ft), cc::AstCastFunctionDecay);

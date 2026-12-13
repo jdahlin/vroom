@@ -299,6 +299,8 @@ uint32_t ast_builder_catch_filter(cc::Context *c, const uint32_t *types,
                                   uint32_t count);
 /* whether the translation unit has exceptions (landing pads are made) */
 bool ast_builder_exceptions_enabled(cc::Context *c);
+bool ast_builder_exceptions_ms(cc::Context *c);
+bool ast_builder_exceptions_itanium(cc::Context *c);
 /* whether function s may use a population count instruction: false for
    x86-64 without POPCNT */
 bool ast_builder_has_popcount(cc::Context *c, uint32_t s);
