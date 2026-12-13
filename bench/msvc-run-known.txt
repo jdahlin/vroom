@@ -22,18 +22,15 @@ block-storage-pad	gap		exceptions on the MSVC ABI (PLAN-msvc.md)
 class-argument-empty-bases	gap		MS layout of a class with virtual bases or a layout not computed yet (PLAN-msvc.md)
 class.copy.ctor-implicit-move-beside-forwarding-template	gap		MS layout of a class with virtual bases or a layout not computed yet (PLAN-msvc.md)
 class.derived-qualified-argument-base	gap		MS layout of a class with virtual bases or a layout not computed yet (PLAN-msvc.md)
-class.derived.template-base-pack	gap		MS layout of a class with virtual bases or a layout not computed yet (PLAN-msvc.md)
 class.dtor-qualified-base-name	gap		MS layout of a class with virtual bases or a layout not computed yet (PLAN-msvc.md)
 class.friend-class-named-through-using-directive	gap		front end refusal for this target: the rules of [class.friend] are not implemented yet: a friend class na
 class.friend-declared-after-template	gap		front end refusal for this target: the rules of [class.friend] are not implemented yet: a friend class wi
-class.temporary-extended-through-base-subobject	gap		MS layout of a class with virtual bases or a layout not computed yet (PLAN-msvc.md)
 constant-goto-after-lambda	gap		exceptions on the MSVC ABI (PLAN-msvc.md)
 constant-goto	gap		front end refusal for this target: a computed goto shall not leave the scope of a variable with a non-tri
 dcl.init-value-initialization-cxx03	gap		MS layout of a class with virtual bases or a layout not computed yet (PLAN-msvc.md)
 dcl.spec.auto-lambda-decltype-auto	gap		front end refusal for this target: the rules of [dcl.spec.auto] are not implemented yet: a constrained or
 declspec-align-after-class	gap		front end refusal for this target: a pointer can be explicitly converted to any integral type large enoug
 delete-beside-member-new-template	gap		front end refusal for this target: the C++ front end does not handle a declaration the parser kept as tok
-derived	gap		MS layout of a class with virtual bases or a layout not computed yet (PLAN-msvc.md)
 empty-subobjects	gap		MS layout of a class with virtual bases or a layout not computed yet (PLAN-msvc.md)
 enum.udecl-class-scope	gap		front end refusal for this target: the rules of [expr.ref] are not implemented yet: an enumerator through
 enumerator-member-call-sfinae	gap		front end refusal for this target: the rules of [expr.ref] are not implemented yet: an enumerator through
@@ -52,13 +49,10 @@ member-pointer-dynamic-table	gap		front end refusal for this target: C++ code ge
 musttail-preserve-most	gap		front end refusal for this target: x86-64: preserve_most and preserve_all are not supported with this cal
 musttail	gap		front end refusal for this target: cannot compile function '_ZL3addP10stage_listlDv4_fS1_S1_S1_': VIR: a 
 namespace.udecl-inherited-constructor-access	gap		front end refusal for this target: the rules of [class.friend] are not implemented yet: a friend class wi
-namespace.udecl-using-of-private-base-member-template-through-derived	gap		MS layout of a class with virtual bases or a layout not computed yet (PLAN-msvc.md)
 old-string-literals	gap		front end refusal for this target:  unexpected token in directive
 over.best.ics-float128-to-double-overload	gap		front end refusal for this target: __float128 is not supported on this target ([ext.gnu])
 over.best.ics.ambiguous-base-candidate	gap		MS layout of a class with virtual bases or a layout not computed yet (PLAN-msvc.md)
 primary-base-nonfirst	gap		MS layout of a class with virtual bases or a layout not computed yet (PLAN-msvc.md)
-primary-virtual-base-layout	gap		MS layout of a class with virtual bases or a layout not computed yet (PLAN-msvc.md)
-primary-virtual-base-with-virtual-bases	gap		MS layout of a class with virtual bases or a layout not computed yet (PLAN-msvc.md)
 secondary-vtables	gap		MS layout of a class with virtual bases or a layout not computed yet (PLAN-msvc.md)
 setjmp-in-try	gap		exceptions on the MSVC ABI (PLAN-msvc.md)
 setjmp-invoke-dtor	gap		exceptions on the MSVC ABI (PLAN-msvc.md)

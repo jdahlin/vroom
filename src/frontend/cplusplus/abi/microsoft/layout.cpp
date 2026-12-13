@@ -642,9 +642,11 @@ static bool class_layout_general(const SemanticAnalysis &analysis,
     const Entity &x = analysis.entity_table[index];
     if (x.kind != Entity::Kind::ClassType || !x.defined ||
         x.member_ill_formed || x.union_ || x.details().virtual_base_count ||
-        x.details().max_field_alignment || x.details().requested_alignment ||
         x.gnu_flags.has(GnuFlag::Packed))
         return false;
+    /* [msvc.layout.pack] #pragma pack(N) caps each base's and member's
+       alignment */
+    const uint32_t pack = x.details().max_field_alignment;
     OwnedArray<EntityIndex> seen;
     if (repeated_base(analysis, index, seen, 0))
         return false;
@@ -676,7 +678,17 @@ static bool class_layout_general(const SemanticAnalysis &analysis,
             !single_base_chain(analysis, of, 0))
             return false;
     }
-    if (x.details().dynamic) {
+    uint32_t base_count = 0;
+    bool own_vfptr = x.details().dynamic;
+    for (EntityIndex b : analysis.bases_of(x)) {
+        EntityIndex of =
+            analysis.type_table[analysis.entity_table[b].type.unqualified()]
+                .entity;
+        base_count++;
+        if (of && analysis.entity_table[of].details().dynamic)
+            own_vfptr = false;
+    }
+    if (own_vfptr) {
         for (EntityIndex b : analysis.bases_of(x)) {
             EntityIndex of =
                 analysis.type_table[analysis.entity_table[b].type.unqualified()]
@@ -687,7 +699,7 @@ static bool class_layout_general(const SemanticAnalysis &analysis,
     }
     /* (a base with a vfptr beside empty bases or empty subobjects: clang's
        primary-base rules on top of the zero-sized ones, not modelled) */
-    if (bases_with_empties) {
+    if (bases_with_empties && base_count > 1) {
         for (EntityIndex b : analysis.bases_of(x)) {
             EntityIndex of =
                 analysis.type_table[analysis.entity_table[b].type.unqualified()]
@@ -724,6 +736,8 @@ static bool class_layout_general(const SemanticAnalysis &analysis,
         EntityIndex of = analysis.type_table[member.type.unqualified()].entity;
         if (!of || field.zero_sized)
             return false;
+        if (pack)
+            field.alignment = std::min<uint32_t>(field.alignment, pack);
         uint64_t offset = 0;
         if (have_previous &&
             (empty_record(analysis, previous) ||
@@ -763,6 +777,8 @@ static bool class_layout_general(const SemanticAnalysis &analysis,
         if (member.details().requested_alignment > field.alignment ||
             member.details().alignment > field.alignment)
             return false;
+        if (pack)
+            field.alignment = std::min<uint32_t>(field.alignment, pack);
         /* (an empty member beside an empty base or an empty member: clang
            moves them apart by rules not modelled) */
         const Type &mt = analysis.type_table[member.type.unqualified()];
@@ -780,6 +796,7 @@ static bool class_layout_general(const SemanticAnalysis &analysis,
         alignment = std::max(alignment, field.alignment);
         out.members.append({.entity = id, .offset = offset});
     }
+    alignment = std::max(alignment, x.details().requested_alignment);
     if (!size)
         size = alignment;
     if (!align_checked(size, alignment, out.size))
