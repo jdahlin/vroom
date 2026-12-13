@@ -12,7 +12,7 @@ library. The check needs Python 3 and verifies each table against
 and vpp feature probes.
 
 ```sh
-bench/vccbuild.py -j 6 clang-builtin-reader-check
+cmake --build --preset vcc --target clang-builtin-reader-check
 bench/vcc-builtins.py --clang-vendored --all-targets \
     --language c --language c++ --no-calls --report-only --json
 ```
@@ -25,7 +25,7 @@ spellings, one per line. The normal compiler build compiles the host reader
 and generates its registration includes under `$(OUT)/generated/include/`;
 they are not checked in. Add `--metadata` before the include root to emit JSON
 Lines containing the reference records and type variants. Use
-`bench/vccbuild.py builtin-registrations` to regenerate the build-tree includes
+`cmake --build --preset vcc --target builtin-registrations` to regenerate the build-tree includes
 without building the compiler.
 
 For an upstream update, copy the entry points, their transitive includes,

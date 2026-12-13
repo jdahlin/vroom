@@ -156,7 +156,7 @@ the back end without it:
 | E7 | Inlining across invokes; `nounwind` simplification | `src/test/inline` cases with throwing callees; instructions per `vbench.py gate` not worse |
 | E8 | The C++ front end's nodes (with `PLAN-cxx-sema.md` S7): `cxx-run` cases with try/catch, destructors on unwind, `noexcept` terminate | `cxx-run.py -O 0123` green; libc++ / nlohmann/json tests that throw (X0 corpora) |
 
-E2/E3 can run in parallel with E4.  CI: `vcc-eh.py` joins `ci/premerge.sh`
+E2/E3 can run in parallel with E4.  CI: `vcc-eh.py` joins `src/ci-tests.cmake`
 at E2 (needs clang++ and qemu, which CI has).
 
 ## Risks and open questions
@@ -208,7 +208,7 @@ at E2 (needs clang++ and qemu, which CI has).
   (`eh_cleanup_limit`).  `bench/vcc-eh.py` with `src/test/eh/`
   (`forced_unwind.c` moved there from `src/test/vcc/`, `catch_through_c`
   with a C++ half): 16/16 (two tests, two targets, -O0..-O3); in
-  `ci/premerge.sh` arm64 and x86 jobs.  Checked: vcc-ctests -O1/-O2/-O3
+  `src/ci-tests.cmake` arm64 and x86 jobs.  Checked: vcc-ctests -O1/-O2/-O3
   2170/2170, vcc-x86 (one flaky run failure, gone on rerun), cxx-run 3196
   (one run of 47 failures on a machine at load 17, clean twice after),
   vcc-cfi 1636/1636.  Cost: a function of such a TU reserves 8 bytes for

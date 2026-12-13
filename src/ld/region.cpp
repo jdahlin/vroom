@@ -27,8 +27,37 @@ static thread_local unsigned region_thread_generation;
 /* set by main for the last link of the process: exit tears the mappings down
  * in bulk, cheaper than ~900 munmap calls */
 bool keep_mappings;
+/* the files a link mapped, which it may not unmap itself (an archive, a shared
+   object it read): unmapped with its regions, for a process that links thousands
+   of times (vtest) */
+struct FileMap {
+    const void *p;
+    size_t n;
+};
+static ld::FileMap *file_maps;
+static size_t file_map_count, file_map_capacity;
+
+VPRIV void file_map_record(const void *p, size_t n)
+{
+    VLOCK(ld::region_blocks_lock);
+    if (ld::file_map_count == ld::file_map_capacity) {
+        ld::file_map_capacity = ld::file_map_capacity * 2 + 64;
+        ld::file_maps = static_cast<ld::FileMap *>(realloc(
+            ld::file_maps, ld::file_map_capacity * sizeof(ld::FileMap)));
+        if (!ld::file_maps)
+            common::out_of_memory();
+    }
+    ld::file_maps[ld::file_map_count++] = {.p = p, .n = n};
+}
+
 VPRIV void region_unmap(const void *p, size_t n)
 {
+    {
+        VLOCK(ld::region_blocks_lock);
+        for (size_t i = 0; i < ld::file_map_count; i++)
+            if (ld::file_maps[i].p == p)
+                ld::file_maps[i].p = nullptr; /* done: not again at the end */
+    }
     if (!ld::keep_mappings) {
         VASAN_UNPOISON(p, n);
         port::memory_unmap(VUNCONST(void *, p), n);
@@ -89,6 +118,10 @@ VPRIV void regions_free()
         ld::region_unmap(b, b->size);
     }
     ld::region_blocks = nullptr;
+    for (size_t i = 0; i < ld::file_map_count; i++)
+        if (ld::file_maps[i].p)
+            ld::region_unmap(ld::file_maps[i].p, ld::file_maps[i].n);
+    ld::file_map_count = 0;
     std::atomic_fetch_add(&ld::region_generation, 1);
 }
 VPRIV char *region_string_duplicate(const char *s)

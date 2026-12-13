@@ -97,6 +97,11 @@ static inline int job_region_debug()
 
 /* ---- the regions ---- */
 
+/* set once at start: scratch regions are trimmed to job_region_keep_bytes at release */
+inline bool job_region_trim_scratch = false;
+/* how many bytes of a zeroed region stay mapped between jobs (VJOB_REGION_KEEP) */
+inline size_t job_region_keep_bytes = VJOB_REGION_KEEP;
+
 /* at least n bytes, zero (or, for a scratch region, whatever the last job left) */
 static inline VUSE VNONNULL(1) void *job_region_acquire(port::JobRegion *r,
                                                         size_t n,
@@ -126,16 +131,24 @@ static inline void job_region_release(port::JobRegion *r, size_t used)
     r->busy = 0;
     if (port::job_region_debug()) [[unlikely]]
         port::job_region_debug_release(r, used);
-    if (used == VJOB_REGION_SCRATCH)
+    if (used == VJOB_REGION_SCRATCH) {
+        /* a process that runs many jobs and cares for its memory more than for
+           the page faults of the next one (vtest): give back what is past the keep */
+        if (port::job_region_trim_scratch &&
+            r->cap > port::job_region_keep_bytes)
+            port::vaddress_drop(r->p + port::job_region_keep_bytes,
+                                r->cap - port::job_region_keep_bytes);
         return;
+    }
     used = (used + VJOB_REGION_PAGE - 1) & ~(VJOB_REGION_PAGE - 1);
     if (used > r->cap)
         used = r->cap;
-    if (used <= VJOB_REGION_KEEP) {
+    if (used <= port::job_region_keep_bytes) {
         memset(r->p, 0, used);
     } else {
-        memset(r->p, 0, VJOB_REGION_KEEP);
-        port::vaddress_drop(r->p + VJOB_REGION_KEEP, used - VJOB_REGION_KEEP);
+        memset(r->p, 0, port::job_region_keep_bytes);
+        port::vaddress_drop(r->p + port::job_region_keep_bytes,
+                            used - port::job_region_keep_bytes);
     }
 }
 

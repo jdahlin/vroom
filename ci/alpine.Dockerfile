@@ -1,4 +1,4 @@
-# The musl job's host (.github/workflows/musl.yml, ci/premerge.sh musl):
+# The musl job's host (.github/workflows/musl.yml, cmake --workflow --preset musl):
 # Alpine with clang 23, the same major version as ci/Dockerfile's.  vcc is
 # built and its C suites run here, so that what glibc alone provides
 # (__data_start, __libc_malloc, its <sys/socket.h> macros) stays out of the

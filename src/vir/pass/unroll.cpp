@@ -336,9 +336,24 @@ bool exit_uses(vir::Function *f, Loop *L)
             L->exit_region_count[i] =
                 region(f, L, L->side_exit[i], L->exit_region[i].data());
     }
+    if (!vir::dominators_build(f))
+        return false;
     for (uint32_t b = 0; b < f->block_count; b++) {
         uint32_t exit_of = 0;
         bool after_exit = false;
+
+        /* the loop's values are read only where the header dominates, or in a
+           block that its blocks pass arguments to: the rest of the function
+           (most of it, in a big one) is not looked at */
+        if (!vir::block_dominates(f, L->header, b)) {
+            bool fed = false;
+
+            for (uint32_t j = 0; !fed && j < f->blocks[b].predecessor_count;
+                 j++)
+                fed = vir::block_dominates(f, L->header, predecessor(f, b, j));
+            if (!fed)
+                continue;
+        }
 
         for (uint32_t i = 0; i < L->block_count; i++) {
             if (L->block[i] == b)

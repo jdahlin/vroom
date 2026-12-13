@@ -1,4 +1,4 @@
 Minimized inputs from fuzz findings, one file per fixed bug, named after it.
-bench/vccbuild.py fuzz-regress replays frontend/lex/ through fuzz-lex and frontend/pp/ through fuzz-pp
-(every input must pass); bench/vccbuild.py fuzz-diff also runs frontend/pp/ and ../seeds/pp/
+cmake --build --preset vcc --target fuzz-regress replays frontend/lex/ through fuzz-lex and frontend/pp/ through fuzz-pp
+(every input must pass); cmake --build --preset vcc --target fuzz-diff also runs frontend/pp/ and ../seeds/pp/
 through pp-diff.py (vpp against clang -E -P).  This file is an input too.

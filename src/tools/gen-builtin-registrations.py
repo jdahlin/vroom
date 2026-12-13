@@ -455,7 +455,7 @@ def main():
     for output, generated in outputs.items():
         if args.check:
             if not output.exists() or output.read_text() != generated:
-                parser.exit(1, f'{output.name} is stale. Run bench/vccbuild.py builtin-registrations\n')
+                parser.exit(1, f'{output.name} is stale. Run cmake --build --preset vcc --target builtin-registrations\n')
         elif not output.exists() or output.read_text() != generated:
             # (unchanged tables keep their time stamp: nothing recompiles)
             output.parent.mkdir(parents=True, exist_ok=True)

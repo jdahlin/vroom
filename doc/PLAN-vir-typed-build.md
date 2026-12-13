@@ -202,6 +202,6 @@ besides the verifier's; it is now `vir::operand_kind_is_value` in vir.h.
 - Lines in `codegen/gen/` and `frontend/cplusplus/vir-build/` before and after
   each step (the goal is fewer).
 - Bugs found while converting, each with its test.
-- The C++ front end's build time (`bench/vccbuild.py`), since templates over
+- The C++ front end's build time (`bench/cmake`), since templates over
   the table cost compile time; `bench/cxx-fe-bench.py` and `bench/vbench.py
   gate` unchanged (the handles are `uint32_t`; no run-time cost expected).

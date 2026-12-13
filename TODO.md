@@ -17,6 +17,36 @@ and need rechecking against VIR.
 
 ## Test infrastructure
 
+- [ ] **T-vtest-more vtest (src/bin/vtest) and the harnesses.**  New work uses
+  `bench/vtestlib.py` (AGENTS.md, Working conventions).  `vcc-x86.py`,
+  `vcc-torture-execute.py` and `vcc-gcc-dg.py` run the x86-64 C suites in two
+  processes (a build, a run).  Left: (1) the arm64 harnesses (`vcc-ctests.py`,
+  the aarch64 modes of the two above, `vcc-abi.py`): they need a vtest for arm64
+  on an arm64 host (loader with R_AARCH64 relocations), see the plan to run arm64
+  and Windows on hosts of their own; (2) harnesses that need what vtest does not
+  give yet: run arguments and stdin (`vcc-small.py`, `vcc-c90.py`), several
+  programs per test (`vcc-abi.py`: caller and callee compilers differ), libc++
+  and `-pthread` linking (`cxx-run.py`, `cxx-thread.py`, `cxx-json.py`),
+  libc-test's make graph (`vcc-libc-test.py`), the exception harness
+  (`vcc-eh.py`: C++ halves by clang++); C++ exceptions need the unwinder, which
+  vtest registers per image already; (3) Vtest's loader replaces an ifunc's resolver by a jump to its
+  answer (vlink emits no IRELATIVE for a locally defined ifunc: the vlink gap
+  stays), and runs thread-local storage programs as processes of their own
+  with the C runtime around them (the runner's own TLS block sits where the
+  image's would).  Memory: 6 threads peak near 0.9 GB (was 3.8 GB: vlink kept
+  every file it mapped; zeroed job regions keep 256 KB, `VTEST_KEEP_KB`).
+  (4) `vcc/x86_pcmpstr` takes 2.3 s at -O2 (was 3.7 s;
+  clang 3.2 s): one function of 16 000 blocks gets 514 loops unrolled, and each
+  one ends in an editor `finish` whose canon renumbers the whole function
+  (60% now).  Batching the independent loops of one scan into one editor
+  session would remove it; the whole `vtest build` is 2.7 s on 6 threads.
+  From review of the harness port: vtest build has no per-compile timeout (vcc-gcc-dg.py's --compile-timeout is lost on x86-64);
+  the harnesses of tests.cmake read the default tool directory, not -DVCC_OUT; test-runtime-oracle.py checks plan() not vtest_run().
+  vtest's loader, from review: `atexit` callbacks of host libc run only at native exit (run them before the finalizers);
+  `_exit`/`_Exit` should skip finalizers and the stdio flush; an ifunc resolver runs before the signal and timeout
+  handling (a looping resolver hangs the run); a test that closes both stdout and stderr needs a restart of the runner
+  (stdio's flush state is not only the FILE bytes).
+
 - [ ] **T-darwin-reserve `reserve-test`'s `low_limit` case under macOS CI.**
   `src/test/common/reserve-test.c`'s `low_limit` sets `RLIMIT_AS` to 256 MiB
   then expects a later 64 GiB `port::vaddress_reserve` to still succeed
@@ -65,7 +95,7 @@ and need rechecking against VIR.
   csmith/yarpgen programs as a differential oracle under qemu), `fuzz-as`
   (assembler text), `fuzz-elf` (ld `parse_obj`/`add_archive`, objcopy
   `elf_open`, nm on raw bytes), `fuzz-ar`.  Each with `regress/<target>/`
-  replayed by `bench/vccbuild.py fuzz-regress`.
+  replayed by `cmake --build --preset vcc --target fuzz-regress`.
 - [ ] **T10 random-program differential testing.**  `bench/vcc-csmith.py`:
   csmith / yarpgen programs (checksum output) built by clang -O0 and vcc,
   run under qemu, compare.  Minutes per run, reduce failures with creduce
@@ -1260,7 +1290,7 @@ Found by CodeRabbit and the CI of PR #1165; each was compiled by the C lowering 
   `unavailable_use` runs only for a one-function overload set
   (`sema/expression/postfix-expression.cpp`), not for the specialization a
   call selects.  Validate with an ill-formed `gram` case once it is diagnosed.
-- `ci/premerge.sh macos`'s `vlink-macho` step passes the candidate build as
+- `cmake --workflow --preset macos`'s `vlink-macho` step passes the candidate build as
   `--base`, so it checks that the 80 programs link and run, not that vld's
   output equals a reference's: build a base with `bench/vbench.py mkbase`
   (merge-base) there once the macOS job's checkout has history.

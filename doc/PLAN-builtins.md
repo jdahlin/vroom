@@ -316,7 +316,7 @@ Run the typed sample probes and the execution tests separately.
 ```sh
 bench/vcc-builtins.py --clang-vendored --sample-calls
 bench/vcc-ctests.py -j 6 --suite vcc 'builtin-'
-bench/vcc-x86.py -j 6 --suite vcc --obj 'builtin-popcount-abi|builtin-x86-addcarry|x86_crc32|x86_sse_builtins'
+bench/vcc-x86.py -j 6 --suite vcc 'builtin-popcount-abi|builtin-x86-addcarry|x86_crc32|x86_sse_builtins'
 bench/cxx-run.py -j 6 gnu-builtin-constexpr-integers
 bench/cxx-run.py -j 6 shared-integer-builtins
 bench/vcc-builtins.py --check-integer-arity
@@ -499,7 +499,7 @@ not a body.
 
 `bench/vcc-builtins.py --check-consistency --vpp build/linux/src/vpp`
 (`bench/vcc-builtins-consistency.py`, no clang at check time, about 1.9 s,
-wired into `ci/premerge.sh` as `builtin-consistency`) takes every spelling
+wired into `src/ci-tests.cmake` as `builtin-consistency`) takes every spelling
 of vcc's C table (699 with a typed call; the stub catalog is left out) and
 runs vpp for aarch64-linux-gnu and x86_64-linux-gnu, in C and in C++:
 `__has_builtin` and `__has_constexpr_builtin`, a typed call under

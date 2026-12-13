@@ -2,7 +2,7 @@
 # Run a command in the Debian arm64 container (Docker Desktop: Apple
 # Virtualization.framework, native arm64, no emulation).
 #
-#   env/linux/run.sh python3 bench/vccbuild.py -j 8 vcc
+#   env/linux/run.sh cmake --build --preset vcc
 #   env/linux/run.sh bench/vcc-ctests.py -j 6
 #   env/linux/run.sh bench/vcc-diff.py cmp -j 6 --kernel
 #

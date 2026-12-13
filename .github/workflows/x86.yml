@@ -7,7 +7,7 @@
 #   tsan  TSan build: vcc suite, VIR x86
 #   tsan-vccd  TSan build: vccd and its stress run (split for wall time)
 # Cache keys carry runner.arch, so they never mix with arm64.yml's.
-# ci/premerge.sh holds the commands.
+# src/ci-tests.cmake holds the commands: cd src && cmake --workflow --preset JOB.
 name: x86
 on:
   workflow_call:
@@ -65,9 +65,9 @@ jobs:
             build/linux/src/dwarfref
           key: ci-${{ matrix.job }}-${{ runner.arch }}-${{ steps.setup.outputs.toolfp }}-${{ github.sha }}
           restore-keys: ci-${{ matrix.job }}-${{ runner.arch }}-${{ steps.setup.outputs.toolfp }}-
-      - run: ci/premerge.sh ${{ matrix.job }}
+      - run: cd src && cmake --workflow --preset ${{ matrix.job }}
         env:
-          # pushes to main run every level (ci/premerge.sh CXX_RUN_LEVELS)
+          # pushes to main run every level (ci-tests.cmake CXX_RUN_LEVELS)
           CI_FULL: ${{ github.ref == 'refs/heads/main' && '1' || '' }}
       - uses: actions/upload-artifact@v4
         if: failure()

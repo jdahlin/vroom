@@ -100,7 +100,7 @@ def main():
     ap.add_argument('paths', nargs='+')
     a = ap.parse_args()
     if not os.access(VPP, os.X_OK):
-        sys.exit(f'pp-diff: {VPP} missing (bench/vccbuild.py vcc)')
+        sys.exit(f'pp-diff: {VPP} missing (cmake --build --preset vcc)')
     ins = list(inputs(a.paths))
     with Pool(a.j) as pool:
         res = pool.map(check, ins, chunksize=8)

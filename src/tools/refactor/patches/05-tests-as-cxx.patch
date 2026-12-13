@@ -26,7 +26,7 @@ index 2427fe5df..9a1695d15 100755
 +++ b/bench/common-test.py
 @@ -10,12 +10,13 @@ that compiler has them (unless the test says "common-test: no-sanitize"),
  with warnings as errors, and run.  Needs only the
- checkout (no build of vcc), so it is part of ci/premerge.sh.
+ checkout (no build of vcc), so it is part of src/ci-tests.cmake.
  """
 +import shutil
  import concurrent.futures, os, subprocess, sys, tempfile

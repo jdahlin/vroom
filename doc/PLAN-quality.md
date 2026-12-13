@@ -367,7 +367,7 @@ matrix of review area 5.
 
 Not measured: identifier quality (needs STYLE.md's rules first), walks per
 function and their cost (review B, in instructions), idle and oversubscribed
-threads (review A).  Not done: the ratchet is not in `ci/premerge.sh`; with
+threads (review A).  Not done: the ratchet is not in `src/ci-tests.cmake`; with
 130 open branches a failing premerge for one more `realloc` is a decision for
 P3.  Bless the baseline again when PR #134 lands (the include numbers move
 with the paths).

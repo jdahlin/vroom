@@ -4,7 +4,7 @@
  * changes at run time, the small-items probe, spawn order and wait, the
  * blocking hand-off, the cpu probe.  Exits 0 and prints "task-test: ok".
  *
- *   bench/vccbuild.py task-test && build/linux/src/task-test
+ *   cmake --build --preset vcc --target task-test && build/linux/src/task-test
  */
 #include <atomic>
 #include <stdint.h>

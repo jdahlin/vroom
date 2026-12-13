@@ -32,9 +32,11 @@ def main():
     ap.add_argument('--lines')
     a = ap.parse_args()
     if not a.no_build:
-        flags = ['-D', 'CMAKE_CXX_FLAGS=--coverage', '-D', 'CMAKE_C_FLAGS=--coverage',
-                 '-D', 'CMAKE_EXE_LINKER_FLAGS=--coverage']
-        run([sys.executable, 'bench/vccbuild.py', '-j', str(a.j), '--out', BIN] + flags + ['vcc'])
+        sys.path.insert(0, f'{R}/bench')
+        from hostenv import cmake_build
+        if cmake_build(['vcc'], BIN, a.j, defs=['CMAKE_CXX_FLAGS=--coverage', 'CMAKE_C_FLAGS=--coverage',
+                                               'CMAKE_EXE_LINKER_FLAGS=--coverage']):
+            sys.exit('vir-coverage: build failed')
         for f in glob.glob(f'{TREE}/**/*.gcda', recursive=True):
             os.unlink(f)
         for t in ('aarch64-linux-gnu', 'x86_64-linux-gnu'):

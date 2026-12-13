@@ -346,11 +346,11 @@ PR lists them under "Proof not run":
    under the owner's 3 %.
 
 **CI.**  premerge runs the C suites at `-O2` (VIR), `-O1` (the direct
-emitter) and `-O3 -fvir-verify -fvir-check` (`ci/premerge.sh arm64` runs
+emitter) and `-O3 -fvir-verify -fvir-check` (`cmake --workflow --preset arm64` runs
 `ctests`, `ctests-O1` and `ctests-O3`, plus `vir-x86` on x86-64 hosts), so
 VIR is in the gate.  The pass verifier is not: that needs
 `--vflags -fvir-passes=verify` in a step of the arm64 job.
-`ci/premerge.sh` is not WORK-vir's file: see Q4.
+`src/ci-tests.cmake` is not WORK-vir's file: see Q4.
 
 ## 6. The first pass: `redundant-extensions`
 
@@ -634,8 +634,8 @@ constant only after promotion.
    (`vir_target_facts_get`, keyed by `VTG_*`) for passes that need ABI
    facts, or require every such pass to stay in the lowering?
 4. **CI.**  Add `bench/vcc-ctests.py -O3 --vflags -fvir-passes=verify
-   --suite vcc` to `ci/premerge.sh`'s arm64 job (and the asan job) along
-   with the first pass?  `ci/premerge.sh` is not in WORK-vir's file list.
+   --suite vcc` to `src/ci-tests.cmake`'s arm64 job (and the asan job) along
+   with the first pass?  `src/ci-tests.cmake` is not in WORK-vir's file list.
 5. **The lowering half of `exts`** (about 57 %: `mov w` for `ext.4u` of a
    value defined by an arm64 32-bit instruction, and `sxtw` of a register
    that is already sign-extended).  This is an instruction-selection rule in

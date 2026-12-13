@@ -1,6 +1,6 @@
 # vref
 
-Build with `bench/vccbuild.py -j 6 vref`. Run `build/linux/src/vref` on Linux
+Build with `cmake --build --preset vref`. Run `build/linux/src/vref` on Linux
 or `build/src/vref` on macOS. Run from the project's compilation directory.
 Pass the source file and a one-based line and **byte** column. Pass the
 frontend's language, target, include, and macro options after `--`.
@@ -127,7 +127,7 @@ prepared benchmark block in the first commit of the migration.
 
 ## Renaming a C++ entity across files (`rename-symbol`)
 
-    bench/vccbuild.py compile-commands   # build/linux/src/compile_commands.json
+    cmake --build --preset vcc --target compile-commands   # build/linux/src/compile_commands.json
     build/linux/src/vref rename-symbol FILE LINE:BYTE_COLUMN NEW [--commands F] [-j N] [--part-bytes N] > rename.patch
     git apply --stat rename.patch && git apply rename.patch
 

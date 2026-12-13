@@ -10,7 +10,7 @@ assembly may name only functions the program defines itself: a call to a
 runtime or libgcc helper (__popcountdi2, __ctzdi2, __addc ...) or to the
 builtin's own name fails.  The exception is the binary128 comparison of
 aarch64's long double (__eqtf2, __netf2, __lttf2 ...: vcc has no inline one
-yet, and the iszero it had before compared the same way).  Fast (about 1 s): in ci/premerge.sh."""
+yet, and the iszero it had before compared the same way).  Fast (about 1 s): in src/ci-tests.cmake."""
 import glob, os, re, subprocess, sys
 
 R = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
