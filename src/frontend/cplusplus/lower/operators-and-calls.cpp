@@ -322,7 +322,8 @@ uint32_t CLowering::assignment(const SemanticNode &n)
     if (a && assignment_node.initializes() &&
         right.kind == SemanticNode::Kind::Conditional &&
         right.as<SemanticNode::Kind::Conditional>().when_true() &&
-        !is_glvalue(right) && built_in_place(n.type) && side_effect_free(a)) {
+        !is_glvalue(right) && built_in_place(analysis, n.type) &&
+        side_effect_free(a)) {
         /* [expr.cond]/7, [dcl.init]/17.6.1: a member initialized from a
            conditional's prvalue of its class is built by the operand chosen
            (LLVM's IntervalMapOverlaps posA(b.empty() ? a.end() : a.find()):
@@ -396,8 +397,8 @@ uint32_t CLowering::assignment(const SemanticNode &n)
                                      address_of(a, at)),
                                t);
         }
-        if (nontrivial_object(n.type) && cc::ast_builder_node_is_call(c, b) &&
-            side_effect_free(a)) {
+        if (nontrivial_object(analysis, n.type) &&
+            cc::ast_builder_node_is_call(c, b) && side_effect_free(a)) {
             /* (a member's initialization: the call's result built there,
                [dcl.init]/17.6.1, even with tail padding, which a
                constructor does not write (LLVM's AssumptionCache: its value
@@ -1073,7 +1074,7 @@ uint32_t CLowering::call(const SemanticNode &n)
     /* the function named, called without virtual dispatch */
     EntityIndex direct_callee = {};
     if (member_pointer_call) {
-        in_place = built_in_place(record(function_type).operand);
+        in_place = built_in_place(analysis, record(function_type).operand);
         if (in_place && !in_function)
             return fail("a call through a pointer to member function "
                         "returning a class by address outside a function",
@@ -1304,9 +1305,10 @@ uint32_t CLowering::call(const SemanticNode &n)
             /* a closure's __invoke: the address its caller passed */
             a = handed_on_argument(item, parameters[i], n.at);
         } else if (i < ft.parameter_count && collecting &&
-                   nontrivial_object(parameters[i]))
+                   nontrivial_object(analysis, parameters[i]))
             a = class_argument(items[i], parameters[i], n.at);
-        else if (i < ft.parameter_count && passed_indirectly(parameters[i]))
+        else if (i < ft.parameter_count &&
+                 passed_indirectly(analysis, parameters[i]))
             a = indirect_argument(items[i], parameters[i], n.at);
         else if (node(items[i]).kind == SemanticNode::Kind::InitializerList)
             /* a class's object initialized by a braced-init-list

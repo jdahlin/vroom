@@ -23,7 +23,7 @@ uint32_t CLowering::store(cc::AstQualifiedType t, QualifiedType object_type,
 {
     /* [class.copy.elision]/1, [abi:calls]: a class passed by address is
        built where it ends up, a call's result too */
-    if (result_in_memory(object_type)) {
+    if (result_in_memory(analysis, object_type)) {
         /* (the call may follow, as comma operands, what is held for it) */
         OwnedArray<uint32_t> before;
         uint32_t made = value;
@@ -90,7 +90,7 @@ uint32_t CLowering::construct_at(const SemanticNode &n, uint32_t object,
         if (item.kind == SemanticNode::Kind::Entity && item.op) {
             a = handed_on_argument(item, parameters[i], at);
         } else if (i < ft.parameter_count && collecting &&
-                   nontrivial_object(parameters[i]))
+                   nontrivial_object(analysis, parameters[i]))
             a = class_argument(items[i], parameters[i], at);
         else
             a = expression(items[i]);
@@ -209,7 +209,7 @@ uint32_t CLowering::initialize_into(uint32_t s, QualifiedType object_type,
     }
     /* [expr.comma]/1: the right operand initializes the object */
     if (x.kind == SemanticNode::Kind::Comma && !is_glvalue(x) &&
-        built_in_place(object_type)) {
+        built_in_place(analysis, object_type)) {
         uint32_t a = discard_written(x.as<SemanticNode::Kind::Comma>().left());
         uint32_t b =
             initialize_into(s, object_type, t,
@@ -238,7 +238,7 @@ uint32_t CLowering::initialize_into(uint32_t s, QualifiedType object_type,
     }
     if (x.kind == SemanticNode::Kind::StatementExpression &&
         x.as<SemanticNode::Kind::StatementExpression>().result() &&
-        built_in_place(object_type))
+        built_in_place(analysis, object_type))
         return statement_expression_into(x, [&](SemanticIndex value) {
             return initialize_into(s, object_type, t, value, through);
         });
@@ -335,7 +335,7 @@ bool CLowering::piecewise_initializer(SemanticIndex n) const
        initializes the element itself */
     if (x.kind != SemanticNode::Kind::InitializerList &&
         x.kind != SemanticNode::Kind::Zero && !is_glvalue(x) &&
-        built_in_place(x.type))
+        built_in_place(analysis, x.type))
         return true;
     /* [intro.object]/8: an empty class element's byte may be another
        member's ([[no_unique_address]]); a compound literal would store a
@@ -381,7 +381,7 @@ uint32_t CLowering::initialize_list_into(uint32_t object,
         return comma(void_type, bound, cast(inner, void_type, cc::AstCastVoid));
     }
     if (x.kind == SemanticNode::Kind::Comma && !is_glvalue(x) &&
-        built_in_place(object_type)) {
+        built_in_place(analysis, object_type)) {
         uint32_t a = discard_written(x.as<SemanticNode::Kind::Comma>().left());
         uint32_t b = initialize_list_into(
             object, object_type, t, x.as<SemanticNode::Kind::Comma>().right());
@@ -391,14 +391,14 @@ uint32_t CLowering::initialize_list_into(uint32_t object,
     }
     if (x.kind == SemanticNode::Kind::StatementExpression &&
         x.as<SemanticNode::Kind::StatementExpression>().result() &&
-        built_in_place(object_type))
+        built_in_place(analysis, object_type))
         return statement_expression_into(x, [&](SemanticIndex value) {
             return initialize_list_into(object, object_type, t, value);
         });
     /* [expr.cond]/7: the operand chosen initializes the element */
     if (x.kind == SemanticNode::Kind::Conditional &&
         x.as<SemanticNode::Kind::Conditional>().when_true() && !is_glvalue(x) &&
-        built_in_place(object_type)) {
+        built_in_place(analysis, object_type)) {
         uint32_t cond = truth(
             expression(x.as<SemanticNode::Kind::Conditional>().condition()));
         conditional_depth++;
@@ -848,7 +848,7 @@ void CLowering::destroyed_temporary(const SemanticNode &n, uint32_t temporary,
 uint32_t CLowering::class_argument(SemanticIndex argument,
                                    QualifiedType parameter, TokenIndex at)
 {
-    if (passed_indirectly(parameter))
+    if (passed_indirectly(analysis, parameter))
         return indirect_argument(argument, parameter, at);
     /* a placement argument kept for the deallocation function: its saved bits (the allocation
        function takes them over; the deallocation call is in the guard's function) */
@@ -1055,7 +1055,7 @@ uint32_t CLowering::bind_reference(const SemanticNode &n)
     EntityIndex cls = record(bound.type).entity;
     if (record(bound.type).kind == Type::Kind::ClassType &&
         (analysis.entity_table[cls].details().destructor ||
-         (built_in_place(bound.type) &&
+         (built_in_place(analysis, bound.type) &&
           bound.kind == SemanticNode::Kind::Call))) {
         /* [class.temporary]/4 and /6: a temporary with a destructor,
            destroyed by the full-expression or as the reference dies: the
@@ -1065,7 +1065,7 @@ uint32_t CLowering::bind_reference(const SemanticNode &n)
             return 0;
         return address_of(held, pointer);
     }
-    if (built_in_place(bound.type) &&
+    if (built_in_place(analysis, bound.type) &&
         bound.kind == SemanticNode::Kind::Construct && collecting) {
         /* constructed in its temporary, never copied there */
         uint32_t held = temporary_object(bound_operand);

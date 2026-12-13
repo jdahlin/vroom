@@ -267,7 +267,7 @@ void CLowering::initialized_variable(const SemanticNode &n,
                       SemanticNode::Kind::InitializerList &&
                   piecewise_initializer(
                       declaration_statement_node.initializer())) &&
-                !built_in_place(x.type)) ||
+                !built_in_place(analysis, x.type)) ||
                !x.automatic) {
         /* a block's object, whose destructor is called below */
         out.append(declaration(n));

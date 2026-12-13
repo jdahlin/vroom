@@ -39,6 +39,7 @@
 #include "frontend/cplusplus/symbol-attributes.h"
 #include "frontend/cplusplus/symbol-linkage.h"
 #include "frontend/cplusplus/basic-type.h"
+#include "frontend/cplusplus/call-rules.h"
 #include "frontend/cplusplus/symbol-rules.h"
 #include "frontend/cplusplus/symbol-visibility.h"
 #include "frontend/cplusplus/typeinfo-plan.h"
@@ -967,13 +968,9 @@ class CLowering : public codegen::UnitServices
                            uint32_t count, cc::AstQualifiedType size,
                            TokenIndex at);
     uint32_t delete_object(const SemanticNode &n);
-    bool passed_indirectly(QualifiedType t) const;
     void refuse_dropped_trivial_abi(QualifiedType t, TokenIndex at);
-    bool nontrivial_object(QualifiedType t) const;
-    bool result_in_memory(QualifiedType t) const;
     /* a parameter's C type: a class passed by address is a pointer */
     cc::AstQualifiedType parameter_type(QualifiedType t, TokenIndex at);
-    bool indirect_parameter(EntityIndex e) const;
     /* [class.temporary]: the arguments' temporaries of the full-expression
        lowered now (collecting): their declarations, constructed where
        their argument is, and their destructor calls, run after it */
@@ -1001,8 +998,6 @@ class CLowering : public codegen::UnitServices
     uint32_t function_symbol = 0;
     uint32_t result_node(cc::AstQualifiedType t);
     bool empty_object(QualifiedType t) const;
-    bool built_in_place(QualifiedType t) const;
-    bool holds_address(EntityIndex c_) const;
     /* object = value, a call's result written there (AST_NODE_CALL_INTO) */
     uint32_t store(cc::AstQualifiedType t, QualifiedType object_type,
                    uint32_t object, uint32_t value);

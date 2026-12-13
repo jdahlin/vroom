@@ -312,7 +312,13 @@ pre-IR's and go with CV9; the direct path gets its types from
 3: `emit/basic-type.cpp` (`basic_type_of`, `bit_int_basic_type`: fundamental types
 and `_BitInt` as a `BasicType` from the target alone); `CLowering::fundamental`
 maps it.  Checked: `cxx-run.py -O0123` 11464, `cxx-reuse.py` 2861 identical,
-`cxx-apple.py`.  Left in `CLowering::type`: arrays (a VLA's bound is a C node),
+`cxx-apple.py`.  Slice 4: the calling rules that read the analysis alone are
+`emit/call-rules.cpp` (`passed_indirectly`, `nontrivial_object`,
+`result_in_memory`, `built_in_place`, `holds_address`, `indirect_parameter`;
+`call-rules.h`), free functions over the analysis in place of `CLowering`
+members; `lower/` calls them (-84 lines there).  1179 objects of cxx/run -O2
+byte for byte against the previous build, `cxx-run.py -O0123` 11464,
+`vcc-eh.py` 344/344, `cxx-reuse.py` 2861 identical.  Left in `CLowering::type`: arrays (a VLA's bound is a C node),
 functions and parameters, classes (`class_type`, 400 lines of layout), member
 pointers.
 

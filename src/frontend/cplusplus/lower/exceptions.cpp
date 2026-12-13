@@ -993,13 +993,13 @@ bool CLowering::placement_arguments_save(const SemanticNode &n,
         size_t guarded = handed_guards.size();
         if (address) {
             v = object(kept);
-        } else if (passed_indirectly(node(kept).type)) {
+        } else if (passed_indirectly(analysis, node(kept).type)) {
             /* [expr.new]/28 "the same additional arguments": a class prvalue passed by address
                ([abi:calls]) is the temporary both calls see, destroyed at the end of the
                full-expression ([class.temporary]/4), as clang */
             v = temporary_object(kept);
             address = true;
-        } else if (nontrivial_object(node(kept).type)) {
+        } else if (nontrivial_object(analysis, node(kept).type)) {
             /* [impl.clang] trivial_abi: a class passed in registers whose copy or destruction is
                not trivial is built once and its bits handed to both calls, each callee destroying
                its parameter, as clang (the caller destroys nothing) */

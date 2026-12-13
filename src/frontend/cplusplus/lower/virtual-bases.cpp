@@ -487,7 +487,7 @@ bool CLowering::thunk_body(const ThunkRecord &r, TokenIndex at)
         make(cc::AstNodeCall, result, callee,
              cc::ast_builder_list(c, arguments.data(), count), count, 0, 0);
     uint32_t statement_node = 0;
-    if (result_in_memory(ft.operand)) {
+    if (result_in_memory(analysis, ft.operand)) {
         /* [class.copy.elision]/1, [abi:calls]: the function builds its
            result where the thunk's caller wants it */
         uint32_t into = store(result, ft.operand, result_node(result), call);

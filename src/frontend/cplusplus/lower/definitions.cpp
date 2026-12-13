@@ -85,9 +85,9 @@ bool CLowering::definition_body(EntityIndex e, uint32_t s, int variant)
     result_local = 0;
     /* declarations the whole body is inside */
     OwnedArray<uint32_t> opening;
-    if (built_in_place(f.operand)) {
+    if (built_in_place(analysis, f.operand)) {
         returned_in_place = f.operand;
-        if (result_in_memory(f.operand)) {
+        if (result_in_memory(analysis, f.operand)) {
             /* (the inliners do not follow the result object) */
             cc::ast_builder_symbol_flags_add(c, s, cc::AstSymbolFlagNoinline);
         } else {

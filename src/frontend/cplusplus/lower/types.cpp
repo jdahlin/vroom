@@ -548,74 +548,6 @@ cc::AstQualifiedType CLowering::pointee_type(QualifiedType t, TokenIndex at)
     return made;
 }
 
-/* the C type of a function or variable: a non-static member function has
-   the object's address first ([class.this]) */
-/* [abi:calls]: a class non-trivial for the purposes of calls is passed
-   and returned by address, which C's calling convention does not do */
-bool CLowering::passed_indirectly(QualifiedType t) const
-{
-    const struct Type &r = record(t);
-    return r.kind == Type::Kind::ClassType &&
-           analysis.entity_table[r.entity].kind == Entity::Kind::ClassType &&
-           !analysis.passes_in_registers(r.entity);
-}
-
-/* a class whose objects are constructed where they are, not copied as
-   bytes: one passed by address, or (move-only, or [impl.clang]
-   trivial_abi) one passed as C's struct whose copy or destruction is not
-   trivial */
-bool CLowering::nontrivial_object(QualifiedType t) const
-{
-    if (passed_indirectly(t))
-        return true;
-    const struct Type &r = record(t);
-    return r.kind == Type::Kind::ClassType &&
-           analysis.entity_table[r.entity].kind == Entity::Kind::ClassType &&
-           !analysis.trivial_class(r.entity);
-}
-
-/* whether a function returning t writes it through the address its caller
-   passes (else C's return value): one passed by address, or one holding a
-   pointer that is too large for registers */
-bool CLowering::result_in_memory(QualifiedType t) const
-{
-    if (passed_indirectly(t))
-        return true;
-    const struct Type &r = record(t);
-    return r.kind == Type::Kind::ClassType &&
-           analysis.entity_table[r.entity].kind == Entity::Kind::ClassType &&
-           analysis.entity_table[r.entity].details().size > 16 &&
-           holds_address(r.entity);
-}
-
-/* [class.copy.elision]/1, [expr.prim]: a prvalue is built where it is
-   used, which a class sees that points into itself */
-bool CLowering::built_in_place(QualifiedType t) const
-{
-    return nontrivial_object(t) || result_in_memory(t);
-}
-
-bool CLowering::holds_address(EntityIndex c_) const
-{
-    const Entity &x = analysis.entity_table[c_];
-    for (EntityIndex member : analysis.members_of(x)) {
-        const Entity &m = analysis.entity_table[member];
-        QualifiedType t = m.type;
-        while (record(t).kind == Type::Kind::Array)
-            t = record(t).operand;
-        const struct Type &r = record(t);
-        if (r.kind == Type::Kind::Pointer ||
-            r.kind == Type::Kind::LvalueReference ||
-            r.kind == Type::Kind::RvalueReference)
-            return true;
-        if (r.kind == Type::Kind::ClassType &&
-            analysis.entity_table[r.entity].kind == Entity::Kind::ClassType &&
-            holds_address(r.entity))
-            return true;
-    }
-    return false;
-}
-
 /* [impl.clang] a parameter or result whose convention is not implemented
    (passes_by_dropped_trivial_abi) is refused */
 void CLowering::refuse_dropped_trivial_abi(QualifiedType t, TokenIndex at)
@@ -635,25 +567,15 @@ void CLowering::refuse_dropped_trivial_abi(QualifiedType t, TokenIndex at)
 cc::AstQualifiedType CLowering::parameter_type(QualifiedType t, TokenIndex at)
 {
     refuse_dropped_trivial_abi(t, at);
-    if (passed_indirectly(t))
+    if (passed_indirectly(analysis, t))
         return pointer_to(type(t, at));
     return type(t, at);
-}
-
-bool CLowering::indirect_parameter(EntityIndex e) const
-{
-    const Entity &x = analysis.entity_table[e];
-    return x.kind == Entity::Kind::Variable && x.enclosing &&
-           analysis.entity_table[x.enclosing].kind ==
-               Entity::Kind::BlockScope &&
-           analysis.entity_table[x.enclosing].parameter_scope &&
-           passed_indirectly(x.type);
 }
 
 cc::AstQualifiedType CLowering::entity_type(EntityIndex e, TokenIndex at)
 {
     const Entity &x = analysis.entity_table[e];
-    if (indirect_parameter(e))
+    if (indirect_parameter(analysis, e))
         return parameter_type(x.type, at);
     if (x.kind != Entity::Kind::Function || !x.nonstatic_member)
         return type(x.type, at);

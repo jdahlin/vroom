@@ -43,7 +43,7 @@ uint32_t CLowering::expression(SemanticIndex index)
            given: a temporary ([class.temporary]/2) */
         if (statement_expression_node.result() && !at_result_object &&
             collecting && record(n.type).kind == Type::Kind::ClassType &&
-            built_in_place(n.type))
+            built_in_place(analysis, n.type))
             return temporary_object(index);
         size_t mark = live.size();
         OwnedArray<uint32_t> items;
@@ -107,7 +107,7 @@ uint32_t CLowering::expression(SemanticIndex index)
             return make(cc::AstNodeVariable, type(x.type, n.at), s, 0, 0, 0, 0);
         if (e == named_return && named_return)
             return result_node(type(x.type, n.at));
-        if (indirect_parameter(e))
+        if (indirect_parameter(analysis, e))
             /* the object at the address the caller passed */
             return dereference(c_variable(c, s, parameter_type(x.type, n.at)),
                                type(x.type, n.at));
@@ -264,7 +264,8 @@ uint32_t CLowering::expression(SemanticIndex index)
                         n.at);
         /* a class result returned by address that initializes no object:
            materialized ([class.temporary]/2) */
-        if (!at_result_object && !is_glvalue(n) && built_in_place(n.type))
+        if (!at_result_object && !is_glvalue(n) &&
+            built_in_place(analysis, n.type))
             return temporary_object(index);
         return call(n);
     case SemanticNode::Kind::Subscript: {
