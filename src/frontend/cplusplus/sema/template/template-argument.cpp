@@ -2411,7 +2411,7 @@ AnalysisResult SemanticAnalysis::member_pointer_argument(SyntaxRef at,
                              .is(PreprocessingOpOrPunc::LeftParenthesis) &&
                          !written.is(SyntaxKind::CastExpression);
     if (!written_address &&
-        !tokens.files.behavior.has(LanguageFeature::RvalueReferences) &&
+        tokens.files.behavior.edition < StandardEdition::Cplusplus17 &&
         !parenthesized && !contains_placeholder(to) &&
         !depends_on_template_parameter(to) &&
         !depends_on_template_parameter(m.type))

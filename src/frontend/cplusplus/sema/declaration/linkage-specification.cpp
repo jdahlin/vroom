@@ -44,9 +44,9 @@ AnalysisResult SemanticAnalysis::linkage_specification(LinkageSpecification n)
         /* [dcl.link]/2: "Use of a string-literal other than "C" or "C++" is
            conditionally-supported, with implementation-defined
            semantics." */
+        /* (clang supports none: "unknown linkage language") */
         hold_names(n);
-        return not_supported_because(
-            n, "dcl.link", R"(a language linkage other than "C" and "C++")");
+        return ill_formed(n, R"(unknown linkage language)", "dcl.link");
     }
     OwnedArray<SyntaxRef> inner;
     bool braces = false;

@@ -1677,6 +1677,16 @@ AnalysisResult SemanticAnalysis::defaulted_copy_assignment(EntityIndex c,
        APSIntPtr); the class keeps the implicit one's unqualified type, so
        an assignment to an rvalue is not diagnosed, and one beside another
        user-declared assignment is refused (class_definition) */
+    /* [dcl.fct.def.default]/2: the type of an explicitly defaulted
+       function shall match the implicit declaration's: a cv-qualified
+       copy assignment differs */
+    if (m.has_id && m.operator_function &&
+        m.implemented == PreprocessingOpOrPunc::Equal && !m.qualifier &&
+        function_cv)
+        return ill_formed(n,
+                          "an explicitly defaulted copy assignment operator "
+                          "shall not be cv-qualified",
+                          "dcl.fct.def.default");
     if (!m.has_id || m.qualifier || function_cv ||
         function_ref == RefQualifier::Rvalue || m.aligned ||
         !m.operator_function || m.implemented != PreprocessingOpOrPunc::Equal)
@@ -4373,10 +4383,10 @@ AnalysisResult SemanticAnalysis::inheriting_using(UsingDeclarator n,
             b = k;
     }
     if (!b)
-        return not_supported_because(
-            n, "class.inhctor.init",
-            "inherited constructors of a base not found among the direct "
-            "bases");
+        return ill_formed(n,
+                          "a using-declarator naming a constructor shall "
+                          "name a direct base class",
+                          "namespace.udecl");
     for (const InheritingDeclaration &d : inheriting)
         if (d.c == c && d.base == b)
             /* [namespace.udecl]/9: again */
@@ -4972,10 +4982,13 @@ AnalysisResult SemanticAnalysis::define_defaulted_special_member(
             cxx03_ill_formed_copies.append({.entity = c, .specifier = n});
             return AnalysisResult::WellFormed;
         }
+        /* [class.copy.ctor]/10: defined as deleted; the definition is
+           requested by a use ([dcl.fct.def.delete]/2: ill-formed) */
         if (source)
-            return not_supported_because(
-                n, "class.default.ctor",
-                "a copy or move that would be deleted");
+            return ill_formed(n,
+                              "a defaulted copy or move that would be "
+                              "deleted is used",
+                              "dcl.fct.def.delete");
         /* [class.mem]/6: an ill-formed default member initializer is
            an error of the class (reported there), whether the constructor
            is deleted or not */

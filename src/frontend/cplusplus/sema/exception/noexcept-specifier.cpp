@@ -338,15 +338,6 @@ bool SemanticAnalysis::noexcept_names_later_member(SyntaxRef n)
             preprocessing_op_or_punc_primary(tokens[t - 1].op_or_punc) ==
                 PreprocessingOpOrPunc::ColonColon)
             continue;
-        /* ... and after . or ->, in the object's class (not this's) */
-        if (t > first + 1 &&
-            tokens[t - 1].kind == TokenKind::OperatorOrPunctuator &&
-            (preprocessing_op_or_punc_primary(tokens[t - 1].op_or_punc) ==
-                 PreprocessingOpOrPunc::Arrow ||
-             preprocessing_op_or_punc_primary(tokens[t - 1].op_or_punc) ==
-                 PreprocessingOpOrPunc::Dot) &&
-            syntax_parser.keyword_of(tokens[t - 2]) != StandardKeyword::This)
-            continue;
         uint32_t name = tokens.identifier(t);
         /* (one outside the noexcept-specifier itself) */
         uint32_t declaring = member_names_declaring(name);
