@@ -1170,7 +1170,7 @@ lowering's vtables and base offsets follow it, but it is not cl.exe's
 here, 24 for clang), so such a class does not interoperate with MSVC-built
 code.  Write the vbptr/vtordisp layout in `abi/microsoft/layout.cpp`, then
 refuse (impl.msvc.layout) what it does not cover.  Validated by
-`bench/cxx-layout-ms.py` fixtures checked against clang's sizeof/offsetof.
+`vtest suite cxx-target` fixtures checked against clang's sizeof/offsetof.
 
 ## C++ layout: empty-subobject records at provisional virtual base offsets (2026-12-12, CodeRabbit on #1306)
 The Itanium layout's prepass (`abi/itanium/layout.cpp`, `with_primary_chain`)

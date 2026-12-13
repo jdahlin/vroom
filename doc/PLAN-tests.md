@@ -211,6 +211,13 @@ come from `vtest`'s own counters (T1 adds them).
   `vtest suite cxx-mangle-unit` (32 files, 183 symbols read from the object's symbol table in process; 0.01 s, Python 0.09 s)
   replaces `cxx-mangle-unit.py`; its `--clang` half (are the in-file expectations clang's) is gone from the test path:
   the expectations were checked against clang++ when written.
+  `vtest suite cxx-target` (`suite-cxx-target.cpp`, 15 cases: msvc selectany COMDATs, pointer-cast diagnostics, the C and C++ Windows
+  data models, the 11 `layout-ms` fixtures; the LLP64 macro values are written in the suite instead of read from clang; 0.02 s,
+  the four Pythons 0.46 s) replaces `cxx-msvc-comdat.py`, `vcc-msvc-model.py`, `cxx-win64-model.py`, `cxx-layout-ms.py`.
+  Not ported, and why: `cxx-layout-ms-random.py` and `cxx-mangle-ms.py` (random records / fixtures compared with a clang
+  compile at test time: their oracle answers are the test), `vcc-builtins.py --check-consistency` (a 600-line generator of
+  thousands of probes reading the C++ registry tables; arity needs gen-builtin-tests.py), `cxx-sema.py`, `cxx-libcxx-apps.py`,
+  `cxx-mangle.py`, `cxx-mangle-same.py`, `vref-*`, `vcc-diff/sema/verify/mutate`.
 
 ### T7 families
 
