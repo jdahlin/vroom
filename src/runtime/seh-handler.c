@@ -236,14 +236,30 @@ int __vccxx_handler(vccrt_u32 *record, void *frame, vccrt_u64 *context,
         vccrt_i64 selector = site_catch(&site, words + INFO, &ct);
         if (!selector)
             return CONTINUE_SEARCH;
-        vccrt_u64 size = ct[5];
+        /* the complete object is copied (the first catchable is the thrown type itself), by its
+           copy constructor when it has one; the catch takes the subobject at the catchable's offset */
+        const vccrt_u64 thrown_base = words[INFO + 3];
+        const vccrt_u32 *array =
+            (const vccrt_u32 *)(thrown_base +
+                                ((const vccrt_u32 *)words[INFO + 2])[3]);
+        const vccrt_u32 *whole = (const vccrt_u32 *)(thrown_base + array[1]);
+        vccrt_u64 size = whole[5];
         Caught *c = malloc(sizeof(Caught) + size);
         char *copy = (char *)(c + 1);
         const char *from = (const char *)words[INFO + 1];
-        for (vccrt_u64 i = 0; i < size; i++)
-            copy[i] = from[i];
+        if (whole[6])
+            ((void *(*)(void *, const void *))(thrown_base + whole[6]))(copy,
+                                                                        from);
+        else
+            for (vccrt_u64 i = 0; i < size; i++)
+                copy[i] = from[i];
         c->object = copy;
         c->adjusted = copy + (vccrt_i32)ct[2];
+        /* a handler for a pointer type is given the pointer, not the object that holds it
+           (the descriptor's name is "." and the decorated name: a pointer's starts with P, a class's with ?A) */
+        const char *caught = type_name(site.types, selector);
+        if (caught && caught[1] == 'P' && size >= 8)
+            c->adjusted = *(void **)c->adjusted;
         c->info = (const vccrt_u32 *)words[INFO + 2];
         c->image_base = words[INFO + 3];
         words[SELECTOR_WORD] = (vccrt_u64)selector;

@@ -151,12 +151,17 @@ or caught.  The 16 gaps behind it are the `try`/`throw` tests of
   of `_CxxThrowException`.  Test: a throw by vcc caught by cl.exe-built code
   (`bench/vcc-msvc-throw.py`).  Status: done for integers, floating-point
   types, enumerations and classes with or without a destructor and
-  non-virtual bases (a `CatchableType` per base), whose copy constructor is
-  trivial (`lower/ms-exceptions.cpp`, behind `-fexceptions` on the MSVC
-  target; the data uses a 4-byte image-relative relocation,
-  `RawRelocation::image_relative`).  Pointers, classes with virtual functions
-  or virtual bases and classes with a non-trivial copy constructor are
-  refused with a reason (EW4).
+  non-virtual bases (a `CatchableType` per base), also with virtual
+  functions or a copy constructor of their own (`ThrowInfo`'s first catchable
+  names it; the handler copies the complete object by it) and object pointers
+  (`int *`, `const char *`, a pointer to a class without bases; a second
+  catchable makes `catch (void *)` take them, and a handler for a pointer type
+  is given the pointer) (`lower/ms-exceptions.cpp`, behind `-fexceptions` on
+  the MSVC target; the data uses a 4-byte image-relative relocation,
+  `RawRelocation::image_relative`).  Classes with virtual bases, pointers to
+  functions and to classes with bases are refused with a reason (EW4).  A
+  virtual call across vcc and cl.exe does not work (vcc's vftable is
+  Itanium-ordered), so the interop test calls none.
 - EW2: cleanups (`UnwindMap`, `IPtoStateMap`, the funclet, `.xdata` handler
   data in `platform/win/unwind.cpp`) : destructors run while an exception
   of cl.exe's passes through vcc frames.

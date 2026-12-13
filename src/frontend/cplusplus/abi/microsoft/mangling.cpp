@@ -409,6 +409,29 @@ bool microsoft_type_encoding(const SemanticAnalysis &analysis,
         common::buffer_string_append(out, code);
         return true;
     }
+    if (type.kind == Type::Kind::Pointer) {
+        /* a pointer to an object: P E <cv of the pointee> then the pointee's code (void is X, a
+           class U<name>@@, no "?A" inside); pointers to functions and members are not written */
+        const Type &pointee = analysis.type_table[type.operand.unqualified()];
+        if (pointee.kind == Type::Kind::Function ||
+            pointee.kind == Type::Kind::PointerToMember ||
+            pointee.kind == Type::Kind::Array || type.operand.cv().raw() > 3)
+            return false;
+        char cv = static_cast<char>('A' + type.operand.cv().raw());
+        common::buffer_string_append(out, "PE");
+        common::buffer_append(out, &cv, 1);
+        if (pointee.kind == Type::Kind::Fundamental &&
+            pointee.fundamental == FundamentalType::Void) {
+            common::buffer_string_append(out, "X");
+            return true;
+        }
+        if (pointee.kind == Type::Kind::Pointer)
+            return microsoft_type_encoding(analysis, tokens, type.operand, out);
+        if (pointee.kind == Type::Kind::Fundamental)
+            return microsoft_type_encoding(analysis, tokens, type.operand, out);
+        MicrosoftNames names{.pp = tokens.pp, .out = out};
+        return microsoft_named_type(analysis, tokens, pointee, names);
+    }
     MicrosoftNames names{.pp = tokens.pp, .out = out};
     common::buffer_string_append(out, "?A");
     return microsoft_named_type(analysis, tokens, type, names);
