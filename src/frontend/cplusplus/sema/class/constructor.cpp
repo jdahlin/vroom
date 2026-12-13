@@ -4492,10 +4492,6 @@ AnalysisResult SemanticAnalysis::inherit_constructors(EntityIndex c,
             if (copy_or_move_constructor(base_class, k) ||
                 (!base_type.parameter_count && !user_declared))
                 continue;
-            if (base_type.variadic)
-                return not_supported_because(n, "namespace.udecl",
-                                             "a variadic inherited "
-                                             "constructor");
             OwnedArray<QualifiedType> parameters;
             for (uint32_t i = 0; i < base_type.parameter_count; i++) {
                 parameters.append(type_table.parameters(
@@ -4506,7 +4502,8 @@ AnalysisResult SemanticAnalysis::inherit_constructors(EntityIndex c,
             for (EntityIndex q : constructors_of(c)) {
                 const struct Type &own =
                     type_table[entity_table[q].type.unqualified()];
-                if (own.parameter_count != base_type.parameter_count)
+                if (own.parameter_count != base_type.parameter_count ||
+                    own.variadic != base_type.variadic)
                     continue;
                 bool same = true;
                 for (uint32_t i = 0; i < own.parameter_count; i++)
@@ -4527,8 +4524,8 @@ AnalysisResult SemanticAnalysis::inherit_constructors(EntityIndex c,
                 type_table.fundamental(FundamentalType::Void), cv_none);
             QualifiedType type = QualifiedType::make(
                 type_table.function(
-                    v, {parameters.data(), base_type.parameter_count}, false,
-                    base_type.non_throwing),
+                    v, {parameters.data(), base_type.parameter_count},
+                    base_type.variadic, base_type.non_throwing),
                 cv_none);
             EntityIndex e = entity_table.make(Entity::Kind::Function,
                                               entity_table[c].name, c);
