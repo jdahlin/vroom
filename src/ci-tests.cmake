@@ -91,7 +91,7 @@ ci_test(generic cxx-spec-render "" [=[python3 src/tools/gen-spec-examples.py --r
 ci_test(generic cxx-spec-conformance "" [=[env LIBCXX_INC="${LLVM:-/usr/lib/llvm-23}/include/c++/v1"  python3 bench/cxx-spec-conformance.py -j "$J" --bin-dir "$BUILD" --check]=])
 ci_test(generic cxx-syntax-views "" [=[python3 src/tools/gen-syntax-views.py --check]=])
 ci_test(generic cxx-semantic-views "" [=[python3 src/tools/gen-semantic-views.py --check]=])
-ci_test(generic cxx-syntax-conformance "" [=[python3 bench/cxx-syntax-conformance.py -j "$J" --bin-dir "$BUILD"]=])
+ci_test(generic cxx-syntax-conformance "" [=[env VCC_BIN="$BUILD" "$BUILD/vtest" check syntax-conformance -j "$J"]=])
 ci_test(generic std-headers "" [=["$BUILD/vtest" check std-headers]=])
 ci_test(generic process-test "" [=["$BUILD/process-test"]=])
 ci_test(generic host-portability "" [=["$BUILD/vtest" check host-portability --check]=])
