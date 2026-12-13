@@ -18,6 +18,9 @@ struct NativeResult {
     char *why = nullptr; /* the link or start-up failure, else null */
 };
 
+/* run an image (inherits the environment): exit code and the captured output file */
+void native_run(const char *image, const char *out, NativeResult *r);
+
 /* extra: more linker inputs (objects, -z now ...); pie: -pie, else -no-pie; gc_rdynamic: --gc-sections -rdynamic */
 NativeResult native_link_and_run(const Host &h, const char *directory,
                                  const char *name, char **objects,

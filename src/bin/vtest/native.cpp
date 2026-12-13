@@ -65,6 +65,30 @@ bool link_program(const Host &h, const char *directory, const char *image,
 
 } // namespace
 
+void native_run(const char *image, const char *out, NativeResult *r)
+{
+    pid_t child = fork();
+    if (child == 0) {
+        int fd = open(out, O_WRONLY | O_CREAT | O_TRUNC, 0666);
+        int in = open("/dev/null", O_RDONLY);
+        dup2(in, 0);
+        dup2(fd, 1);
+        dup2(fd, 2);
+        alarm(20);
+        execl(image, image, static_cast<char *>(nullptr));
+        _exit(127);
+    }
+    int ws = 0;
+    waitpid(child, &ws, 0);
+    r->exit_code = 128 + WTERMSIG(ws);
+    if (WIFEXITED(ws))
+        r->exit_code = WEXITSTATUS(ws);
+    size_t n = 0;
+    r->output = file_text(out, &n);
+    if (!r->output)
+        r->output = text_dup("");
+}
+
 NativeResult native_link_and_run(const Host &h, const char *directory,
                                  const char *name, char **objects,
                                  int object_count, char **extra,
@@ -81,26 +105,7 @@ NativeResult native_link_and_run(const Host &h, const char *directory,
         r.why = text_format("link failed: %.400s", text ? text : "");
         return r;
     }
-    pid_t child = fork();
-    if (child == 0) {
-        int fd = open(out, O_WRONLY | O_CREAT | O_TRUNC, 0666);
-        int in = open("/dev/null", O_RDONLY);
-        dup2(in, 0);
-        dup2(fd, 1);
-        dup2(fd, 2);
-        alarm(20);
-        execl(image, image, static_cast<char *>(nullptr));
-        _exit(127);
-    }
-    int ws = 0;
-    waitpid(child, &ws, 0);
-    r.exit_code = 128 + WTERMSIG(ws);
-    if (WIFEXITED(ws))
-        r.exit_code = WEXITSTATUS(ws);
-    size_t n = 0;
-    r.output = file_text(out, &n);
-    if (!r.output)
-        r.output = text_dup("");
+    native_run(image, out, &r);
     return r;
 }
 
