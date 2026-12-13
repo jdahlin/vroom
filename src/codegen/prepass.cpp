@@ -17,6 +17,8 @@
 #include "port/sync.h"
 #include "common/literal.h"
 #include "codegen-internal.h"
+#include "codegen/gen.h"
+#include "vir/vir.h"
 #include "common/scoped-cleanup.h"
 #include "common/span.h"
 #include <math.h>

@@ -1358,15 +1358,17 @@ resolves nowhere (`declared-templates.cpp`'s `template_type`,
 - Windows x64 `wchar_t` (`emit/basic-type.cpp`): the backend type of a wide character is a four-byte `int` on every target; on Windows x64 (16-bit `wchar_t`) a `wchar_t w[2] = {L'A', L'B'}` raw initializer would be four bytes in an eight-byte object.  Windows x64 is paused; map it to a 16-bit unsigned type when it comes back.
 - `pointer_constant` (`sema/expression/constant-evaluation.cpp`, `sema.h`): `evaluate_value` downgrades pointer results, so its success path for pointers is not reached today; a literal-derived pointer must not be written as an absolute address (`ConstantValue::literal` is ignored) when that changes.
 
-## Windows x64 direct builder (2026-12-13)
-The C++ to C lowering is gone, and with it the fallback for what the direct
-builder declines on Windows x64 (MSVC and MinGW).  `msvc.archives` (CI job
-`msvc`, off in `premerge.yml` until this is done) compiled vcc's own sources for
-`x86_64-pc-windows-msvc`; 495 of 497 refusals were: a variable that is not a
-scalar (355), a variadic function on Windows x64 (84), a parameter or result
-of a type with no scalar form (15), a conversion from a type that is not a
-scalar (10), setjmp (4), an operand or assignment that is not a scalar (8).
-Done when the job is back and green.
+## Windows x64 direct builder (2026-12-14)
+The C++ to C lowering is gone, so the direct builder must decline nothing of
+vcc's own sources on Windows x64: it now builds all 661 of
+`msvc-vpp-sources.txt` (`__int128` by the address of a copy, long double as
+double, variadic functions and `va_list` as a `char *`, pointers to data
+members as four bytes and to member functions of one word, vector arguments
+and results, setjmp with the frame).  Still refused there: a pointer to a
+virtual member function, a member function pointer of more than one word
+(multiple or virtual inheritance), a data member pointer of a class with
+virtual bases, `__float128`/Windows `long double` wider than a double.  The
+`msvc` job (link, unit tests, cxx/run) has not run on this yet.
 
 ## Narrowing of a bit-field's arithmetic (2026-12-14)
 `signed char b{-s.x}; signed char c{~s.x};` with `int x : 8` is a narrowing
