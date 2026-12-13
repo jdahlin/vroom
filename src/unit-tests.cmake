@@ -93,7 +93,7 @@ foreach(source ${common_tests})
 endforeach()
 
 # port/thread.h with no C++ library (src/test/port/thread-test.cpp): header-only, built with the library off
-add_executable(unit-thread-test EXCLUDE_FROM_ALL ${SRC}/test/port/thread-test.cpp)
+add_executable(unit-thread-test EXCLUDE_FROM_ALL ${SRC}/test/port/thread-test.cpp ${SRC}/common/fail.cpp)
 target_include_directories(unit-thread-test PRIVATE ${SRC}/include ${SRC}/include/host-posix)
 target_compile_options(unit-thread-test PRIVATE -std=gnu++20 -fno-exceptions -fno-rtti -O1 -g -pthread)
 target_link_options(unit-thread-test PRIVATE -pthread)
