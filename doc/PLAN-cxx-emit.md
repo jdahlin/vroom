@@ -331,7 +331,16 @@ non-static member function is called on) are in `emit/call-rules.cpp`;
 All 2828 objects of cxx/run at -O0 -g and -O2 byte for byte, `cxx-run.py`
 -O0123 11464, `vcc-eh.py` 344/344.  What is left of function types is the
 builder calls themselves (`ast_builder_type_function` with C parameter
-types).  Left in `CLowering::type`: arrays (a VLA's bound is a C node),
+types).  Finding (2026-12-13, after slice 6): what is left of `lower/types.cpp` is
+the builder layer.  `CLowering::symbol` gives every symbol a C type
+(`ast_builder_symbol(..., t, ...)`, `Sym.ty`), which the back end reads
+(data objects: size, alignment, the record's fields; `debug-unit.cpp`: -g's
+types; symbol-name, the walker) and the direct path never builds from.
+Dropping the C type table for C++ therefore needs the back end's seam first:
+a symbol record with its own type (size, alignment, kind, fields for records)
+for data objects (U3) and -g's types from sema's (PLAN-debuginfo.md D4).  That
+is a design step of its own, not another extraction; the two before it are
+`emit/` data objects without a C initializer and debug types from sema.  Left in `CLowering::type`: arrays (a VLA's bound is a C node),
 functions and parameters, the C types of the slots, member pointers.
 
 U3, static initializers, first slice (2026-12-09; floats and doubles too): a non-const object of
