@@ -1,0 +1,14 @@
+vtest-expect exit=0
+add 11 22 33 44
+pair 13 16
+many 931
+one 1 102 3 4
+two 2 4 6 8
+two f 1 16
+four a 11 22 33 44
+four b 11 22 33 44
+four c 2 4 6 8
+four d 11 20 30 40
+short 7 8 5 6
+five a 11 22 33 44
+five e 1 2 3 4
