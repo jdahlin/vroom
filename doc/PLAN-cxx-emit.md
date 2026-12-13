@@ -808,3 +808,16 @@ include `lower.h`).  Objects over `cxx/run` at -O0 -g and -O2 byte-identical
 (5622), cxx-run -O0123 11468 pass, cxx-reuse, vcc-eh, cxx-thread, cxx-apple,
 cxx-layering, cxx-nullptr clean.  Next: `symbols.cpp` (symbol builders, with
 `failure`, `unit`, `cover_tables`) as a second base.
+
+D4 step 2 (2026-12-13): the symbol builders are out of `lower/` too.
+`CSymbolTable : CTypeTable` (`include/frontend/cplusplus/c-symbol-table.h`,
+`emit/c-symbol-table.cpp`) owns `symbol`, `symbol_linkage`, `writable_type`,
+`gnu_attributes`, visibility, `describe_entity`, `parameter_object_symbol`,
+the tables `symbols`, `complete_symbols`, `deleting_symbols`, `vtables`,
+`vtts`, and `constants`, `visibility`, `worklist`, `dropped_functions`,
+`declaring_symbols`, `defining_symbol`.  What needs a body is virtual:
+`typeinfo`, `parameter_object_value`, `structor_type`, `with_virtual_bases`,
+`note_call_may_throw` (CLowering overrides them).  `lower/symbols.cpp` keeps
+`special_callee`, `special_call`, `variable_bound`.  Objects over `cxx/run`
+at -O0 -g and -O2 byte-identical to step 1 (5622); the harness set as in
+step 1 passes.  What is left of `lower/` is body lowering.

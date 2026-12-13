@@ -41,7 +41,7 @@
 #include "frontend/cplusplus/basic-type.h"
 #include "frontend/cplusplus/call-rules.h"
 #include "frontend/cplusplus/raw-object.h"
-#include "frontend/cplusplus/c-type-table.h"
+#include "frontend/cplusplus/c-symbol-table.h"
 #include "frontend/cplusplus/class-struct-plan.h"
 #include "frontend/cplusplus/symbol-rules.h"
 #include "frontend/cplusplus/symbol-visibility.h"
@@ -99,30 +99,18 @@ inline uint32_t c_local(cc::Context *c, cc::AstQualifiedType t)
                                   cc::AstStorageAuto, 0, 1);
 }
 
-class CLowering : public CTypeTable, public codegen::UnitServices
+class CLowering : public CSymbolTable, public codegen::UnitServices
 {
   public:
     CLowering(SemanticAnalysis &semantics, TokenStream &token_stream,
               cc::Context *unit, int target, const char *main_path, bool rtti,
               bool inlines_hidden, int default_visibility)
-        : CTypeTable(semantics, token_stream, unit, target),
-          evaluator(semantics), main_path(main_path), rtti(rtti),
-          constants(semantics),
-          visibility(semantics, inlines_hidden, default_visibility)
+        : CSymbolTable(semantics, token_stream, unit, target, inlines_hidden,
+                       default_visibility),
+          evaluator(semantics), main_path(main_path), rtti(rtti)
     {
         cover_tables();
     }
-    void cover_tables() override
-    {
-        CTypeTable::cover_tables();
-        size_t n = analysis.entity_table.size();
-        cover(symbols, n);
-        cover(complete_symbols, n);
-        cover(deleting_symbols, n);
-        cover(vtables, n);
-        cover(vtts, n);
-    }
-
     bool explicit_instantiations_complete();
     bool translation_unit();
     bool names_unanalysed_class(QualifiedType t) const;
@@ -134,10 +122,6 @@ class CLowering : public CTypeTable, public codegen::UnitServices
     const char *main_path;
     /* -frtti: classes' type_info objects are made */
     bool rtti;
-    /* what is constant data, which addresses the linker resolves */
-    codegen::ConstantData constants;
-    /* -fvisibility-inlines-hidden, -fvisibility= */
-    VisibilityRules visibility;
     /* [basic.start.dynamic]: the calls of the functions initializing the
        variables of namespace scope dynamically, in the order of their
        definitions ([basic.start.term]/1: or registering the destruction
@@ -223,7 +207,6 @@ class CLowering : public CTypeTable, public codegen::UnitServices
     uint32_t destructor_registration(uint32_t d, cc::AstQualifiedType f,
                                      uint32_t object,
                                      bool thread_local_var = false);
-    cc::AstQualifiedType writable_type(QualifiedType t, TokenIndex at);
     uint32_t initialization(EntityIndex e, SemanticIndex init, TokenIndex at);
     void static_initialization(EntityIndex e, SemanticIndex init,
                                OwnedArray<uint32_t> &out, TokenIndex at);
@@ -232,8 +215,6 @@ class CLowering : public CTypeTable, public codegen::UnitServices
     void guarded_initialization(const SemanticNode &n, EntityIndex destructor,
                                 OwnedArray<uint32_t> &out);
     uint32_t local_function(const char *name, size_t length);
-    /* the C symbol of each entity, 0 until made */
-    OwnedArray<uint32_t, EntityIndex> symbols;
     /* the class whose initializer list is such a base's */
     EntityIndex data_initialized = 0;
     /* the aggregate object being initialized, for default_member_initializer
@@ -247,8 +228,6 @@ class CLowering : public CTypeTable, public codegen::UnitServices
     OwnedArray<LabelRecord> labels;
     /* lowering a function's body (else a namespace-scope initializer) */
     bool in_function = false;
-    /* its symbol, for -g's static locals (0: none being lowered) */
-    uint32_t defining_symbol = 0;
     /* the body lowered has a call or throw that can throw */
     bool body_may_throw = false;
     /* [except.spec]/5, [except.terminate]/1.4: block of a function that
@@ -264,7 +243,9 @@ class CLowering : public CTypeTable, public codegen::UnitServices
     /* a call in the body being lowered: one whose callee may throw by its
        type but is a function named directly is kept in throwing_callees,
        which may yet be found not to throw (non_throwing_inference) */
-    void note_call_may_throw(EntityIndex callee, QualifiedType function_type);
+    void note_call_may_throw(EntityIndex callee,
+                             QualifiedType function_type) override;
+    uint32_t parameter_object_value(const Entity &x) override;
     OwnedArray<EntityIndex> throwing_callees;
     /* each lowered definition: whether its body may throw other than
        through its callees, the callees (throw_record_callees[first, first
@@ -284,16 +265,8 @@ class CLowering : public CTypeTable, public codegen::UnitServices
        nounwind; a terminate handler around a body that cannot throw is
        dropped, so the function can be inlined */
     void non_throwing_inference();
-    /* the complete object constructor or destructor's symbol (C1, D1) of
-       each special member function, 0 until made; symbols has the base
-       object one (C2, D2) */
-    OwnedArray<uint32_t, EntityIndex> complete_symbols;
-    /* each virtual destructor's deleting destructor (D0), 0 until made */
-    OwnedArray<uint32_t, EntityIndex> deleting_symbols;
     bool deleting_destructor(EntityIndex e, TokenIndex at, bool define);
-    /* [abi:vtable]: each dynamic class's virtual table symbol, 0 until
-       made, and __cxa_pure_virtual's ([abi:pure-virtual]) */
-    OwnedArray<uint32_t, EntityIndex> vtables;
+    /* [abi:vtable]: __cxa_pure_virtual's ([abi:pure-virtual]) */
     uint32_t pure_virtual = 0;
     /* __cxa_deleted_virtual, the slot of a destructor defined as deleted */
     uint32_t deleted_virtual = 0;
@@ -307,9 +280,7 @@ class CLowering : public CTypeTable, public codegen::UnitServices
        when it is the run-time library's or another file's; 0 and a failure
        without -frtti (clang's -fno-rtti emits none) or for a type with no
        rules yet.  The table of a class's virtual table uses it too */
-    uint32_t typeinfo(TypeIndex t, TokenIndex at);
-    uint32_t parameter_object_symbol(EntityIndex e, const OwnedBuffer &name,
-                                     cc::AstQualifiedType t, TokenIndex at);
+    uint32_t typeinfo(TypeIndex t, TokenIndex at) override;
     uint32_t typeinfo_address(TypeIndex t, TokenIndex at);
     bool typeinfo_internal(TypeIndex t) const;
     bool class_internal(EntityIndex k) const;
@@ -338,9 +309,6 @@ class CLowering : public CTypeTable, public codegen::UnitServices
     /* &table[index], a void ** */
     uint32_t element_address(uint32_t s, cc::AstQualifiedType array,
                              uint32_t index);
-    /* class k's VTT symbol, defined with its construction virtual tables
-       where k's virtual table is */
-    OwnedArray<uint32_t, EntityIndex> vtts;
     uint32_t vtt(EntityIndex k, TokenIndex at);
     uint32_t vtt_define(EntityIndex k, uint32_t table, int storage,
                         uint32_t flags, TokenIndex at);
@@ -369,7 +337,7 @@ class CLowering : public CTypeTable, public codegen::UnitServices
     uint32_t subobject_vtt(SemanticIndex n, TokenIndex at);
     /* the C type of the base object constructor or destructor e of a
        class with virtual bases: (this, VTT, parameters) */
-    cc::AstQualifiedType structor_type(EntityIndex e, TokenIndex at);
+    cc::AstQualifiedType structor_type(EntityIndex e, TokenIndex at) override;
     uint32_t vtable_pointer_stores(const SemanticNode &n);
     bool definition_body(EntityIndex e, uint32_t s, int variant);
     /* -fvir-cxx: e's body built as VIR for symbol s too (doc/PLAN-cxx-vir.md);
@@ -691,11 +659,6 @@ class CLowering : public CTypeTable, public codegen::UnitServices
                           Optional<const SemanticNode &> construct = {},
                           QualifiedType built_type = QualifiedType());
 
-    /* declaring every function's symbol, which uses none */
-    bool declaring_symbols = false;
-    void qualified_entity_name(EntityIndex e, common::Buffer *out) const;
-    void describe_entity(EntityIndex e, const char *lead,
-                         const OwnedBuffer &why);
     const SemanticNode &node(SemanticIndex n) const
     {
         return analysis.semantics[n];
@@ -717,10 +680,6 @@ class CLowering : public CTypeTable, public codegen::UnitServices
     {
         return next_enclosing_function(analysis.entity_table, e);
     }
-    uint32_t symbol(EntityIndex e, TokenIndex at, int variant = 2);
-    bool typeinfo_in_runtime(TypeIndex t) const;
-    void symbol_linkage(EntityIndex e, int &storage, uint32_t &flags) const;
-    void gnu_attributes(EntityIndex e, uint32_t s);
     /* [impl.clang] visibility (STV_*): what a visibility attribute of k,
        or of the nearest class (when classes) or namespace around it,
        says; -1: none */
@@ -731,10 +690,7 @@ class CLowering : public CTypeTable, public codegen::UnitServices
     /* entity e's symbol s: its visibility attribute, the class's and
        namespace's around it, -fvisibility-inlines-hidden, its template
        arguments' (and its classes'); s's visibility when one decides */
-    void symbol_visibility(EntityIndex e, uint32_t s);
     /* class k's virtual table, VTT or type_info object s: the class's */
-    void class_symbol_visibility(TypeIndex t, uint32_t s);
-    void apply_visibility(Optional<SymbolVisibility> v, uint32_t s);
     /* a constructor or destructor called: its symbol for a call */
     uint32_t special_callee(EntityIndex e, TokenIndex at);
     bool trivial_default_constructor_entity(EntityIndex e) const;
@@ -746,7 +702,7 @@ class CLowering : public CTypeTable, public codegen::UnitServices
                           uint32_t vtt_argument = 0);
     /* whether e is a constructor or destructor of a class with virtual
        bases ([abi:mangling-special-ctor-dtor]: its variants differ) */
-    bool with_virtual_bases(EntityIndex e) const;
+    bool with_virtual_bases(EntityIndex e) const override;
     /* the complete object variant of e, a constructor or destructor of a
        class with virtual bases; of an inline one, made once called */
     bool complete_variant(EntityIndex e);
@@ -1176,12 +1132,6 @@ class CLowering : public CTypeTable, public codegen::UnitServices
     /* the unit's emission order: which functions a use made symbols of
        (symbol(), not declaring), the functions that wait for one and the
        structor variants made once called */
-    EmissionWorklist worklist;
-    struct DroppedFunction {
-        EntityIndex entity;
-        LoweringFailure failure;
-    };
-    OwnedArray<DroppedFunction> dropped_functions;
     /* [basic.def.odr]/11: the inline functions the analysis did not find
        needed wait in the worklist, lowered at the end only if a lowered
        definition uses them (lower_waiting_functions) */
