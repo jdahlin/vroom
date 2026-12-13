@@ -438,18 +438,18 @@ AnalysisResult SemanticAnalysis::member_access(TokenIndex at, EntityIndex e,
         SemanticIndex object = m.node;
         Constness object_evaluation = m.evaluation;
         ExpressionMeaning result;
-        /* [impl.clang] with -fms-compatibility, clang takes a member enumerator named
-           through an object that is no constant as a constant (s->E in an
-           array bound): not analysed */
-        if (x.kind == Entity::Kind::Enumerator &&
-            object_evaluation != Constness::Constant &&
-            tokens.files.behavior.microsoft_compatibility)
-            return not_supported_because(current_declaration, "expr.ref",
-                                         "an enumerator through a non-constant "
-                                         "object in Microsoft mode");
         VTRY(r, named_entity(at, e, result));
+        /* [impl.clang] with -fms-compatibility, clang takes a member
+           enumerator named through an object that is no constant as a
+           constant (s->E in an array bound); an object that is no variable is
+           evaluated, so the result is no constant */
+        bool enumerator_through_object =
+            x.kind == Entity::Kind::Enumerator &&
+            tokens.files.behavior.microsoft_compatibility && m.entity &&
+            entity_table[m.entity].kind == Entity::Kind::Variable;
         if (object_evaluation != Constness::Constant &&
-            result.evaluation != Constness::NotConstant)
+            result.evaluation != Constness::NotConstant &&
+            !enumerator_through_object)
             result.evaluation = Constness::Unknown;
         result.entity = 0;
         result.node = expression_node(SemanticNode::Kind::Comma, result, at,

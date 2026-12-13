@@ -305,6 +305,7 @@ verdict SemaCXX/linkage2.cpp -Wno-non-c-typedef-for-linkage -Wno-c++11-extension
 verdict SemaCXX/linkage2.cpp -Wno-non-c-typedef-for-linkage -std=gnu++11: ill-formed for us, accepted by clang: line 225 (1 declarations)
 verdict SemaCXX/member-init.cpp -std=c++11 -Wall: ill-formed for us, accepted by clang: line 103 (1 declarations)
 verdict SemaCXX/microsoft-constexpr.cpp -fms-compatibility -std=c++20: ill-formed for us, accepted by clang: line 33 (1 declarations)
+verdict SemaCXX/ms-const-member-expr.cpp -std=c++11 -fms-compatibility: ill-formed for us, accepted by clang: line 9 (1 declarations)
 verdict SemaCXX/ms-constexpr-new.cpp -fms-compatibility -std=c++20: ill-formed for us, accepted by clang: line 25 (1 declarations)
 verdict SemaCXX/ms-ctor-closure.cpp -std=c++23 -fms-extensions: ill-formed for us, accepted by clang: line 19 (1 declarations)
 verdict SemaCXX/ms-friend-lookup.cpp -std=c++11 -Wmicrosoft -fms-compatibility: ill-formed for us, accepted by clang: line 87 (1 declarations)

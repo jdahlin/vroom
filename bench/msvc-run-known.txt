@@ -15,7 +15,6 @@ vir-direct-long-double-unsigned	oracle	exit 2 want 0	long double is 80-bit in th
 sibling-calls	gap	exit -1073741571 want 1	tail calls with by-address vector arguments: direct VIR lowering for Windows x64 (PLAN-msvc.md)
 elementwise-scalar-saturation	oracle	exit 512 want 1	checks 64-bit long (LLP64 truncates it: bit 512 on both); the oracle also fails bit 1 (signed char saturation), vcc does not
 address-pack-and-template-bases	gap		MS layout of a class with virtual bases or a layout not computed yet (PLAN-msvc.md)
-basic.lookup.classref-qualifier-found-in-object-class	gap		front end refusal for this target: the rules of [expr.ref] are not implemented yet: an enumerator through
 basic.start.static-vptr	gap		MS layout of a class with virtual bases or a layout not computed yet (PLAN-msvc.md)
 basic.stc.thread-wrapper-exports	gap		front end refusal for this target: C++ code generation does not handle a thread_local variable with dynam
 block-storage-pad	gap		exceptions on the MSVC ABI (PLAN-msvc.md)
@@ -31,8 +30,6 @@ dcl.spec.auto-lambda-decltype-auto	gap		front end refusal for this target: the r
 declspec-align-after-class	gap		front end refusal for this target: a pointer can be explicitly converted to any integral type large enoug
 delete-beside-member-new-template	gap		front end refusal for this target: the C++ front end does not handle a declaration the parser kept as tok
 empty-subobjects	gap		MS layout of a class with virtual bases or a layout not computed yet (PLAN-msvc.md)
-enum.udecl-class-scope	gap		front end refusal for this target: the rules of [expr.ref] are not implemented yet: an enumerator through
-enumerator-member-call-sfinae	gap		front end refusal for this target: the rules of [expr.ref] are not implemented yet: an enumerator through
 except.handle-switch-inside-try	gap		exceptions on the MSVC ABI (PLAN-msvc.md)
 except.pre-function-try-block	gap		exceptions on the MSVC ABI (PLAN-msvc.md)
 except.throw-unwind	gap		exceptions on the MSVC ABI (PLAN-msvc.md)
