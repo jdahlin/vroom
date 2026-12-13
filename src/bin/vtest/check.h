@@ -18,6 +18,7 @@
 #include <stdint.h>
 #include <stdlib.h>
 #include <string.h>
+#include "common/attributes.h"
 #include "suite.h"
 
 namespace vtest_check
@@ -34,11 +35,12 @@ struct SourceFile {
 struct Context {
     const char *root = ".";
     bool check = false, bless = false, list = false, verbose = false;
+    int lines = 0; /* --lines N: a check's own threshold; 0: its default */
     Array<char *> files; /* the FILE arguments, relative to the root */
     Array<SourceFile> tree;
     char *out = nullptr; /* what the check printed: print() ends each line */
     size_t out_size = 0, out_capacity = 0;
-    void print(const char *format, ...) __attribute__((format(printf, 2, 3)));
+    VFORMAT(2, 3) void print(const char *format, ...);
     char *path(const char *relative) const; /* malloc'ed root/relative */
 };
 

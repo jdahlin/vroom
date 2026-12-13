@@ -490,6 +490,9 @@ vcc_objects(task_test_main SOURCES test/port/task-test.c)
 vcc_objects(task_port SOURCES port/task.cpp)
 vcc_objects(task_fail SOURCES common/fail.cpp)
 vcc_tool(task-test OBJECTS task_test_main task_port task_fail)
+# process-test: port::process_run keeps argument boundaries and the exit code (ctest process-test)
+vcc_objects(process_test_main SOURCES test/port/process-test.cpp)
+vcc_tool(process-test OBJECTS process_test_main)
 # vcc: the vcc/vas/vld/var shim; vsh/sh: the same with -DVSH, make's SHELL
 vcc_objects(shim SOURCES bin/vcc/shim.cpp)
 vcc_tool(vcc-shim OUTPUT_NAME vcc OBJECTS shim LINK_FLAGS ${vcc_ldflags})
@@ -502,7 +505,7 @@ vcc_tool(vsh OBJECTS vsh_shim LINK_FLAGS ${vcc_ldflags})
 set_target_properties(vsh PROPERTIES OUTPUT_NAME sh RUNTIME_OUTPUT_DIRECTORY "${OUT}/vsh")
 
 # vcc: every tool, the default target
-add_custom_target(vcc ALL DEPENDS vcc-shim vsh vccd ${vtest_dep} lextest vpp vlink vasm virtest viralloc task-test)
+add_custom_target(vcc ALL DEPENDS vcc-shim vsh vccd ${vtest_dep} lextest vpp vlink vasm virtest viralloc task-test process-test)
 
 # ---- vbuild: a drop-in ninja (doc/PLAN-build.md), hosted C++20 ----
 add_executable(vbuild EXCLUDE_FROM_ALL bin/vbuild/main.cpp bin/vbuild/manifest.cpp

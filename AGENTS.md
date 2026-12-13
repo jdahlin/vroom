@@ -372,7 +372,7 @@ cmake --preset vcc-parts && cmake --build --preset vcc-parts   # file by file: e
 cmake --build --preset vcc --target cplusplus-check   # the C++ front end's files, each alone with its flags (CPLUSPLUS_FLAGS: no RTTI, -Werror; ~3 s)
 cmake --preset vcc -DVCC_LTO=-flto=thin   # any cache option of src/CMakeLists.txt (VCC_PGO, VCC_HOST_CPU, VCC_WERROR, VCC_CCACHE=OFF, ...); nothing is read from the environment
 build/linux/src/vtest check std-headers   # no C++ library header outside the allowlist (doc/RESEARCH-std-freestanding.md; <0.1 s); `vtest check all` runs every source check, `vtest check NAME --selftest` its fixtures (src/test/check/NAME)
-bench/host-portability.py [--check] [-v]   # what keeps the sources buildable by MSVC (doc/PLAN-msvc-host.md): text rules per construct and host name, ENFORCED ones fail --check, the rest are the to-do list; the AST rules are the custom-win-* checks of .clang-tidy; bench/host-syntax.py --compiler msvc|gcc is the compile (<1 s)
+vtest check host-portability [--check] [-v]   # what keeps the sources buildable by MSVC (doc/PLAN-msvc-host.md): text rules per construct and host name, ENFORCED ones fail --check, the rest are the to-do list; the AST rules are the custom-win-* checks of .clang-tidy; bench/host-syntax.py --compiler msvc|gcc is the compile (<1 s)
 bench/vcc-diff.py ref -j 6          # clang -E references (once, ~1 min)
 bench/vcc-diff.py cmp -j 6 --kernel # preprocessor parity, kernel TUs
 bench/vcc-diff.py cmp -j 6          # ... including host tools (scripts/)
@@ -453,7 +453,7 @@ bench/cxx-fe-bench.py [--save F|--against F]   # the C++ front end's user-mode i
 bench/cxx-spec-refs.py [--rules CLAUSE]   # citations, quoted grammar, [abi:...] labels, [ext:NAME] and ext/grammar.inc's productions; rules quoted per clause (<1 s)
 bench/cxx-spec-conformance.py [-v] [--check|--bless] [PAT]   # vcc against the standard's own verdicts on its examples (work/spec/conformance-examples, expectations in src/test/cxx/spec/n4861, doc/PLAN-spec-examples.md): pass/refused/wrong per verdict line, by clause; --check as in CI (~3 s)
 src/tools/gen-spec-examples.py [--draft D] [--check|--render]   # work/spec/cxx-spec's examples: manifest.tsv/UNEXTRACTED.md in src/test/cxx/spec/D (clang++-23 picks only the wrapping, ~45 s); --render: the tests into work/spec/conformance-examples (no clang; fetch-testsuites.sh spec does it)
-bench/cxx-spec-anchors.py --check   # no new analysis function of 40+ lines without a [label], no comment on clang's behaviour without [ext:]/[impl.]; today's in bench/cxx-spec-anchors.baseline (--bless) (<1 s)
+vtest check cxx-spec-anchors --check   # no new analysis function of 40+ lines without a [label], no comment on clang's behaviour without [ext:]/[impl.]; today's in bench/cxx-spec-anchors.baseline (--bless) (<1 s)
 build/linux/src/vtest check cxx-layering   # no C++ parser file (parser/, lexer/, preprocessor/, intro/) includes sema.h or sema/*.h (<1 s)
 build/linux/src/vtest check cxx-nullptr [--check]   # no nullptr in the C++ front end, generated .inc files included (only optional.h, owned.h, stable-array.h and the nullptr type excepted): absence is Optional, an empty run CheckedSpan, an absent string "" (<1 s)
 bench/cxx-syntax-conformance.py -j 6 [--suites]   # the C++ syntax tree against the grammar the views are generated from (src/tools/gen-syntax-views.py --check: syntax-views.inc current); --suites adds clang's C++ tests (<2 s, ~10 s)

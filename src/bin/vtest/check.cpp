@@ -116,6 +116,7 @@ int selftest(Check *check, Context &c)
     Context fixture;
     fixture.root = vtest_suite::text_format("%s/%s/tree", c.root, base);
     fixture.check = true;
+    fixture.verbose = true;
     walk(fixture, "src");
     int code = run_check(check, fixture);
     const char *shown = "";
@@ -326,6 +327,8 @@ int check_main(int argc, char **argv)
             c.verbose = true;
         else if (!strcmp(a, "--selftest"))
             test = true;
+        else if (!strcmp(a, "--lines") && i + 1 < argc)
+            c.lines = atoi(argv[++i]);
         else if (!strcmp(a, "--root") && i + 1 < argc)
             c.root = argv[++i];
         else if (!name)

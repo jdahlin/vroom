@@ -1,0 +1,14 @@
+exit 1
+src/frontend/cplusplus/parser/class/d.cpp:1: function helper of 40+ lines cites no [label]
+src/frontend/cplusplus/parser/class/d.cpp:49: a comment says what clang does without [ext:...] or [impl...]
+src/frontend/cplusplus/sema/b.cpp:1: function helper of 40+ lines cites no [label]
+src/frontend/cplusplus/sema/b.cpp:49: a comment says what clang does without [ext:...] or [impl...]
+src/frontend/cplusplus/sema/expression/a.cpp:2: function stale_one of 40+ lines cites no [label]
+src/frontend/cplusplus/sema/expression/a.cpp:101: function long_uncited of 40+ lines cites no [label]
+src/frontend/cplusplus/sema/expression/a.cpp:253: function impl_only of 40+ lines cites no [label]
+src/frontend/cplusplus/sema/expression/a.cpp:1: a comment says what clang does without [ext:...] or [impl...]
+src/frontend/cplusplus/sema/expression/a.cpp:154: a comment says what clang does without [ext:...] or [impl...]
+src/frontend/cplusplus/sema/expression/a.cpp:302: a comment says what clang does without [ext:...] or [impl...]
+stale: uncited sema/expression/a.cpp Sema (fixed: remove its line, or --bless)
+stale: uncited sema/gone.cpp vanished (fixed: remove its line, or --bless)
+cxx-spec-anchors: uncited 5, clang 5; 10 new, 2 stale

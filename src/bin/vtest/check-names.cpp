@@ -351,7 +351,7 @@ bool is_alnum(char c)
 }
 
 /* the index after the literal that opens at line[i], or -1 when the line ends inside it */
-long literal_end(const char *line, size_t n, size_t i)
+ptrdiff_t literal_end(const char *line, size_t n, size_t i)
 {
     char quote = line[i];
     i++;
@@ -359,7 +359,7 @@ long literal_end(const char *line, size_t n, size_t i)
         if (line[i] == '\\')
             i += 2;
         else if (line[i] == quote)
-            return static_cast<long>(i + 1);
+            return static_cast<ptrdiff_t>(i + 1);
         else
             i++;
     }
@@ -448,13 +448,13 @@ size_t code_of(const char *line, size_t n, LineState *state, char *code)
                 i = after;
                 continue;
             }
-            long end = literal_end(line, n, i);
+            ptrdiff_t end = literal_end(line, n, i);
             if (end < 0)
                 break;
             code[out++] = ' ';
             i = static_cast<size_t>(end);
         } else if (line[i] == '\'') {
-            long end = literal_end(line, n, i);
+            ptrdiff_t end = literal_end(line, n, i);
             if (end < 0)
                 break;
             code[out++] = ' ';

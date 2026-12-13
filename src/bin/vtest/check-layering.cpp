@@ -50,17 +50,17 @@ bool include_of(const char *line, const char *end, Include *out)
 }
 
 /* the path as far as one of the closing characters, or -1 when the line has none */
-long path_length(const Include &i, const char *closers)
+ptrdiff_t path_length(const Include &i, const char *closers)
 {
     for (const char *p = i.path; p < i.line_end; p++)
         if (strchr(closers, *p))
-            return static_cast<long>(p - i.path);
+            return static_cast<ptrdiff_t>(p - i.path);
     return -1;
 }
 
 bool includes_sema(const Include &i)
 {
-    long found = path_length(i, "\"");
+    ptrdiff_t found = path_length(i, "\"");
     if (i.open != '"' || found < 0)
         return false;
     auto length = static_cast<size_t>(found);
@@ -83,7 +83,7 @@ bool includes_sema(const Include &i)
 /* a path component start where `lower/...` or exactly `lower.h` begins */
 bool includes_lowering(const Include &i)
 {
-    long found = path_length(i, "\">");
+    ptrdiff_t found = path_length(i, "\">");
     if (found < 0)
         return false;
     auto length = static_cast<size_t>(found);
