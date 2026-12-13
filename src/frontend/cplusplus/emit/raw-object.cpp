@@ -212,7 +212,9 @@ bool RawObjectBuilder::bytes_of(
         /* an integer the analysis evaluates (a conversion, an operator) */
         bool floating = r.kind == Type::Kind::Fundamental &&
                         (r.fundamental == FundamentalType::Float ||
-                         r.fundamental == FundamentalType::Double);
+                         r.fundamental == FundamentalType::Double ||
+                         r.fundamental == FundamentalType::Float16 ||
+                         r.fundamental == FundamentalType::Bfloat16);
         if (n.kind == SemanticNode::Kind::Constant || (!integral && !floating))
             return false;
         if (floating) {
@@ -236,6 +238,13 @@ bool RawObjectBuilder::bytes_of(
             value = float_storage_bits(value);
         } else if (r.fundamental == FundamentalType::Double) {
             scalar = true;
+        } else if (r.fundamental == FundamentalType::Float16) {
+            /* the 16 bits themselves, as a half-precision value stores them */
+            scalar = true;
+            value = half_storage_bits(value);
+        } else if (r.fundamental == FundamentalType::Bfloat16) {
+            scalar = true;
+            value = float_storage_bits(value) >> 16;
         }
     }
     if (!scalar || (size != 1 && size != 2 && size != 4 && size != 8))
