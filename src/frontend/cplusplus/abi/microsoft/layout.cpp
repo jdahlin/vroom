@@ -141,6 +141,25 @@ static bool has_empty_subobject(const SemanticAnalysis &analysis, EntityIndex c,
     return false;
 }
 
+/* whether a class is a chain of single bases (each with at most one base
+   and no members): it is one empty subobject at one offset */
+static bool single_base_chain(const SemanticAnalysis &analysis, EntityIndex c,
+                              unsigned depth)
+{
+    if (depth >= 64)
+        return false;
+    uint32_t count = 0;
+    EntityIndex only;
+    for (EntityIndex b : analysis.bases_of(analysis.entity_table[c])) {
+        only = analysis.type_table[analysis.entity_table[b].type.unqualified()]
+                   .entity;
+        count++;
+    }
+    if (count > 1)
+        return false;
+    return !count || (only && single_base_chain(analysis, only, depth + 1));
+}
+
 /* whether one class is a base more than once in c's hierarchy: clang then
    moves empty subobjects that would share an offset, not modelled */
 static bool repeated_base(const SemanticAnalysis &analysis, EntityIndex c,
@@ -645,7 +664,7 @@ static bool class_layout_general(const SemanticAnalysis &analysis,
             analysis.type_table[analysis.entity_table[b].type.unqualified()]
                 .entity;
         if (of && analysis.empty_class(of) &&
-            has_empty_subobject(analysis, of, 0))
+            !single_base_chain(analysis, of, 0))
             return false;
     }
     if (x.details().dynamic) {
