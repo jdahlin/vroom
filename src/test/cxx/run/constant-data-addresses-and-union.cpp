@@ -20,8 +20,29 @@ int f()
 int pass(int v) { return v; }
 int h() { return pass(({ static int y = 9; y; })); }
 
+int k(int n)
+{
+    int x = n ? ({ static int s = 7; s; }) : n;
+    return x;
+}
+
+/* a union whose active member is a null pointer to data member, and a
+   reference member to an array */
+union V { int C::*member; int i; };
+V active_null = {};
+V active_int = {.i = 5};
+static int numbers[16] = {3};
+struct R { int (&ref)[16]; };
+R holder = {numbers};
+
 int main()
 {
+    if (k(1) != 7)
+        return 10;
+    if (active_null.member != nullptr || active_int.i != 5)
+        return 11;
+    if (holder.ref[0] != 3)
+        return 12;
     if (*p != 2 || p != &r)
         return 1;
     if (address != (unsigned long)&g)

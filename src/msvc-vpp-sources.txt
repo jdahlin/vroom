@@ -337,6 +337,8 @@ frontend/cplusplus/emit/typeinfo.cpp
 frontend/cplusplus/emit/values.cpp
 frontend/cplusplus/emit/virtual-bases.cpp
 frontend/cplusplus/emit/vtables.cpp
+frontend/cplusplus/emit/c-type-table.cpp
+frontend/cplusplus/emit/c-symbol-table.cpp
 frontend/cplusplus/parser/basic/translation-unit.cpp
 frontend/cplusplus/parser/class/base-clause.cpp
 frontend/cplusplus/parser/class/conversion-function.cpp

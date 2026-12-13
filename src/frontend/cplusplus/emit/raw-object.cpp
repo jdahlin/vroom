@@ -48,7 +48,11 @@ bool RawObjectBuilder::bytes_of(
 {
     const SemanticNode &n = node(index);
     const struct Type &r = record(object);
-    uint64_t size = analysis.size_of_type(object);
+    /* a reference member is laid out as a pointer ([abi:class-types]) */
+    uint64_t size = analysis.pointer_size();
+    if (r.kind != Type::Kind::LvalueReference &&
+        r.kind != Type::Kind::RvalueReference)
+        size = analysis.size_of_type(object);
     /* [atomics.types.generic]: _Atomic(T) of a lock-free size has T's bytes */
     if (r.kind == Type::Kind::Atomic &&
         size == analysis.size_of_type(r.operand))
@@ -69,9 +73,9 @@ bool RawObjectBuilder::bytes_of(
     if (n.kind == SemanticNode::Kind::InitializerList) {
         NodeList items = analysis.semantics.nodes(
             n.as<SemanticNode::Kind::InitializerList>().elements_first());
-        /* ([ext:gnu_vector_size], [ext:clang_ext_vector]: lanes in order, as
+        /* ([ext:gnu_vector_size], [ext:clang_ext_vector_type]: lanes in order, as
            an array's elements; lanes left out are zero) */
-        /* ([ext:clang_ext_vector]: a bool vector holds a bit per lane) */
+        /* ([ext:clang_ext_vector_type]: a bool vector holds a bit per lane) */
         if (r.kind == Type::Kind::ExtVector &&
             record(r.operand).kind == Type::Kind::Fundamental &&
             record(r.operand).fundamental == FundamentalType::Bool) {
@@ -134,8 +138,11 @@ bool RawObjectBuilder::bytes_of(
             if (!active)
                 return false;
             const Entity &m = analysis.entity_table[active];
+            /* (the active member's own null pointers to data members: the
+               zeroing took the first member's) */
             return !m.bit_field &&
                    (reads_folded || !m.type.cv().has(cv_const)) &&
+                   null_member_pointers(m.type, base, bytes) &&
                    bytes_of(items[0], m.type, base, {}, 0, bytes, relocations);
         }
         if (n.as<SemanticNode::Kind::InitializerList>().union_member())
@@ -201,7 +208,7 @@ bool RawObjectBuilder::bytes_of(
         }
         return true;
     }
-    /* [ext:complex]: the real part, then the imaginary part */
+    /* [ext:gnu_complex]: the real part, then the imaginary part */
     if (r.kind == Type::Kind::Complex &&
         n.kind == SemanticNode::Kind::ComplexValue) {
         uint64_t half = size / 2;

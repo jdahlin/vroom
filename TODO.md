@@ -1367,3 +1367,10 @@ scalar (355), a variadic function on Windows x64 (84), a parameter or result
 of a type with no scalar form (15), a conversion from a type that is not a
 scalar (10), setjmp (4), an operand or assignment that is not a scalar (8).
 Done when the job is back and green.
+
+## Narrowing of a bit-field's arithmetic (2026-12-14)
+`signed char b{-s.x}; signed char c{~s.x};` with `int x : 8` is a narrowing
+error in clang ([dcl.init.list]/7.4: only the bit-field itself is as narrow as
+its width); since "a value analysis could not fold is taken not to narrow"
+vcc accepts both.  Test: src/test/diag/cxx_narrowing_unary_bit_field.cpp had
+them; put them back with the fix.

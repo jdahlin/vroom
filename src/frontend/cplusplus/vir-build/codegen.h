@@ -215,9 +215,14 @@ class UnitServices
        node n, which the C lowering of the body made; false: none */
     virtual bool asm_statement(const SemanticNode &n, uint32_t *index) = 0;
     /* -Wpsabi: a call in function caller of callee (0: a virtual one) at
-       token at, of a function of type function_type */
-    virtual void psabi_call(SymbolIndex caller, SymbolIndex callee,
-                            TokenIndex at, QualifiedType function_type) = 0;
+       token at, with an argument (or, result, the result) of type
+       value_type; true if it was noted */
+    virtual bool psabi_call(SymbolIndex caller, SymbolIndex callee,
+                            TokenIndex at, QualifiedType value_type,
+                            bool result) = 0;
+    /* -Wpsabi: a direct call of the function callee, which the checks
+       reach through it (its own calls are then checked as well) */
+    virtual void psabi_reference(SymbolIndex caller, SymbolIndex callee) = 0;
     /* x86-64's CPU runtime: a table of that many words, or (0) the
        function that fills them */
     virtual SymbolIndex cpu_symbol(const char *name, uint32_t words) = 0;

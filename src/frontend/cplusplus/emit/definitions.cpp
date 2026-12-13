@@ -295,6 +295,13 @@ void CEmitter::define_static_locals_in(SemanticIndex n)
     case Kind::Unary:
         define_static_locals_in(x.children()[0]);
         return;
+    case Kind::Conditional: {
+        auto conditional = x.as<Kind::Conditional>();
+        define_static_locals_in(conditional.condition());
+        define_static_locals_in(conditional.when_true());
+        define_static_locals_in(conditional.when_false());
+        return;
+    }
     case Kind::Call: {
         auto call = x.as<Kind::Call>();
         NodeList arguments = analysis.semantics.nodes(call.arguments_first());

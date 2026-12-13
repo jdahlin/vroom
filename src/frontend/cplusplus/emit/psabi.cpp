@@ -117,27 +117,26 @@ void CEmitter::psabi_definition(EntityIndex e, uint32_t s,
     }
 }
 
-/* [impl.clang] a call is reported where the callee is named */
-void CEmitter::psabi_call(codegen::SymbolIndex caller,
+/* [impl.clang] a call is reported where the callee is named: one note for
+   the type t of an argument or of the result that needs a feature */
+bool CEmitter::psabi_call(codegen::SymbolIndex caller,
                           codegen::SymbolIndex callee, TokenIndex at,
-                          QualifiedType function_type)
+                          QualifiedType value_type, bool result)
 {
     if (analysis.token_in_system_header(at))
-        return;
-    CheckedSpan<const QualifiedType> types =
-        analysis.type_table.parameters(function_type.unqualified());
-    for (QualifiedType parameter : types) {
-        cc::AstQualifiedType t = type(parameter, at);
-        if (cc::ast_builder_psabi_wanted(c, t)) {
-            cc::ast_builder_psabi_call(c, caller.index, callee.index,
-                                       tokens.location(at), t, false);
-            return;
-        }
-    }
-    cc::AstQualifiedType result = type(record(function_type).operand, at);
-    if (cc::ast_builder_psabi_wanted(c, result))
-        cc::ast_builder_psabi_call(c, caller.index, callee.index,
-                                   tokens.location(at), result, true);
+        return false;
+    cc::AstQualifiedType t = type(value_type, at);
+    if (!cc::ast_builder_psabi_wanted(c, t))
+        return false;
+    cc::ast_builder_psabi_call(c, caller.index, callee.index,
+                               tokens.location(at), t, result);
+    return true;
+}
+
+void CEmitter::psabi_reference(codegen::SymbolIndex caller,
+                               codegen::SymbolIndex callee)
+{
+    cc::ast_builder_psabi_call(c, caller.index, callee.index, 0, 0, false);
 }
 
 } // namespace cplusplus::emission

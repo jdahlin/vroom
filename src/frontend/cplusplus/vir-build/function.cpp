@@ -993,6 +993,19 @@ class Emitter
     bool leave(uint32_t mark, bool pop);
     /* a call of a special member or a function by symbol */
     /* into: where a class result goes (0: a temporary) */
+    /* -Wpsabi: the types of a call's arguments (the declared parameters and
+       those through an ellipsis) and of its result */
+    void psabi_calls(SymbolIndex callee, TokenIndex at,
+                     QualifiedType function_type, NodeList arguments)
+    {
+        for (SemanticIndex argument : arguments)
+            r.unit.psabi_call({.index = r.symbol}, callee, at,
+                              node(argument).type, false);
+        r.unit.psabi_call({.index = r.symbol}, callee, at,
+                          record(function_type).operand, true);
+        if (callee)
+            r.unit.psabi_reference({.index = r.symbol}, callee);
+    }
     Value call_symbol(Value callee, QualifiedType function_type,
                       bool non_throwing, Value object, NodeList arguments,
                       Optional<const Address &> into = {}, Value vtt = {});
@@ -1979,9 +1992,19 @@ bool Emitter::argument_of(QualifiedType t, bool result, Argument &out) const
            integer register, any other by the address of a copy (a result
            through a pointer in rcx); vectors, wide scalars and the like
            are not built yet */
-        /* (a 16-byte vector argument is by the address of a copy as any
-           other; one returned is in xmm0: not built yet) */
-        bool plain_vector = vector(t) && size == 16 && !result;
+        /* (a vector argument of 16 bytes or more is by the address of a
+           copy as any other; one returned is in xmm0, a wider one through
+           a pointer) */
+        bool plain_vector = vector(t) && size >= 16;
+        if (plain_vector && result && size == 16) {
+            /* (clang's: a 16-byte vector result is in xmm0) */
+            out.passing = {.kind = Passing::Kind::Registers,
+                           .pieces = 1,
+                           .classes = {vir::VirClassV128},
+                           .size = 16,
+                           .align = align};
+            return true;
+        }
         if ((wide(t) && !is_int128(wide_kind(t))) ||
             (is_vector_kind(k.kind) && !plain_vector) || va_list_record(t) ||
             bool_vector(t) || lone_half(t))
@@ -11946,7 +11969,7 @@ Value Emitter::virtual_call(const SemanticNode &n,
     }
     NodeList items = a.semantics.nodes(call_node.arguments_first());
     pending_tail = tail_node == n;
-    r.unit.psabi_call({.index = r.symbol}, {}, n.at, f.type);
+    psabi_calls({}, n.at, f.type, items);
     return call_symbol(callee, f.type, record(f.type).non_throwing, object,
                        items, into);
 }
@@ -13776,11 +13799,10 @@ Value Emitter::builtin(const SemanticNode &n, TokenIndex name,
                !memcmp(spelled.data(), text, length);
     };
     NodeList items = a.semantics.nodes(call_node.arguments_first());
-    /* (Windows x64's _setjmp takes the frame as a second argument: the C
-       lowering gives it) */
+    /* (Windows x64's _setjmp is called with the frame: call()) */
     if (r.windows && (is("_setjmp") || is("setjmp"))) {
-        handled = true;
-        return refused("setjmp on Windows x64");
+        handled = false;
+        return {};
     }
     Name whole = {.text = spelled.data(), .length = spelled.size()};
     Name rest = whole;
@@ -14809,14 +14831,30 @@ Value Emitter::call(const SemanticNode &n, Optional<const Address &> into)
         return reference(a.semantics.nodes(call_node.arguments_first())[0]);
     }
     if (r.windows) {
-        /* (_setjmp takes the frame as a second argument: the C lowering
-           gives it) */
+        /* UCRT's _setjmp takes the frame as a second argument (what its
+           unwinding longjmp walks to) */
         OwnedBuffer called_name;
         a.token_spelling(node(named).at, called_name.get());
         Name called = {.text = called_name.data(),
                        .length = called_name.size()};
-        if (called.contains("setjmp"))
-            return refused("setjmp on Windows x64");
+        if (called == "_setjmp" || called == "setjmp") {
+            SymbolIndex setjmp_symbol = r.unit.symbol_of(e);
+            if (call_node.arguments_count() != 1 || !setjmp_symbol)
+                return refused("a setjmp of another form");
+            NodeList passed = a.semantics.nodes(call_node.arguments_first());
+            Value buffer = value(passed[0]);
+            if (!buffer)
+                return {};
+            Signature two;
+            two.microsoft();
+            two.result(Scalar::I32);
+            two.parameter(Scalar::Ptr);
+            two.parameter(Scalar::Ptr);
+            const std::array<Value, 2> arguments = {buffer,
+                                                    b->frame_address(0)};
+            return b->call(b->symbol_address(setjmp_symbol.index), two,
+                           arguments.data(), 2, Scalar::I32, true);
+        }
     }
     /* [meta.const.eval]/1: evaluated at run time, false */
     Scalar answered = Scalar::I64;
@@ -15041,7 +15079,7 @@ Value Emitter::call(const SemanticNode &n, Optional<const Address &> into)
     /* a non-member (or explicit object) assignment operator written as an
        operator */
     right_first = call_node.right_first() && !call_node.object();
-    r.unit.psabi_call({.index = r.symbol}, symbol, node(named).at, f.type);
+    psabi_calls(symbol, node(named).at, f.type, items);
     return call_symbol(b->symbol_address(symbol.index), f.type,
                        record(f.type).non_throwing, object, items, into);
 }

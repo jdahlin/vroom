@@ -90,6 +90,12 @@ void ast_builder_psabi_call(cc::Context *c, uint32_t caller, uint32_t callee,
                             uint32_t location, cc::AstQualifiedType t,
                             bool result)
 {
+    /* (a function built again, for its flags, notes its calls again) */
+    for (const cc::PsabiSite *site = c->psabi_sites; site; site = site->next)
+        if (site->kind == cc::AstBuilderPsabiDirectCall &&
+            site->key == caller && site->loc == location && site->type == t &&
+            site->result == result)
+            return;
     cc::psabi_site_note(c, cc::AstBuilderPsabiDirectCall, caller, location);
     c->psabi_sites->callee = callee;
     c->psabi_sites->type = t;
@@ -684,7 +690,10 @@ void ast_builder_symbol_raw_data(cc::Context *c, uint32_t s,
     auto *data = static_cast<uint8_t *>(cc::heap_allocate(c, size));
     auto *moves = static_cast<cc::RawRelocation *>(
         cc::heap_allocate(c, sizeof(cc::RawRelocation) * relocation_count));
-    memcpy(data, bytes, size);
+    /* (an empty array's data has no bytes: a null pointer to memcpy is
+       undefined) */
+    if (size)
+        memcpy(data, bytes, size);
     if (relocation_count)
         memcpy(moves, relocations,
                sizeof(cc::RawRelocation) * relocation_count);

@@ -545,8 +545,11 @@ class CEmitter : public CSymbolTable, public codegen::UnitServices
     };
     OwnedArray<AsmRecord> asm_records;
     bool asm_statement(const SemanticNode &n, uint32_t *index) override;
-    void psabi_call(codegen::SymbolIndex caller, codegen::SymbolIndex callee,
-                    TokenIndex at, QualifiedType function_type) override;
+    bool psabi_call(codegen::SymbolIndex caller, codegen::SymbolIndex callee,
+                    TokenIndex at, QualifiedType value_type,
+                    bool result) override;
+    void psabi_reference(codegen::SymbolIndex caller,
+                         codegen::SymbolIndex callee) override;
     bool unreached_static(const SemanticNode &n);
     uint32_t label(uint32_t identifier);
     bool function_definition(EntityIndex e);
