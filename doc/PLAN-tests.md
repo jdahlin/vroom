@@ -46,17 +46,29 @@ Principle: a process is spent only on what must be one.
    and results come back over a pipe), arm64 Linux and macOS by the same
    loader with that target's relocations.  Other platform/CPU pairs are other
    CI jobs on runners of their own (arm64, x86, musl, macos, msvc), each
-   running `ctest --preset JOB`; a suite that needs another CPU is skipped
-   there (exit 77), not emulated.  qemu is an edge case: only a developer
+   running `ctest --preset JOB`; a case that needs another CPU is dropped
+   at collection there (item 5), not skipped and not emulated.  qemu is an edge case: only a developer
    asking for it (`VTEST_QEMU=aarch64`), through `posix_spawn`, no part of CI.
 4. **Clang is a cached oracle.**  Its object, symbols, output and exit
    status are a function of (source, flags, C run time, clang version): keyed
    by that hash under `build/oracle/` (what `cxx-run.py` already does in
    Python).  A warm run spawns no clang; a cold one spawns clang once per
    changed case, in parallel with vcc's compile of it.
-5. **Tests are data.**  Directives (`cxx-run-flags:`, `diag-vpp-flags:`,
-   `xfail`, `vcc-timeout`, ...) are read by one C++ parser shared by all
-   suites; manifests are found by scanning `src/test/` once per run.
+5. **Collection is separate from execution, as in pytest.**  `vtest
+   collect` walks `src/test/` once and produces the list of cases (id,
+   suite, sources, flags, requirements, markers); `vtest run` executes a list.
+   A case carries what it needs (`target=aarch64`, `os=linux`, `tool=gdb`,
+   `needs=work/testsuites/llvm`, `libcxx`, `wine`) and the host answers once
+   at collection (CPU, OS, tools found, directories present).  A case the
+   host cannot run is not in the list at all: no compile, no oracle query,
+   no process, no exit-77 skip.  `vtest collect --why` prints what was
+   dropped and for which requirement, so a silently empty suite is visible,
+   and `--require` (CI) fails when a suite collects fewer cases than its
+   recorded floor.  The collected list is cached (keyed by directory
+   mtimes) and is the one place directives (`cxx-run-flags:`,
+   `diag-vpp-flags:`, `xfail`, `vcc-timeout`, ...) are parsed, by one C++
+   parser shared by all suites.  Selection (`--filter`, `-k`, labels,
+   `--last-failed`) works on the list, before anything runs.
 6. **Pure checks** (`type-names`, `std-headers`, `cxx-spec-refs`,
    `cxx-nullptr`, `cxx-layering`, generated-file `--check`s) become
    `vtest check NAME`: files read once through mmap, one process for all.
@@ -71,7 +83,7 @@ Principle: a process is spent only on what must be one.
 | step | what | done when |
 |---|---|---|
 | T0 | baselines: wall time, CPU time and process count (`strace -f -c`, `perf stat`) of `cxx-run`, `vcc-ctests` (-O0..3), `abi`, `vir-*`, `diag`, the whole `ctest --preset generic` and `arm64` | table in this file; every later step reports against it |
-| T1 | `vtest suite`: manifest and directive parser, pool scheduler, JUnit, `--filter`, CTest `add_test` helper replacing `ci_test`'s `sh -c` | `vcc` suite (src/test/vcc) judged by vtest = `vcc-ctests.py --suite vcc` case for case |
+| T1 | `vtest collect` / `vtest run`: requirement markers, host probe, case list and its cache, `--why`, `--require` floors, pool scheduler, JUnit, `--filter`, CTest `add_test` helper replacing `ci_test`'s `sh -c` | `vcc` suite (src/test/vcc) judged by vtest = `vcc-ctests.py --suite vcc` case for case |
 | T2 | parallel in-process run (forked batches, crash containment), stdin and arguments | same results, faster than serial at `-j 8` |
 | T3 | clang oracle cache (hash key, parallel cold fill) | warm run: zero clang processes |
 | T4 | port `cxx-run` (-O0..3: symbols = clang's at -O0, output and exit status at all levels, reuse check) | identical pass/fail on src/test/cxx/run at every level; `cxx-run.py`, `cxx-reuse.py` deleted |
