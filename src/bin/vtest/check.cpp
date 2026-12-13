@@ -227,21 +227,27 @@ void capture_end(Capture *c, char **out, size_t *out_length, char **err,
     close(c->err_fd);
 }
 
-int compile_capture(const char *cwd, char **argv, int argc, char **err)
+int compile_capture(const char *cwd, char **argv, int argc, char **err,
+                    char **out)
 {
     int errfd = memfd_create("diagnostics", 0);
-    int devnull = open("/dev/null", O_WRONLY);
+    int outfd = memfd_create("output", 0);
     std::array<char *, 64> av{};
     int n = 0;
     av[static_cast<size_t>(n++)] = const_cast<char *>("vpp");
     for (int i = 0; i < argc && n < 62; i++)
         av[static_cast<size_t>(n++)] = argv[i];
-    driver::Environment e = {.cwd = cwd, .outfd = devnull, .errfd = errfd};
+    driver::Environment e = {.cwd = cwd, .outfd = outfd, .errfd = errfd};
     int status = driver::job_run(n, av.data(), &e);
     size_t length = 0;
     *err = bytes_of(errfd, &length);
+    char *text = bytes_of(outfd, &length);
+    if (out)
+        *out = text;
+    else
+        free(text);
     close(errfd);
-    close(devnull);
+    close(outfd);
     return status;
 }
 

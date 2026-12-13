@@ -156,7 +156,10 @@ come from `vtest`'s own counters (T1 adds them).
   `vir/bad/M1-exposure-*`), `vir-shape` (39, 0.03 s), `vir-vectorize` (4 cases = 12 checks), `vir-mutate`
   (`VTEST_MUTANTS`, 3000 mutants in 0.14 s).  `vir-test.py`, `vir-exposure.py`, `vir-shape.py` and
   `vir-vectorize.py` are deleted (Python: 1.3 s, 0.1 s, 0.04 s); the 14 `vir/compile-fail` cases are CTest entries
-  running the host C++ compiler.  Left: vir-dump, asm-shape, virgen, the vcc-*  record harnesses.
+  running the host C++ compiler.  `asm-shape` (78 files = the 201 checks, 0.03 s; Python 0.9 s; regex.cpp grew
+  lazy quantifiers, lookahead, back references, `\b`, `{m,n}`) and `vir-dump`, `vir-dump-x86` (2385 TUs each, units read
+  back and `--equiv compact,redundant-extensions` run in process, 13.5 s; Python 15.8 s, arm64 only: 20946 functions, 0
+  failed on both).  Left: virgen, the vcc-* record harnesses.
 - T7: the families below; 128 distinct scripts (1 MB of Python) stand behind the 171
   `ci_test` entries of `src/ci-tests.cmake`.
 

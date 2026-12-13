@@ -2,7 +2,7 @@
 """
 Line coverage of the VIR builder (src/codegen/vir/) over the C suites
 (doc/PLAN-vir-passes.md V0): a build with --coverage compiles every suite TU
-at -O1, -O2 and -O3 for arm64 and x86-64 (bench/vir-dump.py) and the shape
+at -O1, -O2 and -O3 for arm64 and x86-64 (`vtest suite vir-dump`) and the shape
 tests (`vtest suite vir-shape`); llvm-cov gcov reads the counts.
 
   bench/vir-coverage.py [-j N] [--no-build] [--lines FILE]
@@ -41,8 +41,8 @@ def main():
             os.unlink(f)
         for t in ('aarch64-linux-gnu', 'x86_64-linux-gnu'):
             for o in '123':
-                run([sys.executable, 'bench/vir-dump.py', '-j', str(a.j), '-O', o, '--target', t,
-                     '--bin-dir', BIN])
+                run([f'{BIN}/vtest', 'suite', {'aarch64-linux-gnu': 'vir-dump', 'x86_64-linux-gnu': 'vir-dump-x86'}[t],
+                     '-j', str(a.j), '-O', o])
         run([f'{BIN}/vtest', 'suite', 'vir-shape', '-j', str(a.j)])
     unity = f'{TREE}/CMakeFiles/mod_codegen.dir/unity'
     work = tempfile.mkdtemp()

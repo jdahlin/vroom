@@ -10,7 +10,7 @@ namespace vtest_suite
 namespace
 {
 
-enum class Kind { Class, Begin, End, Group };
+enum class Kind { Class, Begin, End, Group, Boundary, Look, Reference };
 
 struct Sequence;
 
@@ -19,6 +19,10 @@ struct Atom {
     std::array<bool, 256> set = {};
     Array<Sequence *> alternatives; /* a group */
     int min = 1, max = 1;           /* max -1: unbounded */
+    int capture = 0;                /* a capturing group: its number (1..9) */
+    bool negative = false;          /* a lookahead: (?!...) */
+    int reference = 0;              /* \1 */
+    bool lazy = false;              /* *? +? ?? {m,n}? */
 };
 
 struct Sequence {
@@ -28,6 +32,7 @@ struct Sequence {
 struct Parser {
     const char *p = nullptr;
     const char *why = nullptr;
+    int groups = 0;
 };
 
 Sequence *parse_alternatives(Parser *ps, Array<Sequence *> *into,
@@ -134,7 +139,23 @@ Sequence *parse_sequence(Parser *ps)
         char c = *ps->p++;
         if (c == '(') {
             a->kind = Kind::Group;
+            if (ps->p[0] == '?' && ps->p[1] == ':')
+                ps->p += 2;
+            else if (ps->p[0] == '?' && (ps->p[1] == '!' || ps->p[1] == '=')) {
+                a->kind = Kind::Look;
+                a->negative = ps->p[1] == '!';
+                ps->p += 2;
+            } else if (ps->groups < 9)
+                a->capture = ++ps->groups;
+            else
+                ps->why = "more than nine groups";
             parse_alternatives(ps, &a->alternatives, true);
+        } else if (c == '\\' && *ps->p == 'b') {
+            a->kind = Kind::Boundary;
+            ps->p++;
+        } else if (c == '\\' && *ps->p >= '1' && *ps->p <= '9') {
+            a->kind = Kind::Reference;
+            a->reference = *ps->p++ - '0';
         } else if (c == '^')
             a->kind = Kind::Begin;
         else if (c == '$')
@@ -158,6 +179,25 @@ Sequence *parse_sequence(Parser *ps)
             ps->p++;
         } else if (*ps->p == '?') {
             a->min = 0, a->max = 1;
+            ps->p++;
+        } else if (*ps->p == '{' && ps->p[1] >= '0' && ps->p[1] <= '9') {
+            char *end = nullptr;
+            a->min = static_cast<int>(strtol(ps->p + 1, &end, 10));
+            a->max = a->min;
+            if (*end == ',') {
+                a->max = -1;
+                if (end[1] != '}')
+                    a->max = static_cast<int>(strtol(end + 1, &end, 10));
+                else
+                    end++;
+            }
+            if (*end != '}')
+                ps->why = "a bad {m,n}";
+            else
+                ps->p = end + 1;
+        }
+        if (*ps->p == '?' && (a->min != a->max)) {
+            a->lazy = true;
             ps->p++;
         }
         seq->atoms.add() = a;
@@ -183,6 +223,7 @@ Sequence *parse_alternatives(Parser *ps, Array<Sequence *> *into, bool in_group)
 
 /* what follows an atom that matched: the sequence's next position, or the quantifier's next repetition */
 struct Next {
+    int close; /* a capturing group ended here (its number), else 0 */
     const Sequence *seq;
     int index;
     int count; /* < 0: continue at index + 1; else the number of repetitions of atoms[index] so far */
@@ -190,10 +231,21 @@ struct Next {
     const Next *outer;
 };
 
+struct Capture {
+    const char *begin = nullptr, *end = nullptr;
+};
+
 struct Subject {
     const char *text;
     size_t length;
+    std::array<Capture, 10> *captures;
 };
+
+bool word_character(char c)
+{
+    return (c >= '0' && c <= '9') || (c >= 'a' && c <= 'z') ||
+           (c >= 'A' && c <= 'Z') || c == '_';
+}
 
 bool match_at(const Subject &s, const Sequence *seq, int index, const char *p,
               const Next *outer);
@@ -202,6 +254,15 @@ bool match_next(const Subject &s, const Next *n, const char *p)
 {
     if (!n)
         return true;
+    if (n->close) {
+        Capture was = (*s.captures)[static_cast<size_t>(n->close)];
+        (*s.captures)[static_cast<size_t>(n->close)] = {.begin = n->started,
+                                                        .end = p};
+        if (match_next(s, n->outer, p))
+            return true;
+        (*s.captures)[static_cast<size_t>(n->close)] = was;
+        return false;
+    }
     if (n->count < 0)
         return match_at(s, n->seq, n->index + 1, p, n->outer);
     /* a repetition of the quantified atom ended at p */
@@ -210,23 +271,43 @@ bool match_next(const Subject &s, const Next *n, const char *p)
         n->count >= a->min) /* an empty repetition: no more of them */
         return match_at(s, n->seq, n->index + 1, p, n->outer);
     int count = n->count;
+    if (a->lazy && count >= a->min &&
+        match_at(s, n->seq, n->index + 1, p, n->outer))
+        return true;
     if (a->max < 0 || count < a->max) {
-        Next again = {.seq = n->seq,
+        Next again = {.close = 0,
+                      .seq = n->seq,
                       .index = n->index,
                       .count = count + 1,
                       .started = p,
                       .outer = n->outer};
         const Next *k = &again;
         if (a->kind == Kind::Group) {
+            Next closing = {.close = a->capture,
+                            .seq = nullptr,
+                            .index = 0,
+                            .count = 0,
+                            .started = p,
+                            .outer = k};
+            const Next *after = k;
+            if (a->capture)
+                after = &closing;
             for (int i = 0; i < a->alternatives.n; i++)
-                if (match_at(s, a->alternatives.v[i], 0, p, k))
+                if (match_at(s, a->alternatives.v[i], 0, p, after))
+                    return true;
+        } else if (a->kind == Kind::Reference) {
+            const Capture &c = (*s.captures)[static_cast<size_t>(a->reference)];
+            auto length = static_cast<size_t>(c.end - c.begin);
+            if (c.begin && p + length <= s.text + s.length &&
+                !memcmp(p, c.begin, length))
+                if (match_next(s, k, p + length))
                     return true;
         } else if (p < s.text + s.length &&
                    a->set[static_cast<unsigned char>(*p)])
             if (match_next(s, k, p + 1))
                 return true;
     }
-    if (count >= a->min)
+    if (count >= a->min && !a->lazy)
         return match_at(s, n->seq, n->index + 1, p, n->outer);
     return false;
 }
@@ -239,9 +320,24 @@ bool match_at(const Subject &s, const Sequence *seq, int index, const char *p,
     const Atom *a = seq->atoms.v[index];
     if (a->kind == Kind::Begin)
         return p == s.text && match_at(s, seq, index + 1, p, outer);
-    if (a->kind == Kind::End)
-        return p == s.text + s.length && match_at(s, seq, index + 1, p, outer);
-    Next start = {.seq = seq,
+    if (a->kind == Kind::End) { /* (Python's $: also before a final newline) */
+        const char *end = s.text + s.length;
+        bool at = p == end || (p == end - 1 && *p == '\n');
+        return at && match_at(s, seq, index + 1, p, outer);
+    }
+    if (a->kind == Kind::Boundary) {
+        bool before = p > s.text && word_character(p[-1]);
+        bool after = p < s.text + s.length && word_character(*p);
+        return before != after && match_at(s, seq, index + 1, p, outer);
+    }
+    if (a->kind == Kind::Look) {
+        bool found = false;
+        for (int i = 0; i < a->alternatives.n && !found; i++)
+            found = match_at(s, a->alternatives.v[i], 0, p, nullptr);
+        return found != a->negative && match_at(s, seq, index + 1, p, outer);
+    }
+    Next start = {.close = 0,
+                  .seq = seq,
                   .index = index,
                   .count = 0,
                   .started = nullptr,
@@ -271,11 +367,22 @@ Regex *regex_compile(const char *pattern, const char **why)
 
 bool regex_search(const Regex *r, const char *text, size_t length)
 {
-    Subject s = {.text = text, .length = length};
+    std::array<Capture, 10> captures = {};
+    Subject s = {.text = text, .length = length, .captures = &captures};
     for (size_t start = 0; start <= length; start++)
         for (int i = 0; i < r->alternatives.n; i++)
             if (match_at(s, r->alternatives.v[i], 0, text + start, nullptr))
                 return true;
+    return false;
+}
+
+bool regex_match(const Regex *r, const char *text, size_t length)
+{
+    std::array<Capture, 10> captures = {};
+    Subject s = {.text = text, .length = length, .captures = &captures};
+    for (int i = 0; i < r->alternatives.n; i++)
+        if (match_at(s, r->alternatives.v[i], 0, text, nullptr))
+            return true;
     return false;
 }
 
