@@ -208,10 +208,31 @@ bool RawObjectBuilder::bytes_of(
             return false;
         /* &s.m, &a[2]: the object's relocation and the offset in it */
         int64_t addend = 0;
+        int reference_hops = 0;
         for (;;) {
             const SemanticNode &x = node(place);
-            if (x.kind == SemanticNode::Kind::Entity ||
-                x.kind == SemanticNode::Kind::StringLiteral)
+            if (x.kind == SemanticNode::Kind::Entity) {
+                /* &r of a reference variable bound to a static object: the
+                   address of that object */
+                const Entity &v = analysis.entity_table[x.entity_a()];
+                Type::Kind k = record(v.type).kind;
+                if ((k == Type::Kind::LvalueReference ||
+                     k == Type::Kind::RvalueReference) &&
+                    v.kind == Entity::Kind::Variable && v.definition &&
+                    node(v.definition).kind ==
+                        SemanticNode::Kind::BindReference &&
+                    !v.c11_thread_local && !v.cxx_thread_local &&
+                    ++reference_hops < 8) {
+                    place = node(v.definition)
+                                .as<SemanticNode::Kind::BindReference>()
+                                .operand();
+                    if (!constants.static_lvalue(place))
+                        return false;
+                    continue;
+                }
+                break;
+            }
+            if (x.kind == SemanticNode::Kind::StringLiteral)
                 break;
             if (x.kind == SemanticNode::Kind::Member) {
                 EntityIndex member =
