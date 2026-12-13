@@ -1646,7 +1646,8 @@ AnalysisResult SemanticAnalysis::declare_with_initializer(
        target) */
     if (is_function_type && m.qualifier)
         qualified_others -= GnuFlag::Noreturn | GnuFlag::Nodebug |
-                            GnuFlag::Nothrow | GnuFlag::Dllimport;
+                            GnuFlag::Nothrow | GnuFlag::Dllimport |
+                            GnuFlag::EnableIf;
     /* [dcl.align]/6: the defining declaration of a variable may have an
        alignment its other declarations have not (partition_alloc's static
        member); [ext:gnu_attributes] visibility on the definition of a
