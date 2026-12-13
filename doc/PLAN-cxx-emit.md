@@ -910,9 +910,8 @@ addresses; a static reference's extended temporary and
 `evaluate_value`, which answers unknown for a value its 64 bits do not hold).
 Objects over cxx/run at -O0 -g and -O2 byte-identical to before, cxx-run
 -O0123 11468, cxx-reuse, vcc-eh, cxx-thread, cxx-apple, cxx-mangle-unit,
-vcc-stress, vir-shape, vcc-abi pass.  `expression()` is still called for an
-extended temporary's data (`extended_temporary_data`) and for template
-parameter objects; those, and the C-body files, are next.
+vcc-stress, vir-shape, vcc-abi pass.  (Extended temporaries' data and template
+parameter objects no longer call `expression()`: see the next paragraphs.)
 
 Static locals without the C declaration (2026-12-13): `define_static_locals`
 no longer lowers each static local's declaration as C (`declaration_items`: the
@@ -926,3 +925,21 @@ but for two things: a static local with a destructor no longer has a stray line
 row (as clang's) and a string literal is numbered one lower in
 `expr.const-predefined-function-name`.  cxx-run -O0123 11468 and the harness
 set pass.
+
+The C-body lowering is deleted (2026-12-13): nothing called `expression()` any
+more (a trap in it did not fire over cxx-run -O0123, vcc-eh, cxx-thread,
+cxx-apple, cxx-mangle-unit, vcc-stress, cxx-sema), so a coverage run of every
+cxx/run program at -O0 -g and -O2 (with each test's own flags) found the
+functions of `lower/` that never execute, and they went: `expression`,
+`statements` (but the label and asm records), `operators-and-calls`, `new-delete`
+and most of `exceptions`, `initialization`, `values`, `scopes`, `member-pointers`,
+`virtual-bases`, `static-storage`, `typeinfo`: `lower/` from 13294 to about 5700
+lines.  What stayed in a live function's dead branch was cut by hand
+(`asm_statement` has only the detached form, `each_element` only the
+destruction loop, `temporary_data` is the extended temporaries' one path).
+A variable length array's bound in the type table is a placeholder size node:
+the direct builder evaluates the bound itself and nothing reads that one.
+Objects identical to before (the two differences above), cxx-run -O0123 11468
+and the harness set pass.  Left in `lower/`: the symbol and function-record
+work the direct builder still asks for (definitions, symbols, vtables, typeinfo,
+static storage, psabi), which is the next set to move into `emit/`.

@@ -115,27 +115,6 @@ uint32_t CLowering::local_function(const char *name, size_t length)
     return s;
 }
 
-/* the initialization of variable e of static storage duration by
-   initializer init, as an expression: a constructor's call or an
-   assignment */
-uint32_t CLowering::initialization(EntityIndex e, SemanticIndex init,
-                                   TokenIndex at)
-{
-    uint32_t s = symbol(e, at);
-    if (!s)
-        return 0;
-    QualifiedType t = analysis.entity_table[e].type;
-    cc::AstQualifiedType u = type(t, at);
-    /* [dcl.init.aggr]/4: an array's elements, some not constant, are each
-       initialized in order in the zeroed object ([basic.start.static]/2):
-       an array is not assigned */
-    if (node(init).kind == SemanticNode::Kind::InitializerList &&
-        record(t).kind == Type::Kind::Array)
-        return initialize_list_into(c_variable(c, s, u), t,
-                                    ast_unqualified_type(u), init);
-    return initialize_into(s, t, u, init);
-}
-
 /* a call of the run time's function name (declared on first use, in
    slot) */
 uint32_t
@@ -403,114 +382,6 @@ bool CLowering::guarded_static_symbols(EntityIndex e)
                          {parameters.data(), 3}, {arguments.data(), 3});
     }
     return true;
-}
-
-/*
- * [stmt.dcl]/4: "Dynamic initialization of a block-scope variable with
- * static storage duration ... is performed the first time control passes
- * through its declaration ... If control enters the declaration
- * concurrently while the variable is being initialized, the concurrent
- * execution shall wait for completion of the initialization."
- * [abi:guards]: a 64-bit guard variable (itanium_guard_variable_name), its
- * first byte read with acquire semantics, then
- * __cxa_guard_acquire, the initialization, the destructor's registration
- * and __cxa_guard_release, as clang does at -O0.  A constant-initialized
- * object with a destructor is guarded for its registration alone.
- */
-void CLowering::guarded_initialization(const SemanticNode &n,
-                                       EntityIndex destructor,
-                                       OwnedArray<uint32_t> &out)
-{
-    EntityIndex e = n.entity_a();
-    EntityIndex function = enclosing_function(e);
-    if (!function) {
-        fail("a guarded local static outside a function", n.at);
-        return;
-    }
-    bool constant =
-        !n.as<SemanticNode::Kind::DeclarationStatement>().initializer() ||
-        constants.constant_initializer(
-            n.as<SemanticNode::Kind::DeclarationStatement>().initializer());
-    uint32_t s = symbol(e, n.at);
-    if (!s)
-        return;
-    uint32_t data = 0;
-    if (n.as<SemanticNode::Kind::DeclarationStatement>().initializer() &&
-        constant) {
-        data = initializer(
-            n.as<SemanticNode::Kind::DeclarationStatement>().initializer());
-        if (!data)
-            return;
-    }
-    cc::ast_builder_symbol_flags_add(c, s, cc::AstSymbolFlagDefined);
-    cc::ast_builder_symbol_keep(c, s);
-    if (data)
-        cc::ast_builder_symbol_body(c, s, data);
-    uint32_t guard = guard_symbol(e, function, n.at);
-    if (!guard)
-        return;
-    cc::AstQualifiedType i64 =
-        cc::ast_builder_type_basic(cc::AstTypeUnsignedLongLong);
-    cc::AstQualifiedType i64p = pointer_to(i64);
-    cc::AstQualifiedType int_type = cc::ast_builder_type_basic(cc::AstTypeInt);
-    auto guard_address = [&]() {
-        return address_of(c_variable(c, guard, i64), i64p);
-    };
-    OwnedArray<uint32_t> inner;
-    if (analysis.entity_table[e].c11_thread_local) {
-        /* [stmt.dcl]/3, [impl.clang]: one thread's object, so no
-           concurrent initialization: a thread-local guard byte, set once
-           the object is made */
-        if (destructor)
-            static_destruction(e, inner, n.at);
-        if (*failure.what)
-            return;
-        inner.append(
-            c_statement(c, assign(i64, c_variable(c, guard, i64),
-                                  cc::ast_builder_integer(c, i64, 1))));
-        uint32_t unmade = make(
-            cc::AstNodeBinary, int_type, c_variable(c, guard, i64),
-            cc::ast_builder_integer(c, i64, 0), 0, lex::LexTokenEqualEqual, 0);
-        out.append(if_statement(unmade, block(inner), 0));
-        return;
-    }
-    uint32_t aborting = 0;
-    if (!constant && cc::ast_builder_exceptions_enabled(c)) {
-        aborting = abort_guard(guard_address(), inner);
-        if (!aborting)
-            return;
-    }
-    if (destructor)
-        static_destruction(e, inner, n.at);
-    if (*failure.what)
-        return;
-    if (aborting) {
-        inner.append(c_statement(c, guard_clear(aborting)));
-    }
-    uint32_t argument = guard_address();
-    uint32_t release = runtime_call(guard_release, "__cxa_guard_release",
-                                    void_type, {&i64p, 1}, {&argument, 1});
-    inner.append(c_statement(c, release));
-    argument = guard_address();
-    uint32_t acquire = runtime_call(guard_acquire, "__cxa_guard_acquire",
-                                    int_type, {&i64p, 1}, {&argument, 1});
-    uint32_t acquired =
-        if_statement(make(cc::AstNodeBinary, int_type, acquire,
-                          cc::ast_builder_integer(c, int_type, 0), 0,
-                          lex::LexTokenExclamationEqual, 0),
-                     block(inner), 0);
-    /* the guard's first byte, read with acquire semantics
-       (__atomic_load_n(p, __ATOMIC_ACQUIRE)) */
-    cc::AstQualifiedType byte =
-        cc::ast_builder_type_basic(cc::AstTypeUnsignedChar);
-    uint32_t loaded = cc::ast_builder_atomic_load(
-        c, byte,
-        cast(guard_address(), pointer_to(byte), cc::AstCastPointerToPointer),
-        cc::ast_builder_integer(c, int_type, 2));
-    uint32_t test = make(
-        cc::AstNodeBinary, int_type, cast(loaded, int_type, cc::AstCastInteger),
-        cc::ast_builder_integer(c, int_type, 0), 0, lex::LexTokenEqualEqual, 0);
-    out.append(if_statement(test, acquired, 0));
 }
 
 /*
@@ -788,23 +659,6 @@ cc::AstQualifiedType CLowering::thread_result(EntityIndex e,
     if (is_reference(analysis.entity_table[e].type))
         return t;
     return pointer_to(t);
-}
-
-/* the address of this thread's object e (what a reference e refers to):
-   _ZTW's call */
-uint32_t CLowering::thread_wrapper(EntityIndex e, TokenIndex at)
-{
-    size_t i = thread_entry(e, at);
-    if (i == SIZE_MAX)
-        return 0;
-    uint32_t f = thread_variables[i].wrapper;
-    cc::AstQualifiedType result =
-        thread_result(e, type(analysis.entity_table[e].type, at));
-    cc::AstQualifiedType ft = cc::ast_builder_type_function(c, result);
-    cc::ast_builder_symbol_flags_add(c, f, cc::AstSymbolFlagUsed);
-    uint32_t callee = cast(make(cc::AstNodeVariable, ft, f, 0, 0, 0, 0),
-                           pointer_to(ft), cc::AstCastFunctionDecay);
-    return make(cc::AstNodeCall, result, callee, 0, 0, 0, 0);
 }
 
 /* if (!guard) { guard = 1; calls } of a thread-local guard byte */

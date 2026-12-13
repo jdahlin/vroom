@@ -128,6 +128,13 @@ bool CLowering::psabi_call_wanted(uint32_t call) const
     return wanted;
 }
 
+void CLowering::psabi_constructor_call(TokenIndex at, uint32_t call)
+{
+    if (psabi_call_wanted(call) && !analysis.token_in_system_header(at))
+        cc::ast_builder_psabi_site(c, cc::AstBuilderPsabiCall, call,
+                                   tokens.location(name_before(at)));
+}
+
 /* the declared name, where at is its initializer's '(' or '{' */
 TokenIndex CLowering::name_before(TokenIndex at) const
 {
@@ -136,52 +143,6 @@ TokenIndex CLowering::name_before(TokenIndex at) const
     if (at && word.size() == 1 && strchr("({", word.data()[0]))
         return at - 1;
     return at;
-}
-
-void CLowering::psabi_constructor_call(TokenIndex at, uint32_t call)
-{
-    if (psabi_call_wanted(call) && !analysis.token_in_system_header(at))
-        cc::ast_builder_psabi_site(c, cc::AstBuilderPsabiCall, call,
-                                   tokens.location(name_before(at)));
-}
-
-/* [impl.clang] at the member's name in a member access, else where the
-   (qualified) name starts (an overloaded operator: where vcc's node is).  A call through a pointer is not checked */
-void CLowering::psabi_call(const SemanticNode &n, uint32_t call)
-{
-    if (!psabi_call_wanted(call) ||
-        record(node(n.as<SemanticNode::Kind::Call>().callee()).type).kind ==
-            Type::Kind::Pointer ||
-        analysis.token_in_system_header(n.at))
-        return;
-    SemanticIndex named = n.as<SemanticNode::Kind::Call>().callee();
-    if (node(named).kind == SemanticNode::Kind::Conversion)
-        named = node(named).as<SemanticNode::Kind::Conversion>().operand();
-    TokenIndex at = n.at;
-    if (node(named).at)
-        at = node(named).at;
-    auto spelled = [&](TokenIndex t, const char *text) {
-        OwnedBuffer word;
-        analysis.token_spelling(t, word.get());
-        return word.size() == strlen(text) &&
-               !memcmp(word.data(), text, word.size());
-    };
-    /* an operator expression: the node is at the operator, which is no name
-       and no parenthesis */
-    OwnedBuffer word;
-    analysis.token_spelling(n.at, word.get());
-    if (word.size() && ispunct(static_cast<unsigned char>(word.data()[0])) &&
-        word.data()[0] != '_' && !spelled(n.at, "(") && !spelled(n.at, "{") &&
-        !spelled(n.at, "::")) {
-        at = n.at;
-    } else {
-        while (spelled(at + 1, ".") || spelled(at + 1, "->"))
-            at += 2;
-        while (at.index() > 2 && spelled(at - 1, "::"))
-            at -= 2;
-    }
-    cc::ast_builder_psabi_site(c, cc::AstBuilderPsabiCall, call,
-                               tokens.location(at));
 }
 
 } // namespace cplusplus::lowering

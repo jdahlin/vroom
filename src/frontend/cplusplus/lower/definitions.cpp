@@ -19,8 +19,6 @@ bool CLowering::definition_body(EntityIndex e, uint32_t s, int variant)
     }
     labels.clear();
     label_paths.clear();
-    label_paths_made = false;
-    function_root = body.as<SemanticNode::Kind::FunctionBody>().block();
     in_function = true;
     defining_symbol = s;
     body_may_throw = false;
@@ -500,7 +498,7 @@ bool CLowering::asm_statement(const SemanticNode &n, uint32_t *index)
             *index = l->asm_records[i].index;
             return true;
         }
-    if (!l->asm_statement(n, true))
+    if (!l->asm_statement(n))
         return false;
     *index = l->asm_records.back().index;
     return true;
@@ -767,19 +765,6 @@ bool CLowering::noop_coroutine(uint32_t *frame, uint32_t *function)
     }
     *frame = l->noop_frame;
     return true;
-}
-
-/* [ext:clang_builtin_functions] __builtin_coro_noop() is the address of a
-   frame whose resume and destroy slots hold the no-op function, as the
-   direct builder's: either may resume or destroy the other's handle */
-uint32_t CLowering::noop_coroutine_handle(cc::AstQualifiedType result)
-{
-    uint32_t frame = 0, function = 0;
-    noop_coroutine(&frame, &function);
-    cc::AstQualifiedType slot = pointer_to(void_type);
-    cc::AstQualifiedType array = cc::ast_builder_type_array(c, slot, 2, true);
-    return cast(address_of(c_variable(c, frame, array), pointer_to(slot)),
-                result, cc::AstCastPointerToPointer);
 }
 
 bool CLowering::object_size(const SemanticNode &n, uint64_t *size)
@@ -1332,29 +1317,6 @@ bool CLowering::function_definition(EntityIndex e)
     if (target_id == pp::PpDarwin)
         return direct_function(e, complete, body.at, 0);
     return true;
-}
-
-/* a value of a 128-bit integer type t: ((unsigned __int128)high << 64) |
-   low, converted to t, which C folds */
-uint32_t CLowering::wide_integer(QualifiedType t, common::UInt128 v)
-{
-    cc::AstQualifiedType u = cc::ast_builder_type_basic(cc::AstTypeUint128);
-    cc::AstQualifiedType ull =
-        cc::ast_builder_type_basic(cc::AstTypeUnsignedLongLong);
-    uint32_t high =
-        cast(cc::ast_builder_integer(c, ull, static_cast<int64_t>(v >> 64)), u,
-             cc::AstCastInteger);
-    uint32_t low =
-        cast(cc::ast_builder_integer(c, ull, static_cast<int64_t>(v)), u,
-             cc::AstCastInteger);
-    uint32_t shifted =
-        make(cc::AstNodeBinary, u, high,
-             cc::ast_builder_integer(
-                 c, cc::ast_builder_type_basic(cc::AstTypeInt), 64),
-             0, lex::LexTokenLessLess, 0);
-    uint32_t value =
-        make(cc::AstNodeBinary, u, shifted, low, 0, lex::LexTokenPipe, 0);
-    return cast(value, type(t, 0), cc::AstCastInteger);
 }
 
 /* [basic.start.static]/2: the object as bytes (raw-object.h), its relocations'
@@ -1969,6 +1931,29 @@ bool lower_translation_unit(SemanticAnalysis &analysis, TokenStream &tokens,
     bool lowered = lowering.translation_unit();
     why = lowering.failure;
     return lowered;
+}
+
+/* a value of a 128-bit integer type t: ((unsigned __int128)high << 64) |
+   low, converted to t, which C folds */
+uint32_t CLowering::wide_integer(QualifiedType t, common::UInt128 v)
+{
+    cc::AstQualifiedType u = cc::ast_builder_type_basic(cc::AstTypeUint128);
+    cc::AstQualifiedType ull =
+        cc::ast_builder_type_basic(cc::AstTypeUnsignedLongLong);
+    uint32_t high =
+        cast(cc::ast_builder_integer(c, ull, static_cast<int64_t>(v >> 64)), u,
+             cc::AstCastInteger);
+    uint32_t low =
+        cast(cc::ast_builder_integer(c, ull, static_cast<int64_t>(v)), u,
+             cc::AstCastInteger);
+    uint32_t shifted =
+        make(cc::AstNodeBinary, u, high,
+             cc::ast_builder_integer(
+                 c, cc::ast_builder_type_basic(cc::AstTypeInt), 64),
+             0, lex::LexTokenLessLess, 0);
+    uint32_t value =
+        make(cc::AstNodeBinary, u, shifted, low, 0, lex::LexTokenPipe, 0);
+    return cast(value, type(t, 0), cc::AstCastInteger);
 }
 
 } // namespace cplusplus

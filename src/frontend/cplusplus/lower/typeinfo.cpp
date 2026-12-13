@@ -171,19 +171,6 @@ uint32_t CLowering::typeinfo(TypeIndex t, TokenIndex at)
     return s;
 }
 
-/* the address of type t's type_info object, a void * */
-uint32_t CLowering::typeinfo_address(TypeIndex t, TokenIndex at)
-{
-    uint32_t s = typeinfo(t, at);
-    if (!s)
-        return 0;
-    size_t i = 0;
-    while (typeinfo_symbols[i] != s)
-        i++;
-    return cast(element_address(s, typeinfo_arrays[i], 0),
-                pointer_to(void_type), cc::AstCastPointerToPointer);
-}
-
 /*
  * [abi:rtti]: "The C++ runtime library ... defines the type_info objects of
  * the fundamental types and of pointers (and pointers to const) to them";

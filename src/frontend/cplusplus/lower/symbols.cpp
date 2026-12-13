@@ -79,10 +79,12 @@ bool CLowering::parameter_object_data(uint32_t s, EntityIndex e)
     return raw_object(s, x.type, x.definition, e);
 }
 
-/* [ext:clang_vla]: the C expression of a variable length array's bound */
+/* [ext:clang_vla]: the direct builder evaluates a variable length array's bound
+   itself; the C type only needs a size node, which nothing reads */
 uint32_t CLowering::variable_bound(SemanticIndex bound)
 {
-    return full_value(bound, false);
+    return cc::ast_builder_integer(
+        c, cc::ast_builder_type_basic(cc::AstTypeLong), 1);
 }
 
 } // namespace cplusplus::lowering

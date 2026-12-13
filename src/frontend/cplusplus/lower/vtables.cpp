@@ -96,19 +96,6 @@ uint32_t CLowering::vtable(EntityIndex k, TokenIndex at)
     return s;
 }
 
-uint32_t CLowering::address_point(EntityIndex k, uint32_t group, TokenIndex at)
-{
-    TableSpec t;
-    t.k = k;
-    t.layout = k;
-    uint32_t s = vtable(k, at);
-    if (!s)
-        return 0;
-    TableShape sh;
-    vtable_layout.table_shape(t, sh);
-    return element_address(s, vtable_type(k), sh.points[group]);
-}
-
 /* an array variable s of type array defined by its (index, index, value)
    runs */
 /* a table of pointer-sized entries as bytes and addresses: an entry with a
@@ -136,22 +123,6 @@ void CLowering::define_table(uint32_t s, const OwnedArray<TableEntry> &entries)
     cc::ast_builder_symbol_raw_data(c, s, bytes.data(), bytes.size(),
                                     relocations.data(), relocations.size());
     cc::ast_builder_symbol_flags_add(c, s, cc::AstSymbolFlagDefined);
-}
-
-uint32_t CLowering::element_address(uint32_t s, cc::AstQualifiedType array,
-                                    uint32_t index)
-{
-    cc::ast_builder_symbol_flags_add(c, s, cc::AstSymbolFlagUsed);
-    cc::AstQualifiedType vp = pointer_to(void_type);
-    cc::AstQualifiedType vpp = pointer_to(vp);
-    uint32_t table = c_variable(c, s, array);
-    address_taken(table);
-    uint32_t element =
-        make(cc::AstNodeIndex, vp, cast(table, vpp, cc::AstCastArrayDecay),
-             to_ptrdiff(cc::ast_builder_integer(
-                 c, cc::ast_builder_type_basic(cc::AstTypeInt), index)),
-             0, 0, cc::AstNodeFlagLvalue);
-    return address_of(element, vpp);
 }
 
 /*
