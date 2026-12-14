@@ -7,10 +7,14 @@
  *   vcc-timeout: SECONDS   a longer limit for compile and run (times VCC_TIMEOUT_SCALE)
  *   vcc-xfail: ITEM        a known bug (TODO.md): a failure counts as xfail, a pass is an error
  *   vcc-skip-vflags: F     not collected when --vflags has F
- *   vcc-requires: R...     cpu=x86_64, os=linux, tool=NAME, el1 (never met), hosted (the system's libc headers, not rt/include)
+ *   vcc-requires: R...     cpu=x86_64, cpu-has=avx2|avx512f|avx512bw|avx512dq|avx512vl|avx512vnni|f16c (the host CPU's feature: the .expect is of a run that took every gated half), os=linux, tool=NAME, el1 (never met), hosted (the system's libc headers, not rt/include)
  */
 #include "collect.h"
+#include <array>
 #include <stdio.h>
+#if defined(__x86_64__)
+#include <cpuid.h>
+#endif
 #include <stdlib.h>
 #include <string.h>
 
@@ -18,8 +22,42 @@ namespace vtest_suite
 {
 
 /* does the host satisfy one requirement word; the reason it does not */
+static bool host_cpu_has(const char *feature, bool *known)
+{
+    struct Bit {
+        const char *name;
+        unsigned leaf, reg, bit; /* reg: 1 EBX, 2 ECX of the leaf */
+    };
+    static const std::array<Bit, 7> bits = {{
+        {.name = "avx2", .leaf = 7, .reg = 1, .bit = 5},
+        {.name = "avx512f", .leaf = 7, .reg = 1, .bit = 16},
+        {.name = "avx512dq", .leaf = 7, .reg = 1, .bit = 17},
+        {.name = "avx512bw", .leaf = 7, .reg = 1, .bit = 30},
+        {.name = "avx512vl", .leaf = 7, .reg = 1, .bit = 31},
+        {.name = "avx512vnni", .leaf = 7, .reg = 2, .bit = 11},
+        {.name = "f16c", .leaf = 1, .reg = 2, .bit = 29},
+    }};
+    *known = false;
+    for (const Bit &b : bits) {
+        if (strcmp(b.name, feature))
+            continue;
+        *known = true;
+#if defined(__x86_64__)
+        std::array<unsigned, 4> r = {};
+        __cpuid_count(b.leaf, 0, r[0], r[1], r[2], r[3]);
+        return r[b.reg] >> b.bit & 1;
+#endif
+    }
+    return false;
+}
+
 static bool requirement_met(const Host &h, const char *word, const char **why)
 {
+    if (!strncmp(word, "cpu-has=", 8)) {
+        bool known = false;
+        *why = "the CPU lacks a feature the test's expected output assumes";
+        return host_cpu_has(word + 8, &known);
+    }
     if (!strncmp(word, "cpu=", 4)) {
         *why = "another CPU";
         return !strcmp(word + 4, h.cpu);

@@ -676,10 +676,14 @@ char *judge(void *ctx, int index)
     char *nl = strchr(got, '\n');
     if (nl)
         *nl = 0;
-    if (strcmp(got, ref->hash))
-        return text_format("result differs from clang's (%s, clang's %s)", got,
-                           ref->hash);
-    return nullptr;
+    /* "H1,H2": the approximations (rcpps, rsqrtps) differ between Intel's and
+     * AMD's CPUs; each hash is clang's on one vendor's. */
+    char *alternatives = text_dup(ref->hash);
+    while (char *one = strsep(&alternatives, ","))
+        if (!strcmp(got, one))
+            return nullptr;
+    return text_format("result differs from clang's (%s, clang's %s)", got,
+                       ref->hash);
 }
 
 int run_with(const char *suite, const char *language, int stride, const Host &h,
