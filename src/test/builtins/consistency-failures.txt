@@ -363,12 +363,6 @@ not-compiled __builtin_exp10l c++/arm64/O2 # C++ code generation does not handle
 not-compiled __builtin_exp10l c++/x86_64/O0 # C++ code generation does not handle a call of a builtin or attributed function yet
 not-compiled __builtin_exp10l c++/x86_64/O1 # C++ code generation does not handle a call of a builtin or attributed function yet
 not-compiled __builtin_exp10l c++/x86_64/O2 # C++ code generation does not handle a call of a builtin or attributed function yet
-not-compiled __builtin_extract_return_addr c++/arm64/O0 # C++ code generation does not handle a call of a builtin or attributed function yet
-not-compiled __builtin_extract_return_addr c++/arm64/O1 # C++ code generation does not handle a call of a builtin or attributed function yet
-not-compiled __builtin_extract_return_addr c++/arm64/O2 # C++ code generation does not handle a call of a builtin or attributed function yet
-not-compiled __builtin_extract_return_addr c++/x86_64/O0 # C++ code generation does not handle a call of a builtin or attributed function yet
-not-compiled __builtin_extract_return_addr c++/x86_64/O1 # C++ code generation does not handle a call of a builtin or attributed function yet
-not-compiled __builtin_extract_return_addr c++/x86_64/O2 # C++ code generation does not handle a call of a builtin or attributed function yet
 not-compiled __builtin_fdiml c++/arm64/O0 # C++ code generation does not handle a call of a builtin or attributed function yet
 not-compiled __builtin_fdiml c++/arm64/O1 # C++ code generation does not handle a call of a builtin or attributed function yet
 not-compiled __builtin_fdiml c++/arm64/O2 # C++ code generation does not handle a call of a builtin or attributed function yet

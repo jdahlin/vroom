@@ -14000,6 +14000,10 @@ Value Emitter::builtin(const SemanticNode &n, TokenIndex name,
         b->trap();
         return {};
     }
+    /* [ext:gnu_library_builtins] a return address needs no decoding on
+       arm64 and x86-64: the pointer itself */
+    if (is("__builtin_extract_return_addr") && call_node.arguments_count() == 1)
+        return value(items[0]);
     /* (the C walker's immediate: arm64's brk #0xf000, ignored on x86-64) */
     if (is("__builtin_debugtrap") && call_node.arguments_count() == 0) {
         b->debugtrap(0xf000);
