@@ -1349,7 +1349,14 @@ AnalysisResult SemanticAnalysis::potentially_throwing(SyntaxRef n,
                 /* a constructor or assignment operator with none written
                    may be defaulted, its specification its subobjects' */
                 const Entity &called = entity_table[callee.entity_a()];
+                /* (an implicitly declared assignment operator's type says
+                   whether it is non-throwing: implicit_assignments) */
+                const bool implicit_assignment =
+                    called.implicit && called.operator_function &&
+                    called.details().implemented ==
+                        PreprocessingOpOrPunc::Equal;
                 if (allows == ExceptionSpecification::Allowance::Implicit &&
+                    !implicit_assignment &&
                     (called.implicit || called.nonstatic_member) &&
                     !called.exceptions.written)
                     return not_supported_because(
