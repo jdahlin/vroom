@@ -419,9 +419,19 @@ AnalysisResult SemanticAnalysis::bind_anonymous_members(EntityIndex c,
                               "an anonymous union shall not have private or "
                               "protected members",
                               "class.union.anon");
-        if (entity_table.find(c, member.name))
+        EntityIndex prior = entity_table.find(c, member.name);
+        if (prior && entity_table[prior].enclosing == c &&
+            (entity_table[prior].kind == Entity::Kind::Variable ||
+             entity_table[prior].kind == Entity::Kind::Function ||
+             entity_table[prior].kind == Entity::Kind::Enumerator))
             /* [class.mem]/5: "A member shall not be declared twice in the
-               member-specification" */
+               member-specification" (clang: "member of anonymous union
+               redeclares") */
+            return ill_formed(n,
+                              "a member of an anonymous union redeclares a "
+                              "member of the class",
+                              "class.mem");
+        if (prior)
             return not_supported_because(
                 n, "class.union.anon",
                 "an anonymous union member whose name is already declared");
