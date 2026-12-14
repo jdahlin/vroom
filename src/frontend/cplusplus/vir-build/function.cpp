@@ -14116,6 +14116,21 @@ Value Emitter::builtin(const SemanticNode &n, TokenIndex name,
        arm64 and x86-64: the pointer itself */
     if (is("__builtin_extract_return_addr") && call_node.arguments_count() == 1)
         return value(items[0]);
+    /* FLT_ROUNDS from FPCR.RMode, as clang: (fpcr + (1 << 22)) >> 22 & 3
+       (arm64; the C walker refuses it on x86-64 too) */
+    if (is("__builtin_flt_rounds") && !call_node.arguments_count() &&
+        (r.target == vir::Target::A64Linux ||
+         r.target == vir::Target::A64Darwin)) {
+        Value fpcr = b->fp_control();
+        Value biased =
+            b->binary(::codegen::gen::Binary::Add, fpcr,
+                      b->integer(vir::Type::I64, 1 << 22), false, false);
+        Value mode = b->binary(::codegen::gen::Binary::Shr, biased,
+                               b->integer(vir::Type::I64, 22), false, false);
+        Value narrow = b->convert(mode, Scalar::I64, Scalar::I32);
+        return b->binary(::codegen::gen::Binary::And, narrow,
+                         b->integer(vir::Type::I32, 3), false, false);
+    }
     /* (the C walker's immediate: arm64's brk #0xf000, ignored on x86-64) */
     if (is("__builtin_debugtrap") && call_node.arguments_count() == 0) {
         b->debugtrap(0xf000);

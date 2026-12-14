@@ -442,6 +442,8 @@ class FunctionBuilder
     void debugtrap(uint32_t immediate);
     /* an arm64 hint or barrier instruction, as its 32-bit word */
     void hint(uint32_t word);
+    /* arm64's floating-point control register (FPCR), an i64 */
+    Value fp_control();
     /* whether code emitted now is unreachable (the block has ended) */
     bool is_terminated() const
     {
