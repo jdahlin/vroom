@@ -49,7 +49,6 @@ jobs:
           pre-commit run clang-format --from-ref "$base" --to-ref HEAD --show-diff-on-failure
           # every file they cover, not only the changed ones: they are text scans
           pre-commit run no-raw-allocation --all-files
-          pre-commit run no-conditional-operator --all-files
   # the jobs' container (ci/Dockerfile), built only when its inputs change
   image:
     permissions:

@@ -19,7 +19,7 @@ repos:
       - id: no-conditional-operator
         name: C++ front end uses no conditional operator (?:)
         language: system
-        entry: build/linux/src/vtest check conditional-operator
+        entry: ci/pre-commit-vtest-check.sh conditional-operator
         files: ^src/(frontend/cplusplus|include/frontend/cplusplus)/.*\.(cpp|h)$
         require_serial: true
       # The style checks of .clang-tidy (vtest check lint, CI's cxx-lint step)
