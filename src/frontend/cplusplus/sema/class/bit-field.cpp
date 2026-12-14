@@ -154,9 +154,8 @@ AnalysisResult SemanticAnalysis::member_bit_field(EntityIndex c,
                           "only when declaring an unnamed bit-field may the "
                           "width be zero",
                           "class.bit");
-    uint64_t unit = size_of_type(type) * 8;
     uint64_t alignment = alignment_of_type(type);
-    if (static_cast<common::UInt128>(width_value) > unit || !alignment)
+    if (!alignment || width_value > UINT16_MAX)
         /* padding bits (clang's warning) */
         return not_supported_because(declaration, "class.bit",
                                      "a bit-field wider than its type (padding "

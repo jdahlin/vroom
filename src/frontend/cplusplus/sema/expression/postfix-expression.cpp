@@ -184,9 +184,8 @@ AnalysisResult SemanticAnalysis::dynamic_cast_to_reference(SyntaxRef n,
     require_complete(src);
     require_complete(dst);
     if (!entity_table[src].defined || !entity_table[dst].defined)
-        return not_supported_because(
-            n, "expr.dynamic.cast",
-            "a dynamic_cast involving an incomplete class");
+        return ill_formed(n, "a dynamic_cast to or from an incomplete class",
+                          "expr.dynamic.cast");
     bool ambiguous = false;
     if (src == dst || base_step(src, dst, ambiguous))
         return explicit_conversion(n, to, m, CastKind::Static);
@@ -2556,7 +2555,11 @@ AnalysisResult SemanticAnalysis::call(SyntaxRef n, ExpressionMeaning &m)
     }
     if (object && member && entity_table[member].explicit_object)
         return explicit_object_call(n, f, object, set, arguments, early, m);
-    if (set.size() > 1 || (hiding_late && set.size() == 1)) {
+    /* [ext:gnu_attributes] a lone function with an enable_if condition is
+       a candidate only where its condition holds: resolution evaluates it */
+    bool conditioned = set.size() == 1 &&
+                       entity_table[set[0]].gnu_flags.has(GnuFlag::EnableIf);
+    if (set.size() > 1 || (hiding_late && set.size() == 1) || conditioned) {
         {
             ResolvingCall scope(resolving_calls);
             ScopedValue<EntityIndex> late(late_candidates_in, late_associated);
@@ -4373,13 +4376,23 @@ AnalysisResult SemanticAnalysis::ellipsis_argument(SyntaxRef n,
                  constructors_of(entity_table[argument_type.entity]))
                 if (copy_or_move_constructor(argument_type.entity, k)) {
                     any = true;
-                    usable = usable || !entity_table[k].deleted;
+                    usable =
+                        usable || (!entity_table[k].deleted && accessible(k));
                 }
+            /* (a trivial defaulted copy or move constructor has no entity:
+               its access is the class's) */
+            const EntityIndex home = argument_type.entity;
+            if (entity_table[home].details().defaulted_constructor_access !=
+                    Access::Public &&
+                current_class() != home && !in_friend_of(home)) {
+                any = true;
+                usable = false;
+            }
             if (any && !usable)
                 return ill_formed(n,
                                   "an object whose copy and move "
-                                  "constructors are deleted passed through "
-                                  "an ellipsis",
+                                  "constructors are deleted or not "
+                                  "accessible passed through an ellipsis",
                                   "expr.call");
         }
         if (builtin_call || deferred_comparison ||

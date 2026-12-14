@@ -70,9 +70,11 @@ AnalysisResult SemanticAnalysis::new_type_id(NewTypeId n, QualifiedType &type,
                 }
                 bound_expressions.append(piece);
             }
-            if (bound_expressions.empty())
-                return not_supported_because(
-                    d, "expr.new", "an array new-declarator with no bound");
+            if (bound_expressions.empty()) {
+                /* the new-expression decides, with its initializer */
+                new_bound_omitted = true;
+                return AnalysisResult::WellFormed;
+            }
             for (size_t k = bound_expressions.size() - 1; k >= 1; k--) {
                 VTRY_SET(r, array(d, bound_expressions[k], type));
             }
@@ -436,6 +438,7 @@ AnalysisResult SemanticAnalysis::new_expression(NewExpression n,
        the new-type-id or type-id of a new-expression": deduced from the
        new-initializer below */
     placeholder_allowed = true;
+    new_bound_omitted = false;
     if (i < count && part[i].is(SyntaxKind::NewTypeId)) {
         r = new_type_id(part[i++], type, bound);
     } else if (i + 2 < count && part[i + 1].is(SyntaxKind::TypeId) &&
@@ -451,9 +454,50 @@ AnalysisResult SemanticAnalysis::new_expression(NewExpression n,
     }
     if (r != AnalysisResult::WellFormed)
         return r;
+    const bool omitted_bound = new_bound_omitted;
+    new_bound_omitted = false;
     SyntaxElement init{};
     if (i < count)
         init = part[i++];
+    /* [expr.new]/6: an omitted bound needs a braced new-initializer, which
+       gives it (C++14; [impl.clang] a warning before) */
+    uint64_t omitted_count = 0;
+    if (omitted_bound) {
+        if (!init)
+            return ill_formed(n,
+                              "array size must be specified in new "
+                              "expression with no initializer",
+                              "expr.new");
+        if (!init.is(SyntaxKind::BracedInitList) || init.size() != 3 ||
+            !first_element(init.elements(1)).is(SyntaxKind::InitializerList))
+            return not_supported_because(
+                n, "expr.new", "an array new-declarator with no bound");
+        OwnedArray<SyntaxElement> clauses;
+        listed_elements(first_element(init.elements(1)), clauses);
+        for (SyntaxElement clause : clauses) {
+            if (clause.is(SyntaxKind::BracedInitList) ||
+                clause.is(SyntaxKind::InitializerList))
+                return not_supported_because(
+                    n, "expr.new",
+                    "an array new-declarator with no bound, and braces "
+                    "among its elements");
+            omitted_count++;
+        }
+        for (TokenIndex t = init.first_token(); t < init.end_token(); t++)
+            if (is_operator(tokens[t], PreprocessingOpOrPunc::Ellipsis))
+                return not_supported_because(
+                    n, "expr.new",
+                    "an array new-declarator with no bound, and a pack "
+                    "expansion among its elements");
+        const Type::Kind element_kind = type_table[type.unqualified()].kind;
+        if (!omitted_count || (element_kind != Type::Kind::Fundamental &&
+                               element_kind != Type::Kind::Pointer &&
+                               element_kind != Type::Kind::Enumeration))
+            return not_supported_because(
+                n, "expr.new",
+                "an array new-declarator with no bound, of other than "
+                "scalar elements");
+    }
     if (i < count)
         return not_supported_because(
             n, "expr.new", "a new-expression with parts after its initializer");
@@ -497,6 +541,10 @@ AnalysisResult SemanticAnalysis::new_expression(NewExpression n,
        one too */
     bool array = static_cast<bool>(bound);
     uint64_t known_count = 0;
+    if (omitted_count) {
+        array = true;
+        known_count = omitted_count;
+    }
     if (!array && type_table[type.unqualified()].kind == Type::Kind::Array) {
         const struct Type &a = type_table[type.unqualified()];
         if (!a.bound_known)
@@ -622,7 +670,7 @@ AnalysisResult SemanticAnalysis::new_expression(NewExpression n,
                                   "expr.new");
             /* (new A() of an array type-id A: its known count) */
             if ((!value_initialized && !listed_array) ||
-                (listed_array && !bound))
+                (listed_array && !bound && !omitted_count))
                 return not_supported_because(
                     n, "expr.new",
                     "an array new with an initializer other than () or {}");
@@ -744,6 +792,8 @@ AnalysisResult SemanticAnalysis::new_expression(NewExpression n,
                               "the expression in a noptr-new-declarator is "
                               "erroneous: the allocated object too large",
                               "expr.new");
+        if (listed_array)
+            listed_bound = known_count;
         if (array) {
             size *= known_count;
             element_count =

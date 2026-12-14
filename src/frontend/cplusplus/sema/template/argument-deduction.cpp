@@ -730,6 +730,25 @@ bool SemanticAnalysis::deduce_type(QualifiedType p, QualifiedType a,
                     fixed = i;
                     continue;
                 }
+                if (i + 1 != pr.parameter_count && matching_partial &&
+                    !ordering && exact) {
+                    /* [temp.deduct.type]/5.7: a function parameter pack
+                       not at the end is a non-deduced context: the
+                       parameters before it deduce, the substituted
+                       arguments decide ([temp.class.spec.match]/2) */
+                    if (ar.parameter_count < i)
+                        return false;
+                    if (!deduce_type(pr.operand, ar.operand, deduced, set,
+                                     exact))
+                        return false;
+                    for (uint32_t j = 0; j < i; j++)
+                        if (type_table[ap[j].unqualified()].kind ==
+                                Type::Kind::PackExpansion ||
+                            !deduce_type(pp[j], ap[j], deduced, set, exact))
+                            return false;
+                    matched_nondeduced_pattern = true;
+                    return true;
+                }
                 if (i + 1 != pr.parameter_count ||
                     pack_pattern_parameter(
                         type_table[pp[i].unqualified()].operand) ==
@@ -1459,8 +1478,11 @@ bool SemanticAnalysis::explicit_pack_parameters(
     if (t.kind != Type::Kind::TemplateParameter || !t.entity ||
         !ft.parameter_count)
         return false;
-    uint32_t pack = ft.parameter_count - 1;
-    if (entity_table[t.entity].value != pack ||
+    /* (a pack that is not the last template parameter takes all the
+       explicit arguments from its position: none is left for those
+       after it, which are then deduced) */
+    auto pack = static_cast<uint32_t>(entity_table[t.entity].value);
+    if (pack >= ft.parameter_count ||
         !template_parameter_is_pack(ft.first_parameter + pack) ||
         explicit_arguments.size() <= pack)
         return false;

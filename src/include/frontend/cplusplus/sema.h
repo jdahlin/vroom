@@ -4107,6 +4107,11 @@ class SemanticAnalysis
     /* [temp.deduct.type]/5.7: t names a function type or a specialization
        with a pack expansion that is not the last parameter or argument */
     bool pack_expansion_not_last(QualifiedType t, uint32_t depth = 0) const;
+    /* the template parameters a pack pattern's structured type names
+       through references, pointers, cv and array element and bound; false
+       when it names another kind of type or a non-pack parameter */
+    bool pack_pattern_parameters(QualifiedType t, OwnedArray<EntityIndex> &out,
+                                 uint32_t depth = 0) const;
     /* whether a type is made of a template-parameter type at position from
        or after */
     bool depends_on_parameter_from(QualifiedType t, uint64_t from) const;
@@ -4232,6 +4237,13 @@ class SemanticAnalysis
        declarator-id is in: what follows the declarator-id and is not
        found from the namespace is looked up there */
     EntityIndex friend_lookup_class;
+    /* new_type_id met an array new-declarator with no bound */
+    bool new_bound_omitted = false;
+    /* [impl.clang] the class whose scope an
+       unqualified lookup of swap_hack_name skips: a std class's member swap,
+       in its own exception specification */
+    EntityIndex swap_hack_class;
+    uint32_t swap_hack_name = 0;
     /* a member definition of a class template that names the template's
        parameters otherwise than the class, instantiated for specialization
        member_of: within definition, names holds the definition's own
@@ -5001,6 +5013,9 @@ class SemanticAnalysis
     bool variable_trait_type_id = false;
     /* a placeholder type's deduction ([dcl.type.auto.deduct]) is running */
     bool placeholder_deduction = false;
+    /* matching a partial specialization met a trailing pack-expansion pattern
+       that is no pack's name: a non-deduced context */
+    bool matched_nondeduced_pattern = false;
     bool depends_on_run_time_state(SemanticIndex n) const;
     /* the checks of a declaration whose type has a variable length array
        in it (declarator-meaning.cpp) */
@@ -9216,6 +9231,16 @@ class SemanticAnalysis
     SyntaxElement dedup_pack_pattern(SyntaxElement x) const;
     bool is_builtin_dedup_pack(uint32_t name) const;
     TemplateArgument dependent_pack_element(SyntaxElement pattern);
+    /* the structured type of a pack expansion's pattern (Tail& of Tail&...),
+       analysed with the pack named as the parameter it is, kept beside the
+       written type that dependent_pack_element returns: what deduction
+       steps through (deduce_pack_argument) */
+    struct PackPatternType {
+        EntityIndex written;
+        QualifiedType structured;
+    };
+    OwnedArray<PackPatternType> pack_pattern_types;
+    QualifiedType structured_pack_pattern(EntityIndex written) const;
     /* its types, each once, in the order first written; or dependent */
     AnalysisResult dedup_pack_types(SyntaxRef id,
                                     OwnedArray<QualifiedType> &types,

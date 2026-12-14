@@ -1505,11 +1505,22 @@ AnalysisResult SemanticAnalysis::defaulted_or_deleted_special_member(
        [dcl.constexpr]/4 as of C++20, which no longer asks for every member
        to be initialized); the other functions are not analysed */
     if (constexpr_specified && x.details().virtual_base_count)
-        return not_supported_because(
-            n, "dcl.fct.def.default",
-            "a constexpr default in a class with virtual bases");
+        /* [dcl.constexpr]/4.1 (before C++26's P3074 reading): clang's
+           "cannot be 'constexpr' in a class with virtual base class" */
+        return ill_formed(n,
+                          "a defaulted constructor of a class with a virtual "
+                          "base class cannot be constexpr",
+                          "dcl.constexpr");
     if (m.destructor) {
         /* [class.dtor]/4: as the implicitly-declared destructor */
+        /* [class.dtor]/1: a class has one destructor: a second declaration
+           in the class body, with no parameters, is clang's "destructor
+           cannot be redeclared" (a definition outside the class is the
+           first one's) */
+        if (x.details().destructor && defining_class == c &&
+            !f.parameter_count && !explicit_specified)
+            return ill_formed(n, "a destructor shall not be declared twice",
+                              "class.dtor");
         if (x.details().destructor || f.parameter_count || explicit_specified)
             return not_supported_because(n, "dcl.fct.def.default",
                                          "a defaulted destructor declared "
@@ -1624,6 +1635,22 @@ AnalysisResult SemanticAnalysis::defaulted_or_deleted_special_member(
         entity_table[c].defaulted_nonconst_copy_constructor = true;
         return AnalysisResult::WellFormed;
     }
+    /* [dcl.fct.def.default]/2: a defaulted copy or move constructor's
+       parameter is a reference to X, to const X or (a copy's) volatile-free:
+       a volatile one, or a const rvalue reference, is neither */
+    if (f.parameter_count == 1 &&
+        (first.kind == Type::Kind::LvalueReference ||
+         first.kind == Type::Kind::RvalueReference) &&
+        first.operand.unqualified() == x.type.unqualified() &&
+        tokens.files.behavior.edition < StandardEdition::Cplusplus20 &&
+        (first.operand.cv().has(cv_volatile) ||
+         (first.kind == Type::Kind::RvalueReference &&
+          first.operand.cv().has(cv_const))))
+        return ill_formed(n,
+                          "the parameter of an explicitly-defaulted copy or "
+                          "move constructor may not be volatile, nor a move's "
+                          "const",
+                          "dcl.fct.def.default");
     return not_supported_because(n, "dcl.fct.def.default",
                                  "a defaulted constructor that is no default, "
                                  "const copy or move constructor");
@@ -1688,8 +1715,7 @@ AnalysisResult SemanticAnalysis::defaulted_copy_assignment(EntityIndex c,
                           "an explicitly defaulted copy assignment operator "
                           "shall not be cv-qualified",
                           "dcl.fct.def.default");
-    if (!m.has_id || m.qualifier || function_cv ||
-        function_ref == RefQualifier::Rvalue || m.aligned ||
+    if (!m.has_id || m.qualifier || function_cv || m.aligned ||
         !m.operator_function || m.implemented != PreprocessingOpOrPunc::Equal)
         return not_supported_because(
             n, "dcl.fct.def.default",
@@ -1697,9 +1723,10 @@ AnalysisResult SemanticAnalysis::defaulted_copy_assignment(EntityIndex c,
             "a qualifier, cv-qualifier or alignment");
     for (const ParameterMeaning &parameter : function_parameters)
         if (parameter.default_argument)
-            return not_supported_because(
-                n, "dcl.fct.def.default",
-                "a defaulted assignment operator with a default argument");
+            return ill_formed(n,
+                              "an explicitly defaulted assignment operator "
+                              "shall have no default argument",
+                              "dcl.fct.def.default");
     const struct Type &f = type_table[type.unqualified()];
     if (f.kind != Type::Kind::Function || f.variadic || f.parameter_count != 1)
         return not_supported_because(n, "dcl.fct.def.default",
@@ -1729,11 +1756,23 @@ AnalysisResult SemanticAnalysis::defaulted_copy_assignment(EntityIndex c,
           /* [class.copy.assign]/3: X& operator=(X&&) = default */
           (first.kind == Type::Kind::RvalueReference &&
            first.operand ==
-               QualifiedType::make(x.type.unqualified(), cv_none))))
+               QualifiedType::make(x.type.unqualified(), cv_none)))) {
+        /* a volatile parameter, or a move's const one, is neither form */
+        if (first.operand.unqualified() == x.type.unqualified() &&
+            tokens.files.behavior.edition < StandardEdition::Cplusplus20 &&
+            (first.operand.cv().has(cv_volatile) ||
+             (first.kind == Type::Kind::RvalueReference &&
+              first.operand.cv().has(cv_const))))
+            return ill_formed(n,
+                              "the parameter of an explicitly-defaulted "
+                              "assignment operator may not be volatile, nor "
+                              "a move's const",
+                              "dcl.fct.def.default");
         return not_supported_because(
             n, "dcl.fct.def.default",
             "a defaulted assignment whose parameter type is not the implicit "
             "declaration's");
+    }
     bool move = first.kind == Type::Kind::RvalueReference;
     /* a second one, or beside a user-declared copy assignment operator */
     LookupResult found = lookup_qualified(
@@ -1751,9 +1790,30 @@ AnalysisResult SemanticAnalysis::defaulted_copy_assignment(EntityIndex c,
                 declared_here = true;
         }
     }
-    if (found.unknown || found.ambiguous || declared_here ||
-        (move && x.defaulted_move_assignment) ||
-        (!move && x.defaulted_copy_assignment))
+    /* [class.copy.assign]/2: assignment operators with different
+       ref-qualifiers are distinct overloads: this analysis keeps one record
+       of the defaulted ones, all trivial and alike */
+    bool by_ref = function_ref != RefQualifier::None;
+    /* a copy assignment of the other constness beside the defaulted one:
+       both are trivial and alike, the first one's record stands for them */
+    if (!move && !by_ref && !found.unknown && !found.ambiguous &&
+        x.defaulted_copy_assignment &&
+        x.defaulted_copy_assignment_non_const ==
+            first.operand.cv().has(cv_const)) {
+        /* (the const form takes every argument the other does) */
+        entity_table[c].defaulted_copy_assignment_non_const = false;
+        return AnalysisResult::WellFormed;
+    }
+    /* [class.mem]/5: a member shall not be declared twice in the member
+       specification (clang's "class member cannot be redeclared") */
+    if (!found.unknown && !found.ambiguous && !by_ref && defining_class == c &&
+        ((move && x.defaulted_move_assignment) ||
+         (!move && x.defaulted_copy_assignment)))
+        return ill_formed(n, "a member shall not be declared twice",
+                          "class.mem");
+    if (found.unknown || found.ambiguous ||
+        (!by_ref && (declared_here || (move && x.defaulted_move_assignment) ||
+                     (!move && x.defaulted_copy_assignment))))
         return not_supported_because(
             n, "class.mem",
             "a defaulted assignment beside another declaration of that "
@@ -1761,7 +1821,7 @@ AnalysisResult SemanticAnalysis::defaulted_copy_assignment(EntityIndex c,
     if (m.exceptions.written &&
         m.exceptions.allows != ExceptionSpecification::Allowance::None)
         entity_table[c].defaulted_member_throws = true;
-    if (function_ref == RefQualifier::Lvalue)
+    if (function_ref != RefQualifier::None)
         entity_table[c].defaulted_assignment_ref_qualified = true;
     if (move) {
         entity_table[c].defaulted_move_assignment = true;
@@ -2673,10 +2733,11 @@ AnalysisResult SemanticAnalysis::ctor_initializer(
                 name = tokens.identifier(id);
                 if (name == entity_table[c].name)
                     /* [class.base.init]/6: a delegating constructor */
-                    return not_supported_because(
-                        item, "class.base.init",
-                        "a delegating constructor mem-initializer among other "
-                        "forms");
+                    return ill_formed(item,
+                                      "a mem-initializer that designates the "
+                                      "constructor's class shall be the only "
+                                      "mem-initializer",
+                                      "class.base.init");
                 /* ([temp.variadic]/7: in a pack expansion a base pack's
                    name is its element) */
                 e = declared_in(c, name, LookupFilter::Any);
@@ -4276,6 +4337,13 @@ AnalysisResult SemanticAnalysis::implicit_special_members(EntityIndex c,
         /* [dcl.fct.def.default]/2: X(const X&) = default where the
            implicit one would be X(X&): ill-formed before C++20, deleted
            from C++20 (not analysed) */
+        if (nonconst_copy && entity_table[c].defaulted_copy_constructor &&
+            tokens.files.behavior.edition < StandardEdition::Cplusplus20)
+            return ill_formed(n,
+                              "an explicitly defaulted X(const X&) whose "
+                              "implicit declaration would take a non-const "
+                              "reference is ill-formed",
+                              "dcl.fct.def.default");
         if (nonconst_copy && entity_table[c].defaulted_copy_constructor)
             return not_supported_because(
                 n, "dcl.fct.def.default",

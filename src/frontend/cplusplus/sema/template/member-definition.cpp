@@ -2392,7 +2392,14 @@ AnalysisResult SemanticAnalysis::define_member_template_of(
     for (TemplateRef g : group) {
         const FunctionTemplate f = function_templates[g];
         const Entity old = entity_table[f.entity];
-        if (old.enclosing != c || !old.has_qualifiers(cv, ref) ||
+        /* C++11 [dcl.constexpr]/8: a constexpr non-static member function
+           is const, the definition's constexpr as the declaration's */
+        bool implicit_const =
+            s.constexpr_ && old.nonstatic_member &&
+            tokens.files.behavior.edition < StandardEdition::Cplusplus14 &&
+            old.has_qualifiers(cv | cv_const, ref);
+        if (old.enclosing != c ||
+            (!old.has_qualifiers(cv, ref) && !implicit_const) ||
             old.constexpr_ != s.constexpr_)
             continue;
         /* (one with a requires-clause is matched by it too, never by the
@@ -2512,9 +2519,7 @@ AnalysisResult SemanticAnalysis::define_member_template_of(
        declaration"; C++11's constexpr member is const, [dcl.constexpr]/8,
        which the comparison above does not know) */
     if (!alike_count && !recorded && entity_table[c].defined &&
-        !entity_table[c].instantiation &&
-        !(s.constexpr_ &&
-          tokens.files.behavior.edition < StandardEdition::Cplusplus14))
+        !entity_table[c].instantiation)
         return ill_formed(declaration,
                           "an out-of-class definition of a member template "
                           "that matches no declaration of it",

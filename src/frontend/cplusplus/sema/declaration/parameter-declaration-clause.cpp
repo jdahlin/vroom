@@ -100,6 +100,14 @@ AnalysisResult SemanticAnalysis::parameter_declaration(
     /* [dcl.fct]/6 (C++23): this decl-specifier-seq declarator, an explicit
        object parameter: its meaning (the member function's object, its
        deduced type) is not analysed yet */
+    /* [dcl.align]/1: an alignment-specifier is not applied to a function
+       parameter */
+    if (n.size() > lead &&
+        first_element(n.elements(lead)).is(SyntaxKind::AlignmentSpecifier))
+        return ill_formed(n,
+                          "an alignment-specifier cannot be applied to a "
+                          "function parameter",
+                          "dcl.align");
     if (!at(0).decl_specifier_seq())
         return not_supported_because(
             n, "dcl.attr", "a parameter without a decl-specifier-seq");
@@ -711,9 +719,10 @@ AnalysisResult SemanticAnalysis::function(SyntaxRef parameters,
                non-deduced context, which calls and ordering do not yet
                analyse) */
             if (default_argument)
-                return not_supported_because(
-                    declarations2[k], "temp.variadic",
-                    "a parameter pack with a default argument");
+                return ill_formed(declarations2[k],
+                                  "a parameter pack cannot have a default "
+                                  "argument",
+                                  "temp.param");
             /* [temp.variadic]/5: the type of a named function parameter
                pack shall contain a template parameter pack */
             if (!depends_on_template_parameter(t) && !unnamed)
@@ -888,6 +897,23 @@ AnalysisResult SemanticAnalysis::function(SyntaxRef parameters,
             value.allows = ExceptionSpecification::Allowance::Unknown;
             deferred_dynamic = dynamic_exceptions;
         } else {
+            /* a name no scope has, in the exception specification of a
+               function that is no member declarator's (a pointer to
+               function: not a complete-class context): clang's "unknown
+               type name" */
+            if (listed == AnalysisResult::Unsupported &&
+                unsupported.size() == unsupported_before + 1) {
+                const UnsupportedConstruct &u = unsupported[unsupported_before];
+                if (!strcmp(u.subclause, "basic.lookup.unqual") && !u.holder &&
+                    !u.follows_error && !u.follows_ill_formed_member &&
+                    strstr(u.detail, "no scope has it")) {
+                    unsupported.resize(unsupported_before);
+                    return ill_formed(dynamic_exceptions,
+                                      "unknown type name in an exception "
+                                      "specification",
+                                      "basic.lookup.unqual");
+                }
+            }
             VTRY(r, listed);
             value = dynamic_exception_value(dynamic_exceptions, types);
         }

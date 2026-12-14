@@ -1866,12 +1866,24 @@ AnalysisResult SemanticAnalysis::declare_in_block_with_linkage(
     if (!target && !overloading) {
         /* the name is not visible: one a block declared before, or (a
            name hidden by nothing) one of the namespace */
+        bool other_overload = false;
         for (EntityIndex e : block_declared)
             if (entity_table[e].enclosing == space &&
-                entity_table[e].name == name)
-                target = e;
+                entity_table[e].name == name) {
+                /* (a function of another signature is an overload) */
+                if (kind == Entity::Kind::Function &&
+                    entity_table[e].kind == Entity::Kind::Function &&
+                    !same_parameters(type_table,
+                                     entity_table[e].type.unqualified(),
+                                     type.unqualified()))
+                    other_overload = true;
+                else
+                    target = e;
+            }
+        if (!target && other_overload)
+            overloading = true;
         EntityIndex member = entity_table.find(space, name);
-        if (!target && member && !using_ignored)
+        if (!target && !overloading && member && !using_ignored)
             /* hidden by an outer namespace's name found first? not so:
                lookup would have found it */
             return not_supported_because(declaration, "basic.link",
@@ -1892,6 +1904,9 @@ AnalysisResult SemanticAnalysis::declare_in_block_with_linkage(
             made.inline_ = true;
         }
         made.linkage_of_name = Entity::Linkage::External;
+        /* a function whose parameters name a template argument: a call of
+           it is the specialization's, as a local variable of such a type */
+        made.argument_bound = kind == Entity::Kind::Function && argument_named;
         /* [basic.link]/4: within an unnamed namespace, internal */
         if (within_unnamed_namespace(space))
             made.linkage_of_name = Entity::Linkage::Internal;

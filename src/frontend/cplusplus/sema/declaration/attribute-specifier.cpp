@@ -89,6 +89,14 @@ bool attribute_without_effect(const char *ns, size_t ns_length,
         for (const char *s : msvc)
             if (name_is(name, length, s))
                 return true;
+    } else if (name_is(ns, ns_length, "gsl")) {
+        /* the Guidelines Support Library's: suppress silences a check,
+           Owner and Pointer feed lifetime diagnostics */
+        static const auto gsl =
+            std::to_array<const char *const>({"suppress", "Owner", "Pointer"});
+        for (const char *s : gsl)
+            if (name_is(name, length, s))
+                return true;
     } else if (name_is(ns, ns_length, "clang") ||
                name_is(ns, ns_length, "_Clang")) {
         for (const char *s : clang)

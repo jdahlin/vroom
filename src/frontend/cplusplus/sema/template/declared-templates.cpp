@@ -1055,6 +1055,17 @@ AnalysisResult SemanticAnalysis::declare_template_parameters(
                        deduced class type"; a fundamental type that is not
                        structural (floating-point before C++20, void) or an
                        rvalue reference is none */
+                    /* [temp.param]/3 ("A storage class shall not be
+                       specified in a template-parameter declaration"), and
+                       no other decl-specifier of a function or variable */
+                    if (sp.typedef_ || sp.static_ || sp.extern_ ||
+                        sp.constexpr_ || sp.inline_)
+                        return ill_formed(
+                            node,
+                            "a storage class, typedef, constexpr or inline "
+                            "shall not be specified in a template-parameter "
+                            "declaration",
+                            "temp.param");
                     Type::Kind k = type_table[type.unqualified()].kind;
                     bool plain = !sp.typedef_ && !sp.static_ && !sp.extern_ &&
                                  !sp.constexpr_ && !sp.inline_ && !sp.gnu_flags;
@@ -2063,7 +2074,38 @@ SemanticAnalysis::dependent_pack_element(SyntaxElement pattern)
     v.template_entity = type_table[v.type.unqualified()].entity;
     v.value = UINT32_MAX;
     v.count = UINT32_MAX;
+    /* the pattern analysed as a type of its own, when it is one: the pack
+       it names is then a template parameter in it */
+    if (pattern.is(SyntaxKind::TypeId) &&
+        structured_pack_pattern(v.template_entity) == QualifiedType{}) {
+        size_t unsupported_before = unsupported.size();
+        SubstitutionMark mark = mark_substitution();
+        QualifiedType structured;
+        AnalysisResult r = AnalysisResult::WellFormed;
+        {
+            DiagnosticsSuppressedIf hush(diagnostics, true);
+            r = type_id(TypeId(pattern)).into(structured);
+        }
+        if (r == AnalysisResult::WellFormed && structured.unqualified() &&
+            type_table[structured.unqualified()].kind !=
+                Type::Kind::Dependent) {
+            pack_pattern_types.append(
+                {.written = v.template_entity, .structured = structured});
+        } else {
+            unsupported.resize(unsupported_before);
+            (void)undo_substitution(mark);
+        }
+    }
     return v;
+}
+
+QualifiedType
+SemanticAnalysis::structured_pack_pattern(EntityIndex written) const
+{
+    for (const PackPatternType &p : pack_pattern_types)
+        if (p.written == written)
+            return p.structured;
+    return QualifiedType{};
 }
 
 /*
