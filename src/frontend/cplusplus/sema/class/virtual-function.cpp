@@ -1046,7 +1046,8 @@ AnalysisResult SemanticAnalysis::dynamic_class_record(EntityIndex c,
             d.deallocation_sized = false;
         }
         if (d.deallocation && dtor_defined &&
-            (entity_table[d.deallocation].access != Access::Public ||
+            ((entity_table[d.deallocation].access == Access::Private &&
+              entity_table[d.deallocation].enclosing != c) ||
              entity_table[d.deallocation].deleted))
         /* [class.dtor]/6: the destructor is deleted when the lookup
                "results in an ambiguity or in a function that is deleted

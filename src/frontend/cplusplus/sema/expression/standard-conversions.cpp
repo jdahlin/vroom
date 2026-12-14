@@ -1085,9 +1085,13 @@ AnalysisResult SemanticAnalysis::implicit_conversion(SyntaxRef at,
         (is_integral(m.type) ||
          type_table[m.type.unqualified()].kind == Type::Kind::BitInt ||
          type_table[m.type.unqualified()].kind == Type::Kind::Enumeration)) {
-        if (m.type.unqualified() != to.unqualified())
-            m.evaluation = Constness::NotConstant;
+        bool changes = m.type.unqualified() != to.unqualified();
         m.type = QualifiedType::make(to.unqualified(), cv_none);
+        if (changes) {
+            /* (the evaluator applies the destination's width) */
+            m.evaluation = Constness::Unknown;
+            converted(m, ConversionKind::Integral);
+        }
         return AnalysisResult::WellFormed;
     }
     if (target.kind != Type::Kind::Pointer)

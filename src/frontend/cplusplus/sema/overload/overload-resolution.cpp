@@ -812,8 +812,12 @@ AnalysisResult SemanticAnalysis::best_viable_function(
                 enable_if_answer(at, c.function, c.type, arguments);
             if (answer == ConditionAnswer::Fails)
                 v = Viability::NotViable;
-            else if (answer == ConditionAnswer::Unknown)
+            else if (answer == ConditionAnswer::Unknown &&
+                     candidates.size() > 1)
                 v = Viability::Unknown;
+            /* (a lone candidate whose condition the arguments cannot answer
+               is called as without the condition: a default argument or an
+               overload set supplies one) */
         }
         if (v == Viability::Viable && c.template_index &&
             function_templates[c.template_index].unanalysed_enable_if)

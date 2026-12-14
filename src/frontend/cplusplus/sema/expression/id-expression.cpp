@@ -492,7 +492,7 @@ AnalysisResult SemanticAnalysis::named_entity(TokenIndex t, EntityIndex e,
        non-tautological enable_if condition cannot be taken */
     if (x.kind == Entity::Kind::Function &&
         x.gnu_flags.has(GnuFlag::EnableIf) && !x.nonstatic_member &&
-        t != overloaded_callee) {
+        t != overloaded_callee && !unevaluated) {
         for (const DiagnoseIfCondition &d : enable_ifs_by_call)
             if (d.function == e && d.condition)
                 return ill_formed_at_token(

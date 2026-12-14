@@ -1080,7 +1080,7 @@ AnalysisResult SemanticAnalysis::same_type_copy(SyntaxRef at,
             ExpressionMeaning p;
             p.type = type_table[m.type.unqualified()].operand;
             p.category = ValueCategory::Prvalue;
-            p.evaluation = Constness::NotConstant;
+            p.evaluation = Constness::Unknown;
             p.beyond_integral_constant = true;
             p.node = expression_node(SemanticNode::Kind::ComplexPart, p,
                                      at.first_token(), m.node, 0, k);
@@ -1090,7 +1090,7 @@ AnalysisResult SemanticAnalysis::same_type_copy(SyntaxRef at,
         ExpressionMeaning c;
         c.type = QualifiedType::make(type.unqualified(), cv_none);
         c.category = ValueCategory::Prvalue;
-        c.evaluation = Constness::NotConstant;
+        c.evaluation = Constness::Unknown;
         c.beyond_integral_constant = true;
         c.node =
             expression_node(SemanticNode::Kind::ComplexValue, c,

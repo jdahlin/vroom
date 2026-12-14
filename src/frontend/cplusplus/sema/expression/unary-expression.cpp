@@ -668,6 +668,10 @@ AnalysisResult SemanticAnalysis::increment_of(SyntaxRef n, TokenIndex at,
        C++17 */
     bool bool_allowed =
         !decrement && tokens.files.behavior.has(LanguageFeature::BoolIncrement);
+    /* (clang's _BitInt: an integer type, its increment not analysed) */
+    if (type_table[m.type.unqualified()].kind == Type::Kind::BitInt)
+        return not_supported_because(n, subclause,
+                                     "an increment or decrement of a _BitInt");
     if ((t == FundamentalType::Bool && !bool_allowed) ||
         (!is_arithmetic(m.type) && !is_pointer(m.type)))
         return ill_formed(n,
