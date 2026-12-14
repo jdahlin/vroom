@@ -2716,10 +2716,11 @@ AnalysisResult SemanticAnalysis::ctor_initializer(
                 name = tokens.identifier(id);
                 if (name == entity_table[c].name)
                     /* [class.base.init]/6: a delegating constructor */
-                    return not_supported_because(
-                        item, "class.base.init",
-                        "a delegating constructor mem-initializer among other "
-                        "forms");
+                    return ill_formed(item,
+                                      "a mem-initializer that designates the "
+                                      "constructor's class shall be the only "
+                                      "mem-initializer",
+                                      "class.base.init");
                 /* ([temp.variadic]/7: in a pack expansion a base pack's
                    name is its element) */
                 e = declared_in(c, name, LookupFilter::Any);
