@@ -599,7 +599,10 @@ AnalysisResult SemanticAnalysis::recovered_error_at(TokenIndex at,
     /* the diagnostic is issued (once per rule and token in this
        declaration); recovery returns well_formed */
     for (const RecoveredError &x : recovered_errors)
-        if (x.in == current_declaration && x.at == at && x.rule == rule) {
+        if (x.in == current_declaration && x.at == at &&
+            !strcmp(
+                x.rule,
+                rule)) { /* (the text: the same literal in two files is two addresses unless the linker merges them) */
             record_recovered_error();
             return AnalysisResult::WellFormed;
         }
