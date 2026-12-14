@@ -11,7 +11,8 @@ int directory_names(const char *dir, const char *suffix, char ***names);
 void cxx_run_flags(const Host &h, const Options &o, bool hosted,
                    Array<char *> *flags);
 void c_native_flags(const Host &h, const Options &o, Array<char *> *flags,
-                    bool hosted, bool lenient = true);
+                    bool hosted, bool lenient = true, bool run = true);
+/* (run: the program runs on this host, so Windows compiles it for its own target; false: code generation for Linux) */
 void runtime_source_add(const Host &h, Case *c);
 
 /* gcc.dg's dg-options / dg-additional-options that apply here, as flags */

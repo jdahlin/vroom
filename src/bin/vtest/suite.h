@@ -68,7 +68,9 @@ struct Host {
         intrinsics_include; /* a directory with <immintrin.h> (a system's, not run); null when absent */
     const char *source_root; /* the checkout: src/test is below it */
     const char *
-        triple; /* the target of native programs: "x86_64-linux-gnu", "aarch64-linux-gnu" */
+        triple; /* the Linux target of the code generation tests: "x86_64-linux-gnu", "aarch64-linux-gnu" */
+    const char *
+        native_triple; /* the target of programs that run here: triple, or "x86_64-pc-windows-msvc" on Windows */
     const char *dynamic_linker; /* the program interpreter the images name */
     char *
         qemu; /* VTEST_QEMU: qemu-aarch64 that runs the images of an arm64 target on another CPU, else null */

@@ -147,7 +147,7 @@ int run_no_simd(const Host &h, const Options &o)
     no_simd_cases.suite = "x86-no-simd";
     no_simd_context.root = text_dup(h.source_root);
     no_simd_context.directory = text_format("%s/src/test/vcc", h.source_root);
-    c_native_flags(h, o, &no_simd_context.flags, false, true);
+    c_native_flags(h, o, &no_simd_context.flags, false, true, false);
     const std::array<const char *, 1> suffixes = {".c"};
     files_below(no_simd_context.directory, suffixes.data(), 1,
                 &no_simd_cases.names);

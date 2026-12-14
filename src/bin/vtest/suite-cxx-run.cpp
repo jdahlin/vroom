@@ -28,7 +28,7 @@ namespace
 void common_flags(const Host &h, const Options &o, bool hosted,
                   Array<char *> *flags)
 {
-    flags->add() = text_format("--target=%s", h.triple);
+    flags->add() = text_format("--target=%s", h.native_triple);
     flags->add() = text_dup("-nostdinc");
     flags->add() = text_dup("-I");
     flags->add() = text_format("%s/src/test/rt/include", h.source_root);
@@ -142,7 +142,7 @@ void cxx_runtime_add(const Host &h, Case *c)
     char *runtime_headers =
         text_format("%s/src/test/rt/include", h.source_root);
     char *headers = text_format("%s/freestanding", h.headers);
-    char *target = text_format("--target=%s", h.triple);
+    char *target = text_format("--target=%s", h.native_triple);
     const std::array<const char *, 8> argv = {
         target,     "-nostdinc", "-I",  runtime_headers,
         "-isystem", headers,     "-O2", source};

@@ -29,7 +29,7 @@ ObjectsContext objects_context;
 
 void flags_of(const ObjectsContext &c, const char *source, Array<char *> *flags)
 {
-    c_native_flags(c.host, c.options, flags, false);
+    c_native_flags(c.host, c.options, flags, false, true, false);
     for (const char *at = source; (at = strstr(at, "vcc-flags:"));) {
         at += strlen("vcc-flags:");
         const char *end = strstr(at, "*/");

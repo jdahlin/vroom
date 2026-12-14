@@ -134,17 +134,17 @@ int directory_names(const char *dir, const char *suffix, char ***names)
 /* the flags the C suites share for one native x86-64 Linux test: freestanding headers, the test
    runtime's libc declarations, no clang resource directory */
 void c_native_flags(const Host &h, const Options &o, Array<char *> *flags,
-                    bool hosted, bool lenient)
+                    bool hosted, bool lenient, bool run)
 {
+    const bool windows = run && !strcmp(h.os, "windows");
     flags->add() = text_format("--target=%s", h.triple);
-    if (!strcmp(
-            h.os,
-            "windows")) /* (the system's headers need Microsoft extensions in C: the test runtime's declarations stand in) */
+    if (run)
+        flags->v[flags->n - 1] = text_format("--target=%s", h.native_triple);
+    if (windows) /* (the system's headers need Microsoft extensions in C: the test runtime's declarations stand in) */
         hosted = false;
     if (!hosted) { /* the test runtime's libc declarations; a hosted test reads the system's */
         flags->add() = text_dup("-nostdinc");
-        if (!strcmp(h.os,
-                    "windows")) { /* (found first: errno, setjmp for UCRT) */
+        if (windows) { /* (found first: errno, setjmp for UCRT) */
             flags->add() = text_dup("-I");
             flags->add() =
                 text_format("%s/src/test/rt/include-win64", h.source_root);
@@ -203,7 +203,7 @@ void runtime_source_add(const Host &h, Case *c)
     char *headers = text_format("%s/freestanding", h.headers);
     char *runtime_headers =
         text_format("%s/src/test/rt/include", h.source_root);
-    char *target = text_format("--target=%s", h.triple);
+    char *target = text_format("--target=%s", h.native_triple);
     const std::array<const char *, 8> argv = {
         target,     "-nostdinc", "-I",  runtime_headers,
         "-isystem", headers,     "-O2", assert_c};
