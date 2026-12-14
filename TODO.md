@@ -3,7 +3,7 @@
 Mostly from the production-readiness review of 2026-11-08, which covered the
 C toolchain.  C++ front end work is tracked in `doc/PLAN-cxx-*.md`.  Closed
 items are removed (git history has them).  Items are ordered by risk: tier 1
-is silent wrong code, tier 2 makes vccd safe to keep running, tier 3 is
+is silent wrong code, tier 3 is
 missing features, tier 4 is quality.  An item is done when its test exists,
 fails before the fix and passes after, and the gates in AGENTS.md "Build and
 test" stay green.
@@ -105,8 +105,7 @@ and need rechecking against VIR.
   mismatch, on both targets.
 - [ ] **T11 driver tests.** (started: `bench/vcc-driver.py`, -O predefines.)  `bench/vcc-driver.py` with a table of
   command lines → expected (exit status, output files, stderr regex),
-  including flags that must be rejected.  Uses `vpp` directly and through a
-  private vccd.
+  including flags that must be rejected.  Uses `vpp`.
 - [ ] **Linux x86 corpus blockers found through VIR (2026-11-12)** [P].
   PostgreSQL 18.6: 13 of 1504 compile jobs reject clang 23's intrinsic
   headers: missing `__builtin_ia32_pmovmskb128`,
@@ -244,8 +243,6 @@ generator, T14 KUnit, T15 static sizes, T13, T16, T17 after PIC/PIE.
 - [ ] **C++: a scope's destructors run before its `cleanup` functions** in
   the default lowering; clang interleaves them in reverse declaration order.
   Validate: a scope with a class object, then a `cleanup` variable.
-- vccd tests: cancel on disconnect, SIGTERM, version mismatch, memory after
-  N builds, fd leaks into children (`vtest suite vccd`).
 - Code-shape checks (`vtest suite asm-contracts`) were written for the direct
   emitter and are off; they need VIR expectations.
 - Atomic vector types are not supported by the front end.
@@ -279,46 +276,12 @@ generator, T14 KUnit, T15 static sizes, T13, T16, T17 after PIC/PIE.
   kernel's CC_SET in test_bit/boot_cpu_has).
   *Validate:* `src/test/vcc/asm_flag_out.c` with an arm64 branch.
 
-## Tier 2: vccd as a safe long-lived service
-
 - [ ] **A job that fails inside `pp_open` keeps its region set** (CodeRabbit on
   jdahlin/vroom#1234).  Any `job_fail` there (a region or arena that cannot be
   had, an allocation in `header_cache_signatures_get`) longjmps past
   `pp_close`, so the set never returns to its pool (and the signature buffer
   leaks).  Needs cleanup of a partly opened preprocessor, not `pp_close`.
-  *Validate:* vccd with failing allocations: the pool's size stays flat.
-- [ ] **Input-driven `abort()` / stack overflow kill the whole server** [P].  (recursion
-  done: `include/port/stack-guard.h` checks the stack pointer in cast_expr, the #if evaluator
-  and argument pre-expansion; 128 KB left ends the TU (clang itself crashes
-  on these inputs).  Overflow is a per-TU error now too: pp's
-  token stack via fatal(), as/elf regions via `vjob_fail` (include/obj/obj.h, a longjmp
-  the driver sets); vcc-stress 19/19, --vccd 20/20.  Audited the rest: input-driven
-  ones are errors now (front-end heap: fatal; labels: efatal; pp shared region,
-  identifier table: `vjob_escape` in common/intern.c; ELF sections: vjob_fail); the
-  remaining aborts are mmap failures and internal invariants.  No stress case
-  yet for the front-end heap, labels or sections.)
-  Aborts: `emit.c:1934,2036,2778`; `cc.c:44,1518,6219`; `as/as.c:107`;
-  `obj/obj.c:33,40,234`; `pp.c:89,301,1721,2145,2531,2594`; `common/intern.c:96,195`;
-  `frontend/lex/lex.c:1318,1394`; `driver/ppdriver.c:65`.  Recursion without depth limit: cc.c
-  expression/declarator parser, pp `#if` evaluator and argument
-  pre-expansion.  Turn arena/limit failures into per-TU fatal errors
-  (longjmp to the job, as `fatal_jb` already does in pp), add depth limits
-  matching clang's (bracket depth 256 by default, `-fbracket-depth`), and
-  check `vjob_region` reservations in `mk`/`sym`/`tag`.
-  *Validate:* T5 (every generated case: exit 1 with a diagnostic, and in
-  `--vccd` mode the server keeps serving).
-- [ ] **Memory only grows** [R].  (server side done: at a new build, idle, a vccd
-  above `VCC_RESTART_MB` resident (6144) answers what it holds VCCD_STATUS_RETRY
-  and execs itself on the same listening socket; the shim resends.  vccd-test
-  memory-restart-between-builds.  Within one build memory still only grows.
-  A full identifier table (6.3M) is an error for the TU, and vccd restarts at
-  its next idle moment; vcc-stress idents-7M.)  16 GB shared region aborts, 8 GB header
-  cache cap, intern table cap ~6.3M identifiers, bump-only per-thread
-  arenas.  Evict header-cache regions (LRU by generation), reset per-job
-  arenas, grow the intern table or start a new generation.
-  *Validate:* T12 (compile the kernel's 840 TUs 5× in one server; RSS after
-  run 5 within 10% of run 2); T5 (an input with 10M distinct identifiers
-  gives an error, not an abort).
+  *Validate:* failing allocations: the pool's size stays flat.
 ## Tier 3: features general C needs
 
 ### Codegen (`emit.c`)
@@ -380,13 +343,6 @@ generator, T14 KUnit, T15 static sizes, T13, T16, T17 after PIC/PIE.
   the canary sits relative to an overflowed buffer differs from clang's
   layout).  *Validate:* a test that overwrites the canary slot itself and
   exits through libssp's message, compared with clang's.
-- [ ] **Windows x64: `--own` under vccd in a harness** [T].  The shim with
-  `--target=x86_64-w64-mingw32` compiles and links (driver/link-mingw.c in
-  vccd); `vtest suite vccd -k win64` and
-  `bench/zlib/run.py --target win64` (zlib's ./configure and Makefile through
-  the shim) cover it since WIN8, but `vcc-win64.py` drives vpp only.
-  *Validate:* a `vcc-win64.py --vccd` mode (private vccd, the shim as CC)
-  gives the same pass set as `--own`.
 - [ ] **Windows x64: the x86 SIMD intrinsic headers** [C].  vcc's own
   `src/headers/x86/` has only what MinGW-w64's `windows.h`/`malloc.h` reach
   (`x86intrin.h`, `emmintrin.h`, `xmmintrin.h`, `mm_malloc.h`: the vector
@@ -741,8 +697,7 @@ generator, T14 KUnit, T15 static sizes, T13, T16, T17 after PIC/PIE.
   and file-change newlines, `#line` as a file change, assembler `#` lines
   re-spaced as tokens; a header guard counts once the file is complete, as for
   `-H`.  `-C` done: comments printed as clang's comment tokens, dropped in
-  directives, skipped groups and macro arguments; vccd accepts it, so
-  kbuild's `cpp_lds_S` (vdso.lds) no longer needs clang.  Line markers
+  directives, skipped groups and macro arguments.  Line markers
   (`-E` without `-P`) done: GNU `# N "file" 1/2/3/3 4` as clang's
   FileChanged/WriteLineInfo, `<built-in>`/`<command line>` (its line: the
   predefined macros + 3), `./` for `-include` from the current directory,
@@ -975,16 +930,8 @@ generator, T14 KUnit, T15 static sizes, T13, T16, T17 after PIC/PIE.
   `dwarfdump` / lldb line lookup; `-mmacosx-version-min=14.0` in
   `otool -l`); `bench/vcc-abi.py --host pragma_weak` (its xfail goes).
 
-### Driver (`driver/ppdriver.c`, `server/vccd.c`, `server/capabilities.c`)
-- [ ] **vccd compiles only `-c` of one `.c`/`.S` for aarch64 Linux; the rest
-  goes to clang** (done: the input anywhere on the line, `-o` before `-c`,
-  `-fPIC`, `-S` (without `-o`: the basename with `.s`, as clang); vccd-test
-  `compile-shapes-not-forwarded`.  Left: Darwin,
-  other targets).
-  *Validate:* T11 (`-c a.c -o a.o`, flags after the input, `-o` before
-  `-c`) all handled by vcc (a counter in vccd's stats, or `VCC_NO_FORWARD=1`
-  that turns forwarding into an error).
-- [ ] **No linking, no crt/sysroot discovery** (`server/capabilities.c:174`).
+### Driver (`driver/`)
+- [ ] **No linking, no crt/sysroot discovery** .
   *Validate:* T11 `vcc hello.c -o hello` on aarch64 Linux (qemu-user) and
   macOS; then an autoconf project (e.g. GNU hello) and a CMake project
   configure and build with `CC=vcc`, tests pass.
@@ -997,28 +944,9 @@ generator, T14 KUnit, T15 static sizes, T13, T16, T17 after PIC/PIE.
   *Validate:* T11 table generated from clang's option list
   (`clang --help-hidden`): each must be in an explicit table in
   driver/ppdriver.c; a test fails when an option has no entry.
-- [ ] **Missing**: (done: `--target=T -dumpmachine` in vccd, vccd-test.)
-  `-print-*` (`-print-file-name` echoes, `server/vccd.c:665`), `-v`, `-###`, `-save-temps`, `-shared`, `-l`/`-L`, `-Wl,`.
+- [ ] **Missing**:
+  `-print-*`, `-v`, `-###`, `-save-temps`, `-shared`, `-l`/`-L`, `-Wl,`.
   *Validate:* T11 rows.
-- [ ] **capabilities.c probe answers can contradict real compiles** (`server/vccd.c:291`,
-  `server/capabilities.c:199-208`), unmatched sources forwarded to clang (`server/vccd.c:395`),
-  every stdin link probe false (`server/vccd.c:353-356`), `.tmp_` heuristic
-  (`server/vccd.c:252`), `--version` claims clang (`server/capabilities.c:163`).
-  Make the table a cache of vcc's own answers (generated by running vcc,
-  not clang), key it on target+flags, drop the filename heuristic, report
-  an honest version string that CMake/Meson can identify (and a
-  clang-compatible `-dM` set).
-  *Validate:* `bench/caps-check.py`: for every table entry, run the probe
-  for real through vcc with forwarding disabled and require the same
-  answer; T11 for `.tmp_` paths compiled for real.
-
-### vsh
-- [ ] (Done: `trap` with EXIT/0 or no handler goes to the real shell,
-  signal traps stay a no-op; rm/mkdir messages from strerror; fixdep only as
-  a whole path component and an existing executable.)  **fixdep path match by suffix** (`utils/shell.c:414`): require the
-  configured kernel tree.  **Wrong errno text** (`utils/shell.c:552,568,577`).
-  *Validate:* `vtest suite vsh` rows against dash (trap, other fixdep
-  paths, ENOENT/EACCES/ENOTDIR messages).
 
 ## Tier 4: quality
 
@@ -1125,7 +1053,7 @@ generator, T14 KUnit, T15 static sizes, T13, T16, T17 after PIC/PIE.
   16 MB from a per-job vjob_region), cc's `vec` (inline storage, frozen into
   `c->lists`), ld's block arena (process-wide list, generations), as's
   `.req` hash, objcopy's StrTab and the object writer's symbol table.  One
-  OOM policy for code inside vccd (fail the request, never abort) decides
+  OOM policy for code in a long-lived process (fail the request, never abort) decides
   the buffer.  *Validate:* outputs byte-identical (objects, `-S`, `-E`),
   `bench/vbench.py gate`.
 - [ ] **Target-OS code out of the generic files** (restructure 2026-11-09).
@@ -1133,7 +1061,7 @@ generator, T14 KUnit, T15 static sizes, T13, T16, T17 after PIC/PIE.
   target-Darwin branches (`DARWIN(c)` and `PP_DARWIN` tests, ~25) are still
   inline in `codegen/tu.c`, `codegen/type.c`, `codegen/data.c`, `arch/a64/codegen/`
   (call, value, func, builtin, lval, abi), `frontend/c/tu.c`, `frontend/c/layout.c`,
-  `driver/ppdriver.c` and `server/vccd.c`.  Give them hooks in `platform/<os>/`
+  `driver/ppdriver.c`.  Give them hooks in `platform/<os>/`
   once the x86-64 backend shows which differences are per OS and which per
   CPU (Apple arm64's ABI is both).  *Validate:* outputs byte-identical,
   `bench/vcc-abi.py --host`.
@@ -1513,3 +1441,15 @@ check: SemaCXX/libstdcxx_pair_swap_hack.cpp), a shared backing array for an
 `initializer_list` with a pointer end, the `__invoke` thunk of a variadic
 lambda's function-pointer conversion (generated code is wrong today, so it
 stays refused), alias template equivalence, nested-pack deduction.
+
+## macOS self-host build and run (off since vccd was removed)
+`macos.self-host` and `macos.self-host-run` built vcc with vcc through the
+shim and vccd, linked by vld.  Linked by ld64 instead (clang), vpp's objects
+fail twice: a weak reference to `_ZTH…` (the initialization function of an
+extern thread_local) is undefined, and `vir::opcode_table` (an
+`inline constexpr` std::array, `include/vir/opcode-table.h`) is a duplicate
+symbol between virtest.cpp.o and codegen/gen/function-builder.cpp.o, so one
+of the two is not weak.  `-c` of a small inline constexpr variable is weak
+external as it should be, so the cause is in how that table is reached.
+Needs a macOS machine.  *Validate:* re-enable the two steps in
+src/ci-tests.cmake with ld64 linking, or with a vpp link driver.

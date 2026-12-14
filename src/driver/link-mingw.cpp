@@ -17,7 +17,7 @@
  * -nostdlib drops both the start files and the libraries, -nodefaultlibs the libraries,
  * -nostartfiles the start files; -v prints the line.  libvccrt.a is VCC_VCCRT, else vccrt/libvccrt.a beside the running
  * program (cmake --build --preset vcc --target vccrt puts it there).  The linker itself is the caller's: vpp spawns the vlink
- * beside it, vccd calls ld_main in its own process.
+ * beside it.
  */
 #include "port/path.h"
 #include "port/resources.h"

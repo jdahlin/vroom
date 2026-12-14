@@ -1,6 +1,5 @@
 /* stack guard for the recursive parsers: deeply nested input ends the TU with
- * a fatal error instead of overflowing the stack (and, under vccd, killing
- * the server).  vstack_guard_low() is true once less than VSTACK_GUARD_RESERVE bytes of
+ * a fatal error instead of overflowing the stack (and,  * the server).  vstack_guard_low() is true once less than VSTACK_GUARD_RESERVE bytes of
  * this thread's stack are left; it costs a TLS load and a compare. */
 #ifndef VCC_PORT_STACK_GUARD_H
 #define VCC_PORT_STACK_GUARD_H

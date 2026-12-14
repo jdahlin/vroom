@@ -3,23 +3,19 @@
  *
  *   vjob_fail(message)   bad input, a limit or out of memory: the job ends with a
  *                        diagnostic.  The message goes to vjob_fail_fd (the job's
- *                        diagnostics; vccd: the client's stderr, and the server's
- *                        log too), then control leaves through the job's jump
+ *                        diagnostics), then control leaves through the job's jump
  *                        buffer vjob_jb (the driver sets it around a translation
  *                        unit).  Without a job (a standalone tool, a thread that
  *                        has none) the process exits with status 1.
  *   vjob_fail_errno(w)   the same with "w: strerror(errno)" (a failed mmap)
  *   vjob_fail_table_full(message)
- *                        the same, for a server-wide table or region that is full:
- *                        also sets vtables_full, so that vccd restarts when idle
+ *                        the same, for a server-wide table or region that is full
  *   vout_of_memory()     vjob_fail("out of memory")
  *   VBUG(message)        an internal inconsistency (a bug in vcc, not in the
  *                        input): "vcc: internal error: FILE:LINE: message" and
  *                        the job's name, then out through the job's jump buffer
  *                        like vjob_fail, with job_internal_error set (the
- *                        driver then ends with kInternalErrorStatus, 70, not 1)
- *                        and the server marked damaged (tables_full: vccd
- *                        restarts when idle).  Without a job the process exits
+ *                        driver then ends with kInternalErrorStatus, 70, not 1).  Without a job the process exits
  *                        with that status.
  *   VCHECK(condition)    VBUG("check failed: condition") when it is false, in
  *                        every build
@@ -48,8 +44,6 @@ extern thread_local bool
 inline constexpr int internal_error_status = 70;
 /* the status a job that was left through job_jb ends with, and the flag cleared */
 int job_failure_status();
-extern std::atomic<int>
-    tables_full; /* set once a server-wide table was found full (vccd restarts) */
 
 VNORETURN VCOLD void job_fail(const char *message);
 VNORETURN VCOLD void job_fail_errno(const char *what);

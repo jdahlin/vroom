@@ -18,7 +18,6 @@ thread_local jmp_buf *job_jb;
 thread_local int job_fail_fd = 2;
 thread_local const char *job_name;
 thread_local bool job_internal_error;
-std::atomic<int> tables_full;
 
 int job_failure_status()
 {
@@ -48,7 +47,6 @@ void job_fail_errno(const char *what)
 
 void job_fail_table_full(const char *message)
 {
-    std::atomic_store(&common::tables_full, 1);
     common::job_fail(message);
 }
 
@@ -71,11 +69,8 @@ void vbug(const char *file, int line, const char *message)
                  "vcc: internal error: %s:%d: %s (this is a bug in vcc)\n",
                  file, line, message);
     dprintf(job_fail_fd, "%s", text.data());
-    if (job_fail_fd != 2) /* (the server's log too) */
-        fputs(text.data(), stderr);
     if (job_jb) {
         job_internal_error = true;
-        std::atomic_store(&tables_full, 1); /* damaged: restart when idle */
         longjmp(*job_jb, 1);
     }
     exit(internal_error_status);

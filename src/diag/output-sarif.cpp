@@ -335,6 +335,4 @@ VPRIV void diag_sarif_log_write(pp::Context *p, common::Buffer *b)
     common::buffer_string_append(b, "]}]}\n");
 }
 
-/* vccd: every top-level record, as JSON, to the build's store */
-
 } // namespace pp

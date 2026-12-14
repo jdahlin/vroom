@@ -16,9 +16,6 @@ build/linux/src/vpp --rename-symbol --types --enumerators --no-verify \
     -isystem /usr/include/x86_64-linux-gnu -isystem /usr/include \
     > $out/rename.patch 2> $out/left-alone.txt
 git apply $out/rename.patch
-# the constant CXX_PREFIX_MESSAGE would take the struct's new name
-sed -i -E '/^ *CxxPrefixMessage = /s/CxxPrefixMessage/CxxPrefixMessageBytes/; s/vccd::CxxPrefixMessage\]/vccd::CxxPrefixMessageBytes]/' \
-    src/server/cxx-prefix-worker.cpp
 for i in 1 2 3 4 5; do
     src/tools/refactor/rename-fixup.py > $out/fixup.log
     if grep -q '^fixed 0 ' $out/fixup.log; then

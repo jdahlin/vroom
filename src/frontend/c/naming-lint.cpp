@@ -41,8 +41,6 @@ static const auto lint_modules = std::to_array<const LintModule>({
     {.dir = "obj/", .prefix = {"obj_"}},
     {.dir = "ld/", .prefix = {"ld_"}},
     {.dir = "driver/", .prefix = {"driver_"}},
-    {.dir = "server/", .prefix = {"vccd_"}},
-    {.dir = "utils/", .prefix = {"ar_", "shell_", "fixdep_"}},
     {.dir = "arch/a64/", .prefix = {"a64_"}},
     {.dir = "arch/x64/", .prefix = {"x64_"}},
     {.dir = "platform/linux/", .prefix = {"elf_"}},

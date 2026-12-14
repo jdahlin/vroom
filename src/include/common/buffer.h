@@ -13,7 +13,7 @@
  *   VBUFFER_STICKY   `failed` is set and every later append does nothing and
  *                    returns false: for code in a scope that holds a VAUTO*
  *                    or VLOCK resource, or in the server, where a request must
- *                    fail but the process must not (ar, rsh inside vccd);
+ *                    fail but the process must not ;
  *                    the caller checks `failed` (or the result) once at the end
  * Orthogonal to it, where the bytes live:
  *   VBUFFER_FIXED    the storage is the caller's (vbuffer_fixed): the buffer

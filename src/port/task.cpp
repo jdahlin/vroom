@@ -148,14 +148,7 @@ int task_jobs_from_environment(int fallback)
     return static_cast<int>(n);
 }
 
-void task_stack_size_set(size_t bytes)
-{
-    port::mutex_lock(&mu);
-    if (!stack_fixed)
-        stack_size = bytes;
-    port::mutex_unlock(&mu);
-}
-
+/* the main thread's stack: its rlimit (8 MB by default), at least 1 MB */
 static size_t main_stack_size()
 {
     return host::main_stack_size();
