@@ -9861,6 +9861,11 @@ Constness SemanticAnalysis::evaluate_invocation(
     if (!entity_table[f].definition && entity_table[f].operator_function &&
         declared_defaulted(f))
         analyse_postponed_body(f);
+    /* [class.dtor]/7, [class.copy.ctor]/12: an implicitly declared special
+       member of a class template's specialization is defined when it is
+       odr-used, here by the evaluation (a vector's layout destroyed) */
+    if (!entity_table[f].definition && entity_table[f].implicit)
+        analyse_postponed_body(f);
     const Entity &e = entity_table[f];
     if (e.kind != Entity::Kind::Function)
         return CONST_UNKNOWN;
