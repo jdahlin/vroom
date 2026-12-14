@@ -1408,3 +1408,8 @@ is Itanium-only).  Each is its own PR, checked against clang's output for
   `bench/cxx-run.py object-size`.
 - Windows x64 (MSVC): the registers of small vectors of floating lanes, results
   and arguments apart, against clang for `x86_64-pc-windows-msvc`.
+- MSVC run harness: a `gap` row for a compile refusal matches any `COMPILE`
+  refusal of that source, because the refusal text is only on stderr
+  (`bench/msvc-run-tests.ps1`); put the reason on the result line and store it
+  in the row.  A separate test should exit a worker thread to check thread-exit
+  destruction.  Validate: the runner's msvc job.
