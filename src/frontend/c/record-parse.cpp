@@ -71,7 +71,7 @@ VNOINLINE CC_PRIVATE void record_body_parse(cc::Context *c, uint32_t ti)
         longjmp(c->bail, 1);
     }
     CC_REPLAY_TAG_WRITE_LOG(c, ti);
-    c->tags[ti].flags |= cc::AstRecordFlagBeingDefined;
+    c->types.tags[ti].flags |= cc::AstRecordFlagBeingDefined;
     c->in_struct++;
     if (c->field_uses) [[unlikely]]
         cc::field_uses_def(c, ti);
@@ -97,8 +97,8 @@ VNOINLINE CC_PRIVATE void record_body_parse(cc::Context *c, uint32_t ti)
                 c, ";", cc::tok(c)->flags, "extra-semi",
                 cc::warning_group_pedantic, cc::tok(c)->loc,
                 "extra ';' inside a %s",
-                c->tags[ti].flags & cc::AstRecordFlagUnion ? "union"
-                                                           : "struct");
+                c->types.tags[ti].flags & cc::AstRecordFlagUnion ? "union"
+                                                                 : "struct");
             cc::next(c);
             continue;
         }
@@ -131,7 +131,7 @@ VNOINLINE CC_PRIVATE void record_body_parse(cc::Context *c, uint32_t ti)
 			 * record declares nothing, as in clang); with -fms-anonymous-structs also a
 			 * tagged or typedef'd complete record */
             if (cc::type_is_record(c, ds.ty) &&
-                ((!c->tags[AST_TYPE(c, ds.ty)->aux].name && !ds.tdef) ||
+                ((!c->types.tags[AST_TYPE(c, ds.ty)->aux].name && !ds.tdef) ||
                  (c->o->ms_anon && cc::type_complete(c, ds.ty)))) {
                 if (nf >= (1u << 20))
                     cc::report_fatal(c, ds.loc, "too many members");
@@ -280,14 +280,14 @@ VNOINLINE CC_PRIVATE void record_body_parse(cc::Context *c, uint32_t ti)
     cc::next(c);
     c->in_struct--;
     cc::attribute_list_parse(c, &post);
-    r = &c->tags[ti];
+    r = &c->types.tags[ti];
     r->f = static_cast<cc::Field *>(
         cc::heap_allocate(c, (nf + 1) * sizeof(cc::Field)));
     memcpy(r->f, &x->fs[base], nf * sizeof(cc::Field));
     fs = r->f;
     r->nfield = nf;
     cc::tag_deprecate(c, ti, &post);
-    r = &c->tags[ti];
+    r = &c->types.tags[ti];
     if (post.ms_struct)
         r->flags |= cc::AstRecordFlagMsStruct;
     if (post.gcc_struct)
@@ -297,7 +297,7 @@ VNOINLINE CC_PRIVATE void record_body_parse(cc::Context *c, uint32_t ti)
     if (post.aligned > r->maxalign)
         r->maxalign = post.aligned;
     if (post.transparent)
-        c->ty[r->ty].flags |= cc::AstTypeFlagTransparent;
+        c->types.ty[r->ty].flags |= cc::AstTypeFlagTransparent;
     for (uint32_t i = 0; i < nf; i++)
         if (cc::type_is_array(c, fs[i].ty) &&
             (AST_TYPE(c, fs[i].ty)->flags & cc::AstTypeFlagIncomplete)) {
@@ -331,8 +331,8 @@ CC_PRIVATE void enum_body_parse(cc::Context *c, uint32_t ti, Attrs *after,
     if (cc::token_accept(c, lex::LexTokenColon)) {
         cc::DeclarationSpecifiers ds;
         uint32_t baseloc = cc::tok(c)->loc, colon = c->prevloc;
-        cc::Tag *r = &c->tags[ti];
-        cc::AstQualifiedType old = c->ty[r->ty].base;
+        cc::Tag *r = &c->types.tags[ti];
+        cc::AstQualifiedType old = c->types.ty[r->ty].base;
 
         if (!cc::declaration_specifiers_parse(c, &ds, false))
             cc::report_fatal(c, baseloc, "expected an integer underlying type");
@@ -373,9 +373,9 @@ CC_PRIVATE void enum_body_parse(cc::Context *c, uint32_t ti, Attrs *after,
             cc::report_note(c, r->loc, "previous declaration is here");
         }
         r->flags |= cc::AstRecordFlagEnumFixed | cc::AstRecordFlagComplete;
-        c->ty[r->ty].base = fixed;
-        c->ty[r->ty].size = r->size = cc::type_size(c, fixed);
-        c->ty[r->ty].align = r->align = cc::type_alignment(c, fixed);
+        c->types.ty[r->ty].base = fixed;
+        c->types.ty[r->ty].size = r->size = cc::type_size(c, fixed);
+        c->types.ty[r->ty].align = r->align = cc::type_alignment(c, fixed);
         if (c->o->std != 23)
             CC_REPORT_EXTENSION(c, "c23-extensions", cc::warning_group_pedantic,
                                 loc,
@@ -397,19 +397,21 @@ CC_PRIVATE void enum_body_parse(cc::Context *c, uint32_t ti, Attrs *after,
                                  "[-Welaborated-enum-base]");
             return;
         }
-    } else if (c->tags[ti].flags & cc::AstRecordFlagEnumFixed) {
+    } else if (c->types.tags[ti].flags & cc::AstRecordFlagEnumFixed) {
         cc::report_error(
             c, loc,
             "enumeration previously declared with fixed underlying type");
-        cc::report_note(c, c->tags[ti].loc, "previous declaration is here");
-        fixed = c->ty[c->tags[ti].ty].base;
+        cc::report_note(c, c->types.tags[ti].loc,
+                        "previous declaration is here");
+        fixed = c->types.ty[c->types.tags[ti].ty].base;
     }
-    if (c->tags[ti].flags & cc::AstRecordFlagEnumDefined) {
+    if (c->types.tags[ti].flags & cc::AstRecordFlagEnumDefined) {
         cc::report_error(c, loc, "redefinition of enumeration");
-        cc::report_note(c, c->tags[ti].loc, "previous definition is here");
+        cc::report_note(c, c->types.tags[ti].loc,
+                        "previous definition is here");
     }
     cc::token_expect(c, lex::LexTokenLeftBrace, "'{'");
-    c->tags[ti].flags |= cc::AstRecordFlagBeingDefined;
+    c->types.tags[ti].flags |= cc::AstRecordFlagBeingDefined;
     while (!cc::token_is(c, lex::LexTokenRightBrace)) {
         uint32_t name, loc2, s;
         Attrs ea = {};
@@ -499,7 +501,7 @@ CC_PRIVATE void enum_body_parse(cc::Context *c, uint32_t ti, Attrs *after,
         }
         s = cc::symbol_new(
             c, cc::AstSymbolEnumerator, name,
-            fixed ? AST_QUALIFIED_TYPE(c->tags[ti].ty, 0)
+            fixed ? AST_QUALIFIED_TYPE(c->types.tags[ti].ty, 0)
             : v >= INT32_MIN && v <= INT32_MAX ? cc::type_basic(cc::AstTypeInt)
             : v >= 0 && v <= UINT32_MAX ? cc::type_basic(cc::AstTypeUnsignedInt)
             : v >= INT64_MIN && v <= INT64_MAX
@@ -519,7 +521,7 @@ CC_PRIVATE void enum_body_parse(cc::Context *c, uint32_t ti, Attrs *after,
     cc::attribute_list_parse(c, after);
     {
         cc::AstQualifiedType best;
-        cc::Ctype *et = &c->ty[c->tags[ti].ty];
+        cc::Ctype *et = &c->types.ty[c->types.tags[ti].ty];
 
         if (fixed) {
             best = AST_QUALIFIED_TYPE_UNQUALIFIED(fixed);
@@ -561,24 +563,24 @@ CC_PRIVATE void enum_body_parse(cc::Context *c, uint32_t ti, Attrs *after,
         et->base = best;
         et->size = cc::type_size(c, best);
         et->align = cc::type_alignment(c, best);
-        c->tags[ti].flags =
-            (c->tags[ti].flags | cc::AstRecordFlagComplete |
+        c->types.tags[ti].flags =
+            (c->types.tags[ti].flags | cc::AstRecordFlagComplete |
              cc::AstRecordFlagEnumDefined) &
             ~static_cast<uint32_t>(cc::AstRecordFlagBeingDefined);
-        c->tags[ti].size = et->size;
-        c->tags[ti].align = et->align;
+        c->types.tags[ti].size = et->size;
+        c->types.tags[ti].align = et->align;
         /* clang: if every value fits int the enumerators are int, else all of
 		 * them have the enumerated type */
         for (auto entry : cs) {
             cc::Sym *y = &c->syms[entry];
 
             if (fixed || mn < INT32_MIN || mx > INT32_MAX)
-                y->ty = AST_QUALIFIED_TYPE(c->tags[ti].ty, 0);
+                y->ty = AST_QUALIFIED_TYPE(c->types.tags[ti].ty, 0);
             else
                 y->ty = cc::type_basic(cc::AstTypeInt);
         }
-        c->tags[ti].enums = cc::id_list_freeze(c, &cs);
-        c->tags[ti].nenum = cs.n;
+        c->types.tags[ti].enums = cc::id_list_freeze(c, &cs);
+        c->types.tags[ti].nenum = cs.n;
     }
 }
 

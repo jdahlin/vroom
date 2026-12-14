@@ -260,23 +260,20 @@ static void virbuild_clause_references_note(CodegenContext *e,
     }
 }
 
-/* a C++ function compiled from the C AST: named by -fvir-report, and with
-   -fvir-cxx=only an error (false) */
+/* a C++ function compiled from the C AST: named by -fvir-report, and an
+   error (false): C++ is built straight to VIR */
 static bool virbuild_walk_allowed(CodegenContext *e, uint32_t s)
 {
     cc::Context *c = e->compile_context;
-    uint8_t mode = e->unit->options->vir_aid.cxx_vir;
-    if (!c->from_ast_builder || !mode)
+    if (!c->from_ast_builder)
         return true;
     if (virbuild_mode_get(e->unit->options) & VirbuildModeReport) {
         std::array<char, 128> name;
         virbuild_function_name_get(e, s, name.data(), name.size());
         fprintf(stderr, "vir: %s: walked from the C AST\n", name.data());
     }
-    if (mode != 2)
-        return true;
     virbuild_context_get(e);
-    e->vir_failure_reason = "-fvir-cxx=only and a function of the C lowering";
+    e->vir_failure_reason = "a C++ function of the C lowering";
     return false;
 }
 

@@ -72,7 +72,7 @@ static cc::InitializerList *initializer_list_new(cc::Context *c,
             l->n = cc::type_array_length(c, ty);
         }
     } else {
-        const cc::Tag *r = &c->tags[AST_TYPE(c, ty)->aux];
+        const cc::Tag *r = &c->types.tags[AST_TYPE(c, ty)->aux];
 
         l->isunion = (r->flags & cc::AstRecordFlagUnion) != 0;
         l->n = r->nfield;
@@ -123,7 +123,7 @@ initializer_list_element_type(cc::Context *c, const cc::InitializerList *l,
 {
     if (l->array)
         return AST_TYPE(c, l->ty)->base;
-    return c->tags[AST_TYPE(c, l->ty)->aux].f[i].ty;
+    return c->types.tags[AST_TYPE(c, l->ty)->aux].f[i].ty;
 }
 
 static void initializer_list_run_set(cc::Context *c, cc::InitializerList *l,
@@ -262,7 +262,7 @@ static void initializer_list_expand(cc::Context *c, cc::InitializerList *s,
     }
     {
         cc::AstQualifiedType bt = AST_NODE(v)->ty;
-        const cc::Tag *r = &c->tags[AST_TYPE(c, bt)->aux];
+        const cc::Tag *r = &c->types.tags[AST_TYPE(c, bt)->aux];
 
         for (uint32_t k = 0; k < r->nfield; k++) {
             const cc::Field *f = &r->f[k];
@@ -326,7 +326,7 @@ initializer_list_child(cc::Context *c, cc::InitializerList *l, uint64_t i)
 
         old = cc::node_new(
             c, cc::AstNodeMember,
-            cc::type_qualify(c, c->tags[AST_TYPE(c, bt)->aux].f[i].ty,
+            cc::type_qualify(c, c->types.tags[AST_TYPE(c, bt)->aux].f[i].ty,
                              AST_QUALIFIED_TYPE_QUALIFIERS(bt)),
             AST_NODE(v)->loc);
         AST_NODE(old)->a = v, AST_NODE(old)->b = AST_TYPE(c, bt)->aux,
@@ -360,7 +360,7 @@ static uint64_t initializer_list_next_position(cc::Context *c,
                                                uint64_t pos)
 {
     if (!l->array) {
-        const cc::Tag *r = &c->tags[AST_TYPE(c, l->ty)->aux];
+        const cc::Tag *r = &c->types.tags[AST_TYPE(c, l->ty)->aux];
 
         while (pos < r->nfield && r->f[pos].bitfield && !r->f[pos].name)
             pos++;
@@ -570,9 +570,9 @@ static void initializer_list_element_parse(cc::Context *c,
         return;
     }
     if (!l->array && cc::type_is_record(c, l->ty) &&
-        c->tags[AST_TYPE(c, l->ty)->aux].f[pos].bitfield)
+        c->types.tags[AST_TYPE(c, l->ty)->aux].f[pos].bitfield)
         cc::conversion_bitfield_constant_check(
-            c, &c->tags[AST_TYPE(c, l->ty)->aux].f[pos],
+            c, &c->types.tags[AST_TYPE(c, l->ty)->aux].f[pos],
             cc::conversion_decay(c, v), 0);
     if (c->constexpr_init) [[unlikely]]
         cc::constexpr_conversion_check(c, cc::conversion_decay(c, v), et);
@@ -1236,7 +1236,7 @@ CC_PRIVATE bool initializer_static_is_ok(cc::Context *c,
                     return false;
             return true;
         }
-        const cc::Tag *r = &c->tags[AST_TYPE(c, ty)->aux];
+        const cc::Tag *r = &c->types.tags[AST_TYPE(c, ty)->aux];
 
         for (uint32_t i = 0; i < x->c && i < r->nfield; i++) {
             const cc::Field *f = &r->f[i];
@@ -1275,7 +1275,8 @@ CC_PRIVATE bool initializer_static_is_ok(cc::Context *c,
     if (x->op == cc::AstNodeCompoundLiteral)
         return cc::initializer_static_is_ok(c, ty, x->a, bad);
     if (x->op == cc::AstNodeComplex) {
-        cc::AstQualifiedType et = c->tags[AST_TYPE(c, x->ty)->aux].f[0].ty;
+        cc::AstQualifiedType et =
+            c->types.tags[AST_TYPE(c, x->ty)->aux].f[0].ty;
 
         return cc::initializer_static_is_ok(c, et, x->a, bad) &&
                cc::initializer_static_is_ok(c, et, x->b, bad);

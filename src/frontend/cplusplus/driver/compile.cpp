@@ -17,7 +17,7 @@
 #include "../cplusplus-internal.h"
 #include "../dump/dump.h"
 #include "frontend/cplusplus/compile.h"
-#include "frontend/cplusplus/lower.h"
+#include "frontend/cplusplus/emit-unit.h"
 #include "common/span.h"
 #include "frontend/cplusplus/print.h"
 
@@ -196,7 +196,8 @@ static void report_failure(int fd, TokenStream &tokens,
         dprintf(fd,
                 "%s:%u:%u: error: C++ code generation does not handle %s "
                 "yet: %s\n",
-                at.file_name, at.line, at.column, why.what, why.entity_text);
+                at.file_name, at.line, at.column, why.what,
+                why.entity_text.data());
     else
         dprintf(fd,
                 "%s:%u:%u: error: C++ code generation does not handle %s "
@@ -416,9 +417,9 @@ static int finish_translation_unit(UnitFrame &f, const UnitProcess &here)
             cc::ast_builder_location_describer(c, describe_location,
                                                &tokens.files);
         LoweringFailure why;
-        if (!lower_translation_unit(analysis, tokens, c, co->target, why, path,
-                                    co->rtti != 0, co->inlines_hidden != 0,
-                                    co->default_visibility)) {
+        if (!emit_translation_unit(analysis, tokens, c, co->target, why, path,
+                                   co->rtti != 0, co->inlines_hidden != 0,
+                                   co->default_visibility)) {
             report_failure(o->errfd, tokens, why);
             status = 1;
             cc::ast_builder_close(c);

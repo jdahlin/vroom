@@ -4,7 +4,7 @@
 // ROW: none
 // TARGETS: x64 a64
 // STAGE: redundant-extensions
-// FLAGS: -fvir-cxx=on -fexceptions
+// FLAGS: -fvir-cxx=only -fexceptions
 // CHECK: _Z5clampi: select
 // CHECK-NOT: _Z5clampi: call
 // CHECK-NOT: _Z7recordsl: call

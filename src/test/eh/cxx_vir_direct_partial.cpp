@@ -1,4 +1,4 @@
-// eh-vflags: -fvir-cxx=on
+// eh-vflags: -fvir-cxx=only
 // eh-prebuilt: _Z5arrayi
 // eh-prebuilt: _Z6listedv
 // eh-prebuilt: _Z6placedPv

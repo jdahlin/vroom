@@ -1,6 +1,6 @@
 // The cxx-apple suite: arm64-apple-macos C++ built straight to VIR (-fvir-cxx=only).  Nothing runs the
 // code: each src/test/cxx/apple/*.cpp is compiled to assembly at -O0 and -O2 with VIR's verifier and
-// allocation check, and its `// CHECK: SYMBOL: RE` lines must match the text of that function (RE a
+// allocation check, and its `// CHECK: SYMBOL: RE` (`CHECK-O2:` at -O2 only) lines must match the text of that function (RE a
 // regular expression, \n between instructions); `// PREBUILT: SYMBOL` must be reported prebuilt at -O0.
 #include "check.h"
 #include "regex.h"
@@ -137,8 +137,13 @@ char *judge_apple(void *, int index)
                 next = eol + 1;
                 n = static_cast<size_t>(eol - line);
             }
-            if (!strncmp(line, "// CHECK: ", 10)) {
-                const char *s = line + 10;
+            size_t marker = 0;
+            if (!strncmp(line, "// CHECK: ", 10))
+                marker = 10;
+            if (!strncmp(line, "// CHECK-O2: ", 13) && !strcmp(level, "-O2"))
+                marker = 13;
+            if (marker) {
+                const char *s = line + marker;
                 const char *colon = strstr(s, ": ");
                 if (colon && colon < line + n) {
                     char *symbol =

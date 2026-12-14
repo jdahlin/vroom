@@ -249,6 +249,10 @@ Value FunctionBuilder::align_up(Value pointer, uint32_t align)
 
 Value FunctionBuilder::next_argument(Value list, const Passing &p)
 {
+    /* Windows x64's va_list is a pointer to the next eight-byte word, as
+       Apple's arm64 (a class not in one register is there by address) */
+    if (microsoft)
+        return next_argument_darwin(list, p);
     if (x86_64)
         return next_argument_x64(list, p);
     if (f->target == vir::Target::A64Darwin)

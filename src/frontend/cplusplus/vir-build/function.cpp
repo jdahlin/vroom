@@ -9,7 +9,7 @@
 #include "frontend/c/ast-builder.h"
 #include "codegen.h"
 #include "../cplusplus-internal.h"
-#include "constant-data.h"
+#include "frontend/cplusplus/constant-data.h"
 
 #include <algorithm>
 #include <bit>
@@ -242,7 +242,7 @@ bool is_int128(Wide w)
    double in memory (a result in st(0)), a half in a floating register */
 QualifiedType unqualified(QualifiedType t);
 
-Passing passing_of(Wide w, bool x64, bool result)
+Passing passing_of(Wide w, bool x64, bool result, bool microsoft = false)
 {
     Passing out;
     out.kind = Passing::Kind::Registers;
@@ -250,7 +250,14 @@ Passing passing_of(Wide w, bool x64, bool result)
     out.size = 16;
     out.align = 16;
     out.classes[0] = vir::VirClassV128;
-    if (is_int128(w)) {
+    if (is_int128(w) && microsoft) {
+        /* (Microsoft's: an argument by the address of a copy, a result in
+           xmm0) */
+        if (!result) {
+            out.kind = Passing::Kind::Memory;
+            out.pieces = 0;
+        }
+    } else if (is_int128(w)) {
         out.pieces = 2;
         out.classes[0] = out.classes[1] = vir::VirClassInt;
         out.offsets[1] = 8;
@@ -993,6 +1000,19 @@ class Emitter
     bool leave(uint32_t mark, bool pop);
     /* a call of a special member or a function by symbol */
     /* into: where a class result goes (0: a temporary) */
+    /* -Wpsabi: the types of a call's arguments (the declared parameters and
+       those through an ellipsis) and of its result */
+    void psabi_calls(SymbolIndex callee, TokenIndex at,
+                     QualifiedType function_type, NodeList arguments)
+    {
+        for (SemanticIndex argument : arguments)
+            r.unit.psabi_call({.index = r.symbol}, callee, at,
+                              node(argument).type, false);
+        r.unit.psabi_call({.index = r.symbol}, callee, at,
+                          record(function_type).operand, true);
+        if (callee)
+            r.unit.psabi_reference({.index = r.symbol}, callee);
+    }
     Value call_symbol(Value callee, QualifiedType function_type,
                       bool non_throwing, Value object, NodeList arguments,
                       Optional<const Address &> into = {}, Value vtt = {});
@@ -1578,10 +1598,15 @@ Wide Emitter::wide_kind(QualifiedType t) const
     const Type &k = record(t);
     if (k.kind != Type::Kind::Fundamental || t.cv().has(cv_volatile))
         return Wide::None;
-    /* (Windows x64: 128-bit integers and the wide floats go to the C
-       lowering) */
-    if (r.windows)
+    /* Windows x64 has the 128-bit integers (by the address of a copy); its
+       long double is a double and no other wide float is built */
+    if (r.windows) {
+        if (k.fundamental == FundamentalType::Int128)
+            return Wide::Signed128;
+        if (k.fundamental == FundamentalType::UnsignedInt128)
+            return Wide::Unsigned128;
         return Wide::None;
+    }
     bool x64 = r.target == vir::Target::X8664linux;
     bool linux_target = x64 || r.target == vir::Target::A64Linux;
     if (!linux_target && r.target != vir::Target::A64Darwin)
@@ -1680,10 +1705,13 @@ bool Emitter::scalar_of(QualifiedType t, Scalar &s) const
     }
     /* [abi:data-member-pointers] the member's offset, -1 null */
     if (data_member_pointer(t)) {
-        /* (Windows x64's is 4 bytes: left to the C lowering) */
-        if (r.windows)
-            return false;
+        /* (Microsoft's, of a class without virtual bases, is a four-byte
+           offset; one with is more words: not built) */
         s = Scalar::I64;
+        if (r.windows) {
+            s = Scalar::I32;
+            return a.size_of_type(t) == 4;
+        }
         return true;
     }
     FundamentalType f = k.fundamental;
@@ -1710,7 +1738,7 @@ bool Emitter::scalar_of(QualifiedType t, Scalar &s) const
         return true;
     case FundamentalType::LongDouble:
         s = Scalar::F64;
-        return r.target == vir::Target::A64Darwin;
+        return r.target == vir::Target::A64Darwin || r.windows;
     case FundamentalType::BuiltinVaList:
         s = Scalar::Ptr;
         return r.target == vir::Target::A64Darwin;
@@ -1971,17 +1999,32 @@ bool Emitter::argument_of(QualifiedType t, bool result, Argument &out) const
            integer register, any other by the address of a copy (a result
            through a pointer in rcx); vectors, wide scalars and the like
            are not built yet */
-        /* (a 16-byte vector argument is by the address of a copy as any
-           other; one returned is in xmm0: not built yet) */
-        bool plain_vector = vector(t) && size == 16 && !result;
-        if (wide(t) || (is_vector_kind(k.kind) && !plain_vector) ||
-            va_list_record(t) || bool_vector(t) || lone_half(t))
+        /* (a vector argument of 16 bytes or more is by the address of a
+           copy as any other; one returned is in xmm0, a wider one through
+           a pointer) */
+        bool plain_vector = vector(t) && size >= 16;
+        if ((plain_vector || (wide(t) && is_int128(wide_kind(t)))) && result &&
+            size == 16) {
+            /* (clang's: a 16-byte vector or __int128 result is in xmm0) */
+            out.passing = {.kind = Passing::Kind::Registers,
+                           .pieces = 1,
+                           .classes = {vir::VirClassV128},
+                           .size = 16,
+                           .align = align};
+            return true;
+        }
+        if ((wide(t) && !is_int128(wide_kind(t))) ||
+            (is_vector_kind(k.kind) && !plain_vector) || va_list_record(t) ||
+            bool_vector(t) || lone_half(t))
             return false;
         bool small = size == 1 || size == 2 || size == 4 || size == 8;
         /* (a _Complex float is eight bytes, one integer register, as the C
            lowering passes it; a _Complex double is sixteen: memory) */
         bool complex_float = k.kind == Type::Kind::Complex && size == 8;
-        if ((small && k.kind == Type::Kind::ClassType) || complex_float) {
+        /* (a member function pointer, a class to the convention) */
+        bool class_like = k.kind == Type::Kind::ClassType ||
+                          k.kind == Type::Kind::PointerToMember;
+        if ((small && class_like) || complex_float) {
             out.passing = {.kind = Passing::Kind::Registers,
                            .pieces = 1,
                            .classes = {vir::VirClassInt},
@@ -3456,9 +3499,6 @@ bool Emitter::build(vir::Function *f)
     if (!signature_of(x.type, with_this, signature, result_argument, has_result,
                       declared_arguments, with_vtt))
         return refuse(signature_reason);
-    /* (Windows x64's va_list is a pointer into the home area: not built) */
-    if (r.windows && record(x.type).variadic)
-        return refuse("a variadic function on Windows x64");
     result_scalar = result_argument.scalar;
     bool returns_this = structors_return_this() &&
                         (x.special == Entity::SpecialMember::Constructor ||
@@ -7638,6 +7678,11 @@ bool Emitter::address_of(SemanticIndex index, Address &x)
         Value offset = value(member_pointer_access_node.pointer());
         if (!offset)
             return false;
+        /* (Microsoft's offset is four bytes) */
+        Scalar held = Scalar::I64;
+        if (scalar_of(node(member_pointer_access_node.pointer()).type, held) &&
+            held == Scalar::I32)
+            offset = b->convert(offset, Scalar::I32, Scalar::I64);
         x = {.at = b->offset(object, offset), .align = align_of(n.type)};
         return true;
     }
@@ -7911,8 +7956,10 @@ Value Emitter::runtime_call(Runtime h, Wide result,
     bool x64 = r.target == vir::Target::X8664linux;
     Signature signature;
     Passing returned;
+    if (r.windows)
+        signature.microsoft();
     if (result != Wide::None) {
-        returned = passing_of(result, x64, true);
+        returned = passing_of(result, x64, true, r.windows);
         signature.result(returned);
     } else {
         signature.result(s);
@@ -7925,7 +7972,7 @@ Value Emitter::runtime_call(Runtime h, Wide result,
             words[count++] = b->to_piece(o.v, o.scalar);
             return;
         }
-        Passing p = passing_of(o.wide, x64, false);
+        Passing p = passing_of(o.wide, x64, false, r.windows);
         signature.parameter(p);
         if (p.kind == Passing::Kind::Memory) {
             words[count++] = o.at.at;
@@ -10743,11 +10790,9 @@ Value Emitter::value(SemanticIndex index)
             return refused("a constant whose value analysis does not know");
         }
         if (data_member_pointer(n.type)) {
-            if (r.windows)
-                return refused("a pointer to data member on Windows x64");
             /* [expr.type.conv]/2: T() of a pointer to member is null */
             if (!constant_node.constant())
-                return b->integer(vir::Type::I64, -1);
+                return b->integer(::codegen::gen::scalar_type(s), -1);
             return refused("a constant pointer to member");
         }
         return constant(s, constant_node.constant());
@@ -10756,20 +10801,18 @@ Value Emitter::value(SemanticIndex index)
         return conversion(n);
     case SemanticNode::Kind::Zero:
         /* [dcl.init]/6.1: a scalar's zero */
-        if (data_member_pointer(n.type) && r.windows)
-            return refused("a pointer to data member on Windows x64");
         if (data_member_pointer(n.type))
-            return b->integer(vir::Type::I64, -1);
+            return b->integer(::codegen::gen::scalar_type(s), -1);
         if (s == Scalar::Ptr)
             return b->integer(vir::Type::Ptr, 0);
         if (s == Scalar::F32 || s == Scalar::F64)
             return b->floating(::codegen::gen::scalar_type(s), 0);
         return b->integer(::codegen::gen::scalar_type(s), 0);
     case SemanticNode::Kind::MemberPointer: {
-        if (!data_member_pointer(n.type) || r.windows)
+        if (!data_member_pointer(n.type))
             return refused("a pointer to member function");
         return b->integer(
-            vir::Type::I64,
+            ::codegen::gen::scalar_type(s),
             static_cast<int64_t>(a.member_pointer_offset(n.entity_a())));
     }
     case SemanticNode::Kind::Unary: {
@@ -10934,9 +10977,14 @@ Place Emitter::pair_word(const Address &x, uint32_t word)
 bool Emitter::initialize_member_function(const Address &x, SemanticIndex init)
 {
     const SemanticNode &n = node(init);
+    /* (Microsoft's, of a class with one base at most and no virtual
+       bases, is the function's address alone: 8 bytes) */
+    if (r.windows && a.size_of_type(n.type) != 8)
+        return refuse("a pointer to member function of more than a word");
     auto words = [&](Value ptr, int64_t adj) {
         b->store(pair_word(x, 0), ptr);
-        b->store(pair_word(x, 1), b->integer(vir::Type::I64, adj));
+        if (!r.windows)
+            b->store(pair_word(x, 1), b->integer(vir::Type::I64, adj));
         return true;
     };
     switch (n.kind) {
@@ -10944,6 +10992,9 @@ bool Emitter::initialize_member_function(const Address &x, SemanticIndex init)
         return words(b->integer(vir::Type::Ptr, 0), 0);
     case SemanticNode::Kind::MemberPointer: {
         const Entity &f = a.entity_table[n.entity_a()];
+        if (f.virtual_ && r.windows)
+            return refuse("a pointer to a virtual member function on Windows "
+                          "x64");
         if (f.virtual_) {
             auto slot = static_cast<int64_t>(f.details().vtable_slot) *
                             static_cast<int64_t>(a.pointer_size()) +
@@ -11018,6 +11069,12 @@ bool Emitter::initialize_member_function(const Address &x, SemanticIndex init)
             if (!initialize_member_function(
                     x, n.as<SemanticNode::Kind::Conversion>().operand()))
                 return false;
+            if (r.windows) {
+                if (n.as<SemanticNode::Kind::Conversion>().offset())
+                    return refuse("a pointer to member function moved to "
+                                  "another class on Windows x64");
+                return true;
+            }
             auto by = static_cast<int64_t>(
                           n.as<SemanticNode::Kind::Conversion>().offset()) *
                       (1 + adj_shift());
@@ -11042,7 +11099,7 @@ bool Emitter::initialize_member_function(const Address &x, SemanticIndex init)
             if (!address_of(n.as<SemanticNode::Kind::Conversion>().operand(),
                             from))
                 return false;
-            b->copy(x.at, x.align, from.at, from.align, 16);
+            b->copy(x.at, x.align, from.at, from.align, a.size_of_type(n.type));
             return true;
         }
         default:
@@ -11070,7 +11127,7 @@ Value Emitter::member_function_test(SemanticIndex index)
     if (!object_bytes(index, x))
         return {};
     Value ptr = truth(b->load(pair_word(x, 0)), Scalar::Ptr);
-    if (!adj_shift())
+    if (!adj_shift() || r.windows)
         return ptr;
     Value odd = b->binary(::codegen::gen::Binary::And, b->load(pair_word(x, 1)),
                           b->integer(vir::Type::I64, 1), false, false);
@@ -11092,6 +11149,12 @@ Value Emitter::member_function_equality(const SemanticNode &n)
         !object_bytes(binary_node.right(), y))
         return {};
     Value p = b->load(pair_word(x, 0)), q = b->load(pair_word(y, 0));
+    if (r.windows) {
+        Value same = b->compare(Compare::Eq, p, q, false);
+        if (op == PreprocessingOpOrPunc::EqualEqual)
+            return same;
+        return b->compare(Compare::Eq, same, b->integer(same.type, 0), false);
+    }
     Value i = b->load(pair_word(x, 1)), j = b->load(pair_word(y, 1));
     Value zero = b->integer(vir::Type::I64, 0);
     Value either = b->binary(::codegen::gen::Binary::Or, i, j, false, false);
@@ -11135,6 +11198,14 @@ Value Emitter::member_function_call(const SemanticNode &n,
         return {};
     /* (its value before the arguments, which may assign the variable) */
     Value ptr = b->load(pair_word(pair, 0));
+    if (r.windows) {
+        if (a.size_of_type(pointer) != 8)
+            return refused("a pointer to member function of more than a word");
+        NodeList own = a.semantics.nodes(call_node.arguments_first());
+        return call_symbol(ptr, function_type,
+                           record(function_type).non_throwing, object, own,
+                           into);
+    }
     Value adj = b->load(pair_word(pair, 1));
     Value one = b->integer(vir::Type::I64, 1);
     Value by = adj;
@@ -11379,11 +11450,9 @@ Value Emitter::conversion(const SemanticNode &n)
         Value v = value(conversion_node.operand());
         if (!v)
             return {};
-        if (data_member_pointer(node(conversion_node.operand()).type) &&
-            r.windows)
-            return refused("a pointer to data member on Windows x64");
         if (data_member_pointer(node(conversion_node.operand()).type))
-            return b->compare(Compare::Ne, v, b->integer(vir::Type::I64, -1),
+            return b->compare(Compare::Ne, v,
+                              b->integer(::codegen::gen::scalar_type(from), -1),
                               false);
         return truth(v, from);
     }
@@ -11391,19 +11460,22 @@ Value Emitter::conversion(const SemanticNode &n)
         return dynamic_cast_pointer(n);
     case ConversionKind::DynamicCastReference:
         return dynamic_cast_reference(n);
-    case ConversionKind::NullMemberPointer:
-        if (!data_member_pointer(n.type) || r.windows)
+    case ConversionKind::NullMemberPointer: {
+        Scalar null_width = Scalar::I64;
+        if (!data_member_pointer(n.type) || !scalar_of(n.type, null_width))
             return refused("a conversion");
         if (!discard(conversion_node.operand()))
             return {};
-        return b->integer(vir::Type::I64, -1);
+        return b->integer(::codegen::gen::scalar_type(null_width), -1);
+    }
     case ConversionKind::MemberPointerQualification:
         return value(conversion_node.operand());
     case ConversionKind::MemberPointerToDerived:
     case ConversionKind::MemberPointerToBase: {
         /* [abi:data-member-pointers] the base's offset added or
            subtracted, a null pointer kept */
-        if (!data_member_pointer(n.type) || r.windows)
+        Scalar width = Scalar::I64;
+        if (!data_member_pointer(n.type) || !scalar_of(n.type, width))
             return refused("a conversion");
         auto by = static_cast<int64_t>(conversion_node.offset());
         if (n.conversion() == ConversionKind::MemberPointerToBase)
@@ -11411,11 +11483,12 @@ Value Emitter::conversion(const SemanticNode &n)
         Value v = value(conversion_node.operand());
         if (!v)
             return {};
-        Value held = b->convert(
-            b->compare(Compare::Ne, v, b->integer(vir::Type::I64, -1), false),
-            Scalar::Bool, Scalar::I64);
+        vir::Type word = ::codegen::gen::scalar_type(width);
+        Value held =
+            b->convert(b->compare(Compare::Ne, v, b->integer(word, -1), false),
+                       Scalar::Bool, width);
         Value moved = b->binary(::codegen::gen::Binary::Mul, held,
-                                b->integer(vir::Type::I64, by), false, false);
+                                b->integer(word, by), false, false);
         return b->binary(::codegen::gen::Binary::Add, v, moved, false, false);
     }
     case ConversionKind::NullPointer:
@@ -11906,6 +11979,7 @@ Value Emitter::virtual_call(const SemanticNode &n,
     }
     NodeList items = a.semantics.nodes(call_node.arguments_first());
     pending_tail = tail_node == n;
+    psabi_calls({}, n.at, f.type, items);
     return call_symbol(callee, f.type, record(f.type).non_throwing, object,
                        items, into);
 }
@@ -12538,7 +12612,8 @@ Value Emitter::va_list_address(SemanticIndex index)
     const SemanticNode &n = node(index);
     if (n.kind == SemanticNode::Kind::Conversion &&
         n.conversion() == ConversionKind::LvalueToRvalue &&
-        (va_list_record(n.type) || apple_va_list(n.type)))
+        (va_list_record(n.type) || apple_va_list(n.type) ||
+         (r.windows && record(n.type).kind == Type::Kind::Pointer)))
         return va_list_address(
             n.as<SemanticNode::Kind::Conversion>().operand());
     if (n.category == ValueCategory::Prvalue)
@@ -12546,7 +12621,8 @@ Value Emitter::va_list_address(SemanticIndex index)
     Address x;
     if (!address_of(index, x))
         return {};
-    if (record(n.type).kind == Type::Kind::Pointer)
+    /* (Windows x64's list is a char *, the object itself) */
+    if (record(n.type).kind == Type::Kind::Pointer && !r.windows)
         return b->load({.address = x.at, .scalar = Scalar::Ptr, .align = 8});
     return x.at;
 }
@@ -12554,8 +12630,6 @@ Value Emitter::va_list_address(SemanticIndex index)
 bool Emitter::va_argument(const SemanticNode &n, Address &x)
 {
     auto va_arg_node = n.as<SemanticNode::Kind::VaArg>();
-    if (r.windows)
-        return refuse("a va_arg on Windows x64");
     Argument as;
     if (!argument_of(n.type, false, as) || as.indirect)
         return refuse("a va_arg of this type");
@@ -13735,11 +13809,10 @@ Value Emitter::builtin(const SemanticNode &n, TokenIndex name,
                !memcmp(spelled.data(), text, length);
     };
     NodeList items = a.semantics.nodes(call_node.arguments_first());
-    /* (Windows x64's _setjmp takes the frame as a second argument: the C
-       lowering gives it) */
+    /* (Windows x64's _setjmp is called with the frame: call()) */
     if (r.windows && (is("_setjmp") || is("setjmp"))) {
-        handled = true;
-        return refused("setjmp on Windows x64");
+        handled = false;
+        return {};
     }
     Name whole = {.text = spelled.data(), .length = spelled.size()};
     Name rest = whole;
@@ -13785,10 +13858,10 @@ Value Emitter::builtin(const SemanticNode &n, TokenIndex name,
     }
     if (is("__builtin_va_copy") && call_node.arguments_count() == 2) {
         uint64_t size = 32;
-        if (r.target == vir::Target::X8664linux)
-            size = 24;
-        else if (r.target == vir::Target::A64Darwin)
+        if (r.windows || r.target == vir::Target::A64Darwin)
             size = 8;
+        else if (r.target == vir::Target::X8664linux)
+            size = 24;
         Value to = va_list_address(items[0]);
         if (!to)
             return {};
@@ -14768,14 +14841,30 @@ Value Emitter::call(const SemanticNode &n, Optional<const Address &> into)
         return reference(a.semantics.nodes(call_node.arguments_first())[0]);
     }
     if (r.windows) {
-        /* (_setjmp takes the frame as a second argument: the C lowering
-           gives it) */
+        /* UCRT's _setjmp takes the frame as a second argument (what its
+           unwinding longjmp walks to) */
         OwnedBuffer called_name;
         a.token_spelling(node(named).at, called_name.get());
         Name called = {.text = called_name.data(),
                        .length = called_name.size()};
-        if (called.contains("setjmp"))
-            return refused("setjmp on Windows x64");
+        if (called == "_setjmp" || called == "setjmp") {
+            SymbolIndex setjmp_symbol = r.unit.symbol_of(e);
+            if (call_node.arguments_count() != 1 || !setjmp_symbol)
+                return refused("a setjmp of another form");
+            NodeList passed = a.semantics.nodes(call_node.arguments_first());
+            Value buffer = value(passed[0]);
+            if (!buffer)
+                return {};
+            Signature two;
+            two.microsoft();
+            two.result(Scalar::I32);
+            two.parameter(Scalar::Ptr);
+            two.parameter(Scalar::Ptr);
+            const std::array<Value, 2> arguments = {buffer,
+                                                    b->frame_address(0)};
+            return b->call(b->symbol_address(setjmp_symbol.index), two,
+                           arguments.data(), 2, Scalar::I32, true);
+        }
     }
     /* [meta.const.eval]/1: evaluated at run time, false */
     Scalar answered = Scalar::I64;
@@ -15000,6 +15089,7 @@ Value Emitter::call(const SemanticNode &n, Optional<const Address &> into)
     /* a non-member (or explicit object) assignment operator written as an
        operator */
     right_first = call_node.right_first() && !call_node.object();
+    psabi_calls(symbol, node(named).at, f.type, items);
     return call_symbol(b->symbol_address(symbol.index), f.type,
                        record(f.type).non_throwing, object, items, into);
 }

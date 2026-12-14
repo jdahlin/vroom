@@ -108,14 +108,14 @@ static char *snapshot_array_base(const cc::Context *c, int k, size_t *n)
 {
     switch (k) {
     case driver::DriverSnapshotArrayTypes:
-        *n = c->nty * sizeof(cc::Ctype);
-        return reinterpret_cast<char *>(c->ty);
+        *n = c->types.nty * sizeof(cc::Ctype);
+        return reinterpret_cast<char *>(c->types.ty);
     case driver::DriverSnapshotArrayParameters:
-        *n = c->nparams * sizeof(cc::AstQualifiedType);
-        return reinterpret_cast<char *>(c->params);
+        *n = c->types.nparams * sizeof(cc::AstQualifiedType);
+        return reinterpret_cast<char *>(c->types.params);
     case driver::DriverSnapshotArrayTags:
-        *n = c->ntag * sizeof(cc::Tag);
-        return reinterpret_cast<char *>(c->tags);
+        *n = c->types.ntag * sizeof(cc::Tag);
+        return reinterpret_cast<char *>(c->types.tags);
     case driver::DriverSnapshotArraySymbols:
         *n = c->nsym * sizeof(cc::Sym);
         return reinterpret_cast<char *>(c->syms);
@@ -259,7 +259,7 @@ static inline uint32_t snapshot_location_decode(const driver::SnapshotCoder *k,
         }                                                                      \
         for (uint32_t i_ = 0; i_ < (c)->nlabel; i_++)                          \
             lb_[i_].loc = FIX(lb_[i_].loc);                                    \
-        for (uint32_t i_ = 0; i_ < (c)->ntag; i_++) {                          \
+        for (uint32_t i_ = 0; i_ < (c)->types.ntag; i_++) {                    \
             tg_[i_].loc = FIX(tg_[i_].loc);                                    \
             if (tg_[i_].f) {                                                   \
                 cc::Field *f_ =                                                \
@@ -286,7 +286,7 @@ static void snapshot_pointers_translate(driver::SnapshotCoder *k, char **img,
     ((x) = (std::remove_reference_t<                                           \
             decltype(x)>)(enc ? driver::snapshot_pointer_encode(k, (x))        \
                               : driver::snapshot_pointer_decode(k, (x))))
-    for (uint32_t i = 0; i < c->ntag; i++)
+    for (uint32_t i = 0; i < c->types.ntag; i++)
         P(tg[i].f);
     for (uint32_t i = 0; i < c->nstr; i++)
         P(st[i].s);
@@ -505,8 +505,8 @@ static void snapshot_restore(cc::Context *c, const driver::Snapshot *s,
         keep.rec; /* (the snapshot's points into the recording TU's stack, maybe another thread's) */
     memcpy(c->tk, keep.tk, sizeof(c->tk));
     c->ntk = keep.ntk;
-    c->ty = keep.ty, c->params = keep.params, c->tags = keep.tags,
-    c->syms = keep.syms;
+    c->types.ty = keep.types.ty, c->types.params = keep.types.params,
+    c->types.tags = keep.types.tags, c->syms = keep.syms;
     c->nodes = keep.nodes, c->lists = keep.lists, c->ipool = keep.ipool,
     c->fpool = keep.fpool;
     c->strs = keep.strs, c->labels = keep.labels, c->attr = keep.attr,

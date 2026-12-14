@@ -164,7 +164,7 @@ static void statement_switch_duplicates_check(cc::Context *c)
 static void statement_switch_enum_warn(cc::Context *c, cc::AstQualifiedType et,
                                        uint32_t cnd)
 {
-    const cc::Tag *t = &c->tags[AST_TYPE(c, et)->aux];
+    const cc::Tag *t = &c->types.tags[AST_TYPE(c, et)->aux];
     std::array<uint32_t, 3> miss;
     uint32_t nmiss = 0;
     char b[512];

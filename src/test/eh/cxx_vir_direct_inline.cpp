@@ -1,4 +1,4 @@
-// eh-vflags: -fvir-cxx=on
+// eh-vflags: -fvir-cxx=only
 // eh-prebuilt: _Z6scopedPii
 // eh-prebuilt: _Z5plainPii
 // inlining on VIR: exceptions through a copy at an invoke, a callee with

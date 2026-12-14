@@ -242,7 +242,7 @@ CC_PRIVATE bool switch_is_enum_covered(cc::Context *c, const cc::Node *sw)
         x = AST_NODE(x->a);
     if (AST_TYPE_KIND(c, x->ty) != cc::AstTypeEnum)
         return false;
-    g = &c->tags[AST_TYPE(c, x->ty)->aux];
+    g = &c->types.tags[AST_TYPE(c, x->ty)->aux];
     if (!g->nenum)
         return false;
     cc::switch_case_values(c, sw->b, v.data(), &nv, 256);

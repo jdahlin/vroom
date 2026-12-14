@@ -9,7 +9,7 @@ namespace cc
 CC_PRIVATE cc::AstQualifiedType complex_element_type(cc::Context *c,
                                                      cc::AstQualifiedType t)
 {
-    return c->tags[AST_TYPE(c, t)->aux].f[0].ty;
+    return c->types.tags[AST_TYPE(c, t)->aux].f[0].ty;
 }
 
 CC_PRIVATE cc::AstQualifiedType type_complex(cc::Context *c,
@@ -23,7 +23,7 @@ CC_PRIVATE cc::AstQualifiedType type_complex(cc::Context *c,
     k = AST_TYPE_KIND(c, et);
     if (!c->cplx[k]) {
         uint32_t ti = cc::tag_new(c, cc::AstTypeStruct, 0, 0);
-        cc::Tag *r = &c->tags[ti];
+        cc::Tag *r = &c->types.tags[ti];
 
         r->nfield = 2;
         r->f = static_cast<cc::Field *>(

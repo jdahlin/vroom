@@ -541,7 +541,7 @@ static void job_compile(driver::Job *job, pp::Context *p,
         .opt = job->optimization_level,
         .optimize = driver::optimization_resolve(job),
         /* (Windows: no GOT; PE images are relocated) */ .vir_aid =
-            driver::vir_aids_resolve(job),
+            job->vir_aid,
         .wrapv = job->wrapv,
         .sections = job->function_data_sections,
         .debug = job->debug,

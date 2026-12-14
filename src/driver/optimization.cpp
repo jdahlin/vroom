@@ -96,20 +96,11 @@ VPRIV bool optimization_option(driver::Job *job, const char *a)
     else if (!strcmp(name, "vir-vectorize-report"))
         v->vectorize_report = !no;
     else if (!strcmp(name, "vir-cxx-skip-body")) {
-        v->cxx_skip_body = !no;
-        v->cxx_skip_given = true;
+        /* (the only way: C++ is built as VIR from the analysis, no C body;
+           accepted for the command lines that still say it) */
     } else if (!no && !strncmp(name, "vir-cxx=", 8)) {
-        static constexpr std::array<const char *, 3> modes = {"off", "on",
-                                                              "only"};
-        uint8_t mode = 0;
-        while (mode < modes.size() && strcmp(name + 8, modes[mode]))
-            mode++;
-        if (mode == modes.size())
+        if (strcmp(name + 8, "only"))
             job->bad_value_option = a;
-        else {
-            v->cxx_vir = mode;
-            v->cxx_vir_given = true;
-        }
     } else if (!no && !strncmp(name, "vir-ccmp=", 9)) {
         const char *m = name + 9;
 
@@ -146,23 +137,6 @@ VPRIV bool optimization_option(driver::Job *job, const char *a)
     } else
         return false;
     return true;
-}
-
-/* what the job's level and options turn on */
-VPRIV cc::VirAids vir_aids_resolve(const struct driver::Job *job)
-{
-    cc::VirAids v = job->vir_aid;
-    if (!v.cxx_vir_given) {
-        /* (Windows x64: the direct builder first, the C lowering for what it
-           declines; the others have no fallback) */
-        v.cxx_vir = 2;
-        if (job->target_win64)
-            v.cxx_vir = 1;
-    }
-    /* (-g's scopes and variables are read from the C body: U2d, PLAN-cxx-emit.md) */
-    if (!v.cxx_skip_given)
-        v.cxx_skip_body = v.cxx_vir == 2;
-    return v;
 }
 
 VPRIV cc::Optimizations optimization_resolve(const struct driver::Job *job)

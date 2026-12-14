@@ -195,8 +195,8 @@ CC_PRIVATE void report_forward_note(cc::Context *c, cc::AstQualifiedType t)
         t = AST_TYPE(c, t)->base, k = AST_TYPE_KIND(c, t);
     if ((k == cc::AstTypeStruct || k == cc::AstTypeUnion ||
          k == cc::AstTypeEnum) &&
-        c->tags[AST_TYPE(c, t)->aux].loc)
-        cc::report_note(c, c->tags[AST_TYPE(c, t)->aux].loc,
+        c->types.tags[AST_TYPE(c, t)->aux].loc)
+        cc::report_note(c, c->types.tags[AST_TYPE(c, t)->aux].loc,
                         "forward declaration of '%s'", cc::tyname(c, t));
 }
 

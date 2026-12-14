@@ -1,5 +1,5 @@
-// eh-vflags: -fvir-cxx=on
-// -fvir-cxx=on: locals destroyed when a call throws ([except.ctor]/3)
+// eh-vflags: -fvir-cxx=only
+// -fvir-cxx=only: locals destroyed when a call throws ([except.ctor]/3)
 // through landing pads built directly, and std::terminate when an exception
 // would leave a noexcept function ([except.spec]/5)
 extern "C" void exit(int);

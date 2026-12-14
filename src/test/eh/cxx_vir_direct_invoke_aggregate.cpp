@@ -1,4 +1,4 @@
-// eh-vflags: -fvir-cxx=on
+// eh-vflags: -fvir-cxx=only
 // eh-prebuilt: _Z3runll
 // the direct VIR builder: a result in two registers from a call with a
 // landing pad, whose normal successor the loop's layout puts elsewhere

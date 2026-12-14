@@ -9,7 +9,7 @@
  * structors, exceptions, virtual calls, builtins, statics and the functions
  * the lowering synthesizes.  What it does not handle yet is refused with
  * the reason (-fvir-report prints it); whether the function is then
- * compiled from its C lowering depends on -fvir-cxx (CLowering::
+ * compiled from its C lowering depends on -fvir-cxx (CEmitter::
  * direct_declined: `only` makes it an error).
  */
 #ifndef VCC_CPLUSPLUS_CODEGEN_H
@@ -134,7 +134,7 @@ struct Synthesis {
 
 /* What the unit's owner answers while a function is built: the symbols of
    the entities it refers to, and what the lowering of the body made.  The
-   direct builder calls it; CLowering implements it today. */
+   direct builder calls it; CEmitter implements it today. */
 class UnitServices
 {
   protected:
@@ -214,6 +214,15 @@ class UnitServices
     /* [ext:gnu_asm_statements] the back end's record of the asm statement
        node n, which the C lowering of the body made; false: none */
     virtual bool asm_statement(const SemanticNode &n, uint32_t *index) = 0;
+    /* -Wpsabi: a call in function caller of callee (0: a virtual one) at
+       token at, with an argument (or, result, the result) of type
+       value_type; true if it was noted */
+    virtual bool psabi_call(SymbolIndex caller, SymbolIndex callee,
+                            TokenIndex at, QualifiedType value_type,
+                            bool result) = 0;
+    /* -Wpsabi: a direct call of the function callee, which the checks
+       reach through it (its own calls are then checked as well) */
+    virtual void psabi_reference(SymbolIndex caller, SymbolIndex callee) = 0;
     /* x86-64's CPU runtime: a table of that many words, or (0) the
        function that fills them */
     virtual SymbolIndex cpu_symbol(const char *name, uint32_t words) = 0;

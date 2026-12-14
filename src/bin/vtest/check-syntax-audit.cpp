@@ -250,7 +250,7 @@ int run_audit(Context &c)
             flags = vtest_suite::text_format("%s -I'%s'", flags, dir);
     }
     settings.flags = flags;
-    /* the files: not lower/, not the parser's infrastructure (its own .cpp files) */
+    /* the files: not the parser's infrastructure (its own .cpp files) */
     Array<char *> paths;
     if (named.n) {
         for (int i = 0; i < named.n; i++)
@@ -261,8 +261,6 @@ int run_audit(Context &c)
             if (!starts_with(p, front) || !ends_with(p, ".cpp"))
                 continue;
             const char *rel = p + strlen(front);
-            if (starts_with(rel, "lower/"))
-                continue;
             if (starts_with(rel, "parser/") && !strchr(rel + 7, '/'))
                 continue;
             paths.add() = c.tree[i].path;

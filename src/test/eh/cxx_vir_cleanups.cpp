@@ -2,7 +2,7 @@
 // each step of a function throws in turn, and the order of construction and
 // destruction is printed, which is clang++'s.
 // EXPECTED is clang++'s hash of that order.
-// eh-vflags: -fvir-cxx=on
+// eh-vflags: -fvir-cxx=only
 // eh-prebuilt: _ZL9argumentsv
 // eh-prebuilt: _ZL8by_valuev
 // eh-prebuilt: _ZL11trivial_abiv

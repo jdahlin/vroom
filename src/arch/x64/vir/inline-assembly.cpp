@@ -161,7 +161,9 @@ VPRIV void x64_vir_asm_lower(X64VirContext *L, uint32_t b, const vir::Insn *in,
         labels[k] = x64_vir_edge_target(L, b, 1 + k, f->extra[in->c + 2 + k]);
     memset(op, 0, (nops + 1) * sizeof(X64AsmOperand));
     for (uint32_t k = 0; k < nops; k++) {
-        op[k].type = N(a->ops[k].expr)->ty;
+        op[k].type = a->ops[k].type;
+        if (a->ops[k].expr)
+            op[k].type = N(a->ops[k].expr)->ty;
         op[k].name = a->ops[k].name;
         op[k].is_output = k < a->nout;
         op[k].tied_output = -1;

@@ -145,13 +145,14 @@ static void mangle_type(cc::Context *c, cc::Mangler *m, cc::AstQualifiedType t)
             m->out.write(itanium::Builtin::Void);
         for (uint32_t i = 0; i < x->n; i++)
             cc::mangle_type(
-                c, m, AST_QUALIFIED_TYPE_UNQUALIFIED(c->params[x->aux + i]));
+                c, m,
+                AST_QUALIFIED_TYPE_UNQUALIFIED(c->types.params[x->aux + i]));
         if (x->flags & cc::AstTypeFlagVariadic)
             m->out.write(Terminal::ZEllipsis);
         m->out.write(Terminal::EEnd);
         break;
     default: { /* struct, union, enum */
-        const cc::Tag *r = &c->tags[x->aux];
+        const cc::Tag *r = &c->types.tags[x->aux];
         uint32_t id;
         if (r->name) {
             id = r->name;
@@ -192,8 +193,8 @@ static uint32_t mangle_overload(cc::Context *c, uint32_t s)
     if (!f->n && !(f->flags & cc::AstTypeFlagVariadic))
         m.out.write(itanium::Builtin::Void);
     for (uint32_t i = 0; i < f->n; i++)
-        cc::mangle_type(c, &m,
-                        AST_QUALIFIED_TYPE_UNQUALIFIED(c->params[f->aux + i]));
+        cc::mangle_type(
+            c, &m, AST_QUALIFIED_TYPE_UNQUALIFIED(c->types.params[f->aux + i]));
     if (f->flags & cc::AstTypeFlagVariadic)
         m.out.write(Terminal::ZEllipsis);
     if (b.failed)

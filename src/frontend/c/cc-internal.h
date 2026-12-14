@@ -68,8 +68,8 @@ struct BasicTypeLayout {
     uint8_t size, align;
 };
 
-#define AST_TYPE(c, t) (&(c)->ty[AST_QUALIFIED_TYPE_INDEX(t)])
-#define AST_TYPE_KIND(c, t) ((c)->ty[AST_QUALIFIED_TYPE_INDEX(t)].kind)
+#define AST_TYPE(c, t) (&(c)->types.ty[AST_QUALIFIED_TYPE_INDEX(t)])
+#define AST_TYPE_KIND(c, t) ((c)->types.ty[AST_QUALIFIED_TYPE_INDEX(t)].kind)
 
 /* ---------------- tokens ---------------- */
 
@@ -1089,7 +1089,7 @@ static inline bool type_kind_is_float(int k)
 static inline bool type_is_float128(cc::Context *c, cc::AstQualifiedType t)
 {
     return (AST_TYPE_KIND(c, t) == cc::AstTypeLongDouble &&
-            c->ty[AST_QUALIFIED_TYPE_INDEX(t)].size == 16) ||
+            c->types.ty[AST_QUALIFIED_TYPE_INDEX(t)].size == 16) ||
            AST_TYPE_KIND(c, t) == cc::AstTypeFloat128;
 }
 /* Fraction bits for long double: binary64 on Darwin and MSVC, x87 on
@@ -1097,7 +1097,7 @@ static inline bool type_is_float128(cc::Context *c, cc::AstQualifiedType t)
 static inline int float_precision_bits(cc::Context *c, cc::AstQualifiedType t)
 {
     if (AST_TYPE_KIND(c, t) == cc::AstTypeLongDouble &&
-        c->ty[AST_QUALIFIED_TYPE_INDEX(t)].size == 8)
+        c->types.ty[AST_QUALIFIED_TYPE_INDEX(t)].size == 8)
         return 52;
     return CC_X86_64(c) && AST_TYPE_KIND(c, t) == cc::AstTypeLongDouble
                ? VSOFTFLOAT_X87_80

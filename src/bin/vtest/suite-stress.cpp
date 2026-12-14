@@ -50,7 +50,7 @@ constexpr int internal_error_status = 70;
 /* a sanitizer build (src-asan, src-tsan) is 2-20x slower */
 int timeout_seconds = 60;
 
-constexpr std::array<StressCase, 50> table = {{
+constexpr std::array<StressCase, 48> table = {{
     {.name = "paren-200k",
      .expect = Expect::Error,
      .args = "",
@@ -411,25 +411,9 @@ constexpr std::array<StressCase, 50> table = {{
      .closed_stdout = false,
      .address_space = 25L << 20,
      .main_file = "a.cpp"},
-    {.name = "cxx-asm-clobber-x99-off",
-     .expect = Expect::Error,
-     .args = "-x c++ -O2 -fvir-cxx=off",
-     .pattern = "clobber",
-     .budget_seconds = 0,
-     .closed_stdout = false,
-     .address_space = 0,
-     .main_file = "a.cpp"},
     {.name = "cxx-asm-clobber-x99-only",
      .expect = Expect::Error,
      .args = "-x c++ -O2 -fvir-cxx=only",
-     .pattern = "clobber",
-     .budget_seconds = 0,
-     .closed_stdout = false,
-     .address_space = 0,
-     .main_file = "a.cpp"},
-    {.name = "cxx-asm-clobber-v99-off",
-     .expect = Expect::Error,
-     .args = "-x c++ -O2 -fvir-cxx=off",
      .pattern = "clobber",
      .budget_seconds = 0,
      .closed_stdout = false,

@@ -43,13 +43,13 @@ char *judge_mangle(void *, int index)
     if (!text)
         return text_format("cannot read %s", source);
     Array<char *> args;
-    for (const char *f : std::array<const char *, 8>{
-             "-fvir-cxx=on", "--target=aarch64-linux-gnu", "-nostdinc", "-O0",
-             "-w", "-c", "-x", "c++"})
+    for (const char *f :
+         std::array<const char *, 7>{"--target=aarch64-linux-gnu", "-nostdinc",
+                                     "-O0", "-w", "-c", "-x", "c++"})
         args.add() = text_dup(f);
     if (ends_with(name, ".c")) {
-        free(args.v[7]);
-        args.v[7] = text_dup("c");
+        free(args.v[6]);
+        args.v[6] = text_dup("c");
         args.add() = text_dup("-std=c11");
     } else {
         args.add() = text_dup("-std=c++20");

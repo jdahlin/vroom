@@ -550,7 +550,7 @@ CC_PRIVATE uint32_t format_check_attribute(cc::Context *c, uint32_t fs)
             !(f->flags & cc::AstTypeFlagVariadic) != !entry.first)
             return 0;
         /* the format: const char * */
-        pt = cc::canon(c, c->params[f->aux + entry.fi - 1]);
+        pt = cc::canon(c, c->types.params[f->aux + entry.fi - 1]);
         if (AST_TYPE_KIND(c, pt) != cc::AstTypePointer ||
             AST_TYPE_KIND(c, cc::canon(c, AST_TYPE(c, pt)->base)) !=
                 cc::AstTypeChar ||
@@ -559,7 +559,7 @@ CC_PRIVATE uint32_t format_check_attribute(cc::Context *c, uint32_t fs)
             return 0;
         /* before it: pointers (char *, char **, FILE *), snprintf's size */
         for (uint32_t k = 0; k + 1 < entry.fi; k++) {
-            cc::AstQualifiedType a = cc::canon(c, c->params[f->aux + k]);
+            cc::AstQualifiedType a = cc::canon(c, c->types.params[f->aux + k]);
 
             if (AST_TYPE_KIND(c, a) != cc::AstTypePointer &&
                 !(k == 1 && entry.fi == 3 && cc::type_is_integer(c, a)))

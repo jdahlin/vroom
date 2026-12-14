@@ -26,7 +26,10 @@ enum E { e1 };
 enum class F : char { f1 };
 void enums(E, F) {}
 void float16(_Float16) {}
-void bitint(_BitInt(7), unsigned _BitInt(9)) {}
+/* (referenced, not defined: a function of a _BitInt parameter is not built
+   yet, and the test is about the symbol) */
+void bitint(_BitInt(7), unsigned _BitInt(9));
+void (*bitint_address)(_BitInt(7), unsigned _BitInt(9)) = bitint;
 // MANGLE: _Z8builtinsPvwbcahstijlmxynofdeDiDsDuDn
 // MANGLE: _Z8ellipsisiz
 // MANGLE: _Z5emptyv

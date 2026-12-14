@@ -156,7 +156,7 @@ CC_PRIVATE void type_spell(cc::Context *c, cc::AstQualifiedType t,
 
                 if (i)
                     common::buffer_string_append(&in, ", ");
-                cc::type_spell(c, c->params[x->aux + i], "", &p, ok);
+                cc::type_spell(c, c->types.params[x->aux + i], "", &p, ok);
                 common::buffer_append(&in, p.p, p.n);
             }
             if (x->flags & cc::AstTypeFlagVariadic)
@@ -248,7 +248,7 @@ CC_PRIVATE void type_spell(cc::Context *c, cc::AstQualifiedType t,
     case cc::AstTypeStruct:
     case cc::AstTypeUnion:
     case cc::AstTypeEnum: {
-        const cc::Tag *r = &c->tags[x->aux];
+        const cc::Tag *r = &c->types.tags[x->aux];
         std::array<char, 256> nb;
 
         if (x->aux == c->valist_tag && c->valist_tag) {

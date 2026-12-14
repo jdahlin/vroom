@@ -79,7 +79,7 @@ CC_PRIVATE uint32_t builtin_node_new(cc::Context *c, int id,
             cc::constant_eval(c, args->v[1], &mode) &&
             mode.kind == cc::CcValueInteger && mode.i >= 0 && mode.i <= 2) {
             uint32_t count = cc::node_member_field(c, AST_NODE(m))->counted_by;
-            const cc::Tag *r = &c->tags[AST_NODE(m)->b];
+            const cc::Tag *r = &c->types.tags[AST_NODE(m)->b];
             for (uint32_t i = 0; count && i < r->nfield; i++) {
                 if (r->f[i].name != count ||
                     !cc::type_is_integer(c, r->f[i].ty))
@@ -148,7 +148,7 @@ CC_PRIVATE uint32_t builtin_offsetof_build(cc::Context *c, uint32_t loc)
                 cc::field_uses_path_record(c, cc::FuOffsetof, ti, path.data(),
                                            d);
             for (auto entry : common::vspan(path.data(), d)) {
-                const cc::Field *f = &c->tags[ti].f[entry];
+                const cc::Field *f = &c->types.tags[ti].f[entry];
 
                 off += static_cast<I128>(f->off / 8);
                 t = f->ty;
@@ -527,7 +527,7 @@ CC_PRIVATE uint32_t builtin_call_build(cc::Context *c, const cc::Builtin *b,
             uint32_t a = cc::conversion_decay(c, args.v[i]);
 
             if (i < np)
-                a = cc::conversion_apply(c, a, c->params[f->aux + i]);
+                a = cc::conversion_apply(c, a, c->types.params[f->aux + i]);
             else if (b->id == cc::CcBuiltinLibrary) {
                 /* the variable part of __builtin_printf and the _chk
 				   forms: default argument promotions, as a call */

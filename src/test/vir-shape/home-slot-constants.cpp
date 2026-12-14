@@ -4,7 +4,7 @@
 // tested constant_count, which is 0 until canon, so every address was stored.
 // ROW: none
 // TARGETS: x64 a64
-// FLAGS: -fvir-cxx=on -fexceptions
+// FLAGS: -fvir-cxx=only -fexceptions
 // COUNT: _Z3useb: store.*: 0
 struct Guard {
     ~Guard();
