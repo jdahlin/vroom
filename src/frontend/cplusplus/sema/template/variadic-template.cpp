@@ -316,7 +316,7 @@ SemanticAnalysis::make_pack(CheckedSpan<const TemplateArgument> elements)
             return prior;
     }
     a.value = pack_arguments.size();
-    for (const auto &element : elements)
+    for (auto &element : elements)
         pack_arguments.append(element);
     canonical_packs.append(a);
     return a;

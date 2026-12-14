@@ -1,8 +1,6 @@
 /*
  * mangling/template-arguments.cpp: [abi:mangle.template-arg] <template-args> and <template-arg>.
  */
-#include <algorithm>
-
 #include "mangling-internal.h"
 
 namespace cplusplus
@@ -91,7 +89,8 @@ bool ItaniumMangler::template_args(EntityIndex c, EntityIndex function,
 {
     enc.write(Terminal::ITemplateArgs);
     uint32_t count = analysis.specialization_argument_count(c);
-    count = std::min(limit, count);
+    if (limit < count)
+        count = limit;
     for (uint32_t i = 0; i < count; i++) {
         uint32_t pack = analysis.specialization_pack(c, i);
         /* [impl.clang]: a function template's non-type parameter of a

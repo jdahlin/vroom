@@ -78,7 +78,7 @@ VPRIV void x64_ld_got_find(void *arg, size_t i)
         std::atomic_load_explicit(&ctx->relocations.got_seen,
                                   std::memory_order_relaxed))
         return;
-    for (const auto &rela : is->rela_range())
+    for (auto &rela : is->rela_range())
         if (x64_ld_relocation_needs_got(ctx, ctx->inputs.objects.v[is->object],
                                         is, &rela)) {
             std::atomic_store(&ctx->relocations.got_seen, true);
@@ -226,7 +226,7 @@ VPRIV void x64_ld_input_section_relocate(ld::Context *ctx, uint32_t si,
             ld::u64_store(loc, t.address - P);
             break;
         case RX866432:
-            if (t.address > UINT32_MAX)
+            if (static_cast<uint64_t>(t.address) > UINT32_MAX)
                 ld::a64_ld_relocation_error_report(
                     ctx, o, is, rl, "out of range",
                     static_cast<int64_t>(t.address));
@@ -247,7 +247,7 @@ VPRIV void x64_ld_input_section_relocate(ld::Context *ctx, uint32_t si,
             } else {
                 selected = static_cast<uint16_t>(t.address - P);
             }
-            auto x = selected;
+            auto x = static_cast<uint16_t>(selected);
 
             memcpy(loc, &x, 2);
             break;
@@ -260,7 +260,7 @@ VPRIV void x64_ld_input_section_relocate(ld::Context *ctx, uint32_t si,
             } else {
                 selected_2 = static_cast<uint8_t>(t.address - P);
             }
-            *loc = selected_2;
+            *loc = static_cast<uint8_t>(selected_2);
         } break;
         case RX8664Pc32:
         case RX8664Plt32:
@@ -335,7 +335,8 @@ VPRIV void x64_ld_input_section_relocate(ld::Context *ctx, uint32_t si,
                             .got_index;
                 }
                 uint64_t slot = ld::input_section_address(
-                    ctx, ctx->output.got_section, 8 * selected_3);
+                    ctx, ctx->output.got_section,
+                    8 * static_cast<uint64_t>(selected_3));
 
                 v = static_cast<int64_t>(
                     slot + static_cast<uint64_t>(rl->r_addend) - P);

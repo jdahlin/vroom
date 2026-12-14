@@ -21,7 +21,6 @@
  * (name, size, address); symbols that llvm-nm treats as format specific
  * (null, FILE, SECTION, $d/$x mapping symbols) are not printed.
  */
-#include <algorithm>
 #include <bit>
 #include <algorithm>
 #include <array>
@@ -151,7 +150,7 @@ static bool objcopy_elf_is_valid(ObjcopyElf *e)
         e->file_bytes + h->e_phoff);
     e->program_header_count = h->e_phnum;
     e->section_name_table = "";
-    for (const auto &program_header :
+    for (auto &program_header :
          common::vspan(e->program_headers, e->program_header_count))
         if (program_header.p_offset > e->size ||
             program_header.p_filesz > e->size - program_header.p_offset)
@@ -161,7 +160,7 @@ static bool objcopy_elf_is_valid(ObjcopyElf *e)
     if (h->e_shstrndx >= e->section_header_count)
         return false;
     /* section 0 too: e_shstrndx and sh_link may name it, and its type is the file's to choose */
-    for (const auto &section_header : e->section_headers_range()) {
+    for (auto &section_header : e->section_headers_range()) {
         const ld::ElfSectionHeader *s = &section_header;
 
         if (s->sh_type != ld::ShtNobits && s->sh_type != ld::ShtNull &&
@@ -177,7 +176,7 @@ static bool objcopy_elf_is_valid(ObjcopyElf *e)
         return false;
     e->section_name_table =
         reinterpret_cast<const char *>(e->file_bytes) + ss->sh_offset;
-    for (const auto &section_header : e->section_headers_range()) {
+    for (auto &section_header : e->section_headers_range()) {
         const ld::ElfSectionHeader *s = &section_header;
 
         if (s->sh_name >= ss->sh_size)
@@ -1263,7 +1262,8 @@ static int objcopy_run(port::Dir dirfd)
             if (s->removed || !(s->flags & ld::ShfAlloc) ||
                 s->type == ld::ShtNobits || !s->size)
                 continue;
-            total = std::max(lma[k] - min + s->size, total);
+            if (lma[k] - min + s->size > total)
+                total = lma[k] - min + s->size;
         }
         auto *b =
             static_cast<uint8_t *>(total ? port::memory_map(total) : nullptr);
@@ -1389,8 +1389,8 @@ static int objcopy_run(port::Dir dirfd)
                 } else {
                     selected_2 = 0;
                 }
-                d[j].r_info =
-                    selected_2 << 32 | static_cast<uint32_t>(r[j].r_info);
+                d[j].r_info = static_cast<uint64_t>(selected_2) << 32 |
+                              static_cast<uint32_t>(r[j].r_info);
             }
             if (symtab_i != OBJCOPY_NONE) {
                 s->link = sec[symtab_i].new_index;
@@ -1434,7 +1434,8 @@ static int objcopy_run(port::Dir dirfd)
         else
             g->offset = objcopy_value_align_skew(
                 off, g->alignment ? g->alignment : 1, g->virtual_address);
-        off = std::max(g->offset + g->file_size, off);
+        if (g->offset + g->file_size > off)
+            off = g->offset + g->file_size;
     }
     common::AutoFree outside =
         static_cast<uint32_t *>(objcopy_zeroed_alloc(ns, 4));
@@ -2207,7 +2208,7 @@ int nm_main(int argc, char **argv, port::Dir dirfd, FILE *out, FILE *err)
         } else if (objcopy_elf_open(&e, dirfd, input.path))
             continue;
         const ld::ElfSectionHeader *st = nullptr;
-        for (const auto &section_header : e.section_headers_range()) {
+        for (auto &section_header : e.section_headers_range()) {
             uint32_t selected;
             if (dyn) {
                 selected = ld::ShtDynsym;

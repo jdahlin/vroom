@@ -25,7 +25,7 @@ VPRIV bool em_sdivpow2(cc::Context *c, cc::AstQualifiedType ty, int op,
     } else {
         selected = static_cast<uint64_t>(d);
     }
-    mag = selected;
+    mag = static_cast<uint64_t>(selected);
     if (!std::has_single_bit(mag))
         return false;
     *r =

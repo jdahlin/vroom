@@ -1,6 +1,5 @@
 /* vcc code generator: record-level clean-ups once a function is generated */
 #include "common/indexed-table.h"
-#include <algorithm>
 #include <array>
 #include <bit>
 #include "common/attributes.h"
@@ -1077,8 +1076,10 @@ static bool xresult(const Xf *f, const A64Record *i, unsigned *zo, unsigned *so)
         s = XU;
     }
 done:
-    z = std::min<unsigned int>(z, XU);
-    s = std::min<unsigned int>(s, XU);
+    if (z > XU)
+        z = XU;
+    if (s > XU)
+        s = XU;
     if (z < XU && s > z + 1)
         s = z + 1;
     *zo = z, *so = s;
@@ -1412,7 +1413,7 @@ VPRIV uint64_t a64_registers_used(CodegenContext *e, unsigned *fl)
     unsigned f = 0;
 
     rawp = e->raw.p;
-    for (const auto &entry : common::vspan(in, e->record_count)) {
+    for (auto &entry : common::vspan(in, e->record_count)) {
         const A64Record *i = &entry;
         unsigned ro;
         RecordRegisterMask r, w;
@@ -1458,7 +1459,7 @@ VPRIV bool a64_function_is_frameless(CodegenContext *e, uint32_t n)
     const A64Record *in = e->records;
 
     rawp = e->raw.p;
-    for (const auto &entry : common::vspan(in, n)) {
+    for (auto &entry : common::vspan(in, n)) {
         const A64Record *i = &entry;
         unsigned ro;
         RecordRegisterMask r;
@@ -2267,9 +2268,15 @@ static void fbswap(CodegenContext *e, uint32_t k)
     for (const auto &entry : common::vspan(b.data(), n)) {
         if (entry.base != b[0].base)
             return;
-        lo = std::min(entry.off, lo);
-        first = std::min(entry.at, first);
-        lastld = std::max(entry.at, lastld);
+        if (entry.off < lo) {
+            lo = entry.off;
+        }
+        if (entry.at < first) {
+            first = entry.at;
+        }
+        if (entry.at > lastld) {
+            lastld = entry.at;
+        }
     }
     for (const auto &entry : common::vspan(b.data(), n)) {
         int64_t x = entry.off - lo;

@@ -631,7 +631,8 @@ size_t macho_finish(obj::ElfObj *o)
             off = al(off, static_cast<uint64_t>(1) << se->align);
             m->vaddr[s] = off; /* relative for now */
             off += se->size;
-            a = std::max(se->align, a);
+            if (se->align > a)
+                a = se->align;
             any = 1;
         }
         m->msize[static_cast<size_t>(k)] = off;
@@ -830,8 +831,8 @@ void macho_emit(obj::ElfObj *o, uint8_t *b)
     memset(b, 0, m->size);
     for (int k = 0; k < obj::MnCount; k++)
         if (m->midx[k]) {
-            vmsize = std::max(m->maddr[static_cast<size_t>(k)] + m->msize[k],
-                              vmsize);
+            if (m->maddr[static_cast<size_t>(k)] + m->msize[k] > vmsize)
+                vmsize = m->maddr[static_cast<size_t>(k)] + m->msize[k];
             if (m->moff[static_cast<size_t>(k)] &&
                 m->moff[k] + m->msize[k] > fileend)
                 fileend = m->moff[static_cast<size_t>(k)] + m->msize[k];

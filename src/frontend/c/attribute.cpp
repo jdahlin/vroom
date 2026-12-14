@@ -1,7 +1,6 @@
 /* vcc front end: attribute tables, parsing, merging, typo correction and asm labels */
 #include "common/indexed-table.h"
 #include "common/int128.h"
-#include <algorithm>
 #include <atomic>
 #include <bit>
 #include <array>
@@ -423,8 +422,10 @@ static unsigned attribute_edit_distance(const char *a, size_t na, const char *b,
         for (size_t j = 1; j <= nb; j++) {
             unsigned old = row[j], v = prev + (a[i - 1] != b[j - 1]);
 
-            v = std::min(row[j - 1] + 1, v);
-            v = std::min(old + 1, v);
+            if (row[j - 1] + 1 < v)
+                v = row[j - 1] + 1;
+            if (old + 1 < v)
+                v = old + 1;
             row[j] = v;
             prev = old;
         }
@@ -1126,17 +1127,20 @@ CC_PRIVATE void attribute_merge(Attrs *to, const Attrs *from)
         return;
     if (from->x86_target)
         to->x86_features = from->x86_features, to->x86_target = 1;
-    to->aligned = std::max(from->aligned, to->aligned);
+    if (from->aligned > to->aligned)
+        to->aligned = from->aligned;
     if (from->interrupt)
         to->interrupt = from->interrupt;
-    to->preserve = std::max(from->preserve, to->preserve);
+    if (from->preserve > to->preserve)
+        to->preserve = from->preserve;
     if (from->ms_struct)
         to->ms_struct = from->ms_struct;
     if (from->gcc_struct)
         to->gcc_struct = from->gcc_struct;
     if (from->fnabi)
         to->fnabi = from->fnabi, to->fnabi_loc = from->fnabi_loc;
-    to->dll = std::max(from->dll, to->dll);
+    if (from->dll > to->dll)
+        to->dll = from->dll;
     if (from->section)
         to->section = from->section;
     if (from->alias)

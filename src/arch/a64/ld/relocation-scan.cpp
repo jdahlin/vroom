@@ -55,7 +55,7 @@ VPRIV void a64_ld_relocation_scan(void *arg, size_t i)
     ld::Object *o = ctx->inputs.objects.v[is->object];
     uint32_t n = 0;
     ld::RelocationTarget t;
-    for (const auto &rela : is->rela_range()) {
+    for (auto &rela : is->rela_range()) {
         const ld::ElfRela *rl = &rela;
         uint32_t type = static_cast<uint32_t>(rl->r_info),
                  symi = rl->r_info >> 32;

@@ -98,7 +98,7 @@ TypeIndex Types::intern(const Type &t,
     }
     Type added = t;
     added.first_parameter = parameter_lists.size();
-    for (const auto &parameter : parameters)
+    for (auto &parameter : parameters)
         parameter_lists.append(parameter);
     TypeIndex index = TypeIndex{records.size()};
     records.append(added);

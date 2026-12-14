@@ -37,7 +37,6 @@
 #include "driver/options-help.h"
 #include "rename-symbol.h"
 #include "common/cmdlib.h"
-#include <algorithm>
 #include <array>
 #include <algorithm>
 #include <atomic>
@@ -165,8 +164,10 @@ static int vpp_batch_run(const char *file, int nthr, const char *statsf)
         while ((c = strsep(&l, "\x1f")))
             j->argv[j->argc++] = c;
     }
-    nthr = std::min(nthr, 64);
-    nthr = std::max(nthr, 1);
+    if (nthr > 64)
+        nthr = 64;
+    if (nthr < 1)
+        nthr = 1;
     port::task_budget_set(nthr);
     vpp_null_fd = port::file_open_write("/dev/null");
     for (int w = 0; w < vpp_warmup; w++)

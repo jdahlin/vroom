@@ -27,8 +27,6 @@
  * file concluded and bench/cxx-sema.py compares it with clang's
  * -fdump-record-layouts.
  */
-#include <algorithm>
-
 #include "frontend/cplusplus/sema.h"
 
 namespace cplusplus
@@ -211,7 +209,8 @@ class ClassLayout
     }
     void raise_size(uint64_t to)
     {
-        size = std::max(to, size);
+        if (to > size)
+            size = to;
     }
     /* [abi:class-types] II: the empty subobjects allocated so far */
     OwnedArray<EmptySubobject> empty_subobjects;
@@ -432,7 +431,8 @@ static uint64_t nonvirtual_size(SemanticAnalysis &analysis, EntityIndex of)
         uint64_t to = b.details().offset + table[bc].object_size();
         if (!empty_class(analysis, bc))
             to = b.details().offset + nonvirtual_size(analysis, bc);
-        end = std::max(to, end);
+        if (to > end)
+            end = to;
     }
     return end;
 }
@@ -518,7 +518,8 @@ void ClassLayout::bit_field(Entity &m, bool packed)
         table.set(m, &EntityDetails::offset, 0);
         table.set(m, &EntityDetails::bit_offset, 0);
         uint64_t bits = align_up(m.details().bit_width, 8);
-        data_bits = std::max(bits, data_bits);
+        if (bits > data_bits)
+            data_bits = bits;
         raise_size(data_size());
         raise_alignment(class_alignment);
         return;
@@ -609,8 +610,8 @@ const char *ClassLayout::data_member(Entity &m)
     }
     if (m.gnu_flags.has(GnuFlag::Packed))
         member_alignment = 1;
-    member_alignment =
-        std::max<uint64_t>(m.details().alignment, member_alignment);
+    if (m.details().alignment > member_alignment)
+        member_alignment = m.details().alignment;
     /* [ext.clang] #pragma pack caps it, an aligned attribute's too: the
        member is kept as a packed one aligned to the cap */
     uint32_t cap = table[c].details().max_field_alignment;

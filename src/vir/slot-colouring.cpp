@@ -14,7 +14,6 @@
  * The CFG includes invoke's edges to landing pads; a call that returns twice
  * is the caller's to see (it passes everything apart).
  */
-#include <algorithm>
 #include <bit>
 #include "vir-internal.h"
 #include "common/span.h"
@@ -83,7 +82,8 @@ static void slot_colour_clique(SlotColourScratch *x, const uint64_t *m,
 {
     for (uint32_t k = 0; k < w; k++)
         for (uint64_t bits = m[k]; bits; bits &= bits - 1) {
-            uint32_t s = k * 64 + static_cast<uint32_t>(std::countr_zero(bits));
+            uint32_t s = k * 64 + static_cast<uint32_t>(std::countr_zero(
+                                      static_cast<uint64_t>(bits)));
 
             slot_colour_or(&x->interfere[static_cast<size_t>(s) * w], m, w);
         }
@@ -109,7 +109,8 @@ uint32_t slot_colour(vir::Function *f, const uint8_t *apart, uint32_t *group,
     for (uint32_t b = 0; b < nb; b++) {
         uint32_t t = vir::block_terminator(f, b);
 
-        longest = std::max(f->blocks[b].insn_count, longest);
+        if (f->blocks[b].insn_count > longest)
+            longest = f->blocks[b].insn_count;
         if (t && vir::opcode_is_terminator(f->insns[t].op)) {
             vir::Insn in = f->insns[t];
             vir::OperandIterator it;
@@ -360,8 +361,10 @@ uint32_t slot_colour(vir::Function *f, const uint8_t *apart, uint32_t *group,
             }
             group[s] = g;
             x.members[static_cast<size_t>(g) * w + s / 64] |= 1ull << (s % 64);
-            group_size[g] = std::max(f->slot[s].size, group_size[g]);
-            group_align[g] = std::max(f->slot[s].align, group_align[g]);
+            if (f->slot[s].size > group_size[g])
+                group_size[g] = f->slot[s].size;
+            if (f->slot[s].align > group_align[g])
+                group_align[g] = f->slot[s].align;
         }
     }
     free(memory);

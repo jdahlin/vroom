@@ -11,7 +11,6 @@
  * vccd's instantiation cache, a later step, checks that record before it
  * reuses a result.  No template is instantiated yet.
  */
-#include <algorithm>
 #include <array>
 #include <algorithm>
 #include "../cplusplus-internal.h"
@@ -830,7 +829,7 @@ AnalysisResult SemanticAnalysis::instantiate_class(
     bool incomplete_argument = false;
     bool defining_argument = false;
     if (!require_complete_class) {
-        for (const auto &argument : common::vspan(arguments, count)) {
+        for (auto &argument : common::vspan(arguments, count)) {
             if (argument.kind != TemplateArgument::KindT::Type)
                 continue;
             const struct Type &arg = type_table[argument.type.unqualified()];
@@ -965,7 +964,7 @@ AnalysisResult SemanticAnalysis::instantiate_class(
     record.pattern = pattern;
     record.first_argument = template_arguments.size();
     record.argument_count = count;
-    for (const auto &argument : common::vspan(arguments, count))
+    for (auto &argument : common::vspan(arguments, count))
         template_arguments.append(argument);
     record.first_deduced = template_arguments.size();
     for (const TemplateArgument &a : deduced)
@@ -1831,7 +1830,7 @@ int SemanticAnalysis::definition_parameter_count(SyntaxRef definition) const
     SyntaxTail parts(definition, leading_gnu_attributes(definition));
     if (parts.size() < 2)
         return -1;
-    DeclaratorParts d(parts[(parts.size() - 2)]);
+    DeclaratorParts d(parts[static_cast<uint32_t>(parts.size() - 2)]);
     if (!d.noptr || !d.direct)
         return -1;
     SyntaxRef n = d.noptr;
@@ -2066,7 +2065,8 @@ bool SemanticAnalysis::emitted_functions_needed()
         if (k == Entity::Kind::Function || k == Entity::Kind::Variable)
             emitted_candidates.append(EntityIndex{i});
     }
-    emitted_scanned = std::max(emitted_scanned, entity_table.size());
+    if (emitted_scanned < entity_table.size())
+        emitted_scanned = entity_table.size();
     size_t kept = 0;
     for (size_t c = 0; c < emitted_candidates.size(); c++) {
         EntityIndex f = emitted_candidates[c];
@@ -2309,7 +2309,7 @@ void SemanticAnalysis::instantiate_pending(bool at_end)
             }
             unsupported.append(body_failures[x.failure - 1]);
             d.result = AnalysisResult::Unsupported;
-            d.first_unsupported = (unsupported.size() - 1);
+            d.first_unsupported = static_cast<uint32_t>(unsupported.size() - 1);
             d.has_unsupported = true;
         }
     }

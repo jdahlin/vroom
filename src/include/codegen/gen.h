@@ -384,7 +384,7 @@ class FunctionBuilder
        number): a landing pad may read it where it stands */
     bool is_constant(Value v) const;
     /* per bit: mask ? a : b, on 16-byte vectors of type t */
-    Value bit_select(vir::Type t, Value mask, Value x, Value y);
+    Value bit_select(vir::Type t, Value mask, Value a, Value b);
     /* a 16-byte vector of zeros with the i32 v in lane 0 */
     Value low_lane(Value v);
     /* a 16-byte vector with the i64 v in both lanes */

@@ -142,7 +142,7 @@ const char *token_name(int kind);
 size_t scratch_size(size_t size);
 extern thread_local int
     identifiers_not_interned; /* this thread: no interning (ids 0) */
-uint32_t tokenize(const char *src, size_t n, lex::Token *out, void *scratch);
+uint32_t tokenize(const char *src, size_t size, lex::Token *out, void *scratch);
 
 /* cleaned spelling (splices removed) into buf; returns its length */
 size_t token_spell(const char *src, const lex::Token *t, char *buf);

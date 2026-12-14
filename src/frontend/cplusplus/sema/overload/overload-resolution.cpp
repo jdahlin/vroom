@@ -25,7 +25,6 @@
  * is taken at its best, an Exact Match: when the best viable function of the
  * others is not better than that, what is chosen is not known.
  */
-#include <algorithm>
 #include <array>
 #include "../../cplusplus-internal.h"
 #include "frontend/cplusplus/sema.h"
@@ -1155,7 +1154,8 @@ AnalysisResult SemanticAnalysis::best_viable_function(
              tx.variadic || ty.variadic))
             return false;
         uint32_t compared = tx.parameter_count;
-        compared = std::min(ty.parameter_count, compared);
+        if (ty.parameter_count < compared)
+            compared = ty.parameter_count;
         if (compared > given)
             compared = static_cast<uint32_t>(given);
         CheckedSpan<const QualifiedType> px =

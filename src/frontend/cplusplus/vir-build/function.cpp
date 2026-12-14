@@ -440,7 +440,7 @@ class Emitter
     bool x86_instruction(const SemanticNode &n, const Name &name, Value &out);
     /* the SSE builtins the C front end expands into lanes
        (builtins-x86.cpp); false: name is none of them, or refused */
-    bool x86_lanes(const SemanticNode &n, const Name &whole,
+    bool x86_lanes(const SemanticNode &n, const Name &name,
                    Optional<const Address &> into, Value &out);
     /* false: an argument that cannot be kept (refused if why is set) */
     bool save_placement(const SemanticNode &call);
@@ -817,7 +817,7 @@ class Emitter
     bool lone_half(QualifiedType t) const;
     bool needs_even_pair(QualifiedType t) const;
     void volatile_copy(const Address &to, const Address &from, uint64_t size);
-    Value bool_lane(const SemanticNode &n, Scalar s);
+    Value bool_lane(const SemanticNode &subscript, Scalar s);
     Value bool_reduction(const SemanticNode &n, Scalar s);
     /* a GNU or extended vector kept as an object (not volatile, whose
        copies would not be one access) */
@@ -928,7 +928,7 @@ class Emitter
     }
     /* the pair's two words */
     Place pair_word(const Address &x, uint32_t word);
-    Value member_function_test(SemanticIndex index);
+    Value member_function_test(SemanticIndex n);
     Value member_function_equality(const SemanticNode &n);
     Value member_function_call(const SemanticNode &n,
                                Optional<const Address &> into);
@@ -1014,7 +1014,7 @@ class Emitter
             r.unit.psabi_reference({.index = r.symbol}, callee);
     }
     Value call_symbol(Value callee, QualifiedType function_type,
-                      bool non_throwing, Value object, NodeList items,
+                      bool non_throwing, Value object, NodeList arguments,
                       Optional<const Address &> into = {}, Value vtt = {});
     /* [class.cdtor]: a constructor's or destructor's object (its `this`)
        and the VTT a base object variant was given */
@@ -1033,7 +1033,7 @@ class Emitter
     bool at_this(SemanticIndex n) const;
     /* the VTT argument of the construction or destruction of the object at
        n, none if it takes none */
-    Value subobject_vtt(SemanticIndex index);
+    Value subobject_vtt(SemanticIndex n);
     /* whether a statement is not this variant's: a virtual base's belongs
        to the complete object variants alone */
     bool of_other_variant(const SemanticNode &n) const;
@@ -1055,10 +1055,10 @@ class Emitter
                                 bool with_this, bool vtt) const;
     Value virtual_callee(Value object, int64_t slot);
     /* a class prvalue materialized ([class.temporary]/2) */
-    bool materialize(SemanticIndex index, Address &x);
+    bool materialize(SemanticIndex n, Address &x);
 
     /* statements */
-    bool statement(SemanticIndex index);
+    bool statement(SemanticIndex n);
     bool declaration(const SemanticNode &n);
     bool declared_variable(const SemanticNode &n);
     bool attribute_cleanup(EntityIndex variable, EntityIndex function);
@@ -1116,24 +1116,24 @@ class Emitter
                        EntityIndex destructor, Scalar s);
     /* the address of this thread's object of variable e */
     bool thread_object(EntityIndex e, Value &at, bool &wrapped);
-    bool condition(SemanticIndex index, Label if_true, Label if_false);
-    bool logical_condition(SemanticIndex index, Label if_true, Label if_false);
-    bool branch_on(SemanticIndex index, Label if_true, Label if_false);
+    bool condition(SemanticIndex n, Label if_true, Label if_false);
+    bool logical_condition(SemanticIndex n, Label if_true, Label if_false);
+    bool branch_on(SemanticIndex n, Label if_true, Label if_false);
 
     /* expressions */
-    Value value(SemanticIndex index);
+    Value value(SemanticIndex n);
     Value virtual_base_pointer(const SemanticNode &n);
-    bool place(SemanticIndex index, Place &p);
-    bool address_of(SemanticIndex index, Address &x);
+    bool place(SemanticIndex n, Place &p);
+    bool address_of(SemanticIndex n, Address &x);
     bool member(const SemanticNode &n, Address &x);
     bool subscript(const SemanticNode &n, Address &x);
     /* the address a reference is bound to ([dcl.init.ref]) */
-    Value reference(SemanticIndex index);
+    Value reference(SemanticIndex n);
     Value pointer_arithmetic(const SemanticNode &n, Scalar left, Scalar right);
     /* p plus count elements of the type pointer type t points to */
     Value advance(Value p, QualifiedType t, Value count, Scalar count_scalar,
                   bool subtract);
-    bool discard(SemanticIndex index);
+    bool discard(SemanticIndex n);
     /* [class.cdtor]/4: a constructor's or destructor's stores of its
        class's virtual table pointers */
     bool vtable_pointer_stores(const SemanticNode &n);
@@ -3363,7 +3363,7 @@ bool Emitter::switch_statement(const SemanticNode &n)
         /* an empty GNU range lo ... hi matches nothing */
         if (label.range_end()) {
             auto top = node(label.range_end()).value;
-            bool empty_range = top < label.low();
+            bool empty_range = static_cast<uint64_t>(top) < label.low();
             if (::codegen::gen::scalar_is_signed(s))
                 empty_range = static_cast<int64_t>(top) < lo;
             if (empty_range)
@@ -3473,7 +3473,8 @@ Address Emitter::temporary_object(QualifiedType t)
     /* (rounded up to whole words: an aggregate's pieces are stored whole) */
     uint64_t size = (a.size_of_type(t) + 7) & ~static_cast<uint64_t>(7);
     uint32_t align = align_of(t);
-    align = std::max<uint32_t>(align, 8);
+    if (align < 8)
+        align = 8;
     return {.at = local_slot(size, align), .align = align};
 }
 
@@ -6430,7 +6431,8 @@ bool Emitter::add_local(EntityIndex e, QualifiedType t, Local &l)
         if (!size)
             return refuse("an object of an incomplete or variable size");
         uint32_t align = align_of(t);
-        align = std::max(requested, align);
+        if (requested > align)
+            align = requested;
         l.entity = e;
         l.object = true;
         l.referee = t;
@@ -6446,7 +6448,8 @@ bool Emitter::add_local(EntityIndex e, QualifiedType t, Local &l)
         return refuse("a variable that is not a scalar");
     uint32_t size = ::codegen::gen::scalar_size(s);
     uint32_t align = size;
-    align = std::max(requested, align);
+    if (requested > align)
+        align = requested;
     l.entity = e;
     l.reference = referee_of(t, l.referee);
     l.place = {.address = local_slot(size, align),
@@ -6671,7 +6674,8 @@ bool Emitter::static_object(EntityIndex variable, SemanticIndex init,
             cleanups.append({.object = aborted, .abort = g.abort});
         FullExpression initializer(*this);
         uint32_t align = align_of(x.type);
-        align = std::max(x.details().alignment, align);
+        if (x.details().alignment > align)
+            align = x.details().alignment;
         QualifiedType referee;
         if (nested_backing_array(init))
             return refuse("a static class initialized by a list");
@@ -7769,7 +7773,8 @@ bool Emitter::address_of(SemanticIndex index, Address &x)
         b->store(held, two.at);
         b->place(done);
         uint32_t align = one.align;
-        align = std::min(two.align, align);
+        if (two.align < align)
+            align = two.align;
         x = {.at = b->load(held), .align = align};
         return true;
     }
@@ -9222,7 +9227,8 @@ bool Emitter::initialize(const Address &x, QualifiedType t, SemanticIndex init)
             return false;
         uint64_t size = a.size_of_type(t);
         uint64_t length = a.size_of_type(n.type);
-        length = std::min(length, size);
+        if (length > size)
+            length = size;
         b->copy(x.at, x.align, from.at, from.align, length);
         if (length < size)
             b->fill(b->offset(x.at, static_cast<int64_t>(length)), 1, 0,
@@ -13589,7 +13595,8 @@ Value Emitter::coroutine_builtin(const SemanticNode &n, Name name)
         node(items[2]).evaluation == Constness::Constant) {
         uint64_t align = node(items[1]).value;
         uint64_t offset = 16;
-        offset = std::max(align, offset);
+        if (align > offset)
+            offset = align;
         auto move = static_cast<int64_t>(offset);
         if (node(items[2]).value)
             move = -move;

@@ -812,7 +812,7 @@ CC_PRIVATE void conversion_bitfield_constant_check(cc::Context *c,
                           .fx = nullptr,
                           .nfx = 0,
                           .ms = op ? "=" : nullptr,
-                          .mlen = selected};
+                          .mlen = static_cast<uint32_t>(selected)};
 
         pp::diag_warning_report(
             c->p,

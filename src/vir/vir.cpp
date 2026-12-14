@@ -791,7 +791,8 @@ static void dominators_semi_nca(const vir::Function *f, const uint32_t *off,
                 }
                 u = lab[u];
             }
-            semi[v] = std::min(semi[u], semi[v]);
+            if (semi[u] < semi[v])
+                semi[v] = semi[u];
         }
         anc[v] = par[v];
     }

@@ -25,7 +25,7 @@ static void a64_ld_thunk_calls_collect(ld::Context *ctx,
         ld::InputSection *is = &ctx->inputs.sections.v[section];
         if (is->object == LD_NONE)
             continue;
-        for (const auto &rela : is->rela_range()) {
+        for (auto &rela : is->rela_range()) {
             auto type = static_cast<uint32_t>(rela.r_info);
             n += type == ld::RAarch64Call26 || type == ld::RAarch64Jump26;
         }

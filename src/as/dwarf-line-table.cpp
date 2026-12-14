@@ -1075,7 +1075,7 @@ static void gen_dwarf_put(obj::ElfObj *o, uint32_t sec, const as::ByteSpan *b,
     uint64_t at = obj::elf_frag(o, sec)->size;
     uint8_t *q = obj::elf_grow(o, sec, b->n);
     memcpy(q, b->p, b->n);
-    for (const auto &fixup : common::vspan(fx, nfx))
+    for (auto &fixup : common::vspan(fx, nfx))
         obj::elf_fixup(o, sec, at + fixup.offset, q + fixup.offset, fixup.type,
                        fixup.value);
 }

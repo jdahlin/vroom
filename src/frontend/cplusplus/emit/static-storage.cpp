@@ -78,7 +78,8 @@ void CEmitter::runtime_symbol(
     CheckedSpan<const cc::AstQualifiedType> parameters)
 {
     cc::AstQualifiedType ft = cc::ast_builder_type_function(
-        c, result, parameters.data(), parameters.size(), false);
+        c, result, parameters.data(), static_cast<uint32_t>(parameters.size()),
+        false);
     if (!slot) {
         slot = cc::ast_builder_symbol(c, cc::AstSymbolFunction, name,
                                       strlen(name), ft, cc::AstStorageNone,

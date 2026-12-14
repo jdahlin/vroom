@@ -489,7 +489,7 @@ void Preprocessor::directive_define(const PreprocessingToken &directive)
         elements.resize(m.first_element);
         return;
     }
-    m.length = (elements.size() - m.first_element);
+    m.length = static_cast<uint32_t>(elements.size() - m.first_element);
     m.first_parameter = parameters.size();
     m.parameter_count = names.size();
     for (uint32_t id : names)

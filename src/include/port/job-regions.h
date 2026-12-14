@@ -35,7 +35,6 @@
 #ifndef VCC_PORT_JOB_REGIONS_H
 #define VCC_PORT_JOB_REGIONS_H
 
-#include <algorithm>
 #include <atomic>
 #include "port/memory.h"
 #include "port/sync.h"
@@ -142,7 +141,8 @@ static inline void job_region_release(port::JobRegion *r, size_t used)
         return;
     }
     used = (used + VJOB_REGION_PAGE - 1) & ~(VJOB_REGION_PAGE - 1);
-    used = std::min(used, r->cap);
+    if (used > r->cap)
+        used = r->cap;
     if (used <= port::job_region_keep_bytes) {
         memset(r->p, 0, used);
     } else {

@@ -1,6 +1,4 @@
 /* vcc code generator: AAPCS64 classification, spilling around calls */
-#include <algorithm>
-
 #include "../../../codegen/codegen-internal.h"
 #include "common/span.h"
 
@@ -77,7 +75,9 @@ static int a64_abi_hfa_scan(cc::Context *c, cc::AstQualifiedType t, int *base,
             if (entry.bitfield || !a64_abi_hfa_scan(c, entry.ty, base, &m))
                 return 0;
             if (y->kind == cc::AstTypeUnion) {
-                tot = std::max(m, tot);
+                if (m > tot) {
+                    tot = m;
+                }
             } else
                 tot += m;
         }

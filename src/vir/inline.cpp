@@ -18,7 +18,6 @@
 #include "vir/edit.h"
 #include "vir/inline.h"
 
-#include <algorithm>
 #include <array>
 #include <stdlib.h>
 
@@ -516,7 +515,8 @@ uint32_t round_run(vir::Function *f, const vir::InlineHost &host, bool first)
     uint32_t block_max = 0;
     for (uint32_t i = 0; i < count; i++) {
         words += 2ul * sites[i].callee->insn_count;
-        block_max = std::max(sites[i].callee->block_count, block_max);
+        if (sites[i].callee->block_count > block_max)
+            block_max = sites[i].callee->block_count;
     }
     auto *values = static_cast<uint32_t *>(calloc(words + block_max, 4));
     if (!values)

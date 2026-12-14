@@ -1,5 +1,4 @@
 /* x86-64 dynamic executable sections, imports, PLT, and default layout. */
-#include <algorithm>
 #include <array>
 #include <bit>
 #include <algorithm>
@@ -545,9 +544,11 @@ VPRIV void dyn_localize(ld::Context *ctx)
                 a = 16;
             }
 
-            a = std::min<uint32_t>(a, 32);
+            if (a > 32)
+                a = 32;
             coff = ld::value_align_up(coff, a);
-            calign = std::max(a, calign);
+            if (a > calign)
+                calign = a;
             /* the same object under other names (environ, __environ): one copy, all of them
 			 * exported (the shared object's own references bind to the copy) */
             {

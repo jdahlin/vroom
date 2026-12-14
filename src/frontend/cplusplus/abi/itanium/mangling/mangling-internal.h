@@ -584,8 +584,8 @@ class ItaniumMangler
     bool template_param_of_written(EntityIndex parameter);
 
     /* ---- expressions-written.cpp: an expression as written ---- */
-    bool expression_of_written(SyntaxElement expression);
-    bool expression_of_written_forms(SyntaxElement expression);
+    bool expression_of_written(SyntaxElement c);
+    bool expression_of_written_forms(SyntaxElement c);
     /* what a form of the written expression did: not that form, mangled,
        or that form and not mangled */
     enum class Form : uint8_t { None, Mangled, Failed };

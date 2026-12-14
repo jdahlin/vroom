@@ -101,7 +101,8 @@ VPRIV bool em_switch_bitset_plan(cc::Context *c, uint32_t body,
         } else {
             base = r.lo;
         }
-        hi = std::max(top, hi);
+        if (top > hi)
+            hi = top;
         if (static_cast<U128>(hi) - static_cast<U128>(base) >= 64)
             return false;
         if (base < r.lo)

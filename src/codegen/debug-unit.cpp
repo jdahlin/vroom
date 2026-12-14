@@ -275,7 +275,7 @@ static void debug_die_write(DebugWriter *w, const DebugDie *d)
 
     common::vtext_format_append(b, "\t.uleb128\t%u\n",
                                 debug_abbreviation_find(w, d));
-    for (const auto &attribute : common::vspan(d->attributes, d->count)) {
+    for (auto &attribute : common::vspan(d->attributes, d->count)) {
         const DebugAttribute *a = &attribute;
 
         switch (a->form) {
@@ -1013,7 +1013,7 @@ static void debug_abbreviations_write(const DebugWriter *w, common::Tbuf *b)
         common::vtext_format_append(
             b, "\t.uleb128\t%u\n\t.uleb128\t%d\n\t.byte\t%d\n", i + 2, s->tag,
             s->children);
-        for (const auto &attribute : common::vspan(s->attributes, s->count)) {
+        for (auto &attribute : common::vspan(s->attributes, s->count)) {
             int form = attribute.form;
 
             if (form == DebugFormLength)
@@ -1833,7 +1833,7 @@ VPRIV void codegen_debug_unit_append(cc::Context *c, common::Tbuf *tail,
         malloc((static_cast<size_t>(chunk_count) + 1) * sizeof(DebugMember)));
     if (!writer.statics)
         common::out_of_memory();
-    for (const auto &chunk : common::vspan(chunks, chunk_count)) {
+    for (auto &chunk : common::vspan(chunks, chunk_count)) {
         uint64_t key = chunk.key;
         auto s = static_cast<uint32_t>(key >> 1);
 
@@ -1845,7 +1845,7 @@ VPRIV void codegen_debug_unit_append(cc::Context *c, common::Tbuf *tail,
     }
     std::sort(writer.statics, writer.statics + writer.static_count,
               debug_member_before);
-    for (const auto &chunk : common::vspan(chunks, chunk_count)) {
+    for (auto &chunk : common::vspan(chunks, chunk_count)) {
         auto function = static_cast<uint32_t>(chunk.key >> 1);
 
         uint64_t key = chunk.key;
@@ -1907,7 +1907,7 @@ VPRIV void codegen_debug_unit_append(cc::Context *c, common::Tbuf *tail,
                       "0\n\t.long\t0\n");
         if (ranges) {
             common::vtext_string_append(tail, ".Ldbg_ranges:\n");
-            for (const auto &chunk : common::vspan(chunks, chunk_count)) {
+            for (auto &chunk : common::vspan(chunks, chunk_count)) {
                 auto function = static_cast<uint32_t>(chunk.key >> 1);
 
                 if (!debug_chunk_is_function(c, &chunk))

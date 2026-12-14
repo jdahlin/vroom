@@ -1,7 +1,6 @@
 /* vcc front end: constant folding of builtins (cc_builtin_classify_type, cc_builtin_fold); see builtin-table.c for where a builtin's other facts live */
 #include "cc-internal.h"
 #include "frontend/builtin-fold.h"
-#include <algorithm>
 #include <limits>
 
 namespace cc
@@ -323,7 +322,8 @@ CC_PRIVATE bool builtin_fold(cc::Context *c, const cc::Node *x, cc::Value *v)
                 } else {
                     bits = cc::float_precision_bits(c, AST_NODE(arg[i])->ty);
                 }
-                p = std::max(bits, p);
+                if (bits > p)
+                    p = bits;
             }
         if (!p)
             return false;

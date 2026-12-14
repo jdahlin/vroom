@@ -74,7 +74,7 @@ struct PchPrefix {
     std::array<char, 24> hash;
     char *text; /* (the recipe's, which argv points into) */
 };
-bool pch_prefix_open(const char *cwd, int argc, char **wrapped, PchPrefix *out);
+bool pch_prefix_open(const char *cwd, int argc, char **argv, PchPrefix *out);
 void pch_prefix_close(PchPrefix *p);
 /* the memory image beside a recipe (doc/PLAN-pch.md P3): the recipe's
    hash when every input it lists still has its size and mtime, else 0 */

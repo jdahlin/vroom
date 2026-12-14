@@ -47,7 +47,6 @@
  * Why: llvm-ar is a ~167 M-instruction process start on macOS (dyld binds
  * libLLVM.dylib), and Kbuild runs it once per directory (~420 times).
  */
-#include <algorithm>
 #include <array>
 #include "common/attributes.h"
 #include "common/literal.h"
@@ -712,7 +711,8 @@ static utils::ReadResult coff_symbols_read(const unsigned char *p, size_t n,
     strtab_size = utils::load_u32_le(p + strtab);
     if (strtab + strtab_size > n)
         return utils::ArReadOk;
-    strtab_size = std::max<uint64_t>(strtab_size, 4);
+    if (strtab_size < 4)
+        strtab_size = 4;
     if (strtab_size > 4 && p[strtab + strtab_size - 1] != 0)
         return utils::ArReadOk;
     for (i = table; i != strtab && i + entry <= n;) {

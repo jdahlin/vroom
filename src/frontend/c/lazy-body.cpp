@@ -31,7 +31,7 @@ void lazy_body_statistics(char *buf, size_t n)
 /* n lazy bodies appended by a declaration replay (frontend/c/replay.cpp): counted as kept */
 CC_PRIVATE void lazy_body_replayed(common::VspanRange<const cc::LazyFunction> L)
 {
-    for (const auto &function : L) {
+    for (auto &function : L) {
         std::atomic_fetch_add_explicit(&cc::lazy_body_kept_functions, 1,
                                        std::memory_order_relaxed);
         std::atomic_fetch_add_explicit(&cc::lazy_body_kept_tokens,

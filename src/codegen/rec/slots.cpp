@@ -180,7 +180,8 @@ VPRIV bool record_slot_finish(RecordSlotCells *s)
 
                 s->cells[q].bad = s->cells[q].offset < maxend ||
                                   (q + 1 < g && s->cells[q + 1].offset < end);
-                maxend = std::max(end, maxend);
+                if (end > maxend)
+                    maxend = end;
             }
         }
     }

@@ -343,7 +343,8 @@ VPRIV bool x64_vir_function_lower(CodegenContext *e, uint32_t sym,
         for (const auto &insn : common::vspan(f->insns, f->insn_count))
             if (insn.op == vir::Op::Call || insn.op == vir::Op::Invoke) {
                 uint32_t a = x64::vir_stack_argument_alignment(f, insn.b);
-                outgoing_align = std::max(a, outgoing_align);
+                if (a > outgoing_align)
+                    outgoing_align = a;
             }
     if (interrupt && outgoing_align < 32)
         outgoing_align = 32;
@@ -368,8 +369,8 @@ VPRIV bool x64_vir_function_lower(CodegenContext *e, uint32_t sym,
         .context = &L};
     L.vector_size = 16;
     for (const auto &insn : common::vspan(f->insns, f->insn_count))
-        L.vector_size = std::max(static_cast<int>(vir::type_size(insn.type)),
-                                 L.vector_size);
+        if (static_cast<int>(vir::type_size(insn.type)) > L.vector_size)
+            L.vector_size = static_cast<int>(vir::type_size(insn.type));
     /* zmm16-zmm31, for 512-bit values only; none is kept across a call */
     if (L.vector_size == 64 &&
         x86_feature_has(cc::x86_features_get(e->compile_context, sym),
@@ -537,7 +538,7 @@ VPRIV bool x64_vir_function_lower(CodegenContext *e, uint32_t sym,
         vir::alloc_print(&pb, nullptr, f, &V->loops, &V->allocation);
         const char *selected_3;
         if (pb.p) {
-            selected_3 = pb.p;
+            selected_3 = static_cast<char *>(pb.p);
         } else {
             selected_3 = "";
         }
@@ -561,7 +562,8 @@ VPRIV bool x64_vir_function_lower(CodegenContext *e, uint32_t sym,
                                       L.has_returns_twice);
         if (n)
             fprintf(stderr, "vir x86-64: allocation check: %.*s",
-                    static_cast<int>(msg.n), msg.p ? msg.p : "");
+                    static_cast<int>(msg.n),
+                    msg.p ? static_cast<char *>(msg.p) : "");
         free(msg.p);
         if (n) {
             *why = VIRBUILD_FAILURE(x64_allocation_check_failed);

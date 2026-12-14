@@ -1,5 +1,4 @@
 /* vcc code generator: functions: prologue, epilogue, finishing */
-#include <algorithm>
 #include <array>
 #include "common/literal.h"
 #include "../../../codegen/codegen-internal.h"
@@ -325,7 +324,8 @@ static void a64_test_branch_relax(CodegenContext *e)
         if (e->records[k].opcode == A64OpLabel)
             lat[e->records[k].label] = total;
         total += a64_record_word_count(&e->records[k]);
-        total = std::min(total, 1u << 30);
+        if (total > (1u << 30))
+            total = 1u << 30;
     }
     at[n] = total;
     if (static_cast<uint64_t>(n) + 2ull * m > e->record_capacity) {
@@ -704,8 +704,10 @@ VPRIV void a64_function_finish(CodegenContext *e, uint32_t s)
         }
     }
     A64_RECORD_PASS_END(e, A64RecordPassFrameRewrite);
-    align = std::max(a->aligned, align);
-    align = std::max(SymbolInfo::of(c, s, false).align, align);
+    if (a->aligned > align)
+        align = a->aligned;
+    if (SymbolInfo::of(c, s, false).align > align)
+        align = SymbolInfo::of(c, s, false).align;
     A64_RECORD_PASS_BEGIN(e);
     a64_test_branch_relax(e);
     A64_RECORD_PASS_END(e, A64RecordPassTestBranchRelax);

@@ -10,7 +10,6 @@
  * operand parser to as_value_emit.  Bad operands fail the assembly through as_error_report. */
 #include "port/strings.h"
 #include "common/int128.h"
-#include <algorithm>
 #include <array>
 #include <bit>
 #include "port/fd.h"
@@ -650,7 +649,8 @@ VPRIV int directive_align_width(as::Context *a, const char *p, const char *e,
             /* its frag's start is not known yet (after .prefalign/.uleb128): a variable item */
             obj::ElfSec *sc = obj::elf_sec(
                 a->object, obj::elf_frag(a->object, a->fragment_current)->sec);
-            sc->align = std::max(l2, sc->align);
+            if (l2 > sc->align)
+                sc->align = l2;
             int code = !hasfill && as::section_is_code(a);
             as::VariableItem *v =
                 as::variable_item_add(a, as::AsVariableItemAlign);
@@ -677,7 +677,8 @@ VPRIV int directive_align_width(as::Context *a, const char *p, const char *e,
     }
     /* the pattern repeated over the whole pad (GNU as; llvm-mc lays out the
 	 * whole pad but writes only whole values when the pad is not a multiple) */
-    sc->align = std::max(l2, sc->align);
+    if (l2 > sc->align)
+        sc->align = l2;
     if (f->sub)
         f->has_align |= 1u << l2;
     if (pad && (!max || pad <= static_cast<uint64_t>(max))) {
@@ -734,10 +735,11 @@ VPRIV int directive_comm(as::Context *a, const char *p, const char *e,
     if (local || ((s->flags & obj::EsymBindset) && s->bind == obj::StbLocal)) {
         uint32_t f = as::section_standard_find(a, ".bss");
         if (al > 1)
-            obj::elf_align(a->object, f,
-                           static_cast<unsigned>(
-                               std::countr_zero(static_cast<uint64_t>(al))),
-                           0, 0, 0);
+            obj::elf_align(
+                a->object, f,
+                static_cast<unsigned>(std::countr_zero(
+                    static_cast<uint64_t>(static_cast<uint64_t>(al)))),
+                0, 0, 0);
         obj::elf_define(a->object, y, f, obj::elf_frag(a->object, f)->size);
         obj::elf_data(a->object, f);
         obj::elf_fill(a->object, f, static_cast<uint64_t>(size), 0);
@@ -750,7 +752,7 @@ VPRIV int directive_comm(as::Context *a, const char *p, const char *e,
     } else {
         selected = 1;
     }
-    s->value = selected;
+    s->value = static_cast<uint64_t>(selected);
     if (coff && al > 1)
         obj::coff_align_common(
             a->object, y,
@@ -895,7 +897,8 @@ VPRIV int directive_fill(as::Context *a, const char *p, const char *e)
                 return -1;
         }
     }
-    size = std::min<int64_t>(size, 8);
+    if (size > 8)
+        size = 8;
     /* MC: .fill makes no mapping symbol (.space does) */
     for (int64_t i = 0; i < n; i++) {
         uint8_t *q = obj::elf_grow(a->object, a->fragment_current,

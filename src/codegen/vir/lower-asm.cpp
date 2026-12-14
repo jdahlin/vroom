@@ -1,7 +1,6 @@
 /* The walker's lowering interface for inline assembly with operands (arm64
    and x86-64): an asm instruction whose operands the builder fixes to
    registers (SPEC-vir.md 8.6, 15.10; the descriptors in preir.h) */
-#include <algorithm>
 #include <array>
 #include <bit>
 #include "common/literal.h"
@@ -329,7 +328,8 @@ void asm_alternative_choose(CodegenContext *e, const AstAsmStatement *a,
         unsigned count = 1;
         for (const char *p = c->strs[a->ops[i].constraint - 1].s; *p; p++)
             count += *p == ',';
-        alternatives = std::max(count, alternatives);
+        if (count > alternatives)
+            alternatives = count;
     }
     for (unsigned alt = 0; alt < alternatives; alt++) {
         bool valid = true;

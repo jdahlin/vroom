@@ -426,7 +426,8 @@ static void diagnostics_table_print(int fd, const char *title,
         } else {
             selected_3 = static_cast<size_t>(static_cast<int>(sizeof line) - 1);
         }
-        vccd::diagnostics_write(fd, line.data(), selected_3);
+        vccd::diagnostics_write(fd, line.data(),
+                                static_cast<size_t>(selected_3));
     }
 }
 

@@ -625,7 +625,7 @@ VPRIV bool if_tokens_evaluate(pp::Context *p, const pp::Ptok *t, uint32_t n,
     if (E.lookahead.kind != lex::LexTokenEof)
         E.failed = true;
     pp::context_pop_to(p, d);
-    *v = r.v;
+    *v = static_cast<uint64_t>(r.v);
     return !E.failed;
 }
 

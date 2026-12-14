@@ -1109,7 +1109,8 @@ VPRIV int x64_i_avx(as::Context *a, char *mn, as::XOp *o, int nops)
                 } else {
                     selected = 0x3a;
                 }
-                uint8_t ops[3] = {0x0f, selected, vx[i].op};
+                uint8_t ops[3] = {0x0f, static_cast<uint8_t>(selected),
+                                  vx[i].op};
                 uint8_t ops1[2] = {0x0f, vx[i].op};
                 int64_t c = 0;
                 as::XForm f = F(.w = vx[i].w == 1, .opsz16 = vx[i].pp == 1,
@@ -1224,7 +1225,7 @@ VPRIV int x64_i_avx(as::Context *a, char *mn, as::XOp *o, int nops)
             } else {
                 selected_2 = 0x10;
             }
-            uint8_t ops[2] = {0x0f, selected_2};
+            uint8_t ops[2] = {0x0f, static_cast<uint8_t>(selected_2)};
 
             if (r->kind != as::XkReg || r->cls != as::XrXmm)
                 return as::error_report(a, "invalid operand for instruction");
@@ -1241,7 +1242,7 @@ VPRIV int x64_i_avx(as::Context *a, char *mn, as::XOp *o, int nops)
                 } else {
                     selected_3 = 0x11;
                 }
-                ops[1] = selected_3;
+                ops[1] = static_cast<uint8_t>(selected_3);
                 return as::x64_emit_form(
                     a, F(.opsz16 = pp == 1, .rep = pp == 2 ? 0xf3 : 0,
                          .op = ops, .nop = 2, .reg = m->reg, .rm = r, .vex = 1,
@@ -1262,7 +1263,7 @@ VPRIV int x64_i_avx(as::Context *a, char *mn, as::XOp *o, int nops)
             } else {
                 selected_4 = 0x7e;
             }
-            uint8_t ops[2] = {0x0f, selected_4};
+            uint8_t ops[2] = {0x0f, static_cast<uint8_t>(selected_4)};
 
             if (g->kind == as::XkExpr)
                 g->kind = as::XkMem;
@@ -1300,7 +1301,7 @@ VPRIV int x64_i_avx(as::Context *a, char *mn, as::XOp *o, int nops)
             } else {
                 selected_5 = 0x19;
             }
-            uint8_t ops[3] = {0x0f, 0x3a, selected_5};
+            uint8_t ops[3] = {0x0f, 0x3a, static_cast<uint8_t>(selected_5)};
             int64_t c = 0;
             as::XForm f = F(.opsz16 = 1, .op = ops, .nop = 3, .reg = o[1].reg,
                             .rm = &o[2], .isz = 1, .vex = 1, .vl = 1);
@@ -1329,7 +1330,7 @@ VPRIV int x64_i_avx(as::Context *a, char *mn, as::XOp *o, int nops)
             } else {
                 selected_6 = 0x16;
             }
-            uint8_t ops[3] = {0x0f, 0x3a, selected_6};
+            uint8_t ops[3] = {0x0f, 0x3a, static_cast<uint8_t>(selected_6)};
             int64_t c = 0;
             as::XForm f = F(.w = k == 'q', .opsz16 = 1, .op = ops, .nop = 3,
                             .isz = 1, .vex = 1);

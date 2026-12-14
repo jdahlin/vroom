@@ -8,7 +8,6 @@
  * layout (the stale offsets MC uses), alignments and LEBs against the live one: this difference is
  * what makes the output byte-identical to clang's, so do not "simplify" it.  The size tree and ranks
  * live in the context's definitions region for the duration of the run. */
-#include <algorithm>
 #include <array>
 #include <bit>
 #include "as-internal.h"
@@ -335,7 +334,8 @@ VPRIV void variable_items_finish(as::Context *a)
                     if (o->machine ==
                         obj::
                             EmX8664) { /* x86: never lowered (a size and an alignment inside can oscillate) */
-                        al = std::max(al, static_cast<uint64_t>(v->value.c));
+                        if (al < static_cast<uint64_t>(v->value.c))
+                            al = static_cast<uint64_t>(v->value.c);
                         v->value.c = static_cast<int64_t>(al);
                     }
                 }
@@ -346,7 +346,8 @@ VPRIV void variable_items_finish(as::Context *a)
                     obj::ElfSec *s =
                         obj::elf_sec(o, obj::elf_frag(o, v->fragment)->sec);
                     auto lg = static_cast<unsigned>(std::countr_zero(al));
-                    s->align = std::max(lg, s->align);
+                    if (lg > s->align)
+                        s->align = lg;
                 }
             } else if (v->kind == as::AsVariableItemSkip) {
                 int64_t x;
@@ -414,7 +415,8 @@ VPRIV void variable_items_finish(as::Context *a)
                 }
                 ns = static_cast<uint64_t>(
                     as::leb128_length(x, v->kind == as::AsVariableItemSleb));
-                ns = std::max(ns, v->size); /* never shrink: converges */
+                if (ns < v->size)
+                    ns = v->size; /* never shrink: converges */
             }
             if (ns != v->size) {
                 if (obj::elf_frag(o, v->fragment)->cont)
@@ -457,7 +459,7 @@ VPRIV void variable_items_finish(as::Context *a)
                 } else {
                     selected = static_cast<uint8_t>(0x70 + v->code);
                 }
-                q[0] = selected;
+                q[0] = static_cast<uint8_t>(selected);
                 q[1] = static_cast<uint8_t>(
                     to + t.c -
                     static_cast<int64_t>(as::fragment_base(a, v->fragment) +

@@ -3,8 +3,6 @@
  * the names an alias template's instantiation bound in it (sema.h:
  * written_bindings).
  */
-#include <algorithm>
-
 #include "mangling-internal.h"
 
 namespace cplusplus
@@ -79,7 +77,8 @@ bool ItaniumMangler::value_expansion(SyntaxElement pattern,
             if (!b.identifier && b.specialization && b.cast == node &&
                 b.element != UINT32_MAX) {
                 found = true;
-                count = std::max(b.element + 1, count);
+                if (b.element + 1 > count)
+                    count = b.element + 1;
             }
         }
         if (found)
@@ -99,7 +98,8 @@ bool ItaniumMangler::value_expansion(SyntaxElement pattern,
                 found = true;
             } else if (kind == Entity::Kind::Enumerator) {
                 found = true;
-                count = std::max(b.element + 1, count);
+                if (b.element + 1 > count)
+                    count = b.element + 1;
             }
         }
     }

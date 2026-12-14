@@ -12,7 +12,6 @@
  * whether a function may be inlined.
  */
 #include "port/jump.h"
-#include <algorithm>
 #include <array>
 #include "port/memory.h"
 #include "common/vector.h"
@@ -196,7 +195,8 @@ int64_t walk_slot_temporary_t(CodegenContext *e, uint64_t size, uint32_t align)
 
     if (!W->statement_depth || size > UINT32_MAX)
         return walk_slot_permanent_t<Target>(e, size, align);
-    align = std::max<uint32_t>(align, 1);
+    if (align < 1)
+        align = 1;
     if (codegen::walk_slot_free_take(W, size, align, &o))
         Target::op_slot(e, o, size, align, WalkSlotTemporary);
     else
@@ -222,7 +222,8 @@ int64_t walk_slot_permanent_kind_t(CodegenContext *e, uint64_t size,
     WalkState *W = e->walk_state;
     int64_t o;
 
-    align = std::max<uint32_t>(align, 1);
+    if (align < 1)
+        align = 1;
     /* Reserve alignment rounding and the prologue's final 16-byte rounding
 	   before adding, so even malformed enormous objects cannot overflow. */
     uint64_t limit = static_cast<uint64_t>(INT64_MAX) - align - 15;
@@ -232,9 +233,10 @@ int64_t walk_slot_permanent_kind_t(CodegenContext *e, uint64_t size,
     o = W->frame_offset + static_cast<int64_t>(size);
     o = (o + align - 1) & ~static_cast<int64_t>(align - 1);
     W->frame_offset = o;
-    W->frame_alignment = std::max(align, W->frame_alignment);
-    Target::op_slot(e, -o, size, align, kind);
-    return -o;
+    if (align > W->frame_alignment)
+        W->frame_alignment = align;
+    Target::op_slot(e, -static_cast<int64_t>(o), size, align, kind);
+    return -static_cast<int64_t>(o);
 }
 
 template <class Target> uint32_t walk_label_new_t(CodegenContext *e)
@@ -382,7 +384,8 @@ walk_initializer_elements_store_t(CodegenContext *e, const CodegenLvalue *d,
             .reference = CODEGEN_REFERENCE_MAKE(CodegenReferenceString, x->a)};
         int rd, rs;
 
-        n = std::min(n, cap);
+        if (n > cap)
+            n = cap;
         codegen_reference_note(e, src.reference);
         rd = walk_lvalue_address_get_t<Target>(e, d);
         rs = Target::op_laddr(e, &src);
@@ -541,7 +544,8 @@ template <class Target> static uint32_t walk_eh_call_node_t(CodegenContext *e)
         return UINT32_MAX;
     if (W->eh_in_pads)
         return 0;
-    live = std::min(W->eh_cleanup_limit, live);
+    if (W->eh_cleanup_limit < live)
+        live = W->eh_cleanup_limit;
     if (!live)
         return 0;
     return W->cleanup_symbol_nodes[W->cleanups[live - 1]];
@@ -2344,7 +2348,7 @@ CodegenValue walk_call_inline_t(CodegenContext *e, uint32_t n, uint32_t s)
                             ? 8
                             : codegen_type_alignment(c, pt))};
 
-                as[i] = l.offset;
+                as[i] = static_cast<int64_t>(l.offset);
                 if (walk_type_is_in_memory_t<Target>(e, pt)) {
                     v = walk_lvalue_store_memory_t<Target>(e, &l, pt, v);
                     walk_value_free_t<Target>(e, &v);

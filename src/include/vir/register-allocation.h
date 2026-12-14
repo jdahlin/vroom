@@ -217,14 +217,14 @@ struct AllocOptions {
 };
 
 bool alloc(vir::Function *f, const vir::Loops *lp,
-           const vir::TargetRegisters *rg, const vir::AllocOptions *opt,
+           const vir::TargetRegisters *regs, const vir::AllocOptions *opt,
            vir::AllocOut *out);
 /* 15.11: 0 when every operand reads its own value on every path; else the number of
  * failures, the first few described in msg */
 /* returns_twice: the function calls a returns-twice function (or has a setjmp
  * instruction); then no two values may share a spill slot, since the resumed
  * call reads any of them after its ordinary live range */
-uint32_t alloc_check(vir::Function *f, const vir::TargetRegisters *rg,
+uint32_t alloc_check(vir::Function *f, const vir::TargetRegisters *regs,
                      const vir::AllocOut *out, common::Buffer *msg,
                      bool returns_twice);
 /* the checker's walk (15.11) told to an observer: the state of every location (state[r] for
@@ -239,7 +239,7 @@ struct AllocObserver {
                   vir::ObservePoint k, const uint32_t *state);
     void *context;
 };
-void alloc_observe(vir::Function *f, const vir::TargetRegisters *rg,
+void alloc_observe(vir::Function *f, const vir::TargetRegisters *regs,
                    const vir::AllocOut *out,
                    const vir::AllocObserver *observer);
 

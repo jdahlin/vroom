@@ -1,5 +1,4 @@
 /* vcc front end: declarations, cc_declaration_bind(), K&R parameters and the declaration list */
-#include <algorithm>
 #include <array>
 #include "common/attributes.h"
 #include "cc-internal.h"
@@ -121,7 +120,8 @@ CC_PRIVATE void attribute_apply_symbol(cc::Context *c, cc::Sym *s,
         cc::attribute_merge(&c->attr[s->attrs], a);
     else
         s->attrs = cc::attribute_new(c, a);
-    s->align = std::max(a->aligned, s->align);
+    if (a->aligned > s->align)
+        s->align = a->aligned;
     if (a->weak)
         s->flags |= cc::AstSymbolFlagWeak;
     if (a->depr)
@@ -193,7 +193,8 @@ CC_PRIVATE uint32_t declaration_bind(cc::Context *c,
     if (!at.visibility && c->nvis && file)
         at.visibility =
             c->visstk[c->nvis - 1]; /* #pragma GCC visibility push */
-    at.aligned = std::max(ds->align, at.aligned);
+    if (ds->align > at.aligned)
+        at.aligned = ds->align;
     if (d->at.mode && cc::type_is_arithmetic(c, t)) {
         int k =
             cc::attribute_mode_kind(c, d->at.mode, cc::type_is_signed(c, t));
@@ -470,7 +471,7 @@ CC_PRIVATE uint32_t declaration_bind(cc::Context *c,
         } else {
             selected = static_cast<uint8_t>(ds->sc);
         }
-        y->sc = selected;
+        y->sc = static_cast<uint8_t>(selected);
         if (file || ds->sc == cc::AstStorageExtern ||
             kind == cc::AstSymbolFunction)
             y->flags |= cc::AstSymbolFlagGlobal;

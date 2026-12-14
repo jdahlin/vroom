@@ -205,7 +205,7 @@ const char *coff_seh_epilogue(obj::ElfObj *o, int start, uint32_t label)
             snprintf(o->coff->message, sizeof o->coff->message,
                      "starting epilogue (.seh_startepilogue) before prologue "
                      "has ended (.seh_endprologue) in %.*s",
-                     selected, fn->name);
+                     static_cast<int>(selected), fn->name);
             return o->coff->message;
         }
         f->in_epilogue = 1;
@@ -219,7 +219,8 @@ const char *coff_seh_epilogue(obj::ElfObj *o, int start, uint32_t label)
             selected_2 = static_cast<int>(fn->len);
         }
         snprintf(o->coff->message, sizeof o->coff->message,
-                 "Stray .seh_endepilogue in %.*s", selected_2, fn->name);
+                 "Stray .seh_endepilogue in %.*s", static_cast<int>(selected_2),
+                 fn->name);
         return o->coff->message;
     }
     f->in_epilogue = 0;
@@ -258,7 +259,8 @@ static uint32_t coff_seh_table_section(obj::ElfObj *o, uint32_t text, int pdata)
             static_cast<const char *>(memchr(t->name, '$', t->len));
         uint32_t k;
         if (dollar) {
-            k = (t->len - static_cast<uint32_t>(dollar + 1 - t->name));
+            k = static_cast<uint32_t>(
+                t->len - static_cast<uint32_t>(dollar + 1 - t->name));
         } else {
             k = 0;
         }

@@ -406,7 +406,8 @@ VPRIV int x64_i_sse4(as::Context *a, char *mn, as::XOp *o, int nops)
             } else {
                 selected = 0xf1;
             }
-            std::array<uint8_t, 3> ops = {0x0f, 0x38, selected};
+            std::array<uint8_t, 3> ops = {0x0f, 0x38,
+                                          static_cast<uint8_t>(selected)};
 
             if (!z || (mn[5] && mn[6]))
                 return as::error_report(a, "invalid operand for instruction");
@@ -438,7 +439,8 @@ VPRIV int x64_i_sse4(as::Context *a, char *mn, as::XOp *o, int nops)
             } else {
                 selected_2 = 0x16;
             }
-            std::array<uint8_t, 3> ops = {0x0f, 0x3a, selected_2};
+            std::array<uint8_t, 3> ops = {0x0f, 0x3a,
+                                          static_cast<uint8_t>(selected_2)};
             if (mn[5] == 'w')
                 ops[2] = 0x15;
             int64_t c = 0;
@@ -490,7 +492,7 @@ VPRIV int x64_i_sse4(as::Context *a, char *mn, as::XOp *o, int nops)
             } else {
                 selected_3 = 0xd9;
             }
-            std::array<uint8_t, 1> ops = {selected_3};
+            std::array<uint8_t, 1> ops = {static_cast<uint8_t>(selected_3)};
 
             if (o[0].kind == as::XkExpr)
                 o[0].kind = as::XkMem;

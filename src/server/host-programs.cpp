@@ -152,7 +152,7 @@ VPRIV int host_program_compile(const struct vccd::Request *r)
         free(tmp);
         return 1;
     }
-    cav[0] = r->argv[0];
+    cav[0] = static_cast<char *>(r->argv[0]);
     lav[0] = "vld";
     lav[1] = "-o";
     lav[2] = VUNCONST(char *, out);
@@ -177,7 +177,7 @@ VPRIV int host_program_compile(const struct vccd::Request *r)
 #endif
             lav[nl++] = VUNCONST(char *, a);
             if (!a[2] && i + 1 < r->argc)
-                lav[nl++] = r->argv[++i];
+                lav[nl++] = static_cast<char *>(r->argv[++i]);
             continue;
         }
         if (!strncmp(a, "-fuse-ld=", 9) || !strcmp(a, "-pie") ||
@@ -204,7 +204,7 @@ VPRIV int host_program_compile(const struct vccd::Request *r)
         if (a[0] == '-' && a[1]) {
             cav[nc++] = VUNCONST(char *, a);
             if (vccd::host_option_takes_value(a) && i + 1 < r->argc)
-                cav[nc++] = r->argv[++i];
+                cav[nc++] = static_cast<char *>(r->argv[++i]);
             continue;
         }
         if (!strcmp(a, "-") || vccd::host_is_source(a)) {

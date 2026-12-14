@@ -111,7 +111,7 @@ NodeIndex SyntaxTree::make(SyntaxKind kind,
         child_lists.append(child);
     nodes.append(n);
     kind_counts[kind]++;
-    return static_cast<NodeIndex>((nodes.size() - 1));
+    return static_cast<NodeIndex>(static_cast<uint32_t>(nodes.size() - 1));
 }
 
 /* the Unparsed node of `at`, itself or its child, is out of the tree: no

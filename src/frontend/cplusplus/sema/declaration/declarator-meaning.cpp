@@ -11,8 +11,6 @@
  * gives its identifier is the one D1 gives it when T has that form's type
  * constructor applied.
  */
-#include <algorithm>
-
 #include "common/int128.h"
 #include "../../cplusplus-internal.h"
 #include "frontend/cplusplus/sema.h"
@@ -2360,10 +2358,11 @@ AnalysisResult SemanticAnalysis::declarator(SyntaxRef declaration,
                         uint64_t a = 0;
                         VTRY(ar,
                              alignment_specifier(e.alignment_specifier(), a));
-                        m.aligned = std::max(a, m.aligned);
+                        if (a > m.aligned)
+                            m.aligned = a;
                         m.alignas_suffix = true;
-                        m.alignas_suffix_value =
-                            std::max(a, m.alignas_suffix_value);
+                        if (a > m.alignas_suffix_value)
+                            m.alignas_suffix_value = a;
                     } else {
                         for (auto child : e.elements())
                             work.append(child);

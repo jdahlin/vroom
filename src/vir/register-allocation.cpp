@@ -905,8 +905,10 @@ static bool alloc_liveness_sweep(vir::Allocator *a)
             if (li != VIR_BLOCK_NONE) {
                 uint32_t *m = &ax.maxp[2 * li];
 
-                m[0] = std::max(cnt[0], m[0]);
-                m[1] = std::max(cnt[1], m[1]);
+                if (cnt[0] > m[0])
+                    m[0] = cnt[0];
+                if (cnt[1] > m[1])
+                    m[1] = cnt[1];
             }
         }
         for (uint32_t j = k->parameter_count;
@@ -972,7 +974,8 @@ static bool alloc_liveness_sweep(vir::Allocator *a)
                     e = ax.tend[b];
                 }
 
-                ax.lend[v] = std::max(ax.lend[v], e);
+                if (ax.lend[v] < e)
+                    ax.lend[v] = e;
                 ax.vfl[v] |= in ? nsi : ns;
                 if (ax.nrng < (1u << 27)) {
                     ax.rlo[ax.nrng] = f->blocks[ax.tbeg[b]].first;
@@ -995,9 +998,10 @@ static bool alloc_liveness_sweep(vir::Allocator *a)
 
         if (p != VIR_BLOCK_NONE) {
             for (int c = 0; c < 2; c++)
-                ax.maxp[2 * p + static_cast<uint32_t>(c)] =
-                    std::max(ax.maxp[2 * l + static_cast<uint32_t>(c)],
-                             ax.maxp[2 * p + static_cast<uint32_t>(c)]);
+                if (ax.maxp[2 * l + static_cast<uint32_t>(c)] >
+                    ax.maxp[2 * p + static_cast<uint32_t>(c)])
+                    ax.maxp[2 * p + static_cast<uint32_t>(c)] =
+                        ax.maxp[2 * l + static_cast<uint32_t>(c)];
             ax.lcall[p] |= ax.lcall[l];
         }
     }
@@ -1145,8 +1149,10 @@ static void alloc_spill_slot_assign(vir::Allocator *a, uint32_t v)
             ax.cring[c] = (ax.cring[c] + 1) & 7;
         }
     }
-    ax.send[s] = std::max(ax.endp[v], ax.send[s]);
-    ax.send[s] = std::max(vir::alloc_definition_position(f, v), ax.send[s]);
+    if (ax.endp[v] > ax.send[s])
+        ax.send[s] = ax.endp[v];
+    if (vir::alloc_definition_position(f, v) > ax.send[s])
+        ax.send[s] = vir::alloc_definition_position(f, v);
     ax.slot[v] = s;
     a->out->statistics.spills++;
 }
@@ -1886,7 +1892,7 @@ static void alloc_state_save(vir::Allocator *a, uint32_t *off, uint32_t *cnt,
  * at once) */
 static bool alloc_value_is_read_next(vir::Allocator *a, uint32_t b, uint32_t q)
 {
-    auto *f = a->function;
+    auto *f = static_cast<vir::Function *>(a->function);
 
     if (ax.soff[b + 1] - ax.soff[b] > 2)
         return false;
@@ -2928,7 +2934,8 @@ static void alloc_slot_meet_live(vir::Allocator *a, AllocSlotShare *x,
             vir::alloc_slot_meet(
                 x, s,
                 ax.slot[x->value[q * 64 +
-                                 static_cast<uint32_t>(std::countr_zero(m))]]);
+                                 static_cast<uint32_t>(std::countr_zero(
+                                     static_cast<uint64_t>(m)))]]);
 }
 
 /* the values with a slot that instruction i uses: set in (or met with s when s is a slot) */
@@ -3194,8 +3201,8 @@ bool alloc_stores_hoist(Allocator *a)
         uint32_t from = alloc_loop_depth(a, edge->from);
         uint32_t to = alloc_loop_depth(a, edge->to);
 
-        from =
-            std::min(to, from); /* an edge out of a loop runs once per entry */
+        if (to < from)
+            from = to; /* an edge out of a loop runs once per entry */
         for (uint32_t m = edge->first; m < edge->first + edge->count; m++) {
             const EdgeMove *move = &ax.move[m];
 
@@ -3336,7 +3343,8 @@ bool alloc(vir::Function *f, const vir::Loops *lp,
             if (x <= e && !sm)
                 continue;
             if (gs != VIR_BLOCK_NONE && x <= ge && x <= e) {
-                ge = std::max(sm, ge);
+                if (sm > ge)
+                    ge = sm;
                 continue;
             }
             /* a group [gs, ge] ends: its targets of this loop take ge */

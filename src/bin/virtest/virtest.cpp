@@ -32,7 +32,6 @@
  * difference), or cannot be run (an instruction the interpreter lacks, too many steps).
  * --run prints each function's log, `; status` first; --args gives the argument pieces.
  */
-#include <algorithm>
 #include <array>
 #include "common/cmdlib.h"
 #include <stdio.h>
@@ -544,7 +543,7 @@ static bool add_steps(Step *steps, uint32_t *ns, const char *s, size_t n,
                 common::buffer_format_append(
                     err, "%s: unknown pass `%.*s` (passes: canon", path,
                     static_cast<int>(e - i), s + i);
-                for (const auto &info : common::vspan(all, np))
+                for (auto &info : common::vspan(all, np))
                     common::buffer_format_append(err, " %s", info.name);
                 common::buffer_string_append(err, ")\n");
                 return false;
@@ -1054,8 +1053,10 @@ int virtest_interpret(int argc, char **argv, int i)
             passes = argv[++i];
         } else if (!strcmp(argv[i], "--seeds") && i + 1 < argc) {
             seeds = static_cast<uint32_t>(strtoul(argv[++i], nullptr, 0));
-            seeds = std::max<uint32_t>(seeds, 1);
-            seeds = std::min<uint32_t>(seeds, 16);
+            if (seeds < 1)
+                seeds = 1;
+            if (seeds > 16)
+                seeds = 16;
         } else if (!strcmp(argv[i], "--seed") && i + 1 < argc) {
             seed = strtoull(argv[++i], nullptr, 0);
         } else if (!strcmp(argv[i], "--args") && i + 1 < argc) {

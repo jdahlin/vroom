@@ -1,7 +1,5 @@
 /* arm64 lowering of VIR: calls, sibling calls and parameters. */
 
-#include <algorithm>
-
 #include "common/attributes.h"
 #include "lowering-internal.h"
 #include "port/cpu.h"
@@ -153,8 +151,8 @@ VPRIV void a64_vir_call_lower(A64VirContext *L, uint32_t b, uint32_t i,
         L->skip = i + 1;
         return;
     }
-    e->outgoing_argument_bytes_max =
-        std::max<int64_t>(stk, e->outgoing_argument_bytes_max);
+    if (stk > e->outgoing_argument_bytes_max)
+        e->outgoing_argument_bytes_max = stk;
     e->has_calls = true;
     if (L->operand_registers[0] == vir::VirRegisterNone) {
         const vir::Insn *k = &f->insns[in->a];

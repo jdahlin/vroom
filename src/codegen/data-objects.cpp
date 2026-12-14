@@ -66,8 +66,8 @@ static void codegen_data_relocation_add(CodegenContext *e, uint64_t off,
         VCC_LITERAL(struct CodegenDataRelocation, off, ref, e->relocation_count,
                     add, 0, n == 8 ? 0 : (uint32_t)n, image_relative);
     e->relocation_count++;
-    e->relocation_end =
-        std::max(off + static_cast<uint64_t>(n), e->relocation_end);
+    if (off + static_cast<uint64_t>(n) > e->relocation_end)
+        e->relocation_end = off + static_cast<uint64_t>(n);
     codegen_reference_note(e, ref);
 }
 
@@ -155,7 +155,8 @@ static void codegen_data_initializer_store(CodegenContext *e, uint64_t off,
                 for (uint64_t k = v[3 * i]; k <= v[3 * i + 1]; k++)
                     codegen_data_initializer_store(e, off + k * es, et,
                                                    v[3 * i + 2]);
-                n = std::max<uint64_t>(v[3 * i + 1] + 1, n);
+                if (v[3 * i + 1] + 1 > n)
+                    n = v[3 * i + 1] + 1;
             }
             if (T(c, ty)->flags & cc::AstTypeFlagIncomplete)
                 codegen_data_store(
@@ -227,7 +228,8 @@ static void codegen_data_initializer_store(CodegenContext *e, uint64_t off,
 
         if (T(c, ty)->flags & cc::AstTypeFlagIncomplete)
             cap = n;
-        n = std::min(n, cap);
+        if (n > cap)
+            n = cap;
         for (uint64_t i = 0; i < n; i++)
             codegen_data_store(e, off + i, static_cast<uint8_t>(s->s[i]), 1);
         return;
@@ -381,8 +383,8 @@ static void codegen_data_initializer_store(CodegenContext *e, uint64_t off,
                         1,
                     (uint32_t)n);
                 e->relocation_count++;
-                e->relocation_end =
-                    std::max(off + static_cast<uint64_t>(n), e->relocation_end);
+                if (off + static_cast<uint64_t>(n) > e->relocation_end)
+                    e->relocation_end = off + static_cast<uint64_t>(n);
                 codegen_reference_note(
                     e, CODEGEN_REFERENCE_MAKE(CodegenReferenceLabel,
                                               cv.label - 1));
@@ -607,7 +609,8 @@ VPRIV void codegen_data_object_emit(CodegenContext *e, uint32_t s)
     }
     if (y.body)
         codegen_data_initializer_store(e, 0, y.type, y.body);
-    size = std::max(e->data.n, size); /* flexible array member initialised */
+    if (e->data.n > size)
+        size = e->data.n; /* flexible array member initialised */
     if (size == 0 && !y.body && codegen_type_is_array(c, y.type) &&
         (T(c, y.type)->flags & cc::AstTypeFlagIncomplete))
         size = codegen_type_size(

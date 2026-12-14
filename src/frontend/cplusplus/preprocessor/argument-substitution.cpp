@@ -172,7 +172,7 @@ void Preprocessor::emit(Substitution &s, const PreprocessingToken *tokens,
     if (!count)
         return;
     size_t first = out.size();
-    for (const auto &token : common::vspan(tokens, count))
+    for (auto &token : common::vspan(tokens, count))
         out.append(token);
     out[first].after_white_space = s.next_space;
     out[first].at_start_of_line = false;

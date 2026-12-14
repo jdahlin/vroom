@@ -1,4 +1,3 @@
-#include <algorithm>
 
 namespace ld
 {
@@ -677,8 +676,10 @@ static void pe_export_table()
         return;
     uint32_t max = 0, base = 0x10000, nnames = 0;
     for (uint32_t i = 0; i < cfg.nexports; i++) {
-        max = std::max<uint32_t>(cfg.exports[i].ordinal, max);
-        base = std::min<uint32_t>(cfg.exports[i].ordinal, base);
+        if (cfg.exports[i].ordinal > max)
+            max = cfg.exports[i].ordinal;
+        if (cfg.exports[i].ordinal < base)
+            base = cfg.exports[i].ordinal;
         if (!cfg.exports[i].no_name)
             nnames++;
     }

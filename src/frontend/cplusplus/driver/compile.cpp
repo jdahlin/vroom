@@ -734,7 +734,7 @@ static int compile(const CplusplusCompileOptions *o, pp::Context *p,
                 .call = o->probe, .context = o->probe_context};
     }
     compile_search_path(o->search, options);
-    for (const auto &embed_directory :
+    for (auto &embed_directory :
          common::vspan(o->embed_directories, o->embed_directory_count))
         options.embed_directories.append(embed_directory);
     OwnedObject<Preprocessor> pp_object(files, options);

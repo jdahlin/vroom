@@ -1,6 +1,5 @@
 /* function-builder.cpp: VIR built directly from a front end's calls
    (include/codegen/gen.h; doc/PLAN-cxx-vir.md CV1) */
-#include <algorithm>
 #include <array>
 #include <bit>
 #include <stdlib.h>
@@ -966,7 +965,8 @@ Value FunctionBuilder::square_root(Value a)
 /* the log2 of an alignment as an access's flags hold it: at most 32768 */
 static uint32_t access_alignment(uint32_t align)
 {
-    align = std::min<uint32_t>(align, 32768);
+    if (align > 32768)
+        align = 32768;
     return log2_of(align);
 }
 
@@ -1413,7 +1413,8 @@ static uint64_t piece_bytes(const Passing &p, uint32_t i)
     if (i + 1u < p.pieces)
         end = p.offsets[i + 1];
     uint64_t bytes = end - p.offsets[i];
-    bytes = std::min<uint64_t>(bytes, 8);
+    if (bytes > 8)
+        bytes = 8;
     if (p.classes[i] == vir::VirClassF32)
         bytes = 4;
     return bytes;

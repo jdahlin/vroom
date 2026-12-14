@@ -342,7 +342,7 @@ static void pe_section_chunk_write(ld::PeChunk *c, uint8_t *buf)
             } else {
                 selected = static_cast<uint16_t>(pe_output_count + 1);
             }
-            pe_add16(off, selected);
+            pe_add16(off, static_cast<uint16_t>(selected));
         } break;
         case ImageRelAmd64Secrel:
             if (!os) {

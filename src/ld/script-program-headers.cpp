@@ -1,7 +1,5 @@
 /* Segments declared by the script's PHDRS command. */
 
-#include <algorithm>
-
 #include "ld-internal.h"
 #include "common/span.h"
 
@@ -31,7 +29,8 @@ VPRIV void script_program_headers_create(ld::Context *ctx)
         os->load_segment = -1;
         if (!(os->flags & ld::ShfAlloc))
             continue;
-        min = std::min(os->address, min);
+        if (os->address < min)
+            min = os->address;
         if (os->program_header_name_count) {
             cur = os->program_header_names;
             ncur = os->program_header_name_count;

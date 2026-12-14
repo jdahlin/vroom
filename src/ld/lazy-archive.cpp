@@ -89,7 +89,7 @@ static const ld::ElfSymbol *lazy_object_globals(ld::Context *ctx,
     ctx->inputs.quiet = false;
     if (!ok)
         return nullptr;
-    for (const auto &section_header :
+    for (auto &section_header :
          common::vspan(o.section_headers, o.section_header_count))
         if (section_header.sh_type == ld::ShtSymtab) {
             const auto *y = reinterpret_cast<const ld::ElfSymbol *>(

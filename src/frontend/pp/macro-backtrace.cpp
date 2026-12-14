@@ -678,7 +678,8 @@ VPRIV void expansion_notes_adjust(pp::Context *p, pp::DiagRecord *top,
         !(xm = pp::expansion_find(p, d->loc, &b, &ee)))
         return;
     d->loc = b;
-    d->nspan = std::min<uint32_t>(d->nspan, 8);
+    if (d->nspan > 8)
+        d->nspan = 8;
     for (uint32_t i = 0; i < d->nspan; i++)
         if (d->span[i].b > b && d->span[i].b < ee) /* (in an argument) */
             os[static_cast<size_t>(nos++)] = d->span[i];

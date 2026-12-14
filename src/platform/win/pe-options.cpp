@@ -1,4 +1,3 @@
-#include <algorithm>
 
 namespace ld
 {
@@ -282,7 +281,8 @@ static void pe_def_file_read(const char *path)
     ptrdiff_t got =
         port::file_read_bytes(fd, text, static_cast<size_t>(st.st_size));
     port::file_close(fd);
-    got = std::max<ptrdiff_t>(got, 0);
+    if (got < 0)
+        got = 0;
     text[got] = 0;
     bool in_exports = false;
     for (char *line = text; line && *line;) {

@@ -4,7 +4,6 @@
  * Everything else is in the files beside it, one job each; as_SRC in the Makefile lists them. */
 #include "common/indexed-table.h"
 #include "port/strings.h"
-#include <algorithm>
 #include <array>
 #include <bit>
 #include "port/memory.h"
@@ -200,7 +199,8 @@ static VNOINLINE size_t statement_next_copy(as::Context *a, as::Frame *f)
                 q = as::statement_stop_find(p + 1, e);
             }
             auto k = static_cast<size_t>(q - p);
-            k = std::min(k, cap - n);
+            if (k > cap - n)
+                k = cap - n;
             memcpy(o + n, p, k);
             n += k;
             p = q;
@@ -1231,9 +1231,9 @@ int snippet_assemble(as::Context *a, const char *text, size_t len)
             } else {
                 selected = static_cast<int>(n);
             }
-            k += static_cast<size_t>(snprintf(a->messages + k,
-                                              sizeof a->messages - k,
-                                              "\n  in: %.*s", selected, s));
+            k += static_cast<size_t>(
+                snprintf(a->messages + k, sizeof a->messages - k,
+                         "\n  in: %.*s", static_cast<int>(selected), s));
             /* the instantiations it is in, innermost first (llvm-mc's notes) */
             for (int i = a->frame_count - 1;
                  i > 0 && a->frames[i].kind != as::AsFrameFile &&

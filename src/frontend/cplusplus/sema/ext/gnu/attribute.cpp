@@ -55,7 +55,6 @@
  * means, and which of them it takes, is not grammar.
  */
 #include "common/int128.h"
-#include <algorithm>
 #include <bit>
 #include <array>
 #include "../../../cplusplus-internal.h"
@@ -919,7 +918,8 @@ AnalysisResult SemanticAnalysis::gnu_attribute_specifier(SyntaxRef n,
                     at, "ext.gnu",
                     "an aligned attribute with an unrecognized argument form");
             }
-            g.aligned = std::max(alignment, g.aligned);
+            if (alignment > g.aligned)
+                g.aligned = alignment;
             continue;
         }
         if (rule->flag == GnuFlag::Constructor ||

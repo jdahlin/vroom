@@ -2,8 +2,6 @@
  * ms: the Microsoft convention (Windows x64; PLAN-win64.md WIN2): argument g in its position's register (rcx rdx r8 r9 or
  * xmm0-xmm3), else at 16 + 8g above the frame base (the caller's 32 bytes of shadow space below it). */
 
-#include <algorithm>
-
 #include "lowering-internal.h"
 
 /* Call words start with the hidden destination for a memory result. */
@@ -79,7 +77,7 @@ VPRIV uint8_t x64_vir_argument_register(const vir::Function *f, uint32_t sig,
             off = ((off - 16 + align - 1) & -align) +
                   16; /* (from the area's start) */
             if (g < words) {
-                *stack = (off + 8 * static_cast<int>(g));
+                *stack = static_cast<int>(off + 8 * static_cast<int>(g));
                 return vir::VirRegisterNone;
             }
             off += (VIR_GROUP_SIZE(w1) + 7) & ~7u;
@@ -376,7 +374,8 @@ VPRIV uint32_t vir_stack_argument_alignment(const vir::Function *f,
         if (VIR_GROUP_KIND(w0) == vir::VirGroupMem || ni + g > 6 ||
             nf + pieces - g > 8) {
             uint32_t a = 1u << VIR_GROUP_ALIGN_LOG2(w1);
-            align = std::max(a, align);
+            if (a > align)
+                align = a;
         } else {
             ni += g;
             nf += pieces - g;

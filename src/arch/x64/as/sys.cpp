@@ -649,7 +649,7 @@ VPRIV int x64_i_sys(as::Context *a, char *mn, as::XOp *o, int nops)
             } else {
                 selected = 0x02;
             }
-            std::array<uint8_t, 2> ops = {0x0f, selected};
+            std::array<uint8_t, 2> ops = {0x0f, static_cast<uint8_t>(selected)};
 
             if (o[0].kind == as::XkExpr)
                 o[0].kind = as::XkMem;
@@ -707,7 +707,8 @@ VPRIV int x64_i_sys(as::Context *a, char *mn, as::XOp *o, int nops)
             } else {
                 selected_2 = 0xf6;
             }
-            std::array<uint8_t, 3> ops = {0x0f, 0x38, selected_2};
+            std::array<uint8_t, 3> ops = {0x0f, 0x38,
+                                          static_cast<uint8_t>(selected_2)};
 
             if (o[1].kind == as::XkExpr)
                 o[1].kind = as::XkMem;
@@ -725,7 +726,8 @@ VPRIV int x64_i_sys(as::Context *a, char *mn, as::XOp *o, int nops)
             } else {
                 selected_3 = 0x1e;
             }
-            std::array<uint8_t, 2> ops = {0x0f, selected_3};
+            std::array<uint8_t, 2> ops = {0x0f,
+                                          static_cast<uint8_t>(selected_3)};
 
             return as::x64_emit_form(a, F(.w = o[0].size == 8, .rep = 0xf3,
                                           .op = ops.data(), .nop = 2,

@@ -107,7 +107,7 @@ static uint64_t tokens_hash(const lex::File *f)
     auto *b = static_cast<unsigned char *>(port::memory_map(cap));
     uint64_t h;
 
-    for (const auto &token : common::vspan(f->tok, f->ntok)) {
+    for (auto &token : common::vspan(f->tok, f->ntok)) {
         const lex::Token *t = &token;
         size_t l;
 

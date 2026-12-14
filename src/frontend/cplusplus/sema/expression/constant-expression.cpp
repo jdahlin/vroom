@@ -13,7 +13,6 @@
  * operator checks its own (signed overflow, division by zero, shifts).
  */
 #include "common/int128.h"
-#include <algorithm>
 #include <array>
 #include <bit>
 #include <math.h>
@@ -175,7 +174,8 @@ double half_rounded(double v)
     int exponent = 0;
     frexp(v, &exponent);
     int quantum = exponent - 11;
-    quantum = std::max(quantum, -24);
+    if (quantum < -24)
+        quantum = -24;
     /* (nearbyint rounds ties to even in the default mode) */
     double r = ldexp(nearbyint(ldexp(v, -quantum)), quantum);
     if (fabs(r) >= 65536.0)

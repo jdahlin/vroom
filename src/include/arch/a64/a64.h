@@ -201,10 +201,10 @@ int a64_asm(const char *mn, size_t mnlen, const A64Op *op, int nop,
 /* System register / PSTATE / operation-name lookups (generated tables). */
 int a64_sysreg(const char *name, size_t len,
                int write); /* op0:op1:CRn:CRm:op2 (16 bits) or -1 */
-int a64_cond(const char *s, size_t len); /* -1 if not a condition */
+int a64_cond(const char *name, size_t len); /* -1 if not a condition */
 
 /* Logical (bitmask) immediate: N:immr:imms (13 bits) or -1. */
-int a64_logimm(uint64_t imm, int is64);
+int a64_logimm(uint64_t v, int is64);
 
 /* ---- inline encoders for the emitter ---- */
 constexpr uint32_t a64_movz(int sf, unsigned rd, unsigned imm16, unsigned hw)

@@ -26,7 +26,6 @@
  */
 #include "common/attributes.h"
 #include "port/sync.h"
-#include <algorithm>
 #include <array>
 #include "common/literal.h"
 #include "../walk/walk.h"
@@ -622,7 +621,8 @@ static void virbuild_pass_read_cost_measure()
     for (int r = 0; r < 8; r++) {
         port::Perf a = port::performance_now(), b = port::performance_now();
 
-        best = std::min(port::performance_subtract(b, a).ins, best);
+        if (port::performance_subtract(b, a).ins < best)
+            best = port::performance_subtract(b, a).ins;
     }
     virbuild_pass_read_cost = best;
 }
@@ -998,7 +998,7 @@ static void virbuild_asm_template(void *context, uint32_t id, vir::Unit *u,
     const AstAsmStatement *a = &c->asms[id];
     auto string = [&](uint32_t s) {
         if (s)
-            return c->strs[s - 1].s;
+            return static_cast<const char *>(c->strs[s - 1].s);
         return "";
     };
     auto strings = [&](uint32_t n) {
@@ -1107,7 +1107,7 @@ VPRIV bool virbuild_pass_step_instrumented(CodegenContext *e, uint32_t i,
                 k++;
             const char *selected_2;
             if (b.p) {
-                selected_2 = b.p;
+                selected_2 = static_cast<char *>(b.p);
             } else {
                 selected_2 = "";
             }

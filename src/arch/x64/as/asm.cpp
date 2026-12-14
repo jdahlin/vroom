@@ -488,7 +488,7 @@ mem:
             } else {
                 selected = static_cast<int8_t>(r.reg);
             }
-            o->base = selected;
+            o->base = static_cast<int8_t>(selected);
             o->addr32 = r.cls == as::XrGpr && r.size == 4;
             if (r.cls != as::XrRip &&
                 (r.cls != as::XrGpr || (r.size != 8 && r.size != 4)))
@@ -1535,7 +1535,7 @@ static bool x64_needs_evex(const char *mn, common::VspanRange<const as::XOp> o)
         "vpopcntw",        "vpopcntd",        "vpopcntq",
     });
 
-    for (const auto &xop : o) {
+    for (auto &xop : o) {
         if (xop.mask || xop.broadcast)
             return true;
         if (xop.kind != as::XkReg)

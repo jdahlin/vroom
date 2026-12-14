@@ -32,7 +32,6 @@
  * ([cpp.cond]/10's undefined behavior, which diagnostics are issued), [impl.clang] clang's
  * choices are followed (its PPExpressions.cpp).
  */
-#include <algorithm>
 #include <array>
 #include <stdio.h>
 #include "port/strings.h"
@@ -1074,8 +1073,10 @@ size_t edit_distance(const char *a, size_t n, const char *b, size_t m)
         for (size_t j = 1; j <= m; j++) {
             size_t above = row[j];
             size_t best = previous + (a[i - 1] != b[j - 1]);
-            best = std::min(above + 1, best);
-            best = std::min(row[j - 1] + 1, best);
+            if (above + 1 < best)
+                best = above + 1;
+            if (row[j - 1] + 1 < best)
+                best = row[j - 1] + 1;
             row[j] = best;
             previous = above;
         }

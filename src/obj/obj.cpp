@@ -3,7 +3,6 @@
  * and its layout.  Resolving fixups is per CPU (arch/<cpu>/obj/fixup.c),
  * writing the file per format (platform/linux/elf.cpp, platform/darwin/macho.cpp).
  */
-#include <algorithm>
 #include <array>
 #include "port/memory.h"
 #include "common/literal.h"
@@ -558,8 +557,10 @@ uint8_t *elf_grow_slow(obj::ElfObj *o, uint32_t frag, size_t n)
            but still puts what the arena holds next on another page */
         cap = 256 - sizeof(obj::ElfChunk);
     }
-    cap = std::min<size_t>(cap, 1u << 20);
-    cap = std::max(cap, n);
+    if (cap > (1u << 20))
+        cap = 1u << 20;
+    if (cap < n)
+        cap = n;
     auto *c = static_cast<obj::ElfChunk *>(
         obj::rpush(&o->arena, sizeof(obj::ElfChunk) + cap, 16));
     c->next = nullptr;
@@ -621,7 +622,8 @@ void elf_align(obj::ElfObj *o, uint32_t frag, unsigned p2, int code,
 {
     obj::ElfFrag *f = obj::elf_frag(o, frag);
     obj::ElfSec *s = obj::elf_sec(o, f->sec);
-    s->align = std::max(p2, s->align);
+    if (p2 > s->align)
+        s->align = p2;
     if (f->sub || f->split)
         f->has_align |= 1u << p2; /* checked against the base at layout */
     uint64_t a = static_cast<uint64_t>(1) << p2,
@@ -693,7 +695,8 @@ void elf_code_slow(obj::ElfObj *o, uint32_t frag)
         return;
     } /* (no mapping symbols, no minimum alignment) */
     s->map = 1;
-    s->align = std::max<uint32_t>(s->align, 2);
+    if (s->align < 2)
+        s->align = 2;
     mapsym(o, frag, "$x");
 }
 void elf_data_slow(obj::ElfObj *o, uint32_t frag)

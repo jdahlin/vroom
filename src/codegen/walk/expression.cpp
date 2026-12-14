@@ -14,7 +14,6 @@
 #include "common/nonzero-or.h"
 #include "common/indexed-table.h"
 #include "common/int128.h"
-#include <algorithm>
 #include <bit>
 
 #include "common/attributes.h"
@@ -564,7 +563,8 @@ static CodegenLvalue walk_lvalue_emit_node_t(CodegenContext *e, uint32_t n)
 
             if (c->o->pic == 2)
                 def = cc::CcTlsGlobalDynamic;
-            def = std::max(want, def);
+            if (want > def)
+                def = want;
             if (def < cc::CcTlsInitialExec)
                 e->has_calls = true; /* (local-dynamic as general dynamic) */
             int selected;
@@ -830,7 +830,8 @@ static CodegenValue walk_bitfield_split_load_t(CodegenContext *e,
                           .register_number =
                               static_cast<uint8_t>(Target::op_treg(e))};
 
-        bits = std::min(bits, width);
+        if (bits > width)
+            bits = width;
         Target::op_load(e, v.register_number, &u, size, false);
         if (pos)
             v = Target::op_bin(e, lex::LexTokenGreaterGreater, 8, false, v,
@@ -861,7 +862,8 @@ static void walk_bitfield_split_store_t(CodegenContext *e, CodegenLvalue u,
                           .register_number =
                               static_cast<uint8_t>(Target::op_treg(e))};
 
-        bits = std::min(bits, width);
+        if (bits > width)
+            bits = width;
         uint64_t mask =
             (bits == 64 ? UINT64_MAX : (static_cast<uint64_t>(1) << bits) - 1)
             << pos;
@@ -966,7 +968,8 @@ static CodegenValue walk_bitfield_big_load_t(CodegenContext *e,
     for (unsigned i = 0; i < n; i++, out.offset += 8) {
         if (i * 64 < l->width) {
             unsigned bits = l->width - i * 64;
-            bits = std::min<unsigned int>(bits, 64);
+            if (bits > 64)
+                bits = 64;
             walk_value_free_t<Target>(e, &v);
             v = walk_bitfield_split_load_t<Target>(e, src, l->bit_offset,
                                                    static_cast<int>(bits));
@@ -1004,7 +1007,8 @@ static void walk_bitfield_wide_store_t(CodegenContext *e,
     int part = Target::op_treg(e);
     for (unsigned done = 0; done < l->width; done += 64) {
         unsigned bits = l->width - done;
-        bits = std::min<unsigned int>(bits, 64);
+        if (bits > 64)
+            bits = 64;
         Target::op_load(e, part, &src, 8, false);
         walk_bitfield_split_store_t<Target>(e, dst, l->bit_offset,
                                             static_cast<int>(bits), part);
@@ -1544,7 +1548,7 @@ static CodegenValue walk_cast_emit_t(CodegenContext *e, uint32_t n)
                         } else {
                             selected = 8;
                         }
-                        part.width = selected;
+                        part.width = static_cast<uint16_t>(selected);
                         part.is_signed = src.is_signed && bit + 8 >= src.width;
                         part.is_bitfield = 0;
                         v = walk_bitfield_split_load_t<Target>(
@@ -1910,7 +1914,7 @@ void walk_vla_sizes_evaluate_t(CodegenContext *e, cc::AstQualifiedType t,
             Target::op_tfree(e, r);
             W->vla_generations[a->n] = W->generation;
             W->vla_instances[a->n] = W->instance;
-            W->vla_offsets[a->n] = l.offset;
+            W->vla_offsets[a->n] = static_cast<int64_t>(l.offset);
         }
         t = a->base;
     }
@@ -2042,7 +2046,8 @@ void walk_vla_declare_t(CodegenContext *e, uint32_t s, bool zero)
         z = Target::op_toreg(e, &zv);
         {
             CodegenLvalue d = {.kind = CodegenLvalueRegister,
-                               .register_number = p.register_number,
+                               .register_number =
+                                   static_cast<uint8_t>(p.register_number),
                                .align = 8};
 
             Target::op_store(e, z, &d, 8);
@@ -4915,7 +4920,7 @@ static CodegenValue walk_builtin_emit_t(CodegenContext *e, uint32_t n)
                 } else {
                     selected = static_cast<uint8_t>(rb);
                 }
-                sl.register_number = selected;
+                sl.register_number = static_cast<uint8_t>(selected);
                 sl.offset = (k < na ? k : k - na) *
                             static_cast<int64_t>(codegen_type_size(c, ae));
                 if (codegen_type_is_bool_vector(c, at)) {

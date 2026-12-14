@@ -1,6 +1,5 @@
 /* reserve.cpp: address space mapped where it is touched (include/port/reserve.h) */
 #include "port/memory.h"
-#include <algorithm>
 #include <atomic>
 #include <array>
 #include <bit>
@@ -189,12 +188,12 @@ static void vaddress_grow(VaddressRange *r, uintptr_t a)
         scattered++;
     }
     size_t chunk = static_cast<size_t>(port::VaddressScattered) << scattered;
-    chunk =
-        std::max(chunk, vaddress_page); /* (16 or 64 KiB pages on some arm64) */
-
+    if (chunk < vaddress_page) /* (16 or 64 KiB pages on some arm64) */
+        chunk = vaddress_page;
     uintptr_t start = a & ~static_cast<uintptr_t>(chunk - 1);
     uint32_t k = std::atomic_ref(r->faults).load(std::memory_order_relaxed);
-    k = std::min<uint32_t>(k, port::VaddressChunkDoublings);
+    if (k > port::VaddressChunkDoublings)
+        k = port::VaddressChunkDoublings;
     size_t next = static_cast<size_t>(1) << (port::VaddressFirstChunkShift + k);
     /* within 64 KiB of it: an array written in order touches the page at
        the frontier, a hash table's slot lands there rarely */
@@ -204,11 +203,13 @@ static void vaddress_grow(VaddressRange *r, uintptr_t a)
         start = frontier;
         std::atomic_ref(r->faults).fetch_add(1, std::memory_order_relaxed);
     }
-    start = std::max(start, r->base);
+    if (start < r->base)
+        start = r->base;
 
     for (;;) {
         uintptr_t end = start + chunk;
-        end = std::min(end, end_of_range);
+        if (end > end_of_range)
+            end = end_of_range;
         int e = vaddress_map_fixed(start, end - start);
         if (!e) {
             /* a chunk over the frontier moves it (a race only leaves it
