@@ -907,6 +907,16 @@ AnalysisResult SemanticAnalysis::using_declarator(UsingDeclarator n,
                           "a using-declaration at namespace or block scope "
                           "cannot refer to a class member",
                           "namespace.udecl");
+    /* [ext:clang_later_edition_features] an enumerator named through its
+       scoped enumeration, before C++20: clang's extension warning */
+    if (!is_namespace(q.entity) && !names_class_member && !defining_class &&
+        entity_table[q.entity].kind == Entity::Kind::Enumeration &&
+        kind == Entity::Kind::Enumerator && !found.ambiguous &&
+        tokens.files.behavior.edition < StandardEdition::Cplusplus20) {
+        VTRY(ext, recoverable_extension_used(
+                      DiagnosticId::SemaUsingScopedEnumerator, t));
+        return using_enumerator(n, t, e, name);
+    }
     if (!is_namespace(q.entity) && !names_class_member)
         /* an enumerator named through its enumeration (C++20) */
         return not_supported_because(
