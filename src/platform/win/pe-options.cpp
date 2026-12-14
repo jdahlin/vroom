@@ -554,6 +554,7 @@ static bool pe_msvc_is_path(const char *a);
 static const char *pe_msvc_lookup(const char *name);
 static const char *pe_msvc_exists(const char *p);
 static void pe_msvc_env_read();
+static void pe_msvc_runtime_add();
 static void pe_defaultlib_exclude(const char *name);
 static void pe_alternate_name_add(const char *from, const char *to);
 static void pe_merge_add(const char *v);
@@ -916,6 +917,8 @@ static bool pe_options_parse(int argc, char **argv)
         }
         pe_error("unknown argument: %s", a);
     }
+    if (pe_msvc)
+        pe_msvc_runtime_add();
     if (build_id < 0) {
         cfg.build_id = cfg.debug == 2;
     } else {

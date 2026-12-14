@@ -485,53 +485,7 @@ int suite_main(int argc, char **argv)
     if (suite->native_c && !strcmp(host.os, "windows")) {
         /* COFF objects linked as link.exe would, against the MSVC libraries on LIB */
         build_args.add() = text_dup("--msvc");
-        /* the helpers a compiler for the target calls (128-bit division, half-float conversions, ...): vcc's own runtime, compiled once */
-        const std::array<const char *, 15> helpers = {"integer-divide.c",
-                                                      "integer-shift.c",
-                                                      "integer-float-convert.c",
-                                                      "integer-power.c",
-                                                      "small-float-convert.c",
-                                                      "complex-arithmetic.c",
-                                                      "float-rounding.c",
-                                                      "float-encoding.c",
-                                                      "quad-arithmetic.c",
-                                                      "quad-compare.c",
-                                                      "quad-convert.c",
-                                                      "real-math.c",
-                                                      "libc-missing.c",
-                                                      "bzero.c",
-                                                      "cxa-support.c"};
-        std::array<char, 4096> self = {};
-        port::process_executable(self.data(), self.size());
-        *port::path_last_separator(self.data()) = 0;
-        for (const char *helper : helpers) {
-            char *object = text_format("%s/runtime-%s.obj", out_dir, helper);
-            Array<char *> cc;
-            cc.add() = text_format("%s/vpp.exe", self.data());
-            cc.add() = text_dup("--target=x86_64-pc-windows-msvc");
-            cc.add() = text_dup("-O2");
-            cc.add() = text_dup("-ffreestanding");
-            cc.add() = text_dup("-fno-builtin");
-            cc.add() = text_dup("-c");
-            cc.add() =
-                text_format("%s/src/runtime/%s", host.source_root, helper);
-            cc.add() = text_dup("-o");
-            cc.add() = object;
-            cc.add() = nullptr;
-            char *log = text_format("%s.log", object);
-            int log_fd = port::file_create(log);
-            int status = port::process_run_in(cc.v[0], cc.v, nullptr, log_fd);
-            port::file_close(log_fd);
-            if (status != 0) {
-                size_t length = 0;
-                char *why = file_text(log, &length);
-                fprintf(stderr,
-                        "vtest: cannot compile the runtime's %s (%d): %.300s\n",
-                        helper, status, text_or_empty(why));
-            }
-            build_args.add() = text_dup("--link");
-            build_args.add() = object;
-        }
+        /* (the helpers a compiler for the target calls are vccrt.lib, a default library of vlink) */
         for (const char *l : {"msvcrt.lib", "vcruntime.lib", "ucrt.lib",
                               "kernel32.lib", "legacy_stdio_definitions.lib"}) {
             build_args.add() = text_dup("--link");

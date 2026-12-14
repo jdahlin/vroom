@@ -541,8 +541,34 @@ endif()
 if(TARGET vtest AND TARGET libvcc)
   add_dependencies(vtest libvcc) # (the images vtest links take libvcc.a)
 endif()
+if(TARGET vtest AND TARGET vccrt-msvc)
+  add_dependencies(vtest vccrt-msvc)
+endif()
 
-set(vcc_all ${libvcc_dep} compile-commands ${vtest_dep} v++ vlink vasm virtest viralloc task-test process-test)
+# vccrt.lib for x86_64-pc-windows-msvc: the helpers generated code calls, compiled by v++, archived by lib.exe,
+# found by vlink beside itself
+set(vccrt_msvc_dep "")
+if(MSVC)
+  set(vccrt_objects "")
+  foreach(helper integer-divide integer-shift integer-float-convert integer-power small-float-convert
+      complex-arithmetic float-rounding float-encoding quad-arithmetic quad-compare quad-convert real-math
+      libc-missing bzero cxa-support)
+    set(object "${CMAKE_BINARY_DIR}/vccrt/${helper}.obj")
+    add_custom_command(OUTPUT "${object}"
+      COMMAND ${CMAKE_COMMAND} -E make_directory "${CMAKE_BINARY_DIR}/vccrt"
+      COMMAND "${OUT}/vpp.exe" --target=x86_64-pc-windows-msvc -O2 -ffreestanding -fno-builtin -c
+              "${SRC}/runtime/${helper}.c" -o "${object}"
+      DEPENDS v++ "${SRC}/runtime/${helper}.c" "${SRC}/runtime/runtime-internal.h" VERBATIM)
+    list(APPEND vccrt_objects "${object}")
+  endforeach()
+  add_custom_command(OUTPUT "${OUT}/vccrt.lib"
+    COMMAND "${CMAKE_AR}" /nologo "/OUT:${OUT}/vccrt.lib" ${vccrt_objects}
+    DEPENDS ${vccrt_objects} VERBATIM)
+  add_custom_target(vccrt-msvc DEPENDS "${OUT}/vccrt.lib")
+  set(vccrt_msvc_dep vccrt-msvc)
+endif()
+
+set(vcc_all ${libvcc_dep} ${vccrt_msvc_dep} compile-commands ${vtest_dep} v++ vlink vasm virtest viralloc task-test process-test)
 if(NOT MSVC)
   list(APPEND vcc_all lextest)
 endif()

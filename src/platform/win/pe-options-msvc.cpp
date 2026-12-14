@@ -151,6 +151,23 @@ static void pe_msvc_env_read()
     }
 }
 
+/* vcc's run-time library for the target (vccrt.lib: __int128 and long double helpers, __cxa_atexit, ...), built
+   beside the linker: a default library of every link, as the CRT's own, so a program built outside vtest needs
+   nothing more */
+static void pe_msvc_runtime_add()
+{
+    static char self[4096];
+    char *last;
+
+    port::process_executable(self, sizeof self);
+    last = port::path_last_separator(self);
+    if (!last)
+        return;
+    strcpy(last + 1, "vccrt.lib");
+    if (pe_file_exists(self))
+        pe_input_add(pe_strdup(self), false, false, true);
+}
+
 /* "R,C" and "V,W" as the GNU forms take them */
 static const char *pe_msvc_comma(const char *v, char to)
 {
