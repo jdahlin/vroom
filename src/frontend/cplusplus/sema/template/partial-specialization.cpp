@@ -1263,6 +1263,37 @@ AnalysisResult SemanticAnalysis::substitute_specialization(
     return AnalysisResult::WellFormed;
 }
 
+bool SemanticAnalysis::pack_pattern_parameters(QualifiedType t,
+                                               OwnedArray<EntityIndex> &out,
+                                               uint32_t depth) const
+{
+    if (depth > 8)
+        return false;
+    const struct Type &r = type_table[t.unqualified()];
+    switch (r.kind) {
+    case Type::Kind::TemplateParameter:
+        if (!template_parameter_pack(r.entity))
+            return false;
+        if (std::find(out.begin(), out.end(), r.entity) == out.end())
+            out.append(r.entity);
+        return true;
+    case Type::Kind::LvalueReference:
+    case Type::Kind::RvalueReference:
+    case Type::Kind::Pointer:
+        return pack_pattern_parameters(r.operand, out, depth + 1);
+    case Type::Kind::Array:
+        if (r.entity) {
+            if (!template_parameter_pack(r.entity))
+                return false;
+            if (std::find(out.begin(), out.end(), r.entity) == out.end())
+                out.append(r.entity);
+        }
+        return pack_pattern_parameters(r.operand, out, depth + 1);
+    default:
+        return false;
+    }
+}
+
 bool SemanticAnalysis::pack_expansion_not_last(QualifiedType t,
                                                uint32_t depth) const
 {
@@ -1433,13 +1464,16 @@ bool SemanticAnalysis::deduce_pack_argument(const TemplateArgument &x,
                    one element, as a function parameter pack's does */
                 const QualifiedType pattern =
                     structured_pack_pattern(e.template_entity);
-                EntityIndex named;
-                if (pattern.unqualified())
-                    named = pack_pattern_parameter(pattern);
-                if (named && entity_table[named].value < d.size() &&
-                    k <= y.count) {
-                    const uint64_t slot = entity_table[named].value;
-                    OwnedArray<TemplateArgument> rest;
+                OwnedArray<EntityIndex> names;
+                bool usable = pattern.unqualified() &&
+                              pack_pattern_parameters(pattern, names) &&
+                              k <= y.count;
+                for (EntityIndex name : names)
+                    usable = usable && entity_table[name].value < d.size();
+                if (usable) {
+                    /* (the deduced element of each pack, argument by
+                       argument: names.size() of them per argument) */
+                    OwnedArray<TemplateArgument> collected;
                     for (uint32_t r = k; r < y.count; r++) {
                         const TemplateArgument &at =
                             pack_arguments[y.value + r];
@@ -1451,21 +1485,36 @@ bool SemanticAnalysis::deduce_pack_argument(const TemplateArgument &x,
                             one.append(d[j]);
                             one_set.append(set[j]);
                         }
-                        one[slot] = TemplateArgument{};
-                        one_set[slot] = false;
-                        if (!deduce_type(pattern, at.type, one, one_set,
-                                         true) ||
-                            !one_set[slot])
+                        for (EntityIndex name : names) {
+                            one[entity_table[name].value] = TemplateArgument{};
+                            one_set[entity_table[name].value] = false;
+                        }
+                        if (!deduce_type(pattern, at.type, one, one_set, true))
                             return false;
-                        rest.append(one[slot]);
+                        for (EntityIndex name : names) {
+                            const uint64_t slot = entity_table[name].value;
+                            if (!one_set[slot])
+                                return false;
+                            collected.append(one[slot]);
+                        }
                     }
-                    const TemplateArgument deduced_pack =
-                        make_pack({rest.data(), rest.size()});
-                    /* (explicitly specified elements must be the same) */
-                    if (set[slot])
-                        return d[slot] == deduced_pack;
-                    d[slot] = deduced_pack;
-                    set[slot] = true;
+                    for (size_t i = 0; i < names.size(); i++) {
+                        const uint64_t slot = entity_table[names[i]].value;
+                        OwnedArray<TemplateArgument> rest;
+                        for (size_t at = i; at < collected.size();
+                             at += names.size())
+                            rest.append(collected[at]);
+                        const TemplateArgument deduced_pack =
+                            make_pack({rest.data(), rest.size()});
+                        /* (explicitly specified elements must be the same) */
+                        if (set[slot]) {
+                            if (!(d[slot] == deduced_pack))
+                                return false;
+                            continue;
+                        }
+                        d[slot] = deduced_pack;
+                        set[slot] = true;
+                    }
                     return true;
                 }
                 if (matching_partial) {

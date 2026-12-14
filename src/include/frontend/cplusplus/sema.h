@@ -4107,6 +4107,11 @@ class SemanticAnalysis
     /* [temp.deduct.type]/5.7: t names a function type or a specialization
        with a pack expansion that is not the last parameter or argument */
     bool pack_expansion_not_last(QualifiedType t, uint32_t depth = 0) const;
+    /* the template parameters a pack pattern's structured type names
+       through references, pointers, cv and array element and bound; false
+       when it names another kind of type or a non-pack parameter */
+    bool pack_pattern_parameters(QualifiedType t, OwnedArray<EntityIndex> &out,
+                                 uint32_t depth = 0) const;
     /* whether a type is made of a template-parameter type at position from
        or after */
     bool depends_on_parameter_from(QualifiedType t, uint64_t from) const;
