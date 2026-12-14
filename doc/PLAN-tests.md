@@ -308,12 +308,13 @@ Checks and what clang's answer can be keyed on:
 |---|---|---|
 | verdicts | error lines per run (`-fsyntax-only`) | done: `src/test/cxx/sema/clang-oracle.tsv` (4930 runs, 511 KB), suite `cxx-sema`, identical to `cxx-sema.py --check` (verified on the same tree, 0 differences) |
 | declaration claims, type claims, constants | `-ast-dump=json` node per `FILE:LINE:COL`: type spelling, constant value | next |
-| layout | `-fdump-record-layouts` per record name and location | next |
+| layout | `-fdump-record-layouts` per record name | done: `clang-layouts.tsv` (4.8 MB), same 12 known layout failures as the Python |
 | symbols | mangled name per declaration location (`-emit-llvm` / `-ast-dump` mangledName) | next |
 | lookup | needs a clang query per name use; keyed on the use's location from the AST dump | to be checked: may keep only what `-ast-dump` resolves (DeclRefExpr/TypeLoc referenced decl location) |
 | lowering | compares vcc -O0 code with clang -O0 assembly: not an entity fact, so not snapshot-able | stays developer-only |
 
 `bench/cxx-sema.py` is a developer tool (not in CI: its `cxx-sema-claims` selftest and `--check` lines are
 removed from `src/ci-tests.cmake`) until each claim check has its snapshot; it is deleted with the last one.
-The snapshot mode (`vtest snapshot cxx-sema`, `LLVM=/usr/lib/llvm-23`) records the clang version in the file
-headers so a drift shows in a diff.
+`vtest snapshot cxx-sema` (LLVM=/usr/lib/llvm-23; runs `bench/cxx-sema-snapshot.py`, the only place clang runs) rewrites
+the recorded files; their headers hold clang's version and flags, a second run changes nothing.  `vtest suite cxx-sema
+--bless` rewrites the verdict, tree, crash and layout lines of `clang-failures.txt` and `clang-accepted.txt`.
