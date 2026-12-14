@@ -1,3 +1,4 @@
+/* vcc-requires: os=linux */  /* LP64: long is 64 bits (the Windows target is LLP64) */
 /* A builtin setjmp destination must preserve inherited callee-saves even
    without automatically promoted locals. Explicit register lifetimes make
    these values live for the reference compiler too. The intermediate frame

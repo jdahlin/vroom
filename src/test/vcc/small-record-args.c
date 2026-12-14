@@ -1,3 +1,4 @@
+/* vcc-requires: os=linux */  /* LP64: long is 64 bits (the Windows target is LLP64) */
 /* Small records passed by value: each of 1 to 8 bytes, and scalars next to
  * them that must still arrive extended, and returned by value; results the
  * same as clang's. */

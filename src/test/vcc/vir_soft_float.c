@@ -1,3 +1,4 @@
+/* vcc-requires: os=linux */  /* LP64: long is 64 bits (the Windows target is LLP64) */
 /* binary128 and halves through VIR (SPEC-vir.md 7.6): by value, aggregates of
    long double, arithmetic, comparisons, conversions */
 int printf(const char *, ...);

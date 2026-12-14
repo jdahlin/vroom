@@ -1,3 +1,4 @@
+/* vcc-requires: os=linux */  /* LP64: long is 64 bits (the Windows target is LLP64) */
 /* A load that repeats one of a dominating block (VIR at -O2: the second is the
    first's value when nothing between them may write those bytes, also round the
    loops the second one is in).  It must be read again when a store to the same

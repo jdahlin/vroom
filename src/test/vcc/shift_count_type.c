@@ -1,3 +1,4 @@
+/* vcc-requires: os=linux */  /* LP64: long is 64 bits (the Windows target is LLP64) */
 /* Shifts whose count has another width than the value, with the count's upper
  * bits set where the language allows it (VIR's shift-counts pass). */
 #include <stdio.h>

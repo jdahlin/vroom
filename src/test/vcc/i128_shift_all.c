@@ -1,3 +1,4 @@
+/* vcc-requires: os=linux */  /* LP64: long is 64 bits (the Windows target is LLP64) */
 /* __int128 shifts by every count 0..127 (x86-64: inline, no __ashlti3/__lshrti3/__ashrti3, as clang) */
 int printf(const char *, ...);
 typedef unsigned __int128 u128; typedef __int128 s128;

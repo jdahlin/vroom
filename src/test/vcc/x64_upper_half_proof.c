@@ -1,3 +1,4 @@
+/* vcc-requires: os=linux */  /* LP64: long is 64 bits (the Windows target is LLP64) */
 /* The upper half of an i32 a register holds is known clear when a 32-bit operation made it:
  * through a loop's block parameter when every incoming value is clear, and through the
  * truncation of an i64 whose high 32 bits are known zero.  Where the proof does not hold the

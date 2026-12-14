@@ -1,3 +1,4 @@
+/* vcc-requires: os=linux */  /* LP64: long is 64 bits (the Windows target is LLP64) */
 /* vcc-flags: -O3 */
 /* The loop vectorizer on 8-byte lanes (f64x2, i64x2; VIR at -O3): as vir_vec_loops.c, every loop
    at the trip counts 0-9 and 37, the arrays and the result printed, clang's scalar result the

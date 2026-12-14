@@ -1,3 +1,4 @@
+/* vcc-requires: os=linux */  /* LP64: long is 64 bits (the Windows target is LLP64) */
 /* constant shifts by the width or more, or by a negative count: clang folds
    them (with -Wshift-count-overflow) by taking width - 1 and shifting the
    other way for a negative count, so a static initializer stays constant.

@@ -1,3 +1,4 @@
+/* vcc-requires: os=linux */  /* LP64: long is 64 bits (the Windows target is LLP64) */
 /* A load after a join reads what an earlier load or store of its bytes left unless something
  * wrote them on a path between: the writers of a sibling branch, which no path passes, do not
  * count (zlib's send_bits), the ones on a path do, whether they alias (a pointer argument

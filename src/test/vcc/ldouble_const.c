@@ -1,3 +1,4 @@
+/* vcc-requires: os=linux */  /* LP64: long is 64 bits (the Windows target is LLP64) */
 /* long double constants are binary128 on aarch64 Linux and must be parsed
    and folded at that precision, not through double (TODO.md tier 1,
    "long double constants folded with strtod").  Checked by bit pattern so

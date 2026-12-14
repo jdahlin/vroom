@@ -1,3 +1,4 @@
+/* vcc-requires: os=linux */  /* LP64: long is 64 bits (the Windows target is LLP64) */
 /* Large initializers stay linear: 262144 plain elements, 65536 designated
    "[i].b = ..." elements (a sub-object each) and a string split by a
    designator (il_run once dropped covered runs with a scan per element:

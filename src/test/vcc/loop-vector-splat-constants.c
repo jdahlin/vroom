@@ -1,3 +1,4 @@
+/* vcc-requires: os=linux */  /* LP64: long is 64 bits (the Windows target is LLP64) */
 /* Vector splats of constants inside loops (made once in front of the loop at -O2,
    -fhoist-loop-constants): two equal ones shared, different lane types apart, more than
    the step takes, and a loop with a call (left alone). */

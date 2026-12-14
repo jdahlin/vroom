@@ -1,3 +1,4 @@
+/* vcc-requires: os=linux */  /* LP64: long is 64 bits (the Windows target is LLP64) */
 /* Loops with a small constant trip count that leave early (fully unrolled at -O2): a search
    returning what it found, two early exits, the found entry's fields read after a branch in
    the exit's code, the counter after the normal exit, and a selection loop that if-conversion

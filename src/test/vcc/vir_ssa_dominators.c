@@ -1,3 +1,4 @@
+/* vcc-requires: os=linux */  /* LP64: long is 64 bits (the Windows target is LLP64) */
 /* VIR's SSA in a function of thousands of blocks, where parameters are placed by the
    dominance frontiers (codegen/vir/ssa-dominators.cpp): values that live across every block,
    definitions on one arm only, loops, a goto into a loop and struct fields promoted to

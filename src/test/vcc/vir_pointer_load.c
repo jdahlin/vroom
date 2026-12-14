@@ -1,3 +1,4 @@
+/* vcc-requires: os=linux */  /* LP64: long is 64 bits (the Windows target is LLP64) */
 /* Pointer-only loads can use one typed value. Integer observations, stores,
  * calls changing the pointer's home, and volatile reads must retain meaning. */
 #include <stdio.h>

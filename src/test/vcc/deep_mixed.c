@@ -1,3 +1,4 @@
+/* vcc-requires: os=linux */  /* LP64: long is 64 bits (the Windows target is LLP64) */
 /* Generated: right-nested expressions of depth 10, 40, 200 in long, calls,
    __int128, double and long double; deeper than the temporaries, so vcc
    spills (TODO.md tier 3, "Register spilling"). */

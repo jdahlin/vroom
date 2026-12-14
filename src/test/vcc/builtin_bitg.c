@@ -1,3 +1,4 @@
+/* vcc-requires: os=linux */  /* LP64: long is 64 bits (the Windows target is LLP64) */
 /* __builtin_clzg / ctzg / popcountg: clang's type-generic bit counts, with
    and without the zero fallback, on every unsigned width up to 64 (found by
    make self-check: vcc's lexer uses __builtin_clzg). */

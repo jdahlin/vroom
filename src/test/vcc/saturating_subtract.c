@@ -1,3 +1,4 @@
+/* vcc-requires: os=linux */  /* LP64: long is 64 bits (the Windows target is LLP64) */
 /* The saturating subtraction's lanes, at the boundaries and for a w that no
  * 16-bit entry reaches (the vectorizer's guard). */
 #include <stdio.h>

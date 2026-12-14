@@ -1,3 +1,4 @@
+/* vcc-requires: os=linux */  /* LP64: long is 64 bits (the Windows target is LLP64) */
 /* vcc-flags: -O3 */
 /* The loop vectorizer's unsigned lane compares (vicmp ult/ule/ugt/uge), which
    x86-64 lowers as signed compares of the operands with the sign bit flipped

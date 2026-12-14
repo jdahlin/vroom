@@ -1,3 +1,4 @@
+/* vcc-requires: os=linux */  /* LP64: long is 64 bits (the Windows target is LLP64) */
 /* The zero extension of a byte or word to 64 bits of a 32-bit value whose own extension to 32
  * bits is numbered already (zlib's d_code(dist - 1): the compare reads the 16-bit value as an
  * int, the table index as a long) is the widening of that value, whose upper half is clear.
