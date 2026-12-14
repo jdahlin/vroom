@@ -1391,3 +1391,10 @@ resolves nowhere (`declared-templates.cpp`'s `template_type`,
 - [ ] **A64-pr94988**: gcc-dg/torture/pr94988 aborts at -O2 and -O3.
 - [ ] **A64-bitint-long-double**: `_BitInt` <-> `long double` (binary128) conversions fail at every width (bitint float/*-long_double, xfail).
 - [ ] **A64-tcc-95-bitfields**: tcc-tests2/95_bitfields prints different layout lines on arm64 than the x86-64 expectation; needs an arm64 expectation checked against clang.
+
+- cxx-lint baseline (found by T8, 2026-12-14): `ctest --preset generic -R cxx-lint` (`vtest check lint`) reports 196
+  entries above `bench/cxx-lint-baseline.json`: 104 in `src/test/codegen-units`, 70 in `src/bin/vtest` (the ported
+  suites), a few in `src/port` and the codegen headers (`custom-module-namespace-function` counts doubled because
+  the unit tests include them).  Kinds: modernize-use-designated-initializers, modernize-avoid-c-arrays, custom-no-conditional-operator
+  (19), modernize-redundant-void-arg, modernize-use-auto, loop-convert, reinterpret_cast.  Fix the code, do not bless.
+  *Validate:* `ctest --preset generic -R cxx-lint`.

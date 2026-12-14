@@ -433,3 +433,53 @@ vref-test: `bench/vref-test.py` stays a Python driver (CI job `vref`, after the 
 separate vref build and `git apply`.  It no longer names clang: the patched programs are compiled and run with the
 host compiler (`CC`, `CXX`).  Not run in this session (no vref build here).  The binding snapshots it does not cover
 are the `vref-bindings` suite.
+
+## T8 end state (2026-12-14, branch `tests/t8-cleanup`)
+
+Measured: `cd src && ctest --preset vtest -j 8` (87 tests: every vtest suite, check and unit test of the x86-64 job,
+cxx-run at -O0..3 included): **120 s wall** (second run, nothing else on the machine; 197 s on the first run while
+a build ran beside it), all 87 pass.  `vtest check all` 0.4 s, 0 failed.  The first run found one real failure,
+`vlink-pe-bad` (533 cases): a suite that wrote generated inputs into its output directory lost them to `rm -rf`
+under ctest's `-d` (and wrote them to `./(null)` without `-d`, which had been committed); `suite_main` now chooses and
+makes the directory before collecting.
+
+Status by step:
+
+| step | state |
+|---|---|
+| T0 | baselines for vcc-x86 and the generic job measured; the rest by the numbers in the commit messages of T4-T7 |
+| T1-T4 | done (`vtest collect|suite|run`, `.expect`/`.symbols`/`.stderr`, bless, cxx-run) |
+| T5 | done: gcc, gcc-dg, gcc-execute, tcc, inline, alias, vcc suites; `vcc-x86.py`, `vcc-gcc-dg.py`, `vcc-torture-execute.py` deleted |
+| T6 | arm64 done through the system loader and `ld.lld`, verified under qemu-aarch64 only (no arm64 host here); open: `A64-vlink-glibc` (vlink for aarch64 glibc executables, then the link line moves in process), macOS arm64 (no host) |
+| T7 | done for the VIR, records, diag, C++ front end, native, asm and check families (106 scripts deleted); open: `vir-run-check-a64`, `eh-lsda`, the `vccd` cases, `vref-test` (needs the separate vref build), `gen-diagids`, the `cxx-sema` claim modes that need clang, onboarding's render and SARIF layers inside `vcc-mutate.py` |
+| T8 | stale references retargeted (AGENTS.md command list, `.github/workflows/x86.yml`, `bench/refactor.py`'s checks, TODO.md and the plans); `bench/vtestlib.py` and the 105 other scripts are gone.  `vcc-ctests.py` stays for the asan, tsan, macos and musl entries and for the scripts that import it (`vcc-same.py`, `vcc-darwin-s.py`, `vcc-abi.py`, `cxx-c-suites.py`, `vcc-mutate.py`, `debug-coverage.py`, `x86host.py`); `bench/hostenv.py` stays (imported by `refactor.py`, `record-passes.py`, `sqlite/run.py`, `llvm-test-suite/run.py` and others).  Sanitizer presets: `ctest --preset asan|tsan|tsan-vccd|musl|macos|msvc` exist; not run here |
+
+Unreferenced, candidates for removal (nothing in CI, the docs or another script names them; the user decides):
+
+| script | purpose |
+|---|---|
+| `alloc-compare.py` | register allocation quality, vcc against clang and gcc, per function, from -S output |
+| `cxx-deep.py` | deep expression shapes in the C++ front end (long operator chains, comma lists) |
+| `cxx-libcxx-tests.py` | libc++'s own test suite (libcxx/test/std) through vpp |
+| `frame-sizes.py` | per-function stack frames of one TU, vpp -S against clang -S |
+| `libcxx-build.py` | compile libc++ and libc++abi themselves with vpp and link them |
+| `test-vcc-small.py` | LLVM directory selection and upstream output comparator check |
+| `vcc-bodies.py` | how much of what the parser sees is header function bodies a TU never uses |
+| `vccdm.py` | kernel TUs through one private vccd by several process groups (Q-SCHED-01) |
+| `vcc-kbuild.py` | build the kernel with vcc's code generator, link with kbuild/lld |
+| `vcc-kernel-time.py` | vpp child CPU time during kbuild (standalone, no server cache) |
+| `vcc-mulconst-parity.py` | O0/VCC_NOOPT and overflow-builtin controls against a frozen compiler |
+| `vcc-opt-cost.py` | bounded four-target O2 compiler-work gate by Callgrind Ir |
+| `vcc-x86-unwind-locals.py` | recover promoted x86 callee-save registers through libgcc's unwinder |
+| `vir-clones.py` | semantic clones in vcc's own sources, found through VIR |
+| `vld-rcmp.py` | (no docstring) vld relocation comparison |
+| `vlink-msvc-directives.py` | MSVC COFF /MERGE directives against the Windows PE linker |
+
+`ctest --preset generic -j 8` (109 tests, 79 s wall; it runs without work/ corpora here): 106 pass.  Failures found and
+fixed: `cxx-spec-refs` (a `[ext:clang]` comment in `decl-specifier.cpp` named no extension: now `[impl.clang]`) and
+`cxx-syntax-views` (it read `work/spec` while `generic.spec` was still fetching it: now `FIXTURES_REQUIRED spec`).  Open,
+recorded in TODO.md ("cxx-lint baseline"): `cxx-lint` reports 196 files over `bench/cxx-lint-baseline.json`, mostly the
+new vtest sources and `src/test/codegen-units` (designated initializers, C arrays, `?:`, `reinterpret_cast`, module
+namespace functions) from the parallel branches.
+
+Not run in this session: `ctest --preset arm64`, `macos`, `musl`, `msvc`, `asan`, `tsan` (other hosts or sanitizer builds), anything under `work/` (kernel, PostgreSQL, V8, Skia, Stockfish, the fetched suites).

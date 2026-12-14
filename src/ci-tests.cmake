@@ -192,7 +192,7 @@ set_tests_properties(arm64.vref PROPERTIES FIXTURES_REQUIRED build-vref)
 # work/spec is made by generic.spec, and the examples rendered into it by generic.cxx-spec-render
 set_tests_properties(generic.spec PROPERTIES FIXTURES_SETUP spec)
 set_tests_properties(generic.spec-examples generic.cxx-spec-refs generic.cxx-spec-render generic.cxx-spec-conformance
-  generic.cxx-syntax-conformance PROPERTIES FIXTURES_REQUIRED spec)
+  generic.cxx-syntax-conformance generic.cxx-syntax-views PROPERTIES FIXTURES_REQUIRED spec)
 set_tests_properties(generic.cxx-spec-render PROPERTIES FIXTURES_SETUP spec-render)
 set_tests_properties(generic.cxx-spec-conformance PROPERTIES FIXTURES_REQUIRED "spec;spec-render")
 
