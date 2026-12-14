@@ -4117,6 +4117,24 @@ SemanticAnalysis::call_with(SyntaxRef n, ExpressionMeaning &f,
             }
             if (r != AnalysisResult::WellFormed)
                 return r;
+            /* [expr.call]/6: "The destructor for the parameter is
+               potentially invoked ([class.dtor]) in the context of the
+               call": a deleted or inaccessible one is ill-formed
+               ([dcl.fct.def.delete]/2), in a decltype operand too
+               ([dcl.type.decltype]/2's example) */
+            if (type_table[parameter.unqualified()].kind ==
+                Type::Kind::ClassType) {
+                EntityIndex sub = type_table[parameter.unqualified()].entity;
+                if (entity_table[sub].kind == Entity::Kind::ClassType &&
+                    (destructor_deleted(sub) ||
+                     (entity_table[sub].details().destructor &&
+                      !accessible(entity_table[sub].details().destructor))))
+                    return ill_formed(n,
+                                      "the destructor of a by-value parameter "
+                                      "is potentially invoked by the call and "
+                                      "it is deleted or inaccessible",
+                                      "expr.call");
+            }
             argument_nodes.append(value.node);
             continue;
         }
