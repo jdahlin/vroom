@@ -5,8 +5,7 @@
  * It holds the thread's context (struct vir_context: the arrays every function of the thread lives in,
  * and the constant table with its generation), and the few functions that cross a file (the
  * terminator of a block, successor lists, the constant table, unit allocation).  A shared function
- * is VPRIV, static in the unity build (`make VCC_UNITY=` compiles the files one by one and every
- * file compiles alone).  vir_context is per thread and not locked: a function and its context are
+ * is VPRIV (extern, every file compiles alone).  vir_context is per thread and not locked: a function and its context are
  * used by one thread.  loops.c, register-allocation.c, register-allocation-check.c and register-allocation-print.c are separate translation units
  * (own statics) and include this too.
  */
@@ -25,11 +24,7 @@
 #include "vir/vir.h"
 
 #ifndef VPRIV
-#ifdef VCC_UNITY
-#define VPRIV static
-#else
 #define VPRIV
-#endif
 #endif
 
 namespace vir

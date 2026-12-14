@@ -234,8 +234,7 @@ relative to it); `TODO.md` stays at the top.
     one module (`obj_SRC`, internal header `objimpl.h`).
   - `vir/inline.cpp` (`include/vir/inline.h`): inlining on VIR, today of the
     directly built C++ functions (doc/PLAN-vir-inline.md).
-  - `vir/`: VIR, the SSA IR of `-O2` (SPEC-vir.md; one module `vir_SRC`, a unity
-    TU like `as`): `vir.h` the public format
+  - `vir/`: VIR, the SSA IR of `-O2` (SPEC-vir.md; one module `vir_SRC`): `vir.h` the public format
     (instruction, block, slot, function, the opcode table `opcode-table.cpp` that the
     printer, parser and verifier all read), `vir.cpp` the thread's reservations
     and construction (hash-consed constants, `extra` lists), `vir_cfg_build`,
@@ -276,7 +275,7 @@ relative to it); `TODO.md` stays at the top.
     included by `codegen/codegen-internal.h`), expressions, statements, calls (AAPCS64
     and Apple's), builtins, inline asm, the record optimizer (`opt.cpp`), the
     printer (`print.cpp`) and the encoder of records (`obj.cpp`).  It is compiled
-    in the `codegen` unity TU (`codegen_SRC`), so VPRIV stays static.
+    in the `codegen` module (`codegen_SRC`).
   - `codegen/walk/` and `codegen/rec/`: the shared AST walker (`walk.h`: folding,
     frame slots, labels, the call sequence; it calls a CPU only through
     `LO()`) and the machine records with their per-CPU op table (`record.h`),
@@ -323,10 +322,9 @@ relative to it); `TODO.md` stays at the top.
     keep it buildable by vcc are in `runtime-internal.h`.
   - `frontend/pp/`, `frontend/c/` and `codegen/` (with `arch/<cpu>/codegen/`) are directories of
     files by topic, one internal header each (`pp-internal.h`, `cc-internal.h`, `codegen-internal.h`) with the types, macros
-    and prototypes the files share; a shared function is `VPRIV` (static in
-    the unity build).  Each such module is compiled as one TU by default
-    (`unity/MOD.cpp` in the CMake tree #includes the files in `MOD_SRC`, SQLite
-    style); `--no-unity` (`-DVCC_UNITY=OFF`) compiles file by file, and every file must compile alone.
+    and prototypes the files share; a shared function is `VPRIV` (extern).  Every file
+    compiles alone (no unity build: it made the C++ front end one 35 s TU), and each
+    module's internal header is precompiled.
   - `test/`: the test inputs (`test/vcc/` our regression tests, `diag/`,
     `vir/`, `abi/`, `vas/`, the vendored `gcc-torture/`, `tcc-tests2/`,
     `c90/`, ...; the runtime in `rt/`) and `test/fuzz/` (see Fuzzing).
@@ -354,7 +352,6 @@ cd src && cmake --preset vcc && cmake --build --preset vcc && ctest --preset vcc
 ctest --preset vcc -L fast -j 8     # labels: fast, vir, x86, arm64, generic (no work/ corpora), vtest; presets vir|x86|arm64|generic|asan|tsan|musl|macos|msvc run one label; `ctest -N` lists
 build/linux/src/vtest suite NAME [-O L] [-k PAT] [-j N] [--bless]   # one suite by name (`vtest suite` lists them); `vtest check NAME|all [--selftest]`; `vtest gen NAME [--check]`; `vtest snapshot cxx-sema`
 cd src && cmake --preset vcc && cmake --build --preset vcc   # all vcc tools, hosted in GNU C++23 (src/CMakeLists.txt, CMake + Ninja, ccache when installed; tree build/cmake/vcc, tools in build/linux/src)
-cmake --preset vcc-parts && cmake --build --preset vcc-parts   # file by file: each file compiles alone
 cmake --build --preset vcc --target cplusplus-check   # the C++ front end's files, each alone with its flags (CPLUSPLUS_FLAGS: no RTTI, -Werror; ~3 s)
 cmake --preset vcc -DVCC_LTO=-flto=thin   # any cache option of src/CMakeLists.txt (VCC_PGO, VCC_HOST_CPU, VCC_WERROR, VCC_CCACHE=OFF, ...); nothing is read from the environment
 build/linux/src/vtest check host-portability [--check] [-v]   # what keeps vcc's sources buildable by MSVC (doc/PLAN-msvc-host.md; <0.2 s)
@@ -412,7 +409,7 @@ vtest snapshot cxx-sema            # developer-only, run rarely: records those f
 build/linux/src/vtest suite cxx-run -j 6 [-O 0|1|2|3] [-k PAT] [--bless]   # src/test/cxx/run built by vcc's driver and vlink in one process, run, judged against NAME.expect (exit status, stdout) and, at -O0, NAME.symbols (the object's defined symbols = clang -O0's); no clang at test time; /* cxx-run-flags: F */, cxx-run-units, cxx-run-xfail (+ -levels), cxx-run-requires: cpu=; ctest -L vtest runs it at -O0..3 with VCC_VMREG_CHECK=1 (~4 s a level)
 build/linux/src/vtest suite cxx-depfile   # C++ -MD/-MMD/-MP depfiles vs clang++'s (checked in: src/test/cxx/depfile), the job run from another directory (<0.1 s)
 build/linux/src/vtest suite cxx-apple      # src/test/cxx/apple: arm64-apple-macos built straight to VIR (-fvir-cxx=only), compile only, assembly checked per function (<1 s)
-cmake --build --preset vcc --target compile-commands   # build/linux/src/compile_commands.json: every compile of vcc (--no-unity: file by file, from a tree of its own)
+cmake --build --preset vcc --target compile-commands   # build/linux/src/compile_commands.json: every compile of vcc
 build/linux/src/vref rename-symbol FILE LINE:COL NEW > p.patch   # = vpp --rename-symbol: a C++ entity renamed in every TU of compile_commands.json, in one process, checked by running the TUs that read an edited file again on the edited text (doc/vref.md, ~3 s for owned_array)
 vtest suite vref                    # vref's commands (after `cmake --build --preset vcc --target vref`): C refactorings, recipes and rename-symbol over C++ TUs; each patch applied in process and the result compiled by vcc and run natively (<2 s)
 vtest check lambda-escape [--selftest]   # clang-query: no lambda that captures by reference is stored, returned, put on the heap or cast to void * (frontend/cplusplus/lambda-escape.query, cases src/test/cxx/lambda-escape; ~10 s)

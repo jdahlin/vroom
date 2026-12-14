@@ -13,7 +13,10 @@ function(codegen_unit name std)
   add_executable(unit-${name} EXCLUDE_FROM_ALL ${source})
   target_include_directories(unit-${name} PRIVATE ${SRC} ${SRC}/include ${SRC}/include/host-posix
                              ${OUT}/generated/include)
-  target_compile_options(unit-${name} PRIVATE -std=gnu++${std} -DVCC_UNITY -Wno-c++11-narrowing -O1 -g ${ARGN})
+  target_compile_options(unit-${name} PRIVATE -std=gnu++${std} -Wno-c++11-narrowing -O1 -g -ffunction-sections -fdata-sections ${ARGN})
+  # the implementation file calls VPRIV helpers the unit does not define: they are
+  # extern now, so drop the functions the unit never reaches instead of failing the link
+  target_link_options(unit-${name} PRIVATE -Wl,--gc-sections)
   set_target_properties(unit-${name} PROPERTIES RUNTIME_OUTPUT_DIRECTORY "${UNIT_OUT}")
   add_test(NAME unit-${name} COMMAND unit-${name})
   set_tests_properties(unit-${name} PROPERTIES LABELS "unit;fast;arm64;generic" FIXTURES_REQUIRED unit-tests TIMEOUT 60)
@@ -36,7 +39,10 @@ function(codegen_unit_mutant name unit implementation std from to)
   add_executable(unit-${name} EXCLUDE_FROM_ALL "${UNIT_OUT}/${name}.cpp")
   target_include_directories(unit-${name} PRIVATE ${SRC} ${SRC}/include ${SRC}/include/host-posix
                              ${OUT}/generated/include ${directory})
-  target_compile_options(unit-${name} PRIVATE -std=gnu++${std} -DVCC_UNITY -Wno-c++11-narrowing -O1 -g)
+  target_compile_options(unit-${name} PRIVATE -std=gnu++${std} -Wno-c++11-narrowing -O1 -g -ffunction-sections -fdata-sections)
+  # the implementation file calls VPRIV helpers the unit does not define: they are
+  # extern now, so drop the functions the unit never reaches instead of failing the link
+  target_link_options(unit-${name} PRIVATE -Wl,--gc-sections)
   set_target_properties(unit-${name} PROPERTIES RUNTIME_OUTPUT_DIRECTORY "${UNIT_OUT}")
   add_test(NAME unit-${name} COMMAND ${CMAKE_COMMAND} -DPROGRAM=$<TARGET_FILE:unit-${name}> -P ${SRC}/unit-mutant.cmake)
   set_tests_properties(unit-${name} PROPERTIES LABELS "unit;fast;arm64;generic" FIXTURES_REQUIRED unit-tests TIMEOUT 60)

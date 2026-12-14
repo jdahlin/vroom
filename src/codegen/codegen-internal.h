@@ -6,8 +6,7 @@
  * backend uses (types, symbols, references, constant folding, the optimizer helpers of opt/), and the
  * prototypes of the files in codegen/.  arm64's a64impl.h is included at its end.
  *
- * Every file of the code generator is compiled into one translation unit (obj/unity/codegen.c), so
- * a shared function is VPRIV (static); every file must still compile alone (`make VCC_UNITY=`).
+ * Every file of the code generator compiles alone; a shared function is VPRIV (extern).
  * A function here is called from many threads, one ecx each: the emitter's unit-wide tables are
  * shared and either immutable after the prepass, atomic, or under a named mutex (emu, cmu, dmu);
  * everything else of a function lives in its ecx.  The comment below is the design of the direct
@@ -86,14 +85,9 @@
 
 #include "identifier-equal.h"
 
-/* functions one file defines and another calls: static when the directory is
-   compiled as one TU (VCC_UNITY, the default build), so they stay internal */
+/* functions one file defines and another calls (external: each file compiles alone) */
 #ifndef VPRIV
-#ifdef VCC_UNITY
-#define VPRIV static
-#else
 #define VPRIV
-#endif
 #endif
 
 /* Exact allocation/cell analysis shared by machine-record optimizers. */
@@ -1835,7 +1829,7 @@ VPRIV bool x64_vir_function_lower(CodegenContext *e, uint32_t s,
 VPRIV bool a64_vir_function_lower(
     CodegenContext *e, uint32_t s,
     const char **why); /* codegen/vir/a64.c: the built VIR as arm64 records */
-/* data, not a function: without VCC_UNITY a declaration without extern would
+/* data, not a function: a declaration without extern would
    be a tentative definition in every file that includes this header */
 extern const VirbuildFailureInfo virbuild_failure_table[VirbuildFailureCount];
 

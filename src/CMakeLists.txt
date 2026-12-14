@@ -42,13 +42,9 @@ elseif(NOT VCC_SANITIZE STREQUAL "")
   message(FATAL_ERROR "VCC_SANITIZE=${VCC_SANITIZE}: address, thread or empty")
 endif()
 set(VCC_OUT "${vcc_default_out}${vcc_out_suffix}" CACHE PATH "Where the tools go (the Makefile's OUT)")
-option(VCC_UNITY "Compile each split module as one TU (the Makefile's VCC_UNITY=y)" ON)
 option(VCC_WERROR "Warnings are errors" ON)
 option(VCC_EXTRA_WARNINGS "The warnings beyond -Wall -Wextra (the Makefile's VCC_WARN)" ON)
 option(VCC_REFACTOR "Occurrence recording for vref (-DVCC_REFACTOR; vref's own build)" OFF)
-# The big modules are always compiled file by file (a unity TU of the C++ front
-# end is one 40+ s job on one core); the small ones stay unity TUs.
-set(split_modules cplusplus codegen cc vir)
 set(VCC_LTO "" CACHE STRING "LTO flag, e.g. -flto=thin (off: the split modules are one TU each)")
 set(VCC_PGO "" CACHE STRING "PGO flag: -fprofile-instr-generate, or -fprofile-instr-use=/abs/merged.profdata")
 set(VCC_HOST_CPU "" CACHE STRING "Host CPU flags (default: -mcpu=native or apple-m1 on arm64, -march=x86-64 -mtune=generic on x86-64)")
@@ -374,20 +370,21 @@ add_custom_target(clang-builtin-reader-check
           --reader $<TARGET_FILE:${reader_target}> --output-root ${GEN}
   DEPENDS builtin-registrations WORKING_DIRECTORY "${SRC}" USES_TERMINAL)
 
-# ---- modules: one unity TU (obj/unity/MOD.cpp) or their files ----
-set(unity_dir "${CMAKE_BINARY_DIR}/unity")
+# ---- modules: their files, each compiled alone ----
+# A module's internal header is parsed once (precompiled): the headers are ~30 %
+# of a file's compile time.  The C++ front end's is sema.h, below.
+set(cc_PCH frontend/c/cc-internal.h)
+set(pp_PCH frontend/pp/pp-internal.h)
+set(codegen_PCH codegen/codegen-internal.h)
+set(driver_PCH driver/driver-internal.h)
+set(as_PCH as/as-internal.h)
+set(obj_PCH obj/objimpl.h)
+set(vir_PCH vir/vir-internal.h)
 function(vcc_module name)
   cmake_parse_arguments(PARSE_ARGV 1 A "" "" "FLAGS")
-  if(VCC_UNITY AND NOT name IN_LIST split_modules)
-    set(text "#define VCC_UNITY 1\n")
-    foreach(f IN LISTS ${name}_SRC)
-      string(APPEND text "#include \"${SRC}/${f}\"\n")
-    endforeach()
-    # rewritten only when the list of files changes
-    file(CONFIGURE OUTPUT "${unity_dir}/${name}.cpp" CONTENT "${text}" @ONLY)
-    vcc_objects(mod_${name} UNITY SOURCES "${unity_dir}/${name}.cpp" FLAGS ${A_FLAGS})
-  else()
-    vcc_objects(mod_${name} SOURCES ${${name}_SRC} FLAGS ${A_FLAGS})
+  vcc_objects(mod_${name} SOURCES ${${name}_SRC} FLAGS ${A_FLAGS})
+  if(${name}_PCH)
+    target_precompile_headers(mod_${name} PRIVATE "${SRC}/${${name}_PCH}")
   endif()
 endfunction()
 foreach(m cc pp codegen driver as obj vir)
@@ -416,17 +413,10 @@ vcc_objects(ld_files SOURCES ${LD_SRC})
 set(AS_OBJ as_files mod_as mod_obj)
 set(PP_OBJ pp_files mod_cc mod_pp mod_codegen mod_driver mod_vir mod_gen vira mod_cplusplus cxxlower)
 # the ELF linker with main() for vlink, and without it (ld_main) for vtest
-if(VCC_UNITY)
-  vcc_objects(ld_vlink SOURCES ld/ld.cpp FLAGS -DVLD_MAIN)
-  vcc_objects(ld_lib SOURCES ld/ld.cpp)
-  set(VLINK_LD ld_vlink)
-  set(LD_LIB ld_lib)
-else()
-  vcc_objects(ld_parts SOURCES ${LD_PARTS})
-  vcc_objects(ld_main SOURCES ld/vlink-main.cpp FLAGS -DVLD_MAIN)
-  set(VLINK_LD ld_parts ld_main)
-  set(LD_LIB ld_parts)
-endif()
+vcc_objects(ld_parts SOURCES ${LD_PARTS})
+vcc_objects(ld_main SOURCES ld/vlink-main.cpp FLAGS -DVLD_MAIN)
+set(VLINK_LD ld_parts ld_main)
+set(LD_LIB ld_parts)
 
 # ---- the tools (make vcc) ----
 set(vpp_sources bin/vpp/vpp.cpp bin/vpp/rename-symbol.cpp)
@@ -541,7 +531,7 @@ if(NOT VCC_REFACTOR)
     COMMAND chmod +x "${OUT}/vref"
     COMMAND ${CMAKE_COMMAND} -S "${SRC}" -B "${CMAKE_BINARY_DIR}/vref-lib" -G "${CMAKE_GENERATOR}"
             -DCMAKE_C_COMPILER=${CMAKE_C_COMPILER} -DCMAKE_CXX_COMPILER=${CMAKE_CXX_COMPILER}
-            -DVCC_REFACTOR=ON -DVCC_UNITY=${VCC_UNITY} -DVCC_OUT=${OUT}/vref-lib
+            -DVCC_REFACTOR=ON -DVCC_OUT=${OUT}/vref-lib
             -DVCC_HOST_CPU=${VCC_HOST_CPU}
     COMMAND ${CMAKE_COMMAND} --build "${CMAKE_BINARY_DIR}/vref-lib" --target vpp
     USES_TERMINAL VERBATIM)

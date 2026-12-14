@@ -27,14 +27,9 @@
 #include "common/scoped-cleanup.h"
 #include "arch/x64/x86features.h"
 
-/* functions one file defines and another calls: static when the driver is
-   compiled as one TU (VCC_UNITY, the default build), so they stay internal */
+/* functions one file defines and another calls (external: each file compiles alone) */
 #ifndef VPRIV
-#ifdef VCC_UNITY
-#define VPRIV static
-#else
 #define VPRIV
-#endif
 #endif
 
 namespace driver

@@ -4,10 +4,7 @@
  * functions one part defines and another calls, and the small inline
  * helpers every part uses.
  *
- * ld.c includes every part after this header, as one translation unit
- * (VCC_UNITY, the default build); then VPRIV is static and
- * the linker's functions stay internal.  With `make VCC_UNITY=` each part
- * compiles alone, and they are external.
+ * Each part compiles alone and includes this header; VPRIV functions are external.
  *
  * One link's state is the context, created by ld_main for each link
  * (ld_context_create in link-context.c), all zero but the fields named
@@ -21,13 +18,8 @@
 #ifndef VCC_LD_INTERNAL_H
 #define VCC_LD_INTERNAL_H
 
-/* a function or object one part defines and another uses: static in the
-   one-TU build (VCC_UNITY), external when each part compiles alone */
-#ifdef VCC_UNITY
-#define VPRIV static
-#else
+/* a function or object one part defines and another uses */
 #define VPRIV
-#endif
 
 #include "common/indexed-table.h"
 #include "common/attributes.h"

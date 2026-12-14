@@ -1186,6 +1186,18 @@ void jobs_make()
             snprintf(real_file.data(), sizeof real_file, "%s", c.file);
         for (size_t k = 1; k < c.arguments.count; k++) {
             const char *a = c.arguments[k];
+            /* a clang PCH (CMake's `-Xclang -include-pch -Xclang FILE`) is not ours to
+               load; `-Xclang -include -Xclang HEADER` stays and supplies its text */
+            if (!strcmp(a, "-Xclang") && k + 3 < c.arguments.count &&
+                !strcmp(c.arguments[k + 1], "-include-pch") &&
+                !strcmp(c.arguments[k + 2], "-Xclang")) {
+                k += 3;
+                continue;
+            }
+            if (!strcmp(a, "-include-pch") && k + 1 < c.arguments.count) {
+                k += 1;
+                continue;
+            }
             bool with_value = false;
             if (dropped(a, &with_value)) {
                 if (!strcmp(a, "-MF") && k + 1 < c.arguments.count)

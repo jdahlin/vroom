@@ -38,14 +38,9 @@
 #include "common/softfloat.h"
 #include "common/span.h"
 
-/* functions one file defines and another calls: static when the directory is
-   compiled as one TU (VCC_UNITY, the default build), so they stay internal */
+/* functions one file defines and another calls (external: each file compiles alone) */
 #ifndef CC_PRIVATE
-#ifdef VCC_UNITY
-#define CC_PRIVATE static
-#else
 #define CC_PRIVATE
-#endif
 #endif
 
 #define CC_IDENTIFIER(id)                                                      \

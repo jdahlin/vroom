@@ -1,9 +1,7 @@
 /*
  * cplusplus-internal.h: what the files of the C++ front end share.
  *
- * The module is one TU by default (obj/unity/cplusplus.cpp #includes the
- * files), so a helper one file defines for another is VPRIV: static there,
- * extern when `make VCC_UNITY=` compiles the files one by one.
+ * Each file compiles alone; a helper one file defines for another is VPRIV (extern).
  */
 #ifndef VCC_CPLUSPLUS_INTERNAL_H
 #define VCC_CPLUSPLUS_INTERNAL_H
@@ -16,11 +14,7 @@
 #include "frontend/cplusplus/cplusplus.h"
 #include "frontend/cplusplus/parse.h"
 
-#ifdef VCC_UNITY
-#define VPRIV static
-#else
 #define VPRIV
-#endif
 
 namespace cplusplus
 {
