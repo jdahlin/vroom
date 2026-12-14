@@ -992,7 +992,10 @@ bool SemanticAnalysis::deduce_member_body_now(EntityIndex e)
         }
     }
     /* by index: the analysis of a body appends to postponed_bodies */
-    for (auto &b : postponed_bodies) {
+    size_t scanned = 0;
+    while (scanned < postponed_bodies.size()) {
+        size_t current = scanned++;
+        PostponedBody &b = postponed_bodies[current];
         if (!b.c || b.implicit)
             continue;
         if (b.function) {

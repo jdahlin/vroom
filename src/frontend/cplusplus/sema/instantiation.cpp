@@ -1062,7 +1062,11 @@ void SemanticAnalysis::complete_instantiation(EntityIndex c)
        (std::unique_ptr<Region> in a member of Region) is defined where it
        must be complete (llvm's SmallVector<std::unique_ptr<Region>>, whose
        default size takes sizeof(T)) */
-    for (auto d : deferred_class_instantiations) {
+    size_t scanned = 0;
+    while (scanned < deferred_class_instantiations.size()) {
+        size_t current = scanned++;
+        const DeferredClassInstantiation d =
+            deferred_class_instantiations[current];
         if (d.specialization != c || instantiations.at_index(d.index).defining)
             continue;
         EntityIndex done;
@@ -1343,7 +1347,11 @@ void SemanticAnalysis::complete_for_trait(EntityIndex c)
         define_deferred_member_class(c, true);
         return;
     }
-    for (auto d : deferred_class_instantiations) {
+    size_t scanned = 0;
+    while (scanned < deferred_class_instantiations.size()) {
+        size_t current = scanned++;
+        const DeferredClassInstantiation d =
+            deferred_class_instantiations[current];
         if (d.specialization != c || instantiations.at_index(d.index).defining)
             continue;
         EntityIndex done = 0;
@@ -1633,11 +1641,13 @@ AnalysisResult SemanticAnalysis::define_member_enumeration(EntityIndex e)
     /* a scoped one its class instantiation declared only: its
        enumerator-list as there, unless explicitly specialized since
        ([temp.expl.spec]/1.7) */
-    for (auto &deferred_member_enum : deferred_member_enums) {
-        if (deferred_member_enum.enumeration != e)
+    size_t scanned = 0;
+    while (scanned < deferred_member_enums.size()) {
+        size_t current = scanned++;
+        if (deferred_member_enums[current].enumeration != e)
             continue;
-        DeferredMemberEnum d = deferred_member_enum;
-        deferred_member_enum.done = true;
+        DeferredMemberEnum d = deferred_member_enums[current];
+        deferred_member_enums[current].done = true;
         for (EntityIndex specialized : explicitly_specialized_enumerations)
             if (specialized == e)
                 return AnalysisResult::WellFormed;
@@ -1652,7 +1662,7 @@ AnalysisResult SemanticAnalysis::define_member_enumeration(EntityIndex e)
         AnalysisResult r = enum_specifier(d.specifier, type);
         leave_instantiation(context);
         /* (by index: the analysis may have deferred more) */
-        deferred_member_enum.outcome = r;
+        deferred_member_enums[current].outcome = r;
         /* [impl.clang] the error is the template's declaration's, as a
            member function body's */
         if (r == AnalysisResult::IllFormed)

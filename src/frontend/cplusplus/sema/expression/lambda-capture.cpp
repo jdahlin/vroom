@@ -841,7 +841,10 @@ AnalysisResult SemanticAnalysis::resolve_pending_uses(LambdaContext &l)
     size_t keep = 0;
     AnalysisResult result = AnalysisResult::WellFormed;
     /* by index: a capture appends to pending_uses */
-    for (auto u : pending_uses) {
+    size_t scanned = 0;
+    while (scanned < pending_uses.size()) {
+        size_t current = scanned++;
+        PendingUse u = pending_uses[current];
         if (u.lambda_depth != depth || u.not_odr_usable_in) {
             pending_uses[keep++] = u;
             continue;
@@ -890,7 +893,10 @@ AnalysisResult SemanticAnalysis::resolve_not_odr_usable_uses(EntityIndex f)
 {
     size_t keep = 0;
     AnalysisResult result = AnalysisResult::WellFormed;
-    for (auto u : pending_uses) {
+    size_t scanned = 0;
+    while (scanned < pending_uses.size()) {
+        size_t current = scanned++;
+        PendingUse u = pending_uses[current];
         if (u.not_odr_usable_in != f) {
             pending_uses[keep++] = u;
             continue;

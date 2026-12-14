@@ -4490,11 +4490,15 @@ AnalysisResult SemanticAnalysis::inherit_constructors(EntityIndex c,
                                                       SyntaxRef n)
 {
     /* by index: declaring a constructor may append to inheriting */
-    for (auto &d : inheriting) {
-        if (d.c != c)
+    size_t scanned = 0;
+    while (scanned < inheriting.size()) {
+        size_t current = scanned++;
+        if (inheriting[current].c != c)
             continue;
         EntityIndex base_class =
-            type_table[entity_table[d.base].type.unqualified()].entity;
+            type_table[entity_table[inheriting[current].base]
+                           .type.unqualified()]
+                .entity;
         if (entity_table[base_class].details().constructor_template)
             return not_supported_because(n, "temp.mem",
                                          "inherited constructors from a base "
@@ -4607,8 +4611,9 @@ AnalysisResult SemanticAnalysis::inherit_constructors(EntityIndex c,
             entity_table.set(f, &EntityDetails::inherited_constructor, k);
             f.linkage_of_name = entity_table[c].linkage_of_name;
             f.explicit_ = entity_table[k].explicit_;
-            f.deleted = entity_table[k].deleted ||
-                        inheriting_constructor_deleted(c, d.base);
+            f.deleted =
+                entity_table[k].deleted ||
+                inheriting_constructor_deleted(c, inheriting[current].base);
             f.access = entity_table[k].access;
             /* [dcl.fct.default]/1: a call that needs a default argument
                that was not analysed is refused, as of the base's */
