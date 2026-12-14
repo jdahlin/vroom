@@ -419,6 +419,7 @@ build/linux/src/vtest suite eh -j 6 [-O L]   # src/test/eh: exceptions through v
 build/linux/src/vtest suite asm-shape      # src/test/asm-shape: C in, assembly checked (WITH/TEXT/MATCH/ORDER lines), x86-64 and arm64 (<1 s)
 build/linux/src/vtest suite vir-vectorize   # src/test/vectorize: C in, -O3 VIR checked per function (VECTOR, SCALAR, XFAIL), x86-64 and arm64 (<1 s)
 VTEST_MUTANTS=3000 build/linux/src-asan/vtest suite vir-mutate   # random mutants of those units: virtest never crashes (a few seconds)
+build/linux/src/vtest suite vcc|gcc|tcc|inline|alias|abi|cxx-abi|eh|bitint|atomic|cxx-run -j 6 [-O L]   # the same suites for the arm64 Linux target: on an arm64 host natively (images linked by ld.lld against glibc, run directly, no qemu), on x86-64 with VTEST_QEMU=1 (needs qemu-aarch64, the cross sysroot /usr/aarch64-linux-gnu or VTEST_QEMU_SYSROOT, ld.lld; run by `qemu-aarch64 -cpu max -L SYSROOT`); NAME.aarch64.expect / .aarch64.symbols / skip-aarch64.tsv / xfail-aarch64.tsv hold what differs from x86-64's; `--bless` on an arm64 target writes only those (doc/PLAN-tests.md T6)
 bench/vcc-ctests.py -j 6 --suite vcc # our own regression tests (src/test/vcc), ~1 s
 bench/vcc-ctests.py -j 6 --suite inline   # gcc/llvm inlining and IPA run tests (src/test/inline)
 bench/vcc-ctests.py -j 6 -O1        # vcc at another level (default -O2; -O2 up the vectorizer); clang stays -O2

@@ -383,3 +383,33 @@ Left: `vcc-gcc-dg.py` and `vcc-torture-execute.py` (need the fetched work/testsu
   from clang + lld, dynamic section read in process) replace `vcc-interrupt.py`, `vcc-host-dispatch.py`, `vlink-dyn.py`.  Not
   kept: clang's half of interrupt's diagnostic comparison, the `--qemu` baseline CPUs of host-dispatch, lld as the second
   linker of vlink-dyn.
+
+- T6 native arm64, in progress on branch `tests/t6-arm64` (2026-12-14).  vtest builds for an aarch64 Linux glibc host
+  (`host.cpp`: the target's triple, crt files and libgcc by CPU: `/usr/lib/aarch64-linux-gnu`, or the cross sysroot
+  `/usr/aarch64-linux-gnu` + `/usr/lib/gcc-cross/aarch64-linux-gnu`; `c_native_flags` takes `--target` from the host;
+  vcc's own `<arm_neon.h>` etc. and gcc's `<unwind.h>` (last in the search) on arm64).  **Every arm64 program is
+  linked for the system's loader and run as its own process (`vtest build --native-all --linker ld.lld`), not by the
+  in-process loader (no R_AARCH64 loader was written: the system loader is as fast, and needs no icache handling),
+  and not by vlink: vlink has no aarch64 glibc executables (`dso.cpp` and `dynamic-executable.cpp` are x86-64
+  only: `inputs.x86`; a static glibc link fails already at the `__init_array_start` symbols).  ld.lld is the CI image's
+  (llvm-23).  That is the gap left in T6: vlink for arm64 dynamic executables, then the link line moves back in process.**
+  `VTEST_QEMU=1` on another CPU makes the host an arm64 one and runs each image by `qemu-aarch64 -cpu max -L SYSROOT`
+  (an opt-in edge case; `VTEST_QEMU_SYSROOT` picks the sysroot).  What differs from x86-64 is data next to the tests:
+  `NAME.aarch64.expect` / `.aarch64.symbols` (`--bless` on an arm64 target writes only those; every one was checked
+  against clang's aarch64 run or clang++'s symbols: 24 vcc and abi C tests equal clang's output, 11 C++ outputs equal,
+  24 of 25 symbol lists equal, the 25th is a -fexceptions test where only the unwinder-support symbols differ),
+  `skip-aarch64.tsv` (drop, xfail, and `unlist` of an x86-64 entry) per suite directory, `xfail-aarch64.tsv` (cxx-run).
+  `vcc-requires: el1` (never met) marks `builtin-sme-length.c`, a privileged-register test only the old qemu-system runner could run.
+  **Verified under qemu-aarch64 on an x86-64 host, not on arm64 hardware** (this machine has no arm64 host; the CI arm64
+  job is the first native run): at -O0..3, 0 failed: vcc 517, gcc 1614, tcc 103, inline 84, alias 45, gcc-dg 1806 (-O0..2),
+  gcc-execute 117 (-O0), cxx-run 2885, eh 43, cxx-abi 20, abi 39, bitint 68 (+5 xfail), atomic 3.  x86-64 native
+  results unchanged (vcc 532, cxx-run 2880, abi 43, ...).  `src/ci-tests.cmake`: the arm64 job's `ctests*`,
+  `abi`, `abi-cxx-vir`, `eh` entries are now `vtest-c-O0..3`, `gcc-dg-O0`, `cxx-run`, `abi`, `abi-cxx-vir` (cxx-abi), `eh`,
+  `atomic`, `bitint`.  Still Python on the arm64 job, with the reason: `runtime-exceptions` (tests vcc-ctests.py's
+  qemu-system runner, which the asan, tsan, macos and musl jobs still use), `vir-run-check-a64` (the VIR interpreter
+  against compiled code, a Python harness not yet ported), `eh-lsda` (compares `.gcc_except_table` with clang++'s),
+  `vccd`, `vref`, `vlink-msvc-cmdline`.  Not done: macOS arm64 (no host to test on; the Darwin loader and `-S` harness
+  `vcc-darwin-s.py` remain), `vcc-ctests.py` / `test-runtime-exceptions.py` / `test-runtime-oracle.py` are not deleted
+  (vcc-ctests.py is imported by vcc-same.py, vcc-darwin-s.py, vcc-abi.py, cxx-c-suites.py, vcc-mutate.py, debug-coverage.py,
+  x86host.py and the asan, tsan, macos and musl ci_test entries).  New findings (TODO.md "arm64 under vtest").
+
