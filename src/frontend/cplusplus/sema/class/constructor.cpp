@@ -1642,6 +1642,7 @@ AnalysisResult SemanticAnalysis::defaulted_or_deleted_special_member(
         (first.kind == Type::Kind::LvalueReference ||
          first.kind == Type::Kind::RvalueReference) &&
         first.operand.unqualified() == x.type.unqualified() &&
+        tokens.files.behavior.edition < StandardEdition::Cplusplus20 &&
         (first.operand.cv().has(cv_volatile) ||
          (first.kind == Type::Kind::RvalueReference &&
           first.operand.cv().has(cv_const))))
@@ -1758,6 +1759,7 @@ AnalysisResult SemanticAnalysis::defaulted_copy_assignment(EntityIndex c,
                QualifiedType::make(x.type.unqualified(), cv_none)))) {
         /* a volatile parameter, or a move's const one, is neither form */
         if (first.operand.unqualified() == x.type.unqualified() &&
+            tokens.files.behavior.edition < StandardEdition::Cplusplus20 &&
             (first.operand.cv().has(cv_volatile) ||
              (first.kind == Type::Kind::RvalueReference &&
               first.operand.cv().has(cv_const))))
@@ -1805,7 +1807,7 @@ AnalysisResult SemanticAnalysis::defaulted_copy_assignment(EntityIndex c,
     /* [class.mem]/5: a member shall not be declared twice in the member
        specification (clang's "class member cannot be redeclared") */
     if (!found.unknown && !found.ambiguous && !by_ref && defining_class == c &&
-        (declared_here || (move && x.defaulted_move_assignment) ||
+        ((move && x.defaulted_move_assignment) ||
          (!move && x.defaulted_copy_assignment)))
         return ill_formed(n, "a member shall not be declared twice",
                           "class.mem");

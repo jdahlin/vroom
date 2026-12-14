@@ -1374,7 +1374,8 @@ AnalysisResult SemanticAnalysis::potentially_throwing(SyntaxRef n,
                         n, "expr.unary.noexcept",
                         "noexcept of a member call with no specification "
                         "written, before C++N");
-                quiet = allows == ExceptionSpecification::Allowance::None;
+                if (!implicit_assignment)
+                    quiet = allows == ExceptionSpecification::Allowance::None;
             }
             if (nothrow && !quiet)
                 return not_supported_because(

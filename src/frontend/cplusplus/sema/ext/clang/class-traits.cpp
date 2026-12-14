@@ -1814,7 +1814,7 @@ bool SemanticAnalysis::unique_class_extent(EntityIndex c, bool &unique,
             size = m.details().bit_width;
             /* (a bit-field wider than its type has padding bits) */
             if (size > 8 * size_of_type(m.type))
-                return false;
+                return true;
         }
         /* a reference member's bytes are a pointer's */
         if (type_table[m.type.unqualified()].kind ==

@@ -720,7 +720,8 @@ const char *ClassLayout::allocation_of_members()
                type's alignment */
             if ((m.gnu_flags | x.gnu_flags).has(GnuFlag::Packed)) {
                 /* (a zero-width one aligns to its type: not followed) */
-                if (!m.details().bit_width)
+                if (!m.details().bit_width ||
+                    m.details().bit_width > 8 * analysis.size_of_type(m.type))
                     return "ext.gnu";
                 bit_field(m, true);
                 continue;
