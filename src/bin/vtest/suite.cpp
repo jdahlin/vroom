@@ -213,12 +213,7 @@ void rows_read(const char *path, Array<Row> *rows)
 
 bool matches_filter(const Options &o, const char *name)
 {
-    if (!o.filters.n)
-        return true;
-    for (int i = 0; i < o.filters.n; i++)
-        if (strstr(name, o.filters.v[i]))
-            return true;
-    return false;
+    return case_selected(o, name);
 }
 
 void junit_write(const Options &o, const char *suite, Array<Case> &cases,
@@ -280,6 +275,10 @@ void usage()
             "[--timeout MS] [-d OUTDIR]\n"
             "                         [--junit FILE] [--bless] [--keep] [-q] "
             "[--pie|--pic]\n"
+            "                         [-x] [--failed]    -x: report the first "
+            "failure only;\n"
+            "                         --failed: only the cases that failed "
+            "last time\n"
             "suites:");
     for (const Suite *s = suite_first(); s; s = s->next)
         fprintf(stderr, " %s", s->name);
@@ -338,12 +337,25 @@ int suite_main(int argc, char **argv)
             o.keep = true;
         else if (!strcmp(argv[i], "-q"))
             o.quiet = true;
+        else if (!strcmp(argv[i], "-x"))
+            o.first = true;
+        else if (!strcmp(argv[i], "--failed"))
+            o.failed_only = true;
         else {
             usage();
             return 2;
         }
     }
     double t0 = port::clock_seconds();
+    o.failed_file =
+        text_format("build/vtest-failed/%s%s.txt", suite->name, o.level);
+    if (o.failed_only) {
+        size_t length = 0;
+        char *text = file_text(o.failed_file, &length);
+        for (char *rest = text; rest && (text = strsep(&rest, "\n"));)
+            if (*text)
+                o.failed_names.add() = text;
+    }
     Host host = {};
     host_probe(&host, argv[0]);
     /* a suite's scratch directory, also for the suites that run themselves: they write into it */
@@ -737,7 +749,8 @@ int suite_main(int argc, char **argv)
         fail += !strcmp(r.kind, "fail");
         xfail += !strcmp(r.kind, "xfail");
         xpass += !strcmp(r.kind, "xpass");
-        if (!o.quiet && (!strcmp(r.kind, "fail") || !strcmp(r.kind, "xpass"))) {
+        if (!o.quiet && (!o.first || fail + xpass <= 1) &&
+            (!strcmp(r.kind, "fail") || !strcmp(r.kind, "xpass"))) {
             const char *label = "XPASS";
             if (!strcmp(r.kind, "fail"))
                 label = "FAIL";
@@ -745,6 +758,14 @@ int suite_main(int argc, char **argv)
         }
     }
     double judged = port::clock_seconds();
+    Array<char *> selected, failed_now;
+    for (int i = 0; i < cases.n; i++) {
+        selected.add() = cases[i].name;
+        if (!strcmp(outcomes[i].kind, "fail") ||
+            !strcmp(outcomes[i].kind, "xpass"))
+            failed_now.add() = cases[i].name;
+    }
+    failures_record(o, selected, failed_now);
     if (o.junit)
         junit_write(o, suite->name, cases, outcomes, judged - t0);
     printf("%s%s: %d passed, %d failed, %d xfail, %d xpass, %d dropped  (%.1f "

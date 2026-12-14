@@ -3,6 +3,7 @@
  * reason, the directives a test's comments carry, the flags the C suites use.
  */
 #include "collect.h"
+#include "port/tree.h"
 #include <algorithm>
 #include <array>
 #include <stdio.h>
@@ -488,6 +489,54 @@ char *work_directory(const Host &h)
                            static_cast<int>(marker - h.source_root),
                            h.source_root);
     return own;
+}
+
+} // namespace vtest_suite
+
+namespace vtest_suite
+{
+
+bool case_selected(const Options &o, const char *name)
+{
+    if (o.failed_only) {
+        bool known = false;
+        for (int i = 0; i < o.failed_names.n; i++)
+            known |= !strcmp(o.failed_names.v[i], name);
+        if (!known)
+            return false;
+    }
+    if (!o.filters.n)
+        return true;
+    for (int i = 0; i < o.filters.n; i++)
+        if (strstr(name, o.filters.v[i]))
+            return true;
+    return false;
+}
+
+void failures_record(const Options &o, const Array<char *> &selected,
+                     const Array<char *> &failed)
+{
+    if (!o.failed_file)
+        return;
+    Array<char *> keep;
+    for (
+        int i = 0; i < o.failed_names.n;
+        i++) { /* (read only with --failed: earlier failures of cases not run now) */
+        bool covered = false;
+        for (int k = 0; k < selected.n; k++)
+            covered |= !strcmp(selected.v[k], o.failed_names.v[i]);
+        if (!covered)
+            keep.add() = o.failed_names.v[i];
+    }
+    port::tree_make("build/vtest-failed");
+    FILE *f = fopen(o.failed_file, "wb");
+    if (!f)
+        return;
+    for (int i = 0; i < keep.n; i++)
+        fprintf(f, "%s\n", keep.v[i]);
+    for (int i = 0; i < failed.n; i++)
+        fprintf(f, "%s\n", failed.v[i]);
+    fclose(f);
 }
 
 } // namespace vtest_suite

@@ -2,6 +2,7 @@
    (check-forked-posix.cpp: a child each; check-forked-windows.cpp: one after another here). */
 #ifndef VTEST_CHECK_INTERNAL_H
 #define VTEST_CHECK_INTERNAL_H
+#include <atomic>
 #include "check.h"
 
 namespace vtest_suite
@@ -15,6 +16,9 @@ struct Pool {
     CheckCases *cases = nullptr;
     Array<int> picked;
     Array<Verdict> verdicts;
+    bool first = false; /* -x */
+    std::atomic<bool> stop{
+        false}; /* -x: a case failed, the rest are not judged */
 };
 
 /* the whole contents of a file, NUL-terminated */

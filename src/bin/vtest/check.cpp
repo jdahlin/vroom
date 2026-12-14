@@ -41,19 +41,18 @@ void judge_item(void *arg, size_t i)
 {
     auto *pool = static_cast<Pool *>(arg);
     int slot = static_cast<int>(i);
+    if (pool->stop.load(
+            std::memory_order_relaxed)) /* -x: a case failed already */
+        return;
     pool->verdicts[slot].why =
         pool->cases->judge(pool->cases->context, pool->picked[slot]);
+    if (pool->verdicts[slot].why && pool->first)
+        pool->stop.store(true, std::memory_order_relaxed);
 }
 
 bool matches(const Options &o, const char *name)
 {
-    if (!o.filters.n)
-        return true;
-    auto &f = const_cast<Array<char *> &>(o.filters);
-    for (int i = 0; i < f.n; i++)
-        if (strstr(name, f[i]))
-            return true;
-    return false;
+    return case_selected(o, name);
 }
 
 } // namespace
@@ -81,6 +80,7 @@ int check_run(CheckCases *cases, const Options &o)
     double t0 = port::clock_seconds();
     Pool pool = {};
     pool.cases = cases;
+    pool.first = o.first;
     for (int i = 0; i < cases->names.n; i++) {
         if (!matches(o, cases->names[i]))
             continue;
@@ -111,14 +111,18 @@ int check_run(CheckCases *cases, const Options &o)
         port::task_parallel_for(static_cast<size_t>(pool.picked.n), width,
                                 judge_item, &pool, 0);
     int failed = 0;
+    Array<char *> selected, failed_now;
     for (int i = 0; i < pool.picked.n; i++) {
         const char *why = pool.verdicts[i].why;
+        selected.add() = const_cast<char *>(cases->names[pool.picked[i]]);
         if (!why)
             continue;
         failed++;
+        failed_now.add() = const_cast<char *>(cases->names[pool.picked[i]]);
         if (!o.quiet)
             printf("FAIL %s\n    %s\n", cases->names[pool.picked[i]], why);
     }
+    failures_record(o, selected, failed_now);
     printf("%s: %d passed, %d failed, %d dropped  (%.2f s)\n", cases->suite,
            pool.picked.n - failed, failed, cases->skipped.n,
            port::clock_seconds() - t0);

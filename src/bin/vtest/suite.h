@@ -226,6 +226,12 @@ struct Options {
     int timeout_milliseconds = 20000;
     bool why = false, list = false, bless = false, keep = false, quiet = false;
     const char *junit = nullptr;
+    bool first =
+        false; /* -x: report the first failure only (and stop judging after it where cases are judged one by one) */
+    bool failed_only =
+        false; /* --failed: only the cases that failed in the last run of this suite and level */
+    Array<char *> failed_names;        /* those cases, read from failed_file */
+    const char *failed_file = nullptr; /* build/vtest-failed/SUITE-LEVEL.txt */
     const char *build_directory =
         nullptr; /* where vtest and vxx are (the directory of argv[0]) */
 };
@@ -278,6 +284,12 @@ char *file_text(
     const char *path,
     size_t *length); /* malloc'ed, NUL after the end; null if unreadable */
 void case_drop(Collected *c, const char *name, const char *why);
+/* whether -k and --failed select a case */
+bool case_selected(const Options &o, const char *name);
+/* remember the failures of this run for --failed: SELECTED are the cases this run covered, FAILED those that failed;
+   the failures of cases it did not cover stay */
+void failures_record(const Options &o, const Array<char *> &selected,
+                     const Array<char *> &failed);
 Case &case_add(Collected *c, const char *suite, const char *name,
                const char *path, const Options &o, bool plain_ok = false);
 void compile_add(Case *c, const char *const *argv, int argc);
