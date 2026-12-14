@@ -1390,3 +1390,21 @@ structure, not only in name.  Then the Microsoft exception model
 (`__CxxFrameHandler4`, `.xdata` unwind and handler tables; `codegen/eh-table.cpp`
 is Itanium-only).  Each is its own PR, checked against clang's output for
 `x86_64-pc-windows-msvc`.
+
+## From CodeRabbit on the combined exceptions PR (#1383)
+- C++ constant evaluation: `locate_element_array` gives a recovered array
+  pointer extents but no string-literal identity, so `&"x"[0] == &"x"[0]` of two
+  tokens folds to false (clang: not constant); and an array-element pointer
+  against a member pointer of the same object (`&a[0]` vs `&a[0].i`) falls to
+  Unknown.  Validate: `bench/cxx-sema.py`, clang on both.
+- C++ emitter: asm fixed registers over comma alternatives (`"+a,b"` with an
+  rbx clobber) choose the last alternative's register; try the alternatives in
+  order.  Validate: `bench/vcc-vir-x86.py`.
+- x86 `lfence` and `sfence` builtins lower to `mfence` (a stronger barrier, so
+  correct); distinct instructions need VIR fence kinds.  Validate: assembly
+  check in `bench/vcc-vir-x86.py`.
+- `__builtin_object_size`: a nested array's flexibility is decided by its own
+  declaration, not the enclosing layout (`flexible_member`).  Validate:
+  `bench/cxx-run.py object-size`.
+- Windows x64 (MSVC): the registers of small vectors of floating lanes, results
+  and arguments apart, against clang for `x86_64-pc-windows-msvc`.
