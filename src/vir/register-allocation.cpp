@@ -15,6 +15,7 @@
  * which sweep 5 clears for the values of the function (22.3).
  */
 #include <algorithm>
+#include "common/keep-extremum.h"
 #include <array>
 #include <bit>
 #include "common/attributes.h"
@@ -905,8 +906,8 @@ static bool alloc_liveness_sweep(vir::Allocator *a)
             if (li != VIR_BLOCK_NONE) {
                 uint32_t *m = &ax.maxp[2 * li];
 
-                m[0] = std::max(cnt[0], m[0]);
-                m[1] = std::max(cnt[1], m[1]);
+                common::keep_max(m[0], cnt[0]);
+                common::keep_max(m[1], cnt[1]);
             }
         }
         for (uint32_t j = k->parameter_count;
@@ -972,7 +973,7 @@ static bool alloc_liveness_sweep(vir::Allocator *a)
                     e = ax.tend[b];
                 }
 
-                ax.lend[v] = std::max(ax.lend[v], e);
+                common::keep_max(ax.lend[v], e);
                 ax.vfl[v] |= in ? nsi : ns;
                 if (ax.nrng < (1u << 27)) {
                     ax.rlo[ax.nrng] = f->blocks[ax.tbeg[b]].first;
@@ -1145,8 +1146,8 @@ static void alloc_spill_slot_assign(vir::Allocator *a, uint32_t v)
             ax.cring[c] = (ax.cring[c] + 1) & 7;
         }
     }
-    ax.send[s] = std::max(ax.endp[v], ax.send[s]);
-    ax.send[s] = std::max(vir::alloc_definition_position(f, v), ax.send[s]);
+    common::keep_max(ax.send[s], ax.endp[v]);
+    common::keep_max(ax.send[s], vir::alloc_definition_position(f, v));
     ax.slot[v] = s;
     a->out->statistics.spills++;
 }
@@ -3337,7 +3338,7 @@ bool alloc(vir::Function *f, const vir::Loops *lp,
             if (x <= e && !sm)
                 continue;
             if (gs != VIR_BLOCK_NONE && x <= ge && x <= e) {
-                ge = std::max(sm, ge);
+                common::keep_max(ge, sm);
                 continue;
             }
             /* a group [gs, ge] ends: its targets of this loop take ge */

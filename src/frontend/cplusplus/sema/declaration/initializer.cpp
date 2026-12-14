@@ -16,6 +16,7 @@
  */
 #include "common/int128.h"
 #include <algorithm>
+#include "common/keep-extremum.h"
 #include <array>
 #include "../../cplusplus-internal.h"
 #include "frontend/cplusplus/sema.h"
@@ -4193,7 +4194,7 @@ AnalysisResult SemanticAnalysis::designated_elements(
         }
         all = combined_constness(all, one.evaluation);
         pos = last + 1;
-        extent = std::max(pos, extent);
+        common::keep_max(extent, pos);
     }
     /* the elements: those no clause initializes by [dcl.init.aggr]/5 */
     uint64_t count = extent;

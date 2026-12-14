@@ -187,7 +187,7 @@ namespace ast
 struct Node {
     uint32_t i = 0;
     constexpr Node() = default;
-    consteval Node(int zero)
+    constexpr Node(int zero)
     {
         if (zero != 0)
             literal_zero_required();

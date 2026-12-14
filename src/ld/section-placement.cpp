@@ -1,5 +1,6 @@
 /* The header size, the input-section-name cache, committing sections to output sections, and lld's orphan section ranking. */
 #include <algorithm>
+#include "common/keep-extremum.h"
 #include <array>
 #include <bit>
 
@@ -157,7 +158,7 @@ VPRIV void section_commit(ld::Context *ctx, ld::OutputSection *os,
     }
     if (os->not_allocated)
         os->flags &= ~static_cast<uint64_t>(ld::ShfAlloc);
-    os->address_alignment = std::max(is->alignment, os->address_alignment);
+    common::keep_max(os->address_alignment, is->alignment);
 }
 
 /* lld's getSectionRank bits that order allocated sections: read-only, code,

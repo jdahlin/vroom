@@ -12,6 +12,7 @@
  * reuses a result.  No template is instantiated yet.
  */
 #include <algorithm>
+#include "common/keep-extremum.h"
 #include <array>
 #include <algorithm>
 #include "../cplusplus-internal.h"
@@ -2064,7 +2065,7 @@ bool SemanticAnalysis::emitted_functions_needed()
         if (k == Entity::Kind::Function || k == Entity::Kind::Variable)
             emitted_candidates.append(EntityIndex{i});
     }
-    emitted_scanned = std::max(emitted_scanned, entity_table.size());
+    common::keep_max(emitted_scanned, entity_table.size());
     size_t kept = 0;
     for (size_t c = 0; c < emitted_candidates.size(); c++) {
         EntityIndex f = emitted_candidates[c];

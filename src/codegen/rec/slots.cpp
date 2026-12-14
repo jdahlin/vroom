@@ -2,6 +2,7 @@
  * No instruction decoding, liveness, or target operand policy lives here.
  */
 #include <algorithm>
+#include "common/keep-extremum.h"
 #include "common/literal.h"
 #include "../codegen-internal.h"
 #include "common/span.h"
@@ -182,7 +183,7 @@ VPRIV bool record_slot_finish(RecordSlotCells *s)
 
                 s->cells[q].bad = s->cells[q].offset < maxend ||
                                   (q + 1 < g && s->cells[q + 1].offset < end);
-                maxend = std::max(end, maxend);
+                common::keep_max(maxend, end);
             }
         }
     }

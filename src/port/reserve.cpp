@@ -1,6 +1,7 @@
 /* reserve.cpp: address space mapped where it is touched (include/port/reserve.h) */
 #include "port/memory.h"
 #include <algorithm>
+#include "common/keep-extremum.h"
 #include <atomic>
 #include <array>
 #include <bit>
@@ -204,11 +205,11 @@ static void vaddress_grow(VaddressRange *r, uintptr_t a)
         start = frontier;
         std::atomic_ref(r->faults).fetch_add(1, std::memory_order_relaxed);
     }
-    start = std::max(start, r->base);
+    common::keep_max(start, r->base);
 
     for (;;) {
         uintptr_t end = start + chunk;
-        end = std::min(end, end_of_range);
+        common::keep_min(end, end_of_range);
         int e = vaddress_map_fixed(start, end - start);
         if (!e) {
             /* a chunk over the frontier moves it (a race only leaves it

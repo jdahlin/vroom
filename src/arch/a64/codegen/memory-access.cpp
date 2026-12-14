@@ -1,5 +1,6 @@
 /* vcc arm64 code generator: frame slots, addresses and typed loads and stores that VIR's lowering shares with the walker */
 #include <algorithm>
+#include "common/keep-extremum.h"
 
 #include "port/jump.h"
 #include "common/literal.h"
@@ -37,7 +38,7 @@ VPRIV int64_t a64_frame_slot_allocate(CodegenContext *e, uint64_t size,
     e->frame_offset = static_cast<int64_t>(
         (static_cast<uint64_t>(e->frame_offset) + size + align - 1) &
         ~static_cast<uint64_t>(align - 1));
-    e->frame_maximum = std::max(e->frame_offset, e->frame_maximum);
+    common::keep_max(e->frame_maximum, e->frame_offset);
     if (e->slot_allocation_count < CODEGEN_SLOT_ALLOCATION_CAPACITY) {
         e->slot_allocations[e->slot_allocation_count] =
             VCC_LITERAL(CodegenSlotAllocation, -e->frame_offset, size);

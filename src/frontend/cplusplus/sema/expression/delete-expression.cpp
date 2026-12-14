@@ -6,6 +6,7 @@
  *         ::_opt delete [ ] cast-expression
  */
 #include <algorithm>
+#include "common/keep-extremum.h"
 
 #include "../../cplusplus-internal.h"
 #include "frontend/cplusplus/sema.h"
@@ -405,7 +406,7 @@ AnalysisResult SemanticAnalysis::array_cookie(SyntaxRef n, EntityIndex c,
         cookie = 8;
         if (tokens.files.behavior.array_cookie_has_element_size)
             cookie = 16;
-        cookie = std::max(alignment_of_type(element), cookie);
+        common::keep_max(cookie, alignment_of_type(element));
     }
     return AnalysisResult::WellFormed;
 }

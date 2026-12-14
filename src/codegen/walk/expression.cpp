@@ -15,6 +15,7 @@
 #include "common/indexed-table.h"
 #include "common/int128.h"
 #include <algorithm>
+#include "common/keep-extremum.h"
 #include <bit>
 
 #include "common/attributes.h"
@@ -558,7 +559,7 @@ static CodegenLvalue walk_lvalue_emit_node_t(CodegenContext *e, uint32_t n)
 
             if (c->o->pic == 2)
                 def = cc::CcTlsGlobalDynamic;
-            def = std::max(want, def);
+            common::keep_max(def, want);
             if (def < cc::CcTlsInitialExec)
                 e->has_calls = true; /* (local-dynamic as general dynamic) */
             int selected = 0;
@@ -823,7 +824,7 @@ static CodegenValue walk_bitfield_split_load_t(CodegenContext *e,
                           .register_number =
                               static_cast<uint8_t>(Target::op_treg(e))};
 
-        bits = std::min(bits, width);
+        common::keep_min(bits, width);
         Target::op_load(e, v.register_number, &u, size, false);
         if (pos)
             v = Target::op_bin(e, lex::LexTokenGreaterGreater, 8, false, v,
@@ -854,7 +855,7 @@ static void walk_bitfield_split_store_t(CodegenContext *e, CodegenLvalue u,
                           .register_number =
                               static_cast<uint8_t>(Target::op_treg(e))};
 
-        bits = std::min(bits, width);
+        common::keep_min(bits, width);
         uint64_t mask =
             (bits == 64 ? UINT64_MAX : (static_cast<uint64_t>(1) << bits) - 1)
             << pos;

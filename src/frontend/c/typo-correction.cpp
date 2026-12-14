@@ -1,6 +1,7 @@
 /* vcc front end: "did you mean" for undeclared identifiers and keywords (clang's typo correction) */
 #include "port/cpu.h"
 #include <algorithm>
+#include "common/keep-extremum.h"
 #include <array>
 #include "common/literal.h"
 #include "cc-internal.h"
@@ -26,10 +27,10 @@ static int typo_edit_distance(const char *a, int na, const char *b, int nb,
         for (int j = 1; j <= nb; j++) {
             int up = row[j], v = diag + (a[i - 1] != b[j - 1]);
 
-            v = std::min(up + 1, v);
-            v = std::min(row[j - 1] + 1, v);
+            common::keep_min(v, up + 1);
+            common::keep_min(v, row[j - 1] + 1);
             diag = up, row[j] = v;
-            best = std::min(v, best);
+            common::keep_min(best, v);
         }
         if (best > max)
             return max + 1;

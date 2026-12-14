@@ -1,4 +1,5 @@
 #include <algorithm>
+#include "common/keep-extremum.h"
 
 /* pe-resolve.cpp: the PE linker's symbol resolution (see the comment below). */
 
@@ -939,7 +940,7 @@ static bool pe_resolve_run()
         ld::PeSymbol *s = pe_sym_find(cfg.align_comm[i].name);
         if (s && s->kind == ld::PeSymCommon && s->chunk) {
             uint32_t a = 1u << cfg.align_comm[i].align;
-            s->chunk->align = std::max(s->chunk->align, a);
+            common::keep_max(s->chunk->align, a);
         }
     }
 

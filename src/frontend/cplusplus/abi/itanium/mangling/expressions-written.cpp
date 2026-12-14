@@ -4,6 +4,7 @@
  * written_bindings).
  */
 #include <algorithm>
+#include "common/keep-extremum.h"
 
 #include "mangling-internal.h"
 
@@ -79,7 +80,7 @@ bool ItaniumMangler::value_expansion(SyntaxElement pattern,
             if (!b.identifier && b.specialization && b.cast == node &&
                 b.element != UINT32_MAX) {
                 found = true;
-                count = std::max(b.element + 1, count);
+                common::keep_max(count, b.element + 1);
             }
         }
         if (found)
@@ -99,7 +100,7 @@ bool ItaniumMangler::value_expansion(SyntaxElement pattern,
                 found = true;
             } else if (kind == Entity::Kind::Enumerator) {
                 found = true;
-                count = std::max(b.element + 1, count);
+                common::keep_max(count, b.element + 1);
             }
         }
     }

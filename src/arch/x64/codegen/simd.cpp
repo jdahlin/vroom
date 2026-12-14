@@ -7,6 +7,7 @@
  * SSE2 cannot express stays lane by lane.
  */
 #include <algorithm>
+#include "common/keep-extremum.h"
 #include <array>
 #include "x64-internal.h"
 #include "../../../codegen/walk/proto.h"
@@ -356,8 +357,8 @@ static X64ShufflePlan x64_shuffle_plan_for(const int *bytes)
                 high |= (s % 4) << (2 * (i - 2));
         }
         if (pairs) {
-            p.first = std::max(p.first, 0);
-            p.second = std::max(p.second, 0);
+            common::keep_max(p.first, 0);
+            common::keep_max(p.second, 0);
             p.control = low | (high << 4);
             p.kind = X64ShufflePairs;
             return p;

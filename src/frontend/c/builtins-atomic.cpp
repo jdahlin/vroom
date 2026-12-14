@@ -1,5 +1,6 @@
 /* vcc front end: __atomic_*, __c11_atomic_* and __sync_* calls; see builtin-table.c for where a builtin's other facts live */
 #include <algorithm>
+#include "common/keep-extremum.h"
 
 #include "common/indexed-table.h"
 #include "cc-internal.h"
@@ -410,7 +411,7 @@ CC_PRIVATE uint32_t builtin_atomic_lock_free_apply(cc::Context *c,
             if (pv.i) {
                 uint64_t offset_align = static_cast<uint64_t>(pv.i) &
                                         (0 - static_cast<uint64_t>(pv.i));
-                alignment = std::min(offset_align, alignment);
+                common::keep_min(alignment, offset_align);
             }
         }
     }
@@ -421,7 +422,7 @@ CC_PRIVATE uint32_t builtin_atomic_lock_free_apply(cc::Context *c,
         AST_NODE(AST_NODE(address)->a)->op == cc::AstNodeMember) {
         const cc::Node *member = AST_NODE(AST_NODE(address)->a);
         uint64_t member_align = c->types.tags[member->b].f[member->c].align;
-        alignment = std::min(member_align, alignment);
+        common::keep_min(alignment, member_align);
     }
     pointer = cc::conversion_apply(
         c, pointer,

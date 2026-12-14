@@ -3,6 +3,7 @@
  * xmm0-xmm3), else at 16 + 8g above the frame base (the caller's 32 bytes of shadow space below it). */
 
 #include <algorithm>
+#include "common/keep-extremum.h"
 
 #include "lowering-internal.h"
 namespace codegen
@@ -378,7 +379,7 @@ VPRIV uint32_t vir_stack_argument_alignment(const vir::Function *f,
         if (VIR_GROUP_KIND(w0) == vir::VirGroupMem || ni + g > 6 ||
             nf + pieces - g > 8) {
             uint32_t a = 1u << VIR_GROUP_ALIGN_LOG2(w1);
-            align = std::max(a, align);
+            common::keep_max(align, a);
         } else {
             ni += g;
             nf += pieces - g;

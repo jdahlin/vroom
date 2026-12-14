@@ -17,6 +17,7 @@
  * checks vir_is_failed() before using the function.
  */
 #include <algorithm>
+#include "common/keep-extremum.h"
 #include <array>
 #include "common/startup.h"
 #include "common/attributes.h"
@@ -791,7 +792,7 @@ static void dominators_semi_nca(const vir::Function *f, const uint32_t *off,
                 }
                 u = lab[u];
             }
-            semi[v] = std::min(semi[u], semi[v]);
+            common::keep_min(semi[v], semi[u]);
         }
         anc[v] = par[v];
     }

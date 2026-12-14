@@ -2,6 +2,7 @@
 #include "cc-internal.h"
 #include "frontend/builtin-fold.h"
 #include <algorithm>
+#include "common/keep-extremum.h"
 #include <limits>
 
 namespace cc
@@ -321,7 +322,7 @@ CC_PRIVATE bool builtin_fold(cc::Context *c, const cc::Node *x, cc::Value *v)
                 } else {
                     bits = cc::float_precision_bits(c, AST_NODE(arg[i])->ty);
                 }
-                p = std::max(bits, p);
+                common::keep_max(p, bits);
             }
         if (!p)
             return false;

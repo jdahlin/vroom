@@ -24,6 +24,7 @@
 #include <math.h>
 
 #include <algorithm>
+#include "common/keep-extremum.h"
 namespace codegen
 {
 
@@ -35,7 +36,7 @@ VPRIV uint32_t codegen_symbol_alignment(cc::Context *c, uint32_t s)
     const cc::Sym *y = &c->syms[s];
     uint32_t a = codegen_type_alignment(c, y->ty);
 
-    a = std::max(y->align, a);
+    common::keep_max(a, y->align);
     if (CODEGEN_IS_X64(c) && !y->align && codegen_type_is_array(c, y->ty) &&
         codegen_type_size(c, y->ty) >= 16 && a < 16)
         a = 16;
@@ -158,8 +159,8 @@ static void codegen_prepass_local_note(CodegenPrepassState *P, uint32_t s)
     }
     P->E->local_use_weights[s] = selected;
     P->E->local_owner[s] = P->fn;
-    P->llo = std::min(s, P->llo);
-    P->lhi = std::max(s, P->lhi);
+    common::keep_min(P->llo, s);
+    common::keep_max(P->lhi, s);
 }
 
 /* a[CONST], a a variable */

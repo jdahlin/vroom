@@ -1,6 +1,7 @@
 /* vcc front end: declaration specifiers, tags and typeof */
 #include "common/int128.h"
 #include <algorithm>
+#include "common/keep-extremum.h"
 #include <bit>
 #include "common/attributes.h"
 #include "common/literal.h"
@@ -549,7 +550,7 @@ declaration_specifiers_tag_semicolon_recover(cc::Context *c, int kind)
     cc::token_peek(c, 0);
     if (c->ntk >= 4)
         return;
-    c->ntk = std::max(c->ntk, 1);
+    common::keep_max(c->ntk, 1);
     memmove(t + 1, t, static_cast<size_t>(c->ntk) * sizeof(*t));
     c->ntk++;
     t[0] = VCC_LITERAL(pp::Ptok, .s = ";", .len = 1, .loc = e,
@@ -864,7 +865,7 @@ again:
                 }
             }
             cc::token_expect_match(c, lex::LexTokenRightParen, open);
-            ds->align = std::max(a, ds->align);
+            common::keep_max(ds->align, a);
             continue;
         }
         case cc::KW__BitInt: {

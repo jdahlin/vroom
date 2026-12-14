@@ -1,5 +1,6 @@
 /* vcc front end: constant evaluation (integer constant expressions and foldable ones, as clang) */
 #include <algorithm>
+#include "common/keep-extremum.h"
 #include <array>
 #include <bit>
 #include "frontend/c/constant-operations.h"
@@ -186,7 +187,7 @@ static bool constant_float_binary(cc::Context *c, const cc::Node *x,
 
     if (wide) {
         int p = cc::float_precision_bits(c, lt);
-        p = std::min(cc::float_precision_bits(c, rt), p);
+        common::keep_min(p, cc::float_precision_bits(c, rt));
         format = common::FloatFormat::Binary128;
         if (p == VSOFTFLOAT_X87_80)
             format = common::FloatFormat::X87Extended;

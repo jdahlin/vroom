@@ -4,13 +4,18 @@
 
 #include <stddef.h>
 #include <stdint.h>
+#include "common/fail.h"
 
 namespace cplusplus
 {
 
-/* Never defined: a consteval constructor that takes the literal 0 calls it
-   for any other int, which is a compile error. */
-void literal_zero_required();
+/* The literal 0 is the one int an index converts from.  Any other int stops
+   the program here; in a constant expression it is a compile error, because
+   this function is not constexpr. */
+[[noreturn]] inline void literal_zero_required()
+{
+    VBUG("an index made from an int that is not the literal 0");
+}
 
 /*
  * The index of a record in one of the front end's tables, a type of its own
@@ -23,7 +28,7 @@ template <typename Tag> class TableIndex
 {
   public:
     constexpr TableIndex() = default;
-    consteval TableIndex(int zero)
+    constexpr TableIndex(int zero)
     {
         if (zero != 0)
             literal_zero_required();
@@ -121,7 +126,7 @@ template <typename Tag> class RecordRef
 {
   public:
     constexpr RecordRef() = default;
-    consteval RecordRef(int zero)
+    constexpr RecordRef(int zero)
     {
         if (zero != 0)
             literal_zero_required();

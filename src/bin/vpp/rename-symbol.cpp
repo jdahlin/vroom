@@ -39,6 +39,7 @@
  */
 #include "port/path.h"
 #include <algorithm>
+#include "common/keep-extremum.h"
 #include <array>
 #include <errno.h>
 #include <limits.h>
@@ -1518,7 +1519,7 @@ void second_pass_check(Job &j)
     records_read(j, j.second);
     records_sort(j.second);
     size_t n = expected.count;
-    n = std::min(j.second.count, n);
+    common::keep_min(n, j.second.count);
     size_t i = 0;
     while (i < n && !record_order(expected[i], j.second[i]))
         i++;

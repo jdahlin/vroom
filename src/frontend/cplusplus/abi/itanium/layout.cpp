@@ -28,6 +28,7 @@
  * -fdump-record-layouts.
  */
 #include <algorithm>
+#include "common/keep-extremum.h"
 
 #include "frontend/cplusplus/sema.h"
 
@@ -211,7 +212,7 @@ class ClassLayout
     }
     void raise_size(uint64_t to)
     {
-        size = std::max(to, size);
+        common::keep_max(size, to);
     }
     /* [abi:class-types] II: the empty subobjects allocated so far */
     OwnedArray<EmptySubobject> empty_subobjects;
@@ -431,7 +432,7 @@ static uint64_t nonvirtual_size(SemanticAnalysis &analysis, EntityIndex of)
         uint64_t to = b.details().offset + table[bc].object_size();
         if (!empty_class(analysis, bc))
             to = b.details().offset + nonvirtual_size(analysis, bc);
-        end = std::max(to, end);
+        common::keep_max(end, to);
     }
     return end;
 }
@@ -526,7 +527,7 @@ void ClassLayout::bit_field(Entity &m, bool packed)
         table.set(m, &EntityDetails::offset, 0);
         table.set(m, &EntityDetails::bit_offset, 0);
         uint64_t bits = align_up(m.details().bit_width, 8);
-        data_bits = std::max(bits, data_bits);
+        common::keep_max(data_bits, bits);
         raise_size(data_size());
         raise_alignment(class_alignment);
         return;

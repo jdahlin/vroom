@@ -15,6 +15,7 @@
  * oldest queued job.
  */
 #include <algorithm>
+#include "common/keep-extremum.h"
 #include <array>
 #include "common/literal.h"
 #include "port/sync.h"
@@ -354,7 +355,7 @@ void task_parallel_for(size_t n, int width, port::TaskItemFn *fn, void *arg,
     {
         size_t most = (n - i) / (VTASK_CLAIMS_PER_THREAD *
                                  (static_cast<size_t>(helpers) + 1));
-        chunk = std::min(chunk, most);
+        common::keep_min(chunk, most);
         chunk = std::max<size_t>(chunk, 1);
     }
     l.fn = fn;

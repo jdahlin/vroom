@@ -7,6 +7,7 @@
 
 #include "port/jump.h"
 #include <algorithm>
+#include "common/keep-extremum.h"
 #include "common/literal.h"
 #include "lowering-internal.h"
 #include "common/span.h"
@@ -345,7 +346,7 @@ VPRIV bool x64_vir_function_lower(CodegenContext *e, uint32_t sym,
         for (const auto &insn : common::vspan(f->insns, f->insn_count))
             if (insn.op == vir::Op::Call || insn.op == vir::Op::Invoke) {
                 uint32_t a = x64::vir_stack_argument_alignment(f, insn.b);
-                outgoing_align = std::max(a, outgoing_align);
+                common::keep_max(outgoing_align, a);
             }
     if (interrupt && outgoing_align < 32)
         outgoing_align = 32;

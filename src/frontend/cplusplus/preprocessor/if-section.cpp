@@ -33,6 +33,7 @@
  * choices are followed (its PPExpressions.cpp).
  */
 #include <algorithm>
+#include "common/keep-extremum.h"
 #include <array>
 #include <stdio.h>
 #include "port/strings.h"
@@ -1075,8 +1076,8 @@ size_t edit_distance(const char *a, size_t n, const char *b, size_t m)
         for (size_t j = 1; j <= m; j++) {
             size_t above = row[j];
             size_t best = previous + (a[i - 1] != b[j - 1]);
-            best = std::min(above + 1, best);
-            best = std::min(row[j - 1] + 1, best);
+            common::keep_min(best, above + 1);
+            common::keep_min(best, row[j - 1] + 1);
             row[j] = best;
             previous = above;
         }

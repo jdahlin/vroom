@@ -12,6 +12,7 @@
  * constructor applied.
  */
 #include <algorithm>
+#include "common/keep-extremum.h"
 
 #include "common/int128.h"
 #include "../../cplusplus-internal.h"
@@ -2382,7 +2383,7 @@ AnalysisResult SemanticAnalysis::declarator(SyntaxRef declaration,
                         uint64_t a = 0;
                         VTRY(ar,
                              alignment_specifier(e.alignment_specifier(), a));
-                        m.aligned = std::max(a, m.aligned);
+                        common::keep_max(m.aligned, a);
                         m.alignas_suffix = true;
                         m.alignas_suffix_value =
                             std::max(a, m.alignas_suffix_value);

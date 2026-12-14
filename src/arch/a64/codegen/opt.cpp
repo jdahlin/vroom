@@ -1,6 +1,7 @@
 /* vcc code generator: record-level clean-ups once a function is generated */
 #include "common/indexed-table.h"
 #include <algorithm>
+#include "common/keep-extremum.h"
 #include <array>
 #include <bit>
 #include "common/attributes.h"
@@ -2269,9 +2270,9 @@ static void fbswap(CodegenContext *e, uint32_t k)
     for (const auto &entry : common::vspan(b.data(), n)) {
         if (entry.base != b[0].base)
             return;
-        lo = std::min(entry.off, lo);
-        first = std::min(entry.at, first);
-        lastld = std::max(entry.at, lastld);
+        common::keep_min(lo, entry.off);
+        common::keep_min(first, entry.at);
+        common::keep_max(lastld, entry.at);
     }
     for (const auto &entry : common::vspan(b.data(), n)) {
         int64_t x = entry.off - lo;

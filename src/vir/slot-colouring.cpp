@@ -15,6 +15,7 @@
  * is the caller's to see (it passes everything apart).
  */
 #include <algorithm>
+#include "common/keep-extremum.h"
 #include <bit>
 #include "vir-internal.h"
 #include "common/span.h"
@@ -109,7 +110,7 @@ uint32_t slot_colour(vir::Function *f, const uint8_t *apart, uint32_t *group,
     for (uint32_t b = 0; b < nb; b++) {
         uint32_t t = vir::block_terminator(f, b);
 
-        longest = std::max(f->blocks[b].insn_count, longest);
+        common::keep_max(longest, f->blocks[b].insn_count);
         if (t && vir::opcode_is_terminator(f->insns[t].op)) {
             vir::Insn in = f->insns[t];
             vir::OperandIterator it;
@@ -360,8 +361,8 @@ uint32_t slot_colour(vir::Function *f, const uint8_t *apart, uint32_t *group,
             }
             group[s] = g;
             x.members[static_cast<size_t>(g) * w + s / 64] |= 1ull << (s % 64);
-            group_size[g] = std::max(f->slot[s].size, group_size[g]);
-            group_align[g] = std::max(f->slot[s].align, group_align[g]);
+            common::keep_max(group_size[g], f->slot[s].size);
+            common::keep_max(group_align[g], f->slot[s].align);
         }
     }
     free(memory);

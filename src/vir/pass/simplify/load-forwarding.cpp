@@ -25,6 +25,7 @@
  * Op::Astore, a writer like any other, and a volatile one is not noted.
  */
 #include <algorithm>
+#include "common/keep-extremum.h"
 
 #include "simplify-internal.h"
 
@@ -246,7 +247,7 @@ ValueEntry *far_load_find(State *S, uint32_t q, const Address *A, bool *ok)
          l = S->loop_parent[l]) {
         if (S->loop_start[l] <= ia && !S->loop_is_merged[l])
             break; /* it holds l1 too: round it is through l1 again */
-        hi = std::max(S->block_end_positions[S->loop_end[l]], hi);
+        common::keep_max(hi, S->block_end_positions[S->loop_end[l]]);
     }
     /* (a writer between the two in block order that no path from l1 to q passes, a sibling
        branch's, does not count: zlib's send_bits) */

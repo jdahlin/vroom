@@ -6,6 +6,7 @@
  *         declaration-seq declaration
  */
 #include <algorithm>
+#include "common/keep-extremum.h"
 #include <array>
 #include "../../cplusplus-internal.h"
 #include "frontend/cplusplus/sema.h"
@@ -349,7 +350,7 @@ AnalysisResult SemanticAnalysis::typedef_name_alignment(SyntaxRef at,
         if (asked > natural)
             alignment = static_cast<uint32_t>(asked);
     }
-    alignment = std::max(inherited, alignment);
+    common::keep_max(alignment, inherited);
     return array_element_alignment(at, type, alignment);
 }
 
@@ -945,7 +946,7 @@ AnalysisResult SemanticAnalysis::init_declarators(SyntaxRef declaration,
                 VTRY(ar, alignment_specifier(elem.alignment_specifier(), a));
                 if (a > s.aligned)
                     s.aligned = static_cast<uint32_t>(a);
-                s.alignas_lead = std::max(a, s.alignas_lead);
+                common::keep_max(s.alignas_lead, a);
                 return AnalysisResult::WellFormed;
             }
             /* (a vector_size here is the decl-specifiers') */
@@ -1476,7 +1477,7 @@ AnalysisResult SemanticAnalysis::declare_with_initializer(
        the alignment that would be required for the entity being declared
        if all alignment-specifiers appertaining to it were omitted" */
     uint64_t asked = s.alignas_lead;
-    asked = std::max(m.alignas_suffix_value, asked);
+    common::keep_max(asked, m.alignas_suffix_value);
     if (asked) {
         QualifiedType element = type;
         while (type_table[element.unqualified()].kind == Type::Kind::Array ||
@@ -1548,7 +1549,7 @@ AnalysisResult SemanticAnalysis::declare_with_initializer(
     }
     /* [ext:gnu_attributes] the declaration's and the declarator's */
     uint64_t aligned = m.aligned;
-    aligned = std::max(s.aligned, aligned);
+    common::keep_max(aligned, s.aligned);
     GnuFlags gnu_flags = (m.gnu_flags | s.gnu_flags)
                              .without(GnuFlag::Aligned | GnuFlag::Packed |
                                       GnuFlag::Mode | GnuFlag::VectorSize);

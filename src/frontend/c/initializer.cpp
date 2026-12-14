@@ -1,5 +1,6 @@
 /* vcc front end: initializers */
 #include <algorithm>
+#include "common/keep-extremum.h"
 #include <array>
 #include "common/literal.h"
 #include "cc-internal.h"
@@ -161,7 +162,7 @@ static void initializer_list_run_set(cc::Context *c, cc::InitializerList *l,
         sub->shared = true;
     l->runs[l->nrun++] =
         VCC_LITERAL(cc::InitializerRun, (uint32_t)lo, (uint32_t)hi, node, sub);
-    l->max = std::max(hi + 1, l->max);
+    common::keep_max(l->max, hi + 1);
 }
 
 static void initializer_list_set(cc::Context *c, cc::InitializerList *l,

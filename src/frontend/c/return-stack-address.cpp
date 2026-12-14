@@ -1,5 +1,6 @@
 /* vcc front end: -Wreturn-stack-address and clang's printing of a compound literal */
 #include <algorithm>
+#include "common/keep-extremum.h"
 #include <array>
 #include <ctype.h>
 
@@ -50,7 +51,7 @@ static size_t return_stack_address_compound_literal_text(const char *t,
                 }
             }
             i++;
-            i = std::min(i, len);
+            common::keep_min(i, len);
             if (k + (i - s0) + 2 >= n)
                 break;
             memcpy(buf + k, t + s0, i - s0), k += i - s0;

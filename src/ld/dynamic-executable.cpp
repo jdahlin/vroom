@@ -1,5 +1,6 @@
 /* x86-64 and arm64 dynamic executable sections, imports, PLT, and default layout (arm64's pieces: arch/a64/ld/dynamic.cpp). */
 #include <algorithm>
+#include "common/keep-extremum.h"
 #include <array>
 #include <bit>
 #include <algorithm>
@@ -626,7 +627,7 @@ VPRIV void dyn_localize(ld::Context *ctx)
 
             a = std::min<uint32_t>(a, 32);
             coff = ld::value_align_up(coff, a);
-            calign = std::max(a, calign);
+            common::keep_max(calign, a);
             /* the same object under other names (environ, __environ): one copy, all of them
 			 * exported (the shared object's own references bind to the copy) */
             {

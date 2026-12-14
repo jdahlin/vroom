@@ -9,6 +9,7 @@
  * The table of spellings is operator-or-punctuator.inc.
  */
 #include <algorithm>
+#include "common/keep-extremum.h"
 #include <array>
 #include "../cplusplus-internal.h"
 
@@ -62,7 +63,7 @@ constexpr OpOrPuncIndex make_op_or_punc_index()
         uint8_t n = 0;
         while (spelling[n])
             n++;
-        index.longest = std::max(n, index.longest);
+        common::keep_max(index.longest, n);
         OpOrPuncCandidates &c =
             index.starting_with[static_cast<unsigned char>(spelling[0])];
         /* keep the longest first; rows of one length keep the table's

@@ -1,6 +1,7 @@
 /* ast-builder.cpp: the AST of a translation unit built by another front end
    (include/frontend/c/ast-builder.h), through C's own constructors */
 #include <algorithm>
+#include "common/keep-extremum.h"
 #include <array>
 #include "cc-internal.h"
 #include "codegen/emit.h"
@@ -588,7 +589,7 @@ void ast_builder_symbol_target(cc::Context *c, uint32_t s, const char *features,
 
 void ast_builder_symbol_align(cc::Context *c, uint32_t s, uint32_t alignment)
 {
-    c->syms[s].align = std::max(alignment, c->syms[s].align);
+    common::keep_max(c->syms[s].align, alignment);
 }
 
 static uint32_t ast_builder_runtime_function(cc::Context *c, const char *name,

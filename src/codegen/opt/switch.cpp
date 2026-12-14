@@ -8,6 +8,7 @@
  * Called by the shared walker (walk/statement.c) and by arm64's statement lowering.
  */
 #include <algorithm>
+#include "common/keep-extremum.h"
 #include "../codegen-internal.h"
 #include "common/span.h"
 namespace codegen
@@ -103,7 +104,7 @@ VPRIV bool em_switch_bitset_plan(cc::Context *c, uint32_t body,
         } else {
             base = r.lo;
         }
-        hi = std::max(top, hi);
+        common::keep_max(hi, top);
         if (static_cast<U128>(hi) - static_cast<U128>(base) >= 64)
             return false;
         if (base < r.lo)

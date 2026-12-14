@@ -17,6 +17,7 @@
  */
 #include "common/int128.h"
 #include <algorithm>
+#include "common/keep-extremum.h"
 #include <array>
 #include "../../cplusplus-internal.h"
 #include "frontend/cplusplus/sema.h"
@@ -612,7 +613,7 @@ AnalysisResult SemanticAnalysis::enum_specifier_rules(SyntaxRef n,
         }
         if (!value_unknown && value < 0) {
             unsigned bits = signed_bits(value);
-            negative_bits = std::max(bits, negative_bits);
+            common::keep_max(negative_bits, bits);
         } else if (!value_unknown && active_bits(value) > positive_bits) {
             positive_bits = active_bits(value);
         }

@@ -1,5 +1,6 @@
 /* vcc front end: struct, union and enum bodies */
 #include <algorithm>
+#include "common/keep-extremum.h"
 #include <array>
 #include "common/attributes.h"
 #include "common/literal.h"
@@ -295,7 +296,7 @@ VNOINLINE CC_PRIVATE void record_body_parse(cc::Context *c, uint32_t ti)
         r->flags |= cc::AstRecordFlagGccStruct;
     if (post.packed)
         r->flags |= cc::AstRecordFlagPacked;
-    r->maxalign = std::max(post.aligned, r->maxalign);
+    common::keep_max(r->maxalign, post.aligned);
     if (post.transparent)
         c->types.ty[r->ty].flags |= cc::AstTypeFlagTransparent;
     for (uint32_t i = 0; i < nf; i++)

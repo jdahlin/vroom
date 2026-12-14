@@ -13,6 +13,7 @@
  * block order, as vir_canon makes them.
  */
 #include <algorithm>
+#include "common/keep-extremum.h"
 
 #include "vir-internal.h"
 #include "vir/pass.h"
@@ -113,7 +114,7 @@ uint32_t function_compact(vir::Function *f)
              common::vspan(f->locations, f->location_count)) {
             vir::Location r = location;
 
-            q = std::max(q, r.first);
+            common::keep_max(q, r.first);
             while (q < nins && tmp[q] == VIR_COMPACT_NONE)
                 q++;
             if (q >= nins)

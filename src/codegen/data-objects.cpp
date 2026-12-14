@@ -14,6 +14,7 @@
  */
 #include "port/jump.h"
 #include <algorithm>
+#include "common/keep-extremum.h"
 #include <array>
 #include <bit>
 #include "common/attributes.h"
@@ -229,7 +230,7 @@ static void codegen_data_initializer_store(CodegenContext *e, uint64_t off,
 
         if (T(c, ty)->flags & cc::AstTypeFlagIncomplete)
             cap = n;
-        n = std::min(n, cap);
+        common::keep_min(n, cap);
         for (uint64_t i = 0; i < n; i++)
             codegen_data_store(e, off + i, static_cast<uint8_t>(s->s[i]), 1);
         return;
@@ -609,7 +610,7 @@ VPRIV void codegen_data_object_emit(CodegenContext *e, uint32_t s)
     }
     if (y.body)
         codegen_data_initializer_store(e, 0, y.type, y.body);
-    size = std::max(e->data.n, size); /* flexible array member initialised */
+    common::keep_max(size, e->data.n); /* flexible array member initialised */
     if (size == 0 && !y.body && codegen_type_is_array(c, y.type) &&
         (T(c, y.type)->flags & cc::AstTypeFlagIncomplete))
         size = codegen_type_size(

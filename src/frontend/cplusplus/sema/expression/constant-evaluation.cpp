@@ -10399,7 +10399,7 @@ Constness SemanticAnalysis::evaluate_construct(ConstantEvaluation &state,
 Optional<const SemanticAnalysis::OrderingCategory &>
 SemanticAnalysis::ordering_category_values(EntityIndex category) const
 {
-    for (auto ordering_categorie : ordering_categories)
+    for (const auto &ordering_categorie : ordering_categories)
         if (ordering_categorie.category == category)
             return ordering_categorie;
     return none_value;

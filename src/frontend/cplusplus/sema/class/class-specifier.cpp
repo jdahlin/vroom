@@ -20,6 +20,7 @@
  * made at the closing } (abi/itanium/layout.cpp).
  */
 #include <algorithm>
+#include "common/keep-extremum.h"
 #include <bit>
 #include "common/attributes.h"
 #include "../../cplusplus-internal.h"
@@ -1788,7 +1789,7 @@ SemanticAnalysis::elaborated_type_specifier_resolve(ElaboratedTypeSpecifier n,
         auto specifier = [&](SyntaxRef a) -> AnalysisResult {
             uint64_t alignment = 0;
             VTRY(r, alignment_specifier(a, alignment));
-            forward_alignment = std::max(alignment, forward_alignment);
+            common::keep_max(forward_alignment, alignment);
             return AnalysisResult::WellFormed;
         };
         if (attribute.is(SyntaxKind::AlignmentSpecifier)) {
@@ -2673,7 +2674,7 @@ Access SemanticAnalysis::access_as_member_of(EntityIndex naming,
             through = inner;
         if (inner < Access::Private && b.access > inner)
             through = b.access;
-        best = std::min(through, best);
+        common::keep_min(best, through);
     }
     return best;
 }
@@ -2987,7 +2988,7 @@ AnalysisResult SemanticAnalysis::member_declaration_with_specifiers(
     for (SyntaxRef each : alignments) {
         uint64_t alignment = 0;
         VTRY(r, alignment_specifier(each, alignment));
-        member_alignment = std::max(alignment, member_alignment);
+        common::keep_max(member_alignment, alignment);
     }
     lead += alignas_count;
     bool constexpr_specified = false, virtual_specified = false,
@@ -3190,7 +3191,7 @@ AnalysisResult SemanticAnalysis::member_declaration_with_specifiers(
     /* the decl-specifier-seq's refusal, or an attribute's */
     if (r != AnalysisResult::WellFormed)
         return r;
-    s.aligned = std::max(member_alignment, s.aligned);
+    common::keep_max(s.aligned, member_alignment);
     return member_declarators(c, node, s, access, lead + 1, bodies);
 }
 
@@ -3794,7 +3795,7 @@ AnalysisResult SemanticAnalysis::member_declarator(
             declaration, "class.mem",
             "a member declarator with no name or a qualified name");
     /* [ext:gnu_attributes] the declaration's and the declarator's */
-    m.aligned = std::max(s.aligned, m.aligned);
+    common::keep_max(m.aligned, s.aligned);
     /* clang's layout of a data member keeps alignments up to 2^28 only */
     if (m.aligned > (static_cast<uint64_t>(1) << 28))
         return not_supported_because(declaration, "dcl.align",
@@ -3835,7 +3836,7 @@ AnalysisResult SemanticAnalysis::member_declarator(
                                          "a member typedef with a specifier "
                                          "or attribute");
         uint64_t aligned = m.aligned;
-        aligned = std::max(s.aligned, aligned);
+        common::keep_max(aligned, s.aligned);
         if (m.ext_vector.given() || s.ext_vector.given()) {
             GnuAttributeSet g;
             g.ext_vector = m.ext_vector;

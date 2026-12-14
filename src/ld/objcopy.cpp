@@ -22,6 +22,7 @@
  * (null, FILE, SECTION, $d/$x mapping symbols) are not printed.
  */
 #include <algorithm>
+#include "common/keep-extremum.h"
 #include <bit>
 #include <algorithm>
 #include <array>
@@ -1263,7 +1264,7 @@ static int objcopy_run(port::Dir dirfd)
             if (s->removed || !(s->flags & ld::ShfAlloc) ||
                 s->type == ld::ShtNobits || !s->size)
                 continue;
-            total = std::max(lma[k] - min + s->size, total);
+            common::keep_max(total, lma[k] - min + s->size);
         }
         auto *b =
             static_cast<uint8_t *>(total ? port::memory_map(total) : nullptr);
@@ -1434,7 +1435,7 @@ static int objcopy_run(port::Dir dirfd)
         else
             g->offset = objcopy_value_align_skew(
                 off, g->alignment ? g->alignment : 1, g->virtual_address);
-        off = std::max(g->offset + g->file_size, off);
+        common::keep_max(off, g->offset + g->file_size);
     }
     common::AutoFree outside =
         static_cast<uint32_t *>(objcopy_zeroed_alloc(ns, 4));

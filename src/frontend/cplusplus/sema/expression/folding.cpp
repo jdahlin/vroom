@@ -19,6 +19,7 @@
 #include <math.h>
 
 #include <algorithm>
+#include "common/keep-extremum.h"
 
 #include "common/attributes.h"
 #include "../../cplusplus-internal.h"
@@ -247,7 +248,7 @@ double directed_narrowed(double d, int precision, int min_exponent,
     if (d == 0 || isinf(d) || isnan(d))
         return d;
     int exponent = ilogb(d);
-    exponent = std::max(exponent, min_exponent);
+    common::keep_max(exponent, min_exponent);
     double unit = ldexp(1.0, exponent - (precision - 1));
     double units = d / unit;
     if (fe_mode == FE_DOWNWARD)

@@ -1,5 +1,6 @@
 /* vcc front end: the __builtin_object_size analysis; see builtin-table.c for where a builtin's other facts live */
 #include <algorithm>
+#include "common/keep-extremum.h"
 
 #include "common/literal.h"
 #include "cc-internal.h"
@@ -36,7 +37,7 @@ static uint64_t builtin_object_size_initializer_extent(cc::Context *c,
         uint64_t es = cc::type_size(c, AST_TYPE(c, ty)->base);
         for (uint32_t i = 0; i < x->c; i++) {
             uint64_t end = (static_cast<uint64_t>(v[3 * i + 1]) + 1) * es;
-            size = std::max(end, size);
+            common::keep_max(size, end);
         }
     } else if (cc::type_is_record(c, ty)) {
         const cc::Tag *r = &c->types.tags[AST_TYPE(c, ty)->aux];
@@ -47,7 +48,7 @@ static uint64_t builtin_object_size_initializer_extent(cc::Context *c,
             uint64_t end =
                 f->off / 8 + cc::builtin_object_size_initializer_extent(
                                  c, f->ty, v[i], depth + 1);
-            size = std::max(end, size);
+            common::keep_max(size, end);
         }
     }
     return size;

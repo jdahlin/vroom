@@ -14,6 +14,7 @@
  * (-W<group>, -Wno-<group>, -pedantic, -pedantic-errors, -Werror, -w).
  */
 #include <algorithm>
+#include "common/keep-extremum.h"
 #include <array>
 #include <stdio.h>
 
@@ -237,7 +238,7 @@ DiagnosticMessage &DiagnosticMessage::text(const char *t, size_t length)
         DiagnosticArgument &a = arguments[argument_count++];
         a.is_integer = false;
         size_t kept = length;
-        kept = std::min(kept, sizeof a.text);
+        common::keep_min(kept, sizeof a.text);
         a.length = static_cast<uint8_t>(kept);
         memcpy(a.text, t, a.length);
     }

@@ -27,6 +27,7 @@
  */
 #include "common/indexed-table.h"
 #include <algorithm>
+#include "common/keep-extremum.h"
 #include <array>
 #include <bit>
 #include "common/literal.h"
@@ -631,7 +632,7 @@ size_t macho_finish(obj::ElfObj *o)
             off = al(off, static_cast<uint64_t>(1) << se->align);
             m->vaddr[s] = off; /* relative for now */
             off += se->size;
-            a = std::max(se->align, a);
+            common::keep_max(a, se->align);
             any = 1;
         }
         m->msize[static_cast<size_t>(k)] = off;

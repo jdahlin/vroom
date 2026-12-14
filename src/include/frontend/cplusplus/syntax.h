@@ -123,7 +123,7 @@ class SyntaxRef
     explicit constexpr SyntaxRef(NodeIndex n) : n(n)
     {
     }
-    consteval SyntaxRef(int zero)
+    constexpr SyntaxRef(int zero)
     {
         if (zero != 0)
             literal_zero_required();

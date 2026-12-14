@@ -4,6 +4,7 @@
  * files ([lex.phases]/1.1 leaves the mapping implementation-defined).
  */
 #include <algorithm>
+#include "common/keep-extremum.h"
 #include <array>
 #include <stdio.h>
 
@@ -246,7 +247,7 @@ size_t decode_name_entry(size_t at, char *name, size_t *length,
 int compare_names(const char *a, size_t an, const char *b, size_t bn)
 {
     size_t common = an;
-    common = std::min(bn, common);
+    common::keep_min(common, bn);
     int c = memcmp(a, b, common);
     if (c)
         return c;

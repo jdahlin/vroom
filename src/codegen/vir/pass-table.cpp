@@ -27,6 +27,7 @@
 #include "common/attributes.h"
 #include "port/sync.h"
 #include <algorithm>
+#include "common/keep-extremum.h"
 #include <array>
 #include "common/literal.h"
 #include "../walk/walk.h"
@@ -636,7 +637,7 @@ static void virbuild_pass_read_cost_measure()
     for (int r = 0; r < 8; r++) {
         port::Perf a = port::performance_now(), b = port::performance_now();
 
-        best = std::min(port::performance_subtract(b, a).ins, best);
+        common::keep_min(best, port::performance_subtract(b, a).ins);
     }
     virbuild_pass_read_cost = best;
 }

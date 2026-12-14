@@ -20,6 +20,7 @@
  * declare, marked as a template's ([temp.names]).
  */
 #include <algorithm>
+#include "common/keep-extremum.h"
 #include <array>
 #include <algorithm>
 
@@ -2326,7 +2327,7 @@ AnalysisResult SemanticAnalysis::template_id_arguments_scoped(
             }
             for (uint32_t k = 0; k < times; k++) {
                 auto position = arguments.size();
-                position = std::min(position, pack);
+                common::keep_min(position, pack);
                 /* too many: clang's "too many template arguments" */
                 if (position >= count)
                     return not_supported_because(id, "temp.arg",

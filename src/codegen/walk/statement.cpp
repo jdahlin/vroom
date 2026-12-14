@@ -13,6 +13,7 @@
  */
 #include "port/jump.h"
 #include <algorithm>
+#include "common/keep-extremum.h"
 #include <array>
 #include "port/memory.h"
 #include "common/vector.h"
@@ -234,7 +235,7 @@ int64_t walk_slot_permanent_kind_t(CodegenContext *e, uint64_t size,
     o = W->frame_offset + static_cast<int64_t>(size);
     o = (o + align - 1) & ~static_cast<int64_t>(align - 1);
     W->frame_offset = o;
-    W->frame_alignment = std::max(align, W->frame_alignment);
+    common::keep_max(W->frame_alignment, align);
     Target::op_slot(e, -o, size, align, kind);
     return -o;
 }
@@ -384,7 +385,7 @@ walk_initializer_elements_store_t(CodegenContext *e, const CodegenLvalue *d,
             .reference = CODEGEN_REFERENCE_MAKE(CodegenReferenceString, x->a)};
         int rd = 0, rs = 0;
 
-        n = std::min(n, cap);
+        common::keep_min(n, cap);
         codegen_reference_note(e, src.reference);
         rd = walk_lvalue_address_get_t<Target>(e, d);
         rs = Target::op_laddr(e, &src);
@@ -543,7 +544,7 @@ template <class Target> static uint32_t walk_eh_call_node_t(CodegenContext *e)
         return UINT32_MAX;
     if (W->eh_in_pads)
         return 0;
-    live = std::min(W->eh_cleanup_limit, live);
+    common::keep_min(live, W->eh_cleanup_limit);
     if (!live)
         return 0;
     return W->cleanup_symbol_nodes[W->cleanups[live - 1]];

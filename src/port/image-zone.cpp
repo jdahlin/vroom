@@ -13,6 +13,7 @@
 #include <sys/auxv.h>
 #include <malloc.h>
 #include <algorithm>
+#include "common/keep-extremum.h"
 #include <array>
 #include <atomic>
 #include <bit>
@@ -133,7 +134,7 @@ size_t resident_bytes(uintptr_t at, size_t size)
     size_t last = 0;
     for (size_t chunk = 0; chunk < size; chunk += size_t{1} << 30) {
         size_t n = size - chunk;
-        n = std::min(n, size_t{1} << 30);
+        common::keep_min(n, size_t{1} << 30);
         if (mincore(pointer_at(at + chunk), n, resident.data()))
             return size;
         for (size_t page = n / PAGE; page-- > 0;)
@@ -832,7 +833,7 @@ void *image_realloc_any(void *p, size_t n)
     void *q = image_alloc(n);
     if (q) {
         size_t have = malloc_usable_size(p);
-        have = std::min(have, n);
+        common::keep_min(have, n);
         memcpy(q, p, have);
         ::free(p);
     }

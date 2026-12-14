@@ -21,6 +21,7 @@
 #ifndef VCC_CODEGEN_WALK_H
 #define VCC_CODEGEN_WALK_H
 #include <algorithm>
+#include "common/keep-extremum.h"
 
 #include "../codegen-internal.h"
 #include "../rec/record.h"
@@ -276,7 +277,7 @@ static inline bool walk_slot_free_take(WalkState *W, uint64_t size,
         W, best_start + static_cast<int64_t>(size),
         static_cast<uint64_t>(f.offset + static_cast<int64_t>(f.size) -
                               best_start - static_cast<int64_t>(size)));
-    W->frame_alignment = std::max(align, W->frame_alignment);
+    common::keep_max(W->frame_alignment, align);
     *offset = best_start;
     return true;
 }

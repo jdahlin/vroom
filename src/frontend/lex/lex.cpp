@@ -3,6 +3,7 @@
  */
 #include "port/clock.h"
 #include <algorithm>
+#include "common/keep-extremum.h"
 #include <array>
 #include <bit>
 #ifdef __ARM_NEON
@@ -1122,7 +1123,7 @@ static VNOINLINE void identifiers_intern(common::InternCache *ic, const char *s,
 static size_t blocks_classify(const char *s, size_t n, size_t nblk, size_t from,
                               size_t to, uint64_t *m[LEX_MASK_COUNT])
 {
-    to = std::min(to, nblk);
+    common::keep_min(to, nblk);
     lex::lex_bytes_classify(reinterpret_cast<const uint8_t *>(s), from, to, m);
     if (from <= (n >> 6) && (n >> 6) < to) {
         for (int j = 0; j < LEX_MASK_COUNT; j++)

@@ -1,6 +1,7 @@
 /* ld_input_sections_assign: matching input sections to the script's output sections, orphans, and the order within each. */
 
 #include <algorithm>
+#include "common/keep-extremum.h"
 
 #include "common/literal.h"
 #include "ld-internal.h"
@@ -301,7 +302,7 @@ VPRIV void input_sections_assign(ld::Context *ctx)
                     d->sections.v[w++] = syn;
                 }
                 ld::MergeSection *mg = &ctx->inputs.merge_sections.v[m];
-                mg->alignment = std::max(is->alignment, mg->alignment);
+                common::keep_max(mg->alignment, is->alignment);
                 ld::MergeInput mi = {.input_section = si,
                                      .synthetic_section =
                                          mg->synthetic_section};

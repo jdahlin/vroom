@@ -21,6 +21,7 @@
 #include "port/fd.h"
 #include "port/sync.h"
 #include <algorithm>
+#include "common/keep-extremum.h"
 #include <array>
 #include "common/literal.h"
 #include "codegen-internal.h"
@@ -186,7 +187,7 @@ static void codegen_context_init(CodegenContext *e, CodegenUnit *E,
     e->eh_node_capacity = codegen_symbol_count(c) + 64;
     /* (VIR's lowering makes a node for each landing pad, at most one for each
        call site) */
-    e->eh_node_capacity = std::max(e->eh_node_capacity, e->label_capacity / 2);
+    common::keep_max(e->eh_node_capacity, e->label_capacity / 2);
     e->eh_sites = static_cast<CodegenEhSite *>(port::job_region_acquire(
         &r[16],
         static_cast<size_t>(e->label_capacity / 2) * sizeof(CodegenEhSite) +
@@ -824,7 +825,7 @@ static int codegen_unit_round_emit(cc::Context *c, const cc::Options *o,
         }
     }
     t1 = port::clock_seconds();
-    nthr = std::min(nthr, 64);
+    common::keep_min(nthr, 64);
     ctx = static_cast<CodegenContext *>(
         calloc(static_cast<size_t>(nthr), sizeof(CodegenContext)));
     for (int i = 0; i < nthr; i++)
