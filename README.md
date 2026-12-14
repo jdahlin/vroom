@@ -32,6 +32,30 @@ v++ -o main foo.c
 
 Native Linux linking uses the host glibc development files and, on arm64 Linux, the system linker. Run `v++ --help` for compiler options.
 
+### Building on Windows
+
+vcc builds with MSVC (`cl`) on Windows x64 with the same commands as on Linux and macOS, from any prompt
+(`src/msvc-environment.cmake` loads cl's environment itself; no developer prompt is needed):
+
+```powershell
+cd src
+cmake --preset vcc
+cmake --build --preset vcc
+ctest --preset vcc
+```
+
+What has to be installed, each on `PATH` (CI's `windows-2025` runner has all four):
+
+| Tool | Version | Why |
+| --- | --- | --- |
+| Visual Studio or Build Tools with the C++ x64 tools (`Microsoft.VisualStudio.Component.VC.Tools.x86.x64`) | VS 2022 or later; 14.52 (VS 18) is what we test | `cl`, `link`, the Windows SDK; found through `vswhere` |
+| CMake | 3.25 or later | the build and `ctest` (presets, workflow presets) |
+| Ninja | any recent | the generator the presets name |
+| Python 3 | 3.9 or later | generates the builtin tables (`tools/gen-builtin-registrations.py`) |
+
+No LLVM, clang or Linux build is needed.  `cmake --workflow --preset windows` is what the premerge job runs
+(`.github/workflows/windows.yml`); the status of the Windows host port is `doc/PLAN-msvc-host.md`.
+
 For the kernel benchmark, set up the kernel tree under `work/linux` using the [build environment](env/), then build and boot the image:
 
 ```sh
