@@ -9482,6 +9482,7 @@ bool Emitter::initialize_list(const Address &x, QualifiedType t,
         if (all_zero)
             return true;
         if (size == 16 && x.align >= 8 &&
+            integer_vector(16) != vir::Type::Void &&
             vector_literal(x, k.operand, items,
                            initializer_list_node.elements_count()))
             return true;

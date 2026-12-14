@@ -20,6 +20,7 @@
  * MATCH: zero256: vmovups\s+%ymm\d+, -?\d+\(%r12\)
  * NO-MATCH: low64: movq\s+\$0
  * MATCH: low64: vmovq\s+%\w+, %xmm
+ * MATCH: copy32: vzeroupper
  * MATCH: splat32: vpblendd
  * NO-MATCH: splat32: vmovups\s+-\d+\(%r12\), %ymm
  * MATCH: splat16: vpblendd
@@ -49,4 +50,14 @@ extern "C" __m256i splat32(int a)
 extern "C" __m256i splat16(void)
 {
 	return _mm256_set1_epi16(1);
+}
+
+/* a function whose only wide use is a 32-byte block copy (ymm moves) still
+ * clears the upper halves before it calls legacy SSE code */
+struct Block { long long w[4]; };
+extern "C" void use(Block *);
+extern "C" void copy32(Block *to, const Block *from)
+{
+	*to = *from;
+	use(to);
 }
