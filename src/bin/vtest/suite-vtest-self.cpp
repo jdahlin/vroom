@@ -1,0 +1,168 @@
+/*
+ * The vtest-self suite: vtest itself (compile, vlink, run in one process each) on src/test/vtest, the old
+ * bench/vtest-test.py.  The first line of each case is a "vtest: STATUS CODE" comment, vtest's result for
+ * it: exit through exit(), a signal, a timeout, a compile error.  Every case is built by one `vtest build`
+ * and run by one `vtest run`, both children of this process (/proc/self/exe); x86-64 Linux hosts only.
+ */
+#include "check.h"
+#include <array>
+#include <dirent.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <sys/stat.h>
+#include <unistd.h>
+
+namespace vtest_suite
+{
+
+namespace
+{
+
+struct Context {
+    const Host *host = nullptr;
+    CheckCases cases = {};
+};
+
+Context context;
+
+int shell(const char *command)
+{
+    return system(command);
+}
+
+/* the words after "vtest:" in the first line of the case's source: STATUS CODE */
+bool wanted(const char *text, char *status, size_t cap, char *code,
+            size_t code_cap)
+{
+    const char *p = strstr(text, "vtest:");
+    if (!p)
+        return false;
+    p += 6;
+    while (*p == ' ')
+        p++;
+    size_t n = 0;
+    while (p[n] && p[n] != ' ')
+        n++;
+    if (n >= cap)
+        return false;
+    memcpy(status, p, n);
+    status[n] = 0;
+    p += n;
+    while (*p == ' ')
+        p++;
+    n = 0;
+    while (p[n] && p[n] != ' ' && p[n] != '*')
+        n++;
+    if (n >= code_cap)
+        return false;
+    memcpy(code, p, n);
+    code[n] = 0;
+    return true;
+}
+
+char *judge(void *ctx, int)
+{
+    auto *c = static_cast<Context *>(ctx);
+    const Host &h = *c->host;
+    char *self = realpath("/proc/self/exe", nullptr);
+    if (!self)
+        return text_dup("cannot find the vtest executable");
+    char *dir = text_format("%s/src/test/vtest", h.source_root);
+    char *out = text_format("%s/build/vtest-self", h.source_root);
+    shell(text_format("rm -rf '%s'", out));
+    mkdir(text_format("%s/build", h.source_root), 0777);
+    mkdir(out, 0777);
+    char *manifest = text_format("%s/manifest", out);
+    FILE *m = fopen(manifest, "wb");
+    if (!m)
+        return text_dup("cannot write the manifest");
+    static constexpr std::array<const char *, 1> suffixes = {".c"};
+    Array<char *> files;
+    files_below(dir, suffixes.data(), 1, &files);
+    Array<char *> names, status, codes;
+    for (int i = 0; i < files.n; i++) {
+        char *path = text_format("%s/%s", dir, files[i]);
+        size_t n = 0;
+        char *text = file_text(path, &n);
+        std::array<char, 32> st{}, code{};
+        if (!text ||
+            !wanted(text, st.data(), st.size(), code.data(), code.size()))
+            return text_format("%s: no `vtest: STATUS CODE` comment", files[i]);
+        char *name = text_dup(files[i]);
+        name[strlen(name) - 2] = 0;
+        names.add() = name;
+        status.add() = text_dup(st.data());
+        codes.add() = text_dup(code.data());
+        fprintf(m,
+                "%s\x1f%s\x1f--target=x86_64-linux-gnu\x1f-fPIE\x1f-O2\x1f%s\n",
+                name, dir, path);
+    }
+    fclose(m);
+    char *build = text_format("'%s' build '%s' -d '%s/o' --link '%s' --link "
+                              "'%s' > '%s/build.log' 2>&1",
+                              self, manifest, out, h.libm, h.libc, out);
+    if (shell(build))
+        return text_format("vtest build failed (see %s/build.log)", out);
+    char *run = text_format(
+        "'%s' run -d '%s/o' --timeout 500 > '%s/run.log' 2>&1", self, out, out);
+    if (shell(run))
+        return text_format("vtest run failed (see %s/run.log)", out);
+    size_t length = 0;
+    char *results = file_text(text_format("%s/o/results.tsv", out), &length);
+    if (!results)
+        return text_dup("no results.tsv");
+    char *bad = nullptr;
+    for (int i = 0; i < names.n; i++) {
+        char *line = text_format("%s\t%s\t%s", names[i], status[i], codes[i]);
+        bool found = false;
+        for (const char *p = results; *p;) {
+            const char *end = strchr(p, '\n');
+            size_t len = strlen(p);
+            if (end)
+                len = static_cast<size_t>(end - p);
+            if (len >= strlen(line) && !strncmp(p, line, strlen(line)) &&
+                (len == strlen(line) || p[strlen(line)] == '\t'))
+                found = true;
+            if (!end)
+                break;
+            p = end + 1;
+        }
+        if (!found)
+            bad = text_format("%s%s: want %s %s; ", text_or_empty(bad),
+                              names[i], status[i], codes[i]);
+    }
+    char *libm_out = file_text(text_format("%s/o/exit-libm.out", out), &length);
+    if (!libm_out || strcmp(libm_out, "hi 1.414214\n"))
+        bad = text_format("%sexit-libm: output; ", text_or_empty(bad));
+    char *bad_err = file_text(text_format("%s/o/bad.err", out), &length);
+    if (!bad_err || !strstr(bad_err, "error"))
+        bad = text_format("%sbad: no diagnostic; ", text_or_empty(bad));
+    return bad;
+}
+
+int run_suite(const Host &h, const Options &o)
+{
+    if (!host_has_runtime(h) || !h.libm || !h.libc) {
+        fprintf(stderr, "vtest-self: needs x86-64 Linux with glibc\n");
+        return 0;
+    }
+    context.host = &h;
+    CheckCases &k = context.cases;
+    k.suite = "vtest-self";
+    k.names.add() = text_dup("build-and-run");
+    k.judge = judge;
+    k.context = &context;
+    k.forked = true;
+    return check_run(&k, o);
+}
+
+Suite vtest_self_suite = {.name = "vtest-self",
+                          .about = "vtest's own build and run: exit status, "
+                                   "libm, signals, a hang, a compile error",
+                          .run = run_suite};
+SuiteRegistration vtest_self_registration(&vtest_self_suite);
+
+} // namespace
+
+} // namespace vtest_suite

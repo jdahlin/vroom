@@ -18,9 +18,10 @@ repos:
       # or a named helper instead (doc/PLAN-cxx-spec.md, Conventions).
       - id: no-conditional-operator
         name: C++ front end uses no conditional operator (?:)
-        language: python
-        entry: src/tools/check-no-conditional-operator.py
+        language: system
+        entry: build/linux/src/vtest check conditional-operator
         files: ^src/(frontend/cplusplus|include/frontend/cplusplus)/.*\.(cpp|h)$
+        require_serial: true
       # The style checks of .clang-tidy (vtest check lint, CI's cxx-lint step)
       # on the staged .cpp files: no count above bench/cxx-lint-baseline.json.
       # Needs clang-tidy 23 and run-clang-tidy on PATH.
