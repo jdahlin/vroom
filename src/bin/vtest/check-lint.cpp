@@ -257,6 +257,33 @@ void database_files(const char *text, Array<char *> *files)
     }
 }
 
+/* the first precompiled header of the database that is not built yet, or null: clang-tidy reads these
+   (-Xclang -include-pch -Xclang FILE), and without them it fails every file of the module */
+char *missing_pch(const char *text)
+{
+    const char *p = text;
+    while ((p = strstr(p, "\"-include-pch\"")) != nullptr) {
+        p += 14;
+        for (int quoted_strings = 0; quoted_strings < 3; quoted_strings++) {
+            p = strchr(p, '"');
+            if (!p)
+                return nullptr;
+            const char *start = ++p;
+            while (*p && *p != '"')
+                p++;
+            if (p - start > 4 && !memcmp(p - 4, ".pch", 4)) {
+                char *path = vtest_suite::text_dup(start);
+                path[p - start] = 0;
+                if (access(path, R_OK))
+                    return path;
+                break;
+            }
+            p++;
+        }
+    }
+    return nullptr;
+}
+
 /* FILE:LINE:COL: warning: ... [check,check]  -> checks and position */
 bool warning_line(char *line, char **file, char **position, char **checks)
 {
@@ -316,6 +343,13 @@ int run_lint(Context &c)
         c.print("cxx-lint: no %s: cmake --build --preset vcc --target "
                 "compile-commands (in src/)",
                 database_path);
+        return 1;
+    }
+    if (char *pch = missing_pch(database)) {
+        c.print("cxx-lint: %s is not built: cmake --build --preset vcc (in "
+                "src/), the target compile-commands alone does not make "
+                "the precompiled headers",
+                pch);
         return 1;
     }
     Array<char *> all, files;

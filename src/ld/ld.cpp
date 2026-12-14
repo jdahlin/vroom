@@ -1,8 +1,7 @@
 /*
- * vld: the ELF linker (vlink), as one translation
- * unit: this file includes its parts in order (VCC_UNITY).  ld-internal.h
- * is what they share; with `make VCC_UNITY=` each part compiles alone.
- * ld/ld.o (with VLD_MAIN: main() of vlink, vobjcopy and vnm).
+ * vld: the ELF linker (vlink).  This file lists its
+ * parts in order (CMake reads the list; each part compiles alone, ld-internal.h
+ * is what they share).  vlink-main.cpp is main() of vlink, vobjcopy and vnm.
  *
  * It links ELF64 relocatable objects for arm64 and x86-64, from files and
  * archives (thin and regular), into executables, shared objects (-shared)
@@ -27,8 +26,6 @@
  * section into one buffer that is written with one write().  No per-symbol
  * malloc: everything comes from bump regions (region.c).
  */
-#define VCC_UNITY
-
 #include "ld-internal.h"
 
 #include "link-context.cpp"

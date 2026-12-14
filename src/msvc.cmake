@@ -1,6 +1,6 @@
 # vcc built by MSVC (cl + link, doc/PLAN-msvc-host.md H5), included by
 # CMakeLists.txt when the C++ compiler is cl.  The sources are the objects of
-# vpp's --no-unity Linux build (msvc-vpp-sources.txt); the generated builtin
+# vpp's Linux build (msvc-vpp-sources.txt); the generated builtin
 # tables come from a Linux build (VCC_GENERATED_INCLUDE, default
 # ../build/linux/src/generated/include) because their generator reads clang's
 # .td files.  Each file compiles alone (no unity), -O1 by default.
@@ -32,7 +32,7 @@ target_compile_definitions(vpp PRIVATE _CRT_SECURE_NO_WARNINGS NOMINMAX
 target_link_options(vpp PRIVATE /STACK:67108864 /INCREMENTAL:NO)
 target_link_libraries(vpp PRIVATE kernel32 user32 psapi ws2_32)
 
-# the other tools: sources from the Linux build's targets (--no-unity), properties as vpp's
+# the other tools: sources from the Linux build's targets, properties as vpp's
 function(msvc_tool name)
   file(STRINGS "${CMAKE_CURRENT_SOURCE_DIR}/msvc-${name}-sources.txt" sources)
   set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS msvc-${name}-sources.txt)
