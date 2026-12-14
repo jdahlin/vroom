@@ -32,6 +32,8 @@ struct LazyRange {
     std::atomic<uintptr_t> base;
     std::atomic<size_t> size;
 };
+/* with VCC_LAZY_REPORT: the stack of each reservation, per slot (a leak finder) */
+inline void *(*lazy_callers)[6] = nullptr;
 inline LazyRange lazy_ranges[LAZY_SLOTS];
 inline std::atomic<int>
     lazy_used; /* slots at or below this index have been taken at some time */
@@ -74,11 +76,84 @@ inline LONG CALLBACK lazy_fault(EXCEPTION_POINTERS *info)
     return EXCEPTION_CONTINUE_EXECUTION;
 }
 
+/* dbghelp's SYMBOL_INFO (the header is not included here) */
+struct SymbolInfo {
+    ULONG SizeOfStruct, TypeIndex;
+    ULONG64 Reserved[2];
+    ULONG Index, Size;
+    ULONG64 ModBase;
+    ULONG Flags;
+    ULONG64 Value, Address;
+    ULONG Register, Scope, Tag, NameLen, MaxNameLen;
+    CHAR Name[256];
+};
+
+/* VCC_LAZY_REPORT=1: at exit, the reservations still live, grouped by the stack that made them (address space has no leak finder here) */
+inline void lazy_report()
+{
+    using SymInit = BOOL(WINAPI *)(HANDLE, PCSTR, BOOL);
+    using SymFrom = BOOL(WINAPI *)(HANDLE, DWORD64, PDWORD64, SymbolInfo *);
+    HMODULE dbg = LoadLibraryA("dbghelp.dll");
+    HANDLE me = GetCurrentProcess();
+    int used = lazy_used.load(std::memory_order_acquire);
+    int live = 0;
+
+    auto init = reinterpret_cast<SymInit>(
+        reinterpret_cast<void *>(GetProcAddress(dbg, "SymInitialize")));
+    auto from = reinterpret_cast<SymFrom>(
+        reinterpret_cast<void *>(GetProcAddress(dbg, "SymFromAddr")));
+    if (init)
+        init(me, nullptr, TRUE);
+    for (int i = 0; i < used; i++)
+        live += lazy_ranges[i].base.load() != 0;
+    fprintf(stderr, "lazy ranges: %d live, %d slots used\n", live, used);
+    for (int i = 0, shown = 0; i < used && shown < 400; i++) {
+        size_t n = lazy_ranges[i].size.load();
+        int same = 0;
+
+        if (!lazy_ranges[i].base.load() || !n)
+            continue;
+        for (int k = i; k < used; k++)
+            if (lazy_ranges[k].base.load() &&
+                lazy_callers[k][2] == lazy_callers[i][2] &&
+                lazy_ranges[k].size.load() == n) {
+                same++;
+                if (k != i)
+                    lazy_ranges[k].size.store(0); /* counted */
+            }
+        fprintf(stderr, "  %d x %zu bytes:", same, n);
+        for (int f = 1; f < 5; f++) {
+            SymbolInfo sym = {};
+            DWORD64 off = 0;
+
+            sym.SizeOfStruct = 88; /* sizeof(SYMBOL_INFO) without the name */
+            sym.MaxNameLen = 255;
+            if (from && from(me, reinterpret_cast<DWORD64>(lazy_callers[i][f]),
+                             &off, &sym))
+                fprintf(stderr, " < %s", sym.Name);
+            else
+                fprintf(stderr, " < rva %llx",
+                        static_cast<unsigned long long>(
+                            reinterpret_cast<uintptr_t>(lazy_callers[i][f]) -
+                            reinterpret_cast<uintptr_t>(
+                                GetModuleHandleA(nullptr))));
+        }
+        fprintf(stderr, "\n");
+        shown++;
+    }
+}
+
 inline void lazy_install()
 {
     static const PVOID handler = AddVectoredExceptionHandler(1, lazy_fault);
 
     (void)handler;
+    if (!lazy_callers && getenv("VCC_LAZY_REPORT")) {
+        lazy_callers = static_cast<void *(*)[6]>(
+            VirtualAlloc(nullptr, sizeof(void *[6]) * LAZY_SLOTS,
+                         MEM_RESERVE | MEM_COMMIT, PAGE_READWRITE));
+        atexit(lazy_report);
+    }
 }
 
 inline void *lazy_reserve(void *at, size_t n)
@@ -99,6 +174,8 @@ inline void *lazy_reserve(void *at, size_t n)
                                        high, i + 1, std::memory_order_release))
                 ;
             r.size.store(n, std::memory_order_relaxed);
+            if (lazy_callers)
+                CaptureStackBackTrace(1, 6, lazy_callers[i], nullptr);
             r.base.store(reinterpret_cast<uintptr_t>(p),
                          std::memory_order_release);
             /* the first chunk now: a first write faulting inside a
