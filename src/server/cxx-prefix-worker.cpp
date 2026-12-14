@@ -45,7 +45,7 @@ namespace vccd
 {
 
 } // namespace vccd
-
+extern char **environ;
 namespace vccd
 {
 

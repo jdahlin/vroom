@@ -2379,11 +2379,14 @@
  "readability-redundant-declaration": {
   "src/arch/a64/codegen/value.cpp": 1,
   "src/arch/x64/codegen/x64-internal.h": 2,
+  "src/bin/vcc/shim.cpp": 1,
+  "src/bin/vpp/vpp.cpp": 1,
   "src/codegen/walk/proto.h": 2,
   "src/frontend/c/cc-internal.h": 1,
   "src/frontend/pp/pp-internal.h": 4,
   "src/ld/dso.cpp": 1,
   "src/ld/ld-internal.h": 1,
+  "src/server/cxx-prefix-worker.cpp": 1,
   "src/server/dispatch.cpp": 1
  },
  "readability-simplify-boolean-expr": {
