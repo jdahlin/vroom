@@ -136,6 +136,7 @@ void host_probe(Host *h, const char *argv0)
         "/usr/lib/gcc/x86_64-linux-gnu/*", "/usr/lib/gcc/x86_64-redhat-linux/*",
         "/usr/lib/gcc/x86_64-pc-linux-gnu/*"};
     h->crt1 = find_file("crt1.o", lib_dirs);
+    h->scrt1 = find_file("Scrt1.o", lib_dirs);
     h->crti = find_file("crti.o", lib_dirs);
     h->crtn = find_file("crtn.o", lib_dirs);
     h->libc_nonshared = find_file("libc_nonshared.a", lib_dirs);
@@ -145,6 +146,8 @@ void host_probe(Host *h, const char *argv0)
     h->libatomic = find_file("libatomic.so.1", lib_dirs);
     h->crtbegin = find_file("crtbegin.o", gcc_dirs);
     h->crtend = find_file("crtend.o", gcc_dirs);
+    h->crtbegin_s = find_file("crtbeginS.o", gcc_dirs);
+    h->crtend_s = find_file("crtendS.o", gcc_dirs);
     h->libgcc = find_file("libgcc.a", gcc_dirs);
     static constexpr std::array<const char *, 3> intrin_dirs = {
         "/usr/lib/llvm-*/lib/clang/*/include", "/usr/lib/clang/*/include",

@@ -1,0 +1,1 @@
+typedef float V __attribute__((vector_size(64))); typedef V A; int consume(int n,...){__builtin_va_list ap;__builtin_va_start(ap,n);A x=__builtin_va_arg(ap,A);__builtin_va_end(ap);for(int i=0;i<16;i++)if(x[i]!=i+1)return 1;return 0;}

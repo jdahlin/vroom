@@ -1,0 +1,1 @@
+typedef float V __attribute__((vector_size(64))); typedef V A; extern int consume(int,...);int main(void){A x;for(int i=0;i<16;i++)x[i]=i+1;int(*p)(int,...)=consume;return consume(1,x);}

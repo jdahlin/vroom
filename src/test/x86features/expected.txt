@@ -1,0 +1,8336 @@
+# generated once from clang (-dM -E, empty input, --target=x86_64-unknown-linux-gnu): each case lists its difference from -march=x86-64 (+NAME VALUE, -NAME), build identity macros left out
+@ -march=nocona
++__GCC_HAVE_SYNC_COMPARE_AND_SWAP_16 1
++__SSE3__ 1
++__nocona 1
++__nocona__ 1
++__tune_nocona__ 1
+-__k8
+-__k8__
+-__tune_k8__
+@ -march=core2
++__GCC_HAVE_SYNC_COMPARE_AND_SWAP_16 1
++__LAHF_SAHF__ 1
++__SSE3__ 1
++__SSSE3__ 1
++__core2 1
++__core2__ 1
++__tune_core2__ 1
+-__k8
+-__k8__
+-__tune_k8__
+@ -march=penryn
++__GCC_HAVE_SYNC_COMPARE_AND_SWAP_16 1
++__LAHF_SAHF__ 1
++__SSE3__ 1
++__SSE4_1__ 1
++__SSSE3__ 1
++__core2 1
++__core2__ 1
++__tune_core2__ 1
+-__k8
+-__k8__
+-__tune_k8__
+@ -march=bonnell
++__GCC_HAVE_SYNC_COMPARE_AND_SWAP_16 1
++__LAHF_SAHF__ 1
++__MOVBE__ 1
++__SSE3__ 1
++__SSSE3__ 1
++__atom 1
++__atom__ 1
++__tune_atom__ 1
+-__k8
+-__k8__
+-__tune_k8__
+@ -march=atom
++__GCC_HAVE_SYNC_COMPARE_AND_SWAP_16 1
++__LAHF_SAHF__ 1
++__MOVBE__ 1
++__SSE3__ 1
++__SSSE3__ 1
++__atom 1
++__atom__ 1
++__tune_atom__ 1
+-__k8
+-__k8__
+-__tune_k8__
+@ -march=silvermont
++__CRC32__ 1
++__GCC_HAVE_SYNC_COMPARE_AND_SWAP_16 1
++__LAHF_SAHF__ 1
++__MOVBE__ 1
++__PCLMUL__ 1
++__POPCNT__ 1
++__PRFCHW__ 1
++__RDRND__ 1
++__SSE3__ 1
++__SSE4_1__ 1
++__SSE4_2__ 1
++__SSSE3__ 1
++__slm 1
++__slm__ 1
++__tune_slm__ 1
+-__k8
+-__k8__
+-__tune_k8__
+@ -march=slm
++__CRC32__ 1
++__GCC_HAVE_SYNC_COMPARE_AND_SWAP_16 1
++__LAHF_SAHF__ 1
++__MOVBE__ 1
++__PCLMUL__ 1
++__POPCNT__ 1
++__PRFCHW__ 1
++__RDRND__ 1
++__SSE3__ 1
++__SSE4_1__ 1
++__SSE4_2__ 1
++__SSSE3__ 1
++__slm 1
++__slm__ 1
++__tune_slm__ 1
+-__k8
+-__k8__
+-__tune_k8__
+@ -march=goldmont
++__AES__ 1
++__CLFLUSHOPT__ 1
++__CRC32__ 1
++__FSGSBASE__ 1
++__GCC_HAVE_SYNC_COMPARE_AND_SWAP_16 1
++__LAHF_SAHF__ 1
++__MOVBE__ 1
++__PCLMUL__ 1
++__POPCNT__ 1
++__PRFCHW__ 1
++__RDRND__ 1
++__RDSEED__ 1
++__SHA__ 1
++__SSE3__ 1
++__SSE4_1__ 1
++__SSE4_2__ 1
++__SSSE3__ 1
++__XSAVEC__ 1
++__XSAVEOPT__ 1
++__XSAVES__ 1
++__XSAVE__ 1
++__goldmont 1
++__goldmont__ 1
++__tune_goldmont__ 1
+-__k8
+-__k8__
+-__tune_k8__
+@ -march=goldmont-plus
++__AES__ 1
++__CLFLUSHOPT__ 1
++__CRC32__ 1
++__FSGSBASE__ 1
++__GCC_HAVE_SYNC_COMPARE_AND_SWAP_16 1
++__LAHF_SAHF__ 1
++__MOVBE__ 1
++__PCLMUL__ 1
++__POPCNT__ 1
++__PRFCHW__ 1
++__PTWRITE__ 1
++__RDPID__ 1
++__RDRND__ 1
++__RDSEED__ 1
++__SGX__ 1
++__SHA__ 1
++__SSE3__ 1
++__SSE4_1__ 1
++__SSE4_2__ 1
++__SSSE3__ 1
++__XSAVEC__ 1
++__XSAVEOPT__ 1
++__XSAVES__ 1
++__XSAVE__ 1
++__goldmont_plus 1
++__goldmont_plus__ 1
++__tune_goldmont_plus__ 1
+-__k8
+-__k8__
+-__tune_k8__
+@ -march=tremont
++__AES__ 1
++__CLFLUSHOPT__ 1
++__CLWB__ 1
++__CRC32__ 1
++__FSGSBASE__ 1
++__GCC_HAVE_SYNC_COMPARE_AND_SWAP_16 1
++__GFNI__ 1
++__LAHF_SAHF__ 1
++__MOVBE__ 1
++__PCLMUL__ 1
++__POPCNT__ 1
++__PRFCHW__ 1
++__PTWRITE__ 1
++__RDPID__ 1
++__RDRND__ 1
++__RDSEED__ 1
++__SGX__ 1
++__SHA__ 1
++__SSE3__ 1
++__SSE4_1__ 1
++__SSE4_2__ 1
++__SSSE3__ 1
++__XSAVEC__ 1
++__XSAVEOPT__ 1
++__XSAVES__ 1
++__XSAVE__ 1
++__tremont 1
++__tremont__ 1
++__tune_tremont__ 1
+-__k8
+-__k8__
+-__tune_k8__
+@ -march=nehalem
++__CRC32__ 1
++__GCC_HAVE_SYNC_COMPARE_AND_SWAP_16 1
++__LAHF_SAHF__ 1
++__POPCNT__ 1
++__SSE3__ 1
++__SSE4_1__ 1
++__SSE4_2__ 1
++__SSSE3__ 1
++__corei7 1
++__corei7__ 1
++__tune_corei7__ 1
+-__k8
+-__k8__
+-__tune_k8__
+@ -march=corei7
++__CRC32__ 1
++__GCC_HAVE_SYNC_COMPARE_AND_SWAP_16 1
++__LAHF_SAHF__ 1
++__POPCNT__ 1
++__SSE3__ 1
++__SSE4_1__ 1
++__SSE4_2__ 1
++__SSSE3__ 1
++__corei7 1
++__corei7__ 1
++__tune_corei7__ 1
+-__k8
+-__k8__
+-__tune_k8__
+@ -march=westmere
++__CRC32__ 1
++__GCC_HAVE_SYNC_COMPARE_AND_SWAP_16 1
++__LAHF_SAHF__ 1
++__PCLMUL__ 1
++__POPCNT__ 1
++__SSE3__ 1
++__SSE4_1__ 1
++__SSE4_2__ 1
++__SSSE3__ 1
++__corei7 1
++__corei7__ 1
++__tune_corei7__ 1
+-__k8
+-__k8__
+-__tune_k8__
+@ -march=sandybridge
++__AVX__ 1
++__CRC32__ 1
++__GCC_HAVE_SYNC_COMPARE_AND_SWAP_16 1
++__LAHF_SAHF__ 1
++__PCLMUL__ 1
++__POPCNT__ 1
++__SSE3__ 1
++__SSE4_1__ 1
++__SSE4_2__ 1
++__SSSE3__ 1
++__XSAVEOPT__ 1
++__XSAVE__ 1
++__corei7 1
++__corei7__ 1
++__tune_corei7__ 1
+-__k8
+-__k8__
+-__tune_k8__
+@ -march=corei7-avx
++__AVX__ 1
++__CRC32__ 1
++__GCC_HAVE_SYNC_COMPARE_AND_SWAP_16 1
++__LAHF_SAHF__ 1
++__PCLMUL__ 1
++__POPCNT__ 1
++__SSE3__ 1
++__SSE4_1__ 1
++__SSE4_2__ 1
++__SSSE3__ 1
++__XSAVEOPT__ 1
++__XSAVE__ 1
++__corei7 1
++__corei7__ 1
++__tune_corei7__ 1
+-__k8
+-__k8__
+-__tune_k8__
+@ -march=ivybridge
++__AVX__ 1
++__CRC32__ 1
++__F16C__ 1
++__FSGSBASE__ 1
++__GCC_HAVE_SYNC_COMPARE_AND_SWAP_16 1
++__LAHF_SAHF__ 1
++__PCLMUL__ 1
++__POPCNT__ 1
++__RDRND__ 1
++__SSE3__ 1
++__SSE4_1__ 1
++__SSE4_2__ 1
++__SSSE3__ 1
++__XSAVEOPT__ 1
++__XSAVE__ 1
++__corei7 1
++__corei7__ 1
++__tune_corei7__ 1
+-__k8
+-__k8__
+-__tune_k8__
+@ -march=core-avx-i
++__AVX__ 1
++__CRC32__ 1
++__F16C__ 1
++__FSGSBASE__ 1
++__GCC_HAVE_SYNC_COMPARE_AND_SWAP_16 1
++__LAHF_SAHF__ 1
++__PCLMUL__ 1
++__POPCNT__ 1
++__RDRND__ 1
++__SSE3__ 1
++__SSE4_1__ 1
++__SSE4_2__ 1
++__SSSE3__ 1
++__XSAVEOPT__ 1
++__XSAVE__ 1
++__corei7 1
++__corei7__ 1
++__tune_corei7__ 1
+-__k8
+-__k8__
+-__tune_k8__
+@ -march=haswell
++__AVX2__ 1
++__AVX__ 1
++__BMI2__ 1
++__BMI__ 1
++__CRC32__ 1
++__F16C__ 1
++__FMA__ 1
++__FSGSBASE__ 1
++__GCC_HAVE_SYNC_COMPARE_AND_SWAP_16 1
++__INVPCID__ 1
++__LAHF_SAHF__ 1
++__LZCNT__ 1
++__MOVBE__ 1
++__PCLMUL__ 1
++__POPCNT__ 1
++__RDRND__ 1
++__SSE3__ 1
++__SSE4_1__ 1
++__SSE4_2__ 1
++__SSSE3__ 1
++__XSAVEOPT__ 1
++__XSAVE__ 1
++__corei7 1
++__corei7__ 1
++__tune_corei7__ 1
+-__k8
+-__k8__
+-__tune_k8__
+@ -march=core-avx2
++__AVX2__ 1
++__AVX__ 1
++__BMI2__ 1
++__BMI__ 1
++__CRC32__ 1
++__F16C__ 1
++__FMA__ 1
++__FSGSBASE__ 1
++__GCC_HAVE_SYNC_COMPARE_AND_SWAP_16 1
++__INVPCID__ 1
++__LAHF_SAHF__ 1
++__LZCNT__ 1
++__MOVBE__ 1
++__PCLMUL__ 1
++__POPCNT__ 1
++__RDRND__ 1
++__SSE3__ 1
++__SSE4_1__ 1
++__SSE4_2__ 1
++__SSSE3__ 1
++__XSAVEOPT__ 1
++__XSAVE__ 1
++__corei7 1
++__corei7__ 1
++__tune_corei7__ 1
+-__k8
+-__k8__
+-__tune_k8__
+@ -march=broadwell
++__ADX__ 1
++__AVX2__ 1
++__AVX__ 1
++__BMI2__ 1
++__BMI__ 1
++__CRC32__ 1
++__F16C__ 1
++__FMA__ 1
++__FSGSBASE__ 1
++__GCC_HAVE_SYNC_COMPARE_AND_SWAP_16 1
++__INVPCID__ 1
++__LAHF_SAHF__ 1
++__LZCNT__ 1
++__MOVBE__ 1
++__PCLMUL__ 1
++__POPCNT__ 1
++__PRFCHW__ 1
++__RDRND__ 1
++__RDSEED__ 1
++__SSE3__ 1
++__SSE4_1__ 1
++__SSE4_2__ 1
++__SSSE3__ 1
++__XSAVEOPT__ 1
++__XSAVE__ 1
++__corei7 1
++__corei7__ 1
++__tune_corei7__ 1
+-__k8
+-__k8__
+-__tune_k8__
+@ -march=skylake
++__ADX__ 1
++__AES__ 1
++__AVX2__ 1
++__AVX__ 1
++__BMI2__ 1
++__BMI__ 1
++__CLFLUSHOPT__ 1
++__CRC32__ 1
++__F16C__ 1
++__FMA__ 1
++__FSGSBASE__ 1
++__GCC_HAVE_SYNC_COMPARE_AND_SWAP_16 1
++__INVPCID__ 1
++__LAHF_SAHF__ 1
++__LZCNT__ 1
++__MOVBE__ 1
++__PCLMUL__ 1
++__POPCNT__ 1
++__PRFCHW__ 1
++__RDRND__ 1
++__RDSEED__ 1
++__SGX__ 1
++__SSE3__ 1
++__SSE4_1__ 1
++__SSE4_2__ 1
++__SSSE3__ 1
++__XSAVEC__ 1
++__XSAVEOPT__ 1
++__XSAVES__ 1
++__XSAVE__ 1
++__corei7 1
++__corei7__ 1
++__tune_corei7__ 1
+-__k8
+-__k8__
+-__tune_k8__
+@ -march=skylake-avx512
++__ADX__ 1
++__AES__ 1
++__AVX2__ 1
++__AVX512BW__ 1
++__AVX512CD__ 1
++__AVX512DQ__ 1
++__AVX512F__ 1
++__AVX512VL__ 1
++__AVX__ 1
++__BMI2__ 1
++__BMI__ 1
++__CLFLUSHOPT__ 1
++__CLWB__ 1
++__CRC32__ 1
++__F16C__ 1
++__FMA__ 1
++__FSGSBASE__ 1
++__GCC_HAVE_SYNC_COMPARE_AND_SWAP_16 1
++__INVPCID__ 1
++__LAHF_SAHF__ 1
++__LZCNT__ 1
++__MOVBE__ 1
++__PCLMUL__ 1
++__PKU__ 1
++__POPCNT__ 1
++__PRFCHW__ 1
++__RDRND__ 1
++__RDSEED__ 1
++__SSE3__ 1
++__SSE4_1__ 1
++__SSE4_2__ 1
++__SSSE3__ 1
++__XSAVEC__ 1
++__XSAVEOPT__ 1
++__XSAVES__ 1
++__XSAVE__ 1
++__corei7 1
++__corei7__ 1
++__tune_corei7__ 1
+-__k8
+-__k8__
+-__tune_k8__
+@ -march=skx
++__ADX__ 1
++__AES__ 1
++__AVX2__ 1
++__AVX512BW__ 1
++__AVX512CD__ 1
++__AVX512DQ__ 1
++__AVX512F__ 1
++__AVX512VL__ 1
++__AVX__ 1
++__BMI2__ 1
++__BMI__ 1
++__CLFLUSHOPT__ 1
++__CLWB__ 1
++__CRC32__ 1
++__F16C__ 1
++__FMA__ 1
++__FSGSBASE__ 1
++__GCC_HAVE_SYNC_COMPARE_AND_SWAP_16 1
++__INVPCID__ 1
++__LAHF_SAHF__ 1
++__LZCNT__ 1
++__MOVBE__ 1
++__PCLMUL__ 1
++__PKU__ 1
++__POPCNT__ 1
++__PRFCHW__ 1
++__RDRND__ 1
++__RDSEED__ 1
++__SSE3__ 1
++__SSE4_1__ 1
++__SSE4_2__ 1
++__SSSE3__ 1
++__XSAVEC__ 1
++__XSAVEOPT__ 1
++__XSAVES__ 1
++__XSAVE__ 1
++__corei7 1
++__corei7__ 1
++__tune_corei7__ 1
+-__k8
+-__k8__
+-__tune_k8__
+@ -march=cascadelake
++__ADX__ 1
++__AES__ 1
++__AVX2__ 1
++__AVX512BW__ 1
++__AVX512CD__ 1
++__AVX512DQ__ 1
++__AVX512F__ 1
++__AVX512VL__ 1
++__AVX512VNNI__ 1
++__AVX__ 1
++__BMI2__ 1
++__BMI__ 1
++__CLFLUSHOPT__ 1
++__CLWB__ 1
++__CRC32__ 1
++__F16C__ 1
++__FMA__ 1
++__FSGSBASE__ 1
++__GCC_HAVE_SYNC_COMPARE_AND_SWAP_16 1
++__INVPCID__ 1
++__LAHF_SAHF__ 1
++__LZCNT__ 1
++__MOVBE__ 1
++__PCLMUL__ 1
++__PKU__ 1
++__POPCNT__ 1
++__PRFCHW__ 1
++__RDRND__ 1
++__RDSEED__ 1
++__SSE3__ 1
++__SSE4_1__ 1
++__SSE4_2__ 1
++__SSSE3__ 1
++__XSAVEC__ 1
++__XSAVEOPT__ 1
++__XSAVES__ 1
++__XSAVE__ 1
++__corei7 1
++__corei7__ 1
++__tune_corei7__ 1
+-__k8
+-__k8__
+-__tune_k8__
+@ -march=cooperlake
++__ADX__ 1
++__AES__ 1
++__AVX2__ 1
++__AVX512BF16__ 1
++__AVX512BW__ 1
++__AVX512CD__ 1
++__AVX512DQ__ 1
++__AVX512F__ 1
++__AVX512VL__ 1
++__AVX512VNNI__ 1
++__AVX__ 1
++__BMI2__ 1
++__BMI__ 1
++__CLFLUSHOPT__ 1
++__CLWB__ 1
++__CRC32__ 1
++__F16C__ 1
++__FMA__ 1
++__FSGSBASE__ 1
++__GCC_HAVE_SYNC_COMPARE_AND_SWAP_16 1
++__INVPCID__ 1
++__LAHF_SAHF__ 1
++__LZCNT__ 1
++__MOVBE__ 1
++__PCLMUL__ 1
++__PKU__ 1
++__POPCNT__ 1
++__PRFCHW__ 1
++__RDRND__ 1
++__RDSEED__ 1
++__SSE3__ 1
++__SSE4_1__ 1
++__SSE4_2__ 1
++__SSSE3__ 1
++__XSAVEC__ 1
++__XSAVEOPT__ 1
++__XSAVES__ 1
++__XSAVE__ 1
++__corei7 1
++__corei7__ 1
++__tune_corei7__ 1
+-__k8
+-__k8__
+-__tune_k8__
+@ -march=cannonlake
++__ADX__ 1
++__AES__ 1
++__AVX2__ 1
++__AVX512BW__ 1
++__AVX512CD__ 1
++__AVX512DQ__ 1
++__AVX512F__ 1
++__AVX512IFMA__ 1
++__AVX512VBMI__ 1
++__AVX512VL__ 1
++__AVX__ 1
++__BMI2__ 1
++__BMI__ 1
++__CLFLUSHOPT__ 1
++__CRC32__ 1
++__F16C__ 1
++__FMA__ 1
++__FSGSBASE__ 1
++__GCC_HAVE_SYNC_COMPARE_AND_SWAP_16 1
++__INVPCID__ 1
++__LAHF_SAHF__ 1
++__LZCNT__ 1
++__MOVBE__ 1
++__PCLMUL__ 1
++__PKU__ 1
++__POPCNT__ 1
++__PRFCHW__ 1
++__RDRND__ 1
++__RDSEED__ 1
++__SGX__ 1
++__SHA__ 1
++__SSE3__ 1
++__SSE4_1__ 1
++__SSE4_2__ 1
++__SSSE3__ 1
++__XSAVEC__ 1
++__XSAVEOPT__ 1
++__XSAVES__ 1
++__XSAVE__ 1
++__corei7 1
++__corei7__ 1
++__tune_corei7__ 1
+-__k8
+-__k8__
+-__tune_k8__
+@ -march=icelake-client
++__ADX__ 1
++__AES__ 1
++__AVX2__ 1
++__AVX512BITALG__ 1
++__AVX512BW__ 1
++__AVX512CD__ 1
++__AVX512DQ__ 1
++__AVX512F__ 1
++__AVX512IFMA__ 1
++__AVX512VBMI2__ 1
++__AVX512VBMI__ 1
++__AVX512VL__ 1
++__AVX512VNNI__ 1
++__AVX512VPOPCNTDQ__ 1
++__AVX__ 1
++__BMI2__ 1
++__BMI__ 1
++__CLFLUSHOPT__ 1
++__CRC32__ 1
++__F16C__ 1
++__FMA__ 1
++__FSGSBASE__ 1
++__GCC_HAVE_SYNC_COMPARE_AND_SWAP_16 1
++__GFNI__ 1
++__INVPCID__ 1
++__LAHF_SAHF__ 1
++__LZCNT__ 1
++__MOVBE__ 1
++__PCLMUL__ 1
++__PKU__ 1
++__POPCNT__ 1
++__PRFCHW__ 1
++__RDPID__ 1
++__RDRND__ 1
++__RDSEED__ 1
++__SGX__ 1
++__SHA__ 1
++__SSE3__ 1
++__SSE4_1__ 1
++__SSE4_2__ 1
++__SSSE3__ 1
++__VAES__ 1
++__VPCLMULQDQ__ 1
++__XSAVEC__ 1
++__XSAVEOPT__ 1
++__XSAVES__ 1
++__XSAVE__ 1
++__corei7 1
++__corei7__ 1
++__tune_corei7__ 1
+-__k8
+-__k8__
+-__tune_k8__
+@ -march=rocketlake
++__ADX__ 1
++__AES__ 1
++__AVX2__ 1
++__AVX512BITALG__ 1
++__AVX512BW__ 1
++__AVX512CD__ 1
++__AVX512DQ__ 1
++__AVX512F__ 1
++__AVX512IFMA__ 1
++__AVX512VBMI2__ 1
++__AVX512VBMI__ 1
++__AVX512VL__ 1
++__AVX512VNNI__ 1
++__AVX512VPOPCNTDQ__ 1
++__AVX__ 1
++__BMI2__ 1
++__BMI__ 1
++__CLFLUSHOPT__ 1
++__CRC32__ 1
++__F16C__ 1
++__FMA__ 1
++__FSGSBASE__ 1
++__GCC_HAVE_SYNC_COMPARE_AND_SWAP_16 1
++__GFNI__ 1
++__INVPCID__ 1
++__LAHF_SAHF__ 1
++__LZCNT__ 1
++__MOVBE__ 1
++__PCLMUL__ 1
++__PKU__ 1
++__POPCNT__ 1
++__PRFCHW__ 1
++__RDPID__ 1
++__RDRND__ 1
++__RDSEED__ 1
++__SHA__ 1
++__SSE3__ 1
++__SSE4_1__ 1
++__SSE4_2__ 1
++__SSSE3__ 1
++__VAES__ 1
++__VPCLMULQDQ__ 1
++__XSAVEC__ 1
++__XSAVEOPT__ 1
++__XSAVES__ 1
++__XSAVE__ 1
++__corei7 1
++__corei7__ 1
++__tune_corei7__ 1
+-__k8
+-__k8__
+-__tune_k8__
+@ -march=icelake-server
++__ADX__ 1
++__AES__ 1
++__AVX2__ 1
++__AVX512BITALG__ 1
++__AVX512BW__ 1
++__AVX512CD__ 1
++__AVX512DQ__ 1
++__AVX512F__ 1
++__AVX512IFMA__ 1
++__AVX512VBMI2__ 1
++__AVX512VBMI__ 1
++__AVX512VL__ 1
++__AVX512VNNI__ 1
++__AVX512VPOPCNTDQ__ 1
++__AVX__ 1
++__BMI2__ 1
++__BMI__ 1
++__CLFLUSHOPT__ 1
++__CLWB__ 1
++__CRC32__ 1
++__F16C__ 1
++__FMA__ 1
++__FSGSBASE__ 1
++__GCC_HAVE_SYNC_COMPARE_AND_SWAP_16 1
++__GFNI__ 1
++__INVPCID__ 1
++__LAHF_SAHF__ 1
++__LZCNT__ 1
++__MOVBE__ 1
++__PCLMUL__ 1
++__PCONFIG__ 1
++__PKU__ 1
++__POPCNT__ 1
++__PRFCHW__ 1
++__RDPID__ 1
++__RDRND__ 1
++__RDSEED__ 1
++__SGX__ 1
++__SHA__ 1
++__SSE3__ 1
++__SSE4_1__ 1
++__SSE4_2__ 1
++__SSSE3__ 1
++__VAES__ 1
++__VPCLMULQDQ__ 1
++__WBNOINVD__ 1
++__XSAVEC__ 1
++__XSAVEOPT__ 1
++__XSAVES__ 1
++__XSAVE__ 1
++__corei7 1
++__corei7__ 1
++__tune_corei7__ 1
+-__k8
+-__k8__
+-__tune_k8__
+@ -march=tigerlake
++__ADX__ 1
++__AES__ 1
++__AVX2__ 1
++__AVX512BITALG__ 1
++__AVX512BW__ 1
++__AVX512CD__ 1
++__AVX512DQ__ 1
++__AVX512F__ 1
++__AVX512IFMA__ 1
++__AVX512VBMI2__ 1
++__AVX512VBMI__ 1
++__AVX512VL__ 1
++__AVX512VNNI__ 1
++__AVX512VP2INTERSECT__ 1
++__AVX512VPOPCNTDQ__ 1
++__AVX__ 1
++__BMI2__ 1
++__BMI__ 1
++__CLFLUSHOPT__ 1
++__CLWB__ 1
++__CRC32__ 1
++__F16C__ 1
++__FMA__ 1
++__FSGSBASE__ 1
++__GCC_HAVE_SYNC_COMPARE_AND_SWAP_16 1
++__GFNI__ 1
++__INVPCID__ 1
++__KL__ 1
++__LAHF_SAHF__ 1
++__LZCNT__ 1
++__MOVBE__ 1
++__MOVDIR64B__ 1
++__MOVDIRI__ 1
++__PCLMUL__ 1
++__PKU__ 1
++__POPCNT__ 1
++__PRFCHW__ 1
++__RDPID__ 1
++__RDRND__ 1
++__RDSEED__ 1
++__SGX__ 1
++__SHA__ 1
++__SHSTK__ 1
++__SSE3__ 1
++__SSE4_1__ 1
++__SSE4_2__ 1
++__SSSE3__ 1
++__VAES__ 1
++__VPCLMULQDQ__ 1
++__WIDEKL__ 1
++__XSAVEC__ 1
++__XSAVEOPT__ 1
++__XSAVES__ 1
++__XSAVE__ 1
++__corei7 1
++__corei7__ 1
++__tune_corei7__ 1
+-__k8
+-__k8__
+-__tune_k8__
+@ -march=sapphirerapids
++__ADX__ 1
++__AES__ 1
++__AMX_BF16__ 1
++__AMX_INT8__ 1
++__AMX_TILE__ 1
++__AVX2__ 1
++__AVX512BF16__ 1
++__AVX512BITALG__ 1
++__AVX512BW__ 1
++__AVX512CD__ 1
++__AVX512DQ__ 1
++__AVX512FP16__ 1
++__AVX512F__ 1
++__AVX512IFMA__ 1
++__AVX512VBMI2__ 1
++__AVX512VBMI__ 1
++__AVX512VL__ 1
++__AVX512VNNI__ 1
++__AVX512VPOPCNTDQ__ 1
++__AVXVNNI__ 1
++__AVX__ 1
++__BMI2__ 1
++__BMI__ 1
++__CLDEMOTE__ 1
++__CLFLUSHOPT__ 1
++__CLWB__ 1
++__CRC32__ 1
++__ENQCMD__ 1
++__F16C__ 1
++__FMA__ 1
++__FSGSBASE__ 1
++__GCC_HAVE_SYNC_COMPARE_AND_SWAP_16 1
++__GFNI__ 1
++__INVPCID__ 1
++__LAHF_SAHF__ 1
++__LZCNT__ 1
++__MOVBE__ 1
++__MOVDIR64B__ 1
++__MOVDIRI__ 1
++__PCLMUL__ 1
++__PCONFIG__ 1
++__PKU__ 1
++__POPCNT__ 1
++__PRFCHW__ 1
++__PTWRITE__ 1
++__RDPID__ 1
++__RDRND__ 1
++__RDSEED__ 1
++__SERIALIZE__ 1
++__SGX__ 1
++__SHA__ 1
++__SHSTK__ 1
++__SSE3__ 1
++__SSE4_1__ 1
++__SSE4_2__ 1
++__SSSE3__ 1
++__TSXLDTRK__ 1
++__UINTR__ 1
++__VAES__ 1
++__VPCLMULQDQ__ 1
++__WAITPKG__ 1
++__WBNOINVD__ 1
++__XSAVEC__ 1
++__XSAVEOPT__ 1
++__XSAVES__ 1
++__XSAVE__ 1
++__corei7 1
++__corei7__ 1
++__tune_corei7__ 1
+-__k8
+-__k8__
+-__tune_k8__
+@ -march=alderlake
++__ADX__ 1
++__AES__ 1
++__AVX2__ 1
++__AVXVNNI__ 1
++__AVX__ 1
++__BMI2__ 1
++__BMI__ 1
++__CLFLUSHOPT__ 1
++__CLWB__ 1
++__CRC32__ 1
++__F16C__ 1
++__FMA__ 1
++__FSGSBASE__ 1
++__GCC_HAVE_SYNC_COMPARE_AND_SWAP_16 1
++__GFNI__ 1
++__HRESET__ 1
++__INVPCID__ 1
++__KL__ 1
++__LAHF_SAHF__ 1
++__LZCNT__ 1
++__MOVBE__ 1
++__MOVDIR64B__ 1
++__MOVDIRI__ 1
++__PCLMUL__ 1
++__PCONFIG__ 1
++__PKU__ 1
++__POPCNT__ 1
++__PRFCHW__ 1
++__PTWRITE__ 1
++__RDPID__ 1
++__RDRND__ 1
++__RDSEED__ 1
++__SERIALIZE__ 1
++__SGX__ 1
++__SHA__ 1
++__SHSTK__ 1
++__SSE3__ 1
++__SSE4_1__ 1
++__SSE4_2__ 1
++__SSSE3__ 1
++__VAES__ 1
++__VPCLMULQDQ__ 1
++__WAITPKG__ 1
++__WIDEKL__ 1
++__XSAVEC__ 1
++__XSAVEOPT__ 1
++__XSAVES__ 1
++__XSAVE__ 1
++__corei7 1
++__corei7__ 1
++__tune_corei7__ 1
+-__k8
+-__k8__
+-__tune_k8__
+@ -march=raptorlake
++__ADX__ 1
++__AES__ 1
++__AVX2__ 1
++__AVXVNNI__ 1
++__AVX__ 1
++__BMI2__ 1
++__BMI__ 1
++__CLFLUSHOPT__ 1
++__CLWB__ 1
++__CRC32__ 1
++__F16C__ 1
++__FMA__ 1
++__FSGSBASE__ 1
++__GCC_HAVE_SYNC_COMPARE_AND_SWAP_16 1
++__GFNI__ 1
++__HRESET__ 1
++__INVPCID__ 1
++__KL__ 1
++__LAHF_SAHF__ 1
++__LZCNT__ 1
++__MOVBE__ 1
++__MOVDIR64B__ 1
++__MOVDIRI__ 1
++__PCLMUL__ 1
++__PCONFIG__ 1
++__PKU__ 1
++__POPCNT__ 1
++__PRFCHW__ 1
++__PTWRITE__ 1
++__RDPID__ 1
++__RDRND__ 1
++__RDSEED__ 1
++__SERIALIZE__ 1
++__SGX__ 1
++__SHA__ 1
++__SHSTK__ 1
++__SSE3__ 1
++__SSE4_1__ 1
++__SSE4_2__ 1
++__SSSE3__ 1
++__VAES__ 1
++__VPCLMULQDQ__ 1
++__WAITPKG__ 1
++__WIDEKL__ 1
++__XSAVEC__ 1
++__XSAVEOPT__ 1
++__XSAVES__ 1
++__XSAVE__ 1
++__corei7 1
++__corei7__ 1
++__tune_corei7__ 1
+-__k8
+-__k8__
+-__tune_k8__
+@ -march=meteorlake
++__ADX__ 1
++__AES__ 1
++__AVX2__ 1
++__AVXVNNI__ 1
++__AVX__ 1
++__BMI2__ 1
++__BMI__ 1
++__CLFLUSHOPT__ 1
++__CLWB__ 1
++__CRC32__ 1
++__F16C__ 1
++__FMA__ 1
++__FSGSBASE__ 1
++__GCC_HAVE_SYNC_COMPARE_AND_SWAP_16 1
++__GFNI__ 1
++__HRESET__ 1
++__INVPCID__ 1
++__KL__ 1
++__LAHF_SAHF__ 1
++__LZCNT__ 1
++__MOVBE__ 1
++__MOVDIR64B__ 1
++__MOVDIRI__ 1
++__PCLMUL__ 1
++__PCONFIG__ 1
++__PKU__ 1
++__POPCNT__ 1
++__PRFCHW__ 1
++__PTWRITE__ 1
++__RDPID__ 1
++__RDRND__ 1
++__RDSEED__ 1
++__SERIALIZE__ 1
++__SGX__ 1
++__SHA__ 1
++__SHSTK__ 1
++__SSE3__ 1
++__SSE4_1__ 1
++__SSE4_2__ 1
++__SSSE3__ 1
++__VAES__ 1
++__VPCLMULQDQ__ 1
++__WAITPKG__ 1
++__WIDEKL__ 1
++__XSAVEC__ 1
++__XSAVEOPT__ 1
++__XSAVES__ 1
++__XSAVE__ 1
++__corei7 1
++__corei7__ 1
++__tune_corei7__ 1
+-__k8
+-__k8__
+-__tune_k8__
+@ -march=arrowlake
++__ADX__ 1
++__AES__ 1
++__AVX2__ 1
++__AVXIFMA__ 1
++__AVXNECONVERT__ 1
++__AVXVNNIINT8__ 1
++__AVXVNNI__ 1
++__AVX__ 1
++__BMI2__ 1
++__BMI__ 1
++__CLFLUSHOPT__ 1
++__CLWB__ 1
++__CMPCCXADD__ 1
++__CRC32__ 1
++__ENQCMD__ 1
++__F16C__ 1
++__FMA__ 1
++__FSGSBASE__ 1
++__GCC_HAVE_SYNC_COMPARE_AND_SWAP_16 1
++__GFNI__ 1
++__HRESET__ 1
++__INVPCID__ 1
++__KL__ 1
++__LAHF_SAHF__ 1
++__LZCNT__ 1
++__MOVBE__ 1
++__MOVDIR64B__ 1
++__MOVDIRI__ 1
++__PCLMUL__ 1
++__PCONFIG__ 1
++__PKU__ 1
++__POPCNT__ 1
++__PRFCHW__ 1
++__PTWRITE__ 1
++__RDPID__ 1
++__RDRND__ 1
++__RDSEED__ 1
++__SERIALIZE__ 1
++__SGX__ 1
++__SHA__ 1
++__SHSTK__ 1
++__SSE3__ 1
++__SSE4_1__ 1
++__SSE4_2__ 1
++__SSSE3__ 1
++__UINTR__ 1
++__VAES__ 1
++__VPCLMULQDQ__ 1
++__WAITPKG__ 1
++__WIDEKL__ 1
++__XSAVEC__ 1
++__XSAVEOPT__ 1
++__XSAVES__ 1
++__XSAVE__ 1
++__corei7 1
++__corei7__ 1
++__tune_corei7__ 1
+-__k8
+-__k8__
+-__tune_k8__
+@ -march=arrowlake-s
++__ADX__ 1
++__AES__ 1
++__AVX2__ 1
++__AVXIFMA__ 1
++__AVXNECONVERT__ 1
++__AVXVNNIINT16__ 1
++__AVXVNNIINT8__ 1
++__AVXVNNI__ 1
++__AVX__ 1
++__BMI2__ 1
++__BMI__ 1
++__CLFLUSHOPT__ 1
++__CLWB__ 1
++__CMPCCXADD__ 1
++__CRC32__ 1
++__ENQCMD__ 1
++__F16C__ 1
++__FMA__ 1
++__FSGSBASE__ 1
++__GCC_HAVE_SYNC_COMPARE_AND_SWAP_16 1
++__GFNI__ 1
++__HRESET__ 1
++__INVPCID__ 1
++__KL__ 1
++__LAHF_SAHF__ 1
++__LZCNT__ 1
++__MOVBE__ 1
++__MOVDIR64B__ 1
++__MOVDIRI__ 1
++__PCLMUL__ 1
++__PCONFIG__ 1
++__PKU__ 1
++__POPCNT__ 1
++__PRFCHW__ 1
++__PTWRITE__ 1
++__RDPID__ 1
++__RDRND__ 1
++__RDSEED__ 1
++__SERIALIZE__ 1
++__SGX__ 1
++__SHA512__ 1
++__SHA__ 1
++__SHSTK__ 1
++__SM3__ 1
++__SM4__ 1
++__SSE3__ 1
++__SSE4_1__ 1
++__SSE4_2__ 1
++__SSSE3__ 1
++__UINTR__ 1
++__VAES__ 1
++__VPCLMULQDQ__ 1
++__WAITPKG__ 1
++__WIDEKL__ 1
++__XSAVEC__ 1
++__XSAVEOPT__ 1
++__XSAVES__ 1
++__XSAVE__ 1
++__corei7 1
++__corei7__ 1
++__tune_corei7__ 1
+-__k8
+-__k8__
+-__tune_k8__
+@ -march=lunarlake
++__ADX__ 1
++__AES__ 1
++__AVX2__ 1
++__AVXIFMA__ 1
++__AVXNECONVERT__ 1
++__AVXVNNIINT16__ 1
++__AVXVNNIINT8__ 1
++__AVXVNNI__ 1
++__AVX__ 1
++__BMI2__ 1
++__BMI__ 1
++__CLFLUSHOPT__ 1
++__CLWB__ 1
++__CMPCCXADD__ 1
++__CRC32__ 1
++__ENQCMD__ 1
++__F16C__ 1
++__FMA__ 1
++__FSGSBASE__ 1
++__GCC_HAVE_SYNC_COMPARE_AND_SWAP_16 1
++__GFNI__ 1
++__HRESET__ 1
++__INVPCID__ 1
++__KL__ 1
++__LAHF_SAHF__ 1
++__LZCNT__ 1
++__MOVBE__ 1
++__MOVDIR64B__ 1
++__MOVDIRI__ 1
++__PCLMUL__ 1
++__PCONFIG__ 1
++__PKU__ 1
++__POPCNT__ 1
++__PRFCHW__ 1
++__PTWRITE__ 1
++__RDPID__ 1
++__RDRND__ 1
++__RDSEED__ 1
++__SERIALIZE__ 1
++__SGX__ 1
++__SHA512__ 1
++__SHA__ 1
++__SHSTK__ 1
++__SM3__ 1
++__SM4__ 1
++__SSE3__ 1
++__SSE4_1__ 1
++__SSE4_2__ 1
++__SSSE3__ 1
++__UINTR__ 1
++__VAES__ 1
++__VPCLMULQDQ__ 1
++__WAITPKG__ 1
++__WIDEKL__ 1
++__XSAVEC__ 1
++__XSAVEOPT__ 1
++__XSAVES__ 1
++__XSAVE__ 1
++__corei7 1
++__corei7__ 1
++__tune_corei7__ 1
+-__k8
+-__k8__
+-__tune_k8__
+@ -march=gracemont
++__ADX__ 1
++__AES__ 1
++__AVX2__ 1
++__AVXVNNI__ 1
++__AVX__ 1
++__BMI2__ 1
++__BMI__ 1
++__CLFLUSHOPT__ 1
++__CLWB__ 1
++__CRC32__ 1
++__F16C__ 1
++__FMA__ 1
++__FSGSBASE__ 1
++__GCC_HAVE_SYNC_COMPARE_AND_SWAP_16 1
++__GFNI__ 1
++__HRESET__ 1
++__INVPCID__ 1
++__KL__ 1
++__LAHF_SAHF__ 1
++__LZCNT__ 1
++__MOVBE__ 1
++__MOVDIR64B__ 1
++__MOVDIRI__ 1
++__PCLMUL__ 1
++__PCONFIG__ 1
++__PKU__ 1
++__POPCNT__ 1
++__PRFCHW__ 1
++__PTWRITE__ 1
++__RDPID__ 1
++__RDRND__ 1
++__RDSEED__ 1
++__SERIALIZE__ 1
++__SGX__ 1
++__SHA__ 1
++__SHSTK__ 1
++__SSE3__ 1
++__SSE4_1__ 1
++__SSE4_2__ 1
++__SSSE3__ 1
++__VAES__ 1
++__VPCLMULQDQ__ 1
++__WAITPKG__ 1
++__WIDEKL__ 1
++__XSAVEC__ 1
++__XSAVEOPT__ 1
++__XSAVES__ 1
++__XSAVE__ 1
++__corei7 1
++__corei7__ 1
++__tune_corei7__ 1
+-__k8
+-__k8__
+-__tune_k8__
+@ -march=pantherlake
++__ADX__ 1
++__AES__ 1
++__AVX2__ 1
++__AVXIFMA__ 1
++__AVXNECONVERT__ 1
++__AVXVNNIINT16__ 1
++__AVXVNNIINT8__ 1
++__AVXVNNI__ 1
++__AVX__ 1
++__BMI2__ 1
++__BMI__ 1
++__CLFLUSHOPT__ 1
++__CLWB__ 1
++__CMPCCXADD__ 1
++__CRC32__ 1
++__ENQCMD__ 1
++__F16C__ 1
++__FMA__ 1
++__FSGSBASE__ 1
++__GCC_HAVE_SYNC_COMPARE_AND_SWAP_16 1
++__GFNI__ 1
++__HRESET__ 1
++__INVPCID__ 1
++__LAHF_SAHF__ 1
++__LZCNT__ 1
++__MOVBE__ 1
++__MOVDIR64B__ 1
++__MOVDIRI__ 1
++__PCLMUL__ 1
++__PCONFIG__ 1
++__PKU__ 1
++__POPCNT__ 1
++__PRFCHW__ 1
++__PTWRITE__ 1
++__RDPID__ 1
++__RDRND__ 1
++__RDSEED__ 1
++__SERIALIZE__ 1
++__SGX__ 1
++__SHA512__ 1
++__SHA__ 1
++__SHSTK__ 1
++__SM3__ 1
++__SM4__ 1
++__SSE3__ 1
++__SSE4_1__ 1
++__SSE4_2__ 1
++__SSSE3__ 1
++__UINTR__ 1
++__VAES__ 1
++__VPCLMULQDQ__ 1
++__WAITPKG__ 1
++__XSAVEC__ 1
++__XSAVEOPT__ 1
++__XSAVES__ 1
++__XSAVE__ 1
++__corei7 1
++__corei7__ 1
++__tune_corei7__ 1
+-__k8
+-__k8__
+-__tune_k8__
+@ -march=wildcatlake
++__ADX__ 1
++__AES__ 1
++__AVX2__ 1
++__AVXIFMA__ 1
++__AVXNECONVERT__ 1
++__AVXVNNIINT16__ 1
++__AVXVNNIINT8__ 1
++__AVXVNNI__ 1
++__AVX__ 1
++__BMI2__ 1
++__BMI__ 1
++__CLFLUSHOPT__ 1
++__CLWB__ 1
++__CMPCCXADD__ 1
++__CRC32__ 1
++__ENQCMD__ 1
++__F16C__ 1
++__FMA__ 1
++__FSGSBASE__ 1
++__GCC_HAVE_SYNC_COMPARE_AND_SWAP_16 1
++__GFNI__ 1
++__HRESET__ 1
++__INVPCID__ 1
++__LAHF_SAHF__ 1
++__LZCNT__ 1
++__MOVBE__ 1
++__MOVDIR64B__ 1
++__MOVDIRI__ 1
++__PCLMUL__ 1
++__PCONFIG__ 1
++__PKU__ 1
++__POPCNT__ 1
++__PRFCHW__ 1
++__PTWRITE__ 1
++__RDPID__ 1
++__RDRND__ 1
++__RDSEED__ 1
++__SERIALIZE__ 1
++__SGX__ 1
++__SHA512__ 1
++__SHA__ 1
++__SHSTK__ 1
++__SM3__ 1
++__SM4__ 1
++__SSE3__ 1
++__SSE4_1__ 1
++__SSE4_2__ 1
++__SSSE3__ 1
++__UINTR__ 1
++__VAES__ 1
++__VPCLMULQDQ__ 1
++__WAITPKG__ 1
++__XSAVEC__ 1
++__XSAVEOPT__ 1
++__XSAVES__ 1
++__XSAVE__ 1
++__corei7 1
++__corei7__ 1
++__tune_corei7__ 1
+-__k8
+-__k8__
+-__tune_k8__
+@ -march=novalake
++__ADX__ 1
++__AES__ 1
++__APX_F__ 1
++__AVX10_1_512__ 1
++__AVX10_1__ 1
++__AVX10_2_512__ 1
++__AVX10_2__ 1
++__AVX2__ 1
++__AVX512BF16__ 1
++__AVX512BITALG__ 1
++__AVX512BW__ 1
++__AVX512CD__ 1
++__AVX512DQ__ 1
++__AVX512FP16__ 1
++__AVX512F__ 1
++__AVX512IFMA__ 1
++__AVX512VBMI2__ 1
++__AVX512VBMI__ 1
++__AVX512VL__ 1
++__AVX512VNNI__ 1
++__AVX512VPOPCNTDQ__ 1
++__AVXIFMA__ 1
++__AVXNECONVERT__ 1
++__AVXVNNIINT16__ 1
++__AVXVNNIINT8__ 1
++__AVXVNNI__ 1
++__AVX__ 1
++__BMI2__ 1
++__BMI__ 1
++__CCMP__ 1
++__CLFLUSHOPT__ 1
++__CLWB__ 1
++__CMPCCXADD__ 1
++__CRC32__ 1
++__EGPR__ 1
++__ENQCMD__ 1
++__F16C__ 1
++__FMA__ 1
++__FSGSBASE__ 1
++__GCC_HAVE_SYNC_COMPARE_AND_SWAP_16 1
++__GFNI__ 1
++__HRESET__ 1
++__INVPCID__ 1
++__JMPABS__ 1
++__LAHF_SAHF__ 1
++__LZCNT__ 1
++__MOVBE__ 1
++__MOVDIR64B__ 1
++__MOVDIRI__ 1
++__MOVRS__ 1
++__NDD__ 1
++__NF__ 1
++__PCLMUL__ 1
++__PCONFIG__ 1
++__PKU__ 1
++__POPCNT__ 1
++__PPX__ 1
++__PREFETCHI__ 1
++__PRFCHW__ 1
++__PTWRITE__ 1
++__PUSH2POP2__ 1
++__RDPID__ 1
++__RDRND__ 1
++__RDSEED__ 1
++__SERIALIZE__ 1
++__SGX__ 1
++__SHA512__ 1
++__SHA__ 1
++__SHSTK__ 1
++__SM3__ 1
++__SM4__ 1
++__SSE3__ 1
++__SSE4_1__ 1
++__SSE4_2__ 1
++__SSSE3__ 1
++__UINTR__ 1
++__VAES__ 1
++__VPCLMULQDQ__ 1
++__WAITPKG__ 1
++__XSAVEC__ 1
++__XSAVEOPT__ 1
++__XSAVES__ 1
++__XSAVE__ 1
++__ZU__ 1
++__corei7 1
++__corei7__ 1
++__tune_corei7__ 1
+-__k8
+-__k8__
+-__tune_k8__
+@ -march=sierraforest
++__ADX__ 1
++__AES__ 1
++__AVX2__ 1
++__AVXIFMA__ 1
++__AVXNECONVERT__ 1
++__AVXVNNIINT8__ 1
++__AVXVNNI__ 1
++__AVX__ 1
++__BMI2__ 1
++__BMI__ 1
++__CLDEMOTE__ 1
++__CLFLUSHOPT__ 1
++__CLWB__ 1
++__CMPCCXADD__ 1
++__CRC32__ 1
++__ENQCMD__ 1
++__F16C__ 1
++__FMA__ 1
++__FSGSBASE__ 1
++__GCC_HAVE_SYNC_COMPARE_AND_SWAP_16 1
++__GFNI__ 1
++__HRESET__ 1
++__INVPCID__ 1
++__KL__ 1
++__LAHF_SAHF__ 1
++__LZCNT__ 1
++__MOVBE__ 1
++__MOVDIR64B__ 1
++__MOVDIRI__ 1
++__PCLMUL__ 1
++__PCONFIG__ 1
++__PKU__ 1
++__POPCNT__ 1
++__PRFCHW__ 1
++__PTWRITE__ 1
++__RDPID__ 1
++__RDRND__ 1
++__RDSEED__ 1
++__SERIALIZE__ 1
++__SGX__ 1
++__SHA__ 1
++__SHSTK__ 1
++__SSE3__ 1
++__SSE4_1__ 1
++__SSE4_2__ 1
++__SSSE3__ 1
++__UINTR__ 1
++__VAES__ 1
++__VPCLMULQDQ__ 1
++__WAITPKG__ 1
++__WIDEKL__ 1
++__XSAVEC__ 1
++__XSAVEOPT__ 1
++__XSAVES__ 1
++__XSAVE__ 1
++__corei7 1
++__corei7__ 1
++__tune_corei7__ 1
+-__k8
+-__k8__
+-__tune_k8__
+@ -march=grandridge
++__ADX__ 1
++__AES__ 1
++__AVX2__ 1
++__AVXIFMA__ 1
++__AVXNECONVERT__ 1
++__AVXVNNIINT8__ 1
++__AVXVNNI__ 1
++__AVX__ 1
++__BMI2__ 1
++__BMI__ 1
++__CLDEMOTE__ 1
++__CLFLUSHOPT__ 1
++__CLWB__ 1
++__CMPCCXADD__ 1
++__CRC32__ 1
++__ENQCMD__ 1
++__F16C__ 1
++__FMA__ 1
++__FSGSBASE__ 1
++__GCC_HAVE_SYNC_COMPARE_AND_SWAP_16 1
++__GFNI__ 1
++__HRESET__ 1
++__INVPCID__ 1
++__KL__ 1
++__LAHF_SAHF__ 1
++__LZCNT__ 1
++__MOVBE__ 1
++__MOVDIR64B__ 1
++__MOVDIRI__ 1
++__PCLMUL__ 1
++__PCONFIG__ 1
++__PKU__ 1
++__POPCNT__ 1
++__PRFCHW__ 1
++__PTWRITE__ 1
++__RDPID__ 1
++__RDRND__ 1
++__RDSEED__ 1
++__SERIALIZE__ 1
++__SGX__ 1
++__SHA__ 1
++__SHSTK__ 1
++__SSE3__ 1
++__SSE4_1__ 1
++__SSE4_2__ 1
++__SSSE3__ 1
++__UINTR__ 1
++__VAES__ 1
++__VPCLMULQDQ__ 1
++__WAITPKG__ 1
++__WIDEKL__ 1
++__XSAVEC__ 1
++__XSAVEOPT__ 1
++__XSAVES__ 1
++__XSAVE__ 1
++__corei7 1
++__corei7__ 1
++__tune_corei7__ 1
+-__k8
+-__k8__
+-__tune_k8__
+@ -march=graniterapids
++__ADX__ 1
++__AES__ 1
++__AMX_BF16__ 1
++__AMX_FP16__ 1
++__AMX_INT8__ 1
++__AMX_TILE__ 1
++__AVX2__ 1
++__AVX512BF16__ 1
++__AVX512BITALG__ 1
++__AVX512BW__ 1
++__AVX512CD__ 1
++__AVX512DQ__ 1
++__AVX512FP16__ 1
++__AVX512F__ 1
++__AVX512IFMA__ 1
++__AVX512VBMI2__ 1
++__AVX512VBMI__ 1
++__AVX512VL__ 1
++__AVX512VNNI__ 1
++__AVX512VPOPCNTDQ__ 1
++__AVXVNNI__ 1
++__AVX__ 1
++__BMI2__ 1
++__BMI__ 1
++__CLDEMOTE__ 1
++__CLFLUSHOPT__ 1
++__CLWB__ 1
++__CRC32__ 1
++__ENQCMD__ 1
++__F16C__ 1
++__FMA__ 1
++__FSGSBASE__ 1
++__GCC_HAVE_SYNC_COMPARE_AND_SWAP_16 1
++__GFNI__ 1
++__INVPCID__ 1
++__LAHF_SAHF__ 1
++__LZCNT__ 1
++__MOVBE__ 1
++__MOVDIR64B__ 1
++__MOVDIRI__ 1
++__PCLMUL__ 1
++__PCONFIG__ 1
++__PKU__ 1
++__POPCNT__ 1
++__PREFETCHI__ 1
++__PRFCHW__ 1
++__PTWRITE__ 1
++__RDPID__ 1
++__RDRND__ 1
++__RDSEED__ 1
++__SERIALIZE__ 1
++__SGX__ 1
++__SHA__ 1
++__SHSTK__ 1
++__SSE3__ 1
++__SSE4_1__ 1
++__SSE4_2__ 1
++__SSSE3__ 1
++__TSXLDTRK__ 1
++__UINTR__ 1
++__VAES__ 1
++__VPCLMULQDQ__ 1
++__WAITPKG__ 1
++__WBNOINVD__ 1
++__XSAVEC__ 1
++__XSAVEOPT__ 1
++__XSAVES__ 1
++__XSAVE__ 1
++__corei7 1
++__corei7__ 1
++__tune_corei7__ 1
+-__k8
+-__k8__
+-__tune_k8__
+@ -march=graniterapids-d
++__ADX__ 1
++__AES__ 1
++__AMX_BF16__ 1
++__AMX_COMPLEX__ 1
++__AMX_FP16__ 1
++__AMX_INT8__ 1
++__AMX_TILE__ 1
++__AVX2__ 1
++__AVX512BF16__ 1
++__AVX512BITALG__ 1
++__AVX512BW__ 1
++__AVX512CD__ 1
++__AVX512DQ__ 1
++__AVX512FP16__ 1
++__AVX512F__ 1
++__AVX512IFMA__ 1
++__AVX512VBMI2__ 1
++__AVX512VBMI__ 1
++__AVX512VL__ 1
++__AVX512VNNI__ 1
++__AVX512VPOPCNTDQ__ 1
++__AVXVNNI__ 1
++__AVX__ 1
++__BMI2__ 1
++__BMI__ 1
++__CLDEMOTE__ 1
++__CLFLUSHOPT__ 1
++__CLWB__ 1
++__CRC32__ 1
++__ENQCMD__ 1
++__F16C__ 1
++__FMA__ 1
++__FSGSBASE__ 1
++__GCC_HAVE_SYNC_COMPARE_AND_SWAP_16 1
++__GFNI__ 1
++__INVPCID__ 1
++__LAHF_SAHF__ 1
++__LZCNT__ 1
++__MOVBE__ 1
++__MOVDIR64B__ 1
++__MOVDIRI__ 1
++__PCLMUL__ 1
++__PCONFIG__ 1
++__PKU__ 1
++__POPCNT__ 1
++__PREFETCHI__ 1
++__PRFCHW__ 1
++__PTWRITE__ 1
++__RDPID__ 1
++__RDRND__ 1
++__RDSEED__ 1
++__SERIALIZE__ 1
++__SGX__ 1
++__SHA__ 1
++__SHSTK__ 1
++__SSE3__ 1
++__SSE4_1__ 1
++__SSE4_2__ 1
++__SSSE3__ 1
++__TSXLDTRK__ 1
++__UINTR__ 1
++__VAES__ 1
++__VPCLMULQDQ__ 1
++__WAITPKG__ 1
++__WBNOINVD__ 1
++__XSAVEC__ 1
++__XSAVEOPT__ 1
++__XSAVES__ 1
++__XSAVE__ 1
++__corei7 1
++__corei7__ 1
++__tune_corei7__ 1
+-__k8
+-__k8__
+-__tune_k8__
+@ -march=emeraldrapids
++__ADX__ 1
++__AES__ 1
++__AMX_BF16__ 1
++__AMX_INT8__ 1
++__AMX_TILE__ 1
++__AVX2__ 1
++__AVX512BF16__ 1
++__AVX512BITALG__ 1
++__AVX512BW__ 1
++__AVX512CD__ 1
++__AVX512DQ__ 1
++__AVX512FP16__ 1
++__AVX512F__ 1
++__AVX512IFMA__ 1
++__AVX512VBMI2__ 1
++__AVX512VBMI__ 1
++__AVX512VL__ 1
++__AVX512VNNI__ 1
++__AVX512VPOPCNTDQ__ 1
++__AVXVNNI__ 1
++__AVX__ 1
++__BMI2__ 1
++__BMI__ 1
++__CLDEMOTE__ 1
++__CLFLUSHOPT__ 1
++__CLWB__ 1
++__CRC32__ 1
++__ENQCMD__ 1
++__F16C__ 1
++__FMA__ 1
++__FSGSBASE__ 1
++__GCC_HAVE_SYNC_COMPARE_AND_SWAP_16 1
++__GFNI__ 1
++__INVPCID__ 1
++__LAHF_SAHF__ 1
++__LZCNT__ 1
++__MOVBE__ 1
++__MOVDIR64B__ 1
++__MOVDIRI__ 1
++__PCLMUL__ 1
++__PCONFIG__ 1
++__PKU__ 1
++__POPCNT__ 1
++__PRFCHW__ 1
++__PTWRITE__ 1
++__RDPID__ 1
++__RDRND__ 1
++__RDSEED__ 1
++__SERIALIZE__ 1
++__SGX__ 1
++__SHA__ 1
++__SHSTK__ 1
++__SSE3__ 1
++__SSE4_1__ 1
++__SSE4_2__ 1
++__SSSE3__ 1
++__TSXLDTRK__ 1
++__UINTR__ 1
++__VAES__ 1
++__VPCLMULQDQ__ 1
++__WAITPKG__ 1
++__WBNOINVD__ 1
++__XSAVEC__ 1
++__XSAVEOPT__ 1
++__XSAVES__ 1
++__XSAVE__ 1
++__corei7 1
++__corei7__ 1
++__tune_corei7__ 1
+-__k8
+-__k8__
+-__tune_k8__
+@ -march=clearwaterforest
++__ADX__ 1
++__AES__ 1
++__AVX2__ 1
++__AVXIFMA__ 1
++__AVXNECONVERT__ 1
++__AVXVNNIINT16__ 1
++__AVXVNNIINT8__ 1
++__AVXVNNI__ 1
++__AVX__ 1
++__BMI2__ 1
++__BMI__ 1
++__CLDEMOTE__ 1
++__CLFLUSHOPT__ 1
++__CLWB__ 1
++__CMPCCXADD__ 1
++__CRC32__ 1
++__ENQCMD__ 1
++__F16C__ 1
++__FMA__ 1
++__FSGSBASE__ 1
++__GCC_HAVE_SYNC_COMPARE_AND_SWAP_16 1
++__GFNI__ 1
++__HRESET__ 1
++__INVPCID__ 1
++__LAHF_SAHF__ 1
++__LZCNT__ 1
++__MOVBE__ 1
++__MOVDIR64B__ 1
++__MOVDIRI__ 1
++__PCLMUL__ 1
++__PCONFIG__ 1
++__PKU__ 1
++__POPCNT__ 1
++__PREFETCHI__ 1
++__PRFCHW__ 1
++__PTWRITE__ 1
++__RDPID__ 1
++__RDRND__ 1
++__RDSEED__ 1
++__SERIALIZE__ 1
++__SGX__ 1
++__SHA512__ 1
++__SHA__ 1
++__SHSTK__ 1
++__SM3__ 1
++__SM4__ 1
++__SSE3__ 1
++__SSE4_1__ 1
++__SSE4_2__ 1
++__SSSE3__ 1
++__UINTR__ 1
++__USERMSR__ 1
++__VAES__ 1
++__VPCLMULQDQ__ 1
++__WAITPKG__ 1
++__XSAVEC__ 1
++__XSAVEOPT__ 1
++__XSAVES__ 1
++__XSAVE__ 1
++__corei7 1
++__corei7__ 1
++__tune_corei7__ 1
+-__k8
+-__k8__
+-__tune_k8__
+@ -march=diamondrapids
++__ADX__ 1
++__AES__ 1
++__AMX_AVX512__ 1
++__AMX_BF16__ 1
++__AMX_COMPLEX__ 1
++__AMX_FP16__ 1
++__AMX_FP8__ 1
++__AMX_INT8__ 1
++__AMX_MOVRS__ 1
++__AMX_TILE__ 1
++__APX_F__ 1
++__AVX10_1_512__ 1
++__AVX10_1__ 1
++__AVX10_2_512__ 1
++__AVX10_2__ 1
++__AVX2__ 1
++__AVX512BF16__ 1
++__AVX512BITALG__ 1
++__AVX512BW__ 1
++__AVX512CD__ 1
++__AVX512DQ__ 1
++__AVX512FP16__ 1
++__AVX512F__ 1
++__AVX512IFMA__ 1
++__AVX512VBMI2__ 1
++__AVX512VBMI__ 1
++__AVX512VL__ 1
++__AVX512VNNI__ 1
++__AVX512VPOPCNTDQ__ 1
++__AVXIFMA__ 1
++__AVXNECONVERT__ 1
++__AVXVNNIINT16__ 1
++__AVXVNNIINT8__ 1
++__AVXVNNI__ 1
++__AVX__ 1
++__BMI2__ 1
++__BMI__ 1
++__CCMP__ 1
++__CLDEMOTE__ 1
++__CLFLUSHOPT__ 1
++__CLWB__ 1
++__CMPCCXADD__ 1
++__CRC32__ 1
++__EGPR__ 1
++__ENQCMD__ 1
++__F16C__ 1
++__FMA__ 1
++__FSGSBASE__ 1
++__GCC_HAVE_SYNC_COMPARE_AND_SWAP_16 1
++__GFNI__ 1
++__INVPCID__ 1
++__JMPABS__ 1
++__LAHF_SAHF__ 1
++__LZCNT__ 1
++__MOVBE__ 1
++__MOVDIR64B__ 1
++__MOVDIRI__ 1
++__MOVRS__ 1
++__NDD__ 1
++__NF__ 1
++__PCLMUL__ 1
++__PCONFIG__ 1
++__PKU__ 1
++__POPCNT__ 1
++__PPX__ 1
++__PREFETCHI__ 1
++__PRFCHW__ 1
++__PTWRITE__ 1
++__PUSH2POP2__ 1
++__RDPID__ 1
++__RDRND__ 1
++__RDSEED__ 1
++__SERIALIZE__ 1
++__SGX__ 1
++__SHA512__ 1
++__SHA__ 1
++__SHSTK__ 1
++__SM3__ 1
++__SM4__ 1
++__SSE3__ 1
++__SSE4_1__ 1
++__SSE4_2__ 1
++__SSSE3__ 1
++__TSXLDTRK__ 1
++__UINTR__ 1
++__VAES__ 1
++__VPCLMULQDQ__ 1
++__WAITPKG__ 1
++__WBNOINVD__ 1
++__XSAVEC__ 1
++__XSAVEOPT__ 1
++__XSAVES__ 1
++__XSAVE__ 1
++__ZU__ 1
++__corei7 1
++__corei7__ 1
++__tune_corei7__ 1
+-__k8
+-__k8__
+-__tune_k8__
+@ -march=knl
++__ADX__ 1
++__AES__ 1
++__AVX2__ 1
++__AVX512CD__ 1
++__AVX512F__ 1
++__AVX__ 1
++__BMI2__ 1
++__BMI__ 1
++__CRC32__ 1
++__F16C__ 1
++__FMA__ 1
++__FSGSBASE__ 1
++__GCC_HAVE_SYNC_COMPARE_AND_SWAP_16 1
++__INVPCID__ 1
++__LAHF_SAHF__ 1
++__LZCNT__ 1
++__MOVBE__ 1
++__PCLMUL__ 1
++__POPCNT__ 1
++__PRFCHW__ 1
++__RDRND__ 1
++__RDSEED__ 1
++__SSE3__ 1
++__SSE4_1__ 1
++__SSE4_2__ 1
++__SSSE3__ 1
++__XSAVEOPT__ 1
++__XSAVE__ 1
++__knl 1
++__knl__ 1
++__tune_knl__ 1
+-__k8
+-__k8__
+-__tune_k8__
+@ -march=knm
++__ADX__ 1
++__AES__ 1
++__AVX2__ 1
++__AVX512CD__ 1
++__AVX512F__ 1
++__AVX512VPOPCNTDQ__ 1
++__AVX__ 1
++__BMI2__ 1
++__BMI__ 1
++__CRC32__ 1
++__F16C__ 1
++__FMA__ 1
++__FSGSBASE__ 1
++__GCC_HAVE_SYNC_COMPARE_AND_SWAP_16 1
++__INVPCID__ 1
++__LAHF_SAHF__ 1
++__LZCNT__ 1
++__MOVBE__ 1
++__PCLMUL__ 1
++__POPCNT__ 1
++__PRFCHW__ 1
++__RDRND__ 1
++__RDSEED__ 1
++__SSE3__ 1
++__SSE4_1__ 1
++__SSE4_2__ 1
++__SSSE3__ 1
++__XSAVEOPT__ 1
++__XSAVE__ 1
+-__k8
+-__k8__
+-__tune_k8__
+@ -march=k8
++__PRFCHW__ 1
+@ -march=athlon64
++__PRFCHW__ 1
+@ -march=athlon-fx
++__PRFCHW__ 1
+@ -march=opteron
++__PRFCHW__ 1
+@ -march=k8-sse3
++__PRFCHW__ 1
++__SSE3__ 1
+@ -march=athlon64-sse3
++__PRFCHW__ 1
++__SSE3__ 1
+@ -march=opteron-sse3
++__PRFCHW__ 1
++__SSE3__ 1
+@ -march=amdfam10
++__GCC_HAVE_SYNC_COMPARE_AND_SWAP_16 1
++__LAHF_SAHF__ 1
++__LZCNT__ 1
++__POPCNT__ 1
++__PRFCHW__ 1
++__SSE3__ 1
++__SSE4A__ 1
++__amdfam10 1
++__amdfam10__ 1
++__tune_amdfam10__ 1
+-__k8
+-__k8__
+-__tune_k8__
+@ -march=barcelona
++__GCC_HAVE_SYNC_COMPARE_AND_SWAP_16 1
++__LAHF_SAHF__ 1
++__LZCNT__ 1
++__POPCNT__ 1
++__PRFCHW__ 1
++__SSE3__ 1
++__SSE4A__ 1
++__amdfam10 1
++__amdfam10__ 1
++__tune_amdfam10__ 1
+-__k8
+-__k8__
+-__tune_k8__
+@ -march=btver1
++__GCC_HAVE_SYNC_COMPARE_AND_SWAP_16 1
++__LAHF_SAHF__ 1
++__LZCNT__ 1
++__POPCNT__ 1
++__PRFCHW__ 1
++__SSE3__ 1
++__SSE4A__ 1
++__SSSE3__ 1
++__btver1 1
++__btver1__ 1
++__tune_btver1__ 1
+-__k8
+-__k8__
+-__tune_k8__
+@ -march=btver2
++__AES__ 1
++__AVX__ 1
++__BMI__ 1
++__CRC32__ 1
++__F16C__ 1
++__GCC_HAVE_SYNC_COMPARE_AND_SWAP_16 1
++__LAHF_SAHF__ 1
++__LZCNT__ 1
++__MOVBE__ 1
++__PCLMUL__ 1
++__POPCNT__ 1
++__PRFCHW__ 1
++__SSE3__ 1
++__SSE4A__ 1
++__SSE4_1__ 1
++__SSE4_2__ 1
++__SSSE3__ 1
++__XSAVEOPT__ 1
++__XSAVE__ 1
++__btver2 1
++__btver2__ 1
++__tune_btver2__ 1
+-__k8
+-__k8__
+-__tune_k8__
+@ -march=bdver1
++__AES__ 1
++__AVX__ 1
++__CRC32__ 1
++__FMA4__ 1
++__GCC_HAVE_SYNC_COMPARE_AND_SWAP_16 1
++__LAHF_SAHF__ 1
++__LWP__ 1
++__LZCNT__ 1
++__PCLMUL__ 1
++__POPCNT__ 1
++__PRFCHW__ 1
++__SSE3__ 1
++__SSE4A__ 1
++__SSE4_1__ 1
++__SSE4_2__ 1
++__SSSE3__ 1
++__XOP__ 1
++__XSAVE__ 1
++__bdver1 1
++__bdver1__ 1
++__tune_bdver1__ 1
+-__k8
+-__k8__
+-__tune_k8__
+@ -march=bdver2
++__AES__ 1
++__AVX__ 1
++__BMI__ 1
++__CRC32__ 1
++__F16C__ 1
++__FMA4__ 1
++__FMA__ 1
++__GCC_HAVE_SYNC_COMPARE_AND_SWAP_16 1
++__LAHF_SAHF__ 1
++__LWP__ 1
++__LZCNT__ 1
++__PCLMUL__ 1
++__POPCNT__ 1
++__PRFCHW__ 1
++__SSE3__ 1
++__SSE4A__ 1
++__SSE4_1__ 1
++__SSE4_2__ 1
++__SSSE3__ 1
++__TBM__ 1
++__XOP__ 1
++__XSAVE__ 1
++__bdver2 1
++__bdver2__ 1
++__tune_bdver2__ 1
+-__k8
+-__k8__
+-__tune_k8__
+@ -march=bdver3
++__AES__ 1
++__AVX__ 1
++__BMI__ 1
++__CRC32__ 1
++__F16C__ 1
++__FMA4__ 1
++__FMA__ 1
++__FSGSBASE__ 1
++__GCC_HAVE_SYNC_COMPARE_AND_SWAP_16 1
++__LAHF_SAHF__ 1
++__LWP__ 1
++__LZCNT__ 1
++__PCLMUL__ 1
++__POPCNT__ 1
++__PRFCHW__ 1
++__SSE3__ 1
++__SSE4A__ 1
++__SSE4_1__ 1
++__SSE4_2__ 1
++__SSSE3__ 1
++__TBM__ 1
++__XOP__ 1
++__XSAVEOPT__ 1
++__XSAVE__ 1
++__bdver3 1
++__bdver3__ 1
++__tune_bdver3__ 1
+-__k8
+-__k8__
+-__tune_k8__
+@ -march=bdver4
++__AES__ 1
++__AVX2__ 1
++__AVX__ 1
++__BMI2__ 1
++__BMI__ 1
++__CRC32__ 1
++__F16C__ 1
++__FMA4__ 1
++__FMA__ 1
++__FSGSBASE__ 1
++__GCC_HAVE_SYNC_COMPARE_AND_SWAP_16 1
++__LAHF_SAHF__ 1
++__LWP__ 1
++__LZCNT__ 1
++__MOVBE__ 1
++__MWAITX__ 1
++__PCLMUL__ 1
++__POPCNT__ 1
++__PRFCHW__ 1
++__RDRND__ 1
++__SSE3__ 1
++__SSE4A__ 1
++__SSE4_1__ 1
++__SSE4_2__ 1
++__SSSE3__ 1
++__TBM__ 1
++__XOP__ 1
++__XSAVEOPT__ 1
++__XSAVE__ 1
++__bdver4 1
++__bdver4__ 1
++__tune_bdver4__ 1
+-__k8
+-__k8__
+-__tune_k8__
+@ -march=znver1
++__ADX__ 1
++__AES__ 1
++__AVX2__ 1
++__AVX__ 1
++__BMI2__ 1
++__BMI__ 1
++__CLFLUSHOPT__ 1
++__CLZERO__ 1
++__CRC32__ 1
++__F16C__ 1
++__FMA__ 1
++__FSGSBASE__ 1
++__GCC_HAVE_SYNC_COMPARE_AND_SWAP_16 1
++__LAHF_SAHF__ 1
++__LZCNT__ 1
++__MOVBE__ 1
++__MWAITX__ 1
++__PCLMUL__ 1
++__POPCNT__ 1
++__PRFCHW__ 1
++__RDRND__ 1
++__RDSEED__ 1
++__SHA__ 1
++__SSE3__ 1
++__SSE4A__ 1
++__SSE4_1__ 1
++__SSE4_2__ 1
++__SSSE3__ 1
++__XSAVEC__ 1
++__XSAVEOPT__ 1
++__XSAVES__ 1
++__XSAVE__ 1
++__tune_znver1__ 1
++__znver1 1
++__znver1__ 1
+-__k8
+-__k8__
+-__tune_k8__
+@ -march=znver2
++__ADX__ 1
++__AES__ 1
++__AVX2__ 1
++__AVX__ 1
++__BMI2__ 1
++__BMI__ 1
++__CLFLUSHOPT__ 1
++__CLWB__ 1
++__CLZERO__ 1
++__CRC32__ 1
++__F16C__ 1
++__FMA__ 1
++__FSGSBASE__ 1
++__GCC_HAVE_SYNC_COMPARE_AND_SWAP_16 1
++__LAHF_SAHF__ 1
++__LZCNT__ 1
++__MOVBE__ 1
++__MWAITX__ 1
++__PCLMUL__ 1
++__POPCNT__ 1
++__PRFCHW__ 1
++__RDPID__ 1
++__RDPRU__ 1
++__RDRND__ 1
++__RDSEED__ 1
++__SHA__ 1
++__SSE3__ 1
++__SSE4A__ 1
++__SSE4_1__ 1
++__SSE4_2__ 1
++__SSSE3__ 1
++__WBNOINVD__ 1
++__XSAVEC__ 1
++__XSAVEOPT__ 1
++__XSAVES__ 1
++__XSAVE__ 1
++__tune_znver2__ 1
++__znver2 1
++__znver2__ 1
+-__k8
+-__k8__
+-__tune_k8__
+@ -march=znver3
++__ADX__ 1
++__AES__ 1
++__AVX2__ 1
++__AVX__ 1
++__BMI2__ 1
++__BMI__ 1
++__CLFLUSHOPT__ 1
++__CLWB__ 1
++__CLZERO__ 1
++__CRC32__ 1
++__F16C__ 1
++__FMA__ 1
++__FSGSBASE__ 1
++__GCC_HAVE_SYNC_COMPARE_AND_SWAP_16 1
++__INVPCID__ 1
++__LAHF_SAHF__ 1
++__LZCNT__ 1
++__MOVBE__ 1
++__MWAITX__ 1
++__PCLMUL__ 1
++__PKU__ 1
++__POPCNT__ 1
++__PRFCHW__ 1
++__RDPID__ 1
++__RDPRU__ 1
++__RDRND__ 1
++__RDSEED__ 1
++__SHA__ 1
++__SSE3__ 1
++__SSE4A__ 1
++__SSE4_1__ 1
++__SSE4_2__ 1
++__SSSE3__ 1
++__VAES__ 1
++__VPCLMULQDQ__ 1
++__WBNOINVD__ 1
++__XSAVEC__ 1
++__XSAVEOPT__ 1
++__XSAVES__ 1
++__XSAVE__ 1
++__tune_znver3__ 1
++__znver3 1
++__znver3__ 1
+-__k8
+-__k8__
+-__tune_k8__
+@ -march=znver4
++__ADX__ 1
++__AES__ 1
++__AVX2__ 1
++__AVX512BF16__ 1
++__AVX512BITALG__ 1
++__AVX512BW__ 1
++__AVX512CD__ 1
++__AVX512DQ__ 1
++__AVX512F__ 1
++__AVX512IFMA__ 1
++__AVX512VBMI2__ 1
++__AVX512VBMI__ 1
++__AVX512VL__ 1
++__AVX512VNNI__ 1
++__AVX512VPOPCNTDQ__ 1
++__AVX__ 1
++__BMI2__ 1
++__BMI__ 1
++__CLFLUSHOPT__ 1
++__CLWB__ 1
++__CLZERO__ 1
++__CRC32__ 1
++__F16C__ 1
++__FMA__ 1
++__FSGSBASE__ 1
++__GCC_HAVE_SYNC_COMPARE_AND_SWAP_16 1
++__GFNI__ 1
++__INVPCID__ 1
++__LAHF_SAHF__ 1
++__LZCNT__ 1
++__MOVBE__ 1
++__MWAITX__ 1
++__PCLMUL__ 1
++__PKU__ 1
++__POPCNT__ 1
++__PRFCHW__ 1
++__RDPID__ 1
++__RDPRU__ 1
++__RDRND__ 1
++__RDSEED__ 1
++__SHA__ 1
++__SHSTK__ 1
++__SSE3__ 1
++__SSE4A__ 1
++__SSE4_1__ 1
++__SSE4_2__ 1
++__SSSE3__ 1
++__VAES__ 1
++__VPCLMULQDQ__ 1
++__WBNOINVD__ 1
++__XSAVEC__ 1
++__XSAVEOPT__ 1
++__XSAVES__ 1
++__XSAVE__ 1
++__tune_znver4__ 1
++__znver4 1
++__znver4__ 1
+-__k8
+-__k8__
+-__tune_k8__
+@ -march=znver5
++__ADX__ 1
++__AES__ 1
++__AVX2__ 1
++__AVX512BF16__ 1
++__AVX512BITALG__ 1
++__AVX512BW__ 1
++__AVX512CD__ 1
++__AVX512DQ__ 1
++__AVX512F__ 1
++__AVX512IFMA__ 1
++__AVX512VBMI2__ 1
++__AVX512VBMI__ 1
++__AVX512VL__ 1
++__AVX512VNNI__ 1
++__AVX512VP2INTERSECT__ 1
++__AVX512VPOPCNTDQ__ 1
++__AVXVNNI__ 1
++__AVX__ 1
++__BMI2__ 1
++__BMI__ 1
++__CLFLUSHOPT__ 1
++__CLWB__ 1
++__CLZERO__ 1
++__CRC32__ 1
++__F16C__ 1
++__FMA__ 1
++__FSGSBASE__ 1
++__GCC_HAVE_SYNC_COMPARE_AND_SWAP_16 1
++__GFNI__ 1
++__INVPCID__ 1
++__LAHF_SAHF__ 1
++__LZCNT__ 1
++__MOVBE__ 1
++__MOVDIR64B__ 1
++__MOVDIRI__ 1
++__MWAITX__ 1
++__PCLMUL__ 1
++__PKU__ 1
++__POPCNT__ 1
++__PREFETCHI__ 1
++__PRFCHW__ 1
++__RDPID__ 1
++__RDPRU__ 1
++__RDRND__ 1
++__RDSEED__ 1
++__SHA__ 1
++__SHSTK__ 1
++__SSE3__ 1
++__SSE4A__ 1
++__SSE4_1__ 1
++__SSE4_2__ 1
++__SSSE3__ 1
++__VAES__ 1
++__VPCLMULQDQ__ 1
++__WBNOINVD__ 1
++__XSAVEC__ 1
++__XSAVEOPT__ 1
++__XSAVES__ 1
++__XSAVE__ 1
++__tune_znver5__ 1
++__znver5 1
++__znver5__ 1
+-__k8
+-__k8__
+-__tune_k8__
+@ -march=znver6
++__ADX__ 1
++__AES__ 1
++__AVX2__ 1
++__AVX512BF16__ 1
++__AVX512BITALG__ 1
++__AVX512BMM__ 1
++__AVX512BW__ 1
++__AVX512CD__ 1
++__AVX512DQ__ 1
++__AVX512FP16__ 1
++__AVX512F__ 1
++__AVX512IFMA__ 1
++__AVX512VBMI2__ 1
++__AVX512VBMI__ 1
++__AVX512VL__ 1
++__AVX512VNNI__ 1
++__AVX512VP2INTERSECT__ 1
++__AVX512VPOPCNTDQ__ 1
++__AVXIFMA__ 1
++__AVXNECONVERT__ 1
++__AVXVNNIINT8__ 1
++__AVXVNNI__ 1
++__AVX__ 1
++__BMI2__ 1
++__BMI__ 1
++__CLFLUSHOPT__ 1
++__CLWB__ 1
++__CLZERO__ 1
++__CRC32__ 1
++__F16C__ 1
++__FMA__ 1
++__FSGSBASE__ 1
++__GCC_HAVE_SYNC_COMPARE_AND_SWAP_16 1
++__GFNI__ 1
++__INVPCID__ 1
++__LAHF_SAHF__ 1
++__LZCNT__ 1
++__MOVBE__ 1
++__MOVDIR64B__ 1
++__MOVDIRI__ 1
++__MWAITX__ 1
++__PCLMUL__ 1
++__PKU__ 1
++__POPCNT__ 1
++__PREFETCHI__ 1
++__PRFCHW__ 1
++__RDPID__ 1
++__RDPRU__ 1
++__RDRND__ 1
++__RDSEED__ 1
++__SHA__ 1
++__SHSTK__ 1
++__SSE3__ 1
++__SSE4A__ 1
++__SSE4_1__ 1
++__SSE4_2__ 1
++__SSSE3__ 1
++__VAES__ 1
++__VPCLMULQDQ__ 1
++__WBNOINVD__ 1
++__XSAVEC__ 1
++__XSAVEOPT__ 1
++__XSAVES__ 1
++__XSAVE__ 1
++__tune_znver6__ 1
++__znver6 1
++__znver6__ 1
+-__k8
+-__k8__
+-__tune_k8__
+@ -march=c86-4g-m4
++__ADX__ 1
++__AES__ 1
++__AVX2__ 1
++__AVX__ 1
++__BMI2__ 1
++__BMI__ 1
++__CLFLUSHOPT__ 1
++__CLZERO__ 1
++__CRC32__ 1
++__F16C__ 1
++__FMA__ 1
++__FSGSBASE__ 1
++__GCC_HAVE_SYNC_COMPARE_AND_SWAP_16 1
++__LAHF_SAHF__ 1
++__LZCNT__ 1
++__MOVBE__ 1
++__MWAITX__ 1
++__PCLMUL__ 1
++__POPCNT__ 1
++__PRFCHW__ 1
++__RDRND__ 1
++__RDSEED__ 1
++__SHA__ 1
++__SSE3__ 1
++__SSE4A__ 1
++__SSE4_1__ 1
++__SSE4_2__ 1
++__SSSE3__ 1
++__XSAVEC__ 1
++__XSAVEOPT__ 1
++__XSAVES__ 1
++__XSAVE__ 1
++__c86_4g_m4 1
++__c86_4g_m4__ 1
++__tune_c86_4g_m4__ 1
+-__k8
+-__k8__
+-__tune_k8__
+@ -march=c86-4g-m6
++__ADX__ 1
++__AES__ 1
++__AVX2__ 1
++__AVX__ 1
++__BMI2__ 1
++__BMI__ 1
++__CLFLUSHOPT__ 1
++__CLZERO__ 1
++__CRC32__ 1
++__F16C__ 1
++__FMA__ 1
++__FSGSBASE__ 1
++__GCC_HAVE_SYNC_COMPARE_AND_SWAP_16 1
++__LAHF_SAHF__ 1
++__LZCNT__ 1
++__MOVBE__ 1
++__MWAITX__ 1
++__PCLMUL__ 1
++__POPCNT__ 1
++__PRFCHW__ 1
++__RDRND__ 1
++__RDSEED__ 1
++__SHA__ 1
++__SSE3__ 1
++__SSE4A__ 1
++__SSE4_1__ 1
++__SSE4_2__ 1
++__SSSE3__ 1
++__XSAVEC__ 1
++__XSAVEOPT__ 1
++__XSAVES__ 1
++__XSAVE__ 1
++__c86_4g_m6 1
++__c86_4g_m6__ 1
++__tune_c86_4g_m6__ 1
+-__k8
+-__k8__
+-__tune_k8__
+@ -march=c86-4g-m7
++__ADX__ 1
++__AES__ 1
++__AVX2__ 1
++__AVX512BF16__ 1
++__AVX512BITALG__ 1
++__AVX512BW__ 1
++__AVX512CD__ 1
++__AVX512DQ__ 1
++__AVX512F__ 1
++__AVX512IFMA__ 1
++__AVX512VBMI2__ 1
++__AVX512VBMI__ 1
++__AVX512VL__ 1
++__AVX512VNNI__ 1
++__AVX512VPOPCNTDQ__ 1
++__AVX__ 1
++__BMI2__ 1
++__BMI__ 1
++__CLFLUSHOPT__ 1
++__CLWB__ 1
++__CLZERO__ 1
++__CRC32__ 1
++__F16C__ 1
++__FMA__ 1
++__FSGSBASE__ 1
++__GCC_HAVE_SYNC_COMPARE_AND_SWAP_16 1
++__GFNI__ 1
++__LAHF_SAHF__ 1
++__LZCNT__ 1
++__MOVBE__ 1
++__MWAITX__ 1
++__PCLMUL__ 1
++__POPCNT__ 1
++__PRFCHW__ 1
++__RDRND__ 1
++__RDSEED__ 1
++__SHA__ 1
++__SSE3__ 1
++__SSE4A__ 1
++__SSE4_1__ 1
++__SSE4_2__ 1
++__SSSE3__ 1
++__VAES__ 1
++__VPCLMULQDQ__ 1
++__WBNOINVD__ 1
++__XSAVEC__ 1
++__XSAVEOPT__ 1
++__XSAVES__ 1
++__XSAVE__ 1
++__c86_4g_m7 1
++__c86_4g_m7__ 1
++__tune_c86_4g_m7__ 1
+-__k8
+-__k8__
+-__tune_k8__
+@ -march=c86-4g-m8
++__ADX__ 1
++__AES__ 1
++__AVX2__ 1
++__AVX512BF16__ 1
++__AVX512BITALG__ 1
++__AVX512BW__ 1
++__AVX512CD__ 1
++__AVX512DQ__ 1
++__AVX512F__ 1
++__AVX512IFMA__ 1
++__AVX512VBMI2__ 1
++__AVX512VBMI__ 1
++__AVX512VL__ 1
++__AVX512VNNI__ 1
++__AVX512VPOPCNTDQ__ 1
++__AVX__ 1
++__BMI2__ 1
++__BMI__ 1
++__CLFLUSHOPT__ 1
++__CLWB__ 1
++__CLZERO__ 1
++__CRC32__ 1
++__F16C__ 1
++__FMA__ 1
++__FSGSBASE__ 1
++__GCC_HAVE_SYNC_COMPARE_AND_SWAP_16 1
++__GFNI__ 1
++__LAHF_SAHF__ 1
++__LZCNT__ 1
++__MOVBE__ 1
++__MWAITX__ 1
++__PCLMUL__ 1
++__POPCNT__ 1
++__PRFCHW__ 1
++__RDRND__ 1
++__RDSEED__ 1
++__SHA__ 1
++__SHSTK__ 1
++__SSE3__ 1
++__SSE4A__ 1
++__SSE4_1__ 1
++__SSE4_2__ 1
++__SSSE3__ 1
++__VAES__ 1
++__VPCLMULQDQ__ 1
++__WBNOINVD__ 1
++__XSAVEC__ 1
++__XSAVEOPT__ 1
++__XSAVES__ 1
++__XSAVE__ 1
++__c86_4g_m8 1
++__c86_4g_m8__ 1
++__tune_c86_4g_m8__ 1
+-__k8
+-__k8__
+-__tune_k8__
+@ -march=x86-64
+@ -march=x86-64-v2
++__CRC32__ 1
++__GCC_HAVE_SYNC_COMPARE_AND_SWAP_16 1
++__LAHF_SAHF__ 1
++__POPCNT__ 1
++__SSE3__ 1
++__SSE4_1__ 1
++__SSE4_2__ 1
++__SSSE3__ 1
+-__k8
+-__k8__
+-__tune_k8__
+@ -march=x86-64-v3
++__AVX2__ 1
++__AVX__ 1
++__BMI2__ 1
++__BMI__ 1
++__CRC32__ 1
++__F16C__ 1
++__FMA__ 1
++__GCC_HAVE_SYNC_COMPARE_AND_SWAP_16 1
++__LAHF_SAHF__ 1
++__LZCNT__ 1
++__MOVBE__ 1
++__POPCNT__ 1
++__SSE3__ 1
++__SSE4_1__ 1
++__SSE4_2__ 1
++__SSSE3__ 1
++__XSAVE__ 1
+-__k8
+-__k8__
+-__tune_k8__
+@ -march=x86-64-v4
++__AVX2__ 1
++__AVX512BW__ 1
++__AVX512CD__ 1
++__AVX512DQ__ 1
++__AVX512F__ 1
++__AVX512VL__ 1
++__AVX__ 1
++__BMI2__ 1
++__BMI__ 1
++__CRC32__ 1
++__F16C__ 1
++__FMA__ 1
++__GCC_HAVE_SYNC_COMPARE_AND_SWAP_16 1
++__LAHF_SAHF__ 1
++__LZCNT__ 1
++__MOVBE__ 1
++__POPCNT__ 1
++__SSE3__ 1
++__SSE4_1__ 1
++__SSE4_2__ 1
++__SSSE3__ 1
++__XSAVE__ 1
+-__k8
+-__k8__
+-__tune_k8__
+@ -march=x86-64 -mno-sse
+-__FLT16_DECIMAL_DIG__
+-__FLT16_DENORM_MIN__
+-__FLT16_DIG__
+-__FLT16_EPSILON__
+-__FLT16_HAS_DENORM__
+-__FLT16_HAS_INFINITY__
+-__FLT16_HAS_QUIET_NAN__
+-__FLT16_MANT_DIG__
+-__FLT16_MAX_10_EXP__
+-__FLT16_MAX_EXP__
+-__FLT16_MAX__
+-__FLT16_MIN_10_EXP__
+-__FLT16_MIN_EXP__
+-__FLT16_MIN__
+-__FLT16_NORM_MAX__
+-__SSE2_MATH__
+-__SSE2__
+-__SSE_MATH__
+-__SSE__
+@ -march=x86-64 -mno-sse2
+-__FLT16_DECIMAL_DIG__
+-__FLT16_DENORM_MIN__
+-__FLT16_DIG__
+-__FLT16_EPSILON__
+-__FLT16_HAS_DENORM__
+-__FLT16_HAS_INFINITY__
+-__FLT16_HAS_QUIET_NAN__
+-__FLT16_MANT_DIG__
+-__FLT16_MAX_10_EXP__
+-__FLT16_MAX_EXP__
+-__FLT16_MAX__
+-__FLT16_MIN_10_EXP__
+-__FLT16_MIN_EXP__
+-__FLT16_MIN__
+-__FLT16_NORM_MAX__
+-__SSE2_MATH__
+-__SSE2__
+@ -march=x86-64 -mno-mmx
+-__MMX__
+@ -march=x86-64 -msse4.2 -mno-popcnt
++__CRC32__ 1
++__SSE3__ 1
++__SSE4_1__ 1
++__SSE4_2__ 1
++__SSSE3__ 1
+@ -march=x86-64 -mno-popcnt -msse4.2
++__CRC32__ 1
++__SSE3__ 1
++__SSE4_1__ 1
++__SSE4_2__ 1
++__SSSE3__ 1
+@ -march=x86-64 -mavx -mno-xsave
++__AVX__ 1
++__CRC32__ 1
++__POPCNT__ 1
++__SSE3__ 1
++__SSE4_1__ 1
++__SSE4_2__ 1
++__SSSE3__ 1
+@ -march=x86-64 -mno-xsave -mavx
++__AVX__ 1
++__CRC32__ 1
++__POPCNT__ 1
++__SSE3__ 1
++__SSE4_1__ 1
++__SSE4_2__ 1
++__SSSE3__ 1
+@ -march=x86-64 -mno-sse -msse2
+@ -march=x86-64 -msse2 -mno-sse
+-__FLT16_DECIMAL_DIG__
+-__FLT16_DENORM_MIN__
+-__FLT16_DIG__
+-__FLT16_EPSILON__
+-__FLT16_HAS_DENORM__
+-__FLT16_HAS_INFINITY__
+-__FLT16_HAS_QUIET_NAN__
+-__FLT16_MANT_DIG__
+-__FLT16_MAX_10_EXP__
+-__FLT16_MAX_EXP__
+-__FLT16_MAX__
+-__FLT16_MIN_10_EXP__
+-__FLT16_MIN_EXP__
+-__FLT16_MIN__
+-__FLT16_NORM_MAX__
+-__SSE2_MATH__
+-__SSE2__
+-__SSE_MATH__
+-__SSE__
+@ -march=x86-64 -mavx2 -mno-avx
++__CRC32__ 1
++__POPCNT__ 1
++__SSE3__ 1
++__SSE4_1__ 1
++__SSE4_2__ 1
++__SSSE3__ 1
+@ -march=x86-64 -mno-avx -mavx2
++__AVX2__ 1
++__AVX__ 1
++__CRC32__ 1
++__POPCNT__ 1
++__SSE3__ 1
++__SSE4_1__ 1
++__SSE4_2__ 1
++__SSSE3__ 1
++__XSAVE__ 1
+@ -march=x86-64 -mno-crc32 -msse4.2
++__POPCNT__ 1
++__SSE3__ 1
++__SSE4_1__ 1
++__SSE4_2__ 1
++__SSSE3__ 1
+@ -march=x86-64 -msse4.2 -mno-sse4.1
++__SSE3__ 1
++__SSSE3__ 1
+@ -march=x86-64 -mgeneral-regs-only -msse2
+-__MMX__
+@ -march=x86-64 -msse2 -mgeneral-regs-only
+-__FLT16_DECIMAL_DIG__
+-__FLT16_DENORM_MIN__
+-__FLT16_DIG__
+-__FLT16_EPSILON__
+-__FLT16_HAS_DENORM__
+-__FLT16_HAS_INFINITY__
+-__FLT16_HAS_QUIET_NAN__
+-__FLT16_MANT_DIG__
+-__FLT16_MAX_10_EXP__
+-__FLT16_MAX_EXP__
+-__FLT16_MAX__
+-__FLT16_MIN_10_EXP__
+-__FLT16_MIN_EXP__
+-__FLT16_MIN__
+-__FLT16_NORM_MAX__
+-__MMX__
+-__SSE2_MATH__
+-__SSE2__
+-__SSE_MATH__
+-__SSE__
+@ -march=haswell -mno-sse
++__BMI2__ 1
++__BMI__ 1
++__CRC32__ 1
++__FSGSBASE__ 1
++__GCC_HAVE_SYNC_COMPARE_AND_SWAP_16 1
++__INVPCID__ 1
++__LAHF_SAHF__ 1
++__LZCNT__ 1
++__MOVBE__ 1
++__POPCNT__ 1
++__RDRND__ 1
++__XSAVEOPT__ 1
++__XSAVE__ 1
++__corei7 1
++__corei7__ 1
++__tune_corei7__ 1
+-__FLT16_DECIMAL_DIG__
+-__FLT16_DENORM_MIN__
+-__FLT16_DIG__
+-__FLT16_EPSILON__
+-__FLT16_HAS_DENORM__
+-__FLT16_HAS_INFINITY__
+-__FLT16_HAS_QUIET_NAN__
+-__FLT16_MANT_DIG__
+-__FLT16_MAX_10_EXP__
+-__FLT16_MAX_EXP__
+-__FLT16_MAX__
+-__FLT16_MIN_10_EXP__
+-__FLT16_MIN_EXP__
+-__FLT16_MIN__
+-__FLT16_NORM_MAX__
+-__SSE2_MATH__
+-__SSE2__
+-__SSE_MATH__
+-__SSE__
+-__k8
+-__k8__
+-__tune_k8__
+@ -march=haswell -mno-sse2
++__BMI2__ 1
++__BMI__ 1
++__CRC32__ 1
++__FSGSBASE__ 1
++__GCC_HAVE_SYNC_COMPARE_AND_SWAP_16 1
++__INVPCID__ 1
++__LAHF_SAHF__ 1
++__LZCNT__ 1
++__MOVBE__ 1
++__POPCNT__ 1
++__RDRND__ 1
++__XSAVEOPT__ 1
++__XSAVE__ 1
++__corei7 1
++__corei7__ 1
++__tune_corei7__ 1
+-__FLT16_DECIMAL_DIG__
+-__FLT16_DENORM_MIN__
+-__FLT16_DIG__
+-__FLT16_EPSILON__
+-__FLT16_HAS_DENORM__
+-__FLT16_HAS_INFINITY__
+-__FLT16_HAS_QUIET_NAN__
+-__FLT16_MANT_DIG__
+-__FLT16_MAX_10_EXP__
+-__FLT16_MAX_EXP__
+-__FLT16_MAX__
+-__FLT16_MIN_10_EXP__
+-__FLT16_MIN_EXP__
+-__FLT16_MIN__
+-__FLT16_NORM_MAX__
+-__SSE2_MATH__
+-__SSE2__
+-__k8
+-__k8__
+-__tune_k8__
+@ -march=haswell -mno-mmx
++__AVX2__ 1
++__AVX__ 1
++__BMI2__ 1
++__BMI__ 1
++__CRC32__ 1
++__F16C__ 1
++__FMA__ 1
++__FSGSBASE__ 1
++__GCC_HAVE_SYNC_COMPARE_AND_SWAP_16 1
++__INVPCID__ 1
++__LAHF_SAHF__ 1
++__LZCNT__ 1
++__MOVBE__ 1
++__PCLMUL__ 1
++__POPCNT__ 1
++__RDRND__ 1
++__SSE3__ 1
++__SSE4_1__ 1
++__SSE4_2__ 1
++__SSSE3__ 1
++__XSAVEOPT__ 1
++__XSAVE__ 1
++__corei7 1
++__corei7__ 1
++__tune_corei7__ 1
+-__MMX__
+-__k8
+-__k8__
+-__tune_k8__
+@ -march=haswell -msse4.2 -mno-popcnt
++__AVX2__ 1
++__AVX__ 1
++__BMI2__ 1
++__BMI__ 1
++__CRC32__ 1
++__F16C__ 1
++__FMA__ 1
++__FSGSBASE__ 1
++__GCC_HAVE_SYNC_COMPARE_AND_SWAP_16 1
++__INVPCID__ 1
++__LAHF_SAHF__ 1
++__LZCNT__ 1
++__MOVBE__ 1
++__PCLMUL__ 1
++__RDRND__ 1
++__SSE3__ 1
++__SSE4_1__ 1
++__SSE4_2__ 1
++__SSSE3__ 1
++__XSAVEOPT__ 1
++__XSAVE__ 1
++__corei7 1
++__corei7__ 1
++__tune_corei7__ 1
+-__k8
+-__k8__
+-__tune_k8__
+@ -march=haswell -mno-popcnt -msse4.2
++__AVX2__ 1
++__AVX__ 1
++__BMI2__ 1
++__BMI__ 1
++__CRC32__ 1
++__F16C__ 1
++__FMA__ 1
++__FSGSBASE__ 1
++__GCC_HAVE_SYNC_COMPARE_AND_SWAP_16 1
++__INVPCID__ 1
++__LAHF_SAHF__ 1
++__LZCNT__ 1
++__MOVBE__ 1
++__PCLMUL__ 1
++__RDRND__ 1
++__SSE3__ 1
++__SSE4_1__ 1
++__SSE4_2__ 1
++__SSSE3__ 1
++__XSAVEOPT__ 1
++__XSAVE__ 1
++__corei7 1
++__corei7__ 1
++__tune_corei7__ 1
+-__k8
+-__k8__
+-__tune_k8__
+@ -march=haswell -mavx -mno-xsave
++__AVX2__ 1
++__AVX__ 1
++__BMI2__ 1
++__BMI__ 1
++__CRC32__ 1
++__F16C__ 1
++__FMA__ 1
++__FSGSBASE__ 1
++__GCC_HAVE_SYNC_COMPARE_AND_SWAP_16 1
++__INVPCID__ 1
++__LAHF_SAHF__ 1
++__LZCNT__ 1
++__MOVBE__ 1
++__PCLMUL__ 1
++__POPCNT__ 1
++__RDRND__ 1
++__SSE3__ 1
++__SSE4_1__ 1
++__SSE4_2__ 1
++__SSSE3__ 1
++__corei7 1
++__corei7__ 1
++__tune_corei7__ 1
+-__k8
+-__k8__
+-__tune_k8__
+@ -march=haswell -mno-xsave -mavx
++__AVX2__ 1
++__AVX__ 1
++__BMI2__ 1
++__BMI__ 1
++__CRC32__ 1
++__F16C__ 1
++__FMA__ 1
++__FSGSBASE__ 1
++__GCC_HAVE_SYNC_COMPARE_AND_SWAP_16 1
++__INVPCID__ 1
++__LAHF_SAHF__ 1
++__LZCNT__ 1
++__MOVBE__ 1
++__PCLMUL__ 1
++__POPCNT__ 1
++__RDRND__ 1
++__SSE3__ 1
++__SSE4_1__ 1
++__SSE4_2__ 1
++__SSSE3__ 1
++__corei7 1
++__corei7__ 1
++__tune_corei7__ 1
+-__k8
+-__k8__
+-__tune_k8__
+@ -march=haswell -mno-sse -msse2
++__BMI2__ 1
++__BMI__ 1
++__CRC32__ 1
++__FSGSBASE__ 1
++__GCC_HAVE_SYNC_COMPARE_AND_SWAP_16 1
++__INVPCID__ 1
++__LAHF_SAHF__ 1
++__LZCNT__ 1
++__MOVBE__ 1
++__POPCNT__ 1
++__RDRND__ 1
++__XSAVEOPT__ 1
++__XSAVE__ 1
++__corei7 1
++__corei7__ 1
++__tune_corei7__ 1
+-__k8
+-__k8__
+-__tune_k8__
+@ -march=haswell -msse2 -mno-sse
++__BMI2__ 1
++__BMI__ 1
++__CRC32__ 1
++__FSGSBASE__ 1
++__GCC_HAVE_SYNC_COMPARE_AND_SWAP_16 1
++__INVPCID__ 1
++__LAHF_SAHF__ 1
++__LZCNT__ 1
++__MOVBE__ 1
++__POPCNT__ 1
++__RDRND__ 1
++__XSAVEOPT__ 1
++__XSAVE__ 1
++__corei7 1
++__corei7__ 1
++__tune_corei7__ 1
+-__FLT16_DECIMAL_DIG__
+-__FLT16_DENORM_MIN__
+-__FLT16_DIG__
+-__FLT16_EPSILON__
+-__FLT16_HAS_DENORM__
+-__FLT16_HAS_INFINITY__
+-__FLT16_HAS_QUIET_NAN__
+-__FLT16_MANT_DIG__
+-__FLT16_MAX_10_EXP__
+-__FLT16_MAX_EXP__
+-__FLT16_MAX__
+-__FLT16_MIN_10_EXP__
+-__FLT16_MIN_EXP__
+-__FLT16_MIN__
+-__FLT16_NORM_MAX__
+-__SSE2_MATH__
+-__SSE2__
+-__SSE_MATH__
+-__SSE__
+-__k8
+-__k8__
+-__tune_k8__
+@ -march=haswell -mavx2 -mno-avx
++__BMI2__ 1
++__BMI__ 1
++__CRC32__ 1
++__FSGSBASE__ 1
++__GCC_HAVE_SYNC_COMPARE_AND_SWAP_16 1
++__INVPCID__ 1
++__LAHF_SAHF__ 1
++__LZCNT__ 1
++__MOVBE__ 1
++__PCLMUL__ 1
++__POPCNT__ 1
++__RDRND__ 1
++__SSE3__ 1
++__SSE4_1__ 1
++__SSE4_2__ 1
++__SSSE3__ 1
++__XSAVEOPT__ 1
++__XSAVE__ 1
++__corei7 1
++__corei7__ 1
++__tune_corei7__ 1
+-__k8
+-__k8__
+-__tune_k8__
+@ -march=haswell -mno-avx -mavx2
++__AVX2__ 1
++__AVX__ 1
++__BMI2__ 1
++__BMI__ 1
++__CRC32__ 1
++__FSGSBASE__ 1
++__GCC_HAVE_SYNC_COMPARE_AND_SWAP_16 1
++__INVPCID__ 1
++__LAHF_SAHF__ 1
++__LZCNT__ 1
++__MOVBE__ 1
++__PCLMUL__ 1
++__POPCNT__ 1
++__RDRND__ 1
++__SSE3__ 1
++__SSE4_1__ 1
++__SSE4_2__ 1
++__SSSE3__ 1
++__XSAVEOPT__ 1
++__XSAVE__ 1
++__corei7 1
++__corei7__ 1
++__tune_corei7__ 1
+-__k8
+-__k8__
+-__tune_k8__
+@ -march=haswell -mno-crc32 -msse4.2
++__AVX2__ 1
++__AVX__ 1
++__BMI2__ 1
++__BMI__ 1
++__F16C__ 1
++__FMA__ 1
++__FSGSBASE__ 1
++__GCC_HAVE_SYNC_COMPARE_AND_SWAP_16 1
++__INVPCID__ 1
++__LAHF_SAHF__ 1
++__LZCNT__ 1
++__MOVBE__ 1
++__PCLMUL__ 1
++__POPCNT__ 1
++__RDRND__ 1
++__SSE3__ 1
++__SSE4_1__ 1
++__SSE4_2__ 1
++__SSSE3__ 1
++__XSAVEOPT__ 1
++__XSAVE__ 1
++__corei7 1
++__corei7__ 1
++__tune_corei7__ 1
+-__k8
+-__k8__
+-__tune_k8__
+@ -march=haswell -msse4.2 -mno-sse4.1
++__BMI2__ 1
++__BMI__ 1
++__CRC32__ 1
++__FSGSBASE__ 1
++__GCC_HAVE_SYNC_COMPARE_AND_SWAP_16 1
++__INVPCID__ 1
++__LAHF_SAHF__ 1
++__LZCNT__ 1
++__MOVBE__ 1
++__PCLMUL__ 1
++__POPCNT__ 1
++__RDRND__ 1
++__SSE3__ 1
++__SSSE3__ 1
++__XSAVEOPT__ 1
++__XSAVE__ 1
++__corei7 1
++__corei7__ 1
++__tune_corei7__ 1
+-__k8
+-__k8__
+-__tune_k8__
+@ -march=haswell -mgeneral-regs-only -msse2
++__BMI2__ 1
++__BMI__ 1
++__CRC32__ 1
++__FSGSBASE__ 1
++__GCC_HAVE_SYNC_COMPARE_AND_SWAP_16 1
++__INVPCID__ 1
++__LAHF_SAHF__ 1
++__LZCNT__ 1
++__MOVBE__ 1
++__POPCNT__ 1
++__RDRND__ 1
++__XSAVEOPT__ 1
++__XSAVE__ 1
++__corei7 1
++__corei7__ 1
++__tune_corei7__ 1
+-__MMX__
+-__k8
+-__k8__
+-__tune_k8__
+@ -march=haswell -msse2 -mgeneral-regs-only
++__BMI2__ 1
++__BMI__ 1
++__CRC32__ 1
++__FSGSBASE__ 1
++__GCC_HAVE_SYNC_COMPARE_AND_SWAP_16 1
++__INVPCID__ 1
++__LAHF_SAHF__ 1
++__LZCNT__ 1
++__MOVBE__ 1
++__POPCNT__ 1
++__RDRND__ 1
++__XSAVEOPT__ 1
++__XSAVE__ 1
++__corei7 1
++__corei7__ 1
++__tune_corei7__ 1
+-__FLT16_DECIMAL_DIG__
+-__FLT16_DENORM_MIN__
+-__FLT16_DIG__
+-__FLT16_EPSILON__
+-__FLT16_HAS_DENORM__
+-__FLT16_HAS_INFINITY__
+-__FLT16_HAS_QUIET_NAN__
+-__FLT16_MANT_DIG__
+-__FLT16_MAX_10_EXP__
+-__FLT16_MAX_EXP__
+-__FLT16_MAX__
+-__FLT16_MIN_10_EXP__
+-__FLT16_MIN_EXP__
+-__FLT16_MIN__
+-__FLT16_NORM_MAX__
+-__MMX__
+-__SSE2_MATH__
+-__SSE2__
+-__SSE_MATH__
+-__SSE__
+-__k8
+-__k8__
+-__tune_k8__
+@ -march=znver4 -mno-sse
++__ADX__ 1
++__BMI2__ 1
++__BMI__ 1
++__CLFLUSHOPT__ 1
++__CLWB__ 1
++__CLZERO__ 1
++__CRC32__ 1
++__FSGSBASE__ 1
++__GCC_HAVE_SYNC_COMPARE_AND_SWAP_16 1
++__INVPCID__ 1
++__LAHF_SAHF__ 1
++__LZCNT__ 1
++__MOVBE__ 1
++__MWAITX__ 1
++__PKU__ 1
++__POPCNT__ 1
++__PRFCHW__ 1
++__RDPID__ 1
++__RDPRU__ 1
++__RDRND__ 1
++__RDSEED__ 1
++__SHSTK__ 1
++__WBNOINVD__ 1
++__XSAVEC__ 1
++__XSAVEOPT__ 1
++__XSAVES__ 1
++__XSAVE__ 1
++__tune_znver4__ 1
++__znver4 1
++__znver4__ 1
+-__FLT16_DECIMAL_DIG__
+-__FLT16_DENORM_MIN__
+-__FLT16_DIG__
+-__FLT16_EPSILON__
+-__FLT16_HAS_DENORM__
+-__FLT16_HAS_INFINITY__
+-__FLT16_HAS_QUIET_NAN__
+-__FLT16_MANT_DIG__
+-__FLT16_MAX_10_EXP__
+-__FLT16_MAX_EXP__
+-__FLT16_MAX__
+-__FLT16_MIN_10_EXP__
+-__FLT16_MIN_EXP__
+-__FLT16_MIN__
+-__FLT16_NORM_MAX__
+-__SSE2_MATH__
+-__SSE2__
+-__SSE_MATH__
+-__SSE__
+-__k8
+-__k8__
+-__tune_k8__
+@ -march=znver4 -mno-sse2
++__ADX__ 1
++__BMI2__ 1
++__BMI__ 1
++__CLFLUSHOPT__ 1
++__CLWB__ 1
++__CLZERO__ 1
++__CRC32__ 1
++__FSGSBASE__ 1
++__GCC_HAVE_SYNC_COMPARE_AND_SWAP_16 1
++__INVPCID__ 1
++__LAHF_SAHF__ 1
++__LZCNT__ 1
++__MOVBE__ 1
++__MWAITX__ 1
++__PKU__ 1
++__POPCNT__ 1
++__PRFCHW__ 1
++__RDPID__ 1
++__RDPRU__ 1
++__RDRND__ 1
++__RDSEED__ 1
++__SHSTK__ 1
++__WBNOINVD__ 1
++__XSAVEC__ 1
++__XSAVEOPT__ 1
++__XSAVES__ 1
++__XSAVE__ 1
++__tune_znver4__ 1
++__znver4 1
++__znver4__ 1
+-__FLT16_DECIMAL_DIG__
+-__FLT16_DENORM_MIN__
+-__FLT16_DIG__
+-__FLT16_EPSILON__
+-__FLT16_HAS_DENORM__
+-__FLT16_HAS_INFINITY__
+-__FLT16_HAS_QUIET_NAN__
+-__FLT16_MANT_DIG__
+-__FLT16_MAX_10_EXP__
+-__FLT16_MAX_EXP__
+-__FLT16_MAX__
+-__FLT16_MIN_10_EXP__
+-__FLT16_MIN_EXP__
+-__FLT16_MIN__
+-__FLT16_NORM_MAX__
+-__SSE2_MATH__
+-__SSE2__
+-__k8
+-__k8__
+-__tune_k8__
+@ -march=znver4 -mno-mmx
++__ADX__ 1
++__AES__ 1
++__AVX2__ 1
++__AVX512BF16__ 1
++__AVX512BITALG__ 1
++__AVX512BW__ 1
++__AVX512CD__ 1
++__AVX512DQ__ 1
++__AVX512F__ 1
++__AVX512IFMA__ 1
++__AVX512VBMI2__ 1
++__AVX512VBMI__ 1
++__AVX512VL__ 1
++__AVX512VNNI__ 1
++__AVX512VPOPCNTDQ__ 1
++__AVX__ 1
++__BMI2__ 1
++__BMI__ 1
++__CLFLUSHOPT__ 1
++__CLWB__ 1
++__CLZERO__ 1
++__CRC32__ 1
++__F16C__ 1
++__FMA__ 1
++__FSGSBASE__ 1
++__GCC_HAVE_SYNC_COMPARE_AND_SWAP_16 1
++__GFNI__ 1
++__INVPCID__ 1
++__LAHF_SAHF__ 1
++__LZCNT__ 1
++__MOVBE__ 1
++__MWAITX__ 1
++__PCLMUL__ 1
++__PKU__ 1
++__POPCNT__ 1
++__PRFCHW__ 1
++__RDPID__ 1
++__RDPRU__ 1
++__RDRND__ 1
++__RDSEED__ 1
++__SHA__ 1
++__SHSTK__ 1
++__SSE3__ 1
++__SSE4A__ 1
++__SSE4_1__ 1
++__SSE4_2__ 1
++__SSSE3__ 1
++__VAES__ 1
++__VPCLMULQDQ__ 1
++__WBNOINVD__ 1
++__XSAVEC__ 1
++__XSAVEOPT__ 1
++__XSAVES__ 1
++__XSAVE__ 1
++__tune_znver4__ 1
++__znver4 1
++__znver4__ 1
+-__MMX__
+-__k8
+-__k8__
+-__tune_k8__
+@ -march=znver4 -msse4.2 -mno-popcnt
++__ADX__ 1
++__AES__ 1
++__AVX2__ 1
++__AVX512BF16__ 1
++__AVX512BITALG__ 1
++__AVX512BW__ 1
++__AVX512CD__ 1
++__AVX512DQ__ 1
++__AVX512F__ 1
++__AVX512IFMA__ 1
++__AVX512VBMI2__ 1
++__AVX512VBMI__ 1
++__AVX512VL__ 1
++__AVX512VNNI__ 1
++__AVX512VPOPCNTDQ__ 1
++__AVX__ 1
++__BMI2__ 1
++__BMI__ 1
++__CLFLUSHOPT__ 1
++__CLWB__ 1
++__CLZERO__ 1
++__CRC32__ 1
++__F16C__ 1
++__FMA__ 1
++__FSGSBASE__ 1
++__GCC_HAVE_SYNC_COMPARE_AND_SWAP_16 1
++__GFNI__ 1
++__INVPCID__ 1
++__LAHF_SAHF__ 1
++__LZCNT__ 1
++__MOVBE__ 1
++__MWAITX__ 1
++__PCLMUL__ 1
++__PKU__ 1
++__PRFCHW__ 1
++__RDPID__ 1
++__RDPRU__ 1
++__RDRND__ 1
++__RDSEED__ 1
++__SHA__ 1
++__SHSTK__ 1
++__SSE3__ 1
++__SSE4A__ 1
++__SSE4_1__ 1
++__SSE4_2__ 1
++__SSSE3__ 1
++__VAES__ 1
++__VPCLMULQDQ__ 1
++__WBNOINVD__ 1
++__XSAVEC__ 1
++__XSAVEOPT__ 1
++__XSAVES__ 1
++__XSAVE__ 1
++__tune_znver4__ 1
++__znver4 1
++__znver4__ 1
+-__k8
+-__k8__
+-__tune_k8__
+@ -march=znver4 -mno-popcnt -msse4.2
++__ADX__ 1
++__AES__ 1
++__AVX2__ 1
++__AVX512BF16__ 1
++__AVX512BITALG__ 1
++__AVX512BW__ 1
++__AVX512CD__ 1
++__AVX512DQ__ 1
++__AVX512F__ 1
++__AVX512IFMA__ 1
++__AVX512VBMI2__ 1
++__AVX512VBMI__ 1
++__AVX512VL__ 1
++__AVX512VNNI__ 1
++__AVX512VPOPCNTDQ__ 1
++__AVX__ 1
++__BMI2__ 1
++__BMI__ 1
++__CLFLUSHOPT__ 1
++__CLWB__ 1
++__CLZERO__ 1
++__CRC32__ 1
++__F16C__ 1
++__FMA__ 1
++__FSGSBASE__ 1
++__GCC_HAVE_SYNC_COMPARE_AND_SWAP_16 1
++__GFNI__ 1
++__INVPCID__ 1
++__LAHF_SAHF__ 1
++__LZCNT__ 1
++__MOVBE__ 1
++__MWAITX__ 1
++__PCLMUL__ 1
++__PKU__ 1
++__PRFCHW__ 1
++__RDPID__ 1
++__RDPRU__ 1
++__RDRND__ 1
++__RDSEED__ 1
++__SHA__ 1
++__SHSTK__ 1
++__SSE3__ 1
++__SSE4A__ 1
++__SSE4_1__ 1
++__SSE4_2__ 1
++__SSSE3__ 1
++__VAES__ 1
++__VPCLMULQDQ__ 1
++__WBNOINVD__ 1
++__XSAVEC__ 1
++__XSAVEOPT__ 1
++__XSAVES__ 1
++__XSAVE__ 1
++__tune_znver4__ 1
++__znver4 1
++__znver4__ 1
+-__k8
+-__k8__
+-__tune_k8__
+@ -march=znver4 -mavx -mno-xsave
++__ADX__ 1
++__AES__ 1
++__AVX2__ 1
++__AVX512BF16__ 1
++__AVX512BITALG__ 1
++__AVX512BW__ 1
++__AVX512CD__ 1
++__AVX512DQ__ 1
++__AVX512F__ 1
++__AVX512IFMA__ 1
++__AVX512VBMI2__ 1
++__AVX512VBMI__ 1
++__AVX512VL__ 1
++__AVX512VNNI__ 1
++__AVX512VPOPCNTDQ__ 1
++__AVX__ 1
++__BMI2__ 1
++__BMI__ 1
++__CLFLUSHOPT__ 1
++__CLWB__ 1
++__CLZERO__ 1
++__CRC32__ 1
++__F16C__ 1
++__FMA__ 1
++__FSGSBASE__ 1
++__GCC_HAVE_SYNC_COMPARE_AND_SWAP_16 1
++__GFNI__ 1
++__INVPCID__ 1
++__LAHF_SAHF__ 1
++__LZCNT__ 1
++__MOVBE__ 1
++__MWAITX__ 1
++__PCLMUL__ 1
++__PKU__ 1
++__POPCNT__ 1
++__PRFCHW__ 1
++__RDPID__ 1
++__RDPRU__ 1
++__RDRND__ 1
++__RDSEED__ 1
++__SHA__ 1
++__SHSTK__ 1
++__SSE3__ 1
++__SSE4A__ 1
++__SSE4_1__ 1
++__SSE4_2__ 1
++__SSSE3__ 1
++__VAES__ 1
++__VPCLMULQDQ__ 1
++__WBNOINVD__ 1
++__tune_znver4__ 1
++__znver4 1
++__znver4__ 1
+-__k8
+-__k8__
+-__tune_k8__
+@ -march=znver4 -mno-xsave -mavx
++__ADX__ 1
++__AES__ 1
++__AVX2__ 1
++__AVX512BF16__ 1
++__AVX512BITALG__ 1
++__AVX512BW__ 1
++__AVX512CD__ 1
++__AVX512DQ__ 1
++__AVX512F__ 1
++__AVX512IFMA__ 1
++__AVX512VBMI2__ 1
++__AVX512VBMI__ 1
++__AVX512VL__ 1
++__AVX512VNNI__ 1
++__AVX512VPOPCNTDQ__ 1
++__AVX__ 1
++__BMI2__ 1
++__BMI__ 1
++__CLFLUSHOPT__ 1
++__CLWB__ 1
++__CLZERO__ 1
++__CRC32__ 1
++__F16C__ 1
++__FMA__ 1
++__FSGSBASE__ 1
++__GCC_HAVE_SYNC_COMPARE_AND_SWAP_16 1
++__GFNI__ 1
++__INVPCID__ 1
++__LAHF_SAHF__ 1
++__LZCNT__ 1
++__MOVBE__ 1
++__MWAITX__ 1
++__PCLMUL__ 1
++__PKU__ 1
++__POPCNT__ 1
++__PRFCHW__ 1
++__RDPID__ 1
++__RDPRU__ 1
++__RDRND__ 1
++__RDSEED__ 1
++__SHA__ 1
++__SHSTK__ 1
++__SSE3__ 1
++__SSE4A__ 1
++__SSE4_1__ 1
++__SSE4_2__ 1
++__SSSE3__ 1
++__VAES__ 1
++__VPCLMULQDQ__ 1
++__WBNOINVD__ 1
++__tune_znver4__ 1
++__znver4 1
++__znver4__ 1
+-__k8
+-__k8__
+-__tune_k8__
+@ -march=znver4 -mno-sse -msse2
++__ADX__ 1
++__BMI2__ 1
++__BMI__ 1
++__CLFLUSHOPT__ 1
++__CLWB__ 1
++__CLZERO__ 1
++__CRC32__ 1
++__FSGSBASE__ 1
++__GCC_HAVE_SYNC_COMPARE_AND_SWAP_16 1
++__INVPCID__ 1
++__LAHF_SAHF__ 1
++__LZCNT__ 1
++__MOVBE__ 1
++__MWAITX__ 1
++__PKU__ 1
++__POPCNT__ 1
++__PRFCHW__ 1
++__RDPID__ 1
++__RDPRU__ 1
++__RDRND__ 1
++__RDSEED__ 1
++__SHSTK__ 1
++__WBNOINVD__ 1
++__XSAVEC__ 1
++__XSAVEOPT__ 1
++__XSAVES__ 1
++__XSAVE__ 1
++__tune_znver4__ 1
++__znver4 1
++__znver4__ 1
+-__k8
+-__k8__
+-__tune_k8__
+@ -march=znver4 -msse2 -mno-sse
++__ADX__ 1
++__BMI2__ 1
++__BMI__ 1
++__CLFLUSHOPT__ 1
++__CLWB__ 1
++__CLZERO__ 1
++__CRC32__ 1
++__FSGSBASE__ 1
++__GCC_HAVE_SYNC_COMPARE_AND_SWAP_16 1
++__INVPCID__ 1
++__LAHF_SAHF__ 1
++__LZCNT__ 1
++__MOVBE__ 1
++__MWAITX__ 1
++__PKU__ 1
++__POPCNT__ 1
++__PRFCHW__ 1
++__RDPID__ 1
++__RDPRU__ 1
++__RDRND__ 1
++__RDSEED__ 1
++__SHSTK__ 1
++__WBNOINVD__ 1
++__XSAVEC__ 1
++__XSAVEOPT__ 1
++__XSAVES__ 1
++__XSAVE__ 1
++__tune_znver4__ 1
++__znver4 1
++__znver4__ 1
+-__FLT16_DECIMAL_DIG__
+-__FLT16_DENORM_MIN__
+-__FLT16_DIG__
+-__FLT16_EPSILON__
+-__FLT16_HAS_DENORM__
+-__FLT16_HAS_INFINITY__
+-__FLT16_HAS_QUIET_NAN__
+-__FLT16_MANT_DIG__
+-__FLT16_MAX_10_EXP__
+-__FLT16_MAX_EXP__
+-__FLT16_MAX__
+-__FLT16_MIN_10_EXP__
+-__FLT16_MIN_EXP__
+-__FLT16_MIN__
+-__FLT16_NORM_MAX__
+-__SSE2_MATH__
+-__SSE2__
+-__SSE_MATH__
+-__SSE__
+-__k8
+-__k8__
+-__tune_k8__
+@ -march=znver4 -mavx2 -mno-avx
++__ADX__ 1
++__AES__ 1
++__BMI2__ 1
++__BMI__ 1
++__CLFLUSHOPT__ 1
++__CLWB__ 1
++__CLZERO__ 1
++__CRC32__ 1
++__FSGSBASE__ 1
++__GCC_HAVE_SYNC_COMPARE_AND_SWAP_16 1
++__GFNI__ 1
++__INVPCID__ 1
++__LAHF_SAHF__ 1
++__LZCNT__ 1
++__MOVBE__ 1
++__MWAITX__ 1
++__PCLMUL__ 1
++__PKU__ 1
++__POPCNT__ 1
++__PRFCHW__ 1
++__RDPID__ 1
++__RDPRU__ 1
++__RDRND__ 1
++__RDSEED__ 1
++__SHA__ 1
++__SHSTK__ 1
++__SSE3__ 1
++__SSE4A__ 1
++__SSE4_1__ 1
++__SSE4_2__ 1
++__SSSE3__ 1
++__WBNOINVD__ 1
++__XSAVEC__ 1
++__XSAVEOPT__ 1
++__XSAVES__ 1
++__XSAVE__ 1
++__tune_znver4__ 1
++__znver4 1
++__znver4__ 1
+-__k8
+-__k8__
+-__tune_k8__
+@ -march=znver4 -mno-avx -mavx2
++__ADX__ 1
++__AES__ 1
++__AVX2__ 1
++__AVX__ 1
++__BMI2__ 1
++__BMI__ 1
++__CLFLUSHOPT__ 1
++__CLWB__ 1
++__CLZERO__ 1
++__CRC32__ 1
++__FSGSBASE__ 1
++__GCC_HAVE_SYNC_COMPARE_AND_SWAP_16 1
++__GFNI__ 1
++__INVPCID__ 1
++__LAHF_SAHF__ 1
++__LZCNT__ 1
++__MOVBE__ 1
++__MWAITX__ 1
++__PCLMUL__ 1
++__PKU__ 1
++__POPCNT__ 1
++__PRFCHW__ 1
++__RDPID__ 1
++__RDPRU__ 1
++__RDRND__ 1
++__RDSEED__ 1
++__SHA__ 1
++__SHSTK__ 1
++__SSE3__ 1
++__SSE4A__ 1
++__SSE4_1__ 1
++__SSE4_2__ 1
++__SSSE3__ 1
++__WBNOINVD__ 1
++__XSAVEC__ 1
++__XSAVEOPT__ 1
++__XSAVES__ 1
++__XSAVE__ 1
++__tune_znver4__ 1
++__znver4 1
++__znver4__ 1
+-__k8
+-__k8__
+-__tune_k8__
+@ -march=znver4 -mno-crc32 -msse4.2
++__ADX__ 1
++__AES__ 1
++__AVX2__ 1
++__AVX512BF16__ 1
++__AVX512BITALG__ 1
++__AVX512BW__ 1
++__AVX512CD__ 1
++__AVX512DQ__ 1
++__AVX512F__ 1
++__AVX512IFMA__ 1
++__AVX512VBMI2__ 1
++__AVX512VBMI__ 1
++__AVX512VL__ 1
++__AVX512VNNI__ 1
++__AVX512VPOPCNTDQ__ 1
++__AVX__ 1
++__BMI2__ 1
++__BMI__ 1
++__CLFLUSHOPT__ 1
++__CLWB__ 1
++__CLZERO__ 1
++__F16C__ 1
++__FMA__ 1
++__FSGSBASE__ 1
++__GCC_HAVE_SYNC_COMPARE_AND_SWAP_16 1
++__GFNI__ 1
++__INVPCID__ 1
++__LAHF_SAHF__ 1
++__LZCNT__ 1
++__MOVBE__ 1
++__MWAITX__ 1
++__PCLMUL__ 1
++__PKU__ 1
++__POPCNT__ 1
++__PRFCHW__ 1
++__RDPID__ 1
++__RDPRU__ 1
++__RDRND__ 1
++__RDSEED__ 1
++__SHA__ 1
++__SHSTK__ 1
++__SSE3__ 1
++__SSE4A__ 1
++__SSE4_1__ 1
++__SSE4_2__ 1
++__SSSE3__ 1
++__VAES__ 1
++__VPCLMULQDQ__ 1
++__WBNOINVD__ 1
++__XSAVEC__ 1
++__XSAVEOPT__ 1
++__XSAVES__ 1
++__XSAVE__ 1
++__tune_znver4__ 1
++__znver4 1
++__znver4__ 1
+-__k8
+-__k8__
+-__tune_k8__
+@ -march=znver4 -msse4.2 -mno-sse4.1
++__ADX__ 1
++__AES__ 1
++__BMI2__ 1
++__BMI__ 1
++__CLFLUSHOPT__ 1
++__CLWB__ 1
++__CLZERO__ 1
++__CRC32__ 1
++__FSGSBASE__ 1
++__GCC_HAVE_SYNC_COMPARE_AND_SWAP_16 1
++__GFNI__ 1
++__INVPCID__ 1
++__LAHF_SAHF__ 1
++__LZCNT__ 1
++__MOVBE__ 1
++__MWAITX__ 1
++__PCLMUL__ 1
++__PKU__ 1
++__POPCNT__ 1
++__PRFCHW__ 1
++__RDPID__ 1
++__RDPRU__ 1
++__RDRND__ 1
++__RDSEED__ 1
++__SHA__ 1
++__SHSTK__ 1
++__SSE3__ 1
++__SSE4A__ 1
++__SSSE3__ 1
++__WBNOINVD__ 1
++__XSAVEC__ 1
++__XSAVEOPT__ 1
++__XSAVES__ 1
++__XSAVE__ 1
++__tune_znver4__ 1
++__znver4 1
++__znver4__ 1
+-__k8
+-__k8__
+-__tune_k8__
+@ -march=znver4 -mgeneral-regs-only -msse2
++__ADX__ 1
++__BMI2__ 1
++__BMI__ 1
++__CLFLUSHOPT__ 1
++__CLWB__ 1
++__CLZERO__ 1
++__CRC32__ 1
++__FSGSBASE__ 1
++__GCC_HAVE_SYNC_COMPARE_AND_SWAP_16 1
++__INVPCID__ 1
++__LAHF_SAHF__ 1
++__LZCNT__ 1
++__MOVBE__ 1
++__MWAITX__ 1
++__PKU__ 1
++__POPCNT__ 1
++__PRFCHW__ 1
++__RDPID__ 1
++__RDPRU__ 1
++__RDRND__ 1
++__RDSEED__ 1
++__SHSTK__ 1
++__WBNOINVD__ 1
++__XSAVEC__ 1
++__XSAVEOPT__ 1
++__XSAVES__ 1
++__XSAVE__ 1
++__tune_znver4__ 1
++__znver4 1
++__znver4__ 1
+-__MMX__
+-__k8
+-__k8__
+-__tune_k8__
+@ -march=znver4 -msse2 -mgeneral-regs-only
++__ADX__ 1
++__BMI2__ 1
++__BMI__ 1
++__CLFLUSHOPT__ 1
++__CLWB__ 1
++__CLZERO__ 1
++__CRC32__ 1
++__FSGSBASE__ 1
++__GCC_HAVE_SYNC_COMPARE_AND_SWAP_16 1
++__INVPCID__ 1
++__LAHF_SAHF__ 1
++__LZCNT__ 1
++__MOVBE__ 1
++__MWAITX__ 1
++__PKU__ 1
++__POPCNT__ 1
++__PRFCHW__ 1
++__RDPID__ 1
++__RDPRU__ 1
++__RDRND__ 1
++__RDSEED__ 1
++__SHSTK__ 1
++__WBNOINVD__ 1
++__XSAVEC__ 1
++__XSAVEOPT__ 1
++__XSAVES__ 1
++__XSAVE__ 1
++__tune_znver4__ 1
++__znver4 1
++__znver4__ 1
+-__FLT16_DECIMAL_DIG__
+-__FLT16_DENORM_MIN__
+-__FLT16_DIG__
+-__FLT16_EPSILON__
+-__FLT16_HAS_DENORM__
+-__FLT16_HAS_INFINITY__
+-__FLT16_HAS_QUIET_NAN__
+-__FLT16_MANT_DIG__
+-__FLT16_MAX_10_EXP__
+-__FLT16_MAX_EXP__
+-__FLT16_MAX__
+-__FLT16_MIN_10_EXP__
+-__FLT16_MIN_EXP__
+-__FLT16_MIN__
+-__FLT16_NORM_MAX__
+-__MMX__
+-__SSE2_MATH__
+-__SSE2__
+-__SSE_MATH__
+-__SSE__
+-__k8
+-__k8__
+-__tune_k8__
+@ -march=skylake-avx512 -mno-sse
++__ADX__ 1
++__BMI2__ 1
++__BMI__ 1
++__CLFLUSHOPT__ 1
++__CLWB__ 1
++__CRC32__ 1
++__FSGSBASE__ 1
++__GCC_HAVE_SYNC_COMPARE_AND_SWAP_16 1
++__INVPCID__ 1
++__LAHF_SAHF__ 1
++__LZCNT__ 1
++__MOVBE__ 1
++__PKU__ 1
++__POPCNT__ 1
++__PRFCHW__ 1
++__RDRND__ 1
++__RDSEED__ 1
++__XSAVEC__ 1
++__XSAVEOPT__ 1
++__XSAVES__ 1
++__XSAVE__ 1
++__corei7 1
++__corei7__ 1
++__tune_corei7__ 1
+-__FLT16_DECIMAL_DIG__
+-__FLT16_DENORM_MIN__
+-__FLT16_DIG__
+-__FLT16_EPSILON__
+-__FLT16_HAS_DENORM__
+-__FLT16_HAS_INFINITY__
+-__FLT16_HAS_QUIET_NAN__
+-__FLT16_MANT_DIG__
+-__FLT16_MAX_10_EXP__
+-__FLT16_MAX_EXP__
+-__FLT16_MAX__
+-__FLT16_MIN_10_EXP__
+-__FLT16_MIN_EXP__
+-__FLT16_MIN__
+-__FLT16_NORM_MAX__
+-__SSE2_MATH__
+-__SSE2__
+-__SSE_MATH__
+-__SSE__
+-__k8
+-__k8__
+-__tune_k8__
+@ -march=skylake-avx512 -mno-sse2
++__ADX__ 1
++__BMI2__ 1
++__BMI__ 1
++__CLFLUSHOPT__ 1
++__CLWB__ 1
++__CRC32__ 1
++__FSGSBASE__ 1
++__GCC_HAVE_SYNC_COMPARE_AND_SWAP_16 1
++__INVPCID__ 1
++__LAHF_SAHF__ 1
++__LZCNT__ 1
++__MOVBE__ 1
++__PKU__ 1
++__POPCNT__ 1
++__PRFCHW__ 1
++__RDRND__ 1
++__RDSEED__ 1
++__XSAVEC__ 1
++__XSAVEOPT__ 1
++__XSAVES__ 1
++__XSAVE__ 1
++__corei7 1
++__corei7__ 1
++__tune_corei7__ 1
+-__FLT16_DECIMAL_DIG__
+-__FLT16_DENORM_MIN__
+-__FLT16_DIG__
+-__FLT16_EPSILON__
+-__FLT16_HAS_DENORM__
+-__FLT16_HAS_INFINITY__
+-__FLT16_HAS_QUIET_NAN__
+-__FLT16_MANT_DIG__
+-__FLT16_MAX_10_EXP__
+-__FLT16_MAX_EXP__
+-__FLT16_MAX__
+-__FLT16_MIN_10_EXP__
+-__FLT16_MIN_EXP__
+-__FLT16_MIN__
+-__FLT16_NORM_MAX__
+-__SSE2_MATH__
+-__SSE2__
+-__k8
+-__k8__
+-__tune_k8__
+@ -march=skylake-avx512 -mno-mmx
++__ADX__ 1
++__AES__ 1
++__AVX2__ 1
++__AVX512BW__ 1
++__AVX512CD__ 1
++__AVX512DQ__ 1
++__AVX512F__ 1
++__AVX512VL__ 1
++__AVX__ 1
++__BMI2__ 1
++__BMI__ 1
++__CLFLUSHOPT__ 1
++__CLWB__ 1
++__CRC32__ 1
++__F16C__ 1
++__FMA__ 1
++__FSGSBASE__ 1
++__GCC_HAVE_SYNC_COMPARE_AND_SWAP_16 1
++__INVPCID__ 1
++__LAHF_SAHF__ 1
++__LZCNT__ 1
++__MOVBE__ 1
++__PCLMUL__ 1
++__PKU__ 1
++__POPCNT__ 1
++__PRFCHW__ 1
++__RDRND__ 1
++__RDSEED__ 1
++__SSE3__ 1
++__SSE4_1__ 1
++__SSE4_2__ 1
++__SSSE3__ 1
++__XSAVEC__ 1
++__XSAVEOPT__ 1
++__XSAVES__ 1
++__XSAVE__ 1
++__corei7 1
++__corei7__ 1
++__tune_corei7__ 1
+-__MMX__
+-__k8
+-__k8__
+-__tune_k8__
+@ -march=skylake-avx512 -msse4.2 -mno-popcnt
++__ADX__ 1
++__AES__ 1
++__AVX2__ 1
++__AVX512BW__ 1
++__AVX512CD__ 1
++__AVX512DQ__ 1
++__AVX512F__ 1
++__AVX512VL__ 1
++__AVX__ 1
++__BMI2__ 1
++__BMI__ 1
++__CLFLUSHOPT__ 1
++__CLWB__ 1
++__CRC32__ 1
++__F16C__ 1
++__FMA__ 1
++__FSGSBASE__ 1
++__GCC_HAVE_SYNC_COMPARE_AND_SWAP_16 1
++__INVPCID__ 1
++__LAHF_SAHF__ 1
++__LZCNT__ 1
++__MOVBE__ 1
++__PCLMUL__ 1
++__PKU__ 1
++__PRFCHW__ 1
++__RDRND__ 1
++__RDSEED__ 1
++__SSE3__ 1
++__SSE4_1__ 1
++__SSE4_2__ 1
++__SSSE3__ 1
++__XSAVEC__ 1
++__XSAVEOPT__ 1
++__XSAVES__ 1
++__XSAVE__ 1
++__corei7 1
++__corei7__ 1
++__tune_corei7__ 1
+-__k8
+-__k8__
+-__tune_k8__
+@ -march=skylake-avx512 -mno-popcnt -msse4.2
++__ADX__ 1
++__AES__ 1
++__AVX2__ 1
++__AVX512BW__ 1
++__AVX512CD__ 1
++__AVX512DQ__ 1
++__AVX512F__ 1
++__AVX512VL__ 1
++__AVX__ 1
++__BMI2__ 1
++__BMI__ 1
++__CLFLUSHOPT__ 1
++__CLWB__ 1
++__CRC32__ 1
++__F16C__ 1
++__FMA__ 1
++__FSGSBASE__ 1
++__GCC_HAVE_SYNC_COMPARE_AND_SWAP_16 1
++__INVPCID__ 1
++__LAHF_SAHF__ 1
++__LZCNT__ 1
++__MOVBE__ 1
++__PCLMUL__ 1
++__PKU__ 1
++__PRFCHW__ 1
++__RDRND__ 1
++__RDSEED__ 1
++__SSE3__ 1
++__SSE4_1__ 1
++__SSE4_2__ 1
++__SSSE3__ 1
++__XSAVEC__ 1
++__XSAVEOPT__ 1
++__XSAVES__ 1
++__XSAVE__ 1
++__corei7 1
++__corei7__ 1
++__tune_corei7__ 1
+-__k8
+-__k8__
+-__tune_k8__
+@ -march=skylake-avx512 -mavx -mno-xsave
++__ADX__ 1
++__AES__ 1
++__AVX2__ 1
++__AVX512BW__ 1
++__AVX512CD__ 1
++__AVX512DQ__ 1
++__AVX512F__ 1
++__AVX512VL__ 1
++__AVX__ 1
++__BMI2__ 1
++__BMI__ 1
++__CLFLUSHOPT__ 1
++__CLWB__ 1
++__CRC32__ 1
++__F16C__ 1
++__FMA__ 1
++__FSGSBASE__ 1
++__GCC_HAVE_SYNC_COMPARE_AND_SWAP_16 1
++__INVPCID__ 1
++__LAHF_SAHF__ 1
++__LZCNT__ 1
++__MOVBE__ 1
++__PCLMUL__ 1
++__PKU__ 1
++__POPCNT__ 1
++__PRFCHW__ 1
++__RDRND__ 1
++__RDSEED__ 1
++__SSE3__ 1
++__SSE4_1__ 1
++__SSE4_2__ 1
++__SSSE3__ 1
++__corei7 1
++__corei7__ 1
++__tune_corei7__ 1
+-__k8
+-__k8__
+-__tune_k8__
+@ -march=skylake-avx512 -mno-xsave -mavx
++__ADX__ 1
++__AES__ 1
++__AVX2__ 1
++__AVX512BW__ 1
++__AVX512CD__ 1
++__AVX512DQ__ 1
++__AVX512F__ 1
++__AVX512VL__ 1
++__AVX__ 1
++__BMI2__ 1
++__BMI__ 1
++__CLFLUSHOPT__ 1
++__CLWB__ 1
++__CRC32__ 1
++__F16C__ 1
++__FMA__ 1
++__FSGSBASE__ 1
++__GCC_HAVE_SYNC_COMPARE_AND_SWAP_16 1
++__INVPCID__ 1
++__LAHF_SAHF__ 1
++__LZCNT__ 1
++__MOVBE__ 1
++__PCLMUL__ 1
++__PKU__ 1
++__POPCNT__ 1
++__PRFCHW__ 1
++__RDRND__ 1
++__RDSEED__ 1
++__SSE3__ 1
++__SSE4_1__ 1
++__SSE4_2__ 1
++__SSSE3__ 1
++__corei7 1
++__corei7__ 1
++__tune_corei7__ 1
+-__k8
+-__k8__
+-__tune_k8__
+@ -march=skylake-avx512 -mno-sse -msse2
++__ADX__ 1
++__BMI2__ 1
++__BMI__ 1
++__CLFLUSHOPT__ 1
++__CLWB__ 1
++__CRC32__ 1
++__FSGSBASE__ 1
++__GCC_HAVE_SYNC_COMPARE_AND_SWAP_16 1
++__INVPCID__ 1
++__LAHF_SAHF__ 1
++__LZCNT__ 1
++__MOVBE__ 1
++__PKU__ 1
++__POPCNT__ 1
++__PRFCHW__ 1
++__RDRND__ 1
++__RDSEED__ 1
++__XSAVEC__ 1
++__XSAVEOPT__ 1
++__XSAVES__ 1
++__XSAVE__ 1
++__corei7 1
++__corei7__ 1
++__tune_corei7__ 1
+-__k8
+-__k8__
+-__tune_k8__
+@ -march=skylake-avx512 -msse2 -mno-sse
++__ADX__ 1
++__BMI2__ 1
++__BMI__ 1
++__CLFLUSHOPT__ 1
++__CLWB__ 1
++__CRC32__ 1
++__FSGSBASE__ 1
++__GCC_HAVE_SYNC_COMPARE_AND_SWAP_16 1
++__INVPCID__ 1
++__LAHF_SAHF__ 1
++__LZCNT__ 1
++__MOVBE__ 1
++__PKU__ 1
++__POPCNT__ 1
++__PRFCHW__ 1
++__RDRND__ 1
++__RDSEED__ 1
++__XSAVEC__ 1
++__XSAVEOPT__ 1
++__XSAVES__ 1
++__XSAVE__ 1
++__corei7 1
++__corei7__ 1
++__tune_corei7__ 1
+-__FLT16_DECIMAL_DIG__
+-__FLT16_DENORM_MIN__
+-__FLT16_DIG__
+-__FLT16_EPSILON__
+-__FLT16_HAS_DENORM__
+-__FLT16_HAS_INFINITY__
+-__FLT16_HAS_QUIET_NAN__
+-__FLT16_MANT_DIG__
+-__FLT16_MAX_10_EXP__
+-__FLT16_MAX_EXP__
+-__FLT16_MAX__
+-__FLT16_MIN_10_EXP__
+-__FLT16_MIN_EXP__
+-__FLT16_MIN__
+-__FLT16_NORM_MAX__
+-__SSE2_MATH__
+-__SSE2__
+-__SSE_MATH__
+-__SSE__
+-__k8
+-__k8__
+-__tune_k8__
+@ -march=skylake-avx512 -mavx2 -mno-avx
++__ADX__ 1
++__AES__ 1
++__BMI2__ 1
++__BMI__ 1
++__CLFLUSHOPT__ 1
++__CLWB__ 1
++__CRC32__ 1
++__FSGSBASE__ 1
++__GCC_HAVE_SYNC_COMPARE_AND_SWAP_16 1
++__INVPCID__ 1
++__LAHF_SAHF__ 1
++__LZCNT__ 1
++__MOVBE__ 1
++__PCLMUL__ 1
++__PKU__ 1
++__POPCNT__ 1
++__PRFCHW__ 1
++__RDRND__ 1
++__RDSEED__ 1
++__SSE3__ 1
++__SSE4_1__ 1
++__SSE4_2__ 1
++__SSSE3__ 1
++__XSAVEC__ 1
++__XSAVEOPT__ 1
++__XSAVES__ 1
++__XSAVE__ 1
++__corei7 1
++__corei7__ 1
++__tune_corei7__ 1
+-__k8
+-__k8__
+-__tune_k8__
+@ -march=skylake-avx512 -mno-avx -mavx2
++__ADX__ 1
++__AES__ 1
++__AVX2__ 1
++__AVX__ 1
++__BMI2__ 1
++__BMI__ 1
++__CLFLUSHOPT__ 1
++__CLWB__ 1
++__CRC32__ 1
++__FSGSBASE__ 1
++__GCC_HAVE_SYNC_COMPARE_AND_SWAP_16 1
++__INVPCID__ 1
++__LAHF_SAHF__ 1
++__LZCNT__ 1
++__MOVBE__ 1
++__PCLMUL__ 1
++__PKU__ 1
++__POPCNT__ 1
++__PRFCHW__ 1
++__RDRND__ 1
++__RDSEED__ 1
++__SSE3__ 1
++__SSE4_1__ 1
++__SSE4_2__ 1
++__SSSE3__ 1
++__XSAVEC__ 1
++__XSAVEOPT__ 1
++__XSAVES__ 1
++__XSAVE__ 1
++__corei7 1
++__corei7__ 1
++__tune_corei7__ 1
+-__k8
+-__k8__
+-__tune_k8__
+@ -march=skylake-avx512 -mno-crc32 -msse4.2
++__ADX__ 1
++__AES__ 1
++__AVX2__ 1
++__AVX512BW__ 1
++__AVX512CD__ 1
++__AVX512DQ__ 1
++__AVX512F__ 1
++__AVX512VL__ 1
++__AVX__ 1
++__BMI2__ 1
++__BMI__ 1
++__CLFLUSHOPT__ 1
++__CLWB__ 1
++__F16C__ 1
++__FMA__ 1
++__FSGSBASE__ 1
++__GCC_HAVE_SYNC_COMPARE_AND_SWAP_16 1
++__INVPCID__ 1
++__LAHF_SAHF__ 1
++__LZCNT__ 1
++__MOVBE__ 1
++__PCLMUL__ 1
++__PKU__ 1
++__POPCNT__ 1
++__PRFCHW__ 1
++__RDRND__ 1
++__RDSEED__ 1
++__SSE3__ 1
++__SSE4_1__ 1
++__SSE4_2__ 1
++__SSSE3__ 1
++__XSAVEC__ 1
++__XSAVEOPT__ 1
++__XSAVES__ 1
++__XSAVE__ 1
++__corei7 1
++__corei7__ 1
++__tune_corei7__ 1
+-__k8
+-__k8__
+-__tune_k8__
+@ -march=skylake-avx512 -msse4.2 -mno-sse4.1
++__ADX__ 1
++__AES__ 1
++__BMI2__ 1
++__BMI__ 1
++__CLFLUSHOPT__ 1
++__CLWB__ 1
++__CRC32__ 1
++__FSGSBASE__ 1
++__GCC_HAVE_SYNC_COMPARE_AND_SWAP_16 1
++__INVPCID__ 1
++__LAHF_SAHF__ 1
++__LZCNT__ 1
++__MOVBE__ 1
++__PCLMUL__ 1
++__PKU__ 1
++__POPCNT__ 1
++__PRFCHW__ 1
++__RDRND__ 1
++__RDSEED__ 1
++__SSE3__ 1
++__SSSE3__ 1
++__XSAVEC__ 1
++__XSAVEOPT__ 1
++__XSAVES__ 1
++__XSAVE__ 1
++__corei7 1
++__corei7__ 1
++__tune_corei7__ 1
+-__k8
+-__k8__
+-__tune_k8__
+@ -march=skylake-avx512 -mgeneral-regs-only -msse2
++__ADX__ 1
++__BMI2__ 1
++__BMI__ 1
++__CLFLUSHOPT__ 1
++__CLWB__ 1
++__CRC32__ 1
++__FSGSBASE__ 1
++__GCC_HAVE_SYNC_COMPARE_AND_SWAP_16 1
++__INVPCID__ 1
++__LAHF_SAHF__ 1
++__LZCNT__ 1
++__MOVBE__ 1
++__PKU__ 1
++__POPCNT__ 1
++__PRFCHW__ 1
++__RDRND__ 1
++__RDSEED__ 1
++__XSAVEC__ 1
++__XSAVEOPT__ 1
++__XSAVES__ 1
++__XSAVE__ 1
++__corei7 1
++__corei7__ 1
++__tune_corei7__ 1
+-__MMX__
+-__k8
+-__k8__
+-__tune_k8__
+@ -march=skylake-avx512 -msse2 -mgeneral-regs-only
++__ADX__ 1
++__BMI2__ 1
++__BMI__ 1
++__CLFLUSHOPT__ 1
++__CLWB__ 1
++__CRC32__ 1
++__FSGSBASE__ 1
++__GCC_HAVE_SYNC_COMPARE_AND_SWAP_16 1
++__INVPCID__ 1
++__LAHF_SAHF__ 1
++__LZCNT__ 1
++__MOVBE__ 1
++__PKU__ 1
++__POPCNT__ 1
++__PRFCHW__ 1
++__RDRND__ 1
++__RDSEED__ 1
++__XSAVEC__ 1
++__XSAVEOPT__ 1
++__XSAVES__ 1
++__XSAVE__ 1
++__corei7 1
++__corei7__ 1
++__tune_corei7__ 1
+-__FLT16_DECIMAL_DIG__
+-__FLT16_DENORM_MIN__
+-__FLT16_DIG__
+-__FLT16_EPSILON__
+-__FLT16_HAS_DENORM__
+-__FLT16_HAS_INFINITY__
+-__FLT16_HAS_QUIET_NAN__
+-__FLT16_MANT_DIG__
+-__FLT16_MAX_10_EXP__
+-__FLT16_MAX_EXP__
+-__FLT16_MAX__
+-__FLT16_MIN_10_EXP__
+-__FLT16_MIN_EXP__
+-__FLT16_MIN__
+-__FLT16_NORM_MAX__
+-__MMX__
+-__SSE2_MATH__
+-__SSE2__
+-__SSE_MATH__
+-__SSE__
+-__k8
+-__k8__
+-__tune_k8__
+@ -march=x86-64 -madx -mno-adx
+@ -march=haswell -mno-adx -madx
++__ADX__ 1
++__AVX2__ 1
++__AVX__ 1
++__BMI2__ 1
++__BMI__ 1
++__CRC32__ 1
++__F16C__ 1
++__FMA__ 1
++__FSGSBASE__ 1
++__GCC_HAVE_SYNC_COMPARE_AND_SWAP_16 1
++__INVPCID__ 1
++__LAHF_SAHF__ 1
++__LZCNT__ 1
++__MOVBE__ 1
++__PCLMUL__ 1
++__POPCNT__ 1
++__RDRND__ 1
++__SSE3__ 1
++__SSE4_1__ 1
++__SSE4_2__ 1
++__SSSE3__ 1
++__XSAVEOPT__ 1
++__XSAVE__ 1
++__corei7 1
++__corei7__ 1
++__tune_corei7__ 1
+-__k8
+-__k8__
+-__tune_k8__
+@ -march=x86-64 -maes -mno-aes
+@ -march=haswell -mno-aes -maes
++__AES__ 1
++__AVX2__ 1
++__AVX__ 1
++__BMI2__ 1
++__BMI__ 1
++__CRC32__ 1
++__F16C__ 1
++__FMA__ 1
++__FSGSBASE__ 1
++__GCC_HAVE_SYNC_COMPARE_AND_SWAP_16 1
++__INVPCID__ 1
++__LAHF_SAHF__ 1
++__LZCNT__ 1
++__MOVBE__ 1
++__PCLMUL__ 1
++__POPCNT__ 1
++__RDRND__ 1
++__SSE3__ 1
++__SSE4_1__ 1
++__SSE4_2__ 1
++__SSSE3__ 1
++__XSAVEOPT__ 1
++__XSAVE__ 1
++__corei7 1
++__corei7__ 1
++__tune_corei7__ 1
+-__k8
+-__k8__
+-__tune_k8__
+@ -march=x86-64 -mamx-avx512 -mno-amx-avx512
+@ -march=haswell -mno-amx-avx512 -mamx-avx512
++__AMX_AVX512__ 1
++__AMX_TILE__ 1
++__AVX10_1_512__ 1
++__AVX10_1__ 1
++__AVX10_2_512__ 1
++__AVX10_2__ 1
++__AVX2__ 1
++__AVX512BF16__ 1
++__AVX512BITALG__ 1
++__AVX512BW__ 1
++__AVX512CD__ 1
++__AVX512DQ__ 1
++__AVX512FP16__ 1
++__AVX512F__ 1
++__AVX512IFMA__ 1
++__AVX512VBMI2__ 1
++__AVX512VBMI__ 1
++__AVX512VL__ 1
++__AVX512VNNI__ 1
++__AVX512VPOPCNTDQ__ 1
++__AVX__ 1
++__BMI2__ 1
++__BMI__ 1
++__CRC32__ 1
++__F16C__ 1
++__FMA__ 1
++__FSGSBASE__ 1
++__GCC_HAVE_SYNC_COMPARE_AND_SWAP_16 1
++__INVPCID__ 1
++__LAHF_SAHF__ 1
++__LZCNT__ 1
++__MOVBE__ 1
++__PCLMUL__ 1
++__POPCNT__ 1
++__RDRND__ 1
++__SSE3__ 1
++__SSE4_1__ 1
++__SSE4_2__ 1
++__SSSE3__ 1
++__XSAVEOPT__ 1
++__XSAVE__ 1
++__corei7 1
++__corei7__ 1
++__tune_corei7__ 1
+-__k8
+-__k8__
+-__tune_k8__
+@ -march=x86-64 -mamx-bf16 -mno-amx-bf16
+@ -march=haswell -mno-amx-bf16 -mamx-bf16
++__AMX_BF16__ 1
++__AMX_TILE__ 1
++__AVX2__ 1
++__AVX__ 1
++__BMI2__ 1
++__BMI__ 1
++__CRC32__ 1
++__F16C__ 1
++__FMA__ 1
++__FSGSBASE__ 1
++__GCC_HAVE_SYNC_COMPARE_AND_SWAP_16 1
++__INVPCID__ 1
++__LAHF_SAHF__ 1
++__LZCNT__ 1
++__MOVBE__ 1
++__PCLMUL__ 1
++__POPCNT__ 1
++__RDRND__ 1
++__SSE3__ 1
++__SSE4_1__ 1
++__SSE4_2__ 1
++__SSSE3__ 1
++__XSAVEOPT__ 1
++__XSAVE__ 1
++__corei7 1
++__corei7__ 1
++__tune_corei7__ 1
+-__k8
+-__k8__
+-__tune_k8__
+@ -march=x86-64 -mamx-complex -mno-amx-complex
+@ -march=haswell -mno-amx-complex -mamx-complex
++__AMX_COMPLEX__ 1
++__AMX_TILE__ 1
++__AVX2__ 1
++__AVX__ 1
++__BMI2__ 1
++__BMI__ 1
++__CRC32__ 1
++__F16C__ 1
++__FMA__ 1
++__FSGSBASE__ 1
++__GCC_HAVE_SYNC_COMPARE_AND_SWAP_16 1
++__INVPCID__ 1
++__LAHF_SAHF__ 1
++__LZCNT__ 1
++__MOVBE__ 1
++__PCLMUL__ 1
++__POPCNT__ 1
++__RDRND__ 1
++__SSE3__ 1
++__SSE4_1__ 1
++__SSE4_2__ 1
++__SSSE3__ 1
++__XSAVEOPT__ 1
++__XSAVE__ 1
++__corei7 1
++__corei7__ 1
++__tune_corei7__ 1
+-__k8
+-__k8__
+-__tune_k8__
+@ -march=x86-64 -mamx-fp16 -mno-amx-fp16
+@ -march=haswell -mno-amx-fp16 -mamx-fp16
++__AMX_FP16__ 1
++__AMX_TILE__ 1
++__AVX2__ 1
++__AVX__ 1
++__BMI2__ 1
++__BMI__ 1
++__CRC32__ 1
++__F16C__ 1
++__FMA__ 1
++__FSGSBASE__ 1
++__GCC_HAVE_SYNC_COMPARE_AND_SWAP_16 1
++__INVPCID__ 1
++__LAHF_SAHF__ 1
++__LZCNT__ 1
++__MOVBE__ 1
++__PCLMUL__ 1
++__POPCNT__ 1
++__RDRND__ 1
++__SSE3__ 1
++__SSE4_1__ 1
++__SSE4_2__ 1
++__SSSE3__ 1
++__XSAVEOPT__ 1
++__XSAVE__ 1
++__corei7 1
++__corei7__ 1
++__tune_corei7__ 1
+-__k8
+-__k8__
+-__tune_k8__
+@ -march=x86-64 -mamx-fp8 -mno-amx-fp8
+@ -march=haswell -mno-amx-fp8 -mamx-fp8
++__AMX_FP8__ 1
++__AMX_TILE__ 1
++__AVX2__ 1
++__AVX__ 1
++__BMI2__ 1
++__BMI__ 1
++__CRC32__ 1
++__F16C__ 1
++__FMA__ 1
++__FSGSBASE__ 1
++__GCC_HAVE_SYNC_COMPARE_AND_SWAP_16 1
++__INVPCID__ 1
++__LAHF_SAHF__ 1
++__LZCNT__ 1
++__MOVBE__ 1
++__PCLMUL__ 1
++__POPCNT__ 1
++__RDRND__ 1
++__SSE3__ 1
++__SSE4_1__ 1
++__SSE4_2__ 1
++__SSSE3__ 1
++__XSAVEOPT__ 1
++__XSAVE__ 1
++__corei7 1
++__corei7__ 1
++__tune_corei7__ 1
+-__k8
+-__k8__
+-__tune_k8__
+@ -march=x86-64 -mamx-int8 -mno-amx-int8
+@ -march=haswell -mno-amx-int8 -mamx-int8
++__AMX_INT8__ 1
++__AMX_TILE__ 1
++__AVX2__ 1
++__AVX__ 1
++__BMI2__ 1
++__BMI__ 1
++__CRC32__ 1
++__F16C__ 1
++__FMA__ 1
++__FSGSBASE__ 1
++__GCC_HAVE_SYNC_COMPARE_AND_SWAP_16 1
++__INVPCID__ 1
++__LAHF_SAHF__ 1
++__LZCNT__ 1
++__MOVBE__ 1
++__PCLMUL__ 1
++__POPCNT__ 1
++__RDRND__ 1
++__SSE3__ 1
++__SSE4_1__ 1
++__SSE4_2__ 1
++__SSSE3__ 1
++__XSAVEOPT__ 1
++__XSAVE__ 1
++__corei7 1
++__corei7__ 1
++__tune_corei7__ 1
+-__k8
+-__k8__
+-__tune_k8__
+@ -march=x86-64 -mamx-movrs -mno-amx-movrs
+@ -march=haswell -mno-amx-movrs -mamx-movrs
++__AMX_MOVRS__ 1
++__AMX_TILE__ 1
++__AVX2__ 1
++__AVX__ 1
++__BMI2__ 1
++__BMI__ 1
++__CRC32__ 1
++__F16C__ 1
++__FMA__ 1
++__FSGSBASE__ 1
++__GCC_HAVE_SYNC_COMPARE_AND_SWAP_16 1
++__INVPCID__ 1
++__LAHF_SAHF__ 1
++__LZCNT__ 1
++__MOVBE__ 1
++__PCLMUL__ 1
++__POPCNT__ 1
++__RDRND__ 1
++__SSE3__ 1
++__SSE4_1__ 1
++__SSE4_2__ 1
++__SSSE3__ 1
++__XSAVEOPT__ 1
++__XSAVE__ 1
++__corei7 1
++__corei7__ 1
++__tune_corei7__ 1
+-__k8
+-__k8__
+-__tune_k8__
+@ -march=x86-64 -mamx-tile -mno-amx-tile
+@ -march=haswell -mno-amx-tile -mamx-tile
++__AMX_TILE__ 1
++__AVX2__ 1
++__AVX__ 1
++__BMI2__ 1
++__BMI__ 1
++__CRC32__ 1
++__F16C__ 1
++__FMA__ 1
++__FSGSBASE__ 1
++__GCC_HAVE_SYNC_COMPARE_AND_SWAP_16 1
++__INVPCID__ 1
++__LAHF_SAHF__ 1
++__LZCNT__ 1
++__MOVBE__ 1
++__PCLMUL__ 1
++__POPCNT__ 1
++__RDRND__ 1
++__SSE3__ 1
++__SSE4_1__ 1
++__SSE4_2__ 1
++__SSSE3__ 1
++__XSAVEOPT__ 1
++__XSAVE__ 1
++__corei7 1
++__corei7__ 1
++__tune_corei7__ 1
+-__k8
+-__k8__
+-__tune_k8__
+@ -march=x86-64 -mapxf -mno-apxf
+@ -march=haswell -mno-apxf -mapxf
++__APX_F__ 1
++__AVX2__ 1
++__AVX__ 1
++__BMI2__ 1
++__BMI__ 1
++__CCMP__ 1
++__CRC32__ 1
++__EGPR__ 1
++__F16C__ 1
++__FMA__ 1
++__FSGSBASE__ 1
++__GCC_HAVE_SYNC_COMPARE_AND_SWAP_16 1
++__INVPCID__ 1
++__JMPABS__ 1
++__LAHF_SAHF__ 1
++__LZCNT__ 1
++__MOVBE__ 1
++__NDD__ 1
++__NF__ 1
++__PCLMUL__ 1
++__POPCNT__ 1
++__PPX__ 1
++__PUSH2POP2__ 1
++__RDRND__ 1
++__SSE3__ 1
++__SSE4_1__ 1
++__SSE4_2__ 1
++__SSSE3__ 1
++__XSAVEOPT__ 1
++__XSAVE__ 1
++__ZU__ 1
++__corei7 1
++__corei7__ 1
++__tune_corei7__ 1
+-__k8
+-__k8__
+-__tune_k8__
+@ -march=x86-64 -mavx -mno-avx
+@ -march=haswell -mno-avx -mavx
++__AVX2__ 1
++__AVX__ 1
++__BMI2__ 1
++__BMI__ 1
++__CRC32__ 1
++__F16C__ 1
++__FMA__ 1
++__FSGSBASE__ 1
++__GCC_HAVE_SYNC_COMPARE_AND_SWAP_16 1
++__INVPCID__ 1
++__LAHF_SAHF__ 1
++__LZCNT__ 1
++__MOVBE__ 1
++__PCLMUL__ 1
++__POPCNT__ 1
++__RDRND__ 1
++__SSE3__ 1
++__SSE4_1__ 1
++__SSE4_2__ 1
++__SSSE3__ 1
++__XSAVEOPT__ 1
++__XSAVE__ 1
++__corei7 1
++__corei7__ 1
++__tune_corei7__ 1
+-__k8
+-__k8__
+-__tune_k8__
+@ -march=x86-64 -mavx10.1 -mno-avx10.1
+@ -march=haswell -mno-avx10.1 -mavx10.1
++__AVX10_1_512__ 1
++__AVX10_1__ 1
++__AVX2__ 1
++__AVX512BF16__ 1
++__AVX512BITALG__ 1
++__AVX512BW__ 1
++__AVX512CD__ 1
++__AVX512DQ__ 1
++__AVX512FP16__ 1
++__AVX512F__ 1
++__AVX512IFMA__ 1
++__AVX512VBMI2__ 1
++__AVX512VBMI__ 1
++__AVX512VL__ 1
++__AVX512VNNI__ 1
++__AVX512VPOPCNTDQ__ 1
++__AVX__ 1
++__BMI2__ 1
++__BMI__ 1
++__CRC32__ 1
++__F16C__ 1
++__FMA__ 1
++__FSGSBASE__ 1
++__GCC_HAVE_SYNC_COMPARE_AND_SWAP_16 1
++__INVPCID__ 1
++__LAHF_SAHF__ 1
++__LZCNT__ 1
++__MOVBE__ 1
++__PCLMUL__ 1
++__POPCNT__ 1
++__RDRND__ 1
++__SSE3__ 1
++__SSE4_1__ 1
++__SSE4_2__ 1
++__SSSE3__ 1
++__XSAVEOPT__ 1
++__XSAVE__ 1
++__corei7 1
++__corei7__ 1
++__tune_corei7__ 1
+-__k8
+-__k8__
+-__tune_k8__
+@ -march=x86-64 -mavx10.2 -mno-avx10.2
+@ -march=haswell -mno-avx10.2 -mavx10.2
++__AVX10_1_512__ 1
++__AVX10_1__ 1
++__AVX10_2_512__ 1
++__AVX10_2__ 1
++__AVX2__ 1
++__AVX512BF16__ 1
++__AVX512BITALG__ 1
++__AVX512BW__ 1
++__AVX512CD__ 1
++__AVX512DQ__ 1
++__AVX512FP16__ 1
++__AVX512F__ 1
++__AVX512IFMA__ 1
++__AVX512VBMI2__ 1
++__AVX512VBMI__ 1
++__AVX512VL__ 1
++__AVX512VNNI__ 1
++__AVX512VPOPCNTDQ__ 1
++__AVX__ 1
++__BMI2__ 1
++__BMI__ 1
++__CRC32__ 1
++__F16C__ 1
++__FMA__ 1
++__FSGSBASE__ 1
++__GCC_HAVE_SYNC_COMPARE_AND_SWAP_16 1
++__INVPCID__ 1
++__LAHF_SAHF__ 1
++__LZCNT__ 1
++__MOVBE__ 1
++__PCLMUL__ 1
++__POPCNT__ 1
++__RDRND__ 1
++__SSE3__ 1
++__SSE4_1__ 1
++__SSE4_2__ 1
++__SSSE3__ 1
++__XSAVEOPT__ 1
++__XSAVE__ 1
++__corei7 1
++__corei7__ 1
++__tune_corei7__ 1
+-__k8
+-__k8__
+-__tune_k8__
+@ -march=x86-64 -mavx2 -mno-avx2
+@ -march=haswell -mno-avx2 -mavx2
++__AVX2__ 1
++__AVX__ 1
++__BMI2__ 1
++__BMI__ 1
++__CRC32__ 1
++__F16C__ 1
++__FMA__ 1
++__FSGSBASE__ 1
++__GCC_HAVE_SYNC_COMPARE_AND_SWAP_16 1
++__INVPCID__ 1
++__LAHF_SAHF__ 1
++__LZCNT__ 1
++__MOVBE__ 1
++__PCLMUL__ 1
++__POPCNT__ 1
++__RDRND__ 1
++__SSE3__ 1
++__SSE4_1__ 1
++__SSE4_2__ 1
++__SSSE3__ 1
++__XSAVEOPT__ 1
++__XSAVE__ 1
++__corei7 1
++__corei7__ 1
++__tune_corei7__ 1
+-__k8
+-__k8__
+-__tune_k8__
+@ -march=x86-64 -mavx512bf16 -mno-avx512bf16
+@ -march=haswell -mno-avx512bf16 -mavx512bf16
++__AVX2__ 1
++__AVX512BF16__ 1
++__AVX512BW__ 1
++__AVX512F__ 1
++__AVX__ 1
++__BMI2__ 1
++__BMI__ 1
++__CRC32__ 1
++__F16C__ 1
++__FMA__ 1
++__FSGSBASE__ 1
++__GCC_HAVE_SYNC_COMPARE_AND_SWAP_16 1
++__INVPCID__ 1
++__LAHF_SAHF__ 1
++__LZCNT__ 1
++__MOVBE__ 1
++__PCLMUL__ 1
++__POPCNT__ 1
++__RDRND__ 1
++__SSE3__ 1
++__SSE4_1__ 1
++__SSE4_2__ 1
++__SSSE3__ 1
++__XSAVEOPT__ 1
++__XSAVE__ 1
++__corei7 1
++__corei7__ 1
++__tune_corei7__ 1
+-__k8
+-__k8__
+-__tune_k8__
+@ -march=x86-64 -mavx512bitalg -mno-avx512bitalg
+@ -march=haswell -mno-avx512bitalg -mavx512bitalg
++__AVX2__ 1
++__AVX512BITALG__ 1
++__AVX512BW__ 1
++__AVX512F__ 1
++__AVX__ 1
++__BMI2__ 1
++__BMI__ 1
++__CRC32__ 1
++__F16C__ 1
++__FMA__ 1
++__FSGSBASE__ 1
++__GCC_HAVE_SYNC_COMPARE_AND_SWAP_16 1
++__INVPCID__ 1
++__LAHF_SAHF__ 1
++__LZCNT__ 1
++__MOVBE__ 1
++__PCLMUL__ 1
++__POPCNT__ 1
++__RDRND__ 1
++__SSE3__ 1
++__SSE4_1__ 1
++__SSE4_2__ 1
++__SSSE3__ 1
++__XSAVEOPT__ 1
++__XSAVE__ 1
++__corei7 1
++__corei7__ 1
++__tune_corei7__ 1
+-__k8
+-__k8__
+-__tune_k8__
+@ -march=x86-64 -mavx512bmm -mno-avx512bmm
+@ -march=haswell -mno-avx512bmm -mavx512bmm
++__AVX2__ 1
++__AVX512BMM__ 1
++__AVX512BW__ 1
++__AVX512F__ 1
++__AVX__ 1
++__BMI2__ 1
++__BMI__ 1
++__CRC32__ 1
++__F16C__ 1
++__FMA__ 1
++__FSGSBASE__ 1
++__GCC_HAVE_SYNC_COMPARE_AND_SWAP_16 1
++__INVPCID__ 1
++__LAHF_SAHF__ 1
++__LZCNT__ 1
++__MOVBE__ 1
++__PCLMUL__ 1
++__POPCNT__ 1
++__RDRND__ 1
++__SSE3__ 1
++__SSE4_1__ 1
++__SSE4_2__ 1
++__SSSE3__ 1
++__XSAVEOPT__ 1
++__XSAVE__ 1
++__corei7 1
++__corei7__ 1
++__tune_corei7__ 1
+-__k8
+-__k8__
+-__tune_k8__
+@ -march=x86-64 -mavx512bw -mno-avx512bw
+@ -march=haswell -mno-avx512bw -mavx512bw
++__AVX2__ 1
++__AVX512BW__ 1
++__AVX512F__ 1
++__AVX__ 1
++__BMI2__ 1
++__BMI__ 1
++__CRC32__ 1
++__F16C__ 1
++__FMA__ 1
++__FSGSBASE__ 1
++__GCC_HAVE_SYNC_COMPARE_AND_SWAP_16 1
++__INVPCID__ 1
++__LAHF_SAHF__ 1
++__LZCNT__ 1
++__MOVBE__ 1
++__PCLMUL__ 1
++__POPCNT__ 1
++__RDRND__ 1
++__SSE3__ 1
++__SSE4_1__ 1
++__SSE4_2__ 1
++__SSSE3__ 1
++__XSAVEOPT__ 1
++__XSAVE__ 1
++__corei7 1
++__corei7__ 1
++__tune_corei7__ 1
+-__k8
+-__k8__
+-__tune_k8__
+@ -march=x86-64 -mavx512cd -mno-avx512cd
+@ -march=haswell -mno-avx512cd -mavx512cd
++__AVX2__ 1
++__AVX512CD__ 1
++__AVX512F__ 1
++__AVX__ 1
++__BMI2__ 1
++__BMI__ 1
++__CRC32__ 1
++__F16C__ 1
++__FMA__ 1
++__FSGSBASE__ 1
++__GCC_HAVE_SYNC_COMPARE_AND_SWAP_16 1
++__INVPCID__ 1
++__LAHF_SAHF__ 1
++__LZCNT__ 1
++__MOVBE__ 1
++__PCLMUL__ 1
++__POPCNT__ 1
++__RDRND__ 1
++__SSE3__ 1
++__SSE4_1__ 1
++__SSE4_2__ 1
++__SSSE3__ 1
++__XSAVEOPT__ 1
++__XSAVE__ 1
++__corei7 1
++__corei7__ 1
++__tune_corei7__ 1
+-__k8
+-__k8__
+-__tune_k8__
+@ -march=x86-64 -mavx512dq -mno-avx512dq
+@ -march=haswell -mno-avx512dq -mavx512dq
++__AVX2__ 1
++__AVX512DQ__ 1
++__AVX512F__ 1
++__AVX__ 1
++__BMI2__ 1
++__BMI__ 1
++__CRC32__ 1
++__F16C__ 1
++__FMA__ 1
++__FSGSBASE__ 1
++__GCC_HAVE_SYNC_COMPARE_AND_SWAP_16 1
++__INVPCID__ 1
++__LAHF_SAHF__ 1
++__LZCNT__ 1
++__MOVBE__ 1
++__PCLMUL__ 1
++__POPCNT__ 1
++__RDRND__ 1
++__SSE3__ 1
++__SSE4_1__ 1
++__SSE4_2__ 1
++__SSSE3__ 1
++__XSAVEOPT__ 1
++__XSAVE__ 1
++__corei7 1
++__corei7__ 1
++__tune_corei7__ 1
+-__k8
+-__k8__
+-__tune_k8__
+@ -march=x86-64 -mavx512f -mno-avx512f
+@ -march=haswell -mno-avx512f -mavx512f
++__AVX2__ 1
++__AVX512F__ 1
++__AVX__ 1
++__BMI2__ 1
++__BMI__ 1
++__CRC32__ 1
++__F16C__ 1
++__FMA__ 1
++__FSGSBASE__ 1
++__GCC_HAVE_SYNC_COMPARE_AND_SWAP_16 1
++__INVPCID__ 1
++__LAHF_SAHF__ 1
++__LZCNT__ 1
++__MOVBE__ 1
++__PCLMUL__ 1
++__POPCNT__ 1
++__RDRND__ 1
++__SSE3__ 1
++__SSE4_1__ 1
++__SSE4_2__ 1
++__SSSE3__ 1
++__XSAVEOPT__ 1
++__XSAVE__ 1
++__corei7 1
++__corei7__ 1
++__tune_corei7__ 1
+-__k8
+-__k8__
+-__tune_k8__
+@ -march=x86-64 -mavx512fp16 -mno-avx512fp16
+@ -march=haswell -mno-avx512fp16 -mavx512fp16
++__AVX2__ 1
++__AVX512BW__ 1
++__AVX512FP16__ 1
++__AVX512F__ 1
++__AVX__ 1
++__BMI2__ 1
++__BMI__ 1
++__CRC32__ 1
++__F16C__ 1
++__FMA__ 1
++__FSGSBASE__ 1
++__GCC_HAVE_SYNC_COMPARE_AND_SWAP_16 1
++__INVPCID__ 1
++__LAHF_SAHF__ 1
++__LZCNT__ 1
++__MOVBE__ 1
++__PCLMUL__ 1
++__POPCNT__ 1
++__RDRND__ 1
++__SSE3__ 1
++__SSE4_1__ 1
++__SSE4_2__ 1
++__SSSE3__ 1
++__XSAVEOPT__ 1
++__XSAVE__ 1
++__corei7 1
++__corei7__ 1
++__tune_corei7__ 1
+-__k8
+-__k8__
+-__tune_k8__
+@ -march=x86-64 -mavx512ifma -mno-avx512ifma
+@ -march=haswell -mno-avx512ifma -mavx512ifma
++__AVX2__ 1
++__AVX512F__ 1
++__AVX512IFMA__ 1
++__AVX__ 1
++__BMI2__ 1
++__BMI__ 1
++__CRC32__ 1
++__F16C__ 1
++__FMA__ 1
++__FSGSBASE__ 1
++__GCC_HAVE_SYNC_COMPARE_AND_SWAP_16 1
++__INVPCID__ 1
++__LAHF_SAHF__ 1
++__LZCNT__ 1
++__MOVBE__ 1
++__PCLMUL__ 1
++__POPCNT__ 1
++__RDRND__ 1
++__SSE3__ 1
++__SSE4_1__ 1
++__SSE4_2__ 1
++__SSSE3__ 1
++__XSAVEOPT__ 1
++__XSAVE__ 1
++__corei7 1
++__corei7__ 1
++__tune_corei7__ 1
+-__k8
+-__k8__
+-__tune_k8__
+@ -march=x86-64 -mavx512vbmi -mno-avx512vbmi
+@ -march=haswell -mno-avx512vbmi -mavx512vbmi
++__AVX2__ 1
++__AVX512BW__ 1
++__AVX512F__ 1
++__AVX512VBMI__ 1
++__AVX__ 1
++__BMI2__ 1
++__BMI__ 1
++__CRC32__ 1
++__F16C__ 1
++__FMA__ 1
++__FSGSBASE__ 1
++__GCC_HAVE_SYNC_COMPARE_AND_SWAP_16 1
++__INVPCID__ 1
++__LAHF_SAHF__ 1
++__LZCNT__ 1
++__MOVBE__ 1
++__PCLMUL__ 1
++__POPCNT__ 1
++__RDRND__ 1
++__SSE3__ 1
++__SSE4_1__ 1
++__SSE4_2__ 1
++__SSSE3__ 1
++__XSAVEOPT__ 1
++__XSAVE__ 1
++__corei7 1
++__corei7__ 1
++__tune_corei7__ 1
+-__k8
+-__k8__
+-__tune_k8__
+@ -march=x86-64 -mavx512vbmi2 -mno-avx512vbmi2
+@ -march=haswell -mno-avx512vbmi2 -mavx512vbmi2
++__AVX2__ 1
++__AVX512BW__ 1
++__AVX512F__ 1
++__AVX512VBMI2__ 1
++__AVX__ 1
++__BMI2__ 1
++__BMI__ 1
++__CRC32__ 1
++__F16C__ 1
++__FMA__ 1
++__FSGSBASE__ 1
++__GCC_HAVE_SYNC_COMPARE_AND_SWAP_16 1
++__INVPCID__ 1
++__LAHF_SAHF__ 1
++__LZCNT__ 1
++__MOVBE__ 1
++__PCLMUL__ 1
++__POPCNT__ 1
++__RDRND__ 1
++__SSE3__ 1
++__SSE4_1__ 1
++__SSE4_2__ 1
++__SSSE3__ 1
++__XSAVEOPT__ 1
++__XSAVE__ 1
++__corei7 1
++__corei7__ 1
++__tune_corei7__ 1
+-__k8
+-__k8__
+-__tune_k8__
+@ -march=x86-64 -mavx512vl -mno-avx512vl
+@ -march=haswell -mno-avx512vl -mavx512vl
++__AVX2__ 1
++__AVX512F__ 1
++__AVX512VL__ 1
++__AVX__ 1
++__BMI2__ 1
++__BMI__ 1
++__CRC32__ 1
++__F16C__ 1
++__FMA__ 1
++__FSGSBASE__ 1
++__GCC_HAVE_SYNC_COMPARE_AND_SWAP_16 1
++__INVPCID__ 1
++__LAHF_SAHF__ 1
++__LZCNT__ 1
++__MOVBE__ 1
++__PCLMUL__ 1
++__POPCNT__ 1
++__RDRND__ 1
++__SSE3__ 1
++__SSE4_1__ 1
++__SSE4_2__ 1
++__SSSE3__ 1
++__XSAVEOPT__ 1
++__XSAVE__ 1
++__corei7 1
++__corei7__ 1
++__tune_corei7__ 1
+-__k8
+-__k8__
+-__tune_k8__
+@ -march=x86-64 -mavx512vnni -mno-avx512vnni
+@ -march=haswell -mno-avx512vnni -mavx512vnni
++__AVX2__ 1
++__AVX512F__ 1
++__AVX512VNNI__ 1
++__AVX__ 1
++__BMI2__ 1
++__BMI__ 1
++__CRC32__ 1
++__F16C__ 1
++__FMA__ 1
++__FSGSBASE__ 1
++__GCC_HAVE_SYNC_COMPARE_AND_SWAP_16 1
++__INVPCID__ 1
++__LAHF_SAHF__ 1
++__LZCNT__ 1
++__MOVBE__ 1
++__PCLMUL__ 1
++__POPCNT__ 1
++__RDRND__ 1
++__SSE3__ 1
++__SSE4_1__ 1
++__SSE4_2__ 1
++__SSSE3__ 1
++__XSAVEOPT__ 1
++__XSAVE__ 1
++__corei7 1
++__corei7__ 1
++__tune_corei7__ 1
+-__k8
+-__k8__
+-__tune_k8__
+@ -march=x86-64 -mavx512vp2intersect -mno-avx512vp2intersect
+@ -march=haswell -mno-avx512vp2intersect -mavx512vp2intersect
++__AVX2__ 1
++__AVX512F__ 1
++__AVX512VP2INTERSECT__ 1
++__AVX__ 1
++__BMI2__ 1
++__BMI__ 1
++__CRC32__ 1
++__F16C__ 1
++__FMA__ 1
++__FSGSBASE__ 1
++__GCC_HAVE_SYNC_COMPARE_AND_SWAP_16 1
++__INVPCID__ 1
++__LAHF_SAHF__ 1
++__LZCNT__ 1
++__MOVBE__ 1
++__PCLMUL__ 1
++__POPCNT__ 1
++__RDRND__ 1
++__SSE3__ 1
++__SSE4_1__ 1
++__SSE4_2__ 1
++__SSSE3__ 1
++__XSAVEOPT__ 1
++__XSAVE__ 1
++__corei7 1
++__corei7__ 1
++__tune_corei7__ 1
+-__k8
+-__k8__
+-__tune_k8__
+@ -march=x86-64 -mavx512vpopcntdq -mno-avx512vpopcntdq
+@ -march=haswell -mno-avx512vpopcntdq -mavx512vpopcntdq
++__AVX2__ 1
++__AVX512F__ 1
++__AVX512VPOPCNTDQ__ 1
++__AVX__ 1
++__BMI2__ 1
++__BMI__ 1
++__CRC32__ 1
++__F16C__ 1
++__FMA__ 1
++__FSGSBASE__ 1
++__GCC_HAVE_SYNC_COMPARE_AND_SWAP_16 1
++__INVPCID__ 1
++__LAHF_SAHF__ 1
++__LZCNT__ 1
++__MOVBE__ 1
++__PCLMUL__ 1
++__POPCNT__ 1
++__RDRND__ 1
++__SSE3__ 1
++__SSE4_1__ 1
++__SSE4_2__ 1
++__SSSE3__ 1
++__XSAVEOPT__ 1
++__XSAVE__ 1
++__corei7 1
++__corei7__ 1
++__tune_corei7__ 1
+-__k8
+-__k8__
+-__tune_k8__
+@ -march=x86-64 -mavxifma -mno-avxifma
+@ -march=haswell -mno-avxifma -mavxifma
++__AVX2__ 1
++__AVXIFMA__ 1
++__AVX__ 1
++__BMI2__ 1
++__BMI__ 1
++__CRC32__ 1
++__F16C__ 1
++__FMA__ 1
++__FSGSBASE__ 1
++__GCC_HAVE_SYNC_COMPARE_AND_SWAP_16 1
++__INVPCID__ 1
++__LAHF_SAHF__ 1
++__LZCNT__ 1
++__MOVBE__ 1
++__PCLMUL__ 1
++__POPCNT__ 1
++__RDRND__ 1
++__SSE3__ 1
++__SSE4_1__ 1
++__SSE4_2__ 1
++__SSSE3__ 1
++__XSAVEOPT__ 1
++__XSAVE__ 1
++__corei7 1
++__corei7__ 1
++__tune_corei7__ 1
+-__k8
+-__k8__
+-__tune_k8__
+@ -march=x86-64 -mavxneconvert -mno-avxneconvert
+@ -march=haswell -mno-avxneconvert -mavxneconvert
++__AVX2__ 1
++__AVXNECONVERT__ 1
++__AVX__ 1
++__BMI2__ 1
++__BMI__ 1
++__CRC32__ 1
++__F16C__ 1
++__FMA__ 1
++__FSGSBASE__ 1
++__GCC_HAVE_SYNC_COMPARE_AND_SWAP_16 1
++__INVPCID__ 1
++__LAHF_SAHF__ 1
++__LZCNT__ 1
++__MOVBE__ 1
++__PCLMUL__ 1
++__POPCNT__ 1
++__RDRND__ 1
++__SSE3__ 1
++__SSE4_1__ 1
++__SSE4_2__ 1
++__SSSE3__ 1
++__XSAVEOPT__ 1
++__XSAVE__ 1
++__corei7 1
++__corei7__ 1
++__tune_corei7__ 1
+-__k8
+-__k8__
+-__tune_k8__
+@ -march=x86-64 -mavxvnni -mno-avxvnni
+@ -march=haswell -mno-avxvnni -mavxvnni
++__AVX2__ 1
++__AVXVNNI__ 1
++__AVX__ 1
++__BMI2__ 1
++__BMI__ 1
++__CRC32__ 1
++__F16C__ 1
++__FMA__ 1
++__FSGSBASE__ 1
++__GCC_HAVE_SYNC_COMPARE_AND_SWAP_16 1
++__INVPCID__ 1
++__LAHF_SAHF__ 1
++__LZCNT__ 1
++__MOVBE__ 1
++__PCLMUL__ 1
++__POPCNT__ 1
++__RDRND__ 1
++__SSE3__ 1
++__SSE4_1__ 1
++__SSE4_2__ 1
++__SSSE3__ 1
++__XSAVEOPT__ 1
++__XSAVE__ 1
++__corei7 1
++__corei7__ 1
++__tune_corei7__ 1
+-__k8
+-__k8__
+-__tune_k8__
+@ -march=x86-64 -mavxvnniint16 -mno-avxvnniint16
+@ -march=haswell -mno-avxvnniint16 -mavxvnniint16
++__AVX2__ 1
++__AVXVNNIINT16__ 1
++__AVX__ 1
++__BMI2__ 1
++__BMI__ 1
++__CRC32__ 1
++__F16C__ 1
++__FMA__ 1
++__FSGSBASE__ 1
++__GCC_HAVE_SYNC_COMPARE_AND_SWAP_16 1
++__INVPCID__ 1
++__LAHF_SAHF__ 1
++__LZCNT__ 1
++__MOVBE__ 1
++__PCLMUL__ 1
++__POPCNT__ 1
++__RDRND__ 1
++__SSE3__ 1
++__SSE4_1__ 1
++__SSE4_2__ 1
++__SSSE3__ 1
++__XSAVEOPT__ 1
++__XSAVE__ 1
++__corei7 1
++__corei7__ 1
++__tune_corei7__ 1
+-__k8
+-__k8__
+-__tune_k8__
+@ -march=x86-64 -mavxvnniint8 -mno-avxvnniint8
+@ -march=haswell -mno-avxvnniint8 -mavxvnniint8
++__AVX2__ 1
++__AVXVNNIINT8__ 1
++__AVX__ 1
++__BMI2__ 1
++__BMI__ 1
++__CRC32__ 1
++__F16C__ 1
++__FMA__ 1
++__FSGSBASE__ 1
++__GCC_HAVE_SYNC_COMPARE_AND_SWAP_16 1
++__INVPCID__ 1
++__LAHF_SAHF__ 1
++__LZCNT__ 1
++__MOVBE__ 1
++__PCLMUL__ 1
++__POPCNT__ 1
++__RDRND__ 1
++__SSE3__ 1
++__SSE4_1__ 1
++__SSE4_2__ 1
++__SSSE3__ 1
++__XSAVEOPT__ 1
++__XSAVE__ 1
++__corei7 1
++__corei7__ 1
++__tune_corei7__ 1
+-__k8
+-__k8__
+-__tune_k8__
+@ -march=x86-64 -mbmi -mno-bmi
+@ -march=haswell -mno-bmi -mbmi
++__AVX2__ 1
++__AVX__ 1
++__BMI2__ 1
++__BMI__ 1
++__CRC32__ 1
++__F16C__ 1
++__FMA__ 1
++__FSGSBASE__ 1
++__GCC_HAVE_SYNC_COMPARE_AND_SWAP_16 1
++__INVPCID__ 1
++__LAHF_SAHF__ 1
++__LZCNT__ 1
++__MOVBE__ 1
++__PCLMUL__ 1
++__POPCNT__ 1
++__RDRND__ 1
++__SSE3__ 1
++__SSE4_1__ 1
++__SSE4_2__ 1
++__SSSE3__ 1
++__XSAVEOPT__ 1
++__XSAVE__ 1
++__corei7 1
++__corei7__ 1
++__tune_corei7__ 1
+-__k8
+-__k8__
+-__tune_k8__
+@ -march=x86-64 -mbmi2 -mno-bmi2
+@ -march=haswell -mno-bmi2 -mbmi2
++__AVX2__ 1
++__AVX__ 1
++__BMI2__ 1
++__BMI__ 1
++__CRC32__ 1
++__F16C__ 1
++__FMA__ 1
++__FSGSBASE__ 1
++__GCC_HAVE_SYNC_COMPARE_AND_SWAP_16 1
++__INVPCID__ 1
++__LAHF_SAHF__ 1
++__LZCNT__ 1
++__MOVBE__ 1
++__PCLMUL__ 1
++__POPCNT__ 1
++__RDRND__ 1
++__SSE3__ 1
++__SSE4_1__ 1
++__SSE4_2__ 1
++__SSSE3__ 1
++__XSAVEOPT__ 1
++__XSAVE__ 1
++__corei7 1
++__corei7__ 1
++__tune_corei7__ 1
+-__k8
+-__k8__
+-__tune_k8__
+@ -march=x86-64 -mcldemote -mno-cldemote
+@ -march=haswell -mno-cldemote -mcldemote
++__AVX2__ 1
++__AVX__ 1
++__BMI2__ 1
++__BMI__ 1
++__CLDEMOTE__ 1
++__CRC32__ 1
++__F16C__ 1
++__FMA__ 1
++__FSGSBASE__ 1
++__GCC_HAVE_SYNC_COMPARE_AND_SWAP_16 1
++__INVPCID__ 1
++__LAHF_SAHF__ 1
++__LZCNT__ 1
++__MOVBE__ 1
++__PCLMUL__ 1
++__POPCNT__ 1
++__RDRND__ 1
++__SSE3__ 1
++__SSE4_1__ 1
++__SSE4_2__ 1
++__SSSE3__ 1
++__XSAVEOPT__ 1
++__XSAVE__ 1
++__corei7 1
++__corei7__ 1
++__tune_corei7__ 1
+-__k8
+-__k8__
+-__tune_k8__
+@ -march=x86-64 -mclflushopt -mno-clflushopt
+@ -march=haswell -mno-clflushopt -mclflushopt
++__AVX2__ 1
++__AVX__ 1
++__BMI2__ 1
++__BMI__ 1
++__CLFLUSHOPT__ 1
++__CRC32__ 1
++__F16C__ 1
++__FMA__ 1
++__FSGSBASE__ 1
++__GCC_HAVE_SYNC_COMPARE_AND_SWAP_16 1
++__INVPCID__ 1
++__LAHF_SAHF__ 1
++__LZCNT__ 1
++__MOVBE__ 1
++__PCLMUL__ 1
++__POPCNT__ 1
++__RDRND__ 1
++__SSE3__ 1
++__SSE4_1__ 1
++__SSE4_2__ 1
++__SSSE3__ 1
++__XSAVEOPT__ 1
++__XSAVE__ 1
++__corei7 1
++__corei7__ 1
++__tune_corei7__ 1
+-__k8
+-__k8__
+-__tune_k8__
+@ -march=x86-64 -mclwb -mno-clwb
+@ -march=haswell -mno-clwb -mclwb
++__AVX2__ 1
++__AVX__ 1
++__BMI2__ 1
++__BMI__ 1
++__CLWB__ 1
++__CRC32__ 1
++__F16C__ 1
++__FMA__ 1
++__FSGSBASE__ 1
++__GCC_HAVE_SYNC_COMPARE_AND_SWAP_16 1
++__INVPCID__ 1
++__LAHF_SAHF__ 1
++__LZCNT__ 1
++__MOVBE__ 1
++__PCLMUL__ 1
++__POPCNT__ 1
++__RDRND__ 1
++__SSE3__ 1
++__SSE4_1__ 1
++__SSE4_2__ 1
++__SSSE3__ 1
++__XSAVEOPT__ 1
++__XSAVE__ 1
++__corei7 1
++__corei7__ 1
++__tune_corei7__ 1
+-__k8
+-__k8__
+-__tune_k8__
+@ -march=x86-64 -mclzero -mno-clzero
+@ -march=haswell -mno-clzero -mclzero
++__AVX2__ 1
++__AVX__ 1
++__BMI2__ 1
++__BMI__ 1
++__CLZERO__ 1
++__CRC32__ 1
++__F16C__ 1
++__FMA__ 1
++__FSGSBASE__ 1
++__GCC_HAVE_SYNC_COMPARE_AND_SWAP_16 1
++__INVPCID__ 1
++__LAHF_SAHF__ 1
++__LZCNT__ 1
++__MOVBE__ 1
++__PCLMUL__ 1
++__POPCNT__ 1
++__RDRND__ 1
++__SSE3__ 1
++__SSE4_1__ 1
++__SSE4_2__ 1
++__SSSE3__ 1
++__XSAVEOPT__ 1
++__XSAVE__ 1
++__corei7 1
++__corei7__ 1
++__tune_corei7__ 1
+-__k8
+-__k8__
+-__tune_k8__
+@ -march=x86-64 -mcmpccxadd -mno-cmpccxadd
+@ -march=haswell -mno-cmpccxadd -mcmpccxadd
++__AVX2__ 1
++__AVX__ 1
++__BMI2__ 1
++__BMI__ 1
++__CMPCCXADD__ 1
++__CRC32__ 1
++__F16C__ 1
++__FMA__ 1
++__FSGSBASE__ 1
++__GCC_HAVE_SYNC_COMPARE_AND_SWAP_16 1
++__INVPCID__ 1
++__LAHF_SAHF__ 1
++__LZCNT__ 1
++__MOVBE__ 1
++__PCLMUL__ 1
++__POPCNT__ 1
++__RDRND__ 1
++__SSE3__ 1
++__SSE4_1__ 1
++__SSE4_2__ 1
++__SSSE3__ 1
++__XSAVEOPT__ 1
++__XSAVE__ 1
++__corei7 1
++__corei7__ 1
++__tune_corei7__ 1
+-__k8
+-__k8__
+-__tune_k8__
+@ -march=x86-64 -mcrc32 -mno-crc32
+@ -march=haswell -mno-crc32 -mcrc32
++__AVX2__ 1
++__AVX__ 1
++__BMI2__ 1
++__BMI__ 1
++__CRC32__ 1
++__F16C__ 1
++__FMA__ 1
++__FSGSBASE__ 1
++__GCC_HAVE_SYNC_COMPARE_AND_SWAP_16 1
++__INVPCID__ 1
++__LAHF_SAHF__ 1
++__LZCNT__ 1
++__MOVBE__ 1
++__PCLMUL__ 1
++__POPCNT__ 1
++__RDRND__ 1
++__SSE3__ 1
++__SSE4_1__ 1
++__SSE4_2__ 1
++__SSSE3__ 1
++__XSAVEOPT__ 1
++__XSAVE__ 1
++__corei7 1
++__corei7__ 1
++__tune_corei7__ 1
+-__k8
+-__k8__
+-__tune_k8__
+@ -march=x86-64 -mcx16 -mno-cx16
+@ -march=haswell -mno-cx16 -mcx16
++__AVX2__ 1
++__AVX__ 1
++__BMI2__ 1
++__BMI__ 1
++__CRC32__ 1
++__F16C__ 1
++__FMA__ 1
++__FSGSBASE__ 1
++__GCC_HAVE_SYNC_COMPARE_AND_SWAP_16 1
++__INVPCID__ 1
++__LAHF_SAHF__ 1
++__LZCNT__ 1
++__MOVBE__ 1
++__PCLMUL__ 1
++__POPCNT__ 1
++__RDRND__ 1
++__SSE3__ 1
++__SSE4_1__ 1
++__SSE4_2__ 1
++__SSSE3__ 1
++__XSAVEOPT__ 1
++__XSAVE__ 1
++__corei7 1
++__corei7__ 1
++__tune_corei7__ 1
+-__k8
+-__k8__
+-__tune_k8__
+@ -march=x86-64 -menqcmd -mno-enqcmd
+@ -march=haswell -mno-enqcmd -menqcmd
++__AVX2__ 1
++__AVX__ 1
++__BMI2__ 1
++__BMI__ 1
++__CRC32__ 1
++__ENQCMD__ 1
++__F16C__ 1
++__FMA__ 1
++__FSGSBASE__ 1
++__GCC_HAVE_SYNC_COMPARE_AND_SWAP_16 1
++__INVPCID__ 1
++__LAHF_SAHF__ 1
++__LZCNT__ 1
++__MOVBE__ 1
++__PCLMUL__ 1
++__POPCNT__ 1
++__RDRND__ 1
++__SSE3__ 1
++__SSE4_1__ 1
++__SSE4_2__ 1
++__SSSE3__ 1
++__XSAVEOPT__ 1
++__XSAVE__ 1
++__corei7 1
++__corei7__ 1
++__tune_corei7__ 1
+-__k8
+-__k8__
+-__tune_k8__
+@ -march=x86-64 -mf16c -mno-f16c
+@ -march=haswell -mno-f16c -mf16c
++__AVX2__ 1
++__AVX__ 1
++__BMI2__ 1
++__BMI__ 1
++__CRC32__ 1
++__F16C__ 1
++__FMA__ 1
++__FSGSBASE__ 1
++__GCC_HAVE_SYNC_COMPARE_AND_SWAP_16 1
++__INVPCID__ 1
++__LAHF_SAHF__ 1
++__LZCNT__ 1
++__MOVBE__ 1
++__PCLMUL__ 1
++__POPCNT__ 1
++__RDRND__ 1
++__SSE3__ 1
++__SSE4_1__ 1
++__SSE4_2__ 1
++__SSSE3__ 1
++__XSAVEOPT__ 1
++__XSAVE__ 1
++__corei7 1
++__corei7__ 1
++__tune_corei7__ 1
+-__k8
+-__k8__
+-__tune_k8__
+@ -march=x86-64 -mfma -mno-fma
+@ -march=haswell -mno-fma -mfma
++__AVX2__ 1
++__AVX__ 1
++__BMI2__ 1
++__BMI__ 1
++__CRC32__ 1
++__F16C__ 1
++__FMA__ 1
++__FSGSBASE__ 1
++__GCC_HAVE_SYNC_COMPARE_AND_SWAP_16 1
++__INVPCID__ 1
++__LAHF_SAHF__ 1
++__LZCNT__ 1
++__MOVBE__ 1
++__PCLMUL__ 1
++__POPCNT__ 1
++__RDRND__ 1
++__SSE3__ 1
++__SSE4_1__ 1
++__SSE4_2__ 1
++__SSSE3__ 1
++__XSAVEOPT__ 1
++__XSAVE__ 1
++__corei7 1
++__corei7__ 1
++__tune_corei7__ 1
+-__k8
+-__k8__
+-__tune_k8__
+@ -march=x86-64 -mfma4 -mno-fma4
+@ -march=haswell -mno-fma4 -mfma4
++__AVX2__ 1
++__AVX__ 1
++__BMI2__ 1
++__BMI__ 1
++__CRC32__ 1
++__F16C__ 1
++__FMA4__ 1
++__FMA__ 1
++__FSGSBASE__ 1
++__GCC_HAVE_SYNC_COMPARE_AND_SWAP_16 1
++__INVPCID__ 1
++__LAHF_SAHF__ 1
++__LZCNT__ 1
++__MOVBE__ 1
++__PCLMUL__ 1
++__POPCNT__ 1
++__RDRND__ 1
++__SSE3__ 1
++__SSE4A__ 1
++__SSE4_1__ 1
++__SSE4_2__ 1
++__SSSE3__ 1
++__XSAVEOPT__ 1
++__XSAVE__ 1
++__corei7 1
++__corei7__ 1
++__tune_corei7__ 1
+-__k8
+-__k8__
+-__tune_k8__
+@ -march=x86-64 -mfsgsbase -mno-fsgsbase
+@ -march=haswell -mno-fsgsbase -mfsgsbase
++__AVX2__ 1
++__AVX__ 1
++__BMI2__ 1
++__BMI__ 1
++__CRC32__ 1
++__F16C__ 1
++__FMA__ 1
++__FSGSBASE__ 1
++__GCC_HAVE_SYNC_COMPARE_AND_SWAP_16 1
++__INVPCID__ 1
++__LAHF_SAHF__ 1
++__LZCNT__ 1
++__MOVBE__ 1
++__PCLMUL__ 1
++__POPCNT__ 1
++__RDRND__ 1
++__SSE3__ 1
++__SSE4_1__ 1
++__SSE4_2__ 1
++__SSSE3__ 1
++__XSAVEOPT__ 1
++__XSAVE__ 1
++__corei7 1
++__corei7__ 1
++__tune_corei7__ 1
+-__k8
+-__k8__
+-__tune_k8__
+@ -march=x86-64 -mfxsr -mno-fxsr
+-__FXSR__
+@ -march=haswell -mno-fxsr -mfxsr
++__AVX2__ 1
++__AVX__ 1
++__BMI2__ 1
++__BMI__ 1
++__CRC32__ 1
++__F16C__ 1
++__FMA__ 1
++__FSGSBASE__ 1
++__GCC_HAVE_SYNC_COMPARE_AND_SWAP_16 1
++__INVPCID__ 1
++__LAHF_SAHF__ 1
++__LZCNT__ 1
++__MOVBE__ 1
++__PCLMUL__ 1
++__POPCNT__ 1
++__RDRND__ 1
++__SSE3__ 1
++__SSE4_1__ 1
++__SSE4_2__ 1
++__SSSE3__ 1
++__XSAVEOPT__ 1
++__XSAVE__ 1
++__corei7 1
++__corei7__ 1
++__tune_corei7__ 1
+-__k8
+-__k8__
+-__tune_k8__
+@ -march=x86-64 -mgfni -mno-gfni
+@ -march=haswell -mno-gfni -mgfni
++__AVX2__ 1
++__AVX__ 1
++__BMI2__ 1
++__BMI__ 1
++__CRC32__ 1
++__F16C__ 1
++__FMA__ 1
++__FSGSBASE__ 1
++__GCC_HAVE_SYNC_COMPARE_AND_SWAP_16 1
++__GFNI__ 1
++__INVPCID__ 1
++__LAHF_SAHF__ 1
++__LZCNT__ 1
++__MOVBE__ 1
++__PCLMUL__ 1
++__POPCNT__ 1
++__RDRND__ 1
++__SSE3__ 1
++__SSE4_1__ 1
++__SSE4_2__ 1
++__SSSE3__ 1
++__XSAVEOPT__ 1
++__XSAVE__ 1
++__corei7 1
++__corei7__ 1
++__tune_corei7__ 1
+-__k8
+-__k8__
+-__tune_k8__
+@ -march=x86-64 -mhreset -mno-hreset
+@ -march=haswell -mno-hreset -mhreset
++__AVX2__ 1
++__AVX__ 1
++__BMI2__ 1
++__BMI__ 1
++__CRC32__ 1
++__F16C__ 1
++__FMA__ 1
++__FSGSBASE__ 1
++__GCC_HAVE_SYNC_COMPARE_AND_SWAP_16 1
++__HRESET__ 1
++__INVPCID__ 1
++__LAHF_SAHF__ 1
++__LZCNT__ 1
++__MOVBE__ 1
++__PCLMUL__ 1
++__POPCNT__ 1
++__RDRND__ 1
++__SSE3__ 1
++__SSE4_1__ 1
++__SSE4_2__ 1
++__SSSE3__ 1
++__XSAVEOPT__ 1
++__XSAVE__ 1
++__corei7 1
++__corei7__ 1
++__tune_corei7__ 1
+-__k8
+-__k8__
+-__tune_k8__
+@ -march=x86-64 -minvpcid -mno-invpcid
+@ -march=haswell -mno-invpcid -minvpcid
++__AVX2__ 1
++__AVX__ 1
++__BMI2__ 1
++__BMI__ 1
++__CRC32__ 1
++__F16C__ 1
++__FMA__ 1
++__FSGSBASE__ 1
++__GCC_HAVE_SYNC_COMPARE_AND_SWAP_16 1
++__INVPCID__ 1
++__LAHF_SAHF__ 1
++__LZCNT__ 1
++__MOVBE__ 1
++__PCLMUL__ 1
++__POPCNT__ 1
++__RDRND__ 1
++__SSE3__ 1
++__SSE4_1__ 1
++__SSE4_2__ 1
++__SSSE3__ 1
++__XSAVEOPT__ 1
++__XSAVE__ 1
++__corei7 1
++__corei7__ 1
++__tune_corei7__ 1
+-__k8
+-__k8__
+-__tune_k8__
+@ -march=x86-64 -mkl -mno-kl
+@ -march=haswell -mno-kl -mkl
++__AVX2__ 1
++__AVX__ 1
++__BMI2__ 1
++__BMI__ 1
++__CRC32__ 1
++__F16C__ 1
++__FMA__ 1
++__FSGSBASE__ 1
++__GCC_HAVE_SYNC_COMPARE_AND_SWAP_16 1
++__INVPCID__ 1
++__KL__ 1
++__LAHF_SAHF__ 1
++__LZCNT__ 1
++__MOVBE__ 1
++__PCLMUL__ 1
++__POPCNT__ 1
++__RDRND__ 1
++__SSE3__ 1
++__SSE4_1__ 1
++__SSE4_2__ 1
++__SSSE3__ 1
++__XSAVEOPT__ 1
++__XSAVE__ 1
++__corei7 1
++__corei7__ 1
++__tune_corei7__ 1
+-__k8
+-__k8__
+-__tune_k8__
+@ -march=x86-64 -mlvi-cfi -mno-lvi-cfi
+@ -march=haswell -mno-lvi-cfi -mlvi-cfi
++__AVX2__ 1
++__AVX__ 1
++__BMI2__ 1
++__BMI__ 1
++__CRC32__ 1
++__F16C__ 1
++__FMA__ 1
++__FSGSBASE__ 1
++__GCC_HAVE_SYNC_COMPARE_AND_SWAP_16 1
++__INVPCID__ 1
++__LAHF_SAHF__ 1
++__LZCNT__ 1
++__MOVBE__ 1
++__PCLMUL__ 1
++__POPCNT__ 1
++__RDRND__ 1
++__SSE3__ 1
++__SSE4_1__ 1
++__SSE4_2__ 1
++__SSSE3__ 1
++__XSAVEOPT__ 1
++__XSAVE__ 1
++__corei7 1
++__corei7__ 1
++__tune_corei7__ 1
+-__k8
+-__k8__
+-__tune_k8__
+@ -march=x86-64 -mlwp -mno-lwp
+@ -march=haswell -mno-lwp -mlwp
++__AVX2__ 1
++__AVX__ 1
++__BMI2__ 1
++__BMI__ 1
++__CRC32__ 1
++__F16C__ 1
++__FMA__ 1
++__FSGSBASE__ 1
++__GCC_HAVE_SYNC_COMPARE_AND_SWAP_16 1
++__INVPCID__ 1
++__LAHF_SAHF__ 1
++__LWP__ 1
++__LZCNT__ 1
++__MOVBE__ 1
++__PCLMUL__ 1
++__POPCNT__ 1
++__RDRND__ 1
++__SSE3__ 1
++__SSE4_1__ 1
++__SSE4_2__ 1
++__SSSE3__ 1
++__XSAVEOPT__ 1
++__XSAVE__ 1
++__corei7 1
++__corei7__ 1
++__tune_corei7__ 1
+-__k8
+-__k8__
+-__tune_k8__
+@ -march=x86-64 -mlzcnt -mno-lzcnt
+@ -march=haswell -mno-lzcnt -mlzcnt
++__AVX2__ 1
++__AVX__ 1
++__BMI2__ 1
++__BMI__ 1
++__CRC32__ 1
++__F16C__ 1
++__FMA__ 1
++__FSGSBASE__ 1
++__GCC_HAVE_SYNC_COMPARE_AND_SWAP_16 1
++__INVPCID__ 1
++__LAHF_SAHF__ 1
++__LZCNT__ 1
++__MOVBE__ 1
++__PCLMUL__ 1
++__POPCNT__ 1
++__RDRND__ 1
++__SSE3__ 1
++__SSE4_1__ 1
++__SSE4_2__ 1
++__SSSE3__ 1
++__XSAVEOPT__ 1
++__XSAVE__ 1
++__corei7 1
++__corei7__ 1
++__tune_corei7__ 1
+-__k8
+-__k8__
+-__tune_k8__
+@ -march=x86-64 -mmmx -mno-mmx
+-__MMX__
+@ -march=haswell -mno-mmx -mmmx
++__AVX2__ 1
++__AVX__ 1
++__BMI2__ 1
++__BMI__ 1
++__CRC32__ 1
++__F16C__ 1
++__FMA__ 1
++__FSGSBASE__ 1
++__GCC_HAVE_SYNC_COMPARE_AND_SWAP_16 1
++__INVPCID__ 1
++__LAHF_SAHF__ 1
++__LZCNT__ 1
++__MOVBE__ 1
++__PCLMUL__ 1
++__POPCNT__ 1
++__RDRND__ 1
++__SSE3__ 1
++__SSE4_1__ 1
++__SSE4_2__ 1
++__SSSE3__ 1
++__XSAVEOPT__ 1
++__XSAVE__ 1
++__corei7 1
++__corei7__ 1
++__tune_corei7__ 1
+-__k8
+-__k8__
+-__tune_k8__
+@ -march=x86-64 -mmovbe -mno-movbe
+@ -march=haswell -mno-movbe -mmovbe
++__AVX2__ 1
++__AVX__ 1
++__BMI2__ 1
++__BMI__ 1
++__CRC32__ 1
++__F16C__ 1
++__FMA__ 1
++__FSGSBASE__ 1
++__GCC_HAVE_SYNC_COMPARE_AND_SWAP_16 1
++__INVPCID__ 1
++__LAHF_SAHF__ 1
++__LZCNT__ 1
++__MOVBE__ 1
++__PCLMUL__ 1
++__POPCNT__ 1
++__RDRND__ 1
++__SSE3__ 1
++__SSE4_1__ 1
++__SSE4_2__ 1
++__SSSE3__ 1
++__XSAVEOPT__ 1
++__XSAVE__ 1
++__corei7 1
++__corei7__ 1
++__tune_corei7__ 1
+-__k8
+-__k8__
+-__tune_k8__
+@ -march=x86-64 -mmovdir64b -mno-movdir64b
+@ -march=haswell -mno-movdir64b -mmovdir64b
++__AVX2__ 1
++__AVX__ 1
++__BMI2__ 1
++__BMI__ 1
++__CRC32__ 1
++__F16C__ 1
++__FMA__ 1
++__FSGSBASE__ 1
++__GCC_HAVE_SYNC_COMPARE_AND_SWAP_16 1
++__INVPCID__ 1
++__LAHF_SAHF__ 1
++__LZCNT__ 1
++__MOVBE__ 1
++__MOVDIR64B__ 1
++__PCLMUL__ 1
++__POPCNT__ 1
++__RDRND__ 1
++__SSE3__ 1
++__SSE4_1__ 1
++__SSE4_2__ 1
++__SSSE3__ 1
++__XSAVEOPT__ 1
++__XSAVE__ 1
++__corei7 1
++__corei7__ 1
++__tune_corei7__ 1
+-__k8
+-__k8__
+-__tune_k8__
+@ -march=x86-64 -mmovdiri -mno-movdiri
+@ -march=haswell -mno-movdiri -mmovdiri
++__AVX2__ 1
++__AVX__ 1
++__BMI2__ 1
++__BMI__ 1
++__CRC32__ 1
++__F16C__ 1
++__FMA__ 1
++__FSGSBASE__ 1
++__GCC_HAVE_SYNC_COMPARE_AND_SWAP_16 1
++__INVPCID__ 1
++__LAHF_SAHF__ 1
++__LZCNT__ 1
++__MOVBE__ 1
++__MOVDIRI__ 1
++__PCLMUL__ 1
++__POPCNT__ 1
++__RDRND__ 1
++__SSE3__ 1
++__SSE4_1__ 1
++__SSE4_2__ 1
++__SSSE3__ 1
++__XSAVEOPT__ 1
++__XSAVE__ 1
++__corei7 1
++__corei7__ 1
++__tune_corei7__ 1
+-__k8
+-__k8__
+-__tune_k8__
+@ -march=x86-64 -mmovrs -mno-movrs
+@ -march=haswell -mno-movrs -mmovrs
++__AVX2__ 1
++__AVX__ 1
++__BMI2__ 1
++__BMI__ 1
++__CRC32__ 1
++__F16C__ 1
++__FMA__ 1
++__FSGSBASE__ 1
++__GCC_HAVE_SYNC_COMPARE_AND_SWAP_16 1
++__INVPCID__ 1
++__LAHF_SAHF__ 1
++__LZCNT__ 1
++__MOVBE__ 1
++__MOVRS__ 1
++__PCLMUL__ 1
++__POPCNT__ 1
++__RDRND__ 1
++__SSE3__ 1
++__SSE4_1__ 1
++__SSE4_2__ 1
++__SSSE3__ 1
++__XSAVEOPT__ 1
++__XSAVE__ 1
++__corei7 1
++__corei7__ 1
++__tune_corei7__ 1
+-__k8
+-__k8__
+-__tune_k8__
+@ -march=x86-64 -mmwaitx -mno-mwaitx
+@ -march=haswell -mno-mwaitx -mmwaitx
++__AVX2__ 1
++__AVX__ 1
++__BMI2__ 1
++__BMI__ 1
++__CRC32__ 1
++__F16C__ 1
++__FMA__ 1
++__FSGSBASE__ 1
++__GCC_HAVE_SYNC_COMPARE_AND_SWAP_16 1
++__INVPCID__ 1
++__LAHF_SAHF__ 1
++__LZCNT__ 1
++__MOVBE__ 1
++__MWAITX__ 1
++__PCLMUL__ 1
++__POPCNT__ 1
++__RDRND__ 1
++__SSE3__ 1
++__SSE4_1__ 1
++__SSE4_2__ 1
++__SSSE3__ 1
++__XSAVEOPT__ 1
++__XSAVE__ 1
++__corei7 1
++__corei7__ 1
++__tune_corei7__ 1
+-__k8
+-__k8__
+-__tune_k8__
+@ -march=x86-64 -mpclmul -mno-pclmul
+@ -march=haswell -mno-pclmul -mpclmul
++__AVX2__ 1
++__AVX__ 1
++__BMI2__ 1
++__BMI__ 1
++__CRC32__ 1
++__F16C__ 1
++__FMA__ 1
++__FSGSBASE__ 1
++__GCC_HAVE_SYNC_COMPARE_AND_SWAP_16 1
++__INVPCID__ 1
++__LAHF_SAHF__ 1
++__LZCNT__ 1
++__MOVBE__ 1
++__PCLMUL__ 1
++__POPCNT__ 1
++__RDRND__ 1
++__SSE3__ 1
++__SSE4_1__ 1
++__SSE4_2__ 1
++__SSSE3__ 1
++__XSAVEOPT__ 1
++__XSAVE__ 1
++__corei7 1
++__corei7__ 1
++__tune_corei7__ 1
+-__k8
+-__k8__
+-__tune_k8__
+@ -march=x86-64 -mpconfig -mno-pconfig
+@ -march=haswell -mno-pconfig -mpconfig
++__AVX2__ 1
++__AVX__ 1
++__BMI2__ 1
++__BMI__ 1
++__CRC32__ 1
++__F16C__ 1
++__FMA__ 1
++__FSGSBASE__ 1
++__GCC_HAVE_SYNC_COMPARE_AND_SWAP_16 1
++__INVPCID__ 1
++__LAHF_SAHF__ 1
++__LZCNT__ 1
++__MOVBE__ 1
++__PCLMUL__ 1
++__PCONFIG__ 1
++__POPCNT__ 1
++__RDRND__ 1
++__SSE3__ 1
++__SSE4_1__ 1
++__SSE4_2__ 1
++__SSSE3__ 1
++__XSAVEOPT__ 1
++__XSAVE__ 1
++__corei7 1
++__corei7__ 1
++__tune_corei7__ 1
+-__k8
+-__k8__
+-__tune_k8__
+@ -march=x86-64 -mpku -mno-pku
+@ -march=haswell -mno-pku -mpku
++__AVX2__ 1
++__AVX__ 1
++__BMI2__ 1
++__BMI__ 1
++__CRC32__ 1
++__F16C__ 1
++__FMA__ 1
++__FSGSBASE__ 1
++__GCC_HAVE_SYNC_COMPARE_AND_SWAP_16 1
++__INVPCID__ 1
++__LAHF_SAHF__ 1
++__LZCNT__ 1
++__MOVBE__ 1
++__PCLMUL__ 1
++__PKU__ 1
++__POPCNT__ 1
++__RDRND__ 1
++__SSE3__ 1
++__SSE4_1__ 1
++__SSE4_2__ 1
++__SSSE3__ 1
++__XSAVEOPT__ 1
++__XSAVE__ 1
++__corei7 1
++__corei7__ 1
++__tune_corei7__ 1
+-__k8
+-__k8__
+-__tune_k8__
+@ -march=x86-64 -mpopcnt -mno-popcnt
+@ -march=haswell -mno-popcnt -mpopcnt
++__AVX2__ 1
++__AVX__ 1
++__BMI2__ 1
++__BMI__ 1
++__CRC32__ 1
++__F16C__ 1
++__FMA__ 1
++__FSGSBASE__ 1
++__GCC_HAVE_SYNC_COMPARE_AND_SWAP_16 1
++__INVPCID__ 1
++__LAHF_SAHF__ 1
++__LZCNT__ 1
++__MOVBE__ 1
++__PCLMUL__ 1
++__POPCNT__ 1
++__RDRND__ 1
++__SSE3__ 1
++__SSE4_1__ 1
++__SSE4_2__ 1
++__SSSE3__ 1
++__XSAVEOPT__ 1
++__XSAVE__ 1
++__corei7 1
++__corei7__ 1
++__tune_corei7__ 1
+-__k8
+-__k8__
+-__tune_k8__
+@ -march=x86-64 -mprefetchi -mno-prefetchi
+@ -march=haswell -mno-prefetchi -mprefetchi
++__AVX2__ 1
++__AVX__ 1
++__BMI2__ 1
++__BMI__ 1
++__CRC32__ 1
++__F16C__ 1
++__FMA__ 1
++__FSGSBASE__ 1
++__GCC_HAVE_SYNC_COMPARE_AND_SWAP_16 1
++__INVPCID__ 1
++__LAHF_SAHF__ 1
++__LZCNT__ 1
++__MOVBE__ 1
++__PCLMUL__ 1
++__POPCNT__ 1
++__PREFETCHI__ 1
++__RDRND__ 1
++__SSE3__ 1
++__SSE4_1__ 1
++__SSE4_2__ 1
++__SSSE3__ 1
++__XSAVEOPT__ 1
++__XSAVE__ 1
++__corei7 1
++__corei7__ 1
++__tune_corei7__ 1
+-__k8
+-__k8__
+-__tune_k8__
+@ -march=x86-64 -mprfchw -mno-prfchw
+@ -march=haswell -mno-prfchw -mprfchw
++__AVX2__ 1
++__AVX__ 1
++__BMI2__ 1
++__BMI__ 1
++__CRC32__ 1
++__F16C__ 1
++__FMA__ 1
++__FSGSBASE__ 1
++__GCC_HAVE_SYNC_COMPARE_AND_SWAP_16 1
++__INVPCID__ 1
++__LAHF_SAHF__ 1
++__LZCNT__ 1
++__MOVBE__ 1
++__PCLMUL__ 1
++__POPCNT__ 1
++__PRFCHW__ 1
++__RDRND__ 1
++__SSE3__ 1
++__SSE4_1__ 1
++__SSE4_2__ 1
++__SSSE3__ 1
++__XSAVEOPT__ 1
++__XSAVE__ 1
++__corei7 1
++__corei7__ 1
++__tune_corei7__ 1
+-__k8
+-__k8__
+-__tune_k8__
+@ -march=x86-64 -mptwrite -mno-ptwrite
+@ -march=haswell -mno-ptwrite -mptwrite
++__AVX2__ 1
++__AVX__ 1
++__BMI2__ 1
++__BMI__ 1
++__CRC32__ 1
++__F16C__ 1
++__FMA__ 1
++__FSGSBASE__ 1
++__GCC_HAVE_SYNC_COMPARE_AND_SWAP_16 1
++__INVPCID__ 1
++__LAHF_SAHF__ 1
++__LZCNT__ 1
++__MOVBE__ 1
++__PCLMUL__ 1
++__POPCNT__ 1
++__PTWRITE__ 1
++__RDRND__ 1
++__SSE3__ 1
++__SSE4_1__ 1
++__SSE4_2__ 1
++__SSSE3__ 1
++__XSAVEOPT__ 1
++__XSAVE__ 1
++__corei7 1
++__corei7__ 1
++__tune_corei7__ 1
+-__k8
+-__k8__
+-__tune_k8__
+@ -march=x86-64 -mraoint -mno-raoint
+@ -march=haswell -mno-raoint -mraoint
++__AVX2__ 1
++__AVX__ 1
++__BMI2__ 1
++__BMI__ 1
++__CRC32__ 1
++__F16C__ 1
++__FMA__ 1
++__FSGSBASE__ 1
++__GCC_HAVE_SYNC_COMPARE_AND_SWAP_16 1
++__INVPCID__ 1
++__LAHF_SAHF__ 1
++__LZCNT__ 1
++__MOVBE__ 1
++__PCLMUL__ 1
++__POPCNT__ 1
++__RAOINT__ 1
++__RDRND__ 1
++__SSE3__ 1
++__SSE4_1__ 1
++__SSE4_2__ 1
++__SSSE3__ 1
++__XSAVEOPT__ 1
++__XSAVE__ 1
++__corei7 1
++__corei7__ 1
++__tune_corei7__ 1
+-__k8
+-__k8__
+-__tune_k8__
+@ -march=x86-64 -mrdpid -mno-rdpid
+@ -march=haswell -mno-rdpid -mrdpid
++__AVX2__ 1
++__AVX__ 1
++__BMI2__ 1
++__BMI__ 1
++__CRC32__ 1
++__F16C__ 1
++__FMA__ 1
++__FSGSBASE__ 1
++__GCC_HAVE_SYNC_COMPARE_AND_SWAP_16 1
++__INVPCID__ 1
++__LAHF_SAHF__ 1
++__LZCNT__ 1
++__MOVBE__ 1
++__PCLMUL__ 1
++__POPCNT__ 1
++__RDPID__ 1
++__RDRND__ 1
++__SSE3__ 1
++__SSE4_1__ 1
++__SSE4_2__ 1
++__SSSE3__ 1
++__XSAVEOPT__ 1
++__XSAVE__ 1
++__corei7 1
++__corei7__ 1
++__tune_corei7__ 1
+-__k8
+-__k8__
+-__tune_k8__
+@ -march=x86-64 -mrdpru -mno-rdpru
+@ -march=haswell -mno-rdpru -mrdpru
++__AVX2__ 1
++__AVX__ 1
++__BMI2__ 1
++__BMI__ 1
++__CRC32__ 1
++__F16C__ 1
++__FMA__ 1
++__FSGSBASE__ 1
++__GCC_HAVE_SYNC_COMPARE_AND_SWAP_16 1
++__INVPCID__ 1
++__LAHF_SAHF__ 1
++__LZCNT__ 1
++__MOVBE__ 1
++__PCLMUL__ 1
++__POPCNT__ 1
++__RDPRU__ 1
++__RDRND__ 1
++__SSE3__ 1
++__SSE4_1__ 1
++__SSE4_2__ 1
++__SSSE3__ 1
++__XSAVEOPT__ 1
++__XSAVE__ 1
++__corei7 1
++__corei7__ 1
++__tune_corei7__ 1
+-__k8
+-__k8__
+-__tune_k8__
+@ -march=x86-64 -mrdrnd -mno-rdrnd
+@ -march=haswell -mno-rdrnd -mrdrnd
++__AVX2__ 1
++__AVX__ 1
++__BMI2__ 1
++__BMI__ 1
++__CRC32__ 1
++__F16C__ 1
++__FMA__ 1
++__FSGSBASE__ 1
++__GCC_HAVE_SYNC_COMPARE_AND_SWAP_16 1
++__INVPCID__ 1
++__LAHF_SAHF__ 1
++__LZCNT__ 1
++__MOVBE__ 1
++__PCLMUL__ 1
++__POPCNT__ 1
++__RDRND__ 1
++__SSE3__ 1
++__SSE4_1__ 1
++__SSE4_2__ 1
++__SSSE3__ 1
++__XSAVEOPT__ 1
++__XSAVE__ 1
++__corei7 1
++__corei7__ 1
++__tune_corei7__ 1
+-__k8
+-__k8__
+-__tune_k8__
+@ -march=x86-64 -mrdseed -mno-rdseed
+@ -march=haswell -mno-rdseed -mrdseed
++__AVX2__ 1
++__AVX__ 1
++__BMI2__ 1
++__BMI__ 1
++__CRC32__ 1
++__F16C__ 1
++__FMA__ 1
++__FSGSBASE__ 1
++__GCC_HAVE_SYNC_COMPARE_AND_SWAP_16 1
++__INVPCID__ 1
++__LAHF_SAHF__ 1
++__LZCNT__ 1
++__MOVBE__ 1
++__PCLMUL__ 1
++__POPCNT__ 1
++__RDRND__ 1
++__RDSEED__ 1
++__SSE3__ 1
++__SSE4_1__ 1
++__SSE4_2__ 1
++__SSSE3__ 1
++__XSAVEOPT__ 1
++__XSAVE__ 1
++__corei7 1
++__corei7__ 1
++__tune_corei7__ 1
+-__k8
+-__k8__
+-__tune_k8__
+@ -march=x86-64 -mretpoline-external-thunk -mno-retpoline-external-thunk
+@ -march=haswell -mno-retpoline-external-thunk -mretpoline-external-thunk
++__AVX2__ 1
++__AVX__ 1
++__BMI2__ 1
++__BMI__ 1
++__CRC32__ 1
++__F16C__ 1
++__FMA__ 1
++__FSGSBASE__ 1
++__GCC_HAVE_SYNC_COMPARE_AND_SWAP_16 1
++__INVPCID__ 1
++__LAHF_SAHF__ 1
++__LZCNT__ 1
++__MOVBE__ 1
++__PCLMUL__ 1
++__POPCNT__ 1
++__RDRND__ 1
++__SSE3__ 1
++__SSE4_1__ 1
++__SSE4_2__ 1
++__SSSE3__ 1
++__XSAVEOPT__ 1
++__XSAVE__ 1
++__corei7 1
++__corei7__ 1
++__tune_corei7__ 1
+-__k8
+-__k8__
+-__tune_k8__
+@ -march=x86-64 -mrtm -mno-rtm
+@ -march=haswell -mno-rtm -mrtm
++__AVX2__ 1
++__AVX__ 1
++__BMI2__ 1
++__BMI__ 1
++__CRC32__ 1
++__F16C__ 1
++__FMA__ 1
++__FSGSBASE__ 1
++__GCC_HAVE_SYNC_COMPARE_AND_SWAP_16 1
++__INVPCID__ 1
++__LAHF_SAHF__ 1
++__LZCNT__ 1
++__MOVBE__ 1
++__PCLMUL__ 1
++__POPCNT__ 1
++__RDRND__ 1
++__RTM__ 1
++__SSE3__ 1
++__SSE4_1__ 1
++__SSE4_2__ 1
++__SSSE3__ 1
++__XSAVEOPT__ 1
++__XSAVE__ 1
++__corei7 1
++__corei7__ 1
++__tune_corei7__ 1
+-__k8
+-__k8__
+-__tune_k8__
+@ -march=x86-64 -msahf -mno-sahf
+@ -march=haswell -mno-sahf -msahf
++__AVX2__ 1
++__AVX__ 1
++__BMI2__ 1
++__BMI__ 1
++__CRC32__ 1
++__F16C__ 1
++__FMA__ 1
++__FSGSBASE__ 1
++__GCC_HAVE_SYNC_COMPARE_AND_SWAP_16 1
++__INVPCID__ 1
++__LAHF_SAHF__ 1
++__LZCNT__ 1
++__MOVBE__ 1
++__PCLMUL__ 1
++__POPCNT__ 1
++__RDRND__ 1
++__SSE3__ 1
++__SSE4_1__ 1
++__SSE4_2__ 1
++__SSSE3__ 1
++__XSAVEOPT__ 1
++__XSAVE__ 1
++__corei7 1
++__corei7__ 1
++__tune_corei7__ 1
+-__k8
+-__k8__
+-__tune_k8__
+@ -march=x86-64 -mserialize -mno-serialize
+@ -march=haswell -mno-serialize -mserialize
++__AVX2__ 1
++__AVX__ 1
++__BMI2__ 1
++__BMI__ 1
++__CRC32__ 1
++__F16C__ 1
++__FMA__ 1
++__FSGSBASE__ 1
++__GCC_HAVE_SYNC_COMPARE_AND_SWAP_16 1
++__INVPCID__ 1
++__LAHF_SAHF__ 1
++__LZCNT__ 1
++__MOVBE__ 1
++__PCLMUL__ 1
++__POPCNT__ 1
++__RDRND__ 1
++__SERIALIZE__ 1
++__SSE3__ 1
++__SSE4_1__ 1
++__SSE4_2__ 1
++__SSSE3__ 1
++__XSAVEOPT__ 1
++__XSAVE__ 1
++__corei7 1
++__corei7__ 1
++__tune_corei7__ 1
+-__k8
+-__k8__
+-__tune_k8__
+@ -march=x86-64 -msgx -mno-sgx
+@ -march=haswell -mno-sgx -msgx
++__AVX2__ 1
++__AVX__ 1
++__BMI2__ 1
++__BMI__ 1
++__CRC32__ 1
++__F16C__ 1
++__FMA__ 1
++__FSGSBASE__ 1
++__GCC_HAVE_SYNC_COMPARE_AND_SWAP_16 1
++__INVPCID__ 1
++__LAHF_SAHF__ 1
++__LZCNT__ 1
++__MOVBE__ 1
++__PCLMUL__ 1
++__POPCNT__ 1
++__RDRND__ 1
++__SGX__ 1
++__SSE3__ 1
++__SSE4_1__ 1
++__SSE4_2__ 1
++__SSSE3__ 1
++__XSAVEOPT__ 1
++__XSAVE__ 1
++__corei7 1
++__corei7__ 1
++__tune_corei7__ 1
+-__k8
+-__k8__
+-__tune_k8__
+@ -march=x86-64 -msha -mno-sha
+@ -march=haswell -mno-sha -msha
++__AVX2__ 1
++__AVX__ 1
++__BMI2__ 1
++__BMI__ 1
++__CRC32__ 1
++__F16C__ 1
++__FMA__ 1
++__FSGSBASE__ 1
++__GCC_HAVE_SYNC_COMPARE_AND_SWAP_16 1
++__INVPCID__ 1
++__LAHF_SAHF__ 1
++__LZCNT__ 1
++__MOVBE__ 1
++__PCLMUL__ 1
++__POPCNT__ 1
++__RDRND__ 1
++__SHA__ 1
++__SSE3__ 1
++__SSE4_1__ 1
++__SSE4_2__ 1
++__SSSE3__ 1
++__XSAVEOPT__ 1
++__XSAVE__ 1
++__corei7 1
++__corei7__ 1
++__tune_corei7__ 1
+-__k8
+-__k8__
+-__tune_k8__
+@ -march=x86-64 -msha512 -mno-sha512
+@ -march=haswell -mno-sha512 -msha512
++__AVX2__ 1
++__AVX__ 1
++__BMI2__ 1
++__BMI__ 1
++__CRC32__ 1
++__F16C__ 1
++__FMA__ 1
++__FSGSBASE__ 1
++__GCC_HAVE_SYNC_COMPARE_AND_SWAP_16 1
++__INVPCID__ 1
++__LAHF_SAHF__ 1
++__LZCNT__ 1
++__MOVBE__ 1
++__PCLMUL__ 1
++__POPCNT__ 1
++__RDRND__ 1
++__SHA512__ 1
++__SSE3__ 1
++__SSE4_1__ 1
++__SSE4_2__ 1
++__SSSE3__ 1
++__XSAVEOPT__ 1
++__XSAVE__ 1
++__corei7 1
++__corei7__ 1
++__tune_corei7__ 1
+-__k8
+-__k8__
+-__tune_k8__
+@ -march=x86-64 -mshstk -mno-shstk
+@ -march=haswell -mno-shstk -mshstk
++__AVX2__ 1
++__AVX__ 1
++__BMI2__ 1
++__BMI__ 1
++__CRC32__ 1
++__F16C__ 1
++__FMA__ 1
++__FSGSBASE__ 1
++__GCC_HAVE_SYNC_COMPARE_AND_SWAP_16 1
++__INVPCID__ 1
++__LAHF_SAHF__ 1
++__LZCNT__ 1
++__MOVBE__ 1
++__PCLMUL__ 1
++__POPCNT__ 1
++__RDRND__ 1
++__SHSTK__ 1
++__SSE3__ 1
++__SSE4_1__ 1
++__SSE4_2__ 1
++__SSSE3__ 1
++__XSAVEOPT__ 1
++__XSAVE__ 1
++__corei7 1
++__corei7__ 1
++__tune_corei7__ 1
+-__k8
+-__k8__
+-__tune_k8__
+@ -march=x86-64 -msm3 -mno-sm3
+@ -march=haswell -mno-sm3 -msm3
++__AVX2__ 1
++__AVX__ 1
++__BMI2__ 1
++__BMI__ 1
++__CRC32__ 1
++__F16C__ 1
++__FMA__ 1
++__FSGSBASE__ 1
++__GCC_HAVE_SYNC_COMPARE_AND_SWAP_16 1
++__INVPCID__ 1
++__LAHF_SAHF__ 1
++__LZCNT__ 1
++__MOVBE__ 1
++__PCLMUL__ 1
++__POPCNT__ 1
++__RDRND__ 1
++__SM3__ 1
++__SSE3__ 1
++__SSE4_1__ 1
++__SSE4_2__ 1
++__SSSE3__ 1
++__XSAVEOPT__ 1
++__XSAVE__ 1
++__corei7 1
++__corei7__ 1
++__tune_corei7__ 1
+-__k8
+-__k8__
+-__tune_k8__
+@ -march=x86-64 -msm4 -mno-sm4
+@ -march=haswell -mno-sm4 -msm4
++__AVX2__ 1
++__AVX__ 1
++__BMI2__ 1
++__BMI__ 1
++__CRC32__ 1
++__F16C__ 1
++__FMA__ 1
++__FSGSBASE__ 1
++__GCC_HAVE_SYNC_COMPARE_AND_SWAP_16 1
++__INVPCID__ 1
++__LAHF_SAHF__ 1
++__LZCNT__ 1
++__MOVBE__ 1
++__PCLMUL__ 1
++__POPCNT__ 1
++__RDRND__ 1
++__SM4__ 1
++__SSE3__ 1
++__SSE4_1__ 1
++__SSE4_2__ 1
++__SSSE3__ 1
++__XSAVEOPT__ 1
++__XSAVE__ 1
++__corei7 1
++__corei7__ 1
++__tune_corei7__ 1
+-__k8
+-__k8__
+-__tune_k8__
+@ -march=x86-64 -msse -mno-sse
+-__FLT16_DECIMAL_DIG__
+-__FLT16_DENORM_MIN__
+-__FLT16_DIG__
+-__FLT16_EPSILON__
+-__FLT16_HAS_DENORM__
+-__FLT16_HAS_INFINITY__
+-__FLT16_HAS_QUIET_NAN__
+-__FLT16_MANT_DIG__
+-__FLT16_MAX_10_EXP__
+-__FLT16_MAX_EXP__
+-__FLT16_MAX__
+-__FLT16_MIN_10_EXP__
+-__FLT16_MIN_EXP__
+-__FLT16_MIN__
+-__FLT16_NORM_MAX__
+-__SSE2_MATH__
+-__SSE2__
+-__SSE_MATH__
+-__SSE__
+@ -march=haswell -mno-sse -msse
++__AVX2__ 1
++__AVX__ 1
++__BMI2__ 1
++__BMI__ 1
++__CRC32__ 1
++__F16C__ 1
++__FMA__ 1
++__FSGSBASE__ 1
++__GCC_HAVE_SYNC_COMPARE_AND_SWAP_16 1
++__INVPCID__ 1
++__LAHF_SAHF__ 1
++__LZCNT__ 1
++__MOVBE__ 1
++__PCLMUL__ 1
++__POPCNT__ 1
++__RDRND__ 1
++__SSE3__ 1
++__SSE4_1__ 1
++__SSE4_2__ 1
++__SSSE3__ 1
++__XSAVEOPT__ 1
++__XSAVE__ 1
++__corei7 1
++__corei7__ 1
++__tune_corei7__ 1
+-__k8
+-__k8__
+-__tune_k8__
+@ -march=x86-64 -msse2 -mno-sse2
+-__FLT16_DECIMAL_DIG__
+-__FLT16_DENORM_MIN__
+-__FLT16_DIG__
+-__FLT16_EPSILON__
+-__FLT16_HAS_DENORM__
+-__FLT16_HAS_INFINITY__
+-__FLT16_HAS_QUIET_NAN__
+-__FLT16_MANT_DIG__
+-__FLT16_MAX_10_EXP__
+-__FLT16_MAX_EXP__
+-__FLT16_MAX__
+-__FLT16_MIN_10_EXP__
+-__FLT16_MIN_EXP__
+-__FLT16_MIN__
+-__FLT16_NORM_MAX__
+-__SSE2_MATH__
+-__SSE2__
+@ -march=haswell -mno-sse2 -msse2
++__AVX2__ 1
++__AVX__ 1
++__BMI2__ 1
++__BMI__ 1
++__CRC32__ 1
++__F16C__ 1
++__FMA__ 1
++__FSGSBASE__ 1
++__GCC_HAVE_SYNC_COMPARE_AND_SWAP_16 1
++__INVPCID__ 1
++__LAHF_SAHF__ 1
++__LZCNT__ 1
++__MOVBE__ 1
++__PCLMUL__ 1
++__POPCNT__ 1
++__RDRND__ 1
++__SSE3__ 1
++__SSE4_1__ 1
++__SSE4_2__ 1
++__SSSE3__ 1
++__XSAVEOPT__ 1
++__XSAVE__ 1
++__corei7 1
++__corei7__ 1
++__tune_corei7__ 1
+-__k8
+-__k8__
+-__tune_k8__
+@ -march=x86-64 -msse3 -mno-sse3
+@ -march=haswell -mno-sse3 -msse3
++__AVX2__ 1
++__AVX__ 1
++__BMI2__ 1
++__BMI__ 1
++__CRC32__ 1
++__F16C__ 1
++__FMA__ 1
++__FSGSBASE__ 1
++__GCC_HAVE_SYNC_COMPARE_AND_SWAP_16 1
++__INVPCID__ 1
++__LAHF_SAHF__ 1
++__LZCNT__ 1
++__MOVBE__ 1
++__PCLMUL__ 1
++__POPCNT__ 1
++__RDRND__ 1
++__SSE3__ 1
++__SSE4_1__ 1
++__SSE4_2__ 1
++__SSSE3__ 1
++__XSAVEOPT__ 1
++__XSAVE__ 1
++__corei7 1
++__corei7__ 1
++__tune_corei7__ 1
+-__k8
+-__k8__
+-__tune_k8__
+@ -march=x86-64 -msse4.1 -mno-sse4.1
+@ -march=haswell -mno-sse4.1 -msse4.1
++__AVX2__ 1
++__AVX__ 1
++__BMI2__ 1
++__BMI__ 1
++__CRC32__ 1
++__F16C__ 1
++__FMA__ 1
++__FSGSBASE__ 1
++__GCC_HAVE_SYNC_COMPARE_AND_SWAP_16 1
++__INVPCID__ 1
++__LAHF_SAHF__ 1
++__LZCNT__ 1
++__MOVBE__ 1
++__PCLMUL__ 1
++__POPCNT__ 1
++__RDRND__ 1
++__SSE3__ 1
++__SSE4_1__ 1
++__SSE4_2__ 1
++__SSSE3__ 1
++__XSAVEOPT__ 1
++__XSAVE__ 1
++__corei7 1
++__corei7__ 1
++__tune_corei7__ 1
+-__k8
+-__k8__
+-__tune_k8__
+@ -march=x86-64 -msse4.2 -mno-sse4.2
+@ -march=haswell -mno-sse4.2 -msse4.2
++__AVX2__ 1
++__AVX__ 1
++__BMI2__ 1
++__BMI__ 1
++__CRC32__ 1
++__F16C__ 1
++__FMA__ 1
++__FSGSBASE__ 1
++__GCC_HAVE_SYNC_COMPARE_AND_SWAP_16 1
++__INVPCID__ 1
++__LAHF_SAHF__ 1
++__LZCNT__ 1
++__MOVBE__ 1
++__PCLMUL__ 1
++__POPCNT__ 1
++__RDRND__ 1
++__SSE3__ 1
++__SSE4_1__ 1
++__SSE4_2__ 1
++__SSSE3__ 1
++__XSAVEOPT__ 1
++__XSAVE__ 1
++__corei7 1
++__corei7__ 1
++__tune_corei7__ 1
+-__k8
+-__k8__
+-__tune_k8__
+@ -march=x86-64 -msse4a -mno-sse4a
+@ -march=haswell -mno-sse4a -msse4a
++__AVX2__ 1
++__AVX__ 1
++__BMI2__ 1
++__BMI__ 1
++__CRC32__ 1
++__F16C__ 1
++__FMA__ 1
++__FSGSBASE__ 1
++__GCC_HAVE_SYNC_COMPARE_AND_SWAP_16 1
++__INVPCID__ 1
++__LAHF_SAHF__ 1
++__LZCNT__ 1
++__MOVBE__ 1
++__PCLMUL__ 1
++__POPCNT__ 1
++__RDRND__ 1
++__SSE3__ 1
++__SSE4A__ 1
++__SSE4_1__ 1
++__SSE4_2__ 1
++__SSSE3__ 1
++__XSAVEOPT__ 1
++__XSAVE__ 1
++__corei7 1
++__corei7__ 1
++__tune_corei7__ 1
+-__k8
+-__k8__
+-__tune_k8__
+@ -march=x86-64 -mssse3 -mno-ssse3
+@ -march=haswell -mno-ssse3 -mssse3
++__AVX2__ 1
++__AVX__ 1
++__BMI2__ 1
++__BMI__ 1
++__CRC32__ 1
++__F16C__ 1
++__FMA__ 1
++__FSGSBASE__ 1
++__GCC_HAVE_SYNC_COMPARE_AND_SWAP_16 1
++__INVPCID__ 1
++__LAHF_SAHF__ 1
++__LZCNT__ 1
++__MOVBE__ 1
++__PCLMUL__ 1
++__POPCNT__ 1
++__RDRND__ 1
++__SSE3__ 1
++__SSE4_1__ 1
++__SSE4_2__ 1
++__SSSE3__ 1
++__XSAVEOPT__ 1
++__XSAVE__ 1
++__corei7 1
++__corei7__ 1
++__tune_corei7__ 1
+-__k8
+-__k8__
+-__tune_k8__
+@ -march=x86-64 -mtbm -mno-tbm
+@ -march=haswell -mno-tbm -mtbm
++__AVX2__ 1
++__AVX__ 1
++__BMI2__ 1
++__BMI__ 1
++__CRC32__ 1
++__F16C__ 1
++__FMA__ 1
++__FSGSBASE__ 1
++__GCC_HAVE_SYNC_COMPARE_AND_SWAP_16 1
++__INVPCID__ 1
++__LAHF_SAHF__ 1
++__LZCNT__ 1
++__MOVBE__ 1
++__PCLMUL__ 1
++__POPCNT__ 1
++__RDRND__ 1
++__SSE3__ 1
++__SSE4_1__ 1
++__SSE4_2__ 1
++__SSSE3__ 1
++__TBM__ 1
++__XSAVEOPT__ 1
++__XSAVE__ 1
++__corei7 1
++__corei7__ 1
++__tune_corei7__ 1
+-__k8
+-__k8__
+-__tune_k8__
+@ -march=x86-64 -mtsxldtrk -mno-tsxldtrk
+@ -march=haswell -mno-tsxldtrk -mtsxldtrk
++__AVX2__ 1
++__AVX__ 1
++__BMI2__ 1
++__BMI__ 1
++__CRC32__ 1
++__F16C__ 1
++__FMA__ 1
++__FSGSBASE__ 1
++__GCC_HAVE_SYNC_COMPARE_AND_SWAP_16 1
++__INVPCID__ 1
++__LAHF_SAHF__ 1
++__LZCNT__ 1
++__MOVBE__ 1
++__PCLMUL__ 1
++__POPCNT__ 1
++__RDRND__ 1
++__SSE3__ 1
++__SSE4_1__ 1
++__SSE4_2__ 1
++__SSSE3__ 1
++__TSXLDTRK__ 1
++__XSAVEOPT__ 1
++__XSAVE__ 1
++__corei7 1
++__corei7__ 1
++__tune_corei7__ 1
+-__k8
+-__k8__
+-__tune_k8__
+@ -march=x86-64 -muintr -mno-uintr
+@ -march=haswell -mno-uintr -muintr
++__AVX2__ 1
++__AVX__ 1
++__BMI2__ 1
++__BMI__ 1
++__CRC32__ 1
++__F16C__ 1
++__FMA__ 1
++__FSGSBASE__ 1
++__GCC_HAVE_SYNC_COMPARE_AND_SWAP_16 1
++__INVPCID__ 1
++__LAHF_SAHF__ 1
++__LZCNT__ 1
++__MOVBE__ 1
++__PCLMUL__ 1
++__POPCNT__ 1
++__RDRND__ 1
++__SSE3__ 1
++__SSE4_1__ 1
++__SSE4_2__ 1
++__SSSE3__ 1
++__UINTR__ 1
++__XSAVEOPT__ 1
++__XSAVE__ 1
++__corei7 1
++__corei7__ 1
++__tune_corei7__ 1
+-__k8
+-__k8__
+-__tune_k8__
+@ -march=x86-64 -musermsr -mno-usermsr
+@ -march=haswell -mno-usermsr -musermsr
++__AVX2__ 1
++__AVX__ 1
++__BMI2__ 1
++__BMI__ 1
++__CRC32__ 1
++__F16C__ 1
++__FMA__ 1
++__FSGSBASE__ 1
++__GCC_HAVE_SYNC_COMPARE_AND_SWAP_16 1
++__INVPCID__ 1
++__LAHF_SAHF__ 1
++__LZCNT__ 1
++__MOVBE__ 1
++__PCLMUL__ 1
++__POPCNT__ 1
++__RDRND__ 1
++__SSE3__ 1
++__SSE4_1__ 1
++__SSE4_2__ 1
++__SSSE3__ 1
++__USERMSR__ 1
++__XSAVEOPT__ 1
++__XSAVE__ 1
++__corei7 1
++__corei7__ 1
++__tune_corei7__ 1
+-__k8
+-__k8__
+-__tune_k8__
+@ -march=x86-64 -mvaes -mno-vaes
+@ -march=haswell -mno-vaes -mvaes
++__AES__ 1
++__AVX2__ 1
++__AVX__ 1
++__BMI2__ 1
++__BMI__ 1
++__CRC32__ 1
++__F16C__ 1
++__FMA__ 1
++__FSGSBASE__ 1
++__GCC_HAVE_SYNC_COMPARE_AND_SWAP_16 1
++__INVPCID__ 1
++__LAHF_SAHF__ 1
++__LZCNT__ 1
++__MOVBE__ 1
++__PCLMUL__ 1
++__POPCNT__ 1
++__RDRND__ 1
++__SSE3__ 1
++__SSE4_1__ 1
++__SSE4_2__ 1
++__SSSE3__ 1
++__VAES__ 1
++__XSAVEOPT__ 1
++__XSAVE__ 1
++__corei7 1
++__corei7__ 1
++__tune_corei7__ 1
+-__k8
+-__k8__
+-__tune_k8__
+@ -march=x86-64 -mvpclmulqdq -mno-vpclmulqdq
+@ -march=haswell -mno-vpclmulqdq -mvpclmulqdq
++__AVX2__ 1
++__AVX__ 1
++__BMI2__ 1
++__BMI__ 1
++__CRC32__ 1
++__F16C__ 1
++__FMA__ 1
++__FSGSBASE__ 1
++__GCC_HAVE_SYNC_COMPARE_AND_SWAP_16 1
++__INVPCID__ 1
++__LAHF_SAHF__ 1
++__LZCNT__ 1
++__MOVBE__ 1
++__PCLMUL__ 1
++__POPCNT__ 1
++__RDRND__ 1
++__SSE3__ 1
++__SSE4_1__ 1
++__SSE4_2__ 1
++__SSSE3__ 1
++__VPCLMULQDQ__ 1
++__XSAVEOPT__ 1
++__XSAVE__ 1
++__corei7 1
++__corei7__ 1
++__tune_corei7__ 1
+-__k8
+-__k8__
+-__tune_k8__
+@ -march=x86-64 -mvzeroupper -mno-vzeroupper
+@ -march=haswell -mno-vzeroupper -mvzeroupper
++__AVX2__ 1
++__AVX__ 1
++__BMI2__ 1
++__BMI__ 1
++__CRC32__ 1
++__F16C__ 1
++__FMA__ 1
++__FSGSBASE__ 1
++__GCC_HAVE_SYNC_COMPARE_AND_SWAP_16 1
++__INVPCID__ 1
++__LAHF_SAHF__ 1
++__LZCNT__ 1
++__MOVBE__ 1
++__PCLMUL__ 1
++__POPCNT__ 1
++__RDRND__ 1
++__SSE3__ 1
++__SSE4_1__ 1
++__SSE4_2__ 1
++__SSSE3__ 1
++__XSAVEOPT__ 1
++__XSAVE__ 1
++__corei7 1
++__corei7__ 1
++__tune_corei7__ 1
+-__k8
+-__k8__
+-__tune_k8__
+@ -march=x86-64 -mwaitpkg -mno-waitpkg
+@ -march=haswell -mno-waitpkg -mwaitpkg
++__AVX2__ 1
++__AVX__ 1
++__BMI2__ 1
++__BMI__ 1
++__CRC32__ 1
++__F16C__ 1
++__FMA__ 1
++__FSGSBASE__ 1
++__GCC_HAVE_SYNC_COMPARE_AND_SWAP_16 1
++__INVPCID__ 1
++__LAHF_SAHF__ 1
++__LZCNT__ 1
++__MOVBE__ 1
++__PCLMUL__ 1
++__POPCNT__ 1
++__RDRND__ 1
++__SSE3__ 1
++__SSE4_1__ 1
++__SSE4_2__ 1
++__SSSE3__ 1
++__WAITPKG__ 1
++__XSAVEOPT__ 1
++__XSAVE__ 1
++__corei7 1
++__corei7__ 1
++__tune_corei7__ 1
+-__k8
+-__k8__
+-__tune_k8__
+@ -march=x86-64 -mwbnoinvd -mno-wbnoinvd
+@ -march=haswell -mno-wbnoinvd -mwbnoinvd
++__AVX2__ 1
++__AVX__ 1
++__BMI2__ 1
++__BMI__ 1
++__CRC32__ 1
++__F16C__ 1
++__FMA__ 1
++__FSGSBASE__ 1
++__GCC_HAVE_SYNC_COMPARE_AND_SWAP_16 1
++__INVPCID__ 1
++__LAHF_SAHF__ 1
++__LZCNT__ 1
++__MOVBE__ 1
++__PCLMUL__ 1
++__POPCNT__ 1
++__RDRND__ 1
++__SSE3__ 1
++__SSE4_1__ 1
++__SSE4_2__ 1
++__SSSE3__ 1
++__WBNOINVD__ 1
++__XSAVEOPT__ 1
++__XSAVE__ 1
++__corei7 1
++__corei7__ 1
++__tune_corei7__ 1
+-__k8
+-__k8__
+-__tune_k8__
+@ -march=x86-64 -mwidekl -mno-widekl
+@ -march=haswell -mno-widekl -mwidekl
++__AVX2__ 1
++__AVX__ 1
++__BMI2__ 1
++__BMI__ 1
++__CRC32__ 1
++__F16C__ 1
++__FMA__ 1
++__FSGSBASE__ 1
++__GCC_HAVE_SYNC_COMPARE_AND_SWAP_16 1
++__INVPCID__ 1
++__KL__ 1
++__LAHF_SAHF__ 1
++__LZCNT__ 1
++__MOVBE__ 1
++__PCLMUL__ 1
++__POPCNT__ 1
++__RDRND__ 1
++__SSE3__ 1
++__SSE4_1__ 1
++__SSE4_2__ 1
++__SSSE3__ 1
++__WIDEKL__ 1
++__XSAVEOPT__ 1
++__XSAVE__ 1
++__corei7 1
++__corei7__ 1
++__tune_corei7__ 1
+-__k8
+-__k8__
+-__tune_k8__
+@ -march=x86-64 -mx87 -mno-x87
+@ -march=haswell -mno-x87 -mx87
++__AVX2__ 1
++__AVX__ 1
++__BMI2__ 1
++__BMI__ 1
++__CRC32__ 1
++__F16C__ 1
++__FMA__ 1
++__FSGSBASE__ 1
++__GCC_HAVE_SYNC_COMPARE_AND_SWAP_16 1
++__INVPCID__ 1
++__LAHF_SAHF__ 1
++__LZCNT__ 1
++__MOVBE__ 1
++__PCLMUL__ 1
++__POPCNT__ 1
++__RDRND__ 1
++__SSE3__ 1
++__SSE4_1__ 1
++__SSE4_2__ 1
++__SSSE3__ 1
++__XSAVEOPT__ 1
++__XSAVE__ 1
++__corei7 1
++__corei7__ 1
++__tune_corei7__ 1
+-__k8
+-__k8__
+-__tune_k8__
+@ -march=x86-64 -mxop -mno-xop
+@ -march=haswell -mno-xop -mxop
++__AVX2__ 1
++__AVX__ 1
++__BMI2__ 1
++__BMI__ 1
++__CRC32__ 1
++__F16C__ 1
++__FMA4__ 1
++__FMA__ 1
++__FSGSBASE__ 1
++__GCC_HAVE_SYNC_COMPARE_AND_SWAP_16 1
++__INVPCID__ 1
++__LAHF_SAHF__ 1
++__LZCNT__ 1
++__MOVBE__ 1
++__PCLMUL__ 1
++__POPCNT__ 1
++__RDRND__ 1
++__SSE3__ 1
++__SSE4A__ 1
++__SSE4_1__ 1
++__SSE4_2__ 1
++__SSSE3__ 1
++__XOP__ 1
++__XSAVEOPT__ 1
++__XSAVE__ 1
++__corei7 1
++__corei7__ 1
++__tune_corei7__ 1
+-__k8
+-__k8__
+-__tune_k8__
+@ -march=x86-64 -mxsave -mno-xsave
+@ -march=haswell -mno-xsave -mxsave
++__AVX2__ 1
++__AVX__ 1
++__BMI2__ 1
++__BMI__ 1
++__CRC32__ 1
++__F16C__ 1
++__FMA__ 1
++__FSGSBASE__ 1
++__GCC_HAVE_SYNC_COMPARE_AND_SWAP_16 1
++__INVPCID__ 1
++__LAHF_SAHF__ 1
++__LZCNT__ 1
++__MOVBE__ 1
++__PCLMUL__ 1
++__POPCNT__ 1
++__RDRND__ 1
++__SSE3__ 1
++__SSE4_1__ 1
++__SSE4_2__ 1
++__SSSE3__ 1
++__XSAVEOPT__ 1
++__XSAVE__ 1
++__corei7 1
++__corei7__ 1
++__tune_corei7__ 1
+-__k8
+-__k8__
+-__tune_k8__
+@ -march=x86-64 -mxsavec -mno-xsavec
+@ -march=haswell -mno-xsavec -mxsavec
++__AVX2__ 1
++__AVX__ 1
++__BMI2__ 1
++__BMI__ 1
++__CRC32__ 1
++__F16C__ 1
++__FMA__ 1
++__FSGSBASE__ 1
++__GCC_HAVE_SYNC_COMPARE_AND_SWAP_16 1
++__INVPCID__ 1
++__LAHF_SAHF__ 1
++__LZCNT__ 1
++__MOVBE__ 1
++__PCLMUL__ 1
++__POPCNT__ 1
++__RDRND__ 1
++__SSE3__ 1
++__SSE4_1__ 1
++__SSE4_2__ 1
++__SSSE3__ 1
++__XSAVEC__ 1
++__XSAVEOPT__ 1
++__XSAVE__ 1
++__corei7 1
++__corei7__ 1
++__tune_corei7__ 1
+-__k8
+-__k8__
+-__tune_k8__
+@ -march=x86-64 -mxsaveopt -mno-xsaveopt
+@ -march=haswell -mno-xsaveopt -mxsaveopt
++__AVX2__ 1
++__AVX__ 1
++__BMI2__ 1
++__BMI__ 1
++__CRC32__ 1
++__F16C__ 1
++__FMA__ 1
++__FSGSBASE__ 1
++__GCC_HAVE_SYNC_COMPARE_AND_SWAP_16 1
++__INVPCID__ 1
++__LAHF_SAHF__ 1
++__LZCNT__ 1
++__MOVBE__ 1
++__PCLMUL__ 1
++__POPCNT__ 1
++__RDRND__ 1
++__SSE3__ 1
++__SSE4_1__ 1
++__SSE4_2__ 1
++__SSSE3__ 1
++__XSAVEOPT__ 1
++__XSAVE__ 1
++__corei7 1
++__corei7__ 1
++__tune_corei7__ 1
+-__k8
+-__k8__
+-__tune_k8__
+@ -march=x86-64 -mxsaves -mno-xsaves
+@ -march=haswell -mno-xsaves -mxsaves
++__AVX2__ 1
++__AVX__ 1
++__BMI2__ 1
++__BMI__ 1
++__CRC32__ 1
++__F16C__ 1
++__FMA__ 1
++__FSGSBASE__ 1
++__GCC_HAVE_SYNC_COMPARE_AND_SWAP_16 1
++__INVPCID__ 1
++__LAHF_SAHF__ 1
++__LZCNT__ 1
++__MOVBE__ 1
++__PCLMUL__ 1
++__POPCNT__ 1
++__RDRND__ 1
++__SSE3__ 1
++__SSE4_1__ 1
++__SSE4_2__ 1
++__SSSE3__ 1
++__XSAVEOPT__ 1
++__XSAVES__ 1
++__XSAVE__ 1
++__corei7 1
++__corei7__ 1
++__tune_corei7__ 1
+-__k8
+-__k8__
+-__tune_k8__

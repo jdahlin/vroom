@@ -905,14 +905,14 @@ generator, T14 KUnit, T15 static sizes, T13, T16, T17 after PIC/PIE.
   getOutputSectionName); linker-defined __ehdr_start, _GLOBAL_OFFSET_TABLE_,
   _DYNAMIC, __init_array_start..., _etext, _edata, __bss_start, _end.  The
   .got, PLT and copies follow the symbol table order (ids depended on the
-  threads: a link was not reproducible).  `bench/vlink-dyn.py`: 24/24, clang's
+  threads: a link was not reproducible).  `vtest suite vlink-dyn`: 24/24, clang's
   and vpp's objects in PIE, no-PIE and -z now run as with lld; vcc built by
   vpp and linked by vlink (no clang in the link) passes the vcc suite, and
   rebuilds itself to byte-identical objects.)  Left: arm64; `-shared` on
   x86-64; TLS relocations against shared-object symbols; IFUNC/IRELATIVE (a
   static glibc link); versioned references (foo@V); lld byte identity of the
   dynamic sections; `--gc-sections` with shared objects.
-  *Validate:* `bench/vlink-dyn.py`; vcc linked by vlink (`make VCC_CC=` a vpp + vlink wrapper).
+  *Validate:* `vtest suite vlink-dyn`; vcc linked by vlink (`make VCC_CC=` a vpp + vlink wrapper).
 - [ ] **Relocations**: (done: GOT relaxation adrp+ldr -> adrp+add / nop+adr
   as lld; orphans placed by lld's coarse rank (sections without inputs do not count; nothing with inputs after: at the very end, as lld); `.got` for
   `ADR_GOT_PAGE`/`LD64_GOT_LO12_NC` against globals, 0 for undefined weak,

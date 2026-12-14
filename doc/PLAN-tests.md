@@ -320,3 +320,23 @@ Checks and what clang's answer can be keyed on:
 removed from `src/ci-tests.cmake`) until each claim check has its snapshot; it is deleted with the last one.
 The snapshot mode (`vtest snapshot cxx-sema`, `LLVM=/usr/lib/llvm-23`) records the clang version in the file
 headers so a drift shows in a diff.
+
+Left: `vcc-gcc-dg.py` and `vcc-torture-execute.py` (need the fetched work/testsuites/gcc and share torture_directives with the compile harnesses); `vcc-x86.py` stays because bitint, abi and runtime harnesses import it as a module and `--objcmp`, `--vlink`, `--fpcheck` have no vtest equivalent yet.
+
+- T7, assembly contracts: `suite-asm-contracts.cpp`: `switch-bitsets` (10), `constant-control` (8), `slot-observable` (16, with the
+  mutant that must be rejected) and `opt-rules-compile` (208 compiles).  `vcc-opt-rules.py`'s shape checks were off (`DIRECT_LEVELS`
+  is empty since the direct emitter went), so it only compiled and ran the probes; they run in `suite vcc` (the callee-saved
+  register check of its `_start` stub and `--tail-obj`'s R_AARCH64 relocation check have no replacement yet).  virgen's 101
+  units are files under `src/test/vir/virgen`.
+
+- T7, x86features: `suite x86features` (355 cases against src/test/x86features/expected.txt, taken once from clang; `x86native-test.c` is now the unit test `unit-x86native`).  The cases run on the pool's threads: the regression test of a bug found here (shared canonical macros kept -dM parameter tokens in a job's buffer, fixed in macro.cpp).
+- T7, x86target: `suite x86target` (344: probes.txt = clang's verdicts and LLVM signatures taken once, the variadic programs linked with clang's callee and caller assembly in src/test/x86target/variadic, run natively); 0.5 s vs 10.7 s.  Not kept: the declaration-cache replay of the nested-target probe.
+- T7, opt-debug: `suite opt-debug` (4 levels; llvm-dwarfdump --verify not kept).
+- T7, x86-leaf-frame: `suite x86-leaf-frame` (12; the mixed-policy `--batch` cache replay, the signal-unwind probe and dwarfdump verify are not kept).
+- T7, vir-x86: `suite vir-x86` (38: checks.txt directives over the vir_x86_*.c probes, expected outputs from clang -O2 taken once, allocator diagnostics, the C++ direct builder and its options; 0.3 s vs 14 s).  Not kept: the 55 cxx/run programs built with -fvir-cxx=only against clang++ (suite cxx-run runs them), the llvm tools.  vlink runs as a program of its own (a forked thread-pool process deadlocked).
+- T7, native programs: `src/bin/vtest/native.{h,cpp}` links objects with vlink (in a forked child) against the host's glibc
+  (crt files, libgcc, libc) and runs them: suites `interrupt` (24), `host-dispatch` (CRC32C/lexer SIMD combinations, probe
+  built by vpp against libc++), `vlink-dyn` (30: six programs, five modes, outputs `src/test/vlink-dyn/*.expected` taken once
+  from clang + lld, dynamic section read in process) replace `vcc-interrupt.py`, `vcc-host-dispatch.py`, `vlink-dyn.py`.  Not
+  kept: clang's half of interrupt's diagnostic comparison, the `--qemu` baseline CPUs of host-dispatch, lld as the second
+  linker of vlink-dyn.

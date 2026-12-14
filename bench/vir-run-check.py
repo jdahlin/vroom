@@ -18,10 +18,36 @@ import argparse, os, random, re, shutil, subprocess, sys, tempfile
 from concurrent.futures import ThreadPoolExecutor
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from hostenv import BUILD, llvm
-import importlib
-vir_dump = importlib.import_module('vir-dump')
 
 R = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+SUITES = ['vcc', 'gcc-torture', 'tcc-tests2', 'c90']
+RES = subprocess.run([llvm('clang'), '-print-resource-dir'], capture_output=True, text=True).stdout.strip() + '/include'
+# the suites' flags (vtest's c_native_flags): the test runtime's headers, gcc's leniency for old code
+FLAGS = ['-nostdinc', '-I', f'{R}/src/test/rt/include', '-isystem', RES, '-fno-PIE',
+         '-w', '-Wno-error=implicit-function-declaration', '-Wno-error=implicit-int',
+         '-Wno-error=int-conversion', '-Wno-error=incompatible-pointer-types',
+         '-Wno-error=return-type', '-Wno-error=incompatible-function-pointer-types',
+         '-fno-strict-aliasing', '-ffp-contract=off']
+
+
+def sources(pat):
+    out = []
+    for s in SUITES:
+        for root, _, files in os.walk(f'{R}/src/test/{s}'):
+            for f in files:
+                p = os.path.join(root, f)
+                if f.endswith('.c') and (not pat or pat in p):
+                    out.append(p)
+    return sorted(out)
+
+
+def units(stderr):
+    """(function, unit text) of each '; function F after P' block"""
+    parts = re.split(r'^; function (\S+) after \S+\n', stderr, flags=re.M)
+    for k in range(1, len(parts), 2):
+        text = parts[k + 1]
+        m = re.search(r'^\}\n', text, re.M)
+        yield parts[k], text[:m.end()] if m else text
 CTYPE = {'int': 'long', 'f32': 'float', 'f64': 'double'}
 
 
@@ -125,7 +151,7 @@ def one(a, src):
     work = tempfile.mkdtemp(dir=a.tmp)
     try:
         obj = f'{work}/t.o'
-        p = subprocess.run([f'{a.bin}/vpp', f'--target={a.target}', f'-O{a.O}'] + vir_dump.FLAGS +
+        p = subprocess.run([f'{a.bin}/vpp', f'--target={a.target}', f'-O{a.O}'] + FLAGS +
                            ['-fvir-dump-after=canon', '-c', '-o', obj, src],
                            capture_output=True, text=True, errors='replace', timeout=120)
         if p.returncode < 0:
@@ -145,7 +171,7 @@ def one(a, src):
         nm = subprocess.run([llvm('llvm-nm'), '--defined-only', obj], capture_output=True, text=True).stdout
         globals_ = set(re.findall(r'^\S+ T (\S+)$', nm, re.M))
         cases, bad = [], []
-        for fn, unit in vir_dump.units(p.stderr):
+        for fn, unit in units(p.stderr):
             if fn == 'main' or fn not in globals_:
                 continue
             sig = signature_of(unit, fn)
@@ -241,7 +267,7 @@ def main():
     if a.target.startswith('aarch64') and os.uname().machine != 'aarch64':
         a.runner = ['qemu-aarch64', '-L', '/usr/aarch64-linux-gnu']
     keep = os.environ.get('KEEP')
-    srcs = vir_dump.sources(a.pat)
+    srcs = sources(a.pat)
     total = failed = functions = 0
     with ThreadPoolExecutor(a.j) as ex:
         for rel, bad, n in ex.map(lambda s: one(a, s), srcs):

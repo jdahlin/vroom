@@ -1,0 +1,160 @@
+# Each section: a C file of src/test/vcc, compiled at -O3 and -O2 (levels=3: -O3 only) with the VIR checks and
+# reports on, run as assembly and as vpp's own object against FILE.expected[-LABEL] (clang -O2's output, taken once).
+# Directives (FN, A,B: function names):  lowered NAMES   in FN TEXT   notin FN TEXT   re FN REGEX   notre FN REGEX
+#   count FN N TEXT   countre FN N REGEX   atmost FN N REGEX   vectorized NAMES        @T@ = a call or a jmp to a function
+@ vir_x86_leaf.c
+lowered vx_shift vx_stack vx_fp vx_rotate vx_f32 vx_f64 vx_i32 vx_sum vx_series vx_division vx_srem vx_udiv64 vx_udiv32 vx_index_reuse vx_index_siblings vx_index_loop
+in vx_f32 mulps
+in vx_f64 mulpd
+in vx_i32 paddd
+in vx_sum paddq
+in vx_series paddq
+atmost vx_index_reuse 1 imulq\s+\$80,
+@ vir_break_dup.c
+lowered run
+@ vir_loop_rotate.c
+lowered sum nest skips twoways str middle counted
+@ vir_join_dup.c
+lowered search chain onearm cmp1 cmp2
+@ vir_low32.c
+lowered lowloop wideloop lowselect wideselect narrowarg widearg
+@ vir_x86_scratch.c
+lowered rotate negd absd negf absf
+@ vir_x86_frame.c
+lowered frames pressure callee
+notre pressure pushq\s+%rbp
+re pressure \.cfi_offset\s+%rbp
+@ vir_x86_frame.c levels=3 label=keep-frame -fno-omit-frame-pointer
+lowered frames pressure callee
+re pressure pushq\s+%rbp
+@ vir_record_words.c
+lowered token_copy wrapper produce adjusted rotate read_old
+notin token_copy %rsp
+notin token_copy %rbp
+re wrapper @T@produce\b
+notin wrapper movups
+@ vir_byte_or.c
+lowered one_vector with_tail short_scan volatile_scan mutating_scan
+re one_vector,with_tail movups\s+[^\n]*\([^)]*\),
+notre short_scan,volatile_scan,mutating_scan movups\s+[^\n]*\([^)]*\),
+@ vir_x86_cmpmem.c
+lowered left right full32 sign8 zero8 sign16 indexed keep vol outside narrow
+re left,right,indexed cmpq\s+[^\n]*\(%
+re full32 cmpl\s+[^\n]*\(%
+re sign8,zero8 cmpb\s+[^\n]*\(%
+re sign16 cmpw\s+[^\n]*\(%
+notre keep,vol,narrow cmp[bwlq]\s+[^\n]*\(%
+@ vir_x86_testmem.c
+lowered flag8 flag16 flag32 flag64 indexed branch8 vol sign shared sharedmask member keep
+re flag8,branch8 testb\s+\$[^,]+,.*\(%
+re flag16 testw\s+\$[^,]+,.*\(%
+re flag32 testl\s+\$[^,]+,.*\(%
+re flag64 testq\s+\$[^,]+,.*\(%
+countre vol 1 movzbl\s+\(
+notre vol testb\s+\$[^,]+,.*\(%
+@ vir_x86_blocks.c
+lowered copy1 copy24 copy127 copy128 copy129 zero24 zero256 zero257 zero_local readbyte frame_words frame_test dynamic nonzero lowzero
+notin copy24,zero24,zero_local rep 
+in copy24,zero24,zero_local movups
+re zero_local movups\s+%xmm\d+,\s*[^\n]*\(%r(?:sp|bp)\)
+re frame_test testb\s+\$8,\s*[^\n]*\(%r(?:sp|bp)\)
+notin frame_words %rsp
+notin frame_words %rbp
+notin nonzero rep 
+notre nonzero @T@memset
+re copy129,zero257,dynamic rep |@T@mem(?:cpy|set)
+@ vir_x86_ext.c
+lowered clean trim mask signedload fromcall
+notin mask movslq
+@ vir_x86_select.c
+lowered choose uchoose keep boolean pointer
+in choose,uchoose,keep,boolean,pointer cmov
+@ vir_x86_bytes.c
+lowered be16 be32 signed32 signedlow32 signedvol32 be64 be48 offset32 bev64 indexed16 indexed32 bev16 signed16 changed
+in be16 rorw
+in be16 movzwl
+in be32 bswapl
+in signed32 bswapl
+in signed32 movslq
+notin signedlow32,signedvol32 bswap
+in be64 bswapq
+in be48,offset32 bswapl
+count bev64 8 movzbl
+notin bev64 bswap
+re indexed16,indexed32 \(%\w+,%\w+,1\)
+count bev16 2 movzbl
+notin bev16 rorw
+@ vir_x86_inline.c
+lowered work
+notre work @T@
+@ vir_inline_context.c
+lowered wrapped layer1 layer2 constant0 constant1 general ignored0 ignored1
+notre constant0,constant1,wrapped @T@
+re layer1,layer2 @T@wrapped\b
+re general @T@specialize\b
+re ignored0,ignored1 @T@unused\b
+@ vir_inline_large.c
+lowered helper large reference
+re large @T@helper\b
+@ vir_short_memcmp.c
+lowered word reversed ordered changed narrowed
+in ordered,narrowed memcmp
+notin word,reversed,changed memcmp
+@ vir_slot_width.c
+lowered mix32 signed32 mix16 mix8 loop32
+notin mix32,signed32,mix16,mix8 %rsp
+notin mix32,signed32,mix16,mix8 %rbp
+@ vir_pointer_load.c
+lowered chain bits mixed alias across volatile_root
+@ vir_x86_nsw_index.c
+lowered be16p be16cast be32cast be64cast load4signed store4signed shared keep_input rawshift vol min32 min64 clean16 clean8 change pressure_indices
+notin clean16,clean8 movslq
+re be16p,be16cast \(%\w+,%\w+,2\)
+re be32cast,load4signed,store4signed \(%\w+,%\w+,4\)
+re be64cast \(%\w+,%\w+,8\)
+in rawshift shll
+count vol 2 movzbl
+notin vol rorw
+@ vir_x86_nsw_index.c levels=3 label=wrap -fwrapv -DWRAP_MODE
+lowered be16p be16cast be32cast be64cast load4signed store4signed shared keep_input rawshift vol min32 min64 clean16 clean8 change pressure_indices
+in be16cast shll
+@ vir_x86_index.c
+lowered load8 load4 load2 load1 store8 store4 cast8 cast4 cast2 caststore4 castmod cast3 sharedcast
+re load8,store8,cast8,castmod \(%\w+,%\w+,8\)
+re load4,store4,cast4,caststore4 \(%\w+,%\w+,4\)
+re load2,cast2 \(%\w+,%\w+,2\)
+re load1 \(%\w+,%\w+,1\)
+@ vir_vector_stride.c
+lowered stride intstride wide reverse ordered residue gather carry chain maxval maxindex lastnegative
+vectorized stride intstride wide reverse ordered residue gather carry chain maxval maxindex lastnegative
+in stride,intstride,ordered,gather,carry mulps
+in reverse addpd
+in residue addps
+@ vir_x86_dispatch.c
+lowered dense byte_switch signed_range high shigh atom
+re byte_switch movzbl\s+[^\n]+, %r10d
+notre byte_switch mov[lq]\s+%r10d?,
+@ vir_x86_tls.c
+lowered tls_member tls_update
+@ vir_x86_computed_goto.c
+lowered dispatch
+@ vir_x86_cas.c
+lowered cas32 cas64 fetch_update
+@ vir_x86_asm_barrier.c
+lowered keep check spin breakpoint
+in check ud2
+in spin pause
+in breakpoint int3
+@ vir_x86_struct_call.c
+lowered swap_pair change_mixed crowded change_large separate main
+notin separate movups
+notin separate rep movs
+@ vir_x86_calls.c
+lowered ints floats caller indirect variadic_caller
+@ vir_x86_vectors.c
+lowered eq ne lt le gt ge compare mul cvt cvt64 negate
+in eq,ne,lt,le,gt,ge cmpps
+in mul pmuludq
+in cvt cvtdq2ps
+in cvt64 unpcklpd
+in negate psllq
