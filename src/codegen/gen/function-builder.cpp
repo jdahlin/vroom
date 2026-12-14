@@ -1776,10 +1776,8 @@ bool classify(vir::Target target, const Field *fields, uint32_t count,
                 if (!scalar_is_float(fields[k].scalar) && !fields[k].half)
                     integer = true;
             }
-        /* (an eightbyte of padding alone is NO_CLASS: no register.  A
-           leading one: not yet) */
-        if (!used && !out.pieces)
-            return false;
+        /* (an eightbyte of padding alone is NO_CLASS: no register, a
+           leading one too: clang passes the second alone, its offset kept) */
         if (!used)
             continue;
         uint32_t piece = out.pieces++;
