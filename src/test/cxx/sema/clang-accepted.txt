@@ -1889,6 +1889,7 @@ CXX/temp/temp.fct.spec/temp.deduct/temp.deduct.conv/p4.cpp:34 -std=gnu++17
 CXX/temp/temp.fct.spec/temp.deduct/temp.deduct.conv/p4.cpp:50 -std=c++11
 CXX/temp/temp.fct.spec/temp.deduct/temp.deduct.conv/p4.cpp:50 -std=c++17
 CXX/temp/temp.fct.spec/temp.deduct/temp.deduct.conv/p4.cpp:50 -std=gnu++17
+CXX/temp/temp.fct.spec/temp.deduct/temp.deduct.conv/p5.cpp:61 -std=c++1z
 CXX/temp/temp.fct.spec/temp.deduct/temp.deduct.type/p9-0x.cpp:33 -std=c++11
 CXX/temp/temp.fct.spec/temp.deduct/temp.deduct.type/p9-0x.cpp:62 -std=c++11
 CXX/temp/temp.fct.spec/temp.deduct/temp.deduct.type/p9-0x.cpp:65 -std=c++11
