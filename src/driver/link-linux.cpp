@@ -42,7 +42,7 @@ bool linux_triple(const char *t)
 bool gcc_directory(const char *sysroot, char *out, size_t cap)
 {
     for (int version = 30; version >= 4; version--) {
-        std::array<char, PATH_MAX> probe;
+        std::array<char, PATH_MAX> probe{};
 
         snprintf(probe.data(), probe.size(), "%s/usr/lib/gcc/%s/%d/crtbeginS.o",
                  sysroot, kGnuTriple, version);
@@ -58,12 +58,12 @@ bool gcc_directory(const char *sysroot, char *out, size_t cap)
 /* the directory of crt1.o and libc.so: /usr/lib/x86_64-linux-gnu, /lib/x86_64-linux-gnu or /usr/lib64 */
 bool libc_directory(const char *sysroot, char *out, size_t cap)
 {
-    static constexpr const char *const candidates[] = {
-        "/usr/lib/x86_64-linux-gnu", "/lib/x86_64-linux-gnu", "/usr/lib64",
-        "/lib64"};
+    static constexpr std::array candidates{"/usr/lib/x86_64-linux-gnu",
+                                           "/lib/x86_64-linux-gnu",
+                                           "/usr/lib64", "/lib64"};
 
     for (const char *candidate : candidates) {
-        std::array<char, PATH_MAX> probe;
+        std::array<char, PATH_MAX> probe{};
 
         snprintf(probe.data(), probe.size(), "%s%s/crt1.o", sysroot, candidate);
         if (port::path_access(probe.data(), port::ACCESS_READ) == 0) {
@@ -132,7 +132,9 @@ int linux_link_run(int argc, char **argv, const driver::Environment *env,
          strip = false, verbose = false;
     bool rdynamic = false, static_libgcc = false, libcxx = false;
     bool cxx = called_as_cxx(argv[0]);
-    int errfd = env->errfd >= 0 ? env->errfd : 2;
+    int errfd = 2;
+    if (env->errfd >= 0)
+        errfd = env->errfd;
     int nsrc = 0;
 
     for (int i = 1; i < argc; i++) {
@@ -177,7 +179,7 @@ int linux_link_run(int argc, char **argv, const driver::Environment *env,
             nsrc++;
         }
     }
-    std::array<char, PATH_MAX> gcc, libc;
+    std::array<char, PATH_MAX> gcc{}, libc{};
 
     if (!nostdlib && !nostartfiles &&
         (!gcc_directory(sysroot, gcc.data(), gcc.size()) ||
@@ -198,8 +200,9 @@ int linux_link_run(int argc, char **argv, const driver::Environment *env,
         malloc((static_cast<size_t>(argc) + 8) * sizeof(char *)));
     char **made = static_cast<char **>(
         malloc((static_cast<size_t>(argc) + 64) * sizeof(char *)));
-    char (*objects)[PATH_MAX + 32] = static_cast<decltype(objects)>(
-        malloc((static_cast<size_t>(nsrc) + 1) * sizeof(*objects)));
+    using ObjectPath = std::array<char, PATH_MAX + 32>;
+    auto *objects = static_cast<ObjectPath *>(
+        malloc((static_cast<size_t>(nsrc) + 1) * sizeof(ObjectPath)));
     int nl = 0, nc = 1, nm = 0, nobjects = 0, status = 0;
 
     if (!line || !compile || !made || !objects) {
@@ -213,7 +216,7 @@ int linux_link_run(int argc, char **argv, const driver::Environment *env,
     /* a string made here, kept until the end: printf-style */
     auto own = [&](const char *format, const char *a, const char *b = "",
                    const char *c = "") -> char * {
-        std::array<char, PATH_MAX + 64> text;
+        std::array<char, PATH_MAX + 64> text{};
 
         snprintf(text.data(), text.size(), format, a, b, c);
         made[nm] = strdup(text.data());
@@ -319,35 +322,35 @@ int linux_link_run(int argc, char **argv, const driver::Environment *env,
             if (a[1] != 'X')
                 line[nl++] = const_cast<char *>(a);
             line[nl++] = argv[++i];
-        } else if (!strncmp(a, "-l", 2)) {
-            line[nl++] = const_cast<char *>(a);
         } else if (!strncmp(a, "-Wl,",
                             4)) { /* split at the commas, in a copy */
             char *copy = own("%s", a + 4);
 
-            for (char *p = copy, *q; p; p = q) {
+            for (char *p = copy, *q = nullptr; p; p = q) {
                 q = strchr(p, ',');
                 if (q)
                     *q++ = 0;
                 line[nl++] = p;
             }
         } else if (a[0] == '-' && a[1]) {
-            if (driver::link_option_takes_value(a))
+            if (!strncmp(a, "-l", 2))
+                line[nl++] = const_cast<char *>(a);
+            else if (driver::link_option_takes_value(a))
                 i++;
         } else if (!driver::link_is_source(a)) {
             line[nl++] = const_cast<char *>(
                 a); /* an object, an archive or a shared object */
         } else {
-            snprintf(objects[nobjects], sizeof(objects[nobjects]),
+            snprintf(objects[nobjects].data(), objects[nobjects].size(),
                      "%s.vcc-%d.o", out, nobjects);
             int k = nc;
 
             compile[k++] = const_cast<char *>("-c");
             compile[k++] = const_cast<char *>(a);
             compile[k++] = const_cast<char *>("-o");
-            compile[k++] = objects[nobjects];
+            compile[k++] = objects[nobjects].data();
             compile[k] = nullptr;
-            line[nl++] = objects[nobjects++];
+            line[nl++] = objects[nobjects++].data();
             status = driver::job_run(k, compile, env);
         }
     }
@@ -404,9 +407,9 @@ int linux_link_run(int argc, char **argv, const driver::Environment *env,
     if (!status)
         status = link(nl, line, ctx);
     for (int i = 0; i < nobjects; i++) {
-        std::array<char, PATH_MAX + 64> path;
+        std::array<char, PATH_MAX + 64> path{};
 
-        port::path_remove(driver::path_resolve(env->cwd, objects[i],
+        port::path_remove(driver::path_resolve(env->cwd, objects[i].data(),
                                                path.data(), path.size()));
     }
     for (int i = 0; i < nm; i++)

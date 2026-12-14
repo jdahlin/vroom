@@ -75,27 +75,27 @@ bool link_option_takes_value(const char *a)
         "-u",
     });
 
+    bool found = false;
     for (const auto *entry : v)
-        if (!strcmp(a, entry))
-            return true;
-    return false;
+        found = found || !strcmp(a, entry);
+    return found;
 }
 
 bool link_is_source(const char *a)
 {
-    static constexpr const char *const extensions[] = {
-        ".c",  ".S",   ".s",   ".i",   ".ii", ".cc",
-        ".cp", ".cpp", ".cxx", ".c++", ".C",  ".sx"};
+    static constexpr std::array extensions{".c",   ".S",   ".s",  ".i",
+                                           ".ii",  ".cc",  ".cp", ".cpp",
+                                           ".cxx", ".c++", ".C",  ".sx"};
 
     if (!strcmp(a, "-"))
         return true;
     const char *dot = strrchr(a, '.');
     if (!dot)
         return false;
+    bool found = false;
     for (const char *extension : extensions)
-        if (!strcmp(dot, extension))
-            return true;
-    return false;
+        found = found || !strcmp(dot, extension);
+    return found;
 }
 
 bool mingw_link_wanted(int argc, char **argv)
@@ -141,7 +141,7 @@ static bool mingw_runtime_find(const driver::Environment *env, char *path,
         snprintf(path, cap, "%s", v);
         return true;
     }
-    std::array<char, PATH_MAX> self;
+    std::array<char, PATH_MAX> self{};
 
     if (!port::executable_path(self.data(), self.size()))
         return false;
@@ -214,7 +214,7 @@ int mingw_link_run(int argc, char **argv, const driver::Environment *env,
                 "(the MinGW-w64 headers, CRT and import libraries)\n");
         return 1;
     }
-    std::array<char, PATH_MAX> rt;
+    std::array<char, PATH_MAX> rt{};
 
     if (!nostdlib && !nodefaultlibs &&
         !driver::mingw_runtime_find(env, rt.data(), sizeof rt)) {
@@ -344,7 +344,7 @@ int mingw_link_run(int argc, char **argv, const driver::Environment *env,
 
             if (!w)
                 continue;
-            for (char *p = w, *q; p; p = q) {
+            for (char *p = w, *q = nullptr; p; p = q) {
                 q = strchr(p, ',');
                 if (q)
                     *q++ = 0;
@@ -374,8 +374,8 @@ int mingw_link_run(int argc, char **argv, const driver::Environment *env,
         status = driver::job_run(k, cav, env);
     }
     if (!nostdlib && !nodefaultlibs) {
-        static constexpr const char *const tail[] = {"-ladvapi32", "-lshell32",
-                                                     "-luser32", "-lkernel32"};
+        static constexpr std::array tail{"-ladvapi32", "-lshell32", "-luser32",
+                                         "-lkernel32"};
 
         if (static_)
             lav[nl++] = "--start-group";
@@ -397,8 +397,8 @@ int mingw_link_run(int argc, char **argv, const driver::Environment *env,
                 lav[nl++] = "-lpthread";
             if (subsystem && !strcmp(subsystem, "windows"))
                 lav[nl++] = "-lgdi32", lav[nl++] = "-lcomdlg32";
-            for (size_t t = 0; t < sizeof tail / sizeof *tail; t++)
-                lav[nl++] = tail[t];
+            for (const char *library : tail)
+                lav[nl++] = library;
         }
         if (static_)
             lav[nl++] = "--end-group";
@@ -421,7 +421,7 @@ int mingw_link_run(int argc, char **argv, const driver::Environment *env,
     if (!status)
         status = link(nl, lav_storage, ctx);
     for (auto &entry : common::vspan(tmp, ntmp)) {
-        std::array<char, PATH_MAX + 64> path;
+        std::array<char, PATH_MAX + 64> path{};
 
         port::path_remove(
             driver::path_resolve(env->cwd, entry, path.data(), sizeof path));

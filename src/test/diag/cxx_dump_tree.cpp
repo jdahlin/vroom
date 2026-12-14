@@ -1,5 +1,5 @@
 /* diag-flags: -x c++ -std=c++20 */
-/* diag-vpp-flags: -fcxx-dump=tree */
+/* diag-vxx-flags: -fcxx-dump=tree */
 /* the tree's dump reaches every kind of node here without an internal error */
 int f(int x)
 {

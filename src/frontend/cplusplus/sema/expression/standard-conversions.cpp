@@ -113,9 +113,10 @@ AnalysisResult SemanticAnalysis::operand_value(SyntaxRef at,
          record.kind == Type::Kind::Enumeration ||
          record.kind == Type::Kind::Pointer)) {
         auto chosen = semantics[m.node].as<SemanticNode::Kind::Conditional>();
-        SemanticIndex operands[2] = {chosen.when_true(), chosen.when_false()};
-        SemanticIndex values[2];
-        for (int i = 0; i < 2; i++) {
+        std::array<SemanticIndex, 2> operands{chosen.when_true(),
+                                              chosen.when_false()};
+        std::array<SemanticIndex, 2> values{};
+        for (size_t i = 0; i < 2; i++) {
             const SemanticNode &x = semantics[operands[i]];
             ExpressionMeaning arm;
             arm.type = x.type;
@@ -131,7 +132,7 @@ AnalysisResult SemanticAnalysis::operand_value(SyntaxRef at,
         m.type = QualifiedType::make(m.type.unqualified(), cv_none);
         m.category = ValueCategory::Prvalue;
         m.evaluation = Constness::Unknown;
-        m.entity = 0;
+        m.entity = {};
         const NodeOperands third = {.c = values[1]};
         m.node = expression_node(SemanticNode::Kind::Conditional, m,
                                  semantics[condition].at, condition, values[0],
@@ -193,11 +194,11 @@ AnalysisResult SemanticAnalysis::operand_value(SyntaxRef at,
     }
     m.category = ValueCategory::Prvalue;
     converted(m, kind);
-    m.entity = 0;
+    m.entity = {};
     /* the pointer a string literal converts to keeps the literal: C++03's
        conversion to a pointer to non-const characters needs it */
     if (record.kind != Type::Kind::Array)
-        m.string_literal = 0;
+        m.string_literal = {};
     m.zero_literal = false;
     return AnalysisResult::WellFormed;
 }
