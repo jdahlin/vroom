@@ -508,7 +508,20 @@ vcc_tool(vsh OBJECTS vsh_shim LINK_FLAGS ${vcc_ldflags})
 set_target_properties(vsh PROPERTIES OUTPUT_NAME sh RUNTIME_OUTPUT_DIRECTORY "${OUT}/vsh")
 
 # vcc: every tool, the default target
-add_custom_target(vcc ALL DEPENDS vcc-shim vsh vccd ${vtest_dep} lextest vpp vlink vasm virtest viralloc task-test)
+# ---- libvcc.a: what vcc's own link of a host program needs of GCC's libgcc and
+# crtbegin.o on x86-64 Linux (128-bit division and float conversions, __dso_handle), from src/runtime
+# (the sources of libvccrt.a); vccd adds it beside itself before -lc
+set(libvcc_dep "")
+if(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND CMAKE_SYSTEM_PROCESSOR MATCHES "x86_64|AMD64")
+  add_library(libvcc STATIC runtime/integer-divide.c runtime/integer-float-convert.c
+    runtime/float-rounding.c runtime/float-encoding.c runtime/linux/dso-handle.c)
+  set_target_properties(libvcc PROPERTIES OUTPUT_NAME vcc ARCHIVE_OUTPUT_DIRECTORY "${OUT}")
+  target_compile_options(libvcc PRIVATE -O2 -ffreestanding -fno-builtin -fno-stack-protector -nostdinc)
+  target_include_directories(libvcc PRIVATE runtime)
+  set(libvcc_dep libvcc)
+endif()
+
+add_custom_target(vcc ALL DEPENDS ${libvcc_dep} vcc-shim vsh vccd ${vtest_dep} lextest vpp vlink vasm virtest viralloc task-test)
 
 # ---- vbuild: a drop-in ninja (doc/PLAN-build.md), hosted C++20 ----
 add_executable(vbuild EXCLUDE_FROM_ALL bin/vbuild/main.cpp bin/vbuild/manifest.cpp
