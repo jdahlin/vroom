@@ -4232,6 +4232,11 @@ class SemanticAnalysis
        declarator-id is in: what follows the declarator-id and is not
        found from the namespace is looked up there */
     EntityIndex friend_lookup_class;
+    /* [ext:clang_libstdcxx_pair_swap_hack] the class whose scope an
+       unqualified lookup of swap_hack_name skips: a std class's member swap,
+       in its own exception specification */
+    EntityIndex swap_hack_class;
+    uint32_t swap_hack_name = 0;
     /* a member definition of a class template that names the template's
        parameters otherwise than the class, instantiated for specialization
        member_of: within definition, names holds the definition's own

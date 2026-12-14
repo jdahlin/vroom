@@ -163,6 +163,25 @@ AnalysisResult SemanticAnalysis::member_noexcept_specifiers(EntityIndex c)
             function_parameters.append(
                 pending_noexcept_parameters[p.first_parameter + i]);
         bool non_throwing = false;
+        /* [ext:clang_libstdcxx_pair_swap_hack] the member swap of a class
+           of namespace std, declared in a system header, names std::swap
+           by the swap of its own specification (libstdc++'s
+           noexcept(noexcept(swap(member, other.member)))), not itself */
+        ScopedValue<EntityIndex> hack_class(swap_hack_class, EntityIndex{});
+        ScopedValue<uint32_t> hack_name(swap_hack_name, 0);
+        if (named(p.function, "swap") &&
+            !p.specifier.dynamic_exception_specification() &&
+            in_system_header(p.specifier.first_token())) {
+            EntityIndex home = entity_table[c].enclosing;
+            while (home &&
+                   entity_table[home].kind == Entity::Kind::NamespaceEntity &&
+                   entity_table[home].inline_)
+                home = entity_table[home].enclosing;
+            if (std_namespace(home)) {
+                swap_hack_class = c;
+                swap_hack_name = entity_table[p.function].name;
+            }
+        }
         /* [temp.inst]/15: a specialization's exception specification is
            instantiated where it is needed; one that fails here (CWG1330's
            noexcept(U::value) of B<int>) is no error of the class: it stays
