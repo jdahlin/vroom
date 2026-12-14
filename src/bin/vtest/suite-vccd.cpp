@@ -750,7 +750,8 @@ char *case_sigterm_drains(VccdContext *c)
     run_arg(&r, "big.o");
     run_arg(&r, "big.c");
     r.cwd = d;
-    r.timeout = 120;
+    r.timeout =
+        400; /* the TSan build compiles the 600000 functions in minutes */
     run_start(&r, s.dir);
     sleep_seconds(0.4);
     int st = 0;
