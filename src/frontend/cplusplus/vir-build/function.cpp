@@ -713,7 +713,12 @@ class Emitter
     }
     bool constructed_members = false;
     bool member_initializations(SemanticIndex block);
-    bool object_remaining(SemanticIndex index, uint64_t &remaining) const;
+    bool object_remaining(SemanticIndex index, bool closest,
+                          uint64_t &remaining) const;
+    bool designated_offset(SemanticIndex index, EntityIndex &root,
+                           uint64_t &offset) const;
+    bool member_remaining(SemanticIndex lvalue, bool closest,
+                          uint64_t &remaining) const;
     bool small_constant(SemanticIndex index, uint64_t &value) const;
     bool subobject_cleanups(SemanticIndex block, bool complete = false);
     /* inside a new-expression's initialization, whose exception would free
@@ -13686,9 +13691,14 @@ Value Emitter::target_builtin(const SemanticNode &n, Name name, bool &handled)
         if (n.evaluation == Constness::Constant || !scalar_of(n.type, to))
             return {};
         handled = true;
+        uint64_t which = 0;
+        const bool closest =
+            small_constant(a.semantics.nodes(call_node.arguments_first())[1],
+                           which) &&
+            (which & 1);
         if (r.unit.object_size(n, &size) ||
             object_remaining(a.semantics.nodes(call_node.arguments_first())[0],
-                             size))
+                             closest, size))
             return constant(to, size);
         /* [ext:clang_builtin_functions] not known (a parameter's pointer):
            the largest size, or 0 for the minimum of types 2 and 3; the
@@ -13787,7 +13797,70 @@ bool Emitter::small_constant(SemanticIndex index, uint64_t &value) const
 /* __builtin_object_size of a pointer into a variable: the bytes from it to
    the end of the object, through array decay, pointer casts and a constant
    offset ([ext:clang_builtin_functions]); false: not such a form */
-bool Emitter::object_remaining(SemanticIndex index, uint64_t &remaining) const
+/* the variable a member or constant-subscript lvalue lies in and its byte
+   offset there ([ext:clang_builtin_functions]); false: another form */
+bool Emitter::designated_offset(SemanticIndex index, EntityIndex &root,
+                                uint64_t &offset) const
+{
+    const SemanticNode &n = node(index);
+    QualifiedType to;
+    switch (n.kind) {
+    case SemanticNode::Kind::Entity:
+        if (n.op ||
+            a.entity_table[n.entity_a()].kind != Entity::Kind::Variable ||
+            referee_of(a.entity_table[n.entity_a()].type, to))
+            return false;
+        root = n.entity_a();
+        offset = 0;
+        return true;
+    case SemanticNode::Kind::Member: {
+        auto member = n.as<SemanticNode::Kind::Member>();
+        const Entity &field = a.entity_table[member.member()];
+        if (field.kind != Entity::Kind::Variable || field.bit_field)
+            return false;
+        if (!designated_offset(member.object(), root, offset))
+            return false;
+        offset += field.details().offset;
+        return true;
+    }
+    case SemanticNode::Kind::Subscript: {
+        auto element = n.as<SemanticNode::Kind::Subscript>();
+        /* (the array operand decayed to a pointer) */
+        SemanticIndex array = element.base();
+        while (node(array).kind == SemanticNode::Kind::Conversion &&
+               node(array).conversion() != ConversionKind::LvalueToRvalue)
+            array = node(array).as<SemanticNode::Kind::Conversion>().operand();
+        if (record(node(array).type).kind != Type::Kind::Array ||
+            node(element.index()).kind != SemanticNode::Kind::Constant ||
+            !designated_offset(array, root, offset))
+            return false;
+        offset += node(element.index()).value * a.size_of_type(n.type);
+        return true;
+    }
+    default:
+        return false;
+    }
+}
+
+/* __builtin_object_size of the address of a member or element: the bytes
+   from it to the end of the variable (types 0 and 2) or of the subobject
+   it is (1 and 3) */
+bool Emitter::member_remaining(SemanticIndex lvalue, bool closest,
+                               uint64_t &remaining) const
+{
+    EntityIndex root = {};
+    uint64_t offset = 0;
+    if (!designated_offset(lvalue, root, offset))
+        return false;
+    if (closest)
+        remaining = a.size_of_type(node(lvalue).type);
+    else
+        remaining = a.size_of_type(a.entity_table[root].type) - offset;
+    return remaining != 0;
+}
+
+bool Emitter::object_remaining(SemanticIndex index, bool closest,
+                               uint64_t &remaining) const
 {
     const SemanticNode &n = node(index);
     QualifiedType to;
@@ -13798,13 +13871,23 @@ bool Emitter::object_remaining(SemanticIndex index, uint64_t &remaining) const
             n.conversion() == ConversionKind::LvalueToRvalue)
             return false;
         return object_remaining(
-            n.as<SemanticNode::Kind::Conversion>().operand(), remaining);
+            n.as<SemanticNode::Kind::Conversion>().operand(), closest,
+            remaining);
+    case SemanticNode::Kind::Member:
+    case SemanticNode::Kind::Subscript:
+        /* (an array member or element, decayed) */
+        if (record(n.type).kind != Type::Kind::Array)
+            return false;
+        return member_remaining(index, closest, remaining);
     case SemanticNode::Kind::Address:
     case SemanticNode::Kind::Entity: {
         SemanticIndex object = index;
         if (n.kind == SemanticNode::Kind::Address)
             object = n.as<SemanticNode::Kind::Address>().operand();
         const SemanticNode &x = node(object);
+        if (x.kind == SemanticNode::Kind::Member ||
+            x.kind == SemanticNode::Kind::Subscript)
+            return member_remaining(object, closest, remaining);
         if (x.kind != SemanticNode::Kind::Entity || x.op ||
             a.entity_table[x.entity_a()].kind != Entity::Kind::Variable)
             return false;
@@ -13826,7 +13909,7 @@ bool Emitter::object_remaining(SemanticIndex index, uint64_t &remaining) const
             return false;
         uint64_t step = a.size_of_type(record(n.type).operand);
         uint64_t offset = node(binary_node.right()).value * step;
-        if (!object_remaining(binary_node.left(), remaining) ||
+        if (!object_remaining(binary_node.left(), closest, remaining) ||
             offset > remaining)
             return false;
         remaining -= offset;
