@@ -158,8 +158,14 @@ AnalysisResult SemanticAnalysis::variable_partial_specialization(
                           "a member variable template's partial "
                           "specialization declared in another class",
                           "temp.class.spec");
+    /* [namespace.def]/8: an unqualified template-id looks in the inline
+       namespaces of its scope */
+    EntityIndex primary_home = entity_table[primary.entity].enclosing;
+    while (primary_home != outer && primary_home &&
+           entity_table[primary_home].inline_)
+        primary_home = entity_table[primary_home].enclosing;
     if (parameters.empty() || function_templates[vt].name != named ||
-        entity_table[primary.entity].enclosing != outer)
+        primary_home != outer)
         return not_supported_because(n, "temp.class.spec",
                                      "a variable partial specialization with "
                                      "no parameters or elsewhere");
