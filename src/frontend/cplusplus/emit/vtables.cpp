@@ -63,7 +63,7 @@ uint32_t CEmitter::vtable(EntityIndex k, TokenIndex at)
     EntityIndex key = d->key_function;
     if (key && ((x.instantiation && !analysis.is_explicit_specialization(k)) ||
                 analysis.entity_table[key].inline_))
-        key = 0;
+        key = nullptr;
     bool elsewhere = tables_elsewhere(k);
     bool here = !elsewhere && (!key || analysis.entity_table[key].defined);
     int storage = cc::AstStorageNone;
