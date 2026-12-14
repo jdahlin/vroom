@@ -778,25 +778,8 @@ void junit_write(const Options &o, const char *suite, Array<Case> &cases,
 int snapshot_run(const Suite &suite, const Options &o, Array<Case> &cases,
                  int dropped, double started)
 {
-    std::array<char, 4096> self = {};
-    ssize_t len = readlink("/proc/self/exe", self.data(), self.size() - 1);
-    const char *base = ".";
-    char *slash = nullptr;
-    if (len > 0)
-        slash = strrchr(self.data(), '/');
-    if (slash) {
-        *slash = 0;
-        base = self.data();
-    }
+    /* suite_main made the directory (empty) before collecting: a suite's generated inputs are in it */
     const char *directory = o.out_directory;
-    if (!directory)
-        directory = text_format("%s/vtest-out/%s", base, suite.name);
-    char *command =
-        text_format("rm -rf '%s' && mkdir -p '%s'", directory, directory);
-    if (system(command)) {
-        fprintf(stderr, "vtest: cannot make %s\n", directory);
-        return 2;
-    }
     Array<Result> results;
     for (int i = 0; i < cases.n; i++)
         results.add();

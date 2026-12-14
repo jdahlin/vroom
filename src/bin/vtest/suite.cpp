@@ -331,6 +331,29 @@ int suite_main(int argc, char **argv)
         o.why = o.why && collect_only;
         return suite->run(host, o);
     }
+    /* before collecting: a suite writes its generated inputs into it */
+    if (!o.out_directory) {
+        /* beside the tools: build/linux/src/vtest-out/NAME-O2 */
+        std::array<char, 4096> self = {};
+        ssize_t len = readlink("/proc/self/exe", self.data(), self.size() - 1);
+        const char *base = ".";
+        char *slash = nullptr;
+        if (len > 0)
+            slash = strrchr(self.data(), '/');
+        if (slash) {
+            *slash = 0;
+            base = self.data();
+        }
+        o.out_directory =
+            text_format("%s/vtest-out/%s%s", base, suite->name, o.level);
+    }
+    char *out_dir = text_format("%s", o.out_directory);
+    char *command =
+        text_format("rm -rf '%s' && mkdir -p '%s'", out_dir, out_dir);
+    if (!collect_only && system(command)) {
+        fprintf(stderr, "vtest: cannot make %s\n", out_dir);
+        return 2;
+    }
     Collected all;
     if (suite->native_c && !host_has_native_runtime(host))
         case_drop(
@@ -366,30 +389,7 @@ int suite_main(int argc, char **argv)
     }
     if (suite->snapshot)
         return snapshot_run(*suite, o, cases, all.dropped.n, t0);
-    if (!o.out_directory) {
-        /* beside the tools: build/linux/src/vtest-out/NAME-O2 */
-        std::array<char, 4096> self = {};
-        ssize_t len = readlink("/proc/self/exe", self.data(), self.size() - 1);
-        const char *base = ".";
-        char *slash = nullptr;
-        if (len > 0)
-            slash = strrchr(self.data(), '/');
-        if (slash) {
-            *slash = 0;
-            base = self.data();
-        }
-        o.out_directory =
-            text_format("%s/vtest-out/%s%s", base, suite->name, o.level);
-    }
-    char *out_dir = text_format("%s", o.out_directory);
-    char *command =
-        text_format("rm -rf '%s' && mkdir -p '%s'", out_dir, out_dir);
-    if (system(command)) {
-        fprintf(stderr, "vtest: cannot make %s\n", out_dir);
-        return 2;
-    }
-    char *resolved = realpath(out_dir, nullptr);
-    out_dir = resolved;
+    out_dir = realpath(o.out_directory, nullptr);
     /* the manifest of vtest build: ID, cwd, the arguments, "--and" between sources */
     char *manifest = text_format("%s/manifest", out_dir);
     FILE *m = fopen(manifest, "w");
