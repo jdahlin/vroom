@@ -150,6 +150,10 @@ def one(t):
         return t, 'fail', 'xpass', f'passes now: remove vcc-xfail ({xf})'
     return t, st, cat, why
 
+# src/test/vcc programs only `vtest suite vcc` runs (hosted: stdin, run arguments, the C library)
+VTEST_ONLY = {'stdio-native', 'vtest-stdin-args'}
+
+
 def one_(t):
     suite, name, path = t
     src = open(path, 'rb').read().decode('latin-1')
@@ -159,6 +163,8 @@ def one_(t):
         return t, 'skip', 'compiler-specific', GCC_SKIP[name]
     if suite == 'inline' and name in INLINE_SKIP:
         return t, 'skip', 'compiler-specific', INLINE_SKIP[name]
+    if suite == 'vcc' and name in VTEST_ONLY:
+        return t, 'skip', 'vtest-only', 'hosted programs that need the C library (stdin, freopen): run by vtest, not by the bare-metal runtime here'
     if suite == 'vcc':
         m = re.search(r'/\*\s*vcc-skip-vflags:(.*?)\*/', src)
         if m and set(m.group(1).split()) & set(VFLAGS):

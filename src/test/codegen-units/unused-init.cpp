@@ -67,7 +67,7 @@ void reset()
     types[AstTypeKindCount+1]=Ctype{.kind=AstTypeInt,.size=4,.n=24,.canon=AstTypeKindCount+1};
     for(unsigned s=1;s<5;s++) symbols[s]=Sym{.kind=AstSymbolVariable,.sc=AstStorageAuto,.depth=1,.ty=AST_QUALIFIED_TYPE(AstTypeInt,0),.attrs=s};
     options=Options{.opt=1};
-    context=Context{.ty=types.data(),.syms=symbols.data(),.nodes=nodes.data(),.attr=attributes.data(),.o=&options};
+    context=Context{.o=&options,.types={.ty=types.data()},.syms=symbols.data(),.nodes=nodes.data(),.attr=attributes.data()};
     /* CodegenUnit holds std::atomic counters: cleared, not assigned */
     memset(static_cast<void *>(&emit),0,sizeof emit); emit.options=&options; emit.symbol_flags=flags.data();
     state=CodegenContext{.compile_context=&context,.unit=&emit};
