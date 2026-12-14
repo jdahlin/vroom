@@ -1427,8 +1427,7 @@ bool SemanticAnalysis::deduce_pack_argument(const TemplateArgument &x,
             /* [temp.deduct.type]/5.7: the last expansion of a pattern that
                is no pack's name (Values+1 ...) is a non-deduced context:
                the substituted arguments decide ([temp.class.spec.match]/2) */
-            if (!ordering && matching_partial && k + 1 == x.count &&
-                e.value == UINT32_MAX) {
+            if (!ordering && k + 1 == x.count && e.value == UINT32_MAX) {
                 /* a pattern naming one pack through references, pointers
                    and cv (Tail&...): each remaining argument of y deduces
                    one element, as a function parameter pack's does */
@@ -1438,7 +1437,7 @@ bool SemanticAnalysis::deduce_pack_argument(const TemplateArgument &x,
                 if (pattern.unqualified())
                     named = pack_pattern_parameter(pattern);
                 if (named && entity_table[named].value < d.size() &&
-                    k <= y.count && !set[entity_table[named].value]) {
+                    k <= y.count) {
                     const uint64_t slot = entity_table[named].value;
                     OwnedArray<TemplateArgument> rest;
                     for (uint32_t r = k; r < y.count; r++) {
@@ -1460,12 +1459,19 @@ bool SemanticAnalysis::deduce_pack_argument(const TemplateArgument &x,
                             return false;
                         rest.append(one[slot]);
                     }
-                    d[slot] = make_pack({rest.data(), rest.size()});
+                    const TemplateArgument deduced_pack =
+                        make_pack({rest.data(), rest.size()});
+                    /* (explicitly specified elements must be the same) */
+                    if (set[slot])
+                        return d[slot] == deduced_pack;
+                    d[slot] = deduced_pack;
                     set[slot] = true;
                     return true;
                 }
-                matched_nondeduced_pattern = true;
-                return true;
+                if (matching_partial) {
+                    matched_nondeduced_pattern = true;
+                    return true;
+                }
             }
             /* /5.7: a pack expansion not at the end (tuple<Types..., int>)
                deduces nothing: the arguments before it did, the substituted
