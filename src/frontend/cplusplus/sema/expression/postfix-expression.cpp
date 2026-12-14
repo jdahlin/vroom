@@ -4376,13 +4376,23 @@ AnalysisResult SemanticAnalysis::ellipsis_argument(SyntaxRef n,
                  constructors_of(entity_table[argument_type.entity]))
                 if (copy_or_move_constructor(argument_type.entity, k)) {
                     any = true;
-                    usable = usable || !entity_table[k].deleted;
+                    usable =
+                        usable || (!entity_table[k].deleted && accessible(k));
                 }
+            /* (a trivial defaulted copy or move constructor has no entity:
+               its access is the class's) */
+            const EntityIndex home = argument_type.entity;
+            if (entity_table[home].details().defaulted_constructor_access !=
+                    Access::Public &&
+                current_class() != home && !in_friend_of(home)) {
+                any = true;
+                usable = false;
+            }
             if (any && !usable)
                 return ill_formed(n,
                                   "an object whose copy and move "
-                                  "constructors are deleted passed through "
-                                  "an ellipsis",
+                                  "constructors are deleted or not "
+                                  "accessible passed through an ellipsis",
                                   "expr.call");
         }
         if (builtin_call || deferred_comparison ||
