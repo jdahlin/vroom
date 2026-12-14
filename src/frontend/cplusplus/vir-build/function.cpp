@@ -13911,6 +13911,36 @@ Value Emitter::builtin(const SemanticNode &n, TokenIndex name,
     }
     /* [ext:clang_atomic] the memory order is evaluated; every access is
        sequentially consistent */
+    /* [ext:gnu_atomic_builtins] a flag is a byte: test_and_set exchanges 1
+       into it and gives whether it was set, clear stores 0; the memory order
+       is evaluated, every access is sequentially consistent */
+    if ((is("__atomic_test_and_set") || is("__atomic_clear")) &&
+        call_node.arguments_count() == 2) {
+        const bool set = is("__atomic_test_and_set");
+        Value at = value(items[0]);
+        if (!at)
+            return {};
+        if (!discard(items[1]))
+            return {};
+        Place flag = {.address = at, .scalar = Scalar::U8, .align = 1};
+        int64_t stored = 0;
+        if (set)
+            stored = 1;
+        Value byte = b->convert(b->integer(vir::Type::I32, stored), Scalar::I32,
+                                Scalar::U8);
+        if (!set) {
+            b->atomic_store(flag, byte);
+            return {};
+        }
+        Value old =
+            b->convert(b->atomic_exchange(flag, byte), Scalar::I32, Scalar::U8);
+        Scalar to = Scalar::Bool;
+        if (!scalar_of(n.type, to))
+            return {};
+        Value was_set =
+            b->compare(Compare::Ne, old, b->integer(vir::Type::I32, 0), false);
+        return b->convert(was_set, Scalar::Bool, to);
+    }
     bool load = is("__atomic_load_n") || is("__c11_atomic_load");
     bool store = is("__atomic_store_n") || is("__c11_atomic_store");
     bool swap = is("__atomic_exchange_n") || is("__c11_atomic_exchange");
