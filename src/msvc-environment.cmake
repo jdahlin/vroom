@@ -1,7 +1,8 @@
 # The developer environment of cl for `cmake --preset vcc` from any prompt: what vcvars64.bat sets, found through
 # vswhere and applied to this configure and, as flags, to the build (ninja runs cl and link without it).  Nothing
-# happens when the prompt is a developer prompt already or CXX names a compiler.
-if(DEFINED ENV{VSCMD_VER} OR DEFINED ENV{CXX} OR DEFINED CMAKE_CXX_COMPILER)
+# happens when the prompt is a developer prompt already or CXX names a compiler.  (It runs at every configure: the
+# flags are not cached.)
+if(DEFINED ENV{VSCMD_VER} OR DEFINED ENV{CXX})
   return()
 endif()
 set(vswhere "$ENV{ProgramFiles\(x86\)}/Microsoft Visual Studio/Installer/vswhere.exe")

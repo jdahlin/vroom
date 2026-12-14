@@ -684,9 +684,7 @@ add_custom_target(fuzz-diff
   COMMAND test/fuzz/pp-diff.py -j 4 test/fuzz/regress/pp test/fuzz/seeds/pp
   DEPENDS v++ WORKING_DIRECTORY "${SRC}" USES_TERMINAL)
 endif()
-if(MSVC)
-  include(windows-tests.cmake)
-else()
-  include(tests.cmake)
+include(tests.cmake)
+if(NOT MSVC) # (the CI jobs of Linux and macOS: sh wrappers)
   include(ci-tests.cmake)
 endif()
