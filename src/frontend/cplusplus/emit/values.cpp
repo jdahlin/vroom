@@ -22,7 +22,7 @@ static bool same_file(const char *a, const char *b)
     return !strcmp(a, b);
 }
 
-bool CEmitter::SourceLocation(const SemanticNode &n)
+bool CEmitter::source_location(const SemanticNode &n)
 {
     TokenIndex at = n.at;
     EntityIndex function = n.entity_b();

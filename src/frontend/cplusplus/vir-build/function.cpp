@@ -440,7 +440,7 @@ class Emitter
     bool x86_instruction(const SemanticNode &n, const Name &name, Value &out);
     /* the SSE builtins the C front end expands into lanes
        (builtins-x86.cpp); false: name is none of them, or refused */
-    bool x86_lanes(const SemanticNode &n, const Name &name,
+    bool x86_lanes(const SemanticNode &n, const Name &whole,
                    Optional<const Address &> into, Value &out);
     /* false: an argument that cannot be kept (refused if why is set) */
     bool save_placement(const SemanticNode &call);
@@ -837,7 +837,7 @@ class Emitter
     bool lone_half(QualifiedType t) const;
     bool needs_even_pair(QualifiedType t) const;
     void volatile_copy(const Address &to, const Address &from, uint64_t size);
-    Value bool_lane(const SemanticNode &subscript, Scalar s);
+    Value bool_lane(const SemanticNode &n, Scalar s);
     Value bool_reduction(const SemanticNode &n, Scalar s);
     /* a GNU or extended vector kept as an object (not volatile, whose
        copies would not be one access) */
@@ -948,7 +948,7 @@ class Emitter
     }
     /* the pair's two words */
     Place pair_word(const Address &x, uint32_t word);
-    Value member_function_test(SemanticIndex n);
+    Value member_function_test(SemanticIndex index);
     Value member_function_equality(const SemanticNode &n);
     Value member_function_call(const SemanticNode &n,
                                Optional<const Address &> into);
@@ -1034,7 +1034,7 @@ class Emitter
             r.unit.psabi_reference({.index = r.symbol}, callee);
     }
     Value call_symbol(Value callee, QualifiedType function_type,
-                      bool non_throwing, Value object, NodeList arguments,
+                      bool non_throwing, Value object, NodeList items,
                       Optional<const Address &> into = {}, Value vtt = {});
     /* [class.cdtor]: a constructor's or destructor's object (its `this`)
        and the VTT a base object variant was given */
@@ -1053,7 +1053,7 @@ class Emitter
     bool at_this(SemanticIndex n) const;
     /* the VTT argument of the construction or destruction of the object at
        n, none if it takes none */
-    Value subobject_vtt(SemanticIndex n);
+    Value subobject_vtt(SemanticIndex index);
     /* whether a statement is not this variant's: a virtual base's belongs
        to the complete object variants alone */
     bool of_other_variant(const SemanticNode &n) const;
@@ -1075,10 +1075,10 @@ class Emitter
                                 bool with_this, bool vtt) const;
     Value virtual_callee(Value object, int64_t slot);
     /* a class prvalue materialized ([class.temporary]/2) */
-    bool materialize(SemanticIndex n, Address &x);
+    bool materialize(SemanticIndex index, Address &x);
 
     /* statements */
-    bool statement(SemanticIndex n);
+    bool statement(SemanticIndex index);
     bool declaration(const SemanticNode &n);
     bool declared_variable(const SemanticNode &n);
     bool attribute_cleanup(EntityIndex variable, EntityIndex function);
@@ -1136,24 +1136,24 @@ class Emitter
                        EntityIndex destructor, Scalar s);
     /* the address of this thread's object of variable e */
     bool thread_object(EntityIndex e, Value &at, bool &wrapped);
-    bool condition(SemanticIndex n, Label if_true, Label if_false);
-    bool logical_condition(SemanticIndex n, Label if_true, Label if_false);
-    bool branch_on(SemanticIndex n, Label if_true, Label if_false);
+    bool condition(SemanticIndex index, Label if_true, Label if_false);
+    bool logical_condition(SemanticIndex index, Label if_true, Label if_false);
+    bool branch_on(SemanticIndex index, Label if_true, Label if_false);
 
     /* expressions */
-    Value value(SemanticIndex n);
+    Value value(SemanticIndex index);
     Value virtual_base_pointer(const SemanticNode &n);
-    bool place(SemanticIndex n, Place &p);
-    bool address_of(SemanticIndex n, Address &x);
+    bool place(SemanticIndex index, Place &p);
+    bool address_of(SemanticIndex index, Address &x);
     bool member(const SemanticNode &n, Address &x);
     bool subscript(const SemanticNode &n, Address &x);
     /* the address a reference is bound to ([dcl.init.ref]) */
-    Value reference(SemanticIndex n);
+    Value reference(SemanticIndex index);
     Value pointer_arithmetic(const SemanticNode &n, Scalar left, Scalar right);
     /* p plus count elements of the type pointer type t points to */
     Value advance(Value p, QualifiedType t, Value count, Scalar count_scalar,
                   bool subtract);
-    bool discard(SemanticIndex n);
+    bool discard(SemanticIndex index);
     /* [class.cdtor]/4: a constructor's or destructor's stores of its
        class's virtual table pointers */
     bool vtable_pointer_stores(const SemanticNode &n);

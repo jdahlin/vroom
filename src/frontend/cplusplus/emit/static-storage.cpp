@@ -309,7 +309,7 @@ bool CEmitter::global_initializer(EntityIndex e, bool only_destroy)
         /* [ext:gnu_attributes] init_priority(N): [impl.clang] the
            variable's function is called by the function of its priority
            (dynamic_initialization) */
-        PrioritizedInitializer p;
+        PrioritizedInitializer p{};
         p.priority = x.details().gnu_priority;
         p.call = f;
         prioritized_initializers.append(p);
@@ -568,7 +568,7 @@ bool CEmitter::dynamic_initialization()
     for (uint32_t priority : priorities) {
         OwnedBuffer prioritized_name;
         common::buffer_string_append(prioritized_name.get(), "_GLOBAL__I_");
-        std::array<char, 6> digits;
+        std::array<char, 6> digits{};
         uint32_t rest = priority;
         for (int d = 5; d >= 0; d--) {
             digits[static_cast<size_t>(d)] = static_cast<char>('0' + rest % 10);

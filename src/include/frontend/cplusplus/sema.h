@@ -3177,7 +3177,7 @@ class SemanticAnalysis
     /* [namespace.std]: whether scope is ::std, the namespace std of the
        global namespace */
     bool std_namespace(EntityIndex scope) const;
-    SemanticIndex std_identity_argument(SemanticIndex call) const;
+    SemanticIndex std_identity_argument(SemanticIndex node) const;
     bool constant_p_call(SemanticIndex node) const;
     /* class c declares a constructor template not deleted on its first
        declaration (a user-declared constructor, [impl.clang]) */
@@ -5938,7 +5938,7 @@ class SemanticAnalysis
     AnalysisResult lambda_captures_of(SyntaxRef n,
                                       OwnedArray<SyntaxElement> &out);
     AnalysisResult init_capture(InitCapture n, LambdaContext &l,
-                                CaptureRecord &c);
+                                CaptureRecord &record);
     void enclosing_captures_before(LambdaContext &l, size_t own_end);
     /* the current lambda's init-captures' variables, bound in its
        function parameter scope */
@@ -6171,7 +6171,7 @@ class SemanticAnalysis
     bool subobject_constructor_throws(EntityIndex k, bool copy, bool &known,
                                       bool move = false);
     /* declval<T>() as an expression */
-    ExpressionMeaning declval_meaning(QualifiedType t);
+    ExpressionMeaning declval_meaning(QualifiedType given);
     /* [ext:clang_type_traits] the answer of the trait of one type-id
        numbered which (ext/clang/unary-traits.inc) for the non-dependent
        t; false if the analysis has none */
@@ -6495,7 +6495,7 @@ class SemanticAnalysis
     AnalysisResult dynamic_cast_to_reference(SyntaxRef n, QualifiedType to,
                                              ExpressionMeaning &m);
     /* [expr.typeid] */
-    AnalysisResult type_identification(PostfixOperationTypeidOperation n,
+    AnalysisResult type_identification(PostfixOperationTypeidOperation syntax,
                                        ExpressionMeaning &m);
     AnalysisResult named_cast(PostfixOperationNamedCast cast,
                               ExpressionMeaning &m);
@@ -7400,7 +7400,7 @@ class SemanticAnalysis
                                  TokenIndex at);
     /* the case or default label of switch body a jump with the kept value
        goes to, or 0 ([stmt.switch]/5) */
-    SemanticIndex switch_target(SemanticIndex body, uint64_t value,
+    SemanticIndex switch_target(SemanticIndex node, uint64_t value,
                                 bool &found) const;
     /* [dcl.constexpr]/6: not_constant when no invocation of the
        constexpr function whose body is body can be a constant expression,
@@ -7658,7 +7658,7 @@ class SemanticAnalysis
     AnalysisResult reference_binding(SyntaxRef at, ExpressionMeaning &m,
                                      QualifiedType reference);
     /* [dcl.init.list]/7: whether converting m to to narrows */
-    AnalysisResult narrowing(SyntaxRef at, const ExpressionMeaning &m,
+    AnalysisResult narrowing(SyntaxRef at, const ExpressionMeaning &source,
                              QualifiedType to, bool &narrows,
                              unsigned bit_field_width = 0);
 
@@ -9232,7 +9232,7 @@ class SemanticAnalysis
     /* __type_pack_element<N, T...> */
     /* the simple-template-id __builtin_dedup_pack<T...> a pack
        expansion's pattern is, or an empty element */
-    SyntaxElement dedup_pack_pattern(SyntaxElement pattern) const;
+    SyntaxElement dedup_pack_pattern(SyntaxElement x) const;
     bool is_builtin_dedup_pack(uint32_t name) const;
     TemplateArgument dependent_pack_element(SyntaxElement pattern);
     /* the structured type of a pack expansion's pattern (Tail& of Tail&...),
@@ -10519,7 +10519,7 @@ class SemanticAnalysis
                                             SyntaxElement ctor_initializer,
                                             SyntaxElement handlers);
     /* [except.pre]/1, [except.handle]: a function-try-block's handlers, a try_statement whose a is 0 */
-    AnalysisResult function_handlers(SyntaxElement handlers,
+    AnalysisResult function_handlers(SyntaxElement handler_seq,
                                      SemanticIndex &built);
     AnalysisResult handlers(SyntaxElement n,
                             CheckedSpan<const SyntaxElement> parts,
