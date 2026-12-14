@@ -46,7 +46,7 @@ uint32_t Preprocessor::identifier(const char *s, size_t n)
     if (identifier_slots.size() < 2 * identifiers.size() + 16) {
         /* grow the table to keep it at most half full */
         size_t size = 1024;
-        if (identifier_slots.size())
+        if (!identifier_slots.empty())
             size = identifier_slots.size() * 2;
         identifier_slots.resize(size);
         memset(identifier_slots.data(), 0, size * sizeof(uint32_t));

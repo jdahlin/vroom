@@ -1200,7 +1200,7 @@ uint32_t SemanticAnalysis::function_parameter_position(EntityIndex t,
     bool inside = false;
     /* (depth first, children in order: the parameters in theirs) */
     OwnedArray<SyntaxElement> children;
-    while (work.size()) {
+    while (!work.empty()) {
         SyntaxElement c = work[work.size() - 1];
         work.resize(work.size() - 1);
         if (c.is_token() || c.is(SyntaxKind::TrailingReturnType))

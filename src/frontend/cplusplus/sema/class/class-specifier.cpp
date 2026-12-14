@@ -1366,7 +1366,7 @@ AnalysisResult SemanticAnalysis::class_definition_body(SyntaxRef n,
             "one");
     if (result == AnalysisResult::WellFormed)
         result = implicit_special_members(c, n);
-    if (result == AnalysisResult::WellFormed && awaiting.size()) {
+    if (result == AnalysisResult::WellFormed && !awaiting.empty()) {
         /* [temp.inst]/3: the specialization is complete: the member classes
            that need it so are defined now, in its scope */
         defining_class = c;

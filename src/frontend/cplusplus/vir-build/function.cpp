@@ -1492,7 +1492,7 @@ bool Emitter::lone_half(QualifiedType t) const
         Wide w = wide_kind(member.type);
         half = w == Wide::Half || w == Wide::Bfloat || lone_half(member.type);
     }
-    return members == 1 && half && !a.bases_of(c).size();
+    return members == 1 && half && a.bases_of(c).empty();
 }
 
 /* AAPCS64 C.8: a member (not the class's own alignment-specifier) aligned
