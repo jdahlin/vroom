@@ -1,4 +1,3 @@
-#define VCC_UNITY
 #include <array>
 #include <assert.h>
 #include "codegen/opt/udivconst.cpp"

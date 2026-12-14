@@ -45,14 +45,9 @@
 #include "port/job-regions.h"
 #include "common/region.h"
 
-/* functions one file defines and another calls: static when the directory is
-   compiled as one TU (VCC_UNITY, the default build), so they stay internal */
+/* functions one file defines and another calls (external: each file compiles alone) */
 #ifndef VPRIV
-#ifdef VCC_UNITY
-#define VPRIV static
-#else
 #define VPRIV
-#endif
 #endif
 
 namespace pp

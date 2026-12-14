@@ -28,14 +28,9 @@
 #include <arm_neon.h>
 #endif
 
-/* functions one file defines and another calls: static when the module is
-   compiled as one TU (VCC_UNITY, the default build), so they stay internal */
+/* functions one file defines and another calls (external: each file compiles alone) */
 #ifndef VPRIV
-#ifdef VCC_UNITY
-#define VPRIV static
-#else
 #define VPRIV
-#endif
 #endif
 
 inline constexpr auto AS_FRAMES_MAX = 512;

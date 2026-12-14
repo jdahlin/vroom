@@ -18,15 +18,6 @@
       }
     },
     {
-      "name": "vcc-parts",
-      "inherits": "vcc",
-      "displayName": "file by file (make VCC_UNITY=), every file compiles alone",
-      "cacheVariables": {
-        "VCC_UNITY": "OFF",
-        "VCC_OUT": "${sourceDir}/../build/src-parts"
-      }
-    },
-    {
       "name": "vcc-asan",
       "inherits": "vcc",
       "displayName": "ASan + UBSan (make vcc-asan)",
@@ -47,10 +38,6 @@
     {
       "name": "vcc",
       "configurePreset": "vcc"
-    },
-    {
-      "name": "vcc-parts",
-      "configurePreset": "vcc-parts"
     },
     {
       "name": "vref",

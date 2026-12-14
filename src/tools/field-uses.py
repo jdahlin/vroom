@@ -11,7 +11,7 @@ unit of vcc, in each configuration, and merges the reports of the mode
 is rename-table.py --fields.
 
 Configurations (default: every one this host can run):
-  files  make vcc VCC_UNITY=       unity  make vcc            x86  files for x86_64-apple-darwin (macOS)
+  files  make vcc                  x86  files for x86_64-apple-darwin (macOS)
   fuzz   make fuzz
 The TU list is the Makefile's, never a glob: src/ld/*.c are pieces of ld/ld.cpp.
 
@@ -94,7 +94,7 @@ def system_dirs(cc):
 
 def make_commands(cfg, tmp, jobs):
     """[(cwd, vpp flags, source)] from `make -n` for one configuration"""
-    base = {'files': ['vcc', 'VCC_UNITY='], 'unity': ['vcc'], 'fuzz': ['fuzz']}
+    base = {'files': ['vcc'], 'fuzz': ['fuzz']}
     derived = {'x86': 'files', 'asan': 'files', 'tsan': 'files'}
     args = base[derived.get(cfg, cfg)]
     out = f'{tmp}/{derived.get(cfg, cfg)}'
