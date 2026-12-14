@@ -1211,6 +1211,11 @@ void FunctionBuilder::debugtrap(uint32_t immediate)
     emit<vir::Op::Debugtrap>(0, immediate);
 }
 
+void FunctionBuilder::hint(uint32_t word)
+{
+    emit<vir::Op::Hint>(0, word);
+}
+
 Value FunctionBuilder::call_instruction(vir::Type t, Value callee,
                                         Signature &signature,
                                         const Value *arguments, uint32_t count)

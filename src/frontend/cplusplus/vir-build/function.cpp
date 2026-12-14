@@ -13971,6 +13971,39 @@ Value Emitter::builtin(const SemanticNode &n, TokenIndex name,
         b->debugtrap(0xf000);
         return {};
     }
+    /* arm64's hints and barriers: the instruction's word, a barrier's CRm
+       (its constant operand) in bits 8-11, as the C walker does */
+    struct HintBuiltin {
+        const char *name;
+        uint32_t word;
+        bool barrier;
+    };
+    static constexpr std::array<HintBuiltin, 10> hint_builtins = {
+        {{"__builtin_arm_nop", 0xd503201f, false},
+         {"__builtin_arm_yield", 0xd503203f, false},
+         {"__builtin_arm_wfe", 0xd503205f, false},
+         {"__builtin_arm_wfi", 0xd503207f, false},
+         {"__builtin_arm_sev", 0xd503209f, false},
+         {"__builtin_arm_sevl", 0xd50320bf, false},
+         {"__builtin_arm_clrex", 0xd5033f5f, false},
+         {"__builtin_arm_isb", 0xd50330df, true},
+         {"__builtin_arm_dmb", 0xd50330bf, true},
+         {"__builtin_arm_dsb", 0xd503309f, true}}};
+    for (const HintBuiltin &h : hint_builtins) {
+        if (!is(h.name))
+            continue;
+        uint32_t word = h.word;
+        if (h.barrier) {
+            if (call_node.arguments_count() != 1 ||
+                node(items[0]).evaluation != Constness::Constant)
+                break;
+            word |= static_cast<uint32_t>(node(items[0]).value & 15) << 8;
+        } else if (call_node.arguments_count() != 0) {
+            break;
+        }
+        b->hint(word);
+        return {};
+    }
     /* a query of the program text, its operands unevaluated: the value the
        analysis found */
     Scalar s = Scalar::I64;

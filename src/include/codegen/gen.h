@@ -440,6 +440,8 @@ class FunctionBuilder
     void trap();
     /* __builtin_debugtrap: a breakpoint execution may resume from */
     void debugtrap(uint32_t immediate);
+    /* an arm64 hint or barrier instruction, as its 32-bit word */
+    void hint(uint32_t word);
     /* whether code emitted now is unreachable (the block has ended) */
     bool is_terminated() const
     {
