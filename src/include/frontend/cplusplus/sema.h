@@ -7891,8 +7891,10 @@ class SemanticAnalysis
        access named in class naming */
     bool accessible_named_in(EntityIndex naming, EntityIndex declared,
                              Access access) const;
+    /* name (when given): a using-declaration of that name in a class
+       between naming and declared gives the member that class's access */
     Access access_as_member_of(EntityIndex naming, EntityIndex declared,
-                               Access access) const;
+                               Access access, uint32_t name = 0) const;
     bool accessible_at_here(EntityIndex naming, Access access) const;
     EntityIndex qualified_naming_class(SyntaxRef n);
     AnalysisResult base_member_type_access(TokenIndex t, EntityIndex e,
