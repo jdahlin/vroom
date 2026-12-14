@@ -2650,8 +2650,7 @@ bool SemanticAnalysis::accessible_named_in(EntityIndex naming,
    ("private members of the base class remain inaccessible") */
 Access SemanticAnalysis::access_as_member_of(EntityIndex naming,
                                              EntityIndex declared,
-                                             Access access,
-                                             uint32_t name) const
+                                             Access access, uint32_t name) const
 {
     if (naming == declared)
         return access;
