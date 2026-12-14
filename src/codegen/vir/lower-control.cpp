@@ -124,7 +124,7 @@ VPRIV int virbuild_tlsaddr(CodegenContext *e, uint32_t ref, int model)
 VPRIV CodegenValue virbuild_frame(CodegenContext *e, bool ret, uint32_t level)
 {
     int r = virbuild_treg(e);
-    vir::Op op;
+    vir::Op op{};
     if (ret) {
         op = vir::Op::Retaddr;
     } else {
@@ -777,7 +777,7 @@ VPRIV void virbuild_retrec(CodegenContext *e, int raddr, const WalkArgument *r,
         virbuild_copy(e, q, raddr, r->size);
     } else {
         for (int j = 0; j < r->eightbyte_count; j++) {
-            vir::Type ty;
+            vir::Type ty{};
             if (r->piece_bytes >= 16) {
                 /* a q register's (binary128, a vector), or a ymm or zmm
                    register's (a split x86-64 vector) */

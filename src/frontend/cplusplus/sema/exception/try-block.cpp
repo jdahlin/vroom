@@ -88,7 +88,7 @@ AnalysisResult SemanticAnalysis::try_block(TryBlock n, SemanticIndex &built)
         return not_supported_because(n, "except.pre",
                                      "a try block of unexpected shape");
     SemanticIndex body = {};
-    AnalysisResult result;
+    AnalysisResult result{};
     {
         ScopedValue<size_t> inside(try_entities, entity_table.size());
         jump_region_parents.append(function_state.jump_region);

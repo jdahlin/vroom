@@ -2012,7 +2012,7 @@ SemanticAnalysis::record_template_member(const TemplateMemberDefinition &m)
         TokenIndex name = member_definition_name(m);
         bool special = name && tokens.identifier(name) ==
                                    entity_table[y.specialization].name;
-        AnalysisResult one;
+        AnalysisResult one{};
         /* [temp.explicit]/10: an explicit instantiation declaration
            instantiates nothing: its members wait for use, or for the
            explicit instantiation definition, as an implicit

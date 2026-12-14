@@ -51,8 +51,8 @@
 static char *virtest_file_read(const char *path, size_t *n)
 {
     FILE *fp = fopen(path, "rb");
-    char *b;
-    long sz;
+    char *b{};
+    long sz{};
 
     if (!fp)
         return nullptr;
@@ -113,14 +113,14 @@ static int virtest_selftest()
         VIR_SIGNATURE_HEADER(1, 0),
         VIR_GROUP_WORD0(vir::VirGroupReg, 1, vir::VirClassInt, 0, 0, 0, 0), 0,
         VIR_GROUP_WORD0(vir::VirGroupReg, 1, vir::VirClassInt, 0, 0, 0, 0), 0};
-    uint32_t sym;
-    uint32_t p;
-    uint32_t c5;
-    uint32_t c9;
-    uint32_t c7;
-    uint32_t a;
-    uint32_t b;
-    uint32_t cond;
+    uint32_t sym{};
+    uint32_t p{};
+    uint32_t c5{};
+    uint32_t c9{};
+    uint32_t c7{};
+    uint32_t a{};
+    uint32_t b{};
+    uint32_t cond{};
     std::array<uint32_t, 2> l;
     std::array<uint8_t, 64> cnt;
 
@@ -370,7 +370,7 @@ static int virtest_selftest()
             "b0:\n  v0:i64 = param 0.0\n  v1:i64 = add "
             "v0, 5\n  v2:i64 = add v1, 5\n  ret v2\n"
             "}\n";
-        uint32_t k5, k9, pp, a1, b1, c1, dropped;
+        uint32_t k5{}, k9{}, pp{}, a1{}, b1{}, c1{}, dropped{};
         vir::PassContext pc = {.budget = vir::VirPassBudget, .checked = true};
         std::array<char, 200> perr;
         const vir::PassInfo *cp = vir::pass_find("compact", 7);
@@ -517,7 +517,7 @@ static bool add_steps(Step *steps, uint32_t *ns, const char *s, size_t n,
                       const char *path, common::Buffer *err)
 {
     for (size_t i = 0; i < n;) {
-        size_t e;
+        size_t e{};
 
         while (i < n &&
                (s[i] == ',' || s[i] == ' ' || s[i] == '\t' || s[i] == '\r'))
@@ -537,7 +537,7 @@ static bool add_steps(Step *steps, uint32_t *ns, const char *s, size_t n,
             steps[(*ns)++].pass = nullptr;
         } else {
             const vir::PassInfo *p = vir::pass_find(s + i, e - i);
-            uint32_t np;
+            uint32_t np{};
             const vir::PassInfo *all = vir::pass_list(&np);
 
             if (!p) {
@@ -561,7 +561,7 @@ static void report_after(common::Buffer *dst, const char *pass,
                          const common::Buffer *rep)
 {
     for (size_t i = 0; i < rep->n;) {
-        size_t e = i, c;
+        size_t e = i, c{};
 
         while (e < rep->n && (static_cast<const char *>(rep->p))[e] != '\n')
             e++;
@@ -659,7 +659,7 @@ bool number_parse(const char *s, size_t n, uint64_t *out)
     if (!n)
         return false;
     for (size_t i = 0; i < n; i++) {
-        unsigned d;
+        unsigned d{};
         char ch = s[i];
 
         if (ch >= '0' && ch <= '9') {
@@ -867,7 +867,7 @@ struct EquivCounts {
 void virtest_equiv_file(const char *path, const char *passes, uint32_t seeds,
                         bool verbose, EquivCounts *k)
 {
-    size_t n;
+    size_t n{};
     char *src = virtest_file_read(path, &n);
     vir::Unit u = {.version = 0};
     vir::ParseError err;
@@ -1088,7 +1088,7 @@ int virtest_interpret(int argc, char **argv, int i)
             files++;
             virtest_equiv_file(argv[i], passes, seeds, verbose, &k);
         } else {
-            size_t n;
+            size_t n{};
             char *src = virtest_file_read(argv[i], &n);
             vir::Unit u = {.version = 0};
             vir::ParseError err;
@@ -1172,8 +1172,8 @@ int run(int argc, char **argv)
     uint32_t nsteps = 0;
     common::Buffer chg = {
         .p = nullptr}; /* the `; pass ...` lines of CHANGES: yes */
-    char *src;
-    size_t n, sep;
+    char *src{};
+    size_t n{}, sep{};
     vir::Unit u = {.version = 0}, u2;
     vir::ParseError err;
     common::Buffer
@@ -1231,7 +1231,7 @@ int run(int argc, char **argv)
     /* directives: the comment lines at the top */
     for (size_t i = 0; i < sep;) {
         size_t e = i;
-        const char *l;
+        const char *l{};
 
         while (e < sep && src[e] != '\n')
             e++;
@@ -1319,7 +1319,7 @@ int run(int argc, char **argv)
                                         .checked = true,
                                         .simplifies_after = true};
                 std::array<char, 200> msg;
-                bool changed;
+                bool changed{};
                 common::Buffer rep = {.p = nullptr};
                 uint32_t nv = 0;
 
@@ -1469,7 +1469,7 @@ int run(int argc, char **argv)
         }
 done:
     {
-        const char *text;
+        const char *text{};
         if (rc == 0) {
             text = out.p;
         } else if (ver.p) {
@@ -1477,7 +1477,7 @@ done:
         } else {
             text = "";
         }
-        size_t tn;
+        size_t tn{};
         if (rc == 0) {
             tn = out.n;
         } else {

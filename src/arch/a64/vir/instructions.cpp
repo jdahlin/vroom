@@ -16,7 +16,7 @@ static bool a64_vir_carry_follows(A64VirContext *L, uint32_t b, uint32_t i)
 {
     const vir::Function *f = L->function;
     const vir::Insn *in = &f->insns[i], *k = nullptr;
-    vir::Carry kind;
+    vir::Carry kind{};
 
     if (!L->context->unit->options->optimize.carry_flags ||
         i + 1 >= f->blocks[b].first + f->blocks[b].insn_count ||

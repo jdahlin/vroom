@@ -1695,7 +1695,7 @@ VPRIV void virbuild_params(CodegenContext *e, WalkArgument *a, int n,
         group++;
         bool by_reference = virbuild_argument_by_reference(&a[k]);
         for (int j = 0; j < (by_reference ? 1 : a[k].eightbyte_count); j++) {
-            vir::Type vty;
+            vir::Type vty{};
             if (by_reference || virbuild_argument_split(&a[k]) ||
                 codegen_type_is_pointer(c, ty)) {
                 vty = vir::Type::Ptr;
@@ -2089,7 +2089,7 @@ VPRIV void virbuild_finish(CodegenContext *e, uint32_t s)
         if (rty == vir::Type::I64 && V->result_type == vir::Type::Ptr)
             rty = vir::Type::Ptr;
         for (uint32_t j = 0; j < n; j++) {
-            vir::Type ty;
+            vir::Type ty{};
             if (j) {
                 ty = virbuild_pass_class_type(VIR_GROUP_CLASS(w0, j));
             } else {

@@ -777,7 +777,7 @@ AnalysisResult SemanticAnalysis::unary(SyntaxRef n, ExpressionMeaning &m)
     /* [expr.unary.op]/4: "A pointer to member is only formed when an
        explicit & is used and its operand is a qualified-id not enclosed in
        parentheses." */
-    AnalysisResult r;
+    AnalysisResult r{};
     {
         ScopedValue operand(member_pointer_operand, {});
         if (o == PreprocessingOpOrPunc::Ampersand &&

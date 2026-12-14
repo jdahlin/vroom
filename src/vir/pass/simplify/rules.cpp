@@ -989,7 +989,7 @@ bool integer_fold(State *S, const vir::Insn &in, uint32_t *r)
 
     if (in.type != vir::Type::I32 && in.type != vir::Type::I64)
         return false;
-    common::IntegerOperation operation;
+    common::IntegerOperation operation{};
     bool is_signed = false, shift = false, unary = false;
 
     switch (in.op) {

@@ -1120,7 +1120,7 @@ NodeIndex Parser::elaborated_or_class_specifier(DeclSpecifierFacts &facts)
                [dcl.type.elab]/1 a class template's (one the parser cannot
                look up after a qualifier is taken as one) */
             if (!qualifier || known) {
-                NameKind kind;
+                NameKind kind{};
                 if (qualifier)
                     kind = names.lookup_qualified(scope, name, primary);
                 else

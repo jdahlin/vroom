@@ -85,7 +85,7 @@ static char *shim_string_append(char *p, const char *s)
 /* the vccd next to this binary (vsh/sh: one directory up); 0 when found */
 static int shim_vccd_path_find(char *v, size_t cap)
 {
-    char exe[4096], rp[4096], *sl;
+    char exe[4096], rp[4096], *sl{};
     uint32_t el = sizeof(exe);
     port::FileStat st;
 
@@ -115,10 +115,10 @@ static int shim_vccd_start(const char *dir, const struct sockaddr_un *sa)
 {
     char v[4200], lk[1200], lg[1200];
     char *av[4];
-    int s = -1, lfd, nul, log;
+    int s = -1, lfd{}, nul{}, log{};
     posix_spawn_file_actions_t fa;
     posix_spawnattr_t at;
-    pid_t pid;
+    pid_t pid{};
 
     if (getenv("VCC_NO_AUTOSTART") || shim_vccd_path_find(v, sizeof(v)))
         return -1;
@@ -143,7 +143,7 @@ static int shim_vccd_start(const char *dir, const struct sockaddr_un *sa)
             posix_spawn_file_actions_init(&fa);
             posix_spawn_file_actions_adddup2(&fa, nul, 0);
             posix_spawn_file_actions_adddup2(&fa, nul, 1);
-            int __fd;
+            int __fd{};
             if (log >= 0) {
                 __fd = log;
             } else {
@@ -171,7 +171,7 @@ int main(int argc, char **argv)
 {
     if (common::cmdlib_wants_help(argc, argv)) {
         const char *base = strrchr(argv[0], '/');
-        const char *tool;
+        const char *tool{};
         if (base) {
             tool = base + 1;
         } else {
@@ -213,12 +213,12 @@ int main(int argc, char **argv)
     char cbuf[CMSG_SPACE(sizeof(fds))];
     iovec iov;
     msghdr m = {.msg_name = nullptr};
-    cmsghdr *c;
+    cmsghdr *c{};
     int32_t status = 0;
-    size_t off, got;
-    ptrdiff_t n;
-    char **e;
-    int s, i;
+    size_t off{}, got{};
+    ptrdiff_t n{};
+    char **e{};
+    int s{}, i{};
 
 #ifdef VSH
     shim_argv = argv;

@@ -271,7 +271,7 @@ AnalysisResult SemanticAnalysis::decl_specifier_seq(SyntaxRef seq, Specified &s,
             /* [dcl.type.class]... a class-specifier or an
                elaborated-type-specifier: the class is the type */
             TypeIndex class_type = 0;
-            AnalysisResult r;
+            AnalysisResult r{};
             if (c.is(SyntaxKind::ClassSpecifier))
                 r = class_specifier(c, class_type);
             else if (c.is(SyntaxKind::ElaboratedTypeSpecifier))

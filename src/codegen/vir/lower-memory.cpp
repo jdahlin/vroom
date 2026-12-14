@@ -354,7 +354,7 @@ VPRIV void virbuild_load(CodegenContext *e, int rd, const CodegenLvalue *l,
 {
     VirbuildContext *V = e->vir_builder;
     bool f = rd >= VIRBUILD_FLOAT_REGISTER_FIRST;
-    vir::Type ty;
+    vir::Type ty{};
     uint32_t slot = 0, a = 0, v = 0;
     int64_t rel = 0;
 
@@ -439,7 +439,7 @@ VPRIV void virbuild_store(CodegenContext *e, int rs, const CodegenLvalue *l,
 {
     VirbuildContext *V = e->vir_builder;
     uint32_t v = virbuild_register_read_raw(e, rs), slot = 0, a = 0;
-    vir::Type ty;
+    vir::Type ty{};
     int64_t rel = 0;
 
     if (rs >= VIRBUILD_FLOAT_REGISTER_FIRST && rs < VIRBUILD_REGISTER_NONE)
@@ -453,7 +453,7 @@ VPRIV void virbuild_store(CodegenContext *e, int rs, const CodegenLvalue *l,
         if (lt == vir::Type::F32 || lt == vir::Type::F64)
             v = virbuild_value_convert(e, v, lt);
         else {
-            vir::Type selected;
+            vir::Type selected{};
             if (size == 8) {
                 if (lt == vir::Type::Ptr) {
                     selected = vir::Type::Ptr;
@@ -955,7 +955,7 @@ VPRIV void virbuild_copy(CodegenContext *e, int rdst, int rsrc, uint64_t n)
                    8) { /* one load and store (memcpy(&u, &d, 8)): promotable */
         uint32_t fl = virbuild_memory_flags_make(static_cast<int>(n), 1, false);
 
-        vir::Type selected;
+        vir::Type selected{};
         if (n == 8) {
             selected = vir::Type::I64;
         } else {
@@ -1028,7 +1028,7 @@ VPRIV bool virbuild_local(CodegenContext *e, uint32_t s, CodegenLvalue *l)
     VirbuildContext *V = e->vir_builder;
     cc::Context *c = e->compile_context;
     cc::AstQualifiedType t = SymbolInfo::of(c, s, false).type;
-    vir::Type ty;
+    vir::Type ty{};
     uint32_t inst = e->walk_state->instance, lj = 0;
 
     /* -O0: every local and parameter stays in its frame slot, as clang's (a debugger finds

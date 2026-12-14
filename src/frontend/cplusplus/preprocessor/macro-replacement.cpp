@@ -224,7 +224,7 @@ bool Preprocessor::check_macro_name(const PreprocessingToken &name,
     OwnedBuffer s;
     files.spelling(name, s.get());
     int k = lookup_keyword(behavior, s.data(), s.size());
-    PreprocessingOpOrPunc op;
+    PreprocessingOpOrPunc op{};
     if (k >= 0 && keyword_is_alternative_representation(k, &op) &&
         !behavior.microsoft_compatibility) {
         char aka[8];

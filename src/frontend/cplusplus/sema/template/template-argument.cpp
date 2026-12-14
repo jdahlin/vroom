@@ -2116,7 +2116,7 @@ AnalysisResult SemanticAnalysis::address_argument(SyntaxRef at,
         named_function_set(operand, set) ||
         operand.is(SyntaxKind::SimpleTemplateId, SyntaxKind::TemplateId);
     ExpressionMeaning m;
-    AnalysisResult result;
+    AnalysisResult result{};
     if (selected)
         result = target_expression(operand, to, m);
     else

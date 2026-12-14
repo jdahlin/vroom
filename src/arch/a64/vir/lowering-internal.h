@@ -217,7 +217,7 @@ static inline int a64_vir_value_is_64_bit(const vir::Function *f, uint32_t v)
 static inline bool a64_vir_access_is_vector(const vir::Function *f,
                                             const vir::Insn *m)
 {
-    vir::Type selected;
+    vir::Type selected{};
     if (m->op == vir::Op::Load) {
         selected = m->type;
     } else if (m->op == vir::Op::Store) {

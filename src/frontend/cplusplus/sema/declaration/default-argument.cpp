@@ -622,7 +622,7 @@ AnalysisResult SemanticAnalysis::member_default_arguments(EntityIndex c)
             function_parameters.append(default_parameter);
         ScopedValue in_owner(current_scope, owner);
         analysing_member_defaults = true;
-        AnalysisResult r;
+        AnalysisResult r{};
         if (entity_table[owner].instantiation) {
             /* [temp.inst]/3: a default argument of a member of an implicit
                instantiation is instantiated only when a call uses it, and

@@ -650,7 +650,7 @@ static X86Features x86_native_name_features(const port::X86NativeIo *io, unsigne
   if (HasLeaf7Subleaf1 && ((EAX >> 5) & 1) && HasAVX512Save)
     features.bits[X86_FEATURE_AVX512BF16 / 64] |= UINT64_C(1) << (X86_FEATURE_AVX512BF16 % 64);
 
-  unsigned MaxExtLevel;
+  unsigned MaxExtLevel{};
   port::x86_native_cpuid0(io, 0x80000000, &MaxExtLevel, &EBX, &ECX, &EDX);
 
   bool HasExtLeaf1 = MaxExtLevel >= 0x80000001 &&
@@ -668,7 +668,7 @@ static X86Features x86_native_name_features(const port::X86NativeIo *io, unsigne
 }
 static bool x86_native_values(const port::X86NativeIo *io, bool values[X86_FEATURE_COUNT]) {
   unsigned EAX = 0, EBX = 0, ECX = 0, EDX = 0;
-  unsigned MaxLevel;
+  unsigned MaxLevel{};
 
   if (port::x86_native_cpuid0(io, 0, &MaxLevel, &EBX, &ECX, &EDX) || MaxLevel < 1)
     return false;
@@ -720,7 +720,7 @@ static bool x86_native_values(const port::X86NativeIo *io, bool values[X86_FEATU
   values[X86_FEATURE_XSAVE] = ((ECX >> 26) & 1) && HasAVXSave;
   values[X86_FEATURE_F16C]  = ((ECX >> 29) & 1) && HasAVXSave;
 
-  unsigned MaxExtLevel;
+  unsigned MaxExtLevel{};
   port::x86_native_cpuid0(io, 0x80000000, &MaxExtLevel, &EBX, &ECX, &EDX);
 
   bool HasExtLeaf1 = MaxExtLevel >= 0x80000001 &&
@@ -875,7 +875,7 @@ static bool x86_native_values(const port::X86NativeIo *io, bool values[X86_FEATU
   bool HasLeaf24 = MaxLevel >= 0x24 &&
                    !port::x86_native_cpuid(io, 0x24, 0x0, &EAX, &EBX, &ECX, &EDX);
 
-  int AVX10Ver;
+  int AVX10Ver{};
 if (HasLeaf24) {
 AVX10Ver = static_cast<int>((EBX & 0xff));
 } else {

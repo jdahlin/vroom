@@ -395,7 +395,7 @@ uint32_t fields_find(const vir::Function *f, uint32_t *memset_count)
         if (!fo || (fo & PROMOTE_MEMSET) || in->op != vir::Op::Load)
             continue;
         Field &g = S.fields[fo - 1];
-        vir::Op op;
+        vir::Op op{};
 
         if (S.bad[g.range.slot])
             continue;

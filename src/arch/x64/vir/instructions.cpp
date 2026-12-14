@@ -47,7 +47,7 @@ static bool x64_vir_carry_follows(X64VirContext *L, uint32_t b, uint32_t v)
 {
     const vir::Function *f = L->function;
     const vir::Insn *i = &f->insns[v], *k = nullptr;
-    vir::Carry kind;
+    vir::Carry kind{};
 
     if (!L->context->unit->options->optimize.carry_flags ||
         v + 1 >= f->blocks[b].first + f->blocks[b].insn_count ||
@@ -1648,7 +1648,7 @@ VPRIV void x64_vir_insn_lower(X64VirContext *L, uint32_t b, uint32_t v,
             L->memory_value = 0;
         }
         bool load = i->op != vir::Op::Store;
-        vir::Type ty;
+        vir::Type ty{};
         if (load) {
             ty = i->type;
         } else {

@@ -138,12 +138,12 @@ Constness fold_integer(const ImplementationDefinedBehavior &b,
                        PreprocessingOpOrPunc op, common::IntegerType type,
                        common::Int128 p, common::Int128 q, common::Int128 &out)
 {
-    common::Comparison comparison;
+    common::Comparison comparison{};
     if (comparison_of(op, comparison)) {
         out = common::integer_compare(comparison, type.is_signed, p, q);
         return Constness::Constant;
     }
-    common::IntegerOperation operation;
+    common::IntegerOperation operation{};
     if (op == PreprocessingOpOrPunc::Tilde)
         operation = common::IntegerOperation::Complement;
     else if (!integer_operation_of(op, operation))
@@ -284,7 +284,7 @@ Constness fold_binary(const ImplementationDefinedBehavior &b,
                       FundamentalType right, uint64_t x, uint64_t y,
                       uint64_t &out)
 {
-    common::Comparison comparison;
+    common::Comparison comparison{};
     bool compares = comparison_of(op, comparison);
     /* [ext:gnu_float128] binary128 values are not kept: nothing folded */
     if (t == FundamentalType::Float128 || right == FundamentalType::Float128)

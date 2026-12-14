@@ -2444,7 +2444,7 @@ AnalysisResult SemanticAnalysis::declarator(SyntaxRef declaration,
     }
     for (size_t k = suffixes.size(); k-- > 0;) {
         const Suffix &x = suffixes[k];
-        AnalysisResult r;
+        AnalysisResult r{};
         if (x.function) {
             ScopedValue<bool> parameters(variable_length_declarator, false);
             ScopedValue<bool> parameter_bounds(constant_bound_declarator,

@@ -168,7 +168,7 @@ AnalysisResult SemanticAnalysis::arithmetic(SyntaxRef n,
                               "expr.add");
         }
     }
-    FundamentalType t;
+    FundamentalType t{};
     bool shift = op == PreprocessingOpOrPunc::LessLess ||
                  op == PreprocessingOpOrPunc::GreaterGreater;
     if (shift) {

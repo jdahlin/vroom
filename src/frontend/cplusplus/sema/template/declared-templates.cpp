@@ -2640,7 +2640,7 @@ SemanticAnalysis::trailing_arguments_are_defaults(EntityIndex c, uint32_t given)
         set.append(i < given);
     }
     size_t unsupported_before = unsupported.size();
-    AnalysisResult r;
+    AnalysisResult r{};
     {
         DiagnosticsSuppressedIf hush(diagnostics, true);
         substituting++;

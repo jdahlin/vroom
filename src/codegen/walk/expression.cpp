@@ -245,7 +245,7 @@ static CodegenValue walk_value_constant_t(cc::Context *c, I128 v,
 
 static bool walk_operator_is_comparison(int op)
 {
-    common::Comparison comparison;
+    common::Comparison comparison{};
     return cc::comparison_of(op, &comparison);
 }
 
@@ -253,7 +253,7 @@ template <class Target>
 static bool walk_integer_fold_t(cc::Context *c, int op, cc::AstQualifiedType t,
                                 I128 a, I128 b, I128 *r)
 {
-    common::IntegerOperation operation;
+    common::IntegerOperation operation{};
     if (!cc::integer_operation_of(op, &operation))
         return false;
     common::IntegerType type = codegen::integer_type(c, t);

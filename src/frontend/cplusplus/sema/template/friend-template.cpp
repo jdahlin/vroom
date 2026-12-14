@@ -800,9 +800,9 @@ AnalysisResult SemanticAnalysis::friend_function_template(EntityIndex c,
                 EntityIndex member_of = target;
                 if (in_namespace)
                     member_of = 0;
-                AnalysisResult dr;
+                AnalysisResult dr{};
                 Qualifiers cv;
-                RefQualifier ref;
+                RefQualifier ref{};
                 {
                     ScopedValue in_scope(current_scope);
                     ScopedValue outer_cv(function_cv);
@@ -868,7 +868,7 @@ AnalysisResult SemanticAnalysis::friend_function_template(EntityIndex c,
        a template of its own */
     ScopedValue<bool> distinct(distinct_friend_template, enclosing_constraint);
     size_t records = function_templates.size();
-    AnalysisResult r;
+    AnalysisResult r{};
     {
         ScopedValue in_scope(current_scope, enclosing_namespace(c));
         ScopedValue in_class(defining_class, c);

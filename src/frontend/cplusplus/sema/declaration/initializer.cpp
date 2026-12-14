@@ -1815,7 +1815,7 @@ AnalysisResult SemanticAnalysis::list_initialization(SyntaxRef list,
     clause_packs = none_value;
     if (expanded)
         clause_packs = packs;
-    AnalysisResult r;
+    AnalysisResult r{};
     /* (an rvalue reference to a union is not followed: the constant
        evaluator misses a read of its inactive member) */
     bool binds_temporary = false;

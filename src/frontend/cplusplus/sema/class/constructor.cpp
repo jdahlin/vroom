@@ -335,7 +335,7 @@ AnalysisResult SemanticAnalysis::member_template_declaration(
             ScopedValue saved(current_scope, c);
             /* [temp.class.spec]/1: a partial specialization of a member
                variable template, its declarator a template-id */
-            AnalysisResult r;
+            AnalysisResult r{};
             if (SyntaxRef id = variable_specialization_id(inner))
                 r = variable_partial_specialization(n, inner, id, {});
             else

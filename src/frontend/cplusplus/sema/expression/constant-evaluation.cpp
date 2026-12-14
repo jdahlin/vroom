@@ -2180,7 +2180,7 @@ Constness SemanticAnalysis::evaluate_initialization(ConstantEvaluation &state,
             const Entity &x = entity_table[c_entity];
             et = entity_table[class_members[x.first_member + i]].type;
         }
-        Constness c;
+        Constness c{};
         if (c_entity && element != zero_initializer && element != zero_fill &&
             semantics[element].kind ==
                 SemanticNode::Kind::DefaultMemberInitializer) {
@@ -2784,7 +2784,7 @@ Constness SemanticAnalysis::evaluate_object(ConstantEvaluation &state,
     /* a copy: evaluating can analyse more code, which appends to the tree */
     const SemanticNode x = semantics[node];
     ScopedValue<TokenIndex> operation_at(floating_at, x.at);
-    Constness c;
+    Constness c{};
     if (node == state.evaluated_node && node) {
         state.evaluated_node = {};
         object = state.evaluated_object;
@@ -6892,7 +6892,7 @@ Constness SemanticAnalysis::evaluate_node(ConstantEvaluation &state,
         x.evaluation = Constness::Unknown;
     /* the pragmas in effect are those where the operation is written */
     ScopedValue<TokenIndex> operation_at(floating_at, x.at);
-    Constness c;
+    Constness c{};
     if (x.kind == SemanticNode::Kind::BindReference)
         return evaluate_binding(state, node, v);
     if (x.evaluation == Constness::Constant &&
@@ -11479,7 +11479,7 @@ Constness SemanticAnalysis::evaluate_condition(ConstantEvaluation &state,
                                                SemanticIndex node,
                                                ConstantValue &v)
 {
-    Constness c;
+    Constness c{};
     if (semantics[node].kind == SemanticNode::Kind::ConditionDeclaration) {
         bool returned = false;
         c = evaluate_statement(

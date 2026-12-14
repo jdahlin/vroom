@@ -431,7 +431,7 @@ AnalysisResult SemanticAnalysis::redeclared_placeholder_variable(
             return AnalysisResult::WellFormed;
     }
     SyntaxElement clause;
-    InitForm form;
+    InitForm form{};
     if (!initializer_form(init, clause, form))
         return AnalysisResult::WellFormed;
     ExpressionMeaning e;
@@ -629,7 +629,7 @@ AnalysisResult SemanticAnalysis::deduced_initializer(SyntaxElement init,
     /* [temp.spec]/6: an initializer is checked */
     FlagSet checked(explicit_declaration_names, false);
     SyntaxElement clause;
-    InitForm form;
+    InitForm form{};
     if (!initializer_form(init, clause, form)) {
         InitializerParts parts(init);
         bool done = false;

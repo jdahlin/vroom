@@ -2245,7 +2245,7 @@ static uint32_t parse_constant_make(vir::ParseState *p,
                                     const vir::ParseOperandRecord *o,
                                     vir::Type ty, bool raw)
 {
-    vir::Op op;
+    vir::Op op{};
     uint32_t a = 0, b = 0, c = 0, v = 0;
     uint64_t x = 0;
 
@@ -2381,8 +2381,8 @@ static void parse_function_finish(vir::ParseState *p,
         vir::ParseFixup *x = &p->fixups.v[i];
         const vir::ParseOperandRecord *o = nullptr;
         uint32_t k = 0;
-        vir::Op op;
-        vir::Type ty, ity;
+        vir::Op op{};
+        vir::Type ty{}, ity{};
 
         VIR_PARSE_VECTOR_PUSH(pc, 0);
         if (x->kind != vir::VirParseFixupVal)
@@ -2513,7 +2513,7 @@ static void parse_function_finish(vir::ParseState *p,
         if (in->op ==
             vir::Op::
                 Switch) { /* the case list, now that the operand's type is known */
-            vir::Type ty;
+            vir::Type ty{};
             if (in->a < nconst) {
                 ty = f->insns[in->a].type;
             } else {

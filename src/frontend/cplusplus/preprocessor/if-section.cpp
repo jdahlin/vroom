@@ -100,7 +100,7 @@ bool alternative_token(const Preprocessor &p, const PreprocessingToken &t,
 PreprocessingOpOrPunc operator_of(const Preprocessor &p,
                                   const PreprocessingToken &t)
 {
-    PreprocessingOpOrPunc op;
+    PreprocessingOpOrPunc op{};
     if (t.kind == PreprocessingTokenKind::PreprocessingOpOrPunc)
         return preprocessing_op_or_punc_primary(t.op_or_punc);
     if (alternative_token(p, t, &op))
@@ -272,7 +272,7 @@ static bool evaluate_defined(Preprocessor &p, Preprocessor::ExpressionReader &r,
         p.diagnostics.issue(id, r.token.location);
         return false;
     }
-    PreprocessingOpOrPunc alternative;
+    PreprocessingOpOrPunc alternative{};
     if (alternative_token(p, r.token, &alternative)) {
         OwnedBuffer s;
         p.files.spelling(r.token, s.get());
@@ -826,7 +826,7 @@ bool Preprocessor::evaluate_defined_condition(const PreprocessingToken &name,
         skip_rest_of_directive();
         return false;
     }
-    PreprocessingOpOrPunc alternative;
+    PreprocessingOpOrPunc alternative{};
     if (alternative_token(*this, t, &alternative)) {
         OwnedBuffer s;
         files.spelling(t, s.get());

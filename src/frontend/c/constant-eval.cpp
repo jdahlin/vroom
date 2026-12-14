@@ -205,12 +205,12 @@ static bool constant_float_binary(cc::Context *c, const cc::Node *x,
     }
     v->kind = cc::CcValueInteger;
     v->ld = false;
-    common::Comparison comparison;
+    common::Comparison comparison{};
     if (cc::comparison_of(x->aux, &comparison)) {
         v->i = common::float_compare(comparison, l, r);
         return true;
     }
-    common::FloatOperation operation;
+    common::FloatOperation operation{};
     if (!cc::float_operation_of(x->aux, &operation))
         return false;
     U128 q = common::float_operate(operation, format,
@@ -232,8 +232,8 @@ static bool constant_integer_binary(cc::Context *c, const cc::Node *x, I128 l,
 {
     /* the operands are converted to the common type, the left one's */
     cc::AstQualifiedType ot = AST_NODE(x->a)->ty;
-    common::Comparison comparison;
-    common::IntegerOperation operation;
+    common::Comparison comparison{};
+    common::IntegerOperation operation{};
 
     v->kind = cc::CcValueInteger;
     if (cc::comparison_of(x->aux, &comparison)) {

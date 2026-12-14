@@ -119,7 +119,7 @@ static int vasm_run_benchmark(int repetitions, int file_count, char **files)
         double t0 = port::clock_seconds();
         port::Perf v0 = port::performance_now();
         for (int i = 0; i < file_count; i++) {
-            const char *msg;
+            const char *msg{};
             if (as::run(a, o, ps[i], ns[i], files[i], &msg)) {
                 fprintf(stderr, "%s\n", msg);
                 return 1;
@@ -150,7 +150,7 @@ static int vasm_run_benchmark(int repetitions, int file_count, char **files)
         if (t < best)
             best = t;
     }
-    uint64_t st, sb;
+    uint64_t st{}, sb{};
     as::statistics_get(a, &st, &sb);
     st /= static_cast<uint64_t>(repetitions);
     sb /= static_cast<uint64_t>(repetitions);
@@ -169,7 +169,7 @@ static int vasm_run_benchmark(int repetitions, int file_count, char **files)
 
 int main(int argc, char **argv)
 {
-    const char *out = "a.out", *in = nullptr, *value;
+    const char *out = "a.out", *in = nullptr, *value{};
     static std::array<char, 4096> debug_directory;
     int mode = common::cmdlib_match(vasm_options, argc - 1, argv + 1, &value);
     if (mode == OptBench) {
@@ -232,12 +232,12 @@ int main(int argc, char **argv)
                         "S]] [-gdwarf-N] [-o out.o] in.s\n");
         return 2;
     }
-    size_t n;
+    size_t n{};
     const char *p = vasm_file_map(in, &n);
-    const char *msg;
+    const char *msg{};
     if (macho) {
         /* Apple's dialect, as vpp -c for a Darwin target: back to ours, then the Mach-O writer */
-        size_t dn;
+        size_t dn{};
         char *d = as::macho_dialect_translate(p, n, &dn);
         if (as::run(a, o, d, dn, in, &msg)) {
             fprintf(stderr, "%s\n", msg);
@@ -245,7 +245,7 @@ int main(int argc, char **argv)
         }
         size_t on = obj::macho_finish(o);
         if (!on || o->has_err) {
-            const char *selected;
+            const char *selected{};
             if (o->err[0]) {
                 selected = o->err;
             } else {

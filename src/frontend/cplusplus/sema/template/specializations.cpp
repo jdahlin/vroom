@@ -1472,7 +1472,7 @@ AnalysisResult SemanticAnalysis::variable_specialization(SyntaxRef n,
                           "temp.expl.spec");
     OwnedArray<TemplateArgument> arguments;
     declaring_specializations++;
-    AnalysisResult r;
+    AnalysisResult r{};
     if (qualifier)
         r = template_id_arguments_in(id, vt, qualifier, arguments);
     else

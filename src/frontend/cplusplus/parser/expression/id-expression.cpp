@@ -79,7 +79,7 @@ static unsigned nested_component_length(Parser &p, bool qualified, bool known,
     bool names = *template_keyword;
     if (!names && known) {
         uint32_t name = p.tokens.identifier(p.position + i);
-        NameKind kind;
+        NameKind kind{};
         if (qualified)
             /* [temp.spec.partial.match]: the arguments may select a
                partial or explicit specialization, whose member templates

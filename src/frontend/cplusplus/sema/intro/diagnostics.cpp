@@ -150,7 +150,7 @@ bool DiagnosticOptions::parse(const char *argument)
 DiagnosticSeverity DiagnosticOptions::severity(DiagnosticId id) const
 {
     const DiagnosticDescription &d = descriptions[id];
-    DiagnosticSeverity s;
+    DiagnosticSeverity s{};
 
     switch (d.mapping) {
     case DefaultMapping::Ignore:
