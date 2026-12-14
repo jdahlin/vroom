@@ -113,16 +113,16 @@ VPRIV void virbuild_statistics_print(CodegenUnit *E)
             ord[static_cast<size_t>(j)] = k;
         }
     fprintf(stderr, "vcc vir: attempted=%llu lowered=%llu failed=%llu\n",
-            (unsigned long long)E->vir_attempted,
-            (unsigned long long)E->vir_lowered,
+            static_cast<unsigned long long>(E->vir_attempted),
+            static_cast<unsigned long long>(E->vir_lowered),
             static_cast<unsigned long long>(fell));
     fprintf(stderr,
             "vcc vir-cost: build_ok=%llu lower_ok=%llu build_failed=%llu "
             "lower_failed=%llu\n",
-            (unsigned long long)E->vir_cost_build_ok,
-            (unsigned long long)E->vir_cost_lower_ok,
-            (unsigned long long)E->vir_cost_build_failed,
-            (unsigned long long)E->vir_cost_lower_failed);
+            static_cast<unsigned long long>(E->vir_cost_build_ok),
+            static_cast<unsigned long long>(E->vir_cost_lower_ok),
+            static_cast<unsigned long long>(E->vir_cost_build_failed),
+            static_cast<unsigned long long>(E->vir_cost_lower_failed));
     for (auto entry : common::vspan(ord.data(), n)) {
         int k = entry;
         const common::Vident *id =
@@ -133,8 +133,8 @@ VPRIV void virbuild_statistics_print(CodegenUnit *E)
         fprintf(stderr,
                 "vcc vir-failure: reason=%s count=%u example=%.*s detail=%s\n",
                 virbuild_failure_table[k].name,
-                (unsigned)E->vir_failures[k].count, static_cast<int>(id->len),
-                id->s, E->vir_failures[k].detail);
+                static_cast<unsigned>(E->vir_failures[k].count),
+                static_cast<int>(id->len), id->s, E->vir_failures[k].detail);
     }
     virbuild_pass_stats_print(E);
 }

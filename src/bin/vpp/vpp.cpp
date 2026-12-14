@@ -237,7 +237,7 @@ static int vpp_batch_run(const char *file, int nthr, const char *statsf)
                    "decl cache; %.0f instructions per token\n",
                    driver::tokens_taken / 1e6, driver::tokens_skipped / 1e6,
                    static_cast<double>(ph[driver::DriverPhaseCompile].ins) /
-                       (double)driver::tokens_taken);
+                       static_cast<double>(driver::tokens_taken));
     }
     if (statsf) {
         FILE *f = fopen(statsf, "w");

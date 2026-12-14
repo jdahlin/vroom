@@ -75,7 +75,7 @@ static SyntaxRef trailing_requires_clause(SyntaxElement declaration,
 
 static bool has_trailing_requires(SyntaxElement declaration, SyntaxElement d)
 {
-    return bool(trailing_requires_clause(declaration, d));
+    return static_cast<bool>(trailing_requires_clause(declaration, d));
 }
 
 /* whether c is a class within a block scope, directly or as a class
@@ -4196,7 +4196,7 @@ AnalysisResult SemanticAnalysis::member_declarator(
         }
         entity_table[e].placeholder_return = placeholder_return;
         SyntaxRef requires_clause = trailing_requires_clause(declaration, d);
-        entity_table[e].trailing_requires = bool(requires_clause);
+        entity_table[e].trailing_requires = static_cast<bool>(requires_clause);
         if (requires_clause)
             entity_table.set(entity_table[e],
                              &EntityDetails::trailing_constraint,

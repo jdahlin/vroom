@@ -1340,13 +1340,15 @@ bool alternative_views_of(Context &c, Array<TypeViews> *out)
                 }
                 char *tail = vtest_suite::text_dup("");
                 if (accepts)
-                    tail = vtest_suite::text_format(", %s", accepts);
+                    tail = vtest_suite::text_format(", .accepts=%s", accepts);
                 const char *opt = "false";
                 if (optional)
                     opt = "true";
                 items.v.add() = vtest_suite::text_format(
-                    "{SyntaxPatternItem::What::%s, %s, %s, %s, %d%s}", what,
-                    opt, token, value, slot, tail);
+                    "{.what=SyntaxPatternItem::What::%s, .optional=%s, "
+                    ".token=%s, "
+                    ".value=%s, .slot=%d%s}",
+                    what, opt, token, value, slot, tail);
             }
             view.patterns.add() = items;
             int anchor = -1;
@@ -1852,7 +1854,7 @@ int generate(Context &c)
             w(o, "    if (!*this)");
             w(o, "        return {};");
             wf(o, "    if (%s)", cond);
-            wf(o, "        return SyntaxRange<%s>(children(), size());", et);
+            w(o, "        return {children(), size()};");
             wf(o, "    return SyntaxRange<%s>(child());", et);
             w(o, "}");
         }

@@ -236,7 +236,7 @@ static void vaddress_grow(VaddressRange *r, uintptr_t a)
 
 static void vaddress_fault(int sig, siginfo_t *info, void *context)
 {
-    auto a = (uintptr_t)info->si_addr;
+    auto a = reinterpret_cast<uintptr_t>(info->si_addr);
 
     if (info->si_code == SEGV_MAPERR && a >= vaddress_zone_low &&
         a < vaddress_zone_high) {

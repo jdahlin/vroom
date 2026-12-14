@@ -1136,14 +1136,15 @@ static int codegen_unit_round_emit(cc::Context *c, const cc::Options *o,
                     "setup %.2f ms, emit %.2f ms (%d threads; %.2f ms "
                     "printing, %.2f ms prepass over %llu functions), %.1f MB "
                     "text; %.0f MB/s machine code\n",
-                    (unsigned long long)E.function_total,
-                    (unsigned long long)E.object_total,
-                    (unsigned long long)E.inline_total,
-                    (unsigned long long)E.record_total,
+                    static_cast<unsigned long long>(E.function_total),
+                    static_cast<unsigned long long>(E.object_total),
+                    static_cast<unsigned long long>(E.inline_total),
+                    static_cast<unsigned long long>(E.record_total),
                     E.record_total * 4 / 1024.0, (t1 - t0) * 1e3,
                     (t2 - t1) * 1e3, nthr, E.print_nanoseconds / 1e6,
-                    E.walk_nanoseconds / 1e6, (unsigned long long)E.walk_total,
-                    bytes / 1e6, E.record_total * 4 / 1e6 / (t2 - t1));
+                    E.walk_nanoseconds / 1e6,
+                    static_cast<unsigned long long>(E.walk_total), bytes / 1e6,
+                    E.record_total * 4 / 1e6 / (t2 - t1));
         }
         if (E.vir_statistics && write_out &&
             !*again) /* (the final round's: objects and text alike) */

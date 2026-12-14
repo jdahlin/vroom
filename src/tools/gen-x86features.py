@@ -40,7 +40,7 @@ for n in names:out+='#define X86_FEATURE_'+re.sub('[^A-Z0-9]','_',n.upper())+' '
 out+='#define X86_FEATURE_SSE41 X86_FEATURE_SSE4_1\n#define X86_FEATURE_SSE42 X86_FEATURE_SSE4_2\n'
 out+='static const char *const x86_feature_names[] = {'+','.join(json.dumps(n) for n in names)+'};\n'
 out+='static const X86Features x86_feature_deps[][2] = {\n'+''.join('{'+mask(deps.get((n,0),{n}))+','+mask(deps.get((n,1),{n}))+'},\n' for n in names)+'};\n'
-out+='static const struct { const char *name; X86Features features; } x86_cpus[] = {\n'+''.join('{'+json.dumps(n)+','+mask(fs)+'},\n' for n,fs in cpus.items())+'};\n'
+out+='static const struct { const char *name; X86Features features; } x86_cpus[] = {\n'+''.join('{.name='+json.dumps(n)+',.features='+mask(fs)+'},\n' for n,fs in cpus.items())+'};\n'
 # Public CLI and target attributes expose a narrower namespace than LLVM's
 # feature map. Probe both rather than accepting every internal backend name.
 def public_names(name):

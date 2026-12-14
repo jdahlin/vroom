@@ -18,14 +18,15 @@ static int lazy_body_disabled = -1;
 
 void lazy_body_statistics(char *buf, size_t n)
 {
-    snprintf(buf, n,
-             "lazy bodies: %llu kept (%.1f M tokens; %llu in the header "
-             "cache), %llu parsed (%.1f M tokens)",
-             (unsigned long long)cc::lazy_body_kept_functions,
-             cc::lazy_body_kept_tokens / 1e6,
-             (unsigned long long)cc::lazy_body_header_cache_functions,
-             (unsigned long long)cc::lazy_body_parsed_functions,
-             cc::lazy_body_parsed_tokens / 1e6);
+    snprintf(
+        buf, n,
+        "lazy bodies: %llu kept (%.1f M tokens; %llu in the header "
+        "cache), %llu parsed (%.1f M tokens)",
+        static_cast<unsigned long long>(cc::lazy_body_kept_functions),
+        cc::lazy_body_kept_tokens / 1e6,
+        static_cast<unsigned long long>(cc::lazy_body_header_cache_functions),
+        static_cast<unsigned long long>(cc::lazy_body_parsed_functions),
+        cc::lazy_body_parsed_tokens / 1e6);
 }
 
 /* n lazy bodies appended by a declaration replay (frontend/c/replay.cpp): counted as kept */

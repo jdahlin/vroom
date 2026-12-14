@@ -580,7 +580,6 @@
   "src/platform/win/pe-options.cpp": 9,
   "src/platform/win/pe-resolve.cpp": 18,
   "src/platform/win/pe-write.cpp": 2,
-  "src/port/reserve.cpp": 1,
   "src/server/diagnostics-store.cpp": 1,
   "src/utils/fixdep.cpp": 1,
   "src/vir/facts.cpp": 1,
@@ -867,7 +866,7 @@
   "src/platform/win/pe-input.cpp": 11,
   "src/platform/win/pe-linker.cpp": 1,
   "src/platform/win/pe-write.cpp": 1,
-  "src/port/reserve.cpp": 12,
+  "src/port/reserve.cpp": 13,
   "src/server/diagnostics-store.cpp": 2,
   "src/utils/ar.cpp": 12,
   "src/utils/fixdep.cpp": 1,
@@ -1416,41 +1415,12 @@
   "src/vir/vir-internal.h": 4
  },
  "modernize-avoid-c-style-cast": {
-  "src/bin/vpp/vpp.cpp": 1,
-  "src/codegen/unit-emit.cpp": 5,
-  "src/codegen/vir/build-attempt.cpp": 7,
-  "src/frontend/c/declaration-coverage.cpp": 2,
-  "src/frontend/c/lazy-body.cpp": 3,
-  "src/frontend/cplusplus/sema/class/class-specifier.cpp": 2,
-  "src/frontend/cplusplus/sema/exception/noexcept-specifier.cpp": 1,
-  "src/platform/win/pe-layout.cpp": 1,
-  "src/port/reserve.cpp": 1
+  "src/platform/win/pe-layout.cpp": 1
  },
  "modernize-loop-convert": {
-  "src/arch/a64/as/sve.inc": 3,
   "src/arch/x64/codegen/print.cpp": 1,
   "src/frontend/cplusplus/sema/class/virtual-function.cpp": 3,
   "src/frontend/cplusplus/sema/overload/overload-resolution.cpp": 2
- },
- "modernize-return-braced-init-list": {
-  "src/include/frontend/cplusplus/syntax-views.inc": 11
- },
- "modernize-use-auto": {
-  "src/arch/a64/as/sve.inc": 1
- },
- "modernize-use-designated-initializers": {
-  "src/arch/a64/a64sysreg.inc": 1624,
-  "src/arch/a64/as/sve.inc": 299,
-  "src/arch/x64/codegen/x86-stencils.inc": 4679,
-  "src/frontend/c/attrnames.inc": 640,
-  "src/frontend/c/fmttab.inc": 700,
-  "src/frontend/c/libbuiltins.inc": 366,
-  "src/frontend/c/libfuncs.inc": 354,
-  "src/frontend/c/libnames.inc": 173,
-  "src/frontend/cplusplus/lexer/character-names.inc": 17,
-  "src/frontend/cplusplus/lexer/identifier.inc": 1478,
-  "src/include/arch/x64/x86features-data.inc": 79,
-  "src/include/frontend/cplusplus/syntax-views.inc": 304
  },
  "readability-enum-initial-value": {
   "src/arch/x64/codegen/x64-internal.h": 1,
@@ -1467,7 +1437,6 @@
   "src/include/frontend/cplusplus/sema.h": 1
  },
  "readability-redundant-casting": {
-  "src/arch/a64/as/sve.inc": 3,
   "src/platform/win/pe-input.cpp": 1,
   "src/platform/win/pe-write.cpp": 1,
   "src/server/diagnostics-store.cpp": 1

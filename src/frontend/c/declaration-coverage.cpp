@@ -103,9 +103,9 @@ void replay_coverage_statistics(char *buf, size_t n)
         "one %.1f M, start not at one %.1f M",
         cc::replay_coverage_tokens / 1e6,
         cc::replay_coverage_declarations / 1e6,
-        (unsigned long long)cc::replay_coverage_hits,
+        static_cast<unsigned long long>(cc::replay_coverage_hits),
         cc::replay_coverage_hit_tokens / 1e6,
-        (unsigned long long)cc::replay_coverage_ok,
+        static_cast<unsigned long long>(cc::replay_coverage_ok),
         cc::replay_coverage_ok_tokens / 1e6,
         cc::replay_coverage_ok_top_level / 1e6,
         cc::replay_coverage_end_bad / 1e6, cc::replay_coverage_start_bad / 1e6);

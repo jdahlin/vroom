@@ -105,7 +105,7 @@ def main():
         out.append(f'static const cc_format_table_entry cc_format_table_{name}[] = {{')
         for s, badlen, exp, fix in rows:
             e = 'NULL' if exp is None else '"' + exp.replace('"', '\\"') + '"'
-            out.append(f'\t{{ "{s}", {badlen}, {e}, {{ ' + ', '.join(map(str, fix)) + ' } },')
+            out.append(f'\t{{ .spec="{s}", .badlen={badlen}, .exp={e}, .fix={{ ' + ', '.join(map(str, fix)) + ' } },')
         out.append('};')
     print('\n'.join(out))
 
