@@ -180,12 +180,6 @@ not-compiled __builtin_cimagl c++/arm64/O2 # C++ code generation does not handle
 not-compiled __builtin_cimagl c++/x86_64/O0 # C++ code generation does not handle a parameter or result of a type of a kind with no passing rule yet
 not-compiled __builtin_cimagl c++/x86_64/O1 # C++ code generation does not handle a parameter or result of a type of a kind with no passing rule yet
 not-compiled __builtin_cimagl c++/x86_64/O2 # C++ code generation does not handle a parameter or result of a type of a kind with no passing rule yet
-not-compiled __builtin_classify_type c++/arm64/O0 # C++ code generation does not handle a call of a builtin or attributed function yet
-not-compiled __builtin_classify_type c++/arm64/O1 # C++ code generation does not handle a call of a builtin or attributed function yet
-not-compiled __builtin_classify_type c++/arm64/O2 # C++ code generation does not handle a call of a builtin or attributed function yet
-not-compiled __builtin_classify_type c++/x86_64/O0 # C++ code generation does not handle a call of a builtin or attributed function yet
-not-compiled __builtin_classify_type c++/x86_64/O1 # C++ code generation does not handle a call of a builtin or attributed function yet
-not-compiled __builtin_classify_type c++/x86_64/O2 # C++ code generation does not handle a call of a builtin or attributed function yet
 not-compiled __builtin_clogl c++/arm64/O0 # C++ code generation does not handle a parameter or result of a type of a kind with no passing rule yet
 not-compiled __builtin_clogl c++/arm64/O1 # C++ code generation does not handle a parameter or result of a type of a kind with no passing rule yet
 not-compiled __builtin_clogl c++/arm64/O2 # C++ code generation does not handle a parameter or result of a type of a kind with no passing rule yet

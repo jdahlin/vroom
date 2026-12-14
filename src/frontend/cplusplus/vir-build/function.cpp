@@ -14175,6 +14175,14 @@ Value Emitter::builtin(const SemanticNode &n, TokenIndex name,
     /* a query of the program text, its operands unevaluated: the value the
        analysis found */
     Scalar s = Scalar::I64;
+    /* [ext:gnu_library_builtins] the class of the operand's type, which is not
+       evaluated: the analysis folds it where a constant is asked for, not
+       in a function body */
+    if (is("__builtin_classify_type") && scalar_of(n.type, s)) {
+        ConstantValue folded;
+        if (a.evaluate_classify_type_builtin(n, folded) == Constness::Constant)
+            return constant(s, static_cast<uint64_t>(folded.integer));
+    }
     if ((is("__builtin_constant_p") || is("__builtin_is_constant_evaluated") ||
          is("__builtin_classify_type") || is("__atomic_always_lock_free") ||
          is("__builtin_object_size") || is("__builtin_huge_valf") ||
