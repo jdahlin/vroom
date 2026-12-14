@@ -328,9 +328,10 @@ void SemanticAnalysis::lower_unnamed_class_alignment(QualifiedType type,
  * that of a typedef-name it names; 0 where the type's own says the same
  * (linux/types.h's __u128, __aligned_u64).  A smaller one than the type's
  * own (clang lets a typedef decrease it) is not supported, except for a
- * vector's (<xmmintrin.h>'s __m128_u, aligned(1)): only the unaligned loads
- * and stores through a packed struct of clang's headers name it, whose
- * members are packed whatever it says: taken as the type's own.
+ * vector's (<xmmintrin.h>'s __m128_u, aligned(1)) or an arithmetic type's
+ * (gcc's <xmmintrin.h> __x86_float_u): the unaligned loads and stores
+ * through them (a packed struct in clang's headers) are plain accesses on
+ * the targets here: taken as the type's own.
  */
 AnalysisResult SemanticAnalysis::typedef_name_alignment(SyntaxRef at,
                                                         QualifiedType type,
@@ -344,7 +345,8 @@ AnalysisResult SemanticAnalysis::typedef_name_alignment(SyntaxRef at,
     if (asked) {
         uint64_t natural = alignment_of_type(type);
         if (asked < natural &&
-            !is_vector_kind(type_table[type.unqualified()].kind))
+            !is_vector_kind(type_table[type.unqualified()].kind) &&
+            !is_arithmetic(type))
             return not_supported_because(
                 at, "ext.gnu", "a typedef alignment below the type's own");
         if (asked > natural)
