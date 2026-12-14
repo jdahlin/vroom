@@ -10,7 +10,7 @@ template <template <class...> class TT, class... As> struct Ap {
 };
 template <template <class> class TT> struct One { using type = TT<char>; };
 template <template <class...> class TT> struct Two {
-    using type = TT<int, long>;
+    using type = TT<int, long long>;
 };
 int main()
 {
@@ -19,7 +19,7 @@ int main()
         r |= 1;
     if (sizeof(Ap<A, int>::type) != 4)
         r |= 2;
-    if (sizeof(Ap<W, int, long>::type) != 16)
+    if (sizeof(Ap<W, int, long long>::type) != 16)
         r |= 4;
     if (sizeof(One<A>::type) != 1)
         r |= 8;

@@ -46,7 +46,7 @@ int main()
         return 3;
     bump('c');
     bump(7L);
-    if (count != 9)
+    if (count != 1 + (int)sizeof(long))
         return 4;
     return 0;
 }

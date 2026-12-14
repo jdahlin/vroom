@@ -56,9 +56,9 @@ int main()
         failures |= 1;
     if (b.with(9).get() != 9 || b.get() != 3)
         failures |= 2;
-    pair<char, long> p('k', 7);
+    pair<char, long long> p('k', 7);
     if (p.key != 'k' || p.value != 7 || p.key_size() != 1 ||
-        sizeof(pair<char, long>) != 16)
+        sizeof(pair<char, long long>) != 16)
         failures |= 4;
     node<int> c = {3, 0};
     node<int> a = {1, &c};
