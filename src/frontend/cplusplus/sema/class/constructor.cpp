@@ -1513,6 +1513,14 @@ AnalysisResult SemanticAnalysis::defaulted_or_deleted_special_member(
                           "dcl.constexpr");
     if (m.destructor) {
         /* [class.dtor]/4: as the implicitly-declared destructor */
+        /* [class.dtor]/1: a class has one destructor: a second declaration
+           in the class body, with no parameters, is clang's "destructor
+           cannot be redeclared" (a definition outside the class is the
+           first one's) */
+        if (x.details().destructor && defining_class == c &&
+            !f.parameter_count && !explicit_specified)
+            return ill_formed(n, "a destructor shall not be declared twice",
+                              "class.dtor");
         if (x.details().destructor || f.parameter_count || explicit_specified)
             return not_supported_because(n, "dcl.fct.def.default",
                                          "a defaulted destructor declared "
@@ -1794,6 +1802,13 @@ AnalysisResult SemanticAnalysis::defaulted_copy_assignment(EntityIndex c,
         entity_table[c].defaulted_copy_assignment_non_const = false;
         return AnalysisResult::WellFormed;
     }
+    /* [class.mem]/5: a member shall not be declared twice in the member
+       specification (clang's "class member cannot be redeclared") */
+    if (!found.unknown && !found.ambiguous && !by_ref && defining_class == c &&
+        (declared_here || (move && x.defaulted_move_assignment) ||
+         (!move && x.defaulted_copy_assignment)))
+        return ill_formed(n, "a member shall not be declared twice",
+                          "class.mem");
     if (found.unknown || found.ambiguous ||
         (!by_ref && (declared_here || (move && x.defaulted_move_assignment) ||
                      (!move && x.defaulted_copy_assignment))))
