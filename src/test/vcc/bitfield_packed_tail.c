@@ -1,4 +1,3 @@
-/* vcc-requires: os=linux */  /* LP64: long is 64 bits (the Windows target is LLP64) */
 /* A packed record's last bit-field is accessed inside the record (clang's access
    units): a 7-bit tail at bits 72-78 of a 10-byte record reads byte 9, not the
    int-sized unit at bytes 8-11 past the record's end (in VIR: an access across

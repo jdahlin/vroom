@@ -1,4 +1,3 @@
-/* vcc-requires: os=linux */  /* LP64: long is 64 bits (the Windows target is LLP64) */
 /* GNU vectors of __int128 and long double: arithmetic, shifts, comparisons, unary ops
    lane by lane (the lanes are objects held by address). */
 int printf(const char*, ...);

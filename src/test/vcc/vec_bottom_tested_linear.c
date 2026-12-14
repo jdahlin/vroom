@@ -1,4 +1,3 @@
-/* vcc-requires: os=linux */  /* LP64: long is 64 bits (the Windows target is LLP64) */
 /* Loops tested at their end whose stored value is linear: the vectorizer clones such a
    value for the trip count at the entry, and the body must still use the current
    one, not that snapshot (CodeRabbit on PR 1024).  Lengths around the vector width. */

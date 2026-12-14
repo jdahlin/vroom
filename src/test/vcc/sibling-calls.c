@@ -1,4 +1,3 @@
-/* vcc-requires: os=linux */  /* LP64: long is 64 bits (the Windows target is LLP64) */
 /* Calls in tail position are jumps at -O1 and up (-foptimize-sibling-calls), unless something in
    the function lets the address of its frame out.  The deep chains overflow the stack if a link is
    a call; the rest read locals through pointers after the callee has used the stack, which a wrong

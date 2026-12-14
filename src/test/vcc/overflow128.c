@@ -1,4 +1,3 @@
-/* vcc-requires: os=linux */  /* LP64: long is 64 bits (the Windows target is LLP64) */
 /* Full-precision overflow with standard integer operands and destinations.
  * Inputs reach noinline functions at runtime; compare the complete result and
  * overflow flag with the reference compiler via a deterministic digest. */

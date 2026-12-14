@@ -1,4 +1,3 @@
-/* vcc-requires: os=linux */  /* LP64: long is 64 bits (the Windows target is LLP64) */
 /* Two constant additions are one, wrapping included, and a constant in an index sum is a
  * displacement when the element is scaled: read, written and updated through the same address
  * (the shared indexed part), negative and large indices, a sum and a difference. */

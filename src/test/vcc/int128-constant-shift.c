@@ -1,4 +1,3 @@
-/* vcc-requires: os=linux */  /* LP64: long is 64 bits (the Windows target is LLP64) */
 /* 128-bit shifts by constant counts and the high half of a 64x64 product,
  * results the same as clang's. */
 int printf(const char *, ...);

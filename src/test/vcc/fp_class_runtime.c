@@ -1,4 +1,3 @@
-/* vcc-requires: os=linux */  /* LP64: long is 64 bits (the Windows target is LLP64) */
 /* isnan, isinf, isfinite, isnormal, isinf_sign, fpclassify, isgreater ...
    isunordered and signbit on run-time values of every float type (zero,
    subnormal, normal, inf, NaN, both signs).  The x86-64 walker builds them

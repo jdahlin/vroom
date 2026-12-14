@@ -1,4 +1,3 @@
-/* vcc-requires: os=linux */  /* LP64: long is 64 bits (the Windows target is LLP64) */
 /* abs, labs and llabs, and their __builtin_ names, are computed in place, as
  * clang: same values, arguments evaluated once, constants still constant. */
 #include <stdio.h>

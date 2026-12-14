@@ -1,4 +1,3 @@
-/* vcc-requires: os=linux */  /* LP64: long is 64 bits (the Windows target is LLP64) */
 /* Values live round a loop whose call runs only on some rounds stay in registers and are
    spilled around the call (vir/register-allocation.cpp, alloc_runs_every_round): more values
    than callee-saved registers, integers and doubles, a call that clobbers all it may, taken

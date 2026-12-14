@@ -1,4 +1,3 @@
-/* vcc-requires: os=linux */  /* LP64: long is 64 bits (the Windows target is LLP64) */
 /* An asm that clobbers every caller-saved register (the kernel's
    call_on_stack): its "r" inputs go to callee-saved registers, which the
    prologue saves (x86-64 ran out of temporaries). */

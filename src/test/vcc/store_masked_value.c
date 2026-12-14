@@ -1,4 +1,3 @@
-/* vcc-requires: os=linux */  /* LP64: long is 64 bits (the Windows target is LLP64) */
 /* A store keeps only the low bytes of its value, so a mask that keeps all of them is dropped
  * (zlib's put_short: (uch)(bi_buf & 0xff)); a mask that drops one of the stored bits is not.
  * The loops have a constant trip count and a body if-conversion makes straight-line, so they

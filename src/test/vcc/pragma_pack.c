@@ -1,4 +1,3 @@
-/* vcc-requires: os=linux */  /* LP64: long is 64 bits (the Windows target is LLP64) */
 /* #pragma pack with identifiers and values (TODO.md tier 1, "#pragma pack
    (push, ident, N)").  Layout checked against clang at run time so every
    case reports, not only the first static assertion. */

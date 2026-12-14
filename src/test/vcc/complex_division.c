@@ -1,4 +1,3 @@
-/* vcc-requires: os=linux */  /* LP64: long is 64 bits (the Windows target is LLP64) */
 /* Constant initializers and runtime division must survive exponent limits. */
 static _Complex double huge = (0x1p1000 + 0x1p1000i) / (0x1p1000 + 0x1p1000i);
 static _Complex double tiny = (0x1p-1000 + 0x1p-1000i) / (0x1p-1000 + 0x1p-1000i);

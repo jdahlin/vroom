@@ -1,4 +1,3 @@
-/* vcc-requires: os=linux */  /* LP64: long is 64 bits (the Windows target is LLP64) */
 /* `*p = *p op y` for add, sub, and, or and xor at 1, 2, 4 and 8 bytes: one read-modify-write
  * instruction on x86-64.  The source is a register (a byte one, %sil, needs a REX prefix) or an
  * immediate (small, negative, with the top bit of its width set, and an 8-byte one that does not

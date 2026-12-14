@@ -1,4 +1,3 @@
-/* vcc-requires: os=linux */  /* LP64: long is 64 bits (the Windows target is LLP64) */
 /* VIR lowering: a while/for loop's test is laid out after the loop's last block and the
  * edges into the loop get a copy of it.  Zero, one and many rounds; nested loops; continue
  * and break; a loop entered from both arms of a branch; a test with a side effect on the

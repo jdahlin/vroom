@@ -1,4 +1,3 @@
-/* vcc-requires: os=linux */  /* LP64: long is 64 bits (the Windows target is LLP64) */
 /* What a struct field update compiles to through VIR at -O2: the field's address
    is each load's and store's own operand (also when one field is read and
    written in a block), a narrow store takes its value without the extension the

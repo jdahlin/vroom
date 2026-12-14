@@ -1,4 +1,3 @@
-/* vcc-requires: os=linux */  /* LP64: long is 64 bits (the Windows target is LLP64) */
 /* vcc-flags: -std=gnu89 -Wno-deprecated-non-prototype */
 /* Calls to K&R definitions (no prototype) inlined, as clang does: the call
    passes each argument only promoted (char and short as int, float as

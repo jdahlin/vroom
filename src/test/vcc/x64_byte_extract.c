@@ -1,4 +1,3 @@
-/* vcc-requires: os=linux */  /* LP64: long is 64 bits (the Windows target is LLP64) */
 /* The byte of a 64-bit word as an index: (w >> k) & m.  A 32-bit shift gives the bits the
  * mask keeps only when the mask has no bit at or above 32 - k; bits 8-15 of rax, rcx, rdx
  * and rbx are read as a high byte register (movzbl %ah, ...).  The words have bits above

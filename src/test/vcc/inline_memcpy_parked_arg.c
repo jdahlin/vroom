@@ -1,4 +1,3 @@
-/* vcc-requires: os=linux */  /* LP64: long is 64 bits (the Windows target is LLP64) */
 /*
  * __builtin_memcpy inlined with arguments parked in frame slots: inlined calls
  * two deep hold enough temporaries that gen_call parks each argument; the

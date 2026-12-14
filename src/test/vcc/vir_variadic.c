@@ -1,4 +1,3 @@
-/* vcc-requires: os=linux */  /* LP64: long is 64 bits (the Windows target is LLP64) */
 /* va_start, va_arg, va_copy and va_end built through VIR (AAPCS64's va_list:
  * the general and FP/SIMD register save areas, then __stack; System V's on
  * x86-64: gp_offset, fp_offset, then overflow_arg_area): ints, doubles,

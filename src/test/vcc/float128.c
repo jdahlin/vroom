@@ -1,4 +1,3 @@
-/* vcc-requires: os=linux */  /* LP64: long is 64 bits (the Windows target is LLP64) */
 /* __float128 (x86-64): arithmetic, comparisons (NaN), conversions to and from
    every integer and float type (__int128 and x87 long double included),
    records, constants, compound assignment: libgcc soft float calls, the
