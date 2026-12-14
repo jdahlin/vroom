@@ -77,7 +77,7 @@ void CEmitter::psabi_definition(EntityIndex e, uint32_t s,
         declared = analysis.specialized_template(e);
     /* the declaration that is the definition: the last one that starts at
        or before the body */
-    TokenIndex first = 0;
+    TokenIndex first = nullptr;
     SyntaxElement definition;
     for (uint32_t d = analysis.entity_table[declared].first_declaration; d;
          d = analysis.entity_table.declaration(d).next) {

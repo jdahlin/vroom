@@ -109,7 +109,7 @@ class CEmitter : public CSymbolTable, public codegen::UnitServices
        _ZTH first (static-storage.cpp) */
     struct ThreadSymbols {
         EntityIndex variable;
-        uint32_t wrapper, init;
+        uint32_t wrapper{}, init{};
     };
     OwnedArray<ThreadSymbols> thread_variables;
     /* the temporary _ZGR<name>_ a reference of static storage extends, as
@@ -117,10 +117,10 @@ class CEmitter : public CSymbolTable, public codegen::UnitServices
        named by &r in another static initializer */
     struct ExtendedTemporarySymbol {
         EntityIndex reference;
-        uint32_t symbol;
-        cc::AstQualifiedType type;
+        uint32_t symbol{};
+        cc::AstQualifiedType type{};
         /* a member of the temporary: its offset */
-        int64_t addend;
+        int64_t addend{};
     };
     OwnedArray<ExtendedTemporarySymbol> extended_temporaries;
     /* __tls_init and the calls it makes: the ordered ones' initializers
@@ -263,7 +263,7 @@ class CEmitter : public CSymbolTable, public codegen::UnitServices
        (which takes the VTT after this and leaves the virtual bases out),
        0 any other function; its class, its this and its VTT parameter */
     int structor_variant = 0;
-    EntityIndex structor_class = 0, structor_this = 0;
+    EntityIndex structor_class = nullptr, structor_this = nullptr;
     uint32_t vtt_parameter = 0;
     /* the C type of the base object constructor or destructor e of a
        class with virtual bases: (this, VTT, parameters) */
@@ -278,10 +278,10 @@ class CEmitter : public CSymbolTable, public codegen::UnitServices
     /* the array destroyers a function asked for while it was built: built
        after it (one function is built at a time) */
     struct PendingDestroyer {
-        uint32_t function, object;
+        uint32_t function{}, object{};
         QualifiedType type;
         TokenIndex at;
-        bool per_thread;
+        bool per_thread{};
     };
     OwnedArray<PendingDestroyer> pending_destroyers;
     /* a function the direct builder does not take: -fvir-report says why,
@@ -381,7 +381,7 @@ class CEmitter : public CSymbolTable, public codegen::UnitServices
        the address point of the table it then points to; variant: a
        destructor's (1 complete object, 0 deleting) */
     struct ThunkRecord {
-        EntityIndex f = 0;
+        EntityIndex f = nullptr;
         int64_t adjustment = 0, vcall = 0;
         int variant = 2;
         uint32_t symbol = 0;
@@ -403,7 +403,7 @@ class CEmitter : public CSymbolTable, public codegen::UnitServices
     uint32_t hand_over_arguments(size_t first, OwnedArray<uint32_t> &arguments,
                                  Optional<uint32_t &> callee = {});
     /* the declaration lowered now: the owner of what it makes live */
-    EntityIndex declaring = 0;
+    EntityIndex declaring = nullptr;
 
     const SemanticNode &node(SemanticIndex n) const
     {
@@ -485,7 +485,7 @@ class CEmitter : public CSymbolTable, public codegen::UnitServices
        initialization is being lowered and the initializer's root node: a
        prvalue bound to the reference initialized there has static storage
        ([class.temporary]/6), _ZGR<name>_ */
-    EntityIndex static_owner = 0;
+    EntityIndex static_owner = nullptr;
     SemanticIndex static_root;
     /* the temporaries of static_owner named so far (the discriminator of
        the next one's symbol, itanium_reference_temporary_name) */
@@ -510,7 +510,7 @@ class CEmitter : public CSymbolTable, public codegen::UnitServices
     /* [ext:clang_source_location] __builtin_FILE() and the others, and the
        default argument whose are those of the call that uses it (the call,
        and the function it is in, while the argument is lowered) */
-    bool SourceLocation(const SemanticNode &n);
+    bool source_location(const SemanticNode &n);
     /* -Wpsabi's places (lower/psabi.cpp): of a definition's result and
        parameters, and of a call */
     void psabi_definition(EntityIndex e, uint32_t s, const SemanticNode &body,
@@ -518,15 +518,15 @@ class CEmitter : public CSymbolTable, public codegen::UnitServices
     TokenIndex type_specifier_token(TokenIndex at) const;
     TokenIndex parameter_token(EntityIndex e, TokenIndex first,
                                TokenIndex end) const;
-    TokenIndex call_site_at = 0;
-    EntityIndex call_site_function = 0;
+    TokenIndex call_site_at = nullptr;
+    EntityIndex call_site_function = nullptr;
     /* [impl.clang] one __builtin_source_location() object per content */
     struct EmittedSourceLocation {
-        const char *file;
-        uint32_t line;
-        uint32_t column;
+        const char *file{};
+        uint32_t line{};
+        uint32_t column{};
         EntityIndex function;
-        uint32_t symbol;
+        uint32_t symbol{};
     };
     OwnedArray<EmittedSourceLocation> source_locations;
     /* pointers to members ([dcl.mptr], [abi:member-pointers]) */
