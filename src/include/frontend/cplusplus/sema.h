@@ -3425,6 +3425,9 @@ class SemanticAnalysis
     /* the type's size and alignment in bytes ([expr.sizeof],
        [expr.alignof]), 0 if not complete */
     uint64_t size_of_type(QualifiedType t) const;
+    /* __builtin_classify_type (e): the class number of e's type */
+    Constness evaluate_classify_type_builtin(const SemanticNode &call,
+                                             ConstantValue &v) const;
     /* the implementation-defined choices ([intro.defs]) */
     const ImplementationDefinedBehavior &behavior() const;
     /* [ext:clang_vla] whether t is an array with a run-time bound (its
@@ -7204,8 +7207,6 @@ class SemanticAnalysis
                                       const GnuBuiltin &b,
                                       const SemanticNode &call,
                                       ConstantValue &v);
-    Constness evaluate_classify_type_builtin(const SemanticNode &call,
-                                             ConstantValue &v);
     bool effect_free(SemanticIndex n) const;
     /* a value read in n that a write may change: an lvalue-to-rvalue
        conversion ([conv.lval]) of an object not const */
