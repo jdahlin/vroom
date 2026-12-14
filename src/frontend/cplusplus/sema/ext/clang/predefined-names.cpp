@@ -149,7 +149,7 @@ static void spell_argument(SemanticAnalysis &a, EntityIndex spec, uint32_t i,
     uint64_t v = 0;
     bool negative = false;
     uint32_t parameter = 0;
-    EntityIndex named = nullptr;
+    EntityIndex named = 0;
     if (a.specialization_template_name(spec, i, named, parameter, element)) {
         /* a template template-argument: the template's name */
         if (!named) {
@@ -217,7 +217,7 @@ static void type_scope_prefix(SemanticAnalysis &a, EntityIndex e,
         /* (an inline namespace is redundant where its enclosing namespace
            finds the next name to the same entity, or to none other) */
         if (x.inline_ && x.kind == Entity::Kind::NamespaceEntity) {
-            EntityIndex found = nullptr;
+            EntityIndex found = 0;
             if (child && a.entity_table[child].name)
                 found = a.entity_table.find(x.enclosing,
                                             a.entity_table[child].name);
@@ -498,7 +498,7 @@ static EntityIndex enclosing_specialization(SemanticAnalysis &a, EntityIndex f)
         if (a.entity_table[e].kind == Entity::Kind::ClassType &&
             a.entity_table[e].instantiation && a.specialized_template(e))
             return e;
-    return nullptr;
+    return 0;
 }
 
 /* a decl-specifier-seq as a type: the specifiers that are no type's left
@@ -531,7 +531,7 @@ static bool written_base(SemanticAnalysis &a, SyntaxElement seq, EntityIndex f,
     listed_elements(seq, specifiers);
     for (uint32_t i = 0; i < specifiers.size(); i++) {
         SyntaxElement c = specifiers[i];
-        TokenIndex first = nullptr;
+        TokenIndex first = 0;
         if (c.is_token())
             first = c.token();
         else
@@ -739,7 +739,7 @@ static bool written_parameters(SemanticAnalysis &a, SyntaxElement list,
                    variadic: the pack's expansion) */
                 bool expands =
                     after_parameter ||
-                    (!first && c.token() > nullptr &&
+                    (!first && c.token() > 0 &&
                      !spelled_token(a, c.token() - 1, ",") &&
                      !a.type_table[a.entity_table[f].type.unqualified()]
                           .variadic);
@@ -1048,8 +1048,8 @@ bool SemanticAnalysis::note_preferred_names(EntityIndex t, TokenIndex first,
         if (!spelled_token(*this, i + 1, "("))
             return false;
         TokenIndex k = i + 2;
-        EntityIndex found = nullptr;
-        TokenIndex close = nullptr;
+        EntityIndex found = 0;
+        TokenIndex close = 0;
         /* N or ns::N, then ) */
         if (tokens[k].kind != TokenKind::Identifier)
             return false;

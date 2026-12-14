@@ -117,7 +117,7 @@ AnalysisResult SemanticAnalysis::variable_partial_specialization(
                               "partial specializations",
                               "temp.class.spec");
     LookupResult x;
-    EntityIndex named = nullptr;
+    EntityIndex named = 0;
     if (qualifier) {
         SyntaxElement template_name = id.simple_template_id().template_name();
         if (!template_name)
@@ -170,7 +170,7 @@ AnalysisResult SemanticAnalysis::variable_partial_specialization(
                                      "a variable partial specialization with "
                                      "no parameters or elsewhere");
     uint32_t index = 0, first = 0;
-    EntityIndex scope = nullptr;
+    EntityIndex scope = 0;
     VTRY_SET(r, template_parameter_scope(n, parameters, outer, 0, index, scope,
                                          first));
     OwnedArray<TemplateArgument> arguments;
@@ -453,7 +453,7 @@ bool SemanticAnalysis::member_class_specialization(SyntaxRef n,
                                                    AnalysisResult &result)
 {
     SyntaxRef nested;
-    TokenIndex id = nullptr;
+    TokenIndex id = 0;
     bool defines = specifier.is(SyntaxKind::ClassSpecifier);
     if (defines) {
         auto head = class_head_name(first_element(specifier.elements()));
@@ -769,7 +769,7 @@ AnalysisResult SemanticAnalysis::class_specialization_definition(
         qualified_head = true;
     }
     LookupResult x;
-    EntityIndex named = nullptr;
+    EntityIndex named = 0;
     if (qualified_head) {
         if (!written.size() || !first_element(written.elements()).is_token())
             return not_supported_because(n, rule,
@@ -866,7 +866,7 @@ AnalysisResult SemanticAnalysis::class_specialization_definition(
     }
     const FunctionTemplate primary = function_templates[ct];
     uint32_t index = 0, first = 0;
-    EntityIndex scope = nullptr;
+    EntityIndex scope = 0;
     VTRY(r, template_parameter_scope(n, parameters, outer, 0, index, scope,
                                      first));
     /* the arguments, in the parameters' scope; what they record for
@@ -1103,7 +1103,7 @@ AnalysisResult SemanticAnalysis::class_specialization_definition(
     FunctionTemplate record;
     record.entity = primary.entity;
     record.declaration = n;
-    record.definition = nullptr;
+    record.definition = 0;
     if (defines)
         record.definition = specifier;
     record.first_parameter = first;
@@ -1197,7 +1197,7 @@ AnalysisResult SemanticAnalysis::substitute_specialization(
     substituted = false;
     const FunctionTemplate s =
         function_templates[TemplateRef::from_number(specialization)];
-    SyntaxRef id = nullptr;
+    SyntaxRef id = 0;
     if (s.is_variable) {
         /* [basic.lookup.unqual]/1: the template-id's name is looked up where
            the specialization was declared, a member variable template's in
@@ -1210,7 +1210,7 @@ AnalysisResult SemanticAnalysis::substitute_specialization(
            template is in, and no partial specialization would match */
         EntityIndex class_kept = defining_class;
         if (is_namespace(entity_table[s.entity].enclosing))
-            class_kept = nullptr;
+            class_kept = 0;
         ScopedValue<EntityIndex> not_in_class(defining_class, class_kept);
         id = variable_specialization_id(s.declarator);
         /* named by a qualified template-id, N::v<args> ([dcl.meaning]/1;

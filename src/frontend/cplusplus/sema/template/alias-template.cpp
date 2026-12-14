@@ -48,7 +48,7 @@ SemanticAnalysis::alias_template_definition(SyntaxRef n, AliasDeclaration alias)
         return AnalysisResult::WellFormed;
     }
     uint32_t index = 0, first = 0;
-    EntityIndex scope = nullptr;
+    EntityIndex scope = 0;
     VTRY_SET(r, template_parameter_scope(n, parameters, outer, name, index,
                                          scope, first));
     /* [temp.param]/14's rule is a class template's: a default after which
@@ -111,46 +111,46 @@ TemplateRef SemanticAnalysis::forwarded_class_template(TemplateRef alias)
     const FunctionTemplate ft = function_templates[alias];
     SyntaxRef declaration = ft.definition;
     if (!ft.is_alias || !declaration || declaration.size() < 5)
-        return nullptr;
+        return 0;
     /* a constrained alias adds its constraints to each guide
        ([over.match.class.deduct]/3.3): not forwarded */
     if (template_head_constrained(ft.declaration) ||
         head_constraint(ft.declaration))
-        return nullptr;
-    SyntaxRef id = nullptr;
+        return 0;
+    SyntaxRef id = 0;
     for (SyntaxElement part : declaration.elements())
         if (part.is(SyntaxKind::DefiningTypeId))
             id = part;
     if (!id || id.size() != 1 || first_element(id.elements()).is_token())
-        return nullptr;
+        return 0;
     SyntaxRef specifiers = first_element(id.elements());
     if (specifiers.size() != 1 ||
         !first_element(specifiers.elements()).is(SyntaxKind::SimpleTemplateId))
-        return nullptr;
+        return 0;
     SyntaxRef target = first_element(specifiers.elements());
     if (target.size() < 3 ||
         first_element(target.elements()).is(SyntaxKind::NestedNameSpecifier))
-        return nullptr;
+        return 0;
     OwnedArray<SyntaxElement> written;
     OwnedArray<bool> expansion;
     OwnedArray<SyntaxElement> angled;
     between_angles(target, angled);
     for (SyntaxElement part : angled) {
         if (part.is(PreprocessingOpOrPunc::Ellipsis))
-            return nullptr;
+            return 0;
         if (part.is(SyntaxKind::TemplateArgumentList)) {
             if (!expansion_list(part, written, expansion))
-                return nullptr;
+                return 0;
         } else {
             written.append(part);
             expansion.append(false);
         }
     }
     if (written.size() != ft.parameter_count)
-        return nullptr;
+        return 0;
     for (uint32_t i = 0; i < written.size(); i++) {
         if (expansion[i])
-            return nullptr;
+            return 0;
         SyntaxElement a = written[i];
         TokenIndex at = a.first_token();
         if (a.end_token() != at + 1 ||
@@ -159,14 +159,14 @@ TemplateRef SemanticAnalysis::forwarded_class_template(TemplateRef alias)
                 entity_table[template_parameter_entities[ft.first_parameter +
                                                          i]]
                     .name)
-            return nullptr;
+            return 0;
     }
     ScopedValue<EntityIndex> declared_in(current_scope,
                                          entity_table[ft.entity].enclosing);
     LookupResult x;
-    EntityIndex named = nullptr;
+    EntityIndex named = 0;
     if (!template_id_name(target, x, named) || x.ambiguous)
-        return nullptr;
+        return 0;
     return class_template_of(named);
 }
 
@@ -178,7 +178,7 @@ TemplateRef SemanticAnalysis::class_template_for_deduction(EntityIndex e)
         return ct;
     TemplateRef alias = alias_template_of(e);
     if (!alias)
-        return nullptr;
+        return 0;
     ct = forwarded_class_template(alias);
     deduction_through_alias = static_cast<bool>(ct);
     return ct;
@@ -366,7 +366,7 @@ AnalysisResult SemanticAnalysis::alias_template_specialization(
     bool opaque = false;
     for (uint32_t i = 0; i < ft.parameter_count; i++) {
         const TemplateArgument &a = arguments[i];
-        EntityIndex whole = nullptr;
+        EntityIndex whole = 0;
         if (a.kind == TemplateArgument::KindT::Pack)
             for (const TemplateArgument &x :
                  pack_arguments.run(a.value, a.count)) {

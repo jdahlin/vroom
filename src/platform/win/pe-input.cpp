@@ -533,7 +533,7 @@ static bool pe_obj_validate(ld::PeFile *f)
                     } else {
                         selected = static_cast<uint64_t>(v);
                     }
-                    off = off * 64 + static_cast<uint64_t>(selected);
+                    off = off * 64 + selected;
                 }
             } else
                 for (int k = 1; k < 8 && h->name[k]; k++) {

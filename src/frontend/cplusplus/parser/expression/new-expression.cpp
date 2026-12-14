@@ -35,7 +35,7 @@ NodeIndex Parser::new_expression()
     if (at(PreprocessingOpOrPunc::LeftParenthesis)) {
         type = parenthesized_type_id(false);
         if (failed())
-            return nullptr;
+            return 0;
         if (!type) {
             size_t placement_mark = begin_node();
             TokenIndex placement_first = position;
@@ -45,7 +45,7 @@ NodeIndex Parser::new_expression()
                                 "expr.new");
             expression_list();
             if (failed())
-                return nullptr;
+                return 0;
             if (!accept(PreprocessingOpOrPunc::RightParenthesis))
                 return expected("')' to close the new-placement", "expr.new");
             finish_node(SyntaxKind::NewPlacement, placement_mark,
@@ -54,7 +54,7 @@ NodeIndex Parser::new_expression()
                 add_token();
                 type_id();
                 if (failed())
-                    return nullptr;
+                    return 0;
                 if (!accept(PreprocessingOpOrPunc::RightParenthesis))
                     return expected("')' after the type-id", "expr.new");
                 type = true;
@@ -64,23 +64,23 @@ NodeIndex Parser::new_expression()
     if (!type) {
         new_type_id();
         if (failed())
-            return nullptr;
+            return 0;
     }
     if (at(PreprocessingOpOrPunc::LeftParenthesis)) {
         size_t initializer_mark = begin_node();
         TokenIndex initializer_first = position;
         if (!parenthesized_expression_list("')' to close the new-initializer",
                                            "expr.new"))
-            return nullptr;
+            return 0;
         finish_node(SyntaxKind::NewInitializer, initializer_mark,
                     initializer_first);
     } else if (at(PreprocessingOpOrPunc::LeftBrace)) {
         /* new-initializer: braced-init-list passes through */
         if (list_initialization_missing())
-            return nullptr;
+            return 0;
         braced_init_list();
         if (failed())
-            return nullptr;
+            return 0;
     }
     return finish_node(SyntaxKind::NewExpression, mark, first);
 }
@@ -104,12 +104,12 @@ NodeIndex Parser::new_type_id()
         tokens.files.behavior.has(LanguageFeature::ImplicitTypename);
     decl_specifier_seq(specifiers, true);
     if (failed())
-        return nullptr;
+        return 0;
     if (!specifiers.node)
         return expected("a type-specifier-seq after new", "expr.new");
     new_declarator();
     if (failed())
-        return nullptr;
+        return 0;
     return finish_node(SyntaxKind::NewTypeId, mark, first);
 }
 
@@ -135,19 +135,19 @@ NodeIndex Parser::new_declarator()
     TokenIndex first = position;
     if (at(PreprocessingOpOrPunc::AmpersandAmpersand) &&
         !tokens.files.behavior.has(LanguageFeature::RvalueReferences))
-        return nullptr;
+        return 0;
     if (at_ptr_operator()) {
         Derivation kind = Derivation::None;
         ptr_operator(&kind);
         if (failed())
-            return nullptr;
+            return 0;
         new_declarator();
         if (failed())
-            return nullptr;
+            return 0;
         return finish_node(SyntaxKind::NewDeclarator, mark, first);
     }
     if (!at(PreprocessingOpOrPunc::LeftBracket))
-        return nullptr;
+        return 0;
     bool first_bound = true;
     while (at(PreprocessingOpOrPunc::LeftBracket)) {
         if (at(PreprocessingOpOrPunc::LeftBracket, 1))
@@ -164,12 +164,12 @@ NodeIndex Parser::new_declarator()
             constant_expression();
         }
         if (failed())
-            return nullptr;
+            return 0;
         if (!accept(PreprocessingOpOrPunc::RightBracket))
             return expected("']' to close the array bound", "expr.new");
         attribute_specifier_seq(true);
         if (failed())
-            return nullptr;
+            return 0;
         first_bound = false;
     }
     return finish_node(SyntaxKind::NoptrNewDeclarator, mark, first);

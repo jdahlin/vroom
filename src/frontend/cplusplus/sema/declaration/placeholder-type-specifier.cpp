@@ -50,7 +50,7 @@ EntityIndex SemanticAnalysis::placeholder_class_template(QualifiedType t) const
 {
     const struct Type &r = type_table[t.unqualified()];
     if (r.kind != Type::Kind::Placeholder || (r.entity.index() & 3) != 3)
-        return nullptr;
+        return 0;
     return EntityIndex{r.entity.index() >> 2};
 }
 
@@ -77,7 +77,7 @@ bool SemanticAnalysis::contains_placeholder(
         if (named_concept) {
             named_concept.value() = EntityIndex{r.entity.index() >> 2};
             if ((r.entity.index() & 3) == 3)
-                named_concept.value() = nullptr;
+                named_concept.value() = 0;
         }
         return true;
     case Type::Kind::Pointer:
@@ -470,7 +470,7 @@ AnalysisResult SemanticAnalysis::deduce_placeholder(
     bool named, QualifiedType &deduced, QualifiedType &replacement)
 {
     bool decltype_auto = false;
-    EntityIndex named_concept = nullptr;
+    EntityIndex named_concept = 0;
     contains_placeholder(declared, decltype_auto, named_concept);
     const struct Type argument = type_table[e.type.unqualified()];
     if (argument.kind == Type::Kind::None ||
@@ -489,8 +489,7 @@ AnalysisResult SemanticAnalysis::deduce_placeholder(
         return placeholder_constraint(at, named_concept, replacement);
     }
     if (!invented_parameter) {
-        invented_parameter =
-            entity_table.make(Entity::Kind::TypedefName, 0, nullptr);
+        invented_parameter = entity_table.make(Entity::Kind::TypedefName, 0, 0);
         entity_table[invented_parameter].type = QualifiedType::make(
             type_table.of_entity(Type::Kind::TemplateParameter,
                                  invented_parameter),
@@ -779,7 +778,7 @@ SemanticAnalysis::deduce_initializer_list(SyntaxElement braced, EntityIndex e,
        the general path) */
     if (!element.unqualified())
         return AnalysisResult::WellFormed;
-    TemplateRef list_template = nullptr;
+    TemplateRef list_template = 0;
     VTRY(found, std_class_template(current_declaration, "initializer_list",
                                    list_template));
     /* [dcl.init.list]/2: "if the header <initializer_list> is not imported
@@ -795,7 +794,7 @@ SemanticAnalysis::deduce_initializer_list(SyntaxElement braced, EntityIndex e,
     TemplateArgument argument;
     argument.kind = TemplateArgument::KindT::Type;
     argument.type = element;
-    EntityIndex c = nullptr;
+    EntityIndex c = 0;
     VTRY(made, instantiate_class(current_declaration, list_template, &argument,
                                  1, c));
     require_complete(c);
@@ -841,7 +840,7 @@ AnalysisResult SemanticAnalysis::deduced_initialization(
     entity_table[e].type = type;
     /* [basic.link]/8: the linkage a variable's type implies (declare's
        rules) was not known when its name was declared */
-    EntityIndex closure = nullptr;
+    EntityIndex closure = 0;
     if (type_table[type.unqualified()].kind == Type::Kind::ClassType &&
         entity_table[type_table[type.unqualified()].entity].details().lambda)
         closure = type_table[type.unqualified()].entity;
@@ -1015,7 +1014,7 @@ bool SemanticAnalysis::deduce_member_body_now(EntityIndex e)
             continue;
         }
         const PostponedBody taken = b;
-        b.c = nullptr;
+        b.c = 0;
         if (taken.function)
             entity_table[taken.function].member_body_deferred = false;
         FunctionContext outer_function = std::move(function_state);
@@ -1039,7 +1038,7 @@ bool SemanticAnalysis::deduce_member_body_now(EntityIndex e)
                immediate context of a substitution).  The outcome is kept on
                the member (defined, unsupported_body) */
             (void)instantiated_member_body(taken.c, taken.body,
-                                           taken.function != nullptr);
+                                           taken.function != 0);
             leave_instantiation(context);
         }
         function_state = std::move(outer_function);
@@ -1166,11 +1165,11 @@ SemanticAnalysis::declarator_member_class(SyntaxRef declaration,
            !is_namespace(c))
         c = entity_table[c].enclosing;
     if (!c || entity_table[c].kind != Entity::Kind::ClassType)
-        return nullptr;
+        return 0;
     /* [expr.prim.this]/2: not of a static member function */
     if (declares_with(declaration, StandardKeyword::Static) ||
         declares_with(declaration, StandardKeyword::Friend))
-        return nullptr;
+        return 0;
     return c;
 }
 
@@ -1280,7 +1279,7 @@ AnalysisResult SemanticAnalysis::trailing_return(SyntaxRef declaration,
         ScopedValue<bool> body(function_state.active, function_state.active);
         ScopedValue<EntityIndex> own(function_state.this_entity,
                                      function_state.this_entity);
-        EntityIndex member_of = nullptr;
+        EntityIndex member_of = 0;
         /* (a specialization's declarator is analysed again wherever it is
            named, in another function's body) */
         if (!function_state.active || in_member_template_declarator == 2)
@@ -1292,7 +1291,7 @@ AnalysisResult SemanticAnalysis::trailing_return(SyntaxRef declaration,
             function_state.this_class = defining_class;
         if (member_of) {
             function_state.active = false;
-            function_state.this_entity = nullptr;
+            function_state.this_entity = 0;
             function_state.this_class = member_of;
             declarator_this = QualifiedType::make(
                 type_table.pointer_to(QualifiedType::make(

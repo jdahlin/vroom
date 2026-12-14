@@ -26,10 +26,9 @@ bool ItaniumMangler::name(EntityIndex e)
     const Entities &table = analysis.entity_table;
     EntityIndex scope = table[e].enclosing;
     /* (a closure type with a <data-member-prefix> is a <nested-name>) */
-    if ((scope == nullptr || is_std(scope)) &&
-        !table[e].details().closure_variable)
+    if ((scope == 0 || is_std(scope)) && !table[e].details().closure_variable)
         return unscoped_name(e);
-    EntityIndex local_class = nullptr;
+    EntityIndex local_class = 0;
     EntityIndex local = local_function(e, local_class);
     if (local && table[scope].kind == Entity::Kind::ClassType) {
         /* a member of a local class: Z <function encoding> E
@@ -453,7 +452,7 @@ bool ItaniumMangler::unqualified_name_without_tags(EntityIndex e, bool as_type)
         return true;
     }
     bool namespace_scope =
-        x.enclosing == nullptr ||
+        x.enclosing == 0 ||
         table[x.enclosing].kind == Entity::Kind::NamespaceEntity;
     /* [impl.clang]: L for a name declared with internal linkage, not for
        a specialization whose internal linkage is its arguments' */
@@ -471,7 +470,7 @@ bool ItaniumMangler::unqualified_name_without_tags(EntityIndex e, bool as_type)
            the class's own */
         EntityIndex inherited = x.details().inherited_constructor;
         if (!analysis.type_table[x.type.unqualified()].parameter_count)
-            inherited = nullptr;
+            inherited = 0;
         return ctor_dtor_name(x.special, inherited);
     }
     if (x.operator_function)

@@ -162,7 +162,7 @@ class SyntaxRef
     /* false for an empty view, or a token */
     explicit operator bool() const
     {
-        return n != nullptr;
+        return n != 0;
     }
     /* the node (0 for an empty view): a view goes wherever a node_index
        does, so a function can take a view before its callees do */
@@ -272,7 +272,7 @@ class SyntaxRef
     }
     /* the first child that is a token of kind k, {} if none */
     SyntaxElement token_of_kind(TokenKind k) const;
-    NodeIndex n = nullptr;
+    NodeIndex n = 0;
 };
 
 /*
@@ -340,7 +340,7 @@ class SyntaxElement : public SyntaxRef
     TokenIndex token() const
     {
         if (!c.is_token())
-            return nullptr;
+            return 0;
         return TokenIndex{c.index()};
     }
     using SyntaxRef::is;
@@ -717,7 +717,7 @@ class SyntaxExtraBase : public SyntaxRef
         vbug(at.file_name(), static_cast<int>(at.line()),
              "a node converted to a view of another kind");
 #endif
-        n = nullptr;
+        n = 0;
     }
 };
 

@@ -144,11 +144,11 @@ NodeIndex Parser::fold_expression()
         add_token();
         cast_expression();
         if (failed())
-            return nullptr;
+            return 0;
     } else {
         cast_expression();
         if (failed())
-            return nullptr;
+            return 0;
         if (!is_fold_operator(peek()) ||
             !at(PreprocessingOpOrPunc::Ellipsis, 1))
             return expected("a fold-operator and '...' after the "
@@ -168,7 +168,7 @@ NodeIndex Parser::fold_expression()
             add_token();
             cast_expression();
             if (failed())
-                return nullptr;
+                return 0;
         }
     }
     if (!accept(PreprocessingOpOrPunc::RightParenthesis))
@@ -217,7 +217,7 @@ NodeIndex Parser::requires_expression()
             parameter_declaration_clause();
         }
         if (failed())
-            return nullptr;
+            return 0;
         /* [expr.prim.req]/? [impl.clang] as clang reads it: "varargs not
            allowed in requires expression" (a local parameter is an object, and
            the ellipsis declares none) */
@@ -244,7 +244,7 @@ NodeIndex Parser::requires_expression()
             return expected("'}' to end the requirement-body", "expr.prim.req");
         requirement();
         if (failed())
-            return nullptr;
+            return 0;
         count++;
     }
     if (!count)
@@ -292,7 +292,7 @@ NodeIndex Parser::requirement()
         add_token();
         binary_expression(0);
         if (failed())
-            return nullptr;
+            return 0;
         if (!accept(PreprocessingOpOrPunc::Semicolon))
             return expected("';' after the nested-requirement",
                             "expr.prim.req.nested");
@@ -302,7 +302,7 @@ NodeIndex Parser::requirement()
         add_token();
         expression();
         if (failed())
-            return nullptr;
+            return 0;
         if (!accept(PreprocessingOpOrPunc::RightBrace))
             return expected("'}' after the expression",
                             "expr.prim.req.compound");
@@ -317,7 +317,7 @@ NodeIndex Parser::requirement()
                                 "expr.prim.req.compound");
             type_constraint();
             if (failed())
-                return nullptr;
+                return 0;
             finish_node(SyntaxKind::ReturnTypeRequirement, return_mark,
                         return_first);
         }
@@ -329,7 +329,7 @@ NodeIndex Parser::requirement()
     if (at(StandardKeyword::Typename)) {
         TentativeParse attempt(*this);
         add_token();
-        ScopeIndex scope = nullptr;
+        ScopeIndex scope = 0;
         bool known = false;
         nested_name_specifier(&scope, &known);
         if (!failed() && at(StandardKeyword::Template))
@@ -357,7 +357,7 @@ NodeIndex Parser::requirement()
     }
     expression();
     if (failed())
-        return nullptr;
+        return 0;
     if (!accept(PreprocessingOpOrPunc::Semicolon))
         return expected("';' after the simple-requirement",
                         "expr.prim.req.simple");

@@ -2122,7 +2122,7 @@ AnalysisResult SemanticAnalysis::declare_with_initializer(
         if ((gnu_flags & (GnuFlag::AbiTag | GnuFlag::HiddenVisibility)) &&
             (x.automatic ||
              (x.abi_tag && abi_tag && !same_abi_tag(x.abi_tag, abi_tag)) ||
-             (m.qualifier && abi_tag != nullptr && x.abi_tag == nullptr)))
+             (m.qualifier && abi_tag != 0 && x.abi_tag == 0)))
             /* a local's, a second tag, or a tag the member's declaration
                lacks (clang: it must precede the definition) */
             return not_supported_because(

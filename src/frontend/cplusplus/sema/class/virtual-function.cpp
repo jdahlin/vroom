@@ -76,15 +76,15 @@ bool SemanticAnalysis::virtual_assignment_may_be_overridden_implicitly(
 {
     CheckedSpan<const QualifiedType> p =
         type_table.parameters(entity_table[e].type.unqualified());
-    for (size_t i = 0; i < p.size(); i++) {
-        QualifiedType t = referenced_type(p[i]);
+    bool overridden = false;
+    for (QualifiedType parameter : p) {
+        QualifiedType t = referenced_type(parameter);
         if (!is_class_type(t))
             continue;
         EntityIndex k = type_table[t.unqualified()].entity;
-        if (k != c && !derives_from(c, k))
-            return true;
+        overridden = overridden || (k != c && !derives_from(c, k));
     }
-    return false;
+    return overridden;
 }
 
 /* [class.virtual]/8: whether a direct base step is accessible where the
@@ -158,14 +158,14 @@ bool SemanticAnalysis::covariant_override(TypeIndex base_function,
     if (!single_nonvirtual_path(dt.entity, bt.entity) ||
         !nonvirtual_path(dt.entity, bt.entity, steps))
         return false;
-    for (size_t i = 0; i < steps.size(); i++) {
+    bool accessible = true;
+    for (EntityIndex step : steps) {
         /* "unambiguous and accessible": a private or protected base is not
            analysed */
-        if (entity_table[steps[i]].details().offset ||
-            !base_step_accessible(steps[i]))
-            return false;
+        accessible = accessible && !entity_table[step].details().offset &&
+                     base_step_accessible(step);
     }
-    return true;
+    return accessible;
 }
 
 /*
@@ -365,16 +365,20 @@ AnalysisResult SemanticAnalysis::virtual_member(EntityIndex c, EntityIndex e,
                         dc.kind == Type::Kind::ClassType &&
                         bc.entity != dc.entity &&
                         single_nonvirtual_path(dc.entity, bc.entity) &&
-                        nonvirtual_path(dc.entity, bc.entity, steps))
-                        for (size_t i = 0; i < steps.size(); i++)
-                            if (!base_step_accessible(steps[i]))
-                                return ill_formed_at_token(
-                                    id,
-                                    "the class in the return type of the "
-                                    "overridden function shall be an "
-                                    "accessible base class of the class in "
-                                    "the overrider's",
-                                    "class.virtual");
+                        nonvirtual_path(dc.entity, bc.entity, steps)) {
+                        bool accessible = true;
+                        for (EntityIndex step : steps)
+                            accessible =
+                                accessible && base_step_accessible(step);
+                        if (!accessible)
+                            return ill_formed_at_token(
+                                id,
+                                "the class in the return type of the "
+                                "overridden function shall be an "
+                                "accessible base class of the class in "
+                                "the overrider's",
+                                "class.virtual");
+                    }
                 }
             }
             /* [class.virtual]/8: a return type that is neither identical
@@ -654,7 +658,7 @@ AnalysisResult SemanticAnalysis::dynamic_class_record(EntityIndex c,
     /* [abi:definitions]: a dynamic class "requires a virtual table pointer
        (because it or its bases have one or more virtual member functions
        or virtual base classes)" */
-    bool any = primary != nullptr || x.details().virtual_base_count;
+    bool any = primary != 0 || x.details().virtual_base_count;
     for (const DeclaredVirtual &v : declared_virtuals)
         if (v.c == c)
             any = true;

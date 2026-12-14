@@ -972,11 +972,11 @@ void SemanticAnalysis::function_template_atoms(TemplateRef f,
 EntityIndex SemanticAnalysis::constraint_qualifier(EntityIndex scope,
                                                    SyntaxElement q)
 {
-    EntityIndex from = nullptr;
+    EntityIndex from = 0;
     for (SyntaxElement x : q.elements()) {
         if (!x.is_identifier())
             continue;
-        EntityIndex named = nullptr;
+        EntityIndex named = 0;
         if (from)
             named = lookup_qualified(from, tokens.identifier(x.token()),
                                      LookupFilter::Any)
@@ -1004,7 +1004,7 @@ EntityIndex SemanticAnalysis::constraint_member_concept(EntityIndex scope,
         e = constraint_member(scope, i);
     if (e && concept_of(e))
         return e;
-    return nullptr;
+    return 0;
 }
 
 /*
@@ -1137,7 +1137,7 @@ uint64_t SemanticAnalysis::constraint_mapping(
     SyntaxElement a, const OwnedArray<ConstraintBinding> &env) const
 {
     uint64_t h = 0xcbf29ce484222325ull;
-    TokenIndex first = nullptr, end = nullptr;
+    TokenIndex first = 0, end = 0;
     if (a.is_token()) {
         first = a.token();
         end = first + 1;

@@ -825,9 +825,9 @@ AnalysisResult SemanticAnalysis::class_pointer_cast(SyntaxRef at,
         !entity_table[tp.entity].details().size)
         return AnalysisResult::WellFormed;
     bool ambiguous = false;
-    bool upward = base_step(fp.entity, tp.entity, ambiguous) != nullptr;
+    bool upward = base_step(fp.entity, tp.entity, ambiguous) != 0;
     bool to_derived =
-        !upward && base_step(tp.entity, fp.entity, ambiguous) != nullptr;
+        !upward && base_step(tp.entity, fp.entity, ambiguous) != 0;
     if (!upward && !to_derived)
         return AnalysisResult::WellFormed;
     handled = true;

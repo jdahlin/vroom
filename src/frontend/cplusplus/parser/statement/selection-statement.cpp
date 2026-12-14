@@ -47,7 +47,7 @@ NodeIndex Parser::selection_statement()
                             "stmt.if");
         compound_statement();
         if (failed())
-            return nullptr;
+            return 0;
         if (accept(StandardKeyword::Else)) {
             if (!at(PreprocessingOpOrPunc::LeftBrace))
                 return expected("a compound-statement after else of an "
@@ -55,7 +55,7 @@ NodeIndex Parser::selection_statement()
                                 "stmt.if");
             compound_statement();
             if (failed())
-                return nullptr;
+                return 0;
         }
         return finish_node(SyntaxKind::SelectionStatement, mark, first);
     }
@@ -79,20 +79,20 @@ NodeIndex Parser::selection_statement()
         }
         init_statement();
         if (failed())
-            return nullptr;
+            return 0;
     }
     condition(PreprocessingOpOrPunc::RightParenthesis);
     if (failed())
-        return nullptr;
+        return 0;
     if (!accept(PreprocessingOpOrPunc::RightParenthesis))
         return expected("')' after the condition", "stmt.select");
     substatement();
     if (failed())
-        return nullptr;
+        return 0;
     if (if_ && accept(StandardKeyword::Else)) {
         substatement();
         if (failed())
-            return nullptr;
+            return 0;
     }
     return finish_node(SyntaxKind::SelectionStatement, mark, first);
 }

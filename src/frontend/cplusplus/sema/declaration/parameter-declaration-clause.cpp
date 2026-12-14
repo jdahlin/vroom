@@ -55,7 +55,7 @@ AnalysisResult SemanticAnalysis::parameter_declaration(
     ParameterDeclaration n, QualifiedType &type, bool &unnamed, TokenIndex &id,
     SyntaxElement &default_argument)
 {
-    id = nullptr;
+    id = 0;
     default_argument = SyntaxElement();
     /* [dcl.fct]/3: the attribute-specifier-seq_opt before the
        decl-specifier-seq appertains to the parameter: those without effect
@@ -144,7 +144,7 @@ AnalysisResult SemanticAnalysis::parameter_declaration(
             n, "ext.gnu", "a GNU attribute in a parameter's specifiers");
     type = s.type;
     unnamed = true;
-    declared_pack = nullptr;
+    declared_pack = 0;
     /* [dcl.fct.default]/1: "If an initializer-clause is specified in a
        parameter-declaration this initializer-clause is used as a default
        argument" (default_arguments analyses it) */
@@ -345,14 +345,14 @@ AnalysisResult SemanticAnalysis::function(SyntaxRef parameters,
        list: ( clause ) is the first and last child */
     OwnedArray<SyntaxRef> declarations2;
     bool variadic = false, closed = false;
-    TokenIndex clause_ellipsis = nullptr;
+    TokenIndex clause_ellipsis = 0;
     OwnedArray<SyntaxElement> work;
     Qualifiers cv = cv_none, type_cv = cv_none;
     RefQualifier ref = RefQualifier::None, type_ref = RefQualifier::None;
     bool may_qualify = in_member_declarator;
     /* [except.spec]/1: the noexcept-specifier */
     bool specified_exceptions = false, non_throwing = false;
-    SyntaxRef exceptions = nullptr, dynamic_exceptions = nullptr;
+    SyntaxRef exceptions = 0, dynamic_exceptions = 0;
     OwnedArray<SyntaxElement> clause_part;
     listed_elements(parameters, clause_part);
     for (uint32_t i = clause_part.size(); i-- > 0;) {
@@ -577,13 +577,13 @@ AnalysisResult SemanticAnalysis::function(SyntaxRef parameters,
     for (size_t k = 0; k < declarations2.size(); k++) {
         QualifiedType t;
         bool unnamed = true;
-        TokenIndex id = nullptr;
+        TokenIndex id = 0;
         SyntaxElement default_argument;
         /* [temp.variadic]/5: a function parameter pack of an
            instantiation, whose type names a pack: one parameter per
            element */
         uint32_t elements = 0;
-        TokenIndex ellipsis = nullptr;
+        TokenIndex ellipsis = 0;
         VTRY(r, parameter_pack_expansion(declarations2[k],
                                          k + 1 == declarations2.size() &&
                                              !variadic,

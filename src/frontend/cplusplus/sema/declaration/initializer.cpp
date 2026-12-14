@@ -306,7 +306,7 @@ bool SemanticAnalysis::reference_related(QualifiedType t1, QualifiedType t2,
     return x.kind == Type::Kind::ClassType && y.kind == Type::Kind::ClassType &&
            entity_table[x.entity].kind == Entity::Kind::ClassType &&
            entity_table[y.entity].kind == Entity::Kind::ClassType &&
-           base_step(y.entity, x.entity, ambiguous) != nullptr;
+           base_step(y.entity, x.entity, ambiguous) != 0;
 }
 
 /* [dcl.init.ref]/4: ""cv1 T1" is reference-compatible with "cv2 T2" if a
@@ -1236,7 +1236,7 @@ AnalysisResult SemanticAnalysis::class_initialization(SyntaxRef at,
         !same) {
         bool ambiguous = false;
         related = base_step(type_table[m.type.unqualified()].entity,
-                            target.entity, ambiguous) != nullptr;
+                            target.entity, ambiguous) != 0;
     }
     /* (a class's converting constructor template taking another
        specialization of its own template, BigInt(const BigInt<O> &), is the

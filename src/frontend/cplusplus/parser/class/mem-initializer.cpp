@@ -28,7 +28,7 @@ NodeIndex Parser::ctor_initializer()
     add_token(); /* : */
     if (!comma_list(SyntaxKind::MemInitializerList,
                     [this] { mem_initializer(); }))
-        return nullptr;
+        return 0;
     return finish_node(SyntaxKind::CtorInitializer, mark, first);
 }
 
@@ -45,23 +45,23 @@ NodeIndex Parser::mem_initializer()
 {
     size_t mark = begin_node();
     TokenIndex first = position;
-    ScopeIndex base = nullptr;
+    ScopeIndex base = 0;
     {
         FlagSet id(in_mem_initializer_id, true);
         class_or_decltype(&base);
     }
     if (failed())
-        return nullptr;
+        return 0;
     if (at(PreprocessingOpOrPunc::LeftParenthesis)) {
         if (!parenthesized_expression_list("')' to close the mem-initializer",
                                            "class.base.init"))
-            return nullptr;
+            return 0;
     } else if (at(PreprocessingOpOrPunc::LeftBrace)) {
         if (list_initialization_missing())
-            return nullptr;
+            return 0;
         braced_init_list();
         if (failed())
-            return nullptr;
+            return 0;
     } else {
         return expected("'(' or '{' after the mem-initializer-id",
                         "class.base.init");

@@ -228,7 +228,7 @@ AnalysisResult SemanticAnalysis::lambda_introducer(LambdaIntroducer n,
     for (size_t i = 0; i < captures.size(); i++) {
         SyntaxElement c = captures[i];
         CaptureRecord record;
-        TokenIndex name = nullptr;
+        TokenIndex name = 0;
         if (c.is_token()) {
             const Token &t = tokens[c.token()];
             if (i == 0 && (c.is(PreprocessingOpOrPunc::Equal,
@@ -542,8 +542,8 @@ AnalysisResult SemanticAnalysis::init_capture(InitCapture n, LambdaContext &l,
                                        "expr.prim.lambda.capture");
     }
     for (uint32_t k = 0; k < count; k++) {
-        EntityIndex v = make_automatic_variable(
-            nullptr, tokens.identifier(name), QualifiedType());
+        EntityIndex v = make_automatic_variable(0, tokens.identifier(name),
+                                                QualifiedType());
         entity_table.add_declaration(v, n);
         QualifiedType type = placeholder_type(false);
         if (by_reference)
@@ -596,7 +596,7 @@ AnalysisResult SemanticAnalysis::init_capture(InitCapture n, LambdaContext &l,
         none.at = name;
         lambda_captures.append(none);
     }
-    record.at = nullptr;
+    record.at = 0;
     return AnalysisResult::WellFormed;
 }
 
@@ -758,7 +758,7 @@ bool SemanticAnalysis::local_reachable(EntityIndex owner) const
         EntityIndex c = entity_table[f].enclosing;
         while (c && entity_table[c].kind != Entity::Kind::ClassType)
             c = entity_table[c].enclosing;
-        EntityIndex outer = nullptr;
+        EntityIndex outer = 0;
         for (const GenericClosure &g : generic_closures)
             if (g.closure == c)
                 outer = g.enclosing_function;
@@ -858,7 +858,7 @@ AnalysisResult SemanticAnalysis::resolve_pending_uses(LambdaContext &l)
         ExpressionMeaning access;
         EntityIndex outer_this = function_state.this_entity;
         function_state.this_entity = u.this_entity;
-        EntityIndex member = nullptr;
+        EntityIndex member = 0;
         for (size_t k = l.first_capture; k < lambda_captures.size(); k++)
             if (lambda_captures[k].variable == u.variable)
                 member = lambda_captures[k].member;
@@ -1159,7 +1159,7 @@ AnalysisResult SemanticAnalysis::captured_this(TokenIndex t,
                                                ExpressionMeaning &m)
 {
     LambdaContext &l = *current_lambda();
-    EntityIndex member = nullptr;
+    EntityIndex member = 0;
     bool star = false;
     for (size_t i = l.first_capture; i < lambda_captures.size(); i++)
         if (!lambda_captures[i].variable && !lambda_captures[i].init_capture) {

@@ -129,13 +129,13 @@ inline FundamentalType simple_type_keyword_alone(StandardKeyword k)
    function type also carries the class that owns the member. */
 struct ManglingCandidate {
     QualifiedType type;
-    EntityIndex scope = nullptr;
-    EntityIndex member_class = nullptr;
+    EntityIndex scope = 0;
+    EntityIndex member_class = 0;
     /* Dp <type>, the expansion of the pattern type */
     bool expansion = false;
     /* a type naming a parameter by its level (TL0__, in leveled_template's
        constraint), not the candidate the same type written T_ is */
-    EntityIndex level_of = nullptr;
+    EntityIndex level_of = 0;
     /* scope the template whose templated class (the pattern) was seen,
        not the template as a prefix */
     bool pattern = false;
@@ -351,20 +351,20 @@ class ItaniumMangler
     const char *mangling_part = "the name";
     /* the function template whose specialization's encoding is being
        mangled: what its function parameters' names are */
-    EntityIndex encoding_template = nullptr;
+    EntityIndex encoding_template = 0;
     /* while a type analysed in the parameter scope of a member template of
        a specialization is mangled: that template, whose own parameters the
        type's template parameter types are */
-    EntityIndex leveled_template = nullptr;
+    EntityIndex leveled_template = 0;
     /* while a member's requires-clause is mangled: the class
        specialization whose members it names */
-    EntityIndex constraint_members = nullptr;
+    EntityIndex constraint_members = 0;
     /* while the requires-clause of a member of a partial specialization's
        class is mangled, or of its member template: that class */
-    EntityIndex partial_class = nullptr;
+    EntityIndex partial_class = 0;
     /* while such a class's member alias is written: the template whose
        requires-clause names it */
-    EntityIndex partial_alias_pattern = nullptr;
+    EntityIndex partial_alias_pattern = 0;
     /* the dependent_written type being mangled: its bindings
        (sema.h: written_bindings), and the element of the packs among them
        a fold's pattern is mangled for */
@@ -450,8 +450,7 @@ class ItaniumMangler
     bool has_abi_tag(EntityIndex e);
     bool source_name(uint32_t identifier);
     bool operator_name(const Entity &x);
-    bool ctor_dtor_name(Entity::SpecialMember which,
-                        EntityIndex inherited = nullptr);
+    bool ctor_dtor_name(Entity::SpecialMember which, EntityIndex inherited = 0);
     bool is_std(EntityIndex scope) const;
     bool in_inline_namespace(EntityIndex e) const;
     bool in_unnamed_namespace(EntityIndex e) const;
@@ -472,7 +471,7 @@ class ItaniumMangler
     bool translation_unit_number(EntityIndex c);
 
     /* ---- types.cpp: [abi:mangling-type] ---- */
-    bool type(QualifiedType t, EntityIndex member_class = nullptr);
+    bool type(QualifiedType t, EntityIndex member_class = 0);
     bool type_alternative(QualifiedType t, EntityIndex member_class);
     static const char *type_kind_description(Type::Kind kind);
     bool builtin_type(FundamentalType t);
@@ -514,7 +513,7 @@ class ItaniumMangler
     bool class_template_args(EntityIndex c);
     /* (close false: the E left to the caller, which writes a
        requires-clause before it) */
-    bool template_args(EntityIndex c, EntityIndex function = nullptr,
+    bool template_args(EntityIndex c, EntityIndex function = 0,
                        bool pack_brackets = true, uint32_t limit = UINT32_MAX,
                        bool close = true);
     bool template_arg(EntityIndex c, uint32_t i, uint32_t element);
@@ -650,9 +649,9 @@ class ItaniumMangler
     {
         if (leveled_template && analysis.type_depends_on_template_parameter(t))
             return leveled_template;
-        return nullptr;
+        return 0;
     }
-    void add_candidate(QualifiedType t, EntityIndex member_class = nullptr)
+    void add_candidate(QualifiedType t, EntityIndex member_class = 0)
     {
         Candidate c;
         c.type = t;
@@ -666,7 +665,7 @@ class ItaniumMangler
         c.scope = scope;
         enc.add_candidate(c);
     }
-    bool substitution(QualifiedType t, EntityIndex member_class = nullptr);
+    bool substitution(QualifiedType t, EntityIndex member_class = 0);
     bool same_candidate(QualifiedType a, QualifiedType b) const;
     bool substitution(EntityIndex scope);
     static constexpr size_t no_candidate = SIZE_MAX;

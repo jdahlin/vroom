@@ -208,7 +208,7 @@ AnalysisResult SemanticAnalysis::parenthesized(SyntaxRef n,
             return not_supported_because(
                 n, "ext.gnu", "a statement expression outside a function");
         ScopedValue outer(current_scope);
-        open_scope(nullptr, false);
+        open_scope(0, false);
         OwnedArray<SyntaxElement> items;
         for (auto c : first_element(n.elements(1)).elements()) {
             if (c.is(PreprocessingOpOrPunc::LeftBrace,

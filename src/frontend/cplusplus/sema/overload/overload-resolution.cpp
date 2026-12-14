@@ -112,13 +112,14 @@ bool SemanticAnalysis::list_sequence_possible(SyntaxRef list,
         if (list_clauses(list, elements, expansions) !=
             AnalysisResult::WellFormed)
             return true;
-        for (size_t i = 0; i < elements.size(); i++)
-            if (elements[i].is_token() &&
-                tokens[elements[i].token()].kind == TokenKind::Literal &&
-                tokens[elements[i].token()].literal ==
-                    LiteralKind::StringLiteral)
-                return false;
-        return true;
+        bool has_string = false;
+        for (SyntaxElement item : elements)
+            has_string =
+                has_string ||
+                (item.is_token() &&
+                 tokens[item.token()].kind == TokenKind::Literal &&
+                 tokens[item.token()].literal == LiteralKind::StringLiteral);
+        return !has_string;
     }
     if (type_table[element.unqualified()].kind != Type::Kind::Array)
         return true;
@@ -126,20 +127,19 @@ bool SemanticAnalysis::list_sequence_possible(SyntaxRef list,
     OwnedArray<uint32_t> packs;
     if (list_clauses(list, clauses, packs) != AnalysisResult::WellFormed)
         return true;
-    for (size_t i = 0; i < clauses.size(); i++) {
-        if (clauses[i].is(SyntaxKind::BracedInitList)) {
-            if (!list_sequence_possible(clauses[i], element))
-                return false;
+    bool possible = true;
+    for (SyntaxElement clause : clauses) {
+        if (clause.is(SyntaxKind::BracedInitList)) {
+            possible = possible && list_sequence_possible(clause, element);
             continue;
         }
         bool string =
-            clauses[i].is_token() &&
-            tokens[clauses[i].token()].kind == TokenKind::Literal &&
-            tokens[clauses[i].token()].literal == LiteralKind::StringLiteral;
-        if (!string)
-            return false;
+            clause.is_token() &&
+            tokens[clause.token()].kind == TokenKind::Literal &&
+            tokens[clause.token()].literal == LiteralKind::StringLiteral;
+        possible = possible && string;
     }
-    return true;
+    return possible;
 }
 
 /* whether no element of list that is an expression has no implicit

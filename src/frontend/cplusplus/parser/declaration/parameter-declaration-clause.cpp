@@ -104,7 +104,7 @@ NodeIndex Parser::parameters_and_qualifiers(Optional<ScopeIndex &> parameters)
     explicit_object_clause = true;
     parameter_declaration_clause();
     if (failed())
-        return nullptr;
+        return 0;
     if (!accept(PreprocessingOpOrPunc::RightParenthesis))
         return expected("')' to close the parameters", "dcl.fct");
     cv_qualifier_seq();
@@ -114,17 +114,17 @@ NodeIndex Parser::parameters_and_qualifiers(Optional<ScopeIndex &> parameters)
     if (at(StandardKeyword::Noexcept)) {
         noexcept_specifier();
         if (failed())
-            return nullptr;
+            return 0;
     } else if (at(StandardKeyword::Throw)) {
         /* C++14's parameters-and-qualifiers has exception-specification_opt
            here, a dynamic-exception-specification or noexcept-specifier */
         dynamic_exception_specification();
         if (failed())
-            return nullptr;
+            return 0;
     }
     attribute_specifier_seq(true);
     if (failed())
-        return nullptr;
+        return 0;
     return finish_node(SyntaxKind::ParametersAndQualifiers, mark, first);
 }
 
@@ -146,7 +146,7 @@ NodeIndex Parser::parameter_declaration_clause()
     bool explicit_object = explicit_object_clause;
     explicit_object_clause = false;
     if (at(PreprocessingOpOrPunc::RightParenthesis))
-        return nullptr;
+        return 0;
     if (accept(PreprocessingOpOrPunc::Ellipsis))
         return finish_node(SyntaxKind::ParameterDeclarationClause, mark, first);
     size_t list_mark = begin_node();
@@ -157,7 +157,7 @@ NodeIndex Parser::parameter_declaration_clause()
         explicit_object_ok = explicit_object && count == 0;
         parameter_declaration();
         if (failed())
-            return nullptr;
+            return 0;
         count++;
         if (at(PreprocessingOpOrPunc::Comma) &&
             at(PreprocessingOpOrPunc::Ellipsis, 1)) {
@@ -182,7 +182,7 @@ NodeIndex Parser::parameter_declaration_clause()
         ellipsis = accept(PreprocessingOpOrPunc::Ellipsis);
     }
     if (!ellipsis)
-        return nullptr; /* parameter-declaration-list alone passes through */
+        return 0; /* parameter-declaration-list alone passes through */
     return finish_node(SyntaxKind::ParameterDeclarationClause, mark, first);
 }
 
@@ -210,7 +210,7 @@ NodeIndex Parser::parameter_declaration()
         attribute_specifier_seq();
     }
     if (failed())
-        return nullptr;
+        return 0;
     /* C++23's explicit object parameter (P0847R7: parameter-declaration:
        attribute-specifier-seq_opt this_opt decl-specifier-seq declarator,
        [dcl.fct]/6 of n4861's successor) is not C++20's grammar: the
@@ -235,7 +235,7 @@ NodeIndex Parser::parameter_declaration()
         tokens.files.behavior.has(LanguageFeature::ImplicitTypename);
     decl_specifier_seq(specifiers, false);
     if (failed())
-        return nullptr;
+        return 0;
     if (!specifiers.node)
         return expected("a decl-specifier-seq", "dcl.fct");
     /* [dcl.typedef]/1: "it shall not be used in the decl-specifier-seq of
@@ -246,14 +246,14 @@ NodeIndex Parser::parameter_declaration()
     DeclaratorFacts facts;
     declarator(DeclaratorForm::Either, facts);
     if (failed())
-        return nullptr;
+        return 0;
     if (facts.name && !facts.qualified_id)
         names.declare_in(names.current(), facts.name, NameKind::Other);
     if (accept(PreprocessingOpOrPunc::Equal)) {
         /* [temp.res]/5: not in a default argument */
         FlagSet implicit(parameters_implicit_typename, false);
         if (list_initialization_missing())
-            return nullptr;
+            return 0;
         if (collecting_members) {
             /* a default argument is a complete-class context
                ([class.mem]/6): not read in the first pass over the
@@ -273,7 +273,7 @@ NodeIndex Parser::parameter_declaration()
             initializer_clause();
         }
         if (failed())
-            return nullptr;
+            return 0;
     }
     return finish_node(SyntaxKind::ParameterDeclaration, mark, first);
 }

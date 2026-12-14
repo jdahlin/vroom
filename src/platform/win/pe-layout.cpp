@@ -519,7 +519,7 @@ static void pe_runtime_pseudo_relocs()
                 if (!t || !t->runtime_pseudo_reloc || !pe_sym_is_defined(t) ||
                     !(t->kind == ld::PeSymImportData
                           ? (t->file ? t->file->location
-                                     : (ld::PeChunk *)nullptr)
+                                     : static_cast<ld::PeChunk *>(nullptr))
                           : t->chunk))
                     continue;
                 uint16_t type = pe_rd16(rel + 8);

@@ -21,7 +21,7 @@ NodeIndex Parser::await_expression()
     add_token(); /* co_await */
     cast_expression();
     if (failed())
-        return nullptr;
+        return 0;
     return finish_node(SyntaxKind::AwaitExpression, mark, first);
 }
 

@@ -105,7 +105,7 @@ NodeIndex type_parameter_rest(Parser &p, size_t mark, TokenIndex first,
             p.type_id();
         }
         if (p.failed())
-            return nullptr;
+            return 0;
     }
     /* [basic.scope.pdecl]/9: "The point of declaration for a template
        parameter is immediately after its complete template-parameter." */
@@ -128,7 +128,7 @@ NodeIndex Parser::template_parameter()
             DeclarativeRegion inner(names, ScopeKind::TemplateParameter);
             template_head();
             if (failed())
-                return nullptr;
+                return 0;
         }
         if (at(StandardKeyword::Typename)) {
             /* N4051 (C++17); before it [ext.clang], P9's */
@@ -154,7 +154,7 @@ NodeIndex Parser::template_parameter()
         !at(StandardKeyword::Decltype, length)) {
         type_constraint();
         if (failed())
-            return nullptr;
+            return 0;
         return type_parameter_rest(*this, mark, first, NameKind::TypeName,
                                    false);
     }
@@ -180,11 +180,11 @@ NodeIndex Parser::type_constraint()
         return beyond_this_step();
     size_t mark = begin_node();
     TokenIndex first = position;
-    ScopeIndex scope = nullptr;
+    ScopeIndex scope = 0;
     bool known = false;
     nested_name_specifier(&scope, &known);
     if (failed())
-        return nullptr;
+        return 0;
     if (!at_identifier())
         return expected("a concept-name", "temp.param");
     add_token();
@@ -195,7 +195,7 @@ NodeIndex Parser::type_constraint()
             if (!at_closing_angle()) {
                 template_argument_list();
                 if (failed())
-                    return nullptr;
+                    return 0;
             }
         }
         if (!accept_closing_angle())

@@ -193,7 +193,7 @@ SemanticAnalysis::closure_conversion(EntityIndex c, EntityIndex call,
         if (record.kind == Type::Kind::LvalueReference ||
             record.kind == Type::Kind::RvalueReference) {
             a.type = record.operand;
-            a.entity = nullptr;
+            a.entity = 0;
         }
         if ((record.kind == Type::Kind::RvalueReference &&
              type_table[record.operand.unqualified()].kind !=
@@ -229,7 +229,7 @@ SemanticAnalysis::closure_conversion(EntityIndex c, EntityIndex call,
             entity_table[c].type.unqualified(), entity_table[call].member_cv)),
         cv_none);
     o.category = ValueCategory::Prvalue;
-    o.entity = nullptr;
+    o.entity = 0;
     o.node = expression_node(SemanticNode::Kind::Address, o, at, o.node);
     ExpressionMeaning callee;
     callee.type = function_type;
@@ -336,7 +336,7 @@ SemanticAnalysis::generic_closure_conversion(EntityIndex c, QualifiedType to,
                                          "a generic lambda conversion whose "
                                          "template arguments are not deduced");
     VTRY(dr, default_template_arguments(at, ft, values, set));
-    EntityIndex call = nullptr;
+    EntityIndex call = 0;
     VTRY(ir, instantiate(at, call_tpl, values.data(), values.size(), call));
     if (!call)
         return not_supported_because(
@@ -365,7 +365,7 @@ SemanticAnalysis::generic_closure_conversion(EntityIndex c, QualifiedType to,
     block_variables = OwnedArray<EntityIndex>();
     EntityIndex enclosing_scope = current_scope;
     SyntaxRef declaration = current_declaration;
-    EntityIndex conversion = nullptr;
+    EntityIndex conversion = 0;
     size_t refusals_before = unsupported.size();
     AnalysisResult r = closure_conversion(c, call, at, conversion);
     function_state = std::move(enclosing_function);

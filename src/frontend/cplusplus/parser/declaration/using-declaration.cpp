@@ -39,7 +39,7 @@ NodeIndex Parser::using_declaration()
                 if (!failed() && at_attribute_specifier())
                     attribute_specifier_seq();
             }))
-        return nullptr;
+        return 0;
     if (!accept(PreprocessingOpOrPunc::Semicolon))
         return expected("';' after the using-declaration", "namespace.udecl");
     return finish_node(SyntaxKind::UsingDeclaration, mark, first);
@@ -59,11 +59,11 @@ NodeIndex Parser::using_declarator()
     size_t mark = begin_node();
     TokenIndex first = position;
     bool typename_ = accept(StandardKeyword::Typename);
-    ScopeIndex scope = nullptr;
+    ScopeIndex scope = 0;
     bool known = false;
     NodeIndex qualifier = nested_name_specifier(&scope, &known);
     if (failed())
-        return nullptr;
+        return 0;
     if (!qualifier)
         return expected("a nested-name-specifier", "namespace.udecl");
     /* the unqualified-id's own template-id would overwrite it */
@@ -76,7 +76,7 @@ NodeIndex Parser::using_declarator()
     if (at(StandardKeyword::Operator)) {
         operator_unqualified_id();
         if (failed())
-            return nullptr;
+            return 0;
     } else if (at(PreprocessingOpOrPunc::Tilde)) {
         size_t tilde_mark = begin_node();
         TokenIndex tilde_first = position;
@@ -109,7 +109,7 @@ NodeIndex Parser::using_declarator()
                        names.kind_of(names.current()) == ScopeKind::Class;
     if (name && !constructor) {
         NameKind kind = NameKind::NotDeclared;
-        ScopeIndex owned = nullptr;
+        ScopeIndex owned = 0;
         bool dependent = false;
         if (typename_) {
             kind = NameKind::TypeName;

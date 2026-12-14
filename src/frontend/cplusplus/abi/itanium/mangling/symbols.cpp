@@ -54,7 +54,7 @@ bool ItaniumMangler::mangled_name(EntityIndex e)
         identifier = spelling(x.name, &length);
     /* an entity of the global namespace: a variable of another namespace
        is mangled, as is a function named main there */
-    bool global = x.enclosing == nullptr;
+    bool global = x.enclosing == 0;
     bool is_main = x.kind == Entity::Kind::Function && length == 4 &&
                    !memcmp(identifier, "main", 4);
     /* [impl.clang]: a variable of the global namespace with internal
@@ -175,8 +175,8 @@ bool ItaniumMangler::encoding_of_specialization(EntityIndex e)
     EntityIndex scope = table[e].enclosing;
     ScopedValue<EntityIndex> in_partial(partial_class, scope);
     bool nested = scope && !is_std(scope);
-    EntityIndex local_class = nullptr;
-    EntityIndex local = nullptr;
+    EntityIndex local_class = 0;
+    EntityIndex local = 0;
     if (nested) {
         /* (a member function template's specialization, [temp.mem]: the
            nested-name's CV-qualifiers its own, as nested_name's) */
@@ -218,7 +218,7 @@ bool ItaniumMangler::encoding_of_specialization(EntityIndex e)
        parameters' types ("Tn") before its arguments; a variable's has not */
     EntityIndex typed_parameters = pattern_of;
     if (table[e].kind != Entity::Kind::Function)
-        typed_parameters = nullptr;
+        typed_parameters = 0;
     /* (the parameters' types name the template's parameters, which
        their expressions resolve through it) */
     /* [abi:mangle.template-arg]'s template-args, with [impl.clang]'s

@@ -423,7 +423,7 @@ AnalysisResult SemanticAnalysis::declare(SyntaxRef declaration, TokenIndex id,
                                          bool definition, bool initialized,
                                          EntityIndex &declared_entity)
 {
-    declared_entity = nullptr;
+    declared_entity = 0;
     if (kind != Entity::Kind::TypedefName) {
         VTRY(r, misplaced_function_qualifiers(declaration, type, false));
     }
@@ -446,7 +446,7 @@ AnalysisResult SemanticAnalysis::declare(SyntaxRef declaration, TokenIndex id,
             "a target_version declaration of a form without rules");
     uint32_t name = tokens.identifier(id);
     EntityIndex scope = current_scope;
-    EntityIndex prior = nullptr;
+    EntityIndex prior = 0;
     bool qualified = qualified_declarator;
     if (qualified) {
         /* a typedef-name is no member a qualified declarator-id declares
@@ -485,7 +485,7 @@ AnalysisResult SemanticAnalysis::declare(SyntaxRef declaration, TokenIndex id,
            of the declarator-id" */
         /* a function of a name a function template holds too (declared
            above, template_name_functions): the one with these parameters */
-        EntityIndex beside_template = nullptr;
+        EntityIndex beside_template = 0;
         EntityIndex holder = entity_table.find(scope, name);
         if (kind == Entity::Kind::Function && holder &&
             entity_table[holder].kind == Entity::Kind::None &&
@@ -612,7 +612,7 @@ AnalysisResult SemanticAnalysis::declare(SyntaxRef declaration, TokenIndex id,
            C language linkage is the variable this one redeclares) */
         if (c_language && scope && is_namespace(scope) &&
             (kind == Entity::Kind::Function || kind == Entity::Kind::Variable))
-            if (EntityIndex g = entity_table.find(nullptr, name))
+            if (EntityIndex g = entity_table.find(0, name))
                 if (entity_table[g].kind == Entity::Kind::Variable &&
                     !(kind == Entity::Kind::Variable &&
                       entity_table[g].c_language_linkage))
@@ -805,7 +805,7 @@ AnalysisResult SemanticAnalysis::declare(SyntaxRef declaration, TokenIndex id,
        declarative region (in any order) with the same name ..., the class or
        enumeration name is hidden wherever the variable, data member, function,
        or enumerator name is visible." */
-    EntityIndex hides = nullptr;
+    EntityIndex hides = 0;
     if (prior && (entity_table[prior].kind == Entity::Kind::ClassType ||
                   entity_table[prior].kind == Entity::Kind::Enumeration)) {
         /* [dcl.typedef]/6: a typedef-name declared again "to refer to the
@@ -827,7 +827,7 @@ AnalysisResult SemanticAnalysis::declare(SyntaxRef declaration, TokenIndex id,
                 declaration, "basic.scope.hiding",
                 "a declaration hiding a class or enum name in this way");
         hides = prior;
-        prior = nullptr;
+        prior = 0;
     }
     declaration_hides = hides;
     bool block = !is_namespace(scope);
@@ -1093,13 +1093,13 @@ AnalysisResult SemanticAnalysis::declare(SyntaxRef declaration, TokenIndex id,
        overloaded."  A function of the name with the same parameter-type-list
        is the one this declaration redeclares; with none, it declares another
        function of the set */
-    EntityIndex overloads = nullptr;
+    EntityIndex overloads = 0;
     /* [basic.scope.declarative]/4, [temp.over]/1: a function declared after a
        function template of the name in the same scope: the name is held by
        the template (function_template_definition), the function one of the
        non-template functions a call of it weighs (template_name_functions);
        a declaration of one of them with the same parameters redeclares it */
-    EntityIndex held_name = nullptr;
+    EntityIndex held_name = 0;
     if (prior && kind == Entity::Kind::Function && !qualified &&
         entity_table[prior].kind == Entity::Kind::None &&
         entity_table[prior].held_by_template &&
@@ -1115,7 +1115,7 @@ AnalysisResult SemanticAnalysis::declare(SyntaxRef declaration, TokenIndex id,
                 declaration, "basic.scope.declarative",
                 "a function beside an unusable function template of its name");
         held_name = prior;
-        prior = nullptr;
+        prior = 0;
         for (const TemplateNameFunction &x : template_name_functions)
             if (x.name == held_name &&
                 same_parameters(type_table,
@@ -1139,7 +1139,7 @@ AnalysisResult SemanticAnalysis::declare(SyntaxRef declaration, TokenIndex id,
         entity_table[prior].kind == Entity::Kind::Function) {
         /* [ext:gnu_attributes] [impl.clang] a function with clang's
            enable_if is another than one of the same parameters without */
-        EntityIndex same = nullptr;
+        EntityIndex same = 0;
         for (EntityIndex o = prior; o && !same;
              o = entity_table[o].details().next_overload)
             if (same_parameters(type_table, entity_table[o].type.unqualified(),
@@ -1740,7 +1740,7 @@ AnalysisResult SemanticAnalysis::declare_in_block_with_linkage(
             rebound = true;
         return true;
     };
-    EntityIndex target = nullptr;
+    EntityIndex target = 0;
     EntityIndex here = entity_table.find(block, name);
     /* [namespace.udecl]/14's "declare the same function": the function of
        the innermost enclosing namespace that the block's using-declaration
@@ -2044,7 +2044,7 @@ AnalysisResult SemanticAnalysis::declare_local(SyntaxRef declaration,
     /* the class or enumeration of the block the name hides (declare) */
     EntityIndex hides = declaration_hides;
     if (hides)
-        prior = nullptr;
+        prior = 0;
     if (prior) {
         const Entity &e = entity_table[prior];
         if (e.kind == Entity::Kind::None)

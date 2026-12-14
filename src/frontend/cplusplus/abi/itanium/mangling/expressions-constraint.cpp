@@ -264,7 +264,7 @@ bool ItaniumMangler::expression_of_constraint(EntityIndex t, SyntaxElement c)
                 return false;
             enc.write(Terminal::RQRequiresParameters);
             ScopedValue<EntityIndex> in_template(encoding_template, t);
-            EntityIndex level_of = nullptr;
+            EntityIndex level_of = 0;
             if (constraint_level(t))
                 level_of = t;
             ScopedValue<EntityIndex> in_level(leveled_template, level_of);
@@ -364,7 +364,7 @@ bool ItaniumMangler::expression_of_constraint(EntityIndex t, SyntaxElement c)
         if (sole.is_identifier() && name.is_identifier()) {
             EntityIndex named = analysis.constraint_name(
                 analysis.entity_table[t].enclosing, sole.token());
-            EntityIndex e = nullptr;
+            EntityIndex e = 0;
             if (named && analysis.type_table[analysis.entity_table[named]
                                                  .type.unqualified()]
                                  .kind == Type::Kind::Enumeration)
@@ -377,7 +377,7 @@ bool ItaniumMangler::expression_of_constraint(EntityIndex t, SyntaxElement c)
         if (sole.is_identifier() && name.is_identifier()) {
             EntityIndex alias = analysis.constraint_name(
                 analysis.entity_table[t].enclosing, sole.token());
-            EntityIndex of = nullptr;
+            EntityIndex of = 0;
             if (alias &&
                 analysis.entity_table[alias].kind == Entity::Kind::TypedefName)
                 of = analysis.entity_table[alias].enclosing;
@@ -533,7 +533,7 @@ bool ItaniumMangler::function_id_of_constraint(EntityIndex t, SyntaxElement id)
     if (!written || !written.name().is_identifier())
         return false;
     TokenIndex name_token = written.name().token();
-    EntityIndex named = nullptr;
+    EntityIndex named = 0;
     if (constraint_members)
         named = analysis.constraint_name(constraint_members, name_token);
     if (!named)
@@ -577,14 +577,14 @@ bool ItaniumMangler::constraint_namespace(EntityIndex t,
                                           SyntaxElement qualifier,
                                           EntityIndex &scope) const
 {
-    scope = nullptr;
+    scope = 0;
     OwnedArray<SyntaxElement> names;
     if (!qualifier_name_list(qualifier, names))
         return false;
     for (SyntaxElement name : names) {
         if (!name.is_identifier())
             return false;
-        EntityIndex next = nullptr;
+        EntityIndex next = 0;
         if (!scope)
             next = analysis.constraint_name(analysis.entity_table[t].enclosing,
                                             name.token());
@@ -614,7 +614,7 @@ bool ItaniumMangler::unresolved_name_of_constraint_member(
     if (!written || !written.name().is_token() ||
         !qualifier_name_list(qualifier, names) || names.empty())
         return false;
-    EntityIndex scope = nullptr;
+    EntityIndex scope = 0;
     if (!constraint_namespace(t, qualifier, scope) ||
         !analysis.constraint_namespace_template(scope, written.name().token()))
         return false;
@@ -647,7 +647,7 @@ bool ItaniumMangler::unresolved_name_of_namespace_template_member(
         template_id = SimpleTemplateId(q).template_id();
     if (!template_id || !template_id.name().is_token())
         return false;
-    EntityIndex scope = nullptr;
+    EntityIndex scope = 0;
     for (SyntaxElement namespace_name : names) {
         if (!namespace_name.is_identifier())
             return false;
@@ -714,7 +714,7 @@ bool ItaniumMangler::type_argument_of_constraint(EntityIndex t,
     if (a.is_token() && analysis.constraint_partial_member_alias(
                             partial_class, a.token(), aliased)) {
         /* (the class's level: T_, not a leveled parameter) */
-        ScopedValue<EntityIndex> in_level(leveled_template, nullptr);
+        ScopedValue<EntityIndex> in_level(leveled_template, 0);
         ScopedValue<EntityIndex> in_alias(partial_alias_pattern, t);
         return type(aliased);
     }
@@ -739,7 +739,7 @@ bool ItaniumMangler::type_argument_of_constraint(EntityIndex t,
             if (!qual.is(SyntaxKind::NestedNameSpecifier))
                 qual = SyntaxElement();
         }
-        EntityIndex scope = nullptr;
+        EntityIndex scope = 0;
         if (qual && u.is_token() && constraint_namespace(t, qual, scope)) {
             if (EntityIndex ct =
                     analysis.constraint_class_template(scope, u.token()))
@@ -802,7 +802,7 @@ bool ItaniumMangler::type_argument_of_constraint(EntityIndex t,
     }
     /* an enumerator of the class or of the template's scope: its
        value */
-    EntityIndex enumerator = nullptr;
+    EntityIndex enumerator = 0;
     if (constraint_members)
         enumerator = analysis.constraint_name(constraint_members, a.token());
     if (!enumerator)
@@ -858,7 +858,7 @@ bool ItaniumMangler::constraint_written_type(EntityIndex t,
     QualifiedType argument;
     if (!analysis.constraint_type(t, written, argument))
         return false;
-    EntityIndex level_of = nullptr;
+    EntityIndex level_of = 0;
     if (constraint_level(t))
         level_of = t;
     ScopedValue<EntityIndex> in_template(encoding_template, t);
@@ -897,7 +897,7 @@ bool ItaniumMangler::type_constraint(EntityIndex t, SyntaxElement q)
         return false;
     EntityIndex found{};
     if (named.nested_name_specifier()) {
-        EntityIndex scope = nullptr;
+        EntityIndex scope = 0;
         if (!constraint_namespace(t, named.nested_name_specifier(), scope))
             return false;
         found = analysis.constraint_member(scope, named.concept_name().token());

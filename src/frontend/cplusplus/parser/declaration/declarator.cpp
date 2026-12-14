@@ -29,7 +29,7 @@ void Parser::declare_declarator(const DeclSpecifierFacts &specifiers,
     NameKind kind = NameKind::Other;
     if (facts.first == Derivation::Function)
         kind = NameKind::Function;
-    ScopeIndex region = nullptr;
+    ScopeIndex region = 0;
     if (specifiers.typedef_) {
         kind = NameKind::TypeName;
         if (facts.first == Derivation::None)
@@ -67,7 +67,7 @@ NodeIndex Parser::init_declarator(const DeclSpecifierFacts &specifiers,
         first_token = position;
         declarator(DeclaratorForm::Concrete, facts);
         if (failed())
-            return nullptr;
+            return 0;
         /* [basic.scope.pdecl]/1: the point of declaration is after the
            complete declarator, before the initializer */
         if (facts.name && !facts.qualified_id)
@@ -82,7 +82,7 @@ NodeIndex Parser::init_declarator(const DeclSpecifierFacts &specifiers,
     if (at(StandardKeyword::Requires)) {
         requires_clause();
         if (failed())
-            return nullptr;
+            return 0;
         return finish_node(SyntaxKind::InitDeclarator, mark, first_token);
     }
     /* [class.static.data]/3: "The initializer expression in the definition
@@ -95,9 +95,9 @@ NodeIndex Parser::init_declarator(const DeclSpecifierFacts &specifiers,
     NodeIndex init = initializer();
     names.reenter(outer);
     if (!init && !failed())
-        return nullptr; /* no initializer: the declarator passes through */
+        return 0; /* no initializer: the declarator passes through */
     if (failed())
-        return nullptr;
+        return 0;
     return finish_node(SyntaxKind::InitDeclarator, mark, first_token);
 }
 
@@ -122,7 +122,7 @@ NodeIndex Parser::declarator(DeclaratorForm form, DeclaratorFacts &facts)
     TokenIndex first = position;
     ptr_declarator(form, facts);
     if (failed())
-        return nullptr;
+        return 0;
     if (!at(PreprocessingOpOrPunc::Arrow)) {
         if (gnu_declarator_suffix_follows(facts)) /* [ext.gnu] */
             return gnu_declarator_suffix(mark, first, facts);
@@ -148,7 +148,7 @@ NodeIndex Parser::declarator(DeclaratorForm form, DeclaratorFacts &facts)
     if (facts.has_parameters)
         names.reenter(outside_parameters);
     if (failed())
-        return nullptr;
+        return 0;
     facts.trailing_return = true;
     SyntaxKind kind = SyntaxKind::Declarator;
     if (!facts.has_id)
@@ -186,7 +186,7 @@ NodeIndex Parser::ptr_declarator(DeclaratorForm form, DeclaratorFacts &facts)
     Derivation kind = Derivation::None;
     ptr_operator(&kind);
     if (failed())
-        return nullptr;
+        return 0;
     /* [dcl.ref]/5: "There shall be no references to references": a
        reference ptr-operator whose ptr-declarator starts with another */
     if (kind == Derivation::Reference &&
@@ -206,7 +206,7 @@ NodeIndex Parser::ptr_declarator(DeclaratorForm form, DeclaratorFacts &facts)
     if (inner) {
         ptr_declarator(form, facts);
         if (failed())
-            return nullptr;
+            return 0;
     }
     if (facts.first == Derivation::None)
         facts.first = kind;
@@ -275,7 +275,7 @@ NodeIndex Parser::noptr_declarator(DeclaratorForm form, DeclaratorFacts &facts)
         /* ( ptr-abstract-declarator ) needs a ptr-abstract-declarator: a
            ( before anything else is not this declarator's (int(0) in
            auto (*p)() -> int(0); is an initializer) */
-        return nullptr;
+        return 0;
     }
     if (at(PreprocessingOpOrPunc::LeftParenthesis) &&
         !(form != DeclaratorForm::Concrete && parameters_follow(form))) {
@@ -292,7 +292,7 @@ NodeIndex Parser::noptr_declarator(DeclaratorForm form, DeclaratorFacts &facts)
         }
         ptr_declarator(form, facts);
         if (failed())
-            return nullptr;
+            return 0;
         if (!accept(PreprocessingOpOrPunc::RightParenthesis))
             return expected("')' to close the declarator", "dcl.decl");
         head = true;
@@ -302,12 +302,12 @@ NodeIndex Parser::noptr_declarator(DeclaratorForm form, DeclaratorFacts &facts)
                 at(StandardKeyword::Operator))) {
         declarator_id(facts);
         if (failed())
-            return nullptr;
+            return 0;
         head = true;
         /* declarator-id attribute-specifier-seq_opt */
         attribute_specifier_seq();
         if (failed())
-            return nullptr;
+            return 0;
     } else if (form != DeclaratorForm::Concrete && abstract_pack_follows()) {
         /* [dcl.fct]/1: noptr-abstract-pack-declarator: ... ([temp.variadic]
            /4: a parameter pack whose name is omitted).  A ... before ')'
@@ -331,13 +331,13 @@ NodeIndex Parser::noptr_declarator(DeclaratorForm form, DeclaratorFacts &facts)
             if (!at(PreprocessingOpOrPunc::RightBracket)) {
                 constant_expression();
                 if (failed())
-                    return nullptr;
+                    return 0;
             }
             if (!accept(PreprocessingOpOrPunc::RightBracket))
                 return expected("']' to close the array bound", "dcl.array");
             attribute_specifier_seq(true);
             if (failed())
-                return nullptr;
+                return 0;
             if (facts.first == Derivation::None)
                 facts.first = Derivation::Array;
         } else if (at(PreprocessingOpOrPunc::LeftParenthesis) &&
@@ -347,7 +347,7 @@ NodeIndex Parser::noptr_declarator(DeclaratorForm form, DeclaratorFacts &facts)
                     break;
                 parameters_and_qualifiers(facts.parameters);
                 if (failed())
-                    return nullptr;
+                    return 0;
                 facts.has_parameters = true;
             } else {
                 /* [dcl.ambig.res]/1: "the resolution is to consider any
@@ -384,7 +384,7 @@ NodeIndex Parser::noptr_declarator(DeclaratorForm form, DeclaratorFacts &facts)
                         block_scope && at(StandardKeyword::This, 1);
                     if (failed_with.beyond_step && !this_argument) {
                         failure = failed_with;
-                        return nullptr;
+                        return 0;
                     }
                     /* (a member has no parenthesized initializer,
                        [class.mem]: parameters that break a rule whatever
@@ -400,7 +400,7 @@ NodeIndex Parser::noptr_declarator(DeclaratorForm form, DeclaratorFacts &facts)
                        could name (int(1), S{}) cannot */
                     if (!parenthesis_could_be_initializer()) {
                         failure = failed_with;
-                        return nullptr;
+                        return 0;
                     }
                     /* (a name no declaration has after the ( is no
                        initializer's either, unless it is called, which
@@ -430,10 +430,10 @@ NodeIndex Parser::noptr_declarator(DeclaratorForm form, DeclaratorFacts &facts)
         suffixes++;
     }
     if (!head && !suffixes)
-        return nullptr; /* noptr-abstract-declarator_opt: nothing */
+        return 0; /* noptr-abstract-declarator_opt: nothing */
     if (!suffixes && pending.size() == mark + 1) {
         /* declarator-id alone: it passes through */
-        return nullptr;
+        return 0;
     }
     SyntaxKind node = SyntaxKind::NoptrDeclarator;
     if (!facts.has_id)
@@ -585,18 +585,18 @@ NodeIndex Parser::ptr_operator(Derivation *kind)
         add_token();
         qualifiers = false;
     } else {
-        ScopeIndex scope = nullptr;
+        ScopeIndex scope = 0;
         bool known = false;
         nested_name_specifier(&scope, &known);
         if (failed())
-            return nullptr;
+            return 0;
         if (!accept(PreprocessingOpOrPunc::Star))
             return expected("'*' after the nested-name-specifier", "dcl.mptr");
         *kind = Derivation::MemberPointer;
     }
     attribute_specifier_seq(true);
     if (failed())
-        return nullptr;
+        return 0;
     if (!qualifiers) {
         /* [ext:gnu_restrict] a restricted reference, T &__restrict__ r */
         while (accept(ExtensionKeyword::Restrict))
@@ -606,7 +606,7 @@ NodeIndex Parser::ptr_operator(Derivation *kind)
         while (at_gnu_attribute()) {
             gnu_attribute_specifier();
             if (failed())
-                return nullptr;
+                return 0;
             cv_qualifier_seq();
         }
     }
@@ -659,9 +659,9 @@ NodeIndex Parser::cv_qualifier_seq()
             accept(ExtensionKeyword::Atomic)))
         ;
     if (position == first)
-        return nullptr;
+        return 0;
     if (position == first + 1)
-        return nullptr; /* one cv-qualifier passes through */
+        return 0; /* one cv-qualifier passes through */
     return finish_node(SyntaxKind::CvQualifierSeq, mark, first);
 }
 
@@ -680,7 +680,7 @@ NodeIndex Parser::trailing_return_type()
         type_id();
     }
     if (failed())
-        return nullptr;
+        return 0;
     return finish_node(SyntaxKind::TrailingReturnType, mark, first);
 }
 

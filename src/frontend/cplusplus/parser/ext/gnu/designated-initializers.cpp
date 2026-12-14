@@ -136,11 +136,11 @@ NodeIndex Parser::gnu_initializer_list()
                     add_token();
                     constant_expression();
                     if (failed())
-                        return nullptr;
+                        return 0;
                     if (accept(PreprocessingOpOrPunc::Ellipsis)) {
                         constant_expression();
                         if (failed())
-                            return nullptr;
+                            return 0;
                     }
                     if (!accept(PreprocessingOpOrPunc::RightBracket))
                         return expected("']' to close the designator",
@@ -165,7 +165,7 @@ NodeIndex Parser::gnu_initializer_list()
                         designation_first);
         initializer_clause();
         if (failed())
-            return nullptr;
+            return 0;
         if (!at(PreprocessingOpOrPunc::Comma) ||
             at(PreprocessingOpOrPunc::RightBrace, 1))
             break;

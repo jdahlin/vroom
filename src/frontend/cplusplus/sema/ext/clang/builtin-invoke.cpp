@@ -116,8 +116,7 @@ AnalysisResult SemanticAnalysis::builtin_invoke(
             if (i < written.size())
                 rest_syntax.append(written[i]);
         }
-        return call_with(n, access, access.type, {}, nullptr, rest_syntax, rest,
-                         m);
+        return call_with(n, access, access.type, {}, 0, rest_syntax, rest, m);
     }
     if (type_table[t.unqualified()].kind == Type::Kind::ClassType) {
         OwnedArray<SyntaxElement> operand_syntax;
@@ -167,7 +166,7 @@ AnalysisResult SemanticAnalysis::builtin_invoke(
         if (i < written.size())
             rest_syntax.append(written[i]);
     }
-    return call_with(n, f, function_type, {}, nullptr, rest_syntax, rest, m);
+    return call_with(n, f, function_type, {}, 0, rest_syntax, rest, m);
 }
 
 } // namespace cplusplus

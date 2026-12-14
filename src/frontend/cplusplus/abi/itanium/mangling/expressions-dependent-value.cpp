@@ -114,7 +114,7 @@ bool ItaniumMangler::expression_of_dependent_value(EntityIndex d)
         enc.write(ItaniumOperator::ClCall);
         enc.write(Terminal::SrUnresolvedScope);
         if (!source_name(analysis.entity_table[c].name) ||
-            !template_args(c, nullptr, false))
+            !template_args(c, 0, false))
             return false;
         enc.write(Terminal::EEnd);
         if (!source_name(x.name) || !written_arguments())
@@ -155,7 +155,7 @@ bool ItaniumMangler::expression_of_dependent_value(EntityIndex d)
                 return false;
             enc.write(Terminal::EEnd);
         }
-        return source_name(spec.name) && template_args(q, nullptr, false);
+        return source_name(spec.name) && template_args(q, 0, false);
     }
     if (!x.enclosing && !dependent_value_identifier(x.value) &&
         spec.instantiation &&
@@ -179,7 +179,7 @@ bool ItaniumMangler::expression_of_dependent_value(EntityIndex d)
     uint32_t written = UINT32_MAX;
     if (x.member_count)
         written = x.member_count;
-    if (!source_name(spec.name) || !template_args(q, nullptr, false, written))
+    if (!source_name(spec.name) || !template_args(q, 0, false, written))
         return false;
     /* a member class between the specialization and the name */
     if (uint32_t member_class = dependent_value_identifier(x.value))

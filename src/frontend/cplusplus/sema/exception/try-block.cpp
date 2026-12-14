@@ -176,7 +176,7 @@ AnalysisResult SemanticAnalysis::handler(Handler n, SemanticIndex &built,
     ScopedValue in_handler(current_scope);
     open_scope(conflicts, false);
     AnalysisResult result = AnalysisResult::WellFormed;
-    EntityIndex variable = nullptr;
+    EntityIndex variable = 0;
     SemanticIndex declared = {};
     QualifiedType caught;
     bool catch_all = declaration.size() == 1 &&

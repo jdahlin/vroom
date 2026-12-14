@@ -47,7 +47,7 @@ NodeIndex Parser::conversion_type_id()
         tokens.files.behavior.has(LanguageFeature::ImplicitTypename);
     decl_specifier_seq(specifiers, true);
     if (failed())
-        return nullptr;
+        return 0;
     /* (a punctuator other than :: starts no type-specifier-seq,
        whatever the names before it are: operator(T (&)[N])()) */
     if (!specifiers.node && peek().kind == TokenKind::OperatorOrPunctuator &&
@@ -68,7 +68,7 @@ NodeIndex Parser::conversion_type_id()
         Derivation kind = Derivation::None;
         ptr_operator(&kind);
         if (failed())
-            return nullptr;
+            return 0;
         operators++;
     }
     /* conversion-declarator: ptr-operator conversion-declarator_opt, so
@@ -80,7 +80,7 @@ NodeIndex Parser::conversion_type_id()
                     tree[pending[from].node()].first_token);
     }
     if (!operators && pending.size() == mark + 1)
-        return nullptr; /* a type-specifier-seq alone passes through */
+        return 0; /* a type-specifier-seq alone passes through */
     return finish_node(SyntaxKind::ConversionTypeId, mark, first);
 }
 

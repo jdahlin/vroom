@@ -4164,7 +4164,7 @@ Constness SemanticAnalysis::evaluate_object(ConstantEvaluation &state,
        the full-expression, which a statement that makes its own ends
        (temporaries_ok) does */
     QualifiedType destroyed;
-    bool destructor = element_destructor(x.type, destroyed) != nullptr;
+    bool destructor = element_destructor(x.type, destroyed) != 0;
     if (destructor && !state.temporaries_ok)
         return CONST_UNKNOWN;
     ConstantValue v;
@@ -7072,7 +7072,7 @@ Constness SemanticAnalysis::evaluate_node(ConstantEvaluation &state,
             if (v.kind != ConstantValue::Kind::MemberPointer ||
                 fundamental_of(x.type) != FundamentalType::Bool)
                 return CONST_UNKNOWN;
-            v = value_of(FundamentalType::Bool, v.designator != nullptr);
+            v = value_of(FundamentalType::Bool, v.designator != 0);
             return Constness::Constant;
         }
         /* [conv.func]/1: a function lvalue becomes a pointer to the

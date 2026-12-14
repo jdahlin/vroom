@@ -29,7 +29,7 @@ NodeIndex Parser::delete_expression()
     }
     cast_expression();
     if (failed())
-        return nullptr;
+        return 0;
     return finish_node(SyntaxKind::DeleteExpression, mark, first);
 }
 

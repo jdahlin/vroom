@@ -30,7 +30,7 @@ NodeIndex Parser::explicit_specifier()
     add_token(); /* ( */
     constant_expression();
     if (failed())
-        return nullptr;
+        return 0;
     if (!accept(PreprocessingOpOrPunc::RightParenthesis))
         return expected("')' to close the explicit-specifier", "dcl.fct.spec");
     return finish_node(SyntaxKind::ExplicitSpecifier, mark, first);

@@ -208,7 +208,7 @@ NodeIndex Parser::attribute_specifier_seq(bool appertains_to_type)
     TokenIndex first = position;
     AttributeFacts facts;
     unsigned count = 0;
-    NodeIndex last = nullptr;
+    NodeIndex last = 0;
     bool gnu = false;
     while (at_attribute_specifier()) {
         TokenIndex at = position;
@@ -224,7 +224,7 @@ NodeIndex Parser::attribute_specifier_seq(bool appertains_to_type)
         gnu |= at_gnu_attribute();
         NodeIndex specifier = attribute_specifier(facts);
         if (failed())
-            return nullptr;
+            return 0;
         if (facts.likely && facts.unlikely && !both)
             return violates("likely and unlikely not in the same "
                             "attribute-specifier-seq",
@@ -286,11 +286,11 @@ NodeIndex Parser::attribute_specifier(AttributeFacts &facts)
             return beyond_this_step();
         if (!parenthesized_type_id(false)) {
             if (failed())
-                return nullptr;
+                return 0;
             add_token();
             constant_expression();
             if (failed())
-                return nullptr;
+                return 0;
             if (!accept(PreprocessingOpOrPunc::RightParenthesis))
                 return expected("')' to close the alignment-specifier",
                                 "dcl.align");
@@ -322,7 +322,7 @@ NodeIndex Parser::attribute_specifier(AttributeFacts &facts)
         if (at_attribute_identifier()) {
             attribute(using_prefix, facts);
             if (failed())
-                return nullptr;
+                return 0;
             if (at(PreprocessingOpOrPunc::Ellipsis))
                 /* [dcl.attr.grammar]/4: "In an attribute-list, an ellipsis
                    may appear only if that attribute's specification permits
@@ -348,7 +348,7 @@ NodeIndex Parser::attribute_specifier(AttributeFacts &facts)
     if (ignored) {
         /* its tokens are the enclosing construct's, in no node */
         pending.resize(mark);
-        return nullptr;
+        return 0;
     }
     return finish_node(SyntaxKind::AttributeSpecifier, mark, first);
 }
@@ -437,7 +437,7 @@ NodeIndex Parser::attribute(bool using_prefix, AttributeFacts &facts)
         add_token();
     }
     if (!at(PreprocessingOpOrPunc::LeftParenthesis))
-        return nullptr; /* the attribute-token alone passes through */
+        return 0; /* the attribute-token alone passes through */
     TokenIndex clause = position;
     size_t clause_mark = begin_node();
     add_token();
@@ -457,7 +457,7 @@ NodeIndex Parser::attribute(bool using_prefix, AttributeFacts &facts)
     else
         balanced_token_seq(PreprocessingOpOrPunc::RightParenthesis);
     if (failed())
-        return nullptr;
+        return 0;
     if (!accept(PreprocessingOpOrPunc::RightParenthesis))
         return expected("')' to end the attribute-argument-clause",
                         "dcl.attr.grammar");
@@ -494,7 +494,7 @@ NodeIndex Parser::balanced_token_seq(PreprocessingOpOrPunc closing)
     size_t mark = begin_node();
     TokenIndex first = position;
     unsigned count = 0;
-    NodeIndex last = nullptr;
+    NodeIndex last = 0;
     while (!at(closing)) {
         const Token &t = peek();
         if (at_end())
@@ -506,7 +506,7 @@ NodeIndex Parser::balanced_token_seq(PreprocessingOpOrPunc closing)
             add_token();
             balanced_token_seq(inner);
             if (failed())
-                return nullptr;
+                return 0;
             if (!accept(inner))
                 return expected(closing_spelling(inner), "dcl.attr.grammar");
             last =
@@ -515,7 +515,7 @@ NodeIndex Parser::balanced_token_seq(PreprocessingOpOrPunc closing)
             return expected(closing_spelling(closing), "dcl.attr.grammar");
         } else {
             add_token();
-            last = nullptr;
+            last = 0;
         }
         count++;
     }

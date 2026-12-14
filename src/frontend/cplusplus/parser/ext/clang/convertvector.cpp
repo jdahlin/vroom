@@ -25,13 +25,13 @@ NodeIndex Parser::clang_convertvector_expression()
         return expected("'(' after __builtin_convertvector", "ext.clang");
     assignment_expression();
     if (failed())
-        return nullptr;
+        return 0;
     if (!accept(PreprocessingOpOrPunc::Comma))
         return expected("',' after the vector", "ext.clang");
     FlagSet greater(greater_is_operator, true);
     type_id();
     if (failed())
-        return nullptr;
+        return 0;
     if (!accept(PreprocessingOpOrPunc::RightParenthesis))
         return expected("')' to end __builtin_convertvector", "ext.clang");
     return finish_node(SyntaxKind::ClangConvertvectorExpression, mark, first);

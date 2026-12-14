@@ -217,7 +217,7 @@ SemanticIndex SemanticAnalysis::expression_node(SemanticNode::Kind kind,
 {
     uint32_t a = a_slot.bits, b = b_slot.bits;
     if (!unevaluated) {
-        EntityIndex function = nullptr;
+        EntityIndex function = 0;
         /* ([basic.def.odr]/4: an overload set of static or non-member
            functions named before overload resolution, C<T>::f, is no use
            of its first function either: the call's node of the one chosen
@@ -273,7 +273,7 @@ SemanticIndex SemanticAnalysis::expression_node(SemanticNode::Kind kind,
                unevaluated == default_argument_unevaluated &&
                substituting == default_argument_substituting) {
         /* (a default argument's: needed by the call that uses it) */
-        EntityIndex function = nullptr;
+        EntityIndex function = 0;
         if ((kind == SemanticNode::Kind::Entity ||
              kind == SemanticNode::Kind::MemberPointer) &&
             a &&

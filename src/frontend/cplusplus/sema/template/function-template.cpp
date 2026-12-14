@@ -153,8 +153,7 @@ AnalysisResult SemanticAnalysis::function_template_declarator(
         if (member_of)
             member_template_declarator(0);
         if (r == AnalysisResult::WellFormed)
-            r = misplaced_function_qualifiers(definition, type,
-                                              member_of != nullptr);
+            r = misplaced_function_qualifiers(definition, type, member_of != 0);
     }
     expressions.resize(expressions_before);
     drop_uses(uses_before);
@@ -250,7 +249,7 @@ SemanticAnalysis::function_template_definition(SyntaxRef n,
             n, "temp.fct",
             "a function template declaration of an unhandled form");
     uint32_t index = 0, first = 0;
-    EntityIndex scope = nullptr;
+    EntityIndex scope = 0;
     EntityIndex lookup_outer = outer;
     if (defining_class)
         lookup_outer = defining_class;
@@ -278,8 +277,8 @@ SemanticAnalysis::function_template_definition(SyntaxRef n,
                                       "declaration",
                                       "temp.decls");
     }
-    VTRY(r, function_template_declarator(definition, lead, nullptr, scope, s, m,
-                                         type));
+    VTRY(r,
+         function_template_declarator(definition, lead, 0, scope, s, m, type));
     /* an operator function template (libc++'s byte& operator<<=(byte&,
        _Integer)) or a numeric literal operator template
        (template<char...> operator""_x(), [over.literal]/5) */
@@ -293,7 +292,7 @@ SemanticAnalysis::function_template_definition(SyntaxRef n,
     if (m.allocation != AllocationFunction::None)
         VTRY_SET(r, allocation_template_form(n, m, type, "temp.fct"));
     if (m.literal_operator) {
-        EntityIndex tp = nullptr;
+        EntityIndex tp = 0;
         if (parameters.size() == 1)
             tp = template_parameter_entities[first];
         bool char_pack =
@@ -323,7 +322,7 @@ SemanticAnalysis::function_template_definition(SyntaxRef n,
         definition_checks(n, tail[1], tail[2 + trailing], first,
                           parameters.size());
     GnuFlags gnu_flags;
-    TokenIndex abi_tag = nullptr;
+    TokenIndex abi_tag = 0;
     VTRY_SET(r,
              function_template_attributes(
                  n, s, m, gnu_inline_flags | GnuFlag::EnableIf | GnuFlag::Used,
@@ -786,8 +785,8 @@ AnalysisResult
 SemanticAnalysis::function_template_id_value(SyntaxRef n, TemplateRef ft,
                                              ExpressionMeaning &m)
 {
-    TokenIndex name = nullptr;
-    TemplateRef found = nullptr;
+    TokenIndex name = 0;
+    TemplateRef found = 0;
     bool qualified = false;
     OwnedArray<TemplateArgument> specified;
     VTRY(parts, template_callee_parts(n, name, found, specified, qualified));
@@ -795,7 +794,7 @@ SemanticAnalysis::function_template_id_value(SyntaxRef n, TemplateRef ft,
         /* [over.over]: the specialization template_id_for_target chose */
         overloaded_written.clear();
         overloaded_written_expansion.clear();
-        overloaded_written_at = nullptr;
+        overloaded_written_at = 0;
         size_t uses_before = name_uses.size();
         AnalysisResult named = named_entity(name, overload_target_choice, m);
         name_uses.resize(uses_before);
@@ -830,7 +829,7 @@ SemanticAnalysis::function_template_id_value(SyntaxRef n, TemplateRef ft,
            template_call: no call follows) */
         overloaded_written.clear();
         overloaded_written_expansion.clear();
-        overloaded_written_at = nullptr;
+        overloaded_written_at = 0;
         const char *none = "a function template-id naming no single "
                            "specialization here";
         if (!found)
@@ -850,14 +849,14 @@ SemanticAnalysis::function_template_id_value(SyntaxRef n, TemplateRef ft,
                                            expansion, no_target));
         } else {
             VTRY(made, template_candidates(n, group, {}, candidates, first, all,
-                                           none_value, nullptr, specified,
-                                           none_value, no_target));
+                                           none_value, 0, specified, none_value,
+                                           no_target));
         }
         if (candidates.size() > 1 && name == several_specializations_at)
             several_specializations_seen = true;
         if (candidates.size() != 1)
             return not_supported_because(n, "over.over", none);
-        EntityIndex chosen = nullptr;
+        EntityIndex chosen = 0;
         VTRY(made,
              instantiate(
                  n, function_templates[candidates[0].template_index].entity,
@@ -867,7 +866,7 @@ SemanticAnalysis::function_template_id_value(SyntaxRef n, TemplateRef ft,
         name_uses.resize(uses_before);
         return named;
     }
-    EntityIndex e = nullptr;
+    EntityIndex e = 0;
     VTRY(r, instantiate(n, function_templates[ft].entity, specified.data(),
                         specified.size(), e));
     size_t uses_before = name_uses.size();

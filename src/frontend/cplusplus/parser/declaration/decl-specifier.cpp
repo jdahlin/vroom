@@ -53,7 +53,7 @@ static bool arguments_dependent(Parser &p, unsigned first, unsigned end)
         if (!p.at_identifier(i) ||
             p.at(PreprocessingOpOrPunc::ColonColon, i - 1))
             continue;
-        ScopeIndex found = nullptr;
+        ScopeIndex found = 0;
         bool found_dependent = false;
         p.names.lookup_unqualified(p.tokens.identifier(p.position + i), found,
                                    found_dependent);
@@ -123,7 +123,7 @@ NameClass classify(Parser &p, unsigned ahead, unsigned *length,
                 return NameClass::Constructor;
         }
         bool opaque = class_name && !class_known;
-        ScopeIndex found = nullptr;
+        ScopeIndex found = 0;
         NameKind kind = NameKind::NotDeclared;
         bool found_dependent = false;
         if (!opaque) {
@@ -513,9 +513,9 @@ NodeIndex Parser::decl_specifier_seq(DeclSpecifierFacts &facts,
     size_t mark = begin_node();
     TokenIndex first = position;
     TypeSpecifierCount count;
-    TokenIndex other_specifier = nullptr;
+    TokenIndex other_specifier = 0;
     /* the position just after a lone signed or unsigned, 0 otherwise */
-    TokenIndex sign_only_end = nullptr;
+    TokenIndex sign_only_end = 0;
     bool has_other_specifier = false, has_auto = false;
     /* C++03's storage-class-specifier auto seen ([diff.cpp03.dcl.dcl]/1) */
     bool storage_auto = false;
@@ -530,7 +530,7 @@ NodeIndex Parser::decl_specifier_seq(DeclSpecifierFacts &facts,
         if (at_gnu_attribute()) {
             gnu_attribute_specifier();
             if (failed())
-                return nullptr;
+                return 0;
             continue;
         }
         /* [ext:gnu_restrict] a cv-qualifier ([dcl.decl]) */
@@ -598,7 +598,7 @@ NodeIndex Parser::decl_specifier_seq(DeclSpecifierFacts &facts,
                 at(PreprocessingOpOrPunc::LeftParenthesis, 1)) {
                 explicit_specifier();
                 if (failed())
-                    return nullptr;
+                    return 0;
             } else {
                 add_token();
             }
@@ -612,7 +612,7 @@ NodeIndex Parser::decl_specifier_seq(DeclSpecifierFacts &facts,
             add_token();
             sign_only_end = position;
             if (!alone)
-                sign_only_end = nullptr;
+                sign_only_end = 0;
             facts.has_defining_type_specifier = true;
         } else if (k == StandardKeyword::Auto) {
             /* placeholder-type-specifier: type-constraint_opt auto; the
@@ -634,28 +634,28 @@ NodeIndex Parser::decl_specifier_seq(DeclSpecifierFacts &facts,
                 decltype_specifier();
             }
             if (failed())
-                return nullptr;
+                return 0;
             facts.has_defining_type_specifier = true;
         } else if (k == StandardKeyword::Enum) {
             enum_specifier_or_elaborated(facts);
             if (failed())
-                return nullptr;
+                return 0;
             facts.has_defining_type_specifier = true;
         } else if (k == StandardKeyword::Class ||
                    k == StandardKeyword::Struct ||
                    k == StandardKeyword::Union) {
             elaborated_or_class_specifier(facts);
             if (failed())
-                return nullptr;
+                return 0;
             facts.has_defining_type_specifier = true;
         } else if (k == StandardKeyword::Typename &&
                    !at(PreprocessingOpOrPunc::Ellipsis, 1)) {
             if (facts.has_defining_type_specifier)
                 break;
-            last_type_region = nullptr;
+            last_type_region = 0;
             typename_specifier();
             if (failed())
-                return nullptr;
+                return 0;
             facts.type_region = last_type_region;
             facts.has_defining_type_specifier = true;
         } else if (at(ExtensionKeyword::TypeTransformation)) {
@@ -664,7 +664,7 @@ NodeIndex Parser::decl_specifier_seq(DeclSpecifierFacts &facts,
                 break;
             clang_type_transformation();
             if (failed())
-                return nullptr;
+                return 0;
             facts.has_defining_type_specifier = true;
         } else if (at(ExtensionKeyword::Atomic) &&
                    !at(PreprocessingOpOrPunc::LeftParenthesis, 1)) {
@@ -687,7 +687,7 @@ NodeIndex Parser::decl_specifier_seq(DeclSpecifierFacts &facts,
             else
                 clang_bit_int_type_specifier();
             if (failed())
-                return nullptr;
+                return 0;
             facts.has_defining_type_specifier = true;
         } else if (at(ExtensionKeyword::Typeof)) {
             /* [ext:gnu_typeof] a simple-type-specifier */
@@ -695,7 +695,7 @@ NodeIndex Parser::decl_specifier_seq(DeclSpecifierFacts &facts,
                 break;
             gnu_typeof_specifier();
             if (failed())
-                return nullptr;
+                return 0;
             facts.has_defining_type_specifier = true;
         } else if (at(ExtensionKeyword::Int128) ||
                    at(ExtensionKeyword::Int64)) {
@@ -743,7 +743,7 @@ NodeIndex Parser::decl_specifier_seq(DeclSpecifierFacts &facts,
                 /* [ext:clang_pack_indexing] a simple-type-specifier */
                 clang_pack_index(SyntaxKind::ClangPackIndexSpecifier);
                 if (failed())
-                    return nullptr;
+                    return 0;
                 /* [impl.clang] a template-argument-list after it (P3670's
                    TT...[0]<int>, C++2d) is not taken: "expected member
                    name or ';' after declaration specifiers" */
@@ -761,11 +761,11 @@ NodeIndex Parser::decl_specifier_seq(DeclSpecifierFacts &facts,
                 TokenIndex placeholder_first = position;
                 type_constraint();
                 if (failed())
-                    return nullptr;
+                    return 0;
                 if (at(StandardKeyword::Decltype)) {
                     decltype_specifier();
                     if (failed())
-                        return nullptr;
+                        return 0;
                 } else {
                     add_token();
                 }
@@ -794,10 +794,10 @@ NodeIndex Parser::decl_specifier_seq(DeclSpecifierFacts &facts,
                         !facts.has_defining_type_specifier &&
                         !at(PreprocessingOpOrPunc::Less, length) &&
                         !at(PreprocessingOpOrPunc::ColonColon, length))) {
-                last_type_region = nullptr;
+                last_type_region = 0;
                 simple_type_specifier_with_name();
                 if (failed())
-                    return nullptr;
+                    return 0;
                 facts.type_region = last_type_region;
                 facts.has_defining_type_specifier = true;
             } else if (c == NameClass::Unknown && unknown_names_are_types &&
@@ -910,13 +910,13 @@ NodeIndex Parser::decl_specifier_seq(DeclSpecifierFacts &facts,
         if (at_attribute_specifier() && !at_gnu_attribute()) {
             attribute_specifier_seq(true);
             if (failed())
-                return nullptr;
+                return 0;
             facts.trailing_attributes = true;
             break;
         }
     }
     if (position == first)
-        return nullptr;
+        return 0;
     facts.dependent = names.dependent_found != dependent_before;
     /* [dcl.type.elab]/1: "An attribute-specifier-seq shall not appear in
        an elaborated-type-specifier unless the latter is the sole
@@ -960,11 +960,11 @@ NodeIndex Parser::simple_type_specifier_with_name()
 {
     size_t mark = begin_node();
     TokenIndex first = position;
-    ScopeIndex scope = nullptr;
+    ScopeIndex scope = 0;
     bool known = false;
     NodeIndex qualifier = nested_name_specifier(&scope, &known);
     if (failed())
-        return nullptr;
+        return 0;
     bool template_keyword = qualifier && accept(StandardKeyword::Template);
     if (!at_identifier())
         return expected("a type-name", "dcl.type.simple");
@@ -974,7 +974,7 @@ NodeIndex Parser::simple_type_specifier_with_name()
     add_token();
     NameKind kind = NameKind::NotDeclared;
     bool dependent = false;
-    ScopeIndex region = nullptr;
+    ScopeIndex region = 0;
     if (!qualifier)
         kind = names.lookup_unqualified(name, region, dependent);
     else if (known)
@@ -1000,12 +1000,12 @@ NodeIndex Parser::simple_type_specifier_with_name()
                  names.declared_only_as_member_type_template(name));
         else
             is_template_id =
-                names_template(kind, qualifier != nullptr, template_keyword);
+                names_template(kind, qualifier != 0, template_keyword);
         if (is_template_id) {
             template_id_rest(name_mark, name_first,
                              SyntaxKind::SimpleTemplateId);
             if (failed())
-                return nullptr;
+                return 0;
         }
     } else if (template_keyword) {
         return expected("a simple-template-id after template",
@@ -1018,7 +1018,7 @@ NodeIndex Parser::simple_type_specifier_with_name()
        hours::rep). */
     last_type_region = region;
     if (!qualifier)
-        return nullptr;
+        return 0;
     return finish_node(SyntaxKind::SimpleTypeSpecifier, mark, first);
 }
 
@@ -1077,7 +1077,7 @@ NodeIndex Parser::elaborated_or_class_specifier(DeclSpecifierFacts &facts)
     TokenIndex attributes_at = position;
     NodeIndex attributes = attribute_specifier_seq();
     if (failed())
-        return nullptr;
+        return 0;
     /* [ext:clang_nullability] on a class: _Nullable lets pointers to it,
        a smart pointer's, be qualified; no effect here, so it is no part of
        the tree */
@@ -1088,24 +1088,24 @@ NodeIndex Parser::elaborated_or_class_specifier(DeclSpecifierFacts &facts)
             break;
         NodeIndex more = attribute_specifier_seq();
         if (failed())
-            return nullptr;
+            return 0;
         if (!attributes)
             attributes = more;
     }
-    ScopeIndex scope = nullptr;
+    ScopeIndex scope = 0;
     bool known = false;
-    NodeIndex qualifier = nullptr;
+    NodeIndex qualifier = 0;
     size_t name_mark = begin_node();
     TokenIndex name_first = position;
     if (nested_name_specifier_follows(0)) {
         qualifier = nested_name_specifier(&scope, &known);
         if (failed())
-            return nullptr;
+            return 0;
     }
     uint32_t name = 0;
     bool template_id = false;
-    ScopeIndex primary = nullptr;
-    TokenIndex template_id_first = nullptr, template_id_end = nullptr;
+    ScopeIndex primary = 0;
+    TokenIndex template_id_first = 0, template_id_end = 0;
     if (qualifier)
         accept(StandardKeyword::Template);
     if (at_identifier()) {
@@ -1139,7 +1139,7 @@ NodeIndex Parser::elaborated_or_class_specifier(DeclSpecifierFacts &facts)
             }
             template_id_rest(id_mark, id_first, SyntaxKind::SimpleTemplateId);
             if (failed())
-                return nullptr;
+                return 0;
             template_id = true;
             template_id_first = id_first;
             template_id_end = position;
@@ -1213,7 +1213,7 @@ NodeIndex Parser::elaborated_or_class_specifier(DeclSpecifierFacts &facts)
             base_clause(region);
             names.reenter(outer);
             if (failed())
-                return nullptr;
+                return 0;
         }
         finish_node(SyntaxKind::ClassHead, mark, first);
         if (!at(PreprocessingOpOrPunc::LeftBrace))
@@ -1229,7 +1229,7 @@ NodeIndex Parser::elaborated_or_class_specifier(DeclSpecifierFacts &facts)
                                            .end = template_id_end});
         class_body(name, region, template_id);
         if (failed())
-            return nullptr;
+            return 0;
         /* [class.union.anon]/1: "The names of the members of an anonymous
            union are bound in the scope inherited from the scope of the
            anonymous union declaration"; an unnamed struct so is clang's
@@ -1290,7 +1290,7 @@ NodeIndex Parser::elaborated_or_class_specifier(DeclSpecifierFacts &facts)
             names.declare_in(names.nearest_namespace_or_block(), name,
                              NameKind::TypeName, region);
     }
-    ScopeIndex type_region = nullptr;
+    ScopeIndex type_region = 0;
     names.types_only_lookups(true);
     if (!qualifier)
         names.lookup_unqualified(name, type_region);
@@ -1341,7 +1341,7 @@ NodeIndex Parser::decltype_specifier()
         add_token();
         expression();
         if (failed())
-            return nullptr;
+            return 0;
         if (!accept(PreprocessingOpOrPunc::RightParenthesis))
             return expected("')' to close the operand of decltype",
                             "dcl.type.decltype");

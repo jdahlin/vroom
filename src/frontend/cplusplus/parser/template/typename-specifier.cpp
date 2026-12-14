@@ -24,11 +24,11 @@ NodeIndex Parser::typename_specifier()
     size_t mark = begin_node();
     TokenIndex first = position;
     add_token(); /* typename */
-    ScopeIndex scope = nullptr;
+    ScopeIndex scope = 0;
     bool known = false;
     NodeIndex qualifier = nested_name_specifier(&scope, &known);
     if (failed())
-        return nullptr;
+        return 0;
     if (!qualifier) {
         /* typename before another decl-specifier: Microsoft's extension,
            P9's */
@@ -51,7 +51,7 @@ NodeIndex Parser::typename_specifier()
     bool arguments = template_keyword;
     /* what a name the parser can look up names: a typedef-name of this
        type names its members too (typedef typename std::list<V> List;) */
-    ScopeIndex region = nullptr;
+    ScopeIndex region = 0;
     if (known)
         names.lookup_qualified(scope, tokens.identifier(name_first), region);
     if (!arguments && at(PreprocessingOpOrPunc::Less)) {
@@ -64,7 +64,7 @@ NodeIndex Parser::typename_specifier()
     if (arguments && at(PreprocessingOpOrPunc::Less)) {
         template_id_rest(name_mark, name_first, SyntaxKind::SimpleTemplateId);
         if (failed())
-            return nullptr;
+            return 0;
     } else if (template_keyword) {
         return expected("a simple-template-id after template", "temp.res");
     }

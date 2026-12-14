@@ -73,7 +73,7 @@ NodeIndex Parser::declaration_or_expression(Reading r, Declaration declaration,
         failure = as_declaration;
     else
         failure = as_expression;
-    return nullptr;
+    return 0;
 }
 
 } // namespace cplusplus

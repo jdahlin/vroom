@@ -59,7 +59,7 @@ NodeIndex Parser::gnu_declarator_suffix(size_t mark, TokenIndex first,
     }
     gnu_attributes_opt();
     if (failed())
-        return nullptr;
+        return 0;
     facts.node = finish_node(SyntaxKind::GnuDeclarator, mark, first);
     return facts.node;
 }

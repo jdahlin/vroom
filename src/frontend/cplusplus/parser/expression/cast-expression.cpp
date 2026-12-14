@@ -24,14 +24,14 @@ NodeIndex Parser::cast_expression()
     NestingLevel level(*this);
     if (!nesting_within_limit("an expression nested no deeper than this "
                               "implementation's limit"))
-        return nullptr;
+        return 0;
     if (!at(PreprocessingOpOrPunc::LeftParenthesis))
         return unary_expression();
     size_t mark = begin_node();
     TokenIndex first = position;
     if (!parenthesized_type_id(true)) {
         if (failed())
-            return nullptr;
+            return 0;
         return unary_expression();
     }
     /* (parenthesized_type_id leaves a '{' only for
@@ -40,7 +40,7 @@ NodeIndex Parser::cast_expression()
         return gnu_compound_literal(mark, first);
     cast_expression();
     if (failed())
-        return nullptr;
+        return 0;
     return finish_node(SyntaxKind::CastExpression, mark, first);
 }
 

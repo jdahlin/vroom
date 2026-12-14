@@ -19,7 +19,7 @@ NodeIndex Parser::expression_statement()
     if (!at(PreprocessingOpOrPunc::Semicolon)) {
         expression();
         if (failed())
-            return nullptr;
+            return 0;
     }
     if (!accept(PreprocessingOpOrPunc::Semicolon))
         return expected("';' after the expression", "stmt.expr");

@@ -183,7 +183,7 @@ AnalysisResult SemanticAnalysis::gnu_asm_operand(GnuAsmOperand n, bool output,
                                                  SemanticIndex &built)
 {
     uint32_t i = 0;
-    TokenIndex name = nullptr;
+    TokenIndex name = 0;
     if (first_element(n.elements(i)).is(PreprocessingOpOrPunc::LeftBracket)) {
         name = first_element(n.elements(i + 1)).token();
         i += 3;

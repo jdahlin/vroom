@@ -45,7 +45,7 @@ SemanticAnalysis::concept_definition(SyntaxRef n, ConceptDefinition definition)
             n, "temp.concept",
             "a concept whose name is already declared in the scope");
     uint32_t index = 0, first = 0;
-    EntityIndex scope = nullptr;
+    EntityIndex scope = 0;
     VTRY_SET(r, template_parameter_scope(n, parameters, outer, name, index,
                                          scope, first));
     FunctionTemplate record =
@@ -151,7 +151,7 @@ AnalysisResult SemanticAnalysis::type_constraint_satisfied(SyntaxElement q,
     if (q.is_token() || (rest != 1 && rest < 3) || !concept_name.is_token())
         return not_supported_because(q, "temp.param",
                                      "a type-constraint of an unhandled form");
-    EntityIndex named = nullptr;
+    EntityIndex named = 0;
     if (name_at) {
         VTRY_VALUE(ns, nested_name_specifier(written.first));
         if (!ns.entity)
@@ -169,7 +169,7 @@ AnalysisResult SemanticAnalysis::type_constraint_satisfied(SyntaxElement q,
     } else {
         named = constraint_concept(current_scope, concept_name.token());
     }
-    TemplateRef ct = nullptr;
+    TemplateRef ct = 0;
     if (named)
         ct = concept_of(named);
     if (!ct ||
@@ -217,7 +217,7 @@ AnalysisResult SemanticAnalysis::requirement_satisfied(SyntaxElement r,
     if (r.is(SyntaxKind::TypeRequirement)) {
         /* [expr.prim.req.type]/1: "A type-requirement asserts the validity
            of a type" */
-        TypeIndex type = nullptr;
+        TypeIndex type = 0;
         Qualifiers cv = cv_none;
         result = typename_type(r, type, cv);
         if (result == AnalysisResult::WellFormed &&
@@ -676,7 +676,7 @@ bool SemanticAnalysis::same_token_spelling(TokenIndex a, TokenIndex b)
 TemplateRef SemanticAnalysis::template_record(EntityIndex t) const
 {
     if (!t)
-        return nullptr;
+        return 0;
     templates_by_entity.update(
         function_templates, [](const FunctionTemplate &f) { return f.entity; });
     return TemplateRef::from_number(templates_by_entity.first(t));
@@ -721,7 +721,7 @@ EntityIndex SemanticAnalysis::constraint_plain_typedef(EntityIndex t,
     EntityIndex e = constraint_name(entity_table[t].enclosing, i);
     if (!e || entity_table[e].kind != Entity::Kind::TypedefName ||
         !entity_table[e].first_declaration)
-        return nullptr;
+        return 0;
     SyntaxRef declaration =
         entity_table.declaration(entity_table[e].first_declaration).node;
     for (TokenIndex k = declaration.first_token(); k < declaration.end_token();
@@ -729,13 +729,13 @@ EntityIndex SemanticAnalysis::constraint_plain_typedef(EntityIndex t,
         if (!tokens.identifier(k))
             continue;
         if (constraint_parameter(t, k))
-            return nullptr;
+            return 0;
         EntityIndex named = constraint_name(entity_table[e].enclosing, k);
         if (!named || named == e)
             continue;
         EntityIndex scope = entity_table[named].enclosing;
         if (scope && entity_table[scope].kind != Entity::Kind::NamespaceEntity)
-            return nullptr;
+            return 0;
     }
     return e;
 }
@@ -756,7 +756,7 @@ SemanticAnalysis::constraint_alias_parameter(EntityIndex t, TokenIndex i,
         e = constraint_name(entity_table[t].enclosing, i);
     if (!e || entity_table[e].kind != Entity::Kind::TypedefName ||
         !entity_table[e].first_declaration)
-        return nullptr;
+        return 0;
     SyntaxRef declaration =
         entity_table.declaration(entity_table[e].first_declaration).node;
     bool equals = false;
@@ -766,10 +766,10 @@ SemanticAnalysis::constraint_alias_parameter(EntityIndex t, TokenIndex i,
         if (!follows)
             continue;
         if (aliased.end_token() != aliased.first_token() + 1)
-            return nullptr;
+            return 0;
         return constraint_parameter(t, aliased.first_token());
     }
-    return nullptr;
+    return 0;
 }
 
 /* function template t's own type parameter at position (0: none) */
@@ -779,7 +779,7 @@ SemanticAnalysis::constraint_own_type_parameter(EntityIndex t,
 {
     TemplateRef ft = template_record(t);
     if (!ft)
-        return nullptr;
+        return 0;
     const struct FunctionTemplate &f = function_templates[ft];
     for (EntityIndex parameter : template_parameters_of(f)) {
         EntityIndex pe = parameter;
@@ -788,7 +788,7 @@ SemanticAnalysis::constraint_own_type_parameter(EntityIndex t,
             entity_table[pe].value == position)
             return pe;
     }
-    return nullptr;
+    return 0;
 }
 
 /* function template t's own non-type parameter at position (0: none) */
@@ -910,7 +910,7 @@ void SemanticAnalysis::constraint_rebind(EntityIndex t, SyntaxElement written,
             if (!stand.parameter) {
                 stand.parameter = pe;
                 stand.stand_in =
-                    entity_table.make(Entity::Kind::TypedefName, 0, nullptr);
+                    entity_table.make(Entity::Kind::TypedefName, 0, 0);
                 entity_table[stand.stand_in].value = entity_table[pe].value;
                 stand.type = type_table.of_entity(Type::Kind::TemplateParameter,
                                                   stand.stand_in);
@@ -980,13 +980,13 @@ bool SemanticAnalysis::constraint_type_in(EntityIndex t, SyntaxElement written,
         ExpansionScope expanding_pattern(*this, expansion, 0, true);
         if (written.is(SyntaxKind::SimpleTemplateId)) {
             /* (the qualifier of TT<args>::name) */
-            TypeIndex named = nullptr;
-            r = template_type(written, nullptr, false, named);
+            TypeIndex named = 0;
+            r = template_type(written, 0, false, named);
             if (r == AnalysisResult::WellFormed)
                 type = QualifiedType::make(named, cv_none);
         } else if (written.is(SyntaxKind::SimpleTypeSpecifier)) {
             /* (a functional cast's N::C<args> in a requirement) */
-            TypeIndex named = nullptr;
+            TypeIndex named = 0;
             Qualifiers cv = cv_none;
             r = qualified_type_name(written, named, cv);
             if (r == AnalysisResult::WellFormed)
@@ -1143,7 +1143,7 @@ EntityIndex SemanticAnalysis::constraint_parameter(EntityIndex t,
 {
     uint32_t name = tokens.identifier(i);
     if (!name)
-        return nullptr;
+        return 0;
     TemplateRef ft = template_record(t);
     for (EntityIndex s = t;;) {
         if (ft) {
@@ -1154,7 +1154,7 @@ EntityIndex SemanticAnalysis::constraint_parameter(EntityIndex t,
                     return pe;
             }
         } else if (s == t) {
-            return nullptr;
+            return 0;
         }
         /* the class template whose member t is (its specialization is
            the enclosing entity of the pattern) */
@@ -1163,7 +1163,7 @@ EntityIndex SemanticAnalysis::constraint_parameter(EntityIndex t,
                 entity_table[s].instantiation)
                 break;
         if (!s)
-            return nullptr;
+            return 0;
         /* (a partial specialization's members name its own parameters,
            not the primary template's) */
         uint32_t pattern =
@@ -1236,7 +1236,7 @@ EntityIndex SemanticAnalysis::constraint_name(EntityIndex scope,
 {
     uint32_t name = tokens.identifier(i);
     if (!name)
-        return nullptr;
+        return 0;
     for (EntityIndex s = scope;; s = entity_table[s].enclosing) {
         EntityIndex e = entity_table.find(s, name);
         if (e || !s)
@@ -1267,7 +1267,7 @@ EntityIndex SemanticAnalysis::constraint_concept(EntityIndex scope,
         e = constraint_member(scope, i);
     if (e && concept_of(e))
         return e;
-    return nullptr;
+    return 0;
 }
 
 EntityIndex SemanticAnalysis::constraint_template(EntityIndex scope,
@@ -1279,7 +1279,7 @@ EntityIndex SemanticAnalysis::constraint_template(EntityIndex scope,
         e = constraint_member(scope, i);
     if (e && (concept_of(e) || variable_template_of(e)))
         return e;
-    return nullptr;
+    return 0;
 }
 
 /* a static data member template of class c named by token i (V8's
@@ -1290,11 +1290,11 @@ EntityIndex SemanticAnalysis::constraint_member_template(EntityIndex c,
 {
     uint32_t name = tokens.identifier(i);
     if (!c || !name)
-        return nullptr;
+        return 0;
     LookupResult x = lookup_qualified(c, name, LookupFilter::Any);
     if (x.unknown_entity && variable_template_of(x.unknown_entity))
         return x.unknown_entity;
-    return nullptr;
+    return 0;
 }
 
 /* what token i names as a member of namespace ns, held there by the
@@ -1304,7 +1304,7 @@ EntityIndex SemanticAnalysis::constraint_member(EntityIndex ns,
 {
     uint32_t name = tokens.identifier(i);
     if (!name)
-        return nullptr;
+        return 0;
     EntityIndex e = entity_table.find(ns, name);
     if (e)
         return e;
@@ -1323,7 +1323,7 @@ EntityIndex SemanticAnalysis::constraint_namespace_template(EntityIndex ns,
     EntityIndex e = constraint_member(ns, i);
     if (e && (concept_of(e) || variable_template_of(e)))
         return e;
-    return nullptr;
+    return 0;
 }
 
 EntityIndex SemanticAnalysis::constraint_class_template(EntityIndex scope,
@@ -1340,7 +1340,7 @@ EntityIndex SemanticAnalysis::constraint_class_template(EntityIndex scope,
     if (e && alias_template_of(e) &&
         entity_table[entity_table[e].enclosing].kind == Entity::Kind::ClassType)
         return e;
-    return nullptr;
+    return 0;
 }
 
 EntityIndex SemanticAnalysis::constraint_class(EntityIndex scope,
@@ -1352,7 +1352,7 @@ EntityIndex SemanticAnalysis::constraint_class(EntityIndex scope,
         e = constraint_member(scope, i);
     if (e && entity_table[e].kind == Entity::Kind::ClassType)
         return e;
-    return nullptr;
+    return 0;
 }
 
 AnalysisResult SemanticAnalysis::template_constraints_satisfied(
@@ -1436,7 +1436,7 @@ AnalysisResult SemanticAnalysis::template_constraints_satisfied(
                 x.constraint, "temp.param",
                 "a constrained parameter's type-constraint of an unhandled "
                 "form");
-        EntityIndex named = nullptr;
+        EntityIndex named = 0;
         if (qualified) {
             LookupResult found = lookup_qualified(
                 lookup_scope, tokens.identifier(concept_name.token()),
@@ -1448,7 +1448,7 @@ AnalysisResult SemanticAnalysis::template_constraints_satisfied(
         } else {
             named = constraint_concept(lookup_scope, concept_name.token());
         }
-        TemplateRef ct = nullptr;
+        TemplateRef ct = 0;
         if (named)
             ct = concept_of(named);
         bool trailing_empty_pack =
@@ -1546,7 +1546,7 @@ AnalysisResult SemanticAnalysis::template_constraints_satisfied(
         ScopedValue<TokenIndex> saved_horizon(lookup_horizon,
                                               horizon_of(ft.declaration));
         EntityIndex owner = entity_table[ft.entity].enclosing;
-        EntityIndex member_of = nullptr;
+        EntityIndex member_of = 0;
         if (is_class_entity(owner))
             member_of = owner;
         uint32_t lead = leading_gnu_attributes(ft.declarator);

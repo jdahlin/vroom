@@ -233,7 +233,7 @@ SemanticAnalysis::lambda_expression_analysed(LambdaExpression n,
 
     /* the closure type, a local class with no name */
     EntityIndex scope = current_scope;
-    EntityIndex member = nullptr;
+    EntityIndex member = 0;
     /* [abi:closure-types] a closure type in a default member initializer
        belongs to the data member, whose class is its scope */
     uint32_t default_parameter = 0;
@@ -838,7 +838,7 @@ SemanticAnalysis::lambda_body(SyntaxRef n, SyntaxElement body, LambdaContext &l,
     saved.in_condition = in_condition;
     declaration_deduced = QualifiedType();
     placeholder_group = false;
-    deducing_variable = nullptr;
+    deducing_variable = 0;
     in_condition = false;
     saved.parameters =
         static_cast<OwnedArray<ParameterMeaning> &&>(function_parameters);
@@ -944,7 +944,7 @@ AnalysisResult SemanticAnalysis::generic_lambda(SyntaxRef n, SyntaxRef list,
             n, "temp.constr",
             "requires-clauses both after the template head and the declarator");
     uint32_t index = 0, first = 0;
-    EntityIndex scope = nullptr;
+    EntityIndex scope = 0;
     VTRY(r, template_parameter_scope(n, parameters, c, 0, index, scope, first));
     /* the template's declarator, in the template-parameters' scope; what
        it records for claims is the template's, which clang has none of */
@@ -1078,7 +1078,7 @@ uint32_t SemanticAnalysis::invented_parameter_count(SyntaxRef n) const
 AnalysisResult SemanticAnalysis::lambda_specialization(
     SyntaxRef n, bool body, QualifiedType &type, EntityIndex specialization)
 {
-    SyntaxRef declarator = nullptr;
+    SyntaxRef declarator = 0;
     for (SyntaxElement x : n.elements(1))
         if (x.is(SyntaxKind::LambdaDeclarator))
             declarator = x;

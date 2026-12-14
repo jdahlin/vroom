@@ -271,7 +271,7 @@ void dump_parser_tokens(const DumpRequest &r, SourceFiles &files,
     if (r.phase4_diagnostics_only)
         diagnostics.suppressed++;
     OwnedBuffer spelling;
-    for (TokenIndex i = nullptr;; i++) {
+    for (TokenIndex i = 0;; i++) {
         const Token t = tokens[i];
         size_t count = 0;
         const PreprocessingToken *piece = tokens.pieces(i, &count);

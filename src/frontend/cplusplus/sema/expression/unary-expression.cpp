@@ -323,7 +323,7 @@ AnalysisResult SemanticAnalysis::size_of(SyntaxRef n, bool alignment,
         operand = e.type;
         /* [ext:gnu_attributes] __alignof__ of a data member: the
            alignment of the member, which packed and aligned change */
-        EntityIndex field = nullptr;
+        EntityIndex field = 0;
         if (alignment && e.node &&
             semantics[e.node].kind == SemanticNode::Kind::Member)
             field = semantics[e.node].entity_b();
@@ -694,7 +694,7 @@ AnalysisResult SemanticAnalysis::increment_of(SyntaxRef n, TokenIndex at,
         m.evaluation = Constness::NotConstant;
     else if (m.evaluation != Constness::NotConstant)
         m.evaluation = Constness::Unknown;
-    m.entity = nullptr;
+    m.entity = 0;
     IncrementKind kind = IncrementKind::PreIncrement;
     if (decrement)
         kind = IncrementKind::PreDecrement;
@@ -983,8 +983,8 @@ void SemanticAnalysis::address_of_glvalue(TokenIndex at, ExpressionMeaning &m)
     m.category = ValueCategory::Prvalue;
     if (m.evaluation == Constness::Constant)
         m.evaluation = Constness::Unknown;
-    m.entity = nullptr;
-    m.string_literal = nullptr;
+    m.entity = 0;
+    m.string_literal = 0;
     m.node = expression_node(SemanticNode::Kind::Address, m, at, m.node);
 }
 

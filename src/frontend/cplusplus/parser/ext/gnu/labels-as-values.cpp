@@ -39,7 +39,7 @@ NodeIndex Parser::gnu_computed_goto(size_t mark, TokenIndex first)
     add_token(); /* * */
     expression();
     if (failed())
-        return nullptr;
+        return 0;
     if (!accept(PreprocessingOpOrPunc::Semicolon))
         return expected("';' after the computed goto", "ext.gnu");
     return finish_node(SyntaxKind::GnuComputedGoto, mark, first);

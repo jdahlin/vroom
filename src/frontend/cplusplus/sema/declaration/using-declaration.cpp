@@ -262,14 +262,14 @@ AnalysisResult SemanticAnalysis::using_join_chains(UsingDeclarator n,
     }
     auto shadow = [&](EntityIndex f) {
         Entity copy = entity_table[f];
-        entity_table.set(copy, &EntityDetails::next_overload, nullptr);
+        entity_table.set(copy, &EntityDetails::next_overload, 0);
         entity_table.set(copy, &EntityDetails::using_shadow_of, f);
         EntityIndex s =
             entity_table.make(Entity::Kind::Function, name, copy.enclosing);
         entity_table[s] = copy;
         return s;
     };
-    EntityIndex last = nullptr;
+    EntityIndex last = 0;
     if (copies) {
         last = chain[chain.size() - 1];
     } else {
@@ -421,7 +421,7 @@ AnalysisResult SemanticAnalysis::using_enumerator(UsingDeclarator n,
 AnalysisResult SemanticAnalysis::using_typename(UsingDeclarator n,
                                                 bool if_exists)
 {
-    TypeIndex type = nullptr;
+    TypeIndex type = 0;
     Qualifiers cv = cv_none;
     if (defining_class && function_state.active)
         return not_supported_because(
@@ -530,7 +530,7 @@ AnalysisResult SemanticAnalysis::using_declarator(UsingDeclarator n,
         return not_supported_because(
             n, "namespace.udecl",
             "a using-declarator with no nested-name-specifier");
-    TokenIndex t = nullptr;
+    TokenIndex t = 0;
     if (n.identifier()) {
         t = n.identifier().token();
     } else if (auto function =

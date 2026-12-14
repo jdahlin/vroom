@@ -140,12 +140,12 @@ AnalysisResult SemanticAnalysis::decl_specifier_seq(SyntaxRef seq, Specified &s,
              friend_ = 0, explicit_ = 0, consteval_ = 0, c11_thread_local = 0,
              atomic_qualifier = 0, constinit_ = 0, thread_local_ = 0,
              register_ = 0, restrict_ = 0;
-    TokenIndex register_at = nullptr;
+    TokenIndex register_at = 0;
     /* C++03's auto beside a type: a storage class */
     bool auto_class = false;
-    TypeIndex named = nullptr;
+    TypeIndex named = 0;
     bool declares_class = false, declares_enumeration = false;
-    TokenIndex named_at = nullptr, duplicate = nullptr;
+    TokenIndex named_at = 0, duplicate = 0;
     const char *duplicate_spelling = "";
     auto count = [&](unsigned &n, TokenIndex t, const char *spelling) {
         if (n++ && !duplicate) {
@@ -270,7 +270,7 @@ AnalysisResult SemanticAnalysis::decl_specifier_seq(SyntaxRef seq, Specified &s,
         if (!c.is_token()) {
             /* [dcl.type.class]... a class-specifier or an
                elaborated-type-specifier: the class is the type */
-            TypeIndex class_type = nullptr;
+            TypeIndex class_type = 0;
             AnalysisResult r;
             if (c.is(SyntaxKind::ClassSpecifier))
                 r = class_specifier(c, class_type);
@@ -283,7 +283,7 @@ AnalysisResult SemanticAnalysis::decl_specifier_seq(SyntaxRef seq, Specified &s,
                 r = elaborated_enum_specifier(c, class_type);
             else if (c.is(SyntaxKind::SimpleTemplateId)) {
                 Qualifiers named_cv = cv_none;
-                r = template_type(c, nullptr, false, class_type, named_cv);
+                r = template_type(c, 0, false, class_type, named_cv);
                 cv |= named_cv;
             } else if (c.is(SyntaxKind::SimpleTypeSpecifier)) {
                 Qualifiers named_cv = cv_none;
@@ -348,7 +348,7 @@ AnalysisResult SemanticAnalysis::decl_specifier_seq(SyntaxRef seq, Specified &s,
                     /* [dcl.spec.auto]/1: type-constraint_opt auto,
                        type-constraint_opt decltype(auto); a type-constraint
                        of a concept-name alone, C<U> ([temp.param]/4) */
-                    EntityIndex named_concept = nullptr;
+                    EntityIndex named_concept = 0;
                     SyntaxElement final_part = last_element(c.elements());
                     if (first_element(c.elements())
                             .is(SyntaxKind::TypeConstraint)) {
@@ -1045,7 +1045,7 @@ AnalysisResult SemanticAnalysis::decl_specifier_seq(SyntaxRef seq, Specified &s,
             id = DiagnosticId::SemaDeprecatedRegister;
         VTRY(r, extension_used(id, register_at, "register"));
     }
-    TypeIndex type = nullptr;
+    TypeIndex type = 0;
     bool keywords = k.signed_ || k.unsigned_ || k.short_ || k.long_ ||
                     k.char_ || k.int_ || k.double_ || k.int128 || k.float128 ||
                     k.float16 || k.bfloat16 || k.complex ||
@@ -1076,7 +1076,7 @@ AnalysisResult SemanticAnalysis::decl_specifier_seq(SyntaxRef seq, Specified &s,
         VTRY(r, extension_used(DiagnosticId::SemaDuplicateSpecifier, duplicate,
                                duplicate_spelling));
     }
-    s.has_type = type != nullptr;
+    s.has_type = type != 0;
     s.declares_class = declares_class;
     s.declares_enumeration = declares_enumeration;
     s.typedef_ = typedef_;
@@ -1369,7 +1369,7 @@ AnalysisResult SemanticAnalysis::named_member_type(
     /* [namespace.udecl]/19: named in the class whose using-declaration
        introduced it, with that declaration's access */
     Access introduced = Access::Public;
-    EntityIndex through = nullptr;
+    EntityIndex through = 0;
     if (naming && entity_table.bound_by_using_access(
                       naming, entity_table[e].name, introduced))
         through = naming;
@@ -1441,7 +1441,7 @@ SemanticAnalysis::base_member_type_access(TokenIndex t, EntityIndex e,
 AnalysisResult SemanticAnalysis::named_class(SyntaxElement name, SyntaxRef at,
                                              EntityIndex &c, TokenIndex &id)
 {
-    c = nullptr;
+    c = 0;
     LookupResult found;
     if (name.is_token()) {
         if (tokens[name.token()].kind != TokenKind::Identifier)

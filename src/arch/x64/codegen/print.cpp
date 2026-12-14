@@ -574,11 +574,10 @@ static std::array<const int, 14> x64_interrupt_saved_registers = {
 /* (an AVX function's go through the text, which is rewritten) */
 static bool x64_record_uses_xmm(const Record *i)
 {
-    for (int k = 0; k < 4; k++)
-        if (i->registers[k] != X64RegisterNone &&
-            X64_REGISTER_IS_XMM(i->registers[k]))
-            return true;
-    return false;
+    bool uses = false;
+    for (uint8_t r : i->registers)
+        uses = uses || (r != X64RegisterNone && X64_REGISTER_IS_XMM(r));
+    return uses;
 }
 
 /* preserve_all: vector register r to or from its frame slot */

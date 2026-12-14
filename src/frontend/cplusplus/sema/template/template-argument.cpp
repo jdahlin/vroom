@@ -130,7 +130,7 @@ SemanticAnalysis::template_name_of_argument(const TemplateArgument &a) const
         if (t.entity == e && (t.is_class || t.is_alias) && !t.primary)
             return t.name;
     }
-    return nullptr;
+    return 0;
 }
 
 /* the kind of the entity a non-type argument of type t, not of class type,
@@ -162,7 +162,7 @@ void SemanticAnalysis::bind_template_argument(EntityIndex scope,
         OwnedArray<EntityIndex> elements;
         for (uint32_t k = 0; k < a.count; k++) {
             const TemplateArgument x = pack_arguments[a.value + k];
-            EntityIndex e = nullptr;
+            EntityIndex e = 0;
             if (x.kind == TemplateArgument::KindT::Value && x.template_entity &&
                 x.count != UINT32_MAX) {
                 /* a value-dependent element: the parameter it names, as
@@ -234,7 +234,7 @@ void SemanticAnalysis::bind_template_argument(EntityIndex scope,
         }
         return;
     }
-    EntityIndex e = nullptr;
+    EntityIndex e = 0;
     const struct Type &at = type_table[a.type.unqualified()];
     if (a.kind == TemplateArgument::KindT::Value &&
         at.kind == Type::Kind::ClassType) {
@@ -498,7 +498,7 @@ EntityIndex SemanticAnalysis::dependent_value_structure(SyntaxElement written)
         uint32_t times = 0;
         bool own = false;
         EntityIndex none =
-            entity_table.make(Entity::Kind::DependentValue, 0, nullptr);
+            entity_table.make(Entity::Kind::DependentValue, 0, 0);
         if (!expansion_count(first_token(pattern), pattern.end_token(), times,
                              own) ||
             own || times < 2)
@@ -513,15 +513,14 @@ EntityIndex SemanticAnalysis::dependent_value_structure(SyntaxElement written)
         }
         EntityIndex acc = parts[times - 1];
         for (uint32_t k = times - 1; k-- > 0;) {
-            EntityIndex found = nullptr;
+            EntityIndex found = 0;
             for (EntityIndex d : dependent_values_like(code, acc.index()))
                 if (entity_table[d].value == code &&
                     entity_table[d].enclosing == parts[k] &&
                     entity_table[d].name == acc.index())
                     found = d;
             if (!found) {
-                found =
-                    entity_table.make(Entity::Kind::DependentValue, 0, nullptr);
+                found = entity_table.make(Entity::Kind::DependentValue, 0, 0);
                 entity_table[found].enclosing = parts[k];
                 entity_table[found].name = acc.index();
                 entity_table[found].value = code;
@@ -531,7 +530,7 @@ EntityIndex SemanticAnalysis::dependent_value_structure(SyntaxElement written)
         }
         return acc;
     }
-    EntityIndex e = entity_table.make(Entity::Kind::DependentValue, 0, nullptr);
+    EntityIndex e = entity_table.make(Entity::Kind::DependentValue, 0, 0);
     uint64_t binary = 0;
     if (written.size() == 3) {
         if (written.is(SyntaxKind::LogicalAndExpression))
@@ -656,8 +655,8 @@ EntityIndex SemanticAnalysis::dependent_value_structure(SyntaxElement written)
             member.is(SyntaxKind::SimpleTemplateId) &&
             first_element(member.elements()).is_identifier()) {
             size_t unsupported_before = unsupported.size();
-            TypeIndex q = nullptr;
-            AnalysisResult r = template_type(path.names[0], nullptr, false, q);
+            TypeIndex q = 0;
+            AnalysisResult r = template_type(path.names[0], 0, false, q);
             unsupported.resize(unsupported_before);
             OwnedArray<QualifiedType> arguments;
             if (r != AnalysisResult::WellFormed ||
@@ -741,7 +740,7 @@ EntityIndex SemanticAnalysis::dependent_value_structure(SyntaxElement written)
                                                      ns.entity);
         return e;
     }
-    EntityIndex ns_scope = nullptr;
+    EntityIndex ns_scope = 0;
     uint32_t ns_depth = 0;
     SyntaxElement spec_node;
     /* the template-id's position in the qualifier, and the name of one
@@ -758,7 +757,7 @@ EntityIndex SemanticAnalysis::dependent_value_structure(SyntaxElement written)
     }
     if (count && path.names[spec_at].is(SyntaxKind::SimpleTemplateId)) {
         bool qualified = path.global;
-        EntityIndex scope = nullptr;
+        EntityIndex scope = 0;
         for (size_t i = 0; i < spec_at; i++) {
             if (!path.names[i].is_identifier())
                 return e;
@@ -785,9 +784,8 @@ EntityIndex SemanticAnalysis::dependent_value_structure(SyntaxElement written)
         return e;
     /* (its own unsupported records: the argument stays value-dependent) */
     size_t unsupported_before = unsupported.size();
-    TypeIndex q = nullptr;
-    AnalysisResult r =
-        template_type(spec_node, ns_scope, ns_scope != nullptr, q);
+    TypeIndex q = 0;
+    AnalysisResult r = template_type(spec_node, ns_scope, ns_scope != 0, q);
     unsupported.resize(unsupported_before);
     /* (an alias template's specialization: clang mangles the qualifier
        as written, the alias's name and arguments) */
@@ -943,7 +941,7 @@ EntityIndex SemanticAnalysis::static_member_value_entity(EntityIndex c,
     if (!x.entity || entity_table[x.entity].kind != Entity::Kind::Variable ||
         entity_table[x.entity].nonstatic_member)
         return e;
-    EntityIndex member = nullptr;
+    EntityIndex member = 0;
     for (EntityIndex d : dependent_values_like(
              dependent_value_code(DependentValueForm::StaticMember),
              x.entity.index()))
@@ -966,7 +964,7 @@ EntityIndex SemanticAnalysis::static_member_value_entity(EntityIndex c,
                 dependent_value_code(DependentValueForm::LogicalNot) &&
             entity_table[d].enclosing == member)
             return d;
-    EntityIndex n = entity_table.make(Entity::Kind::DependentValue, 0, nullptr);
+    EntityIndex n = entity_table.make(Entity::Kind::DependentValue, 0, 0);
     entity_table[n].enclosing = member;
     entity_table[n].value =
         dependent_value_code(DependentValueForm::LogicalNot);
@@ -991,7 +989,7 @@ EntityIndex SemanticAnalysis::dependent_entity_named(TokenIndex t,
     if (!e)
         e = find_pack(tokens.identifier(t));
     if (!e)
-        return nullptr;
+        return 0;
     /* [temp.dep.constexpr]/2 with [expr.sizeof]/5: sizeof...(P) of a pack
        an instantiation bound is its number of elements, whatever they are:
        no dependence ([impl.clang] folded, sizeof...(_Args) != 0 in
@@ -1005,7 +1003,7 @@ EntityIndex SemanticAnalysis::dependent_entity_named(TokenIndex t,
             PreprocessingOpOrPunc::Ellipsis &&
         this->syntax_parser.keyword_of(tokens[t - 3]) ==
             StandardKeyword::Sizeof)
-        return nullptr;
+        return 0;
     const Entity &named = entity_table[e];
     /* (or an alias template's parameter bound to such an argument) */
     if ((named.kind == Entity::Kind::None && named.template_record &&
@@ -1017,7 +1015,7 @@ EntityIndex SemanticAnalysis::dependent_entity_named(TokenIndex t,
     if (named.kind != Entity::Kind::None &&
         depends_on_template_parameter(named.type))
         return e;
-    return nullptr;
+    return 0;
 }
 
 /* [temp.dep.constexpr]/2: a variable template's specialization v<args>
@@ -1058,7 +1056,7 @@ EntityIndex SemanticAnalysis::dependent_variable_specialization(
     if (!dependent)
         return e;
     EntityIndex v = function_templates[vt].entity;
-    EntityIndex s = nullptr;
+    EntityIndex s = 0;
     const RecordChains &chains = instantiations_of_templates();
     for (uint32_t n = chains.first(v); n; n = chains.after(n)) {
         const InstantiationRecord &i =
@@ -1288,7 +1286,7 @@ AnalysisResult SemanticAnalysis::template_argument_for(
                                           position, before);
     if (entity_table[p].kind == Entity::Kind::TypedefName) {
         if (written.is(SyntaxKind::QualifiedId)) {
-            TypeIndex qt = nullptr;
+            TypeIndex qt = 0;
             Qualifiers cv = cv_none;
             VTRY(qr, qualified_type_name(written, qt, cv));
             out.type = QualifiedType::make(qt, cv);
@@ -1769,7 +1767,7 @@ AnalysisResult SemanticAnalysis::template_argument_for(
         /* [temp.param]/4, [dcl.type.auto.deduct]/6: a type-constraint's
            immediately-declared constraint for the deduced type shall be
            satisfied */
-        EntityIndex constrained_by = nullptr;
+        EntityIndex constrained_by = 0;
         contains_placeholder(entity_table[p].type, none_value, constrained_by);
         if (constrained_by && !depends_on_template_parameter(deduced)) {
             VTRY(constraint_result,
@@ -2537,7 +2535,7 @@ AnalysisResult SemanticAnalysis::member_pointer_argument(SyntaxRef at,
                                          "pointer to member argument is of "
                                          "another type than the parameter");
     }
-    EntityIndex e = nullptr;
+    EntityIndex e = 0;
     if (value_node &&
         semantics[value_node].kind == SemanticNode::Kind::MemberPointer)
         e = semantics[value_node].entity_a();
@@ -2663,7 +2661,7 @@ AnalysisResult SemanticAnalysis::template_template_argument(
 {
     /* the written name: identifier, or nested-name-specifier identifier */
     SyntaxElement name = written;
-    SyntaxRef qualifier = nullptr;
+    SyntaxRef qualifier = 0;
     if (name.is(SyntaxKind::TypeId)) {
         /* (a pack expansion's pattern, TT...: the type-id ends in the
            ellipsis) */
@@ -2874,7 +2872,7 @@ AnalysisResult SemanticAnalysis::default_template_arguments(
                 /* (the node may start after the type: T ...A) */
                 TokenIndex from = declared.first_token();
                 while (
-                    from > nullptr &&
+                    from > 0 &&
                     !is_operator(tokens[from - 1],
                                  PreprocessingOpOrPunc::Comma) &&
                     !is_operator(tokens[from - 1], PreprocessingOpOrPunc::Less))

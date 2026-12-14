@@ -77,7 +77,7 @@ AnalysisResult SemanticAnalysis::namespace_definition(SyntaxRef n)
             "a namespace definition outside namespace scope");
     struct Component {
         uint32_t name = 0;
-        TokenIndex at = nullptr;
+        TokenIndex at = 0;
         bool inline_ = false;
     };
     OwnedArray<Component> components;
@@ -154,7 +154,7 @@ AnalysisResult SemanticAnalysis::namespace_definition(SyntaxRef n)
     }
     EntityIndex scope = current_scope;
     for (const Component &x : components) {
-        EntityIndex e = nullptr;
+        EntityIndex e = 0;
         if (x.name) {
             /* the name looked up in the namespace and its inline namespace
                set */
@@ -311,8 +311,8 @@ AnalysisResult SemanticAnalysis::using_directive(UsingDirective n)
     if (defining_class)
         return unknown(not_supported_because(n, "namespace.udir",
                                              "a using-directive in a class"));
-    SyntaxRef qualifier = nullptr;
-    TokenIndex name = nullptr;
+    SyntaxRef qualifier = 0;
+    TokenIndex name = 0;
     for (auto c : n.elements()) {
         if (c.is(SyntaxKind::NestedNameSpecifier)) {
             qualifier = c;
@@ -328,7 +328,7 @@ AnalysisResult SemanticAnalysis::using_directive(UsingDirective n)
     if (!name)
         return unknown(not_supported_because(
             n, "namespace.udir", "a using-directive with no namespace name"));
-    EntityIndex nominated = nullptr;
+    EntityIndex nominated = 0;
     AnalysisResult r = named_namespace(n, qualifier, name, nominated);
     if (r != AnalysisResult::WellFormed)
         return unknown(r);
@@ -365,8 +365,8 @@ SemanticAnalysis::namespace_alias_definition(NamespaceAliasDefinition n)
             n, "namespace.alias",
             "a namespace alias in a class or of unexpected shape");
     TokenIndex alias = first_element(n.elements(1)).token();
-    SyntaxRef qualifier = nullptr;
-    TokenIndex name = nullptr;
+    SyntaxRef qualifier = 0;
+    TokenIndex name = 0;
     SyntaxElement named = first_element(n.elements(3));
     if (named.is(SyntaxKind::QualifiedNamespaceSpecifier)) {
         if (named.size() != 2 ||
@@ -385,7 +385,7 @@ SemanticAnalysis::namespace_alias_definition(NamespaceAliasDefinition n)
             n, "namespace.alias",
             "a namespace alias of something that is no name");
     }
-    EntityIndex nominated = nullptr;
+    EntityIndex nominated = 0;
     VTRY(r, named_namespace(n, qualifier, name, nominated));
     EntityIndex scope = current_scope;
     uint32_t alias_name = tokens.identifier(alias);

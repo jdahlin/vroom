@@ -22,7 +22,7 @@ NodeIndex Parser::declaration_seq(bool until_closing_brace)
         declaration();
     }
     if (position == first)
-        return nullptr;
+        return 0;
     return finish_node(SyntaxKind::DeclarationSeq, mark, first);
 }
 namespace
@@ -284,7 +284,7 @@ NodeIndex Parser::declaration_alternative()
     if (at(ExtensionKeyword::Extension)) /* [ext.gnu] */
         return gnu_extension_prefixed(&Parser::declaration_alternative);
     size_t mark = begin_node();
-    NodeIndex n = nullptr;
+    NodeIndex n = 0;
     TokenIndex first = position;
     unsigned after_attributes = attribute_specifier_seq_end(0);
     if (after_attributes) {
@@ -385,9 +385,9 @@ NodeIndex Parser::block_or_function_declaration()
     bool gnu_first = at_gnu_attribute();
     NodeIndex attributes = attribute_specifier_seq();
     if (failed())
-        return nullptr;
+        return 0;
     if (gnu_first)
-        attributes = nullptr;
+        attributes = 0;
     DeclSpecifierFacts specifiers;
     /* [temp.res]/5: "a decl-specifier of the decl-specifier-seq of a
        simple-declaration or a function-definition in namespace scope" */
@@ -396,9 +396,8 @@ NodeIndex Parser::block_or_function_declaration()
         tokens.files.behavior.has(LanguageFeature::ImplicitTypename);
     decl_specifier_seq(specifiers, false);
     if (failed())
-        return nullptr;
-    return simple_declaration_rest(mark, first, specifiers,
-                                   attributes != nullptr);
+        return 0;
+    return simple_declaration_rest(mark, first, specifiers, attributes != 0);
 }
 
 NodeIndex Parser::simple_declaration_rest(size_t mark, TokenIndex first,
@@ -459,11 +458,11 @@ NodeIndex Parser::simple_declaration_rest(size_t mark, TokenIndex first,
         }
         structured_binding_identifiers();
         if (failed())
-            return nullptr;
+            return 0;
         if (!initializer() && !failed())
             return expected("an initializer", "dcl.struct.bind");
         if (failed())
-            return nullptr;
+            return 0;
         if (!accept(PreprocessingOpOrPunc::Semicolon))
             return expected("';' after the declaration", "dcl.pre");
         return finish_node(SyntaxKind::SimpleDeclaration, mark, first);
@@ -473,10 +472,10 @@ NodeIndex Parser::simple_declaration_rest(size_t mark, TokenIndex first,
     size_t list_mark = begin_node();
     TokenIndex list_first = position;
     if (template_declarator_violates(specifiers, true))
-        return nullptr;
+        return 0;
     declarator(DeclaratorForm::Concrete, facts);
     if (failed())
-        return nullptr;
+        return 0;
     /* [basic.scope.pdecl]/1: "The point of declaration for a name is
        immediately after its complete declarator and before its initializer
        (if any)" */
@@ -493,7 +492,7 @@ NodeIndex Parser::simple_declaration_rest(size_t mark, TokenIndex first,
     if (at(StandardKeyword::Requires)) {
         requires_clause();
         if (failed())
-            return nullptr;
+            return 0;
     }
     /* function-body: ctor-initializer_opt compound-statement (a
        constructor's ctor-initializer, [class.base.init]),
@@ -517,7 +516,7 @@ NodeIndex Parser::simple_declaration_rest(size_t mark, TokenIndex first,
                             "dcl.fct.def.general", position);
         function_body(facts);
         if (failed())
-            return nullptr;
+            return 0;
         return finish_node(SyntaxKind::FunctionDefinition, mark, first);
     }
     if (!specifiers.node && !facts.qualified_id) {
@@ -540,15 +539,15 @@ NodeIndex Parser::simple_declaration_rest(size_t mark, TokenIndex first,
        the first init-declarator's declarator is parsed already */
     init_declarator(specifiers, facts, true);
     if (failed())
-        return nullptr;
+        return 0;
     unsigned count = 1;
     while (accept(PreprocessingOpOrPunc::Comma)) {
         if (template_declarator_violates(specifiers, false))
-            return nullptr;
+            return 0;
         DeclaratorFacts next;
         init_declarator(specifiers, next, false);
         if (failed())
-            return nullptr;
+            return 0;
         count++;
     }
     if (count > 1)
@@ -590,7 +589,7 @@ NodeIndex Parser::static_assert_declaration()
         return expected("'(' after static_assert", "dcl.pre");
     constant_expression();
     if (failed())
-        return nullptr;
+        return 0;
     if (accept(PreprocessingOpOrPunc::Comma)) {
         if (peek().literal != LiteralKind::StringLiteral)
             return expected("a string-literal", "dcl.pre");
@@ -620,7 +619,7 @@ NodeIndex Parser::alias_declaration()
     add_token();
     attribute_specifier_seq();
     if (failed())
-        return nullptr;
+        return 0;
     if (!accept(PreprocessingOpOrPunc::Equal))
         return expected("'=' in the alias-declaration", "dcl.pre");
     size_t type_mark = begin_node();
@@ -632,19 +631,19 @@ NodeIndex Parser::alias_declaration()
         tokens.files.behavior.has(LanguageFeature::ImplicitTypename);
     decl_specifier_seq(specifiers, true);
     if (failed())
-        return nullptr;
+        return 0;
     if (!specifiers.node)
         return expected("a defining-type-specifier-seq", "dcl.name");
     DeclaratorFacts facts;
     declarator(DeclaratorForm::Abstract, facts);
     if (failed())
-        return nullptr;
+        return 0;
     finish_node(SyntaxKind::DefiningTypeId, type_mark, type_first);
     if (!accept(PreprocessingOpOrPunc::Semicolon))
         return expected("';' after the alias-declaration", "dcl.pre");
     /* [dcl.typedef]/2: the typedef-name is a synonym of the type: of a
        class's, its members are found through it ([basic.lookup.qual]) */
-    ScopeIndex region = nullptr;
+    ScopeIndex region = 0;
     if (facts.first == Derivation::None)
         region = specifiers.type_region;
     /* [temp.alias]/2: an alias template's specializations are dependent by
@@ -670,7 +669,7 @@ NodeIndex Parser::attribute_declaration()
     TokenIndex first = position;
     attribute_specifier_seq();
     if (failed())
-        return nullptr;
+        return 0;
     if (!accept(PreprocessingOpOrPunc::Semicolon))
         return expected("';' after the attribute-specifier-seq", "dcl.pre");
     return finish_node(SyntaxKind::AttributeDeclaration, mark, first);

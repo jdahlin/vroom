@@ -261,7 +261,7 @@ NodeIndex Parser::expected(const char *what, const char *subclause)
         failure.expected = what;
         failure.subclause = subclause;
     }
-    return nullptr;
+    return 0;
 }
 
 NodeIndex Parser::violates(const char *rule, const char *subclause,
@@ -274,7 +274,7 @@ NodeIndex Parser::violates(const char *rule, const char *subclause,
         failure.subclause = subclause;
         failure.id = DiagnosticId::ParseViolation;
     }
-    return nullptr;
+    return 0;
 }
 
 NodeIndex Parser::violates_whatever_the_names(const char *rule,
@@ -851,7 +851,7 @@ NodeIndex Parser::unparsed_until(const PreprocessingOpOrPunc *stops,
         consume();
     }
     if (position == first)
-        return nullptr;
+        return 0;
     NodeIndex n = tree.make(SyntaxKind::Unparsed, {}, first, position);
     add(n);
     return n;

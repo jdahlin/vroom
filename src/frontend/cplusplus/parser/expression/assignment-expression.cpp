@@ -36,7 +36,7 @@ NodeIndex Parser::conditional_expression(Optional<bool &> conditional)
         conditional.value() = false;
     NodeIndex n = binary_expression(0);
     if (failed())
-        return nullptr;
+        return 0;
     if (!at(PreprocessingOpOrPunc::Question))
         return n;
     add_token();
@@ -48,12 +48,12 @@ NodeIndex Parser::conditional_expression(Optional<bool &> conditional)
     }
     expression();
     if (failed())
-        return nullptr;
+        return 0;
     if (!accept(PreprocessingOpOrPunc::Colon))
         return expected("':' of the conditional-expression", "expr.cond");
     assignment_expression();
     if (failed())
-        return nullptr;
+        return 0;
     if (conditional)
         conditional.value() = true;
     return finish_node(SyntaxKind::ConditionalExpression, mark, first);
@@ -74,7 +74,7 @@ NodeIndex Parser::assignment_expression()
     NestingLevel level(*this);
     if (!nesting_within_limit("an expression nested no deeper than this "
                               "implementation's limit"))
-        return nullptr;
+        return 0;
     if (at(StandardKeyword::Throw))
         return throw_expression();
     if (at(StandardKeyword::CoYield))
@@ -84,15 +84,15 @@ NodeIndex Parser::assignment_expression()
     bool conditional = false;
     NodeIndex n = conditional_expression(conditional);
     if (failed())
-        return nullptr;
+        return 0;
     if (conditional || !is_assignment_operator(peek()))
         return n;
     add_token();
     if (list_initialization_missing())
-        return nullptr;
+        return 0;
     initializer_clause();
     if (failed())
-        return nullptr;
+        return 0;
     return finish_node(SyntaxKind::AssignmentExpression, mark, first);
 }
 

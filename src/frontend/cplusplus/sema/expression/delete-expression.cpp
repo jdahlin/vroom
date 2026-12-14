@@ -133,7 +133,7 @@ AnalysisResult SemanticAnalysis::delete_expression(DeleteExpression n,
     if (void_object)
         VTRY_SET(r, recoverable_extension_used(
                         DiagnosticId::SemaDeleteVoidPointer, n.first_token()));
-    EntityIndex c = nullptr;
+    EntityIndex c = 0;
     /* (void is incomplete: the unsized global deallocation function, no
        destructor, as for an incomplete class) */
     bool incomplete = void_object;
@@ -148,7 +148,7 @@ AnalysisResult SemanticAnalysis::delete_expression(DeleteExpression n,
                behavior is undefined."  Otherwise it is well-formed: call the
                unsized global deallocation function with no destructor. */
             incomplete = true;
-            c = nullptr;
+            c = 0;
         }
     }
     uint64_t size = 0;
@@ -193,7 +193,7 @@ AnalysisResult SemanticAnalysis::delete_expression(DeleteExpression n,
        destroying operator delete, all deallocation functions that are not
        destroying operator deletes are eliminated"; /6: it is the function
        that destroys the object, no destructor is invoked */
-    EntityIndex destroying = nullptr;
+    EntityIndex destroying = 0;
     if (c && !global && !array) {
         OwnedArray<EntityIndex> set;
         bool in_class = false;
@@ -269,7 +269,7 @@ AnalysisResult SemanticAnalysis::delete_expression(DeleteExpression n,
         destroyed = expression_node(SemanticNode::Kind::Destroy, call, at,
                                     target.node, destructor.index());
     }
-    EntityIndex function = nullptr;
+    EntityIndex function = 0;
     bool sized = false;
     DeallocationLookup how =
         DeallocationLookup()
@@ -433,7 +433,7 @@ AnalysisResult SemanticAnalysis::usual_deallocation(SyntaxRef n, EntityIndex c,
     bool in_class = false;
     EntityIndex scope = c;
     if (how.has(Deallocation::Global))
-        scope = nullptr;
+        scope = 0;
     VTRY(r, allocation_functions(n, kind, scope, set, in_class,
                                  how.has(Deallocation::ClassComplete)));
     /* [basic.stc.dynamic.deallocation]/3: "A usual deallocation function
@@ -442,7 +442,7 @@ AnalysisResult SemanticAnalysis::usual_deallocation(SyntaxRef n, EntityIndex c,
        not declared: see implicit_allocation_functions) */
     QualifiedType size_type = QualifiedType::make(
         type_table.fundamental(size_fundamental_type()), cv_none);
-    EntityIndex unsized = nullptr, sized = nullptr;
+    EntityIndex unsized = 0, sized = 0;
     bool other = false;
     /* a destroying delete's first parameter is the class, not void*
        ([basic.stc.dynamic.deallocation]/2): not followed */
@@ -473,7 +473,7 @@ AnalysisResult SemanticAnalysis::usual_deallocation(SyntaxRef n, EntityIndex c,
     QualifiedType align_type;
     bool have_align = align_val_type(align_type);
     for (int pass = 0; pass < 2; pass++) {
-        unsized = sized = nullptr;
+        unsized = sized = 0;
         other = false;
         bool any = false;
         for (EntityIndex f : set) {
@@ -504,7 +504,7 @@ AnalysisResult SemanticAnalysis::usual_deallocation(SyntaxRef n, EntityIndex c,
         if (pass == 0 && (unsized || sized))
             break;
         if (pass == 1 && !any) {
-            unsized = sized = nullptr;
+            unsized = sized = 0;
         }
     }
     if (how.has(Deallocation::ClassComplete) && in_class && other && !unsized &&

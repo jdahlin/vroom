@@ -464,10 +464,10 @@ EntityIndex SemanticAnalysis::implicitly_movable(SyntaxElement operand)
         named = first_element(named.elements(1));
     if (!named.is_token() ||
         tokens[named.token()].kind != TokenKind::Identifier)
-        return nullptr;
+        return 0;
     EntityIndex e = lookup(tokens.identifier(named.token()));
     if (!e || !entity_table[e].automatic)
-        return nullptr;
+        return 0;
     /* [class.copy.elision]/3: the variable must be declared in the
        innermost function or lambda. A captured local belongs to the
        enclosing function. */
@@ -475,15 +475,15 @@ EntityIndex SemanticAnalysis::implicitly_movable(SyntaxElement operand)
     while (owner && entity_table[owner].kind != Entity::Kind::Function)
         owner = entity_table[owner].enclosing;
     if (owner != function_state.function)
-        return nullptr;
+        return 0;
     QualifiedType t = entity_table[e].type;
     const struct Type &k = type_table[t.unqualified()];
     if (k.kind == Type::Kind::LvalueReference)
-        return nullptr;
+        return 0;
     if (k.kind == Type::Kind::RvalueReference)
         t = k.operand;
     if (t.cv().has(cv_volatile))
-        return nullptr;
+        return 0;
     return e;
 }
 

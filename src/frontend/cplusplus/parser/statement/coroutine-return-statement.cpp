@@ -22,13 +22,13 @@ NodeIndex Parser::coroutine_return_statement()
         /* expr-or-braced-init-list ([dcl.init]) */
         if (at(PreprocessingOpOrPunc::LeftBrace)) {
             if (list_initialization_missing())
-                return nullptr;
+                return 0;
             braced_init_list();
         } else {
             expression();
         }
         if (failed())
-            return nullptr;
+            return 0;
     }
     if (!accept(PreprocessingOpOrPunc::Semicolon))
         return expected("';' after the coroutine-return-statement",

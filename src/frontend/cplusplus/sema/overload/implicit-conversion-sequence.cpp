@@ -483,7 +483,7 @@ bool SemanticAnalysis::conversion_function_to_class(const ExpressionMeaning &a,
         unknown = true;
         return false;
     }
-    EntityIndex chosen = nullptr, tied = nullptr;
+    EntityIndex chosen = 0, tied = 0;
     ConversionSequence chosen_object;
     for (EntityIndex f : candidates) {
         /* [over.match.copy]/1.2: only non-explicit conversion functions are
@@ -540,7 +540,7 @@ bool SemanticAnalysis::conversion_function_to_class(const ExpressionMeaning &a,
         if (order < 0) {
             chosen = f;
             chosen_object = object;
-            tied = nullptr;
+            tied = 0;
         } else if (!order) {
             tied = f;
         }
@@ -626,7 +626,7 @@ SemanticAnalysis::class_sequence(const ExpressionMeaning &a, QualifiedType to,
     OwnedArray<TemplateRef> template_of;
     for (EntityIndex k : constructors_of(c1)) {
         constructors.append(k);
-        template_of.append(nullptr);
+        template_of.append(0);
     }
     if (entity_table[c1].details().constructor_templates) {
         OwnedArray<OverloadCandidate> specializations;
@@ -799,7 +799,7 @@ SemanticAnalysis::class_sequence(const ExpressionMeaning &a, QualifiedType to,
     s.function = best.function;
     s.ambiguous = !unique;
     if (!unique)
-        s.function = nullptr;
+        s.function = 0;
     return s;
 }
 
@@ -842,7 +842,7 @@ SemanticAnalysis::reference_sequence(const ExpressionMeaning &a,
         return of_form(Sequence::Form::Unknown);
     Sequence s;
     if (x.kind == Type::Kind::ClassType || y.kind == Type::Kind::ClassType) {
-        EntityIndex c1 = nullptr, c2 = nullptr;
+        EntityIndex c1 = 0, c2 = 0;
         if (x.kind == Type::Kind::ClassType)
             c1 = x.entity;
         if (y.kind == Type::Kind::ClassType)

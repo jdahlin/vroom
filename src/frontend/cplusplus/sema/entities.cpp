@@ -46,7 +46,7 @@ EntityIndex Entities::find(EntityIndex scope, uint32_t name) const
          i = (i + 1) & mask)
         if (slots[i].scope == scope && slots[i].name == name)
             return slots[i].entity;
-    return nullptr;
+    return 0;
 }
 
 /* [dcl.link]/7: the first namespace-scope declaration of this C name. */
@@ -57,7 +57,7 @@ EntityIndex Entities::find_c_linkage(uint32_t name, Entity::Kind kind) const
     c_linkage_by_name.update(c_linkage,
                              [&](EntityIndex e) { return entries[e].name; });
     /* (the first made of them) */
-    EntityIndex found = nullptr;
+    EntityIndex found = 0;
     for (uint32_t i = c_linkage_by_name.first(name); i;
          i = c_linkage_by_name.after(i)) {
         EntityIndex at = c_linkage[i - 1];

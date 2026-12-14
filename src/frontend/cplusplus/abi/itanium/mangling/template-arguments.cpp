@@ -134,7 +134,7 @@ bool ItaniumMangler::template_args(EntityIndex c, EntityIndex function,
            and the concept's name before the argument (clang 17 and later,
            as Tn), with the concept's template arguments after the first
            (template<D<int>>: Tk1DIiE) */
-        SyntaxRef q = nullptr;
+        SyntaxRef q = 0;
         /* (a generic lambda's is in its closure type's lambda-sig) */
         if (function &&
             !analysis.entity_table[analysis.entity_table[function].enclosing]
@@ -153,7 +153,7 @@ bool ItaniumMangler::template_args(EntityIndex c, EntityIndex function,
             analysis.template_parameter_kind(function, i, inner_pack,
                                              value_type) ==
                 SemanticAnalysis::TemplateParameterFormKind::Template) {
-            EntityIndex named = nullptr;
+            EntityIndex named = 0;
             uint32_t own_parameter = 0;
             uint32_t element = 0;
             if (pack)
@@ -161,7 +161,7 @@ bool ItaniumMangler::template_args(EntityIndex c, EntityIndex function,
             if ((!pack || pack > 1) &&
                 analysis.specialization_template_name(c, i, named,
                                                       own_parameter, element)) {
-                EntityIndex decl_parameter = nullptr;
+                EntityIndex decl_parameter = 0;
                 if (own_parameter || !analysis.template_argument_declaration(
                                          function, i, named, decl_parameter))
                     return refuse("a template template argument that may need "
@@ -649,7 +649,7 @@ bool ItaniumMangler::template_arg_of(EntityIndex c, uint32_t i,
     uint64_t v = 0;
     bool negative = false;
     uint32_t parameter = 0;
-    EntityIndex named = nullptr;
+    EntityIndex named = 0;
     if (analysis.specialization_template_name(c, i, named, parameter, element))
         return template_template_arg(named, parameter);
     TypeIndex member{};

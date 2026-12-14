@@ -321,7 +321,7 @@ void DeclaredNames::declare_template_parameter(uint32_t name, NameKind kind)
     bool dependent =
         kind == NameKind::TypeName || kind == NameKind::TemplateName;
     scopes[current_scope].declarations.append(
-        {.name = name, .kind = kind, .scope = nullptr, .dependent = dependent});
+        {.name = name, .kind = kind, .scope = 0, .dependent = dependent});
     journal.append(current_scope.index());
 }
 

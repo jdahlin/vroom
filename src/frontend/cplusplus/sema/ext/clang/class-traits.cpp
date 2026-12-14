@@ -850,7 +850,7 @@ bool SemanticAnalysis::class_property_trait(int which, QualifiedType t,
         kind = type_table[t.unqualified()].kind;
     }
     bool is_class = kind == Type::Kind::ClassType;
-    EntityIndex c = nullptr;
+    EntityIndex c = 0;
     if (is_class) {
         c = type_table[t.unqualified()].entity;
         complete_for_trait(c);
@@ -1307,7 +1307,7 @@ void SemanticAnalysis::base_classes_of(EntityIndex c,
    hierarchy declare some (not standard-layout) */
 bool SemanticAnalysis::first_data_class(EntityIndex c, EntityIndex &owner) const
 {
-    owner = nullptr;
+    owner = 0;
     OwnedArray<EntityIndex> all;
     all.append(c);
     base_classes_of(c, all);
@@ -1357,7 +1357,7 @@ void SemanticAnalysis::layout_member_types(EntityIndex c,
         }
         return;
     }
-    EntityIndex owner = nullptr;
+    EntityIndex owner = 0;
     first_data_class(c, owner);
     if (!owner)
         return;
@@ -1427,7 +1427,7 @@ bool SemanticAnalysis::standard_layout_class(EntityIndex c, bool &answer)
             return true;
     }
     if (x.details().base_count) {
-        EntityIndex owner = nullptr;
+        EntityIndex owner = 0;
         if (!first_data_class(c, owner))
             return true;
         /* two base class subobjects of one type cannot have different

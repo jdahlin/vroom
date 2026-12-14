@@ -50,7 +50,7 @@ EntityIndex class_of_component(const SemanticAnalysis &a, const Entity &m)
     while (a.type_table[t.unqualified()].kind == Type::Kind::Array)
         t = a.type_table[t.unqualified()].operand;
     if (a.type_table[t.unqualified()].kind != Type::Kind::ClassType)
-        return nullptr;
+        return 0;
     return a.type_table[t.unqualified()].entity;
 }
 

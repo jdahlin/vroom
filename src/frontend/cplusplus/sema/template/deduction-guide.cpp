@@ -16,8 +16,8 @@ namespace cplusplus
 /* the parts of a deduction-guide: its template-name (the token before the
    parameters), its parameters-and-qualifiers and its simple-template-id */
 struct GuideParts {
-    TokenIndex name = nullptr;
-    SyntaxRef parameters = nullptr, id = nullptr;
+    TokenIndex name = 0;
+    SyntaxRef parameters = 0, id = 0;
 };
 
 static GuideParts guide_parts_of(SyntaxRef guide)
@@ -104,7 +104,7 @@ SemanticAnalysis::deduction_guide_candidate(TemplateDeclaration t,
     /* [temp.pre]/1, [temp.constr.decl]: a guide template's requires-clause
        is checked as any function template's, with its candidates */
     uint32_t index = 0, first = 0;
-    EntityIndex scope = nullptr;
+    EntityIndex scope = 0;
     VTRY(declared, template_parameter_scope(t, parameters, outer, 0, index,
                                             scope, first));
     QualifiedType type;
@@ -153,7 +153,7 @@ AnalysisResult SemanticAnalysis::plain_deduction_guide(DeductionGuide n)
     if (ct && !function_templates[ct].is_alias) {
         OwnedArray<SyntaxRef> parameters;
         uint32_t index = 0, first = 0;
-        EntityIndex scope = nullptr;
+        EntityIndex scope = 0;
         r = template_parameter_scope(n, parameters, outer, 0, index, scope,
                                      first);
         QualifiedType type;
@@ -185,8 +185,8 @@ AnalysisResult SemanticAnalysis::deduction_guide_type(SyntaxRef guide,
                                                       QualifiedType &type)
 {
     GuideParts g = guide_parts_of(guide);
-    TypeIndex returned = nullptr;
-    VTRY(r, template_type(g.id, nullptr, false, returned));
+    TypeIndex returned = 0;
+    VTRY(r, template_type(g.id, 0, false, returned));
     type = QualifiedType::make(returned, cv_none);
     function_cv = cv_none;
     function_ref = RefQualifier::None;
@@ -350,7 +350,7 @@ AnalysisResult SemanticAnalysis::implicit_guide_member(TemplateRef ct,
     bool abbreviated = parameters.size() != written;
     EntityIndex outer = entity_table[c.entity].enclosing;
     uint32_t index = 0, first = 0;
-    EntityIndex scope = nullptr;
+    EntityIndex scope = 0;
     VTRY(declared, template_parameter_scope(c.declaration, parameters, outer, 0,
                                             index, scope, first));
     /* the return type: the class template with its own parameters */
@@ -373,7 +373,7 @@ AnalysisResult SemanticAnalysis::implicit_guide_member(TemplateRef ct,
     QualifiedType type = QualifiedType::make(
         dependent_specialization(c.entity, own_arguments), cv_none);
     current_scope = scope;
-    defining_class = nullptr;
+    defining_class = 0;
     function_cv = cv_none;
     function_ref = RefQualifier::None;
     function_parameters.clear();
@@ -411,7 +411,7 @@ SemanticAnalysis::implicit_guide_type(const FunctionTemplate &ft,
                                       SyntaxRef at, QualifiedType &type)
 {
     TemplateRef ct = ft.guide_of;
-    EntityIndex c = nullptr;
+    EntityIndex c = 0;
     /* [temp.deduct]/8: before the class is instantiated, which declares the
        constructor too and where the same failure would be an error */
     if (guide_parameter_names_no_member(ft, arguments))

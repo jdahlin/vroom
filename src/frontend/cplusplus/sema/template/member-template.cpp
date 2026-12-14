@@ -137,7 +137,7 @@ AnalysisResult SemanticAnalysis::member_function_template(EntityIndex c,
         return not_supported_because(
             n, "temp.mem", "a member template definition of an unhandled form");
     uint32_t index = 0, first = 0;
-    EntityIndex scope = nullptr;
+    EntityIndex scope = 0;
     VTRY(declared,
          template_parameter_scope(n, parameters, c, 0, index, scope, first));
     /* the declarator, in the template-parameters' scope (whose enclosing
@@ -240,7 +240,7 @@ AnalysisResult SemanticAnalysis::member_function_template(EntityIndex c,
         tokens.files.behavior.edition < StandardEdition::Cplusplus14)
         function_cv |= cv_const;
     GnuFlags gnu_flags;
-    TokenIndex abi_tag = nullptr;
+    TokenIndex abi_tag = 0;
     VTRY_SET(r, function_template_attributes(
                     n, s, m,
                     gnu_inline_flags | GnuFlag::EnableIf | GnuFlag::Unavailable,
@@ -250,7 +250,7 @@ AnalysisResult SemanticAnalysis::member_function_template(EntityIndex c,
        overloads; a non-template member of the name too ([temp.mem]/2):
        the first of its chain keeps the templates' held name
        (entity::member_templates), and a call weighs them together */
-    EntityIndex prior = nullptr;
+    EntityIndex prior = 0;
     if (!constructor)
         prior = entity_table.find(c, name);
     if (prior && entity_table[prior].enclosing == c &&
@@ -271,7 +271,7 @@ AnalysisResult SemanticAnalysis::member_function_template(EntityIndex c,
         if (entity_table[prior].kind == Entity::Kind::Function &&
             entity_table[prior].special == Entity::SpecialMember::None) {
             Entity copy = entity_table[prior];
-            entity_table.set(copy, &EntityDetails::next_overload, nullptr);
+            entity_table.set(copy, &EntityDetails::next_overload, 0);
             entity_table.set(copy, &EntityDetails::using_shadow_of, prior);
             EntityIndex shadow =
                 entity_table.make(Entity::Kind::Function, name, copy.enclosing);
@@ -287,7 +287,7 @@ AnalysisResult SemanticAnalysis::member_function_template(EntityIndex c,
             EntityIndex last = shadow;
             for (EntityIndex introduced : rest) {
                 Entity other = entity_table[introduced];
-                entity_table.set(other, &EntityDetails::next_overload, nullptr);
+                entity_table.set(other, &EntityDetails::next_overload, 0);
                 entity_table.set(other, &EntityDetails::using_shadow_of,
                                  introduced);
                 EntityIndex copied = entity_table.make(Entity::Kind::Function,
@@ -893,7 +893,7 @@ SemanticAnalysis::static_member_call(SyntaxRef n, EntityIndex f,
                                      ExpressionMeaning &m, EntityIndex through)
 {
     TokenIndex at = n.first_token();
-    EntityIndex object_class = nullptr;
+    EntityIndex object_class = 0;
     if (object)
         object_class = type_table[object.value().type.unqualified()].entity;
     EntityIndex named_in = object_class;
@@ -928,8 +928,8 @@ SemanticAnalysis::static_member_call(SyntaxRef n, EntityIndex f,
     if (object)
         callee.node = expression_node(SemanticNode::Kind::Comma, callee, at,
                                       object.value().node, callee.node);
-    return call_with(n, callee, entity_table[f].type, {}, nullptr, arguments,
-                     early, m);
+    return call_with(n, callee, entity_table[f].type, {}, 0, arguments, early,
+                     m);
 }
 
 /* whether an expression may name *this here: the function's own this, a
@@ -947,7 +947,7 @@ bool SemanticAnalysis::has_this_object()
                 return true;
         return false;
     }
-    return function_state.this_entity != nullptr || in_declarator_with_this();
+    return function_state.this_entity != 0 || in_declarator_with_this();
 }
 
 /* member function f called on object (of its class or a class derived

@@ -144,7 +144,7 @@ AnalysisResult SemanticAnalysis::this_object(TokenIndex t, ExpressionMeaning &m,
     m.type = type_table[m.type.unqualified()].operand;
     m.category = ValueCategory::Lvalue;
     m.evaluation = Constness::NotConstant;
-    m.entity = nullptr;
+    m.entity = 0;
     m.node = expression_node(SemanticNode::Kind::Indirection, m, t, m.node);
     return AnalysisResult::WellFormed;
 }
@@ -195,7 +195,7 @@ AnalysisResult SemanticAnalysis::member_access(TokenIndex at, EntityIndex e,
         latest_use(at) == name_uses.size())
         used(at, e);
     /* E1.E2 names no structured binding, whatever E1 does */
-    m.binding = nullptr;
+    m.binding = 0;
     EntityIndex object_class = type_table[m.type.unqualified()].entity;
     EntityIndex through =
         entity_table[entity_table[e].enclosing].details().anonymous_object;
@@ -451,7 +451,7 @@ AnalysisResult SemanticAnalysis::member_access(TokenIndex at, EntityIndex e,
             result.evaluation != Constness::NotConstant &&
             !enumerator_through_object)
             result.evaluation = Constness::Unknown;
-        result.entity = nullptr;
+        result.entity = 0;
         result.node = expression_node(SemanticNode::Kind::Comma, result, at,
                                       object, result.node);
         m = result;
@@ -551,7 +551,7 @@ AnalysisResult SemanticAnalysis::implicit_member_access(TokenIndex at,
            and static member functions can still be called without `this`
            (overload resolution selects the static overloads) */
         if (entity_table[e].kind == Entity::Kind::Function) {
-            EntityIndex static_fn = nullptr;
+            EntityIndex static_fn = 0;
             for (EntityIndex o : overloads_of(e))
                 if (!entity_table[o].nonstatic_member) {
                     static_fn = o;
@@ -845,8 +845,8 @@ AnalysisResult SemanticAnalysis::member_reference(SyntaxRef n,
     DeclarationTail access(n, 1);
     SyntaxElement op = access.first, member = access.second;
     bool arrow = op.is(PreprocessingOpOrPunc::Arrow);
-    TokenIndex name = nullptr;
-    EntityIndex qual_class = nullptr;
+    TokenIndex name = 0;
+    EntityIndex qual_class = 0;
     SyntaxElement qualifier;
     bool conversion_id = false;
     QualifiedType conversion_target;
@@ -1117,11 +1117,11 @@ AnalysisResult SemanticAnalysis::member_reference(SyntaxRef n,
         if (name == callee && member_templates_of(e)) {
             member_template_name = e;
             member_template_object = m;
-            member_template_through = nullptr;
+            member_template_through = 0;
             if (qual_class)
                 member_template_through = c;
             member_template_written.clear();
-            member_template_written_at = nullptr;
+            member_template_written_at = 0;
             SyntaxElement id = member_template_id(n);
             if (id.is(SyntaxKind::SimpleTemplateId, SyntaxKind::TemplateId)) {
                 /* [temp.variadic]/5: an expansion among the written
@@ -1177,7 +1177,7 @@ AnalysisResult SemanticAnalysis::member_reference(SyntaxRef n,
                                    "the id-expression shall name a member "
                                    "of the class",
                                    "expr.ref");
-    EntityIndex written_class = nullptr;
+    EntityIndex written_class = 0;
     if (qual_class)
         written_class = c;
     return member_access(name, e, m, written_class);

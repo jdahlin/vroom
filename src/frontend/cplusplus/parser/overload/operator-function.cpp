@@ -156,7 +156,7 @@ NodeIndex Parser::operator_unqualified_id(bool template_keyword)
         /* conversion-function-id: operator conversion-type-id */
         conversion_type_id();
         if (failed())
-            return nullptr;
+            return 0;
         return finish_node(SyntaxKind::ConversionFunctionId, mark, first);
     }
     NodeIndex n = finish_node(SyntaxKind::OperatorFunctionId, mark, first);

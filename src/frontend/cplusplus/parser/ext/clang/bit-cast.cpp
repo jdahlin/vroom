@@ -28,12 +28,12 @@ NodeIndex Parser::clang_bit_cast_expression()
     FlagSet greater(greater_is_operator, true);
     type_id();
     if (failed())
-        return nullptr;
+        return 0;
     if (!accept(PreprocessingOpOrPunc::Comma))
         return expected("',' after the type-id", "ext.clang");
     assignment_expression();
     if (failed())
-        return nullptr;
+        return 0;
     if (!accept(PreprocessingOpOrPunc::RightParenthesis))
         return expected("')' to end __builtin_bit_cast", "ext.clang");
     return finish_node(SyntaxKind::ClangBitCastExpression, mark, first);

@@ -22,7 +22,7 @@ NodeIndex Parser::noexcept_specifier()
     if (accept(PreprocessingOpOrPunc::LeftParenthesis)) {
         constant_expression();
         if (failed())
-            return nullptr;
+            return 0;
         if (!accept(PreprocessingOpOrPunc::RightParenthesis))
             return expected("')' to close the noexcept-specifier",
                             "except.spec");
@@ -106,7 +106,7 @@ NodeIndex Parser::dynamic_exception_specification()
         for (;;) {
             type_id();
             if (failed())
-                return nullptr;
+                return 0;
             /* a pack expansion ([temp.variadic]/5), which clang accepts
                in C++03 too (-Wc++11-extensions) [impl.clang] */
             if (at(PreprocessingOpOrPunc::Ellipsis))

@@ -82,7 +82,7 @@ void SemanticAnalysis::declare_implicit_allocation_function(
     bool allocation =
         kind == AllocationFunction::New || kind == AllocationFunction::NewArray;
     uint32_t name = allocation_function_name(kind);
-    EntityIndex e = entity_table.make(Entity::Kind::Function, name, nullptr);
+    EntityIndex e = entity_table.make(Entity::Kind::Function, name, 0);
     Entity &x = entity_table[e];
     /* [basic.stc.dynamic]/2: the deallocation functions are declared
        noexcept, part of their type since C++17 */
@@ -102,9 +102,9 @@ void SemanticAnalysis::declare_implicit_allocation_function(
        unrecorded */
     if (!allocation)
         x.exceptions.allows = ExceptionSpecification::Allowance::None;
-    EntityIndex first = entity_table.find(nullptr, name);
+    EntityIndex first = entity_table.find(0, name);
     if (!first) {
-        entity_table.bind(nullptr, name, e);
+        entity_table.bind(0, name, e);
         return;
     }
     EntityIndex last = first;
@@ -129,8 +129,7 @@ void SemanticAnalysis::implicit_aligned_allocation_functions()
     if (aligned_allocation_declared ||
         !tokens.files.behavior.has(LanguageFeature::AlignedAllocation))
         return;
-    EntityIndex std_ =
-        entity_table.find(nullptr, tokens.pp.identifier("std", 3) + 1);
+    EntityIndex std_ = entity_table.find(0, tokens.pp.identifier("std", 3) + 1);
     if (!std_ || !is_namespace(std_) || !std_namespace(std_))
         return;
     LookupResult found = lookup_in_namespace(
@@ -173,8 +172,7 @@ bool SemanticAnalysis::align_val_type(QualifiedType &type)
     implicit_aligned_allocation_functions();
     if (!aligned_allocation_declared)
         return false;
-    EntityIndex std_ =
-        entity_table.find(nullptr, tokens.pp.identifier("std", 3) + 1);
+    EntityIndex std_ = entity_table.find(0, tokens.pp.identifier("std", 3) + 1);
     LookupResult found = lookup_in_namespace(
         std_, tokens.pp.identifier("align_val_t", 11) + 1, LookupFilter::Any);
     type = QualifiedType::make(entity_table[found.entity].type.unqualified(),
@@ -193,7 +191,7 @@ bool SemanticAnalysis::align_val_type(QualifiedType &type)
 EntityIndex SemanticAnalysis::allocation_builtin(uint32_t name)
 {
     if (!tokens.files.behavior.has(Extension::GnuLibraryBuiltins))
-        return nullptr;
+        return 0;
     size_t length = 0;
     const char *spelling = tokens.pp.identifier_spelling(name - 1, &length);
     AllocationFunction kind;
@@ -202,11 +200,10 @@ EntityIndex SemanticAnalysis::allocation_builtin(uint32_t name)
     else if (length == 25 && !memcmp(spelling, "__builtin_operator_delete", 25))
         kind = AllocationFunction::Delete;
     else
-        return nullptr;
+        return 0;
     implicit_allocation_functions();
     implicit_aligned_allocation_functions();
-    EntityIndex found =
-        entity_table.find(nullptr, allocation_function_name(kind));
+    EntityIndex found = entity_table.find(0, allocation_function_name(kind));
     /* a name a global allocation function template holds (LLVM's
        operator new(size_t, BumpPtrAllocatorImpl<...> &)): its functions,
        the replaceable ones among them, are template_name_functions' */
@@ -500,8 +497,7 @@ bool SemanticAnalysis::destroying_delete_tag(QualifiedType t) const
     const struct Type &c = type_table[t.unqualified()];
     if (c.kind != Type::Kind::ClassType)
         return false;
-    EntityIndex std_ =
-        entity_table.find(nullptr, tokens.pp.identifier("std", 3) + 1);
+    EntityIndex std_ = entity_table.find(0, tokens.pp.identifier("std", 3) + 1);
     if (!std_ || !is_namespace(std_) || !std_namespace(std_))
         return false;
     LookupResult found = lookup_in_namespace(

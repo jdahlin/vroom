@@ -38,9 +38,9 @@ namespace
    C++11 does not allow (0: none) */
 struct ConstexprBody {
     bool returns = false;
-    TokenIndex not_in_cplusplus_11 = nullptr;
+    TokenIndex not_in_cplusplus_11 = 0;
     /* [ext:gnu_labels_as_values] a computed goto (0: none) */
-    TokenIndex computed_goto = nullptr;
+    TokenIndex computed_goto = 0;
     /* the declaration statements of automatic variables */
     OwnedArray<SemanticIndex> variables;
 };
@@ -145,7 +145,7 @@ void SemanticAnalysis::defer_needs_of_instantiated_body(EntityIndex f)
     if (!entity_table[f].member_definition_needed && !entity_table[f].virtual_)
         needs_deferred_by = f;
     else
-        needs_deferred_by = nullptr;
+        needs_deferred_by = 0;
 }
 
 /*
@@ -373,14 +373,14 @@ AnalysisResult SemanticAnalysis::analyse_function_body_of(
        declaration is evaluated leaves that declaration's claims placeable) */
     ScopedValue outer_claim_scope(claim_scope);
     ScopedValue outer_claim_place(claim_place);
-    EntityIndex parameters = open_scope(nullptr, true);
+    EntityIndex parameters = open_scope(0, true);
     /* the scope the parameters are declared in is the function's
        (entity::enclosing), and its blocks' local names are the function's
        ([abi:mangling-scope]) */
     entity_table[parameters].enclosing = f;
     OwnedArray<uint32_t> parameter_entities;
     function_state.function = f;
-    function_state.this_entity = nullptr;
+    function_state.this_entity = 0;
     if (entity_table[f].nonstatic_member) {
         /* [class.this]/1: "The type of this in a member function whose
            type has a cv-qualifier-seq cv and whose class is X is "pointer
@@ -613,7 +613,7 @@ AnalysisResult SemanticAnalysis::analyse_function_body_of(
        appear in a constant expression."  (n4861: "constexpr function
        template or member function of a class template": a member of a
        class template's specialization, a class of it too) */
-    bool specialization = entity_table[f].instantiation != nullptr;
+    bool specialization = entity_table[f].instantiation != 0;
     /* a member function of a class template's specialization is
        instantiated with it ([temp.inst]/3): [impl.clang] clang does not check /6's
        "no argument values" on it either */
@@ -835,8 +835,8 @@ AnalysisResult SemanticAnalysis::analyse_function_body_of(
         label_address_functions.append(function_state.function);
     current_scope = outer_scope;
     function_state.active = false;
-    function_state.function = nullptr;
-    function_state.this_entity = nullptr;
+    function_state.function = 0;
+    function_state.this_entity = 0;
     return result;
 }
 
@@ -880,7 +880,7 @@ void SemanticAnalysis::begin_synthesized(SynthesizedFunction &s, EntityIndex f,
     function_state.returns = returns;
     s.function = f;
     s.outer_scope = current_scope;
-    s.scope = open_scope(nullptr, true);
+    s.scope = open_scope(0, true);
     entity_table[s.scope].enclosing = f;
     s.parameters.clear();
     if (this_type.unqualified())

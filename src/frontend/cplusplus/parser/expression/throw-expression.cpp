@@ -44,7 +44,7 @@ NodeIndex Parser::throw_expression()
     if (!ends_operand(*this)) {
         assignment_expression();
         if (failed())
-            return nullptr;
+            return 0;
     }
     return finish_node(SyntaxKind::ThrowExpression, mark, first);
 }

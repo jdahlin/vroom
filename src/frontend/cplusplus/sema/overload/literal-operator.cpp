@@ -240,7 +240,7 @@ AnalysisResult SemanticAnalysis::user_defined_literal(TokenIndex t,
         found = LookupResult();
         found.entity = set[0];
     }
-    EntityIndex held_templates = nullptr;
+    EntityIndex held_templates = 0;
     if (found.unknown) {
         if (!function_template_of(found.unknown_entity))
             return not_supported_because(
@@ -270,7 +270,7 @@ AnalysisResult SemanticAnalysis::user_defined_literal(TokenIndex t,
         overload_set(found.entity, set);
     }
     OwnedArray<ExpressionMeaning> arguments;
-    EntityIndex chosen = nullptr;
+    EntityIndex chosen = 0;
     auto with_parameter = [&](FundamentalType p) {
         for (EntityIndex f : set) {
             const struct Type &ft =

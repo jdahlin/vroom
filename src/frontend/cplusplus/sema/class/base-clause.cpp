@@ -34,8 +34,8 @@ AnalysisResult SemanticAnalysis::base_class_name(SyntaxElement name,
                                                  TokenIndex &id)
 {
     if (name.is(SyntaxKind::SimpleTemplateId)) {
-        TypeIndex t = nullptr;
-        VTRY(r, template_type(name, nullptr, false, t));
+        TypeIndex t = 0;
+        VTRY(r, template_type(name, 0, false, t));
         id = name.first_token();
         if (type_table[t].kind != Type::Kind::ClassType)
             return not_supported_because(
@@ -52,7 +52,7 @@ AnalysisResult SemanticAnalysis::base_class_name(SyntaxElement name,
           first_element(name.elements()).is(SyntaxKind::NestedNameSpecifier) &&
           first_element(name.elements(1)).is(StandardKeyword::Template) &&
           first_element(name.elements(2)).is(SyntaxKind::SimpleTemplateId)))) {
-        TypeIndex t = nullptr;
+        TypeIndex t = 0;
         Qualifiers cv = cv_none;
         VTRY(r, qualified_type_name(name, t, cv));
         id = last_element(name.elements()).first_token();
@@ -235,8 +235,8 @@ AnalysisResult SemanticAnalysis::base_clause(EntityIndex c, BaseClause n,
         SyntaxElement name = specifiers[si];
         if (name.is(SyntaxKind::BaseSpecifier))
             name = last_element(name.elements());
-        TokenIndex id = nullptr;
-        EntityIndex base = nullptr;
+        TokenIndex id = 0;
+        EntityIndex base = 0;
         AnalysisResult named = AnalysisResult::WellFormed;
         size_t unsupported_before = unsupported.size();
         if (deduplicated[si].bits) {
@@ -398,7 +398,7 @@ AnalysisResult SemanticAnalysis::base_clause(EntityIndex c, BaseClause n,
                 seen = seen || o == vc;
             if (!seen) {
                 order.append(vc);
-                direct.append(nullptr);
+                direct.append(0);
             }
         }
         if (!entity_table[b].virtual_base)
@@ -445,7 +445,7 @@ EntityIndex SemanticAnalysis::virtual_base_of(EntityIndex c,
         if (type_table[entity_table[b].type.unqualified()].entity == v)
             return b;
     }
-    return nullptr;
+    return 0;
 }
 
 /* [abi:class-types] III "in inheritance graph order": each direct base in
@@ -622,7 +622,7 @@ EntityIndex SemanticAnalysis::base_step(EntityIndex c, EntityIndex base,
                                         bool &ambiguous) const
 {
     const Entity &x = entity_table[c];
-    EntityIndex found = nullptr;
+    EntityIndex found = 0;
     for (uint32_t i = 0; i < x.details().base_count && !found; i++) {
         EntityIndex b = class_bases[x.details().first_base + i];
         EntityIndex of = type_table[entity_table[b].type.unqualified()].entity;
@@ -890,9 +890,9 @@ EntityIndex SemanticAnalysis::base_member_merge(EntityIndex c, uint32_t name,
 {
     require_complete(c);
     const Entity &x = entity_table[c];
-    EntityIndex found = nullptr;
+    EntityIndex found = 0;
     bool found_public = false;
-    EntityIndex found_of = nullptr;
+    EntityIndex found_of = 0;
     for (EntityIndex base_index : bases_of(x)) {
         EntityIndex of =
             type_table[entity_table[base_index].type.unqualified()].entity;
@@ -1424,7 +1424,7 @@ EntityIndex SemanticAnalysis::nonvirtual_step(EntityIndex c,
         if (of == base || nonvirtual_subobjects(of, base))
             return b;
     }
-    return nullptr;
+    return 0;
 }
 
 /* the virtual base of c that is base or has base among its non-virtual
@@ -1442,7 +1442,7 @@ EntityIndex SemanticAnalysis::virtual_route(EntityIndex c,
         if (v == base || nonvirtual_subobjects(v, base))
             return v;
     }
-    return nullptr;
+    return 0;
 }
 
 /* [class.access.base]/4 for virtual base v of c: some path to it public

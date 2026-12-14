@@ -40,7 +40,7 @@ NodeIndex Parser::gnu_conditional_omitted(size_t mark, TokenIndex first,
     add_token(); /* : */
     assignment_expression();
     if (failed())
-        return nullptr;
+        return 0;
     if (conditional)
         conditional.value() = true;
     return finish_node(SyntaxKind::ConditionalExpression, mark, first);

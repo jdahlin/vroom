@@ -4152,8 +4152,7 @@ AnalysisResult SemanticAnalysis::implicit_special_members(EntityIndex c,
        ([class.copy.ctor]/6) */
     bool templates =
         x.details().constructor_template || x.details().constructor_templates;
-    bool user_constructors =
-        x.details().first_constructor != nullptr || templates;
+    bool user_constructors = x.details().first_constructor != 0 || templates;
     if (templates) {
         construction = true;
         copy = true;

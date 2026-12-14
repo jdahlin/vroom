@@ -25,12 +25,12 @@ NodeIndex Parser::gnu_va_arg_expression()
     FlagSet greater(greater_is_operator, true);
     assignment_expression();
     if (failed())
-        return nullptr;
+        return 0;
     if (!accept(PreprocessingOpOrPunc::Comma))
         return expected("',' after the va_list", "ext.gnu");
     type_id();
     if (failed())
-        return nullptr;
+        return 0;
     if (!accept(PreprocessingOpOrPunc::RightParenthesis))
         return expected("')' to end __builtin_va_arg", "ext.gnu");
     return finish_node(SyntaxKind::GnuVaArgExpression, mark, first);

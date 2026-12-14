@@ -140,7 +140,7 @@ EntityIndex SemanticAnalysis::declared_in(EntityIndex scope, uint32_t name,
     case LookupFilter::Namespaces:
         if (is_namespace_name)
             return e;
-        return nullptr;
+        return 0;
     default:
         return e;
     }
@@ -245,7 +245,7 @@ TokenIndex SemanticAnalysis::declaring_token(EntityIndex e) const
         return entity_table.declaration(d).node.first_token();
     if (TemplateRef a = alias_template_of(e))
         return function_templates[a].declaration.first_token();
-    return nullptr;
+    return 0;
 }
 
 bool SemanticAnalysis::declared_around(EntityIndex space, uint32_t name) const
@@ -366,8 +366,8 @@ namespace
 /* a namespace a using-directive made visible, and the namespace its names
    appear in ([namespace.udir]/2) */
 struct VisibleNamespace {
-    EntityIndex nominated = nullptr;
-    EntityIndex appears_in = nullptr;
+    EntityIndex nominated = 0;
+    EntityIndex appears_in = 0;
 };
 
 } // namespace
@@ -402,7 +402,7 @@ EntityIndex SemanticAnalysis::renamed_parameter(EntityIndex s, uint32_t name,
         if (class_parameter || !entity_table.find(s, name))
             return own;
     }
-    return nullptr;
+    return 0;
 }
 
 /*
@@ -553,14 +553,14 @@ SemanticAnalysis::lookup_unqualified_chain(uint32_t name,
             /* (the alias's own name: an enclosing namespace's is meant;
                what else is declared after it is the horizon's) */
             if (e && locus && declaring_token(e) == substituted_alias.first)
-                e = nullptr;
+                e = 0;
             /* [temp.dep.candidate]/1: functions all declared after the
                template are not in its definition's lookup, which goes on
                to the enclosing namespaces when one declares the name */
             if (e && lookup_horizon && all_past_horizon(e) &&
                 declared_around(s, name)) {
                 horizon_hidden++;
-                e = nullptr;
+                e = 0;
             }
             if (e)
                 found_also(r, e, s);
@@ -615,7 +615,7 @@ SemanticAnalysis::lookup_unqualified_chain(uint32_t name,
             bool unknown = false;
             if ((e || ambiguous) && !specialized_member &&
                 in_dependent_base_only(s, name, unknown)) {
-                e = nullptr;
+                e = 0;
                 ambiguous = false;
                 /* (clang's -fms-compatibility finds a name
                    of a dependent base that nothing else declares: unknown
@@ -696,8 +696,8 @@ SemanticAnalysis::lookup_unqualified_chain(uint32_t name,
             late = false;
         if (late && !early && functions && !outer && !r.unknown &&
             !r.ambiguous) {
-            r.entity = nullptr;
-            r.found_in = nullptr;
+            r.entity = 0;
+            r.found_in = 0;
             horizon_hidden++;
         } else if (late) {
             if (early && functions && collected_names && !r.unknown &&
@@ -716,7 +716,7 @@ SemanticAnalysis::lookup_unqualified_chain(uint32_t name,
     if (dependent_base_passed && !r.entity && !r.unknown && !r.ambiguous)
         mark_unknown(r, "temp.dep");
     if (r.unknown || r.ambiguous)
-        r.entity = nullptr;
+        r.entity = 0;
     /* [temp.dep]: a template argument's name, or a member of the current
        instantiation found from its scope ([temp.dep.type]/1) */
     if (r.entity &&
@@ -818,7 +818,7 @@ SemanticAnalysis::lookup_in_namespace(EntityIndex n, uint32_t name,
         }
     }
     if (r.unknown || r.ambiguous)
-        r.entity = nullptr;
+        r.entity = 0;
     return r;
 }
 
@@ -921,7 +921,7 @@ SemanticAnalysis::lookup_qualified(EntityIndex scope, uint32_t name,
             found_also(r, e, scope);
     }
     if (r.unknown || r.ambiguous)
-        r.entity = nullptr;
+        r.entity = 0;
     return r;
 }
 
@@ -1351,7 +1351,7 @@ SemanticAnalysis::nested_name_specifier(NestedNameSpecifier n,
         bool decltype_specifier = part.name.is(SyntaxKind::DecltypeSpecifier) &&
                                   part.scoped && !part.has_template;
         if (template_id || decltype_specifier) {
-            TypeIndex named = nullptr;
+            TypeIndex named = 0;
             if (template_id) {
                 /* [temp.names]/1: a simple-template-id naming a class
                    template names the specialization ([temp.spec]/4), a
@@ -1395,7 +1395,7 @@ SemanticAnalysis::nested_name_specifier(NestedNameSpecifier n,
                     !(scope.global && !scope.entity))
                     scope.pattern =
                         pattern_class(part.name, scope.entity, qualified);
-                scope.entity = nullptr;
+                scope.entity = 0;
                 scope.global = false;
                 scope.dependent = named;
                 qualified = true;
@@ -1539,7 +1539,7 @@ SemanticAnalysis::nested_name_specifier(NestedNameSpecifier n,
                         n, "temp.res",
                         "a dependent typedef-name in a nested-name-specifier "
                         "here");
-                scope.entity = nullptr;
+                scope.entity = 0;
                 scope.global = false;
                 scope.dependent = entity_table[e].type.unqualified();
                 qualified = true;

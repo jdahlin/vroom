@@ -44,7 +44,7 @@ NodeIndex Parser::clang_pack_index(SyntaxKind kind)
     FlagSet greater(greater_is_operator, true);
     constant_expression();
     if (failed())
-        return nullptr;
+        return 0;
     if (!accept(PreprocessingOpOrPunc::RightBracket))
         return expected("']' to end the pack index", "ext.clang");
     return finish_node(kind, mark, first);

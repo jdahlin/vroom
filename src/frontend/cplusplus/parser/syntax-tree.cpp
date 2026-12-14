@@ -94,8 +94,8 @@ SyntaxTree::SyntaxTree()
     nodes.append({.kind = SyntaxKind::Count,
                   .first_child = 0,
                   .child_count = 0,
-                  .first_token = nullptr,
-                  .end_token = nullptr});
+                  .first_token = 0,
+                  .end_token = 0});
 }
 
 NodeIndex SyntaxTree::make(SyntaxKind kind,
@@ -188,7 +188,7 @@ void SyntaxTree::dump(NodeIndex n, TokenStream &tokens,
     };
     /* a split token ([temp.names]/3) is written as what each child is: the
        first '>', then the rest */
-    TokenIndex last_split = nullptr;
+    TokenIndex last_split = 0;
     bool in_split = false;
     auto write_child_token = [&](TokenIndex t) {
         if (!is_split(t)) {

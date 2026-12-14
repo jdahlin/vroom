@@ -99,7 +99,7 @@ bool dump_analysis_selftest(common::Buffer *out)
     }
     {
         Entities e;
-        EntityIndex n = e.make(Entity::Kind::NamespaceEntity, 7, nullptr);
+        EntityIndex n = e.make(Entity::Kind::NamespaceEntity, 7, 0);
         EntityIndex x = e.make(Entity::Kind::Variable, 8, n);
         ok &=
             analysis_check(out, n && x && e[x].enclosing == n && e[x].name == 8,
@@ -503,7 +503,7 @@ static void dump_lookup_claims(const SemanticAnalysis &analysis,
     OwnedArray<TokenIndex, EntityIndex> first;
     first.resize(analysis.entity_table.size());
     for (EntityIndex e; e.index() < analysis.entity_table.size(); e++)
-        first[e] = nullptr;
+        first[e] = 0;
     /* only a name of the entity's first declaration: one declaration
        analysis records no declared_name for (a member's, in its class)
        leaves the entity's claims out rather than naming a later one */
@@ -877,7 +877,7 @@ static void dump_bindings(const SemanticAnalysis &analysis,
     OwnedArray<TokenIndex, EntityIndex> first;
     first.resize(entity_count);
     for (EntityIndex e; e.index() < entity_count; e++)
-        first[e] = nullptr;
+        first[e] = 0;
     for (const DeclaredName &d : analysis.declared_names) {
         if (!d.entity || !d.id || d.entity.index() >= entity_count ||
             first[d.entity])

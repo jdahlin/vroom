@@ -35,7 +35,7 @@ namespace cplusplus
 AnalysisResult SemanticAnalysis::typename_type(SyntaxRef n, TypeIndex &type,
                                                Qualifiers &cv)
 {
-    type = nullptr;
+    type = 0;
     cv = cv_none;
     /* a type-requirement ([expr.prim.req.type]) is one with a ';' */
     uint32_t count = n.size();
@@ -43,8 +43,7 @@ AnalysisResult SemanticAnalysis::typename_type(SyntaxRef n, TypeIndex &type,
         count--;
     if (n.is(SyntaxKind::TypeRequirement) && count == 2 &&
         first_element(n.elements(1)).is(SyntaxKind::SimpleTemplateId))
-        return template_type(first_element(n.elements(1)), nullptr, false, type,
-                             cv);
+        return template_type(first_element(n.elements(1)), 0, false, type, cv);
     if (count < 3 || count > 4 ||
         !first_element(n.elements(1)).is(SyntaxKind::NestedNameSpecifier))
         return not_supported_because(
@@ -65,7 +64,7 @@ AnalysisResult SemanticAnalysis::typename_type(SyntaxRef n, TypeIndex &type,
                 const struct Type &qr = type_table[scope.dependent];
                 if (qr.kind == Type::Kind::ClassType) {
                     scope.entity = qr.entity;
-                    scope.dependent = nullptr;
+                    scope.dependent = 0;
                 }
             }
             if (scope.dependent) {
@@ -178,7 +177,7 @@ TypeIndex SemanticAnalysis::dependent_type(OwnedArray<EntityIndex> &list,
         if (entity_table[e].value == value && entity_table[e].name == name)
             return entity_table[e].type.unqualified();
     }
-    EntityIndex e = entity_table.make(kind, name, nullptr);
+    EntityIndex e = entity_table.make(kind, name, 0);
     entity_table[e].value = value;
     entity_table[e].type = QualifiedType::make(
         type_table.of_entity(Type::Kind::Dependent, e), cv_none);

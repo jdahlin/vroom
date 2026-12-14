@@ -190,7 +190,7 @@ NodeIndex Parser::nested_name_specifier(ScopeIndex *scope, bool *known,
         uint64_t before = names.dependent_found;
         decltype_specifier();
         if (failed())
-            return nullptr;
+            return 0;
         if (!accept(PreprocessingOpOrPunc::ColonColon))
             return expected("'::' after the decltype-specifier",
                             "expr.prim.id.qual");
@@ -211,7 +211,7 @@ NodeIndex Parser::nested_name_specifier(ScopeIndex *scope, bool *known,
         if (template_keyword)
             add_token();
         uint32_t name = tokens.identifier(position);
-        ScopeIndex found = nullptr;
+        ScopeIndex found = 0;
         NameKind kind = NameKind::NotDeclared;
         bool found_dependent = false;
         if (*known) {
@@ -232,7 +232,7 @@ NodeIndex Parser::nested_name_specifier(ScopeIndex *scope, bool *known,
             uint64_t before = names.dependent_found;
             template_id_rest(id_mark, id_first, SyntaxKind::SimpleTemplateId);
             if (failed())
-                return nullptr;
+                return 0;
             arguments_dependent = names.dependent_found != before;
         }
         if (!*known) {
@@ -315,7 +315,7 @@ NodeIndex Parser::nested_name_specifier(ScopeIndex *scope, bool *known,
         qualified = true;
     }
     if (position == first)
-        return nullptr;
+        return 0;
     if (qualifier_dependent)
         names.dependent_found++;
     return finish_node(SyntaxKind::NestedNameSpecifier, mark, first);
@@ -397,9 +397,9 @@ NodeIndex Parser::id_expression(bool member)
 {
     size_t mark = begin_node();
     TokenIndex first = position;
-    ScopeIndex scope = nullptr;
+    ScopeIndex scope = 0;
     bool known = true;
-    NodeIndex qualifier = nullptr;
+    NodeIndex qualifier = 0;
     unsigned end = 0;
     if (member && at(StandardKeyword::Template) && at_identifier(1) &&
         at(PreprocessingOpOrPunc::Less, 2) && (end = angle_group_end(2)) &&
@@ -414,7 +414,7 @@ NodeIndex Parser::id_expression(bool member)
         add_token();
         template_id_rest(id_mark, id_first, SyntaxKind::SimpleTemplateId);
         if (failed())
-            return nullptr;
+            return 0;
         add_token(); /* :: */
         /* the components after it (w.template W<int>::W::n), in the
            specialization the parser does not look into: a name and ::,
@@ -454,7 +454,7 @@ NodeIndex Parser::id_expression(bool member)
                at(StandardKeyword::Decltype)) {
         qualifier = nested_name_specifier(&scope, &known, false, member);
         if (failed())
-            return nullptr;
+            return 0;
     }
     /* [temp.names]/4: "A < is interpreted as the delimiter of a
        template-argument-list if it follows a name that is not a
@@ -476,7 +476,7 @@ NodeIndex Parser::id_expression(bool member)
     if (at(StandardKeyword::Operator)) {
         operator_unqualified_id(template_keyword);
         if (failed())
-            return nullptr;
+            return 0;
     } else if (at(PreprocessingOpOrPunc::Tilde) && (qualifier || member)) {
         size_t tilde_mark = begin_node();
         TokenIndex tilde_first = position;
@@ -484,7 +484,7 @@ NodeIndex Parser::id_expression(bool member)
         if (at(StandardKeyword::Decltype)) {
             decltype_specifier();
             if (failed())
-                return nullptr;
+                return 0;
         } else if (at_identifier()) {
             size_t id_mark = begin_node();
             TokenIndex id_first = position;
@@ -495,7 +495,7 @@ NodeIndex Parser::id_expression(bool member)
                 template_id_rest(id_mark, id_first,
                                  SyntaxKind::SimpleTemplateId);
                 if (failed())
-                    return nullptr;
+                    return 0;
             }
         } else {
             return expected("a type-name or decltype-specifier after '~'",
@@ -553,7 +553,7 @@ NodeIndex Parser::id_expression(bool member)
                 template_id_rest(id_mark, id_first,
                                  SyntaxKind::SimpleTemplateId);
                 if (failed())
-                    return nullptr;
+                    return 0;
             } else if (known && !member && !qualifier &&
                        names_template(kind, false, false)) {
                 /* [temp.names]/2: "A name is also considered to refer to a
@@ -563,13 +563,12 @@ NodeIndex Parser::id_expression(bool member)
                 template_id_rest(id_mark, id_first,
                                  SyntaxKind::SimpleTemplateId);
                 if (failed())
-                    return nullptr;
+                    return 0;
             } else if ((member || !known ||
                         (qualifier && kind == NameKind::NotDeclared)) &&
                        !dependent_qualifier &&
-                       (!member ||
-                        member_name_may_be_template(name, qualifier != nullptr,
-                                                    known, scope))) {
+                       (!member || member_name_may_be_template(
+                                       name, qualifier != 0, known, scope))) {
                 bool maybe_var =
                     member && names.declared_as_member_variable_template(name);
                 /* [temp.names]/3: a member function template named without
@@ -615,7 +614,7 @@ NodeIndex Parser::id_expression(bool member)
         return expected("an id-expression", "expr.prim.id");
     }
     if (!qualifier)
-        return nullptr; /* an unqualified-id passes through */
+        return 0; /* an unqualified-id passes through */
     return finish_node(SyntaxKind::QualifiedId, mark, first);
 }
 
@@ -660,11 +659,11 @@ NodeIndex Parser::declarator_id(DeclaratorFacts &facts)
     }
     size_t mark = begin_node();
     TokenIndex first = position;
-    ScopeIndex scope = nullptr;
+    ScopeIndex scope = 0;
     bool known = false;
     NodeIndex qualifier = nested_name_specifier(&scope, &known);
     if (failed())
-        return nullptr;
+        return 0;
     facts.has_id = true;
     facts.id_first = position;
     /* ... and one that names a member of a namespace in the namespace
@@ -685,12 +684,12 @@ NodeIndex Parser::declarator_id(DeclaratorFacts &facts)
     }
     bool dependent_qualifier = qualifier && qualifier_dependent;
     bool template_keyword = qualifier && accept(StandardKeyword::Template);
-    NodeIndex unqualified = nullptr;
+    NodeIndex unqualified = 0;
     size_t id_mark = begin_node();
     if (at(StandardKeyword::Operator)) {
         unqualified = operator_unqualified_id(template_keyword);
         if (failed())
-            return nullptr;
+            return 0;
     } else if (at(PreprocessingOpOrPunc::Tilde)) {
         /* ~ type-name: a destructor ([class.dtor]) */
         size_t tilde_mark = begin_node();
@@ -744,17 +743,17 @@ NodeIndex Parser::declarator_id(DeclaratorFacts &facts)
            which declares no new name */
         SyntaxKind kind = SyntaxKind::TemplateId;
         if (tokens[facts.id_first].kind == TokenKind::Identifier &&
-            unqualified == nullptr)
+            unqualified == 0)
             kind = SyntaxKind::SimpleTemplateId;
         template_id_rest(id_mark, facts.id_first, kind);
         if (failed())
-            return nullptr;
+            return 0;
         facts.template_id = true;
         facts.name = 0;
     }
     facts.id_last = position - 1;
     if (!qualifier)
-        return nullptr; /* an unqualified-id passes through */
+        return 0; /* an unqualified-id passes through */
     facts.qualified_id = true;
     return finish_node(SyntaxKind::QualifiedId, mark, first);
 }

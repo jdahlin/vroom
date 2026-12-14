@@ -38,14 +38,14 @@ NodeIndex Parser::iteration_statement()
     if (k == StandardKeyword::Do) {
         substatement();
         if (failed())
-            return nullptr;
+            return 0;
         if (!accept(StandardKeyword::While))
             return expected("while after the substatement of do", "stmt.do");
         if (!accept(PreprocessingOpOrPunc::LeftParenthesis))
             return expected("'(' after while", "stmt.do");
         expression();
         if (failed())
-            return nullptr;
+            return 0;
         if (!accept(PreprocessingOpOrPunc::RightParenthesis))
             return expected("')' after the expression", "stmt.do");
         if (!accept(PreprocessingOpOrPunc::Semicolon))
@@ -58,7 +58,7 @@ NodeIndex Parser::iteration_statement()
     if (k == StandardKeyword::While) {
         condition(PreprocessingOpOrPunc::RightParenthesis);
         if (failed())
-            return nullptr;
+            return 0;
     } else {
         ParenthesizedParts parts = scan_parenthesized(*this);
         if (parts.range_colon) {
@@ -67,11 +67,11 @@ NodeIndex Parser::iteration_statement()
                     return beyond_this_step();
                 init_statement();
                 if (failed())
-                    return nullptr;
+                    return 0;
             }
             for_range_declaration();
             if (failed())
-                return nullptr;
+                return 0;
             /* N2930 (C++11); before it clang's extension, reported at
                the ':' ([ext:clang_later_edition_features]) */
             if (at(PreprocessingOpOrPunc::Colon) &&
@@ -90,22 +90,22 @@ NodeIndex Parser::iteration_statement()
                 expression();
             }
             if (failed())
-                return nullptr;
+                return 0;
         } else {
             init_statement();
             if (failed())
-                return nullptr;
+                return 0;
             if (!at(PreprocessingOpOrPunc::Semicolon)) {
                 condition(PreprocessingOpOrPunc::Semicolon);
                 if (failed())
-                    return nullptr;
+                    return 0;
             }
             if (!accept(PreprocessingOpOrPunc::Semicolon))
                 return expected("';' after the condition", "stmt.for");
             if (!at(PreprocessingOpOrPunc::RightParenthesis)) {
                 expression();
                 if (failed())
-                    return nullptr;
+                    return 0;
             }
         }
     }
@@ -113,7 +113,7 @@ NodeIndex Parser::iteration_statement()
         return expected("')'", "stmt.iter");
     substatement();
     if (failed())
-        return nullptr;
+        return 0;
     return finish_node(SyntaxKind::IterationStatement, mark, first);
 }
 
@@ -124,24 +124,24 @@ NodeIndex Parser::for_range_declaration()
     TokenIndex first = position;
     attribute_specifier_seq();
     if (failed())
-        return nullptr;
+        return 0;
     DeclSpecifierFacts specifiers;
     decl_specifier_seq(specifiers, false);
     if (failed())
-        return nullptr;
+        return 0;
     if (!specifiers.node)
         return expected("a decl-specifier-seq", "stmt.iter");
     if (structured_binding_follows()) {
         /* [dcl.struct.bind] */
         structured_binding_identifiers();
         if (failed())
-            return nullptr;
+            return 0;
         return finish_node(SyntaxKind::ForRangeDeclaration, mark, first);
     }
     DeclaratorFacts facts;
     declarator(DeclaratorForm::Concrete, facts);
     if (failed())
-        return nullptr;
+        return 0;
     if (facts.name && !facts.qualified_id)
         names.declare(facts.name, NameKind::Other);
     return finish_node(SyntaxKind::ForRangeDeclaration, mark, first);

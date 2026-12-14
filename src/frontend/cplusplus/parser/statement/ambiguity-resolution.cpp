@@ -134,7 +134,7 @@ bool Parser::call_of_undeclared_name(unsigned ahead)
         !at(PreprocessingOpOrPunc::LeftParenthesis, ahead + 1))
         return false;
     uint32_t name = tokens.identifier(position + ahead);
-    ScopeIndex found = nullptr;
+    ScopeIndex found = 0;
     bool dependent = false;
     if (names.lookup_unqualified(name, found, dependent) !=
         NameKind::NotDeclared)
