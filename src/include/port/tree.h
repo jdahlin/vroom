@@ -2,6 +2,7 @@
  * Whole directory trees, over port/fd.h: `rm -rf` and `mkdir -p`.
  *
  *   tree_remove(path)   the path and everything below it; true when it is gone (also when it never was)
+ *   file_copy(from, to) a file's bytes as a new file
  *   tree_copy(from, to) the directory `from` (files and directories) as `to`, a new directory
  *   tree_make(path)     the directory and the parents that are missing; true when it exists
  */
@@ -58,6 +59,23 @@ inline bool tree_make(const char *path)
     return !path_stat(path, &st) && mode_is_directory(st.st_mode);
 }
 
+inline bool file_copy(const char *from, const char *to)
+{
+    int in = file_open_read(from);
+    int out = file_create(to);
+    char buffer[65536];
+    intptr_t n;
+    bool ok = in >= 0 && out >= 0;
+
+    while (ok && (n = file_read_bytes(in, buffer, sizeof buffer)) > 0)
+        ok = file_write_bytes(out, buffer, static_cast<size_t>(n)) == n;
+    if (in >= 0)
+        file_close(in);
+    if (out >= 0)
+        file_close(out);
+    return ok;
+}
+
 inline bool tree_copy(const char *from, const char *to)
 {
     if (!tree_make(to))
@@ -79,18 +97,8 @@ inline bool tree_copy(const char *from, const char *to)
                 return false;
             continue;
         }
-        int in = file_open_read(source);
-        int out = file_create(target);
-        char buffer[65536];
-        intptr_t n;
-
-        if (in < 0 || out < 0)
+        if (!file_copy(source, target))
             return false;
-        while ((n = file_read_bytes(in, buffer, sizeof buffer)) > 0)
-            if (file_write_bytes(out, buffer, static_cast<size_t>(n)) != n)
-                return false;
-        file_close(in);
-        file_close(out);
     }
     return true;
 }

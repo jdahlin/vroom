@@ -15,6 +15,7 @@
 // on a listed one that no longer happens (fix it, then `vtest suite builtin-consistency --bless`).
 // One case per target, the probes of one translation unit of one-line items bisected on a failure.
 #include "check.h"
+#include "port/fd.h"
 #include "port/tree.h"
 #include "regex.h"
 #include <array>
@@ -742,7 +743,7 @@ Probe1 vxx_run_source(int target, const char *language, int level, bool syntax,
         args.add() = text_dup("-c");
         args.add() = text_format("-O%d", level);
         args.add() = text_dup("-o");
-        args.add() = text_dup("/dev/null");
+        args.add() = text_dup(port::NULL_DEVICE);
     }
     args.add() = path;
     char *err = nullptr;

@@ -9,6 +9,7 @@
  * those six drop.
  */
 #include "check.h"
+#include "port/tree.h"
 #include <array>
 #include <stdint.h>
 #include <stdio.h>
@@ -569,8 +570,8 @@ int run_cmdline(const Host &h, const Options &o)
     fx.vtest = text_format("%s/vtest", self.data());
     fx.dir = text_format("%s/vlink-msvc-cmdline", o.out_directory);
     (void)h;
-    if (system(
-            text_format("rm -rf '%s' && mkdir -p '%s/libs'", fx.dir, fx.dir)))
+    if (!port::tree_remove(fx.dir) ||
+        !port::tree_make(text_format("%s/libs", fx.dir)))
         return 1;
     fx.libs = text_format("%s/libs", fx.dir);
     fx.main_obj = assemble(

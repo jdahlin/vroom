@@ -17,6 +17,7 @@
  * The expressions are vtest's own subset (regex.h).  The compiles run in this process (driver::job_run).
  */
 #include "check.h"
+#include "port/fd.h"
 #include "regex.h"
 #include <stdio.h>
 #include <stdlib.h>
@@ -291,7 +292,7 @@ int shape_compile(const ShapeSuite *s, const char *source, const char *triple,
     args.add() = text_format("-fvir-passes=%s", list);
     args.add() = text_dup("-S");
     args.add() = text_dup("-o");
-    args.add() = text_dup("/dev/null");
+    args.add() = text_dup(port::NULL_DEVICE);
     args.add() = text_dup(source);
     /* the dump goes to the process's standard error: this runs in a child of its own */
     Capture capture;

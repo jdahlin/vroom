@@ -97,7 +97,7 @@ char *judge_dump(void *context, int index)
     args.add() = text_format("-fvir-dump-after=%s", d->after);
     args.add() = text_dup("-S");
     args.add() = text_dup("-o");
-    args.add() = text_dup("/dev/null");
+    args.add() = text_dup(port::NULL_DEVICE);
     args.add() = source;
     Capture capture;
     capture_begin(&capture);

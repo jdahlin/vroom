@@ -6,6 +6,7 @@
  * the cases that depend on the target are dropped on another host at collection.
  */
 #include "check.h"
+#include "port/tree.h"
 #include "gcc-directives.h"
 #include <array>
 #include <stdio.h>
@@ -333,9 +334,8 @@ char *judge_directives(void *, int index)
 int run_directives(const Host &h, const Options &o)
 {
     context.directory = text_format("%s/gcc-directives", o.out_directory);
-    char *command = text_format("rm -rf '%s' && mkdir -p '%s'",
-                                context.directory, context.directory);
-    if (system(command))
+    if (!port::tree_remove(context.directory) ||
+        !port::tree_make(context.directory))
         return 1;
     bool x86 = !strncmp(h.triple, "x86_64", 6);
     context.cases.suite = "gcc-directives";

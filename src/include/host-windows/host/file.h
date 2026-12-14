@@ -211,6 +211,12 @@ inline int path_stat(const char *path, FileStat *out)
             errno = EACCES;
         return -1;
     }
+    if (GetFileType(h) ==
+        FILE_TYPE_CHAR) { /* NUL, CON: a device, as /dev/null is */
+        CloseHandle(h);
+        *out = {0, _S_IFCHR | _S_IREAD | _S_IWRITE, 0, 0, 0, 0, {0, 0}};
+        return 0;
+    }
     BY_HANDLE_FILE_INFORMATION info;
     bool ok = GetFileInformationByHandle(h, &info) != 0;
     CloseHandle(h);

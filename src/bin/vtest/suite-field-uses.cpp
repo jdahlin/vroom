@@ -6,6 +6,7 @@
  * -fsyntax-only, one of the three variables missing) and the mode off are cases of their own.
  */
 #include "collect.h"
+#include "port/fd.h"
 #include <array>
 #include <stdio.h>
 #include <stdlib.h>
@@ -93,7 +94,7 @@ void collect_field_uses(const Host &h, const Options &o, Collected *out)
                            text_format("%s/%s", dir, basic), o, true);
         c.id = text_dup("field-uses__refuse-S");
         const std::array<const char *, 6> argv = {
-            "v++", "--target=aarch64-linux-gnu", "-S", "-o", "/dev/null",
+            "v++", "--target=aarch64-linux-gnu", "-S", "-o", port::NULL_DEVICE,
             basic};
         Probe &p =
             probe_add(&c, argv.data(), static_cast<int>(argv.size()), nullptr);

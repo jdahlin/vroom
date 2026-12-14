@@ -7,6 +7,7 @@
 //             may call only functions the program defines itself (the binary128 comparisons of aarch64's
 //             long double, __eqtf2 ..., excepted: vcc has no inline one yet)
 #include "check.h"
+#include "port/fd.h"
 #include "port/tree.h"
 #include <array>
 #include <ctype.h>
@@ -424,7 +425,7 @@ char *judge_sample(int index)
         args.add() = text_dup("-c");
         args.add() = source;
         args.add() = text_dup("-o");
-        args.add() = text_dup("/dev/null");
+        args.add() = text_dup(port::NULL_DEVICE);
         char *err = nullptr;
         int status =
             compile_capture(builtins.scratch, args.v, args.n, &err, nullptr);

@@ -220,9 +220,8 @@ char *judge_replay(ContractsContext *c, const char *target)
         if (command_run(command, true, &output))
             problem = text_format("tu%d: %s", i, output);
         free(command);
-        char *copy =
-            text_format("cp %s %s/%d.reference", assembly, directory, i);
-        if (system(copy))
+        if (!port::file_copy(assembly,
+                             text_format("%s/%d.reference", directory, i)))
             problem = text_dup("cannot copy");
         fprintf(jobs, "-\x1f--target=%s\x1f-std=c23\x1f-S\x1f%s\x1f-o\x1f%s\n",
                 target, source, assembly);

@@ -6,6 +6,7 @@
  * Windows: the job that produces the result lines does.
  */
 #include "check.h"
+#include "port/tree.h"
 #include "msvc-run.h"
 #include <array>
 #include <stdio.h>
@@ -226,8 +227,8 @@ int run_msvc(const Host &h, const Options &o)
 {
     context.root = h.source_root;
     context.directory = text_format("%s/msvc-run", o.out_directory);
-    if (system(text_format("rm -rf '%s' && mkdir -p '%s'", context.directory,
-                           context.directory)))
+    if (!port::tree_remove(context.directory) ||
+        !port::tree_make(context.directory))
         return 1;
     context.cases.suite = "msvc-run";
     for (const JudgeCase &c : judge_cases)

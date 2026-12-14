@@ -12,6 +12,7 @@
  * is non-zero exactly when an error is reported.
  */
 #include "collect.h"
+#include "port/fd.h"
 #include <array>
 #include <stdio.h>
 #include <stdlib.h>
@@ -57,7 +58,7 @@ void collect_diag(const Host &h, const Options &o, Collected *out)
         if (mode && strstr(mode, "-c")) {
             flags.add() = text_dup("-c");
             flags.add() = text_dup("-o");
-            flags.add() = text_dup("/dev/null");
+            flags.add() = text_dup(port::NULL_DEVICE);
         } else
             flags.add() = text_dup("-fsyntax-only");
         flags.add() = text_dup("-fno-color-diagnostics");
