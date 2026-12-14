@@ -1781,6 +1781,16 @@ AnalysisResult SemanticAnalysis::defaulted_copy_assignment(EntityIndex c,
        ref-qualifiers are distinct overloads: this analysis keeps one record
        of the defaulted ones, all trivial and alike */
     bool by_ref = function_ref != RefQualifier::None;
+    /* a copy assignment of the other constness beside the defaulted one:
+       both are trivial and alike, the first one's record stands for them */
+    if (!move && !by_ref && !found.unknown && !found.ambiguous &&
+        x.defaulted_copy_assignment &&
+        x.defaulted_copy_assignment_non_const ==
+            first.operand.cv().has(cv_const)) {
+        /* (the const form takes every argument the other does) */
+        entity_table[c].defaulted_copy_assignment_non_const = false;
+        return AnalysisResult::WellFormed;
+    }
     if (found.unknown || found.ambiguous ||
         (!by_ref && (declared_here || (move && x.defaulted_move_assignment) ||
                      (!move && x.defaulted_copy_assignment))))
