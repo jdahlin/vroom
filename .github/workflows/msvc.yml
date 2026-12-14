@@ -7,9 +7,9 @@
 #            src/test/cxx/run programs (cd src && cmake --workflow --preset msvc)
 #   windows  windows-2025: link.exe links vpp-self.exe, it runs, the unit tests (src/test/common, port) link and
 #            run, and vpp-self.exe compiles the cxx/run programs, which link.exe links and which run against the
-#            exit codes of clang++ -O2 for the same target (bench/msvc-run-tests.ps1 -Oracle; the rows of
-#            bench/msvc-run-known.txt)
-# The same scripts run on the local Windows VM (bench/msvc-self.py, bench/msvc-run-tests.py --on-windows).
+#            exit codes of clang++ -O2 for the same target (bench/msvc-run-tests.ps1 -Oracle), then a Linux job judges
+#            its result lines against the rows of bench/msvc-run-known.txt (vtest msvc-run judge)
+# The same scripts run on the local Windows VM (bench/msvc-self.py).
 name: msvc
 on:
   workflow_call:
@@ -145,6 +145,26 @@ jobs:
           $root = (Get-Location).Path
           ./bench/msvc-run-tests.ps1 -Compile -Oracle -Work "$env:RUNNER_TEMP\run" -Archive "$root\msvc-out\runtests.tgz" `
             -Self "$env:RUNNER_TEMP\vccself" -Root $root -Width ($env:NUMBER_OF_PROCESSORS * 2) | Tee-Object -FilePath $root\results.txt
-          if ($LASTEXITCODE -ne 0) { exit 1 }
-          python -I $root\bench\msvc-run-tests.py --judge $root\results.txt
           exit $LASTEXITCODE
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: msvc-results
+          path: results.txt
+          retention-days: 1
+  judge:
+    # the verdict is vtest's (msvc-out/vtest, built by the cross job): Windows has no vtest
+    needs: windows
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: msvc-cross
+          path: msvc-out
+      - uses: actions/download-artifact@v4
+        with:
+          name: msvc-results
+          path: msvc-results
+      - run: chmod +x msvc-out/vtest && msvc-out/vtest msvc-run judge msvc-results/results.txt

@@ -250,7 +250,7 @@ and nobody compares printed ASTs or message texts.
   (`basic/basic.lookup/basic.lookup.unqual/p3.cpp`), so each test names the
   paragraph it checks: 901 files with `drs`, 663 of them with `expected-error` lines
   (6236).  Ours: the lines with an error.  Compared per line as
-  `bench/vcc-verify.py` does for C: "agree / we reject, clang accepts / we
+  the (deleted) `bench/vcc-verify.py` did for C: "agree / we reject, clang accepts / we
   accept, clang rejects / unsupported".
 - Each disagreement is fixed, or goes to `known-differences.txt` with the
   paragraph or the core issue.
