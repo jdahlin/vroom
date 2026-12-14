@@ -1,5 +1,5 @@
 /* Linux pthread stress for atomic record snapshots (two writers, two readers).
- * Build with vpp -O1 -S plus target libc include paths, assemble/link with
+ * Build with v++ -O1 -S plus target libc include paths, assemble/link with
  * clang -pthread; run natively on x86-64 or qemu-aarch64 -L /usr/aarch64-linux-gnu.
  * Each loaded 8-byte record must be one complete store: hi == ~lo.
  */

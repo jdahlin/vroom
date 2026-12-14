@@ -62,7 +62,7 @@ NI unsigned dr_loop(unsigned x, unsigned n)
     return x;
 }
 #if defined(__x86_64__) || defined(__aarch64__)
-/* Compile-only naked probe: vpp currently still emits a prologue for this
+/* Compile-only naked probe: v++ currently still emits a prologue for this
    valid asm-only body, so executing its raw return would skip frame restore.
    Keep that existing gap visible without making this DCE test execute it. */
 __attribute__((naked, noinline)) unsigned dr_naked(void)

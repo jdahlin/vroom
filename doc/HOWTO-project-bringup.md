@@ -34,7 +34,7 @@ change.
 
 The command line of a TU comes from the reference build's `ninja -C
 work/v8-root/v8/out/clang -t commands d8` (the `-c SRC` line, without `-MD`,
-`-MF`, `-o`).  Run `build/linux/src/vpp` with those arguments from the build
+`-MF`, `-o`).  Run `build/linux/src/v++` with those arguments from the build
 directory, `-c SRC -o /dev/null`; `run.py`'s `compile_one` is exactly that.
 Do not keep a copy of this as a script: import `run.py` and call
 `commands()` and `compile_one()`.
@@ -43,7 +43,7 @@ Do not keep a copy of this as a script: import `run.py` and call
 
 Read the line the error names (the first error hides the rest: fix it, run the
 TU again).  Write a 10-line test with the same shape and check it with
-`vpp -x c++ -std=c++20 -fsyntax-only` and against `clang++` (clang is the
+`v++ -x c++ -std=c++20 -fsyntax-only` and against `clang++` (clang is the
 reference).  A reduction goes in `src/test/cxx/` with the other tests of its
 clause, not in the scratchpad.
 

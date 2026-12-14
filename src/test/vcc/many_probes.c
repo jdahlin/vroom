@@ -1,7 +1,7 @@
 /*
  * More distinct include probes than the lexer's file cache has buckets
  * (65536): its open-addressing table filled up and the probe loop never
- * ended.  vpp --batch on PostgreSQL's 1574 TUs (many -I dirs, every missing
+ * ended.  v++ --batch on PostgreSQL's 1574 TUs (many -I dirs, every missing
  * candidate cached) hung there.  This file includes itself as a binary tree
  * of depth 16; each leaf asks __has_include for a new name.
  */

@@ -1,5 +1,5 @@
 // The direct builder's regressions that need x86-64, exceptions or a second
-// definition of memcpy: built by vpp -fvir-cxx=only, linked by clang++ with
+// definition of memcpy: built by v++ -fvir-cxx=only, linked by clang++ with
 // other.cpp and run (bench/vcc-vir-x86.py).  Exit status: the failed check.
 extern "C" void *memcpy(void *, const void *, unsigned long);
 extern int copies;
