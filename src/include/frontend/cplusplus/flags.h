@@ -1,3 +1,4 @@
+/* flags.h: a typed set of flags over an enumeration (bit operations that keep the type). */
 #pragma once
 
 #include <concepts>

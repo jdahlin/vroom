@@ -1,3 +1,4 @@
+/* enum-array.h: an array indexed by an enumeration, sized by the enumeration's count. */
 #pragma once
 
 #include <stddef.h>

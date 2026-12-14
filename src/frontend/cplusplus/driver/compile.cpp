@@ -1,3 +1,4 @@
+/* compile.cpp: one C++ translation unit for the driver (parse, analyse, lower, write). */
 #include <array>
 #include "port/image-zone.h"
 #include <stdlib.h>

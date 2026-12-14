@@ -1,3 +1,4 @@
+/* jump.h: setjmp and longjmp as the host compiler spells them (VSETJMP). */
 #ifndef VCC_HOST_JUMP_H
 #define VCC_HOST_JUMP_H
 #include <setjmp.h>
