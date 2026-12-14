@@ -1,4 +1,4 @@
-/* ld_main: the entry point vccd and vlink call for one link. */
+/* ld_main: the entry point vlink call for one link. */
 
 #include "port/sync.h"
 #include "common/response-files.h"

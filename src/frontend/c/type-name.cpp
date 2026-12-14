@@ -308,7 +308,7 @@ CC_PRIVATE void type_spell(cc::Context *c, cc::AstQualifiedType t,
     common::buffer_append(out, b.p, b.n);
 }
 
-/* the next of the TU's 8 type-name buffers (per TU: vccd compiles on many threads) */
+/* the next of the TU's 8 type-name buffers (per TU) */
 struct TypeName {
     common::Buffer buffer;
     char bytes[4096];

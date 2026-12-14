@@ -1083,8 +1083,7 @@ static uint32_t macho_section_index_find(uint32_t osi, const uint32_t *order,
     return 0;
 }
 
-/* one link; the state is the link's own (struct macho_context), so vccd's workers can run
-   several at once; only the libSystem export table is shared (macho_libsystem_load) */
+/* one link; the state is the link's own (struct macho_context), so several can run at once; only the libSystem export table is shared (macho_libsystem_load) */
 static int macho_link_finish(MachoContext *ctx, const char **inputs, int status)
 {
     free(inputs);

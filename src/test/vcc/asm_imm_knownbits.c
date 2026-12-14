@@ -4,7 +4,7 @@
    PIE_E1 in asm-offsets.c (`arm64_use_ng_mappings ? PTE_NG : 0`,
    `lpa2_is_enabled() ? 0 : ...`).  Clang takes it from LLVM's known bits at
    -O1 and above; vcc failed with "impossible constraint in asm: 'i'" and
-   vccd sent the file to clang.  The call inside must still be made. */
+   the build fell back to clang.  The call inside must still be made. */
 #include <stdlib.h>
 
 volatile _Bool flag = 1;

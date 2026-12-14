@@ -361,6 +361,8 @@ VPRIV bool x64_vir_function_lower(CodegenContext *e, uint32_t sym,
     X64VirContext L = {
         .context = e, .function = f, .allocation = &V->allocation, .ms = ms};
     L.has_returns_twice = builtin_setjmp;
+    L.avx = x86_feature_has(cc::x86_features_get(e->compile_context, sym),
+                            X86_FEATURE_AVX);
     L.bmi2 = x86_feature_has(cc::x86_features_get(e->compile_context, sym),
                              X86_FEATURE_BMI2);
     vir::TargetRegisters regs = {
@@ -681,6 +683,13 @@ VPRIV bool x64_vir_function_lower(CodegenContext *e, uint32_t sym,
     if (variadic && !ms)
         x64::vir_variadic_save_area_store(&L);
     L.uses_ymm = L.vector_size > 16;
+    /* (32-byte block moves are ymm instructions too, in a function of no wider value) */
+    for (const auto &insn : common::vspan(f->insns, f->insn_count))
+        if (L.avx &&
+            (insn.op == vir::Op::Memcpy || insn.op == vir::Op::Memset) &&
+            x64_vir_memory_block_is_small(f, &insn) &&
+            x64_vir_constant_bits(&f->insns[insn.c]) >= 32)
+            L.uses_ymm = true;
     codegen::virbuild_slots_place(e, f, L.slot, virbuild_walk_slot_temporary);
     virbuild_debug_locals_place(e, L.slot);
     /* spill slots, the largest first (no padding between them) */

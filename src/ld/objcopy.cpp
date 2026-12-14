@@ -53,7 +53,7 @@ constexpr auto OBJCOPY_NONE = 0xffffffffu;
 namespace ld
 {
 
-/* the run's diagnostics: one run at a time per process (vccd_objcopy_run takes a lock) */
+/* the run's diagnostics: one run at a time per process */
 static ld::Diagnostics objcopy_diagnostics = {.program = "vobjcopy"};
 
 static void objcopy_error_report(const char *fmt, ...) VFORMAT(1, 2);

@@ -4,9 +4,7 @@
  * Mach-O links, vobjcopy and vnm (struct ld_diagnostics in ld/ld.h; each run
  * has its own), and the ELF linker's two wrappers on its context.
  *
- * This file is part of ld.c's unity TU, which is compiled twice (ld.o for
- * vlink, ldlib.o for vccd); the public functions are defined once in each
- * binary because a binary links only one of the two.
+ * This file is part of ld.c's unity TU.
  */
 
 #include "common/attributes.h"

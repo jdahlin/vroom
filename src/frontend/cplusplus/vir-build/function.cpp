@@ -1004,6 +1004,8 @@ class Emitter
     Value dynamic_cast_pointer(const SemanticNode &n);
     Value dynamic_cast_reference(const SemanticNode &n);
     bool bind_aggregate_this(const SemanticNode &n);
+    bool vector_literal(const Address &x, QualifiedType element, NodeList items,
+                        uint32_t count);
     bool initialize_list(const Address &x, QualifiedType t,
                          const SemanticNode &n);
     bool initialize(const Address &x, QualifiedType t, SemanticIndex init);
@@ -9378,6 +9380,39 @@ bool Emitter::bind_aggregate_this(const SemanticNode &n)
     return true;
 }
 
+/* [ext:gnu_vector_size] a 16-byte vector of 4 or 2 lanes built in a register
+   (zero, the listed lanes inserted) and stored whole: the lanes written one by
+   one are not forwarded to the load of the vector that follows.  False when
+   the lanes are of another shape (the caller writes them to memory) */
+bool Emitter::vector_literal(const Address &x, QualifiedType element,
+                             NodeList items, uint32_t count)
+{
+    Scalar lane = Scalar::I64;
+    if (!scalar_of(element, lane) || lane == Scalar::Ptr ||
+        ::codegen::gen::scalar_size(lane) < 4)
+        return false;
+    if (count > 16 / ::codegen::gen::scalar_size(lane))
+        return false;
+    for (uint32_t i = 0; i < count; i++) {
+        Scalar given = Scalar::I64;
+        if (!scalar_of(node(items[i]).type, given) || given != lane)
+            return false;
+    }
+    vir::Type t = asm_lanes(lane);
+    Value zero = b->integer(::codegen::gen::scalar_type(lane), 0);
+    if (::codegen::gen::scalar_is_float(lane))
+        zero = b->floating(::codegen::gen::scalar_type(lane), 0.0);
+    Value v = b->splat_lanes(t, zero);
+    for (uint32_t i = 0; i < count; i++) {
+        Value item = value(items[i]);
+        if (!item)
+            return false;
+        v = b->insert_lane(t, v, item, i);
+    }
+    b->store_vector(x.at, v, x.align);
+    return true;
+}
+
 bool Emitter::initialize_list(const Address &x, QualifiedType t,
                               const SemanticNode &n)
 {
@@ -9422,7 +9457,29 @@ bool Emitter::initialize_list(const Address &x, QualifiedType t,
             vector(node(items[0]).type))
             return initialize(x, t, items[0]);
         uint64_t element = a.size_of_type(k.operand);
-        b->fill(x.at, x.align, 0, size);
+        /* the lanes that are zero constants are the fill itself: one store
+           of the whole vector (what _mm256_setzero_si256 is), not lane
+           stores that the load of the vector cannot be forwarded from */
+        bool all_zero = true;
+        for (uint32_t i = 0; i < initializer_list_node.elements_count(); i++) {
+            const SemanticNode *lane = &node(items[i]);
+            /* (an int zero converted to the lane's type) */
+            while (lane->kind == SemanticNode::Kind::Conversion)
+                lane =
+                    &node(lane->as<SemanticNode::Kind::Conversion>().operand());
+            all_zero = all_zero && lane->kind == SemanticNode::Kind::Constant &&
+                       lane->evaluation == Constness::Constant &&
+                       !lane->as<SemanticNode::Kind::Constant>().constant();
+        }
+        if (all_zero || initializer_list_node.elements_count() * element < size)
+            b->fill(x.at, x.align, 0, size);
+        if (all_zero)
+            return true;
+        if (size == 16 && x.align >= 8 &&
+            integer_vector(16) != vir::Type::Void &&
+            vector_literal(x, k.operand, items,
+                           initializer_list_node.elements_count()))
+            return true;
         for (uint32_t i = 0; i < initializer_list_node.elements_count(); i++) {
             Scalar lane = Scalar::I64;
             if (!scalar_of(node(items[i]).type, lane))

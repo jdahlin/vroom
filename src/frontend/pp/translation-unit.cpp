@@ -254,7 +254,7 @@ pp::Context *pp_open(const pp::Opts *o)
         return nullptr;
     }
     {
-        /* a fatal error here (unbalanced conditionals) ends the TU, not the process (vccd) */
+        /* a fatal error here (unbalanced conditionals) ends the TU, not the process */
         jmp_buf jb;
 
         p->fatal_jump = &jb;

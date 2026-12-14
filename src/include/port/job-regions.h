@@ -61,7 +61,7 @@ struct JobRegion {
 
 #define VJOB_REGION_SCRATCH ((size_t)-1)
 /* what a region keeps resident for the next job, per region: a long-lived
-   process (vbuild, vccd) holds this much of every region of every set */
+   process (vbuild) holds this much of every region of every set */
 #define VJOB_REGION_KEEP ((size_t)4 << 20)
 #define VJOB_REGION_MIN ((size_t)64 << 20)
 #define VJOB_REGION_PAGE                                                       \

@@ -421,7 +421,7 @@ int translation_unit_run(pp::Context *p, const cc::Options *o)
     auto *c = static_cast<cc::Context *>(malloc(sizeof(cc::Context)));
     int errors = 0;
 
-    port::once(&once, cc::tables_init); /* vccd runs TUs on many threads */
+    port::once(&once, cc::tables_init);
     if (o->std == 23) {
         cc::keyword_map = cc::keyword_map_c23;
     } else if (o->strict_std) {

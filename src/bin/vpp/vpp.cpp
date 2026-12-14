@@ -18,7 +18,7 @@
  *                                 many TUs in one process on N threads (-j,
  *                                 else VCC_JOBS, else 6: the budget of the
  *                                 shared pool, nested emit included; one
- *                                 token cache, like vccd); JOBS has one TU per
+ *                                 token cache); JOBS has one TU per
  *                                 line: REF.i, then the args, all separated by
  *                                 \x1f.  Output is discarded unless --cmp
  *                                 (compare with REF.i).  Prints the wall time.
@@ -370,7 +370,7 @@ namespace
 {
 
 /* compiles recurse (the front ends): the main thread's stack may grow as far
-   as vccd's workers' (16 MiB), where the shell's usual 8 MiB ends a TU about
+   as a worker thread's (16 MiB), where the shell's usual 8 MiB ends a TU about
    1000 instantiations deep.  Linux grows it to the limit as it is touched;
    where that cannot be raised the stack guard keeps to what there is */
 void stack_limit_raise()

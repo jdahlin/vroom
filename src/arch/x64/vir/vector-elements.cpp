@@ -1,7 +1,7 @@
 /*
  * x86-vector-elements: vector-elements' 256- and 512-bit vectors, x86-64's own (I64x4 and I64x8
  * are AVX2's and AVX-512's), on the shared scan (include/vir/vector-elements.h): one value in
- * every element by vsplat or a broadcast, a 256-bit one from 32- and 64-bit stores by vsplat and
+ * every element by vsplat or a broadcast, a 256-bit one from 16-, 32- and 64-bit stores by vsplat and
  * pblendd.  A row of x86-64 alone, after vector-elements.
  */
 #include "lowering-internal.h"
@@ -29,9 +29,9 @@ uint32_t x86_code(const char *name)
     return x64_x86_operator_code(name);
 }
 
-/* a 256-bit vector of 32- and 64-bit stores of different values: each 64 bits to every lane,
- * then blended into its own; 0 when the stores are not those.  (Built in registers: a load of
- * the slot could not be forwarded from the narrower stores.) */
+/* a 256-bit vector of 16-, 32- and 64-bit stores of different values: each 64 bits to every
+ * lane, then blended into its own; 0 when the stores are not those.  (Built in registers: a
+ * load of the slot could not be forwarded from the narrower stores.) */
 uint32_t blend(const Builder &W, const Elements *E, vir::Type ty)
 {
     std::array<uint32_t, 4> word;
@@ -45,44 +45,59 @@ uint32_t blend(const Builder &W, const Elements *E, vir::Type ty)
         if (width == 8) {
             if (W.type(E->value[at]) != vir::Type::I64)
                 return 0;
-        } else if (width != 4 || E->width[at + 4] != 4) {
+            continue;
+        }
+        if (width != 4 && width != 2)
             return 0;
-        } else {
-            /* (what as_i32 takes) */
-            for (uint32_t i = 0; i < 2; i++) {
-                vir::Type type = W.type(E->value[at + 4 * i]);
+        for (uint32_t i = 0; i < 8; i += width) {
+            vir::Type type = W.type(E->value[at + i]);
 
-                if (type != vir::Type::I32 && type != vir::Type::I64 &&
-                    type != vir::Type::F32)
-                    return 0;
-            }
+            /* (what as_i32 takes) */
+            if (E->width[at + i] != width ||
+                (type != vir::Type::I32 && type != vir::Type::I64 &&
+                 type != vir::Type::F32))
+                return 0;
         }
     }
     for (uint32_t q = 0; q < 4; q++) {
-        uint32_t at = 8 * q;
+        uint32_t at = 8 * q, width = E->width[at];
 
         word[q] = E->value[at];
-        if (E->width[at] == 8)
+        if (width == 8)
             continue;
         bool reused = false;
 
-        for (uint32_t before = 0; before < q && !reused; before++)
-            if (E->width[8 * before] == 4 &&
-                same(W.f, E->value[8 * before], E->value[at]) &&
-                same(W.f, E->value[8 * before + 4], E->value[at + 4])) {
-                word[q] = word[before]; /* (the same two values) */
+        for (uint32_t before = 0; before < q && !reused; before++) {
+            bool equal = E->width[8 * before] == width;
+
+            for (uint32_t i = 0; i < 8 && equal; i += width)
+                equal = same(W.f, E->value[8 * before + i], E->value[at + i]);
+            if (equal) {
+                word[q] = word[before]; /* (the same values) */
                 reused = true;
             }
+        }
         if (reused)
             continue;
-        std::array<uint32_t, 2> half;
+        uint64_t mask = (1ull << 8 * width) - 1;
 
-        for (uint32_t i = 0; i < 2; i++)
-            half[i] = W.insn(vir::Op::Ext, vir::Type::I64,
-                             as_i32(W, E->value[at + 4 * i]), 0, 0);
-        half[1] = W.insn(vir::Op::Shl, vir::Type::I64, half[1],
-                         W.constant(vir::Type::I64, 32), 0);
-        word[q] = W.insn(vir::Op::Or, vir::Type::I64, half[0], half[1], 0);
+        word[q] = 0;
+        for (uint32_t i = 0; i < 8; i += width) {
+            uint32_t lane = W.insn(vir::Op::Ext, vir::Type::I64,
+                                   as_i32(W, E->value[at + i]), 0, 0);
+
+            /* (a 16-bit lane's value is held in 32 bits: its upper half is not the lane's) */
+            if (width == 2)
+                lane = W.insn(
+                    vir::Op::And, vir::Type::I64, lane,
+                    W.constant(vir::Type::I64, static_cast<int64_t>(mask)), 0);
+            if (i)
+                lane = W.insn(vir::Op::Shl, vir::Type::I64, lane,
+                              W.constant(vir::Type::I64, 8 * i), 0);
+            if (word[q])
+                lane = W.insn(vir::Op::Or, vir::Type::I64, word[q], lane, 0);
+            word[q] = lane;
+        }
     }
     for (uint32_t q = 0; q < 4; q++) {
         if (q && word[q] == word[0])

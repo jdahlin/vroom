@@ -42,7 +42,8 @@ struct X64VirContext {
     bool may_fall_through, scratch_register10;
     bool has_returns_twice;
     bool tail, ret32; /* sibling calls: virbuild_call_is_sibling's */
-    bool bmi2;        /* shlx, shrx, sarx: a count in any register */
+    bool avx;  /* 32-byte moves (vmovups ymm) in block copies and fills */
+    bool bmi2; /* shlx, shrx, sarx: a count in any register */
     bool
         uses_ymm; /* 256- or 512-bit values: vzeroupper before calls and returns */
     int vector_size; /* the widest value's bytes, at least 16 */

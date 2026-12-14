@@ -9,7 +9,7 @@
  *
  * ld_main() is reentrant across calls; it runs one ELF link at a time (it
  * takes a lock), while Mach-O links, whose state is their own, run
- * concurrently; vccd can call it directly.  Relative paths are resolved against
+ * concurrently.  Relative paths are resolved against
  * dirfd.  Diagnostics go to err.
  */
 #ifndef VCC_LD_H

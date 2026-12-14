@@ -2,10 +2,9 @@
  * job.c: one compile job from a clang command line (driver_job_run): parse the options, then run one of
  * four modes (--cmp token comparison, -S/-c compile, assembler source, plain -E) and write the output.
  *
- * Callers: vpp (parity tests) and vccd (server/dispatch.cpp, compile.c, probe.c, host-programs.c), one
+ * Callers: vpp, one
  * job per call and per thread.  The job is thread safe and touches no process state: the working
- * directory, environment and file descriptors come in through driver_environment (driver.h), so under vccd
- * they are the client's.  The only per-thread state is the buffer regions (job-buffer.c) and the
+ * directory, environment and file descriptors come in through driver_environment (driver.h).  The only per-thread state is the buffer regions (job-buffer.c) and the
  * object state (output.c: one assembler, one ElfObj, one output buffer per thread).
  *
  * The order in driver_job_run_one matters: the option loop (cmdline.c) and its checks come first, defaults
@@ -30,7 +29,7 @@
 namespace driver
 {
 
-/* -g's compilation directory: the client's (vccd) or the process' (into buf) */
+/* -g's compilation directory: the job's own or the process' (into buf) */
 static const char *debug_directory(const driver::Job *job,
                                    const driver::Environment *env, char *buf,
                                    size_t size)
@@ -43,7 +42,7 @@ static const char *debug_directory(const driver::Job *job,
     return port::path_current_directory(buf, size);
 }
 
-/* a variable of the job's environment: the client's under vccd */
+/* a variable of the job's environment: the job's own */
 VPRIV const char *environment_get(const driver::Environment *env,
                                   const char *name)
 {
@@ -239,11 +238,8 @@ static void job_pp_options_finish(driver::Job *job,
     }
     job->pp_options.cwd = env->cwd;
     job->pp_options.errfd = job->errfd;
-    job->pp_options.dsink = env->diagnostic_sink;
     if (job->diagnostic_color) {
         job->pp_options.diag_color = job->diagnostic_color;
-    } else if (env->error_is_terminal) {
-        job->pp_options.diag_color = 1;
     } else {
         job->pp_options.diag_color = 0;
     }
@@ -617,8 +613,6 @@ static void job_compile(driver::Job *job, pp::Context *p,
         outrename = driver::output_temporary_name(outtmp.data(), sizeof(outtmp),
                                                   path.data());
         fd = port::file_create(outtmp.data(), 0666);
-        if (fd >= 0 && outrename)
-            driver::output_mode_set(fd);
         if (fd < 0) {
             dprintf(job->errfd, "vcc: error: cannot open %s\n",
                     job->output_file);
@@ -651,8 +645,6 @@ static void job_compile(driver::Job *job, pp::Context *p,
     }
     job->output_temporary_fd = -1;
     if (fd >= 0) {
-        if (!job->status && driver::client_is_gone())
-            job->status = 1; /* (the temporary is removed below) */
         if (port::file_close(fd) ||
             (!job->status && outrename &&
              port::path_rename(outtmp.data(), outpath.data()))) {
@@ -890,8 +882,7 @@ static VNOINLINE int job_run_one(int argc, char **argv,
         goto out;
     if (driver::target_features_check(job, argc, argv))
         goto out;
-    common::job_fail_fd =
-        job->errfd; /* (vccd: the client's stderr, not the server's) */
+    common::job_fail_fd = job->errfd; /*  */
     common::job_name = job->main_file;
     common::job_internal_error = false;
     if (driver::cmdline_check(job))

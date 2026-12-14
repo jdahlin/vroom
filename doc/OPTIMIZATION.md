@@ -149,7 +149,9 @@ What a function gets, in order (the rows of `codegen/vir/pass-table.c`):
    `vector-elements` (`vir/pass/vector-elements.cpp`) builds a vector that a slot's element
    stores have just filled (the set intrinsics) with `vsplat` and `vinsert`, and on x86-64
    `x86-vector-elements` (`arch/x64/vir/vector-elements.cpp`) the 256- and 512-bit ones
-   (vsplat, `vpbroadcast`, `vpblendd`);
+   (vsplat, `vpbroadcast`, `vpblendd`; from 16-, 32- and 64-bit stores; at -O0 and -O1 too, as
+   `x86-vector-elements-below-o2`, where a set intrinsic's lanes are separate loads: a 32-byte
+   load of narrower stores is not forwarded and stalls);
    `slot-address-loads` (`vir/pass/slot-address-loads.cpp`) turns a load
    through a choice of slot addresses (a select or block parameter: an
    inlined function returning a reference to an argument) into a choice of

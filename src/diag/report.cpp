@@ -36,40 +36,6 @@ void diag_report_extended(pp::Context *p, const pp::DiagInfo *d,
 
 /* ---------------- exported for the parser ---------------- */
 
-/* vccd's dedup: a warning in an included file, printed by another TU of this build */
-static VNOINLINE VCOLD bool diag_sink_is_duplicate(pp::Context *p,
-                                                   const pp::DiagRecord *d)
-{
-    const pp::FileEntry *e;
-    const char *name;
-    uint32_t nl;
-    uint32_t line;
-    uint32_t col;
-    std::array<uint32_t, 2> lc;
-    uint64_t h = 1469598103934665603ull;
-
-    if (d->loc == UINT32_MAX || !pp::location_is_valid(p, d->loc, &e) ||
-        e->lex_file == p->files[0].lex_file ||
-        !pp::diag_location_presumed(p, d->loc, &name, &nl, &line, &col))
-        return false;
-#define DH(ptr, len)                                                           \
-    do {                                                                       \
-        const unsigned char *q_ = (const unsigned char *)(ptr);                \
-        for (size_t k_ = 0; k_ < (size_t)(len); k_++)                          \
-            h = (h ^ q_[k_]) * 1099511628211ull;                               \
-        h *= 31;                                                               \
-    } while (0)
-    lc[0] = line, lc[1] = col;
-    DH(e->lex_file->path, strlen(e->lex_file->path));
-    DH(lc.data(), sizeof lc);
-    if (d->flag)
-        DH(d->flag, strlen(d->flag));
-    if (d->msg)
-        DH(d->msg, strlen(d->msg));
-#undef DH
-    return p->options->dsink->seen(p->options->dsink, h);
-}
-
 void diag_record_emit(pp::Context *p, pp::DiagRecord *d)
 {
     int fd;
@@ -93,12 +59,6 @@ void diag_record_emit(pp::Context *p, pp::DiagRecord *d)
         p->diagnostic_tail = d;
     }
     pp::expansion_notes_adjust(p, top, d);
-    if (p->options->dsink && d == top && d->level == pp::DiagLevelWarning &&
-        p->options->dsink->dedup && diag_sink_is_duplicate(p, d)) [[unlikely]] {
-        d->dup = 1;
-        p->options->dsink->ndup++;
-        return;
-    }
     if (top->dup)
         return; /* a note of a left-out warning */
     if (p->options->diag_format == pp::DiagFormatJson) {
@@ -197,13 +157,6 @@ void diag_summary_print(pp::Context *p)
     else if (p->warning_count)
         n = snprintf(b.data(), sizeof(b), "%d warning%s generated.\n",
                      p->warning_count, p->warning_count > 1 ? "s" : "");
-    if ((p->options->dsink && p->options->dsink->ndup) &&
-        n < static_cast<int>(sizeof(b))) [[unlikely]]
-        n += snprintf(b.data() + n, sizeof(b) - static_cast<size_t>(n),
-                      "%u header warning%s left out: printed by another TU of "
-                      "this build.\n",
-                      p->options->dsink->ndup,
-                      p->options->dsink->ndup > 1 ? "s" : "");
     if (n)
         (void)!port::file_write_bytes(
             fd, b.data(),
@@ -246,9 +199,6 @@ void diag_finish(pp::Context *p)
     pp::diag_json_record_flush(p);
     if (p->options->diag_patch || p->options->fix_apply) [[unlikely]]
         pp::diag_fixit_output(p);
-    if (p->options->dsink && p->options->dsink->record && p->diagnostic_head)
-        [[unlikely]]
-        pp::diag_sink_records_send(p);
     if (p->options->diag_format == pp::DiagFormatSarif ||
         p->options->sarif_file) {
         common::Buffer b = {.p = nullptr};

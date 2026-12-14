@@ -1,9 +1,8 @@
 /*
- * vld: the ELF linker (vlink, and ld_main inside vccd), as one translation
+ * vld: the ELF linker (vlink), as one translation
  * unit: this file includes its parts in order (VCC_UNITY).  ld-internal.h
  * is what they share; with `make VCC_UNITY=` each part compiles alone.
- * ld/ld.o (with VLD_MAIN: main() of vlink, vobjcopy and vnm) and
- * ld/ldlib.o (for vccd) are both built from this file.
+ * ld/ld.o (with VLD_MAIN: main() of vlink, vobjcopy and vnm).
  *
  * It links ELF64 relocatable objects for arm64 and x86-64, from files and
  * archives (thin and regular), into executables, shared objects (-shared)

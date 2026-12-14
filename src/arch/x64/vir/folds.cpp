@@ -878,11 +878,13 @@ VPRIV void x64_vir_memory_block_lower(X64VirContext *L, const vir::Insn *i,
     auto n =
         static_cast<uint64_t>(x64_vir_constant_bits(&L->function->insns[i->c]));
     bool copy = i->op == vir::Op::Memcpy;
+    /* (-mgeneral-regs-only, -mno-sse: 8-byte moves through a general register) */
+    bool vector = !x64_target_has_no_simd(e);
     if (!copy) {
-        if (n >= 16)
+        if (n >= 16 && vector)
             x64_record_emit_three_registers(e, X64OpFxor, 16, Xmm0 + 14,
                                             Xmm0 + 14, Xmm0 + 14);
-        if (n & 15)
+        if (n & 15 || !vector)
             x64_record_emit_move_immediate(e, L->general_temporary, 0);
     }
     CodegenLvalue to = x64_vir_memory_operand(L, i->a, dst), from = {.kind = 0};
@@ -890,7 +892,11 @@ VPRIV void x64_vir_memory_block_lower(X64VirContext *L, const vir::Insn *i,
         from = x64_vir_memory_operand(L, i->b, src);
     for (uint64_t off = 0; off < n;) {
         unsigned width = 0;
-        if (n - off >= 16) {
+        /* a 32-byte vector read back whole (an AVX intrinsic's operand) must
+           not come from narrower stores: they do not forward */
+        if (vector && L->avx && n - off >= 32) {
+            width = 32;
+        } else if (vector && n - off >= 16) {
             width = 16;
         } else if (n - off >= 8) {
             width = 8;
@@ -902,7 +908,7 @@ VPRIV void x64_vir_memory_block_lower(X64VirContext *L, const vir::Insn *i,
             width = 1;
         }
         int scratch = 0;
-        if (width == 16) {
+        if (width >= 16) {
             scratch = Xmm0 + 14;
         } else {
             scratch = L->general_temporary;

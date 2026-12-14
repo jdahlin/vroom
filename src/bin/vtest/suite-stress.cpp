@@ -1,12 +1,10 @@
 /*
  * The stress suite: pathological inputs must fail cleanly, never crash (TODO.md).  Every case is generated
- * into a directory of its own and compiled by vpp (vpp/NAME) or sent through the vcc shim to a private vccd
- * (vccd/NAME: one bad TU must not take the server with it, and the server must still compile a normal TU
- * after it).  What a case expects:
+ * into a directory of its own and compiled by vpp (vpp/NAME)).  What a case expects:
  *   ok        valid input: exit 0
  *   error     invalid or unreasonable input: exit 1..127, a diagnostic and the case's pattern
  *   any       either, as long as nothing crashes
- *   batch     several files in one `vpp --batch -j 4` (vccd: concurrent clients), some invalid: exit 1
+ *   batch     several files in one `vpp --batch -j 4`, some invalid: exit 1
  *   batch-ok  the same, all valid: exit 0
  * A signal, a timeout, vcc's internal-error status or a sanitizer report is a failure.
  */
@@ -890,7 +888,6 @@ char *judge_stress(void *context, int index)
     char *full = text_dup(ctx->cases.names[index]); /* MODE/NAME */
     char *slash = strchr(full, '/');
     *slash = 0;
-    bool use_vccd = !strcmp(full, "vccd");
     const StressCase *found = nullptr;
     for (const StressCase &c : table)
         if (!strcmp(c.name, slash + 1))
@@ -909,37 +906,12 @@ char *judge_stress(void *context, int index)
     const char *dir = directory.data();
     generate(c, dir, ctx->root);
     char *vpp = text_format("%s/vpp", ctx->build);
-    char *vcc = text_format("%s/vcc", ctx->build);
-    pid_t server = 0;
-    char *socket_path = text_format("%s/vccd.sock", dir);
-    if (use_vccd) {
-        server = fork();
-        if (server == 0) {
-            int null = open("/dev/null", O_WRONLY);
-            dup2(null, 1);
-            dup2(null, 2);
-            char *vccd = text_format("%s/vccd", ctx->build);
-            execl(vccd, vccd, "--sock", socket_path, "-j", "4",
-                  static_cast<char *>(nullptr));
-            _exit(127);
-        }
-        for (int i = 0; i < 500 && access(socket_path, F_OK); i++)
-            usleep(20000);
-    }
     char *problem = nullptr;
     int status = 0;
     char *err = nullptr;
     double seconds = 0;
     const char *main_file = c.main_file;
-    bool x86_assembly =
-        strstr(main_file, ".s") && strstr(c.args, "--target=x86_64-linux-gnu");
-    bool cpp = strstr(main_file, ".cpp") != nullptr;
     const char *program = vpp;
-    if (use_vccd && !x86_assembly && !cpp)
-        program = vcc;
-    const char *environment_name = nullptr;
-    if (use_vccd && program == vcc)
-        environment_name = "VCC_SOCK";
     if (is_batch(c)) {
         std::array<char *, 24> mains = {};
         int count = 0;
@@ -953,83 +925,36 @@ char *judge_stress(void *context, int index)
             mains[1] = text_dup("f.c");
             count = 2;
         }
-        if (use_vccd) {
-            std::array<pid_t, 24> pids = {};
-            for (int i = 0; i < count; i++) {
-                char *errpath = text_format("%s/err%d", dir, i);
-                pids[static_cast<size_t>(i)] = fork();
-                if (pids[static_cast<size_t>(i)] == 0) {
-                    if (chdir(dir))
-                        _exit(126);
-                    int e = open(errpath, O_WRONLY | O_CREAT | O_TRUNC, 0666);
-                    dup2(e, 2);
-                    int null = open("/dev/null", O_WRONLY);
-                    dup2(null, 1);
-                    setenv("VCC_SOCK", socket_path, 1);
-                    char *output =
-                        text_format("%s.s", mains[static_cast<size_t>(i)]);
-                    execl(vcc, vcc, "--target=aarch64-linux-gnu", "-nostdinc",
-                          "-ffreestanding", "-fsyntax-only", "-S", "-o", output,
-                          mains[static_cast<size_t>(i)],
-                          static_cast<char *>(nullptr));
-                    _exit(127);
-                }
-            }
-            status = 0;
-            double started = now();
-            for (int i = 0; i < count; i++) {
-                int st = 0;
-                waitpid(pids[static_cast<size_t>(i)], &st, 0);
-                int rc = 128 + 1;
-                if (WIFEXITED(st))
-                    rc = WEXITSTATUS(st);
-                else
-                    rc = 128 + WTERMSIG(st);
-                if (status < 128 && (rc >= 128 || rc > status))
-                    status = rc;
-            }
-            seconds = now() - started;
-            err = text_dup("");
-        } else {
-            char *jobs = text_format("%s/jobs", dir);
-            FILE *f = fopen(jobs, "wb");
-            for (int i = 0; i < count; i++)
-                fprintf(f,
-                        "none.i\x1f--target=aarch64-linux-gnu\x1f-nostdinc\x1f-"
-                        "ffreestanding\x1f-fsyntax-only\x1f%s\n",
-                        mains[static_cast<size_t>(i)]);
-            fclose(f);
-            std::array<char *, 6> argv = {vpp,
-                                          const_cast<char *>("--batch"),
-                                          const_cast<char *>("jobs"),
-                                          const_cast<char *>("-j"),
-                                          const_cast<char *>("4"),
-                                          nullptr};
-            RunResult r =
-                process_run(argv.data(), dir, nullptr, nullptr, false, 0);
-            status = r.status;
-            err = r.output;
-            seconds = r.seconds;
-        }
+        char *jobs = text_format("%s/jobs", dir);
+        FILE *f = fopen(jobs, "wb");
+        for (int i = 0; i < count; i++)
+            fprintf(f,
+                    "none.i\x1f--target=aarch64-linux-gnu\x1f-nostdinc\x1f-"
+                    "ffreestanding\x1f-fsyntax-only\x1f%s\n",
+                    mains[static_cast<size_t>(i)]);
+        fclose(f);
+        std::array<char *, 6> argv = {vpp,
+                                      const_cast<char *>("--batch"),
+                                      const_cast<char *>("jobs"),
+                                      const_cast<char *>("-j"),
+                                      const_cast<char *>("4"),
+                                      nullptr};
+        RunResult r = process_run(argv.data(), dir, nullptr, nullptr, false, 0);
+        status = r.status;
+        err = r.output;
+        seconds = r.seconds;
     } else {
         Array<char *> argv;
         arguments_build(c, program, dir, &argv);
         argv.add() = nullptr;
-        RunResult r = process_run(argv.v, dir, environment_name, socket_path,
+        RunResult r = process_run(argv.v, dir, nullptr, nullptr,
                                   c.closed_stdout, c.address_space);
         status = r.status;
         err = r.output;
         seconds = r.seconds;
     }
-    bool server_ok = true;
-    if (server) {
-        int st = 0;
-        server_ok = waitpid(server, &st, WNOHANG) == 0;
-    }
     if (status == -1)
         problem = text_format("timeout after %d s", timeout_seconds);
-    else if (!server_ok)
-        problem = text_format("vccd died (client status %d)", status);
     else if (crashed(status, err))
         problem = text_format("crash: status %d: %s", status, err);
     else if (c.expect == Expect::Batch && status != 1)
@@ -1063,30 +988,6 @@ char *judge_stress(void *context, int index)
     if (!problem && c.budget_seconds && timeout_seconds == 60 &&
         seconds > c.budget_seconds)
         problem = text_format("%.1f s, budget %d s", seconds, c.budget_seconds);
-    /* the server that survived the case still compiles a normal file */
-    if (!problem && use_vccd) {
-        file_write(dir, "n.c", "int f(int a) { return a * 2 + 1; }\n", 34);
-        std::array<char *, 9> argv = {
-            vcc,
-            const_cast<char *>("--target=aarch64-linux-gnu"),
-            const_cast<char *>("-nostdinc"),
-            const_cast<char *>("-ffreestanding"),
-            const_cast<char *>("-c"),
-            const_cast<char *>("-o"),
-            const_cast<char *>("n.o"),
-            const_cast<char *>("n.c"),
-            nullptr};
-        RunResult r =
-            process_run(argv.data(), dir, "VCC_SOCK", socket_path, false, 0);
-        if (r.status)
-            problem = text_format("vccd no longer serves: status %d %s",
-                                  r.status, r.output);
-    }
-    if (server) {
-        kill(server, SIGTERM);
-        int st = 0;
-        waitpid(server, &st, 0);
-    }
     char *clean = text_format("rm -rf '%s'", dir);
     if (system(clean))
         fprintf(stderr, "cannot remove %s\n", dir);
@@ -1108,17 +1009,11 @@ int run_stress(const Host &h, const Options &o)
     bool sanitized = strstr(self.data(), "san") != nullptr;
     if (sanitized)
         timeout_seconds = 240;
-    char *vccd = text_format("%s/vccd", self.data());
-    bool have_vccd = file_exists(vccd);
     for (const StressCase &c : table) {
         /* a sanitizer reserves terabytes of address space: under RLIMIT_AS it dies at start-up */
         if (sanitized && c.address_space)
             continue;
         stress_context.cases.names.add() = text_format("vpp/%s", c.name);
-        if (c.closed_stdout || c.address_space)
-            continue;
-        if (have_vccd)
-            stress_context.cases.names.add() = text_format("vccd/%s", c.name);
     }
     stress_context.cases.judge = judge_stress;
     stress_context.cases.context = &stress_context;
@@ -1126,10 +1021,9 @@ int run_stress(const Host &h, const Options &o)
     return check_run(&stress_context.cases, o);
 }
 
-Suite stress_suite = {
-    .name = "stress",
-    .about = "pathological inputs fail cleanly, vpp and vccd survive",
-    .run = run_stress};
+Suite stress_suite = {.name = "stress",
+                      .about = "pathological inputs fail cleanly",
+                      .run = run_stress};
 SuiteRegistration stress_registration(&stress_suite);
 
 } // namespace

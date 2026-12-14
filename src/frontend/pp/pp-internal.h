@@ -637,8 +637,6 @@ VPRIV void diag_record_render_color(pp::Context *p, common::Buffer *b,
                                     pp::DiagRecord *d);
 VPRIV void diag_type_diff_render(common::Buffer *b, const pp::DiagRecord *d,
                                  const char *plain);
-/* moved apart by the split of the diagnostics engine, still one unity TU */
-VPRIV VNOINLINE VCOLD void diag_sink_records_send(pp::Context *p);
 VPRIV void diag_json_string_append(common::Buffer *b, const char *s, size_t n);
 VPRIV void diag_json_cstring_append(common::Buffer *b, const char *s);
 VPRIV void diag_html_page_write(pp::Context *p, common::Buffer *b);

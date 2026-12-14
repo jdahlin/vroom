@@ -833,9 +833,9 @@ static int codegen_unit_round_emit(cc::Context *c, const cc::Options *o,
             xr[i] = port::job_region_pool_take(&codegen_context_pool));
     /* the drain loop on nthr slots, slot i with ctx[i], on the shared pool
 	 * (port/task.cpp): helpers are idle pool threads only, under the process'
-	 * budget, so inside a full vpp --batch or vccd the slots run here one after
+	 * budget, so inside a full vpp --batch the slots run here one after
 	 * the other (a slot that starts late finds the queue empty and returns).
-	 * Pool threads have one stack size (as main's, or vccd's worker stack), so
+	 * Pool threads have one stack size (as main's), so
 	 * a function nests as deep, and compiles the same, on any of them; their
 	 * thread-local scratch (optimizer, VIR) lives as long as they do instead of
 	 * being leaked by a thread per round. */

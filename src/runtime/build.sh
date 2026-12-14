@@ -13,12 +13,7 @@
 #           compares helpers, not builds).  The sources are the C subset vcc
 #           compiles: GNU C11 with __int128, _Float16 and __float128, no
 #           intrinsics, no inline asm.
-#   AR      the archiver.  Default: vcc's own `var` in VCC_BIN (default
-#           OUTDIR's parent, the build directory under make), which writes
-#           COFF archives byte-identical to llvm-ar's (bench/var-cmp.py coff);
-#           this script then runs it against a private vccd of its own, so
-#           a long-running shared one cannot be an older build.  AR=llvm-ar
-#           (or any ar) still works.
+#   AR      the archiver (default: `ar` from PATH; llvm-ar works too).
 #   CFLAGS  extra flags.
 #   SRC     the sources (default: every .c and .S here).
 #
@@ -40,29 +35,7 @@ if [ -z "${CC:-}" ]; then
 fi
 CFLAGS=${CFLAGS:-}
 SRC=${SRC:-$(cd "$here" && ls *.c *.S 2>/dev/null || true)}
-if [ -z "${AR:-}" ]; then
-	AR=$bin/var
-	if [ ! -x "$AR" ] || [ ! -x "$bin/vccd" ]; then
-		echo "build.sh: no $bin/var or $bin/vccd (cmake --build --preset vcc, set VCC_BIN, or AR=llvm-ar)" >&2
-		exit 1
-	fi
-	vdir=$(mktemp -d "${TMPDIR:-/tmp}/vccrt-vccd.XXXXXX")
-	"$bin/vccd" --sock "$vdir/s" 2>"$vdir/log" &
-	vpid=$!
-	trap 'kill $vpid 2>/dev/null; wait $vpid 2>/dev/null; rm -rf "$vdir"' EXIT
-	i=0
-	while [ ! -S "$vdir/s" ]; do
-		i=$((i + 1))
-		if [ $i -gt 200 ] || ! kill -0 $vpid 2>/dev/null; then
-			echo "build.sh: vccd did not start" >&2
-			cat "$vdir/log" >&2
-			exit 1
-		fi
-		sleep 0.05
-	done
-	VCC_SOCK=$vdir/s
-	export VCC_SOCK
-fi
+AR=${AR:-ar}
 objs=
 for f in $SRC; do
 	o="$out/obj/${f%.*}.o"
@@ -73,5 +46,5 @@ for f in $SRC; do
 done
 rm -f "$out/libvccrt.a.tmp"
 # shellcheck disable=SC2086
-$AR rcsD "$out/libvccrt.a.tmp" $objs
+$AR rcsD "$out/libvccrt.a.tmp" $objs 2>/dev/null || $AR rcs "$out/libvccrt.a.tmp" $objs # D (deterministic) is GNU and llvm-ar; Xcode's ar has none
 mv "$out/libvccrt.a.tmp" "$out/libvccrt.a"

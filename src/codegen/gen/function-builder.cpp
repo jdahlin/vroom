@@ -802,6 +802,17 @@ Value FunctionBuilder::splat(Value v)
     return emit<vir::Op::Vsplat>(vir::Type::I64x2, 0, v);
 }
 
+Value FunctionBuilder::splat_lanes(vir::Type t, Value v)
+{
+    return emit<vir::Op::Vsplat>(t, 0, v);
+}
+
+Value FunctionBuilder::insert_lane(vir::Type t, Value vec, Value v,
+                                   uint32_t lane)
+{
+    return emit<vir::Op::Vinsert>(t, 0, vec, v, lane);
+}
+
 Value FunctionBuilder::low_lane(Value v)
 {
     Value zero =

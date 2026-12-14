@@ -217,7 +217,7 @@ VPRIV int pch_write(const Job *job, const pp::Context *p, const char *cwd,
     Buffer b = {.region = &driver::buffer_region[3]};
 
     std::array<char, 4096> where;
-    /* relative to the job's directory (vccd's own is not the client's) */
+    /* relative to the job's directory */
     const char *main_path =
         driver::path_resolve(cwd, job->main_file, where.data(), where.size());
     if (!port::path_real(main_path, real.data()))
@@ -300,7 +300,7 @@ VPRIV int pch_use(Job *job)
     std::array<char, 4096> resolved;
     if (!path)
         return 0;
-    /* relative to the job's directory (vccd's own is not the client's) */
+    /* relative to the job's directory */
     path = driver::path_resolve(job->pch_cwd, path, resolved.data(),
                                 resolved.size());
     if (!port::path_real(path, abs.data()))
