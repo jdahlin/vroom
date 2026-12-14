@@ -1228,9 +1228,46 @@ bool SemanticAnalysis::written_types_correspond(
             written_bindings[entity_table[y].first_member + i];
         if (a.identifier != b.identifier || !same_node(a.cast, b.cast) ||
             a.pack_position != b.pack_position || a.element != b.element ||
-            a.specialization != b.specialization ||
             a.placeholder != b.placeholder)
             return false;
+        /* the specializations the two named: of one template, with
+           equivalent arguments (the same template-id in each declaration's
+           own parameters) */
+        /* (a value-dependent expression a name is bound to, Br<R>: of one
+           structure in both, [temp.over.link]/5) */
+        bool values =
+            a.specialization && b.specialization &&
+            entity_table[a.specialization].kind ==
+                Entity::Kind::DependentValue &&
+            entity_table[b.specialization].kind == Entity::Kind::DependentValue;
+        if (values && a.specialization != b.specialization) {
+            if (!structured_dependent_value(a.specialization) ||
+                !structured_dependent_value(b.specialization) ||
+                !same_dependent_structure(a.specialization, b.specialization))
+                return false;
+        } else if (a.specialization != b.specialization) {
+            if (!a.specialization || !b.specialization ||
+                !entity_table[a.specialization].instantiation ||
+                !entity_table[b.specialization].instantiation ||
+                specialized_template(a.specialization) !=
+                    specialized_template(b.specialization) ||
+                specialization_argument_count(a.specialization) !=
+                    specialization_argument_count(b.specialization))
+                return false;
+            for (uint32_t k = 0;
+                 k < specialization_argument_count(a.specialization); k++) {
+                const TemplateArgument &u =
+                    specialization_template_argument(a.specialization, k);
+                const TemplateArgument &w =
+                    specialization_template_argument(b.specialization, k);
+                if (u.kind == TemplateArgument::KindT::Type) {
+                    if (!deduce_type(u.type, w.type, deduced, set, true))
+                        return false;
+                } else if (!deduce_argument(u, w, deduced, set)) {
+                    return false;
+                }
+            }
+        }
         if (a.type == b.type)
             continue;
         if (!deduce_type(a.type, b.type, deduced, set, true))

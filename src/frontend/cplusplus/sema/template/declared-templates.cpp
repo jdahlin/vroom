@@ -1608,8 +1608,13 @@ SyntaxRef SemanticAnalysis::sole_decl_specifier(SyntaxRef declaration) const
     if (declaration.size() != 2 || !seq.is(SyntaxKind::DeclSpecifierSeq))
         return 0;
     SyntaxElement sole = first_element(seq.elements());
-    if (seq.size() != 1 || sole.is_token())
+    if (sole.is_token())
         return 0;
+    /* [ext:gnu_attributes] attributes after the class's } belong to the
+       type: struct A<void> {} __attribute__((deprecated)) */
+    for (SyntaxElement rest : seq.elements())
+        if (rest != sole && !rest.is(SyntaxKind::GnuAttributeSpecifier))
+            return 0;
     return sole;
 }
 

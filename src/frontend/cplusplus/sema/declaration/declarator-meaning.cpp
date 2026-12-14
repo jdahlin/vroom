@@ -534,6 +534,18 @@ uint32_t SemanticAnalysis::expression_structure(SyntaxElement e)
             return expression_node_make(TagParameter, entity_table[named].value,
                                         0, 0);
         LookupResult x = lookup_unqualified(identifier, LookupFilter::Any);
+        /* (an alias template's parameter bound to a template parameter of
+           the declaration using it: that parameter, by its position, as the
+           other declaration's is, [temp.over.link]/5) */
+        if (x.entity &&
+            entity_table[x.entity].kind == Entity::Kind::TypedefName) {
+            const struct Type &bound =
+                type_table[entity_table[x.entity].type.unqualified()];
+            if (bound.kind == Type::Kind::TemplateParameter &&
+                entity_table[x.entity].type.cv() == cv_none)
+                return expression_node_make(
+                    TagTypeParameter, entity_table[bound.entity].value, 0, 0);
+        }
         if (x.entity && !entity_table[x.entity].instantiation &&
             !entity_table[x.entity].template_record)
             return expression_node_make(TagEntity, 0, x.entity.index(), 0);

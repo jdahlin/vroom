@@ -396,6 +396,12 @@ bool Lexer::analyze_pp_number(const char *s, size_t n, SourceLocation at,
                 a.float_suffix = true;
             continue;
         }
+        /* GNU's q and Q: a __float128 literal */
+        if ((c == 'q' || c == 'Q') && a.floating && !has_size) {
+            has_size = true;
+            a.quad_suffix = true;
+            continue;
+        }
         if ((c == 'u' || c == 'U') && !a.floating && !a.unsigned_suffix) {
             a.unsigned_suffix = true;
             continue;
@@ -472,7 +478,7 @@ bool Lexer::analyze_pp_number(const char *s, size_t n, SourceLocation at,
                 a.unsigned_suffix = a.long_suffix = a.long_long_suffix =
                     a.size_suffix = false;
                 a.float_suffix = a.float16_suffix = a.bit_precise_suffix =
-                    false;
+                    a.quad_suffix = false;
                 a.microsoft_integer_bits = 0;
             }
             a.ud_suffix = true;

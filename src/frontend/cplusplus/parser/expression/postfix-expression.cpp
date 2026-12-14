@@ -129,7 +129,16 @@ NodeIndex Parser::postfix_expression()
         }
         break;
     default:
-        if (is_simple_type_keyword(k)) {
+        /* [ext:gnu_float128], [ext:gnu_int128], [ext:clang_float16],
+           [ext:microsoft_type_keywords] a simple-type-specifier of an
+           explicit type conversion: __float128(x) */
+        bool extension_type =
+            (at(ExtensionKeyword::Float128) || at(ExtensionKeyword::Float16) ||
+             at(ExtensionKeyword::Bfloat16) || at(ExtensionKeyword::Int128) ||
+             at(ExtensionKeyword::Int64)) &&
+            (at(PreprocessingOpOrPunc::LeftParenthesis, 1) ||
+             at(PreprocessingOpOrPunc::LeftBrace, 1));
+        if (is_simple_type_keyword(k) || extension_type) {
             add_token();
             type = true;
         } else if (at_identifier() || at(PreprocessingOpOrPunc::ColonColon)) {

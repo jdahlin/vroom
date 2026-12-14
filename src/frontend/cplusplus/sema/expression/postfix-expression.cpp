@@ -613,9 +613,27 @@ AnalysisResult SemanticAnalysis::postfix(SyntaxRef n, ExpressionMeaning &m)
                 break;
             }
             default:
-                return not_supported_because(
-                    n, "expr.type.conv",
-                    "a type conversion with an unhandled type keyword");
+                /* [ext:gnu_float128], [ext:gnu_int128], [ext:clang_float16]:
+                   the extensions' simple-type-specifiers */
+                switch (syntax_parser.extension_keyword_of(t)) {
+                case ExtensionKeyword::Float128:
+                    k.float128 = 1;
+                    break;
+                case ExtensionKeyword::Int128:
+                    k.int128 = 1;
+                    break;
+                case ExtensionKeyword::Float16:
+                    k.float16 = 1;
+                    break;
+                case ExtensionKeyword::Bfloat16:
+                    k.bfloat16 = 1;
+                    break;
+                default:
+                    return not_supported_because(
+                        n, "expr.type.conv",
+                        "a type conversion with an unhandled type keyword");
+                }
+                break;
             }
             if (syntax_parser.keyword_of(t) != StandardKeyword::Auto) {
                 VTRY(r, simple_type(n, k, named));

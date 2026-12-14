@@ -7617,8 +7617,10 @@ Constness SemanticAnalysis::evaluate_node(ConstantEvaluation &state,
             if (operand.kind == SemanticNode::Kind::Constant &&
                 literal.literal == LiteralKind::FloatingPointLiteral &&
                 literal.value_known &&
-                literal.type == FundamentalType::LongDouble &&
-                evaluated_type(operand.type) == FundamentalType::LongDouble &&
+                (literal.type == FundamentalType::LongDouble ||
+                 literal.type == FundamentalType::Float128) &&
+                (evaluated_type(operand.type) == FundamentalType::LongDouble ||
+                 fundamental_of(operand.type) == FundamentalType::Float128) &&
                 (target == FundamentalType::Double ||
                  target == FundamentalType::Float)) {
                 const LiteralValue &lit = tokens.files.value_of(literal);
@@ -9370,7 +9372,10 @@ void SemanticAnalysis::analyse_postponed_body(EntityIndex f)
     bool on_demand = !entity_table[f].nonstatic_member &&
                      entity_table[of].kind == Entity::Kind::ClassType &&
                      entity_table[of].instantiation;
-    for (EntityIndex d = defining_class; d && !on_demand;
+    /* (a class's: a function of a namespace the class is in is no member
+       of a class being defined) */
+    for (EntityIndex d = defining_class;
+         d && !on_demand && is_class_entity(entity_table[f].enclosing);
          d = entity_table[d].enclosing)
         if (d == entity_table[f].enclosing)
             return;
@@ -10069,7 +10074,8 @@ Constness SemanticAnalysis::evaluate_invocation(
         /* [expr.const]/5.3: a member function defined in-class whose class is
            still being defined has its body postponed, so it is undefined here */
         if (!body && !state.potential && !entity_table[f].definition &&
-            !entity_table[f].details().held_because[0]) {
+            !entity_table[f].details().held_because[0] &&
+            is_class_entity(entity_table[f].enclosing)) {
             for (EntityIndex d = defining_class; d;
                  d = entity_table[d].enclosing)
                 if (d == entity_table[f].enclosing)

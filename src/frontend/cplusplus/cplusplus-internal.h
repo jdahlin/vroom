@@ -74,6 +74,7 @@ struct Lexer::PpNumberAnalysis {
     /* integer-suffix and floating-point-suffix, and clang's extensions */
     bool unsigned_suffix = false, long_suffix = false, long_long_suffix = false;
     bool size_suffix = false, float_suffix = false, float16_suffix = false;
+    bool quad_suffix = false; /* [ext:gnu_float128] q or Q: __float128 */
     bool imaginary = false, bit_precise_suffix = false;
     uint8_t microsoft_integer_bits = 0;
     /* [lex.ext]: the suffix is a ud-suffix */
