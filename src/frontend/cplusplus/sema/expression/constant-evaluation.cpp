@@ -7608,6 +7608,36 @@ Constness SemanticAnalysis::evaluate_node(ConstantEvaluation &state,
             k != ConversionKind::FloatingIntegral &&
             k != ConversionKind::Boolean)
             return CONST_UNKNOWN;
+        /* [conv.double]/1: a long double literal no double holds, converted
+           to float or double: the lexer rounded its value to those */
+        if (k == ConversionKind::Floating) {
+            const SemanticNode &operand = semantics[conversion_node.operand()];
+            FundamentalType target = evaluated_type(x.type);
+            const Token &literal = tokens[operand.at];
+            if (operand.kind == SemanticNode::Kind::Constant &&
+                literal.literal == LiteralKind::FloatingPointLiteral &&
+                literal.value_known &&
+                (literal.type == FundamentalType::LongDouble ||
+                 literal.type == FundamentalType::Float128) &&
+                (evaluated_type(operand.type) == FundamentalType::LongDouble ||
+                 fundamental_of(operand.type) == FundamentalType::Float128) &&
+                (target == FundamentalType::Double ||
+                 target == FundamentalType::Float)) {
+                const LiteralValue &lit = tokens.files.value_of(literal);
+                if (!lit.long_double_in_double) {
+                    v = ConstantValue();
+                    v.kind = ConstantValue::Kind::Floating;
+                    if (target == FundamentalType::Double)
+                        v.floating = std::bit_cast<double>(
+                            lit.long_double_to_double_bits);
+                    else
+                        v.floating = static_cast<double>(std::bit_cast<float>(
+                            lit.long_double_to_float_bits));
+                    return evaluate_conversion(v, FundamentalType::LongDouble,
+                                               target);
+                }
+            }
+        }
         c = evaluate_node(state, conversion_node.operand(), v);
         if (c != Constness::Constant)
             return c;
@@ -8315,8 +8345,7 @@ Constness SemanticAnalysis::evaluate_node(ConstantEvaluation &state,
                     return c;
                 if (bound.kind != ConstantValue::Kind::Integer)
                     return CONST_UNKNOWN;
-                if ((bound.integer < 0 || bound.integer > 16777216) &&
-                    (nothrow || !state.potential))
+                if (bound.integer > 16777216 && (nothrow || !state.potential))
                     return erroneous_bound();
                 if (placement) {
                     if (new_object_node.allocation() &&
@@ -8324,8 +8353,7 @@ Constness SemanticAnalysis::evaluate_node(ConstantEvaluation &state,
                             SemanticNode::Kind::Call &&
                         semantics[new_object_node.allocation()]
                                 .as<SemanticNode::Kind::Call>()
-                                .arguments_count() >= 2 &&
-                        bound.integer >= 0) {
+                                .arguments_count() >= 2) {
                         SemanticIndex arg = semantics.nodes(
                             semantics[new_object_node.allocation()]
                                 .as<SemanticNode::Kind::Call>()
@@ -8379,7 +8407,7 @@ Constness SemanticAnalysis::evaluate_node(ConstantEvaluation &state,
                         return c;
                     if (bound.kind != ConstantValue::Kind::Integer)
                         return CONST_UNKNOWN;
-                    if ((bound.integer < 0 || bound.integer > 16777216) &&
+                    if (bound.integer > 16777216 &&
                         (nothrow || !state.potential))
                         return erroneous_bound();
                 } else {
@@ -8393,7 +8421,7 @@ Constness SemanticAnalysis::evaluate_node(ConstantEvaluation &state,
                     bound.integer = bound.integer / elem_sz;
                 }
             }
-            if (bound.integer < 0 || bound.integer > 65536 ||
+            if (bound.integer > 65536 ||
                 (new_object_node.allocation() &&
                  semantics[new_object_node.allocation()].kind !=
                      SemanticNode::Kind::Call))
@@ -9344,7 +9372,10 @@ void SemanticAnalysis::analyse_postponed_body(EntityIndex f)
     bool on_demand = !entity_table[f].nonstatic_member &&
                      entity_table[of].kind == Entity::Kind::ClassType &&
                      entity_table[of].instantiation;
-    for (EntityIndex d = defining_class; d && !on_demand;
+    /* (a class's: a function of a namespace the class is in is no member
+       of a class being defined) */
+    for (EntityIndex d = defining_class;
+         d && !on_demand && is_class_entity(entity_table[f].enclosing);
          d = entity_table[d].enclosing)
         if (d == entity_table[f].enclosing)
             return;
@@ -10043,7 +10074,8 @@ Constness SemanticAnalysis::evaluate_invocation(
         /* [expr.const]/5.3: a member function defined in-class whose class is
            still being defined has its body postponed, so it is undefined here */
         if (!body && !state.potential && !entity_table[f].definition &&
-            !entity_table[f].details().held_because[0]) {
+            !entity_table[f].details().held_because[0] &&
+            is_class_entity(entity_table[f].enclosing)) {
             for (EntityIndex d = defining_class; d;
                  d = entity_table[d].enclosing)
                 if (d == entity_table[f].enclosing)

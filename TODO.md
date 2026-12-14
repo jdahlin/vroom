@@ -1074,6 +1074,36 @@ generator, T14 KUnit, T15 static sizes, T13, T16, T17 after PIC/PIE.
 - [ ] vas: EVEX byte and word rows (`vpsubb`, `vpaddusb`, ...) accept an embedded broadcast `{1toN}` that clang rejects (CodeRabbit on #1163); validate with `bench/vas-enc.py` on a rejected-forms list.
 - [ ] `-fvir-cxx`: wide-vector aggregates passed through `...` go in ymm registers, clang passes them on the stack; unsigned 64-bit conversion from x87 sets a spurious invalid (CodeRabbit on #1163).
 
+## g++ as the host compiler and as the reference for headers (2026-12-14)
+
+- [ ] **vcc built by g++ and by clang emit different code for the same input.**  `vpp` built by g++ 15
+  (`build/gcc`, `cmake -DCMAKE_CXX_COMPILER=g++`) matches clang's build on `src/test/vcc`, `cxx/run` and
+  `cxx/sema` at -O1 except `atomic_nand_minmax.c`, `vec_float_lanes*.c`, `vec_wide_lanes.c` and
+  `isfpclass.cpp`: instruction or register order only.  Probably an unspecified evaluation order
+  (`f(a(), b())`) or an iteration order somewhere.  Validated by: the objects of both builds are
+  byte-identical on those files.
+- [ ] **libstdc++ headers that still do not parse** (`-isystem /usr/include/c++/15`): `<complex>`
+  (`complex<float>::complex(const complex<double>&)`: a `__complex__` float initialised from a
+  `__complex__` double, `initializer.cpp` `same_type_copy`); at C++11 and C++14 `<fstream>`, `<iomanip>`,
+  `<regex>` ("an out-of-class member definition that fails for a specialization", `[temp.inst]`);
+  at C++23 `<queue>`, `<stack>`, `<ranges>`, `<generator>`, `<flat_map>` (a template argument pack expansion
+  that cannot be expanded), `<chrono>` and `<condition_variable>` (an `owned.h` bounds failure) and
+  `<memory>` (a member class template not declared exactly once).  Validated by: each header alone, with
+  `vpp -x c++ -std=STD -fsyntax-only`.
+- [ ] **gcc's x86 intrinsic headers in C.**  The C++ front end compiles `<immintrin.h>` from gcc's include
+  directory (SSE to AVX2 programs run as g++'s do); the C front end does not know gcc's `__builtin_ia32_*`
+  builtins (`__builtin_ia32_vec_init_v2si`, `__builtin_ia32_punpck*`, `__builtin_ia32_rdseed_*`, `__builtin_ia32_xbegin`,
+  `__builtin_ia32_directstoreu_*`) or the `__m64` vector conversions of `<mmintrin.h>`.  Validated by:
+  `vpp -x c -fsyntax-only -nostdinc -isystem /usr/lib/gcc/x86_64-linux-gnu/15/include ...` on `<immintrin.h>`.
+- [ ] **Edge cases CodeRabbit found on #1392.**  (1) `struct C { using T = char; void f(int (*p)() noexcept(sizeof(T) == 1), int T); };`:
+  the noexcept operand is analysed with the later parameter `T` visible (a type name used as an expression; clang
+  accepts, a namespace-scope function does too): the parameter scope's visibility in a complete-class context
+  (`sema/exception/noexcept-specifier.cpp`).  (2) `typedef int I __attribute__((aligned(1)))`: accepted for
+  arithmetic types (gcc's `__x86_float_u`) but `alignof(I)` stays 4, as for vector typedefs.  (3)
+  `constexpr double d = (double)1.0Q;` is refused: `evaluated_type()` leaves out `Float128`.  (4) A trailing
+  `aligned`/`packed` on a class template is refused (`sole_decl_specifier`): applying it needs the declaration's
+  attributes at instantiation.  Validated by: each snippet against clang.
+
 ## C++ on x86-64 (found porting cxx-run to vtest, 2026-12-14)
 
 - [ ] **x86-64 layout of `_BitInt(N)` and ext_vector_type in the C++ front end.**  Both follow AArch64

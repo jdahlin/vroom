@@ -490,7 +490,14 @@ NodeIndex Parser::simple_declaration_rest(size_t mark, TokenIndex first,
         return violates("a requires-clause only after a function's declarator",
                         "dcl.decl", position);
     if (at(StandardKeyword::Requires)) {
+        /* [basic.scope.param]/1: the parameters are in scope in a trailing
+           requires-clause, as in the trailing-return-type */
+        ScopeIndex outside_parameters = names.current();
+        if (facts.has_parameters)
+            names.reenter(facts.parameters);
         requires_clause();
+        if (facts.has_parameters)
+            names.reenter(outside_parameters);
         if (failed())
             return 0;
     }

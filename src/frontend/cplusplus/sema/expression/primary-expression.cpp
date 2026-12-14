@@ -127,7 +127,8 @@ AnalysisResult SemanticAnalysis::real_literal(TokenIndex t,
             k.literal == LiteralKind::IntegerLiteral && v.value == 0;
         return AnalysisResult::WellFormed;
     case LiteralKind::FloatingPointLiteral:
-        if (!fundamental_type_is_floating(k.type))
+        if (!fundamental_type_is_floating(k.type) &&
+            k.type != FundamentalType::Float128)
             return not_supported_because(
                 current_declaration, "lex.fcon",
                 "a floating literal whose type is not a floating-point type");
@@ -138,7 +139,8 @@ AnalysisResult SemanticAnalysis::real_literal(TokenIndex t,
         m.beyond_integral_constant = true;
         if (!k.value_known)
             return AnalysisResult::WellFormed;
-        if (k.type == FundamentalType::LongDouble) {
+        if (k.type == FundamentalType::LongDouble ||
+            k.type == FundamentalType::Float128) {
             /* kept as a double, when a double holds it */
             if (v.long_double_in_double) {
                 m.evaluation = Constness::Constant;

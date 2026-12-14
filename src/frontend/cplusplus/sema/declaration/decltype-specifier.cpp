@@ -1190,4 +1190,90 @@ TypeIndex SemanticAnalysis::dependent_written_type(
     return entity_table[e].type.unqualified();
 }
 
+/*
+ * [temp.over.link]/5: whether the dependent types of two decltype operands
+ * (written_types) are written with the same tokens and bind the same names,
+ * their types equivalent in the sense of deduce_type (a template parameter
+ * of the other declaration deduced from the first's).
+ */
+bool SemanticAnalysis::written_types_correspond(
+    EntityIndex x, EntityIndex y, OwnedArray<TemplateArgument> &deduced,
+    OwnedArray<bool> &set)
+{
+    auto nx =
+        SyntaxRef(NodeIndex(static_cast<uint32_t>(entity_table[x].value)));
+    auto ny =
+        SyntaxRef(NodeIndex(static_cast<uint32_t>(entity_table[y].value)));
+    uint32_t length = nx.end_token() - nx.first_token();
+    if (length != ny.end_token() - ny.first_token() ||
+        entity_table[x].member_count != entity_table[y].member_count)
+        return false;
+    for (uint32_t i = 0; i < length; i++)
+        if (!same_token_spelling(nx.first_token() + i, ny.first_token() + i))
+            return false;
+    auto same_node = [&](uint32_t u, uint32_t v) {
+        if (!u || !v)
+            return u == v;
+        auto a = SyntaxRef(NodeIndex(u)), b = SyntaxRef(NodeIndex(v));
+        return a.first_token() - nx.first_token() ==
+                   b.first_token() - ny.first_token() &&
+               a.end_token() - nx.first_token() ==
+                   b.end_token() - ny.first_token() &&
+               a.kind() == b.kind();
+    };
+    for (uint32_t i = 0; i < entity_table[x].member_count; i++) {
+        const WrittenBinding &a =
+            written_bindings[entity_table[x].first_member + i];
+        const WrittenBinding &b =
+            written_bindings[entity_table[y].first_member + i];
+        if (a.identifier != b.identifier || !same_node(a.cast, b.cast) ||
+            a.pack_position != b.pack_position || a.element != b.element ||
+            a.placeholder != b.placeholder)
+            return false;
+        /* the specializations the two named: of one template, with
+           equivalent arguments (the same template-id in each declaration's
+           own parameters) */
+        /* (a value-dependent expression a name is bound to, Br<R>: of one
+           structure in both, [temp.over.link]/5) */
+        bool values =
+            a.specialization && b.specialization &&
+            entity_table[a.specialization].kind ==
+                Entity::Kind::DependentValue &&
+            entity_table[b.specialization].kind == Entity::Kind::DependentValue;
+        if (values && a.specialization != b.specialization) {
+            if (!structured_dependent_value(a.specialization) ||
+                !structured_dependent_value(b.specialization) ||
+                !same_dependent_structure(a.specialization, b.specialization))
+                return false;
+        } else if (a.specialization != b.specialization) {
+            if (!a.specialization || !b.specialization ||
+                !entity_table[a.specialization].instantiation ||
+                !entity_table[b.specialization].instantiation ||
+                specialized_template(a.specialization) !=
+                    specialized_template(b.specialization) ||
+                specialization_argument_count(a.specialization) !=
+                    specialization_argument_count(b.specialization))
+                return false;
+            for (uint32_t k = 0;
+                 k < specialization_argument_count(a.specialization); k++) {
+                const TemplateArgument &u =
+                    specialization_template_argument(a.specialization, k);
+                const TemplateArgument &w =
+                    specialization_template_argument(b.specialization, k);
+                if (u.kind == TemplateArgument::KindT::Type) {
+                    if (!deduce_type(u.type, w.type, deduced, set, true))
+                        return false;
+                } else if (!deduce_argument(u, w, deduced, set)) {
+                    return false;
+                }
+            }
+        }
+        if (a.type == b.type)
+            continue;
+        if (!deduce_type(a.type, b.type, deduced, set, true))
+            return false;
+    }
+    return true;
+}
+
 } // namespace cplusplus

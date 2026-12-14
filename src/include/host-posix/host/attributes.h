@@ -15,6 +15,12 @@
 #define VUNUSED __attribute__((unused))
 #define VFORMAT(fmt, args) __attribute__((format(printf, fmt, args)))
 #define VUSE __attribute__((warn_unused_result))
+/* the result refers into *this (clang's lifetime analysis; g++ 15 has none) */
+#if defined(__clang__)
+#define VLIFETIMEBOUND [[clang::lifetimebound]]
+#else
+#define VLIFETIMEBOUND
+#endif
 #define VNONNULL(...) __attribute__((nonnull(__VA_ARGS__)))
 #define VNONNULL_ALL __attribute__((nonnull))
 #define VRETNONNULL __attribute__((returns_nonnull))

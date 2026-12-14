@@ -552,12 +552,12 @@ static void job_compile(driver::Job *job, pp::Context *p,
             job->no_seh && !(driver::exceptions(job) && job->target_win64),
         .dbg_name = job->main_file,
         .tlsmodel = job->tls_model,
-        .default_visibility = job->default_visibility,
-        .inlines_hidden = job->inlines_hidden,
         .pic = job->target_win64 ? 0
                : job->pic        ? 2
                : job->pie        ? 1
                                  : 0,
+        .default_visibility = job->default_visibility,
+        .inlines_hidden = job->inlines_hidden,
         .xcf = job->target_x64 ? job->x64_hardening_flags : 0,
         .pfe_n = job->target_x64 ? job->patchable_entry_count : 0,
         .pfe_m = job->patchable_entry_before,

@@ -21,8 +21,12 @@ project(vcc LANGUAGES C CXX ASM)
 set(CMAKE_CXX_IMPLICIT_LINK_LIBRARIES "")
 set(CMAKE_CXX_IMPLICIT_LINK_DIRECTORIES "")
 
-if(NOT CMAKE_CXX_COMPILER_ID MATCHES "Clang")
-  message(FATAL_ERROR "vcc builds with clang (the warnings below are clang's); got ${CMAKE_CXX_COMPILER_ID}")
+if(CMAKE_CXX_COMPILER_ID MATCHES "Clang")
+  set(vcc_clang ON)
+elseif(CMAKE_CXX_COMPILER_ID STREQUAL "GNU")
+  set(vcc_clang OFF)
+else()
+  message(FATAL_ERROR "vcc builds with clang or g++; got ${CMAKE_CXX_COMPILER_ID}")
 endif()
 
 # ---- options ----
@@ -80,15 +84,34 @@ if(CMAKE_HOST_SYSTEM_NAME STREQUAL "Darwin")
   set(host_cpu_default -mcpu=apple-m1)
   set(llvm_root /opt/homebrew/opt/llvm)
 else()
-  execute_process(COMMAND "${CMAKE_C_COMPILER}" -print-resource-dir
-    OUTPUT_VARIABLE resource_dir OUTPUT_STRIP_TRAILING_WHITESPACE)
+  if(vcc_clang)
+    execute_process(COMMAND "${CMAKE_C_COMPILER}" -print-resource-dir
+      OUTPUT_VARIABLE resource_dir OUTPUT_STRIP_TRAILING_WHITESPACE)
+    set(resource_inc "${resource_dir}/include")
+  else()
+    # gcc has no resource directory, and its intrinsic headers use extensions
+    # vcc does not parse: the headers vcc compiles against are clang's, when
+    # clang is installed (build time only); else gcc's private include directory
+    find_program(vcc_resource_clang NAMES clang clang-23 clang-22 clang-21 clang-20)
+    set(resource_dir "")
+    if(vcc_resource_clang)
+      execute_process(COMMAND "${vcc_resource_clang}" -print-resource-dir
+        OUTPUT_VARIABLE resource_dir OUTPUT_STRIP_TRAILING_WHITESPACE)
+      set(resource_inc "${resource_dir}/include")
+    endif()
+    if(NOT resource_dir)
+      execute_process(COMMAND "${CMAKE_C_COMPILER}" -print-file-name=include
+        OUTPUT_VARIABLE resource_inc OUTPUT_STRIP_TRAILING_WHITESPACE)
+      set(resource_dir "${resource_inc}")
+    endif()
+  endif()
   if(NOT resource_dir)
-    message(FATAL_ERROR "${CMAKE_C_COMPILER} -print-resource-dir printed nothing: vcc needs the compiler's resource directory (stddef.h)")
+    message(FATAL_ERROR "${CMAKE_C_COMPILER} printed no resource directory: vcc needs the compiler's headers (stddef.h)")
   endif()
   get_filename_component(compiler_real "${CMAKE_C_COMPILER}" REALPATH)
   get_filename_component(llvm_bin "${compiler_real}" DIRECTORY)
   get_filename_component(llvm_root "${llvm_bin}" DIRECTORY)
-  set(host_defs -D_GNU_SOURCE "-DVCC_RESDIR=\"${resource_dir}/include\""
+  set(host_defs -D_GNU_SOURCE "-DVCC_RESDIR=\"${resource_inc}\""
     "-DVROOM_LLVM_BIN=\"${llvm_root}/bin\"")
   set(host_libs m)
   if(host_arch STREQUAL "x86_64")
@@ -114,9 +137,11 @@ endif()
 # ---- flags (the Makefile's VCC_CFLAGS, VCC_FAST, VCC_LDFLAGS) ----
 set(cxx_dialect -std=gnu++23 -fno-exceptions)
 # The sources are C that also compiles as C++; keep C++ from warning on its idioms
-set(dialect_warn -Wno-missing-field-initializers -Wno-missing-braces
-  -Wno-c99-designator -Wno-vla-cxx-extension -Wno-writable-strings
-  -Wno-deprecated-anon-enum-enum-conversion)
+set(dialect_warn -Wno-missing-field-initializers -Wno-missing-braces)
+if(vcc_clang)
+  list(APPEND dialect_warn -Wno-c99-designator -Wno-vla-cxx-extension
+    -Wno-writable-strings -Wno-deprecated-anon-enum-enum-conversion)
+endif()
 set(extra_warn -Wmissing-prototypes -Wunreachable-code -Wnull-dereference
   -Wredundant-decls -Wpointer-arith -Wextra-semi -Wcovered-switch-default
   -Wduplicate-enum -Wloop-analysis -Wunused-member-function -Wshadow-field -Wmissing-noreturn
@@ -126,7 +151,7 @@ set(extra_warn -Wmissing-prototypes -Wunreachable-code -Wnull-dereference
   -Wshadow-uncaptured-local -Wimplicit-int-conversion
   -Wshorten-64-to-32 -Wshadow -Wsign-conversion)
 set(vcc_cflags -O2 -Wall -Wextra -Wimplicit-fallthrough -Wno-unused-parameter)
-if(VCC_EXTRA_WARNINGS)
+if(VCC_EXTRA_WARNINGS AND vcc_clang) # the extra warnings are clang's
   list(APPEND vcc_cflags ${extra_warn})
 endif()
 list(APPEND vcc_cflags ${dialect_warn})
@@ -176,8 +201,10 @@ if(lto)
   endif()
 endif()
 # The C++ front end's subset of C++ (doc/PLAN-cxx-spec.md, Conventions)
-set(CPLUSPLUS_FLAGS -fno-rtti -Wglobal-constructors
-  -Wexit-time-destructors -Wold-style-cast -Werror)
+set(CPLUSPLUS_FLAGS -fno-rtti -Wold-style-cast -Werror)
+if(vcc_clang)
+  list(APPEND CPLUSPLUS_FLAGS -Wglobal-constructors -Wexit-time-destructors)
+endif()
 # the host layer: <host/*.h> is include/host-posix/host or include/host-windows/host
 if(CMAKE_HOST_SYSTEM_NAME STREQUAL "Windows")
   set(host_layer windows)
@@ -190,7 +217,11 @@ set(vcc_includes "${SRC}/include" "${SRC}/include/host-${host_layer}" "${GEN}")
 # (VBUG's messages) is that path; a header found through -Iinclude keeps its
 # absolute path, and so do the files a unity TU includes.  Map each source
 # directory but include/ back to the relative path.
-set(file_maps "-fdebug-compilation-dir=${SRC}")
+if(vcc_clang)
+  set(file_maps "-fdebug-compilation-dir=${SRC}")
+else()
+  set(file_maps "-fdebug-prefix-map=${SRC}=.")
+endif()
 file(GLOB src_dirs LIST_DIRECTORIES true RELATIVE "${SRC}" "${SRC}/*")
 foreach(d IN LISTS src_dirs)
   if(IS_DIRECTORY "${SRC}/${d}" AND NOT d STREQUAL "include")

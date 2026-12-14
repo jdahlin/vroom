@@ -571,6 +571,11 @@ struct LiteralValue {
        holds: that double's bits */
     uint64_t long_double_bits = 0;
     bool long_double_in_double = false;
+    /* any other long double literal: its value, rounded to nearest even to
+       a double and to a float, as the bits of those formats ([conv.double]/1:
+       a floating conversion of a long double constant) */
+    uint64_t long_double_to_double_bits = 0;
+    uint32_t long_double_to_float_bits = 0;
     /* a string literal: its code units in lexer::string_code_units(),
        without the terminating '\0' of [lex.string]/12 */
     uint32_t string_offset = 0, string_length = 0;
@@ -1407,7 +1412,7 @@ struct Preprocessor {
 
     /* ---- [cpp.predefined] */
     uint32_t counter = 0;
-    char date[16], time_of_day[16];
+    char date[48], time_of_day[16];
     void write_predefined_macros(common::Buffer *out) const;
     int32_t define_dynamic(const char *name, DynamicMacro dynamic,
                            bool function_like);

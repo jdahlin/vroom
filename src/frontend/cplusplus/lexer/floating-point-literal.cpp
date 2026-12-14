@@ -43,6 +43,12 @@ FloatingPointFormat format_of(const ImplementationDefinedBehavior &b,
                 .bias = 127,
                 .maximum = "3.40282347E+38",
                 .minimum = "1.40129846E-45"};
+    case FundamentalType::Float128:
+        return {.fraction_bits = 112,
+                .maximum_exponent = 0x7FFF,
+                .bias = 16383,
+                .maximum = "1.18973149535723176508575932662800702E+4932",
+                .minimum = "6.47517511943802511092443895822764655E-4966"};
     case FundamentalType::LongDouble:
         if (b.long_double_fraction_bits == 112)
             return {.fraction_bits = 112,
@@ -148,6 +154,8 @@ void Lexer::convert_floating_point_literal(const PpNumberAnalysis &a,
         out.type = FundamentalType::LongDouble;
     else if (a.float16_suffix)
         out.type = FundamentalType::Float16;
+    else if (a.quad_suffix)
+        out.type = FundamentalType::Float128;
     else
         out.type = FundamentalType::Double;
 
@@ -208,17 +216,28 @@ void Lexer::convert_floating_point_literal(const PpNumberAnalysis &a,
                 .text(type_name.data(), static_cast<size_t>(type_length))
             << f.minimum;
     LiteralValue &v = add_value(out);
-    if (out.type == FundamentalType::LongDouble) {
+    if (out.type == FundamentalType::LongDouble ||
+        out.type == FundamentalType::Float128) {
+        /* (binary128 for a __float128, the target's long double otherwise) */
+        int exact_bits = behavior.long_double_fraction_bits;
+        if (out.type == FundamentalType::Float128)
+            exact_bits = 112;
         uint64_t narrow = static_cast<uint64_t>(
             round_to_format(rounded_literals, significand_and_exponent.data(),
                             n, format_of(behavior, FundamentalType::Double)));
         auto d = std::bit_cast<double>(narrow);
         if (common::softfloat_of_double(d) ==
             common::softfloat_parse_with_precision(
-                significand_and_exponent.data(), n,
-                behavior.long_double_fraction_bits)) {
+                significand_and_exponent.data(), n, exact_bits)) {
             v.long_double_bits = narrow;
             v.long_double_in_double = true;
+        } else {
+            common::F128U exact = common::softfloat_parse_with_precision(
+                significand_and_exponent.data(), n, exact_bits);
+            v.long_double_to_double_bits =
+                std::bit_cast<uint64_t>(common::softfloat_to_double(exact));
+            v.long_double_to_float_bits =
+                std::bit_cast<uint32_t>(common::softfloat_to_float(exact));
         }
     }
     v.floating_bits_low = static_cast<uint64_t>(bits);

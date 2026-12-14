@@ -10122,6 +10122,11 @@ class SemanticAnalysis
     bool deduce_type(QualifiedType p, QualifiedType a,
                      OwnedArray<TemplateArgument> &deduced,
                      OwnedArray<bool> &set, bool exact = false);
+    /* two decltype operands' dependent types written alike, the names bound
+       to equivalent types ([temp.over.link]/5) */
+    bool written_types_correspond(EntityIndex x, EntityIndex y,
+                                  OwnedArray<TemplateArgument> &deduced,
+                                  OwnedArray<bool> &set);
     /* each time deduction met a form it does not analyse (a pack not at
        the end, a template template-parameter's pack) and answered false
        without knowing: a caller that compares the count refuses */
@@ -11284,6 +11289,7 @@ class SemanticAnalysis
         Optional<const OwnedArray<SyntaxElement> &> written = {},
         SyntaxRef written_at = 0);
     QualifiedType throwing_function_pointer(QualifiedType a);
+    QualifiedType without_noexcept(QualifiedType t);
     AnalysisResult allocation_template_form(SyntaxRef n,
                                             const DeclaratorMeaning &m,
                                             QualifiedType type,

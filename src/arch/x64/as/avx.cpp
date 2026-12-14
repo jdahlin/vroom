@@ -3224,8 +3224,8 @@ static int x64_gather(as::Context *a, const char *mn, as::XOp *o, int nops)
             (mask && !vector_register(mask)))
             return as::error_report(a, "invalid operand for instruction");
         uint8_t ops[3] = {0x0f, 0x38, gather.op};
-        as::XForm f = F(.opsz16 = 1, .op = ops, .nop = 3, .reg = gdst->reg,
-                        .rm = mem, .vex = 1, .w = gather.w);
+        as::XForm f = F(.w = gather.w, .opsz16 = 1, .op = ops, .nop = 3,
+                        .reg = gdst->reg, .rm = mem, .vex = 1);
 
         if (mask) {
             f.vvvv = mask->reg;

@@ -1504,7 +1504,7 @@ class Parser
         FunctionBody,
         DefaultArgument,
         Initializer,
-        TypeId,
+        NoexceptOperand,
         /* a throw's: not read later, the class takes two passes */
         TypeIdList,
     };

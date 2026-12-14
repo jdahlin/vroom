@@ -1783,6 +1783,14 @@ AnalysisResult SemanticAnalysis::defaulted_copy_assignment(EntityIndex c,
        declaration of c; one copy and one move assignment operator may be
        defaulted ([class.copy.assign]/2, /3) */
     bool declared_here = false;
+    /* [class.copy.assign]/1: "A user-declared copy assignment operator
+       X::operator= is a non-static non-template member function": a
+       function template named operator= (a name held for [temp]'s rules)
+       is neither this one's twin nor in its way */
+    if (found.unknown && found.unknown_entity &&
+        entity_table[found.unknown_entity].held_by_template &&
+        entity_table[found.unknown_entity].enclosing == c)
+        found.unknown = false;
     if (found.entity && found.found_in == c) {
         for (EntityIndex f2 = found.entity;
              f2 && entity_table[f2].enclosing == c;
@@ -4225,9 +4233,12 @@ AnalysisResult SemanticAnalysis::implicit_special_members(EntityIndex c,
     /* [class.default.ctor]/1: X(const X&) = default (or X(X&)) is a
        user-declared constructor too, with no entity when trivial: no default
        constructor is declared beside it */
+    /* ([namespace.udecl]/16: the constructors a using-declaration brings in
+       include the base's default constructor, which the class then has) */
     if ((x.defaulted_copy_constructor ||
          x.defaulted_nonconst_copy_constructor) &&
-        !x.defaulted_default_constructor && !user_constructors)
+        !x.defaulted_default_constructor && !user_constructors &&
+        !x.inherits_constructors)
         entity_table[c].implicit_default_deleted = true;
     if (y.defaulted_move_constructor || y.defaulted_move_assignment) {
         bool trivial_move = !y.details().dynamic;
@@ -4243,7 +4254,7 @@ AnalysisResult SemanticAnalysis::implicit_special_members(EntityIndex c,
            has no default constructor or ... a function that is deleted");
            only the diagnostic differs (libc++'s <variant> __dtor) */
         if (y.defaulted_move_constructor && !y.defaulted_default_constructor &&
-            !user_constructors)
+            !user_constructors && !y.inherits_constructors)
             entity_table[c].implicit_default_deleted = true;
         if (!user_copy && !y.defaulted_copy_constructor)
             copy_deleted = true;
@@ -4507,7 +4518,11 @@ AnalysisResult SemanticAnalysis::inherit_constructors(EntityIndex c,
            unless a constructor is user-declared, which hides the base's
            X(); else the base's is c's too (clang: "a default constructor
            is inherited") */
+        /* ([class.copy.ctor]/1: an explicitly defaulted copy or move
+           constructor is user-declared too) */
         bool user_declared = entity_table[c].defaulted_default_constructor ||
+                             entity_table[c].defaulted_copy_constructor ||
+                             entity_table[c].defaulted_move_constructor ||
                              entity_table[c].details().constructor_template ||
                              entity_table[c].details().constructor_templates;
         for (EntityIndex k : constructors_of(c))

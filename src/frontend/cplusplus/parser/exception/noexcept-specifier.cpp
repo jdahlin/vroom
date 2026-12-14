@@ -20,7 +20,24 @@ NodeIndex Parser::noexcept_specifier()
     TokenIndex first = position;
     add_token();
     if (accept(PreprocessingOpOrPunc::LeftParenthesis)) {
-        constant_expression();
+        if (collecting_members) {
+            /* [class.mem]/6: a noexcept-specifier is a complete-class
+               context, so its expression may name a member a later
+               declaration makes (a member template, before which `<` is
+               less-than until C++20): not read in the first pass over the
+               member-specification, read in the second (member-declaration.cpp) */
+            static constexpr PreprocessingOpOrPunc close =
+                PreprocessingOpOrPunc::RightParenthesis;
+            const TokenIndex skipped = position;
+            const NodeIndex n = unparsed_until(&close, 1);
+            if (deferring && !failed())
+                defer(DeferredKind::NoexceptOperand, n, skipped);
+        } else if (member_declarator_context) {
+            CompleteClassContext context(names);
+            constant_expression();
+        } else {
+            constant_expression();
+        }
         if (failed())
             return 0;
         if (!accept(PreprocessingOpOrPunc::RightParenthesis))

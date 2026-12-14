@@ -309,8 +309,8 @@ void x64_vir_x87_result_move(X64VirContext *L, uint32_t signature, bool to_x87)
 CodegenLvalue x64_vir_x87_at(int r, int64_t offset)
 {
     return VCC_LITERAL(CodegenLvalue, .kind = CodegenLvalueRegister,
-                       .register_number = static_cast<uint8_t>(r),
-                       .offset = static_cast<uint32_t>(offset), .align = 16);
+                       .register_number = static_cast<uint8_t>(r), .align = 16,
+                       .offset = static_cast<uint32_t>(offset));
 }
 
 /* an x87 instruction (SPEC-vir.md 7.6.3): its operands loaded from and its
