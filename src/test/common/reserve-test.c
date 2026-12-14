@@ -119,9 +119,9 @@ int main(void)
 
 	/* threads touching the same range at once lose no write */
 	shared_range = (unsigned char *)port::vaddress_reserve((size_t)THREADS * STRIPES_EACH * STRIPE);
-	port::thread th[THREADS];
+	port::OwnedThread th[THREADS];
 	for (uintptr_t t = 0; t < THREADS; t++)
-		th[t] = port::thread(stripe_writer, t);
+		th[t] = port::OwnedThread(stripe_writer, t);
 	for (int t = 0; t < THREADS; t++)
 		th[t].join();
 	size_t wrong = 0;

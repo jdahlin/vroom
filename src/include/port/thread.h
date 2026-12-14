@@ -1,7 +1,7 @@
 #ifndef VCC_PORT_THREAD_H
 #define VCC_PORT_THREAD_H
 /*
- * port::thread: std::thread's interface over the host's threads (port/sync.h), with no C++ library
+ * port::OwnedThread: std::thread's interface over the host's threads (port/sync.h), with no C++ library
  * (vcc is built with -nostdinc++ and links none).  As std::thread: the
  * callable and its arguments are moved or copied into the new thread; a
  * joinable thread that is destroyed or assigned to aborts.  Not provided:
@@ -19,33 +19,36 @@
 
 namespace port::detail
 {
-/* our own placement new: <new> is the C++ library's */
+/* our own placement new: <new> is the C++ library's.  A class's operator new, so that none is declared at global
+   scope: the thread's callable is put into malloc'ed memory as a Boxed */
 struct Place {
     void *at;
 };
+template <class C> struct Boxed {
+    C callable;
+    static void *operator new(size_t, Place p) noexcept
+    {
+        return p.at;
+    }
+    static void operator delete(void *, Place) noexcept
+    {
+    }
+};
 } // namespace port::detail
-
-inline void *operator new(size_t, port::detail::Place p) noexcept
-{
-    return p.at;
-}
-inline void operator delete(void *, port::detail::Place) noexcept
-{
-}
 
 namespace port
 {
 
-class thread
+class OwnedThread
 {
   public:
-    using native_handle_type = Thread;
+    using NativeHandle = Thread;
 
-    thread() noexcept = default;
+    OwnedThread() noexcept = default;
 
     template <class F, class... A>
-        requires(!std::is_same_v<std::decay_t<F>, thread>)
-    explicit thread(F &&f, A &&...a)
+        requires(!std::is_same_v<std::decay_t<F>, OwnedThread>)
+    explicit OwnedThread(F &&f, A &&...a)
     {
         start([fn = static_cast<F &&>(f),
                ... args = static_cast<A &&>(a)]() mutable {
@@ -53,47 +56,47 @@ class thread
         });
     }
 
-    thread(thread &&o) noexcept : handle(o.handle), running(o.running)
+    OwnedThread(OwnedThread &&o) noexcept : handle(o.handle), running(o.running)
     {
         o.running = false;
     }
-    thread &operator=(thread &&o) noexcept
+    OwnedThread &operator=(OwnedThread &&o) noexcept
     {
         if (running)
-            VBUG("port::thread misused");
+            VBUG("port::OwnedThread misused");
         handle = o.handle;
         running = o.running;
         o.running = false;
         return *this;
     }
-    thread(const thread &) = delete;
-    thread &operator=(const thread &) = delete;
-    ~thread()
+    OwnedThread(const OwnedThread &) = delete;
+    OwnedThread &operator=(const OwnedThread &) = delete;
+    ~OwnedThread()
     {
         if (running)
-            VBUG("port::thread misused");
+            VBUG("port::OwnedThread misused");
     }
 
     bool joinable() const noexcept
     {
         return running;
     }
-    native_handle_type native_handle() const noexcept
+    NativeHandle native_handle() const noexcept
     {
         return handle;
     }
     void join()
     {
         if (!running)
-            VBUG("port::thread misused");
+            VBUG("port::OwnedThread misused");
         if (!thread_join(handle))
-            VBUG("port::thread join failed");
+            VBUG("port::OwnedThread join failed");
         running = false;
     }
     void detach()
     {
         if (!running)
-            VBUG("port::thread misused");
+            VBUG("port::OwnedThread misused");
         thread_detach(handle);
         running = false;
     }
@@ -105,20 +108,20 @@ class thread
   private:
     template <class C> static void *run(void *p)
     {
-        C *c = static_cast<C *>(p);
-        (*c)();
-        c->~C();
-        free(c);
+        auto *box = static_cast<detail::Boxed<C> *>(p);
+        box->callable();
+        box->~Boxed();
+        free(box);
         return nullptr;
     }
     template <class C> void start(C &&c)
     {
         static_assert(alignof(C) <= alignof(max_align_t),
-                      "port::thread: over-aligned capture");
-        void *p = malloc(sizeof(C));
+                      "port::OwnedThread: over-aligned capture");
+        void *p = malloc(sizeof(detail::Boxed<C>));
         if (!p)
             common::out_of_memory();
-        new (detail::Place{p}) C(static_cast<C &&>(c));
+        new (detail::Place{p}) detail::Boxed<C>{static_cast<C &&>(c)};
         if (!thread_start(&handle, 0, false, run<C>, p))
             common::job_fail("cannot create a thread");
         running = true;

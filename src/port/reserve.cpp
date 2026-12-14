@@ -39,15 +39,15 @@ static void vaddress_malloc_threshold()
 #endif
 
 #if defined(__SANITIZE_THREAD__)
-#define VRESERVE_SANITIZED 1
+#define VRESERVE_SANITIZED true
 #elif defined(__has_feature)
 #if __has_feature(thread_sanitizer) || __has_feature(address_sanitizer) ||     \
     __has_feature(memory_sanitizer)
-#define VRESERVE_SANITIZED 1
+#define VRESERVE_SANITIZED true
 #endif
 #endif
 #if !defined(VRESERVE_SANITIZED) && (VCC_ASAN || defined(__SANITIZE_ADDRESS__))
-#define VRESERVE_SANITIZED 1
+#define VRESERVE_SANITIZED true
 #endif
 
 #if defined(__linux__)
@@ -55,7 +55,7 @@ static void vaddress_malloc_threshold()
 #endif
 #if defined(__linux__) && defined(MAP_FIXED_NOREPLACE) &&                      \
     !defined(VRESERVE_SANITIZED)
-#define VRESERVE_LAZY 1
+#define VRESERVE_LAZY true
 #endif
 
 namespace port

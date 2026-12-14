@@ -28,7 +28,7 @@
  * section into one buffer that is written with one write().  No per-symbol
  * malloc: everything comes from bump regions (region.c).
  */
-#define VCC_UNITY 1
+#define VCC_UNITY
 
 #include "ld-internal.h"
 

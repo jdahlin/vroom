@@ -470,7 +470,8 @@ static void snapshot_restore(cc::Context *c, const driver::Snapshot *s,
     std::array<char *, driver::DriverSnapshotArrayCount> img;
 
     /* ASan: the heap past this TU's first allocations is poisoned */
-    VASAN_UNPOISON(c->heap, s->arrays[driver::DriverSnapshotArrayHeap].bytes);
+    common::asan_unpoison(c->heap,
+                          s->arrays[driver::DriverSnapshotArrayHeap].bytes);
     for (int a = 0; a < driver::DriverSnapshotArrayCount; a++) {
         size_t n;
         char *to;
@@ -524,7 +525,7 @@ static void snapshot_restore(cc::Context *c, const driver::Snapshot *s,
         c->heap_poisoned = c->hp + VASAN_WINDOW;
     else
         c->heap_poisoned = c->hend;
-    VASAN_POISON(c->hp, (size_t)(c->heap_poisoned - c->hp));
+    common::asan_poison(c->hp, (size_t)(c->heap_poisoned - c->hp));
 #endif
     c->dc = keep.dc;
     c->drb = keep.drb, c->ndrb = keep.ndrb,

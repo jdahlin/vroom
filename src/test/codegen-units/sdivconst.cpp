@@ -1,19 +1,17 @@
 #define VCC_UNITY
+#include <array>
 #include <assert.h>
 #include "codegen/opt/sdivconst.cpp"
 #include "arch/x64/codegen/x64-internal.h"
 #include "codegen/walk/division-signed-constant.h"
 #include "arch/a64/codegen/sdivconst.cpp"
-VPRIV int x64_nfree(CodegenContext *e) { return 8 - __builtin_popcount(e->x64_context->temporaries_in_use & X64_TEMPORARIES); }
-VPRIV __int128 em_trunc_to(cc::Context *c, __int128 v, cc::AstQualifiedType t) { (void)c; (void)t; return v; }
-VPRIV void slot_tag(CodegenContext *e, A64Record *i, int64_t off, int64_t len)
-{ (void)e; (void)i; (void)off; (void)len; }
-
-static uint64_t seed=UINT64_C(0x987654321abcdeff);
-static uint64_t random64() { seed^=seed<<13;seed^=seed>>7;seed^=seed<<17;return seed; }
-static int64_t apply(int64_t n, const EmSdivconstRecipe *r)
+namespace
 {
-    int64_t q;
+uint64_t seed=UINT64_C(0x987654321abcdeff);
+uint64_t random64() { seed^=seed<<13;seed^=seed>>7;seed^=seed<<17;return seed; }
+int64_t apply(int64_t n, const EmSdivconstRecipe *r)
+{
+    int64_t q=0;
     if (r->bits==32) {
         q=(static_cast<int64_t>(static_cast<int32_t>(n)) * static_cast<int32_t>(r->magic))>>32;
         if (r->add) q=static_cast<int32_t>(static_cast<uint32_t>(q)+static_cast<uint32_t>(n));
@@ -27,29 +25,46 @@ static int64_t apply(int64_t n, const EmSdivconstRecipe *r)
     }
     return q;
 }
-static void check(int64_t n, int64_t d, const EmSdivconstRecipe *r)
+void check(int64_t n, int64_t d, const EmSdivconstRecipe *r)
 {
     int64_t q=apply(n,r);
-    int64_t signedq=r->negative ? -q : q;
+    int64_t signedq=q;
+    if (r->negative)
+        signedq=-q;
     assert(signedq==n/d);
-    assert((__int128)n-(__int128)q*r->divisor==n%d);
+    assert(static_cast<__int128>(n)-static_cast<__int128>(q)*r->divisor==n%d);
 }
-static void divisor(int64_t d, unsigned bits)
+void divisor(int64_t d, unsigned bits)
 {
-    EmSdivconstRecipe r,rem;
-    auto mag=static_cast<uint64_t>(d<0 ? -static_cast<__int128>(d) : d);
-    bool accepted=bits==32 ? em_sdivconst32(static_cast<int32_t>(d),false,&r) : em_sdivconst64(d,false,&r);
+    EmSdivconstRecipe r = {}, rem = {};
+    auto mag=static_cast<uint64_t>(d);
+    if (d<0)
+        mag=static_cast<uint64_t>(-static_cast<__int128>(d));
+    bool accepted=false;
+    if (bits==32)
+        accepted=em_sdivconst32(static_cast<int32_t>(d),false,&r);
+    else
+        accepted=em_sdivconst64(d,false,&r);
     assert(accepted==(mag!=0 && (mag&(mag-1))!=0));
     if (!accepted) return;
     assert(r.bits==bits && r.divisor==mag && r.negative==(d<0) && !r.remainder);
-    assert(bits==32 ? em_sdivconst32((int32_t)d,true,&rem) : em_sdivconst64(d,true,&rem));
+    if (bits==32)
+        assert(em_sdivconst32(static_cast<int32_t>(d),true,&rem));
+    else
+        assert(em_sdivconst64(d,true,&rem));
     assert(rem.remainder && rem.magic==r.magic && rem.shift==r.shift && rem.add==r.add);
-    int64_t minimum=bits==32 ? INT32_MIN : INT64_MIN;
-    int64_t maximum=bits==32 ? INT32_MAX : INT64_MAX;
-    int64_t edge[]={minimum,minimum+1,maximum,maximum-1,0,1,-1,d,-d};
-    for (long j : edge) check(j,d,&r);
+    int64_t minimum=INT64_MIN;
+    int64_t maximum=INT64_MAX;
+    if (bits==32) {
+        minimum=INT32_MIN;
+        maximum=INT32_MAX;
+    }
+    const std::array<int64_t, 9> edge={minimum,minimum+1,maximum,maximum-1,0,1,-1,d,-d};
+    for (int64_t j : edge) check(j,d,&r);
     for (unsigned j=0;j<64;j++) {
-        int64_t n=bits==32 ? static_cast<int32_t>(random64()) : static_cast<int64_t>(random64());
+        auto n=static_cast<int64_t>(random64());
+        if (bits==32)
+            n=static_cast<int32_t>(random64());
         check(n,d,&r);
         int64_t multiple=(n/d)*d;
         check(multiple,d,&r);
@@ -60,19 +75,19 @@ static void divisor(int64_t d, unsigned bits)
 /* the walker's register budget as a target reports it: the free ones of
  * an eight-register pool (x86-64's direct emitter, now deleted, had this
  * pool; the check is the walker's, so any target's count will do) */
-struct pool_target {
+struct PoolTarget {
     static int op_nfree(CodegenContext *e)
     {
-        const int regs[]={Rax,Rcx,Rdx,Rsi,Rdi,R8,R9,R10};
+        const std::array<int, 8> regs={Rax,Rcx,Rdx,Rsi,Rdi,R8,R9,R10};
         int n=0;
         for (int reg : regs) n += !(e->x64_context->temporaries_in_use & (1u<<reg));
         return n;
     }
 };
-static void pressure()
+void pressure()
 {
     CodegenUnit emit={.compile_context=nullptr}; X64LoweringContext x={.records=nullptr}; CodegenContext e={.unit=&emit,.x64_context=&x};
-    const int regs[]={Rax,Rcx,Rdx,Rsi,Rdi,R8,R9,R10};
+    const std::array<int, 8> regs={Rax,Rcx,Rdx,Rsi,Rdi,R8,R9,R10};
     for (unsigned count=0;count<=8;count++) {
         x.temporaries_in_use=0;
         for (unsigned j=0;j<8-count;j++) x.temporaries_in_use|=1u<<regs[j];
@@ -80,13 +95,16 @@ static void pressure()
         for (unsigned materialize=0;materialize<2;materialize++)
         for (unsigned add=0;add<2;add++) for (unsigned rem=0;rem<2;rem++) {
             EmSdivconstRecipe r={.add=add,.remainder=rem};
-            CodegenValue a={.kind=materialize ? CodegenValueAddress : CodegenValueRegister};
+            CodegenValue a={.kind=CodegenValueRegister};
+            if (materialize)
+                a.kind=CodegenValueAddress;
             unsigned needed=materialize+1+(add||rem);
-            assert(walker_divide_signed_constant_check<pool_target>(&e,a,&r)==(count>=needed));
+            assert(walker_divide_signed_constant_check<PoolTarget>(&e,a,&r)==(count>=needed));
             assert(a64_sdivconst_ok(&e,a,&r)==(count>=needed));
         }
     }
 }
+} // namespace
 int main()
 {
     pressure();
@@ -99,12 +117,21 @@ int main()
                 divisor(d+delta,bits);divisor(-(d+delta),bits);
             }
         }
-        divisor(bits==32 ? INT32_MIN : INT64_MIN,bits);
-        divisor(bits==32 ? INT32_MAX : INT64_MAX,bits);
-        for (unsigned j=0;j<1024;j++)
-            divisor(bits==32 ? static_cast<int32_t>(random64()) : static_cast<int64_t>(random64()),bits);
+        if (bits==32) {
+            divisor(INT32_MIN,bits);
+            divisor(INT32_MAX,bits);
+        } else {
+            divisor(INT64_MIN,bits);
+            divisor(INT64_MAX,bits);
+        }
+        for (unsigned j=0;j<1024;j++) {
+            if (bits==32)
+                divisor(static_cast<int32_t>(random64()),bits);
+            else
+                divisor(static_cast<int64_t>(random64()),bits);
+        }
     }
-    EmSdivconstRecipe r;
+    EmSdivconstRecipe r = {};
     assert(em_sdivconst32(3,false,&r) && r.magic==INT32_C(0x55555556) && r.shift==0 && !r.add);
     assert(em_sdivconst32(6,false,&r) && r.magic==INT32_C(0x55555556) && r.shift==1 && !r.add);
     assert(em_sdivconst64(3,false,&r) && r.magic==INT64_C(0x5555555555555556) && r.shift==0 && !r.add);

@@ -1,7 +1,16 @@
 #include <assert.h>
 #include "codegen/opt/mulconst.cpp"
-static uint64_t state = UINT64_C(0x948e612f6c010757);
-static uint64_t next() { state ^= state << 13; state ^= state >> 7; state ^= state << 17; return state; }
+namespace
+{
+uint64_t state = UINT64_C(0x948e612f6c010757);
+uint64_t next()
+{
+    state ^= state << 13;
+    state ^= state >> 7;
+    state ^= state << 17;
+    return state;
+}
+} // namespace
 int main()
 {
     for (unsigned bits=32;bits<=64;bits+=32) {

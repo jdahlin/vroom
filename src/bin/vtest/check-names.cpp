@@ -32,10 +32,9 @@ struct ProtocolOf {
     const char *path;
     const char *name;
 };
-/* port/thread.h is std::thread's interface; `using type =` is a trait's; ssize_t is POSIX's */
-constexpr std::array<ProtocolOf, 5> protocol_of = {{
+/* port/thread.h names `type` and `decay` after the traits; `using type =` is a trait's; ssize_t is POSIX's */
+constexpr std::array<ProtocolOf, 4> protocol_of = {{
     {.path = "src/include/host-windows/host/posix.h", .name = "ssize_t"},
-    {.path = "src/include/port/thread.h", .name = "thread"},
     {.path = "src/include/port/thread.h", .name = "type"},
     {.path = "src/include/port/thread.h", .name = "decay"},
     {.path = "src/include/frontend/cplusplus/sema.h", .name = "type"},

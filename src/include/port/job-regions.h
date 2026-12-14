@@ -110,7 +110,7 @@ static inline VUSE VNONNULL(1) void *job_region_acquire(port::JobRegion *r,
 {
     if (r->cap < n || r->busy) [[unlikely]] {
         if (r->p) {
-            VASAN_UNPOISON(r->p, r->cap);
+            common::asan_unpoison(r->p, r->cap);
             port::memory_unmap(r->p, r->cap);
         }
         n = (n + VJOB_REGION_PAGE - 1) & ~(VJOB_REGION_PAGE - 1);

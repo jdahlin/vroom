@@ -1,9 +1,13 @@
+#include <array>
 #include <assert.h>
+#include <stdlib.h>
 #include "codegen/rec/slot-values.cpp"
 /* the file alone: the job's failure path is not linked */
-namespace common { void out_of_memory() { __builtin_trap(); } }
+namespace common { void out_of_memory() { abort(); } }
 
-static void block_boundaries(RecordSlotValues *s)
+namespace
+{
+void block_boundaries(RecordSlotValues *s)
 {
     assert(record_slot_values_begin(s, 4));
     RecordSlotValue *a = record_slot_value_get(s, 1, 1, false);
@@ -29,7 +33,7 @@ static void block_boundaries(RecordSlotValues *s)
     assert(!record_slot_value_is_dead(s, 2, false));
 }
 
-static void value_and_memory_versions(RecordSlotValues *s)
+void value_and_memory_versions(RecordSlotValues *s)
 {
     assert(record_slot_values_begin(s, 3));
     RecordSlotValue *a = record_slot_value_get(s, 1, 1, false);
@@ -50,7 +54,7 @@ static void value_and_memory_versions(RecordSlotValues *s)
     assert(a->last == RECORD_SLOT_NO_STORE && a->loads == 1);
 }
 
-static void pending_stores(RecordSlotValues *s)
+void pending_stores(RecordSlotValues *s)
 {
     assert(record_slot_values_begin(s, 3));
     RecordSlotValue *a = record_slot_value_get(s, 1, 1, false);
@@ -80,7 +84,7 @@ static void pending_stores(RecordSlotValues *s)
     assert(!record_slot_value_is_dead(s, 2, true));
 }
 
-static void remaining_reads(RecordSlotValues *s)
+void remaining_reads(RecordSlotValues *s)
 {
     assert(record_slot_values_begin(s, 3));
     RecordSlotValue *a = record_slot_value_get(s, 1, 1, false);
@@ -102,12 +106,12 @@ static void remaining_reads(RecordSlotValues *s)
     assert(!record_slot_value_is_dead(s, 2, true));
 }
 
-static void large_value_ids(RecordSlotValues *s)
+void large_value_ids(RecordSlotValues *s)
 {
-    const uint32_t ids[] = { 0, 31, 127, 128, 65536, 0x80000000u, UINT32_MAX - 1 };
+    const std::array<uint32_t, 7> ids = { 0, 31, 127, 128, 65536, 0x80000000u, UINT32_MAX - 1 };
     assert(record_slot_values_begin(s, 2));
     RecordSlotValue *a = record_slot_value_get(s, 1, 1, false);
-    for (unsigned k = 0; k < sizeof(ids) / sizeof(*ids); ++k) {
+    for (unsigned k = 0; k < ids.size(); ++k) {
         record_slot_value_note(a, false, false, ids[k], k + 1, 0, k + 10);
         assert(a->value == ids[k]);
         assert(record_slot_value_is_available(a, k + 1, 0, false));
@@ -118,7 +122,7 @@ static void large_value_ids(RecordSlotValues *s)
     assert(!record_slot_value_is_available(a, 99, 0, false));
 }
 
-static void reset_reuse(RecordSlotValues *s)
+void reset_reuse(RecordSlotValues *s)
 {
     assert(record_slot_values_begin(s, 32));
     RecordSlotValue *buffer = s->values;
@@ -142,6 +146,7 @@ static void reset_reuse(RecordSlotValues *s)
     assert(!record_slot_values_begin(s, 0));
     assert(!record_slot_values_begin(s, UINT32_MAX));
 }
+} // namespace
 
 int main()
 {

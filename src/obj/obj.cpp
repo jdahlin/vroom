@@ -77,9 +77,9 @@ void elf_reset(obj::ElfObj *o)
     vregion_truncate(&o->syms, sizeof(obj::ElfSym)); /* entry 0 of each: null */
     vregion_truncate(&o->secs, sizeof(obj::ElfSec));
     vregion_truncate(&o->fixes, sizeof(obj::ElfFix));
-    VASAN_UNPOISON(o->syms.base, sizeof(obj::ElfSym));
-    VASAN_UNPOISON(o->secs.base, sizeof(obj::ElfSec));
-    VASAN_UNPOISON(o->fixes.base, sizeof(obj::ElfFix));
+    common::asan_unpoison(o->syms.base, sizeof(obj::ElfSym));
+    common::asan_unpoison(o->secs.base, sizeof(obj::ElfSec));
+    common::asan_unpoison(o->fixes.base, sizeof(obj::ElfFix));
     o->nsec = 1;
     o->nfrag = FRAG_CAP - 1;
     o->nsym = 1;

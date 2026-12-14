@@ -1,13 +1,17 @@
+#include <array>
 #include <assert.h>
 #include "arch/x64/codegen/effects.cpp"
 #include "arch/x64/codegen/extensions.cpp"
 
-static Record instruction(int op, int size)
+namespace
 {
-    return (Record){ .opcode = op, .size = size,
+Record instruction(int op, int size)
+{
+    return Record{ .opcode = op, .size = size,
                   .registers = { Rax, Rcx, Rdx, X64RegisterNone } };
 }
-static int has(RecordRegisterMask value, int reg) { return (value & (UINT64_C(1) << reg)) != 0; }
+int has(RecordRegisterMask value, int reg) { return (value & (UINT64_C(1) << reg)) != 0; }
+} // namespace
 int main()
 {
     /* Every existing opcode needs metadata; new unknown records are opaque. */
@@ -36,7 +40,7 @@ int main()
     /* Legacy scalar square root retains the destination's upper SIMD lanes
        and can raise an FP exception; it neither branches nor changes flags. */
     for (int size = 4; size <= 8; size += 4) {
-        i = (Record){ .opcode=X64OpFsqrt, .size=size, .registers={Xmm8,(Xmm0 + 1),X64RegisterNone,X64RegisterNone} };
+        i = Record{ .opcode=X64OpFsqrt, .size=size, .registers={Xmm8,(Xmm0 + 1),X64RegisterNone,X64RegisterNone} };
         f = x64_record_effects(nullptr, &i);
         assert(has(f.defines,Xmm8) && has(f.used,Xmm8) && has(f.used,(Xmm0 + 1)));
         assert((f.flags & (RecordEffectFloat|RecordEffectTrap)) == (RecordEffectFloat|RecordEffectTrap));
@@ -54,9 +58,14 @@ int main()
     for (unsigned kind = 0; kind < 4; kind++) {
         i = instruction(X64OpPcmpstr, 16); i.condition = kind;
         f = x64_record_effects(nullptr, &i);
-        assert(f.defines == X64_REGISTER_BIT((kind & 1) ? Rcx : Xmm0));
-        assert(f.used == (X64_REGISTER_BIT(Xmm0) | X64_REGISTER_BIT(Xmm0 + 1) |
-                        ((kind & 2) ? 0 : X64_REGISTER_BIT(Rax) | X64_REGISTER_BIT(Rdx))));
+        int result = Xmm0;
+        if (kind & 1)
+            result = Rcx;
+        RecordRegisterMask lengths = X64_REGISTER_BIT(Rax) | X64_REGISTER_BIT(Rdx);
+        if (kind & 2)
+            lengths = 0;
+        assert(f.defines == X64_REGISTER_BIT(result));
+        assert(f.used == (X64_REGISTER_BIT(Xmm0) | X64_REGISTER_BIT(Xmm0 + 1) | lengths));
         assert((f.flags & RecordEffectWritesFlags) && !(f.flags & (RecordEffectReadsFlags | RecordEffectFloat)));
         assert(f.branch == RecordBranchNone && x64_flow_table()[X64OpPcmpstr] == RecordFlowNext);
     }
@@ -143,7 +152,7 @@ int main()
     assert((f.flags & RecordEffectBarrier) && (f.flags & RecordEffectWritesFlags));
 
     /* Scalar SSE preserves destination lanes and observes FP environment. */
-    const int fp[] = { X64OpFadd, X64OpFdiv, X64OpCvti2f, X64OpCvtf2f };
+    const std::array<int, 4> fp = { X64OpFadd, X64OpFdiv, X64OpCvti2f, X64OpCvtf2f };
     for (int k : fp) {
         i = instruction(k, 4); i.registers[0] = Xmm8; i.registers[1] = Xmm0;
         f = x64_record_effects(nullptr, &i);
