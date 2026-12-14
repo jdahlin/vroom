@@ -130,10 +130,10 @@ bool SemanticAnalysis::library_type(const char *&p, QualifiedType &t)
     case 'z':
         /* [support.types.layout]/3: "The type size_t is an
            implementation-defined unsigned integer type", sizeof's */
-        f = FundamentalType::UnsignedLongInt;
+        f = size_fundamental_type();
         break;
     case 'Y':
-        f = FundamentalType::LongInt;
+        f = ptrdiff_fundamental_type();
         break;
     case 'w':
         f = FundamentalType::WcharT;
@@ -299,6 +299,10 @@ bool SemanticAnalysis::builtin_letter_type(char letter, QualifiedType &t)
                 type_table.fundamental(FundamentalType::BuiltinVaList),
                 cv_none);
         }
+        return true;
+    case 'z':
+        /* size_t: sizeof's type, long long where long is 32 bits */
+        t = builtin_scalar(size_fundamental_type());
         return true;
     default:
         break;

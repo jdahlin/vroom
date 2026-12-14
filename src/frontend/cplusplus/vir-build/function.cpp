@@ -2038,8 +2038,12 @@ bool Emitter::argument_of(QualifiedType t, bool result, Argument &out) const
         bool small = size == 1 || size == 2 || size == 4 || size == 8;
         /* (a vector of 8 bytes or less is one integer register, as clang's
            Windows x64: the bits of a small aggregate) */
-        bool small_vector =
-            is_vector_kind(k.kind) && !plain_vector && small && !bool_vector(t);
+        /* (of integer lanes: floating lanes are passed in a vector register
+           there, which this lowering does not give a small vector) */
+        Scalar lane = Scalar::I64;
+        bool small_vector = is_vector_kind(k.kind) && !plain_vector && small &&
+                            !bool_vector(t) && scalar_of(k.operand, lane) &&
+                            !::codegen::gen::scalar_is_float(lane);
         if ((wide(t) && !is_int128(wide_kind(t))) ||
             (is_vector_kind(k.kind) && !plain_vector && !small_vector) ||
             va_list_record(t) || bool_vector(t) || lone_half(t))
@@ -5440,7 +5444,7 @@ bool Emitter::asm_statement(const SemanticNode &n)
             if (*c == '&') {
                 early = true;
             } else if (*c == '%' || *c == ',') {
-                /* [ext:gnu_asm] '%': commutative; ',' separates alternatives
+                /* [ext:gnu_asm_statements] '%': commutative; ',' separates alternatives
                    ("r,m"): the operand may take any of them, as the union
                    of their classes ("rm") where no other operand's
                    alternative depends on its choice */
@@ -14256,7 +14260,7 @@ Value Emitter::builtin(const SemanticNode &n, TokenIndex name,
     Value of_family = overflow_builtin(n, rest, handled);
     if (handled)
         return of_family;
-    /* [ext:clang_arm_acle] __rbit and __cls are the generic bit reversal and
+    /* [ext:clang_builtin_functions] __rbit and __cls are the generic bit reversal and
        count of redundant sign bits, of the operand's width */
     Name bit_name = rest;
     if (rest.starts_with("arm_rbit"))
@@ -14408,7 +14412,7 @@ Value Emitter::builtin(const SemanticNode &n, TokenIndex name,
             }
         }
     }
-    /* [ext:gnu_atomic_builtins] a flag is a byte: test_and_set exchanges 1
+    /* [ext:gnu_library_builtins] a flag is a byte: test_and_set exchanges 1
        into it and gives whether it was set, clear stores 0; the memory order
        is evaluated, every access is sequentially consistent */
     if ((is("__atomic_test_and_set") || is("__atomic_clear")) &&
@@ -14516,7 +14520,7 @@ Value Emitter::builtin(const SemanticNode &n, TokenIndex name,
         return b->binary(::codegen::gen::Binary::And, narrow,
                          b->integer(vir::Type::I32, 3), false, false);
     }
-    /* [ext:clang_x86] the SSE4.2 crc32 instruction: the accumulator updated
+    /* [ext:clang_builtin_functions] the SSE4.2 crc32 instruction: the accumulator updated
        with the low 1, 2, 4 or 8 bytes of the data (a CRC32C) */
     if (r.target == vir::Target::X8664linux &&
         call_node.arguments_count() == 2 &&
@@ -14549,7 +14553,7 @@ Value Emitter::builtin(const SemanticNode &n, TokenIndex name,
         Value updated = b->crc32c(wide_seed, wide_data, width_log2);
         return b->convert(updated, Scalar::U64, result);
     }
-    /* [ext:clang_arm_acle] brk #imm of a 16-bit constant */
+    /* [ext:clang_builtin_functions] brk #imm of a 16-bit constant */
     if (is("__builtin_arm_trap") && call_node.arguments_count() == 1 &&
         node(items[0]).evaluation == Constness::Constant &&
         node(items[0]).value <= 0xffff &&

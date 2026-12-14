@@ -526,7 +526,7 @@ void SemanticAnalysis::arithmetic_value(ExpressionMeaning &m,
             static_cast<common::UInt128>(static_cast<common::Int128>(t)));
         return;
     }
-    /* [ext:clang] a conversion between different floating types quiets a
+    /* [impl.clang] a conversion between different floating types quiets a
        signaling NaN (its payload kept), as the hardware's does; the same
        type keeps it */
     if (from != to && fundamental_type_is_floating(to) &&

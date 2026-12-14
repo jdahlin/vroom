@@ -133,21 +133,44 @@ void Preprocessor::layout_pragma_directive(const PreprocessingToken *t,
     auto packing = [&](const PreprocessingToken &n) -> Packing {
         OwnedBuffer spelled;
         files.spelling(n, spelled.get());
-        std::array<char, 40> digits;
-        size_t length = 0;
-        for (size_t i = 0; i < spelled.size(); i++) {
-            if (spelled.data()[i] == '\'')
-                continue;
-            if (length + 1 == digits.size())
-                return {.valid = false, .value = 0};
-            digits[length++] = spelled.data()[i];
+        const char *p = spelled.data();
+        const char *stop = p + spelled.size();
+        unsigned base = 10;
+        if (stop - p > 1 && p[0] == '0') {
+            base = 8;
+            if (stop - p > 2 && (p[1] == 'x' || p[1] == 'X')) {
+                base = 16;
+                p += 2;
+            } else if (stop - p > 2 && (p[1] == 'b' || p[1] == 'B')) {
+                base = 2;
+                p += 2;
+            }
         }
-        while (length && strchr("uUlL", digits[length - 1]))
-            length--;
-        digits[length] = 0;
-        char *end = digits.data();
-        unsigned long long value = strtoull(digits.data(), &end, 0);
-        if (!length || *end || value > 16 || (value & (value - 1)) != 0)
+        /* [lex.icon]: digits with ' separators, then an optional suffix (u,
+           l, ll in either case and order), whatever the spelling's length */
+        unsigned long long value = 0;
+        bool digits = false;
+        for (; p < stop; p++) {
+            if (*p == '\'')
+                continue;
+            unsigned digit = 99;
+            if (*p >= '0' && *p <= '9')
+                digit = static_cast<unsigned>(*p - '0');
+            else if (*p >= 'a' && *p <= 'f')
+                digit = static_cast<unsigned>(*p - 'a') + 10;
+            else if (*p >= 'A' && *p <= 'F')
+                digit = static_cast<unsigned>(*p - 'A') + 10;
+            if (digit >= base)
+                break;
+            digits = true;
+            value = value * base + digit;
+            if (value > 16)
+                return {.valid = false, .value = 0};
+        }
+        for (; p < stop; p++)
+            if (!strchr("uUlL", *p))
+                return {.valid = false, .value = 0};
+        if (!digits || (value & (value - 1)) != 0)
             return {.valid = false, .value = 0};
         return {.valid = true, .value = static_cast<uint8_t>(value)};
     };

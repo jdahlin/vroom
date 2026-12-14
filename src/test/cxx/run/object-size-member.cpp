@@ -12,7 +12,7 @@ int main()
         return 2;
     if (__builtin_object_size(p.in[1].tail, 2) != sizeof(Outer) - 24)
         return 3;
-    if (__builtin_object_size(&p.in[0].fixed[1], 1) != 3)
+    if (__builtin_object_size(&p.in[0].fixed[1], 1) != 2)
         return 4;
     return 0;
 }

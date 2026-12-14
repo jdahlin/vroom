@@ -219,6 +219,8 @@ def one(t):
     levels = state['levels']
     if '__OPTIMIZE__' in src or '-fstrict-aliasing' in flags:
         levels = levels.replace('0', '')
+    if not levels:
+        return t, None, 'no level left to run it at'
     results = [(level, *ours(suite, name, path, flags, level, ref, wd))
                for level in levels]
     # a known bug of vcc's code generation (/* vcc-xfail: */, TODO.md) that
