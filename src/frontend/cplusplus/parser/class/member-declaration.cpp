@@ -401,7 +401,7 @@ bool Parser::parse_deferred(const Deferred &d)
     }
     case DeferredKind::TypeIdList:
         return false;
-    case DeferredKind::TypeId: {
+    case DeferredKind::NoexceptOperand: {
         CompleteClassContext context(names);
         constant_expression();
         break;
