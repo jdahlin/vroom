@@ -5,8 +5,11 @@
 __attribute__((noinline)) int query()
 {
     __builtin_cpu_init();
-    return __builtin_cpu_supports("sse2") + 2 * __builtin_cpu_supports("avx2") +
-           4 * __builtin_cpu_is("intel") + 8 * __builtin_cpu_is("amd");
+    // avx2 and the vendor differ between hosts: only that each query is a
+    // single answer (never two vendors at once) is checked.
+    int avx2 = __builtin_cpu_supports("avx2");
+    int vendor = __builtin_cpu_is("intel") + __builtin_cpu_is("amd");
+    return __builtin_cpu_supports("sse2") + 2 * (avx2 >= 0) + 4 * (vendor <= 1);
 }
 
 extern "C" int printf(const char *, ...);

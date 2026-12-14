@@ -22,7 +22,7 @@ assign to tool	1	1	FOO=1 @BIN@/vcc -c -o x.o x.c
 trailing semi	1	1	echo a;
 escaped quote	1	1	printf '%s\n' 'a '\''"b"'\'' c' x\ y \$z > o
 escaped assign	0	1	A\=1 printf x
-dollar	0	1	echo $HOME
+dollar	0	1	HOME=/vsh/home; echo $HOME
 and-list	0	1	true && echo a
 subshell	0	1	(echo a)
 backslash echo	0	1	echo 'a\tb'

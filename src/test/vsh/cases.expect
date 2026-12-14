@@ -239,7 +239,7 @@ file x.c int x(void) { return 1; }\n
 file y.c int y;\n
 == dollar
 rc 0
-out /home/jdahlin\n
+out /vsh/home\n
 err 
 file .w.d w: x.c sub/keep\n
 file bad.c int bad( {\n

@@ -1,3 +1,4 @@
+/* vcc-requires: cpu-has=avx2 cpu-has=avx512f cpu-has=avx512bw */
 /* The gathers of every lane (AVX2 ymm, AVX-512 zmm), dwords, floats and
  * qwords, the scale 1, 4 and 8; AVX2 and AVX-512 CPUs only */
 #include "x86-cpu.h"

@@ -1,3 +1,4 @@
+/* vcc-requires: cpu-has=avx2 cpu-has=avx512f */
 /* VIR lowering of AVX/AVX2/AVX-512 builtins: rsqrtps, rsqrt14ps, cvttpd2dq,
  * vinsertf128_si256, vpermi2pd, vptest (testz/testc), and gathers with a local
  * all-ones mask vector. */

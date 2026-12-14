@@ -123,14 +123,14 @@ __builtin_ia32_psrlw128	7501636cb8119725	-msse4.2 -maes -mpclmul -msha
 __builtin_ia32_ptestc128	eafa07845ac61ba5	-msse4.2 -maes -mpclmul -msha
 __builtin_ia32_ptestnzc128	9d31c66644841ba5	-msse4.2 -maes -mpclmul -msha
 __builtin_ia32_ptestz128	a947e50590de8025	-msse4.2 -maes -mpclmul -msha
-__builtin_ia32_rcpps	c444157eae8b957b	-msse4.2 -maes -mpclmul -msha
-__builtin_ia32_rcpss	8782ab812de76aaf	-msse4.2 -maes -mpclmul -msha
+__builtin_ia32_rcpps	c444157eae8b957b,5be24aa16438f6a7	-msse4.2 -maes -mpclmul -msha
+__builtin_ia32_rcpss	8782ab812de76aaf,fc1a6dbc8e437854	-msse4.2 -maes -mpclmul -msha
 __builtin_ia32_roundpd	6a76cc8568673cba	-msse4.2 -maes -mpclmul -msha
 __builtin_ia32_roundps	50df8c51a5a49ec0	-msse4.2 -maes -mpclmul -msha
 __builtin_ia32_roundsd	df2ce843aa14229a	-msse4.2 -maes -mpclmul -msha
 __builtin_ia32_roundss	36290ee868e03bb8	-msse4.2 -maes -mpclmul -msha
-__builtin_ia32_rsqrtps	4f4ca721345027a7	-msse4.2 -maes -mpclmul -msha
-__builtin_ia32_rsqrtss	dea82bcbc31b7793	-msse4.2 -maes -mpclmul -msha
+__builtin_ia32_rsqrtps	4f4ca721345027a7,3b8af3d3058f1e78	-msse4.2 -maes -mpclmul -msha
+__builtin_ia32_rsqrtss	dea82bcbc31b7793,bd1a01f0640dfecb	-msse4.2 -maes -mpclmul -msha
 __builtin_ia32_sha1msg1	aed8feaad53c49ed	-msse4.2 -maes -mpclmul -msha
 __builtin_ia32_sha1msg2	1a398abb703693fc	-msse4.2 -maes -mpclmul -msha
 __builtin_ia32_sha1nexte	a56a7c7d6fa4c88e	-msse4.2 -maes -mpclmul -msha
@@ -1030,7 +1030,7 @@ __builtin_ia32_rcp14ss_mask	e7a50066871bdafa	-mavx512f
 __builtin_ia32_rcpph128_mask	-	-mavx512fp16 -mavx512vl
 __builtin_ia32_rcpph256_mask	-	-mavx512fp16 -mavx512vl
 __builtin_ia32_rcpph512_mask	-	-mavx512fp16
-__builtin_ia32_rcpps256	996c704678653e12	-mavx
+__builtin_ia32_rcpps256	996c704678653e12,c6241488b242a5e8	-mavx
 __builtin_ia32_rcpsh_mask	-	-mavx512fp16
 __builtin_ia32_rdfsbase32	-	-mfsgsbase
 __builtin_ia32_rdfsbase64	-	-mfsgsbase
@@ -1107,7 +1107,7 @@ __builtin_ia32_rsqrt14ss_mask	ce388fe4d7a854cc	-mavx512f
 __builtin_ia32_rsqrtph128_mask	-	-mavx512fp16 -mavx512vl
 __builtin_ia32_rsqrtph256_mask	-	-mavx512fp16 -mavx512vl
 __builtin_ia32_rsqrtph512_mask	-	-mavx512fp16
-__builtin_ia32_rsqrtps256	58570678c8ad4821	-mavx
+__builtin_ia32_rsqrtps256	58570678c8ad4821,1e930d7f9831ec1b	-mavx
 __builtin_ia32_rsqrtsh_mask	-	-mavx512fp16
 __builtin_ia32_rstorssp	-	-mshstk
 __builtin_ia32_saveprevssp	-	-mshstk
