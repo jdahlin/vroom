@@ -13056,6 +13056,15 @@ Value Emitter::sync_builtin(const SemanticNode &n, Name name, bool &handled)
 {
     auto call_node = n.as<SemanticNode::Kind::Call>();
     handled = false;
+    /* (x86's fences, MinGW-w64's intrin-impl.h: a full barrier each, as
+       the C front end builds them) */
+    if ((name == "__builtin_ia32_sfence" || name == "__builtin_ia32_lfence" ||
+         name == "__builtin_ia32_mfence") &&
+        !call_node.arguments_count()) {
+        handled = true;
+        b->fence();
+        return {};
+    }
     if (!name.starts_with("__sync_"))
         return {};
     Name what = name.from(7);
