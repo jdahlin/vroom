@@ -13873,14 +13873,13 @@ Value Emitter::builtin(const SemanticNode &n, TokenIndex name,
     /* [ext:clang_builtin_functions]; the result an int */
     vir::Op bit = vir::Op::Trap;
     bool defined_of_zero = false;
-    if (is("__builtin_clz") || is("__builtin_clzl") || is("__builtin_clzll"))
+    /* (arm64's clz is defined of zero: the width) */
+    defined_of_zero = is("__builtin_arm_clz") || is("__builtin_arm_clz64");
+    if (is("__builtin_clz") || is("__builtin_clzl") || is("__builtin_clzll") ||
+        defined_of_zero)
         bit = vir::Op::Clz;
-    else if (is("__builtin_arm_clz") || is("__builtin_arm_clz64")) {
-        /* (arm64's clz is defined of zero: the width) */
-        bit = vir::Op::Clz;
-        defined_of_zero = true;
-    } else if (is("__builtin_ctz") || is("__builtin_ctzl") ||
-               is("__builtin_ctzll"))
+    else if (is("__builtin_ctz") || is("__builtin_ctzl") ||
+             is("__builtin_ctzll"))
         bit = vir::Op::Ctz;
     else if (is("__builtin_popcount") || is("__builtin_popcountl") ||
              is("__builtin_popcountll"))
@@ -13896,9 +13895,7 @@ Value Emitter::builtin(const SemanticNode &n, TokenIndex name,
             Value made;
             if (bit == vir::Op::Popcnt)
                 made = population(v);
-            else if (bit == vir::Op::Bswap)
-                made = b->bits(bit, v);
-            else if (defined_of_zero)
+            else if (bit == vir::Op::Bswap || defined_of_zero)
                 made = b->bits(bit, v);
             else /* (undefined of zero) */
                 made = b->bits(bit, v, vir::VirInsnFlagNz);
