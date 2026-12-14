@@ -349,6 +349,7 @@ relative to it); `TODO.md` stays at the top.
 ## Build and test
 ```
 cd src && cmake --preset vcc && cmake --build --preset vcc && ctest --preset vcc   # the tests of src/tests.cmake are the entry point (--preset x86|vtest|vir for a label, -R REGEX for one; CI's x86 job is -L x86); a new harness is a vcc_test() line there, not a script that runs the others
+                                    # the same three commands on Windows (cl, from any prompt: src/msvc-environment.cmake loads cl's environment; cmake and ninja on PATH): the unit tests of src/common and src/port run there today (src/msvc.cmake)
 ctest --preset vcc -L fast -j 8     # labels: fast, vir, x86, arm64, generic (no work/ corpora), vtest; presets vir|x86|arm64|generic|asan|tsan|musl|macos|msvc run one label; `ctest -N` lists
 build/linux/src/vtest suite NAME [-O L] [-k PAT] [-j N] [--bless]   # one suite by name (`vtest suite` lists them); `vtest check NAME|all [--selftest]`; `vtest gen NAME [--check]`; `vtest snapshot cxx-sema`
 cd src && cmake --preset vcc && cmake --build --preset vcc   # all vcc tools, hosted in GNU C++23 (src/CMakeLists.txt, CMake + Ninja, ccache when installed; tree build/cmake/vcc, tools in build/linux/src)

@@ -1,0 +1,24 @@
+# Windows x64 host: vcc's sources built natively with cl (src/msvc.cmake; src/msvc-environment.cmake loads cl's
+# environment, so the steps are the commands of Linux and macOS).  Today the tests registered there are the unit tests
+# of src/common and src/port; the rest of src/tests.cmake joins as the host build grows (doc/PLAN-msvc-host.md).
+# Locally, from any prompt: cd src && cmake --workflow --preset windows.
+name: windows
+on:
+  workflow_call:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  test:
+    name: windows
+    runs-on: windows-2025
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - run: cd src && cmake --workflow --preset windows
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: windows-logs
+          path: build/cmake/vcc/Testing/Temporary/
+          if-no-files-found: ignore

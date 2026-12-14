@@ -43,7 +43,7 @@ static void every_8_bit_operation(bool is_signed)
 static void integers(void)
 {
 	common::IntegerType i32 = {32, true}, u32 = {32, false}, i128 = {128, true};
-	__int128 least = (__int128)((unsigned __int128)1 << 127);
+	common::Int128 least = static_cast<common::Int128>(((common::UInt128)1 << 127));
 
 	every_8_bit_operation(true);
 	every_8_bit_operation(false);
@@ -55,14 +55,14 @@ static void integers(void)
 	CHECK(!r.trapped && r.value == 0);
 	CHECK(common::integer_operate(Op::Divide, u32, 1, 0).trapped);
 	r = common::integer_operate(Op::Add, i128, least, -1);
-	CHECK(r.overflowed && r.value == (__int128)~((unsigned __int128)1 << 127));
+	CHECK(r.overflowed && r.value == static_cast<common::Int128>(~((common::UInt128)1 << 127)));
 	r = common::integer_operate(Op::Multiply, i128, least, -1);
 	CHECK(r.overflowed && r.value == least);
 	r = common::integer_operate(Op::Negate, i32, INT32_MIN, 0);
 	CHECK(r.overflowed && r.value == INT32_MIN);
 	r = common::integer_operate(Op::Negate, u32, 1, 0);
-	CHECK(!r.overflowed && r.value == (__int128)UINT32_MAX);
-	CHECK(common::integer_operate(Op::Complement, u32, 0, 0).value == (__int128)UINT32_MAX);
+	CHECK(!r.overflowed && r.value == (common::Int128)UINT32_MAX);
+	CHECK(common::integer_operate(Op::Complement, u32, 0, 0).value == (common::Int128)UINT32_MAX);
 	CHECK(common::integer_operate(Op::ShiftLeft, i32, 1, 32).trapped);
 	CHECK(common::integer_operate(Op::ShiftRight, i32, 1, -1).trapped);
 	r = common::integer_operate(Op::ShiftLeft, i32, 1, 31);
@@ -75,7 +75,7 @@ static void integers(void)
 	CHECK(!common::integer_compare(common::Comparison::Less, false, -1, 0));
 }
 
-static unsigned __int128 q(double d) { return common::softfloat_of_double(d); }
+static common::UInt128 q(double d) { return common::softfloat_of_double(d); }
 
 static void host_arithmetic(void)
 {
@@ -128,7 +128,7 @@ static void floats(void)
 	r = run(FloatOperation::Add, FloatFormat::Binary128, 1, 0x1p-64);
 	CHECK(r.value != q(1));
 	/* a signaling NaN whose payload a narrower format drops stays a NaN */
-	unsigned __int128 low = (unsigned __int128)0x7fff << 112 | 1;
+	common::UInt128 low = (common::UInt128)0x7fff << 112 | 1;
 	for (FloatFormat format : {FloatFormat::Binary16, FloatFormat::BFloat16, FloatFormat::Binary32,
 				   FloatFormat::Binary64, FloatFormat::X87Extended, FloatFormat::Binary128})
 		CHECK(common::softfloat_is_nan(common::float_round(format, low)));
@@ -140,14 +140,14 @@ static void floats(void)
 
 /* decimal parsing at the ends of binary128's range, where the powers of ten
    are thousands of digits */
-static unsigned __int128 parse(const char *s, int p)
+static common::UInt128 parse(const char *s, int p)
 {
 	return common::softfloat_parse_with_precision(s, __builtin_strlen(s), p);
 }
 
-static unsigned __int128 bits(uint64_t high, uint64_t low)
+static common::UInt128 bits(uint64_t high, uint64_t low)
 {
-	return static_cast<unsigned __int128>(high) << 64 | low;
+	return static_cast<common::UInt128>(high) << 64 | low;
 }
 
 static void parsing(void)

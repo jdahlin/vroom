@@ -12,9 +12,19 @@
 # cplusplus-check, vcc-cxx-check, fuzz, fuzz-regress, fuzz-diff.
 cmake_minimum_required(VERSION 3.25)
 if(CMAKE_HOST_WIN32) # cl: project() has not run, so MSVC is not set yet
+  include(msvc-environment.cmake) # cl's developer environment, so no developer prompt is needed
   project(vcc LANGUAGES C CXX)
   include(msvc.cmake)
   return()
+endif()
+# the compilers the presets used to name: clang unless CC, CXX or -DCMAKE_*_COMPILER say otherwise
+foreach(lang C ASM)
+  if(NOT DEFINED CMAKE_${lang}_COMPILER AND NOT DEFINED ENV{${lang}})
+    set(CMAKE_${lang}_COMPILER clang)
+  endif()
+endforeach()
+if(NOT DEFINED CMAKE_CXX_COMPILER AND NOT DEFINED ENV{CXX})
+  set(CMAKE_CXX_COMPILER clang++)
 endif()
 project(vcc LANGUAGES C CXX ASM)
 # vcc links with the C driver and no C++ library, as the Makefile does
