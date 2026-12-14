@@ -59,6 +59,8 @@ struct Host {
     /* the C runtime files programs are linked with (x86-64 Linux, glibc); null when absent */
     char *crt1, *crti, *crtn, *crtbegin, *crtend, *libc_nonshared;
     char *libgcc, *libgcc_s, *libm, *libc, *libatomic;
+    char *crtbegin_t, *libgcc_eh,
+        *libc_a;     /* a static link: crtbeginT.o, libgcc_eh.a, libc.a */
     char *libstdcxx; /* the C++ runtime (libstdc++.so.6): null when absent */
     char *scrt1, *crtbegin_s,
         *crtend_s; /* the position-independent variants (null when absent) */

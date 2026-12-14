@@ -18,7 +18,7 @@ namespace
 /* link in a child (vlink keeps process-wide state); its diagnostics go to the file */
 bool link_program(const Host &h, const char *directory, const char *image,
                   const char *log, char **objects, int object_count,
-                  char **extra, int extra_count, bool pie)
+                  char **extra, int extra_count, bool pie, bool static_link)
 {
     pid_t child = fork();
     if (child < 0)
@@ -37,8 +37,13 @@ bool link_program(const Host &h, const char *directory, const char *image,
         a.add() = text_dup("-o");
         a.add() = text_dup(image);
         a.add() = text_dup("--eh-frame-hdr");
-        a.add() = text_dup("--dynamic-linker");
-        a.add() = text_dup("/lib64/ld-linux-x86-64.so.2");
+        if (static_link) { /* no loader: crtbeginT.o and the archives */
+            a[1] = text_dup("-static");
+            begin = h.crtbegin_t;
+        } else {
+            a.add() = text_dup("--dynamic-linker");
+            a.add() = text_dup(h.dynamic_linker);
+        }
         a.add() = start;
         a.add() = h.crti;
         a.add() = begin;
@@ -46,11 +51,19 @@ bool link_program(const Host &h, const char *directory, const char *image,
             a.add() = objects[i];
         for (int i = 0; i < extra_count; i++)
             a.add() = extra[i];
-        a.add() = h.libgcc;
-        a.add() = h.libgcc_s;
-        a.add() = h.libm;
-        a.add() = h.libc;
-        a.add() = h.libc_nonshared;
+        if (static_link) {
+            a.add() = text_dup("--start-group");
+            a.add() = h.libgcc;
+            a.add() = h.libgcc_eh;
+            a.add() = h.libc_a;
+            a.add() = text_dup("--end-group");
+        } else {
+            a.add() = h.libgcc;
+            a.add() = h.libgcc_s;
+            a.add() = h.libm;
+            a.add() = h.libc;
+            a.add() = h.libc_nonshared;
+        }
         a.add() = end;
         a.add() = h.crtn;
         a.add() = nullptr;
@@ -67,6 +80,12 @@ bool link_program(const Host &h, const char *directory, const char *image,
                 *slash = 0;
                 a.v[0] = text_format("%s/vlink", self.data());
             }
+        }
+        /* VTEST_LINKER=ld.lld: the same line by another linker, as the checked-in outputs were taken */
+        if (const char *other = getenv("VTEST_LINKER")) {
+            char *found = tool_path(other);
+            if (found)
+                a.v[0] = found;
         }
         execv(a.v[0], a.v);
         _exit(127);
@@ -88,6 +107,15 @@ void native_run(const char *image, const char *out, NativeResult *r)
         dup2(fd, 1);
         dup2(fd, 2);
         alarm(20);
+        if (const char *qemu = getenv("VTEST_QEMU_BIN")) {
+            /* an arm64 image on another CPU (VTEST_QEMU): qemu-user against the cross sysroot, as `vtest run` */
+            const char *sysroot = getenv("VTEST_QEMU_SYSROOT");
+            if (!sysroot)
+                sysroot = "/usr/aarch64-linux-gnu";
+            execlp(qemu, qemu, "-cpu", "max", "-L", sysroot, image,
+                   static_cast<char *>(nullptr));
+            _exit(127);
+        }
         execl(image, image, static_cast<char *>(nullptr));
         _exit(127);
     }
@@ -105,14 +133,14 @@ void native_run(const char *image, const char *out, NativeResult *r)
 NativeResult native_link_and_run(const Host &h, const char *directory,
                                  const char *name, char **objects,
                                  int object_count, char **extra,
-                                 int extra_count, bool pie)
+                                 int extra_count, bool pie, bool static_link)
 {
     NativeResult r;
     char *image = text_format("%s/%s.exe", directory, name);
     char *log = text_format("%s/%s.link", directory, name);
     char *out = text_format("%s/%s.out", directory, name);
     if (!link_program(h, directory, image, log, objects, object_count, extra,
-                      extra_count, pie)) {
+                      extra_count, pie, static_link)) {
         size_t n = 0;
         char *text = file_text(log, &n);
         r.why = text_format("link failed: %.400s", text_or_empty(text));

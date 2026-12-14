@@ -37,8 +37,19 @@ VPRIV void a64_ld_relocation_target_classify(ld::Context *ctx,
     uint32_t sec = o->first_input_section + y->st_shndx;
     uint32_t os = ld::input_section_output_section(ctx, sec);
     t->is_absolute = false;
-    t->discarded = ctx->inputs.sections.v[sec].kind == ld::LdSectionKindNone ||
-                   os == LD_OUTPUT_SECTION_DISCARD || os == LD_NONE;
+    t->discarded = !ctx->inputs.sections.v[sec].eh_frame_start &&
+                   (ctx->inputs.sections.v[sec].kind == ld::LdSectionKindNone ||
+                    os == LD_OUTPUT_SECTION_DISCARD || os == LD_NONE);
+}
+
+/* a weak reference: left undefined, its thread-local offset is 0 */
+static bool a64_ld_symbol_is_weak(ld::Context *ctx, const ld::Object *o,
+                                  uint32_t symi)
+{
+    if (symi < o->first_global_index)
+        return false;
+    return ctx->symbols.globals[o->global_slots[symi - o->first_global_index]]
+               .binding == ld::StbWeak;
 }
 
 VPRIV void a64_ld_relocation_scan(void *arg, size_t i)
@@ -87,7 +98,7 @@ VPRIV void a64_ld_relocation_scan(void *arg, size_t i)
                 ctx, "%s:(%s+0x%llx): relocation refers to a discarded section",
                 o->path, is->name,
                 static_cast<unsigned long long>(rl->r_offset));
-        if (ctx->dyn.dynexe)
+        if (ctx->dyn.dynexe || ctx->dyn.deflayout)
             n += ld::a64_dyn_scan_reloc(ctx, o, is, rl);
         switch (type) {
         case ld::RAarch64Abs64:
@@ -153,7 +164,8 @@ VPRIV void a64_ld_relocation_scan(void *arg, size_t i)
                     "object is not supported",
                     o->path, is->name,
                     static_cast<unsigned long long>(rl->r_offset), type);
-            else if (t.is_undefined && !ld::dyn_imported(ctx, o, symi))
+            else if (t.is_undefined && !ld::dyn_imported(ctx, o, symi) &&
+                     !a64_ld_symbol_is_weak(ctx, o, symi))
                 ld::error_report(ctx,
                                  "%s:(%s+0x%llx): TLS relocation against an "
                                  "undefined symbol",

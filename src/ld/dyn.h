@@ -12,6 +12,10 @@ struct NeedVer {
     uint32_t dso, name, hash;
     uint16_t other;
 };
+/* an ifunc defined in the link, with a PLT entry and an IRELATIVE relocation: a global (object LD_NONE, symbol its id) or a local of an object */
+struct DynIfunc {
+    uint32_t object, symbol;
+};
 /* Per-link x86-64 executable dynamic sections and import bookkeeping. */
 struct DynamicExecutable {
     bool dynexe, deflayout;
@@ -20,6 +24,7 @@ struct DynamicExecutable {
     uint32_t interp_isec, plt_isec, gotplt_isec, relaplt_isec, verneed_isec,
         copy_isec;
     VVEC(uint32_t) plts, xdsyms; /* PLT order and .dynsym order */
+    VVEC(ld::DynIfunc) ifuncs;   /* arm64: PLT entries after plts' */
     uint32_t xsymndx, xgh_nb, xgh_mw;
     VVEC(char) xstr;             /* .dynstr bytes */
     VVEC(uint32_t) xstr_offsets; /* the strings in it, for xstr_index */

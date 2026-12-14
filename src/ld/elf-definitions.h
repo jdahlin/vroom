@@ -131,6 +131,7 @@ enum {
     RAarch64GlobDat = 1025,
     RAarch64JumpSlot = 1026,
     RAarch64Relative = 1027,
+    RAarch64Irelative = 1032,
 };
 
 } // namespace ld
