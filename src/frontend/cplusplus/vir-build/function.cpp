@@ -14143,6 +14143,15 @@ Value Emitter::builtin(const SemanticNode &n, TokenIndex name,
         return b->binary(::codegen::gen::Binary::And, narrow,
                          b->integer(vir::Type::I32, 3), false, false);
     }
+    /* [ext:clang_arm_acle] brk #imm of a 16-bit constant */
+    if (is("__builtin_arm_trap") && call_node.arguments_count() == 1 &&
+        node(items[0]).evaluation == Constness::Constant &&
+        node(items[0]).value <= 0xffff &&
+        (r.target == vir::Target::A64Linux ||
+         r.target == vir::Target::A64Darwin)) {
+        b->debugtrap(static_cast<uint32_t>(node(items[0]).value));
+        return {};
+    }
     /* (the C walker's immediate: arm64's brk #0xf000, ignored on x86-64) */
     if (is("__builtin_debugtrap") && call_node.arguments_count() == 0) {
         b->debugtrap(0xf000);

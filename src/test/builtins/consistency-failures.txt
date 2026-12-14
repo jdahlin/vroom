@@ -75,9 +75,6 @@ not-compiled __builtin_acoshl c++/x86_64/O2 # C++ code generation does not handl
 not-compiled __builtin_arm_rsr64 c++/arm64/O0 # C++ code generation does not handle a call of a builtin or attributed function yet
 not-compiled __builtin_arm_rsr64 c++/arm64/O1 # C++ code generation does not handle a call of a builtin or attributed function yet
 not-compiled __builtin_arm_rsr64 c++/arm64/O2 # C++ code generation does not handle a call of a builtin or attributed function yet
-not-compiled __builtin_arm_trap c++/arm64/O0 # C++ code generation does not handle a call of a builtin or attributed function yet
-not-compiled __builtin_arm_trap c++/arm64/O1 # C++ code generation does not handle a call of a builtin or attributed function yet
-not-compiled __builtin_arm_trap c++/arm64/O2 # C++ code generation does not handle a call of a builtin or attributed function yet
 not-compiled __builtin_asinhl c++/arm64/O0 # C++ code generation does not handle a call of a builtin or attributed function yet
 not-compiled __builtin_asinhl c++/arm64/O1 # C++ code generation does not handle a call of a builtin or attributed function yet
 not-compiled __builtin_asinhl c++/arm64/O2 # C++ code generation does not handle a call of a builtin or attributed function yet
