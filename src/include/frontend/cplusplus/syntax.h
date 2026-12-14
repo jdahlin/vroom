@@ -123,8 +123,10 @@ class SyntaxRef
     explicit constexpr SyntaxRef(NodeIndex n) : n(n)
     {
     }
-    constexpr SyntaxRef(decltype(nullptr))
+    consteval SyntaxRef(int zero)
     {
+        if (zero != 0)
+            literal_zero_required();
     }
 
     friend bool operator==(const SyntaxRef &a, const SyntaxRef &b)

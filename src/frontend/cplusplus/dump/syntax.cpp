@@ -125,14 +125,14 @@ bool dump_parsing_selftest(common::Buffer *out)
     }
     {
         SyntaxTree tree;
-        NodeIndex a = tree.make(SyntaxKind::Unparsed, {}, 0, TokenIndex{2});
+        NodeIndex a = tree.make(SyntaxKind::Unparsed, {}, 0, TokenIndex{2u});
         size_t size = tree.size();
         NodeIndex b =
-            tree.make(SyntaxKind::Unparsed, {}, TokenIndex{2}, TokenIndex{3});
+            tree.make(SyntaxKind::Unparsed, {}, TokenIndex{2u}, TokenIndex{3u});
         SyntaxChild both[] = {SyntaxChild::node(a), SyntaxChild::node(b),
-                              SyntaxChild::token(TokenIndex{3})};
+                              SyntaxChild::token(TokenIndex{3u})};
         NodeIndex seq =
-            tree.make(SyntaxKind::DeclarationSeq, {both, 3}, 0, TokenIndex{4});
+            tree.make(SyntaxKind::DeclarationSeq, {both, 3}, 0, TokenIndex{4u});
         ok &= parsing_check(out,
                             tree[seq].child_count == 3 &&
                                 tree.children(seq)[1].node() == b &&
@@ -149,7 +149,7 @@ bool dump_parsing_selftest(common::Buffer *out)
                                 tree.count(SyntaxKind::DeclarationSeq) == 0,
                             "truncate takes back the nodes of a failed parse");
         NodeIndex c =
-            tree.make(SyntaxKind::DeclarationSeq, {both, 1}, 0, TokenIndex{2});
+            tree.make(SyntaxKind::DeclarationSeq, {both, 1}, 0, TokenIndex{2u});
         ok &= parsing_check(out,
                             c == b && tree[c].first_child == 0 &&
                                 tree.children(c)[0].node() == a,

@@ -527,7 +527,7 @@ bool ItaniumMangler::unqualified_name_without_tags(EntityIndex e, bool as_type)
            _ZN1OUt0_C2Ev): Ut, the number of the unnamed classes and
            enumerations of the class before it, less one, and _ */
         uint64_t before = 0;
-        for (EntityIndex other{1}; other < e; other++) {
+        for (EntityIndex other{1u}; other < e; other++) {
             const Entity &k = table[other];
             if (k.enclosing == x.enclosing && !k.name &&
                 !k.details().linkage_name && !k.details().lambda &&

@@ -2754,7 +2754,7 @@ AnalysisResult SemanticAnalysis::class_explicit_instantiation(
 void SemanticAnalysis::explicitly_instantiated_data_members(SyntaxRef n,
                                                             EntityIndex c)
 {
-    for (EntityIndex e{1}; e.index() < entity_table.size(); e++) {
+    for (EntityIndex e{1u}; e.index() < entity_table.size(); e++) {
         if (entity_table[e].enclosing != c ||
             entity_table[e].kind != Entity::Kind::Variable ||
             entity_table[e].nonstatic_member || !entity_table[e].name)

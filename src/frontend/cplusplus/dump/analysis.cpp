@@ -75,14 +75,14 @@ bool dump_analysis_selftest(common::Buffer *out)
             "a function type's parameters");
         ok &= analysis_check(
             out,
-            t.of_entity(Type::Kind::ClassType, EntityIndex{1}) !=
-                    t.of_entity(Type::Kind::ClassType, EntityIndex{2}) &&
-                t.of_entity(Type::Kind::ClassType, EntityIndex{1}) !=
-                    t.of_entity(Type::Kind::Enumeration, EntityIndex{1}),
+            t.of_entity(Type::Kind::ClassType, EntityIndex{1u}) !=
+                    t.of_entity(Type::Kind::ClassType, EntityIndex{2u}) &&
+                t.of_entity(Type::Kind::ClassType, EntityIndex{1u}) !=
+                    t.of_entity(Type::Kind::Enumeration, EntityIndex{1u}),
             "one type per class and enumeration");
         ok &= analysis_check(out,
-                             t.pointer_to_member(EntityIndex{1}, plain) !=
-                                 t.pointer_to_member(EntityIndex{2}, plain),
+                             t.pointer_to_member(EntityIndex{1u}, plain) !=
+                                 t.pointer_to_member(EntityIndex{2u}, plain),
                              "[dcl.mptr]/1: pointers to members by class");
         /* enough types for the table to grow several times */
         size_t before = t.size();
@@ -104,18 +104,18 @@ bool dump_analysis_selftest(common::Buffer *out)
         ok &=
             analysis_check(out, n && x && e[x].enclosing == n && e[x].name == 8,
                            "an entity and its enclosing entity");
-        e.add_declaration(x, SyntaxRef(NodeIndex(11)));
-        e.add_declaration(n, SyntaxRef(NodeIndex(5)));
-        e.add_declaration(x, SyntaxRef(NodeIndex(12)));
+        e.add_declaration(x, SyntaxRef(NodeIndex(11u)));
+        e.add_declaration(n, SyntaxRef(NodeIndex(5u)));
+        e.add_declaration(x, SyntaxRef(NodeIndex(12u)));
         uint32_t first = e[x].first_declaration;
         ok &= analysis_check(
             out,
-            e.declaration(first).node == NodeIndex(11) &&
+            e.declaration(first).node == NodeIndex(11u) &&
                 e.declaration(e.declaration(first).next).node ==
-                    NodeIndex(12) &&
+                    NodeIndex(12u) &&
                 e[x].last_declaration == e.declaration(first).next &&
                 !e.declaration(e[x].last_declaration).next &&
-                e.declaration(e[n].first_declaration).node == NodeIndex(5),
+                e.declaration(e[n].first_declaration).node == NodeIndex(5u),
             "[basic.link]/1: an entity's declarations in order");
     }
     {
@@ -136,7 +136,7 @@ bool dump_analysis_selftest(common::Buffer *out)
             cv_none);
         QualifiedType g = QualifiedType::make(t.function(i, {}, true), cv_none);
         QualifiedType s = QualifiedType::make(
-            t.of_entity(Type::Kind::ClassType, EntityIndex{1}), cv_none);
+            t.of_entity(Type::Kind::ClassType, EntityIndex{1u}), cv_none);
         OwnedBuffer encoded;
         auto claim = [&](QualifiedType type, ValueCategory category,
                          const char *expected) {
@@ -1165,7 +1165,7 @@ static void dump_layout_claims(const SemanticAnalysis &analysis,
                                TokenStream &tokens, common::Buffer *out)
 {
     OwnedBuffer name, lines;
-    for (EntityIndex c{1}; c.index() < analysis.entity_table.size(); c++) {
+    for (EntityIndex c{1u}; c.index() < analysis.entity_table.size(); c++) {
         const Entity &x = analysis.entity_table[c];
         if (x.kind != Entity::Kind::ClassType || !x.defined ||
             !x.details().size || tokens.expansion(x.details().class_key))
@@ -1265,7 +1265,7 @@ static void dump_microsoft_layout_claims(const SemanticAnalysis &analysis,
                                          common::Buffer *out)
 {
     OwnedBuffer name;
-    for (EntityIndex c{1}; c.index() < analysis.entity_table.size(); c++) {
+    for (EntityIndex c{1u}; c.index() < analysis.entity_table.size(); c++) {
         const Entity &x = analysis.entity_table[c];
         if (x.kind != Entity::Kind::ClassType || !x.defined ||
             tokens.expansion(x.details().class_key))

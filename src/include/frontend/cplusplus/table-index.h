@@ -8,6 +8,10 @@
 namespace cplusplus
 {
 
+/* Never defined: a consteval constructor that takes the literal 0 calls it
+   for any other int, which is a compile error. */
+void literal_zero_required();
+
 /*
  * The index of a record in one of the front end's tables, a type of its own
  * for each table (Tag): indexes of different tables, and plain integers, do
@@ -19,8 +23,10 @@ template <typename Tag> class TableIndex
 {
   public:
     constexpr TableIndex() = default;
-    constexpr TableIndex(decltype(nullptr))
+    consteval TableIndex(int zero)
     {
+        if (zero != 0)
+            literal_zero_required();
     }
     explicit constexpr TableIndex(uint32_t index) : value(index)
     {
@@ -115,8 +121,10 @@ template <typename Tag> class RecordRef
 {
   public:
     constexpr RecordRef() = default;
-    constexpr RecordRef(decltype(nullptr))
+    consteval RecordRef(int zero)
     {
+        if (zero != 0)
+            literal_zero_required();
     }
     /* the record at index (0-based) */
     static constexpr RecordRef at(size_t index)

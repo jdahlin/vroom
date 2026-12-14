@@ -1421,7 +1421,7 @@ bool CEmitter::variable_definition(EntityIndex e)
    refusal, never a definition silently missing from it */
 bool CEmitter::explicit_instantiations_complete()
 {
-    for (EntityIndex f{1}; f.index() < analysis.entity_table.size(); f++) {
+    for (EntityIndex f{1u}; f.index() < analysis.entity_table.size(); f++) {
         const Entity &x = analysis.entity_table[f];
         if (x.kind != Entity::Kind::Function || !x.details().unsupported_body ||
             x.deleted ||
@@ -1577,12 +1577,12 @@ bool CEmitter::translation_unit()
     named.resize(analysis.entity_table.size());
     for (uint8_t &flag : named)
         flag = 0;
-    for (SemanticIndex i(1); analysis.semantics.contains(i); i++) {
+    for (SemanticIndex i(1u); analysis.semantics.contains(i); i++) {
         const SemanticNode &x = analysis.semantics[i];
         if (x.kind == SemanticNode::Kind::Entity && x.entity_a())
             named[x.entity_a()] = 1;
     }
-    for (EntityIndex k{1}; k.index() < analysis.entity_table.size(); k++) {
+    for (EntityIndex k{1u}; k.index() < analysis.entity_table.size(); k++) {
         const Entity &t = analysis.entity_table[k];
         if (t.kind == Entity::Kind::Variable && t.c11_thread_local &&
             !t.automatic && (t.defined || named[k]) &&
@@ -1637,7 +1637,7 @@ bool CEmitter::translation_unit()
         return false;
     /* [abi:vague-vtable]: the virtual table of each class whose key
        function this translation unit defines */
-    for (EntityIndex k{1}; k.index() < analysis.entity_table.size(); k++) {
+    for (EntityIndex k{1u}; k.index() < analysis.entity_table.size(); k++) {
         Optional<const DynamicClass &> d = analysis.dynamic_of(k);
         if (d && d->key_function &&
             analysis.entity_table[d->key_function].defined && !vtable(k, {}))

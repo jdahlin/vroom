@@ -1562,7 +1562,7 @@ bool SemanticAnalysis::type_argument_expected(TokenIndex t) const
     uint32_t index = 0;
     int depth = 0;
     TokenIndex k = t;
-    TokenIndex second{1};
+    TokenIndex second{1u};
     while (second < k) {
         k--;
         PreprocessingOpOrPunc o = op(k);
