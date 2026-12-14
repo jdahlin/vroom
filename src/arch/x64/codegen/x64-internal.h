@@ -344,7 +344,7 @@ VPRIV bool x64_x86_shift_code(CodegenContext *e, int op,
                               cc::AstQualifiedType vt, int64_t count,
                               uint32_t *code);
 VPRIV bool x64_x86_shuffle_code(CodegenContext *e, const int *bytes,
-                                X64X86Shuffle *shuffle);
+                                X64X86Shuffle *out);
 VPRIV bool x64_x86_code_exists_on_zmm(uint32_t code);
 VPRIV const char *x64_prefetch_name(int kind); /* (WALK_LOWER(prefetch)) */
 VPRIV bool x64_x86_halved_code(CodegenContext *e, uint32_t n, uint32_t *code,

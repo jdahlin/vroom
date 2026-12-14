@@ -150,7 +150,7 @@ static bool objcopy_elf_is_valid(ObjcopyElf *e)
         e->file_bytes + h->e_phoff);
     e->program_header_count = h->e_phnum;
     e->section_name_table = "";
-    for (auto &program_header :
+    for (const auto &program_header :
          common::vspan(e->program_headers, e->program_header_count))
         if (program_header.p_offset > e->size ||
             program_header.p_filesz > e->size - program_header.p_offset)
@@ -160,7 +160,7 @@ static bool objcopy_elf_is_valid(ObjcopyElf *e)
     if (h->e_shstrndx >= e->section_header_count)
         return false;
     /* section 0 too: e_shstrndx and sh_link may name it, and its type is the file's to choose */
-    for (auto &section_header : e->section_headers_range()) {
+    for (const auto &section_header : e->section_headers_range()) {
         const ld::ElfSectionHeader *s = &section_header;
 
         if (s->sh_type != ld::ShtNobits && s->sh_type != ld::ShtNull &&
@@ -176,7 +176,7 @@ static bool objcopy_elf_is_valid(ObjcopyElf *e)
         return false;
     e->section_name_table =
         reinterpret_cast<const char *>(e->file_bytes) + ss->sh_offset;
-    for (auto &section_header : e->section_headers_range()) {
+    for (const auto &section_header : e->section_headers_range()) {
         const ld::ElfSectionHeader *s = &section_header;
 
         if (s->sh_name >= ss->sh_size)
@@ -2208,7 +2208,7 @@ int nm_main(int argc, char **argv, port::Dir dirfd, FILE *out, FILE *err)
         } else if (objcopy_elf_open(&e, dirfd, input.path))
             continue;
         const ld::ElfSectionHeader *st = nullptr;
-        for (auto &section_header : e.section_headers_range()) {
+        for (const auto &section_header : e.section_headers_range()) {
             uint32_t selected;
             if (dyn) {
                 selected = ld::ShtDynsym;

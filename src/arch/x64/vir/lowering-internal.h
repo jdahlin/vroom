@@ -101,7 +101,7 @@ VPRIV uint32_t x64_vir_param_word(const vir::Function *f, const vir::Insn *i);
 VPRIV uint32_t x64_vir_stack_object_size(const vir::Function *f, uint32_t sig,
                                          uint32_t word, bool ms);
 VPRIV uint8_t x64_vir_argument_register(const vir::Function *f, uint32_t sig,
-                                        uint32_t g, int *stack, bool ms);
+                                        uint32_t word, int *stack, bool ms);
 VPRIV bool x64_vir_value_immediate(const vir::Function *f, uint32_t v,
                                    int64_t *value);
 /* VIR bounds the whole frame below 1 GiB. Offsets inside the slot fit

@@ -1497,7 +1497,7 @@ struct Function;
 } // namespace vir
 VPRIV uint32_t codegen_eh_vir_action(
     CodegenContext *e, CodegenEhLsda *l, const struct vir::Function *f,
-    uint32_t landingpad_block); /* the action of a VIR landing pad's clauses */
+    uint32_t b); /* the action of a VIR landing pad's clauses */
 VPRIV void codegen_eh_table_begin(common::Tbuf *b, const CodegenEhLsda *l,
                                   uint32_t id); /* up to the call sites */
 VPRIV void codegen_eh_table_end(common::Tbuf *b, cc::Context *c,

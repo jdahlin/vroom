@@ -589,7 +589,7 @@ namespace codegen
 {
 VPRIV bool virbuild_shift_counts_narrow(CodegenContext *e);
 VPRIV void virbuild_function_dump_after(
-    CodegenContext *e, uint32_t row); /* -fvir-dump-after (pass-table.cpp) */
+    CodegenContext *e, uint32_t i); /* -fvir-dump-after (pass-table.cpp) */
 } // namespace codegen
 
 /* to-vir.c */

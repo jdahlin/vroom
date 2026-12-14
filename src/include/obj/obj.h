@@ -395,7 +395,7 @@ void elf_fixup(obj::ElfObj *o, uint32_t frag, uint64_t off, uint8_t *p,
 /* Lay out, resolve fixups and serialise.  elf_finish() returns the object
  * size (0 on error); elf_emit() writes it to out (>= that size). */
 size_t elf_finish(obj::ElfObj *o);
-void elf_emit(obj::ElfObj *o, uint8_t *out);
+void elf_emit(obj::ElfObj *o, uint8_t *b);
 int elf_write_file(obj::ElfObj *o,
                    const char *path); /* finish + emit + write */
 
@@ -408,7 +408,7 @@ void elf_patch(obj::ElfObj *o, obj::ElfFix *x, int64_t v);
  * names map to Mach-O sections, R_AARCH64_* fixups to ARM64_RELOC_*.  The
  * names are written as they are (the code generator adds the '_'). */
 size_t macho_finish(obj::ElfObj *o);
-void macho_emit(obj::ElfObj *o, uint8_t *out);
+void macho_emit(obj::ElfObj *o, uint8_t *b);
 
 /*
  * COFF (o->format == OBJ_COFF; platform/win/coff.cpp and unwind.c), byte-compatible with LLVM MC's
@@ -430,7 +430,7 @@ void macho_emit(obj::ElfObj *o, uint8_t *out);
  *             index, no relocation).
  */
 size_t coff_finish(obj::ElfObj *o);
-void coff_emit(obj::ElfObj *o, uint8_t *out);
+void coff_emit(obj::ElfObj *o, uint8_t *b);
 enum : uint32_t { /* IMAGE_SCN_* characteristics used by callers */
                   CoffScnCode = 0x20,
                   CoffScnInitData = 0x40,

@@ -1114,7 +1114,7 @@ TypeIndex SemanticAnalysis::dependent_written_type(
     auto hashed = [&](uint64_t length, const WrittenBinding *b,
                       uint32_t count) {
         uint64_t h = mix(length, count);
-        for (auto &binding : common::vspan(b, count)) {
+        for (const auto &binding : common::vspan(b, count)) {
             h = mix(h, static_cast<uint64_t>(binding.identifier) << 32 |
                            binding.type.bits);
             h = mix(h, static_cast<uint64_t>(binding.element) << 32 |
