@@ -14,7 +14,7 @@ llvm-nm 23's and the same success.  Skips without the sysroot.
 import glob, os, subprocess, sys
 from multiprocessing import Pool
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-import hostenv
+import llvmtools, paths, winehelp
 
 OPTS = ([], ['-g'], ['-u'], ['-U'], ['-n'], ['-p'], ['-S'], ['-A'])
 SRC = r'''
@@ -37,20 +37,20 @@ def one(job):
 def main():
     av = sys.argv[1:]
     j = int(av[av.index('-j') + 1]) if '-j' in av else 6
-    bindir = av[av.index('--bin-dir') + 1] if '--bin-dir' in av else os.environ.get('VCC_BIN', hostenv.BUILD)
+    bindir = av[av.index('--bin-dir') + 1] if '--bin-dir' in av else os.environ.get('VCC_BIN', paths.BUILD)
     verbose = '-v' in av
-    lib = f'{hostenv.MINGW_SYSROOT}/x86_64-w64-mingw32/lib'
+    lib = f'{winehelp.MINGW_SYSROOT}/x86_64-w64-mingw32/lib'
     if not os.path.isdir(lib):
         print(f'vnm-coff: skip (no MinGW sysroot: {lib})')
         return 0
-    out = os.path.join(os.path.dirname(hostenv.BUILD), 'tmp', 'vnm-coff')
+    out = os.path.join(os.path.dirname(paths.BUILD), 'tmp', 'vnm-coff')
     os.makedirs(out, exist_ok=True)
     open(f'{out}/t.c', 'w').write(SRC)
     files = sorted(glob.glob(f'{lib}/*.a') + glob.glob(f'{lib}/*.o') + glob.glob(f'{bindir}/vccrt/obj/*.o'))
-    for cc, o in ((f'{bindir}/vpp', 'vcc.o'), (hostenv.llvm('clang'), 'clang.o')):
+    for cc, o in ((f'{bindir}/vpp', 'vcc.o'), (llvmtools.llvm('clang'), 'clang.o')):
         if subprocess.run([cc, '--target=x86_64-w64-mingw32', '-O1', '-ffunction-sections', '-c', f'{out}/t.c', '-o', f'{out}/{o}']).returncode == 0:
             files.append(f'{out}/{o}')
-    jobs = [(f'{bindir}/vnm', hostenv.llvm('llvm-nm'), f, o) for f in files for o in OPTS]
+    jobs = [(f'{bindir}/vnm', llvmtools.llvm('llvm-nm'), f, o) for f in files for o in OPTS]
     with Pool(j) as p:
         bad = [r for r in p.imap_unordered(one, jobs, chunksize=16) if r]
     for r in bad[:20] if not verbose else bad:

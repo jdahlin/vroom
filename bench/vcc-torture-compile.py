@@ -18,7 +18,8 @@ import sys
 import tempfile
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from hostenv import BUILD, WORK, llvm
+from paths import BUILD, WORK
+from llvmtools import llvm
 
 ROOT = Path(WORK) / 'testsuites/gcc/gcc/testsuite/gcc.c-torture/compile'
 CLANG = llvm('clang')

@@ -46,8 +46,8 @@ SHA = '02dd159783677a749c04adbdd02b55b8a2bcc7e054f51b76b549199a916ad584'
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(os.path.dirname(HERE))
 sys.path.insert(0, os.path.dirname(HERE))
-import hostenv	# work/ of this checkout or of the main one (a worktree has none), or VROOM_WORK
-W = os.path.join(hostenv.WORK, 'zlib')
+import paths	# work/ of this checkout or of the main one (a worktree has none), or VROOM_WORK
+W = os.path.join(paths.WORK, 'zlib')
 SRC = os.path.join(W, f'zlib-{VER}')
 TAR = os.path.join(W, f'zlib-{VER}.tar')
 CLANG = os.environ.get('CLANG') or ('/opt/homebrew/opt/llvm/bin/clang' if os.path.exists('/opt/homebrew/opt/llvm/bin/clang') else 'clang')

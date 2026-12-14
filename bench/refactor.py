@@ -39,8 +39,8 @@ SRC = f'{R}/src'
 WORK = f'{R}/build/refactor'
 BASE = f'{WORK}/base'
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from hostenv import BUILD  # noqa: E402
-from hostenv import cmake_build  # noqa: E402
+from paths import BUILD  # noqa: E402
+from cmakebuild import cmake_build  # noqa: E402
 DB = f'{BUILD}/compile_commands.json'  # the no-unity build's compile-commands target
 # --unity: the unity build's TUs (a VPRIV function is static there, with
 # every caller in the TU), from src/tools/compile-commands.py

@@ -13,7 +13,7 @@
 #   bench/fetch-testsuites.sh spec         # nor is this
 #
 # spec is what the C++ front end is checked against, generated into
-# work/spec/ (bench/hostenv.py SPEC) because neither text has a licence that
+# work/spec/ (bench/paths.py SPEC) because neither text has a licence that
 # lets us redistribute it: cxx-spec/, the C++20 draft (cplusplus/draft at tag
 # $CXX_DRAFT_TAG) as Markdown by bench/cxx-spec.py, and itanium-abi-*.tsv
 # from the itanium-abi suite by bench/itanium-abi.py, and parse-examples/,
@@ -59,7 +59,7 @@ if [ "$*" = llvm-mingw ]; then
 fi
 
 # a git worktree has no work/: the main checkout's is the one the harnesses
-# read (bench/hostenv.py WORK)
+# read (bench/paths.py WORK)
 w=work
 if [ ! -d work ] && c=$(git rev-parse --path-format=absolute --git-common-dir 2>/dev/null); then
   [ -d "$(dirname "$c")/work" ] && w="$(dirname "$c")/work"

@@ -13,7 +13,8 @@ are reported as skipped.
 import glob, os, re, subprocess, sys
 R = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from hostenv import llvm, BUILD, KTREE, LINUX
+from llvmtools import llvm
+from paths import BUILD, KTREE, LINUX
 VAS = os.environ.get('VAS', f'{BUILD}/vasm')
 MC = llvm('llvm-mc')
 B = KTREE if LINUX or os.path.isdir(KTREE) else '/Users/johandahlin/dev/vroom/work/build-o0'

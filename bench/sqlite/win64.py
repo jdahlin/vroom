@@ -36,11 +36,11 @@ from concurrent.futures import ThreadPoolExecutor
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.dirname(HERE))
-import hostenv
+import paths
 import win64proj as wp
 
 VER, YEAR = '3500400', '2025'
-W = os.path.join(hostenv.WORK, 'sqlite')
+W = os.path.join(paths.WORK, 'sqlite')
 SRC = os.path.join(W, f'sqlite-src-{VER}')
 AMAL = os.path.join(W, f'sqlite-amalgamation-{VER}')
 ZIPS = {f'sqlite-src-{VER}.zip': 'b7b4dc060f36053902fb65b344bbbed592e64b2291a26ac06fe77eec097850e9',

@@ -118,7 +118,7 @@ harnesses green.  If the PR grows too large to review, WIN7 (vlink) and WIN8
 
 | # | Deliverable | Criterion |
 |---|---|---|
-| WIN0 | **Reference chain and harness skeleton.** llvm-mingw fetch; `bench/hostenv.py` finds the sysroot and Wine; `bench/vcc-win64.py` (from `vcc-x86.py`): every test built by clang for the target, linked by lld, run under Wine, results cached in `build/.../win64tests/ref`; the test runtime (`src/test/rt`) builds for the target | clang's side of the three suites (gcc torture, tcc tests2, `src/test/vcc`) runs under Wine; tests that cannot work on Windows (signals, `fork`, LP64 assumptions) are listed with a reason |
+| WIN0 | **Reference chain and harness skeleton.** llvm-mingw fetch; `bench/winehelp.py` finds the sysroot and Wine; `bench/vcc-win64.py` (from `vcc-x86.py`): every test built by clang for the target, linked by lld, run under Wine, results cached in `build/.../win64tests/ref`; the test runtime (`src/test/rt`) builds for the target | clang's side of the three suites (gcc torture, tcc tests2, `src/test/vcc`) runs under Wine; tests that cannot work on Windows (signals, `fork`, LP64 assumptions) are listed with a reason |
 | WIN1 | **Target and front end.** `PP_WIN64` (triples `x86_64-w64-mingw32`, `x86_64-w64-windows-gnu`, `x86_64-pc-windows-gnu`); `CC_LLP64(c)`; predefines and `__has_*` columns from clang (`gen-ppdata.sh`, `src/driver/predef.c`); `wchar_t`/`wint_t`/`size_t`/`intptr_t` types; integer literal typing with a 32-bit `long`; the calling-convention keywords as attributes (`__cdecl`, `__stdcall`, `__fastcall`: accepted and ignored on x64); `dllimport`/`dllexport`; `ms_abi`/`sysv_abi`; `__builtin_ms_va_list`; `ms_struct`/`gcc_struct` and MS bit-field layout; search paths from `--sysroot` | `vpp -dM -E` = clang's byte for byte; `vcc-diff.py`-style parity on the sysroot's headers (`windows.h`, `stdio.h`, every CRT header); `vcc-sema.py layout`, `vcc-bflayout.py` and `vcc-ldconst.py` for the target checked by clang; `vcc-driver.py` cases |
 | WIN2 | **Calling convention**, direct emitter (`arch/x64/codegen/abi.c` split into `abi-sysv.c` and `abi-win64.c` behind one interface) and VIR (`arch/x64/vir/calling-convention.c`): argument and return classes of the table above, shadow space, varargs both ways, the callee-saved set (GPR and xmm6-15), no red zone, `ms_abi`/`sysv_abi` per function on both OSes | `bench/vcc-abi.py --target win64` and `vcc-abi-generated.py`: clang/vcc x caller/callee, under Wine; `ms_abi` functions on x86-64 Linux run natively against clang |
 | WIN3 | **Frames, probes and `-S`.** Prologue in the form the Windows unwinder requires (pushes, one allocation, optional frame pointer, XMM saves) with the `.seh_*` directives; epilogues only in the forms the unwinder recognises (`add`/`lea rsp`, pops, `ret` or tail `jmp`), which constrains shrink-wrapping and tail calls; `___chkstk_ms` for large frames, `alloca` and VLAs; `.def/.scl/.type/.endef`, `@feat.00`, section names and flags (`.rdata`, `.tls$`, `.ctors`), COMDAT, `.comm` with log2 alignment, weak externals; `.refptr.` stubs, `__imp_`; native TLS | `vcc-win64.py`: vcc `-S`, assembled by clang, linked by lld, run under Wine: the three suites match clang's outputs; the unwind tests of point 4 pass under Wine |
@@ -197,7 +197,7 @@ start as soon as WIN3 runs (its `cmake --workflow --preset win64` grows with the
 
 `bench/fetch-testsuites.sh llvm-mingw` fetches llvm-mingw 20261104 (UCRT,
 x86-64 Linux host; SHA-256 checked) to `work/llvm-mingw/`.
-`bench/hostenv.py` has `MINGW_SYSROOT` (`VCC_MINGW_SYSROOT`), `WINE`
+`bench/winehelp.py` has `MINGW_SYSROOT` (`VCC_MINGW_SYSROOT`), `WINE`
 (`WINE`), `wine_env` and `wine_start` (a prefix per build tree,
 `BUILD/wine`, created once, one `wineserver -p60`; `WINEDEBUG=-all`, no
 display, no Mono/Gecko, no winedbg).  `bench/vcc-win64.py` (from
@@ -680,7 +680,7 @@ supported (C cannot read MXCSR without an intrinsic).
   `ci/setup-debian.sh win64` installs Debian 13's Wine (10.0; no i386
   architecture, 64-bit loader only) and runs `bench/fetch-testsuites.sh
   llvm-mingw` (SHA-256 checked; in a plain checkout it unpacks into
-  `work/llvm-mingw`, where `bench/hostenv.py` looks).  The release tarball
+  `work/llvm-mingw`, where `bench/winehelp.py` looks).  The release tarball
   (80 MB) is cached by `actions/cache` keyed on `MINGW_REL`/`MINGW_SHA256`;
   `toolfp` adds `wine --version` and the pin.  A second cache holds ccache,
   `win64tests/ref` and the pass caches.  Then `cmake --workflow --preset win64`:
@@ -921,7 +921,7 @@ sides (its test runtime uses `-nostdinc`).
 - vnm read only ELF; it reads COFF objects and short import records as
   llvm-nm 23 (FFmpeg's configure runs `$nm test.o`): `bench/vnm-coff.py`,
   7776/7776 identical (972 sysroot/vccrt/test files x 8 option sets).
-- bench: `hostenv.wine_start` starts Wine's services without pipes (the
+- bench: `winehelp.wine_start` starts Wine's services without pipes (the
   first captured program of a new server waited 60 s for them).
 
 **zlib 1.4** (`bench/zlib/run.py --target win64 all`, 27 s): clang, vcc,

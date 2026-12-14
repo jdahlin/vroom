@@ -15,7 +15,7 @@ import sys
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / 'bench'))
-from hostenv import llvm
+from llvmtools import llvm
 
 ap = argparse.ArgumentParser(description=__doc__)
 ap.add_argument('--vir', type=Path, required=True)

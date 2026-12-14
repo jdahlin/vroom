@@ -17,7 +17,7 @@ macOS only.
 """
 import concurrent.futures, os, re, subprocess, sys, tempfile
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from hostenv import BUILD
+from paths import BUILD
 
 B = os.path.dirname(os.path.abspath(__file__))
 R = os.path.dirname(B)

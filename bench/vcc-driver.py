@@ -236,12 +236,12 @@ LINK_ROWS = ['', '-static', '-shared', '-municode', '-mwindows', '-mconsole', '-
              '-L/x -lfoo -Wl,--major-os-version,6', '-Xlinker --strip-debug', '-shared -Wl,--out-implib,libt.dll.a']
 
 def link_rows(verbose):
-    import hostenv, re, shlex
-    S = hostenv.MINGW_SYSROOT
-    if hostenv.mingw_missing():
+    import winehelp, re, shlex
+    S = winehelp.MINGW_SYSROOT
+    if winehelp.mingw_missing():
         print('skip link rows (no MinGW sysroot)')
         return 0, 0
-    res = hostenv.mingw_resource_dir()
+    res = winehelp.mingw_resource_dir()
     bad = 0
     def norm(toks):
         out = []
@@ -299,8 +299,8 @@ CG_ROWS = [('-ffunction-sections', 'sections'), ('-fdata-sections', 'sections'),
 PIC_FLAGS = ['-fPIC', '-fpic', '-fPIE', '-fpie', '-fno-pic', '-fno-PIE', '-fno-pie', '-fPIC -fno-pic']
 
 def codegen_rows(verbose):
-    import hostenv
-    if hostenv.mingw_missing():
+    import winehelp
+    if winehelp.mingw_missing():
         print('skip codegen rows (no MinGW sysroot)')
         return 0, 0
     bad = n = 0
@@ -308,7 +308,7 @@ def codegen_rows(verbose):
         open(f'{d}/g.c', 'w').write(CG_SRC)
         def S(cc, flags):
             # the sysroot for <stddef.h>: vcc's own Windows headers leave it to MinGW-w64 (WIN8)
-            r = subprocess.run([cc, '--target=x86_64-w64-mingw32', f'--sysroot={hostenv.MINGW_SYSROOT}', '-O0', '-S', '-o', '-',
+            r = subprocess.run([cc, '--target=x86_64-w64-mingw32', f'--sysroot={winehelp.MINGW_SYSROOT}', '-O0', '-S', '-o', '-',
                                 '-isystem', f'{vd.R}/src/test/rt/include']
                                + flags.split() + ['g.c'], cwd=d, capture_output=True, text=True)
             return r.stdout if not r.returncode else 'error: ' + r.stderr

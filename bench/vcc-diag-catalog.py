@@ -7,12 +7,13 @@ JSON records, side by side.  For review by eye: a change to the renderer or
 to a message shows up as a page to read, not only as snapshot diffs.
 
   bench/vcc-diag-catalog.py [-o FILE] [--bin-dir DIR] [PATTERN]
-      default FILE: BUILD/diag-catalog.html (bench/hostenv.py)
+      default FILE: BUILD/diag-catalog.html (bench/paths.py)
 """
 import html, json, os, re, subprocess, sys
 from multiprocessing import Pool
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from hostenv import llvm, BUILD
+from llvmtools import llvm
+from paths import BUILD
 
 R = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 

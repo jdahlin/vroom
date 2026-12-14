@@ -1347,8 +1347,8 @@ def main():
     ap.add_argument('--tag', default='n4861', help='tag of cplusplus/draft (n4861 = C++20)')
     ap.add_argument('--src', help='an existing checkout of cplusplus/draft at that tag')
     sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-    import hostenv
-    ap.add_argument('--out', default=os.path.join(hostenv.SPEC, 'cxx-spec'))
+    import paths
+    ap.add_argument('--out', default=os.path.join(paths.SPEC, 'cxx-spec'))
     ap.add_argument('-v', action='store_true', help='list unknown macros and unresolved references')
     a = ap.parse_args()
     tmp = None

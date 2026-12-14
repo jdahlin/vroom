@@ -493,7 +493,7 @@ Status by step:
 | T5 | done: gcc, gcc-dg, gcc-execute, tcc, inline, alias, vcc suites; `vcc-x86.py`, `vcc-gcc-dg.py`, `vcc-torture-execute.py` deleted |
 | T6 | arm64 done through the system loader and vlink (ld.lld only as `VTEST_LINKER`'s oracle), verified under qemu-aarch64 only (no arm64 host here); open: macOS arm64 (no host) |
 | T7 | done for the VIR, records, diag, C++ front end, native, asm and check families (106 scripts deleted); open: the `cxx-sema` claim modes that need clang, onboarding's render and SARIF layers inside `vcc-mutate.py` |
-| T8 | stale references retargeted (AGENTS.md command list, `.github/workflows/x86.yml`, `bench/refactor.py`'s checks, TODO.md and the plans); `bench/vtestlib.py` and the 105 other scripts are gone.  `vcc-ctests.py` stays for the asan, tsan, macos and musl entries and for the scripts that import it (`vcc-same.py`, `vcc-darwin-s.py`, `vcc-abi.py`, `cxx-c-suites.py`, `vcc-mutate.py`, `debug-coverage.py`, `x86host.py`); `bench/hostenv.py` stays as the one shared host-paths helper (LLVM tools, work/, build dir, MinGW sysroot, Wine, `cmake_build`): ~75 scripts import it and each uses different pieces, so inlining would copy it 75 times; it is not a test library and no `bench/vtestlib.py` remains.  Sanitizer presets: `ctest --preset asan|tsan|tsan-vccd|musl|macos|msvc` exist; not run here |
+| T8 | stale references retargeted (AGENTS.md command list, `.github/workflows/x86.yml`, `bench/refactor.py`'s checks, TODO.md and the plans); `bench/vtestlib.py` and the 105 other scripts are gone.  `vcc-ctests.py` stays for the asan, tsan, macos and musl entries and for the scripts that import it (`vcc-same.py`, `vcc-darwin-s.py`, `vcc-abi.py`, `cxx-c-suites.py`, `vcc-mutate.py`, `debug-coverage.py`, `x86host.py`); `bench/hostenv.py` was kept at first and deleted afterwards ("T8 hostenv", below); no `bench/vtestlib.py` remains.  Sanitizer presets: `ctest --preset asan|tsan|tsan-vccd|musl|macos|msvc` exist; not run here |
 
 Unreferenced scripts: the 16 that nothing named (`alloc-compare`, `cxx-deep`, `cxx-libcxx-tests`, `frame-sizes`, `libcxx-build`, `test-vcc-small`, `vcc-bodies`, `vccdm`, `vcc-kbuild`, `vcc-kernel-time`, `vcc-mulconst-parity`, `vcc-opt-cost`, `vcc-x86-unwind-locals`, `vir-clones`, `vld-rcmp`, `vlink-msvc-directives`) are deleted (in git history); a rescan of `bench/**/*.py` for their basenames in the CMake files, AGENTS.md, ci, .github, bench, src/tools, doc and TODO.md finds no other.
 
@@ -555,3 +555,34 @@ Not run in this session: `ctest --preset arm64`, `macos`, `musl`, `msvc`, `asan`
 - Verified here (x86-64 glibc): `vtest suite vcc` in the vcc-asan tree at -O2 and -O1 (532 passed each) and `suite cxx-run -O 2` with
   `VCC_VMREG_CHECK=1` (2880 passed, 1 xfail), in the vcc-tsan tree `suite vcc` (532 passed); `ctest --preset vtest -L fast`
   57/57.  Not run: `ctest --preset asan|tsan|musl|macos` as presets (only their commands), anything on arm64, musl or macOS.
+
+## T8 hostenv: bench/hostenv.py retired and vir-run-check on arm64 (branch `tests/hostenv`, 2026-12-14)
+
+- `vtest suite vir-run-check` runs for the aarch64 target (an arm64 host, or `VTEST_QEMU=1`): flags from `c_native_flags`, the caller
+  compiled for the host's triple, linked by vlink and run by the system loader (qemu here).  The Python took the C return types from
+  clang's AST (arm64 leaves the upper half of a 32-bit-or-narrower result undefined, so those results compare in their low half);
+  the suite asks vpp: `--vcc-layout-checks -fsyntax-only` prints each function's type with typedefs resolved, and a function whose
+  type is not printed (a vector's) counts as narrow.  The suite prints `N calls in M TUs` (each case leaves a `.calls` file: it runs
+  in a child process) and fails when nothing was checked.  Under qemu-aarch64: 8031 calls in 473 TUs, 0 differ, 71 s at -j 4;
+  `bench/vir-run-check.py` on the same tree and target: 7505 calls in 414 TUs, 0 differ, 33 s (other argument samples; clang's
+  AST dump failing on some TUs the suite checks; the suite also compiles each TU twice).  x86-64: 8024 calls in 474 TUs, 0 differ.
+  `bench/vir-run-check.py` and the `vir-run-check-a64` CI entry are gone (the arm64 job runs `vtest suite vir-run-check`).
+- `bench/hostenv.py` (162 lines, ~57 importers, each using a different piece) is split by concern, so a script imports only what it
+  uses and none carries the rest.  This is not a rename: the pieces are single-purpose, the old module's git-worktree probing, Wine
+  and cmake code no longer load for a script that only wants `llvm('clang')`, and the total is smaller (143 lines, `cmake_build`
+  included).  `bench/llvmtools.py` (26 lines: `llvm(tool)`), `bench/paths.py` (29: `BUILD`, `WORK`, `SPEC`, `KTREE`, `PPREF`,
+  `ASREF`, `LINUX`, `R`), `bench/winehelp.py` (71: MinGW sysroot, Wine prefix and server; the ten Windows harnesses),
+  `bench/cmakebuild.py` (17: `cmake_build`, for `refactor.py`, `vbench.py`, `vir-coverage.py`).  Not inlined: the 40 scripts that
+  need `BUILD` would each copy a platform-dependent expression, and `WORK`'s git-common-dir lookup is not a one-liner.
+- Importers that nothing in AGENTS.md, CI or another script names but that a plan or TODO.md cites by name (`vcc-csmith.py`,
+  `vcc-cproc.py`, `vcc-optaudit.py`, `vcc-small.py`, `vcc-torture-compile.py`, `vcc-vir-corpus.py`, `optimizer-limits.py`,
+  `sqlite/vir-x86*.py`, ...) were migrated, not deleted: a document points at each.  `vcc-kefir.py` and `vcc-libc-test.py` copy
+  `paths.py` and `llvmtools.py` beside themselves where they copied `hostenv.py`.
+- Checked: every changed script compiles (`py_compile`) and imports; run and equal to the pre-change output: `vcc-driver.py` 232/370,
+  `vlink-pe.py` 74/74, `vnm-coff.py` 7672/7672, `vcc-verify.py` (no match), `cxx-spec.py --help`; run on the new tree only (the old
+  tree had no build beside it): `vir-alloc.py` 27/27, `var-cmp.py coff -n 3` 3/3, `vas-mutate.py -n 200` clean, `vcc-diag-catalog.py`,
+  `vcc-explain.py` 11/12 (one page, `ext_typecheck_convert_int_pointer`, not a vcc id; not looked into), `vcc-abi.py --target win64`
+  through `winehelp` (23 pass, 5 xfail, 7 fail: Windows long double, paused).  `vcc-volatile.py` 0/66 before and after.  Not run:
+  everything that needs `work/` projects, the kernel tree, macOS, the Wine-heavy `vcc-win64.py`/`vccrt-test.py` (its
+  `src/runtime/build.sh` fails on x87 long double as before), `vlink-macho.py`, `vcc-same.py`, `vbench.py`, `refactor.py`'s and
+  `vir-coverage.py`'s `cmake_build` path.

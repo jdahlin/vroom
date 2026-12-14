@@ -9,7 +9,7 @@ same (status and bytes), refused by us, both fail, or DIFFERENT.
 import os, sys, subprocess, tempfile, random, collections
 from multiprocessing.pool import ThreadPool
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from hostenv import BUILD
+from paths import BUILD
 R = os.path.dirname(os.path.dirname(os.path.abspath(__file__))); B = BUILD; L = "/opt/homebrew/opt/llvm/bin"
 W = sys.argv[1]
 objs = sorted(os.path.join(d, f) for d, _, fs in os.walk(W) for f in fs if f.endswith('.o') and '/scripts/' not in d + '/' and not f.endswith('.mod.o'))

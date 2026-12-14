@@ -14,7 +14,7 @@ time); the run ~10 min.
 """
 import argparse, glob, os, re, shutil, subprocess, sys, tempfile
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from hostenv import llvm
+from llvmtools import llvm
 
 R = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 BIN = f'{R}/build/linux/src-cov'
@@ -33,7 +33,7 @@ def main():
     a = ap.parse_args()
     if not a.no_build:
         sys.path.insert(0, f'{R}/bench')
-        from hostenv import cmake_build
+        from cmakebuild import cmake_build
         if cmake_build(['vcc'], BIN, a.j, defs=['CMAKE_CXX_FLAGS=--coverage', 'CMAKE_C_FLAGS=--coverage',
                                                'CMAKE_EXE_LINKER_FLAGS=--coverage']):
             sys.exit('vir-coverage: build failed')

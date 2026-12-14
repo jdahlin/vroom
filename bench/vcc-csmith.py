@@ -27,7 +27,8 @@ import subprocess
 import sys
 import time
 
-from hostenv import BUILD, WORK, llvm
+from paths import BUILD, WORK
+from llvmtools import llvm
 
 ROOT = Path(__file__).resolve().parent.parent
 GENROOT = ROOT / 'build/generators'

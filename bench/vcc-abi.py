@@ -193,11 +193,11 @@ def main():
             global W64
             spec = importlib.util.spec_from_file_location('vw64', f'{B}/vcc-win64.py')
             W64 = importlib.util.module_from_spec(spec); spec.loader.exec_module(W64)
-            why = W64.hostenv.mingw_missing()
+            why = W64.winehelp.mingw_missing()
             if why:
                 sys.exit(f'vcc-abi: {why}')
             W64.rt_obj()
-            W64.hostenv.wine_start(W64.PREFIX)
+            W64.winehelp.wine_start(W64.PREFIX)
         else:
             global X86
             spec = importlib.util.spec_from_file_location('vx', f'{B}/x86host.py')

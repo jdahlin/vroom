@@ -51,7 +51,7 @@ mode's own product: vcc's (default, --obj), vlink's with libvccrt.a
 (--ref-only).  A test that passes from the pass cache is linked again (the
 link is deterministic, SOURCE_DATE_EPOCH) but not run.
 
-The chain (bench/hostenv.py: MINGW_SYSROOT, WINE): the host's clang compiles
+The chain (bench/winehelp.py: MINGW_SYSROOT, WINE): the host's clang compiles
 with the test runtime headers (src/test/rt/include-win64 before
 src/test/rt/include, the clang resource headers behind them) and links with
   clang --target=x86_64-w64-mingw32 --sysroot=SYSROOT -resource-dir=SYSROOT/lib/clang/N
@@ -81,8 +81,9 @@ import glob, hashlib, importlib.util, json, os, re, shutil, subprocess, sys, tim
 from collections import Counter, defaultdict
 from multiprocessing import Pool
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-import hostenv
-from hostenv import BUILD, MINGW_SYSROOT, WINE
+import llvmtools, winehelp
+from paths import BUILD
+from winehelp import MINGW_SYSROOT, WINE
 
 _spec = importlib.util.spec_from_file_location('ctests', os.path.join(os.path.dirname(os.path.abspath(__file__)), 'ctests_lib.py'))
 ct = importlib.util.module_from_spec(_spec)
@@ -95,12 +96,12 @@ PREFIX = os.environ.get('VCC_WINEPREFIX', f'{BUILD}/wine')
 TGT = '--target=x86_64-w64-mingw32'
 BASE = [TGT, '-nostdinc', '-I', f'{ct.RT}/include-win64', '-I', f'{ct.RT}/include', '-isystem', ct.RES, '-O2']
 BASE += os.environ.get('VCC_CFLAGS', '').split()	# extra flags for both compilers
-MRES = hostenv.mingw_resource_dir()
+MRES = winehelp.mingw_resource_dir()
 LINK = [CL, TGT, f'--sysroot={MINGW_SYSROOT}', f'-resource-dir={MRES}', '-rtlib=compiler-rt',
         '--unwindlib=none', '-fuse-ld=lld', '-static']
 RTO = f'{OUT}/rt.o'
 RTSRC = f'{ct.RT}/win64.c'
-WENV = hostenv.wine_env(PREFIX)
+WENV = winehelp.wine_env(PREFIX)
 WENV['WINEDLLOVERRIDES'] += ';winedbg.exe=d'	# a crash never waits in the debugger
 
 
@@ -201,9 +202,9 @@ def sh(cmd, timeout=60, **kw):
 # add rsp/lea rsp from the frame register, pops, then the ret/jmp.  A
 # function without unwind data must be a leaf that never moves rsp.
 
-OBJDUMP = hostenv.llvm('llvm-objdump')
-READOBJ = hostenv.llvm('llvm-readobj')
-DWARFDUMP = hostenv.llvm('llvm-dwarfdump')
+OBJDUMP = llvmtools.llvm('llvm-objdump')
+READOBJ = llvmtools.llvm('llvm-readobj')
+DWARFDUMP = llvmtools.llvm('llvm-dwarfdump')
 def vir_flags():
     """vcc's flags for its code generator: none (VIR is the only one)"""
     return []
@@ -212,8 +213,8 @@ def vir_flags():
 DEBUG = any(f.startswith('-g') and f != '-g0' for f in BASE)	# VCC_CFLAGS=-g...: the linked image's DWARF is verified
 
 
-NM = hostenv.llvm('llvm-nm')
-SYMBOLIZER = hostenv.llvm('llvm-symbolizer')
+NM = llvmtools.llvm('llvm-nm')
+SYMBOLIZER = llvmtools.llvm('llvm-symbolizer')
 
 
 def dwarf_bad(exe, obj=None, source=None):
@@ -873,7 +874,7 @@ def vlinkref(t):
 # place of libclang_rt.builtins-x86_64.a and no -L for compiler-rt's directory
 MLIB = f'{MINGW_SYSROOT}/x86_64-w64-mingw32/lib'
 VCCRT = os.environ.get('VCC_VCCRT', f'{BUILD}/vccrt/libvccrt.a')
-LLD = hostenv.llvm('ld.lld')
+LLD = llvmtools.llvm('ld.lld')
 
 
 def vccrt_link(objs, exe, runtime=None, linker=None, map_file=None):
@@ -1011,7 +1012,7 @@ if __name__ == '__main__':
         shutil.rmtree(f'{export_dir}/exe', ignore_errors=True)
         shutil.rmtree(f'{export_dir}/entries', ignore_errors=True)
     pat = av[0] if av else None
-    why = hostenv.mingw_missing()
+    why = winehelp.mingw_missing()
     if why:
         sys.exit(f'vcc-win64.py: {why}')
     ts = tests(suite, pat)
@@ -1027,7 +1028,7 @@ if __name__ == '__main__':
     if own:
         rt_obj_own()
         os.environ['VCC_OWN_KEY'] = _file_hash(VPP) + _file_hash(VLINK) + _vccrt_hash() + _file_hash(RTO_OWN)
-    hostenv.wine_start(PREFIX)
+    winehelp.wine_start(PREFIX)
     with Pool(j, initializer=init, initargs=(nocache, ref_only, obj, seh, export_dir, own)) as pool:
         res = pool.map(vasmref if vamode else vccrtref if rtmode else vlinkref if vlmode else objcmp if ocmode else one, ts, chunksize=1)
     if not (ref_only or vlmode or rtmode or vamode or ocmode):	# modes that build vcc's side

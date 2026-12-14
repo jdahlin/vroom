@@ -14,7 +14,8 @@ import tempfile
 from collections import Counter
 from pathlib import Path
 
-from hostenv import BUILD, WORK, llvm
+from paths import BUILD, WORK
+from llvmtools import llvm
 
 
 def invoke(args):

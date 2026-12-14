@@ -21,7 +21,7 @@ vir_alloc_check.
 import os, random, re, subprocess, sys, tempfile
 from concurrent.futures import ThreadPoolExecutor
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from hostenv import BUILD
+from paths import BUILD
 
 R = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 D = f'{R}/src/test/vir-alloc'

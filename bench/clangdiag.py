@@ -19,7 +19,7 @@ messages in bench/vcc-diagcov.py.
 """
 import itertools, os, re, subprocess, sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from hostenv import llvm
+from llvmtools import llvm
 
 R = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 FILES = ['Diagnostic.td', 'DiagnosticASTKinds.td', 'DiagnosticCategories.td', 'DiagnosticCommentKinds.td',

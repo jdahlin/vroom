@@ -16,7 +16,7 @@ VIR could do itself, a pass at the bottom only needs deleting.
 
 Sets: `suites` (the vendored C suites, ccs/vcc tests: vcc, inline, gcc-torture,
 tcc-tests2; always), `kernel` (the TUs of the configured kernel tree, KTREE of
-bench/hostenv.py, a seeded random sample of -n, default 300), `sqlite` (the
+bench/paths.py, a seeded random sample of -n, default 300), `sqlite` (the
 amalgamation of work/sqlite, bench/sqlite/run.py).  A set that is not there is
 reported and left out.  A TU that vpp rejects is counted and left out.
 
@@ -54,7 +54,8 @@ if verbose:
 if args:
     sys.exit(__doc__)
 
-from hostenv import llvm, BUILD, KTREE, WORK
+from llvmtools import llvm
+from paths import BUILD, KTREE, WORK
 R = os.path.dirname(HERE)
 BIN = os.environ.get('VCC_BIN', BUILD)
 VPP = os.environ.get('VPP', f'{BIN}/vpp')

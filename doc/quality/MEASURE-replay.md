@@ -31,7 +31,7 @@ the same functions the harnesses use and runs the pair, not committed.
 
 | Set | Jobs file built as | Jobs |
 |---|---|---|
-| kernel sema | `bench/vcc-sema.py batch -j 3 --kernel` (`-fsyntax-only` + each TU's `.cmd`, `work/build-o0` of the main checkout via `bench/hostenv.py`) | 840 |
+| kernel sema | `bench/vcc-sema.py batch -j 3 --kernel` (`-fsyntax-only` + each TU's `.cmd`, `work/build-o0` of the main checkout via `bench/paths.py`) | 840 |
 | kernel -c | `bench/vcc-cbatch.py` (`-c -o`, same TUs) | 840 |
 | PostgreSQL -c | `bench/pg/speed.py`'s `corpus()` over `work/build-pg-clang/compile_commands.json`, `-c`, as `vpp-batch` does | 1574 |
 

@@ -67,7 +67,7 @@ def run(cc, src, level, tmp, clang):
 
 def default_bin():
     sys.path.insert(0, f'{R}/bench')
-    from hostenv import BUILD
+    from paths import BUILD
     return BUILD
 
 

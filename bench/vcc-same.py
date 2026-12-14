@@ -23,7 +23,8 @@ anything differs.
 import hashlib, os, re, subprocess, sys
 from multiprocessing import Pool
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from hostenv import llvm, BUILD
+from llvmtools import llvm
+from paths import BUILD
 
 R = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 T = f'{R}/src/test'

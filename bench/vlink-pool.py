@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """vlink-pool.py: vlink's thread pool on small and big links (Q-SCHED-03).
 
-  bench/vlink-pool.py [-r REPS] [LABEL=DIR ...]      DIR holds vlink (default: hostenv.BUILD)
+  bench/vlink-pool.py [-r REPS] [LABEL=DIR ...]      DIR holds vlink (default: paths.BUILD)
 
 Three links from work/build-o0, each repeated inside one process (VLD_REPEAT),
 with the default thread count and with --threads=1: vmlinux.o -r (thin archive
@@ -12,15 +12,15 @@ byte-identical.  Run it when `uptime` shows a low load.
 """
 import os, sys, subprocess, tempfile, time, statistics, filecmp, shutil
 root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-sys.path.insert(0, f'{root}/bench'); import hostenv
-B = hostenv.KTREE
+sys.path.insert(0, f'{root}/bench'); import paths
+B = paths.KTREE
 reps = 3; dirs = []
 av = sys.argv[1:]
 while av:
     a = av.pop(0)
     if a == '-r': reps = int(av.pop(0))
     else: dirs.append(a.split('=', 1) if '=' in a else (a, a))
-if not dirs: dirs = [('new', hostenv.BUILD)]
+if not dirs: dirs = [('new', paths.BUILD)]
 T = tempfile.mkdtemp(prefix='vlink-pool-')
 base = ['-EL', '-maarch64elf', '-z', 'norelro', '-z', 'noexecstack']
 small = ['kernel/async.o', 'kernel/capability.o', 'kernel/cred.o', 'kernel/cpu.o']

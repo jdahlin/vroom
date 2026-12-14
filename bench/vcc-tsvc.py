@@ -10,7 +10,7 @@ checksums still cover every loop.  -v lists each loop's times, --why the vectori
 for the loops it left (vir/pass/vectorize.cpp).  RESEARCH-vectors.md."""
 import os, re, shutil, subprocess, sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from hostenv import BUILD
+from paths import BUILD
 
 root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 arg = lambda f, d: sys.argv[sys.argv.index(f) + 1] if f in sys.argv else d

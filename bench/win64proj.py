@@ -28,12 +28,13 @@ sources cannot be fetched.
 """
 import glob, os, re, shutil, signal, subprocess, sys, tempfile, time
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-import hostenv
-from hostenv import MINGW_SYSROOT as SYSROOT, WINE, BUILD
+import llvmtools, paths, winehelp
+from winehelp import MINGW_SYSROOT as SYSROOT, WINE
+from paths import BUILD
 
-ROOT = hostenv.R
+ROOT = paths.R
 TGT = '--target=x86_64-w64-mingw32'
-CL = os.environ.get('CLANG') or hostenv.llvm('clang')
+CL = os.environ.get('CLANG') or llvmtools.llvm('clang')
 VPP = os.environ.get('VPP') or f'{BUILD}/vpp'
 SHIM = f'{BUILD}/vcc'
 VAR = f'{BUILD}/var'
@@ -41,7 +42,7 @@ VCCD = f'{BUILD}/vccd'
 VCCRT = os.environ.get('VCC_VCCRT') or f'{BUILD}/vccrt/libvccrt.a'
 OUT = os.path.join(os.path.dirname(BUILD), 'win64-projects')
 PREFIX = os.environ.get('VCC_WINEPREFIX', f'{BUILD}/wine')
-MRES = hostenv.mingw_resource_dir()
+MRES = winehelp.mingw_resource_dir()
 
 CLANG_CC = [CL, TGT, f'--sysroot={SYSROOT}']
 CLANG_LINK = [CL, TGT, f'--sysroot={SYSROOT}', f'-resource-dir={MRES}', '-rtlib=compiler-rt',
@@ -70,7 +71,7 @@ _BLOCKED = re.compile(r'^(clang|llvm|lld|ld(\.|64|$)|wasm-ld|gcc|g\+\+|cc$|c\+\+
 
 def missing():
     """why the cross chain cannot run here, or None"""
-    why = hostenv.mingw_missing()
+    why = winehelp.mingw_missing()
     if why:
         return why
     for t in (VPP, VCCD, f'{BUILD}/vlink', SHIM):
@@ -221,9 +222,9 @@ _wine_started = False
 def wine_env():
     global _wine_started
     if not _wine_started:
-        hostenv.wine_start(PREFIX, persist=120)
+        winehelp.wine_start(PREFIX, persist=120)
         _wine_started = True
-    e = hostenv.wine_env(PREFIX)
+    e = winehelp.wine_env(PREFIX)
     e['WINEDLLOVERRIDES'] += ';winedbg.exe=d'
     return e
 

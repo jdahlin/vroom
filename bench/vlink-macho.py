@@ -16,7 +16,7 @@ links with the host cc.
 """
 import argparse, collections, glob, os, platform, random, subprocess, sys, tempfile, shutil
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from hostenv import BUILD
+from paths import BUILD
 
 R = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 ap = argparse.ArgumentParser()

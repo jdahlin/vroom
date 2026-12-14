@@ -14,7 +14,8 @@ contents, symbols, relocations) using llvm-readelf.
 import os, re, subprocess, sys, difflib, importlib.util
 from multiprocessing import Pool
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from hostenv import llvm, BUILD, KTREE, ASREF, LINUX
+from llvmtools import llvm
+from paths import BUILD, KTREE, ASREF, LINUX
 R = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 ROOT = R if LINUX or os.path.isdir(f'{R}/work/build-o0') else '/Users/johandahlin/dev/vroom'
 spec = importlib.util.spec_from_file_location('vd', f'{R}/bench/vcc-diff.py')

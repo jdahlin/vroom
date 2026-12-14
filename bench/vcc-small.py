@@ -21,7 +21,8 @@ import tempfile
 from collections import Counter
 from pathlib import Path
 
-from hostenv import BUILD, WORK, llvm
+from paths import BUILD, WORK
+from llvmtools import llvm
 
 CLANG = llvm('clang')
 VPP = str(Path(os.environ.get('VCC_BIN', BUILD)) / 'vpp')

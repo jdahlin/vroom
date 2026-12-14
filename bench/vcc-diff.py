@@ -21,14 +21,15 @@ e.g. build/src-asan or build/src-tsan (AGENTS.md, "Sanitizers").
 header of the MinGW-w64 sysroot (x86_64-w64-mingw32/include/*.h, those clang
 -fsyntax-only accepts; PLAN-win64.md WIN1), plus a few flag variants, compiled
 with --target=x86_64-w64-mingw32 --sysroot=SYSROOT in build/win64-headers
-(references in its ref/).  SYSROOT: hostenv.MINGW_SYSROOT
+(references in its ref/).  SYSROOT: winehelp.MINGW_SYSROOT
 ($VCC_MINGW_SYSROOT).  Every mode works on them, and so do the harnesses
 that import this module (vcc-sema.py run/layout/warn).
 """
 import glob, hashlib, os, re, shlex, subprocess, sys
 from multiprocessing import Pool
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from hostenv import llvm, BUILD, KTREE, PPREF
+from llvmtools import llvm
+from paths import BUILD, KTREE, PPREF
 R = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 B = KTREE; REF = PPREF
 if '--win64' in sys.argv or os.environ.get('VCC_WIN64') == '1':	# (see win64_tus)
@@ -58,8 +59,8 @@ WIN64_VARIANTS = [('windows.h', ['-DUNICODE', '-D_UNICODE']), ('windows.h', ['-D
                   ('winsock2.h', ['-municode'])]
 
 def win64_sysroot():
-    """the MinGW-w64 sysroot (llvm-mingw's tree): hostenv.MINGW_SYSROOT ($VCC_MINGW_SYSROOT)"""
-    from hostenv import MINGW_SYSROOT as d
+    """the MinGW-w64 sysroot (llvm-mingw's tree): winehelp.MINGW_SYSROOT ($VCC_MINGW_SYSROOT)"""
+    from winehelp import MINGW_SYSROOT as d
     if not d or not os.path.isdir(f'{d}/x86_64-w64-mingw32/include'):
         sys.exit('vcc-diff.py --win64: no MinGW-w64 sysroot (VCC_MINGW_SYSROOT; bench/fetch-testsuites.sh llvm-mingw)')
     return d

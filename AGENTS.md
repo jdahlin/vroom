@@ -359,7 +359,9 @@ relative to it); `TODO.md` stays at the top.
 - `bench/`: harnesses, correctness and speed (they import each other;
   `bench/vcc-diff.py` compares `vpp` with `clang -E`;
   `bench/vcc-sema.py` runs the front end and has clang verify its claims;
-  `bench/vccd-cc.py` drives a private vccd with `-c` jobs.
+  `bench/vccd-cc.py` drives a private vccd with `-c` jobs; `bench/llvmtools.py` (`llvm(tool)`),
+  `bench/paths.py` (`BUILD`, `WORK`, ...), `bench/winehelp.py` (MinGW sysroot, Wine) and
+  `bench/cmakebuild.py` are what they share for locating things.
 - `work/` (git-ignored, case-sensitive sparsebundle): kernel source in
   `work/linux`, build tree in `work/build-o0` (TU command lines in
   `**/.*.o.cmd`), clang reference outputs in `work/ppref/`.

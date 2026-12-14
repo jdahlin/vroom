@@ -14,7 +14,7 @@ from pathlib import Path
 import re
 import subprocess
 
-from hostenv import llvm
+from llvmtools import llvm
 
 LEVELS = ('O0', 'O1', 'O2', 'O3', 'Os')
 NUMERIC_TYPES = 'uint|int|number|uint64|int64|double|float|ulong|long|N|x|seed|ElementCount'

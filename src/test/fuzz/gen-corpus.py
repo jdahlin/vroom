@@ -20,7 +20,7 @@ import argparse, hashlib, os, re, sys
 H = os.path.dirname(os.path.abspath(__file__))
 R = os.path.dirname(os.path.dirname(os.path.dirname(H)))	# src/test/fuzz/ -> the checkout
 sys.path.insert(0, f'{R}/bench')
-from hostenv import BUILD
+from paths import BUILD
 
 
 def default_linux():

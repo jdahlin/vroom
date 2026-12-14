@@ -17,7 +17,7 @@ UBSAN_OPTIONS=halt_on_error=1 are set.
 import argparse, glob, os, random, re, subprocess, sys, tempfile
 from multiprocessing import Pool
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from hostenv import BUILD
+from paths import BUILD
 R = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 NUMS = ['0', '-1', '4294967296', '0x7fffffffffffffff', '-9223372036854775808', '65536', '255', '256', '17', '31', '32', '8193']

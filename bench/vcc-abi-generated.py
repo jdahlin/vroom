@@ -3,7 +3,7 @@
 
 LLVM=/usr/lib/llvm-23 bench/vcc-abi-generated.py --count 1000 -j 6
 Repeat with --target aarch64-linux-gnu (qemu-aarch64 + cross glibc), or
---target x86_64-w64-mingw32 (the MinGW-w64 sysroot of bench/hostenv.py,
+--target x86_64-w64-mingw32 (the MinGW-w64 sysroot of bench/winehelp.py,
 linked by lld, run under Wine; PLAN-win64.md WIN2).
 Each generated case compiles both halves independently, then runs clang/clang,
 clang/vcc, vcc/clang and vcc/vcc. The clang-only program is the output oracle.
@@ -23,8 +23,9 @@ import re
 import subprocess
 import sys
 
-import hostenv
-from hostenv import BUILD, WORK, llvm
+import winehelp
+from paths import BUILD, WORK
+from llvmtools import llvm
 
 CLANG = llvm('clang')
 VPP = os.path.join(os.environ.get('VCC_BIN') or BUILD, 'vpp')
@@ -157,18 +158,18 @@ def main():
     win = 'mingw' in args.target
     if win:
         global LINK, LIBS, RUNENV
-        why = hostenv.mingw_missing()
+        why = winehelp.mingw_missing()
         if why:
             ap.error(why)
         # the sysroot's headers by --sysroot (both compilers), linked as bench/vcc-win64.py links
-        includes = ['--sysroot=' + hostenv.MINGW_SYSROOT]
-        LINK = ['--sysroot=' + hostenv.MINGW_SYSROOT, '-resource-dir=' + hostenv.mingw_resource_dir(),
+        includes = ['--sysroot=' + winehelp.MINGW_SYSROOT]
+        LINK = ['--sysroot=' + winehelp.MINGW_SYSROOT, '-resource-dir=' + winehelp.mingw_resource_dir(),
                 '-rtlib=compiler-rt', '--unwindlib=none', '-fuse-ld=lld', '-static']
         LIBS = []
         prefix = os.environ.get('VCC_WINEPREFIX', f'{BUILD}/wine')
-        RUNENV = hostenv.wine_env(prefix)
+        RUNENV = winehelp.wine_env(prefix)
         RUNENV['WINEDLLOVERRIDES'] += ';winedbg.exe=d'
-        hostenv.wine_start(prefix)
+        winehelp.wine_start(prefix)
     else:
         p = subprocess.run([CLANG, '--target=' + args.target, '-E', '-x', 'c', '-v', os.devnull], capture_output=True, text=True, check=True)
         listing = p.stderr.split('#include <...> search starts here:', 1)[1].split('End of search list.', 1)[0]
@@ -177,7 +178,7 @@ def main():
     if args.target.startswith('x86_64'):
         base += ['-mno-mmx']  # GCC generator's x86 DejaGNU option.
     runner = ['qemu-aarch64', '-L', '/usr/aarch64-linux-gnu'] if args.target.startswith('aarch64') else \
-        [hostenv.WINE] if win else []
+        [winehelp.WINE] if win else []
     gcc = generate_gcc(args.output, args.start + args.count) if 'gcc' in suites else None
     jobs = [(s, i) for s in suites for i in range(args.start, args.start + args.count)]
     with ThreadPoolExecutor(max_workers=args.j) as pool:

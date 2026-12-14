@@ -31,7 +31,8 @@ import hashlib, json, os, random, re, subprocess, sys, tempfile, time
 from collections import Counter, defaultdict
 from multiprocessing import Pool
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from hostenv import llvm, BUILD
+from llvmtools import llvm
+from paths import BUILD
 import importlib.util
 
 R = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))

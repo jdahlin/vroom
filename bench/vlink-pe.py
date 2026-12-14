@@ -15,15 +15,17 @@ The v* objects are vcc's (vpp -c): -g, -gdwarf-5, -ffunction-sections and
 """
 import os, re, shutil, subprocess, sys, tempfile
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-import hostenv
-from hostenv import BUILD, MINGW_SYSROOT, WINE, llvm
+import winehelp
+from paths import BUILD
+from winehelp import MINGW_SYSROOT, WINE
+from llvmtools import llvm
 
 VLINK = f'{BUILD}/vlink'
 LLD = llvm('ld.lld')
 CL = llvm('clang')
 M = MINGW_SYSROOT
 L = f'{M}/x86_64-w64-mingw32/lib'
-RES = hostenv.mingw_resource_dir()
+RES = winehelp.mingw_resource_dir()
 RT = f'{RES}/lib/windows/libclang_rt.builtins-x86_64.a'
 TGT = ['--target=x86_64-w64-mingw32', f'--sysroot={M}']
 
@@ -238,7 +240,7 @@ def main():
     run = '--run' in av
     keep = '--keep' in av
     pats = [a for a in av if not a.startswith('-')]
-    why = hostenv.mingw_missing()
+    why = winehelp.mingw_missing()
     if why:
         sys.exit(f'vlink-pe.py: {why}')
     tmp = tempfile.mkdtemp(prefix='vlink-pe-')
@@ -256,9 +258,9 @@ def main():
     subprocess.run([LLD] + link_line([f'{tmp}/dllall.o'], ['--out-implib', f'{tmp}/libd.dll.a'], True) + ['-o', f'{tmp}/d.dll'],
                    check=True, capture_output=True, env=env)
     gnu_import_library(tmp, f'{tmp}/libdg.a', 'd.dll', ['bump', 'counter:data'])
-    wenv = hostenv.wine_env(f'{BUILD}/wine')
+    wenv = winehelp.wine_env(f'{BUILD}/wine')
     if run:
-        hostenv.wine_start(f'{BUILD}/wine')
+        winehelp.wine_start(f'{BUILD}/wine')
     ok = bad = 0
     for name, objs, extra, shared, outs in CASES:
         if pats and not any(p in name for p in pats):

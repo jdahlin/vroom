@@ -32,8 +32,8 @@ VER, YEAR = '3500400', '2025'
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(os.path.dirname(HERE))
 sys.path.insert(0, os.path.dirname(HERE))
-import hostenv	# work/ of this checkout or of the main one (a worktree has none), or VROOM_WORK
-W = os.path.join(hostenv.WORK, 'sqlite')
+import paths	# work/ of this checkout or of the main one (a worktree has none), or VROOM_WORK
+W = os.path.join(paths.WORK, 'sqlite')
 SRC = os.path.join(W, f'sqlite-src-{VER}')
 TCL = os.environ.get('SQLITE_TCL') or '/opt/homebrew/opt/tcl-tk'
 CLANG = os.environ.get('CLANG') or ('/opt/homebrew/opt/llvm/bin/clang' if os.path.exists('/opt/homebrew/opt/llvm/bin/clang') else 'clang')

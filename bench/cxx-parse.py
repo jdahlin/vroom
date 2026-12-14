@@ -83,8 +83,8 @@ R = cxxpp.R
 OURS = os.path.join(R, 'src', 'test', 'cxx', 'parse')
 # the standard's examples (vtest gen parse-examples; not in the tree)
 sys.path.insert(0, HERE)
-import hostenv  # noqa: E402
-EXAMPLES = os.path.join(hostenv.SPEC, 'parse-examples')
+import paths  # noqa: E402
+EXAMPLES = os.path.join(paths.SPEC, 'parse-examples')
 TRIPLE = cxxpp.TRIPLE
 TIMEOUT = 20
 

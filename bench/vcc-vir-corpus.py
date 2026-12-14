@@ -18,7 +18,7 @@ import subprocess
 import sys
 import time
 
-from hostenv import llvm
+from llvmtools import llvm
 
 ROOT = Path(__file__).resolve().parent.parent
 

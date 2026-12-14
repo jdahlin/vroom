@@ -54,8 +54,10 @@ import hashlib, importlib.util, json, os, re, subprocess, sys, time
 from collections import defaultdict
 from multiprocessing import Pool
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-import hostenv
-from hostenv import BUILD, MINGW_SYSROOT, WINE, llvm
+import winehelp
+from paths import BUILD
+from winehelp import MINGW_SYSROOT, WINE
+from llvmtools import llvm
 
 R = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 CL = llvm('clang')
@@ -64,7 +66,7 @@ OUT = f'{BUILD}/vccrt'
 LIB = f'{OUT}/libvccrt.a'
 TGT = '--target=x86_64-w64-mingw32'
 MLIB = f'{MINGW_SYSROOT}/x86_64-w64-mingw32/lib'
-MRES = hostenv.mingw_resource_dir()
+MRES = winehelp.mingw_resource_dir()
 BUILTINS = f'{MRES}/lib/windows/libclang_rt.builtins-x86_64.a' if MRES else None
 TEST = f'{R}/src/test/vccrt'
 PREFIX = os.environ.get('VCC_WINEPREFIX', f'{BUILD}/wine')
@@ -248,7 +250,7 @@ def wine_up():
     """the prefix and its server, and Wine's own services started once with
     no pipe of ours: a service started by a captured run would hold its
     stdout open until the server exits"""
-    hostenv.wine_start(PREFIX)
+    winehelp.wine_start(PREFIX)
     subprocess.run([WINE, 'cmd', '/c', 'exit'], env=WENV, stdin=subprocess.DEVNULL,
                    stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=300)
 
@@ -532,7 +534,7 @@ def chkstk():
     return 0 if ok else 1
 
 
-WENV = hostenv.wine_env(PREFIX)
+WENV = winehelp.wine_env(PREFIX)
 WENV['WINEDLLOVERRIDES'] += ';winedbg.exe=d'
 EXPORT = None
 
@@ -549,7 +551,7 @@ if __name__ == '__main__':
                 j = v
             else:
                 n = v
-    why = hostenv.mingw_missing()
+    why = winehelp.mingw_missing()
     if why:
         sys.exit(f'vccrt-test.py: {why}')
     os.makedirs(OUT, exist_ok=True)

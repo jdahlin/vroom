@@ -19,7 +19,8 @@ import re
 import subprocess
 import sys
 
-from hostenv import BUILD, R, llvm
+from paths import BUILD, R
+from llvmtools import llvm
 
 
 def run(cmd):

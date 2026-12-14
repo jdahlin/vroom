@@ -41,7 +41,8 @@ import shutil
 import subprocess
 import sys
 import tempfile
-from hostenv import BUILD, WORK, llvm
+from paths import BUILD, WORK
+from llvmtools import llvm
 
 
 def execute(cmd, timeout, log=None):
@@ -271,7 +272,8 @@ def main():
     wrap.chmod(0o755)
     script = out / 'vcc-libc-test.py'
     shutil.copy2(__file__, script)
-    shutil.copy2(Path(__file__).with_name('hostenv.py'), out / 'hostenv.py')
+    for module in ('paths.py', 'llvmtools.py'):
+        shutil.copy2(Path(__file__).with_name(module), out / module)
     roots = {mode: out / mode for mode in ('clang', 'vcc')}
     for mode, root in roots.items():
         (root / 'run').mkdir(parents=True)

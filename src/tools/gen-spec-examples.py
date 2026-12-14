@@ -4,7 +4,7 @@
   src/tools/gen-spec-examples.py [--draft n4861] [-j N] [--check]
 
 Reads the Markdown that bench/cxx-spec.py generated (work/spec/cxx-spec,
-bench/hostenv.py SPEC) and writes, in the tree, src/test/cxx/spec/DRAFT/
+bench/paths.py SPEC) and writes, in the tree, src/test/cxx/spec/DRAFT/
 manifest.tsv (per test: the rule that made it self-contained and the
 expected verdict per line) and UNEXTRACTED.md (examples no rule makes
 self-contained, with clang's first complaint).  The tests themselves, one per
@@ -34,7 +34,7 @@ import argparse, concurrent.futures, filecmp, hashlib, os, re, shutil, subproces
 
 R = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 sys.path.insert(0, os.path.join(R, 'bench'))
-from hostenv import SPEC  # noqa: E402  (work/spec, or $VCC_SPEC)
+from paths import SPEC  # noqa: E402  (work/spec, or $VCC_SPEC)
 CLANG = os.environ.get('CLANGXX', 'clang++-23')
 STD = {'n4861': 'c++20', 'n4950': 'c++23', 'n4659': 'c++17', 'n4140': 'c++14'}
 

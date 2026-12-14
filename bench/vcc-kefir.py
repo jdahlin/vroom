@@ -26,7 +26,8 @@ import sys
 import tarfile
 import tempfile
 import time
-from hostenv import BUILD, WORK, llvm
+from paths import BUILD, WORK
+from llvmtools import llvm
 
 PIN = '7c59547068eaa0723b4db83d3fb70f448b0f0cb1'
 TARGETS = ('x86_64-linux-gnu', 'aarch64-linux-gnu')
@@ -303,7 +304,7 @@ def main():
     if archive.wait():
         p.error('pinned source archive failed')
     shutil.copy2(args.bin_dir/'vpp', out/'vpp')
-    shutil.copy2(__file__, out/'vcc-kefir.py'); shutil.copy2(Path(__file__).with_name('hostenv.py'),out/'hostenv.py')
+    shutil.copy2(__file__, out/'vcc-kefir.py'); shutil.copy2(Path(__file__).with_name('paths.py'),out/'paths.py'); shutil.copy2(Path(__file__).with_name('llvmtools.py'),out/'llvmtools.py')
     cases = inventory(root,args.target)
     selected = [c for c in cases if c['kind']=='runtime-pair' and any(fnmatch.fnmatchcase(c['name'],pat) for pat in args.patterns)]
     if not selected: p.error('no runtime pairs selected')
