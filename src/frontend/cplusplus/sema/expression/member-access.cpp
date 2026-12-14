@@ -764,9 +764,20 @@ AnalysisResult SemanticAnalysis::member_object(SyntaxRef n, bool arrow,
        (x.operator->())->m for a class object x of type T if T::operator->()
        exists and if the operator is selected as the best match function by
        the overload resolution mechanism", again while the result is one */
+    std::array<TypeIndex, 16> chain;
     for (unsigned depth = 0; arrow; depth++) {
         if (type_table[m.type.unqualified()].kind != Type::Kind::ClassType)
             break;
+        /* [over.ref]/1: a class met again is a cycle (clang's "circular
+           pointer delegation detected") */
+        for (unsigned seen = 0; seen < depth && seen < 16; seen++)
+            if (chain[seen] == m.type.unqualified())
+                return ill_formed(n,
+                                  "a chain of operator-> that returns to a "
+                                  "class it has met is circular",
+                                  "over.ref");
+        if (depth < 16)
+            chain[depth] = m.type.unqualified();
         if (depth == 16)
             /* a chain of operator-> this long, or a cycle */
             return not_supported_because(n, "over.ref",
