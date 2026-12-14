@@ -87,6 +87,8 @@ VPRIV void a64_ld_relocation_scan(void *arg, size_t i)
                 ctx, "%s:(%s+0x%llx): relocation refers to a discarded section",
                 o->path, is->name,
                 static_cast<unsigned long long>(rl->r_offset));
+        if (ctx->dyn.dynexe)
+            n += ld::a64_dyn_scan_reloc(ctx, o, is, rl);
         switch (type) {
         case ld::RAarch64Abs64:
             if (ctx->relocations.pic && (is->flags & ld::ShfAlloc) &&
@@ -151,7 +153,7 @@ VPRIV void a64_ld_relocation_scan(void *arg, size_t i)
                     "object is not supported",
                     o->path, is->name,
                     static_cast<unsigned long long>(rl->r_offset), type);
-            else if (t.is_undefined)
+            else if (t.is_undefined && !ld::dyn_imported(ctx, o, symi))
                 ld::error_report(ctx,
                                  "%s:(%s+0x%llx): TLS relocation against an "
                                  "undefined symbol",

@@ -1,3 +1,4 @@
+arch/a64/ld/dynamic.cpp
 arch/a64/ld/relocation-apply.cpp
 arch/a64/ld/relocation-scan.cpp
 arch/a64/ld/thunk-creation.cpp

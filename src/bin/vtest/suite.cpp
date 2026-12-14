@@ -451,16 +451,15 @@ int suite_main(int argc, char **argv)
     build_args.add() = jobs;
     if (suite->native_c) {
         if (!strcmp(host.cpu, "aarch64")) {
-            /* vlink links no arm64 dynamic executables yet: every case is a program of the system's loader (or qemu's), linked by lld */
-            char *linker = tool_path("ld.lld");
-            if (!linker) {
-                fprintf(stderr, "vtest: an arm64 target needs ld.lld (vlink "
-                                "has no arm64 glibc link yet)\n");
-                return 2;
+            /* every case is a program of the system's loader (or qemu's), linked by vlink; VTEST_LINKER=PROG (ld.lld) links with another linker, as the arm64 results were first taken */
+            if (const char *other = getenv("VTEST_LINKER")) {
+                char *found = tool_path(other);
+                if (!found)
+                    found = text_dup(other);
+                build_args.add() = text_dup("--linker");
+                build_args.add() = found;
             }
             build_args.add() = text_dup("--native-all");
-            build_args.add() = text_dup("--linker");
-            build_args.add() = linker;
             build_args.add() = text_dup("--dynamic-linker");
             build_args.add() = text_dup(host.dynamic_linker);
         }

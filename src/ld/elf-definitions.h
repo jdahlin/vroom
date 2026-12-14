@@ -127,6 +127,9 @@ enum {
     RAarch64TlsdescAddLo12 = 564,
     RAarch64TlsdescCall = 569,
     RAarch64TlsDtprel64 = 1029,
+    RAarch64Copy = 1024,
+    RAarch64GlobDat = 1025,
+    RAarch64JumpSlot = 1026,
     RAarch64Relative = 1027,
 };
 

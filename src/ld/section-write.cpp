@@ -97,11 +97,8 @@ VPRIV void input_section_write(void *arg, size_t j)
             if (ctx->relocations.pic && !undef &&
                 !ld::global_symbol_is_absolute(ctx, g)) {
                 dyn[nd].r_offset = ld::input_section_address(ctx, si, 8 * k);
-                if (ctx->inputs.x86) {
-                    dyn[nd].r_info = 8;
-                } else {
-                    dyn[nd].r_info = ld::RAarch64Relative;
-                }
+                dyn[nd].r_info =
+                    ld::dyn_reloc_type(ctx, ld::DynRelocKind::Relative);
                 dyn[nd].r_addend = static_cast<int64_t>(v);
                 nd++;
             } else if (ctx->dyn.dynexe && ctx->symbols.globals[g].dso1 &&
@@ -111,7 +108,7 @@ VPRIV void input_section_write(void *arg, size_t j)
                 dyn[nd].r_info =
                     static_cast<uint64_t>(ctx->symbols.globals[g].dynamic_index)
                         << 32 |
-                    6;
+                    ld::dyn_reloc_type(ctx, ld::DynRelocKind::GlobDat);
                 dyn[nd++].r_addend = 0;
             }
         }
@@ -134,11 +131,8 @@ VPRIV void input_section_write(void *arg, size_t j)
             ld::u64_store(dst + at, v);
             if (ctx->relocations.pic && !abs) {
                 dyn[nd].r_offset = ld::input_section_address(ctx, si, at);
-                if (ctx->inputs.x86) {
-                    dyn[nd].r_info = 8;
-                } else {
-                    dyn[nd].r_info = ld::RAarch64Relative;
-                }
+                dyn[nd].r_info =
+                    ld::dyn_reloc_type(ctx, ld::DynRelocKind::Relative);
                 dyn[nd].r_addend = static_cast<int64_t>(v);
                 nd++;
             }

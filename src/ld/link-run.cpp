@@ -33,18 +33,35 @@ VPRIV int link_run(ld::Context *ctx, int argc, char **argv)
     ld::phase_time_report(ctx, "map+parse inputs");
     if (std::atomic_load(&ctx->diagnostics.error_count))
         return 1;
-    if (!ctx->inputs.x86 && ctx->inputs.objects.n &&
-        (ctx->options.pie || ctx->dso.dsos.n)) {
+    for (auto *dso : ctx->dso.dsos)
+        if (ctx->inputs.objects.n && (dso->machine == 62) != ctx->inputs.x86) {
+            const char *found = "AArch64", *expected = "x86-64";
+            if (dso->machine == 62)
+                std::swap(found, expected);
+            ld::error_report(
+                ctx, "%s is incompatible with the other inputs (%s, not %s)",
+                dso->path, found, expected);
+            return 1;
+        }
+    if (!ctx->inputs.x86 && ctx->inputs.objects.n && ctx->options.pie &&
+        !ctx->dso.dsos.n) {
         ld::error_report(
-            ctx, "-pie and shared objects are supported for x86-64 only");
+            ctx, "-pie without shared objects is supported for x86-64 only");
         return 1;
     }
-    ctx->dyn.dynexe =
-        ctx->inputs.x86 && !ctx->options.shared && !ctx->options.relocatable &&
-        (ctx->dso.dsos.n ||
-         (ctx->options.pie && !ctx->options.static_libraries_only));
-    ctx->dyn.deflayout = ctx->inputs.x86 && !ctx->options.script &&
-                         !ctx->options.relocatable && !ctx->options.shared;
+    /* arm64: a dynamic executable only when a shared object is linked (the kernel's links are scripts, -shared or static) */
+    if (ctx->inputs.x86) {
+        ctx->dyn.dynexe =
+            !ctx->options.shared && !ctx->options.relocatable &&
+            (ctx->dso.dsos.n ||
+             (ctx->options.pie && !ctx->options.static_libraries_only));
+    } else {
+        ctx->dyn.dynexe = !ctx->options.shared && !ctx->options.relocatable &&
+                          ctx->dso.dsos.n;
+    }
+    ctx->dyn.deflayout = (ctx->inputs.x86 || ctx->dyn.dynexe) &&
+                         !ctx->options.script && !ctx->options.relocatable &&
+                         !ctx->options.shared;
     if (ctx->options.pie) {
         ctx->dyn.image_base = 0;
     } else {

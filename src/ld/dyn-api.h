@@ -22,6 +22,17 @@ VPRIV void dyn_reloc64(ld::Context *ctx, const ld::Object *o,
                        const ld::InputSection *is, const ld::ElfRela *rl,
                        const ld::RelocationTarget *t, uint64_t P,
                        ld::ElfRela *dyn, uint32_t *nd);
+/* the dynamic relocation types of the target (x86-64: R_X86_64_*, arm64: R_AARCH64_*) */
+enum class DynRelocKind { Abs64, Relative, GlobDat, JumpSlot, Copy };
+VPRIV uint32_t dyn_reloc_type(ld::Context *ctx, ld::DynRelocKind kind);
+/* the offset in .plt of entry INDEX (after the header), and of .plt for COUNT entries */
+VPRIV uint64_t dyn_plt_offset(ld::Context *ctx, uint32_t index);
+VPRIV uint64_t dyn_plt_size(ld::Context *ctx, uint32_t count);
+/* arch/a64/ld/dynamic.cpp: what arm64 adds to a dynamic executable */
+VPRIV uint32_t a64_dyn_scan_reloc(ld::Context *ctx, const ld::Object *o,
+                                  const ld::InputSection *is,
+                                  const ld::ElfRela *rl);
+VPRIV void a64_dyn_plt_write(ld::Context *ctx);
 VPRIV uint64_t dyn_plt_va(ld::Context *ctx, const ld::GlobalSymbol *s);
 VPRIV void drop_isec(ld::Context *ctx, uint32_t si);
 VPRIV void dyn_localize(ld::Context *ctx);

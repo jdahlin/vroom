@@ -85,12 +85,29 @@ VPRIV void a64_ld_input_section_relocate(ld::Context *ctx, uint32_t si,
             continue;
         }
         ld::relocation_target_final_find(ctx, o, symi, rl->r_addend, &t);
+        ld::GlobalSymbol *imported = ld::dyn_imported(ctx, o, symi);
+        if (imported && imported->state == ld::LdSymbolStateUndefined &&
+            imported->needplt) {
+            /* a call to a symbol of a shared object: its PLT entry */
+            t.is_undefined = t.is_absolute = false;
+            t.symbol_address = ld::dyn_plt_va(ctx, imported);
+            t.address = t.symbol_address + static_cast<uint64_t>(rl->r_addend);
+        }
         int64_t v;
         switch (type) {
         case ld::RAarch64None:
             break;
         case ld::RAarch64Abs64:
-            if (ctx->relocations.pic && alloc_ && !t.is_absolute) {
+            if (imported && alloc_ && (is->flags & ld::ShfWrite) && dyn) {
+                /* symbolic: the loader's lookup */
+                dyn[nd].r_offset = P;
+                dyn[nd].r_info =
+                    static_cast<uint64_t>(imported->dynamic_index) << 32 |
+                    ld::dyn_reloc_type(ctx, ld::DynRelocKind::Abs64);
+                dyn[nd].r_addend = rl->r_addend;
+                nd++;
+                ld::u64_store(loc, t.address);
+            } else if (ctx->relocations.pic && alloc_ && !t.is_absolute) {
                 dyn[nd].r_offset = P;
                 dyn[nd].r_info = ld::RAarch64Relative;
                 dyn[nd].r_addend = static_cast<int64_t>(t.address);

@@ -122,8 +122,10 @@ static bool dso_read(ld::Context *ctx, ld::Dso *d)
         return false;                                                          \
     } while (0)
 
-    if (eh->e_machine != 62)
-        DBAD("%s: shared objects are supported for x86-64 only", d->path);
+    if (eh->e_machine != 62 && eh->e_machine != 183)
+        DBAD("%s: shared objects are supported for x86-64 and arm64 only",
+             d->path);
+    d->machine = eh->e_machine;
     if (eh->e_shoff == 0 || eh->e_shentsize != sizeof(ld::ElfSectionHeader) ||
         eh->e_shoff % 8 ||
         !common::checked_range(eh->e_shoff,
