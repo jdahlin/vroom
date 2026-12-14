@@ -61,6 +61,9 @@ FLAGS = ['--target=aarch64-linux-gnu', '-nostdinc', '-I', f'{ct.RT}/include', '-
 # programs whose result is not C++'s to give
 CXX_SKIP = {
     ('gcc', '20031003-1'): 'converts a float out of int\'s range (undefined)',
+    ('vcc', 'strict_aliasing'): 'stores an enum through an unsigned lvalue: C '
+                                'allows it, C++ type-based aliasing does not, so '
+                                'clang++ -O2 forwards the old value',
     ('gcc', 'pr79286'): 'passes an uninitialized int to printf: undefined in C++ '
                         '([basic.indet]/2), clang++ -O2 deletes main',
 }
@@ -210,8 +213,14 @@ def one(t):
     ref = reference(suite, name, path, flags, wd)
     if not ref['valid']:
         return t, None, ref['why']
+    # a program that tests the optimizer (it asks __OPTIMIZE__ or turns an
+    # optimization on) means nothing at -O0, where clang++ -O2's answer is not
+    # the unoptimized program's
+    levels = state['levels']
+    if '__OPTIMIZE__' in src or '-fstrict-aliasing' in flags:
+        levels = levels.replace('0', '')
     results = [(level, *ours(suite, name, path, flags, level, ref, wd))
-               for level in state['levels']]
+               for level in levels]
     # a known bug of vcc's code generation (/* vcc-xfail: */, TODO.md) that
     # the C suite counts as xfail is not the C++ front end's
     if suite == 'vcc' and ct.exec_marks(src)[1]:

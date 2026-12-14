@@ -2018,6 +2018,7 @@ vcc/bitfield_assign_value -O0
 vcc/bitfield_assign_value -O2
 vcc/bom -O0
 vcc/bom -O2
+vcc/builtin-own-definition -O2
 vcc/builtin_setjmp -O0
 vcc/builtin_setjmp -O2
 vcc/builtin_varargs_promote -O0
