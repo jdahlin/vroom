@@ -34,7 +34,7 @@ template <class T> int only_then(T v)
 		r = 100;
 	return r + (int)v;
 }
-static int constexpr_ifs() { return width('a') + width(5) + width(5L) + only_then(1) + only_then(2L); }
+static int constexpr_ifs() { return width('a') + width(5) + width(5LL) + only_then(1) + only_then(2LL); }
 
 int main() {
 	if (constexpr_ifs() != 1 + 5 + 8 + 1 + 102) return 20;

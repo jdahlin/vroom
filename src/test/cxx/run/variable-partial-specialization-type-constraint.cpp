@@ -7,4 +7,4 @@ template <wide T> constexpr int v<T> = 2;
 template <class T>
     requires(sizeof(T) == 1)
 constexpr int v<T *> = 3;
-int main() { return v<char> + v<long> * 10 + v<char *> * 100 - 321; }
+int main() { return v<char> + v<long long> * 10 + v<char *> * 100 - 321; }

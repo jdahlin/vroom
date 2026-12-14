@@ -16,7 +16,7 @@ int main() {
         return 1;
     if (S<char, short>::ptr() != 2 || S<char>::ptr() != sizeof(char *))
         return 2;
-    if (R<int>::f() != 44 || R<char, long>::f() != 18)
+    if (R<int>::f() != 44 || R<char, long>::f() != 10 + sizeof(long))
         return 3;
     return 0;
 }

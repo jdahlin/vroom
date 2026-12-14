@@ -106,13 +106,15 @@ int main()
   if (info(typeid(B))[2] != &typeid(A))
     return 8;
   /* __vmi_class_type_info D: flags 0, two bases; B at 0, C at 16, public */
+  /* (where the layout puts C in D: 16 on x86-64 and arm64 Linux) */
+  long long c_in_d = (char *)static_cast<C *>(&d) - (char *)&d;
   words w = info(typeid(D));
-  if (number(w[2]) != (2L << 32) || w[3] != &typeid(B) || number(w[4]) != 2 ||
-      w[5] != &typeid(C) || number(w[6]) != ((16L << 8) | 2))
+  if (number(w[2]) != (2LL << 32) || w[3] != &typeid(B) || number(w[4]) != 2 ||
+      w[5] != &typeid(C) || number(w[6]) != ((c_in_d << 8) | 2))
     return 9;
   /* E: V (non-virtual base with a virtual one) and C */
   w = info(typeid(E));
-  if (number(w[2]) != (2L << 32) || w[3] != &typeid(V) || number(w[4]) != 2 ||
+  if (number(w[2]) != (2LL << 32) || w[3] != &typeid(V) || number(w[4]) != 2 ||
       w[5] != &typeid(C))
     return 10;
   /* V: the virtual base A, whose offset is in the virtual table's first
@@ -130,7 +132,7 @@ int main()
       number(w[4]) != 0)
     return 13;
   w = info(typeid(S));
-  if (number(w[2]) != ((1L) | (2L << 32)))
+  if (number(w[2]) != ((1L) | (2LL << 32)))
     return 14;
   /* pointers: flags (const 1, volatile 2) and the pointee */
   w = info(typeid(A *));
