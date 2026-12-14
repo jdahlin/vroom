@@ -244,12 +244,12 @@ void host_probe(Host *h, const char *argv0)
     }
 }
 
-bool host_has_native_runtime(const Host &h) return (!strcmp(h.cpu, "x86_64") ||
-                                                    !strcmp(h.cpu,
-                                                            "aarch64")) &&
-    !strcmp(h.os, "linux") && h.crt1 && h.crti && h.crtn && h.crtbegin
-    && h.crtend && h.libc_nonshared && h.libgcc && h.libgcc_s && h.libm
-    && h.libc;
+bool host_has_native_runtime(const Host &h)
+{
+    return (!strcmp(h.cpu, "x86_64") || !strcmp(h.cpu, "aarch64")) &&
+           !strcmp(h.os, "linux") && h.crt1 && h.crti && h.crtn && h.crtbegin &&
+           h.crtend && h.libc_nonshared && h.libgcc && h.libgcc_s && h.libm &&
+           h.libc;
 }
 
 bool host_runs_native_c(const Host &h)
