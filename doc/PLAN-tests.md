@@ -483,3 +483,17 @@ new vtest sources and `src/test/codegen-units` (designated initializers, C array
 namespace functions) from the parallel branches.
 
 Not run in this session: `ctest --preset arm64`, `macos`, `musl`, `msvc`, `asan`, `tsan` (other hosts or sanitizer builds), anything under `work/` (kernel, PostgreSQL, V8, Skia, Stockfish, the fetched suites).
+
+## T9: vcc-ctests.py retired (branch `tests/retire-ctests`, 2026-12-14)
+
+- asan and tsan: `ctests-vcc` (`bench/vcc-ctests.py --suite vcc`, `VCC_TIMEOUT_SCALE=6`) became `vtest-vcc` (asan also `-O 1`) running
+  `vtest suite vcc` from the sanitizer tree (`vcc-asan`/`vcc-tsan` presets build vtest).
+- musl: dropped, with the reason: vtest's loader is glibc's (`VCC_HOST_GLIBC`, src/CMakeLists.txt), so the C suites cannot run on a musl
+  host.  The job keeps what needs no loader: `task-test`, `virtest --selftest`, and `vpp -c` at -O0..3 plus a vlink link of a program
+  (not run).  Coverage lost: vcc's arm64 code generation as built by clang on musl, run over the C suites.
+- macos: unchanged, still `bench/vcc-ctests.py` (asan and tsan trees too).  vtest does not build on macOS (glibc loader, no Mach-O
+  loader/host probe) and there is no Mac here to test a Darwin path on, so none was written.  `vcc-ctests.py` is reduced to the runner
+  proper (`suite_flags`, `reference`, `one`, `init`, main); what is shared is `bench/ctests_lib.py`.
+- Importers (`vcc-abi.py`, `cxx-c-suites.py`, `cxx-run-flags.py`, `x86host.py`, `debug-coverage.py`, `vir-failures.py`, `vcc-win64.py`)
+  load `ctests_lib.py`; `refactor.py` and `vir-passes.py --bisect` run `vtest suite` instead.  `vcc-ctests.py`,
+  `test-runtime-exceptions.py` and `test-runtime-oracle.py` stay for macOS until a Darwin vtest exists.

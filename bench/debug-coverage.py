@@ -9,7 +9,7 @@ src/test/debug-coverage are `vtest suite debug-coverage`).
 import argparse, concurrent.futures, glob, importlib.util, json, os, re, subprocess, sys, tempfile
 
 B = os.path.dirname(os.path.abspath(__file__))
-spec = importlib.util.spec_from_file_location('ct', f'{B}/vcc-ctests.py')
+spec = importlib.util.spec_from_file_location('ct', f'{B}/ctests_lib.py')
 ct = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(ct)
 

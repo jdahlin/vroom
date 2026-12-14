@@ -11,7 +11,7 @@ directly (its own Mach-O writer) and also writes -S text, which clang (the
 system assembler, `as`) assembles.  Both are linked by clang and run
 natively; they must agree on exit status and output.  vpp -c of the
 -S text must also be byte-identical to the direct object.  A test whose direct
-build does not compile, link or pass is skipped (vcc-ctests.py covers those):
+build does not compile, link or pass is skipped (vtest suite covers those):
 what is checked here is that the text says the same as the object.
 macOS only.
 """

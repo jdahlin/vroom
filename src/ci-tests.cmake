@@ -132,8 +132,8 @@ ci_test(generic verify-contract "" [=[python3 bench/test-verify.py]=])
 ci_test(x86 x86-intrinsics-cxx "" [=["$BUILD/vtest" suite x86-intrinsics-cxx -j "$J" -O 0]=])
 ci_test(x86 abi-x86 "" [=["$BUILD/vtest" suite abi -j "$J"]=])
 ci_test(x86 abi-cxx-x86 "" [=["$BUILD/vtest" suite cxx-abi -j "$J"]=])
-ci_test(asan ctests-vcc "" [=[  env VCC_BIN="$B" VCC_TIMEOUT_SCALE=6 python3 bench/vcc-ctests.py -j "$J" --suite vcc]=])
-ci_test(asan ctests-vcc-O1 "" [=[env VCC_BIN="$B" VCC_TIMEOUT_SCALE=6 python3 bench/vcc-ctests.py -j "$J" --suite vcc -O1]=])
+ci_test(asan vtest-vcc "" [=[   VCC_TIMEOUT_SCALE=6 "$B/vtest" suite vcc -j "$J"]=])
+ci_test(asan vtest-vcc-O1 "" [=[VCC_TIMEOUT_SCALE=6 "$B/vtest" suite vcc -j "$J" -O 1]=])
 ci_test(asan vir-tests-asan "" [=[ "$B/vtest" suite vir -j "$J"]=])
 ci_test(asan vir-mutate-asan "" [=[ VTEST_MUTANTS=1000 "$B/vtest" suite vir-mutate -j "$J"]=])
 ci_test(asan diag "" [=[        "$B/vtest" suite diag -j "$J"]=])
@@ -146,7 +146,7 @@ ci_test(asan vccd-suite "" [=["$B/vtest" suite vccd -j "$J"]=])
 ci_test(asan vlink-bad "" [=[   "$B/vtest" suite vlink-bad]=])
 ci_test(asan vlink-pe-bad "" [=[ "$B/vtest" suite vlink-pe-bad]=])
 ci_test(asan fuzz-regress "" [=[cd src && cmake --preset vcc && cmake --build --preset vcc --target fuzz-regress -j "$J"]=])
-ci_test(tsan ctests-vcc "" [=[  env VCC_BIN="$B" VCC_TIMEOUT_SCALE=6 python3 bench/vcc-ctests.py -j "$J" --suite vcc]=])
+ci_test(tsan vtest-vcc "" [=[   VCC_TIMEOUT_SCALE=6 "$B/vtest" suite vcc -j "$J"]=])
 ci_test(tsan task-test "" [=[   "$B/task-test"]=])
 ci_test(tsan-vccd vccd "" [=[        python3 bench/vccd-test.py --bin-dir "$B"]=])
 ci_test(tsan-vccd stress-vccd "" [=["$B/vtest" suite stress -j "$J" -k vccd/]=])
@@ -173,8 +173,13 @@ ci_test(macos self-host-run "" [=[pkill -f /vccd 2>/dev/null; sleep 1; sh -c '
 # runner are in build/msvc-win (the workflow unpacks its artifact); the archives the Windows job takes go to build/msvc-out
 # (one test: the steps depend on each other's files)
 ci_test(msvc archives "" [=[rm -rf build/msvc-out && mkdir -p build/msvc-out && sh bench/msvc-libcxx-headers.sh build/msvc-libcxx && sh bench/msvc-header-links.sh build/msvc-win && python3 bench/msvc-self.py --out build/msvc-out -j "$J" && python3 bench/msvc-run-tests.py --emit build/msvc-out/runtests.tgz -n "${MSVC_RUN_N:-150}" && tar -czf build/msvc-out/support.tgz build/msvc-libcxx build/msvc-clang-include && ls build/msvc-out/vccself-objs.tgz build/msvc-out/vccut.tgz build/msvc-out/runtests.tgz]=])
-ci_test(musl ctests "" [=[   python3 bench/vcc-ctests.py -j "$J" --vflags "-fvir-verify -fvir-check"]=])
-ci_test(musl ctests-O0 "" [=[python3 bench/vcc-ctests.py -j "$J" --suite vcc -O0]=])
+# vtest's loader is glibc's, so the C suites cannot run on a musl host (they ran under qemu-system with
+# vcc-ctests.py, which is now macOS's alone; doc/PLAN-tests.md T9): the musl job builds every tool with
+# clang 23 and runs what needs no loader: the thread pool, VIR's builder self-test, and vcc compiling and
+# vlink linking a program (not run: the image is glibc's)
+ci_test(musl task-test "" [=["$BUILD/task-test"]=])
+ci_test(musl virtest-selftest "" [=["$BUILD/virtest" --selftest]=])
+ci_test(musl compile-link "" [=[sh -c 'D=$(mktemp -d) && printf "int main(void) { return 0; }\n" > "$D/a.c" && for L in 0 1 2 3; do "$1/vpp" -c -O$L "$D/a.c" -o "$D/a.o" || exit 1; done && "$1/vlink" "$D/a.o" -o "$D/a" --entry=main' sh "$BUILD"]=])
 
 # macOS: its ASan and TSan suites read trees of their own, built by a test they require
 foreach(san asan tsan)

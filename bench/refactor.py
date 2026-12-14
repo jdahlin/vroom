@@ -26,7 +26,7 @@ build/refactor/base.  After the edits `check` runs:
      applied to the base's demangled names first, so what is left is a name
      the rename changed by accident, such as one a ## macro builds;
   3. bench/vcc-same.py --base build/refactor/base: every output byte-identical;
-  4. bench/vcc-ctests.py --suite vcc, the common unit tests (ctest -L unit)
+  4. vtest suite vcc, the common unit tests (ctest -L unit)
      and the fuzz
      targets' replay (the fuzz-regress target).
 --commit commits the result with this command line in the message, so after
@@ -156,9 +156,9 @@ def check(args, mapping):
     env = dict(os.environ, VCC_BIN=newdir)
     if run(same, env=env).returncode:
         failed.append('vcc-same.py')
-    if run(['python3', f'{R}/bench/vcc-ctests.py', '-j', str(args.jobs), '--suite', 'vcc'],
+    if run([f'{newdir}/vtest', 'suite', 'vcc', '-j', str(args.jobs)],
            env=env).returncode:
-        failed.append('vcc-ctests.py')
+        failed.append('vtest suite vcc')
     if run(['ctest', '--preset', 'vcc', '-L', 'unit'], cwd=SRC, stdout=subprocess.DEVNULL).returncode:
         failed.append('ctest -L unit')
     # (the fuzz targets compile vcc's sources themselves)
@@ -450,7 +450,7 @@ def tidy(args):
                f'Made by src/tools/refactor/migrate.sh with\n\n    {line}\n\n'
                f'After a rebase, rerun it instead of merging.  Checked: unity build,\n'
                f'cplusplus-check, defined symbols, vcc-same.py ({args.modes or "all modes"}),\n'
-               f'vcc-ctests.py --suite vcc.\n'
+               f'vtest suite vcc.\n'
                + (f'Enforced by {args.enforce} (.clang-tidy, bench/cxx-lint-baseline.json).\n'
                   if getattr(args, 'enforce', None) else '')
                + '\nCo-Authored-By: ' + os.environ.get('REFACTOR_COAUTHOR', 'Claude Opus 5.5 <noreply@anthropic.com>') + '\n')

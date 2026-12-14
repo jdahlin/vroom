@@ -14,7 +14,7 @@ x86-64 Linux).  c0, c1 and x0 are the direct emitter, the -O2 and -O3 modes
 VIR (doc/OPTIMIZATION.md).  --vflags 'F' adds flags to this tree's vpp alone,
 --base-vflags to DIR's (an option's effect against the base: --vflags
 '-fno-rotate-loops' --modes s2 shows what rotation changes).  The flags
-are vcc-ctests.py's (its freestanding runtime headers), so no system headers
+are the vtest suites' (its freestanding runtime headers), so no system headers
 are involved.  The kernel side is `bench/vbench.py check --base DIR`.
 
 DIR is a bin dir such as `bench/vbench.py mkbase REV` prints.  Exit 1 when
