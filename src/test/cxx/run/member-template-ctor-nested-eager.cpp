@@ -7,6 +7,7 @@ template <class T> struct D {
         int v;
         P() : v(0) {}
         template <class U> P(int n, U f);
+        template <class U, class V> P(U a, V b, int c);
     };
     P p_;
 };
@@ -14,6 +15,12 @@ template <class T> struct D {
 template <class T>
 template <class U>
 D<T>::P::P(int n, U f) : v(n + f(1))
+{
+}
+
+template <class T>
+template <class U, class V>
+D<T>::P::P(U a, V b, int c) : v(a + b + c)
 {
 }
 
@@ -25,5 +32,6 @@ static int plus_one(int x)
 int main()
 {
     D<int>::P p(40, plus_one);
-    return p.v == 42 ? 0 : 1;
+    D<int>::P q(1, 2L, 3);
+    return p.v == 42 && q.v == 6 ? 0 : 1;
 }
