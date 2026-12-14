@@ -387,12 +387,6 @@ not-compiled __builtin_ia32_pcmpistriz128 c++/x86_64/O2 # C++ code generation do
 not-compiled __builtin_ia32_pcmpistrm128 c++/x86_64/O0 # C++ code generation does not handle a call of a builtin or attributed function yet
 not-compiled __builtin_ia32_pcmpistrm128 c++/x86_64/O1 # C++ code generation does not handle a call of a builtin or attributed function yet
 not-compiled __builtin_ia32_pcmpistrm128 c++/x86_64/O2 # C++ code generation does not handle a call of a builtin or attributed function yet
-not-compiled __builtin_isfpclass c++/arm64/O0 # C++ code generation does not handle a call of a builtin or attributed function yet
-not-compiled __builtin_isfpclass c++/arm64/O1 # C++ code generation does not handle a call of a builtin or attributed function yet
-not-compiled __builtin_isfpclass c++/arm64/O2 # C++ code generation does not handle a call of a builtin or attributed function yet
-not-compiled __builtin_isfpclass c++/x86_64/O0 # C++ code generation does not handle a call of a builtin or attributed function yet
-not-compiled __builtin_isfpclass c++/x86_64/O1 # C++ code generation does not handle a call of a builtin or attributed function yet
-not-compiled __builtin_isfpclass c++/x86_64/O2 # C++ code generation does not handle a call of a builtin or attributed function yet
 not-compiled __builtin_longjmp c++/arm64/O0 # C++ code generation does not handle a call of a builtin or attributed function yet
 not-compiled __builtin_longjmp c++/arm64/O1 # C++ code generation does not handle a call of a builtin or attributed function yet
 not-compiled __builtin_longjmp c++/arm64/O2 # C++ code generation does not handle a call of a builtin or attributed function yet

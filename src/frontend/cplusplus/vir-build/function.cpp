@@ -14192,6 +14192,95 @@ Value Emitter::builtin(const SemanticNode &n, TokenIndex name,
             return b->convert(odd, Scalar::I32, to);
         }
     }
+    /* [ext:clang_builtin_functions] __builtin_isfpclass (x, mask) of a float
+       or a double: the bits tested as the classes of the mask (LLVM's
+       fpclass: 1 signaling NaN, 2 quiet NaN, 4 -inf, 8 -normal, 16
+       -subnormal, 32 -zero, 64 +zero, 128 +subnormal, 256 +normal, 512
+       +inf) */
+    if (is("__builtin_isfpclass") && call_node.arguments_count() == 2 &&
+        node(items[1]).evaluation == Constness::Constant) {
+        Scalar from = Scalar::F64, to = Scalar::I32;
+        if (scalar_of(node(items[0]).type, from) &&
+            (from == Scalar::F32 || from == Scalar::F64) &&
+            scalar_of(n.type, to)) {
+            const auto mask = static_cast<uint64_t>(node(items[1]).value);
+            Value operand = value(items[0]);
+            if (!operand)
+                return {};
+            const bool single = from == Scalar::F32;
+            vir::Type int_type = vir::Type::I64;
+            uint64_t sign_bit = uint64_t{1} << 63,
+                     exponent = 0x7ff0000000000000;
+            uint64_t quiet = uint64_t{1} << 51, smallest = uint64_t{1} << 52;
+            if (single) {
+                int_type = vir::Type::I32;
+                sign_bit = uint64_t{1} << 31;
+                exponent = 0x7f800000;
+                quiet = uint64_t{1} << 22;
+                smallest = uint64_t{1} << 23;
+            }
+            auto constant_word = [&](uint64_t v) {
+                return b->integer(int_type, static_cast<int64_t>(v));
+            };
+            auto test = [&](Compare c, Value left, uint64_t right) {
+                return b->convert(
+                    b->compare(c, left, constant_word(right), false),
+                    Scalar::Bool, Scalar::I32);
+            };
+            auto both = [&](Value first, Value second) {
+                return b->binary(::codegen::gen::Binary::And, first, second,
+                                 false, false);
+            };
+            Value pattern = b->bitcast(operand, int_type);
+            Value magnitude =
+                b->binary(::codegen::gen::Binary::And, pattern,
+                          constant_word(sign_bit - 1), false, false);
+            Value negative =
+                test(Compare::Ne,
+                     b->binary(::codegen::gen::Binary::And, pattern,
+                               constant_word(sign_bit), false, false),
+                     0);
+            Value positive =
+                b->binary(::codegen::gen::Binary::Xor, negative,
+                          b->integer(vir::Type::I32, 1), false, false);
+            Value nan = test(Compare::Gt, magnitude, exponent);
+            Value quiet_set =
+                test(Compare::Ne,
+                     b->binary(::codegen::gen::Binary::And, magnitude,
+                               constant_word(quiet), false, false),
+                     0);
+            Value quiet_clear =
+                b->binary(::codegen::gen::Binary::Xor, quiet_set,
+                          b->integer(vir::Type::I32, 1), false, false);
+            Value infinite = test(Compare::Eq, magnitude, exponent);
+            Value zero = test(Compare::Eq, magnitude, 0);
+            Value subnormal = both(test(Compare::Lt, magnitude, smallest),
+                                   test(Compare::Ne, magnitude, 0));
+            Value normal = both(test(Compare::Ge, magnitude, smallest),
+                                test(Compare::Lt, magnitude, exponent));
+            struct Class {
+                uint64_t bit = 0;
+                Value tested;
+            };
+            const std::array<Class, 10> classes = {
+                {{.bit = 1, .tested = both(nan, quiet_clear)},
+                 {.bit = 2, .tested = both(nan, quiet_set)},
+                 {.bit = 4, .tested = both(infinite, negative)},
+                 {.bit = 8, .tested = both(normal, negative)},
+                 {.bit = 16, .tested = both(subnormal, negative)},
+                 {.bit = 32, .tested = both(zero, negative)},
+                 {.bit = 64, .tested = both(zero, positive)},
+                 {.bit = 128, .tested = both(subnormal, positive)},
+                 {.bit = 256, .tested = both(normal, positive)},
+                 {.bit = 512, .tested = both(infinite, positive)}}};
+            Value made = b->integer(vir::Type::I32, 0);
+            for (const Class &c : classes)
+                if (mask & c.bit)
+                    made = b->binary(::codegen::gen::Binary::Or, made, c.tested,
+                                     false, false);
+            return b->convert(made, Scalar::I32, to);
+        }
+    }
     /* [ext:gnu_library_builtins] a NaN is unequal to itself */
     static constexpr std::array<std::pair<const char *, WideClass>, 7>
         wide_classes = {{{"__builtin_iszero", WideClass::Zero},
