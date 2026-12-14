@@ -10,7 +10,7 @@ namespace ld
 /* one ELF link at a time in the process */
 static port::Mutex link_lock = PORT_MUTEX_INIT;
 
-int ld_main(int argc, char **argv, port::Dir dirfd, FILE *err)
+int ld_main(int argc, char **argv, port::Dir dirfd, FILE *err, FILE *out)
 {
     common::ResponseMemory *rsp = nullptr;
     common::response_files_expand(&argc, &argv, dirfd, &rsp);
@@ -25,6 +25,8 @@ int ld_main(int argc, char **argv, port::Dir dirfd, FILE *err)
         port::task_mutex_lock(
             &ld::link_lock); /* (a second link waits off the CPU budget) */
         ld::Context *ctx = ld::context_create(error_stream, dirfd);
+        if (ctx && out)
+            ctx->out = out;
         if (ctx) {
             rc = ld::link_run(ctx, argc, argv);
             ld::context_destroy(ctx);

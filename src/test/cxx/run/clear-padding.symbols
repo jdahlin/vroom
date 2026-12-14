@@ -1,0 +1,12 @@
+_GLOBAL__sub_I_clear_padding.cpp local
+_Z7cleared1X global
+_Z8dispatchP11Polymorphic global
+_ZL6global local
+_ZL7paddingRK1X local
+_ZN11Polymorphic5sevenEv weak comdat
+_ZN11PolymorphicC2Ev weak comdat
+_ZN1XD2Ev weak comdat
+_ZN6HolderC2Ev weak comdat
+_ZTV11Polymorphic weak comdat
+__cxx_global_var_init local
+main global

@@ -1,0 +1,9 @@
+_ZL11constructed local
+_ZL9destroyed local
+_ZN1GIcEC1EPKc global
+_ZN1GIcEC2EPKc global
+_ZN1GIcED1Ev global
+_ZN1GIcED2Ev global
+_ZN1GIiEC2EPKc weak comdat
+_ZN1GIiED2Ev weak comdat
+main global

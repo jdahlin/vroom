@@ -1,0 +1,4 @@
+_ZN1n7addressINS_3TagEEEPT_RS2_ weak comdat
+_ZN1n8pointersINS_3BoxINS_3TagEEEEEbPT_S5_ weak comdat
+_ZNK1n3BoxINS_3TagEE4selfEPKS2_ weak comdat
+main global

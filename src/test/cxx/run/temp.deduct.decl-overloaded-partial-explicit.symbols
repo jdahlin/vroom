@@ -1,0 +1,7 @@
+_Z1EIL1K0EP1LEvT0_i global
+_Z1EIL1K1EiEvT0_i weak comdat
+_ZN1W1EIL1K0EP1LEEvT0_i global
+_ZN1W1GIL1K0EP1LEEvT0_ weak comdat
+_ZZN1W1GIL1K0EP1LEEvT0_ENKUlTnivE_clILi2EEEDav weak comdat
+main global
+r global

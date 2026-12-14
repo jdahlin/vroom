@@ -1,0 +1,18 @@
+_Z4notei global
+_ZN11HasOnlyDtorD2Ev weak comdat
+_ZN1RC2ERKS_ weak comdat
+_ZN1RC2Ev weak comdat
+_ZN1RD2Ev weak comdat
+_ZN4BothC2ERKS_ weak comdat
+_ZN4BothC2Ev weak comdat
+_ZN4BothD2Ev weak comdat
+_ZN6HolderC2ERKS_ weak comdat
+_ZN6HolderC2Ev weak comdat
+_ZN6HolderD2Ev weak comdat
+_ZN7DerivedC2ERKS_ weak comdat
+_ZN7DerivedC2Ev weak comdat
+_ZN7DerivedD2Ev weak comdat
+_ZN8OnlyDtorD2Ev weak comdat
+count global
+events global
+main global

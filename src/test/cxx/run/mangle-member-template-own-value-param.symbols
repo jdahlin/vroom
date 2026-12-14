@@ -1,0 +1,6 @@
+_ZN3setIiE2dtILi4EEEDTplT_Li1EEv weak comdat
+_ZN3setIiE3twoIiLi0EEEN4condIXntscbplT0_Li1EET_cE4typeES3_ weak comdat
+_ZN3setIiE4plusILi3EEE1AIXplT_Li1EEEv weak comdat
+_ZN3setIiE6directILi0EEEiN4condIXntscbT_EicE4typeE weak comdat
+_ZN3setIiE6insertILi0EEEiN4condIXntscbT_EicE4typeE weak comdat
+main global

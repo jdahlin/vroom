@@ -213,7 +213,7 @@ Ten layers; each step below says which ones it touches.
   initializers found by PLAN-diag D1.0", "Invalid code accepted").
   *Validated:* `vcc-diag.py` 71/71 (5 new cases: `detail_types`, `detail_fields`,
   `detail_builtins`, `excess_init`, `attr_string`); `vcc-sema.py` batch/run 878/879,
-  warn 879/879; `vcc-ctests.py` 1740/1740; `vcc-stress.py` 22/22; `vcc-driver.py`
+  warn 879/879; `vcc-ctests.py` 1740/1740; `vtest suite stress` 22/22; `vcc-driver.py`
   41/41; `vbench.py gate` ok (fe +0.29 %, cc +0.24 %).  Coverage: 105 → 136 clang
   diagnostics, "says less" 47 → 13.
 - **D1.1 the record.**  `vdiag`: id (clang's name, e.g.
@@ -247,9 +247,9 @@ Ten layers; each step below says which ones it touches.
   searched for a typo correction over all symbols (40 000 errors: 7.3 s).  Clang's
   `-fspell-checking-limit` (50 attempts per TU, failed ones count;
   `-fno-spell-checking`) introduced, the same number of corrections as clang; now
-  0.19 s.  `vcc-stress.py` has the case (`errors-40k`, budget 3 s).
+  0.19 s.  `vtest suite stress` has the case (`errors-40k`, budget 3 s).
   *Validated:* `vcc-diag.py` 78/78; `vcc-sema.py` batch 878/879, warn 879/879;
-  `vcc-ctests.py` 1740/1740; `vcc-stress.py` 23/23; `vcc-driver.py` 41/41;
+  `vcc-ctests.py` 1740/1740; `vtest suite stress` 23/23; `vcc-driver.py` 41/41;
   `vccd-test.py` 19/19; PostgreSQL with vcc: 1 504 files, `meson test` 81 ok, 0
   failures; `vbench.py gate` ok (fe +0.94 %).
 - **D1.2 the text renderer.**  Today's `vdiagx_`/`snippet` are moved to a renderer that

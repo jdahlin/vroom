@@ -1,0 +1,4 @@
+id B05
+title Declared function missing from final link
+phase link
+expect 3 error undefined (reference|symbol).*answer|answer.*(undefined|not defined)

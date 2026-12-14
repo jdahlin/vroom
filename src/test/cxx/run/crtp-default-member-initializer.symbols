@@ -1,0 +1,9 @@
+_ZN3MidI4BaseI7DerivedIJiEEEEC2Ev weak comdat
+_ZN4BaseI7DerivedIJiEEE4selfEv weak comdat
+_ZN4BaseI7DerivedIJiEEEC2Ev weak comdat
+_ZN4DataC2Ev weak comdat
+_ZN5TraitI7DerivedIJiEEE5valueE weak comdat
+_ZN6HolderC2Ei weak comdat
+_ZN7DerivedIJiEE9get_valueEv weak comdat
+_ZN7DerivedIJiEEC2Ev weak comdat
+main global

@@ -1,0 +1,8 @@
+_Z13extract_valueI4baseEiT_ weak comdat
+_ZN4baseC2Ei weak comdat
+_ZN7exposedC2Ei weak comdat
+_ZN8narrowedC2Ei weak comdat
+_ZNK4base10get_doubleEv weak comdat
+_ZNK8narrowed8read_pubEv weak comdat
+_ZZ13extract_valueI4baseEiT_EN8accessorC2ES0_ weak comdat
+main global

@@ -1,0 +1,6 @@
+_Z4makeIcE1ET_ weak comdat
+_Z4peekIdEiT_ weak comdat
+_Z4peekIiEiT_ weak comdat
+_Z5twiceIiEiRK1ET_ weak comdat
+_ZN1EC2Ev weak comdat
+main global

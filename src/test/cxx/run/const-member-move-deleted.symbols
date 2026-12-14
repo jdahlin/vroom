@@ -1,0 +1,4 @@
+_ZN6holderC2Ev weak comdat
+_ZN9move_onlyC2Ev weak comdat
+_ZNK6holder3getEv weak comdat
+main global

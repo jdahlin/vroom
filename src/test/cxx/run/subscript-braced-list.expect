@@ -1,0 +1,4 @@
+vtest-expect exit=0
+pr 4 2
+~pr 4
+7 2 15 42

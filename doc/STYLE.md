@@ -8,7 +8,7 @@ job from its name, and understand a file from its first lines.  Formatting is
 vcc is C++ (gnu++23).  The base for what this file does not say is LLVM's
 coding standards; the reasons are `PLAN-cxx-style.md`'s.  Where one of
 `.clang-tidy`'s checks disagrees with a rule here, the check wins.  The tree
-does not meet every rule yet: `bench/cxx-lint.py` holds what exists in
+does not meet every rule yet: `vtest check lint` holds what exists in
 `bench/cxx-lint-baseline.json`, whose counts may only fall.
 
 ## Files
@@ -127,7 +127,7 @@ A target's code in a shared module carries both: `a64_as_`, `x64_ld_`.
 ## Library
 
 - Only the header-only, non-allocating standard headers that
-  `bench/std-headers.py` allows (`RESEARCH-std-freestanding.md`).
+  `vtest check std-headers` allows (`RESEARCH-std-freestanding.md`).
   Containers, strings, streams, `std::function` and smart pointers allocate
   and are banned.  `std::sort` gets a comparator; `std::atomic` only of
   lock-free sizes.

@@ -1,0 +1,5 @@
+_Z5orderILm0EiLb0EEiR6taggedIXT_ET0_XT1_EES3_ weak comdat
+_Z5orderIiEiRT_S1_ weak comdat
+_ZN4leafIiE9copy_withERS0_ weak comdat
+_ZN4leafIiE9swap_withERS0_ weak comdat
+main global

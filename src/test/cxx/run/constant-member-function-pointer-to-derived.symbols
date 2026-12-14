@@ -1,0 +1,3 @@
+_ZN4base8allocateEv weak comdat
+_ZN7derived5otherEv weak comdat
+main global

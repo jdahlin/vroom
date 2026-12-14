@@ -1,0 +1,9 @@
+_ZN2nsltIilEEbRKNS_1DIT_EERKNS1_IT0_EE weak comdat
+_ZN2nsltIliEEbRKNS_1DIT_EERKNS1_IT0_EE weak comdat
+_ZN2nsmiIilEENS_1DIlEERKNS1_IT_EERKNS1_IT0_EE weak comdat
+_ZN2nsplERKNS_1DIiEES3_ global
+_ZN2nsplIiEENS_1DIT_EERKS3_S2_ weak comdat
+_ZN5other4diffEv global
+_ZNK2ns1DIiE5countEv weak comdat
+_ZNK2ns1DIlE5countEv weak comdat
+main global

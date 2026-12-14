@@ -1,0 +1,64 @@
+_Z3byPP1P global
+_Z3byQP1Q global
+_Z3byRR1R global
+_Z4notei global
+_ZN1M1mEv weak comdat
+_ZN1MC1Ev weak comdat
+_ZN1MD1Ev weak comdat
+_ZN1MD2Ev weak comdat
+_ZN1N1mEv weak comdat
+_ZN1NC2Ev weak comdat
+_ZN1PC2Ev weak comdat
+_ZN1PD2Ev weak comdat
+_ZN1Q1fEv weak comdat
+_ZN1QC2ERKS_ weak comdat
+_ZN1QC2Ev weak comdat
+_ZN1QD0Ev weak comdat
+_ZN1QD1Ev weak comdat
+_ZN1QD2Ev weak comdat
+_ZN1RC2ERKS_ weak comdat
+_ZN1RC2Ev weak comdat
+_ZN1RD2Ev weak comdat
+_ZN1S1fEv weak comdat
+_ZN1SC1ERKS_ weak comdat
+_ZN1SC1Ev weak comdat
+_ZN1SC2Ev weak comdat
+_ZN1SD0Ev weak comdat
+_ZN1SD1Ev weak comdat
+_ZN1SD2Ev weak comdat
+_ZN1TC1Ev weak comdat
+_ZN1TD0Ev weak comdat
+_ZN1TD1Ev weak comdat
+_ZN1TD2Ev weak comdat
+_ZN2V01gEv weak comdat
+_ZN2V0C2Ev weak comdat
+_ZN2V11hEv weak comdat
+_ZN2V1C2Ev weak comdat
+_ZN2V21kEv weak comdat
+_ZN2V2C2Ev weak comdat
+_ZN2V3C1Ev weak comdat
+_ZTC1S0_1Q weak comdat
+_ZTC1S16_1R weak comdat
+_ZTC1T0_1Q weak comdat
+_ZTC1T0_1S weak comdat
+_ZTC1T16_1R weak comdat
+_ZTC2V30_2V2 weak comdat
+_ZTC2V316_2V1 weak comdat
+_ZTT1M weak comdat
+_ZTT1Q weak comdat
+_ZTT1S weak comdat
+_ZTT1T weak comdat
+_ZTT2V3 weak comdat
+_ZTV1M weak comdat
+_ZTV1N weak comdat
+_ZTV1Q weak comdat
+_ZTV1S weak comdat
+_ZTV1T weak comdat
+_ZTV2V0 weak comdat
+_ZTV2V3 weak comdat
+_ZdlPv global
+_ZdlPvm global
+_Znwm global
+done global
+main global
+order global

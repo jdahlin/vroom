@@ -1,0 +1,4 @@
+_ZN5rangeIN5Outer2itEEC2ES1_S1_ weak comdat
+_ZNK5Outer3allEv weak comdat
+_ZNK5rangeIN5Outer2itEE5beginEv weak comdat
+main global

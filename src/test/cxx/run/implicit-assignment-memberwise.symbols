@@ -1,0 +1,38 @@
+_ZN11ConstMemberC2Ev weak comdat
+_ZN14MoveOnlyMemberC2Ev weak comdat
+_ZN14MoveOnlyMemberaSEOS_ weak comdat
+_ZN3ArrC2Ev weak comdat
+_ZN3ArraSERKS_ weak comdat
+_ZN3OwnIiEC2Ev weak comdat
+_ZN3OwnIiED2Ev weak comdat
+_ZN3OwnIiEaSEOS0_ weak comdat
+_ZN3OwnIlEC2Ev weak comdat
+_ZN3OwnIlED2Ev weak comdat
+_ZN3OwnIlEaSEOS0_ weak comdat
+_ZN4BaseC2Ev weak comdat
+_ZN4BaseaSEOS_ weak comdat
+_ZN4BaseaSERKS_ weak comdat
+_ZN4BitsC2Ev weak comdat
+_ZN4BitsaSERKS_ weak comdat
+_ZN5FrameC2Ev weak comdat
+_ZN5FrameD2Ev weak comdat
+_ZN5FrameaSEOS_ weak comdat
+_ZN5OtherC2Ev weak comdat
+_ZN5OtheraSEOS_ weak comdat
+_ZN5OtheraSERKS_ weak comdat
+_ZN6HolderC2Ev weak comdat
+_ZN6HolderaSEOS_ weak comdat
+_ZN7CountedC2Ei weak comdat
+_ZN7CountedaSEOS_ weak comdat
+_ZN7CountedaSERKS_ weak comdat
+_ZN7DerivedC2Ev weak comdat
+_ZN7DerivedaSEOS_ weak comdat
+_ZN7DerivedaSERKS_ weak comdat
+_ZN8WithDtorC2Ev weak comdat
+_ZN8WithDtorD2Ev weak comdat
+_ZN8WithDtoraSERKS_ weak comdat
+copies global
+main global
+moves global
+order global
+steps global

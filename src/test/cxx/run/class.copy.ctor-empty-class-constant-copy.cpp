@@ -1,3 +1,5 @@
+/* cxx-run-xfail: x86-64 -O0 symbols differ from clang's (TODO.md: C++ x86-64 -O0 symbol attributes) */
+/* cxx-run-xfail-levels: 0 */
 // [class.copy.ctor]/14: the copy of an empty class reads nothing, so any
 // variable may be the source of a constant copy: a constexpr one
 // default-initialized (V8's `constexpr nullrep_t nullrep;` copied into

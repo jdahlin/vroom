@@ -1,0 +1,4 @@
+_ZN3lib5firstIPK3BoxIiEEENS_6TraitsIT_E3RefERKS6_ weak comdat
+_ZN3lib6TraitsIPK3BoxIiEE3getERKS4_ weak comdat
+_ZNK3BoxIiE5checkEv weak comdat
+main global

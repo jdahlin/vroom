@@ -1,0 +1,25 @@
+_Z13dispose_arrayP5Array global
+_ZL5freed local
+_ZN4Base7disposeEv weak comdat
+_ZN4BaseC2Ev weak comdat
+_ZN4BaseD0Ev weak comdat
+_ZN4BaseD2Ev weak comdat
+_ZN4BasedlEPv weak comdat
+_ZN5ArraydaEPvm weak comdat
+_ZN5Later7disposeEv weak comdat
+_ZN5LaterC2Ev weak comdat
+_ZN5LaterD0Ev weak comdat
+_ZN5LaterD2Ev weak comdat
+_ZN5LaterdlEPv weak comdat
+_ZN7DerivedC2Ev weak comdat
+_ZN7DerivedD0Ev weak comdat
+_ZN7DerivedD2Ev weak comdat
+_ZTV4Base weak comdat
+_ZTV5Later weak comdat
+_ZTV7Derived weak comdat
+_ZdaPv global
+_ZdlPv global
+_ZdlPvm global
+_Znam global
+_Znwm global
+main global

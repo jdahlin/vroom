@@ -1,0 +1,83 @@
+/*
+ * The embed-search suite: C23 #embed and __has_embed, search order, queries and dependencies
+ * (src/test/embed-search).  Each sub/NAME.c is preprocessed (-E -P) and its -M dependencies
+ * listed for both Linux targets, with --embed-dir=first --embed-dir=second -Iinclude-only, from
+ * the tree's root; the tokens are sub/NAME.expect's, which are clang's (checked when made; the
+ * generator and comparison were bench/vcc-embed-search.py).  The two -reject cases must fail
+ * with "file not found".
+ */
+#include "collect.h"
+#include <array>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+namespace vtest_suite
+{
+
+namespace
+{
+
+void collect_embed_search(const Host &h, const Options &o, Collected *out)
+{
+    char *root = text_format("%s/src/test/embed-search", h.source_root);
+    char *sub = text_format("%s/sub", root);
+    char **names = nullptr;
+    int n = directory_names(sub, ".c", &names);
+    const std::array<const char *, 2> targets = {"x86_64-linux-gnu",
+                                                 "aarch64-linux-gnu"};
+    for (int i = 0; i < n; i++) {
+        char *stem = text_dup(names[i]);
+        stem[strlen(stem) - 2] = 0;
+        char *path = text_format("%s/%s", sub, names[i]);
+        Case &c = case_add(out, "embed-search", stem, path, o, true);
+        c.cwd = root;
+        bool reject = strstr(stem, "-reject") != nullptr;
+        char *expect = text_format("%s/%s.expect", sub, stem);
+        char *source = text_format("sub/%s", names[i]);
+        for (const char *target : targets) {
+            for (int mode = 0; mode < 2; mode++) {
+                if (reject && mode)
+                    continue;
+                Array<char *> argv;
+                argv.add() = text_dup("vpp");
+                argv.add() = text_format("--target=%s", target);
+                for (const char *f : {"-std=c23", "--embed-dir=first",
+                                      "--embed-dir=second", "-Iinclude-only"})
+                    argv.add() = text_dup(f);
+                const char *label = "-E -P";
+                if (mode) {
+                    label = "-M -MT probe.o";
+                    for (const char *f : {"-M", "-MT", "probe.o"})
+                        argv.add() = text_dup(f);
+                } else {
+                    argv.add() = text_dup("-E");
+                    argv.add() = text_dup("-P");
+                }
+                argv.add() = text_dup(source);
+                const char *expect_file = expect;
+                if (reject)
+                    expect_file = nullptr;
+                Probe &p = probe_add(&c, argv.v, argv.n, expect_file);
+                if (reject) {
+                    p.checks = check_refused;
+                    p.error_contains = text_dup("file not found");
+                    continue;
+                }
+                p.format = ProbeFormat::Tokens;
+                p.section = text_format("%s %s", target, label);
+            }
+        }
+    }
+}
+
+Suite embed_search_suite = {.name = "embed-search",
+                            .about = "#embed and __has_embed search order and "
+                                     "dependencies (src/test/embed-search)",
+                            .collect = collect_embed_search,
+                            .snapshot = true};
+SuiteRegistration embed_search_registration(&embed_search_suite);
+
+} // namespace
+
+} // namespace vtest_suite

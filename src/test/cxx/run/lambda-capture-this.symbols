@@ -1,0 +1,34 @@
+_ZN1S11member_callEv weak comdat
+_ZN1S11nested_starEv weak comdat
+_ZN1S12by_copy_thisEv weak comdat
+_ZN1S12nested_mixedEv weak comdat
+_ZN1S6by_refEv weak comdat
+_ZN1S6nestedEv weak comdat
+_ZN1S7by_thisEv weak comdat
+_ZN1S8mut_copyEv weak comdat
+_ZN1SC2Ev weak comdat
+_ZN3TplIiEC2Ev weak comdat
+_ZN3TplIlEC2Ev weak comdat
+_ZN3TwoC2Ei weak comdat
+_ZN3TwoC2Ev weak comdat
+_ZNK1S1wMUlvE_clEv weak comdat
+_ZNK1S4initMUlvE_clEv weak comdat
+_ZNK3TplIiE1vMUlvE_clEv weak comdat
+_ZNK3TplIiE1wMUlvE_clEv weak comdat
+_ZNK3TplIlE1vMUlvE_clEv weak comdat
+_ZNK3TplIlE1wMUlvE_clEv weak comdat
+_ZNK3Two1aMUlvE_clEv weak comdat
+_ZNK3Two1bMUlvE_clEv weak comdat
+_ZZ4mainENK3$_0clEv local
+_ZZN1S11member_callEvENKUlvE_clEv weak comdat
+_ZZN1S11nested_starEvENKUlvE_clEv weak comdat
+_ZZN1S12by_copy_thisEvENKUlvE_clEv weak comdat
+_ZZN1S12nested_mixedEvENKUlvE_clEv weak comdat
+_ZZN1S6by_refEvENKUlvE_clEv weak comdat
+_ZZN1S6nestedEvENKUlvE_clEv weak comdat
+_ZZN1S7by_thisEvENKUlvE_clEv weak comdat
+_ZZN1S8mut_copyEvENUlvE_clEv weak comdat
+_ZZZN1S11nested_starEvENKUlvE_clEvENKUlvE_clEv weak comdat
+_ZZZN1S12nested_mixedEvENKUlvE_clEvENKUlvE_clEv weak comdat
+_ZZZN1S6nestedEvENKUlvE_clEvENKUlvE_clEv weak comdat
+main global

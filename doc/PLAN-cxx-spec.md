@@ -58,7 +58,7 @@ the old names.
   `cplusplus`, `enum class`, classes with member functions, RAII.  The module
   is not built with `VCC_LANG=c`.  The compiler holds it: the front end's
   objects are built with `-fno-rtti` and include only the C headers and
-  the C++ library headers `bench/std-headers.py` allows
+  the C++ library headers `vtest check std-headers` allows
   (doc/RESEARCH-std-freestanding.md: header-only, non-allocating), with
   `-Wglobal-constructors -Wexit-time-destructors` (no object with a static
   constructor or destructor) and `-Werror` (`CPLUSPLUS_FLAGS`,
@@ -111,7 +111,7 @@ Now (2026-11-16): 121 runs of 62 tests, raw, tokens, values and diags all
   aliases agree with clang.
 - Our own tests: `src/test/cxx/lex/spec/`, one file per subclause, built from
   the standard's examples (`string-literal.cpp`).
-- **L2** citation checker (`bench/cxx-spec-refs.py`: every `[label]/N`
+- **L2** citation checker (`vtest check spec-refs`: every `[label]/N`
   exists, every quoted production matches the spec's), in CI.
 - **L3** phase 4, the preprocessor, written against `[cpp]` like the lexer
   (`src/frontend/cplusplus/preprocessor/`, one file per subclause), checked against

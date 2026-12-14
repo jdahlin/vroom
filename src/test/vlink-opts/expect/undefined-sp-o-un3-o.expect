@@ -1,0 +1,26 @@
+error: undefined symbol: x_
+>>> referenced by sp.c
+>>>               sp.o:(_start)
+
+error: undefined symbol: foo
+>>> referenced by sp.c
+>>>               sp.o:(_start)
+>>> did you mean: fooo
+>>> defined in: sp.o
+
+error: undefined symbol: ffo
+>>> referenced by sp.c
+>>>               sp.o:(g)
+
+error: undefined symbol: foqq
+>>> referenced by sp.c
+>>>               sp.o:(k)
+
+error: undefined symbol: u1
+>>> referenced by un3.c
+>>>               un3.o:(a1)
+>>> referenced by un3.c
+>>>               un3.o:(a2)
+>>> referenced by un3.c
+>>>               un3.o:(a3)
+>>> referenced 2 more times

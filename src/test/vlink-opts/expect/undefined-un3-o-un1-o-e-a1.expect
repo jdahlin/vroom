@@ -1,0 +1,10 @@
+error: undefined symbol: u1
+>>> referenced by un3.c
+>>>               un3.o:(a1)
+>>> referenced by un3.c
+>>>               un3.o:(a2)
+>>> referenced by un3.c
+>>>               un3.o:(a3)
+>>> referenced 4 more times
+>>> did you mean: a1
+>>> defined in: un3.o

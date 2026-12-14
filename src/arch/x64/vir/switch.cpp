@@ -2,6 +2,8 @@
 
 #include "lowering-internal.h"
 #include "common/fail.h"
+namespace codegen
+{
 
 /* Switch edges retain their allocator edits in separate stubs. Dense tables use
  * signed offsets from a RIP-relative base, so the dispatch stays position independent. */
@@ -118,3 +120,4 @@ VPRIV void x64_vir_switch_lower(X64VirContext *L, uint32_t block,
     }
     free(labels);
 }
+} // namespace codegen

@@ -1,0 +1,9 @@
+_GLOBAL__sub_I_list_constructors.cpp local
+_Z3sum1K global
+_ZN1KC2Eii weak comdat
+_ZN1KC2El weak comdat
+__cxx_global_var_init local
+__cxx_global_var_init.1 local
+from_long global
+global global
+main global

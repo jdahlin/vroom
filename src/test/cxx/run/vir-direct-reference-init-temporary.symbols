@@ -1,0 +1,7 @@
+_ZL4live local
+_ZL9destroyed local
+_ZN4PairC2Eil weak comdat
+_ZN4PairD2Ev weak comdat
+_ZN5Table6insertERK4Pair weak comdat
+_ZN5TableC2Ev weak comdat
+main global

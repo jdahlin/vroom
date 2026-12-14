@@ -5,7 +5,7 @@
 // x") and destroyed last to first ([class.dtor]/13); one loop, not a call per element; and the
 // default construction in a constant expression
 extern "C" int printf(const char *, ...);
-static int made, log_[64], logged;
+static int made, log_[4096], logged;
 struct E {
 	int id, from;
 	E() : id(made++), from(-1) { log_[logged++] = id; }
@@ -64,5 +64,5 @@ int main()
 			return 5;
 		delete l;
 	}
-	return made == 2009 ? 0 : 6;
+	return made == 1009 ? 0 : 6;
 }

@@ -1,0 +1,6 @@
+_Z2c1I3StrPS0_TnN2enIXntsr7det_appIT_T0_EE5valueEiE4typeELi0EEiRS3_OS4_ weak comdat
+_Z2c1I3StriTnN2enIXsr7det_appIT_T0_EE5valueEiE4typeELi0EEiRS2_OS3_ weak comdat
+_ZN2prIiiEC2IiiTnN2enIXclsr3chkIiiEE2okIT_T0_EEEiE4typeELi0EEEOS3_OS4_ weak comdat
+_ZN3Str6appendEi weak comdat
+_ZN3StrC2Ev weak comdat
+main global

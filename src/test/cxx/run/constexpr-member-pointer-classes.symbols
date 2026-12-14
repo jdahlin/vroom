@@ -1,0 +1,10 @@
+_Z4readRK1AMS_i global
+_ZL1b local
+_ZL6holder local
+_ZN1AC2Ei weak comdat
+_ZN1BC2Eii weak comdat
+_ZN1CC2Ev weak comdat
+_ZNK1B1gEv weak comdat
+as_base global
+main global
+to_derived global

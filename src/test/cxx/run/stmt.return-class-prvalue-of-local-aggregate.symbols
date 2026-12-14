@@ -1,0 +1,11 @@
+_ZL13made_in_placei local
+_ZL5namedi local
+_ZN4linkC2ERKS_ weak comdat
+_ZN4linkC2Ev weak comdat
+_ZN4linkD2Ev weak comdat
+_ZN4pairI6boundsiEC2ERKS0_RKi weak comdat
+_ZN4pairI6boundsiED2Ev weak comdat
+_ZN6boundsC2ERKS_ weak comdat
+_ZN6boundsC2Ev weak comdat
+_ZN6boundsD2Ev weak comdat
+main global

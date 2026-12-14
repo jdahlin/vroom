@@ -1,0 +1,9 @@
+_ZN1A3runEv weak comdat
+_ZN1A5plainEi weak comdat
+_ZN1A6setSubINS_1FEEEvNT_4TypeE weak comdat
+_ZN1AC2Ev weak comdat
+_ZN1I7setDataIN1A1FEEEvNT_4TypeE weak comdat
+_ZN1IC2Ev weak comdat
+_ZN1UC2Ev weak comdat
+_ZNK1A3getEv weak comdat
+main global

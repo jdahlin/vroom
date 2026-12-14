@@ -1,0 +1,6 @@
+_ZN3MidC2Ei weak comdat
+_ZN3Sub3getEv weak comdat
+_ZN3SubC2Ei weak comdat
+_ZN5Outer6Nested3getERS_ weak comdat
+_ZN5OuterC2Ei weak comdat
+main global

@@ -10,6 +10,8 @@
 #include "codegen-internal.h"
 #include "vir/vir.h"
 #include "common/span.h"
+namespace codegen
+{
 
 VPRIV uint32_t codegen_eh_type_index(CodegenContext *e, CodegenEhLsda *l,
                                      uint32_t symbol)
@@ -28,8 +30,6 @@ VPRIV uint32_t codegen_eh_type_index(CodegenContext *e, CodegenEhLsda *l,
     return l->type_count;
 }
 
-namespace codegen
-{
 /* a filter's list in the exception specification table: its action field, -(1 + offset) as one sleb128
    byte */
 static uint32_t codegen_eh_filter(CodegenContext *e, CodegenEhLsda *l,
@@ -55,7 +55,6 @@ static uint32_t codegen_eh_filter(CodegenContext *e, CodegenEhLsda *l,
     l->spec_size += n;
     return static_cast<uint8_t>(-static_cast<int32_t>(o + 1)) & 0x7f;
 }
-} // namespace codegen
 
 VPRIV void codegen_eh_chain_node(CodegenEhChain *k, cc::Context *c,
                                  uint32_t symbol)
@@ -255,3 +254,4 @@ VPRIV uint32_t codegen_eh_vir_action(CodegenContext *e, CodegenEhLsda *l,
     }
     return codegen_eh_action(e, l, &chain);
 }
+} // namespace codegen

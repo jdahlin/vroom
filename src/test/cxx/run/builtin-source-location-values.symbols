@@ -1,0 +1,13 @@
+_Z4herejjPKcS0_ global
+_Z8narrowedi global
+_Z9templatedIiEjT_j weak comdat
+_ZL4samePKcS0_ local
+_ZL9ends_withPKcS0_ local
+_ZN12with_defaultC2Ej weak comdat
+_ZN6holder4callEj weak comdat
+_ZN6memberC2Ei weak comdat
+_ZN6memberC2Ev weak comdat
+_ZN6scopedD2Ev weak comdat
+_ZNK10arithmeticplES_ weak comdat
+in_destructor global
+main global

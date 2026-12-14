@@ -1,0 +1,4 @@
+_Z11unwrap_iterIPi4implIS0_Lb0EEEDTclsrT0_6unwrapcl7declvalIT_EEEES4_ weak comdat
+_Z7pair_ofIilEiDTplcl7declvalIT_EEcl7declvalIRT0_EEE weak comdat
+_ZN4implIPiLb0EE6unwrapES0_ weak comdat
+main global

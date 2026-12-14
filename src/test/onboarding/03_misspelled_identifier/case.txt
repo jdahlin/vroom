@@ -1,0 +1,4 @@
+id B03
+title Misspelled visible variable
+phase syntax
+expect 3 error (undeclared|unknown|did you mean).*coutn|coutn.*(undeclared|count)

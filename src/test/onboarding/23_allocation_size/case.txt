@@ -1,0 +1,6 @@
+id B23
+title Allocation uses pointer size instead of object size
+phase syntax
+expect 5 warning sizeof.*pointer|allocation.*(size|small)|allocat.*(enough|insufficient)|bounds|outside
+known-gap x86_64-linux-gnu Allocation intent needs a controlled heuristic or data-flow evidence; pointer-sized allocations can be intentional. Do not auto-rewrite every sizeof pointer.
+known-gap aarch64-linux-gnu Allocation intent needs a controlled heuristic or data-flow evidence; pointer-sized allocations can be intentional. Do not auto-rewrite every sizeof pointer.

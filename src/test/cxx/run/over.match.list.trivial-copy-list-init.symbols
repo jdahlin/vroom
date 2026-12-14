@@ -1,0 +1,5 @@
+_ZN10IndexedDayC2ERK3Dayj weak comdat
+_ZN3DayC2Ej weak comdat
+_ZNK10IndexedDay5totalEv weak comdat
+_ZNK3Day5valueEv weak comdat
+main global

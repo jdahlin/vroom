@@ -1,0 +1,15 @@
+_ZN1AC2EOS_ weak comdat
+_ZN1AC2Ev weak comdat
+_ZN4BothC2Ev weak comdat
+_ZN4BothaSEOS_ weak comdat
+_ZN5MovesC2Ev weak comdat
+_ZN5MovesaSEOS_ weak comdat
+_ZN6ArraysC2Ev weak comdat
+_ZN6ArraysaSEOS_ weak comdat
+_ZN6ArraysaSERKS_ weak comdat
+_ZN7CountedC2Ev weak comdat
+_ZN7CountedaSEOS_ weak comdat
+_ZN7CountedaSERKS_ weak comdat
+_ZN7DerivedC2EOS_ weak comdat
+_ZN7DerivedC2Ev weak comdat
+main global

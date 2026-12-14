@@ -1,0 +1,5 @@
+_Z5thirdi weak comdat
+_Z6secondi weak comdat
+bits global
+main global
+table global

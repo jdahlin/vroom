@@ -1,0 +1,8 @@
+_Z4callIiZN4TestclIiEEiT_EUlS2_T0_E0_EiS2_S3_ weak comdat
+_Z4callIiZN4TestclIiEEiT_EUlS2_T0_E1_EiS2_S3_ weak comdat
+_Z4callIiZN4TestclIiEEiT_EUlS2_T0_E_EiS2_S3_ weak comdat
+_ZN4TestclIiEEiT_ weak comdat
+_ZZN4TestclIiEEiT_ENKUlS1_T0_E0_clIiiEEDaS1_S2_ weak comdat
+_ZZN4TestclIiEEiT_ENKUlS1_T0_E1_clIiiEEDaS1_S2_ weak comdat
+_ZZN4TestclIiEEiT_ENKUlS1_T0_E_clIiiEEDaS1_S2_ weak comdat
+main global

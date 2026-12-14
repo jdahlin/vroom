@@ -1,0 +1,5 @@
+_ZN11NonCopyableC2EOS_ weak comdat
+_ZN11NonCopyableC2Ei weak comdat
+_ZN8MoveOnlyC2EOS_ weak comdat
+_ZN8MoveOnlyCI211NonCopyableEi weak comdat
+main global

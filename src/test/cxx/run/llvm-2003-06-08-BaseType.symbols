@@ -1,0 +1,5 @@
+_ZN3barC1Ev global
+_ZN3barC2Ev global
+_ZN3fooC1Ev global
+_ZN3fooC2Ev global
+main global

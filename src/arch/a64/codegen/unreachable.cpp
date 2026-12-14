@@ -1,6 +1,8 @@
 /* arm64 flow classification and debug adapter for shared unreachable-record cleanup. */
 #include "common/indexed-table.h"
 #include "../../../codegen/codegen-internal.h"
+namespace codegen
+{
 
 struct A64UnreachableDebug {
     CodegenContext *context;
@@ -78,3 +80,4 @@ VPRIV void a64_unreachable_remove(CodegenContext *e)
         e->records, e->record_count, sizeof(A64Record),
         offsetof(A64Record, opcode), flow.data(), flow.size(), remap, &d);
 }
+} // namespace codegen

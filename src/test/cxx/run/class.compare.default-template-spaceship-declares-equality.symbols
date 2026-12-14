@@ -1,0 +1,6 @@
+_Z4same8FeaturesS_ global
+_Z6differ7EnumSetI7FeaturejES1_ global
+_ZN7EnumSetI7FeaturejEC2Ej weak comdat
+_ZN8FeaturesCI27EnumSetI7FeaturejEEj weak comdat
+_ZNK7EnumSetI7FeaturejEeqERKS1_ weak comdat
+main global

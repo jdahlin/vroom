@@ -1,0 +1,17 @@
+_GLOBAL__sub_I_global_init.cpp local
+_Z1fv global
+_ZN5PointC2Eii weak comdat
+_ZNK5Point3sumEv weak comdat
+__cxx_global_var_init local
+__cxx_global_var_init.1 local
+__cxx_global_var_init.2 local
+__cxx_global_var_init.3 local
+alias global
+bump global
+counter global
+first global
+main global
+p global
+q global
+second global
+twice global

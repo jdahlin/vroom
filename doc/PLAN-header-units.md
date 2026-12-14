@@ -217,9 +217,9 @@ several rounds):
   300 MB each: the harness writes to `build/header-units/`, not tmpfs.)
 - Under TSan (`build/linux/src-tsan/vpp`, 6 threads, Stockfish twice): no
   report, 0 of 46 differ.
-- With the option off (the default): `bench/cxx-run.py` 7780/7780,
+- With the option off (the default): `vtest suite cxx-run` 7780/7780,
   `bench/cxx-sema.py --check` unchanged, `bench/vcc-ctests.py` 2224/2224,
-  `bench/vcc-diag.py` 240/240, `make cplusplus-check`.
+  `vtest suite diag` 240/240, `make cplusplus-check`.
 
 Measured (instructions, `perf stat`, preprocessing every TU once in one
 process, `-fcxx-dump=definitions`):
@@ -554,7 +554,7 @@ tokens declarations' `unparsed_reasons` relocated.
 
 Verify: every TU's `-fcxx-dump=syntax` and `analysis` byte-identical with
 and without, in one batch, Stockfish and V8 (bench/build/header-units.py
-`--dump`); objects of `bench/cxx-run.py` unchanged.  Measure: parse
+`--dump`); objects of `vtest suite cxx-run` unchanged.  Measure: parse
 instructions against the 18.9G of section "Measurements".
 
 ### HU2. Build-wide identifiers and types.  Status: not started.

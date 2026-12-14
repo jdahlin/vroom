@@ -1,0 +1,531 @@
+/*
+ * The debug-info suite: what -g describes (src/test/debug-info, the old bench/debug-info.py).
+ * Each program is compiled at -O0 for x86-64 and arm64 Linux; every function's signature (result,
+ * parameters, the types under them, members and enumerators included), rendered from the DIEs
+ * llvm-dwarfdump prints, is the line of the checked-in expectation, which is clang's rendering
+ * (made once by the Python this replaces).  llvm-dwarfdump verifies the object, and no debug
+ * section relocates against a function's symbol (a weak copy may be another object's); a failure
+ * is a line "FAIL ..." in the text.  A program marked inline-frames is also compiled at -O2: its
+ * inlined calls (callee, call line and column, nested) are listed after the signatures.
+ * Needs llvm-dwarfdump and llvm-readelf (collection drops the suite without them).
+ */
+#include "collect.h"
+#include <algorithm>
+#include <array>
+#include <stdint.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+namespace vtest_suite
+{
+
+namespace
+{
+
+char *dwarfdump_command = nullptr;
+char *readelf_command = nullptr;
+
+struct Attribute {
+    char *name = nullptr;
+    char *value = nullptr;
+};
+
+struct Entry {
+    char *tag = nullptr;
+    uint64_t offset = 0;
+    Array<Attribute> attributes;
+    Array<int> children;
+};
+
+struct Dies {
+    Array<Entry> entries;
+    int unit = -1;
+};
+
+const char *attribute(const Dies &d, int entry, const char *name)
+{
+    for (int i = 0; i < d.entries.v[entry].attributes.n; i++)
+        if (!strcmp(d.entries.v[entry].attributes.v[i].name, name))
+            return d.entries.v[entry].attributes.v[i].value;
+    return nullptr;
+}
+
+/* "DW_AT_name (\"x\")" lines of `llvm-dwarfdump --debug-info`: the entries, children by depth */
+Dies dies_read(const char *object)
+{
+    Dies d;
+    char *dump = command_output(
+        text_format("%s --debug-info '%s'", dwarfdump_command, object));
+    Array<int> open_entries;
+    int current = -1;
+    for (char *line = dump; dump && *line;) {
+        char *end = strchr(line, '\n');
+        if (end)
+            *end = 0;
+        unsigned long long offset = 0;
+        int consumed = 0;
+        if (sscanf(line, "0x%llx:%n", &offset, &consumed) == 1) {
+            const char *p = line + consumed;
+            int depth = 0;
+            while (*p == ' ') {
+                depth++;
+                p++;
+            }
+            depth /= 2;
+            if (!strncmp(p, "DW_TAG_", 7)) {
+                int length = 0;
+                while (p[length] == '_' ||
+                       (p[length] >= 'a' && p[length] <= 'z') ||
+                       (p[length] >= 'A' && p[length] <= 'Z') ||
+                       (p[length] >= '0' && p[length] <= '9'))
+                    length++;
+                Entry &e = d.entries.add();
+                e.tag = strndup(p + 7, static_cast<size_t>(length - 7));
+                e.offset = offset;
+                current = d.entries.n - 1;
+                open_entries.n = std::min(depth, open_entries.n);
+                if (open_entries.n)
+                    d.entries.v[open_entries.v[open_entries.n - 1]]
+                        .children.add() = current;
+                else
+                    d.unit = current;
+                open_entries.add() = current;
+            }
+        } else if (current >= 0) {
+            const char *p = line;
+            while (*p == ' ' || *p == '\t')
+                p++;
+            if (!strncmp(p, "DW_AT_", 6)) {
+                int length = 0;
+                while (p[6 + length] == '_' ||
+                       (p[6 + length] >= 'a' && p[6 + length] <= 'z') ||
+                       (p[6 + length] >= '0' && p[6 + length] <= '9'))
+                    length++;
+                const char *open = strchr(p + 6 + length, '(');
+                const char *close = strrchr(p, ')');
+                if (open && close && close > open) {
+                    Attribute &a = d.entries.v[current].attributes.add();
+                    a.name = strndup(p + 6, static_cast<size_t>(length));
+                    a.value = strndup(open + 1,
+                                      static_cast<size_t>(close - open - 1));
+                }
+            }
+        }
+        if (!end)
+            break;
+        line = end + 1;
+    }
+    return d;
+}
+
+int entry_at(const Dies &d, const char *reference)
+{
+    unsigned long long offset = strtoull(reference, nullptr, 16);
+    for (int i = 0; i < d.entries.n; i++)
+        if (d.entries.v[i].offset == offset)
+            return i;
+    return -1;
+}
+
+char *number(const char *value)
+{
+    if (!value)
+        return text_dup("");
+    return text_format("%lld", strtoll(value, nullptr, 0));
+}
+
+/* a name without its quotes */
+char *unquoted(const char *value)
+{
+    if (!value)
+        return text_dup("");
+    char *text = text_dup(value);
+    size_t n = strlen(text);
+    if (n && text[n - 1] == '"')
+        text[--n] = 0;
+    if (text[0] == '"')
+        return text + 1;
+    return text;
+}
+
+char *render(const Dies &d, int index, const Array<const char *> &seen);
+
+char *under(const Dies &d, int index, const Array<const char *> &seen)
+{
+    const char *type = attribute(d, index, "type");
+    if (!type)
+        return text_dup("void");
+    int target = entry_at(d, type);
+    if (target < 0)
+        return text_dup("?");
+    return render(d, target, seen);
+}
+
+/* the tag without its "_type" */
+char *stem(const char *tag)
+{
+    size_t n = strlen(tag);
+    return strndup(tag, n - 5);
+}
+
+char *render(const Dies &d, int index, const Array<const char *> &seen)
+{
+    const Entry &e = d.entries.v[index];
+    const char *tag = e.tag;
+    const char *name_attribute = attribute(d, index, "name");
+    char *name = unquoted(name_attribute);
+    if (!name_attribute)
+        name = text_dup("");
+    if (!strcmp(tag, "base_type"))
+        return text_format("%s:%s:%s", name, attribute(d, index, "encoding"),
+                           number(attribute(d, index, "byte_size")));
+    if (!strcmp(tag, "pointer_type") || !strcmp(tag, "const_type") ||
+        !strcmp(tag, "volatile_type") || !strcmp(tag, "restrict_type") ||
+        !strcmp(tag, "atomic_type"))
+        return text_format("%s(%s)", stem(tag), under(d, index, seen));
+    if (!strcmp(tag, "typedef"))
+        return text_format("typedef %s=%s", name, under(d, index, seen));
+    if (!strcmp(tag, "array_type")) {
+        char *text = under(d, index, seen);
+        for (int i = 0; i < e.children.n; i++)
+            text = text_format("%s[%s]", text,
+                               number(attribute(d, e.children.v[i], "count")));
+        return text;
+    }
+    if (!strcmp(tag, "subroutine_type")) {
+        char *parameters = text_dup("");
+        for (int i = 0; i < e.children.n; i++) {
+            const char *separator = ",";
+            if (!i)
+                separator = "";
+            parameters = text_format("%s%s%s", parameters, separator,
+                                     render(d, e.children.v[i], seen));
+        }
+        return text_format("(%s)->%s", parameters, under(d, index, seen));
+    }
+    if (!strcmp(tag, "formal_parameter"))
+        return under(d, index, seen);
+    if (!strcmp(tag, "unspecified_parameters"))
+        return text_dup("...");
+    if (!strcmp(tag, "structure_type") || !strcmp(tag, "union_type")) {
+        if (*name)
+            for (int i = 0; i < seen.n; i++)
+                if (!strcmp(seen.v[i], name))
+                    return text_format("%s %s", stem(tag), name);
+        Array<const char *> inner;
+        for (int i = 0; i < seen.n; i++)
+            inner.add() = seen.v[i];
+        inner.add() = name;
+        char *members = text_dup("");
+        bool first = true;
+        for (int i = 0; i < e.children.n; i++) {
+            int c = e.children.v[i];
+            if (strcmp(d.entries.v[c].tag, "member"))
+                continue;
+            const char *separator = ";";
+            if (first)
+                separator = "";
+            first = false;
+            const char *member_name = attribute(d, c, "name");
+            const char *label = "";
+            if (member_name)
+                label = member_name; /* (as printed, quotes included) */
+            members =
+                text_format("%s%s%s:%s@%s/%s/%s", members, separator, label,
+                            render(d, c, inner),
+                            number(attribute(d, c, "data_member_location")),
+                            number(attribute(d, c, "data_bit_offset")),
+                            number(attribute(d, c, "bit_size")));
+        }
+        return text_format("%s %s{%s}%s", stem(tag), name, members,
+                           number(attribute(d, index, "byte_size")));
+    }
+    if (!strcmp(tag, "member"))
+        return under(d, index, seen);
+    if (!strcmp(tag, "enumeration_type")) {
+        char *values = text_dup("");
+        for (int i = 0; i < e.children.n; i++) {
+            const char *separator = ",";
+            if (!i)
+                separator = "";
+            int c = e.children.v[i];
+            values = text_format("%s%s%s=%s", values, separator,
+                                 attribute(d, c, "name"),
+                                 number(attribute(d, c, "const_value")));
+        }
+        return text_format("enum %s:%s{%s}", name, under(d, index, seen),
+                           values);
+    }
+    return text_format("?%s", tag);
+}
+
+struct Signature {
+    char *name = nullptr;
+    char *text = nullptr;
+};
+
+int compare_signatures(const void *a, const void *b)
+{
+    return strcmp(static_cast<const Signature *>(a)->name,
+                  static_cast<const Signature *>(b)->name);
+}
+
+char *signatures_text(const Dies &d)
+{
+    Array<Signature> found;
+    Array<const char *> none;
+    if (d.unit < 0)
+        return text_dup("");
+    const Entry &unit = d.entries.v[d.unit];
+    for (int i = 0; i < unit.children.n; i++) {
+        int s = unit.children.v[i];
+        if (strcmp(d.entries.v[s].tag, "subprogram") ||
+            !attribute(d, s, "low_pc"))
+            continue;
+        char *parameters = text_dup("");
+        bool first = true;
+        const Entry &subprogram = d.entries.v[s];
+        for (int k = 0; k < subprogram.children.n; k++) {
+            int c = subprogram.children.v[k];
+            if (strcmp(d.entries.v[c].tag, "formal_parameter") &&
+                strcmp(d.entries.v[c].tag, "unspecified_parameters"))
+                continue;
+            const char *separator = ", ";
+            if (first)
+                separator = "";
+            first = false;
+            const char *parameter_name = attribute(d, c, "name");
+            if (!parameter_name)
+                parameter_name = "";
+            parameters = text_format("%s%s%s:%s", parameters, separator,
+                                     parameter_name, render(d, c, none));
+        }
+        char *result = under(d, s, none);
+        char *name = unquoted(attribute(d, s, "name"));
+        char *text = text_format("(%s) -> %s", parameters, result);
+        bool replaced = false;
+        for (int k = 0; k < found.n; k++)
+            if (!strcmp(found.v[k].name, name)) {
+                found.v[k].text = text;
+                replaced = true;
+            }
+        if (!replaced) {
+            Signature &sig = found.add();
+            sig.name = name;
+            sig.text = text;
+        }
+    }
+    if (found.n)
+        qsort(found.v, static_cast<size_t>(found.n), sizeof(Signature),
+              compare_signatures);
+    char *text = text_dup("");
+    for (int i = 0; i < found.n; i++)
+        text = text_format("%s%s %s\n", text, found.v[i].name, found.v[i].text);
+    return text;
+}
+
+int compare_lines(const void *a, const void *b)
+{
+    return strcmp(*static_cast<char *const *>(a),
+                  *static_cast<char *const *>(b));
+}
+
+/* each inlined call as the chain from its function: callee:call line:column per level, one line each, sorted */
+char *inline_text(const Dies &d)
+{
+    Array<char *> chains;
+    /* depth-first from the unit; path: the inlined calls open */
+    Array<int> path;
+    struct Walker {
+        const Dies *d;
+        Array<char *> *chains;
+        Array<int> *outer;
+        static void walk(Walker *w, int entry)
+        {
+            const Entry &e = w->d->entries.v[entry];
+            bool inlined = !strcmp(e.tag, "inlined_subroutine");
+            if (inlined) {
+                char *chain = text_dup("");
+                w->outer->add() = entry;
+                for (int i = 0; i < w->outer->n; i++) {
+                    int x = w->outer->v[i];
+                    const char *origin = attribute(*w->d, x, "abstract_origin");
+                    char *callee = text_dup("None");
+                    if (origin) {
+                        const char *quote = strchr(origin, '"');
+                        if (quote) {
+                            callee = text_dup(quote + 1);
+                            char *end = strchr(callee, '"');
+                            if (end)
+                                *end = 0;
+                        }
+                    }
+                    const char *line = attribute(*w->d, x, "call_line");
+                    const char *column = attribute(*w->d, x, "call_column");
+                    if (!line)
+                        line = "None";
+                    if (!column)
+                        column = "None";
+                    const char *separator = " > ";
+                    if (!i)
+                        separator = "";
+                    chain = text_format("%s%s%s:%s:%s", chain, separator,
+                                        callee, line, column);
+                }
+                w->outer->n--;
+                w->chains->add() = chain;
+                w->outer->add() = entry;
+            }
+            for (int i = 0; i < e.children.n; i++)
+                walk(w, e.children.v[i]);
+            if (inlined)
+                w->outer->n--;
+        }
+    };
+    Walker w = {.d = &d, .chains = &chains, .outer = &path};
+    if (d.unit >= 0)
+        Walker::walk(&w, d.unit);
+    if (chains.n)
+        qsort(chains.v, static_cast<size_t>(chains.n), sizeof(char *),
+              compare_lines);
+    char *text = text_dup("");
+    for (int i = 0; i < chains.n; i++)
+        text = text_format("%sinlined %s\n", text, chains.v[i]);
+    return text;
+}
+
+/* "FAIL ..." lines: debug relocations against a function's symbol, and --verify */
+char *failures_text(const char *object)
+{
+    char *text = text_dup("");
+    char *verify = command_output(
+        text_format("%s --verify '%s' 2>&1 || echo 'verify failed'",
+                    dwarfdump_command, object));
+    if (!verify || strstr(verify, "verify failed"))
+        text = text_dup("FAIL llvm-dwarfdump --verify\n");
+    char *symbols =
+        command_output(text_format("%s -sW '%s'", readelf_command, object));
+    Array<char *> functions;
+    for (char *line = symbols; symbols && *line;) {
+        char *end = strchr(line, '\n');
+        if (end)
+            *end = 0;
+        std::array<char *, 9> field = {};
+        int count = 0;
+        char *rest = line;
+        for (char *word = nullptr; count < 8 && (word = strsep(&rest, " \t"));)
+            if (*word)
+                field[static_cast<size_t>(count++)] = word;
+        if (count >= 8 && !strcmp(field[3], "FUNC"))
+            functions.add() = text_dup(field[7]);
+        if (!end)
+            break;
+        line = end + 1;
+    }
+    char *relocations =
+        command_output(text_format("%s -rW '%s'", readelf_command, object));
+    char *section = text_dup("");
+    for (char *line = relocations; relocations && *line;) {
+        char *end = strchr(line, '\n');
+        if (end)
+            *end = 0;
+        if (!strncmp(line, "Relocation section '", 20)) {
+            section = text_dup(line + 20);
+            char *quote = strchr(section, '\'');
+            if (quote)
+                *quote = 0;
+        } else if (!strncmp(section, ".rela.debug", 11)) {
+            std::array<char *, 6> field = {};
+            int count = 0;
+            char *copy = text_dup(line);
+            char *rest = copy;
+            for (char *word = nullptr;
+                 count < 5 && (word = strsep(&rest, " \t"));)
+                if (*word)
+                    field[static_cast<size_t>(count++)] = word;
+            if (count >= 5)
+                for (int i = 0; i < functions.n; i++)
+                    if (!strcmp(functions.v[i], field[4]))
+                        text = text_format("%sFAIL debug relocation in %s "
+                                           "against function %s\n",
+                                           text, section, field[4]);
+        }
+        if (!end)
+            break;
+        line = end + 1;
+    }
+    return text;
+}
+
+char *debug_info_render(const char *base, const char *)
+{
+    char *object = text_format("%s.obj", base);
+    char *optimized = text_format("%s.alt.obj", base);
+    char *text = failures_text(object);
+    text = text_format("%s%s", text, signatures_text(dies_read(object)));
+    if (file_exists(optimized))
+        text = text_format("%s%s", text, inline_text(dies_read(optimized)));
+    return text;
+}
+
+void collect_debug_info(const Host &h, const Options &o, Collected *out)
+{
+    dwarfdump_command = tool_path("llvm-dwarfdump");
+    readelf_command = tool_path("llvm-readelf");
+    if (!dwarfdump_command || !readelf_command)
+        return;
+    char *directory = text_format("%s/src/test/debug-info", h.source_root);
+    char **names = nullptr;
+    int n = directory_names(directory, ".c", &names);
+    for (int i = 0; i < n; i++) {
+        char *path = text_format("%s/%s", directory, names[i]);
+        size_t length = 0;
+        char *source = file_text(path, &length);
+        bool inlines = source && strstr(source, "inline-frames");
+        for (const char *target : {"x86_64-linux-gnu", "aarch64-linux-gnu"}) {
+            Case &c =
+                case_add(out, "debug-info",
+                         text_format("%s %s", names[i], target), path, o, true);
+            c.cwd = directory;
+            for (char *q = c.id; *q; q++)
+                if (*q == '.' || *q == ' ')
+                    *q = '_';
+            for (int level = 0; level < 1 + inlines; level++) {
+                Array<char *> argv;
+                argv.add() = text_dup("vpp");
+                argv.add() = text_format("--target=%s", target);
+                for (const char *a : {"-nostdinc", "-isystem"})
+                    argv.add() = text_dup(a);
+                argv.add() = text_format("%s/freestanding", h.headers);
+                argv.add() = text_dup("-g");
+                argv.add() = text_dup(choose_text(level != 0, "-O2", "-O0"));
+                for (const char *a : {"-w", "-c"})
+                    argv.add() = text_dup(a);
+                argv.add() = text_dup(names[i]);
+                argv.add() = text_dup("-o");
+                argv.add() = text_dup(
+                    choose_text(level != 0, "@ALT_OBJECT@", "@OBJECT@"));
+                Probe &p = probe_add(&c, argv.v, argv.n, nullptr);
+                if (level == inlines) {
+                    p.format = ProbeFormat::Rendered;
+                    p.render = debug_info_render;
+                    p.expect_path = text_format("%s/%s.%s.expect", directory,
+                                                names[i], target);
+                }
+            }
+        }
+    }
+}
+
+Suite debug_info_suite = {.name = "debug-info",
+                          .about =
+                              "what -g describes: function signatures and "
+                              "types, inlined calls (needs llvm-dwarfdump)",
+                          .collect = collect_debug_info,
+                          .snapshot = true};
+SuiteRegistration debug_info_registration(&debug_info_suite);
+
+} // namespace
+
+} // namespace vtest_suite

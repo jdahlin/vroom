@@ -1,0 +1,25 @@
+_ZN1DC1Ev weak comdat
+_ZN1P1pEv weak comdat
+_ZN1PC2Ev weak comdat
+_ZN3OutIcEC1Ev weak comdat
+_ZN3OutIcEC2Ev weak comdat
+_ZN4BaseIcEC2Ev weak comdat
+_ZN4PureIcEC2Ev weak comdat
+_ZN5NoKeyIcEC2Ev weak comdat
+_ZN6MiddleIcEC2Ev weak comdat
+_ZTC1D0_3OutIcE weak comdat
+_ZTC1D8_6MiddleIcE weak comdat
+_ZTI1D weak comdat
+_ZTI1P weak comdat
+_ZTI5PlainIcE weak comdat
+_ZTS1D weak comdat
+_ZTS1P weak comdat
+_ZTS5PlainIcE weak comdat
+_ZTT1D weak comdat
+_ZTV1D weak comdat
+_ZTV1P weak comdat
+_ZTVN10__cxxabiv117__class_type_infoE global
+_ZTVN10__cxxabiv120__si_class_type_infoE global
+_ZTVN10__cxxabiv121__vmi_class_type_infoE global
+__cxa_pure_virtual global
+main global

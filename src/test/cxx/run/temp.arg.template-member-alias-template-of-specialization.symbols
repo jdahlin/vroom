@@ -1,0 +1,5 @@
+_Z5sevenv global
+_ZN1d10serializerIciE3runEi weak comdat
+_ZN1d6helperIPFivEN7wrapperIFciEE10serializerEE5applyIS2_EEiT_ weak comdat
+_ZN7wrapperIFciEE6handleIPFivEEEiT_ weak comdat
+main global

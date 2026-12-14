@@ -1,0 +1,20 @@
+_Z4notei global
+_Z6by_ptrPK1A global
+_Z6by_refRK1A global
+_Z7copy_ofRK1B global
+_ZN1CC2Ei weak comdat
+_ZN1CC2Ev weak comdat
+_ZN1CD2Ev weak comdat
+_ZN1DC2Ei weak comdat
+_ZN1DC2Ev weak comdat
+_ZN1DD2Ev weak comdat
+_ZN1MC2Ev weak comdat
+_ZN1MD2Ev weak comdat
+_ZN5Shape3setEi weak comdat
+_ZN6Hidden4peekEv weak comdat
+_ZNK1A3getEv weak comdat
+_ZNK1B3sumEv weak comdat
+_ZNK6Square5twiceEv weak comdat
+count global
+events global
+main global

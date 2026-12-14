@@ -1,0 +1,19 @@
+_Z4nextv global
+_Z4oncev global
+_Z7countedi global
+_Z8constantv global
+_Z9referencev global
+_ZGVZ4oncevE1n local
+_ZGVZ7countediE1c local
+_ZGVZ8constantvE1k local
+_ZGVZ9referencevE1r local
+_ZL5calls local
+_ZN7CountedC2Ei weak comdat
+_ZN7CountedD2Ev weak comdat
+_ZN8ConstantD2Ev weak comdat
+_ZZ4oncevE1n local
+_ZZ7countediE1c local
+_ZZ8constantvE1k local
+_ZZ9referencevE1r local
+_ZZ9referencevE7storage local
+main global

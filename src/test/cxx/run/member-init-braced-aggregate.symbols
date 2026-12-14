@@ -1,0 +1,5 @@
+_ZN10OverriddenC2Ei weak comdat
+_ZN4ImplC2Ev weak comdat
+_ZN6BracedC2Ev weak comdat
+_ZN6ListedC2Ev weak comdat
+main global

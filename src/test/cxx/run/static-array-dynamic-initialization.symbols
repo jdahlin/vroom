@@ -1,0 +1,26 @@
+_GLOBAL__sub_I_static_array_dynamic_initialization.cpp local
+_ZGVZL5localiE1a local
+_ZGVZL5localiE1p local
+_ZL4made local
+_ZL4nexti local
+_ZL5calls local
+_ZL5locali local
+_ZL9destroyed local
+_ZN1PD2Ev weak comdat
+_ZN1SC2Ei weak comdat
+_ZN1SC2Ev weak comdat
+_ZN1SD2Ev weak comdat
+_ZZL5localiE1a local
+_ZZL5localiE1p local
+__cxx_global_array_dtor local
+__cxx_global_array_dtor.4 local
+__cxx_global_array_dtor.5 local
+__cxx_global_var_init local
+__cxx_global_var_init.1 local
+__cxx_global_var_init.2 local
+__cxx_global_var_init.3 local
+main global
+nested global
+objects global
+pairs global
+scalars global

@@ -13,9 +13,9 @@
  */
 #include <array>
 #include "codegen-internal.h"
-
 namespace codegen
 {
+
 VPRIV common::IntegerType integer_type(cc::Context *c, cc::AstQualifiedType t)
 {
     int k = KIND(c, t);
@@ -36,8 +36,6 @@ uint32_t codegen_label_reference(uint32_t l)
 {
     return CODEGEN_REFERENCE_MAKE(CodegenReferenceLabel, l);
 }
-
-} // namespace codegen
 
 VPRIV I128 codegen_integer_truncate(cc::Context *c, I128 v,
                                     cc::AstQualifiedType t)
@@ -318,3 +316,4 @@ VPRIV void codegen_reference_offset_append(cc::Context *c, common::Tbuf *b,
         common::vtext_signed_append(b, off);
     }
 }
+} // namespace codegen

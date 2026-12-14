@@ -1,0 +1,5 @@
+_ZN6Holder4makeEv weak comdat
+_ZN7Counter9get_valueEv weak comdat
+_ZN7Counter9set_valueEi weak comdat
+_ZN8CallableclEv weak comdat
+main global

@@ -1,0 +1,3 @@
+exit 1
+src/frontend/cplusplus/a.cpp:2: conditional operator
+src/frontend/cplusplus/a.cpp:7: conditional operator

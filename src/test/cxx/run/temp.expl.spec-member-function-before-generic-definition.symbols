@@ -1,0 +1,4 @@
+_Z1fv global
+_ZN4ImplI1AE9FindEntryEi global
+_ZN4ImplI1BE9FindEntryEi weak comdat
+main global

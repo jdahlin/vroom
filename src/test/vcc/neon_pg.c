@@ -1,3 +1,4 @@
+/* vcc-requires: cpu=aarch64 */
 /*
  * The AdvSIMD intrinsics PostgreSQL uses (port/simd.h,
  * pg_popcount_aarch64.c), from vcc's own arm_neon.h, each checked against

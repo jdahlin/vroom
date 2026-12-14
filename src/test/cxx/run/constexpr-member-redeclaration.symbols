@@ -1,0 +1,5 @@
+_ZL4readRK4type local
+_ZN2ofIPcvE5valueE weak comdat
+_ZN2ofIivE5valueE weak comdat
+_ZN5plain5valueE weak comdat
+main global

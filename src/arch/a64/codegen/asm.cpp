@@ -1,6 +1,8 @@
 /* vcc code generator: inline asm */
 #include "../../../codegen/codegen-internal.h"
 #include "common/span.h"
+namespace codegen
+{
 
 /* ---------------- inline asm ---------------- */
 
@@ -30,9 +32,6 @@ static int a64_asm_vector_register_letter(cc::Context *c,
     }
     return 'd';
 }
-
-namespace codegen
-{
 
 /* the text of asm statement a with its operands op (op[i] for template
    operand i; vector registers, registers, zero, memory as [xN], immediates)
@@ -203,5 +202,4 @@ VPRIV void a64_asm_template_append(CodegenContext *e, common::Tbuf *rb,
         }
     }
 }
-
 } // namespace codegen

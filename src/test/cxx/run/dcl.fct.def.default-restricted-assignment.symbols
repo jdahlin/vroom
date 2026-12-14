@@ -1,0 +1,19 @@
+_ZN4BaseC2Ei weak comdat
+_ZN4BaseaSERKS_ weak comdat
+_ZN4HeldIiEC2Ev weak comdat
+_ZN4TailC2Eic weak comdat
+_ZN5LocalC2Ev weak comdat
+_ZN6HandleC2Ev weak comdat
+_ZN6HolderIiEC2Ev weak comdat
+_ZN6Padded11base_assignERK4Tail weak comdat
+_ZN6PaddedC2Eic weak comdat
+_ZN7CountedC2Ev weak comdat
+_ZN7CountedaSERKS_ weak comdat
+_ZN7DerivedCI24BaseEi weak comdat
+_ZN7DerivedaSERKS_ weak comdat
+_ZN7OutsideC2Ev weak comdat
+_ZN7OutsideaSERKS_ global
+_ZNK4Base3getEv weak comdat
+_ZNK4Base5countEv weak comdat
+_ZNK4Tail3sumEv weak comdat
+main global

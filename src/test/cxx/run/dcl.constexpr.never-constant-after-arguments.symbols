@@ -1,0 +1,4 @@
+_Z8at_leastj3Map weak comdat
+_ZN6Scheme8compressEm weak comdat
+_ZNK3Map3ptrEv weak comdat
+main global

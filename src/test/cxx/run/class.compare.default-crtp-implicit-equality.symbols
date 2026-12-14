@@ -1,0 +1,16 @@
+_ZL9timed_outRK5ticks local
+_ZN5ticksC2El weak comdat
+_ZN5ticksC2Ev weak comdat
+_ZN9time_baseI5ticksEC2El weak comdat
+_ZN9time_baseI5ticksEC2Ev weak comdat
+_ZNK7countedI4itemEeqERKS1_ weak comdat
+_ZNK7countedI4itemEssERKS1_ weak comdat
+_ZNK9constantseqERKS_ weak comdat
+_ZNK9constantsssERKS_ weak comdat
+_ZNK9time_baseI5ticksEeqERKS1_ weak comdat
+_ZNK9time_baseI5ticksEssERKS1_ weak comdat
+_ZNSt15strong_ordering5equalE weak comdat
+_ZStgtSt15strong_orderingi weak comdat
+_ZStltSt15strong_orderingi weak comdat
+_ZStneSt15strong_orderingi weak comdat
+main global

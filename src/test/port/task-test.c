@@ -257,11 +257,11 @@ static void outside_main()
 
 static void test_outside_threads(void)
 {
-	port::thread th[12];
+	port::OwnedThread th[12];
 
 	port::task_budget_set(4);
 	for (int i = 0; i < 12; i++)
-		th[i] = port::thread(outside_main);
+		th[i] = port::OwnedThread(outside_main);
 	for (int i = 0; i < 12; i++)
 		th[i].join();
 	CHECK(port::task_stats_get().running == 0);

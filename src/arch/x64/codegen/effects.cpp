@@ -4,6 +4,8 @@
 #include "common/indexed-table.h"
 #include "common/literal.h"
 #include "x64-internal.h"
+namespace codegen
+{
 
 #define X64_REGISTER_BIT(r) (UINT64_C(1) << (r))
 #define X64_GENERAL_ARGUMENT_REGISTERS                                         \
@@ -415,3 +417,4 @@ VPRIV const uint8_t *x64_flow_table()
          {X64OpFrameaddr, RecordFlowNext}});
     return flow.data();
 }
+} // namespace codegen

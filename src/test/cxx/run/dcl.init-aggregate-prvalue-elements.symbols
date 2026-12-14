@@ -1,0 +1,22 @@
+_ZL3bad local
+_ZL3geti local
+_ZL4live local
+_ZL4madei local
+_ZL4makeIJLi0ELi1ELi2EEE5arrayRK1S3seqIJXspT_EEE local
+_ZL4pickILi0EERK1SS2_ local
+_ZL4pickILi1EERK1SS2_ local
+_ZL4pickILi2EERK1SS2_ local
+_ZL5checkRK1Si local
+_ZL5moved local
+_ZL8returnedv local
+_ZN1SC2ERKS_ weak comdat
+_ZN1SC2Ei weak comdat
+_ZN1SC2Ev weak comdat
+_ZN1SD2Ev weak comdat
+_ZN1TC2Ei weak comdat
+_ZN4pairD2Ev weak comdat
+_ZN5arrayD2Ev weak comdat
+_ZN6nestedD2Ev weak comdat
+_ZN6partlyD2Ev weak comdat
+_ZNK1S3getEv weak comdat
+main global

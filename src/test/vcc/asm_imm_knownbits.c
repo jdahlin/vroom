@@ -1,3 +1,4 @@
+/* vcc-requires: cpu=aarch64 */
 /* An "i" operand that is not a constant expression but whose every bit is
    known: runtime values ORed in and masked away again, as the kernel's
    PIE_E1 in asm-offsets.c (`arm64_use_ng_mappings ? PTE_NG : 0`,

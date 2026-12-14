@@ -1,0 +1,14 @@
+_Z3addIiiEiT_RKT0_ weak comdat
+_Z3addIilEiT_RKT0_ weak comdat
+_Z5twiceIlElPT_ weak comdat
+_Z7convertIldET_T0_ weak comdat
+_Z7forwardIRiEiOT_ weak comdat
+_Z7forwardIiEiOT_ weak comdat
+_Z9only_fourITk4fouriEiT_ weak comdat
+_Z9only_fourIcElT_ weak comdat
+_ZN1SC2Ev weak comdat
+_ZNK1S3getIcEEiT_ weak comdat
+_ZNK1S3getIiEEiT_ weak comdat
+_ZNK1S5scaleITk4fouriiEEiT_T0_ weak comdat
+_ZNK1SclIiQ4fourIT_EEEiOS1_ weak comdat
+main global

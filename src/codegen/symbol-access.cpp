@@ -8,6 +8,8 @@
  * On Windows the answer is sym_win64_indirect's: there is no GOT, but a pointer read first.
  */
 #include "codegen-internal.h"
+namespace codegen
+{
 
 /*
  * A symbol's ELF visibility (STV_*): its visibility attribute or #pragma GCC visibility, whose
@@ -122,3 +124,4 @@ VPRIV int sym_win64_indirect(cc::Context *c, uint32_t ref)
     }
     return Win64Refptr;
 }
+} // namespace codegen

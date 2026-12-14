@@ -1,0 +1,12 @@
+_Z4makev global
+_ZL1x local
+_ZN3ArrIiEC2EPii weak comdat
+_ZN3ArrIiEC2Ev weak comdat
+_ZN3ArrIiEC2IiQ4convITL0__T_EEEOS_IS3_E weak comdat
+_ZN3ArrIiED2Ev weak comdat
+_ZN3ArrIiEaSIiQ4convITL0__T_EEERS0_OS_IS3_E weak comdat
+_ZN6HolderC2EOS_ weak comdat
+_ZN6HolderC2Ev weak comdat
+_ZN6HolderD2Ev weak comdat
+_ZN6HolderaSEOS_ weak comdat
+main global

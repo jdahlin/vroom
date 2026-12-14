@@ -1,0 +1,7 @@
+_ZL5dtors local
+_ZN3VecC2Ev weak comdat
+_ZN3VecD2Ev weak comdat
+_ZN5PropsC2Ev weak comdat
+_ZN5PropsD2Ev weak comdat
+_ZN7KeyListD2Ev weak comdat
+main global

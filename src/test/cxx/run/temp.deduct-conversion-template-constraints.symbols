@@ -1,0 +1,6 @@
+_ZN1A9LoadFieldI3AnyEEi1VI6ObjectERK11FieldAccess weak comdat
+_ZN1VI6ObjectEC2Ei weak comdat
+_ZN3VarI6StringEC2Ev weak comdat
+_ZN9ScopedVarI6StringEC2Ev weak comdat
+_ZNK3VarI6StringEcv1VIT_EI6ObjectEEvQsr8v_traitsITL0__E29implicitly_constructible_fromIS3_EE5value weak comdat
+main global

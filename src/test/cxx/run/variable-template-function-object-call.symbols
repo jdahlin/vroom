@@ -1,0 +1,6 @@
+_Z7cast_toIiE weak comdat
+_Z7cast_toIlE weak comdat
+_Z7convertIlRdEDaOT0_ weak comdat
+_ZNK6detail9cast_funcIiEclIRdEEiOT_ weak comdat
+_ZNK6detail9cast_funcIlEclIRdEElOT_ weak comdat
+main global

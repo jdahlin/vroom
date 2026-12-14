@@ -1,0 +1,9 @@
+_Z4nextR1S global
+_Z7throughI1SEiRT_ weak comdat
+_ZN1S1fIiEET_S1_ weak comdat
+_ZN1S1fIlEET_S1_ weak comdat
+_ZN1S1gIicEET0_T_ weak comdat
+_ZN1S1gIiiEET0_T_ weak comdat
+_ZN1S1gIilEET0_T_ weak comdat
+counter global
+main global

@@ -1,0 +1,7 @@
+_Z14via_destructorv global
+_Z8via_basev global
+_ZL9destroyed local
+_ZN1DD2Ev weak comdat
+_ZNK1D3getEv weak comdat
+_ZNK4Base4getbEv weak comdat
+main global

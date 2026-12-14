@@ -5,7 +5,7 @@ against clang, on clang's parser tests (doc/PLAN-cxx-parse.md, V4-V6).
 
 Tests: clang/test/Parser/*.cpp and clang/test/CXX/**/*.cpp of the
 llvm-project checkout bench/fetch-testsuites.sh llvm makes (work/testsuites),
-work/spec/parse-examples (the standard's examples, bench/cxx-spec-examples.py)
+work/spec/parse-examples (the standard's examples, vtest gen parse-examples)
 and src/test/cxx/parse/gram/*.cpp.  For each %clang_cc1 RUN line (the
 option sets bench/cxx-pp.py reads), per run:
 
@@ -81,10 +81,12 @@ spec.loader.exec_module(cxxpp)
 
 R = cxxpp.R
 OURS = os.path.join(R, 'src', 'test', 'cxx', 'parse')
-# the standard's examples (bench/cxx-spec-examples.py; not in the tree)
+# the standard's examples (vtest gen parse-examples; not in the tree)
 sys.path.insert(0, HERE)
-import hostenv  # noqa: E402
-EXAMPLES = os.path.join(hostenv.SPEC, 'parse-examples')
+from work_dir import work_dir
+WORK = work_dir()
+SPEC = os.environ.get('VCC_SPEC') or f'{WORK}/spec'
+EXAMPLES = os.path.join(SPEC, 'parse-examples')
 TRIPLE = cxxpp.TRIPLE
 TIMEOUT = 20
 
@@ -505,7 +507,7 @@ template <class F> using function = F;
 
 
 # None, or a function (vpp, output, opts, test) -> (returncode, stdout
-# bytes) that claim_lines asks instead of running vpp (cxx-sema.py: one
+# bytes) that claim_lines asks instead of running vpp (the cxx-sema snapshot: one
 # run's outputs)
 VPP_OUTPUT = None
 

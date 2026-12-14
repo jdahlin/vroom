@@ -1,0 +1,76 @@
+_Z11in_templateILi4EEiv weak comdat
+_Z6thunksv weak comdat
+_Z9in_inlinei weak comdat
+_ZL16in_static_inlinev local
+_ZL3useRK4Base local
+_ZL5plainv local
+_ZL9destroyed local
+_ZN12_GLOBAL__N_110in_unnamedEv local
+_ZN4BaseC2Ev weak comdat
+_ZN4BaseD0Ev weak comdat
+_ZN4BaseD2Ev weak comdat
+_ZN6Second3twoEv weak comdat
+_ZN6SecondC2Ev weak comdat
+_ZN6SecondD0Ev weak comdat
+_ZN6SecondD2Ev weak comdat
+_ZNK4Base3sepEv weak comdat
+_ZNK4Base5pointEv weak comdat
+_ZTCZ6thunksvE7Diamond0_Z6thunksvE6Shared weak comdat
+_ZTTZ6thunksvE6Shared weak comdat
+_ZTTZ6thunksvE7Diamond weak comdat
+_ZTV4Base weak comdat
+_ZTV6Second weak comdat
+_ZTVZ11in_templateILi4EEivE4More weak comdat
+_ZTVZ11in_templateILi4EEivE5Local weak comdat
+_ZTVZ4mainE5Block local
+_ZTVZ6thunksvE4Both weak comdat
+_ZTVZ6thunksvE6Shared weak comdat
+_ZTVZ6thunksvE7Diamond weak comdat
+_ZTVZ9in_inlineiE5Local weak comdat
+_ZTVZL16in_static_inlinevE5Local local
+_ZTVZL5plainvE5Comma local
+_ZTVZN12_GLOBAL__N_110in_unnamedEvE5Local local
+_ZThn8_Z6thunksvEN4Both3twoEv weak comdat
+_ZThn8_Z6thunksvEN4BothD0Ev weak comdat
+_ZThn8_Z6thunksvEN4BothD1Ev weak comdat
+_ZTv0_n24_Z6thunksvEN7Diamond3twoEv weak comdat
+_ZTv0_n32_Z6thunksvEN6SharedD0Ev weak comdat
+_ZTv0_n32_Z6thunksvEN6SharedD1Ev weak comdat
+_ZTv0_n32_Z6thunksvEN7DiamondD0Ev weak comdat
+_ZTv0_n32_Z6thunksvEN7DiamondD1Ev weak comdat
+_ZZ11in_templateILi4EEivEN4More3getEv weak comdat
+_ZZ11in_templateILi4EEivEN4MoreC2Ev weak comdat
+_ZZ11in_templateILi4EEivEN5Local3getEv weak comdat
+_ZZ11in_templateILi4EEivEN5LocalC2Ev weak comdat
+_ZZ4mainEN5BlockC2Ev local
+_ZZ4mainEN5BlockD0Ev local
+_ZZ4mainEN5BlockD2Ev local
+_ZZ4mainENK5Block5pointEv local
+_ZZ6thunksvEN4Both3twoEv weak comdat
+_ZZ6thunksvEN4BothC2Ev weak comdat
+_ZZ6thunksvEN4BothD0Ev weak comdat
+_ZZ6thunksvEN4BothD2Ev weak comdat
+_ZZ6thunksvEN6SharedC2Ev weak comdat
+_ZZ6thunksvEN6SharedD0Ev weak comdat
+_ZZ6thunksvEN6SharedD1Ev weak comdat
+_ZZ6thunksvEN6SharedD2Ev weak comdat
+_ZZ6thunksvEN7Diamond3twoEv weak comdat
+_ZZ6thunksvEN7DiamondC1Ev weak comdat
+_ZZ6thunksvEN7DiamondD0Ev weak comdat
+_ZZ6thunksvEN7DiamondD1Ev weak comdat
+_ZZ6thunksvEN7DiamondD2Ev weak comdat
+_ZZ9in_inlineiEN5LocalC2Ei weak comdat
+_ZZ9in_inlineiEN5LocalD0Ev weak comdat
+_ZZ9in_inlineiEN5LocalD2Ev weak comdat
+_ZZ9in_inlineiENK5Local3sepEv weak comdat
+_ZZL16in_static_inlinevEN5LocalC2Ev local
+_ZZL16in_static_inlinevEN5LocalD0Ev local
+_ZZL16in_static_inlinevEN5LocalD2Ev local
+_ZZL5plainvEN5CommaC2Ev local
+_ZZL5plainvEN5CommaD0Ev local
+_ZZL5plainvEN5CommaD2Ev local
+_ZZL5plainvENK5Comma5pointEv local
+_ZZN12_GLOBAL__N_110in_unnamedEvEN5LocalC2Ev local
+_ZZN12_GLOBAL__N_110in_unnamedEvEN5LocalD0Ev local
+_ZZN12_GLOBAL__N_110in_unnamedEvEN5LocalD2Ev local
+main global

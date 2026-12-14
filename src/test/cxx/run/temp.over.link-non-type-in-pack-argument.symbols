@@ -1,0 +1,7 @@
+_ZN3STM2TCILN6Module6StatusE1EZNS_2goEvE3$_0EEv1HINS1_7InStateIS_JXT_EEEEEP1LIS7_ES2_OT0_ local
+_ZN3STM2goEv global
+_ZN3STMC2Ev weak comdat
+_ZN6Module7InStateI3STMJLNS_6StatusE1EEEC2Ev weak comdat
+_ZN6ModuleC2Ev weak comdat
+_ZZN3STM2goEvENK3$_0clEP1LI1HIN6Module7InStateIS_JLNS3_6StatusE1EEEEEE local
+main global

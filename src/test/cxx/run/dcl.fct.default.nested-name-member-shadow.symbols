@@ -1,0 +1,6 @@
+_ZN4base5twiceEi weak comdat
+_ZN4base6regionC2Ev weak comdat
+_ZN4cage6scaledEi weak comdat
+_ZNK4cage4baseEv weak comdat
+_ZNK4cage7reserveEN4base6regionE weak comdat
+main global

@@ -1,0 +1,4 @@
+id B02
+title Missing closing parenthesis
+phase syntax
+expect 2 error expected.*'\)'|missing.*(parenthes|\))

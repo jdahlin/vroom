@@ -1,0 +1,11 @@
+_Z10consteval_v global
+_Z3cmpPKcS0_ global
+_Z3fwdIiEOT_RS0_ weak comdat
+_Z3lenPKc global
+_Z4fillPci global
+_Z4heapv global
+_Z4sameIiERT_S1_ weak comdat
+_Z5neveri global
+_Z7likely_i global
+_Z8copy_sumPKii global
+main global

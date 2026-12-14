@@ -1,5 +1,5 @@
 # The standard's examples as parser tests: our edits of each, applied by
-# bench/cxx-spec-examples.py to the text work/spec/cxx-spec gives.
+# vtest gen parse-examples to the text work/spec/cxx-spec gives.
 # FILE	LINE	OP	TEXT (OP: needs, status, append, insert, blank)
 basic.def/1.cpp	2	needs	P5
 basic.def/1.2.cpp	2	needs	P5 (names declared in another part or outside the example stay unparsed)

@@ -133,7 +133,7 @@ prototype codes from the pinned inputs.
 ```sh
 make -C src -j 6 builtin-registrations
 make -C src -j 6 clang-builtin-reader-check
-bench/vcc-builtins.py --check-stubs
+vtest suite builtins -k stub/
 ```
 
 Generated C stubs cover the inventoried `__builtin_*` spellings on their
@@ -316,9 +316,9 @@ Run the typed sample probes and the execution tests separately.
 ```sh
 bench/vcc-builtins.py --clang-vendored --sample-calls
 bench/vcc-ctests.py -j 6 --suite vcc 'builtin-'
-bench/vcc-x86.py -j 6 --suite vcc 'builtin-popcount-abi|builtin-x86-addcarry|x86_crc32|x86_sse_builtins'
-bench/cxx-run.py -j 6 gnu-builtin-constexpr-integers
-bench/cxx-run.py -j 6 shared-integer-builtins
+vtest suite gcc -j 6 --suite vcc 'builtin-popcount-abi|builtin-x86-addcarry|x86_crc32|x86_sse_builtins'
+vtest suite cxx-run -j 6 gnu-builtin-constexpr-integers
+vtest suite cxx-run -j 6 shared-integer-builtins
 bench/vcc-builtins.py --check-integer-arity
 ```
 
@@ -454,7 +454,7 @@ to) and the `body` flag on the spelling's row in the builtin table.
   end's iszero/issubnormal tree and the `stdc` paths of the generic bit counts
   are gone; one id, `CC_BUILTIN_BODY`, stands for every body.  `tests`:
   `src/test/vcc/builtin_body_*.c` (also x86-64, -O0 to -O3),
-  `src/test/cxx/run/builtin-body-calls.cpp`, and `bench/vcc-builtin-bodies.py`
+  `src/test/cxx/run/builtin-body-calls.cpp`, and `vtest suite builtins -k body/`
   (no helper call in `-S` output for either target, in premerge).  The
   long double iszero on arm64 compares through `__eqtf2` as the tree it
   replaced did; clang's `isfpclass` is inline integer code, which needs a
@@ -497,8 +497,8 @@ not a body.
 
 ### Consistency check (vcc only)
 
-`bench/vcc-builtins.py --check-consistency --vpp build/linux/src/vpp`
-(`bench/vcc-builtins-consistency.py`, no clang at check time, about 1.9 s,
+`vtest suite builtin-consistency`
+(src/bin/vtest/suite-builtin-consistency.cpp, no clang at check time, about 1.7 s,
 wired into `src/ci-tests.cmake` as `builtin-consistency`) takes every spelling
 of vcc's C table (699 with a typed call; the stub catalog is left out) and
 runs vpp for aarch64-linux-gnu and x86_64-linux-gnu, in C and in C++:

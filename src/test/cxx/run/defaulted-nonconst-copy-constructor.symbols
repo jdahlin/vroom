@@ -1,0 +1,3 @@
+_ZN11MutableCopyC2Ei weak comdat
+_ZN6HolderC2ER11MutableCopy weak comdat
+main global

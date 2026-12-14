@@ -4,7 +4,7 @@
 now is to allow its header-only, non-allocating, non-throwing part.  This
 note covers what each candidate header would replace in `src/`, what it
 costs, and whether vcc's own C++ front end compiles it.  It ends with the
-allowlist that `bench/std-headers.py` enforces.  The costs that matter are
+allowlist that `vtest check std-headers` enforces.  The costs that matter are
 memory, the concurrency model and start-up time.  Compile time matters
 little and is reported only for completeness.
 
@@ -216,7 +216,7 @@ Left alone, and why:
    `<concepts>` bring `std::forward_iterator` and `std::ranges::forward_range`
    (checked 2026-12-04 with libc++, libstdc++ and clang), so `<iterator>` is
    not allowed: it would add nothing and invite stream and inserter
-   iterators, which `bench/std-headers.py` bans by name (`istream_iterator`,
+   iterators, which `vtest check std-headers` bans by name (`istream_iterator`,
    `ostream_iterator`, the `*buf_iterator`s, `back_inserter` and kin).
 8. `<array>`: a fixed table that carries its size.
 9. `<atomic>`: `std::atomic`/`std::atomic_ref` **of lock-free sizes only**.
@@ -244,7 +244,7 @@ headers (use `<stdio.h>`).
 
 ## Enforcement
 
-`bench/std-headers.py` fails on any `#include <name>` without a `.` (a C++
+`vtest check std-headers` fails on any `#include <name>` without a `.` (a C++
 library header) in `src/` that is not in its `ALLOWED`.  It exempts
 `src/test/`, `src/headers/`, `src/runtime/`, and the host-only developer
 tools that link clang and are never linked into vcc: `src/tools/clang-builtins/`

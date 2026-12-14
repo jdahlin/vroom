@@ -1,0 +1,4 @@
+_ZNK2ItI1QLb0ELi0EE3getEv weak comdat
+_ZNK2ItI1QLb1ELi0EE3getEv weak comdat
+_ZNK6TaggedB6taggedIlE4sizeEv weak comdat
+main global

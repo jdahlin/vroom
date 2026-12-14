@@ -1,0 +1,12 @@
+_GLOBAL__sub_I_conversion_function_namespace_prvalue.cpp local
+_ZN1DcvRiEv weak comdat
+_ZNK1BcviEv weak comdat
+_ZNK1TcviEv weak comdat
+__cxx_global_var_init local
+__cxx_global_var_init.1 local
+__cxx_global_var_init.2 local
+a global
+c global
+g global
+ir global
+main global

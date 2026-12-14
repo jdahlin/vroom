@@ -1,0 +1,5 @@
+_ZL4take6Holder4Datai local
+_ZN4Data3getEPv weak comdat
+_ZN8AgeTable3setEm3Age weak comdat
+_ZNK8AgeTable3getEm weak comdat
+main global

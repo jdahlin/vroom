@@ -1,0 +1,17 @@
+vtest-expect exit=0
+C1
+a 1
+D1
+C3
+C5
+b 3 5
+D5
+D3
+C6
+D6
+c
+C8
+C9
+D9
+d 8
+D8

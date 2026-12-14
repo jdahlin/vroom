@@ -1,0 +1,5 @@
+_Z3putI12CanonicalPtrI4DeclEERK6StreamS5_OT_ weak comdat
+_ZN6StreamC2Ev weak comdat
+_ZNK12CanonicalPtrI4DeclEcvPS0_Ev weak comdat
+_ZlsRK6StreamPK4Decl global
+main global

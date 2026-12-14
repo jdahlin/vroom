@@ -1,0 +1,11 @@
+_ZN3BoxI8CopyableE4pushEOS0_ weak comdat
+_ZN3BoxI8CopyableE4pushERKS0_ weak comdat
+_ZN3BoxI8CopyableEC2Ev weak comdat
+_ZN3BoxI8MoveOnlyE4pushEOS0_ weak comdat
+_ZN3BoxI8MoveOnlyEC2Ev weak comdat
+_ZN8CopyableC2EOS_ weak comdat
+_ZN8CopyableC2ERKS_ weak comdat
+_ZN8CopyableC2Ei weak comdat
+_ZN8MoveOnlyC2EOS_ weak comdat
+_ZN8MoveOnlyC2Ei weak comdat
+main global

@@ -1,0 +1,4 @@
+vtest-expect exit=0
+right left 10
+right left 7
+right left 1

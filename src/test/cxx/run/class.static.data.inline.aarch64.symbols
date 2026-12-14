@@ -1,0 +1,15 @@
+_GLOBAL__sub_I_class.static.data.inline.cpp local
+_ZGVN1S1cE weak
+_ZGVN1S1dE weak
+_ZL11constructed local
+_ZL1g local
+_ZN1S1cE weak comdat
+_ZN1S1dE weak comdat
+_ZN1S1xE weak comdat
+_ZN1S1yE weak comdat
+_ZN7CounterC2Ei weak comdat
+_ZN7CounterC2Ev weak comdat
+__cxx_global_var_init local
+__cxx_global_var_init.1 local
+__cxx_global_var_init.2 local
+main global

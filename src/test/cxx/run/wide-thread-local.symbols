@@ -1,0 +1,5 @@
+_ZN1S1wE global
+_ZN1TILi1EE1wE weak comdat
+_ZTWN1S1wE weak comdat hidden
+_ZTWN1TILi1EE1wE weak comdat hidden
+main global

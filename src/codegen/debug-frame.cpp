@@ -8,6 +8,8 @@
 #include "codegen/gen.h"
 #include <algorithm>
 #include "common/span.h"
+namespace codegen
+{
 
 VPRIV void codegen_debug_local_add(CodegenContext *e, uint32_t s,
                                    int64_t offset, bool is_placed,
@@ -48,8 +50,6 @@ VPRIV void codegen_debug_local_add(CodegenContext *e, uint32_t s,
         codegen::debug_local_declared(e, e->debug_local_count - 1);
 }
 
-namespace codegen
-{
 /* the frame's ranges by symbol and place, those that meet at one record joined: a run that
    ends where the next block's starts, the same location (rows of one record are one address) */
 static void debug_ranges_join(const CodegenContext *e, CodegenDebugFrame *f)
@@ -99,7 +99,6 @@ static void debug_ranges_join(const CodegenContext *e, CodegenDebugFrame *f)
     f->range_count = n;
     free(record);
 }
-} // namespace codegen
 
 VPRIV void codegen_debug_frame_store(CodegenContext *e, uint32_t function,
                                      int frame_register, int64_t delta,
@@ -170,8 +169,6 @@ VPRIV void codegen_debug_frame_store(CodegenContext *e, uint32_t function,
     *slot = f;
 }
 
-namespace codegen
-{
 VPRIV void debug_range_add(CodegenContext *e, const codegen::DebugRange &r)
 {
     if (e->debug_range_count == e->debug_range_capacity) {
@@ -184,7 +181,6 @@ VPRIV void debug_range_add(CodegenContext *e, const codegen::DebugRange &r)
     }
     e->debug_ranges[e->debug_range_count++] = r;
 }
-} // namespace codegen
 
 VPRIV void codegen_debug_context_free(CodegenContext *e)
 {
@@ -197,8 +193,6 @@ VPRIV void codegen_debug_context_free(CodegenContext *e)
     free(e->debug_inline_locations);
 }
 
-namespace codegen
-{
 /* a function the front end built to VIR: its parameters, blocks and locals
    as the walker would have noted them, from the AST */
 static void debug_prebuilt_statement(CodegenContext *e, uint32_t n,
@@ -379,7 +373,6 @@ VPRIV void debug_prebuilt_locals(CodegenContext *e, uint32_t function)
     debug_prebuilt_statement(e, y.body, function);
     e->is_reachable = reachable;
 }
-} // namespace codegen
 
 VPRIV void codegen_debug_function_begin(CodegenContext *e)
 {
@@ -390,8 +383,6 @@ VPRIV void codegen_debug_function_begin(CodegenContext *e)
     e->debug_inline_location_count = 0;
 }
 
-namespace codegen
-{
 VPRIV uint32_t debug_inline_enter(CodegenContext *e, uint32_t function,
                                   uint32_t call_location)
 {
@@ -458,7 +449,6 @@ VPRIV uint32_t debug_location_decode(const CodegenContext *e,
     *location = e->debug_inline_locations[k].location;
     return e->debug_inline_locations[k].inline_call;
 }
-} // namespace codegen
 
 /* a new block scope, current, inside the current one */
 VPRIV void codegen_debug_scope_open(CodegenContext *e)
@@ -626,8 +616,6 @@ static void debug_scopes_separate(CodegenDebugScope *scopes, uint32_t n)
         ;
 }
 
-namespace codegen
-{
 /* the inlined calls with the rows each spans (its own and its calls'), for
    the unit's DW_TAG_inlined_subroutine entries */
 static void debug_inlines_store(CodegenContext *e, uint32_t function)
@@ -700,8 +688,6 @@ static void debug_inlines_store(CodegenContext *e, uint32_t function)
     *slot = t;
 }
 
-} // namespace codegen
-
 VPRIV void codegen_debug_scopes_store(CodegenContext *e, uint32_t function)
 {
     if (e->unit->debug_inline_trees)
@@ -766,3 +752,4 @@ VPRIV void codegen_debug_scopes_store(CodegenContext *e, uint32_t function)
     f->scopes = scopes;
     f->scope_count = n;
 }
+} // namespace codegen

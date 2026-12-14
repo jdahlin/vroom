@@ -1,0 +1,8 @@
+_Z4makev global
+_ZL9destroyed local
+_ZN1A3addIiEERS_T_ weak comdat
+_ZN1A6memberEv weak comdat
+_ZN1AC2ERKS_ weak comdat
+_ZN1AC2Ei weak comdat
+_ZN1AD2Ev weak comdat
+main global

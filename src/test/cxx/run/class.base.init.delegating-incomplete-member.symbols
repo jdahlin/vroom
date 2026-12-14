@@ -1,0 +1,10 @@
+_ZN4Data5unrefEv weak comdat
+_ZN4PathC1Ei global
+_ZN4PathC2Ei global
+_ZN4PathC2Ev weak comdat
+_ZN4PathD1Ev global
+_ZN4PathD2Ev global
+_ZN7ref_ptrI4DataEC2Ev weak comdat
+_ZN7ref_ptrI4DataED2Ev weak comdat
+main global
+unrefs global

@@ -6,6 +6,8 @@
  * use it).  Used by arch/a64/codegen and arch/x64/codegen.
  */
 #include "../codegen-internal.h"
+namespace codegen
+{
 
 VPRIV unsigned em_mulconst(unsigned bits, I128 rhs)
 {
@@ -28,3 +30,4 @@ VPRIV unsigned em_mulconst(unsigned bits, I128 rhs)
         return 0;
     }
 }
+} // namespace codegen

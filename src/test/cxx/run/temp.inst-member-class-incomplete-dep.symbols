@@ -1,0 +1,5 @@
+_Z27use_reducer_before_subgraphRK7ReducerIiE global
+_ZN7ReducerIiE13BranchBuilderC2EPN8SubgraphIiE5LabelE weak comdat
+_ZNK7ReducerIiE13BranchBuilder5valueEv weak comdat
+_ZNK7ReducerIiE3tagEv weak comdat
+main global

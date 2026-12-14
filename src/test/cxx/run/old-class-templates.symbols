@@ -1,0 +1,23 @@
+_ZN3BoxIcE3tagEv weak comdat
+_ZN3BoxIdE3setEd weak comdat
+_ZN3BoxIiE3setEi weak comdat
+_ZN3BoxIlE3setEl weak comdat
+_ZN3lib4WrapIiE3refEv weak comdat
+_ZN5Pair2IcsEC2Ecs weak comdat
+_ZN5Pair2IilEC2Eil weak comdat
+_ZN5StackIiE3popEv weak comdat
+_ZN5StackIiE4pushEi weak comdat
+_ZN5StackIiEC2Ev weak comdat
+_ZNK3BoxIdE3getEv weak comdat
+_ZNK3BoxIdE5twiceEv weak comdat
+_ZNK3BoxIiE3getEv weak comdat
+_ZNK3BoxIiE5twiceEv weak comdat
+_ZNK3BoxIlE3getEv weak comdat
+_ZNK3lib4WrapIiE4crefEv weak comdat
+_ZNK5Pair2IcsE3sumEv weak comdat
+_ZNK5Pair2IilE3sumEv weak comdat
+_ZNK5Pair2IilE5firstEv weak comdat
+_ZNK5Pair2IilE6secondEv weak comdat
+_ZNK5StackIiE4sizeEv weak comdat
+_ZNK5StackIiE5emptyEv weak comdat
+main global

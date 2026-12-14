@@ -1,0 +1,5 @@
+_ZN1AIiEC2Ev weak comdat
+_ZN1AIiED2Ev weak comdat
+_ZNK1AIiEeqEi weak comdat
+destroyed global
+main global

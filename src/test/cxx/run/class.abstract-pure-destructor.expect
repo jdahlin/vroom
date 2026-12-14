@@ -1,0 +1,5 @@
+vtest-expect exit=0
+2 1 1
+~B
+~D
+~B

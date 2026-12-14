@@ -1,0 +1,12 @@
+_GLOBAL__sub_I_old_overloaded_comma.cpp local
+_ZL15check_first_use local
+_ZL9first_usev local
+_ZN2MBC2Ev weak comdat
+_ZN2MBcmIA3_cEERS_RKT_ weak comdat
+_ZN2MBcmIA6_cEERS_RKT_ weak comdat
+_ZN2MBmlIA6_cEERS_RKT_ weak comdat
+_ZN2MBplEi weak comdat
+_ZN3MB2C2Ev weak comdat
+_ZN3MB2cmIA3_cEERS_RKT_ weak comdat
+__cxx_global_var_init local
+main global

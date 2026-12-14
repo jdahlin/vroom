@@ -1,0 +1,5 @@
+_Z4swapR1QS0_ global
+_ZN3lib8exchangeE weak comdat
+_ZNK3lib2fnclI1PQnt8has_swapIT_EEEiRS3_S4_ weak comdat
+_ZNK3lib2fnclI1QQ8has_swapIT_EEEiRS3_S4_ weak comdat
+main global

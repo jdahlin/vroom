@@ -1,0 +1,17 @@
+_Z4notei global
+_Z5loopsv global
+_Z5twice5Point global
+_Z6scopedi global
+_ZN5GuardC1Ei global
+_ZN5GuardC2Ei global
+_ZN5GuardD1Ev global
+_ZN5GuardD2Ev global
+_ZN5PointC2Ei weak comdat
+_ZN5PointC2Eii weak comdat
+_ZN5PointC2Ev weak comdat
+_ZN6InlineC2Ei weak comdat
+_ZN6InlineD2Ev weak comdat
+_ZNK5Point3sumEv weak comdat
+main global
+trace global
+traced global

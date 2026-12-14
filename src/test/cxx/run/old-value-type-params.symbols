@@ -1,0 +1,5 @@
+_ZN2tbIDstLt65535EE2ltEDsDs weak comdat
+_ZNK2icIbLb0EE3getEv weak comdat
+_ZNK2icIcLc97EE3getEv weak comdat
+_ZNK2icItLt65535EE3getEv weak comdat
+main global

@@ -1,0 +1,4 @@
+_ZN4Rect13intersect_sumEii weak comdat
+_ZNK4Rect3addIiEET_S1_ weak comdat
+_ZNK4Rect5widthEv weak comdat
+main global

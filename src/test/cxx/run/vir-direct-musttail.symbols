@@ -1,0 +1,9 @@
+_Z3oddl global
+_Z4evenl global
+_Z4walklPl global
+_Z5countll global
+_Z5pairsll global
+_ZN1V4stepEl weak comdat
+_ZN1VC2Ev weak comdat
+_ZTV1V weak comdat
+main global

@@ -6,6 +6,8 @@
  * rollback; this helper never commits target instructions.
  */
 #include "../codegen-internal.h"
+namespace codegen
+{
 
 /* Only representation-preserving string/function decay is stripped. Dropping
  * arbitrary casts could incorrectly fold a truncation or address conversion. */
@@ -130,3 +132,4 @@ VPRIV int em_const_truth(CodegenContext *e, uint32_t n,
     }
     return -1;
 }
+} // namespace codegen

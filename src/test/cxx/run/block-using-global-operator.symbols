@@ -1,0 +1,7 @@
+_ZN1t1MC2Ev weak comdat
+_ZN1t1MlsI1GEERS0_RKT_ weak comdat
+_ZN1t1MlsINS_1PEEERS0_RKT_ weak comdat
+_ZN1tlsER2OSRKNS_1PE global
+_ZN2OSC2Ev weak comdat
+_ZlsR2OSRK1G global
+main global

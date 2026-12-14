@@ -1,0 +1,8 @@
+_ZN3biiI3vecEC2ERS0_ weak comdat
+_ZN3biiI3vecEaSEO3str weak comdat
+_ZN3biiI3vecEaSERK3str weak comdat
+_ZN3biiI3vecEdeEv weak comdat
+_ZN3osiIcEaSEc weak comdat
+_ZN3vec4pushERK3str weak comdat
+_ZN3vecC2Ev weak comdat
+main global

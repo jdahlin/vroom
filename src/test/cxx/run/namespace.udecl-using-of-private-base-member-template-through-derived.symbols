@@ -1,0 +1,9 @@
+_ZN4ImplIi6TraitsE3getEv weak comdat
+_ZN4ImplIi6TraitsEC2Ev weak comdat
+_ZN5IlistIiEC2Ev weak comdat
+_ZN6Holder4sortIZ4mainE3$_0EEvT_ local
+_ZN6HolderC2Ev weak comdat
+_ZN6SimpleIiE4sortIZ4mainE3$_0EEvT_ local
+_ZN6SimpleIiEC2Ev weak comdat
+_ZZ4mainENK3$_0clEi local
+main global

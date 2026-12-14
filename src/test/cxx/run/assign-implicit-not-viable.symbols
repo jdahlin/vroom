@@ -1,0 +1,7 @@
+_ZL9ignore_it local
+_ZN3boxC2E1E weak comdat
+_ZN3boxC2Ei weak comdat
+_ZN3boxaSE7nothing weak comdat
+_ZNK4sinkaSI1EEERKS_RKT_ weak comdat
+_ZNK4sinkaSIiEERKS_RKT_ weak comdat
+main global

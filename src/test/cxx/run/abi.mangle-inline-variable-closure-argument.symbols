@@ -1,0 +1,7 @@
+_Z4callIN6bottomMUlvE_EEiT_ weak comdat
+_ZN4PairIN3topMUliE_EN6bottomMUlvE_EE1gEv weak comdat
+_ZN4PairIN6bottomMUlvE_ES1_E1gEv weak comdat
+_ZN4WrapIN6bottomMUlvE_EE1fEv weak comdat
+_ZNK6bottomMUlvE_clEv weak comdat
+bottom weak comdat
+main global

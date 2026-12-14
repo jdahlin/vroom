@@ -1,0 +1,250 @@
+; Exposure (SPEC-vir.md rule M1): a slot whose address escapes must be declared `exposed`, and only then.
+; Generated once by the former bench/vir-exposure.py (long and cyclic CFG joins, random graphs, several slots).
+vir 1
+target x86_64-linux
+sig %s = (int) -> int
+func @f %s exposure {
+  slot $0 size 8 align 8
+b0:
+  v0:i64 = param 0.0
+  v1:ptr = i2p v0
+  switch v0, b1 [0: b2, 1: b3, 2: b4, 3: b5, 4: b6, 5: b7, 6: b8, 7: b9, 8: b10, 9: b11, 10: b12, 11: b13, 12: b14, 13: b15, 14: b16, 15: b17, 16: b18, 17: b19, 18: b20, 19: b21, 20: b22, 21: b23, 22: b24, 23: b25, 24: b26, 25: b27, 26: b28]
+b1:
+  br b29(v1)
+b2:
+  br b30(v1)
+b3:
+  br b31(v1)
+b4:
+  br b32(v1)
+b5:
+  br b33(v1)
+b6:
+  br b34(v1)
+b7:
+  br b35(v1)
+b8:
+  br b36(v1)
+b9:
+  br b37(v1)
+b10:
+  br b38(v1)
+b11:
+  br b39(v1)
+b12:
+  br b40(v1)
+b13:
+  br b41(v1)
+b14:
+  br b42(v1)
+b15:
+  br b43(v1)
+b16:
+  br b44(v1)
+b17:
+  br b45(v1)
+b18:
+  br b46(v1)
+b19:
+  br b47(v1)
+b20:
+  br b48($0)
+b21:
+  br b49(v1)
+b22:
+  br b50(v1)
+b23:
+  br b51(v1)
+b24:
+  br b52(v1)
+b25:
+  br b53(v1)
+b26:
+  br b54(v1)
+b27:
+  br b55(v1)
+b28:
+  br b56(v1)
+b29(v2:ptr):
+  br b50(v2)
+b30(v3:ptr):
+  br b45(v3)
+b31(v4:ptr):
+  br b41(v4)
+b32(v5:ptr):
+  br b35(v5)
+b33(v6:ptr):
+  br b42(v6)
+b34(v7:ptr):
+  br b46(v7)
+b35(v8:ptr):
+  br b36(v8)
+b36(v9:ptr):
+  br b53(v9)
+b37(v10:ptr):
+  br b55(v10)
+b38(v11:ptr):
+  store.8 v1, v11
+  ret v0
+b39(v12:ptr):
+  br b52(v12)
+b40(v13:ptr):
+  br b53(v13)
+b41(v14:ptr):
+  br b33(v14)
+b42(v15:ptr):
+  br b50(v15)
+b43(v16:ptr):
+  br b41(v16)
+b44(v17:ptr):
+  br b38(v17)
+b45(v18:ptr):
+  br b36(v18)
+b46(v19:ptr):
+  br b32(v19)
+b47(v20:ptr):
+  br b34(v20)
+b48(v21:ptr):
+  br b52(v21)
+b49(v22:ptr):
+  br b38(v22)
+b50(v23:ptr):
+  br b31(v23)
+b51(v24:ptr):
+  br b30(v24)
+b52(v25:ptr):
+  br b40(v25)
+b53(v26:ptr):
+  br b31(v26)
+b54(v27:ptr):
+  br b39(v27)
+b55(v28:ptr):
+  br b55(v28)
+b56(v29:ptr):
+  br b39(v29)
+}
+; ---
+vir 1
+target x86_64-linux
+sig %s0 = (int) -> int
+
+func @f %s0 exposure {
+  slot $0 size 8 align 8
+b0:
+  v0:i64 = param 0.0
+  v1:ptr = i2p v0
+  switch v0, b1 [0: b2, 1: b3, 2: b4, 3: b5, 4: b6, 5: b7, 6: b8, 7: b9, 8: b10, 9: b11, 10: b12, 11: b13, 12: b14, 13: b15, 14: b16, 15: b17, 16: b18, 17: b19, 18: b20, 19: b21, 20: b22, 21: b23, 22: b24, 23: b25, 24: b26, 25: b27, 26: b28]
+b1:
+  br b29(v1)
+b2:
+  br b30(v1)
+b3:
+  br b31(v1)
+b4:
+  br b32(v1)
+b5:
+  br b33(v1)
+b6:
+  br b34(v1)
+b7:
+  br b35(v1)
+b8:
+  br b36(v1)
+b9:
+  br b37(v1)
+b10:
+  br b38(v1)
+b11:
+  br b39(v1)
+b12:
+  br b40(v1)
+b13:
+  br b41(v1)
+b14:
+  br b42(v1)
+b15:
+  br b43(v1)
+b16:
+  br b44(v1)
+b17:
+  br b45(v1)
+b18:
+  br b46(v1)
+b19:
+  br b47(v1)
+b20:
+  br b48($0)
+b21:
+  br b49(v1)
+b22:
+  br b50(v1)
+b23:
+  br b51(v1)
+b24:
+  br b52(v1)
+b25:
+  br b53(v1)
+b26:
+  br b54(v1)
+b27:
+  br b55(v1)
+b28:
+  br b56(v1)
+b29(v2:ptr):
+  br b50(v2)
+b30(v3:ptr):
+  br b45(v3)
+b31(v4:ptr):
+  br b41(v4)
+b32(v5:ptr):
+  br b35(v5)
+b33(v6:ptr):
+  br b42(v6)
+b34(v7:ptr):
+  br b46(v7)
+b35(v8:ptr):
+  br b36(v8)
+b36(v9:ptr):
+  br b53(v9)
+b37(v10:ptr):
+  br b55(v10)
+b38(v11:ptr):
+  store.8 v1, v11
+  ret v0
+b39(v12:ptr):
+  br b52(v12)
+b40(v13:ptr):
+  br b53(v13)
+b41(v14:ptr):
+  br b33(v14)
+b42(v15:ptr):
+  br b50(v15)
+b43(v16:ptr):
+  br b41(v16)
+b44(v17:ptr):
+  br b38(v17)
+b45(v18:ptr):
+  br b36(v18)
+b46(v19:ptr):
+  br b32(v19)
+b47(v20:ptr):
+  br b34(v20)
+b48(v21:ptr):
+  br b52(v21)
+b49(v22:ptr):
+  br b38(v22)
+b50(v23:ptr):
+  br b31(v23)
+b51(v24:ptr):
+  br b30(v24)
+b52(v25:ptr):
+  br b40(v25)
+b53(v26:ptr):
+  br b31(v26)
+b54(v27:ptr):
+  br b39(v27)
+b55(v28:ptr):
+  br b55(v28)
+b56(v29:ptr):
+  br b39(v29)
+}

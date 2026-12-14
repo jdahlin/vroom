@@ -1,0 +1,6 @@
+_Z11wait_unlessIZ4waitIiEiT_EUliE_EiOS1_ weak comdat
+_Z4pollIZ11wait_unlessIZ4waitIiEiT_EUliE_EiOS2_EUlvE_EiS2_ weak comdat
+_Z4waitIiEiT_ weak comdat
+_ZZ11wait_unlessIZ4waitIiEiT_EUliE_EiOS1_ENKUlvE_clEv weak comdat
+_ZZ4waitIiEiT_ENKUliE_clEi weak comdat
+main global

@@ -1,0 +1,20 @@
+_Z4makeIZ4mainE3$_0E2CSIT_ERKS2_ local
+_ZN2CB3cntE global
+_ZN2CB7destroyEv weak comdat
+_ZN2CBC2Ev weak comdat
+_ZN2CBD0Ev weak comdat
+_ZN2CBD2Ev weak comdat
+_ZN2CSIZ4mainE3$_0EC2ERKS0_ local
+_ZN2CSIZ4mainE3$_0ED0Ev local
+_ZN2CSIZ4mainE3$_0ED2Ev local
+_ZN2ICC2Ev weak comdat
+_ZN2ICD0Ev global
+_ZN2ICD1Ev global
+_ZN2ICD2Ev global
+_ZNK2CSIZ4mainE3$_0E2stEPi local
+_ZTV2CB weak comdat
+_ZTV2CSIZ4mainE3$_0E local
+_ZTV2IC global
+_ZZ4mainENK3$_0clEPi local
+g global
+main global

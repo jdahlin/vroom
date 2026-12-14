@@ -1,0 +1,14 @@
+_Z11second_basev weak comdat
+_Z13copied_nestedv weak comdat
+_Z15through_pointerv weak comdat
+_Z17through_referencev weak comdat
+_Z6copiedv weak comdat
+_ZL4made local
+_ZN1AC2Ev weak comdat
+_ZN1BC2Ev weak comdat
+_ZN1CC2Ev weak comdat
+_ZN1DC2Ev weak comdat
+_ZN5InnerC2Ev weak comdat
+_ZN5OuterC2Ev weak comdat
+_ZNK5Fixed3getEv weak comdat
+main global

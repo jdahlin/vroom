@@ -1,0 +1,4 @@
+_ZN3strIcE4initEi weak comdat
+_ZN3strIcE5allocEii weak comdat
+_ZN3strIcE5allocEiii weak comdat
+main global

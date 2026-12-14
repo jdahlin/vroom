@@ -25,15 +25,15 @@ zero. The x87 decoder reads its 16-byte storage but uses only the low 64-bit
 significand, 15-bit exponent and sign; padding bits 80–127 are masked out.
 Constructed x87 results start from initialized 128-bit integer storage.
 
-Run `bench/vcc-bitint-float.py --bin-dir DIR --output DIR [--target
- aarch64-linux-gnu]`. The default matrix covers 129, 193, 310, 500 and 7001
+Run `vtest suite bitint` (the float/W-FP cases; the callers in `generated/` were written once by the oracle).
+The matrix covers 129, 193, 310, 500 and 7001
 bits, both integer signs, zero, powers, rounding ties, sticky low bits,
 normal and subnormal floating inputs, signed extrema, and once-evaluated
 operands. Python uses exact integers for IEEE packing and truncation. The
 ordinary-C caller communicates only through arrays and scalar parameters;
 ARM never asks Clang to implement a wide integer. Every vcc result must match
 the exact oracle. Function-body constant casts are checked as well as runtime
-casts; `vcc-bitint-constants.py` separately checks static values and constraints.
+casts; `vtest suite bitint` (constants) and `vtest suite contracts` separately check static values and constraints.
 
 The x86 harness also records Clang 23 results. Three known oracle disagreements
 are reported explicitly in its output and commands.json:

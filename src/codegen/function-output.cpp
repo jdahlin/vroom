@@ -14,6 +14,8 @@
 #include <bit>
 #include "common/literal.h"
 #include "codegen-internal.h"
+namespace codegen
+{
 
 VPRIV void codegen_chunk_add(CodegenContext *e, uint64_t key, size_t start)
 {
@@ -389,3 +391,4 @@ VPRIV void codegen_constructor_entry_append(cc::Context *c, common::Tbuf *b,
     codegen_symbol_name_append(c, b, s);
     common::vtext_char_append(b, '\n');
 }
+} // namespace codegen

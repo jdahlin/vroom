@@ -1,0 +1,68 @@
+## -fno-pic
+sym f 10 1 0
+sym g 2 1 0
+sym h 2 1 0
+sym impl1 2 0 0
+sym impl2 2 0 0
+sym pick 0 1 0
+sym resolve 2 0 0
+sym sf 10 1 0
+## -fPIE
+reloc 311 pick
+reloc 312 pick
+sym f 10 1 0
+sym g 2 1 0
+sym h 2 1 0
+sym impl1 2 0 0
+sym impl2 2 0 0
+sym pick 0 1 0
+sym resolve 2 0 0
+sym sf 10 1 0
+## -fPIC
+reloc 311 f
+reloc 311 pick
+reloc 312 f
+reloc 312 pick
+sym f 10 1 0
+sym g 2 1 0
+sym h 2 1 0
+sym impl1 2 0 0
+sym impl2 2 0 0
+sym pick 0 1 0
+sym resolve 2 0 0
+sym sf 10 1 0
+## -fpie
+reloc 311 pick
+reloc 312 pick
+sym f 10 1 0
+sym g 2 1 0
+sym h 2 1 0
+sym impl1 2 0 0
+sym impl2 2 0 0
+sym pick 0 1 0
+sym resolve 2 0 0
+sym sf 10 1 0
+## -fpic
+reloc 311 f
+reloc 311 pick
+reloc 312 f
+reloc 312 pick
+sym f 10 1 0
+sym g 2 1 0
+sym h 2 1 0
+sym impl1 2 0 0
+sym impl2 2 0 0
+sym pick 0 1 0
+sym resolve 2 0 0
+sym sf 10 1 0
+## (default)
+reloc 311 pick
+reloc 312 pick
+sym f 10 1 0
+sym g 2 1 0
+sym h 2 1 0
+sym impl1 2 0 0
+sym impl2 2 0 0
+sym pick 0 1 0
+sym resolve 2 0 0
+sym sf 10 1 0

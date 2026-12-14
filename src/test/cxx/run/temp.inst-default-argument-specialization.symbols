@@ -1,0 +1,4 @@
+_ZN2upI2STEC2IiEEDn weak comdat
+_ZN2upI2STED2Ev weak comdat
+_ZN5Block4MakeEi2upI2STE global
+main global

@@ -1,0 +1,4 @@
+_ZN12OptionalBaseI5PointEC2Eii weak comdat
+_ZN12OptionalBaseI5PointEC2Ev weak comdat
+_ZN5PointC2Eii weak comdat
+main global

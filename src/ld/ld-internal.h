@@ -119,6 +119,9 @@ struct Object {
     std::atomic<uint8_t> *
         local_needs_got; /* local k needs a .got slot (only when there is a .got) */
     uint32_t *local_got_index; /* its slot */
+    std::atomic<uint8_t>
+        *local_ifunc; /* local k is an ifunc a relocation names (arm64) */
+    uint32_t *local_ifunc_index; /* its PLT entry */
     uint32_t index;
     /* symbol table output */
     uint32_t kept_local_count,
@@ -191,6 +194,8 @@ struct InputSection {
         next_group_member; /* next member of its section group + 1, 0: none */
     uint32_t
         eh_frame_cie_piece; /* .eh_frame FDE piece: its CIE piece + 1 (the CIE pointer is written) */
+    uint32_t
+        eh_frame_start; /* a .eh_frame input replaced by its records: the first one's section + 1 */
 
     /* the rela_count elements at rela */
     auto rela_range() const
@@ -601,7 +606,9 @@ struct Dynamic {
 
 /* the objects, their sections and the merge sets, and the loading passes */
 struct Inputs {
-    bool x86; /* the inputs are x86-64 (arch/x64/ld/relocation.cpp) */
+    /* the inputs are x86-64 (arch/x64/ld/relocation.cpp); set by object
+       parses on the pool's threads, so atomic */
+    std::atomic<bool> x86;
     std::atomic<uint16_t>
         machine; /* e_machine of the first object loaded (ld_object_parse) */
     VVEC(ld::Object *) objects;
@@ -671,6 +678,9 @@ namespace ld
 {
 
 struct Context {
+    FILE *out; /* standard output of the link */
+    bool
+        finished; /* the arguments asked for nothing to link (--version): exit status 0 */
     ld::DsoState dso;
     ld::Options options;
     ld::DynamicExecutable dyn;

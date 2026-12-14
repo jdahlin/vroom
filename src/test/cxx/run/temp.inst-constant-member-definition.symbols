@@ -1,0 +1,6 @@
+_ZL1b local
+_ZN1BILi2EEC2Ei weak comdat
+_ZNK1BILi16EE3getEi weak comdat
+_ZNK1BILi2EE3getEi weak comdat
+_ZNK1BILi2EEcviEv weak comdat
+main global

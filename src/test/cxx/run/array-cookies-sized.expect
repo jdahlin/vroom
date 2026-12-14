@@ -1,0 +1,10 @@
+vtest-expect exit=0
+T new[] 28
+3
+T delete[] 28
+T new[] 24
+T delete[] 24
+new[] 32
+U delete[] 32
+new[] 8
+W delete[]

@@ -1,0 +1,12 @@
+_Z1fIJL2Op0EEEiv weak comdat
+_Z1fIJL2Op0ELS0_1EEEiv weak comdat
+_Z1fIJL2Op2EEEiv weak comdat
+_ZN1HILi0EJL2Op0EEE3getEv weak comdat
+_ZN1HILi0EJL2Op0ELS0_1EEE3getEv weak comdat
+_ZN1HILi0EJL2Op2EEE3getEv weak comdat
+_ZN1HILi1EJEE3getEv weak comdat
+_ZN1HILi1EJL2Op1EEE3getEv weak comdat
+_ZN1PIJLi1EEE3getEv weak comdat
+_ZN1PIJLi1ELi2EEE3getEv weak comdat
+_ZN1PIJLi3ELi1EEE3getEv weak comdat
+main global

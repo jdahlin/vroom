@@ -1,0 +1,3 @@
+vtest-expect exit=0
+321 1
+54321

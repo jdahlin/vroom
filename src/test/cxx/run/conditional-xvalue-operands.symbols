@@ -1,0 +1,7 @@
+_ZL4readbR4baseR7derived local
+_ZN4baseC2Ev weak comdat
+_ZN5maybeC2E7nothing weak comdat
+_ZN5maybeC2Ev weak comdat
+_ZN7derivedC2Ev weak comdat
+_ZN7nothingC2Ev weak comdat
+main global

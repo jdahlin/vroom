@@ -1,0 +1,16 @@
+_Z11constrainedIcQeqstT_Li1EEiS0_ global
+_Z11constrainedIiEiT_ global
+_Z11constrainedIlEiT_ weak comdat
+_Z12instantiatedIlEiPT_ weak comdat
+_Z12instantiatedIlEiT_ weak comdat
+_Z5orderIiEiPKT_ global
+_Z5orderIiEiPT_ global
+_Z5orderIiEiT_ global
+_Z5orderIlEiPT_ weak comdat
+_Z5orderIlEiT_ weak comdat
+_Z5printIPKcQ10is_pointerIT_EEiS2_ global
+_Z5printIPcQ10is_pointerIT_EEiS1_ global
+_Z5printIPiQ10is_pointerIT_EEiS1_ weak comdat
+_Z5printIcQaant10is_pointerIT_Ent7is_enumIS0_EEiS0_ global
+_Z5printIiQaant10is_pointerIT_Ent7is_enumIS0_EEiS0_ weak comdat
+main global

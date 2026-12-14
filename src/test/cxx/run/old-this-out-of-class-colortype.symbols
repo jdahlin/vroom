@@ -1,0 +1,9 @@
+_ZN2CIC2Ev weak comdat
+_ZN2PM4bumpEv global
+_ZN2PMC2Ev weak comdat
+_ZN5OtherC2Ev weak comdat
+_ZNK2CI9colorTypeEv weak comdat
+_ZNK2PM8getColorEi global
+_ZNK2PM9colorTypeEv weak comdat
+_ZNK5Other3sumEv weak comdat
+main global

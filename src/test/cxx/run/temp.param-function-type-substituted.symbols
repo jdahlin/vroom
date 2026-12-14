@@ -1,0 +1,9 @@
+_Z10count_lessIiTnPFbRKT_S2_EXadL_Z4lessRKiS6_EEEiPS1_iS2_ weak comdat
+_Z10count_lessIiTnPFbRKT_S2_EXadL_Z7greaterRKiS6_EEEiPS1_iS2_ weak comdat
+_Z4lessRKiS0_ global
+_Z5firstIlTnPT_XadsolL_Z5tableEEEEiv weak comdat
+_Z5twicei global
+_Z7greaterRKiS0_ global
+_ZNK5ApplyIiXadL_Z5twiceiEEEclEi weak comdat
+main global
+table global

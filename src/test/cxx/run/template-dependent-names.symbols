@@ -1,0 +1,15 @@
+_Z1fv global
+_Z1gI1AEiT_ weak comdat
+_Z2g2I1AEiT_ weak comdat
+_Z2g3I1AENT_4typeES1_S2_ weak comdat
+_Z2g4I1AENT_1a1bES2_S3_S1_ weak comdat
+_Z2g5I1AENT_4typeERKS1_ weak comdat
+_ZN1A1fEv weak comdat
+_ZN1BI1AE1hEv weak comdat
+_ZN1DI4BaseE1gEv weak comdat
+_ZN1DI4BaseE1hEv weak comdat
+_ZN1DI4BaseE1kEv weak comdat
+_ZN1DI4BaseE1qEv weak comdat
+_ZN4Base1fEv weak comdat
+main global
+x global

@@ -1,0 +1,21 @@
+_Z9call_polyPK4Poly global
+_ZN16DerivedFromEmptyC2Eii weak comdat
+_ZN16DerivedFromEmptyD0Ev weak comdat
+_ZN16DerivedFromEmptyD2Ev weak comdat
+_ZN18DerivedFromNonPolyC2Eiiii weak comdat
+_ZN18DerivedFromNonPolyD0Ev weak comdat
+_ZN18DerivedFromNonPolyD2Ev weak comdat
+_ZN4PolyC2Ei weak comdat
+_ZN4PolyD0Ev weak comdat
+_ZN4PolyD2Ev weak comdat
+_ZN7NonPolyC2Eii weak comdat
+_ZNK16DerivedFromEmpty5valueEv weak comdat
+_ZNK16DerivedFromEmpty7computeEi weak comdat
+_ZNK18DerivedFromNonPoly5valueEv weak comdat
+_ZNK18DerivedFromNonPoly7computeEi weak comdat
+_ZNK4Poly5valueEv weak comdat
+_ZNK4Poly7computeEi weak comdat
+_ZTV16DerivedFromEmpty weak comdat
+_ZTV18DerivedFromNonPoly weak comdat
+_ZTV4Poly weak comdat
+main global

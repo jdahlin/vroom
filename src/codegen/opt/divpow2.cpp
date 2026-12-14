@@ -8,6 +8,8 @@
  */
 #include <bit>
 #include "../codegen-internal.h"
+namespace codegen
+{
 
 VPRIV bool em_divpow2(cc::Context *c, cc::AstQualifiedType ty, int *op,
                       I128 *rhs)
@@ -31,3 +33,4 @@ VPRIV bool em_divpow2(cc::Context *c, cc::AstQualifiedType ty, int *op,
     }
     return true;
 }
+} // namespace codegen

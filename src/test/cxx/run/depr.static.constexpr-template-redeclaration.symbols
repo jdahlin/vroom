@@ -1,0 +1,5 @@
+_Z4readPK4Kind global
+_ZN2OfI6SourceE5valueE weak comdat
+_ZN4OnlyIiE5valueE weak comdat
+_ZN7PartialIivE5valueE weak comdat
+main global

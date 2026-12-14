@@ -1,3 +1,4 @@
+/* vcc-requires: cpu-has=avx2 cpu-has=avx512f cpu-has=avx512bw cpu-has=f16c */
 /* Half floats: vcvtph2ps and vcvtps2ph at 256 and 512 bits (F16C, AVX-512) */
 #include "x86-cpu.h"
 int printf(const char *, ...);

@@ -1,0 +1,15 @@
+_GLOBAL__sub_I_class.pre_unnamed_class_with_bases.cpp local
+_ZL6global local
+_ZN4base5twiceEv weak comdat
+_ZN4base5valueEv weak comdat
+_ZN4baseC2Ev weak comdat
+_ZN5otherC2Ev weak comdat
+_ZN6holder3runEv weak comdat
+_ZN6holderC2Ev weak comdat
+_ZN6holderUt_5valueEv weak comdat
+_ZN6holderUt_C2Ev weak comdat
+_ZTV4base weak comdat
+_ZTV6holder weak comdat
+_ZTVN6holderUt_E weak comdat
+__cxx_global_var_init local
+main global

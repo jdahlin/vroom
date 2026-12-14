@@ -4,6 +4,8 @@
 #include "port/stack-guard.h"
 #include "preir.h"
 #include "common/span.h"
+namespace codegen
+{
 
 /* ---------------- variables (Braun) ---------------- */
 
@@ -197,3 +199,4 @@ VPRIV uint32_t virbuild_variable_read(CodegenContext *e, uint32_t var,
     virbuild_variable_write(e, var, b, v);
     return v;
 }
+} // namespace codegen

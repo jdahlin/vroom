@@ -47,7 +47,7 @@ static inline void vregion_asan_extend(common::Region *r, size_t end)
     if (r->poisoned < end)
         r->poisoned = end;
     if (stop > r->poisoned)
-        VASAN_POISON(r->base + r->poisoned, stop - r->poisoned);
+        common::asan_poison(r->base + r->poisoned, stop - r->poisoned);
     r->poisoned = stop;
 }
 #endif
@@ -80,7 +80,7 @@ static inline void region_asan_start(common::Region *r)
 static inline void vregion_truncate(common::Region *r, size_t used)
 {
     if (r->poisoned > used)
-        VASAN_POISON(r->base + used, r->poisoned - used);
+        common::asan_poison(r->base + used, r->poisoned - used);
     else
         r->poisoned = used;
     r->used = used;
@@ -95,7 +95,7 @@ static inline void vregion_truncate(common::Region *r, size_t used)
 static inline void vregion_unpoison(common::Region *r)
 {
     if (r->poisoned)
-        VASAN_UNPOISON(r->base, r->poisoned);
+        common::asan_unpoison(r->base, r->poisoned);
     r->poisoned = 0;
 }
 #else
@@ -108,7 +108,7 @@ static inline VUSE VRETNONNULL VNONNULL(1) void *region_take(common::Region *r,
 {
     r->used = u + n;
 #if VCC_ASAN
-    VASAN_UNPOISON(r->base + u, n);
+    common::asan_unpoison(r->base + u, n);
     vregion_asan_extend(r, u + n);
 #endif
     return r->base + u;

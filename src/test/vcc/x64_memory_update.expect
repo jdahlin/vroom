@@ -1,0 +1,13 @@
+vtest-expect exit=0
+b8 af40bc1fa45c5af2
+b8 e313dcee79ac5e7e
+b16 f9246f93bad2cf77
+b16 952269049ff1cc02
+b32 5263cbc2ee40106
+b32 3b50fe0d118c3ca9
+b64 ee8a31674f7f99e5
+b64 86e5b8d78b2237b3
+b64w 4b2f3c1e684b9dc6
+narrow 1b5ff337e4ce053a
+field 1 fffffffffffffffe 4 1 fffc fff9 4
+wider 7 79

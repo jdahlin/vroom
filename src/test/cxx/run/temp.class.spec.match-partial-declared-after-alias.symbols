@@ -1,0 +1,11 @@
+_ZN3OneC2Ev weak comdat
+_ZN4ImplCI25ChainIJilEEEi weak comdat
+_ZN5ChainIJEE3getEv weak comdat
+_ZN5ChainIJEEC2Ei weak comdat
+_ZN5ChainIJcEE3getEv weak comdat
+_ZN5ChainIJcEEC2Ei weak comdat
+_ZN5ChainIJilEE3getEv weak comdat
+_ZN5ChainIJilEEC2Ei weak comdat
+_ZN5ChainIJlEE3getEv weak comdat
+_ZN5ChainIJlEEC2Ei weak comdat
+main global

@@ -11,6 +11,8 @@ VPRIV int link_run(ld::Context *ctx, int argc, char **argv)
 {
     ld::thread_count = ld::parallel_default_width();
     ld::arguments_parse(ctx, argc, argv);
+    if (ctx->finished)
+        return 0;
     if (std::atomic_load(&ctx->diagnostics.error_count))
         return 1;
     /* the standalone tool: the process is this link, so --threads is the budget
@@ -31,18 +33,34 @@ VPRIV int link_run(ld::Context *ctx, int argc, char **argv)
     ld::phase_time_report(ctx, "map+parse inputs");
     if (std::atomic_load(&ctx->diagnostics.error_count))
         return 1;
-    if (!ctx->inputs.x86 && ctx->inputs.objects.n &&
-        (ctx->options.pie || ctx->dso.dsos.n)) {
+    for (auto *dso : ctx->dso.dsos)
+        if (ctx->inputs.objects.n && (dso->machine == 62) != ctx->inputs.x86) {
+            const char *found = "AArch64", *expected = "x86-64";
+            if (dso->machine == 62)
+                std::swap(found, expected);
+            ld::error_report(
+                ctx, "%s is incompatible with the other inputs (%s, not %s)",
+                dso->path, found, expected);
+            return 1;
+        }
+    if (!ctx->inputs.x86 && ctx->inputs.objects.n && ctx->options.pie &&
+        !ctx->dso.dsos.n) {
         ld::error_report(
-            ctx, "-pie and shared objects are supported for x86-64 only");
+            ctx, "-pie without shared objects is supported for x86-64 only");
         return 1;
     }
-    ctx->dyn.dynexe =
-        ctx->inputs.x86 && !ctx->options.shared && !ctx->options.relocatable &&
-        (ctx->dso.dsos.n ||
-         (ctx->options.pie && !ctx->options.static_libraries_only));
-    ctx->dyn.deflayout = ctx->inputs.x86 && !ctx->options.script &&
-                         !ctx->options.relocatable && !ctx->options.shared;
+    /* arm64: a dynamic executable only when a shared object is linked (the kernel's links are scripts, -shared or static) */
+    if (ctx->inputs.x86) {
+        ctx->dyn.dynexe =
+            !ctx->options.shared && !ctx->options.relocatable &&
+            (ctx->dso.dsos.n ||
+             (ctx->options.pie && !ctx->options.static_libraries_only));
+    } else {
+        ctx->dyn.dynexe = !ctx->options.shared && !ctx->options.relocatable &&
+                          ctx->dso.dsos.n;
+    }
+    ctx->dyn.deflayout = !ctx->options.script && !ctx->options.relocatable &&
+                         !ctx->options.shared;
     if (ctx->options.pie) {
         ctx->dyn.image_base = 0;
     } else {
@@ -132,6 +150,11 @@ VPRIV int link_run(ld::Context *ctx, int argc, char **argv)
             if (object->file_bytes && object->first_global_index)
                 object->local_needs_got = static_cast<std::atomic<uint8_t> *>(
                     calloc(object->first_global_index, 1));
+    if (!ctx->inputs.x86 && (ctx->dyn.dynexe || ctx->dyn.deflayout))
+        for (auto *object : ctx->inputs.objects)
+            if (object->file_bytes && object->first_global_index)
+                object->local_ifunc = static_cast<std::atomic<uint8_t> *>(
+                    calloc(object->first_global_index, 1));
     void (*selected)(void *, size_t);
     if (ctx->inputs.x86) {
         selected = ld::x64_ld_relocation_scan;
@@ -140,6 +163,11 @@ VPRIV int link_run(ld::Context *ctx, int argc, char **argv)
     }
     ld::parallel_for(ctx->inputs.sections.n, selected, ctx);
     ld::dyn_localize(ctx);
+    if (!ctx->inputs.x86 && (ctx->dyn.dynexe || ctx->dyn.deflayout)) {
+        ld::a64_ifunc_assign(ctx);
+        if (!ctx->dyn.dynexe)
+            ld::a64_ifunc_static_finish(ctx);
+    }
     /* .got: one slot per symbol, globals in symbol id order, then the locals by
 	 * file (lld postScanRelocations) */
     for (uint32_t i = 0; i < ctx->symbols.order.n; i++) {
@@ -187,7 +215,7 @@ VPRIV int link_run(ld::Context *ctx, int argc, char **argv)
             static_cast<uint64_t>(ctx->output.got_symbols.n +
                                   ctx->output.got_locals.n) *
             8;
-    if (ctx->dyn.gotplt_isec != LD_NONE && !ctx->dyn.dynexe)
+    if (ctx->inputs.x86 && ctx->dyn.gotplt_isec != LD_NONE && !ctx->dyn.dynexe)
         ctx->inputs.sections.v[ctx->dyn.gotplt_isec].size = 24;
     ld::dyn_after_scan(ctx);
     if (ctx->dyn.dynexe)

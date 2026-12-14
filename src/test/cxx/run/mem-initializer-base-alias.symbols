@@ -1,0 +1,5 @@
+_ZN4SpanIiLi2EEC2IiEEPiT_ weak comdat
+_ZN7StorageIiLi1EEC2EPii weak comdat
+_ZN7StorageIiLi2EEC2EPii weak comdat
+_ZN7example12ExternalSpanC2EPi weak comdat
+main global

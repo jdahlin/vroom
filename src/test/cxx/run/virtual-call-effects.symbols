@@ -1,0 +1,9 @@
+_Z4pickPP4Basei global
+_ZN4BaseC2Ev weak comdat
+_ZN5TwiceC2Ev weak comdat
+_ZNK4Base3getEv weak comdat
+_ZNK5Twice3getEv weak comdat
+_ZTV4Base weak comdat
+_ZTV5Twice weak comdat
+calls global
+main global

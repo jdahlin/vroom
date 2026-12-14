@@ -1,0 +1,7 @@
+_ZN1DC2Ev weak comdat
+_ZN4NodeC2Eic weak comdat
+_ZN4NodeC2Eii weak comdat
+_ZNK1D3getEv weak comdat
+_ZTV1D weak comdat
+_ZTV4Node weak comdat
+main global

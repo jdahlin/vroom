@@ -1,0 +1,5 @@
+_Z3use1SB8ne2100006resultB8ne210000IiiiE global
+_Z4take3boxB8ne210000IlE global
+_ZN1SB8ne2100003getEv weak comdat hidden
+_ZN3boxB8ne210000IlE3getEv weak comdat hidden
+main global

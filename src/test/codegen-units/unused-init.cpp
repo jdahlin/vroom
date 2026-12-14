@@ -1,0 +1,153 @@
+#include <array>
+#include <assert.h>
+#include "codegen/opt/unusedinit.cpp"
+#include "codegen/local-variables.cpp"
+#include "codegen/symbol-name.cpp"
+namespace codegen
+{
+/* the identifier table symbol-name.cpp reads: no identifiers here */
+} // namespace codegen
+common::Vident *common::intern_ents;
+namespace codegen
+{
+/*USING*/
+using cc::AstCastInteger;
+using cc::AstNodeInitializer;
+using cc::AstNodeString;
+using cc::AstNodeZero;
+using cc::AstQualifierVolatile;
+using cc::AstStorageExtern;
+using cc::AstStorageStatic;
+using cc::AstStorageTypedef;
+using cc::AstSymbolFlagAddressTaken;
+using cc::AstTypeDouble;
+using cc::AstTypePointer;
+using cc::AstCastBool;
+using cc::AstNodeBinary;
+using cc::AstNodeCall;
+using cc::AstNodeCast;
+using cc::AstNodeDeclaration;
+using cc::AstNodeFloatNumber;
+using cc::AstNodeKindCount;
+using cc::AstNodeNumber;
+using cc::AstNodeUnary;
+using cc::AstNodeVariable;
+using cc::AstQualifiedType;
+using cc::AstStorageAuto;
+using cc::AstSymbolVariable;
+using lex::LexTokenLessLess;
+using lex::LexTokenPlus;
+using lex::LexTokenSlash;
+using lex::LexTokenStar;
+using cc::AstTypeFlagAtomic;
+using cc::AstTypeInt;
+using cc::AstTypeInt128;
+using cc::AstTypeKindCount;
+using cc::AstTypeLongLong;
+using cc::Context;
+using cc::Ctype;
+using cc::Node;
+using cc::Options;
+using cc::Sym;
+namespace
+{
+std::array<Ctype, AstTypeKindCount + 2> types;
+std::array<Sym, 5> symbols;
+std::array<Attrs, 5> attributes;
+std::array<Node, 100> nodes;
+std::array<uint8_t, 5> flags;
+Options options;
+Context context;
+CodegenUnit emit;
+CodegenContext state;
+unsigned count;
+void reset()
+{
+    types.fill({}); symbols.fill({});
+    attributes.fill({}); nodes.fill({});
+    flags.fill(0); count=0;
+    for(unsigned k=0;k<AstTypeKindCount;k++) types[k]=Ctype{.kind=k,.size=4,.canon=k};
+    types[AstTypeLongLong].size=8; types[AstTypeInt128].size=16;
+    types[AstTypeKindCount]=Ctype{.kind=AstTypeInt,.size=4,.flags=AstTypeFlagAtomic,.canon=AstTypeKindCount};
+    types[AstTypeKindCount+1]=Ctype{.kind=AstTypeInt,.size=4,.n=24,.canon=AstTypeKindCount+1};
+    for(unsigned s=1;s<5;s++) symbols[s]=Sym{.kind=AstSymbolVariable,.sc=AstStorageAuto,.depth=1,.ty=AST_QUALIFIED_TYPE(AstTypeInt,0),.attrs=s};
+    options=Options{.opt=1};
+    context=Context{.o=&options,.types={.ty=types.data()},.syms=symbols.data(),.nodes=nodes.data(),.attr=attributes.data()};
+    /* CodegenUnit holds std::atomic counters: cleared, not assigned */
+    memset(static_cast<void *>(&emit),0,sizeof emit); emit.options=&options; emit.symbol_flags=flags.data();
+    state=CodegenContext{.compile_context=&context,.unit=&emit};
+}
+unsigned make(unsigned op, unsigned aux, unsigned a, unsigned b, unsigned c, AstQualifiedType type)
+{
+    assert(++count<100);
+    nodes[count]=Node{.op=op,.aux=aux,.a=a,.b=b,.c=c,.ty=type};
+    return count;
+}
+unsigned recipe(unsigned initializer, unsigned budget)
+{
+    Node decl={.op=AstNodeDeclaration,.a=1,.b=initializer};
+    return em_unused_init(&state,&decl,3,budget);
+}
+} // namespace
+#define INT AST_QUALIFIED_TYPE(AstTypeInt,0)
+int test_main()
+{
+    reset();
+    unsigned literal=make(AstNodeNumber,0,0,0,0,INT);
+    assert(recipe(literal,0)==EmUnusedEval);
+    assert(recipe(literal,1)==EmUnusedOmit);
+    unsigned source=make(AstNodeVariable,0,2,0,0,INT);
+    unsigned add=make(AstNodeBinary,LexTokenPlus,source,literal,0,INT);
+    assert(recipe(add,2)==EmUnusedEval);
+    assert(recipe(add,3)==EmUnusedOmit);
+    assert(recipe(0,0)==EmUnusedOmit);
+    unsigned boolean=make(AstNodeCast,AstCastBool,source,0,0,INT);
+    assert(recipe(boolean,2)==EmUnusedOmit);
+    unsigned division=make(AstNodeBinary,LexTokenSlash,source,literal,0,INT);
+    assert(recipe(division,64)==EmUnusedEval);
+    unsigned shift=make(AstNodeBinary,LexTokenLessLess,source,literal,0,INT);
+    assert(recipe(shift,64)==EmUnusedEval);
+    unsigned load=make(AstNodeUnary,LexTokenStar,source,0,0,INT);
+    assert(recipe(load,64)==EmUnusedEval);
+    unsigned call=make(AstNodeCall,0,0,0,0,INT);
+    unsigned unknown=make(AstNodeKindCount,0,0,0,0,INT);
+    assert(recipe(call,64)==EmUnusedEval && recipe(unknown,64)==EmUnusedEval);
+    unsigned fp=make(AstNodeFloatNumber,0,0,0,0,AST_QUALIFIED_TYPE(AstTypeDouble,0));
+    unsigned conversion=make(AstNodeCast,AstCastInteger,fp,0,0,INT);
+    assert(recipe(fp,64)==EmUnusedKeep && recipe(conversion,64)==EmUnusedEval);
+    const std::array<unsigned, 3> initforms={AstNodeInitializer,AstNodeZero,AstNodeString};
+    for(unsigned int initform : initforms) assert(recipe(make(initform,0,0,0,0,INT),64)==EmUnusedKeep);
+    symbols[2].ty=AST_QUALIFIED_TYPE(AstTypeInt,AstQualifierVolatile); assert(recipe(source,64)==EmUnusedEval);
+    symbols[2].ty=AST_QUALIFIED_TYPE(AstTypeKindCount,0); assert(recipe(source,64)==EmUnusedEval);
+    symbols[2].ty=INT; attributes[2].asmname=1; assert(recipe(source,64)==EmUnusedEval);
+    attributes[2].asmname=0; symbols[2].sc=AstStorageStatic; assert(recipe(source,64)==EmUnusedEval);
+    symbols[2].sc=AstStorageAuto;
+    flags[1]=CodegenSymbolUsed; assert(recipe(literal,64)==EmUnusedKeep); flags[1]=0;
+    options.opt=0; assert(recipe(literal,64)==EmUnusedKeep); options.opt=1;
+    emit.cleanups_disabled=true; assert(recipe(literal,64)==EmUnusedKeep); emit.cleanups_disabled=false;
+    attributes[3].flags=CcAttributeFlagOptnone; assert(recipe(literal,64)==EmUnusedKeep); attributes[3].flags=0;
+    state.top_symbol=4; attributes[4].flags=CcAttributeFlagOptnone; assert(recipe(literal,64)==EmUnusedKeep);
+    state.top_symbol=0; attributes[4].flags=0;
+    attributes[1].cleanup=2; assert(recipe(literal,64)==EmUnusedKeep); attributes[1].cleanup=0;
+    attributes[1].used=1; assert(recipe(literal,64)==EmUnusedKeep); attributes[1].used=0;
+    attributes[1].asmname=1; assert(recipe(literal,64)==EmUnusedKeep); attributes[1].asmname=0;
+    symbols[1].flags=AstSymbolFlagAddressTaken; assert(recipe(literal,64)==EmUnusedKeep); symbols[1].flags=0;
+    const std::array<unsigned, 3> storage={AstStorageStatic,AstStorageExtern,AstStorageTypedef};
+    for(unsigned int k : storage){symbols[1].sc=k;assert(recipe(literal,64)==EmUnusedKeep);}
+    symbols[1].sc=AstStorageAuto;
+    const std::array<AstQualifiedType, 6> excluded={{AST_QUALIFIED_TYPE(AstTypeInt,AstQualifierVolatile),AST_QUALIFIED_TYPE(AstTypeKindCount,0),AST_QUALIFIED_TYPE(AstTypeKindCount+1,0),
+        AST_QUALIFIED_TYPE(AstTypeInt128,0),AST_QUALIFIED_TYPE(AstTypeDouble,0),AST_QUALIFIED_TYPE(AstTypePointer,0)}};
+    for(unsigned int k : excluded) {
+        symbols[1].ty=k; assert(recipe(literal,64)==EmUnusedKeep);
+    }
+    reset();
+    unsigned chain=make(AstNodeNumber,0,0,0,0,INT);
+    for(unsigned k=0;k<63;k++) chain=make(AstNodeCast,AstCastInteger,chain,0,0,INT);
+    assert(recipe(chain,63)==EmUnusedEval && recipe(chain,64)==EmUnusedOmit);
+    chain=make(AstNodeCast,AstCastInteger,chain,0,0,INT);
+    assert(recipe(chain,64)==EmUnusedEval && recipe(chain,65)==EmUnusedOmit);
+    return 0;
+}
+} // namespace codegen
+
+int main() { return codegen::test_main(); }

@@ -1,0 +1,12 @@
+_ZN6Sprite7ResolveEPKS_i weak comdat
+_ZN6SpriteC2Ev weak comdat
+_ZN6SpriteD0Ev weak comdat
+_ZN6SpriteD2Ev weak comdat
+_ZN8ConcreteC2Ev weak comdat
+_ZN8ConcreteD0Ev weak comdat
+_ZN8ConcreteD2Ev weak comdat
+_ZN8Resolver9DoResolveEi weak comdat
+_ZNK8Concrete7ResolveEi weak comdat
+_ZTV6Sprite weak comdat
+_ZTV8Concrete weak comdat
+main global

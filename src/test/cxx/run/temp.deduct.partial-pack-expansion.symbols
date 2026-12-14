@@ -1,0 +1,12 @@
+_Z3oneIJiiEEi1LIJDpT_EE weak comdat
+_Z3oneIiEi1LIJT_EE weak comdat
+_Z4bothIJEJEEi1LIJDpT_EES0_IJDpT0_EE weak comdat
+_Z4bothIiJEJEEi1LIJT_DpT0_EES0_IJDpT1_EE weak comdat
+_Z4headIiEi1LIJT_EE weak comdat
+_Z4headIiJiEEi1LIJT_DpT0_EE weak comdat
+_Z6calleeIiEiPFvT_E weak comdat
+_Z7pointerIiEiP1LIJT_EEi weak comdat
+_Z9referenceIiEiRK1LIJT_EE weak comdat
+_Z9referenceIiJiEEiRK1LIJT_DpT0_EE weak comdat
+_Z9takes_inti global
+main global

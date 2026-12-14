@@ -1,0 +1,12 @@
+_Z4makei global
+_Z4moveI5plainEOT_RS1_ weak comdat
+_Z4moveI6configEOT_RS1_ weak comdat
+_ZN5ownerC2Ev weak comdat
+_ZN5owneraSEOS_ weak comdat
+_ZN5plainC2Ev weak comdat
+_ZN6config5emptyEv weak comdat
+_ZN6configC2Ev weak comdat
+_ZN6configaSEOS_ weak comdat
+_ZZ4mainENK3$_0clEv local
+main global
+moves global

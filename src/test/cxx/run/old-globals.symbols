@@ -1,0 +1,26 @@
+_GLOBAL__sub_I_old_globals.cpp local
+_ZL10registered local
+_ZL1a local
+_ZL1b local
+_ZL1d local
+_ZL1k local
+_ZL2r1 local
+_ZL2r2 local
+_ZL4nextv local
+_ZL5calls local
+_ZL5ended local
+_ZL6expect local
+_ZN3RegC2Ei weak comdat
+_ZN3RegD1Ev global
+_ZN3RegD2Ev global
+_ZN4DfltC2Ev weak comdat
+_ZN4DfltD2Ev weak comdat
+__cxx_global_var_init local
+__cxx_global_var_init.1 local
+__cxx_global_var_init.2 local
+__cxx_global_var_init.3 local
+__cxx_global_var_init.4 local
+__cxx_global_var_init.5 local
+__cxx_global_var_init.6 local
+c global
+main global

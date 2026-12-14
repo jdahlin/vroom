@@ -1,6 +1,8 @@
 /* vcc arm64 code generator: labels and branches */
 #include "common/attributes.h"
 #include "../../../codegen/codegen-internal.h"
+namespace codegen
+{
 
 VPRIV uint32_t a64_label_new(CodegenContext *e)
 {
@@ -100,3 +102,4 @@ VPRIV void a64_branch_test_bit_emit(CodegenContext *e, bool nz, int r, int bit,
     i->label = l;
     e->label_reference_counts[l]++;
 }
+} // namespace codegen

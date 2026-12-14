@@ -1,0 +1,4 @@
+_Z4pickI5plainEiv weak comdat
+_Z4pickI5sizedEiv weak comdat
+_ZN5sized5startIS_EEiv weak comdat
+main global

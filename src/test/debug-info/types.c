@@ -1,4 +1,4 @@
-/* bench/debug-info.py: every function's signature, as -g describes it, is clang's */
+/* vtest suite debug-info: every function's signature, as -g describes it, is clang's */
 #include <stdarg.h>
 #include <stddef.h>
 

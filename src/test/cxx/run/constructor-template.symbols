@@ -1,0 +1,12 @@
+_Z4kind4Pick global
+_Z4readPK6Holder global
+_Z7throughP4Zero global
+_ZN4PickC2IcvvEET_ weak comdat
+_ZN4PickC2IdvvEET_ weak comdat
+_ZN4PickC2IivEET_ weak comdat
+_ZN4Zero6answerEv weak comdat
+_ZN4ZeroC2IivEET_ weak comdat hidden
+_ZN6HolderC2IiEEPT_ weak comdat
+_Zlt4Zero7Ordered weak comdat
+_Zlt7Ordered4Zero weak comdat
+main global

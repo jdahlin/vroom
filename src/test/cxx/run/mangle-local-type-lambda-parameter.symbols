@@ -1,0 +1,12 @@
+_Z1fIiEiT_ weak comdat
+_Z1fIlEiT_ weak comdat
+_Z1hv global
+_Z1kv global
+_ZN2ns8local_inIiEEiT_ weak comdat
+_ZSt8local_ofIiEiT_ weak comdat
+_ZZ1fIiEiT_ENKUlZS_IiEiS0_E1LE_clES1_ weak comdat
+_ZZ1fIlEiT_ENKUlZS_IlEiS0_E1LE_clES1_ weak comdat
+_ZZ1hvENK3$_0clEZ1hvE1M local
+_ZZN2ns8local_inIiEEiT_ENKUlZNS0_IiEEiS1_E1LE_clES2_ weak comdat
+_ZZSt8local_ofIiEiT_ENKUlZS_IiEiS0_E1LE_clES1_ weak comdat
+main global

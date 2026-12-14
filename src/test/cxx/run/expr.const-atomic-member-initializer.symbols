@@ -1,0 +1,4 @@
+_Z8allocatev global
+_ZN7counterIiE4nextEv weak comdat
+_ZZ8allocatevE5index local
+main global

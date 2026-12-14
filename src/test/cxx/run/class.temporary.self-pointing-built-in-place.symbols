@@ -1,0 +1,6 @@
+_Z4makev global
+_ZN4listC2Ei weak comdat
+_ZNK4list3endEv weak comdat
+_ZNK4list4sizeEv weak comdat
+_ZNK4list5beginEv weak comdat
+main global

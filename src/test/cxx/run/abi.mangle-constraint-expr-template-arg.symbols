@@ -1,0 +1,3 @@
+_ZN6Holder3GetIL2Op0EQsr6TraitsIXclL_Z4TypeS1_ET_EEEE8is_basicEEiv weak comdat
+_ZN6Holder3GetIL2Op1EQeqclL_Z4TypeS1_ET_EL6OpType1EEEiv weak comdat
+main global

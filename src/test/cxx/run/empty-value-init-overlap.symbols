@@ -1,0 +1,5 @@
+_ZN4BaseC2Ej weak comdat
+_ZN4Pair6secondEv weak comdat
+_ZN7DerivedC2Ev weak comdat
+_ZnwmPv global
+main global

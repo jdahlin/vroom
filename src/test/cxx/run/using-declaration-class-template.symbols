@@ -1,0 +1,11 @@
+_Z3RefIiLi0EEPT_RKN1a1b1RIS0_XT0_EEE weak comdat
+_Z3RefIiLi1EEPT_RKN1a1b1RIS0_XT0_EEE weak comdat
+_Z3RefIiLi2EEPT_RKN1a1b1RIS0_XT0_EEE weak comdat
+_ZN1a1b1RIiLi0EEC2EPi weak comdat
+_ZN1a1b1RIiLi1EEC2EPi weak comdat
+_ZN1a1b1RIiLi2EEC2EPi weak comdat
+_ZNK1a1b1RIiLi0EE3getEv weak comdat
+_ZNK1a1b1RIiLi1EE3getEv weak comdat
+_ZNK1a1b1RIiLi2EE3getEv weak comdat
+main global
+x global

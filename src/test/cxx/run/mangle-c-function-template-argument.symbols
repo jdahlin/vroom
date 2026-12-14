@@ -1,0 +1,11 @@
+_Z2f12t1IL_Z4c_f0EE global
+_Z2f22t2IXadL_Z4c_f0EEE global
+_Z2f32t3IXadL_Z4mainEEE global
+_ZN2t1IL_Z4c_f0EEC2Ev weak comdat
+_ZN2t2IXadL_Z4c_f0EEEC2Ev weak comdat
+_ZN2t3IXadL_Z4mainEEEC2Ev weak comdat
+_ZZ4mainE4once local
+_ZZ7counterE1k local
+c_f0 global
+counter global
+main global

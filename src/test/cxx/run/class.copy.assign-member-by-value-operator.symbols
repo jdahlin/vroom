@@ -1,0 +1,18 @@
+_ZL5moves local
+_ZL6copies local
+_ZN3PtrC2EOS_ weak comdat
+_ZN3PtrC2ERKS_ weak comdat
+_ZN3PtrC2Ev weak comdat
+_ZN3PtraSES_ weak comdat
+_ZN4BothC2Ev weak comdat
+_ZN4BothaSERKS_ weak comdat
+_ZN5MovesC2Ev weak comdat
+_ZN5MovesaSEOS_ weak comdat
+_ZN5PieceC2Ev weak comdat
+_ZN5PieceaSEOS_ weak comdat
+_ZN5PieceaSERKS_ weak comdat
+_ZN6HolderC2Ev weak comdat
+_ZN6HolderaSEOS_ weak comdat
+_ZZ4mainEN1WC2Ev local
+_ZZ4mainEN1WaSERKS_ local
+main global

@@ -131,7 +131,7 @@ count as exceptions on Wasm, not as passes.  G1/G2 remain open; among other
 things a separate `nullptr_t` type identity is missing.
 
 ### S2b Diagnostics for new C programmers — test corpus done
-`bench/vcc-onboarding.py` runs 25 concrete mistakes, with repaired code and
+`vtest suite onboarding` runs 25 concrete mistakes, with repaired code and
 intentionally valid neighbouring code for each case (25 case files with 75 C
 examples).  The contracts check content, location and level as well as ID,
 JSON/text and SARIF.  A link case explicitly shows the external linker's
@@ -160,7 +160,7 @@ remain.
 After the fix of void lvalues: 1562 passed, 54 failures, **no vcc
 crashes**, the same 398 skipped and two clang crashes.
 
-`bench/vcc-torture-execute.py -j 6 --target x86_64-linux-gnu` now runs
+vtest suite gcc-execute -j 6 --target x86_64-linux-gnu` now runs
 IEEE and builtins, with the companion files and suite main.  `--target
 aarch64-linux-gnu` runs under QEMU.  IEEE: 49 passed, no failures and
 30 filtered on both targets.  Conditional directives that the rig does not
@@ -270,12 +270,12 @@ full S4 pass sweep is claimed.
 on Linux x86-64 and arm64, both unity and nonunity.  Strict C89/C90 does not
 read digraphs; C94 and GNU89 do.  Selection statements/loops get their own
 implicit scopes only in C99, while explicit blocks always keep their scope.
-`bench/vcc-c90.py` checks seven modes against clang, token pasting,
+`vtest suite gcc-dg` checks seven modes against clang, token pasting,
 stdin/-D and 21 mixed header-cache jobs per target/build.  Full PP parity
 is 920/920 in both cmp and batch before and after the lexer change; sema run
 + batch is 887/887 afterwards.  No upstream flag has been removed.
 
-`bench/vcc-gcc-dg.py -j 6 --target x86_64-linux-gnu` runs direct
+vtest suite gcc-dg -j 6 --target x86_64-linux-gnu` runs direct
 `gcc.dg/*.c` with `dg-do run` (1276 files) and direct
 `gcc.dg/torture/*.c` (2208 files).  `--target aarch64-linux-gnu` uses
 QEMU and a Linux sysroot.  The harness reads target filters, options and

@@ -1,0 +1,14 @@
+vtest-expect exit=0
+A(9)
+conv 9
+~A(9) live=0
+A(4)
+conv 4
+S live=1
+~A(4) live=0
+A(7)
+conv 7
+~A(7) live=0
+A(3)
+~A(3) live=0
+6 8 6 0

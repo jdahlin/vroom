@@ -6,24 +6,23 @@
  *
  *     ::vcc_claim::pointer_to<::vcc_claim::const_<int>>
  *
- * bench/cxx-sema.py has clang compile, just after the expression's
- * declaration,
- *
- *     static_assert(__is_same(decltype((E)), CLAIM));
- *
- * where [dcl.type.decltype]/1 makes decltype((E)) the type T of E for a
- * prvalue, T& for an lvalue and T&& for an xvalue: the claim says both.
+ * vtest's cxx-sema suite compares it with clang's canonical type and value
+ * category of the expression at the same place (recorded by
+ * bench/cxx-sema-snapshot.py), where [dcl.type.decltype]/1 makes
+ * decltype((E)) the type T of E for a prvalue, T& for an lvalue and T&& for an
+ * xvalue: the claim says both.
  *
  * A line per expression:
  *
- *     FILE <tab> LINE:COLUMN <tab> EXPRESSION <tab> CLAIM [<tab> VALUE]
+ *     FILE <tab> LINE:COLUMN <tab> LINE:COLUMN-LINE:COLUMN <tab> EXPRESSION
+ *          <tab> CLAIM [<tab> VALUE]
  *
- * with LINE:COLUMN just after the declaration, as
- * -fcxx-dump=expression-claims writes it, and from C++11 on the value of a constant
- * prvalue of integral, float or double type (an integer literal, or a
- * hexadecimal floating literal), which bench/cxx-sema.py checks as
- *
- *     static_assert((E) == VALUE);
+ * with the first LINE:COLUMN just after the declaration, as
+ * -fcxx-dump=expression-claims writes it, the second the expression's first
+ * token and the end of its last (what keys clang's record), and from C++11 on
+ * the value of a constant prvalue of integral, float or double type (an
+ * integer literal, or a hexadecimal floating literal), which the suite
+ * compares with the value clang evaluates.
  *
  * The encoding is checked by -fcxx-dump=selftest.  Included by
  * analysis.cpp inside namespace cplusplus.

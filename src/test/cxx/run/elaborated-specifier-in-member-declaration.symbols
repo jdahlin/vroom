@@ -1,0 +1,4 @@
+_ZNK1T4makeEi weak comdat
+_ZNK1T6recordEv weak comdat
+_ZNK1T7type_ofEi weak comdat
+main global

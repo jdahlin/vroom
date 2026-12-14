@@ -1,0 +1,13 @@
+_Z1hv weak comdat
+_ZGVZ1hvE1d weak comdat
+_ZGVZN1K1fIiEEivE1a weak comdat
+_ZGVZN1K1fIiEEivE1b weak comdat
+_ZGVZN1K1gEvE1c weak comdat
+_ZL3src local
+_ZN1K1fIiEEiv weak comdat
+_ZN1K1gEv weak comdat
+_ZZ1hvE1d weak comdat
+_ZZN1K1fIiEEivE1a weak comdat
+_ZZN1K1fIiEEivE1b weak comdat
+_ZZN1K1gEvE1c weak comdat
+main global

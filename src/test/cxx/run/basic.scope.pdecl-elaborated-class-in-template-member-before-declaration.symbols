@@ -1,0 +1,4 @@
+_ZN4yaml2IOC2Ev weak comdat
+_ZN4yaml4readERNS_2IOERi global
+_ZN4yaml9has_inputIiE4callIiEEiPFvRNS_2IOERiERT_ weak comdat
+main global

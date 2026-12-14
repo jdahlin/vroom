@@ -1,0 +1,5 @@
+_ZGR10nested_ref_ local
+_ZGR10subobj_ref_ local
+main global
+nested_ref global
+subobj_ref global

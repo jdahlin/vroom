@@ -6,9 +6,9 @@
 #include <array>
 #include "lowering-internal.h"
 #include "port/cpu.h"
-
 namespace codegen
 {
+
 namespace
 {
 
@@ -331,5 +331,4 @@ VPRIV void x64_vir_asm_lower(X64VirContext *L, uint32_t b, const vir::Insn *in,
             x64_mov(e, d, from);
     }
 }
-
 } // namespace codegen

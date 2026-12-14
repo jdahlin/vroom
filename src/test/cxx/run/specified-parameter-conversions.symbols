@@ -1,0 +1,5 @@
+_Z1fIiEi4spanIKT_ES3_ weak comdat
+_Z1gIiEii4spanIP4tarrIT_EES0_IKiE weak comdat
+_ZN4spanIKiEC2ILi3EEERAT__S0_ weak comdat
+_ZN4spanIP4tarrIiEEC2ILi2EEERAT__S2_ weak comdat
+main global

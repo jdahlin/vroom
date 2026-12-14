@@ -1,0 +1,15 @@
+_Z11sum_defaultIJiiiiEEiDpT_ weak comdat
+_Z12sum_ref_initIJiiEEiDpT_ weak comdat
+_Z4loadIiET_PKS0_ weak comdat
+_Z5load4IPiEiT_ weak comdat
+_Z7sum_refIJiiEEiDpRT_ weak comdat
+_Z8sum_copyIJiiiEEiDpT_ weak comdat
+_Z8sum_initIJiiEEiDpT_ weak comdat
+_ZZ11sum_defaultIJiiiiEEiDpT_ENKUlvE_clEv weak comdat
+_ZZ12sum_ref_initIJiiEEiDpT_ENKUlvE_clEv weak comdat
+_ZZ4loadIiET_PKS0_ENKUlTpTni3seqIJXspT_EEEE_clIJLi0EEEEDaS4_ weak comdat
+_ZZ5load4IPiEiT_ENKUlTpTni3seqIJXspT_EEEE_clIJLi0ELi1ELi2ELi3EEEEDaS3_ weak comdat
+_ZZ7sum_refIJiiEEiDpRT_ENKUlvE_clEv weak comdat
+_ZZ8sum_copyIJiiiEEiDpT_ENKUlvE_clEv weak comdat
+_ZZ8sum_initIJiiEEiDpT_ENKUlvE_clEv weak comdat
+main global

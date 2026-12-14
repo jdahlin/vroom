@@ -1,0 +1,18 @@
+_Z4nextIdET_S0_ weak comdat
+_Z4nextIiET_S0_ weak comdat
+_Z8use_nextv global
+_ZN3boxIdE3setEd weak comdat
+_ZN3boxIiE3setEi weak comdat
+_ZN3boxIiE7addressEv weak comdat
+_ZNK3boxIPiE4loadEv weak comdat
+_ZNK3boxIdE3getEv weak comdat
+_ZNK3boxIdE5twiceEv weak comdat
+_ZNK3boxIiE3getEv weak comdat
+_ZNK3boxIiE5twiceEv weak comdat
+_ZNK7countedIiLi3EE3sumEv weak comdat
+_ZNK7countedIiLi3EE4sizeEv weak comdat
+_ZNK7countedIlLi2EE3sumEv weak comdat
+_ZNK7countedIlLi2EE4sizeEv weak comdat
+early global
+first_use global
+main global

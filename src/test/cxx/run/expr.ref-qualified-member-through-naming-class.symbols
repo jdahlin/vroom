@@ -1,0 +1,27 @@
+_ZN5Proxy6createEi weak comdat
+_ZN5ProxyC2Ei weak comdat
+_ZN5ProxyD0Ev weak comdat
+_ZN5ProxyD2Ev weak comdat
+_ZN6Mirror6createEi weak comdat
+_ZN6MirrorC2Ev weak comdat
+_ZN6MirrorD0Ev weak comdat
+_ZN6MirrorD2Ev weak comdat
+_ZN6Proxy1CI25ProxyEi weak comdat
+_ZN6Proxy1D0Ev weak comdat
+_ZN6Proxy1D2Ev weak comdat
+_ZN6Proxy2CI25ProxyEi weak comdat
+_ZN6Proxy2D0Ev weak comdat
+_ZN6Proxy2D2Ev weak comdat
+_ZNK5Proxy5plainEi weak comdat
+_ZNK5Proxy6hiddenEi weak comdat
+_ZNK6Mirror11differencesEi weak comdat
+_ZNK6Mirror3idsEv weak comdat
+_ZNK6Mirror4bothEi weak comdat
+_ZTV5Proxy weak comdat
+_ZTV6Mirror weak comdat
+_ZTV6Proxy1 weak comdat
+_ZTV6Proxy2 weak comdat
+_ZThn16_N6Mirror6createEi weak comdat
+_ZThn16_N6MirrorD0Ev weak comdat
+_ZThn16_N6MirrorD1Ev weak comdat
+main global

@@ -2,6 +2,8 @@
 
 #include "common/literal.h"
 #include "lowering-internal.h"
+namespace codegen
+{
 
 /* ptradd i (operands collected) with a constant offset, used once, by the next
  * instruction as its address: that adds the offset (its base's register is still
@@ -265,3 +267,4 @@ VPRIV bool a64_vir_chain_fold(A64VirContext *L, uint32_t b, uint32_t i,
     }
     return false;
 }
+} // namespace codegen

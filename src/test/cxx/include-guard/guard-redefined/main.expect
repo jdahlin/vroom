@@ -1,0 +1,15 @@
+int
+a
+=
+0;
+int
+a
+=
+1;
+int
+end
+=
+2
++
+3;
+--diagnostics

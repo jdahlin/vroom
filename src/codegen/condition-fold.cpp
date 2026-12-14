@@ -10,6 +10,8 @@
  * floating-point facts (E->ffacts) but changes nothing.
  */
 #include "codegen-internal.h"
+namespace codegen
+{
 
 /* jump to l if n's truth == jump_if; returns the constant truth or -1 */
 /* e >> 0, e << 0: e */
@@ -385,3 +387,4 @@ VPRIV int codegen_condition_fold(CodegenContext *e, uint32_t n)
         return (m & 2) != 0;
     return -1;
 }
+} // namespace codegen

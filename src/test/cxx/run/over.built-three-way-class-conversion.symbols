@@ -1,0 +1,6 @@
+_ZN3RepC2ENS_4EnumE weak comdat
+_ZN5PlainC2ENS_4EnumE weak comdat
+_ZNK3Rep5valueEv weak comdat
+_ZNK5PlaincvNS_4EnumEEv weak comdat
+_Zss3RepS_ weak comdat
+main global

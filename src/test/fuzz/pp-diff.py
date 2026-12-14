@@ -22,7 +22,8 @@ from multiprocessing import Pool
 H = os.path.dirname(os.path.abspath(__file__))
 R = os.path.dirname(os.path.dirname(os.path.dirname(H)))	# src/test/fuzz/ -> the checkout
 sys.path.insert(0, f'{R}/bench')
-from hostenv import BUILD
+LINUX = sys.platform == 'linux'
+BUILD = os.environ.get('VCC_BUILD') or os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))), 'build', 'linux/src' if LINUX else 'src')
 CL = '/opt/homebrew/opt/llvm/bin/clang'
 VPP = f'{BUILD}/vpp'
 NAMES = ['main', 'a.h', 'b.h', 'sys/c.h']

@@ -79,7 +79,7 @@ bench/vcc-same.py --base DIR -j 3                   (VCC_BIN=$PWD/build/u)
                                                     # c1 is the direct path, c2/s2/d2 the VIR path (-O2): identical too
 bench/vcc-ctests.py -j 3 -O3 --suite vcc --no-cache --bin-dir build/u
 bench/vir-test.py -j 3 --bin-dir build/u ; bench/vir-alloc.py ; bench/vir-exposure.py
-python3 bench/vcc-vir-x86.py --bin-dir build/u      # x86-64's VIR lowering (CI's x86-64 job runs it too)
+build/u/vtest suite vir-x86     # x86-64's VIR lowering (CI's x86-64 job runs it too)
 ```
 
 `vcc-same.py`'s known 8 differences (mode `e` on files that include
@@ -375,7 +375,7 @@ decision 6):
 | `instructions.c` | `vx_ins` |
 | `function.c` | `vx_block`, `vx_twice`, `vw_x64` |
 
-Proof adds: `bench/vcc-vir-x86.py`, and CI's x86-64 job (`bench/vcc-x86.py
+Proof adds: `vtest suite vir-x86`, and CI's x86-64 job (`bench/vcc-x86.py
 --suite vcc --objcmp`) green.
 
 #### 2e. One lowering driver (Q-VIRB-02)
@@ -429,7 +429,7 @@ facilities" below (`VVECTOR_NEED`), and the driver keeps calling each
 target's own until then.
 
 Proof: as for 2d (`bench/vcc-same.py`, its direct and VIR modes,
-`bench/vcc-vir-x86.py`, CI's x86-64 job), and `-fno-rotate-loops` and
+`vtest suite vir-x86`, CI's x86-64 job), and `-fno-rotate-loops` and
 `-fno-shrink-wrap` each once on the VIR path against the base run with the
 same option (`bench/vcc-same.py --modes c2,s3 --vflags F --base-vflags F`).
 
@@ -444,7 +444,7 @@ prove them.  **Proof for every sub-step** is VIR-MIGRATION's "Validation":
 bench/vcc-ctests.py -j 3 --no-cache -O3                            # the C suites under qemu
 bench/vcc-ctests.py -j 3 --no-cache -O3 --cpu cortex-a53           # without LSE
 bench/vcc-abi.py ; bench/vcc-abi.py --host                         # cross-compiler calls; natively (Apple); -O2: VIR
-python3 bench/vcc-vir-x86.py --bin-dir build/u                     # x86-64's VIR lowering
+build/u/vtest suite vir-x86                    # x86-64's VIR lowering
 bench/vccd-kbuild.sh work/build-vir -j 3                           # when work/ exists (the kernel's -O2: VIR), then:
 python3 bench/boot-test.py --kernel work/build-vir/arch/arm64/boot/Image --timeout 60
 bench/pg/build.sh vcc                                              # meson test: the same pass set as clang's
@@ -485,7 +485,7 @@ one after another.
 | 3.2 | `record_argument_or_result` 1 127, with `record_argument`, `record_parameter`, `record_result` | `codegen/vir/lower-call.c` (`vw_classify`, `vw_sig`, `vw_group`, `vw_call`, `vw_params`, `vw_ret`), `codegen/vir/lower-control.c` (`vw_retrec`), `arch/a64/vir/calling-convention.c`, `arch/a64/vir/calls.c`, `arch/a64/vir/function.c`; `src/vir/verify.c` only if a signature group needs a new rule | WORK-codegen-surviving step 8 (AAPCS64 classification as a function of the type, no records) |
 | 3.3 | `variadic_function` 212, with `variadic_start`, `variadic_argument` | `codegen/vir/lower-call.c` (`vw_params`), `codegen/vir/lower-control.c` (`vw_va_start`, `vw_va_arg`), `arch/a64/vir/calls.c`, `arch/a64/vir/function.c` (register save areas in the frame) | |
 | 3.4 | `wide_integer` 209 (`__int128`), with `bit_precise_integer` | `codegen/vir/lower-value.c` (the stubs `vw_wconst`, `vw_wbin`, `vw_wun`, `vw_wcmp`, `vw_wcvt`, `vw_bigconst` .. `vw_bigcvt`: pairs of i64 operations on the pre-IR), `codegen/vir/lower-memory.c` (`vw_i128mem`, `vw_ldmem`) | |
-| 3.5 | `unsupported_instruction` 65 (`acas`, `axchg`) | `arch/a64/vir/instructions.c` (LSE `cas`/`swp`; LL/SC under `--cpu cortex-a53`); proof adds `bench/vcc-atomic.py --target aarch64-linux-gnu` | a record opcode, if one is missing, from WORK-codegen-surviving |
+| 3.5 | `unsupported_instruction` 65 (`acas`, `axchg`) | `arch/a64/vir/instructions.c` (LSE `cas`/`swp`; LL/SC under `--cpu cortex-a53`); proof adds ``vtest suite atomic` --target aarch64-linux-gnu` | a record opcode, if one is missing, from WORK-codegen-surviving |
 | 3.6 | `unsupported_floating_type` 48 | `codegen/vir/lower-value.c` (`vw_fty` and the libcalls of long double, `_Float16`, `__bf16`, `__float128`), `codegen/vir/lower-call.c` | |
 | 3.7 | `stack_pointer` 37 and `alloca` 15: the dynamic stack | `codegen/vir/lower-control.c` (`vw_spget`, `vw_spset`, `vw_alloca`); a new VIR opcode if SPEC-vir has none: `src/vir/table.c`, `include/vir/vir.h`, `vir/verify.c`, `vir/print.c`, `vir/parse.c`, `vir/alloc.c` (frame pointer kept), SPEC-vir 7 and 12, new `test/vir/` cases; `arch/a64/vir/instructions.c`, `arch/a64/vir/function.c` | 2c, if `src/vir/` is touched |
 | 3.8 | `switch_bit_set` 27 | `codegen/vir/lower-value.c` (`vw_switch_bitset`: the recipe as `and`/`shl`/`brif` on the pre-IR, as `arch/x64/codegen/switch-bitset.c` does with `LO()`) | |

@@ -1,0 +1,6 @@
+_Z3endI7stack_aE8iteratorIT_EPKS2_ weak comdat
+_Z5beginI7stack_aE8iteratorIT_EPKS2_ weak comdat
+_ZN8iteratorI7stack_aEppEv weak comdat
+_ZNK8iteratorI7stack_aEdeEv weak comdat
+_ZNK8iteratorI7stack_aEneERKS1_ weak comdat
+main global

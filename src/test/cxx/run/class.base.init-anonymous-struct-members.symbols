@@ -1,0 +1,8 @@
+_ZN4TypeC2ENS_4KindE weak comdat
+_ZN4TypeC2Ev weak comdat
+_ZN4TypeC2INS_5EmptyEEENS_4KindEhjRKT_ weak comdat
+_ZNK4Type4bitsEv weak comdat
+_ZNK4Type4kindEv weak comdat
+_ZNK4Type5IsAnyEv weak comdat
+_ZNK4Type8payload1Ev weak comdat
+main global

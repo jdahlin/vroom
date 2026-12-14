@@ -1,3 +1,4 @@
+/* vcc-requires: cpu-has=avx2 cpu-has=avx512f cpu-has=avx512bw cpu-has=avx512dq */
 /* The halves of 256- and 512-bit integer vectors: vextracti128 and
  * vextracti64x4, the low and the high one; AVX2 and AVX-512 CPUs only */
 #include "x86-cpu.h"

@@ -167,7 +167,7 @@ be relative or empty).  Six more request fields travel as environment variables 
 `VCC_DIAG_DEDUP`.  The reply shares one int32 between exit statuses and three control codes.
 
 **rsh and shim.**  The subset is written down once, as a grammar, in `rsh.h:9-21`; `bail_char`
-(`rsh.c:60`) is its executable form and `bench/vsh-test.py` its test against dash.  Drift from
+(`rsh.c:60`) is its executable form and `vtest suite vsh` its test against dash.  Drift from
 the grammar, all on the safe side: `/bin/mkdir` is accepted (`rsh.c:386`), `trap` with `EXIT` or
 `0` declines (`:331-334`), an empty `xargs` input declines (`:308`), `2>file` declines (`:126`).
 `shim.c` is one source and two binaries (`vcc`; `vsh/sh` with `-DVSH`); `vld`, `vas`, `var`,
@@ -309,7 +309,7 @@ programs; host SIMD), **job** (`ppd` job, `dstore_job`, fixdep's `job`, vpp's `j
    environment (`ppd_env.envp`), so `VCC_NOOPT=1 make` works under vccd and the server's own
    environment stops mattering; X and D are deleted.  Recommendation: (b).  It changes what a
    knob set in the server's shell does: the harnesses that put a job knob in a private vccd's
-   environment must move it to the client (`var-cmp.py:113`; `vbench.py` and `vcc-stress.py`
+   environment must move it to the client (`var-cmp.py:113`; `vbench.py` and `vtest suite stress`
    mention both and need a look).
 2. **Option table and unknown options.**  Table-driven parsing (Q-drv-01) is recommended either
    way.  The behaviour question is separate: today an unknown option is ignored by the compiler

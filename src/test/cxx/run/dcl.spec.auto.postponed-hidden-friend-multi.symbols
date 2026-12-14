@@ -1,0 +1,5 @@
+_ZN7TypedefIi4Tag2J3OpsEEC2Ei weak comdat
+_ZN7TypedefIj4Tag1J3OpsEEC2Ej weak comdat
+_ZplRK7TypedefIi4Tag2J3OpsEES4_ weak comdat
+_ZplRK7TypedefIj4Tag1J3OpsEES4_ weak comdat
+main global

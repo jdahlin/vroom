@@ -1,0 +1,5 @@
+_Z4makePKci global
+_Z4makePi global
+_Z4takeiPFiPiE global
+_ZN1RC2EiPFiPiE weak comdat
+main global

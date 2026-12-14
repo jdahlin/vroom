@@ -5,6 +5,8 @@
 #include <bit>
 #include "common/literal.h"
 #include "../codegen-internal.h"
+namespace codegen
+{
 
 VPRIV bool em_sdivpow2(cc::Context *c, cc::AstQualifiedType ty, int op,
                        I128 rhs, EmSdivpow2Recipe *r)
@@ -35,3 +37,4 @@ VPRIV bool em_sdivpow2(cc::Context *c, cc::AstQualifiedType ty, int op,
                     .negative = d < 0, .remainder = op == lex::LexTokenPercent);
     return true;
 }
+} // namespace codegen

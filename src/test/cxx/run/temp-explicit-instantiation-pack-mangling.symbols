@@ -1,0 +1,11 @@
+_Z3allIJLb1ELb0EEEbv weak comdat
+_Z3allITpTnbJEEbv weak comdat
+_Z3anyITpTnbJEEbv weak comdat
+_Z3sumIJLi1ELi2ELi3EEEiv weak comdat
+_Z3sumITpTniJEEiv weak comdat
+_Z4headILi1EJLi2EEEiv weak comdat
+_Z4lastITpTniJEEiv weak comdat
+_Z5totalIiTpTnT_JLi1ELi2EEES0_v weak comdat
+_Z5touchIJLi7ELi8EEEvPi weak comdat
+_Z5touchITpTniJEEvPi weak comdat
+main global

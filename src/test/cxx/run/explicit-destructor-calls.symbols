@@ -1,0 +1,38 @@
+_Z11destroy_refI5PlainEvRT_ weak comdat
+_Z12scalar_aliasPi global
+_Z17destroy_qualifiedI5PlainEvPT_ weak comdat
+_Z17destroy_qualifiedIiEvPT_ weak comdat
+_Z7advancePi global
+_Z7destroyI5PlainEvPT_ weak comdat
+_Z7destroyIdEvPT_ weak comdat
+_Z7destroyIiEvPT_ weak comdat
+_ZL3log local
+_ZL4notei local
+_ZL6logged local
+_ZN1N2NsD2Ev weak comdat
+_ZN4BaseC2Ev weak comdat
+_ZN4BaseD0Ev weak comdat
+_ZN4BaseD2Ev weak comdat
+_ZN4LeafC2Ev weak comdat
+_ZN4LeafD0Ev weak comdat
+_ZN4LeafD2Ev weak comdat
+_ZN5OwnedI5PlainE2atEi weak comdat
+_ZN5OwnedI5PlainE4pushEv weak comdat
+_ZN5OwnedI5PlainEC2Ev weak comdat
+_ZN5OwnedI5PlainED2Ev weak comdat
+_ZN5PlainD2Ev weak comdat
+_ZN6HolderD2Ev weak comdat
+_ZN6MemberD2Ev weak comdat
+_ZN7DerivedC2Ev weak comdat
+_ZN7DerivedD0Ev weak comdat
+_ZN7DerivedD2Ev weak comdat
+_ZTV4Base weak comdat
+_ZTV4Leaf weak comdat
+_ZTV7Derived weak comdat
+_ZnwmPv global
+buffer global
+held global
+leaf global
+main global
+ns global
+steps global

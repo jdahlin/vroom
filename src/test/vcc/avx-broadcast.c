@@ -1,3 +1,4 @@
+/* vcc-requires: cpu-has=avx2 cpu-has=avx512f cpu-has=avx512bw */
 /* 256- and 512-bit vectors of one runtime value in every element (broadcast
  * as 8, 16, 32 or 64 bits), and shifts by two constants in a row; results the
  * same as clang's.  Each half runs only on a CPU that has it. */

@@ -1,0 +1,4 @@
+_Z11assume_condb weak comdat
+_Z1fi global
+_ZL5calls local
+main global

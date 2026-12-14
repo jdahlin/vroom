@@ -1,0 +1,11 @@
+_ZL4takei local
+_ZL8take_ptrPKc local
+_ZN2XBcviEv weak comdat
+_ZN2YbcvcEv weak comdat
+_ZN4SlotcvRiEv weak comdat
+_ZNK3PtrcvPKcEv weak comdat
+_ZNK4FlagcvbEv weak comdat
+_ZNK5OthercvPKcEv weak comdat
+_ZNK6HidingcviEv weak comdat
+_ZNK6NumbercviEv weak comdat
+main global

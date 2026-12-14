@@ -1,0 +1,5 @@
+_Z5clampIeEiT_ weak comdat
+_ZN8durationC2Ee weak comdat
+_ZNK8duration4lessERKS_ weak comdat
+_ZZ4mainE5limit local
+main global

@@ -10,6 +10,8 @@
 #define VCC_CODEGEN_WALK_DIVISION_SIGNED_POWER_OF_TWO_H
 
 #include "common/literal.h"
+namespace codegen
+{
 
 /* All operations consume their input register; retain a separate bias for %. */
 template <class Target>
@@ -59,4 +61,5 @@ walker_divide_signed_power_of_two(CodegenContext *e, cc::AstQualifiedType t,
     return a;
 }
 
+} // namespace codegen
 #endif

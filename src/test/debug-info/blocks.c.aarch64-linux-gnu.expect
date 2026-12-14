@@ -1,0 +1,2 @@
+main () -> int:DW_ATE_signed:4
+work ("n":int:DW_ATE_signed:4) -> int:DW_ATE_signed:4

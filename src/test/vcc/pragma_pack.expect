@@ -1,0 +1,7 @@
+vtest-expect exit=0
+A 5 1
+B 6 2
+C 12 4
+D 8 4
+E 5 1
+F 8 4

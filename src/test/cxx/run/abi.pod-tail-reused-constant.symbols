@@ -1,0 +1,11 @@
+_ZL7numbers local
+_ZN4BaseC2Ev weak comdat
+_ZN4Head5touchEv weak comdat
+_ZN5ArrayIiLi4EEC2Ev weak comdat
+_ZNK4Base4kindEv weak comdat
+_ZNK5ArrayIiLi4EE4kindEv weak comdat
+_ZTV4Base weak comdat
+_ZTV4Tail weak comdat
+_ZTV5ArrayIiLi4EE weak comdat
+main global
+tail global

@@ -12,6 +12,8 @@
 #include "../walk/proto.h"
 #include "preir.h"
 #include "common/span.h"
+namespace codegen
+{
 
 /* growable words; kept from one function to the next */
 struct VirbuildWords {
@@ -445,3 +447,4 @@ VPRIV void virbuild_dominator_ssa_free(VirbuildContext *V)
     free(D);
     V->dominator_ssa = nullptr;
 }
+} // namespace codegen

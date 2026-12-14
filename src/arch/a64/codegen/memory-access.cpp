@@ -2,6 +2,8 @@
 #include "port/jump.h"
 #include "common/literal.h"
 #include "../../../codegen/codegen-internal.h"
+namespace codegen
+{
 
 /* a stack slot: returns its offset (A64_REGISTER_FRAME base) */
 VPRIV int64_t a64_frame_slot_allocate(CodegenContext *e, uint64_t size,
@@ -229,3 +231,4 @@ VPRIV void a64_lvalue_store(CodegenContext *e, int rs, const CodegenLvalue *l,
         a64_record_emit_memory(e, A64OpSt, sz, 0, rs, b, off + extra);
     }
 }
+} // namespace codegen

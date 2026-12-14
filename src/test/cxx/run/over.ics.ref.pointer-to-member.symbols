@@ -1,0 +1,5 @@
+_ZN1T1fEv weak comdat
+_ZN1T1gEv weak comdat
+_ZN2ThC2IM1TFvvEJPS1_ELi0EEEOT_DpOT0_ weak comdat
+called global
+main global

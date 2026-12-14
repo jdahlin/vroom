@@ -1,0 +1,10 @@
+int
+a
+=
+0;
+int
+end
+=
+1;
+--diagnostics
+main.cpp:5:2: error: embedding a #include directive within macro arguments is not supported

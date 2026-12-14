@@ -1,0 +1,22 @@
+_ZL9destroyed local
+_ZN4Base1fEv weak comdat
+_ZN4BaseC2Ev weak comdat
+_ZN4BaseD0Ev weak comdat
+_ZN4BaseD2Ev weak comdat
+_ZN4D100C2Ev weak comdat
+_ZN4D100D0Ev weak comdat
+_ZN4D100D2Ev weak comdat
+_ZN4D555C2Ev weak comdat
+_ZN4D555D0Ev weak comdat
+_ZN4D555D2Ev weak comdat
+_ZN4Last1fEv weak comdat
+_ZN4LastC2Ev weak comdat
+_ZN4LastD0Ev weak comdat
+_ZN4LastD2Ev weak comdat
+_ZTV4Base weak comdat
+_ZTV4D100 weak comdat
+_ZTV4D555 weak comdat
+_ZTV4Last weak comdat
+_ZdlPv global
+_ZdlPvm global
+main global

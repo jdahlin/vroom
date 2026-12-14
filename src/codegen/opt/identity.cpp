@@ -9,6 +9,8 @@
  * the left operand's.
  */
 #include "../codegen-internal.h"
+namespace codegen
+{
 
 /* A recipe only: callers retain effects and normalize the retained value to ty. */
 VPRIV int em_bin_identity(cc::Context *c, cc::AstQualifiedType ty, int op,
@@ -77,3 +79,4 @@ VPRIV int em_bin_identity(cc::Context *c, cc::AstQualifiedType ty, int op,
         return EmIdNone;
     }
 }
+} // namespace codegen

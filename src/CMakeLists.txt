@@ -448,21 +448,26 @@ endif()
 vcc_tool(vpp HOST_LIBS OBJECTS vpp_main lex lib ${LEX_OBJECT} ${AS_OBJ} ${PP_OBJ}
   LINK_FLAGS ${vpp_ld})
 vcc_tool(vccd HOST_LIBS OBJECTS vccd_files lex lib mod_server ${LEX_OBJECT} ${AS_OBJ} ${PP_OBJ} ${VCCD_LD} ld_files)
-# vtest: compile, link (vlink) and run many tests in one process (x86-64 Linux)
+vcc_objects(virtest_files SOURCES bin/virtest/virtest.cpp bin/virtest/edit-test.cpp bin/virtest/gen-test.cpp)
+# vtest: compile, link (vlink) and run many tests in one process (x86-64 and arm64 Linux)
 set(vtest_dep "")
 include(CheckCXXSymbolExists)
 check_cxx_symbol_exists(gnu_get_libc_version gnu/libc-version.h VCC_HOST_GLIBC) # vtest's loader is glibc's (not musl)
-if(host_arch STREQUAL "x86_64" AND CMAKE_SYSTEM_NAME STREQUAL "Linux" AND VCC_HOST_GLIBC)
-vcc_objects(vtest_main SOURCES bin/vtest/vtest.cpp)
-vcc_tool(vtest HOST_LIBS OBJECTS vtest_main lex lib ${LEX_OBJECT} ${AS_OBJ} ${PP_OBJ} ${VCCD_LD} ld_files
+if((host_arch STREQUAL "x86_64" OR host_arch STREQUAL "aarch64") AND CMAKE_SYSTEM_NAME STREQUAL "Linux" AND VCC_HOST_GLIBC)
+file(GLOB vtest_suite_files CONFIGURE_DEPENDS "${SRC}/bin/vtest/suite-*.cpp") # a suite is one file, self-registering
+file(GLOB vtest_check_files CONFIGURE_DEPENDS "${SRC}/bin/vtest/check*.cpp") # a check is one file, self-registering
+vcc_objects(vtest_main SOURCES bin/vtest/vtest.cpp bin/vtest/suite.cpp bin/vtest/collect.cpp bin/vtest/host.cpp
+  bin/vtest/expect.cpp bin/vtest/gcc-directives.cpp bin/vtest/msvc-run.cpp bin/vtest/snapshot.cpp bin/vtest/snapshot-elf.cpp bin/vtest/check.cpp bin/vtest/native.cpp bin/vtest/regex.cpp bin/vtest/source-check.cpp bin/vtest/spec-grammar.cpp bin/vtest/sema-claims.cpp
+  ${vtest_suite_files} ${vtest_check_files})
+vcc_tool(vtest HOST_LIBS OBJECTS vtest_main virtest_files lex lib ${LEX_OBJECT} ${AS_OBJ} ${PP_OBJ} ${VCCD_LD} ld_files
   LINK_FLAGS ${vcc_ldflags} -pthread -ldl -lm -pie) # (position independent: the images it runs map at their own addresses, 0x200000 for a fixed one)
   set(vtest_dep vtest)
 endif()
 vcc_objects(vasm_main SOURCES bin/vasm/vasm.cpp)
 vcc_tool(vasm OBJECTS vasm_main lib ${AS_OBJ}
   LINK_FLAGS ${vcc_ldflags})
-vcc_objects(virtest_main SOURCES bin/virtest/virtest.cpp bin/virtest/edit-test.cpp bin/virtest/gen-test.cpp)
-vcc_tool(virtest HOST_LIBS OBJECTS virtest_main lib mod_vir mod_gen
+vcc_objects(virtest_main SOURCES bin/virtest/virtest-main.cpp)
+vcc_tool(virtest HOST_LIBS OBJECTS virtest_main virtest_files lib mod_vir mod_gen
   LINK_FLAGS ${vcc_ldflags})
 vcc_objects(viralloc_main SOURCES bin/viralloc/viralloc.cpp)
 vcc_objects(synthetic_target SOURCES vir/synthetic-target.cpp)
@@ -499,6 +504,9 @@ vcc_objects(task_test_main SOURCES test/port/task-test.c)
 vcc_objects(task_port SOURCES port/task.cpp)
 vcc_objects(task_fail SOURCES common/fail.cpp)
 vcc_tool(task-test OBJECTS task_test_main task_port task_fail)
+# process-test: port::process_run keeps argument boundaries and the exit code (ctest process-test)
+vcc_objects(process_test_main SOURCES test/port/process-test.cpp)
+vcc_tool(process-test OBJECTS process_test_main)
 # vcc: the vcc/vas/vld/var shim; vsh/sh: the same with -DVSH, make's SHELL
 vcc_objects(shim SOURCES bin/vcc/shim.cpp)
 vcc_tool(vcc-shim OUTPUT_NAME vcc OBJECTS shim LINK_FLAGS ${vcc_ldflags})
@@ -528,7 +536,7 @@ if(TARGET vtest AND TARGET libvcc)
   add_dependencies(vtest libvcc) # (the images vtest links take libvcc.a)
 endif()
 
-add_custom_target(vcc ALL DEPENDS ${libvcc_dep} vcc-shim vsh vccd ${vtest_dep} lextest vpp vlink vasm virtest viralloc task-test)
+add_custom_target(vcc ALL DEPENDS ${libvcc_dep} vcc-shim vsh vccd compile-commands ${vtest_dep} lextest vpp vlink vasm virtest viralloc task-test process-test)
 
 # ---- vbuild: a drop-in ninja (doc/PLAN-build.md), hosted C++20 ----
 add_executable(vbuild EXCLUDE_FROM_ALL bin/vbuild/main.cpp bin/vbuild/manifest.cpp

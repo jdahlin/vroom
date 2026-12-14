@@ -285,6 +285,8 @@ VPRIV void eh_frame_merge(ld::Context *ctx)
             free(rec);
             ctx->inputs.sections.v[si].kind =
                 ld::LdSectionKindNone; /* replaced by its records */
+            ctx->inputs.sections.v[si].eh_frame_start =
+                UINT32_MAX; /* (set below) */
         }
         /* the records in place of the first .eh_frame input */
         VVEC(uint32_t) out = {.v = nullptr};
@@ -320,6 +322,11 @@ VPRIV void eh_frame_merge(ld::Context *ctx)
         }
         for (uint32_t k = first; k < rest.n; k++)
             VVEC_PUSH(out, rest.v[k], ld::region_alloc);
+        /* a reference to the input section itself (crtbeginT.o's __EH_FRAME_BEGIN__) is to the start of its records */
+        for (auto section : id->sections)
+            if (ctx->inputs.sections.v[section].eh_frame_start == UINT32_MAX)
+                ctx->inputs.sections.v[section].eh_frame_start =
+                    out.v[out0] + 1;
         id = &ctx->script.input_descriptions.v[d];
         id->sections.v = out.v;
         id->sections.n = out.n;

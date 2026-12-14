@@ -1,0 +1,4 @@
+_Z3getIJLi1ELi2ELi3EEEiv weak comdat
+_Z4pickIJiiEEiDpT_ weak comdat
+_ZN4makeIJsiEE1fEv weak comdat
+main global

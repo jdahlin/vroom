@@ -1,0 +1,4 @@
+_ZN2SVIiECI23VarIiEEi weak comdat
+_ZN3VarIiEC2Ei weak comdat
+_ZNK3VarIiEcv7OpIndexEv weak comdat
+main global

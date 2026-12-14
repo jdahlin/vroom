@@ -1,0 +1,10 @@
+_ZL11constructed local
+_ZL6copied local
+_ZL9destroyed local
+_ZN4Info4makeEii weak comdat
+_ZN4InfoC2Eii weak comdat
+_ZN4InfoD2Ev weak comdat
+_ZN6HolderC2Ei weak comdat
+_ZN6HolderC2Ev weak comdat
+_ZN6HolderD2Ev weak comdat
+main global

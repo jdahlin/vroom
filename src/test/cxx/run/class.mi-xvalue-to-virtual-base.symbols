@@ -1,0 +1,25 @@
+_Z2mvI8OfstreamEOT_RS1_ weak comdat
+_Z3putO7Ostreami global
+_Z4markO3Ios global
+_ZN3IosC2Ev weak comdat
+_ZN3IosD0Ev weak comdat
+_ZN3IosD2Ev weak comdat
+_ZN7OstreamC2Ev weak comdat
+_ZN7OstreamD0Ev weak comdat
+_ZN7OstreamD1Ev weak comdat
+_ZN7OstreamD2Ev weak comdat
+_ZN8OfstreamC1Ev weak comdat
+_ZN8OfstreamD0Ev weak comdat
+_ZN8OfstreamD1Ev weak comdat
+_ZN8OfstreamD2Ev weak comdat
+_ZTC8Ofstream0_7Ostream weak comdat
+_ZTT7Ostream weak comdat
+_ZTT8Ofstream weak comdat
+_ZTV3Ios weak comdat
+_ZTV7Ostream weak comdat
+_ZTV8Ofstream weak comdat
+_ZTv0_n24_N7OstreamD0Ev weak comdat
+_ZTv0_n24_N7OstreamD1Ev weak comdat
+_ZTv0_n24_N8OfstreamD0Ev weak comdat
+_ZTv0_n24_N8OfstreamD1Ev weak comdat
+main global

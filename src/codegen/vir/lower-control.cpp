@@ -5,6 +5,8 @@
 #include "../walk/walk.h"
 #include "../walk/proto.h"
 #include "preir.h"
+namespace codegen
+{
 
 /* sequentially consistent; a result is zero-extended (an i32 for 4 bytes or less) */
 VPRIV int virbuild_atomic(CodegenContext *e, int op, int size, int rp, int rv,
@@ -325,8 +327,6 @@ VPRIV void virbuild_asm(CodegenContext *e, uint32_t n)
     if (dest.kind == CodegenLvalueRegister)
         virbuild_tfree(e, dest.register_number);
 }
-namespace codegen
-{
 /* an i32 field of the va_list at rap */
 static uint32_t virbuild_va_field_load(CodegenContext *e, int rap,
                                        int64_t offset, int size)
@@ -627,7 +627,6 @@ VPRIV int virbuild_va_arg_sysv(CodegenContext *e, int rap,
     virbuild_label(e, ldone);
     return r;
 }
-} // namespace codegen
 
 /* the va_list at rap points at the first unnamed argument (Apple's: on the stack; Windows x64's:
    its word in the caller's argument area, where the prologue stored the register words) */
@@ -855,8 +854,6 @@ VPRIV void virbuild_trap(CodegenContext *e)
     virbuild_block_terminate(e, vir::Op::Trap, 0, 0, 0, 0);
 }
 
-namespace codegen
-{
 /* FLT_ROUNDS from FPCR.RMode, as clang: (fpcr + (1 << 22)) >> 22 & 3 (arm64) */
 VPRIV CodegenValue virbuild_flt_rounds(CodegenContext *e)
 {
@@ -890,7 +887,6 @@ VPRIV void virbuild_debugtrap(CodegenContext *e, uint32_t immediate)
     virbuild_insn_append(e, vir::Op::Debugtrap, vir::Type::Void, 0, immediate,
                          0, 0);
 }
-} // namespace codegen
 
 VPRIV void virbuild_prefetch(CodegenContext *e, int r, int kind)
 {
@@ -940,8 +936,6 @@ VPRIV void virbuild_jumpr(CodegenContext *e, int r)
     virbuild_branch_emit(e, V->indirect_dispatch);
 }
 
-namespace codegen
-{
 VPRIV void indirect_target_add(CodegenContext *e, uint32_t ref, uint32_t block)
 {
     VirbuildContext *V = e->vir_builder;
@@ -950,7 +944,6 @@ VPRIV void indirect_target_add(CodegenContext *e, uint32_t ref, uint32_t block)
     V->indirect_targets[V->indirect_count].reference = ref;
     V->indirect_targets[V->indirect_count++].block = block;
 }
-} // namespace codegen
 
 VPRIV void virbuild_named(CodegenContext *e, uint32_t ref)
 {
@@ -958,3 +951,4 @@ VPRIV void virbuild_named(CodegenContext *e, uint32_t ref)
         virbuild_fail(e, VIRBUILD_FAILURE(label_address));
     codegen::indirect_target_add(e, ref, e->vir_builder->current_block);
 }
+} // namespace codegen

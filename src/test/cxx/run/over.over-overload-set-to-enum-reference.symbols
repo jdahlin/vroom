@@ -1,0 +1,7 @@
+_Z3endI6StreamERT_S2_ weak comdat
+_ZN6StreamC2Ev weak comdat
+_ZN6StreamlsEPFRS_S0_E weak comdat
+_ZlsR6StreamRK4Mode global
+_ZlsR6StreamRK5Plain global
+_ZlsR6StreamRKi global
+main global

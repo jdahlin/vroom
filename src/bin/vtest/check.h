@@ -1,0 +1,60 @@
+/*
+ * Check suites: a suite whose cases are judged by a function in this process, with no program to build
+ * and run (VIR's units, shape tests, generated checks; doc/PLAN-tests.md T7).  A suite sets Suite::run;
+ * this file does the rest: the name filter, the pool, a case in a forked child when it can crash or must
+ * own the standard streams, and the report.
+ */
+#ifndef VCC_BIN_VTEST_CHECK_H
+#define VCC_BIN_VTEST_CHECK_H
+
+#include "suite.h"
+
+namespace vtest_suite
+{
+
+/* A judge returns null when the case passes, else why not (malloc'ed). */
+using JudgeFunction = char *(*)(void *context, int index);
+
+struct CheckCases {
+    const char *suite = nullptr;
+    Array<char *> names;
+    Array<char *> skipped; /* "name: reason", dropped at collection */
+    JudgeFunction judge = nullptr;
+    void *context = nullptr;
+    bool forked =
+        false; /* each case in a child of its own (crash containment, own stdout) */
+};
+
+/* run the cases; the exit status of the suite */
+int check_run(CheckCases *cases, const Options &o);
+
+/* the standard streams of a (forked) judge, captured: end gives their bytes (malloc'ed, NUL after) */
+struct Capture {
+    int saved_out = -1, saved_err = -1, out_fd = -1, err_fd = -1;
+};
+void capture_begin(Capture *c);
+void capture_end(Capture *c, char **out, size_t *out_length, char **err,
+                 size_t *err_length);
+
+/* run one driver job (vpp's command line without argv[0]) in this process: status, diagnostics in *err, the output without -o in *out (when given) */
+int compile_capture(const char *cwd, char **argv, int argc, char **err,
+                    char **out = nullptr);
+
+/* the text, or "" for a null pointer */
+inline const char *text_or_empty(const char *s)
+{
+    if (s)
+        return s;
+    return "";
+}
+
+/* the text of function NAME in assembly: after its label up to its .size line; null when missing */
+char *asm_function_body(const char *assembly, const char *name);
+
+/* every file below dir (relative paths, sorted) whose name ends in one of the suffixes */
+void files_below(const char *dir, const char *const *suffixes, int suffix_count,
+                 Array<char *> *out);
+
+} // namespace vtest_suite
+
+#endif

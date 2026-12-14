@@ -1,0 +1,15 @@
+_Z15run_polymorphicv global
+_Z4callRK1P global
+_ZN1ID2Ev weak comdat
+_ZN1OC2Ev weak comdat
+_ZN1OD2Ev weak comdat
+_ZN1PD0Ev weak comdat
+_ZN1PD2Ev weak comdat
+_ZN1QD0Ev weak comdat
+_ZN1QD2Ev weak comdat
+_ZNK1P3getEv weak comdat
+_ZNK1Q3getEv weak comdat
+_ZTV1P weak comdat
+_ZTV1Q weak comdat
+destroyed global
+main global

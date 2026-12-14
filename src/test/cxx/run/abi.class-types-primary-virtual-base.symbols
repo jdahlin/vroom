@@ -1,0 +1,34 @@
+_ZL4callP1A local
+_ZN1A1fEv weak comdat
+_ZN1AC2Ev weak comdat
+_ZN1B1fEv weak comdat
+_ZN1BC1Ev weak comdat
+_ZN1BC2Ev weak comdat
+_ZN1C1fEv weak comdat
+_ZN1CC1Ev weak comdat
+_ZN1F1fEv weak comdat
+_ZN1F1gEv weak comdat
+_ZN1FC1Ev weak comdat
+_ZN1M1gEv weak comdat
+_ZN1MC1Ev weak comdat
+_ZN1NC1Ev weak comdat
+_ZN1P1gEv weak comdat
+_ZN1PC2Ev weak comdat
+_ZTC1C0_1B weak comdat
+_ZTC1M16_1B weak comdat
+_ZTT1B weak comdat
+_ZTT1C weak comdat
+_ZTT1F weak comdat
+_ZTT1M weak comdat
+_ZTT1N weak comdat
+_ZTV1A weak comdat
+_ZTV1B weak comdat
+_ZTV1C weak comdat
+_ZTV1F weak comdat
+_ZTV1M weak comdat
+_ZTV1N weak comdat
+_ZTV1P weak comdat
+_ZTv0_n24_N1B1fEv weak comdat
+_ZTv0_n24_N1C1fEv weak comdat
+_ZTv0_n24_N1F1fEv weak comdat
+main global

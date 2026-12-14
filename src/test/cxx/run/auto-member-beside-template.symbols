@@ -1,0 +1,6 @@
+_ZN4spanIcLi0EE12skipped_sizeEm weak comdat
+_ZN4spanIcLi0EE3subEm weak comdat
+_ZN4spanIcLi0EEC2EPcm weak comdat
+_ZN6holderIiE5firstEi weak comdat
+_ZN6holderIiE5twiceEv weak comdat
+main global

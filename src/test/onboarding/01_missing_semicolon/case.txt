@@ -1,0 +1,4 @@
+id B01
+title Missing declaration semicolon
+phase syntax
+expect 2 error expected.*';'|missing.*semicolon

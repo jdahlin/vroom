@@ -1,0 +1,18 @@
+vtest-expect exit=0
+empty 123
+empty sizes 1 1
+hfa 1.5 2.5 3.5 4.5 sum 70
+d3 1.25 2.25 3.25 sum 24.5
+mixed 0.5 1 8.25 sum 9.75
+copied 101123
+copied made 5
+destroyed take 7
+destroyed count 7
+destroyed made 20 count 7
+destroyed count 34
+dyn 16
+dyn made 6 18
+ref 31 i 11
+bitsu 3 1000 -5 sum 998
+big 11 12 13 7 sum 81 a 11
+many 1264

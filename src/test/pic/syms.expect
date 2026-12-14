@@ -1,0 +1,162 @@
+## -fno-pic
+reloc 311 extw
+reloc 312 extw
+sym addrs 1 1 0
+sym def 1 1 0
+sym defw 1 2 0
+sym ext 0 1 0
+sym exthid 0 1 2
+sym extw 0 2 0
+sym f 0 1 0
+sym fa 2 1 0
+sym ga 2 1 0
+sym gdef 2 1 0
+sym hid 1 1 2
+sym prot 1 1 3
+sym s 2 1 0
+sym sa 2 1 0
+sym sf 2 0 0
+sym st 1 0 0
+sym tent 1 1 0
+sym use 2 1 0
+## -fPIE
+reloc 311 ext
+reloc 311 extw
+reloc 311 f
+reloc 312 ext
+reloc 312 extw
+reloc 312 f
+sym addrs 1 1 0
+sym def 1 1 0
+sym defw 1 2 0
+sym ext 0 1 0
+sym exthid 0 1 2
+sym extw 0 2 0
+sym f 0 1 0
+sym fa 2 1 0
+sym ga 2 1 0
+sym gdef 2 1 0
+sym hid 1 1 2
+sym prot 1 1 3
+sym s 2 1 0
+sym sa 2 1 0
+sym sf 2 0 0
+sym st 1 0 0
+sym tent 1 1 0
+sym use 2 1 0
+## -fPIC
+reloc 311 def
+reloc 311 defw
+reloc 311 ext
+reloc 311 extw
+reloc 311 f
+reloc 311 gdef
+reloc 311 tent
+reloc 312 def
+reloc 312 defw
+reloc 312 ext
+reloc 312 extw
+reloc 312 f
+reloc 312 gdef
+reloc 312 tent
+sym addrs 1 1 0
+sym def 1 1 0
+sym defw 1 2 0
+sym ext 0 1 0
+sym exthid 0 1 2
+sym extw 0 2 0
+sym f 0 1 0
+sym fa 2 1 0
+sym ga 2 1 0
+sym gdef 2 1 0
+sym hid 1 1 2
+sym prot 1 1 3
+sym s 2 1 0
+sym sa 2 1 0
+sym sf 2 0 0
+sym st 1 0 0
+sym tent 1 1 0
+sym use 2 1 0
+## -fpie
+reloc 311 ext
+reloc 311 extw
+reloc 311 f
+reloc 312 ext
+reloc 312 extw
+reloc 312 f
+sym addrs 1 1 0
+sym def 1 1 0
+sym defw 1 2 0
+sym ext 0 1 0
+sym exthid 0 1 2
+sym extw 0 2 0
+sym f 0 1 0
+sym fa 2 1 0
+sym ga 2 1 0
+sym gdef 2 1 0
+sym hid 1 1 2
+sym prot 1 1 3
+sym s 2 1 0
+sym sa 2 1 0
+sym sf 2 0 0
+sym st 1 0 0
+sym tent 1 1 0
+sym use 2 1 0
+## -fpic
+reloc 311 def
+reloc 311 defw
+reloc 311 ext
+reloc 311 extw
+reloc 311 f
+reloc 311 gdef
+reloc 311 tent
+reloc 312 def
+reloc 312 defw
+reloc 312 ext
+reloc 312 extw
+reloc 312 f
+reloc 312 gdef
+reloc 312 tent
+sym addrs 1 1 0
+sym def 1 1 0
+sym defw 1 2 0
+sym ext 0 1 0
+sym exthid 0 1 2
+sym extw 0 2 0
+sym f 0 1 0
+sym fa 2 1 0
+sym ga 2 1 0
+sym gdef 2 1 0
+sym hid 1 1 2
+sym prot 1 1 3
+sym s 2 1 0
+sym sa 2 1 0
+sym sf 2 0 0
+sym st 1 0 0
+sym tent 1 1 0
+sym use 2 1 0
+## (default)
+reloc 311 ext
+reloc 311 extw
+reloc 311 f
+reloc 312 ext
+reloc 312 extw
+reloc 312 f
+sym addrs 1 1 0
+sym def 1 1 0
+sym defw 1 2 0
+sym ext 0 1 0
+sym exthid 0 1 2
+sym extw 0 2 0
+sym f 0 1 0
+sym fa 2 1 0
+sym ga 2 1 0
+sym gdef 2 1 0
+sym hid 1 1 2
+sym prot 1 1 3
+sym s 2 1 0
+sym sa 2 1 0
+sym sf 2 0 0
+sym st 1 0 0
+sym tent 1 1 0
+sym use 2 1 0

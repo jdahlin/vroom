@@ -1,0 +1,5 @@
+_ZN3HexC2Em weak comdat
+_ZN3MapixEOm weak comdat
+_ZN3MapixERKm weak comdat
+_ZNK3HexcvRKmEv weak comdat
+main global

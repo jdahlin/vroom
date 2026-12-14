@@ -1,0 +1,8 @@
+_ZN1a2eqENS_2BFE global
+_ZN1a2ltENS_2BFEd global
+_ZN1a3addENS_2BFE global
+_ZN1a6is_intIiEE global
+_ZNK1a2BFcvfILi0EEEv weak comdat
+_ZNK1b1GcviEv weak comdat
+_ZNK1d1NcviEv weak comdat
+main global

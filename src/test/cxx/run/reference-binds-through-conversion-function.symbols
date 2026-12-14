@@ -1,0 +1,9 @@
+_Z4takeRK1S global
+_Z4takel global
+_ZN1SC2ERKS_ weak comdat
+_ZN1SC2Ei weak comdat
+_ZN5OuterC2ERKS_ weak comdat
+_ZN6HolderC2ERK1S weak comdat
+_ZN6HolderC2ERKS_ weak comdat
+_ZNK6HoldercvRK1SEv weak comdat
+main global

@@ -1,6 +1,6 @@
 # vcc test suites
 
-Run them with `bench/vcc-ctests.py -j 6` (see its docstring).  Each test is
+Run them with `vtest suite vcc -j 6` (and gcc, tcc, inline, alias; `bench/vcc-ctests.py` is the macOS runner only).  Each test is
 built by clang (the oracle) and by vcc, linked with the bare-metal runtime in
 `rt/` and run under `qemu-system-aarch64 -M virt`; vcc passes when it prints
 and exits like clang's build.
@@ -39,8 +39,7 @@ and tcc tests2 covers the same ground).
 
 `bench/fetch-testsuites.sh [NAME...]` downloads these (shallow, sparse) at
 the commits pinned in the script; `work/testsuites/MANIFEST` records what is
-there.  About 320 MB, half a minute.  `bench/vcc-verify.py` runs clang's -verify
-tests (TODO.md T20); see TEST.plan for the other suite harnesses.
+there.  About 320 MB, half a minute.  clang's -verify tests are TODO.md T20 (their Python driver is gone, doc/PLAN-tests.md T10); see TEST.plan for the other suite harnesses.
 
 | name | what (C files) | license |
 |---|---|---|
@@ -49,7 +48,7 @@ tests (TODO.md T20); see TEST.plan for the other suite harnesses.
 | `c-testsuite` | small self-checking programs with expected output (220) | per test (`.c.tags`), runner under its own LICENSE |
 | `llvm-test-suite` | `SingleSource/` UnitTests, Regression/C, Benchmarks, with reference outputs (2520) | Apache-2.0 WITH LLVM-exception |
 | `csmith`, `yarpgen` | random-program generators (T10); source only, not built | BSD-2 / Apache-2.0 |
-| `kefir` | 875 end2end host/test runtime pairs (1764 C files); 231 compiler-internal snapshot directories inventoried separately. `bench/vcc-kefir.py`: Clang oracle and four host/test compiler combinations on Linux | GPL-3.0-only; runtime headers BSD-3-Clause |
+| `kefir` | 875 end2end host/test runtime pairs (1764 C files); 231 compiler-internal snapshot directories inventoried separately. its Python driver (Clang oracle, four host/test compiler combinations) is deleted, doc/PLAN-tests.md T10 | GPL-3.0-only; runtime headers BSD-3-Clause |
 | `libc-test` | musl's libc tests: functional, regression, math edge cases (466) | MIT |
 | `chibicc`, `cproc` | the compilers' own C11 tests (50, 213) | MIT / ISC |
 
@@ -100,7 +99,7 @@ compiler-rt for aarch64-linux here, so clang's build of a test that does
 ## Beginner diagnostic repair stories
 
 `onboarding/` contains 25 broken examples, 25 justified repairs and 25 intentional
-neighbors. `bench/vcc-onboarding.py` checks semantic message contracts, locations,
+neighbors. `vtest suite onboarding` checks semantic message contracts, locations,
 structured output, and clean compilation of the repairs/neighbors on Linux x86 and
 ARM. Missing diagnostic coverage is explicit; see [the corpus README](onboarding/README.md)
 for the distinction between a strict run and the known-gap CI baseline.

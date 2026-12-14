@@ -1,0 +1,4 @@
+vtest-expect exit=0
+c200
+7c00
+c010

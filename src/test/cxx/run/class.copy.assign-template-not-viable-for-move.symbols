@@ -1,0 +1,4 @@
+_Z4makei global
+_ZN3RefC2EPKcm weak comdat
+_ZN9BufferRefC2E3RefS0_ weak comdat
+main global

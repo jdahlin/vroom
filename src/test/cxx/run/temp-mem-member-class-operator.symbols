@@ -1,0 +1,6 @@
+_ZN1DIiE1P3setEi weak comdat
+_ZN1DIiE1PC2Ev weak comdat
+_ZN1DIiE1PaSERKS1_ weak comdat
+_ZN1DIiEC2Ev weak comdat
+_ZNK1DIiE1P3getEv weak comdat
+main global

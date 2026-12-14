@@ -1,0 +1,5 @@
+_ZNKSt16initializer_listISt4pairIPKciEE3endEv weak comdat
+_ZNKSt16initializer_listISt4pairIPKciEE4sizeEv weak comdat
+_ZNKSt16initializer_listISt4pairIPKciEE5beginEv weak comdat
+_ZNSt4pairIPKciEC2ES1_i weak comdat
+main global

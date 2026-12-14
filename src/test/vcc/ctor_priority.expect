@@ -1,0 +1,2 @@
+vtest-expect exit=0
+3: 1 2 3

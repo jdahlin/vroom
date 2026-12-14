@@ -1,0 +1,23 @@
+_Z5checkPKcS0_ global
+_ZN1WIDnE1fEv weak comdat
+_ZN1WIN1q2bsIcEEE1fEv weak comdat
+_ZN1WIN1q2v11d1xEE1fEv weak comdat
+_ZN1WIN1q2v13vecIiNS1_2alIiEEEEE1fEv weak comdat
+_ZN1WIN1q2v13vecIiiEEE1fEv weak comdat
+_ZN1WIN1q2v14lessIvEEE1fEv weak comdat
+_ZN1WIN1q3bs2IcEEE1fEv weak comdat
+_ZN1WIN1q3bs2IiEEE1fEv weak comdat
+_ZN1WIN1q3bs5IcEEE1fEv weak comdat
+_ZN1q1S1vEPFiiERA3_iPci weak comdat
+_ZN1q1S2stENS_3boxINS1_IiEEEEy weak comdat
+_ZN1q1S3arrEPKiPNS_3boxIiEE weak comdat
+_ZN1q1SC2Ei weak comdat
+_ZN1q2trIiLi3EJclEEEPKcRAT0__T_DpT1_ weak comdat
+_ZN1q5lexerINS_3boxIiEEPKcE3keyERNS1_IcEE weak comdat
+_ZN1q5lexerINS_3boxIiEEPKcE4scanERKNS1_IcEEm weak comdat
+_ZN1q5lexerINS_3boxIiEEPKcE4selfEv weak comdat
+_ZN1q5lexerINS_3boxIiEEPKcEC2Ev weak comdat
+_ZNK1q5lexerINS_3boxIiEEPKcE3ptrEv weak comdat
+_ZNKR1q1S1cEv weak comdat
+_ZZN1q5lexerINS_3boxIiEEPKcE3keyERNS1_IcEEENKUliE_clEi weak comdat
+main global

@@ -1,0 +1,5 @@
+_Z3useIJEEiv weak comdat
+_Z3useIJilEEiv weak comdat
+_ZN4disp3getIcJEEEiv weak comdat
+_ZN4disp3getIcJilEEEiv weak comdat
+main global

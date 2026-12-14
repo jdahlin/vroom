@@ -1,0 +1,4 @@
+_ZN5Alloc3getEm weak comdat
+_ZN5AllocC2Ev weak comdat
+_ZnwI5AllocEPvmRT_ weak comdat
+main global

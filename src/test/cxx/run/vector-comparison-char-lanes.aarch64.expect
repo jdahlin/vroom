@@ -1,0 +1,6 @@
+vtest-expect exit=0
+char 255 0
+char 255 0
+char 255 0
+char 0 255
+-1 0

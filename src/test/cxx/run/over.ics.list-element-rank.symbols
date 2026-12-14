@@ -1,0 +1,17 @@
+_Z2OrSt16initializer_listI5FalseE global
+_Z2OrSt16initializer_listIbE global
+_Z3twoSt16initializer_listIiEi global
+_Z3twoSt16initializer_listIiEl global
+_Z3twoSt16initializer_listIlEi global
+_Z6numberSt16initializer_listIdE global
+_Z6numberSt16initializer_listIiE global
+_Z6numberSt16initializer_listIlE global
+_Z9any_emptyIJ5EmptyEEiv weak comdat
+_Z9any_emptyIJi5EmptyEEiv weak comdat
+_Z9any_emptyIJiEEiv weak comdat
+_Z9any_emptyIJicEEiv weak comdat
+_Z9referenceRKSt16initializer_listIiE global
+_Z9referenceRKSt16initializer_listIlE global
+_ZNK4TruecvbEv weak comdat
+_ZNK5FalsecvbEv weak comdat
+main global

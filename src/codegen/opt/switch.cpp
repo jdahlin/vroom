@@ -10,6 +10,8 @@
 #include <algorithm>
 #include "../codegen-internal.h"
 #include "common/span.h"
+namespace codegen
+{
 
 VPRIV int em_switch_strategy(uint32_t n, I128 lo, I128 hi, bool ranges,
                              bool tables)
@@ -144,3 +146,4 @@ VPRIV bool em_switch_bitset_plan(cc::Context *c, uint32_t body,
     *out = r;
     return true;
 }
+} // namespace codegen

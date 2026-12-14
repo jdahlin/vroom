@@ -1,0 +1,22 @@
+_GLOBAL__sub_I_static_reference_temporaries.cpp local
+_Z2tmIiERKT_v weak comdat
+_Z3inlv weak comdat
+_ZGR1g_ local
+_ZGR2gs_ local
+_ZGRZ2tmIiERKT_vE1r_ weak comdat
+_ZGRZ3inlvE1r_ weak comdat
+_ZGRZ4mainE2ls_ local
+_ZGVZ2tmIiERKT_vE1r weak comdat
+_ZGVZ3inlvE1r weak comdat
+_ZGVZ4mainE2ls local
+_ZL5twicei local
+_ZL7clobberv local
+_ZN1sC2Ei weak comdat
+_ZZ2tmIiERKT_vE1r weak comdat
+_ZZ3inlvE1r weak comdat
+_ZZ4mainE2ls local
+__cxx_global_var_init local
+__cxx_global_var_init.1 local
+g global
+gs global
+main global

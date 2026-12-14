@@ -1,46 +1,56 @@
 /* port/thread.h with no C++ library:
    clang -x c++ -std=gnu++20 -fno-exceptions -fno-rtti -nostdinc++ -Isrc/include
    src/test/port/thread-test.cpp -o t -pthread   (the C driver links) */
+#include <array>
+#include <atomic>
 #include <stdio.h>
 
 #include "port/thread.h"
 
-static int counted_destructions;
-struct move_only {
+namespace
+{
+std::atomic<int> counted_destructions;
+struct MoveOnly {
     int v;
     bool owner = true;
-    explicit move_only(int v) : v(v) {}
-    move_only(move_only &&o) noexcept : v(o.v) { o.owner = false; }
-    move_only(const move_only &) = delete;
-    ~move_only()
+    explicit MoveOnly(int v) : v(v) {}
+    MoveOnly(MoveOnly &&o) noexcept : v(o.v) { o.owner = false; }
+    MoveOnly(const MoveOnly &) = delete;
+    ~MoveOnly()
     {
         if (owner)
-            __atomic_add_fetch(&counted_destructions, 1, __ATOMIC_RELAXED);
+            counted_destructions.fetch_add(1, std::memory_order_relaxed);
     }
 };
 
-static void add(int *to, int n) { __atomic_add_fetch(to, n, __ATOMIC_RELAXED); }
+void add(std::atomic<int> *to, int n)
+{
+    to->fetch_add(n, std::memory_order_relaxed);
+}
+} // namespace
 
 int main()
 {
-    int sum = 0, bad = 0;
-    port::thread t[8];
+    std::atomic<int> sum = 0;
+    int bad = 0;
+    std::array<port::OwnedThread, 8> t;
     for (int i = 0; i < 8; i++)
-        t[i] = port::thread(add, &sum, i);
-    for (port::thread &x : t)
+        t[static_cast<size_t>(i)] = port::OwnedThread(add, &sum, i);
+    for (port::OwnedThread &x : t)
         x.join();
     bad |= sum != 28;
     {
-        port::thread m([&sum](move_only a) { sum += a.v; }, move_only(14));
-        port::thread n(static_cast<port::thread &&>(m));
+        port::OwnedThread m([&sum](MoveOnly a) { sum += a.v; }, MoveOnly(14));
+        port::OwnedThread n(static_cast<port::OwnedThread &&>(m));
         bad |= m.joinable() || !n.joinable();
         n.join();
         bad |= n.joinable();
     }
     bad |= sum != 42 || counted_destructions != 1;
-    bad |= port::thread::hardware_concurrency() == 0;
+    bad |= port::OwnedThread::hardware_concurrency() == 0;
     if (bad)
-        printf("FAIL: sum %d, destructions %d\n", sum, counted_destructions);
+        printf("FAIL: sum %d, destructions %d\n", sum.load(),
+               counted_destructions.load());
     else
         printf("ok\n");
     return bad;

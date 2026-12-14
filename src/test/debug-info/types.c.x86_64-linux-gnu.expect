@@ -1,0 +1,17 @@
+atomics ("a":pointer(atomic(int:DW_ATE_signed:4)), "b":pointer(const(atomic(long:DW_ATE_signed:8)))) -> unsigned long:DW_ATE_unsigned:8
+by_value ("n":typedef node=structure node{"next":pointer(structure node)@0//;"name":pointer(const(char:DW_ATE_signed_char:1))@8//;"flags":typedef u32=unsigned int:DW_ATE_unsigned:4@/128/3;"kind":typedef u32=unsigned int:DW_ATE_unsigned:4@/131/5;"value":long:DW_ATE_signed:8[4][2]@24//;:union {"i":int:DW_ATE_signed:4@0//;"f":float:DW_ATE_float:4@0//}4@88//;"pair":structure {"a":short:DW_ATE_signed:2@0//;"b":short:DW_ATE_signed:2@2//}4@92//}96) -> structure node{"next":pointer(structure node)@0//;"name":pointer(const(char:DW_ATE_signed_char:1))@8//;"flags":typedef u32=unsigned int:DW_ATE_unsigned:4@/128/3;"kind":typedef u32=unsigned int:DW_ATE_unsigned:4@/131/5;"value":long:DW_ATE_signed:8[4][2]@24//;:union {"i":int:DW_ATE_signed:4@0//;"f":float:DW_ATE_float:4@0//}4@88//;"pair":structure {"a":short:DW_ATE_signed:2@0//;"b":short:DW_ATE_signed:2@2//}4@92//}96
+c1 ("a":char:DW_ATE_signed_char:1, "b":signed char:DW_ATE_signed_char:1, "c":unsigned char:DW_ATE_unsigned_char:1) -> char:DW_ATE_signed_char:1
+call ("cb":typedef callback=pointer((pointer(void),pointer(const(char:DW_ATE_signed_char:1)),...)->int:DW_ATE_signed:4), "table":pointer(pointer((int:DW_ATE_signed:4)->int:DW_ATE_signed:4)), "matrix":pointer(int:DW_ATE_signed:4[3][4])) -> int:DW_ATE_signed:4
+cf ("z":complex:DW_ATE_complex_float:16) -> complex:DW_ATE_complex_float:8
+d1 ("a":float:DW_ATE_float:4, "b":double:DW_ATE_float:8, "c":long double:DW_ATE_float:16) -> double:DW_ATE_float:8
+flex ("f":pointer(structure flexible{"n":int:DW_ATE_signed:4@0//;"data":char:DW_ATE_signed_char:1[]@4//}4)) -> int:DW_ATE_signed:4
+get_handler ("sig":int:DW_ATE_signed:4, "handler":pointer((int:DW_ATE_signed:4)->void)) -> pointer((int:DW_ATE_signed:4)->void)
+i128 ("a":unsigned __int128:DW_ATE_unsigned:16, "b":_Bool:DW_ATE_boolean:1) -> __int128:DW_ATE_signed:16
+l1 ("a":unsigned long:DW_ATE_unsigned:8, "b":long long:DW_ATE_signed:8, "c":unsigned long long:DW_ATE_unsigned:8) -> long:DW_ATE_signed:8
+nothing () -> void
+pass ("o":pointer(structure opaque{})) -> pointer(structure opaque{})
+pick ("s":enum sign:int:DW_ATE_signed:4{"MINUS"=-1,"PLUS"=1}) -> enum color:unsigned int:DW_ATE_unsigned:4{"RED"=0,"GREEN"=5,"BLUE"=6}
+s1 ("a":unsigned short:DW_ATE_unsigned:2, "b":short:DW_ATE_signed:2) -> short:DW_ATE_signed:2
+use () -> int:DW_ATE_signed:4
+variadic ("fmt":pointer(const(char:DW_ATE_signed_char:1)), :...) -> int:DW_ATE_signed:4
+walk ("n":pointer(structure node{"next":pointer(structure node)@0//;"name":pointer(const(char:DW_ATE_signed_char:1))@8//;"flags":typedef u32=unsigned int:DW_ATE_unsigned:4@/128/3;"kind":typedef u32=unsigned int:DW_ATE_unsigned:4@/131/5;"value":long:DW_ATE_signed:8[4][2]@24//;:union {"i":int:DW_ATE_signed:4@0//;"f":float:DW_ATE_float:4@0//}4@88//;"pair":structure {"a":short:DW_ATE_signed:2@0//;"b":short:DW_ATE_signed:2@2//}4@92//}96), "p":pointer(const(volatile(unsigned int:DW_ATE_unsigned:4))), "r":restrict(pointer(int:DW_ATE_signed:4))) -> pointer(structure node{"next":pointer(structure node)@0//;"name":pointer(const(char:DW_ATE_signed_char:1))@8//;"flags":typedef u32=unsigned int:DW_ATE_unsigned:4@/128/3;"kind":typedef u32=unsigned int:DW_ATE_unsigned:4@/131/5;"value":long:DW_ATE_signed:8[4][2]@24//;:union {"i":int:DW_ATE_signed:4@0//;"f":float:DW_ATE_float:4@0//}4@88//;"pair":structure {"a":short:DW_ATE_signed:2@0//;"b":short:DW_ATE_signed:2@2//}4@92//}96)

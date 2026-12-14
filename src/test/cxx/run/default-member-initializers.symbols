@@ -1,0 +1,6 @@
+_ZN5PointC2Ev weak comdat
+_ZN6HolderC2Ev weak comdat
+_ZN7CounterC2Ei weak comdat
+_ZN7CounterC2Ev weak comdat
+_ZNK7Counter4nextEv weak comdat
+main global

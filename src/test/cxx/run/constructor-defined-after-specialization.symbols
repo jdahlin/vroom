@@ -1,0 +1,7 @@
+_ZL5earlyv local
+_ZN6HolderC2Ev weak comdat
+_ZN6HolderD2Ev weak comdat
+_ZN6MemberI3MapEC2Ei weak comdat
+_ZN6MemberI3MapEC2El weak comdat
+_ZN6MemberI3MapED2Ev weak comdat
+main global

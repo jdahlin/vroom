@@ -1,0 +1,20 @@
+_GLOBAL__sub_I_qualified_names.cpp local
+_Z1gv global
+_ZN12_GLOBAL__N_11uE local
+_ZN1A1B1C1sE global
+_ZN1A1B1C3getEv global
+_ZN1A1B1wE global
+_ZN1A1I2i1E global
+_ZN1A1I2i2E global
+_ZN1A1fEi global
+_ZN1A1vE global
+_ZN1A5laterE global
+_ZN1DC2Ev weak comdat
+__cxx_global_var_init local
+__cxx_global_var_init.1 local
+c global
+e global
+fwd global
+main global
+pc global
+t global

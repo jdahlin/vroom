@@ -1,0 +1,5 @@
+_ZN1D1hEv global
+_ZN1D1sE global
+_ZN1D3getEv weak comdat
+_ZN1DC2Ev weak comdat
+main global

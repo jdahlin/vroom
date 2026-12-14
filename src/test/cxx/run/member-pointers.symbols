@@ -1,0 +1,39 @@
+_Z13test_functionM1AFivE global
+_Z14widen_functionM1AFivE global
+_Z4callR1AMS_FivE global
+_Z4makei global
+_Z4rankM1AKi global
+_Z4rankM1AVKi global
+_Z4readP1AMS_i global
+_Z4sameM1AFivES1_ global
+_Z4testM1Ai global
+_Z5widenM1Ai global
+_ZL4failv local
+_ZN1A1vEv weak comdat
+_ZN1A1wEv weak comdat
+_ZN1A3addEi weak comdat
+_ZN1A3getEv weak comdat
+_ZN1AC2Ev weak comdat
+_ZN1B1vEv weak comdat
+_ZN1B3ownEv weak comdat
+_ZN1BC2Ev weak comdat
+_ZN1DC2Ev weak comdat
+_ZN1E3getEv weak comdat
+_ZN1E3sumEi weak comdat
+_ZN1EC2Ei weak comdat
+_ZN3Pad5firstEv weak comdat
+_ZN3PadC2Ev weak comdat
+_ZTV1A weak comdat
+_ZTV1B weak comdat
+_ZTV1D weak comdat
+_ZTV3Pad weak comdat
+_ZThn16_N1B1vEv weak comdat
+global_const global
+global_const_converted global
+global_converted global
+global_data global
+global_function global
+global_function_null global
+global_null global
+global_virtual global
+main global

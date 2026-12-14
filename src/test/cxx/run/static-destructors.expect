@@ -1,0 +1,11 @@
+vtest-expect exit=0
+construct 1
+construct 3
+construct 4
+construct 5
+main 1 2 3 4 5
+destroy 5
+destroy 4
+destroy 3
+destroy plain 2
+destroy 1

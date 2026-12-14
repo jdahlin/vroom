@@ -1,0 +1,12 @@
+_Z5plainIN2ns1EEEiT_ weak comdat
+_Z5plainIN2ns1KEEiT_ weak comdat
+_Z8only_intIiEiT_ weak comdat
+_Z8only_intIlEiT_ weak comdat
+_Z8viaUsingIN2ns1EEEiT_ weak comdat
+_Z8viaUsingIN2ns1KEEiT_ weak comdat
+_ZN2ns2mkENS_1EE global
+_ZN2ns2mkENS_1KE global
+_ZN2ns4CondC2INS_1KELi4EEET_ weak comdat
+_ZN2ns5twiceENS_1EE weak comdat
+_ZN2nseqERKNS_1EERKNS_4CondE global
+main global

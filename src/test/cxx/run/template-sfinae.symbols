@@ -1,0 +1,10 @@
+_Z4dfltI12without_typeElPT_ weak comdat
+_Z4dfltI9with_typeNS0_4typeEEiT_ weak comdat
+_Z4gateIdEiT_l weak comdat
+_Z4gateIiEPN8only_intIT_E4typeES1_i weak comdat
+_Z5paramI12without_typeEiT_Pv weak comdat
+_Z5paramI9with_typeEiT_PNS1_4typeE weak comdat
+_Z5plaini global
+_Z5probeI12without_typeElT_l weak comdat
+_Z5probeI9with_typeENT_4typeES1_i weak comdat
+main global

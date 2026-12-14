@@ -1,0 +1,5 @@
+vtest-expect exit=0
+5 12 10 8 1
+made 5
+registered 5
+127 129 2

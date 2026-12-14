@@ -1,0 +1,7 @@
+_ZL10encodeCrelILb1EEi3Arr local
+_ZN3ELF10encodeCrelILb1E3ArrZL10encodeCrelILb1EEiS1_EUliE_EEiRiT0_T1_ local
+_ZN5Sizer5visitI6TraitsILb1EEEEiR7Section weak comdat
+_ZNK3Arr3endEv weak comdat
+_ZNK3Arr5beginEv weak comdat
+_ZZL10encodeCrelILb1EEi3ArrENKUliE_clEi local
+main global

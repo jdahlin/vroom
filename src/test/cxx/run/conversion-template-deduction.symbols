@@ -1,0 +1,9 @@
+_ZN3PtrC2Ev weak comdat
+_ZN3PtrcvPKT_IiEEv weak comdat
+_ZN3RefcvRKT_IiEEv weak comdat
+_ZN5PlaincvPT_IiEEv weak comdat
+_ZN5PlaincvT_IiEEv weak comdat
+_ZN6LvaluecvRT_IiEEv weak comdat
+_ZZN3RefcvRKT_IiEEvE1t weak comdat
+_ZZN6LvaluecvRT_IiEEvE1t weak comdat
+main global

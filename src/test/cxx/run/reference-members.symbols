@@ -1,0 +1,5 @@
+_Z3add7Counter global
+_ZN7Counter4bumpEv weak comdat
+_ZN7CounterC2ERii weak comdat
+_ZNK7Counter4readEv weak comdat
+main global

@@ -1,0 +1,10 @@
+vtest-expect exit=0
+A() sees 1
+B() sees 2
+A() sees 1
+B() sees 2
+18 103 202 1
+16 16 16
+57 98
+12 16 16
+18

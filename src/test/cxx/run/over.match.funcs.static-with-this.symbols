@@ -1,0 +1,7 @@
+_ZN4Node7ResolveEPKS_i weak comdat
+_ZN4NodeC2EPKS_i weak comdat
+_ZN4NodeD0Ev weak comdat
+_ZN4NodeD2Ev weak comdat
+_ZNK4Node7ResolveEi weak comdat
+_ZTV4Node weak comdat
+main global

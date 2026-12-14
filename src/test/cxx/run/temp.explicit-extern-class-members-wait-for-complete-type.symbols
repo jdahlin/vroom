@@ -1,0 +1,10 @@
+_ZN4MineC2Ev weak comdat
+_ZN4MineD2Ev weak comdat
+_ZN4Tree2goEi weak comdat
+_ZN4TreeC2Ev weak comdat
+_ZN7UpdaterI4Mine4Tree8PostTreeE5applyEi weak comdat
+_ZN7UpdaterI4Mine4Tree8PostTreeE5flushEv weak comdat
+_ZN7UpdaterI4Mine4Tree8PostTreeEC2Ev weak comdat
+_ZN8PostTree2goEi weak comdat
+_ZN8PostTreeC2Ev weak comdat
+main global

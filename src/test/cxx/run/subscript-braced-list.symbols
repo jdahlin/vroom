@@ -1,0 +1,9 @@
+_Z4fillI3mapEvRT_i weak comdat
+_ZN2m2C2Ev weak comdat
+_ZN2m2ixE2pr weak comdat
+_ZN2prC2Eii weak comdat
+_ZN2prD2Ev weak comdat
+_ZN3mapC2Ev weak comdat
+_ZN3mapixERK3key weak comdat
+_ZNK3map2atEi weak comdat
+main global

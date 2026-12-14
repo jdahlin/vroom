@@ -1,0 +1,6 @@
+_ZN3Low4makeEii weak comdat
+_ZN3LowC2Eii weak comdat
+_ZN7CountedC2ERKS_ weak comdat
+_ZN7CountedC2Ei weak comdat
+_ZNK3Low5valueEv weak comdat
+main global

@@ -1,0 +1,6 @@
+_ZN4Impl1fEiNS_6UBInfo4KindE weak comdat
+_ZN4Impl3getEv weak comdat
+_ZN4Impl6UBInfoC2ENS0_4KindE weak comdat
+_ZN4ImplC2Ev weak comdat
+_ZNK4Impl4kindEv weak comdat
+main global

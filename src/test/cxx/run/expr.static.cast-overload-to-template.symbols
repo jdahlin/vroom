@@ -1,0 +1,6 @@
+_ZN1c2am1d2mkINS0_1MIiEERKNS3_IcEEEEiPFT_T0_EPKc weak comdat
+_ZN1c2am1d2mkINS0_1MIiEERKNS3_IlEEEEiPFT_T0_EPKc weak comdat
+_ZN1c2am1d3runEv global
+_ZN1c2am6calleeERKNS0_1MIcEE global
+_ZN1c2am6calleeERKNS0_1MIlEE global
+main global

@@ -1,0 +1,4 @@
+_ZN5inner5countEv global
+_ZN8in_class3useIJiclEEEiv weak comdat
+_ZNK11in_templateIlE5countEv weak comdat
+main global

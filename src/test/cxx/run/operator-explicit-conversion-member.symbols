@@ -1,0 +1,9 @@
+_ZN3daypLEi weak comdat
+_ZN3dayppEi weak comdat
+_ZN3dayppEv weak comdat
+_ZN3numppEv weak comdat
+_ZN3ptrC2Ev weak comdat
+_ZNK3daycvjEv weak comdat
+_ZeqRK3ptrS1_ weak comdat
+_ZneRK3ptrS1_ weak comdat
+main global

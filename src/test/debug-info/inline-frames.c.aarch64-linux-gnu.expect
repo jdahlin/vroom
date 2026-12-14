@@ -1,0 +1,7 @@
+entry ("a":int:DW_ATE_signed:4, "b":int:DW_ATE_signed:4) -> int:DW_ATE_signed:4
+inner ("x":int:DW_ATE_signed:4) -> int:DW_ATE_signed:4
+outer ("x":int:DW_ATE_signed:4) -> int:DW_ATE_signed:4
+inlined outer:17:10
+inlined outer:17:10 > inner:11:10
+inlined outer:18:7
+inlined outer:18:7 > inner:11:10

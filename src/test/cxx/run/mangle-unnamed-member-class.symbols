@@ -1,0 +1,13 @@
+_Z4funcIN3barUt_EEiT_ weak comdat
+_Z4funcIN3foo1bEEiT_ weak comdat
+_Z4funcIN3fooUt0_EEiT_ weak comdat
+_Z4funcIN3fooUt1_EEiT_ weak comdat
+_Z4funcIN3fooUt_EEiT_ weak comdat
+_ZN3barC2Ev weak comdat
+_ZN3barUt_C2Ev weak comdat
+_ZN3foo1bC2Ev weak comdat
+_ZN3fooC2Ev weak comdat
+_ZN3fooUt0_C2Ev weak comdat
+_ZN3fooUt1_C2Ev weak comdat
+_ZN3fooUt_C2Ev weak comdat
+main global

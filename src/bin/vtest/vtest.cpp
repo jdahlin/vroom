@@ -43,6 +43,9 @@
 #include "port/task.h"
 #include "port/clock.h"
 #include "port/process.h"
+#include "msvc-run.h"
+#include "source-check.h"
+#include "suite.h"
 #include <fcntl.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -91,8 +94,16 @@ long long clock_nanoseconds()
 int timeout_milliseconds = 20000;
 char **saved_argv; /* for run_main's exec of itself */
 bool link_pie;
+int shard_index,
+    shard_count =
+        1; /* run: only the tests whose position in build.tsv is index (mod count) */
 bool
     link_msvc; /* --msvc: COFF objects linked as link.exe would (vlink's /OUT: mode), built only */
+bool
+    native_all; /* --native-all: every program is linked for the system's loader (an arm64 target) */
+const char *dynamic_linker = "/lib64/ld-linux-x86-64.so.2";
+const char *
+    external_linker; /* --linker PROG: ld.lld links, vlink's arm64 has no glibc executables */
 char **link_inputs;
 char **exe_pre,
     **exe_post; /* the C runtime around a program for the system's loader */
@@ -102,6 +113,48 @@ int link_input_count;
 void test_path(char *buffer, size_t size, const Test *t, const char *suffix)
 {
     snprintf(buffer, size, "%s/%s%s", out_directory, t->id, suffix);
+}
+
+char *file_read(const char *path);
+
+/* what the suite recorded for a case beside its image: ID.args (one argument per line), ID.stdin
+   (the bytes standard input reads), ID.timeout (milliseconds for the run) */
+struct RunSettings {
+    std::array<char *, 64> argv{};
+    char *args_text = nullptr;
+    std::array<char, 4096> stdin_path{};
+    bool has_stdin = false;
+    int timeout = 0;
+};
+
+void run_settings_read(const Test *t, RunSettings *s)
+{
+    s->timeout = timeout_milliseconds;
+    s->argv[0] = const_cast<char *>("test");
+    std::array<char, 4096> path{};
+    test_path(path.data(), path.size(), t, ".args");
+    if (access(path.data(), R_OK) == 0) {
+        s->args_text = file_read(path.data());
+        int n = 1;
+        char *rest = s->args_text;
+        for (char *line = nullptr;
+             n < 62 && (line = strsep(&rest, "\n")) != nullptr;)
+            if (*line)
+                s->argv[static_cast<size_t>(n++)] = line;
+    }
+    test_path(s->stdin_path.data(), s->stdin_path.size(), t, ".stdin");
+    s->has_stdin = access(s->stdin_path.data(), R_OK) == 0;
+    test_path(path.data(), path.size(), t, ".timeout");
+    if (access(path.data(), R_OK) == 0)
+        s->timeout = atoi(file_read(path.data()));
+}
+
+int run_settings_argc(const RunSettings &s)
+{
+    int n = 0;
+    while (s.argv[static_cast<size_t>(n)])
+        n++;
+    return n;
 }
 
 const char *status_text(const Test *t)
@@ -150,6 +203,30 @@ const char *object_unsupported(const char *path)
 #endif
 
 /* compile and link one test: the pool's item */
+/* an external linker (ld.lld) with vlink's argument list: a child process, its messages to the case's error file */
+int external_link(const char *program, char **args, int count,
+                  const char *directory, int errfd)
+{
+    (void)count;
+    pid_t child = fork();
+    if (child < 0)
+        return 1;
+    if (child == 0) {
+        if (chdir(directory) != 0)
+            _exit(127);
+        dup2(errfd, 2);
+        dup2(errfd, 1);
+        args[0] = const_cast<char *>(program);
+        execv(program, args);
+        _exit(127);
+    }
+    int ws = 0;
+    waitpid(child, &ws, 0);
+    if (WIFEXITED(ws))
+        return WEXITSTATUS(ws);
+    return 1;
+}
+
 void test_build_one(Test *t)
 {
     std::array<char, 4096> object{}, image{}, errfile{};
@@ -171,6 +248,35 @@ void test_build_one(Test *t)
     int status = 0;
     const char *reason = nullptr;
     long long t0 = 0;
+    /* "--vtest-native" in the arguments: a program for the system's loader (C++ exceptions need libstdc++'s
+       and the unwinder's run time); "--vtest-link FILE": a library it is linked with.  Both are ours: the
+       driver does not see them */
+    std::array<char *, 8> extra_links{};
+    int extra_link_count = 0;
+    int kept = 0;
+    bool compile_only = false,
+         link_only = false; /* not linked or run / not run */
+    int compile_limit_milliseconds =
+        0; /* "--vtest-timeout MS": checked after the compile (a job on the pool cannot be killed) */
+    long long compile_started = clock_nanoseconds();
+    if (native_all)
+        reason = "linked for the system's loader";
+    for (int i = 0; i < t->argc; i++) {
+        if (!strcmp(t->argv[i], "--vtest-native"))
+            reason = "linked for the system's loader";
+        else if (!strcmp(t->argv[i], "--vtest-compile-only"))
+            compile_only = true;
+        else if (!strcmp(t->argv[i], "--vtest-link-only"))
+            link_only = true;
+        else if (!strcmp(t->argv[i], "--vtest-timeout") && i + 1 < t->argc)
+            compile_limit_milliseconds = atoi(t->argv[++i]);
+        else if (!strcmp(t->argv[i], "--vtest-link") && i + 1 < t->argc &&
+                 extra_link_count < static_cast<int>(extra_links.size()))
+            extra_links[static_cast<size_t>(extra_link_count++)] = t->argv[++i];
+        else
+            t->argv[kept++] = t->argv[i];
+    }
+    t->argc = kept;
     for (int first = 0; first < t->argc && !status;) {
         int last = first;
         while (last < t->argc && strcmp(t->argv[last], "--and"))
@@ -212,6 +318,20 @@ void test_build_one(Test *t)
         first = last + 1;
     }
     int n = 0;
+    if (!status && compile_limit_milliseconds &&
+        (clock_nanoseconds() - compile_started) / 1000000 >
+            compile_limit_milliseconds) {
+        dprintf(errfd, "vtest: error: the compile took longer than %d ms\n",
+                compile_limit_milliseconds);
+        status = 1;
+    }
+    if (compile_only && !status) {
+        t->status = "compiled";
+        t->code = 0;
+        close(errfd);
+        close(devnull);
+        return;
+    }
     if (reason && !exe_post_count) { /* (no C runtime files given for it) */
         dprintf(errfd, "vtest: not run in this process: %s\n", reason);
         t->status = "unsupported";
@@ -227,11 +347,11 @@ void test_build_one(Test *t)
         close(devnull);
         return;
     }
-    char **lv = static_cast<char **>(
-        calloc(static_cast<size_t>(link_input_count + exe_pre_count +
-                                   exe_post_count + object_count) +
-                   8,
-               sizeof(char *)));
+    char **lv = static_cast<char **>(calloc(
+        static_cast<size_t>(link_input_count + exe_pre_count + exe_post_count +
+                            object_count + extra_link_count) +
+            8,
+        sizeof(char *)));
     n = 0;
     lv[n++] = const_cast<char *>("vlink");
     std::array<char, 4200> out_option{};
@@ -251,14 +371,18 @@ void test_build_one(Test *t)
     }
     if (reason) {
         /* a program for the system's own loader: the C runtime around the object */
+        lv[n++] = const_cast<char *>(
+            "--eh-frame-hdr"); /* (the system's unwinder finds frames through it) */
         lv[n++] = const_cast<char *>("--dynamic-linker");
-        lv[n++] = const_cast<char *>("/lib64/ld-linux-x86-64.so.2");
+        lv[n++] = const_cast<char *>(dynamic_linker);
         for (int i = 0; i < exe_pre_count; i++)
             lv[n++] = exe_pre[i];
     }
     for (int i = 0; i < object_count; i++)
         lv[n++] = objects[static_cast<size_t>(i)].data();
     if (reason) {
+        for (int i = 0; i < extra_link_count; i++)
+            lv[n++] = extra_links[static_cast<size_t>(i)];
         for (int i = 0; i < link_input_count; i++)
             lv[n++] = link_inputs[i];
         for (int i = 0; i < exe_post_count; i++)
@@ -274,7 +398,11 @@ void test_build_one(Test *t)
     if (!dir || !err) {
         status = 1;
     } else {
-        status = ld::ld_main(n, lv, dir.dir(), err);
+        if (external_linker)
+            status =
+                external_link(external_linker, lv, n, out_directory, errfd);
+        else
+            status = ld::ld_main(n, lv, dir.dir(), err);
     }
     link_nanoseconds += clock_nanoseconds() - t0;
     if (err)
@@ -289,6 +417,8 @@ void test_build_one(Test *t)
     t->status = "built";
     if (reason)
         t->status = "native";
+    if (link_only)
+        t->status = "linked";
 }
 
 void test_build(void *arg, size_t k)
@@ -337,8 +467,44 @@ volatile int test_exit_code;
 const uint64_t *current_fini;
 size_t current_fini_count;
 
+/* what the program registered with atexit and __cxa_atexit (the destructors of objects with static storage
+   duration are the latter's), run by exit last first; glibc's lists belong to this process, not the test */
+struct ExitHandler {
+    void (*plain)();
+    void (*with_argument)(void *);
+    void *argument;
+};
+constexpr size_t exit_handler_limit = 4096;
+std::array<ExitHandler, exit_handler_limit> exit_handlers;
+size_t exit_handler_count;
+
+int vtest_atexit(void (*function)())
+{
+    if (exit_handler_count == exit_handler_limit)
+        return -1;
+    exit_handlers[exit_handler_count++] = {
+        .plain = function, .with_argument = nullptr, .argument = nullptr};
+    return 0;
+}
+
+int vtest_cxa_atexit(void (*function)(void *), void *argument, void *)
+{
+    if (exit_handler_count == exit_handler_limit)
+        return -1;
+    exit_handlers[exit_handler_count++] = {
+        .plain = nullptr, .with_argument = function, .argument = argument};
+    return 0;
+}
+
 [[noreturn]] void test_end(int code)
 {
+    while (exit_handler_count) {
+        const ExitHandler h = exit_handlers[--exit_handler_count];
+        if (h.plain)
+            h.plain();
+        else
+            h.with_argument(h.argument);
+    }
     /* (what exit does after atexit: the image's destructors, last first) */
     size_t n = current_fini_count;
     current_fini_count = 0;
@@ -360,19 +526,35 @@ struct Override {
     void *address;
 };
 
-const std::array<Override, 4> overrides = {{
+const std::array<Override, 6> overrides = {{
+    {.name = "atexit", .address = std::bit_cast<void *>(&vtest_atexit)},
+    {.name = "__cxa_atexit",
+     .address = std::bit_cast<void *>(&vtest_cxa_atexit)},
     {.name = "exit", .address = std::bit_cast<void *>(&vtest_exit)},
     {.name = "_exit", .address = std::bit_cast<void *>(&vtest_exit)},
     {.name = "_Exit", .address = std::bit_cast<void *>(&vtest_exit)},
     {.name = "quick_exit", .address = std::bit_cast<void *>(&vtest_exit)},
 }};
 
+void *atomic_library = nullptr;
+bool atomic_tried = false;
+
 void *symbol_resolve(const char *name)
 {
     for (const Override &o : overrides)
         if (!strcmp(o.name, name))
             return o.address;
-    return dlsym(RTLD_DEFAULT, name);
+    void *address = dlsym(RTLD_DEFAULT, name);
+    if (address)
+        return address;
+    /* the wide atomics of the atomic suite live in libatomic, which this process does not link */
+    if (!atomic_tried) {
+        atomic_tried = true;
+        atomic_library = dlopen("libatomic.so.1", RTLD_NOW);
+    }
+    if (atomic_library)
+        return dlsym(atomic_library, name);
+    return nullptr;
 }
 
 bool image_load(const char *path, Image *img, char *why, size_t why_size)
@@ -712,6 +894,8 @@ void test_run_native(Test *t)
     test_path(path.data(), path.size(), t, ".exe");
     test_path(outfile.data(), outfile.size(), t, ".out");
     test_path(errfile.data(), errfile.size(), t, ".runerr");
+    RunSettings settings;
+    run_settings_read(t, &settings);
     fflush(nullptr);
     pid_t child = fork();
     if (child < 0) {
@@ -723,13 +907,34 @@ void test_run_native(Test *t)
         int out = open(outfile.data(), O_WRONLY | O_CREAT | O_TRUNC, 0666);
         int rerr = open(errfile.data(), O_WRONLY | O_CREAT | O_TRUNC, 0666);
         int in = open("/dev/null", O_RDONLY);
+        if (settings.has_stdin)
+            in = open(settings.stdin_path.data(), O_RDONLY);
         dup2(in, 0);
         dup2(out, 1);
         dup2(rerr, 2);
-        execl(path.data(), path.data(), static_cast<char *>(nullptr));
+        settings.argv[0] = path.data();
+        if (const char *qemu = getenv("VTEST_QEMU_BIN")) {
+            /* an arm64 image on another CPU: qemu-user against the cross sysroot */
+            std::array<char *, 70> av{};
+            size_t k = 0;
+            av[k++] = const_cast<char *>(qemu);
+            av[k++] = const_cast<char *>("-cpu");
+            av[k++] = const_cast<char *>(
+                "max"); /* (SVE, SME, atomics: what the tests probe for) */
+            av[k++] = const_cast<char *>("-L");
+            const char *sysroot = getenv("VTEST_QEMU_SYSROOT");
+            if (!sysroot)
+                sysroot = "/usr/aarch64-linux-gnu";
+            av[k++] = const_cast<char *>(sysroot);
+            for (size_t i = 0; settings.argv[i] && k < av.size() - 1; i++)
+                av[k++] = settings.argv[i];
+            execvp(qemu, av.data());
+            _exit(127);
+        }
+        execv(path.data(), settings.argv.data());
         _exit(127);
     }
-    long long deadline = clock_nanoseconds() + timeout_milliseconds * 1000000LL;
+    long long deadline = clock_nanoseconds() + settings.timeout * 1000000LL;
     int wstatus = 0;
     bool done = false;
     while (!done) {
@@ -779,7 +984,15 @@ void test_run(Test *t)
     test_path(errfile.data(), errfile.size(), t, ".runerr");
     int out = open(outfile.data(), O_WRONLY | O_CREAT | O_TRUNC, 0666);
     int rerr = open(errfile.data(), O_WRONLY | O_CREAT | O_TRUNC, 0666);
+    RunSettings settings;
+    run_settings_read(t, &settings);
     fflush(nullptr);
+    int saved0 = dup(0);
+    if (settings.has_stdin) {
+        int in = open(settings.stdin_path.data(), O_RDONLY);
+        dup2(in, 0);
+        close(in);
+    }
     int saved1 = dup(1), saved2 = dup(2);
     dup2(out, 1);
     dup2(rerr, 2);
@@ -787,9 +1000,10 @@ void test_run(Test *t)
     close(rerr);
     itimerval timer = {
         .it_interval = {},
-        .it_value = {.tv_sec = timeout_milliseconds / 1000,
-                     .tv_usec = (timeout_milliseconds % 1000) * 1000}};
-    std::array<char *, 2> argv = {const_cast<char *>("test"), nullptr};
+        .it_value = {.tv_sec = settings.timeout / 1000,
+                     .tv_usec = (settings.timeout % 1000) * 1000}};
+    std::array<char *, 64> &argv = settings.argv;
+    int argc = run_settings_argc(settings);
     system_unwinder_find();
     FrameRegistrations registered{};
     frame_registrations_make(
@@ -797,6 +1011,7 @@ void test_run(Test *t)
     int jumped = sigsetjmp(test_exit, 1);
     if (!jumped) {
         test_running = 1;
+        exit_handler_count = 0;
         current_fini = img.fini_array;
         current_fini_count = img.fini_count;
         if (img.eh_frame) {
@@ -806,9 +1021,9 @@ void test_run(Test *t)
         }
         setitimer(ITIMER_REAL, &timer, nullptr);
         for (size_t k = 0; k < img.init_count; k++)
-            std::bit_cast<MainFunction>(img.init_array[k])(1, argv.data(),
+            std::bit_cast<MainFunction>(img.init_array[k])(argc, argv.data(),
                                                            environ);
-        int code = img.main_function(1, argv.data(), environ);
+        int code = img.main_function(argc, argv.data(), environ);
         test_end(code);
     }
     itimerval stop = {.it_interval = {}, .it_value = {}};
@@ -821,6 +1036,8 @@ void test_run(Test *t)
             registered.second.remove(img.eh_frame);
     }
     fflush(nullptr);
+    dup2(saved0, 0);
+    close(saved0);
     dup2(saved1, 1);
     dup2(saved2, 2);
     close(saved1);
@@ -971,8 +1188,14 @@ int run_main(char **only, int only_count, bool resume)
         execv("/proc/self/exe", saved_argv);
     }
     const char *results_name = "results.tsv";
+    std::array<char, 64> shard_name{};
     if (only_count > 0)
         results_name = "results-named.tsv"; /* the full results stay */
+    if (shard_count > 1) {
+        snprintf(shard_name.data(), shard_name.size(), "results-shard%d.tsv",
+                 shard_index);
+        results_name = shard_name.data();
+    }
     std::array<char, 4096> path{};
     /* what the build left; with --resume (after exit 3) the run's own results so far */
     snprintf(path.data(), path.size(), "%s/%s", out_directory, results_name);
@@ -1008,6 +1231,8 @@ int run_main(char **only, int only_count, bool resume)
         for (int k = 0; k < only_count; k++)
             if (!strcmp(only[k], tests[i].id))
                 wanted = true;
+        if (i % shard_count != shard_index)
+            wanted = false;
         if (wanted && (!strcmp(tests[i].status, "built") ||
                        !strcmp(tests[i].status, "native"))) {
             test_run(&tests[i]);
@@ -1111,6 +1336,25 @@ int run_main(char **only, int only_count, bool)
 int main(int argc, char **argv)
 {
     saved_argv = argv;
+    /* vtest snapshot NAME: the developer-only recording of clang's answers (the only place clang runs);
+       run from the checkout, LLVM=DIR picks clang */
+    if (argc > 2 && !strcmp(argv[1], "snapshot") &&
+        !strcmp(argv[2], "cxx-sema"))
+        return system("python3 bench/cxx-sema-snapshot.py") != 0;
+    if (argc > 2 && !strcmp(argv[1], "snapshot") && !strcmp(argv[2], "diagids"))
+        return system(
+                   "CLANG_TD_VERSION=${CLANG_TD_VERSION:-$(ls work/clang-td | "
+                   "sort -V | tail -1)} python3 bench/clangdiag.py names") != 0;
+    if (argc > 2 && !strcmp(argv[1], "snapshot") && !strcmp(argv[2], "eh-lsda"))
+        return vtest_suite::eh_lsda_snapshot(".");
+    if (argc > 1 && !strcmp(argv[1], "msvc-run"))
+        return vtest_suite::msvc_run_main(argc, argv);
+    if (argc > 1 && !strcmp(argv[1], "gen"))
+        return vtest_check::check_main(argc, argv);
+    if (argc > 1 && !strcmp(argv[1], "check"))
+        return vtest_check::check_main(argc, argv);
+    if (argc > 1 && (!strcmp(argv[1], "suite") || !strcmp(argv[1], "collect")))
+        return vtest_suite::suite_main(argc, argv);
     const char *manifest = nullptr;
     int nthr = port::task_jobs_from_environment(6);
     int only_count = 0;
@@ -1135,6 +1379,12 @@ int main(int argc, char **argv)
             link_pie = true;
         else if (!strcmp(argv[i], "--msvc"))
             link_msvc = true;
+        else if (!strcmp(argv[i], "--native-all"))
+            native_all = true;
+        else if (!strcmp(argv[i], "--linker") && i + 1 < argc)
+            external_linker = argv[++i];
+        else if (!strcmp(argv[i], "--dynamic-linker") && i + 1 < argc)
+            dynamic_linker = argv[++i];
         else if (!strcmp(argv[i], "--resume"))
             resume = true;
         else if (!strcmp(argv[i], "--exe-pre") && i + 1 < argc)
@@ -1145,7 +1395,14 @@ int main(int argc, char **argv)
             link_inputs[link_input_count++] = argv[++i];
         else if (!strcmp(argv[i], "--timeout") && i + 1 < argc)
             timeout_milliseconds = atoi(argv[++i]);
-        else if (build)
+        else if (!strcmp(argv[i], "--shard") && i + 1 < argc) {
+            if (sscanf(argv[++i], "%d/%d", &shard_index, &shard_count) != 2 ||
+                shard_count < 1 || shard_index < 0 ||
+                shard_index >= shard_count) {
+                fprintf(stderr, "vtest: --shard K/N\n");
+                return 2;
+            }
+        } else if (build)
             manifest = argv[i];
         else
             only[only_count++] = argv[i];

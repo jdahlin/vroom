@@ -1,0 +1,11 @@
+_Z5move_IZ4mainE3$_0EOT_RS1_ local
+_Z5move_IZ4mainE3$_1EOT_RS1_ local
+_ZN1AC2Ei weak comdat
+_ZN1BC2Ei weak comdat
+_ZN4BothIJ1A1BEEC2Ei weak comdat
+_ZN4BothIJ1AEEC2Ei weak comdat
+_ZN5ValueIJ5EmptyEEC2Ev weak comdat
+_ZN8OverloadIJZ4mainE3$_0Z4mainE3$_1EEC2ES0_S1_ local
+_ZZ4mainENK3$_0clEi local
+_ZZ4mainENK3$_1clEl local
+main global

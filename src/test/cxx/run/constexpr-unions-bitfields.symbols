@@ -1,0 +1,10 @@
+_Z10write_readv weak comdat
+_Z13struct_memberv weak comdat
+_Z6copiedv weak comdat
+_Z6zeroedv weak comdat
+_Z8assignedv weak comdat
+_Z8bit_wrapv weak comdat
+_Z8switchedv weak comdat
+_Z9anonymousv weak comdat
+_Z9bit_arithv weak comdat
+main global

@@ -1,0 +1,7 @@
+_ZN4baseC2Ev weak comdat
+_ZN4userC2Ev weak comdat
+_ZN5tupleC2Ev weak comdat
+_ZNK4base2atILi1EEEiv weak comdat
+_ZNK4base3getEv weak comdat
+_ZNK4user1fEv weak comdat
+main global

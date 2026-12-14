@@ -1,0 +1,4 @@
+x86_64-linux-gnu -std=c++11
+_Z5test12IPILPi0EE
+_Z5test22PMILM1Xi0EE
+_Z5test316DependentTypePtrIPiLS0_0EE

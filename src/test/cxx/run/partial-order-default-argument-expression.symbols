@@ -1,0 +1,4 @@
+_ZN1s4swapINS_3vecEEEiNS_3refIT_XsrS3_8is_constEEES4_ weak comdat
+_ZN1s4swapINS_3vecENS_4cvecEEEiNS_3refIT_XsrS4_8is_constEEENS3_IT0_XsrS6_8is_constEEE weak comdat
+_ZN1s4swapIiEEiRT_S2_ weak comdat
+main global

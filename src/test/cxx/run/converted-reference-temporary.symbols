@@ -1,0 +1,11 @@
+_Z5takenRK3Inc global
+_ZL3sumRK1SOS_ local
+_ZL4sameRK3Inc local
+_ZL5againRK3Inc local
+_ZL5firstRK1N local
+_ZN1EC2ERK1S weak comdat
+_ZN1EC2ERK1SRK1N weak comdat
+_ZN1NC2EPKc weak comdat
+_ZN1SC2Ei weak comdat
+_ZN1SD2Ev weak comdat
+main global

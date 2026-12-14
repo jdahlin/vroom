@@ -1,6 +1,6 @@
 // Lambda captures that are ill-formed, one function per rule, each with a
 // well-formed near miss ([expr.prim.lambda.capture]/2-/5, /7, /10;
-// [basic.def.odr]/9; [expr.prim.this]): bench/cxx-sema.py compares each
+// [basic.def.odr]/9; [expr.prim.this]): vtest suite cxx-sema compares each
 // verdict with clang's.
 struct S {
     int m;

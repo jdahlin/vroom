@@ -1,0 +1,17 @@
+_Z12over_alignedv global
+_Z12private_basev global
+_Z14ambiguous_basev global
+_Z17qualified_pointerv global
+_ZTI1L weak comdat
+_ZTI1P weak comdat
+_ZTI1R weak comdat
+_ZTI4Both weak comdat
+_ZTI4Wide weak comdat
+_ZTI6Hidden weak comdat
+_ZTS1L weak comdat
+_ZTS1P weak comdat
+_ZTS1R weak comdat
+_ZTS4Both weak comdat
+_ZTS4Wide weak comdat
+_ZTS6Hidden weak comdat
+main global

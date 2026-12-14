@@ -21,20 +21,26 @@ e.g. build/src-asan or build/src-tsan (AGENTS.md, "Sanitizers").
 header of the MinGW-w64 sysroot (x86_64-w64-mingw32/include/*.h, those clang
 -fsyntax-only accepts; PLAN-win64.md WIN1), plus a few flag variants, compiled
 with --target=x86_64-w64-mingw32 --sysroot=SYSROOT in build/win64-headers
-(references in its ref/).  SYSROOT: hostenv.MINGW_SYSROOT
+(references in its ref/).  SYSROOT: winehelp.MINGW_SYSROOT
 ($VCC_MINGW_SYSROOT).  Every mode works on them, and so do the harnesses
 that import this module (vcc-sema.py run/layout/warn).
 """
 import glob, hashlib, os, re, shlex, subprocess, sys
 from multiprocessing import Pool
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from hostenv import llvm, BUILD, KTREE, PPREF
+from work_dir import work_dir
+LINUX = sys.platform == 'linux'
+BUILD = os.environ.get('VCC_BUILD') or os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'build', 'linux/src' if LINUX else 'src')
+WORK = work_dir()
+KTREE = os.environ.get('VCC_KTREE') or f"{WORK}/build-{'linux' if LINUX else 'o0'}"
+PPREF = os.environ.get('VCC_PPREF') or f"{WORK}/ppref{'-linux' if LINUX else ''}"
+LLVM_BIN = os.environ.get('LLVM', '/usr') + '/bin'
 R = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 B = KTREE; REF = PPREF
 if '--win64' in sys.argv or os.environ.get('VCC_WIN64') == '1':	# (see win64_tus)
     B = f'{R}/build/win64-headers'; REF = f'{B}/ref'
     os.makedirs(REF, exist_ok=True)
-CL = llvm('clang')
+CL = LLVM_BIN + '/clang'
 
 def bin_dir():
     """build/src (build/linux/src on Linux), or --bin-dir DIR / VCC_BIN=DIR (removed from sys.argv)"""
@@ -58,8 +64,8 @@ WIN64_VARIANTS = [('windows.h', ['-DUNICODE', '-D_UNICODE']), ('windows.h', ['-D
                   ('winsock2.h', ['-municode'])]
 
 def win64_sysroot():
-    """the MinGW-w64 sysroot (llvm-mingw's tree): hostenv.MINGW_SYSROOT ($VCC_MINGW_SYSROOT)"""
-    from hostenv import MINGW_SYSROOT as d
+    """the MinGW-w64 sysroot (llvm-mingw's tree): winehelp.MINGW_SYSROOT ($VCC_MINGW_SYSROOT)"""
+    from winehelp import MINGW_SYSROOT as d
     if not d or not os.path.isdir(f'{d}/x86_64-w64-mingw32/include'):
         sys.exit('vcc-diff.py --win64: no MinGW-w64 sysroot (VCC_MINGW_SYSROOT; bench/fetch-testsuites.sh llvm-mingw)')
     return d

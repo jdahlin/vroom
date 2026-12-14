@@ -1,0 +1,13 @@
+_ZN2SII2FLEC2Ev weak comdat
+_ZN2SII2FLED0Ev weak comdat
+_ZN2SII2FLED2Ev weak comdat
+_ZN3APFC2Ed weak comdat
+_ZN3VEMI2FLdEC2ERKd weak comdat
+_ZN3VEMI2FLdED0Ev weak comdat
+_ZN3VEMI2FLdED2Ev weak comdat
+_ZNK2FL8getValueEv weak comdat
+_ZNK3APF3toDEv weak comdat
+_ZNK3VEMI2FLdE11matchesNodeERKS0_ weak comdat
+_ZTV2SII2FLE weak comdat
+_ZTV3VEMI2FLdE weak comdat
+main global

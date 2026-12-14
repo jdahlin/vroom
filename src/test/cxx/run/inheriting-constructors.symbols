@@ -1,0 +1,27 @@
+_ZN1BC2EP3TagRi weak comdat
+_ZN1BC2EPKcl weak comdat
+_ZN1BC2ERK3TagOS0_ weak comdat
+_ZN1BC2Ed weak comdat
+_ZN1BC2Ei weak comdat
+_ZN1BC2Eii weak comdat
+_ZN1BC2Ev weak comdat
+_ZN1DC2Ev weak comdat
+_ZN1DCI21BEP3TagRi weak comdat
+_ZN1DCI21BEPKcl weak comdat
+_ZN1DCI21BERK3TagOS0_ weak comdat
+_ZN1DCI21BEd weak comdat
+_ZN1DCI21BEi weak comdat
+_ZN1DCI21BEii weak comdat
+_ZN1EC2Ei weak comdat
+_ZN1ECI21BEii weak comdat
+_ZN1FCI21BEi weak comdat
+_ZN1FCI21BEii weak comdat
+_ZN2X0C2El weak comdat
+_ZN2X0C2Ev weak comdat
+_ZN2Y0C2Eiii weak comdat
+_ZN2Y0C2Ev weak comdat
+_ZN2Y0CI22X0El weak comdat
+_ZN3DelC2Ei weak comdat
+_ZN3TagC2Ev weak comdat
+_ZN7UsesDelCI23DelEi weak comdat
+main global

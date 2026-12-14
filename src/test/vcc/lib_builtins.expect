@@ -1,0 +1,4 @@
+vtest-expect exit=0
+abcd 4 1
+Hello 0 llo
+1.5 2

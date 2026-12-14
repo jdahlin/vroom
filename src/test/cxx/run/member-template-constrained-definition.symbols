@@ -1,0 +1,7 @@
+_ZN3BoxIxE3getIiQ5smallITL0__EEEiT_ weak comdat
+_ZN6Object4headIiQ7small_vIT_EEEiS1_ weak comdat
+_ZN6Object4headIxQ3bigIT_EEEiS1_ weak comdat
+_ZN6Object5typedITk3bigxEEiT_ weak comdat
+_ZN6Object5typedITk5smalliEEiT_ weak comdat
+_ZN6Object7forwardIiQ5smallIT_EEEiRS_S1_ weak comdat
+main global

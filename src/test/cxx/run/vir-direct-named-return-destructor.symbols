@@ -1,0 +1,6 @@
+_Z4pickl global
+_ZL4live local
+_ZL9destroyed local
+_ZN5GuardC2El weak comdat
+_ZN5GuardD2Ev weak comdat
+main global

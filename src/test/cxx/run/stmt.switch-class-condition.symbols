@@ -1,0 +1,4 @@
+_ZL8classify6status local
+_ZNK6atomicI6statusEcvS0_Ev weak comdat
+_ZNK6numbercviEv weak comdat
+main global

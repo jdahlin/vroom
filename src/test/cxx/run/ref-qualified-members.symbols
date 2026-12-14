@@ -1,0 +1,19 @@
+_Z4makev global
+_Z5cmakev global
+_ZN1SC2Ei weak comdat
+_ZN3BoxIiEC2Ei weak comdat
+_ZNKO1S3outEv global
+_ZNKR1S3getEv weak comdat
+_ZNKR1S4peekEv weak comdat
+_ZNO1S3duoEv weak comdat
+_ZNO1S3getEv weak comdat
+_ZNO1S4peekEv global
+_ZNO1SdeEv weak comdat
+_ZNO1SptEv weak comdat
+_ZNO3BoxIiE4takeEv weak comdat
+_ZNR1S3getEv weak comdat
+_ZNR1S3outEv global
+_ZNR1S4soloEv weak comdat
+_ZNR1SdeEv weak comdat
+_ZNR3BoxIiE4takeEv weak comdat
+main global

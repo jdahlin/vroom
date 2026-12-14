@@ -1,0 +1,4 @@
+id B06
+title Assignment where comparison may be intended
+phase syntax
+expect 3 warning assignment.*(condition|truth)|assign.*condition|parentheses.*assignment

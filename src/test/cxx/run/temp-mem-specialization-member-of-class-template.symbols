@@ -1,0 +1,5 @@
+_ZN1HIcE1hIiEEiT_ weak comdat
+_ZN1HIiE1hIcEEiT_ weak comdat
+_ZN1HIiE1hIiEEiT_ global
+_ZN1HIlE1hIiEEiT_ weak comdat
+main global

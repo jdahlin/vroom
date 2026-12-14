@@ -20,7 +20,7 @@ registers; D3 changes that and measures run time and compile time.
   (C++ inline ones too) have no entry.
 - **D2, C types** (done): a C function's result, parameters and the types
   under them: base, `_Complex`, pointer, qualified, atomic, typedef, array,
-  struct, union, enum, function (`src/test/debug-info`, `bench/debug-info.py`).
+  struct, union, enum, function (`src/test/debug-info`, `vtest suite debug-info`).
   Left: a typedef name is kept only where a parameter or member is declared
   with it exactly (not a result's, not under a pointer, array or qualifier:
   the AST's types are canonical); vectors, `_BitInt` and scalable types are
@@ -32,7 +32,7 @@ registers; D3 changes that and measures run time and compile time.
   to say).
 - **D3b, variables** (done for C): globals, parameters and locals of C
   functions at `-O0` (`codegen/debug-frame.cpp`, `DW_OP_fbreg`);
-  `bench/debug-values.py` prints them.  Left: lexical blocks (locals are the
+  `vtest suite debug-values` prints them.  Left: lexical blocks (locals are the
   function's, so a shadowed name is ambiguous); no location for VLAs, arm64
   locals aligned over 16, parameters passed by reference (arm64) or left in
   the caller's frame, and x86-64 frames without a frame pointer; thread-local
@@ -66,7 +66,7 @@ registers; D3 changes that and measures run time and compile time.
   (`debug-frame.cpp`); an instruction made in one carries a location id
   `CODEGEN_DEBUG_INLINE_LOCATION | k` through VIR, which the line rows decode.
   At -O0 an inlined call goes in the innermost lexical block around it.
-  `bench/debug-info.py` compares the calls with clang's on programs marked
+  `vtest suite debug-info` compares the calls with clang's on programs marked
   inline-frames.  Left: the inlined copies' parameters and locals.
 - **D5, optimized code**: location lists at `-O1` and up; until then a
   variable there is optimized out.  VIR keeps a named variable's value
@@ -75,7 +75,7 @@ registers; D3 changes that and measures run time and compile time.
   instruction ranges, and the unit writes the ranges as a location list
   (`.debug_loclists`, `DW_FORM_loclistx` in DWARF 5; `.debug_loc` in 4), a
   constant as `DW_OP_stack_value`, as clang.  `-g` must still not change the
-  code (`bench/vcc-dwarf.py` checks `.text`).  Validation: `bench/debug-values.py`
+  code (`vtest suite dwarf` checks `.text`).  Validation: `vtest suite debug-values`
   at `-O2` with the values clang's build prints, and a coverage number
   (bytes of each variable's scope with a location, `llvm-dwarfdump
   --statistics`) against clang's.  In five pieces, one pull request each:
@@ -172,7 +172,7 @@ registers; D3 changes that and measures run time and compile time.
     `x86_pcmpstr.c`).  Not yet: floating constants, xmm16-31, a plain
     `DW_AT_location` for a variable with one run over its scope, locals of
     inlined calls (D7).  Checked: gdb's values at -O1/-O2 on x86-64
-    (`debug-info/optimized.c`, `bench/debug-values.py`), `vcc-dwarf.py`
+    (`debug-info/optimized.c`, `vtest suite debug-values`), `vcc-dwarf.py`
     (verify, `.text` unchanged); arm64's values not run under a debugger.
   - **D5e, measured**: coverage, as a unit test and over the suites
     (`bench/debug-coverage.py`), and compile time.
@@ -217,7 +217,7 @@ registers; D3 changes that and measures run time and compile time.
   their register is reused as `DW_OP_entry_value`.  clang writes them on
   x86-64 and arm64 by default (DWARF 4: the `DW_TAG_GNU_call_site` forms, as
   clang's `-gdwarf-4`).  Validation: gdb prints a parameter clobbered before
-  a call (`bench/debug-values.py` case), entries vs clang's.
+  a call (`vtest suite debug-values` case), entries vs clang's.
 - **D10, discriminators**: `-fdebug-info-for-profiling` writes
   `DW_LNE_set_discriminator` for code of one line in different blocks or
   copies, as clang (not by default: clang writes none without the flag; gcc
@@ -265,5 +265,5 @@ blocks: statement expressions; the range is one span, not `DW_AT_ranges`.
 
 ## Validation
 
-`llvm-dwarfdump --verify` (`bench/vcc-dwarf.py`), the entries compared with
+`llvm-dwarfdump --verify` (`vtest suite dwarf`), the entries compared with
 clang's; from D3 a scripted debugger session printing values.

@@ -1,0 +1,8 @@
+_ZN1PC1IcEERKT_ global
+_ZN1PC1IlEERKT_ global
+_ZN1PC2Eii weak comdat
+_ZN1PC2I11pair_sourceEERKT_ weak comdat
+_ZN1PC2IcEERKT_ global
+_ZN1PC2IdEERKT_ weak comdat
+_ZN1PC2IlEERKT_ global
+main global

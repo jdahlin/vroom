@@ -1,5 +1,7 @@
 /* One shifted ADD for a profitable shared constant-multiply recipe. */
 #include "../../../codegen/codegen-internal.h"
+namespace codegen
+{
 
 VPRIV bool a64_mulconst(CodegenContext *e, cc::AstQualifiedType ty, int r,
                         I128 rhs)
@@ -18,3 +20,4 @@ VPRIV bool a64_mulconst(CodegenContext *e, cc::AstQualifiedType ty, int r,
                                             static_cast<int>(shift));
     return true;
 }
+} // namespace codegen

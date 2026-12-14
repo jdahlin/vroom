@@ -1,0 +1,4 @@
+_ZN4llvm1PC2Ev weak comdat
+_ZN4llvm2OSC2Ev weak comdat
+_ZN4llvmlsERNS_2OSEPKNS_1PE global
+main global

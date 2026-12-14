@@ -48,7 +48,7 @@ half-open byte ranges and replacements. The shared code checks for overlap,
 applies them in memory, reparses an overlay under the original file name and
 compiler options, and verifies retained bindings before emitting the patch.
 Extend frontend hooks when an operation needs semantic information that the
-query stream does not yet contain. Run `python3 bench/vref-test.py` to check
+query stream does not yet contain. Run `vtest suite vref` to check
 both languages, including applying, compiling and executing the resulting edits.
 
 ## Storage migrations with recipes
@@ -168,7 +168,7 @@ parts) and checks 25 again: 2.0 s of wall time and 10.2 s of CPU on 16
 threads with the machine at a load of 21 (2.6 s at a load of 40) (the first, Python, version: 8.3 s and about 45 s of CPU, every
 translation unit twice through a 364 MB text dump and a copy of the tree).
 Parts of 2 MiB took 3.2 s, of 512 KiB 3.3 s, of 128 KiB 5.2 s (each part
-reads its headers again), no parts 4.9 s.  `bench/vref-test.py` renames a
+reads its headers again), no parts 4.9 s.  `vtest suite vref` renames a
 class template shared by two translation units, builds and runs the result,
 and checks two refusals (a macro use, a name that is another entity's) and
 the rename of a
@@ -248,7 +248,7 @@ id-expression names, template-ids, constructors' and destructors' names in
 their class, functional casts.  Not yet: members named after `.` and `->`
 and their declarations, parameters and template parameters, a namespace's
 own name, a member's name in an out-of-line definition, and the names in a
-template no translation unit instantiates.  `bench/vref-bindings.py`
+template no translation unit instantiates.  `vtest suite vref-bindings`
 checks `src/test/vref/bindings/` against its snapshots; on vcc's own
 sources every occurrence of `owned_array`, `stable_array`, `checked_span`,
 `table_index`, `owned_buffer` and `source_position` is bound to one key.

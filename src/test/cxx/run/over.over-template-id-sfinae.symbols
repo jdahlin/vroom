@@ -1,0 +1,12 @@
+_Z4bothIhEiv weak comdat
+_Z4bothIlEiv weak comdat
+_Z4pickIhTnN6enableIXgtcvT_ngLi1EcvS1_Li0EEiE4typeELi0EEiS1_ weak comdat
+_Z4pickIiTnN6enableIXntgtcvT_ngLi1EcvS1_Li0EEiE4typeELi0EEiS1_ weak comdat
+_Z4pickIjTnN6enableIXgtcvT_ngLi1EcvS1_Li0EEiE4typeELi0EEiS1_ weak comdat
+_Z4pickIlTnN6enableIXntgtcvT_ngLi1EcvS1_Li0EEiE4typeELi0EEiS1_ weak comdat
+_Z4plusIiLi5EEiT_ weak comdat
+_Z5applyIPFihEhEiT_T0_ weak comdat
+_Z5applyIPFiiEiEiT_T0_ weak comdat
+_Z5applyIPFijEjEiT_T0_ weak comdat
+_Z5applyIPFilElEiT_T0_ weak comdat
+main global

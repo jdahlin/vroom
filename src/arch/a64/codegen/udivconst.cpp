@@ -4,6 +4,8 @@
  * Unsigned32 recipes without correction merge extraction and final shift. */
 #include <bit>
 #include "../../../codegen/codegen-internal.h"
+namespace codegen
+{
 
 /* One magic/divisor register plus a distinct quotient for correction/rem.
  * Include materializing a lazy address; never provoke an allocator retry. */
@@ -73,3 +75,4 @@ VPRIV CodegenValue a64_udivconst(CodegenContext *e, CodegenValue a,
     tfree(e, m);
     return a;
 }
+} // namespace codegen

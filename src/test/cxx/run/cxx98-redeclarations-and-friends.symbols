@@ -1,0 +1,7 @@
+_Z4callI4CallEiT_ weak comdat
+_Z4makev global
+_Z4onceIiEiT_ weak comdat
+_Z4picki global
+_ZL5localIiEiT_ local
+_ZN4CallclIiEEiv weak comdat
+main global

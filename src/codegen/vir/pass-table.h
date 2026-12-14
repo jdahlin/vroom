@@ -14,6 +14,8 @@
 #define VCC_CODEGEN_VIR_PASS_TABLE_H
 
 #include "vir/pass.h"
+namespace codegen
+{
 
 /* facts about the pre-IR */
 enum {
@@ -94,8 +96,6 @@ VPRIV bool virbuild_function_to_vir(CodegenContext *e);
 VPRIV const char *virbuild_preir_check(CodegenContext *e, uint32_t valid,
                                        char *buf, size_t n);
 
-namespace codegen
-{
 /* arch/x64/vir/operators.cpp: the x86-operators row; whether it changed f */
 VPRIV bool x64_vir_operators_combine(vir::Function *f, uint64_t *changes);
 /* arch/x64/vir/vector-elements.cpp: the x86-vector-elements row; the loads replaced */

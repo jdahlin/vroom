@@ -18,6 +18,8 @@
 #include <array>
 #include "common/attributes.h"
 #include "../../../codegen/walk/walk.h"
+namespace codegen
+{
 
 enum {
     Rax,
@@ -352,8 +354,6 @@ VPRIV bool x64_x86_halved_code(CodegenContext *e, uint32_t n, uint32_t *code,
 /* an AVX2 builtin that crosses the halves: 1 movmskps256, 2 permvarsi256
    and permvarsf256, 3 extract128i256, 0 otherwise */
 VPRIV int x64_x86_crossing_builtin(CodegenContext *e, uint32_t n);
-namespace codegen
-{
 VPRIV bool x64_x86_operator_code(const char *mnemonic, uint32_t *code);
 /* an X64OpLd's shift (otherwise unused): its register is read once, by the record that
    reads it next, and not after (set by the VIR lowering) */
@@ -374,7 +374,6 @@ inline uint32_t x64_float_pool_index(X64LoweringContext *x, int64_t bits)
 }
 /* the locals of `frame` bytes fit System V's red zone and nothing moves rsp (frame.cpp) */
 VPRIV bool x64_frame_in_red_zone(CodegenContext *e, int64_t frame);
-} // namespace codegen
 VPRIV bool x64_x86_builtin_code(CodegenContext *e, uint32_t n, uint32_t *code,
                                 unsigned *operands);
 VPRIV bool x64_vector_shuffle_exists(CodegenContext *e, const int *bytes);
@@ -418,8 +417,6 @@ inline constexpr const char *const x64_register_names_8[] = {
     "al",  "cl",  "dl",   "bl",   "spl",  "bpl",  "sil",  "dil",
     "r8b", "r9b", "r10b", "r11b", "r12b", "r13b", "r14b", "r15b"};
 
-namespace codegen
-{
 /*
  * An operand: in a register (a temporary, or a fixed one a constraint or
  * a register variable names), in memory (an lvalue, or a slot holding an
@@ -465,18 +462,14 @@ VPRIV int x64_asm_register_lookup(const char *s);
 /* a flag output's value in register r: set<condition>, then zero-extended */
 VPRIV void x64_asm_flag_output_append(common::Tbuf *rb, const char *condition,
                                       int r);
-} // namespace codegen
 /* the lowering functions of x86-64 that VIR's lowering (arch/x64/vir/) calls */
 VPRIV CodegenLvalue x64_fr(int64_t off);               /* frame slot off */
 VPRIV int x64_treg(CodegenContext *e);                 /* a free temporary */
 VPRIV void x64_mov(CodegenContext *e, int rd, int rs); /* rd = rs (64 bits) */
-namespace codegen
-{
 VPRIV void x64_debugtrap(
     CodegenContext *e,
     uint32_t
         immediate); /* __builtin_debugtrap, __builtin_arm_trap: execution may resume */
-} // namespace codegen
 VPRIV void x64_dbgrow(CodegenContext *e,
                       uint32_t loc); /* -g: line row at the next instruction */
 VPRIV void x64_label(CodegenContext *e, uint32_t l);
@@ -488,8 +481,6 @@ VPRIV void x64_named(
 VPRIV void x64_begin(CodegenContext *e, uint32_t s);
 VPRIV void x64_finish(CodegenContext *e, uint32_t s);
 
-namespace codegen
-{
 /* X64OpSti's 32-bit immediate, kept in the bytes a store's memory operand leaves free */
 inline void x64_store_immediate_set(Record *r, int32_t v)
 {
@@ -506,6 +497,6 @@ inline int32_t x64_store_immediate(const Record *r)
                  static_cast<uint32_t>(r->shift) << 24;
     return static_cast<int32_t>(u);
 }
-} // namespace codegen
 
+} // namespace codegen
 #endif

@@ -1,0 +1,14 @@
+_Z3useI3CmpEiT_ii weak comdat
+_Z4pickIhEiT_l weak comdat
+_Z6ifiniti global
+_ZN1C4noneEv weak comdat
+_ZN1C5twiceERKi weak comdat
+_ZN1SIcE2szEm weak comdat
+_ZN1SIcE5alignILm16EEEmm weak comdat
+_ZN3CmpclERKiS1_ weak comdat
+_ZNK1AIiE3getEv weak comdat
+_ZNK1AIiEclERKi weak comdat
+_ZNK1BIiiEclERKiS2_ weak comdat
+_ZNK1C3getEv weak comdat
+_ZNK1C3refEv weak comdat
+main global

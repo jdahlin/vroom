@@ -1,3 +1,4 @@
+/* vcc-requires: cpu=aarch64 */
 /* vcc-flags: -O2 */
 /* SVE through vcc's arm_sve.h: PostgreSQL's pg_popcount_sve and its masked
  * variant (src/port/pg_popcount_aarch64.c), any vector length, against a

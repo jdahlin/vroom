@@ -1,0 +1,5 @@
+_Z1g5Templ global
+_ZN5PlainC2IiEET_ weak comdat
+_ZN5TemplC2IiEET_ weak comdat
+_ZN8ExplicitC2IiEET_ weak comdat
+main global

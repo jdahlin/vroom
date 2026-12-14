@@ -52,7 +52,7 @@ Stockfish 17.1, `bench 16 1 13 default depth`, -O2, 2030154 nodes everywhere:
   `BuiltinsX86*.td` (`contrib/clang-builtins`) by
   `tools/gen-builtin-registrations.py`, with each builtin's signature,
   mnemonic, form and feature; `arch/x64/codegen/simd.cpp` emits them, and
-  `bench/vcc-x86intrinsics.py` tests every row against clang (147 of 147, C
+  `vtest suite x86-intrinsics` tests every row against clang (147 of 147, C
   and C++, -O0..3).  The table lists at its end what it leaves out (control
   registers, fixed registers, `clflush`, `movnti`).  A function with one of
   them is built by the direct emitter, not VIR.  The earlier hand-written

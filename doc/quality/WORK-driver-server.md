@@ -27,7 +27,7 @@ later steps that name them).
 
 Each step is one PR.  Proof for every step: `make -C src -j 6 vcc` (unity
 and `VCC_UNITY=`), `bench/vcc-driver.py`, `bench/vccd-test.py`,
-`bench/vcc-stress.py --vccd`, `bench/vcc-ctests.py --suite vcc`,
+`vtest suite stress --vccd`, `bench/vcc-ctests.py --suite vcc`,
 `bench/vcc-diag.py`, `bench/vcc-same.py --base` byte-identical, and where
 the step touches the hot path `bench/vbench.py gate`.
 

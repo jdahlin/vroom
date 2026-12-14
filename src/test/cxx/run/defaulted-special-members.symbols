@@ -1,0 +1,21 @@
+_ZN4Base1fEv weak comdat
+_ZN4BaseC2Ev weak comdat
+_ZN4BaseD0Ev weak comdat
+_ZN4BaseD2Ev weak comdat
+_ZN4LastD0Ev global
+_ZN4LastD1Ev global
+_ZN4LastD2Ev global
+_ZN7Derived1fEv weak comdat
+_ZN7DerivedC2Ev weak comdat
+_ZN7DerivedD0Ev global
+_ZN7DerivedD1Ev global
+_ZN7DerivedD2Ev global
+_ZN8Resource5countEi weak comdat
+_ZN8Resource8allocateEii weak comdat
+_ZN9ExceptionC2Ev weak comdat
+_ZTV4Base weak comdat
+_ZTV4Last global
+_ZTV7Derived global
+_ZdlPv global
+_ZdlPvm global
+main global

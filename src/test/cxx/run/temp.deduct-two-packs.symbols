@@ -1,0 +1,5 @@
+_ZN9Assembler4jumpIJEJEEEiP5LabelIJDpT_EEDpT0_ weak comdat
+_ZN9Assembler4jumpIJiiEJclEEEiP5LabelIJDpT_EEDpT0_ weak comdat
+_ZN9Assembler4jumpIJlEJEEEiP5LabelIJDpT_EEDpT0_ weak comdat
+_ZN9Assembler4jumpIJlEJiEEEiP5LabelIJDpT_EEDpT0_ weak comdat
+main global

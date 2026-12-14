@@ -11,6 +11,8 @@
 #define VCC_CODEGEN_WALK_DIVISION_UNSIGNED_CONSTANT_H
 
 #include "common/literal.h"
+namespace codegen
+{
 
 /* During multiplication, a saved numerator and a materialized large magic
  * need two extra registers. Correction/rematerialized divisor never exceed
@@ -90,4 +92,5 @@ walker_divide_unsigned_constant(CodegenContext *e, cc::AstQualifiedType ty,
     return q;
 }
 
+} // namespace codegen
 #endif

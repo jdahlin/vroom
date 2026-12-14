@@ -1,6 +1,6 @@
 // Member templates that are ill-formed, one declaration per rule, with near
 // misses that are well-formed ([temp.mem]/1-3, [class.access]/4,
-// [class.dtor]/1): bench/cxx-sema.py compares each verdict with clang's.
+// [class.dtor]/1): vtest suite cxx-sema compares each verdict with clang's.
 // A local class of non-closure type shall not have member templates (/2).
 void local_class()
 {

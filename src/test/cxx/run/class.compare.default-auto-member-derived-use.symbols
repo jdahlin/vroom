@@ -1,0 +1,13 @@
+_ZN1C5CheckEv weak comdat
+_ZN1CC2Ev weak comdat
+_ZN4BaseI5StampEC2Ev weak comdat
+_ZN4BaseI5TicksEC2Ev weak comdat
+_ZN5Stamp3NowEv weak comdat
+_ZN5StampC2Ev weak comdat
+_ZN5TicksC2Ev weak comdat
+_ZNK4BaseI5StampEssERKS1_ weak comdat
+_ZNK6ConstsssERKS_ weak comdat
+_ZNSt15strong_ordering5equalE weak comdat
+_ZStltSt15strong_orderingi weak comdat
+_ZStneSt15strong_orderingi weak comdat
+main global

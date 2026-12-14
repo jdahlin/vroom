@@ -1,0 +1,5 @@
+_ZNK3AllIJ8OverloadI1ALi1EES0_I1BLi2EES0_I1CLi3EEEEclEv weak comdat
+_ZNK8OverloadI1ALi1EEclIiEEiS0_OT_ weak comdat
+_ZNK8OverloadI1BLi2EEclIiEEiS0_OT_ weak comdat
+_ZNK8OverloadI1CLi3EEclIiEEiS0_OT_ weak comdat
+main global

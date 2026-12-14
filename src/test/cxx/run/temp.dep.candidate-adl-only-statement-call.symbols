@@ -1,0 +1,4 @@
+_Z10get_alwaysIN1N1SEET_i weak comdat
+_Z3getIN1N1SEET_i weak comdat
+_ZN1N11swap_structERNS_1SE weak comdat
+main global

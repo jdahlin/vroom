@@ -1,0 +1,6 @@
+_Z5valueI11initializedEiRKT_ weak comdat
+_Z5valueI5plainEiRKT_ weak comdat
+_ZN13implicit_wrapcvR11initializedEv weak comdat
+_ZNK4wrapI11initializedEcvRKS0_Ev weak comdat
+_ZNK4wrapI5plainEcvRKS0_Ev weak comdat
+main global

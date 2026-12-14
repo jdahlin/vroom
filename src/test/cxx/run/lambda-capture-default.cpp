@@ -17,9 +17,9 @@ int main()
     check(copy_all() == 6);
     check(ref_all() == 112);
     check(a == 110);
-    check(mixed() == 114 && c == 4);
+    check(mixed() == 5 && c == 4); /* a was copied when mixed was made: 1 */
     check(mixed2() == 112 && a == 112);
-    check(mut() == 113 && mut() == 114 && a == 112);
+    check(mut() == 2 && mut() == 3 && a == 112);
     auto captured_ref = [&]() -> const int & { return a; };
     check(&captured_ref() == &a);
     /* static storage duration is not captured */

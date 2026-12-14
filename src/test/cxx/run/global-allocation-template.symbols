@@ -1,0 +1,5 @@
+_ZN4PoolILi4EE3getEm weak comdat
+_ZN4PoolILi4EEC2Ev weak comdat
+_ZN5PointC2Eii weak comdat
+_ZnwILi4EEPvmR4PoolIXT_EE weak comdat
+main global

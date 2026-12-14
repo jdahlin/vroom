@@ -1,0 +1,5 @@
+_Z12other_hasherR5table global
+_Z7move_itI6hasherEOT_RS1_ weak comdat
+_ZL5calls local
+_ZN5table13hash_functionEv weak comdat
+main global

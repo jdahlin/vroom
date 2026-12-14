@@ -5,7 +5,6 @@
 #include <array>
 #include "lowering-internal.h"
 #include "port/cpu.h"
-
 namespace codegen
 {
 
@@ -263,5 +262,4 @@ VPRIV void a64_vir_asm_lower(A64VirContext *L, uint32_t b, const vir::Insn *in,
         codegen::a64_vir_register_copy(L, res, r);
     }
 }
-
 } // namespace codegen

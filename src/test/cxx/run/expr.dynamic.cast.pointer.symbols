@@ -1,0 +1,17 @@
+_ZL5calls local
+_ZN4BaseC2Ev weak comdat
+_ZN4BaseD0Ev weak comdat
+_ZN4BaseD2Ev weak comdat
+_ZN7DerivedC2Ev weak comdat
+_ZN7DerivedD0Ev weak comdat
+_ZN7DerivedD2Ev weak comdat
+_ZTI4Base weak comdat
+_ZTI7Derived weak comdat
+_ZTS4Base weak comdat
+_ZTS7Derived weak comdat
+_ZTV4Base weak comdat
+_ZTV7Derived weak comdat
+_ZTVN10__cxxabiv117__class_type_infoE global
+_ZTVN10__cxxabiv120__si_class_type_infoE global
+__dynamic_cast global
+main global

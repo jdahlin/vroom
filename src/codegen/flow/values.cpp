@@ -2,6 +2,8 @@
 #include <bit>
 #include "common/literal.h"
 #include "../codegen-internal.h"
+namespace codegen
+{
 
 static_assert(std::has_single_bit(static_cast<unsigned>(EM_VALUES_SLOTS)),
               "value table size must be a power of two");
@@ -55,3 +57,4 @@ VPRIV bool em_values_insert(EmValueTable *t, EmValueKey key, uint32_t value)
         VCC_LITERAL(EmValueEntry, .key = key, .value = value);
     return true;
 }
+} // namespace codegen

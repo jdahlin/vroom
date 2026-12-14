@@ -1,0 +1,8 @@
+_Z5checkdfei global
+frexp global
+frexpf global
+frexpl global
+ldexp global
+ldexpf global
+ldexpl global
+main global

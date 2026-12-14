@@ -1,0 +1,14 @@
+vtest-expect exit=0
+1 1
+make 1
+13
+13
+make 104
+50 50
+local gone
+6
+local gone
+6
+destroy 104
+destroy plain 5
+destroy 1

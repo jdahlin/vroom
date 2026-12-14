@@ -1,0 +1,11 @@
+_ZN1AILi3EE1fEv weak comdat
+_ZN1AILi4EE1fEv global
+_ZN1AILi5EE1fEvQaa3bigIXT_EE5smallIXT_EE weak comdat
+_ZN1AILi9EE1fEvQ3bigIXT_EE weak comdat
+_ZN1SIA3_cE1fEvQ1CIT_E weak comdat
+_ZN1SIA3_cEC2EvQ1CIT_E weak comdat
+_ZN1SIA8_cE1fEvQ1DIT_E weak comdat
+_ZN1SIA8_cEC2EvQ1DIT_E weak comdat
+_ZNK1SIA3_cE1gEvQ1CIT_E weak comdat
+_ZNK1SIA8_cE1gEvQ1DIT_E weak comdat
+main global

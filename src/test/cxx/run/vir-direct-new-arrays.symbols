@@ -1,0 +1,20 @@
+_Z4dropP7Element global
+_Z5plainj global
+_Z6listedv global
+_Z6zeroedl global
+_Z8elementsi global
+_Z9drop_baseP4Base global
+_ZN4BaseC2Ev weak comdat
+_ZN4BaseD0Ev weak comdat
+_ZN4BaseD2Ev weak comdat
+_ZN5PlainC2Ev weak comdat
+_ZN7DerivedC2Ev weak comdat
+_ZN7DerivedD0Ev weak comdat
+_ZN7DerivedD2Ev weak comdat
+_ZN7ElementC2Ei weak comdat
+_ZN7ElementC2Ev weak comdat
+_ZN7ElementD2Ev weak comdat
+_ZTV4Base weak comdat
+_ZTV7Derived weak comdat
+made global
+main global

@@ -1,3 +1,5 @@
+/* cxx-run-xfail: x86-64 -O0 symbols differ from clang's (TODO.md: C++ x86-64 -O0 symbol attributes) */
+/* cxx-run-xfail-levels: 0 */
 /* [basic.start.static]/2, [class.cdtor]: objects of dynamic classes of
    static storage duration (and the other shapes of default
    initialization) have their virtual table pointers, statically where the

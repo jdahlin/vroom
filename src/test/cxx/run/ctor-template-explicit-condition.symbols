@@ -1,0 +1,5 @@
+_Z4take1S global
+_ZN1SC2IiEET_ weak comdat
+_ZN3BoxIiEC2Ei weak comdat
+_ZN3BoxIiEaSERKS0_ weak comdat
+main global

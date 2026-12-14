@@ -1,5 +1,7 @@
 /* vcc code generator: emitting records, local labels and reachability */
 #include "../../../codegen/codegen-internal.h"
+namespace codegen
+{
 
 /* ---------------- local labels and reachability ---------------- */
 
@@ -27,3 +29,4 @@ VPRIV void deflabel_loop(CodegenContext *e, uint32_t l, bool forced)
     else
         deflabel(e, l);
 }
+} // namespace codegen

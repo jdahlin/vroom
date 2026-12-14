@@ -98,6 +98,8 @@
 
 /* Exact allocation/cell analysis shared by machine-record optimizers. */
 #include "rec/slots.h"
+namespace codegen
+{
 
 #define N(i) (&c->nodes[i])
 /* Apple arm64 (Mach-O): '_' names, GOT for symbols outside the TU, variadic
@@ -128,11 +130,14 @@
 #define T(c, t) AST_TYPE_OF(c, t)
 #define KIND(c, t) AST_TYPE_KIND_OF(c, t)
 
+} // namespace codegen
 #include "../arch/a64/codegen/instruction.h"
 #include "rec/record.h"
 #include "flow/flow.h"
 #include "flow/values.h"
 #include "vir/failure.h"
+namespace codegen
+{
 
 /* arm64's direct emitter: the canary's store and the sibling calls' checks, in records it may drop */
 inline constexpr uint32_t CODEGEN_CANARY_SPAN_MAX = 16;
@@ -294,8 +299,6 @@ struct CodegenDebugPosition {
 inline constexpr uint8_t CODEGEN_DEBUG_NO_FRAME_BASE = 0xff;
 inline constexpr uint8_t CODEGEN_DEBUG_CFA_FRAME_BASE =
     0xfe; /* DW_OP_call_frame_cfa */
-namespace codegen
-{
 /* -g: a call the walker inlined (numbered from 1 per function; 0 is the
    function itself): the call it is in, the callee and the call's place */
 struct DebugInline {
@@ -318,9 +321,6 @@ struct DebugInlineTree {
     DebugInlineNode *nodes; /* [count + 1] */
     uint32_t *ranges;       /* pairs of rows */
 };
-} // namespace codegen
-namespace codegen
-{
 /* PLAN-debuginfo D5d: where a variable is from mark start to mark end (codegen::debug_mark_add) */
 enum class DebugRangeKind : uint8_t {
     Register, /* DWARF register reg */
@@ -333,7 +333,6 @@ struct DebugRange {
     uint8_t reg;
     int64_t value;
 };
-} // namespace codegen
 struct CodegenDebugFrame {
     uint8_t
         frame_register; /* CODEGEN_DEBUG_NO_FRAME_BASE: none (a frame addressed from sp) */
@@ -1115,8 +1114,6 @@ VPRIV bool codegen_symbol_is_root(cc::Context *c, uint32_t s);
 /* psabi-warnings.cpp: -Wpsabi; the number that -Werror made errors */
 VPRIV int codegen_psabi_warn(cc::Context *c);
 /* type.c */
-namespace codegen
-{
 /* what the type predicates read: the unit's type table, from a context (the C front end's) or
    a table alone */
 struct TypeView {
@@ -1132,7 +1129,6 @@ struct TypeView {
         return this;
     }
 };
-} // namespace codegen
 
 static inline cc::AstQualifiedType codegen_type_primitive(int k);
 static inline bool codegen_kind_is_integer(int k);
@@ -1173,12 +1169,9 @@ static inline bool codegen_type_is_long_double(codegen::TypeView c,
                                                cc::AstQualifiedType t);
 static inline bool codegen_type_is_wide(codegen::TypeView c,
                                         cc::AstQualifiedType t);
-namespace codegen
-{
 /* the width and signedness of an integer, pointer or _BitInt type (not
    bool's conversion) */
 VPRIV common::IntegerType integer_type(cc::Context *c, cc::AstQualifiedType t);
-} // namespace codegen
 VPRIV I128 codegen_integer_truncate(cc::Context *c, I128 v,
                                     cc::AstQualifiedType t);
 /* opt/divpow2.c */
@@ -1436,8 +1429,6 @@ static inline bool codegen_symbol_is_inline_only(const SymbolInfo &y)
            y.storage != cc::AstStorageStatic;
 }
 
-namespace codegen
-{
 inline bool symbol_defined_here(const SymbolInfo &y)
 {
     if (!(y.flags & (cc::AstSymbolFlagDefined | cc::AstSymbolFlagTentative)))
@@ -1446,7 +1437,6 @@ inline bool symbol_defined_here(const SymbolInfo &y)
         return false;
     return !codegen_symbol_is_inline_only(y);
 }
-} // namespace codegen
 VPRIV uint32_t codegen_symbol_canonical(const cc::Context *c, uint32_t s);
 /* how many symbols the unit has: the size of every per-symbol array of the
    back end.  The one place that reads the C context's count, so a unit's
@@ -1485,8 +1475,6 @@ VPRIV void codegen_eh_chain_node(
 VPRIV uint32_t
 codegen_eh_action(CodegenContext *e, CodegenEhLsda *l,
                   const CodegenEhChain *k); /* a call site's action field */
-namespace codegen
-{
 /* arm64, -fstack-protector*: the guard stored into e->canary_slot, and checked (func.cpp) */
 VPRIV void a64_canary_store_emit(CodegenContext *e);
 VPRIV void a64_canary_check_emit(CodegenContext *e);
@@ -1495,6 +1483,8 @@ namespace vir
 {
 struct Function;
 } // namespace vir
+namespace codegen
+{
 VPRIV uint32_t codegen_eh_vir_action(
     CodegenContext *e, CodegenEhLsda *l, const struct vir::Function *f,
     uint32_t b); /* the action of a VIR landing pad's clauses */
@@ -1529,11 +1519,8 @@ static inline int codegen_memory_function_kind(CodegenContext *e, uint32_t s,
 /* -g: ".Lfunc_begin<s>" (x86-64) or ".Lfb<s>", a local label at function s's
  * first byte: the debug information's addresses relocate against it, not against
  * the function's symbol, which a weak or COMDAT definition may take elsewhere */
-namespace codegen
-{
 VPRIV void function_begin_append(const cc::Context *c, common::Tbuf *b,
                                  uint32_t s);
-} // namespace codegen
 VPRIV void codegen_symbol_name_append(cc::Context *c, common::Tbuf *b,
                                       uint32_t s, const char *prefix = "");
 VPRIV bool codegen_symbol_name_is_quoted(cc::Context *c, uint32_t s);
@@ -1630,11 +1617,8 @@ VPRIV CodegenValue laddr(CodegenContext *e, CodegenLvalue *l);
 VPRIV void copy_mem(CodegenContext *e, int dst, int src, uint64_t n);
 /* abi.c */
 VPRIV int a64_abi_hfa_classify(cc::Context *c, cc::AstQualifiedType t, int *n);
-namespace codegen
-{
 VPRIV int a64_abi_hfa_float_classify(cc::Context *c, cc::AstQualifiedType t,
                                      int *n);
-} // namespace codegen
 VPRIV uint32_t a64_abi_type_alignment(cc::Context *c, cc::AstQualifiedType t);
 VPRIV void a64_abi_temporaries_spill(CodegenContext *e, A64AbiSpill *s);
 VPRIV void a64_abi_temporaries_restore(CodegenContext *e, const A64AbiSpill *s);
@@ -1732,13 +1716,10 @@ VPRIV uint32_t a64_eh_site_begin(CodegenContext *e, uint32_t node);
 VPRIV void virbuild_debug_locals_place(CodegenContext *e,
                                        const int64_t *offsets);
 /* codegen/vir/lower-memory.cpp: the VIR slots' frame offsets, slots with disjoint lifetimes sharing one */
-namespace codegen
-{
 VPRIV uint32_t virbuild_slot_count(const CodegenContext *e);
 void virbuild_slots_place(CodegenContext *e, vir::Function *f, int64_t *offsets,
                           int64_t (*allocate)(CodegenContext *e, uint64_t size,
                                               uint32_t align));
-} // namespace codegen
 /* debug-frame.cpp: -g -O0, the locals of the function being emitted: one given the walker's
    frame offset; the lowering's offset of record index (-1: none); and the finished frame, each
    local at its offset + delta from frame_register */
@@ -1747,10 +1728,7 @@ void virbuild_slots_place(CodegenContext *e, vir::Function *f, int64_t *offsets,
 /* the context's -g buffers */
 VPRIV void codegen_debug_context_free(CodegenContext *e);
 VPRIV void codegen_debug_function_begin(CodegenContext *e);
-namespace codegen
-{
 VPRIV void debug_prebuilt_locals(CodegenContext *e, uint32_t function);
-} // namespace codegen
 VPRIV void codegen_debug_scope_open(CodegenContext *e);
 VPRIV void codegen_debug_position_add(CodegenContext *e, uint32_t location);
 VPRIV uint32_t codegen_debug_statement_enter(CodegenContext *e, uint32_t n,
@@ -1761,8 +1739,6 @@ VPRIV void codegen_debug_statement_leave(CodegenContext *e, uint32_t scope);
 VPRIV void codegen_debug_row_append(CodegenContext *e, common::Tbuf *b,
                                     uint32_t function, uint32_t row);
 VPRIV void codegen_debug_scopes_store(CodegenContext *e, uint32_t function);
-namespace codegen
-{
 /* -g: entering an inlined call of function at call_location; returns the
    call it is in, for debug_inline_leave */
 VPRIV uint32_t debug_inline_enter(CodegenContext *e, uint32_t function,
@@ -1773,15 +1749,12 @@ VPRIV uint32_t debug_location_encode(CodegenContext *e, uint32_t location);
 /* a location id's source location; the inlined call it is in, 0 none */
 VPRIV uint32_t debug_location_decode(const CodegenContext *e,
                                      uint32_t *location);
-} // namespace codegen
 VPRIV void codegen_debug_local_add(CodegenContext *e, uint32_t s,
                                    int64_t offset, bool is_placed,
                                    bool is_indirect);
 VPRIV void codegen_debug_frame_store(CodegenContext *e, uint32_t function,
                                      int frame_register, int64_t delta,
                                      int incoming_register);
-namespace codegen
-{
 /* D5d: the VIR builder's variables of the locals block `scope` declares have no value from
    here on (the walker leaves the block) */
 VPRIV void debug_scope_values_end(CodegenContext *e, uint32_t scope);
@@ -1793,7 +1766,6 @@ VPRIV void debug_local_constant(CodegenContext *e, uint32_t s, int64_t value,
                                 bool wide);
 /* D5d: a range for the frame (codegen_debug_frame_store takes them) */
 VPRIV void debug_range_add(CodegenContext *e, const codegen::DebugRange &r);
-} // namespace codegen
 /* debug-unit.cpp: -g's compile unit, after the code */
 VPRIV void codegen_debug_unit_append(cc::Context *c, common::Tbuf *tail,
                                      const CodegenChunk *chunks,
@@ -1809,8 +1781,6 @@ VPRIV void codegen_debug_row_add(
     uint32_t loc); /* -g: a line-table row at the next record */
 VPRIV void codegen_debug_rows_remap(CodegenContext *e, uint32_t *j, uint32_t k,
                                     uint32_t n);
-namespace codegen
-{
 /* D5d: a mark (a label, no line) with id `id` at record record_index */
 VPRIV void debug_mark_add(CodegenContext *e, uint32_t record_index,
                           uint32_t id);
@@ -1820,15 +1790,9 @@ VPRIV bool debug_row_is_printed(const CodegenContext *e, uint32_t r);
    writes them before that record */
 VPRIV void debug_rows_append(CodegenContext *e, common::Tbuf *b,
                              uint32_t function, uint32_t *row, uint32_t k);
-} // namespace codegen
 /* record k was deleted and the later ones moved down by one: the rows after it follow */
-namespace codegen
-{
 VPRIV void debug_rows_record_delete(CodegenContext *e, uint32_t k);
-} // namespace codegen
 /* asm.c */
-namespace codegen
-{
 enum {
     A64AsmOperandRegister,
     A64AsmOperandImmediate,
@@ -1853,7 +1817,6 @@ VPRIV void a64_asm_template_append(CodegenContext *e, common::Tbuf *rb,
                                    const AstAsmStatement *a, uint32_t loc,
                                    const A64AsmOperand *op,
                                    const uint32_t *labels);
-} // namespace codegen
 /* func.c */
 VPRIV void codegen_chunk_add(CodegenContext *e, uint64_t key, size_t start);
 VPRIV void codegen_symbol_header_append(CodegenContext *e, common::Tbuf *b,
@@ -1879,10 +1842,7 @@ extern const VirbuildFailureInfo virbuild_failure_table[VirbuildFailureCount];
 VPRIV void virbuild_statistics_print(
     CodegenUnit
         *E); /* -fvir-stats: one line of totals, one per reason (stderr) */
-namespace codegen
-{
 VPRIV void virbuild_function_compile(CodegenContext *e, uint32_t s);
-} // namespace codegen
 VPRIV bool virbuild_function_try(
     CodegenContext *e,
     uint32_t
@@ -1892,10 +1852,7 @@ VPRIV void virbuild_pass_switch_read(
     const char *
         dump_after); /* -fvir-passes=ITEMS, -fvir-dump-after=PASS[@F] (NULL: none) */
 VPRIV void virbuild_walk_context_free(CodegenContext *e);
-namespace codegen
-{
 VPRIV void x64_context_free(CodegenContext *e);
-} // namespace codegen
 /* prepass.c */
 VPRIV bool codegen_expression_is_constant_index(cc::Context *c, uint32_t n);
 VPRIV uint32_t codegen_expression_constant_index(cc::Context *c, uint32_t n);
@@ -1937,12 +1894,9 @@ VPRIV bool virbuild_asm_is_crc32q(cc::Context *c, const AstAsmStatement *a);
 VPRIV bool codegen_statement_is_tiny(cc::Context *c, uint32_t n, bool vir);
 VPRIV bool codegen_inline_is_candidate(CodegenUnit *E, cc::Context *c,
                                        uint32_t s);
-namespace codegen
-{
 /* bytes of a callee's own locals: a larger frame stays a call */
 inline constexpr uint64_t inline_frame_max = 16384;
 VPRIV bool inline_frame_too_large(CodegenUnit *E, cc::Context *c, uint32_t s);
-} // namespace codegen
 /* VIR could inline a call to s (size aside) */ /* per function: 1 when its one reference in the TU is a direct call */
 /* tu.c */
 VPRIV void codegen_work_enqueue(CodegenUnit *E, uint32_t item);
@@ -2168,7 +2122,7 @@ static inline void codegen_log_append(CodegenContext *e, uint32_t tag,
     e->round_log[e->round_log_count++] = v;
 }
 
+} // namespace codegen
 #include "../arch/a64/codegen/a64-internal.h"
 #include "common/fail.h"
-
 #endif

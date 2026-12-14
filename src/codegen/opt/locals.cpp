@@ -11,6 +11,8 @@
  */
 #include "../codegen-internal.h"
 #include "common/span.h"
+namespace codegen
+{
 
 /* Target-independent reasons a local must retain an addressable memory object. */
 VPRIV bool em_local_eligible(CodegenContext *e, uint32_t s)
@@ -28,3 +30,4 @@ VPRIV bool em_local_eligible(CodegenContext *e, uint32_t s)
            !(T(c, t)->flags & (cc::AstTypeFlagVla | cc::AstTypeFlagAtomic)) &&
            !a->cleanup && !(y->sc == cc::AstStorageRegister && a->asmname);
 }
+} // namespace codegen

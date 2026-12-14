@@ -3,6 +3,8 @@
 #include "../walk/proto.h"
 #include "preir.h"
 #include "common/span.h"
+namespace codegen
+{
 
 /* p's one value other than itself, 0 none (its operands are all p), VIRBUILD_BLOCK_NONE two or more */
 static uint32_t virbuild_parameter_trivial_value(VirbuildContext *V, uint32_t p)
@@ -204,3 +206,4 @@ VPRIV void virbuild_parameters_dead_remove(CodegenContext *e)
                     virbuild_undefined_value(e, V->insns[p].insn.type);
     }
 }
+} // namespace codegen

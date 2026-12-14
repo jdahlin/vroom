@@ -19,6 +19,8 @@
 #include "common/literal.h"
 #include "x64-internal.h"
 #include "common/span.h"
+namespace codegen
+{
 
 static std::array<const uint8_t, 4> x64w_gpr = {Rcx, Rdx, R8, R9};
 
@@ -108,3 +110,4 @@ VPRIV void x64w_classify(CodegenContext *e, cc::AstQualifiedType t,
     if (x64_target_has_no_simd(e) && a->classes[0] == WalkArgumentSse)
         x64_nofp(e);
 }
+} // namespace codegen

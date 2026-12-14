@@ -1,0 +1,11 @@
+_Z18constant_evaluatedv weak comdat
+_Z4lastIiLm5EEPT_RAT0__S0_ weak comdat
+_Z4lastIlLm2EEPT_RAT0__S0_ weak comdat
+_Z5countILi4EEiRAT__Kc weak comdat
+_Z5firstIiLm5EEPT_RAT0__S0_ weak comdat
+_Z5firstIlLm2EEPT_RAT0__S0_ weak comdat
+_Z6eitherv weak comdat
+_Z9magnitudeIiEdd weak comdat
+_Z9magnitudef weak comdat
+global global
+main global

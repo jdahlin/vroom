@@ -1,0 +1,5 @@
+_Z4bindIJEEiP5LabelIJDpT_EEDpP4NodeIS1_E weak comdat
+_Z4bindIJiciEEiP5LabelIJDpT_EEDpP4NodeIS1_E weak comdat
+_ZN9Assembler4bindEP5LabelIJEE weak comdat
+_ZN9Assembler4bindIJiciEEEiP5LabelIJDpT_EEDpP4NodeIS2_E weak comdat
+main global

@@ -1,3 +1,5 @@
+namespace codegen
+{
 /* vcc code generator, arm64: register names, record emission, FP moves
  * (included at the end of codegen/codegen-internal.h) */
 
@@ -269,3 +271,4 @@ VPRIV void rp_print(CodegenUnit *E);
         if (e->unit->record_statistics) [[unlikely]]                           \
             rp_count(e, p);                                                    \
     } while (0)
+} // namespace codegen

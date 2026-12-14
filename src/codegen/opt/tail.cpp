@@ -15,6 +15,8 @@
  */
 #include "../codegen-internal.h"
 #include "common/span.h"
+namespace codegen
+{
 
 /* the caller's options and attributes allow sibling calls */
 VPRIV bool em_tail_caller_ok(CodegenContext *e, uint32_t fn)
@@ -211,3 +213,4 @@ VPRIV bool em_tail_site(const CodegenContext *e, uint32_t call)
             return true;
     return false;
 }
+} // namespace codegen

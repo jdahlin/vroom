@@ -1,0 +1,16 @@
+vtest-expect exit=0
+invariant 25 5
+same_type_alias(other) 8 4
+same_type_alias(self) 14 6
+int_store(self) 24
+int_store(other) 96
+char_store 1548 1027
+guarded 0 18
+guarded_dowhile 0 2054
+late 0 12
+with_call 42 18
+volatile 6 4
+through_pointer 20 10
+through_pointer_same 26 9
+short_store 4112
+nest 228 21

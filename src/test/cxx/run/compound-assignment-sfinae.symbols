@@ -1,0 +1,7 @@
+_Z3addI5adderTnN4whenIXsr7has_addIT_cEE5valueEE4typeELi0EEvRS2_ weak comdat
+_Z3addI8appenderTnN4whenIXntsr7has_addIT_cEE5valueEE4typeELi0EEvRS2_ weak comdat
+_ZN5adderpLEc weak comdat
+_ZN7builderI5adderE5buildEv weak comdat
+_ZN7builderI8appenderE5buildEv weak comdat
+_ZN8appender6appendEc weak comdat
+main global

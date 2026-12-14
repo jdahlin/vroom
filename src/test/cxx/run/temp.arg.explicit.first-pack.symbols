@@ -1,0 +1,5 @@
+_Z3oneIJclEEii weak comdat
+_Z3twoIJiEJLm0ELm1EEEi3seqIJXspT0_EEE weak comdat
+_Z4eachIJclEJLm0ELm1EEEi3seqIJXspT0_EEE weak comdat
+_Z5countiii weak comdat
+main global

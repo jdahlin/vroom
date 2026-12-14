@@ -1,0 +1,23 @@
+_Z11through_ptrP1B global
+_Z5use_bRK1B global
+_Z8use_baseRK4Base global
+_ZN3MidC2Eii weak comdat
+_ZN3MidD2Ev weak comdat
+_ZN4Base3setEi weak comdat
+_ZN4BaseC2Ei weak comdat
+_ZN4BaseD2Ev weak comdat
+_ZN4DfltC2Ev weak comdat
+_ZN6HolderC2Ei weak comdat
+_ZN6HolderD2Ev weak comdat
+_ZN7DerivedC2Ev weak comdat
+_ZN7DerivedD2Ev weak comdat
+_ZN8UsesDfltC2Ev weak comdat
+_ZNK1A2gaEv weak comdat
+_ZNK1B2gbEv weak comdat
+_ZNK1C5totalEv weak comdat
+_ZNK3Mid4bothEv weak comdat
+_ZNK4Base3getEv weak comdat
+_ZNK7Derived3sumEv weak comdat
+log_ global
+main global
+nlog global

@@ -1004,7 +1004,7 @@ x64_desc	x64_op_descriptors	global	arch/x64/codegen/effects.c	replaced by the op
 # now	codegen_clock_seconds	unsafe	codegen/tu.c	generic word: also used elsewhere: bench/emit-roofline.c, bench/openbench.c, bench/vcc-abi.py
 # ecx_free	codegen_context_free	unsafe	codegen/tu.c	LO(ecx_free) pastes the target prefix in front of this word (x64_ecx_free, vw_ecx_free): it changes when LO is replaced, not by whole-word replace
 # reuse	codegen_round_chunk_reuse	unsafe	codegen/tu.c	generic word: also used elsewhere: bench/vcc-c90.py, bench/vcc-rec-slots.py, bench/vsh-test.py
-# worker	codegen_worker_run	unsafe	codegen/tu.c	generic word: also used elsewhere: bench/vcc-rec-dead.py, bench/vcc-stress.py, bench/vccd-cc.py
+# worker	codegen_worker_run	unsafe	codegen/tu.c	generic word: also used elsewhere: bench/vcc-rec-dead.py, vtest suite stress, bench/vccd-cc.py
 # replay	codegen_chunks_commit	unsafe	codegen/tu.c	generic word: also used elsewhere: bench/diag-render.py, bench/pg/speed.py, bench/vbench.py
 # sym_name	codegen_symbol_name_append	unsafe	codegen/type.c	the same word is used in other modules: src/platform/darwin/ldmacho.c
 # walk	codegen_prepass_node_walk	unsafe	codegen/prepass.c	generic word: also used elsewhere: bench/quality.py, bench/vcc-ctests.py, bench/vcc-diagcov.py

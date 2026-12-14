@@ -1,0 +1,6 @@
+_Z4castIfLi4EiE3VecIXT0_ET_ERKS0_IXT0_ET1_E weak comdat
+_Z8by_valueILi8EsEiDvT__T0_ weak comdat
+_ZL6to_vecILi4EfE3VecIXT_ET0_ERKDvT__S1_ local
+_ZL6to_vecILi4EiE3VecIXT_ET0_ERKDvT__S1_ local
+_ZL7to_vextILi4EiEDvT__T0_RK3VecIXT_ES0_E local
+main global

@@ -1,0 +1,9 @@
+_ZN1BC2Ev weak comdat
+_ZN1BeqERKS_ weak comdat
+_ZN1CC2Ev weak comdat
+_ZN4typeeqERKNS_4FlagEi global
+_ZN4typeeqERKNS_6ObjectES2_ global
+_ZN6clause4sameERKN4type6ObjectES3_ global
+_ZN6clause8reversedERKN4type4FlagE global
+_ZN6clause9differentERKN4type6ObjectES3_ global
+main global

@@ -1,0 +1,5 @@
+_Z9equal_refv global
+_ZNK13element_equalIi5equalEclIiEEbRKT_ weak comdat
+_ZNK5equalclERKiS1_ weak comdat
+_ZZ9equal_refvE1e local
+main global

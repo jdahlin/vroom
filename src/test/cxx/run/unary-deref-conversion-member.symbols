@@ -1,0 +1,5 @@
+_ZN2rpIK4TypeEC2EPS1_ weak comdat
+_ZN3SymC2EPK4Type weak comdat
+_ZNK2rpIK4TypeEdeIS1_vEERT_v weak comdat
+_ZNK3Sym4typeEv weak comdat
+main global

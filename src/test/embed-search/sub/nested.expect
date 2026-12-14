@@ -1,0 +1,14 @@
+## x86_64-linux-gnu -E -P
+77
+## x86_64-linux-gnu -M -MT probe.o
+probe.o:
+sub/nested.c
+sub/nested/embedding.h
+sub/nested/local.bin
+## aarch64-linux-gnu -E -P
+77
+## aarch64-linux-gnu -M -MT probe.o
+probe.o:
+sub/nested.c
+sub/nested/embedding.h
+sub/nested/local.bin

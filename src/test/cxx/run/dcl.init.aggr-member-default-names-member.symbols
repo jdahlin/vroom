@@ -1,0 +1,8 @@
+_ZN5ModelD2Ev weak comdat
+_ZN5TableC2EPll weak comdat
+_ZN5TableD2Ev weak comdat
+_ZN6RunnerI5ModelE4baseEv weak comdat
+_ZN6RunnerI5ModelE5firstEv weak comdat
+_ZN6RunnerI5ModelEC2Ev weak comdat
+_ZN6RunnerI5ModelED2Ev weak comdat
+main global

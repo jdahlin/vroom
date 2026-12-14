@@ -1,0 +1,5 @@
+_ZN4Base7extractEi weak comdat
+_ZN4Base7extractEii weak comdat
+_ZN7Derived7extractIiEEiPT_ weak comdat
+_ZN7Derived9call_bothEPi weak comdat
+main global

@@ -1,0 +1,5 @@
+_ZN3TagC2Ei weak comdat
+_ZN4EnumCI23TagEi weak comdat
+_ZN7Context4makeEv weak comdat
+_ZNK3Tag5valueEv weak comdat
+main global

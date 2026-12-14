@@ -1,0 +1,13 @@
+_Z10assign_boxIiEiT_ weak comdat
+_ZL5calls local
+_ZL7countedR5Plain local
+_ZN10RestrictedC2Ev weak comdat
+_ZN5MixedaSEi weak comdat
+_ZN7Derived12through_thisERK4Base weak comdat
+_ZN7Derived4takeERK4Base weak comdat
+_ZN7Reaches3setERK10Restricted weak comdat
+_ZN7ReachesC2Ev weak comdat
+_ZN8CopyOnlyC2Ev weak comdat
+_ZN8CopyOnlyaSERKS_ weak comdat
+_ZN8HoldsInt5clearEv weak comdat
+main global

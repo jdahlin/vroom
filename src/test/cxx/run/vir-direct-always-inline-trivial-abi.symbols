@@ -1,0 +1,6 @@
+_ZL5order local
+_ZL9destroyed local
+_ZN5LocalD2Ev weak comdat
+_ZN5OwnerC2Ei weak comdat
+_ZN5OwnerD2Ev weak comdat
+main global

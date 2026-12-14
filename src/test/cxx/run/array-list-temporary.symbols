@@ -1,0 +1,16 @@
+_GLOBAL__sub_I_array_list_temporary.cpp local
+_Z3sumIiLi2EEiOAT0__T_ weak comdat
+_Z3sumIiLi3EEiOAT0__T_ weak comdat
+_Z8to_arrayIiLi2EE5arrayIT_XT0_EEOAT0__S1_ weak comdat
+_ZL4picki local
+_ZL5total local
+_ZL5twicei local
+_ZL6thricei local
+_ZL7dynamic local
+_ZL8twice_ofRKi local
+_ZNK5arrayIiLi2EEixEi weak comdat
+_ZNK5arrayIiLi3EEixEi weak comdat
+_ZZL4pickiE5table local
+__cxx_global_var_init local
+__cxx_global_var_init.1 local
+main global

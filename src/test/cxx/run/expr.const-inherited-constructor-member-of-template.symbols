@@ -1,0 +1,6 @@
+_Z3runi global
+_ZN2StILi5EE1ECI2NS0_2TIIiEEEi weak comdat
+_ZN2StILi5EE2TIIiEC2Ei weak comdat
+_ZN2StILi5EE3encENS0_1EE weak comdat
+_ZNK2StILi5EE2TIIiEcviEv weak comdat
+main global
