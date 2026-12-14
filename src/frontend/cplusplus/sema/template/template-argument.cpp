@@ -1994,6 +1994,14 @@ AnalysisResult SemanticAnalysis::template_argument_for(
                           "a non-type template argument of pointer type for "
                           "a parameter of integral type",
                           "temp.arg.nontype");
+    /* [expr.const]/10: no floating-integral conversion in a converted
+       constant expression (clang: "conversion from 'double' to 'unsigned
+       char' is not allowed") */
+    if (is_floating(m.type))
+        return ill_formed(at,
+                          "a floating-point value is no converted constant "
+                          "expression of an integral type",
+                          "temp.arg.nontype");
     if (!is_integral(m.type)) {
         const char *what = "argument is of a type that is not integral";
         switch (type_table[m.type.unqualified()].kind) {
