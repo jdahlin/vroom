@@ -2117,6 +2117,7 @@ vcc/returns_twice_spills -O0
 vcc/returns_twice_spills -O2
 vcc/setjmp_sites -O0
 vcc/setjmp_sites -O2
+vcc/signaling_nan -O2
 vcc/signed_divconst -O0
 vcc/signed_divconst -O2
 vcc/signed_pow2 -O0
