@@ -3386,7 +3386,8 @@ uint32_t pinnable_operands(const vir::Insn &in)
 
 /* constant c is worth a register: a symbol's address, a float but +0, a compare's bound that
    is no immediate */
-bool constant_is_pinned(const vir::Insn &user, const vir::Insn &c)
+bool constant_is_pinned(const State *S, const vir::Insn &user,
+                        const vir::Insn &c)
 {
     if (c.op ==
         vir::Op::
@@ -3401,6 +3402,9 @@ bool constant_is_pinned(const vir::Insn &user, const vir::Insn &c)
         uint64_t a = u;
         if (static_cast<int64_t>(u) < 0)
             a = 0 - u;
+        if (S->x64) /* (a compare takes a 32-bit immediate: the bound stays a constant) */
+            return user.op == vir::Op::Icmp && c.type != vir::Type::Ptr &&
+                   u != static_cast<uint64_t>(static_cast<int32_t>(u));
         return user.op == vir::Op::Icmp && c.type != vir::Type::Ptr &&
                (a & ~0xfffull) && (a & ~0xfff000ull);
     }
@@ -3493,7 +3497,7 @@ void loop_constants_pin(State *S, uint32_t pre)
                 uint32_t *w = &(&f->insns[q].a)[k], v = *w, j = 0;
 
                 if (S->block_of[v] != VIR_BLOCK_NONE ||
-                    !constant_is_pinned(in, f->insns[v]))
+                    !constant_is_pinned(S, in, f->insns[v]))
                     continue;
                 for (j = 0; j < n && from[j] != v; j++)
                     ;
