@@ -2690,6 +2690,8 @@ tcc/110_average -O0
 tcc/110_average -O2
 tcc/111_conversion -O0
 tcc/111_conversion -O2
+tcc/118_switch -O0
+tcc/118_switch -O2
 tcc/11_precedence -O0
 tcc/11_precedence -O2
 tcc/121_struct_return -O0
@@ -3055,6 +3057,8 @@ vcc/integer_cmp_zero -O2
 vcc/integer_identities -O0
 vcc/integer_identities -O2
 vcc/isinf_sign_scalar -O2
+vcc/jump_table -O0
+vcc/jump_table -O2
 vcc/known_extensions -O0
 vcc/known_extensions -O2
 vcc/label_declaration_lifetime -O0
