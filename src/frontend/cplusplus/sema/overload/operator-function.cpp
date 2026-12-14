@@ -277,8 +277,7 @@ AnalysisResult SemanticAnalysis::operator_function_declaration(SyntaxRef n,
         return AnalysisResult::WellFormed;
     if (subscript && member && !nonstatic)
         /* C++23's static operator[] (P2589) */
-        return not_supported_because(n, "over.sub",
-                                     "a static operator[] member");
+        return AnalysisResult::WellFormed;
     /* [over.oper]/7: "An operator function shall either be a non-static
        member function or be a non-member function that has at least one
        parameter whose type is a class, a reference to a class, an

@@ -54,9 +54,11 @@ SemanticAnalysis::alias_template_definition(SyntaxRef n, AliasDeclaration alias)
     /* [temp.param]/14's rule is a class template's: a default after which
        one is missing is left to clang */
     if (default_missing_after_one(parameters))
-        return not_supported_because(n, "temp.param",
-                                     "an alias template parameter with no "
-                                     "default after a defaulted one");
+        return ill_formed(
+            n,
+            "if a template-parameter of an alias template has a default "
+            "argument, each subsequent template-parameter shall have one",
+            "temp.param");
     size_t unsupported_before = unsupported.size();
     r = with_value(current_scope, scope,
                    [&] { return alias_type(alias).result(); });

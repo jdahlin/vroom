@@ -308,6 +308,14 @@ AnalysisResult SemanticAnalysis::enum_specifier_rules(SyntaxRef n,
                template or alias of that name makes the program ill-formed
                (a typedef-name naming this enumeration is [dcl.typedef]'s) */
             Entity::Kind other = entity_table[prior.other_entity].kind;
+            /* (the name of an earlier declaration that was ill-formed:
+               this one is judged with that error already made) */
+            if (opaque && other == Entity::Kind::None)
+                return ill_formed_at_token(name_at,
+                                           "each redeclaration of an "
+                                           "enumeration shall have the same "
+                                           "enum-key and underlying type",
+                                           "dcl.enum");
             if (other != Entity::Kind::ClassType &&
                 other != Entity::Kind::NamespaceEntity &&
                 other != Entity::Kind::TemplateEntity)

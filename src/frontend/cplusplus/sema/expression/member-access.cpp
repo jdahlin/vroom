@@ -664,6 +664,16 @@ AnalysisResult SemanticAnalysis::implicit_member_access(TokenIndex at,
                 "a non-static member function can be named only as part of "
                 "a class member access or to form a pointer to member",
                 "expr.prim.id");
+        /* [expr.prim.id]/3: a non-static data member named where there is no
+           this and no object, in an evaluated operand (a static data
+           member's initializer, a static member function): clang's
+           "invalid use of non-static data member" */
+        if (!function_state.this_entity && !in_declarator_with_this() &&
+            !unevaluated && !instantiation_depth && !substituting &&
+            entity_table[e].kind == Entity::Kind::Variable &&
+            entity_table[e].nonstatic_member)
+            return ill_formed_at_token(
+                at, "invalid use of a non-static data member", "expr.prim.id");
         /* in a static member function, or a member function unevaluated */
         return not_supported_because(
             current_declaration, "expr.prim.id",
@@ -754,9 +764,20 @@ AnalysisResult SemanticAnalysis::member_object(SyntaxRef n, bool arrow,
        (x.operator->())->m for a class object x of type T if T::operator->()
        exists and if the operator is selected as the best match function by
        the overload resolution mechanism", again while the result is one */
+    std::array<TypeIndex, 16> chain;
     for (unsigned depth = 0; arrow; depth++) {
         if (type_table[m.type.unqualified()].kind != Type::Kind::ClassType)
             break;
+        /* [over.ref]/1: a class met again is a cycle (clang's "circular
+           pointer delegation detected") */
+        for (unsigned seen = 0; seen < depth && seen < 16; seen++)
+            if (chain[seen] == m.type.unqualified())
+                return ill_formed(n,
+                                  "a chain of operator-> that returns to a "
+                                  "class it has met is circular",
+                                  "over.ref");
+        if (depth < 16)
+            chain[depth] = m.type.unqualified();
         if (depth == 16)
             /* a chain of operator-> this long, or a cycle */
             return not_supported_because(n, "over.ref",

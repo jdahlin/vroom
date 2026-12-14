@@ -1078,6 +1078,22 @@ AnalysisResult SemanticAnalysis::implicit_conversion(SyntaxRef at,
         !depends_on_template_parameter(m.type) &&
         !depends_on_template_parameter(to))
         return ill_formed(at, rule, "dcl.init");
+    /* [conv.integral] (clang's _BitInt): an integer, enumeration, bool or
+       another _BitInt converts to a _BitInt; its value is not folded (the
+       width's wrap-around is not known to the evaluator) */
+    if (target.kind == Type::Kind::BitInt &&
+        (is_integral(m.type) ||
+         type_table[m.type.unqualified()].kind == Type::Kind::BitInt ||
+         type_table[m.type.unqualified()].kind == Type::Kind::Enumeration)) {
+        bool changes = m.type.unqualified() != to.unqualified();
+        m.type = QualifiedType::make(to.unqualified(), cv_none);
+        if (changes) {
+            /* (the evaluator applies the destination's width) */
+            m.evaluation = Constness::Unknown;
+            converted(m, ConversionKind::Integral);
+        }
+        return AnalysisResult::WellFormed;
+    }
     if (target.kind != Type::Kind::Pointer)
         return not_supported_because(
             at, "conv", "a conversion to a target type that has no rules");
@@ -1170,6 +1186,21 @@ AnalysisResult SemanticAnalysis::implicit_conversion(SyntaxRef at,
                                  .entity_a()]
                         .kind == Entity::Kind::Function)
                 return ill_formed(at, rule, "dcl.init");
+            /* (a function's name decayed: [conv.func]'s conversion node over
+               the entity) */
+            if (fp.kind == Type::Kind::Function &&
+                tp.kind == Type::Kind::Function && m.node &&
+                semantics[m.node].kind == SemanticNode::Kind::Conversion) {
+                SemanticIndex operand =
+                    semantics[m.node]
+                        .as<SemanticNode::Kind::Conversion>()
+                        .operand();
+                if (operand &&
+                    semantics[operand].kind == SemanticNode::Kind::Entity &&
+                    entity_table[semantics[operand].entity_a()].kind ==
+                        Entity::Kind::Function)
+                    return ill_formed(at, rule, "dcl.init");
+            }
             if (fp.kind == Type::Kind::Function ||
                 tp.kind == Type::Kind::Function ||
                 (fp.kind == Type::Kind::ClassType &&

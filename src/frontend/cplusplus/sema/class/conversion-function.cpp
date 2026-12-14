@@ -1032,8 +1032,10 @@ Analysed<bool> SemanticAnalysis::conversion_function_call(SyntaxRef at,
         /* (at namespace scope too: the temporary is the initializer's own,
            as in a block, [class.temporary]/4; one with a destructor, or a
            conversion function template there, is not analysed) */
-        if (!at_block_scope() && !constant_only &&
-            entity_table[f].instantiation)
+        /* [impl.vcc] a direct-initialization there takes the conversion
+           function itself where the class's constructor is the function
+           another compiler picks: a different function for the same value */
+        if (!at_block_scope() && direct && entity_table[f].instantiation)
             why = "an aggregate prvalue at namespace scope, a conversion "
                   "function of a template";
         /* (a function returning a reference makes no result object:

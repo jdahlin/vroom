@@ -513,9 +513,8 @@ SemanticAnalysis::function_template_definition(SyntaxRef n,
                                   "a second definition of a function "
                                   "template",
                                   "basic.def.odr");
-            return not_supported_because(
-                n, "basic.def.odr",
-                "a second definition of a function template");
+            return ill_formed(n, "a second definition of a function template",
+                              "basic.def.odr");
         }
         /* (default arguments of one declaration, which the other's
            declarator the specializations are made from has not; one that

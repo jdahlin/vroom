@@ -1390,3 +1390,54 @@ structure, not only in name.  Then the Microsoft exception model
 (`__CxxFrameHandler4`, `.xdata` unwind and handler tables; `codegen/eh-table.cpp`
 is Itanium-only).  Each is its own PR, checked against clang's output for
 `x86_64-pc-windows-msvc`.
+
+## C++ sema: valid code the unsupported campaign rejects (2026-12-14, #1328)
+The campaign took C++11's unsupported declarations from 1532 to 964 and allowed
+more rejects while doing it.  Each of these is valid code that clang accepts and
+vcc now rejects; each is checked by `bench/cxx-sema.py` (its row is in
+`src/test/cxx/sema/clang-failures.txt`) and should move back to analysed:
+- A ref-qualified defaulted assignment beside a user-declared one
+  (`X &operator=(const X&) & {..}` with `&& = default`): the defaulted member's
+  type keeps no implicit object parameter, so `static_cast<X&&>(a) = b` picks no
+  candidate (`class/constructor.cpp`, `class/implicit-assignment.cpp`).  Also
+  `X &operator=(const X&) && = default;` accepts an lvalue, and two identical
+  ref-qualified defaulted declarations are not diagnosed.
+- Two function templates equal by `equivalent_template` but distinct by an
+  `enable_if` condition or a lambda in the signature are a redefinition
+  (`template/function-template.cpp`, SemaCXX/enable_if.cpp, lambda-unevaluated.cpp).
+- A pre-C++17 template template argument with nested packs
+  (`template<template<template<class...> class> class TT>` given `template<class> class`),
+  `template/template-argument.cpp`.
+- An ambiguous type name after `~` in a member access whose lookup finds two
+  typedefs (`p->~T()` with `T` in two bases), `expression/destructor-call.cpp`.
+- A class template specialization whose definition was refused, measured by
+  `sizeof` (`expression/unary-expression.cpp`, reported ill-formed, not unsupported).
+- `_BitInt` narrowing in list-initialization ignores the constant's value and a
+  bit-field's width (`declaration/initializer.cpp`); an `enable_if` condition
+  with `__builtin_LINE()` as default argument is taken as holding.
+- `using N::E::a;` of an unscoped enumerator gets the scoped-enumerator warning;
+  `gsl::suppress(1)` on a class is ignored without checking its arguments.
+- From CodeRabbit's last pass on #1328, each a valid-code edge that now gets an
+  error or the wrong overload, to move back to refusals or to analyse properly:
+  a block-scope overload that finds an entity of another block
+  (`basic/translation-unit.cpp`); `struct alignas(4) S;` after a definition that
+  has no `alignas` (`class/class-specifier.cpp`); `T{make()}` with a deleted or
+  private copy constructor before C++17 (`declaration/initializer.cpp`); a C-style
+  `(B&&)D{}` to a private base (`expression/cast-expression.cpp`); a delete
+  operand with a conversion function template (`expression/delete-expression.cpp`);
+  the lifetime of `T{7}.*&T::n` bound to a reference
+  (`vir-build/function.cpp` `bound_temporary`); the access of a defaulted copy
+  or move constructor passed through `...`, from a nested member or beside a
+  private move (`expression/postfix-expression.cpp`); a friend `constexpr K::K(K&)`
+  with no such constructor (`class/friend.cpp`); the access of two defaulted
+  copy assignments declared with different access (`class/constructor.cpp`);
+  an explicit pack followed by a trailing function parameter pack
+  (`template/argument-deduction.cpp`); function templates told apart by
+  `enable_if` (`template/function-template.cpp`).  Wide bit-fields follow clang's
+  aarch64 layout only (a 128-bit container); x86-64 caps it at 64 bits.
+Left for design work: the exception-specification diagnostics of a class
+specialization (hushed today, clang reports them where needed, with a cycle
+check: SemaCXX/libstdcxx_pair_swap_hack.cpp), a shared backing array for an
+`initializer_list` with a pointer end, the `__invoke` thunk of a variadic
+lambda's function-pointer conversion (generated code is wrong today, so it
+stays refused), alias template equivalence, nested-pack deduction.
