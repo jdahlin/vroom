@@ -438,7 +438,7 @@ EntityIndex SemanticAnalysis::compiler_builtin(uint32_t name,
                 type_table.pointer_to(types_of[0]), cv_none));
             variadic = false;
         }
-        if (known && types_of.size() && form == BuiltinForm::LibraryAlias) {
+        if (known && !types_of.empty() && form == BuiltinForm::LibraryAlias) {
             /* the library function's own symbol, noexcept as clang's
                declaration of a library function */
             uint32_t symbol = tokens.pp.identifier(registered->symbol,
@@ -451,7 +451,7 @@ EntityIndex SemanticAnalysis::compiler_builtin(uint32_t name,
                              row);
             return e;
         }
-        if (known && types_of.size()) {
+        if (known && !types_of.empty()) {
             e = declare_builtin(name, name, types_of[0],
                                 {types_of.data() + 1, types_of.size() - 1},
                                 variadic, flags);
@@ -509,7 +509,7 @@ EntityIndex SemanticAnalysis::library_function_builtin(uint32_t name,
         if (known)
             types_of.append(t);
     }
-    if (!known || !types_of.size()) {
+    if (!known || types_of.empty()) {
         EntityIndex e =
             declare_builtin(name, name, builtin_scalar(FundamentalType::Void),
                             {}, true, GnuFlag::CompilerBuiltin);
@@ -1861,7 +1861,7 @@ SemanticAnalysis::bit_count_arguments(SyntaxRef n, EntityIndex called,
     size_t most = 2;
     if (which == 1 || which >= 4)
         most = 1;
-    if (nodes.size() < 1 || nodes.size() > most)
+    if (nodes.empty() || nodes.size() > most)
         return ill_formed(n,
                           "a bit count takes the value to count and, for "
                           "clzg and ctzg, a fallback",
@@ -2075,7 +2075,7 @@ SemanticAnalysis::x86_generic_call(SyntaxRef n,
     OwnedArray<SemanticIndex> operands;
     QualifiedType first;
     AnalysisResult r = AnalysisResult::WellFormed;
-    if (clauses.size() < 1 || clauses.size() > 3)
+    if (clauses.empty() || clauses.size() > 3)
         return ill_formed(n, "wrong number of arguments to the builtin",
                           "ext.clang");
     for (size_t i = 0; i < clauses.size(); i++) {

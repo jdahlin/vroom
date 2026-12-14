@@ -227,7 +227,7 @@ void Preprocessor::attribute_pragma_directive(const PreprocessingToken *t,
     if (verb >= count)
         return;
     if (spelled_as(files, t[verb], "pop")) {
-        if (files.target_stack.size()) {
+        if (!files.target_stack.empty()) {
             files.target_pragma = files.target_stack.back();
             files.target_stack.resize(files.target_stack.size() - 1);
         }

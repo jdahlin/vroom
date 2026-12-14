@@ -633,7 +633,7 @@ bool SemanticAnalysis::member_name_pair(uint64_t key, bool insert)
             if (k)
                 old.append(k);
         size_t grown = 1024;
-        if (set.size())
+        if (!set.empty())
             grown = 2 * set.size();
         set.resize(grown);
         for (uint64_t &k : set)
@@ -642,7 +642,7 @@ bool SemanticAnalysis::member_name_pair(uint64_t key, bool insert)
         for (uint64_t k : old)
             member_name_pair(k, true);
     }
-    if (!set.size())
+    if (set.empty())
         return false;
     size_t mask = set.size() - 1;
     size_t i = static_cast<size_t>((key * 0x9E3779B97F4A7C15u) >> 20) & mask;
