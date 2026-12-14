@@ -59,7 +59,8 @@ struct ConsistencyContext {
     char *scratch = nullptr;
     Array<Row> rows;
     Array<Sample> samples;
-    Array<char *> known; /* the lines of consistency-failures.txt */
+    Array<char *> cxx_only_folds; /* VFOLD_CXX rows of builtin-fold.inc */
+    Array<char *> known;          /* the lines of consistency-failures.txt */
     std::array<Array<Found>, 2> blessed;
     bool bless = false;
     CheckCases cases = {};
@@ -593,6 +594,23 @@ char *join(const Array<char *> &items, const char *separator)
     return out;
 }
 
+bool cxx_only_fold(const char *name)
+{
+    for (int i = 0; i < consistency.cxx_only_folds.n; i++)
+        if (!strcmp(consistency.cxx_only_folds.v[i], name))
+            return true;
+    return false;
+}
+
+bool name_matches(const char *name, const char *pattern)
+{
+    const char *why = nullptr;
+    Regex *r = regex_compile(pattern, &why);
+    if (!r)
+        return false;
+    return regex_match(r, name, strlen(name));
+}
+
 /* the sample of a row; false with nothing set when the row has no typed call */
 bool sample_build(const Row &row, int index, Sample *out)
 {
@@ -650,8 +668,13 @@ bool sample_build(const Row &row, int index, Sample *out)
             all_constants = false;
             continue;
         }
-        if (!strcmp(t, "const char *") || !strcmp(t, "const void *"))
+        if (!strcmp(t, "const char *") &&
+            name_matches(row.name, "__builtin_nans?[fl]?"))
+            constants.add() = text_dup("\"\""); /* a payload is no constant */
+        else if (!strcmp(t, "const char *") || !strcmp(t, "const void *"))
             constants.add() = text_dup("\"abc\"");
+        else if (!strcmp(t, "const wchar_t *") || !strcmp(t, "const VWCHAR *"))
+            constants.add() = text_dup("L\"abc\"");
         else
             constants.add() = value;
         args.add() = value;
@@ -982,12 +1005,22 @@ void observe_target(int target, Array<Found> *found)
             const Sample &s = consistency.samples.v[i];
             if (!s.constant)
                 continue;
-            if (l == 0)
-                fold_lines.v[i] = text_format("char c%d[1 + 0 * (long)(%s)];",
-                                              position, s.constant);
-            else
+            /* compared with itself, not cast: an infinity or a NaN has no long */
+            if (l == 0) {
                 fold_lines.v[i] = text_format(
-                    "constexpr long c%d = (long)(%s);", position, s.constant);
+                    "_Static_assert((((%s) == (%s)) + 1) != 0, \"\");",
+                    s.constant, s.constant);
+            } else {
+                /* the overflow builtins write through a pointer: a constant
+                   expression only on a local of the call's own */
+                const char *k = s.constant;
+                if (name_matches(s.name, "__builtin_(add|sub|mul)_overflow"))
+                    k = text_format("[]{ int r; return %s(1, 2, &r); }()",
+                                    s.name);
+                fold_lines.v[i] =
+                    text_format("constexpr long c%d = (long)((%s) == (%s));",
+                                position, k, k);
+            }
             fold_keys.add() = i;
             position++;
         }
@@ -1101,7 +1134,7 @@ void observe_target(int target, Array<Found> *found)
         if (c == 1)
             found_add(found, "fold-c-only", consistency.samples.v[i].name,
                       text_format("c++/%s", shortname), nullptr);
-        else
+        else if (!cxx_only_fold(consistency.samples.v[i].name))
             found_add(found, "fold-cxx-only", consistency.samples.v[i].name,
                       text_format("c/%s", shortname), nullptr);
     }
@@ -1238,6 +1271,32 @@ int run_consistency(const Host &h, const Options &o)
         Sample s;
         if (sample_build(consistency.rows.v[i], i, &s))
             consistency.samples.add() = s;
+    }
+    char *fold_path =
+        text_format("%s/src/include/frontend/builtin-fold.inc", h.source_root);
+    size_t fold_length = 0;
+    char *fold_text = file_text(fold_path, &fold_length);
+    if (!fold_text) {
+        fprintf(stderr, "cannot read %s\n", fold_path);
+        return 1;
+    }
+    for (char *line = fold_text; line && *line;) {
+        char *eol = strchr(line, '\n');
+        char *next = nullptr;
+        if (eol) {
+            *eol = 0;
+            next = eol + 1;
+        }
+        if (!strncmp(line, "BUILTIN_FOLD(\"", 14) &&
+            strstr(line, "VFOLD_CXX)")) {
+            char *name = line + 14;
+            char *end = strchr(name, '"');
+            if (end) {
+                *end = 0;
+                consistency.cxx_only_folds.add() = name;
+            }
+        }
+        line = next;
     }
     char *failures = text_format(
         "%s/src/test/builtins/consistency-failures.txt", h.source_root);
