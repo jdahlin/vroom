@@ -4911,17 +4911,17 @@ void SemanticAnalysis::locate_element_array(const ConstantEvaluation &state,
         if (pass)
             n = state.elements.size();
         for (size_t i = 0; i < n; i++) {
-            const ConstantValue *a = nullptr;
+            ConstantValue a;
             if (pass)
-                a = &state.elements[i];
+                a = state.elements[i];
             else
-                a = &state.objects[i].value;
-            if (a->kind != ConstantValue::Kind::Array || index < a->first ||
-                index >= a->first + a->count)
+                a = state.objects[i].value;
+            if (a.kind != ConstantValue::Kind::Array || index < a.first ||
+                index >= a.first + a.count)
                 continue;
-            v.base = a->first;
-            v.extent = a->count;
-            v.offset = index - a->first;
+            v.base = a.first;
+            v.extent = a.count;
+            v.offset = index - a.first;
             return;
         }
     }
