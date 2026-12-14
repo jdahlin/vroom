@@ -20,7 +20,8 @@ import argparse, hashlib, os, re, sys
 H = os.path.dirname(os.path.abspath(__file__))
 R = os.path.dirname(os.path.dirname(os.path.dirname(H)))	# src/test/fuzz/ -> the checkout
 sys.path.insert(0, f'{R}/bench')
-from paths import BUILD
+LINUX = sys.platform == 'linux'
+BUILD = os.environ.get('VCC_BUILD') or os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))), 'build', 'linux/src' if LINUX else 'src')
 
 
 def default_linux():

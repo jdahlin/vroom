@@ -39,8 +39,7 @@ SRC = f'{R}/src'
 WORK = f'{R}/build/refactor'
 BASE = f'{WORK}/base'
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from paths import BUILD  # noqa: E402
-from cmakebuild import cmake_build  # noqa: E402
+BUILD = os.environ.get('VCC_BUILD') or f'{R}/build/linux/src'
 DB = f'{BUILD}/compile_commands.json'  # the no-unity build's compile-commands target
 # --unity: the unity build's TUs (a VPRIV function is static there, with
 # every caller in the TU), from src/tools/compile-commands.py
@@ -84,6 +83,18 @@ def changed_files():
     out = subprocess.run(['git', 'status', '--porcelain', '--untracked-files=no'], cwd=R,
                          capture_output=True, text=True, check=True).stdout
     return [l[3:] for l in out.splitlines()]
+
+
+def cmake_build(targets, out, jobs=None, unity=True, keep_going=False, **kw):
+    """A build of src/ into OUT (another revision's tree, the no-unity tree): the vcc preset's configure with
+    its own VCC_OUT and build directory"""
+    out = os.path.abspath(out)
+    tree = os.path.join(os.path.dirname(out), 'cmake', os.path.basename(out) + ('' if unity else '-parts'))
+    rc = subprocess.run(['cmake', '--preset', 'vcc', '-B', tree, f'-DVCC_OUT={out}', f'-DVCC_UNITY={"ON" if unity else "OFF"}'],
+                        cwd=SRC, **kw).returncode
+    if rc:
+        return rc
+    return subprocess.run(['cmake', '--build', tree, '--target', *targets] + (['-j', str(jobs)] if jobs else []) + (['--', '-k', '0'] if keep_going else []), **kw).returncode
 
 
 def make(out, jobs, target='vcc', **kw):

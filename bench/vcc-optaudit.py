@@ -19,8 +19,10 @@ import re
 import subprocess
 import sys
 
-from paths import BUILD, R
-from llvmtools import llvm
+R = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+LINUX = sys.platform == 'linux'
+BUILD = os.environ.get('VCC_BUILD') or os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'build', 'linux/src' if LINUX else 'src')
+LLVM_BIN = os.environ.get('LLVM', '/usr') + '/bin'
 
 
 def run(cmd):
@@ -74,7 +76,7 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument('--native', action='store_true')
     ap.add_argument('--vpp', default=os.path.join(BUILD, 'vpp'))
-    ap.add_argument('--clang', default=llvm('clang'))
+    ap.add_argument('--clang', default=LLVM_BIN + '/clang')
     ap.add_argument('--gcc', default='gcc')
     ap.add_argument('--out', type=Path, default=Path(BUILD).parent / 'optaudit-levels')
     args = ap.parse_args()

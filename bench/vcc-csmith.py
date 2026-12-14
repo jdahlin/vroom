@@ -27,8 +27,11 @@ import subprocess
 import sys
 import time
 
-from paths import BUILD, WORK
-from llvmtools import llvm
+from work_dir import work_dir
+LINUX = sys.platform == 'linux'
+BUILD = os.environ.get('VCC_BUILD') or os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'build', 'linux/src' if LINUX else 'src')
+WORK = work_dir()
+LLVM_BIN = os.environ.get('LLVM', '/usr') + '/bin'
 
 ROOT = Path(__file__).resolve().parent.parent
 GENROOT = ROOT / 'build/generators'
@@ -171,7 +174,7 @@ def main():
     if args.build:
         for generator in generators:
             build(generator, args.j)
-    args.clang = llvm('clang')
+    args.clang = LLVM_BIN + '/clang'
     source_vpp = Path(os.environ.get('VCC_BIN') or BUILD) / 'vpp'
     runroot = args.out.resolve() / (time.strftime('%Y%m%d-%H%M%S') + f'-{os.getpid()}-{args.target}')
     runroot.mkdir(parents=True)

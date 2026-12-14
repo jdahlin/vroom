@@ -12,7 +12,7 @@ frequent first, with one example function and what the reason leaves out.
 Sets (--sets, comma separated; default all that exist on this machine):
   suites    the vendored C suites (src/test/{vcc,gcc-torture,tcc-tests2,inline}),
             aarch64 Linux, flags as bench/ctests_lib.py
-  kernel    the kernel TUs of work/build-o0 (paths.KTREE), -n N evenly spaced
+  kernel    the kernel TUs of work/build-o0 (KTREE), -n N evenly spaced
   postgres  work/build-pg-*/compile_commands.json (a macOS build), -n N spaced
   sqlite    the amalgamation sqlite3.c under work/sqlite, -O2 as run.py speed
 A set whose files are not on this machine is named as missing, not an error.
@@ -21,7 +21,7 @@ A set whose files are not on this machine is named as missing, not an error.
 -j N   parallel vpp processes (default 3)
 --keep-g       keep -g in postgres' flags (it builds with -g; VIR lowers the same functions
                with or without it, so -g is removed by default: line tables cost time)
---bin-dir DIR  tools from DIR (default paths.BUILD, or $VCC_BIN)
+--bin-dir DIR  tools from DIR (default BUILD, or $VCC_BIN)
 --list REASON  also print every TU:function that fails for REASON
 --level L      the level, -O2 (default) or -O3 (with the vectorizer); x86-64 lowers the same way
 --target T     the suites for target T instead of aarch64-linux-gnu (x86_64-linux-gnu,
@@ -64,7 +64,11 @@ if BINDIR:
     os.environ['VCC_BIN'] = os.path.abspath(BINDIR)
 
 sys.path.insert(0, HERE)
-from paths import BUILD, WORK, KTREE
+from work_dir import work_dir
+LINUX = sys.platform == 'linux'
+BUILD = os.environ.get('VCC_BUILD') or os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'build', 'linux/src' if LINUX else 'src')
+WORK = work_dir()
+KTREE = os.environ.get('VCC_KTREE') or f"{WORK}/build-{'linux' if LINUX else 'o0'}"
 
 VPP = os.path.join(os.environ.get('VCC_BIN') or BUILD, 'vpp')
 TMO = 300
@@ -112,7 +116,7 @@ def set_suites():
 
 def set_kernel():
     if not os.path.isdir(KTREE):
-        return None, f'no kernel build tree at {KTREE} (paths.KTREE; set $VCC_KTREE)'
+        return None, f'no kernel build tree at {KTREE} (KTREE; set $VCC_KTREE)'
     vd = load('vcc_diff', f'{HERE}/vcc-diff.py')
     ts = [t for t in vd.tus() if t[1][-1].endswith('.c') and '-E' not in t[1] and not t[0].startswith('scripts/')]
     if not ts:

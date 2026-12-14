@@ -14,15 +14,20 @@ contents, symbols, relocations) using llvm-readelf.
 import os, re, subprocess, sys, difflib, importlib.util
 from multiprocessing import Pool
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from llvmtools import llvm
-from paths import BUILD, KTREE, ASREF, LINUX
+from work_dir import work_dir
+LINUX = sys.platform == 'linux'
+BUILD = os.environ.get('VCC_BUILD') or os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'build', 'linux/src' if LINUX else 'src')
+WORK = work_dir()
+KTREE = os.environ.get('VCC_KTREE') or f"{WORK}/build-{'linux' if LINUX else 'o0'}"
+ASREF = os.environ.get('VAS_REF') or f"{WORK}/asref{'-linux' if LINUX else ''}"
+LLVM_BIN = os.environ.get('LLVM', '/usr') + '/bin'
 R = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 ROOT = R if LINUX or os.path.isdir(f'{R}/work/build-o0') else '/Users/johandahlin/dev/vroom'
 spec = importlib.util.spec_from_file_location('vd', f'{R}/bench/vcc-diff.py')
 vd = importlib.util.module_from_spec(spec); spec.loader.exec_module(vd)
 vd.B = B = KTREE if LINUX or ROOT == R else f'{ROOT}/work/build-o0'
 REF = ASREF if LINUX or ROOT == R else f'{ROOT}/work/asref'
-CL = llvm('clang'); RE = llvm('llvm-readelf')
+CL = LLVM_BIN + '/clang'; RE = LLVM_BIN + '/llvm-readelf'
 VAS = os.environ.get('VAS', f'{BUILD}/vasm')
 VPP = os.environ.get('VPP', f'{BUILD}/vpp')
 USE_VPP = os.environ.get('VAS_VPP') == '1'

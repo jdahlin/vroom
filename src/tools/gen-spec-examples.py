@@ -34,7 +34,9 @@ import argparse, concurrent.futures, filecmp, hashlib, os, re, shutil, subproces
 
 R = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 sys.path.insert(0, os.path.join(R, 'bench'))
-from paths import SPEC  # noqa: E402  (work/spec, or $VCC_SPEC)
+from work_dir import work_dir
+WORK = work_dir()
+SPEC = os.environ.get('VCC_SPEC') or f'{WORK}/spec'
 CLANG = os.environ.get('CLANGXX', 'clang++-23')
 STD = {'n4861': 'c++20', 'n4950': 'c++23', 'n4659': 'c++17', 'n4140': 'c++14'}
 

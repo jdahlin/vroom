@@ -9,7 +9,8 @@ error.  Every case is built by one `vtest build` and run by one `vtest run`; x86
 """
 import glob, os, shutil, subprocess, sys, tempfile
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from paths import BUILD
+LINUX = sys.platform == 'linux'
+BUILD = os.environ.get('VCC_BUILD') or os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'build', 'linux/src' if LINUX else 'src')
 
 R = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 BIN = os.environ.get('VCC_BIN') or BUILD

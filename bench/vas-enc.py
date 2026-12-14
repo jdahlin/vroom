@@ -13,10 +13,14 @@ are reported as skipped.
 import glob, os, re, subprocess, sys
 R = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from llvmtools import llvm
-from paths import BUILD, KTREE, LINUX
+from work_dir import work_dir
+LINUX = sys.platform == 'linux'
+BUILD = os.environ.get('VCC_BUILD') or os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'build', 'linux/src' if LINUX else 'src')
+WORK = work_dir()
+KTREE = os.environ.get('VCC_KTREE') or f"{WORK}/build-{'linux' if LINUX else 'o0'}"
+LLVM_BIN = os.environ.get('LLVM', '/usr') + '/bin'
 VAS = os.environ.get('VAS', f'{BUILD}/vasm')
-MC = llvm('llvm-mc')
+MC = LLVM_BIN + '/llvm-mc'
 B = KTREE if LINUX or os.path.isdir(KTREE) else '/Users/johandahlin/dev/vroom/work/build-o0'
 from multiprocessing import Pool
 def mc(t):

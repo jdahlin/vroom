@@ -48,7 +48,7 @@ import importlib.util
 R = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 spec = importlib.util.spec_from_file_location('vd', f'{R}/bench/vcc-diff.py')
 vd = importlib.util.module_from_spec(spec); spec.loader.exec_module(vd)
-sys.path.insert(0, f"{R}/bench"); from paths import WORK as W; B = vd.B
+sys.path.insert(0, f"{R}/bench"); from work_dir import work_dir; W = work_dir(); B = vd.B
 VB = f'{W}/vbench'
 CORPUS = f'{R}/bench/vbench-corpus.txt'
 MODES = ['lex', 'pp', 'pphc', 'fe', 'cc', 'emit', 'real', 'as', 'ld']
@@ -306,10 +306,15 @@ def cmd_mkbase(rev, quiet=False):
             a = subprocess.run(['git', '-C', R, 'archive', sha_, *paths], capture_output=True, check=True).stdout
             subprocess.run(['tar', '-x', '-C', d], input=a, check=True)
             if os.path.exists(f'{d}/{top}/CMakeLists.txt'):	# CMake since the Makefile went
-                from cmakebuild import cmake_build
                 log = f'{d}/build.log'
+                out, tree = base_out(d, top), f'{d}/cmake'
                 with open(log, 'w') as f:
-                    rc = cmake_build(['vcc'], base_out(d, top), 6, src=f'{d}/{top}', stdout=f, stderr=subprocess.STDOUT)
+                    rc = subprocess.run(['cmake', '-S', f'{d}/{top}', '-B', tree, '-G', 'Ninja', '--log-level=WARNING',
+                                         '-DCMAKE_C_COMPILER=clang', '-DCMAKE_CXX_COMPILER=clang++', '-DCMAKE_ASM_COMPILER=clang',
+                                         f'-DVCC_OUT={out}'], stdout=f, stderr=subprocess.STDOUT).returncode
+                    if not rc:
+                        rc = subprocess.run(['cmake', '--build', tree, '--target', 'vcc', '-j', '6'],
+                                            stdout=f, stderr=subprocess.STDOUT).returncode
                 if rc: die(f'base build failed:\n{open(log).read()[-3000:]}')
             else:
                 p = subprocess.run(['make', '-C', f'{d}/{top}', '-j', '6', 'vcc'], capture_output=True, text=True)

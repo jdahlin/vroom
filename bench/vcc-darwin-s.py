@@ -17,7 +17,8 @@ macOS only.
 """
 import concurrent.futures, os, re, subprocess, sys, tempfile
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from paths import BUILD
+LINUX = sys.platform == 'linux'
+BUILD = os.environ.get('VCC_BUILD') or os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'build', 'linux/src' if LINUX else 'src')
 
 B = os.path.dirname(os.path.abspath(__file__))
 R = os.path.dirname(B)

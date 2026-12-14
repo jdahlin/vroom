@@ -23,13 +23,14 @@ anything differs.
 import hashlib, os, re, subprocess, sys
 from multiprocessing import Pool
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from llvmtools import llvm
-from paths import BUILD
+LINUX = sys.platform == 'linux'
+BUILD = os.environ.get('VCC_BUILD') or os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'build', 'linux/src' if LINUX else 'src')
+LLVM_BIN = os.environ.get('LLVM', '/usr') + '/bin'
 
 R = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 T = f'{R}/src/test'
 VPP = os.path.join(os.environ.get('VCC_BIN') or BUILD, 'vpp')
-RES = subprocess.run([llvm('clang'), '-print-resource-dir'], capture_output=True, text=True).stdout.strip() + '/include'
+RES = subprocess.run([LLVM_BIN + '/clang', '-print-resource-dir'], capture_output=True, text=True).stdout.strip() + '/include'
 COMMON = ['-nostdinc', '-I', f'{T}/rt/include', '-isystem', RES, '-fno-PIE', '-fno-asynchronous-unwind-tables',
           '-fno-stack-protector', '-w', '-fno-strict-aliasing', '-ffp-contract=off']
 LNX, DAR, X86 = '--target=aarch64-linux-gnu', '--target=arm64-apple-darwin', '--target=x86_64-linux-gnu'

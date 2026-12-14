@@ -81,8 +81,10 @@ import glob, hashlib, importlib.util, json, os, re, shutil, subprocess, sys, tim
 from collections import Counter, defaultdict
 from multiprocessing import Pool
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-import llvmtools, winehelp
-from paths import BUILD
+LINUX = sys.platform == 'linux'
+BUILD = os.environ.get('VCC_BUILD') or os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'build', 'linux/src' if LINUX else 'src')
+LLVM_BIN = os.environ.get('LLVM', '/usr') + '/bin'
+import winehelp
 from winehelp import MINGW_SYSROOT, WINE
 
 _spec = importlib.util.spec_from_file_location('ctests', os.path.join(os.path.dirname(os.path.abspath(__file__)), 'ctests_lib.py'))
@@ -202,9 +204,9 @@ def sh(cmd, timeout=60, **kw):
 # add rsp/lea rsp from the frame register, pops, then the ret/jmp.  A
 # function without unwind data must be a leaf that never moves rsp.
 
-OBJDUMP = llvmtools.llvm('llvm-objdump')
-READOBJ = llvmtools.llvm('llvm-readobj')
-DWARFDUMP = llvmtools.llvm('llvm-dwarfdump')
+OBJDUMP = LLVM_BIN + '/llvm-objdump'
+READOBJ = LLVM_BIN + '/llvm-readobj'
+DWARFDUMP = LLVM_BIN + '/llvm-dwarfdump'
 def vir_flags():
     """vcc's flags for its code generator: none (VIR is the only one)"""
     return []
@@ -213,8 +215,8 @@ def vir_flags():
 DEBUG = any(f.startswith('-g') and f != '-g0' for f in BASE)	# VCC_CFLAGS=-g...: the linked image's DWARF is verified
 
 
-NM = llvmtools.llvm('llvm-nm')
-SYMBOLIZER = llvmtools.llvm('llvm-symbolizer')
+NM = LLVM_BIN + '/llvm-nm'
+SYMBOLIZER = LLVM_BIN + '/llvm-symbolizer'
 
 
 def dwarf_bad(exe, obj=None, source=None):
@@ -874,7 +876,7 @@ def vlinkref(t):
 # place of libclang_rt.builtins-x86_64.a and no -L for compiler-rt's directory
 MLIB = f'{MINGW_SYSROOT}/x86_64-w64-mingw32/lib'
 VCCRT = os.environ.get('VCC_VCCRT', f'{BUILD}/vccrt/libvccrt.a')
-LLD = llvmtools.llvm('ld.lld')
+LLD = LLVM_BIN + '/ld.lld'
 
 
 def vccrt_link(objs, exe, runtime=None, linker=None, map_file=None):

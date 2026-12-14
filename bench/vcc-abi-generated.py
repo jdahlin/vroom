@@ -23,11 +23,14 @@ import re
 import subprocess
 import sys
 
+from work_dir import work_dir
+LINUX = sys.platform == 'linux'
+BUILD = os.environ.get('VCC_BUILD') or os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'build', 'linux/src' if LINUX else 'src')
+WORK = work_dir()
+LLVM_BIN = os.environ.get('LLVM', '/usr') + '/bin'
 import winehelp
-from paths import BUILD, WORK
-from llvmtools import llvm
 
-CLANG = llvm('clang')
+CLANG = LLVM_BIN + '/clang'
 VPP = os.path.join(os.environ.get('VCC_BIN') or BUILD, 'vpp')
 SUITES = Path(WORK) / 'testsuites'
 GCC = SUITES / 'gcc/gcc/testsuite/gcc.dg/compat'

@@ -54,14 +54,15 @@ import hashlib, importlib.util, json, os, re, subprocess, sys, time
 from collections import defaultdict
 from multiprocessing import Pool
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+LINUX = sys.platform == 'linux'
+BUILD = os.environ.get('VCC_BUILD') or os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'build', 'linux/src' if LINUX else 'src')
+LLVM_BIN = os.environ.get('LLVM', '/usr') + '/bin'
 import winehelp
-from paths import BUILD
 from winehelp import MINGW_SYSROOT, WINE
-from llvmtools import llvm
 
 R = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-CL = llvm('clang')
-NM = llvm('llvm-nm')
+CL = LLVM_BIN + '/clang'
+NM = LLVM_BIN + '/llvm-nm'
 OUT = f'{BUILD}/vccrt'
 LIB = f'{OUT}/libvccrt.a'
 TGT = '--target=x86_64-w64-mingw32'

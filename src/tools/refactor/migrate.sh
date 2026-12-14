@@ -34,7 +34,7 @@ step() {
 		d=build/refactor/decls
 		rm -rf $d
 		mkdir -p $d
-		db=$(python3 -c "import sys; sys.path.insert(0, 'bench'); from paths import BUILD; print(BUILD)")
+		db=${VCC_BUILD:-build/linux/src}
 		python3 -c "import json,sys; [print(e['file']) for e in json.load(open(sys.argv[1])) if e['file'].endswith('.cpp')]" "$db/compile_commands.json" |
 			xargs -P "${JOBS:-8}" -n 20 sh -c 'build/refactor/vcc-rewrite list-decls -p "$0" "$@" > '"$d"'/$$.txt 2>/dev/null' "$db"
 		cat $d/*.txt | sort -u >build/refactor/decls.txt

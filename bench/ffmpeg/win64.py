@@ -33,12 +33,14 @@ import hashlib, os, re, shutil, subprocess, sys, time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.dirname(HERE))
-import llvmtools, paths
+from work_dir import work_dir
+WORK = work_dir()
+LLVM_BIN = os.environ.get('LLVM', '/usr') + '/bin'
 import win64proj as wp
 
 TARBALL = 'ffmpeg-8.1.3.tar.xz'
 SHA = '7138d28c96d9d3e3af4ee3d8cad72741f8ffb40da90c1112235dea3ecd3178a3'
-W = os.path.join(paths.WORK, 'ffmpeg-win64')
+W = os.path.join(WORK, 'ffmpeg-win64')
 SRC = os.path.join(W, 'ffmpeg-8.1.3')
 JOBS = os.environ.get('JOBS', '6')
 CONFIGURE = ['--enable-cross-compile', '--target-os=mingw32', '--arch=x86_64', '--disable-asm', '--disable-autodetect',
@@ -51,7 +53,7 @@ def fetch():
         return
     os.makedirs(W, exist_ok=True)
     t = os.path.join(W, TARBALL)
-    other = os.path.join(paths.WORK, 'ffmpeg-linux', TARBALL)
+    other = os.path.join(WORK, 'ffmpeg-linux', TARBALL)
     if not os.path.exists(t):
         if os.path.exists(other):
             shutil.copy(other, t)
@@ -87,7 +89,7 @@ def toolchain(name):
     if name == 'clang':
         cc = ' '.join(wp.CLANG_CC)
         ld = ' '.join(wp.CLANG_LINK)
-        return common + [f'--cc={cc}', f'--ld={ld}', f'--ar={llvmtools.llvm("llvm-ar")}', f'--nm={llvmtools.llvm("llvm-nm")}',
+        return common + [f'--cc={cc}', f'--ld={ld}', f'--ar={LLVM_BIN + '/llvm-ar'}', f'--nm={LLVM_BIN + '/llvm-nm'}',
                          '--ranlib=true', '--strip=true'], wp.clang_env()
     cc = ' '.join(wp.vcc_cc(name))
     return common + [f'--cc={cc}', f'--ld={cc} -static', f'--ar={wp.VAR}', f'--nm={wp.BUILD}/vnm', '--ranlib=true',

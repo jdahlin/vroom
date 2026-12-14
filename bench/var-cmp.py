@@ -42,11 +42,13 @@ import time
 from multiprocessing import Pool
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-import llvmtools, paths
+LINUX = sys.platform == 'linux'
+BUILD = os.environ.get('VCC_BUILD') or os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'build', 'linux/src' if LINUX else 'src')
+LLVM_BIN = os.environ.get('LLVM', '/usr') + '/bin'
 
 R = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-LLVM_AR = llvmtools.llvm('llvm-ar')
-CLANG = llvmtools.llvm('clang')
+LLVM_AR = LLVM_BIN + '/llvm-ar'
+CLANG = LLVM_BIN + '/clang'
 
 
 def vccd_start(bindir, sock, env=None):
@@ -292,7 +294,7 @@ def corpus_build(W, jobs):
     # libvccrt.a's objects
     rt = f'{W}/vccrt'
     if not glob.glob(f'{rt}/obj/*.o'):
-        subprocess.run(['sh', f'{R}/src/runtime/build.sh', rt], check=True, env=dict(os.environ, AR=LLVM_AR, CC=llvmtools.llvm('clang') + ' --target=x86_64-w64-mingw32'))
+        subprocess.run(['sh', f'{R}/src/runtime/build.sh', rt], check=True, env=dict(os.environ, AR=LLVM_AR, CC=LLVM_BIN + '/clang' + ' --target=x86_64-w64-mingw32'))
     os.makedirs(f'{C}/rt', exist_ok=True)
     for o in glob.glob(f'{rt}/obj/*.o'):
         shutil.copy2(o, f'{C}/rt/')
@@ -316,7 +318,7 @@ def corpus_build(W, jobs):
     os.makedirs(d, exist_ok=True)
     open(f'{d}/k.def', 'w').write('LIBRARY foo.dll\nEXPORTS\n  fn_a\n  data_b DATA\n  const_c CONSTANT\n'
                                   '  fn_d @5 NONAME\n  verylongfunctionname_e\n')
-    subprocess.run([llvmtools.llvm('llvm-dlltool'), '-m', 'i386:x86-64', '-d', f'{d}/k.def', '-l', f'{d}/k.lib'], check=True)
+    subprocess.run([LLVM_BIN + '/llvm-dlltool', '-m', 'i386:x86-64', '-d', f'{d}/k.def', '-l', f'{d}/k.lib'], check=True)
     rel = lambda ps: sorted(os.path.relpath(p, C) for p in ps)
     return C, {
         'rt': rel(glob.glob(f'{C}/rt/*.o')),
@@ -570,13 +572,13 @@ def main():
         ap.add_argument('-j', type=int, default=4)
         ap.add_argument('-n', type=int, default=300, help='mutants')
         ap.add_argument('-v', action='store_true')
-        ap.add_argument('--bin-dir', default=os.environ.get('VCC_BIN', paths.BUILD))
+        ap.add_argument('--bin-dir', default=os.environ.get('VCC_BIN', BUILD))
         args = ap.parse_args(sys.argv[2:])
         args.bin_dir = os.path.abspath(args.bin_dir)
         sys.exit(coff_main(args))
     ap = argparse.ArgumentParser()
     ap.add_argument('build_dir')
-    ap.add_argument('--bin-dir', default=os.environ.get('VCC_BIN', paths.BUILD))
+    ap.add_argument('--bin-dir', default=os.environ.get('VCC_BIN', BUILD))
     args = ap.parse_args()
     sys.exit(kernel_main(os.path.abspath(args.build_dir), os.path.abspath(args.bin_dir)))
 

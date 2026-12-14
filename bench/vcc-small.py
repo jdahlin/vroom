@@ -21,10 +21,13 @@ import tempfile
 from collections import Counter
 from pathlib import Path
 
-from paths import BUILD, WORK
-from llvmtools import llvm
+from work_dir import work_dir
+LINUX = sys.platform == 'linux'
+BUILD = os.environ.get('VCC_BUILD') or os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'build', 'linux/src' if LINUX else 'src')
+WORK = work_dir()
+LLVM_BIN = os.environ.get('LLVM', '/usr') + '/bin'
 
-CLANG = llvm('clang')
+CLANG = LLVM_BIN + '/clang'
 VPP = str(Path(os.environ.get('VCC_BIN', BUILD)) / 'vpp')
 SUITES = Path(WORK) / 'testsuites'
 FLAGS = []

@@ -5,16 +5,17 @@ import difflib, hashlib, json, os, re, shutil, subprocess, sys, time
 from collections import Counter, defaultdict
 from multiprocessing import Pool
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from llvmtools import llvm
-from paths import BUILD
+LINUX = sys.platform == 'linux'
+BUILD = os.environ.get('VCC_BUILD') or os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'build', 'linux/src' if LINUX else 'src')
+LLVM_BIN = os.environ.get('LLVM', '/usr') + '/bin'
 
 R = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 T = f'{R}/src/test'
 RT = f'{T}/rt'
-CL = llvm('clang')
+CL = LLVM_BIN + '/clang'
 VPP = os.path.join(os.environ.get('VCC_BIN') or BUILD, 'vpp')
-OBJCOPY = llvm('llvm-objcopy')
-LLD = os.environ.get('VCC_LD') or shutil.which('ld.lld') or llvm('ld.lld')	# VCC_LD=build/src/vlink: link with vlink
+OBJCOPY = LLVM_BIN + '/llvm-objcopy'
+LLD = os.environ.get('VCC_LD') or shutil.which('ld.lld') or LLVM_BIN + '/ld.lld'	# VCC_LD=build/src/vlink: link with vlink
 QEMU = shutil.which('qemu-system-aarch64') or '/opt/homebrew/bin/qemu-system-aarch64'
 OUT = f'{BUILD}/ctests'
 RES = subprocess.run([CL, '-print-resource-dir'], capture_output=True, text=True).stdout.strip() + '/include'
@@ -160,12 +161,12 @@ def link(objs, elf):
         rc2, _, err2 = sh([VLINK] + args + ['-o', elf + '.v'])
         if rc2:
             return rc2, 'error: vlink: ' + err2.decode(errors='replace')
-        oc = llvm('llvm-objcopy')
+        oc = LLVM_BIN + '/llvm-objcopy'
         sh([oc, '-O', 'binary', elf, elf + '.lb']); sh([oc, '-O', 'binary', elf + '.v', elf + '.vb'])
         if open(elf + '.lb', 'rb').read() != open(elf + '.vb', 'rb').read():
             return 1, 'error: vlink image differs from lld'
         # and the program headers (PT_LOAD split, PT_TLS, PT_GNU_RELRO, ...)
-        rd = llvm('llvm-readelf')
+        rd = LLVM_BIN + '/llvm-readelf'
         ph = [[l.split() for l in subprocess.run([rd, '-lW', e], capture_output=True, text=True).stdout.splitlines()
                if l.strip()[:4] in ('LOAD', 'TLS ', 'GNU_', 'PHDR', 'NOTE')] for e in (elf, elf + '.v')]
         if ph[0] != ph[1]:

@@ -359,9 +359,12 @@ relative to it); `TODO.md` stays at the top.
 - `bench/`: harnesses, correctness and speed (they import each other;
   `bench/vcc-diff.py` compares `vpp` with `clang -E`;
   `bench/vcc-sema.py` runs the front end and has clang verify its claims;
-  `bench/vccd-cc.py` drives a private vccd with `-c` jobs; `bench/llvmtools.py` (`llvm(tool)`),
-  `bench/paths.py` (`BUILD`, `WORK`, ...), `bench/winehelp.py` (MinGW sysroot, Wine) and
-  `bench/cmakebuild.py` are what they share for locating things.
+  `bench/vccd-cc.py` drives a private vccd with `-c` jobs; `bench/winehelp.py` (MinGW sysroot, Wine; Windows harnesses only)
+  and `bench/work_dir.py` (`work_dir()`: a git worktree has no work/) are all they share.  The
+  environment is data: each script reads `VCC_BUILD` (the build tree, default `build/linux/src` in the
+  checkout), `VROOM_WORK` (work/, default this checkout's or the main one's), `LLVM` (the reference
+  LLVM's prefix, default `/usr`: tools are `$LLVM/bin/clang` ...), `VCC_SPEC`, `VCC_KTREE`, `VCC_PPREF`
+  and `VAS_REF` with a one-line `os.environ.get`; ctest sets `VCC_BUILD` for the CI entries.
 - `work/` (git-ignored, case-sensitive sparsebundle): kernel source in
   `work/linux`, build tree in `work/build-o0` (TU command lines in
   `**/.*.o.cmd`), clang reference outputs in `work/ppref/`.

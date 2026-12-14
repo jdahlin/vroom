@@ -14,7 +14,7 @@ from pathlib import Path
 import re
 import subprocess
 
-from llvmtools import llvm
+LLVM_BIN = os.environ.get('LLVM', '/usr') + '/bin'
 
 LEVELS = ('O0', 'O1', 'O2', 'O3', 'Os')
 NUMERIC_TYPES = 'uint|int|number|uint64|int64|double|float|ulong|long|N|x|seed|ElementCount'
@@ -81,7 +81,7 @@ def collect(gcc, opt):
 def main():
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument('--gcc', default='gcc')
-    ap.add_argument('--opt', default=llvm('opt'))
+    ap.add_argument('--opt', default=LLVM_BIN + '/opt')
     ap.add_argument('--out', type=Path, default=Path('work/optimizer-limits-capture'))
     a = ap.parse_args()
     rows, metadata, raw = collect(a.gcc, a.opt)

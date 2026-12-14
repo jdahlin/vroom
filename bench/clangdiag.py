@@ -22,7 +22,7 @@ messages in bench/vcc-diagcov.py.
 """
 import itertools, os, re, subprocess, sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from llvmtools import llvm
+LLVM_BIN = os.environ.get('LLVM', '/usr') + '/bin'
 
 R = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 FILES = ['Diagnostic.td', 'DiagnosticASTKinds.td', 'DiagnosticCategories.td', 'DiagnosticCommentKinds.td',
@@ -35,7 +35,7 @@ CLASSES = {'Error': 'error', 'Warning': 'warning', 'Extension': 'extension', 'Ex
 
 
 def clang_version():
-    out = subprocess.run([llvm('clang'), '--version'], capture_output=True, text=True).stdout
+    out = subprocess.run([LLVM_BIN + '/clang', '--version'], capture_output=True, text=True).stdout
     return re.search(r'version (\d+\.\d+\.\d+)', out).group(1)
 
 

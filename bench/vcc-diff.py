@@ -28,14 +28,19 @@ that import this module (vcc-sema.py run/layout/warn).
 import glob, hashlib, os, re, shlex, subprocess, sys
 from multiprocessing import Pool
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from llvmtools import llvm
-from paths import BUILD, KTREE, PPREF
+from work_dir import work_dir
+LINUX = sys.platform == 'linux'
+BUILD = os.environ.get('VCC_BUILD') or os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'build', 'linux/src' if LINUX else 'src')
+WORK = work_dir()
+KTREE = os.environ.get('VCC_KTREE') or f"{WORK}/build-{'linux' if LINUX else 'o0'}"
+PPREF = os.environ.get('VCC_PPREF') or f"{WORK}/ppref{'-linux' if LINUX else ''}"
+LLVM_BIN = os.environ.get('LLVM', '/usr') + '/bin'
 R = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 B = KTREE; REF = PPREF
 if '--win64' in sys.argv or os.environ.get('VCC_WIN64') == '1':	# (see win64_tus)
     B = f'{R}/build/win64-headers'; REF = f'{B}/ref'
     os.makedirs(REF, exist_ok=True)
-CL = llvm('clang')
+CL = LLVM_BIN + '/clang'
 
 def bin_dir():
     """build/src (build/linux/src on Linux), or --bin-dir DIR / VCC_BIN=DIR (removed from sys.argv)"""

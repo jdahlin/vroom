@@ -54,8 +54,12 @@ if verbose:
 if args:
     sys.exit(__doc__)
 
-from llvmtools import llvm
-from paths import BUILD, KTREE, WORK
+from work_dir import work_dir
+LINUX = sys.platform == 'linux'
+BUILD = os.environ.get('VCC_BUILD') or os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'build', 'linux/src' if LINUX else 'src')
+WORK = work_dir()
+KTREE = os.environ.get('VCC_KTREE') or f"{WORK}/build-{'linux' if LINUX else 'o0'}"
+LLVM_BIN = os.environ.get('LLVM', '/usr') + '/bin'
 R = os.path.dirname(HERE)
 BIN = os.environ.get('VCC_BIN', BUILD)
 VPP = os.environ.get('VPP', f'{BIN}/vpp')
@@ -84,7 +88,7 @@ LENIENT = ['-w', '-Wno-error=implicit-function-declaration', '-Wno-error=implici
 
 def suites():
     try:
-        res = subprocess.run([llvm('clang'), '-print-resource-dir'], capture_output=True, text=True).stdout.strip() + '/include'
+        res = subprocess.run([LLVM_BIN + '/clang', '-print-resource-dir'], capture_output=True, text=True).stdout.strip() + '/include'
     except OSError:
         return None
     base = ['--target=aarch64-linux-gnu', '-nostdinc', '-I', f'{T}/rt/include', '-isystem', res,

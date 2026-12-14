@@ -6,7 +6,9 @@
   WINE           $WINE, else wine on PATH; WINESERVER beside it
 """
 import glob, os, shutil, subprocess
-from paths import WORK
+from work_dir import work_dir
+
+WORK = work_dir()
 
 def _mingw_sysroot():
     if os.environ.get('VCC_MINGW_SYSROOT'):

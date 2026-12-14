@@ -20,11 +20,12 @@ rejects.  Files clang itself cannot compile are skipped.
 import argparse, collections, glob, os, re, subprocess, sys, tempfile
 from multiprocessing import Pool
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from llvmtools import llvm
-from paths import BUILD
+LINUX = sys.platform == 'linux'
+BUILD = os.environ.get('VCC_BUILD') or os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'build', 'linux/src' if LINUX else 'src')
+LLVM_BIN = os.environ.get('LLVM', '/usr') + '/bin'
 R = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 VAS = os.environ.get('VAS', f'{BUILD}/vasm')
-CL = llvm('clang')
+CL = LLVM_BIN + '/clang'
 
 TGT = 'aarch64-linux-gnu'
 RES = subprocess.run([CL, '-print-resource-dir'], capture_output=True, text=True).stdout.strip() + '/include'

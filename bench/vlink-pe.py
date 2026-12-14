@@ -15,14 +15,15 @@ The v* objects are vcc's (vpp -c): -g, -gdwarf-5, -ffunction-sections and
 """
 import os, re, shutil, subprocess, sys, tempfile
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+LINUX = sys.platform == 'linux'
+BUILD = os.environ.get('VCC_BUILD') or os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'build', 'linux/src' if LINUX else 'src')
+LLVM_BIN = os.environ.get('LLVM', '/usr') + '/bin'
 import winehelp
-from paths import BUILD
 from winehelp import MINGW_SYSROOT, WINE
-from llvmtools import llvm
 
 VLINK = f'{BUILD}/vlink'
-LLD = llvm('ld.lld')
-CL = llvm('clang')
+LLD = LLVM_BIN + '/ld.lld'
+CL = LLVM_BIN + '/clang'
 M = MINGW_SYSROOT
 L = f'{M}/x86_64-w64-mingw32/lib'
 RES = winehelp.mingw_resource_dir()
@@ -224,7 +225,7 @@ __{base}_iname:
         open(f'{tmp}/{n}.s', 'w').write(src)
         subprocess.run([CL] + TGT + ['-c', f'{tmp}/{n}.s', '-o', f'{tmp}/{n}.o'], check=True)
         objs.append(f'{tmp}/{n}.o')
-    subprocess.run([llvm('llvm-ar'), 'rcs', '--format=gnu', out] + objs, check=True)
+    subprocess.run([LLVM_BIN + '/llvm-ar', 'rcs', '--format=gnu', out] + objs, check=True)
 
 
 def first_err(s):
@@ -251,7 +252,7 @@ def main():
     for n, (src, fl) in VSRC.items():
         open(f'{tmp}/{n}.c', 'w').write(src)
         subprocess.run([VPP] + TGT + ['-O1', '-c', f'{tmp}/{n}.c', '-o', f'{tmp}/{n}.o'] + fl, check=True, cwd=tmp)
-    subprocess.run([llvm('llvm-ar'), 'rcs', f'{tmp}/libx.a', f'{tmp}/lib1.o', f'{tmp}/lib2.o'], check=True)
+    subprocess.run([LLVM_BIN + '/llvm-ar', 'rcs', f'{tmp}/libx.a', f'{tmp}/lib1.o', f'{tmp}/lib2.o'], check=True)
     open(f'{tmp}/exports.def', 'w').write('LIBRARY out.dll\nEXPORTS\n  add\n  twice = add\n  counter DATA\n'
                                           '  bump @7\n  fwd = kernel32.Sleep\n  hidden_ord = bump @9 NONAME\n')
     # the DLL the auto-import cases link against (and its import library), linked by lld

@@ -66,9 +66,7 @@ def run(cc, src, level, tmp, clang):
 
 
 def default_bin():
-    sys.path.insert(0, f'{R}/bench')
-    from paths import BUILD
-    return BUILD
+    return os.environ.get('VCC_BUILD') or f'{R}/build/linux/src'
 
 
 def main():

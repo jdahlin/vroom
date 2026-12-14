@@ -15,7 +15,8 @@ import sys
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / 'bench'))
-from llvmtools import llvm
+import os
+LLVM_BIN = os.environ.get('LLVM', '/usr') + '/bin'
 
 ap = argparse.ArgumentParser(description=__doc__)
 ap.add_argument('--vir', type=Path, required=True)
@@ -62,7 +63,7 @@ def checked(cmd):
 
 def text_symbols(binary):
     result = {}
-    for line in checked([llvm('llvm-nm'), '--defined-only', '--format=posix', binary]).stdout.splitlines():
+    for line in checked([LLVM_BIN + '/llvm-nm', '--defined-only', '--format=posix', binary]).stdout.splitlines():
         fields = line.split()
         if len(fields) >= 3 and fields[1] in ('t', 'T'):
             result[fields[0]] = fields[2]
@@ -79,8 +80,8 @@ for tag, names in [('control', [])] + [(n, [n]) for n in a.functions] + [('all',
         text = pattern.sub(lambda _: body, text, count=1)
     stem = a.out / tag
     stem.with_suffix('.s').write_text(text)
-    checked([llvm('clang'), '-c', stem.with_suffix('.s'), '-o', stem.with_suffix('.o')])
-    checked([llvm('clang'), stem.with_suffix('.o'), a.driver_object, '-o', stem])
+    checked([LLVM_BIN + '/clang', '-c', stem.with_suffix('.s'), '-o', stem.with_suffix('.o')])
+    checked([LLVM_BIN + '/clang', stem.with_suffix('.o'), a.driver_object, '-o', stem])
     symbols = text_symbols(stem)
     if control is None:
         control = symbols

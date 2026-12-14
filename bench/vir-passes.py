@@ -27,7 +27,7 @@ with `{vir}` in it replaced by the option (and by nothing for the first run).
 -n N   TUs per sample for kernel and postgres (default 200; 0: all)
 -j N   parallel vpp processes (default 3)
 --sets suites,kernel,sqlite,postgres   (default: suites, kernel, sqlite)
---bin-dir DIR  tools from DIR (default paths.BUILD, or $VCC_BIN)
+--bin-dir DIR  tools from DIR (default BUILD, or $VCC_BIN)
 """
 import importlib.util, os, re, subprocess, sys, time
 from collections import defaultdict
@@ -65,7 +65,8 @@ if BINDIR:
 ARGS = sys.argv[1:]
 
 sys.path.insert(0, HERE)
-from paths import BUILD
+LINUX = sys.platform == 'linux'
+BUILD = os.environ.get('VCC_BUILD') or os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'build', 'linux/src' if LINUX else 'src')
 
 BIN = os.environ.get('VCC_BIN') or BUILD
 VPP = os.path.join(BIN, 'vpp')

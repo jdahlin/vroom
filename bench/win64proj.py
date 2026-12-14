@@ -28,13 +28,16 @@ sources cannot be fetched.
 """
 import glob, os, re, shutil, signal, subprocess, sys, tempfile, time
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-import llvmtools, paths, winehelp
+R = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+LINUX = sys.platform == 'linux'
+BUILD = os.environ.get('VCC_BUILD') or os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'build', 'linux/src' if LINUX else 'src')
+LLVM_BIN = os.environ.get('LLVM', '/usr') + '/bin'
+import winehelp
 from winehelp import MINGW_SYSROOT as SYSROOT, WINE
-from paths import BUILD
 
-ROOT = paths.R
+ROOT = R
 TGT = '--target=x86_64-w64-mingw32'
-CL = os.environ.get('CLANG') or llvmtools.llvm('clang')
+CL = os.environ.get('CLANG') or LLVM_BIN + '/clang'
 VPP = os.environ.get('VPP') or f'{BUILD}/vpp'
 SHIM = f'{BUILD}/vcc'
 VAR = f'{BUILD}/var'

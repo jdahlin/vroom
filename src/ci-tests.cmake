@@ -20,7 +20,7 @@ function(ci_test job name guard)
     list(APPEND labels x86)
   endif()
   set_tests_properties(${job}.${name} PROPERTIES LABELS "${labels}" TIMEOUT 3600 SKIP_RETURN_CODE 77
-    ENVIRONMENT "ASAN_OPTIONS=detect_leaks=0;UBSAN_OPTIONS=halt_on_error=1:print_stacktrace=1;SEED=${OUT}/../self-seed;J=${JOBS};BUILD=${OUT};B=${OUT};LOGS=${CI_LOGS};CXX_RUN_LEVELS=${CXX_RUN_LEVELS}")
+    ENVIRONMENT "VCC_BUILD=${OUT};ASAN_OPTIONS=detect_leaks=0;UBSAN_OPTIONS=halt_on_error=1:print_stacktrace=1;SEED=${OUT}/../self-seed;J=${JOBS};BUILD=${OUT};B=${OUT};LOGS=${CI_LOGS};CXX_RUN_LEVELS=${CXX_RUN_LEVELS}")
 endfunction()
 
 ci_test(arm64 vref "" [=["$BUILD/vtest" suite vref -j "$J"]=])

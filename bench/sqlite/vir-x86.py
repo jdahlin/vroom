@@ -19,8 +19,9 @@ import time
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / 'bench'))
-from paths import BUILD
-from llvmtools import llvm
+LINUX = sys.platform == 'linux'
+BUILD = os.environ.get('VCC_BUILD') or os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))), 'build', 'linux/src' if LINUX else 'src')
+LLVM_BIN = os.environ.get('LLVM', '/usr') + '/bin'
 
 
 def checked(cmd, **kw):
@@ -29,7 +30,7 @@ def checked(cmd, **kw):
 
 def build(a):
     a.out.mkdir(parents=True, exist_ok=True)
-    clang = llvm('clang')
+    clang = LLVM_BIN + '/clang'
     resource = subprocess.check_output([clang, '-print-resource-dir'], text=True).strip()
     flags = ['--target=x86_64-linux-gnu', '-O2', '-DSQLITE_OMIT_LOAD_EXTENSION',
              '-DSQLITE_THREADSAFE=0', '-I' + str(a.source), '-isystem', resource + '/include',

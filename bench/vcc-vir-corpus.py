@@ -18,7 +18,7 @@ import subprocess
 import sys
 import time
 
-from llvmtools import llvm
+LLVM_BIN = os.environ.get('LLVM', '/usr') + '/bin'
 
 ROOT = Path(__file__).resolve().parent.parent
 
@@ -61,7 +61,7 @@ def main():
     includes = []
     system = os.environ.get('VCC_VIR_CORPUS_SYSINCLUDES')
     if system is None:
-        resource = subprocess.check_output([llvm('clang'), '-print-resource-dir'], text=True).strip()
+        resource = subprocess.check_output([LLVM_BIN + '/clang', '-print-resource-dir'], text=True).strip()
         system = os.pathsep.join(p for p in (resource + '/include', '/usr/local/include',
                                              '/usr/include/x86_64-linux-gnu', '/usr/include') if Path(p).is_dir())
     for path in system.split(os.pathsep):

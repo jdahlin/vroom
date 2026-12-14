@@ -40,15 +40,19 @@ import argparse, json, math, os, platform, re, shutil, subprocess, sys, time
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(os.path.dirname(HERE))
 sys.path.insert(0, os.path.dirname(HERE))
-import llvmtools, paths
+from work_dir import work_dir
+LINUX = sys.platform == 'linux'
+BUILD = os.environ.get('VCC_BUILD') or os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))), 'build', 'linux/src' if LINUX else 'src')
+WORK = work_dir()
+LLVM_BIN = os.environ.get('LLVM', '/usr') + '/bin'
 
-SUITE = os.path.join(paths.WORK, 'testsuites', 'llvm-test-suite')
+SUITE = os.path.join(WORK, 'testsuites', 'llvm-test-suite')
 OUT = os.path.join(ROOT, 'build', 'llvm-test-suite')
 LEVEL = 2
-CLANG = os.environ.get('CLANG') or llvmtools.llvm('clang')
-CLANGXX = os.environ.get('CLANGXX') or llvmtools.llvm('clang++')
-LIT = os.environ.get('LIT') or llvmtools.llvm('lit')
-VPP = os.environ.get('VPP') or os.path.join(paths.BUILD, 'vpp')
+CLANG = os.environ.get('CLANG') or LLVM_BIN + '/clang'
+CLANGXX = os.environ.get('CLANGXX') or LLVM_BIN + '/clang++'
+LIT = os.environ.get('LIT') or LLVM_BIN + '/lit'
+VPP = os.environ.get('VPP') or os.path.join(BUILD, 'vpp')
 SUBDIRS = 'SingleSource/Benchmarks'
 # the default set: ten quick programs (20-320 ms under clang), integer,
 # pointer-chasing, floating point, loops and C++ abstraction

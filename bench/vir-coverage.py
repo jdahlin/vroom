@@ -13,8 +13,7 @@ gets a test or goes.  The build is build/linux/src-cov (~5 min the first
 time); the run ~10 min.
 """
 import argparse, glob, os, re, shutil, subprocess, sys, tempfile
-sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from llvmtools import llvm
+LLVM_BIN = os.environ.get('LLVM', '/usr') + '/bin'
 
 R = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 BIN = f'{R}/build/linux/src-cov'
@@ -32,10 +31,10 @@ def main():
     ap.add_argument('--lines')
     a = ap.parse_args()
     if not a.no_build:
-        sys.path.insert(0, f'{R}/bench')
-        from cmakebuild import cmake_build
-        if cmake_build(['vcc'], BIN, a.j, defs=['CMAKE_CXX_FLAGS=--coverage', 'CMAKE_C_FLAGS=--coverage',
-                                               'CMAKE_EXE_LINKER_FLAGS=--coverage']):
+        cfg = ['cmake', '--preset', 'vcc', '-B', TREE, f'-DVCC_OUT={BIN}', '-DCMAKE_CXX_FLAGS=--coverage',
+               '-DCMAKE_C_FLAGS=--coverage', '-DCMAKE_EXE_LINKER_FLAGS=--coverage']
+        if subprocess.run(cfg, cwd=f'{R}/src').returncode or \
+                subprocess.run(['cmake', '--build', TREE, '--target', 'vcc', '-j', str(a.j)]).returncode:
             sys.exit('vir-coverage: build failed')
         for f in glob.glob(f'{TREE}/**/*.gcda', recursive=True):
             os.unlink(f)
@@ -46,7 +45,7 @@ def main():
         run([f'{BIN}/vtest', 'suite', 'vir-shape', '-j', str(a.j)])
     unity = f'{TREE}/CMakeFiles/mod_codegen.dir/unity'
     work = tempfile.mkdtemp()
-    subprocess.run([llvm('llvm-cov'), 'gcov', '-o', unity, f'{unity}/codegen.cpp.gcda'],
+    subprocess.run([LLVM_BIN + '/llvm-cov', 'gcov', '-o', unity, f'{unity}/codegen.cpp.gcda'],
                    cwd=work, capture_output=True, check=True)
     total_hit = total = 0
     for f in sorted(glob.glob(f'{work}/*.gcov')):

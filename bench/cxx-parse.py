@@ -83,8 +83,10 @@ R = cxxpp.R
 OURS = os.path.join(R, 'src', 'test', 'cxx', 'parse')
 # the standard's examples (vtest gen parse-examples; not in the tree)
 sys.path.insert(0, HERE)
-import paths  # noqa: E402
-EXAMPLES = os.path.join(paths.SPEC, 'parse-examples')
+from work_dir import work_dir
+WORK = work_dir()
+SPEC = os.environ.get('VCC_SPEC') or f'{WORK}/spec'
+EXAMPLES = os.path.join(SPEC, 'parse-examples')
 TRIPLE = cxxpp.TRIPLE
 TIMEOUT = 20
 

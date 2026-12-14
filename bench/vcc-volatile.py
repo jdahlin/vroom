@@ -4,7 +4,8 @@ src/test/volatile/*.c and *.cpp (-S), against the "/* ld N st N */" before it, f
 direct emitter (-O1) and for VIR (-O2, -O3).  --bin-dir DIR picks vpp."""
 import os, re, subprocess, sys, glob
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from paths import BUILD
+LINUX = sys.platform == 'linux'
+BUILD = os.environ.get('VCC_BUILD') or os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'build', 'linux/src' if LINUX else 'src')
 
 root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 bind = os.environ.get('VCC_BIN', BUILD)

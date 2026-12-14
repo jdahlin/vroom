@@ -101,7 +101,7 @@ Principle: a process is spent only on what must be one.
 | T5 | the C suites natively: `vcc-x86.py` (gcc torture, tcc tests2, vcc, inline: expectations from T3 instead of clang's native build) becomes `vtest suite`; `vcc-ctests.py` is arm64 bare metal under qemu-system (its runtime `src/test/rt`, semihosting) and is not ported: the arm64 job gets the same suites natively in T6 | `vcc-x86.py`, `vcc-torture-execute.py`, `vcc-gcc-dg.py` deleted; `vcc-ctests.py` leaves the arm64 job when T6 lands |
 | T6 | native arm64 (Linux, macOS): loader for R_AARCH64; `abi` (two compilers per test), `eh`, `atomic`, `bitint`; the qemu path only as the opt-in edge case | arm64 and macos jobs run with no Python |
 | T7 | pure checks and VIR/sema families (`vir-*`, `cxx-sema`, `diag`, `field-uses`, `vref`, ...) | `ci_test` has no `python3` command |
-| T8 | delete `bench/vtestlib.py`, `hostenv.py` and dead scripts; AGENTS.md's command list becomes `ctest -L` / `vtest suite`; presets for sanitizers | `bench/` holds only what is not a test (fetch, generators, project builds) |
+| T8 | delete `bench/vtestlib.py`, `hostenv.py` (and its successors `llvmtools.py`, `paths.py`, `cmakebuild.py`) and dead scripts; AGENTS.md's command list becomes `ctest -L` / `vtest suite`; presets for sanitizers | `bench/` holds only what is not a test (fetch, generators, project builds) |
 
 Out of scope: the project harnesses (`pg`, `v8`, `skia`, `stockfish`,
 kernel), which need `work/` and are not CI tests; the generators in
@@ -575,6 +575,16 @@ Not run in this session: `ctest --preset arm64`, `macos`, `musl`, `msvc`, `asan`
   `ASREF`, `LINUX`, `R`), `bench/winehelp.py` (71: MinGW sysroot, Wine prefix and server; the ten Windows harnesses),
   `bench/cmakebuild.py` (17: `cmake_build`, for `refactor.py`, `vbench.py`, `vir-coverage.py`).  Not inlined: the 40 scripts that
   need `BUILD` would each copy a platform-dependent expression, and `WORK`'s git-common-dir lookup is not a one-liner.
+- **Final design (branch `tests/no-hostenv`)**: `llvmtools.py`, `paths.py` and `cmakebuild.py` are deleted too; environment discovery is
+  data, not code.  Each script defines what it uses with one `os.environ.get(..)` and a default relative to itself: `VCC_BUILD`
+  (default `build/linux/src`; `build/src` on macOS), `LLVM` (the reference LLVM's prefix, default `/usr`; a tool is `LLVM_BIN + '/clang'`),
+  `VCC_SPEC`, `VCC_KTREE`, `VCC_PPREF`, `VAS_REF`, and `VROOM_WORK` for work/.  The one shared helper is `bench/work_dir.py`
+  (`work_dir()`, 17 lines): a git worktree has no work/, so the main checkout's is found through `git rev-parse --git-common-dir`,
+  which is not a one-liner.  `winehelp.py` stays (the Windows harnesses only; paused) and imports only `work_dir`.  ctest sets
+  `VCC_BUILD=${OUT}` for the CI entries (`src/ci-tests.cmake`).  `cmake_build` is gone: `vir-coverage.py` and `vbench.py` call
+  `cmake` directly, `refactor.py` keeps a local 10-line `cmake_build` over `cmake --preset vcc -B TREE -DVCC_OUT=..` (it builds other revisions
+  into other trees, which a plain `--build --preset vcc` cannot).  The variable is `VCC_BUILD`, not `VROOM_BUILD`: `vtest check lint`,
+  `rename-table.py` and the ci entries already read it.
 - Importers that nothing in AGENTS.md, CI or another script names but that a plan or TODO.md cites by name (`vcc-csmith.py`,
   `vcc-cproc.py`, `vcc-optaudit.py`, `vcc-small.py`, `vcc-vir-corpus.py`, `optimizer-limits.py`,
   `sqlite/vir-x86*.py`, ...) were migrated, not deleted: a document points at each.  (`vcc-kefir.py`, `vcc-libc-test.py`, `vcc-verify.py`, `vcc-torture-compile.py` were deleted on the other side of the merge.)

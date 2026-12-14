@@ -31,13 +31,14 @@ import hashlib, json, os, random, re, subprocess, sys, tempfile, time
 from collections import Counter, defaultdict
 from multiprocessing import Pool
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from llvmtools import llvm
-from paths import BUILD
+LINUX = sys.platform == 'linux'
+BUILD = os.environ.get('VCC_BUILD') or os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'build', 'linux/src' if LINUX else 'src')
+LLVM_BIN = os.environ.get('LLVM', '/usr') + '/bin'
 import importlib.util
 
 R = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 T = f'{R}/src/test'
-CL = llvm('clang')
+CL = LLVM_BIN + '/clang'
 VPP = os.path.join(os.environ.get('VCC_BIN') or BUILD, 'vpp')
 OUT = f'{BUILD}/mutate'
 CACHE = f'{OUT}/clang'

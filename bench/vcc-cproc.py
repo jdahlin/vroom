@@ -14,8 +14,12 @@ import tempfile
 from collections import Counter
 from pathlib import Path
 
-from paths import BUILD, WORK
-from llvmtools import llvm
+import os
+from work_dir import work_dir
+LINUX = sys.platform == 'linux'
+BUILD = os.environ.get('VCC_BUILD') or os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'build', 'linux/src' if LINUX else 'src')
+WORK = work_dir()
+LLVM_BIN = os.environ.get('LLVM', '/usr') + '/bin'
 
 
 def invoke(args):
@@ -35,7 +39,7 @@ def test(path, target):
     arch = {'x86_64': 'x86_64-sysv', 'aarch64': 'aarch64'}[target]
     if '+' in path.stem and path.stem.rsplit('+', 1)[1] != arch:
         return name, 'skip', 'other target'
-    clang, vpp = llvm('clang'), str(Path(BUILD) / 'vpp')
+    clang, vpp = LLVM_BIN + '/clang', str(Path(BUILD) / 'vpp')
     flags = [f'--target={target}-linux-gnu', '-std=c23']
     with tempfile.TemporaryDirectory(prefix='vcc-cproc-') as d:
         asm, obj, ref = [str(Path(d) / n) for n in ('out.s', 'out.o', 'ref.i')]

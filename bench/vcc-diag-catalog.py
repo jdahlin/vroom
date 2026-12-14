@@ -12,8 +12,9 @@ to a message shows up as a page to read, not only as snapshot diffs.
 import html, json, os, re, subprocess, sys
 from multiprocessing import Pool
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from llvmtools import llvm
-from paths import BUILD
+LINUX = sys.platform == 'linux'
+BUILD = os.environ.get('VCC_BUILD') or os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'build', 'linux/src' if LINUX else 'src')
+LLVM_BIN = os.environ.get('LLVM', '/usr') + '/bin'
 
 R = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
@@ -22,7 +23,7 @@ class vd:
     """what the catalog needs of a diagnostics case: vpp (or clang) run on it from its directory"""
     D = f'{R}/src/test/diag'
     BUILD = BUILD
-    CL = llvm('clang')
+    CL = LLVM_BIN + '/clang'
     VPP = f'{os.environ.get("VCC_BIN", BUILD)}/vpp'
 
     @staticmethod
