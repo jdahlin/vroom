@@ -1186,6 +1186,21 @@ AnalysisResult SemanticAnalysis::implicit_conversion(SyntaxRef at,
                                  .entity_a()]
                         .kind == Entity::Kind::Function)
                 return ill_formed(at, rule, "dcl.init");
+            /* (a function's name decayed: [conv.func]'s conversion node over
+               the entity) */
+            if (fp.kind == Type::Kind::Function &&
+                tp.kind == Type::Kind::Function && m.node &&
+                semantics[m.node].kind == SemanticNode::Kind::Conversion) {
+                SemanticIndex operand =
+                    semantics[m.node]
+                        .as<SemanticNode::Kind::Conversion>()
+                        .operand();
+                if (operand &&
+                    semantics[operand].kind == SemanticNode::Kind::Entity &&
+                    entity_table[semantics[operand].entity_a()].kind ==
+                        Entity::Kind::Function)
+                    return ill_formed(at, rule, "dcl.init");
+            }
             if (fp.kind == Type::Kind::Function ||
                 tp.kind == Type::Kind::Function ||
                 (fp.kind == Type::Kind::ClassType &&
