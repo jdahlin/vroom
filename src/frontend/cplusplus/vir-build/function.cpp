@@ -2034,18 +2034,22 @@ bool Emitter::argument_of(QualifiedType t, bool result, Argument &out) const
                            .align = align};
             return true;
         }
-        if ((wide(t) && !is_int128(wide_kind(t))) ||
-            (is_vector_kind(k.kind) && !plain_vector) || va_list_record(t) ||
-            bool_vector(t) || lone_half(t))
-            return false;
         bool small = size == 1 || size == 2 || size == 4 || size == 8;
+        /* (a vector of 8 bytes or less is one integer register, as clang's
+           Windows x64: the bits of a small aggregate) */
+        bool small_vector =
+            is_vector_kind(k.kind) && !plain_vector && small && !bool_vector(t);
+        if ((wide(t) && !is_int128(wide_kind(t))) ||
+            (is_vector_kind(k.kind) && !plain_vector && !small_vector) ||
+            va_list_record(t) || bool_vector(t) || lone_half(t))
+            return false;
         /* (a _Complex float is eight bytes, one integer register, as the C
            lowering passes it; a _Complex double is sixteen: memory) */
         bool complex_float = k.kind == Type::Kind::Complex && size == 8;
         /* (a member function pointer, a class to the convention) */
         bool class_like = k.kind == Type::Kind::ClassType ||
                           k.kind == Type::Kind::PointerToMember;
-        if ((small && class_like) || complex_float) {
+        if ((small && class_like) || small_vector || complex_float) {
             out.passing = {.kind = Passing::Kind::Registers,
                            .pieces = 1,
                            .classes = {vir::VirClassInt},
