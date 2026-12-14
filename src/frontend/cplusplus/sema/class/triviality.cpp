@@ -286,7 +286,7 @@ bool SemanticAnalysis::trivial_copy_selected(EntityIndex c, bool rvalue,
         return false;
     }
     EntityIndex best = selected.constructor;
-    bool have_best = best != 0;
+    bool have_best = best != nullptr;
     bool best_rvalue = selected.rvalue_reference;
     Qualifiers best_cv = selected.cv;
     /* [over.ics.rank]/3.2.3: X(X&&) = default, no entity when trivial,

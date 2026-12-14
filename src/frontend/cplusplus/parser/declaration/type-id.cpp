@@ -34,13 +34,13 @@ NodeIndex Parser::type_id()
         decl_specifier_seq(specifiers, true);
     }
     if (failed())
-        return 0;
+        return nullptr;
     if (!specifiers.node)
         return expected("a type-specifier-seq", "dcl.name");
     DeclaratorFacts facts;
     declarator(DeclaratorForm::Abstract, facts);
     if (failed())
-        return 0;
+        return nullptr;
     return finish_node(SyntaxKind::TypeId, mark, first);
 }
 

@@ -58,7 +58,7 @@ SemanticAnalysis::variable_template_definition(SyntaxRef n,
     /* (the name is not known before the declarator: the template-parameters
        are checked against it below) */
     uint32_t index = 0, first = 0;
-    EntityIndex scope = 0;
+    EntityIndex scope = nullptr;
     VTRY_SET(r, template_parameter_scope(n, parameters, outer, 0, index, scope,
                                          first));
     if (default_missing_after_one(parameters))
@@ -457,7 +457,7 @@ AnalysisResult SemanticAnalysis::variable_template_id(SyntaxRef n,
                                                       ExpressionMeaning &m)
 {
     LookupResult x;
-    EntityIndex named = 0;
+    EntityIndex named = nullptr;
     if (!template_id_name(n, x, named))
         return not_supported_because(
             n, "temp.names",
@@ -470,7 +470,7 @@ AnalysisResult SemanticAnalysis::variable_template_id(SyntaxRef n,
         TemplateRef ft = function_template_of(x.unknown_entity);
         /* a static member template of the enclosing class named without
            its class (Highway's &CallClosure<Closure>) */
-        EntityIndex of = 0;
+        EntityIndex of = nullptr;
         if (!ft && x.unknown_entity)
             of = entity_table[x.unknown_entity].enclosing;
         if (of && entity_table[of].kind == Entity::Kind::ClassType) {
@@ -514,7 +514,7 @@ AnalysisResult SemanticAnalysis::variable_template_id_of(SyntaxRef n,
     if (dependent_arguments(arguments))
         return not_supported_because(
             n, "temp.dep", "a variable template-id with dependent arguments");
-    EntityIndex e = 0;
+    EntityIndex e = nullptr;
     VTRY_SET(
         r, instantiate_variable(n, vt, arguments.data(), arguments.size(), e));
     size_t uses_before = name_uses.size();
@@ -529,7 +529,7 @@ SemanticAnalysis::instantiate_variable(SyntaxRef at, TemplateRef vt,
                                        const TemplateArgument *arguments,
                                        uint32_t count, EntityIndex &e)
 {
-    e = 0;
+    e = nullptr;
     const FunctionTemplate ft = function_templates[vt];
     if (count != ft.parameter_count)
         return not_supported_because(

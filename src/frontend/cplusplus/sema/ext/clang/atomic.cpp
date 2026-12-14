@@ -87,13 +87,13 @@ TypeIndex SemanticAnalysis::atomic_class_value_type(QualifiedType t) const
 {
     const struct Type &atomic = type_table[t.unqualified()];
     if (atomic.kind != Type::Kind::Atomic)
-        return 0;
+        return nullptr;
     QualifiedType value = atomic.operand;
     if (type_table[value.unqualified()].kind != Type::Kind::ClassType)
-        return 0;
+        return nullptr;
     uint64_t size = size_of_type(value);
     if (size != 1 && size != 2 && size != 4 && size != 8)
-        return 0;
+        return nullptr;
     return value.unqualified();
 }
 
@@ -104,7 +104,7 @@ TypeIndex SemanticAnalysis::atomic_value_type(QualifiedType t) const
 {
     const struct Type &atomic = type_table[t.unqualified()];
     if (atomic.kind != Type::Kind::Atomic)
-        return 0;
+        return nullptr;
     QualifiedType value = atomic.operand;
     /* (float and double too, which C's code generator loads, stores,
        exchanges and assigns as integers of their size: std::atomic<double>;
@@ -113,10 +113,10 @@ TypeIndex SemanticAnalysis::atomic_value_type(QualifiedType t) const
     bool floating = f == FundamentalType::Float || f == FundamentalType::Double;
     if (!is_integral(value) && !is_pointer(value) && !enumeration_of(value) &&
         !floating)
-        return 0;
+        return nullptr;
     uint64_t size = size_of_type(value);
     if (size != 1 && size != 2 && size != 4 && size != 8)
-        return 0;
+        return nullptr;
     return value.unqualified();
 }
 

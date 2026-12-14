@@ -27,7 +27,7 @@ NodeIndex Parser::gnu_compound_literal(size_t mark, TokenIndex first)
     /* (before C++11 too: the extension is C99's) */
     braced_init_list();
     if (failed())
-        return 0;
+        return nullptr;
     NodeIndex n = finish_node(SyntaxKind::GnuCompoundLiteral, mark, first);
     return postfix_expression_suffixes(mark, first, n);
 }

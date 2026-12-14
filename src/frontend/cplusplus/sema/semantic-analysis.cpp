@@ -884,7 +884,7 @@ AnalysisResult SemanticAnalysis::declaration_by_kind(SyntaxRef n)
             return using_enum_declaration(u, current_scope);
         },
         [&](OpaqueEnumDeclaration e) {
-            TypeIndex type = 0;
+            TypeIndex type = nullptr;
             return enum_specifier(e, type);
         },
         [&](GnuExtensionDeclaration e) {
@@ -933,7 +933,7 @@ void SemanticAnalysis::begin_translation_unit()
                 cv_none);
             va_list = type_table.array_of(tag, 1);
         }
-        make_typedef_name(0, id, QualifiedType::make(va_list, cv_none));
+        make_typedef_name(nullptr, id, QualifiedType::make(va_list, cv_none));
     }
     /* [impl.clang] __int128_t and __uint128_t, as the parser's names */
     static const struct {
@@ -945,7 +945,7 @@ void SemanticAnalysis::begin_translation_unit()
     for (const auto &t : int128_names) {
         uint32_t id = tokens.pp.identifier(t.name, strlen(t.name)) + 1;
         make_typedef_name(
-            0, id,
+            nullptr, id,
             QualifiedType::make(type_table.fundamental(t.type), cv_none));
     }
 }

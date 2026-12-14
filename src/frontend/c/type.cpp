@@ -209,7 +209,7 @@ CC_PRIVATE cc::AstQualifiedType type_bitint(cc::Context *c, unsigned bits,
         } else {
             selected = cc::AstTypeBitint;
         }
-        cc::Ctype t = {.kind = static_cast<uint8_t>(selected),
+        cc::Ctype t = {.kind = selected,
                        .align = 8,
                        .size = 8 * ((static_cast<uint64_t>(bits) + 63) / 64),
                        .n = bits};

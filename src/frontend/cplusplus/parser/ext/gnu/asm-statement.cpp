@@ -82,7 +82,7 @@ NodeIndex Parser::gnu_asm_operand()
             return expected("']' after the symbolic name", "ext.gnu");
     }
     if (!gnu_asm_string("an ordinary string-literal, the constraint"))
-        return 0;
+        return nullptr;
     if (!accept(PreprocessingOpOrPunc::LeftParenthesis))
         return expected("'(' after the constraint", "ext.gnu");
     {
@@ -90,7 +90,7 @@ NodeIndex Parser::gnu_asm_operand()
         expression();
     }
     if (failed())
-        return 0;
+        return nullptr;
     if (!accept(PreprocessingOpOrPunc::RightParenthesis))
         return expected("')' to end the asm operand", "ext.gnu");
     return finish_node(SyntaxKind::GnuAsmOperand, mark, first);
@@ -121,7 +121,7 @@ NodeIndex Parser::gnu_asm_statement()
     if (!accept(PreprocessingOpOrPunc::LeftParenthesis))
         return expected("'(' after asm", "ext.gnu");
     if (!gnu_asm_string("an ordinary string-literal, the assembler template"))
-        return 0;
+        return nullptr;
     /* the section each ':' begins: 1 outputs, 2 inputs, 3 clobbers, 4 labels */
     unsigned section = 0, labels = 0;
     for (;;) {
@@ -147,10 +147,10 @@ NodeIndex Parser::gnu_asm_statement()
             if (section <= 2) {
                 gnu_asm_operand();
                 if (failed())
-                    return 0;
+                    return nullptr;
             } else if (section == 3) {
                 if (!gnu_asm_string("an ordinary string-literal, a clobber"))
-                    return 0;
+                    return nullptr;
             } else {
                 if (!at_identifier())
                     return expected("a label of the asm goto", "ext.gnu");

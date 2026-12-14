@@ -72,7 +72,7 @@ NodeIndex Parser::clang_type_trait_expression()
             if (!type) {
                 assignment_expression();
                 if (failed())
-                    return 0;
+                    return nullptr;
             }
             accept(PreprocessingOpOrPunc::Ellipsis);
             if (!accept(PreprocessingOpOrPunc::Comma))
@@ -94,7 +94,7 @@ NodeIndex Parser::clang_type_transformation()
     FlagSet greater(greater_is_operator, true);
     type_id();
     if (failed())
-        return 0;
+        return nullptr;
     if (!accept(PreprocessingOpOrPunc::RightParenthesis))
         return expected("')' to end the type transformation", "ext.clang");
     return finish_node(SyntaxKind::ClangTypeTransformation, mark, first);

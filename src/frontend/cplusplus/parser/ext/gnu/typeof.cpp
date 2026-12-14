@@ -33,11 +33,11 @@ NodeIndex Parser::gnu_typeof_specifier()
         return expected("'(' after typeof", "ext.gnu");
     if (!parenthesized_type_id(false)) {
         if (failed())
-            return 0;
+            return nullptr;
         add_token();
         expression();
         if (failed())
-            return 0;
+            return nullptr;
         if (!accept(PreprocessingOpOrPunc::RightParenthesis))
             return expected("')' to close the operand of typeof", "ext.gnu");
     }

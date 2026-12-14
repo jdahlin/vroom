@@ -284,7 +284,7 @@ SemanticAnalysis::subobject_assignment(EntityIndex k, EntityIndex c, bool move,
     bool other_class_op = false;
     /* the candidates for the source: a const lvalue binds to X, const X&;
        an xvalue also to X&& */
-    EntityIndex copy = 0, moving = 0, nonconst_copy = 0;
+    EntityIndex copy = nullptr, moving = nullptr, nonconst_copy = nullptr;
     uint32_t copies = 0, movings = 0;
     bool defaulted_usable = false;
     bool nonpublic_move = false;
@@ -416,12 +416,12 @@ SemanticAnalysis::subobject_assignment(EntityIndex k, EntityIndex c, bool move,
             return AssignmentUse::Deleted;
         if (kx.defaulted_copy_assignment && !copies) {
             copies = 1;
-            copy = 0;
+            copy = nullptr;
             defaulted_usable = true;
         }
         if (kx.defaulted_move_assignment && !movings) {
             movings = 1;
-            moving = 0;
+            moving = nullptr;
             defaulted_usable = true;
         }
     }

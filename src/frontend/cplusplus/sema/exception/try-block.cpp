@@ -134,8 +134,8 @@ SemanticAnalysis::handlers(SyntaxElement n,
             items.append(part);
         }
     }
-    for (size_t i = 0; i < items.size(); i++) {
-        if (!items[i].is(SyntaxKind::Handler))
+    for (auto &item : items) {
+        if (!item.is(SyntaxKind::Handler))
             return worse(result,
                          not_supported_because(
                              n, "except.pre",
@@ -147,7 +147,7 @@ SemanticAnalysis::handlers(SyntaxElement n,
                                      jump_region_parents.size());
         ScopedValue<uint32_t> in_handler(function_state.jump_handler,
                                          function_state.jump_region);
-        result = worse(result, handler(Handler(items[i]), one, conflicts));
+        result = worse(result, handler(Handler(item), one, conflicts));
         handled.append(one);
     }
     built = statement_node(SemanticNode::Kind::TryStatement, first_token(n));
@@ -176,7 +176,7 @@ AnalysisResult SemanticAnalysis::handler(Handler n, SemanticIndex &built,
     ScopedValue in_handler(current_scope);
     open_scope(conflicts, false);
     AnalysisResult result = AnalysisResult::WellFormed;
-    EntityIndex variable = 0;
+    EntityIndex variable = nullptr;
     SemanticIndex declared = {};
     QualifiedType caught;
     bool catch_all = declaration.size() == 1 &&

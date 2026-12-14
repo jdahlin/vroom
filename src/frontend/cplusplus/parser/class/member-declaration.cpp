@@ -122,7 +122,7 @@ bool Parser::at_virt_specifier(unsigned ahead)
 NodeIndex Parser::virt_specifier_seq()
 {
     if (!at_virt_specifier())
-        return 0;
+        return nullptr;
     if (!tokens.files.behavior.has(LanguageFeature::OverrideControl))
         return beyond_this_step();
     size_t mark = begin_node();
@@ -144,10 +144,10 @@ NodeIndex Parser::virt_specifier_seq()
     while (at_gnu_attribute()) {
         gnu_attribute_specifier();
         if (failed())
-            return 0;
+            return nullptr;
     }
     if (!attributes && position == first + 1)
-        return 0;
+        return nullptr;
     return finish_node(SyntaxKind::VirtSpecifierSeq, mark, first);
 }
 
@@ -293,7 +293,7 @@ NodeIndex Parser::class_body(uint32_t name, ScopeIndex region,
     member_class_name = name;
     enclosing_braces++;
     if (!class_body_once(name, region, injected)) {
-        ScopeIndex complete = 0;
+        ScopeIndex complete = nullptr;
         {
             TentativeParse first_pass(*this);
             FlagSet collecting(collecting_members, true);
@@ -310,10 +310,10 @@ NodeIndex Parser::class_body(uint32_t name, ScopeIndex region,
     member_class_name = enclosing_class;
     names.reenter(outer);
     if (failed())
-        return 0;
+        return nullptr;
     if (!accept(PreprocessingOpOrPunc::RightBrace))
         return expected("'}' to end the member-specification", "class.pre");
-    return 0;
+    return nullptr;
 }
 
 void Parser::defer(DeferredKind kind, NodeIndex node, TokenIndex first,
@@ -501,7 +501,7 @@ NodeIndex Parser::member_specification()
             add_token(); /* nothing recovered: no progress otherwise */
     }
     if (position == first)
-        return 0;
+        return nullptr;
     return finish_node(SyntaxKind::MemberSpecification, mark, first);
 }
 
@@ -528,7 +528,7 @@ NodeIndex Parser::member_declaration_alternative()
         add_token();
         return finish_node(SyntaxKind::EmptyDeclaration, mark, first);
     }
-    NodeIndex shared = 0;
+    NodeIndex shared = nullptr;
     if (shared_declaration_alternative(&shared))
         return shared;
     if (at(StandardKeyword::Template))
@@ -569,7 +569,7 @@ NodeIndex Parser::member_declaration_alternative()
     TokenIndex attributes_at = position;
     NodeIndex attributes = attribute_specifier_seq();
     if (failed())
-        return 0;
+        return nullptr;
     DeclSpecifierFacts specifiers;
     specifiers.constructor_name = member_class_name;
     /* [temp.res]/5: "a decl-specifier of the decl-specifier-seq of a
@@ -578,7 +578,7 @@ NodeIndex Parser::member_declaration_alternative()
         tokens.files.behavior.has(LanguageFeature::ImplicitTypename);
     decl_specifier_seq(specifiers, false);
     if (failed())
-        return 0;
+        return nullptr;
     /* [class.mem]/12: "The decl-specifier-seq may be omitted in
        constructor, destructor, and conversion function declarations only":
        a declarator-id that is an identifier is the class's name */
@@ -610,10 +610,10 @@ NodeIndex Parser::member_declaration_alternative()
     TokenIndex list_first = position;
     bool definition = false;
     if (template_declarator_violates(specifiers, true))
-        return 0;
+        return nullptr;
     member_declarator(specifiers, list_mark, list_first, true, &definition);
     if (failed())
-        return 0;
+        return nullptr;
     if (definition)
         return finish_node(SyntaxKind::FunctionDefinition, mark, first);
     /* [dcl.attr.grammar]/5: "If an attribute-specifier-seq appertains to a
@@ -628,11 +628,11 @@ NodeIndex Parser::member_declaration_alternative()
     unsigned count = 1;
     while (accept(PreprocessingOpOrPunc::Comma)) {
         if (template_declarator_violates(specifiers, false))
-            return 0;
+            return nullptr;
         member_declarator(specifiers, begin_node(), position, false,
                           &definition);
         if (failed())
-            return 0;
+            return nullptr;
         count++;
     }
     if (count > 1)
@@ -683,18 +683,18 @@ NodeIndex Parser::member_declarator(const DeclSpecifierFacts &specifiers,
             add_token();
             attribute_specifier_seq();
             if (failed())
-                return 0;
+                return nullptr;
         }
         add_token(); /* : */
         constant_expression();
         if (failed())
-            return 0;
+            return nullptr;
         /* [ext.gnu] after the width: those the parser passes over (one
            with an effect, packed, is not read) */
         while (at_ignored_gnu_attribute_specifier()) {
             gnu_attribute_specifier();
             if (failed())
-                return 0;
+                return nullptr;
         }
         if (at(PreprocessingOpOrPunc::Equal) ||
             at(PreprocessingOpOrPunc::LeftBrace)) {
@@ -709,7 +709,7 @@ NodeIndex Parser::member_declarator(const DeclSpecifierFacts &specifiers,
                 initializer();
             }
             if (failed())
-                return 0;
+                return nullptr;
         }
         return finish_node(SyntaxKind::MemberDeclarator, mark, first);
     }
@@ -720,7 +720,7 @@ NodeIndex Parser::member_declarator(const DeclSpecifierFacts &specifiers,
         declarator(DeclaratorForm::Concrete, facts);
     }
     if (failed())
-        return 0;
+        return nullptr;
     /* a friend declaration declares no member ([class.friend]/1: "A friend
        of a class is a function or class that is given permission to name
        the private and protected members of the class") */
@@ -739,11 +739,11 @@ NodeIndex Parser::member_declarator(const DeclSpecifierFacts &specifiers,
     if (at(StandardKeyword::Requires)) {
         requires_clause();
         if (failed())
-            return 0;
+            return nullptr;
     } else if (function && at_virt_specifier()) {
         virt_specifier_seq();
         if (failed())
-            return 0;
+            return nullptr;
         virt = true;
     }
     if (function && first_one &&
@@ -757,9 +757,9 @@ NodeIndex Parser::member_declarator(const DeclSpecifierFacts &specifiers,
                             "dcl.typedef", specifiers.typedef_at);
         function_body(facts, true);
         if (failed())
-            return 0;
+            return nullptr;
         *definition = true;
-        return 0;
+        return nullptr;
     }
     bool more = virt;
     if (at(PreprocessingOpOrPunc::Equal) && function &&
@@ -800,11 +800,11 @@ NodeIndex Parser::member_declarator(const DeclSpecifierFacts &specifiers,
             initializer();
         }
         if (failed())
-            return 0;
+            return nullptr;
         more = true;
     }
     if (!more)
-        return 0; /* the declarator alone passes through */
+        return nullptr; /* the declarator alone passes through */
     return finish_node(SyntaxKind::MemberDeclarator, mark, first);
 }
 

@@ -91,7 +91,7 @@ bool SemanticAnalysis::decltype_of(const ExpressionMeaning &m, bool named,
         record.kind == Type::Kind::Placeholder ||
         record.kind == Type::Kind::Dependent)
         return false;
-    TypeIndex reference = 0;
+    TypeIndex reference = nullptr;
     if (m.category == ValueCategory::Xvalue)
         reference = type_table.rvalue_reference_to(m.type);
     if (m.category == ValueCategory::Lvalue)
@@ -464,7 +464,7 @@ EntityIndex SemanticAnalysis::placeholder_template_named(SyntaxElement x,
     LookupResult named;
     if (x.is_token()) {
         if (!x.is_identifier())
-            return 0;
+            return nullptr;
         named =
             lookup_unqualified(tokens.identifier(x.token()), LookupFilter::Any);
     } else {
@@ -475,13 +475,13 @@ EntityIndex SemanticAnalysis::placeholder_template_named(SyntaxElement x,
         }
         if (!qualifier || !qualifier.is(SyntaxKind::NestedNameSpecifier) ||
             !name.is_token() || !name.is_identifier())
-            return 0;
+            return nullptr;
         NominatedScope scope;
         size_t unsupported_before = unsupported.size();
         AnalysisResult r = nested_name_specifier(qualifier, false).into(scope);
         unsupported.resize(unsupported_before);
         if (r != AnalysisResult::WellFormed || !scope.entity)
-            return 0;
+            return nullptr;
         named = lookup_qualified(scope.entity, tokens.identifier(name.token()),
                                  LookupFilter::Any);
     }
@@ -492,11 +492,11 @@ EntityIndex SemanticAnalysis::placeholder_template_named(SyntaxElement x,
     if (!ct && alias)
         ct = alias_template_of(e);
     if (named.ambiguous || !ct || (!alias && function_templates[ct].is_alias))
-        return 0;
+        return nullptr;
     /* (the template's name, not a specialization's) */
     const Entity &k = entity_table[e];
     if (k.kind == Entity::Kind::ClassType && k.instantiation)
-        return 0;
+        return nullptr;
     return function_templates[ct].entity;
 }
 
@@ -581,10 +581,10 @@ void SemanticAnalysis::collect_written_casts(SyntaxElement x,
             unevaluated--;
             t = m.type;
         } else if (braced.size() == 2) {
-            TypeIndex q = 0;
+            TypeIndex q = nullptr;
             Qualifiers cv = cv_none;
             if (made_type.is(SyntaxKind::SimpleTemplateId))
-                ok = template_type(made_type, 0, false, q) ==
+                ok = template_type(made_type, nullptr, false, q) ==
                      AnalysisResult::WellFormed;
             else
                 ok = qualified_type_name(made_type, q, cv) ==
@@ -668,7 +668,7 @@ void SemanticAnalysis::collect_written_casts(SyntaxElement x,
        cv <type> (cast the simple-type-specifier's node) */
     if (parenthesized && head.is(SyntaxKind::SimpleTypeSpecifier)) {
         size_t unsupported_before = unsupported.size();
-        TypeIndex named = 0;
+        TypeIndex named = nullptr;
         Qualifiers named_cv = cv_none;
         AnalysisResult r = qualified_type_name(head, named, named_cv);
         unsupported.resize(unsupported_before);
@@ -710,8 +710,8 @@ void SemanticAnalysis::collect_written_casts(SyntaxElement x,
     if (!global && names.size() == 1 &&
         names[0].is(SyntaxKind::SimpleTemplateId)) {
         size_t unsupported_before = unsupported.size();
-        TypeIndex q = 0;
-        AnalysisResult r = template_type(names[0], 0, false, q);
+        TypeIndex q = nullptr;
+        AnalysisResult r = template_type(names[0], nullptr, false, q);
         unsupported.resize(unsupported_before);
         if (r == AnalysisResult::WellFormed) {
             WrittenBinding b;
@@ -739,7 +739,7 @@ void SemanticAnalysis::collect_written_casts(SyntaxElement x,
                 entity_table.find(scope, tokens.identifier(names[i].token()));
         if (scope) {
             size_t unsupported_before = unsupported.size();
-            TypeIndex made = 0;
+            TypeIndex made = nullptr;
             AnalysisResult r =
                 template_type(names[template_at], scope, true, made);
             unsupported.resize(unsupported_before);
@@ -855,8 +855,8 @@ void SemanticAnalysis::collect_written_casts(SyntaxElement x,
         if (named.unknown_entity &&
             !names_function_template(named.unknown_entity)) {
             size_t unsupported_before = unsupported.size();
-            TypeIndex made = 0;
-            AnalysisResult r = template_type(head, 0, false, made);
+            TypeIndex made = nullptr;
+            AnalysisResult r = template_type(head, nullptr, false, made);
             unsupported.resize(unsupported_before);
             if (r == AnalysisResult::WellFormed) {
                 WrittenBinding b;
@@ -939,7 +939,7 @@ void SemanticAnalysis::collect_written_bindings(
                 continue;
             if (!substituted_pack_type) {
                 EntityIndex e =
-                    entity_table.make(Entity::Kind::TypedefName, 0, 0);
+                    entity_table.make(Entity::Kind::TypedefName, 0, nullptr);
                 substituted_pack_type =
                     type_table.of_entity(Type::Kind::TemplateParameter, e);
             }
@@ -1178,7 +1178,8 @@ TypeIndex SemanticAnalysis::dependent_written_type(
         if (same)
             return entity_table[e].type.unqualified();
     }
-    EntityIndex e = entity_table.make(Entity::Kind::DependentWritten, 0, 0);
+    EntityIndex e =
+        entity_table.make(Entity::Kind::DependentWritten, 0, nullptr);
     entity_table[e].value = n.index().index();
     entity_table[e].first_member = written_bindings.size();
     entity_table[e].member_count = bindings.size();

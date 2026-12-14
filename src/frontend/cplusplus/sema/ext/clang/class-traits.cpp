@@ -850,7 +850,7 @@ bool SemanticAnalysis::class_property_trait(int which, QualifiedType t,
         kind = type_table[t.unqualified()].kind;
     }
     bool is_class = kind == Type::Kind::ClassType;
-    EntityIndex c = 0;
+    EntityIndex c = nullptr;
     if (is_class) {
         c = type_table[t.unqualified()].entity;
         complete_for_trait(c);
@@ -1307,7 +1307,7 @@ void SemanticAnalysis::base_classes_of(EntityIndex c,
    hierarchy declare some (not standard-layout) */
 bool SemanticAnalysis::first_data_class(EntityIndex c, EntityIndex &owner) const
 {
-    owner = 0;
+    owner = nullptr;
     OwnedArray<EntityIndex> all;
     all.append(c);
     base_classes_of(c, all);
@@ -1357,7 +1357,7 @@ void SemanticAnalysis::layout_member_types(EntityIndex c,
         }
         return;
     }
-    EntityIndex owner = 0;
+    EntityIndex owner = nullptr;
     first_data_class(c, owner);
     if (!owner)
         return;
@@ -1427,7 +1427,7 @@ bool SemanticAnalysis::standard_layout_class(EntityIndex c, bool &answer)
             return true;
     }
     if (x.details().base_count) {
-        EntityIndex owner = 0;
+        EntityIndex owner = nullptr;
         if (!first_data_class(c, owner))
             return true;
         /* two base class subobjects of one type cannot have different
@@ -1970,8 +1970,8 @@ bool SemanticAnalysis::layout_compatible(QualifiedType a, QualifiedType b,
         OwnedArray<bool> taken;
         for (uint32_t j = 0; j < second.size(); j++)
             taken.append(false);
-        for (uint32_t i = 0; i < first.size(); i++) {
-            const Entity &m = entity_table[first[i]];
+        for (auto i : first) {
+            const Entity &m = entity_table[i];
             bool matched = false;
             for (uint32_t j = 0; j < second.size() && !matched; j++) {
                 const Entity &n = entity_table[second[j]];

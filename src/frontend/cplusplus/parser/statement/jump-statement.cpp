@@ -31,7 +31,7 @@ NodeIndex Parser::jump_statement()
             expression();
         }
         if (failed())
-            return 0;
+            return nullptr;
     } else if (k == StandardKeyword::Goto) {
         if (at(PreprocessingOpOrPunc::Star)) {
             /* [ext:gnu_labels_as_values] */

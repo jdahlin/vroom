@@ -180,14 +180,14 @@ EntityIndex SemanticAnalysis::declare_builtin(
     CheckedSpan<const QualifiedType> parameters, bool variadic, GnuFlags flags,
     bool non_throwing)
 {
-    EntityIndex e = entity_table.make(Entity::Kind::Function, symbol, 0);
+    EntityIndex e = entity_table.make(Entity::Kind::Function, symbol, nullptr);
     entity_table[e].type = QualifiedType::make(
         type_table.function(result, parameters, variadic, non_throwing),
         cv_none);
     entity_table[e].linkage_of_name = Entity::Linkage::External;
     entity_table.give_c_linkage(e);
     entity_table[e].gnu_flags = flags;
-    entity_table.bind(0, name, e);
+    entity_table.bind(nullptr, name, e);
     return e;
 }
 
@@ -369,16 +369,16 @@ EntityIndex SemanticAnalysis::compiler_builtin(uint32_t name,
     Optional<const GnuBuiltin &> registered =
         gnu_builtin_find(spelling, length, row);
     if ((!signature && !registered) || foreign)
-        return 0;
+        return nullptr;
     /* (a builtin of this front end alone has its own prototype) */
     if (registered && registered->proto[0])
         signature = registered->proto;
     if (registered && registered->form == BuiltinForm::Library)
-        return 0;
+        return nullptr;
     QualifiedType void_type = QualifiedType::make(
         type_table.fundamental(FundamentalType::Void), cv_none);
     GnuFlags flags = GnuFlag::CompilerBuiltin;
-    EntityIndex e = 0;
+    EntityIndex e = nullptr;
     BuiltinForm form = BuiltinForm::Signature;
     if (registered)
         form = registered->form;
@@ -494,7 +494,7 @@ EntityIndex SemanticAnalysis::library_function_builtin(uint32_t name,
     bool clang_encoding = false;
     if (!cc::ast_builder_library_builtin(spelling + 10, length - 10, &signature,
                                          &clang_encoding, &symbol))
-        return 0;
+        return nullptr;
     OwnedArray<QualifiedType> types_of;
     bool variadic = false, known = true;
     const char *p = signature;
@@ -551,7 +551,7 @@ EntityIndex SemanticAnalysis::library_function_builtin(uint32_t name,
 EntityIndex SemanticAnalysis::library_builtin(uint32_t name)
 {
     if (!tokens.files.behavior.has(Extension::GnuLibraryBuiltins))
-        return 0;
+        return nullptr;
     size_t length = 0;
     /* the identifier's number is the preprocessor's plus one */
     const char *spelling = tokens.pp.identifier_spelling(name - 1, &length);
@@ -1622,8 +1622,8 @@ AnalysisResult SemanticAnalysis::query_builtin_result(
     if (nodes.size() != expected)
         return ill_formed(n, "a builtin takes the arguments its form does",
                           "ext.gnu");
-    for (size_t i = 0; i < nodes.size(); i++) {
-        QualifiedType t = semantics[nodes[i]].type;
+    for (auto node : nodes) {
+        QualifiedType t = semantics[node].type;
         FundamentalType f = fundamental_of(t);
         if (!is_pointer(t) &&
             (f == FundamentalType::None || f == FundamentalType::Void))

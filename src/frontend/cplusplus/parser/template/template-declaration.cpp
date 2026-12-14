@@ -99,14 +99,14 @@ NodeIndex Parser::template_declaration(NodeIndex (Parser::*declaration)())
         FlagSet not_instantiation(explicit_instantiation_, false);
         (this->*declaration)();
         if (failed())
-            return 0;
+            return nullptr;
         return finish_node(SyntaxKind::ExplicitSpecialization, mark, first);
     }
     DeclarativeRegion parameters(names, ScopeKind::TemplateParameter);
     TemplateParametersInEffect in_effect(names, names.current());
     template_head();
     if (failed())
-        return 0;
+        return nullptr;
     /* [temp.pre]/2: the declaration of a template-declaration declares
        something: a static_assert-declaration does not (clang: "a
        static_assert declaration cannot be a template") */
@@ -125,7 +125,7 @@ NodeIndex Parser::template_declaration(NodeIndex (Parser::*declaration)())
     else
         (this->*declaration)();
     if (failed())
-        return 0;
+        return nullptr;
     return finish_node(SyntaxKind::TemplateDeclaration, mark, first);
 }
 
@@ -163,7 +163,7 @@ NodeIndex Parser::explicit_instantiation(NodeIndex (Parser::*declaration)())
                         "temp.explicit", position);
     (this->*declaration)();
     if (failed())
-        return 0;
+        return nullptr;
     return finish_node(SyntaxKind::ExplicitInstantiation, mark, first);
 }
 
@@ -210,14 +210,14 @@ NodeIndex Parser::template_head()
             return expected("a template-parameter", "temp.pre");
         template_parameter_list();
         if (failed())
-            return 0;
+            return nullptr;
     }
     if (!accept_closing_angle())
         return expected("'>' to end the template-parameter-list", "temp.pre");
     if (at(StandardKeyword::Requires)) {
         requires_clause();
         if (failed())
-            return 0;
+            return nullptr;
     }
     return finish_node(SyntaxKind::TemplateHead, mark, first);
 }
@@ -230,13 +230,13 @@ NodeIndex Parser::template_parameter_list()
     for (;;) {
         template_parameter();
         if (failed())
-            return 0;
+            return nullptr;
         count++;
         if (!accept(PreprocessingOpOrPunc::Comma))
             break;
     }
     if (count == 1)
-        return 0;
+        return nullptr;
     return finish_node(SyntaxKind::TemplateParameterList, mark, first);
 }
 
@@ -256,7 +256,7 @@ NodeIndex Parser::requires_clause()
     add_token(); /* requires */
     constraint_logical_or_expression();
     if (failed())
-        return 0;
+        return nullptr;
     return finish_node(SyntaxKind::RequiresClause, mark, first);
 }
 
@@ -276,7 +276,7 @@ NodeIndex Parser::constraint_logical_or_expression()
                     classify_name(0, &length, false) == NameClass::Type;
         NodeIndex n = primary_expression();
         if (failed())
-            return 0;
+            return nullptr;
         /* a postfix operator continues no constraint-logical-and-expression
            whatever the names are: in a declarator, a trailing-return-type
            after the requires-clause is clang's "trailing return type must
@@ -307,11 +307,11 @@ NodeIndex Parser::constraint_logical_or_expression()
         TokenIndex first = position;
         NodeIndex n = primary();
         if (failed())
-            return 0;
+            return nullptr;
         while (accept(PreprocessingOpOrPunc::AmpersandAmpersand)) {
             primary();
             if (failed())
-                return 0;
+                return nullptr;
             n = finish_node(SyntaxKind::ConstraintLogicalAndExpression, mark,
                             first);
         }
@@ -321,11 +321,11 @@ NodeIndex Parser::constraint_logical_or_expression()
     TokenIndex first = position;
     NodeIndex n = and_expression();
     if (failed())
-        return 0;
+        return nullptr;
     while (accept(PreprocessingOpOrPunc::BarBar)) {
         and_expression();
         if (failed())
-            return 0;
+            return nullptr;
         n = finish_node(SyntaxKind::ConstraintLogicalOrExpression, mark, first);
     }
     return n;

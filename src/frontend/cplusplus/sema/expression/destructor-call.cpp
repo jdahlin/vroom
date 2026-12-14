@@ -55,7 +55,7 @@ SemanticAnalysis::destructor_type_name(SyntaxRef n, SyntaxElement name,
                                        TypeIndex &type, bool &found)
 {
     found = false;
-    type = 0;
+    type = nullptr;
     /* (clang's references of a destructor's name are the class's: the
        name's use is not recorded) */
     size_t uses_before = name_uses.size();
@@ -192,7 +192,7 @@ AnalysisResult SemanticAnalysis::destructor_call(SyntaxRef n,
                           "shall be of class type",
                           "expr.ref");
     }
-    EntityIndex c = 0;
+    EntityIndex c = nullptr;
     if (!scalar) {
         c = object.entity;
         require_complete(c);
@@ -210,7 +210,7 @@ AnalysisResult SemanticAnalysis::destructor_call(SyntaxRef n,
     }
     /* the type-names: found, and naming the object's type */
     bool found = false;
-    TypeIndex named = 0;
+    TypeIndex named = nullptr;
     if (qualified) {
         NestedNameSpecifier specifier =
             first_element(first_element(access.elements(name_at)).elements());
@@ -221,9 +221,9 @@ AnalysisResult SemanticAnalysis::destructor_call(SyntaxRef n,
                 first = part.name;
             parts++;
         }
-        EntityIndex scope = 0;
+        EntityIndex scope = nullptr;
         bool in_scope = specifier.global();
-        TypeIndex qualifier = 0;
+        TypeIndex qualifier = nullptr;
         bool names = true;
         for (auto part : specifier.parts())
             if (!part.name.is_identifier() || !part.scoped || part.has_template)
@@ -360,7 +360,8 @@ AnalysisResult SemanticAnalysis::destructor_call(SyntaxRef n,
             matches = found && named == object_type;
         }
         if (!matches) {
-            VTRY(r3, destructor_type_name(n, name, false, 0, named, found));
+            VTRY(r3,
+                 destructor_type_name(n, name, false, nullptr, named, found));
             matches = found && named == object_type;
         }
         if (!matches)
@@ -381,7 +382,7 @@ AnalysisResult SemanticAnalysis::destructor_call(SyntaxRef n,
         type_table.fundamental(FundamentalType::Void), cv_none);
     result.category = ValueCategory::Prvalue;
     result.evaluation = Constness::NotConstant;
-    EntityIndex destructor = 0;
+    EntityIndex destructor = nullptr;
     if (c && destroys(c)) {
         destructor = entity_table[c].details().destructor;
         if (!destructor)

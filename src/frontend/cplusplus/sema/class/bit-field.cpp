@@ -39,14 +39,14 @@ AnalysisResult SemanticAnalysis::member_bit_field(EntityIndex c,
                                                   const Specified &s,
                                                   Access access)
 {
-    TokenIndex id = 0;
+    TokenIndex id = nullptr;
     uint32_t k = 0;
     if (k < d.size() && first_element(d.elements(k)).is_token() &&
         first_element(d.elements(k)).is_identifier()) {
         id = first_element(d.elements(k)).token();
         k++;
     }
-    SyntaxRef default_init = 0;
+    SyntaxRef default_init = nullptr;
     if (k + 3 == d.size() &&
         first_element(d.elements(k)).is(PreprocessingOpOrPunc::Colon) &&
         first_element(d.elements(k + 2))

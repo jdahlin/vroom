@@ -79,7 +79,7 @@ VPRIV uint8_t x64_vir_argument_register(const vir::Function *f, uint32_t sig,
             off = ((off - 16 + align - 1) & -align) +
                   16; /* (from the area's start) */
             if (g < words) {
-                *stack = static_cast<int>(off + 8 * static_cast<int>(g));
+                *stack = (off + 8 * static_cast<int>(g));
                 return vir::VirRegisterNone;
             }
             off += (VIR_GROUP_SIZE(w1) + 7) & ~7u;

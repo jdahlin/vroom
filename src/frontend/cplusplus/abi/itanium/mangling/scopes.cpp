@@ -17,14 +17,14 @@ EntityIndex enclosing_function(const Entities &table, EntityIndex e)
         s = table[s].enclosing;
     if (s && table[s].kind == Entity::Kind::Function)
         return s;
-    return 0;
+    return nullptr;
 }
 
 EntityIndex next_enclosing_function(const Entities &table, EntityIndex f)
 {
     EntityIndex k = table[f].enclosing;
     if (!k || table[k].kind != Entity::Kind::ClassType)
-        return 0;
+        return nullptr;
     while (table[k].enclosing &&
            table[table[k].enclosing].kind == Entity::Kind::ClassType)
         k = table[k].enclosing;
@@ -72,7 +72,7 @@ ItaniumMangler::local_function(EntityIndex e,
     while (c && is_class_entity(c) && is_class_entity(table[c].enclosing))
         c = table[c].enclosing;
     if (!c || (!is_class_entity(c) && !is_enum_entity(c)))
-        return 0;
+        return nullptr;
     EntityIndex function = enclosing_function(table, c);
     if (function && local_class)
         local_class.value() = c;

@@ -42,8 +42,9 @@ AnalysisResult
 SemanticAnalysis::clang_source_location_object(SyntaxRef n,
                                                ExpressionMeaning &m)
 {
-    EntityIndex impl = 0;
-    EntityIndex std_ = entity_table.find(0, tokens.pp.identifier("std", 3) + 1);
+    EntityIndex impl = nullptr;
+    EntityIndex std_ =
+        entity_table.find(nullptr, tokens.pp.identifier("std", 3) + 1);
     if (std_ && is_namespace(std_)) {
         EntityIndex named =
             lookup_in_namespace(std_,

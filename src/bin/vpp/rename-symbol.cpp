@@ -1730,8 +1730,7 @@ void types_list(const Array<Record> &all, const char *cwd)
         const char *label = state.files.names[r.file];
         if (!strncmp(label, cwd, n) && label[n] == '/')
             label += n + 1;
-        printf("%s:%u:%u\t%s\t%s\n", label, line,
-               static_cast<unsigned>(r.offset - column_from + 1),
+        printf("%s:%u:%u\t%s\t%s\n", label, line, (r.offset - column_from + 1),
                kind_word(r.kind), state.spellings[r.spelling]);
     }
     free(text);

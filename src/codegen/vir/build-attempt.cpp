@@ -458,7 +458,7 @@ VPRIV bool virbuild_function_try(CodegenContext *e, uint32_t s)
             if (nerr)
                 fprintf(stderr, "vir: %s: %u verifier failures:\n%.*s",
                         nm[0] ? nm : "?", nerr, static_cast<int>(b.n),
-                        b.p ? static_cast<char *>(b.p) : "");
+                        b.p ? b.p : "");
             b.n = 0;
         }
         if (m & VirbuildModeDump) {
@@ -471,7 +471,7 @@ VPRIV bool virbuild_function_try(CodegenContext *e, uint32_t s)
             }
             const char *selected_2;
             if (b.p) {
-                selected_2 = static_cast<char *>(b.p);
+                selected_2 = b.p;
             } else {
                 selected_2 = "";
             }

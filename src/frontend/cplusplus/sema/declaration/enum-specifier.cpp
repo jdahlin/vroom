@@ -61,7 +61,7 @@ unsigned signed_bits(common::Int128 v)
  */
 AnalysisResult SemanticAnalysis::enum_specifier(SyntaxRef n, TypeIndex &type)
 {
-    type = 0;
+    type = nullptr;
     AnalysisResult r = enum_specifier_rules(n, type);
     /* a definition analysis gave up in (or found ill-formed) leaves an
        enumeration with only some of its enumerators: no underlying type,
@@ -127,8 +127,8 @@ AnalysisResult SemanticAnalysis::enum_specifier_rules(SyntaxRef n,
     bool scoped = false;
     uint32_t name = 0;
     TokenIndex name_at = n.first_token();
-    SyntaxRef base = 0;
-    SyntaxRef qualifier = 0;
+    SyntaxRef base = nullptr;
+    SyntaxRef qualifier = nullptr;
     bool packed = false;
     for (SyntaxElement c : head) {
         if (c.is(SyntaxKind::EnumKey)) {
@@ -661,7 +661,7 @@ AnalysisResult
 SemanticAnalysis::elaborated_enum_specifier(ElaboratedEnumSpecifier n,
                                             TypeIndex &type)
 {
-    EntityIndex e = 0;
+    EntityIndex e = nullptr;
     /* the parts an enum-head-name in a decl-specifier-seq, beside each
        other in a using-enum-declaration */
     SyntaxElement qualifier = n.nested_name_specifier();

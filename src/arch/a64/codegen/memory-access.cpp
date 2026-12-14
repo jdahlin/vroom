@@ -109,8 +109,7 @@ VPRIV void a64_reference_address_emit(CodegenContext *e, int rd, uint32_t ref,
     if (!CODEGEN_SYMBOL_OFFSET_FITS(c, off)) {
         a64_record_emit_symbol(e, A64OpAdrp, 1, 0, rd, 0, ref, 0);
         a64_record_emit_symbol(e, A64OpAddlo, 1, 0, rd, rd, ref, 0);
-        a64_record_emit_immediate(e, A64OpAddi, 1, rd, rd,
-                                  static_cast<int64_t>(off));
+        a64_record_emit_immediate(e, A64OpAddi, 1, rd, rd, off);
         return;
     }
     a64_record_emit_symbol(e, A64OpAdrp, 1, 0, rd, 0, ref, off);

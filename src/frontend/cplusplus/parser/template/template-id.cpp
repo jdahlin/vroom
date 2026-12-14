@@ -249,14 +249,14 @@ NodeIndex Parser::template_id_rest(size_t mark, TokenIndex first,
     NestingLevel level(*this);
     if (!nesting_within_limit("template-argument-lists nested no deeper "
                               "than this implementation's limit"))
-        return 0;
+        return nullptr;
     add_token(); /* < */
     {
         FlagSet greater(greater_is_operator, false);
         if (!at_closing_angle()) {
             template_argument_list();
             if (failed())
-                return 0;
+                return nullptr;
         }
     }
     if (!accept_closing_angle())
@@ -278,7 +278,7 @@ NodeIndex Parser::template_argument_list()
     for (;;) {
         template_argument();
         if (failed())
-            return 0;
+            return nullptr;
         count++;
         if (at(PreprocessingOpOrPunc::Ellipsis)) {
             add_token();
@@ -288,7 +288,7 @@ NodeIndex Parser::template_argument_list()
             break;
     }
     if (count == 1 && !expansion)
-        return 0;
+        return nullptr;
     return finish_node(SyntaxKind::TemplateArgumentList, mark, first);
 }
 
@@ -350,7 +350,7 @@ NodeIndex Parser::template_argument()
         failure = as_type;
     else
         failure = as_expression;
-    return 0;
+    return nullptr;
 }
 
 } // namespace cplusplus

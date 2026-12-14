@@ -232,8 +232,7 @@ VPRIV int virbuild_nfree(CodegenContext *e)
 
 VPRIV int virbuild_nffree(CodegenContext *e)
 {
-    return 63 - std::popcount(
-                    static_cast<uint64_t>(e->vir_builder->live_float_names));
+    return 63 - std::popcount(e->vir_builder->live_float_names);
 }
 
 VPRIV void virbuild_mov(CodegenContext *e, int rd, int rs)
@@ -843,7 +842,7 @@ void virbuild_big_words(CodegenContext *e, CodegenValue v, unsigned n,
                         uint32_t *w)
 {
     if (v.kind == CodegenValueConstant) {
-        I128 k = static_cast<I128>(v.integer);
+        I128 k = v.integer;
         for (unsigned i = 0; i < n; i++) {
             uint64_t word = UINT64_MAX;
             if (i < 2)
@@ -3803,11 +3802,10 @@ VPRIV CodegenValue virbuild_pcmpstr(CodegenContext *e, uint32_t n)
         int r = virbuild_treg(e);
         virbuild_register_write(
             e, r,
-            virbuild_insn_append(
-                e, vir::Op::Crc32c64, vir::Type::I64,
-                static_cast<uint32_t>(std::countr_zero(
-                    static_cast<unsigned>(static_cast<unsigned>(size)))),
-                seed, bytes, 0));
+            virbuild_insn_append(e, vir::Op::Crc32c64, vir::Type::I64,
+                                 static_cast<uint32_t>(std::countr_zero(
+                                     static_cast<unsigned>(size))),
+                                 seed, bytes, 0));
         return VCC_LITERAL(CodegenValue, .kind = CodegenValueRegister,
                            .register_number = static_cast<uint8_t>(r));
     }

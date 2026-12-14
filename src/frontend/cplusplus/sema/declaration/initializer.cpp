@@ -306,7 +306,7 @@ bool SemanticAnalysis::reference_related(QualifiedType t1, QualifiedType t2,
     return x.kind == Type::Kind::ClassType && y.kind == Type::Kind::ClassType &&
            entity_table[x.entity].kind == Entity::Kind::ClassType &&
            entity_table[y.entity].kind == Entity::Kind::ClassType &&
-           base_step(y.entity, x.entity, ambiguous) != 0;
+           base_step(y.entity, x.entity, ambiguous) != nullptr;
 }
 
 /* [dcl.init.ref]/4: ""cv1 T1" is reference-compatible with "cv2 T2" if a
@@ -1236,7 +1236,7 @@ AnalysisResult SemanticAnalysis::class_initialization(SyntaxRef at,
         !same) {
         bool ambiguous = false;
         related = base_step(type_table[m.type.unqualified()].entity,
-                            target.entity, ambiguous) != 0;
+                            target.entity, ambiguous) != nullptr;
     }
     /* (a class's converting constructor template taking another
        specialization of its own template, BigInt(const BigInt<O> &), is the
@@ -1790,8 +1790,8 @@ AnalysisResult SemanticAnalysis::list_initialization(SyntaxRef list,
     /* the expansions are known to the aggregate and constructor paths:
        another type's clauses are analysed without them */
     bool expanded = false;
-    for (size_t i = 0; i < packs.size(); i++)
-        if (packs[i] != no_expansion)
+    for (unsigned int pack : packs)
+        if (pack != no_expansion)
             expanded = true;
     Type::Kind target = type_table[type.unqualified()].kind;
     /* [dcl.init.list]/3.10: a reference to an aggregate or class binds a

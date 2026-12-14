@@ -47,7 +47,7 @@ NodeIndex Parser::block_declaration()
     }
     if (at(StandardKeyword::Using) && at(StandardKeyword::Namespace, 1))
         return using_directive();
-    NodeIndex n = 0;
+    NodeIndex n = nullptr;
     if (shared_declaration_alternative(&n))
         return n;
     if (at(StandardKeyword::Asm))

@@ -107,7 +107,7 @@ bool SemanticAnalysis::implicit_constructor_throws(EntityIndex f, bool &known)
     /* [except.spec]/8: an inheriting constructor invokes the inherited one
        and default-initializes the other subobjects */
     EntityIndex inherited = entity_table[f].details().inherited_constructor;
-    EntityIndex from = 0;
+    EntityIndex from = nullptr;
     if (inherited) {
         from = entity_table[inherited].enclosing;
         if (entity_table[inherited].implicit) {
@@ -161,8 +161,8 @@ bool SemanticAnalysis::implicit_constructor_throws(EntityIndex f, bool &known)
 bool SemanticAnalysis::subobject_constructor_throws(EntityIndex k, bool copy,
                                                     bool &known, bool move)
 {
-    EntityIndex found = 0;
-    EntityIndex found_move = 0;
+    EntityIndex found = nullptr;
+    EntityIndex found_move = nullptr;
     for (EntityIndex e : constructors_of(k)) {
         const struct Type &f = type_table[entity_table[e].type.unqualified()];
         if (!copy && f.parameter_count == 0)
@@ -433,7 +433,7 @@ SemanticAnalysis::constructible_types(SyntaxRef n, QualifiedType t,
     for (QualifiedType type : types)
         arguments.append(declval_meaning(type));
     bool is_class = k.kind == Type::Kind::ClassType;
-    EntityIndex c = 0;
+    EntityIndex c = nullptr;
     if (is_class) {
         c = k.entity;
         /* [meta.unary.prop]/1: a member class deferred while an argument
@@ -722,8 +722,7 @@ AnalysisResult SemanticAnalysis::clang_constructible_trait(SyntaxRef n,
     if (value && trivial) {
         bool known = true;
         value = trivially_constructed(types[0], types.data() + 1,
-                                      static_cast<uint32_t>(types.size() - 1),
-                                      known);
+                                      (types.size() - 1), known);
         if (!known)
             return not_supported_because(
                 n, "class.default.ctor",

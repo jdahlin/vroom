@@ -29,7 +29,7 @@ NodeIndex Parser::compound_statement()
     while (!at(PreprocessingOpOrPunc::RightBrace) && !at_end()) {
         statement();
         if (failed())
-            return 0;
+            return nullptr;
         count++;
     }
     if (count > 1)

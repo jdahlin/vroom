@@ -31,7 +31,7 @@ NodeIndex Parser::gnu_extension_prefixed(NodeIndex (Parser::*alternative)())
     add_token(); /* __extension__ */
     (this->*alternative)();
     if (failed())
-        return 0;
+        return nullptr;
     return finish_node(SyntaxKind::GnuExtensionDeclaration, mark, first);
 }
 
@@ -42,7 +42,7 @@ NodeIndex Parser::gnu_extension_expression()
     add_token(); /* __extension__ */
     cast_expression();
     if (failed())
-        return 0;
+        return nullptr;
     return finish_node(SyntaxKind::GnuExtensionExpression, mark, first);
 }
 

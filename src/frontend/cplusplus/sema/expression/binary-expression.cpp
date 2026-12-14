@@ -666,8 +666,9 @@ AnalysisResult SemanticAnalysis::three_way_comparison(SyntaxRef n,
                           "or pointer type",
                           "expr.spaceship");
     }
-    EntityIndex std_ = entity_table.find(0, tokens.pp.identifier("std", 3) + 1);
-    EntityIndex category = 0;
+    EntityIndex std_ =
+        entity_table.find(nullptr, tokens.pp.identifier("std", 3) + 1);
+    EntityIndex category = nullptr;
     if (std_ && is_namespace(std_) && std_namespace(std_)) {
         /* (a name of an inline namespace of std too, [namespace.def]/5) */
         LookupResult found = lookup_qualified(
@@ -1145,10 +1146,12 @@ AnalysisResult SemanticAnalysis::conditional_conversion(
     bool source_class = source.kind == Type::Kind::ClassType;
     bool target_class = target.kind == Type::Kind::ClassType;
     bool ambiguous = false;
-    bool to_is_base = source_class && target_class &&
-                      base_step(source.entity, target.entity, ambiguous) != 0;
-    bool from_is_base = source_class && target_class &&
-                        base_step(target.entity, source.entity, ambiguous) != 0;
+    bool to_is_base =
+        source_class && target_class &&
+        base_step(source.entity, target.entity, ambiguous) != nullptr;
+    bool from_is_base =
+        source_class && target_class &&
+        base_step(target.entity, source.entity, ambiguous) != nullptr;
     bool cv_included = !from.type.cv().without(to.type.cv());
     if (ambiguous)
         return not_supported_because(
@@ -1229,7 +1232,7 @@ AnalysisResult SemanticAnalysis::conditional_conversion(
         converted.type = wanted;
         converted.evaluation = Constness::NotConstant;
         converted.value = 0;
-        converted.entity = 0;
+        converted.entity = nullptr;
         converted.zero_literal = false;
         converted.bit_field_width = 0;
     }
@@ -1544,7 +1547,7 @@ AnalysisResult SemanticAnalysis::conditional_operands(
             operand->category = ValueCategory::Prvalue;
             operand->evaluation = Constness::NotConstant;
             operand->value = 0;
-            operand->entity = 0;
+            operand->entity = nullptr;
             operand->bit_field_width = 0;
         }
     }
@@ -1695,11 +1698,11 @@ AnalysisResult SemanticAnalysis::comma(SyntaxRef n, ExpressionMeaning &m)
         if (so_far == Constness::NotConstant ||
             m.evaluation != Constness::NotConstant)
             m.evaluation = so_far;
-        m.entity = 0;
+        m.entity = nullptr;
     }
     m.beyond_integral_constant = true;
     m.zero_literal = false;
-    m.string_literal = 0;
+    m.string_literal = nullptr;
     if (m.node && n.size() > 1)
         m.node = semantics.with(m.node, [&](SemanticNode &changed) {
             changed.evaluation = m.evaluation;

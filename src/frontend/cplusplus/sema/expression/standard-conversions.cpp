@@ -154,11 +154,11 @@ AnalysisResult SemanticAnalysis::operand_value(SyntaxRef at,
     }
     m.category = ValueCategory::Prvalue;
     converted(m, kind);
-    m.entity = 0;
+    m.entity = nullptr;
     /* the pointer a string literal converts to keeps the literal: C++03's
        conversion to a pointer to non-const characters needs it */
     if (record.kind != Type::Kind::Array)
-        m.string_literal = 0;
+        m.string_literal = nullptr;
     m.zero_literal = false;
     return AnalysisResult::WellFormed;
 }

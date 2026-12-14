@@ -165,7 +165,7 @@ NodeIndex Parser::function_body(const DeclaratorFacts &declarator, bool member)
         names.reenter(enclosing);
         names.complete_contexts = contexts;
         if (failed())
-            return 0;
+            return nullptr;
         /* function-body: function-try-block passes it through */
         if (function_try)
             return finish_node(SyntaxKind::FunctionTryBlock, mark, first);
@@ -173,7 +173,7 @@ NodeIndex Parser::function_body(const DeclaratorFacts &declarator, bool member)
         if (at(StandardKeyword::Default, 1)) {
             defaultable_declarator(declarator, member);
             if (failed())
-                return 0;
+                return nullptr;
         }
         add_token(); /* = */
         bool deleted = at(StandardKeyword::Delete);

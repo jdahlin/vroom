@@ -27,8 +27,7 @@ VPRIV bool em_flow_build(EmFlowGraph *g, uint32_t blocks,
         selected_2 = 1;
     }
     uint64_t words =
-        static_cast<uint64_t>(selected) * (static_cast<uint64_t>(blocks) + 1) +
-        static_cast<uint64_t>(selected_2) * count;
+        selected * (static_cast<uint64_t>(blocks) + 1) + selected_2 * count;
     if (words > UINT32_MAX || words > SIZE_MAX / sizeof(uint32_t))
         return false;
     for (const auto &edge : common::vspan(edges, count))

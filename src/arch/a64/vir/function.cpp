@@ -475,7 +475,7 @@ VPRIV bool a64_vir_function_lower(CodegenContext *e, uint32_t s,
         if (n) {
             const char *selected;
             if (msg.p) {
-                selected = static_cast<char *>(msg.p);
+                selected = msg.p;
             } else {
                 selected = "";
             }

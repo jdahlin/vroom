@@ -72,7 +72,7 @@ NodeIndex Parser::module_name()
         finish_node(SyntaxKind::ModuleNameQualifier, qualifier_mark, first);
     }
     if (identifiers == 1)
-        return 0;
+        return nullptr;
     return finish_node(SyntaxKind::ModuleName, mark, first);
 }
 
@@ -87,7 +87,7 @@ NodeIndex Parser::module_partition()
     add_token(); /* : */
     module_name();
     if (failed())
-        return 0;
+        return nullptr;
     return finish_node(SyntaxKind::ModulePartition, mark, first);
 }
 
@@ -106,15 +106,15 @@ NodeIndex Parser::module_declaration()
     add_token(); /* module-keyword */
     module_name();
     if (failed())
-        return 0;
+        return nullptr;
     if (at(PreprocessingOpOrPunc::Colon)) {
         module_partition();
         if (failed())
-            return 0;
+            return nullptr;
     }
     attribute_specifier_seq();
     if (failed())
-        return 0;
+        return nullptr;
     if (!accept(PreprocessingOpOrPunc::Semicolon))
         return expected("';' after the module-declaration", "module.unit");
     return finish_node(SyntaxKind::ModuleDeclaration, mark, first);
@@ -148,10 +148,10 @@ NodeIndex Parser::module_import_declaration()
         module_name();
     }
     if (failed())
-        return 0;
+        return nullptr;
     attribute_specifier_seq();
     if (failed())
-        return 0;
+        return nullptr;
     if (!accept(PreprocessingOpOrPunc::Semicolon))
         return expected("';' after the module-import-declaration",
                         "module.import");
@@ -206,7 +206,7 @@ NodeIndex Parser::export_declaration()
         declaration_alternative();
     }
     if (failed())
-        return 0;
+        return nullptr;
     return finish_node(SyntaxKind::ExportDeclaration, mark, first);
 }
 
@@ -236,7 +236,7 @@ NodeIndex Parser::module_unit_rest(bool global_fragment)
         finish_node(SyntaxKind::GlobalModuleFragment, mark, first);
         /* no module-declaration: the declarations run to the end */
         if (!at_module_declaration())
-            return 0;
+            return nullptr;
     }
     recover_declaration(&Parser::module_declaration);
     declaration_seq_until_module(true);
@@ -252,7 +252,7 @@ NodeIndex Parser::module_unit_rest(bool global_fragment)
             declaration_seq_until_module(false);
         finish_node(SyntaxKind::PrivateModuleFragment, mark, first);
     }
-    return 0;
+    return nullptr;
 }
 
 /* declarations until the end, a module-declaration, or (with private_)

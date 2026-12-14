@@ -670,8 +670,8 @@ bool SemanticAnalysis::convertible_types(SyntaxRef n, QualifiedType from,
     if (s.base_from && s.base_to) {
         OwnedArray<EntityIndex> steps;
         if (nonvirtual_path(s.base_from, s.base_to, steps)) {
-            for (uint32_t i = 0; i < steps.size(); i++)
-                if (entity_table[steps[i]].access != Access::Public)
+            for (auto step : steps)
+                if (entity_table[step].access != Access::Public)
                     return false;
         }
     }
@@ -1333,7 +1333,7 @@ AnalysisResult SemanticAnalysis::builtin_common_type(SyntaxRef id,
             "__builtin_common_type with too few arguments or a pack among the "
             "first three");
     /* the two templates, by name */
-    std::array<EntityIndex, 2> templates = {0, 0};
+    std::array<EntityIndex, 2> templates = {nullptr, nullptr};
     for (uint32_t i = 0; i < 2; i++) {
         SyntaxElement a = written[i];
         TokenIndex first = first_token(a);
@@ -1583,7 +1583,7 @@ AnalysisResult SemanticAnalysis::builtin_make_integer_seq(SyntaxRef id,
            the mangler, when only the length depends and it is a non-type
            template parameter's name: the template (element 0), the
            element type (1) and the parameter's position (2) */
-        EntityIndex length = 0;
+        EntityIndex length = nullptr;
         if (end == first_token(n) + 1 &&
             tokens[first_token(n)].kind == TokenKind::Identifier) {
             LookupResult named = lookup_unqualified(
@@ -1602,7 +1602,7 @@ AnalysisResult SemanticAnalysis::builtin_make_integer_seq(SyntaxRef id,
             part.element = 0;
             part.specialization = function_templates[t].entity;
             parts.append(part);
-            part.specialization = 0;
+            part.specialization = nullptr;
             part.element = 1;
             part.type = element;
             parts.append(part);
@@ -1663,7 +1663,7 @@ AnalysisResult SemanticAnalysis::builtin_make_integer_seq(SyntaxRef id,
     arguments.append(make_pack({values.data(), values.size()}));
     if (ft.is_alias)
         return alias_template_specialization(id, t, arguments, type);
-    EntityIndex c = 0;
+    EntityIndex c = nullptr;
     VTRY_SET(r,
              instantiate_class(id, t, arguments.data(), arguments.size(), c));
     type = entity_table[c].type.unqualified();
@@ -1684,7 +1684,7 @@ AnalysisResult SemanticAnalysis::common_type_of(SyntaxRef id, EntityIndex base,
     /* /3.2: "If sizeof...(T) is one, ... common_type_t<T0, T0>" */
     if (count == 1) {
         QualifiedType two[2] = {types[0], types[0]};
-        TypeIndex t = 0;
+        TypeIndex t = nullptr;
         SubstitutionMark mark = mark_substitution();
         substituting++;
         AnalysisResult r = template_with_types(id, base, two, 2, t);
@@ -1707,7 +1707,7 @@ AnalysisResult SemanticAnalysis::common_type_of(SyntaxRef id, EntityIndex base,
         QualifiedType two[2] = {c, types[i]};
         if (count == 2)
             return common_type_pair(id, base, two[0], two[1], found, out);
-        TypeIndex t = 0;
+        TypeIndex t = nullptr;
         {
             SubstitutionMark mark = mark_substitution();
             substituting++;
@@ -1738,7 +1738,7 @@ SemanticAnalysis::common_type_pair(SyntaxRef id, EntityIndex base,
        common_type_t<D1, D2>." */
     if (!(d1 == a) || !(d2 == b)) {
         std::array<QualifiedType, 2> two = {d1, d2};
-        TypeIndex t = 0;
+        TypeIndex t = nullptr;
         SubstitutionMark mark = mark_substitution();
         substituting++;
         AnalysisResult r = template_with_types(id, base, two.data(), 2, t);
@@ -1903,7 +1903,7 @@ AnalysisResult SemanticAnalysis::template_with_types(SyntaxRef id,
     }
     if (alias)
         return alias_template_specialization(id, t, arguments, type);
-    EntityIndex c = 0;
+    EntityIndex c = nullptr;
     VTRY(r, instantiate_class(id, t, arguments.data(), arguments.size(), c));
     type = entity_table[c].type.unqualified();
     return AnalysisResult::WellFormed;

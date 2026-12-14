@@ -1389,8 +1389,8 @@ static int objcopy_run(port::Dir dirfd)
                 } else {
                     selected_2 = 0;
                 }
-                d[j].r_info = static_cast<uint64_t>(selected_2) << 32 |
-                              static_cast<uint32_t>(r[j].r_info);
+                d[j].r_info =
+                    selected_2 << 32 | static_cast<uint32_t>(r[j].r_info);
             }
             if (symtab_i != OBJCOPY_NONE) {
                 s->link = sec[symtab_i].new_index;

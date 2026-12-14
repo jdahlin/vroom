@@ -1892,7 +1892,7 @@ static void alloc_state_save(vir::Allocator *a, uint32_t *off, uint32_t *cnt,
  * at once) */
 static bool alloc_value_is_read_next(vir::Allocator *a, uint32_t b, uint32_t q)
 {
-    auto *f = static_cast<vir::Function *>(a->function);
+    auto *f = a->function;
 
     if (ax.soff[b + 1] - ax.soff[b] > 2)
         return false;
@@ -2934,8 +2934,7 @@ static void alloc_slot_meet_live(vir::Allocator *a, AllocSlotShare *x,
             vir::alloc_slot_meet(
                 x, s,
                 ax.slot[x->value[q * 64 +
-                                 static_cast<uint32_t>(std::countr_zero(
-                                     static_cast<uint64_t>(m)))]]);
+                                 static_cast<uint32_t>(std::countr_zero(m))]]);
 }
 
 /* the values with a slot that instruction i uses: set in (or met with s when s is a slot) */

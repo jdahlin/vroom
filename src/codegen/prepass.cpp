@@ -155,7 +155,7 @@ static void codegen_prepass_local_note(CodegenPrepassState *P, uint32_t s)
     } else {
         selected = static_cast<uint16_t>(u);
     }
-    P->E->local_use_weights[s] = static_cast<uint16_t>(selected);
+    P->E->local_use_weights[s] = selected;
     P->E->local_owner[s] = P->fn;
     if (s < P->llo)
         P->llo = s;
@@ -337,7 +337,7 @@ static void codegen_prepass_float_write_note(CodegenPrepassState *P, uint32_t s,
     } else {
         selected = static_cast<uint8_t>(*f | CodegenFloatFactSeen | k);
     }
-    *f = static_cast<uint8_t>(selected);
+    *f = selected;
 }
 
 static void codegen_prepass_assignment_note(CodegenPrepassState *P, uint32_t s,

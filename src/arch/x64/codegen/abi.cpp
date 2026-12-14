@@ -375,7 +375,7 @@ VPRIV void x64_abi_classify_named(CodegenContext *e, cc::AstQualifiedType t,
         } else {
             selected = 0;
         }
-        a->bool_lane_count = static_cast<uint8_t>(selected);
+        a->bool_lane_count = selected;
         return;
     }
     if (codegen_type_is_vector(c, t) && (size == 32 || size == 64) &&

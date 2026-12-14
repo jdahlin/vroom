@@ -205,7 +205,7 @@ ScopeIndex DeclaredNames::enter_namespace(uint32_t name, bool inline_)
     Scope &s = scopes.make();
     s.kind = ScopeKind::Namespace;
     s.enclosing = enclosing;
-    ScopeIndex made = ScopeIndex{static_cast<uint32_t>(scopes.size() - 1)};
+    ScopeIndex made = ScopeIndex{(scopes.size() - 1)};
     if (name) {
         scopes[enclosing].declarations.append(
             {.name = name, .kind = NameKind::NamespaceName, .scope = made});
@@ -231,7 +231,7 @@ ScopeIndex DeclaredNames::enter(ScopeKind kind)
     Scope &s = scopes.make();
     s.kind = kind;
     s.enclosing = current_scope;
-    current_scope = ScopeIndex{static_cast<uint32_t>(scopes.size() - 1)};
+    current_scope = ScopeIndex{(scopes.size() - 1)};
     return current_scope;
 }
 
@@ -321,7 +321,7 @@ void DeclaredNames::declare_template_parameter(uint32_t name, NameKind kind)
     bool dependent =
         kind == NameKind::TypeName || kind == NameKind::TemplateName;
     scopes[current_scope].declarations.append(
-        {.name = name, .kind = kind, .scope = 0, .dependent = dependent});
+        {.name = name, .kind = kind, .scope = nullptr, .dependent = dependent});
     journal.append(current_scope.index());
 }
 
@@ -410,7 +410,7 @@ ScopeIndex DeclaredNames::snapshot(ScopeIndex region)
     copy.enclosing = s.enclosing;
     for (const Declaration &d : s.declarations)
         copy.declarations.append(d);
-    ScopeIndex result = ScopeIndex{static_cast<uint32_t>(scopes.size() - 1)};
+    ScopeIndex result = ScopeIndex{(scopes.size() - 1)};
     /* a member enumeration's enumerators ([basic.scope.enum]): the first
        pass's rollback empties its region too, so the copy names a copy
        (C::SK::Builtin in a member function of C, clang's CGCallee) */

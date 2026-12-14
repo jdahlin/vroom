@@ -992,7 +992,7 @@ static void virbuild_asm_template(void *context, uint32_t id, vir::Unit *u,
     const AstAsmStatement *a = &c->asms[id];
     auto string = [&](uint32_t s) {
         if (s)
-            return static_cast<const char *>(c->strs[s - 1].s);
+            return c->strs[s - 1].s;
         return "";
     };
     auto strings = [&](uint32_t n) {
@@ -1099,7 +1099,7 @@ VPRIV bool virbuild_pass_step_instrumented(CodegenContext *e, uint32_t i,
                 k++;
             const char *selected_2;
             if (b.p) {
-                selected_2 = static_cast<char *>(b.p);
+                selected_2 = b.p;
             } else {
                 selected_2 = "";
             }

@@ -482,7 +482,7 @@ static uint32_t literal_character_parse(cc::Context *c, const char **ps,
             } else {
                 selected = static_cast<uint32_t>((*s | 32) - 'a' + 10);
             }
-            auto digit = static_cast<uint32_t>(selected);
+            auto digit = selected;
 
             overflow |= v > (limit - digit) / 16;
             v = v * 16 + digit;

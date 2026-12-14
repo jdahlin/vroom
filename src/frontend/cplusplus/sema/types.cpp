@@ -22,7 +22,7 @@ Types::Types()
     records.append(Type());
     slots.resize(64);
     for (TypeIndex &slot : slots)
-        slot = 0;
+        slot = nullptr;
 }
 
 uint32_t Types::hash(const Type &t,
@@ -76,7 +76,7 @@ void Types::grow()
     size_t size = slots.size() * 2;
     slots.resize(size);
     for (TypeIndex &slot : slots)
-        slot = 0;
+        slot = nullptr;
     for (uint32_t n = 1; n < records.size(); n++) {
         TypeIndex t{n};
         size_t i = hash(records[t], parameters(t)) & (size - 1);

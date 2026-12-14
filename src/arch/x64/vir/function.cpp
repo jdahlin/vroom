@@ -540,7 +540,7 @@ VPRIV bool x64_vir_function_lower(CodegenContext *e, uint32_t sym,
         vir::alloc_print(&pb, nullptr, f, &V->loops, &V->allocation);
         const char *selected_3;
         if (pb.p) {
-            selected_3 = static_cast<char *>(pb.p);
+            selected_3 = pb.p;
         } else {
             selected_3 = "";
         }
@@ -564,8 +564,7 @@ VPRIV bool x64_vir_function_lower(CodegenContext *e, uint32_t sym,
                                       L.has_returns_twice);
         if (n)
             fprintf(stderr, "vir x86-64: allocation check: %.*s",
-                    static_cast<int>(msg.n),
-                    msg.p ? static_cast<char *>(msg.p) : "");
+                    static_cast<int>(msg.n), msg.p ? msg.p : "");
         free(msg.p);
         if (n) {
             *why = VIRBUILD_FAILURE(x64_allocation_check_failed);

@@ -40,7 +40,7 @@ NodeIndex Parser::clang_atomic_type_specifier()
     FlagSet greater(greater_is_operator, true);
     type_id();
     if (failed())
-        return 0;
+        return nullptr;
     if (!accept(PreprocessingOpOrPunc::RightParenthesis))
         return expected("')' to end the atomic type specifier", "ext.clang");
     return finish_node(SyntaxKind::ClangAtomicTypeSpecifier, mark, first);

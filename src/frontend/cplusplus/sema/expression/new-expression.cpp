@@ -212,7 +212,7 @@ AnalysisResult SemanticAnalysis::allocation_functions(
             }
         }
     }
-    LookupResult found = lookup_in_namespace(0, name, LookupFilter::Any);
+    LookupResult found = lookup_in_namespace(nullptr, name, LookupFilter::Any);
     /* [basic.stc.dynamic.allocation]/1, [temp.over]/1: global allocation
        function templates (LLVM's operator new(size_t,
        BumpPtrAllocatorImpl<...> &)) beside the functions of the name: the
@@ -600,7 +600,7 @@ AnalysisResult SemanticAnalysis::new_expression(NewExpression n,
             return not_supported_because(
                 n, "expr.new", "a new whose allocated type is still an array");
     }
-    EntityIndex c = 0;
+    EntityIndex c = nullptr;
     if (allocated.kind == Type::Kind::ClassType) {
         c = allocated.entity;
         if (entity_table[c].kind != Entity::Kind::ClassType)
@@ -828,8 +828,8 @@ AnalysisResult SemanticAnalysis::new_expression(NewExpression n,
     bool in_class = false;
     EntityIndex scope = c;
     if (global)
-        scope = 0;
-    EntityIndex templates = 0;
+        scope = nullptr;
+    EntityIndex templates = nullptr;
     VTRY_SET(r, allocation_functions(n, kind, scope, set, in_class, false,
                                      templates));
     OwnedArray<OverloadCandidate> candidates;
@@ -1245,7 +1245,7 @@ AnalysisResult SemanticAnalysis::new_expression(NewExpression n,
     /* an array's: only where its elements' initialization may throw; its
        size is not known to the unwinding code, so only an unsized one */
     if (value.node && !placement_form && !over_aligned && (!array || c)) {
-        EntityIndex deallocation = 0;
+        EntityIndex deallocation = nullptr;
         bool sized = false;
         /* (an array's cookie, if any, selects between the two forms as for
            delete[]) */

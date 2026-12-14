@@ -82,8 +82,7 @@ static void slot_colour_clique(SlotColourScratch *x, const uint64_t *m,
 {
     for (uint32_t k = 0; k < w; k++)
         for (uint64_t bits = m[k]; bits; bits &= bits - 1) {
-            uint32_t s = k * 64 + static_cast<uint32_t>(std::countr_zero(
-                                      static_cast<uint64_t>(bits)));
+            uint32_t s = k * 64 + static_cast<uint32_t>(std::countr_zero(bits));
 
             slot_colour_or(&x->interfere[static_cast<size_t>(s) * w], m, w);
         }

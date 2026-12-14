@@ -237,8 +237,8 @@ int64_t walk_slot_permanent_kind_t(CodegenContext *e, uint64_t size,
     W->frame_offset = o;
     if (align > W->frame_alignment)
         W->frame_alignment = align;
-    Target::op_slot(e, -static_cast<int64_t>(o), size, align, kind);
-    return -static_cast<int64_t>(o);
+    Target::op_slot(e, -o, size, align, kind);
+    return -o;
 }
 
 template <class Target> uint32_t walk_label_new_t(CodegenContext *e)
@@ -2336,7 +2336,7 @@ CodegenValue walk_call_inline_t(CodegenContext *e, uint32_t n, uint32_t s)
                             ? 8
                             : codegen_type_alignment(c, pt))};
 
-                as[i] = static_cast<int64_t>(l.offset);
+                as[i] = l.offset;
                 if (walk_type_is_in_memory_t<Target>(e, pt)) {
                     v = walk_lvalue_store_memory_t<Target>(e, &l, pt, v);
                     walk_value_free_t<Target>(e, &v);

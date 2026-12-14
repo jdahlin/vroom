@@ -56,7 +56,7 @@ ItaniumMangler::written_value_binding(SyntaxElement name) const
 bool ItaniumMangler::value_expansion(SyntaxElement pattern,
                                      uint32_t &count) const
 {
-    TokenIndex first = 0, end = 0;
+    TokenIndex first = nullptr, end = nullptr;
     if (pattern.is_node()) {
         first = pattern.first_token();
         end = pattern.end_token();
@@ -118,7 +118,7 @@ EntityIndex ItaniumMangler::written_call(SyntaxElement call) const
             (b.element == UINT32_MAX || b.element == pack_element))
             return b.specialization;
     }
-    return 0;
+    return nullptr;
 }
 
 /* the type an alias template's instantiation bound the identifier name to,
@@ -399,8 +399,7 @@ bool ItaniumMangler::template_args_of_written(SyntaxElement id, bool &dependent)
     enc.write(Terminal::ITemplateArgs);
     OwnedArray<SyntaxElement> written;
     template_arguments_written(id, written);
-    for (size_t k = 0; k < written.size(); k++) {
-        SyntaxElement a = written[k];
+    for (auto a : written) {
         if (a.is(SyntaxKind::TypeId)) {
             bool expanded = false;
             if (!expansion_of_written(a, expanded))
@@ -501,7 +500,7 @@ bool ItaniumMangler::unresolved_qualifier_level(SyntaxElement q,
     if (level == QualifierLevel::Specialization) {
         EntityIndex s = record(t).entity;
         return source_name(analysis.entity_table[s].name) &&
-               template_args(s, 0, false);
+               template_args(s, nullptr, false);
     }
     bool dependent = false;
     return source_name(analysis.token_identifier(
@@ -1201,14 +1200,14 @@ ItaniumMangler::unresolved_name_of_written(SyntaxElement expression)
                 source_name(analysis.token_identifier(member.token())));
         }
         if (member.is_identifier()) {
-            EntityIndex scope = 0;
+            EntityIndex scope = nullptr;
             bool first_lookup = !global;
             bool all_namespaces = true;
             for (SyntaxElement name : names) {
                 if (!name.is_identifier())
                     return written_form(false);
                 uint32_t id = analysis.token_identifier(name.token());
-                EntityIndex next = 0;
+                EntityIndex next = nullptr;
                 if (first_lookup) {
                     EntityIndex s =
                         analysis.entity_table[encoding_template].enclosing;

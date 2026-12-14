@@ -21,16 +21,16 @@ NodeIndex Parser::labeled_statement()
     TokenIndex first = position;
     attribute_specifier_seq();
     if (failed())
-        return 0;
+        return nullptr;
     if (accept(StandardKeyword::Case)) {
         constant_expression();
         if (failed())
-            return 0;
+            return nullptr;
         if (accept(PreprocessingOpOrPunc::Ellipsis)) {
             /* [ext.gnu] a case range, case lo ... hi: */
             constant_expression();
             if (failed())
-                return 0;
+                return nullptr;
         }
     } else {
         add_token(); /* default, or the identifier */
@@ -54,7 +54,7 @@ NodeIndex Parser::labeled_statement()
         if (label_follows)
             nesting++;
         if (failed())
-            return 0;
+            return nullptr;
     }
     return finish_node(SyntaxKind::LabeledStatement, mark, first);
 }

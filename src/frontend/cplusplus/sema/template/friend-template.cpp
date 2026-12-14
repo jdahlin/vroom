@@ -173,7 +173,7 @@ SemanticAnalysis::friend_member_template(EntityIndex c, TemplateDeclaration n,
 {
     VTRY_VALUE(ns,
                nested_name_specifier(first_element(elaborated.elements(1))));
-    EntityIndex prior = 0;
+    EntityIndex prior = nullptr;
     if (ns.entity && !ns.dependent && elaborated.size() == 3 &&
         first_element(elaborated.elements(2)).is_identifier() &&
         entity_table[ns.entity].kind == Entity::Kind::ClassType)
@@ -297,7 +297,7 @@ SemanticAnalysis::dependent_member_friend(EntityIndex c, TemplateDeclaration n,
                                           SyntaxElement id)
 {
     LookupResult found;
-    EntityIndex named = 0;
+    EntityIndex named = nullptr;
     if (!template_id_name(id, found, named) || found.ambiguous || !named)
         return not_supported_because(n, "temp.friend",
                                      "a friend member of a dependent type with "
@@ -341,7 +341,7 @@ SemanticAnalysis::dependent_member_friend(EntityIndex c, TemplateDeclaration n,
     size_t unused = 0;
     bool unnamed = false;
     for (SyntaxRef parameter : parameters) {
-        TokenIndex name_at = 0;
+        TokenIndex name_at = nullptr;
         for (TokenIndex t = parameter.first_token();
              t < tree[parameter].end_token; t++)
             if (tokens[t].kind == TokenKind::Identifier)
@@ -385,7 +385,7 @@ SemanticAnalysis::dependent_member_friend(EntityIndex c, TemplateDeclaration n,
                           "dependent type shall be deducible from its class",
                           "temp.friend");
     uint32_t index = 0, first = 0;
-    EntityIndex scope = 0;
+    EntityIndex scope = nullptr;
     VTRY(sr, template_parameter_scope(n, parameters, enclosing_namespace(c), 0,
                                       index, scope, first));
     OwnedArray<TemplateArgument> arguments;
@@ -418,7 +418,7 @@ SemanticAnalysis::dependent_member_friend(EntityIndex c, TemplateDeclaration n,
             entity_table[specialized_template(c)].access_unchecked = true;
     }
     /* the specializations complete already */
-    auto added = static_cast<uint32_t>(member_friends.size() - 1);
+    auto added = (member_friends.size() - 1);
     for (uint32_t i = 0; i < instantiations.size(); i++) {
         EntityIndex s = instantiations.at_index(i).specialization;
         if (instantiations.at_index(i).template_entity == f.template_entity &&
@@ -504,7 +504,7 @@ void SemanticAnalysis::befriend_member(uint32_t k, EntityIndex s)
         bind_template_argument(scope, template_parameters_of(f)[i], deduced[i]);
     size_t issued = diagnostics.messages.size();
     size_t refused = unsupported.size();
-    EntityIndex member = 0;
+    EntityIndex member = nullptr;
     bool member_class = false;
     {
         ScopedValue in_scope(current_scope, scope);
@@ -560,7 +560,7 @@ EntityIndex SemanticAnalysis::redeclared_member_function(SyntaxElement inner,
     Specified sp;
     if (decl_specifier_seq(first_element(inner.elements(lead)), sp, false) !=
         AnalysisResult::WellFormed)
-        return 0;
+        return nullptr;
     QualifiedType type = sp.type;
     bool no_type = !sp.has_type;
     if (no_type)
@@ -571,7 +571,7 @@ EntityIndex SemanticAnalysis::redeclared_member_function(SyntaxElement inner,
     SyntaxRef conversion = conversion_function_id_of(inner);
     if (conversion && qualified_conversion_type(inner, conversion, type) !=
                           AnalysisResult::WellFormed)
-        return 0;
+        return nullptr;
     DeclaratorMeaning m;
     function_cv = cv_none;
     function_ref = RefQualifier::None;
@@ -582,7 +582,7 @@ EntityIndex SemanticAnalysis::redeclared_member_function(SyntaxElement inner,
     friend_declarator = false;
     if (r != AnalysisResult::WellFormed || m.qualifier != s || !m.has_id ||
         type_table[type.unqualified()].kind != Type::Kind::Function)
-        return 0;
+        return nullptr;
     Qualifiers cv = function_cv;
     RefQualifier ref = function_ref;
     if (m.destructor)
@@ -590,7 +590,7 @@ EntityIndex SemanticAnalysis::redeclared_member_function(SyntaxElement inner,
     if (conversion)
         /* the conversion function of that type and cv-qualifiers */
         return overload_of_type(own_conversion_functions(s), type, cv, ref);
-    EntityIndex member = 0;
+    EntityIndex member = nullptr;
     if (no_type) {
         for (EntityIndex o : constructors_of(s))
             if (same_parameters(type_table, entity_table[o].type.unqualified(),
@@ -787,7 +787,7 @@ AnalysisResult SemanticAnalysis::friend_function_template(EntityIndex c,
                     entity_table[target].details().lambda)
                     return closure_member_friend(n, c, target);
                 uint32_t number = 0, first = 0;
-                EntityIndex scope = 0;
+                EntityIndex scope = nullptr;
                 VTRY(tr, template_parameter_scope(n, parameters, target, 0,
                                                   number, scope, first));
                 Specified s;
@@ -799,7 +799,7 @@ AnalysisResult SemanticAnalysis::friend_function_template(EntityIndex c,
                                                        in_namespace);
                 EntityIndex member_of = target;
                 if (in_namespace)
-                    member_of = 0;
+                    member_of = nullptr;
                 AnalysisResult dr;
                 Qualifiers cv;
                 RefQualifier ref;
@@ -861,7 +861,7 @@ AnalysisResult SemanticAnalysis::friend_function_template(EntityIndex c,
             }
         }
     }
-    last_function_template = 0;
+    last_function_template = nullptr;
     /* /9: "Such a constrained friend function template declaration does
        not declare the same function template as a declaration in any
        other scope": each specialization of the enclosing template defines

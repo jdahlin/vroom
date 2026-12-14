@@ -2302,7 +2302,7 @@ AnalysisResult SemanticAnalysis::deduce_from_overload_set(
     Optional<bool &> failed)
 {
     QualifiedType ft;
-    EntityIndex member_class = 0;
+    EntityIndex member_class = nullptr;
     QualifiedType referred = p;
     const struct Type &pr = type_table[p.unqualified()];
     if (pr.kind == Type::Kind::LvalueReference ||
@@ -2348,7 +2348,7 @@ AnalysisResult SemanticAnalysis::deduce_from_overload_set(
                                       Type::Kind::PointerToMember;
     /* [expr.unary.op]/4: only a qualified name forms a pointer to member */
     if (!is_scope_operator_before(argument.overload_name)) {
-        member_class = 0;
+        member_class = nullptr;
         member = false;
     }
     OwnedArray<TemplateArgument> success;

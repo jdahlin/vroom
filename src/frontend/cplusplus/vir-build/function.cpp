@@ -3394,7 +3394,7 @@ bool Emitter::switch_statement(const SemanticNode &n)
         /* an empty GNU range lo ... hi matches nothing */
         if (label.range_end()) {
             auto top = node(label.range_end()).value;
-            bool empty_range = static_cast<uint64_t>(top) < label.low();
+            bool empty_range = top < label.low();
             if (::codegen::gen::scalar_is_signed(s))
                 empty_range = static_cast<int64_t>(top) < lo;
             if (empty_range)

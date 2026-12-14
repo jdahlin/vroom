@@ -97,7 +97,7 @@ NodeIndex Parser::gnu_attribute_specifier()
         if (at_attribute_identifier()) {
             gnu_attribute();
             if (failed())
-                return 0;
+                return nullptr;
         } else if (!at(PreprocessingOpOrPunc::Comma) &&
                    !at(PreprocessingOpOrPunc::RightParenthesis)) {
             return expected("an attribute", "ext.gnu");
@@ -114,7 +114,7 @@ NodeIndex Parser::gnu_attribute_specifier()
     if (ignored) {
         /* (attribute-specifier.cpp) */
         pending.resize(mark);
-        return 0;
+        return nullptr;
     }
     return finish_node(SyntaxKind::GnuAttributeSpecifier, mark, first);
 }
@@ -135,14 +135,14 @@ NodeIndex Parser::gnu_attribute()
     bool availability = at_availability();
     add_token();
     if (!at(PreprocessingOpOrPunc::LeftParenthesis))
-        return 0;
+        return nullptr;
     add_token();
     FlagSet greater(greater_is_operator, true);
     bool more = !availability && !at(PreprocessingOpOrPunc::RightParenthesis);
     if (availability) {
         clang_availability_arguments();
         if (failed())
-            return 0;
+            return nullptr;
     }
     if (more && at_attribute_identifier() &&
         (at(PreprocessingOpOrPunc::Comma, 1) ||
@@ -153,7 +153,7 @@ NodeIndex Parser::gnu_attribute()
     if (more) {
         expression_list();
         if (failed())
-            return 0;
+            return nullptr;
     }
     if (!accept(PreprocessingOpOrPunc::RightParenthesis))
         return expected("')' to end the attribute's parameters", "ext.gnu");
@@ -258,7 +258,7 @@ NodeIndex Parser::gnu_scoped_attribute_specifier()
                 attribute(prefix, facts);
             }
             if (failed())
-                return 0;
+                return nullptr;
         } else if (!at(PreprocessingOpOrPunc::Comma) &&
                    !at(PreprocessingOpOrPunc::RightBracket)) {
             return expected("an attribute", "dcl.attr.grammar");
@@ -310,7 +310,7 @@ NodeIndex Parser::microsoft_declspec()
             if (!at(PreprocessingOpOrPunc::RightParenthesis)) {
                 expression_list();
                 if (failed())
-                    return 0;
+                    return nullptr;
             }
             if (!accept(PreprocessingOpOrPunc::RightParenthesis))
                 return expected("')' to end the attribute's parameters",
@@ -327,11 +327,11 @@ NodeIndex Parser::microsoft_declspec()
    there is none */
 NodeIndex Parser::gnu_attributes_opt()
 {
-    NodeIndex last = 0;
+    NodeIndex last = nullptr;
     while (at_gnu_attribute()) {
         last = gnu_attribute_specifier();
         if (failed())
-            return 0;
+            return nullptr;
     }
     return last;
 }
@@ -438,7 +438,7 @@ NodeIndex Parser::clang_availability_arguments()
             return expected("a version or a string-literal", "ext.clang");
         add_token();
     }
-    return 0;
+    return nullptr;
 }
 
 } // namespace cplusplus

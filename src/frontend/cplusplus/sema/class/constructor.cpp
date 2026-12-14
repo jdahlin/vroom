@@ -3416,14 +3416,13 @@ AnalysisResult SemanticAnalysis::ctor_initializer(
             if (constexpr_constructor &&
                 !tokens.files.behavior.has(
                     LanguageFeature::ThreeWayComparisonOperator))
-                for (size_t j = 0; j < subobjects.size(); j++) {
+                for (auto subobject : subobjects) {
                     const struct Type &other =
-                        type_table[entity_table[subobjects[j]]
-                                       .type.unqualified()];
+                        type_table[entity_table[subobject].type.unqualified()];
                     if (other.kind == Type::Kind::ClassType &&
                         entity_table[other.entity].details().anonymous_object ==
-                            subobjects[j] &&
-                        !variant_initialized(subobjects[j]))
+                            subobject &&
+                        !variant_initialized(subobject))
                         return not_supported_because(
                             current_declaration, "dcl.constexpr",
                             "a constexpr constructor that leaves an anonymous "
@@ -4153,7 +4152,8 @@ AnalysisResult SemanticAnalysis::implicit_special_members(EntityIndex c,
        ([class.copy.ctor]/6) */
     bool templates =
         x.details().constructor_template || x.details().constructor_templates;
-    bool user_constructors = x.details().first_constructor != 0 || templates;
+    bool user_constructors =
+        x.details().first_constructor != nullptr || templates;
     if (templates) {
         construction = true;
         copy = true;
@@ -4489,12 +4489,11 @@ AnalysisResult SemanticAnalysis::inherit_constructors(EntityIndex c,
                                                       SyntaxRef n)
 {
     /* by index: declaring a constructor may append to inheriting */
-    for (size_t d = 0; d < inheriting.size(); d++) {
-        if (inheriting[d].c != c)
+    for (auto &d : inheriting) {
+        if (d.c != c)
             continue;
         EntityIndex base_class =
-            type_table[entity_table[inheriting[d].base].type.unqualified()]
-                .entity;
+            type_table[entity_table[d.base].type.unqualified()].entity;
         if (entity_table[base_class].details().constructor_template)
             return not_supported_because(n, "temp.mem",
                                          "inherited constructors from a base "
@@ -4608,7 +4607,7 @@ AnalysisResult SemanticAnalysis::inherit_constructors(EntityIndex c,
             f.linkage_of_name = entity_table[c].linkage_of_name;
             f.explicit_ = entity_table[k].explicit_;
             f.deleted = entity_table[k].deleted ||
-                        inheriting_constructor_deleted(c, inheriting[d].base);
+                        inheriting_constructor_deleted(c, d.base);
             f.access = entity_table[k].access;
             /* [dcl.fct.default]/1: a call that needs a default argument
                that was not analysed is refused, as of the base's */

@@ -157,8 +157,7 @@ static uint32_t viralloc_function_allocate(vir::Function *f, const vir::Unit *u,
         nbad =
             vir::alloc_check(f, &t.registers, &o, &m, viralloc_returns_twice);
         if (viralloc_unprotected) {
-            bool caught = m.p && strstr(static_cast<char *>(m.p),
-                                        "returns-twice function");
+            bool caught = m.p && strstr(m.p, "returns-twice function");
 
             free(m.p);
             if (caught) {

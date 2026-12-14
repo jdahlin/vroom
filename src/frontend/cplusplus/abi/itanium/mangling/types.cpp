@@ -112,7 +112,7 @@ bool ItaniumMangler::class_enum_type(QualifiedType t)
     if (!is_class_entity(c) && !is_enum_entity(c) &&
         x.kind != Entity::Kind::TemplateSpecialization)
         return false;
-    EntityIndex local_class = 0;
+    EntityIndex local_class = nullptr;
     EntityIndex local = local_function(c, local_class);
     /* [abi:mangling-compression]: a template's name seen before, with its
        prefix, is a <substitution> before the arguments */
@@ -214,7 +214,7 @@ bool ItaniumMangler::class_enum_type(QualifiedType t)
         enc.write(Terminal::EEnd);
         return true;
     }
-    if (x.enclosing == 0 || is_std(x.enclosing))
+    if (x.enclosing == nullptr || is_std(x.enclosing))
         return unscoped_name(c) && class_template_args(c);
     if (local) {
         /* [abi:mangling-scope]: a local class, or one nested in it */
@@ -364,7 +364,7 @@ bool ItaniumMangler::type(QualifiedType t, EntityIndex member_class)
     if (!t.cv() && r.kind == Type::Kind::TemplateParameter)
         for (const auto &o : analysis.outer_parameters)
             if (o.stand_in == r.entity) {
-                ScopedValue<EntityIndex> unleveled(leveled_template, 0);
+                ScopedValue<EntityIndex> unleveled(leveled_template, nullptr);
                 return type(analysis.entity_table[o.parameter].type);
             }
     /* (a partial specialization's parameter, in its class's member alias:
@@ -372,7 +372,7 @@ bool ItaniumMangler::type(QualifiedType t, EntityIndex member_class)
     if (!t.cv() && r.kind == Type::Kind::TemplateParameter &&
         partial_alias_pattern) {
         EntityIndex pattern = partial_alias_pattern;
-        ScopedValue<EntityIndex> written(partial_alias_pattern, 0);
+        ScopedValue<EntityIndex> written(partial_alias_pattern, nullptr);
         return template_param_of_constraint(pattern, r.entity);
     }
     if (!t.cv() && r.kind == Type::Kind::TemplateParameter &&
@@ -586,7 +586,7 @@ bool ItaniumMangler::pointer_to_member_type(QualifiedType t)
             template_param(param_pos);
         class_ok = true;
     }
-    EntityIndex owner = 0;
+    EntityIndex owner = nullptr;
     if (record(r.operand).kind == Type::Kind::Function)
         owner = r.entity;
     return class_ok && type(r.operand, owner);

@@ -38,7 +38,7 @@ NodeIndex Parser::namespace_definition()
     TokenIndex attributes_at = position;
     NodeIndex attributes = attribute_specifier_seq();
     if (failed())
-        return 0;
+        return nullptr;
     if (at(StandardKeyword::Extension))
         return beyond_this_step();
     SyntaxKind kind = SyntaxKind::UnnamedNamespaceDefinition;
@@ -110,7 +110,7 @@ NodeIndex Parser::namespace_definition()
                         "ext.gnu", position);
     gnu_attributes_opt();
     if (failed())
-        return 0;
+        return nullptr;
     if (!accept(PreprocessingOpOrPunc::LeftBrace))
         return expected("'{' to begin the namespace-body", "namespace.def");
     enclosing_braces++;
@@ -119,7 +119,7 @@ NodeIndex Parser::namespace_definition()
     for (unsigned i = 0; i < entered; i++)
         names.leave();
     if (failed())
-        return 0;
+        return nullptr;
     if (!accept(PreprocessingOpOrPunc::RightBrace))
         return expected("'}' to end the namespace-body", "namespace.def");
     return finish_node(kind, mark, first);
@@ -148,14 +148,14 @@ NodeIndex Parser::namespace_alias_definition()
     add_token(); /* = */
     size_t specifier_mark = begin_node();
     TokenIndex specifier_first = position;
-    ScopeIndex scope = 0;
+    ScopeIndex scope = nullptr;
     bool known = false;
     NodeIndex qualifier = nested_name_specifier(&scope, &known);
     if (failed())
-        return 0;
+        return nullptr;
     if (!at_identifier())
         return expected("a namespace-name", "namespace.alias");
-    ScopeIndex nominated = 0;
+    ScopeIndex nominated = nullptr;
     NameKind kind;
     if (qualifier)
         kind = names.lookup_qualified(scope, tokens.identifier(position),
@@ -193,17 +193,17 @@ NodeIndex Parser::using_directive()
     TokenIndex first = position;
     attribute_specifier_seq();
     if (failed())
-        return 0;
+        return nullptr;
     add_token(); /* using */
     add_token(); /* namespace */
-    ScopeIndex scope = 0;
+    ScopeIndex scope = nullptr;
     bool known = false;
     NodeIndex qualifier = nested_name_specifier(&scope, &known);
     if (failed())
-        return 0;
+        return nullptr;
     if (!at_identifier())
         return expected("a namespace-name", "namespace.udir");
-    ScopeIndex nominated = 0;
+    ScopeIndex nominated = nullptr;
     NameKind kind;
     /* [namespace.udir]/1: "During the lookup for a namespace-name or for a
        name in a nested-name-specifier in a using-directive, only namespace
@@ -244,7 +244,7 @@ NodeIndex Parser::linkage_specification()
     if (at_attribute_specifier()) {
         attribute_specifier_seq();
         if (failed())
-            return 0;
+            return nullptr;
     }
     add_token(); /* extern */
     add_token(); /* string-literal */
@@ -253,13 +253,13 @@ NodeIndex Parser::linkage_specification()
         declaration_seq(true);
         enclosing_braces--;
         if (failed())
-            return 0;
+            return nullptr;
         if (!accept(PreprocessingOpOrPunc::RightBrace))
             return expected("'}' to end the linkage-specification", "dcl.link");
     } else {
         declaration();
         if (failed())
-            return 0;
+            return nullptr;
     }
     return finish_node(SyntaxKind::LinkageSpecification, mark, first);
 }

@@ -50,7 +50,7 @@ EntityIndex class_of_component(const SemanticAnalysis &a, const Entity &m)
     while (a.type_table[t.unqualified()].kind == Type::Kind::Array)
         t = a.type_table[t.unqualified()].operand;
     if (a.type_table[t.unqualified()].kind != Type::Kind::ClassType)
-        return 0;
+        return nullptr;
     return a.type_table[t.unqualified()].entity;
 }
 
@@ -355,9 +355,8 @@ bool ClassLayout::conflicts(EntityIndex of, uint64_t at, bool complete)
     each_subobject(of, at, complete, [&](EntityIndex d, uint64_t offset) {
         if (!empty_class(analysis, d))
             return true;
-        for (size_t i = 0; i < empty_subobjects.size(); i++)
-            if (empty_subobjects[i].of == d &&
-                empty_subobjects[i].offset == offset) {
+        for (auto &empty_subobject : empty_subobjects)
+            if (empty_subobject.of == d && empty_subobject.offset == offset) {
                 found = true;
                 return false;
             }

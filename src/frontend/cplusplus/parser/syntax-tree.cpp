@@ -94,8 +94,8 @@ SyntaxTree::SyntaxTree()
     nodes.append({.kind = SyntaxKind::Count,
                   .first_child = 0,
                   .child_count = 0,
-                  .first_token = 0,
-                  .end_token = 0});
+                  .first_token = nullptr,
+                  .end_token = nullptr});
 }
 
 NodeIndex SyntaxTree::make(SyntaxKind kind,
@@ -111,7 +111,7 @@ NodeIndex SyntaxTree::make(SyntaxKind kind,
         child_lists.append(child);
     nodes.append(n);
     kind_counts[kind]++;
-    return static_cast<NodeIndex>(static_cast<uint32_t>(nodes.size() - 1));
+    return static_cast<NodeIndex>((nodes.size() - 1));
 }
 
 /* the Unparsed node of `at`, itself or its child, is out of the tree: no
@@ -188,7 +188,7 @@ void SyntaxTree::dump(NodeIndex n, TokenStream &tokens,
     };
     /* a split token ([temp.names]/3) is written as what each child is: the
        first '>', then the rest */
-    TokenIndex last_split = 0;
+    TokenIndex last_split = nullptr;
     bool in_split = false;
     auto write_child_token = [&](TokenIndex t) {
         if (!is_split(t)) {

@@ -22,13 +22,13 @@ NodeIndex Parser::yield_expression()
     add_token(); /* co_yield */
     if (at(PreprocessingOpOrPunc::LeftBrace)) {
         if (list_initialization_missing())
-            return 0;
+            return nullptr;
         braced_init_list();
     } else {
         assignment_expression();
     }
     if (failed())
-        return 0;
+        return nullptr;
     return finish_node(SyntaxKind::YieldExpression, mark, first);
 }
 

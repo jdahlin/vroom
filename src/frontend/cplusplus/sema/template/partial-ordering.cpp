@@ -631,8 +631,8 @@ void SemanticAnalysis::with_object_parameter(
     if (rvalue)
         object = type_table.rvalue_reference_to(x);
     out.append(QualifiedType::make(object, cv_none));
-    for (size_t i = 0; i < own.size(); i++)
-        out.append(own[i]);
+    for (auto i : own)
+        out.append(i);
 }
 
 int SemanticAnalysis::function_template_order(TemplateRef f, TemplateRef g,
@@ -972,11 +972,11 @@ void SemanticAnalysis::function_template_atoms(TemplateRef f,
 EntityIndex SemanticAnalysis::constraint_qualifier(EntityIndex scope,
                                                    SyntaxElement q)
 {
-    EntityIndex from = 0;
+    EntityIndex from = nullptr;
     for (SyntaxElement x : q.elements()) {
         if (!x.is_identifier())
             continue;
-        EntityIndex named = 0;
+        EntityIndex named = nullptr;
         if (from)
             named = lookup_qualified(from, tokens.identifier(x.token()),
                                      LookupFilter::Any)
@@ -1004,7 +1004,7 @@ EntityIndex SemanticAnalysis::constraint_member_concept(EntityIndex scope,
         e = constraint_member(scope, i);
     if (e && concept_of(e))
         return e;
-    return 0;
+    return nullptr;
 }
 
 /*
@@ -1137,7 +1137,7 @@ uint64_t SemanticAnalysis::constraint_mapping(
     SyntaxElement a, const OwnedArray<ConstraintBinding> &env) const
 {
     uint64_t h = 0xcbf29ce484222325ull;
-    TokenIndex first = 0, end = 0;
+    TokenIndex first = nullptr, end = nullptr;
     if (a.is_token()) {
         first = a.token();
         end = first + 1;

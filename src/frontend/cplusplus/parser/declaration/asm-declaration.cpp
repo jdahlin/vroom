@@ -19,7 +19,7 @@ NodeIndex Parser::asm_declaration()
     TokenIndex first = position;
     attribute_specifier_seq();
     if (failed())
-        return 0;
+        return nullptr;
     if (!accept(StandardKeyword::Asm))
         return expected("'asm'", "dcl.asm");
     if (!accept(PreprocessingOpOrPunc::LeftParenthesis))

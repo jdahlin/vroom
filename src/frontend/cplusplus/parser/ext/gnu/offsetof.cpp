@@ -31,7 +31,7 @@ NodeIndex Parser::gnu_offsetof_expression()
     FlagSet greater(greater_is_operator, true);
     type_id();
     if (failed())
-        return 0;
+        return nullptr;
     if (!accept(PreprocessingOpOrPunc::Comma))
         return expected("',' after the type-id", "ext.gnu");
     if (!at_identifier())
@@ -45,7 +45,7 @@ NodeIndex Parser::gnu_offsetof_expression()
         } else if (accept(PreprocessingOpOrPunc::LeftBracket)) {
             expression();
             if (failed())
-                return 0;
+                return nullptr;
             if (!accept(PreprocessingOpOrPunc::RightBracket))
                 return expected("']' to end the subscript", "ext.gnu");
         } else {

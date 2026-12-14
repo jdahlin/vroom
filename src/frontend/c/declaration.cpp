@@ -471,7 +471,7 @@ CC_PRIVATE uint32_t declaration_bind(cc::Context *c,
         } else {
             selected = static_cast<uint8_t>(ds->sc);
         }
-        y->sc = static_cast<uint8_t>(selected);
+        y->sc = selected;
         if (file || ds->sc == cc::AstStorageExtern ||
             kind == cc::AstSymbolFunction)
             y->flags |= cc::AstSymbolFlagGlobal;

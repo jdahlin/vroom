@@ -37,7 +37,7 @@ bool ItaniumMangler::expr_primary_of_variable(EntityIndex t, SyntaxElement name)
     if (!name.is_token() || !name.is_identifier() || !t)
         return false;
     uint32_t id = analysis.token_identifier(name.token());
-    EntityIndex target = 0;
+    EntityIndex target = nullptr;
     /* (a member's own requires-clause: its class's members first) */
     if (constraint_members)
         target = analysis.entity_table.find(constraint_members, id);
@@ -161,7 +161,7 @@ void ItaniumMangler::refuse_expression(SyntaxElement x)
     refused_text.clear();
     common::buffer_string_append(refused_text.get(), "the expression '");
     /* (a token element's own token: it has no first_token) */
-    TokenIndex first = 0, end = 0;
+    TokenIndex first = nullptr, end = nullptr;
     if (x.is_node()) {
         first = x.first_token();
         end = x.end_token();

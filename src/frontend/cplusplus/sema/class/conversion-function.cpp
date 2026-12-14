@@ -238,7 +238,7 @@ SyntaxRef SemanticAnalysis::conversion_function_id_of(SyntaxRef n) const
 {
     SyntaxElement id = DeclaratorParts::of_declaration(n).unqualified();
     if (!id.is(SyntaxKind::ConversionFunctionId))
-        return 0;
+        return nullptr;
     return id;
 }
 
@@ -254,7 +254,7 @@ SemanticAnalysis::conversion_function_declared_by(EntityIndex c,
     for (EntityIndex overload : overloads_of(own_conversion_functions(c)))
         if (declared_by(overload, definition))
             return overload;
-    return 0;
+    return nullptr;
 }
 
 /*
@@ -627,7 +627,7 @@ bool SemanticAnalysis::deduce_conversion_templates(
                     !entity_table[owner].details().size)
                     continue;
             }
-            EntityIndex spec = 0;
+            EntityIndex spec = nullptr;
             SubstitutionMark mark = mark_substitution();
             substituting++;
             unevaluated++;
@@ -809,7 +809,7 @@ SemanticAnalysis::conversion_function_for(const ExpressionMeaning &m,
     EntityIndex c = type_table[m.type.unqualified()].entity;
     if (entity_table[c].kind != Entity::Kind::ClassType) {
         unknown = true;
-        return 0;
+        return nullptr;
     }
     OwnedArray<EntityIndex> candidates;
     OwnedArray<EntityIndex> conv_templates;
@@ -817,9 +817,9 @@ SemanticAnalysis::conversion_function_for(const ExpressionMeaning &m,
     if (!visible_conversion_functions(c, candidates, conv_templates) ||
         !deduce_conversion_templates(conv_templates, to, candidates)) {
         unknown = true;
-        return 0;
+        return nullptr;
     }
-    EntityIndex best = 0;
+    EntityIndex best = nullptr;
     Sequence best_object, best_second;
     for (EntityIndex f : candidates) {
         const Entity &x = entity_table[f];
@@ -856,7 +856,7 @@ SemanticAnalysis::conversion_function_for(const ExpressionMeaning &m,
         }
         if (second.kind == Sequence::Form::Unknown) {
             unknown = true;
-            return 0;
+            return nullptr;
         }
         if (second.kind != Sequence::Form::Standard)
             continue;
@@ -897,7 +897,7 @@ SemanticAnalysis::conversion_function_for(const ExpressionMeaning &m,
         }
     }
     if (ambiguous)
-        return 0;
+        return nullptr;
     return best;
 }
 
@@ -1087,7 +1087,8 @@ Analysed<bool> SemanticAnalysis::conversion_function_call(SyntaxRef at,
         bool introduced = false;
         for (const UsingAccess &u : using_accesses) {
             bool twice = false;
-            if (u.member == f && (u.c == c || base_step(c, u.c, twice) != 0))
+            if (u.member == f &&
+                (u.c == c || base_step(c, u.c, twice) != nullptr))
                 introduced = true;
         }
         bool repeated = false;

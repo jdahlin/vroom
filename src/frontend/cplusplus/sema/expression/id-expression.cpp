@@ -344,7 +344,7 @@ AnalysisResult SemanticAnalysis::address_parameter(TokenIndex t,
     m.evaluation = Constness::Constant;
     m.node = expression_node(SemanticNode::Kind::Entity, m, t, e.index());
     if (reference) {
-        m.entity = 0;
+        m.entity = nullptr;
         m.evaluation = Constness::Unknown;
         return AnalysisResult::WellFormed;
     }
@@ -676,7 +676,7 @@ AnalysisResult SemanticAnalysis::named_entity(TokenIndex t, EntityIndex e,
            "reference to T", the type is adjusted to T prior to any further
            analysis." */
         m.type = record.operand;
-        m.entity = 0;
+        m.entity = nullptr;
         /* [expr.const]/5.12: a reference is usable only with "a preceding
            initialization": not modelled */
         m.evaluation = Constness::Unknown;
@@ -746,7 +746,7 @@ AnalysisResult SemanticAnalysis::qualified_id(QualifiedId n,
         return not_supported_because(n, "expr.prim.id.qual",
                                      "a qualified-id of an unhandled form");
     VTRY_VALUE(scope, nested_name_specifier(n.nested_name_specifier()));
-    TokenIndex t = 0;
+    TokenIndex t = nullptr;
     uint32_t name = 0;
     if (n.identifier()) {
         t = n.identifier().token();
@@ -919,7 +919,7 @@ AnalysisResult SemanticAnalysis::qualified_id(QualifiedId n,
     if (entity_table[e].kind == Entity::Kind::Enumerator) {
         /* [namespace.udecl]/19: one a using-enum-declaration introduced
            has its access in the naming class */
-        EntityIndex through = 0;
+        EntityIndex through = nullptr;
         if (entity_table.bound_by_using(c, name))
             through = c;
         if (!accessible(e, through)) {
@@ -998,7 +998,7 @@ AnalysisResult SemanticAnalysis::qualified_template_id(SyntaxRef n,
             "a qualified template-id in a scope that is not a class");
     LookupResult x =
         lookup_qualified(scope.entity, tokens.identifier(t), LookupFilter::Any);
-    EntityIndex held = 0;
+    EntityIndex held = nullptr;
     if (x.unknown && !x.entity && !x.ambiguous) {
         if (TemplateRef vt = variable_template_of(x.unknown_entity))
             return variable_template_id_of(id, vt, m);
@@ -1025,7 +1025,7 @@ AnalysisResult SemanticAnalysis::qualified_template_id(SyntaxRef n,
                           "a qualified name shall name a member of the class "
                           "its nested-name-specifier nominates",
                           "class.qual");
-    EntityIndex e = 0;
+    EntityIndex e = nullptr;
     VTRY(specialized, member_template_specialization(n, id, t, group, e));
     return class_member_value(n, t, e, m);
 }
@@ -1169,7 +1169,7 @@ EntityIndex SemanticAnalysis::using_naming_class(TokenIndex t) const
     for (size_t i = using_named_members.size(); i-- > 0;)
         if (using_named_members[i].at == t)
             return using_named_members[i].naming;
-    return 0;
+    return nullptr;
 }
 
 /* [class.access.base]/5: the naming class of the qualified-id n, the class
@@ -1283,7 +1283,7 @@ AnalysisResult SemanticAnalysis::class_member_value(SyntaxRef n, TokenIndex t,
            "reference to T", the type is adjusted to T prior to any further
            analysis." */
         m.type = record.operand;
-        m.entity = 0;
+        m.entity = nullptr;
         m.evaluation = Constness::Unknown;
     }
     m.node = expression_node(SemanticNode::Kind::Entity, m, t, e.index());

@@ -859,9 +859,9 @@ AnalysisResult SemanticAnalysis::init_declarators(SyntaxRef declaration,
         {
             if (sa.closure_reuse != saved) {
                 size_t kept = 0;
-                for (size_t i = 0; i < sa.member_closures.size(); i++)
-                    if (sa.member_closures[i].member != sa.closure_reuse)
-                        sa.member_closures[kept++] = sa.member_closures[i];
+                for (auto &member_closure : sa.member_closures)
+                    if (member_closure.member != sa.closure_reuse)
+                        sa.member_closures[kept++] = member_closure;
                 sa.member_closures.resize(kept);
             }
             sa.closure_reuse = saved;
@@ -2122,7 +2122,7 @@ AnalysisResult SemanticAnalysis::declare_with_initializer(
         if ((gnu_flags & (GnuFlag::AbiTag | GnuFlag::HiddenVisibility)) &&
             (x.automatic ||
              (x.abi_tag && abi_tag && !same_abi_tag(x.abi_tag, abi_tag)) ||
-             (m.qualifier && abi_tag != 0 && x.abi_tag == 0)))
+             (m.qualifier && abi_tag != nullptr && x.abi_tag == nullptr)))
             /* a local's, a second tag, or a tag the member's declaration
                lacks (clang: it must precede the definition) */
             return not_supported_because(

@@ -95,7 +95,7 @@ bool dump_parsing_selftest(common::Buffer *out)
         ok &= parsing_check(
             out, names.lookup_unqualified(x) == NameKind::NotDeclared,
             "a namespace's member is not found outside it");
-        ScopeIndex found = 0;
+        ScopeIndex found = nullptr;
         ok &= parsing_check(
             out,
             names.lookup_qualified(DeclaredNames::global_namespace, N, found) ==
@@ -125,14 +125,15 @@ bool dump_parsing_selftest(common::Buffer *out)
     }
     {
         SyntaxTree tree;
-        NodeIndex a = tree.make(SyntaxKind::Unparsed, {}, 0, TokenIndex{2});
+        NodeIndex a =
+            tree.make(SyntaxKind::Unparsed, {}, nullptr, TokenIndex{2});
         size_t size = tree.size();
         NodeIndex b =
             tree.make(SyntaxKind::Unparsed, {}, TokenIndex{2}, TokenIndex{3});
         SyntaxChild both[] = {SyntaxChild::node(a), SyntaxChild::node(b),
                               SyntaxChild::token(TokenIndex{3})};
-        NodeIndex seq =
-            tree.make(SyntaxKind::DeclarationSeq, {both, 3}, 0, TokenIndex{4});
+        NodeIndex seq = tree.make(SyntaxKind::DeclarationSeq, {both, 3},
+                                  nullptr, TokenIndex{4});
         ok &= parsing_check(out,
                             tree[seq].child_count == 3 &&
                                 tree.children(seq)[1].node() == b &&
@@ -148,8 +149,8 @@ bool dump_parsing_selftest(common::Buffer *out)
                                 tree.count(SyntaxKind::Unparsed) == 1 &&
                                 tree.count(SyntaxKind::DeclarationSeq) == 0,
                             "truncate takes back the nodes of a failed parse");
-        NodeIndex c =
-            tree.make(SyntaxKind::DeclarationSeq, {both, 1}, 0, TokenIndex{2});
+        NodeIndex c = tree.make(SyntaxKind::DeclarationSeq, {both, 1}, nullptr,
+                                TokenIndex{2});
         ok &= parsing_check(out,
                             c == b && tree[c].first_child == 0 &&
                                 tree.children(c)[0].node() == a,
@@ -353,7 +354,7 @@ void dump_parsing(const DumpRequest &r, const SyntaxTree &tree,
     if (r.has(DumpOutput::Syntax))
         tree.dump(tree.root, tokens, out);
     if (r.has(DumpOutput::ExpressionClaims))
-        dump_expression_claims(tree, tokens, tree.root, 0, false, out);
+        dump_expression_claims(tree, tokens, tree.root, nullptr, false, out);
     if (r.has(DumpOutput::DeclaratorClaims))
         DeclaratorClaims(tree, tokens, p, out).write(SyntaxRef(tree.root));
     if (r.has(DumpOutput::Declarations)) {

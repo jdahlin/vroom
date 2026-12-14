@@ -1536,7 +1536,7 @@ static CodegenValue walk_cast_emit_t(CodegenContext *e, uint32_t n)
                         } else {
                             selected = 8;
                         }
-                        part.width = static_cast<uint16_t>(selected);
+                        part.width = selected;
                         part.is_signed = src.is_signed && bit + 8 >= src.width;
                         part.is_bitfield = 0;
                         v = walk_bitfield_split_load_t<Target>(
@@ -1902,7 +1902,7 @@ void walk_vla_sizes_evaluate_t(CodegenContext *e, cc::AstQualifiedType t,
             Target::op_tfree(e, r);
             W->vla_generations[a->n] = W->generation;
             W->vla_instances[a->n] = W->instance;
-            W->vla_offsets[a->n] = static_cast<int64_t>(l.offset);
+            W->vla_offsets[a->n] = l.offset;
         }
         t = a->base;
     }
@@ -2034,8 +2034,7 @@ void walk_vla_declare_t(CodegenContext *e, uint32_t s, bool zero)
         z = Target::op_toreg(e, &zv);
         {
             CodegenLvalue d = {.kind = CodegenLvalueRegister,
-                               .register_number =
-                                   static_cast<uint8_t>(p.register_number),
+                               .register_number = p.register_number,
                                .align = 8};
 
             Target::op_store(e, z, &d, 8);
@@ -4908,7 +4907,7 @@ static CodegenValue walk_builtin_emit_t(CodegenContext *e, uint32_t n)
                 } else {
                     selected = static_cast<uint8_t>(rb);
                 }
-                sl.register_number = static_cast<uint8_t>(selected);
+                sl.register_number = selected;
                 sl.offset = (k < na ? k : k - na) *
                             static_cast<int64_t>(codegen_type_size(c, ae));
                 if (codegen_type_is_bool_vector(c, at)) {

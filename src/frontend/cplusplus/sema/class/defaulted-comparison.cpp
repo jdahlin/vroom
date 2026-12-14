@@ -417,7 +417,7 @@ AnalysisResult SemanticAnalysis::defaulted_equality(
     TokenIndex at, const OwnedArray<uint32_t> &parameters, SemanticIndex &block)
 {
     EntityIndex compared = defaulted_comparison;
-    ScopedValue<EntityIndex> clear_compared(defaulted_comparison, 0);
+    ScopedValue<EntityIndex> clear_compared(defaulted_comparison, nullptr);
     const Entity x = entity_table[compared];
     entity_table[last_declared].inline_ = true;
     entity_table[last_declared].compares_scalars =
@@ -467,8 +467,8 @@ AnalysisResult SemanticAnalysis::defaulted_equality(
                     cname = "partial_ordering";
             }
             EntityIndex std_ns =
-                entity_table.find(0, tokens.pp.identifier("std", 3) + 1);
-            EntityIndex cat_e = 0;
+                entity_table.find(nullptr, tokens.pp.identifier("std", 3) + 1);
+            EntityIndex cat_e = nullptr;
             if (std_ns && is_namespace(std_ns))
                 cat_e =
                     lookup_in_namespace(
@@ -488,7 +488,7 @@ AnalysisResult SemanticAnalysis::defaulted_equality(
         }
     }
     for (uint32_t i = 0; i < x.details().base_count + x.member_count; i++) {
-        EntityIndex member = 0, base = 0;
+        EntityIndex member = nullptr, base = nullptr;
         QualifiedType type;
         if (i < x.details().base_count) {
             base =

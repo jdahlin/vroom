@@ -154,7 +154,8 @@ bool SemanticAnalysis::grants(EntityIndex k, EntityIndex e) const
    [class.local]/1 gives a local class its function's access. */
 bool SemanticAnalysis::in_friend_of(EntityIndex k) const
 {
-    std::array<EntityIndex, 4> starts = {0, defining_class, 0, access_class};
+    std::array<EntityIndex, 4> starts = {nullptr, defining_class, nullptr,
+                                         access_class};
     if (function_state.active)
         starts[0] = function_state.function;
     if (!is_namespace(current_scope))
@@ -181,7 +182,7 @@ EntityIndex SemanticAnalysis::local_scope_of(EntityIndex c) const
     while (!is_namespace(k) && entity_table[k].kind == Entity::Kind::ClassType)
         k = entity_table[k].enclosing;
     if (is_namespace(k))
-        return 0;
+        return nullptr;
     return k;
 }
 
@@ -370,7 +371,7 @@ AnalysisResult SemanticAnalysis::friend_elaborated_class(EntityIndex c,
     if (type.size() == 3 || template_keyword) {
         /* a qualified name: [basic.lookup.elab]/3, a class declared
            before */
-        TypeIndex named = 0;
+        TypeIndex named = nullptr;
         declaring_specializations++;
         /* ([temp.friend]/1: N::X<args> too names a specialization only,
            choosing no pattern: V8's friend struct
@@ -401,7 +402,7 @@ AnalysisResult SemanticAnalysis::friend_elaborated_class(EntityIndex c,
         /* [temp.friend]/1: "A friend of a class or class template can be
            ... a specialization of a function template or class template":
            the specialization named */
-        TypeIndex named = 0;
+        TypeIndex named = nullptr;
         Qualifiers cv = cv_none;
         declaring_specializations++;
         /* [dcl.type.elab]/3: an elaborated-type-specifier's template-id
@@ -431,8 +432,8 @@ AnalysisResult SemanticAnalysis::friend_elaborated_class(EntityIndex c,
             naming_friend = tokens.identifier(
                 first_element(first_element(type.elements(1)).elements())
                     .token());
-        AnalysisResult r =
-            template_type(first_element(type.elements(1)), 0, false, named, cv);
+        AnalysisResult r = template_type(first_element(type.elements(1)),
+                                         nullptr, false, named, cv);
         naming_friend = outer_naming;
         declaring_specializations--;
         if (r != AnalysisResult::WellFormed)
@@ -501,7 +502,7 @@ AnalysisResult SemanticAnalysis::friend_elaborated_class(EntityIndex c,
         /* /11: "a prior declaration is looked up without considering
            scopes that are outside the innermost enclosing non-class
            scope" (friend class X; in a local class is a local X, not ::X) */
-        found.entity = 0;
+        found.entity = nullptr;
     if (found.entity) {
         const Entity &x = entity_table[found.entity];
         /* [dcl.type.elab]/2: "If the identifier ... resolves to a
@@ -630,7 +631,7 @@ EntityIndex SemanticAnalysis::overload_with_parameters(EntityIndex first,
         if (same_parameters(type_table, entity_table[o].type.unqualified(),
                             type.unqualified()))
             return o;
-    return 0;
+    return nullptr;
 }
 
 /* a function of block_declared whose name and parameter-type-list are
@@ -647,7 +648,7 @@ EntityIndex SemanticAnalysis::declared_unbound(EntityIndex scope, uint32_t name,
                             type.unqualified()))
             return e;
     }
-    return 0;
+    return nullptr;
 }
 
 /*
@@ -983,7 +984,7 @@ AnalysisResult SemanticAnalysis::friend_function(EntityIndex c, SyntaxRef n,
             n, "class.friend",
             "a friend function in a namespace with unknown names or the name "
             "bound by a using-declaration");
-    EntityIndex befriended = 0;
+    EntityIndex befriended = nullptr;
     /* (templates of another namespace alone: none of the namespace's own
        functions to redeclare) */
     if (using_bound && entity_table[prior].enclosing != space)
@@ -1247,7 +1248,7 @@ AnalysisResult SemanticAnalysis::local_friend_function(
         return not_supported_because(n, "class.friend",
                                      "a local friend function whose name "
                                      "lookup is unknown or ambiguous");
-    EntityIndex befriended = 0;
+    EntityIndex befriended = nullptr;
     if (found.entity && !is_namespace(found.found_in) &&
         entity_table[found.entity].kind == Entity::Kind::Function)
         befriended = overload_with_parameters(found.entity, type);
@@ -1467,7 +1468,7 @@ AnalysisResult SemanticAnalysis::friend_member_function(
             n, "class.friend",
             "a friend member function of an unhandled form (such as a "
             "conversion function or allocation function)");
-    EntityIndex befriended = 0;
+    EntityIndex befriended = nullptr;
     bool special = (m.destructor || no_type) && !m.conversion_function;
     bool assignment =
         m.operator_function && m.implemented == PreprocessingOpOrPunc::Equal;
@@ -1816,7 +1817,7 @@ EntityIndex SemanticAnalysis::friend_defined_by(SyntaxRef n,
     for (const FriendDefinition &d : friend_definitions)
         if (d.definition == n && d.granting == c)
             return d.function;
-    return 0;
+    return nullptr;
 }
 
 /*
@@ -1856,7 +1857,7 @@ EntityIndex SemanticAnalysis::declare_friend_equality(EntityIndex c,
 {
     if (entity_table[f].details().implemented !=
         PreprocessingOpOrPunc::Spaceship)
-        return 0;
+        return nullptr;
     /* (declared with the friend declaration, in the complete-class context
        of the outermost class too) */
     for (const FriendDefinition &d : friend_definitions)
@@ -1866,12 +1867,12 @@ EntityIndex SemanticAnalysis::declare_friend_equality(EntityIndex c,
     /* "If the class definition does not explicitly declare an == operator
        function": a member of any parameters, or a friend, is one */
     if (entity_table.find(c, eq_name))
-        return 0;
+        return nullptr;
     for (const FriendRecord &fr : friends)
         if (fr.granting == c && fr.befriended &&
             entity_table[fr.befriended].kind == Entity::Kind::Function &&
             entity_table[fr.befriended].name == eq_name)
-            return 0;
+            return nullptr;
     EntityIndex space = enclosing_namespace(c);
     TypeIndex fn_t = entity_table[f].type.unqualified();
     const struct Type &ft = type_table[fn_t];
@@ -1888,7 +1889,7 @@ EntityIndex SemanticAnalysis::declare_friend_equality(EntityIndex c,
     if (EntityIndex prior = entity_table.find(space, eq_name))
         if (entity_table[prior].kind == Entity::Kind::Function &&
             overload_with_parameters(prior, eq_type))
-            return 0;
+            return nullptr;
     EntityIndex eq = entity_table.make(Entity::Kind::Function, eq_name, space);
     Entity &made = entity_table[eq];
     made.type = eq_type;

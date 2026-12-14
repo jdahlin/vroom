@@ -87,7 +87,7 @@ NodeIndex Parser::structured_binding_identifiers()
         finish_node(SyntaxKind::IdentifierList, mark, first);
     if (!accept(PreprocessingOpOrPunc::RightBracket))
         return expected("']' to end the identifier-list", "dcl.struct.bind");
-    return 0;
+    return nullptr;
 }
 
 } // namespace cplusplus

@@ -57,18 +57,18 @@ SemanticAnalysis::explicit_specialization_nominated(TemplateDeclaration t,
 {
     SyntaxRef head = t.template_head();
     if (!head)
-        return 0;
+        return nullptr;
     for (TokenIndex i = nested.first_token(); i < nested.end_token(); i++) {
         if (tokens[i].kind != TokenKind::Identifier)
             continue;
         for (TokenIndex k = head.first_token(); k < head.end_token(); k++)
             if (tokens[k].kind == TokenKind::Identifier &&
                 tokens.identifier(k) == tokens.identifier(i))
-                return 0;
+                return nullptr;
     }
     EntityIndex c = plain_class_nominated(nested);
     if (!c || !is_explicit_specialization(c))
-        return 0;
+        return nullptr;
     return c;
 }
 
@@ -262,7 +262,7 @@ VPRIV SyntaxRef out_of_class_class_member(SyntaxRef only,
                                           bool partial)
 {
     if (!only || !only.is(SyntaxKind::ClassSpecifier))
-        return 0;
+        return nullptr;
     auto head = only.class_specifier().class_head();
     DeclarationTail heading(head, 0);
     DeclarationTail name_parts(SyntaxRef(heading.second), 0);
@@ -272,7 +272,7 @@ VPRIV SyntaxRef out_of_class_class_member(SyntaxRef only,
         !name_parts.first.is(SyntaxKind::NestedNameSpecifier) ||
         !first_element(name_parts.first.elements())
              .is(SyntaxKind::SimpleTemplateId))
-        return 0;
+        return nullptr;
     /* [temp.class.spec]/6: a member class template of a member class,
        O<T>::C::X<U*>, of its partial specializations only */
     SyntaxElement nested = name_parts.first;
@@ -296,7 +296,7 @@ VPRIV SyntaxRef out_of_class_class_member(SyntaxRef only,
         return first_element(nested.elements());
     }
     if (!class_name.is_identifier())
-        return 0;
+        return nullptr;
     if (name)
         name.value() = class_name.token();
     return first_element(nested.elements());
@@ -308,7 +308,7 @@ VPRIV SyntaxRef out_of_class_member_enum(SyntaxRef only,
                                          Optional<TokenIndex &> name)
 {
     if (!only || !only.is(SyntaxKind::EnumSpecifier) || !only.size())
-        return 0;
+        return nullptr;
     SyntaxElement head = first_element(only.elements());
     if (!head.is(SyntaxKind::EnumHead))
         head = only;
@@ -322,12 +322,12 @@ VPRIV SyntaxRef out_of_class_member_enum(SyntaxRef only,
         if (nested.size() < 2 ||
             !first_element(nested.elements(nested.size() - 2))
                  .is(SyntaxKind::SimpleTemplateId))
-            return 0;
+            return nullptr;
         if (name)
             name.value() = last_element(part.elements()).token();
         return nested;
     }
-    return 0;
+    return nullptr;
 }
 
 /* a template-declaration whose declaration is a simple-declaration */
@@ -396,10 +396,10 @@ SemanticAnalysis::template_simple_declaration(TemplateDeclaration t,
                 t, "temp.pre",
                 "an attributed declaration of a variable specialization");
         if (SyntaxRef id = variable_specialization_id(s))
-            return variable_partial_specialization(t, s, id, 0);
+            return variable_partial_specialization(t, s, id, nullptr);
         /* [dcl.meaning]/1: the same named by a qualified template-id,
            template<class T> constexpr bool N::v<T*> = true; */
-        EntityIndex qualifier = 0;
+        EntityIndex qualifier = nullptr;
         if (SyntaxRef id = qualified_variable_specialization_id(s, qualifier))
             return variable_partial_specialization(t, s, id, qualifier);
         /* [temp.static]/1: a static data member of a class template,
@@ -415,8 +415,8 @@ SemanticAnalysis::template_simple_declaration(TemplateDeclaration t,
     if (s.size() == 3 && !lead &&
         plain.first.is(SyntaxKind::DeclSpecifierSeq)) {
         if (SyntaxRef id = variable_specialization_id(s))
-            return variable_partial_specialization(t, s, id, 0);
-        EntityIndex qualifier = 0;
+            return variable_partial_specialization(t, s, id, nullptr);
+        EntityIndex qualifier = nullptr;
         if (SyntaxRef id = qualified_variable_specialization_id(s, qualifier))
             return variable_partial_specialization(t, s, id, qualifier);
         /* [temp.class.spec]/6: in a namespace that does not enclose the
@@ -854,9 +854,9 @@ AnalysisResult SemanticAnalysis::declare_template_parameters(
        reserved first, a template template-parameter's inner parameters
        (declared as it is met, so that a later parameter's type can use
        it) come after them */
-    for (size_t i = 0; i < parameters.size(); i++) {
-        template_parameter_entities.append(0);
-        template_parameter_nodes.append(parameters[i]);
+    for (auto parameter : parameters) {
+        template_parameter_entities.append(nullptr);
+        template_parameter_nodes.append(parameter);
         template_parameter_default_names.append(first);
     }
     for (size_t i = 0; i < parameters.size(); i++) {
@@ -880,7 +880,7 @@ AnalysisResult SemanticAnalysis::declare_template_parameters(
                                        "shall not be redeclared within its "
                                        "scope",
                                        "temp.local");
-        EntityIndex e = 0;
+        EntityIndex e = nullptr;
         if (form.template_template) {
             e = entity_table.make(Entity::Kind::TemplateEntity, name, scope);
             template_templates.append(static_cast<uint32_t>(i));
@@ -1125,7 +1125,7 @@ TemplateRef SemanticAnalysis::function_template_of(EntityIndex held,
                                                    bool member) const
 {
     if (!held)
-        return 0;
+        return nullptr;
     const RecordChains &chains = held_templates();
     for (uint32_t i = chains.first(held); i; i = chains.after(i)) {
         const FunctionTemplate &f =
@@ -1134,7 +1134,7 @@ TemplateRef SemanticAnalysis::function_template_of(EntityIndex held,
             is_namespace(entity_table[f.entity].enclosing) != member)
             return TemplateRef::from_number(i);
     }
-    return 0;
+    return nullptr;
 }
 
 /* whether the qualified name whose last component starts at t is a
@@ -1184,13 +1184,13 @@ bool SemanticAnalysis::nonstatic_member_templates_alone(EntityIndex e) const
 EntityIndex SemanticAnalysis::member_templates_of(EntityIndex e) const
 {
     if (!e)
-        return 0;
+        return nullptr;
     if (entity_table[e].kind == Entity::Kind::Function)
         return entity_table[e].details().member_templates;
     if (entity_table[e].kind == Entity::Kind::None &&
         member_function_template_of(e))
         return e;
-    return 0;
+    return nullptr;
 }
 
 void SemanticAnalysis::function_template_overloads(
@@ -1208,7 +1208,7 @@ void SemanticAnalysis::function_template_overloads(
         return s;
     };
     bool in_ns = is_namespace(entity_table[held].enclosing);
-    EntityIndex base_ns = 0;
+    EntityIndex base_ns = nullptr;
     uint32_t held_id = entity_table[held].name;
     if (in_ns)
         base_ns = non_inline_ns(entity_table[held].enclosing);
@@ -1315,7 +1315,7 @@ void SemanticAnalysis::inline_set_functions(EntityIndex held,
 TemplateRef SemanticAnalysis::class_template_of(EntityIndex e) const
 {
     if (!e)
-        return 0;
+        return nullptr;
     /* [temp.local]/1: "the injected-class-name can be used as a
        template-name or a type-name.  When it is used with a
        template-argument-list ... it refers to the specified class template
@@ -1350,13 +1350,13 @@ SemanticAnalysis::template_of_form(EntityIndex e,
                                    bool FunctionTemplate::*form) const
 {
     if (!e)
-        return 0;
+        return nullptr;
     const RecordChains &chains = held_templates();
     for (uint32_t i = chains.first(e); i; i = chains.after(i))
         if (function_templates[TemplateRef::from_number(i)].*form &&
             !function_templates[TemplateRef::from_number(i)].unusable)
             return TemplateRef::from_number(i);
-    return 0;
+    return nullptr;
 }
 
 /* the simple-template-id id's template-name, an identifier, looked up
@@ -1604,10 +1604,10 @@ SyntaxRef SemanticAnalysis::sole_decl_specifier(SyntaxRef declaration) const
 {
     SyntaxElement seq = first_element(declaration.elements());
     if (declaration.size() != 2 || !seq.is(SyntaxKind::DeclSpecifierSeq))
-        return 0;
+        return nullptr;
     SyntaxElement sole = first_element(seq.elements());
     if (seq.size() != 1 || sole.is_token())
-        return 0;
+        return nullptr;
     return sole;
 }
 
@@ -2002,7 +2002,7 @@ AnalysisResult SemanticAnalysis::template_type(SyntaxRef id, EntityIndex scope,
                               "the template's constraints are not satisfied",
                               "temp.names");
     }
-    EntityIndex c = 0;
+    EntityIndex c = nullptr;
     VTRY(r, instantiate_class(id, ct, &arguments[0], arguments.size(), c,
                               !(qualified && explicit_instantiating)));
     type = entity_table[c].type.unqualified();
@@ -2020,19 +2020,19 @@ TemplateRef SemanticAnalysis::bound_template_template_of(SyntaxRef id) const
         first = first_element(first.elements());
     if (!first.is_token() ||
         tokens[first.token()].kind != TokenKind::Identifier)
-        return 0;
+        return nullptr;
     uint32_t name = tokens.identifier(first.token());
     bound_templates_by_name.update(
         bound_template_templates,
         [](const BoundTemplateTemplate &b) { return b.name; });
     if (!bound_templates_by_name.first(name))
-        return 0;
+        return nullptr;
     LookupResult x = lookup_unqualified(name, LookupFilter::Any);
     EntityIndex named = x.entity;
     if (!named)
         named = x.unknown_entity;
     if (!named)
-        return 0;
+        return nullptr;
     /* the latest of them whose parameter has defaults and is declared by
        the template id is written in (several templates' parameters of one
        name may be bound to one argument; the definition of a member
@@ -2255,7 +2255,7 @@ AnalysisResult SemanticAnalysis::template_id_arguments_scoped(
                    the template is instantiated */
                 /* an alias's pack bound to such a pattern, to mangle its
                    type-id (alias_template_specialization): the element */
-                EntityIndex bound_pattern = 0;
+                EntityIndex bound_pattern = nullptr;
                 if (end == first + 1 &&
                     tokens[first].kind == TokenKind::Identifier)
                     bound_pattern = lookup_unqualified(tokens.identifier(first),
@@ -2430,7 +2430,8 @@ uint32_t SemanticAnalysis::parameter_position_named(TokenIndex at,
 {
     if (tokens[at].kind != TokenKind::Identifier)
         return count;
-    if (at > 0 && tokens[at - 1].kind == TokenKind::OperatorOrPunctuator) {
+    if (at > nullptr &&
+        tokens[at - 1].kind == TokenKind::OperatorOrPunctuator) {
         PreprocessingOpOrPunc op =
             preprocessing_op_or_punc_primary(tokens[at - 1].op_or_punc);
         if (op == PreprocessingOpOrPunc::ColonColon ||

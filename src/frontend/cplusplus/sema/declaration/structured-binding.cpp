@@ -81,7 +81,7 @@ AnalysisResult SemanticAnalysis::binding_variable(SyntaxRef n,
         entity_table[v].linkage_of_name = binding_storage;
     InitializedValue value;
     AnalysisResult r = AnalysisResult::WellFormed;
-    EntityIndex constrained = 0;
+    EntityIndex constrained = nullptr;
     contains_placeholder(type, none_value, constrained);
     if (constrained)
         return ill_formed(n,
@@ -137,7 +137,7 @@ SemanticAnalysis::array_binding_object(SyntaxRef n, TokenIndex at,
                                        ExpressionMeaning &m, const Specified &s,
                                        bool direct, EntityIndex &e)
 {
-    EntityIndex from = 0;
+    EntityIndex from = nullptr;
     /* (automatic only: structured_binding_declaration) */
     VTRY(r, binding_variable(n, m, reference_to(placeholder_type(false), true),
                              false, InitForm::Copy, from));
@@ -177,8 +177,9 @@ AnalysisResult SemanticAnalysis::std_class_template(SyntaxRef n,
                                                     const char *name,
                                                     TemplateRef &template_index)
 {
-    template_index = 0;
-    EntityIndex std_ = entity_table.find(0, tokens.pp.identifier("std", 3) + 1);
+    template_index = nullptr;
+    EntityIndex std_ =
+        entity_table.find(nullptr, tokens.pp.identifier("std", 3) + 1);
     if (!std_ || !is_namespace(std_) || !std_namespace(std_))
         return AnalysisResult::WellFormed;
     LookupResult found = lookup_in_namespace(
@@ -236,8 +237,8 @@ AnalysisResult SemanticAnalysis::tuple_trait_member(
     SyntaxRef n, const char *trait, bool indexed, uint32_t i,
     QualifiedType type, const char *member, EntityIndex &found)
 {
-    found = 0;
-    TemplateRef ct = 0;
+    found = nullptr;
+    TemplateRef ct = nullptr;
     AnalysisResult r = std_class_template(n, trait, ct);
     if (r != AnalysisResult::WellFormed || !ct)
         return r;
@@ -257,7 +258,7 @@ AnalysisResult SemanticAnalysis::tuple_trait_member(
         VTRY_SET(r, index_argument(n, ct, i, a[0]));
     }
     a[count - 1].type = type;
-    EntityIndex c = 0;
+    EntityIndex c = nullptr;
     VTRY_SET(r, instantiate_class(n, ct, a.data(), count, c));
     require_complete(c);
     if (entity_table[c].kind != Entity::Kind::ClassType ||
@@ -286,7 +287,7 @@ AnalysisResult SemanticAnalysis::tuple_size_of(SyntaxRef n, QualifiedType type,
                                                bool &found, uint64_t &value)
 {
     found = false;
-    EntityIndex v = 0;
+    EntityIndex v = nullptr;
     VTRY(r, tuple_trait_member(n, "tuple_size", false, 0, type, "value", v));
     if (!v) {
         /* not complete, or no member value: a specialization of
@@ -321,7 +322,7 @@ AnalysisResult SemanticAnalysis::tuple_element_of(SyntaxRef n, uint32_t i,
                                                   QualifiedType type,
                                                   QualifiedType &element)
 {
-    EntityIndex t = 0;
+    EntityIndex t = nullptr;
     VTRY(r, tuple_trait_member(n, "tuple_element", true, i, type, "type", t));
     if (!t || entity_table[t].kind != Entity::Kind::TypedefName ||
         depends_on_template_parameter(entity_table[t].type))
@@ -455,7 +456,7 @@ AnalysisResult SemanticAnalysis::binding_get_call(SyntaxRef n, TokenIndex at,
         r, best_viable_function(n, candidates, none_value, arguments, chosen));
     const FunctionTemplate ft =
         function_templates[candidates[chosen].template_index];
-    EntityIndex specialization = 0;
+    EntityIndex specialization = nullptr;
     VTRY_SET(r, instantiate(n, ft.entity, &all[first_arguments[chosen]],
                             ft.parameter_count, specialization));
     return call_function(n, at, specialization, arguments, m);
@@ -504,7 +505,7 @@ AnalysisResult SemanticAnalysis::binding_members_class(SyntaxRef n,
                                          "an anonymous union or struct member");
         own++;
     }
-    EntityIndex with_members = 0;
+    EntityIndex with_members = nullptr;
     for (EntityIndex base_index : bases_of(x)) {
         EntityIndex b =
             type_table[entity_table[base_index].type.unqualified()].entity;
@@ -602,7 +603,7 @@ AnalysisResult SemanticAnalysis::structured_binding_declaration(
     /* [basic.scope.pdecl]/10: "The point of declaration of a structured
        binding is immediately after the identifier-list of the structured
        binding declaration." */
-    EntityIndex first_binding = 0;
+    EntityIndex first_binding = nullptr;
     for (TokenIndex t : names) {
         uint32_t name = tokens.identifier(t);
         /* a name the scope (or a block's conflicting scope) declares
@@ -688,7 +689,7 @@ AnalysisResult SemanticAnalysis::structured_binding_declaration(
                                       "or non-union class type",
                                       "dcl.pre"));
     }
-    EntityIndex e = 0;
+    EntityIndex e = nullptr;
     AnalysisResult r = AnalysisResult::WellFormed;
     if (array && !reference) {
         /* (of static storage duration: the reference the elements are
@@ -777,7 +778,7 @@ AnalysisResult SemanticAnalysis::structured_binding_declaration(
                 if (r == AnalysisResult::WellFormed)
                     r = binding_get_call(declaration, names[k], k, e, type,
                                          call);
-                EntityIndex v = 0;
+                EntityIndex v = nullptr;
                 if (r == AnalysisResult::WellFormed)
                     r = binding_variable(
                         declaration, call,
@@ -799,7 +800,7 @@ AnalysisResult SemanticAnalysis::structured_binding_declaration(
            lvalue that refers to the member mi of e and whose type is cv Ti,
            where Ti is the declared type of that member; the referenced
            type is cv Ti." */
-        EntityIndex holder = 0;
+        EntityIndex holder = nullptr;
         r = binding_members_class(declaration, object.entity, holder);
         if (r != AnalysisResult::WellFormed)
             return give_up(r);
@@ -901,7 +902,7 @@ AnalysisResult SemanticAnalysis::structured_binding_use(TokenIndex t,
         bool deferred = false, plain = false;
         VTRY(captured, captured_entity(t, b, m, deferred, plain));
         if (!plain) {
-            m.entity = 0;
+            m.entity = nullptr;
             m.binding = b;
             return AnalysisResult::WellFormed;
         }
@@ -922,7 +923,7 @@ AnalysisResult SemanticAnalysis::structured_binding_use(TokenIndex t,
     }
     if (r != AnalysisResult::WellFormed)
         return r;
-    m.entity = 0;
+    m.entity = nullptr;
     m.binding = b;
     return AnalysisResult::WellFormed;
 }

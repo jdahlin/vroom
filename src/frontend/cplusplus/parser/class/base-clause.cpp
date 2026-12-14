@@ -29,7 +29,7 @@ NodeIndex Parser::base_clause(ScopeIndex derived)
     add_token(); /* : */
     if (!comma_list(SyntaxKind::BaseSpecifierList,
                     [this, derived] { base_specifier(derived); }))
-        return 0;
+        return nullptr;
     return finish_node(SyntaxKind::BaseClause, mark, first);
 }
 
@@ -47,7 +47,7 @@ NodeIndex Parser::base_specifier(ScopeIndex derived)
     TokenIndex first = position;
     attribute_specifier_seq();
     if (failed())
-        return 0;
+        return nullptr;
     auto access = [&] {
         return accept(StandardKeyword::Private) ||
                accept(StandardKeyword::Protected) ||
@@ -63,7 +63,7 @@ NodeIndex Parser::base_specifier(ScopeIndex derived)
        type is no base ([dcl.type.class.deduct]/2) */
     if (at_identifier() && !at(PreprocessingOpOrPunc::Less, 1) &&
         !at(PreprocessingOpOrPunc::ColonColon, 1)) {
-        ScopeIndex found = 0;
+        ScopeIndex found = nullptr;
         if (names.lookup_unqualified(tokens.identifier(position), found) ==
                 NameKind::TemplateName &&
             !(found && names.encloses_current(found)))
@@ -72,11 +72,11 @@ NodeIndex Parser::base_specifier(ScopeIndex derived)
                             "class.derived", position);
     }
     uint64_t before = names.dependent_found;
-    ScopeIndex base = 0;
+    ScopeIndex base = nullptr;
     TokenIndex name_first = position;
     class_or_decltype(&base);
     if (failed())
-        return 0;
+        return nullptr;
     bool concrete = names.dependent_found == before;
     /* [class.derived]/2, [class.mem]/6: the class's own name, in a template
        definition too (a simple-template-id may name another
@@ -103,7 +103,7 @@ NodeIndex Parser::base_specifier(ScopeIndex derived)
         names.set_unknown_base(derived);
     }
     if (pending.size() == mark + 1)
-        return 0;
+        return nullptr;
     return finish_node(SyntaxKind::BaseSpecifier, mark, first);
 }
 
@@ -155,7 +155,7 @@ void Parser::add_argument_bases(ScopeIndex derived, TokenIndex first,
             continue;
         }
         bool nested = at(PreprocessingOpOrPunc::ColonColon, 1);
-        ScopeIndex found = 0;
+        ScopeIndex found = nullptr;
         NameKind kind = NameKind::NotDeclared;
         if (!qualified)
             kind = names.lookup_unqualified(tokens.identifier(position), found);
@@ -196,17 +196,17 @@ void Parser::add_argument_bases(ScopeIndex derived, TokenIndex first,
  */
 NodeIndex Parser::class_or_decltype(ScopeIndex *region)
 {
-    *region = 0;
+    *region = nullptr;
     size_t mark = begin_node();
     TokenIndex first = position;
     if (at(StandardKeyword::Decltype) &&
         !at(PreprocessingOpOrPunc::ColonColon, group_end(1)))
         return decltype_specifier();
-    ScopeIndex scope = 0;
+    ScopeIndex scope = nullptr;
     bool known = false;
     NodeIndex qualifier = nested_name_specifier(&scope, &known);
     if (failed())
-        return 0;
+        return nullptr;
     bool dependent_qualifier = qualifier && qualifier_dependent;
     bool template_keyword = qualifier && accept(StandardKeyword::Template);
     if (!at_identifier())
@@ -215,7 +215,7 @@ NodeIndex Parser::class_or_decltype(ScopeIndex *region)
     size_t id_mark = begin_node();
     TokenIndex id_first = position;
     add_token();
-    ScopeIndex found = 0;
+    ScopeIndex found = nullptr;
     NameKind kind = NameKind::NotDeclared;
     if (!qualifier)
         kind = names.lookup_unqualified(name, found);
@@ -228,7 +228,7 @@ NodeIndex Parser::class_or_decltype(ScopeIndex *region)
                             "temp.names", id_first);
         template_id_rest(id_mark, id_first, SyntaxKind::SimpleTemplateId);
         if (failed())
-            return 0;
+            return nullptr;
         /* a specialization's members are the primary template's, as far
            as the parser knows them */
         if (kind == NameKind::TemplateName && found &&
@@ -246,7 +246,7 @@ NodeIndex Parser::class_or_decltype(ScopeIndex *region)
             }
         }
         if (!qualifier)
-            return 0;
+            return nullptr;
         return finish_node(SyntaxKind::ClassOrDecltype, mark, first);
     }
     if (template_keyword)
@@ -282,7 +282,7 @@ NodeIndex Parser::class_or_decltype(ScopeIndex *region)
         found && names.kind_of(found) == ScopeKind::Class)
         *region = found;
     if (!qualifier)
-        return 0;
+        return nullptr;
     return finish_node(SyntaxKind::ClassOrDecltype, mark, first);
 }
 

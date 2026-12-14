@@ -32,12 +32,12 @@ NodeIndex Parser::initializer()
         add_token();
         initializer_clause();
         if (failed())
-            return 0;
+            return nullptr;
         return finish_node(SyntaxKind::BraceOrEqualInitializer, mark, first);
     }
     if (at(PreprocessingOpOrPunc::LeftBrace)) {
         if (list_initialization_missing())
-            return 0;
+            return nullptr;
         return braced_init_list();
     }
     if (at(PreprocessingOpOrPunc::LeftParenthesis)) {
@@ -47,12 +47,12 @@ NodeIndex Parser::initializer()
                             "dcl.init");
         expression_list();
         if (failed())
-            return 0;
+            return nullptr;
         if (!accept(PreprocessingOpOrPunc::RightParenthesis))
             return expected("')' to close the initializer", "dcl.init");
         return finish_node(SyntaxKind::Initializer, mark, first);
     }
-    return 0;
+    return nullptr;
 }
 
 /*
@@ -113,7 +113,7 @@ NodeIndex Parser::braced_init_list()
     NestingLevel level(*this);
     if (!nesting_within_limit("an initializer nested no deeper than this "
                               "implementation's limit"))
-        return 0;
+        return nullptr;
     size_t mark = begin_node();
     TokenIndex first = position;
     add_token(); /* { */
@@ -132,7 +132,7 @@ NodeIndex Parser::braced_init_list()
             initializer_list(true);
         }
         if (failed())
-            return 0;
+            return nullptr;
         accept(PreprocessingOpOrPunc::Comma);
     }
     if (!accept(PreprocessingOpOrPunc::RightBrace))
@@ -154,7 +154,7 @@ NodeIndex Parser::initializer_list(bool in_braces)
     size_t mark = begin_node();
     TokenIndex first = position;
     unsigned count = 0;
-    NodeIndex n = 0;
+    NodeIndex n = nullptr;
     bool expansion = false;
     for (;;) {
         /* [ext.clang] C99's designators in C++: an initializer-list that
@@ -165,10 +165,10 @@ NodeIndex Parser::initializer_list(bool in_braces)
                            at(PreprocessingOpOrPunc::Equal, group_end(0)))))
             return beyond_this_step();
         if (!in_braces && list_initialization_missing())
-            return 0;
+            return nullptr;
         n = initializer_clause();
         if (failed())
-            return 0;
+            return nullptr;
         /* [temp.variadic]/5: a pack expansion, the ... the list's child
            after its clause */
         if (accept(PreprocessingOpOrPunc::Ellipsis))
@@ -204,7 +204,7 @@ NodeIndex Parser::designated_initializer_list()
     size_t mark = begin_node();
     TokenIndex first = position;
     unsigned count = 0;
-    NodeIndex n = 0;
+    NodeIndex n = nullptr;
     for (;;) {
         size_t clause_mark = begin_node();
         TokenIndex clause_first = position;
@@ -228,13 +228,13 @@ NodeIndex Parser::designated_initializer_list()
             add_token();
             initializer_clause();
             if (failed())
-                return 0;
+                return nullptr;
             finish_node(SyntaxKind::BraceOrEqualInitializer, initializer_mark,
                         initializer_first);
         } else if (at(PreprocessingOpOrPunc::LeftBrace)) {
             braced_init_list();
             if (failed())
-                return 0;
+                return nullptr;
         } else {
             return expected("a brace-or-equal-initializer after the "
                             "designator",

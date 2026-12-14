@@ -38,7 +38,7 @@ NodeIndex Parser::concept_definition()
     names.declare(name, NameKind::ConceptName);
     binary_expression(0); /* logical-or-expression */
     if (failed())
-        return 0;
+        return nullptr;
     if (!accept(PreprocessingOpOrPunc::Semicolon))
         return expected("';' after the concept-definition", "temp.concept");
     return finish_node(SyntaxKind::ConceptDefinition, mark, first);
@@ -91,14 +91,14 @@ NodeIndex Parser::deduction_guide()
     TokenIndex first = position;
     attribute_specifier_seq();
     if (failed())
-        return 0;
+        return nullptr;
     if (at(StandardKeyword::Explicit)) {
         if (at(PreprocessingOpOrPunc::LeftParenthesis, 1))
             explicit_specifier();
         else
             add_token();
         if (failed())
-            return 0;
+            return nullptr;
     }
     add_token(); /* template-name */
     /* ( parameter-declaration-clause ) as a function declarator's
@@ -106,7 +106,7 @@ NodeIndex Parser::deduction_guide()
        function type from; no qualifier follows before the arrow */
     parameters_and_qualifiers(none_value);
     if (failed())
-        return 0;
+        return nullptr;
     if (!accept(PreprocessingOpOrPunc::Arrow))
         return expected("'->' in the deduction-guide", "temp.deduct.guide");
     if (!at_identifier() || !at(PreprocessingOpOrPunc::Less, 1))
@@ -116,7 +116,7 @@ NodeIndex Parser::deduction_guide()
     add_token();
     template_id_rest(id_mark, id_first, SyntaxKind::SimpleTemplateId);
     if (failed())
-        return 0;
+        return nullptr;
     if (!accept(PreprocessingOpOrPunc::Semicolon))
         return expected("';' after the deduction-guide", "temp.deduct.guide");
     return finish_node(SyntaxKind::DeductionGuide, mark, first);

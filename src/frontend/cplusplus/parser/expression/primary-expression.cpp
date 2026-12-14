@@ -36,7 +36,7 @@ NodeIndex Parser::primary_expression()
        that are literals) */
     if (peek().literal != LiteralKind::None || at(StandardKeyword::This)) {
         add_token();
-        return 0;
+        return nullptr;
     }
     if (at(PreprocessingOpOrPunc::LeftParenthesis)) {
         if (at(PreprocessingOpOrPunc::LeftBrace, 1)) {
@@ -49,7 +49,7 @@ NodeIndex Parser::primary_expression()
             add_token();
             compound_statement();
             if (failed())
-                return 0;
+                return nullptr;
             if (!accept(PreprocessingOpOrPunc::RightParenthesis))
                 return expected("')' to close the statement expression",
                                 "expr.prim.paren");
@@ -63,7 +63,7 @@ NodeIndex Parser::primary_expression()
         add_token();
         expression();
         if (failed())
-            return 0;
+            return nullptr;
         if (!accept(PreprocessingOpOrPunc::RightParenthesis))
             return expected("')' to close the parenthesized expression",
                             "expr.prim.paren");
@@ -97,7 +97,7 @@ NodeIndex Parser::primary_expression()
         return clang_convertvector_expression();
     if (at(ExtensionKeyword::PredefinedName)) { /* [ext.clang] */
         add_token();
-        return 0;
+        return nullptr;
     }
     if (at(ExtensionKeyword::SourceLocation) || /* [ext.clang] */
         at(ExtensionKeyword::SourceLocationValue))

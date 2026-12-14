@@ -49,7 +49,7 @@ NodeIndex enum_head_name(Parser &p, uint32_t *name, bool *qualified)
     TokenIndex first = p.position;
     *name = 0;
     *qualified = false;
-    ScopeIndex scope = 0;
+    ScopeIndex scope = nullptr;
     bool known = false;
     NodeIndex qualifier;
     if (p.nested_name_specifier_follows(0)) {
@@ -352,7 +352,7 @@ NodeIndex Parser::enumerator_list(bool scoped, ScopeIndex region)
             break;
         add_token();
     }
-    NodeIndex list = 0;
+    NodeIndex list = nullptr;
     if (count > 1)
         list = finish_node(SyntaxKind::EnumeratorList, mark, first);
     accept(PreprocessingOpOrPunc::Comma);
@@ -382,7 +382,7 @@ NodeIndex Parser::using_enum_declaration()
         return expected("a nested-name-specifier or identifier after 'enum' "
                         "(an elaborated-enum-specifier has no 'class')",
                         "dcl.type.elab");
-    ScopeIndex scope = 0;
+    ScopeIndex scope = nullptr;
     bool known = false;
     nested_name_specifier(&scope, &known);
     if (failed())

@@ -689,7 +689,7 @@ static uint64_t initializer_list_designation_path(cc::Context *c,
             } else {
                 selected_2 = static_cast<uint64_t>(b);
             }
-            return static_cast<uint64_t>(selected_2) + 1;
+            return selected_2 + 1;
         }
         lo = static_cast<uint64_t>(a), hi = static_cast<uint64_t>(b);
     }

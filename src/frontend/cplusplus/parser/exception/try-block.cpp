@@ -40,10 +40,10 @@ NodeIndex Parser::try_block()
                         "except.pre");
     compound_statement();
     if (failed())
-        return 0;
+        return nullptr;
     handler_seq();
     if (failed())
-        return 0;
+        return nullptr;
     return finish_node(SyntaxKind::TryBlock, mark, first);
 }
 
@@ -59,11 +59,11 @@ NodeIndex Parser::handler_seq()
     while (at(StandardKeyword::Catch)) {
         handler();
         if (failed())
-            return 0;
+            return nullptr;
         count++;
     }
     if (count == 1)
-        return 0;
+        return nullptr;
     return finish_node(SyntaxKind::HandlerSeq, mark, first);
 }
 
@@ -77,7 +77,7 @@ NodeIndex Parser::handler()
     DeclarativeRegion scope(names, ScopeKind::Block);
     exception_declaration();
     if (failed())
-        return 0;
+        return nullptr;
     if (!accept(PreprocessingOpOrPunc::RightParenthesis))
         return expected("')' to close the exception-declaration", "except.pre");
     if (!at(PreprocessingOpOrPunc::LeftBrace))
@@ -85,7 +85,7 @@ NodeIndex Parser::handler()
                         "except.pre");
     compound_statement();
     if (failed())
-        return 0;
+        return nullptr;
     return finish_node(SyntaxKind::Handler, mark, first);
 }
 
@@ -103,19 +103,19 @@ NodeIndex Parser::exception_declaration()
         return finish_node(SyntaxKind::ExceptionDeclaration, mark, first);
     attribute_specifier_seq();
     if (failed())
-        return 0;
+        return nullptr;
     DeclSpecifierFacts specifiers;
     specifiers.type_specifier_seq = true;
     decl_specifier_seq(specifiers, true);
     if (failed())
-        return 0;
+        return nullptr;
     if (!specifiers.node)
         return expected("a type-specifier-seq", "except.pre");
     if (!at(PreprocessingOpOrPunc::RightParenthesis)) {
         DeclaratorFacts facts;
         declarator(DeclaratorForm::Either, facts);
         if (failed())
-            return 0;
+            return nullptr;
         if (facts.name && !facts.qualified_id)
             names.declare(facts.name, NameKind::Other);
     }

@@ -426,7 +426,7 @@ NodeIndex Parser::condition(PreprocessingOpOrPunc closing)
             /* [stmt.pre]/8: "In the decl-specifier-seq of a condition,
                each decl-specifier shall be either a type-specifier or
                constexpr." */
-            TokenIndex other = 0;
+            TokenIndex other = nullptr;
             if (!type_specifiers_or_constexpr(*this, specifiers_first, position,
                                               &other))
                 return violates("only type-specifiers and constexpr in the "

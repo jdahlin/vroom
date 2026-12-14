@@ -94,7 +94,7 @@ NodeIndex Parser::unary_expression()
         add_token();
         cast_expression();
         if (failed())
-            return 0;
+            return nullptr;
         return finish_node(SyntaxKind::UnaryExpression, mark, first);
     }
     /* [ext:clang_datasizeof] __datasizeof has sizeof's operands, but
@@ -118,17 +118,17 @@ NodeIndex Parser::unary_expression()
         if (at(PreprocessingOpOrPunc::LeftParenthesis)) {
             type = parenthesized_type_id(false);
             if (failed())
-                return 0;
+                return nullptr;
         }
         if (!type) {
             /* sizeof sizeof ...: nesting without a cast-expression */
             NestingLevel level(*this);
             if (!nesting_within_limit("an expression nested no deeper than "
                                       "this implementation's limit"))
-                return 0;
+                return nullptr;
             unary_expression();
             if (failed())
-                return 0;
+                return nullptr;
         }
         return finish_node(SyntaxKind::UnaryExpression, mark, first);
     }
@@ -138,7 +138,7 @@ NodeIndex Parser::unary_expression()
             return expected("'(' after alignof", "expr.alignof");
         if (!parenthesized_type_id(false)) {
             if (failed())
-                return 0;
+                return nullptr;
             /* [ext:gnu_alignof_expression] the alignment of the
                expression's type (clang's -Wgnu-alignof-expression) */
             if (!tokens.files.behavior.has(Extension::GnuAlignofExpression))
@@ -146,10 +146,10 @@ NodeIndex Parser::unary_expression()
             NestingLevel level(*this);
             if (!nesting_within_limit("an expression nested no deeper than "
                                       "this implementation's limit"))
-                return 0;
+                return nullptr;
             unary_expression();
             if (failed())
-                return 0;
+                return nullptr;
         }
         return finish_node(SyntaxKind::UnaryExpression, mark, first);
     }
@@ -188,7 +188,7 @@ NodeIndex Parser::noexcept_expression()
         return expected("'(' after noexcept", "expr.unary.noexcept");
     expression();
     if (failed())
-        return 0;
+        return nullptr;
     if (!accept(PreprocessingOpOrPunc::RightParenthesis))
         return expected("')' to close the operand of noexcept",
                         "expr.unary.noexcept");

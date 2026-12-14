@@ -186,8 +186,8 @@ AnalysisResult SemanticAnalysis::pointer_operator(SyntaxRef op,
                                                   DeclaratorMeaning &m)
 {
     using Punct = PreprocessingOpOrPunc;
-    EntityIndex member_class = 0;
-    TypeIndex member_dependent = 0;
+    EntityIndex member_class = nullptr;
+    TypeIndex member_dependent = nullptr;
     for (auto c : op.elements()) {
         if (c.gnu_attribute_specifier()) {
             /* [ext:gnu_attributes] void *__attribute__((malloc)) f(): the
@@ -331,7 +331,7 @@ AnalysisResult SemanticAnalysis::pointer_operator(SyntaxRef op,
 EntityIndex SemanticAnalysis::value_parameter_named(SyntaxElement e)
 {
     if (!e.is_token() || tokens[e.token()].kind != TokenKind::Identifier)
-        return 0;
+        return nullptr;
     LookupResult x =
         lookup_unqualified(tokens.identifier(e.token()), LookupFilter::Any);
     EntityIndex named = x.entity;
@@ -341,7 +341,7 @@ EntityIndex SemanticAnalysis::value_parameter_named(SyntaxElement e)
         entity_table[named].template_record &&
         !entity_table[named].held_by_template)
         return named;
-    return 0;
+    return nullptr;
 }
 
 /* [temp.dep.constexpr]/2: the first non-type template-parameter an
@@ -350,7 +350,7 @@ EntityIndex SemanticAnalysis::value_parameter_named(SyntaxElement e)
 EntityIndex SemanticAnalysis::value_parameter_in(SyntaxElement e)
 {
     if (e.is_token())
-        return 0;
+        return nullptr;
     SyntaxRef n = e;
     for (TokenIndex t = n.first_token(); t < n.end_token(); t++) {
         if (tokens[t].kind != TokenKind::Identifier)
@@ -368,7 +368,7 @@ EntityIndex SemanticAnalysis::value_parameter_in(SyntaxElement e)
                 value_parameter_named(SyntaxElement::from_token(t)))
             return named;
     }
-    return 0;
+    return nullptr;
 }
 
 /* [temp.dep.constexpr]/1-3: the first entity an expression e (a node)
@@ -378,7 +378,7 @@ EntityIndex SemanticAnalysis::value_parameter_in(SyntaxElement e)
 EntityIndex SemanticAnalysis::dependent_entity_in(SyntaxElement e)
 {
     if (e.is_token())
-        return 0;
+        return nullptr;
     SyntaxRef n = e;
     for (TokenIndex t = n.first_token(); t < n.end_token(); t++) {
         if (tokens[t].kind != TokenKind::Identifier)
@@ -395,7 +395,7 @@ EntityIndex SemanticAnalysis::dependent_entity_in(SyntaxElement e)
         if (EntityIndex named = dependent_entity_named(t, n.first_token()))
             return named;
     }
-    return 0;
+    return nullptr;
 }
 
 /* [temp.over.link]/5: the node of tag and its operands, made once:
@@ -519,7 +519,8 @@ uint32_t SemanticAnalysis::expression_structure(SyntaxElement e)
     const Token &k = tokens[t];
     if (k.kind == TokenKind::Identifier) {
         uint32_t identifier = tokens.identifier(t);
-        if (t > 0 && tokens[t - 1].kind == TokenKind::OperatorOrPunctuator) {
+        if (t > nullptr &&
+            tokens[t - 1].kind == TokenKind::OperatorOrPunctuator) {
             PreprocessingOpOrPunc op =
                 preprocessing_op_or_punc_primary(tokens[t - 1].op_or_punc);
             if (op == PreprocessingOpOrPunc::ColonColon ||
@@ -979,12 +980,12 @@ TokenIndex SemanticAnalysis::declarator_id(SyntaxElement d) const
     if (id.is(SyntaxKind::SimpleTemplateId)) {
         if (first_element(id.elements()).is_identifier())
             return first_element(id.elements()).token();
-        return 0;
+        return nullptr;
     }
     if (id.is(SyntaxKind::OperatorFunctionId, SyntaxKind::LiteralOperatorId,
               SyntaxKind::ConversionFunctionId))
         return id.first_token();
-    return 0;
+    return nullptr;
 }
 
 /* whether a template-declaration's innermost declaration is a
@@ -1396,7 +1397,7 @@ void SemanticAnalysis::hold_names(SyntaxRef declaration)
         TokenIndex start = declaration.first_token();
         SyntaxElement instantiated = last_element(declaration.elements());
         if (instantiated.is(SyntaxKind::SimpleDeclaration)) {
-            TokenIndex specifiers_end = 0;
+            TokenIndex specifiers_end = nullptr;
             bool declarators = false;
             for (auto c : instantiated.elements()) {
                 if (c.is(SyntaxKind::DeclSpecifierSeq))
@@ -1582,7 +1583,7 @@ void SemanticAnalysis::hold_names(SyntaxRef declaration)
                     StandardKeyword::Typename &&
                 t + 1 < declaration.end_token() &&
                 is_punctuator_at(t + 1, PreprocessingOpOrPunc::Less)) {
-                TokenIndex close = 0;
+                TokenIndex close = nullptr;
                 int angles = 0, nested = 0;
                 for (TokenIndex k = t + 1;
                      k < declaration.end_token() && !close; k++) {
@@ -1885,7 +1886,7 @@ AnalysisResult SemanticAnalysis::declarator_qualifier(SyntaxRef nested,
     /* (from C++11 it is the member the class declared before it) */
     bool own_member_friend =
         friend_declarator && defining_class && scope.entity == defining_class;
-    defining_class = 0;
+    defining_class = nullptr;
     if (is_namespace(scope.entity)) {
         m.qualified_namespace = true;
         m.namespace_qualifier = scope.entity;
@@ -2280,7 +2281,7 @@ AnalysisResult SemanticAnalysis::declarator(SyntaxRef declaration,
             i = 3;
         /* the suffixes are the member's: a cv-qualifier-seq may follow one
            of a class */
-        in_member_declarator = m.qualifier != 0;
+        in_member_declarator = m.qualifier != nullptr;
         /* [basic.lookup.qual]/3: "In a declaration in which the declarator-id
            is a qualified-id, names used before the qualified-id being declared
            are looked up in the defining namespace scope; names following the

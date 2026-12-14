@@ -173,7 +173,7 @@ NodeIndex Parser::binary_expression(unsigned lowest_level)
     TokenIndex first = position;
     NodeIndex n = cast_expression();
     if (failed())
-        return 0;
+        return nullptr;
     for (;;) {
         unsigned level = level_of_operator(peek());
         if (level == binary_production_count || level < lowest_level)
@@ -191,7 +191,7 @@ NodeIndex Parser::binary_expression(unsigned lowest_level)
         add_token();
         binary_expression(level + 1);
         if (failed())
-            return 0;
+            return nullptr;
         n = finish_node(binary_productions[level].kind, mark, first);
     }
     return n;
@@ -212,7 +212,7 @@ NodeIndex Parser::expression()
     TokenIndex first = position;
     NodeIndex n = assignment_expression();
     if (failed())
-        return 0;
+        return nullptr;
     while (at(PreprocessingOpOrPunc::Comma)) {
         /* , ... ends a pack's list (an initializer-list, a
            template-argument-list): its caller's */
@@ -221,7 +221,7 @@ NodeIndex Parser::expression()
         add_token();
         assignment_expression();
         if (failed())
-            return 0;
+            return nullptr;
         n = finish_node(SyntaxKind::Expression, mark, first);
     }
     return n;

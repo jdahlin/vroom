@@ -328,7 +328,7 @@ AnalysisResult SemanticAnalysis::assignment_of(
     SemanticIndex assigned = left.node;
     m = left;
     m.evaluation = Constness::NotConstant;
-    m.entity = 0;
+    m.entity = nullptr;
     m.beyond_integral_constant = true;
     const NodeOperands computed = {.computation = computation};
     m.node = expression_node(SemanticNode::Kind::Assignment, m, at, assigned,
@@ -573,7 +573,7 @@ AnalysisResult SemanticAnalysis::class_assignment(SyntaxRef n,
     SemanticIndex assigned = left.node;
     m = left;
     m.evaluation = Constness::NotConstant;
-    m.entity = 0;
+    m.entity = nullptr;
     m.beyond_integral_constant = true;
     const NodeOperands computed = {.computation = left.type};
     m.node = expression_node(SemanticNode::Kind::Assignment, m, n.first_token(),

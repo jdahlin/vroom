@@ -2031,7 +2031,7 @@ SemanticAnalysis::overloaded_operator(SyntaxRef n, TokenIndex at,
                     implicit_viable = false;
             } else if (implicit_viable && operands.size() == 2 &&
                        (type_table[operands[1].type.unqualified()].entity ==
-                            0 ||
+                            nullptr ||
                         enumeration_right || other_class)) {
                 /* [over.match.viable]/4: the implicit or defaulted
                    X& operator=(const X&) (and X&&) is no candidate when the
@@ -2163,7 +2163,7 @@ SemanticAnalysis::overloaded_operator(SyntaxRef n, TokenIndex at,
             }
             bool derived_right_wins = true;
             if (implicit_viable && operands.size() == 2 &&
-                (type_table[operands[1].type.unqualified()].entity == 0 ||
+                (type_table[operands[1].type.unqualified()].entity == nullptr ||
                  enumeration_right || other_class || derived_right)) {
                 /* [over.ics.rank]/2: the implicit C& operator=(const C&) (and
                    C&&) requires a user-defined conversion for a right operand
