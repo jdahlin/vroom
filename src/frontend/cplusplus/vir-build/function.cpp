@@ -3274,7 +3274,8 @@ bool Emitter::switch_dispatch(Value v, Scalar s, Label fallback, uint32_t first,
                               uint32_t last)
 {
     Scalar width = Scalar::I32;
-    if (s == Scalar::I64)
+    /* (an unsigned 64-bit selector too: its case values need the 64 bits) */
+    if (::codegen::gen::scalar_size(s) == 8)
         width = Scalar::I64;
     uint64_t mask = 0xffffffffu;
     if (width == Scalar::I64)
