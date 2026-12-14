@@ -106,7 +106,7 @@ NodeIndex Parser::operator_unqualified_id(bool template_keyword)
         bool suffixed = t.literal == LiteralKind::UserDefinedLiteral;
         size_t count = 0;
         const PreprocessingToken *pieces = tokens.pieces(position, &count);
-        for (auto &piece : common::vspan(pieces, count)) {
+        for (const auto &piece : common::vspan(pieces, count)) {
             OwnedBuffer spelling;
             tokens.files.spelling(piece, spelling.get());
             const char *text = spelling.data();

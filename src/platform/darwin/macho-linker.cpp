@@ -756,7 +756,8 @@ static void macho_relocations_process(MachoContext *ctx, int pass, uint8_t *img)
                 sb = nullptr;
             }
             int64_t addend = 0;
-            for (auto &relocation : common::vspan(r, x->relocation_count)) {
+            for (const auto &relocation :
+                 common::vspan(r, x->relocation_count)) {
                 uint32_t a = static_cast<uint32_t>(relocation.address),
                          info = relocation.info;
                 uint32_t symnum = info & 0xffffff, pcrel = (info >> 24) & 1,

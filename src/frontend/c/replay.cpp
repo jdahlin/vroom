@@ -1137,7 +1137,7 @@ static void w_list(cc::Context *c, uint32_t l, uint32_t n)
 static void w_refs(cc::Context *c, const void *rec,
                    common::VspanRange<const Fd> f)
 {
-    for (auto &entry : f) {
+    for (const auto &entry : f) {
         uint64_t v = rd(rec, entry);
 
         switch (entry.kind) {
@@ -1773,7 +1773,7 @@ static uint64_t tr(Trx *x, int k, uint64_t v64)
 static void tr_rec(Trx *x, void *rec, common::VspanRange<const Fd> f,
                    uint32_t self)
 {
-    for (auto &entry : f) {
+    for (const auto &entry : f) {
         if (entry.kind == cc::KImm)
             continue;
         if (entry.kind == cc::KSelf) {
@@ -2011,7 +2011,7 @@ static inline bool rel_rec(const Drent *e, Relset *rl, uint32_t off,
 {
     bool ok = true;
 
-    for (auto &entry : f)
+    for (const auto &entry : f)
         ok &= rel_one(e, rl, off, entry, rd(rec, entry));
     return ok;
 }
@@ -2158,7 +2158,7 @@ static void rel_apply(const Trx *x, char *base, int a)
         }
     }
 
-    for (auto &entry : common::vspan(rl, n)) {
+    for (const auto &entry : common::vspan(rl, n)) {
         const Drrel *q = &entry;
         char *p = base + q->off;
         uint64_t v = rdz(p, q->size);
@@ -3057,7 +3057,7 @@ static bool pair(Un *u, int k, uint64_t a64, uint64_t b64);
 static bool refs_rest(Un *u, const void *a, const void *b,
                       common::VspanRange<const Fd> f)
 {
-    for (auto &entry : f) {
+    for (const auto &entry : f) {
         int k = entry.kind;
         uint64_t v;
 
@@ -3240,7 +3240,7 @@ static int ty_vx(const cc::Ctype *t)
 
 static void vm_build(common::VspanRange<const Fd> f, uint64_t *m)
 {
-    for (auto &entry : f)
+    for (const auto &entry : f)
         if (entry.kind == cc::KImm)
             memset(reinterpret_cast<char *>(m) + entry.off, 0xff, entry.size);
 }
@@ -3356,7 +3356,7 @@ static bool un_ty(Un *u, const cc::Ctype *a, const cc::Ctype *b)
 static bool un_rec(Un *u, const void *a, const void *b,
                    common::VspanRange<const Fd> f)
 {
-    for (auto &entry : f) {
+    for (const auto &entry : f) {
         if (!pair(u, entry.kind, rd(a, entry), rd(b, entry))) {
             return false;
         }
