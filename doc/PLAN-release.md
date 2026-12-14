@@ -108,7 +108,7 @@ The ELF linker now reads shared objects and GNU input scripts and links
 x86-64 glibc executables with PIE, copy relocations, PLT/GOT, symbol versions
 and constructors/destructors. Relocated ELF constants under PIC use
 `.data.rel.ro`, including per-object sections and both object/text output.
-`bench/vlink-dyn.py` passes 24/24 with clang and vcc objects; the same
+`vtest suite vlink-dyn` passes 24/24 with clang and vcc objects; the same
 cases pass with a file-by-file linker build. `bench/vlink-opts.py` passes
 66/66 and `bench/vcc-pic.py` passes 76/76. G3/G4 remain open: arm64 dynamic
 executables, imported TLS, IFUNC and versioned symbol references remain in
@@ -360,7 +360,7 @@ Frozen source and verification basis: `86c7352`,
 ### Status 2026-11-12: G4 basis, x86-64 through VIR
 
 The opt-in SSA path has a first x86-64 lowering of SysV leaf functions
-and SSE2 loops.  `bench/vcc-vir-x86.py` requires real lowering, verifies
+and SSE2 loops.  `vtest suite vir-x86` requires real lowering, verifies
 the allocation and runs the assembler and own object paths; unity/nonunity and
 ASan/UBSan/TSan green.  GCC 1615/1615, TCC 105/105 and own 282/282 go with VIR;
 inline has the same five failures with SSA off and on.  This is a new platform basis

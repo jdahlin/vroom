@@ -304,7 +304,10 @@ come from `vtest`'s own counters (T1 adds them).
   `vtest suite atomic` (3 hosted programs with threads; libatomic found by the host probe, resolved in vtest's process by dlopen) replaces `vcc-atomic.py` (0.0 s; the arm64 CI line is gone: vtest's native C builds are x86-64 only).
   `vtest suite stress` (`suite-stress.cpp`: the 50 generated pathological inputs by vpp, 46 of them also through the shim and a private vccd per case, which must survive and still serve a normal TU) replaces `vcc-stress.py`: 96 cases in 9 s at -j 6 (the Python 13.2 s + 14.8 s); same verdicts, all pass.
   `vtest suite vsh` (`suite-vsh.cpp`; scripts in `src/test/vsh/cases.tsv`, dash's answers checked in as `cases.expect`: status, stdout, stderr, the files left, objects as present; the dash run is done once, a vccd and the declined-recipe count are as before) replaces `vsh-test.py`: 35 cases, 0.3 s (Python 0.4 s, 34 cases: it skipped `cc+fixdep` without a kernel tree; the two cases that need kbuild's fixdep are not ported).
-  Not ported yet: abi, eh, vccd-test.  test-runtime-exceptions/oracle test the Python qemu harness (vcc-ctests.py) and go with it.
+  `vtest suite vccd` (`suite-vccd.cpp`; 24 of `vccd-test.py`'s 37 cases: access, malformed requests, fd counts, 2 MB request, SIGTERM drain, build-id refusal, cache edits, umask, concurrency, memory restart, each against a private vccd; 24 pass in 4.3 s at -j 4, the Python ran its 37 in 21 s) leaves in `vccd-test.py` the 13 cases for the second user, autostart, killed client, win64 shim, scheduling groups, diagnostics and link isolation.
+  `vtest suite abi` (43 C directories) and `cxx-abi` (21 C++ directories that say `abi-cxx-x86_64`) build caller and callee by vcc and run them natively; `caller.expect` is what clang x clang printed, checked once here against clang/clang++ for all 64 (and the old Python's x86-64 run: 64 pass, 24.6 s; these: 0.1 s).  The mixed clang/vcc combinations are no longer run (they need clang at test time), and `vcc-abi.py` stays for its arm64 (qemu), Apple host and win64 modes and `vcc-abi-generated.py` for the GCC/LLVM generators (they need the fetched suites).
+  `vtest suite eh` (in `suite-cxx-run.cpp`: the 6 C tests with their C++ halves and 37 `cxx_*.cpp` programs of src/test/eh, all by vcc with -fexceptions and the system's libstdc++ unwinder, -O0..3 in ctest; 43 pass in 0.1 s a level; the 8 expectation files are what clang++ printed, checked once) replaces the x86-64 part of `vcc-eh.py` (the Python, all four levels: ~10 s).  `vcc-eh.py` stays for the arm64 qemu runs, the `--lsda` structure comparison against clang++'s tables (needs checked-in structure summaries) and the `-fvir-report` markers of 8 files (`eh-prebuilt`, `eh-refused`).
+  Not ported yet: the LSDA comparison, the rest of vccd-test.  test-runtime-exceptions/oracle test the Python qemu harness (vcc-ctests.py) and go with it.
 
 - T7 run-time behaviour (branch `tests/t7-runtime`, in progress): `vtest suite bitint` (`suite-bitint.cpp`; 76 programs run
   natively: 10 wide-arithmetic widths, 30 float conversions, constants, 6 `_ExtInt` widths, 7 C90/C99 modes, 12 calling-convention
@@ -360,3 +363,23 @@ Checks and what clang's answer can be keyed on:
 removed from `src/ci-tests.cmake`) until each claim check has its snapshot; it is deleted with the last one.
 The snapshot mode (`vtest snapshot cxx-sema`, `LLVM=/usr/lib/llvm-23`) records the clang version in the file
 headers so a drift shows in a diff.
+
+Left: `vcc-gcc-dg.py` and `vcc-torture-execute.py` (need the fetched work/testsuites/gcc and share torture_directives with the compile harnesses); `vcc-x86.py` stays because bitint, abi and runtime harnesses import it as a module and `--objcmp`, `--vlink`, `--fpcheck` have no vtest equivalent yet.
+
+- T7, assembly contracts: `suite-asm-contracts.cpp`: `switch-bitsets` (10), `constant-control` (8), `slot-observable` (16, with the
+  mutant that must be rejected) and `opt-rules-compile` (208 compiles).  `vcc-opt-rules.py`'s shape checks were off (`DIRECT_LEVELS`
+  is empty since the direct emitter went), so it only compiled and ran the probes; they run in `suite vcc` (the callee-saved
+  register check of its `_start` stub and `--tail-obj`'s R_AARCH64 relocation check have no replacement yet).  virgen's 101
+  units are files under `src/test/vir/virgen`.
+
+- T7, x86features: `suite x86features` (355 cases against src/test/x86features/expected.txt, taken once from clang; `x86native-test.c` is now the unit test `unit-x86native`).  The cases run on the pool's threads: the regression test of a bug found here (shared canonical macros kept -dM parameter tokens in a job's buffer, fixed in macro.cpp).
+- T7, x86target: `suite x86target` (344: probes.txt = clang's verdicts and LLVM signatures taken once, the variadic programs linked with clang's callee and caller assembly in src/test/x86target/variadic, run natively); 0.5 s vs 10.7 s.  Not kept: the declaration-cache replay of the nested-target probe.
+- T7, opt-debug: `suite opt-debug` (4 levels; llvm-dwarfdump --verify not kept).
+- T7, x86-leaf-frame: `suite x86-leaf-frame` (12; the mixed-policy `--batch` cache replay, the signal-unwind probe and dwarfdump verify are not kept).
+- T7, vir-x86: `suite vir-x86` (38: checks.txt directives over the vir_x86_*.c probes, expected outputs from clang -O2 taken once, allocator diagnostics, the C++ direct builder and its options; 0.3 s vs 14 s).  Not kept: the 55 cxx/run programs built with -fvir-cxx=only against clang++ (suite cxx-run runs them), the llvm tools.  vlink runs as a program of its own (a forked thread-pool process deadlocked).
+- T7, native programs: `src/bin/vtest/native.{h,cpp}` links objects with vlink (in a forked child) against the host's glibc
+  (crt files, libgcc, libc) and runs them: suites `interrupt` (24), `host-dispatch` (CRC32C/lexer SIMD combinations, probe
+  built by vpp against libc++), `vlink-dyn` (30: six programs, five modes, outputs `src/test/vlink-dyn/*.expected` taken once
+  from clang + lld, dynamic section read in process) replace `vcc-interrupt.py`, `vcc-host-dispatch.py`, `vlink-dyn.py`.  Not
+  kept: clang's half of interrupt's diagnostic comparison, the `--qemu` baseline CPUs of host-dispatch, lld as the second
+  linker of vlink-dyn.

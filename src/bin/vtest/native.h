@@ -1,0 +1,32 @@
+/*
+ * Native programs for check suites: objects linked against the host's glibc by vlink (in process, in a
+ * forked child) and run, with the exit status and standard output captured.  The link line is the one of
+ * `vtest build` (crt files, libgcc, libgcc_s, libc, libc_nonshared).
+ */
+#ifndef VCC_BIN_VTEST_NATIVE_H
+#define VCC_BIN_VTEST_NATIVE_H
+
+#include "suite.h"
+
+namespace vtest_suite
+{
+
+struct NativeResult {
+    int exit_code = -1; /* -1: did not run; 128 + n: killed by signal n */
+    char *output =
+        nullptr;         /* standard output then error, malloc'ed, NUL-ended */
+    char *why = nullptr; /* the link or start-up failure, else null */
+};
+
+/* run an image (inherits the environment): exit code and the captured output file */
+void native_run(const char *image, const char *out, NativeResult *r);
+
+/* extra: more linker inputs (objects, -z now ...); pie: -pie, else -no-pie; gc_rdynamic: --gc-sections -rdynamic */
+NativeResult native_link_and_run(const Host &h, const char *directory,
+                                 const char *name, char **objects,
+                                 int object_count, char **extra,
+                                 int extra_count, bool pie);
+
+} // namespace vtest_suite
+
+#endif

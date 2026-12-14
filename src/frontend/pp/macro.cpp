@@ -101,6 +101,16 @@ static const pp::Macro *macro_canonical_get(const pp::Macro *m)
                 c->body = v;
                 c->source = t;
                 c->hash = h;
+                if (m->parameter_list_count) {
+                    /* -dM spells the parameters from these tokens: they live in the TU's buffer, which the
+                       next job reuses */
+                    auto *q = static_cast<lex::Token *>(pp::shared_allocate(
+                        m->parameter_list_count * sizeof(lex::Token)));
+
+                    memcpy(q, m->parameter_list,
+                           m->parameter_list_count * sizeof(lex::Token));
+                    c->parameter_list = q;
+                }
                 if (m->parameter_indices) {
                     auto *x = static_cast<uint8_t *>(
                         pp::shared_allocate(m->body_count + 1));

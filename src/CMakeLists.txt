@@ -445,7 +445,7 @@ if(host_arch STREQUAL "x86_64" AND CMAKE_SYSTEM_NAME STREQUAL "Linux" AND VCC_HO
 file(GLOB vtest_suite_files CONFIGURE_DEPENDS "${SRC}/bin/vtest/suite-*.cpp") # a suite is one file, self-registering
 file(GLOB vtest_check_files CONFIGURE_DEPENDS "${SRC}/bin/vtest/check*.cpp") # a check is one file, self-registering
 vcc_objects(vtest_main SOURCES bin/vtest/vtest.cpp bin/vtest/suite.cpp bin/vtest/collect.cpp bin/vtest/host.cpp
-  bin/vtest/expect.cpp bin/vtest/gcc-directives.cpp bin/vtest/snapshot.cpp bin/vtest/snapshot-elf.cpp bin/vtest/check.cpp bin/vtest/regex.cpp bin/vtest/source-check.cpp
+  bin/vtest/expect.cpp bin/vtest/gcc-directives.cpp bin/vtest/snapshot.cpp bin/vtest/snapshot-elf.cpp bin/vtest/check.cpp bin/vtest/native.cpp bin/vtest/regex.cpp bin/vtest/source-check.cpp
   ${vtest_suite_files} ${vtest_check_files})
 vcc_tool(vtest HOST_LIBS OBJECTS vtest_main virtest_files lex lib ${LEX_OBJECT} ${AS_OBJ} ${PP_OBJ} ${VCCD_LD} ld_files
   LINK_FLAGS ${vcc_ldflags} -pthread -ldl -lm)

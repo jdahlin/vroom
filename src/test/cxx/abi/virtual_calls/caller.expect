@@ -1,0 +1,8 @@
+vtest-expect exit=0
+shape 1 area 0 scaled 1
+shape 2 area 16 scaled 50
+shape 9 area 37 scaled 120
+shape 3 area 25 scaled 78
+total 249
+names unnamed both both
+sizes 16 16 16 32

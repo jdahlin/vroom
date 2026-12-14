@@ -400,7 +400,8 @@ build/linux/src/vtest suite dwarf   # -g line tables, aarch64 and x86-64 Linux o
 build/linux/src/vtest suite onboarding   # 25 beginner C repair stories, x86-64 and arm64 targets: exact messages, JSON contracts, known gaps (src/test/onboarding; <0.1 s)
 build/linux/src/vtest suite vlink-bad   # corrupt objects/archives (src/test/vlink-bad): vlink, vobjcopy, vnm in process fail cleanly; under ASan: the asan CI job (<0.1 s)
 build/linux/src/vtest suite vlink-opts   # vlink's options against ld.lld's answers (src/test/vlink-opts: inputs and lld's image hashes, program headers, stderr checked in; in process, <0.2 s)
-bench/vlink-dyn.py                  # x86-64 dynamic executables against glibc: PIE, no-PIE, -z now (<5 s)
+build/linux/src/vtest suite vlink-dyn  # x86-64 dynamic executables against glibc: PIE, no-PIE, -z now, -fPIC, -rdynamic --gc-sections; outputs src/test/vlink-dyn/*.expected (<1 s)
+build/linux/src/vtest suite interrupt|host-dispatch|x86features|x86target|opt-debug|x86-leaf-frame|vir-x86|switch-bitsets|constant-control|slot-observable|opt-rules-compile   # x86-64 and codegen contracts, in process, native programs linked by vlink against glibc (doc/PLAN-tests.md T7; each <1 s)
 bench/vlink-macho.py --base DIR      # vld's Mach-O linker vs a base build: 80 test programs linked, compared, run (macOS, ~1 min)
 bench/vlink-pe.py [--run]           # vlink's PE linker vs ld.lld -m i386pep: options, errors, DLL+implib, -g objects (clang's, vcc's) with -s/--strip-debug/--gc-sections, byte-identical (~15 s; --run: under Wine)
 build/linux/src/vtest suite vlink-pe-bad   # corrupt COFF objects/archives/import records (src/test/vlink-pe-bad, 533 inputs written at collection): vlink -m i386pep links or fails with an error, in process; asan CI job (<0.2 s)
@@ -413,6 +414,8 @@ build/linux/src/vtest suite vir -j 6    # VIR: parser/printer round trip, verifi
 build/linux/src/vtest suite bitint -j 6 [-O L]   # wide _BitInt operations, float conversions, constants, _ExtInt, C90 modes and the calling convention, vcc caller and callee, run natively (src/test/bitint/generated: expected values checked in; 0.2 s)
 build/linux/src/vtest suite contracts   # wide-integer constraints, declaration-cache replay, _ExtInt warnings, C90 digraph/stdin/batch contracts, both targets (0.1 s)
 build/linux/src/vtest suite atomic    # src/test/atomic: whole-object atomics with threads and libatomic, native (<0.1 s)
+build/linux/src/vtest suite abi        # src/test/abi: caller and callee by vcc, run natively, output = clang x clang's (checked in; 0.1 s); suite cxx-abi: src/test/cxx/abi (the abi-cxx-x86_64 ones)
+build/linux/src/vtest suite eh -j 6 [-O L]   # src/test/eh: exceptions through vcc's C and C++ frames with the system libstdc++ unwinder, native (0.1 s)
 build/linux/src/vtest suite asm-shape      # src/test/asm-shape: C in, assembly checked (WITH/TEXT/MATCH/ORDER lines), x86-64 and arm64 (<1 s)
 build/linux/src/vtest suite vir-vectorize   # src/test/vectorize: C in, -O3 VIR checked per function (VECTOR, SCALAR, XFAIL), x86-64 and arm64 (<1 s)
 VTEST_MUTANTS=3000 build/linux/src-asan/vtest suite vir-mutate   # random mutants of those units: virtest never crashes (a few seconds)
@@ -536,7 +539,6 @@ bench/vccrt-test.py chkstk          # ___chkstk_ms: registers kept, every page w
 bench/vccrt-test.py native          # the same C sources for x86-64 Linux vs the host's compiler-rt and libgcc (known differences listed) (<1 s)
 bench/vcc-win64.py -j 6 --vasm-ref  # clang -S, vasm's COFF object (= clang -c's), lld, Wine vs the references (~70 s, cached after)
 bench/vcc-same.py --base DIR -j 6    # test-suite outputs byte-identical with DIR/vpp (vbench.py mkbase REV; arm64, Darwin and x86-64 Linux modes), ~80 s
-python3 bench/virgen-test.py --bin-dir build/linux/src  # generated VIR integer/control-flow units verify and round-trip
 build/linux/src/vtest suite vir-shape [-k PAT] # src/test/vir-shape: per builder pass, C in, VIR after canon checked (CHECK/CHECK-NEXT/CHECK-NOT/COUNT), verifier after every pass, checks must fail with the row left out (<5 s)
 bench/vir-coverage.py [--no-build] [--lines F]   # line coverage of src/codegen/vir over the suites and the shape tests (build/linux/src-cov; ~15 min)
 build/linux/src/vtest suite vir-dump|vir-dump-x86 [-O L]   # the suites' functions as -fvir-dump-after units, read back by virtest and run in its interpreter before/after `compact,redundant-extensions` (in process, ~14 s); VTEST_AFTER=PASS, VTEST_SAVE=DIR (the corpus of `virtest --equiv`)

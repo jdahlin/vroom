@@ -45,6 +45,10 @@ template <class T> struct Array {
     {
         return v[i];
     }
+    const T &operator[](int i) const
+    {
+        return v[i];
+    }
 };
 
 /* what the host can run: answered once, at collection */
@@ -56,6 +60,8 @@ struct Host {
     char *crt1, *crti, *crtn, *crtbegin, *crtend, *libc_nonshared;
     char *libgcc, *libgcc_s, *libm, *libc, *libatomic;
     char *libstdcxx; /* the C++ runtime (libstdc++.so.6): null when absent */
+    char *scrt1, *crtbegin_s,
+        *crtend_s; /* the position-independent variants (null when absent) */
     char *
         intrinsics_include; /* a directory with <immintrin.h> (a system's, not run); null when absent */
     const char *source_root; /* the checkout: src/test is below it */
