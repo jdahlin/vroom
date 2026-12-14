@@ -824,8 +824,10 @@ void signals_install()
     stack_t ss = {
         .ss_sp = stack.data(), .ss_flags = 0, .ss_size = stack.size()};
     sigaltstack(&ss, nullptr);
-    struct sigaction sa = {.sa_handler = signal_handler,
-                           .sa_flags = SA_ONSTACK | SA_NODEFER};
+    /* sa_handler is a macro in glibc, so no designator */
+    struct sigaction sa = {};
+    sa.sa_handler = signal_handler;
+    sa.sa_flags = SA_ONSTACK | SA_NODEFER;
     sigemptyset(&sa.sa_mask);
     const std::array<int, 8> signals = {SIGSEGV, SIGBUS,  SIGFPE,  SIGILL,
                                         SIGABRT, SIGALRM, SIGTRAP, SIGPIPE};

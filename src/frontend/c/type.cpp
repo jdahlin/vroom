@@ -8,29 +8,30 @@ namespace cc
 {
 
 // NOLINTNEXTLINE(modernize-avoid-c-arrays): a table indexed by its designators
-constexpr auto basic_types =
-    common::indexed_table<cc::BasicTypeLayout, cc::AstTypePointer>(
-        {{cc::AstTypeVoid, {.size = 1, .align = 1}},
-         {cc::AstTypeBool, {.size = 1, .align = 1}},
-         {cc::AstTypeChar, {.size = 1, .align = 1}},
-         {cc::AstTypeSignedChar, {.size = 1, .align = 1}},
-         {cc::AstTypeUnsignedChar, {.size = 1, .align = 1}},
-         {cc::AstTypeShort, {.size = 2, .align = 2}},
-         {cc::AstTypeUnsignedShort, {.size = 2, .align = 2}},
-         {cc::AstTypeInt, {.size = 4, .align = 4}},
-         {cc::AstTypeUnsignedInt, {.size = 4, .align = 4}},
-         {cc::AstTypeLong, {.size = 8, .align = 8}},
-         {cc::AstTypeUnsignedLong, {.size = 8, .align = 8}},
-         {cc::AstTypeLongLong, {.size = 8, .align = 8}},
-         {cc::AstTypeUnsignedLongLong, {.size = 8, .align = 8}},
-         {cc::AstTypeInt128, {.size = 16, .align = 16}},
-         {cc::AstTypeUint128, {.size = 16, .align = 16}},
-         {cc::AstTypeBfloat16, {.size = 2, .align = 2}},
-         {cc::AstTypeFloat16, {.size = 2, .align = 2}},
-         {cc::AstTypeFloat, {.size = 4, .align = 4}},
-         {cc::AstTypeDouble, {.size = 8, .align = 8}},
-         {cc::AstTypeLongDouble, {.size = 16, .align = 16}},
-         {cc::AstTypeFloat128, {.size = 16, .align = 16}}});
+extern constexpr common::IndexedTable<cc::BasicTypeLayout, cc::AstTypePointer>
+    basic_types =
+        common::indexed_table<cc::BasicTypeLayout, cc::AstTypePointer>(
+            {{cc::AstTypeVoid, {.size = 1, .align = 1}},
+             {cc::AstTypeBool, {.size = 1, .align = 1}},
+             {cc::AstTypeChar, {.size = 1, .align = 1}},
+             {cc::AstTypeSignedChar, {.size = 1, .align = 1}},
+             {cc::AstTypeUnsignedChar, {.size = 1, .align = 1}},
+             {cc::AstTypeShort, {.size = 2, .align = 2}},
+             {cc::AstTypeUnsignedShort, {.size = 2, .align = 2}},
+             {cc::AstTypeInt, {.size = 4, .align = 4}},
+             {cc::AstTypeUnsignedInt, {.size = 4, .align = 4}},
+             {cc::AstTypeLong, {.size = 8, .align = 8}},
+             {cc::AstTypeUnsignedLong, {.size = 8, .align = 8}},
+             {cc::AstTypeLongLong, {.size = 8, .align = 8}},
+             {cc::AstTypeUnsignedLongLong, {.size = 8, .align = 8}},
+             {cc::AstTypeInt128, {.size = 16, .align = 16}},
+             {cc::AstTypeUint128, {.size = 16, .align = 16}},
+             {cc::AstTypeBfloat16, {.size = 2, .align = 2}},
+             {cc::AstTypeFloat16, {.size = 2, .align = 2}},
+             {cc::AstTypeFloat, {.size = 4, .align = 4}},
+             {cc::AstTypeDouble, {.size = 8, .align = 8}},
+             {cc::AstTypeLongDouble, {.size = 16, .align = 16}},
+             {cc::AstTypeFloat128, {.size = 16, .align = 16}}});
 CC_PRIVATE bool type_is_bitint(cc::Context *c, cc::AstQualifiedType t)
 {
     int k = AST_TYPE_KIND(c, t);

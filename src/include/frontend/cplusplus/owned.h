@@ -27,6 +27,7 @@
 #include <type_traits>
 
 #include "common/asan.h"
+#include "common/attributes.h"
 #include "port/image-zone.h"
 #include "frontend/cplusplus/c-headers.h"
 #include "common/fail.h"
@@ -330,7 +331,7 @@ template <typename T, typename Index = size_t> class OwnedArray
     }
     /* value may be one of this array's own elements, which reserve moves:
        copied before (std::vector's push_back allows the same) */
-    T &append(const T &value) [[clang::lifetimebound]]
+    T &append(const T &value) VLIFETIMEBOUND
     {
         T copy = value;
         reserve(count + 1);
@@ -396,12 +397,12 @@ template <typename T, typename Index = size_t> class OwnedArray
         poison_room();
     }
 
-    T &operator[](Index i) [[clang::lifetimebound]]
+    T &operator[](Index i) VLIFETIMEBOUND
     {
         check_element(table_slot(i) < count);
         return elements[table_slot(i)];
     }
-    const T &operator[](Index i) const [[clang::lifetimebound]]
+    const T &operator[](Index i) const VLIFETIMEBOUND
     {
         check_element(table_slot(i) < count);
         return elements[table_slot(i)];
@@ -418,12 +419,12 @@ template <typename T, typename Index = size_t> class OwnedArray
     {
         return {*this, first, n};
     }
-    T &back() [[clang::lifetimebound]]
+    T &back() VLIFETIMEBOUND
     {
         check_element(count);
         return elements[count - 1];
     }
-    const T &back() const [[clang::lifetimebound]]
+    const T &back() const VLIFETIMEBOUND
     {
         check_element(count);
         return elements[count - 1];
@@ -615,11 +616,11 @@ template <typename T, typename Index = size_t> class OwnedObjects
         pointers.append(object);
         return *object;
     }
-    T &operator[](Index i) [[clang::lifetimebound]]
+    T &operator[](Index i) VLIFETIMEBOUND
     {
         return *pointers[table_slot(i)];
     }
-    const T &operator[](Index i) const [[clang::lifetimebound]]
+    const T &operator[](Index i) const VLIFETIMEBOUND
     {
         return *pointers[table_slot(i)];
     }

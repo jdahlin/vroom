@@ -10,27 +10,28 @@ namespace ld
 /* ---------------- script parser ---------------- */
 
 // NOLINTNEXTLINE(modernize-avoid-c-arrays): a table indexed by its designators
-constexpr auto script_character_classes = common::indexed_table<uint8_t, 256>(
-    {{0, ld::LdCharacterNameEnd | ld::LdCharacterPatternEnd |
-             ld::LdCharacterIdentifier},
-     {' ', ld::LdCharacterNameEnd | ld::LdCharacterPatternEnd},
-     {'\t', ld::LdCharacterNameEnd | ld::LdCharacterPatternEnd},
-     {'\r', ld::LdCharacterNameEnd | ld::LdCharacterPatternEnd},
-     {'\n', ld::LdCharacterNameEnd | ld::LdCharacterPatternEnd},
-     {'(', ld::LdCharacterNameEnd | ld::LdCharacterPatternEnd},
-     {')', ld::LdCharacterNameEnd | ld::LdCharacterPatternEnd},
-     {'{', ld::LdCharacterNameEnd},
-     {'}', ld::LdCharacterNameEnd},
-     {':', ld::LdCharacterNameEnd},
-     {';', ld::LdCharacterNameEnd},
-     {',', ld::LdCharacterNameEnd},
-     {'=', ld::LdCharacterNameEnd},
-     {'0', '9', LD_CHARACTER_ALPHANUMERIC},
-     {'A', 'Z', LD_CHARACTER_ALPHANUMERIC},
-     {'a', 'z', LD_CHARACTER_ALPHANUMERIC},
-     {'_', LD_CHARACTER_ALPHANUMERIC},
-     {'.', LD_CHARACTER_ALPHANUMERIC},
-     {'$', ld::LdCharacterIdentifier}});
+extern constexpr common::IndexedTable<uint8_t, 256> script_character_classes =
+    common::indexed_table<uint8_t, 256>(
+        {{0, ld::LdCharacterNameEnd | ld::LdCharacterPatternEnd |
+                 ld::LdCharacterIdentifier},
+         {' ', ld::LdCharacterNameEnd | ld::LdCharacterPatternEnd},
+         {'\t', ld::LdCharacterNameEnd | ld::LdCharacterPatternEnd},
+         {'\r', ld::LdCharacterNameEnd | ld::LdCharacterPatternEnd},
+         {'\n', ld::LdCharacterNameEnd | ld::LdCharacterPatternEnd},
+         {'(', ld::LdCharacterNameEnd | ld::LdCharacterPatternEnd},
+         {')', ld::LdCharacterNameEnd | ld::LdCharacterPatternEnd},
+         {'{', ld::LdCharacterNameEnd},
+         {'}', ld::LdCharacterNameEnd},
+         {':', ld::LdCharacterNameEnd},
+         {';', ld::LdCharacterNameEnd},
+         {',', ld::LdCharacterNameEnd},
+         {'=', ld::LdCharacterNameEnd},
+         {'0', '9', LD_CHARACTER_ALPHANUMERIC},
+         {'A', 'Z', LD_CHARACTER_ALPHANUMERIC},
+         {'a', 'z', LD_CHARACTER_ALPHANUMERIC},
+         {'_', LD_CHARACTER_ALPHANUMERIC},
+         {'.', LD_CHARACTER_ALPHANUMERIC},
+         {'$', ld::LdCharacterIdentifier}});
 
 VPRIV void script_whitespace_skip(ld::Context *ctx)
 {

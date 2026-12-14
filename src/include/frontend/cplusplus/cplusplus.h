@@ -1407,7 +1407,7 @@ struct Preprocessor {
 
     /* ---- [cpp.predefined] */
     uint32_t counter = 0;
-    char date[16], time_of_day[16];
+    char date[48], time_of_day[16];
     void write_predefined_macros(common::Buffer *out) const;
     int32_t define_dynamic(const char *name, DynamicMacro dynamic,
                            bool function_like);

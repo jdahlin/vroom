@@ -8315,8 +8315,7 @@ Constness SemanticAnalysis::evaluate_node(ConstantEvaluation &state,
                     return c;
                 if (bound.kind != ConstantValue::Kind::Integer)
                     return CONST_UNKNOWN;
-                if ((bound.integer < 0 || bound.integer > 16777216) &&
-                    (nothrow || !state.potential))
+                if (bound.integer > 16777216 && (nothrow || !state.potential))
                     return erroneous_bound();
                 if (placement) {
                     if (new_object_node.allocation() &&
@@ -8324,8 +8323,7 @@ Constness SemanticAnalysis::evaluate_node(ConstantEvaluation &state,
                             SemanticNode::Kind::Call &&
                         semantics[new_object_node.allocation()]
                                 .as<SemanticNode::Kind::Call>()
-                                .arguments_count() >= 2 &&
-                        bound.integer >= 0) {
+                                .arguments_count() >= 2) {
                         SemanticIndex arg = semantics.nodes(
                             semantics[new_object_node.allocation()]
                                 .as<SemanticNode::Kind::Call>()
@@ -8379,7 +8377,7 @@ Constness SemanticAnalysis::evaluate_node(ConstantEvaluation &state,
                         return c;
                     if (bound.kind != ConstantValue::Kind::Integer)
                         return CONST_UNKNOWN;
-                    if ((bound.integer < 0 || bound.integer > 16777216) &&
+                    if (bound.integer > 16777216 &&
                         (nothrow || !state.potential))
                         return erroneous_bound();
                 } else {
@@ -8393,7 +8391,7 @@ Constness SemanticAnalysis::evaluate_node(ConstantEvaluation &state,
                     bound.integer = bound.integer / elem_sz;
                 }
             }
-            if (bound.integer < 0 || bound.integer > 65536 ||
+            if (bound.integer > 65536 ||
                 (new_object_node.allocation() &&
                  semantics[new_object_node.allocation()].kind !=
                      SemanticNode::Kind::Call))
