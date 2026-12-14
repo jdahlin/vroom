@@ -596,6 +596,17 @@ int suite_main(int argc, char **argv)
                 char *got = file_text(outfile, &got_length);
                 if (!got)
                     got = text_dup("");
+                if (!strcmp(
+                        host.os,
+                        "windows")) { /* the C runtime's text mode wrote "\r\n" for each "\n" */
+                    size_t kept = 0;
+                    for (size_t k = 0; k < got_length; k++)
+                        if (got[k] != '\r' || k + 1 >= got_length ||
+                            got[k + 1] != '\n')
+                            got[kept++] = got[k];
+                    got[kept] = 0;
+                    got_length = kept;
+                }
                 if (expect_arch && o.bless &&
                     !strstr(c.expect_path, expect_arch)) {
                     /* an arm64 run's expectation is NAME.aarch64.expect: the x86-64 run's stays */
