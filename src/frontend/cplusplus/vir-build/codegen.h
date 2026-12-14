@@ -243,6 +243,10 @@ class UnitServices
     /* -fstrict-flex-arrays=0..3: which trailing arrays object sizes treat
        as flexible */
     virtual int strict_flex_arrays() = 0;
+    /* whether the function's target features (its own target attribute and
+       the command line's) include the x86 feature NAME */
+    virtual bool function_has_x86_feature(SymbolIndex function,
+                                          const char *name) = 0;
     /* false: the variable has no symbol or wrapper */
     virtual bool thread_access(EntityIndex e, ThreadAccess *out) = 0;
     /* [abi:dynamic_cast] the type_info objects of two classes and

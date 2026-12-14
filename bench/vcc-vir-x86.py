@@ -351,6 +351,7 @@ print('x86 VIR: leaf/call/vector coverage, NaN comparisons, SSE2 multiply/conver
 with tempfile.TemporaryDirectory(prefix='vcc-vir-x86-cxx-') as tmp:
     d = Path(tmp)
     has_avx2 = ' avx2' in open('/proc/cpuinfo').read()
+    has_sse42 = ' sse4_2' in open('/proc/cpuinfo').read()
     for name, mode in (('vir-direct-bit-counts', 'only'), ('vir-direct-half-store', 'only'),
                        ('vir-direct-unsigned-to-float', 'only'),
                        ('vir-direct-scalar-semantics', 'only'),
@@ -418,6 +419,9 @@ with tempfile.TemporaryDirectory(prefix='vcc-vir-x86-cxx-') as tmp:
             # (compiled everywhere; run only where the CPU has what it uses)
             if name in ('vir-direct-avx-values', 'vir-direct-avx-class') and not has_avx2:
                 print(f'skip running {name} {lvl}: no AVX2')
+                continue
+            if name == 'vir-direct-crc32' and not has_sse42:
+                print(f'skip running {name} {lvl}: no SSE4.2')
                 continue
             if run([str(exe)]).stdout != run([str(ref)]).stdout:
                 raise SystemExit(f'{name} {lvl}: output differs from clang++')

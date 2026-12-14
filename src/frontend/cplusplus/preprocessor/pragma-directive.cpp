@@ -108,28 +108,48 @@ static bool known_pragma(Preprocessor &p, const PreprocessingToken &t)
 void Preprocessor::layout_pragma_directive(const PreprocessingToken *t,
                                            size_t count)
 {
-    /* a label's identity: the hash of its spelling (never 0) */
-    auto spelling_hash = [&](const PreprocessingToken &n) -> uint32_t {
+    /* a label's identity: its spelling's place among the labels seen
+       (1 + the offset; never 0) */
+    auto label_of = [&](const PreprocessingToken &n) -> uint32_t {
         OwnedBuffer b;
         files.spelling(n, b.get());
-        uint32_t h = 2166136261u;
-        for (size_t i = 0; i < b.size(); i++)
-            h = (h ^ static_cast<uint8_t>(b.data()[i])) * 16777619u;
-        return h | 1;
+        const char *names = files.pack_label_names.data();
+        size_t end = files.pack_label_names.size();
+        for (size_t at = 0; at < end; at += strlen(names + at) + 1)
+            if (strlen(names + at) == b.size() &&
+                !memcmp(names + at, b.data(), b.size()))
+                return static_cast<uint32_t>(at + 1);
+        auto place = static_cast<uint32_t>(end + 1);
+        common::buffer_append(files.pack_label_names.get(), b.data(), b.size());
+        common::buffer_append(files.pack_label_names.get(), "", 1);
+        return place;
     };
-    /* the packing a number token sets */
-    auto packing = [&](const PreprocessingToken &n) -> uint8_t {
-        /* (0 is the default; anything else that is no power of two to 16
-           is invalid: 255) */
-        if (punctuator_is(files, n, "0"))
-            return 0;
-        for (unsigned value = 1; value <= 16; value *= 2) {
-            std::array<char, 4> spelled;
-            snprintf(spelled.data(), sizeof spelled, "%u", value);
-            if (punctuator_is(files, n, spelled.data()))
-                return static_cast<uint8_t>(value);
+    /* the packing a number token sets: an integer literal of any base and
+       suffix (0 the default, the powers of two to 16), else invalid */
+    struct Packing {
+        bool valid;
+        uint8_t value;
+    };
+    auto packing = [&](const PreprocessingToken &n) -> Packing {
+        OwnedBuffer spelled;
+        files.spelling(n, spelled.get());
+        std::array<char, 40> digits;
+        size_t length = 0;
+        for (size_t i = 0; i < spelled.size(); i++) {
+            if (spelled.data()[i] == '\'')
+                continue;
+            if (length + 1 == digits.size())
+                return {.valid = false, .value = 0};
+            digits[length++] = spelled.data()[i];
         }
-        return 255;
+        while (length && strchr("uUlL", digits[length - 1]))
+            length--;
+        digits[length] = 0;
+        char *end = digits.data();
+        unsigned long long value = strtoull(digits.data(), &end, 0);
+        if (!length || *end || value > 16 || (value & (value - 1)) != 0)
+            return {.valid = false, .value = 0};
+        return {.valid = true, .value = static_cast<uint8_t>(value)};
     };
     if (spelled_as(files, t[0], "pack")) {
         /* "(" then the first operand */
@@ -144,13 +164,14 @@ void Preprocessor::layout_pragma_directive(const PreprocessingToken *t,
             uint8_t value = files.pack_pragma;
             for (size_t i = 3; i < count; i++) {
                 if (t[i].kind == PreprocessingTokenKind::PpNumber) {
-                    value = packing(t[i]);
-                    malformed = malformed || value == 255;
+                    Packing p = packing(t[i]);
+                    value = p.value;
+                    malformed = malformed || !p.valid;
                     numbered = true;
                 } else if (is_identifier(t[i])) {
                     /* (the label comes before the number) */
                     malformed = malformed || numbered;
-                    label = spelling_hash(t[i]);
+                    label = label_of(t[i]);
                 }
             }
             if (!malformed) {
@@ -162,13 +183,13 @@ void Preprocessor::layout_pragma_directive(const PreprocessingToken *t,
             /* "pop[, identifier]": the entries down to the one that label
                names (none by that name: nothing is popped) */
             uint32_t label = 0;
-            uint8_t value = 0;
+            Packing after = {.valid = false, .value = 0};
             for (size_t i = 3; i < count; i++) {
                 if (is_identifier(t[i]))
-                    label = spelling_hash(t[i]);
+                    label = label_of(t[i]);
                 else if (t[i].kind == PreprocessingTokenKind::PpNumber &&
-                         packing(t[i]) != 255)
-                    value = packing(t[i]);
+                         packing(t[i]).valid)
+                    after = packing(t[i]);
             }
             size_t keep = files.pack_stack.size();
             if (label == 0) {
@@ -186,13 +207,14 @@ void Preprocessor::layout_pragma_directive(const PreprocessingToken *t,
                 files.pack_stack.resize(keep);
                 files.pack_labels.resize(keep);
             }
-            /* "pop, N": the packing is N after the pop */
-            if (value)
-                files.pack_pragma = value;
+            /* "pop, N": the packing is N after the pop (an explicit 0 is
+               the default) */
+            if (after.valid)
+                files.pack_pragma = after.value;
         } else if (t[2].kind == PreprocessingTokenKind::PpNumber) {
             /* (an invalid value is ignored) */
-            if (packing(t[2]) != 255)
-                files.pack_pragma = packing(t[2]);
+            if (packing(t[2]).valid)
+                files.pack_pragma = packing(t[2]).value;
         } else if (punctuator_is(files, t[2], ")")) {
             files.pack_pragma = 0;
         }

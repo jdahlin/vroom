@@ -715,6 +715,12 @@ bool CEmitter::object_size(const SemanticNode &n, uint64_t *size)
     return false;
 }
 
+bool CEmitter::function_has_x86_feature(codegen::SymbolIndex function,
+                                        const char *name)
+{
+    return cc::ast_builder_symbol_has_x86_feature(c, function.index, name);
+}
+
 int CEmitter::strict_flex_arrays()
 {
     return cc::ast_builder_options(c)->strict_flex_arrays;

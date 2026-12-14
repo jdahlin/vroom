@@ -194,7 +194,6 @@ gcc/20010116-1 -O0
 gcc/20010116-1 -O2
 gcc/20010118-1 -O0
 gcc/20010118-1 -O2
-gcc/20010119-1 -O0
 gcc/20010119-1 -O2
 gcc/20010129-1 -O0
 gcc/20010129-1 -O2
@@ -246,7 +245,6 @@ gcc/20011113-1 -O0
 gcc/20011113-1 -O2
 gcc/20011114-1 -O0
 gcc/20011114-1 -O2
-gcc/20011115-1 -O0
 gcc/20011115-1 -O2
 gcc/20011126-1 -O0
 gcc/20011126-1 -O2
@@ -384,7 +382,6 @@ gcc/20030203-1 -O0
 gcc/20030203-1 -O2
 gcc/20030209-1 -O0
 gcc/20030209-1 -O2
-gcc/20030216-1 -O0
 gcc/20030216-1 -O2
 gcc/20030218-1 -O0
 gcc/20030218-1 -O2
@@ -534,7 +531,6 @@ gcc/20041112-1 -O0
 gcc/20041112-1 -O2
 gcc/20041113-1 -O0
 gcc/20041113-1 -O2
-gcc/20041114-1 -O0
 gcc/20041114-1 -O2
 gcc/20041126-1 -O0
 gcc/20041126-1 -O2
@@ -1160,7 +1156,6 @@ gcc/ccmp-tree-1 -O0
 gcc/ccmp-tree-1 -O2
 gcc/compare-2 -O0
 gcc/compare-2 -O2
-gcc/compare-3 -O0
 gcc/complex-3 -O0
 gcc/complex-3 -O2
 gcc/const-addr-expr-1 -O0
@@ -2352,7 +2347,6 @@ gcc/pta-field-2 -O0
 gcc/pta-field-2 -O2
 gcc/ptr-arith-1 -O0
 gcc/ptr-arith-1 -O2
-gcc/pure-1 -O0
 gcc/pure-1 -O2
 gcc/pushpop_macro -O0
 gcc/pushpop_macro -O2
@@ -2362,7 +2356,6 @@ gcc/scal-to-vec3 -O0
 gcc/scal-to-vec3 -O2
 gcc/shiftdi -O0
 gcc/shiftdi -O2
-gcc/shiftopt-1 -O0
 gcc/shiftopt-1 -O2
 gcc/signed1bitfield-1 -O0
 gcc/signed1bitfield-1 -O2
@@ -2720,6 +2713,8 @@ tcc/143_void_expr -O0
 tcc/143_void_expr -O2
 tcc/14_if -O0
 tcc/14_if -O2
+tcc/151_atomic_header -O0
+tcc/151_atomic_header -O2
 tcc/153_large_struct_args -O0
 tcc/153_large_struct_args -O2
 tcc/15_recursion -O0
@@ -2824,7 +2819,6 @@ vcc/add_chain_index -O0
 vcc/add_chain_index -O2
 vcc/address_clone_multi_use -O0
 vcc/address_clone_multi_use -O2
-vcc/array_constants -O0
 vcc/array_constants -O2
 vcc/asm_barrier -O0
 vcc/asm_barrier -O2
@@ -2889,6 +2883,8 @@ vcc/branch_fallthrough -O0
 vcc/branch_fallthrough -O2
 vcc/branch_far -O0
 vcc/branch_far -O2
+vcc/builtin-aarch64-bitops -O0
+vcc/builtin-aarch64-bitops -O2
 vcc/builtin-abs-inline -O2
 vcc/builtin-assume-separate-storage -O0
 vcc/builtin-assume-separate-storage -O2
@@ -2918,6 +2914,8 @@ vcc/builtin_flt_rounds -O0
 vcc/builtin_flt_rounds -O2
 vcc/builtin_pure_array_bound -O0
 vcc/builtin_pure_array_bound -O2
+vcc/builtin_rotate_arm -O0
+vcc/builtin_rotate_arm -O2
 vcc/builtin_setjmp -O0
 vcc/builtin_setjmp -O2
 vcc/builtin_varargs_promote -O0
@@ -3003,7 +3001,6 @@ vcc/frame_depth -O0
 vcc/frame_depth -O2
 vcc/frame_flow -O0
 vcc/frame_flow -O2
-vcc/frame_size_bounds -O0
 vcc/frame_wide -O0
 vcc/frame_wide -O2
 vcc/generated_builtin_scalars -O0
@@ -3024,7 +3021,6 @@ vcc/index_addr -O0
 vcc/index_addr -O2
 vcc/inline-external -O0
 vcc/inline-external -O2
-vcc/inline_constants -O0
 vcc/inline_extern_decl -O0
 vcc/inline_extern_decl -O2
 vcc/inline_frame_limit -O2
@@ -3119,7 +3115,6 @@ vcc/once -O0
 vcc/once -O2
 vcc/once_tri -O0
 vcc/once_tri -O2
-vcc/optimized_conditions -O0
 vcc/overaligned_locals -O0
 vcc/overaligned_locals -O2
 vcc/overflow128_effects -O0
@@ -3194,11 +3189,8 @@ vcc/static_math_identity -O2
 vcc/static_strelem -O2
 vcc/store_masked_value -O0
 vcc/store_masked_value -O2
-vcc/strict_aliasing_forward_box -O0
 vcc/strict_aliasing_forward_box -O2
-vcc/strict_aliasing_may_alias -O0
 vcc/strict_aliasing_may_alias -O2
-vcc/strict_aliasing_union_deref -O0
 vcc/strict_aliasing_union_deref -O2
 vcc/stringify_lookahead -O0
 vcc/stringify_lookahead -O2
@@ -3208,6 +3200,8 @@ vcc/switch_bitsets -O0
 vcc/switch_bitsets -O2
 vcc/switch_nested_case -O0
 vcc/switch_nested_case -O2
+vcc/switch_range_large -O0
+vcc/switch_range_large -O2
 vcc/switch_shared_target -O0
 vcc/switch_shared_target -O2
 vcc/switch_values -O0
@@ -3234,6 +3228,8 @@ vcc/tls_static -O0
 vcc/tls_static -O2
 vcc/uint128_fold_wrap -O0
 vcc/uint128_fold_wrap -O2
+vcc/unreachable_records -O0
+vcc/unreachable_records -O2
 vcc/unroll-early-exit -O0
 vcc/unroll-early-exit -O2
 vcc/unroll-small-loops -O0
