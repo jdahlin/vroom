@@ -438,6 +438,8 @@ class FunctionBuilder
     void return_void();
     /* control does not reach here (undefined behaviour, a noreturn call) */
     void trap();
+    /* __builtin_debugtrap: a breakpoint execution may resume from */
+    void debugtrap(uint32_t immediate);
     /* whether code emitted now is unreachable (the block has ended) */
     bool is_terminated() const
     {

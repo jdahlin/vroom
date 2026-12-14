@@ -1206,6 +1206,11 @@ void FunctionBuilder::trap()
     terminated = true;
 }
 
+void FunctionBuilder::debugtrap(uint32_t immediate)
+{
+    emit<vir::Op::Debugtrap>(0, immediate);
+}
+
 Value FunctionBuilder::call_instruction(vir::Type t, Value callee,
                                         Signature &signature,
                                         const Value *arguments, uint32_t count)

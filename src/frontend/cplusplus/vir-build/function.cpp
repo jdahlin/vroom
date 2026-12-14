@@ -13966,6 +13966,11 @@ Value Emitter::builtin(const SemanticNode &n, TokenIndex name,
         b->trap();
         return {};
     }
+    /* (the C walker's immediate: arm64's brk #0xf000, ignored on x86-64) */
+    if (is("__builtin_debugtrap") && call_node.arguments_count() == 0) {
+        b->debugtrap(0xf000);
+        return {};
+    }
     /* a query of the program text, its operands unevaluated: the value the
        analysis found */
     Scalar s = Scalar::I64;
