@@ -42,13 +42,13 @@ b0:
 b1:
   v3:i32 = icmp.slt 0, v2
   v4:i64 = sub v2, 0
-  v5:i32 = icmp.sge v4, 4
+  v5:i32 = icmp.sge v4, 8
   v6:i32 = and v5, v3
   brif v6, b3, b2
 b2:
   br b9(0)
 b3:
-  v7:i64 = and v4, -4
+  v7:i64 = and v4, -8
   v8:i64 = mul 0, 4
   v9:ptr = ptradd v1, v8
   v10:ptr = ptradd v0, v8
@@ -72,32 +72,39 @@ b6(v18:i64, v19:i64, v20:i64):
   v25:i32x4 = add v24, v22
   store.4 v23, v25 align 4
   v26:i64 = add v20, 16
-  v27:i32 = icmp.ne v26, v11
-  brif v27, b7, b8
+  v27:ptr = ptradd v9, v26
+  v28:i32x4 = load.4 v27 align 4
+  v29:ptr = ptradd v10, v26
+  v30:i32x4 = load.4 v29 align 4
+  v31:i32x4 = add v30, v28
+  store.4 v29, v31 align 4
+  v32:i64 = add v20, 32
+  v33:i32 = icmp.ne v32, v11
+  brif v33, b7, b8
 b7:
-  br b6(v18, v19, v26)
+  br b6(v18, v19, v32)
 b8:
-  v28:i64 = mul v7, 1
-  v29:i64 = add 0, v28
-  br b9(v29)
-b9(v30:i64):
-  br b10(v30)
-b10(v31:i64):
-  v32:i32 = icmp.sge v31, v2
-  brif v32, b13, b11
+  v34:i64 = mul v7, 1
+  v35:i64 = add 0, v34
+  br b9(v35)
+b9(v36:i64):
+  br b10(v36)
+b10(v37:i64):
+  v38:i32 = icmp.sge v37, v2
+  brif v38, b13, b11
 b11:
-  v33:i64 = mul v31, 4
-  v34:ptr = ptradd v1, v33
-  v35:i32 = load.4u v34 align 4 tag 3
-  v36:ptr = ptradd v0, v33
-  v37:i32 = load.4u v36 align 4 tag 3
-  v38:i32 = add v37, v35 nsw
-  store.4 v36, v38 align 4 tag 3
+  v39:i64 = mul v37, 4
+  v40:ptr = ptradd v1, v39
+  v41:i32 = load.4u v40 align 4 tag 3
+  v42:ptr = ptradd v0, v39
+  v43:i32 = load.4u v42 align 4 tag 3
+  v44:i32 = add v43, v41 nsw
+  store.4 v42, v44 align 4 tag 3
   br b12
 b12:
-  v39:i64 = add v31, 1 nsw
-  br b10(v39)
+  v45:i64 = add v37, 1 nsw
+  br b10(v45)
 b13:
   ret
 }
-; pass vectorize @f: changed, 52 instructions
+; pass vectorize @f: changed, 60 instructions

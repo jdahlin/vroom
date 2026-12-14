@@ -235,9 +235,16 @@ struct State {
     uint32_t npin; /* per address: VB's pointer to its four elements */
     uint32_t
         offset_par; /* VB's byte offset of the vector iterations (0: no address uses it) */
-    uint32_t nv_count;    /* the elements the vector iterations cover */
-    uint32_t vf, esz, lg; /* lanes; a lane's bytes, their log2 */
-    vir::Type ity, fty;   /* ... its integer and float types */
+    uint32_t nv_count; /* the elements the vector iterations cover */
+    uint32_t
+        unroll; /* vector iterations a trip of the vector loop may hold: 1 or 2 */
+    uint32_t
+        chunk; /* the count of elements is a multiple of this: vf * unroll */
+    uint32_t trip;         /* the elements one trip of the vector loop covers */
+    uint32_t first_staged; /* the first instruction this loop's rewrite made */
+    bool unrolled;         /* the body is there twice */
+    uint32_t vf, esz, lg;  /* lanes; a lane's bytes, their log2 */
+    vir::Type ity, fty;    /* ... its integer and float types */
     uint32_t pos;
     const char *why; /* why not (NULL: so far, yes) */
 
@@ -2446,7 +2453,7 @@ bool preheader_build(State *S, const ExitTest &X, uint32_t *d,
                          constant_integer(S, pre, vir::Type::I64, 1), 0);
     guard = insn_append(S, pre, vir::Op::Icmp, vir::Type::I32, 5, *d,
                         constant_integer(S, pre, vir::Type::I64,
-                                         static_cast<int64_t>(S->vf) * X.ac),
+                                         static_cast<int64_t>(S->chunk) * X.ac),
                         0);
     if (more)
         guard = insn_append(S, pre, vir::Op::And, vir::Type::I32, 0, guard,
@@ -2480,10 +2487,10 @@ uint32_t vector_count_make(State *S, uint32_t d, int64_t ac)
                              constant_integer(S, vph, vir::Type::I64, ac), 0);
         }
     }
-    return insn_append(
-        S, vph, vir::Op::And, vir::Type::I64, 0, nv,
-        constant_integer(S, vph, vir::Type::I64, -static_cast<int64_t>(S->vf)),
-        0);
+    return insn_append(S, vph, vir::Op::And, vir::Type::I64, 0, nv,
+                       constant_integer(S, vph, vir::Type::I64,
+                                        -static_cast<int64_t>(S->chunk)),
+                       0);
 }
 
 /* VB's parameters but the addresses' (address_make makes those): operand 0 from VPH, 1 from VB
@@ -2698,11 +2705,106 @@ bool folds_build(State *S)
     return true;
 }
 
+/* The vector body a second time, in the same block: the loop then runs two vector iterations a
+ * trip (the scalar loop takes up to 2 * vf - 1 elements instead of vf - 1; the count is made a
+ * multiple of 2 * vf).  A value of the body that a parameter's next value is read as in the
+ * copy: the offset and the inductions advanced by one vector iteration, the pointers likewise,
+ * a sum's accumulator the first copy's result.  Copies in the order of the originals, so no
+ * access passes another.  A body with a call or an asm (a list of extra words), or too long, is
+ * left as it is (unrolled stays false); the count is still a multiple of 2 * vf then. */
+void body_unroll(State *S)
+{
+    vir::Function *f = S->f;
+    uint32_t vb = S->vector_body_block;
+    constexpr uint32_t LIMIT = 192;
+    std::array<uint32_t, 2 * LIMIT + 96> from = {}, to = {};
+    std::array<uint32_t, LIMIT> body = {};
+    uint32_t n = 0, nb = 0;
+
+    if (S->unroll == 1)
+        return;
+    for (uint32_t v = S->first_staged; v < f->insn_count; v++) {
+        if (S->block_of[v] != vb || f->insns[v].op == vir::Op::Bparam)
+            continue;
+        vir::Op op = f->insns[v].op;
+        if (nb == LIMIT || op == vir::Op::Call || op == vir::Op::Asm ||
+            op == vir::Op::Asmgoto || op == vir::Op::Invoke ||
+            op == vir::Op::Switch || op == vir::Op::Ibr)
+            return;
+        body[nb++] = v;
+    }
+    if (S->offset_par) {
+        from[n] = S->offset_par;
+        to[n++] =
+            insn_append(S, vb, vir::Op::Add, vir::Type::I64, 0, S->offset_par,
+                        constant_integer(S, vb, vir::Type::I64, 16), 0);
+    }
+    for (uint32_t i = 0; i < S->nind; i++) {
+        vir::Type ty = f->insns[S->ind[i]].type;
+
+        if (!S->ind_read[i] && (ty == vir::Type::I32 || ty == vir::Type::I64))
+            continue;
+        from[n] = S->indb[i];
+        to[n++] = insn_append(
+            S, vb, add_op(ty), ty, 0, S->indb[i],
+            constant_integer(S, vb, addend_type(ty),
+                             static_cast<int64_t>(
+                                 static_cast<uint64_t>(S->indk[i]) * S->vf)),
+            0);
+    }
+    for (uint32_t i = 0; i < S->npin; i++)
+        if (!S->pin[i].offset) {
+            from[n] = S->pin[i].par;
+            to[n++] = insn_append(
+                S, vb, vir::Op::Ptradd, vir::Type::Ptr, 0, S->pin[i].par,
+                constant_integer(S, vb, vir::Type::I64,
+                                 info_get(S, S->pin[i].a)->step * S->vf),
+                0);
+        }
+    for (const auto &reduction :
+         common::vspan(S->reductions.data(), S->reduction_count)) {
+        from[n] = reduction.accumulator;
+        to[n++] = reduction.accumulator_next;
+    }
+    uint32_t params = n;
+
+    for (uint32_t k = 0; k < nb; k++) {
+        vir::Insn in = f->insns[body[k]];
+        vir::OperandIterator it = {};
+
+        vir::operand_iterator_init(&it, f, &in, false);
+        while (uint32_t *word = vir::operand_iterator_next(&it))
+            for (uint32_t m = n; m-- > 0;)
+                if (from[m] == *word) {
+                    *word = to[m];
+                    break;
+                }
+        uint32_t c =
+            insn_append(S, vb, in.op, in.type, in.flags, in.a, in.b, in.c);
+        if (!c)
+            return;
+        from[n] = body[k];
+        to[n++] = c;
+    }
+    for (uint32_t r = 0; r < S->reduction_count; r++)
+        for (uint32_t m = params; m < n; m++)
+            if (from[m] == S->reductions[r].accumulator_next) {
+                S->reductions[r].accumulator_next = to[m];
+                break;
+            }
+    S->unrolled = true;
+}
+
 /* the inductions step four iterations; the counter; VB's terminator */
 bool latch_build(State *S, uint32_t cnt, NewTerminator *terminator)
 {
     const vir::Function *f = S->f;
     uint32_t vb = S->vector_body_block;
+
+    body_unroll(S);
+    S->trip = S->vf;
+    if (S->unrolled)
+        S->trip = 2 * S->vf;
 
     for (uint32_t i = 0; i < S->nind; i++) {
         uint32_t p = S->ind[i];
@@ -2719,7 +2821,7 @@ bool latch_build(State *S, uint32_t cnt, NewTerminator *terminator)
             S, vb, add_op(ty), ty, 0, S->indb[i],
             constant_integer(S, vb, addend_type(ty),
                              static_cast<int64_t>(
-                                 static_cast<uint64_t>(S->indk[i]) * S->vf)),
+                                 static_cast<uint64_t>(S->indk[i]) * S->trip)),
             0);
         parameter_operand_set(S, S->indb[i], 1, S->indn[i]);
     }
@@ -2734,7 +2836,7 @@ bool latch_build(State *S, uint32_t cnt, NewTerminator *terminator)
                 insn_append(
                     S, vb, vir::Op::Ptradd, vir::Type::Ptr, 0, S->pin[i].par,
                     constant_integer(S, vb, vir::Type::I64,
-                                     info_get(S, S->pin[i].a)->step * S->vf),
+                                     info_get(S, S->pin[i].a)->step * S->trip),
                     0));
     uint32_t guard = 0;
     if (S->offset_par) { /* the offset runs to the bytes the vector iterations cover */
@@ -2743,9 +2845,9 @@ bool latch_build(State *S, uint32_t cnt, NewTerminator *terminator)
             S->nv_count,
             constant_integer(S, S->vector_header_block, vir::Type::I64, S->lg),
             0);
-        uint32_t next =
-            insn_append(S, vb, vir::Op::Add, vir::Type::I64, 0, S->offset_par,
-                        constant_integer(S, vb, vir::Type::I64, 16), 0);
+        uint32_t next = insn_append(
+            S, vb, vir::Op::Add, vir::Type::I64, 0, S->offset_par,
+            constant_integer(S, vb, vir::Type::I64, 16 * (S->trip / S->vf)), 0);
         parameter_operand_set(S, S->offset_par, 1, next);
         parameter_operand_set(S, cnt, 1, cnt); /* (nothing reads it any more) */
         guard =
@@ -2754,7 +2856,7 @@ bool latch_build(State *S, uint32_t cnt, NewTerminator *terminator)
         uint32_t cntn =
             insn_append(S, vb, vir::Op::Add, vir::Type::I64, 0, cnt,
                         constant_integer(S, vb, vir::Type::I64,
-                                         -static_cast<int64_t>(S->vf)),
+                                         -static_cast<int64_t>(S->trip)),
                         0);
         parameter_operand_set(S, cnt, 1, cntn);
         guard = insn_append(S, vb, vir::Op::Icmp, vir::Type::I32, 1, cntn,
@@ -2977,6 +3079,8 @@ bool loop_vectorize(State *S)
             S->nchk = S->nwrap = S->npin = S->none = S->offset_par = 0,
     S->pos = 0;
     S->ind_read.fill(false);
+    S->unrolled = false;
+    S->first_staged = f->insn_count;
     if (!lanes_choose(S))
         return false;
     /* H's parameters */
@@ -3047,6 +3151,10 @@ bool loop_vectorize(State *S)
     S->vector_exit_block = block_new(S);
     S->join_block = block_new(S);
     uint32_t d = 0;
+    S->unroll = 1;
+    if (!S->ncarry && !S->nfold)
+        S->unroll = 2;
+    S->chunk = S->vf * S->unroll;
     if (!preheader_build(S, X, &d, &term[0]))
         return false;
     if (!(nv = vector_count_make(S, d, X.ac)))
