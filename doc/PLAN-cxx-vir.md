@@ -284,9 +284,9 @@ no fallback in VIR).  `-fvir-cxx=off|on|only` (developer option, one of the `-fv
 selects, and CI runs `only` for the constructs already moved to catch
 silent fallback; `-fvir-report` prints each function not prebuilt with the reason.
 
-Each step's gate: `bench/cxx-run.py -j 2 -O 0123`, `bench/vcc-abi.py`
+Each step's gate: vtest suite cxx-run -j 2 -O 0123`, `bench/vcc-abi.py`
 (cxx cases), `vtest suite cxx-mangle-unit`, `bench/vcc-eh.py -O 0123` (both
-targets) and `--lsda`, `bench/cxx-reuse.py`, `bench/cxx-debug-lines.py`,
+targets) and `--lsda`, `vtest suite cxx-run`, `vtest suite cxx-debug-lines`,
 `bench/stockfish/run.py` (node count = clang's, and its compile CPU
 time), user-mode instructions of full `vpp -c` compiles of
 `src/test/cxx/run` against a run saved before the step
@@ -357,7 +357,7 @@ refused with its reason; with `-fvir-cxx=on` the function is then compiled
 from its C lowering, with `only` the reason is an error.  The C body is
 still made (callers' inlining reads it).  Not with `-g`, the stack
 protector, instrumentation, `-fwrapv` or for Windows (the walker's work
-around a body).  Checked: `bench/cxx-run.py -j 6 --vflags -fvir-cxx=on`
+around a body).  Checked: vtest suite cxx-run -j 6 --vflags -fvir-cxx=on`
 10144/10144 (2536 programs, -O0..3); 1037 of the 7220 functions of
 `src/test/cxx/run` at -O2 are built directly.  Then (2026-12-08):
 references (parameters, results, locals, members), `this` and member

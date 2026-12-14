@@ -246,7 +246,7 @@ generator, T14 KUnit, T15 static sizes, T13, T16, T17 after PIC/PIE.
   Validate: a scope with a class object, then a `cleanup` variable.
 - vccd tests: cancel on disconnect, SIGTERM, version mismatch, memory after
   N builds, fd leaks into children (`bench/vccd-test.py`).
-- Code-shape checks (`bench/vcc-opt-rules.py`) were written for the direct
+- Code-shape checks (`vtest suite asm-contracts`) were written for the direct
   emitter and are off; they need VIR expectations.
 - Atomic vector types are not supported by the front end.
 - arm64: no outline atomics (`-moutline-atomics`, clang's Linux default).
@@ -422,7 +422,7 @@ generator, T14 KUnit, T15 static sizes, T13, T16, T17 after PIC/PIE.
   default, `-fno-pic`), `sym_needs_got` (arch/a64/codegen/value.c) as clang:
   `-fPIC` every default-visibility non-static symbol, `-fPIE` those not
   defined in the TU, hidden/protected direct, calls direct; checked by
-  `bench/vcc-pic.py` (GOT relocations vs clang per mode).  Left: T8 (a
+  `vtest suite pic` (GOT relocations vs clang per mode).  Left: T8 (a
   shared library + executable run under qemu), the vDSO.
   *Validate:* T6 (`ADR_GOT_PAGE`/`LD64_GOT_LO12_NC` for extern data under
   `-fPIC`, none for `static`/hidden); T8 link a shared library + an executable
@@ -430,7 +430,7 @@ generator, T14 KUnit, T15 static sizes, T13, T16, T17 after PIC/PIE.
 - [ ] **ELF TLS** [P]: done as clang's defaults: local-exec for a symbol
   defined in the TU, initial-exec for the others, TLSDESC under `-fPIC`
   (`I_TLV` with `cond` = model, x0 = the address), `.tdata`/`.tbss`
-  "awT"; relocations checked by `bench/vcc-pic.py` (`test/pic/tls.c`),
+  "awT"; relocations checked by `vtest suite pic` (`test/pic/tls.c`),
   run by `test/vcc/tls_static.c` (`test/rt` sets `tpidr_el0`).  `-ftls-model=` and
   `tls_model()` as clang (the attribute over the option, the default if
   stronger; `test/pic/tls_model.c`).  Left: local-dynamic proper (now
@@ -445,7 +445,7 @@ generator, T14 KUnit, T15 static sizes, T13, T16, T17 after PIC/PIE.
   `-fasynchronous-unwind-tables` default on hosted Linux.  ELF done: the
   printer writes `.cfi_*` (CFA = x29 + 16 after the frame record, the frame
   record and callee-saved registers), `-c` goes through the text and the
-  assembler's `.eh_frame` (as `-g`).  *Validated:* `bench/vcc-cfi.py`
+  assembler's `.eh_frame` (as `-g`).  *Validated:* `vtest suite cfi`
   1393/1393: one FDE per function covering it, `.text` unchanged, every
   frame function's last row CFA=W29+16 with W29/W30 saved.  Left: Darwin
   (`__eh_frame` or `__LD,__compact_unwind` in the Mach-O writer), the
@@ -459,7 +459,7 @@ generator, T14 KUnit, T15 static sizes, T13, T16, T17 after PIC/PIE.
   tables done for ELF: `-g` takes `-c` through the printer text and `as_run`;
   a row per statement start (none for blocks/case/labels, none for `{`
   without a prologue, as clang), `.file 0` the main file, a v5 CU with
-  low/high pc.  `bench/vcc-dwarf.py`: 1377/1377 verify, `.text` unchanged by
+  low/high pc.  `vtest suite dwarf`: 1377/1377 verify, `.text` unchanged by
   `-g`, `-c` = clang -c of `-S`; rows clang lacks (136 files) are ifs clang
   -O0 folds.  Subprograms and types are emitted since (doc/PLAN-debuginfo.md
   has the rest).  Left: Mach-O; direct objects.
@@ -698,7 +698,7 @@ generator, T14 KUnit, T15 static sizes, T13, T16, T17 after PIC/PIE.
   Visibility attributes, `-fvisibility=` and `-fvisibility-inlines-hidden`
   follow clang (done 2026-11-28: a declaration's own attribute, the nearest
   class's or namespace's, inline functions, template arguments' types, the
-  virtual tables' and type_info objects' class; `bench/vcc-pic.py`,
+  virtual tables' and type_info objects' class; `vtest suite pic`,
   `src/test/pic/visibility*.c*`).  Left: a small file using `<map>`,
   `<memory>` and `<vector>` against libc++ gives 16 of 257 symbols DEFAULT in
   clang++ and HIDDEN in vcc, with or without the flags: specializations of
@@ -848,7 +848,7 @@ generator, T14 KUnit, T15 static sizes, T13, T16, T17 after PIC/PIE.
   `st_shndx`), relocation (symbol index, `r_offset` + field width) once, as
   lld's messages; `e_shnum == 0` takes the count from `sh[0]`; regular
   archive members (at 4 mod 8) are copied to aligned memory; archive headers,
-  sizes and long-name offsets checked.  `bench/vlink-bad.py`: 29 corruptions
+  sizes and long-name offsets checked.  `vtest suite vlink-bad`: 29 corruptions
   under ASan+UBSan, each a clean error; vobjcopy/vnm's `elf_open` checks
   headers, sections, string and symbol tables (`elf_valid`), the same inputs
   without a crash.  Left: SHN_XINDEX symbols (rejected), a `fuzz-elf` target,
@@ -869,7 +869,7 @@ generator, T14 KUnit, T15 static sizes, T13, T16, T17 after PIC/PIE.
   `-Bstatic`); `-pie`, `--dynamic-linker`, `--no-dynamic-linker`,
   `--as-needed`, `-E`, `--hash-style`, `-z now|lazy`, `-m elf_x86_64` (x86-64
   dynamic executables, below); `--build-id` no longer takes the next argument.
-  `bench/vlink-opts.py`: 18/18 against ld.lld, image identical.)
+  `vtest suite vlink-opts`: 18/18 against ld.lld, image identical.)
   `--gc-sections` as lld's MarkLive (roots: entry, KEEP, SHF_GNU_RETAIN,
   non-alloc, init/fini arrays, notes outside groups, .ctors/.init/...,
   exported symbols under -shared; relocations, groups and SHF_LINK_ORDER
@@ -888,7 +888,7 @@ generator, T14 KUnit, T15 static sizes, T13, T16, T17 after PIC/PIE.
   `--eh-frame-hdr` as lld's EhFrameHeader (sorted table, duplicate
   locations dropped) and PT_GNU_EH_FRAME: 4 cases.
   Left: `--emit-relocs`, `-rpath`/`DT_RUNPATH`, `--sysroot`.
-  *Validate:* `bench/vlink-opts.py` per option; unknown options are errors.
+  *Validate:* `vtest suite vlink-opts` per option; unknown options are errors.
 - [ ] **Dynamic executables (x86-64)** (done 2026-11-14: `ld/dso.c` reads
   shared objects (.dynsym, default versions, DT_SONAME) and GNU ld input
   scripts (glibc's libc.so, libgcc_s.so: GROUP/INPUT/AS_NEEDED, relative names
@@ -931,7 +931,7 @@ generator, T14 KUnit, T15 static sizes, T13, T16, T17 after PIC/PIE.
   file order; an archive's member is extracted when its definition meets an
   earlier undefined reference; weak references do not extract; order-free, so
   `--start-group` needs nothing; regular and thin archives.  A sequential pass
-  only when a non-whole archive is linked.  `bench/vlink-opts.py`: 11 lazy
+  only when a non-whole archive is linked.  `vtest suite vlink-opts`: 11 lazy
   cases, images identical to lld.  COMMON as lld: strong beats common beats
   weak; largest size and alignment, first file with that size; one NOBITS
   `COMMON` section each after all files' sections, in lld's
@@ -964,7 +964,7 @@ generator, T14 KUnit, T15 static sizes, T13, T16, T17 after PIC/PIE.
   with its source file and enclosing function (else section+offset), the
   first 3 then "referenced N more times", archive members, "did you mean"
   for the first two, a blank line after a multi-line diagnostic;
-  `bench/vlink-opts.py` compares the whole stderr.)  `-r` output differs from lld.
+  `vtest suite vlink-opts` compares the whole stderr.)  `-r` output differs from lld.
   *Validate:* T4-style expected-stderr for vlink; T8 `-r` byte diff.
 - [ ] **macho.c**: DWARF dropped (`platform/darwin/macho.c:95`), `.eh_frame` to
   `__TEXT,__const`, no compact unwind, no `MH_SUBSECTIONS_VIA_SYMBOLS`,
@@ -1109,7 +1109,7 @@ generator, T14 KUnit, T15 static sizes, T13, T16, T17 after PIC/PIE.
   - -Wreturn-stack-address: two shapes missed, one extra (`return_stack_v2.c`);
   - -Wunused-value/-Wunused-comparison: four cases (`unused_value_v2.c`);
   - -Wformat for scanf and its family (fmt.c checks printf only).
-  *Validate:* `bench/vcc-diag.py`: the `diag-differs` markers go.
+  *Validate:* `vtest suite diag`: the `diag-differs` markers go.
 - [ ] **Longer fuzz runs** and pp-diff over the whole fuzz corpus.  *Validate:* runs recorded in the plan, findings in
   `regress/`.
 - [ ] **PostgreSQL completeness**: TAP tests (`-Dtap_tests=enabled`) not
@@ -1139,10 +1139,10 @@ generator, T14 KUnit, T15 static sizes, T13, T16, T17 after PIC/PIE.
   `bench/vcc-abi.py --host`.
 - [ ] `-g -O0` with `-fvir-cxx`: a named return object built in the caller's
   storage has no location (CodeRabbit on #1147); validate with
-  `bench/debug-values.py` on an NRVO local.
+  `vtest suite debug-values` on an NRVO local.
 - [ ] `-g -O0` with `-fvir-cxx`: locals of a statement expression in a
   variable length array's bound are not described (CodeRabbit on #1147);
-  validate with `bench/debug-values.py`.
+  validate with `vtest suite debug-values`.
 - [ ] vas: EVEX byte and word rows (`vpsubb`, `vpaddusb`, ...) accept an embedded broadcast `{1toN}` that clang rejects (CodeRabbit on #1163); validate with `bench/vas-enc.py` on a rejected-forms list.
 - [ ] `-fvir-cxx`: wide-vector aggregates passed through `...` go in ymm registers, clang passes them on the stack; unsigned 64-bit conversion from x87 sets a spurious invalid (CodeRabbit on #1163).
 
@@ -1361,7 +1361,7 @@ resolves nowhere (`declared-templates.cpp`'s `template_type`,
   `std::pair{&a, &b}` against a real libc++ `<utility>`, then
   `std::copy`'s use inside `__algorithm/copy_move_common.h`.
 
-- C++ mangling of `pass_object_size` parameters: clang appends `U17pass_object_sizeN` to the parameter type (`_Z7size_ofPvU17pass_object_size0`); vcc mangles `_Z7size_ofPv` (found with src/test/cxx/sema pass-object-size.cpp; the function is flagged `GnuFlag::PassObjectSize`, per-parameter info is not kept). Validate with bench/cxx-mangle-unit.py.
+- C++ mangling of `pass_object_size` parameters: clang appends `U17pass_object_sizeN` to the parameter type (`_Z7size_ofPvU17pass_object_size0`); vcc mangles `_Z7size_ofPv` (found with src/test/cxx/sema pass-object-size.cpp; the function is flagged `GnuFlag::PassObjectSize`, per-parameter info is not kept). Validate with vtest suite cxx-mangle-unit.
 
 - MSVC exceptions in vcc's runtime (`src/runtime/seh-handler.c`, `lower/ms-exceptions.cpp`), found by
   CodeRabbit on #1316 and not fixed there: (1) a reference catch binds to the copy the handler makes

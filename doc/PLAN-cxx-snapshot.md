@@ -492,12 +492,12 @@ exit.
 ## 7. Steps
 
 Each step is one or a few commits, verified as stated.  "Suites" means
-`bench/cxx-run.py -j 6`, `bench/cxx-sema.py --check`, `bench/cxx-pp.py -j 6`,
-`bench/vcc-diag.py -j 6`, `bench/cxx-depfile.py`, `bench/stockfish/run.py`,
+vtest suite cxx-run -j 6`, `bench/cxx-sema.py --check`, `bench/cxx-pp.py -j 6`,
+vtest suite diag -j 6`, `vtest suite cxx-depfile`, `bench/stockfish/run.py`,
 and `bench/cxx-fe-bench.py --against` (budget +0.5 %).
 
 ### CS0. Measurements as a harness.  Status: measured by hand (section 1).
-`bench/cxx-prefix.py measure [--project stockfish|json]`: builds the prefix
+vtest suite cxx-prefix measure [--project stockfish|json]`: builds the prefix
 list from the TUs' `-H`, then M 1-M 8 and M 14 with today's `-include`: accept
 or reject, defined symbols and sizes own against prefix for vpp and clang++,
 the instruction split.  Files: the new script only.  This is the cheapest
@@ -518,7 +518,7 @@ Done differently in two places: CS2a only with `-fcxx-prefix=` (a placeholder
 holds the main file's place on the include stack, so the normal path is
 unchanged), and `allocation_names_spelled` is not kept pending: if its answer
 changes after the stop the compile fails with that reason.  The boundary's
-assumptions of 2.2 are not asserted.  `bench/cxx-prefix.py`: 1393 programs of
+assumptions of 2.2 are not asserted.  `vtest suite cxx-prefix`: 1393 programs of
 src/test/cxx/run, status, diagnostics and object as `-include` (C headers of
 the test runtime as the prefix).
 The largest front-end change, split so each part is byte-identical to before:
@@ -552,7 +552,7 @@ The largest front-end change, split so each part is byte-identical to before:
   defined symbols and sizes, the programs' output equal; the objects are
   byte-identical if identifier numbers do not reach the output [A].  If they
   do, `-include P` takes the same two-part order and the comparison is exact
-  again.  New harness mode `bench/cxx-prefix.py stop`.
+  again.  New harness mode vtest suite cxx-prefix stop`.
   Risk: an analysis rule that reads the tree or the tokens beyond its own
   declaration.  One is known (above); `grep` found the tree's size and root
   read only by the parser and the dumps.  Fallback: none needed, the option is
@@ -563,8 +563,8 @@ The largest front-end change, split so each part is byte-identical to before:
 the defined symbols of the TU with its own includes at -O2 (at -O0
 position.cpp's and uci.cpp's differ; not looked into).  Not done: clang's
 depfile with a prefix, the node count of a linked binary.
-`-fcxx-prefix=P` accepted by the driver and the harnesses: `bench/cxx-run.py
---prefix`, `bench/cxx-depfile.py --prefix` (the depfile of 6.6 against
+`-fcxx-prefix=P` accepted by the driver and the harnesses: vtest suite cxx-run
+--prefix`, vtest suite cxx-depfile --prefix` (the depfile of 6.6 against
 `clang++ -include P -MD`), `bench/stockfish/run.py --prefix` (the `bench` node
 count equals clang++'s).  Files: `driver/cmdline.cpp`, `driver/compile.cpp`,
 the three scripts.  No sharing yet: every TU still analyses the prefix.  After
@@ -630,7 +630,7 @@ __TIME__ (the main file's are set at the fork), the mtime-granularity rule.
 The recorded reads of 6.5 in the worker, the check, and the refusals (date,
 time, errors, open state).  Files: `preprocessor/include-directive.cpp`,
 `lexer/source-files.cpp` (two hooks), a new `src/driver/cxx-prefix.cpp`.
-Verify: `bench/cxx-prefix.py invalidate`: a prefix header edited, replaced
+Verify: vtest suite cxx-prefix invalidate`: a prefix header edited, replaced
 (new inode), touched; a new header placed earlier on the search path; a `-D`
 changed; the compiler rebuilt: each time the next compile equals a compile
 without a worker.  The cases come from `bench/stockfish/cache.py`'s list of
@@ -731,7 +731,7 @@ parameters' state re-derived; templates' bodies are analysed for
 ### CS11. Record the result.  Status: not started.
 `bench/stockfish/prefix.py` in `AGENTS.md`'s list, the numbers of CS4, CS8 and
 CS10 in this file; `src/ci-tests.cmake` gets
-`bench/cxx-prefix.py stop` on `src/test/cxx/run` (needs only the checkout).
+vtest suite cxx-prefix stop` on `src/test/cxx/run` (needs only the checkout).
 
 Order: CS0, CS1 and CS8 are independent and safe.  CS2, CS3, CS4 are the
 spine; stop after CS4 if its numbers disappoint.  CS5-CS7 make it a product,

@@ -42,7 +42,7 @@ applies to.  Each gate must have a script with a clear green/red result
 | G3 | Drop-in | autoconf, meson and cmake configure with `CC=vcc` for the whole corpus without project patches. Unknown flags give a warning. Flag table against gcc and clang (`bench/vcc-driver.py` extended) |
 | G4 | Platforms | G1-G3 run on every target: macOS arm64, Linux arm64, mac->Linux arm64, Linux x86-64, macOS x86-64, Windows x64 (paused) (x86_64-w64-mingw32 from Linux; run under Wine and on windows-2025 in CI). ABI tests (`bench/vcc-abi.py`) clang/vcc × caller/callee on every target |
 | G5 | Code quality | Run time of optimized code against clang on a fixed benchmark suite, without losing `-O0` compile speed (metric and bound to be defined) |
-| G6 | Diagnostics | `bench/vcc-diag.py` without regressions against clang, and a suite of its own with cases where vcc is provably better than clang (spans through macros, fix-its, explanations) |
+| G6 | Diagnostics | `vtest suite diag` without regressions against clang, and a suite of its own with cases where vcc is provably better than clang (spans through macros, fix-its, explanations) |
 | G7 | Speed | `bench/` publishes compile time per TU and for whole projects: vcc against tcc and clang -O0 (vcc -O0) and against clang -O1 (vcc -O1), both cold in its own process and with vccd. The numbers are in the README |
 | G8 | vccd as default | TODO.md tier 2 empty. Autostart, version check between shim and server, fallback to a plain process if vccd is missing or crashes. `vccd-test.py` + `vtest suite stress --vccd` run for hours; works in CI and containers |
 | G9 | Packaging | A tag yields via CI: source tarball, binary tarballs per platform, Homebrew formula, .deb, container image. README, LICENSE (MIT) and THIRD-PARTY with origin and license for the clang tables (`server/capabilities.cpp`, `ppdata*.inc`), gcc c-torture and tcc tests2 |
@@ -109,8 +109,8 @@ x86-64 glibc executables with PIE, copy relocations, PLT/GOT, symbol versions
 and constructors/destructors. Relocated ELF constants under PIC use
 `.data.rel.ro`, including per-object sections and both object/text output.
 `vtest suite vlink-dyn` passes 24/24 with clang and vcc objects; the same
-cases pass with a file-by-file linker build. `bench/vlink-opts.py` passes
-66/66 and `bench/vcc-pic.py` passes 76/76. G3/G4 remain open: arm64 dynamic
+cases pass with a file-by-file linker build. `vtest suite vlink-opts` passes
+66/66 and `vtest suite pic` passes 76/76. G3/G4 remain open: arm64 dynamic
 executables, imported TLS, IFUNC and versioned symbol references remain in
 TODO.md.
 

@@ -1400,7 +1400,7 @@ x86-like constraints) until V2 brings real input.
 |---|---|
 | `virtest [--no-verify] [--bless] [--passes A,B,...] FILE` | Parse, run the passes named in the file (`canon` and the registry's, 14.0) or by `--passes` (which overrides the file), verify before the first registry pass and after each pass (`@f bN.I: after PASS: RULE: message`; the first failure stops that function), print, and parse and print the result again (11.1); `--equiv` adds 13.9 (with the interpreter); `--bless` rewrites the expected output |
 | `virrun FILE` | Section 13 (not implemented) |
-| `bench/virgen.py` | Generated integer and control-flow units; `bench/virgen-test.py` checks that they verify and round-trip |
+| `vtest suite vir` | Generated integer and control-flow units; `vtest suite vir` checks that they verify and round-trip |
 | `vpp -fvir-dump=...` | 11.7 |
 | `src/test/fuzz/fuzz-vir` (not implemented) | libFuzzer over the parser, verifier, passes and interpreter: parse must not crash; a verified function must stay verified and equivalent after each pass |
 

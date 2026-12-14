@@ -550,7 +550,7 @@ libstdc++ and json), since sema cannot analyse a declaration kept as tokens.
   object fail the translation unit with a reason.  The mangler now gives
   an internal-linkage variable of the global namespace clang's `_ZL`
   name (`[impl.clang]`): symbols 691 verified, 0 refuted, 61 not emitted.
-  `cxxsema -S [-O0..3]` prints arm64 assembly; `bench/cxx-run.py`
+  `cxxsema -S [-O0..3]` prints arm64 assembly; `vtest suite cxx-run`
   compiles `src/test/cxx/run` (statements, references, operators and
   conversions, data and linkage) with it and with clang++ -O2, runs both
   under qemu: 16/16 runs as clang's at -O0 to -O3, and the -O0 objects
@@ -577,7 +577,7 @@ libstdc++ and json), since sema cannot analyse a declaration kept as tokens.
   target.  -fsyntax-only analyses, -S and -c lower and emit with the
   options C has; a construct not handled is "C++ code generation does not
   handle WHAT yet" at its location.  vcc, vpp and vccd link the cplusplus
-  module (Makefile `CXX_OBJ`).  `bench/cxx-run.py` now compiles with `vpp
+  module (Makefile `CXX_OBJ`).  `vtest suite cxx-run` now compiles with `vpp
   -c` (vcc's object writer, not clang's assembler): 16/16 run as clang's
   at -O0 to -O3, -O0 symbols clang's.  arm64 Darwin: the four programs run
   natively as clang++'s at -O0 to -O3 (by hand); x86-64 Linux compiles,
@@ -1506,7 +1506,7 @@ lines:
   copy constructor is mangled, so a capture of a class with a user copy
   constructor compiles.  Helpers in place of copies: `begin_synthesized`/
   `finish_synthesized`, `semantic_tree::set_list`, `this_object`,
-  `make_members_contiguous`.  `bench/cxx-run.py` links programs of several
+  `make_members_contiguous`.  `vtest suite cxx-run` links programs of several
   units (`/* cxx-run-units: */`, `src/test/cxx/run/units/`):
   `vague-linkage.cpp`; cases added to `lambdas.cpp`.  `bench/cxx-sema.py`:
   declarations 55862 -> 55874 as clang, 12 we reject and clang accepts
@@ -2450,7 +2450,7 @@ lines:
 - Front end: [except.throw], [except.handle], [except.ctor], [except.spec],
   `typeid`, `dynamic_cast`, the RTTI objects.
 - Back end: landing pads and `.gcc_except_table` for arm64 and x86-64 in
-  the walker and in VIR's lowerings; `bench/vcc-cfi.py` extended.
+  the walker and in VIR's lowerings; `vtest suite cfi` extended.
 - Until then `-fno-exceptions` is the only mode: `throw` and `try` are
   errors as clang's.
 - Status (2026-11-24): try-blocks with handlers, throw-expressions and
@@ -2582,7 +2582,7 @@ libc++, Skia and nlohmann/json.  Its run tests are kept as
   `Tn` for value parameters of dependent type, `T::name()` in a parameter's
   type, array bounds and `_Float16`/`__fp16`, `DT` for decltype returns,
   `enable_if` overloads that differ only in the return type.  Today: the
-  `-O0` symbols are compared with clang's by `bench/cxx-run.py`.
+  `-O0` symbols are compared with clang's by `vtest suite cxx-run`.
 - Member template bodies parsed late lost their template depth (e0d34d7c).
   Today: the parser keeps the scope ([temp.mem]).
 

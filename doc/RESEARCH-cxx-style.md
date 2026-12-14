@@ -216,7 +216,7 @@ passes none of them.
 `size_t` count, and a parameter's index was kept in 16 bits: a macro with
 more than 32,767 parameters left the later ones unreplaced, and one with
 65,536 or more ended `vpp -x c++` with SIGBUS, where clang handles 140,000
-(`bench/cxx-run.py` now generates such a program).  `ext/clang/embed.cpp:320`
+(`vtest suite cxx-run` now generates such a program).  `ext/clang/embed.cpp:320`
 read `size` unset when `embedded_size` failed.  Two defects in 37,794
 findings is the argument for a short curated list and against "enable a
 group and suppress".

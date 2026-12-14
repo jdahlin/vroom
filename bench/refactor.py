@@ -26,7 +26,8 @@ build/refactor/base.  After the edits `check` runs:
      applied to the base's demangled names first, so what is left is a name
      the rename changed by accident, such as one a ## macro builds;
   3. bench/vcc-same.py --base build/refactor/base: every output byte-identical;
-  4. bench/vcc-ctests.py --suite vcc, bench/common-test.py and the fuzz
+  4. bench/vcc-ctests.py --suite vcc, the common unit tests (ctest -L unit)
+     and the fuzz
      targets' replay (the fuzz-regress target).
 --commit commits the result with this command line in the message, so after
 a rebase the commit is made again by rerunning it, not merged.
@@ -158,8 +159,8 @@ def check(args, mapping):
     if run(['python3', f'{R}/bench/vcc-ctests.py', '-j', str(args.jobs), '--suite', 'vcc'],
            env=env).returncode:
         failed.append('vcc-ctests.py')
-    if run(['python3', f'{R}/bench/common-test.py'], stdout=subprocess.DEVNULL).returncode:
-        failed.append('common-test.py')
+    if run(['ctest', '--preset', 'vcc', '-L', 'unit'], cwd=SRC, stdout=subprocess.DEVNULL).returncode:
+        failed.append('ctest -L unit')
     # (the fuzz targets compile vcc's sources themselves)
     if cmake_build(['fuzz-regress'], newdir, args.jobs, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL):
         failed.append('fuzz-regress')
@@ -250,7 +251,7 @@ def enforce(checks, jobs):
             text = text.replace('Checks: >\n  -*,\n', f'Checks: >\n  -*,\n  {c},\n', 1)
     with open(config, 'w') as f:
         f.write(text)
-    must(['python3', f'{R}/vtest check lint', '--checks', checks, '--bless', '-j', str(jobs)], cwd=R)
+    must([f'{R}/build/linux/src/vtest', 'check', 'lint', '--checks', checks, '--bless', '-j', str(jobs)], cwd=R)
     must(['git', 'add', '.clang-tidy', 'bench/cxx-lint-baseline.json'], cwd=R)
 
 

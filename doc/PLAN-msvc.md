@@ -15,7 +15,7 @@ and object generation are still refused: emitting MinGW or Itanium objects would
 
 - **M0 — reference and baseline (started):** Establish repeatable native MSVC
   object and execution tests, record tool versions, and compare clang's target.
-  `bench/cxx-mangle-ms.py` checks the first symbol fixtures against both the
+  `vtest suite cxx-target` checks the first symbol fixtures against both the
   `microsoft-symbols` developer dump and a clang-compatible compiler. The
   expected symbols were checked against cl 19.52.37025 in the Windows VM and
   clang 23 on Linux. `SPEC-msvc-mangling.md` records the implemented rules,
@@ -249,7 +249,7 @@ or caught.  The 16 gaps behind it are the `try`/`throw` tests of
   `bench/vcc-msvc-throw.py`).  `std::current_exception` helpers are open.
 - EW4: `noexcept` (terminate funclet), exception specifications, a destructor
   that throws, `function-try-block`.
-- EW5: the 16 tests natively; `bench/cxx-run.py`'s EH tests as the Linux side.
+- EW5: the 16 tests natively; `vtest suite cxx-run`'s EH tests as the Linux side.
 - EW6: cross-checks against cl.exe: the same tests built by cl.exe and by vcc
   run in the VM with the outputs compared; the MS STL's `<exception>`.
 

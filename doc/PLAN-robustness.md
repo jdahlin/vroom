@@ -145,7 +145,7 @@ purpose loses that job only, and its client gets the internal error.
   token-aware mutator and `c.dict`, seeded from `src/test/vcc`,
   `src/test/cxx/run` and the standard's examples.
 - The extremes of R3 as generators.
-- A VIR target: random units from `bench/virgen-test.py` through the
+- A VIR target: random units from `vtest suite vir` through the
   allocator and both lowerings with the verifier and the checker on.
 - A fixed budget of CPU hours per night; a finding gets a minimal input in
   `test/fuzz/regress`, as today.

@@ -181,7 +181,7 @@ relative to it); `TODO.md` stays at the top.
     relative path.
   - `common/`: the shared library, portable C (headers in `include/common/`;
     `include/common/common.h` is its overview and invariants; unit tests in
-    `test/common/`, `bench/common-test.py`).  One failure path (`fail.h`:
+    `test/common/`, `vtest suite unit-common-*`).  One failure path (`fail.h`:
     `vjob_fail`, `vout_of_memory`, `VBUG`); regions (`region.h`), the byte
     buffer `vbuffer` (`buffer.h`) and the emitter's text buffer
     (`text-buffer.h`), growable arrays (`vector.h`), tail-merged string tables
@@ -367,6 +367,8 @@ relative to it); `TODO.md` stays at the top.
 ## Build and test
 ```
 cd src && cmake --preset vcc && cmake --build --preset vcc && ctest --preset vcc   # the tests of src/tests.cmake are the entry point (--preset x86|vtest|vir for a label, -R REGEX for one; CI's x86 job is -L x86); a new harness is a vcc_test() line there, not a script that runs the others
+ctest --preset vcc -L fast -j 8     # labels: fast, vir, x86, arm64, generic (no work/ corpora), vtest; presets vir|x86|arm64|generic|asan|tsan|musl|macos|msvc run one label; `ctest -N` lists
+build/linux/src/vtest suite NAME [-O L] [-k PAT] [-j N] [--bless]   # one suite by name (`vtest suite` lists them); `vtest check NAME|all [--selftest]`; `vtest gen NAME [--check]`; `vtest snapshot cxx-sema`
 cd src && cmake --preset vcc && cmake --build --preset vcc   # all vcc tools, hosted in GNU C++23 (src/CMakeLists.txt, CMake + Ninja, ccache when installed; tree build/cmake/vcc, tools in build/linux/src)
 cmake --preset vcc-parts && cmake --build --preset vcc-parts   # file by file: each file compiles alone
 cmake --build --preset vcc --target cplusplus-check   # the C++ front end's files, each alone with its flags (CPLUSPLUS_FLAGS: no RTTI, -Werror; ~3 s)
@@ -446,12 +448,8 @@ build/linux/src/vtest suite cxx-apple      # src/test/cxx/apple: arm64-apple-mac
 cmake --build --preset vcc --target compile-commands   # build/linux/src/compile_commands.json: every compile of vcc (--no-unity: file by file, from a tree of its own)
 build/linux/src/vref rename-symbol FILE LINE:COL NEW > p.patch   # = vpp --rename-symbol: a C++ entity renamed in every TU of compile_commands.json, in one process, checked by running the TUs that read an edited file again on the edited text (doc/vref.md, ~3 s for owned_array)
 bench/vref-test.py                  # vref's commands: C single-file refactorings, rename-symbol on C++ TUs sharing a header (~5 s)
-bench/vref-bindings.py [--bless]    # vpp -fcxx-dump=bindings (each identifier token: use, declaration or unbound, and its entity's key FILE:OFFSET; what vref reads of C++) vs the snapshots in src/test/vref/bindings (<1 s)
 vtest check lambda-escape [--selftest]   # clang-query: no lambda that captures by reference is stored, returned, put on the heap or cast to void * (frontend/cplusplus/lambda-escape.query, cases src/test/cxx/lambda-escape; ~10 s)
 build/linux/src/vtest suite vref-bindings [--bless] # vpp -fcxx-dump=bindings (each identifier token: use, declaration or unbound, and its entity's key FILE:OFFSET; what vref reads of C++) vs the snapshots in src/test/vref/bindings (<1 s)
-bench/cxx-lambda-escape.py [--selftest]   # clang-query: no lambda that captures by reference is stored, returned, put on the heap or cast to void * (frontend/cplusplus/lambda-escape.query, cases src/test/cxx/lambda-escape; ~10 s)
-build/linux/src/vtest suite vref-bindings [--bless] # vpp -fcxx-dump=bindings (each identifier token: use, declaration or unbound, and its entity's key FILE:OFFSET; what vref reads of C++) vs the snapshots in src/test/vref/bindings (<1 s)
-vtest check lambda-escape [--selftest]   # clang-query: no lambda that captures by reference is stored, returned, put on the heap or cast to void * (frontend/cplusplus/lambda-escape.query, cases src/test/cxx/lambda-escape; ~10 s)
 build/linux/src/vtest suite cxx-include-guard   # the C++ preprocessor's multiple-include guard skip: src/test/cxx/include-guard, tokens and diagnostics = clang -E -P's (main.expect, checked in; <0.1 s)
 build/linux/src/vtest suite debug-info   # -g's function signatures, C types and inlined calls (src/test/debug-info, expectations = clang's, checked in; llvm-dwarfdump; <0.2 s)
 build/linux/src/vtest suite debug-values   # the values gdb prints from -g programs (src/test/debug-info "PRINT", expectations = clang's, checked in); vcc objects linked in process; needs gdb (<1 s)
@@ -706,7 +704,7 @@ argument in the thread.
   against this file or `doc/` (C++ library headers outside
   `vtest check std-headers`'s allowlist, `?:`, an off switch for what
   clang does, defensive checks of invariants the code already guarantees,
-  diverging from clang's behaviour), style the formatter or `cxx-lint.py`
+  diverging from clang's behaviour), style the formatter or `vtest check lint`
   already decides, and speculative refactors.
 - **Follow-up**: a valid point outside the PR's scope goes to `TODO.md` or
   the step's plan, and the reply names where.  Don't grow the PR for it.
