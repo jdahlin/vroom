@@ -319,3 +319,8 @@ in `clang-failures.txt` and all of `clang-accepted.txt`.
 removed from `src/ci-tests.cmake`) for the three claim checks above, `--suites all`, `--why` and `--std`; the snapshot
 tool reads its RUN-line and clang-output parsers.  Its `--check` also still checks the kinds the suite owns, against
 the same lists.
+
+vref-test: `bench/vref-test.py` stays a Python driver (CI job `vref`, after the `build-vref` fixture): it needs the
+separate vref build and `git apply`.  It no longer names clang: the patched programs are compiled and run with the
+host compiler (`CC`, `CXX`).  Not run in this session (no vref build here).  The binding snapshots it does not cover
+are the `vref-bindings` suite.
