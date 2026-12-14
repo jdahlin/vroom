@@ -8,6 +8,11 @@
  * _mm_loadl_epi64 two 8-byte stores read by a 16-byte load (clang: vxorps,
  * vmovq).  vcc ran 14% more cycles than clang++ with fewer instructions.
  *
+ * A 256-bit set intrinsic (set1 and set: eight 4-byte lane stores in memory,
+ * read back by one 32-byte load) is built in registers by x86-vector-elements,
+ * which now also runs below -O2.  Stockfish's propagate and dpbusd spent a
+ * third of their cycles on that load.
+ *
  * TARGET: x86_64-linux-gnu
  * LEVEL: -O0
  * FLAGS: -mavx2
@@ -15,7 +20,12 @@
  * MATCH: zero256: vmovups\s+%ymm\d+, -?\d+\(%r12\)
  * NO-MATCH: low64: movq\s+\$0
  * MATCH: low64: vmovq\s+%\w+, %xmm
+ * MATCH: splat32: vpblendd
+ * NO-MATCH: splat32: vmovups\s+-\d+\(%r12\), %ymm
+ * MATCH: splat16: vpblendd
+ * NO-MATCH: splat16: vmovups\s+-\d+\(%r12\), %ymm
  */
+#include <immintrin.h>
 typedef long long v4di __attribute__((vector_size(32)));
 typedef long long v2di __attribute__((vector_size(16)));
 
@@ -29,4 +39,14 @@ extern "C" v4di zero256(v4di a, v4di *out)
 extern "C" v2di low64(const long long *p)
 {
 	return (v2di){*p, 0};
+}
+
+extern "C" __m256i splat32(int a)
+{
+	return _mm256_set1_epi32(a);
+}
+
+extern "C" __m256i splat16(void)
+{
+	return _mm256_set1_epi16(1);
 }
