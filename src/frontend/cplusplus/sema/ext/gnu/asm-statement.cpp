@@ -311,7 +311,7 @@ AnalysisResult SemanticAnalysis::gnu_asm_statement(GnuAsmStatement n,
     }
     if (result != AnalysisResult::WellFormed)
         return result;
-    if (labels.size())
+    if (!labels.empty())
         flags |= 4;
     if (section)
         flags |= 8;
@@ -341,12 +341,12 @@ AnalysisResult SemanticAnalysis::gnu_asm_statement(GnuAsmStatement n,
         edited.set_flags(static_cast<uint32_t>(
             flags | static_cast<uint64_t>(labels.size()) << 8));
         edited.set_outputs(outputs);
-        if (clobbers.size()) {
+        if (!clobbers.empty()) {
             edited.set_clobbers_first(
                 semantics.list({clobbers.data(), clobbers.size()}));
             edited.set_clobbers_count(clobbers.size());
         }
-        if (labels.size())
+        if (!labels.empty())
             edited.set_labels_first(
                 semantics.list({labels.data(), labels.size()}));
     });

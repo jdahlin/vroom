@@ -1366,7 +1366,7 @@ AnalysisResult SemanticAnalysis::class_definition_body(SyntaxRef n,
             "one");
     if (result == AnalysisResult::WellFormed)
         result = implicit_special_members(c, n);
-    if (result == AnalysisResult::WellFormed && awaiting.size()) {
+    if (result == AnalysisResult::WellFormed && !awaiting.empty()) {
         /* [temp.inst]/3: the specialization is complete: the member classes
            that need it so are defined now, in its scope */
         defining_class = c;
@@ -3475,7 +3475,7 @@ AnalysisResult SemanticAnalysis::member_declarators(
         if (last_declared && satisfied && has_trailing_requires(n, d))
             result = worse(result, unordered_constraints(c, n, last_declared));
         /* (declared only: with no requires-clause of its own) */
-        if (last_declared && d.is_token() == false &&
+        if (last_declared && !d.is_token() &&
             !d.is(SyntaxKind::MemberDeclarator) &&
             shadow_assignment(c, last_declared))
             entity_table[last_declared].constraint_unsatisfied = true;

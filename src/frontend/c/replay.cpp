@@ -3309,8 +3309,6 @@ static inline bool vm_eq(const void *a, const void *b, const uint64_t *m,
     return !d;
 }
 
-static bool pair(Un *u, int k, uint64_t a64, uint64_t b64);
-
 static bool un_sym(Un *u, const cc::Sym *a, const cc::Sym *b)
 {
     if (!vm_eq(a, b, vm_sym[a->kind == cc::CcSymbolNamespaceTag], SYM_W,

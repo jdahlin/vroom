@@ -1694,7 +1694,7 @@ AnalysisResult SemanticAnalysis::deduced_class(SyntaxRef n, TemplateRef ct,
         function_ref = saved_ref;
         function_parameters =
             static_cast<OwnedArray<ParameterMeaning> &&>(saved_params);
-        if (!has_constructor && parts.braced_list() && arguments.size() &&
+        if (!has_constructor && parts.braced_list() && !arguments.empty() &&
             !through_alias) {
             OwnedArray<TemplateArgument> values;
             OwnedArray<bool> set;
@@ -1710,7 +1710,7 @@ AnalysisResult SemanticAnalysis::deduced_class(SyntaxRef n, TemplateRef ct,
         /* [over.match.class.deduct]/1.2: if the primary class template has no
            user-declared constructors, an additional fictional function
            template corresponding to a hypothetical default constructor */
-        if (!has_constructor && arguments.size() == 0) {
+        if (!has_constructor && arguments.empty()) {
             OwnedArray<TemplateArgument> values;
             OwnedArray<bool> set;
             for (uint32_t i = 0; i < ct_rec.parameter_count; i++) {

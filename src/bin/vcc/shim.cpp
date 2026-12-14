@@ -44,8 +44,6 @@
 #define SHIM_SEND_NOSIGNAL 0 /* Darwin: SO_NOSIGPIPE on the socket */
 #endif
 
-extern char **environ;
-
 static char
     shim_request_buffer[sizeof(VccdRequestHeader) + VCCD_PROTOCOL_PAYLOAD_MAX];
 

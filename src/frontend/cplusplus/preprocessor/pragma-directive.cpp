@@ -129,7 +129,7 @@ void Preprocessor::layout_pragma_directive(const PreprocessingToken *t,
                 if (t[i].kind == PreprocessingTokenKind::PpNumber)
                     files.pack_pragma = packing(t[i]);
         } else if (spelled_as(files, t[2], "pop")) {
-            if (files.pack_stack.size()) {
+            if (!files.pack_stack.empty()) {
                 files.pack_pragma = files.pack_stack.back();
                 files.pack_stack.resize(files.pack_stack.size() - 1);
             }
@@ -169,7 +169,7 @@ void Preprocessor::attribute_pragma_directive(const PreprocessingToken *t,
     if (verb >= count)
         return;
     if (spelled_as(files, t[verb], "pop")) {
-        if (files.target_stack.size()) {
+        if (!files.target_stack.empty()) {
             files.target_pragma = files.target_stack.back();
             files.target_stack.resize(files.target_stack.size() - 1);
         }

@@ -1250,7 +1250,7 @@ bool SemanticAnalysis::arithmetic_conversion_of(const ExpressionMeaning &e,
     }
     OwnedArray<EntityIndex> functions, templates;
     if (!visible_conversion_functions(t.entity, functions, templates) ||
-        templates.size())
+        !templates.empty())
         return false;
     QualifiedType found;
     for (EntityIndex f : functions) {
@@ -1266,9 +1266,7 @@ bool SemanticAnalysis::arithmetic_conversion_of(const ExpressionMeaning &e,
         found = plain;
     }
     to = found;
-    if (found.unqualified())
-        return true;
-    return false;
+    return static_cast<bool>(found.unqualified());
 }
 
 /*

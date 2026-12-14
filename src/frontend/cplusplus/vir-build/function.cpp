@@ -69,14 +69,14 @@ struct Cleanup {
     Value object;
     EntityIndex destructor;
     /* a base subobject's sub-VTT, none for a complete object */
-    Value vtt = {};
+    Value vtt;
     /* ... or the deallocation of a new-expression's storage
        ([expr.new]/25): its call node, object the pointer */
     SemanticIndex deallocation;
     /* ... its placement arguments: saved[first .. first + count) */
     uint32_t saved_first = 0, saved_count = 0;
     /* ... an array's, with its element count (ArrayCount nodes) */
-    Value elements = {};
+    Value elements;
     /* a cleanup function that may throw */
     bool function_throws = false;
     /* ... or the function of a cleanup attribute, given object */
@@ -86,10 +86,10 @@ struct Cleanup {
     /* an array (step not 0): count elements step bytes apart, or as many
        as the counter built holds; the last first */
     uint64_t count = 0, step = 0;
-    Value built = {};
+    Value built;
     /* a temporary made on one path of its full-expression: destroyed if
        this byte is set */
-    Value flag = {};
+    Value flag;
     /* run by a landing pad alone */
     bool eh_only = false;
     /* [class.temporary]/6: outlives its full-expression */
@@ -277,7 +277,7 @@ Passing passing_of(Wide w, bool x64, bool result, bool microsoft = false)
 struct Operand {
     Wide wide = Wide::None;
     Address at = {};
-    Value v = {};
+    Value v;
     Scalar scalar = Scalar::I32;
 };
 
@@ -512,8 +512,8 @@ class Emitter
     bool initializing_members = false;
     /* [ext:clang_source_location] inside a default argument, the call it
        belongs to */
-    TokenIndex call_site_at = {};
-    EntityIndex call_site_function = {};
+    TokenIndex call_site_at;
+    EntityIndex call_site_function;
     class CallSite
     {
       public:
@@ -1075,7 +1075,7 @@ class Emitter
     bool nested_backing_array(SemanticIndex index) const;
     Value next_static_temporary(uint32_t &destroyer, SemanticIndex n,
                                 bool backing);
-    EntityIndex static_variable = {};
+    EntityIndex static_variable;
     Value static_bound(SemanticIndex bound);
     bool static_reference(SemanticIndex init, Value object);
     /* the characters of an asm's string-literal, 0-terminated; false: more
@@ -1471,7 +1471,7 @@ bool Emitter::lone_half(QualifiedType t) const
         Wide w = wide_kind(member.type);
         half = w == Wide::Half || w == Wide::Bfloat || lone_half(member.type);
     }
-    return members == 1 && half && !a.bases_of(c).size();
+    return members == 1 && half && a.bases_of(c).empty();
 }
 
 /* AAPCS64 C.8: a member (not the class's own alignment-specifier) aligned
@@ -13705,7 +13705,7 @@ bool Emitter::small_constant(SemanticIndex index, uint64_t &value) const
     };
     switch (preprocessing_op_or_punc_primary(n.operator_token())) {
     case PreprocessingOpOrPunc::Greater:
-        value = less() == false && left != right;
+        value = !less() && left != right;
         return true;
     case PreprocessingOpOrPunc::GreaterEqual:
         value = !less();

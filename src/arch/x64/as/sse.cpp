@@ -142,8 +142,7 @@ VPRIV int x64_i_sse(as::Context *a, char *mn, as::XOp *o, int nops)
                             if (xop.kind == as::XkExpr)
                                 xop.kind = as::XkMem;
                         if (o[1].kind == as::XkReg && o[1].cls == as::XrXmm &&
-                            !(o[0].kind == as::XkReg && entry.ld == 0x28 &&
-                              false))
+                            !(false))
                             return as::x64_sse(a, entry.pfx, entry.ld, 0,
                                                o[1].reg, &o[0]);
                         if (o[0].kind == as::XkReg && o[0].cls == as::XrXmm)

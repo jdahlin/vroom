@@ -47,8 +47,6 @@
 #include "port/process.h"
 #include "common/span.h"
 
-extern char **environ;
-
 #include "frontend/pp/pp.h"
 #include "driver/declaration-cache.h"
 #include "driver/driver.h"
