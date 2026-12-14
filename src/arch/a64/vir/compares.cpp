@@ -151,7 +151,7 @@ VPRIV void a64_vir_compare_chained_lower(A64VirContext *L, const vir::Insn *in,
         selected_2 = condition ^ 1;
     }
     w = (imm && k < 0 ? 0x3a400000u : 0x7a400000u) |
-        static_cast<unsigned>(x) << 31 | static_cast<unsigned>(selected) << 12 |
+        static_cast<unsigned>(x) << 31 | selected << 12 |
         static_cast<unsigned>(rn & 31) << 5 |
         sat[static_cast<size_t>(selected_2)];
     if (imm)

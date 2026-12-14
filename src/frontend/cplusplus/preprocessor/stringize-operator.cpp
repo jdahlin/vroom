@@ -33,7 +33,7 @@ PreprocessingToken Preprocessor::stringize(const PreprocessingToken *tokens,
     OwnedBuffer text, spelling;
     common::buffer_append(text.get(), "\"", 1);
     bool first = true;
-    for (auto &token : common::vspan(tokens, count)) {
+    for (const auto &token : common::vspan(tokens, count)) {
         const PreprocessingToken &t = token;
         if (t.kind == PreprocessingTokenKind::Placemarker)
             continue;

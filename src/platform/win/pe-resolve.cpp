@@ -1,3 +1,4 @@
+#include <algorithm>
 
 namespace ld
 {
@@ -177,8 +178,8 @@ static void pe_aligncomm_parse(const char *v)
     }
     for (uint32_t i = 0; i < cfg.nalign_comm; i++)
         if (!strcmp(cfg.align_comm[i].name, name)) {
-            if (cfg.align_comm[i].align < static_cast<uint32_t>(a))
-                cfg.align_comm[i].align = static_cast<uint32_t>(a);
+            cfg.align_comm[i].align =
+                std::max(cfg.align_comm[i].align, static_cast<uint32_t>(a));
             return;
         }
     VVECTOR_NEED(cfg.align_comm, cfg.nalign_comm, cfg.align_comm_capacity, 1);
@@ -936,8 +937,7 @@ static bool pe_resolve_run()
         ld::PeSymbol *s = pe_sym_find(cfg.align_comm[i].name);
         if (s && s->kind == ld::PeSymCommon && s->chunk) {
             uint32_t a = 1u << cfg.align_comm[i].align;
-            if (s->chunk->align < a)
-                s->chunk->align = a;
+            s->chunk->align = std::max(s->chunk->align, a);
         }
     }
 

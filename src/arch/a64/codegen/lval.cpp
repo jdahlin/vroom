@@ -1,4 +1,6 @@
 /* vcc code generator: lvalues from expressions, typed loads and stores */
+#include <algorithm>
+
 #include "../../../codegen/codegen-internal.h"
 
 /* ---------------- lvalues from expressions ---------------- */
@@ -165,8 +167,7 @@ static int bf_read_word(CodegenContext *e, const CodegenLvalue *l, int start,
     a64_record_emit_move_immediate(e, 1, out, 0);
     while (width) {
         int size = bf_piece(pos, width), bits = size * 8 - pos;
-        if (bits > width)
-            bits = width;
+        bits = std::min(bits, width);
         a64_lvalue_load(e, part, &u, size, 0);
         if (pos)
             a64_record_emit_bitfield(e, A64OpUbfm, 1, part, part, pos, 63);
@@ -187,8 +188,7 @@ static void bf_write_word(CodegenContext *e, const CodegenLvalue *l, int start,
     u.offset += (l->bit_offset + start) / 8;
     while (width) {
         int size = bf_piece(pos, width), bits = size * 8 - pos;
-        if (bits > width)
-            bits = width;
+        bits = std::min(bits, width);
         if (done)
             shift_imm(e, A64OpLsrv, 1, part, value, done);
         else
@@ -269,8 +269,7 @@ static CodegenValue bf_load_big(CodegenContext *e, const CodegenLvalue *l,
     for (uint64_t off = 0; off < size; off += 8) {
         int bits = static_cast<int>(l->width) - static_cast<int>(off * 8);
         if (bits > 0) {
-            if (bits > 64)
-                bits = 64;
+            bits = std::min(bits, 64);
             int r = bf_read_word(e, l, static_cast<int>(off * 8), bits);
             if (off * 8 + static_cast<uint64_t>(bits) == l->width) {
                 if (l->is_signed) {
@@ -440,8 +439,7 @@ static void store1(CodegenContext *e, CodegenLvalue *l, cc::AstQualifiedType t,
         int r = treg(e);
         for (unsigned bit = 0; bit < l->width; bit += 64) {
             unsigned bits = l->width - bit;
-            if (bits > 64)
-                bits = 64;
+            bits = std::min<unsigned int>(bits, 64);
             src.offset = bit / 8;
             a64_lvalue_load(e, r, &src, 8, 0);
             bf_write_word(e, l, static_cast<int>(bit), static_cast<int>(bits),

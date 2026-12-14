@@ -769,7 +769,7 @@ VPRIV void x64_function_print(CodegenContext *e, common::Tbuf *b, uint32_t s)
     if (!X->stack_pointer_frame && A > 16)
         codegen_debug_frame_store(e, s, 12, 0, 6);
     else if (!X->stack_pointer_frame)
-        codegen_debug_frame_store(e, s, 6, -static_cast<int64_t>(X->wsave), 0);
+        codegen_debug_frame_store(e, s, 6, -X->wsave, 0);
     else if (c->o->opt && c->o->cfi)
         /* (a frame from rsp, which outgoing arguments move: from the CFA; a slot at
            rsp + offset + frame - 8 is CFA - 16 + offset) */

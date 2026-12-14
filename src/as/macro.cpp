@@ -7,6 +7,7 @@
  * the frame's mark.  Nesting is limited by AS_FRAMES_MAX and reported as an error, and so is a
  * missing .endm or .endr.  \@ counts instantiations through a->macro_instance_count; .altmacro changes the argument
  * syntax (a->altmacro_mode). */
+#include <algorithm>
 #include <array>
 #include "common/literal.h"
 #include "as-internal.h"
@@ -479,9 +480,8 @@ static size_t template_expand_bound(as::Text body,
                                     common::VspanRange<const as::Text> args)
 {
     size_t m = 0;
-    for (auto &arg : args)
-        if (arg.length > m)
-            m = arg.length;
+    for (const auto &arg : args)
+        m = std::max<size_t>(arg.length, m);
     return body.length * (m + 12) + 16;
 }
 

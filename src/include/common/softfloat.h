@@ -9,6 +9,7 @@
 #ifndef VCC_COMMON_SOFTFLOAT_H
 #define VCC_COMMON_SOFTFLOAT_H
 #include "common/int128.h"
+#include <algorithm>
 #include <bit>
 
 #include <stdbool.h>
@@ -800,10 +801,8 @@ F128_UNUSED static F128U softfloat_parse_with_precision(const char *s, size_t n,
         }
         if (!m)
             return static_cast<F128U>(s0) << 127;
-        if (be > 40000)
-            be = 40000;
-        if (be < -40000)
-            be = -40000;
+        be = std::min<long>(be, 40000);
+        be = std::max<long>(be, -40000);
         if (sticky) { /* keep the sticky bit below the 116 that are rounded */
             m = m >> 1 | 1;
             be++;
@@ -867,12 +866,12 @@ F128_UNUSED static F128U softfloat_parse_with_precision(const char *s, size_t n,
             return static_cast<F128U>(s0) << 127;
         }
         /* out of range either way: the value has fewer than nd + E digits before the point */
-        if (static_cast<long>(nd) + e10 > 4934 + 1) {
+        if (nd + e10 > 4934 + 1) {
             free(b.w);
             return static_cast<F128U>(s0) << 127 | static_cast<F128U>(0x7fff)
                                                        << 112;
         }
-        if (static_cast<long>(nd) + e10 < -4967 - 1) {
+        if (nd + e10 < -4967 - 1) {
             free(b.w);
             return static_cast<F128U>(s0) << 127;
         }

@@ -27,6 +27,7 @@
 #include "vir/edit.h"
 #include "vir/pass.h"
 
+#include <algorithm>
 #include <array>
 
 namespace vir
@@ -163,8 +164,7 @@ bool address_sink_run(vir::Function *f, vir::PassContext *ctx)
                     if (q && sink_kind(f, b, *q) && sink_depth(s, *q) + 1 > d)
                         d = sink_depth(s, *q) + 1;
                 }
-                if (d > 7)
-                    d = 7;
+                d = std::min<uint32_t>(d, 7);
                 s[i] |= d << SINK_DEPTH_SHIFT;
             }
         }

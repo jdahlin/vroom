@@ -166,8 +166,7 @@ void TokenStream::make_more(TokenIndex i)
         }
         if (first.expansion != last_expansion) {
             expansion_runs.append(
-                {TokenIndex{static_cast<uint32_t>(tokens.size() - 1)},
-                 first.expansion});
+                {TokenIndex{(tokens.size() - 1)}, first.expansion});
             last_expansion = first.expansion;
         }
         size_t count = preprocessing_tokens.size() - begin;
@@ -175,10 +174,9 @@ void TokenStream::make_more(TokenIndex i)
             preprocessing_tokens.resize(begin);
         else {
             tokens.back().kept = true;
-            kept.append(
-                {.at = TokenIndex{static_cast<uint32_t>(tokens.size() - 1)},
-                 .first = static_cast<uint32_t>(begin),
-                 .count = static_cast<uint32_t>(count)});
+            kept.append({.at = TokenIndex{(tokens.size() - 1)},
+                         .first = static_cast<uint32_t>(begin),
+                         .count = static_cast<uint32_t>(count)});
         }
         if (first.kind == PreprocessingTokenKind::EndOfFile)
             complete = true;
@@ -222,7 +220,7 @@ const PreprocessingToken *TokenStream::pieces(TokenIndex i, size_t *count,
 {
     make_through(i);
     if (i.index() >= tokens.size())
-        i = TokenIndex{static_cast<uint32_t>(tokens.size() - 1)};
+        i = TokenIndex{(tokens.size() - 1)};
     if (auto k = kept_of(i); !k.empty()) {
         *count = k[0].count;
         return preprocessing_tokens.data() + k[0].first;
@@ -263,7 +261,7 @@ PreprocessingToken TokenStream::preprocessing(TokenIndex i)
 {
     make_through(i);
     if (i.index() >= tokens.size())
-        i = TokenIndex{static_cast<uint32_t>(tokens.size() - 1)};
+        i = TokenIndex{(tokens.size() - 1)};
     return rebuild(i);
 }
 
@@ -271,7 +269,7 @@ SourceLocation TokenStream::expansion(TokenIndex i)
 {
     make_through(i);
     if (i.index() >= tokens.size())
-        i = TokenIndex{static_cast<uint32_t>(tokens.size() - 1)};
+        i = TokenIndex{(tokens.size() - 1)};
     size_t runs = expansion_runs.size();
     if (!runs || i < expansion_runs[0].first)
         return 0;

@@ -1,4 +1,5 @@
 /* vcc preprocessor: the -E printer: spacing, line markers, comments and the output buffer */
+#include <algorithm>
 #include <array>
 #include "port/memory.h"
 #include "common/attributes.h"
@@ -76,7 +77,7 @@ static VNOINLINE VCOLD size_t identifier_ucn_to_utf8(char *s, size_t n)
             } else {
                 selected = static_cast<uint32_t>((h | 32) - 'a' + 10);
             }
-            c = c << 4 | static_cast<uint32_t>(selected);
+            c = c << 4 | selected;
         }
         i += 2 + d;
         if (c < 0x80) {
@@ -418,8 +419,7 @@ VPRIV void comments_flush(pp::Context *p, pp::PpContext *c, const char *upto)
             for (; e < upto && *e != '\n'; e++)
                 if (e[0] == '\\' && e[1] == '\n')
                     e++;
-            if (e > upto)
-                e = upto;
+            e = std::min(e, upto);
             while (e > s && (e[-1] == '\r'))
                 e--;
             pp::comment_print(p, c, s, e);
@@ -674,7 +674,7 @@ static VNOINLINE VCOLD size_t pragma_message_render(const char *s, size_t n,
                                 selected = static_cast<unsigned int>(
                                     (s[1] | 32) - 'a' + 10);
                             }
-                            v = v * 16 + static_cast<unsigned>(selected);
+                            v = v * 16 + selected;
                         }
                         if (v < 0x80) {
                             nu = 1;

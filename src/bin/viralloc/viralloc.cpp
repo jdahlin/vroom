@@ -23,6 +23,7 @@
  * the output equals the expected part (when there is one), else 1.
  */
 #include "port/clock.h"
+#include <algorithm>
 #include <array>
 #include "common/cmdlib.h"
 #include <stdio.h>
@@ -157,8 +158,7 @@ static uint32_t viralloc_function_allocate(vir::Function *f, const vir::Unit *u,
         nbad =
             vir::alloc_check(f, &t.registers, &o, &m, viralloc_returns_twice);
         if (viralloc_unprotected) {
-            bool caught = m.p && strstr(static_cast<char *>(m.p),
-                                        "returns-twice function");
+            bool caught = m.p && strstr(m.p, "returns-twice function");
 
             free(m.p);
             if (caught) {
@@ -480,10 +480,8 @@ int main(int argc, char **argv)
                 vir::alloc(&f, &lp, &t.registers, &opt, &o);
                 double t2 = port::clock_seconds();
 
-                if (t2 - t1 < best)
-                    best = t2 - t1;
-                if (t1 - t0 < bestl)
-                    bestl = t1 - t0;
+                best = std::min(t2 - t1, best);
+                bestl = std::min(t1 - t0, bestl);
             }
             for (const auto &block : f.blocks_range())
                 nb += block.insn_count;

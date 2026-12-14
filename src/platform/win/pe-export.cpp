@@ -1,3 +1,4 @@
+#include <algorithm>
 
 namespace ld
 {
@@ -184,8 +185,7 @@ static void pe_exports_fixup()
     for (uint32_t i = 0; i < cfg.nexports; i++)
         cfg.exports[i].given_ordinal = cfg.exports[i].ordinal;
     for (uint32_t i = 0; i < cfg.nexports; i++)
-        if (cfg.exports[i].ordinal > max)
-            max = cfg.exports[i].ordinal;
+        max = std::max<uint32_t>(cfg.exports[i].ordinal, max);
     for (uint32_t i = 0; i < cfg.nexports; i++)
         if (!cfg.exports[i].ordinal)
             cfg.exports[i].ordinal = static_cast<uint16_t>(++max);

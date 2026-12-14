@@ -23,6 +23,8 @@
 #include "common/span.h"
 #include <math.h>
 
+#include <algorithm>
+
 /* Object alignment can exceed the C type alignment. The x86-64 SysV ABI
  * gives arrays of at least 16 bytes 16-byte alignment, unless the declaration
  * explicitly requests an alignment (matching Clang's aligned attribute). */
@@ -31,8 +33,7 @@ VPRIV uint32_t codegen_symbol_alignment(cc::Context *c, uint32_t s)
     const cc::Sym *y = &c->syms[s];
     uint32_t a = codegen_type_alignment(c, y->ty);
 
-    if (y->align > a)
-        a = y->align;
+    a = std::max(y->align, a);
     if (CODEGEN_IS_X64(c) && !y->align && codegen_type_is_array(c, y->ty) &&
         codegen_type_size(c, y->ty) >= 16 && a < 16)
         a = 16;
@@ -153,12 +154,10 @@ static void codegen_prepass_local_note(CodegenPrepassState *P, uint32_t s)
     } else {
         selected = static_cast<uint16_t>(u);
     }
-    P->E->local_use_weights[s] = static_cast<uint16_t>(selected);
+    P->E->local_use_weights[s] = selected;
     P->E->local_owner[s] = P->fn;
-    if (s < P->llo)
-        P->llo = s;
-    if (s > P->lhi)
-        P->lhi = s;
+    P->llo = std::min(s, P->llo);
+    P->lhi = std::max(s, P->lhi);
 }
 
 /* a[CONST], a a variable */
@@ -335,7 +334,7 @@ static void codegen_prepass_float_write_note(CodegenPrepassState *P, uint32_t s,
     } else {
         selected = static_cast<uint8_t>(*f | CodegenFloatFactSeen | k);
     }
-    *f = static_cast<uint8_t>(selected);
+    *f = selected;
 }
 
 static void codegen_prepass_assignment_note(CodegenPrepassState *P, uint32_t s,

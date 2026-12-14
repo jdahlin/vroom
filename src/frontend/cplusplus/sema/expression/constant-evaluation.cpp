@@ -1679,7 +1679,7 @@ void SemanticAnalysis::add_destroyed(ConstantEvaluation &state,
     ConstantEvaluation::Destruction d;
     d.object = object;
     if (object == last_object)
-        d.object = static_cast<uint32_t>(state.objects.size() - 1);
+        d.object = (state.objects.size() - 1);
     d.type = type;
     state.destructions.append(d);
 }
@@ -5579,8 +5579,7 @@ Constness SemanticAnalysis::source_location_object(ConstantEvaluation &state,
     };
     auto member_value = [&](size_t n, uint32_t number) {
         FundamentalType t = member_type(n);
-        return value_of(t, static_cast<uint64_t>(
-                               integer_wrap(tokens.files.behavior, t, number)));
+        return value_of(t, integer_wrap(tokens.files.behavior, t, number));
     };
     made[2] = member_value(2, p.line);
     made[3] = member_value(3, p.column);
@@ -9368,8 +9367,7 @@ void SemanticAnalysis::analyse_postponed_body(EntityIndex f)
             function_templates[entity_table[x.template_entity].template_record];
         if (ft.definition)
             /* the outcome is kept on the instantiation record */
-            (void)instantiate_definition(ft.declaration,
-                                         static_cast<uint32_t>(i));
+            (void)instantiate_definition(ft.declaration, i);
         return;
     }
     /* (C++26's later points of instantiation are not followed) */

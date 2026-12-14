@@ -213,7 +213,7 @@ VPRIV const char *define_parse(const lex::Token *vt, uint32_t b, uint32_t e,
         } else {
             selected = 0;
         }
-        m->parameter_list_count = static_cast<uint16_t>(selected);
+        m->parameter_list_count = selected;
     }
     m->parameter_count = static_cast<uint16_t>(np);
     if (va)

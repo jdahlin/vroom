@@ -1,4 +1,5 @@
 /* vcc preprocessor: header cache: building a region's entry when it ends and publishing it */
+#include <algorithm>
 #include <array>
 #include "port/fd.h"
 #include "common/literal.h"
@@ -613,8 +614,7 @@ VPRIV void header_cache_region_end(pp::Context *p)
         p->top_region_recording = 0;
     }
     r->level_count--;
-    if (r->uncacheable_levels > r->level_count)
-        r->uncacheable_levels = r->level_count;
+    r->uncacheable_levels = std::min(r->uncacheable_levels, r->level_count);
     if (!r->level_count) {
         r->on = 0;
         return;

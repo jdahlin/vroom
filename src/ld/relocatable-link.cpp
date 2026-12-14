@@ -1,5 +1,7 @@
 /* ld -r: relocatable output. */
 
+#include <algorithm>
+
 #include "port/memory.h"
 #include "common/literal.h"
 #include "ld-internal.h"
@@ -291,8 +293,7 @@ VPRIV int relocatable_link(ld::Context *ctx)
                 r->entry_size = 0;
             r->flags |= is->flags;
         }
-        if (is->alignment > r->alignment)
-            r->alignment = is->alignment;
+        r->alignment = std::max(is->alignment, r->alignment);
         is->output_section = ri;
         r->size = ld::value_align_up(r->size, is->alignment);
         is->offset = r->size;

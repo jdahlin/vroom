@@ -1,4 +1,5 @@
 /* The walker's lowering interface for memory: frame slots, loads and stores, locals. */
+#include <algorithm>
 #include <array>
 #include "common/literal.h"
 #include "../walk/walk.h"
@@ -341,8 +342,7 @@ VPRIV uint32_t virbuild_memory_flags_make(int size, uint32_t align, bool sgn)
     uint32_t w = virbuild_integer_log2(static_cast<uint64_t>(size)),
              a = align ? virbuild_integer_log2(align & -align) : 0;
 
-    if (a > 15)
-        a = 15;
+    a = std::min<uint32_t>(a, 15);
     return w | (sgn ? vir::VirInsnFlagMs : 0) | a << 4;
 }
 

@@ -32,6 +32,8 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include <algorithm>
+
 #include "common/fail.h"
 #include "common/checked-arithmetic.h"
 
@@ -43,8 +45,7 @@ static inline size_t vector_capacity(size_t cap, size_t need, size_t size)
 {
     size_t bytes;
 
-    if (cap < 8)
-        cap = 8;
+    cap = std::max<size_t>(cap, 8);
     while (cap < need) {
         if (cap > SIZE_MAX / 2)
             return 0;

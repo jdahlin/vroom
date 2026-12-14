@@ -558,8 +558,7 @@ void pass_run(int width)
         if (state.second_pass)
             when = "with the rename, ";
         size_t shown = j.errors_length;
-        if (shown > 2000)
-            shown = 2000;
+        shown = std::min<size_t>(shown, 2000);
         refuse("%sthe C++ front end rejects %s:\n%.*s", when, j.c->file,
                static_cast<int>(shown), j.errors);
     }
@@ -1507,8 +1506,7 @@ void second_pass_check(Job &j)
     records_read(j, j.second);
     records_sort(j.second);
     size_t n = expected.count;
-    if (j.second.count < n)
-        n = j.second.count;
+    n = std::min(j.second.count, n);
     size_t i = 0;
     while (i < n && !record_order(expected[i], j.second[i]))
         i++;
@@ -1730,8 +1728,7 @@ void types_list(const Array<Record> &all, const char *cwd)
         const char *label = state.files.names[r.file];
         if (!strncmp(label, cwd, n) && label[n] == '/')
             label += n + 1;
-        printf("%s:%u:%u\t%s\t%s\n", label, line,
-               static_cast<unsigned>(r.offset - column_from + 1),
+        printf("%s:%u:%u\t%s\t%s\n", label, line, (r.offset - column_from + 1),
                kind_word(r.kind), state.spellings[r.spelling]);
     }
     free(text);

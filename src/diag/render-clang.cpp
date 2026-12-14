@@ -1,4 +1,5 @@
 /* Clang's text style: colours, include stack, snippet and the text of a record. */
+#include <algorithm>
 #include <array>
 #include "../frontend/pp/pp-internal.h"
 #include "common/buffer.h"
@@ -137,10 +138,8 @@ static void diag_snippet_line_render(pp::Context *p, common::Buffer *b,
             rb -= e->location_base, re -= e->location_base;
             if (re <= ls || rb >= le || (re == ls && rb < ls))
                 continue;
-            if (rb < ls)
-                rb = ls;
-            if (re > le)
-                re = le;
+            rb = std::max(rb, ls);
+            re = std::min(re, le);
             /* clang highlights from the first to the last non-blank column */
             while (rb < re && (s[rb] == ' ' || s[rb] == '\t'))
                 rb++;
@@ -160,8 +159,7 @@ static void diag_snippet_line_render(pp::Context *p, common::Buffer *b,
             rb -= e->location_base, re -= e->location_base;
             if (rb < ls || rb >= le)
                 continue;
-            if (re > le)
-                re = le;
+            re = std::min(re, le);
             while (rb < re && (s[rb] == ' ' || s[rb] == '\t'))
                 rb++;
             while (re > rb && (s[re - 1] == ' ' || s[re - 1] == '\t'))
@@ -300,8 +298,7 @@ static void diag_snippet_render(pp::Context *p, common::Buffer *b,
                     continue;
                 c0 = pp::diag_columns_width(s, ls, fb - e->location_base, 0);
                 have = static_cast<uint32_t>(fl.n);
-                if (c0 < have)
-                    c0 = have;
+                c0 = std::max(c0, have);
                 pp::diag_text_char_repeat(&fl, ' ',
                                           static_cast<int>(c0 - have));
                 common::buffer_string_append(&fl, d->fix[i].s);

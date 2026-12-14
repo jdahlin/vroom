@@ -835,7 +835,7 @@ static uint32_t a64_commit_relax(common::VspanRange<const A64Record> in,
         wb[b + s - 1] = wb[b];
         end_ = b;
     }
-    for (auto &entry : in)
+    for (const auto &entry : in)
         if (entry.opcode == A64OpLabel)
             loff[entry.label] +=
                 cum[a64_commit_patch_lower_bound(pt, npt, loff[entry.label])];

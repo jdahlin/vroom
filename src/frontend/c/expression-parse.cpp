@@ -1,4 +1,6 @@
 /* vcc front end: expression parsers: unary, cast, binary, conditional, assignment, comma, sizeof */
+#include <algorithm>
+
 #include "common/attributes.h"
 #include "common/literal.h"
 #include "cc-internal.h"
@@ -62,8 +64,7 @@ static uint32_t alignof_expression_build(cc::Context *c, uint32_t e)
 
         while (cc::type_is_array(c, t))
             t = AST_TYPE(c, t)->base;
-        if (cc::type_alignment(c, t) > a)
-            a = cc::type_alignment(c, t);
+        a = std::max(cc::type_alignment(c, t), a);
     }
     return a;
 }

@@ -227,7 +227,7 @@ VPRIV uint32_t a64_vir_arguments_assign(bool darwin, const uint32_t *w,
             } else {
                 selected = static_cast<uint8_t>(size);
             }
-            a.size = static_cast<uint8_t>(selected);
+            a.size = selected;
             s += static_cast<int32_t>(a.size);
         } else {
             a.size = static_cast<uint8_t>(size);

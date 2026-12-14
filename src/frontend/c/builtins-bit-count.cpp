@@ -88,7 +88,7 @@ CC_PRIVATE uint32_t builtin_bit_count_bitint(cc::Context *c, int id, uint32_t x,
                 } else {
                     selected = static_cast<unsigned int>(std::countr_zero(w));
                 }
-                count += static_cast<unsigned>(selected);
+                count += selected;
                 break;
             } else
                 count += 32;

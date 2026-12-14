@@ -86,9 +86,8 @@ VPRIV int compile_in_process(const struct vccd::Request *r, const char *src,
             } else {
                 selected = static_cast<size_t>(static_cast<off_t>(sizeof buf));
             }
-            ptrdiff_t k =
-                port::file_pread_bytes(vccd::compile_capture_fd, buf.data(),
-                                       static_cast<size_t>(selected), o);
+            ptrdiff_t k = port::file_pread_bytes(vccd::compile_capture_fd,
+                                                 buf.data(), selected, o);
 
             if (k <= 0 ||
                 !vccd::fd_write_full(to, buf.data(), static_cast<size_t>(k)))

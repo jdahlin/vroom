@@ -1,5 +1,6 @@
 /* vcc preprocessor: include search, entering files, #include */
 #include "port/path.h"
+#include <algorithm>
 #include <atomic>
 #include "port/fd.h"
 #include "common/attributes.h"
@@ -260,8 +261,8 @@ static inline void include_search_prefix_record(pp::Context *p, uint32_t used)
 {
     if (p->recording.on) [[unlikely]]
         for (int i = 0; i < p->recording.level_count; i++)
-            if (p->recording.levels[i].ndirs < used)
-                p->recording.levels[i].ndirs = used;
+            p->recording.levels[i].ndirs =
+                std::max(p->recording.levels[i].ndirs, used);
 }
 
 /* the lookup's mode and, for a quoted one, the includer's directory (*fp, *dl) */
@@ -585,7 +586,7 @@ static void include_show(pp::Context *p, const char *path)
     }
     std::array<char, 4096 + 128> line{}; /* 64 dots, a path of PATH_MAX, \n */
     int len = snprintf(
-        line.data(), line.size(), "%.*s %s\n", static_cast<int>(selected),
+        line.data(), line.size(), "%.*s %s\n", selected,
         "................................................................",
         path);
 

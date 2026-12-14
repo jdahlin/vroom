@@ -1,4 +1,6 @@
 /* vcc front end: __atomic_*, __c11_atomic_* and __sync_* calls; see builtin-table.c for where a builtin's other facts live */
+#include <algorithm>
+
 #include "common/indexed-table.h"
 #include "cc-internal.h"
 #include "common/span.h"
@@ -403,13 +405,11 @@ CC_PRIVATE uint32_t builtin_atomic_lock_free_apply(cc::Context *c,
                              : UINT64_MAX;
         } else if (pv.sym) {
             alignment = cc::type_alignment(c, c->syms[pv.sym].ty);
-            if (c->syms[pv.sym].align > alignment)
-                alignment = c->syms[pv.sym].align;
+            alignment = std::max<uint64_t>(c->syms[pv.sym].align, alignment);
             if (pv.i) {
                 uint64_t offset_align = static_cast<uint64_t>(pv.i) &
                                         (0 - static_cast<uint64_t>(pv.i));
-                if (offset_align < alignment)
-                    alignment = offset_align;
+                alignment = std::min(offset_align, alignment);
             }
         }
     }
@@ -420,8 +420,7 @@ CC_PRIVATE uint32_t builtin_atomic_lock_free_apply(cc::Context *c,
         AST_NODE(AST_NODE(address)->a)->op == cc::AstNodeMember) {
         const cc::Node *member = AST_NODE(AST_NODE(address)->a);
         uint64_t member_align = c->types.tags[member->b].f[member->c].align;
-        if (member_align < alignment)
-            alignment = member_align;
+        alignment = std::min(member_align, alignment);
     }
     pointer = cc::conversion_apply(
         c, pointer,

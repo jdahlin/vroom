@@ -22,8 +22,7 @@ VPRIV uint64_t headers_size(ld::Context *ctx)
     } else {
         selected = ctx->layout.program_headers.n;
     }
-    return sizeof(ld::ElfFileHeader) +
-           static_cast<uint64_t>(selected) * sizeof(ld::ElfProgramHeader);
+    return sizeof(ld::ElfFileHeader) + selected * sizeof(ld::ElfProgramHeader);
 }
 
 /* ---------------- section assignment ---------------- */
@@ -158,8 +157,7 @@ VPRIV void section_commit(ld::Context *ctx, ld::OutputSection *os,
     }
     if (os->not_allocated)
         os->flags &= ~static_cast<uint64_t>(ld::ShfAlloc);
-    if (is->alignment > os->address_alignment)
-        os->address_alignment = is->alignment;
+    os->address_alignment = std::max(is->alignment, os->address_alignment);
 }
 
 /* lld's getSectionRank bits that order allocated sections: read-only, code,
@@ -232,8 +230,7 @@ VPRIV int rank_proximity(int a, int b)
     if (a == b) {
         return 32;
     }
-    return std::countl_zero(
-        static_cast<unsigned>(static_cast<unsigned>(a ^ b)));
+    return std::countl_zero(static_cast<unsigned>(a ^ b));
 }
 
 /* the rank of a script output section, from its first input section */

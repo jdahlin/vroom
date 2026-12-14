@@ -19,7 +19,7 @@ VPRIV bool em_sdivconst32(int32_t divisor, bool remainder, EmSdivconstRecipe *r)
     } else {
         selected = static_cast<uint32_t>(divisor);
     }
-    auto d = static_cast<uint32_t>(selected);
+    auto d = selected;
 
     if (!d || std::has_single_bit(d))
         return false;
@@ -46,7 +46,7 @@ VPRIV bool em_sdivconst64(int64_t divisor, bool remainder, EmSdivconstRecipe *r)
     } else {
         selected = static_cast<uint64_t>(divisor);
     }
-    auto d = static_cast<uint64_t>(selected);
+    auto d = selected;
 
     if (!d || std::has_single_bit(d))
         return false;

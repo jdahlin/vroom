@@ -1,6 +1,7 @@
 /* The simplifier's rewrite rules: what one instruction becomes, given its operands (ported from
  * the pre-IR's, removed with its simplifier). */
 #include "common/int128.h"
+#include <algorithm>
 #include <bit>
 #include <array>
 #include "common/checked-arithmetic.h"
@@ -238,8 +239,7 @@ bool compare_constants(uint32_t cc, vir::Type ty, int64_t a, int64_t b)
         common::Comparison::Greater, common::Comparison::GreaterEqual,
         common::Comparison::Less,    common::Comparison::LessEqual,
         common::Comparison::Greater, common::Comparison::GreaterEqual};
-    if (cc > 9)
-        cc = 9; /* (as before: anything past uge is uge) */
+    cc = std::min<uint32_t>(cc, 9); /* (as before: anything past uge is uge) */
     bool is_signed = cc >= 2 && cc <= 5;
     common::IntegerType type{.bits = 8 * vir::type_size(ty),
                              .is_signed = is_signed};

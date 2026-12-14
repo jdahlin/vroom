@@ -656,7 +656,7 @@ bool SemanticAnalysis::trivially_constructed(QualifiedType t,
         }
         return false;
     }
-    for (auto &entry : common::vspan(types, count)) {
+    for (const auto &entry : common::vspan(types, count)) {
         QualifiedType argument = entry;
         Type::Kind argument_kind = type_table[argument.unqualified()].kind;
         if (argument_kind == Type::Kind::LvalueReference ||
@@ -722,8 +722,7 @@ AnalysisResult SemanticAnalysis::clang_constructible_trait(SyntaxRef n,
     if (value && trivial) {
         bool known = true;
         value = trivially_constructed(types[0], types.data() + 1,
-                                      static_cast<uint32_t>(types.size() - 1),
-                                      known);
+                                      (types.size() - 1), known);
         if (!known)
             return not_supported_because(
                 n, "class.default.ctor",

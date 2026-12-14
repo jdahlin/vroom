@@ -18,6 +18,8 @@
 #include <fenv.h>
 #include <math.h>
 
+#include <algorithm>
+
 #include "common/attributes.h"
 #include "../../cplusplus-internal.h"
 #include "common/softfloat.h"
@@ -245,8 +247,7 @@ double directed_narrowed(double d, int precision, int min_exponent,
     if (d == 0 || isinf(d) || isnan(d))
         return d;
     int exponent = ilogb(d);
-    if (exponent < min_exponent)
-        exponent = min_exponent;
+    exponent = std::max(exponent, min_exponent);
     double unit = ldexp(1.0, exponent - (precision - 1));
     double units = d / unit;
     if (fe_mode == FE_DOWNWARD)

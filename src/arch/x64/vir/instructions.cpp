@@ -473,7 +473,7 @@ VPRIV void x64_vir_insn_lower(X64VirContext *L, uint32_t b, uint32_t v,
             } else {
                 selected = X64RegisterNone;
             }
-            r->registers[3] = static_cast<uint8_t>(selected);
+            r->registers[3] = selected;
             r->shift = L->memory_shift;
             r->offset = static_cast<int32_t>(L->memory_offset);
             r->reference = static_cast<uint32_t>(L->test_immediate);
@@ -843,7 +843,7 @@ VPRIV void x64_vir_insn_lower(X64VirContext *L, uint32_t b, uint32_t v,
             } else {
                 selected_2 = 0;
             }
-            L->scaled_shift = static_cast<uint8_t>(selected_2);
+            L->scaled_shift = selected_2;
             return;
         }
     }
@@ -1934,7 +1934,7 @@ VPRIV void x64_vir_insn_lower(X64VirContext *L, uint32_t b, uint32_t v,
             } else {
                 selected_11 = X64RegisterNone;
             }
-            r->registers[3] = static_cast<uint8_t>(selected_11);
+            r->registers[3] = selected_11;
             r->shift = L->memory_shift;
             r->offset = static_cast<int32_t>(L->memory_offset);
             r->condition = L->compare_memory_side;

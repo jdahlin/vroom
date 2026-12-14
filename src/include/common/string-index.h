@@ -29,6 +29,8 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include <algorithm>
+
 #include "common/fail.h"
 #include "common/hash.h"
 
@@ -126,8 +128,7 @@ static inline void string_index_add_hashed(common::StringIndex *t,
 {
     if (static_cast<uint64_t>(t->count + 1) * 2 > t->nslot) {
         uint32_t want = t->count + 1;
-        if (want < t->nslot)
-            want = t->nslot;
+        want = std::max(want, t->nslot);
         common::string_index_reserve(t, entries, name, want);
     }
     common::string_index_insert_(t->slot, t->nslot, hash, index);

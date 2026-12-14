@@ -1,4 +1,5 @@
 /* The walker's lowering interface for builtins and control: atomics, varargs, labels, jumps; what the builder does not handle. */
+#include <algorithm>
 #include <array>
 #include "common/attributes.h"
 #include "common/literal.h"
@@ -460,8 +461,7 @@ VPRIV int virbuild_va_arg_aapcs64(CodegenContext *e, int rap,
         for (int k = 0; k < hn; k++)
             for (int w = 0; w < hb; w += 8) {
                 int n = hb - w;
-                if (n > 8)
-                    n = 8;
+                n = std::min(n, 8);
                 CodegenLvalue from = {.kind = CodegenLvalueRegister,
                                       .register_number =
                                           static_cast<uint8_t>(r),

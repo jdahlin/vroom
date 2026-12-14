@@ -31,6 +31,8 @@
  * defaulted); no defaulted, deleted, constexpr or virtual ones, no default
  * arguments, no delegating constructor.
  */
+#include <algorithm>
+
 #include "../../cplusplus-internal.h"
 #include "frontend/cplusplus/sema.h"
 
@@ -875,8 +877,7 @@ uint32_t SemanticAnalysis::trailing_default_arguments(EntityIndex k) const
             else
                 trailing = 0;
         }
-        if (trailing > known)
-            known = trailing;
+        known = std::max(trailing, known);
     }
     return known;
 }

@@ -411,8 +411,8 @@ AnalysisResult SemanticAnalysis::decl_specifier_seq(SyntaxRef seq, Specified &s,
                                     first_element(c.elements()).elements())
                                     .token());
                         placeholder_constraints.append(entry);
-                        named_concept = EntityIndex{static_cast<uint32_t>(
-                            placeholder_constraints.size())};
+                        named_concept =
+                            EntityIndex{placeholder_constraints.size()};
                     }
                     bool decltype_auto =
                         !final_part.is_token() ||

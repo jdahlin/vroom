@@ -1,4 +1,6 @@
 /* vcc arm64 code generator: frame slots, addresses and typed loads and stores that VIR's lowering shares with the walker */
+#include <algorithm>
+
 #include "port/jump.h"
 #include "common/literal.h"
 #include "../../../codegen/codegen-internal.h"
@@ -7,8 +9,7 @@
 VPRIV int64_t a64_frame_slot_allocate(CodegenContext *e, uint64_t size,
                                       uint32_t align)
 {
-    if (align < 1)
-        align = 1;
+    align = std::max<uint32_t>(align, 1);
     if (align >
         16) { /* x28: the base of the realigned frame if it turns out dynamic */
         if (e->local_register_candidate_count)
@@ -18,9 +19,9 @@ VPRIV int64_t a64_frame_slot_allocate(CodegenContext *e, uint64_t size,
         e->temporaries_reserved |=
             1u << codegen_temporary_index(A64_REGISTER_FRAME_BASE);
     }
-    if (align > e->frame_alignment)
-        e->frame_alignment =
-            align; /* over 16: a64_function_finish realigns sp to it */
+    e->frame_alignment = std::max(
+        align,
+        e->frame_alignment); /* over 16: a64_function_finish realigns sp to it */
     /* Keep the allocation and its alignment rounding within signed offsets. */
     uint64_t limit = static_cast<uint64_t>(INT64_MAX) - align;
     if (static_cast<uint64_t>(e->frame_offset) > limit ||
@@ -34,8 +35,7 @@ VPRIV int64_t a64_frame_slot_allocate(CodegenContext *e, uint64_t size,
     e->frame_offset = static_cast<int64_t>(
         (static_cast<uint64_t>(e->frame_offset) + size + align - 1) &
         ~static_cast<uint64_t>(align - 1));
-    if (e->frame_offset > e->frame_maximum)
-        e->frame_maximum = e->frame_offset;
+    e->frame_maximum = std::max(e->frame_offset, e->frame_maximum);
     if (e->slot_allocation_count < CODEGEN_SLOT_ALLOCATION_CAPACITY) {
         e->slot_allocations[e->slot_allocation_count] =
             VCC_LITERAL(CodegenSlotAllocation, -e->frame_offset, size);
@@ -107,8 +107,7 @@ VPRIV void a64_reference_address_emit(CodegenContext *e, int rd, uint32_t ref,
     if (!CODEGEN_SYMBOL_OFFSET_FITS(c, off)) {
         a64_record_emit_symbol(e, A64OpAdrp, 1, 0, rd, 0, ref, 0);
         a64_record_emit_symbol(e, A64OpAddlo, 1, 0, rd, rd, ref, 0);
-        a64_record_emit_immediate(e, A64OpAddi, 1, rd, rd,
-                                  static_cast<int64_t>(off));
+        a64_record_emit_immediate(e, A64OpAddi, 1, rd, rd, off);
         return;
     }
     a64_record_emit_symbol(e, A64OpAdrp, 1, 0, rd, 0, ref, off);

@@ -13,6 +13,8 @@
  *     (absolute paths or -lNAME), as glibc's libc.so does.
  */
 
+#include <algorithm>
+
 #include "port/fd.h"
 #include "common/literal.h"
 #include "ld-internal.h"
@@ -188,8 +190,7 @@ static bool dso_read(ld::Context *ctx, ld::Dso *d)
                 memcpy(&ndx, e + 4, 2);
                 ndx &= 0x7fff;
                 if (pass == 0) {
-                    if (ndx > maxndx)
-                        maxndx = ndx;
+                    maxndx = std::max<uint32_t>(ndx, maxndx);
                 } else {
                     if (!common::checked_range(off + aux, 8, vd->sh_size))
                         DBAD("%s: invalid .gnu.version_d", d->path);

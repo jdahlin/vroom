@@ -72,7 +72,7 @@ static inline uint32_t string_table_layout(common::StringRef *v, uint32_t n,
 static inline void string_table_fill(uint8_t *t, const common::StringRef *v,
                                      uint32_t n, uint32_t bias)
 {
-    for (auto &ref : common::vspan(v, n)) {
+    for (const auto &ref : common::vspan(v, n)) {
         memcpy(t + *ref.out - bias, ref.s, ref.n);
         t[*ref.out - bias + ref.n] = 0;
     }

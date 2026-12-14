@@ -72,7 +72,7 @@ static inline void vbi_neg(uint32_t *d, const uint32_t *a, size_t n)
 {
     uint64_t c = 1;
     for (size_t i = 0; i < n; i++) {
-        c += static_cast<uint64_t>(static_cast<uint32_t>(~a[i]));
+        c += static_cast<uint64_t>((~a[i]));
         d[i] = static_cast<uint32_t>(c);
         c >>= 32;
     }

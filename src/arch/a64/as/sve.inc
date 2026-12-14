@@ -39,7 +39,7 @@ selected = static_cast<unsigned int>(2 * es - sh);
 } else {
 selected = static_cast<unsigned int>(es + sh);
 }
-*v = static_cast<unsigned>(selected);
+*v = selected;
 	return 0;
 }
 
@@ -70,7 +70,7 @@ selected = 0x100;
 } else {
 selected = 0;
 }
-return static_cast<int>(selected) | static_cast<int>(v & 0xff);
+return selected | static_cast<int>(v & 0xff);
 	}
 	if (es < 64) {
 		int64_t lim = 1ll << es;
@@ -101,7 +101,7 @@ selected = 0x100;
 } else {
 selected = 0;
 }
-return static_cast<int>(selected) | static_cast<int>(v);
+return selected | static_cast<int>(v);
 	}
 	if (v >= 0 && v <= 255) return static_cast<int>(v);
 	if (esz && !(v & 0xff) && v > 0 && v <= 65280) return 0x100 | static_cast<int>(v >> 8);

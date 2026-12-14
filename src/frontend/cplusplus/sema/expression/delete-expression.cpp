@@ -5,6 +5,8 @@
  *         ::_opt delete cast-expression
  *         ::_opt delete [ ] cast-expression
  */
+#include <algorithm>
+
 #include "../../cplusplus-internal.h"
 #include "frontend/cplusplus/sema.h"
 
@@ -410,8 +412,7 @@ AnalysisResult SemanticAnalysis::array_cookie(SyntaxRef n, EntityIndex c,
         cookie = 8;
         if (tokens.files.behavior.array_cookie_has_element_size)
             cookie = 16;
-        if (alignment_of_type(element) > cookie)
-            cookie = alignment_of_type(element);
+        cookie = std::max(alignment_of_type(element), cookie);
     }
     return AnalysisResult::WellFormed;
 }

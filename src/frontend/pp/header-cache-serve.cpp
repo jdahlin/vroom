@@ -1,4 +1,5 @@
 /* vcc preprocessor: header cache: serving a valid entry, as tokens to pp_token_next or as text to pp_text_render */
+#include <algorithm>
 #include <array>
 #include "common/attributes.h"
 #include "port/fd.h"
@@ -233,8 +234,8 @@ static void header_cache_entry_apply(pp::Context *p,
         for (int i = 0; i < r->level_count; i++) {
             if (e->include_level >= 0)
                 r->levels[i].uses_level = 1;
-            if (r->levels[i].ndirs < e->search_directory_count)
-                r->levels[i].ndirs = e->search_directory_count;
+            r->levels[i].ndirs =
+                std::max(r->levels[i].ndirs, e->search_directory_count);
         }
         pp::header_cache_child_attach(
             p, e); /* (its reads and writes stay in it) */

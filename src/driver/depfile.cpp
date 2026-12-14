@@ -139,7 +139,7 @@ VPRIV void depfile_names(driver::Job *job)
             selected = static_cast<int>(static_cast<long>(strlen(st)));
         }
         snprintf(job->depfile_name_buffer, sizeof(job->depfile_name_buffer),
-                 "%.*s.d", static_cast<int>(selected), st);
+                 "%.*s.d", selected, st);
         job->depfile = job->depfile_name_buffer;
     }
 }

@@ -248,8 +248,7 @@ pp::Context *pp_open(const pp::Opts *o)
         } else {
             selected_4 = static_cast<size_t>(static_cast<int>(sizeof(m)) - 1);
         }
-        (void)!port::file_write_bytes(__fd, m.data(),
-                                      static_cast<size_t>(selected_4));
+        (void)!port::file_write_bytes(__fd, m.data(), selected_4);
         pp::pp_close(p);
         return nullptr;
     }

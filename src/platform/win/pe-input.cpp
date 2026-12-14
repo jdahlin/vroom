@@ -1,3 +1,4 @@
+#include <algorithm>
 
 namespace ld
 {
@@ -472,8 +473,7 @@ static bool pe_obj_validate(ld::PeFile *f)
         const uint8_t *st =
             f->symtab + static_cast<size_t>(f->nsyms) * CoffSymbolSize;
         f->strtab_size = pe_rd32(st);
-        if (f->strtab_size < 4)
-            f->strtab_size = 4;
+        f->strtab_size = std::max<uint32_t>(f->strtab_size, 4);
         if (static_cast<uint64_t>(st - d) + f->strtab_size > size) {
             pe_error("%s: string table extends past the end of the file", fn);
             return false;
@@ -532,7 +532,7 @@ static bool pe_obj_validate(ld::PeFile *f)
                     } else {
                         selected = static_cast<uint64_t>(v);
                     }
-                    off = off * 64 + static_cast<uint64_t>(selected);
+                    off = off * 64 + selected;
                 }
             } else
                 for (int k = 1; k < 8 && h->name[k]; k++) {

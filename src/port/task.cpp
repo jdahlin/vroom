@@ -14,6 +14,7 @@
  * (a nested loop is on the path of the item that started it), then the
  * oldest queued job.
  */
+#include <algorithm>
 #include <array>
 #include "common/literal.h"
 #include "port/sync.h"
@@ -360,10 +361,8 @@ void task_parallel_for(size_t n, int width, port::TaskItemFn *fn, void *arg,
     {
         size_t most = (n - i) / (VTASK_CLAIMS_PER_THREAD *
                                  (static_cast<size_t>(helpers) + 1));
-        if (chunk > most)
-            chunk = most;
-        if (chunk < 1)
-            chunk = 1;
+        chunk = std::min(chunk, most);
+        chunk = std::max<size_t>(chunk, 1);
     }
     l.fn = fn;
     l.arg = arg;

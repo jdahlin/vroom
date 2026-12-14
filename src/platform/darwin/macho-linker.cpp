@@ -756,7 +756,8 @@ static void macho_relocations_process(MachoContext *ctx, int pass, uint8_t *img)
                 sb = nullptr;
             }
             int64_t addend = 0;
-            for (auto &relocation : common::vspan(r, x->relocation_count)) {
+            for (const auto &relocation :
+                 common::vspan(r, x->relocation_count)) {
                 uint32_t a = static_cast<uint32_t>(relocation.address),
                          info = relocation.info;
                 uint32_t symnum = info & 0xffffff, pcrel = (info >> 24) & 1,
@@ -1200,8 +1201,7 @@ int macho_link(int argc, char **argv, port::Dir dirfd, FILE *err)
     uint32_t minos = 0;
     for (uint32_t oi = 0; oi < ctx->object_count; oi++) {
         MachoObject *o = &ctx->objects[oi];
-        if (o->minimum_os_version > minos)
-            minos = o->minimum_os_version;
+        minos = std::max(o->minimum_os_version, minos);
         o->output_sections = static_cast<uint32_t *>(
             macho_alloc(ctx, (o->section_count + 1) * sizeof(uint32_t)));
         o->section_offsets = static_cast<uint64_t *>(
@@ -1231,8 +1231,7 @@ int macho_link(int argc, char **argv, port::Dir dirfd, FILE *err)
             } else {
                 al = 1u << 15;
             }
-            if (al > os->align)
-                os->align = al;
+            os->align = std::max(al, os->align);
             os->size = macho_value_align_up(os->size, al);
             o->output_sections[s] = osi;
             o->section_offsets[s] = os->size;
@@ -1258,11 +1257,9 @@ int macho_link(int argc, char **argv, port::Dir dirfd, FILE *err)
             if (ty == ld::NUndf && n->value) { /* common */
                 if (x->object == MACHO_NONE) {
                     x->common = true;
-                    if (n->value > x->common_size)
-                        x->common_size = n->value;
+                    x->common_size = std::max(n->value, x->common_size);
                     uint32_t al = 1u << ((n->description >> 8) & 0xf);
-                    if (al > x->common_alignment)
-                        x->common_alignment = al;
+                    x->common_alignment = std::max(al, x->common_alignment);
                 }
                 continue;
             }
@@ -1304,8 +1301,7 @@ int macho_link(int argc, char **argv, port::Dir dirfd, FILE *err)
             } else {
                 al = 1;
             }
-            if (al > os->align)
-                os->align = al;
+            os->align = std::max(al, os->align);
             os->size = macho_value_align_up(os->size, al);
             ctx->globals[g].address = os->size; /* offset until layout */
             os->size += ctx->globals[g].common_size;

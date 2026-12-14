@@ -19,6 +19,7 @@
  * for any declaration that is not well-formed) keeps the names they
  * declare, marked as a template's ([temp.names]).
  */
+#include <algorithm>
 #include <array>
 #include <algorithm>
 
@@ -2249,8 +2250,7 @@ AnalysisResult SemanticAnalysis::template_id_arguments_scoped(
                     }
                     for (QualifiedType t : types) {
                         size_t position = arguments.size();
-                        if (position > pack)
-                            position = pack;
+                        position = std::min<size_t>(position, pack);
                         if (position >= count ||
                             entity_table[template_parameter_entities
                                              [ft.first_parameter + position]]
@@ -2284,8 +2284,7 @@ AnalysisResult SemanticAnalysis::template_id_arguments_scoped(
             }
             for (uint32_t k = 0; k < times; k++) {
                 auto position = arguments.size();
-                if (position > pack)
-                    position = pack;
+                position = std::min(position, pack);
                 /* too many: clang's "too many template arguments" */
                 if (position >= count)
                     return not_supported_because(id, "temp.arg",

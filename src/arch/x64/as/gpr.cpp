@@ -168,8 +168,7 @@ VPRIV int x64_i_bits(as::Context *a, char *mn, as::XOp *o, int nops)
                 } else {
                     selected = 0xa5;
                 }
-                std::array<uint8_t, 2> ops = {0x0f,
-                                              static_cast<uint8_t>(selected)};
+                std::array<uint8_t, 2> ops = {0x0f, selected};
 
                 return as::x64_emit_form(a, F(.w = z == 8, .opsz16 = z == 2,
                                               .op = ops.data(), .nop = 2,
@@ -183,8 +182,7 @@ VPRIV int x64_i_bits(as::Context *a, char *mn, as::XOp *o, int nops)
                 } else {
                     selected_2 = 0xa4;
                 }
-                std::array<uint8_t, 2> ops = {0x0f,
-                                              static_cast<uint8_t>(selected_2)};
+                std::array<uint8_t, 2> ops = {0x0f, selected_2};
                 as::XForm f = F(.w = z == 8, .opsz16 = z == 2, .op = ops.data(),
                                 .nop = 2, .reg = o[1].reg, .rm = d, .isz = 1);
 

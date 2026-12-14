@@ -105,8 +105,7 @@ static bool mk(const pp::FileEntry *e, uint32_t b, uint32_t en, char ch,
     if (b < e->location_base || en < b || b - e->location_base > size)
         return false;
     b -= e->location_base, en -= e->location_base;
-    if (en > size)
-        en = size;
+    en = std::min(en, size);
     if (en == b)
         en = b + 1; /* a point */
     *m = VCC_LITERAL(
@@ -116,8 +115,7 @@ static bool mk(const pp::FileEntry *e, uint32_t b, uint32_t en, char ch,
         (uint8_t)(ch == '^'   ? 3
                   : ch == '~' ? 2
                               : 1));
-    if (m->le < m->lb)
-        m->le = m->lb;
+    m->le = std::max(m->le, m->lb);
     return true;
 }
 
@@ -239,8 +237,7 @@ static void diag_vcc_snippet_line_render(pp::Context *p, common::Buffer *b,
             for (uint32_t c = c0; c < c1 && c <= lw; c++)
                 if (m[i].pri > pri[c])
                     row[c] = m[i].ch, pri[c] = m[i].pri;
-            if (c0 > maxc0)
-                maxc0 = c0;
+            maxc0 = std::max(c0, maxc0);
             /* a label on its mark's last line, at the mark's first column there */
             if (m[i].label && m[i].le == ls && nlab < pp::DiagMarksMax) {
                 int j = nlab++;
@@ -345,8 +342,7 @@ static void diag_vcc_snippet_line_render(pp::Context *p, common::Buffer *b,
             continue;
         c0 = pp::diag_columns_width(s, ls, fb - e->location_base, 0);
         have = static_cast<uint32_t>(fl.n);
-        if (c0 < have)
-            c0 = have;
+        c0 = std::max(c0, have);
         pp::diag_text_char_repeat(&fl, ' ', static_cast<int>(c0 - have));
         common::buffer_string_append(&fl, d->fix[i].s);
     }
@@ -445,13 +441,11 @@ static void diag_vcc_snippet_render(pp::Context *p, common::Buffer *b,
         uint32_t l =
             pp::location_line(p, e->location_base + ln[static_cast<size_t>(i)]);
 
-        if (l > maxl)
-            maxl = l;
+        maxl = std::max(l, maxl);
     }
     width = static_cast<uint32_t>(
         snprintf(num.data(), sizeof(num), "%u", maxl + 16));
-    if (width < 4)
-        width = 4;
+    width = std::max<uint32_t>(width, 4);
     for (int i = 0; i < n; i++) {
         if (i) {
             uint32_t gap = diag_lines_count(s, ln[static_cast<size_t>(i - 1)],

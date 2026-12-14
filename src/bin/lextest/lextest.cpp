@@ -12,6 +12,7 @@
  *   lextest core LIST             single thread, files pre-mapped and
  *                                 touched: pure lexing speed of one core
  */
+#include <algorithm>
 #include <array>
 #include "common/cmdlib.h"
 #include "port/clock.h"
@@ -66,7 +67,7 @@ static int lextest_dump(const char *arg)
         return 1;
     }
     buf = static_cast<char *>(malloc(f->size + 1));
-    for (auto &token : common::vspan(f->tok, f->ntok)) {
+    for (const auto &token : common::vspan(f->tok, f->ntok)) {
         const lex::Token *t = &token;
         size_t l;
 
@@ -216,9 +217,7 @@ static int lextest_core(const char *list, int repetitions)
             continue;
         src[i] = f->src;
         sz[i] = f->size;
-        if (sz[i] > max) {
-            max = sz[i];
-        }
+        max = std::max(sz[i], max);
         bytes += sz[i];
     }
     scratch = malloc(lex::scratch_size(max));
@@ -244,12 +243,8 @@ static int lextest_core(const char *list, int repetitions)
                 toks += lex::tokenize(src[i], sz[i], out, scratch);
         t0 = port::thread_cpu_seconds() - t0;
         v0 = port::performance_subtract(port::performance_now(), v0);
-        if (v0.ins < vbest.ins) {
-            vbest.ins = v0.ins;
-        }
-        if (v0.cyc < vbest.cyc) {
-            vbest.cyc = v0.cyc;
-        }
+        vbest.ins = std::min(v0.ins, vbest.ins);
+        vbest.cyc = std::min(v0.cyc, vbest.cyc);
         if (pmc)
             pmc_read(c1);
         if (t0 < best) {

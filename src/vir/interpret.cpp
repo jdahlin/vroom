@@ -1569,8 +1569,7 @@ bool Machine::step(const vir::Insn *in, uint32_t id, uint32_t *next_block)
                 if (Page *p = page(base + o, false))
                     p->written = {};
             alloca_sizes_[allocas_++] = a.lo;
-            if (allocas_ > allocas_high_)
-                allocas_high_ = allocas_;
+            allocas_high_ = std::max(allocas_, allocas_high_);
             r.lo = base;
             break;
         }

@@ -1,4 +1,5 @@
 /* vcc front end: record layout (clang's ItaniumRecordLayoutBuilder, AArch64) */
+#include <algorithm>
 #include <bit>
 #include "cc-internal.h"
 
@@ -27,10 +28,8 @@ struct RecordLayout {
 
 static void layout_update(cc::RecordLayout *l, uint64_t a, uint64_t ua)
 {
-    if (a > l->align)
-        l->align = a;
-    if (ua > l->unpacked_align)
-        l->unpacked_align = ua;
+    l->align = std::max(a, l->align);
+    l->unpacked_align = std::max(ua, l->unpacked_align);
 }
 
 /* field attrs: aligned (bytes), packed */
@@ -123,8 +122,7 @@ static void layout_bitfield_place(cc::Context *c, cc::RecordLayout *l,
             rs = cc::layout_align_to(fsize, 8);
         }
 
-        if (rs > l->data_size)
-            l->data_size = rs;
+        l->data_size = std::max(rs, l->data_size);
     } else if (l->ms_struct && fsize) {
         if (!l->unfilled)
             l->data_size = off + unit, l->unfilled = unit;
@@ -138,8 +136,7 @@ static void layout_bitfield_place(cc::Context *c, cc::RecordLayout *l,
         l->data_size = cc::layout_align_to(ns, 8);
         l->unfilled = l->data_size - ns;
     }
-    if (l->data_size > l->size)
-        l->size = l->data_size;
+    l->size = std::max(l->data_size, l->size);
     if (!l->ms_struct && c->o->target != pp::PpLinuxAarch64 && !f->name)
         falign = ufalign =
             8; /* Apple (no useZeroLengthBitfieldAlignment): unnamed bit-fields leave the record's alignment */
@@ -218,15 +215,12 @@ static void layout_field_place(cc::Context *c, cc::RecordLayout *l,
     f->off = off;
     f->align = static_cast<uint32_t>((falign + 7) / 8);
     if (l->is_union) {
-        if (fsize > l->data_size)
-            l->data_size = fsize;
+        l->data_size = std::max(fsize, l->data_size);
     } else {
         l->data_size = off + fsize;
     }
-    if (off + fsize > l->padded_field_size)
-        l->padded_field_size = off + fsize;
-    if (l->data_size > l->size)
-        l->size = l->data_size;
+    l->padded_field_size = std::max(off + fsize, l->padded_field_size);
+    l->size = std::max(l->data_size, l->size);
     cc::layout_update(l, falign, ualign);
 }
 
@@ -253,8 +247,7 @@ CC_PRIVATE void layout_record(cc::Context *c, cc::Tag *r, const uint32_t *fa,
     if (r->maxalign)
         cc::layout_update(&l, static_cast<uint64_t>(r->maxalign) * 8,
                           static_cast<uint64_t>(r->maxalign) * 8);
-    if (l.padded_field_size > l.size)
-        l.size = l.padded_field_size;
+    l.size = std::max(l.padded_field_size, l.size);
     l.size = cc::layout_align_to(l.size, l.align);
     r->size = l.size / 8;
     r->align = static_cast<uint32_t>(l.align / 8);

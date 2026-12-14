@@ -482,7 +482,7 @@ static uint32_t literal_character_parse(cc::Context *c, const char **ps,
             } else {
                 selected = static_cast<uint32_t>((*s | 32) - 'a' + 10);
             }
-            auto digit = static_cast<uint32_t>(selected);
+            auto digit = selected;
 
             overflow |= v > (limit - digit) / 16;
             v = v * 16 + digit;
@@ -645,12 +645,12 @@ CC_PRIVATE uint32_t literal_string_build(
     int kind = lex::LexTokenString;
     size_t n = 0;
 
-    for (auto &token : tokens)
+    for (const auto &token : tokens)
         if (token.kind != lex::LexTokenString)
             kind = token.kind;
     int esz = cc::literal_element_size(kind, c->o->short_wchar);
     char *buf = c->hp; /* decoding does not fetch tokens or allocate AST data */
-    for (auto &token : tokens) {
+    for (const auto &token : tokens) {
         const pp::Ptok *t = &token;
         char *tmp = nullptr;
         size_t sl = t->len;

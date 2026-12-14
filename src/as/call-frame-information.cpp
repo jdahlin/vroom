@@ -8,6 +8,7 @@
  * CFI across sections, more than 8 distinct CIEs, .debug_frame) fail the assembly.  DWARF register
  * numbers follow the object's machine (arm64 or x86-64). */
 #include "port/strings.h"
+#include <algorithm>
 #include <array>
 #include "common/literal.h"
 #include "as-internal.h"
@@ -386,8 +387,8 @@ VPRIV void cfi_frame_emit(as::Context *a)
             obj::ShfAlloc, 0, 0);
     }
     uint32_t fr = sec;
-    if (obj::elf_sec(o, sec)->align < 3)
-        obj::elf_sec(o, sec)->align = 3;
+    obj::elf_sec(o, sec)->align =
+        std::max<uint32_t>(obj::elf_sec(o, sec)->align, 3);
     obj::elf_data(o, fr);
     as::fragment_offsets_cache(o);
     struct {

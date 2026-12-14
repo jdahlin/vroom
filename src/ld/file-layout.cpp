@@ -1,5 +1,7 @@
 /* Segment membership helpers and the assignment of file offsets to output sections. */
 
+#include <algorithm>
+
 #include "common/literal.h"
 #include "ld-internal.h"
 #include "common/span.h"
@@ -33,8 +35,8 @@ VPRIV void segment_section_add(ld::Context *ctx, int ph, uint32_t oi)
         p->first_output_section = static_cast<int>(oi);
     p->last_output_section = static_cast<int>(oi);
     ld::OutputSection *os = &ctx->script.sections.v[oi];
-    if (os->address_alignment > ctx->layout.program_headers.v[ph].p_align)
-        ctx->layout.program_headers.v[ph].p_align = os->address_alignment;
+    ctx->layout.program_headers.v[ph].p_align = std::max<uint64_t>(
+        os->address_alignment, ctx->layout.program_headers.v[ph].p_align);
     if (ctx->layout.program_headers.v[ph].p_type == ld::PtLoad)
         os->load_segment = ph;
 }

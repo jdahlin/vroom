@@ -1,4 +1,5 @@
 /* vcc front end: _Static_assert and the notes of a failed one */
+#include <algorithm>
 #include <array>
 #include <ctype.h>
 
@@ -55,8 +56,7 @@ static VCOLD void static_assert_layout_note(cc::Context *c,
         if (f->bitfield) {
             uint64_t e = (f->off + f->width + 7) / 8;
 
-            if (e > end)
-                end = e;
+            end = std::max(e, end);
         } else if (f->off / 8 + sz > end)
             end = f->off / 8 + sz;
     }

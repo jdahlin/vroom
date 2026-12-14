@@ -207,9 +207,8 @@ VPRIV int directive_section(as::Context *a, const char *p, const char *e,
                         as::Text ls;
                         if (as::name_parse(a, &p, e, &ls))
                             return -1;
-                        uint32_t ly = obj::elf_sym_lookup(
-                            a->object, ls.text,
-                            static_cast<uint32_t>(ls.length));
+                        uint32_t ly =
+                            obj::elf_sym_lookup(a->object, ls.text, ls.length);
                         if (ly &&
                             (obj::elf_symp(a->object, ly)->flags &
                              obj::EsymDefined) &&

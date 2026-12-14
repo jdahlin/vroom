@@ -1,4 +1,5 @@
 /* vcc front end: -Warray-bounds and its text art */
+#include <algorithm>
 #include <array>
 #include "common/attributes.h"
 #include "cc-internal.h"
@@ -70,9 +71,7 @@ array_bounds_art_draw(cc::Context *c, pp::DiagRecord *d, const char *nm,
     for (auto entry : common::vspan(cell.data(), nc)) {
         int l = snprintf(t.data(), sizeof t, "[%lld]", entry) + 2;
 
-        if (l > w) {
-            w = l;
-        }
+        w = std::max(l, w);
     }
     /* top, names, bottom: two groups (the array, the index's cell), "..." between when apart */
     for (int row = 0; row < 3; row++) {
