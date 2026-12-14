@@ -560,7 +560,7 @@ bool SemanticAnalysis::gnu_special_member(EntityIndex c, GnuMember kind,
             /* [impl.clang] one with default arguments is no trivial or
                nothrow default constructor (clang's HasNoThrowConstructor
                asks for no parameters) */
-            if (parameters.size() && kind == GnuMember::DefaultConstructor) {
+            if (!parameters.empty() && kind == GnuMember::DefaultConstructor) {
                 user_provided = true;
                 throwing = true;
             }
@@ -1876,9 +1876,9 @@ void SemanticAnalysis::member_declaring_fields(
             !m.base_subobject)
             out.append(member);
     }
-    if (out.size())
+    if (!out.empty())
         return;
-    for (uint32_t i = 0; i < x.details().base_count && !out.size(); i++) {
+    for (uint32_t i = 0; i < x.details().base_count && out.empty(); i++) {
         const struct Type &b =
             type_table[entity_table[class_bases[x.details().first_base + i]]
                            .type.unqualified()];

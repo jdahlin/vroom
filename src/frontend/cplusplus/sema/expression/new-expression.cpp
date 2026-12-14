@@ -1333,7 +1333,7 @@ AnalysisResult SemanticAnalysis::new_expression(NewExpression n,
         releasable =
             passed.size() == allocation_call.as<SemanticNode::Kind::Call>()
                                  .arguments_count() &&
-            passed.size() >= 1 &&
+            !passed.empty() &&
             type_table[entity_table[placement_free].type.unqualified()]
                     .parameter_count == passed.size();
     }

@@ -336,7 +336,7 @@ Token Lexer::convert_string_literals(const PreprocessingToken *pieces,
 
     EncodingPrefix prefix = EncodingPrefix::None;
     bool error = false;
-    for (auto &entry : common::vspan(pieces, count)) {
+    for (const auto &entry : common::vspan(pieces, count)) {
         EncodingPrefix p = entry.prefix;
         if (p == EncodingPrefix::None || p == prefix)
             continue;

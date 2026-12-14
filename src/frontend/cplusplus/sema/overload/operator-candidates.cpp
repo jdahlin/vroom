@@ -2250,7 +2250,7 @@ SemanticAnalysis::overloaded_operator(SyntaxRef n, TokenIndex at,
                 OwnedArray<uint32_t> list_packs;
                 if (list_clauses(syntax[1], list_items, list_packs) ==
                         AnalysisResult::WellFormed &&
-                    list_items.size() == 0)
+                    list_items.empty())
                     return AnalysisResult::WellFormed;
             }
             /* [class.copy.assign]/2, /9, [over.ics.rank]/3.2.3: a copy

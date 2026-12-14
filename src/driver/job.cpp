@@ -144,7 +144,6 @@ static void source_assemble(driver::Job *job, const driver::Environment *env)
     } else
         job->status = driver::object_write(env->cwd, job->output_file,
                                            env->outfd, job->errfd, job->darwin);
-    return;
 }
 
 /* the first half of pp_opts: the directories' lists, the language switches, the epoch */
@@ -670,7 +669,6 @@ static void job_compile(driver::Job *job, pp::Context *p,
     if (getenv("VPP_TIME"))
         dprintf(job->errfd, "vcc: %.1f ms\n",
                 (port::clock_seconds() - job->start_time) * 1e3);
-    return;
 }
 
 /* -E, -dM, -M, and -c of preprocessed assembler */

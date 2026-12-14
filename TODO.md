@@ -1391,6 +1391,28 @@ structure, not only in name.  Then the Microsoft exception model
 is Itanium-only).  Each is its own PR, checked against clang's output for
 `x86_64-pc-windows-msvc`.
 
+## From CodeRabbit on the combined exceptions PR (#1383)
+- C++ constant evaluation: `locate_element_array` gives a recovered array
+  pointer extents but no string-literal identity, so `&"x"[0] == &"x"[0]` of two
+  tokens folds to false (clang: not constant); and an array-element pointer
+  against a member pointer of the same object (`&a[0]` vs `&a[0].i`) falls to
+  Unknown.  Validate: `bench/cxx-sema.py`, clang on both.
+- C++ emitter: asm fixed registers over comma alternatives (`"+a,b"` with an
+  rbx clobber) choose the last alternative's register; try the alternatives in
+  order.  Validate: `bench/vcc-vir-x86.py`.
+- x86 `lfence` and `sfence` builtins lower to `mfence` (a stronger barrier, so
+  correct); distinct instructions need VIR fence kinds.  Validate: assembly
+  check in `bench/vcc-vir-x86.py`.
+- `__builtin_object_size`: a nested array's flexibility is decided by its own
+  declaration, not the enclosing layout (`flexible_member`).  Validate:
+  `bench/cxx-run.py object-size`.
+- Windows x64 (MSVC): the registers of small vectors of floating lanes, results
+  and arguments apart, against clang for `x86_64-pc-windows-msvc`.
+- MSVC run harness: a `gap` row for a compile refusal matches any `COMPILE`
+  refusal of that source, because the refusal text is only on stderr
+  (`bench/msvc-run-tests.ps1`); put the reason on the result line and store it
+  in the row.  A separate test should exit a worker thread to check thread-exit
+  destruction.  Validate: the runner's msvc job.
 ## C++ sema: valid code the unsupported campaign rejects (2026-12-14, #1328)
 The campaign took C++11's unsupported declarations from 1532 to 964 and allowed
 more rejects while doing it.  Each of these is valid code that clang accepts and

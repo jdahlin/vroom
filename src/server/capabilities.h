@@ -1,3 +1,4 @@
+/* capabilities.h: vccd's capability table, what vcc answers a probe for. */
 #ifndef VCC_CAPS_H
 #define VCC_CAPS_H
 

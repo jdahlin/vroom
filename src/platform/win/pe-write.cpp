@@ -1,3 +1,4 @@
+/* pe-write.cpp: the PE linker's file writer (see the comment below). */
 
 namespace ld
 {

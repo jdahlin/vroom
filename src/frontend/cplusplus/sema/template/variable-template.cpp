@@ -558,7 +558,7 @@ SemanticAnalysis::instantiate_variable(SyntaxRef at, TemplateRef vt,
        that template shall be satisfied" */
     if (template_head_constrained(ft.declaration)) {
         OwnedArray<TemplateArgument> values;
-        for (auto &argument : common::vspan(arguments, count))
+        for (const auto &argument : common::vspan(arguments, count))
             values.append(argument);
         bool satisfied = true;
         VTRY(s, template_constraints_satisfied(vt, values, satisfied));

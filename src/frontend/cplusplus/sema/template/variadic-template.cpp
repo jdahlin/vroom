@@ -63,7 +63,7 @@ bool SemanticAnalysis::template_parameter_form(
             if (f.node)
                 old.append(f);
         size_t grown = 256;
-        if (forms.size())
+        if (!forms.empty())
             grown = 2 * forms.size();
         forms.resize(grown);
         for (TemplateParameterForm &f : forms)
@@ -316,7 +316,7 @@ SemanticAnalysis::make_pack(CheckedSpan<const TemplateArgument> elements)
             return prior;
     }
     a.value = pack_arguments.size();
-    for (auto &element : elements)
+    for (const auto &element : elements)
         pack_arguments.append(element);
     canonical_packs.append(a);
     return a;

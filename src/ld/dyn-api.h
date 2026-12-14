@@ -1,3 +1,4 @@
+/* dyn-api.h: the dynamic executable writer's functions the linker's parts share. */
 
 namespace ld
 {

@@ -44,3 +44,15 @@ void calls_back()
 {
     callee_takes_empty(Matcher(), 9);
 }
+
+long takes_leading(Empty_then_pointer a, long b)
+{
+    return *a.value + b;
+}
+
+Empty_then_pointer makes_leading(const long *value)
+{
+    Empty_then_pointer made;
+    made.value = value;
+    return made;
+}

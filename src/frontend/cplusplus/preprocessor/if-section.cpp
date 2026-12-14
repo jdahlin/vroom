@@ -132,8 +132,8 @@ PreprocessingOpOrPunc operator_of(const Preprocessor &p,
  * read only by the conditional-expression.
  */
 enum class BinaryLevel : unsigned {
-    EndsExpression = 0,
-    Colon = 2,
+    EndsExpression,
+    Colon,
     CommaExpression,
     ConditionalExpression,
     LogicalOrExpression,
@@ -146,8 +146,9 @@ enum class BinaryLevel : unsigned {
     ShiftExpression,
     AdditiveExpression,
     MultiplicativeExpression,
-    NoBinaryOperator = ~0u,
 };
+/* (above every level: what is not a binary operator ends no expression) */
+constexpr BinaryLevel NoBinaryOperator = static_cast<BinaryLevel>(~0u);
 
 struct BinaryOperator {
     PreprocessingOpOrPunc op;
@@ -208,7 +209,7 @@ BinaryLevel precedence(const Preprocessor &p, const PreprocessingToken &t)
     for (const BinaryOperator &b : binary_operators)
         if (b.op == o)
             return b.level;
-    return BinaryLevel::NoBinaryOperator;
+    return NoBinaryOperator;
 }
 
 /* the level that binds one tighter than l */
@@ -497,7 +498,7 @@ static bool evaluate_binary(Preprocessor &p, Preprocessor::ExpressionReader &r,
 {
     using Op = PreprocessingOpOrPunc;
     BinaryLevel peek = precedence(p, r.token);
-    if (peek == BinaryLevel::NoBinaryOperator) {
+    if (peek == NoBinaryOperator) {
         unexpected_operator(p, left, r.token);
         return false;
     }
@@ -517,7 +518,7 @@ static bool evaluate_binary(Preprocessor &p, Preprocessor::ExpressionReader &r,
             return false;
         BinaryLevel this_precedence = peek;
         peek = precedence(p, r.token);
-        if (peek == BinaryLevel::NoBinaryOperator) {
+        if (peek == NoBinaryOperator) {
             unexpected_operator(p, right, r.token);
             return false;
         }

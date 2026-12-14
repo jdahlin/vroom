@@ -47,7 +47,7 @@ bool Preprocessor::module_or_import_directive(PreprocessingToken &first)
          is_module = is("module");
     if (!is_export && !is_import && !is_module)
         return false;
-    if (contexts.size() || names_object_like_macro(first))
+    if (!contexts.empty() || names_object_like_macro(first))
         return false;
     Inclusion &in = inclusions.back();
     PreprocessingToken next;

@@ -1206,6 +1206,27 @@ void FunctionBuilder::trap()
     terminated = true;
 }
 
+void FunctionBuilder::debugtrap(uint32_t immediate)
+{
+    emit<vir::Op::Debugtrap>(0, immediate);
+}
+
+void FunctionBuilder::hint(uint32_t word)
+{
+    emit<vir::Op::Hint>(0, word);
+}
+
+Value FunctionBuilder::fp_control()
+{
+    return emit<vir::Op::Fpcontrol>(0);
+}
+
+Value FunctionBuilder::crc32c(Value seed, Value data, uint32_t width_log2)
+{
+    return emit<vir::Op::Crc32c64>(static_cast<uint16_t>(width_log2), seed,
+                                   data);
+}
+
 Value FunctionBuilder::call_instruction(vir::Type t, Value callee,
                                         Signature &signature,
                                         const Value *arguments, uint32_t count)
@@ -1761,10 +1782,8 @@ bool classify(vir::Target target, const Field *fields, uint32_t count,
                 if (!scalar_is_float(fields[k].scalar) && !fields[k].half)
                     integer = true;
             }
-        /* (an eightbyte of padding alone is NO_CLASS: no register.  A
-           leading one: not yet) */
-        if (!used && !out.pieces)
-            return false;
+        /* (an eightbyte of padding alone is NO_CLASS: no register, a
+           leading one too: clang passes the second alone, its offset kept) */
         if (!used)
             continue;
         uint32_t piece = out.pieces++;

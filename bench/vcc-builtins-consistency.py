@@ -295,8 +295,12 @@ def build_sample(name, row):
             args.append('p%d' % k)
             constants.append(None)
             continue
-        if type_text in ('const char *', 'const void *'):
+        if type_text == 'const char *' and re.fullmatch(r'__builtin_nans?[fl]?', name):
+            constants.append('""')  # (a payload string that is not empty is no constant expression)
+        elif type_text in ('const char *', 'const void *'):
             constants.append('"abc"')
+        elif type_text in ('const wchar_t *', 'const VWCHAR *'):
+            constants.append('L"abc"')
         else:
             constants.append(value)
         args.append(value)
@@ -456,12 +460,17 @@ def collect(vpp, rows, jobs, verbose):
                          for i, n in enumerate(names)}
                 futures[('call' + variant, language, target)] = pool.submit(
                     probe, vpp, target, language, 0, 'syntax', lines, True)
+            # (compared with itself, not cast: an infinity or a NaN has no long)
             fold = [n for n in names if samples[n].constant]
             if language == 'c':
-                lines = {n: f'char c{i}[1 + 0 * (long)({samples[n].constant})];'
+                lines = {n: f'_Static_assert(((({samples[n].constant}) == ({samples[n].constant})) + 1) != 0, "");'
                          for i, n in enumerate(fold)}
             else:
-                lines = {n: f'constexpr long c{i} = (long)({samples[n].constant});'
+                # (the overflow builtins write through a pointer: a constant expression only on a local of the call's own)
+                constants = {n: re.sub(r'^(__builtin_(?:add|sub|mul)_overflow)\(.*\)$',
+                                       r'[]{ int r; return \1(1, 2, &r); }()', samples[n].constant)
+                             for n in fold}
+                lines = {n: f'constexpr long c{i} = (long)(({constants[n]}) == ({constants[n]}));'
                          for i, n in enumerate(fold)}
             futures[('fold', language, target)] = pool.submit(probe, vpp, target, language, 0,
                                                               'syntax', lines, True)
@@ -537,9 +546,14 @@ def violations(names, rows, observed):
                 continue
             if c:
                 add('fold-c-only', n, f'c++/{short}')
-            else:
+            elif n not in CXX_ONLY_FOLDS:
                 add('fold-cxx-only', n, f'c/{short}')
     return found
+
+
+# builtins the fold table says fold in C++ only (VFOLD_CXX): clang's C front end does not fold them either
+CXX_ONLY_FOLDS = set(re.findall(r'BUILTIN_FOLD\("([^"]+)",\s*\w+,\s*VFOLD_CXX\)',
+                                (ROOT / 'src/include/frontend/builtin-fold.inc').read_text()))
 
 
 def line_of(key, detail=''):

@@ -3,9 +3,6 @@
 # `bench/vcc-builtins-consistency.py --bless` in the same commit.  Never add a line to hide a regression.
 # The text after # is informational and not compared.
 c-only-callable __builtin_ia32_addcarryx_u64 c++/x86_64 # the rules of [ext.gnu] are not implemented yet: __builtin_ia32_addcarryx_u64 has a signature whose parameter types are not supported
-c-only-callable __builtin_ia32_lfence c++/x86_64 # an atomic builtin takes the arguments its form does ([ext.gnu])
-c-only-callable __builtin_ia32_mfence c++/x86_64 # an atomic builtin takes the arguments its form does ([ext.gnu])
-c-only-callable __builtin_ia32_sfence c++/x86_64 # an atomic builtin takes the arguments its form does ([ext.gnu])
 c-only-callable __builtin_ms_va_copy c++/arm64 # the rules of [ext.gnu] are not implemented yet: __builtin_ms_va_copy is the Microsoft va_list builtin, which has no lowering for this target
 c-only-callable __builtin_ms_va_copy c++/x86_64 # the rules of [ext.gnu] are not implemented yet: __builtin_ms_va_copy is the Microsoft va_list builtin, which has no lowering for this target
 c-only-callable __builtin_ms_va_end c++/arm64 # the rules of [ext.gnu] are not implemented yet: __builtin_ms_va_end is the Microsoft va_list builtin, which has no lowering for this target
@@ -22,188 +19,16 @@ claimed-not-callable __builtin_elementwise_fshr c/arm64 # builtin '__builtin_ele
 claimed-not-callable __builtin_elementwise_popcount c/arm64 # builtin '__builtin_elementwise_popcount' requires an x86-64 target
 claimed-not-callable __builtin_elementwise_sqrt c/arm64 # builtin '__builtin_elementwise_sqrt' requires an x86-64 target
 claimed-not-callable __builtin_ia32_addcarryx_u64 c++/x86_64 # the rules of [ext.gnu] are not implemented yet: __builtin_ia32_addcarryx_u64 has a signature whose parameter types are not supported
-claimed-not-callable __builtin_ia32_lfence c++/x86_64 # an atomic builtin takes the arguments its form does ([ext.gnu])
-claimed-not-callable __builtin_ia32_mfence c++/x86_64 # an atomic builtin takes the arguments its form does ([ext.gnu])
-claimed-not-callable __builtin_ia32_sfence c++/x86_64 # an atomic builtin takes the arguments its form does ([ext.gnu])
 claimed-not-callable __builtin_reduce_mul c/arm64 # builtin '__builtin_reduce_mul' requires an x86-64 target
-constexpr-claimed-not-folded __builtin_add_overflow c++/arm64 # the rules of [expr.const] are not implemented yet: evaluator kept no value (conversion, value 0)
-constexpr-claimed-not-folded __builtin_add_overflow c++/x86_64 # the rules of [expr.const] are not implemented yet: evaluator kept no value (conversion, value 0)
-constexpr-claimed-not-folded __builtin_huge_val c++/arm64 # in any constexpr variable declaration, the full-expression of the initialization shall be a constant expression ([dcl.constexpr])
-constexpr-claimed-not-folded __builtin_huge_val c++/x86_64 # in any constexpr variable declaration, the full-expression of the initialization shall be a constant expression ([dcl.constexpr])
-constexpr-claimed-not-folded __builtin_huge_val c/arm64 # variably modified type declaration not allowed at file scope
-constexpr-claimed-not-folded __builtin_huge_val c/x86_64 # variably modified type declaration not allowed at file scope
-constexpr-claimed-not-folded __builtin_huge_valf c++/arm64 # in any constexpr variable declaration, the full-expression of the initialization shall be a constant expression ([dcl.constexpr])
-constexpr-claimed-not-folded __builtin_huge_valf c++/x86_64 # in any constexpr variable declaration, the full-expression of the initialization shall be a constant expression ([dcl.constexpr])
-constexpr-claimed-not-folded __builtin_huge_valf c/arm64 # variably modified type declaration not allowed at file scope
-constexpr-claimed-not-folded __builtin_huge_valf c/x86_64 # variably modified type declaration not allowed at file scope
-constexpr-claimed-not-folded __builtin_huge_vall c++/arm64 # in any constexpr variable declaration, the full-expression of the initialization shall be a constant expression ([dcl.constexpr])
-constexpr-claimed-not-folded __builtin_huge_vall c++/x86_64 # in any constexpr variable declaration, the full-expression of the initialization shall be a constant expression ([dcl.constexpr])
-constexpr-claimed-not-folded __builtin_huge_vall c/arm64 # variably modified type declaration not allowed at file scope
-constexpr-claimed-not-folded __builtin_huge_vall c/x86_64 # variably modified type declaration not allowed at file scope
-constexpr-claimed-not-folded __builtin_inf c++/arm64 # in any constexpr variable declaration, the full-expression of the initialization shall be a constant expression ([dcl.constexpr])
-constexpr-claimed-not-folded __builtin_inf c++/x86_64 # in any constexpr variable declaration, the full-expression of the initialization shall be a constant expression ([dcl.constexpr])
-constexpr-claimed-not-folded __builtin_inf c/arm64 # variably modified type declaration not allowed at file scope
-constexpr-claimed-not-folded __builtin_inf c/x86_64 # variably modified type declaration not allowed at file scope
-constexpr-claimed-not-folded __builtin_inff c++/arm64 # in any constexpr variable declaration, the full-expression of the initialization shall be a constant expression ([dcl.constexpr])
-constexpr-claimed-not-folded __builtin_inff c++/x86_64 # in any constexpr variable declaration, the full-expression of the initialization shall be a constant expression ([dcl.constexpr])
-constexpr-claimed-not-folded __builtin_inff c/arm64 # variably modified type declaration not allowed at file scope
-constexpr-claimed-not-folded __builtin_inff c/x86_64 # variably modified type declaration not allowed at file scope
-constexpr-claimed-not-folded __builtin_infl c++/arm64 # in any constexpr variable declaration, the full-expression of the initialization shall be a constant expression ([dcl.constexpr])
-constexpr-claimed-not-folded __builtin_infl c++/x86_64 # in any constexpr variable declaration, the full-expression of the initialization shall be a constant expression ([dcl.constexpr])
-constexpr-claimed-not-folded __builtin_infl c/arm64 # variably modified type declaration not allowed at file scope
-constexpr-claimed-not-folded __builtin_infl c/x86_64 # variably modified type declaration not allowed at file scope
-constexpr-claimed-not-folded __builtin_mul_overflow c++/arm64 # the rules of [expr.const] are not implemented yet: evaluator kept no value (conversion, value 0)
-constexpr-claimed-not-folded __builtin_mul_overflow c++/x86_64 # the rules of [expr.const] are not implemented yet: evaluator kept no value (conversion, value 0)
-constexpr-claimed-not-folded __builtin_nan c++/arm64 # the rules of [expr.const] are not implemented yet: evaluator kept no value (conversion, value 0)
-constexpr-claimed-not-folded __builtin_nan c++/x86_64 # the rules of [expr.const] are not implemented yet: evaluator kept no value (conversion, value 0)
-constexpr-claimed-not-folded __builtin_nan c/arm64 # variably modified type declaration not allowed at file scope
-constexpr-claimed-not-folded __builtin_nan c/x86_64 # variably modified type declaration not allowed at file scope
-constexpr-claimed-not-folded __builtin_nanf c++/arm64 # the rules of [expr.const] are not implemented yet: evaluator kept no value (conversion, value 0)
-constexpr-claimed-not-folded __builtin_nanf c++/x86_64 # the rules of [expr.const] are not implemented yet: evaluator kept no value (conversion, value 0)
-constexpr-claimed-not-folded __builtin_nanf c/arm64 # variably modified type declaration not allowed at file scope
-constexpr-claimed-not-folded __builtin_nanf c/x86_64 # variably modified type declaration not allowed at file scope
-constexpr-claimed-not-folded __builtin_nanl c++/arm64 # the rules of [expr.const] are not implemented yet: evaluator kept no value (conversion, value 0)
-constexpr-claimed-not-folded __builtin_nanl c++/x86_64 # the rules of [expr.const] are not implemented yet: evaluator kept no value (conversion, value 0)
-constexpr-claimed-not-folded __builtin_nanl c/arm64 # variably modified type declaration not allowed at file scope
-constexpr-claimed-not-folded __builtin_nanl c/x86_64 # variably modified type declaration not allowed at file scope
-constexpr-claimed-not-folded __builtin_nans c++/arm64 # the rules of [expr.const] are not implemented yet: evaluator kept no value (conversion, value 0)
-constexpr-claimed-not-folded __builtin_nans c++/x86_64 # the rules of [expr.const] are not implemented yet: evaluator kept no value (conversion, value 0)
-constexpr-claimed-not-folded __builtin_nans c/arm64 # variably modified type declaration not allowed at file scope
-constexpr-claimed-not-folded __builtin_nans c/x86_64 # variably modified type declaration not allowed at file scope
-constexpr-claimed-not-folded __builtin_nansf c++/arm64 # the rules of [expr.const] are not implemented yet: evaluator kept no value (conversion, value 0)
-constexpr-claimed-not-folded __builtin_nansf c++/x86_64 # the rules of [expr.const] are not implemented yet: evaluator kept no value (conversion, value 0)
-constexpr-claimed-not-folded __builtin_nansf c/arm64 # variably modified type declaration not allowed at file scope
-constexpr-claimed-not-folded __builtin_nansf c/x86_64 # variably modified type declaration not allowed at file scope
-constexpr-claimed-not-folded __builtin_nansl c++/arm64 # the rules of [expr.const] are not implemented yet: evaluator kept no value (conversion, value 0)
-constexpr-claimed-not-folded __builtin_nansl c++/x86_64 # the rules of [expr.const] are not implemented yet: evaluator kept no value (conversion, value 0)
-constexpr-claimed-not-folded __builtin_nansl c/arm64 # variably modified type declaration not allowed at file scope
-constexpr-claimed-not-folded __builtin_nansl c/x86_64 # variably modified type declaration not allowed at file scope
-constexpr-claimed-not-folded __builtin_sub_overflow c++/arm64 # the rules of [expr.const] are not implemented yet: evaluator kept no value (conversion, value 0)
-constexpr-claimed-not-folded __builtin_sub_overflow c++/x86_64 # the rules of [expr.const] are not implemented yet: evaluator kept no value (conversion, value 0)
-constexpr-claimed-not-folded __builtin_wcslen c++/arm64 # in any constexpr variable declaration, the full-expression of the initialization shall be a constant expression ([dcl.constexpr])
-constexpr-claimed-not-folded __builtin_wcslen c++/x86_64 # in any constexpr variable declaration, the full-expression of the initialization shall be a constant expression ([dcl.constexpr])
-constexpr-claimed-not-folded __builtin_wmemcmp c++/arm64 # in any constexpr variable declaration, the full-expression of the initialization shall be a constant expression ([dcl.constexpr])
-constexpr-claimed-not-folded __builtin_wmemcmp c++/x86_64 # in any constexpr variable declaration, the full-expression of the initialization shall be a constant expression ([dcl.constexpr])
 fold-c-only __builtin_copysignl c++/arm64
 fold-c-only __builtin_copysignl c++/x86_64
 fold-c-only __builtin_fabsl c++/arm64
 fold-c-only __builtin_fabsl c++/x86_64
 fold-cxx-only __builtin_is_constant_evaluated c/arm64
 fold-cxx-only __builtin_is_constant_evaluated c/x86_64
-not-compiled __atomic_clear c++/arm64/O0 # C++ code generation does not handle a call of a builtin or attributed function yet
-not-compiled __atomic_clear c++/arm64/O1 # C++ code generation does not handle a call of a builtin or attributed function yet
-not-compiled __atomic_clear c++/arm64/O2 # C++ code generation does not handle a call of a builtin or attributed function yet
-not-compiled __atomic_clear c++/x86_64/O0 # C++ code generation does not handle a call of a builtin or attributed function yet
-not-compiled __atomic_clear c++/x86_64/O1 # C++ code generation does not handle a call of a builtin or attributed function yet
-not-compiled __atomic_clear c++/x86_64/O2 # C++ code generation does not handle a call of a builtin or attributed function yet
-not-compiled __atomic_fetch_max c++/arm64/O0 # C++ code generation does not handle a call of a builtin or attributed function yet
-not-compiled __atomic_fetch_max c++/arm64/O1 # C++ code generation does not handle a call of a builtin or attributed function yet
-not-compiled __atomic_fetch_max c++/arm64/O2 # C++ code generation does not handle a call of a builtin or attributed function yet
-not-compiled __atomic_fetch_max c++/x86_64/O0 # C++ code generation does not handle a call of a builtin or attributed function yet
-not-compiled __atomic_fetch_max c++/x86_64/O1 # C++ code generation does not handle a call of a builtin or attributed function yet
-not-compiled __atomic_fetch_max c++/x86_64/O2 # C++ code generation does not handle a call of a builtin or attributed function yet
-not-compiled __atomic_fetch_min c++/arm64/O0 # C++ code generation does not handle a call of a builtin or attributed function yet
-not-compiled __atomic_fetch_min c++/arm64/O1 # C++ code generation does not handle a call of a builtin or attributed function yet
-not-compiled __atomic_fetch_min c++/arm64/O2 # C++ code generation does not handle a call of a builtin or attributed function yet
-not-compiled __atomic_fetch_min c++/x86_64/O0 # C++ code generation does not handle a call of a builtin or attributed function yet
-not-compiled __atomic_fetch_min c++/x86_64/O1 # C++ code generation does not handle a call of a builtin or attributed function yet
-not-compiled __atomic_fetch_min c++/x86_64/O2 # C++ code generation does not handle a call of a builtin or attributed function yet
-not-compiled __atomic_max_fetch c++/arm64/O0 # C++ code generation does not handle a call of a builtin or attributed function yet
-not-compiled __atomic_max_fetch c++/arm64/O1 # C++ code generation does not handle a call of a builtin or attributed function yet
-not-compiled __atomic_max_fetch c++/arm64/O2 # C++ code generation does not handle a call of a builtin or attributed function yet
-not-compiled __atomic_max_fetch c++/x86_64/O0 # C++ code generation does not handle a call of a builtin or attributed function yet
-not-compiled __atomic_max_fetch c++/x86_64/O1 # C++ code generation does not handle a call of a builtin or attributed function yet
-not-compiled __atomic_max_fetch c++/x86_64/O2 # C++ code generation does not handle a call of a builtin or attributed function yet
-not-compiled __atomic_min_fetch c++/arm64/O0 # C++ code generation does not handle a call of a builtin or attributed function yet
-not-compiled __atomic_min_fetch c++/arm64/O1 # C++ code generation does not handle a call of a builtin or attributed function yet
-not-compiled __atomic_min_fetch c++/arm64/O2 # C++ code generation does not handle a call of a builtin or attributed function yet
-not-compiled __atomic_min_fetch c++/x86_64/O0 # C++ code generation does not handle a call of a builtin or attributed function yet
-not-compiled __atomic_min_fetch c++/x86_64/O1 # C++ code generation does not handle a call of a builtin or attributed function yet
-not-compiled __atomic_min_fetch c++/x86_64/O2 # C++ code generation does not handle a call of a builtin or attributed function yet
-not-compiled __atomic_signal_fence c++/arm64/O0 # C++ code generation does not handle a call of a builtin or attributed function yet
-not-compiled __atomic_signal_fence c++/arm64/O1 # C++ code generation does not handle a call of a builtin or attributed function yet
-not-compiled __atomic_signal_fence c++/arm64/O2 # C++ code generation does not handle a call of a builtin or attributed function yet
-not-compiled __atomic_signal_fence c++/x86_64/O0 # C++ code generation does not handle a call of a builtin or attributed function yet
-not-compiled __atomic_signal_fence c++/x86_64/O1 # C++ code generation does not handle a call of a builtin or attributed function yet
-not-compiled __atomic_signal_fence c++/x86_64/O2 # C++ code generation does not handle a call of a builtin or attributed function yet
-not-compiled __atomic_test_and_set c++/arm64/O0 # C++ code generation does not handle a call of a builtin or attributed function yet
-not-compiled __atomic_test_and_set c++/arm64/O1 # C++ code generation does not handle a call of a builtin or attributed function yet
-not-compiled __atomic_test_and_set c++/arm64/O2 # C++ code generation does not handle a call of a builtin or attributed function yet
-not-compiled __atomic_test_and_set c++/x86_64/O0 # C++ code generation does not handle a call of a builtin or attributed function yet
-not-compiled __atomic_test_and_set c++/x86_64/O1 # C++ code generation does not handle a call of a builtin or attributed function yet
-not-compiled __atomic_test_and_set c++/x86_64/O2 # C++ code generation does not handle a call of a builtin or attributed function yet
-not-compiled __builtin_acoshl c++/arm64/O0 # C++ code generation does not handle a call of a builtin or attributed function yet
-not-compiled __builtin_acoshl c++/arm64/O1 # C++ code generation does not handle a call of a builtin or attributed function yet
-not-compiled __builtin_acoshl c++/arm64/O2 # C++ code generation does not handle a call of a builtin or attributed function yet
-not-compiled __builtin_acoshl c++/x86_64/O0 # C++ code generation does not handle a call of a builtin or attributed function yet
-not-compiled __builtin_acoshl c++/x86_64/O1 # C++ code generation does not handle a call of a builtin or attributed function yet
-not-compiled __builtin_acoshl c++/x86_64/O2 # C++ code generation does not handle a call of a builtin or attributed function yet
-not-compiled __builtin_arm_clrex c++/arm64/O0 # C++ code generation does not handle a call of a builtin or attributed function yet
-not-compiled __builtin_arm_clrex c++/arm64/O1 # C++ code generation does not handle a call of a builtin or attributed function yet
-not-compiled __builtin_arm_clrex c++/arm64/O2 # C++ code generation does not handle a call of a builtin or attributed function yet
-not-compiled __builtin_arm_cls c++/arm64/O0 # C++ code generation does not handle a call of a builtin or attributed function yet
-not-compiled __builtin_arm_cls c++/arm64/O1 # C++ code generation does not handle a call of a builtin or attributed function yet
-not-compiled __builtin_arm_cls c++/arm64/O2 # C++ code generation does not handle a call of a builtin or attributed function yet
-not-compiled __builtin_arm_cls64 c++/arm64/O0 # C++ code generation does not handle a call of a builtin or attributed function yet
-not-compiled __builtin_arm_cls64 c++/arm64/O1 # C++ code generation does not handle a call of a builtin or attributed function yet
-not-compiled __builtin_arm_cls64 c++/arm64/O2 # C++ code generation does not handle a call of a builtin or attributed function yet
-not-compiled __builtin_arm_clz c++/arm64/O0 # C++ code generation does not handle a call of a builtin or attributed function yet
-not-compiled __builtin_arm_clz c++/arm64/O1 # C++ code generation does not handle a call of a builtin or attributed function yet
-not-compiled __builtin_arm_clz c++/arm64/O2 # C++ code generation does not handle a call of a builtin or attributed function yet
-not-compiled __builtin_arm_clz64 c++/arm64/O0 # C++ code generation does not handle a call of a builtin or attributed function yet
-not-compiled __builtin_arm_clz64 c++/arm64/O1 # C++ code generation does not handle a call of a builtin or attributed function yet
-not-compiled __builtin_arm_clz64 c++/arm64/O2 # C++ code generation does not handle a call of a builtin or attributed function yet
-not-compiled __builtin_arm_dmb c++/arm64/O0 # C++ code generation does not handle a call of a builtin or attributed function yet
-not-compiled __builtin_arm_dmb c++/arm64/O1 # C++ code generation does not handle a call of a builtin or attributed function yet
-not-compiled __builtin_arm_dmb c++/arm64/O2 # C++ code generation does not handle a call of a builtin or attributed function yet
-not-compiled __builtin_arm_dsb c++/arm64/O0 # C++ code generation does not handle a call of a builtin or attributed function yet
-not-compiled __builtin_arm_dsb c++/arm64/O1 # C++ code generation does not handle a call of a builtin or attributed function yet
-not-compiled __builtin_arm_dsb c++/arm64/O2 # C++ code generation does not handle a call of a builtin or attributed function yet
-not-compiled __builtin_arm_isb c++/arm64/O0 # C++ code generation does not handle a call of a builtin or attributed function yet
-not-compiled __builtin_arm_isb c++/arm64/O1 # C++ code generation does not handle a call of a builtin or attributed function yet
-not-compiled __builtin_arm_isb c++/arm64/O2 # C++ code generation does not handle a call of a builtin or attributed function yet
-not-compiled __builtin_arm_nop c++/arm64/O0 # C++ code generation does not handle a call of a builtin or attributed function yet
-not-compiled __builtin_arm_nop c++/arm64/O1 # C++ code generation does not handle a call of a builtin or attributed function yet
-not-compiled __builtin_arm_nop c++/arm64/O2 # C++ code generation does not handle a call of a builtin or attributed function yet
-not-compiled __builtin_arm_rbit c++/arm64/O0 # C++ code generation does not handle a call of a builtin or attributed function yet
-not-compiled __builtin_arm_rbit c++/arm64/O1 # C++ code generation does not handle a call of a builtin or attributed function yet
-not-compiled __builtin_arm_rbit c++/arm64/O2 # C++ code generation does not handle a call of a builtin or attributed function yet
-not-compiled __builtin_arm_rbit64 c++/arm64/O0 # C++ code generation does not handle a call of a builtin or attributed function yet
-not-compiled __builtin_arm_rbit64 c++/arm64/O1 # C++ code generation does not handle a call of a builtin or attributed function yet
-not-compiled __builtin_arm_rbit64 c++/arm64/O2 # C++ code generation does not handle a call of a builtin or attributed function yet
 not-compiled __builtin_arm_rsr64 c++/arm64/O0 # C++ code generation does not handle a call of a builtin or attributed function yet
 not-compiled __builtin_arm_rsr64 c++/arm64/O1 # C++ code generation does not handle a call of a builtin or attributed function yet
 not-compiled __builtin_arm_rsr64 c++/arm64/O2 # C++ code generation does not handle a call of a builtin or attributed function yet
-not-compiled __builtin_arm_sev c++/arm64/O0 # C++ code generation does not handle a call of a builtin or attributed function yet
-not-compiled __builtin_arm_sev c++/arm64/O1 # C++ code generation does not handle a call of a builtin or attributed function yet
-not-compiled __builtin_arm_sev c++/arm64/O2 # C++ code generation does not handle a call of a builtin or attributed function yet
-not-compiled __builtin_arm_sevl c++/arm64/O0 # C++ code generation does not handle a call of a builtin or attributed function yet
-not-compiled __builtin_arm_sevl c++/arm64/O1 # C++ code generation does not handle a call of a builtin or attributed function yet
-not-compiled __builtin_arm_sevl c++/arm64/O2 # C++ code generation does not handle a call of a builtin or attributed function yet
-not-compiled __builtin_arm_trap c++/arm64/O0 # C++ code generation does not handle a call of a builtin or attributed function yet
-not-compiled __builtin_arm_trap c++/arm64/O1 # C++ code generation does not handle a call of a builtin or attributed function yet
-not-compiled __builtin_arm_trap c++/arm64/O2 # C++ code generation does not handle a call of a builtin or attributed function yet
-not-compiled __builtin_arm_wfe c++/arm64/O0 # C++ code generation does not handle a call of a builtin or attributed function yet
-not-compiled __builtin_arm_wfe c++/arm64/O1 # C++ code generation does not handle a call of a builtin or attributed function yet
-not-compiled __builtin_arm_wfe c++/arm64/O2 # C++ code generation does not handle a call of a builtin or attributed function yet
-not-compiled __builtin_arm_wfi c++/arm64/O0 # C++ code generation does not handle a call of a builtin or attributed function yet
-not-compiled __builtin_arm_wfi c++/arm64/O1 # C++ code generation does not handle a call of a builtin or attributed function yet
-not-compiled __builtin_arm_wfi c++/arm64/O2 # C++ code generation does not handle a call of a builtin or attributed function yet
-not-compiled __builtin_arm_yield c++/arm64/O0 # C++ code generation does not handle a call of a builtin or attributed function yet
-not-compiled __builtin_arm_yield c++/arm64/O1 # C++ code generation does not handle a call of a builtin or attributed function yet
-not-compiled __builtin_arm_yield c++/arm64/O2 # C++ code generation does not handle a call of a builtin or attributed function yet
-not-compiled __builtin_asinhl c++/arm64/O0 # C++ code generation does not handle a call of a builtin or attributed function yet
-not-compiled __builtin_asinhl c++/arm64/O1 # C++ code generation does not handle a call of a builtin or attributed function yet
-not-compiled __builtin_asinhl c++/arm64/O2 # C++ code generation does not handle a call of a builtin or attributed function yet
-not-compiled __builtin_asinhl c++/x86_64/O0 # C++ code generation does not handle a call of a builtin or attributed function yet
-not-compiled __builtin_asinhl c++/x86_64/O1 # C++ code generation does not handle a call of a builtin or attributed function yet
-not-compiled __builtin_asinhl c++/x86_64/O2 # C++ code generation does not handle a call of a builtin or attributed function yet
-not-compiled __builtin_atanhl c++/arm64/O0 # C++ code generation does not handle a call of a builtin or attributed function yet
-not-compiled __builtin_atanhl c++/arm64/O1 # C++ code generation does not handle a call of a builtin or attributed function yet
-not-compiled __builtin_atanhl c++/arm64/O2 # C++ code generation does not handle a call of a builtin or attributed function yet
-not-compiled __builtin_atanhl c++/x86_64/O0 # C++ code generation does not handle a call of a builtin or attributed function yet
-not-compiled __builtin_atanhl c++/x86_64/O1 # C++ code generation does not handle a call of a builtin or attributed function yet
-not-compiled __builtin_atanhl c++/x86_64/O2 # C++ code generation does not handle a call of a builtin or attributed function yet
 not-compiled __builtin_c23_va_start c++/arm64/O0 # C++ code generation does not handle a call of a builtin or attributed function yet
 not-compiled __builtin_c23_va_start c++/arm64/O1 # C++ code generation does not handle a call of a builtin or attributed function yet
 not-compiled __builtin_c23_va_start c++/arm64/O2 # C++ code generation does not handle a call of a builtin or attributed function yet
@@ -270,12 +95,6 @@ not-compiled __builtin_ccosl c++/arm64/O2 # C++ code generation does not handle 
 not-compiled __builtin_ccosl c++/x86_64/O0 # C++ code generation does not handle a parameter or result of a type of a kind with no passing rule yet
 not-compiled __builtin_ccosl c++/x86_64/O1 # C++ code generation does not handle a parameter or result of a type of a kind with no passing rule yet
 not-compiled __builtin_ccosl c++/x86_64/O2 # C++ code generation does not handle a parameter or result of a type of a kind with no passing rule yet
-not-compiled __builtin_ceill c++/arm64/O0 # C++ code generation does not handle a call of a builtin or attributed function yet
-not-compiled __builtin_ceill c++/arm64/O1 # C++ code generation does not handle a call of a builtin or attributed function yet
-not-compiled __builtin_ceill c++/arm64/O2 # C++ code generation does not handle a call of a builtin or attributed function yet
-not-compiled __builtin_ceill c++/x86_64/O0 # C++ code generation does not handle a call of a builtin or attributed function yet
-not-compiled __builtin_ceill c++/x86_64/O1 # C++ code generation does not handle a call of a builtin or attributed function yet
-not-compiled __builtin_ceill c++/x86_64/O2 # C++ code generation does not handle a call of a builtin or attributed function yet
 not-compiled __builtin_cexpl c++/arm64/O0 # C++ code generation does not handle a parameter or result of a type of a kind with no passing rule yet
 not-compiled __builtin_cexpl c++/arm64/O1 # C++ code generation does not handle a parameter or result of a type of a kind with no passing rule yet
 not-compiled __builtin_cexpl c++/arm64/O2 # C++ code generation does not handle a parameter or result of a type of a kind with no passing rule yet
@@ -288,12 +107,6 @@ not-compiled __builtin_cimagl c++/arm64/O2 # C++ code generation does not handle
 not-compiled __builtin_cimagl c++/x86_64/O0 # C++ code generation does not handle a parameter or result of a type of a kind with no passing rule yet
 not-compiled __builtin_cimagl c++/x86_64/O1 # C++ code generation does not handle a parameter or result of a type of a kind with no passing rule yet
 not-compiled __builtin_cimagl c++/x86_64/O2 # C++ code generation does not handle a parameter or result of a type of a kind with no passing rule yet
-not-compiled __builtin_classify_type c++/arm64/O0 # C++ code generation does not handle a call of a builtin or attributed function yet
-not-compiled __builtin_classify_type c++/arm64/O1 # C++ code generation does not handle a call of a builtin or attributed function yet
-not-compiled __builtin_classify_type c++/arm64/O2 # C++ code generation does not handle a call of a builtin or attributed function yet
-not-compiled __builtin_classify_type c++/x86_64/O0 # C++ code generation does not handle a call of a builtin or attributed function yet
-not-compiled __builtin_classify_type c++/x86_64/O1 # C++ code generation does not handle a call of a builtin or attributed function yet
-not-compiled __builtin_classify_type c++/x86_64/O2 # C++ code generation does not handle a call of a builtin or attributed function yet
 not-compiled __builtin_clogl c++/arm64/O0 # C++ code generation does not handle a parameter or result of a type of a kind with no passing rule yet
 not-compiled __builtin_clogl c++/arm64/O1 # C++ code generation does not handle a parameter or result of a type of a kind with no passing rule yet
 not-compiled __builtin_clogl c++/arm64/O2 # C++ code generation does not handle a parameter or result of a type of a kind with no passing rule yet
@@ -324,12 +137,6 @@ not-compiled __builtin_conjl c++/arm64/O2 # C++ code generation does not handle 
 not-compiled __builtin_conjl c++/x86_64/O0 # C++ code generation does not handle a parameter or result of a type of a kind with no passing rule yet
 not-compiled __builtin_conjl c++/x86_64/O1 # C++ code generation does not handle a parameter or result of a type of a kind with no passing rule yet
 not-compiled __builtin_conjl c++/x86_64/O2 # C++ code generation does not handle a parameter or result of a type of a kind with no passing rule yet
-not-compiled __builtin_copysignl c++/arm64/O0 # C++ code generation does not handle a call of a builtin or attributed function yet
-not-compiled __builtin_copysignl c++/arm64/O1 # C++ code generation does not handle a call of a builtin or attributed function yet
-not-compiled __builtin_copysignl c++/arm64/O2 # C++ code generation does not handle a call of a builtin or attributed function yet
-not-compiled __builtin_copysignl c++/x86_64/O0 # C++ code generation does not handle a call of a builtin or attributed function yet
-not-compiled __builtin_copysignl c++/x86_64/O1 # C++ code generation does not handle a call of a builtin or attributed function yet
-not-compiled __builtin_copysignl c++/x86_64/O2 # C++ code generation does not handle a call of a builtin or attributed function yet
 not-compiled __builtin_cpowl c++/arm64/O0 # C++ code generation does not handle a parameter or result of a type of a kind with no passing rule yet
 not-compiled __builtin_cpowl c++/arm64/O1 # C++ code generation does not handle a parameter or result of a type of a kind with no passing rule yet
 not-compiled __builtin_cpowl c++/arm64/O2 # C++ code generation does not handle a parameter or result of a type of a kind with no passing rule yet
@@ -381,12 +188,6 @@ not-compiled __builtin_ctanl c++/arm64/O2 # C++ code generation does not handle 
 not-compiled __builtin_ctanl c++/x86_64/O0 # C++ code generation does not handle a parameter or result of a type of a kind with no passing rule yet
 not-compiled __builtin_ctanl c++/x86_64/O1 # C++ code generation does not handle a parameter or result of a type of a kind with no passing rule yet
 not-compiled __builtin_ctanl c++/x86_64/O2 # C++ code generation does not handle a parameter or result of a type of a kind with no passing rule yet
-not-compiled __builtin_debugtrap c++/arm64/O0 # C++ code generation does not handle a call of a builtin or attributed function yet
-not-compiled __builtin_debugtrap c++/arm64/O1 # C++ code generation does not handle a call of a builtin or attributed function yet
-not-compiled __builtin_debugtrap c++/arm64/O2 # C++ code generation does not handle a call of a builtin or attributed function yet
-not-compiled __builtin_debugtrap c++/x86_64/O0 # C++ code generation does not handle a call of a builtin or attributed function yet
-not-compiled __builtin_debugtrap c++/x86_64/O1 # C++ code generation does not handle a call of a builtin or attributed function yet
-not-compiled __builtin_debugtrap c++/x86_64/O2 # C++ code generation does not handle a call of a builtin or attributed function yet
 not-compiled __builtin_elementwise_fma c++/arm64/O0 # C++ code generation does not handle a type-generic vector builtin yet
 not-compiled __builtin_elementwise_fma c++/arm64/O1 # C++ code generation does not handle a type-generic vector builtin yet
 not-compiled __builtin_elementwise_fma c++/arm64/O2 # C++ code generation does not handle a type-generic vector builtin yet
@@ -399,90 +200,21 @@ not-compiled __builtin_elementwise_fma c/x86_64/O2 # '__builtin_elementwise_fma/
 not-compiled __builtin_elementwise_sqrt c++/arm64/O0 # C++ code generation does not handle a type-generic vector builtin yet
 not-compiled __builtin_elementwise_sqrt c++/arm64/O1 # C++ code generation does not handle a type-generic vector builtin yet
 not-compiled __builtin_elementwise_sqrt c++/arm64/O2 # C++ code generation does not handle a type-generic vector builtin yet
-not-compiled __builtin_erfcl c++/arm64/O0 # C++ code generation does not handle a call of a builtin or attributed function yet
-not-compiled __builtin_erfcl c++/arm64/O1 # C++ code generation does not handle a call of a builtin or attributed function yet
-not-compiled __builtin_erfcl c++/arm64/O2 # C++ code generation does not handle a call of a builtin or attributed function yet
-not-compiled __builtin_erfcl c++/x86_64/O0 # C++ code generation does not handle a call of a builtin or attributed function yet
-not-compiled __builtin_erfcl c++/x86_64/O1 # C++ code generation does not handle a call of a builtin or attributed function yet
-not-compiled __builtin_erfcl c++/x86_64/O2 # C++ code generation does not handle a call of a builtin or attributed function yet
-not-compiled __builtin_erfl c++/arm64/O0 # C++ code generation does not handle a call of a builtin or attributed function yet
-not-compiled __builtin_erfl c++/arm64/O1 # C++ code generation does not handle a call of a builtin or attributed function yet
-not-compiled __builtin_erfl c++/arm64/O2 # C++ code generation does not handle a call of a builtin or attributed function yet
-not-compiled __builtin_erfl c++/x86_64/O0 # C++ code generation does not handle a call of a builtin or attributed function yet
-not-compiled __builtin_erfl c++/x86_64/O1 # C++ code generation does not handle a call of a builtin or attributed function yet
-not-compiled __builtin_erfl c++/x86_64/O2 # C++ code generation does not handle a call of a builtin or attributed function yet
-not-compiled __builtin_exp10l c++/arm64/O0 # C++ code generation does not handle a call of a builtin or attributed function yet
-not-compiled __builtin_exp10l c++/arm64/O1 # C++ code generation does not handle a call of a builtin or attributed function yet
-not-compiled __builtin_exp10l c++/arm64/O2 # C++ code generation does not handle a call of a builtin or attributed function yet
-not-compiled __builtin_exp10l c++/x86_64/O0 # C++ code generation does not handle a call of a builtin or attributed function yet
-not-compiled __builtin_exp10l c++/x86_64/O1 # C++ code generation does not handle a call of a builtin or attributed function yet
-not-compiled __builtin_exp10l c++/x86_64/O2 # C++ code generation does not handle a call of a builtin or attributed function yet
-not-compiled __builtin_extract_return_addr c++/arm64/O0 # C++ code generation does not handle a call of a builtin or attributed function yet
-not-compiled __builtin_extract_return_addr c++/arm64/O1 # C++ code generation does not handle a call of a builtin or attributed function yet
-not-compiled __builtin_extract_return_addr c++/arm64/O2 # C++ code generation does not handle a call of a builtin or attributed function yet
-not-compiled __builtin_extract_return_addr c++/x86_64/O0 # C++ code generation does not handle a call of a builtin or attributed function yet
-not-compiled __builtin_extract_return_addr c++/x86_64/O1 # C++ code generation does not handle a call of a builtin or attributed function yet
-not-compiled __builtin_extract_return_addr c++/x86_64/O2 # C++ code generation does not handle a call of a builtin or attributed function yet
-not-compiled __builtin_fdiml c++/arm64/O0 # C++ code generation does not handle a call of a builtin or attributed function yet
-not-compiled __builtin_fdiml c++/arm64/O1 # C++ code generation does not handle a call of a builtin or attributed function yet
-not-compiled __builtin_fdiml c++/arm64/O2 # C++ code generation does not handle a call of a builtin or attributed function yet
-not-compiled __builtin_fdiml c++/x86_64/O0 # C++ code generation does not handle a call of a builtin or attributed function yet
-not-compiled __builtin_fdiml c++/x86_64/O1 # C++ code generation does not handle a call of a builtin or attributed function yet
-not-compiled __builtin_fdiml c++/x86_64/O2 # C++ code generation does not handle a call of a builtin or attributed function yet
-not-compiled __builtin_floorl c++/arm64/O0 # C++ code generation does not handle a call of a builtin or attributed function yet
-not-compiled __builtin_floorl c++/arm64/O1 # C++ code generation does not handle a call of a builtin or attributed function yet
-not-compiled __builtin_floorl c++/arm64/O2 # C++ code generation does not handle a call of a builtin or attributed function yet
-not-compiled __builtin_floorl c++/x86_64/O0 # C++ code generation does not handle a call of a builtin or attributed function yet
-not-compiled __builtin_floorl c++/x86_64/O1 # C++ code generation does not handle a call of a builtin or attributed function yet
-not-compiled __builtin_floorl c++/x86_64/O2 # C++ code generation does not handle a call of a builtin or attributed function yet
-not-compiled __builtin_flt_rounds c++/arm64/O0 # C++ code generation does not handle a call of a builtin or attributed function yet
-not-compiled __builtin_flt_rounds c++/arm64/O1 # C++ code generation does not handle a call of a builtin or attributed function yet
-not-compiled __builtin_flt_rounds c++/arm64/O2 # C++ code generation does not handle a call of a builtin or attributed function yet
 not-compiled __builtin_flt_rounds c++/x86_64/O0 # C++ code generation does not handle a call of a builtin or attributed function yet
 not-compiled __builtin_flt_rounds c++/x86_64/O1 # C++ code generation does not handle a call of a builtin or attributed function yet
 not-compiled __builtin_flt_rounds c++/x86_64/O2 # C++ code generation does not handle a call of a builtin or attributed function yet
-not-compiled __builtin_fmal c++/arm64/O0 # C++ code generation does not handle a call of a builtin or attributed function yet
-not-compiled __builtin_fmal c++/arm64/O1 # C++ code generation does not handle a call of a builtin or attributed function yet
-not-compiled __builtin_fmal c++/arm64/O2 # C++ code generation does not handle a call of a builtin or attributed function yet
-not-compiled __builtin_fmal c++/x86_64/O0 # C++ code generation does not handle a call of a builtin or attributed function yet
-not-compiled __builtin_fmal c++/x86_64/O1 # C++ code generation does not handle a call of a builtin or attributed function yet
-not-compiled __builtin_fmal c++/x86_64/O2 # C++ code generation does not handle a call of a builtin or attributed function yet
 not-compiled __builtin_fmaximum_numl c++/arm64/O0 # C++ code generation does not handle a call of a builtin or attributed function yet
 not-compiled __builtin_fmaximum_numl c++/arm64/O1 # C++ code generation does not handle a call of a builtin or attributed function yet
 not-compiled __builtin_fmaximum_numl c++/arm64/O2 # C++ code generation does not handle a call of a builtin or attributed function yet
 not-compiled __builtin_fmaximum_numl c++/x86_64/O0 # C++ code generation does not handle a call of a builtin or attributed function yet
 not-compiled __builtin_fmaximum_numl c++/x86_64/O1 # C++ code generation does not handle a call of a builtin or attributed function yet
 not-compiled __builtin_fmaximum_numl c++/x86_64/O2 # C++ code generation does not handle a call of a builtin or attributed function yet
-not-compiled __builtin_fmaxl c++/arm64/O0 # C++ code generation does not handle a call of a builtin or attributed function yet
-not-compiled __builtin_fmaxl c++/arm64/O1 # C++ code generation does not handle a call of a builtin or attributed function yet
-not-compiled __builtin_fmaxl c++/arm64/O2 # C++ code generation does not handle a call of a builtin or attributed function yet
-not-compiled __builtin_fmaxl c++/x86_64/O0 # C++ code generation does not handle a call of a builtin or attributed function yet
-not-compiled __builtin_fmaxl c++/x86_64/O1 # C++ code generation does not handle a call of a builtin or attributed function yet
-not-compiled __builtin_fmaxl c++/x86_64/O2 # C++ code generation does not handle a call of a builtin or attributed function yet
 not-compiled __builtin_fminimum_numl c++/arm64/O0 # C++ code generation does not handle a call of a builtin or attributed function yet
 not-compiled __builtin_fminimum_numl c++/arm64/O1 # C++ code generation does not handle a call of a builtin or attributed function yet
 not-compiled __builtin_fminimum_numl c++/arm64/O2 # C++ code generation does not handle a call of a builtin or attributed function yet
 not-compiled __builtin_fminimum_numl c++/x86_64/O0 # C++ code generation does not handle a call of a builtin or attributed function yet
 not-compiled __builtin_fminimum_numl c++/x86_64/O1 # C++ code generation does not handle a call of a builtin or attributed function yet
 not-compiled __builtin_fminimum_numl c++/x86_64/O2 # C++ code generation does not handle a call of a builtin or attributed function yet
-not-compiled __builtin_fminl c++/arm64/O0 # C++ code generation does not handle a call of a builtin or attributed function yet
-not-compiled __builtin_fminl c++/arm64/O1 # C++ code generation does not handle a call of a builtin or attributed function yet
-not-compiled __builtin_fminl c++/arm64/O2 # C++ code generation does not handle a call of a builtin or attributed function yet
-not-compiled __builtin_fminl c++/x86_64/O0 # C++ code generation does not handle a call of a builtin or attributed function yet
-not-compiled __builtin_fminl c++/x86_64/O1 # C++ code generation does not handle a call of a builtin or attributed function yet
-not-compiled __builtin_fminl c++/x86_64/O2 # C++ code generation does not handle a call of a builtin or attributed function yet
-not-compiled __builtin_ia32_crc32di c++/x86_64/O0 # C++ code generation does not handle a call of a builtin or attributed function yet
-not-compiled __builtin_ia32_crc32di c++/x86_64/O1 # C++ code generation does not handle a call of a builtin or attributed function yet
-not-compiled __builtin_ia32_crc32di c++/x86_64/O2 # C++ code generation does not handle a call of a builtin or attributed function yet
-not-compiled __builtin_ia32_crc32hi c++/x86_64/O0 # C++ code generation does not handle a call of a builtin or attributed function yet
-not-compiled __builtin_ia32_crc32hi c++/x86_64/O1 # C++ code generation does not handle a call of a builtin or attributed function yet
-not-compiled __builtin_ia32_crc32hi c++/x86_64/O2 # C++ code generation does not handle a call of a builtin or attributed function yet
-not-compiled __builtin_ia32_crc32qi c++/x86_64/O0 # C++ code generation does not handle a call of a builtin or attributed function yet
-not-compiled __builtin_ia32_crc32qi c++/x86_64/O1 # C++ code generation does not handle a call of a builtin or attributed function yet
-not-compiled __builtin_ia32_crc32qi c++/x86_64/O2 # C++ code generation does not handle a call of a builtin or attributed function yet
-not-compiled __builtin_ia32_crc32si c++/x86_64/O0 # C++ code generation does not handle a call of a builtin or attributed function yet
-not-compiled __builtin_ia32_crc32si c++/x86_64/O1 # C++ code generation does not handle a call of a builtin or attributed function yet
-not-compiled __builtin_ia32_crc32si c++/x86_64/O2 # C++ code generation does not handle a call of a builtin or attributed function yet
 not-compiled __builtin_ia32_pcmpestri128 c++/x86_64/O0 # C++ code generation does not handle a call of a builtin or attributed function yet
 not-compiled __builtin_ia32_pcmpestri128 c++/x86_64/O1 # C++ code generation does not handle a call of a builtin or attributed function yet
 not-compiled __builtin_ia32_pcmpestri128 c++/x86_64/O2 # C++ code generation does not handle a call of a builtin or attributed function yet
@@ -525,237 +257,45 @@ not-compiled __builtin_ia32_pcmpistriz128 c++/x86_64/O2 # C++ code generation do
 not-compiled __builtin_ia32_pcmpistrm128 c++/x86_64/O0 # C++ code generation does not handle a call of a builtin or attributed function yet
 not-compiled __builtin_ia32_pcmpistrm128 c++/x86_64/O1 # C++ code generation does not handle a call of a builtin or attributed function yet
 not-compiled __builtin_ia32_pcmpistrm128 c++/x86_64/O2 # C++ code generation does not handle a call of a builtin or attributed function yet
-not-compiled __builtin_isfpclass c++/arm64/O0 # C++ code generation does not handle a call of a builtin or attributed function yet
-not-compiled __builtin_isfpclass c++/arm64/O1 # C++ code generation does not handle a call of a builtin or attributed function yet
-not-compiled __builtin_isfpclass c++/arm64/O2 # C++ code generation does not handle a call of a builtin or attributed function yet
-not-compiled __builtin_isfpclass c++/x86_64/O0 # C++ code generation does not handle a call of a builtin or attributed function yet
-not-compiled __builtin_isfpclass c++/x86_64/O1 # C++ code generation does not handle a call of a builtin or attributed function yet
-not-compiled __builtin_isfpclass c++/x86_64/O2 # C++ code generation does not handle a call of a builtin or attributed function yet
-not-compiled __builtin_lgammal c++/arm64/O0 # C++ code generation does not handle a call of a builtin or attributed function yet
-not-compiled __builtin_lgammal c++/arm64/O1 # C++ code generation does not handle a call of a builtin or attributed function yet
-not-compiled __builtin_lgammal c++/arm64/O2 # C++ code generation does not handle a call of a builtin or attributed function yet
-not-compiled __builtin_lgammal c++/x86_64/O0 # C++ code generation does not handle a call of a builtin or attributed function yet
-not-compiled __builtin_lgammal c++/x86_64/O1 # C++ code generation does not handle a call of a builtin or attributed function yet
-not-compiled __builtin_lgammal c++/x86_64/O2 # C++ code generation does not handle a call of a builtin or attributed function yet
-not-compiled __builtin_logbl c++/arm64/O0 # C++ code generation does not handle a call of a builtin or attributed function yet
-not-compiled __builtin_logbl c++/arm64/O1 # C++ code generation does not handle a call of a builtin or attributed function yet
-not-compiled __builtin_logbl c++/arm64/O2 # C++ code generation does not handle a call of a builtin or attributed function yet
-not-compiled __builtin_logbl c++/x86_64/O0 # C++ code generation does not handle a call of a builtin or attributed function yet
-not-compiled __builtin_logbl c++/x86_64/O1 # C++ code generation does not handle a call of a builtin or attributed function yet
-not-compiled __builtin_logbl c++/x86_64/O2 # C++ code generation does not handle a call of a builtin or attributed function yet
 not-compiled __builtin_longjmp c++/arm64/O0 # C++ code generation does not handle a call of a builtin or attributed function yet
 not-compiled __builtin_longjmp c++/arm64/O1 # C++ code generation does not handle a call of a builtin or attributed function yet
 not-compiled __builtin_longjmp c++/arm64/O2 # C++ code generation does not handle a call of a builtin or attributed function yet
 not-compiled __builtin_longjmp c++/x86_64/O0 # C++ code generation does not handle a call of a builtin or attributed function yet
 not-compiled __builtin_longjmp c++/x86_64/O1 # C++ code generation does not handle a call of a builtin or attributed function yet
 not-compiled __builtin_longjmp c++/x86_64/O2 # C++ code generation does not handle a call of a builtin or attributed function yet
-not-compiled __builtin_modfl c++/arm64/O0 # C++ code generation does not handle a call of a builtin or attributed function yet
-not-compiled __builtin_modfl c++/arm64/O1 # C++ code generation does not handle a call of a builtin or attributed function yet
-not-compiled __builtin_modfl c++/arm64/O2 # C++ code generation does not handle a call of a builtin or attributed function yet
-not-compiled __builtin_modfl c++/x86_64/O0 # C++ code generation does not handle a call of a builtin or attributed function yet
-not-compiled __builtin_modfl c++/x86_64/O1 # C++ code generation does not handle a call of a builtin or attributed function yet
-not-compiled __builtin_modfl c++/x86_64/O2 # C++ code generation does not handle a call of a builtin or attributed function yet
 not-compiled __builtin_nanl c++/arm64/O0 # C++ code generation does not handle a call of a builtin or attributed function yet
 not-compiled __builtin_nanl c++/arm64/O1 # C++ code generation does not handle a call of a builtin or attributed function yet
 not-compiled __builtin_nanl c++/arm64/O2 # C++ code generation does not handle a call of a builtin or attributed function yet
 not-compiled __builtin_nanl c++/x86_64/O0 # C++ code generation does not handle a call of a builtin or attributed function yet
 not-compiled __builtin_nanl c++/x86_64/O1 # C++ code generation does not handle a call of a builtin or attributed function yet
 not-compiled __builtin_nanl c++/x86_64/O2 # C++ code generation does not handle a call of a builtin or attributed function yet
-not-compiled __builtin_nans c++/arm64/O0 # C++ code generation does not handle a call of a builtin or attributed function yet
-not-compiled __builtin_nans c++/arm64/O1 # C++ code generation does not handle a call of a builtin or attributed function yet
-not-compiled __builtin_nans c++/arm64/O2 # C++ code generation does not handle a call of a builtin or attributed function yet
-not-compiled __builtin_nans c++/x86_64/O0 # C++ code generation does not handle a call of a builtin or attributed function yet
-not-compiled __builtin_nans c++/x86_64/O1 # C++ code generation does not handle a call of a builtin or attributed function yet
-not-compiled __builtin_nans c++/x86_64/O2 # C++ code generation does not handle a call of a builtin or attributed function yet
-not-compiled __builtin_nansf c++/arm64/O0 # C++ code generation does not handle a call of a builtin or attributed function yet
-not-compiled __builtin_nansf c++/arm64/O1 # C++ code generation does not handle a call of a builtin or attributed function yet
-not-compiled __builtin_nansf c++/arm64/O2 # C++ code generation does not handle a call of a builtin or attributed function yet
-not-compiled __builtin_nansf c++/x86_64/O0 # C++ code generation does not handle a call of a builtin or attributed function yet
-not-compiled __builtin_nansf c++/x86_64/O1 # C++ code generation does not handle a call of a builtin or attributed function yet
-not-compiled __builtin_nansf c++/x86_64/O2 # C++ code generation does not handle a call of a builtin or attributed function yet
 not-compiled __builtin_nansl c++/arm64/O0 # C++ code generation does not handle a call of a builtin or attributed function yet
 not-compiled __builtin_nansl c++/arm64/O1 # C++ code generation does not handle a call of a builtin or attributed function yet
 not-compiled __builtin_nansl c++/arm64/O2 # C++ code generation does not handle a call of a builtin or attributed function yet
 not-compiled __builtin_nansl c++/x86_64/O0 # C++ code generation does not handle a call of a builtin or attributed function yet
 not-compiled __builtin_nansl c++/x86_64/O1 # C++ code generation does not handle a call of a builtin or attributed function yet
 not-compiled __builtin_nansl c++/x86_64/O2 # C++ code generation does not handle a call of a builtin or attributed function yet
-not-compiled __builtin_nearbyintl c++/arm64/O0 # C++ code generation does not handle a call of a builtin or attributed function yet
-not-compiled __builtin_nearbyintl c++/arm64/O1 # C++ code generation does not handle a call of a builtin or attributed function yet
-not-compiled __builtin_nearbyintl c++/arm64/O2 # C++ code generation does not handle a call of a builtin or attributed function yet
-not-compiled __builtin_nearbyintl c++/x86_64/O0 # C++ code generation does not handle a call of a builtin or attributed function yet
-not-compiled __builtin_nearbyintl c++/x86_64/O1 # C++ code generation does not handle a call of a builtin or attributed function yet
-not-compiled __builtin_nearbyintl c++/x86_64/O2 # C++ code generation does not handle a call of a builtin or attributed function yet
-not-compiled __builtin_nextafterl c++/arm64/O0 # C++ code generation does not handle a call of a builtin or attributed function yet
-not-compiled __builtin_nextafterl c++/arm64/O1 # C++ code generation does not handle a call of a builtin or attributed function yet
-not-compiled __builtin_nextafterl c++/arm64/O2 # C++ code generation does not handle a call of a builtin or attributed function yet
-not-compiled __builtin_nextafterl c++/x86_64/O0 # C++ code generation does not handle a call of a builtin or attributed function yet
-not-compiled __builtin_nextafterl c++/x86_64/O1 # C++ code generation does not handle a call of a builtin or attributed function yet
-not-compiled __builtin_nextafterl c++/x86_64/O2 # C++ code generation does not handle a call of a builtin or attributed function yet
-not-compiled __builtin_nexttowardl c++/arm64/O0 # C++ code generation does not handle a call of a builtin or attributed function yet
-not-compiled __builtin_nexttowardl c++/arm64/O1 # C++ code generation does not handle a call of a builtin or attributed function yet
-not-compiled __builtin_nexttowardl c++/arm64/O2 # C++ code generation does not handle a call of a builtin or attributed function yet
-not-compiled __builtin_nexttowardl c++/x86_64/O0 # C++ code generation does not handle a call of a builtin or attributed function yet
-not-compiled __builtin_nexttowardl c++/x86_64/O1 # C++ code generation does not handle a call of a builtin or attributed function yet
-not-compiled __builtin_nexttowardl c++/x86_64/O2 # C++ code generation does not handle a call of a builtin or attributed function yet
-not-compiled __builtin_powil c++/arm64/O0 # C++ code generation does not handle a call of a builtin or attributed function yet
-not-compiled __builtin_powil c++/arm64/O1 # C++ code generation does not handle a call of a builtin or attributed function yet
-not-compiled __builtin_powil c++/arm64/O2 # C++ code generation does not handle a call of a builtin or attributed function yet
-not-compiled __builtin_powil c++/x86_64/O0 # C++ code generation does not handle a call of a builtin or attributed function yet
-not-compiled __builtin_powil c++/x86_64/O1 # C++ code generation does not handle a call of a builtin or attributed function yet
-not-compiled __builtin_powil c++/x86_64/O2 # C++ code generation does not handle a call of a builtin or attributed function yet
-not-compiled __builtin_remainderl c++/arm64/O0 # C++ code generation does not handle a call of a builtin or attributed function yet
-not-compiled __builtin_remainderl c++/arm64/O1 # C++ code generation does not handle a call of a builtin or attributed function yet
-not-compiled __builtin_remainderl c++/arm64/O2 # C++ code generation does not handle a call of a builtin or attributed function yet
-not-compiled __builtin_remainderl c++/x86_64/O0 # C++ code generation does not handle a call of a builtin or attributed function yet
-not-compiled __builtin_remainderl c++/x86_64/O1 # C++ code generation does not handle a call of a builtin or attributed function yet
-not-compiled __builtin_remainderl c++/x86_64/O2 # C++ code generation does not handle a call of a builtin or attributed function yet
-not-compiled __builtin_remquol c++/arm64/O0 # C++ code generation does not handle a call of a builtin or attributed function yet
-not-compiled __builtin_remquol c++/arm64/O1 # C++ code generation does not handle a call of a builtin or attributed function yet
-not-compiled __builtin_remquol c++/arm64/O2 # C++ code generation does not handle a call of a builtin or attributed function yet
-not-compiled __builtin_remquol c++/x86_64/O0 # C++ code generation does not handle a call of a builtin or attributed function yet
-not-compiled __builtin_remquol c++/x86_64/O1 # C++ code generation does not handle a call of a builtin or attributed function yet
-not-compiled __builtin_remquol c++/x86_64/O2 # C++ code generation does not handle a call of a builtin or attributed function yet
-not-compiled __builtin_rintl c++/arm64/O0 # C++ code generation does not handle a call of a builtin or attributed function yet
-not-compiled __builtin_rintl c++/arm64/O1 # C++ code generation does not handle a call of a builtin or attributed function yet
-not-compiled __builtin_rintl c++/arm64/O2 # C++ code generation does not handle a call of a builtin or attributed function yet
-not-compiled __builtin_rintl c++/x86_64/O0 # C++ code generation does not handle a call of a builtin or attributed function yet
-not-compiled __builtin_rintl c++/x86_64/O1 # C++ code generation does not handle a call of a builtin or attributed function yet
-not-compiled __builtin_rintl c++/x86_64/O2 # C++ code generation does not handle a call of a builtin or attributed function yet
-not-compiled __builtin_roundevenl c++/arm64/O0 # C++ code generation does not handle a call of a builtin or attributed function yet
-not-compiled __builtin_roundevenl c++/arm64/O1 # C++ code generation does not handle a call of a builtin or attributed function yet
-not-compiled __builtin_roundevenl c++/arm64/O2 # C++ code generation does not handle a call of a builtin or attributed function yet
-not-compiled __builtin_roundevenl c++/x86_64/O0 # C++ code generation does not handle a call of a builtin or attributed function yet
-not-compiled __builtin_roundevenl c++/x86_64/O1 # C++ code generation does not handle a call of a builtin or attributed function yet
-not-compiled __builtin_roundevenl c++/x86_64/O2 # C++ code generation does not handle a call of a builtin or attributed function yet
-not-compiled __builtin_roundl c++/arm64/O0 # C++ code generation does not handle a call of a builtin or attributed function yet
-not-compiled __builtin_roundl c++/arm64/O1 # C++ code generation does not handle a call of a builtin or attributed function yet
-not-compiled __builtin_roundl c++/arm64/O2 # C++ code generation does not handle a call of a builtin or attributed function yet
-not-compiled __builtin_roundl c++/x86_64/O0 # C++ code generation does not handle a call of a builtin or attributed function yet
-not-compiled __builtin_roundl c++/x86_64/O1 # C++ code generation does not handle a call of a builtin or attributed function yet
-not-compiled __builtin_roundl c++/x86_64/O2 # C++ code generation does not handle a call of a builtin or attributed function yet
-not-compiled __builtin_scalblnl c++/arm64/O0 # C++ code generation does not handle a call of a builtin or attributed function yet
-not-compiled __builtin_scalblnl c++/arm64/O1 # C++ code generation does not handle a call of a builtin or attributed function yet
-not-compiled __builtin_scalblnl c++/arm64/O2 # C++ code generation does not handle a call of a builtin or attributed function yet
-not-compiled __builtin_scalblnl c++/x86_64/O0 # C++ code generation does not handle a call of a builtin or attributed function yet
-not-compiled __builtin_scalblnl c++/x86_64/O1 # C++ code generation does not handle a call of a builtin or attributed function yet
-not-compiled __builtin_scalblnl c++/x86_64/O2 # C++ code generation does not handle a call of a builtin or attributed function yet
-not-compiled __builtin_scalbnl c++/arm64/O0 # C++ code generation does not handle a call of a builtin or attributed function yet
-not-compiled __builtin_scalbnl c++/arm64/O1 # C++ code generation does not handle a call of a builtin or attributed function yet
-not-compiled __builtin_scalbnl c++/arm64/O2 # C++ code generation does not handle a call of a builtin or attributed function yet
-not-compiled __builtin_scalbnl c++/x86_64/O0 # C++ code generation does not handle a call of a builtin or attributed function yet
-not-compiled __builtin_scalbnl c++/x86_64/O1 # C++ code generation does not handle a call of a builtin or attributed function yet
-not-compiled __builtin_scalbnl c++/x86_64/O2 # C++ code generation does not handle a call of a builtin or attributed function yet
 not-compiled __builtin_setjmp c++/arm64/O0 # C++ code generation does not handle a call of a builtin or attributed function yet
 not-compiled __builtin_setjmp c++/arm64/O1 # C++ code generation does not handle a call of a builtin or attributed function yet
 not-compiled __builtin_setjmp c++/arm64/O2 # C++ code generation does not handle a call of a builtin or attributed function yet
 not-compiled __builtin_setjmp c++/x86_64/O0 # C++ code generation does not handle a call of a builtin or attributed function yet
 not-compiled __builtin_setjmp c++/x86_64/O1 # C++ code generation does not handle a call of a builtin or attributed function yet
 not-compiled __builtin_setjmp c++/x86_64/O2 # C++ code generation does not handle a call of a builtin or attributed function yet
-not-compiled __builtin_sqrtl c++/arm64/O0 # C++ code generation does not handle a call of a builtin or attributed function yet
-not-compiled __builtin_sqrtl c++/arm64/O1 # C++ code generation does not handle a call of a builtin or attributed function yet
-not-compiled __builtin_sqrtl c++/arm64/O2 # C++ code generation does not handle a call of a builtin or attributed function yet
-not-compiled __builtin_sqrtl c++/x86_64/O0 # C++ code generation does not handle a call of a builtin or attributed function yet
-not-compiled __builtin_sqrtl c++/x86_64/O1 # C++ code generation does not handle a call of a builtin or attributed function yet
-not-compiled __builtin_sqrtl c++/x86_64/O2 # C++ code generation does not handle a call of a builtin or attributed function yet
 not-compiled __builtin_stack_address c++/arm64/O0 # C++ code generation does not handle a call of a builtin or attributed function yet
 not-compiled __builtin_stack_address c++/arm64/O1 # C++ code generation does not handle a call of a builtin or attributed function yet
 not-compiled __builtin_stack_address c++/arm64/O2 # C++ code generation does not handle a call of a builtin or attributed function yet
 not-compiled __builtin_stack_address c++/x86_64/O0 # C++ code generation does not handle a call of a builtin or attributed function yet
 not-compiled __builtin_stack_address c++/x86_64/O1 # C++ code generation does not handle a call of a builtin or attributed function yet
 not-compiled __builtin_stack_address c++/x86_64/O2 # C++ code generation does not handle a call of a builtin or attributed function yet
-not-compiled __builtin_tgammal c++/arm64/O0 # C++ code generation does not handle a call of a builtin or attributed function yet
-not-compiled __builtin_tgammal c++/arm64/O1 # C++ code generation does not handle a call of a builtin or attributed function yet
-not-compiled __builtin_tgammal c++/arm64/O2 # C++ code generation does not handle a call of a builtin or attributed function yet
-not-compiled __builtin_tgammal c++/x86_64/O0 # C++ code generation does not handle a call of a builtin or attributed function yet
-not-compiled __builtin_tgammal c++/x86_64/O1 # C++ code generation does not handle a call of a builtin or attributed function yet
-not-compiled __builtin_tgammal c++/x86_64/O2 # C++ code generation does not handle a call of a builtin or attributed function yet
-not-compiled __builtin_truncl c++/arm64/O0 # C++ code generation does not handle a call of a builtin or attributed function yet
-not-compiled __builtin_truncl c++/arm64/O1 # C++ code generation does not handle a call of a builtin or attributed function yet
-not-compiled __builtin_truncl c++/arm64/O2 # C++ code generation does not handle a call of a builtin or attributed function yet
-not-compiled __builtin_truncl c++/x86_64/O0 # C++ code generation does not handle a call of a builtin or attributed function yet
-not-compiled __builtin_truncl c++/x86_64/O1 # C++ code generation does not handle a call of a builtin or attributed function yet
-not-compiled __builtin_truncl c++/x86_64/O2 # C++ code generation does not handle a call of a builtin or attributed function yet
 not-compiled __builtin_vcc_result_address c++/arm64/O0 # C++ code generation does not handle a call of a builtin or attributed function yet
 not-compiled __builtin_vcc_result_address c++/arm64/O1 # C++ code generation does not handle a call of a builtin or attributed function yet
 not-compiled __builtin_vcc_result_address c++/arm64/O2 # C++ code generation does not handle a call of a builtin or attributed function yet
 not-compiled __builtin_vcc_result_address c++/x86_64/O0 # C++ code generation does not handle a call of a builtin or attributed function yet
 not-compiled __builtin_vcc_result_address c++/x86_64/O1 # C++ code generation does not handle a call of a builtin or attributed function yet
 not-compiled __builtin_vcc_result_address c++/x86_64/O2 # C++ code generation does not handle a call of a builtin or attributed function yet
-not-compiled __c11_atomic_fetch_max c++/arm64/O0 # C++ code generation does not handle a call of a builtin or attributed function yet
-not-compiled __c11_atomic_fetch_max c++/arm64/O1 # C++ code generation does not handle a call of a builtin or attributed function yet
-not-compiled __c11_atomic_fetch_max c++/arm64/O2 # C++ code generation does not handle a call of a builtin or attributed function yet
-not-compiled __c11_atomic_fetch_max c++/x86_64/O0 # C++ code generation does not handle a call of a builtin or attributed function yet
-not-compiled __c11_atomic_fetch_max c++/x86_64/O1 # C++ code generation does not handle a call of a builtin or attributed function yet
-not-compiled __c11_atomic_fetch_max c++/x86_64/O2 # C++ code generation does not handle a call of a builtin or attributed function yet
-not-compiled __c11_atomic_fetch_min c++/arm64/O0 # C++ code generation does not handle a call of a builtin or attributed function yet
-not-compiled __c11_atomic_fetch_min c++/arm64/O1 # C++ code generation does not handle a call of a builtin or attributed function yet
-not-compiled __c11_atomic_fetch_min c++/arm64/O2 # C++ code generation does not handle a call of a builtin or attributed function yet
-not-compiled __c11_atomic_fetch_min c++/x86_64/O0 # C++ code generation does not handle a call of a builtin or attributed function yet
-not-compiled __c11_atomic_fetch_min c++/x86_64/O1 # C++ code generation does not handle a call of a builtin or attributed function yet
-not-compiled __c11_atomic_fetch_min c++/x86_64/O2 # C++ code generation does not handle a call of a builtin or attributed function yet
 not-compiled __c11_atomic_is_lock_free c++/arm64/O0 # C++ code generation does not handle a call of a builtin or attributed function yet
 not-compiled __c11_atomic_is_lock_free c++/arm64/O1 # C++ code generation does not handle a call of a builtin or attributed function yet
 not-compiled __c11_atomic_is_lock_free c++/arm64/O2 # C++ code generation does not handle a call of a builtin or attributed function yet
 not-compiled __c11_atomic_is_lock_free c++/x86_64/O0 # C++ code generation does not handle a call of a builtin or attributed function yet
 not-compiled __c11_atomic_is_lock_free c++/x86_64/O1 # C++ code generation does not handle a call of a builtin or attributed function yet
 not-compiled __c11_atomic_is_lock_free c++/x86_64/O2 # C++ code generation does not handle a call of a builtin or attributed function yet
-not-compiled __sync_fetch_and_max c++/arm64/O0 # C++ code generation does not handle a call of a builtin or attributed function yet
-not-compiled __sync_fetch_and_max c++/arm64/O1 # C++ code generation does not handle a call of a builtin or attributed function yet
-not-compiled __sync_fetch_and_max c++/arm64/O2 # C++ code generation does not handle a call of a builtin or attributed function yet
-not-compiled __sync_fetch_and_max c++/x86_64/O0 # C++ code generation does not handle a call of a builtin or attributed function yet
-not-compiled __sync_fetch_and_max c++/x86_64/O1 # C++ code generation does not handle a call of a builtin or attributed function yet
-not-compiled __sync_fetch_and_max c++/x86_64/O2 # C++ code generation does not handle a call of a builtin or attributed function yet
-not-compiled __sync_fetch_and_min c++/arm64/O0 # C++ code generation does not handle a call of a builtin or attributed function yet
-not-compiled __sync_fetch_and_min c++/arm64/O1 # C++ code generation does not handle a call of a builtin or attributed function yet
-not-compiled __sync_fetch_and_min c++/arm64/O2 # C++ code generation does not handle a call of a builtin or attributed function yet
-not-compiled __sync_fetch_and_min c++/x86_64/O0 # C++ code generation does not handle a call of a builtin or attributed function yet
-not-compiled __sync_fetch_and_min c++/x86_64/O1 # C++ code generation does not handle a call of a builtin or attributed function yet
-not-compiled __sync_fetch_and_min c++/x86_64/O2 # C++ code generation does not handle a call of a builtin or attributed function yet
-not-compiled __sync_fetch_and_umax c++/arm64/O0 # C++ code generation does not handle a call of a builtin or attributed function yet
-not-compiled __sync_fetch_and_umax c++/arm64/O1 # C++ code generation does not handle a call of a builtin or attributed function yet
-not-compiled __sync_fetch_and_umax c++/arm64/O2 # C++ code generation does not handle a call of a builtin or attributed function yet
-not-compiled __sync_fetch_and_umax c++/x86_64/O0 # C++ code generation does not handle a call of a builtin or attributed function yet
-not-compiled __sync_fetch_and_umax c++/x86_64/O1 # C++ code generation does not handle a call of a builtin or attributed function yet
-not-compiled __sync_fetch_and_umax c++/x86_64/O2 # C++ code generation does not handle a call of a builtin or attributed function yet
-not-compiled __sync_fetch_and_umin c++/arm64/O0 # C++ code generation does not handle a call of a builtin or attributed function yet
-not-compiled __sync_fetch_and_umin c++/arm64/O1 # C++ code generation does not handle a call of a builtin or attributed function yet
-not-compiled __sync_fetch_and_umin c++/arm64/O2 # C++ code generation does not handle a call of a builtin or attributed function yet
-not-compiled __sync_fetch_and_umin c++/x86_64/O0 # C++ code generation does not handle a call of a builtin or attributed function yet
-not-compiled __sync_fetch_and_umin c++/x86_64/O1 # C++ code generation does not handle a call of a builtin or attributed function yet
-not-compiled __sync_fetch_and_umin c++/x86_64/O2 # C++ code generation does not handle a call of a builtin or attributed function yet
-not-compiled __sync_swap c++/arm64/O0 # C++ code generation does not handle a call of a builtin or attributed function yet
-not-compiled __sync_swap c++/arm64/O1 # C++ code generation does not handle a call of a builtin or attributed function yet
-not-compiled __sync_swap c++/arm64/O2 # C++ code generation does not handle a call of a builtin or attributed function yet
-not-compiled __sync_swap c++/x86_64/O0 # C++ code generation does not handle a call of a builtin or attributed function yet
-not-compiled __sync_swap c++/x86_64/O1 # C++ code generation does not handle a call of a builtin or attributed function yet
-not-compiled __sync_swap c++/x86_64/O2 # C++ code generation does not handle a call of a builtin or attributed function yet
-not-compiled __sync_swap_1 c++/arm64/O0 # C++ code generation does not handle a call of a builtin or attributed function yet
-not-compiled __sync_swap_1 c++/arm64/O1 # C++ code generation does not handle a call of a builtin or attributed function yet
-not-compiled __sync_swap_1 c++/arm64/O2 # C++ code generation does not handle a call of a builtin or attributed function yet
-not-compiled __sync_swap_1 c++/x86_64/O0 # C++ code generation does not handle a call of a builtin or attributed function yet
-not-compiled __sync_swap_1 c++/x86_64/O1 # C++ code generation does not handle a call of a builtin or attributed function yet
-not-compiled __sync_swap_1 c++/x86_64/O2 # C++ code generation does not handle a call of a builtin or attributed function yet
-not-compiled __sync_swap_16 c++/arm64/O0 # C++ code generation does not handle a call of a builtin or attributed function yet
-not-compiled __sync_swap_16 c++/arm64/O1 # C++ code generation does not handle a call of a builtin or attributed function yet
-not-compiled __sync_swap_16 c++/arm64/O2 # C++ code generation does not handle a call of a builtin or attributed function yet
-not-compiled __sync_swap_16 c++/x86_64/O0 # C++ code generation does not handle a call of a builtin or attributed function yet
-not-compiled __sync_swap_16 c++/x86_64/O1 # C++ code generation does not handle a call of a builtin or attributed function yet
-not-compiled __sync_swap_16 c++/x86_64/O2 # C++ code generation does not handle a call of a builtin or attributed function yet
-not-compiled __sync_swap_2 c++/arm64/O0 # C++ code generation does not handle a call of a builtin or attributed function yet
-not-compiled __sync_swap_2 c++/arm64/O1 # C++ code generation does not handle a call of a builtin or attributed function yet
-not-compiled __sync_swap_2 c++/arm64/O2 # C++ code generation does not handle a call of a builtin or attributed function yet
-not-compiled __sync_swap_2 c++/x86_64/O0 # C++ code generation does not handle a call of a builtin or attributed function yet
-not-compiled __sync_swap_2 c++/x86_64/O1 # C++ code generation does not handle a call of a builtin or attributed function yet
-not-compiled __sync_swap_2 c++/x86_64/O2 # C++ code generation does not handle a call of a builtin or attributed function yet
-not-compiled __sync_swap_4 c++/arm64/O0 # C++ code generation does not handle a call of a builtin or attributed function yet
-not-compiled __sync_swap_4 c++/arm64/O1 # C++ code generation does not handle a call of a builtin or attributed function yet
-not-compiled __sync_swap_4 c++/arm64/O2 # C++ code generation does not handle a call of a builtin or attributed function yet
-not-compiled __sync_swap_4 c++/x86_64/O0 # C++ code generation does not handle a call of a builtin or attributed function yet
-not-compiled __sync_swap_4 c++/x86_64/O1 # C++ code generation does not handle a call of a builtin or attributed function yet
-not-compiled __sync_swap_4 c++/x86_64/O2 # C++ code generation does not handle a call of a builtin or attributed function yet
-not-compiled __sync_swap_8 c++/arm64/O0 # C++ code generation does not handle a call of a builtin or attributed function yet
-not-compiled __sync_swap_8 c++/arm64/O1 # C++ code generation does not handle a call of a builtin or attributed function yet
-not-compiled __sync_swap_8 c++/arm64/O2 # C++ code generation does not handle a call of a builtin or attributed function yet
-not-compiled __sync_swap_8 c++/x86_64/O0 # C++ code generation does not handle a call of a builtin or attributed function yet
-not-compiled __sync_swap_8 c++/x86_64/O1 # C++ code generation does not handle a call of a builtin or attributed function yet
-not-compiled __sync_swap_8 c++/x86_64/O2 # C++ code generation does not handle a call of a builtin or attributed function yet

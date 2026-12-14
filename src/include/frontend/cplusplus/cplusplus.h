@@ -859,6 +859,10 @@ class SourceFiles
     bool ms_struct_pragma = false;
     bool other_layout_pragma = false;
     OwnedArray<uint8_t> pack_stack;
+    /* the label of each entry: 0 none, else 1 + the offset of its spelling in
+       pack_label_names (NUL-terminated strings, equal spellings once) */
+    OwnedArray<uint32_t> pack_labels;
+    OwnedBuffer pack_label_names;
     /* [ext:clang_pragma_attribute] the target("...") strings of the pragmas
        in effect: NUL-terminated strings in target_strings, target_pragma the
        offset plus one of the current one (0: none), target_stack the ones

@@ -1,3 +1,4 @@
+/* ar.h: the archiver's entry point (the ar of kbuild's recipes). */
 #ifndef VCC_AR_H
 #define VCC_AR_H
 

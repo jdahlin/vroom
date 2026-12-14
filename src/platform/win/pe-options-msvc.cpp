@@ -1,3 +1,4 @@
+/* pe-options-msvc.cpp: the PE linker's link.exe command line (see the comment below). */
 
 namespace ld
 {

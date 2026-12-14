@@ -382,15 +382,15 @@ static constexpr cc::Builtin builtin_table[] = {
     {.name = "__builtin_ia32_sfence",
      .id = cc::CcBuiltinSyncSynchronize,
      .flags = 0,
-     .sig = "v"},
+     .sig = "s."},
     {.name = "__builtin_ia32_lfence",
      .id = cc::CcBuiltinSyncSynchronize,
      .flags = 0,
-     .sig = "v"},
+     .sig = "s."},
     {.name = "__builtin_ia32_mfence",
      .id = cc::CcBuiltinSyncSynchronize,
      .flags = 0,
-     .sig = "v"},
+     .sig = "s."},
 #define INTEGER_BUILTIN(name, id, flags, signature, fold)                      \
     {name, id, flags, signature},
 #include "frontend/integer-builtins.inc"

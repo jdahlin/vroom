@@ -80,6 +80,8 @@ tree SemaCXX/warn-unsafe-buffer-usage-fixits-multi-parm-span.cpp -std=c++20 -Wun
 tree src/test/cxx/sema/gram/ext.clang-block-literal.cpp -std=c++98 -fblocks: ext.clang-block-literal.cpp:10:3: declaration_statement: the initializer is a block_literal
 types SemaCXX/GH213854.cpp -std=gnu++17: 28:46: `! __is_polymorphic ( Struct )` is not the constant 1ULL
 types SemaCXX/GH213854.cpp -std=gnu++17: 28:46: `__is_polymorphic ( Struct )` is not the constant 0ULL
+types SemaCXX/constant-expression-cxx2a.cpp -std=c++2a -Wno-mismatched-new-delete: 1544:30: `test ( ) == 0` is not the constant 1ULL
+types SemaCXX/constant-expression-cxx2a.cpp -std=c++2a -Wno-mismatched-new-delete: 1544:30: `test ( )` is not the constant 0ULL
 types SemaCXX/decltype.cpp -std=c++17 -Wno-c99-designator: 260:36: `C :: XBitMask < 0 >` is no `::vcc_claim::lvalue_reference_to<::vcc_claim::const_<int>>`
 types SemaCXX/embed-init-list.cpp -std=gnu++17 -Wno-c++26-extensions: 105:41: `returned ( ) . size == 2` is not the constant 1ULL
 types SemaCXX/embed-init-list.cpp -std=gnu++17 -Wno-c++26-extensions: 84:40: `copy_list . size == 2` is not the constant 1ULL
@@ -143,7 +145,6 @@ verdict CXX/dcl.dcl/dcl.spec/dcl.type/dcl.spec.auto/p2-1z.cpp -std=c++1z: ill-fo
 verdict CXX/dcl.dcl/dcl.spec/dcl.type/dcl.spec.auto/p3.cpp -std=c++11: ill-formed for us, accepted by clang: line 91 (1 declarations)
 verdict CXX/dcl.dcl/dcl.spec/dcl.type/dcl.spec.auto/p3.cpp -std=c++98 -Wno-c++11-extensions -Wc++11-compat: ill-formed for us, accepted by clang: line 91 (1 declarations)
 verdict CXX/dcl.dcl/dcl.spec/dcl.type/dcl.type.class.deduct/p1.cpp -std=c++1z: ill-formed for us, accepted by clang: line 9 (1 declarations)
-verdict CXX/dcl.dcl/dcl.spec/dcl.type/dcl.type.simple/p5-cxx0x.cpp -std=c++11: ill-formed for us, accepted by clang: line 10 (1 declarations)
 verdict CXX/dcl.decl/dcl.init/dcl.init.aggr/p7.cpp -Wno-uninitialized -std=c++1y: ill-formed for us, accepted by clang: line 21 (1 declarations)
 verdict CXX/dcl.decl/dcl.init/dcl.init.general/p16-cxx20.cpp -std=c++20: ill-formed for us, accepted by clang: line 117 (2 declarations)
 verdict CXX/dcl.decl/dcl.init/dcl.init.list/p7-cxx11-nowarn.cpp -std=c++11 -Wno-error=c++11-narrowing: ill-formed for us, accepted by clang: line 204 (1 declarations)

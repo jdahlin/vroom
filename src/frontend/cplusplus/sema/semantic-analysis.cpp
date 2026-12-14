@@ -951,7 +951,7 @@ void SemanticAnalysis::analyse_declarations(const NodeIndex *first,
                                             size_t count)
 {
     /* each declaration records its own result (analysed_declaration) */
-    for (auto &entry : common::vspan(first, count))
+    for (const auto &entry : common::vspan(first, count))
         (void)declaration(SyntaxRef(entry));
 }
 
