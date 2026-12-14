@@ -58,14 +58,7 @@ AnalysisResult SemanticAnalysis::delete_expression(DeleteExpression n,
         QualifiedType to;
         unsigned pointers = 0;
         bool followed = visible_conversion_functions(cls, functions, templates);
-        /* (an explicit conversion function template is none of /1's) */
-        for (EntityIndex held : templates) {
-            OwnedArray<TemplateRef> group;
-            function_template_overloads(held, group);
-            for (TemplateRef g : group)
-                if (!entity_table[function_templates[g].entity].explicit_)
-                    followed = false;
-        }
+        /* (clang skips conversion function templates here) */
         if (followed)
             for (EntityIndex f : functions) {
                 if (entity_table[f].explicit_)

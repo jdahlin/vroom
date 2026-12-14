@@ -1046,15 +1046,23 @@ AnalysisResult SemanticAnalysis::dynamic_class_record(EntityIndex c,
             d.deallocation_sized = false;
         }
         if (d.deallocation && dtor_defined &&
-            (entity_table[d.deallocation].access != Access::Public ||
+            ((entity_table[d.deallocation].access == Access::Private &&
+              entity_table[d.deallocation].enclosing != c) ||
              entity_table[d.deallocation].deleted))
-            /* [class.dtor]/6: the destructor is deleted when the lookup
+        /* [class.dtor]/6: the destructor is deleted when the lookup
                "results in an ambiguity or in a function that is deleted
                or inaccessible from the destructor" (access from the
                class is not followed) */
-            return not_supported_because(n, "class.dtor",
-                                         "a virtual destructor whose operator "
-                                         "delete is deleted or not public");
+        {
+            if (!tokens.files.behavior.has(LanguageFeature::RvalueReferences))
+                return not_supported_because(
+                    n, "class.dtor",
+                    "a virtual destructor whose operator delete is deleted or "
+                    "not public, before C++11");
+            entity_table[destructor].deleted = true;
+            d.deallocation = {};
+            d.deallocation_sized = false;
+        }
     }
     /* the key function is among all the class's virtual functions,
        overriders too, in declaration order.  A local class has none: its
@@ -1084,28 +1092,28 @@ AnalysisResult SemanticAnalysis::dynamic_class_record(EntityIndex c,
                 while (type_table[u.unqualified()].kind == Type::Kind::Array)
                     u = type_table[u.unqualified()].operand;
                 if (u.unqualified() == self)
-                    return not_supported_because(
-                        n, "class.abstract",
-                        "a static data member of the class's own type in an "
-                        "abstract class");
+                    return ill_formed(n,
+                                      "a static data member of the class's "
+                                      "own abstract type",
+                                      "class.abstract");
                 continue;
             }
             if (m.kind != Entity::Kind::Function ||
                 t.kind != Type::Kind::Function)
                 continue;
             if (t.operand.unqualified() == self)
-                return not_supported_because(
-                    n, "class.abstract",
-                    "a member function returning the class itself in an "
-                    "abstract class");
+                return ill_formed(n,
+                                  "an abstract class shall not be used as a "
+                                  "function return type",
+                                  "class.abstract");
             CheckedSpan<const QualifiedType> ps =
                 type_table.parameters(m.type.unqualified());
             for (uint32_t i = 0; i < t.parameter_count; i++)
                 if (ps[i].unqualified() == self)
-                    return not_supported_because(
-                        n, "class.abstract",
-                        "a member function with a parameter of the class "
-                        "itself in an abstract class");
+                    return ill_formed(n,
+                                      "an abstract class shall not be used "
+                                      "as a parameter type",
+                                      "class.abstract");
         }
     }
     dynamic_classes.append(d);

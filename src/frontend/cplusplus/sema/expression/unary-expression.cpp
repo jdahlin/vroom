@@ -502,6 +502,10 @@ AnalysisResult SemanticAnalysis::sized_operand(SyntaxRef n, bool alignment,
         /* [temp.inst]/2: a specialization named only is defined here */
         require_complete(record.entity);
         const Entity &c = entity_table[record.entity];
+        if (c.kind == Entity::Kind::None && c.instantiation && !substituting)
+            /* [temp.inst]/2: a specialization whose definition failed (the
+               instantiation reported why): it has no size */
+            return ill_formed(n, incomplete, subclause);
         if (c.kind != Entity::Kind::ClassType)
             /* a class whose definition was not analysed */
             return not_supported_because(n, "class.pre",
@@ -664,6 +668,10 @@ AnalysisResult SemanticAnalysis::increment_of(SyntaxRef n, TokenIndex at,
        C++17 */
     bool bool_allowed =
         !decrement && tokens.files.behavior.has(LanguageFeature::BoolIncrement);
+    /* (clang's _BitInt: an integer type, its increment not analysed) */
+    if (type_table[m.type.unqualified()].kind == Type::Kind::BitInt)
+        return not_supported_because(n, subclause,
+                                     "an increment or decrement of a _BitInt");
     if ((t == FundamentalType::Bool && !bool_allowed) ||
         (!is_arithmetic(m.type) && !is_pointer(m.type)))
         return ill_formed(n,
@@ -807,9 +815,8 @@ AnalysisResult SemanticAnalysis::unary(SyntaxRef n, ExpressionMeaning &m)
             DiagnosticId id = DiagnosticId::SemaAddressOfTemporary;
             if (diagnostics.severity_now(id) == DiagnosticSeverity::Error)
                 return extension_used(id, at, "");
-            return not_supported_because(
-                n, "expr.unary.op",
-                "taking the address of a prvalue that is not of class type");
+            VTRY(warned, extension_used(id, at, ""));
+            m.category = ValueCategory::Lvalue;
         }
         /* (/3.1, a pointer to member, is member_pointer_constant's) */
         if (m.category != ValueCategory::Lvalue)
@@ -856,6 +863,14 @@ AnalysisResult SemanticAnalysis::unary(SyntaxRef n, ExpressionMeaning &m)
         if (o == PreprocessingOpOrPunc::Tilde)
             allowed = is_integral(m.type);
         if (!allowed) {
+            /* [expr.unary.op]: a scoped enumeration converts to no
+               arithmetic type (clang: "invalid argument type") */
+            if (scoped_enumeration(m.type) &&
+                !depends_on_template_parameter(m.type))
+                return ill_formed(n,
+                                  "the operand of a built-in unary operator "
+                                  "shall have arithmetic type",
+                                  "expr.unary.op");
             if (fundamental_of(m.type) == FundamentalType::None &&
                 !is_pointer(m.type))
                 return not_supported_because(
@@ -1345,14 +1360,22 @@ AnalysisResult SemanticAnalysis::potentially_throwing(SyntaxRef n,
                 /* a constructor or assignment operator with none written
                    may be defaulted, its specification its subobjects' */
                 const Entity &called = entity_table[callee.entity_a()];
+                /* (an implicitly declared assignment operator's type says
+                   whether it is non-throwing: implicit_assignments) */
+                const bool implicit_assignment =
+                    called.implicit && called.operator_function &&
+                    called.details().implemented ==
+                        PreprocessingOpOrPunc::Equal;
                 if (allows == ExceptionSpecification::Allowance::Implicit &&
+                    !implicit_assignment &&
                     (called.implicit || called.nonstatic_member) &&
                     !called.exceptions.written)
                     return not_supported_because(
                         n, "expr.unary.noexcept",
                         "noexcept of a member call with no specification "
                         "written, before C++N");
-                quiet = allows == ExceptionSpecification::Allowance::None;
+                if (!implicit_assignment)
+                    quiet = allows == ExceptionSpecification::Allowance::None;
             }
             if (nothrow && !quiet)
                 return not_supported_because(

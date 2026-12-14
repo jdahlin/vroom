@@ -93,7 +93,7 @@ CEmitter::DataAddress CEmitter::extended_member_data(EntityIndex e,
         type(QualifiedType::make(bound.type.unqualified(), cv_none), n.at);
     for (const ExtendedTemporarySymbol &made : extended_temporaries)
         if (made.reference == e)
-            return {made.symbol, made.addend};
+            return {.symbol = made.symbol, .addend = made.addend};
     static_owner = e;
     static_root = binding;
     static_temporaries = 0;
@@ -117,7 +117,7 @@ CEmitter::DataAddress CEmitter::extended_member_data(EntityIndex e,
     }
     extended_temporaries.append(
         {.reference = e, .symbol = s, .type = t, .addend = offset});
-    return {s, offset};
+    return {.symbol = s, .addend = offset};
 }
 
 CEmitter::DataAddress CEmitter::extended_temporary_data(EntityIndex e,
@@ -151,7 +151,7 @@ CEmitter::DataAddress CEmitter::extended_temporary_data(EntityIndex e,
         type(QualifiedType::make(bound.type.unqualified(), cv), n.at);
     for (const ExtendedTemporarySymbol &made : extended_temporaries)
         if (made.reference == e)
-            return {made.symbol, made.addend};
+            return {.symbol = made.symbol, .addend = made.addend};
     static_owner = e;
     static_root = binding;
     static_temporaries = 0;
@@ -163,7 +163,7 @@ CEmitter::DataAddress CEmitter::extended_temporary_data(EntityIndex e,
         return {};
     extended_temporaries.append(
         {.reference = e, .symbol = s, .type = t, .addend = 0});
-    return {s, 0};
+    return {.symbol = s, .addend = 0};
 }
 
 } // namespace cplusplus::emission

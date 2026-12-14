@@ -1104,6 +1104,13 @@ AnalysisResult SemanticAnalysis::reference_cast(SyntaxRef at, QualifiedType to,
                               "expr.const.cast");
         temporary = same;
     }
+    /* [expr.static.cast]/4: static_cast<B&&>(prvalue of D) binds the base
+       subobject of the temporary: [dcl.init.ref]/5.4.1's reference-compatible
+       class binding, the same conversion as the initialization */
+    if (!temporary && kinds.has(CastKind::Static) && !lvalue_reference &&
+        m.category == ValueCategory::Prvalue &&
+        type_table[m.type.unqualified()].kind == Type::Kind::ClassType)
+        temporary = true;
     if (temporary) {
         VTRY(r, reference_binding(at, m, to));
     } else {

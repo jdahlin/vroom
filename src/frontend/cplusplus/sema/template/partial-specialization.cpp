@@ -158,8 +158,14 @@ AnalysisResult SemanticAnalysis::variable_partial_specialization(
                           "a member variable template's partial "
                           "specialization declared in another class",
                           "temp.class.spec");
+    /* [namespace.def]/8: an unqualified template-id looks in the inline
+       namespaces of its scope */
+    EntityIndex primary_home = entity_table[primary.entity].enclosing;
+    while (primary_home != outer && primary_home &&
+           entity_table[primary_home].inline_)
+        primary_home = entity_table[primary_home].enclosing;
     if (parameters.empty() || function_templates[vt].name != named ||
-        entity_table[primary.entity].enclosing != outer)
+        primary_home != outer)
         return not_supported_because(n, "temp.class.spec",
                                      "a variable partial specialization with "
                                      "no parameters or elsewhere");
@@ -879,13 +885,6 @@ AnalysisResult SemanticAnalysis::class_specialization_definition(
        deduced"); a pack expansion that is not the last of a function
        type's parameters or of a specialization's arguments is a
        non-deduced context ([temp.deduct.type]/5.7): not judged */
-    for (const TemplateArgument &a : arguments)
-        if (a.kind == TemplateArgument::KindT::Type &&
-            pack_expansion_not_last(a.type))
-            return not_supported_because(
-                n, "temp.deduct.type",
-                "a partial specialization's argument with a pack expansion "
-                "that is not last");
     /* [temp.class.spec]/9.2: a parameter used only in expressions of the
        arguments (<I + 5, I * 2>), a non-deduced context, is not
        deducible: an error when no argument deduces anything */
@@ -1270,6 +1269,37 @@ AnalysisResult SemanticAnalysis::substitute_specialization(
     return AnalysisResult::WellFormed;
 }
 
+bool SemanticAnalysis::pack_pattern_parameters(QualifiedType t,
+                                               OwnedArray<EntityIndex> &out,
+                                               uint32_t depth) const
+{
+    if (depth > 8)
+        return false;
+    const struct Type &r = type_table[t.unqualified()];
+    switch (r.kind) {
+    case Type::Kind::TemplateParameter:
+        if (!template_parameter_pack(r.entity))
+            return false;
+        if (std::find(out.begin(), out.end(), r.entity) == out.end())
+            out.append(r.entity);
+        return true;
+    case Type::Kind::LvalueReference:
+    case Type::Kind::RvalueReference:
+    case Type::Kind::Pointer:
+        return pack_pattern_parameters(r.operand, out, depth + 1);
+    case Type::Kind::Array:
+        if (r.entity) {
+            if (!template_parameter_pack(r.entity))
+                return false;
+            if (std::find(out.begin(), out.end(), r.entity) == out.end())
+                out.append(r.entity);
+        }
+        return pack_pattern_parameters(r.operand, out, depth + 1);
+    default:
+        return false;
+    }
+}
+
 bool SemanticAnalysis::pack_expansion_not_last(QualifiedType t,
                                                uint32_t depth) const
 {
@@ -1434,9 +1464,78 @@ bool SemanticAnalysis::deduce_pack_argument(const TemplateArgument &x,
             /* [temp.deduct.type]/5.7: the last expansion of a pattern that
                is no pack's name (Values+1 ...) is a non-deduced context:
                the substituted arguments decide ([temp.class.spec.match]/2) */
-            if (!ordering && matching_partial && k + 1 == x.count &&
-                e.value == UINT32_MAX)
+            if (!ordering && k + 1 == x.count && e.value == UINT32_MAX) {
+                /* a pattern naming one pack through references, pointers
+                   and cv (Tail&...): each remaining argument of y deduces
+                   one element, as a function parameter pack's does */
+                const QualifiedType pattern =
+                    structured_pack_pattern(e.template_entity);
+                OwnedArray<EntityIndex> names;
+                bool usable = pattern.unqualified() &&
+                              pack_pattern_parameters(pattern, names) &&
+                              k <= y.count;
+                for (EntityIndex name : names)
+                    usable = usable && entity_table[name].value < d.size();
+                if (usable) {
+                    /* (the deduced element of each pack, argument by
+                       argument: names.size() of them per argument) */
+                    OwnedArray<TemplateArgument> collected;
+                    for (uint32_t r = k; r < y.count; r++) {
+                        const TemplateArgument &at =
+                            pack_arguments[y.value + r];
+                        if (at.kind != TemplateArgument::KindT::Type)
+                            return false;
+                        OwnedArray<TemplateArgument> one;
+                        OwnedArray<bool> one_set;
+                        for (size_t j = 0; j < d.size(); j++) {
+                            one.append(d[j]);
+                            one_set.append(set[j]);
+                        }
+                        for (EntityIndex name : names) {
+                            one[entity_table[name].value] = TemplateArgument{};
+                            one_set[entity_table[name].value] = false;
+                        }
+                        if (!deduce_type(pattern, at.type, one, one_set, true))
+                            return false;
+                        for (EntityIndex name : names) {
+                            const uint64_t slot = entity_table[name].value;
+                            if (!one_set[slot])
+                                return false;
+                            collected.append(one[slot]);
+                        }
+                    }
+                    for (size_t i = 0; i < names.size(); i++) {
+                        const uint64_t slot = entity_table[names[i]].value;
+                        OwnedArray<TemplateArgument> rest;
+                        for (size_t at = i; at < collected.size();
+                             at += names.size())
+                            rest.append(collected[at]);
+                        const TemplateArgument deduced_pack =
+                            make_pack({rest.data(), rest.size()});
+                        /* (explicitly specified elements must be the same) */
+                        if (set[slot]) {
+                            if (!(d[slot] == deduced_pack))
+                                return false;
+                            continue;
+                        }
+                        d[slot] = deduced_pack;
+                        set[slot] = true;
+                    }
+                    return true;
+                }
+                if (matching_partial) {
+                    matched_nondeduced_pattern = true;
+                    return true;
+                }
+            }
+            /* /5.7: a pack expansion not at the end (tuple<Types..., int>)
+               deduces nothing: the arguments before it did, the substituted
+               arguments decide */
+            if (!ordering && matching_partial && k + 1 != x.count &&
+                k <= y.count) {
+                matched_nondeduced_pattern = true;
                 return true;
+            }
             if (k + 1 != x.count || e.value == UINT32_MAX) {
                 deduction_unknowns++;
                 return false;
@@ -1523,6 +1622,7 @@ AnalysisResult SemanticAnalysis::matching_specialization(
         }
         uint32_t unknowns = deduction_unknowns;
         bool match = true;
+        matched_nondeduced_pattern = false;
         matching_partial = true;
         matching_substituted = true;
         /* [temp.class.order]/1: ordering dependent members involving a
@@ -1575,11 +1675,26 @@ AnalysisResult SemanticAnalysis::matching_specialization(
         }
         /* [temp.class.spec.match]/2: a parameter the arguments do not
            determine is not deduced (clang's "can never be used") */
-        for (uint32_t i = 0; i < s.parameter_count; i++)
-            if (!set[i])
-                return not_supported_because(
-                    at, "temp.class.spec",
-                    "a partial specialization with an undeduced parameter");
+        bool undeduced = false;
+        /* (a pack the arguments leave out is deduced empty) */
+        bool unset_pack = false;
+        for (uint32_t i = 0; i < s.parameter_count; i++) {
+            if (set[i])
+                continue;
+            if (template_parameter_pack(template_parameters_of(s)[i]))
+                unset_pack = true;
+            else
+                undeduced = true;
+        }
+        if (undeduced)
+            continue;
+        /* a trailing pattern that is not the pack's name (Tail&...) is a
+           non-deduced context here: the pack it names is not known empty */
+        if (unset_pack && matched_nondeduced_pattern)
+            return not_supported_because(
+                at, "temp.class.spec",
+                "a partial specialization with an undeduced parameter pack "
+                "in a pattern");
         bool substituted = false;
         VTRY(again, substitute_specialization(k + 1, d, arguments, count,
                                               substituted));
