@@ -167,6 +167,8 @@ bool walk_type_is_in_memory_t(CodegenContext *e, cc::AstQualifiedType t)
     case cc::AstTypeFloat128:
         return true;
     case cc::AstTypeLongDouble:
+        if (codegen_type_size(c, t) == 8) /* (MSVC's is a double) */
+            return false;
         return Target::op_ldmem();
     case cc::AstTypeInt128:
     case cc::AstTypeUint128:
