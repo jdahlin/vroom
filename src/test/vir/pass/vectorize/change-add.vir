@@ -53,10 +53,10 @@ b3:
   v9:ptr = ptradd v1, v8
   v10:ptr = ptradd v0, v8
   v11:i64 = shl v7, 2
-  v12:ptr = ptradd v10, v11
-  v13:ptr = ptradd v9, v11
-  v14:i32 = icmp.ult v10, v13
-  v15:i32 = icmp.ult v9, v12
+  v12:i64 = psub v10, v9
+  v13:i64 = add v12, 15
+  v14:i32 = icmp.ult v13, 31
+  v15:i32 = icmp.ne v12, 0
   v16:i32 = and v14, v15
   brif v16, b4, b5
 b4:
@@ -98,4 +98,4 @@ b12:
 b13:
   ret
 }
-; pass vectorize @f: changed, 49 instructions
+; pass vectorize @f: changed, 52 instructions

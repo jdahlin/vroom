@@ -2737,6 +2737,51 @@ bool join_build(State *S, uint32_t *jp)
     return true;
 }
 
+/* Two accesses that step by one element each iteration (one stride, one element size) cannot
+ * meet unless their first elements are less than a vector apart: the distance of the two starts
+ * decides, as LLVM's diff checks do, in place of the ranges of the whole loop (which overlap
+ * whenever the arrays do, though the accesses are many elements apart).  *hit is the test (1:
+ * keep the scalar loop), or 0 when the pair needs the ranges; false on failure.
+ * The distance in elements: 0 is the same element (decided statically), |d| >= vf is far enough
+ * (dependences_check's rule). */
+bool distance_check_build(State *S, uint32_t x, uint32_t y, uint32_t *hit)
+{
+    uint32_t vph = S->vector_header_block;
+
+    *hit = 0;
+    if (x >= 64 || y >= 64)
+        return true;
+    uint32_t ax = S->insn(S->accesses[x].insn).a,
+             ay = S->insn(S->accesses[y].insn).a;
+    int64_t step = info_get(S, ax)->step;
+
+    if (step != info_get(S, ay)->step ||
+        (step != static_cast<int64_t>(S->esz) &&
+         step != -static_cast<int64_t>(S->esz)))
+        return true;
+    uint32_t sx = scalar_make(S, ax, Mode::T0),
+             sy = scalar_make(S, ay, Mode::T0);
+
+    if (!sx || !sy)
+        return false;
+    uint32_t bytes = S->vf * S->esz;
+    uint32_t d =
+        insn_append(S, vph, vir::Op::Psub, vir::Type::I64, 0, sx, sy, 0);
+    uint32_t shifted =
+        insn_append(S, vph, vir::Op::Add, vir::Type::I64, 0, d,
+                    constant_integer(S, vph, vir::Type::I64, bytes - 1), 0);
+    uint32_t close =
+        insn_append(S, vph, vir::Op::Icmp, vir::Type::I32, 6, shifted,
+                    constant_integer(S, vph, vir::Type::I64, 2 * bytes - 1), 0);
+    uint32_t apart =
+        insn_append(S, vph, vir::Op::Icmp, vir::Type::I32, 1, d,
+                    constant_integer(S, vph, vir::Type::I64, 0), 0);
+
+    *hit =
+        insn_append(S, vph, vir::Op::And, vir::Type::I32, 0, close, apart, 0);
+    return *hit != 0;
+}
+
 /* VPH's terminator: an index that would wrap, or a pair of ranges that meet: the loop stays
    scalar */
 bool header_checks_build(State *S, uint32_t nv, NewTerminator *terminator)
@@ -2765,7 +2810,19 @@ bool header_checks_build(State *S, uint32_t nv, NewTerminator *terminator)
                            constant_integer(S, vph, vir::Type::I64, S->lg), 0);
     for (uint32_t i = 0; i < S->nchk; i++) {
         uint32_t l0 = 0, h0 = 0, l1 = 0, h1 = 0;
+        uint32_t hit = 0;
 
+        if (!distance_check_build(S, S->chk[i].a, S->chk[i].b, &hit))
+            return false;
+        if (hit) { /* one stride and one element size: the starts' distance decides */
+            if (any) {
+                any = insn_append(S, vph, vir::Op::Or, vir::Type::I32, 0, any,
+                                  hit, 0);
+            } else {
+                any = hit;
+            }
+            continue;
+        }
         if (!range_compute(S, S->chk[i].a, span, &l0, &h0) ||
             !range_compute(S, S->chk[i].b, span, &l1, &h1))
             return false;
