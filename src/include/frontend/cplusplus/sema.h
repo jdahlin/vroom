@@ -7093,6 +7093,8 @@ class SemanticAnalysis
     bool pointer_offset_count(QualifiedType type, const ConstantValue &i,
                               common::Int128 &n) const;
     void pin_objects(ConstantEvaluation &state) const;
+    void locate_element_array(const ConstantEvaluation &state, uint32_t index,
+                              ConstantValue &v) const;
     /* (constructed: or the innermost object under construction or
        destruction on the way, [class.cdtor]/4) */
     uint32_t most_derived_place(const ConstantEvaluation &state, uint32_t place,
