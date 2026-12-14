@@ -20,7 +20,7 @@ void header_cache_statistics_format(char *buf, size_t n)
              pp::header_cache_statistics.bytes_replayed / 1e6,
              pp::header_cache_statistics.bytes_rec / 1e6,
              pp::header_cache_statistics.mem / 1e6);
-    if (getenv("VPP_HC_DEBUG")) {
+    if (getenv("VXX_HC_DEBUG")) {
         size_t l = strlen(buf);
 
         snprintf(buf + l, n - l,

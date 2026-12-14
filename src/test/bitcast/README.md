@@ -10,7 +10,7 @@ would read beyond it, so vcc consistently uses scalar extraction, including
 constant evaluation. Cast an entire record to inspect its storage; explicitly
 cast a field to `unsigned` for portable value semantics across these compilers.
 
-Compile `bitfield-value.c` with vpp `-S` for x86-64 and AArch64 Linux, assemble
+Compile `bitfield-value.c` with v++ `-S` for x86-64 and AArch64 Linux, assemble
 and link using the target Clang driver, and execute (qemu for AArch64). It must
 return zero. The same fixture must return zero in wasm32/wasm64 builds. This is
 a vcc contract test; Clang's executable is intentionally not an equality oracle.

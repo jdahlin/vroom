@@ -3,7 +3,7 @@
  * refactorings of C (rename, change-type, delete-var, move-up/down, add/swap/remove/change-param, extract, refs),
  * the scoped token recipes, and rename-symbol over the C++ translation units that share a header
  * (compile_commands.json, -fcxx-dump=bindings).  vref is the separate build (`cmake --build --preset vcc
- * --target vref`: build/.../vref and vref-lib/vpp); the suite is empty at collection without it.  Each patch is
+ * --target vref`: build/.../vref and vref-lib/v++); the suite is empty at collection without it.  Each patch is
  * applied here (a unified diff, context checked) and the patched program is compiled by vcc itself and run
  * natively, so no host compiler, git or patch is used.  What vref must refuse is checked by its status, an
  * empty standard output, no Python traceback, and the file left unchanged.
@@ -849,7 +849,7 @@ int run_vref(const Host &h, const Options &o)
     context.cases.suite = "vref";
     context.cases.judge = judge_vref;
     bool built = !access(text_format("%s/vref", context.build), X_OK) &&
-                 !access(text_format("%s/vref-lib/vpp", context.build), X_OK);
+                 !access(text_format("%s/vref-lib/v++", context.build), X_OK);
     for (const CaseEntry &e : entries) {
         if (built)
             context.cases.names.add() = text_dup(e.name);

@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """The C++ front end's parser (src/frontend/cplusplus, through the driver:
-vpp -fcxx-dump=, src/frontend/cplusplus/dump/dump.h)
+v++ -fcxx-dump=, src/frontend/cplusplus/dump/dump.h)
 against clang, on clang's parser tests (doc/PLAN-cxx-parse.md, V4-V6).
 
 Tests: clang/test/Parser/*.cpp and clang/test/CXX/**/*.cpp of the
@@ -11,7 +11,7 @@ option sets bench/cxx-pp.py reads), per run:
 
   tokens   -fcxx-dump=parser-tokens is -fcxx-dump=tokens byte for byte: the
            parser's token stream adds and loses nothing (V6)
-  crash    vpp ends with status 0 or 1, within the time
+  crash    v++ ends with status 0 or 1, within the time
            limit, never by a signal (V5; run it with --bin-dir build/ccs-asan)
   decls    where each declaration of the translation unit starts and ends:
            -fcxx-dump=declarations against the top-level declarations of
@@ -343,14 +343,14 @@ def compare_declarations(ours, theirs, main, error_lines, macros):
     return ''
 
 
-def check(test, opts, clang, vpp):
+def check(test, opts, clang, vxx):
     cwd = os.path.dirname(test)
     name = os.path.basename(test)
     lang = ['-x', 'c++']
     res = {'test': test, 'opts': opts, 'fail': []}
     # tokens: the stream through the parser is the lexer's
-    lt = run(cxxpp.vpp_command(vpp, 'tokens', opts, name, ['-fcxx-phase4-diagnostics-only']), cwd)
-    pt = run(cxxpp.vpp_command(vpp, 'parser-tokens', opts, name, ['-fcxx-phase4-diagnostics-only']), cwd)
+    lt = run(cxxpp.vxx_command(vxx, 'tokens', opts, name, ['-fcxx-phase4-diagnostics-only']), cwd)
+    pt = run(cxxpp.vxx_command(vxx, 'parser-tokens', opts, name, ['-fcxx-phase4-diagnostics-only']), cwd)
     if cxxpp.unsupported_edition(pt[0], pt[2]):
         res['skip'] = pt[2].strip()
         return res
@@ -362,7 +362,7 @@ def check(test, opts, clang, vpp):
         res['fail'].append(('tokens', f'line {i + 1}: tokens {a[i] if i < len(a) else "<end>"!r} '
                                       f'parser-tokens {b[i] if i < len(b) else "<end>"!r}'))
     # crash, and our declarations
-    ours = run(cxxpp.vpp_command(vpp, 'declarations,parser-stats', opts, name), cwd)
+    ours = run(cxxpp.vxx_command(vxx, 'declarations,parser-stats', opts, name), cwd)
     if ours[0] not in (0, 1):
         res['fail'].append(('crash', f'status {ours[0]}: {ours[2].strip().splitlines()[-1:]}'))
         return res
@@ -458,7 +458,7 @@ def check(test, opts, clang, vpp):
         res['fail'].append(('syntax', f'we reject the declaration at {b[0]}:{b[1]}, clang accepts it'))
     for b in res['syntax']['we_accept']:
         res['fail'].append(('syntax', f'we accept the declaration at {b[0]}:{b[1]}, clang rejects it'))
-    check_claims(test, opts, clang, vpp, res, {line for line, column in any_errors})
+    check_claims(test, opts, clang, vxx, res, {line for line, column in any_errors})
     if CLANG_SYNTAX_ERROR.search(c[2]):
         res['clang_syntax_error'] = True
         return res
@@ -506,21 +506,21 @@ template <class F> using function = F;
 """
 
 
-# None, or a function (vpp, output, opts, test) -> (returncode, stdout
-# bytes) that claim_lines asks instead of running vpp (the cxx-sema snapshot: one
+# None, or a function (v++, output, opts, test) -> (returncode, stdout
+# bytes) that claim_lines asks instead of running v++ (the cxx-sema snapshot: one
 # run's outputs)
-VPP_OUTPUT = None
+VXX_OUTPUT = None
 
 
-def claim_lines(vpp, output, opts, test, fields):
-    """the lines of vpp -fcxx-dump=OUTPUT about the test file itself, split
+def claim_lines(vxx, output, opts, test, fields):
+    """the lines of v++ -fcxx-dump=OUTPUT about the test file itself, split
     at tabs; bytes as characters, as the test file is read"""
     cwd = os.path.dirname(test)
-    if VPP_OUTPUT:
-        returncode, stdout = VPP_OUTPUT(vpp, output, opts, test)
+    if VXX_OUTPUT:
+        returncode, stdout = VXX_OUTPUT(vxx, output, opts, test)
     else:
         try:
-            out = subprocess.run(cxxpp.vpp_command(vpp, output, opts, os.path.basename(test)), cwd=cwd,
+            out = subprocess.run(cxxpp.vxx_command(vxx, output, opts, os.path.basename(test)), cwd=cwd,
                                  capture_output=True, timeout=TIMEOUT)
         except subprocess.TimeoutExpired:
             return []
@@ -544,12 +544,12 @@ def has_line_directive(lines):
     return any(LINE_DIRECTIVE.match(line) for line in lines)
 
 
-def check_claims(test, opts, clang, vpp, res, error_lines, expression_output='expression-claims',
+def check_claims(test, opts, clang, vxx, res, error_lines, expression_output='expression-claims',
                  declaration_output='declarator-claims', target=()):
     """V4b: see the module's docstring.  res['claims'] and
     res['declarators'] get the counts, res['fail'] one entry per refuted
     claim.  error_lines: the lines clang reports an error on in the test as
-    it is.  The claims are vpp's -fcxx-dump=EXPRESSION_OUTPUT (none if None)
+    it is.  The claims are v++'s -fcxx-dump=EXPRESSION_OUTPUT (none if None)
     and DECLARATION_OUTPUT (the analysis's: declaration-claims); target:
     options for clang after the triple."""
     counts = {'value': 0, 'type': 0, 'refuted': 0, 'unchecked': 0}
@@ -562,11 +562,11 @@ def check_claims(test, opts, clang, vpp, res, error_lines, expression_output='ex
     cwd = os.path.dirname(test)
     name = os.path.basename(test)
     claims = []
-    for place, e, p in (claim_lines(vpp, expression_output, opts, test, 4) if expression_output else []):
+    for place, e, p in (claim_lines(vxx, expression_output, opts, test, 4) if expression_output else []):
         row, column = map(int, place.split(':'))
         claims.append((row, column, e.strip(), p.strip()))
     declared = []
-    for said, place, kind, declared_name, claim in claim_lines(vpp, declaration_output, opts, test, 6):
+    for said, place, kind, declared_name, claim in claim_lines(vxx, declaration_output, opts, test, 6):
         row, column = map(int, place.split(':'))
         declared.append((row, column, tuple(map(int, said.split('-'))), kind, declared_name, claim))
     if not claims and not declared:
@@ -710,7 +710,7 @@ def mutants(test, n, seed):
             yield k, text[:a] + rnd.choice('([{)]}<>;') + text[a:]
 
 
-def check_mutants(test, opts, vpp, n):
+def check_mutants(test, opts, vxx, n):
     fails = []
     with tempfile.TemporaryDirectory() as td:
         for k, text in mutants(test, n, 0):
@@ -718,7 +718,7 @@ def check_mutants(test, opts, vpp, n):
             with open(path, 'w', encoding='utf-8') as f:
                 f.write(text)
             # the parse alone (parser-stats stops after it)
-            st, _, err = run(cxxpp.vpp_command(vpp, 'parser-stats', opts, path), os.path.dirname(test), timeout=10)
+            st, _, err = run(cxxpp.vxx_command(vxx, 'parser-stats', opts, path), os.path.dirname(test), timeout=10)
             if cxxpp.unsupported_edition(st, err):
                 break  # an edition vcc does not have: the run is skipped
             if st not in (0, 1):
@@ -740,7 +740,7 @@ def main():
     ap.add_argument('patterns', nargs='*')
     a = ap.parse_args()
     clang = cxxpp.find_clang()
-    vpp = cxxpp.find_vpp(a.bin_dir or os.environ.get('VCC_BIN'))
+    vxx = cxxpp.find_vxx(a.bin_dir or os.environ.get('VCC_BIN'))
     resource_include = os.path.join(
         subprocess.run([clang, '-print-resource-dir'], capture_output=True, text=True).stdout.strip(), 'include')
     jobs = []
@@ -761,16 +761,16 @@ def main():
         if not sets and (OURS in t or EXAMPLES in t):
             sets = [['-std=c++20']]
         # a test that includes a header of clang's resource directory
-        # (<stddef.h>, ...) finds it as clang -cc1 does; vpp gets -nostdinc
+        # (<stddef.h>, ...) finds it as clang -cc1 does; v++ gets -nostdinc
         extra = []
         if re.search(r'^\s*#\s*include\s*<', text, re.M):
             extra = ['-isystem', resource_include]
         for opts in sets:
             jobs.append((t, opts + extra))
     with concurrent.futures.ThreadPoolExecutor(a.j) as ex:
-        results = list(ex.map(lambda j: check(j[0], j[1], clang, vpp), jobs))
+        results = list(ex.map(lambda j: check(j[0], j[1], clang, vxx), jobs))
         if a.mutate:
-            results += list(ex.map(lambda j: check_mutants(j[0], j[1], vpp, a.mutate),
+            results += list(ex.map(lambda j: check_mutants(j[0], j[1], vxx, a.mutate),
                                    [j for i, j in enumerate(jobs) if j[0] != jobs[i - 1][0] or i == 0]))
     counts = {'tokens': 0, 'crash': 0, 'decls': 0, 'syntax': 0, 'claims': 0, 'unchecked': 0}
     claims = {'value': 0, 'type': 0, 'refuted': 0, 'unchecked': 0}

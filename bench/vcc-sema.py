@@ -1,14 +1,14 @@
 #!/usr/bin/env python3
 """vcc-sema.py: the vcc front end (parser + sema) over the kernel's C TUs.
 
-  bench/vcc-sema.py run [-j N] [--kernel] [PAT]     vpp -fsyntax-only on every C TU
-  bench/vcc-sema.py batch [-j N] [--kernel] [PAT]   the same in one vpp --batch process (~2 s, not ~35 s;
+  bench/vcc-sema.py run [-j N] [--kernel] [PAT]     v++ -fsyntax-only on every C TU
+  bench/vcc-sema.py batch [-j N] [--kernel] [PAT]   the same in one v++ --batch process (~2 s, not ~35 s;
                                                     shared caches across TUs, so also run `run` before a commit)
   bench/vcc-sema.py layout [-j N] [--kernel] [PAT]  vcc's layout/constant claims, checked by clang
   bench/vcc-sema.py warn [-j N] [--kernel] [PAT]    vcc's warnings (file:line:col: warning: ... [-Wflag]) against clang's
       (WFLAGS="-pedantic": extra flags for both; HIST=N: the N flags clang gives most that vcc misses)
 
-`layout` has vpp write _Static_assert lines (sizeof/_Alignof/offsetof of every
+`layout` has vxx write _Static_assert lines (sizeof/_Alignof/offsetof of every
 file-scope struct, union, enum and typedef, sizeof of every global, every
 enumerator's value and type) and appends them to clang's own -E output of the
 TU (work/ppref, from vcc-diff.py ref); clang -fsyntax-only on that file then
@@ -16,7 +16,7 @@ fails on any claim vcc got wrong.  clang's verdict is cached (build/src/layout-o
 keyed by the claims, the reference and the flags): a TU whose claims did not
 change is not checked by clang again; NOCACHE=1 checks all.
 
---bin-dir DIR (or VCC_BIN=DIR) picks the vpp binary, as in vcc-diff.py.
+--bin-dir DIR (or VCC_BIN=DIR) picks the v++ binary, as in vcc-diff.py.
 """
 import hashlib, os, re, subprocess, sys, tempfile, time
 from multiprocessing import Pool
@@ -24,7 +24,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import importlib.util
 spec = importlib.util.spec_from_file_location('vd', os.path.join(os.path.dirname(os.path.abspath(__file__)), 'vcc-diff.py'))
 vd = importlib.util.module_from_spec(spec); spec.loader.exec_module(vd)
-B, CL, VPP = vd.B, vd.CL, vd.VPP
+B, CL, VXX = vd.B, vd.CL, vd.VXX
 TMP = tempfile.mkdtemp(prefix='vcc-sema-')
 LCACHE = f'{vd.BIN}/layout-ok'
 
@@ -34,7 +34,7 @@ def c_tus(pat):
 def run(t):
     obj, a = t
     t0 = time.time()
-    p = subprocess.run([VPP, '-fsyntax-only'] + a, cwd=B, capture_output=True, text=True)
+    p = subprocess.run([VXX, '-fsyntax-only'] + a, cwd=B, capture_output=True, text=True)
     return obj, p.returncode, p.stderr[-2000:], time.time() - t0
 
 CHECK_FLAGS = re.compile(r'^(--target=|-std=|-f(un)?signed-char|-fms-extensions|-fms-anonymous-structs|-fexperimental-late-parse-attributes|-fno-strict-aliasing|-fshort-wchar|-m)')
@@ -42,7 +42,7 @@ CHECK_FLAGS = re.compile(r'^(--target=|-std=|-f(un)?signed-char|-fms-extensions|
 def layout(t):
     obj, a = t
     chk = f'{TMP}/{obj.replace("/", "__")}.chk'
-    p = subprocess.run([VPP, '--vcc-layout-checks', '-o', chk] + a, cwd=B, capture_output=True, text=True)
+    p = subprocess.run([VXX, '--vcc-layout-checks', '-o', chk] + a, cwd=B, capture_output=True, text=True)
     if p.returncode:
         return obj, p.returncode, 'vcc: ' + p.stderr[-1500:], 0
     flags = [x for x in a[:-1] if CHECK_FLAGS.match(x)]
@@ -78,7 +78,7 @@ def warn(t):
     every line vcc prints is one clang prints too (vcc may miss some of clang's)."""
     obj, a = t
     a = a + os.environ.get('WFLAGS', '').split()
-    p = subprocess.run([VPP, '-fsyntax-only', '-fno-color-diagnostics'] + a, cwd=B, capture_output=True, text=True)
+    p = subprocess.run([VXX, '-fsyntax-only', '-fno-color-diagnostics'] + a, cwd=B, capture_output=True, text=True)
     q = subprocess.run([CL, '-fsyntax-only', '-fno-color-diagnostics'] + [x for x in a if not x.startswith('-Wp,')],
                        cwd=B, capture_output=True, text=True)
     v, c = WLINE.findall(p.stderr), WLINE.findall(q.stderr)
@@ -101,7 +101,7 @@ if __name__ == '__main__':
         jf = f'{TMP}/jobs'
         with open(jf, 'w') as f:
             for obj, a in ts: f.write('\x1f'.join(['-', '-fsyntax-only'] + a) + '\n')
-        r = subprocess.run([VPP, '--batch', jf, '-j', str(j), '-C', B], stdout=subprocess.PIPE, text=True)
+        r = subprocess.run([VXX, '--batch', jf, '-j', str(j), '-C', B], stdout=subprocess.PIPE, text=True)
         print(r.stdout, end='' if r.stdout.endswith('\n') else '\n')
         os.unlink(jf); os.rmdir(TMP); sys.exit(r.returncode)
     with Pool(j) as pool:

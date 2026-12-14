@@ -1,4 +1,4 @@
-# Link and run each unit test (src/test/common, src/test/port) compiled by vpp for x86_64-pc-windows-msvc
+# Link and run each unit test (src/test/common, src/test/port) compiled by v++ for x86_64-pc-windows-msvc
 # (bench/msvc-self.py --tests puts the objects in C:\vccut.tgz): NAME-test.*.obj plus lib_*.obj, libvccrt.a.
 # Prints PASS/FAIL/LINK per test; the exit code is the number that did not pass.
 param([string]$Work = 'C:\vccut', [string]$Archive = 'C:\vccut.tgz')

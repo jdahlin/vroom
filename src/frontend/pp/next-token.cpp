@@ -13,14 +13,14 @@ int coverage_enabled;
 /* once: a thread that saw the flag but not pp_header_cache_memory_limit stored without a cap (TSan) */
 static void header_cache_environment_read()
 {
-    const char *m = getenv("VPP_HC_MAX_MB");
+    const char *m = getenv("VXX_HC_MAX_MB");
 
     if (m) {
         pp::header_cache_memory_limit = static_cast<size_t>(atol(m)) << 20;
     } else {
         pp::header_cache_memory_limit = static_cast<size_t>(8) << 30;
     }
-    pp::header_cache_disabled = getenv("VPP_NOHC") != nullptr;
+    pp::header_cache_disabled = getenv("VXX_NOHC") != nullptr;
     pp::coverage_enabled =
         getenv("VCC_DRCOV") || getenv("VCC_DRREC") || getenv("VCC_DR");
 }

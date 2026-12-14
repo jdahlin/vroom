@@ -1,5 +1,5 @@
 # Prints vcvars64's INCLUDE directories, one per line (bench/msvc-export-headers.sh copies them to build/msvc-win/N).
-# With -Out DIR the five vpp compiles with (MSVC, its VS include, UCRT, um, shared; bench/msvc_common.py) are copied to DIR\N here (a runner has no ssh to copy from).
+# With -Out DIR the five v++ compiles with (MSVC, its VS include, UCRT, um, shared; bench/msvc_common.py) are copied to DIR\N here (a runner has no ssh to copy from).
 param([string]$Out = '')
 . "$PSScriptRoot\msvc-common.ps1"
 Import-Vcvars

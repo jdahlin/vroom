@@ -169,7 +169,7 @@ fixpoints without a budget (the same rule as `codegen/flow/`).
 
 ### Text form, checking and interpreter
 
-- Printer and parser for a text form; `vpp -fvir-dump=STEP`.
+- Printer and parser for a text form; `v++ -fvir-dump=STEP`.
 - Verifier after every pass in test and sanitizer builds.
 - `virtest` runs named passes on `.vir` files; snapshots in
   `src/test/vir/`.
@@ -320,7 +320,7 @@ The pass switch is read per TU, not per process; a bad value fails the job.
 
 
 2026-11-13, dynamic VM review after `52b78073` (no compiler change):
-A frozen copy of vpp and fresh SQLite binaries in `work/vir-vm-audit/`;
+A frozen copy of v++ and fresh SQLite binaries in `work/vir-vm-audit/`;
 the VIR object is byte-identical to `promote-width-final`. Ryzen 7 9700X,
 CPU 7, same SQLite 3.50.4, -O2, THREADSAFE=0 and OMIT_LOAD_EXTENSION as
 above. Three alternating main samples, size 100: clang **1143.52 ms**, VIR
@@ -406,7 +406,7 @@ also point to Column: cursor/cacheStatus, header decoding and destination.
 Basis: `work/vir-vm-audit/{timing/summary.json,vir.perf,clang.perf,
 vir-annotate.txt,clang-annotate.txt,vm.vir,focus.json,mix-clean/mix.json}`.
 `mix.py` and `focus.py` in the same directory save the probes and raw perf
-counters; `mix-clean/mix.py` is the corrected class measurement.  Vpp SHA256
+counters; `mix-clean/mix.py` is the corrected class measurement.  Vxx SHA256
 `ff40d17baee9aec0b8ca7f60fe8e3111c10986ae2b98eeb19aac6c267f8fbbec`.
 No runtime win is claimed, no changes to the other session's source code.
 
@@ -1341,12 +1341,12 @@ After the first leaf slice, TSVC_2, SQLite 3.50.4, PostgreSQL 18.6
 (including psql), CPython 3.13.2 and zlib 1.4 were tried on Linux x86-64.
 Isolated build trees and all raw diagnostics are under
 `work/vir-x86-corpus/`; versions, commit ids and the compiler's hash are in
-`manifest.json`. `bench/vcc-vir-corpus.py` is a VPP wrapper that forces
+`manifest.json`. `bench/vcc-vir-corpus.py` is a VXX wrapper that forces
 x86-64/-O2/-g0, runs the verifier and the allocator check, and saves the
 command, working directory, time taken, errors and VIR coverage per
 compilation. `--summary DIR` writes `summary.json`; expected configure probes
 are kept apart from real TU errors. Use it as
-`VPP=$PWD/bench/vcc-vir-corpus.py VCC_VIR_CORPUS_LOG=DIR` with the projects'
+`VXX=$PWD/bench/vcc-vir-corpus.py VCC_VIR_CORPUS_LOG=DIR` with the projects'
 existing build rigs. System include paths can be given with
 `VCC_VIR_CORPUS_SYSINCLUDES` (otherwise the LLVM/Linux paths are discovered).
 
@@ -1499,7 +1499,7 @@ Every timed run produced the prior byte-identical SQLite object. A
 linked recursive query returned 500500, and bootstrap stages 2/3 matched.
 
 **SQLite codegen object swap (2026-11-14, 2c88c830).**
-Relinked vpp in both directions, replacing only obj/unity/codegen.o in
+Relinked v++ in both directions, replacing only obj/unity/codegen.o in
 the original ordered list of 29 objects. Both control relinks reproduced
 their original executable byte for byte. CPU 7, VCC_THREADS=1, SQLite
 3.50.4 -O2 -c, one warmup per binary followed by 32 measured compiles
@@ -1754,14 +1754,14 @@ builds used the same clang, x86-64 tuning and unity settings. Training compiled
 the assembler, C parser, preprocessor and codegen unity units with one worker
 and the usual SQLite benchmark backend settings. SQLite was held out.
 
-| Clang-built vpp | Median task-clock (24 rotated runs) | Instructions |
+| Clang-built v++ | Median task-clock (24 rotated runs) | Instructions |
 | --- | ---: | ---: |
 | Clang -O3 | 139.20 ms | 1139.9M |
 | ThinLTO | 139.03 ms | 1135.0M |
 | PGO | 132.81 ms | 1010.1M |
 | ThinLTO + PGO | 132.06 ms | 987.0M |
 
-Build the instrumented host vpp with VCC_PGO=-fprofile-instr-generate and
+Build the instrumented host v++ with VCC_PGO=-fprofile-instr-generate and
 collect profiles with LLVM_PROFILE_FILE containing %p. Merge with llvm-profdata
 merge and use VCC_PGO=-fprofile-instr-use=/absolute/path/to/merged.profdata in
 a fresh OUT. Add VCC_LTO=-flto=thin for the combined build. Bootstrap stages
@@ -2469,7 +2469,7 @@ whole VIR suite pass under ASan/UBSan (119/119); mutation test with seed 42
 passes 1,000/1,000. The other V1 gates and the VIR steps remain.
 
 Done: `src/vir/` (module `vir_SRC`, its own unity TU, linked only into
-`virtest`; nothing in `vpp`, `vccd` or `codegen/` changed).  `vir.h` (format,
+`virtest`; nothing in `v++`, `vccd` or `codegen/` changed).  `vir.h` (format,
 opcode table that the printer, parser and verifier share), construction with
 hash-consed constants, `vir_cfg`, `vir_dom` (Cooper-Harvey-Kennedy, pre/post
 per block), `vir_uses`, `vir_canon`, `print.c`, `parse.c`, `verify.c` (all 27
@@ -3045,7 +3045,7 @@ shortcomings in the code fixed:
 
 Branch `claude/vir-sqlite-optimization-acaf18`.  Measured on sqlite3.c `-O2`
 (the amalgamation, 1438 functions through VIR), instructions for the whole
-`vpp` process (the machine is shared: times are the minimum of nine runs).
+`v++` process (the machine is shared: times are the minimum of nine runs).
 
 | | Instructions | Emit, 1 thread | Emit, 8 threads |
 |---|---|---|---|
@@ -3603,10 +3603,10 @@ clang (the same `config.h`); vcc compiles all 2019 C files, clang links.
   | | wall | vs clang | CPU | vs clang |
   |---|---|---|---|---|
   | clang -O3 | 51.7 s | 1 | 292.8 s | 1 |
-  | vpp, direct, one process per file | 13.2 s | 3.9× | 71.2 s | 4.1× |
-  | vpp, VIR, one process per file | 14.6 s | 3.5× | 79.8 s | 3.7× |
-  | `vpp --batch`, direct | 0.97 s | 53× | 5.2 s | 57× |
-  | `vpp --batch`, VIR | 1.63 s | 32× | 9.1 s | 32× |
+  | v++, direct, one process per file | 13.2 s | 3.9× | 71.2 s | 4.1× |
+  | v++, VIR, one process per file | 14.6 s | 3.5× | 79.8 s | 3.7× |
+  | `v++ --batch`, direct | 0.97 s | 53× | 5.2 s | 57× |
+  | `v++ --batch`, VIR | 1.63 s | 32× | 9.1 s | 32× |
 
   The batch mode's 2022 objects and dependency files are byte-identical to
   those from one process per file (the harness checks it), and the objects are
@@ -3657,7 +3657,7 @@ klassificera ett värde.
 
 SQLite 3.50.4, hela sqlite3.c till x86-64 Linux-assembly, en tråd, glibc,
 SQLITE_THREADSAFE=0 och SQLITE_OMIT_LOAD_EXTENSION. Bas är f8662d04.
-Anrop är summan av malloc, calloc och realloc, räknade vid länkning av vpp.
+Anrop är summan av malloc, calloc och realloc, räknade vid länkning av v++.
 Tid och högsta RSS är medianer från åtta körningar per kombination med varm
 indata, samma CPU och blandad körordning, utan räknare.
 
@@ -3697,7 +3697,7 @@ passet lämnas med `longjmp`; minnet frigörs när emit-kontexten stängs.
 
 SQLite 3.50.4, `sqlite3.c`, 1 422 funktioner sänkta genom VIR. Före är
 `ee8154be`. Linux x86-64, Ryzen 7 9700X, clang 23, en kärna,
-`VCC_THREADS=1 VCC_VIR=bl vpp --target=x86_64-linux-gnu -O2 -S` med
+`VCC_THREADS=1 VCC_VIR=bl v++ --target=x86_64-linux-gnu -O2 -S` med
 `-DSQLITE_THREADSAFE=0 -DSQLITE_OMIT_LOAD_EXTENSION` och systemhuvuden
 som i `bench/sqlite/vir-x86.py`. Tolv omgångar med slumpad ordning,
 ny process per kompilering, varm filcache, utdata till /dev/null. Tid och

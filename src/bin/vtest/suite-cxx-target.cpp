@@ -1,4 +1,4 @@
-// The cxx-target suite: what vpp does for the Windows x64 targets of the C and C++ front ends,
+// The cxx-target suite: what v++ does for the Windows x64 targets of the C and C++ front ends,
 // with no object model behind them yet (replaces cxx-msvc-comdat.py, vcc-msvc-model.py,
 // cxx-win64-model.py and cxx-layout-ms.py).  The expectations that were clang's answers (the
 // LLP64 predefined macros, the record layouts of src/test/cxx/layout-ms: `// LAYOUT:` lines) are
@@ -39,7 +39,7 @@ struct Run {
     char *out = nullptr;
 };
 
-Run vpp_run(std::initializer_list<const char *> flags, const char *source,
+Run vxx_run(std::initializer_list<const char *> flags, const char *source,
             const char *extra = nullptr, const char *extra2 = nullptr)
 {
     Array<char *> args;
@@ -74,7 +74,7 @@ char *object_path(int index)
 
 char *selectany_judge()
 {
-    Run r = vpp_run({"--target=x86_64-pc-windows-msvc", "-x", "c++",
+    Run r = vxx_run({"--target=x86_64-pc-windows-msvc", "-x", "c++",
                      "-fms-extensions", "-S", "-o", "-"},
                     "src/test/cxx/target/msvc-selectany.cpp");
     /* the output is the assembly; -o - and the source order are the compile's own: rerun without
@@ -116,7 +116,7 @@ char *casts_judge()
         const char *should = "accepted";
         if (rejected)
             should = "an error";
-        Run r = vpp_run({triple, "-x", "c++", "-fsyntax-only"}, cast);
+        Run r = vxx_run({triple, "-x", "c++", "-fsyntax-only"}, cast);
         bool diagnosed =
             r.status == 1 && strstr(r.err, "integral type large enough");
         if (rejected != diagnosed || (!rejected && r.status))
@@ -127,7 +127,7 @@ char *casts_judge()
     const char *nul = "src/test/cxx/target/msvc-nullptr-to-small-int.cpp";
     for (const char *triple : std::array<const char *, 2>{
              "--target=x86_64-pc-windows-msvc", "--target=x86_64-linux-gnu"}) {
-        Run r = vpp_run({triple, "-x", "c++", "-fsyntax-only"}, nul);
+        Run r = vxx_run({triple, "-x", "c++", "-fsyntax-only"}, nul);
         if (r.status != 1 || !strstr(r.err, "integral type large enough"))
             return text_format("%s: reinterpret_cast<short>(nullptr) should "
                                "be an error: %s",
@@ -146,7 +146,7 @@ char *c_model_judge(int index)
             a = "-target";
             b = "x86_64-pc-windows-msvc";
         }
-        Run r = vpp_run({"-x", "c", "-std=c17", "-fsyntax-only"}, source, a, b);
+        Run r = vxx_run({"-x", "c", "-std=c17", "-fsyntax-only"}, source, a, b);
         if (r.status || *r.err)
             return text_format("MSVC C model rejected: %s", r.err);
         char *obj = object_path(index);
@@ -191,7 +191,7 @@ bool all_well_formed(const char *out)
 char *win64_judge(int index)
 {
     const char *source = "src/test/cxx/target/win64-llp64.cpp";
-    Run r = vpp_run({"--target=x86_64-w64-mingw32", "-x", "c++", "-std=c++20",
+    Run r = vxx_run({"--target=x86_64-w64-mingw32", "-x", "c++", "-std=c++20",
                      "-fsyntax-only", "-fcxx-dump=analysis"},
                     source);
     if (r.status || *r.err || !all_well_formed(r.out))
@@ -312,13 +312,13 @@ char *layout_judge(int index)
         return problem;
     if (!*expected)
         return text_dup("no layout annotations");
-    Run dump = vpp_run({"-x", "c++", "-std=c++20", "-fsyntax-only",
+    Run dump = vxx_run({"-x", "c++", "-std=c++20", "-fsyntax-only",
                         "-fcxx-dump=microsoft-layout-claims"},
                        relative);
     if (dump.status || strcmp(dump.out, expected))
         return text_format("expected:\n%sgot:\n%svpp stderr: %s", expected,
                            dump.out, dump.err);
-    Run msvc = vpp_run({"--target=x86_64-pc-windows-msvc", "-x", "c++",
+    Run msvc = vxx_run({"--target=x86_64-pc-windows-msvc", "-x", "c++",
                         "-std=c++20", "-fsyntax-only"},
                        relative);
     bool ok = false;
@@ -413,11 +413,11 @@ char *mangle_ms_judge(int index)
     if (!strcmp(expected, "\n") && !expected_refusals)
         return text_dup("no expectations");
     Run dump =
-        vpp_run({"--target=x86_64-pc-windows-msvc", "-x", "c++", "-std=c++20",
+        vxx_run({"--target=x86_64-pc-windows-msvc", "-x", "c++", "-std=c++20",
                  "-nostdinc", "-fsyntax-only", "-fcxx-dump=microsoft-symbols"},
                 relative);
     if (dump.status)
-        return text_format("vpp: %s", dump.err);
+        return text_format("v++: %s", dump.err);
     int refusals = 0;
     char *names = dump_names(dump.out, &refusals);
     char *missing = names_missing(expected, names);
@@ -451,7 +451,7 @@ char *mangle_ms_model_judge()
         if (!text)
             return text_format("cannot read %s", relative);
         char *expected = msvc_expected(text);
-        Run dump = vpp_run({"--target=x86_64-pc-windows-msvc", "-x", "c++",
+        Run dump = vxx_run({"--target=x86_64-pc-windows-msvc", "-x", "c++",
                             "-std=c++20", "-nostdinc", "-fsyntax-only",
                             "-fcxx-dump=symbols"},
                            relative);
@@ -539,7 +539,7 @@ char *mangle_ms_model_judge()
 }
 
 /* a generated file of random records whose static_asserts hold clang's layout: none may fail; the records
-   vpp refuses ([impl.msvc.layout]) are counted in the file's `// REFUSALS: N` line */
+   v++ refuses ([impl.msvc.layout]) are counted in the file's `// REFUSALS: N` line */
 char *random_layout_judge(int index)
 {
     const char *name = target.random_fixtures.v[index];
@@ -553,7 +553,7 @@ char *random_layout_judge(int index)
     if (!tag)
         return text_dup("no REFUSALS line");
     int wanted = atoi(tag + 13);
-    Run r = vpp_run({"--target=x86_64-pc-windows-msvc", "-x", "c++",
+    Run r = vxx_run({"--target=x86_64-pc-windows-msvc", "-x", "c++",
                      "-std=c++20", "-fsyntax-only"},
                     relative);
     int failed = 0, refused = 0;

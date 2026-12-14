@@ -1,5 +1,5 @@
 /*
- * vpp --rename-symbol FILE LINE:BYTE_COLUMN NEW [--commands F] [-j N]
+ * v++ --rename-symbol FILE LINE:BYTE_COLUMN NEW [--commands F] [-j N]
  *
  * Renames one C++ entity in every translation unit of a
  * compile_commands.json (doc/vref.md) and prints the patch on stdout.  It is
@@ -20,7 +20,7 @@
  *   4. a unified diff of the edited files, paths relative to the current
  *      directory, for git apply.
  *
- * vpp --rename-symbol --types [--enumerators] [--commands F] [-j N] [--part-bytes N]
+ * v++ --rename-symbol --types [--enumerators] [--commands F] [-j N] [--part-bytes N]
  *
  * The same pass for every type of the sources at once (types_main): each
  * struct, class, union, enum, alias and class or alias template whose name is
@@ -65,7 +65,7 @@ namespace
 {
     va_list a;
     va_start(a, format);
-    fputs("vpp: rename-symbol: ", stderr);
+    fputs("v++: rename-symbol: ", stderr);
     vfprintf(stderr, format, a);
     fputc('\n', stderr);
     va_end(a);
@@ -1077,7 +1077,7 @@ struct Options {
                                         patch of a rename the front end then
                                         rejects) */
     /* -isystem DIR: given to every job (the project's compiler knows
-       its own library's directories, vpp does not) */
+       its own library's directories, v++ does not) */
     Array<const char *> system_includes;
     /* --under DIR: --types renames only the types declared under it (a
        directory; the default is the current one) */
@@ -1119,9 +1119,9 @@ Options options_read(int argc, char **argv)
             refuse("unexpected argument %s", argv[i]);
     }
     if (!o.types && (!o.file || !o.location || !o.name))
-        refuse("usage: vpp --rename-symbol FILE LINE:BYTE_COLUMN NEW "
+        refuse("usage: v++ --rename-symbol FILE LINE:BYTE_COLUMN NEW "
                "[--commands compile_commands.json] [-j N] [--part-bytes N]\n"
-               "       vpp --rename-symbol --types [--enumerators] "
+               "       v++ --rename-symbol --types [--enumerators] "
                "[--commands F] [-j N] "
                "[--part-bytes N]");
     if (o.types && o.file)
@@ -1181,7 +1181,7 @@ void jobs_make()
         const Command &c = state.commands[i];
         Job j;
         j.c = &state.commands[i];
-        j.argv.append("vpp");
+        j.argv.append("v++");
         std::array<char, PATH_MAX> real_file;
         if (!port::path_real(c.file, real_file.data()))
             snprintf(real_file.data(), sizeof real_file, "%s", c.file);
@@ -1433,7 +1433,7 @@ size_t edits_plan(const Array<Record> &all, uint32_t key_file,
         if (!mine) {
             if (!any_bound && !renamed_spelling && unbound++ < 5)
                 fprintf(stderr,
-                        "vpp: rename-symbol: %s@%u: %s bound in no "
+                        "v++: rename-symbol: %s@%u: %s bound in no "
                         "translation unit\n",
                         where, offset, state.old_name);
             continue;
@@ -2229,14 +2229,14 @@ int types_main(const Options &o)
     for (size_t i = 0; i < type_entities.count; i++) {
         const TypeEntity &t = type_entities[i];
         if (t.why)
-            fprintf(stderr, "vpp: rename-symbol: %s@%u: %s stays: %s\n",
+            fprintf(stderr, "v++: rename-symbol: %s@%u: %s stays: %s\n",
                     state.files.names[t.key_file], t.key_offset,
                     state.spellings[t.old_spelling], t.why);
         else
             kept++;
     }
     fprintf(stderr,
-            "vpp: rename-symbol: %zu types, %zu occurrences in %zu files "
+            "v++: rename-symbol: %zu types, %zu occurrences in %zu files "
             "(%zu types left alone); %zu translation units, %zu jobs, %zu "
             "checked again\n",
             kept, occurrences, state.edits.count, type_entities.count - kept,
@@ -2307,7 +2307,7 @@ int rename_symbol_main(int argc, char **argv)
     }
     fflush(stdout);
     fprintf(stderr,
-            "vpp: rename-symbol: %zu occurrences in %zu files; %zu of %zu "
+            "v++: rename-symbol: %zu occurrences in %zu files; %zu of %zu "
             "translation units read (the rest cannot name it, by their "
             "dependency files), in %zu jobs, %zu checked again\n",
             occurrences, state.edits.count, read, units, state.jobs.count,

@@ -1,20 +1,20 @@
 /*
- * vpp: the preprocessor alone (the driver is driver_job_run in driver/job.cpp), for parity tests.
+ * v++: the preprocessor alone (the driver is driver_job_run in driver/job.cpp), for parity tests.
  *
- *   vpp [--cmp REF.i] [-o OUT] CLANG-ARGS...
- *   vpp --cmp-files OURS REF      compare two -E outputs
- *   vpp --lint [-fsyntax-only] CLANG-ARGS...
+ *   v++ [--cmp REF.i] [-o OUT] CLANG-ARGS...
+ *   v++ --cmp-files OURS REF      compare two -E outputs
+ *   v++ --lint [-fsyntax-only] CLANG-ARGS...
  *                                 the front end alone plus the style checks: each
  *                                 file-scope function and object defined in the
  *                                 main file must carry its module's prefix
  *                                 (frontend/c/naming-lint.cpp; the option is parsed
  *                                 in driver/cmdline.cpp, off in every other run)
- *   vpp --rename-symbol FILE LINE:COL NEW [--commands F] [-j N]
+ *   v++ --rename-symbol FILE LINE:COL NEW [--commands F] [-j N]
  *                                 rename a C++ entity in every translation unit
  *                                 of compile_commands.json, checked by running
  *                                 them again on the edited text; the patch on
  *                                 stdout (rename-symbol.cpp, doc/vref.md)
- *   vpp --batch JOBS [-j N] [-C DIR] [--cmp]
+ *   v++ --batch JOBS [-j N] [-C DIR] [--cmp]
  *                                 many TUs in one process on N threads (-j,
  *                                 else VCC_JOBS, else 6: the budget of the
  *                                 shared pool, nested emit included; one
@@ -27,7 +27,7 @@
  *       --stats F  one line per job to F: status, ms, instructions, cycles,
  *                  and instructions in cc_translation_unit_run / codegen_unit_emit / object write
  *                  (tab separated, last column the main file); vbench.py
- *   VPP_WARM=N   N untimed passes first (fills the token cache; profiling)
+ *   VXX_WARM=N   N untimed passes first (fills the token cache; profiling)
  */
 #include "port/path.h"
 #include "port/cpu.h"
@@ -72,21 +72,21 @@ struct VppJob {
     port::Perf total_counters, phase_counters[driver::DriverPhaseCount];
 };
 
-static VppJob *vpp_jobs;
-static int vpp_job_count, vpp_compare_mode, vpp_warmup;
-static const char *vpp_batch_directory;
+static VppJob *vxx_jobs;
+static int vxx_job_count, vxx_compare_mode, vxx_warmup;
+static const char *vxx_batch_directory;
 
-static int vpp_null_fd =
-    -1; /* /dev/null: the jobs' output and (without VPP_BATCH_ERR) diagnostics */
+static int vxx_null_fd =
+    -1; /* /dev/null: the jobs' output and (without VXX_BATCH_ERR) diagnostics */
 
 /* one TU of the batch, on whichever thread of the pool takes it */
-static void vpp_job_run(void *arg, size_t k)
+static void vxx_job_run(void *arg, size_t k)
 {
-    VppJob *j = &vpp_jobs[k];
-    driver::Environment e = {.cwd = vpp_batch_directory,
-                             .outfd = vpp_null_fd,
+    VppJob *j = &vxx_jobs[k];
+    driver::Environment e = {.cwd = vxx_batch_directory,
+                             .outfd = vxx_null_fd,
                              .errfd =
-                                 getenv("VPP_BATCH_ERR") ? 2 : vpp_null_fd};
+                                 getenv("VXX_BATCH_ERR") ? 2 : vxx_null_fd};
     port::Perf v0, ph0[driver::DriverPhaseCount];
     double t0 = 0.0;
 
@@ -107,13 +107,13 @@ static void vpp_job_run(void *arg, size_t k)
    whose threads get a stack as large as main's, so that a TU nests as deep
    in a batch as it does alone; emit helpers (VCC_THREADS) come from the same
    budget, so they only run when TUs leave threads idle */
-static void vpp_pass_run(int nthr)
+static void vxx_pass_run(int nthr)
 {
-    port::task_parallel_for(static_cast<size_t>(vpp_job_count), nthr,
-                            vpp_job_run, nullptr, 0);
+    port::task_parallel_for(static_cast<size_t>(vxx_job_count), nthr,
+                            vxx_job_run, nullptr, 0);
 }
 
-static int vpp_batch_run(const char *file, int nthr, const char *statsf)
+static int vxx_batch_run(const char *file, int nthr, const char *statsf)
 {
     int fd = port::file_open_read(file);
     port::FileStat st;
@@ -134,10 +134,10 @@ static int vpp_batch_run(const char *file, int nthr, const char *statsf)
     s[st.st_size] = 0;
     port::file_close(fd);
     for (char *c = s; *c; c++)
-        vpp_job_count += *c == '\n';
-    vpp_jobs = static_cast<VppJob *>(
-        calloc(static_cast<size_t>(vpp_job_count), sizeof(*vpp_jobs)));
-    vpp_job_count = 0;
+        vxx_job_count += *c == '\n';
+    vxx_jobs = static_cast<VppJob *>(
+        calloc(static_cast<size_t>(vxx_job_count), sizeof(*vxx_jobs)));
+    vxx_job_count = 0;
     for (char *l = s; *l; l = e + 1) {
         int n = 1;
         char *ref = nullptr, *c = nullptr;
@@ -149,12 +149,12 @@ static int vpp_batch_run(const char *file, int nthr, const char *statsf)
         *e = 0;
         for (c = l; *c; c++)
             n += *c == 0x1f;
-        j = &vpp_jobs[vpp_job_count++];
+        j = &vxx_jobs[vxx_job_count++];
         j->argv = static_cast<char **>(
             calloc(static_cast<size_t>(n) + 5, sizeof(char *)));
         ref = strsep(&l, "\x1f");
-        j->argv[j->argc++] = literal_argument("vpp");
-        if (vpp_compare_mode) {
+        j->argv[j->argc++] = literal_argument("v++");
+        if (vxx_compare_mode) {
             j->argv[j->argc++] = literal_argument("--cmp");
             j->argv[j->argc++] = ref;
         } else {
@@ -167,24 +167,24 @@ static int vpp_batch_run(const char *file, int nthr, const char *statsf)
     common::keep_min(nthr, 64);
     common::keep_max(nthr, 1);
     port::task_budget_set(nthr);
-    vpp_null_fd = port::file_open_write("/dev/null");
-    for (int w = 0; w < vpp_warmup; w++)
-        vpp_pass_run(nthr);
+    vxx_null_fd = port::file_open_write("/dev/null");
+    for (int w = 0; w < vxx_warmup; w++)
+        vxx_pass_run(nthr);
     t0 = port::clock_seconds();
-    vpp_pass_run(nthr);
+    vxx_pass_run(nthr);
     wall = port::clock_seconds() - t0;
-    for (int i = 0; i < vpp_job_count; i++) {
-        sum += vpp_jobs[i].milliseconds;
-        tot.ins += vpp_jobs[i].total_counters.ins;
-        tot.cyc += vpp_jobs[i].total_counters.cyc;
+    for (int i = 0; i < vxx_job_count; i++) {
+        sum += vxx_jobs[i].milliseconds;
+        tot.ins += vxx_jobs[i].total_counters.ins;
+        tot.cyc += vxx_jobs[i].total_counters.cyc;
         for (int k = 0; k < driver::DriverPhaseCount; k++) {
-            ph[k].ins += vpp_jobs[i].phase_counters[k].ins;
-            ph[k].cyc += vpp_jobs[i].phase_counters[k].cyc;
+            ph[k].ins += vxx_jobs[i].phase_counters[k].ins;
+            ph[k].cyc += vxx_jobs[i].phase_counters[k].cyc;
         }
-        if (vpp_jobs[i].status) {
+        if (vxx_jobs[i].status) {
             if (bad++ < 10)
                 fprintf(stderr, "failed: %s\n",
-                        vpp_jobs[i].argv[vpp_jobs[i].argc - 1]);
+                        vxx_jobs[i].argv[vxx_jobs[i].argc - 1]);
         }
     }
     {
@@ -212,7 +212,7 @@ static int vpp_batch_run(const char *file, int nthr, const char *statsf)
 
         printf("%d/%d ok; wall %.0f ms on %d threads, job sum %.0f ms; cpu "
                "user %.2f s sys %.2f s\n",
-               vpp_job_count - bad, vpp_job_count, wall * 1e3, nthr, sum,
+               vxx_job_count - bad, vxx_job_count, wall * 1e3, nthr, sum,
                ru.user_seconds, ru.system_seconds);
         printf(
             "perf: %llu instructions, %llu cycles (jobs); cc_run %llu, emit "
@@ -244,8 +244,8 @@ static int vpp_batch_run(const char *file, int nthr, const char *statsf)
             perror(statsf);
             return 2;
         }
-        for (int i = 0; i < vpp_job_count; i++) {
-            VppJob *j = &vpp_jobs[i];
+        for (int i = 0; i < vxx_job_count; i++) {
+            VppJob *j = &vxx_jobs[i];
             const char *mf = j->argv[j->argc - 1];
 
             for (int k = j->argc - 1; k > 0; k--)
@@ -272,7 +272,7 @@ static int vpp_batch_run(const char *file, int nthr, const char *statsf)
 }
 
 /* the link of driver_mingw_link_run: the vlink beside this program */
-static int vpp_vlink_spawn(int argc, char **argv, void *ctx)
+static int vxx_vlink_spawn(int argc, char **argv, void *ctx)
 {
     char self[4096], path[4200];
 
@@ -289,7 +289,7 @@ static int vpp_vlink_spawn(int argc, char **argv, void *ctx)
 }
 
 enum { OptCmpFiles = 1, OptBatch, OptJ, OptC, OptCmp, OptWarm, OptStats };
-static constexpr common::CmdlibOption vpp_options[] = {
+static constexpr common::CmdlibOption vxx_options[] = {
     {.id = OptCmpFiles,
      .spelling = "--cmp-files",
      .metavar = "FILE",
@@ -409,7 +409,7 @@ int main(int argc, char **argv)
                      argv[i + 1]);
             found = true;
         }
-        /* a second prefix text is not part of the image; elsewhere vpp is
+        /* a second prefix text is not part of the image; elsewhere v++ is
            position independent and an image's addresses would be stale */
         for (int i = 1; i < argc; i++)
             if (!strcmp(argv[i], "-include") || !strcmp(argv[i], "-imacros"))
@@ -429,8 +429,8 @@ int main(int argc, char **argv)
     }
     if (common::cmdlib_wants_help(argc, argv)) {
         common::cmdlib_print_help(
-            "Usage: vpp [compiler options] INPUT | --batch LIST [OPTIONS]",
-            vpp_options);
+            "Usage: v++ [compiler options] INPUT | --batch LIST [OPTIONS]",
+            vxx_options);
         driver::compiler_options_print();
         return 0;
     }
@@ -439,10 +439,10 @@ int main(int argc, char **argv)
         return rename_symbol_main(argc - 2, argv + 2);
 
     driver::Environment e = {.outfd = 1, .errfd = 2};
-    const char *w = getenv("VPP_WARM");
+    const char *w = getenv("VXX_WARM");
 
     int command =
-        common::cmdlib_match(vpp_options, argc - 1, argv + 1, nullptr);
+        common::cmdlib_match(vxx_options, argc - 1, argv + 1, nullptr);
     if (argc == 4 && command == OptCmpFiles) {
         int fd = port::file_open_read(argv[2]);
         port::FileStat st;
@@ -462,19 +462,19 @@ int main(int argc, char **argv)
 
         for (int i = 3; i < argc; i++) {
             int option =
-                common::cmdlib_match(vpp_options, argc - i, argv + i, nullptr);
+                common::cmdlib_match(vxx_options, argc - i, argv + i, nullptr);
             if (option == OptJ)
                 nthr = atoi(argv[++i]);
             else if (option == OptC)
-                vpp_batch_directory = argv[++i];
+                vxx_batch_directory = argv[++i];
             else if (option == OptCmp)
-                vpp_compare_mode = 1;
+                vxx_compare_mode = 1;
             else if (option == OptWarm)
-                vpp_warmup = atoi(argv[++i]);
+                vxx_warmup = atoi(argv[++i]);
             else if (option == OptStats)
                 statsf = argv[++i];
         }
-        return vpp_batch_run(argv[2], nthr, statsf);
+        return vxx_batch_run(argv[2], nthr, statsf);
     }
 
     for (int r = w ? atoi(w) : 0; r > 0; r--) {
@@ -490,7 +490,9 @@ int main(int argc, char **argv)
         driver::job_run(n, av, &q);
     }
     if (driver::mingw_link_wanted(argc, argv))
-        return driver::mingw_link_run(argc, argv, &e, vpp_vlink_spawn, nullptr);
+        return driver::mingw_link_run(argc, argv, &e, vxx_vlink_spawn, nullptr);
+    if (driver::linux_link_wanted(argc, argv))
+        return driver::linux_link_run(argc, argv, &e, vxx_vlink_spawn, nullptr);
     /* one job, then the process ends: its C++ tables need not be freed
        one object at a time (as clang's -disable-free) */
     cplusplus::process_ends_after_job = true;

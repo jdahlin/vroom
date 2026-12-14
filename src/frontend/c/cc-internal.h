@@ -580,7 +580,7 @@ CC_PRIVATE void scope_prototype_bindings_save(cc::Context *c, uint32_t s);
 CC_PRIVATE void unused_statics_report(cc::Context *c);
 CC_PRIVATE void unused_typedefs_report(cc::Context *c);
 CC_PRIVATE void
-lint_naming_report(cc::Context *c); /* naming-lint.c: vpp --lint */
+lint_naming_report(cc::Context *c); /* naming-lint.c: v++ --lint */
 CC_PRIVATE uint32_t symbol_new(cc::Context *c, int kind, uint32_t name,
                                cc::AstQualifiedType ty, uint32_t loc);
 CC_PRIVATE void symbol_bind(cc::Context *c, uint32_t s);

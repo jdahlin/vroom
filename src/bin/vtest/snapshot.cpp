@@ -175,7 +175,7 @@ Captured compile_run(const Case &c, const Probe &p, const char *tag,
     return r;
 }
 
-/* the text without the job's working directory in front of its paths (vpp, run in that directory, writes them relative) */
+/* the text without the job's working directory in front of its paths (v++, run in that directory, writes them relative) */
 char *replace_all(const char *text, const char *from, const char *to)
 {
     size_t from_length = strlen(from);

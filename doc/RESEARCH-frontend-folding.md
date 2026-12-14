@@ -134,7 +134,7 @@ before.
 
 A scratch build with three relaxed atomic counters (walker integer
 operations, walker folds of two constant operands, VIR `rules.cpp` late
-folds), `vpp -c` one TU at a time, `nice`:
+folds), `v++ -c` one TU at a time, `nice`:
 
 | Input | Level | walker integer ops | folded by walker | VIR late folds |
 |---|---|---:|---:|---:|

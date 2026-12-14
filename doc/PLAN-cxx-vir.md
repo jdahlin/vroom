@@ -240,7 +240,7 @@ Recommendation: **A for C++, with two cheap shortcuts.**
   this removes, costs the same order today.  P10 of PLAN-vir-passes.md
   (pipeline +58% instructions on SQLite -O2) is the place to measure it;
   CV2's gate (below) is the plan's one performance threshold: user-mode
-  instructions of full `vpp -c` compiles grow by at most 0.5%, since the C AST build and the walk go away.
+  instructions of full `v++ -c` compiles grow by at most 0.5%, since the C AST build and the walk go away.
 - Option B stays possible later inside the library (a `Variable` API) if
   `promote` shows up in profiles; the front-end interface does not change.
 
@@ -288,7 +288,7 @@ Each step's gate: vtest suite cxx-run -j 2 -O 0123`, `bench/vcc-abi.py`
 (cxx cases), `vtest suite cxx-mangle-unit`, `bench/vcc-eh.py -O 0123` (both
 targets) and `--lsda`, `vtest suite cxx-run`, `vtest suite cxx-debug-lines`,
 `bench/stockfish/run.py` (node count = clang's, and its compile CPU
-time), user-mode instructions of full `vpp -c` compiles of
+time), user-mode instructions of full `v++ -c` compiles of
 `src/test/cxx/run` against a run saved before the step
 (`bench/cxx-fe-bench.py --compile 2 --vflags -fvir-cxx=on --save F`, then
 `--against F`; budget +0.5% per step, net negative at CV8), V8 d8 TUs
@@ -298,7 +298,7 @@ time), user-mode instructions of full `vpp -c` compiles of
 This document, and where a C++ compile's time goes today.  Status: done
 2026-12-08.
 
-Baseline (perf, self time by stage, x86-64 host, this branch's `vpp`,
+Baseline (perf, self time by stage, x86-64 host, this branch's `v++`,
 Stockfish 17.1 TUs, `-x c++ -std=c++17` against libc++):
 
 | TU, level | lex/pp/parse/sema | `lower/` | C AST | walker | pre-IR | VIR + back end | libc etc. |

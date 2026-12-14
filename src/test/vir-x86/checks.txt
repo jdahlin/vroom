@@ -1,5 +1,5 @@
 # Each section: a C file of src/test/vcc, compiled at -O3 and -O2 (levels=3: -O3 only) with the VIR checks and
-# reports on, run as assembly and as vpp's own object against FILE.expected[-LABEL] (clang -O2's output, taken once).
+# reports on, run as assembly and as v++'s own object against FILE.expected[-LABEL] (clang -O2's output, taken once).
 # Directives (FN, A,B: function names):  lowered NAMES   in FN TEXT   notin FN TEXT   re FN REGEX   notre FN REGEX
 #   count FN N TEXT   countre FN N REGEX   atmost FN N REGEX   vectorized NAMES        @T@ = a call or a jmp to a function
 @ vir_x86_leaf.c

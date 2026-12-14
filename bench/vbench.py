@@ -15,8 +15,8 @@ are printed too but are only trustworthy in an A/B run (`ab`, alternating).
                                   more than PCT (default 1) or twice the noise (TODO.md T0)
   vbench.py mkbase [REV]          build REV's src/ (default: merge-base with main)
                                   into work/vbench/base/<sha>/; prints the bin dir
-  vbench.py pick TSV              choose the corpus from a `vpp --batch --stats`
-                                  profile of all TUs (-c, VPP_NOHC=1 VCC_NODC=1)
+  vbench.py pick TSV              choose the corpus from a `v++ --batch --stats`
+                                  profile of all TUs (-c, VXX_NOHC=1 VCC_NODC=1)
 
 Modes (default: all; one thread each):
   lex   lextest core: lexing + interning of the 3 225 build files, pre-mapped
@@ -72,7 +72,7 @@ def corpus(quick):
     return [(n, by[n]) for n in names]
 
 def jobfile(tus, extra, d, out=None):
-    """a vpp --batch job file; out(obj) -> output path or None (discarded)"""
+    """a v++ --batch job file; out(obj) -> output path or None (discarded)"""
     p = f'{d}/jobs-{abs(hash((tuple(extra), out is None)))}'
     with open(p, 'w') as f:
         for o, a in tus:
@@ -81,9 +81,16 @@ def jobfile(tus, extra, d, out=None):
 
 # ---------------- running ----------------
 
-def vpp_batch(bin, jobs, env, warm=0, j=1, stats=None):
+def driver_name(bin):
+    """v++, or vpp in a baseline built before the rename (its environment names carry the old prefix)"""
+    if os.path.exists(f'{bin}/v++'): return 'v++'
+    return 'vpp'
+
+def vxx_batch(bin, jobs, env, warm=0, j=1, stats=None):
     e = dict(os.environ, **env)
-    cmd = [f'{bin}/vpp', '--batch', jobs, '-j', str(j), '-C', B, '--warm', str(warm)]
+    if driver_name(bin) == 'vpp':
+        for k, v in env.items(): e[k.replace('VXX_', 'VPP_', 1)] = v
+    cmd = [f'{bin}/{driver_name(bin)}', '--batch', jobs, '-j', str(j), '-C', B, '--warm', str(warm)]
     if stats: cmd += ['--stats', stats]
     t0 = time.time()
     p = subprocess.run(cmd, env=e, capture_output=True, text=True)
@@ -91,7 +98,7 @@ def vpp_batch(bin, jobs, env, warm=0, j=1, stats=None):
     m = re.search(r'perf: (\d+) instructions, (\d+) cycles \(jobs\); cc_run (\d+), emit (\d+), obj (\d+) instructions; emit (\d+) cycles', p.stdout)
     ok = re.search(r'(\d+)/(\d+) ok', p.stdout)
     if p.returncode or not m or not ok or ok.group(1) != ok.group(2):
-        die(f'vpp --batch failed ({p.returncode}):\n{p.stdout[-2000:]}{p.stderr[-2000:]}')
+        die(f'v++ --batch failed ({p.returncode}):\n{p.stdout[-2000:]}{p.stderr[-2000:]}')
     ins, cyc, cc, em, ob, emc = map(int, m.groups())
     return dict(ins=ins, cyc=cyc, cc=cc, emit=em, obj=ob, emit_cyc=emc, wall=wall)
 
@@ -118,7 +125,7 @@ def inproc(out):
     h = re.search(r'hash: (\S+)', out)
     return dict(ins=int(m.group(1)), cyc=int(m.group(2))), h.group(1) if h else None
 
-NOC = {'VPP_NOHC': '1', 'VCC_NODC': '1'}
+NOC = {'VXX_NOHC': '1', 'VCC_NODC': '1'}
 
 def run_mode(mode, bin, quick, d, stats=None):
     """one measurement: dict(ins, cyc, wall, ...); ins is the metric"""
@@ -139,24 +146,24 @@ def run_mode(mode, bin, quick, d, stats=None):
         return r
     tus = corpus(quick)
     if mode == 'pp':
-        return vpp_batch(bin, jobfile(tus, ['--vcc-tokhash'], d), dict(NOC, VPP_TOKCOUNT='1'), warm=1, stats=stats)
+        return vxx_batch(bin, jobfile(tus, ['--vcc-tokhash'], d), dict(NOC, VXX_TOKCOUNT='1'), warm=1, stats=stats)
     if mode == 'pphc':
-        return vpp_batch(bin, jobfile(tus, ['--vcc-tokhash'], d), {'VPP_TOKCOUNT': '1'}, stats=stats)
+        return vxx_batch(bin, jobfile(tus, ['--vcc-tokhash'], d), {'VXX_TOKCOUNT': '1'}, stats=stats)
     if mode == 'fe':
-        return vpp_batch(bin, jobfile(tus, ['-fsyntax-only'], d), NOC, warm=1, stats=stats)
+        return vxx_batch(bin, jobfile(tus, ['-fsyntax-only'], d), NOC, warm=1, stats=stats)
     if mode == 'cc':
-        return vpp_batch(bin, jobfile(tus, ['-c'], d), NOC, warm=1, stats=stats)
+        return vxx_batch(bin, jobfile(tus, ['-c'], d), NOC, warm=1, stats=stats)
     if mode == 'emit':
-        r = vpp_batch(bin, jobfile(tus, ['-c'], d), NOC, warm=1, stats=stats)
+        r = vxx_batch(bin, jobfile(tus, ['-c'], d), NOC, warm=1, stats=stats)
         r['ins'], r['cyc'] = r['emit'], r['emit_cyc']
         return r
     if mode == 'real':
-        return vpp_batch(bin, jobfile(tus, ['-c'], d), {}, stats=stats)
+        return vxx_batch(bin, jobfile(tus, ['-c'], d), {}, stats=stats)
     die(f'unknown mode {mode}')
 
 def as_inputs():
-    fs = sorted(f'{W}/asref/{f}' for f in os.listdir(f'{W}/asref') if f.endswith('.vpp.s'))
-    if not fs: die(f'no {W}/asref/*.vpp.s (bench/vas-diff.py ref --vpp)')
+    fs = sorted(f'{W}/asref/{f}' for f in os.listdir(f'{W}/asref') if f.endswith('.vxx.s'))
+    if not fs: die(f'no {W}/asref/*.vxx.s (bench/vas-diff.py ref --vxx)')
     return fs
 
 def fmt(r):
@@ -229,7 +236,7 @@ def sha(path):
 
 def bin_key(bin):
     h = hashlib.sha256()
-    for t in ('vpp', 'lextest', 'vasm', 'vlink'): h.update(open(f'{bin}/{t}', 'rb').read())
+    for t in (driver_name(bin), 'lextest', 'vasm', 'vlink'): h.update(open(f'{bin}/{t}', 'rb').read())
     return h.hexdigest()[:16]
 
 def hashes(bin, quick):
@@ -242,7 +249,7 @@ def hashes(bin, quick):
                  ('layout', ['--vcc-layout-checks'], NOC), ('obj', ['-c'], NOC), ('objhc', ['-c'], {})]
         for k, extra, env in kinds:
             os.makedirs(f'{d}/{k}')
-            vpp_batch(bin, jobfile(tus, extra, d, out=lambda o, k=k: name(o, k)), env, j=4)
+            vxx_batch(bin, jobfile(tus, extra, d, out=lambda o, k=k: name(o, k)), env, j=4)
             for o, _ in tus: out[f'{k}:{o}'] = sha(name(o, k))
         p = subprocess.run([f'{bin}/lextest', 'core', f'{W}/lex-files.txt', '1'], capture_output=True, text=True)
         out['lex'] = inproc(p.stdout)[1]

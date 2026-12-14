@@ -45,9 +45,9 @@ runs, when:
 - the job is not `-fsyntax-only` (`!job->syntax || job->emit || job->layout`;
   `-S` also sets `syntax`).  The error is
   `vcc: error: VCC_FIELD_USES needs -fsyntax-only`;
-- `VCC_EAGER`, `VCC_NODC` or `VPP_NOHC` is missing from the process
+- `VCC_EAGER`, `VCC_NODC` or `VXX_NOHC` is missing from the process
   environment.  The error is
-  `vcc: error: VCC_FIELD_USES needs VCC_EAGER=1 VCC_NODC=1 VPP_NOHC=1`.
+  `vcc: error: VCC_FIELD_USES needs VCC_EAGER=1 VCC_NODC=1 VXX_NOHC=1`.
   Each of the three hides tokens from the parser:
   - a lazy body (`lazy_ok`, `frontend/c/lazy-body.c`) of a header's unused
     static function is never parsed;
@@ -60,15 +60,15 @@ runs, when:
   All three are read once per process with `getenv`, so the mode cannot
   switch them off for one job; requiring them makes sure no token is hidden.
   Under vccd they are normally not set, so the job is refused there.  The
-  mode runs with `vpp`, one process per TU.
+  mode runs with `v++`, one process per TU.
 
 Otherwise `job_compile` sets a new member of `cc_opts`,
 `const char *field_uses` (the path of the selection file).  It goes after
 `outfd`, so that it is not part of the declaration-cache key (the members
 before `outfd` are).  `cc_run` passes it to `cc_field_uses_begin`.
 
-`vpp --batch` is not supported: its jobs write to `/dev/null`
-(`bin/vpp/vpp.c`), and a batch shares the caches the mode needs off.
+`v++ --batch` is not supported: its jobs write to `/dev/null`
+(`bin/v++/v++.c`), and a batch shares the caches the mode needs off.
 
 **Open question for the owner:** should this become a command-line developer
 option such as `--vcc-layout-checks`, for example `--vcc-field-uses=FILE`?
@@ -230,7 +230,7 @@ as `macro` and the invocation is not edited.
 ### 1.5 Output
 
 The mode writes to the job's output (`co.outfd`, which is stdout for
-`vpp -fsyntax-only`), with one `write` at the end of the TU.  The writer is
+`v++ -fsyntax-only`), with one `write` at the end of the TU.  The writer is
 `cc_field_uses_finish`, called from `cc_run` after `unused_typedefs` and
 before `cc_free`.
 
@@ -328,11 +328,11 @@ access, which should be lost in the noise.
 
 ## 3. Running it over the tree
 
-### 3.1 What vpp parses today
+### 3.1 What v++ parses today
 
 Measured on main at ddbb6413, macOS arm64.  The compile commands of
 `make -C src vcc` were taken from `make -n -B`; in each, the compiler was
-replaced by `build/src/vpp -fsyntax-only`, and `-c`, `-o` and `-MMD -MP` were
+replaced by `build/src/v++ -fsyntax-only`, and `-c`, `-o` and `-MMD -MP` were
 dropped.
 
 | Configuration | TUs | Fail |
@@ -340,7 +340,7 @@ dropped.
 | file by file (`VCC_UNITY=`), host flags | 337 | 0 |
 | unity (`obj/unity/*.c` and the files outside modules) | 52 | 0 |
 | file by file, `-mcpu=apple-m1` replaced by `--target=x86_64-apple-darwin` (the `__x86_64__` paths, with the macOS SDK) | 337 | 0 |
-| file by file with `VCC_EAGER=1 VCC_NODC=1 VPP_NOHC=1` | 337 | 0 |
+| file by file with `VCC_EAGER=1 VCC_NODC=1 VXX_NOHC=1` | 337 | 0 |
 | the same with `-fsanitize=address,undefined` / `-fsanitize=thread` | 337 + 337 | 0 |
 | `VCC_WASM=1`: the 14 extra TUs (`arch/wasm/`, `ld/wasmld.c`, `platform/wasm/wasm.c`) | 14 | 0 |
 | `bin/vcc/shim.c -DVSH` (the vsh shim, built without `-c`) | 1 | 0 |
@@ -372,13 +372,13 @@ src/tools/field-uses.py SELECTION [--config NAME]... [-j N] [-o REPORT.tsv]
 src/tools/field-uses.py SELECTION --commands FILE [-o REPORT.tsv]   # tests: one "CWD<TAB>COMMAND" per line
 ```
 
-1. **Build vpp** with `make -C src -j N vcc` (the host's default `OUT`:
+1. **Build v++** with `make -C src -j N vcc` (the host's default `OUT`:
    `build/src` or `build/linux/src`).
 2. **Collect the TU command lines** for each configuration from
    `make -C src -n -B TARGET VARS OUT=TMP CCACHE=`:
    - every line with `-c X.c`;
    - the compile-and-link lines whose inputs are `.c` files (the shims,
-     `make fuzz`), with one vpp run per `.c` file.
+     `make fuzz`), with one v++ run per `.c` file.
 
    The unity sources are generated for real first, with
    `make -C src OUT=TMP TMP/obj/unity/MOD.c ...` for the names the dry run
@@ -402,7 +402,7 @@ src/tools/field-uses.py SELECTION --commands FILE [-o REPORT.tsv]   # tests: one
    On Linux, `files` and the others use the Linux host: aarch64 in the
    container, x86-64 natively.
 4. **Run each TU** in `src/`, with
-   `VCC_FIELD_USES=SELECTION VCC_EAGER=1 VCC_NODC=1 VPP_NOHC=1`, `-j N` at a
+   `VCC_FIELD_USES=SELECTION VCC_EAGER=1 VCC_NODC=1 VXX_NOHC=1`, `-j N` at a
    time, under `nice -n 10`.  A TU that exits non-zero or prints
    `tu ... errors` fails the whole run, and its command is printed.
 5. **Merge the reports:**
@@ -625,7 +625,7 @@ arm64 and asan jobs.  The cases include at least:
 Proof: the unity and file-by-file builds; `vcc-ctests.py`; `vcc-same.py`
 byte-identical; `vbench.py gate` within 1 % (the hooks are on parser paths);
 the parity and sema runs from AGENTS.md if `work/` is usable; premerge.
-`field-uses.py` only arrives in PR 2, so PR 1 also shows, by running vpp by
+`field-uses.py` only arrives in PR 2, so PR 1 also shows, by running v++ by
 hand, that one `files` TU and one unity TU of the assembler print the
 expected uses of `as_context.cur`.
 

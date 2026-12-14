@@ -48,7 +48,7 @@ option(VCC_REFACTOR "Occurrence recording for vref (-DVCC_REFACTOR; vref's own b
 set(VCC_LTO "" CACHE STRING "LTO flag, e.g. -flto=thin (off: the split modules are one TU each)")
 set(VCC_PGO "" CACHE STRING "PGO flag: -fprofile-instr-generate, or -fprofile-instr-use=/abs/merged.profdata")
 set(VCC_HOST_CPU "" CACHE STRING "Host CPU flags (default: -mcpu=native or apple-m1 on arm64, -march=x86-64 -mtune=generic on x86-64)")
-set(VCCRT_CC "" CACHE STRING "vccrt: the target compiler (runtime/build.sh's CC; default vcc's own vpp)")
+set(VCCRT_CC "" CACHE STRING "vccrt: the target compiler (runtime/build.sh's CC; default vcc's own v++)")
 set(VCCRT_AR "" CACHE STRING "vccrt: the archiver (runtime/build.sh's AR; default vcc's own var)")
 # ccache, when installed, for every compile (rebuilds after a switch of branch or a clean
 # are mostly hits); -DVCC_CCACHE=OFF compiles without it
@@ -419,20 +419,20 @@ set(VLINK_LD ld_parts ld_main)
 set(LD_LIB ld_parts)
 
 # ---- the tools (make vcc) ----
-set(vpp_sources bin/vpp/vpp.cpp bin/vpp/rename-symbol.cpp)
+set(vxx_sources bin/v++/v++.cpp bin/v++/rename-symbol.cpp)
 # malloc from the image zone while there is one (the C side's tables too)
 if(VCC_HOST_GLIBC AND NOT san_flags AND NOT VCC_HOST_FILC)
-  list(APPEND vpp_sources port/image-malloc.cpp)
+  list(APPEND vxx_sources port/image-malloc.cpp)
 endif()
-vcc_objects(vpp_main SOURCES ${vpp_sources})
-# vpp at a fixed address: an image of the front end's memory (doc/PLAN-pch.md
+vcc_objects(vxx_main SOURCES ${vxx_sources})
+# v++ at a fixed address: an image of the front end's memory (doc/PLAN-pch.md
 # P3) holds pointers to the binary's own data, valid in the next process
-set(vpp_ld ${vcc_ldflags} -pthread)
+set(vxx_ld ${vcc_ldflags} -pthread)
 if(host_arch STREQUAL "x86_64" AND CMAKE_SYSTEM_NAME STREQUAL "Linux" AND NOT san_flags)
-  list(APPEND vpp_ld -no-pie)
+  list(APPEND vxx_ld -no-pie)
 endif()
-vcc_tool(vpp HOST_LIBS OBJECTS vpp_main lex lib ${LEX_OBJECT} ${AS_OBJ} ${PP_OBJ}
-  LINK_FLAGS ${vpp_ld})
+vcc_tool(v++ HOST_LIBS OBJECTS vxx_main lex lib ${LEX_OBJECT} ${AS_OBJ} ${PP_OBJ}
+  LINK_FLAGS ${vxx_ld})
 vcc_objects(virtest_files SOURCES bin/virtest/virtest.cpp bin/virtest/edit-test.cpp bin/virtest/gen-test.cpp)
 # vtest: compile, link (vlink) and run many tests in one process (x86-64 and arm64 Linux)
 set(vtest_dep "")
@@ -510,7 +510,7 @@ if(TARGET vtest AND TARGET libvcc)
   add_dependencies(vtest libvcc) # (the images vtest links take libvcc.a)
 endif()
 
-add_custom_target(vcc ALL DEPENDS ${libvcc_dep} compile-commands ${vtest_dep} lextest vpp vlink vasm virtest viralloc task-test process-test)
+add_custom_target(vcc ALL DEPENDS ${libvcc_dep} compile-commands ${vtest_dep} lextest v++ vlink vasm virtest viralloc task-test process-test)
 
 # ---- vbuild: a drop-in ninja (doc/PLAN-build.md), hosted C++20 ----
 add_executable(vbuild EXCLUDE_FROM_ALL bin/vbuild/main.cpp bin/vbuild/manifest.cpp
@@ -524,7 +524,7 @@ target_compile_options(vbuild PRIVATE -std=c++23 -O2 -g -Wall -Wextra -Werror -p
 target_link_options(vbuild PRIVATE ${vcc_ldflags} -pthread)
 target_link_libraries(vbuild PRIVATE ${host_libs})
 
-# ---- vref: vpp with occurrence recording, in its own build tree ----
+# ---- vref: v++ with occurrence recording, in its own build tree ----
 if(NOT VCC_REFACTOR)
   add_custom_target(vref
     COMMAND ${CMAKE_COMMAND} -E copy "${SRC}/bin/vref/vref.py" "${OUT}/vref"
@@ -533,7 +533,7 @@ if(NOT VCC_REFACTOR)
             -DCMAKE_C_COMPILER=${CMAKE_C_COMPILER} -DCMAKE_CXX_COMPILER=${CMAKE_CXX_COMPILER}
             -DVCC_REFACTOR=ON -DVCC_OUT=${OUT}/vref-lib
             -DVCC_HOST_CPU=${VCC_HOST_CPU}
-    COMMAND ${CMAKE_COMMAND} --build "${CMAKE_BINARY_DIR}/vref-lib" --target vpp
+    COMMAND ${CMAKE_COMMAND} --build "${CMAKE_BINARY_DIR}/vref-lib" --target v++
     USES_TERMINAL VERBATIM)
 endif()
 
@@ -543,14 +543,14 @@ endif()
 option(VCC_WIN64 "build the Windows x64 run-time library (vccrt)" OFF)
 if(VCC_WIN64)
 set(vccrt_env "")
-set(vccrt_deps vpp)
+set(vccrt_deps v++)
 if(VCCRT_CC)
   list(APPEND vccrt_env "CC=${VCCRT_CC}")
 endif()
 if(VCCRT_AR)
   list(APPEND vccrt_env "AR=${VCCRT_AR}")
 else()
-  list(APPEND vccrt_deps vpp vasm)
+  list(APPEND vccrt_deps v++ vasm)
 endif()
 add_custom_target(vccrt
   COMMAND ${CMAKE_COMMAND} -E env ${vccrt_env} "VCC_BIN=${OUT}" sh runtime/build.sh "${OUT}/vccrt"
@@ -655,6 +655,6 @@ add_custom_target(fuzz-regress
   DEPENDS fuzz WORKING_DIRECTORY "${SRC}" USES_TERMINAL)
 add_custom_target(fuzz-diff
   COMMAND test/fuzz/pp-diff.py -j 4 test/fuzz/regress/pp test/fuzz/seeds/pp
-  DEPENDS vpp WORKING_DIRECTORY "${SRC}" USES_TERMINAL)
+  DEPENDS v++ WORKING_DIRECTORY "${SRC}" USES_TERMINAL)
 include(tests.cmake)
 include(ci-tests.cmake)

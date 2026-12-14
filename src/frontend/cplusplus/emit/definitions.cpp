@@ -1183,9 +1183,14 @@ bool CEmitter::function_definition(EntityIndex e)
         return false;
     /* (an explicit instantiation's is called from other units, as one not
        inline) */
+    /* (an explicit instantiation of a member of a class with internal
+       linkage is no other unit's: a local symbol, made where called as
+       any inline one, with no COMDAT group) */
     if (x.special == Entity::SpecialMember::None ||
-        (x.inline_ && analysis.explicitly_instantiated(e) !=
-                          EntityDetails::InstantiationKind::Definition))
+        (x.inline_ &&
+         (analysis.explicitly_instantiated(e) !=
+              EntityDetails::InstantiationKind::Definition ||
+          symbol_linkage_of(analysis, e).storage == SymbolStorage::Local)))
         return true;
     /* [abi:mangling-special-ctor-dtor]: the complete object variant, which
        for a class without virtual bases does what the base object one does

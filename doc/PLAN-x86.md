@@ -282,7 +282,7 @@ of:
 | # | Deliverable | Criterion |
 |---|----------|-----------|
 | X0 | **vcc builds and runs on x86-64 Linux** (still aarch64 as the target). Scalar lexer via `VLEX_SCALAR`, CRC32C with SSE4.2, host `#ifdef`s in `ldhash.c`, Makefile per host CPU. SSE/AVX2 lexer afterwards as a performance step | `make -C src vcc` and `fuzz-regress` green; `vcc-same.py` against output made on the Mac (arm64 output from an x86 host byte-identical); parity `vcc-diff.py cmp`; closes TODO "x86-64 host build" |
-| X1 | **Target selection and front end.** `PP_LINUX_X86_64`, predefines from clang, layout (the table above), `lib/f80.h` for x87 constants, `__float128` | `vpp -dM -E` = `clang -dM -E` (also `-march` deltas, `bench/vcc-predef.py`); `vcc-sema.py layout` with x86-64 as the target; `vcc-ldconst.py` for x87; `vcc-bflayout.py` for x86-64; arm64/wasm byte-identical |
+| X1 | **Target selection and front end.** `PP_LINUX_X86_64`, predefines from clang, layout (the table above), `lib/f80.h` for x87 constants, `__float128` | `v++ -dM -E` = `clang -dM -E` (also `-march` deltas, `bench/vcc-predef.py`); `vcc-sema.py layout` with x86-64 as the target; `vcc-ldconst.py` for x87; `vcc-bflayout.py` for x86-64; arm64/wasm byte-identical |
 | X2 | **The layers in place, integer `-S`.** `codegen/rec/rec.h` and x86's op table; `codegen/walk/` with `lower.h` and `LO()`; x86-64 in the target table (`codegen/tu.c` picks the walker for x86-64); `arch/x64/codegen/` for integers, locals in stack slots, parameters, direct calls, `if`/loops/`break`/`continue`/`switch` (chain), `return`; prologue/epilogue with `rbp`; `twoaddr.c` (needed at all levels: the records are three-address), `print.c`. Only `-O0`, no optimization passes | `-S` is assembled by `clang -c`, linked against glibc and run natively with the same result as clang's; new `vtest suite gcc` (like `vcc-wasm.py`: the test headers against glibc, native run, cache); arm64/wasm byte-identical (`vcc-same.py`) |
 | X3 | **All of C in the walker and the lowering.** Aggregates and initializers, SysV classification (`abi.c`), varargs, jump tables, floating point (SSE, x87), `__int128`, `__float128` via `FN_*`, bit-fields, VLA/`alloca`, atomics, TLS, PIC/PIE, builtins, inlining and `need_fold`, known values, spill; `VCC_WALKLOG` | gcc-torture and tcc-tests2 at `-O0`: the same passes as clang; `vcc-abi.py --target x86_64` (clang/vcc x caller/callee, gcc as a third party); `vcc-pic.py`, `vcc-fpcheck.py` for x86-64; `bench/vcc-walkcmp.py` against arm64 green |
 | X4 | **Hooking up the common optimizer and `-O1`.** x86 fills in the op/effect tables and connects `codegen/rec/`, local registers and target operations. SIB/LEA, SSE2, target features, prologue and two-address remain x86. No separate copy of generic optimization policy. | C regressions on all three backends, x86 code requirements and ABI at O0-O3; pure extraction byte-identical on arm64. Measure the compiler's cost and the generated code with `bench/vbench.py`; confirm x86 support before `vbench.py` is named as the x86 gate. |
@@ -373,9 +373,9 @@ Validation per step: --objcmp 100 %, -g/-fasynchronous-unwind-tables, the
 kernel's TUs (`vcc -c` against `vcc -S | vasm`: the same object), time per TU
 (vbench).
 
-### X8 (2026-11-11): the x86 kernel built with vpp boots Debian
+### X8 (2026-11-11): the x86 kernel built with v++ boots Debian
 
-- `work/vcc-x86-cc.sh` (vpp as CC, only the version queries to clang),
+- `work/vcc-x86-cc.sh` (v++ as CC, only the version queries to clang),
   `make O=work/build-x86 ARCH=x86_64 LLVM=1 CC=... defconfig vmlinux`.
   Kbuild's probes now give the same `.config` as clang's (except CC_CAN_LINK):
   unknown -W and gcc flags are rejected as clang does, -D that redefines a
@@ -457,7 +457,7 @@ kernel's TUs (`vcc -c` against `vcc -S | vasm`: the same object), time per TU
   labels. `vasm --target=x86_64-linux-gnu`; `-c` for x86-64 goes through the
   text (`E.objtext`) and the assembler.
 - `vcc-x86.py --objcmp`: vcc's `.s` through vasm and through `clang -c`, the
-  objects byte for byte: 1846/1846. `vcc-x86.py --obj` (vcc's side with `vpp
+  objects byte for byte: 1846/1846. `vcc-x86.py --obj` (vcc's side with `v++
   -c`): 1768/1776, as with `-S`; the same with `--pic`. arm64: `vas-obj.py`
   45/45.
 - `vas-corpus.py --target x86_64-linux-gnu` (clang's `-S` of the test files at
@@ -579,7 +579,7 @@ as it stands.
 **Enabled options versus actual transformations:**
 `build/linux/optaudit-levels/` contains per combination `.s`, `.o`,
 `.dis`, `.passes` and the executable; for GCC also `.options` and `.remarks`.
-`report.json` has commands, versions, CPU, revision, SHA256 of vpp and the
+`report.json` has commands, versions, CPU, revision, SHA256 of v++ and the
 probes, function sizes and raw instructions and pass inventories.
 GCC's options come from `-Q --help=optimizers`, the pass list from
 `-fdump-passes`; Clang's observed passes and remarks from
@@ -871,7 +871,7 @@ the change; the nine earlier functional gaps remain.
   directory), `vcc-ldconst` 6000/6000.
 - Remaining for later steps: `vcc-ldconst` and `vcc-sema.py layout` for x86-64
   (need `-c` and an x86 kernel tree respectively), x87 bytes in data (`q_to_x87`
-  exists), inline asm for x86 (X6), `vpp -dM` for `-march` deltas (`-msse4.2`,
+  exists), inline asm for x86 (X6), `v++ -dM` for `-march` deltas (`-msse4.2`,
   `-mavx2`, ...).
 
 ### X0 (2026-11-10): builds and runs, SIMD lexer and kernel parity remaining
@@ -1358,9 +1358,9 @@ checkout reflects the unrelated VIR regression kept out of this PR.
 
 `CLANG=clang-23 bench/ffmpeg/linux-x86.sh` bygger den oförändrade
 utgåvan i två träd och kör FATE utan externa testdata. I det första
-bygger NASM de fristående assemblerfilerna och vpp hanterar inline asm.
+bygger NASM de fristående assemblerfilerna och v++ hanterar inline asm.
 Det andra använder `--disable-asm` för att köra DSP-kodens C-varianter.
-Make använder vpp för CC och HOSTCC, även för testverktygen. Clang kör
+Make använder v++ för CC och HOSTCC, även för testverktygen. Clang kör
 konfigurationsproberna och anropar systemlänkaren.
 
 ### X9: CRC32 regression portability (2026-11-14)
@@ -1382,11 +1382,11 @@ which C's front end only produces as a declaration's initializer. The walker
 (and arm64's own gen) builds the object in a temporary frame slot with the
 declaration's initialization code and returns it as a compound literal's value;
 a scalar ZERO is the constant. The walker refusals name every node kind now.
-Self-build of vcc as C++ (stage-1 vpp, x86-64, this branch): failed objects
+Self-build of vcc as C++ (stage-1 v++, x86-64, this branch): failed objects
 6 -> 4 (the as unity TU and lower/definitions.cpp compile; the rest is the
 front end: designators, list-initialization). Test
 src/test/cxx/run/braced-initializer-values.cpp (cxx-run.py, -O0..3 on arm64;
-on x86-64 by hand, same exit status as clang++ at -O0..3: vpp
+on x86-64 by hand, same exit status as clang++ at -O0..3: v++
 --target=x86_64-linux-gnu -x c++ -std=gnu++20 -fno-exceptions -fno-rtti
 -nostdinc++ -O$N -c T.cpp, linked with clang++ -no-pie). vtest suite gcc: 2147/2148,
 the one failure (inline ipa-pr92497-1) fails the same with main.

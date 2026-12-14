@@ -1,6 +1,6 @@
 // The cxx-mangle-unit suite: the Itanium mangler's unit tests (src/test/cxx/mangle, one file per
 // section of the ABI's mangling grammar, and the C front end's overloadable functions, a .c file).
-// Each `// MANGLE: SYMBOL` line of a file is a symbol the object of `vpp -c` must have (defined or
+// Each `// MANGLE: SYMBOL` line of a file is a symbol the object of `v++ -c` must have (defined or
 // referenced); `// MANGLE-XFAIL: SYMBOL reason` one it is known not to have yet (an error once it
 // has it).  The expectations are clang's: they were checked with clang++ -c when written, and
 // `bench/cxx-mangle.py` still compares against it; this suite needs no other compiler.
@@ -67,7 +67,7 @@ char *judge_mangle(void *, int index)
         char *eol = strchr(diagnostics, '\n');
         if (eol)
             *eol = 0;
-        problems = text_format("vpp -c failed: %s", diagnostics);
+        problems = text_format("v++ -c failed: %s", diagnostics);
         have = text_dup("\n");
     } else
         have = object_all_names(object);

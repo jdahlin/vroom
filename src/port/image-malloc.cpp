@@ -6,7 +6,7 @@
  * and without it, glibc's allocator.  A block freed in the other allocator's
  * range goes back to the one that made it (the zone's range tells which).
  *
- * Linked into vpp only: the other tools never have a zone.
+ * Linked into v++ only: the other tools never have a zone.
  */
 #include "port/image-zone.h"
 #include <errno.h>

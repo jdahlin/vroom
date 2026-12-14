@@ -1,4 +1,4 @@
-/* Compile with vpp -std=c2y -S, assemble/link with the target Linux C driver
+/* Compile with v++ -std=c2y -S, assemble/link with the target Linux C driver
  * and -pthread. Run natively on x86-64 or with qemu-aarch64 and its sysroot.
  * Four writers must not lose increments or change the imaginary sNaN bits. */
 typedef unsigned long pthread_t;

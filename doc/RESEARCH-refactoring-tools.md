@@ -58,7 +58,7 @@ the one run on the tree is the cast pilot in `PLAN-cxx-style.md` section 1.
    command per module.
 4. **Later, in vcc**: the C++ front end has the syntax tree, types and
    locations, and the diagnostics engine already carries fix-its (`vcc
-   --fix`).  When `vpp --lint` exists (PLAN-cxx-style C8), its rules bring
+   --fix`).  When `v++ --lint` exists (PLAN-cxx-style C8), its rules bring
    their fixes, and the Transformer tools that remain are the reference
    for them, as clang-tidy is for the checks.
 

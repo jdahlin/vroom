@@ -26,9 +26,9 @@ Layer 1 saves preprocessing, layer 2 saves parsing the opening headers, and
 layer 3 saves parsing the rest of the headers.
 
 **What each layer saves.** The numbers come from these runs:
-- whole process, `vpp --batch -j 1`, mean of two runs;
+- whole process, `v++ --batch -j 1`, mean of two runs;
 - units are G instructions / G cycles; cycles are noisy, about ±5%;
-- "no caches" is `VPP_NOHC=1 VCC_NODC=1`; each later row adds a layer.
+- "no caches" is `VXX_NOHC=1 VCC_NODC=1`; each later row adds a layer.
 
 | | PG (1574 TUs) | kernel (840 TUs) |
 |---|---|---|
@@ -301,12 +301,12 @@ lexing is already solved (token cache, each file lexed once).
 ## 6. Header cache review (2026-11-07, after the first 2.4 implementation)
 
 ### 6.1 Measurements of the committed cache (8b96810)
-Setup: all 912 TUs in one process, `vpp --batch`, `-O3`; the machine was shared, with
+Setup: all 912 TUs in one process, `v++ --batch`, `-O3`; the machine was shared, with
 load 5–7.
 
 | | wall (`-j 6`) | CPU | `-j 1` |
 |---|---|---|---|
-| no cache (`VPP_NOHC=1`) | 3.3–4.7 s | 20–28 s | ~22 s |
+| no cache (`VXX_NOHC=1`) | 3.3–4.7 s | 20–28 s | ~22 s |
 | cache | 0.77 s | 4.6 s | 3.5 s |
 
 - **Hits.** 41.7k region hits against 13.5k misses (76 %), and 2.8 of 2.9 GB of
@@ -551,13 +551,13 @@ load 5–7.
 
 ### 6.8 Is per-region declaration replay worth it? Measured on PostgreSQL (2026-11-09)
 - **Setup.** The 1574 C compiles of `work/build-pg-clang` (as `bench/pg/speed.py`), one
-  `vpp --batch -c` process at `-j 1`, cold, load 4–6; 1570 ok (the 4 failures are the
+  `v++ --batch -c` process at `-j 1`, cold, load 4–6; 1570 ok (the 4 failures are the
   SVE popcount file and `norm_test.c`, as before). Each row is two alternating runs that
   agreed within 1%:
 
   | | instructions | cycles | `cc_run` |
   |---|---|---|---|
-  | no caches (`VPP_NOHC=1 VCC_NODC=1`) | 43.7 G | 12.3 G | 40.2 G |
+  | no caches (`VXX_NOHC=1 VCC_NODC=1`) | 43.7 G | 12.3 G | 40.2 G |
   | header cache only (`VCC_NODC=1`) | 40.2 G | 12.5 G | 37.3 G |
   | both (default) | 35.8 G | 11.5 G | 32.4 G |
   | both, warm (`--warm 1`) | 25.5 G | 7.6 G | 23.5 G |
@@ -745,7 +745,7 @@ pp at a region start, at any depth, as `pp_top_events` gives for the top level.
    - *Done (2026-11-09).* `VCC_DRCOV=1` makes pp log every header-cache hit (any depth)
      as [first token, end) in delivered positions, and cc log every file-scope
      declaration start (with `ntk == 1`). The two are matched at the end of the TU, and
-     `vpp --batch` prints the sums. This is the necessary condition only: diagnostics,
+     `v++ --batch` prints the sums. This is the necessary condition only: diagnostics,
      pragmas and main-file reads inside a region are not measured yet (step 1).
 
      | | delivered | dc-skipped | in hits | hits at boundaries | of which top-level |
@@ -894,7 +894,7 @@ pp at a region start, at any depth, as `pp_top_events` gives for the top level.
        - The default path: parity 873/873 and 911/912; sema run, batch and layout
          878/879; ctests, stress and vccd tests green; `vbench gate` ok (fe +0.41%,
          cc +0.37% since the merge-base, steps 0–2a together).
-     - **Numbers**, `vpp --batch -j 1`, cold process:
+     - **Numbers**, `v++ --batch -j 1`, cold process:
 
        | | PG default | PG `VCC_DR=1` | kernel default | kernel `VCC_DR=1` |
        |---|---|---|---|---|
@@ -971,7 +971,7 @@ pp at a region start, at any depth, as `pp_top_events` gives for the top level.
        - Default path: parity 873/873 and 911/912; sema run, batch and layout
          878/879; ctests, stress and vccd tests green; the file-by-file build
          compiles; `vbench gate` ok (fe +0.36%, cc +0.33% since the merge-base).
-     - **Numbers**, PG `vpp --batch -j 1`. Main's `f0ffb6a` (designated-initializer
+     - **Numbers**, PG `v++ --batch -j 1`. Main's `f0ffb6a` (designated-initializer
        overrides) made 25 TUs with big initializer tables far slower in `il_run`
        (`gram.c` 0.5 → 247 G instructions), so they are left out: 1549 TUs, default
        39.2 G.
@@ -992,7 +992,7 @@ pp at a region start, at any depth, as `pp_top_events` gives for the top level.
    - *2c done (2026-11-09): replay pays on PG (−2.9% of `cc_run`). Still opt-in.*
      - **Measured per phase** with thread instruction counters around each phase
        (debug code, not kept). Process totals moved ±1% between runs on the loaded
-       machine, so from here on the metric is `cc_run` instructions from `vpp --batch`'s
+       machine, so from here on the metric is `cc_run` instructions from `v++ --batch`'s
        `perf:` line (the job threads only).
        - Recording a region cost ~230 k instructions in hooks and W copies
          (~33% on top of parsing it).
@@ -1025,7 +1025,7 @@ pp at a region start, at any depth, as `pp_top_events` gives for the top level.
          change).
        - The stamp tables are sized once per try, not at every pair.
          `dr_close` is called only while a recording is open (`dr_on`).
-     - **Numbers**, `vpp --batch -j 1`, `cc_run` instructions:
+     - **Numbers**, `v++ --batch -j 1`, `cc_run` instructions:
 
        | | default | 2b `VCC_DR=1` | 2c `VCC_DR=1` |
        |---|---|---|---|
@@ -1082,7 +1082,7 @@ pp at a region start, at any depth, as `pp_top_events` gives for the top level.
          first estimate gave kernel 82.79 / 82.37 / 81.45 / 82.05 / 83.10 G and PG
          33.98 / – / 33.83 / 34.00 / 34.93 G; the best (4×) is now the default.
        - A bigger budget made it worse: 2 GB gave the kernel 85.5 G.
-     - **Numbers**, `vpp --batch -j 1`, `cc_run` instructions:
+     - **Numbers**, `v++ --batch -j 1`, `cc_run` instructions:
 
        | | default | 2c | 3 |
        |---|---|---|---|
@@ -1122,7 +1122,7 @@ pp at a region start, at any depth, as `pp_top_events` gives for the top level.
        estimate gave kernel 78.67 G and PG 33.15 G; the old estimate gave
        79.56 / 33.17; 4× gave 79.25 / 34.08. The doubled estimate is now the
        default.
-     - **Numbers**, `vpp --batch -j 1`, `cc_run` instructions:
+     - **Numbers**, `v++ --batch -j 1`, `cc_run` instructions:
 
        | | default | 3 | 3b |
        |---|---|---|---|
@@ -1179,7 +1179,7 @@ pp at a region start, at any depth, as `pp_top_events` gives for the top level.
        - evicting entries without hits, or smaller own syms (175 MB), would let
          the useful ones in.
    - *Time, not only instructions (2026-11-09, at 3c).*
-     - **Setup.** Whole process, `vpp --batch -j 1`, mean of two alternating
+     - **Setup.** Whole process, `v++ --batch -j 1`, mean of two alternating
        runs, load 6–10. Units are G instructions / G cycles; cycles are noisy,
        about ±5%.
 
@@ -1245,7 +1245,7 @@ pp at a region start, at any depth, as `pp_top_events` gives for the top level.
   - Tested in `bench/vcc-cachekey.py` (`search-dir-*`: shadowing, `__has_include`,
     same answers, `#include_next`). A mutant that accepts every variant fails
     three of the rows.
-- **Result.** `vpp --batch -j 1`, G instructions:
+- **Result.** `v++ --batch -j 1`, G instructions:
 
   | | PG default | PG `VCC_DR=1` | kernel default | kernel `VCC_DR=1` |
   |---|---|---|---|---|

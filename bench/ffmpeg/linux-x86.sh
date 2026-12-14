@@ -4,7 +4,7 @@ set -euo pipefail
 root=$(cd "$(dirname "$0")/../.." && pwd)
 work=${VROOM_WORK:-$root/work}/ffmpeg-linux
 clang=${CLANG:-clang}
-vpp=${VPP:-$root/build/linux/src/vpp}
+vxx=$root/build/linux/src/v++
 resource=$("$clang" -print-resource-dir)
 multiarch=$(gcc -print-multiarch)
 mkdir -p "$work"
@@ -19,9 +19,9 @@ tar xf "$archive"
 # Keep release-tarball tools from discovering the surrounding vroom Git repo.
 export GIT_CEILING_DIRECTORIES=$PWD
 src=$PWD/ffmpeg-8.1.3
-# Configure discovers the reference feature set. Make invokes vpp directly for
+# Configure discovers the reference feature set. Make invokes v++ directly for
 # all target C and host C. The configured linker driver receives objects.
-cc="$vpp --target=x86_64-linux-gnu -isystem $resource/include -isystem /usr/include/$multiarch -isystem /usr/include"
+cc="$vxx --target=x86_64-linux-gnu -isystem $resource/include -isystem /usr/include/$multiarch -isystem /usr/include"
 for mode in nasm noasm; do
     mkdir -p "$mode"
     (

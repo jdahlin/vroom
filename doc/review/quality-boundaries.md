@@ -129,7 +129,7 @@ layer and may include `<m>`'s internal header).  Names as in the tree reorganisa
 | 12 | `utils` | `vccd/{ar,rsh,fixdep}.c` | 0-3 |
 | 13 | `driver` | `driver/ppdriver.c` | 0-10 |
 | 14 | `server` | `vccd/{vccd,dstore,caps}.c` | 0-13 |
-| 15 | `bin` | `vpp.c`, `shim.c`, `vasm.c`, `lextest.c`, `virtest.c`, `viralloc.c` | all |
+| 15 | `bin` | `v++.c`, `shim.c`, `vasm.c`, `lextest.c`, `virtest.c`, `viralloc.c` | all |
 
 Violations today:
 

@@ -28,7 +28,7 @@ numbers do not depend on Q-SCHED-01 either way.
 **Owns** `src/port/task.c`, `src/include/port/task.h`,
 `src/test/port/task-test.c`, `bench/sched-measure.py`, and in the files it
 edits only the threading code: `src/ld/thread-pool.c` (deleted in stage 1),
-the batch loop of `src/bin/vpp/vpp.c`, the round loop of `src/codegen/tu.c`
+the batch loop of `src/bin/v++/v++.c`, the round loop of `src/codegen/tu.c`
 (`emit_tu1`, `worker`), `src/server/{vccd.c,worker.c,work-queue.c,spawn.c,
 forward.c}` and the thread-related lines of `vccd-internal.h`.  The driver
 and server work order (`WORK-driver-server.md`) owns those server files for
@@ -41,7 +41,7 @@ lands second merges.
 
 | Kind | Example | Length | How it runs |
 |---|---|---|---|
-| (a) job | one vccd request; one TU of `vpp --batch` | 0.1 ms to seconds | `vtask_spawn` (vccd) or one item of a `vtask_parallel_for` (`vpp --batch`); never moves to another thread (its context is in thread-locals, Q-SCHED-09) |
+| (a) job | one vccd request; one TU of `v++ --batch` | 0.1 ms to seconds | `vtask_spawn` (vccd) or one item of a `vtask_parallel_for` (`v++ --batch`); never moves to another thread (its context is in thread-locals, Q-SCHED-09) |
 | (b) fork-join items that spawn more | emit: one function, object or string; items enqueue items (`claim_ref`) | 10 us to 10 ms | the emitter keeps its own item queue; `vtask_parallel_for(nslots, ...)` runs the queue's drain loop on up to `nslots` threads, slot 0 on the caller |
 | (c) index-parallel loop | the linker's 23 phases | most items < 1 us, some loops 100 ms | `vtask_parallel_for(n, width, fn, arg, VTASK_SMALL_ITEMS)`: the caller probes for 30 us and wakes only as many helpers as the rest of the work keeps busy for 60 us each (#157) |
 | (d) blocking I/O without CPU | request receive, reply, `waitpid`, the backend socket, a second link waiting for `ldlock`, output writes | | inside `vtask_blocking_begin/end`: the thread gives its budget slot back while it waits (1.4) |
@@ -92,7 +92,7 @@ Rules the header's opening comment states:
   disjoint outputs gives the same bytes whatever the thread count.
 - Helpers are only idle pool threads, and only while the number of threads
   running CPU work is below the budget: **one budget, never a pool inside a
-  pool**.  A loop inside a job inside a loop (an emit round inside a `vpp
+  pool**.  A loop inside a job inside a loop (an emit round inside a `v++
   --batch` TU, a link phase inside a vccd job) therefore gets helpers only
   when cores are free, and runs on its caller alone when they are not (the
   review's measurement B: nesting gains nothing on a full machine).
@@ -130,9 +130,9 @@ environment, overrides it (`vtask_budget_set`).  Per tool:
 
 | Tool | Budget | Why |
 |---|---|---|
-| `vpp --batch` | `-j N`, else `VCC_JOBS`, else 6 (unchanged default: the harnesses' numbers stay comparable) | the TUs and any nested emit share it |
+| `v++ --batch` | `-j N`, else `VCC_JOBS`, else 6 (unchanged default: the harnesses' numbers stay comparable) | the TUs and any nested emit share it |
 | `vlink` | `--threads N`, else `VCC_JOBS`, else P cores (unchanged) | the review measured no gain past 4 on the big links; the small-items rule keeps small links serial |
-| `vpp` (one TU) | `VCC_THREADS` for the emitter's width, as today | |
+| `v++` (one TU) | `VCC_THREADS` for the emitter's width, as today | |
 | vccd, old mode | as today (2 x online workers, or `-j`); the pool serves only links and emit helpers, budget `granted` | |
 | vccd, `--shared-pool` | `-j N`, else `VCC_JOBS` (read at server start), else `granted` | compile jobs, emit items and link phases all draw from it |
 
@@ -176,7 +176,7 @@ CPU so that it can be seen).
 
 ### 1.5 Per-thread state
 
-Pooled threads outlive a job, where `vpp --batch` and the emitter created
+Pooled threads outlive a job, where `v++ --batch` and the emitter created
 threads per pass or round.  Consequences, by the review's classes (2.3):
 
 - **Job context through TLS** (`vjob_jb`, `ppd_conn`, `cap_fd`, ...): set
@@ -231,7 +231,7 @@ measurements before and after with `bench/sched-measure.py`.
 Proof: review against `quality-scheduling.md` 6.1 (every requirement is
 covered here or in 3 with a reason).
 
-### Stage 1: the facility; `vpp --batch` and vlink on it
+### Stage 1: the facility; `v++ --batch` and vlink on it
 
 - `src/port/task.c`, `src/include/port/task.h` as in 1.2-1.3 (spawn and
   blocking regions included, used from stage 3 on); unit test
@@ -239,7 +239,7 @@ covered here or in 3 with a reason).
   `src/ci-tests.cmake`): every index once, nested loops, loops from many
   outside threads at once, width 1, budget 1, budget changes at run time,
   spawn ordering, blocking hand-off, the cpu probe's invariants.
-- `vpp --batch`: its private threads go; the TUs are one
+- `v++ --batch`: its private threads go; the TUs are one
   `vtask_parallel_for(njobs, j, ...)` with budget `j` (`-j`, else
   `VCC_JOBS`, else 6).  The stack rule (a worker's stack = main's) moves
   into the pool (Q-SCHED-07).
@@ -262,7 +262,7 @@ unclaimed slot finds the queue empty and returns), so a round costs no
 `pthread_create`/`join`, and the optimizer's and VIR's thread-local scratch
 lives with the pool's threads instead of leaking per round (Q-SCHED-05).
 `VCC_THREADS` keeps its meaning (the number of slots); under vccd and
-`vpp --batch` the slots beyond what is idle run on the caller.
+`v++ --batch` the slots beyond what is idle run on the caller.
 
 Proof: the `vcc-threads-same` cases of `bench/vcc-ctests.py` (`-S` with
 `VCC_THREADS=1` and `8` byte-identical), `bench/vcc-ctests.py --no-cache`
@@ -351,9 +351,9 @@ after with the machine's load, and anything this order got wrong.
 
 ## Status
 
-### Stage 1 (2026-11-13): the facility, `vpp --batch`, vlink
+### Stage 1 (2026-11-13): the facility, `v++ --batch`, vlink
 
-`src/port/task.c` as in 1.2-1.3; `vpp --batch` and vlink on it.  Proofs:
+`src/port/task.c` as in 1.2-1.3; `v++ --batch` and vlink on it.  Proofs:
 `task-test` ok (also TSan); `vcc-sema.py batch` 878/879; `vcc-diff.py batch
 --cmp --kernel` 873/873; `vlink-opts.py` 66/66, `vlink-bad.py` 34/34;
 `VCC_LDCMP=1 vcc-ctests.py --no-cache` 2127/2129 (the two vlink-vs-lld image
@@ -376,7 +376,7 @@ more often (LIFO).
 `VCC_THREADS` slots; vccd gives the pool its worker stack.  Proofs:
 `vcc-ctests.py --no-cache --suite vcc` 324/326 with and without
 `VCC_THREADS=8` (the two lld image cases of stage 1; the
-`vcc-threads-same` cases pass); `vcc-same.py --base` (stage 1's vpp, both at
+`vcc-threads-same` cases pass); `vcc-same.py --base` (stage 1's v++, both at
 `VCC_THREADS=8`) 6519/6519 identical for c0, c2, s2 and 2173/2173 for c2
 with `-O3 -fno-vir-lower` (VIR built, not lowered); TSan: `vcc-ctests.py --suite vcc` 324/326 (same two),
 `vcc-cbatch.py` with `VCC_THREADS=4` 840/840, 0 reports.  Measurements

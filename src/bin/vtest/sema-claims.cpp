@@ -1,6 +1,6 @@
 // The cxx-sema suite's claim checks (sema-claims.h).
 //
-// vpp claims a type for each declared name (declaration-claims) and each expression (type-claims) in a small
+// v++ claims a type for each declared name (declaration-claims) and each expression (type-claims) in a small
 // grammar that names no class or enumeration (type-claims.h): fundamental types and
 //   ::vcc_claim::pointer_to<T>, lvalue_reference_to<T>, rvalue_reference_to<T>, const_<T>, volatile_<T>,
 //   restrict_<T>, array_of<T, (N)>, array_of_unknown_bound<T>, function<R(P, ...) QUALIFIERS>.
@@ -483,7 +483,7 @@ void failure_push(Array<ClaimFailure> *out, const char *kind, char *text)
     f.text = text;
 }
 
-/* the claim's value as a decimal (an integer) or as a float, from vpp's literal */
+/* the claim's value as a decimal (an integer) or as a float, from v++'s literal */
 struct Value {
     bool is_float = false;
     char *decimal = nullptr;
@@ -760,7 +760,7 @@ void claims_check(const char *rel, const char *opts, const char *name,
         if (seen.unrecorded) {
             counts->unrecorded++;
             failure_push(out, "unrecorded",
-                         text_format("vpp claims %d things here and the "
+                         text_format("v++ claims %d things here and the "
                                      "snapshot has no record of the run "
                                      "(vtest snapshot cxx-sema)",
                                      seen.unrecorded));

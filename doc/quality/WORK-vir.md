@@ -288,7 +288,7 @@ entry.  A failure under `verify` reports `vcc vir-verify: pass=NAME
 function=F: MESSAGE` and makes the function fall back (reason
 `verifier_rejected`).
 
-`bench/vir-passes.py` (like `bench/record-passes.py`): runs `vpp -c`
+`bench/vir-passes.py` (like `bench/record-passes.py`): runs `v++ -c`
 with `-O3 -fvir-stats -fvir-passes=time` over the suites, the
 kernel sample (`-n`, default 200) and SQLite, and prints per pass: runs,
 changed, instructions (M), share of the VIR compile.  Its line goes into

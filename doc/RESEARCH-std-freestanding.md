@@ -139,8 +139,8 @@ allocate or bring their own scheduling, and are not candidates.
 
 ### vcc's own C++ front end on these headers
 
-`vpp -x c++ -std=gnu++20 -fno-exceptions -fsyntax-only` was run on a TU per
-header, and `vpp -c -O2` on a TU that uses each one:
+`v++ -x c++ -std=gnu++20 -fno-exceptions -fsyntax-only` was run on a TU per
+header, and `v++ -c -O2` on a TU that uses each one:
 
 | Header | libc++ -fsyntax-only | libc++ use, `-c` | libstdc++ 15 |
 |---|---|---|---|
@@ -173,7 +173,7 @@ the dialect in `VCC_CXX_DIALECT`.
 
 | Commit | Header | Sites | Measured |
 |---|---|---|---|
-| std::move | `<utility>` | 26 `static_cast<T &&>` in 8 files | cxx-run 7668/7668 (after the rebase); no C++ library symbol in `vpp` |
+| std::move | `<utility>` | 26 `static_cast<T &&>` in 8 files | cxx-run 7668/7668 (after the rebase); no C++ library symbol in `v++` |
 | countr_zero | `<bit>` | `lexer/simd-search.h` x3 | `bench/cxx-fe-bench.py`: **-0.088 %** instructions against the base (budget +0.5 %) |
 | std::sort | `<algorithm>` | `template/declared-templates.cpp:743` | cxx-sema `--check` unchanged; cxx-run 5424/5424 |
 | qsort → std::sort | `<algorithm>` | every `qsort` (41) and the `bsearch` beside them (5) in 35 files, typed comparators | `bench/vcc-same.py`: outputs identical; two comparators break ties by fill order, as glibc's stable qsort did |
@@ -200,11 +200,11 @@ Left alone, and why:
 ## Allowlist, ranked by benefit/cost
 
 1. `<utility>`: moves without the cast, `exchange`, `swap`.  It is free,
-   and vpp handles it.
-2. `<bit>`: typed bit scans with a defined zero case.  It is free, and vpp
+   and v++ handles it.
+2. `<bit>`: typed bit scans with a defined zero case.  It is free, and v++
    handles it.
 3. `<type_traits>`, `<concepts>`: the first templates will want them.  They
-   have no run-time cost.  vpp parses them, but its mangler still refuses
+   have no run-time cost.  v++ parses them, but its mangler still refuses
    constrained specializations.
 4. `<limits>`: for templates only.
 5. `<initializer_list>`: the language support of braced lists.
@@ -224,15 +224,15 @@ Left alone, and why:
    benefit once code moves to C++.
 10. `<source_location>`: the calling file and line as a default argument
     (the syntax views' checks), in place of `__builtin_FILE`/`__builtin_LINE`.
-    It is all compile-time, and vpp handles it against libc++.
+    It is all compile-time, and v++ handles it against libc++.
 11. `<optional>`: a value or nothing, stored in place, in place of a
     sentinel or an out-parameter with a bool.  Use `*`, `has_value` and
     `value_or`: `value()` throws `bad_optional_access`, which under
     `-fno-exceptions` is an abort (clang -O2 leaves no undefined symbol
-    for the others).  vpp compiles it against libc++.
+    for the others).  v++ compiles it against libc++.
 
-C++23's `std::byteswap` (in `<bit>`) replaces `__builtin_bswap*`; vpp
-compiles it against libc++.  Not allowed yet: `<span>` (vpp refuses it),
+C++23's `std::byteswap` (in `<bit>`) replaces `__builtin_bswap*`; v++
+compiles it against libc++.  Not allowed yet: `<span>` (v++ refuses it),
 `<numeric>` (nothing uses it, though it would be harmless).
 
 Banned: `<vector>`, `<string>`, `<string_view>`, `<map>`, `<set>`,
@@ -266,5 +266,5 @@ libc++'s plain `std::sort` or a 16-byte atomic.
   with size 16; `[dcl.enum]` attributes for C++23's `<limits>`.
 - Repair the `VCC_LANG=c` build (the errors listed above).
 - `bench/vbench.py gate` does not run on this Linux host: `inproc` finds no
-  instruction count in vpp's output.  The C++ change was measured with
+  instruction count in v++'s output.  The C++ change was measured with
   `bench/cxx-fe-bench.py` instead.

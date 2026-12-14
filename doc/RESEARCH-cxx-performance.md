@@ -327,7 +327,7 @@ N names, Y types and layout); B the benchmark gate; R review only.
 
 ## 6. A lint for speed
 
-The style note's lint (`vpp --lint`, a rule table, clang as reference) can
+The style note's lint (`v++ --lint`, a rule table, clang as reference) can
 carry these rules; three things are particular to them.
 
 - **"Hot" has to be said.**  A rule about the per-token path needs to know

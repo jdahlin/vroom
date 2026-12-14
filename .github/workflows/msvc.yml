@@ -2,11 +2,11 @@
 # MSVC's own tools as the linker and clang for the same target as the oracle.  Three jobs:
 #   headers  windows-2025: the MSVC and Windows SDK headers of the runner's Visual Studio, as a one-day artifact
 #            (not redistributable: never committed, never kept)
-#   cross    Linux (the CI image): builds vpp, cross-compiles vcc's sources and the unit tests with
-#            vpp --target=x86_64-pc-windows-msvc, makes libc++'s headers for the target and selects the
+#   cross    Linux (the CI image): builds v++, cross-compiles vcc's sources and the unit tests with
+#            v++ --target=x86_64-pc-windows-msvc, makes libc++'s headers for the target and selects the
 #            src/test/cxx/run programs (cd src && cmake --workflow --preset msvc)
-#   windows  windows-2025: link.exe links vpp-self.exe, it runs, the unit tests (src/test/common, port) link and
-#            run, and vpp-self.exe compiles the cxx/run programs, which link.exe links and which run against the
+#   windows  windows-2025: link.exe links vxx-self.exe, it runs, the unit tests (src/test/common, port) link and
+#            run, and vxx-self.exe compiles the cxx/run programs, which link.exe links and which run against the
 #            exit codes of clang++ -O2 for the same target (bench/msvc-run-tests.ps1 -Oracle), then a Linux job judges
 #            its result lines against the rows of bench/msvc-run-known.txt (vtest msvc-run judge)
 # The same scripts run on the local Windows VM (bench/msvc-self.py).
@@ -123,7 +123,7 @@ jobs:
           & $Tar -xzf msvc-headers/msvc-win.tgz -C build/msvc-win
           & $Tar -xzf msvc-out/support.tgz
           Get-ChildItem build | Select-Object -ExpandProperty Name
-      - name: Link vpp-self.exe with link.exe, run it
+      - name: Link vxx-self.exe with link.exe, run it
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Continue'
@@ -138,7 +138,7 @@ jobs:
           $ErrorActionPreference = 'Continue'
           ./bench/msvc-unit-tests.ps1 -Work "$env:RUNNER_TEMP\vccut" -Archive "$PWD\msvc-out\vccut.tgz"
           exit $LASTEXITCODE
-      - name: cxx/run programs, compiled by vpp-self.exe, against clang++ for the MSVC target
+      - name: cxx/run programs, compiled by vxx-self.exe, against clang++ for the MSVC target
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Continue'

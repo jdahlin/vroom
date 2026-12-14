@@ -1,8 +1,8 @@
 /*
  * VIR on x86-64 (src/test/vir-x86/checks.txt over src/test/vcc/vir_x86_*.c and friends): every probe function is
  * lowered by VIR (-fvir-report), the VIR verifier and allocation check stay quiet, the assembly is the same with six
- * emitter threads, the shape checks of the file hold at -O3 and -O2, and the program run from vpp's assembly and
- * from vpp's own object prints what clang -O2's build printed (FILE.expected, taken once).  Also: the allocator
+ * emitter threads, the shape checks of the file hold at -O3 and -O2, and the program run from v++'s assembly and
+ * from v++'s own object prints what clang -O2's build printed (FILE.expected, taken once).  Also: the allocator
  * diagnostics (-fvir-map, -fvir-probe) change no code, VIR's options change nothing below -O2, and the C++ direct
  * builder's regressions (src/test/cxx/vir-direct).  Not kept from the Python: the 55 programs of cxx/run built with
  * -fvir-cxx=only and compared with clang++ (the cxx-run suite runs them), llvm tools.
@@ -299,7 +299,7 @@ char *judge_section(Context *c, int index)
             if (why)
                 return text_format("-O%d: %s", level, why);
         }
-        /* the program from the assembly and from vpp's own object */
+        /* the program from the assembly and from v++'s own object */
         Array<char *> none;
         char *obj_a = text_format("%s/s%d-%d-a.o", c->work, index, level);
         char *obj_o = text_format("%s/s%d-%d-o.o", c->work, index, level);

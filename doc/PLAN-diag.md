@@ -771,7 +771,7 @@ permissions are kept, never system headers) and says "applied N fix-its".  `vcc 
 ID` (also the `[ID]` form from `-fdiagnostics-show-id`; without ID: the list) writes
 `doc/diag/ID.md`, compiled in via `src/tools/gen-explain.py` → `driver/explain.inc`;
 12 pages for the most common diagnostics.  vccd runs `--explain`/`--fix` itself with the
-client's fds (`vcc` via the shim gives the same file as `vpp --fix`).  *Validated:* layer
+client's fds (`vcc` via the shim gives the same file as `v++ --fix`).  *Validated:* layer
 5b in `vcc-diag.py` (`/* diag-fix */`: `--fix` is repeated until nothing more is applied,
 at most 4 times, compared with `X.c.fixed`, and clang gives fewer errors afterwards),
 `vcc-explain.py` 12/12 (the wrong example gives the id, the fixed one neither the id nor

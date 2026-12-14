@@ -77,7 +77,7 @@ void collect_cxx_prefix(const Host &h, const Options &o, Collected *out)
         Case &c = case_add(out, "cxx-prefix", names[i], path, o, true);
         c.cwd = text_dup(h.source_root);
         Array<char *> flags;
-        flags.add() = text_dup("vpp");
+        flags.add() = text_dup("v++");
         Array<char *> common;
         cxx_run_flags(h, o, hosted, &common);
         for (int k = 0; k < common.n; k++)
@@ -98,7 +98,7 @@ void collect_cxx_prefix(const Host &h, const Options &o, Collected *out)
         c.cwd = text_dup(h.source_root);
         c.id = text_format("cxx-prefix__case-%s", names[i]);
         Array<char *> flags;
-        flags.add() = text_dup("vpp");
+        flags.add() = text_dup("v++");
         Array<char *> common;
         cxx_run_flags(h, o, false, &common);
         for (int k = 0; k < common.n; k++)

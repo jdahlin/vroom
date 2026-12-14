@@ -180,7 +180,7 @@ the function is given up anyway).  On a failure it asks the verifier's per-instr
 (`vir::insn_check`, the rules of section 12 about one instruction) for the
 rule's text and stops through `vbug`.
 
-Cost, measured on SQLite's amalgamation (`vpp -c`, instructions:u, best of
+Cost, measured on SQLite's amalgamation (`v++ -c`, instructions:u, best of
 three, against the TB2 commit; `bench/vbench.py gate` needs a kernel tree
 this machine lacks): the full `insn_check` on every instruction cost +3.1 %
 at `-O0` and +1.9 % at `-O2`, over the 1 % budget; the table check alone

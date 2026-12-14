@@ -23,8 +23,8 @@ namespace driver
 static bool input_is_source(const char *a)
 {
     static const auto sfx = std::to_array<const char *const>(
-        {".c", ".h", ".i", ".S", ".s", ".dts", ".cpp", ".cc", ".cxx", ".c++",
-         ".C", ".hpp", ".hh", ".hxx", ".ii"});
+        {".c", ".h", ".i", ".S", ".s", ".sx", ".dts", ".cp", ".cpp", ".cc",
+         ".cxx", ".c++", ".C", ".hpp", ".hh", ".hxx", ".ii"});
     size_t l = strlen(a);
 
     for (const auto *entry : sfx) {
@@ -590,7 +590,7 @@ VPRIV VNOINLINE int cmdline_parse(driver::Job *job, int argc, char **argv)
             job->syntax_only = 1;
             job->lint = 1;
             continue;
-        } /* vpp only: the style checks, front end alone */
+        } /* vxx only: the style checks, front end alone */
         if (!strcmp(a, "--vcc-tokhash")) {
             job->token_hash = 1;
             continue;
@@ -1032,13 +1032,15 @@ VPRIV VNOINLINE int cmdline_parse(driver::Job *job, int argc, char **argv)
             job->main_file = a;
             if (l > 2 && !strcmp(a + l - 2, ".S"))
                 job->asm_mode = 1;
+            if (l > 3 && !strcmp(a + l - 3, ".sx"))
+                job->asm_mode = 1;
             if (l > 2 && !strcmp(a + l - 2, ".s") && job->raw_assembler < 0)
                 job->raw_assembler =
                     1; /* clang: .s is assembled without the preprocessor */
             if (!job->language_given) {
                 static const auto cxx_sfx = std::to_array<const char *const>(
-                    {".cpp", ".cc", ".cxx", ".c++", ".C", ".hpp", ".hh", ".hxx",
-                     ".ii"});
+                    {".cpp", ".cp", ".cc", ".cxx", ".c++", ".C", ".hpp", ".hh",
+                     ".hxx", ".ii"});
 
                 for (const auto *entry : cxx_sfx)
                     if (l > strlen(entry) &&
@@ -1058,7 +1060,7 @@ VPRIV VNOINLINE int cmdline_parse(driver::Job *job, int argc, char **argv)
         job->main_file && job->main_file[0] != '-') {
         size_t l = strlen(job->main_file);
         static const auto cxx_sfx = std::to_array<const char *const>(
-            {".cpp", ".cc", ".cxx", ".c++", ".C", ".hpp", ".hh", ".hxx",
+            {".cpp", ".cp", ".cc", ".cxx", ".c++", ".C", ".hpp", ".hh", ".hxx",
              ".ii"});
         int is_cxx = 0;
 

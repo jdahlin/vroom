@@ -5,7 +5,7 @@
 There is no scheduler.  Six private mechanisms start threads, each with its own
 queue, thread count, stack size and lifetime, and they nest without a common
 cap.  The survey's inventory holds, with the corrections in 2.1.  The compile
-path itself scales well when it is fed from one process (`vpp --batch`: 5.1x on
+path itself scales well when it is fed from one process (`v++ --batch`: 5.1x on
 6 threads, 91 % busy), and the shared caches are lock-free.  What matters most:
 
 1. **Two builds through one vccd destroy each other** (Q-SCHED-01): requests of
@@ -27,7 +27,7 @@ path itself scales well when it is fed from one process (`vpp --batch`: 5.1x on
 
 The area has no files of its own; the rows are the mechanisms, then the locks,
 the per-thread state and the blocking calls.  All read in full: `server/vccd.c`,
-`codegen/tu.c`, `include/common/arena.h`, `bin/vpp/vpp.c`, `frontend/pp/dircache.c`; the threading
+`codegen/tu.c`, `include/common/arena.h`, `bin/v++/v++.c`, `frontend/pp/dircache.c`; the threading
 parts and every lock site of the files named below.
 
 ### 2.1 Thread mechanisms (verified; corrections to the survey in italics)
@@ -38,7 +38,7 @@ parts and every lock site of the files named below.
 | 2 | `codegen/tu.c:404-525`, `worker` :208 | one function, object or string (`do_item` :186); items enqueue more items (`arch/a64/codegen/bind.c:22,57`, `codegen/prepass.c:629`) | array `E->q`, `E->mu`/`E->cv`, FIFO, `busy` count for the end (:213-232) | `VCC_THREADS` *of the process, not of the request* (`driver/ppdriver.c:1845` uses `getenv`, not `ppd_getenv`), default 1, cap 64 (:489) | *per `emit_tu1` call: up to 8 rounds per TU (:794) and `VCC_EMIT_REPEAT`*; joined (:525); the caller is worker 0 (:523) | the caller's size (:499-518) | none | `ecx` regions from `ecxpool` (:94, given back :150); optimizer and VIR scratch thread-local, leaked at exit (2.3) |
 | 3 | `ld/ld.c:239-313` `pfor` | index `i` of `[0, n)` | shared atomic index `job.next` (:259); one global `job` slot, `plock`/`pcv`/`pdone` | macOS `hw.perflevel0.physicalcpu` = 8 (:5761), else `_SC_NPROCESSORS_ONLN` (:5765), else 4; cap 64; `--threads N` (:3874) | started at the first `pfor` with n > 1 (:294); never joined; *size frozen by the first link (`pool_started`), a later larger `--threads` is ignored* | default (512 KB on Darwin) | none | `__thread` arena cursor reset by generation (:174-204); `count_locals` scratch (:3477) never freed |
 | 4 | `frontend/lex/lex.c:1982-2033` `io_thread` | one file: `open`+`fstat`+`read` (`read_src` :1604) | `ioq`, grows by doubling, `ioq_mu`/`ioq_cv`, FIFO (:2047-2062) | 3, `VLEX_IO_THREADS` 1..32 (:2024) | `pthread_once` at the first `vlex_prefetch` (:2063); detached | default | `QOS_CLASS_USER_INTERACTIVE` (:1992) | the file bytes live in the I/O thread's arena (`ar_cur` :1543) for the process' life |
-| 5 | `bin/vpp/vpp.c:56-95` | one TU (`ppd_run`) | atomic index `nextjob` | 6, `-j N`, cap 64 (:143, :251) | per pass (1 + `--warm`); joined | default (512 KB on Darwin) | none | everything of a compile job; leaked at each pass' end |
+| 5 | `bin/v++/v++.c:56-95` | one TU (`ppd_run`) | atomic index `nextjob` | 6, `-j N`, cap 64 (:143, :251) | per pass (1 + `--warm`); joined | default (512 KB on Darwin) | none | everything of a compile job; leaked at each pass' end |
 | 6 | `bin/lextest/lextest.c:131-168` | one file | atomic index | `-j N`, up to 256 | per run; joined | default | `USER_INTERACTIVE` (:133, :290) | test tool only |
 
 *23 `pfor` call sites, not 24* (`ld.c:2375`...`6371`).  `ld_macho`
@@ -86,10 +86,10 @@ the loser frees its copy (`frontend/pp/hcentry.c:866`, `frontend/pp/macro.c:74`,
 | Recycled buffers | `out_spare` (`frontend/pp/text.c:7`), `tk_spare`, `sb_spare`, `rec_spare` (`frontend/pp/hcentry.c:421`): the last job's buffers kept for the next | nothing | leaked |
 | Arena cursors | `lex.c:1543` `ar_cur`/`ar_end` (immortal cache data), `ld.c:174` `acur`/`aend`/`my_gen` | lex: nothing; ld: reset by `arena_gen` | lex: the unused tail of a 64 MB block is abandoned |
 | Caches | `vintern_local` 64 KB (`common/intern.c:328`), `vstack_lim` (:339), `tl_fscr` (`frontend/c/record.c:4`, reset `frontend/c/tu.c:58`) | nothing | the 64 KB reservation is leaked |
-| Flags and counters | `ppd_ph` (`ppdriver.c:498`), `leakchk`, `vw_mode`, `m` (`vec.inc:1480`), `FK` (`a64/emit/func.c:139`), `rawp`, `retreads` (`opt.c:39`) | `ppd_ph` is read as a delta (`vpp.c:71-79`): work an emit thread did is not counted | nothing |
+| Flags and counters | `ppd_ph` (`ppdriver.c:498`), `leakchk`, `vw_mode`, `m` (`vec.inc:1480`), `FK` (`a64/emit/func.c:139`), `rawp`, `retreads` (`opt.c:39`) | `ppd_ph` is read as a delta (`v++.c:71-79`): work an emit thread did is not counted | nothing |
 
 Three ways to keep a job's memory for the next exist side by side: `vmpool`
-(process-wide sets, written for the per-pass threads of `vpp --batch`,
+(process-wide sets, written for the per-pass threads of `v++ --batch`,
 `arena.h:11-14`), the same pattern by hand twice (`ppdriver.c:517-556`,
 `wasm.c:7-62`), and the two thread-local kinds above.
 
@@ -146,8 +146,8 @@ dispatching jobs) is not what the code does; only the read-ahead exists.
 Scripts and outputs: scratchpad `sched/` (`mkjobs.py`, `vccdm.py`, `logan.py`).
 CPU is user + sys of `/usr/bin/time -l`.
 
-**A. `vpp --batch`, 210 kernel TUs (every 4th), `-c`, cold process**
-(`build/src/vpp --batch jobs -j N -C work/build-o0`):
+**A. `v++ --batch`, 210 kernel TUs (every 4th), `-c`, cold process**
+(`build/src/v++ --batch jobs -j N -C work/build-o0`):
 
 | `-j` | wall | CPU | busy = CPU / (wall x j) | instructions | cycles |
 |---|---|---|---|---|---|
@@ -233,8 +233,8 @@ of a default build has no request in flight at all: make sets the wall time.
 
 **G. Small ones.**  An idle vccd: 21 threads, 279 context switches in 10.7 s
 (the 50 ms tick, `vccd.c:1991`), 0.01 s CPU.  Nesting: `int f(int a){return
-((...a...));}` compiles with `vpp` up to about 72 000 parentheses and fails in
-`vpp --batch` at about 2 330 ("expression nested too deeply"): Q-SCHED-07.
+((...a...));}` compiles with `v++` up to about 72 000 parentheses and fails in
+`v++ --batch` at about 2 330 ("expression nested too deeply"): Q-SCHED-07.
 
 ## 4. Findings
 
@@ -246,7 +246,7 @@ of a default build has no request in flight at all: make sets the wall time.
 | Q-SCHED-04 | L3, L8 | global state | `ld.c:6542,6674` (87 statics), `ldmacho.c:744` (20), `vccd.c:1188` for `objcopy.c:45-47` (3) | one link, one Mach-O link, one objcopy at a time; the waiting request holds a worker; `pfor` cannot be shared | a link context struct (objcopy first: three variables); then `ldlock` goes | S objcopy, L `ld.c` | low / medium | `vobjcopy-cmp.sh`, `vlink-bad.py`, `VCC_LDCMP=1`, TSan `vccd-cc.py` |
 | Q-SCHED-05 | L3, L8 | thread | `codegen/tu.c:517-525` inside the round loop :794; scratch of 2.3 (`opt.c:205-225`, `vir/vir.c:12-33`, `vir/alloc.c:32`); 3.2 B | a thread create + join per extra thread per round; +36 MB per 210 TUs at 4 threads never returned; in vccd it only ends at the restart | emit items run on pool workers that live as long as the process; scratch owned by the worker context | M | medium: output must not depend on thread count | `vcc-ctests.py` (its VCC_THREADS=1/8 check), `vcc-same.py`; B's RSS per pass flat |
 | Q-SCHED-06 | L3 | thread | 2.4 in full; `vccd.c:1886-1888` ("two per core leaves room for the ones that block") | a core's worker sleeps in `open`/`write`/`rename`/`waitpid`; the worker count is doubled to hide it, which is what oversubscribes (F) | I/O off the CPU workers: request receive and reply on the accept side; output writes and fixdep to I/O threads; spawned programs wait outside the pool | L | medium: error paths (client gone, partial writes) | `vccd-test.py`, `vtest suite stress --vccd`, kernel build + boot |
-| Q-SCHED-07 | L3 | thread | stack column of 2.1; `include/port/vstack.h:10-20`; 3.2 G | the same file compiles or not by entry point: the batch harnesses (`vcc-sema.py batch`, `vcc-diff.py batch`, `vcc-cbatch.py`) run with a nesting limit 30x below `vpp`'s; vccd's stack is twice `vpp`'s again | one stack size for every thread that runs compiler code, set where the scheduler creates threads | S | low | G as a test in `test/vcc` or `vtest suite stress` |
+| Q-SCHED-07 | L3 | thread | stack column of 2.1; `include/port/vstack.h:10-20`; 3.2 G | the same file compiles or not by entry point: the batch harnesses (`vcc-sema.py batch`, `vcc-diff.py batch`, `vcc-cbatch.py`) run with a nesting limit 30x below `v++`'s; vccd's stack is twice `v++`'s again | one stack size for every thread that runs compiler code, set where the scheduler creates threads | S | low | G as a test in `test/vcc` or `vtest suite stress` |
 | Q-SCHED-08 | L3 | thread | `lex.c:1948-1973`; `ld.c:535` | waiters burn a core (or a time slice under load) while another thread is in `open`/`read` or lexing; unbounded | wait on the entry (park) or lex another queued file meanwhile | S | low | `vcc-diff.py batch --bin-dir build/src-tsan`; not measured (7) |
 | Q-SCHED-09 | L3, L8 | global state | 2.3 first row; set/reset by hand at `ppdriver.c:1760-1784,1953`, `vccd.c:1354,1827` | a job cannot continue on, or be helped by, another thread; every new entry point must know the list | one `vjob` context struct reached from `pp`/`cc`/`ecx`; TLS holds one pointer at most | M | medium: hot paths (`pp_diag_pc`, `kwmap`) | `vcc-same.py`, `vbench.py gate` |
 | Q-SCHED-10 | L2, L3 | pattern | `arena.h:185-218` x7 pools; by hand `ppdriver.c:517-556`, `wasm.c:7-62`; `*_spare` `frontend/pp/setup.c:1057-1076`; thread-local scratch | three idioms for "keep this job's memory for the next"; memory follows the number of threads that ever ran a job (D: +23 % for 14 idle workers) | one per-worker context owned by the scheduler, handed to the job; LIFO wake so few workers stay warm | M | low | `VCC_VMREG_CHECK=1` runs, `vcc-same.py`, D's RSS |
@@ -254,7 +254,7 @@ of a default build has no request in flight at all: make sets the wall time.
 | Q-SCHED-12 | L3 | thread | CAS-and-discard sites of 2.2; 3.2 A (+4 % instructions at 6 threads, cold) | duplicate header/snapshot work at the start of a build, when every job misses the same entries | "in progress" entries a job can wait on or skip (as `dircache.c:107` does), driven by the scheduler | M | medium | `vcc-diff.py batch --cmp`, TSan batch; A's instruction count |
 | Q-SCHED-13 | L3 | thread | `vccd.c:1991`, :2033 (50 ms tick), :198, :205, :219 (1 ms), :1859 (5 ms); `shim.c:146,301` (10 ms) | 26 wakeups a second for an idle daemon; restart and drain are polling loops | wake the accept loop by an event (kqueue user event, eventfd); condition variables for drain | S | low | `vccd-test.py` (restart, SIGTERM) |
 | Q-SCHED-14 | L3 | thread | `dstore.c:336-380`; `ld.c:104`; `codegen/tu.c:25-27` | a slow reader of `--vccd-diagnostics` stops every job that reports a diagnostic | copy under the lock, write outside | S | low | `vccd-test.py` |
-| Q-SCHED-15 | L3, L8 | thread | `ppdriver.c:1845` (`getenv`), `vpp.c:71-79` + `ppd_ph` | `VCC_THREADS` cannot be set per build under vccd; `--stats` and `vbench` do not count instructions of emit threads (B: "emit" fell from 1.87 G to 1.19 G) | the count from the scheduler; counters summed per job | S | low | `vbench.py gate` unchanged at 1 thread |
+| Q-SCHED-15 | L3, L8 | thread | `ppdriver.c:1845` (`getenv`), `v++.c:71-79` + `ppd_ph` | `VCC_THREADS` cannot be set per build under vccd; `--stats` and `vbench` do not count instructions of emit threads (B: "emit" fell from 1.87 G to 1.19 G) | the count from the scheduler; counters summed per job | S | low | `vbench.py gate` unchanged at 1 thread |
 | Q-SCHED-16 | L3 | stale doc | `vccd.c:4-7` ("pool of I/O worker threads"), :131-137 ("jobs of the same group never wait", but :253 makes them wait during a flush), `codegen/tu.c:81` (a comment left above `dbg_str`), PLAN-fas2.md:160-173 | the text describes another design | rewrite with the scheduler's opening comment | S | none | review |
 
 Q-SCHED-01 in detail.  `gen_enter` treats a request whose process group
@@ -277,14 +277,14 @@ a CPU pool of exactly the core count.
 
 | Name | Where | What it is | Proposal |
 |---|---|---|---|
-| `worker` (static, four times) | `codegen/tu.c:208`, `ld.c:263`, `vpp.c:56`, `lextest.c:131`; `worker_main` `vccd.c:1784` | five thread bodies | gone with the mechanisms; the scheduler has the only one |
-| `job` | `ld.c:247` (the parallel-for slot), `vpp.c:35` (a TU), `dstore_job`, `vjob_*` (a compile's escape) | four meanings | "job" = one request (compile, link); "task" = a unit the scheduler runs; `pfor` slot becomes internal |
+| `worker` (static, four times) | `codegen/tu.c:208`, `ld.c:263`, `v++.c:56`, `lextest.c:131`; `worker_main` `vccd.c:1784` | five thread bodies | gone with the mechanisms; the scheduler has the only one |
+| `job` | `ld.c:247` (the parallel-for slot), `v++.c:35` (a TU), `dstore_job`, `vjob_*` (a compile's escape) | four meanings | "job" = one request (compile, link); "task" = a unit the scheduler runs; `pfor` slot becomes internal |
 | `pool` | `ld.c:244` (threads), `vmpool`/`ecxpool`/`rpool`/`erpool`/`mfpool`/`pppool`/`ccpool`/`bufpool`/`wpool` (memory sets) | threads and memory | "pool" for threads only; memory sets: "cache" or "regions" |
 | `gen` | `vccd.c` `gen_*` (a build), `ld.c:175` `arena_gen`, :253 `job.gen` (a wake-up counter), `W->gen` (wasm bindings), `vir_ctx.gen` | five meanings | `build_*` in vccd; `wake_seq` |
 | `E->mu`, `cmu`, `emu`, `dmu`; `dmu` again in `dstore.c:46` | `emitimpl.h:201-222` | queue, chunks, errors, debug files; diagnostics store | `queue_mu`, `chunk_mu`, `diag_mu`, `dbgfile_mu` |
 | `replay` | `codegen/tu.c:287` | encodes the items into the object (third meaning, with `frontend/c/replay.c`, `pp` replay) | `encode_items` |
 | `handle`/`handle1` | `vccd.c:1350,1367` | fixdep wrapper / classify and run a request | `run_request`, `dispatch` |
-| `-j`, `--threads`, `VCC_THREADS`, `VLEX_IO_THREADS` | vccd, vpp, lextest; vlink; emit; lexer | four spellings of one setting | `-j N` and `VCC_JOBS` everywhere, read in one place |
+| `-j`, `--threads`, `VCC_THREADS`, `VLEX_IO_THREADS` | vccd, v++, lextest; vlink; emit; lexer | four spellings of one setting | `-j N` and `VCC_JOBS` everywhere, read in one place |
 | `nthreads` | `ld.c:242` (pool size wanted), `cc_opts.nthreads` (`include/frontend/c/cc.h:319`) | | the scheduler's |
 | "I/O worker threads" | `vccd.c:5` | the compile workers | Q-SCHED-16 |
 
@@ -325,7 +325,7 @@ a CPU pool of exactly the core count.
    (Q-SCHED-01).
 8. Deterministic output whatever the thread count (kept today by sorting
    chunks, `tu.c:532`, and by `vcc-ctests.py`'s 1-against-8 check).
-9. The same scheduler in `vpp --batch`, `vlink` standalone and vccd, so tests
+9. The same scheduler in `v++ --batch`, `vlink` standalone and vccd, so tests
    run what production runs.
 
 ### 6.2 Scheduler shape (PLAN-quality decision 5)
@@ -338,7 +338,7 @@ a CPU pool of exactly the core count.
 
 Recommendation: B as the target of the quality plan, built so that its task
 interface is A's (spawn, parallel-for, wait-and-help), with C's counter as the
-first step and `vpp --batch` as the pilot (PLAN-quality P4 already names it).
+first step and `v++ --batch` as the pilot (PLAN-quality P4 already names it).
 Go to deques only if a measurement on a larger machine shows the central queue
 contended.  Reason: measurements A to F say the job level is fine and the
 losses are in nesting, blocking and lifetime, which shape B fixes; shape A's

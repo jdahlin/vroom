@@ -1,7 +1,7 @@
 /*
  * The asm-shape suite: src/test/asm-shape, C or C++ in, assembly checked.  A file's header comment says why the
  * code should have that shape, then (each on a line ` * KEY: ...`):
- *   TARGET: triple         what vpp -S compiles for
+ *   TARGET: triple         what v++ -S compiles for
  *   LEVEL: -O3             (default -O2)      FLAGS: more options (-g: the .loc lines are in the text)
  *   WITH: f: RE            an instruction of f whose mnemonic matches RE (a size suffix b w l q allowed)
  *   WITHOUT: f: RE         none does

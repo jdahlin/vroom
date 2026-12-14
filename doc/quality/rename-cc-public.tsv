@@ -5,14 +5,14 @@ cc_chk_simplify	cc_builtin_checked_simplify	public,function	frontend/c/builtin-t
 cc_builtin_plain	cc_builtin_unchecked	public,function	frontend/c/builtin-table.c	public (declared in include/frontend/c/)
 cc_lib_sig	cc_builtin_library_signature	public,function	frontend/c/builtin-table.c	public: read outside the module (arch/wasm): the rename is tree-wide
 cc_init_subobject	cc_initializer_subobject_find	public,function	frontend/c/constant-eval.c	public: read outside the module (codegen/data.c): the rename is tree-wide
-cc_drcov_stats	cc_replay_coverage_statistics	public,function	frontend/c/declaration-coverage.c	public: read outside the module (bin/vpp): the rename is tree-wide
+cc_drcov_stats	cc_replay_coverage_statistics	public,function	frontend/c/declaration-coverage.c	public: read outside the module (bin/v++): the rename is tree-wide
 cc_global_named	cc_symbol_global_find	public,function	frontend/c/declaration.c	public: read outside the module (codegen/tu.c): the rename is tree-wide
-cc_lz_stats	cc_lazy_body_statistics	public,function	frontend/c/lazy-body.c	public: read outside the module (bin/vpp): the rename is tree-wide
+cc_lz_stats	cc_lazy_body_statistics	public,function	frontend/c/lazy-body.c	public: read outside the module (bin/v++): the rename is tree-wide
 cc_disable_builtin	cc_builtin_disable	public,function	frontend/c/library-function.c	public: read outside the module (driver/cmdline.c): the rename is tree-wide
 cc_bitcast_read	cc_bit_cast_object_read	public,function	frontend/c/object-representation.c	public: read outside the module (codegen/data.c): the rename is tree-wide
 dr_restored	cc_replay_restored	public,function	frontend/c/replay.c	public: read outside the module (driver/ccsnap.c): the rename is tree-wide; also used in replay.c (1): the script edits it
-cc_dr_stats	cc_replay_statistics	public,function	frontend/c/replay.c	public: read outside the module (bin/vpp): the rename is tree-wide; also used in replay.c (1): the script edits it
-cc_run	cc_translation_unit_run	public,function	frontend/c/translation-unit.c	public: read outside the module (bin/vpp, driver/job.c, include/codegen, include/driver): the rename is tree-wide; also named in bench/ or tools/ scripts
+cc_dr_stats	cc_replay_statistics	public,function	frontend/c/replay.c	public: read outside the module (bin/v++): the rename is tree-wide; also used in replay.c (1): the script edits it
+cc_run	cc_translation_unit_run	public,function	frontend/c/translation-unit.c	public: read outside the module (bin/v++, driver/job.c, include/codegen, include/driver): the rename is tree-wide; also named in bench/ or tools/ scripts
 vcc_tls_model	cc_tls_model_parse	public,function	include/frontend/c/cc.h	public: read outside the module (driver/cmdline.c): the rename is tree-wide
 cc_x86_features	cc_x86_features_get	public,function	include/frontend/c/ccint.h	public: read outside the module (arch/x64, codegen/walk): the rename is tree-wide
 qty	ast_qualified_type	public,type	include/frontend/c/cc.h	public: read outside the module (arch/a64, arch/wasm, arch/x64, codegen/condition-fold.c, codegen/data.c, codegen/emitimpl.h): the rename is tree-wide; also used in replay.c (18): the script edits it; also named in bench/ or tools/ scripts

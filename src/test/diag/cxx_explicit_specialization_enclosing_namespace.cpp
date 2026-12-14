@@ -1,4 +1,4 @@
-/* diag-vpp-flags: -std=c++98 */
+/* diag-vxx-flags: -std=c++98 */
 /* [temp.expl.spec]/2: a member of a class template's specialization is
    explicitly specialized in a namespace that encloses the class; [temp.expl.spec]/5:
    a member template of an explicitly specialized class is defined without

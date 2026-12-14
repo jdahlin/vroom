@@ -74,7 +74,7 @@ template <class T> T *at(void *p)
 struct Test {
     char *id;
     char *cwd;
-    char **argv; /* the compiler's arguments, argv[0] "vpp" */
+    char **argv; /* the compiler's arguments, argv[0] "v++" */
     int argc;
     const char *status; /* see the file comment */
     int code;
@@ -1130,7 +1130,7 @@ int build_main(const char *manifest, int nthr)
             calloc(static_cast<size_t>(fields) + 1, sizeof(char *)));
         t->id = strsep(&line, "\x1f");
         t->cwd = strsep(&line, "\x1f");
-        t->argv[t->argc++] = const_cast<char *>("vpp");
+        t->argv[t->argc++] = const_cast<char *>("v++");
         while (line)
             t->argv[t->argc++] = strsep(&line, "\x1f");
         line = end + 1;

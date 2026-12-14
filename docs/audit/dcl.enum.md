@@ -12,7 +12,7 @@ paragraph of `docs/cxx-spec/dcl/dcl.enum.md` and `enum.udecl.md`:
    "shall", "ill-formed" and rule about types, in `dcl.enum/`.  The
    prefix is the verdict the paragraph gives: `ok_` (well-formed) or
    `bad_` (ill-formed).  `dr2621_` depends on a later defect report.
-3. Each probe is run through `vpp -x c++ -std=c++20 -fsyntax-only` and
+3. Each probe is run through `v++ -x c++ -std=c++20 -fsyntax-only` and
    `clang++ -std=c++20 -fsyntax-only`.  A vcc rejection counts as
    **diagnosed** only when its message states the rule.  An error that
    says "the rules of [X] are not implemented yet" is a **refusal**: it
@@ -110,7 +110,7 @@ and to the enumeration (the probes only parse them).
 ## Reproducing
 
 ```
-for f in docs/audit/dcl.enum/*.cpp; do build/linux/src/vpp -x c++ -std=c++20 -fsyntax-only $f; done
+for f in docs/audit/dcl.enum/*.cpp; do build/linux/src/v++ -x c++ -std=c++20 -fsyntax-only $f; done
 ```
 
 ## Four compilers on the disputed cases (2026-11-30)

@@ -1,4 +1,4 @@
-# generated once: each probe is `vpp --target=x86_64-linux-gnu FLAGS MODE -o OUT`; the expectation (ok, or error:TEXT) is clang's verdict for the first groups, the standard's
+# generated once: each probe is `v++ --target=x86_64-linux-gnu FLAGS MODE -o OUT`; the expectation (ok, or error:TEXT) is clang's verdict for the first groups, the standard's
 # and the ABI guards' for the rest; asm-has / asm-lacks: a string of the -S output (clang's LLVM signature decided where aggregates go)
 @@ inline-0-S
 flags -O2

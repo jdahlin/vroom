@@ -1,6 +1,6 @@
 /*
  * The debug-values suite: the values a debugger reads from -g programs (src/test/debug-info, the old
- * bench/debug-values.py).  Each program with a a PRINT comment comment is built by vpp at -O0
+ * bench/debug-values.py).  Each program with a a PRINT comment comment is built by v++ at -O0
  * (or the levels of a LEVELS comment (-O1 -O2); C++ also through the direct VIR builder,
  * -fvir-cxx=only), linked in this process, stopped at the line marked STOP under gdb, and each name
  * (and each a WHATIS comment type) printed: the values are those of the program's .expect,
@@ -165,7 +165,7 @@ void collect_debug_values(const Host &h, const Options &o, Collected *out)
                         if (*q == '.' || *q == ' ')
                             *q = '_';
                     Array<char *> compile;
-                    for (const char *a : {"vpp", "-g"})
+                    for (const char *a : {"v++", "-g"})
                         compile.add() = text_dup(a);
                     compile.add() = text_dup(level);
                     compile.add() = text_dup("-w");

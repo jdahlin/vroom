@@ -1,9 +1,9 @@
-# Time vpp-self.exe (bench/msvc-link-self.ps1) on small inputs, natively: seconds, peak working set, exit code.
+# Time vxx-self.exe (bench/msvc-link-self.ps1) on small inputs, natively: seconds, peak working set, exit code.
 Set-Location C:\vccself
 Set-Content -Path C:\vccself\f.c -Value "int f(int x){return x+1;}`nint g(int x){return f(x)*2;}`nint h(int x){return g(x)+f(x);}"
 function Time($label, $arguments) {
     $start = Get-Date
-    $p = Start-Process -FilePath C:\vccself\vpp-self.exe -ArgumentList $arguments -PassThru -NoNewWindow -RedirectStandardError C:\vccself\err.txt -RedirectStandardOutput C:\vccself\out.txt
+    $p = Start-Process -FilePath C:\vccself\vxx-self.exe -ArgumentList $arguments -PassThru -NoNewWindow -RedirectStandardError C:\vccself\err.txt -RedirectStandardOutput C:\vccself\out.txt
     $peak = 0
     while (-not $p.HasExited) {
         $p.Refresh()

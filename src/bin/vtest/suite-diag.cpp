@@ -3,7 +3,7 @@
  * is the text vcc writes (the snapshot is how its locations, levels and -W flags are held: it
  * is clang's order unless the case's comment says why not).  Comments steer a case:
  *   diag-flags: F...       more flags
- *   diag-vpp-flags: F...   the same (the clang runs this replaced took only diag-flags)
+ *   diag-vxx-flags: F...   the same (the clang runs this replaced took only diag-flags)
  *   diag-mode: -c          compile instead of -fsyntax-only (errors from code generation)
  *   diag-formats           also NAME.json, .sarif and .narrated: the renderers' text
  *   diag-xfail: ITEM       a known failure (TODO.md): a pass is an error
@@ -51,7 +51,7 @@ void collect_diag(const Host &h, const Options &o, Collected *out)
         size_t length = 0;
         char *source = file_text(path, &length);
         Array<char *> flags;
-        flags.add() = text_dup("vpp");
+        flags.add() = text_dup("v++");
         flags.add() = text_dup("--target=aarch64-linux-gnu");
         char *mode = directive_text(source, "diag-mode");
         if (mode && strstr(mode, "-c")) {
@@ -63,7 +63,7 @@ void collect_diag(const Host &h, const Options &o, Collected *out)
         flags.add() = text_dup("-fno-color-diagnostics");
         if (char *extra = directive_text(source, "diag-flags"))
             words_push(&flags, extra);
-        if (char *extra = directive_text(source, "diag-vpp-flags"))
+        if (char *extra = directive_text(source, "diag-vxx-flags"))
             words_push(&flags, extra);
         flags.add() = text_dup(file);
         Case &c = case_add(out, "diag", file, path, o);

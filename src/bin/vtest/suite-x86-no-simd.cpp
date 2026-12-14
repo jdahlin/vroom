@@ -1,7 +1,7 @@
 /*
  * The x86-no-simd suite: no vector or x87 register in code built with -mgeneral-regs-only (the x86 kernel's
  * flags, where SSE, AVX and the x87 stack are off and one such instruction traps).  Every C file of src/test/vcc
- * is compiled with vpp -S at the suite's -O level; it passes when the compile is refused (a float or vector
+ * is compiled with v++ -S at the suite's -O level; it passes when the compile is refused (a float or vector
  * use must be an error, not a crash: the judge runs forked) or when the assembly names no xmm, ymm, zmm,
  * mm or x87 register and has no SSE or x87 mnemonic.  A test that turns SIMD on itself, a function's
  * target("avx2") attribute or -msse/-mavx in its vcc-flags, may use it, as it may under clang, and is not

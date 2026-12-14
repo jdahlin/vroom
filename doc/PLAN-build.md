@@ -45,7 +45,7 @@ not targets until the C++ front end compiles them).
 | Store | **Per build directory** (`.vbuild/` beside `build.ninja`), content-addressed, mmap'd.  Deleting the build directory forgets everything. |
 | Remote store / execution | **Not now, keep open:** keys and formats are machine-independent (no absolute paths or inode numbers in a key). |
 | Debug information | **Whatever the flags say:** output as clang's for the same flags, no forced split DWARF. |
-| Scheduler | **vbuild gets its own scheduler**, replacing `vtask` inside vbuild only; vccd, `vpp --batch` and vlink keep `vtask`. |
+| Scheduler | **vbuild gets its own scheduler**, replacing `vtask` inside vbuild only; vccd, `v++ --batch` and vlink keep `vtask`. |
 | Cold build | **True cold: an empty store** and an empty build directory.  Reuse across runs is measured separately in a later step. |
 | Incremental link and hot reload | **Later; focus on cold first.**  Platform to be decided then. |
 | First gate | **Cold build time** vs `ninja` + clang, and a **peak memory report** (per TU, per shared cache, whole process) on every run. |
@@ -53,7 +53,7 @@ not targets until the C++ front end compiles them).
 ## Starting point (2026-11-30)
 
 - vcc compiles C fully and C++ partly (`src/frontend/cplusplus/`).
-  `bench/stockfish/run.py` builds Stockfish 17.1 TU by TU with `vpp -x c++
+  `bench/stockfish/run.py` builds Stockfish 17.1 TU by TU with `v++ -x c++
   -c`; whether every TU compiles today is measured in B0.
 - vccd runs the kernel build behind make: in-process compiles, shared header
   state, vlink in-process, fixdep, ar, nm and objcopy inline, vsh for kbuild's
@@ -139,7 +139,7 @@ pushes changed functions into a running process through the same table.
 ## Steps
 
 ### B0: measure before building
-On Stockfish and Skia, with clang and with vcc (`vpp`) per TU:
+On Stockfish and Skia, with clang and with vcc (`v++`) per TU:
 - every TU's compile time and peak RSS, and the time of each link;
 - how many distinct prefix configurations there are and how large a header
   snapshot is for each;
@@ -191,16 +191,16 @@ the shell mode for recipe lines.  A refused TU stops the build.
 **Validation:** Stockfish built by vbuild: `bench` node count equals the
 clang build's; Skia's tests pass; both report the time and peak-memory
 numbers of the first gate.  **Status:** compiles in-process 2026-11-30:
-vbuild links the compiler's objects (as vpp does) and runs a compile edge
+vbuild links the compiler's objects (as v++ does) and runs a compile edge
 (a clang/gcc/vcc command with `-c`, `-S` or `-E`, after CMake's `cd DIR &&`)
 as `driver_job_run` on a thread with a 16 MB stack, its diagnostics
 captured and printed with the edge as ninja prints a command's output;
 `clang++` adds `-x c++`.  A refused TU fails the edge and stops the build.
 `-d spawn` runs compiles as subprocesses again.  Stockfish: 22 of 23 TUs
-compile in-process, objects byte-identical to `vpp -c` as subprocesses;
+compile in-process, objects byte-identical to `v++ -c` as subprocesses;
 `nnue/network.cpp` is refused by the C++ front end (a member named in
 `decltype` inside a local class of a member function, [expr.prim.id]/3),
-the same as with vpp alone, so the build stops there.  Not yet: links and
+the same as with v++ alone, so the build stops there.  Not yet: links and
 archives in-process (Stockfish's link is clang++ against libc++), the
 node-count check (needs the last TU), Skia.
 
@@ -210,7 +210,7 @@ every compile, so each compile made its thread-local reservations
 TUs) the 16 384 ranges filled half way, and each later reservation scanned
 them all with `mincore` under `vaddress_lock`: 33 s wall at -j6 (28-32 s
 system, ~2.3 threads running), more with higher -j, against 7.4 s for
-`vpp --batch`.  With the worker threads reused: 7.31 s at -j6, 5.57 s at
+`v++ --batch`.  With the worker threads reused: 7.31 s at -j6, 5.57 s at
 -j12, 5.35 s at -j18.  The table still fills in a process that keeps
 making threads.  The slow path after it is bounded:
 `vaddress_take_back` asks 16 ranges a call in turn, not all of them (a
@@ -222,7 +222,7 @@ driver's link edge runs `vbuild --link`: the Linux x86-64 line clang gives
 ld, linked by vlink.  A link option the link line has no rule for fails the
 edge; compile options are what vcc's driver makes of them (`-flto` is
 ignored).  Not covered: a recipe the shell runs (pipes, redirections, scripts)
-that itself calls a compiler.  vcc's own `vpp` at -O0, 59 TUs and the link
+that itself calls a compiler.  vcc's own `v++` at -O0, 59 TUs and the link
 with clang's commands, -j8, 16 cores under load: vbuild 3.3 s, ninja + clang
 5.5-7.8 s.
 
@@ -355,14 +355,14 @@ each edge's kind, wall and CPU time and peak RSS (`wait4`).
 
 **B3 first numbers (Stockfish, `-j 6`, cold, -k 0; vcc's runs leave out
 network.cpp and the link):** in-process vcc 1.30 s wall, vbuild's peak
-1.2 GB (six compiles at once); `vpp -c` as subprocesses 1.27 s; ninja +
+1.2 GB (six compiles at once); `v++ -c` as subprocesses 1.27 s; ninja +
 clang (all 23 TUs and the link) 2.96 s.  In-process alone wins nothing yet,
 as expected: process start is not where the time goes; what it gives is
 the place where B5 shares header units between the jobs.
 
 ## Measuring what TUs share: `bench/build/tu-overlap.py`
 
-Each TU is preprocessed with `-E -dD` (clang, or `--pp vpp`): the output
+Each TU is preprocessed with `-E -dD` (clang, or `--pp v++`): the output
 has every token the parser sees, every `#define`/`#undef` in order and the
 line markers of each `#include`, so two TUs whose outputs agree up to a
 point are two compilers in the same state at that point.  The flags that

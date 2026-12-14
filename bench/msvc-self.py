@@ -5,10 +5,10 @@
 
 Needs the Windows VM (vm.sh ssh reaches an administrator session with MSVC Build Tools), the MSVC and UCRT
 headers exported to build/msvc-win/ (bench/msvc-export-headers.sh) and libc++'s to build/msvc-libcxx/v1.
-Everything is compiled here, on Linux, by vpp --target=x86_64-pc-windows-msvc; only linking and running
+Everything is compiled here, on Linux, by v++ --target=x86_64-pc-windows-msvc; only linking and running
 happen in the VM.
 
-  --sources  all of src/msvc-vpp-sources.txt, linked into vpp-self.exe (bench/msvc-link-self.ps1)
+  --sources  all of src/msvc-vxx-sources.txt, linked into vxx-self.exe (bench/msvc-link-self.ps1)
   --vlink DIR  link on Linux with vlink (link.exe's command line) against the SDK and CRT libraries copied
              to DIR (build/msvc-sdk: ucrt, kernel32, msvcrt, ... .lib), and run the images in the VM
              (bench/msvc-run-exes.ps1) instead of linking there with link.exe
@@ -47,9 +47,9 @@ OUT = None  # --out DIR: archives go there instead of to the VM
 LOW = {}  # source -> flags added for it alone (bisecting a miscompile: -O0, -fvir-passes=-NAME)
 
 
-def compile_command(vpp, source, out, extra):
+def compile_command(vxx, source, out, extra):
     headers = system_includes(R)
-    cmd = [vpp, '--target=x86_64-pc-windows-msvc', '-resource-dir=/usr/lib/llvm-23/lib/clang/23', '-x', 'c++',
+    cmd = [vxx, '--target=x86_64-pc-windows-msvc', '-resource-dir=/usr/lib/llvm-23/lib/clang/23', '-x', 'c++',
            '-std=gnu++23', '-fno-exceptions', '-fno-rtti', LEVEL, '-I', 'include', '-I', 'include/host-vcc', '-I',
            'include/host-windows', '-include', 'host/posix.h', '-I', f'{R}/build/linux/src/generated/include', '-I', '.',
            '-DVLEX_SCALAR=1', '-DVCC_INCDIR="/x"', '-DNOMINMAX', '-DWIN32_LEAN_AND_MEAN', '-D_CRT_SECURE_NO_WARNINGS']
@@ -58,12 +58,12 @@ def compile_command(vpp, source, out, extra):
     return cmd + extra + ['-c', source, '-o', out]
 
 
-def compile_all(vpp, sources, directory, jobs, extra=()):
+def compile_all(vxx, sources, directory, jobs, extra=()):
     def one(source):
         out = f'{directory}/{source.replace("/", "_")}.obj'
         flags = list(extra)
         flags += LOW.get(source, [])
-        p = subprocess.run(compile_command(vpp, source, out, flags), cwd=SRC, capture_output=True, text=True)
+        p = subprocess.run(compile_command(vxx, source, out, flags), cwd=SRC, capture_output=True, text=True)
         return source, p.returncode, p.stderr
     failed = 0
     with concurrent.futures.ThreadPoolExecutor(jobs) as pool:
@@ -74,9 +74,9 @@ def compile_all(vpp, sources, directory, jobs, extra=()):
     return failed
 
 
-def vccrt(vpp, directory):
-    env = dict(os.environ, CC=f'{vpp} --target=x86_64-pc-windows-msvc -resource-dir=/usr/lib/llvm-23/lib/clang/23',
-               VCC_BIN=os.path.dirname(vpp))
+def vccrt(vxx, directory):
+    env = dict(os.environ, CC=f'{vxx} --target=x86_64-pc-windows-msvc -resource-dir=/usr/lib/llvm-23/lib/clang/23',
+               VCC_BIN=os.path.dirname(vxx))
     subprocess.run(['sh', f'{SRC}/runtime/build.sh', f'{directory}/vccrt'], env=env, check=True)
     shutil.copy(f'{directory}/vccrt/libvccrt.a', directory)
 
@@ -118,7 +118,7 @@ def main():
     p.add_argument('--low', action='append', default=[], metavar='SOURCE', help='SOURCE or SOURCE=FLAG: compile it at -O0, or with FLAG (bisecting)')
     p.add_argument('--vm', default=os.path.expanduser('~/vm/winmsvc/vm.sh'))
     p.add_argument('--out', metavar='DIR', help='write vccself-objs.tgz and vccut.tgz to DIR instead of linking in the VM (CI: msvc.yml)')
-    p.add_argument('--vpp', default=f'{R}/build/linux/src/vpp')
+    p.add_argument('--vxx', default=f'{R}/build/linux/src/v++')
     a = p.parse_args()
     global LEVEL, OUT
     if a.out:
@@ -136,10 +136,10 @@ def main():
         if a.sources:
             objs = f'{tmp}/msvc'
             os.makedirs(objs)
-            names = [l.strip() for l in open(f'{SRC}/msvc-vpp-sources.txt') if l.strip().endswith('.cpp')]
-            if compile_all(a.vpp, names, objs, a.j):
+            names = [l.strip() for l in open(f'{SRC}/msvc-vxx-sources.txt') if l.strip().endswith('.cpp')]
+            if compile_all(a.vxx, names, objs, a.j):
                 sys.exit(1)
-            vccrt(a.vpp, objs)
+            vccrt(a.vxx, objs)
             subprocess.run(['tar', 'czf', f'{tmp}/objs.tgz', '-C', tmp, 'msvc'], check=True)
             in_vm(a.vm, f'{tmp}/objs.tgz', 'vccself-objs.tgz', 'msvc-link-self.ps1')
         if a.tests:
@@ -147,16 +147,16 @@ def main():
             os.makedirs(objs)
             tests = [f'test/{d}/{f}' for d in ('common', 'port') for f in sorted(os.listdir(f'{SRC}/test/{d}'))
                      if '-test.' in f]
-            if compile_all(a.vpp, LIBRARY, objs, a.j, ['-I', 'test/common']) or compile_all(
-                    a.vpp, tests, objs, a.j, ['-I', 'test/common']):
+            if compile_all(a.vxx, LIBRARY, objs, a.j, ['-I', 'test/common']) or compile_all(
+                    a.vxx, tests, objs, a.j, ['-I', 'test/common']):
                 sys.exit(1)
             for f in os.listdir(objs):
                 if f.startswith(tuple(n.replace('/', '_') for n in LIBRARY)):
                     os.rename(f'{objs}/{f}', f'{objs}/lib_{f}')
-            vccrt(a.vpp, objs)
+            vccrt(a.vxx, objs)
             subprocess.run(['tar', 'czf', f'{tmp}/ut.tgz', '-C', objs, '.'], check=True)
             if a.vlink:
-                vlink = os.path.join(os.path.dirname(a.vpp), 'vlink')
+                vlink = os.path.join(os.path.dirname(a.vxx), 'vlink')
                 exes = f'{tmp}/exes'
                 os.makedirs(exes)
                 lib = sorted(f'{objs}/{f}' for f in os.listdir(objs) if f.startswith('lib_'))

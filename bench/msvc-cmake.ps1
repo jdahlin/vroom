@@ -1,4 +1,4 @@
-# Build vpp.exe with MSVC through CMake (src/msvc.cmake), in the Windows VM; then run the arguments as a command.
+# Build v++.exe with MSVC through CMake (src/msvc.cmake), in the Windows VM; then run the arguments as a command.
 robocopy Z:\src C:\vroom\src /MIR /XD test /NFL /NDL /NJH /NP /MT:16 | Out-Null
 robocopy Z:\src\test\vcc C:\vroom\src\test\vcc /MIR /NFL /NDL /NJH /NP | Out-Null
 if (Test-Path C:\vroom\src\test\vcc\once_sym.h) { Remove-Item C:\vroom\src\test\vcc\once_sym.h -Force }

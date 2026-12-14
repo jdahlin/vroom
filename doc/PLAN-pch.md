@@ -19,9 +19,9 @@ the small flags, P7 a C image.  Order: P0, P1, P2 and P4, P3, P5, P6, P7.
 |---|---|
 | P0 experiments | E1, E2, E3 done (below); E4-E10 not done |
 | P1 recipe PCH | **done** (2026-12-06) except the per-flag audit of deltas (needs the boundary work of P2) and a libFuzzer target (a truncation sweep is in `bench/vcc-pch.py`) |
-| P2 worker by recipe | **done for the include path, warnings and macros** (2026-12-06); `-f` options that differ per unit still make a worker of their own (E6 not done); LRU/more than 4 workers not done; `-g` and `-S` done (vccd-pch.py case, a worker's .s = vpp alone's); `-fsyntax-only` runs the prefix path in vpp, not in a worker (no output file to key on) |
+| P2 worker by recipe | **done for the include path, warnings and macros** (2026-12-06); `-f` options that differ per unit still make a worker of their own (E6 not done); LRU/more than 4 workers not done; `-g` and `-S` done (vccd-pch.py case, a worker's .s = v++ alone's); `-fsyntax-only` runs the prefix path in v++, not in a worker (no output file to key on) |
 | P4 `-g` across boundary | **done** (2026-12-06): E4's answer below |
-| P3 image | **done** (2026-12-06): `port/image-zone` (heap, 4 GiB stable-array slots, job regions, roots), `image_write`/`image_load`, source files mapped and listed, executable data patched, vpp linked non-PIE.  `-fpch-image` as vpp's first argument with `-include-pch F` loads `F.img` or writes it at the prefix's end; objects are byte for byte the recipe's.  Open: `-emit-pch` and depfiles with an image, the vccd path; AArch64 Linux needs a fixed executable address (see the status section). |
+| P3 image | **done** (2026-12-06): `port/image-zone` (heap, 4 GiB stable-array slots, job regions, roots), `image_write`/`image_load`, source files mapped and listed, executable data patched, v++ linked non-PIE.  `-fpch-image` as v++'s first argument with `-include-pch F` loads `F.img` or writes it at the prefix's end; objects are byte for byte the recipe's.  Open: `-emit-pch` and depfiles with an image, the vccd path; AArch64 Linux needs a fixed executable address (see the status section). |
 | P5 | not needed so far: an empty TU in a worker's child costs 0.16 G (E7) |
 | P6 | partly done in P1 (chained, content hash, flags accepted); `-fpch-instantiate-templates` exactness not done |
 | P7 | not started |
@@ -95,10 +95,10 @@ LLVMSupport's PCH (`cmake_pch.hxx`), flags of `lib/Support`.
 | P1, empty TU, `-c -O3` standalone | 3.48 G | 0.35-0.51 s | 158 MB |
 | P1, APInt.cpp `-c -O3` | 3.97 G | 0.43-0.66 s | 167 MB |
 | P1, APInt.cpp `-fsyntax-only` | 3.54 G | 0.36-0.52 s | 156 MB |
-| 40 LLVMSupport TUs, P1 (6 vpp at a time) | ~160 G (est.) | 26.5 s CPU, 4.5-5.6 s wall | 6 x 160 MB = 1004 MB machine peak |
+| 40 LLVMSupport TUs, P1 (6 v++ at a time) | ~160 G (est.) | 26.5 s CPU, 4.5-5.6 s wall | 6 x 160 MB = 1004 MB machine peak |
 | 40 TUs, P2 (one vccd, one worker, `-j 6`) | **32.5 G** | **7.1 s CPU, 1.6-2.5 s wall** | **336 MB** machine peak (worker + children) |
 
-P1 and P2 are now the same code: a unit of an eligible recipe (C++, `-c`, no `-g`/`-S`/`-fsyntax-only`) runs the prefix path in vpp too (`pch_prefix_open`, the recipe's options and includes, the unit's own as the delta at the boundary), so the 40 objects of the set are **byte-identical** between vpp alone and vccd's worker (and differ from a textual `-include`, as the snapshot plan's CS4 says: emission order).  Other units (`-g`, `-S`, ...) re-run the recipe textually.
+P1 and P2 are now the same code: a unit of an eligible recipe (C++, `-c`, no `-g`/`-S`/`-fsyntax-only`) runs the prefix path in v++ too (`pch_prefix_open`, the recipe's options and includes, the unit's own as the delta at the boundary), so the 40 objects of the set are **byte-identical** between v++ alone and vccd's worker (and differ from a textual `-include`, as the snapshot plan's CS4 says: emission order).  Other units (`-g`, `-S`, ...) re-run the recipe textually.
 
 P2 against P1: 3.7x less CPU, 3x less memory at the machine level; objects,
 diagnostics and depfiles byte-identical to the standalone run on the small
@@ -122,7 +122,7 @@ vccd).
   addresses), the heap itself 234 871.  Reading: the set that must be
   rebound or relocated is small (about 34 k literal pointers, ~100 k stack
   ones), **but** the front end's own data is spread over `malloc`, so the
-  image needs P3a (a heap of ours) as planned.  Linking vpp/vccd without PIE
+  image needs P3a (a heap of ours) as planned.  Linking v++/vccd without PIE
   (fixed binary address) would remove the 34 k literal pointers from the work.
 - **E2** (a fixed address free in every process): 0x200000000000 (1 GB,
   `MAP_FIXED_NOREPLACE`) was free in 1000 of 1000 starts on this x86-64 host
@@ -141,7 +141,7 @@ code generator's options captured the main file's name before the stop
 (`cc::Options::dbg_name`, the DWARF CU name and file table): a forked child for
 `b.cpp` wrote `a.cpp`.  The boundary now sets `dbg_name` with the new file;
 `-g` jobs go through workers and through the PCH prefix path.  Tests: the
-`-g` cases of `bench/vccd-pch.py` (objects byte-identical to vpp alone;
+`-g` cases of `bench/vccd-pch.py` (objects byte-identical to v++ alone;
 `llvm-dwarfdump --verify`: no errors), the old `-fcxx-prefix=` jobs of
 `bench/stockfish/vccd-prefix.py` (still all by a worker).  Found on the way
 and fixed: a `-fcxx-prefix=` job through a worker would have crashed in the
@@ -174,25 +174,25 @@ they were to meet (empty TU <= 0.15 G / 30 ms; 40-TU set >= 2x less CPU than
 P1 and >= 3x less than clang on its PCH; objects equal to P2's) are already
 met by P2 for builds that go through vccd or `vbuild --prefix-server` (the
 `vcc` shim): 3.7x less CPU than P1 and 0.16 G per empty unit.  The image
-would help only a bare `vpp -c` process per unit (no server), where E1-E3 say
+would help only a bare `v++ -c` process per unit (no server), where E1-E3 say
 it is viable (fixed address free, restore 20-35 ms) but costs the days the
 plan estimates (a heap behind owned.h, the root objects in the zone, ~34 k
-literal pointers to rebind or a non-PIE vpp).  Decision for the user: build
+literal pointers to rebind or a non-PIE v++).  Decision for the user: build
 LLVM through the `vcc` shim (or `vbuild`) to get P2, or fund P3 for the
 server-less case.
 
 ### P3 status (2026-12-06): the image works through `-fpch-image`
 
-Working (`-fpch-image`, the only switch; no environment variable is read): `vpp -fpch-image -include-pch P.pch -c X.cpp`
+Working (`-fpch-image`, the only switch; no environment variable is read): `v++ -fpch-image -include-pch P.pch -c X.cpp`
 writes `P.pch.img`, the zone at the prefix boundary (58.6 MB for a libc++
 prefix); the next run with the same arguments loads it at the start of `main` and runs the
 translation unit's second half.  Objects are byte-identical to the recipe
 run; 0.01 s against 0.08 s on the small prefix; a bad or stale image
-(the id is a hash of vpp's own bytes) falls back to the recipe.  Needed:
-malloc interposition into the zone (`port/image-malloc.cpp`, vpp on Linux),
+(the id is a hash of v++'s own bytes) falls back to the recipe.  Needed:
+malloc interposition into the zone (`port/image-malloc.cpp`, v++ on Linux),
 executable data/TLS patch table with a three-way merge at load.
 Driver (same day): with `-fpch-image (first argument)`, `-include-pch F` loads `F.img`
-when its id (vpp's bytes xor the recipe's hash) matches and every input the
+when its id (v++'s bytes xor the recipe's hash) matches and every input the
 recipe lists has its size and mtime; without an image, or with a stale one,
 the run writes it at the prefix's end (temporary file and rename, so
 parallel first runs are safe).  A changed header leaves the image unused and
@@ -249,7 +249,7 @@ Image against clang's PCH on LLVM (2026-12-06; 100 random TUs that use a
 PCH, seed 1, main + P3, `-fsyntax-only` both sides, CPU user+sys): the build
 has 5 distinct PCHs (CMake's REUSE_FROM: LLVMSupport 1847 TUs, LLVMCore 1391,
 LLVMCodeGen 763, clangAST 701, clangCodeGen 107), one `-include-pch` per TU.
-Front end: clang 55.1 s (median 0.329 s per TU), vpp with the image 25.3 s
+Front end: clang 55.1 s (median 0.329 s per TU), v++ with the image 25.3 s
 (median 0.146 s), 0.46x.  Size of the 5 PCHs: clang 426 MB (zstd -3: 170 MB),
 our images 1244 MB on disk (2.9x; 1.2-3.5x apparent more), zstd -3 184 MB
 (+8% on clang's compressed): the information is the same, the layout is not.
@@ -269,7 +269,7 @@ measured at line level.  A lazy, per-chunk compressed image would need hot
 data grouped first; not started.
 
 No environment variable is read for the image: `-fpch-image` as the first
-argument of vpp is the only switch, and the developer probes the numbers
+argument of v++ is the only switch, and the developer probes the numbers
 above came from (completeness scan, trace, allocation sites, page touch,
 line trace) were removed after their measurements; they are in the history
 (`git log -S VCC_IMAGE_LINES -- src/port/image-zone.cpp`).

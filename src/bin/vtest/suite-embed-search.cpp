@@ -40,7 +40,7 @@ void collect_embed_search(const Host &h, const Options &o, Collected *out)
                 if (reject && mode)
                     continue;
                 Array<char *> argv;
-                argv.add() = text_dup("vpp");
+                argv.add() = text_dup("v++");
                 argv.add() = text_format("--target=%s", target);
                 for (const char *f : {"-std=c23", "--embed-dir=first",
                                       "--embed-dir=second", "-Iinclude-only"})

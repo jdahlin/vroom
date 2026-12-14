@@ -367,7 +367,7 @@ VPRIV bool header_cache_entry_serve(pp::Context *p, pp::HeaderCacheKey *k)
         }
     if ((dbg = std::atomic_load_explicit(&dbg_, std::memory_order_relaxed)) < 0)
         std::atomic_store_explicit(&dbg_,
-                                   dbg = getenv("VPP_HC_DEBUG") != nullptr,
+                                   dbg = getenv("VXX_HC_DEBUG") != nullptr,
                                    std::memory_order_relaxed);
     if (dbg && h)
         pp::header_cache_miss_explain(p, k, h);

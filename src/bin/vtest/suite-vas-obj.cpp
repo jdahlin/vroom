@@ -38,7 +38,7 @@ void collect_vas_obj(const Host &h, const Options &o, Collected *out)
             target = "--target=x86_64-linux-gnu";
         if (!strncmp(names[i], "win64-", 6))
             target = "--target=x86_64-w64-mingw32";
-        const std::array<const char *, 6> argv = {"vpp",    target, "-c",
+        const std::array<const char *, 6> argv = {"v++",    target, "-c",
                                                   names[i], "-o",   "@OBJECT@"};
         char *expect = text_format("%s.object", path);
         Probe &p =
@@ -54,7 +54,7 @@ void collect_vas_obj(const Host &h, const Options &o, Collected *out)
                            o, true);
         g.id = text_format("%s_g", c.id);
         const std::array<const char *, 10> debug_argv = {
-            "vpp",
+            "v++",
             target,
             "-g",
             "-fdebug-compilation-dir=/vtest",

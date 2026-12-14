@@ -2,7 +2,7 @@
  * job.c: one compile job from a clang command line (driver_job_run): parse the options, then run one of
  * four modes (--cmp token comparison, -S/-c compile, assembler source, plain -E) and write the output.
  *
- * Callers: vpp, one
+ * Callers: v++, one
  * job per call and per thread.  The job is thread safe and touches no process state: the working
  * directory, environment and file descriptors come in through driver_environment (driver.h).  The only per-thread state is the buffer regions (job-buffer.c) and the
  * object state (output.c: one assembler, one ElfObj, one output buffer per thread).
@@ -14,7 +14,7 @@
  * preprocessor, assembler or ELF writer longjmps to the job's jmp_buf, so a failed job returns
  * status 1 and the thread goes on with the next.
  *
- *   VPP_TIME=1   report the preprocessing time on the error fd
+ *   VXX_TIME=1   report the preprocessing time on the error fd
  */
 #include "port/file.h"
 #include "port/path.h"
@@ -477,9 +477,9 @@ static void job_compile(driver::Job *job, pp::Context *p,
         }
         if (!driver::environment_get(env, "VCC_EAGER") ||
             !driver::environment_get(env, "VCC_NODC") ||
-            !driver::environment_get(env, "VPP_NOHC")) {
+            !driver::environment_get(env, "VXX_NOHC")) {
             dprintf(job->errfd, "vcc: error: VCC_FIELD_USES needs VCC_EAGER=1 "
-                                "VCC_NODC=1 VPP_NOHC=1\n");
+                                "VCC_NODC=1 VXX_NOHC=1\n");
             job->status = 1;
             return;
         }
@@ -663,7 +663,7 @@ static void job_compile(driver::Job *job, pp::Context *p,
             p, env->cwd, job->depfile, job->depfile_target,
             job->depfile_omit_system, job->dependency_phony,
             job->depfile_first_input, nullptr, -1, job->errfd);
-    if (getenv("VPP_TIME"))
+    if (getenv("VXX_TIME"))
         dprintf(job->errfd, "vcc: %.1f ms\n",
                 (port::clock_seconds() - job->start_time) * 1e3);
 }
@@ -689,9 +689,9 @@ static void job_preprocess(driver::Job *job, pp::Context *p,
             o.length = l;
         }
     }
-    if (getenv("VPP_TIME")) {
+    if (getenv("VXX_TIME")) {
         dprintf(job->errfd,
-                "vpp: %.1f ms, %zu bytes out; include candidates %lu, %lu "
+                "v++: %.1f ms, %zu bytes out; include candidates %lu, %lu "
                 "ruled out by the directory cache (%lu dirs probed)\n",
                 (port::clock_seconds() - job->start_time) * 1e3, o.length,
                 std::atomic_load(&pp::include_lookup_count),

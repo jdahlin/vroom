@@ -236,7 +236,7 @@ int main(int argc, char **argv)
     const char *p = vasm_file_map(in, &n);
     const char *msg{};
     if (macho) {
-        /* Apple's dialect, as vpp -c for a Darwin target: back to ours, then the Mach-O writer */
+        /* Apple's dialect, as v++ -c for a Darwin target: back to ours, then the Mach-O writer */
         size_t dn{};
         char *d = as::macho_dialect_translate(p, n, &dn);
         if (as::run(a, o, d, dn, in, &msg)) {

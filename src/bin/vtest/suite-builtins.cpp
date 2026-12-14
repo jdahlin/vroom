@@ -1,4 +1,4 @@
-// The builtins suite: facts about vcc's builtins that need only vpp (replaces
+// The builtins suite: facts about vcc's builtins that need only v++ (replaces
 // `vcc-builtins.py --check-stubs` and `vcc-builtin-bodies.py`).
 //   stub/N    a generated stub builtin of a target is refused with its diagnostic naming the builtin
 //             ("is not implemented"), and a name of another target or no target "undeclared function"
@@ -298,7 +298,7 @@ struct SampleCall {
     const char *body;
 };
 
-/* valid calls of builtins of clang's tables on both targets; vpp may refuse one (exit 1) but not crash */
+/* valid calls of builtins of clang's tables on both targets; v++ may refuse one (exit 1) but not crash */
 const std::array<SampleCall, 16> sample_calls = {{
     {.name = "__builtin_popcount",
      .target = "x86_64-linux-gnu",

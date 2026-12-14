@@ -1,4 +1,4 @@
-// The cxx-sema suite's claim checks: vpp's -fcxx-dump=declaration-claims and type-claims against clang's canonical types
+// The cxx-sema suite's claim checks: v++'s -fcxx-dump=declaration-claims and type-claims against clang's canonical types
 // recorded in src/test/cxx/sema/clang-types-SUITE.tsv (bench/cxx-sema-snapshot.py).  No clang runs.
 #ifndef VCC_BIN_VTEST_SEMA_CLAIMS_H
 #define VCC_BIN_VTEST_SEMA_CLAIMS_H
@@ -23,7 +23,7 @@ struct ClaimCounts {
 bool claims_load(const char *dir);
 
 /* The claims of one run (the test's relative path, its options as clang-oracle.tsv writes them, the file's
-   name) in vpp's two sections: declaration-claims and type-claims.  error_lines: the lines clang has an error in.
+   name) in v++'s two sections: declaration-claims and type-claims.  error_lines: the lines clang has an error in.
    Failures are appended to *out. */
 void claims_check(const char *rel, const char *opts, const char *name,
                   const char *declarations, const char *types,

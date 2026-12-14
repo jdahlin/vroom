@@ -11,7 +11,7 @@
       "gcc": "gcc (Ubuntu 15.2.0-16ubuntu1) 15.2.0"
     },
     "cpu": "AMD Ryzen 7 9700X 8-Core Processor",
-    "vpp_sha256": "f938ba004a298132191d6d95652e3549ef6642806211e8c704bad1c433824e7d",
+    "vxx_sha256": "f938ba004a298132191d6d95652e3549ef6642806211e8c704bad1c433824e7d",
     "probe_sha256": "37bc84b8cfd6e4219bae29a1b679b13da015d682472b8380a37d4b14fd52a832",
     "caller_sha256": "fcc05a5f0bec472b5830f6afbcaf2c5c3f193be1c379c12f1faf339925497f32"
   },

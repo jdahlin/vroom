@@ -152,7 +152,7 @@ path keeps the C form with a comment when it does not.
 | Macros, the 120 `##` | by hand, before the rename | no tool renames inside a pasted name |
 | What no rule expresses | an LLM pass, one file per commit, behind the same checks | a struct of function pointers to a class, a macro family to a template |
 | Enforcement, now | `.clang-tidy` in the tree, `vtest check lint` (clang-tidy over the tree, findings against a baseline), in `src/ci-tests.cmake` | needs `clang-tidy-23` in the CI container |
-| Enforcement, later | `vpp -x c++ --lint` with fix-its through the diagnostics engine (`vcc --fix`) | as fast as the compile; tests the front end on our sources; clang-tidy stays its reference (RESEARCH section 6.4) |
+| Enforcement, later | `v++ -x c++ --lint` with fix-its through the diagnostics engine (`vcc --fix`) | as fast as the compile; tests the front end on our sources; clang-tidy stays its reference (RESEARCH section 6.4) |
 
 Coccinelle was considered: good on C, weak on C++, and the tree is C++ now.
 
@@ -186,7 +186,7 @@ redundant typedefs, using, named casts, struct spelling, namespaces `ld`,
 `constexpr`, conditional operator.  On the
 result: the vcc suites at -O1, -O2, -O3, cxx-run, vccd-test, common-test,
 fuzz-regress, vas-obj, vlink-opts, vir-test, the file-by-file build,
-cplusplus-check and cxx-lint pass; vpp's instruction count over 400 test
+cplusplus-check and cxx-lint pass; v++'s instruction count over 400 test
 files is unchanged at -O0 and -O2.  `src/ci-tests.cmake` on the result
 (host, not the containers): generic and x86 pass after the final harness
 patch; asan passes except `cxx-run instantiation-depth-1000`, which
@@ -263,7 +263,7 @@ while; a rewrite branch lives a day, not a week.
   section 2.2 they need: `struct` spelling and `#define` constants first
   (Transformer), then by hand per module: macros, `void *` contexts,
   `memset`/`memcpy`, spans, output parameters, `goto` cleanups.
-- **C8. The lint in vcc.**  `vpp --lint` for C++, rule by rule, each
+- **C8. The lint in vcc.**  `v++ --lint` for C++, rule by rule, each
   checked against clang-tidy on the tree, then the clang-tidy step keeps
   only what vcc cannot check yet.
 

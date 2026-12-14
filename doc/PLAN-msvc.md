@@ -71,11 +71,11 @@ and object generation are still refused: emitting MinGW or Itanium objects would
   `/IMPLIB:`, `/DEBUG`, `/EXPORT:`, `/INCLUDE:`, `/ALTERNATENAME:`, `@file.rsp`, the LIB variable; the
   mode is chosen by an argument that is one of these, `src/platform/win/pe-options-msvc.cpp`),
   CRT archive members of machine 0, and SDK library names in any case. On Linux it links the 658 objects
-  of vpp-self.exe with msvcrt/ucrt/vcruntime/kernel32 import libraries in 0.13 s (link.exe: about 7 s);
+  of vxx-self.exe with msvcrt/ucrt/vcruntime/kernel32 import libraries in 0.13 s (link.exe: about 7 s);
   that image runs in the VM, compiles a C file to the same object bytes as the link.exe-linked one, and
   the 14 unit tests of `src/test/common` and `src/test/port` linked by vlink pass there
   (`bench/msvc-self.py --tests --vlink build/msvc-sdk`). `vtest build --msvc` compiles and links
-  MSVC-target tests in one process (ld::ld_main); the PE image ran in the VM. vtest also builds for Windows as a vpp-self-style program (`src/bin/vtest/vtest.cpp`: the loader stays POSIX-only, `vtest run` starts each image as a process; `bench/msvc-vtest.ps1`): on the VM, 400 `src/test/cxx/run` sources at `-j 1` compile and link in 2.5 s (362 built, 38 refused by the front end, 1.7 s compile + 0.8 s link) and the 362 images run in 3.7 s (13 non-zero exits not yet compared with an oracle). Parallel jobs (`-j 2` and up) fail on Windows (job-region mapping errors, `vir: loops`): open. Shape test:
+  MSVC-target tests in one process (ld::ld_main); the PE image ran in the VM. vtest also builds for Windows as a vxx-self-style program (`src/bin/vtest/vtest.cpp`: the loader stays POSIX-only, `vtest run` starts each image as a process; `bench/msvc-vtest.ps1`): on the VM, 400 `src/test/cxx/run` sources at `-j 1` compile and link in 2.5 s (362 built, 38 refused by the front end, 1.7 s compile + 0.8 s link) and the 362 images run in 3.7 s (13 non-zero exits not yet compared with an oracle). Parallel jobs (`-j 2` and up) fail on Windows (job-region mapping errors, `vir: loops`): open. Shape test:
   `vtest suite vlink-msvc-cmdline` (no Windows). Not done: `/OPT:ICF` folding (accepted, images 6 % larger
   than link.exe's), `/GL` objects, bigobj, CodeView/PDB (`/DEBUG` keeps symbols only), delay-load,
   manifests, the `src/test/cxx/run` set linked by vlink, and the extra vlink step in `msvc.yml`
@@ -84,7 +84,7 @@ and object generation are still refused: emitting MinGW or Itanium objects would
   objects across vcc and MSVC, including libraries and executable startup.
 - **M4 — hosted build (started):** The host port landed in PR #1303;
   `doc/PLAN-msvc-host.md` records its separate H0–H6 status and test results.
-  MSVC builds vpp, virtest, vlink and vasm. The remaining tools and complete
+  MSVC builds v++, virtest, vlink and vasm. The remaining tools and complete
   Windows-hosted suites are not yet finished.
 - **M5 — self-host:** Build vcc on Windows using vcc, run the applicable suites
   on the resulting tools, and record reproducible commands and failures.
@@ -94,21 +94,21 @@ works; establish and maintain test gates as support grows.
 
 ## Self-hosting on Windows (status 2026-12-12)
 
-`bench/msvc-self.py` compiles all of `src/msvc-vpp-sources.txt` on Linux with
-`vpp --target=x86_64-pc-windows-msvc`, links them with MSVC's `link.exe` in the VM
+`bench/msvc-self.py` compiles all of `src/msvc-vxx-sources.txt` on Linux with
+`v++ --target=x86_64-pc-windows-msvc`, links them with MSVC's `link.exe` in the VM
 (`bench/msvc-link-self.ps1`, plus `libvccrt.a` built by vcc for the target) and runs the unit
 tests of `src/test/common` and `src/test/port` there (`bench/msvc-unit-tests.ps1`).
 
-- `vpp-self.exe` links with no unresolved symbol; it preprocesses, compiles C and C++ and its object
-  for `src/common/fail.cpp` is byte for byte the Linux-hosted `vpp`'s (under Wine, 2.5 s).
+- `vxx-self.exe` links with no unresolved symbol; it preprocesses, compiles C and C++ and its object
+  for `src/common/fail.cpp` is byte for byte the Linux-hosted `v++`'s (under Wine, 2.5 s).
 - 13 of 13 unit tests pass on Windows.
 - `-O1` self-host: fixed.  `x64::vir_value_dies_at_reader` called a load's register dead after a
   compare when the load's only reader was a block argument whose parameter shares the register
   (a loop's invariant bound, carried through the loop); the fold into `cmpl slot` then dropped
   the load.  Reader branches with edge arguments no longer count.  Test:
-  `src/test/cxx/run/loop-bound-reload-fold.cpp`.  The `-O1` vpp-self.exe compiles in 0.08 s
-  natively and writes the Linux-hosted vpp's objects (8 sources compared under Wine).
-- `bench/msvc-same-wine.py`: the Windows-hosted `-O1` vpp-self.exe (Wine) against the Linux-hosted vpp on 410 of
+  `src/test/cxx/run/loop-bound-reload-fold.cpp`.  The `-O1` vxx-self.exe compiles in 0.08 s
+  natively and writes the Linux-hosted v++'s objects (8 sources compared under Wine).
+- `bench/msvc-same-wine.py`: the Windows-hosted `-O1` vxx-self.exe (Wine) against the Linux-hosted v++ on 410 of
   src/test/cxx/run: same objects, 0 differ.  It found the 1 MiB default stack (a deep case overflowed): linked with
   `/STACK:67108864`.
 - `bench/msvc-same-wine.py --suite vcc --ext c`: 483 of src/test/vcc (those without a path in their objects or Arm headers): 0 differ.
@@ -120,7 +120,7 @@ tests of `src/test/common` and `src/test/port` there (`bench/msvc-unit-tests.ps1
   against clang++ on Linux; most of the 71 failures are the oracle's data model (LP64), so the oracle is now clang for
   x86_64-w64-mingw32 under Wine.  Found and fixed: new/delete mangling (`??2`, `??_U`, `??3`, `??_V`), non-trivial class
   by address on Win64, `__cxa_atexit` and the type_info vtables in libvccrt (Itanium object model on this target for now).
-- Native result (compiled by `vpp-self.exe` in the VM, expected exit codes from clang for x86_64-w64-mingw32 under Wine,
+- Native result (compiled by `vxx-self.exe` in the VM, expected exit codes from clang for x86_64-w64-mingw32 under Wine,
   `--on-windows`): 2165 of 2272 pass, 0 unexpected failures; `bench/msvc-run-known.txt` lists the 13 oracle differences and the 3 known
   gaps (a listed test that passes is an error).  Before the list: 2160 pass, 17 fail, 3 do not link.  Fixed on the way: constructor/destructor priorities
   (`.CRT$XCT`/`XTV`), a class prvalue built in place on the MS ABI, static destructors (`__cxa_atexit` through the CRT's
@@ -143,12 +143,12 @@ Three jobs in `premerge.yml` (and `gate`'s needs), the same scripts as the local
 1. `headers` (windows-2025): `bench/msvc-export-headers.ps1 -Out` copies the first five of vcvars' INCLUDE directories
    (MSVC, its VS include, UCRT, um, shared) into a one-day artifact (never committed: not redistributable).  The job
    also prints what the image has (clang++, link, vswhere, cores).
-2. `cross` (Linux, the CI image): `ci/premerge.sh msvc` builds vpp, makes libc++'s headers for the target
+2. `cross` (Linux, the CI image): `ci/premerge.sh msvc` builds v++, makes libc++'s headers for the target
    (`bench/msvc-libcxx-headers.sh`: the image's libc++ with a `__config_site` for the Microsoft ABI, Win32 threads, no
    localization/filesystem), cross-compiles vcc's sources and the unit tests (`bench/msvc-self.py --out`), and selects the
    cxx/run programs (`vtest msvc-run emit`, `-n 150`).
-3. `windows` (windows-2025): `link.exe` links `vpp-self.exe` and it runs (`msvc-link-self.ps1`, `msvc-run-self.ps1`); the
-   unit tests of `src/test/common` and `src/test/port` link and run (`msvc-unit-tests.ps1`); `vpp-self.exe` compiles the
+3. `windows` (windows-2025): `link.exe` links `vxx-self.exe` and it runs (`msvc-link-self.ps1`, `msvc-run-self.ps1`); the
+   unit tests of `src/test/common` and `src/test/port` link and run (`msvc-unit-tests.ps1`); `vxx-self.exe` compiles the
    selected programs, link.exe links them and they run, against the exit codes of `clang++ -O2 --target=x86_64-pc-windows-msvc`
    on the runner (`msvc-run-tests.ps1 -Compile -Oracle`, judged by a Linux job, `vtest msvc-run judge`, against
    `bench/msvc-run-known.txt`; the `cross` job ships its vtest in the archive).
@@ -163,7 +163,7 @@ objects (`bench/vcc-msvc-throw.py`, `bench/vcc-msvc-interop.py`: cl.exe is on th
 and mangling harnesses against cl.exe, and `msvc-same-wine.py`.
 
 Found while writing it (fixed in #1316, 158ed6b6a): at `8ae6c93c8` nothing that includes `<type_traits>` compiled for the target (591 of 658
-sources of `msvc-vpp-sources.txt`): libc++'s `__max_align_impl : _AlignedAsT<Args>...` has several empty bases with `alignas`, which the
+sources of `msvc-vxx-sources.txt`): libc++'s `__max_align_impl : _AlignedAsT<Args>...` has several empty bases with `alignas`, which the
 layout refused.
 
 ## Exceptions on the MSVC ABI (steps EW0-EW6; decided 2026-12-14: cl.exe-compatible tables)

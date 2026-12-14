@@ -1,4 +1,4 @@
-/* Hosted Linux regression: vpp -std=c2y -S, target C driver -pthread -latomic.
+/* Hosted Linux regression: v++ -std=c2y -S, target C driver -pthread -latomic.
  * Run natively or under qemu-aarch64 -L /usr/aarch64-linux-gnu.
  * Whole-object snapshots and CAS must agree with other libatomic callers. */
 typedef unsigned long pthread_t;

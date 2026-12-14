@@ -111,7 +111,7 @@ VPRIV unsigned long long clock_nanoseconds()
 
 /*
  * a job's object state: assembler, ELF writer, serialised output; from a
- * process-wide pool, so it outlives threads (vpp --batch starts some per pass)
+ * process-wide pool, so it outlives threads (v++ --batch starts some per pass)
  */
 
 thread_local as::Context *assembler;

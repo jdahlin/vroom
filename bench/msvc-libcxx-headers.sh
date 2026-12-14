@@ -2,7 +2,7 @@
 # msvc-libcxx-headers.sh OUT: libc++'s headers (the installed LLVM's, /usr/lib/llvm-23/include/c++/v1) for the
 # x86_64-pc-windows-msvc target in OUT/v1: the same files with a __config_site that selects the Microsoft ABI and
 # Win32 threads and leaves out what needs the library (localization, filesystem, random_device, time zones).
-# OUT/../msvc-clang-include is clang's resource headers, which vpp-self.exe reads on Windows.
+# OUT/../msvc-clang-include is clang's resource headers, which vxx-self.exe reads on Windows.
 set -eu
 out=${1:?usage: msvc-libcxx-headers.sh OUT}
 src=${LIBCXX_INCLUDE:-/usr/lib/llvm-23/include/c++/v1}

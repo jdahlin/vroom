@@ -1,10 +1,10 @@
 /*
  * The stress suite: pathological inputs must fail cleanly, never crash (TODO.md).  Every case is generated
- * into a directory of its own and compiled by vpp (vpp/NAME)).  What a case expects:
+ * into a directory of its own and compiled by v++ (v++/NAME)).  What a case expects:
  *   ok        valid input: exit 0
  *   error     invalid or unreasonable input: exit 1..127, a diagnostic and the case's pattern
  *   any       either, as long as nothing crashes
- *   batch     several files in one `vpp --batch -j 4`, some invalid: exit 1
+ *   batch     several files in one `v++ --batch -j 4`, some invalid: exit 1
  *   batch-ok  the same, all valid: exit 0
  * A signal, a timeout, vcc's internal-error status or a sanitizer report is a failure.
  */
@@ -905,13 +905,13 @@ char *judge_stress(void *context, int index)
     }
     const char *dir = directory.data();
     generate(c, dir, ctx->root);
-    char *vpp = text_format("%s/vpp", ctx->build);
+    char *vxx = text_format("%s/v++", ctx->build);
     char *problem = nullptr;
     int status = 0;
     char *err = nullptr;
     double seconds = 0;
     const char *main_file = c.main_file;
-    const char *program = vpp;
+    const char *program = vxx;
     if (is_batch(c)) {
         std::array<char *, 24> mains = {};
         int count = 0;
@@ -933,7 +933,7 @@ char *judge_stress(void *context, int index)
                     "ffreestanding\x1f-fsyntax-only\x1f%s\n",
                     mains[static_cast<size_t>(i)]);
         fclose(f);
-        std::array<char *, 6> argv = {vpp,
+        std::array<char *, 6> argv = {vxx,
                                       const_cast<char *>("--batch"),
                                       const_cast<char *>("jobs"),
                                       const_cast<char *>("-j"),
@@ -1013,7 +1013,7 @@ int run_stress(const Host &h, const Options &o)
         /* a sanitizer reserves terabytes of address space: under RLIMIT_AS it dies at start-up */
         if (sanitized && c.address_space)
             continue;
-        stress_context.cases.names.add() = text_format("vpp/%s", c.name);
+        stress_context.cases.names.add() = text_format("v++/%s", c.name);
     }
     stress_context.cases.judge = judge_stress;
     stress_context.cases.context = &stress_context;

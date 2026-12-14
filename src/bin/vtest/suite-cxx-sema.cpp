@@ -1,6 +1,6 @@
 // The cxx-sema suite: the C++ front end's analysis against clang's verdicts on clang's own C++ tests
 // (clang/test/CXX, SemaCXX, SemaTemplate: work/testsuites/llvm, bench/fetch-testsuites.sh llvm, required) and
-// src/test/cxx/sema/{spec,gram}.  Per run (a %clang_cc1 RUN line of a test): `vpp -fcxx-dump=analysis,check-tree`
+// src/test/cxx/sema/{spec,gram}.  Per run (a %clang_cc1 RUN line of a test): `v++ -fcxx-dump=analysis,check-tree`
 // on the test, and per declaration that starts in the test file its result against the lines where clang reported
 // an error.  Clang's answers are recorded, converted once: src/test/cxx/sema/clang-oracle.tsv (one line per run:
 // error lines, syntax-error lines, the fatal and crash lines).  No clang runs.
@@ -9,7 +9,7 @@
 //   we reject    ill-formed, clang accepts: a failure `verdict`, unless known-differences.txt has the line
 //   we accept    well-formed, clang rejects: must be listed in clang-accepted.txt (new and stale lines fail)
 //   unsupported, not parsed, after a fatal error or where clang crashed: nothing concluded
-//   crash        vpp ends by a signal; tree: the semantic tree of a well-formed definition is incomplete
+//   crash        v++ ends by a signal; tree: the semantic tree of a well-formed definition is incomplete
 //
 // The expectation is clang-failures.txt (a failure not listed fails, a listed one that no longer happens
 // fails) and clang-accepted.txt.  The claims (declaration, type, value category, constant) are compared with
@@ -945,7 +945,7 @@ char *names_list(const Array<char *> &names)
 }
 
 /* a symbol clang -O0 defines only for exception handling: the personality's reference, the call-site tables and
-   the terminate helper (vpp emits no landing pads yet) */
+   the terminate helper (vxx emits no landing pads yet) */
 bool exception_handling_symbol(const char *s)
 {
     return !strcmp(s, "DW.ref.__gxx_personality_v0") ||
@@ -967,7 +967,7 @@ int compare_names_text(const void *a, const void *b)
                   *static_cast<char *const *>(b));
 }
 
-/* The lowering: vpp -c -O0 on a file clang compiles without an error defines exactly the symbols clang -O0's object
+/* The lowering: v++ -c -O0 on a file clang compiles without an error defines exactly the symbols clang -O0's object
    defines (clang-symbols.tsv, the same recorded run as the symbols check).  A run lowering has no rule for (an error)
    is not a failure: what is missing is the front end's list (cxx-unsupported). */
 void lowering_check(const SemaRun &r, int index, const char *dir,
@@ -991,7 +991,7 @@ void lowering_check(const SemaRun &r, int index, const char *dir,
         return;
     if (status != 0) {
         failure_add(failed, r, "lower",
-                    text_format("vpp -c: status %d", status));
+                    text_format("v++ -c: status %d", status));
         return;
     }
     char *text = object_defined_names(object);
@@ -1050,7 +1050,7 @@ void lowering_check(const SemaRun &r, int index, const char *dir,
     qsort(missing.v, static_cast<size_t>(missing.n), sizeof(char *),
           compare_names_text);
     failure_add(failed, r, "lower",
-                text_format("vpp -c defines %s clang -O0 does not, not %s",
+                text_format("v++ -c defines %s clang -O0 does not, not %s",
                             names_list(extra), names_list(missing)));
 }
 

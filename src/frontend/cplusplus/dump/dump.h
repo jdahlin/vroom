@@ -113,7 +113,7 @@ struct DumpRequest {
        (vtest suite cxx-sema asks for all of its outputs in one run) */
     bool sections = false;
     /* -fcxx-dump-names=NAME[,NAME...]: bindings writes only the tokens
-       spelled as one of them (vpp --rename-symbol asks for two); "":
+       spelled as one of them (v++ --rename-symbol asks for two); "":
        every token */
     const char *names = "";
 

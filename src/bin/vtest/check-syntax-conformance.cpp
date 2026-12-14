@@ -4,7 +4,7 @@
  *
  *   vtest check syntax-conformance [-j N] [--suites]
  *
- * Runs `vpp -x c++ -fsyntax-only -fcxx-dump=syntax-conformance` on every C++ file of src/test/cxx
+ * Runs `v++ -x c++ -fsyntax-only -fcxx-dump=syntax-conformance` on every C++ file of src/test/cxx
  * (and, with --suites, clang's test/CXX, SemaCXX and SemaTemplate from work/testsuites/llvm) and
  * fails on any child node its parent's productions do not allow, or a list nested in a list of
  * its kind: the generated accessors (syntax-views.inc, vtest gen syntax-views) read the
@@ -38,20 +38,20 @@ struct Job {
 };
 
 struct Settings {
-    char *vpp = nullptr;
+    char *vxx = nullptr;
     Array<Job> *jobs = nullptr;
 };
 
 Settings settings;
 
-void run_vpp(void *, size_t index)
+void run_vxx(void *, size_t index)
 {
     Job &job = (*settings.jobs)[static_cast<int>(index)];
     char *command =
         vtest_suite::text_format("exec '%s' -x c++ -std=c++20 -fsyntax-only "
                                  "-fcxx-dump=syntax-conformance '%s' "
                                  "2>/dev/null",
-                                 settings.vpp, job.path);
+                                 settings.vxx, job.path);
     FILE *p = popen(command, "r");
     free(command);
     if (!p)
@@ -132,14 +132,20 @@ int run_conformance(Context &c)
 {
     char *root = realpath(c.root, nullptr);
     const char *bin = getenv("VCC_BIN");
-    char *vpp = nullptr;
+    char *vxx = nullptr;
     if (bin)
-        vpp = vtest_suite::text_format("%s/vpp", bin);
+        vxx = vtest_suite::text_format("%s/v++", bin);
     else
-        vpp = vtest_suite::text_format("%s/build/linux/src/vpp", root);
-    if (access(vpp, X_OK) != 0)
-        vpp = vtest_suite::text_format("%s/build/src/vpp", root);
-    settings.vpp = vpp;
+        vxx = vtest_suite::text_format("%s/build/linux/src/v++", root);
+    if (access(vxx, X_OK) != 0)
+        vxx = vtest_suite::text_format("%s/build/src/v++", root);
+    if (access(vxx, X_OK) != 0) {
+        fprintf(stderr,
+                "check syntax-conformance: no %s (build the v++ target)\n",
+                vxx);
+        return 1;
+    }
+    settings.vxx = vxx;
     bool suites = false;
     for (int i = 0; i < c.files.n; i++)
         suites = suites || !strcmp(c.files[i], "--suites");
@@ -170,7 +176,7 @@ int run_conformance(Context &c)
     if (width <= 0)
         width = static_cast<int>(sysconf(_SC_NPROCESSORS_ONLN));
     port::task_budget_set(width);
-    port::task_parallel_for(static_cast<size_t>(jobs.n), width, run_vpp,
+    port::task_parallel_for(static_cast<size_t>(jobs.n), width, run_vxx,
                             nullptr, 0);
     Array<Count> counts;
     int total = 0;

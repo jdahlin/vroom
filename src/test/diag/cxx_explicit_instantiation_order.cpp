@@ -1,4 +1,4 @@
-/* diag-vpp-flags: -std=c++14 */
+/* diag-vxx-flags: -std=c++14 */
 /* [temp.spec]/5: an explicit instantiation after the explicit
    specialization's declaration has no effect; a function template defined
    after its explicit instantiation is defined by the end of the unit, one

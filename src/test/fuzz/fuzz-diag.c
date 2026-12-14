@@ -46,8 +46,8 @@ static const lex::File *hook(const char *path, size_t len)
 int LLVMFuzzerInitialize(int *argc, char ***argv)
 {
 	(void)argc, (void)argv;
-	setenv("VPP_NOHC", "1", 1);
-	setenv("VPP_NODIRCACHE", "1", 1);
+	setenv("VXX_NOHC", "1", 1);
+	setenv("VXX_NODIRCACHE", "1", 1);
 	print = getenv("FUZZ_DIAG_PRINT") != NULL;
 	devnull = print ? 2 : open("/dev/null", O_WRONLY);
 	common::intern_init();

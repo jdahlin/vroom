@@ -9,7 +9,7 @@ the same include directives work in an LLVM checkout and in this import.
 Build the offline reader with a C++20 host compiler and its standard
 library. The check needs Python 3 and verifies each table against
 `spellings.sha256`. The inventory command additionally runs live Clang
-and vpp feature probes.
+and v++ feature probes.
 
 ```sh
 cmake --build --preset vcc --target clang-builtin-reader-check

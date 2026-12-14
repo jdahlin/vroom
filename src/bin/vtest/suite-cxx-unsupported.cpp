@@ -2,7 +2,7 @@
 // (src/test/cxx/unsupported).  Each X.cpp is valid C++ that vcc does not support; -fsyntax-only and
 // -c must both fail with status 1 and exactly X.cpp.stderr: the error at the construct with its
 // subclause, and the note naming the check in vcc that refused it (its source line compared as N).
-// A test's own comment may say `diag-vpp-flags: F` (more flags), `cxx-unsupported: lowering` (only
+// A test's own comment may say `diag-vxx-flags: F` (more flags), `cxx-unsupported: lowering` (only
 // -c fails: the analysis accepts it) or `cxx-unsupported: dump` (every refusal, the lines of
 // -fcxx-dump=unsupported, is compared).
 #include "collect.h"
@@ -33,10 +33,10 @@ void collect_unsupported(const Host &h, const Options &o, Collected *out)
         c.cwd = dir;
         Array<char *> flags;
         for (const char *f : std::array<const char *, 7>{
-                 "vpp", "--target=aarch64-linux-gnu", "-nostdinc", "-x", "c++",
+                 "v++", "--target=aarch64-linux-gnu", "-nostdinc", "-x", "c++",
                  "-std=c++20", "-fno-color-diagnostics"})
             flags.add() = text_dup(f);
-        if (char *extra = directive_text(source, "diag-vpp-flags")) {
+        if (char *extra = directive_text(source, "diag-vxx-flags")) {
             char *rest = extra;
             for (char *w = nullptr; (w = strsep(&rest, " \t\n"));)
                 if (*w)

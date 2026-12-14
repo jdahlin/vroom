@@ -7,7 +7,7 @@ Status: in progress; the front end is `src/frontend/cplusplus/` (planned
 and quote, extensions in `ext/`, owners, no conditional operator).
 
 Since 2026-11-17 the tools this plan names (`cxxlex`, `cxxparse`,
-`cxxsema`) are gone: their outputs are the driver's, `vpp -x c++
+`cxxsema`) are gone: their outputs are the driver's, `v++ -x c++
 -fsyntax-only -fcxx-dump=WHAT FILE` (`src/frontend/cplusplus/dump/dump.h`;
 `-dump-tokens` is `tokens`, `-dump-raw-tokens` `raw-tokens`, `-E -dM`
 `definitions`, `-dump-declarations` `declarations`, cxxparse's
@@ -136,7 +136,7 @@ src/frontend/cplusplus/
   abi/itanium/mangling.cpp, layout.cpp, vtable.cpp, rtti.cpp, guard.cpp, calls.cpp
   lower/                   semantic program -> struct ast; compile.cpp the driver's entry
   dump/                    the developer outputs, the claims of section 4:
-                           vpp -x c++ -fsyntax-only -fcxx-dump=WHAT (dump.h)
+                           v++ -x c++ -fsyntax-only -fcxx-dump=WHAT (dump.h)
 ```
 
 A subclause's file holds its grammar (written) and its rules (new): the
@@ -576,13 +576,13 @@ libstdc++ and json), since sema cannot analyse a declaration kept as tokens.
   angled and system parts; char, wchar_t and long double follow the
   target.  -fsyntax-only analyses, -S and -c lower and emit with the
   options C has; a construct not handled is "C++ code generation does not
-  handle WHAT yet" at its location.  vcc, vpp and vccd link the cplusplus
-  module (Makefile `CXX_OBJ`).  `vtest suite cxx-run` now compiles with `vpp
+  handle WHAT yet" at its location.  vcc, v++ and vccd link the cplusplus
+  module (Makefile `CXX_OBJ`).  `vtest suite cxx-run` now compiles with `v++
   -c` (vcc's object writer, not clang's assembler): 16/16 run as clang's
   at -O0 to -O3, -O0 symbols clang's.  arm64 Darwin: the four programs run
   natively as clang++'s at -O0 to -O3 (by hand); x86-64 Linux compiles,
   not run here.  The C suites as C++ (vcc, gcc-torture execute,
-  tcc-tests2, c90: 2199 programs, `vpp -x c++ -O2 -c`, run under qemu
+  tcc-tests2, c90: 2199 programs, `v++ -x c++ -O2 -c`, run under qemu
   against clang++'s build): 59 run as clang's, 0 differ; 79 more compile
   but reference `abort()` with C++ linkage, which clang -O2 deletes as
   unreachable; 1505 stop at a declaration the analysis does not handle.
@@ -674,7 +674,7 @@ libstdc++ and json), since sema cannot analyse a declaration kept as tokens.
   DeclRefExpr in clang's AST, a line clang rejects, or clang's first
   declaration in one we do not analyse); [dcl.link]/7's C-linkage functions
   and variables shared across namespaces.  The developer tools cxxlex,
-  cxxparse and cxxsema are gone: their outputs are `vpp -x c++
+  cxxparse and cxxsema are gone: their outputs are `v++ -x c++
   -fsyntax-only -fcxx-dump=...`.  `declared_names` still serves the parser:
   sema runs after it, so replacing it waits for parsing and analysis per
   declaration (S5's templates need the same).
@@ -1134,7 +1134,7 @@ libstdc++ and json), since sema cannot analyse a declaration kept as tokens.
   2.4's procedure: `work/itanium-abi/class-types.txt` has it now (the
   index and grammar are unchanged), and the script finds `work/` from a
   worktree.  Unchanged by the move: cxx-sema's other numbers (0 refuted
-  anywhere; one more type claim, the size above), cxx-run 116/116, vpp -S
+  anywhere; one more type claim, the size above), cxx-run 116/116, v++ -S
   of every run test byte for byte, C5.1 2206 passing and 0 wrong as with
   the binary before (bench/cxx-c-suites.passing is stale on main: 8
   listed runs need [cpp.pragma] or lost `_ZL1m`, 15 new ones are not
@@ -2711,7 +2711,7 @@ rebuilds it produces at the default `-O3`:
 ```sh
 make -C src -j 6 self SELF_LANG=c++ SELF=../build/linux/cxx-seed
 make -C src -j 6 self-check SELF_LANG=c++ SELF=../build/linux/cxx-check \
-    SELF_CC="$PWD/build/linux/cxx-seed/vpp"
+    SELF_CC="$PWD/build/linux/cxx-seed/v++"
 ```
 
 The two rebuilds produced 66 byte-identical objects. The C++ run suite

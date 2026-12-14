@@ -1,7 +1,7 @@
 /*
  * The tail-controls suite: sibling-call flags and attributes survive mixed shared-header batch jobs.  Twelve
  * compiles of one source that includes a shared header, with different -O and -f[no-]optimize-sibling-calls
- * flags, run one after the other in one process (as `vpp --batch` does; the header's declarations are
+ * flags, run one after the other in one process (as `v++ --batch` does; the header's declarations are
  * cached between them, with VCC_DR=0 and with =1, the replay of the declaration cache); the assembly of each
  * must show a tail call (or not) as its flags say, and the attributes not_tail_called, disable_tail_calls and
  * returns_twice must not be lost across redeclarations or the cache.  x86-64 and arm64, no runner needed.

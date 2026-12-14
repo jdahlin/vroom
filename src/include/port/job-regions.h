@@ -9,7 +9,7 @@
  * next job starts on zero, already-faulted memory.
  *
  * The regions of one job come as a set from a process-wide pool (one mutex
- * operation per job), so they outlive the thread that used them (vpp --batch
+ * operation per job), so they outlive the thread that used them (v++ --batch
  * starts threads per pass) and there are only as many sets as jobs that ran
  * at the same time:
  *

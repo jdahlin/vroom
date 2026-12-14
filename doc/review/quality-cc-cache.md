@@ -137,7 +137,7 @@ only a call to `X`; `libfuncs.inc` (354) gives headers for diagnostics.
 
 | Id | Lens | Class | Evidence | What it costs | Proposed home or fix | Size | Risk | Proof |
 |---|---|---|---|---|---|---|---|---|
-| Q-cc-cache-01 | L8 | thread (bug) | `ccsnap.c:344-365` keeps no `c->rec`; `frontend/c/diag.c:149` sets it to a stack frame; `frontend/c/func.c:993`; `frontend/c/diag.c:73` | a TU with a syntax error after a restored prefix kills `vpp --batch -j 4` (6 of 6 runs); the same code runs in vccd | keep `rec` (and `tyb`); then Q-cc-cache-04 | S | low | reproducer below into `vtest suite stress`, batch and `--vccd`; TSan |
+| Q-cc-cache-01 | L8 | thread (bug) | `ccsnap.c:344-365` keeps no `c->rec`; `frontend/c/diag.c:149` sets it to a stack frame; `frontend/c/func.c:993`; `frontend/c/diag.c:73` | a TU with a syntax error after a restored prefix kills `v++ --batch -j 4` (6 of 6 runs); the same code runs in vccd | keep `rec` (and `tyb`); then Q-cc-cache-04 | S | low | reproducer below into `vtest suite stress`, batch and `--vccd`; TSan |
 | Q-cc-cache-02 | L1 | duplicate (bug) | schemas `replay.c:93-245`, `LOCS` `ccsnap.c:144-182`; 30 fields in neither (below) | wrong note location by default; wrong deprecated message under `VCC_DR=1`; checker blind | one field table per record in `include/frontend/c/cc.h`, static assert on coverage | M | medium | new test: diagnostics equal with and without each cache; `vcc-same.py` |
 | Q-cc-cache-03 | L10 | dead (decision) | `replay.c` whole; hooks in `frontend/c/sym.c:235`, `type.c:72,111,224`, `token.c:403,439,448`, `record.c:50,242`, `decl.c:324,347`, `declspec.c:926`, `func.c:996-1001` | 3479 lines and about 15 hook sites that every new record field and tag write must respect, for 0.2-1.4 % cycles | section 6, decision 1 | S (remove) / L (keep) | low | `vbench.py gate`; premerge without the five `VCC_DR` harnesses |
 | Q-cc-cache-04 | L8 | global state | `ccsnap.c:329-372`; `doc/PLAN-fas2.md:529` (the same class of bug: `cases`, `span`) | every new field of `cc` is silently taken from another TU unless someone adds it to the keep list | split `struct cc`: `cc_tu` (pp, opts, jmp_bufs, tokens, array bases, scratch, caches) and `cc_state` (what a snapshot holds); the snapshot copies `cc_state` only | M | medium | `vcc-same.py`, `vcc-cbatch.py` under TSan and ASan |
@@ -165,9 +165,9 @@ only a call to `X`; `libfuncs.inc` (354) gives headers for diagnostics.
 stack before the boundary loop, so `c->rec` points into the recording
 thread's stack when the snapshot is taken; `snap_restore` copies the whole
 struct and does not put `rec` back.  Reproducer (run with the existing
-`build/src/vpp`, nothing built): a header of 400 struct and prototype
+`build/src/v++`, nothing built): a header of 400 struct and prototype
 declarations; 12 files `#include "h.h"` plus one function; 6 files `#include
-"h.h"` then `int x = ;`; `vpp --batch jobs -j 4`.  Result: exit 139 or 134 in
+"h.h"` then `int x = ;`; `v++ --batch jobs -j 4`.  Result: exit 139 or 134 in
 6 of 6 runs, at most 6 lines of diagnostics; with `VCC_NODC=1` or `-j 1`:
 exit 1 and all 72 lines.  The cause is from reading, not from a fix.
 `c->tyb` (malloc, freed per TU, `frontend/c/tu.c:341`) is saved only because a
@@ -282,7 +282,7 @@ carry `dr_`, the other 80 functions have two-letter or no prefixes;
   `frontend/c/tu.c`, `frontend/c/func.c`, `frontend/c/init.c`, `frontend/c/conv.c`, the three generator
   dispatchers (counted by a script over `BI_*` names, not read), pp's side
   of regions (`pp_top_events`, `pp_skip_top`, `pp_skip_hit`).
-- The three runs used `build/src/vpp` as found (built 2026-11-13 13:13);
+- The three runs used `build/src/v++` as found (built 2026-11-13 13:13);
   nothing was built, no sanitizer build was run, vccd itself was not run.
   The cause named in Q-cc-cache-01 is from reading.
 - Which of the ten options missing from replay's `opt_sig` change what a

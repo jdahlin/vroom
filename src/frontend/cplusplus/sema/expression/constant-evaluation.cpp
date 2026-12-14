@@ -10943,8 +10943,14 @@ SemanticIndex SemanticAnalysis::pointer_tree(const ConstantEvaluation &state,
            no expression of the initializer names) */
         const Entity &named = entity_table[o.entity];
         if (named.kind == Entity::Kind::Function) {
+            /* [conv.fctptr]/1: a pointer to a noexcept function held as
+               a pointer to function: the same address, converted */
+            bool dropped_noexcept =
+                named.type.unqualified() != pointee.unqualified() &&
+                noexcept_function_pair(named.type, pointee);
             if (named.nonstatic_member ||
-                named.type.unqualified() != pointee.unqualified())
+                (named.type.unqualified() != pointee.unqualified() &&
+                 !dropped_noexcept))
                 return {};
             ExpressionMeaning fm;
             fm.type = named.type;
@@ -10952,9 +10958,17 @@ SemanticIndex SemanticAnalysis::pointer_tree(const ConstantEvaluation &state,
             fm.entity = o.entity;
             SemanticIndex function = expression_node(SemanticNode::Kind::Entity,
                                                      fm, at, o.entity.index());
+            ExpressionMeaning pm = m;
+            if (dropped_noexcept)
+                pm.type = QualifiedType::make(type_table.pointer_to(named.type),
+                                              cv_none);
+            SemanticIndex address =
+                expression_node(SemanticNode::Kind::Conversion, pm, at,
+                                function, 0, ConversionKind::FunctionToPointer);
+            if (!dropped_noexcept)
+                return address;
             return expression_node(SemanticNode::Kind::Conversion, m, at,
-                                   function, 0,
-                                   ConversionKind::FunctionToPointer);
+                                   address, 0, ConversionKind::Pointer);
         }
         base_node = entity_object(o.entity, base_type);
         if (!base_node)

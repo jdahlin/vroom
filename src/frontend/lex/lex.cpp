@@ -2151,7 +2151,7 @@ static bool entry_fresh(const lex::CacheEntry *e, int st)
 
 /*
  * Chained, never full: every probed path (missing ones too) gets an entry,
- * and a long batch (vpp --batch) probes far more than any table size.
+ * and a long batch (v++ --batch) probes far more than any table size.
  */
 constexpr auto LEX_CACHE_TABLE_BITS = 16;
 static std::array<std::atomic<lex::CacheEntry *>, 1u << LEX_CACHE_TABLE_BITS>

@@ -42,13 +42,13 @@ class Unit:
             VCC_REF_QUERY="1",
             VCC_NODC="1",
             VCC_EAGER="1",
-            VPP_NOHC="1",
+            VXX_NOHC="1",
             VREF_MAIN=str(path),
         )
         env.pop("VREF_OVERLAY", None)
         if overlay:
             env["VREF_OVERLAY"] = overlay
-        compiler = Path(__file__).resolve().parent / "vref-lib/vpp"
+        compiler = Path(__file__).resolve().parent / "vref-lib/v++"
         result = subprocess.run(
             [compiler, *flags, "-fsyntax-only", str(path)], stdout=subprocess.PIPE, env=env
         )
@@ -832,13 +832,13 @@ def validate(before, after, edits, *, whole_macros=False):
 
 
 def rename_symbol(argv):
-    """vpp --rename-symbol (src/bin/vpp/rename-symbol.cpp) does the work, in
+    """v++ --rename-symbol (src/bin/v++/rename-symbol.cpp) does the work, in
     one process; compile_commands.json is taken from beside this script
     unless --commands names another"""
     here = Path(__file__).resolve().parent
     if "--commands" not in argv:
         argv = [*argv, "--commands", str(here / "compile_commands.json")]
-    os.execv(here / "vpp", [str(here / "vpp"), "--rename-symbol", *argv])
+    os.execv(here / "v++", [str(here / "v++"), "--rename-symbol", *argv])
 
 
 def main():

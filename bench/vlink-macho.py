@@ -5,7 +5,7 @@ base build, on programs of src/test/vcc (macOS only).
   bench/vlink-macho.py --base DIR [--bin-dir DIR] [-n N]
 
 Compiles N programs of src/test/vcc (default 80, a fixed sample) for the host
-with the new vpp, links each with `vlink -o a.out X.o -lc` from both
+with the new vxx, links each with `vlink -o a.out X.o -lc` from both
 directories, and adds error cases (more undefined symbols than the error
 limit, an undefined symbol without -lc, a missing input, a duplicate
 definition).  Every link must give the same status, the same stderr and the
@@ -38,13 +38,13 @@ for f in files:
     if len(objs) >= a.n:
         break
     o = f'{T}/{os.path.basename(f)[:-2]}.o'
-    if subprocess.run([f'{new}/vpp', '-c', '-O1', '-w', f, '-o', o], capture_output=True, timeout=60, env=env).returncode == 0:
+    if subprocess.run([f'{new}/v++', '-c', '-O1', '-w', f, '-o', o], capture_output=True, timeout=60, env=env).returncode == 0:
         objs.append(o)
 open(f'{T}/many.c', 'w').write(''.join(f'extern int u{i}(void);\n' for i in range(30)) +
                                'int main(void){return ' + '+'.join(f'u{i}()' for i in range(30)) + ';}\n')
 open(f'{T}/one.c', 'w').write('extern int nope(void); int main(void){return nope();}\n')
 for n in ('many', 'one'):
-    subprocess.run([f'{new}/vpp', '-c', f'{T}/{n}.c', '-o', f'{T}/{n}.o'], check=True, env=env)
+    subprocess.run([f'{new}/v++', '-c', f'{T}/{n}.c', '-o', f'{T}/{n}.o'], check=True, env=env)
 links = [([o, '-lc'], True) for o in objs]
 links += [([f'{T}/many.o', '-lc'], False), ([f'{T}/one.o'], False), ([f'{T}/one.o', f'{T}/missing.o'], False),
           ([objs[0], objs[0], '-lc'], False)]

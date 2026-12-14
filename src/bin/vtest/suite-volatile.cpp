@@ -256,7 +256,7 @@ char *judge(void *ctx, int index)
     a.add() = text_dup("-");
     char *err = nullptr, *assembly = nullptr;
     if (compile_capture(c->root, a.v, a.n, &err, &assembly))
-        return text_format("vpp failed: %.600s", text_or_empty(err));
+        return text_format("v++ failed: %.600s", text_or_empty(err));
     char *bad = nullptr;
     for (int i = 0; i < want.n; i++) {
         int loads = 0, stores = 0;

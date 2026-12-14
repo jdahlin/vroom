@@ -99,6 +99,54 @@ AnalysisResult SemanticAnalysis::operand_value(SyntaxRef at,
     if (m.category == ValueCategory::Prvalue &&
         record.kind != Type::Kind::Array)
         return AnalysisResult::WellFormed;
+    /* [basic.def.odr]/5: a glvalue conditional's operands are potential
+       results of it: the lvalue-to-rvalue conversion applied to it reads
+       each operand, and one that names a constant variable is not
+       odr-used (`s ? t : kBad`, kBad a static const member with no
+       definition): the conversion is made on each operand [impl.clang]
+       (clang rebuilds the potential results of a non-odr-use) */
+    if (m.node && m.category != ValueCategory::Prvalue &&
+        semantics[m.node].kind == SemanticNode::Kind::Conditional &&
+        semantics[m.node].as<SemanticNode::Kind::Conditional>().when_true() &&
+        !m.type.cv().has(cv_volatile) &&
+        (record.kind == Type::Kind::Fundamental ||
+         record.kind == Type::Kind::Enumeration ||
+         record.kind == Type::Kind::Pointer)) {
+        auto chosen = semantics[m.node].as<SemanticNode::Kind::Conditional>();
+        std::array<SemanticIndex, 2> operands{chosen.when_true(),
+                                              chosen.when_false()};
+        std::array<SemanticIndex, 2> values{};
+        for (size_t i = 0; i < 2; i++) {
+            const SemanticNode &x = semantics[operands[i]];
+            ExpressionMeaning arm;
+            arm.type = x.type;
+            arm.category = x.category;
+            arm.evaluation = x.evaluation;
+            arm.node = operands[i];
+            /* (a reference names its object, not a value of its own: no
+               entity, as named_entity leaves it) */
+            if (x.kind == SemanticNode::Kind::Entity) {
+                EntityIndex named = x.entity_a();
+                const Type::Kind declared =
+                    type_table[entity_table[named].type.unqualified()].kind;
+                if (declared != Type::Kind::LvalueReference &&
+                    declared != Type::Kind::RvalueReference)
+                    arm.entity = named;
+            }
+            VTRY(read, operand_value(at, arm));
+            values[i] = arm.node;
+        }
+        SemanticIndex condition = chosen.condition();
+        m.type = QualifiedType::make(m.type.unqualified(), cv_none);
+        m.category = ValueCategory::Prvalue;
+        m.evaluation = Constness::Unknown;
+        m.entity = {};
+        const NodeOperands third = {.c = values[1]};
+        m.node = expression_node(SemanticNode::Kind::Conditional, m,
+                                 semantics[condition].at, condition, values[0],
+                                 0, &third);
+        return AnalysisResult::WellFormed;
+    }
     Constness address = Constness::Unknown;
     if (m.evaluation == Constness::NotConstant)
         address = Constness::NotConstant;
@@ -154,11 +202,11 @@ AnalysisResult SemanticAnalysis::operand_value(SyntaxRef at,
     }
     m.category = ValueCategory::Prvalue;
     converted(m, kind);
-    m.entity = 0;
+    m.entity = {};
     /* the pointer a string literal converts to keeps the literal: C++03's
        conversion to a pointer to non-const characters needs it */
     if (record.kind != Type::Kind::Array)
-        m.string_literal = 0;
+        m.string_literal = {};
     m.zero_literal = false;
     return AnalysisResult::WellFormed;
 }

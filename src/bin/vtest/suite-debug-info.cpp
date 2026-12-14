@@ -493,7 +493,7 @@ void collect_debug_info(const Host &h, const Options &o, Collected *out)
                     *q = '_';
             for (int level = 0; level < 1 + inlines; level++) {
                 Array<char *> argv;
-                argv.add() = text_dup("vpp");
+                argv.add() = text_dup("v++");
                 argv.add() = text_format("--target=%s", target);
                 for (const char *a : {"-nostdinc", "-isystem"})
                     argv.add() = text_dup(a);

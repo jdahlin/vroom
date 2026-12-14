@@ -60,7 +60,7 @@ static char *directory_cache_base;
 static std::atomic<size_t> directory_cache_used;
 constexpr auto PP_DIRECTORY_CACHE_SIZE = 64ull << 20;
 
-std::atomic<unsigned long> directory_probe_count; /* VPP_TIME */
+std::atomic<unsigned long> directory_probe_count; /* VXX_TIME */
 
 void directory_cache_flush() /* (lex.c's lex_cache_flush) */
 {

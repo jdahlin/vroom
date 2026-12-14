@@ -18,7 +18,7 @@ never use the conditional operator.
 1. **What to share.**  A *prefix*: a list of headers analysed before the main
    file, with exactly the meaning of clang's `-include PREFIX`.  For Stockfish
    the 52 system headers its TUs include.  Every TU compiles on it today, with
-   vpp and with clang++, and defines the same symbols with the same sizes as
+   v++ and with clang++, and defines the same symbols with the same sizes as
    with its own includes [M 3, M 7].
 2. **How to share.**  Recommended: a *prefix worker*, a single-threaded process
    that analyses the prefix and then forks one child per TU; the child goes on
@@ -54,7 +54,7 @@ never use the conditional operator.
 
 x86-64 Linux, 16 hardware threads, load average 12-20 during the session, so
 instruction counts (`perf stat -e instructions:u`) are the numbers to trust;
-seconds are `task-clock` of the same runs.  vpp is `build/linux/src/vpp`,
+seconds are `task-clock` of the same runs.  v++ is `build/linux/src/v++`,
 which `make -C src -j 6 vcc` reported up to date at 122c00874.  Flags, as
 `bench/stockfish/threads.py`:
 
@@ -72,21 +72,21 @@ absolute path (87 lines).
 
 | n | what | command | result |
 |---|---|---|---|
-| 1 | own includes, front end | `vpp $F -fsyntax-only T` per TU | 70.96G in total |
-| 2 | prefix alone | `vpp $F -fsyntax-only prefix.cpp` | 2.94G, 0.45 s user, peak RSS 153 MB; clang++ 3.42G |
-| 3 | each TU on the prefix | `vpp $F -fsyntax-only -include prefix.h T` | 84.86G, 23 of 23 accepted; less 23 x 2.94G: **17.24G** for the 23 "rests" (0.05G memory.cpp ... 1.61G syzygy/tbprobe.cpp) |
+| 1 | own includes, front end | `v++ $F -fsyntax-only T` per TU | 70.96G in total |
+| 2 | prefix alone | `v++ $F -fsyntax-only prefix.cpp` | 2.94G, 0.45 s user, peak RSS 153 MB; clang++ 3.42G |
+| 3 | each TU on the prefix | `v++ $F -fsyntax-only -include prefix.h T` | 84.86G, 23 of 23 accepted; less 23 x 2.94G: **17.24G** for the 23 "rests" (0.05G memory.cpp ... 1.61G syzygy/tbprobe.cpp) |
 | 4 | system and project headers | the same with `prefix2.h` | alone 4.00G (RSS 220 MB); TUs 95.86G, 23 of 23 accepted; rests **3.93G** |
-| 5 | with code | `vpp $F -O2 -c T` | 82.42G, 7.87 s; lowering and code = 82.42 - 70.96 = **11.46G**; on prefix.h that difference is 12.25G, on prefix2.h 15.19G |
+| 5 | with code | `v++ $F -O2 -c T` | 82.42G, 7.87 s; lowering and code = 82.42 - 70.96 = **11.46G**; on prefix.h that difference is 12.25G, on prefix2.h 15.19G |
 | 6 | clang++ 23 | the same commands | `-fsyntax-only` 83.65G; `-O2 -c` 127.35G, 24.77 s; with a PCH of prefix.h: 4.91G to build, 36.89G for the 23 TUs `-fsyntax-only` |
-| 7 | objects, own includes against `-include prefix.h` (`-O2 -c`) | `cmp`; `nm -S --defined-only` without `.L*` and `GCC_except_table*` | byte-identical: vpp 5 of 23, clang 18 of 23.  Defined symbols with sizes and types: identical in all 23 for both (vpp 2334, clang 1507).  What differs: vpp's `.L.str.N` numbers and function order; clang's `GCC_except_tableN` numbers; and vpp adds an undefined `__gxx_personality_v0` with an 8 byte `.data.rel.ro` to memory.cpp.o and movegen.cpp.o |
-| 8 | the same against `-include prefix2.h` (vpp) | | 14 of 23 TUs differ in defined symbols: `Stockfish::SYSTEM_THREADS_NB` (an inline variable of numa.h with a dynamic initializer) with its guard and a larger `_GLOBAL__sub_I_*` in TUs that never include numa.h; `get_process_affinity`; `deque<StateInfo>::__block_size`; `UCIEngine::move` 0x2f1 bytes instead of 0x2d2 |
+| 7 | objects, own includes against `-include prefix.h` (`-O2 -c`) | `cmp`; `nm -S --defined-only` without `.L*` and `GCC_except_table*` | byte-identical: v++ 5 of 23, clang 18 of 23.  Defined symbols with sizes and types: identical in all 23 for both (v++ 2334, clang 1507).  What differs: v++'s `.L.str.N` numbers and function order; clang's `GCC_except_tableN` numbers; and v++ adds an undefined `__gxx_personality_v0` with an 8 byte `.data.rel.ro` to memory.cpp.o and movegen.cpp.o |
+| 8 | the same against `-include prefix2.h` (v++) | | 14 of 23 TUs differ in defined symbols: `Stockfish::SYSTEM_THREADS_NB` (an inline variable of numa.h with a dynamic initializer) with its guard and a larger `_GLOBAL__sub_I_*` in TUs that never include numa.h; `get_process_affinity`; `deque<StateInfo>::__block_size`; `UCIEngine::move` 0x2f1 bytes instead of 0x2d2 |
 | 9 | where the instructions go | `perf record -e instructions:u`, symbols by class | prefix alone: preprocessor and lexer 37 %, parser 23 %, analysis 19 %, libc 13 %, phase 7 3 %.  uci.cpp `-fsyntax-only`: analysis 38 %, preprocessor and lexer 26 %, parser 15 %.  uci.cpp `-O2 -c`: lowering and mangling 6 %, C side (VIR, code, object) 10 % |
 | 10 | sizes | `-fcxx-dump=parser-stats`, `=stats`; `sizeof` from a test program | prefix: 617 841 tokens, 350 076 nodes, 5 401 top-level declarations, 82 762 entities, 22 740 types.  `entity` 456 bytes (37.7 MB), a token 72 bytes over four arrays (44.5 MB), `syntax_node` 20, `diagnostic_message` 1040, `semantic_analysis` 4424 |
 | 11 | cost of a private copy of 130 MB that a job reads 60 % and writes 10 % / 30 % of (pages) | a C program: `malloc`+`memcpy`; `memcpy` into a kept buffer; `mmap(MAP_PRIVATE)` of a memfd; `fork` | CPU per job, 1 job at a time: 27 / 9.4 / 5.3-10.4 / 5.4-10.8 ms.  16 at a time: 65 / 54-61 / 22-55 / **8.5-27** ms (wall per job slot 168-178 / 82-84 / 53-108 / 18-41 ms) |
-| 12 | wall, 16 jobs, loaded machine | `xargs -P 16`; `threads.py -j 16 --src ...` | clang++ 4.45 s; vpp 1.93 s; vpp on prefix.h, no sharing 2.16 s.  `vpp --batch -j 16`: 3.02 s, job sum 36.5 s against 17.9 s serially, peak RSS 2.83 GB |
-| 13 | system calls of one TU | `strace -f -c vpp $F -O2 -c uci.cpp` | 11 646 `newfstatat` (1 089 fail), 1 091 `openat`; no thread is created |
+| 12 | wall, 16 jobs, loaded machine | `xargs -P 16`; `threads.py -j 16 --src ...` | clang++ 4.45 s; v++ 1.93 s; v++ on prefix.h, no sharing 2.16 s.  `v++ --batch -j 16`: 3.02 s, job sum 36.5 s against 17.9 s serially, peak RSS 2.83 GB |
+| 13 | system calls of one TU | `strace -f -c v++ $F -O2 -c uci.cpp` | 11 646 `newfstatat` (1 089 fail), 1 091 `openat`; no thread is created |
 | 14 | the forced prefix elsewhere, clang++ only | nlohmann/json's 71 test TUs, prefix of the 38 system headers they include | 71 of 71 accepted both ways; 12 sampled TUs at `-O0 -c`: the same defined symbols and sizes |
-| 15 | code emitted more than once | `nm -S` over vpp's 23 objects | 834 KB of code in 2191 symbols; 679 KB in 1413 distinct ones: reuse of generated weak functions saves at most 19 % of the code |
+| 15 | code emitted more than once | `nm -S` over v++'s 23 objects | 834 KB of code in 2191 symbols; 679 KB in 1413 distinct ones: reuse of generated weak functions saves at most 19 % of the code |
 | 16 | exact prefix sharing | `clang++ -H`: the sequence of files each TU enters | each of the 23 TUs starts with a different header; the longest sequence one TU shares with another is 0 of 22 618 file entries |
 
 The task statement called 71.0G a figure from before 122c00874; it was
@@ -203,7 +203,7 @@ declarations" and "the TU's"; that is the first thing to build (CS2).**
 
 Prefix mode is *defined* as: the TU is compiled as if `-include PREFIX` had
 been given.  That is a meaning clang has, so clang stays the reference:
-`vpp -fcxx-prefix=P x.cpp` must equal `vpp -include P x.cpp` byte for byte
+`v++ -fcxx-prefix=P x.cpp` must equal `v++ -include P x.cpp` byte for byte
 (CS3) and agree with `clang++ -include P x.cpp` where the harnesses compare
 with clang.  How a snapshot is restored never changes meaning; only this
 definition does.
@@ -215,9 +215,9 @@ definition does.
 | 1 | Declarations and macros of headers the TU never included are visible: an ill-formed TU (a missing `#include`) is accepted; a name can resolve differently (an overload of another header is a better match; `abs` with only `<cstdlib>`); a global of the TU can clash with a C library name | 23 of 23 accepted, same defined symbols and sizes, both compilers [M 3, M 7]; json 71 of 71 [M 14] | [res.on.headers]/1 lets a C++ header include any other, so a portable program cannot rely on a standard name being absent; this implementation's behaviour can still change | yes: record for each name, overload, specialization and macro the TU's own text uses which file declares it, and compare with the files the TU's own includes reach (CS9) |
 | 2 | Order: the prefix's headers come before all of the TU's text, in the prefix's order.  A macro the TU defines before an include (`_GNU_SOURCE`, `NOMINMAX`) no longer reaches the header | no difference seen | common in C-style code | yes: a macro the TU defines or undefines whose name the prefix's text spells, before a TU include of a prefix file (CS9) |
 | 3 | An include inside a scope (`extern "C" {`, `namespace`) or with a pragma open (`pack`, `visibility`) | none | rare | yes: the include is not at the top level, or pragma state is not the default (CS9) |
-| 4 | Order of entities: labels (`.L.str.N`), order of functions in the object, `__COUNTER__` values | vpp 18 of 23 objects differ in bytes, clang 5 [M 7] | always | not a change of meaning; it rules out "byte-identical to the build without a prefix" as the test (D5) |
+| 4 | Order of entities: labels (`.L.str.N`), order of functions in the object, `__COUNTER__` values | v++ 18 of 23 objects differ in bytes, clang 5 [M 7] | always | not a change of meaning; it rules out "byte-identical to the build without a prefix" as the test (D5) |
 | 5 | Things a header makes every TU emit: a namespace-scope variable with a dynamic initializer, `__attribute__((constructor))`, an explicit instantiation definition, file-scope `asm` | none in libc++ 23's headers [M 7]; project headers: `SYSTEM_THREADS_NB` appears in 14 TUs that do not include numa.h [M 8] | changes static initialization of TUs | yes: list them when the prefix is built; filter by the TU's reach, or refuse the header as a prefix member (CS9, CS10) |
-| 6 | TU-wide facts set by the prefix: vpp's personality reference in two objects [M 7] | 8 bytes and an undefined symbol | | fix in lowering: set it when a function that needs it is emitted (CS1) |
+| 6 | TU-wide facts set by the prefix: v++'s personality reference in two objects [M 7] | 8 bytes and an undefined symbol | | fix in lowering: set it when a function that needs it is emitted (CS1) |
 | 7 | Inlining and overload decisions inside the TU's own functions: `UCIEngine::move` changed size on prefix2.h [M 8] | not on the system prefix | project headers | not investigated; CS10 must explain it before project headers are shared |
 | 8 | `-MD`: every file of the prefix is a dependency of every TU | 23 depfiles list all files | a superset is safe for a build system, and equals clang's with `-include` | 6.6 |
 | 9 | `-H`, `-dM`, `-dD`, the `-fcxx-dump=` outputs | | | prefix mode is off for them |
@@ -310,7 +310,7 @@ preprocessor of the job, the driver's buffers, thread-locals, the allocator.
 5-11 ms alone, **8.5-27 ms CPU with 16 at once** [M 11].  Reading costs
 nothing (the page tables are copied), a write copies one page.  The child's
 memory goes back to the system when it exits.  A TU that crashes takes only
-itself.  vpp makes no threads for a `-c` [M 13], so a fork is safe there.
+itself.  v++ makes no threads for a `-c` [M 13], so a fork is safe there.
 Costs: a process protocol; vccd is threaded and must not fork itself, so the
 worker is a process it starts (it already starts programs,
 [V server/spawn.cpp:1-10]); a child cannot give anything back to other TUs.
@@ -366,7 +366,7 @@ What would change this recommendation:
 
 ## 5. Achievable speedup (question 4)
 
-Instructions for all 23 TUs; seconds predicted at vpp's measured 10.5G
+Instructions for all 23 TUs; seconds predicted at v++'s measured 10.5G
 instructions per second (82.42G in 7.87 s [M 5]); clang++ `-O2 -c` is 24.77 s
 [M 6].  Restore cost from M 11, an estimate until CS4.
 
@@ -432,7 +432,7 @@ lowering
 - Without `-fcxx-prefix=` nothing stops and the phases run as today.
 
 ### 6.3 The worker (CS4, CS6)
-A process of the vpp/vccd binary started with the job's arguments less input
+A process of the v++/vccd binary started with the job's arguments less input
 and outputs.  It runs the driver up to the boundary, then serves requests:
 `(main file, output, depfile and its target, stdout and stderr)`; for each it
 forks; the child sets those in the job (`driver_job` derives them at
@@ -499,7 +499,7 @@ and `bench/cxx-fe-bench.py --against` (budget +0.5 %).
 ### CS0. Measurements as a harness.  Status: measured by hand (section 1).
 vtest suite cxx-prefix measure [--project stockfish|json]`: builds the prefix
 list from the TUs' `-H`, then M 1-M 8 and M 14 with today's `-include`: accept
-or reject, defined symbols and sizes own against prefix for vpp and clang++,
+or reject, defined symbols and sizes own against prefix for v++ and clang++,
 the instruction split.  Files: the new script only.  This is the cheapest
 experiment that could kill the approach and it has not: 23 of 23 and 71 of 71.
 It stays as the regression test of 3.2 for every project added later.
@@ -548,7 +548,7 @@ The largest front-end change, split so each part is byte-identical to before:
   on a later `operator new` pending until the end
   [V basic/allocation-functions.cpp:206-222].
   Verify: for every test of `src/test/cxx/run` and every Stockfish TU,
-  `vpp -fcxx-prefix=P` and `vpp -include P` agree: same diagnostics, same
+  `v++ -fcxx-prefix=P` and `v++ -include P` agree: same diagnostics, same
   defined symbols and sizes, the programs' output equal; the objects are
   byte-identical if identifier numbers do not reach the output [A].  If they
   do, `-include P` takes the same two-part order and the comparison is exact
@@ -572,7 +572,7 @@ this step the meaning is fixed and tested, and everything later must be
 byte-identical to it.
 
 ### CS4. Fork at the boundary: the experiment.  Status: done (2026-11-27).
-`vbuild --prefix-server` (first `vpp --cxx-prefix-batch`, moved
+`vbuild --prefix-server` (first `v++ --cxx-prefix-batch`, moved
 2026-12-01), driver_environment::cxx_boundary.  All 23 objects as
 CS3's at -O0 and -O2, one child at a time and 16, also under ASan+UBSan.
 - Instructions (-O2): 82.4G own includes, 37.2G forked.  The prediction of
@@ -641,7 +641,7 @@ what it does not cover.
 Eligible: -c of one .cpp/.cc/.cxx with -o, with or without -MD/-MMD, -MF,
 -MT; not -g, -MQ, -S, stdin.  Anything else, and any failure, is compiled as
 before.  `bench/stockfish/vccd-prefix.py`: objects, depfiles and diagnostics
-as one vpp's; header edited, shadowed, -D, errors, workers killed; also with
+as one v++'s; header edited, shadowed, -D, errors, workers killed; also with
 vccd under ASan and TSan.  Not done: idle timeout and memory budget (at most
 4 workers), vccd's diagnostics store for a worker's warnings, a cancelled
 client, macOS.

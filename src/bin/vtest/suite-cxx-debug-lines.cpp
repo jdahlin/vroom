@@ -1,6 +1,6 @@
 /*
  * The cxx-debug-lines suite: -g line tables of C++ (src/test/cxx/debug-lines, the old
- * bench/cxx-debug-lines.py).  Each program is compiled by vpp, also with -fvir-cxx=only (the
+ * bench/cxx-debug-lines.py).  Each program is compiled by v++, also with -fvir-cxx=only (the
  * direct builder), at -O2 and at -O0: every line marked "// row", in the program and the headers
  * beside it, has a line-table row at -O0; a line marked "// norow" has none at -O0 or -O2 (the
  * body of a nodebug function inlined: its code is at the caller's line); llvm-dwarfdump verifies
@@ -302,7 +302,7 @@ void collect_cxx_debug_lines(const Host &h, const Options &o, Collected *out)
                     *q = '_';
             for (int level = 0; level < 2; level++) {
                 Array<char *> argv;
-                argv.add() = text_dup("vpp");
+                argv.add() = text_dup("v++");
                 if (direct)
                     argv.add() = text_dup("-fvir-cxx=only");
                 argv.add() = text_dup("-g");

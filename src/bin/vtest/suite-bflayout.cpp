@@ -1,7 +1,7 @@
 /*
  * The bflayout suite: record layouts with bit-fields (src/test/bflayout): generated structs and unions
  * (bf.c, bfms.c with ms_struct and gcc_struct records, bf32ms.c for LLP64) and, for each target,
- * the size, alignment and member offsets vpp --vcc-layout-checks claims (NAME.expect).  The claims
+ * the size, alignment and member offsets v++ --vcc-layout-checks claims (NAME.expect).  The claims
  * were checked by clang -fsyntax-only for the same targets when they were made (the generator was
  * bench/vcc-bflayout.py: random structs, a seed); a change that moves a layout shows as a diff.
  */
@@ -51,7 +51,7 @@ void collect_bflayout(const Host &h, const Options &o, Collected *out)
         Case &c = case_add(out, "bflayout", t.name, path, o, true);
         c.expect_path = text_format("%s/%s.expect", dir, t.name);
         Array<char *> argv;
-        argv.add() = text_dup("vpp");
+        argv.add() = text_dup("v++");
         char *flags = text_dup(t.flags);
         char *rest = flags;
         for (char *w = nullptr; (w = strsep(&rest, " "));)

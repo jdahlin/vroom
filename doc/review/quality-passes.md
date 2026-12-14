@@ -1,7 +1,7 @@
 # Quality review: passes and traversals, the pipeline of one TU (2026-11-13, main at 2e6d3e73)
 
 Paths are relative to `src/`.  Measured with the tools in `build/src/` (built 13:13 the same day),
-one `vpp --batch -j 1` process per mode, `VPP_NOHC=1 VCC_NODC=1`, one warm pass first.  "M" is million
+one `v++ --batch -j 1` process per mode, `VXX_NOHC=1 VCC_NODC=1`, one warm pass first.  "M" is million
 instructions retired (`include/port/vperf.h`); "% of TU" from a 6 s `sample` of the same batch is share of
 samples under `ppd_run1` (about 4 800 samples, so 0.02 % a sample; statics inlined into their caller
 are counted with the caller).  Scripts and raw outputs:
@@ -31,7 +31,7 @@ emitter's code generation.  The three things that matter most:
 | File | Lines | What it does in the pipeline | Better name | Header |
 |---|---|---|---|---|
 | `driver/ppdriver.c` | 1968 | `ppd_run1`: argv to options and predefines (lines 903-1757, read 480-590 and 1560-1968 only), then `pp_open`, `cc_run`, `write_obj`; owns the phase counters | `driver/job.c` | good, but says "-E job" only: stale |
-| `bin/vpp/vpp.c` | 271 | batch runner; prints `cc_run/emit/obj` instructions (`--stats`) | | good |
+| `bin/v++/v++.c` | 271 | batch runner; prints `cc_run/emit/obj` instructions (`--stats`) | | good |
 | `frontend/c/tu.c` | 344 | `cc_run`: tables, `translation_unit`, `lazy_closure`, end-of-TU symbol sweeps, `emit_tu` | `frontend/c/run.c` | label only |
 | `frontend/c/lazy.c` | 211 | capture a header inline's body as tokens, parse it when referenced | | label only |
 | `frontend/c/func.c` | 1027 | `function_def` (the post-body sequence), a second reachability walker for the -Wreturn-type path note, instrumentation, two linear post-body folds, `translation_unit` | split: `flowpath.c`, `instrument.c` | label only |
@@ -141,9 +141,9 @@ Sweeps over the records of one function at `-O2`: 25-29 (rows 15-19 and 21), abo
 
 Counters that exist: `ppd_ph[]` (`include/driver/ppdriver.h:33`; `PPD_PH_CC` wraps `cc_run` and so includes
 `PPD_PH_EMIT`, `codegen/tu.c:781-807`; `PPD_PH_OBJ` is layout and write only, encoding is in EMIT);
-`vpp --batch --stats`; `VPP_TOKCOUNT` with `--vcc-tokhash` (tokens only); `VCC_EMIT_STATS`
+`v++ --batch --stats`; `VXX_TOKCOUNT` with `--vcc-tokhash` (tokens only); `VCC_EMIT_STATS`
 (`codegen/tu.c:731`: wall time of setup, emit, `finish_function` labelled "printing", prepass);
-`VCC_NOOPT` (clean-ups off); `VCC_EMIT_REPEAT`; `VPP_TIME`; `lextest core`.  vlink has named phases
+`VCC_NOOPT` (clean-ups off); `VCC_EMIT_REPEAT`; `VXX_TIME`; `lextest core`.  vlink has named phases
 with instruction counts (`ld/ld.c:154`); the compiler has nothing like it.
 
 Instructions (M) per stage, by subtraction between modes:
@@ -212,7 +212,7 @@ per TU next to `E.nfn`; (5) VIR: build, pre-IR passes, canon, alloc, lowering, e
 | Q-passes-12 | L7, L5 | misplaced, misnamed | `side_effects` in `arch/a64/codegen/builtin.c:14`; `cond_fold` in `arch/a64/codegen/cond.c:184` called by `codegen/walk/expr.c:3611`; `has_side_effects` `frontend/c/conv.c:163` | The shared walker and wasm depend on two arm64 files for target-independent analyses; two predicates with nearly one name answer differently on builtins and volatile reads | `codegen/opt/effects.c`, `codegen/opt/condfold.c`; rename the front end's `evaluated_for_effects` | S | low | builds (`VCC_UNITY=`), `vcc-same.py` |
 | Q-passes-13 | L4 | mixed file | `opt.c` (9 passes and 2 queries), `build.c` (15 passes), `frontend/c/func.c` (5 jobs), `codegen/prepass.c` (per-function facts, 2 TU gates, call graph, Tarjan, inlining sizes) | No pass can be read, timed or replaced alone | One pass per file after the table exists (moves only) | M | low | `vcc-same.py` |
 | Q-passes-14 | L4 | stale doc | SPEC-vir.md 22.6 (7 sweeps; simplify+gvn one pass without a dominator-tree walk), 22.5 ("computed once"), "0 mallocs per function" against `build.c:3078-3083`, `:3177-3221`; `vir/loops.c:2-4` | The spec describes a pipeline the code is not; nobody can tell which is intended | P2 decides the VIR pipeline; then the spec or the code moves | S | none | review |
-| Q-passes-15 | L5 | misnamed | `include/driver/ppdriver.h:33`, `vpp.c:14-16`, `codegen/tu.c:739` | `PPD_PH_CC` contains EMIT; `VCC_EMIT_STATS` calls `finish_function` "printing" although it is clean-ups, frame and item output | Exclusive phases; real names | S | low | `vbench.py` reads the same columns |
+| Q-passes-15 | L5 | misnamed | `include/driver/ppdriver.h:33`, `v++.c:14-16`, `codegen/tu.c:739` | `PPD_PH_CC` contains EMIT; `VCC_EMIT_STATS` calls `finish_function` "printing" although it is clean-ups, frame and item output | Exclusive phases; real names | S | low | `vbench.py` reads the same columns |
 | Q-passes-16 | L4 | redundant walk | `frontend/c/func.c:746-767`, `:832-854` | Two linear scans with the same body (labels, then assigned variables) for two folds | With the per-function flags of 3.4, both become one scan or none | S | low | `vcc-same.py`, `vcc-ctests.py` |
 
 Q-passes-01.  The clean-ups were written for the direct emitter, which loads a register variable
@@ -270,7 +270,7 @@ name), analysis (a pass that only computes), round (a repeat of a stage), phase 
    Needs the per-pass counters and a code-quality comparison; decide after measurement.
 4. **Is SPEC-vir.md 22.6 still the target?**  If yes, `vw_emit`'s separate passes are debt to fuse
    (simplify+gvn without a dominator walk, no `vw_doms`); if no, the spec's budget table goes.
-5. **Phase counters as a product feature.**  `--stats` today is `vpp --batch` only.  A
+5. **Phase counters as a product feature.**  `--stats` today is `v++ --batch` only.  A
    `-ftime-report`-like switch on exclusive, named phases would serve this plan and users.
 
 ## 7. Not covered
@@ -285,6 +285,6 @@ name), analysis (a pass that only computes), round (a repeat of a stage), phase 
   predecessor lists valid was not verified.
 - Sample shares are cycles on a loaded machine and statics are folded into callers; the
   instruction counts by subtraction are the firm numbers.
-- Observed while measuring, for the scheduling and driver reviews: `vpp --batch` workers run on
-  the default 512 KB thread stack (`bin/vpp/vpp.c:91`) while emit workers get the main thread's
+- Observed while measuring, for the scheduling and driver reviews: `v++ --batch` workers run on
+  the default 512 KB thread stack (`bin/v++/v++.c:91`) while emit workers get the main thread's
   size (`codegen/tu.c:495-518`); `test/vcc/flat_declarators_labels.c` ends such a batch with SIGBUS.
