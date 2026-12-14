@@ -1417,6 +1417,24 @@ vcc now rejects; each is checked by `bench/cxx-sema.py` (its row is in
   with `__builtin_LINE()` as default argument is taken as holding.
 - `using N::E::a;` of an unscoped enumerator gets the scoped-enumerator warning;
   `gsl::suppress(1)` on a class is ignored without checking its arguments.
+- From CodeRabbit's last pass on #1328, each a valid-code edge that now gets an
+  error or the wrong overload, to move back to refusals or to analyse properly:
+  a block-scope overload that finds an entity of another block
+  (`basic/translation-unit.cpp`); `struct alignas(4) S;` after a definition that
+  has no `alignas` (`class/class-specifier.cpp`); `T{make()}` with a deleted or
+  private copy constructor before C++17 (`declaration/initializer.cpp`); a C-style
+  `(B&&)D{}` to a private base (`expression/cast-expression.cpp`); a delete
+  operand with a conversion function template (`expression/delete-expression.cpp`);
+  the lifetime of `T{7}.*&T::n` bound to a reference
+  (`vir-build/function.cpp` `bound_temporary`); the access of a defaulted copy
+  or move constructor passed through `...`, from a nested member or beside a
+  private move (`expression/postfix-expression.cpp`); a friend `constexpr K::K(K&)`
+  with no such constructor (`class/friend.cpp`); the access of two defaulted
+  copy assignments declared with different access (`class/constructor.cpp`);
+  an explicit pack followed by a trailing function parameter pack
+  (`template/argument-deduction.cpp`); function templates told apart by
+  `enable_if` (`template/function-template.cpp`).  Wide bit-fields follow clang's
+  aarch64 layout only (a 128-bit container); x86-64 caps it at 64 bits.
 Left for design work: the exception-specification diagnostics of a class
 specialization (hushed today, clang reports them where needed, with a cycle
 check: SemaCXX/libstdcxx_pair_swap_hack.cpp), a shared backing array for an
