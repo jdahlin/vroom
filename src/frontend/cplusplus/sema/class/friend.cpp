@@ -1578,7 +1578,15 @@ AnalysisResult SemanticAnalysis::friend_member_function(
                                       "specification",
                                       "except.spec");
         }
-        if (!trivial_special_members(k)) {
+        /* [class.copy.ctor]/13 (C++11): a class with no base and no data
+           member has a constexpr, non-throwing implicit copy or move
+           constructor whatever its other special members are */
+        const bool bare_copy =
+            !m.destructor && !assignment && subobjects.empty() &&
+            !entity_table[k].member_count &&
+            type_table[type.unqualified()].parameter_count == 1 &&
+            edition >= StandardEdition::Cplusplus11;
+        if (!bare_copy && !trivial_special_members(k)) {
             /* (before C++11 no constexpr and no exception specification
                of the type to agree with) */
             if (edition < StandardEdition::Cplusplus11 &&
