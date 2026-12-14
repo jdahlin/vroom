@@ -15367,7 +15367,8 @@ static const char *library_builtin(const Name &whole)
          "scalblnf",    "scalblnl",    "remainder",  "remainderf", "remainderl",
          "remquo",      "remquof",     "remquol",    "modf",       "modff",
          "modfl",       "nextafter",   "nextafterf", "nextafterl", "nexttoward",
-         "nexttowardf", "nexttowardl", "exp10",      "exp10f",     "exp10l"});
+         "nexttowardf", "nexttowardl", "exp10",      "exp10f",     "exp10l",
+         "asinhl",      "acoshl",      "atanhl",     "copysignl",  "powil"});
     if (!whole.starts_with("__builtin_"))
         return "";
     for (const char *name : math)
@@ -15730,6 +15731,21 @@ Value Emitter::call(const SemanticNode &n, Optional<const Address &> into)
         return refused("a call of an instruction's header function");
     }
     SymbolIndex symbol = {.index = library_symbol};
+    /* __builtin_powil is a run-time helper's call, not powil's: x87's
+       where long double is, else binary128's */
+    if (!symbol) {
+        OwnedBuffer spelled;
+        a.token_spelling(node(named).at, spelled.get());
+        Name whole = {.text = spelled.data(), .length = spelled.size()};
+        if (whole == "__builtin_powil") {
+            const char *helper = "__powitf2";
+            if (r.target == vir::Target::X8664linux)
+                helper = "__powixf2";
+            else if (a.size_of_type(n.type) == 8)
+                helper = "__powidf2";
+            symbol = r.unit.cpu_symbol(helper, 0);
+        }
+    }
     if (!symbol)
         symbol = r.unit.symbol_of(e);
     if (!symbol)
