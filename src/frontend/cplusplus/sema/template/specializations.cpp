@@ -2382,7 +2382,7 @@ AnalysisResult SemanticAnalysis::named_specialization(
         effective_cv.has(cv_const))
         matches = t.has_qualifiers(effective_cv.without(cv_const), ref);
     if (!matches) {
-        if (t.nonstatic_member && t.constexpr_ &&
+        if (t.nonstatic_member && (t.constexpr_ || s.constexpr_) &&
             tokens.files.behavior.edition < StandardEdition::Cplusplus14)
             return ill_formed(n,
                               "no function template matches the function "
