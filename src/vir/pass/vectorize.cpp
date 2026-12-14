@@ -2539,6 +2539,23 @@ uint32_t body_parameters_make(State *S, uint32_t nv)
     return cnt;
 }
 
+/* The operand of an ordered float sum is a load, and the loop stores nothing: each lane is then
+ * a scalar load that the add reads from memory (addss x, [mem]), in place of a vector load and an
+ * extract and a move per lane.  The sum's rounding order is the scalar loop's either way. */
+bool ordered_load_direct(State *S, uint32_t operand)
+{
+    const vir::Insn &load = S->insn(operand);
+
+    if (load.op != vir::Op::Load || (load.flags & vir::VirInsnFlagVol) ||
+        info_get(S, load.a)->step != static_cast<int64_t>(S->esz))
+        return false;
+    uint32_t stores = 0;
+
+    for (const auto &entry : common::vspan(S->accesses.data(), S->access_count))
+        stores += entry.store;
+    return !stores;
+}
+
 /* a reduction's update on lanes: a float's lanes consumed in order, an integer's added */
 bool reduction_update_build(State *S, uint32_t q, const vir::Insn &in)
 {
@@ -2549,16 +2566,38 @@ bool reduction_update_build(State *S, uint32_t q, const vir::Insn &in)
 
         if (R->update != q)
             continue;
-        if (!(x = vector_make(S, R->operand)))
+        bool real = S->insn(R->parameter).type == S->fty;
+        bool direct = real && ordered_load_direct(S, R->operand);
+
+        if (!direct && !(x = vector_make(S, R->operand)))
             return false;
-        if (S->insn(R->parameter).type == S->fty) {
+        if (real) {
             /* Preserve the scalar recurrence, including rounding at every step. */
             uint32_t acc = R->accumulator;
             bool left = in.a == R->parameter;
 
             for (uint32_t lane = 0; lane < S->vf; lane++) {
-                uint32_t val = insn_append(S, vb, vir::Op::Vextract, S->fty, 0,
-                                           x, lane, 0);
+                uint32_t val = 0;
+                if (direct) {
+                    const vir::Insn &load = S->insn(R->operand);
+                    bool rev = false;
+                    uint32_t address = address_make(S, R->operand, &rev);
+
+                    if (!address)
+                        return false;
+                    if (lane)
+                        address = insn_append(
+                            S, vb, vir::Op::Ptradd, vir::Type::Ptr, 0, address,
+                            constant_integer(S, vb, vir::Type::I64,
+                                             static_cast<int64_t>(lane) *
+                                                 S->esz),
+                            0);
+                    val = insn_append(S, vb, vir::Op::Load, load.type,
+                                      load.flags, address, load.b, 0);
+                } else {
+                    val = insn_append(S, vb, vir::Op::Vextract, S->fty, 0, x,
+                                      lane, 0);
+                }
                 if (left) {
                     acc = insn_append(S, vb, in.op, S->fty, in.flags, acc, val,
                                       0);
