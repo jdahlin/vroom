@@ -19,7 +19,7 @@ options are per job, like every other option.
 | Option | Level | Code generator | `__OPTIMIZE__` |
 |---|---|---|---|
 | `-O0` (default) | 0 | VIR with required construction passes | no |
-| `-O1`, `-Og`, `-O` | 1 | VIR with required construction passes and local optimizations | yes |
+| `-O1`, `-Og`, `-O` | 1 | VIR with the SSA clean-up passes (slot promotion, the simplifier, block joining, loop rotation and hoisting, address and increment rows) and local optimizations | yes |
 | `-O2`, `-Os` | 2 | VIR with its optimization passes and the loop vectorizer | yes |
 | `-Oz` | 2 | as `-O2` without the loop vectorizer (`-fvectorize` turns it on) | yes |
 | `-O3`, `-O4` and up, `-Ofast` | 3 | as `-O2` (clang and GCC 12+ vectorize at `-O2` too) | yes |
@@ -32,7 +32,8 @@ clang, `-ffast-math` is its own option.  The last `-O` on the command line wins.
 ### -O0
 
 VIR runs the passes required to construct and lower SSA. The optional
-SSA optimization passes start at `-O2`. The walker retains its existing
+SSA clean-up passes (`VirbuildPassFlagFromO1` in `codegen/vir/pass-table.cpp`) start at `-O1`, as
+clang's and GCC's do; unrolling, the vectorizer, `unroll-two` and the vector-element rows start at `-O2`. The walker retains its existing
 `-O0` folding and inlining rules.  At `-O0` and `-O1` one more row,
 `fold-constants` (`vir/pass/simplify.cpp`, the simplifier's rules alone),
 makes each pure instruction whose operands are all constants the constant it
@@ -226,19 +227,19 @@ Neither runs under `-mgeneral-regs-only` (the kernel's flag).
 ## Options for one optimization
 
 Each row of `CC_OPTIMIZATIONS` is `-fNAME` and `-fno-NAME`, on from its level
-up.  An option overrides the level whatever their order.  The optional VIR optimization passes run from `-O2`.
+up.  An option overrides the level whatever their order.  The VIR clean-up passes run from `-O1`, the rest from `-O2`.
 
 | Option | From | What it does |
 |---|---|---|
-| `-frotate-loops` | `-O2` | the lowering puts a loop's test at its bottom |
+| `-frotate-loops` | `-O1` | the lowering puts a loop's test at its bottom |
 | `-fshrink-wrap` | `-O2` | arm64: the prologue moves to the paths that need a frame |
 | `-fvectorize` (`-ftree-vectorize`) | `-O2` | the loop vectorizer |
-| `-fhoist-loop-constants` | `-O2` | an innermost loop's constants made once in front of it: symbol addresses, float constants, compare bounds that are no immediate, vector splats of a constant (in a loop without calls) |
-| `-faddress-clone` | `-O2` | x86-64: a pointer plus a constant that several accesses use is added again at each (`-fno-address-clone` keeps one shared `lea`) |
-| `-fsink-increments` | `-O2` | VIR: an `add`, `sub` or `ptradd` of a constant moves behind its base's last use in the block (`vir/pass/increment-sink.cpp`), and behind the integer compare of a load that it would stand between, so the old and the new value are not both live (zlib's `*out++ = *from++`) and the compare reads its second load from memory; never past a reader of the sum |
-| `-fhoist-loop-loads` | `-O2` | VIR: a load in a natural loop with one preheader, in a block that dominates every back edge and exit, whose address is constant offsets from a value defined outside and that no store of the loop may write moves in front of the loop with its address additions (`vir/pass/hoist-loop-loads.cpp`).  No call, atomic, barrier, asm, `memcpy` or `memset` in the loop; only a store to the same base value at a disjoint offset or with another nonzero alias tag (`-fstrict-aliasing`, SPEC-vir.md 7.2) passes, a store through another pointer stops it |
-| `-fcarry-flags` | `-O2` | an unsigned carry or borrow test reads the flags of its addition or subtraction (`-fno-carry-flags` compares again) |
-| `-fredundant-extensions` | `-O2` | VIR: an `ext` of the same type or an `and` with a mask whose operand already fits, by known bits through block parameters and loops, is its operand (`vir/pass/redundant-extensions.cpp`) |
+| `-fhoist-loop-constants` | `-O1` | an innermost loop's constants made once in front of it: symbol addresses, float constants, compare bounds that are no immediate, vector splats of a constant (in a loop without calls) |
+| `-faddress-clone` | `-O1` | x86-64: a pointer plus a constant that several accesses use is added again at each (`-fno-address-clone` keeps one shared `lea`) |
+| `-fsink-increments` | `-O1` | VIR: an `add`, `sub` or `ptradd` of a constant moves behind its base's last use in the block (`vir/pass/increment-sink.cpp`), and behind the integer compare of a load that it would stand between, so the old and the new value are not both live (zlib's `*out++ = *from++`) and the compare reads its second load from memory; never past a reader of the sum |
+| `-fhoist-loop-loads` | `-O1` | VIR: a load in a natural loop with one preheader, in a block that dominates every back edge and exit, whose address is constant offsets from a value defined outside and that no store of the loop may write moves in front of the loop with its address additions (`vir/pass/hoist-loop-loads.cpp`).  No call, atomic, barrier, asm, `memcpy` or `memset` in the loop; only a store to the same base value at a disjoint offset or with another nonzero alias tag (`-fstrict-aliasing`, SPEC-vir.md 7.2) passes, a store through another pointer stops it |
+| `-fcarry-flags` | `-O1` | an unsigned carry or borrow test reads the flags of its addition or subtraction (`-fno-carry-flags` compares again) |
+| `-fredundant-extensions` | `-O1` | VIR: an `ext` of the same type or an `and` with a mask whose operand already fits, by known bits through block parameters and loops, is its operand (`vir/pass/redundant-extensions.cpp`) |
 | `-fstrict-aliasing` | `-O1` | type-based aliasing, as clang's default: a load or store carries an alias class from its C type (signed and unsigned share one, an enum is its underlying type, all pointers are one), and a store of one class does not write what a load of another reads (the tag of VIR's `load` and `store`, SPEC-vir.md 7.2, `vir::may_alias`): the simplifier's load forwarding keeps a load across it (vir/pass/simplify/load-forwarding.cpp) and `-fhoist-loop-loads` moves a load past it.  Character types, records, unions, vectors, atomics, copies and `memcpy` alias everything, as does any access through a union member.  A TU with a `may_alias` attribute, and C++, has none yet (the type does not keep the attribute) |
 
 With a C++ prefix (`-fcxx-prefix=`) the prefix's declarations get symbols,

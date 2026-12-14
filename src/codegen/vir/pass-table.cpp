@@ -224,14 +224,15 @@ static const VirbuildPass virbuild_passes[] = {
      .needs = 0,
      .makes = 0,
      .keeps = O | P | D,
-     .flags = VirbuildPassFlagOnVir,
+     .flags = VirbuildPassFlagFromO1 | VirbuildPassFlagOnVir,
      .vir = vir::pass_find("promote", 7)}, /* vir/pass/slot-promotion.cpp */
     {.name = "trivial-promoted",
      .run = nullptr,
      .needs = 0,
      .makes = 0,
      .keeps = O | P | D,
-     .flags = VirbuildPassFlagOnVir | VirbuildPassFlagIfPreviousChanged,
+     .flags = VirbuildPassFlagFromO1 | VirbuildPassFlagOnVir |
+              VirbuildPassFlagIfPreviousChanged,
      .vir = vir::pass_find("trivial", 7)}, /* vir/pass/trivial-parameters.cpp */
     /* required: a load of a slot's bytes the last store wrote is that store's value
        (vir/alias.cpp's rules; the builder's store table answered them during the walk) */
@@ -299,7 +300,7 @@ static const VirbuildPass virbuild_passes[] = {
      .needs = 0,
      .makes = 0,
      .keeps = O | P | D,
-     .flags = VirbuildPassFlagOnVir,
+     .flags = VirbuildPassFlagFromO1 | VirbuildPassFlagOnVir,
      .vir = vir::pass_find("simplify", 8)}, /* vir/pass/simplify.cpp */
     /* records copied no further than needed (a temporary's stores retargeted to the copy's
        destination, a callee's memory result written in place, a zeroed record's fields
@@ -350,7 +351,7 @@ static const VirbuildPass virbuild_passes[] = {
      .needs = 0,
      .makes = 0,
      .keeps = O | P | D,
-     .flags = VirbuildPassFlagOnVir,
+     .flags = VirbuildPassFlagFromO1 | VirbuildPassFlagOnVir,
      .vir = vir::pass_find("slot-address-loads",
                            18)}, /* vir/pass/slot-address-loads.cpp */
     /* simplifying can free a slot's address (an inlined call's pointer argument parked as an
@@ -361,7 +362,7 @@ static const VirbuildPass virbuild_passes[] = {
      .needs = 0,
      .makes = 0,
      .keeps = O | P | D,
-     .flags = VirbuildPassFlagOnVir,
+     .flags = VirbuildPassFlagFromO1 | VirbuildPassFlagOnVir,
      .vir = vir::pass_find("promote", 7)}, /* vir/pass/slot-promotion.cpp */
     /* after promote-again changed something (the last row before this that is not one of the
        mechanical ones): a block parameter whose operands are all one value is that value,
@@ -371,14 +372,16 @@ static const VirbuildPass virbuild_passes[] = {
      .needs = 0,
      .makes = 0,
      .keeps = O | P | D,
-     .flags = VirbuildPassFlagOnVir | VirbuildPassFlagIfPreviousChanged,
+     .flags = VirbuildPassFlagFromO1 | VirbuildPassFlagOnVir |
+              VirbuildPassFlagIfPreviousChanged,
      .vir = vir::pass_find("trivial", 7)}, /* vir/pass/trivial-parameters.cpp */
     {.name = "simplify-again",
      .run = nullptr,
      .needs = 0,
      .makes = 0,
      .keeps = O | P | D,
-     .flags = VirbuildPassFlagOnVir | VirbuildPassFlagIfPreviousChanged,
+     .flags = VirbuildPassFlagFromO1 | VirbuildPassFlagOnVir |
+              VirbuildPassFlagIfPreviousChanged,
      .vir = vir::pass_find("simplify", 8)}, /* vir/pass/simplify.cpp */
     /* the passes on VIR (vir/pass.h, doc/PLAN-vir-passes.md P0), between canon and the lowering;
        compact is off unless asked for (+compact): the bridge's own test */
@@ -389,7 +392,7 @@ static const VirbuildPass virbuild_passes[] = {
      .needs = 0,
      .makes = 0,
      .keeps = O | P | D,
-     .flags = VirbuildPassFlagOnVir,
+     .flags = VirbuildPassFlagFromO1 | VirbuildPassFlagOnVir,
      .vir = vir::pass_find("condition-merge",
                            15)}, /* vir/pass/condition-merge.cpp */
     /* a merged or threaded condition can leave constants for the simplifier (xor $1 of a
@@ -399,7 +402,8 @@ static const VirbuildPass virbuild_passes[] = {
      .needs = 0,
      .makes = 0,
      .keeps = O | P | D,
-     .flags = VirbuildPassFlagOnVir | VirbuildPassFlagIfPreviousChanged,
+     .flags = VirbuildPassFlagFromO1 | VirbuildPassFlagOnVir |
+              VirbuildPassFlagIfPreviousChanged,
      .vir = vir::pass_find("simplify", 8)}, /* vir/pass/simplify.cpp */
     /* diamonds and triangles into selects, then the trivial parameters that leaves */
     {.name = "if-conversion",
@@ -407,7 +411,7 @@ static const VirbuildPass virbuild_passes[] = {
      .needs = 0,
      .makes = 0,
      .keeps = O | P | D,
-     .flags = VirbuildPassFlagOnVir,
+     .flags = VirbuildPassFlagFromO1 | VirbuildPassFlagOnVir,
      .vir =
          vir::pass_find("if-conversion", 13)}, /* vir/pass/if-conversion.cpp */
     /* a loop whose branches if-conversion made selects is straight-line now: unrolled as the
@@ -442,14 +446,14 @@ static const VirbuildPass virbuild_passes[] = {
      .needs = 0,
      .makes = 0,
      .keeps = O | P | D,
-     .flags = VirbuildPassFlagOnVir,
+     .flags = VirbuildPassFlagFromO1 | VirbuildPassFlagOnVir,
      .vir = vir::pass_find("dead-params", 11)}, /* vir/pass/dead-params.cpp */
     {.name = "join-blocks",
      .run = nullptr,
      .needs = 0,
      .makes = 0,
      .keeps = O | P | D,
-     .flags = VirbuildPassFlagOnVir,
+     .flags = VirbuildPassFlagFromO1 | VirbuildPassFlagOnVir,
      .vir = vir::pass_find("join-blocks", 11)}, /* vir/pass/join-blocks.cpp */
     /* x86-64's rules on its vector operators (pmaxsw from a compare and select, a reassociated
        difference, pand with all ones, a shift by an immediate), once the blocks are joined (a sum
@@ -459,14 +463,15 @@ static const VirbuildPass virbuild_passes[] = {
      .needs = 0,
      .makes = 0,
      .keeps = O | P | D,
-     .flags = VirbuildPassFlagOnVir | VirbuildPassFlagTargetX64,
+     .flags = VirbuildPassFlagFromO1 | VirbuildPassFlagOnVir |
+              VirbuildPassFlagTargetX64,
      .vir = nullptr}, /* arch/x64/vir/operators.cpp */
     {.name = "address-clone",
      .run = nullptr,
      .needs = 0,
      .makes = 0,
      .keeps = O | P | D,
-     .flags = VirbuildPassFlagOnVir,
+     .flags = VirbuildPassFlagFromO1 | VirbuildPassFlagOnVir,
      .vir = vir::pass_find("address-clone", 13),
      .option =
          &cc::Optimizations::address_clone}, /* vir/pass/address-clone.cpp */
@@ -475,7 +480,7 @@ static const VirbuildPass virbuild_passes[] = {
      .needs = 0,
      .makes = 0,
      .keeps = O | P | D,
-     .flags = VirbuildPassFlagOnVir,
+     .flags = VirbuildPassFlagFromO1 | VirbuildPassFlagOnVir,
      .vir = vir::pass_find("carry-placement", 15),
      .option =
          &cc::Optimizations::carry_flags}, /* vir/pass/carry-placement.cpp */
@@ -486,7 +491,7 @@ static const VirbuildPass virbuild_passes[] = {
      .needs = 0,
      .makes = 0,
      .keeps = O | P | D,
-     .flags = VirbuildPassFlagOnVir,
+     .flags = VirbuildPassFlagFromO1 | VirbuildPassFlagOnVir,
      .vir = vir::pass_find("induction-offsets", 17)},
     /* a small vector loop of an even constant trip count runs its body twice a round, as
        clang's partial unrolling does (vir/pass/unroll-two.cpp) */
@@ -502,7 +507,7 @@ static const VirbuildPass virbuild_passes[] = {
      .needs = 0,
      .makes = 0,
      .keeps = O | P | D,
-     .flags = VirbuildPassFlagOnVir,
+     .flags = VirbuildPassFlagFromO1 | VirbuildPassFlagOnVir,
      .vir = vir::pass_find("hoist-loop-loads", 16),
      .option = &cc::Optimizations::
                    hoist_loop_loads}, /* vir/pass/hoist-loop-loads.cpp */
@@ -511,7 +516,7 @@ static const VirbuildPass virbuild_passes[] = {
      .needs = 0,
      .makes = 0,
      .keeps = O | P | D,
-     .flags = VirbuildPassFlagOnVir,
+     .flags = VirbuildPassFlagFromO1 | VirbuildPassFlagOnVir,
      .vir = vir::pass_find("increment-sink", 14),
      .option =
          &cc::Optimizations::sink_increments}, /* vir/pass/increment-sink.cpp */
@@ -521,7 +526,8 @@ static const VirbuildPass virbuild_passes[] = {
      .needs = 0,
      .makes = 0,
      .keeps = O | P | D,
-     .flags = VirbuildPassFlagOnVir | VirbuildPassFlagTargetX64,
+     .flags = VirbuildPassFlagFromO1 | VirbuildPassFlagOnVir |
+              VirbuildPassFlagTargetX64,
      .vir = vir::pass_find("rotate-form", 11)}, /* vir/pass/rotate-form.cpp */
     /* after every rewrite of the simplifier, which expects a count of the shifted value's type
        and makes one again (shift-counts.cpp); then canon for the conversions left unused */
@@ -530,7 +536,7 @@ static const VirbuildPass virbuild_passes[] = {
      .needs = 0,
      .makes = 0,
      .keeps = O | P | D,
-     .flags = VirbuildPassFlagOnVir,
+     .flags = VirbuildPassFlagFromO1 | VirbuildPassFlagOnVir,
      .vir = nullptr}, /* shift-counts.cpp */
     {.name = "compact",
      .run = nullptr,
@@ -544,7 +550,7 @@ static const VirbuildPass virbuild_passes[] = {
      .needs = 0,
      .makes = 0,
      .keeps = O | P | D,
-     .flags = VirbuildPassFlagOnVir,
+     .flags = VirbuildPassFlagFromO1 | VirbuildPassFlagOnVir,
      .vir = vir::pass_find("redundant-extensions", 20),
      .option =
          &cc::Optimizations::
