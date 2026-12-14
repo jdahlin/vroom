@@ -133,6 +133,8 @@ char *command_output(const char *command)
     return text;
 }
 
+const char *expect_arch = nullptr;
+
 void host_probe(Host *h, const char *argv0)
 {
     struct utsname u = {};
@@ -160,12 +162,57 @@ void host_probe(Host *h, const char *argv0)
             *cut = 0;
         h->source_root = copy;
     }
-    static constexpr std::array<const char *, 5> lib_dirs = {
+    /* VTEST_QEMU=1 on another CPU: the arm64 target, its images run by qemu-aarch64 against the cross sysroot */
+    const char *want_qemu = getenv("VTEST_QEMU");
+    if (want_qemu && *want_qemu && strcmp(want_qemu, "0") &&
+        strcmp(h->cpu, "aarch64") && !strcmp(h->os, "linux")) {
+        h->qemu = tool_path("qemu-aarch64");
+        if (h->qemu) {
+            h->cpu = "aarch64";
+            h->sysroot = text_dup("/usr/aarch64-linux-gnu");
+            if (const char *given = getenv("VTEST_QEMU_SYSROOT"))
+                h->sysroot = text_dup(given);
+            setenv("VTEST_QEMU_BIN", h->qemu,
+                   1); /* (the run process reads them) */
+            setenv("VTEST_QEMU_SYSROOT", h->sysroot, 1);
+        }
+    }
+    const bool arm64 = !strcmp(h->cpu, "aarch64");
+    if (arm64)
+        expect_arch = "aarch64";
+    h->triple = "x86_64-linux-gnu";
+    h->dynamic_linker = "/lib64/ld-linux-x86-64.so.2";
+    if (arm64) {
+        h->triple = "aarch64-linux-gnu";
+        h->dynamic_linker = "/lib/ld-linux-aarch64.so.1";
+    }
+    static constexpr std::array<const char *, 5> x86_lib_dirs = {
         "/usr/lib/x86_64-linux-gnu", "/lib/x86_64-linux-gnu", "/usr/lib64",
         "/lib64", "/usr/lib"};
-    static constexpr std::array<const char *, 3> gcc_dirs = {
+    static constexpr std::array<const char *, 5> a64_lib_dirs = {
+        "/usr/aarch64-linux-gnu/lib", "/usr/lib/aarch64-linux-gnu",
+        "/lib/aarch64-linux-gnu", "/usr/lib64", "/usr/lib"};
+    static constexpr std::array<const char *, 3> x86_gcc_dirs = {
         "/usr/lib/gcc/x86_64-linux-gnu/*", "/usr/lib/gcc/x86_64-redhat-linux/*",
         "/usr/lib/gcc/x86_64-pc-linux-gnu/*"};
+    static constexpr std::array<const char *, 3> a64_gcc_dirs = {
+        "/usr/lib/gcc-cross/aarch64-linux-gnu/*",
+        "/usr/lib/gcc/aarch64-linux-gnu/*",
+        "/usr/lib/gcc/aarch64-redhat-linux/*"};
+    /* (a native arm64 host has no cross sysroot: the same search, the system's directories first) */
+    std::array<const char *, 5> lib_dirs = x86_lib_dirs;
+    std::array<const char *, 3> gcc_dirs = x86_gcc_dirs;
+    if (arm64) {
+        lib_dirs = a64_lib_dirs;
+        gcc_dirs = a64_gcc_dirs;
+        if (!h->qemu) {
+            lib_dirs = {"/usr/lib/aarch64-linux-gnu", "/lib/aarch64-linux-gnu",
+                        "/usr/lib64", "/lib64", "/usr/lib"};
+            gcc_dirs = {"/usr/lib/gcc/aarch64-linux-gnu/*",
+                        "/usr/lib/gcc/aarch64-redhat-linux/*",
+                        "/usr/lib/gcc-cross/aarch64-linux-gnu/*"};
+        }
+    }
     h->crt1 = find_file("crt1.o", lib_dirs);
     h->scrt1 = find_file("Scrt1.o", lib_dirs);
     h->crti = find_file("crti.o", lib_dirs);
@@ -185,6 +232,8 @@ void host_probe(Host *h, const char *argv0)
         "/usr/lib/llvm-*/lib/clang/*/include", "/usr/lib/clang/*/include",
         "/usr/lib/gcc/x86_64-linux-gnu/*/include"};
     h->intrinsics_include = nullptr;
+    if (arm64) /* (vcc's own arm_neon.h and friends: no system intrinsics directory) */
+        return;
     if (const char *given = getenv("VTEST_INTRINSICS_INCLUDE"))
         h->intrinsics_include = text_dup(given);
     else if (char *found = find_file("immintrin.h", intrin_dirs)) {
@@ -193,11 +242,17 @@ void host_probe(Host *h, const char *argv0)
     }
 }
 
+bool host_has_native_runtime(const Host &h)
+{
+    return (!strcmp(h.cpu, "x86_64") || !strcmp(h.cpu, "aarch64")) &&
+           !strcmp(h.os, "linux") && h.crt1 && h.crti && h.crtn && h.crtbegin &&
+           h.crtend && h.libc_nonshared && h.libgcc && h.libgcc_s && h.libm &&
+           h.libc;
+}
+
 bool host_has_runtime(const Host &h)
 {
-    return !strcmp(h.cpu, "x86_64") && !strcmp(h.os, "linux") && h.crt1 &&
-           h.crti && h.crtn && h.crtbegin && h.crtend && h.libc_nonshared &&
-           h.libgcc && h.libgcc_s && h.libm && h.libc;
+    return !strcmp(h.cpu, "x86_64") && host_has_native_runtime(h);
 }
 
 } // namespace vtest_suite

@@ -13,7 +13,13 @@ namespace vtest_suite
 namespace
 {
 
-constexpr const char *host_triple = "x86_64-pc-linux-gnu";
+/* the triple selectors are matched against: the target's, as GCC's config.guess would say */
+const char *host_triple()
+{
+    if (expect_arch)
+        return "aarch64-unknown-linux-gnu";
+    return "x86_64-pc-linux-gnu";
+}
 
 /* TEXT has PREFIX at AT (no exception for an AT past the end) */
 constexpr size_t not_found = static_cast<size_t>(-1);
@@ -130,7 +136,7 @@ Tri selector_text(const char *expr)
     for (const char *p = expr; *p; p++)
         dashes += *p == '-';
     if (strstr(expr, "-*-") || !strcmp(expr, "*-*-*") || dashes >= 2) {
-        if (fnmatch(expr, host_triple, 0) == 0)
+        if (fnmatch(expr, host_triple(), 0) == 0)
             return Tri::Yes;
         return Tri::No;
     }
@@ -157,9 +163,13 @@ Tri selector_text(const char *expr)
                        "int32",
                        "stdint_types",
                        "inf",
-                       "inff",
-                       "sse2_runtime"}))
+                       "inff"}))
         return Tri::Yes;
+    if (!strcmp(expr, "sse2_runtime")) {
+        if (expect_arch)
+            return Tri::No;
+        return Tri::Yes;
+    }
     if (in_list(expr, {"ia32", "ilp32", "newlib_nano_io", "freestanding",
                        "stack_size"}))
         return Tri::No;
@@ -517,9 +527,9 @@ const char *dg_legacy_options(const char *path, const char *opt,
     }
     body[n] = 0;
     const char *src = body;
-    static const char prefix[] = "load_lib target-supports.exp\n";
-    if (!strncmp(src, prefix, sizeof prefix - 1))
-        src += sizeof prefix - 1;
+    const char *prefix = "load_lib target-supports.exp\n";
+    if (!strncmp(src, prefix, strlen(prefix)))
+        src += strlen(prefix);
     char *work = text_dup(src);
     remove_all(
         work,
@@ -530,9 +540,9 @@ const char *dg_legacy_options(const char *path, const char *opt,
         work, "if { [check_effective_target_freestanding] } {\nreturn 1;\n}\n");
     if (!strcmp(work, "return 0") || !strcmp(work, "return 0;"))
         return nullptr;
-    static const char set_flags[] = "set additional_flags ";
-    if (!strncmp(work, set_flags, sizeof set_flags - 1)) {
-        char *tail = work + sizeof set_flags - 1;
+    const char *set_flags = "set additional_flags ";
+    if (!strncmp(work, set_flags, strlen(set_flags))) {
+        char *tail = work + strlen(set_flags);
         char *ret = strstr(tail, "\nreturn 0");
         if (ret && !ret[strlen("\nreturn 0")]) {
             Array<Word> parsed;

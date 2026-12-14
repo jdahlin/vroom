@@ -50,6 +50,12 @@ Case &case_add(Collected *c, const char *suite, const char *name,
     if (dot)
         stem = static_cast<size_t>(dot - path);
     k.expect_path = text_format("%.*s.expect", static_cast<int>(stem), path);
+    if (expect_arch) { /* NAME.aarch64.expect: what an arm64 run prints where it differs from x86-64's (long double, NaN signs) */
+        char *own = text_format("%.*s.%s.expect", static_cast<int>(stem), path,
+                                expect_arch);
+        if (file_exists(own))
+            k.expect_path = own;
+    }
     expectation_read(k.expect_path, &k.expect, plain_ok);
     return k;
 }
@@ -131,7 +137,7 @@ int directory_names(const char *dir, const char *suffix, char ***names)
 void c_native_flags(const Host &h, const Options &o, Array<char *> *flags,
                     bool hosted, bool lenient)
 {
-    flags->add() = text_dup("--target=x86_64-linux-gnu");
+    flags->add() = text_format("--target=%s", h.triple);
     if (!hosted) { /* the test runtime's libc declarations; a hosted test reads the system's */
         flags->add() = text_dup("-nostdinc");
         flags->add() = text_dup("-I");
@@ -139,6 +145,24 @@ void c_native_flags(const Host &h, const Options &o, Array<char *> *flags,
     }
     flags->add() = text_dup("-isystem");
     flags->add() = text_format("%s/freestanding", h.headers);
+    if (!strcmp(
+            h.cpu,
+            "aarch64")) { /* vcc's own <arm_neon.h>, <arm_sve.h>, <arm_acle.h> */
+        flags->add() = text_dup("-isystem");
+        flags->add() = text_dup(h.headers);
+    }
+    if (hosted &&
+        !strcmp(
+            h.cpu,
+            "aarch64")) { /* the system's glibc headers: the cross sysroot's, else the multiarch directory */
+        flags->add() = text_dup("-isystem");
+        if (h.sysroot)
+            flags->add() = text_format("%s/include", h.sysroot);
+        else
+            flags->add() = text_dup("/usr/include/aarch64-linux-gnu");
+        flags->add() = text_dup("-isystem");
+        flags->add() = text_dup("/usr/include");
+    }
     flags->add() = text_dup(o.pic);
     flags->add() = text_dup(o.level);
     /* clang's leniency for old code: the tests were written for gcc -w */
@@ -165,18 +189,15 @@ void runtime_source_add(const Host &h, Case *c)
     char *headers = text_format("%s/freestanding", h.headers);
     char *runtime_headers =
         text_format("%s/src/test/rt/include", h.source_root);
-    const std::array<const char *, 8> argv = {"--target=x86_64-linux-gnu",
-                                              "-nostdinc",
-                                              "-I",
-                                              runtime_headers,
-                                              "-isystem",
-                                              headers,
-                                              "-O2",
-                                              assert_c};
+    char *target = text_format("--target=%s", h.triple);
+    const std::array<const char *, 8> argv = {
+        target,     "-nostdinc", "-I",  runtime_headers,
+        "-isystem", headers,     "-O2", assert_c};
     compile_add(c, argv.data(), static_cast<int>(argv.size()));
     free(runtime_headers);
     free(headers);
     free(assert_c);
+    free(target);
 }
 
 } // namespace vtest_suite
@@ -311,12 +332,28 @@ void skip_table_read(const char *path, Array<SkipEntry> *table)
             fprintf(stderr, "vtest: %s: bad line for %s\n", path, name);
             exit(2);
         }
+        if (!strcmp(
+                verb,
+                "unlist")) { /* (arm64's file: this x86-64 entry does not hold there) */
+            for (int i = 0; i < table->n; i++)
+                if (!strcmp((*table)[i].name, name))
+                    (*table)[i].name = text_dup("");
+            continue;
+        }
         SkipEntry &e = table->add();
         e.name = text_dup(name);
         e.verb = text_dup(verb);
         e.why = text_dup(line);
     }
     free(text);
+    /* an arm64 target also reads skip-aarch64.tsv beside it: what only that target cannot run */
+    const char *tail = strstr(path, "skip.tsv");
+    if (expect_arch && tail && !tail[8]) {
+        char *own =
+            text_format("%.*sskip-%s.tsv", static_cast<int>(tail - path), path,
+                        expect_arch);
+        skip_table_read(own, table);
+    }
 }
 
 const SkipEntry *skip_find(Array<SkipEntry> &table, const char *name)

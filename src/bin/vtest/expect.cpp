@@ -61,7 +61,9 @@ void expectation_read(const char *path, Expectation *e, bool plain_ok)
 bool expectation_write(const char *path, int exit_code, const char *out,
                        size_t length)
 {
-    if (exit_code == 0 && length == 0)
+    /* an empty success needs no file, except as arm64's override of an x86-64 expectation */
+    if (exit_code == 0 && length == 0 &&
+        !(expect_arch && strstr(path, expect_arch)))
         return unlink(path) == 0 || access(path, F_OK) != 0;
     FILE *f = fopen(path, "wb");
     if (!f)

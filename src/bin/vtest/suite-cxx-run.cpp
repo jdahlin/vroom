@@ -28,7 +28,7 @@ namespace
 void common_flags(const Host &h, const Options &o, bool hosted,
                   Array<char *> *flags)
 {
-    flags->add() = text_dup("--target=x86_64-linux-gnu");
+    flags->add() = text_format("--target=%s", h.triple);
     flags->add() = text_dup("-nostdinc");
     flags->add() = text_dup("-I");
     flags->add() = text_format("%s/src/test/rt/include", h.source_root);

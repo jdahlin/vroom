@@ -65,6 +65,12 @@ struct Host {
     char *
         intrinsics_include; /* a directory with <immintrin.h> (a system's, not run); null when absent */
     const char *source_root; /* the checkout: src/test is below it */
+    const char *
+        triple; /* the target of native programs: "x86_64-linux-gnu", "aarch64-linux-gnu" */
+    const char *dynamic_linker; /* the program interpreter the images name */
+    char *
+        qemu; /* VTEST_QEMU: qemu-aarch64 that runs the images of an arm64 target on another CPU, else null */
+    char *sysroot; /* its -L: the cross C library */
 };
 
 bool file_exists(const char *path);
@@ -75,6 +81,11 @@ char *tool_path(
 char *
 command_output(const char *command); /* standard output of a shell command */
 void host_probe(Host *h, const char *argv0);
+extern const char *
+    expect_arch; /* "aarch64" on an arm64 target (NAME.aarch64.expect), else null */
+/* the C runtime files of this host's target (x86-64 or arm64) */
+bool host_has_native_runtime(const Host &h);
+/* ... of an x86-64 host (the x86 suites) */
 bool host_has_runtime(const Host &h);
 
 /* the expectation of a case: exit status and standard output (expect.cpp) */

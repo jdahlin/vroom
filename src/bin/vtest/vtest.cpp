@@ -98,6 +98,11 @@ int shard_index,
         1; /* run: only the tests whose position in build.tsv is index (mod count) */
 bool
     link_msvc; /* --msvc: COFF objects linked as link.exe would (vlink's /OUT: mode), built only */
+bool
+    native_all; /* --native-all: every program is linked for the system's loader (an arm64 target) */
+const char *dynamic_linker = "/lib64/ld-linux-x86-64.so.2";
+const char *
+    external_linker; /* --linker PROG: ld.lld links, vlink's arm64 has no glibc executables */
 char **link_inputs;
 char **exe_pre,
     **exe_post; /* the C runtime around a program for the system's loader */
@@ -197,6 +202,30 @@ const char *object_unsupported(const char *path)
 #endif
 
 /* compile and link one test: the pool's item */
+/* an external linker (ld.lld) with vlink's argument list: a child process, its messages to the case's error file */
+int external_link(const char *program, char **args, int count,
+                  const char *directory, int errfd)
+{
+    (void)count;
+    pid_t child = fork();
+    if (child < 0)
+        return 1;
+    if (child == 0) {
+        if (chdir(directory) != 0)
+            _exit(127);
+        dup2(errfd, 2);
+        dup2(errfd, 1);
+        args[0] = const_cast<char *>(program);
+        execv(program, args);
+        _exit(127);
+    }
+    int ws = 0;
+    waitpid(child, &ws, 0);
+    if (WIFEXITED(ws))
+        return WEXITSTATUS(ws);
+    return 1;
+}
+
 void test_build_one(Test *t)
 {
     std::array<char, 4096> object{}, image{}, errfile{};
@@ -229,6 +258,8 @@ void test_build_one(Test *t)
     int compile_limit_milliseconds =
         0; /* "--vtest-timeout MS": checked after the compile (a job on the pool cannot be killed) */
     long long compile_started = clock_nanoseconds();
+    if (native_all)
+        reason = "linked for the system's loader";
     for (int i = 0; i < t->argc; i++) {
         if (!strcmp(t->argv[i], "--vtest-native"))
             reason = "linked for the system's loader";
@@ -342,7 +373,7 @@ void test_build_one(Test *t)
         lv[n++] = const_cast<char *>(
             "--eh-frame-hdr"); /* (the system's unwinder finds frames through it) */
         lv[n++] = const_cast<char *>("--dynamic-linker");
-        lv[n++] = const_cast<char *>("/lib64/ld-linux-x86-64.so.2");
+        lv[n++] = const_cast<char *>(dynamic_linker);
         for (int i = 0; i < exe_pre_count; i++)
             lv[n++] = exe_pre[i];
     }
@@ -366,7 +397,11 @@ void test_build_one(Test *t)
     if (!dir || !err) {
         status = 1;
     } else {
-        status = ld::ld_main(n, lv, dir.dir(), err);
+        if (external_linker)
+            status =
+                external_link(external_linker, lv, n, out_directory, errfd);
+        else
+            status = ld::ld_main(n, lv, dir.dir(), err);
     }
     link_nanoseconds += clock_nanoseconds() - t0;
     if (err)
@@ -816,6 +851,24 @@ void test_run_native(Test *t)
         dup2(out, 1);
         dup2(rerr, 2);
         settings.argv[0] = path.data();
+        if (const char *qemu = getenv("VTEST_QEMU_BIN")) {
+            /* an arm64 image on another CPU: qemu-user against the cross sysroot */
+            std::array<char *, 70> av{};
+            size_t k = 0;
+            av[k++] = const_cast<char *>(qemu);
+            av[k++] = const_cast<char *>("-cpu");
+            av[k++] = const_cast<char *>(
+                "max"); /* (SVE, SME, atomics: what the tests probe for) */
+            av[k++] = const_cast<char *>("-L");
+            const char *sysroot = getenv("VTEST_QEMU_SYSROOT");
+            if (!sysroot)
+                sysroot = "/usr/aarch64-linux-gnu";
+            av[k++] = const_cast<char *>(sysroot);
+            for (size_t i = 0; settings.argv[i] && k < av.size() - 1; i++)
+                av[k++] = settings.argv[i];
+            execvp(qemu, av.data());
+            _exit(127);
+        }
         execv(path.data(), settings.argv.data());
         _exit(127);
     }
@@ -1241,6 +1294,12 @@ int main(int argc, char **argv)
             link_pie = true;
         else if (!strcmp(argv[i], "--msvc"))
             link_msvc = true;
+        else if (!strcmp(argv[i], "--native-all"))
+            native_all = true;
+        else if (!strcmp(argv[i], "--linker") && i + 1 < argc)
+            external_linker = argv[++i];
+        else if (!strcmp(argv[i], "--dynamic-linker") && i + 1 < argc)
+            dynamic_linker = argv[++i];
         else if (!strcmp(argv[i], "--resume"))
             resume = true;
         else if (!strcmp(argv[i], "--exe-pre") && i + 1 < argc)

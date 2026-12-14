@@ -7,7 +7,7 @@
  *   vcc-timeout: SECONDS   a longer limit for compile and run (times VCC_TIMEOUT_SCALE)
  *   vcc-xfail: ITEM        a known bug (TODO.md): a failure counts as xfail, a pass is an error
  *   vcc-skip-vflags: F     not collected when --vflags has F
- *   vcc-requires: R...     cpu=x86_64, os=linux, tool=NAME, hosted (the system's libc headers, not rt/include)
+ *   vcc-requires: R...     cpu=x86_64, os=linux, tool=NAME, el1 (never met), hosted (the system's libc headers, not rt/include)
  */
 #include "collect.h"
 #include <stdio.h>
@@ -27,6 +27,12 @@ static bool requirement_met(const Host &h, const char *word, const char **why)
     if (!strncmp(word, "os=", 3)) {
         *why = "another OS";
         return !strcmp(word + 3, h.os);
+    }
+    if (!strcmp(
+            word,
+            "el1")) { /* privileged system registers: only the old bare-metal runner (qemu-system) could run it */
+        *why = "needs EL1 (no Linux process can)";
+        return false;
     }
     if (!strcmp(word, "hosted")) { /* the system's own libc headers (glibc's) */
         *why = "no system C headers";

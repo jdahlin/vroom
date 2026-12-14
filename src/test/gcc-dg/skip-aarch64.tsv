@@ -1,0 +1,21 @@
+# arm64 target only (vtest reads it after skip.tsv; verb unlist removes an x86-64 entry that does not hold on arm64)
+pr113907-1	unlist	passes on arm64
+pr58981	unlist	passes on arm64
+pr87054	unlist	passes on arm64
+torture/memcpy-1	unlist	passes on arm64 at -O0..-O2
+torture/memcpy-1	drop	x86-64 xfail that still fails on arm64 at -O3 (the level is not part of the entry)
+torture/pr50092	unlist	passes on arm64 at -O0..-O2
+torture/pr50092	drop	x86-64 xfail that still fails on arm64 at -O3 (the level is not part of the entry)
+builtin-addc-1	xfail	TODO.md arm64 under vtest: __builtin_addc aborts
+cleanup-12	xfail	TODO.md arm64 under vtest: unwind.h is not on the arm64 include path
+cleanup-13	xfail	TODO.md arm64 under vtest: unwind.h is not on the arm64 include path
+cleanup-5	xfail	TODO.md arm64 under vtest: unwind.h is not on the arm64 include path
+sms-12	drop	clang-rejects: --param
+torture/builtin-convert-1	drop	TODO.md arm64 under vtest: __builtin_lceill undeclared at -O1 and -O2
+torture/builtin-convert-2	drop	TODO.md arm64 under vtest: __builtin_lceil undeclared at -O1 and -O2
+torture/builtin-convert-3	drop	TODO.md arm64 under vtest: __builtin_lceill unresolved at -O1 and -O2
+torture/builtin-cproj-2	drop	TODO.md arm64 under vtest: link_error left (constant fold) at -O1..-O3
+torture/builtin-ctype-1	drop	TODO.md arm64 under vtest: link_failure left (constant fold) at -O1 and -O2
+torture/builtin-ctype-2	drop	TODO.md arm64 under vtest: link_failure left (constant fold) at -O1 and -O2
+torture/builtin-wctype-1	drop	TODO.md arm64 under vtest: link_failure left (constant fold) at -O1 and -O2
+torture/pr94988	drop	TODO.md arm64 under vtest: aborts at -O2 and -O3

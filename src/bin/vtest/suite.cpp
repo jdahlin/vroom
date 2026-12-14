@@ -332,10 +332,11 @@ int suite_main(int argc, char **argv)
         return suite->run(host, o);
     }
     Collected all;
-    if (suite->native_c && !host_has_runtime(host))
-        case_drop(&all, suite->name,
-                  "this host has no x86-64 Linux C runtime files (crt1.o, "
-                  "libc, libgcc ...)");
+    if (suite->native_c && !host_has_native_runtime(host))
+        case_drop(
+            &all, suite->name,
+            "this host has no C runtime files for its Linux target (crt1.o, "
+            "libc, libgcc ...)");
     else
         suite->collect(host, o, &all);
     Array<Case> cases;
@@ -449,6 +450,20 @@ int suite_main(int argc, char **argv)
     build_args.add() = text_dup("-j");
     build_args.add() = jobs;
     if (suite->native_c) {
+        if (!strcmp(host.cpu, "aarch64")) {
+            /* vlink links no arm64 dynamic executables yet: every case is a program of the system's loader (or qemu's), linked by lld */
+            char *linker = tool_path("ld.lld");
+            if (!linker) {
+                fprintf(stderr, "vtest: an arm64 target needs ld.lld (vlink "
+                                "has no arm64 glibc link yet)\n");
+                return 2;
+            }
+            build_args.add() = text_dup("--native-all");
+            build_args.add() = text_dup("--linker");
+            build_args.add() = linker;
+            build_args.add() = text_dup("--dynamic-linker");
+            build_args.add() = text_dup(host.dynamic_linker);
+        }
         const std::array<const char *, 4> libs = {host.libgcc, host.libgcc_s,
                                                   host.libm, host.libc};
         for (const char *l : libs) {
@@ -555,6 +570,14 @@ int suite_main(int argc, char **argv)
                 char *got = file_text(outfile, &got_length);
                 if (!got)
                     got = text_dup("");
+                if (expect_arch && o.bless &&
+                    !strstr(c.expect_path, expect_arch)) {
+                    /* an arm64 run's expectation is NAME.aarch64.expect: the x86-64 run's stays */
+                    char *dot = strrchr(c.expect_path, '.');
+                    c.expect_path = text_format(
+                        "%.*s.%s.expect", static_cast<int>(dot - c.expect_path),
+                        c.expect_path, expect_arch);
+                }
                 if (row->code != c.expect.exit_code) {
                     r.stage = "exit";
                     r.detail = text_format("exit %d, expected %d", row->code,
