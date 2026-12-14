@@ -8,6 +8,7 @@
  * v++ rejects is not checked.  (arm64: on an arm64 host, or under VTEST_QEMU=1; a result of 32 bits or fewer is compared in its low half.)
  */
 #include "../virtest/virtest.h"
+#include "port/fd.h"
 #include "check.h"
 #include "collect.h"
 #include "native.h"
@@ -223,12 +224,13 @@ struct Case {
 int interpret(const char *text, size_t length, const char *args, char **type,
               uint64_t *value, char **why)
 {
-    int fd = memfd_create("unit", 0);
+    std::array<char, 4096> scratch = {};
+    int fd = port::file_temporary("unit", scratch.data(), scratch.size());
     if (write(fd, text, length) != static_cast<ssize_t>(length)) {
-        close(fd);
+        port::file_temporary_close(fd, scratch.data());
         return 0;
     }
-    char *path = text_format("/proc/self/fd/%d", fd);
+    char *path = scratch.data();
     std::array<char *, 6> a = {const_cast<char *>("virtest"),
                                const_cast<char *>("--run"),
                                const_cast<char *>("--args"),
@@ -247,7 +249,7 @@ int interpret(const char *text, size_t length, const char *args, char **type,
     char *out = nullptr, *err = nullptr;
     size_t on = 0, en = 0;
     capture_end(&cap, &out, &on, &err, &en);
-    close(fd);
+    port::file_temporary_close(fd, scratch.data());
     free(path);
     if (status) {
         *why = text_format("virtest exit %d: %.200s", status, err);

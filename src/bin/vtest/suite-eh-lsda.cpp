@@ -16,6 +16,7 @@
  * table's entries to their _ZTI symbols.
  */
 #include "check.h"
+#include "port/tree.h"
 #include "collect.h"
 #include <algorithm>
 #include <array>
@@ -820,7 +821,7 @@ int eh_lsda_snapshot(const char *root)
     }
     char *dir = text_format("%s/src/test/eh", root);
     char *scratch = text_format("%s/build/eh-lsda-snapshot", root);
-    if (system(text_format("mkdir -p '%s'", scratch)))
+    if (!port::tree_make(scratch))
         return 1;
     char **names = nullptr;
     int n = directory_names(dir, ".cpp", &names);

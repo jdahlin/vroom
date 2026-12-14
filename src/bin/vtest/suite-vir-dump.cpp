@@ -7,13 +7,14 @@
  * not a failure here (the suites report those).  The compile and every unit run in a child of this process.
  */
 #include "../virtest/virtest.h"
+#include "port/tree.h"
+#include "port/fd.h"
 #include "check.h"
 #include <array>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include <sys/mman.h>
-#include <unistd.h>
+#include <host/posix.h>
 
 namespace vtest_suite
 {
@@ -40,14 +41,15 @@ DumpContext x86_dump = {.name = "vir-dump-x86", .triple = "x86_64-linux-gnu"};
 int virtest_unit(const char *text, size_t length, bool equivalence, char **out,
                  char **err)
 {
-    int fd = memfd_create("unit", 0);
+    std::array<char, 4096> scratch = {};
+    int fd = port::file_temporary("unit", scratch.data(), scratch.size());
     if (write(fd, text, length) != static_cast<ssize_t>(length)) {
-        close(fd);
+        port::file_temporary_close(fd, scratch.data());
         *out = text_dup("");
         *err = text_dup("cannot write the unit");
         return 2;
     }
-    char *path = text_format("/proc/self/fd/%d", fd);
+    char *path = scratch.data();
     std::array<char *, 6> arguments = {const_cast<char *>("virtest")};
     int count = 1;
     if (equivalence) {
@@ -63,7 +65,7 @@ int virtest_unit(const char *text, size_t length, bool equivalence, char **out,
     int status = virtest::run(count, arguments.data());
     size_t out_length = 0, err_length = 0;
     capture_end(&capture, out, &out_length, err, &err_length);
-    close(fd);
+    port::file_temporary_close(fd, scratch.data());
     free(path);
     return status;
 }
@@ -181,8 +183,7 @@ int run_dump(DumpContext *d, const Host &h, const Options &o)
         d->after = after;
     d->save = getenv("VTEST_SAVE");
     if (d->save) {
-        char *make = text_format("mkdir -p '%s'", d->save);
-        if (system(make))
+        if (!port::tree_make(d->save))
             return 2;
     }
     const std::array<const char *, 4> suites = {"vcc", "gcc-torture",

@@ -12,14 +12,12 @@
 #include <algorithm>
 #include <array>
 #include <errno.h>
-#include <fcntl.h>
-#include <spawn.h>
+#include <host/posix.h>
+#include "port/process.h"
+#include "port/tree.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include <sys/stat.h>
-#include <sys/wait.h>
-#include <unistd.h>
 
 namespace vtest_suite
 {
@@ -48,16 +46,18 @@ struct Outcome {
     double milliseconds;
 };
 
-pid_t spawn(char **argv)
+/* vtest itself again, with these arguments */
+port::ChildProcess spawn(char **argv)
 {
-    pid_t pid = 0;
-    int rc =
-        posix_spawn(&pid, "/proc/self/exe", nullptr, nullptr, argv, environ);
-    if (rc) {
-        fprintf(stderr, "vtest: spawn: %s\n", strerror(rc));
+    std::array<char, 4096> self = {};
+    port::ChildProcess child;
+
+    if (port::process_executable(self.data(), self.size()) <= 0 ||
+        !port::process_start(self.data(), argv, &child)) {
+        fprintf(stderr, "vtest: cannot start another vtest\n");
         exit(2);
     }
-    return pid;
+    return child;
 }
 
 /* mkdir -p: DIR and the parents that do not exist yet */
@@ -78,19 +78,19 @@ void make_directories(const char *dir)
     mkdir(path.data(), 0777);
 }
 
-int wait_for(pid_t pid)
+int wait_for(port::ChildProcess child)
 {
-    int status = 0;
-    while (waitpid(pid, &status, 0) < 0 && errno == EINTR) {
-    }
-    if (WIFEXITED(status))
-        return WEXITSTATUS(status);
-    return 128 + WTERMSIG(status);
+    port::ChildExit how;
+
+    port::process_wait(&child, -1, &how);
+    if (how.signal)
+        return 128 + how.signal;
+    return how.code;
 }
 
 /* vtest run -d DIR --timeout MS --shard K/N [--resume] */
-pid_t shard_spawn(const char *out_dir, const char *timeout, int k, int shards,
-                  bool resume)
+port::ChildProcess shard_spawn(const char *out_dir, const char *timeout, int k,
+                               int shards, bool resume)
 {
     Array<char *> args;
     args.add() = text_dup("vtest");
@@ -348,7 +348,7 @@ int suite_main(int argc, char **argv)
     if (!o.out_directory) {
         /* beside the tools: build/linux/src/vtest-out/NAME-O2 */
         std::array<char, 4096> self = {};
-        ssize_t len = readlink("/proc/self/exe", self.data(), self.size() - 1);
+        ssize_t len = port::process_executable(self.data(), self.size());
         const char *base = ".";
         char *slash = nullptr;
         if (len > 0)
@@ -368,9 +368,8 @@ int suite_main(int argc, char **argv)
         return suite->run(host, o);
     }
     char *out_dir = text_format("%s", o.out_directory);
-    char *command =
-        text_format("rm -rf '%s' && mkdir -p '%s'", out_dir, out_dir);
-    if (!collect_only && system(command)) {
+    if (!collect_only &&
+        (!port::tree_remove(out_dir) || !port::tree_make(out_dir))) {
         fprintf(stderr, "vtest: cannot make %s\n", out_dir);
         return 2;
     }
@@ -516,7 +515,7 @@ int suite_main(int argc, char **argv)
     /* run: one process per shard */
     int shards = std::max(1, std::min(o.jobs, cases.n));
     char *timeout = text_format("%d", o.timeout_milliseconds);
-    Array<pid_t> children;
+    Array<port::ChildProcess> children;
     for (int k = 0; k < shards; k++)
         children.add() = shard_spawn(out_dir, timeout, k, shards, false);
     for (int k = 0; k < shards; k++) {

@@ -1,13 +1,23 @@
 #ifndef VCC_HOST_PROCESS_H
 #define VCC_HOST_PROCESS_H
 /* port::process_run for POSIX. */
+#include <errno.h>
+#include <signal.h>
 #include <spawn.h>
+#include <stddef.h>
+#include <stdint.h>
+#include <string.h>
 #include <sys/wait.h>
 #include <unistd.h>
 #ifdef __APPLE__
 #include <crt_externs.h>
+#include <mach-o/dyld.h>
 #define environ (*_NSGetEnviron())
 #endif
+
+#include <ctype.h>
+#include <stdio.h>
+#include <sys/utsname.h>
 
 namespace port
 {
@@ -24,6 +34,139 @@ inline int process_run(const char *path, char *const *argv)
     if (WIFEXITED(st))
         return WEXITSTATUS(st);
     return 1;
+}
+
+/* a program started and not yet waited for */
+struct ChildProcess {
+    pid_t pid = 0;
+};
+
+/* how a program ended: it exited with `code`, or a signal ended it (`signal` is not 0) */
+struct ChildExit {
+    int code = 0;
+    int signal = 0;
+};
+
+inline bool process_start(const char *path, char *const *argv,
+                          ChildProcess *child, const char *directory = nullptr,
+                          int in_fd = -1, int out_fd = -1, int err_fd = -1)
+{
+    posix_spawn_file_actions_t actions;
+
+    posix_spawn_file_actions_init(&actions);
+    if (directory)
+        posix_spawn_file_actions_addchdir_np(&actions, directory);
+    if (in_fd >= 0)
+        posix_spawn_file_actions_adddup2(&actions, in_fd, 0);
+    if (out_fd >= 0)
+        posix_spawn_file_actions_adddup2(&actions, out_fd, 1);
+    if (err_fd >= 0)
+        posix_spawn_file_actions_adddup2(&actions, err_fd, 2);
+    int failed =
+        posix_spawn(&child->pid, path, &actions, nullptr, argv, environ);
+
+    posix_spawn_file_actions_destroy(&actions);
+    return !failed;
+}
+
+inline bool process_wait(ChildProcess *child, int milliseconds, ChildExit *how)
+{
+    int st = 0;
+    long long waited_us = 0;
+
+    for (;;) {
+        pid_t done = waitpid(child->pid, &st, WNOHANG);
+
+        if (done == child->pid)
+            break;
+        if (done < 0 && errno != EINTR)
+            return false;
+        if (milliseconds >= 0 && waited_us >= milliseconds * 1000LL)
+            return false;
+        usleep(500);
+        waited_us += 500; /* (at least: the sleep and the call take time too) */
+    }
+    how->code = 0;
+    how->signal = 0;
+    if (WIFSIGNALED(st))
+        how->signal = WTERMSIG(st);
+    else
+        how->code = WEXITSTATUS(st);
+    return true;
+}
+
+inline void process_kill(ChildProcess *child)
+{
+    ChildExit ignored;
+
+    kill(child->pid, SIGKILL);
+    process_wait(child, -1, &ignored);
+}
+
+inline ptrdiff_t process_executable(char *out, size_t cap)
+{
+#ifdef __APPLE__
+    uint32_t size = static_cast<uint32_t>(cap);
+    if (_NSGetExecutablePath(out, &size) != 0)
+        return -1;
+    return static_cast<ptrdiff_t>(strlen(out));
+#else
+    ssize_t n = readlink("/proc/self/exe", out, cap - 1);
+
+    if (n <= 0)
+        return -1;
+    out[n] = 0;
+    return n;
+#endif
+}
+
+/*
+ * process_run_in(path, argv, directory, output_fd): run a program to its end with `directory` as its working
+ * directory and, when output_fd is not -1, that descriptor as its standard output and error; the exit status, 1
+ * when it cannot start.
+ */
+inline int process_run_in(const char *path, char *const *argv,
+                          const char *directory, int output_fd)
+{
+    pid_t pid = 0;
+    int st = 0;
+    posix_spawn_file_actions_t actions;
+
+    posix_spawn_file_actions_init(&actions);
+    posix_spawn_file_actions_addchdir_np(&actions, directory);
+    if (output_fd >= 0) {
+        posix_spawn_file_actions_adddup2(&actions, output_fd, 1);
+        posix_spawn_file_actions_adddup2(&actions, output_fd, 2);
+    }
+    int failed = posix_spawn(&pid, path, &actions, nullptr, argv, environ);
+
+    posix_spawn_file_actions_destroy(&actions);
+    if (failed)
+        return 1;
+    while (waitpid(pid, &st, 0) < 0)
+        ;
+    if (WIFEXITED(st))
+        return WEXITSTATUS(st);
+    return 1;
+}
+
+/*
+ * host_machine(&cpu, &os): the CPU and the operating system this program runs on, as the names the tools use
+ * ("x86_64", "aarch64"; "linux", "darwin", "windows").
+ */
+struct HostMachine {
+    char cpu[65];
+    char os[65];
+};
+inline void host_machine(HostMachine *machine)
+{
+    utsname name = {};
+
+    uname(&name);
+    snprintf(machine->cpu, sizeof machine->cpu, "%s", name.machine);
+    snprintf(machine->os, sizeof machine->os, "%s", name.sysname);
+    for (char *c = machine->os; *c; c++)
+        *c = static_cast<char>(tolower(static_cast<unsigned char>(*c)));
 }
 
 } // namespace port

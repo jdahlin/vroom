@@ -46,11 +46,10 @@
 #include "msvc-run.h"
 #include "source-check.h"
 #include "suite.h"
-#include <fcntl.h>
+#include <host/posix.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include <sys/stat.h>
 #ifndef _WIN32
 #include <dlfcn.h>
 #include <elf.h>
@@ -208,23 +207,8 @@ int external_link(const char *program, char **args, int count,
                   const char *directory, int errfd)
 {
     (void)count;
-    pid_t child = fork();
-    if (child < 0)
-        return 1;
-    if (child == 0) {
-        if (chdir(directory) != 0)
-            _exit(127);
-        dup2(errfd, 2);
-        dup2(errfd, 1);
-        args[0] = const_cast<char *>(program);
-        execv(program, args);
-        _exit(127);
-    }
-    int ws = 0;
-    waitpid(child, &ws, 0);
-    if (WIFEXITED(ws))
-        return WEXITSTATUS(ws);
-    return 1;
+    args[0] = const_cast<char *>(program);
+    return port::process_run_in(program, args, directory, errfd);
 }
 
 void test_build_one(Test *t)

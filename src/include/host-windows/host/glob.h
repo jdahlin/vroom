@@ -1,6 +1,10 @@
 #ifndef VCC_HOST_GLOB_H
 #define VCC_HOST_GLOB_H
 /* port/glob.h for Windows: no fnmatch, so the same patterns matched here. */
+#include <host/path.h>
+#include <stdio.h>
+#include <string.h>
+#include <windows.h>
 
 namespace port
 {
@@ -60,6 +64,35 @@ inline bool glob_match(const char *pattern, const char *name)
         }
     }
     return !*name;
+}
+
+/*
+ * The last path (in sorted order) that matches a pattern, copied to out; false if none.  The wildcards are in the
+ * last component only: the directories of the patterns that name host tools have none on Windows.
+ */
+inline bool glob_last(const char *pattern, char *out, size_t cap)
+{
+    WIN32_FIND_DATAA data;
+    HANDLE find = FindFirstFileA(pattern, &data);
+    char last[MAX_PATH] = {};
+    bool found = false;
+
+    if (find == INVALID_HANDLE_VALUE)
+        return false;
+    do {
+        if (strcmp(last, data.cFileName) < 0) {
+            snprintf(last, sizeof last, "%s", data.cFileName);
+            found = true;
+        }
+    } while (FindNextFileA(find, &data));
+    FindClose(find);
+    if (!found)
+        return false;
+    const char *slash = port::path_last_separator(pattern);
+    int n = snprintf(out, cap, "%.*s%s",
+                     slash ? static_cast<int>(slash - pattern + 1) : 0, pattern,
+                     last);
+    return n >= 0 && n < static_cast<int>(cap);
 }
 
 } // namespace port

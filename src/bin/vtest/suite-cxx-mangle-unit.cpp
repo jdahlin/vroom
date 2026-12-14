@@ -5,6 +5,7 @@
 // has it).  The expectations are clang's: they were checked with clang++ -c when written, and
 // `bench/cxx-mangle.py` still compares against it; this suite needs no other compiler.
 #include "check.h"
+#include "port/tree.h"
 #include <array>
 #include <elf.h>
 #include <stdio.h>
@@ -132,8 +133,7 @@ int run_mangle(const Host &h, const Options &o)
     if (o.out_directory)
         scratch = text_dup(o.out_directory);
     mangle.scratch = text_format("%s/cxx-mangle-unit", scratch);
-    char *make = text_format("mkdir -p '%s'", mangle.scratch);
-    if (system(make))
+    if (!port::tree_make(mangle.scratch))
         return 1;
     const std::array<const char *, 2> suffixes = {".cpp", ".c"};
     Array<char *> files;

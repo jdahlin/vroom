@@ -70,7 +70,100 @@ inline bool process_command_line(char *out, char *const *argv, size_t *length)
     return true;
 }
 
-inline int process_run(const char *path, char *const *argv)
+struct ChildProcess {
+    HANDLE process = nullptr;
+};
+
+struct ChildExit {
+    int code = 0;
+    int signal = 0;
+};
+
+inline bool process_start(const char *path, char *const *argv,
+                          ChildProcess *child, const char *directory = nullptr,
+                          int in_fd = -1, int out_fd = -1, int err_fd = -1)
+{
+    size_t n;
+    if (!process_command_line(nullptr, argv, &n))
+        return false;
+    char *line = static_cast<char *>(malloc(n + 1));
+    if (!line)
+        return false;
+    if (!process_command_line(line, argv, &n)) {
+        free(line);
+        return false;
+    }
+    STARTUPINFOA si = {};
+    PROCESS_INFORMATION pi = {};
+    si.cb = sizeof si;
+    si.dwFlags = STARTF_USESTDHANDLES;
+    si.hStdInput = GetStdHandle(STD_INPUT_HANDLE);
+    si.hStdOutput = GetStdHandle(STD_OUTPUT_HANDLE);
+    si.hStdError = GetStdHandle(STD_ERROR_HANDLE);
+    int fds[3] = {in_fd, out_fd, err_fd};
+    HANDLE *slots[3] = {&si.hStdInput, &si.hStdOutput, &si.hStdError};
+    for (int i = 0; i < 3; i++) {
+        if (fds[i] < 0)
+            continue;
+        HANDLE h = reinterpret_cast<HANDLE>(_get_osfhandle(fds[i]));
+        SetHandleInformation(h, HANDLE_FLAG_INHERIT, HANDLE_FLAG_INHERIT);
+        *slots[i] = h;
+    }
+    BOOL started = CreateProcessA(path, line, nullptr, nullptr, TRUE, 0,
+                                  nullptr, directory, &si, &pi);
+    free(line);
+    if (!started)
+        return false;
+    CloseHandle(pi.hThread);
+    child->process = pi.hProcess;
+    return true;
+}
+
+inline bool process_wait(ChildProcess *child, int milliseconds, ChildExit *how)
+{
+    DWORD wait = INFINITE;
+    DWORD code = 1;
+
+    if (milliseconds >= 0)
+        wait = static_cast<DWORD>(milliseconds);
+    if (WaitForSingleObject(child->process, wait) != WAIT_OBJECT_0)
+        return false;
+    GetExitCodeProcess(child->process, &code);
+    CloseHandle(child->process);
+    child->process = nullptr;
+    how->code = static_cast<int>(code);
+    how->signal = 0;
+    if (code >=
+        0xC0000000u) { /* an exception ended it: the closest thing to a signal */
+        how->code = 0;
+        how->signal = static_cast<int>(code & 0xff);
+    }
+    return true;
+}
+
+inline void process_kill(ChildProcess *child)
+{
+    ChildExit ignored;
+
+    TerminateProcess(child->process, 1);
+    process_wait(child, -1, &ignored);
+}
+
+/* (with "/" for the separators) */
+inline ptrdiff_t process_executable(char *out, size_t cap)
+{
+    DWORD n = GetModuleFileNameA(nullptr, out, static_cast<DWORD>(cap));
+
+    if (n == 0 || n >= cap)
+        return -1;
+    for (char *c = out; *c; c++)
+        if (*c == '\\')
+            *c = '/'; /* (the tools join paths with '/') */
+    return static_cast<ptrdiff_t>(n);
+}
+
+inline int process_run_in(const char *path, char *const *argv,
+                          const char *directory, int output_fd)
 {
     size_t n;
     if (!process_command_line(nullptr, argv, &n))
@@ -85,8 +178,16 @@ inline int process_run(const char *path, char *const *argv)
     STARTUPINFOA si = {};
     PROCESS_INFORMATION pi = {};
     si.cb = sizeof si;
+    if (output_fd >= 0) {
+        HANDLE out = reinterpret_cast<HANDLE>(_get_osfhandle(output_fd));
+        SetHandleInformation(out, HANDLE_FLAG_INHERIT, HANDLE_FLAG_INHERIT);
+        si.dwFlags = STARTF_USESTDHANDLES;
+        si.hStdInput = GetStdHandle(STD_INPUT_HANDLE);
+        si.hStdOutput = out;
+        si.hStdError = out;
+    }
     BOOL started = CreateProcessA(path, line, nullptr, nullptr, TRUE, 0,
-                                  nullptr, nullptr, &si, &pi);
+                                  nullptr, directory, &si, &pi);
     free(line);
     if (!started)
         return 1;
@@ -96,6 +197,30 @@ inline int process_run(const char *path, char *const *argv)
     CloseHandle(pi.hProcess);
     CloseHandle(pi.hThread);
     return static_cast<int>(code);
+}
+
+inline int process_run(const char *path, char *const *argv)
+{
+    return process_run_in(path, argv, nullptr, -1);
+}
+
+/*
+ * host_machine(&cpu, &os): the CPU and the operating system this program runs on, as the names the tools use
+ * ("x86_64", "aarch64"; "linux", "darwin", "windows").
+ */
+struct HostMachine {
+    char cpu[65];
+    char os[65];
+};
+inline void host_machine(HostMachine *machine)
+{
+    SYSTEM_INFO info;
+
+    GetNativeSystemInfo(&info);
+    snprintf(machine->cpu, sizeof machine->cpu, "x86_64");
+    if (info.wProcessorArchitecture == PROCESSOR_ARCHITECTURE_ARM64)
+        snprintf(machine->cpu, sizeof machine->cpu, "aarch64");
+    snprintf(machine->os, sizeof machine->os, "windows");
 }
 
 } // namespace port

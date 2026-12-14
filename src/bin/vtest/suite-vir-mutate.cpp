@@ -5,13 +5,13 @@
  * is a function of its number and the seed, so a failure names a case that reruns.
  */
 #include "../virtest/virtest.h"
+#include "port/fd.h"
 #include "check.h"
 #include <array>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include <sys/mman.h>
-#include <unistd.h>
+#include <host/posix.h>
 
 namespace vtest_suite
 {
@@ -209,10 +209,11 @@ char *judge_mutant(void *, int index)
     bool no_verify = rng.below(2) == 0;
     size_t length = 0;
     char *data = mutate(&rng, src, &length);
-    int fd = memfd_create("mutant", 0);
+    std::array<char, 4096> scratch = {};
+    int fd = port::file_temporary("mutant", scratch.data(), scratch.size());
     if (write(fd, data, length) != static_cast<ssize_t>(length))
         return text_dup("cannot write the mutant");
-    char *path = text_format("/proc/self/fd/%d", fd);
+    char *path = scratch.data();
     std::array<char *, 4> argv = {const_cast<char *>("virtest"), nullptr,
                                   nullptr, nullptr};
     int argc = 1;
@@ -226,6 +227,7 @@ char *judge_mutant(void *, int index)
     char *out = nullptr, *err = nullptr;
     size_t out_length = 0, err_length = 0;
     capture_end(&capture, &out, &out_length, &err, &err_length);
+    port::file_temporary_close(fd, scratch.data());
     if (status != 0 && status != 1) {
         const char *mode = "verified";
         if (no_verify)

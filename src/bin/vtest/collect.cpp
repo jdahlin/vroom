@@ -5,11 +5,11 @@
 #include "collect.h"
 #include <algorithm>
 #include <array>
-#include <dirent.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include <sys/stat.h>
+#include <host/posix.h>
+#include "port/fd.h"
 
 namespace vtest_suite
 {
@@ -112,17 +112,16 @@ void words_add(char **list_flags, int *count, const char *text)
 /* the sorted names in DIR ending in SUFFIX */
 int directory_names(const char *dir, const char *suffix, char ***names)
 {
-    DIR *d = opendir(dir);
-    if (!d)
+    port::DirList entries(dir);
+    if (!entries)
         return 0;
     Array<char *> list;
     size_t sl = strlen(suffix);
-    while (dirent *e = readdir(d)) {
-        size_t n = strlen(e->d_name);
-        if (n > sl && !strcmp(e->d_name + n - sl, suffix))
-            list.add() = text_dup(e->d_name);
+    while (const char *name = entries.next()) {
+        size_t n = strlen(name);
+        if (n > sl && !strcmp(name + n - sl, suffix))
+            list.add() = text_dup(name);
     }
-    closedir(d);
     qsort(list.v, static_cast<size_t>(list.n), sizeof(char *),
           [](const void *a, const void *b) {
               return strcmp(*static_cast<char *const *>(a),

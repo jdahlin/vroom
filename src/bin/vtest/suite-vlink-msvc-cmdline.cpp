@@ -14,8 +14,8 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include <sys/wait.h>
-#include <unistd.h>
+#include <host/posix.h>
+#include "port/process.h"
 
 namespace vtest_suite
 {
@@ -560,7 +560,7 @@ int run_cmdline(const Host &h, const Options &o)
     }
     fx.lld_link = tool_path("lld-link");
     std::array<char, 4096> self{};
-    ssize_t n = readlink("/proc/self/exe", self.data(), self.size() - 1);
+    ssize_t n = port::process_executable(self.data(), self.size());
     if (n <= 0)
         return 1;
     char *slash = strrchr(self.data(), '/');

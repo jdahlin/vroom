@@ -11,6 +11,7 @@
 #include <algorithm>
 #include <array>
 #include <errno.h>
+#include <dirent.h>
 #include <fcntl.h>
 #include <limits.h>
 #include <stdint.h>
@@ -23,6 +24,8 @@
 
 namespace port
 {
+
+inline constexpr const char *NULL_DEVICE = "/dev/null";
 
 inline constexpr int OPEN_READ = O_RDONLY;
 inline constexpr int OPEN_WRITE = O_WRONLY;
@@ -213,6 +216,10 @@ inline int path_rename(const char *from, const char *to)
 {
     return rename(from, to);
 }
+inline int path_remove_directory(const char *path)
+{
+    return rmdir(path);
+}
 inline int path_make_directory(const char *path, int mode = 0777)
 {
     return mkdir(path, static_cast<mode_t>(mode));
@@ -327,6 +334,49 @@ inline bool file_write_chunks(int fd, const FileChunk *chunks, int n)
         i += m;
     }
     return true;
+}
+
+/*
+ * The entry names of a directory, one at a time (dir_scan_open, dir_scan_next, dir_scan_close): the name, or null at
+ * the end; "." and ".." are among them.
+ */
+struct DirScan {
+    DIR *dir;
+};
+inline bool dir_scan_open(DirScan *scan, const char *path)
+{
+    scan->dir = opendir(path);
+    return scan->dir != nullptr;
+}
+inline const char *dir_scan_next(DirScan *scan)
+{
+    dirent *entry = readdir(scan->dir);
+
+    if (!entry)
+        return nullptr;
+    return entry->d_name;
+}
+inline void dir_scan_close(DirScan *scan)
+{
+    closedir(scan->dir);
+}
+
+/*
+ * A scratch file nothing else sees: file_temporary(name, path, cap) opens one for reading and writing and fills
+ * `path` with a name another open (a tool in this process) can use while the descriptor is open;
+ * file_temporary_close(fd, path) closes and discards it.
+ */
+inline int file_temporary(const char *name, char *path, size_t cap)
+{
+    int fd = memfd_create(name, 0);
+
+    if (fd >= 0)
+        snprintf(path, cap, "/proc/self/fd/%d", fd);
+    return fd;
+}
+inline void file_temporary_close(int fd, const char *)
+{
+    close(fd);
 }
 
 } // namespace port

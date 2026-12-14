@@ -26,9 +26,16 @@ endfunction()
 # A suite of `vtest suite NAME`: collected, built, run and judged by one tool, no Python, no other
 # compiler; its expectations are the files next to the tests (doc/PLAN-tests.md).
 function(vtest_suite name labels)
+  list(GET ARGN 0 suite)
+  if(suite IN_LIST vtest_unavailable)
+    return() # (not built into this host's vtest)
+  endif()
   add_test(NAME ${name} COMMAND ${OUT}/vtest suite ${ARGN} -j ${JOBS} --junit ${OUT}/vtest-out/${name}.junit.xml
            WORKING_DIRECTORY "${SRC}/..")
   set_tests_properties(${name} PROPERTIES LABELS "${labels}" TIMEOUT 1800)
+  if(MSVC) # (a suite of Linux programs finds no C runtime for its target here: skipped, not failed)
+    set_tests_properties(${name} PROPERTIES SKIP_REGULAR_EXPRESSION "no case collected")
+  endif()
 endfunction()
 
 if(vtest_dep)

@@ -9,15 +9,15 @@
  * v++ is the one next to vtest, run as a process where the case needs stdin, --batch or the environment.
  */
 #include "check.h"
+#include "port/tree.h"
 #include "regex.h"
 #include <array>
 #include <limits.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include <sys/stat.h>
-#include <sys/wait.h>
-#include <unistd.h>
+#include <host/posix.h>
+#include "port/process.h"
 
 namespace vtest_suite
 {
@@ -125,10 +125,8 @@ char *make_directory(const char *root, const char *prefix)
 
 void directory_remove(const char *directory)
 {
-    char *clean = text_format("rm -rf '%s'", directory);
-    if (system(clean))
+    if (!port::tree_remove(directory))
         fprintf(stderr, "cannot remove %s\n", directory);
-    free(clean);
 }
 
 char *judge_constexpr(ContractsContext *c, const char *target)
@@ -416,7 +414,7 @@ int run_contracts(const Host &h, const Options &o)
     contracts_context.cases.suite = "contracts";
     contracts_context.root = text_dup(h.source_root);
     std::array<char, PATH_MAX> self = {};
-    ssize_t length = readlink("/proc/self/exe", self.data(), self.size() - 1);
+    ssize_t length = port::process_executable(self.data(), self.size());
     if (length > 0) {
         char *slash = strrchr(self.data(), '/');
         if (slash)

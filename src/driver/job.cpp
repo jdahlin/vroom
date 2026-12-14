@@ -604,7 +604,7 @@ static void job_compile(driver::Job *job, pp::Context *p,
         strcmp(job->output_file, "-")) {
         std::array<char, 4096> path;
 
-        if (job->output_file[0] != '/' && env->cwd)
+        if (!port::path_is_absolute(job->output_file) && env->cwd)
             snprintf(path.data(), sizeof(path), "%s/%s", env->cwd,
                      job->output_file);
         else

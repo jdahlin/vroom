@@ -5,6 +5,7 @@
  * the file.  No build step, no run step, no other compiler.
  */
 #include "collect.h"
+#include "port/tree.h"
 #include <atomic>
 #include <stddef.h>
 #include "common/digest.h"
@@ -14,13 +15,11 @@
 #include "port/clock.h"
 #include "port/task.h"
 #include <array>
-#include <fcntl.h>
-#include <pthread.h>
+#include <host/posix.h>
+#include "port/sync.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include <sys/stat.h>
-#include <unistd.h>
 
 namespace vtest_suite
 {
@@ -128,15 +127,15 @@ Captured compile_run(const Case &c, const Probe &p, const char *tag,
             /* argv[0] picks the tool as it does for the standalone programs */
             FILE *out = fdopen(dup(out_fd), "a");
             /* (objcopy and nm keep their state in globals: one at a time) */
-            static pthread_mutex_t tools = PTHREAD_MUTEX_INITIALIZER;
+            static port::Mutex tools = PORT_MUTEX_INIT;
             if (!strcmp(argv.v[0], "vobjcopy")) {
-                pthread_mutex_lock(&tools);
+                port::mutex_lock(&tools);
                 r.status = ld::objcopy_main(argv.n - 1, argv.v, dir.dir(), err);
-                pthread_mutex_unlock(&tools);
+                port::mutex_unlock(&tools);
             } else if (!strcmp(argv.v[0], "vnm")) {
-                pthread_mutex_lock(&tools);
+                port::mutex_lock(&tools);
                 r.status = ld::nm_main(argv.n - 1, argv.v, dir.dir(), out, err);
-                pthread_mutex_unlock(&tools);
+                port::mutex_unlock(&tools);
             } else
                 r.status = ld::ld_main(argv.n - 1, argv.v, dir.dir(), err, out);
             if (out)
@@ -383,8 +382,7 @@ bool has_error(const char *text)
 bool fix_check(const Options &o, const Case &c, const Probe &p, char **detail)
 {
     char *dir = text_format("%s/%s.fix", run_state.directory, c.id);
-    char *command = text_format("rm -rf '%s' && mkdir -p '%s'", dir, dir);
-    if (system(command)) {
+    if (!port::tree_remove(dir) || !port::tree_make(dir)) {
         *detail = text_dup("cannot make the --fix directory");
         return false;
     }
@@ -411,7 +409,6 @@ bool fix_check(const Options &o, const Case &c, const Probe &p, char **detail)
     free(got);
     free(copy);
     free(cmd);
-    free(command);
     free(dir);
     return ok;
 }
@@ -420,9 +417,7 @@ bool fix_check(const Options &o, const Case &c, const Probe &p, char **detail)
 char *work_directory_make(const Case &c, const Probe &p, int index)
 {
     char *dir = text_format("%s/%s.work%d", run_state.directory, c.id, index);
-    char *command = text_format("rm -rf '%s' && cp -a '%s' '%s'", dir,
-                                p.copy_directory, dir);
-    if (system(command))
+    if (!port::tree_remove(dir) || !port::tree_copy(p.copy_directory, dir))
         return nullptr;
     char *links = text_format("%s/LINKS", dir);
     size_t n = 0;

@@ -12,12 +12,11 @@
  * code where clang has constant data): the symbols the main object defines.
  */
 #include "collect.h"
-#include <unistd.h>
+#include <host/posix.h>
 #include <array>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include <sys/stat.h>
 
 namespace vtest_suite
 {

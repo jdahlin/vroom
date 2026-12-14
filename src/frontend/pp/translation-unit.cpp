@@ -1,5 +1,6 @@
 /* vcc preprocessor: opening, closing and describing one translation unit (pp_open, pp_close) */
 #include "port/memory.h"
+#include "port/path.h"
 #include "common/attributes.h"
 #include "port/fd.h"
 #include "port/sync.h"
@@ -217,13 +218,13 @@ pp::Context *pp_open(const pp::Opts *o)
 
         /* the lexer takes files below 2 GB (32-bit offsets): say so rather than "cannot read" */
         const char *selected_2;
-        if (o->main[0] != '/' && o->cwd) {
+        if (!port::path_is_absolute(o->main) && o->cwd) {
             selected_2 = o->cwd;
         } else {
             selected_2 = "";
         }
         const char *selected_3;
-        if (o->main[0] != '/' && o->cwd) {
+        if (!port::path_is_absolute(o->main) && o->cwd) {
             selected_3 = "/";
         } else {
             selected_3 = "";

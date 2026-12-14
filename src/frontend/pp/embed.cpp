@@ -253,7 +253,7 @@ static bool embed_file_map(const pp::Context *p, const char *path,
     port::FileStat st;
     size_t cl, l = strlen(path);
 
-    if (p->options->cwd && path[0] != '/') {
+    if (p->options->cwd && !port::path_is_absolute(path)) {
         cl = strlen(p->options->cwd);
         if (cl + l + 2 > sizeof(abs))
             return false;

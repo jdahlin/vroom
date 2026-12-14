@@ -28,7 +28,7 @@
 #include <bit>
 #include <stdarg.h>
 #include <stdio.h>
-#include <unistd.h>
+#include <host/posix.h>
 #include "spec-grammar.h"
 
 namespace vtest_check

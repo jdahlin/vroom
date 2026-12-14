@@ -3,10 +3,10 @@
  */
 #include "source-check.h"
 #include <algorithm>
-#include <dirent.h>
 #include <stdarg.h>
 #include <stdio.h>
-#include <sys/stat.h>
+#include <host/posix.h>
+#include "port/fd.h"
 #include "port/clock.h"
 
 namespace vtest_check
@@ -35,17 +35,15 @@ int compare_names(const void *a, const void *b)
 void walk(Context &c, const char *directory)
 {
     char *full = c.path(directory);
-    DIR *d = opendir(full);
+    port::DirList entries(full);
     free(full);
-    if (!d)
+    if (!entries)
         return;
     Array<char *> files, directories;
-    while (dirent *e = readdir(d)) {
-        if (e->d_name[0] == '.' &&
-            (!e->d_name[1] || (e->d_name[1] == '.' && !e->d_name[2])))
+    while (const char *name = entries.next()) {
+        if (name[0] == '.' && (!name[1] || (name[1] == '.' && !name[2])))
             continue;
-        char *relative =
-            vtest_suite::text_format("%s/%s", directory, e->d_name);
+        char *relative = vtest_suite::text_format("%s/%s", directory, name);
         char *absolute = c.path(relative);
         struct stat st = {};
         bool is_directory = stat(absolute, &st) == 0 && S_ISDIR(st.st_mode);
@@ -55,7 +53,6 @@ void walk(Context &c, const char *directory)
         else
             files.add() = relative;
     }
-    closedir(d);
     qsort(files.v, static_cast<size_t>(files.n), sizeof(char *), compare_names);
     qsort(directories.v, static_cast<size_t>(directories.n), sizeof(char *),
           compare_names);

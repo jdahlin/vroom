@@ -9,18 +9,17 @@
  * empty standard output, no Python traceback, and the file left unchanged.
  */
 #include "check.h"
+#include "port/tree.h"
 #include "collect.h"
 #include "native.h"
 #include <array>
 #include <ctype.h>
-#include <fcntl.h>
+#include <host/posix.h>
+#include "port/process.h"
 #include <initializer_list>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include <sys/stat.h>
-#include <sys/wait.h>
-#include <unistd.h>
 
 namespace vtest_suite
 {
@@ -358,8 +357,7 @@ char *compile_and_run(const char *dir, const char *tag,
 char *work_directory_make(const char *name)
 {
     char *dir = text_format("%s/vref-%s", context.options.out_directory, name);
-    char *command = text_format("rm -rf '%s' && mkdir -p '%s'", dir, dir);
-    if (system(command))
+    if (!port::tree_remove(dir) || !port::tree_make(dir))
         return nullptr;
     return dir;
 }
@@ -836,7 +834,7 @@ int run_vref(const Host &h, const Options &o)
     context.options = o;
     context.root = text_dup(h.source_root);
     std::array<char, 4096> self = {};
-    ssize_t length = readlink("/proc/self/exe", self.data(), self.size() - 1);
+    ssize_t length = port::process_executable(self.data(), self.size());
     if (length > 0) {
         char *slash = strrchr(self.data(), '/');
         if (slash)

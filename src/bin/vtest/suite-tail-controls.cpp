@@ -7,13 +7,13 @@
  * returns_twice must not be lost across redeclarations or the cache.  x86-64 and arm64, no runner needed.
  */
 #include "check.h"
+#include "port/tree.h"
 #include "regex.h"
 #include <array>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include <sys/stat.h>
-#include <unistd.h>
+#include <host/posix.h>
 
 namespace vtest_suite
 {
@@ -204,8 +204,7 @@ char *judge_tail(void *context, int index)
             problem =
                 text_format("%s, replay=%d, job=%d: %s", name, replay, i, why);
     }
-    char *clean = text_format("rm -rf '%s'", made);
-    if (system(clean))
+    if (!port::tree_remove(made))
         fprintf(stderr, "cannot remove %s\n", made);
     return problem;
 }

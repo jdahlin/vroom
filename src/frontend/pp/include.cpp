@@ -83,7 +83,7 @@ static const lex::File *path_try_inner(const char *cwd, const char *path,
                                        std::memory_order_relaxed);
         return nullptr;
     }
-    if (cwd && path[0] != '/') {
+    if (cwd && !port::path_is_absolute(path)) {
         char abs[8192];
         size_t cl = strlen(cwd);
 
@@ -716,7 +716,7 @@ static void include_prefetch(pp::Context *p, const pp::PpContext *c)
             p, c, angled, d->kind == pp::PpDirectiveIncludeNext, &fp, &dl);
         if (!angled && !(mode & 1)) {
             size_t o;
-            if (cwd && fp[0] != '/') {
+            if (cwd && !port::path_is_absolute(fp)) {
                 o = cl;
             } else {
                 o = 0;
@@ -734,7 +734,8 @@ static void include_prefetch(pp::Context *p, const pp::PpContext *c)
         }
         for (int32_t i = mode >> 2; i < p->options->ndirs && n < 1; i++) {
             const char *dd = p->options->dirs[i];
-            size_t l = strlen(dd), o = cwd && dd[0] != '/' ? cl : 0;
+            size_t l = strlen(dd),
+                   o = cwd && !port::path_is_absolute(dd) ? cl : 0;
 
             if (o + l + nl + 2 >= 4096)
                 continue;

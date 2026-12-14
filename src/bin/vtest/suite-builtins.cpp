@@ -7,12 +7,13 @@
 //             may call only functions the program defines itself (the binary128 comparisons of aarch64's
 //             long double, __eqtf2 ..., excepted: vcc has no inline one yet)
 #include "check.h"
+#include "port/tree.h"
 #include <array>
 #include <ctype.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include <unistd.h>
+#include <host/posix.h>
 
 namespace vtest_suite
 {
@@ -456,8 +457,7 @@ int run_builtins(const Host &h, const Options &o)
     if (o.out_directory)
         scratch = text_dup(o.out_directory);
     builtins.scratch = text_format("%s/builtins", scratch);
-    char *make = text_format("mkdir -p '%s'", builtins.scratch);
-    if (system(make))
+    if (!port::tree_make(builtins.scratch))
         return 1;
     char *dir = text_format("%s/src/test/vcc", h.source_root);
     const std::array<const char *, 1> suffixes = {".c"};
