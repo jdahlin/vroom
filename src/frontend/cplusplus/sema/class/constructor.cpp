@@ -1624,6 +1624,21 @@ AnalysisResult SemanticAnalysis::defaulted_or_deleted_special_member(
         entity_table[c].defaulted_nonconst_copy_constructor = true;
         return AnalysisResult::WellFormed;
     }
+    /* [dcl.fct.def.default]/2: a defaulted copy or move constructor's
+       parameter is a reference to X, to const X or (a copy's) volatile-free:
+       a volatile one, or a const rvalue reference, is neither */
+    if (f.parameter_count == 1 &&
+        (first.kind == Type::Kind::LvalueReference ||
+         first.kind == Type::Kind::RvalueReference) &&
+        first.operand.unqualified() == x.type.unqualified() &&
+        (first.operand.cv().has(cv_volatile) ||
+         (first.kind == Type::Kind::RvalueReference &&
+          first.operand.cv().has(cv_const))))
+        return ill_formed(n,
+                          "the parameter of an explicitly-defaulted copy or "
+                          "move constructor may not be volatile, nor a move's "
+                          "const",
+                          "dcl.fct.def.default");
     return not_supported_because(n, "dcl.fct.def.default",
                                  "a defaulted constructor that is no default, "
                                  "const copy or move constructor");
@@ -1729,11 +1744,22 @@ AnalysisResult SemanticAnalysis::defaulted_copy_assignment(EntityIndex c,
           /* [class.copy.assign]/3: X& operator=(X&&) = default */
           (first.kind == Type::Kind::RvalueReference &&
            first.operand ==
-               QualifiedType::make(x.type.unqualified(), cv_none))))
+               QualifiedType::make(x.type.unqualified(), cv_none)))) {
+        /* a volatile parameter, or a move's const one, is neither form */
+        if (first.operand.unqualified() == x.type.unqualified() &&
+            (first.operand.cv().has(cv_volatile) ||
+             (first.kind == Type::Kind::RvalueReference &&
+              first.operand.cv().has(cv_const))))
+            return ill_formed(n,
+                              "the parameter of an explicitly-defaulted "
+                              "assignment operator may not be volatile, nor "
+                              "a move's const",
+                              "dcl.fct.def.default");
         return not_supported_because(
             n, "dcl.fct.def.default",
             "a defaulted assignment whose parameter type is not the implicit "
             "declaration's");
+    }
     bool move = first.kind == Type::Kind::RvalueReference;
     /* a second one, or beside a user-declared copy assignment operator */
     LookupResult found = lookup_qualified(
