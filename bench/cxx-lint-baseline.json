@@ -2275,10 +2275,6 @@
   "src/include/frontend/cplusplus/sema.h": 296,
   "src/include/frontend/cplusplus/syntax.h": 4
  },
- "readability-avoid-return-with-void-value": {
-  "src/codegen/walk/expression.cpp": 3,
-  "src/codegen/walk/statement.cpp": 4
- },
  "readability-container-size-empty": {
   "src/frontend/cplusplus/parser/declared-names.cpp": 1,
   "src/frontend/cplusplus/preprocessor/import-directive.cpp": 1,
