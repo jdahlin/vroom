@@ -11,9 +11,6 @@
 namespace vtest_check
 {
 
-namespace spec_grammar
-{
-
 /* the byte length of the white space character at p (Python's str.isspace), 0 if none */
 size_t space_at(const char *p);
 char *dup_n(const char *s, size_t n);
@@ -102,8 +99,6 @@ struct ExtKey {
 
 void extension_index(const char *text, Array<ExtName> *out);
 void extension_grammar(const char *text, Array<ExtRow> *rows);
-
-} // namespace spec_grammar
 
 } // namespace vtest_check
 

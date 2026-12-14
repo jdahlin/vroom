@@ -43,8 +43,6 @@ namespace vtest_check
 namespace
 {
 
-using namespace spec_grammar;
-
 constexpr std::array<const char *, 8> not_subclauses = {
     "ext.gnu",    "ext.clang", "ext.microsoft",  "ext.vcc",
     "impl.clang", "impl.gnu",  "impl.microsoft", "impl.vcc"};

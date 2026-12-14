@@ -15,9 +15,6 @@
 namespace vtest_check
 {
 
-namespace spec_grammar
-{
-
 /* ---- strings: Python's str.split() and friends over UTF-8 ---- */
 
 /* the byte length of the white space character at p (Python's str.isspace), 0 if none */
@@ -581,7 +578,5 @@ void extension_grammar(const char *text, Array<ExtRow> *rows)
         p = q + 1;
     }
 }
-
-} // namespace spec_grammar
 
 } // namespace vtest_check
