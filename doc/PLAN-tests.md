@@ -298,23 +298,24 @@ T5 finished: `vcc-x86.py`, `vtestlib.py`, `test-runtime-stdio.py` (its program i
 
 ## cxx-sema without clang (T7, re-architecture)
 
-Decision (user): the suite does not run clang.  Clang runs only in an occasional, developer-only
-`snapshot` that records its facts as checked-in data keyed by source location (`FILE:LINE[:COL]`),
-never by text vpp generated; the suite compares vpp's facts against them in process.
+Decision (user): the suite does not run clang.  Clang runs only in an occasional developer-only snapshot,
+`vtest snapshot cxx-sema` (LLVM=/usr/lib/llvm-23; it runs `bench/cxx-sema-snapshot.py`, the only place clang runs),
+which records clang's facts about clang's own C++ tests in `src/test/cxx/sema/`, keyed by test, options and source
+location or entity name, never by text vpp generated.  The files' headers hold clang's version and flags (a drift
+shows in a diff); a second run changes nothing.  `vtest suite cxx-sema` (needs `work/testsuites/llvm`; 4930 runs,
+~6 s) runs vpp in process, one forked child per run, and compares.  `--bless` rewrites the failure lines of its kinds
+in `clang-failures.txt` and all of `clang-accepted.txt`.
 
-Checks and what clang's answer can be keyed on:
+| check | clang's fact (recorded) | file | status |
+|---|---|---|---|
+| verdicts | error, syntax-error, fatal and crash lines per run | `clang-oracle.tsv` 0.5 MB | suite; same results as `cxx-sema.py --check` (0 differences) |
+| layout | `-fdump-record-layouts` records per run | `clang-layouts.tsv` 4.8 MB | suite; the same 12 known layout failures |
+| symbols | symbols `clang -O0`'s object defines | `clang-symbols.tsv` 0.3 MB | suite; same 2 known failures |
+| lookup | `-ast-dump=json`: declaration chain of each name use at ROW:COL | `clang-references.tsv` 3.1 MB | suite; the known lookup failures |
+| declaration, type and constant claims | none: the Python puts vpp's claim text into clang (`__is_same(decltype(e), CLAIM)`, `static_assert(e == V)`) and reads clang's verdict; clang's AST spells a type differently from vpp, so a recorded spelling would be compared as text, which is unsound | - | developer-only (`bench/cxx-sema.py`) |
+| lowering | vcc -O0 code against clang -O0 code: not an entity fact | - | developer-only (`bench/cxx-sema.py`) |
 
-| check | clang's fact, keyed on | status |
-|---|---|---|
-| verdicts | error lines per run (`-fsyntax-only`) | done: `src/test/cxx/sema/clang-oracle.tsv` (4930 runs, 511 KB), suite `cxx-sema`, identical to `cxx-sema.py --check` (verified on the same tree, 0 differences) |
-| declaration claims, type claims, constants | `-ast-dump=json` node per `FILE:LINE:COL`: type spelling, constant value | next |
-| layout | `-fdump-record-layouts` per record name | done: `clang-layouts.tsv` (4.8 MB), same 12 known layout failures as the Python |
-| symbols | mangled name per declaration location (`-emit-llvm` / `-ast-dump` mangledName) | next |
-| lookup | needs a clang query per name use; keyed on the use's location from the AST dump | to be checked: may keep only what `-ast-dump` resolves (DeclRefExpr/TypeLoc referenced decl location) |
-| lowering | compares vcc -O0 code with clang -O0 assembly: not an entity fact, so not snapshot-able | stays developer-only |
-
-`bench/cxx-sema.py` is a developer tool (not in CI: its `cxx-sema-claims` selftest and `--check` lines are
-removed from `src/ci-tests.cmake`) until each claim check has its snapshot; it is deleted with the last one.
-`vtest snapshot cxx-sema` (LLVM=/usr/lib/llvm-23; runs `bench/cxx-sema-snapshot.py`, the only place clang runs) rewrites
-the recorded files; their headers hold clang's version and flags, a second run changes nothing.  `vtest suite cxx-sema
---bless` rewrites the verdict, tree, crash and layout lines of `clang-failures.txt` and `clang-accepted.txt`.
+`bench/cxx-sema.py` stays a developer tool (not in CI: its `cxx-sema-claims` selftest and `--check` lines are
+removed from `src/ci-tests.cmake`) for the three claim checks above, `--suites all`, `--why` and `--std`; the snapshot
+tool reads its RUN-line and clang-output parsers.  Its `--check` also still checks the kinds the suite owns, against
+the same lists.

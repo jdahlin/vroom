@@ -83,6 +83,7 @@ def verdicts(job):
             continue
         (syntax if m.group(3) in s.SYNTAX_CATEGORIES else err).add(int(m.group(2)))
     outermost, last_is_error = None, False
+    raw = set(err)
     for m in list(s.CLANG_DIAGNOSTIC.finditer(c[2])) + [None]:
         if m is None or m.group(3) != 'note':
             if outermost is not None and outermost[0] == name:
@@ -92,11 +93,14 @@ def verdicts(job):
                 last_is_error = m.group(3) in ('error', 'fatal error')
         elif last_is_error and s.INSTANTIATION_NOTE.search(m.group(4)):
             outermost = (m.group(1), int(m.group(2)))
+    inst = err - raw
     fatal = re.search(r'^[^:\n]+:(\d+):\d+: fatal error:', c[2], re.M)
 
     def join(x):
         return ','.join(str(n) for n in sorted(x))
     d = f'err={join(err)}\tsyn={join(syntax)}'
+    if inst:
+        d += f'\tinst={join(inst)}'
     if fatal:
         d += f'\tfatal={fatal.group(1)}'
     if crash_line is not None:
@@ -115,6 +119,20 @@ def symbols(job):
     if defined is None:
         return ['!none']
     return sorted(set(defined))
+
+
+def references(job):
+    """per place of a name in the test where clang's AST has a use: the redeclaration chains of what it refers to"""
+    test, opts = job
+    found = s.clang_references(test, opts, clang)
+    if found is None:
+        return ['!none']
+    out = []
+    for place in sorted(found, key=lambda p: tuple(map(int, p.split(':')))):
+        main = os.path.normpath(os.path.basename(test))
+        chains = [';'.join(f'{l}:{c}' if f == main else f'{f}:{l}:{c}' for f, l, c in chain) for chain in found[place]]
+        out.append('\t'.join([place] + chains))
+    return out
 
 
 def component(c):
@@ -145,6 +163,7 @@ def main():
         verd = list(ex.map(verdicts, jobs))
         lay = list(ex.map(layouts, jobs))
         sym = list(ex.map(symbols, jobs))
+        ref = list(ex.map(references, [jobs[i] for i in range(len(jobs))]))
     where = os.path.join(HERE, '..', 'src', 'test', 'cxx', 'sema')
 
     def head(f, what):
@@ -154,7 +173,7 @@ def main():
     def opt(o):
         return ' '.join(o).replace(resource, '@RESOURCE@')
     with open(os.path.join(where, 'clang-oracle.tsv'), 'w') as f:
-        head(f, 'the verdicts: TEST TAB OPTIONS TAB skip=WHY | err=LINES TAB syn=LINES [TAB fatal=LINE] [TAB crash=LINE]\n'
+        head(f, 'the verdicts: TEST TAB OPTIONS TAB skip=WHY | err=LINES TAB syn=LINES [TAB inst=LINES: of err, only the outermost use of an instantiation the clang error is in] [TAB fatal=LINE] [TAB crash=LINE]\n'
                 '# (an error in an instantiation counts at its outermost use; the suite stops where clang crashed)')
         for (t, o), d in zip(jobs, verd):
             f.write(f'{s.relative(t)}\t{opt(o)}\t{d}\n')
@@ -174,6 +193,15 @@ def main():
         for (t, o), d in zip(jobs, sym):
             if d is not None:
                 f.write('\t'.join([s.relative(t), opt(o)] + d) + '\n')
+    with open(os.path.join(where, 'clang-references.tsv'), 'w') as f:
+        head(f, 'name uses: "@ TEST TAB OPTIONS" starts a run (only runs clang did not crash in), then per use in the test file\n'
+                '# ROW:COLUMN TAB CHAIN ...  (a chain: the declarations of what the use refers to, first declaration first,\n'
+                '# FILE:ROW:COLUMN joined by ;) from -ast-dump=json; !none: no dump')
+        for i in clean:
+            t, o = jobs[i]
+            f.write(f'@\t{s.relative(t)}\t{opt(o)}\n')
+            for line in ref[i]:
+                f.write(line + '\n')
 
 
 if __name__ == '__main__':
