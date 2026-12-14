@@ -1,18 +1,19 @@
 /*
- * vtest gen diagids [--check]: src/diag/diagnostic-ids.inc matches the sources, without clang.
+ * vtest gen diagids [--check]: src/diag/diagnostic-ids.inc, regenerated from the sources, without clang.
  *
  * The table is checked in: DID(name, class, group) rows for the ids and DFMT("format", id) rows
  * for the formats the compiler's diagnostic calls pass, both sorted by strcmp (diag/record.cpp
- * binary-searches them).  The check holds what needs no clang: the DIDs are sorted and unique;
- * the DFMTs (escapes decoded) are sorted and unique; every DFMT names an id that is a DID; and
- * every format literal a diagnostic call of the sources passes (the calls and argument positions
- * of CALLS, as bench/vcc-diagcov.py found them) has a DFMT row.  Rows no call passes any more
- * are not an error (the table is regenerated, not trimmed by hand).
- *
- * Regenerating the table after a change to the messages (or to clang's) is the developer-only
- * snapshot `vtest snapshot diagids` = src/tools/gen-diagids.py, which reads clang's
- * Diagnostic*.td (bench/clangdiag.py fetch) to name each format's id; that is the one place
- * the Python stays, as the .td files are clang's and not in the tree.
+ * binary-searches them).  Without --check the table is rewritten from
+ *   - the format literals the calls of CALLS (the diagnostic functions of the sources, with the
+ *     argument that is the format) pass,
+ *   - the ids the sources set themselves (`d->id = "name"`),
+ *   - clang's names, classes, -W groups and templates, recorded in src/diag/clang-diagnostic-names.tsv
+ *     by `vtest snapshot diagids` (bench/clangdiag.py names; the one place clang's .td files are read),
+ *   - the table as it stands: a format already in it keeps its id (the match of a vcc format to a
+ *     clang diagnostic is a judgement made once, by hand or by the earlier matcher); a format new to it
+ *     gets the clang diagnostic whose template reads the same, else `vcc_` and its words.
+ * Rows no call passes any more are dropped.  --check holds the table's own consistency (sorted,
+ * unique, every DFMT names a DID), that every format has its row and that regenerating gives the file.
  */
 #include <algorithm>
 #include <array>
@@ -28,39 +29,89 @@ namespace
 
 struct Call {
     const char *name;
-    int format;   /* the index of the format argument */
+    int format; /* the index of the format argument */
+    const char *
+        kind; /* the class of the diagnostic it reports: "?" when the call says */
     bool pp_only; /* PP_ERROR and friends: only in frontend/pp and diag */
 };
 
-constexpr std::array<Call, 28> calls = {{
-    {.name = "cc_report_fatal", .format = 2, .pp_only = false},
-    {.name = "cc_report_note", .format = 2, .pp_only = false},
-    {.name = "cc_report_error", .format = 2, .pp_only = false},
-    {.name = "cc_report_flag_error", .format = 6, .pp_only = false},
-    {.name = "fatal", .format = 2, .pp_only = false},
-    {.name = "note", .format = 2, .pp_only = false},
-    {.name = "report", .format = 7, .pp_only = false},
-    {.name = "cc_report_warning", .format = 9, .pp_only = false},
-    {.name = "cc_report_runtime_defer", .format = 8, .pp_only = false},
-    {.name = "cc_format_check_report", .format = 7, .pp_only = false},
-    {.name = "cc_report_warning_begin", .format = 5, .pp_only = false},
-    {.name = "warn_at", .format = 4, .pp_only = false},
-    {.name = "pp_diag", .format = 3, .pp_only = false},
-    {.name = "pp_diagx", .format = 2, .pp_only = false},
-    {.name = "pp_warnx", .format = 5, .pp_only = false},
-    {.name = "CC_REPORT_EXTENSION", .format = 4, .pp_only = false},
-    {.name = "CC_REPORT_EXTENSION_MICROSOFT", .format = 5, .pp_only = false},
-    {.name = "CC_REPORT_EXTENSION_DELETE", .format = 6, .pp_only = false},
-    {.name = "cc_report_extension", .format = 4, .pp_only = false},
-    {.name = "ediag", .format = 2, .pp_only = false},
-    {.name = "eerror", .format = 2, .pp_only = false},
-    {.name = "efatal", .format = 2, .pp_only = false},
-    {.name = "pp_macro_note_at", .format = 3, .pp_only = false},
-    {.name = "pp_diag_begin", .format = 3, .pp_only = false},
-    {.name = "pp_diag_note", .format = 3, .pp_only = false},
-    {.name = "PP_ERROR", .format = 2, .pp_only = true},
-    {.name = "PP_FATAL", .format = 2, .pp_only = true},
-    {.name = "PP_WARN", .format = 2, .pp_only = true},
+/* the diagnostic calls of today's sources (VFORMAT(n, m) of each declaration: format index n - 1),
+   and PP_ERROR and friends (frontend/pp/pp-internal.h) */
+constexpr std::array<Call, 26> calls = {{
+    {.name = "report_fatal", .format = 2, .kind = "error", .pp_only = false},
+    {.name = "report_note", .format = 2, .kind = "note", .pp_only = false},
+    {.name = "report_error", .format = 2, .kind = "error", .pp_only = false},
+    {.name = "report_flag_error",
+     .format = 6,
+     .kind = "error",
+     .pp_only = false},
+    {.name = "report", .format = 7, .kind = "?", .pp_only = false},
+    {.name = "report_warning",
+     .format = 9,
+     .kind = "warning",
+     .pp_only = false},
+    {.name = "report_runtime_defer",
+     .format = 8,
+     .kind = "warning",
+     .pp_only = false},
+    {.name = "report_extension",
+     .format = 4,
+     .kind = "warning",
+     .pp_only = false},
+    {.name = "report_warning_begin",
+     .format = 5,
+     .kind = "warning",
+     .pp_only = false},
+    {.name = "format_check_report",
+     .format = 7,
+     .kind = "warning",
+     .pp_only = false},
+    {.name = "CC_REPORT_EXTENSION",
+     .format = 4,
+     .kind = "warning",
+     .pp_only = false},
+    {.name = "CC_REPORT_EXTENSION_MICROSOFT",
+     .format = 5,
+     .kind = "warning",
+     .pp_only = false},
+    {.name = "CC_REPORT_EXTENSION_DELETE",
+     .format = 6,
+     .kind = "warning",
+     .pp_only = false},
+    {.name = "codegen_diagnostic_report",
+     .format = 2,
+     .kind = "?",
+     .pp_only = false},
+    {.name = "codegen_error_report",
+     .format = 2,
+     .kind = "error",
+     .pp_only = false},
+    {.name = "codegen_fatal_report",
+     .format = 2,
+     .kind = "error",
+     .pp_only = false},
+    {.name = "codegen_assembler_error_report",
+     .format = 1,
+     .kind = "error",
+     .pp_only = false},
+    {.name = "diag_report", .format = 3, .kind = "?", .pp_only = false},
+    {.name = "diag_report_extended",
+     .format = 2,
+     .kind = "?",
+     .pp_only = false},
+    {.name = "diag_warning_report",
+     .format = 5,
+     .kind = "warning",
+     .pp_only = false},
+    {.name = "diag_record_begin", .format = 3, .kind = "?", .pp_only = false},
+    {.name = "diag_record_note_add",
+     .format = 3,
+     .kind = "note",
+     .pp_only = false},
+    {.name = "macro_note_at", .format = 3, .kind = "note", .pp_only = false},
+    {.name = "PP_ERROR", .format = 2, .kind = "error", .pp_only = true},
+    {.name = "PP_FATAL", .format = 2, .kind = "error", .pp_only = true},
+    {.name = "PP_WARN", .format = 2, .kind = "warning", .pp_only = true},
 }};
 
 constexpr std::array<const char *, 7> directories = {
@@ -227,6 +278,11 @@ char *comment_free(Span a, size_t *length)
         static_cast<char *>(malloc(static_cast<size_t>(a.end - a.begin) + 1));
     size_t k = 0;
     for (const char *p = a.begin; p < a.end;) {
+        if (p + 1 < a.end && p[0] == '\\' &&
+            p[1] == '\n') { /* a macro's line continuation */
+            p += 2;
+            continue;
+        }
         if (p + 1 < a.end && p[0] == '/' && p[1] == '*') {
             const char *q = p + 2;
             while (q + 1 < a.end && !(q[0] == '*' && q[1] == '/'))
@@ -318,9 +374,22 @@ bool is_definition(const char *text, const char *at)
 
 struct Site {
     char *format = nullptr;
+    const char *kind = "?";
     const char *path = nullptr;
     int line = 0;
 };
+
+/* whether a file is in one of the scanned directories */
+bool directory_of(const char *path, const char **dir)
+{
+    size_t i = 0;
+    while (i < directories.size() && !starts_with(path, directories[i]))
+        i++;
+    if (i == directories.size())
+        return false;
+    *dir = directories[i];
+    return true;
+}
 
 void sites_collect(Context &c, Array<Site> *sites)
 {
@@ -329,15 +398,8 @@ void sites_collect(Context &c, Array<Site> *sites)
         bool wanted = ends_with(f.path, ".cpp");
         bool in_pp = false;
         const char *dir = nullptr;
-        if (wanted) {
-            wanted = false;
-            for (const char *d : directories) {
-                if (starts_with(f.path, d)) {
-                    wanted = true;
-                    dir = d;
-                }
-            }
-        }
+        if (wanted)
+            wanted = directory_of(f.path, &dir);
         if (!wanted)
             continue;
         in_pp = !strcmp(dir, "src/frontend/pp/") || !strcmp(dir, "src/diag/");
@@ -376,6 +438,7 @@ void sites_collect(Context &c, Array<Site> *sites)
                             for (int k = 0; k < fmts.n; k++) {
                                 Site &s = sites->add();
                                 s.format = fmts[k];
+                                s.kind = call->kind;
                                 s.path = f.path;
                                 s.line = line;
                             }
@@ -401,6 +464,413 @@ char *copy_n(const char *s, size_t n)
     memcpy(r, s, n);
     r[n] = 0;
     return r;
+}
+
+/* formats that are no row: the call site sets the id itself (the format serves several) */
+constexpr std::array<const char *, 5> formats_without_row = {
+    "%.*s", "%s%sinitializing '%s' with an expression of type '%s'%s",
+    "%s%spassing '%s' to parameter of type '%s'%s",
+    "%s%sreturning '%s' from a function with result type '%s'%s",
+    "%s%sassigning to '%s' from '%s'%s"};
+
+bool format_has_no_row(const char *format)
+{
+    size_t i = 0;
+    while (i < formats_without_row.size() &&
+           strcmp(formats_without_row[i], format))
+        i++;
+    return i < formats_without_row.size();
+}
+
+constexpr char conversion_mark = '\x01';
+
+/* a vcc format as text: printf conversions become the mark, clang's " [-Wflag]" suffix goes */
+void format_normalize(const char *s, Array<char> *out)
+{
+    size_t n = strlen(s);
+    for (size_t i = 0; i < n; i++) {
+        if (s[i] != '%') {
+            out->add() = s[i];
+            continue;
+        }
+        if (i + 1 < n && s[i + 1] == '%') {
+            out->add() = '%';
+            i++;
+            continue;
+        }
+        size_t j = i + 1;
+        while (j < n && strchr("-+ #0", s[j]))
+            j++;
+        if (j < n && s[j] == '*')
+            j++;
+        else
+            while (j < n && isdigit(static_cast<unsigned char>(s[j])))
+                j++;
+        if (j < n && s[j] == '.') {
+            j++;
+            if (j < n && s[j] == '*')
+                j++;
+            else
+                while (j < n && isdigit(static_cast<unsigned char>(s[j])))
+                    j++;
+        }
+        while (j < n && strchr("hlzjtL", s[j]))
+            j++;
+        if (j < n && s[j] && strchr("diouxXeEfgGcsp", s[j])) {
+            out->add() = conversion_mark;
+            i = j;
+        } else {
+            out->add() = '%';
+        }
+    }
+    if (out->n && out->v[out->n - 1] == ']') {
+        int open = out->n - 1;
+        while (open >= 0 && out->v[open] != '[')
+            open--;
+        if (open >= 0) {
+            int len = out->n - 2 - open;
+            bool flag =
+                len >= 2 && out->v[open + 1] == '-' && out->v[open + 2] == 'W';
+            bool mark = len == 1 && out->v[open + 1] == conversion_mark;
+            if (flag || mark) {
+                out->n = open;
+                while (out->n && is_space(out->v[out->n - 1]))
+                    out->n--;
+            }
+        }
+    }
+}
+
+/* a clang template as text, conversions (%0, %q1) the mark; false for a template with %select and friends */
+bool template_normalize(const char *s, Array<char> *out)
+{
+    for (const char *p = s; *p; p++) {
+        if (*p != '%') {
+            out->add() = *p;
+            continue;
+        }
+        p++;
+        if (*p == '%') {
+            out->add() = '%';
+            continue;
+        }
+        const char *q = p;
+        while (*q >= 'a' && *q <= 'z')
+            q++;
+        if (!isdigit(static_cast<unsigned char>(*q)))
+            return false;
+        out->add() = conversion_mark;
+        p = q;
+    }
+    return true;
+}
+
+struct ClangName {
+    char *name = nullptr;
+    char *kind = nullptr;
+    char *group = nullptr;
+    char *text = nullptr;
+};
+
+/* the next tab separated field of a line, NUL ended in place */
+char *field_next(char **p)
+{
+    char *start = *p;
+    char *tab = strchr(start, '\t');
+    if (tab) {
+        *tab = 0;
+        *p = tab + 1;
+    } else {
+        *p = start + strlen(start);
+    }
+    return start;
+}
+
+void template_unescape(char *s)
+{
+    char *w = s;
+    for (const char *r = s; *r; r++) {
+        if (*r == '\\' && r[1] == 'n') {
+            *w++ = '\n';
+            r++;
+        } else if (*r == '\\' && r[1] == 't') {
+            *w++ = '\t';
+            r++;
+        } else if (*r == '\\' && r[1] == '\\') {
+            *w++ = '\\';
+            r++;
+        } else {
+            *w++ = *r;
+        }
+    }
+    *w = 0;
+}
+
+/* clang-diagnostic-names.tsv: the version (first line), then name, class, group, template */
+bool names_load(Context &c, Array<ClangName> *names, char **version)
+{
+    size_t length = 0;
+    char *text = vtest_suite::file_text(
+        c.path("src/diag/clang-diagnostic-names.tsv"), &length);
+    if (!text) {
+        c.print("gen-diagids: cannot read src/diag/clang-diagnostic-names.tsv "
+                "(vtest snapshot diagids)");
+        return false;
+    }
+    *version = copy_n("", 0);
+    for (char *p = text; *p;) {
+        char *e = strchr(p, '\n');
+        if (e)
+            *e = 0;
+        if (*p == '#') {
+            const char *v = strstr(p, "clang ");
+            const char *colon = nullptr;
+            if (v)
+                colon = strchr(v, ':');
+            if (colon)
+                *version = copy_n(v + 6, static_cast<size_t>(colon - v - 6));
+        } else if (*p) {
+            char *q = p;
+            ClangName &n = names->add();
+            n.name = field_next(&q);
+            n.kind = field_next(&q);
+            n.group = field_next(&q);
+            n.text = field_next(&q);
+            template_unescape(n.text);
+        }
+        if (!e)
+            break;
+        p = e + 1;
+    }
+    return true;
+}
+
+/* a clang class a call of that kind can report */
+bool kind_fits(const char *clang, const char *kind)
+{
+    if (!strcmp(kind, "?"))
+        return true;
+    if (!strcmp(kind, "warning"))
+        return !strcmp(clang, "warning") || !strcmp(clang, "extension");
+    return !strcmp(clang, kind);
+}
+
+/* the id of the clang diagnostic whose template reads as the format (the first by name), or null */
+const char *clang_match(const Array<ClangName> &names, const char *format,
+                        const char *kind)
+{
+    Array<char> want;
+    format_normalize(format, &want);
+    want.add() = 0;
+    for (int i = 0; i < names.n; i++) {
+        Array<char> have;
+        if (!template_normalize(names[i].text, &have))
+            continue;
+        have.add() = 0;
+        if (!strcmp(want.v, have.v) && kind_fits(names[i].kind, kind))
+            return names[i].name;
+    }
+    return nullptr;
+}
+
+/* "vcc_" and the first seven words of the format, made unique among USED */
+char *slug_make(const char *format, const Array<char *> &used)
+{
+    Array<char> text;
+    format_normalize(format, &text);
+    text.add() = 0;
+    Array<char> out;
+    for (const char *b = "vcc"; *b; b++)
+        out.add() = *b;
+    int words = 0;
+    for (const char *p = text.v; *p && words < 7;) {
+        if (!isalnum(static_cast<unsigned char>(*p))) {
+            p++;
+            continue;
+        }
+        out.add() = '_';
+        while (isalnum(static_cast<unsigned char>(*p)))
+            out.add() = static_cast<char>(tolower(*p++));
+        words++;
+    }
+    if (!words) {
+        for (const char *b = "_diag"; *b; b++)
+            out.add() = *b;
+    }
+    out.add() = 0;
+    char *base = out.v;
+    char *name = base;
+    for (int i = 2;; i++) {
+        bool taken = false;
+        for (int k = 0; k < used.n && !taken; k++)
+            taken = !strcmp(used[k], name);
+        if (!taken)
+            return name;
+        name = vtest_suite::text_format("%s_%d", base, i);
+    }
+}
+
+/* the ids the sources set themselves: `->id = "name"` */
+void explicit_ids(Context &c, Array<char *> *ids)
+{
+    for (int i = 0; i < c.tree.n; i++) {
+        const SourceFile &f = c.tree[i];
+        const char *dir = nullptr;
+        if (!ends_with(f.path, ".cpp") || !directory_of(f.path, &dir))
+            continue;
+        const char *end = f.text + f.size;
+        for (const char *p = f.text; p + 8 < end; p++) {
+            if (memcmp(p, "->id = \"", 8))
+                continue;
+            const char *w = p + 8;
+            const char *e = word_end(w, end);
+            if (e < end && *e == '"' && e > w)
+                ids->add() = copy_n(w, static_cast<size_t>(e - w));
+        }
+    }
+}
+
+void quoted_append(Array<char> *out, const char *s)
+{
+    out->add() = '"';
+    for (const char *p = s; *p; p++) {
+        auto ch = static_cast<unsigned char>(*p);
+        if (ch == '"' || ch == '\\') {
+            out->add() = '\\';
+            out->add() = static_cast<char>(ch);
+        } else if (ch >= 32 && ch < 127) {
+            out->add() = static_cast<char>(ch);
+        } else {
+            out->add() = '\\';
+            out->add() = static_cast<char>('0' + (ch >> 6));
+            out->add() = static_cast<char>('0' + ((ch >> 3) & 7));
+            out->add() = static_cast<char>('0' + (ch & 7));
+        }
+    }
+    out->add() = '"';
+}
+
+void text_append(Array<char> *out, const char *s)
+{
+    for (const char *p = s; *p; p++)
+        out->add() = *p;
+}
+
+bool text_less(const char *a, const char *b)
+{
+    return strcmp(a, b) < 0;
+}
+
+bool index_has(const Array<char *> &a, const char *s)
+{
+    for (int i = 0; i < a.n; i++) {
+        if (!strcmp(a[i], s))
+            return true;
+    }
+    return false;
+}
+
+/* the table's text from the sources, the names and the table as it stands */
+bool table_generate(Context &c, const Array<char *> &old_ids,
+                    const Array<FormatRow> &old_formats,
+                    const Array<Site> &sites, Array<char> *out)
+{
+    Array<ClangName> names;
+    char *version = nullptr;
+    if (!names_load(c, &names, &version))
+        return false;
+    Array<char *> formats;
+    Array<const char *> kinds;
+    for (int i = 0; i < sites.n; i++) {
+        if (!format_has_no_row(sites[i].format) &&
+            !index_has(formats, sites[i].format))
+            formats.add() = sites[i].format;
+    }
+    std::sort(formats.v, formats.v + formats.n, text_less);
+    for (int i = 0; i < formats.n;
+         i++) { /* the class of its first call that says one */
+        const char *kind = "?";
+        for (int k = 0; k < sites.n; k++) {
+            if (!strcmp(sites[k].format, formats[i]) && !strcmp(kind, "?"))
+                kind = sites[k].kind;
+        }
+        kinds.add() = kind;
+    }
+    Array<char *> ids; /* the id of formats[i] */
+    Array<char *> used;
+    for (int i = 0; i < formats.n; i++) {
+        char *id = nullptr;
+        for (int k = 0; k < old_formats.n && !id; k++) {
+            if (!strcmp(old_formats.v[k].text, formats[i]))
+                id = old_formats.v[k].id;
+        }
+        ids.add() = id;
+        if (id)
+            used.add() = id;
+    }
+    for (int i = 0; i < old_ids.n; i++) {
+        if (!index_has(used, old_ids[i]))
+            used.add() = old_ids[i];
+    }
+    for (int i = 0; i < formats.n; i++) {
+        if (ids[i])
+            continue;
+        const char *clang = clang_match(names, formats[i], kinds[i]);
+        if (clang) {
+            ids[i] = copy_n(clang, strlen(clang));
+        } else {
+            ids[i] = slug_make(formats[i], used);
+            used.add() = ids[i];
+        }
+        if (c.verbose)
+            c.print("new: %s -> %s", formats[i], ids[i]);
+    }
+    Array<char *> did;
+    for (int i = 0; i < ids.n; i++) {
+        if (!index_has(did, ids[i]))
+            did.add() = ids[i];
+    }
+    Array<char *> own;
+    explicit_ids(c, &own);
+    for (int i = 0; i < own.n; i++) {
+        if (!index_has(did, own[i]))
+            did.add() = own[i];
+    }
+    std::sort(did.v, did.v + did.n, text_less);
+    text_append(out, "/* generated by vtest gen diagids from clang ");
+    text_append(out, version);
+    text_append(out, "'s Diagnostic*.td (src/diag/clang-diagnostic-names.tsv) "
+                     "and vcc's sources: do not edit */\n\n");
+    text_append(out, "/* the ids: name, clang's class (\"vcc\": vcc's own), -W "
+                     "group (\"\": none) */\n");
+    for (int i = 0; i < did.n; i++) {
+        const ClangName *clang = nullptr;
+        for (int k = 0; k < names.n && !clang; k++) {
+            if (!strcmp(names[k].name, did[i]))
+                clang = &names[k];
+        }
+        text_append(out, "DID(");
+        text_append(out, did[i]);
+        text_append(out, ", ");
+        if (clang) {
+            quoted_append(out, clang->kind);
+            text_append(out, ", ");
+            quoted_append(out, clang->group);
+        } else {
+            text_append(out, R"("vcc", "")");
+        }
+        text_append(out, ")\n");
+    }
+    text_append(out,
+                "\n/* every format vcc reports, sorted by strcmp: its id */\n");
+    for (int i = 0; i < formats.n; i++) {
+        text_append(out, "DFMT(");
+        quoted_append(out, formats[i]);
+        text_append(out, ", ");
+        text_append(out, ids[i]);
+        text_append(out, ")\n");
+    }
+    return true;
 }
 
 int run_diagids(Context &c)
@@ -504,15 +974,33 @@ int run_diagids(Context &c)
             c.print("FMT %s", sites[i].format);
     }
     for (int i = 0; i < sites.n; i++) {
-        bool found = false;
+        bool found = format_has_no_row(sites[i].format);
         for (int k = 0; k < formats.n && !found; k++)
             found = !strcmp(formats[k].text, sites[i].format);
         if (!found) {
             c.print("%s:%d: the format \"%s\" has no DFMT row (run "
-                    "vtest snapshot diagids)",
+                    "vtest gen diagids)",
                     sites[i].path, sites[i].line, sites[i].format);
             bad++;
         }
+    }
+    Array<char> regenerated;
+    if (!table_generate(c, ids, formats, sites, &regenerated))
+        return 1;
+    if (!c.check) {
+        FILE *f = fopen(c.path("src/diag/diagnostic-ids.inc"), "w");
+        if (!f)
+            return 2;
+        fwrite(regenerated.v, 1, static_cast<size_t>(regenerated.n), f);
+        fclose(f);
+        c.print("src/diag/diagnostic-ids.inc: %d sites", sites.n);
+        return 0;
+    }
+    if (static_cast<size_t>(regenerated.n) != length ||
+        memcmp(regenerated.v, text, length)) {
+        c.print("src/diag/diagnostic-ids.inc is out of date: run vtest gen "
+                "diagids");
+        bad++;
     }
     if (bad)
         return 1;

@@ -192,17 +192,18 @@ come from `vtest`'s own counters (T1 adds them).
   syntax-views` (20308 lines identical apart from the header, `--check` 0.08 s against 0.19 s; the parser's
   choices are `gen-syntax-views-data.inc`).  cxx-spec-conformance's checker was already `vtest suite cxx-spec`.
   The work/spec tests are registered in tests.cmake only when work/spec exists at configure time.  Left:
-  `gen-diagids` keeps its Python generator (it reads clang's Diagnostic*.td through bench/clangdiag.py and
-  vcc-diagcov.py, and clang's text is not in the tree); `vtest check gen-diagids` checks the checked-in table
-  (DIDs and DFMTs sorted and unique) without clang.
-  Decision (T7 rest): the Python stays only as the snapshot driver (`vtest snapshot diagids` runs
-  `src/tools/gen-diagids.py`, with `bench/clangdiag.py` and `bench/vcc-diagcov.py`); the gate is `vtest gen
-  diagids --check`, which now also holds that every DFMT id is a DID (it found three that were not:
-  `err_asm_invalid_input_constraint`, `err_asm_invalid_output_constraint`, `err_asm_unknown_register_name`,
-  rows added) and that every format literal the diagnostic calls of the sources pass (the call table of
-  vcc-diagcov.py, 132 formats, the same set as the Python's) has a DFMT row; mutation-checked (a deleted row, a deleted
-  DID fail).  Found: regenerating now drops 822 of the table's rows (the sources' calls moved out of the
-  scanned calls), so the generator has drifted and the table is not regenerated; TODO.md.
+  `vtest gen diagids` regenerates `src/diag/diagnostic-ids.inc` in C++ (2026-12-14; it replaces
+  `src/tools/gen-diagids.py` and `bench/vcc-diagcov.py`): the format literals of the diagnostic calls of today's sources
+  (a call table from the declarations' `VFORMAT(n, m)`: `report_error`, `report_warning`, `codegen_fatal_report`,
+  `diag_record_begin`, `PP_ERROR`, ...: 26 calls; the old table still named `cc_report_*`, which is why it found 132
+  formats of 572), the ids set at call sites (`->id = "..."`), and `src/diag/clang-diagnostic-names.tsv` (name, class, -W
+  group and template of the C-bucket diagnostics and of the table's ids; recorded by `vtest snapshot diagids` =
+  `bench/clangdiag.py names`, the only place the .td files are read).  A format already in the table keeps its id (the
+  match of a vcc format to a clang diagnostic is a judgement the earlier matcher made once; the table is its record); a
+  new format gets the clang diagnostic whose template reads the same and whose class the call can report, else `vcc_` and
+  its words.  Regenerating changed the table by 37 formats added (two clang names, 35 `vcc_*`), 32 rows dropped that no
+  source passes any more, and the header line; `--check` also holds that regenerating gives the file.
+  `bench/clangdiag.py` stays as the snapshot driver (`src/tools/gen-cplusplus-data.py` reads it too).
 
 - T7 diagnostics and objects: in progress on branch `tests/t7-diag`.  `vtest suite diag`
   (`snapshot.cpp`: the engine of snapshot suites, a case is probes run in process through `driver::job_run`

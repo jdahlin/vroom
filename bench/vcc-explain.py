@@ -21,13 +21,9 @@ FL = ['--target=aarch64-linux-gnu', '-fsyntax-only', '-fno-color-diagnostics', '
 
 
 def known_ids():
-    """diag/diagnostic-ids.inc's ids and the ones the code sets itself (gen-diagids.py explicit_ids)"""
-    import importlib.util
-    spec = importlib.util.spec_from_file_location('gendiagids', f'{R}/src/tools/gen-diagids.py')
-    g = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(g)
+    """diag/diagnostic-ids.inc's ids (it holds the ones the code sets itself: vtest gen diagids)"""
     s = open(f'{R}/src/diag/diagnostic-ids.inc').read()
-    got = set(re.findall(r'^DID\((\w+),', s, re.M)) | g.explicit_ids()
+    got = set(re.findall(r'^DID\((\w+),', s, re.M))
     for root, _, files in os.walk(f'{R}/src/frontend/c'):	# ids passed as strings ("ext_...")
         for f in files:
             if f.endswith('.c'):

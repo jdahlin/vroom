@@ -1399,8 +1399,3 @@ resolves nowhere (`declared-templates.cpp`'s `template_type`,
   the unit tests include them).  Kinds: modernize-use-designated-initializers, modernize-avoid-c-arrays, custom-no-conditional-operator
   (19), modernize-redundant-void-arg, modernize-use-auto, loop-convert, reinterpret_cast.  Fix the code, do not bless.
   *Validate:* `ctest --preset generic -R cxx-lint`.
-
-- [ ] **`src/tools/gen-diagids.py` has drifted from the sources.**  Run against clang's .td files it
-  regenerates a table of 116 ids and 132 formats, where the checked-in one has 502 ids and 572 formats:
-  most diagnostics of today are reported through calls its scanner (`bench/vcc-diagcov.py` CALLS) does not
-  know.  Until the call table covers them the table is edited by hand (`vtest gen diagids --check` is the gate).

@@ -470,8 +470,8 @@ vtest check syntax-conformance -j 6 [--suites]   # the C++ syntax tree against t
 bench/itanium-abi.py [--check]      # work/spec/itanium-abi-index.tsv from the fetched ABI (fetch-testsuites.sh itanium-abi); section text in work/itanium-abi/
 build/linux/src/vtest suite field-uses   # VCC_FIELD_USES: every use of selected struct fields with its bytes, snapshots (src/test/field-uses, <0.1 s); src/tools/rename-table.py --selftest stays apart
 build/linux/src/vtest suite diag [-k PATTERN]   # test/diag: vcc's .stderr snapshots, ids, JSON/SARIF/narrated files, --fix, in process (<0.1 s; --bless rewrites the files of a changed message: review the diff; also cases with /* diag-vpp-flags: --lint */ for `lint_naming`)
-vtest gen diagids --check           # diag/diagnostic-ids.inc against the sources, no clang: sorted, unique, every DFMT id is a DID, every format a diagnostic call passes has a row (<1 s)
-vtest snapshot diagids              # developer-only: src/tools/gen-diagids.py regenerates the table from clang's Diagnostic*.td (bench/clangdiag.py fetch; needs clang; it has drifted from the sources: TODO.md)
+vtest gen diagids [--check]         # diag/diagnostic-ids.inc regenerated from the sources (the diagnostic calls' format literals, `->id = "..."`, src/diag/clang-diagnostic-names.tsv, the table as it stands), no clang; --check: sorted, unique, every DFMT id a DID, every format has a row, regenerating gives the file (<1 s)
+vtest snapshot diagids              # developer-only: bench/clangdiag.py names records clang's Diagnostic*.td (bench/clangdiag.py fetch) in src/diag/clang-diagnostic-names.tsv; then vtest gen diagids
 VCC_TRACK_DIAG=1 vpp ... -fdiagnostics-show-id   # each diagnostic's id and where vcc reported it
 bench/vcc-mutate.py -j 6 --formats  # ... and every mutant's JSON rebuilds its text (diag-render.py), SARIF checked, HTML page has the text
 vpp ... -fdiagnostics-add-output=html:file=F   # a standalone page of the TU's diagnostics, vcc style in colour
@@ -484,7 +484,6 @@ bench/vcc-builtins.py [-v]          # clang builtins unknown to vcc, __has_built
 build/linux/src/vtest suite builtin-consistency [--bless] # vcc only: per builtin in the C table, __has_builtin, a typed call, -c at -O0..2 and constant folding in C and C++ on arm64 and x86-64; no violation beyond src/test/builtins/consistency-failures.txt (--bless: bench/vcc-builtins-consistency.py; ~1.5 s)
 bench/vcc-builtins-demand.py [-j N]   # which builtins real code references (work/ projects, libc++, clang's intrinsic headers) and what vcc does with each: writes doc/builtins-demand.md (by hand: its inputs are not in the checkout; ~10 s)
 bench/clangdiag.py fetch|stats      # clang's Diagnostic*.td -> work/clang-td/VER/ (once); counts per language
-bench/vcc-diagcov.py [-v] [--missing]   # vcc's diagnostics vs clang's table: coverage, gaps (~1 s)
 bench/vcc-mutate.py -j 6             # one injected error per valid TU, vcc vs clang: first error, follow-ons (~25 s warm)
 bench/vcc-mutate.py show firstloc     # ... the mutants of one category with both compilers' errors
 bench/vcc-mutate.py -j 6 --fix       # ... vcc --fix on every rejected mutant: never worse for clang
