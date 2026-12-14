@@ -16,7 +16,7 @@ on the include path. Each half can specify extra compiler options with
 `/* vcc-flags: ... */`, as in the C runtime suite.
 Each half is built by clang and by vcc, and all four
 combinations are linked with the bare-metal runtime (tests/rt) and run as
-bench/vcc-ctests.py does.  A test passes when every combination exits 0
+bench/ctests_lib.py does.  A test passes when every combination exits 0
 and prints what clang x clang prints; clang x clang failing is a broken
 test.  A line `/* vcc-xfail: TODO item */` in caller.c marks a known bug
 (a pass is XPASS, an error); `/* vcc-xfail-host: ... */` the same for
@@ -46,7 +46,7 @@ x86-64 Linux host (--target x86_64): ms_abi functions against clang.
 import importlib.util, os, re, shutil, sys, tempfile
 
 B = os.path.dirname(os.path.abspath(__file__))
-spec = importlib.util.spec_from_file_location('ct', f'{B}/vcc-ctests.py')
+spec = importlib.util.spec_from_file_location('ct', f'{B}/ctests_lib.py')
 ct = importlib.util.module_from_spec(spec); spec.loader.exec_module(ct)
 D = f'{ct.T}/abi'
 DXX = f'{ct.T}/cxx/abi'	# the C++ tests, listed as cxx/NAME

@@ -84,7 +84,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import hostenv
 from hostenv import BUILD, MINGW_SYSROOT, WINE
 
-_spec = importlib.util.spec_from_file_location('ctests', os.path.join(os.path.dirname(os.path.abspath(__file__)), 'vcc-ctests.py'))
+_spec = importlib.util.spec_from_file_location('ctests', os.path.join(os.path.dirname(os.path.abspath(__file__)), 'ctests_lib.py'))
 ct = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(ct)
 
@@ -139,7 +139,7 @@ XFAIL = {
     ('vcc/dead_results', 'seh'): 'naked is not implemented on x86-64: its asm retq sits in a frame (TODO.md)',
 }
 
-# tcc tests2 that vcc-ctests.py skips but that mean something here
+# tcc tests2 that vtest skips but that mean something here
 TCC_RUN = {'x86 asm', 'win32', 'msvc layout'}
 # tests that cannot work on Windows for a reason the reference run does not show
 WIN64_SKIP = {
@@ -577,7 +577,7 @@ def reference(suite, name, path, flags, wd):
 
 
 def tests(suite, pat):
-    """vcc-ctests.py's suites and src/test/win64 (the Windows-only tests)"""
+    """the vtest suites' suites and src/test/win64 (the Windows-only tests)"""
     ts = [] if suite == 'win64' else ct.tests(suite, pat) if suite else [t for s in ('gcc', 'tcc', 'vcc') for t in ct.tests(s, pat)]
     if suite in (None, 'win64'):
         d = f'{ct.T}/win64'

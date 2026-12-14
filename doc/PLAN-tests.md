@@ -457,28 +457,9 @@ Status by step:
 | T5 | done: gcc, gcc-dg, gcc-execute, tcc, inline, alias, vcc suites; `vcc-x86.py`, `vcc-gcc-dg.py`, `vcc-torture-execute.py` deleted |
 | T6 | arm64 done through the system loader and `ld.lld`, verified under qemu-aarch64 only (no arm64 host here); open: `A64-vlink-glibc` (vlink for aarch64 glibc executables, then the link line moves in process), macOS arm64 (no host) |
 | T7 | done for the VIR, records, diag, C++ front end, native, asm and check families (106 scripts deleted); open: `vir-run-check-a64`, the `cxx-sema` claim modes that need clang, onboarding's render and SARIF layers inside `vcc-mutate.py` |
-| T8 | stale references retargeted (AGENTS.md command list, `.github/workflows/x86.yml`, `bench/refactor.py`'s checks, TODO.md and the plans); `bench/vtestlib.py` and the 105 other scripts are gone.  `vcc-ctests.py` stays for the asan, tsan, macos and musl entries and for the scripts that import it (`vcc-same.py`, `vcc-darwin-s.py`, `vcc-abi.py`, `cxx-c-suites.py`, `vcc-mutate.py`, `debug-coverage.py`, `x86host.py`); `bench/hostenv.py` stays (imported by `refactor.py`, `record-passes.py`, `sqlite/run.py`, `llvm-test-suite/run.py` and others).  Sanitizer presets: `ctest --preset asan|tsan|tsan-vccd|musl|macos|msvc` exist; not run here |
+| T8 | stale references retargeted (AGENTS.md command list, `.github/workflows/x86.yml`, `bench/refactor.py`'s checks, TODO.md and the plans); `bench/vtestlib.py` and the 105 other scripts are gone.  `vcc-ctests.py` stays for the asan, tsan, macos and musl entries and for the scripts that import it (`vcc-same.py`, `vcc-darwin-s.py`, `vcc-abi.py`, `cxx-c-suites.py`, `vcc-mutate.py`, `debug-coverage.py`, `x86host.py`); `bench/hostenv.py` stays as the one shared host-paths helper (LLVM tools, work/, build dir, MinGW sysroot, Wine, `cmake_build`): ~75 scripts import it and each uses different pieces, so inlining would copy it 75 times; it is not a test library and no `bench/vtestlib.py` remains.  Sanitizer presets: `ctest --preset asan|tsan|tsan-vccd|musl|macos|msvc` exist; not run here |
 
-Unreferenced, candidates for removal (nothing in CI, the docs or another script names them; the user decides):
-
-| script | purpose |
-|---|---|
-| `alloc-compare.py` | register allocation quality, vcc against clang and gcc, per function, from -S output |
-| `cxx-deep.py` | deep expression shapes in the C++ front end (long operator chains, comma lists) |
-| `cxx-libcxx-tests.py` | libc++'s own test suite (libcxx/test/std) through vpp |
-| `frame-sizes.py` | per-function stack frames of one TU, vpp -S against clang -S |
-| `libcxx-build.py` | compile libc++ and libc++abi themselves with vpp and link them |
-| `test-vcc-small.py` | LLVM directory selection and upstream output comparator check |
-| `vcc-bodies.py` | how much of what the parser sees is header function bodies a TU never uses |
-| `vccdm.py` | kernel TUs through one private vccd by several process groups (Q-SCHED-01) |
-| `vcc-kbuild.py` | build the kernel with vcc's code generator, link with kbuild/lld |
-| `vcc-kernel-time.py` | vpp child CPU time during kbuild (standalone, no server cache) |
-| `vcc-mulconst-parity.py` | O0/VCC_NOOPT and overflow-builtin controls against a frozen compiler |
-| `vcc-opt-cost.py` | bounded four-target O2 compiler-work gate by Callgrind Ir |
-| `vcc-x86-unwind-locals.py` | recover promoted x86 callee-save registers through libgcc's unwinder |
-| `vir-clones.py` | semantic clones in vcc's own sources, found through VIR |
-| `vld-rcmp.py` | (no docstring) vld relocation comparison |
-| `vlink-msvc-directives.py` | MSVC COFF /MERGE directives against the Windows PE linker |
+Unreferenced scripts: the 16 that nothing named (`alloc-compare`, `cxx-deep`, `cxx-libcxx-tests`, `frame-sizes`, `libcxx-build`, `test-vcc-small`, `vcc-bodies`, `vccdm`, `vcc-kbuild`, `vcc-kernel-time`, `vcc-mulconst-parity`, `vcc-opt-cost`, `vcc-x86-unwind-locals`, `vir-clones`, `vld-rcmp`, `vlink-msvc-directives`) are deleted (in git history); a rescan of `bench/**/*.py` for their basenames in the CMake files, AGENTS.md, ci, .github, bench, src/tools, doc and TODO.md finds no other.
 
 `ctest --preset generic -j 8` (109 tests, 79 s wall; it runs without work/ corpora here): 106 pass.  Failures found and
 fixed: `cxx-spec-refs` (a `[ext:clang]` comment in `decl-specifier.cpp` named no extension: now `[impl.clang]`) and
@@ -521,3 +502,20 @@ Not run in this session: `ctest --preset arm64`, `macos`, `musl`, `msvc`, `asan`
   build (39 steps; 5 cases, 0.9 s); mutated expectations (an expected rewrite, the outline, the renamed
   destructor, a refusal that no longer refuses, the program's exit status) each fail.  ctest: `build-vref` (fixture) and
   `vref`; the arm64 job's `vref` entry runs the suite after its `build-vref` fixture.
+
+## T9: vcc-ctests.py retired (branch `tests/retire-ctests`, 2026-12-14)
+
+- asan and tsan: `ctests-vcc` (`bench/vcc-ctests.py --suite vcc`, `VCC_TIMEOUT_SCALE=6`) became `vtest-vcc` (asan also `-O 1`) running
+  `vtest suite vcc` from the sanitizer tree (`vcc-asan`/`vcc-tsan` presets build vtest).
+- musl: dropped, with the reason: vtest's loader is glibc's (`VCC_HOST_GLIBC`, src/CMakeLists.txt), so the C suites cannot run on a musl
+  host.  The job keeps what needs no loader: `task-test`, `virtest --selftest`, and `vpp -c` at -O0..3 plus a vlink link of a program
+  (not run).  Coverage lost: vcc's arm64 code generation as built by clang on musl, run over the C suites.
+- macos: unchanged, still `bench/vcc-ctests.py` (asan and tsan trees too).  vtest does not build on macOS (glibc loader, no Mach-O
+  loader/host probe) and there is no Mac here to test a Darwin path on, so none was written.  `vcc-ctests.py` is reduced to the runner
+  proper (`suite_flags`, `reference`, `one`, `init`, main); what is shared is `bench/ctests_lib.py`.
+- Importers (`vcc-abi.py`, `cxx-c-suites.py`, `cxx-run-flags.py`, `x86host.py`, `debug-coverage.py`, `vir-failures.py`, `vcc-win64.py`)
+  load `ctests_lib.py`; `refactor.py` and `vir-passes.py --bisect` run `vtest suite` instead.  `vcc-ctests.py`,
+  `test-runtime-exceptions.py` and `test-runtime-oracle.py` stay for macOS until a Darwin vtest exists.
+- Verified here (x86-64 glibc): `vtest suite vcc` in the vcc-asan tree at -O2 and -O1 (532 passed each) and `suite cxx-run -O 2` with
+  `VCC_VMREG_CHECK=1` (2880 passed, 1 xfail), in the vcc-tsan tree `suite vcc` (532 passed); `ctest --preset vtest -L fast`
+  57/57.  Not run: `ctest --preset asan|tsan|musl|macos` as presets (only their commands), anything on arm64, musl or macOS.

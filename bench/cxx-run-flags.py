@@ -4,7 +4,7 @@ builds and runs the programs themselves."""
 import importlib.util, os
 
 B = os.path.dirname(os.path.abspath(__file__))
-spec = importlib.util.spec_from_file_location('ct', f'{B}/vcc-ctests.py')
+spec = importlib.util.spec_from_file_location('ct', f'{B}/ctests_lib.py')
 ct = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(ct)
 
