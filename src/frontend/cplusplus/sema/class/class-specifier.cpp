@@ -3475,7 +3475,7 @@ AnalysisResult SemanticAnalysis::member_declarators(
         if (last_declared && satisfied && has_trailing_requires(n, d))
             result = worse(result, unordered_constraints(c, n, last_declared));
         /* (declared only: with no requires-clause of its own) */
-        if (last_declared && d.is_token() == false &&
+        if (last_declared && !d.is_token() &&
             !d.is(SyntaxKind::MemberDeclarator) &&
             shadow_assignment(c, last_declared))
             entity_table[last_declared].constraint_unsatisfied = true;

@@ -6899,13 +6899,12 @@ bool Emitter::declared_variable(const SemanticNode &n)
         /* [stmt.dcl]/3: a static initialized before the program runs and
            never destroyed has no code: its symbol holds its value */
         QualifiedType element;
-        if ((a.element_destructor(x.type, element) ||
-             (declared.initializer() &&
-              !constants.static_initialized(declared.initializer()))) &&
-            /* (one no path reaches has no guard, as clang makes none) */
-            !b->is_terminated() && !guarded_static(n))
-            return false;
-        return true;
+        bool needs_code =
+            a.element_destructor(x.type, element) ||
+            (declared.initializer() &&
+             !constants.static_initialized(declared.initializer()));
+        /* (one no path reaches has no guard, as clang makes none) */
+        return !needs_code || b->is_terminated() || guarded_static(n);
     }
     if (a.variable_length_array(x.type)) {
         if (x.details().gnu_cleanup)
@@ -13794,7 +13793,7 @@ bool Emitter::small_constant(SemanticIndex index, uint64_t &value) const
     };
     switch (preprocessing_op_or_punc_primary(n.operator_token())) {
     case PreprocessingOpOrPunc::Greater:
-        value = less() == false && left != right;
+        value = !less() && left != right;
         return true;
     case PreprocessingOpOrPunc::GreaterEqual:
         value = !less();

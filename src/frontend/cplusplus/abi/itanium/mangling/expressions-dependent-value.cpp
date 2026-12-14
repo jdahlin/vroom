@@ -79,9 +79,7 @@ bool ItaniumMangler::expression_of_dependent_value(EntityIndex d)
     }
     if (is(Form::StaticMember)) {
         /* a static data member: an external name, L_Z <encoding> E */
-        if (!expr_primary_external(entity_index_in(x.name)))
-            return false;
-        return true;
+        return expr_primary_external(entity_index_in(x.name));
     }
     if (is(Form::LogicalNot)) {
         enc.write(ItaniumOperator::NtLogicalNot);

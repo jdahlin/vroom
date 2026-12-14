@@ -2403,18 +2403,6 @@
   "src/server/cxx-prefix-worker.cpp": 1,
   "src/server/dispatch.cpp": 1
  },
- "readability-simplify-boolean-expr": {
-  "src/arch/x64/as/sse.cpp": 1,
-  "src/as/symbol.cpp": 1,
-  "src/frontend/c/builtins-fold.cpp": 1,
-  "src/frontend/c/expression.cpp": 1,
-  "src/frontend/cplusplus/abi/itanium/mangling/expressions-dependent-value.cpp": 1,
-  "src/frontend/cplusplus/abi/itanium/mangling/expressions.cpp": 1,
-  "src/frontend/cplusplus/sema/class/class-specifier.cpp": 1,
-  "src/frontend/cplusplus/sema/expression/binary-expression.cpp": 1,
-  "src/frontend/cplusplus/vir-build/function.cpp": 2,
-  "src/ld/address-values.cpp": 1
- },
  "readability-suspicious-call-argument": {
   "src/bin/vpp/rename-symbol.cpp": 1,
   "src/frontend/cplusplus/emit/exceptions.cpp": 1,

@@ -1266,9 +1266,7 @@ bool SemanticAnalysis::arithmetic_conversion_of(const ExpressionMeaning &e,
         found = plain;
     }
     to = found;
-    if (found.unqualified())
-        return true;
-    return false;
+    return static_cast<bool>(found.unqualified());
 }
 
 /*
