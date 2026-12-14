@@ -5417,7 +5417,10 @@ bool Emitter::asm_statement(const SemanticNode &n)
         for (; *c; c++) {
             if (*c == '&') {
                 early = true;
-            } else if (*c == '%') {
+            } else if (*c == '%' || *c == ',') {
+                /* [ext:gnu_asm] '%': commutative; ',' separates alternatives
+                   ("r,m"): the operand may take any of them, as the union
+                   of their classes ("rm") */
                 continue;
             } else if (*c >= '0' && *c <= '9' && !made.output) {
                 made.tied = made.tied * (made.tied > 0) * 10 + (*c - '0');
