@@ -54,7 +54,7 @@ class DeclaratorClaims
     /* the claims of the declarations under n */
     void write(SyntaxRef n)
     {
-        declarations(n, 0, false);
+        declarations(n, nullptr, false);
     }
 
   private:
@@ -86,7 +86,7 @@ class DeclaratorClaims
     /* what [dcl.meaning] finds in a declarator */
     struct Declared {
         bool has_id = false;
-        TokenIndex id_first = 0, id_end = 0;
+        TokenIndex id_first = nullptr, id_end = nullptr;
         Outermost last = Outermost::None;
     };
 

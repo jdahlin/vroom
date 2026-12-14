@@ -22,8 +22,7 @@ VPRIV uint64_t headers_size(ld::Context *ctx)
     } else {
         selected = ctx->layout.program_headers.n;
     }
-    return sizeof(ld::ElfFileHeader) +
-           static_cast<uint64_t>(selected) * sizeof(ld::ElfProgramHeader);
+    return sizeof(ld::ElfFileHeader) + selected * sizeof(ld::ElfProgramHeader);
 }
 
 /* ---------------- section assignment ---------------- */
@@ -232,8 +231,7 @@ VPRIV int rank_proximity(int a, int b)
     if (a == b) {
         return 32;
     }
-    return std::countl_zero(
-        static_cast<unsigned>(static_cast<unsigned>(a ^ b)));
+    return std::countl_zero(static_cast<unsigned>(a ^ b));
 }
 
 /* the rank of a script output section, from its first input section */

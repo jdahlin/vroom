@@ -338,7 +338,7 @@ class SyntaxTree
        module-declaration) */
     void declarations(OwnedArray<NodeIndex> *out) const;
 
-    NodeIndex root = 0;
+    NodeIndex root = nullptr;
 
   private:
     void retire_unparsed(NodeIndex at);
@@ -445,12 +445,12 @@ class DeclaredNames
     /* [basic.scope.declarative]/1: the name is introduced into the current
        declarative region; a class-name with the region of its
        member-specification ([class.pre]/1), when it has one */
-    void declare(uint32_t name, NameKind kind, ScopeIndex region = 0,
+    void declare(uint32_t name, NameKind kind, ScopeIndex region = nullptr,
                  bool dependent = false);
     /* ... into another region: an elaborated-type-specifier's
        ([basic.scope.pdecl]/7), a class defined by a qualified name */
     void declare_in(ScopeIndex in, uint32_t name, NameKind kind,
-                    ScopeIndex region = 0, bool dependent = false);
+                    ScopeIndex region = nullptr, bool dependent = false);
     /* [basic.scope.temparam]/1: a template parameter, in the
        template-parameter scope that is current; dependent: it is a type or
        template whose members are not known until it is substituted
@@ -692,18 +692,18 @@ class DeclaredNames
         OwnedArray<Searched> searched_with;
         /* a class's region with all its members ([class.mem]/6), 0 when
            there is none yet */
-        ScopeIndex complete = 0;
+        ScopeIndex complete = nullptr;
         /* the namespace's unnamed namespace, 0 when none yet
            ([namespace.unnamed]/1: every unnamed-namespace-definition of a
            scope extends the one) */
-        ScopeIndex unnamed = 0;
+        ScopeIndex unnamed = nullptr;
         bool dependent_base = false;
         /* a base the parser could not resolve to a class (an alias
            template's specialization, a decltype) */
         bool unknown_base = false;
     };
     OwnedObjects<Scope, ScopeIndex> scopes;
-    ScopeIndex current_scope = 0;
+    ScopeIndex current_scope = nullptr;
     /* each change, to undo: a declaration added (where) or a scope searched
        with another (where, with the high bit) */
     OwnedArray<uint32_t> journal;
@@ -839,9 +839,9 @@ enum class Derivation : uint8_t {
 };
 
 struct DeclaratorFacts {
-    NodeIndex node = 0;
+    NodeIndex node = nullptr;
     /* the declarator-id, if there is one (an abstract-declarator has none) */
-    TokenIndex id_first = 0, id_last = 0;
+    TokenIndex id_first = nullptr, id_last = nullptr;
     bool has_id = false, qualified_id = false;
     /* the identifier the declarator declares, when it is one (0: none or
        qualified or an operator-function-id) */
@@ -852,12 +852,12 @@ struct DeclaratorFacts {
     /* the function parameter scope of the declarator's last
        parameters-and-qualifiers ([basic.scope.param]/1) */
     bool has_parameters = false;
-    ScopeIndex parameters = 0;
+    ScopeIndex parameters = nullptr;
     /* the declarator-id is a qualified-id naming a member of a class the
        parser knows: the names after it are looked up in that class too
        ([basic.scope.class]/1, [class.mfct]/2, [class.static.data]/3) */
     bool has_member_of = false;
-    ScopeIndex member_of = 0;
+    ScopeIndex member_of = nullptr;
     /* the declarator-id is a template-id ([temp.expl.spec], partial
        specializations of variable templates): it declares no new name */
     bool template_id = false;
@@ -868,9 +868,9 @@ struct DeclaratorFacts {
 
 /* what a decl-specifier-seq said that the rest of the declaration needs */
 struct DeclSpecifierFacts {
-    NodeIndex node = 0;
+    NodeIndex node = nullptr;
     bool typedef_ = false;
-    TokenIndex typedef_at = 0;
+    TokenIndex typedef_at = nullptr;
     bool has_defining_type_specifier = false;
     /* a class-specifier, enum-specifier or elaborated-type-specifier, which
        may be all a declaration declares ([dcl.pre]/5) */
@@ -895,14 +895,14 @@ struct DeclSpecifierFacts {
     bool elaborated_attributes = false;
     /* out: the region of the class a type-name in the sequence names (0:
        none, or not known) */
-    ScopeIndex type_region = 0;
+    ScopeIndex type_region = nullptr;
     /* decl-specifier attribute-specifier-seq: the sequence ends with one */
     bool trailing_attributes = false;
-    TokenIndex elaborated_attributes_at = 0;
-    TokenIndex elaborated_at = 0;
+    TokenIndex elaborated_attributes_at = nullptr;
+    TokenIndex elaborated_at = nullptr;
     /* [dcl.friend], [class.static] */
     bool friend_ = false, static_ = false;
-    TokenIndex friend_at = 0;
+    TokenIndex friend_at = nullptr;
     /* in: the class whose member-declaration this is, when it has a name:
        that name before ( is a constructor's declarator-id ([class.ctor]/1),
        not a decl-specifier */
@@ -945,7 +945,7 @@ struct AttributeFacts {
     /* the first of the standard's attributes or an alignment-specifier:
        where it is and the subclause that says what it applies to */
     bool standard = false;
-    TokenIndex standard_at = 0;
+    TokenIndex standard_at = nullptr;
     const char *standard_subclause = "";
 };
 
@@ -1012,7 +1012,7 @@ class Parser
     void prefix_declarations(OwnedArray<NodeIndex> *out);
     bool unit_begun = false;
     size_t unit_mark = 0;
-    TokenIndex unit_first = 0;
+    TokenIndex unit_first = nullptr;
     /* [module] */
     bool at_phase4_keyword(PreprocessingTokenKind kind, unsigned ahead = 0);
     bool at_module_declaration();
@@ -1036,7 +1036,7 @@ class Parser
     /* the implementation, one file per subclause */
 
     /* ---- parse/parser.cpp: the tokens, building nodes, tentative parsing */
-    TokenIndex position = 0;
+    TokenIndex position = nullptr;
     const Token &peek(unsigned ahead = 0)
     {
         if (split_active && !ahead)
@@ -1091,7 +1091,7 @@ class Parser
        the parse failed and what it expected there, for the diagnostic
        that reports it (driver/compile.cpp) */
     struct UnparsedReason {
-        TokenIndex first = 0, at = 0;
+        TokenIndex first = nullptr, at = nullptr;
         /* (none: "") */
         const char *expected = "", *subclause = "";
         bool later_step = false;
@@ -1124,7 +1124,7 @@ class Parser
     /* the current declaration went past the limit, at this token: its
        diagnostic is this one, whatever a tentative parse made of it */
     bool nesting_limit_exceeded = false;
-    TokenIndex nesting_limit_at = 0;
+    TokenIndex nesting_limit_at = nullptr;
     /* the tentative parses of the current declaration, and the most it may
        make: past them it is refused as nesting past the limit is (a
        grammar that backtracks exponentially fails, it does not hang) */
@@ -1192,7 +1192,7 @@ class Parser
         bool beyond_step = false;
         /* beyond_step: the parsing function that met it (-fcxx-debug-fallbacks) */
         const char *beyond_where = "";
-        TokenIndex at = 0;
+        TokenIndex at = nullptr;
         const char *expected = "", *subclause = "";
         /* parse_expected: "expected WHAT"; parse_violation: a rule the
            tokens break, quoted */
@@ -1400,7 +1400,7 @@ class Parser
        the identifier names a type in the scope the lookup finds */
     bool type_name_follows(unsigned ahead);
     NodeIndex simple_type_specifier_with_name();
-    ScopeIndex last_type_region = 0;
+    ScopeIndex last_type_region = nullptr;
     NodeIndex elaborated_or_class_specifier(DeclSpecifierFacts &facts);
     /* explicit ( constant-expression ) ([dcl.fct.spec]) */
     NodeIndex explicit_specifier();

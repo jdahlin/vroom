@@ -1452,14 +1452,6 @@
   "src/include/arch/x64/x86features-data.inc": 79,
   "src/include/frontend/cplusplus/syntax-views.inc": 304
  },
- "modernize-use-nullptr": {
-  "src/frontend/cplusplus/abi/itanium/mangling/mangling-internal.h": 14,
-  "src/frontend/cplusplus/dump/declarator-claims.h": 3,
-  "src/frontend/cplusplus/parser/statement/ambiguity-resolution.h": 1,
-  "src/include/frontend/cplusplus/parse.h": 25,
-  "src/include/frontend/cplusplus/sema.h": 296,
-  "src/include/frontend/cplusplus/syntax.h": 4
- },
  "readability-enum-initial-value": {
   "src/arch/x64/codegen/x64-internal.h": 1,
   "src/platform/darwin/macho-linker.cpp": 1,
@@ -1476,11 +1468,6 @@
  },
  "readability-redundant-casting": {
   "src/arch/a64/as/sve.inc": 3,
-  "src/arch/a64/ld/relocation-apply.cpp": 1,
-  "src/arch/x64/ld/relocation.cpp": 4,
-  "src/include/common/bigint.h": 1,
-  "src/include/common/softfloat.h": 2,
-  "src/ld/section-placement.cpp": 2,
   "src/platform/win/pe-input.cpp": 1,
   "src/platform/win/pe-write.cpp": 1,
   "src/server/diagnostics-store.cpp": 1

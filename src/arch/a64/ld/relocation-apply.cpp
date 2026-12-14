@@ -315,9 +315,8 @@ VPRIV void a64_ld_input_section_relocate(ld::Context *ctx, uint32_t si,
                         .globals[o->global_slots[symi - o->first_global_index]]
                         .got_index;
             }
-            uint64_t slot =
-                ld::input_section_address(ctx, ctx->output.got_section,
-                                          8 * static_cast<uint64_t>(selected));
+            uint64_t slot = ld::input_section_address(
+                ctx, ctx->output.got_section, 8 * selected);
             if (type == ld::RAarch64Ld64GotLo12Nc) {
                 a64_ld_instruction_immediate_store(
                     loc, 0xfffu << 10,
