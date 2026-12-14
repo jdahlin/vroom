@@ -460,7 +460,7 @@ void CSymbolTable::gnu_attributes(EntityIndex e, uint32_t s)
        when it goes out of scope (C's code generator does it at each way
        out of the scope) */
     if (a.cleanup) {
-        uint32_t function = symbol(a.cleanup, 0);
+        uint32_t function = symbol(a.cleanup, {});
         if (function)
             cc::ast_builder_symbol_cleanup(c, s, function);
         /* (the enclosing function calls it) */
