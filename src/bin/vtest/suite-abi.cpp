@@ -74,6 +74,12 @@ void collect_abi(const Host &h, const Options &o, Collected *out)
             free(callee);
             continue;
         }
+        const bool x86 = !strcmp(h.cpu, "x86_64");
+        if (!x86 &&
+            (!strncmp(name, "avx", 3) || !strcmp(name, "msabi_calls"))) {
+            case_drop(out, name, "an x86-64 ABI test");
+            continue;
+        }
         if (!strncmp(name, "avx512", 6) && !cpu_has("avx512bw")) {
             case_drop(out, name, "this host has no AVX-512");
             continue;
@@ -98,7 +104,7 @@ void collect_abi(const Host &h, const Options &o, Collected *out)
         second.add() = text_dup("callee.c");
         compile_add(&c, second.v, second.n);
         c.xfail = directive_text(caller_source, "vcc-xfail");
-        if (!c.xfail)
+        if (!c.xfail && x86)
             c.xfail = directive_text(caller_source, "vcc-xfail-x86");
     }
 }

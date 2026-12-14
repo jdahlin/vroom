@@ -145,16 +145,21 @@ void c_native_flags(const Host &h, const Options &o, Array<char *> *flags,
     }
     flags->add() = text_dup("-isystem");
     flags->add() = text_format("%s/freestanding", h.headers);
-    if (!strcmp(
-            h.cpu,
-            "aarch64")) { /* vcc's own <arm_neon.h>, <arm_sve.h>, <arm_acle.h> */
+    const bool arm64 = !strcmp(h.cpu, "aarch64");
+    if (arm64) { /* vcc's own <arm_neon.h>, <arm_sve.h>, <arm_acle.h> */
         flags->add() = text_dup("-isystem");
         flags->add() = text_dup(h.headers);
     }
-    if (hosted &&
-        !strcmp(
-            h.cpu,
-            "aarch64")) { /* the system's glibc headers: the cross sysroot's, else the multiarch directory */
+    if (arm64 &&
+        h.libgcc) { /* gcc's <unwind.h> (x86-64's default directories have it), last in the search */
+        char *include = text_dup(h.libgcc);
+        *strrchr(include, '/') = 0;
+        flags->add() = text_dup("-idirafter");
+        flags->add() = text_format("%s/include", include);
+        free(include);
+    }
+    if (arm64 &&
+        hosted) { /* the system's glibc headers: the cross sysroot's, else the multiarch directory */
         flags->add() = text_dup("-isystem");
         if (h.sysroot)
             flags->add() = text_format("%s/include", h.sysroot);

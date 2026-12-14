@@ -621,8 +621,18 @@ int suite_main(int argc, char **argv)
                 passed = false;
                 r.stage = "symbols";
                 r.detail = text_dup(why);
+            } else if (expect_arch && !want) {
+                /* (no x86-64 symbols file: nothing is checked, and arm64 starts none) */
             } else if (!want || strcmp(got, want)) {
                 if (o.bless) {
+                    if (expect_arch && !strstr(c.symbols_path, expect_arch)) {
+                        /* (arm64's differing symbols: NAME.aarch64.symbols, the x86-64 file stays) */
+                        char *dot = strrchr(c.symbols_path, '.');
+                        c.symbols_path =
+                            text_format("%.*s.%s.symbols",
+                                        static_cast<int>(dot - c.symbols_path),
+                                        c.symbols_path, expect_arch);
+                    }
                     FILE *f = fopen(c.symbols_path, "wb");
                     if (f) {
                         fputs(got, f);

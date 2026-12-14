@@ -1,0 +1,7 @@
+_Z4bitsu6__bf16 weak comdat
+_Z4fromt weak comdat
+_ZL4showPKcu6__bf16 local
+_ZL5showhPKcDF16_ local
+_ZZ4mainE1s local
+_ZZ4mainE2sw local
+main global

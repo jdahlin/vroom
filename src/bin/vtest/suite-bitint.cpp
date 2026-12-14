@@ -68,8 +68,16 @@ void collect_bitint(const Host &h, const Options &o, Collected *out)
                 format[4] = ' ';
             char *name =
                 text_format("float/%s-%s", width, stem + 6 + strlen(width) + 1);
+            const bool x86 = !strcmp(h.cpu, "x86_64");
+            if (!x86 && !strcmp(format, "__float128")) {
+                case_drop(out, name, "__float128 is an x86-64 type");
+                continue;
+            }
             Case &c =
                 native_case_add(h, o, out, "bitint", name, path, flags, false);
+            if (!x86 && !strcmp(format, "long double"))
+                c.xfail = text_dup("TODO.md arm64 under vtest: _BitInt <-> "
+                                   "binary128 long double conversions");
             Array<char *> more = flags;
             more.add() = text_format("-DWIDTH=%s", width);
             more.add() = text_format("-DFP=%s", format);
@@ -156,7 +164,7 @@ void collect_bitint(const Host &h, const Options &o, Collected *out)
                 Case &c = native_case_add(h, o, out, "bitint", name, caller,
                                           flags, false);
                 source_add(h, o, &c, flags, callee);
-                if (align == 32)
+                if (align == 32 && !strcmp(h.cpu, "x86_64"))
                     c.xfail = text_dup("TODO.md: _BitInt remaining operations: "
                                        "a 32-aligned _BitInt(500) argument on "
                                        "the stack is not 32-aligned");

@@ -7,9 +7,6 @@ torture/memcpy-1	drop	x86-64 xfail that still fails on arm64 at -O3 (the level i
 torture/pr50092	unlist	passes on arm64 at -O0..-O2
 torture/pr50092	drop	x86-64 xfail that still fails on arm64 at -O3 (the level is not part of the entry)
 builtin-addc-1	xfail	TODO.md arm64 under vtest: __builtin_addc aborts
-cleanup-12	xfail	TODO.md arm64 under vtest: unwind.h is not on the arm64 include path
-cleanup-13	xfail	TODO.md arm64 under vtest: unwind.h is not on the arm64 include path
-cleanup-5	xfail	TODO.md arm64 under vtest: unwind.h is not on the arm64 include path
 sms-12	drop	clang-rejects: --param
 torture/builtin-convert-1	drop	TODO.md arm64 under vtest: __builtin_lceill undeclared at -O1 and -O2
 torture/builtin-convert-2	drop	TODO.md arm64 under vtest: __builtin_lceil undeclared at -O1 and -O2

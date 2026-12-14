@@ -135,30 +135,21 @@ void cxx_runtime_add(const Host &h, Case *c)
     char *runtime_headers =
         text_format("%s/src/test/rt/include", h.source_root);
     char *headers = text_format("%s/freestanding", h.headers);
-    const std::array<const char *, 8> argv = {"--target=x86_64-linux-gnu",
-                                              "-nostdinc",
-                                              "-I",
-                                              runtime_headers,
-                                              "-isystem",
-                                              headers,
-                                              "-O2",
-                                              source};
+    char *target = text_format("--target=%s", h.triple);
+    const std::array<const char *, 8> argv = {
+        target,     "-nostdinc", "-I",  runtime_headers,
+        "-isystem", headers,     "-O2", source};
     compile_add(c, argv.data(), static_cast<int>(argv.size()));
     free(headers);
     free(runtime_headers);
     free(source);
+    free(target);
 }
 
 /* the system's libstdc++ (the unwinder and the exception functions of programs with -fexceptions), or null */
-const char *cxx_library_find()
+const char *cxx_library_find(const Host &h)
 {
-    static constexpr std::array<const char *, 3> candidates = {
-        "/usr/lib/x86_64-linux-gnu/libstdc++.so.6",
-        "/lib/x86_64-linux-gnu/libstdc++.so.6", "/usr/lib64/libstdc++.so.6"};
-    for (const char *path : candidates)
-        if (file_exists(path))
-            return path;
-    return nullptr;
+    return h.libstdcxx;
 }
 
 void add_program(const Host &h, const Options &o, Collected *out,
@@ -176,7 +167,7 @@ void add_program(const Host &h, const Options &o, Collected *out,
         hosted |= !strcmp(own[i], "-fexceptions");
     const char *cxx_library = nullptr;
     if (hosted) { /* exceptions: libstdc++'s run time (the unwinder, __cxa_throw), the system's loader */
-        cxx_library = cxx_library_find();
+        cxx_library = cxx_library_find(h);
         if (!cxx_library) {
             case_drop(out, name, "needs libstdc++.so.6 (exceptions)");
             free(source);
@@ -226,6 +217,19 @@ void add_program(const Host &h, const Options &o, Collected *out,
     runtime_source_add(h, &c);
     cxx_runtime_add(h, &c);
     c.xfail = directive_text(source, "cxx-run-xfail");
+    if (c.xfail &&
+        expect_arch) { /* an x86-64 gap that arm64 does not have: xfail-aarch64.tsv, NAME TAB pass TAB why */
+        static Array<SkipEntry> passes;
+        static bool read = false;
+        if (!read) {
+            read = true;
+            char *file = text_format("%s/src/test/cxx/run/xfail-aarch64.tsv",
+                                     h.source_root);
+            skip_table_read(file, &passes);
+        }
+        if (skip_find(passes, name))
+            c.xfail = nullptr;
+    }
     if (c.xfail) {
         /* cxx-run-xfail-levels: 23: the known failure is at -O2 and -O3 only */
         if (char *levels = directive_text(source, "cxx-run-xfail-levels")) {
@@ -236,8 +240,14 @@ void add_program(const Host &h, const Options &o, Collected *out,
     }
     /* at -O0 the object defines the symbols NAME.symbols lists (above -O0 an inlined function may be gone) */
     if (!strcmp(o.level, "-O0")) {
-        auto stem = static_cast<int>(strlen(c.expect_path) - strlen("expect"));
-        char *symbols = text_format("%.*ssymbols", stem, c.expect_path);
+        auto stem = static_cast<int>(strrchr(path, '.') - path);
+        char *symbols = text_format("%.*s.symbols", stem, path);
+        if (expect_arch) {
+            char *arch_symbols =
+                text_format("%.*s.%s.symbols", stem, path, expect_arch);
+            if (file_exists(arch_symbols))
+                symbols = arch_symbols;
+        }
         if (o.bless || file_exists(symbols))
             c.symbols_path = symbols;
     }
@@ -301,7 +311,7 @@ void line_words(const char *source, const char *name, Array<char *> *flags)
    bench/vcc-eh.py are gone; the -fvir-report markers and the arm64 and --lsda modes stay there. */
 void collect_eh(const Host &h, const Options &o, Collected *out)
 {
-    const char *cxx_library = cxx_library_find();
+    const char *cxx_library = cxx_library_find(h);
     char *dir = text_format("%s/src/test/eh", h.source_root);
     char **names = nullptr;
     int n = directory_names(dir, "", &names);
@@ -396,6 +406,12 @@ void collect_cxx_abi(const Host &h, const Options &o, Collected *out)
         if (!strstr(caller_source, "abi-cxx-x86_64")) {
             case_drop(out, names[i], "arm64 Linux only");
             continue;
+        }
+        if (expect_arch) { /* `vcc-skip-arm64: WHY` in caller.cpp: the old arm64 runs left it out */
+            if (char *why = directive_text(caller_source, "vcc-skip-arm64")) {
+                case_drop(out, names[i], why);
+                continue;
+            }
         }
         Case &c = case_add(out, "cxx-abi", names[i], caller, o);
         const std::array<const char *, 2> sources = {caller, callee};

@@ -1,0 +1,22 @@
+_GLOBAL__sub_I_static_member_template_destructor.cpp local
+_ZGVN13UninitializedIcE4selfE weak
+_ZGVN5Plain4selfE weak
+_ZGVN6HolderIiE4selfE weak
+_ZGVN6HolderIiE5plainE weak
+_ZN13UninitializedIcE4selfE weak comdat
+_ZN5NoisyIcEC2Ei weak comdat
+_ZN5NoisyIcED2Ev weak comdat
+_ZN5NoisyIiEC2Ei weak comdat
+_ZN5NoisyIiED2Ev weak comdat
+_ZN5Plain4selfE weak comdat
+_ZN6HolderIiE4selfE weak comdat
+_ZN6HolderIiE5plainE weak comdat
+_ZN7DefaultI13UninitializedIcEED2Ev weak comdat
+_ZN7DefaultI6HolderIiEED2Ev weak comdat
+__cxx_global_var_init local
+__cxx_global_var_init.1 local
+__cxx_global_var_init.2 local
+__cxx_global_var_init.3 local
+__cxx_global_var_init.4 local
+global global
+main global
