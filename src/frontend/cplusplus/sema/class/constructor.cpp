@@ -4335,6 +4335,13 @@ AnalysisResult SemanticAnalysis::implicit_special_members(EntityIndex c,
         /* [dcl.fct.def.default]/2: X(const X&) = default where the
            implicit one would be X(X&): ill-formed before C++20, deleted
            from C++20 (not analysed) */
+        if (nonconst_copy && entity_table[c].defaulted_copy_constructor &&
+            tokens.files.behavior.edition < StandardEdition::Cplusplus20)
+            return ill_formed(n,
+                              "an explicitly defaulted X(const X&) whose "
+                              "implicit declaration would take a non-const "
+                              "reference is ill-formed",
+                              "dcl.fct.def.default");
         if (nonconst_copy && entity_table[c].defaulted_copy_constructor)
             return not_supported_because(
                 n, "dcl.fct.def.default",
