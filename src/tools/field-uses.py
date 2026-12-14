@@ -130,14 +130,14 @@ def make_commands(cfg, tmp, jobs):
     return res
 
 
-def run_tu(job, sel, v++, root):
+def run_tu(job, sel, vxx, root):
     cwd, flags, source = job
     env = dict(os.environ)
     env.update(ENV)
     if source.endswith('.cpp'):
         flags = [*flags, '-x', 'c']
     env['VCC_FIELD_USES'] = sel
-    p = subprocess.run(['nice', '-n', '10', v++, '-fsyntax-only', '-w'] + flags + [source], cwd=cwd, env=env, capture_output=True, text=True)
+    p = subprocess.run(['nice', '-n', '10', vxx, '-fsyntax-only', '-w'] + flags + [source], cwd=cwd, env=env, capture_output=True, text=True)
     return job, p
 
 
@@ -217,7 +217,7 @@ def merge_files(paths):
     return seen
 
 
-def run(selection, configs, jobs, v++, build, root, commands=None):
+def run(selection, configs, jobs, vxx, build, root, commands=None):
     tmp = f'{R}/build/field-uses-tmp'
     if commands is None and build:
         subprocess.run(['make', '-C', f'{R}/src', '-j', str(jobs), 'vcc'], check=True, capture_output=True)
@@ -240,12 +240,12 @@ def run(selection, configs, jobs, v++, build, root, commands=None):
     sel = os.path.abspath(selection)
     for cfg, tus in work:
         with ThreadPoolExecutor(jobs) as ex:
-            results = list(ex.map(lambda j: run_tu(j, sel, v++, root), tus))
+            results = list(ex.map(lambda j: run_tu(j, sel, vxx, root), tus))
         recs = []
         for (cwd, flags, source), p in results:
             lines = [l.split('\t') for l in p.stdout.splitlines() if l]
             if p.returncode or any(l[0] == 'tu' and l[2] != 'ok' for l in lines):
-                failed.append(f'{cfg}: {source} (in {os.path.relpath(cwd, root)}) exit {p.returncode}\n  {" ".join([v++, "-fsyntax-only"] + flags + [source])}\n{p.stderr[:600]}')
+                failed.append(f'{cfg}: {source} (in {os.path.relpath(cwd, root)}) exit {p.returncode}\n  {" ".join([vxx, "-fsyntax-only"] + flags + [source])}\n{p.stderr[:600]}')
                 continue
             recs += [normalise(l, cwd, root) for l in lines]
         reports.append((recs, [cfg]))
@@ -268,8 +268,8 @@ def main():
     jobs = int(opt('-j', '4'))
     root = opt('--root', R)
     commands = opt('--commands')
-    v++ = opt('--bin-dir')
-    v++ = f'{os.path.abspath(v++)}/v++' if v++ else f'{build_dir()}/v++'
+    vxx = opt('--bin-dir')
+    vxx = f'{os.path.abspath(vxx)}/v++' if vxx else f'{build_dir()}/v++'
     build = '--no-build' not in av
     av = [a for a in av if a != '--no-build']
     configs = []
@@ -281,7 +281,7 @@ def main():
     if bad:
         sys.exit(f'field-uses: unknown configuration {bad[0]} (one of {", ".join(CONFIGS)})')
     sel = av[0]
-    seen, failed, work = run(sel, configs, jobs, v++, build, root, commands)
+    seen, failed, work = run(sel, configs, jobs, vxx, build, root, commands)
     for f in failed:
         print('FAIL ' + f, file=sys.stderr)
     text = '\n'.join(format_report(seen)) + '\n'
