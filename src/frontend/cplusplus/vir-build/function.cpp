@@ -1183,6 +1183,8 @@ class Emitter
        which analysis leaves of its own type */
     QualifiedType atomic_held(SemanticIndex pointer) const;
     Value atomic_operand(SemanticIndex item, Scalar to);
+    Value atomic_extremum(const Place &p, Value operand, bool larger,
+                          bool is_signed, Value *stored = nullptr);
     Value atomic_builtin(const SemanticNode &n, Name name,
                          Optional<const Address &> into, bool &handled);
     bool va_list_record(QualifiedType t) const;
@@ -12985,6 +12987,41 @@ Value Emitter::atomic_builtin(const SemanticNode &n, Name name,
     return same;
 }
 
+/* the larger or smaller of the word at p and operand (4 or 8 bytes) stored by
+   a compare and swap, repeated until no other write came between; the value
+   before is the result */
+Value Emitter::atomic_extremum(const Place &p, Value operand, bool larger,
+                               bool is_signed, Value *stored)
+{
+    uint32_t size = ::codegen::gen::scalar_size(p.scalar);
+    Place held_old = {
+        .address = b->slot(size, size), .scalar = p.scalar, .align = size};
+    Place chosen = {
+        .address = b->slot(size, size), .scalar = p.scalar, .align = size};
+    b->store(held_old, b->atomic_load(p));
+    Label again = b->label(), replace = b->label(), join = b->label(),
+          done = b->label();
+    b->branch(again);
+    b->place(again);
+    Value old = b->load(held_old);
+    b->store(chosen, old);
+    Compare order = Compare::Lt;
+    if (larger)
+        order = Compare::Gt;
+    b->branch_if(b->compare(order, operand, old, is_signed), replace, join);
+    b->place(replace);
+    b->store(chosen, operand);
+    b->branch(join);
+    b->place(join);
+    Value seen_now = b->atomic_compare_exchange(p, old, b->load(chosen));
+    b->store(held_old, seen_now);
+    b->branch_if(b->compare(Compare::Eq, seen_now, old, false), done, again);
+    b->place(done);
+    if (stored)
+        *stored = b->load(chosen);
+    return old;
+}
+
 /* [ext:gnu_library_builtins] the legacy atomics of integers and pointers, all
    full barriers */
 Value Emitter::sync_builtin(const SemanticNode &n, Name name, bool &handled)
@@ -13132,41 +13169,13 @@ Value Emitter::sync_builtin(const SemanticNode &n, Name name, bool &handled)
         return b->convert(result, Scalar::I32, s);
     }
     if (extremum) {
-        /* a compare and swap of the larger or smaller until no other write
-           came between (words of 4 and 8 bytes: narrower ones stay refused) */
         if (size < 4) {
             handled = false;
             return {};
         }
-        Scalar same_size = atomic_scalar(size);
-        Place held_old = {
-            .address = b->slot(size, size), .scalar = same_size, .align = size};
-        Place chosen = {
-            .address = b->slot(size, size), .scalar = same_size, .align = size};
-        b->store(held_old, b->atomic_load(p));
-        Label again = b->label(), replace = b->label(), join = b->label(),
-              done = b->label();
-        b->branch(again);
-        b->place(again);
-        Value old = b->load(held_old);
-        b->store(chosen, old);
-        Compare order = Compare::Lt;
-        if (larger)
-            order = Compare::Gt;
-        b->branch_if(
-            b->compare(order, first, old,
-                       !as_unsigned && ::codegen::gen::scalar_is_signed(s)),
-            replace, join);
-        b->place(replace);
-        b->store(chosen, first);
-        b->branch(join);
-        b->place(join);
-        Value seen_now = b->atomic_compare_exchange(p, old, b->load(chosen));
-        b->store(held_old, seen_now);
-        b->branch_if(b->compare(Compare::Eq, seen_now, old, false), done,
-                     again);
-        b->place(done);
-        return old;
+        return atomic_extremum(p, first, larger,
+                               !as_unsigned &&
+                                   ::codegen::gen::scalar_is_signed(s));
     }
     if (add || added || subtract || subtracted) {
         Value delta = first;
@@ -13975,6 +13984,43 @@ Value Emitter::builtin(const SemanticNode &n, TokenIndex name,
             if (width >= 4)
                 return old;
             return b->convert(old, Scalar::I32, held);
+        }
+    }
+    /* [ext:clang_atomic] __atomic_fetch_min and _max give the value before,
+       __atomic_min_fetch and _max_fetch the one stored; the memory order is
+       evaluated, every access is sequentially consistent (words of 4 and 8
+       bytes) */
+    {
+        const bool after = is("__atomic_min_fetch") || is("__atomic_max_fetch");
+        const bool larger = is("__atomic_fetch_max") ||
+                            is("__atomic_max_fetch") ||
+                            is("__c11_atomic_fetch_max");
+        if ((after || larger || is("__atomic_fetch_min") ||
+             is("__c11_atomic_fetch_min")) &&
+            call_node.arguments_count() == 3) {
+            Scalar held = Scalar::I64;
+            if (scalar_of(atomic_held(items[0]), held) &&
+                !::codegen::gen::scalar_is_float(held) && held != Scalar::Ptr &&
+                held != Scalar::Bool &&
+                ::codegen::gen::scalar_size(held) >= 4) {
+                Value at = value(items[0]);
+                if (!at)
+                    return {};
+                Value operand = atomic_operand(items[1], held);
+                if (!operand || !discard(items[2]))
+                    return {};
+                uint32_t width = ::codegen::gen::scalar_size(held);
+                Place word = {.address = at,
+                              .scalar = atomic_scalar(width),
+                              .align = width};
+                Value stored;
+                Value old = atomic_extremum(
+                    word, operand, larger,
+                    ::codegen::gen::scalar_is_signed(held), &stored);
+                if (after)
+                    return stored;
+                return old;
+            }
         }
     }
     /* [ext:gnu_atomic_builtins] a flag is a byte: test_and_set exchanges 1
