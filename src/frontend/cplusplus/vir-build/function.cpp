@@ -14044,7 +14044,10 @@ Value Emitter::builtin(const SemanticNode &n, TokenIndex name,
             return b->convert(made, from, to);
         }
     }
-    if (is("__c11_atomic_thread_fence") || is("__atomic_thread_fence")) {
+    /* a signal fence orders against a handler on the same thread only (a
+       compiler barrier); the full fence it is built as is stronger */
+    if (is("__c11_atomic_thread_fence") || is("__atomic_thread_fence") ||
+        is("__c11_atomic_signal_fence") || is("__atomic_signal_fence")) {
         if (call_node.arguments_count() == 1 && discard(items[0]))
             b->fence();
         return {};
