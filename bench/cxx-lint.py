@@ -90,6 +90,10 @@ def rewrite_findings(check, files, build, jobs):
     return collections.Counter((check, os.path.relpath(path, R)) for path, _ in edits - vetoes)
 
 
+# where each finding is, for the message of a count above the baseline
+LOCATIONS = {}
+
+
 def findings(paths, jobs, checks=None):
     sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
     from hostenv import BUILD
@@ -131,6 +135,7 @@ def findings(paths, jobs, checks=None):
             if key not in seen:
                 seen.add(key)
                 counts[(check, path)] += 1
+                LOCATIONS.setdefault((check, path), []).append(f"{m['line']}:{m['col']}")
     return counts
 
 
@@ -173,7 +178,8 @@ def main():
         for path, n in files.items():
             was = base.get(check, {}).get(path, 0)
             if n > was:
-                worse.append(f'{path}: {check}: {n} (baseline {was})')
+                worse.append(f'{path}: {check}: {n} (baseline {was}) at '
+                             + ' '.join(LOCATIONS.get((check, path), [])))
     for check, files in base.items():
         for path, was in files.items():
             if table.get(check, {}).get(path, 0) < was:
