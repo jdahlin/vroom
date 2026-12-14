@@ -1932,7 +1932,7 @@ struct UnsupportedConstruct {
     const char *detail = "";
     /* a name refused because a declaration not analysed declares it:
        that declaration (-fcxx-dump=unsupported's held= field, its first
-       token's place, which bench/cxx-sema.py --why follows), 0 if none */
+       token's place, which a failure report follows), 0 if none */
     SyntaxRef holder = 0;
     /* the holder is a declaration in error (ill-formed, or a syntax error
        reported and nothing unparsed): the refusal follows that error */

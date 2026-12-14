@@ -1,7 +1,7 @@
 // Names that are ill-formed, one declaration per rule, with near misses
 // that are well-formed ([namespace.udir]/6, [namespace.qual], [dcl.meaning],
 // [namespace.memdef], [namespace.def], [namespace.alias], [namespace.udecl],
-// [basic.link]/6, [dcl.stc], [dcl.init]): bench/cxx-sema.py compares each
+// [basic.link]/6, [dcl.stc], [dcl.init]): vtest suite cxx-sema compares each
 // verdict with clang's.
 namespace P { int amb = 1; int only_p = 2; typedef int same; struct tag {}; }
 namespace Q { int amb = 3; int only_q = 4; typedef int same; }

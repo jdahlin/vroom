@@ -11,10 +11,12 @@
 //   unsupported, not parsed, after a fatal error or where clang crashed: nothing concluded
 //   crash        vpp ends by a signal; tree: the semantic tree of a well-formed definition is incomplete
 //
-// The expectation is clang-failures.txt (the lines of kind verdict, tree and crash: a failure not listed fails,
-// a listed one that no longer happens fails) and clang-accepted.txt.  The claim checks that ask clang about
-// generated claim text (declared, types, lookup, layout, symbols, lowering) are bench/cxx-sema.py, a developer tool.
+// The expectation is clang-failures.txt (a failure not listed fails, a listed one that no longer happens
+// fails) and clang-accepted.txt.  The claims (declaration, type, value category, constant) are compared with
+// clang's canonical types recorded per place in clang-types-*.tsv (sema-claims.cpp), the lowering with the
+// recorded -O0 symbols; no clang runs here.
 #include "check.h"
+#include "sema-claims.h"
 #include <algorithm>
 #include <array>
 #include <dirent.h>
@@ -22,6 +24,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <sys/stat.h>
+#include <unistd.h>
 
 namespace vtest_suite
 {
@@ -67,6 +70,7 @@ struct SemaContext {
     char *root = nullptr;
     char *tests = nullptr;
     char *resource = nullptr;
+    char *scratch = nullptr; /* the objects of the lowering check */
     Array<SemaRun> runs;
     bool bless = false;
     Array<Slot> slots; /* --bless: what each run produced now */
@@ -928,6 +932,128 @@ void lookup_check(const SemaRun &r, const char *name, const char *source,
     }
 }
 
+/* "['a', 'b']": the first three of a sorted list, as the old Python check printed them */
+char *names_list(const Array<char *> &names)
+{
+    char *out = text_dup("[");
+    for (int i = 0; i < names.n && i < 3; i++) {
+        if (i)
+            out = text_format("%s, ", out);
+        out = text_format("%s'%s'", out, names.v[i]);
+    }
+    return text_format("%s]", out);
+}
+
+/* a symbol clang -O0 defines only for exception handling: the personality's reference, the call-site tables and
+   the terminate helper (vpp emits no landing pads yet) */
+bool exception_handling_symbol(const char *s)
+{
+    return !strcmp(s, "DW.ref.__gxx_personality_v0") ||
+           !strcmp(s, "__clang_call_terminate") ||
+           !strncmp(s, "GCC_except_table", 16);
+}
+
+bool in_list(const Array<char *> &names, const char *s)
+{
+    for (int i = 0; i < names.n; i++)
+        if (!strcmp(names.v[i], s))
+            return true;
+    return false;
+}
+
+int compare_names_text(const void *a, const void *b)
+{
+    return strcmp(*static_cast<char *const *>(a),
+                  *static_cast<char *const *>(b));
+}
+
+/* The lowering: vpp -c -O0 on a file clang compiles without an error defines exactly the symbols clang -O0's object
+   defines (clang-symbols.tsv, the same recorded run as the symbols check).  A run lowering has no rule for (an error)
+   is not a failure: what is missing is the front end's list (cxx-unsupported). */
+void lowering_check(const SemaRun &r, int index, const char *dir,
+                    const char *name, const char *options,
+                    Array<char *> *failed)
+{
+    char *object = text_format("%s/lower-%d.o", sema.scratch, index);
+    Array<char *> args;
+    for (const char *a : std::array<const char *, 8>{
+             "-x", "c++", "-nostdinc", "--target=aarch64-unknown-linux-gnu",
+             "-c", "-O0", "-o", object})
+        args.add() = text_dup(a);
+    char *rest = text_dup(options);
+    for (char *w = nullptr; (w = strsep(&rest, " "));)
+        if (*w)
+            args.add() = w;
+    args.add() = text_dup(name);
+    char *err = nullptr;
+    int status = compile_capture(dir, args.v, args.n, &err);
+    if (status == 1)
+        return;
+    if (status != 0) {
+        failure_add(failed, r, "lower",
+                    text_format("vpp -c: status %d", status));
+        return;
+    }
+    char *text = object_defined_names(object);
+    unlink(object);
+    if (!text)
+        return;
+    Array<char *> made, expected;
+    for (char *line = text; line && *line;) {
+        char *eol = strchr(line, '\n');
+        char *next = nullptr;
+        if (eol) {
+            *eol = 0;
+            next = eol + 1;
+        }
+        if (line[0] != '$' && strncmp(line, ".L", 2) && !in_list(made, line))
+            made.add() = line;
+        line = next;
+    }
+    for (int i = 0; i < r.symbols.n; i++) {
+        const char *s = r.symbols.v[i];
+        if (s[0] == '$' || !strncmp(s, ".L", 2))
+            continue;
+        expected.add() = text_dup(s);
+    }
+    /* a landing pad's symbols are no difference of what lowering does */
+    Array<char *> without_handling;
+    for (int i = 0; i < expected.n; i++)
+        if (!exception_handling_symbol(expected.v[i]))
+            without_handling.add() = expected.v[i];
+    bool same = made.n == expected.n;
+    for (int i = 0; same && i < made.n; i++)
+        same = in_list(expected, made.v[i]);
+    if (same)
+        return;
+    bool same_without = made.n == without_handling.n;
+    for (int i = 0; same_without && i < made.n; i++)
+        same_without = in_list(without_handling, made.v[i]);
+    if (same_without)
+        return;
+    Array<char *> kept;
+    for (int i = 0; i < expected.n; i++)
+        if (in_list(made, expected.v[i]) ||
+            !exception_handling_symbol(expected.v[i]))
+            kept.add() = expected.v[i];
+    Array<char *> extra, missing;
+    for (int i = 0; i < made.n; i++)
+        if (!in_list(kept, made.v[i]))
+            extra.add() = made.v[i];
+    for (int i = 0; i < kept.n; i++)
+        if (!in_list(made, kept.v[i]))
+            missing.add() = kept.v[i];
+    if (!extra.n && !missing.n)
+        return;
+    qsort(extra.v, static_cast<size_t>(extra.n), sizeof(char *),
+          compare_names_text);
+    qsort(missing.v, static_cast<size_t>(missing.n), sizeof(char *),
+          compare_names_text);
+    failure_add(failed, r, "lower",
+                text_format("vpp -c defines %s clang -O0 does not, not %s",
+                            names_list(extra), names_list(missing)));
+}
+
 char *judge_sema(void *, int index)
 {
     const SemaRun &r = sema.runs.v[index];
@@ -1046,6 +1172,10 @@ char *judge_sema(void *, int index)
             lookup_check(r, name, source, section_of(out, "lookup-claims"),
                          clang_all_error_lines, unanalysed, &failed);
     }
+    if (!r.crash && r.symbols_known)
+        lowering_check(r, index, dir, name,
+                       replace_text(r.opts, "@RESOURCE@", sema.resource),
+                       &failed);
     if (!r.crash && r.symbols_known) {
         char *said = section_of(out, "symbols");
         if (*said)
@@ -1054,6 +1184,15 @@ char *judge_sema(void *, int index)
     if (!r.crash && r.layout_known)
         layout_check(r, name, section_of(out, "layout-claims"),
                      clang_error_lines, &failed);
+    if (!r.crash) {
+        Array<ClaimFailure> broken;
+        ClaimCounts counts;
+        claims_check(r.rel, r.opts, name, section_of(out, "declaration-claims"),
+                     section_of(out, "type-claims"), clang_all_error_lines,
+                     &broken, &counts);
+        for (int i = 0; i < broken.n; i++)
+            failure_add(&failed, r, broken.v[i].kind, broken.v[i].text);
+    }
     if (rejected.n)
         failure_add(&failed, r, "verdict",
                     text_format("ill-formed for us, accepted by clang: line %d "
@@ -1182,7 +1321,7 @@ char *resource_find()
     return found;
 }
 
-/* rewrite clang-failures.txt (its lines of other kinds stay: the claim checks of bench/cxx-sema.py) and
+/* rewrite clang-failures.txt (every kind) and
    clang-accepted.txt from what the runs produced */
 void lists_bless(const char *base)
 {
@@ -1205,14 +1344,17 @@ void lists_bless(const char *base)
             char *kind =
                 text_format("%.*s", static_cast<int>(space - line), line);
             char *needle = text_format(" %s ", kind);
-            if (!strstr(" verdict tree crash layout symbols lookup ", needle))
+            if (!strstr(" verdict tree crash layout symbols lookup claims "
+                        "types lower ",
+                        needle))
                 failures.add() = line;
         }
         line = next;
     }
     for (int i = 0; i < sema.slots.n; i++) {
         for (int k = 0; k < sema.slots.v[i].failed.n; k++)
-            failures.add() = sema.slots.v[i].failed.v[k];
+            if (!starts_with(sema.slots.v[i].failed.v[k], "unrecorded "))
+                failures.add() = sema.slots.v[i].failed.v[k];
         for (int k = 0; k < sema.slots.v[i].accepted.n; k++)
             accepted.add() = sema.slots.v[i].accepted.v[k];
     }
@@ -1264,6 +1406,17 @@ int run_sema(const Host &h, const Options &o)
         fprintf(stderr, "no %s: bench/fetch-testsuites.sh llvm\n", sema.tests);
         return 1;
     }
+    sema.scratch = text_format("%s/build", h.source_root);
+    if (o.out_directory)
+        sema.scratch = text_dup(o.out_directory);
+    sema.scratch = text_format("%s/cxx-sema", sema.scratch);
+    if (system(text_format("mkdir -p '%s'", sema.scratch)))
+        return 1;
+    /* (the jobs run in their test's directory) */
+    char *absolute = realpath(sema.scratch, nullptr);
+    if (!absolute)
+        return 1;
+    sema.scratch = absolute;
     sema.resource = resource_find();
     if (!sema.resource) {
         fprintf(stderr, "no clang resource include directory (LLVM=DIR: "
@@ -1274,13 +1427,14 @@ int run_sema(const Host &h, const Options &o)
     char *oracle = text_format("%s/clang-oracle.tsv", base);
     char *layout_file = text_format("%s/clang-layouts.tsv", base);
     if (!oracle_read(oracle) || !layouts_read(layout_file) ||
+        !claims_load(base) ||
         !references_read(text_format("%s/clang-references.tsv", base)) ||
         !symbols_read(text_format("%s/clang-symbols.tsv", base))) {
         fprintf(stderr, "cannot read %s or %s\n", oracle, layout_file);
         return 1;
     }
     lines_read(text_format("%s/clang-failures.txt", base), &sema.failures,
-               " verdict tree crash layout symbols lookup ");
+               " verdict tree crash layout symbols lookup claims types lower ");
     lines_read(text_format("%s/clang-accepted.txt", base), &sema.accepted,
                nullptr);
     Array<char *> diff_lines;

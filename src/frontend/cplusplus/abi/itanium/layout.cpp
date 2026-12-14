@@ -24,7 +24,7 @@
  *
  * The ABI's prose is cited by section and said in our own words
  * (vtest check spec-refs); -fcxx-dump=layout-claims writes what this
- * file concluded and bench/cxx-sema.py compares it with clang's
+ * file concluded and vtest suite cxx-sema compares it with clang's
  * -fdump-record-layouts.
  */
 #include "frontend/cplusplus/sema.h"

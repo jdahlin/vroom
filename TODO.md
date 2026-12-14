@@ -1185,7 +1185,7 @@ f(){}}; struct A:virtual V{int x;}; struct N:virtual V{}; struct C:virtual A,
 N, virtual F{};`: clang places V at 8 and F at 0, ours would put F at 20.
 Resolve claim ownership before recording, or update the records on a move.
 Validated: that case in `src/test/cxx/run` (offsets printed as clang++'s), and
-`bench/cxx-sema.py` layout_verified no worse.
+`vtest suite cxx-sema` layout no worse.
 
 ## C++ sema: a friend member function's access is granted by name, not by overload (2026-12-12, CodeRabbit on #1306)
 `friend void A::f(int);` with `A::f(double)` also declared grants the
@@ -1257,7 +1257,7 @@ template functions calling an undeclared name) parses in linear time;
   typedef alignment below the type's own"); clang accepts it.  A typedef's
   alignment is kept only as a raise, so members, arrays and variables of the
   type need to take a lower one.  Validate: layouts against clang
-  (`bench/cxx-sema.py`) and a run test under `src/test/cxx/run/`.
+  (`vtest suite cxx-sema`) and a run test under `src/test/cxx/run/`.
 
 ## vir::emit's checks (2026-12-11, CodeRabbit on #1274, code of #1267)
 

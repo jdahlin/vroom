@@ -306,8 +306,7 @@ come from `vtest`'s own counters (T1 adds them).
   written once from the sources; 2 cases (targets), 1.7 s; Python 8.0 s; the same 757 known violations, `--bless` rewrites
   consistency-failures.txt) replaces `vcc-builtins.py --check-consistency`.  `bench/vcc-builtins-consistency.py` stays as the library of the
   developer tool `vcc-builtins-demand.py`.  Follow-up: table.tsv is not checked against the sources (a new builtin is not probed until added).
-  Not ported, and why: `cxx-sema.py`,
-  `cxx-mangle.py`, `cxx-mangle-same.py`, `vref-*`, `vcc-diff/sema/verify/mutate`.
+  Not ported, and why: `cxx-mangle.py`, `cxx-mangle-same.py`, `vref-*`, `vcc-diff/sema/verify/mutate`.
   `vtest suite atomic` (3 hosted programs with threads; libatomic found by the host probe, resolved in vtest's process by dlopen) replaces `vcc-atomic.py` (0.0 s; the arm64 CI line is gone: vtest's native C builds are x86-64 only).
   `vtest suite stress` (`suite-stress.cpp`: the 50 generated pathological inputs by vpp, 46 of them also through the shim and a private vccd per case, which must survive and still serve a normal TU) replaces `vcc-stress.py`: 96 cases in 9 s at -j 6 (the Python 13.2 s + 14.8 s); same verdicts, all pass.
   `vtest suite vsh` (`suite-vsh.cpp`; scripts in `src/test/vsh/cases.tsv`, dash's answers checked in as `cases.expect`: status, stdout, stderr, the files left, objects as present; the dash run is done once, a vccd and the declined-recipe count are as before) replaces `vsh-test.py`: 35 cases, 0.3 s (Python 0.4 s, 34 cases: it skipped `cc+fixdep` without a kernel tree; the two cases that need kbuild's fixdep are not ported).
@@ -361,22 +360,40 @@ in `clang-failures.txt` and all of `clang-accepted.txt`.
 
 | check | clang's fact (recorded) | file | status |
 |---|---|---|---|
-| verdicts | error, syntax-error, fatal and crash lines per run | `clang-oracle.tsv` 0.5 MB | suite; same results as `cxx-sema.py --check` (0 differences) |
+| verdicts | error, syntax-error, fatal and crash lines per run | `clang-oracle.tsv` 0.5 MB | suite; same results as the old `cxx-sema.py --check` (0 differences) |
 | layout | `-fdump-record-layouts` records per run | `clang-layouts.tsv` 4.8 MB | suite; the same 12 known layout failures |
 | symbols | symbols `clang -O0`'s object defines | `clang-symbols.tsv` 0.3 MB | suite; same 2 known failures |
 | lookup | `-ast-dump=json`: declaration chain of each name use at ROW:COL | `clang-references.tsv` 3.1 MB | suite; the known lookup failures |
-| declaration, type and constant claims | none: the Python puts vpp's claim text into clang (`__is_same(decltype(e), CLAIM)`, `static_assert(e == V)`) and reads clang's verdict; clang's AST spells a type differently from vpp, so a recorded spelling would be compared as text, which is unsound | - | developer-only (`bench/cxx-sema.py`) |
-| lowering | vcc -O0 code against clang -O0 code: not an entity fact | - | developer-only (`bench/cxx-sema.py`) |
+| declaration claims | libclang's canonical type of the declaration named at ROW:COL (vpp's claim names only the place) | `clang-types-*.tsv` | suite (`claims`); 29 known failures recorded (below); the old tool had 6, only 6 of the lines coincide |
+| type claims, value category, constants | libclang's canonical type of each expression at BEGIN-END, its category (`-ast-dump=json`), the value `clang_Cursor_Evaluate` gives | `clang-types-*.tsv` | suite (`types`); 112 known failures recorded; the old tool had 32 and the sets differ (below) |
+| lowering | the symbols `clang -O0`'s object defines, against those of `vpp -c -O0`'s, read in process | `clang-symbols.tsv` | suite (`lower`); the same 19 known failures as the old tool; `.symbols` of `cxx-run` is no cover (it is cxx-run's own programs) |
 
-`bench/cxx-sema.py` stays a developer tool (not in CI: its `cxx-sema-claims` selftest and `--check` lines are
-removed from `src/ci-tests.cmake`) for the three claim checks above, `--suites all`, `--why` and `--std`; the snapshot
-tool reads its RUN-line and clang-output parsers.  Its `--check` also still checks the kinds the suite owns, against
-the same lists.
+Recorded data: `clang-types-CXX.tsv` 1.1 MB, `-SemaCXX.tsv` 4.2 MB, `-SemaTemplate.tsv` 0.15 MB, `-src.tsv` 0.28 MB
+(split by suite directory, under 5 MB each; a second snapshot run changes nothing).  vpp's side
+(`-fcxx-dump=declaration-claims,type-claims`) now gives each claim its place (`LINE:COLUMN` of the name, `BL:BC-EL:EC` of the
+expression).  The snapshot asks vpp for the places only, so no text of vpp's goes to clang.
 
-`bench/cxx-sema.py` is a developer tool (not in CI: its `cxx-sema-claims` selftest and `--check` lines are
-removed from `src/ci-tests.cmake`) until each claim check has its snapshot; it is deleted with the last one.
-The snapshot mode (`vtest snapshot cxx-sema`, `LLVM=/usr/lib/llvm-23`) records the clang version in the file
-headers so a drift shows in a diff.
+Normalisation (header of `src/bin/vtest/sema-claims.cpp`): vpp's claim is parsed and printed the way clang prints a
+canonical type (declarators inside out, clang's names for the fundamental types, `nullptr_t`, `__va_list`); spaces not between
+identifier characters are squashed and the strings are compared.  The value category is the claim's outermost reference.  Constants compare as numbers
+(decimal for integers, strtod for floats).  Not compared, because the recorded side cannot be trusted or does not exist: claims on a line
+with a clang error; a type that depends on a template parameter, `auto`, `decltype`, a lambda or an unnamed type; a category the JSON
+has no node for (`?`); a constant libclang cannot evaluate (`?`: consteval, type traits, some templates, often standard-mode
+dependent); unknown-bound arrays compare the declarator without the bound.  A claim at a place the snapshot has no record for is
+`unrecorded` (never blessed: run the snapshot).  Where libclang or the JSON gives a wrong fact (type traits it folds to 0,
+string literals that initialise an array, implicit `this`, rewritten operators) the mismatch is a known failure in
+`clang-failures.txt`, not a looser comparison.
+
+The failure sets of `claims` and `types` are not those of the old tool: it asked clang `__is_same(decltype(e), CLAIM)`, which sees
+sugar and context differently from a canonical type read from the AST (extern arrays completed later, `const` on an array
+element, string literals, implicit `this`, libclang's constant evaluator against clang's own), so each check finds what the
+other does not; both sets are explained by the classes above and recorded, none is loosened away.
+
+Mutation checks: a changed recorded type, category, integer and float value, a dropped record and a dropped symbol each fail the suite;
+vpp printing `long` for `int` in `write_type_claim` fails 3013 runs.
+
+`bench/cxx-sema.py` is deleted (its `--suites all`, `--why`, `--std` and selftest modes with it); the snapshot tool has the
+RUN-line reader and clang's output parsers it needed.  `clang-metrics.json` had no reader and is deleted.
 
 Left: `vcc-gcc-dg.py` and `vcc-torture-execute.py` (need the fetched work/testsuites/gcc and share torture_directives with the compile harnesses); `vcc-x86.py` stays because bitint, abi and runtime harnesses import it as a module and `--objcmp`, `--vlink`, `--fpcheck` have no vtest equivalent yet.
 

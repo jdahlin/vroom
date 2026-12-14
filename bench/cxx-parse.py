@@ -505,7 +505,7 @@ template <class F> using function = F;
 
 
 # None, or a function (vpp, output, opts, test) -> (returncode, stdout
-# bytes) that claim_lines asks instead of running vpp (cxx-sema.py: one
+# bytes) that claim_lines asks instead of running vpp (the cxx-sema snapshot: one
 # run's outputs)
 VPP_OUTPUT = None
 
