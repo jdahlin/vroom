@@ -5,7 +5,7 @@
  * the standard's bnf blocks (work/spec/cxx-spec) and of the ABI's mangling
  * grammar (work/spec/itanium-abi-grammar.tsv): code that parses an extension
  * cites it as [ext:NAME] and quotes its productions, and
- * bench/cxx-spec-refs.py checks each quote against these rows, as it
+ * vtest check spec-refs checks each quote against these rows, as it
  * checks the standard's.
  *
  * PRODUCTION(extension, nonterminal, alternative)

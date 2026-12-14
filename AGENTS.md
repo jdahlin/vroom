@@ -51,7 +51,7 @@ relative to it); `TODO.md` stays at the top.
   `itanium-abi-index.tsv` and `itanium-abi-grammar.tsv`: the ABI's sections
   and mangling grammar (`bench/itanium-abi.py`).  `parse-examples/`: the
   standard's examples as `bench/cxx-parse.py`'s tests, written by
-  `bench/cxx-spec-examples.py` from our edits of them
+  `vtest gen parse-examples` from our edits of them
   (`src/test/cxx/parse/spec-annotations.tsv`: needs/status, `// semantic`
   marks, wrappers; edit the files there, then `--extract`).
   The C++ front end is written against these files: cite `[label]/paragraph`.
@@ -436,7 +436,8 @@ bench/vcc-darwin-s.py -j 6           # Darwin -S assembled by Apple's as, runs a
 bench/cxx-pp.py -j 6 [-v] [PAT]     # C++ front end phase 4 (vpp -fcxx-dump=tokens) vs clang -cc1 on clang's Preprocessor tests: tokens, diagnostics, -dM (~2 min)
 bench/cxx-sema.py -j 6 [-v] [PAT]   # C++ semantic analysis (vpp -fcxx-dump=analysis,...) vs clang's test/CXX, SemaCXX, SemaTemplate: per declaration accepted/rejected, types, lookup, symbols, class layouts (vs -fdump-record-layouts), unsupported by subclause (~70 s cold)
 bench/cxx-sema.py --suites all   # ... also on clang's CodeGenCXX, Parser and Sema directories (no baselines: compare two binaries with --bin-dir)
-build/linux/src/vtest suite cxx-sema   # CI: the verdicts of every run against clang's recorded error lines (src/test/cxx/sema/clang-oracle.tsv, no clang), failures and accepts against clang-failures.txt / clang-accepted.txt (needs work/testsuites/llvm; 2.5 s)
+build/linux/src/vtest suite cxx-sema [--bless]   # CI: vpp's verdicts, layouts, symbols and name lookup against clang's recorded facts (src/test/cxx/sema/clang-*.tsv, no clang), failures and accepts against clang-failures.txt / clang-accepted.txt (needs work/testsuites/llvm; ~6 s)
+vtest snapshot cxx-sema            # developer-only, run rarely: records those facts again with clang (LLVM=DIR; bench/cxx-sema-snapshot.py)
 bench/cxx-sema.py --check     # developer tool, not CI: the same and the claim checks that ask clang ( no failure beyond src/test/cxx/sema/clang-failures.txt (known failures, xfail), none of its lines passing now; --bless rewrites it, with the fix (~70 s)
 bench/cxx-sema.py selftest          # the type and layout claims' paths through clang on hand-written claims (<1 s)
 build/linux/src/vtest suite cxx-run -j 6 [-O 0|1|2|3] [-k PAT] [--bless]   # src/test/cxx/run built by vcc's driver and vlink in one process, run, judged against NAME.expect (exit status, stdout) and, at -O0, NAME.symbols (the object's defined symbols = clang -O0's); no clang at test time; /* cxx-run-flags: F */, cxx-run-units, cxx-run-xfail (+ -levels), cxx-run-requires: cpu=; ctest -L vtest runs it at -O0..3 with VCC_VMREG_CHECK=1 (~4 s a level)
@@ -464,13 +465,13 @@ build/linux/src/vtest suite cxx-mangle   # (the 15 passing files, clang's symbol
 bench/cxx-c-suites.py -j 6 [-O 02] [--bless] [PAT]   # C5.1: the C suites' programs as C++ (those clang++ -O0 builds): vpp -x c++ -c runs as clang++ -O2's under qemu, -O0 symbols clang++'s; passing list bench/cxx-c-suites.passing, a lost pass is an error; what is missing by subclause (~3 min cold, ~25 s warm)
 vtest check syntax-audit [--casts]  # each reinterpret_cast/const_cast of the front end has a "name: why" comment (--casts: only that, as in CI); clang-tidy custom checks (src/frontend/cplusplus/syntax-audit.clang-tidy): an element's index() as a condition, a view stored in a field, a child read by position (n[0]) in the mangler, and in sema/ none beyond bench/cxx-syntax-audit.baseline (--bless) (~2 s; the net behind them is -DVCC_CHECK_SYNTAX_VIEWS in cxx-run/cxx-sema)
 bench/cxx-fe-bench.py [--save F|--against F]   # the C++ front end's user-mode instructions (perf stat, vpp -fsyntax-only over src/test/cxx/run), deterministic to 0.003%: the gate for changes to its data structures, budget +0.5%
-bench/cxx-spec-refs.py [--rules CLAUSE]   # citations, quoted grammar, [abi:...] labels, [ext:NAME] and ext/grammar.inc's productions; rules quoted per clause (<1 s)
+vtest check spec-refs [--rules CLAUSE]   # citations, quoted grammar, [abi:...] labels, [ext:NAME] and ext/grammar.inc's productions; rules quoted per clause (<1 s)
 build/linux/src/vtest suite cxx-spec [--bless] [-k PAT] # vcc against the standard's own verdicts on its examples (work/spec/conformance-examples, expectations in src/test/cxx/spec/n4861, doc/PLAN-spec-examples.md): pass/refused/wrong per verdict line, by clause; --check as in CI (~3 s)
-src/tools/gen-spec-examples.py [--draft D] [--check|--render]   # work/spec/cxx-spec's examples: manifest.tsv/UNEXTRACTED.md in src/test/cxx/spec/D (clang++-23 picks only the wrapping, ~45 s); --render: the tests into work/spec/conformance-examples (no clang; fetch-testsuites.sh spec does it)
+vtest gen spec-examples [--draft D]; src/tools/gen-spec-examples.py [--draft D] [--check]   # work/spec/cxx-spec's examples (the first writes the tests, no clang; the second chooses wrappings with clang++-23): manifest.tsv/UNEXTRACTED.md in src/test/cxx/spec/D (clang++-23 picks only the wrapping, ~45 s); --render: the tests into work/spec/conformance-examples (no clang; fetch-testsuites.sh spec does it)
 vtest check cxx-spec-anchors --check   # no new analysis function of 40+ lines without a [label], no comment on clang's behaviour without [ext:]/[impl.]; today's in bench/cxx-spec-anchors.baseline (--bless) (<1 s)
 build/linux/src/vtest check cxx-layering   # no C++ parser file (parser/, lexer/, preprocessor/, intro/) includes sema.h or sema/*.h (<1 s)
 build/linux/src/vtest check cxx-nullptr [--check]   # no nullptr in the C++ front end, generated .inc files included (only optional.h, owned.h, stable-array.h and the nullptr type excepted): absence is Optional, an empty run CheckedSpan, an absent string "" (<1 s)
-vtest check syntax-conformance -j 6 [--suites]   # the C++ syntax tree against the grammar the views are generated from (src/tools/gen-syntax-views.py --check: syntax-views.inc current); --suites adds clang's C++ tests (<2 s, ~10 s)
+vtest check syntax-conformance -j 6 [--suites]   # the C++ syntax tree against the grammar the views are generated from (vtest gen syntax-views --check: syntax-views.inc current); --suites adds clang's C++ tests (<2 s, ~10 s)
 bench/itanium-abi.py [--check]      # work/spec/itanium-abi-index.tsv from the fetched ABI (fetch-testsuites.sh itanium-abi); section text in work/itanium-abi/
 build/linux/src/vtest suite field-uses   # VCC_FIELD_USES: every use of selected struct fields with its bytes, snapshots (src/test/field-uses, <0.1 s); src/tools/rename-table.py --selftest stays apart
 build/linux/src/vtest suite diag [-k PATTERN]   # test/diag: vcc's .stderr snapshots, ids, JSON/SARIF/narrated files, --fix, in process (<0.1 s; --bless rewrites the files of a changed message: review the diff; also cases with /* diag-vpp-flags: --lint */ for `lint_naming`)
@@ -505,7 +506,7 @@ build/linux/src/vtest suite ldconst    # long double literals and folds: the arr
 bench/vcc-diff.py MODE -j 6 --win64 # any mode on one TU per MinGW-w64 header (+ flag variants) for x86_64-w64-mingw32 (cmp ~15 s; ref once ~1 min)
 bench/vcc-sema.py run|layout -j 6 --win64   # the same TUs: -fsyntax-only, layout claims checked by clang (layout ~5 min)
 src/tools/gen-win64data.sh          # Windows x64's predefines, -dD order, __has_* and attribute names from clang (ppdata-win64.inc, attrnames-win64.inc)
-bench/vcc-x86intrinsics.py [-j N] [-O 02] [--cxx] [--stride N] [PAT]   # every builtin of the x86 instruction and stencil tables, vpp's result vs clang's (x86-64 host; ~2 min; builtins the host cannot run are only compiled).  A builtin that is one instruction: add its feature to X86_FEATURES (tools/gen-builtin-registrations.py); a mnemonic or form it lacks: arch/x64/as, arch/x64/codegen/simd.cpp
+build/linux/src/vtest suite x86-intrinsics[-cxx] [-O L] [-k PAT]   # every builtin of the x86 instruction and stencil tables, vpp's result vs clang's hash (src/test/x86intrinsics/clang-hashes.txt, taken once; VTEST_STRIDE=N: every Nth; -cxx: as C++, every 10th; ~5-10 s; builtins the host cannot run are only compiled).  A builtin that is one instruction: add its feature to X86_FEATURES (tools/gen-builtin-registrations.py); a mnemonic or form it lacks: arch/x64/as, arch/x64/codegen/simd.cpp; a new row needs a line in the hashes file (VTEST_DUMP=DIR writes the programs for clang)
 src/tools/gen-x86stencils.py        # the x86 builtins as clang's machine code (frontend/x86-stencil-names.inc, arch/x64/codegen/x86-stencils.inc; needs clang 23, llvm-objdump-23 and `cmake --build --preset vcc` for the .td reader; ~20 s)
 bench/vcc-f80.sh [N]                # x87 long double folding (include/common/softfloat.h) vs this x86-64 host's FPU (~3 s)
 cmake --build --preset vbuild           # vbuild, the drop-in ninja (doc/PLAN-build.md); -d report=F: per-edge time and memory, -t classify

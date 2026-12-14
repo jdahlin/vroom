@@ -245,6 +245,25 @@ char *mask_code(const char *text, size_t n, char fill, int min_char_length,
                 j++;
             if (j + 1 < n)
                 end = j + 2;
+        } else if (c == '"' && i > 0 && text[i - 1] == 'R') {
+            /* a raw string R"DELIM( ... )DELIM": its text is data, however many lines it has */
+            size_t d = i + 1;
+            while (d < n && d - i <= 17 && text[d] != '(' && text[d] != '"' &&
+                   text[d] != '\n')
+                d++;
+            if (d < n && text[d] == '(') {
+                size_t delimiter = d - (i + 1);
+                size_t j = d + 1;
+                while (j < n) {
+                    if (text[j] == ')' && j + delimiter + 1 < n &&
+                        !memcmp(text + j + 1, text + i + 1, delimiter) &&
+                        text[j + 1 + delimiter] == '"') {
+                        end = j + delimiter + 2;
+                        break;
+                    }
+                    j++;
+                }
+            }
         } else if (c == '"' || c == '\'') {
             size_t j = i + 1;
             int count = 0;

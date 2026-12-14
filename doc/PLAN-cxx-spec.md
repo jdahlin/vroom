@@ -111,7 +111,7 @@ Now (2026-11-16): 121 runs of 62 tests, raw, tokens, values and diags all
   aliases agree with clang.
 - Our own tests: `src/test/cxx/lex/spec/`, one file per subclause, built from
   the standard's examples (`string-literal.cpp`).
-- **L2** citation checker (`bench/cxx-spec-refs.py`: every `[label]/N`
+- **L2** citation checker (`vtest check spec-refs`: every `[label]/N`
   exists, every quoted production matches the spec's), in CI.
 - **L3** phase 4, the preprocessor, written against `[cpp]` like the lexer
   (`src/frontend/cplusplus/preprocessor/`, one file per subclause), checked against

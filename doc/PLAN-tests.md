@@ -184,10 +184,17 @@ come from `vtest`'s own counters (T1 adds them).
   generators (output byte-identical apart from the header comment); `vtest check syntax-audit` (clang-tidy custom
   checks on the pool, the casts rule, the sema baseline, --bless; 0.09 s for the casts against 0.34 s, 28 s for
   the views at -j 4 as the Python) and `vtest check syntax-conformance` (3905 files, popen of vpp per file, 1.1 s
-  against 0.8 s) replace theirs.  Left, with the reason: cxx-spec-refs (606 lines, six modes, 30 regexes, needs
-  work/spec to validate), cxx-spec-examples and cxx-spec-conformance's checker (also work/spec), gen-syntax-views
-  (1123 lines, the grammar tables), gen-diagids (reads clang's .td files through bench/clangdiag.py and
-  vcc-diagcov.py, both Python), gen-spec-examples (needs clang++ to find the wrapping).
+  against 0.8 s) replace theirs.  Then `vtest check spec-refs` (all modes, `spec-grammar.cpp` shared; 0.21 s
+  against 0.43 s; one difference on the real tree: `postfix-expression` is defined in two subclauses and the
+  Python's glob order picked one arbitrarily, vtest sorts), `vtest gen parse-examples` (416 files byte-identical),
+  `vtest gen spec-examples` (the render half, 590 files byte-identical, 0.16 s against 0.55 s: the clang++-23
+  chooser stays `src/tools/gen-spec-examples.py`, its answers are the checked-in manifest.tsv) and `vtest gen
+  syntax-views` (20308 lines identical apart from the header, `--check` 0.08 s against 0.19 s; the parser's
+  choices are `gen-syntax-views-data.inc`).  cxx-spec-conformance's checker was already `vtest suite cxx-spec`.
+  The work/spec tests are registered in tests.cmake only when work/spec exists at configure time.  Left:
+  `gen-diagids` keeps its Python generator (it reads clang's Diagnostic*.td through bench/clangdiag.py and
+  vcc-diagcov.py, and clang's text is not in the tree); `vtest check gen-diagids` checks the checked-in table
+  (DIDs and DFMTs sorted and unique) without clang.
 
 - T7 diagnostics and objects: in progress on branch `tests/t7-diag`.  `vtest suite diag`
   (`snapshot.cpp`: the engine of snapshot suites, a case is probes run in process through `driver::job_run`
@@ -344,20 +351,27 @@ T5 finished: `vcc-x86.py`, `vtestlib.py`, `test-runtime-stdio.py` (its program i
 
 ## cxx-sema without clang (T7, re-architecture)
 
-Decision (user): the suite does not run clang.  Clang runs only in an occasional, developer-only
-`snapshot` that records its facts as checked-in data keyed by source location (`FILE:LINE[:COL]`),
-never by text vpp generated; the suite compares vpp's facts against them in process.
+Decision (user): the suite does not run clang.  Clang runs only in an occasional developer-only snapshot,
+`vtest snapshot cxx-sema` (LLVM=/usr/lib/llvm-23; it runs `bench/cxx-sema-snapshot.py`, the only place clang runs),
+which records clang's facts about clang's own C++ tests in `src/test/cxx/sema/`, keyed by test, options and source
+location or entity name, never by text vpp generated.  The files' headers hold clang's version and flags (a drift
+shows in a diff); a second run changes nothing.  `vtest suite cxx-sema` (needs `work/testsuites/llvm`; 4930 runs,
+~6 s) runs vpp in process, one forked child per run, and compares.  `--bless` rewrites the failure lines of its kinds
+in `clang-failures.txt` and all of `clang-accepted.txt`.
 
-Checks and what clang's answer can be keyed on:
+| check | clang's fact (recorded) | file | status |
+|---|---|---|---|
+| verdicts | error, syntax-error, fatal and crash lines per run | `clang-oracle.tsv` 0.5 MB | suite; same results as `cxx-sema.py --check` (0 differences) |
+| layout | `-fdump-record-layouts` records per run | `clang-layouts.tsv` 4.8 MB | suite; the same 12 known layout failures |
+| symbols | symbols `clang -O0`'s object defines | `clang-symbols.tsv` 0.3 MB | suite; same 2 known failures |
+| lookup | `-ast-dump=json`: declaration chain of each name use at ROW:COL | `clang-references.tsv` 3.1 MB | suite; the known lookup failures |
+| declaration, type and constant claims | none: the Python puts vpp's claim text into clang (`__is_same(decltype(e), CLAIM)`, `static_assert(e == V)`) and reads clang's verdict; clang's AST spells a type differently from vpp, so a recorded spelling would be compared as text, which is unsound | - | developer-only (`bench/cxx-sema.py`) |
+| lowering | vcc -O0 code against clang -O0 code: not an entity fact | - | developer-only (`bench/cxx-sema.py`) |
 
-| check | clang's fact, keyed on | status |
-|---|---|---|
-| verdicts | error lines per run (`-fsyntax-only`) | done: `src/test/cxx/sema/clang-oracle.tsv` (4930 runs, 511 KB), suite `cxx-sema`, identical to `cxx-sema.py --check` (verified on the same tree, 0 differences) |
-| declaration claims, type claims, constants | `-ast-dump=json` node per `FILE:LINE:COL`: type spelling, constant value | next |
-| layout | `-fdump-record-layouts` per record name and location | next |
-| symbols | mangled name per declaration location (`-emit-llvm` / `-ast-dump` mangledName) | next |
-| lookup | needs a clang query per name use; keyed on the use's location from the AST dump | to be checked: may keep only what `-ast-dump` resolves (DeclRefExpr/TypeLoc referenced decl location) |
-| lowering | compares vcc -O0 code with clang -O0 assembly: not an entity fact, so not snapshot-able | stays developer-only |
+`bench/cxx-sema.py` stays a developer tool (not in CI: its `cxx-sema-claims` selftest and `--check` lines are
+removed from `src/ci-tests.cmake`) for the three claim checks above, `--suites all`, `--why` and `--std`; the snapshot
+tool reads its RUN-line and clang-output parsers.  Its `--check` also still checks the kinds the suite owns, against
+the same lists.
 
 `bench/cxx-sema.py` is a developer tool (not in CI: its `cxx-sema-claims` selftest and `--check` lines are
 removed from `src/ci-tests.cmake`) until each claim check has its snapshot; it is deleted with the last one.
@@ -374,6 +388,7 @@ Left: `vcc-gcc-dg.py` and `vcc-torture-execute.py` (need the fetched work/testsu
 
 - T7, x86features: `suite x86features` (355 cases against src/test/x86features/expected.txt, taken once from clang; `x86native-test.c` is now the unit test `unit-x86native`).  The cases run on the pool's threads: the regression test of a bug found here (shared canonical macros kept -dM parameter tokens in a job's buffer, fixed in macro.cpp).
 - T7, x86target: `suite x86target` (344: probes.txt = clang's verdicts and LLVM signatures taken once, the variadic programs linked with clang's callee and caller assembly in src/test/x86target/variadic, run natively); 0.5 s vs 10.7 s.  Not kept: the declaration-cache replay of the nested-target probe.
+- T7, x86-intrinsics: `suite x86-intrinsics` and `x86-intrinsics-cxx` (2101 builtins; 211 as C++).  The programs are generated in C++ from the instruction and stencil tables (checked equal, whitespace aside, to the Python's for every row); clang's hashes and flags per builtin are src/test/x86intrinsics/clang-hashes.txt, taken once (641 programs are `-`: clang's does not run here, so they are only compiled).  `VTEST_DUMP=DIR` writes the programs, `VTEST_STRIDE=N` subsamples.
 - T7, opt-debug: `suite opt-debug` (4 levels; llvm-dwarfdump --verify not kept).
 - T7, x86-leaf-frame: `suite x86-leaf-frame` (12; the mixed-policy `--batch` cache replay, the signal-unwind probe and dwarfdump verify are not kept).
 - T7, vir-x86: `suite vir-x86` (38: checks.txt directives over the vir_x86_*.c probes, expected outputs from clang -O2 taken once, allocator diagnostics, the C++ direct builder and its options; 0.3 s vs 14 s).  Not kept: the 55 cxx/run programs built with -fvir-cxx=only against clang++ (suite cxx-run runs them), the llvm tools.  vlink runs as a program of its own (a forked thread-pool process deadlocked).
@@ -413,3 +428,8 @@ Left: `vcc-gcc-dg.py` and `vcc-torture-execute.py` (need the fetched work/testsu
   (vcc-ctests.py is imported by vcc-same.py, vcc-darwin-s.py, vcc-abi.py, cxx-c-suites.py, vcc-mutate.py, debug-coverage.py,
   x86host.py and the asan, tsan, macos and musl ci_test entries).  New findings (TODO.md "arm64 under vtest").
 
+
+vref-test: `bench/vref-test.py` stays a Python driver (CI job `vref`, after the `build-vref` fixture): it needs the
+separate vref build and `git apply`.  It no longer names clang: the patched programs are compiled and run with the
+host compiler (`CC`, `CXX`).  Not run in this session (no vref build here).  The binding snapshots it does not cover
+are the `vref-bindings` suite.

@@ -346,7 +346,7 @@ of process handling.
 Plan B, if D2 rules processes out: 4.1 first, then 4.3 for the largest
 arrays.  Its extra steps: (B1) a generator, `src/tools/gen-snapshot-members.py`,
 that lists every data member of the 8 classes from clang's AST into a checked-in
-`.inc` with `--check` in CI, as `gen-syntax-views.py` does for the views, so a
+`.inc` with `--check` in CI, as `vtest gen syntax-views` does for the views, so a
 new member cannot be forgotten; (B2) the three pointerful containers given a
 clone (`source_files::entry` shared by reference count since a file's text is
 immutable; `declared_names::scope` flattened into pooled arrays;

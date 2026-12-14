@@ -1,0 +1,7 @@
+# fixture
+dcl.x/1.cpp	2	needs	P1
+dcl.x/1.cpp	3	status	syntax checked
+dcl.x/1.cpp	6	blank	int z;
+dcl.x/1.cpp	7	append	 // semantic
+dcl.x/1.cpp	8	insert	// ours
+dcl.x/2.cpp	2	needs	P2

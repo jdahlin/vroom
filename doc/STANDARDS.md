@@ -13,9 +13,9 @@ citations are dense or sparse; they are not coverage numbers.
 
 | Marker | Meaning | Checked by |
 | --- | --- | --- |
-| `[expr.add]`, `[class.mem]/3` | C++ standard (n4861) subclause and paragraph | `bench/cxx-spec-refs.py` (labels exist, quoted grammar matches) |
-| `[abi:NAME]` (472 uses) | Itanium ABI section or mangling production | `bench/cxx-spec-refs.py` |
-| `[ext:NAME]` (887 uses) | a clang/GCC extension, named in `ext/grammar.inc` | `bench/cxx-spec-refs.py`, `vtest check cxx-spec-anchors` |
+| `[expr.add]`, `[class.mem]/3` | C++ standard (n4861) subclause and paragraph | `vtest check spec-refs` (labels exist, quoted grammar matches) |
+| `[abi:NAME]` (472 uses) | Itanium ABI section or mangling production | `vtest check spec-refs` |
+| `[ext:NAME]` (887 uses) | a clang/GCC extension, named in `ext/grammar.inc` | `vtest check spec-refs`, `vtest check cxx-spec-anchors` |
 | `[impl.NAME]` (724 uses) | an implementation choice the standard leaves open | `vtest check cxx-spec-anchors` |
 
 `vtest check cxx-spec-anchors --check`: no analysis function of 40+ lines
@@ -29,7 +29,7 @@ for any other standard below.
 | C++20 (n4861), `work/spec/cxx-spec/` | `frontend/cplusplus/` (parser, sema, lower, driver) | dense: ~3300 files carry `[x.y]` labels | `cxx-spec-refs`, `cxx-spec-anchors`, `cxx-spec-conformance` (the standard's own examples, expectations in `src/test/cxx/spec/n4861`), `cxx-sema` (vs clang's SemaCXX, SemaTemplate), `cxx-run`, `cxx-syntax-conformance` |
 | C11 / GNU C (clang's layout and constant rules) | `frontend/c/` (legacy) | sparse: 15 files cite section numbers; no C standard text in `work/spec` | `vcc-sema`, `vcc-verify` (clang's -verify tests), `vcc-ctests` (gcc-torture, tcc-tests2, c90, c-testsuite) |
 | Preprocessor (C and C++ phase 4) | `frontend/pp/`, `frontend/lex/` | by clang parity, not by clause | `vcc-diff.py` modes (-E, -dM, -M, -H, -dD), `cxx-pp.py`, `vtest suite cxx-include-guard`, fuzzing |
-| clang/GCC builtins, attributes | `frontend/*/`, `arch/*/codegen/` | `[ext:]` in C++ only | `vcc-builtins.py`, `vcc-x86intrinsics.py`, `vtest suite bitint` |
+| clang/GCC builtins, attributes | `frontend/*/`, `arch/*/codegen/` | `[ext:]` in C++ only | `vcc-builtins.py`, `vtest suite x86-intrinsics`, `vtest suite bitint` |
 
 ## ABIs
 
@@ -59,7 +59,7 @@ for any other standard below.
 | Standard | Code | Tests |
 | --- | --- | --- |
 | Arm A64 encodings, system registers | `arch/a64/as/` | `vas-enc` (vs llvm-mc), `vas-obj`, `vas-corpus` |
-| x86-64 (REX, VEX, EVEX, x87, SSE, AVX) | `arch/x64/as/` | `vas-enc`, `vas-obj`, `vcc-x86intrinsics`, `vcc-f80.sh` |
+| x86-64 (REX, VEX, EVEX, x87, SSE, AVX) | `arch/x64/as/` | `vas-enc`, `vas-obj`, `vtest suite x86-intrinsics`, `vcc-f80.sh` |
 | GNU as syntax and directives | `as/` | `vas-obj`, `vas-corpus`, `vas-mutate` |
 | IEEE 754 (binary128, x87 80-bit) | `include/common/softfloat.h` | `vcc-ldconst`, `vccrt-test`, `common-test` |
 
