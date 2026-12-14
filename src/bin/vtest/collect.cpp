@@ -143,6 +143,12 @@ void c_native_flags(const Host &h, const Options &o, Array<char *> *flags,
         hosted = true;
     if (!hosted) { /* the test runtime's libc declarations; a hosted test reads the system's */
         flags->add() = text_dup("-nostdinc");
+        if (!strcmp(h.os,
+                    "windows")) { /* (found first: errno, setjmp for UCRT) */
+            flags->add() = text_dup("-I");
+            flags->add() =
+                text_format("%s/src/test/rt/include-win64", h.source_root);
+        }
         flags->add() = text_dup("-I");
         flags->add() = text_format("%s/src/test/rt/include", h.source_root);
     }
@@ -201,6 +207,7 @@ void runtime_source_add(const Host &h, Case *c)
     const std::array<const char *, 8> argv = {
         target,     "-nostdinc", "-I",  runtime_headers,
         "-isystem", headers,     "-O2", assert_c};
+    /* (UCRT's errno and streams come from rt/include's own #ifdef _WIN32 and include-win64) */
     compile_add(c, argv.data(), static_cast<int>(argv.size()));
     free(runtime_headers);
     free(headers);

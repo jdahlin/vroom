@@ -6,7 +6,14 @@ extern "C" {
 #include <stddef.h>
 #include <stdarg.h>
 typedef struct _rt_file FILE;
+#ifdef _WIN32 /* UCRT has no such variables: its streams are behind __acrt_iob_func */
+FILE *__acrt_iob_func(unsigned);
+#define stdin (__acrt_iob_func(0))
+#define stdout (__acrt_iob_func(1))
+#define stderr (__acrt_iob_func(2))
+#else
 extern FILE *stdin, *stdout, *stderr;
+#endif
 #define EOF (-1)
 #define BUFSIZ 1024
 #define SEEK_SET 0

@@ -1269,6 +1269,8 @@ int run_main(char **only, int only_count, bool)
         bool wanted = only_count == 0;
         for (int k = 0; k < only_count; k++)
             wanted |= !strcmp(only[k], t->id);
+        if (i % shard_count != shard_index)
+            wanted = false;
         if (!wanted || strcmp(status_text(t), "built"))
             continue;
         test_path(path.data(), path.size(), t, ".exe");
@@ -1310,7 +1312,16 @@ int run_main(char **only, int only_count, bool)
         failed += code != 0;
     }
     /* a named run leaves the full run's results alone */
-    results_write(only_count ? "results-named.tsv" : "results.tsv");
+    std::array<char, 64> shard_name{};
+    const char *results_name = "results.tsv";
+    if (only_count)
+        results_name = "results-named.tsv";
+    if (shard_count > 1) {
+        snprintf(shard_name.data(), shard_name.size(), "results-shard%d.tsv",
+                 shard_index);
+        results_name = shard_name.data();
+    }
+    results_write(results_name);
     fprintf(stderr, "vtest run: %d images, %d with a non-zero exit, %.2f s\n",
             ran, failed, port::clock_seconds() - started);
     return 0;
