@@ -1858,6 +1858,15 @@ AnalysisResult SemanticAnalysis::template_argument_for(
             ExpressionMeaning null;
             VTRY(er, expression(written, null));
             VTRY_SET(er, operand_value(at, null));
+            if (fundamental_of(null.type) != FundamentalType::StdNullptrT &&
+                !depends_on_template_parameter(null.type))
+                /* [temp.arg.nontype]/2: no conversion to std::nullptr_t
+                   but a null pointer constant of that type (clang: "must
+                   be cast", "cannot be converted") */
+                return ill_formed(at,
+                                  "a std::nullptr_t template argument shall "
+                                  "be of that type",
+                                  "temp.arg.nontype");
             if (fundamental_of(null.type) != FundamentalType::StdNullptrT)
                 return not_supported_because(
                     at, "temp.arg.nontype",
@@ -2274,6 +2283,14 @@ AnalysisResult SemanticAnalysis::address_argument(SyntaxRef at,
        with the translation unit's other needed members */
     if (static_member && x.kind == Entity::Kind::Function && !unevaluated)
         mark_needed(e);
+    /* [temp.arg.nontype]/2: an object of thread storage duration has no
+       address that is the same in each thread: clang's "refers to
+       thread-local object" */
+    if (x.kind == Entity::Kind::Variable && x.c11_thread_local)
+        return ill_formed(at,
+                          "a non-type template argument shall not refer to a "
+                          "thread-local object",
+                          "temp.arg.nontype");
     if ((x.kind != Entity::Kind::Variable &&
          x.kind != Entity::Kind::Function) ||
         (x.instantiation && x.kind != Entity::Kind::Function) ||
