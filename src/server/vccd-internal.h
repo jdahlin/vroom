@@ -137,7 +137,7 @@ VPRIV int cxx_prefix_compile(int argc, char **argv,
                              const driver::Environment *env);
 VPRIV bool option_takes_value(const char *a);
 /* `vccd --cxx-prefix-worker`: the process itself; fd: its control socket */
-VPRIV int cxx_prefix_worker_main(int fd);
+VPRIV int cxx_prefix_worker_main(int control);
 VPRIV int compile_in_process(const struct vccd::Request *r, const char *src,
                              size_t len, bool final);
 VPRIV int probe_cc_answer(const struct vccd::Request *r, int kind);

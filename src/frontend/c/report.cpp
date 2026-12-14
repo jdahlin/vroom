@@ -140,9 +140,9 @@ static pp::DiagRecord *rec(cc::Context *c, int level, uint32_t loc,
     pp::DiagRecord *d = pp::diag_record_begin_va(c->p, level, loc, fmt, ap);
 
     cc::report_macro_notes_take(c, d);
-    for (auto &span : common::vspan(r, nr))
+    for (const auto &span : common::vspan(r, nr))
         pp::diag_record_label_add(c->p, d, span.b, span.e, nullptr);
-    for (auto &fixit : common::vspan(fx, nfx))
+    for (const auto &fixit : common::vspan(fx, nfx))
         pp::diag_record_fixit_add(c->p, d, fixit.b, fixit.e, fixit.s,
                                   fixit.app);
     return d;

@@ -37,10 +37,10 @@ fragment_current(const as::Context *a); /* current frag (section, subsection) */
 uint32_t symbol_by_name(as::Context *a, const char *name,
                         size_t len); /* find or create, as an operand would */
 obj::ElfVal
-symbol_value(as::Context *a, uint32_t sym,
+symbol_value(as::Context *a, uint32_t y,
              int64_t c); /* sym + c, .set variables substituted, folded */
 int label_define_symbol(as::Context *a,
-                        uint32_t sym); /* define sym at the current position */
+                        uint32_t y); /* define sym at the current position */
 
 /* DWARF version of the line table (clang -c's -dwarf-version=N): 0 is the target's default,
  * 4 for COFF (MinGW) and 5 otherwise; a .file 0 makes it 5 as in MC */

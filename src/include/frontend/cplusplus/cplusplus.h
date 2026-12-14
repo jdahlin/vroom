@@ -234,7 +234,7 @@ class SourceFile
     uint32_t size = 0;
 
     bool open(const char *path);
-    void from_memory(const char *name, const char *text, size_t size);
+    void from_memory(const char *name, const char *text, size_t length);
     /* a file of text appended piece by piece (scratch space): capacity
        characters, all zero until written */
     void reserve(const char *name, uint32_t capacity);
@@ -681,7 +681,7 @@ class Lexer
     /* the cache of the literals this lexer converts (none: not cached) */
     RoundedLiterals *rounded_literals = {};
     /* [lex.phases]/1.7: "Each preprocessing token is converted into a token" */
-    Token convert(const PreprocessingToken &token);
+    Token convert(const PreprocessingToken &pp);
     /* convert's keyword answer by identifier number (preprocessing_token::
        identifier): the keyword's index plus two, 1 for none, 0 not yet
        asked */
@@ -726,7 +726,7 @@ class Lexer
                                               SourceLocation at,
                                               bool written_in_utf8);
     struct CChar;
-    CChar evaluate_c_char(const char *spelling, size_t length, size_t *i,
+    CChar evaluate_c_char(const char *spelling, size_t n, size_t *i,
                           SourceLocation at, EncodingPrefix prefix);
     void convert_character_literal(const char *spelling, size_t length,
                                    Token &out);
@@ -748,8 +748,8 @@ class Lexer
         return values[t.value_index - 1];
     }
     struct PpNumberAnalysis;
-    bool analyze_pp_number(const char *spelling, size_t length,
-                           SourceLocation at, PpNumberAnalysis &a);
+    bool analyze_pp_number(const char *spelling, size_t n, SourceLocation at,
+                           PpNumberAnalysis &a);
     void convert_integer_literal(const PpNumberAnalysis &a, Token &out);
     void convert_floating_point_literal(const PpNumberAnalysis &a, Token &out);
 
@@ -1132,9 +1132,9 @@ struct Preprocessor {
     OwnedArray<char> identifier_spellings;
     OwnedArray<uint32_t> identifier_slots;
     OwnedBuffer spelling_buffer;
-    uint32_t identifier(const char *spelling, size_t length);
+    uint32_t identifier(const char *spelling, size_t n);
     uint32_t identifier(const PreprocessingToken &token);
-    const char *identifier_spelling(uint32_t id, size_t *length) const;
+    const char *identifier_spelling(uint32_t id, size_t *n) const;
     DiagnosticMessage &quoted(DiagnosticMessage &m,
                               const PreprocessingToken &token);
 
@@ -1266,9 +1266,9 @@ struct Preprocessor {
     bool identical_definitions(const MacroDefinition &a,
                                const MacroDefinition &b) const;
     int32_t add_definition(const MacroDefinition &m);
-    void directive_define(const PreprocessingToken &name);
+    void directive_define(const PreprocessingToken &directive);
     bool parameter_list(MacroDefinition &m, OwnedArray<uint32_t> &names);
-    void directive_undef(const PreprocessingToken &name);
+    void directive_undef(const PreprocessingToken &directive);
 
     /* ---- [cpp.subst], [cpp.stringize], [cpp.concat], [cpp.rescan]: the
        replacement of macro invocations, as a stack of token contexts read
@@ -1307,7 +1307,7 @@ struct Preprocessor {
     bool read_unexpanded(PreprocessingToken &token);
     bool read_expanded(PreprocessingToken &token);
     bool peek_left_parenthesis();
-    bool replace_macro(PreprocessingToken &name, int32_t macro);
+    bool replace_macro(PreprocessingToken &name, int32_t index);
     void finish_replacement(const PreprocessingToken &name,
                             OwnedArray<PreprocessingToken> &result);
     bool collect_arguments(const PreprocessingToken &name,
@@ -1321,7 +1321,7 @@ struct Preprocessor {
                     OwnedArray<PreprocessingToken> &out);
     void emit(Substitution &s, const PreprocessingToken *tokens, size_t count,
               OwnedArray<PreprocessingToken> &out);
-    void substitute_range(Substitution &s, uint32_t first,
+    void substitute_range(Substitution &s, uint32_t i,
                           OwnedArray<PreprocessingToken> &out);
     void expand_argument(Argument &a, OwnedArray<PreprocessingToken> &tokens);
     uint32_t va_opt_end(uint32_t open, uint32_t end) const;
@@ -1377,7 +1377,7 @@ struct Preprocessor {
     void clang_embed_directive(const PreprocessingToken &name);
     bool embed_continues_line = false;
     /* 1: parsed, 0: an unknown parameter (in __has_embed), -1: an error */
-    int parse_embed_parameters(const PreprocessingToken *tokens, size_t count,
+    int parse_embed_parameters(const PreprocessingToken *tokens, size_t n,
                                EmbedParameters &p, bool in_has_embed);
     bool find_embed(const char *name, size_t length, bool angled,
                     OwnedBuffer &path);

@@ -2671,7 +2671,7 @@ static int sysop(Ctx *c, common::VspanRange<const SysOp> t)
     const A64Op *o = c->op;
     if (c->n < 1 || c->n > 2 || o[0].kind != A64oName)
         BADOPS;
-    for (auto &entry : t) {
+    for (const auto &entry : t) {
         if (strlen(entry.n) != o[0].nlen ||
             strncasecmp(o[0].name, entry.n, o[0].nlen))
             continue;
@@ -3440,7 +3440,7 @@ static int k_atomic(Ctx *c, const char *mn, size_t n, int *r)
     case 11: /* casp: Rs, Rs+1, Rt, Rt+1, [Xn] */
         if (sz >= 0 || c->n != 5 || !mem0(&o[4]))
             return 1;
-        for (auto &a64op : common::vspan(o, 4))
+        for (const auto &a64op : common::vspan(o, 4))
             if (!gpr_nosp(&a64op) || isx(&a64op) != isx(&o[0]))
                 return 1;
         if ((R(&o[0]) & 1) || R(&o[1]) != R(&o[0]) + 1 || (R(&o[2]) & 1) ||
