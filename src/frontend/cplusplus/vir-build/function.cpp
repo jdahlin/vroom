@@ -13044,6 +13044,14 @@ Value Emitter::sync_builtin(const SemanticNode &n, Name name, bool &handled)
           .after = "nand_and_fetch",
           .op = Binary::And,
           .invert = true}}};
+    /* min, max (signed) and umin, umax (unsigned): the value before is the
+       result; clang's table has no form with the value after */
+    bool extremum = false, larger = false, as_unsigned = false;
+    if (call_node.arguments_count() == 2) {
+        larger = what == "fetch_and_max" || what == "fetch_and_umax";
+        as_unsigned = what == "fetch_and_umin" || what == "fetch_and_umax";
+        extremum = larger || what == "fetch_and_min" || as_unsigned;
+    }
     bool bits = false, bits_before = false, nand = false;
     Binary bit = Binary::And;
     for (const auto &x : bitwise)
@@ -13055,7 +13063,7 @@ Value Emitter::sync_builtin(const SemanticNode &n, Name name, bool &handled)
             nand = x.invert;
         }
     if (!(add || subtract || added || subtracted || swap || release ||
-          whether || seen || bits))
+          whether || seen || bits || extremum))
         return {};
     QualifiedType held = atomic_held(items[0]);
     Scalar s = Scalar::I64;
@@ -13122,6 +13130,43 @@ Value Emitter::sync_builtin(const SemanticNode &n, Name name, bool &handled)
         if (size >= 4)
             return result;
         return b->convert(result, Scalar::I32, s);
+    }
+    if (extremum) {
+        /* a compare and swap of the larger or smaller until no other write
+           came between (words of 4 and 8 bytes: narrower ones stay refused) */
+        if (size < 4) {
+            handled = false;
+            return {};
+        }
+        Scalar same_size = atomic_scalar(size);
+        Place held_old = {
+            .address = b->slot(size, size), .scalar = same_size, .align = size};
+        Place chosen = {
+            .address = b->slot(size, size), .scalar = same_size, .align = size};
+        b->store(held_old, b->atomic_load(p));
+        Label again = b->label(), replace = b->label(), join = b->label(),
+              done = b->label();
+        b->branch(again);
+        b->place(again);
+        Value old = b->load(held_old);
+        b->store(chosen, old);
+        Compare order = Compare::Lt;
+        if (larger)
+            order = Compare::Gt;
+        b->branch_if(
+            b->compare(order, first, old,
+                       !as_unsigned && ::codegen::gen::scalar_is_signed(s)),
+            replace, join);
+        b->place(replace);
+        b->store(chosen, first);
+        b->branch(join);
+        b->place(join);
+        Value seen_now = b->atomic_compare_exchange(p, old, b->load(chosen));
+        b->store(held_old, seen_now);
+        b->branch_if(b->compare(Compare::Eq, seen_now, old, false), done,
+                     again);
+        b->place(done);
+        return old;
     }
     if (add || added || subtract || subtracted) {
         Value delta = first;
