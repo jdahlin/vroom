@@ -444,6 +444,9 @@ class FunctionBuilder
     void hint(uint32_t word);
     /* arm64's floating-point control register (FPCR), an i64 */
     Value fp_control();
+    /* a CRC32C updated with the low 1 << width_log2 bytes of data (x86's
+       crc32 instruction, arm64's crc32c), as a 64-bit value */
+    Value crc32c(Value seed, Value data, uint32_t width_log2);
     /* whether code emitted now is unreachable (the block has ended) */
     bool is_terminated() const
     {

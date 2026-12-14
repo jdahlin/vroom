@@ -1221,6 +1221,12 @@ Value FunctionBuilder::fp_control()
     return emit<vir::Op::Fpcontrol>(0);
 }
 
+Value FunctionBuilder::crc32c(Value seed, Value data, uint32_t width_log2)
+{
+    return emit<vir::Op::Crc32c64>(static_cast<uint16_t>(width_log2), seed,
+                                   data);
+}
+
 Value FunctionBuilder::call_instruction(vir::Type t, Value callee,
                                         Signature &signature,
                                         const Value *arguments, uint32_t count)

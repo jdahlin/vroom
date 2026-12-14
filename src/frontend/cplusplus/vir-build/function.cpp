@@ -14143,6 +14143,35 @@ Value Emitter::builtin(const SemanticNode &n, TokenIndex name,
         return b->binary(::codegen::gen::Binary::And, narrow,
                          b->integer(vir::Type::I32, 3), false, false);
     }
+    /* [ext:clang_x86] the SSE4.2 crc32 instruction: the accumulator updated
+       with the low 1, 2, 4 or 8 bytes of the data (a CRC32C) */
+    if (r.target == vir::Target::X8664linux &&
+        call_node.arguments_count() == 2 &&
+        (is("__builtin_ia32_crc32qi") || is("__builtin_ia32_crc32hi") ||
+         is("__builtin_ia32_crc32si") || is("__builtin_ia32_crc32di"))) {
+        uint32_t width_log2 = 0;
+        if (is("__builtin_ia32_crc32hi"))
+            width_log2 = 1;
+        else if (is("__builtin_ia32_crc32si"))
+            width_log2 = 2;
+        else if (is("__builtin_ia32_crc32di"))
+            width_log2 = 3;
+        Scalar result = Scalar::U32;
+        if (!scalar_of(n.type, result))
+            return {};
+        Value seed = value(items[0]);
+        Value data = value(items[1]);
+        if (!seed || !data)
+            return {};
+        Scalar seed_type = Scalar::U32, data_type = Scalar::U32;
+        if (!scalar_of(node(items[0]).type, seed_type) ||
+            !scalar_of(node(items[1]).type, data_type))
+            return {};
+        Value wide_seed = b->convert(seed, seed_type, Scalar::U64);
+        Value wide_data = b->convert(data, data_type, Scalar::U64);
+        Value updated = b->crc32c(wide_seed, wide_data, width_log2);
+        return b->convert(updated, Scalar::U64, result);
+    }
     /* [ext:clang_arm_acle] brk #imm of a 16-bit constant */
     if (is("__builtin_arm_trap") && call_node.arguments_count() == 1 &&
         node(items[0]).evaluation == Constness::Constant &&

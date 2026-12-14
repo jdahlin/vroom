@@ -402,6 +402,7 @@ with tempfile.TemporaryDirectory(prefix='vcc-vir-x86-cxx-') as tmp:
                        ('vir-direct-object-size-unknown', 'only'),
                        ('../thread/thread-local-static-member', 'only'),
                        ('../thread/vir-direct-thread-local-reference', 'only'),
+                       ('vir-direct-crc32', 'only'),
                        ('vir-direct-cpu-builtins', 'only')):
         source = ROOT / 'src/test/cxx/run' / (name + '.cpp')
         std = []
