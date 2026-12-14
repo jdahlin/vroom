@@ -4119,7 +4119,6 @@ SemaTemplate/equivalence.cpp:13 -std=gnu++17
 SemaTemplate/equivalence.cpp:14 -std=gnu++17
 SemaTemplate/explicit-instantiation-cxx20.cpp:33 -std=c++20
 SemaTemplate/explicit-instantiation.cpp:10 -std=gnu++17 -Wno-dynamic-exception-spec -pedantic
-SemaTemplate/explicit-instantiation.cpp:156 -std=gnu++17 -Wno-dynamic-exception-spec -pedantic
 SemaTemplate/explicit-instantiation.cpp:32 -std=gnu++17 -Wno-dynamic-exception-spec -pedantic
 SemaTemplate/explicit-instantiation.cpp:35 -std=gnu++17 -Wno-dynamic-exception-spec -pedantic
 SemaTemplate/explicit-instantiation.cpp:44 -std=gnu++17 -Wno-dynamic-exception-spec -pedantic

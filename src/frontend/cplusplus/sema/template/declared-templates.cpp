@@ -1611,9 +1611,11 @@ SyntaxRef SemanticAnalysis::sole_decl_specifier(SyntaxRef declaration) const
     if (sole.is_token())
         return 0;
     /* [ext:gnu_attributes] attributes after the class's } belong to the
-       type: struct A<void> {} __attribute__((deprecated)) */
+       type: struct A<void> {} __attribute__((deprecated)); one that sets
+       the layout (aligned, packed) is not read for a template yet */
     for (SyntaxElement rest : seq.elements())
-        if (rest != sole && !rest.is(SyntaxKind::GnuAttributeSpecifier))
+        if (rest != sole && !(rest.is(SyntaxKind::GnuAttributeSpecifier) &&
+                              gnu_attributes_without_effect(rest)))
             return 0;
     return sole;
 }

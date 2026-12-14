@@ -1095,6 +1095,16 @@ generator, T14 KUnit, T15 static sizes, T13, T16, T17 after PIC/PIE.
   builtins (`__builtin_ia32_vec_init_v2si`, `__builtin_ia32_punpck*`, `__builtin_ia32_rdseed_*`, `__builtin_ia32_xbegin`,
   `__builtin_ia32_directstoreu_*`) or the `__m64` vector conversions of `<mmintrin.h>`.  Validated by:
   `vpp -x c -fsyntax-only -nostdinc -isystem /usr/lib/gcc/x86_64-linux-gnu/15/include ...` on `<immintrin.h>`.
+- [ ] **Edge cases CodeRabbit found on #1392.**  (1) `void f(int (*p)() noexcept(sizeof(T) == 1), int T);` in a
+  class: the deferred noexcept operand is replayed with the later parameter `T` visible (`parser/class/member-declaration.cpp`).
+  (2) A class with a template `operator=` and a defaulted move assignment: the deleted implicit copy assignment is
+  not kept as a candidate (`sema/class/constructor.cpp`, `copy_assignment_deleted`).  (3) `using B::B; D(D &&) = default;`
+  with a protected `B()`: `D d;` is accepted, because the own default constructor is synthesised (`constructor.cpp`
+  near `implicit_default_deleted`).  (4) `typedef int I __attribute__((aligned(1)))`: accepted for arithmetic types
+  (gcc's `__x86_float_u`) but `alignof(I)` stays 4, as for vector typedefs.  (5) `constexpr double d = (double)1.0Q;`
+  is refused: `evaluated_type()` leaves out `Float128`.  (6) A trailing `aligned`/`packed` on a class template is
+  refused (`sole_decl_specifier`): applying it needs the declaration's attributes at instantiation.  Validated by:
+  each snippet against clang.
 
 ## C++ on x86-64 (found porting cxx-run to vtest, 2026-12-14)
 

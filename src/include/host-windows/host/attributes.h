@@ -17,6 +17,7 @@
 #define VUNUSED
 #define VFORMAT(fmt, args)
 #define VUSE _Check_return_
+#define VLIFETIMEBOUND
 #define VNONNULL(...)
 #define VNONNULL_ALL
 #define VRETNONNULL

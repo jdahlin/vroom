@@ -396,8 +396,9 @@ bool Lexer::analyze_pp_number(const char *s, size_t n, SourceLocation at,
                 a.float_suffix = true;
             continue;
         }
-        /* GNU's q and Q: a __float128 literal */
-        if ((c == 'q' || c == 'Q') && a.floating && !has_size) {
+        /* GNU's q and Q: a __float128 literal (no imaginary one: __complex
+           __float128 is not implemented, so 1.0Qi stays an invalid suffix) */
+        if ((c == 'q' || c == 'Q') && a.floating && !has_size && !a.imaginary) {
             has_size = true;
             a.quad_suffix = true;
             continue;
@@ -464,7 +465,8 @@ bool Lexer::analyze_pp_number(const char *s, size_t n, SourceLocation at,
             if (matched)
                 break;
         }
-        if ((c == 'i' || c == 'I' || c == 'j' || c == 'J') && !a.imaginary) {
+        if ((c == 'i' || c == 'I' || c == 'j' || c == 'J') && !a.imaginary &&
+            !a.quad_suffix) {
             a.imaginary = true;
             continue;
         }

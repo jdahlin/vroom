@@ -1,3 +1,4 @@
+/* cxx-run-requires: cpu=x86_64 */
 /* cxx-run-flags: -std=gnu++20 */
 /* GNU's __float128: the Q suffix and the functional cast of an extension
    type keyword ([ext:float128]) */

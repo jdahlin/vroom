@@ -5774,6 +5774,20 @@ D	111:40	const long double
 D	111:55	const long double
 D	122:6	void ()
 D	124:8	char
+D	152:6	void ()
+D	154:9	short
+D	156:18	unsigned short
+D	166:8	long
+D	169:13	long long
+D	196:22	unsigned long long
+D	197:22	unsigned long long
+D	198:22	unsigned long long
+D	199:22	unsigned long long
+D	200:22	unsigned long long
+D	204:15	signed char
+D	205:18	unsigned short
+D	206:18	unsigned short
+D	207:18	unsigned short
 D	220:6	void ()
 D	228:6	void (int)
 D	229:13	const int
@@ -5818,6 +5832,20 @@ D	111:40	const long double
 D	111:55	const long double
 D	122:6	void ()
 D	124:8	char
+D	152:6	void ()
+D	154:9	short
+D	156:18	unsigned short
+D	166:8	long
+D	169:13	long long
+D	196:22	unsigned long long
+D	197:22	unsigned long long
+D	198:22	unsigned long long
+D	199:22	unsigned long long
+D	200:22	unsigned long long
+D	204:15	signed char
+D	205:18	unsigned short
+D	206:18	unsigned short
+D	207:18	unsigned short
 D	220:6	void ()
 D	228:6	void (int)
 D	229:13	const int
@@ -36689,6 +36717,30 @@ E	402:12-402:15	lvalue	int
 E	403:31-403:32	lvalue	int
 E	404:12-404:13	lvalue	int &()
 E	404:12-404:15	lvalue	int
+E	407:13-407:14	lvalue	const int
+E	408:13-408:14	lvalue	int
+E	409:13-409:14	-
+E	410:13-410:14	-
+E	411:14-411:16	prvalue	int *
+E	411:14-411:21	prvalue	long
+E	411:14-411:25	prvalue	long
+E	411:15-411:16	lvalue	int
+E	411:19-411:21	prvalue	int *
+E	411:20-411:21	lvalue	int
+E	411:24-411:25	prvalue	int	1
+E	412:13-412:14	lvalue	const int
+E	412:13-412:18	prvalue	int	21
+E	412:17-412:18	prvalue	int	2
+E	413:13-413:14	lvalue	int
+E	413:13-413:19	prvalue	int
+E	413:17-413:19	prvalue	int	11
+E	414:13-414:14	-
+E	415:13-415:14	-
+E	415:13-415:16	-
+E	416:13-416:14	-
+E	417:13-417:14	lvalue	int &()
+E	417:13-417:16	lvalue	int
+E	418:13-418:14	lvalue	int
 E	425:19-425:21	prvalue	int	16
 E	427:13-427:42	lvalue	const int
 E	434:19-434:21	prvalue	int	16
@@ -37275,6 +37327,30 @@ E	402:12-402:15	lvalue	int
 E	403:31-403:32	lvalue	int
 E	404:12-404:13	lvalue	int &()
 E	404:12-404:15	lvalue	int
+E	407:13-407:14	lvalue	const int
+E	408:13-408:14	lvalue	int
+E	409:13-409:14	-
+E	410:13-410:14	-
+E	411:14-411:16	prvalue	int *
+E	411:14-411:21	prvalue	long
+E	411:14-411:25	prvalue	long
+E	411:15-411:16	lvalue	int
+E	411:19-411:21	prvalue	int *
+E	411:20-411:21	lvalue	int
+E	411:24-411:25	prvalue	int	1
+E	412:13-412:14	lvalue	const int
+E	412:13-412:18	prvalue	int	21
+E	412:17-412:18	prvalue	int	2
+E	413:13-413:14	lvalue	int
+E	413:13-413:19	prvalue	int
+E	413:17-413:19	prvalue	int	11
+E	414:13-414:14	-
+E	415:13-415:14	-
+E	415:13-415:16	-
+E	416:13-416:14	-
+E	417:13-417:14	lvalue	int &()
+E	417:13-417:16	lvalue	int
+E	418:13-418:14	lvalue	int
 E	425:19-425:21	prvalue	int	16
 E	427:13-427:42	lvalue	const int
 E	434:19-434:21	prvalue	int	16

@@ -1100,6 +1100,15 @@ AnalysisResult SemanticAnalysis::function_explicit_instantiation(SyntaxRef n,
                                                                  uint32_t lead,
                                                                  bool extern_)
 {
+    /* [temp.explicit]/1: "an explicit instantiation ... shall match the
+       instantiated one" in its exception specification (clang: "does not
+       match instantiated one"): not compared yet */
+    for (TokenIndex t = d.first_token(); t < d.end_token(); t++)
+        if (SyntaxElement::from_token(t).is(StandardKeyword::Throw))
+            return not_supported_because(
+                n, "temp.explicit",
+                "a dynamic exception specification in an explicit "
+                "instantiation of a function");
     Specified s;
     uint32_t index = 0;
     VTRY(r, named_specialization(n, d, lead, false, extern_, s, index));
@@ -2581,9 +2590,10 @@ AnalysisResult SemanticAnalysis::named_specialization(
     const QualifiedType declared_returns =
         entity_table[e].details().declared_returns;
     /* [temp.explicit]: the exception specification may be left out of the
-       declaration (clang), as libstdc++'s extern template of has_facet does */
+       declaration (clang), as libstdc++'s extern template of has_facet does;
+       one written has to be the specialization's */
     if (!(entity_table[e].type == type) &&
-        !(without_noexcept(entity_table[e].type) == without_noexcept(type)) &&
+        !(without_noexcept(entity_table[e].type) == type) &&
         !(declared_returns.unqualified() &&
           function_returning(entity_table[e].type, declared_returns) == type))
         return not_supported_because(n, "temp.deduct.decl",
