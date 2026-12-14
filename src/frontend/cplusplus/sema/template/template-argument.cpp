@@ -2758,10 +2758,9 @@ AnalysisResult SemanticAnalysis::template_template_argument(
                               "the template template-parameter's",
                               "temp.arg.template");
         /* [temp.arg.template]/3 (before C++17's P0522R0): the parameter
-           lists must match.  The matching here does not follow every
-           pack and default clang accepts, so some valid arguments are
-           refused with this message (increased rejects, allowed in the
-           unsupported campaign: they were refused before too) */
+           lists must match.  [impl.vcc] The matching here does not follow
+           every pack and default a valid argument has, so some of those
+           are refused with this message (they were refused before too) */
         if (tokens.files.behavior.edition < StandardEdition::Cplusplus17)
             return ill_formed(at,
                               "a template template argument whose template "
