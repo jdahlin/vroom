@@ -1819,13 +1819,19 @@ SemanticAnalysis::elaborated_type_specifier_resolve(ElaboratedTypeSpecifier n,
         if (forward_alignment) {
             /* [dcl.align]/6: after the definition, only the alignment it
                specified */
-            if (entity_table[k].defined || entity_table[k].details().size)
-                return not_supported_because(
-                    n, "dcl.align",
-                    "an alignment-specifier on a declaration of a class "
-                    "already defined");
-            entity_table.set(entity_table[k], &EntityDetails::forward_alignment,
-                             static_cast<uint32_t>(forward_alignment));
+            if (entity_table[k].defined || entity_table[k].details().size) {
+                /* [dcl.align]/6: the alignment the definition has */
+                if (entity_table[k].details().size &&
+                    entity_table[k].details().alignment != forward_alignment)
+                    return ill_formed(n,
+                                      "a redeclaration shall specify the "
+                                      "alignment the definition has",
+                                      "dcl.align");
+            } else {
+                entity_table.set(entity_table[k],
+                                 &EntityDetails::forward_alignment,
+                                 static_cast<uint32_t>(forward_alignment));
+            }
         }
         if (trivial_abi)
             entity_table[k].trivial_abi_attribute = true;
@@ -3859,12 +3865,14 @@ AnalysisResult SemanticAnalysis::member_declarator(
                                    "dcl.stc");
     /* [dcl.constexpr]/1: "The constexpr specifier shall be applied only to
        the definition of a variable or variable template or the declaration
-       of a function or function template": a static data member's is not
-       analysed yet */
+       of a function or function template" (clang: "non-static data member
+       cannot be constexpr") */
     if (s.constexpr_ && !is_static &&
         type_table[type.unqualified()].kind != Type::Kind::Function)
-        return not_supported_because(declaration, "dcl.constexpr",
-                                     "a constexpr non-static data member");
+        return ill_formed_at_token(m.id,
+                                   "a non-static data member shall not be "
+                                   "constexpr",
+                                   "dcl.constexpr");
     /* [class.mem]/11: "A member shall not be declared with the extern
        storage-class-specifier." */
     if (s.extern_)
