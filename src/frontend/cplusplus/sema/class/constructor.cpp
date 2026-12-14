@@ -1505,9 +1505,12 @@ AnalysisResult SemanticAnalysis::defaulted_or_deleted_special_member(
        [dcl.constexpr]/4 as of C++20, which no longer asks for every member
        to be initialized); the other functions are not analysed */
     if (constexpr_specified && x.details().virtual_base_count)
-        return not_supported_because(
-            n, "dcl.fct.def.default",
-            "a constexpr default in a class with virtual bases");
+        /* [dcl.constexpr]/4.1 (before C++26's P3074 reading): clang's
+           "cannot be 'constexpr' in a class with virtual base class" */
+        return ill_formed(n,
+                          "a defaulted constructor of a class with a virtual "
+                          "base class cannot be constexpr",
+                          "dcl.constexpr");
     if (m.destructor) {
         /* [class.dtor]/4: as the implicitly-declared destructor */
         if (x.details().destructor || f.parameter_count || explicit_specified)
