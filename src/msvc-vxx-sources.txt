@@ -194,6 +194,7 @@ driver/explain.cpp
 driver/input.cpp
 driver/job-buffer.cpp
 driver/job.cpp
+driver/link-linux.cpp
 driver/link-mingw.cpp
 driver/optimization.cpp
 driver/output.cpp
