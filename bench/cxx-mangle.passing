@@ -1,7 +1,9 @@
 # bench/cxx-mangle.py: clang mangling tests whose symbols are clang's
 # (rewritten by --bless; one that stops passing is an error)
 2004-03-09-UnmangledBuiltinMethods.cpp
+dtor-local-lambda-mangle.cpp
 mangle-98.cpp
+mangle-abi-examples.cpp
 mangle-alias-template.cpp
 mangle-alignof.cpp
 mangle-extern-local.cpp

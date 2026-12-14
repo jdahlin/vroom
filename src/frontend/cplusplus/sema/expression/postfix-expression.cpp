@@ -48,6 +48,22 @@ namespace cplusplus
  * (cast-expression.cpp) with that cast alone.  A dynamic_cast that is not a
  * static one calls the run-time library (conversion_kind::dynamic_cast_).
  */
+/* [expr.call]/6: whether the destructor of a by-value parameter of this type,
+   named through its own class, is deleted or inaccessible */
+bool SemanticAnalysis::parameter_destructor_unusable(
+    QualifiedType parameter) const
+{
+    if (type_table[parameter.unqualified()].kind != Type::Kind::ClassType)
+        return false;
+    EntityIndex sub = type_table[parameter.unqualified()].entity;
+    if (entity_table[sub].kind != Entity::Kind::ClassType)
+        return false;
+    if (destructor_deleted(sub))
+        return true;
+    EntityIndex destructor = entity_table[sub].details().destructor;
+    return destructor && !accessible(destructor, sub);
+}
+
 AnalysisResult SemanticAnalysis::named_cast(PostfixOperationNamedCast cast,
                                             ExpressionMeaning &m)
 {
@@ -4120,6 +4136,17 @@ SemanticAnalysis::call_with(SyntaxRef n, ExpressionMeaning &f,
             }
             if (r != AnalysisResult::WellFormed)
                 return r;
+            /* [expr.call]/6: "The destructor for the parameter is
+               potentially invoked ([class.dtor]) in the context of the
+               call": a deleted or inaccessible one is ill-formed
+               ([dcl.fct.def.delete]/2), in a decltype operand too
+               ([dcl.type.decltype]/2's example) */
+            if (parameter_destructor_unusable(parameter))
+                return ill_formed(n,
+                                  "the destructor of a by-value parameter "
+                                  "is potentially invoked by the call and "
+                                  "it is deleted or inaccessible",
+                                  "expr.call");
             argument_nodes.append(value.node);
             continue;
         }
@@ -4157,6 +4184,14 @@ SemanticAnalysis::call_with(SyntaxRef n, ExpressionMeaning &f,
         SemanticIndex used = default_argument_nodes
             [entity_table[called].details().first_default + i];
         default_argument_used(used);
+        /* (a defaulted parameter is destroyed by the call as well) */
+        if (parameter_destructor_unusable(
+                type_table.parameters(function_type.unqualified())[i]))
+            return ill_formed(n,
+                              "the destructor of a by-value parameter "
+                              "is potentially invoked by the call and "
+                              "it is deleted or inaccessible",
+                              "expr.call");
         argument_nodes.append(bind_call_site(used, n.first_token()));
     }
     if (called && bit_count_builtin(called)) {

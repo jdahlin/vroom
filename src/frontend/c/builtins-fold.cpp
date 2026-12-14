@@ -177,8 +177,8 @@ CC_PRIVATE bool builtin_fold(cc::Context *c, const cc::Node *x, cc::Value *v)
     case cc::CcBuiltinEhReturnDataRegno:
         /* the DWARF register number of exception data N: N, for the two
            data registers of x86-64 (rax, rdx) and arm64 (x0, x1) */
-        return !(!cc::constant_eval(c, arg[0], v) ||
-                 v->kind != cc::CcValueInteger || (v->i != 0 && v->i != 1));
+        return cc::constant_eval(c, arg[0], v) &&
+               v->kind == cc::CcValueInteger && (v->i == 0 || v->i == 1);
     case cc::CcBuiltinExpect:
     case cc::CcBuiltinExpectProb:
         if (!cc::constant_eval(c, arg[0], v))

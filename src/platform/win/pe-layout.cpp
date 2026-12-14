@@ -1,3 +1,4 @@
+/* pe-layout.cpp: the PE linker's layout (see the comment below). */
 
 namespace ld
 {

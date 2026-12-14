@@ -926,7 +926,6 @@
   "src/frontend/cplusplus/parser/syntax-tree.cpp": 1,
   "src/frontend/cplusplus/preprocessor/if-section.cpp": 1,
   "src/frontend/cplusplus/preprocessor/macro-replacement.cpp": 1,
-  "src/frontend/cplusplus/preprocessor/pragma-directive.cpp": 1,
   "src/frontend/cplusplus/preprocessor/preprocessing-file.cpp": 3,
   "src/frontend/cplusplus/sema/declaration/decl-specifier.cpp": 1,
   "src/frontend/cplusplus/sema/declaration/parameter-declaration-clause.cpp": 2,
@@ -1720,7 +1719,7 @@
  "custom-print-not-format": {
   "src/frontend/cplusplus/dump/analysis.cpp": 1,
   "src/frontend/cplusplus/dump/dump.cpp": 1,
-  "src/frontend/cplusplus/dump/tokens.cpp": 5
+  "src/frontend/cplusplus/dump/tokens.cpp": 4
  },
  "modernize-avoid-c-arrays": {
   "src/arch/a64/as/enc.cpp": 6,
@@ -2222,12 +2221,8 @@
   "src/include/frontend/cplusplus/sema.h": 296,
   "src/include/frontend/cplusplus/syntax.h": 4
  },
- "modernize-use-using": {
-  "src/frontend/c/replay.cpp": 2
- },
  "readability-enum-initial-value": {
   "src/arch/x64/codegen/x64-internal.h": 1,
-  "src/frontend/cplusplus/preprocessor/if-section.cpp": 1,
   "src/platform/darwin/macho-linker.cpp": 1,
   "src/platform/darwin/macho.cpp": 1
  },
@@ -2324,12 +2319,6 @@
   "src/ld/ld-internal.h": 1,
   "src/server/cxx-prefix-worker.cpp": 1,
   "src/server/dispatch.cpp": 1
- },
- "readability-simplify-boolean-expr": {
-  "src/as/symbol.cpp": 1,
-  "src/frontend/c/expression.cpp": 1,
-  "src/frontend/cplusplus/vir-build/function.cpp": 1,
-  "src/ld/address-values.cpp": 1
  },
  "readability-suspicious-call-argument": {
   "src/frontend/cplusplus/sema/declaration/using-declaration.cpp": 1,

@@ -760,7 +760,7 @@ CC_PRIVATE uint32_t dereference_build(cc::Context *c, uint32_t p, uint32_t loc)
 
 static void symbol_mark_address_taken(cc::Context *c, uint32_t n)
 {
-    while (AST_NODE(n)->op == cc::AstNodeMember || (false))
+    while (AST_NODE(n)->op == cc::AstNodeMember)
         n = AST_NODE(n)->a;
     if (AST_NODE(n)->op == cc::AstNodeVariable)
         c->syms[AST_NODE(n)->a].flags |= cc::AstSymbolFlagAddressTaken;

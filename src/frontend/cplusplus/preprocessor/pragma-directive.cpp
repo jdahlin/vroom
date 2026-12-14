@@ -108,15 +108,71 @@ static bool known_pragma(Preprocessor &p, const PreprocessingToken &t)
 void Preprocessor::layout_pragma_directive(const PreprocessingToken *t,
                                            size_t count)
 {
-    /* the packing a number token sets */
-    auto packing = [&](const PreprocessingToken &n) -> uint8_t {
-        for (unsigned value = 1; value <= 16; value *= 2) {
-            std::array<char, 4> spelled;
-            snprintf(spelled.data(), sizeof spelled, "%u", value);
-            if (punctuator_is(files, n, spelled.data()))
-                return static_cast<uint8_t>(value);
+    /* a label's identity: its spelling's place among the labels seen
+       (1 + the offset; never 0) */
+    auto label_of = [&](const PreprocessingToken &n) -> uint32_t {
+        OwnedBuffer b;
+        files.spelling(n, b.get());
+        const char *names = files.pack_label_names.data();
+        size_t end = files.pack_label_names.size();
+        for (size_t at = 0; at < end; at += strlen(names + at) + 1)
+            if (strlen(names + at) == b.size() &&
+                !memcmp(names + at, b.data(), b.size()))
+                return static_cast<uint32_t>(at + 1);
+        auto place = static_cast<uint32_t>(end + 1);
+        common::buffer_append(files.pack_label_names.get(), b.data(), b.size());
+        common::buffer_append(files.pack_label_names.get(), "", 1);
+        return place;
+    };
+    /* the packing a number token sets: an integer literal of any base and
+       suffix (0 the default, the powers of two to 16), else invalid */
+    struct Packing {
+        bool valid;
+        uint8_t value;
+    };
+    auto packing = [&](const PreprocessingToken &n) -> Packing {
+        OwnedBuffer spelled;
+        files.spelling(n, spelled.get());
+        const char *p = spelled.data();
+        const char *stop = p + spelled.size();
+        unsigned base = 10;
+        if (stop - p > 1 && p[0] == '0') {
+            base = 8;
+            if (stop - p > 2 && (p[1] == 'x' || p[1] == 'X')) {
+                base = 16;
+                p += 2;
+            } else if (stop - p > 2 && (p[1] == 'b' || p[1] == 'B')) {
+                base = 2;
+                p += 2;
+            }
         }
-        return 255;
+        /* [lex.icon]: digits with ' separators, then an optional suffix (u,
+           l, ll in either case and order), whatever the spelling's length */
+        unsigned long long value = 0;
+        bool digits = false;
+        for (; p < stop; p++) {
+            if (*p == '\'')
+                continue;
+            unsigned digit = 99;
+            if (*p >= '0' && *p <= '9')
+                digit = static_cast<unsigned>(*p - '0');
+            else if (*p >= 'a' && *p <= 'f')
+                digit = static_cast<unsigned>(*p - 'a') + 10;
+            else if (*p >= 'A' && *p <= 'F')
+                digit = static_cast<unsigned>(*p - 'A') + 10;
+            if (digit >= base)
+                break;
+            digits = true;
+            value = value * base + digit;
+            if (value > 16)
+                return {.valid = false, .value = 0};
+        }
+        for (; p < stop; p++)
+            if (!strchr("uUlL", *p))
+                return {.valid = false, .value = 0};
+        if (!digits || (value & (value - 1)) != 0)
+            return {.valid = false, .value = 0};
+        return {.valid = true, .value = static_cast<uint8_t>(value)};
     };
     if (spelled_as(files, t[0], "pack")) {
         /* "(" then the first operand */
@@ -124,17 +180,64 @@ void Preprocessor::layout_pragma_directive(const PreprocessingToken *t,
             if (count == 1)
                 files.pack_pragma = 0;
         } else if (spelled_as(files, t[2], "push")) {
-            files.pack_stack.append(files.pack_pragma);
-            for (size_t i = 3; i < count; i++)
-                if (t[i].kind == PreprocessingTokenKind::PpNumber)
-                    files.pack_pragma = packing(t[i]);
-        } else if (spelled_as(files, t[2], "pop")) {
-            if (!files.pack_stack.empty()) {
-                files.pack_pragma = files.pack_stack.back();
-                files.pack_stack.resize(files.pack_stack.size() - 1);
+            /* "push[, identifier][, N]": the label names the entry for a
+               later "pop, identifier" */
+            uint32_t label = 0;
+            bool malformed = false, numbered = false;
+            uint8_t value = files.pack_pragma;
+            for (size_t i = 3; i < count; i++) {
+                if (t[i].kind == PreprocessingTokenKind::PpNumber) {
+                    Packing p = packing(t[i]);
+                    value = p.value;
+                    malformed = malformed || !p.valid;
+                    numbered = true;
+                } else if (is_identifier(t[i])) {
+                    /* (the label comes before the number) */
+                    malformed = malformed || numbered;
+                    label = label_of(t[i]);
+                }
             }
+            if (!malformed) {
+                files.pack_stack.append(files.pack_pragma);
+                files.pack_labels.append(label);
+                files.pack_pragma = value;
+            }
+        } else if (spelled_as(files, t[2], "pop")) {
+            /* "pop[, identifier]": the entries down to the one that label
+               names (none by that name: nothing is popped) */
+            uint32_t label = 0;
+            Packing after = {.valid = false, .value = 0};
+            for (size_t i = 3; i < count; i++) {
+                if (is_identifier(t[i]))
+                    label = label_of(t[i]);
+                else if (t[i].kind == PreprocessingTokenKind::PpNumber &&
+                         packing(t[i]).valid)
+                    after = packing(t[i]);
+            }
+            size_t keep = files.pack_stack.size();
+            if (label == 0) {
+                if (keep)
+                    keep--;
+            } else {
+                size_t found = keep;
+                while (found && files.pack_labels[found - 1] != label)
+                    found--;
+                if (found)
+                    keep = found - 1;
+            }
+            if (keep < files.pack_stack.size()) {
+                files.pack_pragma = files.pack_stack[keep];
+                files.pack_stack.resize(keep);
+                files.pack_labels.resize(keep);
+            }
+            /* "pop, N": the packing is N after the pop (an explicit 0 is
+               the default) */
+            if (after.valid)
+                files.pack_pragma = after.value;
         } else if (t[2].kind == PreprocessingTokenKind::PpNumber) {
-            files.pack_pragma = packing(t[2]);
+            /* (an invalid value is ignored) */
+            if (packing(t[2]).valid)
+                files.pack_pragma = packing(t[2]).value;
         } else if (punctuator_is(files, t[2], ")")) {
             files.pack_pragma = 0;
         }

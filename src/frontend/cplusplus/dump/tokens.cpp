@@ -18,9 +18,10 @@ static void dump_escaped(common::Buffer *out, const char *s, size_t n)
 {
     for (auto entry : common::vspan(s, n)) {
         auto c = static_cast<unsigned char>(entry);
-        if (c == '\\' || c == '"')
-            common::buffer_format_append(out, "\\%c", c);
-        else if (c == '\n')
+        if (c == '\\' || c == '"') {
+            common::buffer_string_append(out, "\\");
+            common::buffer_append(out, &c, 1);
+        } else if (c == '\n')
             common::buffer_string_append(out, "\\n");
         else if (c == '\t')
             common::buffer_string_append(out, "\\t");

@@ -438,7 +438,7 @@ Constness SemanticAnalysis::evaluate_string_builtin(ConstantEvaluation &state,
  */
 Constness
 SemanticAnalysis::evaluate_classify_type_builtin(const SemanticNode &call,
-                                                 ConstantValue &v)
+                                                 ConstantValue &v) const
 {
     auto invocation = call.as<SemanticNode::Kind::Call>();
     if (invocation.arguments_count() != 1)

@@ -351,6 +351,7 @@ print('x86 VIR: leaf/call/vector coverage, NaN comparisons, SSE2 multiply/conver
 with tempfile.TemporaryDirectory(prefix='vcc-vir-x86-cxx-') as tmp:
     d = Path(tmp)
     has_avx2 = ' avx2' in open('/proc/cpuinfo').read()
+    has_sse42 = ' sse4_2' in open('/proc/cpuinfo').read()
     for name, mode in (('vir-direct-bit-counts', 'only'), ('vir-direct-half-store', 'only'),
                        ('vir-direct-unsigned-to-float', 'only'),
                        ('vir-direct-scalar-semantics', 'only'),
@@ -374,6 +375,7 @@ with tempfile.TemporaryDirectory(prefix='vcc-vir-x86-cxx-') as tmp:
                        ('x86-header-calls', 'only'),
                        ('x86-sse2-intrinsics', 'only'),
                        ('x86-sse2-ops', 'only'),
+                       ('x86-fences', 'only'),
                        ('vir-direct-x86-builtins', 'only'),
                        ('vir-direct-x86-operators', 'only'),
                        ('vir-direct-x86-header-calls', 'only'),
@@ -402,6 +404,7 @@ with tempfile.TemporaryDirectory(prefix='vcc-vir-x86-cxx-') as tmp:
                        ('vir-direct-object-size-unknown', 'only'),
                        ('../thread/thread-local-static-member', 'only'),
                        ('../thread/vir-direct-thread-local-reference', 'only'),
+                       ('vir-direct-crc32', 'only'),
                        ('vir-direct-cpu-builtins', 'only')):
         source = ROOT / 'src/test/cxx/run' / (name + '.cpp')
         std = []
@@ -416,6 +419,9 @@ with tempfile.TemporaryDirectory(prefix='vcc-vir-x86-cxx-') as tmp:
             # (compiled everywhere; run only where the CPU has what it uses)
             if name in ('vir-direct-avx-values', 'vir-direct-avx-class') and not has_avx2:
                 print(f'skip running {name} {lvl}: no AVX2')
+                continue
+            if name == 'vir-direct-crc32' and not has_sse42:
+                print(f'skip running {name} {lvl}: no SSE4.2')
                 continue
             if run([str(exe)]).stdout != run([str(ref)]).stdout:
                 raise SystemExit(f'{name} {lvl}: output differs from clang++')

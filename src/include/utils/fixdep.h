@@ -1,3 +1,4 @@
+/* fixdep.h: the entry point of fixdep, which turns a compiler's dependency file into kbuild's .cmd file. */
 #ifndef VCC_FIXDEP_H
 #define VCC_FIXDEP_H
 

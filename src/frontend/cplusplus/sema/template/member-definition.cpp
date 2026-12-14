@@ -2402,6 +2402,12 @@ AnalysisResult SemanticAnalysis::define_member_template_of(
             (!old.has_qualifiers(cv, ref) && !implicit_const) ||
             old.constexpr_ != s.constexpr_)
             continue;
+        /* [temp.inst]/2: a member class defined within its enclosing
+           specialization's instantiation (a data member of its type) took
+           this definition when it was defined (define_deferred_member_class),
+           and the specialization's own pass meets it again */
+        if (f.definition == definition && !allow_redefine)
+            return AnalysisResult::WellFormed;
         /* (one with a requires-clause is matched by it too, never by the
            signature alone) */
         if (!head_constraint(f.declaration) && !head_constraint(inner) &&

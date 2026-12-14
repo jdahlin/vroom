@@ -1,3 +1,4 @@
+/* table-index.h: the typed index into one of the front end's tables. */
 #ifndef VCC_CPLUSPLUS_TABLE_INDEX_H
 #define VCC_CPLUSPLUS_TABLE_INDEX_H
 

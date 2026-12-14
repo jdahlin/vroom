@@ -884,6 +884,14 @@ bool ast_builder_library_builtin(const char *name, size_t length,
     return true;
 }
 
+bool ast_builder_symbol_has_x86_feature(const cc::Context *c, uint32_t symbol,
+                                        const char *name)
+{
+    int bit = x86_feature_find(name);
+    return bit >= 0 && x86_feature_has(cc::x86_features_get(c, symbol),
+                                       static_cast<unsigned>(bit));
+}
+
 bool ast_builder_atomic_shape(const char *name, size_t length, int *written,
                               int *result)
 {

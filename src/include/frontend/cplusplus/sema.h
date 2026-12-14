@@ -3425,6 +3425,9 @@ class SemanticAnalysis
     /* the type's size and alignment in bytes ([expr.sizeof],
        [expr.alignof]), 0 if not complete */
     uint64_t size_of_type(QualifiedType t) const;
+    /* __builtin_classify_type (e): the class number of e's type */
+    Constness evaluate_classify_type_builtin(const SemanticNode &call,
+                                             ConstantValue &v) const;
     /* the implementation-defined choices ([intro.defs]) */
     const ImplementationDefinedBehavior &behavior() const;
     /* [ext:clang_vla] whether t is an array with a run-time bound (its
@@ -7108,6 +7111,8 @@ class SemanticAnalysis
     bool pointer_offset_count(QualifiedType type, const ConstantValue &i,
                               common::Int128 &n) const;
     void pin_objects(ConstantEvaluation &state) const;
+    void locate_element_array(const ConstantEvaluation &state, uint32_t index,
+                              ConstantValue &v) const;
     /* (constructed: or the innermost object under construction or
        destruction on the way, [class.cdtor]/4) */
     uint32_t most_derived_place(const ConstantEvaluation &state, uint32_t place,
@@ -7217,8 +7222,6 @@ class SemanticAnalysis
                                       const GnuBuiltin &b,
                                       const SemanticNode &call,
                                       ConstantValue &v);
-    Constness evaluate_classify_type_builtin(const SemanticNode &call,
-                                             ConstantValue &v);
     bool effect_free(SemanticIndex n) const;
     /* a value read in n that a write may change: an lvalue-to-rvalue
        conversion ([conv.lval]) of an object not const */
@@ -7881,6 +7884,7 @@ class SemanticAnalysis
     /* [class.access]: whether a member with this access can be named
        here */
     bool accessible(EntityIndex member, EntityIndex object_class = 0) const;
+    bool parameter_destructor_unusable(QualifiedType parameter) const;
     bool accessible_through(EntityIndex member, EntityIndex object_class) const;
     bool accessible_here(EntityIndex member, EntityIndex object_class) const;
     /* [class.access.base]/5: a member of class declared with access

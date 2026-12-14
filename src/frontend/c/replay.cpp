@@ -72,7 +72,7 @@
 namespace cc
 {
 
-typedef VEC(char) Cvec;
+using Cvec = VEC(char);
 
 static void *xdup(const void *p, size_t n)
 {
@@ -1856,7 +1856,7 @@ static uint32_t heap_piece(Cvec *h, const cc::Context *c, size_t heap0,
     return at + 1;
 }
 
-typedef VEC(Drrel) Relvec;
+using Relvec = VEC(Drrel);
 struct Relset {
     Relvec g;
     VEC(uint32_t) d[cc::RoDa + 1];
