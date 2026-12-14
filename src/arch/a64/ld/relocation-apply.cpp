@@ -49,7 +49,7 @@ static void a64_ld_ifunc_target(ld::Context *ctx, const ld::Object *o,
                                 uint32_t symi, bool alloc, int64_t addend,
                                 ld::RelocationTarget *t)
 {
-    uint64_t plt;
+    uint64_t plt = 0;
 
     if (!alloc || !ctx->dyn.ifuncs.n)
         return;

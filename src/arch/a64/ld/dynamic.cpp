@@ -101,9 +101,28 @@ VPRIV uint32_t a64_dyn_scan_reloc(ld::Context *ctx, const ld::Object *o,
 /* ifuncs defined here get their PLT entries after the imported functions' */
 VPRIV void a64_ifunc_assign(ld::Context *ctx)
 {
+    uint32_t count = 0;
+
+    for (auto entry : ctx->symbols.order) {
+        const ld::GlobalSymbol *s = &ctx->symbols.globals[entry];
+
+        if (s->state == ld::LdSymbolStateObject && s->type == 10 &&
+            !s->demoted && s->needplt)
+            count++;
+    }
+    for (auto *o : ctx->inputs.objects)
+        for (uint32_t k = 0; o->local_ifunc && k < o->first_global_index; k++)
+            if (o->local_ifunc[k])
+                count++;
+    ctx->dyn.ifuncs.n = 0;
+    if (!count)
+        return;
+    ctx->dyn.ifuncs.v = static_cast<ld::DynIfunc *>(
+        ld::region_alloc(static_cast<size_t>(count) * sizeof(ld::DynIfunc)));
+    ctx->dyn.ifuncs.cap = count;
+
     uint32_t next = ctx->dyn.plts.n;
 
-    ctx->dyn.ifuncs.n = 0;
     for (auto entry : ctx->symbols.order) {
         uint32_t g = entry;
         ld::GlobalSymbol *s = &ctx->symbols.globals[g];
@@ -112,9 +131,8 @@ VPRIV void a64_ifunc_assign(ld::Context *ctx)
             s->demoted || !s->needplt)
             continue;
         s->pltidx = next++;
-        VVEC_PUSH(ctx->dyn.ifuncs,
-                  (VCC_LITERAL(ld::DynIfunc, .object = LD_NONE, .symbol = g)),
-                  ld::region_alloc);
+        ctx->dyn.ifuncs.v[ctx->dyn.ifuncs.n++] =
+            VCC_LITERAL(ld::DynIfunc, .object = LD_NONE, .symbol = g);
     }
     for (uint32_t i = 0; i < ctx->inputs.objects.n; i++) {
         ld::Object *o = ctx->inputs.objects.v[i];
@@ -128,9 +146,8 @@ VPRIV void a64_ifunc_assign(ld::Context *ctx)
                         static_cast<uint32_t *>(ld::region_alloc(
                             o->first_global_index * sizeof(uint32_t)));
                 o->local_ifunc_index[k] = next++;
-                VVEC_PUSH(ctx->dyn.ifuncs,
-                          (VCC_LITERAL(ld::DynIfunc, .object = i, .symbol = k)),
-                          ld::region_alloc);
+                ctx->dyn.ifuncs.v[ctx->dyn.ifuncs.n++] =
+                    VCC_LITERAL(ld::DynIfunc, .object = i, .symbol = k);
             }
     }
 }
@@ -253,7 +270,7 @@ VPRIV void a64_dyn_plt_write(ld::Context *ctx)
         uint32_t i = ctx->dyn.plts.n + k;
         uint64_t off = ld::dyn_plt_offset(ctx, i), eva = pva + off,
                  slot = gva + 8 * (reserved + static_cast<uint64_t>(i)),
-                 resolver;
+                 resolver = 0;
         uint8_t *e = p + off;
 
         if (f.object == LD_NONE) {
