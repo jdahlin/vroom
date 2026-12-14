@@ -142,7 +142,7 @@ def one(t):
     if st == 'xfail' or t[0] != 'vcc':
         return t, st, cat, why
     _, xf = exec_marks(open(t[2], 'rb').read().decode('latin-1'))
-    if st == 'skip' and cat != 'vflags':	# our tests must run on clang: a skip is a broken test
+    if st == 'skip' and cat not in ('vflags', 'vtest-only'):	# our tests must run on clang: a skip is a broken test
         return t, 'fail', 'test', f'{cat}: {why}'
     if xf and st == 'fail':
         return t, 'xfail', cat, f'{xf} [{why}]'
