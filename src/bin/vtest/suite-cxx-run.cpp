@@ -39,7 +39,8 @@ void common_flags(const Host &h, const Options &o, bool hosted,
         flags->add() = text_dup(h.intrinsics_include);
     }
     flags->add() = text_dup("-fno-PIE");
-    if (!hosted) /* (an exception unwinds through the frame tables) */
+    /* (an exception unwinds through the frame tables; Windows' longjmp and exceptions through .pdata, which are not optional) */
+    if (!hosted && strcmp(h.os, "windows"))
         flags->add() = text_dup("-fno-asynchronous-unwind-tables");
     flags->add() = text_dup("-fno-stack-protector");
     flags->add() = text_dup("-x");

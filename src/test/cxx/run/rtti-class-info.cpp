@@ -120,8 +120,8 @@ int main()
   /* V: the virtual base A, whose offset is in the virtual table's first
      slot before the offset to top: -24, virtual and public */
   w = info(typeid(V));
-  if (number(w[2]) != (1L << 32) || w[3] != &typeid(A) ||
-      number(w[4]) != ((-24L << 8) | 3))
+  if (number(w[2]) != (1LL << 32) || w[3] != &typeid(A) ||
+      number(w[4]) != ((-24LL << 8) | 3))
     return 11;
   /* a private base is not public; a class repeating a base has a flag; a
      class with one non-dynamic base is single inheritance */
@@ -132,7 +132,7 @@ int main()
       number(w[4]) != 0)
     return 13;
   w = info(typeid(S));
-  if (number(w[2]) != ((1L) | (2LL << 32)))
+  if (number(w[2]) != ((1LL) | (2LL << 32)))
     return 14;
   /* pointers: flags (const 1, volatile 2) and the pointee */
   w = info(typeid(A *));

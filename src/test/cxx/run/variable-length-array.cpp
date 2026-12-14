@@ -2,7 +2,7 @@
    C++): an automatic array whose bound is a run-time value, evaluated once
    where it is declared; sizeof reads it at run time; the stack is given
    back when the scope ends, however it is left */
-typedef unsigned long uintptr;
+typedef __UINTPTR_TYPE__ uintptr;
 /* clang -O2 may alternate between two places; a leak shows as a distance
    growing with the iterations */
 static bool near(uintptr a, uintptr b)

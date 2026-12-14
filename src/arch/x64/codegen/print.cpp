@@ -1568,10 +1568,9 @@ VPRIV void x64_function_print(CodegenContext *e, common::Tbuf *b, uint32_t s)
             common::vtext_string_append(b, "\t# compiler barrier");
             break;
         case X64OpProbe:
-            if (e->unit->options->microsoft_abi)
-                common::vtext_string_append(b, "\tcallq\t__chkstk");
-            else
-                common::vtext_string_append(b, "\tcallq\t___chkstk_ms");
+            /* (a call in the middle of a function: MSVC's __chkstk clobbers r10 and r11, which hold values
+               here; the run-time library's ___chkstk_ms keeps every register on both targets) */
+            common::vtext_string_append(b, "\tcallq\t___chkstk_ms");
             break;
         case X64OpFrameaddr:
             common::vtext_format_append(b, "\tleaq\t%lld(%%rbp), ",
