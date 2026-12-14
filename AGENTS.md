@@ -1,8 +1,8 @@
 # vroom: agent notes
 
 vroom is a fast C and C++ toolchain, `src/`: lexer, preprocessor, front ends,
-code generator, assembler and linker, behind `vcc`/`vas`/`vld` shims and the
-`vccd` server.  Where things stand: the C++ front end is the primary focus
+code generator, assembler and linker, behind the `vpp`, `vasm` and `vlink` programs (no
+server; a compile server may come back on `vbuild`).  Where things stand: the C++ front end is the primary focus
 (roughly 90% done); the C front end is legacy; code generation has started
 and is going through large refactorings (every level goes through VIR).  A
 cold arm64 Linux kernel build that boots Debian stays one of
@@ -13,7 +13,7 @@ the test projects.
   parallel, minimal allocation, mmap, separate I/O and CPU threads).
 - No clang dependency at run time.  Data taken from clang once (capability
   tables, predefined macros, `__has_*` answers) lives in generated files
-  (`src/server/capabilities.cpp`, `src/frontend/pp/ppdata*.inc` via `gen-ppdata.sh`).
+  (`src/frontend/pp/ppdata*.inc` via `gen-ppdata.sh`).
 - Do not replace make for the kernel build (kbuild); for Ninja-generated
   builds `vbuild` replaces ninja (`PLAN-build.md`).
 - The machine is shared: keep benchmarks short and use `-j 6` for
@@ -65,7 +65,7 @@ relative to it); `TODO.md` stays at the top.
   shows that an AI wrote it, what is left, what to improve first.
 - `PLAN-robustness.md` (steps R0-R11, a proposal): never crash, never
   miscompile: checks in release builds, one internal error path, bounded
-  recursion, containment in vccd, fuzzing, the verifier on every compile,
+  recursion, containment of failures, fuzzing, the verifier on every compile,
   passes on VIR, refusals under speculation, random differential tests.
 - `OPTIMIZATION.md`: the levels and what goes into each: `-O0`, `-O1`, `-O2`
   (VIR's optimizations and the loop vectorizer), `-O3` (the same level now), all through VIR; the
@@ -116,7 +116,7 @@ relative to it); `TODO.md` stays at the top.
 - `RESEARCH-regalloc.md`: register allocation (GCC, LLVM, SSA-based, linear
   scan and its descendants, optimal and learned methods) and the allocator
   `SPEC-vir.md` section 15 specifies for VIR, with its fallback.
-- `RESEARCH-cplusplus.md`: whether vroom's architecture (vccd, prefix
+- `RESEARCH-cplusplus.md`: whether vroom's architecture (a compile server, prefix
   snapshots, the then direct -O0 emitter) carries to C++, prior compile-server work on
   the LLVM/GCC/kernel lists, and the inputs where it stops paying.
 - `RESEARCH-cxx-style.md`: a style guide for vcc's own C++ and a lint for it
@@ -253,33 +253,16 @@ relative to it); `TODO.md` stays at the top.
     Tests: `test/vir/` (`bad/RULE-name.vir`, `canon/`, `dom/`).
   - `ld/`: the linker `vlink` (`ld.cpp` includes its parts, files by topic
     sharing `ld-internal.h`, as one TU, a split module like `as`; `ld_SRC`,
-    main in `vlink-main.cpp`; also linked into vccd, which calls `ld_main` per
-    link, each link with its own `struct ld_context`) and `vobjcopy`/`vnm`;
+    main in `vlink-main.cpp`) and `vobjcopy`/`vnm`;
     `dso.cpp` reads x86-64 shared objects and GNU input scripts;
     `dynamic-executable.cpp` emits PLT/GOT, versions and default executable layout.
   - `driver/`: `link-mingw.cpp`: `vcc x.c -o x.exe` for Windows x64 (compile
     each source, then vlink with clang's MinGW link line, libvccrt.a in place
-    of compiler-rt; vpp spawns the vlink beside it, vccd calls ld_main).
+    of compiler-rt; vpp spawns the vlink beside it).
     One compile job from a clang command line (`job.cpp` calls the
     pieces: `cmdline.cpp`, `searchpath.cpp`, `predef.cpp`, `depfile.cpp`, `output.cpp`, ...;
     `driver-internal.h`), the declaration cache (`declaration-cache.cpp`), `--explain` pages (`explain.inc`).
-  - `server/`: vccd (`vccd.cpp`, with its main; `cxx-prefix-worker.cpp`: C++ compiles with
-    -fcxx-prefix= forked from a `vccd --cxx-prefix-worker` that has the prefix
-    analysed; one file per job beside it,
-    `vccd-internal.h`), the diagnostics store
-    (`diagnostics-store.cpp`), the capability table (`capabilities.cpp`) and the warning groups
-    (`warnings.inc`).  vccd runs the whole kernel
-    build itself: probes, `-E`/`-c`/`-S` (stdin too), links (vld in-process;
-    `--ld PROG` spawns one), nm/objcopy behind the `vcc-nm`/`vcc-objcopy`
-    shims, and the host programs (vcc + `macho-linker.cpp`, macOS only); nothing
-    falls back to clang.
-  - `utils/`: what runs inside vccd for kbuild: fixdep, the archiver (`ar.cpp`:
-    thin archives, llvm-ar-identical, so the build uses no llvm-ar) and
-    `shell.cpp`, kbuild's recipe subset of sh, run for `vsh`
-    (`build/linux/src/vsh/sh`, the shim with `-DVSH`), make's SHELL in
-    `bench/vccd-kbuild.sh`; anything outside the subset goes to `$VSH_REAL`.
-  - `bin/<prog>/`: one directory per program's main: `vcc/shim.cpp` (the
-    `vcc`/`vas`/`vld`/`var`/`vsh` shim), `vpp/` (the driver for parity
+  - `bin/<prog>/`: one directory per program's main: `vpp/` (the driver for parity
     tests), `vasm/`, `lextest/` (with `lexpmc.sh`), `virtest/`,
     `viralloc/`, `vtest/` (the test runner: see "Running tests").
   - `arch/a64/`: arm64: instructions in GNU as syntax (`as/parse.cpp`:
@@ -390,7 +373,6 @@ bench/vcc-diff.py lines -j 6        # -E without -P: line markers byte for byte,
 bench/vcc-sema.py run -j 6          # vpp -fsyntax-only on every C TU
 bench/vcc-sema.py batch -j 6        # the same in one vpp --batch process: ~3 s instead of ~35 s
 bench/vcc-sema.py layout -j 6       # layouts/constants/decl types checked by clang (~70 s)
-build/linux/src/vtest suite vsh       # vsh/rsh against dash's recorded answers (src/test/vsh: cases.tsv, cases.expect) on small recipes (0.3 s)
 build/linux/src/vtest suite vlink-msvc-cmdline   # vlink in link.exe mode on small MSVC-target objects: clang assembles, lld-link is the reference when present, the PE headers are read in process (<1 s)
 build/linux/src/vtest suite msvc-run | gcc-directives   # the MSVC job's cxx/run selection and verdict (`vtest msvc-run emit|judge`, doc/PLAN-msvc.md), the DejaGnu subset the GCC suites collect with (<1 s)
 bench/vobjcopy-cmp.sh               # vnm/vobjcopy against llvm-nm/llvm-objcopy on the build's uses
@@ -423,12 +405,12 @@ build/linux/src/vtest suite vcc -j 6 -O 3 --vflags '-fvir-verify -fvir-check'   
 vtest suite eh -j 6 [-O L]          # src/test/eh: exceptions through vcc's C frames (cleanup variables, -fexceptions) and the C++ tests, built and run natively with libstdc++ (arm64 hosts natively; VTEST_QEMU=1 elsewhere)
 build/linux/src/vtest suite volatile|explain|vtest-self   # volatile loads/stores kept one for one at -O1..-O3 (src/test/volatile, 5 known mismatches listed in suite-volatile.cpp), the `vcc --explain` pages (doc/diag: the wrong example gives the id, the fixed one nothing), vtest's own build and run (src/test/vtest); `ctest -R vir-alloc`: viralloc on each src/test/vir-alloc/*.vir (expected dump and register-count sweep)
 vtest suite eh-lsda [-O L]          # the C++ tests' .gcc_except_table at -O0 as structure (handlers per function) = clang++'s (src/test/eh/NAME.lsda, `vtest snapshot eh-lsda` retakes them), and the `// eh-prebuilt:` / `// eh-refused:` -fvir-report markers (<1 s)
-build/linux/src/vtest suite stress -j 6 [-k vpp/|-k vccd/]   # pathological inputs fail cleanly, vccd survives and still serves (50 cases by vpp, 46 through the shim and a private vccd; ~9 s)
+build/linux/src/vtest suite stress -j 6 [-k vpp/]   # pathological inputs fail cleanly
 bench/cxx-pp.py -j 6 [-v] [PAT]     # C++ front end phase 4 (vpp -fcxx-dump=tokens) vs clang -cc1 on clang's Preprocessor tests: tokens, diagnostics, -dM (~2 min)
 build/linux/src/vtest suite cxx-sema [--bless]   # CI: vpp's verdicts, layouts, symbols, name lookup, declaration/type/value-category/constant claims and -O0 lowering (defined symbols) against clang's recorded facts (src/test/cxx/sema/clang-*.tsv, no clang; claims compared as normalised canonical types, see doc/PLAN-tests.md), failures and accepts against clang-failures.txt / clang-accepted.txt (needs work/testsuites/llvm; ~8 s)
 vtest snapshot cxx-sema            # developer-only, run rarely: records those facts again with clang and libclang (LLVM=DIR; bench/cxx-sema-snapshot.py, the only place clang runs for cxx-sema; ~3 min)
 build/linux/src/vtest suite cxx-run -j 6 [-O 0|1|2|3] [-k PAT] [--bless]   # src/test/cxx/run built by vcc's driver and vlink in one process, run, judged against NAME.expect (exit status, stdout) and, at -O0, NAME.symbols (the object's defined symbols = clang -O0's); no clang at test time; /* cxx-run-flags: F */, cxx-run-units, cxx-run-xfail (+ -levels), cxx-run-requires: cpu=; ctest -L vtest runs it at -O0..3 with VCC_VMREG_CHECK=1 (~4 s a level)
-build/linux/src/vtest suite cxx-depfile   # C++ -MD/-MMD/-MP depfiles vs clang++'s (checked in: src/test/cxx/depfile), the job run from another directory as vccd does (<0.1 s)
+build/linux/src/vtest suite cxx-depfile   # C++ -MD/-MMD/-MP depfiles vs clang++'s (checked in: src/test/cxx/depfile), the job run from another directory (<0.1 s)
 build/linux/src/vtest suite cxx-apple      # src/test/cxx/apple: arm64-apple-macos built straight to VIR (-fvir-cxx=only), compile only, assembly checked per function (<1 s)
 cmake --build --preset vcc --target compile-commands   # build/linux/src/compile_commands.json: every compile of vcc (--no-unity: file by file, from a tree of its own)
 build/linux/src/vref rename-symbol FILE LINE:COL NEW > p.patch   # = vpp --rename-symbol: a C++ entity renamed in every TU of compile_commands.json, in one process, checked by running the TUs that read an edited file again on the edited text (doc/vref.md, ~3 s for owned_array)
@@ -473,10 +455,6 @@ build/linux/src/vtest suite x86-intrinsics[-cxx] [-O L] [-k PAT]   # every built
 src/tools/gen-x86stencils.py        # the x86 builtins as clang's machine code (frontend/x86-stencil-names.inc, arch/x64/codegen/x86-stencils.inc; needs clang 23, llvm-objdump-23 and `cmake --build --preset vcc` for the .td reader; ~20 s)
 bench/vcc-f80.sh [N]                # x87 long double folding (include/common/softfloat.h) vs this x86-64 host's FPU (~3 s)
 cmake --build --preset vbuild           # vbuild, the drop-in ninja (doc/PLAN-build.md); -d report=F: per-edge time and memory, -t classify
-vtest suite vccd -j 6                # vccd as a service, 37 cases each against a private vccd: socket access, bad requests, caches across builds, second user (needs sudo -u nobody), autostart, killed client, scheduling groups, diagnostics store, link isolation, the win64 shim (needs the MinGW sysroot, libvccrt.a; Wine optional) (~9 s)
-vcc --vccd-diagnostics[=json]       # vccd's diagnostics store: summary by flag/file, or every TU's records (JSON lines)
-VCC_DIAG_DEDUP=1 make ...           # under vccd: a header warning another TU of the build printed is left out
-bench/vccd-kbuild.sh work/build-X -j 6   # cold kernel build, vccd only (no clang/lld; ~10 s)
 python3 bench/boot-test.py --kernel work/build-X/arch/arm64/boot/Image --timeout 60   # boots Debian
 build/linux/src/vtest check type-names [--bless] [FILE...]   # types and enumerators are CamelCase: none beyond bench/type-names.baseline (pre-commit and CI; <5 s)
 bench/vbench.py gate                # performance gate: instructions vs the merge-base, budget 1 % (~1 min)
@@ -490,7 +468,6 @@ virtest --equiv [--passes A,B] [--seeds N] FILE... | --run [--args X,Y] FILE   #
 vtest suite vir-run-check -j 6 [-O L]   # the interpreter against compiled code: each suite function it runs without outside memory or calls, called natively (arm64: on an arm64 host or VTEST_QEMU=1) with the same arguments (~1 min)
 build/linux/src/vtest suite vas-obj   # assembler objects = clang -c's, also with -g (SHA-256 and error lines checked in: NAME.s.object, NAME.s.g.object; src/test/vas-obj, <0.2 s)
 bench/pg/build.sh clang && bench/pg/build.sh vcc   # PostgreSQL (macOS, meson+ninja): build + meson test (~2 min each)
-bench/pg/build.sh vccd             # ... CC = vcc shim + private vccd (VCC_DELEGATE=bench/pg/cc for the rest)
                                    # build: "warnings: N, not from clang: M" (M must be 0; logs in work/build-pg-*.build.log)
 bench/stockfish/run.py [--arch sse2|avx2] [-O 0123] [--depth N] [--mix] [-g] [-v]   # Stockfish 17.1 (work/stockfish, 23 TUs, libc++) by vpp -x c++ -c, first error per TU; once all compile, linked by clang++ and `bench` node count = clang++'s, with both nodes/second (--mix: one vcc object among clang's; --arch sse2: the SIMD build; -g: both with line tables, in build/stockfish/ARCH-g; ~20 s)
 build/linux/src/vtest suite cxx-prefix   # -fcxx-prefix=P = -include P over src/test/cxx/run (x86-64): status, diagnostics, object (local labels renumbered ignored), src/test/cxx/prefix (~3 s)
@@ -502,7 +479,7 @@ Fast loop while iterating (cold numbers on a loaded machine, in brackets):
 side; `VPP_CMP_NOCACHE=1` compares in full), `vtest suite vcc -j 6` (5 s [32 s]: a vcc object byte-identical to one
 that passed is not linked or run again; `--no-cache` runs all) and
 `vcc-sema.py layout` (clang only rechecks TUs whose claims changed;
-`NOCACHE=1` rechecks all).  The batch modes share caches across TUs as vccd
+`NOCACHE=1` rechecks all).  The batch modes share caches across TUs
 does, so before a commit also run the per-process `cmp` and `run`.  The C
 suites run at `-O2`; a change to code generation also runs them at `-O0`,
 `-O1` and `-O3`, as CI does.  Every function goes through VIR: what VIR
@@ -512,7 +489,7 @@ native macOS build where vcc compiles every C file (`bench/pg/cc`) and clang
 links; the reference is Homebrew clang, and both builds must pass the same
 `meson test` set.  A bug found there gets a test in `src/test/vcc/`.
 `TODO.md` lists what is left before vcc is a production compiler, each item
-with how it is validated.  The vcc suite, stress and vccd tests mark known bugs
+with how it is validated.  The vcc suite and stress tests mark known bugs
 `xfail` with their TODO.md item; a fix that makes one pass turns it into an
 XPASS error, so the same commit removes the marker.
 Parity is a token-stream comparison (kind and spelling) of `clang -E -P`

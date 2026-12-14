@@ -2,9 +2,7 @@
  * output.c: everything a job writes: files, the per-thread object state, and the object itself.
  *
  * Files are written to a temporary next to the target and renamed over it, so an interrupted or failed
- * job leaves the old file or none, never a torn one (a device or fifo is written in place).  A new
- * file gets the client's umask (driver_client_umask, set by the vccd dispatcher) and a job whose client has
- * gone (driver_client_connection closed) writes nothing.  The object state (assembler, ElfObj, 4 GB reserved output
+ * job leaves the old file or none, never a torn one (a device or fifo is written in place).    The object state (assembler, ElfObj, 4 GB reserved output
  * buffer) is expensive to build, so a thread takes one from a locked free list at the start of a -c
  * job (driver_object_state_acquire) and returns it at the end (driver_object_state_release); driver_assembler, driver_object and driver_object_buffer are valid in
  * between only.  driver_object_write lays out the object (ELF, or Mach-O for Darwin targets) and writes it
@@ -13,7 +11,6 @@
 #include "port/file.h"
 #include "port/path.h"
 #include "port/clock.h"
-#include "port/connection.h"
 #include "port/memory.h"
 #include "port/fd.h"
 #include "port/sync.h"
@@ -52,23 +49,6 @@ VPRIV int output_write_all(int fd, const char *p, size_t n)
 
 /* outputs go to a temporary next to the target, renamed over it when complete:
    an interrupted or failed job leaves the old file or none, never a torn one */
-thread_local int client_umask = -1;
-thread_local int client_connection = -1;
-
-/* the client closed its end (it was killed, or make was interrupted): the
- * request is all it sends, so anything readable now is the EOF */
-VPRIV bool client_is_gone()
-{
-    return port::connection_peer_closed(driver::client_connection);
-}
-
-/* a new output's mode: the client's umask under vccd */
-VPRIV void output_mode_set(int fd)
-{
-    if (driver::client_umask >= 0)
-        port::file_set_mode(
-            fd, 0666 & ~static_cast<uint32_t>(driver::client_umask));
-}
 
 VPRIV bool output_temporary_name(char *t, size_t cap, const char *f)
 {
@@ -95,14 +75,7 @@ VPRIV int output_file_write(const char *cwd, const char *path, const char *s,
 
     bool tmp = driver::output_temporary_name(t.data(), sizeof(t), f);
 
-    if (driver::client_is_gone()) {
-        dprintf(errfd, "vcc: %s not written: the client has gone\n", path);
-        return 1;
-    }
-
     fd = port::file_create(t.data(), 0666);
-    if (fd >= 0 && tmp)
-        driver::output_mode_set(fd);
     if (fd < 0 || driver::output_write_all(fd, s, n) || port::file_close(fd) ||
         (tmp && port::path_rename(t.data(), f))) {
         int e = errno;

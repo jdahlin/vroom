@@ -273,9 +273,6 @@ elseif(host_arch STREQUAL "x86_64")
 endif()
 set(LEX_SRC frontend/lex/lex.cpp frontend/c/keywords.cpp)
 set(PP_SRC frontend/pp/dircache.cpp driver/declaration-cache.cpp)
-set(VCCD_SRC server/diagnostics-store.cpp server/capabilities.cpp utils/fixdep.cpp utils/ar.cpp utils/shell.cpp)
-vcc_glob(server_SRC server/*.cpp)
-list(REMOVE_ITEM server_SRC server/diagnostics-store.cpp server/capabilities.cpp)
 vcc_glob(vir_pass vir/pass/*.cpp)
 set(vir_SRC vir/opcode-table.cpp vir/vir.cpp vir/print.cpp vir/parse.cpp vir/verify.cpp
   vir/slot-colouring.cpp vir/facts.cpp vir/layout.cpp vir/compact.cpp vir/dead-values.cpp vir/alias.cpp vir/edit.cpp vir/inline.cpp vir/known-bits.cpp vir/interpret.cpp vir/pass-list.cpp ${vir_pass})
@@ -393,7 +390,7 @@ function(vcc_module name)
     vcc_objects(mod_${name} SOURCES ${${name}_SRC} FLAGS ${A_FLAGS})
   endif()
 endfunction()
-foreach(m cc pp codegen driver as obj vir server)
+foreach(m cc pp codegen driver as obj vir)
   vcc_module(${m})
 endforeach()
 vcc_module(cplusplus FLAGS ${CPLUSPLUS_FLAGS})
@@ -415,21 +412,20 @@ vcc_objects(pp_files SOURCES ${PP_SRC})
 vcc_objects(vira SOURCES ${VIRA_SRC})
 vcc_objects(mod_gen SOURCES ${gen_SRC})
 vcc_objects(cxxlower SOURCES ${cxxlower_SRC} FLAGS ${CPLUSPLUS_FLAGS})
-vcc_objects(vccd_files SOURCES ${VCCD_SRC})
 vcc_objects(ld_files SOURCES ${LD_SRC})
 set(AS_OBJ as_files mod_as mod_obj)
 set(PP_OBJ pp_files mod_cc mod_pp mod_codegen mod_driver mod_vir mod_gen vira mod_cplusplus cxxlower)
-# the ELF linker with main() for vlink, and without it for vccd
+# the ELF linker with main() for vlink, and without it (ld_main) for vtest
 if(VCC_UNITY)
   vcc_objects(ld_vlink SOURCES ld/ld.cpp FLAGS -DVLD_MAIN)
-  vcc_objects(ld_vccd SOURCES ld/ld.cpp)
+  vcc_objects(ld_lib SOURCES ld/ld.cpp)
   set(VLINK_LD ld_vlink)
-  set(VCCD_LD ld_vccd)
+  set(LD_LIB ld_lib)
 else()
   vcc_objects(ld_parts SOURCES ${LD_PARTS})
   vcc_objects(ld_main SOURCES ld/vlink-main.cpp FLAGS -DVLD_MAIN)
   set(VLINK_LD ld_parts ld_main)
-  set(VCCD_LD ld_parts)
+  set(LD_LIB ld_parts)
 endif()
 
 # ---- the tools (make vcc) ----
@@ -447,7 +443,6 @@ if(host_arch STREQUAL "x86_64" AND CMAKE_SYSTEM_NAME STREQUAL "Linux" AND NOT sa
 endif()
 vcc_tool(vpp HOST_LIBS OBJECTS vpp_main lex lib ${LEX_OBJECT} ${AS_OBJ} ${PP_OBJ}
   LINK_FLAGS ${vpp_ld})
-vcc_tool(vccd HOST_LIBS OBJECTS vccd_files lex lib mod_server ${LEX_OBJECT} ${AS_OBJ} ${PP_OBJ} ${VCCD_LD} ld_files)
 vcc_objects(virtest_files SOURCES bin/virtest/virtest.cpp bin/virtest/edit-test.cpp bin/virtest/gen-test.cpp)
 # vtest: compile, link (vlink) and run many tests in one process (x86-64 and arm64 Linux)
 set(vtest_dep "")
@@ -459,7 +454,7 @@ file(GLOB vtest_check_files CONFIGURE_DEPENDS "${SRC}/bin/vtest/check*.cpp") # a
 vcc_objects(vtest_main SOURCES bin/vtest/vtest.cpp bin/vtest/suite.cpp bin/vtest/collect.cpp bin/vtest/host.cpp
   bin/vtest/expect.cpp bin/vtest/gcc-directives.cpp bin/vtest/msvc-run.cpp bin/vtest/snapshot.cpp bin/vtest/snapshot-elf.cpp bin/vtest/check.cpp bin/vtest/native.cpp bin/vtest/regex.cpp bin/vtest/source-check.cpp bin/vtest/spec-grammar.cpp bin/vtest/sema-claims.cpp
   ${vtest_suite_files} ${vtest_check_files})
-vcc_tool(vtest HOST_LIBS OBJECTS vtest_main virtest_files lex lib ${LEX_OBJECT} ${AS_OBJ} ${PP_OBJ} ${VCCD_LD} ld_files
+vcc_tool(vtest HOST_LIBS OBJECTS vtest_main virtest_files lex lib ${LEX_OBJECT} ${AS_OBJ} ${PP_OBJ} ${LD_LIB} ld_files
   LINK_FLAGS ${vcc_ldflags} -pthread -ldl -lm -pie) # (position independent: the images it runs map at their own addresses, 0x200000 for a fixed one)
   set(vtest_dep vtest)
 endif()
@@ -507,21 +502,10 @@ vcc_tool(task-test OBJECTS task_test_main task_port task_fail)
 # process-test: port::process_run keeps argument boundaries and the exit code (ctest process-test)
 vcc_objects(process_test_main SOURCES test/port/process-test.cpp)
 vcc_tool(process-test OBJECTS process_test_main)
-# vcc: the vcc/vas/vld/var shim; vsh/sh: the same with -DVSH, make's SHELL
-vcc_objects(shim SOURCES bin/vcc/shim.cpp)
-vcc_tool(vcc-shim OUTPUT_NAME vcc OBJECTS shim LINK_FLAGS ${vcc_ldflags})
-foreach(alias vld vas var vcc-nm vcc-objcopy)
-  add_custom_command(TARGET vcc-shim POST_BUILD
-    COMMAND ${CMAKE_COMMAND} -E create_symlink vcc "${OUT}/${alias}")
-endforeach()
-vcc_objects(vsh_shim NO_FAST SOURCES bin/vcc/shim.cpp FLAGS -DVSH)
-vcc_tool(vsh OBJECTS vsh_shim LINK_FLAGS ${vcc_ldflags})
-set_target_properties(vsh PROPERTIES OUTPUT_NAME sh RUNTIME_OUTPUT_DIRECTORY "${OUT}/vsh")
-
 # vcc: every tool, the default target
 # ---- libvcc.a: what vcc's own link of a host program needs of GCC's libgcc and
 # crtbegin.o on x86-64 Linux (128-bit division and float conversions, __dso_handle, the unwinder), from src/runtime
-# (the sources of libvccrt.a); vccd adds it beside itself before -lc
+# (the sources of libvccrt.a)
 set(libvcc_dep "")
 if(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND CMAKE_SYSTEM_PROCESSOR MATCHES "x86_64|AMD64")
   add_library(libvcc STATIC runtime/integer-divide.c runtime/integer-float-convert.c
@@ -536,13 +520,13 @@ if(TARGET vtest AND TARGET libvcc)
   add_dependencies(vtest libvcc) # (the images vtest links take libvcc.a)
 endif()
 
-add_custom_target(vcc ALL DEPENDS ${libvcc_dep} vcc-shim vsh vccd compile-commands ${vtest_dep} lextest vpp vlink vasm virtest viralloc task-test process-test)
+add_custom_target(vcc ALL DEPENDS ${libvcc_dep} compile-commands ${vtest_dep} lextest vpp vlink vasm virtest viralloc task-test process-test)
 
 # ---- vbuild: a drop-in ninja (doc/PLAN-build.md), hosted C++20 ----
 add_executable(vbuild EXCLUDE_FROM_ALL bin/vbuild/main.cpp bin/vbuild/manifest.cpp
   bin/vbuild/build.cpp bin/vbuild/prefix.cpp bin/vbuild/server.cpp bin/vbuild/scan.cpp
   bin/vbuild/link.cpp)
-foreach(lib lex lib ${LEX_OBJECT} ${AS_OBJ} ${PP_OBJ} ${VCCD_LD} ld_files)
+foreach(lib lex lib ${LEX_OBJECT} ${AS_OBJ} ${PP_OBJ} ${LD_LIB} ld_files)
   target_sources(vbuild PRIVATE $<TARGET_OBJECTS:${lib}>)
 endforeach()
 target_include_directories(vbuild PRIVATE "${SRC}/include" "${SRC}/include/host-${host_layer}")
@@ -576,7 +560,7 @@ endif()
 if(VCCRT_AR)
   list(APPEND vccrt_env "AR=${VCCRT_AR}")
 else()
-  list(APPEND vccrt_deps vcc-shim vccd)
+  list(APPEND vccrt_deps vpp vasm)
 endif()
 add_custom_target(vccrt
   COMMAND ${CMAKE_COMMAND} -E env ${vccrt_env} "VCC_BIN=${OUT}" sh runtime/build.sh "${OUT}/vccrt"
@@ -616,8 +600,8 @@ endforeach()
 vcc_syntax_check(cplusplus-check SOURCES ${cplusplus_SRC} ${cxxlower_SRC}
   FLAGS ${CMAKE_CXX_COMPILER} -x c++ ${cxx_dialect} ${vcc_fast} ${inc_flags} ${CPLUSPLUS_FLAGS} -fsyntax-only)
 vcc_glob(bin_SRC bin/*/*.cpp)
-set(cxx_check_SRC ${as_SRC} ${AS_FILES} ${obj_SRC} ${LIB_SRC} ${LEX_SRC} ${PP_SRC} ${VCCD_SRC}
-  ${server_SRC} ${cc_SRC} ${pp_SRC} ${codegen_SRC} ${driver_SRC} ${vir_SRC} ${gen_SRC} ${VIRA_SRC}
+set(cxx_check_SRC ${as_SRC} ${AS_FILES} ${obj_SRC} ${LIB_SRC} ${LEX_SRC} ${PP_SRC}
+  ${cc_SRC} ${pp_SRC} ${codegen_SRC} ${driver_SRC} ${vir_SRC} ${gen_SRC} ${VIRA_SRC}
   vir/synthetic-target.cpp ${LD_SRC} ${ld_SRC} ${bin_SRC} port/darwin/pmc.cpp)
 list(REMOVE_DUPLICATES cxx_check_SRC)
 list(SORT cxx_check_SRC)

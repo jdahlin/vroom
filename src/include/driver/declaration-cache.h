@@ -11,7 +11,7 @@
  * and anything that needs the real state first calls driver_declaration_cache_materialize (token.c, before a pragma
  * acts); driver_declaration_cache_kill turns the cache off for the rest of the TU (after an error, or a pending weak
  * pragma), since later snapshots would be wrong.  Per-TU state is struct driver_declaration_cache_state (cc->dc); the
- * snapshots are shared by the TUs of the process.  driver_declaration_cache_statistics_format prints what vccd's counters show.
+ * snapshots are shared by the TUs of the process.  driver_declaration_cache_statistics_format prints the counters.
  */
 #include "frontend/c/ccint.h"
 

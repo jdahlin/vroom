@@ -8,7 +8,7 @@
  * recorded with its key (the template and its arguments) and everything it
  * read from outside itself (lookups, overload sets, the specializations
  * visible): semantic_analysis::instantiations and instantiation_inputs.
- * vccd's instantiation cache, a later step, checks that record before it
+ * An instantiation cache, a later step, checks that record before it
  * reuses a result.  No template is instantiated yet.
  */
 #include <array>

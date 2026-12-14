@@ -3,7 +3,7 @@
 
   bench/vcc-sema.py run [-j N] [--kernel] [PAT]     vpp -fsyntax-only on every C TU
   bench/vcc-sema.py batch [-j N] [--kernel] [PAT]   the same in one vpp --batch process (~2 s, not ~35 s;
-                                                    shared caches as in vccd, so also run `run` before a commit)
+                                                    shared caches across TUs, so also run `run` before a commit)
   bench/vcc-sema.py layout [-j N] [--kernel] [PAT]  vcc's layout/constant claims, checked by clang
   bench/vcc-sema.py warn [-j N] [--kernel] [PAT]    vcc's warnings (file:line:col: warning: ... [-Wflag]) against clang's
       (WFLAGS="-pedantic": extra flags for both; HIST=N: the N flags clang gives most that vcc misses)

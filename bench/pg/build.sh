@@ -2,15 +2,9 @@
 # PostgreSQL, native on Linux or macOS, built with meson + ninja: by clang (the
 # reference) or with every C file compiled by vcc, then tested.
 #
-#   bench/pg/build.sh clang|vcc|vccd [setup|build|test|corpus|all]   (default: all)
+#   bench/pg/build.sh clang|vcc [setup|build|test|corpus|all]   (default: all)
 #
 #   vcc    CC is bench/pg/cc (Python): one vpp process per C file
-#   vccd   CC is vcc's native shim (build/src/vcc) talking to a private vccd
-#          started for the run: vccd compiles -c of .c itself, with the
-#          header and declaration caches shared by all TUs, and runs
-#          bench/pg/cc for everything else (VCC_DELEGATE: probes, links, any
-#          TU vcc fails on; meson-private probes always).  A later ninja in
-#          that tree needs a vccd with the same VCC_SOCK/VCC_DELEGATE.
 #
 #   setup  "$MESON" setup work/build-pg-$V (removed first); for vcc, the
 #          generated pg_config.h is diffed against clang's
@@ -31,7 +25,7 @@
 # vcc failures during build go to work/build-pg-vcc.fail.jsonl; with
 # VCC_PG_FALLBACK=1 clang compiles those files instead (see bench/pg/cc).
 set -e
-V=${1:?clang, vcc or vccd}
+V=${1:?clang or vcc}
 STEP=${2:-all}
 HERE=$(cd "$(dirname "$0")" && pwd)
 ROOT=$(cd "$HERE/../.." && pwd)
@@ -63,19 +57,8 @@ J=${J:-6}
 case $V in
 clang) CC=$CLANG ;;
 vcc) CC=$HERE/cc ;;
-vccd) CC=$BIN/vcc ;;
-*) echo "build.sh: clang, vcc or vccd" >&2; exit 2 ;;
+*) echo "build.sh: clang or vcc" >&2; exit 2 ;;
 esac
-
-if [ $V = vccd ]; then
-	# sun_path is 104 bytes: a short directory, not the scratch TMPDIR
-	VS=$(mktemp -d /tmp/pgvccd.XXXXXX)
-	"$BIN/vccd" --sock "$VS/sock" > "$L.vccd.log" 2>&1 &
-	VP=$!
-	trap 'kill -TERM $VP 2>/dev/null; sleep 0.2; rm -rf "$VS"' EXIT
-	export VCC_SOCK=$VS/sock VCC_DELEGATE=$HERE/cc VCC_DELEGATE_SKIP=meson-private
-	for _ in 1 2 3 4 5 6 7 8 9 10; do [ -S "$VS/sock" ] && break; sleep 0.1; done
-fi
 
 setup() {
 	[ -d "$SRC" ] || git clone -q --depth 1 -b $TAG https://git.postgresql.org/git/postgresql.git "$SRC"

@@ -14,7 +14,7 @@
  *   -O3 -Ofast     as -O2
  *
  * The -fvir-* options (cc_vir_aids) are the developer's aids, taken here too: they select
- * nothing a user needs and are not in vccd's capability table.
+ * nothing a user needs.
  */
 #include <array>
 #include "common/literal.h"

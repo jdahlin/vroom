@@ -2116,9 +2116,8 @@ static inline const char *cache_path(const lex::CacheEntry *p)
 }
 
 /*
- * Validation (vccd, Q-SCHED-01).  A new make that starts while jobs of another
- * run cannot flush the caches; instead vcache_new_epoch() starts a new epoch,
- * and a final entry of an older one is checked once (a stat: file identity,
+ * Validation.  A cache epoch is a generation of the caches; a final entry of
+ * an older one is checked once (a stat: file identity,
  * size, mtime; for a missing file, that it is still missing) before it is
  * used again.  A changed entry is marked dead and read afresh (old entries
  * stay allocated: pointers into them stay valid).  The directory and include
@@ -2129,11 +2128,6 @@ static std::atomic<uint32_t> cache_epoch = 1;
 uint32_t vcache_epoch()
 {
     return std::atomic_load_explicit(&cache_epoch, std::memory_order_acquire);
-}
-
-void vcache_new_epoch()
-{
-    std::atomic_fetch_add_explicit(&cache_epoch, 1, std::memory_order_acq_rel);
 }
 
 static bool entry_fresh(const lex::CacheEntry *e, int st)
@@ -2154,7 +2148,7 @@ static bool entry_fresh(const lex::CacheEntry *e, int st)
 
 /*
  * Chained, never full: every probed path (missing ones too) gets an entry,
- * and a long batch (vccd, vpp --batch) probes far more than any table size.
+ * and a long batch (vpp --batch) probes far more than any table size.
  */
 constexpr auto LEX_CACHE_TABLE_BITS = 16;
 static std::array<std::atomic<lex::CacheEntry *>, 1u << LEX_CACHE_TABLE_BITS>
@@ -2454,7 +2448,7 @@ const lex::File *file_c89_convert(const lex::File *f)
 
 const lex::File *(*file_get_hook)(const char *path, size_t len);
 
-/* forget every file (a new build: vccd, idle): later lookups read and lex
+/* forget every file (a new build): later lookups read and lex
  * again.  Old entries are not freed, so pointers into them stay valid. */
 void cache_flush()
 {

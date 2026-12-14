@@ -4,11 +4,9 @@
  *
  * The module (src/driver/, job.c is its entry) turns a clang command line into one job: -E, -S/-c
  * (C or assembler), --cmp, --vcc-tokhash or --explain, and writes the output; it is the only thing
- * vpp and vccd call to compile.  driver_job_run is thread safe and touches no process state: the
- * working directory, the environment and the file descriptors come in through driver_environment, so under vccd
- * they are the client's.  It returns the exit status (0 ok, 1 failed, 2 usage) and reports on
- * env->errfd.  The thread-local driver_client_umask and driver_client_connection are set by the caller (vccd's dispatcher and
- * worker) before the call.  The phase totals are atomics summed over all jobs of the process; the
+ * vpp calls to compile.  driver_job_run is thread safe and touches no process state: the
+ * working directory, the environment and the file descriptors come in through driver_environment.  It returns the exit status (0 ok, 1 failed, 2 usage) and reports on
+ * env->errfd.  The phase totals are atomics summed over all jobs of the process; the
  * vperf per-thread ones are for the thread that ran the job.  Depends on the preprocessor and the
  * front end; the modules above it (server/, bin/) include only this header.
  */
@@ -19,10 +17,6 @@ namespace driver
 {
 
 } // namespace driver
-namespace pp
-{
-struct DiagSink;
-} // namespace pp
 namespace driver
 {
 
@@ -44,17 +38,10 @@ struct Environment {
     const char
         *cwd; /* relative paths are relative to this (NULL: process cwd) */
     int outfd, errfd; /* output without -o; diagnostics */
-    char **envp; /* the client's environment (vccd); NULL: this process's */
-    pp::DiagSink
-        *diagnostic_sink; /* vccd: the build's diagnostics store (NULL: none) */
-    int error_is_terminal; /* errfd is a capture of a terminal's diagnostics (vccd): colors as for it */
-    int infd; /* the input `-` is read from (0: this process's stdin) */
-    const char *
-        input_text; /* non-NULL: the input `-` already read (vccd keeps it for a fallback) */
-    size_t input_length;
+    char **envp;      /* the client's environment; NULL: this process's */
+    int infd;         /* the input `-` is read from (0: this process's stdin) */
     /* with -fcxx-prefix=: called at the stop after the prefix, and may give
-       the job other files (vccd's prefix worker and vbuild --prefix-server
-       fork there).  Only for jobs without -g. */
+       the job other files (vbuild --prefix-server forks there).  Only for jobs without -g. */
     void (*cxx_boundary)(void *context, driver::Files *files);
     void *cxx_boundary_context;
     /* every path the C++ preprocessor asks the filesystem about, found or
@@ -79,11 +66,6 @@ void pch_prefix_close(PchPrefix *p);
 /* the memory image beside a recipe (doc/PLAN-pch.md P3): the recipe's
    hash when every input it lists still has its size and mtime, else 0 */
 unsigned long long pch_recipe_current(const char *cwd, const char *path);
-
-/* the client's umask for files a job creates (-1: the process's own) */
-extern thread_local int client_umask;
-/* vccd: the client's connection; a job whose client has gone writes no output */
-extern thread_local int client_connection;
 
 /* one -E job; argv[0] is ignored.  Returns the exit status. */
 int job_run(int argc, char **argv, const driver::Environment *env);

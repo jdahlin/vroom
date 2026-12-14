@@ -15,8 +15,7 @@ VPRIV int link_run(ld::Context *ctx, int argc, char **argv)
         return 0;
     if (std::atomic_load(&ctx->diagnostics.error_count))
         return 1;
-    /* the standalone tool: the process is this link, so --threads is the budget
-	   (inside vccd the server's budget stays, and nthreads only caps the width) */
+    /* the standalone tool: the process is this link, so --threads is the budget */
     if (ld::standalone && ld::thread_count > port::task_budget())
         port::task_budget_set(ld::thread_count);
     double t0 = ld::clock_now();

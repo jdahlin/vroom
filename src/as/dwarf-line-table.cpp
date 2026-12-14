@@ -211,7 +211,7 @@ VPRIV int directive_file(as::Context *a, const char *p, const char *e)
     if (!a->dwarf_directory_count) { /* directory 0: the root file's, else the compilation directory */
         as::Text d = dir;
         if (n) {
-            /* the compilation directory the job was given (the client's under vccd), else the process's */
+            /* the compilation directory the job was given, else the process's */
             if (a->debug_directory) {
                 d = VCC_LITERAL(as::Text, a->debug_directory,
                                 (uint32_t)strlen(a->debug_directory));

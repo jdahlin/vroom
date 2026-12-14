@@ -25,7 +25,7 @@ Modes (default: all; one thread each):
   fe    corpus, -fsyntax-only (pp + parse + sema), warm, no header/decl cache
   cc    corpus, -c, warm, no caches; also reports the emit and obj phases
   emit  as cc, but the metric is codegen_unit_emit alone (codegen + encoding)
-  real  corpus, -c, all caches on, cold (closest to vccd)
+  real  corpus, -c, all caches on, cold
   as    vasm --bench over the 30 preprocessed kernel .S files
   ld    vlink --threads=1: the final vmlinux link of work/build-o0
 

@@ -186,11 +186,18 @@ VPRIV void a64_darwin_text_translate(common::Tbuf *o, const char *t, size_t tn)
             goto next;
         }
         if (a64_darwin_text_starts_with(p, le, "\t.weak\t")) {
-            common::vtext_string_append(
-                o, a64_darwin_label_is_defined(t, tn, p + 7,
-                                               static_cast<size_t>(le - p - 7))
-                       ? "\t.weak_definition\t"
-                       : "\t.weak_reference\t");
+            /* ELF's .weak makes the symbol global too; Mach-O's
+               .weak_definition does not, and a local weak definition is
+               not merged with the other translation units' copies */
+            bool defined = a64_darwin_label_is_defined(
+                t, tn, p + 7, static_cast<size_t>(le - p - 7));
+            if (defined) {
+                common::vtext_string_append(o, "\t.globl\t");
+                common::vtext_append(o, p + 7, static_cast<size_t>(le - p - 7));
+                common::vtext_char_append(o, '\n');
+            }
+            common::vtext_string_append(o, defined ? "\t.weak_definition\t"
+                                                   : "\t.weak_reference\t");
             common::vtext_append(o, p + 7, static_cast<size_t>(le - p - 7));
             common::vtext_char_append(o, '\n');
             goto next;

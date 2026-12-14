@@ -1,7 +1,7 @@
 /*
  * The cxx-depfile suite: C++ -MD, -MMD and -MD -MP -MT depfiles (src/test/cxx/depfile): vpp -c
  * of tree/src/m.cpp, run from a copy of the tree in a job whose directory is not the process's
- * (as vccd runs a client's job), must write the depfile expect-MODE.d holds (clang++'s, checked once).
+ *, must write the depfile expect-MODE.d holds (clang++'s, checked once).
  */
 #include "collect.h"
 #include <array>
