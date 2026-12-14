@@ -1068,6 +1068,38 @@ AnalysisResult SemanticAnalysis::same_type_copy(SyntaxRef at,
         result.evaluation = c.evaluation;
         return AnalysisResult::WellFormed;
     }
+    /* a _Complex of another part type, from a variable (its two parts read
+       without a second evaluation of anything with effects) */
+    if (m.type.unqualified() != type.unqualified() &&
+        type_table[type.unqualified()].kind == Type::Kind::Complex &&
+        type_table[m.type.unqualified()].kind == Type::Kind::Complex &&
+        m.node && semantics[m.node].kind == SemanticNode::Kind::Entity) {
+        QualifiedType part = type_table[type.unqualified()].operand;
+        std::array<InitializedValue, 2> parts;
+        for (uint8_t k = 0; k < 2; k++) {
+            ExpressionMeaning p;
+            p.type = type_table[m.type.unqualified()].operand;
+            p.category = ValueCategory::Prvalue;
+            p.evaluation = Constness::NotConstant;
+            p.beyond_integral_constant = true;
+            p.node = expression_node(SemanticNode::Kind::ComplexPart, p,
+                                     at.first_token(), m.node, 0, k);
+            VTRY(r1,
+                 initialize_with(at, p, part, InitForm::Copy).into(parts[k]));
+        }
+        ExpressionMeaning c;
+        c.type = QualifiedType::make(type.unqualified(), cv_none);
+        c.category = ValueCategory::Prvalue;
+        c.evaluation = Constness::NotConstant;
+        c.beyond_integral_constant = true;
+        c.node =
+            expression_node(SemanticNode::Kind::ComplexValue, c,
+                            at.first_token(), parts[0].node, parts[1].node);
+        result = InitializedValue();
+        result.node = c.node;
+        result.evaluation = c.evaluation;
+        return AnalysisResult::WellFormed;
+    }
     if (m.type.unqualified() != type.unqualified())
         return not_supported_because(
             at, "dcl.init", "an extension type initialized from another type");
