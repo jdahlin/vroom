@@ -1639,7 +1639,6 @@ CXX/over/over.match/over.match.best/over.best.ics/over.ics.list/p6.cpp:4 -std=c+
 CXX/over/over.match/over.match.funcs/over.match.class.deduct/p2.cpp:58 -std=c++1z
 CXX/over/over.match/over.match.funcs/over.match.oper/p3-2a.cpp:14 -std=c++2a
 CXX/over/over.match/over.match.funcs/over.match.oper/p3-2a.cpp:373 -std=c++2a
-CXX/over/over.match/over.match.funcs/over.match.oper/p3.cpp:19 -std=c++11
 CXX/over/over.oper/over.literal/p5.cpp:14 -std=c++11
 CXX/over/over.oper/over.literal/p5.cpp:9 -std=c++11
 CXX/over/over.oper/over.literal/p8.cpp:11 -std=c++11

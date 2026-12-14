@@ -863,6 +863,14 @@ AnalysisResult SemanticAnalysis::unary(SyntaxRef n, ExpressionMeaning &m)
         if (o == PreprocessingOpOrPunc::Tilde)
             allowed = is_integral(m.type);
         if (!allowed) {
+            /* [expr.unary.op]: a scoped enumeration converts to no
+               arithmetic type (clang: "invalid argument type") */
+            if (scoped_enumeration(m.type) &&
+                !depends_on_template_parameter(m.type))
+                return ill_formed(n,
+                                  "the operand of a built-in unary operator "
+                                  "shall have arithmetic type",
+                                  "expr.unary.op");
             if (fundamental_of(m.type) == FundamentalType::None &&
                 !is_pointer(m.type))
                 return not_supported_because(
