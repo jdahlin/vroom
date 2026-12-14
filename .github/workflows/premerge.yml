@@ -1,24 +1,23 @@
-# Premerge gate.  main is not protected (a private repo on the free plan has
-# no required checks), so the gate is this workflow: push the commit you want
-# on main to the `premerge` branch,
-#
-#   git push origin HEAD:premerge          (or ci/premerge-push)
-#
-# every target's workflow runs in parallel, and when all pass, `gate`
-# fast-forwards main to that commit.  If main moved meanwhile, gate fails;
-# merge or rebase on origin/main and push again.  Pull requests and pushes to
-# other branches run the same jobs without touching main.  Pushes to main run
-# them too (a merged PR; gate's own fast-forward triggers nothing), which is
-# what fills the caches (arm64.yml) every new PR starts from.
+# Premerge checks.  main is protected (branch protection: pull request
+# required, the jobs below required checks, enforced for admins, no force
+# pushes), so a change lands as a pull request: `gh pr merge N --merge`, or
+# `--auto` to merge when the checks are green.  The required checks are the
+# jobs' names (`gh pr checks N`, for example `x86 / asan`); a job added here
+# or renamed also changes that list (Settings, Branches, or
+# `gh api -X PATCH repos/OWNER/REPO/branches/main/protection/required_status_checks`).
+# `image` is required too: a job whose `needs` failed is skipped, and a
+# skipped check counts as passed.  The branch need not be up to date with
+# main.  Pushes to main run the jobs too (a merged PR), which is what fills
+# the caches (arm64.yml) every new PR starts from.
 #
 # One reusable workflow per target (arm64.yml, x86.yml, musl.yml, macos.yml, msvc.yml; win64.yml
 # is manual-only): a new target is its own file plus a line under jobs and
-# gate's needs.
+# a required check.
 name: premerge
 on:
   push:
     # main: a PR's caches are only visible to that PR; main's to every PR
-    branches: [main, premerge, 'premerge/**']
+    branches: [main]
   pull_request:
   workflow_dispatch:
 concurrency:
@@ -89,28 +88,3 @@ jobs:
     with:
       image: ${{ needs.image.outputs.tag }}
   # win64.yml (Windows x64 under Wine, doc/PLAN-win64.md WIN9) is manual-only since 2026-12-02
-  gate:
-    needs: [format, image, arm64, x86, musl, macos, msvc]
-    if: always()
-    runs-on: ubuntu-24.04-arm
-    permissions:
-      contents: write
-    steps:
-      - name: all checks passed
-        run: |
-          echo '${{ toJSON(needs) }}'
-          [ "${{ contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled') || contains(needs.*.result, 'skipped') }}" = false ]
-      - uses: actions/checkout@v4
-        if: github.event_name == 'push' && github.ref == 'refs/heads/premerge'
-        with:
-          fetch-depth: 0
-      - name: fast-forward main
-        if: github.event_name == 'push' && github.ref == 'refs/heads/premerge'
-        run: |
-          git fetch origin main
-          if ! git merge-base --is-ancestor origin/main "$GITHUB_SHA"; then
-            echo "::error::main moved: merge origin/main into $GITHUB_SHA and push to premerge again"
-            exit 1
-          fi
-          git push origin "$GITHUB_SHA:refs/heads/main"
-          echo "main -> $GITHUB_SHA" >> "$GITHUB_STEP_SUMMARY"

@@ -600,7 +600,7 @@ against `vpp`, both lexed by vcc's lexer.  A change to `frontend/pp/` or `lex.c`
 only done when the parity run is fully green; a change to `frontend/c/` when both
 vcc-sema.py runs are green (878/879: modpost.c lacks a generated header).
 
-## CI and the premerge gate
+## CI and merging
 
 Install the local formatting hook with `pre-commit install` after installing
 the Python package `pre-commit`. The hook formats staged vcc C sources and
@@ -614,10 +614,12 @@ once), x86, asan and the tsan jobs), after the `format` and `image` jobs.  Jobs
 run in the prebuilt image of `ci/Dockerfile` (Debian 13, clang 23, qemu).
 The test set is `cmake --workflow --preset JOB`: the vendored C suites under qemu and
 the fast harnesses, no kernel, PostgreSQL or anything needing `work/`.
-Locally, as CI: `(cd src && cmake --workflow --preset arm64)`.  main is not
-protected (private repo, free plan), so the gate is the workflow: push to
-main through `ci/premerge-push [--watch]` (pushes to `premerge`; job `gate`
-fast-forwards main when everything is green).  A new harness belongs in
+Locally, as CI: `(cd src && cmake --workflow --preset arm64)`.  main is
+protected: a pull request is required, every job of
+`premerge.yml` is a required check (by name, `gh pr checks N`; a new or
+renamed job changes the list), admins are held to it, and the branch
+need not be up to date.  Land with `gh pr merge N --merge` (`--auto` merges
+when the checks are green); there is no `premerge` branch.  A new harness belongs in
 `src/ci-tests.cmake` when it is fast and needs only the checkout.  The asan job also
 builds the fuzz targets and replays `test/fuzz/regress` (`cmake --build --preset vcc --target fuzz-regress`).
 
@@ -685,8 +687,8 @@ Keep runs to minutes with `-fork=2`.  Every fixed finding gets a minimal
 input in `regress/lex` or `regress/pp`.
 
 ## Review comments (CodeRabbit)
-CodeRabbit reviews every PR.  Read all of its comments before gating
-(`ci/premerge-push`), and handle each one in a single pass.  Don't start an
+CodeRabbit reviews every PR.  Read all of its comments before merging,
+and handle each one in a single pass.  Don't start an
 argument in the thread.
 - **Fix** (in this PR, with a test when it is code): a correctness bug, a
   missed error or cleanup path, a crash on bad input, a doc or plan status
@@ -704,7 +706,7 @@ argument in the thread.
 - Resolve each thread after the fix is pushed or the reply is posted.
   Mention the fixes in the commit message ("CodeRabbit on #N").
 - Comments on a docs-only or harness-only PR never block it: fix the real
-  ones and gate.
+  ones and merge.
 
 ## Working conventions
 - **No new harnesses in Python or shell.**  A test is a self-checking program
