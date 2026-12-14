@@ -28,56 +28,32 @@ claimed-not-callable __builtin_ia32_sfence c++/x86_64 # an atomic builtin takes 
 claimed-not-callable __builtin_reduce_mul c/arm64 # builtin '__builtin_reduce_mul' requires an x86-64 target
 constexpr-claimed-not-folded __builtin_add_overflow c++/arm64 # the rules of [expr.const] are not implemented yet: evaluator kept no value (conversion, value 0)
 constexpr-claimed-not-folded __builtin_add_overflow c++/x86_64 # the rules of [expr.const] are not implemented yet: evaluator kept no value (conversion, value 0)
-constexpr-claimed-not-folded __builtin_huge_val c++/arm64 # in any constexpr variable declaration, the full-expression of the initialization shall be a constant expression ([dcl.constexpr])
-constexpr-claimed-not-folded __builtin_huge_val c++/x86_64 # in any constexpr variable declaration, the full-expression of the initialization shall be a constant expression ([dcl.constexpr])
-constexpr-claimed-not-folded __builtin_huge_val c/arm64 # variably modified type declaration not allowed at file scope
-constexpr-claimed-not-folded __builtin_huge_val c/x86_64 # variably modified type declaration not allowed at file scope
-constexpr-claimed-not-folded __builtin_huge_valf c++/arm64 # in any constexpr variable declaration, the full-expression of the initialization shall be a constant expression ([dcl.constexpr])
-constexpr-claimed-not-folded __builtin_huge_valf c++/x86_64 # in any constexpr variable declaration, the full-expression of the initialization shall be a constant expression ([dcl.constexpr])
-constexpr-claimed-not-folded __builtin_huge_valf c/arm64 # variably modified type declaration not allowed at file scope
-constexpr-claimed-not-folded __builtin_huge_valf c/x86_64 # variably modified type declaration not allowed at file scope
-constexpr-claimed-not-folded __builtin_huge_vall c++/arm64 # in any constexpr variable declaration, the full-expression of the initialization shall be a constant expression ([dcl.constexpr])
-constexpr-claimed-not-folded __builtin_huge_vall c++/x86_64 # in any constexpr variable declaration, the full-expression of the initialization shall be a constant expression ([dcl.constexpr])
-constexpr-claimed-not-folded __builtin_huge_vall c/arm64 # variably modified type declaration not allowed at file scope
-constexpr-claimed-not-folded __builtin_huge_vall c/x86_64 # variably modified type declaration not allowed at file scope
-constexpr-claimed-not-folded __builtin_inf c++/arm64 # in any constexpr variable declaration, the full-expression of the initialization shall be a constant expression ([dcl.constexpr])
-constexpr-claimed-not-folded __builtin_inf c++/x86_64 # in any constexpr variable declaration, the full-expression of the initialization shall be a constant expression ([dcl.constexpr])
-constexpr-claimed-not-folded __builtin_inf c/arm64 # variably modified type declaration not allowed at file scope
-constexpr-claimed-not-folded __builtin_inf c/x86_64 # variably modified type declaration not allowed at file scope
-constexpr-claimed-not-folded __builtin_inff c++/arm64 # in any constexpr variable declaration, the full-expression of the initialization shall be a constant expression ([dcl.constexpr])
-constexpr-claimed-not-folded __builtin_inff c++/x86_64 # in any constexpr variable declaration, the full-expression of the initialization shall be a constant expression ([dcl.constexpr])
-constexpr-claimed-not-folded __builtin_inff c/arm64 # variably modified type declaration not allowed at file scope
-constexpr-claimed-not-folded __builtin_inff c/x86_64 # variably modified type declaration not allowed at file scope
-constexpr-claimed-not-folded __builtin_infl c++/arm64 # in any constexpr variable declaration, the full-expression of the initialization shall be a constant expression ([dcl.constexpr])
-constexpr-claimed-not-folded __builtin_infl c++/x86_64 # in any constexpr variable declaration, the full-expression of the initialization shall be a constant expression ([dcl.constexpr])
-constexpr-claimed-not-folded __builtin_infl c/arm64 # variably modified type declaration not allowed at file scope
-constexpr-claimed-not-folded __builtin_infl c/x86_64 # variably modified type declaration not allowed at file scope
 constexpr-claimed-not-folded __builtin_mul_overflow c++/arm64 # the rules of [expr.const] are not implemented yet: evaluator kept no value (conversion, value 0)
 constexpr-claimed-not-folded __builtin_mul_overflow c++/x86_64 # the rules of [expr.const] are not implemented yet: evaluator kept no value (conversion, value 0)
 constexpr-claimed-not-folded __builtin_nan c++/arm64 # the rules of [expr.const] are not implemented yet: evaluator kept no value (conversion, value 0)
 constexpr-claimed-not-folded __builtin_nan c++/x86_64 # the rules of [expr.const] are not implemented yet: evaluator kept no value (conversion, value 0)
-constexpr-claimed-not-folded __builtin_nan c/arm64 # variably modified type declaration not allowed at file scope
-constexpr-claimed-not-folded __builtin_nan c/x86_64 # variably modified type declaration not allowed at file scope
+constexpr-claimed-not-folded __builtin_nan c/arm64 # static assertion expression is not an integral constant expression
+constexpr-claimed-not-folded __builtin_nan c/x86_64 # static assertion expression is not an integral constant expression
 constexpr-claimed-not-folded __builtin_nanf c++/arm64 # the rules of [expr.const] are not implemented yet: evaluator kept no value (conversion, value 0)
 constexpr-claimed-not-folded __builtin_nanf c++/x86_64 # the rules of [expr.const] are not implemented yet: evaluator kept no value (conversion, value 0)
-constexpr-claimed-not-folded __builtin_nanf c/arm64 # variably modified type declaration not allowed at file scope
-constexpr-claimed-not-folded __builtin_nanf c/x86_64 # variably modified type declaration not allowed at file scope
+constexpr-claimed-not-folded __builtin_nanf c/arm64 # static assertion expression is not an integral constant expression
+constexpr-claimed-not-folded __builtin_nanf c/x86_64 # static assertion expression is not an integral constant expression
 constexpr-claimed-not-folded __builtin_nanl c++/arm64 # the rules of [expr.const] are not implemented yet: evaluator kept no value (conversion, value 0)
 constexpr-claimed-not-folded __builtin_nanl c++/x86_64 # the rules of [expr.const] are not implemented yet: evaluator kept no value (conversion, value 0)
-constexpr-claimed-not-folded __builtin_nanl c/arm64 # variably modified type declaration not allowed at file scope
-constexpr-claimed-not-folded __builtin_nanl c/x86_64 # variably modified type declaration not allowed at file scope
+constexpr-claimed-not-folded __builtin_nanl c/arm64 # static assertion expression is not an integral constant expression
+constexpr-claimed-not-folded __builtin_nanl c/x86_64 # static assertion expression is not an integral constant expression
 constexpr-claimed-not-folded __builtin_nans c++/arm64 # the rules of [expr.const] are not implemented yet: evaluator kept no value (conversion, value 0)
 constexpr-claimed-not-folded __builtin_nans c++/x86_64 # the rules of [expr.const] are not implemented yet: evaluator kept no value (conversion, value 0)
-constexpr-claimed-not-folded __builtin_nans c/arm64 # variably modified type declaration not allowed at file scope
-constexpr-claimed-not-folded __builtin_nans c/x86_64 # variably modified type declaration not allowed at file scope
+constexpr-claimed-not-folded __builtin_nans c/arm64 # static assertion expression is not an integral constant expression
+constexpr-claimed-not-folded __builtin_nans c/x86_64 # static assertion expression is not an integral constant expression
 constexpr-claimed-not-folded __builtin_nansf c++/arm64 # the rules of [expr.const] are not implemented yet: evaluator kept no value (conversion, value 0)
 constexpr-claimed-not-folded __builtin_nansf c++/x86_64 # the rules of [expr.const] are not implemented yet: evaluator kept no value (conversion, value 0)
-constexpr-claimed-not-folded __builtin_nansf c/arm64 # variably modified type declaration not allowed at file scope
-constexpr-claimed-not-folded __builtin_nansf c/x86_64 # variably modified type declaration not allowed at file scope
+constexpr-claimed-not-folded __builtin_nansf c/arm64 # static assertion expression is not an integral constant expression
+constexpr-claimed-not-folded __builtin_nansf c/x86_64 # static assertion expression is not an integral constant expression
 constexpr-claimed-not-folded __builtin_nansl c++/arm64 # the rules of [expr.const] are not implemented yet: evaluator kept no value (conversion, value 0)
 constexpr-claimed-not-folded __builtin_nansl c++/x86_64 # the rules of [expr.const] are not implemented yet: evaluator kept no value (conversion, value 0)
-constexpr-claimed-not-folded __builtin_nansl c/arm64 # variably modified type declaration not allowed at file scope
-constexpr-claimed-not-folded __builtin_nansl c/x86_64 # variably modified type declaration not allowed at file scope
+constexpr-claimed-not-folded __builtin_nansl c/arm64 # static assertion expression is not an integral constant expression
+constexpr-claimed-not-folded __builtin_nansl c/x86_64 # static assertion expression is not an integral constant expression
 constexpr-claimed-not-folded __builtin_sub_overflow c++/arm64 # the rules of [expr.const] are not implemented yet: evaluator kept no value (conversion, value 0)
 constexpr-claimed-not-folded __builtin_sub_overflow c++/x86_64 # the rules of [expr.const] are not implemented yet: evaluator kept no value (conversion, value 0)
 constexpr-claimed-not-folded __builtin_wcslen c++/arm64 # in any constexpr variable declaration, the full-expression of the initialization shall be a constant expression ([dcl.constexpr])

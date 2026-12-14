@@ -456,12 +456,13 @@ def collect(vpp, rows, jobs, verbose):
                          for i, n in enumerate(names)}
                 futures[('call' + variant, language, target)] = pool.submit(
                     probe, vpp, target, language, 0, 'syntax', lines, True)
+            # (compared with itself, not cast: an infinity or a NaN has no long)
             fold = [n for n in names if samples[n].constant]
             if language == 'c':
-                lines = {n: f'char c{i}[1 + 0 * (long)({samples[n].constant})];'
+                lines = {n: f'_Static_assert(((({samples[n].constant}) == ({samples[n].constant})) + 1) != 0, "");'
                          for i, n in enumerate(fold)}
             else:
-                lines = {n: f'constexpr long c{i} = (long)({samples[n].constant});'
+                lines = {n: f'constexpr long c{i} = (long)(({samples[n].constant}) == ({samples[n].constant}));'
                          for i, n in enumerate(fold)}
             futures[('fold', language, target)] = pool.submit(probe, vpp, target, language, 0,
                                                               'syntax', lines, True)
