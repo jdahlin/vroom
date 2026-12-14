@@ -10,7 +10,7 @@
  *
  * Nothing is stored in the tree or allocated for a view.  SyntaxRef is the
  * untyped handle.  The views are generated (syntax-views.inc, by
- * src/tools/gen-syntax-views.py, from the grammar):
+ * vtest gen syntax-views, from the grammar):
  *
  *   - one per node kind, CamelCase (FunctionDefinition), with an accessor
  *     per nonterminal of its productions whose kind tells its position
@@ -855,7 +855,7 @@ template <> struct SyntaxExtra<FunctionDefinition> : SyntaxExtraBase {
 };
 
 /*
- * One alternative of a production, as gen-syntax-views.py writes it for an
+ * One alternative of a production, as vtest gen syntax-views writes it for an
  * alternative view (a node's children read by the alternative they match,
  * where the kinds alone do not tell positions apart: postfix-expression [
  * expr-or-braced-init-list ] against postfix-expression ( expression-list_opt

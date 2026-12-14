@@ -13,9 +13,9 @@ citations are dense or sparse; they are not coverage numbers.
 
 | Marker | Meaning | Checked by |
 | --- | --- | --- |
-| `[expr.add]`, `[class.mem]/3` | C++ standard (n4861) subclause and paragraph | `bench/cxx-spec-refs.py` (labels exist, quoted grammar matches) |
-| `[abi:NAME]` (472 uses) | Itanium ABI section or mangling production | `bench/cxx-spec-refs.py` |
-| `[ext:NAME]` (887 uses) | a clang/GCC extension, named in `ext/grammar.inc` | `bench/cxx-spec-refs.py`, `vtest check cxx-spec-anchors` |
+| `[expr.add]`, `[class.mem]/3` | C++ standard (n4861) subclause and paragraph | `vtest check spec-refs` (labels exist, quoted grammar matches) |
+| `[abi:NAME]` (472 uses) | Itanium ABI section or mangling production | `vtest check spec-refs` |
+| `[ext:NAME]` (887 uses) | a clang/GCC extension, named in `ext/grammar.inc` | `vtest check spec-refs`, `vtest check cxx-spec-anchors` |
 | `[impl.NAME]` (724 uses) | an implementation choice the standard leaves open | `vtest check cxx-spec-anchors` |
 
 `vtest check cxx-spec-anchors --check`: no analysis function of 40+ lines

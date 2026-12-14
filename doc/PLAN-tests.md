@@ -184,10 +184,17 @@ come from `vtest`'s own counters (T1 adds them).
   generators (output byte-identical apart from the header comment); `vtest check syntax-audit` (clang-tidy custom
   checks on the pool, the casts rule, the sema baseline, --bless; 0.09 s for the casts against 0.34 s, 28 s for
   the views at -j 4 as the Python) and `vtest check syntax-conformance` (3905 files, popen of vpp per file, 1.1 s
-  against 0.8 s) replace theirs.  Left, with the reason: cxx-spec-refs (606 lines, six modes, 30 regexes, needs
-  work/spec to validate), cxx-spec-examples and cxx-spec-conformance's checker (also work/spec), gen-syntax-views
-  (1123 lines, the grammar tables), gen-diagids (reads clang's .td files through bench/clangdiag.py and
-  vcc-diagcov.py, both Python), gen-spec-examples (needs clang++ to find the wrapping).
+  against 0.8 s) replace theirs.  Then `vtest check spec-refs` (all modes, `spec-grammar.cpp` shared; 0.21 s
+  against 0.43 s; one difference on the real tree: `postfix-expression` is defined in two subclauses and the
+  Python's glob order picked one arbitrarily, vtest sorts), `vtest gen parse-examples` (416 files byte-identical),
+  `vtest gen spec-examples` (the render half, 590 files byte-identical, 0.16 s against 0.55 s: the clang++-23
+  chooser stays `src/tools/gen-spec-examples.py`, its answers are the checked-in manifest.tsv) and `vtest gen
+  syntax-views` (20308 lines identical apart from the header, `--check` 0.08 s against 0.19 s; the parser's
+  choices are `gen-syntax-views-data.inc`).  cxx-spec-conformance's checker was already `vtest suite cxx-spec`.
+  The work/spec tests are registered in tests.cmake only when work/spec exists at configure time.  Left:
+  `gen-diagids` keeps its Python generator (it reads clang's Diagnostic*.td through bench/clangdiag.py and
+  vcc-diagcov.py, and clang's text is not in the tree); `vtest check gen-diagids` checks the checked-in table
+  (DIDs and DFMTs sorted and unique) without clang.
 
 - T7 diagnostics and objects: in progress on branch `tests/t7-diag`.  `vtest suite diag`
   (`snapshot.cpp`: the engine of snapshot suites, a case is probes run in process through `driver::job_run`

@@ -483,7 +483,7 @@ int run_spec(const Host &h, const Options &o)
     if (stat(spec.examples, &st)) {
         fprintf(stderr,
                 "no %s: bench/fetch-testsuites.sh spec (or "
-                "src/tools/gen-spec-examples.py --render)\n",
+                "vtest gen spec-examples)\n",
                 spec.examples);
         return 1;
     }

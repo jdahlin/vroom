@@ -7,7 +7,7 @@
  * Runs `vpp -x c++ -fsyntax-only -fcxx-dump=syntax-conformance` on every C++ file of src/test/cxx
  * (and, with --suites, clang's test/CXX, SemaCXX and SemaTemplate from work/testsuites/llvm) and
  * fails on any child node its parent's productions do not allow, or a list nested in a list of
- * its kind: the generated accessors (syntax-views.inc, src/tools/gen-syntax-views.py) read the
+ * its kind: the generated accessors (syntax-views.inc, vtest gen syntax-views) read the
  * tree as the grammar has it.  A difference is either the parser's (fix it) or a choice of the
  * parser the generator lists in KNOWN_CHILDREN, ALWAYS_NODE or NOT_LISTS.  --suites needs
  * work/testsuites/llvm: it is a requirement of the run, not a skip.

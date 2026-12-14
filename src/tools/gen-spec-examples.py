@@ -1,17 +1,17 @@
 #!/usr/bin/env python3
 """The C++ standard's examples as conformance tests (doc/PLAN-spec-examples.md).
 
-  src/tools/gen-spec-examples.py [--draft n4861] [-j N] [--check | --render]
+  src/tools/gen-spec-examples.py [--draft n4861] [-j N] [--check]
 
 Reads the Markdown that bench/cxx-spec.py generated (work/spec/cxx-spec,
 bench/hostenv.py SPEC) and writes, in the tree, src/test/cxx/spec/DRAFT/
 manifest.tsv (per test: the rule that made it self-contained and the
 expected verdict per line) and UNEXTRACTED.md (examples no rule makes
-self-contained, with clang's first complaint); and, outside it (the
-standard's text may not be redistributed), one test per example with code in
-work/spec/conformance-examples/DRAFT/CLAUSE/STABLE.NAME.K.cpp (K the
-example's position in its subclause).  --render writes only the tests, from
-the manifest, without clang (bench/fetch-testsuites.sh spec, CI).  Never edit
+self-contained, with clang's first complaint).  The tests themselves, one per
+example with code (work/spec/conformance-examples/DRAFT/CLAUSE/STABLE.NAME.K.cpp,
+K the example's position in its subclause, outside the tree: the standard's
+text may not be redistributed), are written from the manifest, without clang,
+by `vtest gen spec-examples` (bench/fetch-testsuites.sh spec, CI).  Never edit
 the output by hand.
 
 The verdicts come from the standard's comments only.  clang only chooses the
@@ -247,55 +247,15 @@ def choose(spec, draft, meta, jobs):
     print(f'{draft}: {n} examples with code, {ok} extracted, {n - ok} unextracted', file=sys.stderr)
 
 
-def render(spec, draft, meta, out):
-    """The test files of manifest.tsv, made from the standard's text in spec
-    without clang (the rule is the manifest's): into out, outside the tree,
-    since the standard's text may not be redistributed."""
-    std = STD.get(draft, 'c++20')
-    rows = {}
-    for line in open(os.path.join(meta, 'manifest.tsv')):
-        if not line.startswith('#'):
-            f = line.rstrip('\n').split('\t')
-            rows[f[0]] = f
-    os.makedirs(out, exist_ok=True)
-    made = 0
-    for clause, stable, k, label, para, code, earlier in all_examples(spec):
-        rel = f'{clause}/{stable}.{k}.cpp'
-        row = rows.pop(rel, None)
-        if not row:
-            continue
-        rule = row[3]
-        chosen = None
-        for name, pre, suf in candidates(clause, stable, k, code, earlier):
-            if name == rule:
-                chosen = (pre, suf)
-                break
-        if chosen is None:
-            sys.exit(f'{rel}: rule {rule} no longer applies: rerun src/tools/gen-spec-examples.py')
-        pre, suf = chosen
-        head = header(stable, para, label, draft, rule, std)
-        if head.count('\n') + pre.count('\n') + 1 != int(row[4]):
-            sys.exit(f'{rel}: the example moved: rerun src/tools/gen-spec-examples.py')
-        os.makedirs(os.path.join(out, clause), exist_ok=True)
-        open(os.path.join(out, rel), 'w', encoding='utf-8').write(head + pre + code + suf)
-        made += 1
-    if rows:
-        sys.exit(f'{len(rows)} manifest rows have no example in {spec} (e.g. {next(iter(rows))}): '
-                 'rerun src/tools/gen-spec-examples.py')
-    print(f'gen-spec-examples: {made} files -> {out}', file=sys.stderr)
-
-
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument('--draft', default='n4861')
     ap.add_argument('--spec', help='the generated Markdown (default SPEC/cxx-spec for n4861, else SPEC/cxx-spec-DRAFT)')
     ap.add_argument('-j', type=int, default=8)
     ap.add_argument('--check', action='store_true', help='manifest.tsv and UNEXTRACTED.md are current (needs clang)')
-    ap.add_argument('--render', action='store_true', help='only write the test files from manifest.tsv (no clang)')
     a = ap.parse_args()
     spec = a.spec or f'{SPEC}/cxx-spec' + ('' if a.draft == 'n4861' else '-' + a.draft)
     meta = f'{R}/src/test/cxx/spec/{a.draft}'
-    out = f'{SPEC}/conformance-examples/{a.draft}'
     if not os.path.isdir(spec):
         sys.exit(f'no {spec}: bench/fetch-testsuites.sh spec')
     if a.check:
@@ -307,9 +267,8 @@ def main():
         if not ok:
             sys.exit(f'{meta} is out of date: rerun src/tools/gen-spec-examples.py --draft {a.draft}')
         return
-    if not a.render:
-        choose(spec, a.draft, meta, a.j)
-    render(spec, a.draft, meta, out)
+    choose(spec, a.draft, meta, a.j)
+    print('now: vtest gen spec-examples --draft %s writes the tests (no clang)' % a.draft, file=sys.stderr)
 
 
 if __name__ == '__main__':

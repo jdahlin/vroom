@@ -51,7 +51,7 @@ relative to it); `TODO.md` stays at the top.
   `itanium-abi-index.tsv` and `itanium-abi-grammar.tsv`: the ABI's sections
   and mangling grammar (`bench/itanium-abi.py`).  `parse-examples/`: the
   standard's examples as `bench/cxx-parse.py`'s tests, written by
-  `bench/cxx-spec-examples.py` from our edits of them
+  `vtest gen parse-examples` from our edits of them
   (`src/test/cxx/parse/spec-annotations.tsv`: needs/status, `// semantic`
   marks, wrappers; edit the files there, then `--extract`).
   The C++ front end is written against these files: cite `[label]/paragraph`.
@@ -463,13 +463,13 @@ build/linux/src/vtest suite cxx-mangle   # (the 15 passing files, clang's symbol
 bench/cxx-c-suites.py -j 6 [-O 02] [--bless] [PAT]   # C5.1: the C suites' programs as C++ (those clang++ -O0 builds): vpp -x c++ -c runs as clang++ -O2's under qemu, -O0 symbols clang++'s; passing list bench/cxx-c-suites.passing, a lost pass is an error; what is missing by subclause (~3 min cold, ~25 s warm)
 vtest check syntax-audit [--casts]  # each reinterpret_cast/const_cast of the front end has a "name: why" comment (--casts: only that, as in CI); clang-tidy custom checks (src/frontend/cplusplus/syntax-audit.clang-tidy): an element's index() as a condition, a view stored in a field, a child read by position (n[0]) in the mangler, and in sema/ none beyond bench/cxx-syntax-audit.baseline (--bless) (~2 s; the net behind them is -DVCC_CHECK_SYNTAX_VIEWS in cxx-run/cxx-sema)
 bench/cxx-fe-bench.py [--save F|--against F]   # the C++ front end's user-mode instructions (perf stat, vpp -fsyntax-only over src/test/cxx/run), deterministic to 0.003%: the gate for changes to its data structures, budget +0.5%
-bench/cxx-spec-refs.py [--rules CLAUSE]   # citations, quoted grammar, [abi:...] labels, [ext:NAME] and ext/grammar.inc's productions; rules quoted per clause (<1 s)
+vtest check spec-refs [--rules CLAUSE]   # citations, quoted grammar, [abi:...] labels, [ext:NAME] and ext/grammar.inc's productions; rules quoted per clause (<1 s)
 build/linux/src/vtest suite cxx-spec [--bless] [-k PAT] # vcc against the standard's own verdicts on its examples (work/spec/conformance-examples, expectations in src/test/cxx/spec/n4861, doc/PLAN-spec-examples.md): pass/refused/wrong per verdict line, by clause; --check as in CI (~3 s)
-src/tools/gen-spec-examples.py [--draft D] [--check|--render]   # work/spec/cxx-spec's examples: manifest.tsv/UNEXTRACTED.md in src/test/cxx/spec/D (clang++-23 picks only the wrapping, ~45 s); --render: the tests into work/spec/conformance-examples (no clang; fetch-testsuites.sh spec does it)
+vtest gen spec-examples [--draft D]; src/tools/gen-spec-examples.py [--draft D] [--check]   # work/spec/cxx-spec's examples (the first writes the tests, no clang; the second chooses wrappings with clang++-23): manifest.tsv/UNEXTRACTED.md in src/test/cxx/spec/D (clang++-23 picks only the wrapping, ~45 s); --render: the tests into work/spec/conformance-examples (no clang; fetch-testsuites.sh spec does it)
 vtest check cxx-spec-anchors --check   # no new analysis function of 40+ lines without a [label], no comment on clang's behaviour without [ext:]/[impl.]; today's in bench/cxx-spec-anchors.baseline (--bless) (<1 s)
 build/linux/src/vtest check cxx-layering   # no C++ parser file (parser/, lexer/, preprocessor/, intro/) includes sema.h or sema/*.h (<1 s)
 build/linux/src/vtest check cxx-nullptr [--check]   # no nullptr in the C++ front end, generated .inc files included (only optional.h, owned.h, stable-array.h and the nullptr type excepted): absence is Optional, an empty run CheckedSpan, an absent string "" (<1 s)
-vtest check syntax-conformance -j 6 [--suites]   # the C++ syntax tree against the grammar the views are generated from (src/tools/gen-syntax-views.py --check: syntax-views.inc current); --suites adds clang's C++ tests (<2 s, ~10 s)
+vtest check syntax-conformance -j 6 [--suites]   # the C++ syntax tree against the grammar the views are generated from (vtest gen syntax-views --check: syntax-views.inc current); --suites adds clang's C++ tests (<2 s, ~10 s)
 bench/itanium-abi.py [--check]      # work/spec/itanium-abi-index.tsv from the fetched ABI (fetch-testsuites.sh itanium-abi); section text in work/itanium-abi/
 build/linux/src/vtest suite field-uses   # VCC_FIELD_USES: every use of selected struct fields with its bytes, snapshots (src/test/field-uses, <0.1 s); src/tools/rename-table.py --selftest stays apart
 build/linux/src/vtest suite diag [-k PATTERN]   # test/diag: vcc's .stderr snapshots, ids, JSON/SARIF/narrated files, --fix, in process (<0.1 s; --bless rewrites the files of a changed message: review the diff; also cases with /* diag-vpp-flags: --lint */ for `lint_naming`)
