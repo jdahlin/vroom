@@ -1,0 +1,4 @@
+id B24
+title Returned address refers to an expired local object
+phase syntax
+expect 3 warning return.*(local|stack|address)|address.*(local|stack).*return

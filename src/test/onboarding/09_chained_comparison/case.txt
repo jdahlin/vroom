@@ -1,0 +1,7 @@
+id B09
+title Chained comparison does not test a mathematical range
+phase syntax
+flag -Wno-error=parentheses
+expect 3 warning comparisons?.*(mathematical|meaning|constant|always)|comparison.*(bool|boolean)|chained
+known-gap x86_64-linux-gnu Observed x86 vcc baseline is silent for chained comparisons; preserve deliberate comparisons of boolean/integer results.
+known-gap aarch64-linux-gnu Observed x86 vcc baseline is silent for chained comparisons; preserve deliberate comparisons of boolean/integer results.

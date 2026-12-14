@@ -100,7 +100,7 @@ compiler-rt for aarch64-linux here, so clang's build of a test that does
 ## Beginner diagnostic repair stories
 
 `onboarding/` contains 25 broken examples, 25 justified repairs and 25 intentional
-neighbors. `bench/vcc-onboarding.py` checks semantic message contracts, locations,
+neighbors. `vtest suite onboarding` checks semantic message contracts, locations,
 structured output, and clean compilation of the repairs/neighbors on Linux x86 and
 ARM. Missing diagnostic coverage is explicit; see [the corpus README](onboarding/README.md)
 for the distinction between a strict run and the known-gap CI baseline.

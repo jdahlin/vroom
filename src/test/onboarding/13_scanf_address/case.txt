@@ -1,0 +1,6 @@
+id B13
+title Numeric input receives a value instead of an address
+phase syntax
+expect 4 warning format.*int.*\*.*(argument|type)|expects?.*(int.*\*|pointer|address)|scanf.*address
+known-gap x86_64-linux-gnu Observed x86 vcc baseline is silent under -Wall -Wextra -Wconversion for the scanf format/address mismatch; format warnings must be enabled consistently.
+known-gap aarch64-linux-gnu Observed x86 vcc baseline is silent under -Wall -Wextra -Wconversion for the scanf format/address mismatch; format warnings must be enabled consistently.

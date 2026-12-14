@@ -233,6 +233,10 @@ come from `vtest`'s own counters (T1 adds them).
   `vtest suite dwarf` replaces `vcc-dwarf.py`: 3800 checks (aarch64 and x86-64 Linux; the Python's CI line was aarch64 only) in 8 s against
   ~2 min.  clang is no longer the oracle: its rows were only counted, never failed, and `-c` = assembling `-S` runs through our own assembler
   in process (vas-obj has its objects equal clang's).  The MinGW and `--gflag` variants of the Python are not ported (Windows is paused).
+  `vtest suite onboarding` replaces `vcc-onboarding.py` and `test-onboarding.py`: the `.test` files became directories (`broken.c`, `fixed.c`, `valid.c`,
+  `stderr.expect`, `narrated.expect`, `case.txt`), 49 cases in 0.02 s.  Dropped with clang: system-header discovery, the broken-example-acceptance comparator,
+  the external-linker story (now vcc + vlink + the host runtime, x86-64 only).  The JSON-rebuilds-text and SARIF checks stay `vcc-mutate.py --formats`'s
+  (`diag-render.py` and `sarif-check.py` are still imported by it and by `vcc-driver.py`).
   `vtest suite vlink-opts` replaces `vlink-opts.py`: 79 cases (inputs made once, ld.lld's answers checked in: image SHA-256 and program headers, stderr of
   the undefined-symbol cases, `--print-gc-sections`, `-r` lazy members and groups), 0.08 s.  `ld_main` takes an `out` FILE (`--version`, `--print-gc-sections`);
   `--version` alone returns 0 instead of `exit(0)`.  The `-r` outputs are linked by vlink, no longer by lld.

@@ -152,6 +152,17 @@ Captured compile_run(const Case &c, const Probe &p, const char *tag,
         close(err_fd);
     }
     close(out_fd);
+    {
+        /* the status beside the captured text (Probe::verify reads it) */
+        char *status_path =
+            text_format("%s/%s.%s.status", run_state.directory, c.id, tag);
+        FILE *sf = fopen(status_path, "w");
+        if (sf) {
+            fprintf(sf, "%d\n", r.status);
+            fclose(sf);
+        }
+        free(status_path);
+    }
     r.out = capture_read(out_path);
     r.err = capture_read(err_path);
     if (p.link) {

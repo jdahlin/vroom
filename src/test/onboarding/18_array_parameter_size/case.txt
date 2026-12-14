@@ -1,0 +1,6 @@
+id B18
+title Pointer-size calculation mistaken for element count
+phase syntax
+expect 2 warning sizeof.*(pointer|array.*parameter)|pointer.*(size|array)
+known-gap x86_64-linux-gnu Observed x86 vcc baseline is silent for sizeof on the adjusted array parameter; explain pointer size versus element count.
+known-gap aarch64-linux-gnu Observed x86 vcc baseline is silent for sizeof on the adjusted array parameter; explain pointer size versus element count.

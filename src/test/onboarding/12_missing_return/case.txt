@@ -1,0 +1,4 @@
+id B12
+title Non-void function misses a return path
+phase syntax
+expect 3 warning (non-void|nonvoid).*return|control reaches.*end|not all.*return

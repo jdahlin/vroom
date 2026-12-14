@@ -1,0 +1,6 @@
+id B22
+title Pointer declaration creates no pointed-to object
+phase syntax
+expect 3 warning uninitialized|uninitialised|pointer.*(assign|initializ)
+known-gap x86_64-linux-gnu Observed x86 vcc baseline is silent for dereferencing an uninitialized pointer; distinguish the pointer variable from pointed-to storage.
+known-gap aarch64-linux-gnu Observed x86 vcc baseline is silent for dereferencing an uninitialized pointer; distinguish the pointer variable from pointed-to storage.

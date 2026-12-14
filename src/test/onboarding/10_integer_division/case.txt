@@ -1,0 +1,6 @@
+id B10
+title Integer quotient converted to floating point too late
+phase syntax
+expect 2 warning integer division|integer.*quotient|division.*before.*(float|double|conversion)
+known-gap x86_64-linux-gnu Pedagogical heuristic: legal integer division may intentionally precede conversion; no unconditional repair or required default warning.
+known-gap aarch64-linux-gnu Pedagogical heuristic: legal integer division may intentionally precede conversion; no unconditional repair or required default warning.

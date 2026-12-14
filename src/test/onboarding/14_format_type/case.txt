@@ -1,0 +1,5 @@
+id B14
+title Input and output formats must match argument types
+phase syntax
+expect 4 warning format.*(int|%d).*(long|argument)|expects?.*int.*long
+known-gap x86_64-linux-gnu Observed x86 vcc baseline is silent under -Wall -Wextra -Wconversion for printf int-versus-long mismatch; do not hide the missing format diagnostic.

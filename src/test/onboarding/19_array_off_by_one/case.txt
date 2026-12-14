@@ -1,0 +1,5 @@
+id B19
+title Read past the last array element
+phase syntax
+flag -Warray-bounds
+expect 3 warning (array|index|subscript).*(bounds|past|outside|beyond)|out.of.bounds

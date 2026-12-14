@@ -1,0 +1,8 @@
+id B07
+title Empty if body before apparently conditional statement
+phase syntax
+flag -Wempty-body
+flag -Wmisleading-indentation
+expect 3 warning empty.*(body|if)|if.*empty|misleading.*indent
+known-gap x86_64-linux-gnu Observed x86 vcc baseline is silent with -Wempty-body and -Wmisleading-indentation; preserve deliberate empty bodies while diagnosing the suspicious if body.
+known-gap aarch64-linux-gnu Observed x86 vcc baseline is silent with -Wempty-body and -Wmisleading-indentation; preserve deliberate empty bodies while diagnosing the suspicious if body.
