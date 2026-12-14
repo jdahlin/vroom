@@ -888,7 +888,11 @@ VPRIV void x64_vir_memory_block_lower(X64VirContext *L, const vir::Insn *i,
         from = x64_vir_memory_operand(L, i->b, src);
     for (uint64_t off = 0; off < n;) {
         unsigned width;
-        if (n - off >= 16) {
+        /* a 32-byte vector read back whole (an AVX intrinsic's operand) must
+           not come from narrower stores: they do not forward */
+        if (L->avx && n - off >= 32) {
+            width = 32;
+        } else if (n - off >= 16) {
             width = 16;
         } else if (n - off >= 8) {
             width = 8;
@@ -900,7 +904,7 @@ VPRIV void x64_vir_memory_block_lower(X64VirContext *L, const vir::Insn *i,
             width = 1;
         }
         int scratch;
-        if (width == 16) {
+        if (width >= 16) {
             scratch = Xmm0 + 14;
         } else {
             scratch = L->general_temporary;

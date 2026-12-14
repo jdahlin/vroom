@@ -360,6 +360,8 @@ VPRIV bool x64_vir_function_lower(CodegenContext *e, uint32_t sym,
     X64VirContext L = {
         .context = e, .function = f, .allocation = &V->allocation, .ms = ms};
     L.has_returns_twice = builtin_setjmp;
+    L.avx = x86_feature_has(cc::x86_features_get(e->compile_context, sym),
+                            X86_FEATURE_AVX);
     L.bmi2 = x86_feature_has(cc::x86_features_get(e->compile_context, sym),
                              X86_FEATURE_BMI2);
     vir::TargetRegisters regs = {
