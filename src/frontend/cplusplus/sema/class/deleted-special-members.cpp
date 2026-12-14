@@ -420,7 +420,8 @@ bool SemanticAnalysis::copy_assignment_deleted(EntityIndex c)
         tokens.files.behavior.has(LanguageFeature::RvalueReferences);
     if ((moves_delete &&
          (user_declares_move_constructor(c) ||
-          entity_table[c].defaulted_move_constructor) &&
+          entity_table[c].defaulted_move_constructor ||
+          entity_table[c].defaulted_move_assignment) &&
          !entity_table[c].defaulted_copy_assignment) ||
         entity_table[c].closure_assignment_deleted)
         return true;
