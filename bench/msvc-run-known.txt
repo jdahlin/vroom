@@ -29,3 +29,4 @@ member-pointers-initialization	gap		Microsoft pointers to virtual member functio
 basic.stc.thread.destructor	gap	exit 0 want 2	the test calls the callback that __cxa_thread_atexit recorded; none is recorded for the thread_local on Windows x64 (exit 2), so the registration is missing (PLAN-win64.md); thread-exit destruction itself is untested
 vir-direct-popcount-bit-int	gap		the direct builder refuses a call of a builtin on the Microsoft target (C++ code generation does not handle a call of a builtin or attributed function yet)
 vir-direct-x86-builtins	gap		the direct builder refuses a call of an instruction's header function on the Microsoft target
+temp.friend.namespace-qualified-template	cioracle	exit 0 want -2147483645	1L << 40 in a 32-bit long is undefined: the test's second check gives clang for the MSVC target another value (as old-class-templates)
