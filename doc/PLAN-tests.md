@@ -497,3 +497,6 @@ Not run in this session: `ctest --preset arm64`, `macos`, `musl`, `msvc`, `asan`
 - Importers (`vcc-abi.py`, `cxx-c-suites.py`, `cxx-run-flags.py`, `x86host.py`, `debug-coverage.py`, `vir-failures.py`, `vcc-win64.py`)
   load `ctests_lib.py`; `refactor.py` and `vir-passes.py --bisect` run `vtest suite` instead.  `vcc-ctests.py`,
   `test-runtime-exceptions.py` and `test-runtime-oracle.py` stay for macOS until a Darwin vtest exists.
+- Verified here (x86-64 glibc): `vtest suite vcc` in the vcc-asan tree at -O2 and -O1 (532 passed each) and `suite cxx-run -O 2` with
+  `VCC_VMREG_CHECK=1` (2880 passed, 1 xfail), in the vcc-tsan tree `suite vcc` (532 passed); `ctest --preset vtest -L fast`
+  57/57.  Not run: `ctest --preset asan|tsan|musl|macos` as presets (only their commands), anything on arm64, musl or macOS.
