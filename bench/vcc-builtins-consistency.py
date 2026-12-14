@@ -466,7 +466,11 @@ def collect(vpp, rows, jobs, verbose):
                 lines = {n: f'_Static_assert(((({samples[n].constant}) == ({samples[n].constant})) + 1) != 0, "");'
                          for i, n in enumerate(fold)}
             else:
-                lines = {n: f'constexpr long c{i} = (long)(({samples[n].constant}) == ({samples[n].constant}));'
+                # (the overflow builtins write through a pointer: a constant expression only on a local of the call's own)
+                constants = {n: re.sub(r'^(__builtin_(?:add|sub|mul)_overflow)\(.*\)$',
+                                       r'[]{ int r; return \1(1, 2, &r); }()', samples[n].constant)
+                             for n in fold}
+                lines = {n: f'constexpr long c{i} = (long)(({constants[n]}) == ({constants[n]}));'
                          for i, n in enumerate(fold)}
             futures[('fold', language, target)] = pool.submit(probe, vpp, target, language, 0,
                                                               'syntax', lines, True)
