@@ -89,6 +89,8 @@ extern const char *
     expect_arch; /* "aarch64" on an arm64 target (NAME.aarch64.expect), else null */
 /* the C runtime files of this host's target (x86-64 or arm64) */
 bool host_has_native_runtime(const Host &h);
+/* a C program built for this host runs here: Linux with its C runtime files, or Windows with LIB set */
+bool host_runs_native_c(const Host &h);
 /* ... of an x86-64 host (the x86 suites) */
 bool host_has_runtime(const Host &h);
 

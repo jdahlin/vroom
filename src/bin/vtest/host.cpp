@@ -178,12 +178,6 @@ void host_probe(Host *h, const char *argv0)
         h->triple = "aarch64-linux-gnu";
         h->dynamic_linker = "/lib/ld-linux-aarch64.so.1";
     }
-    if (!strcmp(
-            h->os,
-            "windows")) { /* COFF objects, linked by vlink's PE mode against the MSVC libraries (LIB) */
-        h->triple = "x86_64-pc-windows-msvc";
-        h->dynamic_linker = nullptr;
-    }
     h->native_triple = h->triple;
     if (!strcmp(
             h->os,
@@ -250,16 +244,21 @@ void host_probe(Host *h, const char *argv0)
     }
 }
 
-bool host_has_native_runtime(const Host &h)
+bool host_has_native_runtime(const Host &h) return (!strcmp(h.cpu, "x86_64") ||
+                                                    !strcmp(h.cpu,
+                                                            "aarch64")) &&
+    !strcmp(h.os, "linux") && h.crt1 && h.crti && h.crtn && h.crtbegin
+    && h.crtend && h.libc_nonshared && h.libgcc && h.libgcc_s && h.libm
+    && h.libc;
+}
+
+bool host_runs_native_c(const Host &h)
 {
     if (!strcmp(
             h.os,
             "windows")) /* (the C runtime is the system's: UCRT through LIB) */
         return !strcmp(h.cpu, "x86_64") && getenv("LIB");
-    return (!strcmp(h.cpu, "x86_64") || !strcmp(h.cpu, "aarch64")) &&
-           !strcmp(h.os, "linux") && h.crt1 && h.crti && h.crtn && h.crtbegin &&
-           h.crtend && h.libc_nonshared && h.libgcc && h.libgcc_s && h.libm &&
-           h.libc;
+    return host_has_native_runtime(h);
 }
 
 bool host_has_runtime(const Host &h)

@@ -376,7 +376,7 @@ int suite_main(int argc, char **argv)
         return 2;
     }
     Collected all;
-    if (suite->native_c && !host_has_native_runtime(host))
+    if (suite->native_c && !host_runs_native_c(host))
         case_drop(
             &all, suite->name,
             "this host has no C runtime files for its Linux target (crt1.o, "
