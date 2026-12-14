@@ -203,6 +203,7 @@ struct State {
     uint32_t ncarry;
     std::array<uint32_t, 32> ind, indb,
         indn; /* H's inductions; VB's parameter and its next value */
+    std::array<bool, 32> ind_read; /* the vector body reads VB's parameter */
     uint32_t nind;
     std::array<int64_t, 32> indk; /* ... what an iteration adds */
     std::array<uint32_t, 8>
@@ -227,9 +228,14 @@ struct State {
     struct Pin {
         uint32_t a, par;
         bool rev;
+        bool
+            offset; /* par is the start plus the offset parameter, not a parameter */
     };
     std::array<Pin, 32> pin;
-    uint32_t npin;        /* per address: VB's pointer to its four elements */
+    uint32_t npin; /* per address: VB's pointer to its four elements */
+    uint32_t
+        offset_par; /* VB's byte offset of the vector iterations (0: no address uses it) */
+    uint32_t nv_count;    /* the elements the vector iterations cover */
     uint32_t vf, esz, lg; /* lanes; a lane's bytes, their log2 */
     vir::Type ity, fty;   /* ... its integer and float types */
     uint32_t pos;
@@ -1330,8 +1336,10 @@ uint32_t scalar_make(State *S, uint32_t v, Mode mode)
     if (S->insn(v).op == vir::Op::Bparam) { /* an induction */
         for (uint32_t i = 0; i < S->nind; i++)
             if (S->ind[i] == v) {
-                if (mode == Mode::Body)
+                if (mode == Mode::Body) {
+                    S->ind_read[i] = true;
                     return S->indb[i];
+                }
                 return incoming(S, v, S->predecessor);
             }
         return vectorize_reject_value(S,
@@ -1573,10 +1581,45 @@ uint32_t lane_recurrence_rebuild(State *S, uint32_t v, uint32_t lane,
     });
 }
 
+/* A vector of the vf scalars in val (lane i = val[i]) at the end of the vector body.  On x86-64
+ * 32- and 64-bit lanes are joined by unpacks (punpckldq, punpcklqdq; the integer forms also
+ * for floats, whose operator table has no others): three for four lanes, where an insert per
+ * lane costs three shuffles each (SSE2 has no insert of a float or dword). */
+uint32_t lanes_join(State *S, const uint32_t *val, vir::Type scalar_type)
+{
+    uint32_t vb = S->vector_body_block;
+    vir::Type vt = vector_type(S, scalar_type);
+    uint32_t (*code)(const char *) = S->ctx->x86_operator_code;
+
+    if (S->x64 && code && (S->vf == 4 || S->vf == 2) &&
+        (S->esz == 4 || S->esz == 8)) {
+        std::array<uint32_t, 4> sp = {};
+
+        for (uint32_t lane = 0; lane < S->vf; lane++)
+            sp[lane] =
+                insn_append(S, vb, vir::Op::Vsplat, vt, 0, val[lane], 0, 0);
+        const char *low = "punpckldq", *both = "punpcklqdq";
+        if (S->esz == 8)
+            low = "punpcklqdq";
+        uint32_t x =
+            insn_append(S, vb, vir::Op::X86, vt, 0, sp[0], sp[1], code(low));
+        if (S->vf == 2)
+            return x;
+        uint32_t y =
+            insn_append(S, vb, vir::Op::X86, vt, 0, sp[2], sp[3], code(low));
+        return insn_append(S, vb, vir::Op::X86, vt, 0, x, y, code(both));
+    }
+    uint32_t x = insn_append(S, vb, vir::Op::Vsplat, vt, 0, val[0], 0, 0);
+    for (uint32_t lane = 1; lane < S->vf; lane++)
+        x = insn_append(S, vb, vir::Op::Vinsert, vt, 0, x, val[lane], lane);
+    return x;
+}
+
 /* vf loads (or stores of extracted lanes, when value is not 0) of type ty at a, a + stride, ... */
 uint32_t lanes_gather(State *S, const vir::Insn &in, uint32_t a, int64_t stride)
 {
-    uint32_t vb = S->vector_body_block, x = 0;
+    uint32_t vb = S->vector_body_block;
+    std::array<uint32_t, 8> val = {};
 
     for (uint32_t lane = 0; lane < S->vf; lane++) {
         uint32_t addr = a;
@@ -1584,17 +1627,10 @@ uint32_t lanes_gather(State *S, const vir::Insn &in, uint32_t a, int64_t stride)
             addr = insn_append(
                 S, vb, vir::Op::Ptradd, vir::Type::Ptr, 0, a,
                 constant_integer(S, vb, vir::Type::I64, lane * stride), 0);
-        uint32_t val =
+        val[lane] =
             insn_append(S, vb, vir::Op::Load, in.type, in.flags, addr, in.b, 0);
-        if (lane) {
-            x = insn_append(S, vb, vir::Op::Vinsert, vector_type(S, in.type), 0,
-                            x, val, lane);
-        } else {
-            x = insn_append(S, vb, vir::Op::Vsplat, vector_type(S, in.type), 0,
-                            val, 0, 0);
-        }
     }
-    return x;
+    return lanes_join(S, val.data(), in.type);
 }
 
 /* the lanes of a carried value: lane i the previous iteration's (lane i - 1 of its next value) */
@@ -1835,8 +1871,24 @@ uint32_t address_make(State *S, uint32_t q, bool *rev)
                              -static_cast<int64_t>(16 - S->esz)),
             0);
     S->pin[S->npin].a = a, S->pin[S->npin].rev = *rev;
-    S->pin[S->npin].par =
-        parameter_new(S, S->vector_body_block, vir::Type::Ptr, s, 0, 0);
+    S->pin[S->npin].offset = false;
+    if (info_get(S, a)->step == static_cast<int64_t>(S->esz)) {
+        /* one byte offset serves every access that steps a vector (16 bytes) each iteration:
+           an addressing mode with an index, one increment and the loop's test on it */
+        uint32_t vb = S->vector_body_block;
+
+        if (!S->offset_par)
+            S->offset_par = parameter_new(
+                S, vb, vir::Type::I64,
+                constant_integer(S, S->vector_header_block, vir::Type::I64, 0),
+                0, 0);
+        S->pin[S->npin].offset = true;
+        S->pin[S->npin].par = insn_append(
+            S, vb, vir::Op::Ptradd, vir::Type::Ptr, 0, s, S->offset_par, 0);
+    } else {
+        S->pin[S->npin].par =
+            parameter_new(S, S->vector_body_block, vir::Type::Ptr, s, 0, 0);
+    }
     return S->pin[S->npin++].par;
 }
 
@@ -2537,21 +2589,15 @@ bool load_build(State *S, uint32_t q, const vir::Insn &in)
     if (S->infos[q].kind != Kind::Vec)
         return true;
     if (info_get(S, in.a)->kind == Kind::Scalar) {
-        x = 0;
+        std::array<uint32_t, 8> val = {};
         for (uint32_t lane = 0; lane < S->vf; lane++) {
             uint32_t budget = 256;
             if (!(a = lane_expression_rebuild(S, in.a, lane, &budget)))
                 return false;
-            uint32_t val = insn_append(S, vb, vir::Op::Load, in.type, in.flags,
-                                       a, in.b, 0);
-            if (lane) {
-                x = insn_append(S, vb, vir::Op::Vinsert,
-                                vector_type(S, in.type), 0, x, val, lane);
-            } else {
-                x = insn_append(S, vb, vir::Op::Vsplat, vector_type(S, in.type),
-                                0, val, 0, 0);
-            }
+            val[lane] = insn_append(S, vb, vir::Op::Load, in.type, in.flags, a,
+                                    in.b, 0);
         }
+        x = lanes_join(S, val.data(), in.type);
         S->infos[q].lanes = x;
         return x != 0;
     }
@@ -2662,6 +2708,13 @@ bool latch_build(State *S, uint32_t cnt, NewTerminator *terminator)
         uint32_t p = S->ind[i];
         vir::Type ty = f->insns[p].type;
 
+        if (ty != vir::Type::I32 && ty != vir::Type::I64)
+            S->ind_read[i] = true;
+        if (!S->ind_read[i]) { /* only the join reads it: induction_final */
+            parameter_operand_set(S, S->indb[i], 1, S->indb[i]);
+            S->indn[i] = 0;
+            continue;
+        }
         S->indn[i] = insn_append(
             S, vb, add_op(ty), ty, 0, S->indb[i],
             constant_integer(S, vb, addend_type(ty),
@@ -2675,25 +2728,60 @@ bool latch_build(State *S, uint32_t cnt, NewTerminator *terminator)
         parameter_operand_set(S, reduction.accumulator, 1,
                               reduction.accumulator_next);
     for (uint32_t i = 0; i < S->npin; i++)
-        parameter_operand_set(
-            S, S->pin[i].par, 1,
-            insn_append(
-                S, vb, vir::Op::Ptradd, vir::Type::Ptr, 0, S->pin[i].par,
-                constant_integer(S, vb, vir::Type::I64,
-                                 info_get(S, S->pin[i].a)->step * S->vf),
-                0));
-    uint32_t cntn = insn_append(
-        S, vb, vir::Op::Add, vir::Type::I64, 0, cnt,
-        constant_integer(S, vb, vir::Type::I64, -static_cast<int64_t>(S->vf)),
-        0);
-    parameter_operand_set(S, cnt, 1, cntn);
-    uint32_t guard = insn_append(S, vb, vir::Op::Icmp, vir::Type::I32, 1, cntn,
-                                 constant_integer(S, vb, vir::Type::I64, 0), 0);
+        if (!S->pin[i].offset)
+            parameter_operand_set(
+                S, S->pin[i].par, 1,
+                insn_append(
+                    S, vb, vir::Op::Ptradd, vir::Type::Ptr, 0, S->pin[i].par,
+                    constant_integer(S, vb, vir::Type::I64,
+                                     info_get(S, S->pin[i].a)->step * S->vf),
+                    0));
+    uint32_t guard = 0;
+    if (S->offset_par) { /* the offset runs to the bytes the vector iterations cover */
+        uint32_t end = insn_append(
+            S, S->vector_header_block, vir::Op::Shl, vir::Type::I64, 0,
+            S->nv_count,
+            constant_integer(S, S->vector_header_block, vir::Type::I64, S->lg),
+            0);
+        uint32_t next =
+            insn_append(S, vb, vir::Op::Add, vir::Type::I64, 0, S->offset_par,
+                        constant_integer(S, vb, vir::Type::I64, 16), 0);
+        parameter_operand_set(S, S->offset_par, 1, next);
+        parameter_operand_set(S, cnt, 1, cnt); /* (nothing reads it any more) */
+        guard =
+            insn_append(S, vb, vir::Op::Icmp, vir::Type::I32, 1, next, end, 0);
+    } else {
+        uint32_t cntn =
+            insn_append(S, vb, vir::Op::Add, vir::Type::I64, 0, cnt,
+                        constant_integer(S, vb, vir::Type::I64,
+                                         -static_cast<int64_t>(S->vf)),
+                        0);
+        parameter_operand_set(S, cnt, 1, cntn);
+        guard = insn_append(S, vb, vir::Op::Icmp, vir::Type::I32, 1, cntn,
+                            constant_integer(S, vb, vir::Type::I64, 0), 0);
+    }
     if (!guard)
         return false;
     *terminator = NewTerminator{
         .op = vir::Op::Brif, .x = guard, .y = vb, .z = S->vector_exit_block};
     return true;
+}
+
+/* induction i after the vector iterations: when the body reads it, the loop's value; else its
+ * start plus the elements the iterations cover times its step, made after the loop, so that
+ * the induction is not carried through it */
+uint32_t induction_final(State *S, uint32_t i, uint32_t init)
+{
+    vir::Type ty = S->f->insns[S->ind[i]].type;
+    uint32_t vx = S->vector_exit_block, n = S->nv_count;
+
+    if (S->ind_read[i])
+        return S->indn[i];
+    if (ty == vir::Type::I32)
+        n = insn_append(S, vx, vir::Op::Trunc, ty, 0, n, 0, 0);
+    uint32_t m = insn_append(S, vx, vir::Op::Mul, ty, 0, n,
+                             constant_integer(S, vx, ty, S->indk[i]), 0);
+    return insn_append(S, vx, add_op(ty), ty, 0, init, m, 0);
 }
 
 /* VX and J: H's parameters after the vector iterations (operand 0: none were run); jp gets
@@ -2710,7 +2798,7 @@ bool join_build(State *S, uint32_t *jp)
 
         for (uint32_t i = 0; i < S->nind; i++)
             if (S->ind[i] == p)
-                fin = S->indn[i];
+                fin = induction_final(S, i, init);
         for (uint32_t i = 0; i < S->reduction_count; i++)
             if (S->reductions[i].parameter == p) {
                 if (f->insns[p].type == S->fty) {
@@ -2886,8 +2974,9 @@ bool loop_vectorize(State *S)
 
     S->nfold = S->ncarry = S->gather_count = S->access_count =
         S->invariant_load_count = S->reduction_count = S->nind = S->nstep =
-            S->nchk = S->nwrap = S->npin = S->none = 0,
+            S->nchk = S->nwrap = S->npin = S->none = S->offset_par = 0,
     S->pos = 0;
+    S->ind_read.fill(false);
     if (!lanes_choose(S))
         return false;
     /* H's parameters */
@@ -2962,6 +3051,7 @@ bool loop_vectorize(State *S)
         return false;
     if (!(nv = vector_count_make(S, d, X.ac)))
         return false;
+    S->nv_count = nv;
     if (!(cnt = body_parameters_make(S, nv)) || S->why)
         return false;
     if (!body_build(S))

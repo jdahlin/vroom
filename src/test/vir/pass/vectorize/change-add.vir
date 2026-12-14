@@ -53,48 +53,50 @@ b3:
   v9:ptr = ptradd v1, v8
   v10:ptr = ptradd v0, v8
   v11:i64 = shl v7, 2
-  v12:i64 = psub v10, v9
-  v13:i64 = add v12, 15
-  v14:i32 = icmp.ult v13, 31
-  v15:i32 = icmp.ne v12, 0
-  v16:i32 = and v14, v15
-  brif v16, b4, b5
+  v12:i64 = shl v7, 2
+  v13:i64 = psub v10, v9
+  v14:i64 = add v13, 15
+  v15:i32 = icmp.ult v14, 31
+  v16:i32 = icmp.ne v13, 0
+  v17:i32 = and v15, v16
+  brif v17, b4, b5
 b4:
   br b9(0)
 b5:
-  br b6(v7, 0, v9, v10)
-b6(v17:i64, v18:i64, v19:ptr, v20:ptr):
-  v21:i32x4 = load.4 v19 align 4
-  v22:i32x4 = load.4 v20 align 4
-  v23:i32x4 = add v22, v21
-  store.4 v20, v23 align 4
-  v24:i64 = add v18, 4
-  v25:ptr = ptradd v19, 16
-  v26:ptr = ptradd v20, 16
-  v27:i64 = add v17, -4
-  v28:i32 = icmp.ne v27, 0
-  brif v28, b7, b8
+  br b6(v7, 0, 0)
+b6(v18:i64, v19:i64, v20:i64):
+  v21:ptr = ptradd v9, v20
+  v22:i32x4 = load.4 v21 align 4
+  v23:ptr = ptradd v10, v20
+  v24:i32x4 = load.4 v23 align 4
+  v25:i32x4 = add v24, v22
+  store.4 v23, v25 align 4
+  v26:i64 = add v20, 16
+  v27:i32 = icmp.ne v26, v11
+  brif v27, b7, b8
 b7:
-  br b6(v27, v24, v25, v26)
+  br b6(v18, v19, v26)
 b8:
-  br b9(v24)
-b9(v29:i64):
-  br b10(v29)
-b10(v30:i64):
-  v31:i32 = icmp.sge v30, v2
-  brif v31, b13, b11
+  v28:i64 = mul v7, 1
+  v29:i64 = add 0, v28
+  br b9(v29)
+b9(v30:i64):
+  br b10(v30)
+b10(v31:i64):
+  v32:i32 = icmp.sge v31, v2
+  brif v32, b13, b11
 b11:
-  v32:i64 = mul v30, 4
-  v33:ptr = ptradd v1, v32
-  v34:i32 = load.4u v33 align 4
-  v35:ptr = ptradd v0, v32
-  v36:i32 = load.4u v35 align 4
-  v37:i32 = add v36, v34 nsw
-  store.4 v35, v37 align 4
+  v33:i64 = mul v31, 4
+  v34:ptr = ptradd v1, v33
+  v35:i32 = load.4u v34 align 4
+  v36:ptr = ptradd v0, v33
+  v37:i32 = load.4u v36 align 4
+  v38:i32 = add v37, v35 nsw
+  store.4 v36, v38 align 4
   br b12
 b12:
-  v38:i64 = add v30, 1 nsw
-  br b10(v38)
+  v39:i64 = add v31, 1 nsw
+  br b10(v39)
 b13:
   ret
 }
