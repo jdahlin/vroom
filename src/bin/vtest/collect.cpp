@@ -137,6 +137,10 @@ void c_native_flags(const Host &h, const Options &o, Array<char *> *flags,
                     bool hosted, bool lenient)
 {
     flags->add() = text_format("--target=%s", h.triple);
+    if (!strcmp(
+            h.os,
+            "windows")) /* the system's headers (INCLUDE), not the Linux test runtime's declarations */
+        hosted = true;
     if (!hosted) { /* the test runtime's libc declarations; a hosted test reads the system's */
         flags->add() = text_dup("-nostdinc");
         flags->add() = text_dup("-I");

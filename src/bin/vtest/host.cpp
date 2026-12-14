@@ -178,6 +178,12 @@ void host_probe(Host *h, const char *argv0)
         h->triple = "aarch64-linux-gnu";
         h->dynamic_linker = "/lib/ld-linux-aarch64.so.1";
     }
+    if (!strcmp(
+            h->os,
+            "windows")) { /* COFF objects, linked by vlink's PE mode against the MSVC libraries (LIB) */
+        h->triple = "x86_64-pc-windows-msvc";
+        h->dynamic_linker = nullptr;
+    }
     static constexpr std::array<const char *, 5> x86_lib_dirs = {
         "/usr/lib/x86_64-linux-gnu", "/lib/x86_64-linux-gnu", "/usr/lib64",
         "/lib64", "/usr/lib"};
@@ -239,6 +245,10 @@ void host_probe(Host *h, const char *argv0)
 
 bool host_has_native_runtime(const Host &h)
 {
+    if (!strcmp(
+            h.os,
+            "windows")) /* (the C runtime is the system's: UCRT through LIB) */
+        return !strcmp(h.cpu, "x86_64") && getenv("LIB");
     return (!strcmp(h.cpu, "x86_64") || !strcmp(h.cpu, "aarch64")) &&
            !strcmp(h.os, "linux") && h.crt1 && h.crti && h.crtn && h.crtbegin &&
            h.crtend && h.libc_nonshared && h.libgcc && h.libgcc_s && h.libm &&

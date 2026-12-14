@@ -468,7 +468,15 @@ int suite_main(int argc, char **argv)
     build_args.add() = out_dir;
     build_args.add() = text_dup("-j");
     build_args.add() = jobs;
-    if (suite->native_c) {
+    if (suite->native_c && !strcmp(host.os, "windows")) {
+        /* COFF objects linked as link.exe would, against the MSVC libraries on LIB */
+        build_args.add() = text_dup("--msvc");
+        for (const char *l : {"msvcrt.lib", "vcruntime.lib", "ucrt.lib",
+                              "kernel32.lib", "legacy_stdio_definitions.lib"}) {
+            build_args.add() = text_dup("--link");
+            build_args.add() = text_dup(l);
+        }
+    } else if (suite->native_c) {
         if (!strcmp(host.cpu, "aarch64")) {
             /* every case is a program of the system's loader (or qemu's), linked by vlink; VTEST_LINKER=PROG (ld.lld) links with another linker, as the arm64 results were first taken */
             if (const char *other = getenv("VTEST_LINKER")) {

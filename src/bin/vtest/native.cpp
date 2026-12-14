@@ -14,6 +14,8 @@ namespace vtest_suite
 namespace
 {
 
+bool link_run(Array<char *> &a, const char *directory, const char *log);
+
 /* link in a child (vlink keeps process-wide state); its diagnostics go to the file */
 bool link_program(const Host &h, const char *directory, const char *image,
                   const char *log, char **objects, int object_count,
@@ -21,6 +23,22 @@ bool link_program(const Host &h, const char *directory, const char *image,
 {
     Array<char *> a;
     a.add() = text_dup("vlink");
+    if (!strcmp(
+            h.os,
+            "windows")) { /* link.exe's command line; the libraries are on LIB */
+        a.add() = text_dup("/nologo");
+        a.add() = text_format("/OUT:%s", image);
+        a.add() = text_dup("/SUBSYSTEM:CONSOLE");
+        for (int i = 0; i < object_count; i++)
+            a.add() = objects[i];
+        for (int i = 0; i < extra_count; i++)
+            a.add() = extra[i];
+        for (const char *lib : {"msvcrt.lib", "vcruntime.lib", "ucrt.lib",
+                                "kernel32.lib", "legacy_stdio_definitions.lib"})
+            a.add() = text_dup(lib);
+        a.add() = nullptr;
+        return link_run(a, directory, log);
+    }
     char *start = h.crt1, *begin = h.crtbegin, *end = h.crtend;
     a.add() = text_dup("-no-pie");
     if (pie) {
@@ -62,7 +80,18 @@ bool link_program(const Host &h, const char *directory, const char *image,
     a.add() = end;
     a.add() = h.crtn;
     a.add() = nullptr;
-    /* the linker as a program of its own: this process has threads, and vlink keeps process-wide state */
+    return link_run(a, directory, log);
+}
+
+} // namespace
+
+namespace
+{
+
+/* the linker as a program of its own */
+bool link_run(Array<char *> &a, const char *directory, const char *log)
+{
+    /* this process has threads, and vlink keeps process-wide state */
     int log_fd = port::file_create(log);
     std::array<char, 4096> self = {};
     if (port::process_executable(self.data(), self.size()) > 0) {

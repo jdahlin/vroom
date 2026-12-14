@@ -186,3 +186,12 @@ endforeach()
 # vcc-ctests.py and the other
 # arm64/qemu ones (CI's arm64 job); they are run by hand, see AGENTS.md.
 include(unit-tests.cmake)
+
+if(MSVC) # the tests that link programs find the MSVC libraries (and headers) on LIB and INCLUDE, as in a developer prompt
+  string(REPLACE ";" "\;" msvc_lib "$ENV{LIB}")
+  string(REPLACE ";" "\;" msvc_include "$ENV{INCLUDE}")
+  get_property(all_tests DIRECTORY PROPERTY TESTS)
+  foreach(test ${all_tests})
+    set_property(TEST ${test} APPEND PROPERTY ENVIRONMENT "LIB=${msvc_lib}" "INCLUDE=${msvc_include}")
+  endforeach()
+endif()
