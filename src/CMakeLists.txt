@@ -452,7 +452,7 @@ check_cxx_symbol_exists(gnu_get_libc_version gnu/libc-version.h VCC_HOST_GLIBC) 
 if(host_arch STREQUAL "x86_64" AND CMAKE_SYSTEM_NAME STREQUAL "Linux" AND VCC_HOST_GLIBC)
 vcc_objects(vtest_main SOURCES bin/vtest/vtest.cpp)
 vcc_tool(vtest HOST_LIBS OBJECTS vtest_main lex lib ${LEX_OBJECT} ${AS_OBJ} ${PP_OBJ} ${VCCD_LD} ld_files
-  LINK_FLAGS ${vcc_ldflags} -pthread -ldl -lm)
+  LINK_FLAGS ${vcc_ldflags} -pthread -ldl -lm -pie) # (position independent: the images it runs map at their own addresses, 0x200000 for a fixed one)
   set(vtest_dep vtest)
 endif()
 vcc_objects(vasm_main SOURCES bin/vasm/vasm.cpp)
@@ -509,12 +509,13 @@ set_target_properties(vsh PROPERTIES OUTPUT_NAME sh RUNTIME_OUTPUT_DIRECTORY "${
 
 # vcc: every tool, the default target
 # ---- libvcc.a: what vcc's own link of a host program needs of GCC's libgcc and
-# crtbegin.o on x86-64 Linux (128-bit division and float conversions, __dso_handle), from src/runtime
+# crtbegin.o on x86-64 Linux (128-bit division and float conversions, __dso_handle, the unwinder), from src/runtime
 # (the sources of libvccrt.a); vccd adds it beside itself before -lc
 set(libvcc_dep "")
 if(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND CMAKE_SYSTEM_PROCESSOR MATCHES "x86_64|AMD64")
   add_library(libvcc STATIC runtime/integer-divide.c runtime/integer-float-convert.c
-    runtime/float-rounding.c runtime/float-encoding.c runtime/linux/dso-handle.c)
+    runtime/float-rounding.c runtime/float-encoding.c runtime/linux/dso-handle.c
+    runtime/linux/unwind.c runtime/linux/unwind-x86_64.S)
   set_target_properties(libvcc PROPERTIES OUTPUT_NAME vcc ARCHIVE_OUTPUT_DIRECTORY "${OUT}")
   target_compile_options(libvcc PRIVATE -O2 -ffreestanding -fno-builtin -fno-stack-protector -nostdinc)
   target_include_directories(libvcc PRIVATE runtime)

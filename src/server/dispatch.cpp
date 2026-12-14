@@ -162,6 +162,25 @@ static int request_dispatch(const struct vccd::Request *r, const char **kind)
         }
         return 1;
     }
+    if (r->argc == 2 && !strcmp(r->argv[1], "-print-resource-dir")) {
+        /* clang's answer: the directory whose include/ holds the compiler's own headers */
+        const char *include = vccd::capabilities_resource_include;
+        size_t length = strlen(include);
+        std::array<char, 4096> line{};
+
+        if (length >= 8 && !strcmp(include + length - 8, "/include"))
+            length -= 8;
+        *kind = "cc-print";
+        std::atomic_fetch_add(&vccd::probe_count, 1);
+        int n = snprintf(line.data(), sizeof(line), "%.*s\n",
+                         static_cast<int>(length), include);
+        if (n >= 0 && n < static_cast<int>(sizeof(line)) &&
+            vccd::fd_write_full(r->fds[1], line.data(),
+                                static_cast<size_t>(n))) {
+            return 0;
+        }
+        return 1;
+    }
     if (r->argc == 2 && !strncmp(r->argv[1], "-print-file-name=", 17)) {
         const char *name = r->argv[1] + 17;
         std::array<char, 4096> line;
