@@ -69,7 +69,7 @@ static bool same(const char *a, const char *b)
   return *a == *b;
 }
 
-static long number(const void *p) { return (long)p; }
+static long long number(const void *p) { return (long long)p; }
 
 /* the type_info pointer a polymorphic object's virtual table holds */
 static const void *rtti_of(const void *object)

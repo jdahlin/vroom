@@ -41,14 +41,14 @@ int with_init(int x)
 }
 
 struct A {
-    long a = 1;
+    long long a = 1;
 };
 struct Shape {
     virtual int sides() { return 0; }
-    long tag = 5;
+    long long tag = 5;
 };
 struct B {
-    long b = 7;
+    long long b = 7;
 };
 struct Square : A, Shape, B {
     int sides() override { return 4; }
@@ -58,8 +58,8 @@ Shape *as_shape(Square *s) { return s; }
 Square *as_square(Shape *s) { return static_cast<Square *>(s); }
 B *as_b(Square *s) { return s; }
 Square *from_b(B *p) { return static_cast<Square *>(p); }
-unsigned long bits(Square *s) { return reinterpret_cast<unsigned long>(s); }
-Square *from_bits(unsigned long v) { return reinterpret_cast<Square *>(v); }
+unsigned long long bits(Square *s) { return reinterpret_cast<unsigned long long>(s); }
+Square *from_bits(unsigned long long v) { return reinterpret_cast<Square *>(v); }
 
 int main()
 {

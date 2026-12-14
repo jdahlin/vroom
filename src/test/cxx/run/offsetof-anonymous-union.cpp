@@ -27,7 +27,7 @@ struct nested {
                 char pad;
                 int deep;
             };
-            long l;
+            long long l;
         };
     };
     int after;

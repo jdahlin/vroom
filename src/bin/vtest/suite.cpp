@@ -630,9 +630,15 @@ int suite_main(int argc, char **argv)
                         "%.*s.%s.expect", static_cast<int>(dot - c.expect_path),
                         c.expect_path, expect_arch);
                 }
-                if (row->code != c.expect.exit_code) {
+                int code = row->code;
+                /* a status is eight bits where the tests were written (a program returning -3 or 256); Windows keeps
+                   all 32, except that 0xC.......-ish ones are exceptions, which stay whole */
+                if (!strcmp(host.os, "windows") &&
+                    (static_cast<unsigned>(code) >> 28) != 0xc)
+                    code &= 0xff;
+                if (code != c.expect.exit_code) {
                     r.stage = "exit";
-                    r.detail = text_format("exit %d, expected %d", row->code,
+                    r.detail = text_format("exit %d, expected %d", code,
                                            c.expect.exit_code);
                 } else if (!c.output_free &&
                            (got_length != c.expect.length ||
