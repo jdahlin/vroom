@@ -2749,17 +2749,17 @@ template bool walk_symbol_constant_get_t<VirbuildWalkTarget>(CodegenContext *e,
 VPRIV void virbuild_walk_call_slot_argument(CodegenContext *e, uint32_t fn,
                                             int64_t slot)
 {
-    return walk_call_slot_argument_t<VirbuildWalkTarget>(e, fn, slot);
+    walk_call_slot_argument_t<VirbuildWalkTarget>(e, fn, slot);
 }
 
 VPRIV void virbuild_walk_cleanup_call(CodegenContext *e, uint32_t s)
 {
-    return walk_cleanup_call_t<VirbuildWalkTarget>(e, s);
+    walk_cleanup_call_t<VirbuildWalkTarget>(e, s);
 }
 
 VPRIV void virbuild_walk_context_free(CodegenContext *e)
 {
-    return walk_context_free_t<VirbuildWalkTarget>(e);
+    walk_context_free_t<VirbuildWalkTarget>(e);
 }
 
 VPRIV uint32_t virbuild_walk_eh_call_node(CodegenContext *e)
@@ -2774,7 +2774,7 @@ VPRIV uint32_t virbuild_walk_label_new(CodegenContext *e)
 
 VPRIV void virbuild_walk_function_emit(CodegenContext *e, uint32_t s)
 {
-    return walk_function_emit_t<VirbuildWalkTarget>(e, s);
+    walk_function_emit_t<VirbuildWalkTarget>(e, s);
 }
 
 namespace codegen

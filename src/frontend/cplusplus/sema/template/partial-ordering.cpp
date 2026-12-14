@@ -624,7 +624,7 @@ void SemanticAnalysis::with_object_parameter(
     QualifiedType x = QualifiedType::make(
         entity_table[m.enclosing].type.unqualified(), object_cv(m.member_cv));
     bool rvalue = m.member_ref == RefQualifier::Rvalue;
-    if (m.member_ref == RefQualifier::None && other.size() &&
+    if (m.member_ref == RefQualifier::None && !other.empty() &&
         type_table[other[0].unqualified()].kind == Type::Kind::RvalueReference)
         rvalue = true;
     TypeIndex object = type_table.lvalue_reference_to(x);

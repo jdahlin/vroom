@@ -1102,7 +1102,9 @@ void SemanticAnalysis::template_template_argument_counts(SyntaxRef n,
         uint32_t given = 0;
         bool expansion = false;
         for (SyntaxElement c : x.elements(2)) {
-            if (c.is(PreprocessingOpOrPunc::Greater))
+            /* (a `>>` closing this list and an enclosing one is no argument) */
+            if (c.is(PreprocessingOpOrPunc::Greater) ||
+                c.is(PreprocessingOpOrPunc::GreaterGreater))
                 break;
             if (c.is(SyntaxKind::TemplateArgumentList)) {
                 for (SyntaxElement a : c.elements())

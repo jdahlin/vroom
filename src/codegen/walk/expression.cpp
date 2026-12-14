@@ -6464,7 +6464,7 @@ template CodegenLvalue walk_lvalue_emit_t<VirbuildWalkTarget>(CodegenContext *e,
 
 VPRIV void virbuild_walk_array_elements_clear(CodegenContext *e, uint32_t s)
 {
-    return walk_array_elements_clear_t<VirbuildWalkTarget>(e, s);
+    walk_array_elements_clear_t<VirbuildWalkTarget>(e, s);
 }
 
 VPRIV int64_t virbuild_walk_local_slot(CodegenContext *e, uint32_t s)
@@ -6488,7 +6488,7 @@ VPRIV void virbuild_walk_lvalue_store_register(CodegenContext *e,
                                                const CodegenLvalue *l,
                                                cc::AstQualifiedType t, int r)
 {
-    return walk_lvalue_store_register_t<VirbuildWalkTarget>(e, l, t, r);
+    walk_lvalue_store_register_t<VirbuildWalkTarget>(e, l, t, r);
 }
 
 VPRIV bool virbuild_walk_type_is_in_memory(CodegenContext *e,
@@ -6540,7 +6540,7 @@ VPRIV bool walk_type_is_in_memory(CodegenContext *e, cc::AstQualifiedType t)
 
 VPRIV void walk_array_elements_clear(CodegenContext *e, uint32_t s)
 {
-    return walk_array_elements_clear_t<VirbuildWalkTarget>(e, s);
+    walk_array_elements_clear_t<VirbuildWalkTarget>(e, s);
 }
 
 VPRIV bool walk_parameter_constant_get(CodegenContext *e, uint32_t s,

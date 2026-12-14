@@ -144,7 +144,7 @@ VPRIV bool object_is_valid(ld::Context *ctx, ld::Object *o,
         const auto *y = reinterpret_cast<const ld::ElfSymbol *>(
             o->file_bytes + symtab->sh_offset);
 
-        for (auto &symbol : common::vspan(y, nsym)) {
+        for (const auto &symbol : common::vspan(y, nsym)) {
             if (symbol.st_name >= strsz)
                 LD_OBJECT_INVALID("%s: invalid symbol name offset", o->path);
             uint16_t x = symbol.st_shndx;
@@ -281,7 +281,7 @@ VPRIV void object_parse(void *arg, size_t i)
         }
         break;
     }
-    for (auto &section_header :
+    for (const auto &section_header :
          common::vspan(o->section_headers, o->section_header_count)) {
         if (section_header.sh_type == ld::ShtSymtab) {
             o->symbols = reinterpret_cast<const ld::ElfSymbol *>(

@@ -311,7 +311,7 @@ uint32_t &SemanticAnalysis::member_name_count(uint32_t name)
             old_counts.append(m.counts[i]);
         }
         size_t grown = 64;
-        if (m.names.size())
+        if (!m.names.empty())
             grown = 2 * m.names.size();
         m.names.resize(grown);
         m.counts.resize(grown);

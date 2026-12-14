@@ -403,7 +403,7 @@ EntityIndex SemanticAnalysis::dependent_entity_in(SyntaxElement e)
 uint32_t SemanticAnalysis::expression_node_make(uint32_t tag, uint64_t word,
                                                 uint32_t a, uint32_t b)
 {
-    if (!expression_nodes.size()) {
+    if (expression_nodes.empty()) {
         expression_nodes.append(StructureNode{
             .word = 0, .tag = 0, .a = 0, .b = 0, .dependent_value = 0});
         expression_node_slots.resize(64);

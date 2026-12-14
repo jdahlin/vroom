@@ -113,7 +113,7 @@ VPRIV void sections_garbage_collect(ld::Context *ctx, const char *entry)
             ld::InputSection *is = &ctx->inputs.sections.v[work[--nw]];
             ld::Object *o = ctx->inputs.objects.v[is->object];
 
-            for (auto &rela : is->rela_range()) {
+            for (const auto &rela : is->rela_range()) {
                 uint32_t y = rela.r_info >> 32;
 
                 if (!y)

@@ -284,6 +284,10 @@ uint32_t ast_builder_label_address_taken(cc::Context *c, uint32_t l);
 codegen::gen::PrebuiltFunctions *
 ast_builder_prebuilt_functions(cc::Context *c, vir::Target target);
 const cc::Options *ast_builder_options(const cc::Context *c);
+/* whether the x86 feature NAME is enabled in the function SYMBOL (its target
+   attribute and the command line) */
+bool ast_builder_symbol_has_x86_feature(const cc::Context *c, uint32_t symbol,
+                                        const char *name);
 /* try/catch (doc/PLAN-vir-eh.md E3).  A handler's catch type is a symbol (the _ZTI object of the type,
    AST_SYMBOL_VARIABLE) or 0 for catch (...). */
 struct AstBuilderCatch {

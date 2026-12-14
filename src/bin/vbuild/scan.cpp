@@ -1,3 +1,4 @@
+/* scan.cpp: vbuild's reader of a build.ninja file (rules, edges, variables). */
 #include "port/fd.h"
 #include "scan.h"
 

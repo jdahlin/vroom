@@ -633,7 +633,7 @@ bool SemanticAnalysis::member_name_pair(uint64_t key, bool insert)
             if (k)
                 old.append(k);
         size_t grown = 1024;
-        if (set.size())
+        if (!set.empty())
             grown = 2 * set.size();
         set.resize(grown);
         for (uint64_t &k : set)
@@ -642,7 +642,7 @@ bool SemanticAnalysis::member_name_pair(uint64_t key, bool insert)
         for (uint64_t k : old)
             member_name_pair(k, true);
     }
-    if (!set.size())
+    if (set.empty())
         return false;
     size_t mask = set.size() - 1;
     size_t i = static_cast<size_t>((key * 0x9E3779B97F4A7C15u) >> 20) & mask;
@@ -2402,6 +2402,12 @@ AnalysisResult SemanticAnalysis::define_member_template_of(
             (!old.has_qualifiers(cv, ref) && !implicit_const) ||
             old.constexpr_ != s.constexpr_)
             continue;
+        /* [temp.inst]/2: a member class defined within its enclosing
+           specialization's instantiation (a data member of its type) took
+           this definition when it was defined (define_deferred_member_class),
+           and the specialization's own pass meets it again */
+        if (f.definition == definition && !allow_redefine)
+            return AnalysisResult::WellFormed;
         /* (one with a requires-clause is matched by it too, never by the
            signature alone) */
         if (!head_constraint(f.declaration) && !head_constraint(inner) &&

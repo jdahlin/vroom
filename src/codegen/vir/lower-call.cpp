@@ -1305,7 +1305,7 @@ VPRIV CodegenValue virbuild_call(CodegenContext *e, uint32_t ref,
         e->musttail = false;
         bool copies = sret;
 
-        for (auto &argument : common::vspan(a, n))
+        for (const auto &argument : common::vspan(a, n))
             copies = copies || virbuild_argument_by_reference(&argument);
         if (copies) {
             e->musttail = true;
@@ -1354,7 +1354,7 @@ VPRIV CodegenValue virbuild_call(CodegenContext *e, uint32_t ref,
     /* (ms_abi on System V: no stack argument aligned past 16; Windows x64 passes it by
        reference) */
     if (e->msabi && !CODEGEN_IS_WIN64(c))
-        for (auto &argument : common::vspan(a, n))
+        for (const auto &argument : common::vspan(a, n))
             if (argument.is_in_memory && argument.align > 16)
                 virbuild_fail(e, VIRBUILD_FAILURE(record_argument_or_result));
     sig = virbuild_call_signature_make(e, a, n, variadic, rt, &rpc);
@@ -1373,7 +1373,7 @@ VPRIV CodegenValue virbuild_call(CodegenContext *e, uint32_t ref,
         successor_words = 2;
     o = V->extra_count;
     uint32_t count = sret, word = 0;
-    for (auto &argument : common::vspan(a, n)) {
+    for (const auto &argument : common::vspan(a, n)) {
         if (virbuild_argument_by_reference(&argument)) {
             count += 1;
         } else {

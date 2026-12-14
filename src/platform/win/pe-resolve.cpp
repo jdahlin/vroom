@@ -1,3 +1,4 @@
+/* pe-resolve.cpp: the PE linker's symbol resolution (see the comment below). */
 
 namespace ld
 {

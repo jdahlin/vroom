@@ -246,7 +246,6 @@ verdict CXX/dcl.dcl/dcl.spec/dcl.type/dcl.spec.auto/p2-1z.cpp -std=c++1z: ill-fo
 verdict CXX/dcl.dcl/dcl.spec/dcl.type/dcl.spec.auto/p3.cpp -std=c++11: ill-formed for us, accepted by clang: line 91 (1 declarations)
 verdict CXX/dcl.dcl/dcl.spec/dcl.type/dcl.spec.auto/p3.cpp -std=c++98 -Wno-c++11-extensions -Wc++11-compat: ill-formed for us, accepted by clang: line 91 (1 declarations)
 verdict CXX/dcl.dcl/dcl.spec/dcl.type/dcl.type.class.deduct/p1.cpp -std=c++1z: ill-formed for us, accepted by clang: line 9 (1 declarations)
-verdict CXX/dcl.dcl/dcl.spec/dcl.type/dcl.type.simple/p5-cxx0x.cpp -std=c++11: ill-formed for us, accepted by clang: line 10 (1 declarations)
 verdict CXX/dcl.decl/dcl.init/dcl.init.aggr/p7.cpp -Wno-uninitialized -std=c++1y: ill-formed for us, accepted by clang: line 21 (1 declarations)
 verdict CXX/dcl.decl/dcl.init/dcl.init.general/p16-cxx20.cpp -std=c++20: ill-formed for us, accepted by clang: line 117 (2 declarations)
 verdict CXX/dcl.decl/dcl.init/dcl.init.list/p7-cxx11-nowarn.cpp -std=c++11 -Wno-error=c++11-narrowing: ill-formed for us, accepted by clang: line 204 (1 declarations)

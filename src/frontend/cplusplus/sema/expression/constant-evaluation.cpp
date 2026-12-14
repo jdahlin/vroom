@@ -4898,6 +4898,35 @@ Constness SemanticAnalysis::downcast_static_base(
     return evaluate_node(state, converted_tree, v);
 }
 
+/* [expr.add]/4: the pointer v to the element at index of an array the
+   evaluation holds gets that array's base, extent and offset, so that
+   arithmetic moves within it; no array holds it: v stays a pointer to one
+   object */
+void SemanticAnalysis::locate_element_array(const ConstantEvaluation &state,
+                                            uint32_t index,
+                                            ConstantValue &v) const
+{
+    for (size_t pass = 0; pass < 2; pass++) {
+        size_t n = state.objects.size();
+        if (pass)
+            n = state.elements.size();
+        for (size_t i = 0; i < n; i++) {
+            ConstantValue a;
+            if (pass)
+                a = state.elements[i];
+            else
+                a = state.objects[i].value;
+            if (a.kind != ConstantValue::Kind::Array || index < a.first ||
+                index >= a.first + a.count)
+                continue;
+            v.base = a.first;
+            v.extent = a.count;
+            v.offset = index - a.first;
+            return;
+        }
+    }
+}
+
 /* [conv.ptr]/3, [expr.static.cast]/11: the pointer p converted to the
    base class subobject (to_base) or back to the class object holding it */
 Constness SemanticAnalysis::convert_base_pointer(ConstantEvaluation &state,
@@ -4940,26 +4969,7 @@ Constness SemanticAnalysis::convert_base_pointer(ConstantEvaluation &state,
        forgets the array until the pointer is stored: (D *)pb - 1 in one
        expression is not constant there, a variable holding (D *)pb minus
        1 is) */
-    uint32_t index = moved & ~element_place;
-    for (size_t pass = 0; pass < 2; pass++) {
-        size_t n = state.objects.size();
-        if (pass)
-            n = state.elements.size();
-        for (size_t i = 0; i < n; i++) {
-            const ConstantValue *a = &state.elements[0];
-            if (pass)
-                a = &state.elements[i];
-            else
-                a = &state.objects[i].value;
-            if (a->kind != ConstantValue::Kind::Array || index < a->first ||
-                index >= a->first + a->count)
-                continue;
-            v.base = a->first;
-            v.extent = a->count;
-            v.offset = index - a->first;
-            return Constness::Constant;
-        }
-    }
+    locate_element_array(state, moved & ~element_place, v);
     return Constness::Constant;
 }
 
@@ -9145,7 +9155,9 @@ Constness SemanticAnalysis::evaluate_call(ConstantEvaluation &state,
         v.kind = ConstantValue::Kind::Pointer;
         v.first = object;
         v.count = 1;
-        if (!(object & element_place))
+        if (object & element_place)
+            locate_element_array(state, object & ~element_place, v);
+        else
             v.stamp = state.objects[object].serial;
         return Constness::Constant;
     }
@@ -9848,6 +9860,11 @@ Constness SemanticAnalysis::evaluate_invocation(
        before it is read (the analysis moves the entities) */
     if (!entity_table[f].definition && entity_table[f].operator_function &&
         declared_defaulted(f))
+        analyse_postponed_body(f);
+    /* [class.dtor]/7, [class.copy.ctor]/12: an implicitly declared special
+       member of a class template's specialization is defined when it is
+       odr-used, here by the evaluation (a vector's layout destroyed) */
+    if (!entity_table[f].definition && entity_table[f].implicit)
         analyse_postponed_body(f);
     const Entity &e = entity_table[f];
     if (e.kind != Entity::Kind::Function)
