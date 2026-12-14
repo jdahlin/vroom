@@ -297,6 +297,8 @@ def build_sample(name, row):
             continue
         if type_text in ('const char *', 'const void *'):
             constants.append('"abc"')
+        elif type_text in ('const wchar_t *', 'const VWCHAR *'):
+            constants.append('L"abc"')
         else:
             constants.append(value)
         args.append(value)
@@ -538,9 +540,14 @@ def violations(names, rows, observed):
                 continue
             if c:
                 add('fold-c-only', n, f'c++/{short}')
-            else:
+            elif n not in CXX_ONLY_FOLDS:
                 add('fold-cxx-only', n, f'c/{short}')
     return found
+
+
+# builtins the fold table says fold in C++ only (VFOLD_CXX): clang's C front end does not fold them either
+CXX_ONLY_FOLDS = set(re.findall(r'BUILTIN_FOLD\("([^"]+)",\s*\w+,\s*VFOLD_CXX\)',
+                                (ROOT / 'src/include/frontend/builtin-fold.inc').read_text()))
 
 
 def line_of(key, detail=''):
