@@ -18,7 +18,7 @@ static uint32_t optimize(Record *in, uint32_t count)
     }
     return n;
 }
-int main(void)
+int main()
 {
     /* A callee-saved variable's temporary is unnecessary for a store, if
      * that temporary is overwritten within the same straight-line block.
@@ -53,13 +53,13 @@ int main(void)
     Record xmm[] = { CP(Xmm8,Xmm0), OP(X64OpSt,8,X64RegisterNone,Rdi,Xmm8), IMM(Xmm8) };
     assert(optimize(xmm,3)==3);
     const int boundaries[]={X64OpLabel,X64OpNamed,X64OpRaw,X64OpBarrier,X64OpCall,X64OpJcc,X64OpJmp,X64OpJmpr};
-    for (unsigned k=0;k<sizeof(boundaries)/sizeof(boundaries[0]);k++) {
-        Record a[]={CP(Rax,Rbx),OP(boundaries[k],8,X64RegisterNone,X64RegisterNone,X64RegisterNone),STORE(Rax),IMM(Rax)};
+    for (int boundarie : boundaries) {
+        Record a[]={CP(Rax,Rbx),OP(boundarie,8,X64RegisterNone,X64RegisterNone,X64RegisterNone),STORE(Rax),IMM(Rax)};
         assert(optimize(a,4)==4 && a[2].registers[2]==Rax);
     }
     const int fixed[]={Rsp,Rbp,R11,R12};
-    for (unsigned k=0;k<sizeof(fixed)/sizeof(fixed[0]);k++) {
-        Record a[]={CP(Rax,fixed[k]),STORE(Rax),IMM(Rax)};
+    for (int k : fixed) {
+        Record a[]={CP(Rax,k),STORE(Rax),IMM(Rax)};
         assert(optimize(a,3)==3);
     }
     /* Failed scans are transactional, including bounded rewrite storage. */

@@ -17,18 +17,13 @@
 #include "common/fail.h"
 #include "port/sync.h"
 
-namespace port
-{
-
-namespace detail
+namespace port::detail
 {
 /* our own placement new: <new> is the C++ library's */
 struct Place {
     void *at;
 };
-} // namespace detail
-
-} // namespace port
+} // namespace port::detail
 
 inline void *operator new(size_t, port::detail::Place p) noexcept
 {

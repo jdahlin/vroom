@@ -35,9 +35,18 @@ struct VccdContext {
 };
 VccdContext vccd_context;
 
-#define CHECK(condition, ...)                                                  \
-    if (!(condition))                                                          \
-    return text_format(__VA_ARGS__)
+/* connect(2) to a Unix socket path; the address is a union member, so no pointer is cast */
+int connect_unix(int fd, const char *path)
+{
+    union {
+        sockaddr base;
+        sockaddr_un unix_address;
+    } address = {};
+    address.unix_address.sun_family = AF_UNIX;
+    snprintf(address.unix_address.sun_path,
+             sizeof address.unix_address.sun_path, "%s", path);
+    return connect(fd, &address.base, sizeof address);
+}
 
 double seconds_now()
 {
@@ -380,28 +389,25 @@ Raw raw_request(const char *sock, const char *cwd, Array<char *> &argv,
     } else {
         length = o.payload_length;
     }
-    VccdRequestHeader header = {VCCD_PROTOCOL_MAGIC,
-                                static_cast<uint32_t>(argv.n),
-                                static_cast<uint32_t>(env.n),
-                                static_cast<uint32_t>(length),
-                                0,
-                                0,
-                                0};
+    VccdRequestHeader header = {.magic = VCCD_PROTOCOL_MAGIC,
+                                .argc = static_cast<uint32_t>(argv.n),
+                                .envc = static_cast<uint32_t>(env.n),
+                                .payload_len = static_cast<uint32_t>(length),
+                                .build_id = 0,
+                                .process_group = 0,
+                                .padding = 0};
     if (o.custom_header)
         header = o.header;
     int fd = socket(AF_UNIX, SOCK_STREAM, 0);
-    timeval tv = {o.timeout, 0};
+    timeval tv = {.tv_sec = o.timeout, .tv_usec = 0};
     setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, &tv, sizeof tv);
     setsockopt(fd, SOL_SOCKET, SO_SNDTIMEO, &tv, sizeof tv);
-    sockaddr_un addr = {};
-    addr.sun_family = AF_UNIX;
-    snprintf(addr.sun_path, sizeof addr.sun_path, "%s", sock);
-    if (connect(fd, reinterpret_cast<sockaddr *>(&addr), sizeof addr)) {
+    if (connect_unix(fd, sock)) {
         close(fd);
         free(built);
         return result;
     }
-    iovec iov = {&header, sizeof header};
+    iovec iov = {.iov_base = &header, .iov_len = sizeof header};
     std::array<char, CMSG_SPACE(4 * sizeof(int))> control = {};
     msghdr msg = {};
     msg.msg_iov = &iov;
@@ -502,22 +508,22 @@ char *case_command_help(VccdContext *c)
         const char *name, *option;
     };
     static constexpr std::array<Tool, 16> tools = {
-        {{"vcc", "-fsyntax-only"},
-         {"vas", "-c"},
-         {"vld", "--entry"},
-         {"var", "--thin"},
-         {"vsh/sh", "-ec"},
-         {"vcc-nm", "--numeric-sort"},
-         {"vcc-objcopy", "--rename-section"},
-         {"vlink", "--entry"},
-         {"vnm", "--defined-only"},
-         {"vobjcopy", "--add-section"},
-         {"vasm", "-gdwarf-N"},
-         {"vccd", "--listen-fd"},
-         {"vpp", "--batch"},
-         {"lextest", "idcheck"},
-         {"virtest", "--no-verify"},
-         {"viralloc", "--sweep"}}};
+        {{.name = "vcc", .option = "-fsyntax-only"},
+         {.name = "vas", .option = "-c"},
+         {.name = "vld", .option = "--entry"},
+         {.name = "var", .option = "--thin"},
+         {.name = "vsh/sh", .option = "-ec"},
+         {.name = "vcc-nm", .option = "--numeric-sort"},
+         {.name = "vcc-objcopy", .option = "--rename-section"},
+         {.name = "vlink", .option = "--entry"},
+         {.name = "vnm", .option = "--defined-only"},
+         {.name = "vobjcopy", .option = "--add-section"},
+         {.name = "vasm", .option = "-gdwarf-N"},
+         {.name = "vccd", .option = "--listen-fd"},
+         {.name = "vpp", .option = "--batch"},
+         {.name = "lextest", .option = "idcheck"},
+         {.name = "virtest", .option = "--no-verify"},
+         {.name = "viralloc", .option = "--sweep"}}};
     char *dir = build_dir_for(c->root, "vtest-vccd-help");
     for (const Tool &t : tools) {
         Run r;
@@ -544,8 +550,9 @@ char *case_socket_mode_ignores_umask(VccdContext *c)
     struct stat st = {};
     stat(s.sock, &st);
     server_stop(&s);
-    CHECK((st.st_mode & 077) == 0, "socket mode %o: other users can connect",
-          st.st_mode & 0777);
+    if (!((st.st_mode & 077) == 0))
+        return text_format("socket mode %o: other users can connect",
+                           st.st_mode & 0777);
     return nullptr;
 }
 
@@ -555,9 +562,10 @@ char *case_default_socket_not_in_tmp(VccdContext *c)
         char *path = text_format("%s/src/%s", c->root, f);
         size_t length = 0;
         char *text = file_text(path, &length);
-        CHECK(text, "cannot read %s", path);
-        CHECK(!strstr(text, "\"/tmp/vccd.sock\""),
-              "%s: default socket /tmp/vccd.sock", f);
+        if (!(text))
+            return text_format("cannot read %s", path);
+        if (!(!strstr(text, "\"/tmp/vccd.sock\"")))
+            return text_format("%s: default socket /tmp/vccd.sock", f);
     }
     return nullptr;
 }
@@ -714,7 +722,8 @@ char *case_request_2mb(VccdContext *c)
     env.add() = text_dup("PATH=/usr/bin:/bin");
     Raw r = raw_request(s.sock, d, argv, env, {});
     server_stop(&s);
-    CHECK(r.got && r.status == 0, "status %d for a 2 MB request", r.status);
+    if (!(r.got && r.status == 0))
+        return text_format("status %d for a 2 MB request", r.status);
     return nullptr;
 }
 
@@ -784,10 +793,12 @@ char *case_request_env_reaches_job(VccdContext *c)
     r.cwd = d;
     run_wait_dir(&r, s.dir);
     server_stop(&s);
-    CHECK(r.status == 0, "status %d %s", r.status, r.err);
-    CHECK(strstr(r.out, "\"Jan  1 1970\""),
-          "__DATE__ not from SOURCE_DATE_EPOCH: %s", r.out);
-    CHECK(strstr(r.out, "k = 7"), "CPATH not used");
+    if (!(r.status == 0))
+        return text_format("status %d %s", r.status, r.err);
+    if (!(strstr(r.out, "\"Jan  1 1970\"")))
+        return text_format("__DATE__ not from SOURCE_DATE_EPOCH: %s", r.out);
+    if (!(strstr(r.out, "k = 7")))
+        return text_format("CPATH not used");
     return nullptr;
 }
 
@@ -803,12 +814,13 @@ char *case_compile_shapes_not_forwarded(VccdContext *c)
         const char *output;
     };
     const std::array<Shape, 6> shapes = {
-        {{{"-c", src, "-O2", "-o", "x0.o"}, "x0.o"},
-         {{"-o", "x1.o", "-c", src}, "x1.o"},
-         {{"-fPIC", "-c", "-o", "x2.o", src}, "x2.o"},
-         {{"-c", src, "-MD", "-MF", "x3.d", "-o", "x3.o"}, "x3.o"},
-         {{"-S", src, "-o", "x4.o"}, "x4.o"},
-         {{"-O2", "-S", src}, "s.s"}}};
+        {{.words = {"-c", src, "-O2", "-o", "x0.o"}, .output = "x0.o"},
+         {.words = {"-o", "x1.o", "-c", src}, .output = "x1.o"},
+         {.words = {"-fPIC", "-c", "-o", "x2.o", src}, .output = "x2.o"},
+         {.words = {"-c", src, "-MD", "-MF", "x3.d", "-o", "x3.o"},
+          .output = "x3.o"},
+         {.words = {"-S", src, "-o", "x4.o"}, .output = "x4.o"},
+         {.words = {"-O2", "-S", src}, .output = "s.s"}}};
     char *problem = nullptr;
     for (const Shape &sh : shapes) {
         Run r;
@@ -858,9 +870,10 @@ char *case_dumpmachine_as_clang(VccdContext *c)
         const char *given, *want;
     };
     const std::array<Pair, 3> pairs = {
-        {{"aarch64-linux-gnu", "aarch64-unknown-linux-gnu\n"},
-         {"arm64-linux-gnu", "arm64-unknown-linux-gnu\n"},
-         {"aarch64-unknown-linux-gnu", "aarch64-unknown-linux-gnu\n"}}};
+        {{.given = "aarch64-linux-gnu", .want = "aarch64-unknown-linux-gnu\n"},
+         {.given = "arm64-linux-gnu", .want = "arm64-unknown-linux-gnu\n"},
+         {.given = "aarch64-unknown-linux-gnu",
+          .want = "aarch64-unknown-linux-gnu\n"}}};
     char *problem = nullptr;
     for (const Pair &p : pairs) {
         Run r;
@@ -932,8 +945,13 @@ char *case_other_build_refused(VccdContext *c)
     Array<char *> env;
     RawOptions o;
     o.custom_header = true;
-    o.header = {
-        VCCD_PROTOCOL_MAGIC, static_cast<uint32_t>(argv.n), 0, 0, 12345, 0, 0};
+    o.header = {.magic = VCCD_PROTOCOL_MAGIC,
+                .argc = static_cast<uint32_t>(argv.n),
+                .envc = 0,
+                .payload_len = 0,
+                .build_id = 12345,
+                .process_group = 0,
+                .padding = 0};
     size_t total = strlen(d) + 1;
     for (int i = 0; i < argv.n; i++)
         total += strlen(argv[i]) + 1;
@@ -1011,22 +1029,138 @@ char *case_garbage_requests(VccdContext *c)
     };
     const uint32_t m = VCCD_PROTOCOL_MAGIC;
     const std::array<Bad, 12> bad = {{
-        {{0xdeadbeef, argc, 0, len, 0, 0, 0}, good, total, false, 0},
-        {{m, argc, 0, 1u << 31, 0, 0, 0}, good, total, false, 0},
-        {{m, 1u << 30, 1u << 30, len, 0, 0, 0}, good, total, false, 0},
-        {{m, argc + 50, 0, len, 0, 0, 0}, good, total, false, 0},
-        {{m, 0, 0, len, 0, 0, 0}, good, total, false, 0},
-        {{m, argc, 0, len + 100, 0, 0, 0}, good, total, true, 0},
-        {{m, argc, 0, len, 0, 0, 0}, nonul, total, false, 0},
-        {{0, 0, 0, 0, 0, 0, 0}, "", 0, true, 2},
-        {{m, 0xffffffffu, 1, static_cast<uint32_t>(strlen(d) + 1), 0, 0, 0},
-         only_cwd,
-         strlen(d) + 1,
-         false,
-         0},
-        {{m, 0xffffffffu, 2, len, 0, 0, 0}, good, total, false, 0},
-        {{m, argc, 0, len - 1, 0, 0, 0}, good, total - 1, false, 0},
-        {{m, argc, 0, len, 0, 0, 1}, good, total, false, 0},
+        {.header = {.magic = 0xdeadbeef,
+                    .argc = argc,
+                    .envc = 0,
+                    .payload_len = len,
+                    .build_id = 0,
+                    .process_group = 0,
+                    .padding = 0},
+         .payload = good,
+         .payload_length = total,
+         .close_early = false,
+         .header_bytes = 0},
+        {.header = {.magic = m,
+                    .argc = argc,
+                    .envc = 0,
+                    .payload_len = 1u << 31,
+                    .build_id = 0,
+                    .process_group = 0,
+                    .padding = 0},
+         .payload = good,
+         .payload_length = total,
+         .close_early = false,
+         .header_bytes = 0},
+        {.header = {.magic = m,
+                    .argc = 1u << 30,
+                    .envc = 1u << 30,
+                    .payload_len = len,
+                    .build_id = 0,
+                    .process_group = 0,
+                    .padding = 0},
+         .payload = good,
+         .payload_length = total,
+         .close_early = false,
+         .header_bytes = 0},
+        {.header = {.magic = m,
+                    .argc = argc + 50,
+                    .envc = 0,
+                    .payload_len = len,
+                    .build_id = 0,
+                    .process_group = 0,
+                    .padding = 0},
+         .payload = good,
+         .payload_length = total,
+         .close_early = false,
+         .header_bytes = 0},
+        {.header = {.magic = m,
+                    .argc = 0,
+                    .envc = 0,
+                    .payload_len = len,
+                    .build_id = 0,
+                    .process_group = 0,
+                    .padding = 0},
+         .payload = good,
+         .payload_length = total,
+         .close_early = false,
+         .header_bytes = 0},
+        {.header = {.magic = m,
+                    .argc = argc,
+                    .envc = 0,
+                    .payload_len = len + 100,
+                    .build_id = 0,
+                    .process_group = 0,
+                    .padding = 0},
+         .payload = good,
+         .payload_length = total,
+         .close_early = true,
+         .header_bytes = 0},
+        {.header = {.magic = m,
+                    .argc = argc,
+                    .envc = 0,
+                    .payload_len = len,
+                    .build_id = 0,
+                    .process_group = 0,
+                    .padding = 0},
+         .payload = nonul,
+         .payload_length = total,
+         .close_early = false,
+         .header_bytes = 0},
+        {.header = {.magic = 0,
+                    .argc = 0,
+                    .envc = 0,
+                    .payload_len = 0,
+                    .build_id = 0,
+                    .process_group = 0,
+                    .padding = 0},
+         .payload = "",
+         .payload_length = 0,
+         .close_early = true,
+         .header_bytes = 2},
+        {.header = {.magic = m,
+                    .argc = 0xffffffffu,
+                    .envc = 1,
+                    .payload_len = static_cast<uint32_t>(strlen(d) + 1),
+                    .build_id = 0,
+                    .process_group = 0,
+                    .padding = 0},
+         .payload = only_cwd,
+         .payload_length = strlen(d) + 1,
+         .close_early = false,
+         .header_bytes = 0},
+        {.header = {.magic = m,
+                    .argc = 0xffffffffu,
+                    .envc = 2,
+                    .payload_len = len,
+                    .build_id = 0,
+                    .process_group = 0,
+                    .padding = 0},
+         .payload = good,
+         .payload_length = total,
+         .close_early = false,
+         .header_bytes = 0},
+        {.header = {.magic = m,
+                    .argc = argc,
+                    .envc = 0,
+                    .payload_len = len - 1,
+                    .build_id = 0,
+                    .process_group = 0,
+                    .padding = 0},
+         .payload = good,
+         .payload_length = total - 1,
+         .close_early = false,
+         .header_bytes = 0},
+        {.header = {.magic = m,
+                    .argc = argc,
+                    .envc = 0,
+                    .payload_len = len,
+                    .build_id = 0,
+                    .process_group = 0,
+                    .padding = 1},
+         .payload = good,
+         .payload_length = total,
+         .close_early = false,
+         .header_bytes = 0},
     }};
     char *problem = nullptr;
     for (size_t i = 0; i < bad.size() && !problem; i++) {
@@ -1040,11 +1174,7 @@ char *case_garbage_requests(VccdContext *c)
         if (bad[i].header_bytes) {
             /* a header cut short: send 2 bytes and close */
             int fd = socket(AF_UNIX, SOCK_STREAM, 0);
-            sockaddr_un addr = {};
-            addr.sun_family = AF_UNIX;
-            snprintf(addr.sun_path, sizeof addr.sun_path, "%s", s.sock);
-            if (!connect(fd, reinterpret_cast<sockaddr *>(&addr),
-                         sizeof addr)) {
+            if (!connect_unix(fd, s.sock)) {
                 const std::array<char, 2> cut = {'r', 'o'};
                 if (send(fd, cut.data(), cut.size(), MSG_NOSIGNAL) < 0)
                     perror("send");
@@ -1078,10 +1208,7 @@ char *case_idle_connections_do_not_stall(VccdContext *c)
     std::array<int, 4> idle = {};
     for (int &fd : idle) {
         fd = socket(AF_UNIX, SOCK_STREAM, 0);
-        sockaddr_un addr = {};
-        addr.sun_family = AF_UNIX;
-        snprintf(addr.sun_path, sizeof addr.sun_path, "%s", s.sock);
-        if (connect(fd, reinterpret_cast<sockaddr *>(&addr), sizeof addr))
+        if (connect_unix(fd, s.sock))
             perror("connect");
     }
     char *d = text_format("%s/w", s.dir);
@@ -1097,9 +1224,11 @@ char *case_idle_connections_do_not_stall(VccdContext *c)
     for (int fd : idle)
         close(fd);
     server_stop(&s);
-    CHECK(r.status != -1,
-          "job did not finish in 10 s with 4 idle connections open");
-    CHECK(r.status == 0, "job failed: %d %s", r.status, r.err);
+    if (!(r.status != -1))
+        return text_format(
+            "job did not finish in 10 s with 4 idle connections open");
+    if (!(r.status == 0))
+        return text_format("job failed: %d %s", r.status, r.err);
     return nullptr;
 }
 
@@ -1110,11 +1239,13 @@ char *two_builds(Server *s, const char *d, const char *src,
 {
     char *err = nullptr;
     int st = shim_cc(s, d, src, "1.o", &err, extra1, extra2);
-    CHECK(st == 0, "first build: %d %s", st, err);
+    if (!(st == 0))
+        return text_format("first build: %d %s", st, err);
     sleep_seconds(0.01);
     file_set(d, change_file, change_text);
     st = shim_cc(s, d, src, "2.o", &err, extra1, extra2);
-    CHECK(st == 0, "second build: %d %s", st, err);
+    if (!(st == 0))
+        return text_format("second build: %d %s", st, err);
     return nullptr;
 }
 
@@ -1139,7 +1270,8 @@ char *objects_differ(const char *d, const char *what)
     size_t an = 0, bn = 0;
     char *a = object_bytes(d, "1.o", &an);
     char *b = object_bytes(d, "2.o", &bn);
-    CHECK(a && b && !same_bytes(a, an, b, bn), "%s", what);
+    if (!(a && b && !same_bytes(a, an, b, bn)))
+        return text_format("%s", what);
     return nullptr;
 }
 
@@ -1286,9 +1418,11 @@ char *case_output_mode_follows_client_umask(VccdContext *c)
     struct stat sb = {};
     stat(text_format("%s/a.o", d), &sb);
     server_stop(&s);
-    CHECK(st == 0, "%s", err);
-    CHECK((sb.st_mode & 0777) == 0600,
-          "output mode %o with client umask 077 (want 600)", sb.st_mode & 0777);
+    if (!(st == 0))
+        return text_format("%s", err);
+    if (!((sb.st_mode & 0777) == 0600))
+        return text_format("output mode %o with client umask 077 (want 600)",
+                           sb.st_mode & 0777);
     return nullptr;
 }
 
@@ -1384,30 +1518,40 @@ struct CaseEntry {
 };
 
 const std::array<CaseEntry, 24> entries = {{
-    {"native-compile-and-link", case_native_compile_and_link},
-    {"command-help", case_command_help},
-    {"socket-mode-ignores-umask", case_socket_mode_ignores_umask},
-    {"default-socket-not-in-tmp", case_default_socket_not_in_tmp},
-    {"wrong-fd-count", case_wrong_fd_count},
-    {"ar-response-file", case_ar_response_file},
-    {"spawned-tool-env-clean", case_spawned_tool_env_clean},
-    {"request-2mb", case_request_2mb},
-    {"sigterm-drains", case_sigterm_drains},
-    {"request-env-reaches-job", case_request_env_reaches_job},
-    {"compile-shapes-not-forwarded", case_compile_shapes_not_forwarded},
-    {"dumpmachine-as-clang", case_dumpmachine_as_clang},
-    {"stdin-not-forwarded", case_stdin_not_forwarded},
-    {"other-build-refused", case_other_build_refused},
-    {"garbage-requests", case_garbage_requests},
-    {"idle-connections-do-not-stall", case_idle_connections_do_not_stall},
-    {"edited-header-rebuilds", case_edited_header_rebuilds},
-    {"edited-main-file-rebuilds", case_edited_main_file_rebuilds},
-    {"file-rewritten-within-one-build", case_file_rewritten_within_one_build},
-    {"header-created-after-miss", case_header_created_after_miss},
-    {"header-shadowed-by-new-file", case_header_shadowed_by_new_file},
-    {"output-mode-follows-client-umask", case_output_mode_follows_client_umask},
-    {"concurrent-jobs-isolated", case_concurrent_jobs_isolated},
-    {"memory-restart-between-builds", case_memory_restart_between_builds},
+    {.name = "native-compile-and-link", .run = case_native_compile_and_link},
+    {.name = "command-help", .run = case_command_help},
+    {.name = "socket-mode-ignores-umask",
+     .run = case_socket_mode_ignores_umask},
+    {.name = "default-socket-not-in-tmp",
+     .run = case_default_socket_not_in_tmp},
+    {.name = "wrong-fd-count", .run = case_wrong_fd_count},
+    {.name = "ar-response-file", .run = case_ar_response_file},
+    {.name = "spawned-tool-env-clean", .run = case_spawned_tool_env_clean},
+    {.name = "request-2mb", .run = case_request_2mb},
+    {.name = "sigterm-drains", .run = case_sigterm_drains},
+    {.name = "request-env-reaches-job", .run = case_request_env_reaches_job},
+    {.name = "compile-shapes-not-forwarded",
+     .run = case_compile_shapes_not_forwarded},
+    {.name = "dumpmachine-as-clang", .run = case_dumpmachine_as_clang},
+    {.name = "stdin-not-forwarded", .run = case_stdin_not_forwarded},
+    {.name = "other-build-refused", .run = case_other_build_refused},
+    {.name = "garbage-requests", .run = case_garbage_requests},
+    {.name = "idle-connections-do-not-stall",
+     .run = case_idle_connections_do_not_stall},
+    {.name = "edited-header-rebuilds", .run = case_edited_header_rebuilds},
+    {.name = "edited-main-file-rebuilds",
+     .run = case_edited_main_file_rebuilds},
+    {.name = "file-rewritten-within-one-build",
+     .run = case_file_rewritten_within_one_build},
+    {.name = "header-created-after-miss",
+     .run = case_header_created_after_miss},
+    {.name = "header-shadowed-by-new-file",
+     .run = case_header_shadowed_by_new_file},
+    {.name = "output-mode-follows-client-umask",
+     .run = case_output_mode_follows_client_umask},
+    {.name = "concurrent-jobs-isolated", .run = case_concurrent_jobs_isolated},
+    {.name = "memory-restart-between-builds",
+     .run = case_memory_restart_between_builds},
 }};
 
 char *judge_vccd(void *context, int index)
@@ -1431,8 +1575,8 @@ int run_vccd(const Host &h, const Options &o)
             *slash = 0;
     }
     vccd_context.build = text_dup(self.data());
-    for (size_t i = 0; i < entries.size(); i++)
-        vccd_context.cases.names.add() = text_dup(entries[i].name);
+    for (auto entrie : entries)
+        vccd_context.cases.names.add() = text_dup(entrie.name);
     vccd_context.cases.judge = judge_vccd;
     vccd_context.cases.context = &vccd_context;
     vccd_context.cases.forked = true;

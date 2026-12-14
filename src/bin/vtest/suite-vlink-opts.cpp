@@ -130,22 +130,23 @@ char *groups_text(const char *object)
         char *end = strchr(line, '\n');
         if (end)
             *end = 0;
-        char type[64] = {};
-        char flags[256] = {};
+        std::array<char, 64> type = {};
+        std::array<char, 256> flags = {};
         int index = 0;
-        char name[256] = {};
+        std::array<char, 256> name = {};
         int consumed = 0;
         if (sscanf(line, "%63s group section [%d] `.group' [%255[^]]] contains",
-                   type, &index, flags) == 3) {
+                   type.data(), &index, flags.data()) == 3) {
             if (open)
                 text = text_format("%s\n", text);
-            text = text_format("%sgroup %s %s", text, type, flags);
+            text =
+                text_format("%sgroup %s %s", text, type.data(), flags.data());
             open = true;
         } else if (open &&
-                   sscanf(line, " [ %d] %255s%n", &index, name, &consumed) ==
-                       2 &&
+                   sscanf(line, " [ %d] %255s%n", &index, name.data(),
+                          &consumed) == 2 &&
                    !line[consumed]) {
-            text = text_format("%s %s", text, name);
+            text = text_format("%s %s", text, name.data());
         }
         if (!end)
             break;

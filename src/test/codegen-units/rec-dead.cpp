@@ -36,7 +36,7 @@ static void unchanged(Record *a, uint32_t n, uint32_t budget)
     assert(optimize(a,n,budget,false,0)==n);
     assert(!memcmp(a,before,n*sizeof(Record)));
 }
-int main(void)
+int main()
 {
     Record dead[]={IMM(R10),IMM(Rax)};
     assert(optimize(dead,2,UINT32_MAX,true,0)==1 && dead[0].registers[0]==Rax);
@@ -54,8 +54,8 @@ int main(void)
     unchanged(loop,5,UINT32_MAX);
     /* Return registers and implicit printer epilogue inputs remain live. */
     const int exits[]={Rax,Rdx,Xmm0,Xmm0+1,Rsp,Rbp,R12,Rbx,R13,R14,R15};
-    for(unsigned k=0;k<sizeof(exits)/sizeof(exits[0]);k++) {
-        Record a[]={IMM(exits[k]),LABEL(1)};
+    for(int exit : exits) {
+        Record a[]={IMM(exit),LABEL(1)};
         unchanged(a,2,UINT32_MAX);
     }
     /* A partial write reads the old high bits; a full overwrite can kill it. */
@@ -71,15 +71,15 @@ int main(void)
     Record callargs[]={IMM(Rdi),OP(X64OpCall,8,X64RegisterNone,X64RegisterNone,X64RegisterNone),IMM(Rax)};
     unchanged(callargs,3,UINT32_MAX);
     const int observable[]={X64OpLd,X64OpIdiv,X64OpFsqrt,X64OpXadd,X64OpX87,X64OpBarrier};
-    for(unsigned k=0;k<sizeof(observable)/sizeof(observable[0]);k++) {
-        Record a[]={OP(observable[k],8,R10,Rdi,Rcx),IMM(Rax)};
+    for(int k : observable) {
+        Record a[]={OP(k,8,R10,Rdi,Rcx),IMM(Rax)};
         unchanged(a,2,UINT32_MAX);
     }
     /* Extra entries, indirect edges, missing/duplicate labels and unknown
        opcodes invalidate the whole function, not just an isolated block. */
     const int opaque[]={X64OpRaw,X64OpNamed,X64OpJmpr,X64OpLeal,X64OpCount,255};
-    for(unsigned k=0;k<sizeof(opaque)/sizeof(opaque[0]);k++) {
-        Record a[]={IMM(R10),OP(opaque[k],8,X64RegisterNone,X64RegisterNone,X64RegisterNone),IMM(Rax)};
+    for(int k : opaque) {
+        Record a[]={IMM(R10),OP(k,8,X64RegisterNone,X64RegisterNone,X64RegisterNone),IMM(Rax)};
         unchanged(a,3,UINT32_MAX);
     }
     Record missing[]={IMM(R10),JUMP(91),IMM(Rax)};
@@ -106,7 +106,7 @@ int main(void)
     assert(x.record_count==1 && gated[0].registers[0]==Rax);
     /* An explicit noreturn convention cannot use the ordinary exit seed. */
     Record nonreturn[]={IMM(R10),IMM(Rax)};
-    Sym syms[2]={{0},{.flags=AstSymbolFlagNoreturn}}; Context c={.syms=syms};
+    Sym syms[2]={{.name=0},{.flags=AstSymbolFlagNoreturn}}; Context c={.syms=syms};
     w.function_symbol=1; e.compile_context=&c; x.records=nonreturn; x.record_count=2;
     x64_dead(&e);
     assert(x.record_count==2 && nonreturn[0].registers[0]==R10);

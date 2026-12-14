@@ -96,7 +96,7 @@ void collect_directory(const Host &h, const Options &o, Collected *out,
             } else {
                 if (step)
                     argv.add() = text_dup("-g");
-                argv.add() = text_dup(step == 2 ? "-S" : "-c");
+                argv.add() = text_dup(choose_text(step == 2, "-S", "-c"));
                 argv.add() = text_dup(names[i]);
                 argv.add() = text_dup("-o");
                 if (step == 0)

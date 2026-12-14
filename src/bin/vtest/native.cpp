@@ -59,13 +59,13 @@ bool link_program(const Host &h, const char *directory, const char *image,
             _exit(1);
         int log_fd = open(log, O_WRONLY | O_CREAT | O_TRUNC, 0666);
         dup2(log_fd, 2);
-        char self[4096] = {};
-        ssize_t n = readlink("/proc/self/exe", self, sizeof self - 1);
+        std::array<char, 4096> self = {};
+        ssize_t n = readlink("/proc/self/exe", self.data(), self.size() - 1);
         if (n > 0) {
-            char *slash = strrchr(self, '/');
+            char *slash = strrchr(self.data(), '/');
             if (slash) {
                 *slash = 0;
-                a.v[0] = text_format("%s/vlink", self);
+                a.v[0] = text_format("%s/vlink", self.data());
             }
         }
         execv(a.v[0], a.v);

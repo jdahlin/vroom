@@ -50,9 +50,9 @@ bool cfi_verify(const char *base, const char *, char **detail)
         unsigned long long address = 0;
         unsigned long long size = 0;
         char type = 0;
-        char name[2] = {};
-        if (sscanf(line, "%llx %llx %c %1s", &address, &size, &type, name) ==
-                4 &&
+        std::array<char, 2> name = {};
+        if (sscanf(line, "%llx %llx %c %1s", &address, &size, &type,
+                   name.data()) == 4 &&
             strchr("tTwW", type) && size) {
             /* (aliases share an address: one function) */
             Function *f = nullptr;

@@ -410,8 +410,12 @@ bool read_table(Context &c)
         if (!*line || *line == '#')
             continue;
         char *t1 = strchr(line, '\t');
-        char *t2 = t1 ? strchr(t1 + 1, '\t') : nullptr;
-        char *t3 = t2 ? strchr(t2 + 1, '\t') : nullptr;
+        char *t2 = nullptr;
+        if (t1)
+            t2 = strchr(t1 + 1, '\t');
+        char *t3 = nullptr;
+        if (t2)
+            t3 = strchr(t2 + 1, '\t');
         bool ok = t3 != nullptr;
         if (ok) {
             *t1 = *t2 = *t3 = 0;

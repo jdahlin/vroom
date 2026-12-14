@@ -347,11 +347,14 @@ static void block_productions(Spec &spec, const char *label, char *block)
         if (!head && !name)
             head = bnf_head(line, true, &head_name, &head_one);
         bool blank = true;
-        for (const char *p = line; *p; p += space_at(p) ? space_at(p) : 1)
-            if (!space_at(p)) {
+        for (const char *p = line; *p;) {
+            size_t width = space_at(p);
+            if (!width) {
                 blank = false;
                 break;
             }
+            p += width;
+        }
         if (head) {
             if (name)
                 commit_production(spec, name, label, one_of, alternatives);

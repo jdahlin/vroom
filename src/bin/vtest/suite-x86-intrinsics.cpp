@@ -515,7 +515,7 @@ SigType next_type(const char *signature, int *at)
 
 bool half_name(const char *name)
 {
-    Regex *r = regex_compile("(ph|sh)(\\d+)?(_mask\\w*|_round\\w*)?$", nullptr);
+    Regex *r = regex_compile(R"((ph|sh)(\d+)?(_mask\w*|_round\w*)?$)", nullptr);
     return regex_search(r, name, strlen(name));
 }
 
@@ -628,7 +628,7 @@ char *judge(void *ctx, int index)
         }
         f = fopen(text_format("%s/%s.meta", c->dump, tag), "wb");
         if (f) {
-            fprintf(f, "%s\t%d\t%s\n", b.name, b.stencil ? 1 : 0,
+            fprintf(f, "%s\t%d\t%s\n", b.name, static_cast<int>(b.stencil),
                     text_or_empty(b.feature));
             fclose(f);
         }

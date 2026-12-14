@@ -371,7 +371,7 @@ void split_lines(const SourceFile &f, Array<Line> *lines)
     }
 }
 
-char no_function[] = "-";
+std::array<char, 2> no_function = {'-', 0};
 
 bool string_less(char *a, char *b)
 {
@@ -428,7 +428,7 @@ int run_anchors(Context &c)
                 p++;
                 continue;
             }
-            size_t length = static_cast<size_t>(q + 2 - p);
+            auto length = static_cast<size_t>(q + 2 - p);
             if (says_what_clang_does(p, length) && !has_marker(p, length)) {
                 int line = counter.at(static_cast<size_t>(p - f.text));
                 Finding &x = found.add();
@@ -436,7 +436,7 @@ int run_anchors(Context &c)
                 x.file = rel;
                 x.function = owner[line];
                 if (!x.function)
-                    x.function = no_function;
+                    x.function = no_function.data();
                 x.line = line;
             }
             p = q + 2;

@@ -13,12 +13,12 @@ VPRIV void slot_tag(CodegenContext *e, A64Record *i, int64_t off, int64_t len)
 static uint32_t apply(uint32_t n, const EmUdivconstRecipe *r)
 {
     if (r->compare) return n >= r->divisor;
-    uint32_t q = (uint32_t)(((uint64_t)n * r->magic) >> 32);
+    auto q = static_cast<uint32_t>((static_cast<uint64_t>(n) * r->magic) >> 32);
     if (r->add) q += (n - q) >> 1;
     return q >> r->shift;
 }
 static uint32_t seed = 0x13579bdf;
-static uint32_t random32(void) { seed ^= seed<<13; seed ^= seed>>17; seed ^= seed<<5; return seed; }
+static uint32_t random32() { seed ^= seed<<13; seed ^= seed>>17; seed ^= seed<<5; return seed; }
 static void check(uint32_t n, uint32_t d, const EmUdivconstRecipe *r)
 {
     uint32_t q = apply(n,r);
@@ -36,7 +36,7 @@ static void divisor(uint32_t d, bool exhaustive)
     assert(em_udivconst32(d,true,&rem) && rem.remainder);
     assert(rem.magic==r.magic && rem.shift==r.shift && rem.add==r.add && rem.compare==r.compare);
     const uint32_t edge[] = {0,1,2,d-1,d,d+1,0x7fffffff,0x80000000,0xfffffffe,0xffffffff};
-    for (unsigned i=0;i<sizeof edge/sizeof *edge;i++) check(edge[i],d,&r);
+    for (unsigned int i : edge) check(i,d,&r);
     for (unsigned i=0;i<64;i++) {
         uint32_t n=random32(); check(n,d,&r);
         uint32_t q=n/d;
@@ -47,13 +47,13 @@ static void divisor(uint32_t d, bool exhaustive)
     }
     if (exhaustive) for (uint32_t n=0;n<65536;n++) check(n,d,&r);
 }
-static uint64_t random64(void) { return ((uint64_t)random32()<<32) | random32(); }
+static uint64_t random64() { return (static_cast<uint64_t>(random32())<<32) | random32(); }
 static void check64(uint64_t n, uint64_t d, const EmUdivconstRecipe *r)
 {
     uint64_t q;
     if (r->compare) q=n>=d;
     else {
-        q=(uint64_t)(((unsigned __int128)n*r->magic)>>64);
+        q=static_cast<uint64_t>((static_cast<unsigned __int128>(n)*r->magic)>>64);
         if (r->add) q += (n-q)>>1;
         q >>= r->shift;
     }
@@ -70,7 +70,7 @@ static void divisor64(uint64_t d)
     assert(em_udivconst64(d,true,&rem) && rem.remainder);
     assert(rem.magic==r.magic && rem.shift==r.shift && rem.add==r.add && rem.compare==r.compare);
     uint64_t edge[]={0,1,2,d-1,d,d+1,INT64_MAX,UINT64_C(1)<<63,UINT64_MAX-1,UINT64_MAX};
-    for (unsigned i=0;i<sizeof edge/sizeof *edge;i++) check64(edge[i],d,&r);
+    for (unsigned long i : edge) check64(i,d,&r);
     for (unsigned i=0;i<64;i++) {
         uint64_t n=random64();check64(n,d,&r);
         uint64_t multiple=(n/d)*d;
@@ -87,14 +87,14 @@ struct pool_target {
     {
         const int regs[]={Rax,Rcx,Rdx,Rsi,Rdi,R8,R9,R10};
         int n=0;
-        for (unsigned j=0;j<8;j++) n += !(e->x64_context->temporaries_in_use & (1u<<regs[j]));
+        for (int reg : regs) n += !(e->x64_context->temporaries_in_use & (1u<<reg));
         return n;
     }
 };
-static void pressure(void)
+static void pressure()
 {
-    CodegenUnit emit={0};
-    X64LoweringContext x={0};
+    CodegenUnit emit={.compile_context=nullptr};
+    X64LoweringContext x={.records=nullptr};
     CodegenContext e={.unit=&emit,.x64_context=&x};
     const int regs[]={Rax,Rcx,Rdx,Rsi,Rdi,R8,R9,R10};
     for (unsigned count=0;count<=8;count++) {
@@ -118,7 +118,7 @@ static void pressure(void)
     assert(a64_udivconst_ok(&e,(CodegenValue){.kind=CodegenValueRegister},&corrected));
     assert(!a64_udivconst_ok(&e,(CodegenValue){.kind=CodegenValueAddress},&corrected));
 }
-int main(void)
+int main()
 {
     pressure();
     divisor(0,false); divisor(1,false);

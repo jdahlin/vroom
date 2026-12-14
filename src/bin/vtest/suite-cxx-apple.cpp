@@ -144,7 +144,7 @@ char *judge_apple(void *, int index)
                     char *symbol =
                         text_format("%.*s", static_cast<int>(colon - s), s);
                     const char *re = colon + 2;
-                    size_t rn = static_cast<size_t>(line + n - re);
+                    auto rn = static_cast<size_t>(line + n - re);
                     while (rn && (re[rn - 1] == ' ' || re[rn - 1] == '\r'))
                         rn--;
                     char *pattern =

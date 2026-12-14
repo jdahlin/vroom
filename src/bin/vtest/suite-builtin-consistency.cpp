@@ -60,7 +60,7 @@ struct ConsistencyContext {
     Array<Row> rows;
     Array<Sample> samples;
     Array<char *> known; /* the lines of consistency-failures.txt */
-    Array<Found> blessed[2];
+    std::array<Array<Found>, 2> blessed;
     bool bless = false;
     CheckCases cases = {};
 };
@@ -303,82 +303,207 @@ struct Generic {
 };
 
 const std::array<Generic, 48> generics = {{
-    {"__builtin_(add|sub|mul)_overflow$", "int a, int b, int *r",
-     "{N}(a, b, r)", "{N}(1, 2, (int *)0)"},
-    {"__builtin_[su](add|sub|mul)(l|ll)?_overflow$", "{T} a, {T} b, {T} *r",
-     "{N}(a, b, r)", nullptr},
-    {"__builtin_(add|sub)c[bsl]?l?$", "{T} a, {T} b, {T} c, {T} *r",
-     "{N}(a, b, c, r)", nullptr},
-    {"__atomic_load_n$", "int *p", "{N}(p, 5)", nullptr},
-    {"__atomic_(store|exchange)_n$", "int *p, int v", "{N}(p, v, 5)", nullptr},
-    {"__atomic_compare_exchange_n$", "int *p, int *e, int v",
-     "{N}(p, e, v, 0, 5, 5)", nullptr},
-    {"__atomic_(load|store)$", "int *p, int *r", "{N}(p, r, 5)", nullptr},
-    {"__atomic_exchange$", "int *p, int *v, int *r", "{N}(p, v, r, 5)",
-     nullptr},
-    {"__atomic_compare_exchange$", "int *p, int *e, int *d",
-     "{N}(p, e, d, 0, 5, 5)", nullptr},
-    {"__atomic_(fetch_(add|sub|and|or|xor|nand|max|min)|(add|sub|and|or|xor|"
-     "nand|max|min)_fetch)$",
-     "int *p, int v", "{N}(p, v, 5)", nullptr},
-    {"__atomic_test_and_set$", "char *p", "{N}(p, 5)", nullptr},
-    {"__atomic_clear$", "char *p", "{N}(p, 5)", nullptr},
-    {"__c11_atomic_load$", "_Atomic(int) *p", "{N}(p, 5)", nullptr},
-    {"__c11_atomic_(store|exchange)$", "_Atomic(int) *p, int v", "{N}(p, v, 5)",
-     nullptr},
-    {"__c11_atomic_fetch_\\w+$", "_Atomic(int) *p, int v", "{N}(p, v, 5)",
-     nullptr},
-    {"__c11_atomic_compare_exchange_(strong|weak)$",
-     "_Atomic(int) *p, int *e, int v", "{N}(p, e, v, 5, 5)", nullptr},
-    {"__c11_atomic_init$", "_Atomic(int) *p, int v", "{N}(p, v)", nullptr},
-    {"__sync_(fetch_and_(add|sub|and|or|xor|nand|max|min)|(add|sub|and|or|xor|"
-     "nand)_and_fetch|"
-     "lock_test_and_set|swap)(_\\d+)?$",
-     "int *p, int v", "{N}(p, v)", nullptr},
-    {"__sync_fetch_and_(umax|umin)$", "unsigned *p, unsigned v", "{N}(p, v)",
-     nullptr},
-    {"__sync_(val|bool)_compare_and_swap(_\\d+)?$", "int *p, int o, int n",
-     "{N}(p, o, n)", nullptr},
-    {"__sync_lock_release(_\\d+)?$", "int *p", "{N}(p)", nullptr},
-    {"__sync_synchronize$", "", "{N}()", nullptr},
-    {"__builtin_elementwise_abs$", "V4SI a", "{N}(a)", nullptr},
-    {"__builtin_elementwise_(sqrt)$", "V4SF a", "{N}(a)", nullptr},
-    {"__builtin_elementwise_fma$", "V4SF a", "{N}(a, a, a)", nullptr},
-    {"__builtin_elementwise_(popcount|bitreverse|clzg|ctzg)$", "V4SI a",
-     "{N}(a)", nullptr},
-    {"__builtin_elementwise_fsh[lr]$", "V4SI a", "{N}(a, a, a)", nullptr},
-    {"__builtin_(nondeterministic_value|reduce_\\w+)$", "V4SI a", "{N}(a)",
-     nullptr},
-    {"__builtin_nontemporal_load$", "int *p", "{N}(p)", nullptr},
-    {"__builtin_nontemporal_store$", "int *p", "{N}(1, p)", nullptr},
-    {"__builtin_elementwise_\\w+$", "V4SI a, V4SI b", "{N}(a, b)", nullptr},
-    {"__builtin_(constant_p|classify_type)$", "int a", "{N}(a)", "{N}(1)"},
-    {"__builtin_(issignaling|isnan|isinf|isfinite|signbit|isinf_sign|isnormal|"
-     "issubnormal|iszero)$",
-     "double a", "{N}(a)", "{N}(1.0)"},
-    {"__builtin_isfpclass$", "double a", "{N}(a, 3)", "{N}(1.0, 3)"},
-    {"__builtin_(isgreater|isgreaterequal|isless|islessequal|islessgreater|"
-     "isunordered)$",
-     "double a, double b", "{N}(a, b)", "{N}(1.0, 2.0)"},
-    {"__builtin_fpclassify$", "double a", "{N}(0, 1, 2, 3, 4, a)",
-     "{N}(0, 1, 2, 3, 4, 1.0)"},
-    {"__builtin_complex$", "double a, double b", "{N}(a, b)", nullptr},
-    {"__builtin_(conj|creal|cimag)$", "_Complex double a", "{N}(a)", nullptr},
-    {"__builtin_(conj|creal|cimag)f$", "_Complex float a", "{N}(a)", nullptr},
-    {"__builtin_(conj|creal|cimag)l$", "_Complex long double a", "{N}(a)",
-     nullptr},
-    {"__builtin_(clzg|ctzg|popcountg)$", "unsigned a", "{N}(a)", "{N}(1u)"},
-    {"__builtin_stdc_(count_ones|trailing_zeros)$", "unsigned a", "{N}(a)",
-     "{N}(1u)"},
-    {"__builtin_stdc_rotate_(left|right)$", "unsigned a", "{N}(a, 1u)",
-     "{N}(1u, 1u)"},
-    {"__builtin_prefetch$", "int *p", "{N}(p)", nullptr},
-    {"__builtin_arm_rsr64$", "", "{N}(\"cntvct_el0\")", nullptr},
-    {"__builtin_assume_aligned$", "int *p", "{N}(p, 8)", nullptr},
-    {"__builtin_va_start$|__builtin_c23_va_start$", "int n, ...",
-     "__builtin_va_list ap; {N}(ap, n); __builtin_va_end(ap)", nullptr},
-    {"__builtin_ms_va_start$", "int n, ...",
-     "__builtin_ms_va_list ap; {N}(ap, n); __builtin_ms_va_end(ap)", nullptr},
+    {.pattern = "__builtin_(add|sub|mul)_overflow$",
+     .params = "int a, int b, int *r",
+     .call = "{N}(a, b, r)",
+     .constant = "{N}(1, 2, (int *)0)"},
+    {.pattern = "__builtin_[su](add|sub|mul)(l|ll)?_overflow$",
+     .params = "{T} a, {T} b, {T} *r",
+     .call = "{N}(a, b, r)",
+     .constant = nullptr},
+    {.pattern = "__builtin_(add|sub)c[bsl]?l?$",
+     .params = "{T} a, {T} b, {T} c, {T} *r",
+     .call = "{N}(a, b, c, r)",
+     .constant = nullptr},
+    {.pattern = "__atomic_load_n$",
+     .params = "int *p",
+     .call = "{N}(p, 5)",
+     .constant = nullptr},
+    {.pattern = "__atomic_(store|exchange)_n$",
+     .params = "int *p, int v",
+     .call = "{N}(p, v, 5)",
+     .constant = nullptr},
+    {.pattern = "__atomic_compare_exchange_n$",
+     .params = "int *p, int *e, int v",
+     .call = "{N}(p, e, v, 0, 5, 5)",
+     .constant = nullptr},
+    {.pattern = "__atomic_(load|store)$",
+     .params = "int *p, int *r",
+     .call = "{N}(p, r, 5)",
+     .constant = nullptr},
+    {.pattern = "__atomic_exchange$",
+     .params = "int *p, int *v, int *r",
+     .call = "{N}(p, v, r, 5)",
+     .constant = nullptr},
+    {.pattern = "__atomic_compare_exchange$",
+     .params = "int *p, int *e, int *d",
+     .call = "{N}(p, e, d, 0, 5, 5)",
+     .constant = nullptr},
+    {.pattern = "__atomic_(fetch_(add|sub|and|or|xor|nand|max|min)|(add|sub|"
+                "and|or|xor|"
+                "nand|max|min)_fetch)$",
+     .params = "int *p, int v",
+     .call = "{N}(p, v, 5)",
+     .constant = nullptr},
+    {.pattern = "__atomic_test_and_set$",
+     .params = "char *p",
+     .call = "{N}(p, 5)",
+     .constant = nullptr},
+    {.pattern = "__atomic_clear$",
+     .params = "char *p",
+     .call = "{N}(p, 5)",
+     .constant = nullptr},
+    {.pattern = "__c11_atomic_load$",
+     .params = "_Atomic(int) *p",
+     .call = "{N}(p, 5)",
+     .constant = nullptr},
+    {.pattern = "__c11_atomic_(store|exchange)$",
+     .params = "_Atomic(int) *p, int v",
+     .call = "{N}(p, v, 5)",
+     .constant = nullptr},
+    {.pattern = "__c11_atomic_fetch_\\w+$",
+     .params = "_Atomic(int) *p, int v",
+     .call = "{N}(p, v, 5)",
+     .constant = nullptr},
+    {.pattern = "__c11_atomic_compare_exchange_(strong|weak)$",
+     .params = "_Atomic(int) *p, int *e, int v",
+     .call = "{N}(p, e, v, 5, 5)",
+     .constant = nullptr},
+    {.pattern = "__c11_atomic_init$",
+     .params = "_Atomic(int) *p, int v",
+     .call = "{N}(p, v)",
+     .constant = nullptr},
+    {.pattern = "__sync_(fetch_and_(add|sub|and|or|xor|nand|max|min)|(add|sub|"
+                "and|or|xor|"
+                "nand)_and_fetch|"
+                "lock_test_and_set|swap)(_\\d+)?$",
+     .params = "int *p, int v",
+     .call = "{N}(p, v)",
+     .constant = nullptr},
+    {.pattern = "__sync_fetch_and_(umax|umin)$",
+     .params = "unsigned *p, unsigned v",
+     .call = "{N}(p, v)",
+     .constant = nullptr},
+    {.pattern = "__sync_(val|bool)_compare_and_swap(_\\d+)?$",
+     .params = "int *p, int o, int n",
+     .call = "{N}(p, o, n)",
+     .constant = nullptr},
+    {.pattern = "__sync_lock_release(_\\d+)?$",
+     .params = "int *p",
+     .call = "{N}(p)",
+     .constant = nullptr},
+    {.pattern = "__sync_synchronize$",
+     .params = "",
+     .call = "{N}()",
+     .constant = nullptr},
+    {.pattern = "__builtin_elementwise_abs$",
+     .params = "V4SI a",
+     .call = "{N}(a)",
+     .constant = nullptr},
+    {.pattern = "__builtin_elementwise_(sqrt)$",
+     .params = "V4SF a",
+     .call = "{N}(a)",
+     .constant = nullptr},
+    {.pattern = "__builtin_elementwise_fma$",
+     .params = "V4SF a",
+     .call = "{N}(a, a, a)",
+     .constant = nullptr},
+    {.pattern = "__builtin_elementwise_(popcount|bitreverse|clzg|ctzg)$",
+     .params = "V4SI a",
+     .call = "{N}(a)",
+     .constant = nullptr},
+    {.pattern = "__builtin_elementwise_fsh[lr]$",
+     .params = "V4SI a",
+     .call = "{N}(a, a, a)",
+     .constant = nullptr},
+    {.pattern = "__builtin_(nondeterministic_value|reduce_\\w+)$",
+     .params = "V4SI a",
+     .call = "{N}(a)",
+     .constant = nullptr},
+    {.pattern = "__builtin_nontemporal_load$",
+     .params = "int *p",
+     .call = "{N}(p)",
+     .constant = nullptr},
+    {.pattern = "__builtin_nontemporal_store$",
+     .params = "int *p",
+     .call = "{N}(1, p)",
+     .constant = nullptr},
+    {.pattern = "__builtin_elementwise_\\w+$",
+     .params = "V4SI a, V4SI b",
+     .call = "{N}(a, b)",
+     .constant = nullptr},
+    {.pattern = "__builtin_(constant_p|classify_type)$",
+     .params = "int a",
+     .call = "{N}(a)",
+     .constant = "{N}(1)"},
+    {.pattern = "__builtin_(issignaling|isnan|isinf|isfinite|signbit|isinf_"
+                "sign|isnormal|"
+                "issubnormal|iszero)$",
+     .params = "double a",
+     .call = "{N}(a)",
+     .constant = "{N}(1.0)"},
+    {.pattern = "__builtin_isfpclass$",
+     .params = "double a",
+     .call = "{N}(a, 3)",
+     .constant = "{N}(1.0, 3)"},
+    {.pattern =
+         "__builtin_(isgreater|isgreaterequal|isless|islessequal|islessgreater|"
+         "isunordered)$",
+     .params = "double a, double b",
+     .call = "{N}(a, b)",
+     .constant = "{N}(1.0, 2.0)"},
+    {.pattern = "__builtin_fpclassify$",
+     .params = "double a",
+     .call = "{N}(0, 1, 2, 3, 4, a)",
+     .constant = "{N}(0, 1, 2, 3, 4, 1.0)"},
+    {.pattern = "__builtin_complex$",
+     .params = "double a, double b",
+     .call = "{N}(a, b)",
+     .constant = nullptr},
+    {.pattern = "__builtin_(conj|creal|cimag)$",
+     .params = "_Complex double a",
+     .call = "{N}(a)",
+     .constant = nullptr},
+    {.pattern = "__builtin_(conj|creal|cimag)f$",
+     .params = "_Complex float a",
+     .call = "{N}(a)",
+     .constant = nullptr},
+    {.pattern = "__builtin_(conj|creal|cimag)l$",
+     .params = "_Complex long double a",
+     .call = "{N}(a)",
+     .constant = nullptr},
+    {.pattern = "__builtin_(clzg|ctzg|popcountg)$",
+     .params = "unsigned a",
+     .call = "{N}(a)",
+     .constant = "{N}(1u)"},
+    {.pattern = "__builtin_stdc_(count_ones|trailing_zeros)$",
+     .params = "unsigned a",
+     .call = "{N}(a)",
+     .constant = "{N}(1u)"},
+    {.pattern = "__builtin_stdc_rotate_(left|right)$",
+     .params = "unsigned a",
+     .call = "{N}(a, 1u)",
+     .constant = "{N}(1u, 1u)"},
+    {.pattern = "__builtin_prefetch$",
+     .params = "int *p",
+     .call = "{N}(p)",
+     .constant = nullptr},
+    {.pattern = "__builtin_arm_rsr64$",
+     .params = "",
+     .call = "{N}(\"cntvct_el0\")",
+     .constant = nullptr},
+    {.pattern = "__builtin_assume_aligned$",
+     .params = "int *p",
+     .call = "{N}(p, 8)",
+     .constant = nullptr},
+    {.pattern = "__builtin_va_start$|__builtin_c23_va_start$",
+     .params = "int n, ...",
+     .call = "__builtin_va_list ap; {N}(ap, n); __builtin_va_end(ap)",
+     .constant = nullptr},
+    {.pattern = "__builtin_ms_va_start$",
+     .params = "int n, ...",
+     .call = "__builtin_ms_va_list ap; {N}(ap, n); __builtin_ms_va_end(ap)",
+     .constant = nullptr},
 }};
 
 struct Special {
@@ -387,17 +512,18 @@ struct Special {
 };
 
 const std::array<Special, 6> special_forms = {{
-    {"__builtin_counted_by_ref",
-     "needs a flexible array member with counted_by"},
-    {"__builtin_os_log_format",
-     "Darwin os_log buffer layout, no portable typed call"},
-    {"__builtin_os_log_format_buffer_size",
-     "Darwin os_log, no portable typed call"},
-    {"__builtin_matrix_column_major_load",
-     "needs a matrix type (-fenable-matrix)"},
-    {"__builtin_matrix_column_major_store",
-     "needs a matrix type (-fenable-matrix)"},
-    {"__builtin_matrix_transpose", "needs a matrix type (-fenable-matrix)"},
+    {.name = "__builtin_counted_by_ref",
+     .reason = "needs a flexible array member with counted_by"},
+    {.name = "__builtin_os_log_format",
+     .reason = "Darwin os_log buffer layout, no portable typed call"},
+    {.name = "__builtin_os_log_format_buffer_size",
+     .reason = "Darwin os_log, no portable typed call"},
+    {.name = "__builtin_matrix_column_major_load",
+     .reason = "needs a matrix type (-fenable-matrix)"},
+    {.name = "__builtin_matrix_column_major_store",
+     .reason = "needs a matrix type (-fenable-matrix)"},
+    {.name = "__builtin_matrix_transpose",
+     .reason = "needs a matrix type (-fenable-matrix)"},
 }};
 
 char *replace_marks(const char *text, const char *name, const char *first)
@@ -422,11 +548,12 @@ char *replace_marks(const char *text, const char *name, const char *first)
 
 bool vector_type(const char *t)
 {
+    bool found = false;
     for (const char *v : std::array<const char *, 6>{"V4SF", "V16QI", "V4SI",
                                                      "V2DI", "V2DF", "V8HI"})
         if (!strcmp(t, v))
-            return true;
-    return false;
+            found = true;
+    return found;
 }
 
 char *literal(const char *type)
@@ -824,15 +951,14 @@ void observe_target(int target, Array<Found> *found)
     Array<int> all;
     for (int i = 0; i < count; i++)
         all.add() = i;
-    Array<Observation> calls[2][2]; /* [language][a|b] */
-    Array<Observation> folds[2];
-    Array<Has> has[2];
-    Array<Observation> compiled[2][3];
-    bool callable[2][1] = {};
-    (void)callable;
-    for (int l = 0; l < 2; l++) {
-        has_builtins(target, languages[static_cast<size_t>(l)], &has[l]);
-        for (int variant = 0; variant < 2; variant++) {
+    std::array<std::array<Array<Observation>, 2>, 2>
+        calls; /* [language][a|b] */
+    std::array<Array<Observation>, 2> folds;
+    std::array<Array<Has>, 2> has;
+    std::array<std::array<Array<Observation>, 3>, 2> compiled;
+    for (size_t l = 0; l < 2; l++) {
+        has_builtins(target, languages[l], &has[l]);
+        for (size_t variant = 0; variant < 2; variant++) {
             Array<char *> lines;
             for (int i = 0; i < count; i++) {
                 const Sample &s = consistency.samples.v[i];
@@ -842,8 +968,8 @@ void observe_target(int target, Array<Found> *found)
                     lines.add() = special_wrapper(i, s.params_b, s.call_b);
                 calls[l][variant].add();
             }
-            probe(target, languages[static_cast<size_t>(l)], 0, true, true,
-                  lines, all, &calls[l][variant]);
+            probe(target, languages[l], 0, true, true, lines, all,
+                  &calls[l][variant]);
         }
         Array<char *> fold_lines;
         Array<int> fold_keys;
@@ -865,11 +991,11 @@ void observe_target(int target, Array<Found> *found)
             fold_keys.add() = i;
             position++;
         }
-        probe(target, languages[static_cast<size_t>(l)], 0, true, true,
-              fold_lines, fold_keys, &folds[l]);
+        probe(target, languages[l], 0, true, true, fold_lines, fold_keys,
+              &folds[l]);
     }
-    for (int l = 0; l < 2; l++) {
-        for (int level = 0; level < 3; level++) {
+    for (size_t l = 0; l < 2; l++) {
+        for (size_t level = 0; level < 3; level++) {
             Array<char *> first, second;
             Array<int> first_keys, second_keys;
             for (int i = 0; i < count; i++) {
@@ -893,8 +1019,8 @@ void observe_target(int target, Array<Found> *found)
                     first_keys.add() = i;
                 }
             }
-            probe(target, languages[static_cast<size_t>(l)], level, false,
-                  false, first, first_keys, &compiled[l][level]);
+            probe(target, languages[l], static_cast<int>(level), false, false,
+                  first, first_keys, &compiled[l][level]);
             Array<int> retry;
             for (int k = 0; k < second_keys.n; k++)
                 if (compiled[l][level].v[second_keys.v[k]].status != 0)
@@ -902,8 +1028,8 @@ void observe_target(int target, Array<Found> *found)
             Array<Observation> again;
             for (int i = 0; i < count; i++)
                 again.add();
-            probe(target, languages[static_cast<size_t>(l)], level, false,
-                  false, second, retry, &again);
+            probe(target, languages[l], static_cast<int>(level), false, false,
+                  second, retry, &again);
             for (int k = 0; k < retry.n; k++)
                 if (again.v[retry.v[k]].status == 0)
                     compiled[l][level].v[retry.v[k]] = again.v[retry.v[k]];
@@ -913,17 +1039,15 @@ void observe_target(int target, Array<Found> *found)
     Array<char> callable_flags; /* [language * count + i] */
     for (int i = 0; i < 2 * count; i++)
         callable_flags.add() = 0;
-    for (int l = 0; l < 2; l++) {
+    for (size_t l = 0; l < 2; l++) {
         for (int i = 0; i < count; i++) {
             const Sample &s = consistency.samples.v[i];
             bool ok =
                 calls[l][0].v[i].status == 0 || calls[l][1].v[i].status == 0;
-            callable_flags.v[l * count + i] = ok;
+            callable_flags.v[static_cast<int>(l) * count + i] = ok;
             if (has[l].v[s.row].builtin && !ok) {
                 found_add(found, "claimed-not-callable", s.name,
-                          text_format("%s/%s",
-                                      languages[static_cast<size_t>(l)],
-                                      shortname),
+                          text_format("%s/%s", languages[l], shortname),
                           calls[l][0].v[i].detail);
             }
         }
@@ -933,8 +1057,8 @@ void observe_target(int target, Array<Found> *found)
             found_add(found, "c-only-callable", consistency.samples.v[i].name,
                       text_format("c++/%s", shortname),
                       calls[1][0].v[i].detail);
-    for (int l = 0; l < 2; l++)
-        for (int level = 0; level < 3; level++)
+    for (size_t l = 0; l < 2; l++)
+        for (size_t level = 0; level < 3; level++)
             for (int i = 0; i < count; i++) {
                 const Observation &o = compiled[l][level].v[i];
                 bool attempted = calls[l][0].v[i].status == 0 ||
@@ -942,29 +1066,27 @@ void observe_target(int target, Array<Found> *found)
                 if (attempted && o.status != 0)
                     found_add(found, "not-compiled",
                               consistency.samples.v[i].name,
-                              text_format("%s/%s/O%d",
-                                          languages[static_cast<size_t>(l)],
-                                          shortname, level),
+                              text_format("%s/%s/O%d", languages[l], shortname,
+                                          static_cast<int>(level)),
                               o.detail);
             }
     Array<char>
         folded; /* 0 unknown, 1 folds, 2 does not, per [language * count + i] */
     for (int i = 0; i < 2 * count; i++)
         folded.add() = 0;
-    for (int l = 0; l < 2; l++)
+    for (size_t l = 0; l < 2; l++)
         for (int i = 0; i < count; i++) {
             const Sample &s = consistency.samples.v[i];
             if (!s.constant)
                 continue;
-            if (!callable_flags.v[l * count + i])
+            if (!callable_flags.v[static_cast<int>(l) * count + i])
                 continue;
             bool ok = folds[l].v[i].status == 0;
-            folded.v[l * count + i] = 2;
+            folded.v[static_cast<int>(l) * count + i] = 2;
             if (ok)
-                folded.v[l * count + i] = 1;
+                folded.v[static_cast<int>(l) * count + i] = 1;
             bool claim = has[l].v[s.row].constexpr_builtin;
-            const char *tag = text_format(
-                "%s/%s", languages[static_cast<size_t>(l)], shortname);
+            const char *tag = text_format("%s/%s", languages[l], shortname);
             if (claim && !ok)
                 found_add(found, "constexpr-claimed-not-folded", s.name, tag,
                           folds[l].v[i].detail);
@@ -1025,7 +1147,7 @@ char *judge_consistency(void *, int index)
     const char *shortname = shorts[static_cast<size_t>(index)];
     if (consistency.bless) {
         for (int i = 0; i < found.n; i++)
-            consistency.blessed[index].add() = found.v[i];
+            consistency.blessed[static_cast<size_t>(index)].add() = found.v[i];
         return nullptr;
     }
     char *problems = nullptr;
@@ -1144,9 +1266,9 @@ int run_consistency(const Host &h, const Options &o)
     int status = check_run(&consistency.cases, o);
     if (o.bless && !o.list) {
         Array<Found> all;
-        for (int t = 0; t < 2; t++)
-            for (int i = 0; i < consistency.blessed[t].n; i++)
-                all.add() = consistency.blessed[t].v[i];
+        for (auto &t : consistency.blessed)
+            for (int i = 0; i < t.n; i++)
+                all.add() = t.v[i];
         /* sorted as the tuple (invariant, name, tag): the key text orders the same */
         for (int a = 1; a < all.n; a++)
             for (int b = a; b > 0 && strcmp(all.v[b - 1].key, all.v[b].key) > 0;

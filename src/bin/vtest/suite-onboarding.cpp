@@ -354,10 +354,11 @@ void collect_onboarding(const Host &h, const Options &o, Collected *out)
                 }
                 continue;
             }
-            const char *styles[] = {"", "-fdiagnostics-style=narrated",
-                                    "-fdiagnostics-format=json"};
-            const char *names_of[] = {"stderr", "narrated", ""};
-            for (int style = 0; style < 3; style++) {
+            std::array<const char *, 3> styles = {
+                "", "-fdiagnostics-style=narrated",
+                "-fdiagnostics-format=json"};
+            std::array<const char *, 3> names_of = {"stderr", "narrated", ""};
+            for (size_t style = 0; style < 3; style++) {
                 Array<char *> argv;
                 for (int k = 0; k < base.n; k++)
                     argv.add() = base[k];

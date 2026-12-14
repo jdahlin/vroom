@@ -143,9 +143,9 @@ static void reset_reuse(RecordSlotValues *s)
     assert(!record_slot_values_begin(s, UINT32_MAX));
 }
 
-int main(void)
+int main()
 {
-    RecordSlotValues s = {0};
+    RecordSlotValues s = {.values=nullptr};
     block_boundaries(&s);
     value_and_memory_versions(&s);
     pending_stores(&s);

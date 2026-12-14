@@ -61,8 +61,8 @@ char *debug_values_render(const char *base, const char *argument)
     std::array<char *, 5> part = {};
     char *copy = text_dup(argument);
     char *rest = copy;
-    for (size_t i = 0; i < part.size(); i++)
-        part[i] = strsep(&rest, "\x1f");
+    for (auto &i : part)
+        i = strsep(&rest, "\x1f");
     const char *names = part[3];
     const char *types = part[4];
     char *command =
@@ -128,7 +128,9 @@ void collect_debug_values(const Host &h, const Options &o, Collected *out)
             char *path = text_format("%s/%s", directory, names[i]);
             size_t length = 0;
             char *source = file_text(path, &length);
-            char *printed = source ? marker_words(source, "PRINT") : nullptr;
+            char *printed = nullptr;
+            if (source)
+                printed = marker_words(source, "PRINT");
             if (!printed)
                 continue;
             int stop = 0;
@@ -144,19 +146,20 @@ void collect_debug_values(const Host &h, const Options &o, Collected *out)
             if (!levels)
                 levels = text_dup("-O0");
             bool cxx = !strcmp(suffix, ".cpp");
-            char *argument =
-                text_format("%s\x1f%s\x1f%d\x1f%s\x1f%s", directory, names[i],
-                            stop, printed, types ? types : "");
+            char *argument = text_format(
+                "%s\x1f%s\x1f%d\x1f%s\x1f%s", directory, names[i], stop,
+                printed, choose_text(types != nullptr, types, ""));
             char *expect = text_format("%s.expect", path);
             for (char *r = levels, *level = nullptr;
                  (level = strsep(&r, " "));) {
                 if (!*level)
                     continue;
                 for (int direct = 0; direct < 1 + cxx; direct++) {
-                    Case &c = case_add(out, "debug-values",
-                                       text_format("%s %s%s", names[i], level,
-                                                   direct ? " direct" : ""),
-                                       path, o, true);
+                    Case &c = case_add(
+                        out, "debug-values",
+                        text_format("%s %s%s", names[i], level,
+                                    choose_text(direct != 0, " direct", "")),
+                        path, o, true);
                     c.cwd = directory;
                     for (char *q = c.id; *q; q++)
                         if (*q == '.' || *q == ' ')

@@ -1,11 +1,11 @@
 /* Synthetic CPU/OS fixtures: never execute optional host instructions. */
 #include <assert.h>
 #include "port/x86native.h"
-typedef struct fixture { unsigned max, submax, xcr, osxsave, xcalls, subcalls; } fixture;
+using fixture = struct fixture { unsigned max, submax, xcr, osxsave, xcalls, subcalls; };
 static bool read_cpuid(void *arg, unsigned leaf, unsigned sub, unsigned *a,
                       unsigned *b, unsigned *c, unsigned *d)
 {
- fixture *f=static_cast<fixture *>(arg); *a=*b=*c=*d=0;
+ auto *f=static_cast<fixture *>(arg); *a=*b=*c=*d=0;
  switch(leaf) {
  case 0: *a=f->max; memcpy(b,"Auth",4);memcpy(d,"enti",4);memcpy(c,"cAMD",4);break;
  case 1:
@@ -24,10 +24,10 @@ static bool read_cpuid(void *arg, unsigned leaf, unsigned sub, unsigned *a,
  return false;
 }
 static bool read_xcr(void *arg,unsigned *a,unsigned *d)
-{ fixture *f=static_cast<fixture *>(arg);assert(f->osxsave);f->xcalls++;*a=f->xcr;*d=0;return false; }
-int main(void)
+{ auto *f=static_cast<fixture *>(arg);assert(f->osxsave);f->xcalls++;*a=f->xcr;*d=0;return false; }
+int main()
 {
- fixture f={7,0,0,0,0,0};port::X86NativeIo io={&f,read_cpuid,read_xcr};
+ fixture f={.max=7,.submax=0,.xcr=0,.osxsave=0,.xcalls=0,.subcalls=0};port::X86NativeIo io={.context=&f,.cpuid=read_cpuid,.xcr0=read_xcr};
  X86Features bits,off;const char *cpu;
  assert(x86_native_detect(&io,&bits,&off,&cpu));assert(!strcmp(cpu,"znver5"));
  assert(!f.xcalls && !f.subcalls);assert(!x86_feature_has(bits,X86_FEATURE_AVX));

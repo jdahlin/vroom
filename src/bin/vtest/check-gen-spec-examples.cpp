@@ -626,7 +626,9 @@ int run_spec_examples(Context &c)
     Array<Row> rows;
     for (const char *p = text; *p;) {
         const char *e = strchr(p, '\n');
-        size_t n = e ? static_cast<size_t>(e - p) : strlen(p);
+        size_t n = strlen(p);
+        if (e)
+            n = static_cast<size_t>(e - p);
         if (*p != '#' && n) {
             char *line = dup_n(p, n);
             Array<char *> fields;

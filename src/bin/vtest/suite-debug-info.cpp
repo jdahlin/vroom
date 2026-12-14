@@ -10,6 +10,7 @@
  * Needs llvm-dwarfdump and llvm-readelf (collection drops the suite without them).
  */
 #include "collect.h"
+#include <algorithm>
 #include <array>
 #include <stdint.h>
 #include <stdio.h>
@@ -83,8 +84,7 @@ Dies dies_read(const char *object)
                 e.tag = strndup(p + 7, static_cast<size_t>(length - 7));
                 e.offset = offset;
                 current = d.entries.n - 1;
-                if (depth < open_entries.n)
-                    open_entries.n = depth;
+                open_entries.n = std::min(depth, open_entries.n);
                 if (open_entries.n)
                     d.entries.v[open_entries.v[open_entries.n - 1]]
                         .children.add() = current;
@@ -383,7 +383,7 @@ char *inline_text(const Dies &d)
                 w->outer->n--;
         }
     };
-    Walker w = {&d, &chains, &path};
+    Walker w = {.d = &d, .chains = &chains, .outer = &path};
     if (d.unit >= 0)
         Walker::walk(&w, d.unit);
     if (chains.n)
@@ -499,12 +499,13 @@ void collect_debug_info(const Host &h, const Options &o, Collected *out)
                     argv.add() = text_dup(a);
                 argv.add() = text_format("%s/freestanding", h.headers);
                 argv.add() = text_dup("-g");
-                argv.add() = text_dup(level ? "-O2" : "-O0");
+                argv.add() = text_dup(choose_text(level != 0, "-O2", "-O0"));
                 for (const char *a : {"-w", "-c"})
                     argv.add() = text_dup(a);
                 argv.add() = text_dup(names[i]);
                 argv.add() = text_dup("-o");
-                argv.add() = text_dup(level ? "@ALT_OBJECT@" : "@OBJECT@");
+                argv.add() = text_dup(
+                    choose_text(level != 0, "@ALT_OBJECT@", "@OBJECT@"));
                 Probe &p = probe_add(&c, argv.v, argv.n, nullptr);
                 if (level == inlines) {
                     p.format = ProbeFormat::Rendered;

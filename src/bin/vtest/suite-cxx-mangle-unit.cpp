@@ -108,10 +108,10 @@ char *judge_mangle(void *, int index)
                             const char *before = "";
                             if (problems)
                                 before = problems;
-                            problems =
-                                text_format("%s%s%s %.*s", before,
-                                            (problems != nullptr) ? "; " : "",
-                                            kind, static_cast<int>(end - p), p);
+                            problems = text_format(
+                                "%s%s%s %.*s", before,
+                                choose_text(problems != nullptr, "; ", ""),
+                                kind, static_cast<int>(end - p), p);
                         }
                         free(needle);
                     }

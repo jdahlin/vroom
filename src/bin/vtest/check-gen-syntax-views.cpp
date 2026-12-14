@@ -25,6 +25,7 @@
  */
 #include <algorithm>
 #include <array>
+#include <bit>
 #include <stdarg.h>
 #include <stdio.h>
 #include <unistd.h>
@@ -72,7 +73,7 @@ struct KSet {
     {
         int n = 0;
         for (uint64_t x : w)
-            n += __builtin_popcountll(x);
+            n += std::popcount(x);
         return n;
     }
     bool subset_of(const KSet &o) const /* proper */

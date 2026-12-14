@@ -19,7 +19,7 @@ bool codegen_symbol_is_local_variable(Context *c, uint32_t s)
         (y->flags&AstSymbolFlagParameter) || (y->sc==AstStorageNone && !(y->flags&AstSymbolFlagGlobal)));
 }
 const Attrs *codegen_symbol_attributes(const Context *c, uint32_t s) { return &c->attr[c->syms[s].attrs]; }
-static void reset(void)
+static void reset()
 {
     memset(types,0,sizeof types); memset(symbols,0,sizeof symbols);
     memset(attributes,0,sizeof attributes); memset(nodes,0,sizeof nodes);
@@ -47,7 +47,7 @@ static unsigned recipe(unsigned initializer, unsigned budget)
     return em_unused_init(&state,&decl,3,budget);
 }
 #define INT AST_QUALIFIED_TYPE(AstTypeInt,0)
-int main(void)
+int main()
 {
     reset();
     unsigned literal=make(AstNodeNumber,0,0,0,0,INT);
@@ -73,7 +73,7 @@ int main(void)
     unsigned conversion=make(AstNodeCast,AstCastInteger,fp,0,0,INT);
     assert(recipe(fp,64)==EmUnusedKeep && recipe(conversion,64)==EmUnusedEval);
     const unsigned initforms[]={AstNodeInitializer,AstNodeZero,AstNodeString};
-    for(unsigned k=0;k<3;k++) assert(recipe(make(initforms[k],0,0,0,0,INT),64)==EmUnusedKeep);
+    for(unsigned int initform : initforms) assert(recipe(make(initform,0,0,0,0,INT),64)==EmUnusedKeep);
     symbols[2].ty=AST_QUALIFIED_TYPE(AstTypeInt,AstQualifierVolatile); assert(recipe(source,64)==EmUnusedEval);
     symbols[2].ty=AST_QUALIFIED_TYPE(AstTypeKindCount,0); assert(recipe(source,64)==EmUnusedEval);
     symbols[2].ty=INT; attributes[2].asmname=1; assert(recipe(source,64)==EmUnusedEval);
@@ -90,12 +90,12 @@ int main(void)
     attributes[1].asmname=1; assert(recipe(literal,64)==EmUnusedKeep); attributes[1].asmname=0;
     symbols[1].flags=AstSymbolFlagAddressTaken; assert(recipe(literal,64)==EmUnusedKeep); symbols[1].flags=0;
     const unsigned storage[]={AstStorageStatic,AstStorageExtern,AstStorageTypedef};
-    for(unsigned k=0;k<3;k++){symbols[1].sc=storage[k];assert(recipe(literal,64)==EmUnusedKeep);}
+    for(unsigned int k : storage){symbols[1].sc=k;assert(recipe(literal,64)==EmUnusedKeep);}
     symbols[1].sc=AstStorageAuto;
     const AstQualifiedType excluded[]={AST_QUALIFIED_TYPE(AstTypeInt,AstQualifierVolatile),AST_QUALIFIED_TYPE(AstTypeKindCount,0),AST_QUALIFIED_TYPE(AstTypeKindCount+1,0),
         AST_QUALIFIED_TYPE(AstTypeInt128,0),AST_QUALIFIED_TYPE(AstTypeDouble,0),AST_QUALIFIED_TYPE(AstTypePointer,0)};
-    for(unsigned k=0;k<sizeof(excluded)/sizeof(excluded[0]);k++) {
-        symbols[1].ty=excluded[k]; assert(recipe(literal,64)==EmUnusedKeep);
+    for(unsigned int k : excluded) {
+        symbols[1].ty=k; assert(recipe(literal,64)==EmUnusedKeep);
     }
     reset();
     unsigned chain=make(AstNodeNumber,0,0,0,0,INT);

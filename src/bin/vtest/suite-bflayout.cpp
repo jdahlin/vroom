@@ -27,14 +27,24 @@ void collect_bflayout(const Host &h, const Options &o, Collected *out)
 {
     char *dir = text_format("%s/src/test/bflayout", h.source_root);
     const std::array<Target, 6> targets = {{
-        {"aarch64-linux-gnu", "bf.c", "--target=aarch64-linux-gnu"},
-        {"arm64-apple-darwin", "bf.c", "--target=arm64-apple-darwin"},
-        {"x86_64-linux-gnu", "bfms.c", "--target=x86_64-linux-gnu"},
-        {"x86_64-linux-gnu-mms-bitfields", "bfms.c",
-         "--target=x86_64-linux-gnu -mms-bitfields"},
-        {"x86_64-w64-mingw32", "bf32ms.c", "--target=x86_64-w64-mingw32"},
-        {"x86_64-w64-mingw32-mno-ms-bitfields", "bf32ms.c",
-         "--target=x86_64-w64-mingw32 -mno-ms-bitfields"},
+        {.name = "aarch64-linux-gnu",
+         .source = "bf.c",
+         .flags = "--target=aarch64-linux-gnu"},
+        {.name = "arm64-apple-darwin",
+         .source = "bf.c",
+         .flags = "--target=arm64-apple-darwin"},
+        {.name = "x86_64-linux-gnu",
+         .source = "bfms.c",
+         .flags = "--target=x86_64-linux-gnu"},
+        {.name = "x86_64-linux-gnu-mms-bitfields",
+         .source = "bfms.c",
+         .flags = "--target=x86_64-linux-gnu -mms-bitfields"},
+        {.name = "x86_64-w64-mingw32",
+         .source = "bf32ms.c",
+         .flags = "--target=x86_64-w64-mingw32"},
+        {.name = "x86_64-w64-mingw32-mno-ms-bitfields",
+         .source = "bf32ms.c",
+         .flags = "--target=x86_64-w64-mingw32 -mno-ms-bitfields"},
     }};
     for (const Target &t : targets) {
         char *path = text_format("%s/%s", dir, t.source);

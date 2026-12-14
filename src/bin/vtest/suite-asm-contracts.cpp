@@ -111,7 +111,7 @@ bool inverse_guard(const char *body, bool arm, size_t shift)
     const char *branch = "\\bjbe\\s";
     const char *jump = "\\bjmpq?\\s";
     if (arm) {
-        branch = "\\bb\\.ls\\s";
+        branch = R"(\bb\.ls\s)";
         jump = "\\bb\\s";
     }
     Match m;
@@ -132,7 +132,7 @@ bool inverse_guard(const char *body, bool arm, size_t shift)
             continue;
         size_t length = static_cast<size_t>(target) - token_end;
         const char *fall = body + token_end;
-        if (found("\\bretq?\\s*(?:\\n|$)", fall, length, 0, &m))
+        if (found(R"(\bretq?\s*(?:\n|$))", fall, length, 0, &m))
             return true;
         Match exit;
         size_t at = 0;
@@ -158,7 +158,7 @@ char *check_bitsets(const char *text, bool arm, bool enabled)
 {
     const char *guard = "\\bja\\s";
     if (arm)
-        guard = "\\bb\\.hi\\b";
+        guard = R"(\bb\.hi\b)";
     for (int pass = 0; pass < 2; pass++) {
         int count = static_cast<int>(bitset_positive.size());
         if (pass)
@@ -202,13 +202,14 @@ char *check_bitsets(const char *text, bool arm, bool enabled)
 
 char *check_constant_control(const char *text, bool arm, int level)
 {
-    if (level && matches(text, "\\b(?:callq?|bl|b|jmpq?)\\s+never_control\\b"))
+    if (level && matches(text, R"(\b(?:callq?|bl|b|jmpq?)\s+never_control\b)"))
         return text_format("O%d: retained unreachable never_control", level);
     struct Probe {
         const char *name, *symbol;
     };
     const std::array<Probe, 2> probes = {
-        {{"control_volatile", "observed"}, {"control_atomic", "atom"}}};
+        {{.name = "control_volatile", .symbol = "observed"},
+         {.name = "control_atomic", .symbol = "atom"}}};
     for (const Probe &p : probes) {
         char *body = asm_function_body(text, p.name);
         if (!body)
@@ -217,9 +218,9 @@ char *check_constant_control(const char *text, bool arm, int level)
         bool memory_read = false;
         Match m, n;
         if (!arm) {
-            char *direct = text_format("\\bmovl\\s+%s\\(%%rip\\)", p.symbol);
+            char *direct = text_format(R"(\bmovl\s+%s\(%%rip\))", p.symbol);
             char *addr =
-                text_format("\\bleaq\\s+%s\\(%%rip\\),\\s*%%(\\w+)", p.symbol);
+                text_format(R"(\bleaq\s+%s\(%%rip\),\s*%%(\w+))", p.symbol);
             memory_read = found(direct, body, length, 0, &m);
             if (!memory_read && found(addr, body, length, 0, &m)) {
                 char *name = static_cast<char *>(
@@ -227,13 +228,13 @@ char *check_constant_control(const char *text, bool arm, int level)
                 memcpy(name, body + m.group_begin[1],
                        m.group_end[1] - m.group_begin[1]);
                 name[m.group_end[1] - m.group_begin[1]] = 0;
-                char *indirect = text_format("\\bmovl\\s+\\(%%%s\\)", name);
+                char *indirect = text_format(R"(\bmovl\s+\(%%%s\))", name);
                 memory_read = found(indirect, body, length, 0, &n);
             }
         } else {
-            char *adrp = text_format("\\badrp\\s+x(\\d+),\\s*%s\\b", p.symbol);
-            char *ldr = text_format(
-                "\\bldr\\s+w\\d+,\\s*\\[x\\d+,\\s*:lo12:%s\\]", p.symbol);
+            char *adrp = text_format(R"(\badrp\s+x(\d+),\s*%s\b)", p.symbol);
+            char *ldr = text_format(R"(\bldr\s+w\d+,\s*\[x\d+,\s*:lo12:%s\])",
+                                    p.symbol);
             if (found(adrp, body, length, 0, &m)) {
                 memory_read = found(ldr, body, length, 0, &n);
                 char *number = static_cast<char *>(
@@ -241,7 +242,7 @@ char *check_constant_control(const char *text, bool arm, int level)
                 memcpy(number, body + m.group_begin[1],
                        m.group_end[1] - m.group_begin[1]);
                 number[m.group_end[1] - m.group_begin[1]] = 0;
-                char *add = text_format("\\badd\\s+x%s,\\s*x%s,\\s*:lo12:%s\\b",
+                char *add = text_format(R"(\badd\s+x%s,\s*x%s,\s*:lo12:%s\b)",
                                         number, number, p.symbol);
                 if (found(add, body, length, 0, &n)) {
                     int reg = atoi(number);
@@ -268,7 +269,7 @@ char *check_constant_control(const char *text, bool arm, int level)
                                body);
     }
     char *named = asm_function_body(text, "control_named_call");
-    if (!named || !matches(named, "\\b(?:callq?|bl|b|jmpq?)\\s+strcmp\\b"))
+    if (!named || !matches(named, R"(\b(?:callq?|bl|b|jmpq?)\s+strcmp\b)"))
         return text_dup("folded an ordinary user-defined strcmp call");
     return nullptr;
 }
@@ -623,13 +624,13 @@ void decode(Decoder *d, const char *text)
                     p++;
                 unsigned long word = strtoul(p, nullptr, 0);
                 unsigned long opcode = word & 0xfffffc00UL;
-                char base[8];
-                snprintf(base, sizeof base, "x%lu", (word >> 5) & 31);
+                std::array<char, 8> base = {};
+                snprintf(base.data(), base.size(), "x%lu", (word >> 5) & 31);
                 if (opcode == 0x88dffc00UL || opcode == 0x885ffc00UL)
-                    access_note(d, false, d->get(base), {});
+                    access_note(d, false, d->get(base.data()), {});
                 else if (opcode == 0x889ffc00UL ||
                          (word & 0xffe0fc00UL) == 0x8800fc00UL)
-                    access_note(d, true, d->get(base), {});
+                    access_note(d, true, d->get(base.data()), {});
                 free(line);
                 continue;
             }

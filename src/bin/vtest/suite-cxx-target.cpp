@@ -222,7 +222,8 @@ char *win64_judge(int index)
             return text_format("Windows x64 macros differ: no %s", w);
     }
     for (int k = 0; k < 3; k++) {
-        const char *mode[2] = {"--target=x86_64-w64-mingw32", nullptr};
+        std::array<const char *, 2> mode = {"--target=x86_64-w64-mingw32",
+                                            nullptr};
         if (k == 1)
             mode[0] = "--target=x86_64-pc-windows-msvc";
         if (k == 2)

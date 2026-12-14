@@ -56,25 +56,37 @@ struct Variant {
 };
 
 const std::array<Variant, 12> variants = {{
-    {{"-O0"}, 1, false},
-    {{"-O1"}, 1, true},
-    {{"-O2"}, 1, true},
-    {{"-O3"}, 1, true},
-    {{"-O2", "-fno-optimize-sibling-calls"}, 2, false},
-    {{"-O2", "-fno-optimize-sibling-calls", "-foptimize-sibling-calls"},
-     3,
-     true},
-    {{"-O2", "-foptimize-sibling-calls", "-fno-optimize-sibling-calls"},
-     3,
-     false},
-    {{"-fno-optimize-sibling-calls", "-O2"}, 2, false},
-    {{"-foptimize-sibling-calls", "-O0"}, 2, false},
-    {{"-O2", "-fno-optimize-sibling-calls", "-O3"}, 3, false},
-    {{"-O0", "-foptimize-sibling-calls", "-O2"}, 3, true},
-    {{"-O2", "-fno-optimize-sibling-calls", "-foptimize-sibling-calls",
-      "-fno-optimize-sibling-calls"},
-     4,
-     false},
+    {.flags = {"-O0"}, .flag_count = 1, .tail = false},
+    {.flags = {"-O1"}, .flag_count = 1, .tail = true},
+    {.flags = {"-O2"}, .flag_count = 1, .tail = true},
+    {.flags = {"-O3"}, .flag_count = 1, .tail = true},
+    {.flags = {"-O2", "-fno-optimize-sibling-calls"},
+     .flag_count = 2,
+     .tail = false},
+    {.flags = {"-O2", "-fno-optimize-sibling-calls",
+               "-foptimize-sibling-calls"},
+     .flag_count = 3,
+     .tail = true},
+    {.flags = {"-O2", "-foptimize-sibling-calls",
+               "-fno-optimize-sibling-calls"},
+     .flag_count = 3,
+     .tail = false},
+    {.flags = {"-fno-optimize-sibling-calls", "-O2"},
+     .flag_count = 2,
+     .tail = false},
+    {.flags = {"-foptimize-sibling-calls", "-O0"},
+     .flag_count = 2,
+     .tail = false},
+    {.flags = {"-O2", "-fno-optimize-sibling-calls", "-O3"},
+     .flag_count = 3,
+     .tail = false},
+    {.flags = {"-O0", "-foptimize-sibling-calls", "-O2"},
+     .flag_count = 3,
+     .tail = true},
+    {.flags = {"-O2", "-fno-optimize-sibling-calls", "-foptimize-sibling-calls",
+               "-fno-optimize-sibling-calls"},
+     .flag_count = 4,
+     .tail = false},
 }};
 
 struct TailContext {
@@ -96,9 +108,9 @@ char *check_assembly(const char *assembly, bool tail)
     char *plain = asm_function_body(assembly, "ctl_plain");
     if (!plain)
         return text_dup("missing function ctl_plain");
-    const char *transfer = "\\b(?:callq?|bl)\\s+ctl_callee\\b";
+    const char *transfer = R"(\b(?:callq?|bl)\s+ctl_callee\b)";
     if (tail)
-        transfer = "\\b(?:jmpq?|b)\\s+ctl_callee\\b";
+        transfer = R"(\b(?:jmpq?|b)\s+ctl_callee\b)";
     if (!body_matches(plain, transfer)) {
         const char *want = "ordinary";
         if (tail)
@@ -109,18 +121,18 @@ char *check_assembly(const char *assembly, bool tail)
         const char *name, *callee;
     };
     const std::array<Negative, 6> negatives = {{
-        {"ctl_disabled_gnu", "ctl_callee"},
-        {"ctl_disabled_ns", "ctl_callee"},
-        {"ctl_twice_caller", "ctl_callee"},
-        {"ctl_notail_gnu_use", "ctl_notail_gnu"},
-        {"ctl_notail_ns_use", "ctl_notail_ns"},
-        {"ctl_twice_use", "ctl_twice_callee"},
+        {.name = "ctl_disabled_gnu", .callee = "ctl_callee"},
+        {.name = "ctl_disabled_ns", .callee = "ctl_callee"},
+        {.name = "ctl_twice_caller", .callee = "ctl_callee"},
+        {.name = "ctl_notail_gnu_use", .callee = "ctl_notail_gnu"},
+        {.name = "ctl_notail_ns_use", .callee = "ctl_notail_ns"},
+        {.name = "ctl_twice_use", .callee = "ctl_twice_callee"},
     }};
     for (const Negative &n : negatives) {
         char *text = asm_function_body(assembly, n.name);
         if (!text)
             return text_format("missing function %s", n.name);
-        char *pattern = text_format("\\b(?:callq?|bl)\\s+%s\\b", n.callee);
+        char *pattern = text_format(R"(\b(?:callq?|bl)\s+%s\b)", n.callee);
         bool ok = body_matches(text, pattern);
         if (!ok)
             return text_format(

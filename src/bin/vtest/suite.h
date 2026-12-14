@@ -251,6 +251,22 @@ struct SuiteRegistration {
 Suite *suite_first();
 
 char *text_dup(const char *s);
+/* a T copied out of bytes at an offset: no pointer into the bytes is cast to T * (they need not be aligned) */
+template <class T> T load_at(const char *bytes, size_t offset)
+{
+    T value{};
+    memcpy(&value, bytes + offset, sizeof value);
+    return value;
+}
+/* the text for a condition: both operands are evaluated, so they are literals or plain variables */
+inline const char *choose_text(bool condition, const char *when_true,
+                               const char *when_false)
+{
+    if (condition)
+        return when_true;
+    return when_false;
+}
+
 VFORMAT(1, 2) char *text_format(const char *format, ...);
 char *file_text(
     const char *path,

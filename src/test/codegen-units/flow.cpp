@@ -69,14 +69,14 @@ static uint32_t random_word(uint32_t *state)
     *state = *state * UINT32_C(1664525) + UINT32_C(1013904223);
     return *state;
 }
-int main(void)
+int main()
 {
-    EmFlowGraph graph = {0};
-    EmFlowLive live = {0};
+    EmFlowGraph graph = {.blocks=0};
+    EmFlowLive live = {.in=nullptr};
     /* Diamond with a loop, duplicate edge, disconnected self-loop and exit. */
-    const EmFlowEdge edges[] = {{0,1},{0,2},{1,3},{2,3},{3,1},{4,4},{0,1}};
+    const EmFlowEdge edges[] = {{.from=0,.to=1},{.from=0,.to=2},{.from=1,.to=3},{.from=2,.to=3},{.from=3,.to=1},{.from=4,.to=4},{.from=0,.to=1}};
     const EmFlowTransfer transfers[] = {
-        {1,2,0}, {2,4,0}, {4,2,0}, {8,1,16}, {32,64,128}, {256,512,1024}
+        {.use=1,.def=2,.exit=0}, {.use=2,.def=4,.exit=0}, {.use=4,.def=2,.exit=0}, {.use=8,.def=1,.exit=16}, {.use=32,.def=64,.exit=128}, {.use=256,.def=512,.exit=1024}
     };
     assert(em_flow_build(&graph,6,edges,7,true));
     adjacency(&graph,edges,7);
@@ -85,7 +85,7 @@ int main(void)
     assert(live.in[0]==29 && live.out[0]==30);
     assert(live.in[1]==26 && live.in[2]==28 && live.in[3]==26);
     assert(live.in[4]==160 && live.in[5]==1280);
-    uint32_t exact = (uint32_t)live.work;
+    auto exact = static_cast<uint32_t>(live.work);
     assert(exact > 1);
     /* A truncated analysis cannot publish partial facts, even after success.
        Reusing the same storage must recover the complete answer afterward. */
@@ -96,20 +96,20 @@ int main(void)
     compare(&live,6,edges,7,transfers);
     /* Invalid topology must invalidate a previous graph rather than expose
        its old adjacency to a new function. */
-    const EmFlowEdge invalid[] = {{0,6}};
+    const EmFlowEdge invalid[] = {{.from=0,.to=6}};
     assert(!em_flow_build(&graph,6,invalid,1,true) && !graph.valid);
     assert(!em_flow_liveness(&graph,transfers,&live,10000) && !live.valid);
-    assert(!em_flow_build(&graph,1,NULL,1,true) && !graph.valid);
-    assert(!em_flow_build(&graph,0,NULL,0,true) && !graph.valid);
-    assert(!em_flow_build(&graph,UINT32_MAX,NULL,0,true) && !graph.valid);
+    assert(!em_flow_build(&graph,1,nullptr,1,true) && !graph.valid);
+    assert(!em_flow_build(&graph,0,nullptr,0,true) && !graph.valid);
+    assert(!em_flow_build(&graph,UINT32_MAX,nullptr,0,true) && !graph.valid);
     assert(em_flow_build(&graph,6,edges,7,false) && !graph.has_pred);
     assert(!em_flow_liveness(&graph,transfers,&live,10000) && !live.valid);
     /* Single block, no edges: an exit value killed in the block is not live
        on entry, whereas an explicit use remains live even when also defined. */
-    const EmFlowTransfer singleton[] = {{UINT64_C(1)<<63,~UINT64_C(0),7}};
-    assert(em_flow_build(&graph,1,NULL,0,true));
+    const EmFlowTransfer singleton[] = {{.use=UINT64_C(1)<<63,.def=~UINT64_C(0),.exit=7}};
+    assert(em_flow_build(&graph,1,nullptr,0,true));
     assert(em_flow_liveness(&graph,singleton,&live,10000));
-    compare(&live,1,NULL,0,singleton);
+    compare(&live,1,nullptr,0,singleton);
     assert(live.in[0]==(UINT64_C(1)<<63) && live.out[0]==7);
     /* Bounded deterministic coverage changes numbering, loops, duplicate
        edges and use/kill/exit combinations without copying solver logic. */
@@ -123,9 +123,9 @@ int main(void)
             generated[j].to=random_word(&random)%n;
         }
         for (uint32_t b=0;b<n;++b) {
-            t[b].use=((uint64_t)random_word(&random)<<32)|random_word(&random);
-            t[b].def=((uint64_t)random_word(&random)<<32)|random_word(&random);
-            t[b].exit=((uint64_t)random_word(&random)<<32)|random_word(&random);
+            t[b].use=(static_cast<uint64_t>(random_word(&random))<<32)|random_word(&random);
+            t[b].def=(static_cast<uint64_t>(random_word(&random))<<32)|random_word(&random);
+            t[b].exit=(static_cast<uint64_t>(random_word(&random))<<32)|random_word(&random);
         }
         assert(em_flow_build(&graph,n,generated,ne,true));
         adjacency(&graph,generated,ne);

@@ -27,19 +27,25 @@ struct Variant {
 };
 
 const std::array<Variant, 9> variants = {{
-    {"O0", {"-O0", "", ""}, false},
-    {"O1", {"-O1", "", ""}, true},
-    {"O2", {"-O2", "", ""}, true},
-    {"O3", {"-O3", "", ""}, true},
-    {"no-cfi", {"-O2", "-fno-asynchronous-unwind-tables", ""}, true},
-    {"O0-explicit", {"-O0", "-fomit-frame-pointer", ""}, true},
-    {"keep", {"-O2", "-fno-omit-frame-pointer", ""}, false},
-    {"last-omit",
-     {"-O2", "-fno-omit-frame-pointer", "-fomit-frame-pointer"},
-     true},
-    {"last-keep",
-     {"-O2", "-fomit-frame-pointer", "-fno-omit-frame-pointer"},
-     false},
+    {.name = "O0", .flags = {"-O0", "", ""}, .omit = false},
+    {.name = "O1", .flags = {"-O1", "", ""}, .omit = true},
+    {.name = "O2", .flags = {"-O2", "", ""}, .omit = true},
+    {.name = "O3", .flags = {"-O3", "", ""}, .omit = true},
+    {.name = "no-cfi",
+     .flags = {"-O2", "-fno-asynchronous-unwind-tables", ""},
+     .omit = true},
+    {.name = "O0-explicit",
+     .flags = {"-O0", "-fomit-frame-pointer", ""},
+     .omit = true},
+    {.name = "keep",
+     .flags = {"-O2", "-fno-omit-frame-pointer", ""},
+     .omit = false},
+    {.name = "last-omit",
+     .flags = {"-O2", "-fno-omit-frame-pointer", "-fomit-frame-pointer"},
+     .omit = true},
+    {.name = "last-keep",
+     .flags = {"-O2", "-fomit-frame-pointer", "-fno-omit-frame-pointer"},
+     .omit = false},
 }};
 
 struct Context {
@@ -52,7 +58,7 @@ Context context;
 
 bool framed(const char *text)
 {
-    return regex_search(regex_compile("\\bpushq\\s+%rbp\\b", nullptr), text,
+    return regex_search(regex_compile(R"(\bpushq\s+%rbp\b)", nullptr), text,
                         strlen(text));
 }
 

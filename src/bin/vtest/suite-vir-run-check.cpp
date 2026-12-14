@@ -73,7 +73,7 @@ uint64_t sample(Kind kind, uint64_t *state)
                 static_cast<int64_t>(splitmix(state) % 2000000) - 1000000) /
             1000.0;
     if (kind == Kind::F32) {
-        float f = static_cast<float>(x);
+        auto f = static_cast<float>(x);
         uint32_t bits = 0;
         memcpy(&bits, &f, 4);
         return bits;
@@ -159,7 +159,7 @@ bool signature_of(const char *unit, const char *name, Signature *sig)
 
 bool has_call(const char *unit)
 {
-    const char *pattern = "^\\s*(\\S+ = )?(call|invoke)\\b";
+    const char *pattern = R"(^\s*(\S+ = )?(call|invoke)\b)";
     Regex *r = regex_compile(pattern, nullptr);
     for (const char *line = unit; *line;) {
         const char *eol = strchr(line, '\n');
@@ -181,24 +181,30 @@ bool read_object(const char *image, size_t size, Array<char *> *globals,
 {
     if (size < sizeof(Elf64_Ehdr))
         return false;
-    const auto *eh = reinterpret_cast<const Elf64_Ehdr *>(image);
-    const auto *sh = reinterpret_cast<const Elf64_Shdr *>(image + eh->e_shoff);
-    const char *names = image + sh[eh->e_shstrndx].sh_offset;
-    for (int i = 0; i < eh->e_shnum; i++) {
-        const char *n = names + sh[i].sh_name;
+    const auto eh = load_at<Elf64_Ehdr>(image, 0);
+    const auto names_header = load_at<Elf64_Shdr>(
+        image, eh.e_shoff + eh.e_shstrndx * sizeof(Elf64_Shdr));
+    const char *names = image + names_header.sh_offset;
+    for (int i = 0; i < eh.e_shnum; i++) {
+        const auto sh = load_at<Elf64_Shdr>(
+            image, eh.e_shoff + static_cast<size_t>(i) * sizeof(Elf64_Shdr));
+        const char *n = names + sh.sh_name;
         if (!strncmp(n, ".init_array", 11) || !strncmp(n, ".fini_array", 11) ||
             !strncmp(n, ".ctors", 6))
             *constructors = true;
-        if (sh[i].sh_type != SHT_SYMTAB)
+        if (sh.sh_type != SHT_SYMTAB)
             continue;
-        const auto *syms =
-            reinterpret_cast<const Elf64_Sym *>(image + sh[i].sh_offset);
-        const char *strings = image + sh[sh[i].sh_link].sh_offset;
-        size_t count = sh[i].sh_size / sizeof(Elf64_Sym);
-        for (size_t k = 0; k < count; k++)
-            if (ELF64_ST_BIND(syms[k].st_info) == STB_GLOBAL &&
-                ELF64_ST_TYPE(syms[k].st_info) == STT_FUNC && syms[k].st_shndx)
-                globals->add() = text_dup(strings + syms[k].st_name);
+        const auto strings_header = load_at<Elf64_Shdr>(
+            image, eh.e_shoff + sh.sh_link * sizeof(Elf64_Shdr));
+        const char *strings = image + strings_header.sh_offset;
+        size_t count = sh.sh_size / sizeof(Elf64_Sym);
+        for (size_t k = 0; k < count; k++) {
+            const auto sym =
+                load_at<Elf64_Sym>(image, sh.sh_offset + k * sizeof(Elf64_Sym));
+            if (ELF64_ST_BIND(sym.st_info) == STB_GLOBAL &&
+                ELF64_ST_TYPE(sym.st_info) == STT_FUNC && sym.st_shndx)
+                globals->add() = text_dup(strings + sym.st_name);
+        }
     }
     return true;
 }
@@ -424,8 +430,11 @@ char *judge(void *ctx, int index)
             cases.add() = cs;
         }
     }
-    if (!cases.n)
-        return problems[0] ? problems : nullptr;
+    if (!cases.n) {
+        if (problems[0])
+            return problems;
+        return nullptr;
+    }
     Array<char> src;
     put(&src, "extern int printf(const char *, ...);\nextern int fflush(void "
               "*);\nextern int fork(void);\n"
@@ -516,9 +525,12 @@ char *judge(void *ctx, int index)
     std::array<char *, 2> objects = {caller_o, object};
     NativeResult r = native_link_and_run(c->host, c->work, tag, objects.data(),
                                          2, nullptr, 0, false);
-    if (r.why)
-        return problems[0] ? problems
-                           : nullptr; /* (the suites' runtime is not linked) */
+    if (r.why) {
+        /* (the suites' runtime is not linked) */
+        if (problems[0])
+            return problems;
+        return nullptr;
+    }
     for (int i = 0; i < cases.n; i++) {
         const Case &cs = cases[i];
         char *prefix = text_format("\n%d ", i);
@@ -545,12 +557,14 @@ char *judge(void *ctx, int index)
             char *more = text_format("%s%s: interpreter %s:%#llx, native %s\n",
                                      problems, cs.function, cs.type,
                                      static_cast<unsigned long long>(cs.want),
-                                     present ? "other" : "missing");
+                                     choose_text(present, "other", "missing"));
             free(problems);
             problems = more;
         }
     }
-    return problems[0] ? problems : nullptr;
+    if (problems[0])
+        return problems;
+    return nullptr;
 }
 
 int run_suite(const Host &h, const Options &o)

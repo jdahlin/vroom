@@ -218,7 +218,9 @@ void marked_lines(const char *source, const char *mark, Array<Row> *found)
         for (char *line = file; file && *line;) {
             number++;
             char *end = strchr(line, '\n');
-            size_t n = end ? static_cast<size_t>(end - line) : strlen(line);
+            size_t n = strlen(line);
+            if (end)
+                n = static_cast<size_t>(end - line);
             while (n && (line[n - 1] == ' ' || line[n - 1] == '\t' ||
                          line[n - 1] == '\r'))
                 n--;
@@ -291,7 +293,8 @@ void collect_cxx_debug_lines(const Host &h, const Options &o, Collected *out)
         for (int direct = 0; direct < 2; direct++) {
             Case &c =
                 case_add(out, "cxx-debug-lines",
-                         text_format("%s%s", names[i], direct ? " direct" : ""),
+                         text_format("%s%s", names[i],
+                                     choose_text(direct != 0, " direct", "")),
                          path, o, true);
             c.cwd = directory;
             for (char *q = c.id; *q; q++)
@@ -303,11 +306,12 @@ void collect_cxx_debug_lines(const Host &h, const Options &o, Collected *out)
                 if (direct)
                     argv.add() = text_dup("-fvir-cxx=only");
                 argv.add() = text_dup("-g");
-                argv.add() = text_dup(level ? "-O0" : "-O2");
+                argv.add() = text_dup(choose_text(level != 0, "-O0", "-O2"));
                 argv.add() = text_dup("-c");
                 argv.add() = text_dup(names[i]);
                 argv.add() = text_dup("-o");
-                argv.add() = text_dup(level ? "@OBJECT@" : "@ALT_OBJECT@");
+                argv.add() = text_dup(
+                    choose_text(level != 0, "@OBJECT@", "@ALT_OBJECT@"));
                 Probe &p = probe_add(&c, argv.v, argv.n, nullptr);
                 if (level) {
                     p.verify = debug_lines_verify;

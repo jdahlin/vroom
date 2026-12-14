@@ -10,6 +10,7 @@
  * shows as the sanitizer's report.  The unchanged inputs must link.
  */
 #include "collect.h"
+#include <algorithm>
 #include <array>
 #include <stdint.h>
 #include <stdio.h>
@@ -33,7 +34,10 @@ Bytes bytes_read(const char *path)
     Bytes b;
     size_t n = 0;
     char *text = file_text(path, &n);
-    b.data = reinterpret_cast<uint8_t *>(text);
+    b.data = static_cast<uint8_t *>(malloc(std::max<size_t>(n, 1)));
+    if (n)
+        memcpy(b.data, text, n);
+    free(text);
     b.size = n;
     return b;
 }
@@ -52,7 +56,7 @@ Bytes put(const Bytes &b, size_t offset, int width, uint64_t value)
 {
     Bytes r;
     r.size = b.size;
-    r.data = static_cast<uint8_t *>(malloc(b.size ? b.size : 1));
+    r.data = static_cast<uint8_t *>(malloc(std::max<size_t>(b.size, 1)));
     memcpy(r.data, b.data, b.size);
     for (int i = 0; i < width && offset + static_cast<size_t>(i) < r.size; i++)
         r.data[offset + static_cast<size_t>(i)] =
@@ -63,8 +67,7 @@ Bytes put(const Bytes &b, size_t offset, int width, uint64_t value)
 Bytes prefix(const Bytes &b, size_t n)
 {
     Bytes r = put(b, 0, 0, 0);
-    if (n < r.size)
-        r.size = n;
+    r.size = std::min(n, r.size);
     return r;
 }
 
@@ -78,10 +81,10 @@ Bytes patch(const Bytes &b, size_t offset, const char *with, size_t n)
 }
 
 struct Generator {
-    char *directory;
-    Collected *out;
-    const Options *options;
-    const char *object_path;
+    char *directory = nullptr;
+    Collected *out = nullptr;
+    const Options *options = nullptr;
+    const char *object_path = nullptr;
     int count = 0;
 };
 

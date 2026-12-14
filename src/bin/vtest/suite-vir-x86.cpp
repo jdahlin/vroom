@@ -175,7 +175,7 @@ char *run_object(const Context *c, const char *tag, const char *object,
 
 char *expand(const char *pattern)
 {
-    const char *transfer = "\\b(?:call\\w*|jmp(?=\\s+[A-Za-z_]))\\s+";
+    const char *transfer = R"(\b(?:call\w*|jmp(?=\s+[A-Za-z_]))\s+)";
     Array<char> out;
     for (const char *p = pattern; *p;) {
         if (!strncmp(p, "@T@", 3)) {
@@ -339,11 +339,11 @@ char *judge_diagnostics(Context *c)
     for (const char *mode : {"filtered", "map", "probe"}) {
         Array<char *> flags;
         flags.add() = text_dup("-fvir-map");
-        flags.add() =
-            text_format("-fvir-probe=%s", !strcmp(mode, "probe") ? "255" : "0");
+        flags.add() = text_format(
+            "-fvir-probe=%s", choose_text(!strcmp(mode, "probe"), "255", "0"));
         flags.add() = text_format("-fvir-map-function=%s",
-                                  !strcmp(mode, "filtered") ? "absent_function"
-                                                            : "vx_stack");
+                                  choose_text(!strcmp(mode, "filtered"),
+                                              "absent_function", "vx_stack"));
         char *s = text_format("%s/d-%s.s", c->work, mode);
         char *o = text_format("%s/d-%s.o", c->work, mode);
         char *diagnostic = nullptr;
@@ -467,9 +467,10 @@ char *judge_cxx_direct(Context *c)
         const char *file, *text;
     };
     for (const Refusal &f :
-         {Refusal{"refused.cpp", "a vector output of asm goto"},
-          Refusal{"polymorphic.cpp", "trivially copyable"},
-          Refusal{"handler-goto.cpp", "shall not leave or enter"}}) {
+         {Refusal{.file = "refused.cpp", .text = "a vector output of asm goto"},
+          Refusal{.file = "polymorphic.cpp", .text = "trivially copyable"},
+          Refusal{.file = "handler-goto.cpp",
+                  .text = "shall not leave or enter"}}) {
         Array<char *> none;
         cxx_compile(c, &none, f.file, "-c",
                     text_format("%s/refusal.o", c->work), &status, &report);

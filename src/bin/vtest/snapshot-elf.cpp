@@ -107,10 +107,9 @@ char *elf_data_text(const char *path, bool x87_padding_masked)
                 continue;
             const char *name = file + strings.sh_offset + sym.st_name;
             char *hex = text_dup("");
-            const auto *bytes = reinterpret_cast<const unsigned char *>(
-                file + data.sh_offset + sym.st_value);
+            const char *bytes = file + data.sh_offset + sym.st_value;
             for (uint64_t b = 0; b < sym.st_size; b++) {
-                unsigned value = bytes[b];
+                unsigned value = static_cast<unsigned char>(bytes[b]);
                 if (x87_padding_masked && b % 16 >= 10 &&
                     (!strcmp(name, "lit") || !strcmp(name, "ex_ld")))
                     value = 0;
@@ -299,7 +298,7 @@ char *elf_summary_text(const char *path, bool sections_only)
                                  ELF64_R_SYM(r.r_info) * sizeof sym,
                              &sym))
                     continue;
-                uint32_t type = static_cast<uint32_t>(ELF64_R_TYPE(r.r_info));
+                auto type = static_cast<uint32_t>(ELF64_R_TYPE(r.r_info));
                 if (!std::binary_search(got_or_tls_types.begin(),
                                         got_or_tls_types.end(), type))
                     continue;

@@ -2,9 +2,9 @@
 #include "codegen/rec/slots.cpp"
 /* the file alone: the job's failure path is not linked */
 namespace common { void out_of_memory() { __builtin_trap(); } }
-typedef struct { uint32_t id; int64_t off; uint32_t size; } test_access;
+using test_access = struct { uint32_t id; int64_t off; uint32_t size; };
 static uint32_t seed = 0x11223344;
-static unsigned next(void) { seed ^= seed << 13; seed ^= seed >> 17; seed ^= seed << 5; return seed; }
+static unsigned next() { seed ^= seed << 13; seed ^= seed >> 17; seed ^= seed << 5; return seed; }
 static bool intersects(test_access a, test_access b) { return a.off < b.off+b.size && b.off < a.off+a.size; }
 static void check(RecordSlotCells *s, test_access *a, unsigned n, unsigned escaped)
 {
@@ -33,9 +33,9 @@ static void check(RecordSlotCells *s, test_access *a, unsigned n, unsigned escap
     }
     }
 }
-int main(void)
+int main()
 {
-    RecordSlotCells s={0};
+    RecordSlotCells s={.allocations=nullptr};
     /* Offset reuse is not allocation identity. Adjacent cells do not overlap.
      * Width changes and containment invalidate all intersecting exact cells.
      * An observable (ID 0) test_access poisons even a cell with no surviving load.
@@ -45,18 +45,18 @@ int main(void)
     for (unsigned n=15;n<=17;n++) {
         test_access edges[20];
         for (unsigned k=0;k<n;k++)
-            edges[k]=(test_access){1,(int64_t)(n-k)*8,4};
-        edges[n]=(test_access){0,8,1};
+            edges[k]=(test_access){.id=1,.off=static_cast<int64_t>(n-k)*8,.size=4};
+        edges[n]=(test_access){.id=0,.off=8,.size=1};
         check(&s,edges,n+1,0);
     }
-    test_access written[]={ {1,-16,8},{1,-16,8},{2,-16,8},{3,0,8},{3,8,8},
-                        {4,0,8},{4,2,2},{4,7,2},{5,32,8},{0,39,1},
-                        {6,64,8},{0,72,1},{7,80,8},{8,88,8} };
+    test_access written[]={ {.id=1,.off=-16,.size=8},{.id=1,.off=-16,.size=8},{.id=2,.off=-16,.size=8},{.id=3,.off=0,.size=8},{.id=3,.off=8,.size=8},
+                        {.id=4,.off=0,.size=8},{.id=4,.off=2,.size=2},{.id=4,.off=7,.size=2},{.id=5,.off=32,.size=8},{.id=0,.off=39,.size=1},
+                        {.id=6,.off=64,.size=8},{.id=0,.off=72,.size=1},{.id=7,.off=80,.size=8},{.id=8,.off=88,.size=8} };
     check(&s,written,sizeof(written)/sizeof(*written),(1u<<7)|(1u<<8));
     /* Exact duplicate poison ranges may coalesce; same-offset wider ranges
      * must still poison cells beyond the earlier narrow range. */
-    test_access poison[]={ {1,4,4},{2,8,4},{0,0,1},{0,0,1},
-                           {0,0,8},{0,0,8},{0,8,1},{0,8,1} };
+    test_access poison[]={ {.id=1,.off=4,.size=4},{.id=2,.off=8,.size=4},{.id=0,.off=0,.size=1},{.id=0,.off=0,.size=1},
+                           {.id=0,.off=0,.size=8},{.id=0,.off=0,.size=8},{.id=0,.off=8,.size=1},{.id=0,.off=8,.size=1} };
     check(&s,poison,sizeof(poison)/sizeof(*poison),0);
     assert(s.write_count == 3);
     check(&s,written,sizeof(written)/sizeof(*written),(1u<<7)|(1u<<8));
@@ -68,12 +68,12 @@ int main(void)
      */
     for (unsigned trial=0;trial<400;trial++) {
         test_access a[48];
-        a[0]=(test_access){1,0,8};
+        a[0]=(test_access){.id=1,.off=0,.size=8};
         for (unsigned k=1;k<48;k++)
-            a[k]=(test_access){next()%9,(int64_t)(next()%96)-48,1u<<(next()%4)};
+            a[k]=(test_access){.id=next()%9,.off=static_cast<int64_t>(next()%96)-48,.size=1u<<(next()%4)};
         /* Include duplicate poison runs in the randomized interval oracle. */
         if (!(trial % 3)) {
-            a[1]=(test_access){0,(int64_t)(next()%96)-48,1u<<(next()%4)};
+            a[1]=(test_access){.id=0,.off=static_cast<int64_t>(next()%96)-48,.size=1u<<(next()%4)};
             a[2]=a[3]=a[1];
         }
         check(&s,a,48,next()&0x1fe);

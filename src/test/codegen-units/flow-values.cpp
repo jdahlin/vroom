@@ -1,9 +1,9 @@
 #include <assert.h>
 #include "codegen/flow/values.cpp"
-int main(void)
+int main()
 {
- EmValueTable t = {0};
- EmValueKey a = {1, 2, 3, 4, 5}, b = a;
+ EmValueTable t = {.entries[0].key.operation=0};
+ EmValueKey a = {.operation=1, .type=2, .left=3, .right=4, .immediate=5}, b = a;
  assert(!em_values_lookup(&t, a));
  em_values_reset(&t, 100);
  assert(!em_values_lookup(&t, a));

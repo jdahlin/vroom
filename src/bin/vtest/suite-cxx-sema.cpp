@@ -15,6 +15,7 @@
 // a listed one that no longer happens fails) and clang-accepted.txt.  The claim checks that ask clang about
 // generated claim text (declared, types, lookup, layout, symbols, lowering) are bench/cxx-sema.py, a developer tool.
 #include "check.h"
+#include <algorithm>
 #include <array>
 #include <dirent.h>
 #include <stdio.h>
@@ -501,7 +502,7 @@ const char *position_parse(const char *start, std::array<char, 256> *file,
         l0--;
     if (l0 == start || l0[-1] != ':' || l0 == lcolon)
         return nullptr;
-    size_t n = static_cast<size_t>(l0 - 1 - start);
+    auto n = static_cast<size_t>(l0 - 1 - start);
     if (n >= file->size())
         n = file->size() - 1;
     memcpy(file->data(), start, n);
@@ -694,8 +695,7 @@ void layout_check(const SemaRun &r, const char *name, const char *claims,
                             sizes_tuple(cl.sizes), sizes_tuple(theirs->sizes));
         } else {
             int common = cl.components.n;
-            if (theirs->components.n < common)
-                common = theirs->components.n;
+            common = std::min(theirs->components.n, common);
             for (int k = 0; k < common && !why; k++)
                 if (strcmp(cl.components.v[k], theirs->components.v[k]))
                     why = text_format("%s, clang %s",
@@ -816,8 +816,7 @@ char *line_prefix(const char *text, int row, int column)
     size_t n = strlen(p);
     if (eol)
         n = static_cast<size_t>(eol - p);
-    if (static_cast<size_t>(column - 1) < n)
-        n = static_cast<size_t>(column - 1);
+    n = std::min(static_cast<size_t>(column - 1), n);
     return text_format("%.*s", static_cast<int>(n), p);
 }
 
@@ -1117,7 +1116,7 @@ char *judge_sema(void *, int index)
         const char *space = strchr(line, ' ');
         if (!colon || !space || colon > space)
             continue;
-        size_t rel_length = static_cast<size_t>(colon - line);
+        auto rel_length = static_cast<size_t>(colon - line);
         if (rel_length != strlen(r.rel) || strncmp(line, r.rel, rel_length))
             continue;
         if (strcmp(space + 1,

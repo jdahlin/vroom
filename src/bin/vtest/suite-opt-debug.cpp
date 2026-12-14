@@ -29,12 +29,12 @@ struct Marker {
     int line;
 };
 
-const std::array<Marker, 6> markers = {{{22222, 201},
-                                        {33333, 301},
-                                        {44444, 501},
-                                        {55555, 710},
-                                        {66666, 810},
-                                        {77777, 910}}};
+const std::array<Marker, 6> markers = {{{.value = 22222, .line = 201},
+                                        {.value = 33333, .line = 301},
+                                        {.value = 44444, .line = 501},
+                                        {.value = 55555, .line = 710},
+                                        {.value = 66666, .line = 810},
+                                        {.value = 77777, .line = 910}}};
 
 bool word_char(char c)
 {
@@ -69,16 +69,19 @@ bool text_section(const char *image, size_t size, const char **bytes,
 {
     if (size < sizeof(Elf64_Ehdr))
         return false;
-    const auto *eh = reinterpret_cast<const Elf64_Ehdr *>(image);
-    const auto *sections =
-        reinterpret_cast<const Elf64_Shdr *>(image + eh->e_shoff);
-    const char *names = image + sections[eh->e_shstrndx].sh_offset;
-    for (int i = 0; i < eh->e_shnum; i++)
-        if (!strcmp(names + sections[i].sh_name, ".text")) {
-            *bytes = image + sections[i].sh_offset;
-            *length = sections[i].sh_size;
+    const auto eh = load_at<Elf64_Ehdr>(image, 0);
+    const auto names_header = load_at<Elf64_Shdr>(
+        image, eh.e_shoff + eh.e_shstrndx * sizeof(Elf64_Shdr));
+    const char *names = image + names_header.sh_offset;
+    for (int i = 0; i < eh.e_shnum; i++) {
+        const auto section = load_at<Elf64_Shdr>(
+            image, eh.e_shoff + static_cast<size_t>(i) * sizeof(Elf64_Shdr));
+        if (!strcmp(names + section.sh_name, ".text")) {
+            *bytes = image + section.sh_offset;
+            *length = section.sh_size;
             return true;
         }
+    }
     return false;
 }
 

@@ -3,7 +3,7 @@
 int (*pp::builtin_known)(const char *);
 bool cc::library_builtin_is_known(const char *name) { (void)name; return false; }
 using namespace cc;
-int main(void) {
+int main() {
  unsigned count = 0;
  for (int i = 0; builtin_name_get(i); i++) {
   const char *s = builtin_name_get(i);

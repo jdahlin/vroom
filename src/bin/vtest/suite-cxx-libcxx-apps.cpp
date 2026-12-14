@@ -28,12 +28,13 @@ AppsContext apps;
 
 bool deep(const char *name)
 {
+    bool found = false;
     for (const char *d : std::array<const char *, 5>{
              "vector.cpp", "string.cpp", "algorithm.cpp", "memory.cpp",
              "optional.cpp"})
         if (!strcmp(name, d))
-            return true;
-    return false;
+            found = true;
+    return found;
 }
 
 char *judge_apps(void *, int index)

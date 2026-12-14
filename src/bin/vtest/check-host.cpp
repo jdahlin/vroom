@@ -12,6 +12,7 @@
  * on in the same commit.  A rule is a hand-written matcher at one text position; one pass over a
  * file's text (comments and literals blanked) offers each position to the rules.
  */
+#include <algorithm>
 #include <array>
 #include <stdio.h>
 #include "source-check.h"
@@ -175,7 +176,7 @@ constexpr std::array<RuleInfo, rule_count> rules = {{
 struct Hit {
     char *file;
     int line;
-    char text[52];
+    std::array<char, 52> text;
 };
 
 struct Tally {
@@ -185,13 +186,13 @@ struct Tally {
 
 /* one text being scanned: the buffer, the end, and per-rule end of the last match */
 struct Scan {
-    const char *t;
-    const char *end;
-    std::array<const char *, rule_count> cursor;
-    const SourceFile *file;
-    bool host; /* a directory that may name the host */
-    std::array<Tally, rule_count> *tallies;
-    LineCounter lines;
+    const char *t = nullptr;
+    const char *end = nullptr;
+    std::array<const char *, rule_count> cursor = {};
+    const SourceFile *file = nullptr;
+    bool host = false; /* a directory that may name the host */
+    std::array<Tally, rule_count> *tallies = nullptr;
+    LineCounter lines = {};
 };
 
 bool word_begins(const Scan &s, const char *p)
@@ -226,10 +227,9 @@ void record(Scan &s, Rule rule, const char *from, const char *to)
         from++;
     while (to > from && is_space(to[-1]))
         to--;
-    size_t n = static_cast<size_t>(to - from);
-    if (n > 50)
-        n = 50;
-    memcpy(h.text, from, n);
+    auto n = static_cast<size_t>(to - from);
+    n = std::min<size_t>(n, 50);
+    memcpy(h.text.data(), from, n);
     h.text[n] = 0;
 }
 
@@ -281,7 +281,7 @@ void rule_underscore_anywhere(Scan &s, const char *p)
 void rule_word(Scan &s, const char *p)
 {
     const char *stop = word_end(p, s.end);
-    size_t n = static_cast<size_t>(stop - p);
+    auto n = static_cast<size_t>(stop - p);
     if (word_is(p, n, "_MSC_VER") &&
         free_to_match(s, Rule::DeclspecOrMsKeyword, p))
         record(s, Rule::DeclspecOrMsKeyword, p, stop);
@@ -368,7 +368,7 @@ const char *long_tail(const Scan &s, const char *q)
     if (q >= s.end || !is_space(*q))
         return nullptr;
     q = skip_space_to(s, q);
-    const char *attempts[2] = {nullptr, q};
+    std::array<const char *, 2> attempts = {nullptr, q};
     const char *i = literal(q, s.end, "int");
     if (i && i < s.end && is_space(*i))
         attempts[0] = skip_space_to(s, i);
@@ -388,7 +388,7 @@ const char *long_tail(const Scan &s, const char *q)
 void rule_word_more(Scan &s, const char *p)
 {
     const char *stop = word_end(p, s.end);
-    size_t n = static_cast<size_t>(stop - p);
+    auto n = static_cast<size_t>(stop - p);
     /* \b(?:unsigned\s+)?long\s+(?:int\s+)?\w+\s*[;=,)] */
     const char *after_long = nullptr;
     if (word_is(p, n, "unsigned") && stop < s.end && is_space(*stop)) {
@@ -525,7 +525,7 @@ void rule_hash(Scan &s, const char *p)
     const char *i = literal(q, s.end, "if");
     if (!i)
         return;
-    const char *tails[2] = {nullptr, i};
+    std::array<const char *, 2> tails = {nullptr, i};
     if (const char *d = literal(i, s.end, "def"))
         tails[0] = d;
     else if (const char *nd = literal(i, s.end, "ndef"))
@@ -603,8 +603,7 @@ void rule_bracket(Scan &s, const char *p)
     while (r > s.t && is_space(r[-1]))
         r--;
     const char *lo = r;
-    if (s.cursor[static_cast<size_t>(Rule::ArrayDesignator)] > lo)
-        lo = s.cursor[static_cast<size_t>(Rule::ArrayDesignator)];
+    lo = std::max(s.cursor[static_cast<size_t>(Rule::ArrayDesignator)], lo);
     const char *start = nullptr;
     if (lo == s.t || lo[-1] == '\n') {
         start = lo;
@@ -811,12 +810,12 @@ int run_host(Context &c)
         if (c.verbose)
             for (int k = 0; k < t.hits.n; k++)
                 c.print("        %s:%d  %s", t.hits.v[k].file, t.hits.v[k].line,
-                        t.hits.v[k].text);
+                        t.hits.v[k].text.data());
         if (t.count && info.enforced) {
             failed = true;
             for (int k = 0; k < t.hits.n && k < 20; k++)
                 c.print("        %s:%d  %s", t.hits.v[k].file, t.hits.v[k].line,
-                        t.hits.v[k].text);
+                        t.hits.v[k].text.data());
         }
     }
     return verdict(failed && c.check);

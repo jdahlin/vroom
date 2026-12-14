@@ -28,14 +28,26 @@ struct Mode {
 };
 
 const std::array<Mode, 5> modes = {{
-    {"pie", {"-fPIE", ""}, true, {"", "", ""}},
-    {"nopie", {"-fno-pic", ""}, false, {"", "", ""}},
-    {"now", {"-fPIE", ""}, true, {"-z", "now", ""}},
-    {"pic", {"-fPIC", ""}, true, {"", "", ""}},
-    {"rdyn",
-     {"-fPIE", "-ffunction-sections"},
-     true,
-     {"--export-dynamic", "--gc-sections", ""}},
+    {.name = "pie",
+     .compile = {"-fPIE", ""},
+     .pie = true,
+     .link = {"", "", ""}},
+    {.name = "nopie",
+     .compile = {"-fno-pic", ""},
+     .pie = false,
+     .link = {"", "", ""}},
+    {.name = "now",
+     .compile = {"-fPIE", ""},
+     .pie = true,
+     .link = {"-z", "now", ""}},
+    {.name = "pic",
+     .compile = {"-fPIC", ""},
+     .pie = true,
+     .link = {"", "", ""}},
+    {.name = "rdyn",
+     .compile = {"-fPIE", "-ffunction-sections"},
+     .pie = true,
+     .link = {"--export-dynamic", "--gc-sections", ""}},
 }};
 
 struct Context {
@@ -51,14 +63,14 @@ Context context;
 /* the file offset of a virtual address, by the PT_LOAD headers; -1 outside */
 long file_offset(const char *image, size_t size, unsigned long address)
 {
-    const auto *eh = reinterpret_cast<const Elf64_Ehdr *>(image);
-    for (int i = 0; i < eh->e_phnum; i++) {
-        const auto *ph = reinterpret_cast<const Elf64_Phdr *>(
-            image + eh->e_phoff + static_cast<size_t>(i) * eh->e_phentsize);
-        if (ph->p_type == PT_LOAD && address >= ph->p_vaddr &&
-            address < ph->p_vaddr + ph->p_filesz &&
-            ph->p_offset + (address - ph->p_vaddr) < size)
-            return static_cast<long>(ph->p_offset + (address - ph->p_vaddr));
+    const auto eh = load_at<Elf64_Ehdr>(image, 0);
+    for (int i = 0; i < eh.e_phnum; i++) {
+        const auto ph = load_at<Elf64_Phdr>(
+            image, eh.e_phoff + static_cast<size_t>(i) * eh.e_phentsize);
+        if (ph.p_type == PT_LOAD && address >= ph.p_vaddr &&
+            address < ph.p_vaddr + ph.p_filesz &&
+            ph.p_offset + (address - ph.p_vaddr) < size)
+            return static_cast<long>(ph.p_offset + (address - ph.p_vaddr));
     }
     return -1;
 }
@@ -68,36 +80,45 @@ char *check_dynamic(const char *image, size_t size)
 {
     if (size < sizeof(Elf64_Ehdr) || memcmp(image, ELFMAG, SELFMAG))
         return text_dup("not an ELF image");
-    const auto *eh = reinterpret_cast<const Elf64_Ehdr *>(image);
-    const Elf64_Phdr *dynamic = nullptr;
-    for (int i = 0; i < eh->e_phnum; i++) {
-        const auto *ph = reinterpret_cast<const Elf64_Phdr *>(
-            image + eh->e_phoff + static_cast<size_t>(i) * eh->e_phentsize);
-        if (ph->p_type == PT_DYNAMIC)
+    const auto eh = load_at<Elf64_Ehdr>(image, 0);
+    Elf64_Phdr dynamic = {};
+    bool has_dynamic = false;
+    for (int i = 0; i < eh.e_phnum; i++) {
+        const auto ph = load_at<Elf64_Phdr>(
+            image, eh.e_phoff + static_cast<size_t>(i) * eh.e_phentsize);
+        if (ph.p_type == PT_DYNAMIC) {
             dynamic = ph;
+            has_dynamic = true;
+        }
     }
-    if (!dynamic)
+    if (!has_dynamic)
         return text_dup("no PT_DYNAMIC");
-    const auto *entries =
-        reinterpret_cast<const Elf64_Dyn *>(image + dynamic->p_offset);
-    size_t count = dynamic->p_filesz / sizeof(Elf64_Dyn);
+    size_t count = dynamic.p_filesz / sizeof(Elf64_Dyn);
     unsigned long strtab = 0;
-    for (size_t i = 0; i < count && entries[i].d_tag != DT_NULL; i++) {
-        if (entries[i].d_tag == DT_TEXTREL)
+    for (size_t i = 0; i < count; i++) {
+        const auto entry =
+            load_at<Elf64_Dyn>(image, dynamic.p_offset + i * sizeof(Elf64_Dyn));
+        if (entry.d_tag == DT_NULL)
+            break;
+        if (entry.d_tag == DT_TEXTREL)
             return text_dup("DT_TEXTREL");
-        if (entries[i].d_tag == DT_FLAGS &&
-            (entries[i].d_un.d_val & DF_TEXTREL))
+        if (entry.d_tag == DT_FLAGS && (entry.d_un.d_val & DF_TEXTREL))
             return text_dup("DT_FLAGS has DF_TEXTREL");
-        if (entries[i].d_tag == DT_STRTAB)
-            strtab = entries[i].d_un.d_ptr;
+        if (entry.d_tag == DT_STRTAB)
+            strtab = entry.d_un.d_ptr;
     }
     long base = file_offset(image, size, strtab);
     if (base < 0)
         return text_dup("no string table");
-    for (size_t i = 0; i < count && entries[i].d_tag != DT_NULL; i++)
-        if (entries[i].d_tag == DT_NEEDED &&
-            !strcmp(image + base + entries[i].d_un.d_val, "libc.so.6"))
+    for (size_t i = 0; i < count; i++) {
+        const auto entry =
+            load_at<Elf64_Dyn>(image, dynamic.p_offset + i * sizeof(Elf64_Dyn));
+        if (entry.d_tag == DT_NULL)
+            break;
+        if (entry.d_tag == DT_NEEDED &&
+            !strcmp(image + base + entry.d_un.d_val, "libc.so.6"))
             return nullptr;
+    }
     return text_dup("libc.so.6 is not in DT_NEEDED");
 }
 
@@ -160,10 +181,10 @@ int run_suite(const Host &h, const Options &o)
     mkdir(text_format("%s/build", h.source_root), 0777);
     context.work = text_format("%s/build/vtest-vlink-dyn", h.source_root);
     mkdir(context.work, 0777);
-    const char *suffixes[] = {".c"};
+    std::array<const char *, 1> suffixes = {".c"};
     Array<char *> files;
-    files_below(text_format("%s/src/test/vlink-dyn", h.source_root), suffixes,
-                1, &files);
+    files_below(text_format("%s/src/test/vlink-dyn", h.source_root),
+                suffixes.data(), 1, &files);
     CheckCases &k = context.cases;
     k.suite = "vlink-dyn";
     for (int i = 0; i < files.n; i++) {

@@ -27,13 +27,24 @@ struct StubCase {
 };
 
 const std::array<StubCase, 6> stub_cases = {{
-    {"aarch64-linux-gnu", "__builtin_neon_vabdh_f16", "is not implemented"},
-    {"aarch64-linux-gnu", "__builtin_sve_svcntb", "is not implemented"},
-    {"aarch64-linux-gnu", "__builtin_sme_svcntsb", "is not implemented"},
-    {"x86_64-linux-gnu", "__builtin_ia32_tileloadd64_internal",
-     "is not implemented"},
-    {"x86_64-linux-gnu", "__builtin_sve_svcntb", "undeclared function"},
-    {"aarch64-linux-gnu", "__builtin_vroom_nonexistent", "undeclared function"},
+    {.target = "aarch64-linux-gnu",
+     .name = "__builtin_neon_vabdh_f16",
+     .diagnostic = "is not implemented"},
+    {.target = "aarch64-linux-gnu",
+     .name = "__builtin_sve_svcntb",
+     .diagnostic = "is not implemented"},
+    {.target = "aarch64-linux-gnu",
+     .name = "__builtin_sme_svcntsb",
+     .diagnostic = "is not implemented"},
+    {.target = "x86_64-linux-gnu",
+     .name = "__builtin_ia32_tileloadd64_internal",
+     .diagnostic = "is not implemented"},
+    {.target = "x86_64-linux-gnu",
+     .name = "__builtin_sve_svcntb",
+     .diagnostic = "undeclared function"},
+    {.target = "aarch64-linux-gnu",
+     .name = "__builtin_vroom_nonexistent",
+     .diagnostic = "undeclared function"},
 }};
 
 struct BuiltinsContext {
@@ -207,7 +218,8 @@ char *judge_body(int index)
                             known = true;
                     if (!known && !is_double_tf2(name) && !strstr(bad, name))
                         bad =
-                            text_format("%s%s%s", bad, *bad ? ", " : "", name);
+                            text_format("%s%s%s", bad,
+                                        choose_text(*bad != 0, ", ", ""), name);
                 }
                 line = next;
             }
@@ -288,47 +300,100 @@ struct SampleCall {
 
 /* valid calls of builtins of clang's tables on both targets; vpp may refuse one (exit 1) but not crash */
 const std::array<SampleCall, 16> sample_calls = {{
-    {"__builtin_popcount", "x86_64-linux-gnu", "", "",
-     "int f(unsigned x) { return __builtin_popcount(x); }"},
-    {"__builtin_popcountl", "x86_64-linux-gnu", "", "",
-     "int f(unsigned long x) { return __builtin_popcountl(x); }"},
-    {"__builtin_ia32_crc32qi", "x86_64-linux-gnu", "-msse4.2", "",
-     "unsigned f(unsigned a, unsigned char b) { return "
-     "__builtin_ia32_crc32qi(a, b); }"},
-    {"__builtin_ia32_crc32si", "x86_64-linux-gnu", "-msse4.2", "",
-     "unsigned f(unsigned a, unsigned b) { return __builtin_ia32_crc32si(a, "
-     "b); }"},
-    {"__builtin_ia32_crc32di", "x86_64-linux-gnu", "-msse4.2", "",
-     "unsigned long long f(unsigned long long a, unsigned long long b) { "
-     "return __builtin_ia32_crc32di(a, b); }"},
-    {"__builtin_ia32_addcarryx_u64", "x86_64-linux-gnu", "-madx", "",
-     "unsigned char f(unsigned char c, unsigned long long a, unsigned long "
-     "long b, unsigned long long *out) { return "
-     "__builtin_ia32_addcarryx_u64(c, a, b, out); }"},
-    {"__builtin_arm_rbit", "aarch64-linux-gnu", "", "",
-     "unsigned f(unsigned x) { return __builtin_arm_rbit(x); }"},
-    {"__builtin_arm_clz64", "aarch64-linux-gnu", "", "",
-     "unsigned f(unsigned long long x) { return __builtin_arm_clz64(x); }"},
-    {"__builtin_neon_vcntq_v", "aarch64-linux-gnu", "", "arm_neon.h",
-     "uint8x16_t f(uint8x16_t x) { return vcntq_u8(x); }"},
-    {"__builtin_neon_vminq_v", "aarch64-linux-gnu", "", "arm_neon.h",
-     "uint8x16_t f(uint8x16_t a, uint8x16_t b) { return vminq_u8(a, b); }"},
-    {"__builtin_neon_vaddh_f16", "aarch64-linux-gnu", "-march=armv8.2-a+fp16",
-     "",
-     "__fp16 f(__fp16 a, __fp16 b) { return __builtin_neon_vaddh_f16(a, "
-     "b); }"},
-    {"__builtin_neon_vsubh_f16", "aarch64-linux-gnu", "-march=armv8.2-a+fp16",
-     "",
-     "__fp16 f(__fp16 a, __fp16 b) { return __builtin_neon_vsubh_f16(a, "
-     "b); }"},
-    {"__builtin_sve_svcntb", "aarch64-linux-gnu", "-march=armv8-a+sve",
-     "arm_sve.h", "unsigned long long f(void) { return svcntb(); }"},
-    {"__builtin_sve_svcntd", "aarch64-linux-gnu", "-march=armv8-a+sve",
-     "arm_sve.h", "unsigned long long f(void) { return svcntd(); }"},
-    {"__builtin_sme_svcntsb", "aarch64-linux-gnu", "-march=armv9-a+sme",
-     "arm_sme.h", "unsigned long long f(void) { return svcntsb(); }"},
-    {"__builtin_sme_svcntsd", "aarch64-linux-gnu", "-march=armv9-a+sme",
-     "arm_sme.h", "unsigned long long f(void) { return svcntsd(); }"},
+    {.name = "__builtin_popcount",
+     .target = "x86_64-linux-gnu",
+     .flags = "",
+     .header = "",
+     .body = "int f(unsigned x) { return __builtin_popcount(x); }"},
+    {.name = "__builtin_popcountl",
+     .target = "x86_64-linux-gnu",
+     .flags = "",
+     .header = "",
+     .body = "int f(unsigned long x) { return __builtin_popcountl(x); }"},
+    {.name = "__builtin_ia32_crc32qi",
+     .target = "x86_64-linux-gnu",
+     .flags = "-msse4.2",
+     .header = "",
+     .body = "unsigned f(unsigned a, unsigned char b) { return "
+             "__builtin_ia32_crc32qi(a, b); }"},
+    {.name = "__builtin_ia32_crc32si",
+     .target = "x86_64-linux-gnu",
+     .flags = "-msse4.2",
+     .header = "",
+     .body = "unsigned f(unsigned a, unsigned b) { return "
+             "__builtin_ia32_crc32si(a, "
+             "b); }"},
+    {.name = "__builtin_ia32_crc32di",
+     .target = "x86_64-linux-gnu",
+     .flags = "-msse4.2",
+     .header = "",
+     .body =
+         "unsigned long long f(unsigned long long a, unsigned long long b) { "
+         "return __builtin_ia32_crc32di(a, b); }"},
+    {.name = "__builtin_ia32_addcarryx_u64",
+     .target = "x86_64-linux-gnu",
+     .flags = "-madx",
+     .header = "",
+     .body =
+         "unsigned char f(unsigned char c, unsigned long long a, unsigned long "
+         "long b, unsigned long long *out) { return "
+         "__builtin_ia32_addcarryx_u64(c, a, b, out); }"},
+    {.name = "__builtin_arm_rbit",
+     .target = "aarch64-linux-gnu",
+     .flags = "",
+     .header = "",
+     .body = "unsigned f(unsigned x) { return __builtin_arm_rbit(x); }"},
+    {.name = "__builtin_arm_clz64",
+     .target = "aarch64-linux-gnu",
+     .flags = "",
+     .header = "",
+     .body =
+         "unsigned f(unsigned long long x) { return __builtin_arm_clz64(x); }"},
+    {.name = "__builtin_neon_vcntq_v",
+     .target = "aarch64-linux-gnu",
+     .flags = "",
+     .header = "arm_neon.h",
+     .body = "uint8x16_t f(uint8x16_t x) { return vcntq_u8(x); }"},
+    {.name = "__builtin_neon_vminq_v",
+     .target = "aarch64-linux-gnu",
+     .flags = "",
+     .header = "arm_neon.h",
+     .body =
+         "uint8x16_t f(uint8x16_t a, uint8x16_t b) { return vminq_u8(a, b); }"},
+    {.name = "__builtin_neon_vaddh_f16",
+     .target = "aarch64-linux-gnu",
+     .flags = "-march=armv8.2-a+fp16",
+     .header = "",
+     .body =
+         "__fp16 f(__fp16 a, __fp16 b) { return __builtin_neon_vaddh_f16(a, "
+         "b); }"},
+    {.name = "__builtin_neon_vsubh_f16",
+     .target = "aarch64-linux-gnu",
+     .flags = "-march=armv8.2-a+fp16",
+     .header = "",
+     .body =
+         "__fp16 f(__fp16 a, __fp16 b) { return __builtin_neon_vsubh_f16(a, "
+         "b); }"},
+    {.name = "__builtin_sve_svcntb",
+     .target = "aarch64-linux-gnu",
+     .flags = "-march=armv8-a+sve",
+     .header = "arm_sve.h",
+     .body = "unsigned long long f(void) { return svcntb(); }"},
+    {.name = "__builtin_sve_svcntd",
+     .target = "aarch64-linux-gnu",
+     .flags = "-march=armv8-a+sve",
+     .header = "arm_sve.h",
+     .body = "unsigned long long f(void) { return svcntd(); }"},
+    {.name = "__builtin_sme_svcntsb",
+     .target = "aarch64-linux-gnu",
+     .flags = "-march=armv9-a+sme",
+     .header = "arm_sme.h",
+     .body = "unsigned long long f(void) { return svcntsb(); }"},
+    {.name = "__builtin_sme_svcntsd",
+     .target = "aarch64-linux-gnu",
+     .flags = "-march=armv9-a+sme",
+     .header = "arm_sme.h",
+     .body = "unsigned long long f(void) { return svcntsd(); }"},
 }};
 
 char *judge_sample(int index)
@@ -398,9 +463,8 @@ int run_builtins(const Host &h, const Options &o)
     const std::array<const char *, 1> suffixes = {".c"};
     Array<char *> all;
     files_below(dir, suffixes.data(), 1, &all);
-    for (size_t i = 0; i < stub_cases.size(); i++)
-        builtins.cases.names.add() =
-            text_format("stub/%s", stub_cases[static_cast<size_t>(i)].name);
+    for (const auto &stub : stub_cases)
+        builtins.cases.names.add() = text_format("stub/%s", stub.name);
     builtins.cases.names.add() = text_dup("arity/c");
     builtins.cases.names.add() = text_dup("arity/c++");
     for (const SampleCall &c : sample_calls)

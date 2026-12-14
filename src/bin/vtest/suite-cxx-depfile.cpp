@@ -26,9 +26,9 @@ void collect_depfile(const Host &h, const Options &o, Collected *out)
     char *path = text_format("%s/tree/src/m.cpp", dir);
     Case &c = case_add(out, "cxx-depfile", "m.cpp", path, o, true);
     const std::array<Mode, 3> modes = {
-        {{"MD", {"-MD", nullptr, nullptr, nullptr}},
-         {"MMD", {"-MMD", nullptr, nullptr, nullptr}},
-         {"MD-MP-MT", {"-MD", "-MP", "-MT", "target"}}}};
+        {{.name = "MD", .flags = {"-MD", nullptr, nullptr, nullptr}},
+         {.name = "MMD", .flags = {"-MMD", nullptr, nullptr, nullptr}},
+         {.name = "MD-MP-MT", .flags = {"-MD", "-MP", "-MT", "target"}}}};
     for (const Mode &m : modes) {
         Array<char *> argv;
         for (const char *f : {"vpp", "-x", "c++", "-std=c++17", "-Iinc",

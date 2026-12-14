@@ -561,8 +561,8 @@ struct Mark {
 
 bool mark_nearer(const Mark &a, const Mark &b, size_t q)
 {
-    size_t da = a.start > q ? a.start - q : q - a.start;
-    size_t db = b.start > q ? b.start - q : q - b.start;
+    size_t da = std::max(a.start, q) - std::min(a.start, q);
+    size_t db = std::max(b.start, q) - std::min(b.start, q);
     return da < db;
 }
 
