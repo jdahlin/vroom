@@ -5327,6 +5327,12 @@ SemanticAnalysis::special_member_body(FunctionDefinition definition,
             EntityIndex dtor = entity_table[sub].details().destructor;
             if (!dtor || entity_table[dtor].constexpr_)
                 continue;
+            /* (an implicit destructor is constexpr when its own subobjects'
+               are: a class of an anonymous struct holding a member whose
+               destructor is constexpr, libc++'s compressed pair) */
+            if (entity_table[dtor].implicit &&
+                implicit_destructor_constexpr(sub))
+                continue;
             /* [dcl.constexpr]/6: a member of an instantiated class
                template that would not satisfy the requirements is not
                constexpr, and no error */
@@ -5334,9 +5340,6 @@ SemanticAnalysis::special_member_body(FunctionDefinition definition,
                 entity_table[last_declared].constexpr_ = false;
                 break;
             }
-            if (entity_table[dtor].implicit &&
-                implicit_destructor_constexpr(sub))
-                continue;
             if (entity_table[dtor].implicit)
                 return not_supported_because(
                     definition, "dcl.constexpr",
