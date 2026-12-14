@@ -13354,10 +13354,14 @@ Value Emitter::floating_builtin(const SemanticNode &n, Name name, bool &handled)
                 vir::Type::F64);
         }
         /* (any other string is the library's to read) */
-        if (signaling)
-            return {};
         handled = true;
         SymbolIndex symbol = r.unit.nan_symbol(single);
+        if (signaling) {
+            /* (libm's nans and nansf read the string) */
+            symbol = r.unit.cpu_symbol("nans", 0);
+            if (single)
+                symbol = r.unit.cpu_symbol("nansf", 0);
+        }
         if (!symbol)
             return refused("no nan");
         Value from = value(items[0]);
