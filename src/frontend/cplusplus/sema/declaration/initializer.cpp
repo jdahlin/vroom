@@ -130,6 +130,38 @@ AnalysisResult SemanticAnalysis::narrowing(SyntaxRef at,
     const ImplementationDefinedBehavior &b = tokens.files.behavior;
     narrows = false;
     FundamentalType f = fundamental_of(m.type), t = fundamental_of(to);
+    /* [dcl.init.list]/7.4 with clang's _BitInt: a source whose values the
+       target of this width and signedness cannot all hold narrows (a
+       constant is taken not to) */
+    const struct Type &bit_to = type_table[to.unqualified()];
+    const struct Type &bit_from = type_table[m.type.unqualified()];
+    if (bit_to.kind == Type::Kind::BitInt &&
+        (bit_from.kind == Type::Kind::BitInt ||
+         fundamental_type_is_integral(f)) &&
+        bit_to.bound > 0 &&
+        (bit_from.kind != Type::Kind::BitInt || bit_from.bound > 0)) {
+        if (m.evaluation == Constness::Constant)
+            return AnalysisResult::WellFormed;
+        uint64_t wf = bit_from.bound;
+        bool sf = bit_from.fundamental != FundamentalType::UnsignedInt;
+        if (bit_from.kind != Type::Kind::BitInt) {
+            wf = fundamental_type_width(b, f);
+            sf = fundamental_type_is_signed(b, f);
+            if (f == FundamentalType::Bool)
+                wf = 1;
+        }
+        uint64_t wt = bit_to.bound;
+        bool st = bit_to.fundamental != FundamentalType::UnsignedInt;
+        bool all = false;
+        if (f == FundamentalType::Bool)
+            all = true;
+        else if (sf == st)
+            all = wt >= wf;
+        else if (!sf && st)
+            all = wt > wf;
+        narrows = !all;
+        return AnalysisResult::WellFormed;
+    }
     if (is_pointer(m.type)) {
         narrows = t == FundamentalType::Bool;
         return AnalysisResult::WellFormed;
@@ -1012,6 +1044,62 @@ AnalysisResult SemanticAnalysis::same_type_copy(SyntaxRef at,
                                                 Constness evaluation,
                                                 InitializedValue &result)
 {
+    /* (clang's extension) _Complex T from a real arithmetic value: the
+       real part the value converted to T, the imaginary part 0 */
+    if (m.type.unqualified() != type.unqualified() &&
+        type_table[type.unqualified()].kind == Type::Kind::Complex &&
+        (is_integral(m.type) ||
+         fundamental_type_is_floating(fundamental_of(m.type)))) {
+        QualifiedType part = type_table[type.unqualified()].operand;
+        InitializedValue re, im;
+        VTRY(r1, initialize_with(at, m, part, InitForm::Copy).into(re));
+        ExpressionMeaning zero =
+            integer_constant(FundamentalType::Int, 0, at.first_token());
+        VTRY(r2, initialize_with(at, zero, part, InitForm::Copy).into(im));
+        ExpressionMeaning c;
+        c.type = QualifiedType::make(type.unqualified(), cv_none);
+        c.category = ValueCategory::Prvalue;
+        c.evaluation = combined_constness(re.evaluation, im.evaluation);
+        c.beyond_integral_constant = true;
+        c.node = expression_node(SemanticNode::Kind::ComplexValue, c,
+                                 at.first_token(), re.node, im.node);
+        result = InitializedValue();
+        result.node = c.node;
+        result.evaluation = c.evaluation;
+        return AnalysisResult::WellFormed;
+    }
+    /* a _Complex of another part type, from a variable (its two parts read
+       without a second evaluation of anything with effects) */
+    if (m.type.unqualified() != type.unqualified() &&
+        type_table[type.unqualified()].kind == Type::Kind::Complex &&
+        type_table[m.type.unqualified()].kind == Type::Kind::Complex &&
+        m.node && semantics[m.node].kind == SemanticNode::Kind::Entity) {
+        QualifiedType part = type_table[type.unqualified()].operand;
+        std::array<InitializedValue, 2> parts;
+        for (uint8_t k = 0; k < 2; k++) {
+            ExpressionMeaning p;
+            p.type = type_table[m.type.unqualified()].operand;
+            p.category = ValueCategory::Prvalue;
+            p.evaluation = Constness::Unknown;
+            p.beyond_integral_constant = true;
+            p.node = expression_node(SemanticNode::Kind::ComplexPart, p,
+                                     at.first_token(), m.node, 0, k);
+            VTRY(r1,
+                 initialize_with(at, p, part, InitForm::Copy).into(parts[k]));
+        }
+        ExpressionMeaning c;
+        c.type = QualifiedType::make(type.unqualified(), cv_none);
+        c.category = ValueCategory::Prvalue;
+        c.evaluation = Constness::Unknown;
+        c.beyond_integral_constant = true;
+        c.node =
+            expression_node(SemanticNode::Kind::ComplexValue, c,
+                            at.first_token(), parts[0].node, parts[1].node);
+        result = InitializedValue();
+        result.node = c.node;
+        result.evaluation = c.evaluation;
+        return AnalysisResult::WellFormed;
+    }
     if (m.type.unqualified() != type.unqualified())
         return not_supported_because(
             at, "dcl.init", "an extension type initialized from another type");
@@ -1627,6 +1715,7 @@ AnalysisResult SemanticAnalysis::scalar_initialization(SyntaxRef at,
         return AnalysisResult::WellFormed;
     }
     if (target.kind != Type::Kind::Fundamental &&
+        target.kind != Type::Kind::BitInt &&
         target.kind != Type::Kind::Pointer &&
         target.kind != Type::Kind::PointerToMember && !enumeration_of(type))
         return not_supported_because(
@@ -2101,6 +2190,7 @@ AnalysisResult SemanticAnalysis::scalar_list_initialization(
         return ill_formed(list, "illegal initializer type for an _Atomic",
                           "dcl.init.list");
     if (target.kind != Type::Kind::Fundamental &&
+        target.kind != Type::Kind::BitInt &&
         target.kind != Type::Kind::Pointer &&
         target.kind != Type::Kind::PointerToMember &&
         target.kind != Type::Kind::Enumeration)
@@ -2870,14 +2960,17 @@ AnalysisResult SemanticAnalysis::constructor_list_initialization(
         /* [dcl.init.list]/3.4 (CWG 2311): in C++17 and later, a braced-init-list
            of a single prvalue of the same class type directly initializes the
            object with no copy/move constructor */
-        if (tokens.files.behavior.edition >= StandardEdition::Cplusplus17) {
-            result.node = arguments[0].node;
-            result.evaluation = arguments[0].evaluation;
-            result.value = arguments[0].value;
-            return AnalysisResult::WellFormed;
+        /* before C++17 it is the copy or move constructor, which may be
+           elided ([class.copy.elision]/1) but is called all the same: its
+           default arguments are instantiated, as for T t = prvalue */
+        if (tokens.files.behavior.edition < StandardEdition::Cplusplus17) {
+            VTRY(copied, elided_copy_default_arguments(
+                             list, type_table[type.unqualified()].entity));
         }
-        return not_supported_because(list, "dcl.init.list",
-                                     "a list of one prvalue of the same class");
+        result.node = arguments[0].node;
+        result.evaluation = arguments[0].evaluation;
+        result.value = arguments[0].value;
+        return AnalysisResult::WellFormed;
     }
     /* [dcl.init.list]/3.7, CWG 2327: direct-list-initialization of a class
        from a single expression of another class type with an explicit

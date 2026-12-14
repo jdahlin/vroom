@@ -747,6 +747,14 @@ AnalysisResult SemanticAnalysis::friend_function(EntityIndex c, SyntaxRef n,
                                   "a non-template friend declaration with a "
                                   "requires-clause shall be a definition",
                                   "temp.friend");
+        /* [class.friend]/3, [class.mem]: a friend function has no pure
+           specifier, default member initializer or bit-field width */
+        if (tail[1].is(SyntaxKind::MemberDeclarator) && tail[1].size() > 1)
+            return ill_formed(tail[1],
+                              "a friend declaration cannot have a "
+                              "pure-specifier, an initializer or a bit-field "
+                              "width",
+                              "class.friend");
         return not_supported_because(
             n, "class.friend",
             "a friend declaration with a member-declarator list");
@@ -1481,6 +1489,11 @@ AnalysisResult SemanticAnalysis::friend_member_function(
                 entity_table[o].has_qualifiers(function_cv, function_ref))
                 befriended = o;
     } else if (special) {
+        if (m.destructor && name != entity_table[k].name)
+            return ill_formed(n,
+                              "the class name after ~ shall name the "
+                              "enclosing class",
+                              "class.dtor");
         if (name != entity_table[k].name || function_qualified())
             return not_supported_because(
                 n, "class.friend",
@@ -1565,7 +1578,15 @@ AnalysisResult SemanticAnalysis::friend_member_function(
                                       "specification",
                                       "except.spec");
         }
-        if (!trivial_special_members(k)) {
+        /* [class.copy.ctor]/13 (C++11): a class with no base and no data
+           member has a constexpr, non-throwing implicit copy or move
+           constructor whatever its other special members are */
+        const bool bare_copy =
+            !m.destructor && !assignment && subobjects.empty() &&
+            !entity_table[k].member_count &&
+            type_table[type.unqualified()].parameter_count == 1 &&
+            edition >= StandardEdition::Cplusplus11;
+        if (!bare_copy && !trivial_special_members(k)) {
             /* (before C++11 no constexpr and no exception specification
                of the type to agree with) */
             if (edition < StandardEdition::Cplusplus11 &&

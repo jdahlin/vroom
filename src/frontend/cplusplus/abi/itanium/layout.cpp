@@ -492,13 +492,22 @@ const char *ClassLayout::base(Entity &b)
  * bit-field starts at the next bit unless it would cross a boundary of its
  * type's alignment, then at that boundary (a zero-width one always moves
  * to it); every bit-field, named or not, raises the class's alignment to
- * its type's.  One wider than its type ([class.bit]/1's padding bits) is
- * unsupported where it is declared.
+ * its type's.
  */
 void ClassLayout::bit_field(Entity &m, bool packed)
 {
     uint64_t unit = analysis.size_of_type(m.type) * 8;
     uint64_t type_alignment = analysis.alignment_of_type(m.type);
+    /* [class.bit]/1's padding bits: a field wider than its type is laid out
+       as clang does, in a unit of the largest power of two of bytes within
+       its width (at most 16), which is its alignment */
+    if (m.details().bit_width > unit) {
+        uint64_t wide = 1;
+        while (wide * 2 <= m.details().bit_width / 8 && wide < 16)
+            wide *= 2;
+        type_alignment = std::max(type_alignment, wide);
+        unit = type_alignment * 8;
+    }
     /* [ext:gnu_attributes] a packed bit-field (the field's or its class's
        attribute) starts at the next bit whatever its type's alignment and
        aligns the class to one byte only (clang's FieldPacked) */
@@ -711,7 +720,8 @@ const char *ClassLayout::allocation_of_members()
                type's alignment */
             if ((m.gnu_flags | x.gnu_flags).has(GnuFlag::Packed)) {
                 /* (a zero-width one aligns to its type: not followed) */
-                if (!m.details().bit_width)
+                if (!m.details().bit_width ||
+                    m.details().bit_width > 8 * analysis.size_of_type(m.type))
                     return "ext.gnu";
                 bit_field(m, true);
                 continue;

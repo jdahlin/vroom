@@ -462,6 +462,9 @@ SemanticAnalysis::lookup_unqualified_chain(uint32_t name,
         }
     bool from_alias = false;
     for (EntityIndex s = first;; s = lexical_parent(s)) {
+        if (swap_hack_class && s == swap_hack_class && name == swap_hack_name &&
+            !is_namespace(s))
+            continue;
         if (substituted_alias.scope && s == substituted_alias.scope)
             from_alias = true;
         bool locus = from_alias && s == substituted_alias.owner;

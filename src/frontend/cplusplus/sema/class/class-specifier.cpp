@@ -419,9 +419,19 @@ AnalysisResult SemanticAnalysis::bind_anonymous_members(EntityIndex c,
                               "an anonymous union shall not have private or "
                               "protected members",
                               "class.union.anon");
-        if (entity_table.find(c, member.name))
+        EntityIndex prior = entity_table.find(c, member.name);
+        if (prior && entity_table[prior].enclosing == c &&
+            (entity_table[prior].kind == Entity::Kind::Variable ||
+             entity_table[prior].kind == Entity::Kind::Function ||
+             entity_table[prior].kind == Entity::Kind::Enumerator))
             /* [class.mem]/5: "A member shall not be declared twice in the
-               member-specification" */
+               member-specification" (clang: "member of anonymous union
+               redeclares") */
+            return ill_formed(n,
+                              "a member of an anonymous union redeclares a "
+                              "member of the class",
+                              "class.mem");
+        if (prior)
             return not_supported_because(
                 n, "class.union.anon",
                 "an anonymous union member whose name is already declared");
@@ -1353,17 +1363,6 @@ AnalysisResult SemanticAnalysis::class_definition_body(SyntaxRef n,
     if (layout_rule[0] && result == AnalysisResult::WellFormed)
         result = not_supported_because(n, layout_rule,
                                        "a class whose layout is not computed");
-    /* [over.match.funcs]/4: a ref-qualified defaulted assignment is told
-       apart from a user-declared one of the other ref-qualifier by its
-       implicit object parameter, which the defaulted member's type does
-       not keep */
-    if (result == AnalysisResult::WellFormed &&
-        entity_table[c].defaulted_assignment_ref_qualified &&
-        entity_table[c].details().user_copy_assignments)
-        result = not_supported_because(
-            n, "dcl.fct.def.default",
-            "a ref-qualified defaulted assignment beside a user-declared "
-            "one");
     if (result == AnalysisResult::WellFormed)
         result = implicit_special_members(c, n);
     if (result == AnalysisResult::WellFormed && awaiting.size()) {
@@ -1830,13 +1829,19 @@ SemanticAnalysis::elaborated_type_specifier_resolve(ElaboratedTypeSpecifier n,
         if (forward_alignment) {
             /* [dcl.align]/6: after the definition, only the alignment it
                specified */
-            if (entity_table[k].defined || entity_table[k].details().size)
-                return not_supported_because(
-                    n, "dcl.align",
-                    "an alignment-specifier on a declaration of a class "
-                    "already defined");
-            entity_table.set(entity_table[k], &EntityDetails::forward_alignment,
-                             static_cast<uint32_t>(forward_alignment));
+            if (entity_table[k].defined || entity_table[k].details().size) {
+                /* [dcl.align]/6: the alignment the definition has */
+                if (entity_table[k].details().size &&
+                    entity_table[k].details().alignment != forward_alignment)
+                    return ill_formed(n,
+                                      "a redeclaration shall specify the "
+                                      "alignment the definition has",
+                                      "dcl.align");
+            } else {
+                entity_table.set(entity_table[k],
+                                 &EntityDetails::forward_alignment,
+                                 static_cast<uint32_t>(forward_alignment));
+            }
         }
         if (trivial_abi)
             entity_table[k].trivial_abi_attribute = true;
@@ -3655,6 +3660,14 @@ AnalysisResult SemanticAnalysis::member_declarator(
         if (e && entity_table[e].kind == Entity::Kind::Function &&
             entity_table[e].pure)
             return AnalysisResult::WellFormed;
+        if (e && (entity_table[e].kind == Entity::Kind::TypedefName ||
+                  entity_table[e].kind == Entity::Kind::Function))
+            /* [class.mem]/1: only a data member or a pure function takes an
+               initializer */
+            return ill_formed(d,
+                              "an initializer on a member that is no data "
+                              "member and no pure virtual function",
+                              "class.mem");
         if (!e || entity_table[e].kind != Entity::Kind::Variable)
             /* a pure-specifier ([class.abstract]) */
             return not_supported_because(
@@ -3862,12 +3875,14 @@ AnalysisResult SemanticAnalysis::member_declarator(
                                    "dcl.stc");
     /* [dcl.constexpr]/1: "The constexpr specifier shall be applied only to
        the definition of a variable or variable template or the declaration
-       of a function or function template": a static data member's is not
-       analysed yet */
+       of a function or function template" (clang: "non-static data member
+       cannot be constexpr") */
     if (s.constexpr_ && !is_static &&
         type_table[type.unqualified()].kind != Type::Kind::Function)
-        return not_supported_because(declaration, "dcl.constexpr",
-                                     "a constexpr non-static data member");
+        return ill_formed_at_token(m.id,
+                                   "a non-static data member shall not be "
+                                   "constexpr",
+                                   "dcl.constexpr");
     /* [class.mem]/11: "A member shall not be declared with the extern
        storage-class-specifier." */
     if (s.extern_)
@@ -4303,9 +4318,10 @@ AnalysisResult SemanticAnalysis::member_declarator(
         VTRY(v, virtual_member(c, e, declaration, m.id, s.virtual_));
     } else if (has_defaults) {
         /* /3: a default argument of a member that is not a function */
-        return not_supported_because(
-            declaration, "dcl.fct.default",
-            "a default argument on a member that is not a function");
+        return ill_formed(declaration,
+                          "default arguments can only be specified for "
+                          "parameters in a function declaration",
+                          "dcl.fct.default");
     } else if (is_static) {
         /* [class.static.data]/3: "The declaration of a non-inline static
            data member in its class definition is not a definition and may
@@ -4320,9 +4336,9 @@ AnalysisResult SemanticAnalysis::member_declarator(
         if (is_local_class(c))
             /* [class.local]/4: "A local class cannot have static data
                members" (a class nested in one neither) */
-            return not_supported_because(
-                declaration, "class.static.data",
-                "a static data member of a local class");
+            return ill_formed(declaration,
+                              "a local class cannot have static data members",
+                              "class.local");
         if (abstract_class(type))
             return not_supported_because(
                 declaration, "class.static.data",
@@ -4598,10 +4614,19 @@ AnalysisResult SemanticAnalysis::member_typedef(EntityIndex c,
         if (!((entity_table[prior].kind == Entity::Kind::ClassType ||
                entity_table[prior].kind == Entity::Kind::Enumeration) &&
               entity_table[prior].enclosing == c && !type.cv() &&
-              entity_table[prior].type == type))
+              entity_table[prior].type == type)) {
+            if ((entity_table[prior].kind == Entity::Kind::ClassType ||
+                 entity_table[prior].kind == Entity::Kind::Enumeration) &&
+                entity_table[prior].enclosing == c)
+                return ill_formed(declaration,
+                                  "a typedef redefinition of a class or "
+                                  "enumeration of the scope with a different "
+                                  "type",
+                                  "dcl.typedef");
             return not_supported_because(
                 declaration, "dcl.typedef",
                 "a member typedef of an already declared name");
+        }
         hides = prior;
     }
     EntityIndex e = make_typedef_name(c, name, type);

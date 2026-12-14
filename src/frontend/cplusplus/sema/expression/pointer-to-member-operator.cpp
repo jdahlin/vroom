@@ -81,13 +81,7 @@ AnalysisResult SemanticAnalysis::member_pointer_operator(
            the expression to an xvalue": the address of a prvalue is its
            temporary's (lowering's bind_reference), destroyed at the end of
            the full-expression ([class.temporary]/4) when it has a
-           destructor; an aggregate's temporary (aggregate_prvalue) is not
-           analysed yet */
-        if (object.category == ValueCategory::Prvalue &&
-            aggregate_prvalue(object))
-            return not_supported_because(
-                n, "class.temporary",
-                ".* on a class prvalue that is a temporary object");
+           destructor */
         /* /6: "The result of a .* expression whose second operand is a
            pointer to a data member is an lvalue if the first operand is an
            lvalue and an xvalue otherwise." */

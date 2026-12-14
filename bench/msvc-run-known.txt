@@ -26,3 +26,5 @@ musttail	cioracle	exit 0 want -1073741819	clang++ -O2 for the MSVC target builds
 old-class-templates	cioracle	exit 0 want -2147483645	1L << 40 in a 32-bit long: clang++ -O2 for the MSVC target traps (breakpoint, 0x80000003) where vcc's program returns 0
 expr.eq-member-function-pointer-composite	gap		C++ code generation does not handle a pointer to member function of more than a word yet (Microsoft ABI)
 shufflevector-pack	gap		C++ code generation does not handle a parameter or result of a type of a kind with no passing rule yet
+vir-direct-popcount-bit-int	gap		the direct builder refuses a call of a builtin on the Microsoft target (C++ code generation does not handle a call of a builtin or attributed function yet)
+vir-direct-x86-builtins	gap		the direct builder refuses a call of an instruction's header function on the Microsoft target

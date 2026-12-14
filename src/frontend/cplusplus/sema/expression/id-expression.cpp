@@ -465,6 +465,15 @@ AnalysisResult SemanticAnalysis::named_entity(TokenIndex t, EntityIndex e,
                                    "a reference to an overloaded function "
                                    "has no members",
                                    "over.over");
+    /* [over.over]/1: an unevaluated operand (decltype, sizeof) has no target
+       to choose the function: clang's "reference to overloaded function
+       could not be resolved" */
+    if (x.kind == Entity::Kind::Function && x.details().next_overload &&
+        t != overloaded_callee && !chosen && unevaluated)
+        return ill_formed_at_token(t,
+                                   "a reference to an overloaded function in "
+                                   "an unevaluated operand has no target",
+                                   "over.over");
     if (x.kind == Entity::Kind::Function && x.details().next_overload &&
         t != overloaded_callee && !chosen)
         return not_supported_because(
@@ -478,6 +487,19 @@ AnalysisResult SemanticAnalysis::named_entity(TokenIndex t, EntityIndex e,
     }
     if (x.kind == Entity::Kind::Variable) {
         VTRY(r, unavailable_use(t, e));
+    }
+    /* [ext:gnu_attributes] clang: the address of a function with a
+       non-tautological enable_if condition cannot be taken */
+    if (x.kind == Entity::Kind::Function &&
+        x.gnu_flags.has(GnuFlag::EnableIf) && !x.nonstatic_member &&
+        t != overloaded_callee && !unevaluated) {
+        for (const DiagnoseIfCondition &d : enable_ifs_by_call)
+            if (d.function == e && d.condition)
+                return ill_formed_at_token(
+                    t,
+                    "the address of a function with a non-tautological "
+                    "enable_if condition cannot be taken",
+                    "ext.clang");
     }
     if (x.nonstatic_member)
         return implicit_member_access(t, e, m);
