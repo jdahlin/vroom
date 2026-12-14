@@ -509,7 +509,7 @@ build/linux/src/vtest suite x86-intrinsics[-cxx] [-O L] [-k PAT]   # every built
 src/tools/gen-x86stencils.py        # the x86 builtins as clang's machine code (frontend/x86-stencil-names.inc, arch/x64/codegen/x86-stencils.inc; needs clang 23, llvm-objdump-23 and `cmake --build --preset vcc` for the .td reader; ~20 s)
 bench/vcc-f80.sh [N]                # x87 long double folding (include/common/softfloat.h) vs this x86-64 host's FPU (~3 s)
 cmake --build --preset vbuild           # vbuild, the drop-in ninja (doc/PLAN-build.md); -d report=F: per-edge time and memory, -t classify
-bench/vccd-test.py                  # vccd as a service: socket, bad requests, cache invalidation, a file rewritten within a build, the win64 shim (~11 s)
+vtest suite vccd -j 6                # vccd as a service, 37 cases each against a private vccd: socket access, bad requests, caches across builds, second user (needs sudo -u nobody), autostart, killed client, scheduling groups, diagnostics store, link isolation, the win64 shim (needs the MinGW sysroot, libvccrt.a; Wine optional) (~9 s)
 vcc --vccd-diagnostics[=json]       # vccd's diagnostics store: summary by flag/file, or every TU's records (JSON lines)
 VCC_DIAG_DEDUP=1 make ...           # under vccd: a header warning another TU of the build printed is left out
 bench/vccd-kbuild.sh work/build-X -j 6   # cold kernel build, vccd only (no clang/lld; ~10 s)
