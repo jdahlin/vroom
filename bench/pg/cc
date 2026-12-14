@@ -34,7 +34,7 @@ import tempfile
 HERE = os.path.dirname(os.path.abspath(__file__))
 DEFAULT_BUILD = os.path.join(HERE, "..", "..", "build", *(["linux", "src"] if platform.system() == "Linux" else ["src"]))
 BUILD = os.environ.get("VCC_BIN") or DEFAULT_BUILD
-VXX = os.environ.get("VXX") or os.path.join(BUILD, "v++")
+VXX = os.path.join(BUILD, "v++")
 DEFAULT_CLANG = "/opt/homebrew/opt/llvm/bin/clang" if platform.system() == "Darwin" else shutil.which("clang")
 CLANG = os.environ.get("VCC_PG_CLANG") or (os.path.join(os.environ["LLVM"], "bin", "clang") if os.environ.get("LLVM") else DEFAULT_CLANG)
 LOG = os.environ.get("VCC_PG_LOG")

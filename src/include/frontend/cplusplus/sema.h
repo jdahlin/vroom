@@ -4713,6 +4713,8 @@ class SemanticAnalysis
     }
     bool grants(EntityIndex k, EntityIndex e) const;
     bool in_friend_of(EntityIndex k) const;
+    bool friend_of_using_class(EntityIndex naming, EntityIndex declared,
+                               uint32_t name) const;
     /* a function of block_declared whose name and parameter-type-list
        are these, in namespace scope, 0 if none */
     EntityIndex declared_unbound(EntityIndex scope, uint32_t name,

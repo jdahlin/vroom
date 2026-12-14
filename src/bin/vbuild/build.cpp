@@ -385,7 +385,8 @@ static void language_of_driver(std::vector<std::string> *argv,
                                const std::string &cwd)
 {
     std::string t = tool_name((*argv)[0]);
-    if (t.size() <= 2 || t.compare(t.size() - 2, 2, "++") != 0)
+    // v++ picks the language of a .c file as clang does, not as clang++ does
+    if (t == "v++" || t.size() <= 2 || t.compare(t.size() - 2, 2, "++") != 0)
         return;
     std::vector<std::string> words;
     if (!expand_response_files(*argv, &words, cwd))

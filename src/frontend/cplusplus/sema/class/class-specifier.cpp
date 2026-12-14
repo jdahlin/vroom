@@ -2687,6 +2687,29 @@ Access SemanticAnalysis::access_as_member_of(EntityIndex naming,
     return best;
 }
 
+/* whether a friend of a class between naming and declared, one whose
+   using-declaration of name gives the member its access, is here
+   ([class.friend]/2: its friendship is the member's own to grant) */
+bool SemanticAnalysis::friend_of_using_class(EntityIndex naming,
+                                             EntityIndex declared,
+                                             uint32_t name) const
+{
+    for (EntityIndex base_index : bases_of(entity_table[naming])) {
+        EntityIndex of =
+            type_table[entity_table[base_index].type.unqualified()].entity;
+        bool ambiguous = false;
+        if (of == declared || !base_step(of, declared, ambiguous))
+            continue;
+        Access by_using = Access::Public;
+        if (entity_table.bound_by_using_access(of, name, by_using) &&
+            in_friend_of(of))
+            return true;
+        if (friend_of_using_class(of, declared, name))
+            return true;
+    }
+    return false;
+}
+
 /* [class.access.base]/5.1-5.3: whether a member with access access as a
    member of class naming (possibly inaccessible) can be named here */
 /* [class.access.base]/6: member, a public member of a base class of
@@ -2719,7 +2742,8 @@ bool SemanticAnalysis::accessible_through(EntityIndex member,
     if (!accessible_named_in(object_class, x.enclosing, x.access))
         return false;
     if (as != Access::Protected || !x.nonstatic_member ||
-        in_friend_of(object_class))
+        in_friend_of(object_class) ||
+        friend_of_using_class(object_class, x.enclosing, x.name))
         return true;
     std::array<EntityIndex, 4> starts = {EntityIndex{}, defining_class,
                                          EntityIndex{}, access_class};

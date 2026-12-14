@@ -21,7 +21,7 @@ export GIT_CEILING_DIRECTORIES=$PWD
 src=$PWD/ffmpeg-8.1.3
 # Configure discovers the reference feature set. Make invokes v++ directly for
 # all target C and host C. The configured linker driver receives objects.
-cc="$v++ --target=x86_64-linux-gnu -isystem $resource/include -isystem /usr/include/$multiarch -isystem /usr/include"
+cc="$vxx --target=x86_64-linux-gnu -isystem $resource/include -isystem /usr/include/$multiarch -isystem /usr/include"
 for mode in nasm noasm; do
     mkdir -p "$mode"
     (

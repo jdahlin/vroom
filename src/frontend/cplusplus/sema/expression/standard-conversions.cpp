@@ -123,8 +123,16 @@ AnalysisResult SemanticAnalysis::operand_value(SyntaxRef at,
             arm.category = x.category;
             arm.evaluation = x.evaluation;
             arm.node = operands[i];
-            if (x.kind == SemanticNode::Kind::Entity)
-                arm.entity = x.entity_a();
+            /* (a reference names its object, not a value of its own: no
+               entity, as named_entity leaves it) */
+            if (x.kind == SemanticNode::Kind::Entity) {
+                EntityIndex named = x.entity_a();
+                const Type::Kind declared =
+                    type_table[entity_table[named].type.unqualified()].kind;
+                if (declared != Type::Kind::LvalueReference &&
+                    declared != Type::Kind::RvalueReference)
+                    arm.entity = named;
+            }
             VTRY(read, operand_value(at, arm));
             values[i] = arm.node;
         }

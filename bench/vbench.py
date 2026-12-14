@@ -81,9 +81,16 @@ def jobfile(tus, extra, d, out=None):
 
 # ---------------- running ----------------
 
+def driver_name(bin):
+    """v++, or vpp in a baseline built before the rename (its environment names carry the old prefix)"""
+    if os.path.exists(f'{bin}/v++'): return 'v++'
+    return 'vpp'
+
 def vxx_batch(bin, jobs, env, warm=0, j=1, stats=None):
     e = dict(os.environ, **env)
-    cmd = [f'{bin}/v++', '--batch', jobs, '-j', str(j), '-C', B, '--warm', str(warm)]
+    if driver_name(bin) == 'vpp':
+        for k, v in env.items(): e[k.replace('VXX_', 'VPP_', 1)] = v
+    cmd = [f'{bin}/{driver_name(bin)}', '--batch', jobs, '-j', str(j), '-C', B, '--warm', str(warm)]
     if stats: cmd += ['--stats', stats]
     t0 = time.time()
     p = subprocess.run(cmd, env=e, capture_output=True, text=True)
@@ -229,7 +236,7 @@ def sha(path):
 
 def bin_key(bin):
     h = hashlib.sha256()
-    for t in ('v++', 'lextest', 'vasm', 'vlink'): h.update(open(f'{bin}/{t}', 'rb').read())
+    for t in (driver_name(bin), 'lextest', 'vasm', 'vlink'): h.update(open(f'{bin}/{t}', 'rb').read())
     return h.hexdigest()[:16]
 
 def hashes(bin, quick):

@@ -66,6 +66,7 @@ bool link_option_takes_value(const char *a)
         "--param",
         "-arch",
         "-target",
+        "-resource-dir",
         "-include-pch",
         "--sysroot",
         "-L",

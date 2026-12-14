@@ -139,6 +139,12 @@ int run_conformance(Context &c)
         vxx = vtest_suite::text_format("%s/build/linux/src/v++", root);
     if (access(vxx, X_OK) != 0)
         vxx = vtest_suite::text_format("%s/build/src/v++", root);
+    if (access(vxx, X_OK) != 0) {
+        fprintf(stderr,
+                "check syntax-conformance: no %s (build the v++ target)\n",
+                vxx);
+        return 1;
+    }
     settings.vxx = vxx;
     bool suites = false;
     for (int i = 0; i < c.files.n; i++)

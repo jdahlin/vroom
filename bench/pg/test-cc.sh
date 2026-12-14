@@ -14,7 +14,7 @@ exit 7
 F
 printf '#!/bin/sh\necho unexpected-clang >&2\nexit 0\n' > "$td/clang"
 chmod +x "$td/v++" "$td/clang"
-export VXX="$td/v++" VCC_PG_CLANG="$td/clang" VCC_PG_LOG="$td/fail.jsonl" VCC_PG_FALLBACK=0
+export VCC_BIN="$td" VCC_PG_CLANG="$td/clang" VCC_PG_LOG="$td/fail.jsonl" VCC_PG_FALLBACK=0
 fail() { echo "pg-cc-test: $*" >&2; exit 1; }
 check() {
 	rc=0
