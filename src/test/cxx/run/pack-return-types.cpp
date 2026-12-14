@@ -19,7 +19,7 @@ int main()
 {
     if (call(1, 2) != 3 || direct(3, 4) != 7)
         return 1;
-    if (sizeof(call('a', 1)) != 8 || call('\1', 2) != 102)
+    if (sizeof(call('a', 1)) != sizeof(long) || call('\1', 2) != 102)
         return 2;
     return 0;
 }

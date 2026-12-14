@@ -51,7 +51,7 @@ int main()
         failures |= 1;
     duo<> d = {1, 2};
     duo<char> e = {'a', 'b'};
-    if (sizeof d != 16 || sizeof e != 2 || sizeof(duo<char, int>) != 8)
+    if (sizeof d != 2 * sizeof(long) || sizeof e != 2 || sizeof(duo<char, int>) != 8)
         failures |= 2;
     offset<-3> minus;
     offset<2 + 3> plus;
