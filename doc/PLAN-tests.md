@@ -195,6 +195,14 @@ come from `vtest`'s own counters (T1 adds them).
   `gen-diagids` keeps its Python generator (it reads clang's Diagnostic*.td through bench/clangdiag.py and
   vcc-diagcov.py, and clang's text is not in the tree); `vtest check gen-diagids` checks the checked-in table
   (DIDs and DFMTs sorted and unique) without clang.
+  Decision (T7 rest): the Python stays only as the snapshot driver (`vtest snapshot diagids` runs
+  `src/tools/gen-diagids.py`, with `bench/clangdiag.py` and `bench/vcc-diagcov.py`); the gate is `vtest gen
+  diagids --check`, which now also holds that every DFMT id is a DID (it found three that were not:
+  `err_asm_invalid_input_constraint`, `err_asm_invalid_output_constraint`, `err_asm_unknown_register_name`,
+  rows added) and that every format literal the diagnostic calls of the sources pass (the call table of
+  vcc-diagcov.py, 132 formats, the same set as the Python's) has a DFMT row; mutation-checked (a deleted row, a deleted
+  DID fail).  Found: regenerating now drops 822 of the table's rows (the sources' calls moved out of the
+  scanned calls), so the generator has drifted and the table is not regenerated; TODO.md.
 
 - T7 diagnostics and objects: in progress on branch `tests/t7-diag`.  `vtest suite diag`
   (`snapshot.cpp`: the engine of snapshot suites, a case is probes run in process through `driver::job_run`

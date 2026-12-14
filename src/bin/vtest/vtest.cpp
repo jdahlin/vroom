@@ -1269,6 +1269,8 @@ int main(int argc, char **argv)
     if (argc > 2 && !strcmp(argv[1], "snapshot") &&
         !strcmp(argv[2], "cxx-sema"))
         return system("python3 bench/cxx-sema-snapshot.py") != 0;
+    if (argc > 2 && !strcmp(argv[1], "snapshot") && !strcmp(argv[2], "diagids"))
+        return system("python3 src/tools/gen-diagids.py") != 0;
     if (argc > 1 && !strcmp(argv[1], "gen"))
         return vtest_check::check_main(argc, argv);
     if (argc > 1 && !strcmp(argv[1], "check"))

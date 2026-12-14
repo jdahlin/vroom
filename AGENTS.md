@@ -473,7 +473,8 @@ vtest check syntax-conformance -j 6 [--suites]   # the C++ syntax tree against t
 bench/itanium-abi.py [--check]      # work/spec/itanium-abi-index.tsv from the fetched ABI (fetch-testsuites.sh itanium-abi); section text in work/itanium-abi/
 build/linux/src/vtest suite field-uses   # VCC_FIELD_USES: every use of selected struct fields with its bytes, snapshots (src/test/field-uses, <0.1 s); src/tools/rename-table.py --selftest stays apart
 build/linux/src/vtest suite diag [-k PATTERN]   # test/diag: vcc's .stderr snapshots, ids, JSON/SARIF/narrated files, --fix, in process (<0.1 s; --bless rewrites the files of a changed message: review the diff; also cases with /* diag-vpp-flags: --lint */ for `lint_naming`)
-src/tools/gen-diagids.py [--check]      # diag/diagnostic-ids.inc: each diagnostic format's id (clang's name or vcc_*)
+vtest gen diagids --check           # diag/diagnostic-ids.inc against the sources, no clang: sorted, unique, every DFMT id is a DID, every format a diagnostic call passes has a row (<1 s)
+vtest snapshot diagids              # developer-only: src/tools/gen-diagids.py regenerates the table from clang's Diagnostic*.td (bench/clangdiag.py fetch; needs clang; it has drifted from the sources: TODO.md)
 VCC_TRACK_DIAG=1 vpp ... -fdiagnostics-show-id   # each diagnostic's id and where vcc reported it
 bench/vcc-mutate.py -j 6 --formats  # ... and every mutant's JSON rebuilds its text (diag-render.py), SARIF checked, HTML page has the text
 vpp ... -fdiagnostics-add-output=html:file=F   # a standalone page of the TU's diagnostics, vcc style in colour
