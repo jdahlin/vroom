@@ -12,6 +12,7 @@
 #include <stdio.h>
 
 #include "port/fd.h"
+#include "port/path.h"
 #include "../cplusplus-internal.h"
 
 namespace cplusplus
@@ -92,7 +93,7 @@ bool Preprocessor::find_header(const char *name, size_t length, bool angled,
     *directory = -1;
     *system = false;
     path.clear();
-    if (length && name[0] == '/') {
+    if (length && port::path_is_absolute(name)) {
         common::buffer_append(path.get(), name, length);
         common::buffer_append(path.get(), "", 1);
         return stat_file(path.data(), &st) == 0 &&

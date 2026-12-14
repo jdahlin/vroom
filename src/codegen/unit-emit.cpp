@@ -15,6 +15,7 @@
  * Environment: VCC_EMIT_REPEAT=N generates N times for profiling.
  */
 #include "port/jump.h"
+#include "port/path.h"
 #include "port/clock.h"
 #include "port/memory.h"
 #include "common/attributes.h"
@@ -902,7 +903,7 @@ static int codegen_unit_round_emit(cc::Context *c, const cc::Options *o,
             const char *f = E.debug_files[i];
 
             common::vtext_format_append(&hdr, "\t.file\t%u ", i + 1 + !v5);
-            if (!v5 && f[0] != '/') {
+            if (!v5 && !port::path_is_absolute(f)) {
                 codegen_string_quote_append(&hdr, dir);
                 common::vtext_char_append(&hdr, ' ');
             } else if (!v5 && dl > 1 && !strncmp(f, dir, dl) && f[dl] == '/' &&
