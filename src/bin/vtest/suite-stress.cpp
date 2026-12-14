@@ -696,7 +696,7 @@ void generate(const StressCase &c, const char *dir, const char *root)
         }
         for (int i = 0; i < 6; i++) {
             char *file = text_format("b%d.c", i);
-            file_write(dir, file, "#include \"h.h\"\nint x = ;\n", 27);
+            file_write(dir, file, "#include \"h.h\"\nint x = ;\n", 25);
         }
         return;
     } else if (!strcmp(name, "batch-stack")) {
@@ -1105,11 +1105,15 @@ int run_stress(const Host &h, const Options &o)
             *slash = 0;
     }
     stress_context.build = text_dup(self.data());
-    if (strstr(self.data(), "san"))
+    bool sanitized = strstr(self.data(), "san") != nullptr;
+    if (sanitized)
         timeout_seconds = 240;
     char *vccd = text_format("%s/vccd", self.data());
     bool have_vccd = file_exists(vccd);
     for (const StressCase &c : table) {
+        /* a sanitizer reserves terabytes of address space: under RLIMIT_AS it dies at start-up */
+        if (sanitized && c.address_space)
+            continue;
         stress_context.cases.names.add() = text_format("vpp/%s", c.name);
         if (c.closed_stdout || c.address_space)
             continue;

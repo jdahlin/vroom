@@ -1,0 +1,8 @@
+_GLOBAL__sub_I_member_template_call_on_temporary_destructor.cpp local
+_Z1fv global
+_ZL9destroyed local
+_ZN1A3getIiEEiT_ weak comdat
+_ZN1AD2Ev weak comdat
+__cxx_global_var_init local
+main global
+r global
