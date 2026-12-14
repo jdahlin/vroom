@@ -3643,7 +3643,7 @@ GCC and LLVM comparisons used in the investigation.
 
 Merge med main behåller smala x86-atomics och POPCNT. Linux-räknarnas
 perf-deskriptorer stängs nu vid trådslut (även gruppmedlemmen), och öppnas
-med CLOEXEC. `bench/vperf-test.py` mockar perf-syscalls och kontrollerar
+med CLOEXEC. `src/test/codegen-units/perf-lifecycle.cpp` (ctest `unit-perf-lifecycle`; var `bench/vperf-test.py`) mockar perf-syscalls och kontrollerar
 40 trådar, inklusive fel vid andra öppningen. Verifierat: bygge `-j 6`,
 vir-test 133/133, VIR-regressioner 56/56 med verifierare och allokeringscheck,
 samt vcc-vir-x86 (assembly och egna objekt vid -O2/-O3).

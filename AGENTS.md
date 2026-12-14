@@ -394,6 +394,8 @@ bench/vcc-sema.py layout -j 6       # layouts/constants/decl types checked by cl
 bench/var-cmp.py work/build-x       # vcc ar against llvm-ar on an llvm-ar-built tree
 bench/var-cmp.py coff -j 4 [-n N]   # ... no kernel tree: COFF (MinGW) and ELF members, generated, import records, N mutants (~15 s)
 build/linux/src/vtest suite vsh       # vsh/rsh against dash's recorded answers (src/test/vsh: cases.tsv, cases.expect) on small recipes (0.3 s)
+build/linux/src/vtest suite vlink-msvc-cmdline   # vlink in link.exe mode on small MSVC-target objects: clang assembles, lld-link is the reference when present, the PE headers are read in process (<1 s)
+build/linux/src/vtest suite msvc-run | gcc-directives   # the MSVC job's cxx/run selection and verdict (`vtest msvc-run emit|judge`, doc/PLAN-msvc.md), the DejaGnu subset the GCC suites collect with (<1 s)
 bench/vobjcopy-cmp.sh               # vnm/vobjcopy against llvm-nm/llvm-objcopy on the build's uses
 bench/vobjcopy-any.py work/build-X  # ... and with other options on 200 random .o files
 bench/vbuild-test.py               # vbuild against ninja on a generated project (needs ninja; not in CI, <1 min)
@@ -478,7 +480,6 @@ vpp -fdiagnostics-style=vcc|clang|narrated -fdiagnostics-text-art-charset=ascii|
 bench/sarif-check.py F.sarif        # SARIF structure (+ the official schema once `fetch`ed)
 bench/vcc-darwin-s.py -j 6 --clang   # clang's Darwin -S assembled by vpp -c runs as clang's (~2 min)
 bench/fetch-testsuites.sh [NAME]    # external suites -> work/testsuites (clang, gcc, c-testsuite, ...; ~30 s)
-bench/vcc-verify.py -j 6 [-v] [PAT] # clang's -verify tests (C/, Sema/, ...): vcc vs the expected-* directives (~6 s warm, 2.5 min cold)
 bench/vcc-builtins.py [-v]          # clang builtins unknown to vcc, __has_builtin differences (<1 s)
 build/linux/src/vtest suite builtin-consistency [--bless] # vcc only: per builtin in the C table, __has_builtin, a typed call, -c at -O0..2 and constant folding in C and C++ on arm64 and x86-64; no violation beyond src/test/builtins/consistency-failures.txt (--bless: bench/vcc-builtins-consistency.py; ~1.5 s)
 bench/vcc-builtins-demand.py [-j N]   # which builtins real code references (work/ projects, libc++, clang's intrinsic headers) and what vcc does with each: writes doc/builtins-demand.md (by hand: its inputs are not in the checkout; ~10 s)

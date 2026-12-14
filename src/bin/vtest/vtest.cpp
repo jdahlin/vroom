@@ -43,6 +43,7 @@
 #include "port/task.h"
 #include "port/clock.h"
 #include "port/process.h"
+#include "msvc-run.h"
 #include "source-check.h"
 #include "suite.h"
 #include <fcntl.h>
@@ -1273,6 +1274,8 @@ int main(int argc, char **argv)
         return system("python3 src/tools/gen-diagids.py") != 0;
     if (argc > 2 && !strcmp(argv[1], "snapshot") && !strcmp(argv[2], "eh-lsda"))
         return vtest_suite::eh_lsda_snapshot(".");
+    if (argc > 1 && !strcmp(argv[1], "msvc-run"))
+        return vtest_suite::msvc_run_main(argc, argv);
     if (argc > 1 && !strcmp(argv[1], "gen"))
         return vtest_check::check_main(argc, argv);
     if (argc > 1 && !strcmp(argv[1], "check"))

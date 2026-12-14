@@ -26,7 +26,7 @@ and need rechecking against VIR.
   give yet: run arguments and stdin (`vcc-small.py`, `vcc-c90.py`), several
   programs per test (`vcc-abi.py`: caller and callee compilers differ), libc++
   and `-pthread` linking (`cxx-run.py`, `cxx-thread.py`, `cxx-json.py`),
-  libc-test's make graph (`vcc-libc-test.py`), the exception harness
+  libc-test's make graph (its Python driver was deleted 2026-12-14, doc/PLAN-tests.md T10), the exception harness
   (`vcc-eh.py`: C++ halves by clang++); C++ exceptions need the unwinder, which
   vtest registers per image already; (3) Vtest's loader replaces an ifunc's resolver by a jump to its
   answer (vlink emits no IRELATIVE for a locally defined ifunc: the vlink gap
@@ -199,7 +199,7 @@ and need rechecking against VIR.
   under `-fno-builtin`.  ref-fail 34 -> 25, all 9 pass.  Left: the clang
   builds that abort or time out (16), `__builtin_mul_overflow_p`,
   `__builtin_apply_args`, `__builtin_va_arg_pack`.)
-- [ ] **T20 clang's -verify tests.**  (started: `bench/vcc-verify.py`.)
+- [ ] **T20 clang's -verify tests.**  (its Python driver `bench/vcc-verify.py` was deleted 2026-12-14 with its unit test, doc/PLAN-tests.md T10; to be redone as a vtest suite over recorded clang verdicts.)
   clang/test/{C,Sema,Preprocessor,Lexer,Parser} (`bench/fetch-testsuites.sh
   llvm`): each `%clang_cc1 -verify` RUN line whose rewritten command clang
   23 passes is run by vcc and its diagnostics matched against the
@@ -1372,7 +1372,7 @@ resolves nowhere (`declared-templates.cpp`'s `template_type`,
   to be known); (3) a bare `throw;` rethrows the handler's copy while the new throw is dispatched
   (lifetime of the copy); (4) a copy constructor with defaulted parameters (`B(const B&, int = 71)`)
   is registered directly: the callback needs a thunk taking (to, from).  Validate with
-  `bench/msvc-run-tests.py --on-windows` over `except.*` and a test per item.
+  the Windows job's cxx/run run (`bench/msvc-run-tests.ps1 -Compile`, doc/PLAN-msvc.md) over `except.*` and a test per item.
 
 - diag: narrowing of -s.x: `signed char b{-s.x}` over a bit-field member is accepted without a diagnostic (clang: narrowing error); src/test/diag/cxx_narrowing_unary_bit_field.cpp is xfail in `vtest suite diag`.
 

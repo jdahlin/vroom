@@ -575,14 +575,25 @@ Not run in this session: `ctest --preset arm64`, `macos`, `musl`, `msvc`, `asan`
   `bench/cmakebuild.py` (17: `cmake_build`, for `refactor.py`, `vbench.py`, `vir-coverage.py`).  Not inlined: the 40 scripts that
   need `BUILD` would each copy a platform-dependent expression, and `WORK`'s git-common-dir lookup is not a one-liner.
 - Importers that nothing in AGENTS.md, CI or another script names but that a plan or TODO.md cites by name (`vcc-csmith.py`,
-  `vcc-cproc.py`, `vcc-optaudit.py`, `vcc-small.py`, `vcc-torture-compile.py`, `vcc-vir-corpus.py`, `optimizer-limits.py`,
-  `sqlite/vir-x86*.py`, ...) were migrated, not deleted: a document points at each.  `vcc-kefir.py` and `vcc-libc-test.py` copy
-  `paths.py` and `llvmtools.py` beside themselves where they copied `hostenv.py`.
+  `vcc-cproc.py`, `vcc-optaudit.py`, `vcc-small.py`, `vcc-vir-corpus.py`, `optimizer-limits.py`,
+  `sqlite/vir-x86*.py`, ...) were migrated, not deleted: a document points at each.  (`vcc-kefir.py`, `vcc-libc-test.py`, `vcc-verify.py`, `vcc-torture-compile.py` were deleted on the other side of the merge.)
 - Checked: every changed script compiles (`py_compile`) and imports; run and equal to the pre-change output: `vcc-driver.py` 232/370,
-  `vlink-pe.py` 74/74, `vnm-coff.py` 7672/7672, `vcc-verify.py` (no match), `cxx-spec.py --help`; run on the new tree only (the old
+  `vlink-pe.py` 74/74, `vnm-coff.py` 7672/7672, `cxx-spec.py --help`; run on the new tree only (the old
   tree had no build beside it): `vir-alloc.py` 27/27, `var-cmp.py coff -n 3` 3/3, `vas-mutate.py -n 200` clean, `vcc-diag-catalog.py`,
   `vcc-explain.py` 11/12 (one page, `ext_typecheck_convert_int_pointer`, not a vcc id; not looked into), `vcc-abi.py --target win64`
   through `winehelp` (23 pass, 5 xfail, 7 fail: Windows long double, paused).  `vcc-volatile.py` 0/66 before and after.  Not run:
   everything that needs `work/` projects, the kernel tree, macOS, the Wine-heavy `vcc-win64.py`/`vccrt-test.py` (its
   `src/runtime/build.sh` fails on x87 long double as before), `vlink-macho.py`, `vcc-same.py`, `vbench.py`, `refactor.py`'s and
   `vir-coverage.py`'s `cmake_build` path.
+
+## T10: the last CI Python harnesses (branch `tests/last-py`, 2026-12-14)
+
+Replaced, each checked once against the Python (same verdict per case), mutation-checked, and deleted in the replacing commit:
+
+- `vperf-test.py` is `src/test/codegen-units/perf-lifecycle.cpp` (ctest `unit-perf-lifecycle`, a `codegen_unit`): the perf syscalls mocked, 40 threads, a failing second open.  Removing the close of the cycles descriptor in `host-posix/host/performance-counters.h` fails its `opened == closed` assertion.
+- `test-torture-directives.py` (and `torture_directives.py`, which only it and `vcc-torture-compile.py` used) is `vtest suite gcc-directives`: 40 cases on the C++ DejaGnu subset (`gcc-directives.cpp`) that the GCC suites really use, which the Python tested a copy of.  The Python's `action` parameter has no C++ twin (the action comes from `dg-do`), so those cases are re-expressed; the target-selector cases are dropped on a non-x86-64 host at collection.  Two mutations (a capability removed from the list, `dg-skip-if` made applicable) fail two cases.
+- `vlink-msvc-cmdline.py` is `vtest suite vlink-msvc-cmdline` (30 cases: the 6 link-with-both-linkers cases need lld-link, the whole suite clang and llvm-ar; llvm-readobj is replaced by reading the PE headers in process).  The Python and the suite agree (0 failures each).  Three mutated expectations fail.
+- `msvc-run-tests.py`: its Linux half (`--emit`) and its verdict (`--judge`) are `vtest msvc-run emit|judge` (`msvc-run.cpp`) and `vtest suite msvc-run` (12 judge cases, the real known file, the selection).  `sources.txt` is byte-identical to the Python's for -n 5, 7, 100, 150, and the judge's output and exit status are identical on 7 result files.  The Windows runner cannot run vtest, so the workflow's verdict moved to a new Linux job `judge` (the `cross` job puts its vtest in the archive).  The Python's local-VM modes (`--on-windows`, the VM `scp`/`ssh` run) are gone with it.  **Not executed here**: `.github/workflows/msvc.yml`'s new job and the artifact hand-off (no GitHub runner); the Windows side.
+- `bench/test-libc-test.py`, `test-kefir.py`, `test-verify.py` with the drivers they tested (`vcc-libc-test.py`, `vcc-kefir.py`, `vcc-verify.py`) and `vcc-torture-compile.py` are deleted without a port.  Reason: CI only ran the unit tests of the Python (command-line and contract logic), the drivers themselves were developer tools over fetched corpora (`work/testsuites`, not in CI), and the torture-compile corpus is covered by `vtest suite gcc` / `gcc-dg`.  They are in git history; TODO.md T20 (clang `-verify`) says it is to be redone as a vtest suite over recorded clang verdicts.  `bench/kefir-source.json` (the corpus's provenance) stays.
+
+Kept, with the reason: `bench/msvc-self.py` is a build driver for the Windows job, not a test (it compiles vcc's 660 sources for x86_64-pc-windows-msvc, builds `libvccrt.a` and writes the archives the `.ps1` scripts expect, with VM and SDK-link modes).  It needs the MSVC and Windows SDK headers of a Windows runner (`build/msvc-win`), which this machine lacks, so a port could not be run here; it is the one Python step left in `msvc.yml`'s Linux half.
