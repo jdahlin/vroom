@@ -50,10 +50,6 @@ constexpr-claimed-not-folded __builtin_nansl c/arm64 # static assertion expressi
 constexpr-claimed-not-folded __builtin_nansl c/x86_64 # static assertion expression is not an integral constant expression
 constexpr-claimed-not-folded __builtin_sub_overflow c++/arm64 # the rules of [expr.const] are not implemented yet: evaluator kept no value (conversion, value 0)
 constexpr-claimed-not-folded __builtin_sub_overflow c++/x86_64 # the rules of [expr.const] are not implemented yet: evaluator kept no value (conversion, value 0)
-constexpr-claimed-not-folded __builtin_wcslen c++/arm64 # in any constexpr variable declaration, the full-expression of the initialization shall be a constant expression ([dcl.constexpr])
-constexpr-claimed-not-folded __builtin_wcslen c++/x86_64 # in any constexpr variable declaration, the full-expression of the initialization shall be a constant expression ([dcl.constexpr])
-constexpr-claimed-not-folded __builtin_wmemcmp c++/arm64 # in any constexpr variable declaration, the full-expression of the initialization shall be a constant expression ([dcl.constexpr])
-constexpr-claimed-not-folded __builtin_wmemcmp c++/x86_64 # in any constexpr variable declaration, the full-expression of the initialization shall be a constant expression ([dcl.constexpr])
 fold-c-only __builtin_copysignl c++/arm64
 fold-c-only __builtin_copysignl c++/x86_64
 fold-c-only __builtin_fabsl c++/arm64
