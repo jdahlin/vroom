@@ -33,6 +33,23 @@ QualifiedType SemanticAnalysis::throwing_function_pointer(QualifiedType a)
         a.cv());
 }
 
+/* a function type without its noexcept; any other type as it is */
+QualifiedType SemanticAnalysis::without_noexcept(QualifiedType t)
+{
+    const struct Type f = type_table[t.unqualified()];
+    if (f.kind != Type::Kind::Function || !f.non_throwing)
+        return t;
+    CheckedSpan<const QualifiedType> parameters =
+        type_table.parameters(t.unqualified());
+    OwnedArray<QualifiedType> copied;
+    for (QualifiedType parameter : parameters)
+        copied.append(parameter);
+    return QualifiedType::make(
+        type_table.function(f.operand, {copied.data(), copied.size()},
+                            f.variadic, false, f.function_cv, f.function_ref),
+        t.cv());
+}
+
 QualifiedType SemanticAnalysis::remove_cv(QualifiedType t, Qualifiers cv)
 {
     const struct Type record = type_table[t.unqualified()];
@@ -99,8 +116,15 @@ bool SemanticAnalysis::deduce_type(QualifiedType p, QualifiedType a,
        placeholder_type_deduces orders two of them */
     if (pr.kind == Type::Kind::Placeholder && matching_partial)
         return true;
+    /* [temp.deduct.decl]/1: a declaration's noexcept-specifier is not
+       compared, so a function type that names no template parameter is
+       compared part by part (an explicit instantiation of a template
+       declared noexcept leaves it out: libstdc++'s has_facet) */
+    bool function_declaration =
+        matching_declaration && pr.kind == Type::Kind::Function &&
+        type_table[a.unqualified()].kind == Type::Kind::Function;
     if (!depends_on_template_parameter(p) &&
-        !(matching_partial && contains_placeholder(p)))
+        !(matching_partial && contains_placeholder(p)) && !function_declaration)
         return p == a;
     if (pr.kind == Type::Kind::Dependent &&
         entity_table[pr.entity].kind == Entity::Kind::DependentMember) {
@@ -129,6 +153,20 @@ bool SemanticAnalysis::deduce_type(QualifiedType p, QualifiedType a,
             QualifiedType::make(type_index_in(entity_table[ar.entity].value),
                                 cv_none),
             deduced, set, exact);
+    }
+    if (pr.kind == Type::Kind::Dependent && exact &&
+        entity_table[pr.entity].kind == Entity::Kind::DependentWritten) {
+        /* [temp.over.link]/5: two declarations' decltype(e) are equivalent
+           when their operands are written with the same tokens and name
+           the same things, the template parameters renamed: the types
+           their names are bound to compared as any two are */
+        const struct Type &ar = type_table[a.unqualified()];
+        if (ar.kind == Type::Kind::Dependent &&
+            entity_table[ar.entity].kind == Entity::Kind::DependentWritten &&
+            p.cv() == a.cv() && p.unqualified() != a.unqualified() &&
+            !matching_partial && !matching_substituted &&
+            written_types_correspond(pr.entity, ar.entity, deduced, set))
+            return true;
     }
     if (pr.kind == Type::Kind::Dependent && exact &&
         entity_table[pr.entity].kind == Entity::Kind::TypeTransformation) {

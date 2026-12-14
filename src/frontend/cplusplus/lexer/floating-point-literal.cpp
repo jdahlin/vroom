@@ -219,6 +219,14 @@ void Lexer::convert_floating_point_literal(const PpNumberAnalysis &a,
                 behavior.long_double_fraction_bits)) {
             v.long_double_bits = narrow;
             v.long_double_in_double = true;
+        } else {
+            common::F128U exact = common::softfloat_parse_with_precision(
+                significand_and_exponent.data(), n,
+                behavior.long_double_fraction_bits);
+            v.long_double_to_double_bits =
+                std::bit_cast<uint64_t>(common::softfloat_to_double(exact));
+            v.long_double_to_float_bits =
+                std::bit_cast<uint32_t>(common::softfloat_to_float(exact));
         }
     }
     v.floating_bits_low = static_cast<uint64_t>(bits);

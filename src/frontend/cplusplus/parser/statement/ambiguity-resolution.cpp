@@ -47,7 +47,6 @@ Parser::Reading Parser::reading_at(unsigned ahead)
     case StandardKeyword::Friend:
     case StandardKeyword::Virtual:
     case StandardKeyword::Explicit:
-    case StandardKeyword::Typename:
     case StandardKeyword::Template:
     case StandardKeyword::Concept:
         return Reading::Declaration;
@@ -59,6 +58,9 @@ Parser::Reading Parser::reading_at(unsigned ahead)
             at(PreprocessingOpOrPunc::LeftBrace, ahead + 1))
             return Reading::Either;
         return Reading::Declaration;
+    case StandardKeyword::Typename:
+        /* [expr.type.conv]/1: typename T::U{} and typename T::U(x) are
+           functional casts, as in a condition; typename T::U x a declaration */
     case StandardKeyword::Decltype:
     /* an extension's keyword: either reading is P9's */
     case StandardKeyword::Extension:

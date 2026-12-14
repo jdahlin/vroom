@@ -737,7 +737,14 @@ NodeIndex Parser::member_declarator(const DeclSpecifierFacts &specifiers,
     /* a requires-clause after a member that is no function: clang's
        error is semantic, [dcl.decl]/3 */
     if (at(StandardKeyword::Requires)) {
+        /* [basic.scope.param]/1: the parameters are in scope in a trailing
+           requires-clause, as in the trailing-return-type */
+        ScopeIndex outside_parameters = names.current();
+        if (facts.has_parameters)
+            names.reenter(facts.parameters);
         requires_clause();
+        if (facts.has_parameters)
+            names.reenter(outside_parameters);
         if (failed())
             return 0;
     } else if (function && at_virt_specifier()) {

@@ -1190,4 +1190,53 @@ TypeIndex SemanticAnalysis::dependent_written_type(
     return entity_table[e].type.unqualified();
 }
 
+/*
+ * [temp.over.link]/5: whether the dependent types of two decltype operands
+ * (written_types) are written with the same tokens and bind the same names,
+ * their types equivalent in the sense of deduce_type (a template parameter
+ * of the other declaration deduced from the first's).
+ */
+bool SemanticAnalysis::written_types_correspond(
+    EntityIndex x, EntityIndex y, OwnedArray<TemplateArgument> &deduced,
+    OwnedArray<bool> &set)
+{
+    auto nx =
+        SyntaxRef(NodeIndex(static_cast<uint32_t>(entity_table[x].value)));
+    auto ny =
+        SyntaxRef(NodeIndex(static_cast<uint32_t>(entity_table[y].value)));
+    uint32_t length = nx.end_token() - nx.first_token();
+    if (length != ny.end_token() - ny.first_token() ||
+        entity_table[x].member_count != entity_table[y].member_count)
+        return false;
+    for (uint32_t i = 0; i < length; i++)
+        if (!same_token_spelling(nx.first_token() + i, ny.first_token() + i))
+            return false;
+    auto same_node = [&](uint32_t u, uint32_t v) {
+        if (!u || !v)
+            return u == v;
+        auto a = SyntaxRef(NodeIndex(u)), b = SyntaxRef(NodeIndex(v));
+        return a.first_token() - nx.first_token() ==
+                   b.first_token() - ny.first_token() &&
+               a.end_token() - nx.first_token() ==
+                   b.end_token() - ny.first_token() &&
+               a.kind() == b.kind();
+    };
+    for (uint32_t i = 0; i < entity_table[x].member_count; i++) {
+        const WrittenBinding &a =
+            written_bindings[entity_table[x].first_member + i];
+        const WrittenBinding &b =
+            written_bindings[entity_table[y].first_member + i];
+        if (a.identifier != b.identifier || !same_node(a.cast, b.cast) ||
+            a.pack_position != b.pack_position || a.element != b.element ||
+            a.specialization != b.specialization ||
+            a.placeholder != b.placeholder)
+            return false;
+        if (a.type == b.type)
+            continue;
+        if (!deduce_type(a.type, b.type, deduced, set, true))
+            return false;
+    }
+    return true;
+}
+
 } // namespace cplusplus

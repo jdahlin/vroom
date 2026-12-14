@@ -7608,6 +7608,34 @@ Constness SemanticAnalysis::evaluate_node(ConstantEvaluation &state,
             k != ConversionKind::FloatingIntegral &&
             k != ConversionKind::Boolean)
             return CONST_UNKNOWN;
+        /* [conv.double]/1: a long double literal no double holds, converted
+           to float or double: the lexer rounded its value to those */
+        if (k == ConversionKind::Floating) {
+            const SemanticNode &operand = semantics[conversion_node.operand()];
+            FundamentalType target = evaluated_type(x.type);
+            const Token &literal = tokens[operand.at];
+            if (operand.kind == SemanticNode::Kind::Constant &&
+                literal.literal == LiteralKind::FloatingPointLiteral &&
+                literal.value_known &&
+                literal.type == FundamentalType::LongDouble &&
+                evaluated_type(operand.type) == FundamentalType::LongDouble &&
+                (target == FundamentalType::Double ||
+                 target == FundamentalType::Float)) {
+                const LiteralValue &lit = tokens.files.value_of(literal);
+                if (!lit.long_double_in_double) {
+                    v = ConstantValue();
+                    v.kind = ConstantValue::Kind::Floating;
+                    if (target == FundamentalType::Double)
+                        v.floating = std::bit_cast<double>(
+                            lit.long_double_to_double_bits);
+                    else
+                        v.floating = static_cast<double>(std::bit_cast<float>(
+                            lit.long_double_to_float_bits));
+                    return evaluate_conversion(v, FundamentalType::LongDouble,
+                                               target);
+                }
+            }
+        }
         c = evaluate_node(state, conversion_node.operand(), v);
         if (c != Constness::Constant)
             return c;

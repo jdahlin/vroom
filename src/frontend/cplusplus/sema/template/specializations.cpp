@@ -2580,7 +2580,10 @@ AnalysisResult SemanticAnalysis::named_specialization(
        is declared with the template's placeholder */
     const QualifiedType declared_returns =
         entity_table[e].details().declared_returns;
+    /* [temp.explicit]: the exception specification may be left out of the
+       declaration (clang), as libstdc++'s extern template of has_facet does */
     if (!(entity_table[e].type == type) &&
+        !(without_noexcept(entity_table[e].type) == without_noexcept(type)) &&
         !(declared_returns.unqualified() &&
           function_returning(entity_table[e].type, declared_returns) == type))
         return not_supported_because(n, "temp.deduct.decl",
