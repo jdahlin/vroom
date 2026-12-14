@@ -671,6 +671,9 @@ namespace ld
 {
 
 struct Context {
+    FILE *out; /* standard output of the link */
+    bool
+        finished; /* the arguments asked for nothing to link (--version): exit status 0 */
     ld::DsoState dso;
     ld::Options options;
     ld::DynamicExecutable dyn;

@@ -1,0 +1,7 @@
+status 0
+image sha256 c4ad32ff6ec1b667ffb72718f7cf7b9e8e458b056243a3345c4a179a7d2eced1 48
+phdr LOAD 10000 40080000 40080000 24 24 5 10000
+phdr LOAD 10028 40080028 40080028 8 8 6 10000
+phdr GNU_STACK 0 0 0 0 0 6 0
+group COMDAT f .text.f .data.tbl .rela.data.tbl
+group (unknown) f .text.h

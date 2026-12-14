@@ -13,6 +13,7 @@ VPRIV ld::Context *context_create(FILE *error_stream, port::Dir directory_fd)
 
     if (!ctx)
         return nullptr;
+    ctx->out = stdout;
     ctx->options.directory_fd = directory_fd;
     ctx->diagnostics.error_stream = error_stream;
     ctx->diagnostics.program = "vld";

@@ -1,0 +1,313 @@
+/*
+ * The vlink-opts suite: vlink's command-line options against ld.lld (TODO.md vlink Options), the
+ * old bench/vlink-opts.py.  src/test/vlink-opts has the inputs (aarch64 objects and archives, made
+ * once) and cases.txt, one `NAME|KIND|ARGUMENTS` line per case; expect/NAME.expect is what ld.lld
+ * gave (made once, checked in).  Every link runs in this process (ld::ld_main, cwd the corpus),
+ * with -T src/test/rt/link.ld where an image is compared.
+ *   img, imgmsg  status, then the loaded image (objcopy -O binary: SHA-256, size) and the program
+ *                headers; imgmsg: and lld's first error line when it fails
+ *   out          standard output (--print-gc-sections: the sections removed, in order)
+ *   nm           -r of lazy archive members: the symbols of the result
+ *   rgrp         -r, then linking its result: the image, and the section groups -r made
+ *   err          lld's whole stderr (undefined symbols), the program name aside
+ *   ver          --version names LLD, as scripts/ld-version.sh wants
+ * rgrp needs llvm-readelf (collection leaves those cases out without it).
+ */
+#include "collect.h"
+#include "common/digest.h"
+#include <array>
+#include <elf.h>
+#include <stdint.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <unistd.h>
+
+namespace vtest_suite
+{
+
+namespace
+{
+
+char *readelf_command = nullptr;
+
+const char *phdr_name(uint32_t type)
+{
+    switch (type) {
+    case PT_LOAD:
+        return "LOAD";
+    case PT_TLS:
+        return "TLS";
+    case PT_GNU_RELRO:
+        return "GNU_RELRO";
+    case PT_GNU_EH_FRAME:
+        return "GNU_EH_FRAME";
+    case PT_GNU_STACK:
+        return "GNU_STACK";
+    case PT_PHDR:
+        return "PHDR";
+    case PT_NOTE:
+        return "NOTE";
+    default:
+        return nullptr;
+    }
+}
+
+char *program_headers_text(const char *path)
+{
+    size_t length = 0;
+    char *file = file_text(path, &length);
+    Elf64_Ehdr header = {};
+    char *text = text_dup("");
+    if (!file || length < sizeof header)
+        return text;
+    memcpy(&header, file, sizeof header);
+    for (int i = 0; i < header.e_phnum; i++) {
+        Elf64_Phdr p = {};
+        size_t at =
+            header.e_phoff + static_cast<size_t>(i) * header.e_phentsize;
+        if (at + sizeof p > length)
+            break;
+        memcpy(&p, file + at, sizeof p);
+        const char *name = phdr_name(p.p_type);
+        if (name)
+            text = text_format(
+                "%sphdr %s %llx %llx %llx %llx %llx %x %llx\n", text, name,
+                static_cast<unsigned long long>(p.p_offset),
+                static_cast<unsigned long long>(p.p_vaddr),
+                static_cast<unsigned long long>(p.p_paddr),
+                static_cast<unsigned long long>(p.p_filesz),
+                static_cast<unsigned long long>(p.p_memsz), p.p_flags,
+                static_cast<unsigned long long>(p.p_align));
+    }
+    free(file);
+    return text;
+}
+
+/* the image of the link: base.third.obj is its objcopy -O binary; the program headers are of `executable` */
+char *image_text(const char *executable, const char *binary)
+{
+    size_t length = 0;
+    char *bytes = file_text(binary, &length);
+    if (!bytes)
+        return text_dup("image (none)\n");
+    std::array<uint8_t, 32> digest = {};
+    common::digest_sha256(bytes, length, digest.data());
+    char *hex = text_dup("");
+    for (uint8_t b : digest)
+        hex = text_format("%s%02x", hex, b);
+    free(bytes);
+    return text_format("image sha256 %s %zu\n%s", hex, length,
+                       program_headers_text(executable));
+}
+
+char *first_error(const char *path)
+{
+    size_t length = 0;
+    char *text = file_text(path, &length);
+    for (char *line = text; text && *line;) {
+        char *end = strchr(line, '\n');
+        if (end)
+            *end = 0;
+        char *at = strstr(line, "error: ");
+        if (at)
+            return text_dup(at + 7);
+        if (!end)
+            break;
+        line = end + 1;
+    }
+    return text_dup("");
+}
+
+/* the groups of a -r object, as readelf -g lists them: "group TYPE [FLAGS] member..." */
+char *groups_text(const char *object)
+{
+    char *output =
+        command_output(text_format("%s -gSW '%s'", readelf_command, object));
+    char *text = text_dup("");
+    bool open = false;
+    for (char *line = output; output && *line;) {
+        char *end = strchr(line, '\n');
+        if (end)
+            *end = 0;
+        char type[64] = {};
+        char flags[256] = {};
+        int index = 0;
+        char name[256] = {};
+        int consumed = 0;
+        if (sscanf(line, "%63s group section [%d] `.group' [%255[^]]] contains",
+                   type, &index, flags) == 3) {
+            if (open)
+                text = text_format("%s\n", text);
+            text = text_format("%sgroup %s %s", text, type, flags);
+            open = true;
+        } else if (open &&
+                   sscanf(line, " [ %d] %255s%n", &index, name, &consumed) ==
+                       2 &&
+                   !line[consumed]) {
+            text = text_format("%s %s", text, name);
+        }
+        if (!end)
+            break;
+        line = end + 1;
+    }
+    if (open)
+        text = text_format("%s\n", text);
+    return text;
+}
+
+/* argument: "msg" or "rgrp" or "" */
+char *link_render(const char *base, const char *argument)
+{
+    const bool rgrp = !strcmp(argument, "rgrp");
+    const char *suffix = "obj";
+    if (rgrp)
+        suffix = "alt.obj";
+    char *linked = text_format("%s.%s", base, suffix);
+    char *binary = text_format("%s.third.obj", base);
+    char *text = nullptr;
+    if (!file_exists(linked)) {
+        text = text_dup("status 1\n");
+        if (!strcmp(argument, "msg"))
+            text = text_format("%serror: %s\n", text,
+                               first_error(text_format("%s.p0.err", base)));
+        if (rgrp)
+            text = text_format("%serror: %s\n", text,
+                               first_error(text_format("%s.p1.err", base)));
+    } else {
+        text = text_format("status 0\n%s", image_text(linked, binary));
+    }
+    if (rgrp)
+        text =
+            text_format("%s%s", text, groups_text(text_format("%s.obj", base)));
+    unlink(linked);
+    unlink(binary);
+    return text;
+}
+
+void link_probe_add(Case *c, const char *program, const char *arguments,
+                    bool script, const char *output)
+{
+    Array<char *> argv;
+    argv.add() = text_dup(program);
+    if (script) {
+        argv.add() = text_dup("-T");
+        argv.add() = text_dup("../rt/link.ld");
+    }
+    char *copy = text_dup(arguments);
+    for (char *rest = copy, *word = nullptr; (word = strsep(&rest, " "));)
+        if (*word)
+            argv.add() = word;
+    argv.add() = text_dup("-o");
+    argv.add() = text_dup(output);
+    Probe &p = probe_add(c, argv.v, argv.n, nullptr);
+    p.link = true;
+}
+
+void tool_probe_add(Case *c, Array<char *> *argv, ProbeFormat format,
+                    const char *expect)
+{
+    Probe &p = probe_add(c, argv->v, argv->n, expect);
+    p.link = true;
+    p.format = format;
+}
+
+void objcopy_probe_add(Case *c, const char *from)
+{
+    Array<char *> argv;
+    for (const char *a : {"vobjcopy", "-O", "binary"})
+        argv.add() = text_dup(a);
+    argv.add() = text_dup(from);
+    argv.add() = text_dup("@THIRD_OBJECT@");
+    tool_probe_add(c, &argv, ProbeFormat::Stderr, nullptr);
+}
+
+void rendered_probe_add(Case *c, const char *argument, const char *expect)
+{
+    Array<char *> none;
+    none.add() = text_dup("vlink");
+    Probe &p = probe_add(c, none.v, 0, expect);
+    p.format = ProbeFormat::Rendered;
+    p.render = link_render;
+    p.render_argument = text_dup(argument);
+}
+
+void collect_vlink_opts(const Host &h, const Options &o, Collected *out)
+{
+    readelf_command = tool_path("llvm-readelf");
+    char *directory = text_format("%s/src/test/vlink-opts", h.source_root);
+    char *list = file_text(text_format("%s/cases.txt", directory), nullptr);
+    for (char *line = list; list && *line;) {
+        char *end = strchr(line, '\n');
+        if (end)
+            *end = 0;
+        char *rest = line;
+        char *name = strsep(&rest, "|");
+        char *kind = strsep(&rest, "|");
+        char *arguments = rest;
+        if (name && kind && arguments) {
+            char *expect = text_format("%s/expect/%s.expect", directory, name);
+            if (!strcmp(kind, "rgrp") && !readelf_command) {
+                // dropped: needs llvm-readelf
+            } else {
+                Case &c =
+                    case_add(out, "vlink-opts", name,
+                             text_format("%s/cases.txt", directory), o, true);
+                c.cwd = directory;
+                for (char *q = c.id; *q; q++)
+                    if (*q == '.')
+                        *q = '_';
+                if (!strcmp(kind, "img") || !strcmp(kind, "imgmsg")) {
+                    link_probe_add(&c, "vlink", arguments, true, "@OBJECT@");
+                    objcopy_probe_add(&c, "@OBJECT@");
+                    const char *mode = "";
+                    if (!strcmp(kind, "imgmsg"))
+                        mode = "msg";
+                    rendered_probe_add(&c, mode, expect);
+                } else if (!strcmp(kind, "out")) {
+                    link_probe_add(&c, "vlink", arguments, true, "@OBJECT@");
+                    c.probes.v[0].format = ProbeFormat::Stdout;
+                    c.probes.v[0].expect_path = expect;
+                } else if (!strcmp(kind, "nm")) {
+                    link_probe_add(&c, "vlink", arguments, false, "@OBJECT@");
+                    Array<char *> nm;
+                    nm.add() = text_dup("vnm");
+                    nm.add() = text_dup("@OBJECT@");
+                    tool_probe_add(&c, &nm, ProbeFormat::Stdout, expect);
+                } else if (!strcmp(kind, "rgrp")) {
+                    link_probe_add(&c, "vlink", text_format("-r %s", arguments),
+                                   false, "@OBJECT@");
+                    Array<char *> second;
+                    for (const char *a : {"vlink", "-T", "../rt/link.ld",
+                                          "@OBJECT@", "-o", "@ALT_OBJECT@"})
+                        second.add() = text_dup(a);
+                    tool_probe_add(&c, &second, ProbeFormat::Stderr, nullptr);
+                    objcopy_probe_add(&c, "@ALT_OBJECT@");
+                    rendered_probe_add(&c, "rgrp", expect);
+                } else if (!strcmp(kind, "err")) {
+                    link_probe_add(&c, "vlink", arguments, false, "@OBJECT@");
+                    c.probes.v[0].expect_path = expect;
+                } else if (!strcmp(kind, "ver")) {
+                    Array<char *> v;
+                    v.add() = text_dup("vlink");
+                    v.add() = text_dup("--version");
+                    tool_probe_add(&c, &v, ProbeFormat::Stdout, expect);
+                }
+            }
+        }
+        if (!end)
+            break;
+        line = end + 1;
+    }
+}
+
+Suite vlink_opts_suite = {.name = "vlink-opts",
+                          .about = "vlink's options against ld.lld's answers, "
+                                   "checked in (src/test/vlink-opts)",
+                          .collect = collect_vlink_opts,
+                          .snapshot = true};
+SuiteRegistration vlink_opts_registration(&vlink_opts_suite);
+
+} // namespace
+
+} // namespace vtest_suite

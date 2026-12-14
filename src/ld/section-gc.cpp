@@ -158,9 +158,9 @@ VPRIV void sections_garbage_collect(ld::Context *ctx, const char *entry)
             is->object == LD_NONE)
             continue;
         if (ctx->options.print_garbage_collected_sections)
-            printf("removing unused section %s:(%s)\n",
-                   ctx->inputs.objects.v[is->object]->path,
-                   is->name); /* lld: stdout */
+            fprintf(ctx->out, "removing unused section %s:(%s)\n",
+                    ctx->inputs.objects.v[is->object]->path,
+                    is->name); /* lld: stdout */
         is->kind = ld::LdSectionKindNone;
     }
 #undef LD_SECTION_GARBAGE_MARK

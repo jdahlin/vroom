@@ -233,6 +233,9 @@ come from `vtest`'s own counters (T1 adds them).
   `vtest suite dwarf` replaces `vcc-dwarf.py`: 3800 checks (aarch64 and x86-64 Linux; the Python's CI line was aarch64 only) in 8 s against
   ~2 min.  clang is no longer the oracle: its rows were only counted, never failed, and `-c` = assembling `-S` runs through our own assembler
   in process (vas-obj has its objects equal clang's).  The MinGW and `--gflag` variants of the Python are not ported (Windows is paused).
+  `vtest suite vlink-opts` replaces `vlink-opts.py`: 79 cases (inputs made once, ld.lld's answers checked in: image SHA-256 and program headers, stderr of
+  the undefined-symbol cases, `--print-gc-sections`, `-r` lazy members and groups), 0.08 s.  `ld_main` takes an `out` FILE (`--version`, `--print-gc-sections`);
+  `--version` alone returns 0 instead of `exit(0)`.  The `-r` outputs are linked by vlink, no longer by lld.
   `vtest suite cfi` replaces `vcc-cfi.py`: 1722 files checked, 516 dropped (`Probe::skip_if_fails`: they do not compile alone with the
   flags), 5 s against 16 s; llvm-dwarfdump and llvm-nm are found at collection (`tool_path`), the suite is absent without them; the
   new `Probe::verify` hook holds the check.

@@ -72,6 +72,8 @@ char *capture_read(const char *path)
 }
 
 /* one compile in this process: the status and what it wrote to stdout and stderr */
+char *replace_all(const char *text, const char *from, const char *to);
+
 Captured compile_run(const Case &c, const Probe &p, const char *tag,
                      const char *cwd, const char *extra_flag)
 {
@@ -136,7 +138,7 @@ Captured compile_run(const Case &c, const Probe &p, const char *tag,
                 r.status = ld::nm_main(argv.n - 1, argv.v, dir.dir(), out, err);
                 pthread_mutex_unlock(&tools);
             } else
-                r.status = ld::ld_main(argv.n - 1, argv.v, dir.dir(), err);
+                r.status = ld::ld_main(argv.n - 1, argv.v, dir.dir(), err, out);
             if (out)
                 fclose(out);
         }
@@ -152,6 +154,11 @@ Captured compile_run(const Case &c, const Probe &p, const char *tag,
     close(out_fd);
     r.out = capture_read(out_path);
     r.err = capture_read(err_path);
+    if (p.link) {
+        /* the linker's name in front of its messages is not the oracle's (lld's "ld.lld: ") */
+        r.err = replace_all(r.err, "vld: error: ", "error: ");
+        r.err = replace_all(r.err, "vld: warning: ", "warning: ");
+    }
     free(out_path);
     free(err_path);
     return r;

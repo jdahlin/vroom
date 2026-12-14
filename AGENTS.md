@@ -398,7 +398,7 @@ bench/vcc-fpcheck.py -j 6           # no generated FP/SIMD code under -mgeneral-
 build/linux/src/vtest suite cfi     # -fasynchronous-unwind-tables over src/test/vcc and gcc-torture: .eh_frame per function (llvm-dwarfdump, llvm-nm), .text unchanged (~5 s; Python ~16 s)
 build/linux/src/vtest suite dwarf   # -g line tables, aarch64 and x86-64 Linux over src/test/vcc and gcc-torture: dwarfdump --verify, .text unchanged, -c = assembling -S in process (~8 s; needs llvm-dwarfdump)
 build/linux/src/vtest suite vlink-bad   # corrupt objects/archives (src/test/vlink-bad): vlink, vobjcopy, vnm in process fail cleanly; under ASan: the asan CI job (<0.1 s)
-bench/vlink-opts.py                 # vlink options vs ld.lld: errors and loaded image (<1 s)
+build/linux/src/vtest suite vlink-opts   # vlink's options against ld.lld's answers (src/test/vlink-opts: inputs and lld's image hashes, program headers, stderr checked in; in process, <0.2 s)
 bench/vlink-dyn.py                  # x86-64 dynamic executables against glibc: PIE, no-PIE, -z now (<5 s)
 bench/vlink-macho.py --base DIR      # vld's Mach-O linker vs a base build: 80 test programs linked, compared, run (macOS, ~1 min)
 bench/vlink-pe.py [--run]           # vlink's PE linker vs ld.lld -m i386pep: options, errors, DLL+implib, -g objects (clang's, vcc's) with -s/--strip-debug/--gc-sections, byte-identical (~15 s; --run: under Wine)

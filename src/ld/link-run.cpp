@@ -11,6 +11,8 @@ VPRIV int link_run(ld::Context *ctx, int argc, char **argv)
 {
     ld::thread_count = ld::parallel_default_width();
     ld::arguments_parse(ctx, argc, argv);
+    if (ctx->finished)
+        return 0;
     if (std::atomic_load(&ctx->diagnostics.error_count))
         return 1;
     /* the standalone tool: the process is this link, so --threads is the budget
