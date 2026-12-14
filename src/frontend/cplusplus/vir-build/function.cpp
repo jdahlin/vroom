@@ -5418,6 +5418,7 @@ bool Emitter::asm_statement(const SemanticNode &n)
         vectors = "xv";
         immediates = "inIJKLMNOeZsg";
     }
+    bool with_alternatives = false;
     /* the fixed registers first: no other operand takes theirs */
     for (uint32_t i = 0; i < assembled.operands_count(); i++) {
         const SemanticNode &o = node(items[i]);
@@ -5433,6 +5434,7 @@ bool Emitter::asm_statement(const SemanticNode &n)
         }
         bool in_register = false, in_memory = false, in_vector = false;
         bool immediate = false;
+        bool alternatives = false;
         int fixed = -1;
         for (; *c; c++) {
             if (*c == '&') {
@@ -5440,7 +5442,10 @@ bool Emitter::asm_statement(const SemanticNode &n)
             } else if (*c == '%' || *c == ',') {
                 /* [ext:gnu_asm] '%': commutative; ',' separates alternatives
                    ("r,m"): the operand may take any of them, as the union
-                   of their classes ("rm") */
+                   of their classes ("rm") where no other operand's
+                   alternative depends on its choice */
+                if (*c == ',')
+                    alternatives = true;
                 continue;
             } else if (*c >= '0' && *c <= '9' && !made.output) {
                 made.tied = made.tied * (made.tied > 0) * 10 + (*c - '0');
@@ -5467,6 +5472,15 @@ bool Emitter::asm_statement(const SemanticNode &n)
             } else {
                 return refuse("an asm constraint of this form");
             }
+        }
+        /* alternatives are chosen together across the operands (GCC picks
+           one column of all the constraints): a union of classes per operand
+           can pair "r" with "m" where no column does, so only one operand
+           may have alternatives and none may be tied */
+        if (alternatives) {
+            if (made.tied >= 0 || with_alternatives)
+                return refuse("asm alternatives that depend on each other");
+            with_alternatives = true;
         }
         int64_t held = 0;
         if (made.tied >= 0) {
