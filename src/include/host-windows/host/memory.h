@@ -25,16 +25,23 @@ namespace detail
    commit limit.  The table lists them (base 0: a free slot). */
 inline constexpr size_t LAZY_MINIMUM = size_t(1) << 20;
 inline constexpr size_t LAZY_CHUNK = size_t(1) << 20;
-inline constexpr int LAZY_SLOTS = 1024;
+/* One per live reservation: the C++ front end keeps one per stable array, a hundred or more per translation unit
+   in flight, so this is a few thousand times the threads. */
+inline constexpr int LAZY_SLOTS = 16384;
 struct LazyRange {
     std::atomic<uintptr_t> base;
     std::atomic<size_t> size;
 };
 inline LazyRange lazy_ranges[LAZY_SLOTS];
+inline std::atomic<int>
+    lazy_used; /* slots at or below this index have been taken at some time */
 
 inline LazyRange *lazy_range_of(uintptr_t address)
 {
-    for (auto &r : lazy_ranges) {
+    int used = lazy_used.load(std::memory_order_acquire);
+
+    for (int i = 0; i < used; i++) {
+        LazyRange &r = lazy_ranges[i];
         uintptr_t base = r.base.load(std::memory_order_acquire);
 
         if (base && address >= base &&
@@ -81,10 +88,16 @@ inline void *lazy_reserve(void *at, size_t n)
     if (!p)
         return nullptr;
     lazy_install();
-    for (auto &r : lazy_ranges) {
+    for (int i = 0; i < LAZY_SLOTS; i++) {
+        LazyRange &r = lazy_ranges[i];
         uintptr_t none = 0;
 
         if (r.base.compare_exchange_strong(none, ~uintptr_t(0))) {
+            int high = lazy_used.load(std::memory_order_relaxed);
+
+            while (high < i + 1 && !lazy_used.compare_exchange_weak(
+                                       high, i + 1, std::memory_order_release))
+                ;
             r.size.store(n, std::memory_order_relaxed);
             r.base.store(reinterpret_cast<uintptr_t>(p),
                          std::memory_order_release);
