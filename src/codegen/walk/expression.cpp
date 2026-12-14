@@ -4186,6 +4186,8 @@ static CodegenValue walk_float_pattern_t(CodegenContext *e,
     int k = KIND(c, t), r = Target::op_treg(e);
     cc::AstQualifiedType u = e->compile_context->t_size;
 
+    if (k == cc::AstTypeLongDouble && walk_type_size_t<Target>(c, t) == 8)
+        k = cc::AstTypeDouble; /* (MSVC's long double is a double) */
     h.offset += 8;
     if (k == cc::AstTypeFloat16 || k == cc::AstTypeBfloat16) {
         Target::op_load(e, r, &l, 2, false);
@@ -4373,7 +4375,9 @@ static CodegenValue walk_float_class_emit_t(CodegenContext *e, uint32_t n)
             l.offset += 1;
         } else if (k == cc::AstTypeFloat) {
             l.offset += 3;
-        } else if (k == cc::AstTypeDouble) {
+        } else if (k == cc::AstTypeDouble ||
+                   (k == cc::AstTypeLongDouble &&
+                    walk_type_size_t<Target>(c, t) == 8)) {
             l.offset += 7;
         } else if (walk_type_is_quad_t<Target>(c, t)) {
             l.offset += 15;
