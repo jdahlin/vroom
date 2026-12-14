@@ -5169,6 +5169,8 @@ D	55:31	int
 D	56:31	int
 D	79:8	void (int &, int &)
 D	99:8	void (...)
+E	11:3-11:8	prvalue	void
+E	11:5-11:7	prvalue	int	42
 E	17:5-17:7	prvalue	int	42
 E	52:5-53:6	-
 E	53:5-53:6	-
@@ -5188,7 +5190,6 @@ E	107:25-107:26	-
 E	107:28-107:33	-
 E	109:31-109:32	-
 E	109:34-109:39	-
-E	119:12-119:13	-
 @	CXX/dcl.dcl/dcl.spec/dcl.typedef/p2-0x.cpp	-std=c++11
 D	4:15	int
 D	5:9	int
