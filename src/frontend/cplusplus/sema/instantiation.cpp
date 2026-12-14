@@ -829,7 +829,7 @@ AnalysisResult SemanticAnalysis::instantiate_class(
     bool incomplete_argument = false;
     bool defining_argument = false;
     if (!require_complete_class) {
-        for (auto &argument : common::vspan(arguments, count)) {
+        for (const auto &argument : common::vspan(arguments, count)) {
             if (argument.kind != TemplateArgument::KindT::Type)
                 continue;
             const struct Type &arg = type_table[argument.type.unqualified()];
@@ -964,7 +964,7 @@ AnalysisResult SemanticAnalysis::instantiate_class(
     record.pattern = pattern;
     record.first_argument = template_arguments.size();
     record.argument_count = count;
-    for (auto &argument : common::vspan(arguments, count))
+    for (const auto &argument : common::vspan(arguments, count))
         template_arguments.append(argument);
     record.first_deduced = template_arguments.size();
     for (const TemplateArgument &a : deduced)

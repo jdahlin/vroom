@@ -16,7 +16,7 @@ static void got_find(void *arg, size_t i)
         std::atomic_load_explicit(&ctx->relocations.got_seen,
                                   std::memory_order_relaxed))
         return;
-    for (auto &rela : is->rela_range()) {
+    for (const auto &rela : is->rela_range()) {
         auto t = static_cast<uint32_t>(rela.r_info);
         if (t == ld::RAarch64AdrGotPage || t == ld::RAarch64Ld64GotLo12Nc) {
             std::atomic_store(&ctx->relocations.got_seen, true);

@@ -1413,7 +1413,7 @@ VPRIV uint64_t a64_registers_used(CodegenContext *e, unsigned *fl)
     unsigned f = 0;
 
     rawp = e->raw.p;
-    for (auto &entry : common::vspan(in, e->record_count)) {
+    for (const auto &entry : common::vspan(in, e->record_count)) {
         const A64Record *i = &entry;
         unsigned ro;
         RecordRegisterMask r, w;
@@ -1459,7 +1459,7 @@ VPRIV bool a64_function_is_frameless(CodegenContext *e, uint32_t n)
     const A64Record *in = e->records;
 
     rawp = e->raw.p;
-    for (auto &entry : common::vspan(in, n)) {
+    for (const auto &entry : common::vspan(in, n)) {
         const A64Record *i = &entry;
         unsigned ro;
         RecordRegisterMask r;

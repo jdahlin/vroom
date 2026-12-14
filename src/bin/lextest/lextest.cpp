@@ -66,7 +66,7 @@ static int lextest_dump(const char *arg)
         return 1;
     }
     buf = static_cast<char *>(malloc(f->size + 1));
-    for (auto &token : common::vspan(f->tok, f->ntok)) {
+    for (const auto &token : common::vspan(f->tok, f->ntok)) {
         const lex::Token *t = &token;
         size_t l;
 

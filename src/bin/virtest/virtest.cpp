@@ -543,7 +543,7 @@ static bool add_steps(Step *steps, uint32_t *ns, const char *s, size_t n,
                 common::buffer_format_append(
                     err, "%s: unknown pass `%.*s` (passes: canon", path,
                     static_cast<int>(e - i), s + i);
-                for (auto &info : common::vspan(all, np))
+                for (const auto &info : common::vspan(all, np))
                     common::buffer_format_append(err, " %s", info.name);
                 common::buffer_string_append(err, ")\n");
                 return false;

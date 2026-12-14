@@ -656,7 +656,7 @@ bool SemanticAnalysis::trivially_constructed(QualifiedType t,
         }
         return false;
     }
-    for (auto &entry : common::vspan(types, count)) {
+    for (const auto &entry : common::vspan(types, count)) {
         QualifiedType argument = entry;
         Type::Kind argument_kind = type_table[argument.unqualified()].kind;
         if (argument_kind == Type::Kind::LvalueReference ||
