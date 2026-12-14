@@ -27,3 +27,5 @@ old-class-templates	cioracle	exit 0 want -2147483645	1L << 40 in a 32-bit long i
 expr.eq-member-function-pointer-composite	gap		Microsoft pointers to member functions of a class with multiple inheritance (a pointer and an adjustment, 16 bytes) are not built: the emitter refuses a pointer of more than a word (function.cpp, initialize_member_function)
 member-pointers-initialization	gap		Microsoft pointers to virtual member functions (a thunk address, not a vtable offset) are not built: the emitter refuses them (PLAN-win64.md)
 basic.stc.thread.destructor	gap	exit 0 want 2	the test calls the callback that __cxa_thread_atexit recorded; none is recorded for the thread_local on Windows x64 (exit 2), so the registration is missing (PLAN-win64.md); thread-exit destruction itself is untested
+vir-direct-popcount-bit-int	gap		the direct builder refuses a call of a builtin on the Microsoft target (C++ code generation does not handle a call of a builtin or attributed function yet)
+vir-direct-x86-builtins	gap		the direct builder refuses a call of an instruction's header function on the Microsoft target

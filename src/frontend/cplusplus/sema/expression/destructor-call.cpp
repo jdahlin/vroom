@@ -105,6 +105,10 @@ SemanticAnalysis::destructor_type_name(SyntaxRef n, SyntaxElement name,
         x = lookup_qualified(scope, id, LookupFilter::Types);
     else
         x = lookup_unqualified(id, LookupFilter::Types);
+    /* [basic.lookup.classref]/2: an ambiguous name is clang's warning, and
+       the other lookup then decides */
+    if (x.ambiguous && !x.unknown)
+        return AnalysisResult::WellFormed;
     if (x.ambiguous || x.unknown)
         return not_supported_because(
             n, "basic.lookup.classref",

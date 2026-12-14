@@ -70,6 +70,17 @@ bool Enum::define(unsigned positive_bits, unsigned negative_bits, bool packed,
         if (packed)
             first = 0;
         unsigned int_width = fundamental_type_width(b, FundamentalType::Int);
+        /* [impl.clang] the Microsoft ABI's targets: an enumeration whose
+           enumerators fit an int is an int, not an unsigned (clang's
+           ActOnEnumBody under isWindowsMSVCEnvironment) */
+        if (b.microsoft_abi && !packed && !negative_bits &&
+            positive_bits < int_width) {
+            known.underlying = FundamentalType::Int;
+            known.promoted = FundamentalType::Int;
+            known.positive_bits = static_cast<uint8_t>(positive_bits);
+            known.negative_bits = 0;
+            first = 5;
+        }
         for (size_t k = first;
              k < 5 && known.underlying == FundamentalType::None; k++) {
             unsigned width = fundamental_type_width(b, signed_types[k]);

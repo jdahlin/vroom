@@ -77,10 +77,12 @@ AnalysisResult SemanticAnalysis::block_items(SyntaxRef n, SemanticIndex &built)
         if (fallthrough_statement(s) &&
             ((next < items.size() && !case_or_default_label(items[next])) ||
              (next == items.size() && function_state.switches.empty()))) {
-            result = worse(
-                result, not_supported_because(
-                            s, "dcl.attr.fallthrough",
-                            "a fallthrough not directly before a case label"));
+            result =
+                worse(result, ill_formed(s,
+                                         "a fallthrough statement shall be "
+                                         "immediately followed by a case or "
+                                         "default label",
+                                         "dcl.attr.fallthrough"));
             statements.append(one);
             continue;
         }

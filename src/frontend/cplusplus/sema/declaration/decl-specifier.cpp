@@ -420,7 +420,7 @@ AnalysisResult SemanticAnalysis::decl_specifier_seq(SyntaxRef seq, Specified &s,
                     if (!allow_placeholder && forbidden[0])
                         return placeholder_not_allowed(
                             final_part.first_token());
-                    /* [impl.clang] decltype(auto) is accepted before C++14
+                    /* [ext:clang_later_edition_features] decltype(auto) is accepted before C++14
                        as an extension (-Wc++14-extensions) */
                     bool extension = decltype_auto && !named_concept;
                     if (!allow_placeholder ||

@@ -1858,6 +1858,15 @@ AnalysisResult SemanticAnalysis::template_argument_for(
             ExpressionMeaning null;
             VTRY(er, expression(written, null));
             VTRY_SET(er, operand_value(at, null));
+            if (fundamental_of(null.type) != FundamentalType::StdNullptrT &&
+                !depends_on_template_parameter(null.type))
+                /* [temp.arg.nontype]/2: no conversion to std::nullptr_t
+                   but a null pointer constant of that type (clang: "must
+                   be cast", "cannot be converted") */
+                return ill_formed(at,
+                                  "a std::nullptr_t template argument shall "
+                                  "be of that type",
+                                  "temp.arg.nontype");
             if (fundamental_of(null.type) != FundamentalType::StdNullptrT)
                 return not_supported_because(
                     at, "temp.arg.nontype",
@@ -1984,6 +1993,14 @@ AnalysisResult SemanticAnalysis::template_argument_for(
         return ill_formed(at,
                           "a non-type template argument of pointer type for "
                           "a parameter of integral type",
+                          "temp.arg.nontype");
+    /* [expr.const]/10: no floating-integral conversion in a converted
+       constant expression (clang: "conversion from 'double' to 'unsigned
+       char' is not allowed") */
+    if (is_floating(m.type))
+        return ill_formed(at,
+                          "a floating-point value is no converted constant "
+                          "expression of an integral type",
                           "temp.arg.nontype");
     if (!is_integral(m.type)) {
         const char *what = "argument is of a type that is not integral";
@@ -2123,6 +2140,25 @@ AnalysisResult SemanticAnalysis::address_argument(SyntaxRef at,
             tokens.files.behavior.has(LanguageFeature::RvalueReferences) &&
             (given_kind == Type::Kind::Pointer ||
              given_kind == Type::Kind::PointerToMember) &&
+            r.kind == Type::Kind::Pointer && !contains_placeholder(to) &&
+            !depends_on_template_parameter(to) &&
+            !depends_on_template_parameter(m.type) &&
+            (given_kind == Type::Kind::PointerToMember ||
+             (m.evaluation == Constness::Constant && m.value != 0))) {
+            /* (a cast integer is no address of an object: "is invalid") */
+            if (given_kind == Type::Kind::Pointer)
+                return ill_formed(at,
+                                  "a non-null pointer made from an integer as "
+                                  "a template argument",
+                                  "temp.arg.nontype");
+            return ill_formed(at,
+                              "a null member pointer argument of a pointer "
+                              "parameter",
+                              "temp.arg.nontype");
+        }
+        if (tokens.files.behavior.edition < StandardEdition::Cplusplus17 &&
+            tokens.files.behavior.has(LanguageFeature::RvalueReferences) &&
+            given_kind == Type::Kind::Pointer &&
             r.kind == Type::Kind::Pointer &&
             m.evaluation == Constness::Constant && m.value == 0 &&
             !contains_placeholder(to) && !depends_on_template_parameter(to) &&
@@ -2255,6 +2291,14 @@ AnalysisResult SemanticAnalysis::address_argument(SyntaxRef at,
        with the translation unit's other needed members */
     if (static_member && x.kind == Entity::Kind::Function && !unevaluated)
         mark_needed(e);
+    /* [temp.arg.nontype]/2: an object of thread storage duration has no
+       address that is the same in each thread: clang's "refers to
+       thread-local object" */
+    if (x.kind == Entity::Kind::Variable && x.c11_thread_local)
+        return ill_formed(at,
+                          "a non-type template argument shall not refer to a "
+                          "thread-local object",
+                          "temp.arg.nontype");
     if ((x.kind != Entity::Kind::Variable &&
          x.kind != Entity::Kind::Function) ||
         (x.instantiation && x.kind != Entity::Kind::Function) ||
@@ -2737,6 +2781,16 @@ AnalysisResult SemanticAnalysis::template_template_argument(
                               "a template template argument whose non-type "
                               "parameter's type does not hold the values of "
                               "the template template-parameter's",
+                              "temp.arg.template");
+        /* [temp.arg.template]/3 (before C++17's P0522R0): the parameter
+           lists must match.  [impl.vcc] The matching here does not follow
+           every pack and default a valid argument has, so some of those
+           are refused with this message (they were refused before too) */
+        if (tokens.files.behavior.edition < StandardEdition::Cplusplus17)
+            return ill_formed(at,
+                              "a template template argument whose template "
+                              "parameters this analysis does not find to "
+                              "match the template template-parameter's",
                               "temp.arg.template");
         return not_supported_because(
             at, "temp.arg.template",

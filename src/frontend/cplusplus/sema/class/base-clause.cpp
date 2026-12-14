@@ -68,6 +68,14 @@ AnalysisResult SemanticAnalysis::base_class_name(SyntaxElement name,
         QualifiedType t;
         VTRY(r, decltype_type(name, t));
         id = name.first_token();
+        if (type_table[t.unqualified()].kind != Type::Kind::ClassType &&
+            type_table[t.unqualified()].kind != Type::Kind::Dependent &&
+            !depends_on_template_parameter(t))
+            return ill_formed(n,
+                              "a base-specifier shall name a class: the "
+                              "decltype-specifier does not denote a class "
+                              "type",
+                              "class.derived");
         if (type_table[t.unqualified()].kind != Type::Kind::ClassType)
             return not_supported_because(
                 n, "class.derived",

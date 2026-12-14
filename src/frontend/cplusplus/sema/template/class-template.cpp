@@ -583,9 +583,11 @@ SemanticAnalysis::class_template_declaration(SyntaxRef n, SyntaxRef elaborated)
     /* [temp.param]/14 (a later declaration may not supply the defaults
        before) */
     if (default_missing_after_one(parameters))
-        return not_supported_because(
-            n, "temp.param",
-            "a class template parameter with no default after a defaulted one");
+        return ill_formed(
+            n,
+            "if a template-parameter of a class template has a default "
+            "argument, each subsequent template-parameter shall have one",
+            "temp.param");
     FunctionTemplate record =
         new_template(name, outer, n, index, first, parameters.size());
     record.is_class = true;
