@@ -125,8 +125,6 @@ VPRIV int directive_symbol_attribute(as::Context *a, const char *p,
             break;
         case 'h':
             obj::elf_vis(a->object, y, obj::StvHidden);
-            if (!(s->flags & obj::EsymBindset) && false) {
-            }
             break;
         case 'p':
             obj::elf_vis(a->object, y, obj::StvProtected);
