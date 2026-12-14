@@ -2275,9 +2275,6 @@
   "src/include/frontend/cplusplus/sema.h": 296,
   "src/include/frontend/cplusplus/syntax.h": 4
  },
- "modernize-use-using": {
-  "src/frontend/c/replay.cpp": 2
- },
  "readability-avoid-return-with-void-value": {
   "src/codegen/walk/expression.cpp": 3,
   "src/codegen/walk/statement.cpp": 4
@@ -2461,9 +2458,6 @@
   "src/utils/ar.cpp": 1,
   "src/vir/register-allocation.cpp": 2,
   "src/vir/slot-colouring.cpp": 1
- },
- "readability-redundant-control-flow": {
-  "src/driver/job.cpp": 2
  },
  "readability-redundant-declaration": {
   "src/arch/a64/as/enc.cpp": 1,
