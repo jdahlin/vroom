@@ -11,9 +11,6 @@
 namespace pp
 {
 
-void diag_report_va(pp::Context *p, uint32_t loc, const char *what,
-                    const char *fmt, va_list ap);
-
 VFORMAT(4, 5)
 VPRIV void diag_report(pp::Context *p, uint32_t loc, const char *what,
                        const char *fmt, ...)

@@ -1588,8 +1588,6 @@ static int k_extr(Ctx *c, const Mn *m)
     return 0;
 }
 
-static int k_vnot(Ctx *c, const Mn *m);
-
 static int k_dp1(Ctx *c, const Mn *m)
 {
     const A64Op *o = c->op;

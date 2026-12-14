@@ -183,9 +183,9 @@ bool CEmitter::fundamental_typeinfos()
 {
     if (!rtti)
         return true;
-    static constexpr const char *const codes[] = {
-        "Dn", "v", "b", "w", "c",  "a", "h", "s", "t", "i",  "j",  "l", "m",
-        "x",  "y", "n", "o", "Dh", "f", "d", "e", "g", "Du", "Ds", "Di"};
+    static constexpr std::array<const char *, 25> codes = {
+        {"Dn", "v", "b", "w", "c",  "a", "h", "s", "t", "i",  "j",  "l", "m",
+         "x",  "y", "n", "o", "Dh", "f", "d", "e", "g", "Du", "Ds", "Di"}};
     /* each code's type_info, then its pointer and pointer-to-const ones */
     struct Form {
         const char *prefix, *library_name;
@@ -210,7 +210,7 @@ bool CEmitter::fundamental_typeinfos()
     uint32_t flags = cc::AstSymbolFlagGlobal;
     OwnedArray<uint32_t> plain_objects;
     for (int pass = 0; pass < 2; pass++) {
-        for (size_t at = 0; at < sizeof codes / sizeof *codes; at++) {
+        for (size_t at = 0; at < codes.size(); at++) {
             const char *code = codes[at];
             for (size_t form = 0; form < forms.size(); form++) {
                 if ((pass == 0) != (form == 0))
