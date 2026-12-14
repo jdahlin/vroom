@@ -25,6 +25,14 @@ if(vtest_dep)
   vcc_test(host-dispatch "x86" python3 ${BENCH}/vcc-host-dispatch.py --bin-dir ${OUT})
   vcc_test(vlink-dyn "x86" python3 ${BENCH}/vlink-dyn.py)
   vcc_test(x86-intrinsics "x86" python3 ${BENCH}/vcc-x86intrinsics.py -j ${JOBS} -O 0 --bin-dir ${OUT})
+  # no vector or x87 register in code built with -mgeneral-regs-only (the x86 kernel's flags), at
+  # the levels that differ: -O0 keeps block moves inline, -O2 is the default
+  vcc_test(x86-no-simd-o0 "x86;vtest" python3 ${BENCH}/vcc-x86.py -j ${JOBS} -O 0 --fpcheck)
+  vcc_test(x86-no-simd-o2 "x86;vtest" python3 ${BENCH}/vcc-x86.py -j ${JOBS} -O 2 --fpcheck)
+  vcc_test(x86-intrinsics-o1 "x86" python3 ${BENCH}/vcc-x86intrinsics.py -j ${JOBS} -O 1 --bin-dir ${OUT})
+  # C and C++ in, assembly checked, both targets, including the configurations a feature gate
+  # leaves out (-mno-sse2): not run by any other test
+  vcc_test(asm-shape "x86" python3 ${BENCH}/asm-shape.py --bin-dir ${OUT})
   vcc_test(x86-eh "x86" python3 ${BENCH}/vcc-eh.py -j ${JOBS} --target x86_64)
   vcc_test(x86-eh-lsda "x86" python3 ${BENCH}/vcc-eh.py -j ${JOBS} --lsda --target x86_64)
   vcc_test(vir-run-check "x86" python3 ${BENCH}/vir-run-check.py -j ${JOBS} --bin-dir ${OUT})

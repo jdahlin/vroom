@@ -1465,7 +1465,8 @@ VPRIV void x64_vir_insn_lower(X64VirContext *L, uint32_t b, uint32_t v,
                 for (uint32_t pos = 0; pos < bytes;) {
                     uint32_t left = bytes - pos;
                     int width;
-                    if (left >= 16) {
+                    /* (-mgeneral-regs-only, -mno-sse: no vector register) */
+                    if (left >= 16 && !x64_target_has_no_simd(e)) {
                         width = 16;
                     } else if (left >= 8) {
                         width = 8;

@@ -287,7 +287,10 @@ NOCACHE = False
 # (an error, not a crash), and the assembly of what compiles must name no vector or x87
 # register nor an SSE/x87 instruction (the kernel traps on them)
 FPREG = re.compile(r'%(?:[xyz]mm\d+|st\b|st\(\d\)|mm\d)')
-FPOP = re.compile(r'^\t(?:f[a-z]+|(?:v?)(?:mov(?:ss|sd|aps|apd|ups|upd|dq[au]|q2dq)|cvt\w+|u?comis[sd]|(?:add|sub|mul|div|xor|and|or|sqrt|min|max)[ps][sd]|p(?:xor|and|or|add|sub|cmp|unpck|shuf|mov[dq]|ins|ext)\w*|ldmxcsr|stmxcsr))\b')
+SIMD_OPT_IN = re.compile(r'target\s*\(\s*"[^"]*\b(?:sse|avx|mmx|f16c|fma)', re.I)
+SIMD_OPT_IN_FLAG = re.compile(r'-m(?:sse|avx|mmx|f16c|fma)')
+FPOP = re.compile(r'^\t(?:f[a-z]+|(?:v?)(?:mov(?:ss|sd|aps|apd|ups|upd|dq[au]|q2dq)|cvt\w+|u?comis[sd]|(?:add|sub|mul|div|xor|and|or|sqrt|min|max)[ps][sd]|p(?:xor|and|or|add|sub|cmp|unpck|shuf|mov[dq]|ins|ext)\w*))\b')
+# (not ldmxcsr/stmxcsr: _mm_getcsr and _mm_setcsr make them in clang's output too, -mgeneral-regs-only)
 
 # --objcmp: the generated .s assembled by vasm and by clang -c, the objects compared byte
 # for byte (vcc's assembler and object writer against LLVM MC, PLAN-x86.md X5/X6)
@@ -414,7 +417,11 @@ def fpcheck(t):
     os.makedirs(wd, exist_ok=True)
     src = open(path, 'rb').read().decode('latin-1')
     flags = ct.suite_flags(suite, src)
-    rc, _, err = sh([VPP, '-S'] + BASE + ct.CLFL + flags + ['-mgeneral-regs-only', path, '-o', f'{wd}/vcc.s'], cwd=os.path.dirname(path))
+    # a test that turns SIMD on itself (a function's target("avx2") attribute, -msse/-mavx
+    # in its flags) may use it: -mgeneral-regs-only only forbids what the code did not ask for
+    if SIMD_OPT_IN.search(src) or any(SIMD_OPT_IN_FLAG.match(f) for f in flags):
+        return t, 'pass', 'opt-in', ''
+    rc, _, err = sh([VPP, '-S'] + [VOPT if a == '-O2' else a for a in BASE] + ct.CLFL + flags + ['-mgeneral-regs-only', path, '-o', f'{wd}/vcc.s'], cwd=os.path.dirname(path))
     if rc:
         e = err.decode(errors='replace')
         return t, ('pass' if isinstance(rc, int) and 0 < rc < 128 else 'fail'), 'rejects', ct.first_err(e)

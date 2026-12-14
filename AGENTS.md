@@ -394,6 +394,8 @@ bench/vobjcopy-any.py work/build-X  # ... and with other options on 200 random .
 bench/vbuild-test.py               # vbuild against ninja on a generated project (needs ninja; not in CI, <1 min)
 bench/vcc-driver.py                 # driver: command lines vs clang (predefines from -O), <1 s; Windows: vcc -v's vlink line = clang -###'s ld.lld line, code-generation flags vs clang -S (WIN6)
 bench/vcc-fpcheck.py -j 6           # no generated FP/SIMD code under -mgeneral-regs-only (~10 s)
+bench/vcc-x86.py -j 6 [-O L] --fpcheck   # the same for x86-64: every C test with -mgeneral-regs-only has no xmm/ymm/x87 in its assembly or is rejected cleanly; tests that turn SIMD on themselves (target("avx2"), -mavx) are skipped; ctest x86-no-simd-o0/-o2 (~5 s)
+bench/asm-shape.py --bin-dir DIR     # src/test/asm-shape: C/C++ in, assembly checked (<1 s); ctest asm-shape
 bench/vcc-cfi.py -j 6               # -fasynchronous-unwind-tables: .eh_frame per function, .text unchanged (~1 min)
 bench/vcc-dwarf.py -j 6             # -g line tables: dwarfdump --verify, .text unchanged, rows vs clang (~2 min)
 bench/vcc-dwarf.py -j 6 --target x86_64-w64-mingw32|x86_64-linux-gnu [--gflag=-gdwarf-5] [--cflags=-ffunction-sections]   # ... for x86-64 (COFF: DWARF 4 by default), also vasm of -S = -c
