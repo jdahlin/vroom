@@ -60,6 +60,24 @@ pid_t spawn(char **argv)
     return pid;
 }
 
+/* mkdir -p: DIR and the parents that do not exist yet */
+void make_directories(const char *dir)
+{
+    std::array<char, 4096> path = {};
+    size_t length = strlen(dir);
+    if (length >= path.size())
+        return;
+    memcpy(path.data(), dir, length + 1);
+    for (size_t i = 1; i < length; i++) {
+        if (path[i] != '/')
+            continue;
+        path[i] = 0;
+        mkdir(path.data(), 0777);
+        path[i] = '/';
+    }
+    mkdir(path.data(), 0777);
+}
+
 int wait_for(pid_t pid)
 {
     int status = 0;
@@ -342,6 +360,8 @@ int suite_main(int argc, char **argv)
         o.out_directory =
             text_format("%s/vtest-out/%s%s", base, suite->name, o.level);
     }
+    /* the suites that run themselves mkdir only the last component: its parents must exist */
+    make_directories(o.out_directory);
     if (suite->run) {
         o.list = collect_only;
         o.why = o.why && collect_only;
