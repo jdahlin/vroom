@@ -191,6 +191,14 @@ void records(const char *text, Array<Array<long>> *out)
         Array<long> &r = out->add();
         const char *q = p + 1;
         while (*q && *q != '}') {
+            /* a row is {1,2,3} or {.name=1,.other=2}: the number is after
+               the designator's '=' */
+            if (*q == '.') {
+                while (*q && *q != '=' && *q != '}')
+                    q++;
+                if (*q == '=')
+                    q++;
+            }
             char *end = nullptr;
             r.add() = strtol(q, &end, 10);
             q = end;
