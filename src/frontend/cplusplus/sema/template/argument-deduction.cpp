@@ -1478,8 +1478,11 @@ bool SemanticAnalysis::explicit_pack_parameters(
     if (t.kind != Type::Kind::TemplateParameter || !t.entity ||
         !ft.parameter_count)
         return false;
-    uint32_t pack = ft.parameter_count - 1;
-    if (entity_table[t.entity].value != pack ||
+    /* (a pack that is not the last template parameter takes all the
+       explicit arguments from its position: none is left for those
+       after it, which are then deduced) */
+    auto pack = static_cast<uint32_t>(entity_table[t.entity].value);
+    if (pack >= ft.parameter_count ||
         !template_parameter_is_pack(ft.first_parameter + pack) ||
         explicit_arguments.size() <= pack)
         return false;
