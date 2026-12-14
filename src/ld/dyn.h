@@ -1,5 +1,5 @@
 /*
- * dyn.h: the state of an x86-64 dynamic executable's link: PLT, GOT,
+ * dyn.h: the state of an x86-64 or arm64 dynamic executable's link: PLT, GOT,
  * .dynsym, .dynstr and versions (dynamic-executable.cpp).
  */
 #ifndef VCC_LD_DYN_H

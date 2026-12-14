@@ -1,5 +1,5 @@
 /*
- * Shared objects as inputs (x86-64 dynamic executables): part of ld/ld.cpp
+ * Shared objects as inputs (x86-64 and arm64 dynamic executables): part of ld/ld.cpp
  * (#included there, before symbol resolution).
  *
  *   - an ELF ET_DYN input is read for its .dynsym (defined globals, their

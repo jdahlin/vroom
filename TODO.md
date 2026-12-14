@@ -1381,9 +1381,10 @@ resolves nowhere (`declared-templates.cpp`'s `template_type`,
 
 ## arm64 under vtest (found running the C suites for aarch64, 2026-12-14; src/test/*/skip-aarch64.tsv)
 
-- [ ] **A64-vlink-glibc**: vlink links no arm64 glibc executables (no aarch64 shared-object reader, PLT/GOT, IRELATIVE
-  or `__init_array_start` symbols for a static libc.a); vtest links its arm64 programs with ld.lld meanwhile.
-  Validated by: `vtest suite vcc` with the linker switched to vlink.
+- [ ] **A64-vlink-more**: vlink's arm64 glibc executables lack TLS against symbols of shared objects (an error), `-static-pie`, BTI/PAC PLT entries,
+  and x86-64's static `libc.a` link lacks IRELATIVE (a local ifunc in an x86-64 program is unsupported; `vlink-dyn`'s `ifunc.aarch64.c`
+  and static mode are arm64's).  All arm64 results were taken under qemu-aarch64, not on arm64 hardware.  Validated by: `vtest suite vlink-dyn`
+  without `NAME.aarch64.` / static exclusions on an x86-64 host, and the arm64 CI job's runs.
 - [ ] **A64-addc**: `__builtin_addc` family aborts on arm64 (gcc-dg/builtin-addc-1, xfail).
 - [ ] **A64-fold-link-error**: gcc-dg/torture builtin-cproj-2, builtin-ctype-1/2, builtin-wctype-1 and gcc-execute ieee/compare-fp-3,
   fp-cmp-6, fp-cmp-9 leave a `link_error`/`link_failure` call at -O1..-O3 on arm64 (as on x86-64 at -O1+, see T-gcc-optimizer-gaps).

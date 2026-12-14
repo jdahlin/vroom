@@ -1,4 +1,4 @@
-/* x86-64 dynamic executable sections, imports, PLT, and default layout. */
+/* x86-64 and arm64 dynamic executable sections, imports, PLT, and default layout (arm64's pieces: arch/a64/ld/dynamic.cpp). */
 #include <array>
 #include <bit>
 #include <algorithm>

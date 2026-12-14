@@ -31,7 +31,7 @@ ci_test(arm64 builtin-bodies "" [=["$BUILD/vtest" suite builtins -k body/]=])
 ci_test(arm64 vir-run-check-a64 "" [=[python3 bench/vir-run-check.py -j "$J" --target aarch64-linux-gnu --bin-dir "$BUILD"]=])
 ci_test(arm64 cxx-unsupported "" [=["$BUILD/vtest" suite cxx-unsupported]=])
 ci_test(arm64 cxx-libcxx-apps [=[-d "${LIBCXX_INC:-/usr/lib/llvm-23/include/c++/v1}"]=] [=["$BUILD/vtest" suite cxx-libcxx-apps -j "$J"]=])
-# The C and C++ suites on arm64, natively (no qemu, no clang reference: vtest links with ld.lld and runs the
+# The C and C++ suites on arm64, natively (no qemu, no clang reference: vtest links with vlink and runs the
 # images; doc/PLAN-tests.md T6): VIR's verifier and allocation check on, as the old vcc-ctests.py runs had them
 ci_test(arm64 vtest-c-O0 "" [=[for S in vcc gcc tcc inline alias; do "$BUILD/vtest" suite "$S" -j "$J" -O 0 --vflags "-fvir-verify -fvir-check -fvir-passes=verify" || exit 1; done]=])
 ci_test(arm64 vtest-c-O1 "" [=[for S in vcc gcc tcc inline alias; do "$BUILD/vtest" suite "$S" -j "$J" -O 1 --vflags "-fvir-verify -fvir-check -fvir-passes=verify" || exit 1; done]=])
@@ -43,6 +43,7 @@ ci_test(arm64 abi "" [=["$BUILD/vtest" suite abi -j "$J"]=])
 ci_test(arm64 abi-cxx-vir "" [=["$BUILD/vtest" suite cxx-abi -j "$J"]=])
 ci_test(arm64 eh "" [=[for L in 0 1 2 3; do "$BUILD/vtest" suite eh -j "$J" -O "$L" || exit 1; done]=])
 ci_test(arm64 atomic "" [=["$BUILD/vtest" suite atomic]=])
+ci_test(arm64 vlink-dyn "" [=["$BUILD/vtest" suite vlink-dyn]=])
 ci_test(arm64 bitint "" [=["$BUILD/vtest" suite bitint -j "$J" && "$BUILD/vtest" suite bitint -j "$J" -O 3]=])
 ci_test(generic tail-controls "" [=["$BUILD/vtest" suite tail-controls -j "$J"]=])
 ci_test(generic bitint "" [=["$BUILD/vtest" suite bitint -j "$J"]=])

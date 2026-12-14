@@ -399,15 +399,35 @@ Left: `vcc-gcc-dg.py` and `vcc-torture-execute.py` (need the fetched work/testsu
   kept: clang's half of interrupt's diagnostic comparison, the `--qemu` baseline CPUs of host-dispatch, lld as the second
   linker of vlink-dyn.
 
+- A64-vlink-glibc, done (2026-12-14, `tests/a64-vlink`): **vlink links arm64 glibc executables**, so the arm64 suites need no ld.lld.
+  Shared objects of aarch64 are read (`dso.cpp`: `libc.so.6`, `ld-linux-aarch64.so.1`, `libgcc_s`, `libm`, GNU ld scripts as for x86-64),
+  and a dynamic executable, PIE (`-pie`) or not, gets `.interp`, `.dynsym`/`.dynstr`/versions/`.gnu.hash`/`.hash`, `.dynamic`, a
+  `.plt` of lld's AArch64 shape (a 32-byte header, 16-byte entries, `.got.plt` slots that hold the header's address) with
+  `R_AARCH64_JUMP_SLOT`, `R_AARCH64_GLOB_DAT` for GOT slots of imports, `R_AARCH64_ABS64` for pointers to imports in writable data,
+  copy relocations (`R_AARCH64_COPY`) for data and canonical PLT entries for the address of an imported function in a non-PIC
+  executable (`arch/a64/ld/dynamic.cpp`, the shared parts in `ld/dynamic-executable.cpp`, which now take the relocation numbers and the
+  PLT geometry from the target).  An ifunc defined in the link (global or local) gets a PLT entry and an `R_AARCH64_IRELATIVE`
+  relocation (in `.rela.plt` of a dynamic executable, `.rela.iplt` between `__rela_iplt_start` and `__rela_iplt_end` of a static one);
+  every reference to it, including its GOT slot, is to the entry.  A script-less arm64 link now has the default layout (lld's, as
+  x86-64's), so a static `libc.a` link works: `__init_array_start` etc., `.eh_frame` references from `crtbeginT.o` (to the start of
+  the merged records), weak undefined thread-locals (libc.a's `setlocale`: offset 0).  Not done: TLS against a symbol of a shared object
+  (an error, as for x86-64), TLSDESC/GD for a shared object or `-shared` (relaxed to local-exec in an executable, as before),
+  `-static-pie`, BTI/PAC PLT variants, x86-64's own IRELATIVE (a static x86-64 libc.a link).  Kernel links (scripts, `-shared`) are
+  unchanged.  **Verified only under qemu-aarch64 on an x86-64 host** (no arm64 hardware here): `VTEST_QEMU=1 vtest suite` vcc 517 (-O0..3),
+  gcc 1614, tcc 103, inline 84, alias 45, cxx-run 2885 (-O0, -O1, -O2, -O3), eh 43, cxx-abi 20, abi 39, bitint 68 + 5 xfail, atomic 3, gcc-dg
+  1809 + gcc-execute 117 (-O0): the same counts as with ld.lld.  `vtest suite vlink-dyn` on arm64: 46 cases (its six programs, `ifunc`
+  and `tls` which are arm64's, five dynamic modes and a static one; the expected outputs are the x86-64 ones where the program prints
+  the same, checked by running the same objects linked by ld.lld, `VTEST_LINKER=ld.lld`).  `--pie` of `vtest suite` does not reach
+  arm64's link line, so PIE on arm64 is covered by vlink-dyn's pie, pic, now and rdyn modes only.
+
 - T6 native arm64, in progress on branch `tests/t6-arm64` (2026-12-14).  vtest builds for an aarch64 Linux glibc host
   (`host.cpp`: the target's triple, crt files and libgcc by CPU: `/usr/lib/aarch64-linux-gnu`, or the cross sysroot
   `/usr/aarch64-linux-gnu` + `/usr/lib/gcc-cross/aarch64-linux-gnu`; `c_native_flags` takes `--target` from the host;
   vcc's own `<arm_neon.h>` etc. and gcc's `<unwind.h>` (last in the search) on arm64).  **Every arm64 program is
-  linked for the system's loader and run as its own process (`vtest build --native-all --linker ld.lld`), not by the
-  in-process loader (no R_AARCH64 loader was written: the system loader is as fast, and needs no icache handling),
-  and not by vlink: vlink has no aarch64 glibc executables (`dso.cpp` and `dynamic-executable.cpp` are x86-64
-  only: `inputs.x86`; a static glibc link fails already at the `__init_array_start` symbols).  ld.lld is the CI image's
-  (llvm-23).  That is the gap left in T6: vlink for arm64 dynamic executables, then the link line moves back in process.**
+  linked for the system's loader and run as its own process (`vtest build --native-all`), not by the
+  in-process loader (no R_AARCH64 loader was written: the system loader is as fast, and needs no icache handling).
+  The link was ld.lld's until vlink learned arm64 glibc executables (2026-12-14, branch `tests/a64-vlink`: below);
+  `VTEST_LINKER=ld.lld` selects it again, for `vtest suite` and for `vlink-dyn`, as the oracle.**
   `VTEST_QEMU=1` on another CPU makes the host an arm64 one and runs each image by `qemu-aarch64 -cpu max -L SYSROOT`
   (an opt-in edge case; `VTEST_QEMU_SYSROOT` picks the sysroot).  What differs from x86-64 is data next to the tests:
   `NAME.aarch64.expect` / `.aarch64.symbols` (`--bless` on an arm64 target writes only those; every one was checked
@@ -450,7 +470,7 @@ Status by step:
 | T0 | baselines for vcc-x86 and the generic job measured; the rest by the numbers in the commit messages of T4-T7 |
 | T1-T4 | done (`vtest collect|suite|run`, `.expect`/`.symbols`/`.stderr`, bless, cxx-run) |
 | T5 | done: gcc, gcc-dg, gcc-execute, tcc, inline, alias, vcc suites; `vcc-x86.py`, `vcc-gcc-dg.py`, `vcc-torture-execute.py` deleted |
-| T6 | arm64 done through the system loader and `ld.lld`, verified under qemu-aarch64 only (no arm64 host here); open: `A64-vlink-glibc` (vlink for aarch64 glibc executables, then the link line moves in process), macOS arm64 (no host) |
+| T6 | arm64 done through the system loader and vlink (ld.lld only as `VTEST_LINKER`'s oracle), verified under qemu-aarch64 only (no arm64 host here); open: macOS arm64 (no host) |
 | T7 | done for the VIR, records, diag, C++ front end, native, asm and check families (106 scripts deleted); open: `vir-run-check-a64`, `eh-lsda`, the `vccd` cases, `vref-test` (needs the separate vref build), `gen-diagids`, the `cxx-sema` claim modes that need clang, onboarding's render and SARIF layers inside `vcc-mutate.py` |
 | T8 | stale references retargeted (AGENTS.md command list, `.github/workflows/x86.yml`, `bench/refactor.py`'s checks, TODO.md and the plans); `bench/vtestlib.py` and the 105 other scripts are gone.  `vcc-ctests.py` stays for the asan, tsan, macos and musl entries and for the scripts that import it (`vcc-same.py`, `vcc-darwin-s.py`, `vcc-abi.py`, `cxx-c-suites.py`, `vcc-mutate.py`, `debug-coverage.py`, `x86host.py`); `bench/hostenv.py` stays (imported by `refactor.py`, `record-passes.py`, `sqlite/run.py`, `llvm-test-suite/run.py` and others).  Sanitizer presets: `ctest --preset asan|tsan|tsan-vccd|musl|macos|msvc` exist; not run here |
 
