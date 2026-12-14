@@ -18,6 +18,9 @@ int main()
     printf("%g\n", takes_mixed({Empty(), 1.5f}, {2.5, Empty()}, based,
                                {4.5, Empty()}, 5.5));
     printf("%ld\n", takes_many(10, Many_empty(), 20));
+    long seven = 7;
+    printf("%ld %ld\n", takes_leading({Empty(), &seven}, 5),
+           *makes_leading(&seven).value);
     makes_empty(&count);
     printf("%d %g\n", count, makes_double(6.5).value);
     calls_back();

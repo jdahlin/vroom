@@ -2156,7 +2156,7 @@ AnalysisResult SemanticAnalysis::array_list_initialization(
         type =
             QualifiedType::make(type_table.array_of(element, bound), type.cv());
     }
-    if (target.bound_known || !clauses.size())
+    if (target.bound_known || clauses.empty())
         return element_list_initialization(list, clauses, type, result);
     size_t next = 0;
     VTRY(r, aggregate_elements(list, clauses, next, type, result));

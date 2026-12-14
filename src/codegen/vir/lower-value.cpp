@@ -693,7 +693,7 @@ VPRIV void virbuild_switch_table(CodegenContext *e, int r, int size,
     if (!c3)
         virbuild_fail(e, VIRBUILD_FAILURE(out_of_memory));
     /* VIR's cases are unsigned and sorted: a range across the sign splits in two */
-    for (auto &entry : common::vspan(cases, n)) {
+    for (const auto &entry : common::vspan(cases, n)) {
         uint64_t lo = static_cast<uint64_t>(entry.lo) & mask,
                  hi = static_cast<uint64_t>(entry.hi) & mask,
                  t = virbuild_label_block(e, entry.target);

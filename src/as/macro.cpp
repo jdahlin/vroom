@@ -479,7 +479,7 @@ static size_t template_expand_bound(as::Text body,
                                     common::VspanRange<const as::Text> args)
 {
     size_t m = 0;
-    for (auto &arg : args)
+    for (const auto &arg : args)
         if (arg.length > m)
             m = arg.length;
     return body.length * (m + 12) + 16;

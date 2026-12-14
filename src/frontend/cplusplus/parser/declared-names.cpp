@@ -148,7 +148,7 @@ DeclaredNames::ByName::Slot &DeclaredNames::ByName::of(uint32_t name)
         for (const Slot &x : slots)
             old.append(x);
         size_t grown = 64;
-        if (slots.size())
+        if (!slots.empty())
             grown = 2 * slots.size();
         slots.resize(grown);
         for (Slot &x : slots)

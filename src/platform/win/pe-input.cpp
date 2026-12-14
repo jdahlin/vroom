@@ -1,3 +1,4 @@
+/* pe-input.cpp: the PE linker's inputs (see the comment below). */
 
 namespace ld
 {

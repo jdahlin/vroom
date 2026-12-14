@@ -1,3 +1,4 @@
+/* pe-export.cpp: the PE linker's exports (see the comment below). */
 
 namespace ld
 {

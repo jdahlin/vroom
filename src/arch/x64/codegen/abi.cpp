@@ -517,7 +517,7 @@ VPRIV void x64_abi_features_check(CodegenContext *e, uint32_t ref,
         x64_abi_bool_vector_check(e, result.size,
                                   codegen_type_is_bool_vector(c, rt), features);
         bool differ = x64_abi_widths_differ(&result, true, ours, theirs);
-        for (auto &argument : common::vspan(a, n)) {
+        for (const auto &argument : common::vspan(a, n)) {
             if (argument.is_unnamed)
                 continue;
             x64_abi_bool_vector_check(

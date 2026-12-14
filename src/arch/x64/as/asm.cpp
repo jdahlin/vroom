@@ -1535,7 +1535,7 @@ static bool x64_needs_evex(const char *mn, common::VspanRange<const as::XOp> o)
         "vpopcntw",        "vpopcntd",        "vpopcntq",
     });
 
-    for (auto &xop : o) {
+    for (const auto &xop : o) {
         if (xop.mask || xop.broadcast)
             return true;
         if (xop.kind != as::XkReg)

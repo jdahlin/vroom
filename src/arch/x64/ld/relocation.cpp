@@ -78,7 +78,7 @@ VPRIV void x64_ld_got_find(void *arg, size_t i)
         std::atomic_load_explicit(&ctx->relocations.got_seen,
                                   std::memory_order_relaxed))
         return;
-    for (auto &rela : is->rela_range())
+    for (const auto &rela : is->rela_range())
         if (x64_ld_relocation_needs_got(ctx, ctx->inputs.objects.v[is->object],
                                         is, &rela)) {
             std::atomic_store(&ctx->relocations.got_seen, true);

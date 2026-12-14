@@ -1,3 +1,4 @@
+/* builtin-fold.h: does a builtin fold in a constant expression, and how. */
 #ifndef VCC_FRONTEND_BUILTIN_FOLD_H
 #define VCC_FRONTEND_BUILTIN_FOLD_H
 #include "common/int128.h"
