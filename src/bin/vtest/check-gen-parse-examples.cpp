@@ -1,7 +1,7 @@
 /*
  * vtest gen parse-examples [--check] [--extract] [--add LABEL...] [--list [CLAUSE]]: the
  * standard's examples as test files for the C++ parser (doc/PLAN-cxx-parse.md, V2;
- * vtest gen parse-examples before it).
+ * the Python script before it).
  *
  *   vtest gen parse-examples                 write every annotated example
  *   vtest gen parse-examples --check         ... compare instead of writing
