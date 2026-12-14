@@ -939,8 +939,7 @@ char *judge_stress(void *context, int index)
                                       const_cast<char *>("-j"),
                                       const_cast<char *>("4"),
                                       nullptr};
-        RunResult r =
-            process_run(argv.data(), dir, nullptr, nullptr, false, 0);
+        RunResult r = process_run(argv.data(), dir, nullptr, nullptr, false, 0);
         status = r.status;
         err = r.output;
         seconds = r.seconds;
@@ -948,8 +947,8 @@ char *judge_stress(void *context, int index)
         Array<char *> argv;
         arguments_build(c, program, dir, &argv);
         argv.add() = nullptr;
-        RunResult r = process_run(argv.v, dir, nullptr, nullptr, c.closed_stdout,
-                                  c.address_space);
+        RunResult r = process_run(argv.v, dir, nullptr, nullptr,
+                                  c.closed_stdout, c.address_space);
         status = r.status;
         err = r.output;
         seconds = r.seconds;
@@ -1022,10 +1021,9 @@ int run_stress(const Host &h, const Options &o)
     return check_run(&stress_context.cases, o);
 }
 
-Suite stress_suite = {
-    .name = "stress",
-    .about = "pathological inputs fail cleanly",
-    .run = run_stress};
+Suite stress_suite = {.name = "stress",
+                      .about = "pathological inputs fail cleanly",
+                      .run = run_stress};
 SuiteRegistration stress_registration(&stress_suite);
 
 } // namespace
