@@ -1009,7 +1009,7 @@ SemanticAnalysis::bound_member_call(SyntaxRef n, EntityIndex f,
         VTRY(r, to_base(at, x.enclosing, e, !by_using, true));
     }
     if (aggregate_prvalue(e) &&
-        (!at_block_scope() || entity_table[x.enclosing].details().destructor ||
+        (entity_table[x.enclosing].details().destructor ||
          x.enclosing != object_class))
         return not_supported_because(
             n, "class.temporary",
