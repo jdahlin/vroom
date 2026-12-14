@@ -436,6 +436,10 @@ VPRIV void vir_variadic_save_area_store(X64VirContext *L)
         x64_record_emit_memory(e, X64OpSt, 8, x64_argument_register(k), &d,
                                false);
     }
+    /* (-mgeneral-regs-only, -mno-sse: no vector register is saved or read; va_start puts
+       fp_offset past them, so a double comes from the overflow area, as clang's) */
+    if (x64_target_has_no_simd(e))
+        return;
     x64_record_emit_three_registers(e, X64OpTest, 1, X64RegisterNone, Rax,
                                     X64RegisterNone);
     j = x64_record_emit(e, X64OpJcc);
@@ -466,7 +470,11 @@ VPRIV void vir_va_start_lower(X64VirContext *L, int ap)
 
     x64_record_emit_move_immediate(e, t, 8 * X->general_register_arguments);
     x64_record_emit_memory(e, X64OpSt, 4, t, &gpo, false);
-    x64_record_emit_move_immediate(e, t, 48 + 16 * X->float_register_arguments);
+    int fp_offset = 48 + 16 * X->float_register_arguments;
+
+    if (x64_target_has_no_simd(e))
+        fp_offset = 48 + 16 * 8;
+    x64_record_emit_move_immediate(e, t, fp_offset);
     x64_record_emit_memory(e, X64OpSt, 4, t, &fpo, false);
     x64_record_emit_memory(e, X64OpLea, 8, t, &oa, false);
     x64_record_emit_memory(e, X64OpSt, 8, t, &ov, false);

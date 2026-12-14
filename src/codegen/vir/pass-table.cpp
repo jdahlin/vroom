@@ -323,6 +323,18 @@ static const VirbuildPass virbuild_passes[] = {
                            15)}, /* vir/pass/vector-elements.cpp */
     /* a load through a select or block parameter of slot addresses loads each slot and chooses
        the value: the addresses then go no further, for promote-again */
+    /* -O0, -O1, x86-64: the same pass on the unoptimized VIR, where the lanes of a set intrinsic
+       are separate loads (nothing proves them equal): a 256-bit vector read back whole from
+       narrower element stores is built in registers, not stalled on (store forwarding does
+       not join stores) */
+    {.name = "x86-vector-elements-below-o2",
+     .run = virbuild_pass_x86_vector_elements,
+     .needs = 0,
+     .makes = 0,
+     .keeps = O | P | D,
+     .flags = VirbuildPassFlagOnVir | VirbuildPassFlagTargetX64 |
+              VirbuildPassFlagBelowO2,
+     .vir = nullptr}, /* arch/x64/vir/vector-elements.cpp */
     /* vector-elements' 256- and 512-bit vectors, x86-64's own */
     {.name = "x86-vector-elements",
      .run = virbuild_pass_x86_vector_elements,

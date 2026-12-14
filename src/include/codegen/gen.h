@@ -389,6 +389,10 @@ class FunctionBuilder
     Value low_lane(Value v);
     /* a 16-byte vector with the i64 v in both lanes */
     Value splat(Value v);
+    /* a vector of type t (4 lanes of 32 bits or 2 of 64) with v in every
+       lane, and one with v in lane `lane` of vector `vec` */
+    Value splat_lanes(vir::Type t, Value v);
+    Value insert_lane(vir::Type t, Value vec, Value v, uint32_t lane);
     void store(const Place &p, Value v);
     /* size bytes (a constant) from src to dst: the same or disjoint */
     void copy(Value dst, uint32_t dst_align, Value src, uint32_t src_align,
