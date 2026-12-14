@@ -47,9 +47,11 @@ WEAK void _ZdaPvSt11align_val_t(void *p, size_t a) { (void)a; _ZdaPv(p); }
 WEAK void _ZdlPvmSt11align_val_t(void *p, size_t n, size_t a) { (void)n; (void)a; _ZdlPv(p); }
 WEAK void _ZdaPvmSt11align_val_t(void *p, size_t n, size_t a) { (void)n; (void)a; _ZdaPv(p); }
 
+#ifndef _WIN32 /* (Windows: runtime/cxa-support.c has these and __cxa_atexit) */
 WEAK void __cxa_pure_virtual(void) { abort(); }
 WEAK void __cxa_deleted_virtual(void) { abort(); }
 WEAK void *__dso_handle = &__dso_handle;
+#endif
 WEAK int __cxa_guard_acquire(unsigned long long *g) { return !*(unsigned char *)g; }
 WEAK void __cxa_guard_release(unsigned long long *g) { *(unsigned char *)g = 1; }
 WEAK void __cxa_guard_abort(unsigned long long *g) { (void)g; }

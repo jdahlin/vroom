@@ -486,14 +486,21 @@ int suite_main(int argc, char **argv)
         /* COFF objects linked as link.exe would, against the MSVC libraries on LIB */
         build_args.add() = text_dup("--msvc");
         /* the helpers a compiler for the target calls (128-bit division, half-float conversions, ...): vcc's own runtime, compiled once */
-        const std::array<const char *, 14> helpers = {
-            "integer-divide.c",        "integer-shift.c",
-            "integer-float-convert.c", "integer-power.c",
-            "small-float-convert.c",   "complex-arithmetic.c",
-            "float-rounding.c",        "float-encoding.c",
-            "quad-arithmetic.c",       "quad-compare.c",
-            "quad-convert.c",          "real-math.c",
-            "libc-missing.c",          "bzero.c"};
+        const std::array<const char *, 15> helpers = {"integer-divide.c",
+                                                      "integer-shift.c",
+                                                      "integer-float-convert.c",
+                                                      "integer-power.c",
+                                                      "small-float-convert.c",
+                                                      "complex-arithmetic.c",
+                                                      "float-rounding.c",
+                                                      "float-encoding.c",
+                                                      "quad-arithmetic.c",
+                                                      "quad-compare.c",
+                                                      "quad-convert.c",
+                                                      "real-math.c",
+                                                      "libc-missing.c",
+                                                      "bzero.c",
+                                                      "cxa-support.c"};
         std::array<char, 4096> self = {};
         port::process_executable(self.data(), self.size());
         *port::path_last_separator(self.data()) = 0;
