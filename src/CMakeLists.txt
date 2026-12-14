@@ -550,15 +550,15 @@ endif()
 set(vccrt_msvc_dep "")
 if(MSVC)
   set(vccrt_objects "")
-  foreach(helper integer-divide integer-shift integer-float-convert integer-power small-float-convert
-      complex-arithmetic float-rounding float-encoding quad-arithmetic quad-compare quad-convert real-math
-      libc-missing bzero cxa-support)
+  foreach(helper integer-divide.c integer-shift.c integer-float-convert.c integer-power.c small-float-convert.c
+      complex-arithmetic.c float-rounding.c float-encoding.c quad-arithmetic.c quad-compare.c quad-convert.c
+      real-math.c libc-missing.c bzero.c cxa-support.c cpu-model.c cpuid.S)
     set(object "${CMAKE_BINARY_DIR}/vccrt/${helper}.obj")
     add_custom_command(OUTPUT "${object}"
       COMMAND ${CMAKE_COMMAND} -E make_directory "${CMAKE_BINARY_DIR}/vccrt"
       COMMAND "${OUT}/vpp.exe" --target=x86_64-pc-windows-msvc -O2 -ffreestanding -fno-builtin -c
-              "${SRC}/runtime/${helper}.c" -o "${object}"
-      DEPENDS v++ "${SRC}/runtime/${helper}.c" "${SRC}/runtime/runtime-internal.h" VERBATIM)
+              "${SRC}/runtime/${helper}" -o "${object}"
+      DEPENDS v++ "${SRC}/runtime/${helper}" "${SRC}/runtime/runtime-internal.h" VERBATIM)
     list(APPEND vccrt_objects "${object}")
   endforeach()
   add_custom_command(OUTPUT "${OUT}/vccrt.lib"
