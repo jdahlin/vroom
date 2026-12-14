@@ -2300,7 +2300,6 @@
  },
  "readability-enum-initial-value": {
   "src/arch/x64/codegen/x64-internal.h": 1,
-  "src/frontend/cplusplus/preprocessor/if-section.cpp": 1,
   "src/platform/darwin/macho-linker.cpp": 1,
   "src/platform/darwin/macho.cpp": 1
  },
