@@ -1,5 +1,8 @@
 /* Build native host programs with the compiler and linker in this process. */
 #include "port/fd.h"
+#include "port/path.h"
+#include <array>
+#include <limits.h>
 #include "common/attributes.h"
 #include "vccd-internal.h"
 #include "common/span.h"
@@ -247,6 +250,21 @@ VPRIV int host_program_compile(const struct vccd::Request *r)
         status = driver::job_run(k, cav, &e);
     }
 #ifdef HOST_INTERPRETER
+    /* PT_GNU_EH_FRAME: libvcc's unwinder finds the program's frames through it */
+    static std::array<char, 16> eh_frame_hdr{"--eh-frame-hdr"};
+    lav[nl++] = eh_frame_hdr.data();
+    /* libvcc.a beside this program: libgcc's 128-bit division, __dso_handle */
+    static thread_local std::array<char, PATH_MAX> libvcc;
+    if (port::executable_path(libvcc.data(), libvcc.size())) {
+        char *slash = port::path_last_separator(libvcc.data());
+
+        if (slash &&
+            static_cast<size_t>(slash - libvcc.data()) + 9 < libvcc.size()) {
+            strcpy(slash, "/libvcc.a");
+            if (!port::path_access(libvcc.data(), port::ACCESS_READ))
+                lav[nl++] = libvcc.data();
+        }
+    }
     lav[nl++] = VUNCONST(char *, "-lc");
     lav[nl++] = VUNCONST(char *, "-l:crtn.o");
 #endif

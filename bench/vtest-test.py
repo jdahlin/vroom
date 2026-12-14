@@ -32,9 +32,9 @@ with tempfile.TemporaryDirectory(dir=BIN) as out:
         for c in cases:
             name = os.path.basename(c)[:-2]
             want[name] = open(c).readline().split('vtest:')[1].split('*/')[0].split()
-            m.write('\x1f'.join([name, os.path.dirname(c), '--target=x86_64-linux-gnu', '-fPIE', '-O2', c]) + '\n')
+            m.write('\x1f'.join([name, os.path.dirname(c), '--target=x86_64-linux-gnu', '-fPIE', '-O2', '-fexceptions', c]) + '\n')
     subprocess.run([f'{BIN}/vtest', 'build', manifest, '-d', f'{out}/o', '--link', LIBS[0],
-                    '--link', LIBS[1]], check=True)
+                    '--link', LIBS[1], '--link', f'{BIN}/libvcc.a'], check=True)
     subprocess.run([f'{BIN}/vtest', 'run', '-d', f'{out}/o', '--timeout', '500'], check=True)
     got = {}
     for line in open(f'{out}/o/results.tsv'):
