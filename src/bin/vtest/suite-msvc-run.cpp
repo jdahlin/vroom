@@ -175,13 +175,12 @@ char *judge_msvc(void *, int index)
         return nullptr;
     }
     if (!strcmp(name, "ci-result-lines")) {
-        /* the lines of CI run 49227848883's judge job, against the real known rows */
+        /* the lines of CI run 49227848883's judge job (shufflevector-pack no longer refuses: main's rows), against the real known rows */
         char *path = text_format("%s/bench/msvc-run-known.txt", context.root);
         char *report = nullptr;
         int status = msvc_run_judge(
             path,
             "PASS a\nCOMPILE  expr.eq-member-function-pointer-composite\n"
-            "COMPILE  shufflevector-pack\n"
             "FAIL  old-class-templates exit 0 want -2147483645\n",
             &report);
         if (status)
