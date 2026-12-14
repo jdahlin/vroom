@@ -37,6 +37,9 @@ struct SemaRun {
     int layout_first = 0,
         layout_count = 0; /* clang's records in SemaContext::layouts */
     bool layout_known = false, layout_timeout = false;
+    bool symbols_known = false;
+    Array<char *>
+        symbols; /* what clang -O0's object defines, from clang-symbols.tsv */
 };
 
 /* a record clang laid out: name, "sizeof,dsize,align", the components as in clang-layouts.tsv */
@@ -102,6 +105,104 @@ char *replace_text(const char *text, const char *from, const char *to)
         }
     }
     return out;
+}
+
+void failure_add(Array<char *> *failed, const SemaRun &r, const char *kind,
+                 const char *why);
+
+bool symbols_read(const char *path)
+{
+    size_t length = 0;
+    char *text = file_text(path, &length);
+    if (!text)
+        return false;
+    int next_run = 0;
+    for (char *line = text; line && *line;) {
+        char *eol = strchr(line, '\n');
+        char *next = nullptr;
+        if (eol) {
+            *eol = 0;
+            next = eol + 1;
+        }
+        if (*line != '#' && *line) {
+            char *rel = line;
+            char *tab = strchr(rel, '\t');
+            if (!tab)
+                return false;
+            *tab = 0;
+            char *opts = tab + 1;
+            tab = strchr(opts, '\t');
+            char *rest = nullptr;
+            if (tab) {
+                *tab = 0;
+                rest = tab + 1;
+            }
+            int run = -1;
+            for (int i = next_run; i < sema.runs.n; i++)
+                if (!strcmp(sema.runs.v[i].rel, rel) &&
+                    !strcmp(sema.runs.v[i].opts, opts)) {
+                    run = i;
+                    break;
+                }
+            if (run < 0)
+                return false;
+            next_run = run + 1;
+            SemaRun &r = sema.runs.v[run];
+            r.symbols_known = true;
+            while (rest) {
+                tab = strchr(rest, '\t');
+                char *symbol = rest;
+                rest = nullptr;
+                if (tab) {
+                    *tab = 0;
+                    rest = tab + 1;
+                }
+                if (strcmp(symbol, "!none"))
+                    r.symbols.add() = symbol;
+                else
+                    r.symbols_known = false;
+            }
+        }
+        line = next;
+    }
+    return true;
+}
+
+/* -fcxx-dump=symbols against the symbols clang -O0's object defines (a symbol of internal linkage clang
+   did not emit is not a failure) */
+void symbols_check(const SemaRun &r, const char *said, Array<char *> *failed)
+{
+    for (const char *line = said; line && *line;) {
+        const char *eol = strchr(line, '\n');
+        size_t n = strlen(line);
+        const char *next = nullptr;
+        if (eol) {
+            n = static_cast<size_t>(eol - line);
+            next = eol + 1;
+        }
+        char *copy = text_format("%.*s", static_cast<int>(n), line);
+        line = next;
+        std::array<char *, 4> f = {};
+        size_t k = 0;
+        for (char *rest = copy; rest && k < f.size();) {
+            f[k++] = rest;
+            char *tab = strchr(rest, '\t');
+            rest = nullptr;
+            if (tab) {
+                *tab = 0;
+                rest = tab + 1;
+            }
+        }
+        if (k != 3 || strcmp(f[1], "defined"))
+            continue;
+        bool found = false;
+        for (int i = 0; i < r.symbols.n && !found; i++)
+            found = !strcmp(r.symbols.v[i], f[0]);
+        if (!found && !strcmp(f[2], "external"))
+            failure_add(
+                failed, r, "symbols",
+                text_format("%s is not a symbol clang -O0 defines", f[0]));
+    }
 }
 
 bool layouts_read(const char *path)
@@ -628,6 +729,11 @@ char *judge_sema(void *, int index)
         } else
             accepted.add() = first;
     }
+    if (!r.crash && r.symbols_known) {
+        char *said = section_of(out, "symbols");
+        if (*said)
+            symbols_check(r, said, &failed);
+    }
     if (!r.crash && r.layout_known)
         layout_check(r, name, section_of(out, "layout-claims"),
                      clang_error_lines, &failed);
@@ -782,7 +888,7 @@ void lists_bless(const char *base)
             char *kind =
                 text_format("%.*s", static_cast<int>(space - line), line);
             char *needle = text_format(" %s ", kind);
-            if (!strstr(" verdict tree crash layout ", needle))
+            if (!strstr(" verdict tree crash layout symbols ", needle))
                 failures.add() = line;
         }
         line = next;
@@ -850,12 +956,13 @@ int run_sema(const Host &h, const Options &o)
     char *base = text_format("%s/src/test/cxx/sema", h.source_root);
     char *oracle = text_format("%s/clang-oracle.tsv", base);
     char *layout_file = text_format("%s/clang-layouts.tsv", base);
-    if (!oracle_read(oracle) || !layouts_read(layout_file)) {
+    if (!oracle_read(oracle) || !layouts_read(layout_file) ||
+        !symbols_read(text_format("%s/clang-symbols.tsv", base))) {
         fprintf(stderr, "cannot read %s or %s\n", oracle, layout_file);
         return 1;
     }
     lines_read(text_format("%s/clang-failures.txt", base), &sema.failures,
-               " verdict tree crash layout ");
+               " verdict tree crash layout symbols ");
     lines_read(text_format("%s/clang-accepted.txt", base), &sema.accepted,
                nullptr);
     Array<char *> diff_lines;

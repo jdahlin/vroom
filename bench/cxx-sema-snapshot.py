@@ -104,6 +104,19 @@ def verdicts(job):
     return d
 
 
+def symbols(job):
+    """the symbols clang -O0's object defines, for a run that has no error and exits 0; else None"""
+    test, opts = job
+    cwd, name = os.path.dirname(test), os.path.basename(test)
+    c = cxxparse.cached('diagnostics' + ''.join(s.TARGET), clang, test, opts, lambda: None)
+    if c is None or c[0] != 0 or s.CLANG_ERROR.search(c[2]):
+        return None
+    defined = s.clang_defined(test, opts, clang)
+    if defined is None:
+        return ['!none']
+    return sorted(set(defined))
+
+
 def component(c):
     return ':'.join(str(x) for x in c)
 
@@ -131,6 +144,7 @@ def main():
     with concurrent.futures.ThreadPoolExecutor(6) as ex:
         verd = list(ex.map(verdicts, jobs))
         lay = list(ex.map(layouts, jobs))
+        sym = list(ex.map(symbols, jobs))
     where = os.path.join(HERE, '..', 'src', 'test', 'cxx', 'sema')
 
     def head(f, what):
@@ -154,7 +168,14 @@ def main():
             f.write(f'@\t{s.relative(t)}\t{opt(o)}\n')
             for line in lay[i]:
                 f.write(line + '\n')
+    with open(os.path.join(where, 'clang-symbols.tsv'), 'w') as f:
+        head(f, 'the symbols clang -O0\'s object defines (llvm-nm --defined-only, -mconstructor-aliases), for a run with no\n'
+                '# error: TEST TAB OPTIONS TAB SYMBOL TAB SYMBOL ...; !none: clang made no object')
+        for (t, o), d in zip(jobs, sym):
+            if d is not None:
+                f.write('\t'.join([s.relative(t), opt(o)] + d) + '\n')
 
 
 if __name__ == '__main__':
     main()
+
