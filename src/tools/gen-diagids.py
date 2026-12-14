@@ -1,5 +1,7 @@
 #!/usr/bin/env python3
 """
+Developer-only snapshot driver (`vtest snapshot diagids`): the one Python left for the table.
+
 src/diag/diagnostic-ids.inc: the id of every vcc diagnostic (PLAN-diag.md D1.1, D1.3).
 
 Each format string a diagnostic call in vcc passes (found as in
@@ -10,8 +12,8 @@ the build needs no clang and no .td files.  diag/record.cpp looks a record's
 format up in it (binary search, only on the error path) and keeps the id.
 
   src/tools/gen-diagids.py           regenerate src/diag/diagnostic-ids.inc
-  src/tools/gen-diagids.py --check   exit 1 if it is out of date (lager 2: every
-                                 format has an id, every clang id exists)
+  src/tools/gen-diagids.py --check   exit 1 if it is out of date (needs clang's .td files;
+                                 the gate without clang is `vtest gen diagids --check`)
   src/tools/gen-diagids.py --list    format -> id, with the call sites
 """
 import importlib.util, os, re, sys

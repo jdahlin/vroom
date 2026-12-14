@@ -308,7 +308,7 @@ void line_words(const char *source, const char *name, Array<char *> *flags)
 /* src/test/eh: exceptions through vcc's code, hosted (the system's libstdc++ unwinder).  cxx_NAME.cpp is a C++
    program; NAME.c is the C half (with NAME.cpp, the C++ half with main, when there is one), both built by vcc with
    -fexceptions.  `// eh-std: F` and `// eh-vflags: F` steer a C++ file.  The clang builds of the old
-   bench/vcc-eh.py are gone; the -fvir-report markers and the arm64 and --lsda modes stay there. */
+   bench/vcc-eh.py are gone; `eh-lsda` has the -fvir-report markers and the exception tables. */
 void collect_eh(const Host &h, const Options &o, Collected *out)
 {
     const char *cxx_library = cxx_library_find(h);

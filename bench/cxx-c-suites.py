@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """cxx-c-suites.py: the C suites as C++ programs (doc/PLAN-cxx-sema.md C5.1).
 
-Each program of the C suites bench/vcc-ctests.py runs (gcc torture, tcc
+Each program of the C suites bench/ctests_lib.py runs (gcc torture, tcc
 tests2, inlining, vcc's own; with its skips and per-test flags) is
 compiled as C++20 for Linux arm64 (its flags without a C -std= or
 -ansi).  A program belongs to the corpus when clang++ -O0 compiles and
@@ -46,7 +46,7 @@ import collections, hashlib, importlib.util, json, os, re, sys
 from multiprocessing import Pool
 
 B = os.path.dirname(os.path.abspath(__file__))
-spec = importlib.util.spec_from_file_location('ct', f'{B}/vcc-ctests.py')
+spec = importlib.util.spec_from_file_location('ct', f'{B}/ctests_lib.py')
 ct = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(ct)
 

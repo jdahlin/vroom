@@ -5,7 +5,7 @@ import importlib.util, os, subprocess, sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from hostenv import BUILD
 
-_spec = importlib.util.spec_from_file_location('ctests', os.path.join(os.path.dirname(os.path.abspath(__file__)), 'vcc-ctests.py'))
+_spec = importlib.util.spec_from_file_location('ctests', os.path.join(os.path.dirname(os.path.abspath(__file__)), 'ctests_lib.py'))
 ct = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(ct)
 

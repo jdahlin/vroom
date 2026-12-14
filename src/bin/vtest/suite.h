@@ -285,6 +285,8 @@ Probe &probe_add(Case *c, const char *const *argv, int argc,
                  const char *expect_path);
 
 int suite_main(int argc, char **argv);
+/* vtest snapshot eh-lsda (suite-eh-lsda.cpp): src/test/eh/cxx_NAME.lsda from clang++ */
+int eh_lsda_snapshot(const char *root);
 
 } // namespace vtest_suite
 
