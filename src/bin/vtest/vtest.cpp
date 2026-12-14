@@ -679,6 +679,31 @@ void system_unwinder_find()
         std::bit_cast<void (*)(void *)>(dlsym(lib, "__deregister_frame"));
 }
 
+/* where an image's frames are registered, as the pair of calls that undo each
+   other: the unwinder the image carries (both its symbols, else neither) or
+   this process's, and libgcc_s's when that is another one */
+struct FrameCalls {
+    void (*add)(void *);
+    void (*remove)(void *);
+};
+struct FrameRegistrations {
+    FrameCalls first, second;
+};
+
+void frame_registrations_make(const Image *img, FrameRegistrations *r)
+{
+    r->first = {.add = frame_register, .remove = frame_deregister};
+    if (img->register_frame && img->deregister_frame)
+        r->first = {.add = img->register_frame,
+                    .remove = img->deregister_frame};
+    r->second = {};
+    if (system_frame_register && system_frame_deregister &&
+        system_frame_register != r->first.add &&
+        system_frame_deregister != r->first.remove)
+        r->second = {.add = system_frame_register,
+                     .remove = system_frame_deregister};
+}
+
 /* a program linked for the system's loader (thread-local storage needs its
    block): a process of its own, same files and verdicts */
 void test_run_native(Test *t)
@@ -766,19 +791,19 @@ void test_run(Test *t)
                      .tv_usec = (timeout_milliseconds % 1000) * 1000}};
     std::array<char *, 2> argv = {const_cast<char *>("test"), nullptr};
     system_unwinder_find();
+    FrameRegistrations registered{};
+    frame_registrations_make(
+        &img, &registered); /* (before sigsetjmp: read after the jump) */
     int jumped = sigsetjmp(test_exit, 1);
     if (!jumped) {
         test_running = 1;
         current_fini = img.fini_array;
         current_fini_count = img.fini_count;
-        if (img.eh_frame && img.register_frame)
-            img.register_frame(img.eh_frame);
-        else if (img.eh_frame)
-            frame_register(img.eh_frame);
-        if (img.eh_frame && system_frame_register &&
-            system_frame_register != img.register_frame &&
-            system_frame_register != frame_register)
-            system_frame_register(img.eh_frame);
+        if (img.eh_frame) {
+            registered.first.add(img.eh_frame);
+            if (registered.second.add)
+                registered.second.add(img.eh_frame);
+        }
         setitimer(ITIMER_REAL, &timer, nullptr);
         for (size_t k = 0; k < img.init_count; k++)
             std::bit_cast<MainFunction>(img.init_array[k])(1, argv.data(),
@@ -790,14 +815,11 @@ void test_run(Test *t)
     setitimer(ITIMER_REAL, &stop,
               nullptr); /* before the flag: a late alarm must still unwind */
     test_running = 0;
-    if (img.eh_frame && img.deregister_frame)
-        img.deregister_frame(img.eh_frame);
-    else if (img.eh_frame)
-        frame_deregister(img.eh_frame);
-    if (img.eh_frame && system_frame_deregister &&
-        system_frame_deregister != img.deregister_frame &&
-        system_frame_deregister != frame_deregister)
-        system_frame_deregister(img.eh_frame);
+    if (img.eh_frame) {
+        registered.first.remove(img.eh_frame);
+        if (registered.second.remove)
+            registered.second.remove(img.eh_frame);
+    }
     fflush(nullptr);
     dup2(saved1, 1);
     dup2(saved2, 2);

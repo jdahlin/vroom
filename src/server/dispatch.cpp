@@ -162,14 +162,32 @@ static int request_dispatch(const struct vccd::Request *r, const char **kind)
         }
         return 1;
     }
-    if (r->argc == 2 && !strcmp(r->argv[1], "-print-resource-dir")) {
-        /* clang's answer: the directory whose include/ holds the compiler's own headers */
+    const char *resource_override = nullptr;
+    bool resource_query = false;
+    bool resource_other = false;
+    for (int i = 1; i < r->argc; i++) {
+        if (!strcmp(r->argv[i], "-print-resource-dir"))
+            resource_query = true;
+        else if (!strcmp(r->argv[i], "-resource-dir") && i + 1 < r->argc)
+            resource_override = r->argv[++i];
+        else if (strncmp(r->argv[i], "--target=", 9))
+            resource_other = true;
+    }
+    if (resource_query && !resource_other) {
+        /* clang's answer: -resource-dir if given, else the directory whose
+           include/ holds the compiler's own headers */
         const char *include = vccd::capabilities_resource_include;
         size_t length = strlen(include);
         std::array<char, 4096> line{};
 
         if (length >= 8 && !strcmp(include + length - 8, "/include"))
             length -= 8;
+        if (resource_override) {
+            include = resource_override;
+            length = strlen(include);
+        }
+        if (!length)
+            return 1; /* no resource directory known: not a blank "answer" */
         *kind = "cc-print";
         std::atomic_fetch_add(&vccd::probe_count, 1);
         int n = snprintf(line.data(), sizeof(line), "%.*s\n",

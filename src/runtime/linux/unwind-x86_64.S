@@ -46,10 +46,22 @@
 	.size	\name, . - \name
 	.endm
 
+/* the same for an entry that does not return: the caller has no code after the call */
+	.macro ENTRY_NORETURN name, target, regs
+	.globl	\name
+	.type	\name, @function
+\name:
+	CAPTURE
+	mov	%rsp, \regs
+	call	\target
+	ud2
+	.size	\name, . - \name
+	.endm
+
 /* _Unwind_Reason_Code _Unwind_RaiseException(struct _Unwind_Exception *) */
 	ENTRY _Unwind_RaiseException, vcc_unwind_raise, %rsi
-/* void _Unwind_Resume(struct _Unwind_Exception *): returns only on an error */
-	ENTRY _Unwind_Resume, vcc_unwind_resume, %rsi
+/* void _Unwind_Resume(struct _Unwind_Exception *): it continues the unwinding or traps */
+	ENTRY_NORETURN _Unwind_Resume, vcc_unwind_resume, %rsi
 	ENTRY _Unwind_Resume_or_Rethrow, vcc_unwind_resume_or_rethrow, %rsi
 /* (exception, stop function, stop argument) */
 	ENTRY _Unwind_ForcedUnwind, vcc_unwind_forced, %rcx

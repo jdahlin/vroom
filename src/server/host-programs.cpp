@@ -250,6 +250,9 @@ VPRIV int host_program_compile(const struct vccd::Request *r)
         status = driver::job_run(k, cav, &e);
     }
 #ifdef HOST_INTERPRETER
+    /* PT_GNU_EH_FRAME: libvcc's unwinder finds the program's frames through it */
+    static std::array<char, 16> eh_frame_hdr{"--eh-frame-hdr"};
+    lav[nl++] = eh_frame_hdr.data();
     /* libvcc.a beside this program: libgcc's 128-bit division, __dso_handle */
     static thread_local std::array<char, PATH_MAX> libvcc;
     if (port::executable_path(libvcc.data(), libvcc.size())) {

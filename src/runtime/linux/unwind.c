@@ -240,7 +240,8 @@ typedef struct {
     u8 lsda_enc; /* 'L', 0xff when the CIE has none */
     u8 signal;   /* 'S' */
     u8 has_z;
-    uptr personality; /* 'P' */
+    unsigned ra_column; /* the register that holds the return address */
+    uptr personality;   /* 'P' */
 } Cie;
 
 typedef struct {
@@ -289,9 +290,9 @@ static int cie_parse(const u8 *e, Cie *c)
     c->code_align = read_uleb(&p);
     c->data_align = read_sleb(&p);
     if (version == 1) {
-        p++; /* the return address register: always 16 here */
+        c->ra_column = *p++;
     } else {
-        (void)read_uleb(&p);
+        c->ra_column = (unsigned)read_uleb(&p);
     }
     if (c->has_z) {
         u64 n = read_uleb(&p);
@@ -432,8 +433,9 @@ VHIDDEN void vcc_unwind_register(const u8 *begin)
     if (!begin || read32(begin) == 0)
         return;
     lock_take();
-    if (registered_count < REGISTERED_MAX)
-        registered[registered_count++] = begin;
+    if (registered_count == REGISTERED_MAX)
+        __builtin_trap(); /* (a frame no lookup can find would unwind wrongly: stop here) */
+    registered[registered_count++] = begin;
     lock_drop();
 }
 
@@ -535,6 +537,12 @@ static int expr_eval(const u8 *block, const uptr *gr, uptr initial,
 {
     u64 st[16];
     int sp = 0;
+#define PUSH(v)                                                                \
+    do {                                                                       \
+        if (sp >= 16)                                                          \
+            return 0;                                                          \
+        st[sp++] = (v);                                                        \
+    } while (0)
     u64 len = read_uleb(&block);
     const u8 *p = block, *end = block + len;
 
@@ -543,16 +551,14 @@ static int expr_eval(const u8 *block, const uptr *gr, uptr initial,
     while (p < end) {
         u8 op = *p++;
 
-        if (sp > 14)
-            return 0;
         if (op >= 0x30 && op <= 0x4f) { /* lit0-lit31 */
-            st[sp++] = op - 0x30;
+            PUSH(op - 0x30);
         } else if (op >= 0x70 && op <= 0x8f) { /* breg0-breg31 */
             s64 off = read_sleb(&p);
 
             if (op - 0x70 >= NREG)
                 return 0;
-            st[sp++] = gr[op - 0x70] + (uptr)off;
+            PUSH(gr[op - 0x70] + (uptr)off);
         } else {
             switch (op) {
             case 0x06: /* deref */
@@ -561,43 +567,46 @@ static int expr_eval(const u8 *block, const uptr *gr, uptr initial,
                 st[sp - 1] = *(const u64 *)st[sp - 1];
                 break;
             case 0x08:
-                st[sp++] = *p++;
+                PUSH(*p++);
                 break;
             case 0x09:
-                st[sp++] = (u64)(s64)(s8)*p++;
+                PUSH((u64)(s64)(s8)*p++);
                 break;
             case 0x0a:
-                st[sp++] = read16(p);
+                PUSH(read16(p));
                 p += 2;
                 break;
             case 0x0b:
-                st[sp++] = (u64)(s64)(s16)read16(p);
+                PUSH((u64)(s64)(s16)read16(p));
                 p += 2;
                 break;
             case 0x0c:
-                st[sp++] = read32(p);
+                PUSH(read32(p));
                 p += 4;
                 break;
             case 0x0d:
-                st[sp++] = (u64)(s64)(s32)read32(p);
+                PUSH((u64)(s64)(s32)read32(p));
                 p += 4;
                 break;
             case 0x0e:
             case 0x0f:
-                st[sp++] = read64(p);
+                PUSH(read64(p));
                 p += 8;
                 break;
             case 0x10:
-                st[sp++] = read_uleb(&p);
+                PUSH(read_uleb(&p));
                 break;
             case 0x11:
-                st[sp++] = (u64)read_sleb(&p);
+                PUSH((u64)read_sleb(&p));
                 break;
             case 0x12: /* dup */
                 if (sp < 1)
                     return 0;
-                st[sp] = st[sp - 1];
-                sp++;
+                {
+                    u64 top = st[sp - 1];
+
+                    PUSH(top);
+                }
                 break;
             case 0x13: /* drop */
                 if (sp < 1)
@@ -643,7 +652,7 @@ static int expr_eval(const u8 *block, const uptr *gr, uptr initial,
 
                 if (reg >= NREG)
                     return 0;
-                st[sp++] = gr[reg] + (uptr)off;
+                PUSH(gr[reg] + (uptr)off);
                 break;
             }
             default:
@@ -656,6 +665,7 @@ static int expr_eval(const u8 *block, const uptr *gr, uptr initial,
     *result = st[sp - 1];
     return 1;
 }
+#undef PUSH
 
 /* ---- call frame instructions ---- */
 
@@ -696,10 +706,10 @@ static void rule_set(Frame *f, u64 reg, int kind, s64 value)
  * the CIE's table (what DW_CFA_restore goes back to), null while running the
  * CIE's own instructions.
  */
-static void cfi_run(const u8 *p, const u8 *end, const Cie *cie, uptr pc,
-                    uptr loc, Frame *f, const Frame *initial)
+static int cfi_run(const u8 *p, const u8 *end, const Cie *cie, uptr pc,
+                   uptr loc, Frame *f, const Frame *initial)
 {
-    Frame saved[8];
+    Frame saved[32];
     int depth = 0;
     s64 da = cie->data_align;
     u64 ca = cie->code_align;
@@ -714,7 +724,7 @@ static void cfi_run(const u8 *p, const u8 *end, const Cie *cie, uptr pc,
         if (hi == 0x40) {
             next = loc + lo * ca;
             if (next > pc)
-                return;
+                return 1;
             loc = next;
             continue;
         }
@@ -739,29 +749,29 @@ static void cfi_run(const u8 *p, const u8 *end, const Cie *cie, uptr pc,
             break;
         case 0x01: /* set_loc */
             if (!read_encoded(cie->fde_enc, &p, 0, 0, &next))
-                return;
+                return 1;
             if (next > pc)
-                return;
+                return 1;
             loc = next;
             break;
         case 0x02:
             next = loc + *p++ * ca;
             if (next > pc)
-                return;
+                return 1;
             loc = next;
             break;
         case 0x03:
             next = loc + read16(p) * ca;
             p += 2;
             if (next > pc)
-                return;
+                return 1;
             loc = next;
             break;
         case 0x04:
             next = loc + read32(p) * ca;
             p += 4;
             if (next > pc)
-                return;
+                return 1;
             loc = next;
             break;
         case 0x05: /* offset_extended */
@@ -792,8 +802,9 @@ static void cfi_run(const u8 *p, const u8 *end, const Cie *cie, uptr pc,
             rule_set(f, reg, RULE_REG, (s64)reg2);
             break;
         case 0x0a: /* remember_state */
-            if (depth < 8)
-                saved[depth++] = *f;
+            if (depth == 32)
+                return 0; /* (more nested saves than a table of rows: not a wrong row) */
+            saved[depth++] = *f;
             break;
         case 0x0b: /* restore_state */
             if (depth > 0)
@@ -867,9 +878,10 @@ static void cfi_run(const u8 *p, const u8 *end, const Cie *cie, uptr pc,
             rule_set(f, reg, RULE_OFFSET, off);
             break;
         default:
-            return; /* an operation this does not know: keep what there is */
+            return 1; /* an operation this does not know: keep what there is */
         }
     }
+    return 1;
 }
 
 /* ---- frames ---- */
@@ -907,11 +919,13 @@ static int frame_state(Context *c, FrameInfo *fi)
     initial.cfa_reg = SP_REG;
     initial.cfa_offset = 8;
     initial.cfa_expr = 0;
-    cfi_run(fi->fde.cie.insn, fi->fde.cie.insn_end, &fi->fde.cie, ~(uptr)0,
-            fi->fde.start, &initial, 0);
+    if (!cfi_run(fi->fde.cie.insn, fi->fde.cie.insn_end, &fi->fde.cie, ~(uptr)0,
+                 fi->fde.start, &initial, 0))
+        return 0;
     fi->frame = initial;
-    cfi_run(fi->fde.insn, fi->fde.insn_end, &fi->fde.cie, pc, fi->fde.start,
-            &fi->frame, &initial);
+    if (!cfi_run(fi->fde.insn, fi->fde.insn_end, &fi->fde.cie, pc,
+                 fi->fde.start, &fi->frame, &initial))
+        return 0;
     if (fi->frame.cfa_expr_given) {
         uptr v;
 
@@ -937,6 +951,10 @@ static int frame_step(const Context *c, const FrameInfo *fi, Context *out)
     const Frame *f = &fi->frame;
     uptr cfa = c->cfa;
 
+    unsigned column = fi->fde.cie.ra_column;
+
+    if (column >= NREG)
+        return -1;
     *out = *c;
     out->cfa = 0;
     out->lsda = 0;
@@ -969,7 +987,7 @@ static int frame_step(const Context *c, const FrameInfo *fi, Context *out)
             out->gr[r] = a;
             break;
         case RULE_UNDEF:
-            if (r == RA_REG)
+            if ((unsigned)r == column)
                 return 0;
             break;
         default:
@@ -978,8 +996,11 @@ static int frame_step(const Context *c, const FrameInfo *fi, Context *out)
     }
     if (f->reg[SP_REG].kind == RULE_UNSPEC || f->reg[SP_REG].kind == RULE_SAME)
         out->gr[SP_REG] = cfa;
-    if (f->reg[RA_REG].kind == RULE_UNSPEC)
+    if (f->reg[column].kind == RULE_UNSPEC)
         return 0;
+    out->gr[RA_REG] =
+        out->gr
+            [column]; /* (the CIE's return address column, 16 for compiler output) */
     if (!out->gr[RA_REG])
         return 0;
     return 1;
