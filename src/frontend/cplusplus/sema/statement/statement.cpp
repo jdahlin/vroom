@@ -714,6 +714,13 @@ AnalysisResult SemanticAnalysis::switch_class_condition(SyntaxRef at,
 {
     EntityIndex cls = type_table[m.type.unqualified()].entity;
     require_complete(cls);
+    /* [expr.const]: a class not complete has no conversion function */
+    if (!entity_table[cls].defined && !entity_table[cls].instantiation &&
+        !entity_table[cls].template_record)
+        return ill_formed(at,
+                          "an operand of incomplete class type in a "
+                          "contextual integral conversion",
+                          "expr.const");
     OwnedArray<EntityIndex> functions, templates;
     bool followed = visible_conversion_functions(cls, functions, templates);
     TypeIndex to = {};
@@ -797,8 +804,7 @@ AnalysisResult SemanticAnalysis::switch_class_condition(SyntaxRef at,
        conversion is no direct-initialization: explicit conversion
        functions are not candidates ("explicit conversion function" of
        the operand's class); a class not complete has none at all */
-    if (!converted && ambiguity_is_error && followed && templates.empty() &&
-        !integral_functions) {
+    if (!converted && followed && templates.empty() && !integral_functions) {
         bool explicit_integral = false;
         for (EntityIndex f : functions) {
             QualifiedType result = conversion_function_result(f).type;
