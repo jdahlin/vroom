@@ -66,7 +66,6 @@ int virtest_unit(const char *text, size_t length, bool equivalence, char **out,
     size_t out_length = 0, err_length = 0;
     capture_end(&capture, out, &out_length, err, &err_length);
     port::file_temporary_close(fd, scratch.data());
-    free(path);
     return status;
 }
 
