@@ -1,0 +1,3 @@
+_ZN6Holder3runEv weak comdat
+_ZNK3BoxIPN3Map5EntryEE4readEv weak comdat
+main global

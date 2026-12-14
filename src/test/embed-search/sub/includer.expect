@@ -1,0 +1,12 @@
+## x86_64-linux-gnu -E -P
+11
+## x86_64-linux-gnu -M -MT probe.o
+probe.o:
+sub/includer.c
+sub/same.bin
+## aarch64-linux-gnu -E -P
+11
+## aarch64-linux-gnu -M -MT probe.o
+probe.o:
+sub/includer.c
+sub/same.bin

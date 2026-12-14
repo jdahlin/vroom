@@ -1,3 +1,4 @@
+/* vcc-requires: el1 */
 /* The bare-metal runner starts at EL1. Enable SME locally on CPUs that have it. */
 #if defined(__aarch64__) && !defined(__cplusplus)
 #include <arm_sme.h>

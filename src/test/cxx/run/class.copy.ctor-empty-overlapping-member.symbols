@@ -1,0 +1,7 @@
+_Z10forward_itI7deleterIiEEOT_RS2_ weak comdat
+_ZN5owner11get_deleterEv weak comdat
+_ZN5owner7releaseEv weak comdat
+_ZN5ownerC2EOS_ weak comdat
+_ZN5ownerC2EPi weak comdat
+_ZN5ownerC2ERKS_ weak comdat
+main global

@@ -7,6 +7,8 @@
 #include "lowering-driver.h"
 #include "common/span.h"
 #include "common/checked-arithmetic.h"
+namespace codegen
+{
 
 /* the C library function a call's callee names, NULL if it may be the
  * program's own (defined here, static, an asm label, -fno-builtin) */
@@ -48,9 +50,6 @@ static const char *virbuild_library_callee(CodegenContext *e,
         return "strcpy";
     return nullptr;
 }
-
-namespace codegen
-{
 
 /* ---- what the simplifier on VIR asks the compiler (vir::SimplifyHost) ---- */
 
@@ -153,5 +152,4 @@ VPRIV vir::SimplifyHost virbuild_simplify_host(CodegenContext *e)
                              .string_bytes = virbuild_host_string_bytes,
                              .returns_twice = virbuild_host_returns_twice};
 }
-
 } // namespace codegen

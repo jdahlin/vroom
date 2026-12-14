@@ -3,6 +3,8 @@
  */
 #include "common/literal.h"
 #include "x64-internal.h"
+namespace codegen
+{
 
 constexpr auto X_DEAD_BLOCKS = 256;
 constexpr auto X_DEAD_EDGES = 1024;
@@ -203,3 +205,4 @@ VPRIV void x64_dead(CodegenContext *e)
     if (e->discarded_scalar)
         x64_dead_budget(e, UINT32_MAX);
 }
+} // namespace codegen

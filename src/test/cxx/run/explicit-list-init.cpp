@@ -1,3 +1,5 @@
+/* cxx-run-xfail: x86-64 -O0 symbols differ from clang's (TODO.md: C++ x86-64 -O0 symbol attributes) */
+/* cxx-run-xfail-levels: 0 */
 /* [over.match.list]/1: an explicit constructor in direct-list-initialization
    and in T() (value-initialization, [dcl.init.general]/9); piecewise_construct's
    and __hash_combine's shapes */

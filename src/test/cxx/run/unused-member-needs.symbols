@@ -1,0 +1,16 @@
+_ZN4BaseC2Ev weak comdat
+_ZN4BaseD0Ev weak comdat
+_ZN4BaseD2Ev weak comdat
+_ZN5ArrayI10IncompleteE5clearEv weak comdat
+_ZN5ArrayI10IncompleteEC2Ev weak comdat
+_ZN5ArrayI10IncompleteED2Ev weak comdat
+_ZN5OwnerI10IncompleteED2Ev weak comdat
+_ZN5PlainC2Ev weak comdat
+_ZN5PlainD2Ev weak comdat
+_ZN6HolderC1Ev global
+_ZN6HolderC2Ev global
+_ZN6HolderD0Ev weak comdat
+_ZN6HolderD2Ev weak comdat
+_ZTV4Base weak comdat
+_ZTV6Holder weak comdat
+main global

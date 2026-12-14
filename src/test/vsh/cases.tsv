@@ -1,0 +1,36 @@
+# NAME TAB own(1: vsh must run it itself) TAB compare-stderr TAB script; @BIN@ is the directory of the built tools
+cc+fixdep	1	1	set -e;  echo '  CC      x.o';   trap 'rm -f x.o; trap - HUP; kill -s HUP $$' HUP;  trap 'rm -f x.o; trap - INT; kill -s INT $$' INT; VCC_FIXDEP_D=.x.o.d VCC_FIXDEP_T=x.o VCC_FIXDEP_O=.x.o.cmd VCC_FIXDEP_CMD='@BIN@/vcc -Wp,-MMD,.x.o.d -O2 -c -o x.o x.c' @BIN@/vcc -Wp,-MMD,.x.o.d -O2 -c -o x.o x.c
+cc plain + savedcmd	1	1	set -e; echo '  CC y.o'; @BIN@/vcc -c -o y.o y.c; printf '%s\n' 'savedcmd_y.o := @BIN@/vcc -c -o y.o y.c' > .y.o.cmd
+ar with members	1	1	set -e; @BIN@/vcc -c -o x.o x.c; @BIN@/vcc -c -o y.o y.c; echo '  AR      built-in.a'; rm -f built-in.a;  printf "./%s " x.o y.o | xargs @BIN@/var cDPrST built-in.a; printf '%s\n' 'savedcmd_built-in.a := rm -f built-in.a;  printf "./%s " x.o y.o | xargs @BIN@/var cDPrST built-in.a' > .built-in.a.cmd
+ar empty	1	1	set -e; rm -f e.a; @BIN@/var cDPrST e.a; printf '%s\n' 'savedcmd_e.a := x' > .e.a.cmd
+printf reuse	1	1	printf '<%s>\n' a b c; printf 'n%%\n'; printf '%s-%s\n' 1
+echo words	0	1	echo  a   'b  c' "d"e ; : ignored $; true
+echo words ok	1	1	echo  a   'b  c' "d"e ; : ignored; true
+mkdir -p	1	1	mkdir -p a/b//c/ sub d; mkdir -p d/e; echo ok
+mkdir -p over file	1	0	mkdir -p x.c/y; echo st
+mkdir -p file	1	0	set -e; mkdir -p x.c; echo after
+trap EXIT not ours	0	1	trap 'rm -f t.tmp' EXIT; echo x > t.tmp; echo ok
+trap signal	1	1	trap 'rm -f t.tmp; trap - INT; kill -s INT $$' INT; echo ok
+rm missing ok	1	1	rm -f nope sub/nope; echo done
+rm dir fails	1	0	set -e; rm -f sub; echo after
+no errexit	1	0	rm -f sub; echo after
+failing compile -e	1	0	set -e; @BIN@/vcc -c -o bad.o bad.c; echo after
+failing compile	1	0	@BIN@/vcc -c -o bad.o bad.c; echo after
+xargs failure	1	0	printf '%s ' bad.c | xargs @BIN@/vcc -c -o bad.o; echo st
+redir no dir	1	0	set -e; printf '%s\n' x > nodir/f; echo after
+assign to tool	1	1	FOO=1 @BIN@/vcc -c -o x.o x.c
+trailing semi	1	1	echo a;
+escaped quote	1	1	printf '%s\n' 'a '\''"b"'\'' c' x\ y \$z > o
+escaped assign	0	1	A\=1 printf x
+dollar	0	1	HOME=/vsh/home; echo $HOME
+and-list	0	1	true && echo a
+subshell	0	1	(echo a)
+backslash echo	0	1	echo 'a\tb'
+glob	0	1	echo *.c
+append	0	1	echo a >> f
+fd redir	0	1	echo a 2>f
+other cmd	0	1	cat x.c
+assign builtin	0	1	A=1 echo a
+empty cmd	0	0	echo a;; echo b
+not ours	0	1	/usr/bin/true x
+printf %d	0	1	printf '%d\n' 3

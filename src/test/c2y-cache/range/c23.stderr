@@ -1,0 +1,1 @@
+./shared.h:3:47: error: case ranges are a C2y extension [-Werror,-Wc2y-extensions]

@@ -1,0 +1,10 @@
+_ZN2cbIiEC2IJiiEEEiDpT_ weak comdat
+_ZN2cbIiED0Ev weak comdat
+_ZN2cbIiED2Ev weak comdat
+_ZN4baseC2Ev weak comdat
+_ZN4baseD0Ev weak comdat
+_ZN4baseD2Ev weak comdat
+_ZTV2cbIiE weak comdat
+_ZTV4base weak comdat
+_ZnwmPv global
+main global

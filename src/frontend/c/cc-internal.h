@@ -132,7 +132,8 @@ CC_PRIVATE uint32_t builtin_atomic_lock_free_apply(cc::Context *c,
 CC_PRIVATE uint32_t builtin_atomic_build(cc::Context *c, const cc::Builtin *b,
                                          uint32_t loc);
 CC_PRIVATE uint32_t builtin_atomic_apply(cc::Context *c, const cc::Builtin *b,
-                                         cc::IdList *args, uint32_t loc);
+                                         cc::IdList *argument_list,
+                                         uint32_t loc);
 CC_PRIVATE bool builtin_is_atomic(const cc::Builtin *b);
 CC_PRIVATE void builtin_atomic_shape(const cc::Builtin *b, int *written,
                                      int *result);
@@ -666,7 +667,7 @@ CC_PRIVATE const cc::Field *node_bitfield(cc::Context *c, uint32_t n);
 CC_PRIVATE void conversion_bitfield_constant_check(cc::Context *c,
                                                    const cc::Field *f,
                                                    uint32_t v, uint32_t op);
-CC_PRIVATE bool constexpr_initializer_is_ok(cc::Context *c, uint32_t init);
+CC_PRIVATE bool constexpr_initializer_is_ok(cc::Context *c, uint32_t n);
 CC_PRIVATE void constexpr_conversion_check(cc::Context *c, uint32_t n,
                                            cc::AstQualifiedType to);
 CC_PRIVATE bool constexpr_type_is_valid(cc::Context *c, cc::AstQualifiedType t);

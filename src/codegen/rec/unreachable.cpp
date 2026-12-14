@@ -3,6 +3,8 @@
  * conservatively reachable region, even when no direct branch names it.
  */
 #include "../codegen-internal.h"
+namespace codegen
+{
 
 VPRIV uint32_t
 record_unreachable_remove(void *records, uint32_t count, size_t stride,
@@ -40,3 +42,4 @@ record_unreachable_remove(void *records, uint32_t count, size_t stride,
         remap(ctx, UINT32_MAX, n);
     return n;
 }
+} // namespace codegen

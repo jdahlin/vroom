@@ -16,10 +16,13 @@ messages in bench/vcc-diagcov.py.
   bench/clangdiag.py fetch [VERSION]   download the .td files (default: Homebrew clang's version)
   bench/clangdiag.py stats             counts per bucket and class
   bench/clangdiag.py show REGEX        records whose name or message matches
+  bench/clangdiag.py names [FILE]      record name, class, -W group and template of every diagnostic as
+                                       tab separated text (default src/diag/clang-diagnostic-names.tsv:
+                                       what `vtest gen diagids` reads instead of the .td files)
 """
 import itertools, os, re, subprocess, sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from hostenv import llvm
+LLVM_BIN = os.environ.get('LLVM', '/usr') + '/bin'
 
 R = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 FILES = ['Diagnostic.td', 'DiagnosticASTKinds.td', 'DiagnosticCategories.td', 'DiagnosticCommentKinds.td',
@@ -32,7 +35,7 @@ CLASSES = {'Error': 'error', 'Warning': 'warning', 'Extension': 'extension', 'Ex
 
 
 def clang_version():
-    out = subprocess.run([llvm('clang'), '--version'], capture_output=True, text=True).stdout
+    out = subprocess.run([LLVM_BIN + '/clang', '--version'], capture_output=True, text=True).stdout
     return re.search(r'version (\d+\.\d+\.\d+)', out).group(1)
 
 
@@ -456,6 +459,19 @@ def main():
             print(f'{b:8}' + ''.join(f'{cnt[b, c]:>10}' for c in cl) + f'{sum(cnt[b, c] for c in cl):>10}')
         print(f'{"total":8}' + ''.join(f'{sum(cnt[b, c] for b in bs):>10}' for c in cl) + f'{len(diags):>10}')
         print(f'{len(groups)} -W groups, {len(subst)} substitutions')
+        return 0
+    if a[0] == 'names':
+        out = a[1] if len(a) > 1 else f'{R}/src/diag/clang-diagnostic-names.tsv'
+        esc = lambda t: t.replace('\\', '\\\\').replace('\t', '\\t').replace('\n', '\\n')
+        keep = set(re.findall(r'^DID\((\w+),', open(f'{R}/src/diag/diagnostic-ids.inc').read(), re.M))
+        lines = [f'# clang {os.environ.get("CLANG_TD_VERSION") or clang_version()}: name, class, -W group, template of the C-bucket diagnostics and of the ids in diagnostic-ids.inc (bench/clangdiag.py names; escapes \\ \\t \\n)']
+        for n in sorted(diags, key=lambda x: x.encode()):
+            r = diags[n]
+            if n.startswith(':') or not r['text'] or (r['bucket'] != 'c' and n not in keep):
+                continue
+            lines.append('\t'.join((n, r['class'], r['group'] or '', esc(r['text']))))
+        open(out, 'w').write('\n'.join(lines) + '\n')
+        print(f'{out}: {len(lines) - 1} diagnostics')
         return 0
     if a[0] == 'show':
         for r in diags.values():

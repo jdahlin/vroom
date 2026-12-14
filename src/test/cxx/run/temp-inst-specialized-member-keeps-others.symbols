@@ -1,0 +1,4 @@
+_ZN1CIiE1yE global
+_ZN1CIiEplEi weak comdat
+c global
+main global

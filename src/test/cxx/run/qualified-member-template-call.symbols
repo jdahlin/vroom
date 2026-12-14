@@ -1,0 +1,4 @@
+_Z7throughI5checkEiv weak comdat
+_ZN5check2okIcEEbv weak comdat
+_ZN5check5twiceIiEET_S1_ weak comdat
+main global

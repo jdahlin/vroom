@@ -1,0 +1,6 @@
+_Z3usePK1OS1_PK1PS4_ global
+_ZL2qq local
+_ZN1O4lessE weak comdat
+_ZN1O7greaterE weak comdat
+main global
+pp weak comdat

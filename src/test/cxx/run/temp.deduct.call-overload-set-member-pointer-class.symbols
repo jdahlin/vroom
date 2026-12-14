@@ -1,0 +1,4 @@
+_Z10implementsI5WhileE4goodMT_FivE weak comdat
+_ZN4goodC2Ev weak comdat
+_ZN5While8childrenEv weak comdat
+main global

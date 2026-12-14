@@ -1,0 +1,9 @@
+_Z3addm global
+_Z3runIiEv7countedRK6holderIT_E weak comdat
+_ZNK6holderIiE3setERKS0_ weak comdat
+_ZNK6holderIiE3setERKi weak comdat
+_ZNK6holderIiE3setEl weak comdat
+_ZNK7counted4sizeEv weak comdat
+_ZZ3runIiEv7countedRK6holderIT_EENKUlvE_clEv weak comdat
+main global
+total global

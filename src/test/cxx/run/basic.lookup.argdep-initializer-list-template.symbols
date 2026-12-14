@@ -1,0 +1,7 @@
+_Z1fN4llvm1SE global
+_ZN4llvm1SC2EPKc weak comdat
+_ZN4llvm1cIPKcNS_1SEEEbSt16initializer_listIT_ERKT0_ weak comdat
+_ZN4llvmeqEPKcNS_1SE weak comdat
+_ZNKSt16initializer_listIPKcE3endEv weak comdat
+_ZNKSt16initializer_listIPKcE5beginEv weak comdat
+main global

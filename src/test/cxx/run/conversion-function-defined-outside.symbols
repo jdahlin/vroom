@@ -1,0 +1,7 @@
+_ZN4valsIiEC2ERKS0_ weak comdat
+_ZN4valsIiEC2Ev weak comdat
+_ZN5sliceIiEC2ERKS0_ weak comdat
+_ZN5sliceIiEC2Ev weak comdat
+_ZNK4exprIiEcv3boxIiEEv weak comdat
+_ZNK5plaincviEv global
+main global

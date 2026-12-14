@@ -1,0 +1,4 @@
+_Z4sizeIJicEJsEEi4listIJDpT_EES0_IJDpT0_EE weak comdat
+_Z5countIJEJiEEi4listIJDpT_EES0_IJDpT0_EE weak comdat
+_Z5countIJicEJccsEEi4listIJDpT_EES0_IJDpT0_EE weak comdat
+main global

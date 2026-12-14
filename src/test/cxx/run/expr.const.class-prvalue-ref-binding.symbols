@@ -1,0 +1,5 @@
+_ZN7SafeIntC2Ei weak comdat
+_ZN7SafeIntmIERKS_ weak comdat
+_ZNK7SafeInteqERKS_ weak comdat
+_ZNK7SafeIntmiEi weak comdat
+main global

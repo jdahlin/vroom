@@ -8,7 +8,6 @@
 #include "vir/alias.h"
 #include "vir/vector-elements.h"
 #include "../../../codegen/vir/pass-table.h"
-
 namespace codegen
 {
 
@@ -27,7 +26,7 @@ constexpr uint32_t X86_IMMEDIATE = X64X86Immediate;
 /* the x86-64 operation `name`'s code */
 uint32_t x86_code(const char *name)
 {
-    return ::x64_x86_operator_code(name);
+    return x64_x86_operator_code(name);
 }
 
 /* a 256-bit vector of 16-, 32- and 64-bit stores of different values: each 64 bits to every
@@ -202,5 +201,4 @@ VPRIV uint32_t x64_vir_vector_elements_build(vir::Function *f)
         f, vir::vector_elements::Target{
                .build = wide_vector, .min_bytes = 17, .max_bytes = 64});
 }
-
 } // namespace codegen

@@ -1,0 +1,8 @@
+_ZN5FixedILi3E8NodeBase5SliceEC2Ev weak comdat
+_ZN5MixinI8NodeBase5SliceEC2Ev weak comdat
+_ZN5Slice3runEi global
+_ZN5SliceC2Ev weak comdat
+_ZN8NodeBase7RequireEi weak comdat
+_ZN8NodeBaseC2Ev weak comdat
+_ZZN5Slice3runEiENK3$_0clEii local
+main global

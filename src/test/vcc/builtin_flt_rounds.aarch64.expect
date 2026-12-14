@@ -1,0 +1,6 @@
+vtest-expect exit=0
+rmode 0: 1
+rmode 1: 2
+rmode 2: 3
+rmode 3: 0
+default: 1

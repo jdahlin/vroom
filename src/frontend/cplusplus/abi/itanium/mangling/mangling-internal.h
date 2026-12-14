@@ -5,7 +5,7 @@
  * Written against the ABI as the front end is against the standard: one
  * function per nonterminal of the mangling grammar, each quoting the
  * alternatives it produces after the citation of the section that has
- * them (bench/cxx-spec-refs.py checks the quotes against
+ * them (vtest check spec-refs checks the quotes against
  * work/spec/itanium-abi-grammar.tsv and counts the coverage).  The ABI's prose
  * is cited by label and said in our own words.  An entity whose name needs
  * an alternative not written yet has no symbol (the caller reports it
@@ -584,8 +584,8 @@ class ItaniumMangler
     bool template_param_of_written(EntityIndex parameter);
 
     /* ---- expressions-written.cpp: an expression as written ---- */
-    bool expression_of_written(SyntaxElement c);
-    bool expression_of_written_forms(SyntaxElement c);
+    bool expression_of_written(SyntaxElement expression);
+    bool expression_of_written_forms(SyntaxElement expression);
     /* what a form of the written expression did: not that form, mangled,
        or that form and not mangled */
     enum class Form : uint8_t { None, Mangled, Failed };

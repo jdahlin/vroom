@@ -1,0 +1,39 @@
+_Z4eachIiE weak comdat
+_Z4latev global
+_Z4pickv global
+_ZGV14shared_dynamic weak
+_ZN1S6memberE global
+_ZN1S9referenceE global
+_ZN6HolderIiE6memberE weak comdat
+_ZTH14shared_dynamic weak comdat
+_ZTH6chosen global
+_ZTH7dynamic global
+_ZTHN1S9referenceE global
+_ZTW14shared_dynamic weak comdat hidden
+_ZTW17initialized_early weak comdat hidden
+_ZTW4eachIiE weak comdat hidden
+_ZTW4zero weak comdat hidden
+_ZTW5bound weak comdat hidden
+_ZTW6chosen weak comdat hidden
+_ZTW7dynamic weak comdat hidden
+_ZTW8constant weak comdat hidden
+_ZTWN1S6memberE weak comdat hidden
+_ZTWN1S9referenceE weak comdat hidden
+_ZTWN6HolderIiE6memberE weak comdat hidden
+__cxx_global_var_init local
+__cxx_global_var_init.1 local
+__cxx_global_var_init.2 local
+__cxx_global_var_init.3 local
+__tls_guard local
+__tls_init local
+bound global
+chosen global
+constant global
+dynamic global
+initialized_early global
+main global
+object global
+seven global
+shared weak comdat
+shared_dynamic weak comdat
+zero global

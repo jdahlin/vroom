@@ -1,0 +1,4 @@
+_ZN1MIXtl5RangeL3Tag1ELS1_1EEEE5firstEvQeqdtT_5firstLS1_1E weak comdat
+_ZN1MIXtl5RangeL3Tag1ELS1_1EEEE5storeEiQeqcldtT_4SizeELi1E weak comdat
+_ZN1MIXtl5RangeL3Tag1ELS1_1EEEE5storeILS1_1EEEvi weak comdat
+main global

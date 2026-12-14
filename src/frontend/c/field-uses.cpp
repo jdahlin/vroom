@@ -104,8 +104,9 @@ CC_PRIVATE void field_uses_begin(cc::Context *c, const char *path)
     c->field_uses = u;
     pp::macro_text_keep(c->p);
     if (!f) {
-        fprintf(stderr, "vcc: error: VCC_FIELD_USES: cannot read %s: %s\n",
-                path, strerror(errno));
+        dprintf(pp::diagnostic_fd(c->p),
+                "vcc: error: VCC_FIELD_USES: cannot read %s: %s\n", path,
+                strerror(errno));
         c->errors++;
         return;
     }
@@ -135,7 +136,7 @@ CC_PRIVATE void field_uses_begin(cc::Context *c, const char *path)
         }
         dot = strrchr(spec, '.');
         if (!dot || dot == spec || !dot[1]) {
-            fprintf(stderr,
+            dprintf(pp::diagnostic_fd(c->p),
                     "vcc: error: VCC_FIELD_USES: bad line '%s' (want "
                     "OWNER.FIELD [NEW])\n",
                     spec);

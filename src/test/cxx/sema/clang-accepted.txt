@@ -1,6 +1,6 @@
-# declarations bench/cxx-sema.py's analysis finds well-formed and clang rejects (we accept): TEST:LINE OPTIONS.
+# declarations vpp's analysis finds well-formed and clang rejects (we accept): TEST:LINE OPTIONS.
 # A rule not enforced yet, known.  --check fails on a line not listed here (a new we-accept: name its
-# cause) and on a listed one that is gone (stale); `bench/cxx-sema.py --bless` rewrites the list.
+# cause) and on a listed one that is gone (stale); `vtest suite cxx-sema --bless` rewrites the list.
 CXX/basic/basic.def.odr/p2-typeid.cpp:20 -std=c++20
 CXX/basic/basic.def.odr/p2-typeid.cpp:20 -std=gnu++17
 CXX/basic/basic.def.odr/p2-typeid.cpp:29 -std=c++20

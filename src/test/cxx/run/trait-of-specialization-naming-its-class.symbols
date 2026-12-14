@@ -1,0 +1,4 @@
+_ZN4Node4makeEv global
+_ZN4NodeC2Ev weak comdat
+_ZN5ownerI4Node7deleterIS0_EEC2Ev weak comdat
+main global

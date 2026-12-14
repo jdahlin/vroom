@@ -1,0 +1,5 @@
+_ZN3lib3OutC2Ev weak comdat
+_ZN3lib3OutlsEi weak comdat
+_ZN3liblsERNS_3OutENS_3sys5StampIiEE global
+_ZN3liblsERNS_3OutENS_3sys5StampIlEE global
+main global

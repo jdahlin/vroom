@@ -1,0 +1,10 @@
+_Z7kind_ofI11GlobalValueEiRT_ weak comdat
+_ZN11GlobalValueC2Ei weak comdat
+_ZN11GlobalValueD2Ev weak comdat
+_ZN1AC2Ev weak comdat
+_ZN1BC2Ev weak comdat
+_ZN5ValueC2Ei weak comdat
+_ZN5ValueD2Ev weak comdat
+_ZN8FunctionC2Ev weak comdat
+_ZN8FunctionD2Ev weak comdat
+main global

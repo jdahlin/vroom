@@ -7,6 +7,8 @@
 #include "lowering-driver.h"
 #include "common/span.h"
 #include <algorithm>
+namespace codegen
+{
 
 /* ---------------- slots and memory ---------------- */
 
@@ -61,8 +63,6 @@ VPRIV void virbuild_debug_locals_place(CodegenContext *e,
     free(index);
 }
 
-namespace codegen
-{
 VPRIV SlotAtOffset *slots_by_offset(const VirbuildContext *V)
 {
     auto *index = static_cast<SlotAtOffset *>(
@@ -80,7 +80,6 @@ VPRIV SlotAtOffset *slots_by_offset(const VirbuildContext *V)
               });
     return index;
 }
-} // namespace codegen
 
 /* The VIR slots' frame objects: one per vir::slot_colour group, so slots
  * whose lifetimes never overlap share storage.  A slot the colouring keeps
@@ -96,8 +95,6 @@ VPRIV SlotAtOffset *slots_by_offset(const VirbuildContext *V)
  * keeps every slot apart (a second return revives lifetimes the CFG does not
  * show).  allocate(e, size, align) is the target's frame allocator;
  * offsets[k] receives slot k's offset. */
-namespace codegen
-{
 /* the VIR slots made so far (a -g local's slot_limit) */
 VPRIV uint32_t virbuild_slot_count(const CodegenContext *e)
 {
@@ -205,7 +202,6 @@ void virbuild_slots_place(CodegenContext *e, vir::Function *f, int64_t *offsets,
     free(apart);
     free(order);
 }
-} // namespace codegen
 
 VPRIV void virbuild_slot(CodegenContext *e, int64_t off, uint64_t size,
                          uint32_t align, int kind)
@@ -1021,14 +1017,11 @@ static uint32_t virbuild_local_hash(uint32_t sym, uint32_t inst)
 
 /* every eligible scalar local is a variable, keyed by (symbol, inline copy) */
 /* the function being built calls __builtin_setjmp (CODEGEN_NODE_BUILTIN_SETJMP) */
-namespace codegen
-{
 VPRIV bool virbuild_function_has_builtin_setjmp(CodegenContext *e)
 {
     return (e->unit->function_flags[e->walk_state->function_symbol] &
             CodegenNodeBuiltinSetjmp) != 0;
 }
-} // namespace codegen
 
 VPRIV bool virbuild_local(CodegenContext *e, uint32_t s, CodegenLvalue *l)
 {
@@ -1177,3 +1170,4 @@ VPRIV void virbuild_undecl(CodegenContext *e, const CodegenLvalue *l,
                                   static_cast<int64_t>(size)));
     V->insns[m].slot_plus_one = slot + 1;
 }
+} // namespace codegen

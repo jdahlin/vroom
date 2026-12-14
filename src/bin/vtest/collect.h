@@ -1,0 +1,50 @@
+#ifndef VCC_BIN_VTEST_COLLECT_H
+#define VCC_BIN_VTEST_COLLECT_H
+#include "suite.h"
+
+namespace vtest_suite
+{
+char *directive_text(const char *source, const char *directive);
+void words_add(char **list_flags, int *count, const char *text);
+int directory_names(const char *dir, const char *suffix, char ***names);
+/* the flags every C++ program of src/test/cxx/run is compiled with (suite-cxx-run.cpp) */
+void cxx_run_flags(const Host &h, const Options &o, bool hosted,
+                   Array<char *> *flags);
+void c_native_flags(const Host &h, const Options &o, Array<char *> *flags,
+                    bool hosted, bool lenient = true);
+void runtime_source_add(const Host &h, Case *c);
+
+/* gcc.dg's dg-options / dg-additional-options that apply here, as flags */
+void dg_flags_add(const char *source, Array<char *> *flags);
+/* the dg options the inline and alias suites keep: what clang-style compilers understand too */
+bool inline_flag_wanted(const char *flag);
+
+/* a suite's skip table, NAME TAB drop|xfail TAB REASON per line (# comments): next to its tests */
+struct SkipEntry {
+    char *name = nullptr;
+    char *verb = nullptr;
+    char *why = nullptr;
+};
+void skip_table_read(const char *path, Array<SkipEntry> *table);
+const SkipEntry *skip_find(Array<SkipEntry> &table, const char *name);
+
+char *work_directory(const Host &h);
+
+/* vcc-stdin: TEXT (\\n and \\t escapes), vcc-args: WORDS, vcc-timeout: SECONDS (scaled by VCC_TIMEOUT_SCALE) */
+void case_settings_read(Case *c, const char *source);
+
+/* one native test: the shared flags, FLAGS (the test's own), the vflags, the source, the runtime */
+Case &native_case_add(const Host &h, const Options &o, Collected *out,
+                      const char *suite, const char *name, const char *path,
+                      const Array<char *> &flags_in, bool hosted,
+                      bool plain_ok = false,
+                      const Array<char *> *companions = nullptr,
+                      bool lenient = true);
+/* the case for NAME applying the skip table (a drop is recorded, null; xfail marks the case) */
+Case *table_case_add(const Host &h, const Options &o, Collected *out,
+                     Array<SkipEntry> &table, const char *suite,
+                     const char *name, const char *path,
+                     const Array<char *> &flags, bool plain_ok = false);
+
+} // namespace vtest_suite
+#endif

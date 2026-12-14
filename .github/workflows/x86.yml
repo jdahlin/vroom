@@ -29,7 +29,7 @@ jobs:
   test:
     name: ${{ matrix.job }}
     runs-on: ${{ matrix.os }}
-    # (gdb traces the programs of bench/debug-values.py)
+    # (gdb traces the programs of `vtest suite debug-values`)
     container:
       image: ghcr.io/${{ github.repository_owner }}/vroom-ci:${{ inputs.image }}-amd64
       credentials:

@@ -1,0 +1,15 @@
+_Z4passR6member global
+_Z4passR7derived global
+_ZN5frameC2EOS_ weak comdat
+_ZN5frameC2Ev weak comdat
+_ZN5frameD0Ev weak comdat
+_ZN5frameD2Ev weak comdat
+_ZN6memberC2Ev weak comdat
+_ZN7derivedC2Ev weak comdat
+_ZN9key_frameC2EOS_ weak comdat
+_ZN9key_frameC2Ev weak comdat
+_ZN9key_frameD0Ev weak comdat
+_ZN9key_frameD2Ev weak comdat
+_ZTV5frame weak comdat
+_ZTV9key_frame weak comdat
+main global

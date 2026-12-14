@@ -1,0 +1,6 @@
+_Z6copiedv global
+_ZN5ArrayIiE4makeEv weak comdat
+_ZN5ArrayIiEC2Ev weak comdat
+_ZN6CopiedC2ERKS_ weak comdat
+_ZN6CopiedC2Ev weak comdat
+main global

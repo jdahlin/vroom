@@ -1,0 +1,11 @@
+vtest-expect exit=0
+hellohellohello
+hello
+aahellohellohello
+hello
+aaxxhello
+
+hello
+
+0
+0

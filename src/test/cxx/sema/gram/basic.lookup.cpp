@@ -1,6 +1,6 @@
 // Names and scopes that are well-formed ([basic.lookup], [basic.scope],
 // [namespace.def], [namespace.udir], [namespace.udecl], [namespace.alias],
-// [basic.link]/6): bench/cxx-sema.py has clang verify the types of the
+// [basic.link]/6): vtest suite cxx-sema checks against clang the the types of the
 // expressions, the declared types and the symbols.
 namespace A {
 int a = 1;

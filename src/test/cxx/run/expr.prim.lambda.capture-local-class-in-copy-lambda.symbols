@@ -1,0 +1,9 @@
+_Z3runv global
+_ZN6HolderIiEC2Ev weak comdat
+_ZN6HolderIiEC2IiEEOT_ weak comdat
+_ZN6HolderIiEaSEOS0_ weak comdat
+_ZZ3runvENK3$_0clEv local
+_ZZZ3runvENK3$_0clEvEN9Committer6commitEv local
+_ZZZZ3runvENK3$_0clEvEN9Committer6commitEvENKUlvE_clEv local
+main global
+outer_value global

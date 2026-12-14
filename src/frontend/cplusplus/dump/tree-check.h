@@ -19,7 +19,7 @@
  *
  *     tree FILE:LINE:COLUMN: KIND: PROBLEM
  *
- * which bench/cxx-sema.py counts as a failure of the run.
+ * which vtest suite cxx-sema counts as a failure of the run.
  */
 
 #include "frontend/cplusplus/print.h"

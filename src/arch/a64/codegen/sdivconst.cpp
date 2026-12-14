@@ -1,6 +1,8 @@
 /* Signed constant division: explicit signed high product and truncation to zero. */
 #include <bit>
 #include "../../../codegen/codegen-internal.h"
+namespace codegen
+{
 
 VPRIV bool a64_sdivconst_ok(CodegenContext *e, CodegenValue a,
                             const EmSdivconstRecipe *r)
@@ -57,3 +59,4 @@ VPRIV CodegenValue a64_sdivconst(CodegenContext *e, CodegenValue a,
     tfree(e, m);
     return a;
 }
+} // namespace codegen

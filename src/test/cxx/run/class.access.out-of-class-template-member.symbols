@@ -1,0 +1,7 @@
+_ZN4user5printEv weak comdat
+_ZN5tableIiE3getEv weak comdat
+_ZN5tableIiE5firstEv weak comdat
+_ZN5tableIiE5space4peekEv weak comdat
+_ZN5tableIiE5space8containsEi weak comdat
+_ZN5tableIiE5spaceC2Ev weak comdat
+main global

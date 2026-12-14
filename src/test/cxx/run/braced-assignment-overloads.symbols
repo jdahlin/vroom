@@ -1,0 +1,7 @@
+_ZN4ListC2Ev weak comdat
+_ZN4ListaSESt16initializer_listIiE weak comdat
+_ZN4PairC2Eii weak comdat
+_ZN4PairaSERKS_ weak comdat
+_ZNKSt16initializer_listIiE3endEv weak comdat
+_ZNKSt16initializer_listIiE5beginEv weak comdat
+main global

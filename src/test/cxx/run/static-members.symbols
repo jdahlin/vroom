@@ -1,0 +1,8 @@
+_ZN6Hidden6revealEv weak comdat
+_ZN6Hidden6secretE global
+_ZN7Counter3getEv weak comdat
+_ZN7Counter4bumpEv weak comdat
+_ZN7Counter4nameE global
+_ZN7Counter5countE global
+_ZN7Counter5tableE global
+main global

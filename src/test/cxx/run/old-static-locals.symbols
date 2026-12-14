@@ -1,0 +1,11 @@
+_Z6sharedv weak comdat
+_ZL3podv local
+_ZL4namev local
+_ZL5tablei local
+_ZL7counterv local
+_ZZ6sharedvE1k weak comdat
+_ZZL3podvE1p local
+_ZZL4namevE1s local
+_ZZL5tableiE1t local
+_ZZL7countervE1n local
+main global

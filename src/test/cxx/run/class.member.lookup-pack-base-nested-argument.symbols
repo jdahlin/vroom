@@ -1,0 +1,6 @@
+_ZN4DeclC2Ev weak comdat
+_ZN4ento4SValC2Ev weak comdat
+_ZN7ASTDeclI4DeclE7handlesEPKS0_ weak comdat
+_ZNK12_GLOBAL__N_11Z1gEv local
+_ZNK4ento4SVal5getAsINS_3LocEEET_v weak comdat
+main global

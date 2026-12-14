@@ -1,0 +1,8 @@
+_ZN5ValueC2Ei weak comdat
+_ZN5ValueC2Ev weak comdat
+_ZN5ValueaSEOS_ weak comdat
+_ZN6HolderIlEC2Ev weak comdat
+_ZN6HolderIlEC2IRiEEOT_ weak comdat
+_ZN6HolderIlEC2IiEEOT_ weak comdat
+_ZN6HolderIlEaSEOS0_ weak comdat
+main global

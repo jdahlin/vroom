@@ -1,0 +1,9 @@
+int
+w;
+int
+u;
+--diagnostics
+./w.h:5:13: warning: multi-line // comment [-Wcomment]
+./u.h:4:8: warning: extra tokens at end of #endif directive [-Wextra-tokens]
+./d.h:4:2: error: invalid preprocessing directive
+./d.h:4:2: error: invalid preprocessing directive

@@ -1,0 +1,5 @@
+_Z3runI1VEDcT_ weak comdat
+_Z4callI1VEDTplcl3runfp_ELi1EET_ weak comdat
+_ZN1DIJLi1ELi2EEE4dispI1VJilEEEiT_ weak comdat
+_ZNK1VclEi weak comdat
+main global

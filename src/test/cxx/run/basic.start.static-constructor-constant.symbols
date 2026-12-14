@@ -1,0 +1,16 @@
+_GLOBAL__sub_I_basic.start.static_constructor_constant.cpp local
+_Z17variable_templateIiE weak comdat
+_ZL8writable local
+_ZN1S6memberE global
+_ZN1S8in_classE weak comdat
+_ZN1TIiE4infoE weak comdat
+_ZN1TIiE8in_classE weak comdat
+_ZN5EarlyC1Ev global
+_ZN5EarlyC2Ev global
+__cxx_global_var_init local
+array global
+braced global
+called global
+copied global
+early global
+main global

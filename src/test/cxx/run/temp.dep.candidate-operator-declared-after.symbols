@@ -1,0 +1,5 @@
+_ZN3out5innerlsERN2io6streamERKNS0_1bE global
+_ZN3out5writeINS_5inner1bEEEiRKT_ weak comdat
+_ZN3outlsERN2io6streamERKNS0_1aE global
+_ZN3outlsERN2io6streamEi global
+main global

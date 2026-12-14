@@ -26,7 +26,8 @@ static void heap_poison_ahead(cc::Context *c, char *end)
     if (c->heap_poisoned < end)
         c->heap_poisoned = end;
     if (stop > c->heap_poisoned)
-        VASAN_POISON(c->heap_poisoned, (size_t)(stop - c->heap_poisoned));
+        common::asan_poison(c->heap_poisoned,
+                            (size_t)(stop - c->heap_poisoned));
     c->heap_poisoned = stop;
 #else
     (void)c, (void)end;
@@ -42,8 +43,8 @@ CC_PRIVATE void *heap_allocate(cc::Context *c, size_t n)
                          "translation unit too large (front-end heap full)");
     r = c->hp;
     c->hp += n;
-    VASAN_UNPOISON(r,
-                   n); /* (a declaration-cache snapshot copies the padding) */
+    common::asan_unpoison(
+        r, n); /* (a declaration-cache snapshot copies the padding) */
     cc::heap_poison_ahead(c, c->hp);
     return r;
 }
@@ -354,7 +355,7 @@ CC_PRIVATE void translation_unit_free(cc::Context *c)
     port::job_region_release(
         &cc::regions[14], CC_TRANSLATION_UNIT_USED_BYTES(c->ntlasm, c->tlasm));
 #if VCC_ASAN
-    VASAN_UNPOISON(c->heap, (size_t)(c->heap_poisoned - c->heap));
+    common::asan_unpoison(c->heap, (size_t)(c->heap_poisoned - c->heap));
 #endif
     port::job_region_release(&cc::regions[15],
                              static_cast<size_t>(c->hp - c->heap) + 64);

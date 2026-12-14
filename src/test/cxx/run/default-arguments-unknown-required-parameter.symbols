@@ -1,0 +1,7 @@
+_ZN3MapI4Hash5EqualEC2EiRKS0_RKS1_ weak comdat
+_ZN3MapI4Hash5EqualEC2Ev weak comdat
+_ZN4pairIi3MapI4Hash5EqualEEC2ERKiRKS3_ weak comdat
+_ZN4pairIi3MapI4Hash5EqualEEC2IiTnN9enable_ifIXaasr24is_default_constructibleIT_EE5valueL_ZN24is_default_constructibleIS3_E5valueEEEiE4typeELi0EEEv weak comdat
+_ZN5EqualC2Ei weak comdat
+_ZNK5EqualclEii weak comdat
+main global

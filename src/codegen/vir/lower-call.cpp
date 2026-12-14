@@ -7,6 +7,8 @@
 #include "preir.h"
 #include "lowering-driver.h"
 #include "common/span.h"
+namespace codegen
+{
 
 /* ---------------- calls ---------------- */
 
@@ -534,8 +536,6 @@ VPRIV void virbuild_classify(CodegenContext *e, cc::AstQualifiedType t,
         codegen_type_is_float(c, t) ? WalkArgumentSse : WalkArgumentInteger;
 }
 
-namespace codegen
-{
 /* AAPCS64 (clang): a vector result of up to 4 bytes is in v0 the way LLVM
    legalizes it, each of its n lanes (es bytes) widened to stride = 8 / n
    bytes of d0; a single lane is in s0 as it is (arch/a64/codegen/abi.cpp) */
@@ -597,10 +597,7 @@ VPRIV uint32_t virbuild_small_vector_result_pack(CodegenContext *e, int raddr,
     return virbuild_insn_append(e, vir::Op::Bitcast, vir::Type::F64, 0, acc, 0,
                                 0);
 }
-} // namespace codegen
 
-namespace codegen
-{
 /* AAPCS64 and Apple's (clang, as LLVM legalizes them): a packed boolean
    vector result of 2, 4 or 8 lanes is in d0, each lane a 0 or 1 widened to
    8 / n bytes (kind 1); one of 3, 5, 6 or 7 lanes in x0 up, a lane each
@@ -693,7 +690,6 @@ VPRIV uint32_t virbuild_bool_vector_result_pack16(CodegenContext *e, int raddr)
     virbuild_tfree(e, ra);
     return v;
 }
-} // namespace codegen
 
 namespace
 {
@@ -756,8 +752,6 @@ void virbuild_small_vector_result_store(CodegenContext *e, uint32_t v,
 
 /* where piece j of a is, from its start: an eightbyte, or a member of a
    homogeneous floating-point aggregate */
-namespace codegen
-{
 VPRIV int64_t virbuild_piece_offset(const WalkArgument *a, int j)
 {
     if (a->piece_bytes)
@@ -789,7 +783,6 @@ VPRIV void virbuild_half_piece_store(CodegenContext *e, uint32_t v,
     virbuild_store(e, q, at, 2);
     virbuild_tfree(e, q);
 }
-} // namespace codegen
 
 /* an argument passed as its address: in memory, or Windows x64's vector or __int128 (is_sse_up:
    returned in xmm0, passed by reference) */
@@ -1199,8 +1192,6 @@ static uint32_t virbuild_call_slot_pointer(CodegenContext *e, int64_t offset)
    k of type types[k] is the one value values[k] of its class's type (a
    binary128 one an i64x2, a half one an f32); the call's value, of the
    result's class's type */
-namespace codegen
-{
 VPRIV uint32_t virbuild_helper_call(CodegenContext *e, int helper,
                                     cc::AstQualifiedType rt,
                                     const cc::AstQualifiedType *types,
@@ -1264,7 +1255,6 @@ VPRIV uint32_t virbuild_helper_call(CodegenContext *e, int helper,
     e->msabi = saved_msabi;
     return call;
 }
-} // namespace codegen
 
 VPRIV CodegenValue virbuild_call(CodegenContext *e, uint32_t ref,
                                  CodegenValue *fn, const WalkArgument *a, int n,
@@ -2166,3 +2156,4 @@ VPRIV void virbuild_ecx_free(CodegenContext *e)
     free(V);
     e->vir_builder = nullptr;
 }
+} // namespace codegen

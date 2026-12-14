@@ -1,0 +1,4 @@
+id B11
+title Value is missing on one branch
+phase syntax
+expect 3 warning uninitialized|uninitialised|without.*(initializ|assign)

@@ -1,0 +1,8 @@
+_ZN6stringIiE3mixIidEET_S2_T0_ weak comdat
+_ZN6stringIiE5twiceIiEET_S2_ weak comdat
+_ZN6stringIiE7compareIiEEiRKT_ weak comdat
+_ZN6stringIiEC2Ev weak comdat
+_ZN6stringIlE3mixIicEET_S2_T0_ weak comdat
+_ZN6stringIlE7compareIsEEiRKT_ weak comdat
+_ZN6stringIlEC2IiEERKS_IT_E weak comdat
+main global

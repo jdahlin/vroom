@@ -1,0 +1,6 @@
+_Z10by_pointerPK3nat global
+_Z12make_no_movev global
+_Z13check_no_movev global
+_ZN7no_moveC2ERKS_ weak comdat
+_ZN7no_moveC2Ei weak comdat
+main global

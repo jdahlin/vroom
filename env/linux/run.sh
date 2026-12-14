@@ -9,7 +9,7 @@
 # The repo is bind-mounted at /vroom; that is Docker Desktop's host share
 # (virtiofs), slow for many small files, so only sources are read from it.
 # build/linux (vcc objects, binaries, ctests scratch; see src/CMakeLists.txt and
-# bench/hostenv.py) is the ext4 volume vroom-build, and /tmp is tmpfs.  The kernel trees live in the Docker
+# bench/paths.py) is the ext4 volume vroom-build, and /tmp is tmpfs.  The kernel trees live in the Docker
 # volume vroom-work (ext4 in the VM: Docker Desktop cannot share the
 # work.sparsebundle mount), at the Mac's absolute work/ path because kbuild's
 # .cmd files name it.  Seed it once with  env/linux/run.sh --seed-work, then

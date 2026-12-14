@@ -1,0 +1,9 @@
+vtest-expect exit=0
+~Square
+~Shape
+16 8 24
+~Square
+~Shape
+~Square
+~Shape
+~Shape

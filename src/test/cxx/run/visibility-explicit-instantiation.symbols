@@ -1,0 +1,71 @@
+_ZN11VirtualBaseC2Ev weak comdat hidden
+_ZN11VirtualBaseD0Ev weak comdat hidden
+_ZN11VirtualBaseD2Ev weak comdat hidden
+_ZN4BothC1Ev weak comdat hidden
+_ZN4BothD0Ev weak comdat hidden
+_ZN4BothD1Ev weak comdat hidden
+_ZN4BothD2Ev weak comdat hidden
+_ZN4LeftC2Ev weak comdat hidden
+_ZN4LeftD0Ev weak comdat hidden
+_ZN4LeftD1Ev weak comdat hidden
+_ZN4LeftD2Ev weak comdat hidden
+_ZN4RootC2Ev weak comdat hidden
+_ZN4RootD0Ev weak comdat hidden
+_ZN4RootD2Ev weak comdat hidden
+_ZN5PlainIcE1nE weak comdat
+_ZN5PlainIcEC2Ev weak comdat hidden
+_ZN5PlainIcED0Ev weak comdat hidden
+_ZN5PlainIcED2Ev weak comdat hidden
+_ZN5PlainIsE1nE weak comdat hidden
+_ZN5PlainIsEC2Ev weak comdat hidden
+_ZN5PlainIsED0Ev weak comdat hidden
+_ZN5PlainIsED2Ev weak comdat hidden
+_ZN5RightC2Ev weak comdat hidden
+_ZN5RightD0Ev weak comdat hidden
+_ZN5RightD1Ev weak comdat hidden
+_ZN5RightD2Ev weak comdat hidden
+_ZN5WholeIc6HiddenEC2Ev weak comdat hidden
+_ZN5WholeIc6HiddenED0Ev global
+_ZN5WholeIc6HiddenED1Ev global
+_ZN5WholeIc6HiddenED2Ev global
+_ZN5typed7WrapperI6HiddenEC2Ev weak comdat hidden
+_ZN5typed7WrapperI6HiddenED0Ev weak comdat hidden
+_ZN5typed7WrapperI6HiddenED2Ev weak comdat hidden
+_ZN6MemberIcE1nE weak comdat
+_ZNK4Left1lEv weak comdat hidden
+_ZNK4Root4baseEv weak comdat hidden
+_ZNK5PlainIcE1gEv weak comdat
+_ZNK5PlainIcE1hEv weak comdat
+_ZNK5PlainIcE1kEv weak comdat
+_ZNK5PlainIsE1gEv weak comdat hidden
+_ZNK5PlainIsE1hEv weak comdat hidden
+_ZNK5PlainIsE1kEv weak comdat hidden
+_ZNK5Right1rEv weak comdat hidden
+_ZNK5WholeIc6HiddenE1dERS0_ global
+_ZNK5WholeIc6HiddenE1eEv weak comdat hidden
+_ZNK5typed7WrapperI6HiddenE4baseEv weak comdat hidden
+_ZNK6MemberIcE1fEv weak comdat
+_ZNK7SpecialIcE1fEv global
+_ZTC4Both0_4Left weak comdat
+_ZTC4Both8_5Right weak comdat
+_ZTT4Both weak comdat
+_ZTT4Left weak comdat
+_ZTT5Right weak comdat
+_ZTV11VirtualBase weak comdat hidden
+_ZTV4Both weak comdat
+_ZTV4Left weak comdat
+_ZTV4Root weak comdat
+_ZTV5PlainIcE weak comdat
+_ZTV5PlainIsE weak comdat hidden
+_ZTV5Right weak comdat
+_ZTV5WholeIc6HiddenE global
+_ZTVN5typed7WrapperI6HiddenEE weak comdat hidden
+_ZThn8_N4BothD0Ev weak comdat hidden
+_ZThn8_N4BothD1Ev weak comdat hidden
+_ZTv0_n24_N4BothD0Ev weak comdat hidden
+_ZTv0_n24_N4BothD1Ev weak comdat hidden
+_ZTv0_n24_N4LeftD0Ev weak comdat hidden
+_ZTv0_n24_N4LeftD1Ev weak comdat hidden
+_ZTv0_n24_N5RightD0Ev weak comdat hidden
+_ZTv0_n24_N5RightD1Ev weak comdat hidden
+main global hidden

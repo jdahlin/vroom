@@ -1,0 +1,21 @@
+_Z15through_pointerP1Ai global
+_Z17through_referenceR1B global
+_Z4nextP1A global
+_Z9qualifiedP1C global
+_ZN1A1fEi weak comdat
+_ZN1A3bigEl weak comdat
+_ZN1A4pairEv weak comdat
+_ZN1AC2Ev weak comdat
+_ZN1B1gEv weak comdat
+_ZN1BC2Ev weak comdat
+_ZN1C1fEi weak comdat
+_ZN1C1gEv weak comdat
+_ZN1C3bigEl weak comdat
+_ZN1C4pairEv weak comdat
+_ZN1CC2Ev weak comdat
+_ZTV1A weak comdat
+_ZTV1B weak comdat
+_ZTV1C weak comdat
+_ZThn16_N1C1gEv weak comdat
+main global
+reads global

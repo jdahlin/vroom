@@ -1,3 +1,4 @@
+/* vcc-requires: cpu-has=avx2 cpu-has=avx512f cpu-has=avx512bw cpu-has=avx512vnni */
 /* 512-bit values kept in registers: lane operators, byte and word compares
  * (through a mask register), AVX-512BW builtins on every 128-bit part, shifts,
  * splats, zeros, a loop with eight live vectors, vpdpbusd with the

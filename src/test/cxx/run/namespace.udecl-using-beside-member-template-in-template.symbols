@@ -1,0 +1,8 @@
+_ZN1C1gEPi weak comdat
+_ZN1C7extractIlEEiRKT_ weak comdat
+_ZN4Base7extractEPKi weak comdat
+_ZN4Base7extractEPi weak comdat
+_ZN4TSetIlE7extractIlEEiRKT_ weak comdat
+_ZN5TBaseIlE7extractEPKi weak comdat
+_ZN5TBaseIlE7extractEPi weak comdat
+main global

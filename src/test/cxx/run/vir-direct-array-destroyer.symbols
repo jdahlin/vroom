@@ -1,0 +1,11 @@
+_GLOBAL__sub_I_vir_direct_array_destroyer.cpp local
+_ZN1NC2Ev weak comdat
+_ZN1ND2Ev weak comdat
+_ZZN1NC1EvE1k weak comdat
+__cxx_global_array_dtor local
+__cxx_global_array_dtor.2 local
+__cxx_global_var_init local
+__cxx_global_var_init.1 local
+flat global
+main global
+square global

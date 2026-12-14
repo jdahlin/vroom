@@ -1,0 +1,4 @@
+_ZN4PoolI1XLi100EE4ItemILi10EE7IterateEi weak comdat
+_ZN4PoolI1XLi100EE4ItemILi10EE8declaredEi weak comdat
+_ZN4PoolI1XLi100EE7WrapperIS0_EC2Ei weak comdat
+main global

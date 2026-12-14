@@ -1,0 +1,27 @@
+vtest-expect exit=0
+V::v
+V::w
+ctor 3
+V::v
+E::w 3
+V::v
+E::w 3
+1
+1 1
+V::v
+V::w
+ctor 3
+V::v
+E::w 3
+V::v
+E::w 3
+1
+1
+ctor 3
+V::v
+E::w 3
+V::v
+E::w 3
+1
+V::v
+4

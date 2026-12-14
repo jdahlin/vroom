@@ -1,0 +1,4 @@
+_Z10allows_inti: filter(_ZTIi)
+_Z18with_bad_exceptioni: filter(_ZTISt13bad_exception, _ZTIi)
+_ZL28unexpected_throws_disallowedv: catch ...
+main: catch ..., catch _ZTISt13bad_exception, catch _ZTIi

@@ -1,0 +1,7 @@
+_Z14through_lambdaILi1EEiR6HolderIXT_EEP4ManyIXT_EE weak comdat
+_ZL12by_referenceRK6HolderILi7EE local
+_ZN4ManyILi1EEC2Ev weak comdat
+_ZNK4ManyILi1EE3sumEv weak comdat
+_ZZ14through_lambdaILi1EEiR6HolderIXT_EEP4ManyIXT_EEENKUlvE_clEv weak comdat
+_ZZL12by_referenceRK6HolderILi7EEENK3$_0clEv local
+main global

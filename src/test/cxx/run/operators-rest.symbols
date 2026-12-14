@@ -1,0 +1,6 @@
+_ZN5OuterptEv weak comdat
+_ZN6HandlepmEi weak comdat
+_ZN6HandleptEv weak comdat
+_ZNK3OddadEv weak comdat
+_Zcm3Logi global
+main global

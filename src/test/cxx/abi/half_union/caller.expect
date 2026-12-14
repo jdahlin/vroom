@@ -1,0 +1,8 @@
+vtest-expect exit=0
+bits 3f80
+halves 2.5 1.5
+mixed 0.5 -3
+sum -2.5
+three 2 3 1
+three sum 132
+maybe 4 1

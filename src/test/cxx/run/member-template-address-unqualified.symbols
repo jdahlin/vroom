@@ -1,0 +1,4 @@
+_ZN1T3RunEPi weak comdat
+_ZN1T3SetIiEEvRKT_ weak comdat
+_ZN1T4CallIiEEvPi weak comdat
+main global

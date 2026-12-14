@@ -1,0 +1,13 @@
+_ZN2ns1MC2Ev weak comdat
+_ZN2ns4BaseC2Ec weak comdat
+_ZN2ns4BaseC2EiNS_1ME weak comdat
+_ZN2ns4BaseC2El weak comdat
+_ZN3BoxIiEC2Ei weak comdat
+_ZN3BoxIlEC2El weak comdat
+_ZN5ChildC2Ev weak comdat
+_ZN7DerivedCI2N2ns4BaseEEc weak comdat
+_ZN7DerivedCI2N2ns4BaseEEiNS0_1ME weak comdat
+_ZN7DerivedCI2N2ns4BaseEEl weak comdat
+_ZN7WrappedIiECI23BoxIiEEi weak comdat
+_ZN7WrappedIlECI23BoxIlEEl weak comdat
+main global

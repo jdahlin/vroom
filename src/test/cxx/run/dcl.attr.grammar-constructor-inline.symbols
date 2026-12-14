@@ -1,0 +1,5 @@
+_Z14early_externalv weak comdat
+_Z4keptv weak comdat
+_ZL5earlyv local
+main global
+ran global

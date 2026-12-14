@@ -1,0 +1,79 @@
+plain|img|a.o x.o
+m-aarch64elf|img|-m aarch64elf a.o x.o
+maarch64linux|img|-maarch64linux a.o x.o
+mbad|imgmsg|-mfoo a.o x.o
+znotext|img|-znotext a.o x.o
+z-noexecstack|img|-z noexecstack -z norelro a.o x.o
+zmax-page-size|img|-zmax-page-size=4096 a.o x.o
+static|img|-static a.o x.o
+Bstatic-Bdynamic|img|-Bstatic -Bdynamic a.o x.o
+no-pie|img|-no-pie a.o x.o
+L-l-whole|img|-Llib --whole-archive -lx --no-whole-archive a.o
+L-sep-l-sep|img|-L lib --whole-archive -l x --no-whole-archive a.o
+l-file|img|-Llib --whole-archive -l:libx.a --no-whole-archive a.o
+l-missing|imgmsg|-Llib -lnosuch a.o
+l-no-L|imgmsg|-lx a.o
+start-group|img|--start-group a.o x.o --end-group
+unknown|img|--frobnicate a.o x.o
+lazy-l|img|-Llib a.o -lx
+lazy-before-object|img|-Llib -lx a.o
+lazy-chain|img|./c.o lib/libch.a
+lazy-chain-reversed-members|img|./c.o lib/libchr.a
+lazy-unused-member|img|./c.o lib/libch.a lib/libx.a
+lazy-weak-ref|img|./w.o lib/libch.a
+lazy-weak-then-strong|img|./w.o lib/libch.a ./s.o
+lazy-two-archives|img|./c.o lib/libp.a lib/libq.a
+lazy-two-archives-group|img|./c.o --start-group lib/libq.a lib/libp.a --end-group
+lazy-already-defined|img|./c.o ./b1.o lib/libch.a
+lazy-thin|img|./c.o lib/libthin.a
+common|img|./cm.o ./cm1.o
+common-sizes|img|./cm.o ./cm1.o ./cm2.o
+common-sizes-reversed|img|./cm.o ./cm2.o ./cm1.o
+common-and-strong|img|./cm.o ./cm1.o ./cmd.o ./cm2.o
+common-and-weak|img|./cm.o ./cmw.o ./cm1.o
+common-in-archive|img|./cm.o lib/libcm.a
+common-archive-def-not-taken|img|./cm.o ./cm1.o lib/libcmd.a
+comdat|img|./g1.o ./g2.o
+comdat-reversed|img|./g2.o ./g1.o
+comdat-three|img|./g1.o ./g2.o ./g3.o
+comdat-in-archive|img|./g1.o lib/libg.a
+comdat-any-group|img|./g1.o ./g4.o
+gc|img|--gc-sections ./gc.o
+gc-e|img|--gc-sections -e alt ./gc.o
+gc-comdat|img|--gc-sections ./g1.o ./g2.o
+gc-archive|img|--gc-sections ./c.o lib/libch.a
+gc-group-members|img|--gc-sections ./grp.o
+crel|img|./crel.o ./pers.o
+crel-gc|img|--gc-sections ./crel.o ./pers.o
+lld-options|img|--fatal-warnings --icf=none --color-diagnostics --undefined-version --no-call-graph-profile-sort --disable-new-dtags -z defs a.o x.o
+no-gc|img|--gc-sections --no-gc-sections ./gc.o
+start-stop|img|./ss.o ./ss2.o
+start-stop-gc|img|--gc-sections ./ss.o ./ss2.o
+got-local|img|./gl.o ./cm.o
+got-local-no-relax|img|--no-relax ./gl.o
+eh-frame|img|./e1.o ./e2.o
+eh-frame-comdat|img|./e1.o ./e2.o ./e3.o
+eh-frame-gc|img|--gc-sections ./e1.o ./e2.o ./e3.o
+eh-frame-personality|img|./e1.o ./e2.o ./ep.o ./pers.o
+eh-frame-personality-gc|img|--gc-sections ./e1.o ./e2.o ./ep.o ./pers.o
+eh-frame-hdr|img|--eh-frame-hdr ./e1.o ./e2.o ./e3.o ./ep.o ./pers.o
+eh-frame-hdr-gc|img|--eh-frame-hdr --gc-sections ./e1.o ./e2.o ./e3.o ./ep.o ./pers.o
+eh-frame-hdr-without-eh-frame|img|--eh-frame-hdr ./cm.o
+no-eh-frame-hdr|img|--eh-frame-hdr --no-eh-frame-hdr ./e1.o ./e2.o ./ep.o ./pers.o
+file|img|@./objs.rsp
+file-nested-quoted|img|@./outer.rsp ./x.o
+missing|img|@./nosuch.rsp ./a.o ./x.o
+print-gc-sections|out|--gc-sections --print-gc-sections gc.o g4.o g2.o -e _start
+r-lazy-archive|nm|-r c.o --start-group lib/libdup.a --end-group
+r-groups|rgrp|g1.o g2.o g4.o
+r-comdat-three|rgrp|g1.o g2.o g3.o
+r-eh-frame-comdat|rgrp|e1.o e2.o e3.o ep.o pers.o
+undefined-un1-o-un2-o-e-f|err|un1.o un2.o -e f
+undefined-st-o-lu-a|err|st.o lu.a
+undefined-un3-o-un1-o-e-a1|err|un3.o un1.o -e a1
+undefined-sp-o|err|sp.o
+undefined-sp-o-un3-o|err|sp.o un3.o
+undefined-un3-o-sp-o|err|un3.o sp.o
+undefined-nope1-o-nope2-o|err|nope1.o nope2.o
+undefined-long-o-e-f|err|long.o -e f
+version|ver|--version

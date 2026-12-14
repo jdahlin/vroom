@@ -3,8 +3,7 @@
 # container: macOS runners aren't containerized, so this installs with
 # Homebrew instead of building a pinned image).  The same clang major as
 # ci/setup-debian.sh's apt.llvm.org package, kept out of the way of Xcode's
-# own clang (bench/hostenv.py's _llvm_bin: /opt/homebrew/opt/llvm/bin when
-# it exists).
+# own clang (the harnesses read $LLVM, set below to Homebrew's llvm prefix).
 #
 #   ci/setup-macos.sh    llvm (Homebrew), cmake, ninja, ccache, qemu
 #

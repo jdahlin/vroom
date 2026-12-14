@@ -1,0 +1,9 @@
+_ZN1n13free_functionEv weak comdat
+_ZN1n14default_memberEv weak comdat
+_ZN1n18template_signatureEv weak comdat
+_ZN1n3sumINS_1GEEEDTplfp_fp_ET_ weak comdat
+_ZN1norENS_1D4FlagES1_ weak comdat
+_ZN1norENS_1FES0_ weak comdat
+_ZNK1n1C5youngEv weak comdat
+_ZNK1n1D8friendlyEv weak comdat
+main global

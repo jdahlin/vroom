@@ -1,0 +1,17 @@
+vtest-expect exit=0
+0 0
+1ffffffff 2
+fffffffe 80000002
+1 80000006
+7fffffff80000000 ffffffff80000001
+7fffffff80000006 ffffffff80000008
+800000037fffffff 9
+7fffffff7fffffff fffffffffffffffb
+800000037fffffff 9
+7fffffff7fffffff fffffffffffffffb
+ffffffff00000002 80000004
+ffffffff00000005 80000008
+fffffffe00000007 c
+fffffffd0000000c 80000014
+fffffffb00000013 80000020
+fffffff80000001f 34

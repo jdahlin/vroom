@@ -1,0 +1,17 @@
+_GLOBAL__sub_I_dcl.type.auto.deduct_static_list.cpp local
+_ZGRL5outer_ local
+_ZGRZL5linesiE5first_ local
+_ZGRZL5linesiE5words_ local
+_ZGVZL5linesiE5first local
+_ZGVZL5linesiE5words local
+_ZL3getv local
+_ZL3sumSt16initializer_listIiE local
+_ZL3two local
+_ZL5linesi local
+_ZL5outer local
+_ZNKSt16initializer_listIiE3endEv weak comdat
+_ZNKSt16initializer_listIiE5beginEv weak comdat
+_ZZL5linesiE5first local
+_ZZL5linesiE5words local
+__cxx_global_var_init local
+main global

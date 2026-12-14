@@ -1,0 +1,10 @@
+vtest-expect exit=0
+int 0
+int 1
+int 2
+int 3
+any 7
+pointer text
+int 1
+pair 2 3
+int 2

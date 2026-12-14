@@ -13,6 +13,8 @@
 #include "common/literal.h"
 #include "../codegen-internal.h"
 #include "common/span.h"
+namespace codegen
+{
 
 struct Svproof {
     cc::Context *c;
@@ -321,3 +323,4 @@ VPRIV void em_switch_values_emit(CodegenContext *e)
     }
     em_switch_values_reset(e);
 }
+} // namespace codegen

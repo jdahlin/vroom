@@ -1,0 +1,13 @@
+_Z6joinedv global
+_ZN1m1fEd global
+_ZN1m1fEi global
+_ZN1m1fEl global
+_ZN1m1gIdEET_S1_S1_ weak comdat
+_ZN1m1gIiEET_S1_ weak comdat
+_ZN1m1gIiEET_S1_S1_ weak comdat
+_ZN1p1hEc global
+_ZN1p1kIiEEiPT_ weak comdat
+_ZN1q1hEs global
+_ZN1q1hIiEEiT_ weak comdat
+_ZN1q1kIiEEiT_ weak comdat
+main global

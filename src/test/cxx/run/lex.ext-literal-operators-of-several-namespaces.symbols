@@ -1,0 +1,4 @@
+_ZN12_GLOBAL__N_13useEv local
+_ZN3lib8literals15chrono_literalsli2_sEy weak comdat
+_ZN3lib8literals15string_literalsli2_sEPKcm weak comdat
+main global

@@ -1,3 +1,4 @@
+/* vcc-requires: cpu-has=avx2 cpu-has=avx512f cpu-has=avx512bw cpu-has=avx512vnni cpu-has=avx512vl */
 /* Vector loads used once by the next operation become its memory operand:
  * both operand orders, indexed addresses, 256 and 512 bits, vpdpbusd;
  * results the same as clang's.  Each half runs only on a CPU that has it. */

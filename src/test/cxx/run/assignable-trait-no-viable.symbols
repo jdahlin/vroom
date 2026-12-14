@@ -1,0 +1,4 @@
+_ZN3StrC2EPKc weak comdat
+_ZN3StraSERKS_ weak comdat
+_ZN5PlainaSERKS_ weak comdat
+main global

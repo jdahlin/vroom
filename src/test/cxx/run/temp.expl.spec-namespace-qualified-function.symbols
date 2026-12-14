@@ -1,0 +1,6 @@
+_ZN4llvm10invalidateINS_1BEEEvPT_ global
+_ZN4llvm1B5touchEv weak comdat
+_ZN4llvm5countINS_1BEEEiPT_i global
+_ZN4llvm5inner5twiceIiEEiT_ global
+_ZN4llvmL4biasEv local
+main global

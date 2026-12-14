@@ -1,0 +1,5 @@
+_ZN1n10call_otherEii global
+_ZN1n12_GLOBAL__N_16searchIiEEiNS0_4FlatET_i local
+_ZN1n4callENS_12_GLOBAL__N_14FlatEi local
+_ZN1n6searchIiiEEiT_T0_i weak comdat
+main global

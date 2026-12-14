@@ -1,5 +1,7 @@
 /* vcc code generator: instruction records, byte buffers, immediates, register names */
 #include "../../../codegen/codegen-internal.h"
+namespace codegen
+{
 
 const char a64_condition_names[][8] = {"eq", "ne", "hs", "lo", "mi",
                                        "pl", "vs", "vc", "hi", "ls",
@@ -50,3 +52,4 @@ VPRIV bool a64_logical_immediate_is_encodable(uint64_t v, int x)
         return false;
     }
 }
+} // namespace codegen

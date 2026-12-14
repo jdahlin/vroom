@@ -1,0 +1,9 @@
+_ZN1BC2EOS_i weak comdat
+_ZN1BC2ERKS_ weak comdat
+_ZN1BC2Ev weak comdat
+_ZN1CC2ERKS_ weak comdat
+_ZN1CC2Ev weak comdat
+_ZN1DC2EOS_ weak comdat
+_ZN1DC2ERKS_ weak comdat
+_ZN1DC2Ev weak comdat
+main global

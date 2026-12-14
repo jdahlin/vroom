@@ -1,0 +1,6 @@
+_ZN7BitIterIiEppEv weak comdat
+_ZNK6BitSetIiE3endEv weak comdat
+_ZNK6BitSetIiE5beginEv weak comdat
+_ZNK7BitIterIiEdeEv weak comdat
+_ZNK7BitIterIiEneERKS0_ weak comdat
+main global

@@ -2,6 +2,8 @@
  * Records remain opaque: arm64's ins and x86's rec are distinct C types.
  */
 #include "../codegen-internal.h"
+namespace codegen
+{
 
 VPRIV uint32_t record_fallthrough_drop(
     void *records, uint32_t count, const RecordLayout *layout,
@@ -49,3 +51,4 @@ VPRIV uint32_t record_fallthrough_drop(
         remap(ctx, UINT32_MAX, n);
     return n;
 }
+} // namespace codegen

@@ -1,0 +1,7 @@
+_ZN6holderIiE3oneEv weak comdat
+_ZN6holderIiEC2Ev weak comdat
+_ZN6holderIlEC2Ev weak comdat
+_ZN6report3addEii weak comdat
+_ZNK6holderIiE3getEv weak comdat
+_ZNK6holderIlE3getEv weak comdat
+main global

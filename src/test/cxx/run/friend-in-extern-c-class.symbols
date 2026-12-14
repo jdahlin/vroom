@@ -1,0 +1,3 @@
+_ZN3FooC2Ev weak comdat
+bar global
+main global

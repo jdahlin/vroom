@@ -1,0 +1,7 @@
+_Z4pickRK8Variable global
+_Z4testRK8Variable global
+_Z7pointedPKv global
+_ZN6HolderC2EPK8Variable weak comdat
+_ZN7raw_refIK8VariableLi0EEC2ERS1_ weak comdat
+_ZN8VariableC2Ev weak comdat
+main global

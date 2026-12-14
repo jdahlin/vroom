@@ -1,0 +1,18 @@
+_Z5checkv global
+_ZN4DeepC2Ei weak comdat
+_ZN4DeepD2Ev weak comdat
+_ZN4ImplIcEC2Ev weak comdat
+_ZN4ImplIcED2Ev weak comdat
+_ZN5EmptyD2Ev weak comdat
+_ZN5OtherC2Ev weak comdat
+_ZN6MiddleD2Ev weak comdat
+_ZN6SecondC2Ei weak comdat
+_ZN6SecondD2Ev weak comdat
+_ZN6SingleC2Ei weak comdat
+_ZN6SingleD2Ev weak comdat
+_ZN6StringILj1EEC2EPKc weak comdat
+_ZN6StringILj1EED2Ev weak comdat
+_ZN6VectorIcLj1EEC2Ev weak comdat
+_ZN6VectorIcLj1EED2Ev weak comdat
+destroyed global
+main global

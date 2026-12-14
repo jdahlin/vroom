@@ -1,0 +1,5 @@
+_ZN4baseI6walkeriE5entryC2Ei weak comdat
+_ZN4baseI6walkeriEC2Ev weak comdat
+_ZN6walkerC2Ev weak comdat
+_ZNK4baseI6walkeriE3sumEv weak comdat
+main global

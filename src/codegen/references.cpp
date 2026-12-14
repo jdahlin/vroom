@@ -10,6 +10,8 @@
  * the code is unreachable (e->reach false) or a dry run (e->dry).
  */
 #include "codegen-internal.h"
+namespace codegen
+{
 
 VPRIV void codegen_reference_note(CodegenContext *e, uint32_t ref)
 {
@@ -89,3 +91,4 @@ VPRIV void codegen_function_prepass_request(CodegenContext *e, uint32_t s)
     codegen_log_append(e, CodegenLogWalk, s);
     codegen_function_walk_ensure(e->unit, e->compile_context, s);
 }
+} // namespace codegen

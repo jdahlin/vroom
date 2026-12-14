@@ -1,0 +1,5 @@
+_Z3useRK4BaseIjE global
+_ZN4BaseIjEC2Ev weak comdat
+_ZNK4BaseIjE4sizeEv weak comdat
+_ZNK4BaseIjE5twiceEv weak comdat
+main global

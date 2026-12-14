@@ -1,0 +1,8 @@
+_GLOBAL__sub_I_static_const_own_address.cpp local
+_ZL10registered local
+_ZL3setRK2TS local
+_ZL5calls local
+_ZL7consumePKii local
+_ZN2TSmlEPKc weak comdat
+__cxx_global_var_init local
+main global

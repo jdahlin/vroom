@@ -1,0 +1,6 @@
+_Z8index_ofRK1V global
+_ZN1QI1VXadL_ZNS0_4LeftERKS0_S2_EELPFPiS2_E0EE4lessES2_S2_ weak comdat
+_ZN1QI1VXadL_ZNS0_4LeftERKS0_S2_EEXadL_Z8index_ofS2_EEE4lessES2_S2_ weak comdat
+_ZN1V4LeftERKS_S1_ weak comdat
+main global
+slot global

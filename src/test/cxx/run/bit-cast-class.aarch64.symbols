@@ -1,0 +1,11 @@
+_Z4castI4HalftET_RKT0_ weak comdat
+_Z4castI4Halfu6__bf16ET_RKT0_ weak comdat
+_Z4castI4Pair6FloatsET_RKT0_ weak comdat
+_Z4castI4PairdET_RKT0_ weak comdat
+_Z4castI6Floats4PairET_RKT0_ weak comdat
+_Z4castId4PairET_RKT0_ weak comdat
+_Z4castIt4HalfET_RKT0_ weak comdat
+_Z4castItu6__bf16ET_RKT0_ weak comdat
+_Z4castIu6__bf164HalfET_RKT0_ weak comdat
+_ZL4makev local
+main global

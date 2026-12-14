@@ -5,6 +5,8 @@
 #include "common/attributes.h"
 #include "common/literal.h"
 #include "lowering-internal.h"
+namespace codegen
+{
 
 VPRIV VNORETURN VCOLD void a64_vir_fail(A64VirContext *L, const char *why)
 {
@@ -110,13 +112,10 @@ static void a64_vir_register_move(A64VirContext *L, uint8_t dst, uint8_t src)
                              a64_vir_general_register(src));
 }
 
-namespace codegen
-{
 VPRIV void a64_vir_register_copy(A64VirContext *L, uint8_t dst, uint8_t src)
 {
     a64_vir_register_move(L, dst, src);
 }
-} // namespace codegen
 
 /* a vector register and its 16-byte spill slot: the slot's address in t, then ldr/str q */
 static void a64_vir_vector_slot_access(A64VirContext *L, bool load, int v,
@@ -393,3 +392,4 @@ VPRIV bool a64_vir_edge_is_plain(A64VirContext *L, uint32_t b,
 
     return g == VIR_BLOCK_NONE || !L->allocation->edge[g].count;
 }
+} // namespace codegen

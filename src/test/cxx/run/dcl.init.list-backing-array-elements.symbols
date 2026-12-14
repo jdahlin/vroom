@@ -1,0 +1,9 @@
+_Z4takeSt16initializer_listI1RE global
+_ZN1RC2Ei weak comdat
+_ZN1RD2Ev weak comdat
+_ZNKSt16initializer_listI1RE3endEv weak comdat
+_ZNKSt16initializer_listI1RE5beginEv weak comdat
+bad global
+gone global
+made global
+main global

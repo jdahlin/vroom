@@ -1,0 +1,4 @@
+_ZN10no_defaultC2Ei weak comdat
+_ZN11zone_vectorC2Ei weak comdat
+_ZN6vectorI10no_defaultEC2ERKS0_ weak comdat
+main global

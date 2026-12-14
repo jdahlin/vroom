@@ -1,0 +1,4 @@
+_ZN5Outer5Inner11is_positiveIiEEbT_ weak comdat
+_ZNK5Outer5Inner3addIdEEiT_ weak comdat
+_ZNK5Outer5Inner3addIiEEiT_ weak comdat
+main global

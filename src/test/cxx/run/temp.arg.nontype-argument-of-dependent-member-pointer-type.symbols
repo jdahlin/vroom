@@ -1,0 +1,6 @@
+_ZN4Node3runEv global
+_ZN4Node8dispatchI5PlainEEiPT_ weak comdat
+_ZN4Node8dispatchI6HashedEEiPT_ weak comdat
+_ZN6Hashed7getHashEv weak comdat
+_ZN6Hashed7setHashEj weak comdat
+main global

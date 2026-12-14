@@ -1,0 +1,13 @@
+_Z5countIiLb1EiJiiiEET1_DpOT2_ weak comdat
+_Z6count2IilJcEEiDpOT1_ weak comdat
+_ZN1J3getEv weak comdat
+_ZN3ord4lessE global
+_ZN3ord5equalE global
+_ZN3ord7greaterE global
+_ZNK1J4cgetEv weak comdat
+_Zeq3ordi weak comdat
+_Zgt3ordi weak comdat
+_Zlt3ordi weak comdat
+_ZssRK1Si weak comdat
+_Zssi3ord weak comdat
+main global

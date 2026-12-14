@@ -28,7 +28,7 @@
  * section into one buffer that is written with one write().  No per-symbol
  * malloc: everything comes from bump regions (region.c).
  */
-#define VCC_UNITY 1
+#define VCC_UNITY
 
 #include "ld-internal.h"
 
@@ -64,6 +64,7 @@
 #include "symbol-table-locals.cpp"
 #include "../arch/a64/ld/relocation-apply.cpp"
 #include "dynamic-executable.cpp"
+#include "../arch/a64/ld/dynamic.cpp"
 #include "../arch/x64/ld/relocation.cpp"
 #include "section-write.cpp"
 #include "eh-frame-header.cpp"

@@ -1,0 +1,5 @@
+_ZN6HolderC2Ei weak comdat
+_ZN7DerivedC2Ei weak comdat
+_ZNK4Base4sizeEv weak comdat
+_ZNK6Holder3getEv weak comdat
+main global

@@ -17,6 +17,8 @@
 #include "../walk/proto.h"
 #include "preir.h"
 #include "common/vector.h"
+namespace codegen
+{
 
 /* at the start of a function's build: nothing kept from the last one */
 VPRIV void virbuild_eh_function_begin(CodegenContext *e)
@@ -36,8 +38,6 @@ VPRIV void virbuild_eh_function_begin(CodegenContext *e)
     V->eh_used = false;
 }
 
-namespace codegen
-{
 namespace
 {
 
@@ -67,7 +67,6 @@ void virbuild_eh_nodes_reserve(VirbuildContext *V, uint32_t count)
 }
 
 } // namespace
-} // namespace codegen
 
 /* the variable a node's pad works on: a cleanup variable, or a catch scope's exception variable */
 static uint32_t virbuild_eh_node_variable(CodegenContext *e, uint32_t node)
@@ -371,3 +370,4 @@ VPRIV void virbuild_eh_pads(CodegenContext *e)
     e->is_reachable = false;
     W->eh_in_pads = 0;
 }
+} // namespace codegen

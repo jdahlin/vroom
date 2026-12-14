@@ -1,0 +1,5 @@
+_Z5plaini global
+_ZN6actionIFivEEC2Ev weak comdat
+_ZNK10to_pointercvPT_IFiiEEEv weak comdat
+_ZNK14default_actioncv6actionIT_EIFivEEEv weak comdat
+main global

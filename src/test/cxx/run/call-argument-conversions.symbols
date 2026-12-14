@@ -1,0 +1,4 @@
+_ZNK15ExplicitPointerclEi weak comdat
+_ZNK7DerivedclEi weak comdat
+_ZNK8CallableclE8Argument weak comdat
+main global

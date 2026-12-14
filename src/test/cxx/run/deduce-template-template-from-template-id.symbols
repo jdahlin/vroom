@@ -1,0 +1,11 @@
+_Z14small_argumentIiEi3Any weak comdat
+_Z4callI1AEiT_IiE weak comdat
+_Z4callI5OtherEiT_IiE weak comdat
+_ZN11ConstructedC2I5OtherEET_IiE weak comdat
+_ZN3AnyC2I1AIiEEET_ weak comdat
+_ZN6GuidedI5OtherEC2IiEES0_IT_E weak comdat
+_ZN6HolderIiE4takeI5OtherEEiT_IiE weak comdat
+_ZN6HolderIiEC2I1AEET_IiE weak comdat
+_ZNK3ToAcv1AIiEEv weak comdat
+_ZNK6GuidedI5OtherE5whichEv weak comdat
+main global

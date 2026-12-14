@@ -3,6 +3,8 @@
 #include "common/literal.h"
 #include "x64-internal.h"
 #include "common/span.h"
+namespace codegen
+{
 
 /* the register a clobber or register variable names (with or without %), -1 for none */
 VPRIV int x64_asm_register_find(const char *s)
@@ -210,9 +212,6 @@ VPRIV void x64_callee_save_use(CodegenContext *e, int r)
             X->callee_save_slots[r] = walk_slot_permanent(e, 8, 8);
     }
 }
-
-namespace codegen
-{
 
 VPRIV void x64_asm_template_append(CodegenContext *e, common::Tbuf *rb,
                                    const AstAsmStatement *a, uint32_t loc,
@@ -445,5 +444,4 @@ VPRIV void x64_asm_flag_output_append(common::Tbuf *rb, const char *condition,
     common::vtext_string_append(rb, ", ");
     x64_asm_register_append(rb, r, 4, false);
 }
-
 } // namespace codegen

@@ -1,0 +1,7 @@
+_ZN1GIcE1fEv weak comdat
+_ZN1GIcE2tmIiEEiT_ weak comdat hidden
+_ZN1GIcE2tmIlEEiT_ weak comdat hidden
+_ZN1HIcE1fEv weak comdat
+_ZN1HIcE2tmIiEEiT_ weak comdat hidden
+_ZN1IIcE2tmIjEEiT_ weak comdat hidden
+main global hidden

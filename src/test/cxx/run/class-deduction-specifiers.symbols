@@ -1,0 +1,11 @@
+_Z4showITn3StrXtlS0_ILi1EEEEEvv weak comdat
+_Z4showITn3StrXtlS0_ILi6EEtlA6_cLc104ELc101ELc108ELc108ELc111EEEEEvv weak comdat
+_ZL8global_c local
+_ZL8global_k local
+_ZL8global_w local
+_ZN1WIcEC2Ec weak comdat
+_ZN1WIiEC2Ei weak comdat
+_ZTAXtl3StrILi1EEEE weak comdat
+_ZTAXtl3StrILi6EEtlA6_cLc104ELc101ELc108ELc108ELc111EEEE weak comdat
+_ZZ4mainE1a local
+main global

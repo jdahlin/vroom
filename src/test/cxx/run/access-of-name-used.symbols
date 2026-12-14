@@ -1,0 +1,22 @@
+_Z4findIN5Owner2TrEEii weak comdat
+_ZN4Clip2goEv global
+_ZN4Clip5LayerC1Ei global
+_ZN4Clip5LayerC2Ei global
+_ZN4Clip5LayerD1Ev global
+_ZN4Clip5LayerD2Ev global
+_ZN4Clip5LayercviEv global
+_ZN4Clip7Builder3runEv global
+_ZN4Clip7Builder7Blitter1gEPS0_ weak comdat
+_ZN4Clip7BuilderC2Ev weak comdat
+_ZN4FlatC2Ev weak comdat
+_ZN5Owner1fEv weak comdat
+_ZN5Owner2Tr6GetKeyEi weak comdat
+_ZN6MiddleC2Ev weak comdat
+_ZN7DerivedC2Ev weak comdat
+_ZNK4Flat7flattenEv weak comdat
+_ZNK6Middle7flattenEv weak comdat
+_ZNK7Derived7flattenEv global
+_ZTV4Flat weak comdat
+_ZTV6Middle weak comdat
+_ZTV7Derived global
+main global

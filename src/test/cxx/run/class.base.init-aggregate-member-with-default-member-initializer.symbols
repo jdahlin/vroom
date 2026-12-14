@@ -1,0 +1,11 @@
+_ZN3BoxC2EPi weak comdat
+_ZN3BoxD2Ev weak comdat
+_ZN5ModelD2Ev weak comdat
+_ZN5ModelclEv weak comdat
+_ZN5PlainC2Ev weak comdat
+_ZN5PlainD2Ev weak comdat
+_ZN6RunnerI5ModelEC2Ev weak comdat
+_ZN6RunnerI5ModelED2Ev weak comdat
+_ZNK5Model8in_placeEv weak comdat
+destroyed global
+main global

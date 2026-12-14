@@ -1,0 +1,5 @@
+_Z3genv global
+_ZN2ecC2EiRK3cat weak comdat
+_ZN2ecC2Ev weak comdat
+_ZZ3genvE1x local
+main global

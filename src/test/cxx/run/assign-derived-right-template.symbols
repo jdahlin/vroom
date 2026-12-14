@@ -1,0 +1,5 @@
+_ZN2TgI1MEC2Ev weak comdat
+_ZN2TgI1MEaSI4WrapIS0_EQntu9__is_sameTL0__S_IT_EEEERS1_S6_ weak comdat
+_ZN4BaseC2Ev weak comdat
+_ZN4WrapI1MEC2Ev weak comdat
+main global

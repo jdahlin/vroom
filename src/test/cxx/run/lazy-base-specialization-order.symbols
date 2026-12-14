@@ -1,0 +1,7 @@
+_Z5checkP7derivedI6middleIiEE global
+_ZN4rootC2Ev weak comdat
+_ZN6middleIiEC2Ev weak comdat
+_ZN7derivedI6middleIiEEC2Ev weak comdat
+_ZNK6middleIiE3getEv weak comdat
+_ZNK7derivedI6middleIiEE3ownEv weak comdat
+main global

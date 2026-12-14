@@ -3,6 +3,8 @@
 #include "common/attributes.h"
 #include "lowering-internal.h"
 #include "port/cpu.h"
+namespace codegen
+{
 
 namespace
 {
@@ -211,3 +213,4 @@ VPRIV void a64_vir_parameter_lower(A64VirContext *L, const vir::Insn *in,
                                16 + a[word].stack_offset);
     }
 }
+} // namespace codegen

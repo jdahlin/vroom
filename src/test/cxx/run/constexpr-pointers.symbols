@@ -1,0 +1,11 @@
+_Z15element_addressv weak comdat
+_Z16through_argumentv weak comdat
+_Z4bumpPi weak comdat
+_Z4readPKi weak comdat
+_Z4walkv weak comdat
+_Z6lengthPKc weak comdat
+_Z8one_pastv weak comdat
+_ZL1a local
+_ZL1v local
+main global
+mutable_global global

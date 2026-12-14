@@ -1,0 +1,6 @@
+_ZN2CIC2Ev weak comdat
+_ZN6APSIntC2E5APIntb weak comdat
+_ZN6APSIntC2Ei weak comdat
+_ZNK2CI8getValueEv weak comdat
+_ZNK3PtrcvRK6APSIntEv weak comdat
+main global

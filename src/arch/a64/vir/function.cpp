@@ -27,6 +27,8 @@
 #include "../../../codegen/walk/walk.h"
 #include "common/span.h"
 #include "port/cpu.h"
+namespace codegen
+{
 
 thread_local A64VirThreadState a64_vir_thread_state_instance;
 
@@ -721,3 +723,4 @@ VPRIV bool a64_vir_function_lower(CodegenContext *e, uint32_t s,
     e->vir_try = false;
     return true;
 }
+} // namespace codegen

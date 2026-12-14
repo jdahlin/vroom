@@ -1,4 +1,4 @@
-# Windows x64 (x86_64-w64-mingw32) target, doc/PLAN-win64.md WIN9.  Two jobs:
+# Windows x64 (x86_64-w64-mingw32) target, doc/PLAN-win64.md WIN9.  One job:
 #
 #   wine    x86-64 Linux in the Debian container: Wine and the pinned
 #           llvm-mingw sysroot (ci/setup-debian.sh win64), then
@@ -7,13 +7,11 @@
 #           the guarded steps that switch on when vcc's Windows code generator
 #           is merged.  It uploads `win64-exes`: the programs that passed and
 #           a manifest of each one's expected stdout and exit code.
-#   native  windows-latest: runs those programs on real Windows with
-#           bench/win64-native.py (Python only, no compiler), against the same
-#           expected results; ci/win64-native-allow.txt lists, with a reason,
-#           a test that legitimately differs from Wine.
+#   (the `native` job, which ran the exported programs on real Windows with bench/win64-native.py,
+#   is gone with that script: its producer, bench/vcc-win64.py --export, was deleted with the
+#   Windows Python harnesses, doc/PLAN-tests.md "Python left")
 #
-# Locally: cmake --workflow --preset win64 (Wine and work/llvm-mingw on the host), then
-# python3 bench/win64-native.py build/linux/win64-exes --wrapper wine.
+# Locally: cmake --workflow --preset win64 (Wine and work/llvm-mingw on the host).
 name: win64
 on:
   workflow_call:
@@ -73,26 +71,3 @@ jobs:
           compression-level: 0
           retention-days: 7
           if-no-files-found: error
-  native:
-    needs: wine
-    if: false
-    runs-on: windows-2025
-    timeout-minutes: 15
-    steps:
-      # the runner and the allow-list only
-      - uses: actions/checkout@v4
-        with:
-          sparse-checkout: |
-            bench/win64-native.py
-            ci/win64-native-allow.txt
-          sparse-checkout-cone-mode: false
-      - uses: actions/setup-python@v5
-        with:
-          python-version: '3.12'
-      - uses: actions/download-artifact@v4
-        with:
-          name: win64-exes
-          path: ${{ runner.temp }}/win64
-      - name: run on Windows
-        shell: pwsh
-        run: python bench/win64-native.py "${{ runner.temp }}/win64/win64-exes.tar.xz" --allow ci/win64-native-allow.txt

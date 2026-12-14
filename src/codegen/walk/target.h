@@ -10,7 +10,6 @@ namespace codegen
 VPRIV CodegenValue virbuild_flt_rounds(CodegenContext *e);
 /* arm64's hint and barrier builtins: the instruction word */
 VPRIV void virbuild_hint(CodegenContext *e, uint32_t word);
-} // namespace codegen
 
 struct VirbuildWalkTarget {
     static constexpr auto op_un = &virbuild_un;
@@ -101,4 +100,5 @@ struct VirbuildWalkTarget {
     static constexpr auto op_x86_instruction = &virbuild_x86_instruction;
     static constexpr auto op_zero = &virbuild_zero;
 };
+} // namespace codegen
 #endif

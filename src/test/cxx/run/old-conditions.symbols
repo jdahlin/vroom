@@ -1,0 +1,10 @@
+_ZL4live local
+_ZL4made local
+_ZL4makei local
+_ZL8branchesi local
+_ZL8sectionsii local
+_ZN5GuardC2Ei weak comdat
+_ZN5GuardD2Ev weak comdat
+_ZNK5Guard5valueEv weak comdat
+_ZNK5GuardcvbEv weak comdat
+main global

@@ -3,6 +3,8 @@
  * the shared recipe (rounding toward zero) emitted as records.
  */
 #include "../../../codegen/codegen-internal.h"
+namespace codegen
+{
 
 /* The shared recipe specifies rounding; this adapter owns registers. */
 VPRIV CodegenValue a64_sdivpow2(CodegenContext *e, CodegenValue a,
@@ -32,3 +34,4 @@ VPRIV CodegenValue a64_sdivpow2(CodegenContext *e, CodegenValue a,
     tfree(e, bias);
     return a;
 }
+} // namespace codegen

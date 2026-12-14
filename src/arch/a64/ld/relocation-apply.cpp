@@ -35,6 +35,37 @@ static bool value_fits_signed_or_unsigned(int64_t v, int bits)
            static_cast<uint64_t>(v) < (UINT64_C(1) << bits);
 }
 
+/* a thread-local's offset from the thread pointer; a weak undefined one (libc.a's setlocale) has none: 0 */
+static int64_t a64_ld_tls_offset(const ld::Context *ctx,
+                                 const ld::RelocationTarget &t)
+{
+    if (t.is_undefined)
+        return 0;
+    return static_cast<int64_t>(t.address - ctx->layout.tls_thread_pointer);
+}
+
+/* a reference to an ifunc defined in the link goes to its PLT entry */
+static void a64_ld_ifunc_target(ld::Context *ctx, const ld::Object *o,
+                                uint32_t symi, bool alloc, int64_t addend,
+                                ld::RelocationTarget *t)
+{
+    uint64_t plt = 0;
+
+    if (!alloc || !ctx->dyn.ifuncs.n)
+        return;
+    if (symi < o->first_global_index) {
+        plt = ld::a64_ifunc_plt_local(ctx, o, symi);
+    } else {
+        plt = ld::a64_ifunc_plt_global(
+            ctx, o->global_slots[symi - o->first_global_index]);
+    }
+    if (!plt)
+        return;
+    t->is_undefined = t->is_absolute = false;
+    t->symbol_address = plt;
+    t->address = plt + static_cast<uint64_t>(addend);
+}
+
 VPRIV void a64_ld_input_section_relocate(ld::Context *ctx, uint32_t si,
                                          uint8_t *buf)
 {
@@ -85,12 +116,31 @@ VPRIV void a64_ld_input_section_relocate(ld::Context *ctx, uint32_t si,
             continue;
         }
         ld::relocation_target_final_find(ctx, o, symi, rl->r_addend, &t);
+        a64_ld_ifunc_target(ctx, o, symi, alloc_, rl->r_addend, &t);
+        ld::GlobalSymbol *imported = ld::dyn_imported(ctx, o, symi);
+        if (imported && imported->state == ld::LdSymbolStateUndefined &&
+            imported->needplt && type != ld::RAarch64AdrGotPage &&
+            type != ld::RAarch64Ld64GotLo12Nc) {
+            /* a call to a symbol of a shared object: its PLT entry */
+            t.is_undefined = t.is_absolute = false;
+            t.symbol_address = ld::dyn_plt_va(ctx, imported);
+            t.address = t.symbol_address + static_cast<uint64_t>(rl->r_addend);
+        }
         int64_t v;
         switch (type) {
         case ld::RAarch64None:
             break;
         case ld::RAarch64Abs64:
-            if (ctx->relocations.pic && alloc_ && !t.is_absolute) {
+            if (imported && alloc_ && (is->flags & ld::ShfWrite) && dyn) {
+                /* symbolic: the loader's lookup */
+                dyn[nd].r_offset = P;
+                dyn[nd].r_info =
+                    static_cast<uint64_t>(imported->dynamic_index) << 32 |
+                    ld::dyn_reloc_type(ctx, ld::DynRelocKind::Abs64);
+                dyn[nd].r_addend = rl->r_addend;
+                nd++;
+                ld::u64_store(loc, t.address);
+            } else if (ctx->relocations.pic && alloc_ && !t.is_absolute) {
                 dyn[nd].r_offset = P;
                 dyn[nd].r_info = ld::RAarch64Relative;
                 dyn[nd].r_addend = static_cast<int64_t>(t.address);
@@ -173,6 +223,8 @@ VPRIV void a64_ld_input_section_relocate(ld::Context *ctx, uint32_t si,
                         rd == (add & 0x1f) && rd == ((add >> 5) & 0x1f)) {
                         ld::relocation_target_final_find(
                             ctx, o, r2->r_info >> 32, 0, &t2);
+                        a64_ld_ifunc_target(ctx, o, r2->r_info >> 32, alloc_, 0,
+                                            &t2);
                         auto d = static_cast<int64_t>(t2.symbol_address -
                                                       (secva + r2->r_offset));
                         if (d >= -1024 * 1024 && d < 1024 * 1024 &&
@@ -299,8 +351,7 @@ VPRIV void a64_ld_input_section_relocate(ld::Context *ctx, uint32_t si,
             ld::u64_store(loc, t.address - ctx->layout.tls_start);
             break;
         case ld::RAarch64TlsleAddTprelHi12:
-            v = static_cast<int64_t>(t.address -
-                                     ctx->layout.tls_thread_pointer);
+            v = a64_ld_tls_offset(ctx, t);
             if (!ctx->layout.has_tls || v < 0 || v >= 1 << 24)
                 ld::a64_ld_relocation_error_report(
                     ctx, o, is, rl, "out of range (TLS offset)", v);
@@ -310,8 +361,7 @@ VPRIV void a64_ld_input_section_relocate(ld::Context *ctx, uint32_t si,
             break;
         case ld::RAarch64TlsleAddTprelLo12:
         case ld::RAarch64TlsleAddTprelLo12Nc:
-            v = static_cast<int64_t>(t.address -
-                                     ctx->layout.tls_thread_pointer);
+            v = a64_ld_tls_offset(ctx, t);
             if (type == ld::RAarch64TlsleAddTprelLo12 &&
                 (v < 0 || v >= 1 << 12))
                 ld::a64_ld_relocation_error_report(
@@ -321,28 +371,24 @@ VPRIV void a64_ld_input_section_relocate(ld::Context *ctx, uint32_t si,
             break;
         /* lld relaxTlsIeToLe / relaxTlsGdToLe: movz/movk of the offset, nops */
         case ld::RAarch64TlsieAdrGottprelPage21:
-            v = static_cast<int64_t>(t.address -
-                                     ctx->layout.tls_thread_pointer);
+            v = a64_ld_tls_offset(ctx, t);
             ld::u32_store(loc, 0xd2a00000u | (ld::u32_load(loc) & 0x1f) |
                                    static_cast<uint32_t>((v >> 16) & 0xffff)
                                        << 5);
             break;
         case ld::RAarch64TlsieLd64GottprelLo12Nc:
-            v = static_cast<int64_t>(t.address -
-                                     ctx->layout.tls_thread_pointer);
+            v = a64_ld_tls_offset(ctx, t);
             ld::u32_store(loc, 0xf2800000u | (ld::u32_load(loc) & 0x1f) |
                                    static_cast<uint32_t>(v & 0xffff) << 5);
             break;
         case ld::RAarch64TlsdescAdrPage21: /* movz x0, #hi, lsl 16 */
-            v = static_cast<int64_t>(t.address -
-                                     ctx->layout.tls_thread_pointer);
+            v = a64_ld_tls_offset(ctx, t);
             ld::u32_store(loc, 0xd2a00000u |
                                    static_cast<uint32_t>((v >> 16) & 0xffff)
                                        << 5);
             break;
         case ld::RAarch64TlsdescLd64Lo12: /* movk x0, #lo */
-            v = static_cast<int64_t>(t.address -
-                                     ctx->layout.tls_thread_pointer);
+            v = a64_ld_tls_offset(ctx, t);
             ld::u32_store(loc, 0xf2800000u | static_cast<uint32_t>(v & 0xffff)
                                                  << 5);
             break;

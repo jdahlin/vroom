@@ -1,0 +1,5 @@
+vtest-expect exit=0
+sizes 8 8 8
+made 7 1 2 3 sum 3217
+filled 40 5 2 3 sum 3290
+step 2 3 4

@@ -1,0 +1,22 @@
+int
+a
+=
+1
+*
+100
++
+0;
+int
+a
+=
+1
+*
+100
++
+1;
+int
+end
+=
+2;
+--diagnostics
+main.cpp:4:9: warning: macro is not used [-Wunused-macros]

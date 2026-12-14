@@ -1,0 +1,12 @@
+_Z3useRK6Holder global
+_ZL4live local
+_ZN1VC2ERKS_ weak comdat
+_ZN1VC2Ev weak comdat
+_ZN1VD2Ev weak comdat
+_ZN4InfoC2ERKS_ weak comdat
+_ZN4InfoC2Ev weak comdat
+_ZN4InfoD2Ev weak comdat
+_ZN6HolderC2Ev weak comdat
+_ZN6HolderD2Ev weak comdat
+_ZNK6Holder3getEv weak comdat
+main global

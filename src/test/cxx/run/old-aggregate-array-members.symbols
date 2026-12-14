@@ -1,0 +1,9 @@
+_Z3locv global
+_ZL2g2 local
+_ZNK3ArrI2CPLm2EEixEm weak comdat
+_ZNK3ArrIS_IcLm2EELm3EEixEm weak comdat
+_ZNK3ArrIcLm2EEixEm weak comdat
+_ZZ3locvE1t local
+_ZZ3locvE3one local
+g1 global
+main global

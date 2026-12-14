@@ -9,6 +9,8 @@
  * initializer walker and are kept.  Called by the shared walker, and arm64's statement code.
  */
 #include "../codegen-internal.h"
+namespace codegen
+{
 
 static bool em_unused_int(cc::Context *c, cc::AstQualifiedType t)
 {
@@ -131,3 +133,4 @@ VPRIV unsigned em_unused_init(CodegenContext *e, const cc::Node *decl,
     }
     return EmUnusedEval;
 }
+} // namespace codegen

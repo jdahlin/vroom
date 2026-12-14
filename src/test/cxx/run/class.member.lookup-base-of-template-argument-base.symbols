@@ -1,0 +1,16 @@
+_ZN2IRILi3E7WrapperI5State8AbstractJEE9AttributeEC2Ev weak comdat
+_ZN4Impl10initializeEi weak comdat
+_ZN4ImplC2Ev weak comdat
+_ZN5StateC2Ev weak comdat
+_ZN7WrapperI5State8AbstractJEEC2Ev weak comdat
+_ZN8Abstract10initializeEi weak comdat
+_ZN8AbstractC2Ev weak comdat
+_ZN9AttributeC2Ev weak comdat
+_ZNK2IRILi3E7WrapperI5State8AbstractJEE9AttributeE4kindEv weak comdat
+_ZTV2IRILi3E7WrapperI5State8AbstractJEE9AttributeE weak comdat
+_ZTV4Impl weak comdat
+_ZTV7WrapperI5State8AbstractJEE weak comdat
+_ZTV8Abstract weak comdat
+_ZTV9Attribute weak comdat
+calls global
+main global

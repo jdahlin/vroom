@@ -1,0 +1,8 @@
+_ZL2gp local
+_ZL4makem local
+_ZN2ncC2Ev weak comdat
+_ZN5cacheC2EPFimE weak comdat
+_ZN5cacheD0Ev weak comdat
+_ZN5cacheD2Ev weak comdat
+_ZTV5cache weak comdat
+main global

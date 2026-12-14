@@ -1,0 +1,9 @@
+_Z2at3CIt global
+_Z3sumSt16initializer_listIiE global
+_Z4area1P global
+_Z4distIPiEN6traitsIT_E4diffES2_S2_ weak comdat
+_ZN1PC2Eii weak comdat
+_ZN3CItC2E2It weak comdat
+_ZNKSt16initializer_listIiE3endEv weak comdat
+_ZNKSt16initializer_listIiE5beginEv weak comdat
+main global

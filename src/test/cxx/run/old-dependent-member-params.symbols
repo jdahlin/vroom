@@ -1,0 +1,4 @@
+_ZN1JC2Ev weak comdat
+_ZN4ctorIL4kind0EE9constructI1JEEvRT_NS4_5int_tE weak comdat
+_ZN4ctorIL4kind1EE9constructI1JEEvRT_RKNS4_5dbl_tE weak comdat
+main global

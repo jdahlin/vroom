@@ -1,3 +1,4 @@
+/* vcc-requires: cpu-has=avx2 cpu-has=avx512f cpu-has=avx512bw cpu-has=avx512vnni */
 /* More 512-bit values live than xmm0-xmm13: x86-64 VIR puts them in
  * zmm16-zmm31.  Values trading places on loop back edges and at joins, live
  * across calls, beside 128- and 256-bit vectors and doubles (which stay low),

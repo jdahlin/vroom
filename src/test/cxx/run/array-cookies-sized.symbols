@@ -1,0 +1,10 @@
+_ZN1TC2Ev weak comdat
+_ZN1TdaEPvm weak comdat
+_ZN1TnaEm weak comdat
+_ZN1UdaEPvm weak comdat
+_ZN1WC2Ev weak comdat
+_ZN1WdaEPv weak comdat
+_ZdaPv global
+_ZdaPvm global
+_Znam global
+main global

@@ -1,0 +1,5 @@
+_ZN6TypeID3getI4KindEEiv weak comdat
+_ZN6TypeID3getI5TraitIvEEEiv weak comdat
+_ZN6TypeID3getI9AttributeEEiv weak comdat
+_ZN6TypeID3getIvEEiv weak comdat
+main global

@@ -1,0 +1,62 @@
+_ZL10pool_freed local
+_ZL4notei local
+_ZL5freed local
+_ZL5trace local
+_ZL6traced local
+_ZL7destroyP4Base local
+_ZL9allocated local
+_ZN12PlainDerived1fEv weak comdat
+_ZN12PlainDerivedC2Ev weak comdat
+_ZN12PlainDerivedD2Ev weak comdat
+_ZN13PooledDerivedC2Ev weak comdat
+_ZN13PooledDerivedD0Ev weak comdat
+_ZN13PooledDerivedD2Ev weak comdat
+_ZN16DefaultedDerivedC2Ev weak comdat
+_ZN16DefaultedDerivedD0Ev weak comdat
+_ZN16DefaultedDerivedD2Ev weak comdat
+_ZN4Base3whoEv weak comdat
+_ZN4BaseC2Ev weak comdat
+_ZN4BaseD0Ev weak comdat
+_ZN4BaseD2Ev weak comdat
+_ZN5Keyed5valueEv weak comdat
+_ZN5KeyedC2Ev weak comdat
+_ZN5KeyedD0Ev global
+_ZN5KeyedD1Ev global
+_ZN5KeyedD2Ev global
+_ZN5Plain1fEv weak comdat
+_ZN5PlainC2Ev weak comdat
+_ZN5PlainD2Ev weak comdat
+_ZN6PooledC2Ev weak comdat
+_ZN6PooledD0Ev weak comdat
+_ZN6PooledD2Ev weak comdat
+_ZN6PooleddlEPv weak comdat
+_ZN7Derived3whoEv weak comdat
+_ZN7DerivedC2Ev weak comdat
+_ZN7DerivedD0Ev weak comdat
+_ZN7DerivedD2Ev weak comdat
+_ZN8Implicit3whoEv weak comdat
+_ZN8ImplicitC2Ev weak comdat
+_ZN8ImplicitD0Ev weak comdat
+_ZN8ImplicitD2Ev weak comdat
+_ZN9DefaultedC2Ev weak comdat
+_ZN9DefaultedD0Ev weak comdat
+_ZN9DefaultedD2Ev weak comdat
+_ZN9FromKeyed5valueEv weak comdat
+_ZN9FromKeyedC2Ev weak comdat
+_ZN9FromKeyedD0Ev weak comdat
+_ZN9FromKeyedD2Ev weak comdat
+_ZTV12PlainDerived weak comdat
+_ZTV13PooledDerived weak comdat
+_ZTV16DefaultedDerived weak comdat
+_ZTV4Base weak comdat
+_ZTV5Keyed global
+_ZTV5Plain weak comdat
+_ZTV6Pooled weak comdat
+_ZTV7Derived weak comdat
+_ZTV8Implicit weak comdat
+_ZTV9Defaulted weak comdat
+_ZTV9FromKeyed weak comdat
+_ZdlPv global
+_ZdlPvm global
+_Znwm global
+main global

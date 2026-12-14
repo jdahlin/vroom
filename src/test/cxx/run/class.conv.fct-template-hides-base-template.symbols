@@ -1,0 +1,5 @@
+_ZN3ActIFivEEC2Ei weak comdat
+_ZN3ActIFvicEEC2Ei weak comdat
+_ZNK4Basecv3ActIFT_DpT0_EEIiJEEEv weak comdat
+_ZNK7Derivedcv3ActIFT_DpT0_EEIvJicEEEv weak comdat
+main global

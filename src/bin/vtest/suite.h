@@ -1,0 +1,293 @@
+/*
+ * vtest suite: collection apart from execution (doc/PLAN-tests.md).
+ *
+ *   vtest collect SUITE [options]   the cases this host can run, one per line (--why: the dropped ones)
+ *   vtest suite SUITE [options]     collect, build (vtest build), run in shards (vtest run --shard),
+ *                                   judge against the expectation files, report, exit 1 on a failure
+ *
+ * A suite names where its tests are and how each is built; the host probe
+ * (CPU, OS, tools, runtime files) drops a case the host cannot run before
+ * anything is compiled.  Expectations are files next to the test (expect.cpp).
+ */
+#ifndef VCC_BIN_VTEST_SUITE_H
+#define VCC_BIN_VTEST_SUITE_H
+
+#include <array>
+#include <stddef.h>
+#include "common/attributes.h"
+#include <stdint.h>
+#include <stdlib.h>
+#include <string.h>
+
+namespace vtest_suite
+{
+
+/* an array that grows by doubling */
+template <class T> struct Array {
+    T *v = nullptr;
+    int n = 0, cap = 0;
+    T &add()
+    {
+        if (n == cap) {
+            cap *= 2;
+            if (cap == 0)
+                cap = 16;
+            v = static_cast<T *>(realloc(static_cast<void *>(v),
+                                         static_cast<size_t>(cap) * sizeof(T)));
+            if (!v)
+                abort();
+        }
+        T *item = &v[n++];
+        *item = T{};
+        return *item;
+    }
+    T &operator[](int i)
+    {
+        return v[i];
+    }
+    const T &operator[](int i) const
+    {
+        return v[i];
+    }
+};
+
+/* what the host can run: answered once, at collection */
+struct Host {
+    const char *cpu;     /* "x86_64", "aarch64" */
+    const char *os;      /* "linux", "darwin" */
+    const char *headers; /* VCC_INCDIR: vcc's own headers */
+    /* the C runtime files programs are linked with (x86-64 Linux, glibc); null when absent */
+    char *crt1, *crti, *crtn, *crtbegin, *crtend, *libc_nonshared;
+    char *libgcc, *libgcc_s, *libm, *libc, *libatomic;
+    char *crtbegin_t, *libgcc_eh,
+        *libc_a;     /* a static link: crtbeginT.o, libgcc_eh.a, libc.a */
+    char *libstdcxx; /* the C++ runtime (libstdc++.so.6): null when absent */
+    char *scrt1, *crtbegin_s,
+        *crtend_s; /* the position-independent variants (null when absent) */
+    char *
+        intrinsics_include; /* a directory with <immintrin.h> (a system's, not run); null when absent */
+    const char *source_root; /* the checkout: src/test is below it */
+    const char *
+        triple; /* the target of native programs: "x86_64-linux-gnu", "aarch64-linux-gnu" */
+    const char *dynamic_linker; /* the program interpreter the images name */
+    char *
+        qemu; /* VTEST_QEMU: qemu-aarch64 that runs the images of an arm64 target on another CPU, else null */
+    char *sysroot; /* its -L: the cross C library */
+};
+
+bool file_exists(const char *path);
+bool tool_exists(const char *name);
+char *tool_path(
+    const char *
+        name); /* LLVM's tool NAME (newest /usr/lib/llvm-N/bin, else PATH) or null */
+char *
+command_output(const char *command); /* standard output of a shell command */
+void host_probe(Host *h, const char *argv0);
+extern const char *
+    expect_arch; /* "aarch64" on an arm64 target (NAME.aarch64.expect), else null */
+/* the C runtime files of this host's target (x86-64 or arm64) */
+bool host_has_native_runtime(const Host &h);
+/* ... of an x86-64 host (the x86 suites) */
+bool host_has_runtime(const Host &h);
+
+/* the expectation of a case: exit status and standard output (expect.cpp) */
+struct Expectation {
+    int exit_code = 0;
+    char *output = nullptr; /* malloc'ed; empty when no file */
+    size_t length = 0;
+    bool file = false; /* there is a file next to the test */
+};
+/* plain_ok: a file without the header line is plain standard output with exit 0 (tcc's own) */
+void expectation_read(const char *path, Expectation *e, bool plain_ok = false);
+bool expectation_write(const char *path, int exit_code, const char *out,
+                       size_t length);
+
+/* one argument list per source: flags and the source file, compiled apart and linked together */
+struct Compile {
+    char **argv = nullptr;
+    int argc = 0;
+};
+
+/* what a snapshot probe records of one compile */
+enum class ProbeFormat {
+    Stderr,               /* the diagnostics */
+    TokensAndDiagnostics, /* standard output as one token a line, then each `FILE:L:C: warning|error: text` line of stderr */
+    Tokens, /* standard output, line continuations joined, as one token a line */
+    DiagnosticLines, /* only the `FILE:L:C: error|warning|note: text` lines of stderr: not the include stack or the source lines */
+    ElfData, /* snapshot-elf.cpp: the bytes of each data symbol (Probe::mask_x87_padding) */
+    ElfSummary, /* snapshot-elf.cpp: GOT and TLS relocations and the symbols of the object */
+    ObjectSections, /* snapshot-elf.cpp: the section and write permission of each data symbol */
+    Assembled, /* the object Probe::output_file as `sha256 HEX SIZE`; when the job fails, the FILE:LINE of each error and note */
+    OutputFile, /* the file Probe::output_file the job wrote */
+    Rendered,   /* Probe::render's text from the case's files */
+    Refusal, /* the diagnostics of a compile that must fail with status 1, vcc's source line numbers as N */
+    Stdout, /* standard output of a compile that succeeds without a word on stderr */
+    RefusalDump, /* standard output (a dump of the refusals), vcc's source line numbers as N */
+    Report /* standard output, then `exit N` when not 0, then `stderr:` and the diagnostics */
+};
+/* checks on a probe's diagnostics, besides the snapshot (bits of Probe::checks) */
+constexpr unsigned check_every_diagnostic_has_id =
+    1; /* -fdiagnostics-show-id: each one ends in [id] */
+constexpr unsigned check_exit_matches_errors =
+    2; /* non-zero exactly when an error is reported */
+constexpr unsigned check_fix_converges =
+    4; /* --fix repeated on a copy gives the snapshot file, and stops changing it */
+constexpr unsigned check_refused =
+    8; /* fails and stderr has Probe::error_contains */
+constexpr unsigned check_same_as_alternative =
+    64; /* Probe::alternative gives the same status, diagnostics and object (@OBJECT@, @ALT_OBJECT@) */
+constexpr unsigned check_links_or_errors =
+    128; /* succeeds, or fails with an \"error:\" line (a linker's: no crash) */
+constexpr unsigned check_no_output = 32; /* nothing on standard output */
+constexpr unsigned check_silent = 16; /* succeeds and writes nothing at all */
+/* one compile of a snapshot suite, run in this process (driver::job_run), its text compared with a file */
+struct Probe {
+    Compile compile;
+    Compile alternative;       /* check_same_as_alternative */
+    Array<char *> environment; /* NAME=VALUE: the job's, not this process's */
+    char *expect_path = nullptr;
+    bool skip_if_fails =
+        false; /* the case is dropped (not a failure) when this compile fails: the file does not build with this suite's flags */
+    /* after the other checks: base is RUNDIR/ID, the case's files are base.obj, base.alt.obj, base.third.obj and base.s
+       (@OBJECT@, @ALT_OBJECT@, @THIRD_OBJECT@, @ASSEMBLY@); false with *detail set fails it */
+    bool (*verify)(const char *base, const char *argument,
+                   char **detail) = nullptr; /* argument: render_argument */
+    char *(*render)(const char *base, const char *argument) =
+        nullptr; /* ProbeFormat::Rendered: the text compared with the expectation (base as for verify) */
+    char *render_argument = nullptr; /* its second argument */
+    bool link =
+        false; /* compile.argv is vlink's command line, run in process (ld::ld_main) in the case's directory */
+    bool compare_as_elf =
+        false; /* check_same_as_alternative: equal as elf_canonical_text says (labels renumbered) */
+    bool mask_x87_padding =
+        false; /* ElfData: zero the padding of an x87 long double array */
+    char *copy_directory =
+        nullptr; /* the job runs in a copy of this directory (LINKS: `NEW EXISTING` hard links) */
+    char *section =
+        nullptr; /* a heading: probes of a case sharing one expectation file add a `## section` each */
+    char *output_file =
+        nullptr; /* ProbeFormat::OutputFile: relative to the job's directory */
+    char *selection_text =
+        nullptr; /* written to a file the job names in VCC_FIELD_USES (field-uses) */
+    ProbeFormat format = ProbeFormat::Stderr;
+    unsigned checks = 0;
+    char *error_contains = nullptr;
+};
+
+struct Case {
+    Array<Probe> probes;  /* snapshot suites: these instead of sources */
+    char *id = nullptr;   /* names the files in the output directory: no '/' */
+    char *name = nullptr; /* what a person calls it: suite/NAME */
+    char *cwd = nullptr;
+    char *path = nullptr;        /* the main source */
+    char *expect_path = nullptr; /* where its expectation is (or would be) */
+    Array<Compile> sources;
+    char *symbols_path =
+        nullptr; /* NAME.symbols: what the main object must define (symbols.cpp); null: not checked */
+    char *xfail = nullptr;        /* a known failure: the TODO.md item */
+    int timeout_milliseconds = 0; /* 0: the run's; also the compile's limit */
+    enum class Build { Run, LinkOnly, CompileOnly } build = Build::Run;
+    bool output_free = false;   /* only the exit status is checked */
+    char *stdin_text = nullptr; /* what the program reads on standard input */
+    Array<char *> args;         /* its arguments after argv[0] */
+    Expectation expect;
+};
+
+/* every symbol name of an object's symbol table (defined or not), one per line with a '\n' before the first; null when unreadable */
+char *object_all_names(const char *path);
+
+/* the defined symbols of an object as the text of a .symbols file (symbols.cpp); malloc'ed, null with *why */
+char *elf_canonical_text(const char *path);
+char *elf_section_digest(
+    const char *path,
+    const char
+        *section); /* SHA-256 of a section's bytes as hex, null when absent */
+char *elf_data_text(const char *path, bool x87_padding_masked);
+char *elf_summary_text(const char *path, bool sections_only);
+char *object_symbols_text(const char *path, const char **why);
+
+struct Dropped {
+    char *name;
+    const char *why;
+};
+
+struct Options {
+    const char *out_directory = nullptr;
+    const char *pic =
+        "-fno-PIE";            /* --pie, --pic: the code model of vcc's side */
+    const char *level = "-O2"; /* vcc's level; a test's own -O flag wins */
+    Array<char *> vflags;      /* more flags for vcc alone */
+    Array<char *> filters;     /* substring of a case's name; none: all */
+    int jobs = 0;
+    int timeout_milliseconds = 20000;
+    bool why = false, list = false, bless = false, keep = false, quiet = false;
+    const char *junit = nullptr;
+    const char *build_directory =
+        nullptr; /* where vtest and vpp are (the directory of argv[0]) */
+};
+
+struct Collected {
+    Array<Case> cases;
+    Array<Dropped> dropped;
+};
+
+/* a suite: where its tests are, how each is built */
+struct Suite {
+    const char *name = nullptr;
+    const char *about = nullptr;
+    void (*collect)(const Host &, const Options &, Collected *) = nullptr;
+    bool snapshot =
+        false; /* its cases are probes (snapshot.cpp): no build, no run */
+    bool native_c =
+        false; /* builds C programs for this host and links them against its C runtime */
+    bool link_atomic = false; /* also links libatomic (wide atomics call it) */
+    /* a check suite (check.h): judges its cases itself, nothing is built; o.list: only list them */
+    int (*run)(const Host &, const Options &) = nullptr;
+    Suite *next = nullptr;
+};
+
+/* a suite file defines `static Suite s = {...}; static SuiteRegistration r(&s);`: no shared table to edit */
+struct SuiteRegistration {
+    explicit SuiteRegistration(Suite *suite);
+};
+Suite *suite_first();
+
+char *text_dup(const char *s);
+/* a T copied out of bytes at an offset: no pointer into the bytes is cast to T * (they need not be aligned) */
+template <class T> T load_at(const char *bytes, size_t offset)
+{
+    T value{};
+    memcpy(&value, bytes + offset, sizeof value);
+    return value;
+}
+/* the text for a condition: both operands are evaluated, so they are literals or plain variables */
+inline const char *choose_text(bool condition, const char *when_true,
+                               const char *when_false)
+{
+    if (condition)
+        return when_true;
+    return when_false;
+}
+
+VFORMAT(1, 2) char *text_format(const char *format, ...);
+char *file_text(
+    const char *path,
+    size_t *length); /* malloc'ed, NUL after the end; null if unreadable */
+void case_drop(Collected *c, const char *name, const char *why);
+Case &case_add(Collected *c, const char *suite, const char *name,
+               const char *path, const Options &o, bool plain_ok = false);
+void compile_add(Case *c, const char *const *argv, int argc);
+
+/* run a snapshot suite's probes in this process on the pool and judge them */
+int snapshot_run(const Suite &suite, const Options &o, Array<Case> &cases,
+                 int dropped, double started);
+Probe &probe_add(Case *c, const char *const *argv, int argc,
+                 const char *expect_path);
+
+int suite_main(int argc, char **argv);
+/* vtest snapshot eh-lsda (suite-eh-lsda.cpp): src/test/eh/cxx_NAME.lsda from clang++ */
+int eh_lsda_snapshot(const char *root);
+
+} // namespace vtest_suite
+
+#endif

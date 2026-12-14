@@ -1,0 +1,15 @@
+_ZL4keepPv local
+_ZL4loopv local
+_ZL4makec local
+_ZL4sink local
+_ZL5jumpsi local
+_ZL8extendedv local
+_ZL8failures local
+_ZL8siblingsv local
+_ZL9destroyed local
+_ZN5GuardC2Ec weak comdat
+_ZN5GuardD2Ev weak comdat
+_ZN5SmallC2El weak comdat
+_ZN5SmallD2Ev weak comdat
+_ZNK5Guard6intactEv weak comdat
+main global

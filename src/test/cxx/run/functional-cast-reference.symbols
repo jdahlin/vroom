@@ -1,0 +1,4 @@
+_Z15compare_throughI13counting_lessEbRT_ weak comdat
+_ZN13counting_lessclEii weak comdat
+_ZNK12pair_of_ints3sumEv weak comdat
+main global

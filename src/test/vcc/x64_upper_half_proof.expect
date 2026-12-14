@@ -1,0 +1,7 @@
+vtest-expect exit=0
+braid 7658edc1
+braid_signed 24f4594f
+carried_trunc 1b90841cd8
+last 1234567882acf9d2
+last3 12345678e09021af
+shift24 dcba9876

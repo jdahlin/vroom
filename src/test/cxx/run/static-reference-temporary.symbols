@@ -1,0 +1,14 @@
+_GLOBAL__sub_I_static_reference_temporary.cpp local
+_Z1fv global
+_ZGR2r1_ local
+_ZGR2r2_ local
+_ZN1DD2Ev weak comdat
+__cxx_global_var_init local
+__cxx_global_var_init.1 local
+__cxx_global_var_init.2 local
+__cxx_global_var_init.3 local
+k global
+m global
+main global
+r1 global
+r2 global

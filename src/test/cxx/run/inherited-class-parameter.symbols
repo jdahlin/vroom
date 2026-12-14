@@ -1,0 +1,26 @@
+_ZL4step local
+_ZN4BaseC2E4Selfi weak comdat
+_ZN4BaseC2E6Pinnedl weak comdat
+_ZN4BaseC2E7Counted weak comdat
+_ZN4BaseC2E7CountediS0_ weak comdat
+_ZN4BaseC2E7Droppedc weak comdat
+_ZN4SelfC2Ev weak comdat
+_ZN5AgainCI24BaseE6Pinnedl weak comdat
+_ZN5AgainCI24BaseE7CountediS0_ weak comdat
+_ZN5AgainD2Ev weak comdat
+_ZN6MemberC2Ev weak comdat
+_ZN6MemberD2Ev weak comdat
+_ZN6PinnedC2Ei weak comdat
+_ZN6PinnedD2Ev weak comdat
+_ZN7CountedC2EOS_ weak comdat
+_ZN7CountedC2ERKS_ weak comdat
+_ZN7CountedC2Ei weak comdat
+_ZN7CountedD2Ev weak comdat
+_ZN7DerivedCI24BaseE4Selfi weak comdat
+_ZN7DerivedCI24BaseE6Pinnedl weak comdat
+_ZN7DerivedCI24BaseE7Counted weak comdat
+_ZN7DerivedCI24BaseE7CountediS0_ weak comdat
+_ZN7DerivedCI24BaseE7Droppedc weak comdat
+_ZN7DerivedD2Ev weak comdat
+_ZN7DroppedD2Ev weak comdat
+main global

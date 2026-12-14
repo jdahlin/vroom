@@ -1,0 +1,6 @@
+_Z4picki global
+_Z9from_initv weak comdat
+_ZN7CountedC2Ev weak comdat
+_ZNK8ConvertscviEv weak comdat
+made global
+main global

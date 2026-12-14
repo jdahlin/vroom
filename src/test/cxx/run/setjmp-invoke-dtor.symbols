@@ -1,0 +1,8 @@
+_ZL11maybe_throwi local
+_ZL3env local
+_ZL3runv local
+_ZL4jumpi local
+_ZL9destroyed local
+_ZN5GuardC2Ei weak comdat
+_ZN5GuardD2Ev weak comdat
+main global

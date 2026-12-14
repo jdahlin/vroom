@@ -1,0 +1,5 @@
+_Z1f4SpanIiLm3EES0_7Derived global
+_ZN4SpanIiLm3EE2atEi weak comdat
+_ZN4SpanIiLm3EEC2EPi weak comdat
+_ZNK7StorageIiLm3EE4sizeEv weak comdat
+main global

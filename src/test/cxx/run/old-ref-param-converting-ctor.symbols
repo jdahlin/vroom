@@ -1,0 +1,6 @@
+_Z4takeRK1D global
+_ZN1DC2ER5Alloc weak comdat
+_ZN1DclEPi weak comdat
+_ZN1UC2EPiO1D weak comdat
+_ZN1UD2Ev weak comdat
+main global

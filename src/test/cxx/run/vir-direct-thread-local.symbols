@@ -1,0 +1,21 @@
+_Z4nextv global
+_Z4seedv global
+_ZGVZ4nextvE5calls local
+_ZGVZ4nextvE5noisy local
+_ZL7dynamic local
+_ZN5NoisyC2Ei weak comdat
+_ZN5NoisyD2Ev weak comdat
+_ZTHL7dynamic local
+_ZTWL7dynamic local
+_ZZ4nextvE5calls local
+_ZZ4nextvE5fixed local
+_ZZ4nextvE5noisy local
+__cxa_thread_atexit global
+__cxx_global_var_init local
+__tls_guard local
+__tls_init local
+array global
+counted global
+main global
+plain global
+seeds global

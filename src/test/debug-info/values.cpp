@@ -1,4 +1,4 @@
-/* bench/debug-values.py: C++ parameters, this, references, bases and
+/* vtest suite debug-values: C++ parameters, this, references, bases and
    members print as from clang's program */
 namespace ns
 {

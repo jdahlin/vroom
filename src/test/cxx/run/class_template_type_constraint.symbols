@@ -1,0 +1,4 @@
+_ZNK5rangeIiiL4kind0EE4sizeEv weak comdat
+_ZNK5rangeIijL4kind1EE4sizeEv weak comdat
+_ZNK5rangeIllL4kind1EE4sizeEv weak comdat
+main global

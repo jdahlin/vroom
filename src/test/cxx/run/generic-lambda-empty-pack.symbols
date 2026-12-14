@@ -1,0 +1,11 @@
+_Z5countii global
+_Z5countv global
+_ZN1R6ReduceEi weak comdat
+_ZN1R6ReduceEv weak comdat
+_ZN6holderIiE4noneEv weak comdat
+_ZN6holderIiE4selfEv weak comdat
+_ZZ4mainENK3$_0clIJEEEDaDpT_ local
+_ZZ4mainENK3$_0clIJiiEEEDaDpT_ local
+_ZZN6holderIiE4noneEvENKUlDpT_E_clIJEEEDaS2_ weak comdat
+_ZZN6holderIiE4noneEvENKUlDpT_E_clIJiEEEDaS2_ weak comdat
+main global

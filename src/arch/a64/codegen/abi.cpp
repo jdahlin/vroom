@@ -1,6 +1,8 @@
 /* vcc code generator: AAPCS64 classification, spilling around calls */
 #include "../../../codegen/codegen-internal.h"
 #include "common/span.h"
+namespace codegen
+{
 
 /* ---------------- AAPCS64 (floating point and HFAs in v0-v7) ---------------- */
 
@@ -105,8 +107,6 @@ VPRIV int a64_abi_hfa_classify(cc::Context *c, cc::AstQualifiedType t, int *n)
 
 /* a homogeneous aggregate of float or double members (no vectors, no
    half or quad precision): the member size (4 or 8), else 0 */
-namespace codegen
-{
 VPRIV int a64_abi_hfa_float_classify(cc::Context *c, cc::AstQualifiedType t,
                                      int *n)
 {
@@ -119,7 +119,6 @@ VPRIV int a64_abi_hfa_float_classify(cc::Context *c, cc::AstQualifiedType t,
     *n = static_cast<int>(m);
     return base;
 }
-} // namespace codegen
 
 /* the alignment AAPCS64 passes t by: clang's unadjusted alignment (a
  * record's fields without its own aligned(), a scalar's without a typedef's);
@@ -185,3 +184,4 @@ VPRIV void a64_call_memory_function_emit(CodegenContext *e, int fn, int a0,
     i->reference = CODEGEN_FIXED_REFERENCE(fn);
     a64_abi_temporaries_restore(e, &sp);
 }
+} // namespace codegen

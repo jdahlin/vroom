@@ -7,6 +7,8 @@
 #include "common/attributes.h"
 #include <stdbool.h>
 #include <stdint.h>
+namespace codegen
+{
 
 struct EmFlowEdge {
     uint32_t from, to;
@@ -47,4 +49,5 @@ VPRIV bool em_flow_liveness(const EmFlowGraph *g, const EmFlowTransfer *t,
                             EmFlowLive *live, uint32_t budget);
 VPRIV void em_flow_graph_free(EmFlowGraph *g) VUNUSED;
 VPRIV void em_flow_live_free(EmFlowLive *live) VUNUSED;
+} // namespace codegen
 #endif

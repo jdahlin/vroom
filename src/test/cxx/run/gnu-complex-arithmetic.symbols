@@ -1,0 +1,12 @@
+_Z3divCdS_ global
+_Z3mulCdS_ global
+_Z4divfCfS_ global
+_Z4mulfCfS_ global
+_Z6addsubCdS_ global
+_ZN7ComplexIdEC2ECd weak comdat
+_ZN7ComplexIdEC2Edd weak comdat
+_ZNK7ComplexIdE7builtinEv weak comdat
+_ZdvIdE7ComplexIT_ERKS2_S4_ weak comdat
+_ZmlIdE7ComplexIT_ERKS2_S4_ weak comdat
+_ZplIdE7ComplexIT_ERKS2_S4_ weak comdat
+main global

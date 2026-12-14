@@ -1,0 +1,6 @@
+id B17
+title Character input follows numeric input without a whitespace policy
+phase syntax
+expect 5 warning (newline|white.?space|remaining.*character|leftover).*|%c.*(consume|skip)
+known-gap x86_64-linux-gnu Optional pedagogical heuristic only: consuming newline with %c can be intentional. Demonstration requires input such as 12 followed by newline; no automatic whitespace insertion.
+known-gap aarch64-linux-gnu Optional pedagogical heuristic only: consuming newline with %c can be intentional. Demonstration requires input such as 12 followed by newline; no automatic whitespace insertion.

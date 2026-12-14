@@ -1,0 +1,11 @@
+vtest-expect exit=0
+once 1 1 1 calls 1
+construct 10
+counted 10 10
+constant 7 8
+reference 42 calls 2
+loop 10
+loop 10
+loop 10
+destroy constant 9
+destroy 10

@@ -1,0 +1,6 @@
+_ZN8Registry4noneEv global
+_ZN8RegistryC2Ev weak comdat
+_ZNK8Registry3sumERKNS_5EntryE global
+_ZNK8Registry4findEi global
+_ZNK8Registry5totalEv global
+main global

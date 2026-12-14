@@ -1,0 +1,8 @@
+_Z5twiceITk4WideiEiT_ weak comdat
+_ZN1BcvDcEv weak comdat
+_ZN1CC2Ev weak comdat
+_ZN1CcvPDaEv weak comdat
+_ZN1S4plusIiEEiT_ weak comdat
+_ZN1SC2ITk4WideiEET_ weak comdat
+_ZNK1AcvDaEv weak comdat
+main global

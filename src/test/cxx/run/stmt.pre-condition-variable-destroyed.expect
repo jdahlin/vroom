@@ -1,0 +1,35 @@
+vtest-expect exit=0
+make 1 0
+else
+drop 1 0
+make 2 1
+then
+drop 2 1
+make 3 7
+drop 3 7
+make 4 3
+for 3
+drop 4 3
+make 5 2
+drop 5 2
+make 6 1
+for 1
+drop 6 1
+make 7 0
+drop 7 0
+make 8 3
+drop 8 3
+make 9 2
+while 2
+drop 9 2
+make 10 1
+drop 10 1
+make 11 1
+one 1
+drop 11 1
+make 12 2
+drop 12 2
+make 13 3
+other
+drop 13 3
+29 13

@@ -1,0 +1,26 @@
+_ZL11last_delete local
+_ZL11pool_arrays local
+_ZL4gone local
+_ZL5countm local
+_ZL5noted local
+_ZL5order local
+_ZL6cookiePv local
+_ZL7next_id local
+_ZL8last_new local
+_ZN4OnlyD2Ev weak comdat
+_ZN4WideC2Ev weak comdat
+_ZN4WideD2Ev weak comdat
+_ZN5BuiltC2Ev weak comdat
+_ZN6PooledC2Ev weak comdat
+_ZN6PooledD2Ev weak comdat
+_ZN6PooleddaEPv weak comdat
+_ZN6PoolednaEm weak comdat
+_ZN7TrackedC2Ev weak comdat
+_ZN7TrackedD2Ev weak comdat
+_ZdaPv global
+_ZdaPvm global
+_ZdlPv global
+_ZdlPvm global
+_Znam global
+_Znwm global
+main global

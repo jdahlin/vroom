@@ -1,0 +1,5 @@
+_ZN1BC2Ev weak comdat
+_ZN7BuffersI1BLi3EE4makeEi weak comdat
+_ZN7BuffersI1BLi3EEC2Ev weak comdat
+_ZNK7BuffersI1BLi3EE3getEv weak comdat
+main global

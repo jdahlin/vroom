@@ -1,4 +1,4 @@
-// Cases for bench/cxx-lambda-escape.py (--selftest): the check reports exactly
+// Cases for vtest check lambda-escape (--selftest): the check reports exactly
 // the lines marked "escapes: KIND" and nothing else.  Compiled, never run.
 using size = decltype(sizeof 0);
 inline void *operator new(size, void *p) noexcept { return p; }

@@ -1,0 +1,6 @@
+_ZN1SIiE1fE1WIPKiES4_ weak comdat
+_ZN1WIPKiEC2ES1_ weak comdat
+_ZN1WIPiEC2ES0_ weak comdat
+_ZmiIPKiEDTmidtfp_2i_dtfp0_2i_ERK1WIS1_ERKS3_IT_E weak comdat
+_ZmiIPiEDTmidtfp_2i_dtfp0_2i_ERK1WIPKiERKS2_IT_E weak comdat
+main global

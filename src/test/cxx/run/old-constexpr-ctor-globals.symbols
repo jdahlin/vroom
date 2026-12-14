@@ -1,0 +1,8 @@
+_Z4makei global
+_Z4picki global
+_ZL2g3 local
+_ZN1O4lessE weak comdat
+_ZN1O7greaterE weak comdat
+_ZN1OC2E1R weak comdat
+_Zeq1OS_ weak comdat
+main global

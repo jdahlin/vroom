@@ -1,0 +1,13 @@
+_Z5checkIiET_S0_ weak comdat
+_Z6callitIZN7Fixture3runEvEUlR4RespE_EiT_ weak comdat
+_ZN4NameC2Ei weak comdat
+_ZN4PairI4Name5FlagsECI2St4pairIS0_S1_EIRS0_RS1_EEOT_OT0_ weak comdat
+_ZN4Resp6defineE8DenseMapI4Name5FlagsE weak comdat
+_ZN5FlagsC2Ei weak comdat
+_ZN7Fixture3runEv weak comdat
+_ZN7FixtureC2Ev weak comdat
+_ZN8DenseMapI4Name5FlagsEC2ESt16initializer_listI4PairIS0_S1_EE weak comdat
+_ZNKSt16initializer_listI4PairI4Name5FlagsEE4sizeEv weak comdat
+_ZNSt4pairI4Name5FlagsEC2IRS0_RS1_EEOT_OT0_ weak comdat
+_ZZN7Fixture3runEvENKUlR4RespE_clES1_ weak comdat
+main global

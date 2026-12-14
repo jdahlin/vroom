@@ -1,0 +1,20 @@
+_ZN2Sw4CaseIcRZ4mainE3$_0EERS_OT0_ local
+_ZN2Sw4CaseIclJERZ4mainE3$_0EERS_OT2_ local
+_ZN2Sw4CaseIiRZ4mainE3$_0EERS_OT0_ local
+_ZN2Sw4CaseIicJlERZ4mainE3$_0EERS_OT2_ local
+_ZN2Sw4CaseIlRZ4mainE3$_0EERS_OT0_ local
+_ZN2SwC2Ev weak comdat
+_ZN3DerC2Ev weak comdat
+_ZN3Sw2I3DerE4CaseIcRZ4mainE3$_0EERS0_OT0_ local
+_ZN3Sw2I3DerE4CaseIcsJlERZ4mainE3$_0EERS0_OT2_ local
+_ZN3Sw2I3DerE4CaseIiRZ4mainE3$_0EERS0_OT0_ local
+_ZN3Sw2I3DerE4CaseIicJslERZ4mainE3$_0EERS0_OT2_ local
+_ZN3Sw2I3DerE4CaseIlRZ4mainE3$_0EERS0_OT0_ local
+_ZN3Sw2I3DerE4CaseIsRZ4mainE3$_0EERS0_OT0_ local
+_ZN3Sw2I3DerE4CaseIslJERZ4mainE3$_0EERS0_OT2_ local
+_ZN3Sw2I3DerEC2Ev weak comdat
+_ZZ4mainENK3$_0clIcEEDaT_ local
+_ZZ4mainENK3$_0clIiEEDaT_ local
+_ZZ4mainENK3$_0clIlEEDaT_ local
+_ZZ4mainENK3$_0clIsEEDaT_ local
+main global

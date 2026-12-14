@@ -1,0 +1,6 @@
+_ZN4NodeC2Ei weak comdat
+_ZN4NodenwEmR5Arenam weak comdat
+_ZN5Arena3getEmm weak comdat
+_ZN5ArenaC2Ev weak comdat
+_ZNK4Node3getEv weak comdat
+main global

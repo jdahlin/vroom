@@ -168,6 +168,8 @@ int macros_dump(pp::Context *p, char **out, size_t *len);
 void header_cache_statistics_format(char *buf, size_t n);
 /* errors reported so far */
 int error_count(const pp::Context *p);
+/* the descriptor diagnostics are written to (the job's errfd; stderr when it has none) */
+int diagnostic_fd(const pp::Context *p);
 int diag_pragma_active(const pp::Context *p);
 int diag_pragma_count(
     const pp::Context *p); /* #pragma diagnostic transitions so far */

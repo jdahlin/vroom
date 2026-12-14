@@ -1,0 +1,12 @@
+_Z4makej global
+_ZN2V1C2ERK4Elem weak comdat
+_ZN3RefC2E5child weak comdat
+_ZN3RefC2Ev weak comdat
+_ZN4BaseCI23RefE5child weak comdat
+_ZN4ElemC2Ej weak comdat
+_ZN4ElemC2Ev weak comdat
+_ZN5ExtraI2V1ECI23RefE5child weak comdat
+_ZN5childC2Ev weak comdat
+_ZNK4Elemcv5childEv weak comdat
+_ZNK4ElemcvbEv weak comdat
+main global

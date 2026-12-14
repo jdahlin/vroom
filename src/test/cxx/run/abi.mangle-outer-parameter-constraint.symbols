@@ -1,0 +1,5 @@
+_ZN1n3boxIlEC2IJlEQ4consIT_DpTL0__EEEiDpOT_ weak comdat
+_ZN1n4viewIiE1fIiEEiT_Qoo4convITL0__NS0_IS3_EEE4convIS4_S3_E weak comdat
+_ZN1n4viewIiE1gIiEEiT_Q4convITL0__KS3_E weak comdat
+_ZN1n4viewIiEC2IRiQaa4convITL0__RT_E4convIS6_S6_EEEOS5_ weak comdat
+main global

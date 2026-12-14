@@ -1,0 +1,4 @@
+_ZN1C4makeEv weak comdat
+_ZNK1C4keptEv weak comdat
+_ZNK1C7outsideEv global
+main global

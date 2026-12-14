@@ -1,0 +1,5 @@
+_ZN1BC2Ei weak comdat
+_ZN1D4makeEi weak comdat
+_ZN1D6bracedEi weak comdat
+_ZNK1B3getEv weak comdat
+main global

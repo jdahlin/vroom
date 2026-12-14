@@ -1,0 +1,15 @@
+_Z3getI1BiET0_RKT_MS2_S1_ weak comdat
+_Z4callI1BEiRT_MS1_FiiEi weak comdat
+_ZL5calls local
+_ZN1B1fEv weak comdat
+_ZN1B1vEi weak comdat
+_ZN1BC2Ev weak comdat
+_ZN1D1vEi weak comdat
+_ZN1DC2Ev weak comdat
+_ZNK1B1gEv weak comdat
+_ZTV1B weak comdat
+_ZTV1D weak comdat
+bj global
+di global
+dz global
+main global

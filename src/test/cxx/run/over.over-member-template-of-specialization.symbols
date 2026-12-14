@@ -1,0 +1,7 @@
+_ZL5applyPFiliEl local
+_ZN3sps4SpecIN2ci4BootEFviiEE8dispatchIcEEiT_i weak comdat
+_ZN3sps4SpecIN2ci4BootEFviiEE8dispatchIlEEiT_i weak comdat
+_ZN3sps4SpecIN2ci4BootEFviiEE8dispatchIsEEiT_i weak comdat
+_ZN5ProxyC2EPFiciEi weak comdat
+_ZNK5Proxy3runEc weak comdat
+main global

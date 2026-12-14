@@ -14,6 +14,8 @@
 #include <stdint.h>
 #include <string.h>
 #include "common/intern.h"
+namespace codegen
+{
 
 /* Interning already stores the first 16 bytes as padded words. Compare short
  * literal identifiers without rescanning their spelling or interning again.
@@ -43,4 +45,5 @@ static inline bool codegen_identifier_is_equal(uint32_t id, const char *literal,
 #define CODEGEN_IDENTIFIER_IS(id, literal)                                     \
     codegen_identifier_is_equal((id), (literal), sizeof(literal) - 1)
 
+} // namespace codegen
 #endif

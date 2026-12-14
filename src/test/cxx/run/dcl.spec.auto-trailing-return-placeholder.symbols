@@ -1,0 +1,10 @@
+_Z4halfIiEDaT_ weak comdat
+_Z5twicei global
+_Z6memberI5ScaleiEMT_FDaT0_Ev weak comdat
+_ZN4Pair3refEv weak comdat
+_ZN4Pair4sameEv weak comdat
+_ZN5Scale6scaledEi weak comdat
+_ZNK4Pair3sumEv weak comdat
+deduced global
+explicit_ global
+main global

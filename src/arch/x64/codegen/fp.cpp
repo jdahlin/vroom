@@ -1,6 +1,8 @@
 /* vcc code generator, x86-64: the x87 instruction record that VIR's lowering
  * of long double uses (x64-internal.h). */
 #include "x64-internal.h"
+namespace codegen
+{
 
 /* an x87 instruction, with its memory operand l (NULL: none) */
 VPRIV void x64_x87(CodegenContext *e, int xf, const CodegenLvalue *l, int sz)
@@ -35,3 +37,4 @@ VPRIV void x64_x87(CodegenContext *e, int xf, const CodegenLvalue *l, int sz)
         i->reference = ref;
     }
 }
+} // namespace codegen

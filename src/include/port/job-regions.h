@@ -35,6 +35,7 @@
 #ifndef VCC_PORT_JOB_REGIONS_H
 #define VCC_PORT_JOB_REGIONS_H
 
+#include <algorithm>
 #include <atomic>
 #include "port/memory.h"
 #include "port/sync.h"
@@ -109,7 +110,7 @@ static inline VUSE VNONNULL(1) void *job_region_acquire(port::JobRegion *r,
 {
     if (r->cap < n || r->busy) [[unlikely]] {
         if (r->p) {
-            VASAN_UNPOISON(r->p, r->cap);
+            common::asan_unpoison(r->p, r->cap);
             port::memory_unmap(r->p, r->cap);
         }
         n = (n + VJOB_REGION_PAGE - 1) & ~(VJOB_REGION_PAGE - 1);
@@ -141,8 +142,7 @@ static inline void job_region_release(port::JobRegion *r, size_t used)
         return;
     }
     used = (used + VJOB_REGION_PAGE - 1) & ~(VJOB_REGION_PAGE - 1);
-    if (used > r->cap)
-        used = r->cap;
+    used = std::min(used, r->cap);
     if (used <= port::job_region_keep_bytes) {
         memset(r->p, 0, used);
     } else {

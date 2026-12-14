@@ -1,0 +1,22 @@
+_ZL5firstRK1A local
+_ZL5truthRK1B local
+_ZL6as_intRK1B local
+_ZL7as_longRK1B local
+_ZN1AC2Ev weak comdat
+_ZN1BC2Ev weak comdat
+_ZN1CC2Ev weak comdat
+_ZN1DC2Ev weak comdat
+_ZN1EC2Ev weak comdat
+_ZNK1BcvbEv weak comdat
+_ZNK1BcviEv weak comdat
+_ZNK1BcvlEv weak comdat
+_ZNK1CcvPKcEv weak comdat
+_ZNK1DcvbEv weak comdat
+_ZNK1DcviEv weak comdat
+_ZNK1EcvlEv weak comdat
+_ZTV1A weak comdat
+_ZTV1B weak comdat
+_ZTV1C weak comdat
+_ZTV1D weak comdat
+_ZTV1E weak comdat
+main global

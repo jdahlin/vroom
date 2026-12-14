@@ -1,0 +1,3 @@
+_ZN1S3useEv weak comdat
+_ZN1S4makeEv weak comdat
+main global

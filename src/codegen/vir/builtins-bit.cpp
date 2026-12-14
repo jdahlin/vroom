@@ -3,6 +3,8 @@
 #include "../walk/walk.h"
 #include "../walk/proto.h"
 #include "preir.h"
+namespace codegen
+{
 
 /* Keep baseline x86 population counts in SSA so the allocator can place the
  * intermediates and the optimizer can simplify constant and masked inputs. */
@@ -81,8 +83,6 @@ static uint32_t virbuild_bswap(CodegenContext *e, vir::Type ty, uint32_t x)
     return virbuild_insn_append(e, vir::Op::Bswap, ty, 0, x, 0, 0);
 }
 
-namespace codegen
-{
 /* ffs: 0 for 0, else one more than the trailing zeros */
 static uint32_t virbuild_find_first_set(CodegenContext *e, vir::Type ty,
                                         uint32_t x)
@@ -103,7 +103,6 @@ static uint32_t virbuild_find_first_set(CodegenContext *e, vir::Type ty,
                              virbuild_constant_integer(e, ty, 1), 0);
     return virbuild_insn_append(e, vir::Op::Select, ty, 0, nz, t, zero);
 }
-} // namespace codegen
 
 VPRIV CodegenValue virbuild_bitop(CodegenContext *e, int bi, int size,
                                   CodegenValue a)
@@ -149,3 +148,4 @@ VPRIV CodegenValue virbuild_bitop(CodegenContext *e, int bi, int size,
     return VCC_LITERAL(CodegenValue, .kind = CodegenValueRegister,
                        .register_number = (uint8_t)r);
 }
+} // namespace codegen

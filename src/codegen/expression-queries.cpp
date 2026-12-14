@@ -8,6 +8,8 @@
  * prepass; they read the AST only.
  */
 #include "codegen-internal.h"
+namespace codegen
+{
 
 VPRIV bool codegen_type_is_pointer_to_vla(cc::Context *c,
                                           cc::AstQualifiedType ptr)
@@ -45,3 +47,4 @@ VPRIV uint32_t codegen_call_direct_callee(cc::Context *c, uint32_t fn,
                                   codegen_symbol_canonical(c, f->a));
     return codegen_symbol_canonical(c, f->a);
 }
+} // namespace codegen

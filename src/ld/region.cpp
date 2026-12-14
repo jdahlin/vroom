@@ -59,7 +59,7 @@ VPRIV void region_unmap(const void *p, size_t n)
                 ld::file_maps[i].p = nullptr; /* done: not again at the end */
     }
     if (!ld::keep_mappings) {
-        VASAN_UNPOISON(p, n);
+        common::asan_unpoison(p, n);
         port::memory_unmap(VUNCONST(void *, p), n);
     }
 }
@@ -102,11 +102,11 @@ VPRIV void *region_alloc(size_t n)
         ld::region_current = reinterpret_cast<uint8_t *>(b) + 32;
         ld::region_end = reinterpret_cast<uint8_t *>(b) + bs;
         /* ASan: what the block has not handed out yet is poisoned */
-        VASAN_POISON(ld::region_current, bs - 32);
+        common::asan_poison(ld::region_current, bs - 32);
     }
     void *p = ld::region_current;
     ld::region_current += n;
-    VASAN_UNPOISON(p, asked);
+    common::asan_unpoison(p, asked);
     (void)asked;
     return p;
 }

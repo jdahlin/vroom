@@ -1,0 +1,19 @@
+_ZL5freshi local
+_ZN5takerC2E4mode weak comdat
+_ZN6canvas3getEv weak comdat
+_ZN6canvasC2Ev weak comdat
+_ZN6locked4lockEv global
+_ZN6locked6unlockEv weak comdat
+_ZN6lockedC2Ev weak comdat
+_ZN7no_draw3getEv global
+_ZN7no_drawC2Ev weak comdat
+_ZN8enforcerI6canvasEC2Ev weak comdat
+_ZN8lockable4lockEv weak comdat
+_ZN8lockable6unlockEv weak comdat
+_ZN8lockableC2Ev weak comdat
+_ZTV6canvas weak comdat
+_ZTV6locked global
+_ZTV7no_draw global
+_ZTV8enforcerI6canvasE weak comdat
+_ZTV8lockable weak comdat
+main global

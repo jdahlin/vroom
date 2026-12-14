@@ -666,7 +666,7 @@ CC_PRIVATE uint32_t literal_string_build(
                 c, t->loc, "translation unit too large (front-end heap full)");
         }
         /* decoded in place, allocated after: addressable under ASan */
-        VASAN_UNPOISON(buf + n, sl * 4 + 16);
+        common::asan_unpoison(buf + n, sl * 4 + 16);
 
         while (*s != '"')
             s++;

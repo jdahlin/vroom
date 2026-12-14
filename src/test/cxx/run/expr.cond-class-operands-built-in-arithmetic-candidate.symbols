@@ -1,0 +1,10 @@
+_ZN4fileI6headerE10real_mixedEb weak comdat
+_ZN4fileI6headerE4realEPK7section weak comdat
+_ZN4fileI6headerEC2Ev weak comdat
+_ZN6headerC2Ev weak comdat
+_ZN6packedIjEC2Ej weak comdat
+_ZN6packedItEC2Et weak comdat
+_ZN7sectionC2Ev weak comdat
+_ZNK6packedIjEcvjEv weak comdat
+_ZNK6packedItEcvtEv weak comdat
+main global

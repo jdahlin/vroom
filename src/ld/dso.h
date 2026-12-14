@@ -18,6 +18,7 @@ struct Dso {
     const uint16_t *versym; /* per .dynsym entry, or NULL */
     const char **vername;   /* verdef index -> name (NULL: none) */
     uint32_t nver;
+    uint16_t machine; /* e_machine */
     bool as_needed;
     std::atomic<bool> used; /* some symbol resolved to it */
 };

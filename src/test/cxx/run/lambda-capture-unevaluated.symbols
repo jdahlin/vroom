@@ -1,0 +1,7 @@
+_Z1fi global
+_ZN1SC2Ev weak comdat
+_ZNK1S1aMUlvE_clEv weak comdat
+_ZNK3$_0clEi local
+_ZNK3$_1clEv local
+main global
+zero global

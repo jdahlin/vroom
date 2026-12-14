@@ -1,0 +1,5 @@
+_Z4makev global
+_Z5makeAv global
+_ZN1D5countE global
+_ZN1DD2Ev weak comdat
+main global

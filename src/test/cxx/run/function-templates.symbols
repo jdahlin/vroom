@@ -1,0 +1,27 @@
+_Z11swap_valuesIdEvRT_S1_ weak comdat
+_Z11swap_valuesIiEvRT_S1_ weak comdat
+_Z12twice_largerIiET_S0_S0_ weak comdat
+_Z3addIdiET_S0_T0_ weak comdat
+_Z3addIidET_S0_T0_ weak comdat
+_Z3addIiiET_S0_T0_ weak comdat
+_Z3sumIdET_PKS0_i weak comdat
+_Z3sumIiET_PKS0_i weak comdat
+_Z4cubeIiET_S0_ weak comdat
+_Z5powerIdET_S0_i weak comdat
+_Z5powerIiET_S0_i weak comdat
+_Z6largerIcET_S0_S0_ weak comdat
+_Z6largerIdET_S0_S0_ weak comdat
+_Z6largerIiET_S0_S0_ weak comdat
+_Z6largerIlET_S0_S0_ weak comdat
+_Z7convertIciET_T0_ weak comdat
+_Z7convertIidET_T0_ weak comdat
+_Z7size_ofIRlEiOT_ weak comdat
+_Z7size_ofIcEiOT_ weak comdat
+_Z7size_ofIiEiOT_ weak comdat
+_ZL9field_sumI4pairEiRKT_ local
+_ZN4math5inner6negateIsEET_S2_ weak comdat
+_ZN4math6squareIdEET_S1_ weak comdat
+_ZN4math6squareIiEET_S1_ weak comdat
+_ZN4math6squareIlEET_S1_ weak comdat
+_ZN4math7squaresEv global
+main global

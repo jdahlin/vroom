@@ -1,0 +1,5 @@
+_ZN1F3getEv weak comdat
+_ZN1O4makeEv weak comdat
+_ZN6HolderC2Ev weak comdat
+_ZN7DerivedC2Ev weak comdat
+main global

@@ -4,6 +4,8 @@
  */
 #include "../codegen-internal.h"
 #include "common/fail.h"
+namespace codegen
+{
 
 VPRIV bool record_slot_values_begin(RecordSlotValues *s, uint32_t cells)
 {
@@ -72,3 +74,4 @@ VPRIV bool record_slot_value_is_dead(const RecordSlotValues *s, uint32_t cell,
 {
     return !escaped && !s->values[cell].loads;
 }
+} // namespace codegen

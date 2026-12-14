@@ -1,5 +1,7 @@
 /* Monotone backward may-liveness with explicit edge/work budget. */
 #include "../codegen-internal.h"
+namespace codegen
+{
 
 static bool em_flow_live_grow(EmFlowLive *live, uint32_t blocks)
 {
@@ -114,3 +116,4 @@ VPRIV void em_flow_live_free(EmFlowLive *live)
     free(live->queued);
     memset(live, 0, sizeof(*live));
 }
+} // namespace codegen

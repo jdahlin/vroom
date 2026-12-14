@@ -1,0 +1,9 @@
+_Z4statPKcP4stat global
+_ZN1A3getEv weak comdat
+_ZN1M2moE global
+_ZN1M2szEv global
+_ZN1M2upE global
+_ZN1N1SE global
+_ZN1N2fpE global
+_ZN1N4sizeEv global
+main global

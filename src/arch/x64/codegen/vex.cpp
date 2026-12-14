@@ -8,6 +8,8 @@
 #include "common/fail.h"
 #include "common/scoped-cleanup.h"
 #include "x64-internal.h"
+namespace codegen
+{
 
 enum {
     X64VexSame,  /* the same operands */
@@ -135,3 +137,4 @@ VPRIV void x64_vex_rewrite(common::Tbuf *b, size_t from)
         p = next;
     }
 }
+} // namespace codegen

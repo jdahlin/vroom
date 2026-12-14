@@ -8,6 +8,8 @@
 #include "preir.h"
 #include "../../arch/x64/codegen/x64-internal.h"
 #include "common/span.h"
+namespace codegen
+{
 
 /* ---------------- conversions ---------------- */
 
@@ -762,8 +764,6 @@ VPRIV CodegenValue virbuild_wide_pack(CodegenContext *e, uint32_t lo,
                        .register_number = (uint8_t)(virbuild_laddr(e, &at)));
 }
 
-namespace codegen
-{
 VPRIV void virbuild_wide_unpack(CodegenContext *e, CodegenValue v,
                                 uint32_t words[2])
 {
@@ -787,7 +787,6 @@ VPRIV void virbuild_wide_unpack(CodegenContext *e, CodegenValue v,
     if (v.kind == CodegenValueRegister)
         virbuild_tfree(e, v.register_number);
 }
-} // namespace codegen
 using codegen::virbuild_wide_unpack;
 
 VPRIV CodegenValue virbuild_wconst(CodegenContext *e, I128 v)
@@ -2759,8 +2758,6 @@ static bool virbuild_gather_builtin(CodegenContext *e, uint32_t n,
    the result and the operands in one frame block at multiples of 16 (the
    result first), its address in rdi, then an asm of the code
    (x64_x86_stencil_append) that clobbers what a call does */
-namespace codegen
-{
 static CodegenValue virbuild_x86_stencil(CodegenContext *e, uint32_t n)
 {
     cc::Context *c = e->compile_context;
@@ -2812,7 +2809,6 @@ static CodegenValue virbuild_x86_stencil(CodegenContext *e, uint32_t n)
         return codegen_value_constant(0);
     return virbuild_walk_lvalue_reload(e, &block, x->ty);
 }
-} // namespace codegen
 
 /* a builtin that is one instruction on vector values: its result in a
    temporary, as the walker holds vectors */
@@ -4102,3 +4098,4 @@ VPRIV CodegenValue virbuild_fbits(CodegenContext *e, CodegenValue v, int size)
     return VCC_LITERAL(CodegenValue, .kind = CodegenValueRegister,
                        .register_number = (uint8_t)r);
 }
+} // namespace codegen

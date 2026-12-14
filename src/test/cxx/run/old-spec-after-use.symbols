@@ -1,0 +1,11 @@
+_Z3viaRK1S global
+_Z5orderi global
+_Z5signsi global
+_ZN1VC2EPKc weak comdat
+_ZN2TrIcE7compareEPKcS2_m weak comdat
+_ZN3OrdC2Ei weak comdat
+_ZNK1Scv1VEv weak comdat
+_ZNK2SVIc2TrIcEE3cmpES2_ weak comdat
+_ZNK3Ord5valueEv weak comdat
+copies global
+main global

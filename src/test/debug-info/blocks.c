@@ -1,4 +1,4 @@
-/* bench/debug-values.py: two blocks' variables of one name are told apart */
+/* vtest suite debug-values: two blocks' variables of one name are told apart */
 static int total;
 __thread int per_thread = 3;
 static __thread long hidden_per_thread = 4;

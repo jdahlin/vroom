@@ -1,0 +1,4 @@
+_ZN1s7ClearOp1mEv weak comdat
+_ZN1s7ClearOpC2Ei weak comdat
+_ZN4GrOp4MakeIN1s7ClearOpEEEPT_v weak comdat
+main global

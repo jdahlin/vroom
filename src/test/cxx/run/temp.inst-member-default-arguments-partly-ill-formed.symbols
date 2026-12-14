@@ -1,0 +1,6 @@
+_ZN1EC2Ev weak comdat
+_ZN1HC2Ei weak comdat
+_ZN1MC2Ei weak comdat
+_ZN3MapI1H1EEC2EiRKS0_RKS1_ weak comdat
+_ZNK3MapI1H1EE3getEiRKS0_i weak comdat
+main global

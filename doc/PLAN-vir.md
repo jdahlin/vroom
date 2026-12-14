@@ -192,7 +192,7 @@ fixpoints without a budget (the same rule as `codegen/flow/`).
 |---|-------------|-----------|
 | V0 | **Background and plan.** `RESEARCH-vir.md`, `PLAN-vir.md` | Reviewed by Johan |
 | V1 | **Format and tools.** `vir.h`, printer, parser, verifier, interpreter, `virtest`, `fuzz-vir` | Write-read-write identical on all tests; the verifier rejects a set of mutations; default build byte-identical (`vbench.py check`) |
-| V2 | **Builder and simplest lowering on x86-64.** The walker against `vir_*`; lowering where every value lives in a stack slot; behind a switch (then `VCC_VIR=1`); fallback per function | With VIR on: `bench/vcc-x86.py`, `vcc-abi.py --target x86_64`, gcc-torture the same passes as without; coverage reported per corpus; without the flag byte-identical |
+| V2 | **Builder and simplest lowering on x86-64.** The walker against `vir_*`; lowering where every value lives in a stack slot; behind a switch (then `VCC_VIR=1`); fallback per function | With VIR on: `vtest suite gcc`, `vcc-abi.py --target x86_64`, gcc-torture the same passes as without; coverage reported per corpus; without the flag byte-identical |
 | V3 | **Coverage.** Bit-fields, records in calls, varargs, atomics, floating point, switch (the walker's lowering), computed goto | Coverage ≥ 95 % of PostgreSQL's functions and of vcc's own; the x86 kernel boots with VIR on (asm functions take the ordinary path); objtool without warnings |
 | V4 | **Register allocation.** Next-use chains backward, greedy assignment forward, fixed registers, parallel moves per edge, `vir_alloc_check` | Instructions on a fixed set of TUs below today's `-O2`; allocator time and counters (spills, reloads, moves) reported separately; the check green on the tests and `fuzz-vir` |
 | V5 | **Passes.** Simplification, value numbering, store-to-load forwarding, dead code | Per pass: interpreter equivalence, instructions and `vbench.py` time before and after, in the plan |
@@ -203,7 +203,7 @@ fixpoints without a budget (the same rule as `codegen/flow/`).
 
 "VIR 1.0" is the format and semantics as they look when V7 passes.
 
-V1 generator: `bench/virgen.py --seed=N --size=N` gives deterministic
+V1 generator: vtest suite vir --seed=N --size=N` gives deterministic
 integer programs with initialized stack slots and branches. 101 cases,
 including maximum size, are verified and written-read-written under ASan CI.
 This is a first part: floating point, calls, more control flow, `virrun` and
@@ -235,7 +235,7 @@ equivalence testing remain. Generated programs use no external calls.
   only at V4.
 - **`LO` is not pure.**  `wkarg` and parts of `walk.h` are SysV-specific.
   VIR inherits that until arm64 moves; V6 depends on that move.
-- **Where x86-64 is tested.**  `bench/vcc-x86.py` runs on an x86-64 host.
+- **Where x86-64 is tested.**  `vtest suite gcc` runs on an x86-64 host.
   V2-V5 need that machine (or V6 taken first, which requires arm64 on `LO`).
 - **Immediately undefined instead of poison** makes flagged instructions
   impossible to speculate without clearing the flag.  A deliberate limit.
@@ -2244,7 +2244,7 @@ remainder-loop checks. A counter in `cl` must survive even when the result
 gets `rcx`; the regression tests this specifically. SIMD is for now written
 as opaque `X_RAW` records: correct but conservative for the post-optimizer.
 
-`bench/vcc-vir-x86.py` requires nine actually lowered functions and five
+`vtest suite vir-x86` requires nine actually lowered functions and five
 loops with SSE2 instructions; they run both with and without vectorization,
 via clang's assembler and our own object path. The test compares one and six
 emitter threads and requires identical `-O0/-O1` text with VIR off/on. Unity,
@@ -2473,7 +2473,7 @@ Done: `src/vir/` (module `vir_SRC`, its own unity TU, linked only into
 opcode table that the printer, parser and verifier share), construction with
 hash-consed constants, `vir_cfg`, `vir_dom` (Cooper-Harvey-Kennedy, pre/post
 per block), `vir_uses`, `vir_canon`, `print.c`, `parse.c`, `verify.c` (all 27
-rules of SPEC section 12), the tool `virtest` and `bench/vir-test.py`.
+rules of SPEC section 12), the tool `virtest` and `vtest suite vir`.
 SPEC corrected to draft 0.4 in its own commit (list in the PR).
 
 - **Tests:** 118/118 (`src/test/vir/`): 9 operation files where every
@@ -2579,7 +2579,7 @@ in V1 changed.
 - **Default build unchanged:** `bench/vbench.py check --quick` 66/66
   identical to the snapshot (`2d122cf1`) and to the commit before it
   (`1327df46`); against the merge base with `main` 15 differ, from the
-  unmerged branches below this one, not from it.  `bench/vir-test.py`
+  unmerged branches below this one, not from it.  `vtest suite vir`
   118/118.
 
 ### V4, webs (2026-11-12): block parameter and argument as one variable
@@ -3501,7 +3501,7 @@ from #125:
   through VIR with the checker 2103/2103, inline 85/85, vcc 300/300 direct,
   TSVC 151/151, sqlite same hash.
 - **x86-64 (2026-11-13):** the rule in `vw_ifconv` first applied to all
-  targets and broke `bench/vcc-vir-x86.py` in CI (the tsan job runs on
+  targets and broke `vtest suite vir-x86` in CI (the tsan job runs on
   x86-64): the test requires that maxval, maxindex and lastnegative are
   vectorized there, as ordered reductions of exactly the `select`s the rule
   removed.  The rule no longer applies to x86-64, as the one in `vec.inc`.
@@ -3643,7 +3643,7 @@ GCC and LLVM comparisons used in the investigation.
 
 Merge med main behåller smala x86-atomics och POPCNT. Linux-räknarnas
 perf-deskriptorer stängs nu vid trådslut (även gruppmedlemmen), och öppnas
-med CLOEXEC. `bench/vperf-test.py` mockar perf-syscalls och kontrollerar
+med CLOEXEC. `src/test/codegen-units/perf-lifecycle.cpp` (ctest `unit-perf-lifecycle`; var `bench/vperf-test.py`) mockar perf-syscalls och kontrollerar
 40 trådar, inklusive fel vid andra öppningen. Verifierat: bygge `-j 6`,
 vir-test 133/133, VIR-regressioner 56/56 med verifierare och allokeringscheck,
 samt vcc-vir-x86 (assembly och egna objekt vid -O2/-O3).

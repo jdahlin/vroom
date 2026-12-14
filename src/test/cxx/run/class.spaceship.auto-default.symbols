@@ -1,0 +1,4 @@
+_ZNK4BitsssERKS_ weak comdat
+_ZNSt15strong_ordering5equalE weak comdat
+_ZSteqSt15strong_orderingi weak comdat
+main global

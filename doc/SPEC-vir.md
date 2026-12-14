@@ -1019,7 +1019,7 @@ and reported separately.
   256- and 512-bit vector types.
 - The step limit defaults to 10^6.
 
-`bench/vir-run-check.py` checks it against compiled code: every suite
+`vtest suite vir-run-check` checks it against compiled code: every suite
 function it runs without `outside`, `addresses` or `unwritten` is called
 natively with the same arguments and must return the same bits.
 
@@ -1400,7 +1400,7 @@ x86-like constraints) until V2 brings real input.
 |---|---|
 | `virtest [--no-verify] [--bless] [--passes A,B,...] FILE` | Parse, run the passes named in the file (`canon` and the registry's, 14.0) or by `--passes` (which overrides the file), verify before the first registry pass and after each pass (`@f bN.I: after PASS: RULE: message`; the first failure stops that function), print, and parse and print the result again (11.1); `--equiv` adds 13.9 (with the interpreter); `--bless` rewrites the expected output |
 | `virrun FILE` | Section 13 (not implemented) |
-| `bench/virgen.py` | Generated integer and control-flow units; `bench/virgen-test.py` checks that they verify and round-trip |
+| `vtest suite vir` | Generated integer and control-flow units; `vtest suite vir` checks that they verify and round-trip |
 | `vpp -fvir-dump=...` | 11.7 |
 | `src/test/fuzz/fuzz-vir` (not implemented) | libFuzzer over the parser, verifier, passes and interpreter: parse must not crash; a verified function must stay verified and equivalent after each pass |
 
@@ -1445,9 +1445,9 @@ not UB.  The interpreter's own tests are `test/vir/interpret/`. The tests of a p
 `keep-*.vir` (inputs it must not). The tests
 under `test/vir/bad/` must make `virtest` exit with status 1; a file named
 `bad/RULE-name.vir` (`RULE` a rule of section 12) must produce failures of
-exactly that rule. `bench/vir-test.py -j 6` runs them all; `--bless PATTERN`
-rewrites expectations; `--mutate N` runs random mutants of the units and
-requires that `virtest` never crashes.
+exactly that rule. `vtest suite vir -j 6` runs them all; `--bless -k PATTERN`
+rewrites expectations; `vtest suite vir-mutate` (`VTEST_MUTANTS=N`) runs random mutants of the
+units and requires that `virtest` never crashes.
 
 17.2 Required test sets before a step is done:
 - parser/printer: every instruction and flag once; round trip identical;

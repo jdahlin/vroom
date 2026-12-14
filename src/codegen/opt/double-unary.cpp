@@ -5,6 +5,8 @@
  * shared walker and arm64's expression code, which then generate the operand alone.
  */
 #include "../codegen-internal.h"
+namespace codegen
+{
 
 VPRIV uint32_t em_double_unary(CodegenContext *e, uint32_t n)
 {
@@ -32,3 +34,4 @@ VPRIV uint32_t em_double_unary(CodegenContext *e, uint32_t n)
     }
     return 0;
 }
+} // namespace codegen

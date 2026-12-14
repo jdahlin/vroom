@@ -1,0 +1,5 @@
+_ZN4slot7storageC2Ev weak comdat
+_ZN4slot7storageD2Ev weak comdat
+_ZN4slotC2Ev weak comdat
+_ZN4slotD2Ev weak comdat
+main global

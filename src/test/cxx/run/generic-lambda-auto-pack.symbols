@@ -1,0 +1,17 @@
+_Z10apply_tailIiJiEEiT_DpT0_ weak comdat
+_Z10apply_tailIiJiiiEEiT_DpT0_ weak comdat
+_Z10sum_abbrevIJiEEiDpRKT_ weak comdat
+_Z10sum_abbrevIJiiiEEiDpRKT_ weak comdat
+_Z10sum_valuesIiJEEiT_DpT0_ weak comdat
+_Z10sum_valuesIiJiEEiT_DpT0_ weak comdat
+_Z10sum_valuesIiJiiEEiT_DpT0_ weak comdat
+_Z10sum_valuesv global
+_Z13count_unnamedIJEEiiDpOT_ weak comdat
+_Z13count_unnamedIJiiEEiiDpOT_ weak comdat
+_ZZ10apply_tailIiJiEEiT_DpT0_ENKUlOS0_DpRKS1_E_clIRiJiEEEDaS3_S6_ weak comdat
+_ZZ10apply_tailIiJiiiEEiT_DpT0_ENKUlOS0_DpRKS1_E_clIRiJiiiEEEDaS3_S6_ weak comdat
+_ZZ4mainENK3$_0clIiJiEEEDaOT_DpRKT0_ local
+_ZZ4mainENK3$_0clIiJiiiEEEDaOT_DpRKT0_ local
+_ZZ4mainENK3$_1clIJEEEDaDpOT_ local
+_ZZ4mainENK3$_1clIJiiiEEEDaDpOT_ local
+main global

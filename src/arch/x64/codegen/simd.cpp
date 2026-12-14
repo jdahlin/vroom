@@ -11,6 +11,8 @@
 #include "../../../codegen/walk/proto.h"
 #include "common/span.h"
 #include "codegen/x86-stencil.h"
+namespace codegen
+{
 
 /* how an operation is done: op on (xmm a, xmm b), the operands swapped, the
    result inverted; both signs flipped first for an unsigned order */
@@ -825,8 +827,6 @@ static void x64_instruction_append(CodegenContext *e, common::Tbuf *rb,
 }
 /* whether operand i of builtin call n (a stencil or an instruction) is in
    its block (not a constant) */
-namespace codegen
-{
 static bool x64_stencil_operand_in_block(cc::Context *c, uint32_t n, unsigned i)
 {
     const cc::Node *x = N(n);
@@ -837,15 +837,12 @@ static bool x64_stencil_operand_in_block(cc::Context *c, uint32_t n, unsigned i)
                  i == x->c - 2);
     return !(x64_stencil_kinds[x64_stencil_rows[row]].constants & (1u << i));
 }
-} // namespace codegen
 
 VPRIV bool x64_x86_stencil_operand(CodegenContext *e, uint32_t n, unsigned i)
 {
     return codegen::x64_stencil_operand_in_block(e->compile_context, n, i);
 }
 
-namespace codegen
-{
 bool x64_stencil_operands(cc::Context *c, uint32_t n, uint32_t *in_block)
 {
     const cc::Node *x = N(n);
@@ -861,7 +858,6 @@ bool x64_stencil_operands(cc::Context *c, uint32_t n, uint32_t *in_block)
             *in_block |= 1u << i;
     return true;
 }
-} // namespace codegen
 
 /* builtin call n as clang's code for it (VIR's stencil asm): rdi holds the
    block of the result and the operands.  The code runs as a leaf function
@@ -995,13 +991,10 @@ static bool x64_x86_operator_find(const char *mnemonic, uint32_t *code)
     return false;
 }
 
-namespace codegen
-{
 VPRIV bool x64_x86_operator_code(const char *mnemonic, uint32_t *code)
 {
     return x64_x86_operator_find(mnemonic, code);
 }
-} // namespace codegen
 
 /* every lane of a vector of type vt shifted by the constant count */
 VPRIV bool x64_x86_shift_code(CodegenContext *e, int op,
@@ -1066,8 +1059,6 @@ static uint32_t x64_x86_by_count(const char *mnemonic, int count)
 }
 
 /* the instructions of a planned shuffle */
-namespace codegen
-{
 static bool x64_shuffle_instructions(const int *bytes, X64X86Shuffle *out)
 {
     X64ShufflePlan p = x64_shuffle_plan_for(bytes);
@@ -1138,7 +1129,6 @@ static bool x64_shuffle_instructions(const int *bytes, X64X86Shuffle *out)
         out->code |= static_cast<uint32_t>(p.control & 0xff) << 16;
     return true;
 }
-} // namespace codegen
 
 VPRIV bool x64_x86_shuffle_code(CodegenContext *e, const int *bytes,
                                 X64X86Shuffle *out)
@@ -1224,8 +1214,6 @@ VPRIV bool x64_x86_constant_argument(CodegenContext *e, uint32_t n,
 
 /* the code of a builtin of the instruction table that takes vectors (and a
    constant) to a vector; the target must have its feature */
-namespace codegen
-{
 static bool x64_table_code(cc::Context *c, CodegenContext *e, uint32_t n,
                            uint32_t fn, uint32_t *code, unsigned *operands)
 {
@@ -1278,7 +1266,6 @@ static bool x64_table_code(cc::Context *c, CodegenContext *e, uint32_t n,
     }
     return false;
 }
-} // namespace codegen
 
 VPRIV bool x64_x86_builtin_code(CodegenContext *e, uint32_t n, uint32_t *code,
                                 unsigned *operands)
@@ -1318,8 +1305,6 @@ static const struct X64HalvedBuiltin {
 
 /* the code of the half's instruction of such a builtin, node n; the target
    must have AVX2 */
-namespace codegen
-{
 static bool x64_halved_code(cc::Context *c, uint32_t n, uint32_t fn,
                             uint32_t *code, bool *count)
 {
@@ -1347,7 +1332,6 @@ static bool x64_halved_code(cc::Context *c, uint32_t n, uint32_t fn,
         }
     return false;
 }
-} // namespace codegen
 
 VPRIV bool x64_x86_halved_code(CodegenContext *e, uint32_t n, uint32_t *code,
                                bool *count)
@@ -1358,8 +1342,6 @@ VPRIV bool x64_x86_halved_code(CodegenContext *e, uint32_t n, uint32_t *code,
     return codegen::x64_halved_code(e->compile_context, n, fn, code, count);
 }
 
-namespace codegen
-{
 X86Operator x64_operator_of(cc::Context *c, uint32_t n, uint32_t fn)
 {
     X86Operator out;
@@ -1423,7 +1405,6 @@ bool x64_shuffle_of(const int *bytes, X86Shuffle *out)
 {
     return codegen::x64_shuffle_instructions(bytes, out);
 }
-} // namespace codegen
 
 VPRIV int x64_x86_crossing_builtin(CodegenContext *e, uint32_t n)
 {
@@ -1492,3 +1473,4 @@ VPRIV int x64_x86_crossing_builtin(CodegenContext *e, uint32_t n)
         return 3;
     return 0;
 }
+} // namespace codegen

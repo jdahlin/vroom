@@ -1,0 +1,7 @@
+vtest-expect exit=0
+caught
+member
+base
+quiet
+member
+base

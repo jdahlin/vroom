@@ -5,7 +5,7 @@
  * comes from and where that one documents it.  Code that implements one is
  * in ext/VENDOR/ where it can be, and asks behavior.has(extension::NAME);
  * its comment cites the extension as [ext:NAME], which
- * bench/cxx-spec-refs.py checks names a row here.  The syntax an extension
+ * vtest check spec-refs checks names a row here.  The syntax an extension
  * adds is in grammar.inc, and code that parses it quotes those productions
  * as it quotes the standard's.  Where the code cannot be moved out of the
  * standard's, a comment about the extension in general carries the tag

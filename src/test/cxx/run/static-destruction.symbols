@@ -1,0 +1,22 @@
+_GLOBAL__sub_I_static_destruction.cpp local
+_Z5locali global
+_ZGVZ5localiE4once local
+_ZGVZ5localiE4tens local
+_ZN1TD2Ev weak comdat
+_ZN1UC2Ei weak comdat
+_ZN1UD2Ev weak comdat
+_ZNK1U3getEv weak comdat
+_ZZ5localiE4once local
+_ZZ5localiE4tens local
+__cxx_global_array_dtor local
+__cxx_global_array_dtor.3 local
+__cxx_global_array_dtor.5 local
+__cxx_global_var_init local
+__cxx_global_var_init.1 local
+__cxx_global_var_init.2 local
+__cxx_global_var_init.4 local
+grid global
+made global
+main global
+plain global
+row global

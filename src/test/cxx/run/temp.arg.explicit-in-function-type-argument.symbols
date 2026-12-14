@@ -1,0 +1,12 @@
+_ZN1A2OrERK2FnIF4NodeIiEvEE weak comdat
+_ZN1A6SelectIiEE4NodeIT_EbRK2FnIFS3_vEES8_ weak comdat
+_ZN2FnIF4NodeIiEvEEC2IZ4mainE3$_0EET_ local
+_ZN2FnIF4NodeIiEvEEC2IZN1A2OrERKS3_EUlvE_EET_ weak comdat
+_ZNK2FnIF4NodeIiEvEEclEv weak comdat
+_ZZ4mainEN3$_08__invokeEv local
+_ZZ4mainENK3$_0clEv local
+_ZZ4mainENK3$_0cvPF4NodeIiEvEEv local
+_ZZN1A2OrERK2FnIF4NodeIiEvEEENKUlvE_clEv weak comdat
+_ZZN1A2OrERK2FnIF4NodeIiEvEEENKUlvE_cvPS3_Ev weak comdat
+_ZZN1A2OrERK2FnIF4NodeIiEvEEENUlvE_8__invokeEv weak comdat
+main global

@@ -1,0 +1,6 @@
+vtest-expect exit=0
+r=0 k=0
+r=10 k=1
+r=20 k=2
+r=30 k=3
+n=1 s=6

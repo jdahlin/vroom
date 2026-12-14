@@ -1,0 +1,12 @@
+## x86_64-linux-gnu -E -P
+33
+## x86_64-linux-gnu -M -MT probe.o
+probe.o:
+sub/angle-dir.c
+first/same.bin
+## aarch64-linux-gnu -E -P
+33
+## aarch64-linux-gnu -M -MT probe.o
+probe.o:
+sub/angle-dir.c
+first/same.bin

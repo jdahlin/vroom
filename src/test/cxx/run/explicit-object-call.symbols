@@ -1,0 +1,22 @@
+_ZN1DC2Ev weak comdat
+_ZN1S1sEi weak comdat
+_ZN1SC2Ev weak comdat
+_ZN7CounterC2Ev weak comdat
+_ZNH1S3addERKS_i weak comdat
+_ZNH1S3getERS_ weak comdat
+_ZNH1S4copyES_ weak comdat
+_ZNH1S4overERS_i weak comdat
+_ZNH1S4overERS_l weak comdat
+_ZNH1S4tmplIR1DEEDaOT_i weak comdat
+_ZNH1S4tmplIRKS_EEDaOT_i weak comdat
+_ZNH1S4tmplIRS_EEDaOT_i weak comdat
+_ZNH1S4tmplIS_EEDaOT_i weak comdat
+_ZNH1S5againERS_i weak comdat
+_ZNH1SclERKS_i weak comdat
+_ZNH1SixERKS_i weak comdat
+_ZNH1SpLERS_i weak comdat
+_ZNH6HolderIiE3getIRS0_EEDcOT_ weak comdat
+_ZNH6HolderIiE3getIS0_EEDcOT_ weak comdat
+_ZNH6HolderIiE5plainIRS0_EEiOT_i weak comdat
+_ZNH7Counter4bumpERS_ weak comdat
+main global

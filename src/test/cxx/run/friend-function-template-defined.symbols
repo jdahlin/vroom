@@ -1,0 +1,11 @@
+_Z11remote_callv global
+_Z16compare_sentinelv global
+_Z3sumIiEiRK3BoxT_ weak comdat
+_Z3sumIlEiRK3BoxT_ weak comdat
+_ZN3BoxC2Ev weak comdat
+_ZN6remote4callIiEEiNS_4ItemET_ weak comdat
+_ZN7visible4ItemC2Ev weak comdat
+_ZN7visible5checkEv global
+_ZN7visible5valueIiEEiRKNS_4ItemET_ weak comdat
+_ZeqIiEb8SentinelRKT_ weak comdat
+main global

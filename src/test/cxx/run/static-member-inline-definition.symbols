@@ -1,0 +1,4 @@
+_ZL3getPK8ordering local
+_ZN8ordering4lessE weak comdat
+_ZN8ordering7greaterE weak comdat
+main global

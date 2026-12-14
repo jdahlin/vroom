@@ -5,6 +5,8 @@
 #include "common/literal.h"
 #include "x64-internal.h"
 #include "common/span.h"
+namespace codegen
+{
 
 /* ---------------- two-address form ---------------- */
 
@@ -2083,3 +2085,4 @@ VPRIV void x64_function_print(CodegenContext *e, common::Tbuf *b, uint32_t s)
     }
     codegen_item_close(e, objitem);
 }
+} // namespace codegen

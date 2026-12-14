@@ -1,0 +1,4 @@
+vtest-expect exit=0
+5
+move dtor0 5
+dtor1 dtor1 

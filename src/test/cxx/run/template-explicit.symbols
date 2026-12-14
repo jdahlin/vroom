@@ -1,0 +1,20 @@
+_Z14use_pick_shortv global
+_Z4pickIcET_S0_ weak comdat
+_Z4pickIiET_S0_ global
+_Z4pickIlET_S0_ global
+_Z4pickIsET_S0_ global
+_Z5scaleIiET_S0_ weak comdat
+_Z5scaleIlET_S0_ weak comdat
+_Z5twiceIiET_S0_ weak comdat
+_Z5twiceIlET_S0_ weak comdat
+_Z5twiceIsET_S0_ weak comdat
+_Z6squareIlET_S0_ weak comdat
+_Z6thriceIiET_S0_ weak comdat
+_ZN3boxIcE3setEc weak comdat
+_ZN3boxIiE3setEi weak comdat
+_ZN3boxIlE3setEl weak comdat
+_ZNK3boxIcE3getEv weak comdat
+_ZNK3boxIcE6unusedEv weak comdat
+_ZNK3boxIiE3getEv weak comdat
+_ZNK3boxIiE6unusedEv weak comdat
+main global

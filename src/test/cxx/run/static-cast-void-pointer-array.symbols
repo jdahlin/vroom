@@ -1,0 +1,14 @@
+_ZN5grownI1SE7reserveEm weak comdat
+_ZN5grownI1SEC2Ev weak comdat
+_ZN5grownI1SED2Ev weak comdat
+_ZN5grownIP1SE7reserveEm weak comdat
+_ZN5grownIP1SEC2Ev weak comdat
+_ZN5grownIP1SED2Ev weak comdat
+_ZN5grownIPKcE7reserveEm weak comdat
+_ZN5grownIPKcEC2Ev weak comdat
+_ZN5grownIPKcED2Ev weak comdat
+_ZN5grownIPiE7reserveEm weak comdat
+_ZN5grownIPiEC2Ev weak comdat
+_ZN5grownIPiED2Ev weak comdat
+_ZZ4mainE1v local
+main global

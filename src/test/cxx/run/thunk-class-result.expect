@@ -1,0 +1,13 @@
+vtest-expect exit=0
+make 16
+1 16
+make 5
+make 9
+drop 5 1
+1 9
+3 43
+make 108
+1 108
+drop 108 1
+drop 9 1
+drop 16 1

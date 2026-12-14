@@ -1,3 +1,4 @@
+/* cxx-run-requires: cpu=aarch64 */
 /* [ext:clang_ext_vector_type] ext_vector_type(N) on an alias template, as
    libc++'s __algorithm/simd_utils.h declares __simd_vector: clang's layout
    (the elements' bytes rounded up to a power of two, aligned to it up to

@@ -12,7 +12,7 @@ single-threaded bench, against libc++.  The CPU time of compiling the TUs one
 at a time is printed for both compilers.
 
 Each TU is compiled by `vpp -x c++ -c` (one at a time, nice, with a timeout);
-the summary groups the TUs by first error as bench/cxx-json.py does.  When
+the summary groups the TUs by first error (first_error, group_of).  When
 every TU compiles, vcc's objects are linked by clang++ and `stockfish bench
 16 1 DEPTH default depth` must print the node count of clang++'s build: the
 search is deterministic with one thread, so one wrong evaluation or move
@@ -26,7 +26,6 @@ Results are cached in build/stockfish/cache.json (key: flags, source and
 vpp size and mtime).
 """
 import argparse
-import importlib.util
 import json
 import os
 import re
@@ -52,10 +51,58 @@ V2 = SSE2 + ['-DUSE_SSSE3', '-DUSE_SSE41', '-DUSE_POPCNT', '-msse3',
 AVX2 = SSE2 + ['-DUSE_SSSE3', '-DUSE_SSE41', '-DUSE_POPCNT', '-DUSE_AVX2',
                '-mssse3', '-msse4.1', '-mpopcnt', '-mavx2']
 
-spec = importlib.util.spec_from_file_location(
-    'cxx_json', os.path.join(B, 'cxx-json.py'))
-cj = importlib.util.module_from_spec(spec)
-spec.loader.exec_module(cj)
+ERROR = re.compile(r'^(?P<where>[^:\s]+:\d+:\d+): error: (?P<message>.*)$')
+REFUSED = re.compile(r"note: refused by vcc's (?P<site>\S+:\d+)")
+RULES = re.compile(r'the rules of \[(?P<subclause>[^\]]+)\] are not implemented')
+
+
+def first_error(stderr):
+    """(message, subclause, vcc site, where) of the first error"""
+    lines = stderr.splitlines()
+    for i, line in enumerate(lines):
+        m = ERROR.match(line)
+        if not m:
+            continue
+        message = m.group('message')
+        subclause = ''
+        r = RULES.search(message)
+        if r:
+            subclause = r.group('subclause')
+        site = ''
+        for later in lines[i + 1:i + 6]:
+            n = REFUSED.search(later)
+            if n:
+                site = n.group('site')
+                break
+            if ERROR.match(later):
+                break
+        return message, subclause, site, m.group('where')
+    return '', '', '', ''
+
+
+def key_of(vpp, source, flags):
+    s = os.stat(source)
+    v = os.stat(vpp)
+    return json.dumps([source, s.st_size, int(s.st_mtime), v.st_size,
+                       int(v.st_mtime), flags])
+
+
+def group_of(r):
+    if r['state'] in ('ok', 'timeout', 'crash'):
+        return r['state']
+    if r.get('subclause'):
+        return '[%s] %s' % (r['subclause'], r.get('site', ''))
+    text = re.sub(r'\s+', ' ', r['message'])
+    # a lowering refusal naming the entity: grouped by the construct the
+    # mangler (or the analysis) did not handle, not by the entity
+    m = re.search(r': the mangler does not handle (.*)$', text)
+    if m:
+        return 'symbol not mangled: ' + m.group(1)[:150]
+    if text.startswith('C++ code generation does not handle a template member'):
+        return 'C++ code generation: a template member whose definition was not instantiated'
+    if r.get('site'):
+        text += ' ' + r['site']
+    return text[:110]
 
 
 def sources():
@@ -86,7 +133,7 @@ def compile_vcc(vpp, src, flags, out, timeout):
         return {'state': 'timeout'}
     if p.returncode == 0:
         return {'state': 'ok', 'seconds': children_time() - before}
-    message, subclause, site, where = cj.first_error(p.stderr)
+    message, subclause, site, where = first_error(p.stderr)
     if not message:
         return {'state': 'crash', 'message': 'status %d' % p.returncode}
     state = 'analysis'
@@ -193,7 +240,7 @@ def main():
             if a.pattern and a.pattern not in s:
                 continue
             out = os.path.join(vdir, obj_name(s))
-            key = cj.key_of(vpp, os.path.join(SRC, s), flags)
+            key = key_of(vpp, os.path.join(SRC, s), flags)
             ck = level + ' ' + s
             r = cache.get(ck)
             if not r or r.get('key') != key or (
@@ -205,7 +252,7 @@ def main():
                     json.dump(cache, f, indent=1, sort_keys=True)
             results[s] = r
             if a.v:
-                print('%-32s %s' % (s, cj.group_of(r)))
+                print('%-32s %s' % (s, group_of(r)))
         ok = [s for s, r in results.items() if r['state'] == 'ok']
         analysed = sum(1 for r in results.values()
                        if r['state'] in ('ok', 'lowering'))
@@ -214,7 +261,7 @@ def main():
         groups = {}
         for s, r in results.items():
             if r['state'] != 'ok':
-                groups.setdefault(cj.group_of(r), []).append(s)
+                groups.setdefault(group_of(r), []).append(s)
         for g, names in sorted(groups.items(),
                                key=lambda x: (-len(x[1]), x[0])):
             print('%4d  %s' % (len(names), g))

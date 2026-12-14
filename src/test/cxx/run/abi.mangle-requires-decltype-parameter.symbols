@@ -1,0 +1,4 @@
+_Z3oneIliEiiOT0_Q2okIT_Dtfp0_EE weak comdat
+_ZN1V4initIiJRiEEEvPvDpOT0_Q2okIT_6StrikeIS6_EDpDtfp0_EE weak comdat
+_ZN1V4initIiJifEEEvPvDpOT0_Q2okIT_6StrikeIS5_EDpDtfp0_EE weak comdat
+main global

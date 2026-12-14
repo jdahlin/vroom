@@ -8,6 +8,8 @@
  * codegen_constraint_immediate_fits; codegen_constraint_immediate_fits is the arm64 meaning of the letters (a64_logical_immediate_is_encodable for the logical-immediate ones).
  */
 #include "codegen-internal.h"
+namespace codegen
+{
 
 VPRIV bool codegen_constraint_immediate_fits(int ch, I128 v)
 {
@@ -228,3 +230,4 @@ VPRIV void codegen_expression_known_bits(CodegenContext *e, uint32_t n,
     }
     *k &= wm, *v &= *k;
 }
+} // namespace codegen

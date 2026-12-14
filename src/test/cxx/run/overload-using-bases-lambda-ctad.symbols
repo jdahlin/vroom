@@ -1,0 +1,4 @@
+_ZN1AclEi weak comdat
+_ZN1BclIdEEiRKT_ weak comdat
+_ZN8OverloadIJZ4mainE3$_0Z4mainE3$_1EEC2ES0_S1_ local
+main global

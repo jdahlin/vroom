@@ -22,8 +22,18 @@ import subprocess
 import sys
 import tempfile
 
-sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-import msvc_common
+
+
+def clang_include():
+    return os.environ.get('MSVC_CLANG_INCLUDE', '/usr/lib/llvm-23/lib/clang/23/include')
+
+
+def system_includes(root):
+    """the include directories of the MSVC target (the MSVC and Windows SDK headers exported to
+    build/msvc-win/N, vcvars' INCLUDE order; libc++ and clang's headers beside them)"""
+    win = f'{root}/build/msvc-win'
+    numbered = sorted((d for d in os.listdir(win) if d.isdigit()), key=int) if os.path.isdir(win) else []
+    return [f'{root}/build/msvc-libcxx/v1', clang_include()] + [f'{win}/{d}' for d in numbered]
 
 R = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SRC = f'{R}/src'
@@ -38,7 +48,7 @@ LOW = {}  # source -> flags added for it alone (bisecting a miscompile: -O0, -fv
 
 
 def compile_command(vpp, source, out, extra):
-    headers = msvc_common.system_includes(R)
+    headers = system_includes(R)
     cmd = [vpp, '--target=x86_64-pc-windows-msvc', '-resource-dir=/usr/lib/llvm-23/lib/clang/23', '-x', 'c++',
            '-std=gnu++23', '-fno-exceptions', '-fno-rtti', LEVEL, '-I', 'include', '-I', 'include/host-vcc', '-I',
            'include/host-windows', '-include', 'host/posix.h', '-I', f'{R}/build/linux/src/generated/include', '-I', '.',

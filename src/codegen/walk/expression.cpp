@@ -25,6 +25,8 @@
 #include "common/span.h"
 #include "port/cpu.h"
 #include <math.h>
+namespace codegen
+{
 
 /* ---------------- types and values ---------------- */
 
@@ -308,8 +310,6 @@ static void walk_lvalue_free_t(CodegenContext *e, const CodegenLvalue *l)
 }
 
 /* a local's frame slot, made on first use */
-namespace codegen
-{
 /* a local's storage: a free range it fits in, else new */
 template <class Target>
 static int64_t walk_local_storage_t(CodegenContext *e, uint64_t size,
@@ -323,7 +323,6 @@ static int64_t walk_local_storage_t(CodegenContext *e, uint64_t size,
     Target::op_slot(e, o, size, align, WalkSlotLocal);
     return o;
 }
-} // namespace codegen
 
 template <class Target> int64_t walk_local_slot_t(CodegenContext *e, uint32_t s)
 {
@@ -469,12 +468,9 @@ static bool walk_parameter_constant_get_t(CodegenContext *e, uint32_t s,
     return false;
 }
 
-namespace codegen
-{
 template <class Target>
 static CodegenLvalue walk_lvalue_emit_node_t(CodegenContext *e, uint32_t n);
 static bool walk_reaches_union_member(cc::Context *c, uint32_t n);
-} // namespace codegen
 
 template <class Target>
 CodegenLvalue walk_lvalue_emit_t(CodegenContext *e, uint32_t n)
@@ -489,8 +485,6 @@ CodegenLvalue walk_lvalue_emit_t(CodegenContext *e, uint32_t n)
     return l;
 }
 
-namespace codegen
-{
 template <class Target>
 static CodegenLvalue walk_lvalue_emit_node_t(CodegenContext *e, uint32_t n)
 {
@@ -753,7 +747,6 @@ static CodegenLvalue walk_lvalue_emit_node_t(CodegenContext *e, uint32_t n)
     }
     walk_unsupported_fail(e, n, "this lvalue");
 }
-} // namespace codegen
 
 /* ---------------- bit-fields ---------------- */
 
@@ -1157,9 +1150,6 @@ static void walk_bitfield_store_t(CodegenContext *e, const CodegenLvalue *l,
 /* r stored to l as type t (a bit-field or not); r stays */
 /* ---------------- type-based aliasing ---------------- */
 
-namespace codegen
-{
-
 /* the alias class of an access of type t (C11 6.5p7, as clang's TBAA for C): signed and
  * unsigned variants share one, an enum is its underlying type, all pointers are one class;
  * character types, records, unions, vectors, atomics and what is not listed alias
@@ -1270,8 +1260,6 @@ class WalkAliasAccess
     CodegenContext *context;
     uint32_t saved;
 };
-
-} // namespace codegen
 
 template <class Target>
 static void walk_lvalue_store_register_t(CodegenContext *e,
@@ -6548,3 +6536,4 @@ VPRIV bool walk_parameter_constant_get(CodegenContext *e, uint32_t s,
 {
     return walk_parameter_constant_get_t<VirbuildWalkTarget>(e, s, v);
 }
+} // namespace codegen

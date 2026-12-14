@@ -1,0 +1,9 @@
+_Z2vpPKv weak comdat
+_Z4pickPKv global
+_Z4pickl global
+_Z4showI2spEPKvRKT_ weak comdat
+_Z7pick_ofIN1n1sEEiT_ weak comdat
+_ZN1n4pickENS_1sE global
+_ZNK1n1scvPKvEv weak comdat
+_ZNK2sp3getEv weak comdat
+main global

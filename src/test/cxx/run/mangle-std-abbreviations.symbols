@@ -1,0 +1,16 @@
+_Z1fSaIcESaIiE global
+_Z1fSbIcciE global
+_Z1fSbIwSt11char_traitsIwESaIwEE global
+_Z1fSd global
+_Z1fSi global
+_Z1fSo global
+_Z1fSs global
+_Z1fSt13basic_istreamIwSt11char_traitsIwEE global
+_ZNKSbIwSt11char_traitsIwESaIwEE4sizeEv weak comdat
+_ZNKSs4sizeEv weak comdat
+_ZNSaIcE8allocateEi weak comdat
+_ZNSd4bothEv weak comdat
+_ZNSi3getEv weak comdat
+_ZNSo3putEv weak comdat
+_ZNSt13basic_istreamIwSt11char_traitsIwEE3getEv weak comdat
+main global

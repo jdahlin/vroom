@@ -1,3 +1,4 @@
+/* cxx-run-requires: cpu=aarch64 */
 // [ext:gnu_asm_statements] (GCC manual 6.47): asm statements in a function
 // body, basic and extended: qualifiers, outputs, inputs, symbolic names,
 // clobbers, operands that are lvalues of references and members, constants

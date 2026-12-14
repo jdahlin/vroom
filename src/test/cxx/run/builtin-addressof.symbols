@@ -1,0 +1,5 @@
+_Z7addressI6HiddenEPT_RS1_ weak comdat
+_Z7addressIK6HiddenEPT_RS2_ weak comdat
+_Z7addressIiEPT_RS0_ weak comdat
+_ZN6HiddenadEv weak comdat
+main global

@@ -1,0 +1,4 @@
+_ZN3BoxIiEC2Ev weak comdat
+_ZN4PeerIiEC2Ev weak comdat
+_ZNK4PeerIiE4readEv weak comdat
+main global

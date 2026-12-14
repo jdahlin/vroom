@@ -1,5 +1,7 @@
 #ifndef VCC_CODEGEN_WALK_PROTO_H
 #define VCC_CODEGEN_WALK_PROTO_H
+namespace codegen
+{
 /*
  * The walker's prototypes: walk_f for x86-64's lowering, virbuild_walk_f for
  * the VIR builder, each a wrapper of the walker's template walk_f_t.
@@ -46,10 +48,7 @@ VPRIV void virbuild_walk_cleanup_call(CodegenContext *e, uint32_t s);
 VPRIV void virbuild_walk_context_free(CodegenContext *e);
 VPRIV uint32_t virbuild_walk_eh_call_node(CodegenContext *e);
 VPRIV void virbuild_walk_function_emit(CodegenContext *e, uint32_t s);
-namespace codegen
-{
 VPRIV WalkState *virbuild_walk_state(CodegenContext *e);
-} // namespace codegen
 VPRIV uint32_t virbuild_walk_label_new(CodegenContext *e);
 VPRIV void virbuild_walk_initializer_emit(CodegenContext *e,
                                           const CodegenLvalue *d,
@@ -76,4 +75,5 @@ VPRIV int virbuild_walk_type_size(cc::Context *c, cc::AstQualifiedType t);
 VPRIV uint32_t virbuild_walk_user_label_find(CodegenContext *e, uint32_t l);
 VPRIV CodegenValue virbuild_walk_value_emit(CodegenContext *e, uint32_t n);
 VPRIV int virbuild_walk_value_to_register(CodegenContext *e, CodegenValue *v);
+} // namespace codegen
 #endif

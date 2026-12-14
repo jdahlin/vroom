@@ -1,0 +1,11 @@
+_ZN1IC2Ev weak comdat
+_ZN1ID0Ev global
+_ZN1ID1Ev global
+_ZN1ID2Ev global
+_ZN1JC2Ev weak comdat
+_ZN1JD0Ev weak comdat
+_ZN1JD2Ev weak comdat
+_ZNK1J1fEPN4listIiE4nodeE weak comdat
+_ZTV1I global
+_ZTV1J weak comdat
+main global

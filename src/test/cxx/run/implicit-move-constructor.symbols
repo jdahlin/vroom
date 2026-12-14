@@ -1,0 +1,24 @@
+_ZL5moved local
+_ZL9destroyed local
+_ZN4FileC2EOS_ weak comdat
+_ZN4FileC2Ev weak comdat
+_ZN4FileD2Ev weak comdat
+_ZN5ArrayC2EOS_ weak comdat
+_ZN5ArrayC2Ev weak comdat
+_ZN5ArrayD2Ev weak comdat
+_ZN5BoundC2ERK7OptionsRi weak comdat
+_ZN5BoundC2ERKS_ weak comdat
+_ZN5PlainC2Ev weak comdat
+_ZN6HolderC2EOS_ weak comdat
+_ZN6HolderC2Ev weak comdat
+_ZN6HolderD2Ev weak comdat
+_ZN7DerivedC2EOS_ weak comdat
+_ZN7DerivedC2Ev weak comdat
+_ZN7DerivedD2Ev weak comdat
+_ZN7OptionsC2Ev weak comdat
+_ZN8ConsumerC2EOS_ weak comdat
+_ZN8ConsumerC2ERK7Options weak comdat
+_ZN8ConsumerD2Ev weak comdat
+_ZN8CopyableC2ERKS_ weak comdat
+_ZN8CopyableC2Ev weak comdat
+main global

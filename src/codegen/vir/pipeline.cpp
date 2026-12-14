@@ -4,6 +4,8 @@
 #include "preir.h"
 #include "pass-table.h"
 #include "common/span.h"
+namespace codegen
+{
 
 /* seal: every placeholder gets its operands, then trivial ones go */
 VPRIV void virbuild_blocks_seal(CodegenContext *e)
@@ -188,3 +190,4 @@ VPRIV bool virbuild_function_emit(CodegenContext *e, uint32_t first_row)
     }
     return true;
 }
+} // namespace codegen

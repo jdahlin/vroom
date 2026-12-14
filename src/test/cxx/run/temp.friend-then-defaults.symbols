@@ -1,0 +1,5 @@
+_Z6searchIPKccEiT_S2_RK5regexIT0_Ei weak comdat
+_Z6searchIPccEiT_S1_RK5regexIT0_Ei weak comdat
+_ZN5regexIcEC2Ev weak comdat
+_ZNK5regexIcE3runIiEEiv weak comdat
+main global

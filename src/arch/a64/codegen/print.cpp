@@ -2,6 +2,8 @@
 #include "common/indexed-table.h"
 #include <array>
 #include "../../../codegen/codegen-internal.h"
+namespace codegen
+{
 
 /* ---------------- printer: records -> assembly text ---------------- */
 
@@ -144,8 +146,6 @@ static void a64_print_memory(common::Tbuf *b, const A64Record *i)
 }
 
 /* A mnemonic padded with NULs to the 8 bytes vtext_name_append reads. */
-namespace codegen
-{
 struct A64Mnemonic {
     std::array<char, 8> text{};
     constexpr A64Mnemonic() = default;
@@ -159,7 +159,6 @@ struct A64Mnemonic {
         return text.data();
     }
 };
-} // namespace codegen
 
 static constexpr auto a64_alu_names =
     common::indexed_table<codegen::A64Mnemonic, A64OpStf + 1>(
@@ -747,3 +746,4 @@ VPRIV void a64_record_print(cc::Context *c, common::Tbuf *b, const A64Record *i,
         return;
     }
 }
+} // namespace codegen

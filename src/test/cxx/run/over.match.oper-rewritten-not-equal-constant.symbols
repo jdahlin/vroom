@@ -1,0 +1,5 @@
+_ZNK1S3getIiXtl8TagRangeI3TagELS2_1ELS2_1EEEEET_v weak comdat
+_ZNK1S3getIiXtl8TagRangeI3TagELS2_1ELS2_2EEEEET_v weak comdat
+_ZTAXtl8TagRangeI3TagELS0_1ELS0_1EEE weak comdat
+_ZTAXtl8TagRangeI3TagELS0_1ELS0_2EEE weak comdat
+main global

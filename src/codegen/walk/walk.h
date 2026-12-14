@@ -22,6 +22,8 @@
 #define VCC_CODEGEN_WALK_H
 #include "../codegen-internal.h"
 #include "../rec/record.h"
+namespace codegen
+{
 
 /*
  * An argument, parameter or result as the ABI passes it (WALK_LOWER(classify)): n
@@ -206,8 +208,6 @@ struct WalkState {
     bool stack_pointer_needed;
 };
 
-namespace codegen
-{
 /* Frame storage given back (a statement's temporaries, an inline copy's
    locals, a block's locals at the block's end): ranges [offset, offset +
    size) below the frame base, merged with their neighbours. */
@@ -281,8 +281,6 @@ static inline bool walk_slot_free_take(WalkState *W, uint64_t size,
     return true;
 }
 
-} // namespace codegen
-
 /* x86-64: the calling convention of the call, function or va_list the next WALK_LOWER(classify), WALK_LOWER(call),
    WALK_LOWER(params), WALK_LOWER(variadic_start) or WALK_LOWER(variadic_next) is for (e->msabi; PLAN-win64.md WIN2): fty a function
    type or a pointer to one, 0 the target's own (library helpers).  Set right before each: the
@@ -309,6 +307,7 @@ enum {
     WalkSlotParameter,
     WalkSlotFunction
 }; /* WALK_SLOT_FUNCTION: lives for the whole function */
+} // namespace codegen
 #endif
 
 /* the prototypes: again for every instantiation of the walker (proto.h has no guard) */

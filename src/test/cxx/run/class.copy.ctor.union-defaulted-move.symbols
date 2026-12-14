@@ -1,0 +1,5 @@
+_ZN10NonTrivialC2Ei weak comdat
+_ZN10NonTrivialD2Ev weak comdat
+_ZN14VariantStorageC2Ei weak comdat
+_ZN14VariantStorageD2Ev weak comdat
+main global

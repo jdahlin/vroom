@@ -30,6 +30,8 @@
 #include "lowering-driver.h"
 #include "port/performance-counters.h"
 #include "common/span.h"
+namespace codegen
+{
 
 /* every reason VIR gives up on a function (failure.h); vfail points at a message of this table */
 const VirbuildFailureInfo virbuild_failure_table[VirbuildFailureCount] = {
@@ -175,8 +177,6 @@ static void virbuild_function_name_get(CodegenContext *e, uint32_t s, char *o,
  * builder's, then the pass table from `canon` (the rows before it make the
  * pre-IR into VIR).  False: s has none, and is walked.
  */
-namespace codegen
-{
 /* the largest callee inlined into a directly built function
    (vir::inline_cost): any, an `inline` one (a template or in-class one too),
    a static one called once; and where a caller stops growing */
@@ -387,8 +387,6 @@ static bool virbuild_prebuilt_function(CodegenContext *e, uint32_t s)
     return true;
 }
 
-} // namespace codegen
-
 VPRIV bool virbuild_function_try(CodegenContext *e, uint32_t s)
 {
     int m = virbuild_mode_get(e->unit->options);
@@ -541,8 +539,6 @@ VPRIV bool virbuild_function_try(CodegenContext *e, uint32_t s)
 }
 
 /* a function through VIR; what VIR cannot compile is an error naming the function and the reason */
-namespace codegen
-{
 VPRIV void virbuild_function_compile(CodegenContext *e, uint32_t s)
 {
     e->vir_local_variable_max = 0;

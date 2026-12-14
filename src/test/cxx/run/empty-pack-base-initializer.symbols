@@ -1,0 +1,5 @@
+_Z3usev global
+_Z5dirtyv global
+_ZN4wrapI5emptyEC2IJEEEDpT_ weak comdat
+_ZN4wrapI5plainEC2IJEEEDpT_ weak comdat
+main global

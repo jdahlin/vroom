@@ -1,0 +1,4 @@
+_ZN5inner4funcEv weak comdat
+_ZN6holder4callER5innerMS0_FivE weak comdat
+_ZN6holderC2EM5innerFivE weak comdat
+main global

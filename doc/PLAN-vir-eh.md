@@ -129,7 +129,7 @@ the back end without it:
   clang's for the same call-site layout is the check.
 - **`.eh_frame`.** The CIE gains `zPLR` (personality, LSDA pointer
   encoding); the FDE carries the LSDA pointer.  Builds on
-  `-fasynchronous-unwind-tables` (`bench/vcc-cfi.py`): with `-fexceptions`
+  `-fasynchronous-unwind-tables` (`vtest suite cfi`): with `-fexceptions`
   unwind tables are always on.
 - **Landing pad entry.** The unwinder delivers the exception pointer and
   selector in x0/x1 (arm64) or rax/rdx (x86-64); the pad's `landingpad`
@@ -150,7 +150,7 @@ the back end without it:
 | E1 | `-fexceptions` for C as clang (`__EXCEPTIONS`, unwind tables forced on); `ast_builder_exceptions_ready`; C's cleanup variables run on unwind through x86-64's direct emitter; VIR refuses such functions (`exceptions`) so they fall back | `cleanup_unwind.c` at -O1/-O2/-O3 in `vcc-x86.py`; suites unchanged |
 | E2 | Direct emitter, arm64: calls bracketed with call-site records, pads, resume; `.gcc_except_table`; personality in `.eh_frame` (cleanups; try/catch with E3) | `bench/vcc-eh.py` passes at `-O1` under qemu; LSDA byte-identical to clang -O0's on the cases where call sites match; `vcc-cfi.py` unchanged without `-fexceptions` |
 | E3 | Direct emitter, both targets, and VIR: try/catch (catch scopes on the cleanup tree, `ast_builder_try`) and the type table | `vcc-eh.py` at `-O0`..`-O3`, both targets |
-| E4 | VIR format: `invoke`, `VB_LPAD`/`landingpad`, `resume`, `ehtypeid`, `VF_EH`, personality; text form, verifier rules (no interpreter: VIR has none yet) | `bench/vir-test.py` with the new cases and bad units; mutation run clean |
+| E4 | VIR format: `invoke`, `VB_LPAD`/`landingpad`, `resume`, `ehtypeid`, `VF_EH`, personality; text form, verifier rules (no interpreter: VIR has none yet) | `vtest suite vir` with the new cases and bad units; mutation run clean |
 | E5 | VIR builder (the walker's second instantiation) and the passes' rules above; the allocator's rule for values live into a pad | VIR builds every `vcc-eh.py` function (`-fvir-stats`: no `eh` refusals); `-fvir-verify -fvir-check` clean |
 | E6 | VIR lowering, arm64 then x86-64; call-site table after the record passes | `vcc-eh.py` at `-O2`/`-O3`, both targets; C suites unchanged at -O1/-O2/-O3 (`vcc-same.py` without `-fexceptions`) |
 | E7 | Inlining across invokes; `nounwind` simplification | `src/test/inline` cases with throwing callees; instructions per `vbench.py gate` not worse |

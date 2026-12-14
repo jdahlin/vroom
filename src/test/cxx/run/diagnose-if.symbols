@@ -1,0 +1,7 @@
+_Z4halfi global
+_Z5twicei global
+_ZN5SizedC2ESt16initializer_listIiE weak comdat
+_ZN7Counter3addEii weak comdat
+_ZN7CounterC2Ei weak comdat
+_ZNKSt16initializer_listIiE4sizeEv weak comdat
+main global

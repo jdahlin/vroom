@@ -1,0 +1,8 @@
+_ZN3RefC2E5Child weak comdat
+_ZN5ChildC2Ev weak comdat
+_ZN5IndexC2Ej weak comdat
+_ZN5IndexC2Ev weak comdat
+_ZN7Element4makeEv weak comdat
+_ZN7ElementC2E5Child weak comdat
+_ZN7ElementC2ERK3Ref weak comdat
+main global

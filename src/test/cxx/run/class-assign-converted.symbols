@@ -1,0 +1,9 @@
+_ZN4PairC2Ei weak comdat
+_ZN4PairC2Ev weak comdat
+_ZN4Wrap3setEj weak comdat
+_ZN4Wrap5clearEv weak comdat
+_ZN4WrapC2Ev weak comdat
+_ZN5IndexC2EDn weak comdat
+_ZN5IndexC2Ej weak comdat
+_ZN5IndexC2Ev weak comdat
+main global

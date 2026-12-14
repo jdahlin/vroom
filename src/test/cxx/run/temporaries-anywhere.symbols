@@ -1,0 +1,6 @@
+_Z4makei global
+_Z5value1T global
+_ZN1TC2Ei weak comdat
+_ZN1TD2Ev weak comdat
+_ZNK1T3getEv weak comdat
+main global

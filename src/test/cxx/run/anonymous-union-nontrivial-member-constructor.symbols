@@ -1,0 +1,6 @@
+_ZN3strC2Ei weak comdat
+_ZN3strD2Ev weak comdat
+_ZN4nodeI3strEC2IJiEEEiDpT_ weak comdat
+_ZN4nodeI3strED2Ev weak comdat
+_ZnwmPv global
+main global

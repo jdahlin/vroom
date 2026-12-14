@@ -31,9 +31,12 @@ namespace driver
 {
 
 /* -g's compilation directory: the client's (vccd) or the process' (into buf) */
-static const char *debug_directory(const driver::Environment *env, char *buf,
+static const char *debug_directory(const driver::Job *job,
+                                   const driver::Environment *env, char *buf,
                                    size_t size)
 {
+    if (job->debug_compilation_dir)
+        return job->debug_compilation_dir;
     if (env->cwd) {
         return env->cwd;
     }
@@ -106,12 +109,13 @@ static void source_assemble(driver::Job *job, const driver::Environment *env)
         return;
     }
     as::include_directory_set(driver::assembler, env->cwd);
+    as::dwarf_producer_set(driver::assembler, job->dwarf_producer);
     as::dwarf_version_set(driver::assembler, job->dwarf_version);
     std::array<char, 4096> cwd;
 
     as::debug_directory_set(
         driver::assembler,
-        job->debug ? driver::debug_directory(env, cwd.data(), sizeof cwd)
+        job->debug ? driver::debug_directory(job, env, cwd.data(), sizeof cwd)
                    : nullptr);
     int selected_3;
     if (job->target_x64) {
@@ -475,8 +479,9 @@ static void job_compile(driver::Job *job, pp::Context *p,
             job->status = 1;
             return;
         }
-        if (!getenv("VCC_EAGER") || !getenv("VCC_NODC") ||
-            !getenv("VPP_NOHC")) {
+        if (!driver::environment_get(env, "VCC_EAGER") ||
+            !driver::environment_get(env, "VCC_NODC") ||
+            !driver::environment_get(env, "VPP_NOHC")) {
             dprintf(job->errfd, "vcc: error: VCC_FIELD_USES needs VCC_EAGER=1 "
                                 "VCC_NODC=1 VPP_NOHC=1\n");
             job->status = 1;
@@ -717,13 +722,15 @@ static void job_preprocess(driver::Job *job, pp::Context *p,
         const char *msg;
 
         as::include_directory_set(driver::assembler, env->cwd);
+        as::dwarf_producer_set(driver::assembler, job->dwarf_producer);
         as::dwarf_version_set(driver::assembler, job->dwarf_version);
         std::array<char, 4096> cwd;
 
         as::debug_directory_set(
             driver::assembler,
-            job->debug ? driver::debug_directory(env, cwd.data(), sizeof cwd)
-                       : nullptr);
+            job->debug
+                ? driver::debug_directory(job, env, cwd.data(), sizeof cwd)
+                : nullptr);
         int selected;
         if (job->target_x64) {
             selected = obj::EmX8664;

@@ -1,0 +1,12 @@
+_ZNK3vecIiLi0EE5countEv weak comdat
+_ZNK3vecIiLi3EE5countEv weak comdat
+_ZNK4sameIiiE5valueEv weak comdat
+_ZNK4sameIilE5valueEv weak comdat
+_ZNK6holderIS_IcEE5depthEv weak comdat
+_ZNK6traitsIKiE4kindEv weak comdat
+_ZNK6traitsIPdE4kindEv weak comdat
+_ZNK6traitsIPdE4sizeEv weak comdat
+_ZNK6traitsIbE4kindEv weak comdat
+_ZNK6traitsIiE4kindEv weak comdat
+_ZNK6traitsIiE4sizeEv weak comdat
+main global

@@ -9,7 +9,6 @@
  */
 #include "../walk/walk.h"
 #include "preir.h"
-
 namespace codegen
 {
 
@@ -38,5 +37,4 @@ VPRIV bool virbuild_shift_counts_narrow(CodegenContext *e)
     }
     return changed;
 }
-
 } // namespace codegen

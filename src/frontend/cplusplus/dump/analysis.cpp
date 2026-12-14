@@ -2,7 +2,7 @@
  * analysis.cpp: the developer outputs of semantic analysis (dump.h):
  * analysis, unsupported, declaration-claims, type-claims, lookup-claims,
  * check-tree, tree, symbols, layout-claims and stats, which
- * bench/cxx-sema.py checks with clang; and the selftest of the tables
+ * vtest suite cxx-sema checks against clang; and the selftest of the tables
  * analysis builds on.
  */
 #include "common/int128.h"
@@ -119,7 +119,7 @@ bool dump_analysis_selftest(common::Buffer *out)
             "[basic.link]/1: an entity's declarations in order");
     }
     {
-        /* the claims' encoding: what bench/cxx-sema.py has clang check */
+        /* the claims' encoding: what vtest suite cxx-sema compares with clang */
         Types t;
         QualifiedType i =
             QualifiedType::make(t.fundamental(FundamentalType::Int), cv_none);
@@ -177,6 +177,7 @@ bool dump_analysis_selftest(common::Buffer *out)
  * declaration-claims: per declared name
  *
  *     FILE <tab> LINE-LINE <tab> LINE:COLUMN <tab> KIND <tab> NAME <tab> CLAIM
+ *          <tab> LINE:COLUMN of NAME
  *
  * as declarator-claims writes it (declarator-claims.h), so that
  * bench/cxx-parse.py's check runs on it: LINE-LINE the declaration's lines
@@ -231,7 +232,8 @@ static void dump_declaration_claims(const SemanticAnalysis &analysis,
         tokens.spelling(d.id, out);
         common::buffer_string_append(out, "\t");
         common::buffer_append(out, claim.data(), claim.size());
-        common::buffer_string_append(out, "\n");
+        SourcePosition name = tokens.position(d.id);
+        print(out, "\t", name.line, ":", name.column, "\n");
     }
 }
 
@@ -274,7 +276,7 @@ static bool dump_value_claim(const SemanticAnalysis &analysis,
  * type-claims: a line per expression analysis gave a type, in a
  * declaration that is well-formed or unsupported (type-claims.h); from
  * C++11 on, a fifth field with the value of a constant prvalue, which
- * bench/cxx-sema.py checks as static_assert((E) == VALUE).  An expression
+ * vtest suite cxx-sema compares with the value clang evaluates.  An expression
  * with a token a macro made, or one spelled over lines, is left out.
  */
 static void dump_type_claims(const SemanticAnalysis &analysis,
@@ -345,6 +347,10 @@ static void dump_type_claims(const SemanticAnalysis &analysis,
         SourcePosition at = tokens.position(after);
         uint32_t extent = tokens.preprocessing(after).extent;
         print(out, at.file_name, "\t", at.line, ":", at.column + extent, "\t");
+        SourcePosition first_at = tokens.position(first);
+        SourcePosition last_at = tokens.position(end - 1);
+        print(out, first_at.line, ":", first_at.column, "-", last_at.line, ":",
+              last_at.column + tokens.preprocessing(end - 1).extent, "\t");
         common::buffer_append(out, spelling.data(), spelling.size());
         common::buffer_string_append(out, "\t");
         common::buffer_append(out, claim.data(), claim.size());
@@ -365,7 +371,7 @@ static void dump_type_claims(const SemanticAnalysis &analysis,
  *
  *     SYMBOL <tab> defined|inline|declared <tab> external|internal|none
  *
- * (itanium_symbol_name); bench/cxx-sema.py has clang -O0 compile a file
+ * (itanium_symbol_name); vtest suite cxx-sema compares with clang -O0 on a file
  * it accepts and checks each defined one against its object's symbols.
  * An entity whose symbol needs rules not written yet is "unsupported", a
  * tab and FILE:LINE:COLUMN of its name.
@@ -484,7 +490,7 @@ static void dump_symbols(const SemanticAnalysis &analysis, TokenStream &tokens,
  *     FILE <tab> LINE:COLUMN <tab> NAME <tab> KIND <tab> FILE:LINE:COLUMN
  *
  * the place of the name, its spelling, the kind of entity found, and the
- * place of the name in that entity's first declaration.  bench/cxx-sema.py
+ * place of the name in that entity's first declaration.  vtest suite cxx-sema
  * compares each with the declaration clang's AST says the name at that
  * place refers to (the first of its redeclarations).  A use or a
  * declaration with a token a macro made is left out, and so is an entity
@@ -1079,7 +1085,7 @@ static void dump_bindings(const SemanticAnalysis &analysis,
  * namespaces and classes, an unnamed namespace as (anonymous namespace),
  * an inline namespace left out, an unnamed class as (unnamed at
  * LINE:COLUMN), the place of its class-key (clang has the file there too,
- * which bench/cxx-sema.py takes out).  A class of block scope is its name
+ * which vtest suite cxx-sema takes out).  A class of block scope is its name
  * alone; false for a class nested in one (clang names the function).
  */
 static bool layout_class_name(const SemanticAnalysis &analysis,
@@ -1151,7 +1157,7 @@ static bool layout_class_name(const SemanticAnalysis &analysis,
  *     field <tab> OFFSET <tab> NAME
  *     bits <tab> BIT-OFFSET <tab> WIDTH <tab> NAME
  *
- * bench/cxx-sema.py compares each record with the one of that name in
+ * vtest suite cxx-sema compares each record with the one of that name in
  * clang -fdump-record-layouts-complete.  A class whose class-key a macro
  * made, or whose name clang would write another way, is left out.
  */

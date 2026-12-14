@@ -1,3 +1,4 @@
+/* vcc-requires: cpu-has=avx2 cpu-has=avx512f cpu-has=avx512bw cpu-has=avx512dq cpu-has=avx512vl */
 /* Wide vector builtins that VIR builds as one instruction: the dword compare
  * predicates other than >, ==, <, masked blends of floats and dwords, vblendvps,
  * vcvtps2dq, the reciprocals; the same results as clang's.  Does nothing on a

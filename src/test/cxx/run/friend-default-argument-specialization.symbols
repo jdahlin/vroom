@@ -1,0 +1,4 @@
+_ZN3refI3setILi7EELb1EE3getEv weak comdat
+_ZN3setILi7EE3bitEv weak comdat
+_ZN3setILi7EEC2Ev weak comdat
+main global

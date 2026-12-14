@@ -1,0 +1,8 @@
+_ZN4BaseI5DeltaEC2Ev weak comdat
+_ZN5DeltaC2Ev weak comdat
+_ZN5UsingC2Ev weak comdat
+_ZN6Holder3setE5Delta weak comdat
+_ZN6HolderC2Ev weak comdat
+_ZN6NumberC2Ev weak comdat
+_ZN6NumberaSEi weak comdat
+main global

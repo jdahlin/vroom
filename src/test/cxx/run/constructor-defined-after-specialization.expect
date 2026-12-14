@@ -1,0 +1,4 @@
+vtest-expect exit=0
+destroy 6
+1 6
+destroy 1

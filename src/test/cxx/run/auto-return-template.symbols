@@ -1,0 +1,11 @@
+_Z4nextIcEDaT_ weak comdat
+_Z4nextIdEDaT_ weak comdat
+_Z4quadIiEDaT_ weak comdat
+_Z4sameIiEDcRT_ weak comdat
+_Z5addedI7counterEDTclptfp0_3addfp_fp0_EEiPT_RS2_ weak comdat
+_Z5twiceIiEDaT_ weak comdat
+_Z6lengthI7counterEDTcldtfp_4sizeEERT_ weak comdat
+_Z7addressIiEDaRT_ weak comdat
+_ZN7counter3addEiPS_ weak comdat
+_ZNK7counter4sizeEv weak comdat
+main global

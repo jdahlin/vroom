@@ -3,6 +3,8 @@
 #include <array>
 #include "common/literal.h"
 #include "lowering-internal.h"
+namespace codegen
+{
 
 VPRIV bool x64_vir_value_immediate(const vir::Function *f, uint32_t v,
                                    int64_t *value)
@@ -923,8 +925,6 @@ VPRIV void x64_vir_memory_block_lower(X64VirContext *L, const vir::Insn *i,
     }
 }
 
-namespace codegen
-{
 /*
  * Whether the last record is an `and` into reg: its flags are those `test reg, reg` (and a
  * comparison with 0) would set.  A label or an allocator's move would be the last record.
@@ -940,7 +940,6 @@ VPRIV bool x64_vir_flags_are_of_and(X64VirContext *L, int reg, int size)
     return (last->opcode == X64OpAnd || last->opcode == X64OpAndi) &&
            last->registers[0] == reg && last->size == size;
 }
-} // namespace codegen
 
 VPRIV uint8_t x64_vir_condition_lower(X64VirContext *L, uint32_t b, uint32_t v,
                                       uint32_t value, int reg)
@@ -987,3 +986,4 @@ VPRIV uint8_t x64_vir_condition_lower(X64VirContext *L, uint32_t b, uint32_t v,
     }
     return cc;
 }
+} // namespace codegen

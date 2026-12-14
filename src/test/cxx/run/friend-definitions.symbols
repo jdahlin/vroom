@@ -1,0 +1,9 @@
+_ZN3geo3dotERKNS_1PES2_ weak comdat
+_ZN3geo4bumpERNS_7CounterE weak comdat
+_ZN3geo5valueERKNS_7CounterE weak comdat
+_ZN3geo7CounterC2Ev weak comdat
+_ZN3geoeqERKNS_1PES2_ weak comdat
+_ZN3geomiERKNS_1PES2_ weak comdat
+_ZN3geomlERKNS_1PEf weak comdat
+_ZN3geoneERKNS_1PES2_ weak comdat
+main global

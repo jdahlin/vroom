@@ -4,6 +4,8 @@
 #include "x64-internal.h"
 #include "common/span.h"
 #include "port/reserve.h"
+namespace codegen
+{
 
 constexpr auto X64_RECORD_MAX = 1u << 22;
 #define X64_RECORD_BUFFER                                                      \
@@ -30,8 +32,6 @@ VPRIV X64LoweringContext *x64_context_get(CodegenContext *e)
     return X;
 }
 
-namespace codegen
-{
 /* the worker's records are written once and never read again: their pages go back, the context is freed */
 void x64_context_free(CodegenContext *e)
 {
@@ -45,7 +45,6 @@ void x64_context_free(CodegenContext *e)
     free(X);
     e->x64_context = nullptr;
 }
-} // namespace codegen
 
 VPRIV Record *x64_record_emit(CodegenContext *e, int op)
 {
@@ -425,8 +424,6 @@ VPRIV void x64_finish(CodegenContext *e, uint32_t s)
 
 /* ---------------- atomics (sequentially consistent: x86 orders the rest) ---------------- */
 
-namespace codegen
-{
 VPRIV void x64_debugtrap(CodegenContext *e, uint32_t immediate)
 {
     static constexpr char text[] = "\tint3\n";

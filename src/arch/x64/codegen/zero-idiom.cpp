@@ -6,6 +6,8 @@
  */
 #include "common/literal.h"
 #include "x64-internal.h"
+namespace codegen
+{
 
 constexpr auto X_ZERO_SCAN = 24;
 
@@ -56,3 +58,4 @@ VPRIV void x64_zero_idioms(CodegenContext *e)
         }
     }
 }
+} // namespace codegen

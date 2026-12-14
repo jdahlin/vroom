@@ -1,0 +1,12 @@
+_Z1fi global
+_Z1gix global
+_Z1hc global
+_ZN1AIiE1BILi5EE5valueEv weak comdat
+_ZN1AIiE1BIXadL_Z1fiEEE5valueEv weak comdat
+_ZN1AIiE1BIXadL_Z1gixEEE5valueEv weak comdat
+_ZN1AIiE1BIXadL_Z1hcEEE5valueEv weak comdat
+_ZN1AIiE1BIXadL_Z1nEEE5valueEv weak comdat
+_ZN1AIiE1BIXadL_Z2pnEEE5valueEv weak comdat
+main global
+n global
+pn global

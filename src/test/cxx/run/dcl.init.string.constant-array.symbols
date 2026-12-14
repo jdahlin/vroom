@@ -1,0 +1,5 @@
+_Z3sumv weak comdat
+_ZL4name local
+_ZN9Encodings7offsetsE weak comdat
+alias global
+main global

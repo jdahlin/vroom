@@ -1,0 +1,10 @@
+vtest-expect exit=0
+-58
+95492460056
+5
+600000000 0
+add 0000000000003ffffff9000000000000000000000000003036
+mul fffffffffffdbffffffffffffffffffffffffffffffffe4dff
+0 2 1
+not fffffffffffffefffffffffffffffffffffffffffffffffffffffffffffffffa
+-6

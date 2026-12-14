@@ -1,0 +1,10 @@
+_GLOBAL__sub_I_static_member_enumerator_init.cpp local
+_ZN1P4lessE global
+_ZN1P4moreE global
+_ZN1P5otherE global
+_ZN1PC2E1E weak comdat
+_ZN1PC2Ei weak comdat
+__cxx_global_var_init local
+__cxx_global_var_init.1 local
+__cxx_global_var_init.2 local
+main global

@@ -1,0 +1,7 @@
+_ZN2SVIiE6insertI1AQrQRKTL0___Xsr3stdE9is_same_vIDTclsr3stdE5beginfL0p_EEDTclsr3stdE3endfL0p_EEEEEEPiS8_RKT_ weak comdat
+_ZN2SVIiE6insertIPKiEEPiS4_T_S5_ weak comdat
+_ZNK1A3endEv weak comdat
+_ZNK1A5beginEv weak comdat
+_ZSt3endI1AEDTcldtfp_3endEERKT_ weak comdat
+_ZSt5beginI1AEDTcldtfp_5beginEERKT_ weak comdat
+main global

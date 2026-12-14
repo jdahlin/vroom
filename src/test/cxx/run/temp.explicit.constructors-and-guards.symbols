@@ -1,0 +1,11 @@
+_Z8instancev weak comdat
+_ZGVZ8instancevE1t weak comdat
+_ZN1TC2Ev weak comdat
+_ZN3NetIiEC1ERKS0_ weak comdat
+_ZN3NetIiEC1Ei weak comdat
+_ZN3NetIiEC2ERKS0_ weak comdat
+_ZN3NetIiEC2Ei weak comdat
+_ZNK3funIFiiiEEclEii weak comdat
+_ZNK3funIFivEEclEv weak comdat
+_ZZ8instancevE1t weak comdat
+main global

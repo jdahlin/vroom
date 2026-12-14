@@ -1,0 +1,12 @@
+## x86_64-linux-gnu -E -P
+22
+## x86_64-linux-gnu -M -MT probe.o
+probe.o:
+sub/cwd.c
+fallback.bin
+## aarch64-linux-gnu -E -P
+22
+## aarch64-linux-gnu -M -MT probe.o
+probe.o:
+sub/cwd.c
+fallback.bin

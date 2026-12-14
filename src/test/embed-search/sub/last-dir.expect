@@ -1,0 +1,12 @@
+## x86_64-linux-gnu -E -P
+44
+## x86_64-linux-gnu -M -MT probe.o
+probe.o:
+sub/last-dir.c
+second/last.bin
+## aarch64-linux-gnu -E -P
+44
+## aarch64-linux-gnu -M -MT probe.o
+probe.o:
+sub/last-dir.c
+second/last.bin

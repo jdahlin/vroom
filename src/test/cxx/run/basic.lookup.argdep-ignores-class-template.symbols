@@ -1,0 +1,4 @@
+_ZN3app3runEv global
+_ZN3app4hashERKN3lib6holderINS_3sigEEEi global
+_ZN3app5otherERKN3lib6holderINS_3sigEEE global
+main global

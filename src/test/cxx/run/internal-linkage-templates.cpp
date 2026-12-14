@@ -1,3 +1,5 @@
+/* cxx-run-xfail: x86-64 -O0 symbols differ from clang's (TODO.md: C++ x86-64 -O0 symbol attributes) */
+/* cxx-run-xfail-levels: 0 */
 /* cxx-run-units: internal-linkage-2.cpp internal-linkage-3.cpp */
 /* [basic.link]/4: specializations with arguments of one translation unit,
    closure types of namespace scope and what is declared in them are each

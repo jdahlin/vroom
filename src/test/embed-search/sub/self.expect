@@ -1,0 +1,10 @@
+## x86_64-linux-gnu -E -P
+35
+## x86_64-linux-gnu -M -MT probe.o
+probe.o:
+sub/self.c
+## aarch64-linux-gnu -E -P
+35
+## aarch64-linux-gnu -M -MT probe.o
+probe.o:
+sub/self.c

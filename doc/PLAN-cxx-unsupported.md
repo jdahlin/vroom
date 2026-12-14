@@ -103,7 +103,7 @@ plan.
 > `make -C src -j 8 vcc && make -C src -k -j 8 cplusplus-check`,
 > `bench/cxx-sema.py -j 8 --check` (bless only when nothing got worse;
 > commit the metrics), `bench/cxx-sema.py --why 30` before and after,
-> `bench/cxx-run.py -j 8`, `bench/cxx-fe-bench.py --against BASE` within
+> vtest suite cxx-run -j 8`, `bench/cxx-fe-bench.py --against BASE` within
 > +0.5 % (save BASE before changing anything).
 > One commit: what changed and the numbers.  Do not push.
 > Report: commit, KEY count before/after, total unsupported before/after,
@@ -113,7 +113,7 @@ plan.
 
 Per step: as in the brief.  At each milestone, and before the PR leaves
 draft: also `bench/cxx-c-suites.py -j 8`, `bench/cxx-pp.py -j 8`,
-`bench/cxx-syntax-conformance.py`, `bench/cxx-spec-refs.py`,
+`vtest check syntax-conformance`, `vtest check spec-refs`,
 `bench/vcc-ctests.py -j 8`, `bench/quality.py --check`, and the asan build
 over `cxx-sema.py` (`--bin-dir build/linux/src-asan`).
 
@@ -188,7 +188,7 @@ design note and this section, and the log entries the brief names
 .claude/worktrees/cxx-unsupported only.
 
 - No conditional operator (the pre-commit hook rejects it); cite
-  `[label]/paragraph` with n4861 labels (bench/cxx-spec-refs.py checks).
+  `[label]/paragraph` with n4861 labels (vtest check spec-refs checks).
 - Never `git stash`, never amend or reset a commit you did not make, never
   push.  Revert with `git checkout HEAD -- FILE`.  Rebuild after every
   source change; rerun the gates after any edit before committing.
@@ -208,7 +208,7 @@ Gates (scratch: /tmp/claude-1000/-source-vroom/e06c51d9-10c8-4ffa-8ec6-0c01872e5
   make -C src -j 8 vcc && make -C src -k -j 8 cplusplus-check
   bench/cxx-sema.py -j 8 --check   (unsupported falls; no refuted or we-reject rise; --bless when only improvements; explain any fall of a *_verified)
   diff BEFORE.txt work/cxx-sema-accepted.txt   (name each new we-accept line's cause)
-  bench/cxx-run.py -j 8;  python3 bench/cxx-spec-refs.py;  bench/cxx-fe-bench.py --against BASE.json (+0.5 %)
+  vtest suite cxx-run -j 8;  build/linux/src/vtest check spec-refs;  bench/cxx-fe-bench.py --against BASE.json (+0.5 %)
 Blessing (decided 2026-11-24, after the user asked for standing rules).
 Agents never run `--bless` and never edit clang-metrics.json,
 clang-accepted.txt, clang-failures.txt or known-differences.txt; they leave

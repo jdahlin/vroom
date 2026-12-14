@@ -10,6 +10,8 @@
  * Called by the shared walker (walk/expression.c), arm64's emitter.
  */
 #include "../codegen-internal.h"
+namespace codegen
+{
 
 /* Prove a small integer constant expression pure before asking the existing
  * constant evaluator to interpret it. Unknown forms and a depleted budget
@@ -133,3 +135,4 @@ VPRIV int em_cmpbounds(CodegenContext *e, uint32_t n, uint32_t *operand)
         return op == lex::LexTokenLessEqual;
     return -1;
 }
+} // namespace codegen

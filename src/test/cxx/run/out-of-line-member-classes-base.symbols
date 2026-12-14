@@ -1,0 +1,4 @@
+_ZN2IMIiE14const_iteratorC2Ev weak comdat
+_ZN2IMIiE8iteratorC2Ev weak comdat
+_ZNK2IMIiE8iterator3getEv weak comdat
+main global

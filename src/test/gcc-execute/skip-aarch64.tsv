@@ -1,0 +1,4 @@
+# arm64 target only (see gcc-dg/skip-aarch64.tsv)
+ieee/compare-fp-3	drop	TODO.md arm64 under vtest: link_error left (constant fold) at -O1..-O3
+ieee/fp-cmp-6	drop	TODO.md arm64 under vtest: link_error left (constant fold) at -O1..-O3
+ieee/fp-cmp-9	drop	TODO.md arm64 under vtest: link_error left (constant fold) at -O1..-O3

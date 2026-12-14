@@ -1,0 +1,5 @@
+_ZN10mutex_like4lockEv weak comdat
+_ZN10mutex_likeC2Ev weak comdat
+_ZN15lock_guard_likeI10mutex_likeE4lockEv weak comdat hidden
+_ZN15lock_guard_likeI10mutex_likeEC2ERS0_ weak comdat
+main global

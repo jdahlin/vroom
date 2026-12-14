@@ -1,0 +1,9 @@
+_Z4c_ofRK7Derived global
+_Z4r_ofRK7Derived global
+_Z9member_ofRK5Empty weak comdat
+_ZL7derived local
+_ZN4BaseC2Ei weak comdat
+_ZN5Base2C2ERKi weak comdat
+_ZN6BottomC2Ev weak comdat
+_ZN7DerivedC2Ev weak comdat
+main global

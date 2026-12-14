@@ -1,0 +1,10 @@
+_ZL4made local
+_ZL4pass1P local
+_ZN1PC2EOS_i weak comdat
+_ZN1PC2ERKS_i weak comdat
+_ZN1PC2Ei weak comdat
+_ZN6HolderC2EOS_ weak comdat
+_ZN6HolderC2ERKS_ weak comdat
+_ZN7DerivedC2ERKS_ weak comdat
+_ZN7DerivedC2Ev weak comdat
+main global

@@ -1,0 +1,2 @@
+_ZL9rethrowerv: catch _ZTIi
+main: catch ..., catch _ZTI4Base, catch _ZTI4Copy, catch _ZTI5Guard, catch _ZTI7Derived, catch _ZTIPKc, catch _ZTIPi, catch _ZTIi, catch _ZTIl

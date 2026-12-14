@@ -19,7 +19,6 @@
 #include "vir/edit.h"
 #include "vir/pass.h"
 #include "../../../codegen/vir/pass-table.h"
-
 namespace codegen
 {
 
@@ -77,7 +76,7 @@ const vir::Insn *x86_operator(const Operators &O, uint32_t v, const char *named)
     const vir::Insn *in = &O.f->insns[v];
 
     if (in->op != vir::Op::X86 || v < O.f->constant_count ||
-        !::x64_x86_operator_is(in->c, named))
+        !x64_x86_operator_is(in->c, named))
         return nullptr;
     return in;
 }
@@ -93,7 +92,7 @@ bool minmax_combine(Operators &O, uint32_t q)
     vir::Function *f = O.f;
     vir::Insn in = f->insns[q];
 
-    if (!::x64_x86_operator_is(in.c, "pxor"))
+    if (!x64_x86_operator_is(in.c, "pxor"))
         return false;
     uint32_t y = in.a;
     const vir::Insn *chosen = x86_operator(O, in.b, "pand");
@@ -122,7 +121,7 @@ bool minmax_combine(Operators &O, uint32_t q)
     use_moved(O, in.a, x), use_moved(O, in.b, y);
     f->insns[q].a = x;
     f->insns[q].b = y;
-    f->insns[q].c = ::x64_x86_operator_code(mnemonic);
+    f->insns[q].c = x64_x86_operator_code(mnemonic);
     return true;
 }
 
@@ -137,7 +136,7 @@ bool add_reassociate(Operators &O, uint32_t q)
     int width = -1;
 
     for (int w = 0; w < 4; w++)
-        if (::x64_x86_operator_is(in.c, adds[static_cast<size_t>(w)]))
+        if (x64_x86_operator_is(in.c, adds[static_cast<size_t>(w)]))
             width = w;
     if (width < 0)
         return false;
@@ -150,8 +149,8 @@ bool add_reassociate(Operators &O, uint32_t q)
         uint32_t block = block_of(O.f, d);
 
         if (difference->op != vir::Op::X86 ||
-            !::x64_x86_operator_is(difference->c,
-                                   subs[static_cast<size_t>(width)]) ||
+            !x64_x86_operator_is(difference->c,
+                                 subs[static_cast<size_t>(width)]) ||
             difference->type != in.type || d == x || d < f->constant_count ||
             block != block_of(O.f, q) || O.uses[d] != 1)
             continue;
@@ -163,12 +162,10 @@ bool add_reassociate(Operators &O, uint32_t q)
             continue;
         uint32_t y = difference->a, z = difference->b;
 
-        difference->c =
-            ::x64_x86_operator_code(adds[static_cast<size_t>(width)]);
+        difference->c = x64_x86_operator_code(adds[static_cast<size_t>(width)]);
         difference->a = x;
         difference->b = y;
-        f->insns[q].c =
-            ::x64_x86_operator_code(subs[static_cast<size_t>(width)]);
+        f->insns[q].c = x64_x86_operator_code(subs[static_cast<size_t>(width)]);
         f->insns[q].a = d;
         f->insns[q].b = z;
         /* load y, load z, sum, difference: z's load goes behind the sum, so that each load is
@@ -191,7 +188,7 @@ bool all_ones_and(Operators &O, uint32_t q)
     const vir::Insn &in = f->insns[q];
     int64_t k;
 
-    if (!::x64_x86_operator_is(in.c, "pand") || O.replaced_count == 64)
+    if (!x64_x86_operator_is(in.c, "pand") || O.replaced_count == 64)
         return false;
     for (int side = 0; side < 2; side++) {
         uint32_t mask = in.b, kept = in.a;
@@ -227,7 +224,7 @@ bool shift_immediate(Operators &O, uint32_t q)
     if (k >= 0 && k <= 255)
         immediate = static_cast<uint32_t>(k);
     if (rest.op != vir::Op::Vsplat || !integer_constant(f, rest.a, &k2) || k2 ||
-        !::x64_x86_shift_immediate_code(in.c, immediate, &code))
+        !x64_x86_shift_immediate_code(in.c, immediate, &code))
         return false;
     use_moved(O, in.b, in.a);
     f->insns[q].b = in.a;
@@ -329,5 +326,4 @@ VPRIV bool x64_vir_operators_combine(vir::Function *f, uint64_t *changes)
     vir::dead_values_remove(f);
     return true;
 }
-
 } // namespace codegen

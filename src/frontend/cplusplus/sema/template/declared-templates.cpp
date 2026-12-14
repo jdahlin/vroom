@@ -14,7 +14,7 @@
  * is the parser's, in template-declaration.cpp and concept-definition.cpp.)
  *
  * The skeleton of S6b: each declaration answers the subclause whose rules
- * it waits for, by what it declares, so that cxx-sema.py's list of what is
+ * it waits for, by what it declares, so that vtest suite cxx-sema's list of what is
  * unsupported says which kind of template blocks most.  hold_names (called
  * for any declaration that is not well-formed) keeps the names they
  * declare, marked as a template's ([temp.names]).

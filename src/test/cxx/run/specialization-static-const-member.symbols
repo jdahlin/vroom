@@ -1,0 +1,5 @@
+_ZN6HolderIiE2idE global
+_ZN6HolderIlE2idE global
+_ZNK6HolderIiE4kindEv weak comdat
+_ZNK6HolderIlE4kindEv weak comdat
+main global

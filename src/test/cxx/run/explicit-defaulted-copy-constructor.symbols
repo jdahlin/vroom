@@ -1,0 +1,5 @@
+_ZL3sum4Hard local
+_ZN4HardC2Ei weak comdat
+_ZN4OnlyC2Ev weak comdat
+_ZN6HolderC2ERK4Hard weak comdat
+main global

@@ -1,0 +1,6 @@
+_ZN3OptI4RectEC2ES0_ weak comdat
+_ZN4Rect11makeOrEmptyEii weak comdat
+_ZN4Rect4makeEii global
+_ZNK3OptI4RectEcvbEv weak comdat
+_ZNK7OptBaseI4RectLb1EE5valueEv weak comdat
+main global

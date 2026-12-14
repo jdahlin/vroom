@@ -1,5 +1,5 @@
 /*
- * bench/vir-vectorize.py compiles this at -O3 and reads each function's VIR:
+ * `vtest suite vir-vectorize` compiles this at -O3 and reads each function's VIR:
  *   VECTOR: F   F has vector code
  *   SCALAR: F   F has none (the vectorizer must leave it alone)
  *   XFAIL: F    F should have vector code and does not yet; vectorizing it is

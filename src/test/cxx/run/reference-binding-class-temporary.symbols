@@ -1,0 +1,10 @@
+_Z4makev global
+_Z4moveIR1DEON5plainIT_E4typeEOS3_ weak comdat
+_Z4moveIRK1DEON5plainIT_E4typeEOS4_ weak comdat
+_Z4takeRK1B global
+_Z5stealO1B global
+_ZN1BC2Ei weak comdat
+_ZN1BD2Ev weak comdat
+_ZN1DC2Ev weak comdat
+_ZN1DD2Ev weak comdat
+main global

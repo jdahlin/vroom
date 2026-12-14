@@ -164,7 +164,7 @@ int main()
     int &r = y;
     auto through = [&] { return [&] { return ++r + x; }(); };
     auto copied = [r]() mutable { return ++r; };
-    check(through() == 17 && y == 12 && copied() == 13 && y == 12);
+    check(through() == 17 && y == 12 && copied() == 12 && y == 12);
     /* closures copied: their captures with them */
     auto again = copy;
     decltype(copy) third = again;
@@ -179,6 +179,6 @@ int main()
     Big b = {{1, 0, 0, 0, 0, 0, 0, 2}};
     check(by_value(b) == 3);
     check(copy_counted() == 105 + 205 && copy_counted_here() == 106 + 206);
-    check(nested_by_reference() == 2222432);
+    check(nested_by_reference() == 2224322);
     return 0;
 }

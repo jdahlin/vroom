@@ -1,0 +1,19 @@
+_Z3dblPc global
+_Z3dbld global
+_Z3ellPc global
+_Z3ellz global
+_Z3twoPci global
+_Z3twoPcl global
+_Z4flagPc global
+_Z4flagb global
+_Z4onlyPc global
+_Z4pickPKci global
+_Z4pickPci global
+_Z4user4text global
+_Z4userPc global
+_Z5mixedPKcj global
+_Z5mixedPci global
+_Z5whichPKv global
+_Z5whichPc global
+_ZN4textC2EPKc weak comdat
+main global

@@ -1,0 +1,7 @@
+error: undefined symbol: u1
+>>> referenced by un1.c
+>>>               un1.o:(f)
+>>> referenced by un1.c
+>>>               un1.o:(g)
+>>> referenced by un2.c
+>>>               un2.o:(h)

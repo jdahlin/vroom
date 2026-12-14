@@ -12,6 +12,8 @@
 #include "common/literal.h"
 #include "codegen-internal.h"
 #include "common/span.h"
+namespace codegen
+{
 
 enum {
     DebugTagArrayType = 0x01,
@@ -194,8 +196,6 @@ static void debug_function_end_append(const cc::Context *c, common::Tbuf *b,
     common::vtext_format_append(b, "%s%u", end, s);
 }
 
-namespace codegen
-{
 VPRIV void function_begin_append(const cc::Context *c, common::Tbuf *b,
                                  uint32_t s)
 {
@@ -205,7 +205,6 @@ VPRIV void function_begin_append(const cc::Context *c, common::Tbuf *b,
         begin = ".Lfunc_begin";
     common::vtext_format_append(b, "%s%u", begin, s);
 }
-} // namespace codegen
 
 /* an entry of tag, with children or not */
 static DebugDie debug_die_new(int tag, bool children)
@@ -1241,13 +1240,10 @@ static DebugTree debug_tree_make(const cc::Context *c, uint32_t function,
 
 /* the variables block `scope` of function declares, then the blocks in it
    (0: the function itself) */
-namespace codegen
-{
 static void debug_inlines_write(DebugWriter *w, uint32_t function,
                                 const codegen::DebugInlineTree *t,
                                 uint32_t node, const CodegenDebugFrame *frame,
                                 uint32_t block);
-} // namespace codegen
 
 static void debug_block_write(DebugWriter *w, uint32_t function,
                               const CodegenDebugFrame *frame,
@@ -1273,8 +1269,6 @@ static void debug_block_write(DebugWriter *w, uint32_t function,
         codegen::debug_inlines_write(w, function, inlines, 0, frame, scope);
 }
 
-namespace codegen
-{
 /* the address of row (UINT32_MAX: the function's end) */
 static void debug_row_address_append(const cc::Context *c, common::Tbuf *b,
                                      uint32_t function, uint32_t row)
@@ -1566,8 +1560,6 @@ static void debug_inline_lists_write(const DebugWriter *w, common::Tbuf *b)
                                         w->quad);
     }
 }
-
-} // namespace codegen
 
 static void debug_function_append(DebugWriter *w, uint32_t function,
                                   int version, const CodegenDebugFrame *frame,
@@ -1949,3 +1941,4 @@ VPRIV void codegen_debug_unit_append(cc::Context *c, common::Tbuf *tail,
     }
     common::vtext_string_append(tail, selected_11);
 }
+} // namespace codegen

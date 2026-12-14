@@ -1,0 +1,12 @@
+_ZN1nL3negE local
+_ZN3$_08__invokeEii local
+_ZN3$_2clEv local
+_ZNK1n3$_1clEi local
+_ZNK3$_0clEii local
+_ZNK3$_0cvPFiiiEEv local
+_ZNK3mulMUliiE_clEii weak comdat
+add local
+counter local
+main global
+mul weak comdat
+zero global

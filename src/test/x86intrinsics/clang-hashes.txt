@@ -1,0 +1,2102 @@
+# NAME<TAB>clang's hash of the program (- : clang's does not run here)<TAB>flags; taken once (suite-x86-intrinsics.cpp)
+__builtin_ia32_addsubpd	614f85904b1c57d4	-msse4.2 -maes -mpclmul -msha
+__builtin_ia32_addsubps	d94fff617b6c52ca	-msse4.2 -maes -mpclmul -msha
+__builtin_ia32_aesdec128	25a4a1a9b69889ac	-msse4.2 -maes -mpclmul -msha
+__builtin_ia32_aesdeclast128	1179640a0f062fda	-msse4.2 -maes -mpclmul -msha
+__builtin_ia32_aesenc128	73e5b67a40a274e6	-msse4.2 -maes -mpclmul -msha
+__builtin_ia32_aesenclast128	47b07ca45ed25ec6	-msse4.2 -maes -mpclmul -msha
+__builtin_ia32_aesimc128	442da0957d846e24	-msse4.2 -maes -mpclmul -msha
+__builtin_ia32_aeskeygenassist128	b83e3cae9c5f11d5	-msse4.2 -maes -mpclmul -msha
+__builtin_ia32_blendpd	46e3db8be4dae649	-msse4.2 -maes -mpclmul -msha
+__builtin_ia32_blendps	d35e73cb017274c5	-msse4.2 -maes -mpclmul -msha
+__builtin_ia32_blendvpd	5ab49573e13c69c8	-msse4.2 -maes -mpclmul -msha
+__builtin_ia32_blendvps	ada472b49aca5f08	-msse4.2 -maes -mpclmul -msha
+__builtin_ia32_cmpeqpd	e4ecaa9856a40c6d	-msse4.2 -maes -mpclmul -msha
+__builtin_ia32_cmpeqps	2a41960e61611115	-msse4.2 -maes -mpclmul -msha
+__builtin_ia32_cmpeqsd	acad0d05ba212701	-msse4.2 -maes -mpclmul -msha
+__builtin_ia32_cmpeqss	a5349d4a1e140142	-msse4.2 -maes -mpclmul -msha
+__builtin_ia32_cmplepd	a9bd3103cc1793c5	-msse4.2 -maes -mpclmul -msha
+__builtin_ia32_cmpleps	ba57e612ff4c88c5	-msse4.2 -maes -mpclmul -msha
+__builtin_ia32_cmplesd	9477704555d9ce19	-msse4.2 -maes -mpclmul -msha
+__builtin_ia32_cmpless	5375d71a5585d102	-msse4.2 -maes -mpclmul -msha
+__builtin_ia32_cmpltpd	bf75a1b817c5387d	-msse4.2 -maes -mpclmul -msha
+__builtin_ia32_cmpltps	b4edfb4c86ce68d5	-msse4.2 -maes -mpclmul -msha
+__builtin_ia32_cmpltsd	813c2135ec2ce0c9	-msse4.2 -maes -mpclmul -msha
+__builtin_ia32_cmpltss	c0fbece7fd420c06	-msse4.2 -maes -mpclmul -msha
+__builtin_ia32_cmpneqpd	5b2400c511facedd	-msse4.2 -maes -mpclmul -msha
+__builtin_ia32_cmpneqps	246fddbc94ad5c35	-msse4.2 -maes -mpclmul -msha
+__builtin_ia32_cmpneqsd	9485cc6ed18849b1	-msse4.2 -maes -mpclmul -msha
+__builtin_ia32_cmpneqss	a5f2db91c3542f72	-msse4.2 -maes -mpclmul -msha
+__builtin_ia32_cmpnlepd	b10a1b9b5d046185	-msse4.2 -maes -mpclmul -msha
+__builtin_ia32_cmpnlesd	f68352624bfb0919	-msse4.2 -maes -mpclmul -msha
+__builtin_ia32_cmpnless	560d7e7094067112	-msse4.2 -maes -mpclmul -msha
+__builtin_ia32_cmpnltpd	f53632e2a2c8a6cd	-msse4.2 -maes -mpclmul -msha
+__builtin_ia32_cmpnltps	cdabbf8e462e8875	-msse4.2 -maes -mpclmul -msha
+__builtin_ia32_cmpnltsd	54ee712b25a6b5e9	-msse4.2 -maes -mpclmul -msha
+__builtin_ia32_cmpnltss	46a1ad9685dd0e4e	-msse4.2 -maes -mpclmul -msha
+__builtin_ia32_cmpordpd	5cf0242825c910cd	-msse4.2 -maes -mpclmul -msha
+__builtin_ia32_cmpordps	681fe5c6ebb8fca9	-msse4.2 -maes -mpclmul -msha
+__builtin_ia32_cmpordsd	259bb7f13fb0e331	-msse4.2 -maes -mpclmul -msha
+__builtin_ia32_cmpordss	ddf07ba0cb6cdcce	-msse4.2 -maes -mpclmul -msha
+__builtin_ia32_cmppd	4bd8f27fab47b1bd	-msse4.2 -maes -mpclmul -msha
+__builtin_ia32_cmpps	e436b726e4f03be1	-msse4.2 -maes -mpclmul -msha
+__builtin_ia32_cmpsd	3cd244e11e87674d	-msse4.2 -maes -mpclmul -msha
+__builtin_ia32_cmpss	af4fd58887527db5	-msse4.2 -maes -mpclmul -msha
+__builtin_ia32_cmpunordpd	4fa2a19e68baac7d	-msse4.2 -maes -mpclmul -msha
+__builtin_ia32_cmpunordps	2604f9f6b5b69ea1	-msse4.2 -maes -mpclmul -msha
+__builtin_ia32_cmpunordsd	c79a09640011f9e1	-msse4.2 -maes -mpclmul -msha
+__builtin_ia32_cmpunordss	7446e03ae62d6286	-msse4.2 -maes -mpclmul -msha
+__builtin_ia32_comieq	88769156bb6f9734	-msse4.2 -maes -mpclmul -msha
+__builtin_ia32_comige	79a258ede187eb25	-msse4.2 -maes -mpclmul -msha
+__builtin_ia32_comigt	e7a49ad578b08e14	-msse4.2 -maes -mpclmul -msha
+__builtin_ia32_comile	00a92d8a36e1def4	-msse4.2 -maes -mpclmul -msha
+__builtin_ia32_comilt	001ae158fe3680a5	-msse4.2 -maes -mpclmul -msha
+__builtin_ia32_comineq	c5f49346e2110014	-msse4.2 -maes -mpclmul -msha
+__builtin_ia32_comisdeq	8695b75e697213a5	-msse4.2 -maes -mpclmul -msha
+__builtin_ia32_comisdge	92c4704b4cab9714	-msse4.2 -maes -mpclmul -msha
+__builtin_ia32_comisdgt	1352953da94ae9d4	-msse4.2 -maes -mpclmul -msha
+__builtin_ia32_comisdle	99db3774f9e658b4	-msse4.2 -maes -mpclmul -msha
+__builtin_ia32_comisdlt	ac4888b16084a0f4	-msse4.2 -maes -mpclmul -msha
+__builtin_ia32_comisdneq	eae60620da5113a5	-msse4.2 -maes -mpclmul -msha
+__builtin_ia32_cvtpd2dq	cec9d4ea2f37b5fa	-msse4.2 -maes -mpclmul -msha
+__builtin_ia32_cvtpd2ps	dc4867101d17a0b5	-msse4.2 -maes -mpclmul -msha
+__builtin_ia32_cvtps2dq	a72abd2fe0f6059d	-msse4.2 -maes -mpclmul -msha
+__builtin_ia32_cvtsd2si	73b2773d4baa97a1	-msse4.2 -maes -mpclmul -msha
+__builtin_ia32_cvtsd2ss	f938985d3f8c86f5	-msse4.2 -maes -mpclmul -msha
+__builtin_ia32_cvtss2si	0af1bd308d49f42a	-msse4.2 -maes -mpclmul -msha
+__builtin_ia32_cvttsd2si	7e0fe73581c042eb	-msse4.2 -maes -mpclmul -msha
+__builtin_ia32_cvttss2si	8bdbe2cec98bc5e9	-msse4.2 -maes -mpclmul -msha
+__builtin_ia32_dppd	46e5dd35c3bff325	-msse4.2 -maes -mpclmul -msha
+__builtin_ia32_dpps	46e5dd35c3bff325	-msse4.2 -maes -mpclmul -msha
+__builtin_ia32_haddpd	f5757b617e3e0af6	-msse4.2 -maes -mpclmul -msha
+__builtin_ia32_haddps	ecf9ddf069081049	-msse4.2 -maes -mpclmul -msha
+__builtin_ia32_hsubpd	58c7eb1b84dfe764	-msse4.2 -maes -mpclmul -msha
+__builtin_ia32_hsubps	ab7493bc35cfb60a	-msse4.2 -maes -mpclmul -msha
+__builtin_ia32_insertps128	99cabb9a8def03dd	-msse4.2 -maes -mpclmul -msha
+__builtin_ia32_lddqu	4d83a2803cfc3646	-msse4.2 -maes -mpclmul -msha
+__builtin_ia32_maxpd	e0e79cedb4b0aa3c	-msse4.2 -maes -mpclmul -msha
+__builtin_ia32_maxsd	7e9dbe07c0c54135	-msse4.2 -maes -mpclmul -msha
+__builtin_ia32_maxss	97d500e7bcf5f546	-msse4.2 -maes -mpclmul -msha
+__builtin_ia32_minpd	02a6a3ff74e6c869	-msse4.2 -maes -mpclmul -msha
+__builtin_ia32_minsd	67f62571349e5fb0	-msse4.2 -maes -mpclmul -msha
+__builtin_ia32_minss	abff44ce1a998b72	-msse4.2 -maes -mpclmul -msha
+__builtin_ia32_movmskpd	57130e4a0dbf0034	-msse4.2 -maes -mpclmul -msha
+__builtin_ia32_movmskps	10b890cfa0b2d5b2	-msse4.2 -maes -mpclmul -msha
+__builtin_ia32_mpsadbw128	c85f70934ff01469	-msse4.2 -maes -mpclmul -msha
+__builtin_ia32_packssdw128	24286d617bc9e561	-msse4.2 -maes -mpclmul -msha
+__builtin_ia32_packsswb128	d96805768d9b977d	-msse4.2 -maes -mpclmul -msha
+__builtin_ia32_packusdw128	63c6551217a1f4e1	-msse4.2 -maes -mpclmul -msha
+__builtin_ia32_packuswb128	7aad11253170ebbd	-msse4.2 -maes -mpclmul -msha
+__builtin_ia32_palignr128	5fea30eb74c69fbf	-msse4.2 -maes -mpclmul -msha
+__builtin_ia32_pavgb128	a3c1d8bebad06b92	-msse4.2 -maes -mpclmul -msha
+__builtin_ia32_pavgw128	e1e31a68281fc11d	-msse4.2 -maes -mpclmul -msha
+__builtin_ia32_pblendw128	1fda987e8f991595	-msse4.2 -maes -mpclmul -msha
+__builtin_ia32_pclmulqdq128	88744dce93e870a5	-msse4.2 -maes -mpclmul -msha
+__builtin_ia32_phaddd128	8907225f2bb34f4a	-msse4.2 -maes -mpclmul -msha
+__builtin_ia32_phaddsw128	b0a62d5cc41fc6ed	-msse4.2 -maes -mpclmul -msha
+__builtin_ia32_phaddw128	b52d127c9116099f	-msse4.2 -maes -mpclmul -msha
+__builtin_ia32_phminposuw128	5532f680bab50d59	-msse4.2 -maes -mpclmul -msha
+__builtin_ia32_phsubd128	c58bdf2ef4460b85	-msse4.2 -maes -mpclmul -msha
+__builtin_ia32_phsubsw128	787f928d17251bae	-msse4.2 -maes -mpclmul -msha
+__builtin_ia32_phsubw128	2f8960963a2d7f15	-msse4.2 -maes -mpclmul -msha
+__builtin_ia32_pmaddubsw128	1887537c8c471c88	-msse4.2 -maes -mpclmul -msha
+__builtin_ia32_pmaddwd128	6d877feca5408c4e	-msse4.2 -maes -mpclmul -msha
+__builtin_ia32_pmovmskb128	a79ae582ed2c3d27	-msse4.2 -maes -mpclmul -msha
+__builtin_ia32_pmuldq128	371be0123b37eb06	-msse4.2 -maes -mpclmul -msha
+__builtin_ia32_pmulhrsw128	8a2ec70e373c2847	-msse4.2 -maes -mpclmul -msha
+__builtin_ia32_pmulhuw128	309097b10f05656a	-msse4.2 -maes -mpclmul -msha
+__builtin_ia32_pmulhw128	f42a29b21628e73f	-msse4.2 -maes -mpclmul -msha
+__builtin_ia32_pmuludq128	bfe0dade2f8ff1fc	-msse4.2 -maes -mpclmul -msha
+__builtin_ia32_psadbw128	09a2da2bbbc1b4b7	-msse4.2 -maes -mpclmul -msha
+__builtin_ia32_pshufb128	e282947998646edb	-msse4.2 -maes -mpclmul -msha
+__builtin_ia32_psignb128	fa6620ac2352eaed	-msse4.2 -maes -mpclmul -msha
+__builtin_ia32_psignd128	d9dcb1cfa1fd2d96	-msse4.2 -maes -mpclmul -msha
+__builtin_ia32_psignw128	0df144bed01f5fd2	-msse4.2 -maes -mpclmul -msha
+__builtin_ia32_pslld128	7501636cb8119725	-msse4.2 -maes -mpclmul -msha
+__builtin_ia32_psllq128	7501636cb8119725	-msse4.2 -maes -mpclmul -msha
+__builtin_ia32_psllw128	7501636cb8119725	-msse4.2 -maes -mpclmul -msha
+__builtin_ia32_psrad128	773a74c545580581	-msse4.2 -maes -mpclmul -msha
+__builtin_ia32_psraw128	c954c886e3d80565	-msse4.2 -maes -mpclmul -msha
+__builtin_ia32_psrld128	7501636cb8119725	-msse4.2 -maes -mpclmul -msha
+__builtin_ia32_psrlq128	7501636cb8119725	-msse4.2 -maes -mpclmul -msha
+__builtin_ia32_psrlw128	7501636cb8119725	-msse4.2 -maes -mpclmul -msha
+__builtin_ia32_ptestc128	eafa07845ac61ba5	-msse4.2 -maes -mpclmul -msha
+__builtin_ia32_ptestnzc128	9d31c66644841ba5	-msse4.2 -maes -mpclmul -msha
+__builtin_ia32_ptestz128	a947e50590de8025	-msse4.2 -maes -mpclmul -msha
+__builtin_ia32_rcpps	c444157eae8b957b,5be24aa16438f6a7	-msse4.2 -maes -mpclmul -msha
+__builtin_ia32_rcpss	8782ab812de76aaf,fc1a6dbc8e437854	-msse4.2 -maes -mpclmul -msha
+__builtin_ia32_roundpd	6a76cc8568673cba	-msse4.2 -maes -mpclmul -msha
+__builtin_ia32_roundps	50df8c51a5a49ec0	-msse4.2 -maes -mpclmul -msha
+__builtin_ia32_roundsd	df2ce843aa14229a	-msse4.2 -maes -mpclmul -msha
+__builtin_ia32_roundss	36290ee868e03bb8	-msse4.2 -maes -mpclmul -msha
+__builtin_ia32_rsqrtps	4f4ca721345027a7,3b8af3d3058f1e78	-msse4.2 -maes -mpclmul -msha
+__builtin_ia32_rsqrtss	dea82bcbc31b7793,bd1a01f0640dfecb	-msse4.2 -maes -mpclmul -msha
+__builtin_ia32_sha1msg1	aed8feaad53c49ed	-msse4.2 -maes -mpclmul -msha
+__builtin_ia32_sha1msg2	1a398abb703693fc	-msse4.2 -maes -mpclmul -msha
+__builtin_ia32_sha1nexte	a56a7c7d6fa4c88e	-msse4.2 -maes -mpclmul -msha
+__builtin_ia32_sha1rnds4	ce0dd7d9d03b6a59	-msse4.2 -maes -mpclmul -msha
+__builtin_ia32_sha256msg1	e80000b85e6b0752	-msse4.2 -maes -mpclmul -msha
+__builtin_ia32_sha256msg2	6eb423c164580685	-msse4.2 -maes -mpclmul -msha
+__builtin_ia32_sha256rnds2	37c378423a81382b	-msse4.2 -maes -mpclmul -msha
+__builtin_ia32_shufpd	94cd859452534b99	-msse4.2 -maes -mpclmul -msha
+__builtin_ia32_ucomieq	88769156bb6f9734	-msse4.2 -maes -mpclmul -msha
+__builtin_ia32_ucomige	79a258ede187eb25	-msse4.2 -maes -mpclmul -msha
+__builtin_ia32_ucomigt	e7a49ad578b08e14	-msse4.2 -maes -mpclmul -msha
+__builtin_ia32_ucomile	00a92d8a36e1def4	-msse4.2 -maes -mpclmul -msha
+__builtin_ia32_ucomilt	001ae158fe3680a5	-msse4.2 -maes -mpclmul -msha
+__builtin_ia32_ucomineq	c5f49346e2110014	-msse4.2 -maes -mpclmul -msha
+__builtin_ia32_ucomisdeq	8695b75e697213a5	-msse4.2 -maes -mpclmul -msha
+__builtin_ia32_ucomisdge	92c4704b4cab9714	-msse4.2 -maes -mpclmul -msha
+__builtin_ia32_ucomisdgt	1352953da94ae9d4	-msse4.2 -maes -mpclmul -msha
+__builtin_ia32_ucomisdle	99db3774f9e658b4	-msse4.2 -maes -mpclmul -msha
+__builtin_ia32_ucomisdlt	ac4888b16084a0f4	-msse4.2 -maes -mpclmul -msha
+__builtin_ia32_ucomisdneq	eae60620da5113a5	-msse4.2 -maes -mpclmul -msha
+__builtin_ia32_cvtsd2si64	06e60917648cba3f	-msse4.2 -maes -mpclmul -msha
+__builtin_ia32_cvtss2si64	ee5161cef7577509	-msse4.2 -maes -mpclmul -msha
+__builtin_ia32_cvttsd2si64	8bfd698b3eab0d50	-msse4.2 -maes -mpclmul -msha
+__builtin_ia32_cvttss2si64	4e0cd473f199d1d6	-msse4.2 -maes -mpclmul -msha
+__builtin_ia32_aadd32	-	-mraoint
+__builtin_ia32_aadd64	-	-mraoint
+__builtin_ia32_aand32	-	-mraoint
+__builtin_ia32_aand64	-	-mraoint
+__builtin_ia32_addcarryx_u32	02f732a3595af90e	
+__builtin_ia32_addpd512	667c585ad8e2106d	-mavx512f
+__builtin_ia32_addph512	-	-mavx512fp16
+__builtin_ia32_addps512	080d718ac4d62850	-mavx512f
+__builtin_ia32_addsd_round_mask	9f215a3a28fe855b	-mavx512f
+__builtin_ia32_addsh_round_mask	-	-mavx512fp16
+__builtin_ia32_addss_round_mask	26d6c1b557719cdf	-mavx512f
+__builtin_ia32_addsubpd256	2e6caf2d79f3a30d	-mavx
+__builtin_ia32_addsubps256	f00062d8ac907959	-mavx
+__builtin_ia32_aesdec128kl_u8	-	-mkl
+__builtin_ia32_aesdec256	4dd1c77923967179	-mvaes
+__builtin_ia32_aesdec256kl_u8	-	-mkl
+__builtin_ia32_aesdec512	5f1486a809531463	-mavx512f -mvaes
+__builtin_ia32_aesdeclast256	334e95d4f78c64ef	-mvaes
+__builtin_ia32_aesdeclast512	c31f8856f5a3e063	-mavx512f -mvaes
+__builtin_ia32_aesdecwide128kl_u8	-	-mkl -mwidekl
+__builtin_ia32_aesdecwide256kl_u8	-	-mkl -mwidekl
+__builtin_ia32_aesenc128kl_u8	-	-mkl
+__builtin_ia32_aesenc256	453cc2e1c130c0a1	-mvaes
+__builtin_ia32_aesenc256kl_u8	-	-mkl
+__builtin_ia32_aesenc512	c1b1971257bf197d	-mavx512f -mvaes
+__builtin_ia32_aesenclast256	aca34d3a1f9c736d	-mvaes
+__builtin_ia32_aesenclast512	d4555981bbdb37ff	-mavx512f -mvaes
+__builtin_ia32_aesencwide128kl_u8	-	-mkl -mwidekl
+__builtin_ia32_aesencwide256kl_u8	-	-mkl -mwidekl
+__builtin_ia32_alignd128	bd20ec6ffcd84e29	-mavx512vl
+__builtin_ia32_alignd256	ecff81237080c854	-mavx512vl
+__builtin_ia32_alignd512	294a74329ac5febd	-mavx512f
+__builtin_ia32_alignq128	df8d74cd3ea97a44	-mavx512vl
+__builtin_ia32_alignq256	2f23dea098e0e456	-mavx512vl
+__builtin_ia32_alignq512	15a9a019248d1136	-mavx512f
+__builtin_ia32_aor32	-	-mraoint
+__builtin_ia32_aor64	-	-mraoint
+__builtin_ia32_axor32	-	-mraoint
+__builtin_ia32_axor64	-	-mraoint
+__builtin_ia32_bextr_u32	303849c964a04e17	-mbmi
+__builtin_ia32_bextr_u64	2f0bea3780e4f363	-mbmi
+__builtin_ia32_bextri_u32	36c579c67fcf57bf	-mtbm
+__builtin_ia32_bextri_u64	ce19cd546a9dc0ff	-mtbm
+__builtin_ia32_blendpd256	c70ee81c97077285	-mavx
+__builtin_ia32_blendps256	ce1aa94209e36cdd	-mavx
+__builtin_ia32_blendvpd256	ae74c098a69016fd	-mavx
+__builtin_ia32_blendvps256	b941c5696b01347e	-mavx
+__builtin_ia32_bmacor16x16x16_v16hi	-	-mavx512bmm -mavx512vl
+__builtin_ia32_bmacor16x16x16_v32hi	-	-mavx512bmm
+__builtin_ia32_bmacxor16x16x16_v16hi	-	-mavx512bmm -mavx512vl
+__builtin_ia32_bmacxor16x16x16_v32hi	-	-mavx512bmm
+__builtin_ia32_bzhi_di	9104924b5733ce0a	-mbmi2
+__builtin_ia32_bzhi_si	dc0e5fce64880d42	-mbmi2
+__builtin_ia32_cldemote	ce64e2c86d1521ff	-mcldemote
+__builtin_ia32_clflushopt	ce64e2c86d1521ff	-mclflushopt
+__builtin_ia32_clrssbsy	-	-mshstk
+__builtin_ia32_clui	-	-muintr
+__builtin_ia32_clwb	ce64e2c86d1521ff	-mclwb
+__builtin_ia32_clzero	95f367136c6622b9	-mclzero
+__builtin_ia32_cmpb128_mask	da9c431a1a7b3308	-mavx512vl -mavx512bw
+__builtin_ia32_cmpb256_mask	fd9bbe8803a0ee4d	-mavx512vl -mavx512bw
+__builtin_ia32_cmpb512_mask	540713337e93fdb4	-mavx512bw
+__builtin_ia32_cmpccxadd32	-	-mcmpccxadd
+__builtin_ia32_cmpccxadd64	-	-mcmpccxadd
+__builtin_ia32_cmpd128_mask	f09025c4adf4f3bd	-mavx512vl
+__builtin_ia32_cmpd256_mask	a1405f4784da16dd	-mavx512vl
+__builtin_ia32_cmpd512_mask	985772d6c115c4e2	-mavx512f
+__builtin_ia32_cmppd128_mask	af7af3de6b177722	-mavx512vl
+__builtin_ia32_cmppd256	8cebe4363969f2bf	-mavx
+__builtin_ia32_cmppd256_mask	323de10661b763ce	-mavx512vl
+__builtin_ia32_cmppd512_mask	3ff647a9f1b3ec6c	-mavx512f
+__builtin_ia32_cmpph128_mask	-	-mavx512fp16 -mavx512vl
+__builtin_ia32_cmpph256_mask	-	-mavx512fp16 -mavx512vl
+__builtin_ia32_cmpph512_mask	-	-mavx512fp16
+__builtin_ia32_cmpps128_mask	db0860a298657f8a	-mavx512vl
+__builtin_ia32_cmpps256	df4de6d3f2b4e97f	-mavx
+__builtin_ia32_cmpps256_mask	28e615eb5279bf1a	-mavx512vl
+__builtin_ia32_cmpps512_mask	67d7cc8b82e92331	-mavx512f
+__builtin_ia32_cmpq128_mask	a2e39063c20b8d23	-mavx512vl
+__builtin_ia32_cmpq256_mask	617cf4bc93fa68df	-mavx512vl
+__builtin_ia32_cmpq512_mask	6129915c8c23b2df	-mavx512f
+__builtin_ia32_cmpsd_mask	9f8cb7ed0f43299c	-mavx512f
+__builtin_ia32_cmpsh_mask	-	-mavx512fp16
+__builtin_ia32_cmpss_mask	2c26b61c6ffab6d6	-mavx512f
+__builtin_ia32_cmpw128_mask	fe69cc675fc518d8	-mavx512vl -mavx512bw
+__builtin_ia32_cmpw256_mask	f9404846d25df1c3	-mavx512vl -mavx512bw
+__builtin_ia32_cmpw512_mask	871c4eb4e5fc1b37	-mavx512bw
+__builtin_ia32_compressdf128_mask	58532a6f04ef10eb	-mavx512vl
+__builtin_ia32_compressdf256_mask	092989fbc51849ac	-mavx512vl
+__builtin_ia32_compressdf512_mask	4c81a93d00038510	-mavx512f
+__builtin_ia32_compressdi128_mask	58532a6f04ef10eb	-mavx512vl
+__builtin_ia32_compressdi256_mask	092989fbc51849ac	-mavx512vl
+__builtin_ia32_compressdi512_mask	4c81a93d00038510	-mavx512f
+__builtin_ia32_compresshi128_mask	ba42686072e8706c	-mavx512vl -mavx512vbmi2
+__builtin_ia32_compresshi256_mask	bde46ed9b9e9454b	-mavx512vl -mavx512vbmi2
+__builtin_ia32_compresshi512_mask	f123ae8ede7e8095	-mavx512vbmi2
+__builtin_ia32_compressqi128_mask	b10b9802d49d8e33	-mavx512vl -mavx512vbmi2
+__builtin_ia32_compressqi256_mask	a3f7a6fce410ca74	-mavx512vl -mavx512vbmi2
+__builtin_ia32_compressqi512_mask	73df88fb8633674a	-mavx512vbmi2
+__builtin_ia32_compresssf128_mask	d52b295000ce5e49	-mavx512vl
+__builtin_ia32_compresssf256_mask	13c8e18413c85ff4	-mavx512vl
+__builtin_ia32_compresssf512_mask	4de2cf3f7169cad7	-mavx512f
+__builtin_ia32_compresssi128_mask	d52b295000ce5e49	-mavx512vl
+__builtin_ia32_compresssi256_mask	13c8e18413c85ff4	-mavx512vl
+__builtin_ia32_compresssi512_mask	4de2cf3f7169cad7	-mavx512f
+__builtin_ia32_compressstoredf128_mask	1ee6958243f1d262	-mavx512vl
+__builtin_ia32_compressstoredf256_mask	ad358664ac05981d	-mavx512vl
+__builtin_ia32_compressstoredf512_mask	3a9d29bdd257a229	-mavx512f
+__builtin_ia32_compressstoredi128_mask	1ee6958243f1d262	-mavx512vl
+__builtin_ia32_compressstoredi256_mask	ad358664ac05981d	-mavx512vl
+__builtin_ia32_compressstoredi512_mask	3a9d29bdd257a229	-mavx512f
+__builtin_ia32_compressstorehi128_mask	cf5979066c8d62ab	-mavx512vl -mavx512vbmi2
+__builtin_ia32_compressstorehi256_mask	003147f7e1baf76e	-mavx512vl -mavx512vbmi2
+__builtin_ia32_compressstorehi512_mask	8db593b89693dd7e	-mavx512vbmi2
+__builtin_ia32_compressstoreqi128_mask	fabcb25881f59eb5	-mavx512vl -mavx512vbmi2
+__builtin_ia32_compressstoreqi256_mask	65e9417025174fc8	-mavx512vl -mavx512vbmi2
+__builtin_ia32_compressstoreqi512_mask	787e669206195b97	-mavx512vbmi2
+__builtin_ia32_compressstoresf128_mask	921537a122a8a21c	-mavx512vl
+__builtin_ia32_compressstoresf256_mask	48f747af670f9ed1	-mavx512vl
+__builtin_ia32_compressstoresf512_mask	c4b179e55f060b6c	-mavx512f
+__builtin_ia32_compressstoresi128_mask	921537a122a8a21c	-mavx512vl
+__builtin_ia32_compressstoresi256_mask	48f747af670f9ed1	-mavx512vl
+__builtin_ia32_compressstoresi512_mask	c4b179e55f060b6c	-mavx512f
+__builtin_ia32_cvtb2mask128	b7352f1cc039c94c	-mavx512bw -mavx512vl
+__builtin_ia32_cvtb2mask256	8c67a4c6365b7251	-mavx512bw -mavx512vl
+__builtin_ia32_cvtb2mask512	5754e7aa4f29bb27	-mavx512bw
+__builtin_ia32_cvtd2mask128	ec1238b1866d8a27	-mavx512dq -mavx512vl
+__builtin_ia32_cvtd2mask256	ebdae3d76dd4bca7	-mavx512dq -mavx512vl
+__builtin_ia32_cvtd2mask512	edbffafd2e64b347	-mavx512dq
+__builtin_ia32_cvtdq2ps512_mask	612973597cfc1c13	-mavx512f
+__builtin_ia32_cvtmask2b128	0279cb63440488bf	-mavx512bw -mavx512vl
+__builtin_ia32_cvtmask2b256	2cea1d8e0d8eea27	-mavx512bw -mavx512vl
+__builtin_ia32_cvtmask2b512	78c0e24ef7116d72	-mavx512bw
+__builtin_ia32_cvtmask2d128	7a0ecee7c09edd6b	-mavx512dq -mavx512vl
+__builtin_ia32_cvtmask2d256	732f4e71a68a2483	-mavx512dq -mavx512vl
+__builtin_ia32_cvtmask2d512	2bb538558e53e847	-mavx512dq
+__builtin_ia32_cvtmask2q128	77a361ce7b0aa6af	-mavx512dq -mavx512vl
+__builtin_ia32_cvtmask2q256	abda92eeb8d66df7	-mavx512dq -mavx512vl
+__builtin_ia32_cvtmask2q512	6489ef2951cbb777	-mavx512dq
+__builtin_ia32_cvtmask2w128	2f7957e9a4ac51c5	-mavx512bw -mavx512vl
+__builtin_ia32_cvtmask2w256	db01e1b6ce31fe0b	-mavx512bw -mavx512vl
+__builtin_ia32_cvtmask2w512	080aef39dc5d6bbf	-mavx512bw
+__builtin_ia32_cvtne2ps2bf16_128	0272139493cbe057	-mavx512bf16 -mavx512vl
+__builtin_ia32_cvtne2ps2bf16_256	7d0f646378495aae	-mavx512bf16 -mavx512vl
+__builtin_ia32_cvtne2ps2bf16_512	9668e9fdaa39dc6b	-mavx512bf16
+__builtin_ia32_cvtneps2bf16_128_mask	bfee012f1b0be238	-mavx512bf16 -mavx512vl
+__builtin_ia32_cvtneps2bf16_256_mask	d9997d4eabf0274e	-mavx512bf16 -mavx512vl
+__builtin_ia32_cvtneps2bf16_512_mask	fc3e4a9f7079373d	-mavx512bf16
+__builtin_ia32_cvtpd2dq128_mask	0ad5fd2cd7653b83	-mavx512vl
+__builtin_ia32_cvtpd2dq256	f65a9de08e5639e6	-mavx
+__builtin_ia32_cvtpd2dq512_mask	9e3b31cdd1b01e8a	-mavx512f
+__builtin_ia32_cvtpd2ps256	e09b1659fe79d2b4	-mavx
+__builtin_ia32_cvtpd2ps512_mask	d786e96363ceeeba	-mavx512f
+__builtin_ia32_cvtpd2ps_mask	4e6a5992ec94a086	-mavx512vl
+__builtin_ia32_cvtpd2qq128_mask	d0b9f5c4bc6d4dcb	-mavx512vl -mavx512dq
+__builtin_ia32_cvtpd2qq256_mask	fcbb3c9e5460f0fb	-mavx512vl -mavx512dq
+__builtin_ia32_cvtpd2qq512_mask	cc3083c96a61d9cb	-mavx512dq
+__builtin_ia32_cvtpd2udq128_mask	c8833179f61318ff	-mavx512vl
+__builtin_ia32_cvtpd2udq256_mask	e6541b72d9d6b62a	-mavx512vl
+__builtin_ia32_cvtpd2udq512_mask	f77c98cde95924fa	-mavx512f
+__builtin_ia32_cvtpd2uqq128_mask	2c4d61a0c97a16ab	-mavx512vl -mavx512dq
+__builtin_ia32_cvtpd2uqq256_mask	39095484f58fbe1b	-mavx512vl -mavx512dq
+__builtin_ia32_cvtpd2uqq512_mask	61314e97243f1763	-mavx512dq
+__builtin_ia32_cvtps2dq256	eab55c2975bfd6e6	-mavx
+__builtin_ia32_cvtps2dq512_mask	b2f823a8a2867da4	-mavx512f
+__builtin_ia32_cvtps2pd512_mask	75b8b25f33699a55	-mavx512f
+__builtin_ia32_cvtps2qq128_mask	a027ce53eb62c45f	-mavx512vl -mavx512dq
+__builtin_ia32_cvtps2qq256_mask	d58a5f89700134dd	-mavx512vl -mavx512dq
+__builtin_ia32_cvtps2qq512_mask	6ae4718d4411f914	-mavx512dq
+__builtin_ia32_cvtps2udq128_mask	e1823616c159c35b	-mavx512vl
+__builtin_ia32_cvtps2udq256_mask	23272290b54daeb0	-mavx512vl
+__builtin_ia32_cvtps2udq512_mask	d5da4fe4b8e9d28d	-mavx512f
+__builtin_ia32_cvtps2uqq128_mask	4b716a4934d0473f	-mavx512vl -mavx512dq
+__builtin_ia32_cvtps2uqq256_mask	ff97f83b1b4e9db9	-mavx512vl -mavx512dq
+__builtin_ia32_cvtps2uqq512_mask	f1e1bbfb979f9675	-mavx512dq
+__builtin_ia32_cvtq2mask128	c16946fe520e60d0	-mavx512dq -mavx512vl
+__builtin_ia32_cvtq2mask256	1c571da805c2e1c4	-mavx512dq -mavx512vl
+__builtin_ia32_cvtq2mask512	9df5fbbd6001cd14	-mavx512dq
+__builtin_ia32_cvtqq2pd512_mask	7eae65c37bb371f8	-mavx512dq
+__builtin_ia32_cvtqq2ps128_mask	5b12e24bde4ad010	-mavx512vl -mavx512dq
+__builtin_ia32_cvtqq2ps512_mask	55156d27b8befdbd	-mavx512dq
+__builtin_ia32_cvtsd2ss_round_mask	8817937666101732	-mavx512f
+__builtin_ia32_cvtsi2sd64	5b7e67b5eaa09d58	-mavx512f
+__builtin_ia32_cvtsi2ss32	105453b28be25a59	-mavx512f
+__builtin_ia32_cvtsi2ss64	0d07fdcecb1d3ce7	-mavx512f
+__builtin_ia32_cvtss2sd_round_mask	6b7945202a9160f0	-mavx512f
+__builtin_ia32_cvttpd2dq128_mask	0ad5fd2cd7653b83	-mavx512vl
+__builtin_ia32_cvttpd2dq256	e201241e57dfe66a	-mavx
+__builtin_ia32_cvttpd2dq512_mask	b97f6abda0058142	-mavx512f
+__builtin_ia32_cvttpd2qq128_mask	d0b9f5c4bc6d4dcb	-mavx512vl -mavx512dq
+__builtin_ia32_cvttpd2qq256_mask	fcbb3c9e5460f0fb	-mavx512vl -mavx512dq
+__builtin_ia32_cvttpd2qq512_mask	6ef176b607b2969c	-mavx512dq
+__builtin_ia32_cvttpd2udq128_mask	c8833179f61318ff	-mavx512vl
+__builtin_ia32_cvttpd2udq256_mask	e6541b72d9d6b62a	-mavx512vl
+__builtin_ia32_cvttpd2udq512_mask	963f8369ed726fda	-mavx512f
+__builtin_ia32_cvttpd2uqq128_mask	2c4d61a0c97a16ab	-mavx512vl -mavx512dq
+__builtin_ia32_cvttpd2uqq256_mask	39095484f58fbe1b	-mavx512vl -mavx512dq
+__builtin_ia32_cvttpd2uqq512_mask	7f9ea83a20c61b44	-mavx512dq
+__builtin_ia32_cvttps2dq256	2fe9960e7d358963	-mavx
+__builtin_ia32_cvttps2dq512_mask	a231fd48be48bac7	-mavx512f
+__builtin_ia32_cvttps2qq128_mask	29ada092074dc4b7	-mavx512vl -mavx512dq
+__builtin_ia32_cvttps2qq256_mask	8f63d2cbc92da9dc	-mavx512vl -mavx512dq
+__builtin_ia32_cvttps2qq512_mask	ff76d3bef93f4752	-mavx512dq
+__builtin_ia32_cvttps2udq128_mask	795788a76315589f	-mavx512vl
+__builtin_ia32_cvttps2udq256_mask	e61306a7575c1448	-mavx512vl
+__builtin_ia32_cvttps2udq512_mask	f01e49c8df8c6734	-mavx512f
+__builtin_ia32_cvttps2uqq128_mask	a9c7145a3e2d1f17	-mavx512vl -mavx512dq
+__builtin_ia32_cvttps2uqq256_mask	d39fb46641608d61	-mavx512vl -mavx512dq
+__builtin_ia32_cvttps2uqq512_mask	c87c8de9d2ffc3ad	-mavx512dq
+__builtin_ia32_cvtudq2ps512_mask	b53f5257f8f5ba60	-mavx512f
+__builtin_ia32_cvtuqq2pd512_mask	e3263b79d329e939	-mavx512dq
+__builtin_ia32_cvtuqq2ps128_mask	ec5c076fbc22eba9	-mavx512vl -mavx512dq
+__builtin_ia32_cvtuqq2ps512_mask	d9ebe3bae31668a5	-mavx512dq
+__builtin_ia32_cvtusi2sd64	323dd820b6c52dfb	-mavx512f
+__builtin_ia32_cvtusi2ss32	db85f1c4aa41ddff	-mavx512f
+__builtin_ia32_cvtusi2ss64	c8209f80b35342a4	-mavx512f
+__builtin_ia32_cvtw2mask128	5a2695f39b745660	-mavx512bw -mavx512vl
+__builtin_ia32_cvtw2mask256	eb4946af73bb1829	-mavx512bw -mavx512vl
+__builtin_ia32_cvtw2mask512	d2d03d50b103a775	-mavx512bw
+__builtin_ia32_dbpsadbw128	7d6f0050e54c3703	-mavx512bw -mavx512vl
+__builtin_ia32_dbpsadbw256	2e9a97353695edb2	-mavx512bw -mavx512vl
+__builtin_ia32_dbpsadbw512	c964725561a2e29b	-mavx512bw
+__builtin_ia32_directstore_u32	3fe1ac37db1619ea	-mmovdiri
+__builtin_ia32_directstore_u64	bffbd3f8b24a4855	-mmovdiri
+__builtin_ia32_divpd512	c4efb845a57149be	-mavx512f
+__builtin_ia32_divph512	-	-mavx512fp16
+__builtin_ia32_divps512	2575f64e9be4d1dd	-mavx512f
+__builtin_ia32_divsd_round_mask	accb473455cc2e06	-mavx512f
+__builtin_ia32_divsh_round_mask	-	-mavx512fp16
+__builtin_ia32_divss_round_mask	80c5f9d8da43ea65	-mavx512f
+__builtin_ia32_dpbf16ps_128	a5a873b9c060f174	-mavx512bf16 -mavx512vl
+__builtin_ia32_dpbf16ps_256	0f84e078ac99e047	-mavx512bf16 -mavx512vl
+__builtin_ia32_dpbf16ps_512	53aea66f42bdb533	-mavx512bf16
+__builtin_ia32_dpps256	84cb6b003874bfff	-mavx
+__builtin_ia32_encodekey128_u32	-	-mkl
+__builtin_ia32_encodekey256_u32	-	-mkl
+__builtin_ia32_enqcmd	-	-menqcmd
+__builtin_ia32_enqcmds	-	-menqcmd
+__builtin_ia32_expanddf128_mask	d74860d3fe6b13d4	-mavx512vl
+__builtin_ia32_expanddf256_mask	d2d50d9d3036ef84	-mavx512vl
+__builtin_ia32_expanddf512_mask	c792f5121e1fc4f0	-mavx512f
+__builtin_ia32_expanddi128_mask	d74860d3fe6b13d4	-mavx512vl
+__builtin_ia32_expanddi256_mask	d2d50d9d3036ef84	-mavx512vl
+__builtin_ia32_expanddi512_mask	c792f5121e1fc4f0	-mavx512f
+__builtin_ia32_expandhi128_mask	b2bccca7cc2f58dd	-mavx512vl -mavx512vbmi2
+__builtin_ia32_expandhi256_mask	86d647198a52975c	-mavx512vl -mavx512vbmi2
+__builtin_ia32_expandhi512_mask	d2a76d1dc65e6dff	-mavx512vbmi2
+__builtin_ia32_expandloaddf128_mask	80dc800ad37c68cf	-mavx512vl
+__builtin_ia32_expandloaddf256_mask	e3f2bc17176ef020	-mavx512vl
+__builtin_ia32_expandloaddf512_mask	79f82682e75cfb11	-mavx512f
+__builtin_ia32_expandloaddi128_mask	80dc800ad37c68cf	-mavx512vl
+__builtin_ia32_expandloaddi256_mask	e3f2bc17176ef020	-mavx512vl
+__builtin_ia32_expandloaddi512_mask	79f82682e75cfb11	-mavx512f
+__builtin_ia32_expandloadhi128_mask	5b5560c2e8ed705a	-mavx512vl -mavx512vbmi2
+__builtin_ia32_expandloadhi256_mask	94dfc607f1fe08e7	-mavx512vl -mavx512vbmi2
+__builtin_ia32_expandloadhi512_mask	e96b3aebd6f6782e	-mavx512vbmi2
+__builtin_ia32_expandloadqi128_mask	4fe5cc52d325bb26	-mavx512vl -mavx512vbmi2
+__builtin_ia32_expandloadqi256_mask	1d4c7d6f2b61e0fd	-mavx512vl -mavx512vbmi2
+__builtin_ia32_expandloadqi512_mask	0e5b3bf656806dbf	-mavx512vbmi2
+__builtin_ia32_expandloadsf128_mask	c5e5d63a253cf6f1	-mavx512vl
+__builtin_ia32_expandloadsf256_mask	bcc9bc2ee9529c40	-mavx512vl
+__builtin_ia32_expandloadsf512_mask	da556c2bf6116508	-mavx512f
+__builtin_ia32_expandloadsi128_mask	c5e5d63a253cf6f1	-mavx512vl
+__builtin_ia32_expandloadsi256_mask	bcc9bc2ee9529c40	-mavx512vl
+__builtin_ia32_expandloadsi512_mask	da556c2bf6116508	-mavx512f
+__builtin_ia32_expandqi128_mask	238f02459df2cf5e	-mavx512vl -mavx512vbmi2
+__builtin_ia32_expandqi256_mask	c5b01e479b9d0f23	-mavx512vl -mavx512vbmi2
+__builtin_ia32_expandqi512_mask	afbca1a015b5f466	-mavx512vbmi2
+__builtin_ia32_expandsf128_mask	33fab78c844b184f	-mavx512vl
+__builtin_ia32_expandsf256_mask	ce20633174d3e677	-mavx512vl
+__builtin_ia32_expandsf512_mask	e1c8035004aadcea	-mavx512f
+__builtin_ia32_expandsi128_mask	33fab78c844b184f	-mavx512vl
+__builtin_ia32_expandsi256_mask	ce20633174d3e677	-mavx512vl
+__builtin_ia32_expandsi512_mask	e1c8035004aadcea	-mavx512f
+__builtin_ia32_extract128i256	28dc58c1a653c2d0	-mavx2
+__builtin_ia32_extractf32x4_256_mask	b6dde71109a58766	-mavx512vl
+__builtin_ia32_extractf32x4_mask	ede45edc912f8983	-mavx512f
+__builtin_ia32_extractf32x8_mask	390c22069479cfb2	-mavx512dq
+__builtin_ia32_extractf64x2_256_mask	93e4df63c67c121b	-mavx512dq -mavx512vl
+__builtin_ia32_extractf64x2_512_mask	1eb3581c0dd1273e	-mavx512dq
+__builtin_ia32_extractf64x4_mask	d6d9aaa0dcbb850f	-mavx512f
+__builtin_ia32_extracti32x4_256_mask	b6dde71109a58766	-mavx512vl
+__builtin_ia32_extracti32x4_mask	ede45edc912f8983	-mavx512f
+__builtin_ia32_extracti32x8_mask	390c22069479cfb2	-mavx512dq
+__builtin_ia32_extracti64x2_256_mask	93e4df63c67c121b	-mavx512dq -mavx512vl
+__builtin_ia32_extracti64x2_512_mask	1eb3581c0dd1273e	-mavx512dq
+__builtin_ia32_extracti64x4_mask	d6d9aaa0dcbb850f	-mavx512f
+__builtin_ia32_extrq	c32afd794b215043	-msse4a
+__builtin_ia32_fixupimmpd128_mask	942302cccf705a0b	-mavx512vl
+__builtin_ia32_fixupimmpd128_maskz	161e1a78fdc21613	-mavx512vl
+__builtin_ia32_fixupimmpd256_mask	d1408db25b786473	-mavx512vl
+__builtin_ia32_fixupimmpd256_maskz	bfcfe21bc5a87bcb	-mavx512vl
+__builtin_ia32_fixupimmpd512_mask	0623a7dc96d8c99f	-mavx512f
+__builtin_ia32_fixupimmpd512_maskz	0b0cb82eef4297bf	-mavx512f
+__builtin_ia32_fixupimmps128_mask	9d9c99ee48b06757	-mavx512vl
+__builtin_ia32_fixupimmps128_maskz	fd2cb9f2c2a4dbc3	-mavx512vl
+__builtin_ia32_fixupimmps256_mask	ac290524c9c97303	-mavx512vl
+__builtin_ia32_fixupimmps256_maskz	29dfc8cacc72b0bf	-mavx512vl
+__builtin_ia32_fixupimmps512_mask	4585eb250d275f3b	-mavx512f
+__builtin_ia32_fixupimmps512_maskz	19427570c49fc46f	-mavx512f
+__builtin_ia32_fixupimmsd_mask	d54467fc577e7bcb	-mavx512f
+__builtin_ia32_fixupimmsd_maskz	009c82c090995f47	-mavx512f
+__builtin_ia32_fixupimmss_mask	7894fe0e46d7b733	-mavx512f
+__builtin_ia32_fixupimmss_maskz	00e023784f56bb8f	-mavx512f
+__builtin_ia32_fpclasspd128_mask	96fe13dbba124953	-mavx512dq -mavx512vl
+__builtin_ia32_fpclasspd256_mask	c2369e78a0a19e9f	-mavx512dq -mavx512vl
+__builtin_ia32_fpclasspd512_mask	64e5ec14985e393f	-mavx512dq
+__builtin_ia32_fpclassph128_mask	-	-mavx512fp16 -mavx512vl
+__builtin_ia32_fpclassph256_mask	-	-mavx512fp16 -mavx512vl
+__builtin_ia32_fpclassph512_mask	-	-mavx512fp16
+__builtin_ia32_fpclassps128_mask	3f8caa018f837ec1	-mavx512dq -mavx512vl
+__builtin_ia32_fpclassps256_mask	23a5144774015a91	-mavx512dq -mavx512vl
+__builtin_ia32_fpclassps512_mask	bcd5745364588334	-mavx512dq
+__builtin_ia32_fpclasssd_mask	1ce5c051261beddf	-mavx512dq
+__builtin_ia32_fpclasssh_mask	-	-mavx512fp16
+__builtin_ia32_fpclassss_mask	e55694bd6bc37099	-mavx512dq
+__builtin_ia32_fxrstor	-	-mfxsr
+__builtin_ia32_fxrstor64	-	-mfxsr
+__builtin_ia32_fxsave	-	-mfxsr
+__builtin_ia32_fxsave64	-	-mfxsr
+__builtin_ia32_gather3div2df	b054544e6d67cb41	-mavx512vl
+__builtin_ia32_gather3div2di	b054544e6d67cb41	-mavx512vl
+__builtin_ia32_gather3div4df	8bac3de0f7043224	-mavx512vl
+__builtin_ia32_gather3div4di	8bac3de0f7043224	-mavx512vl
+__builtin_ia32_gather3div4sf	4e18b4face70d56a	-mavx512vl
+__builtin_ia32_gather3div4si	4e18b4face70d56a	-mavx512vl
+__builtin_ia32_gather3div8sf	12c72a4babfebcda	-mavx512vl
+__builtin_ia32_gather3div8si	12c72a4babfebcda	-mavx512vl
+__builtin_ia32_gather3siv2df	6dda084af4ba3299	-mavx512vl
+__builtin_ia32_gather3siv2di	6dda084af4ba3299	-mavx512vl
+__builtin_ia32_gather3siv4df	c07d226945913545	-mavx512vl
+__builtin_ia32_gather3siv4di	c07d226945913545	-mavx512vl
+__builtin_ia32_gather3siv4sf	62a514a42fbadefe	-mavx512vl
+__builtin_ia32_gather3siv4si	62a514a42fbadefe	-mavx512vl
+__builtin_ia32_gather3siv8sf	48de7591288f4113	-mavx512vl
+__builtin_ia32_gather3siv8si	48de7591288f4113	-mavx512vl
+__builtin_ia32_gatherd_d	c59cbda472af6bd2	-mavx2
+__builtin_ia32_gatherd_d256	c7e3d12f9436d8f8	-mavx2
+__builtin_ia32_gatherd_pd	543bd1606bb12142	-mavx2
+__builtin_ia32_gatherd_pd256	dae520752f67d6f9	-mavx2
+__builtin_ia32_gatherd_ps	c59cbda472af6bd2	-mavx2
+__builtin_ia32_gatherd_ps256	c7e3d12f9436d8f8	-mavx2
+__builtin_ia32_gatherd_q	543bd1606bb12142	-mavx2
+__builtin_ia32_gatherd_q256	dae520752f67d6f9	-mavx2
+__builtin_ia32_gatherdiv16sf	c8bd8027de912712	-mavx512f
+__builtin_ia32_gatherdiv16si	c8bd8027de912712	-mavx512f
+__builtin_ia32_gatherdiv8df	da20e385cb195a6e	-mavx512f
+__builtin_ia32_gatherdiv8di	da20e385cb195a6e	-mavx512f
+__builtin_ia32_gatherq_d	28f4cd63bae7194e	-mavx2
+__builtin_ia32_gatherq_d256	8664267a68cb2f27	-mavx2
+__builtin_ia32_gatherq_pd	09abd62de0e4a108	-mavx2
+__builtin_ia32_gatherq_pd256	38611c17cb478e4a	-mavx2
+__builtin_ia32_gatherq_ps	28f4cd63bae7194e	-mavx2
+__builtin_ia32_gatherq_ps256	8664267a68cb2f27	-mavx2
+__builtin_ia32_gatherq_q	09abd62de0e4a108	-mavx2
+__builtin_ia32_gatherq_q256	38611c17cb478e4a	-mavx2
+__builtin_ia32_gathersiv16sf	f07f4e102e4c7584	-mavx512f
+__builtin_ia32_gathersiv16si	f07f4e102e4c7584	-mavx512f
+__builtin_ia32_gathersiv8df	e68a9a7c4e9d8763	-mavx512f
+__builtin_ia32_gathersiv8di	e68a9a7c4e9d8763	-mavx512f
+__builtin_ia32_getexppd128_mask	e671a6bc454f9211	-mavx512vl
+__builtin_ia32_getexppd256_mask	8bbf33ea4a0d5c06	-mavx512vl
+__builtin_ia32_getexppd512_mask	484395f6659f70ae	-mavx512f
+__builtin_ia32_getexpph128_mask	-	-mavx512fp16 -mavx512vl
+__builtin_ia32_getexpph256_mask	-	-mavx512fp16 -mavx512vl
+__builtin_ia32_getexpph512_mask	-	-mavx512fp16
+__builtin_ia32_getexpps128_mask	a31ea64b273be366	-mavx512vl
+__builtin_ia32_getexpps256_mask	58cde02529eed14b	-mavx512vl
+__builtin_ia32_getexpps512_mask	7bd9f505bdf116e9	-mavx512f
+__builtin_ia32_getexpsd128_round_mask	5d9a32fa93ebf117	-mavx512f
+__builtin_ia32_getexpsh128_round_mask	-	-mavx512fp16
+__builtin_ia32_getexpss128_round_mask	04dccdd4fbfe71be	-mavx512f
+__builtin_ia32_getmantpd128_mask	55806a5751f1a9be	-mavx512vl
+__builtin_ia32_getmantpd256_mask	e21704872810ec30	-mavx512vl
+__builtin_ia32_getmantpd512_mask	31f8ca5e872d2660	-mavx512f
+__builtin_ia32_getmantph128_mask	-	-mavx512fp16 -mavx512vl
+__builtin_ia32_getmantph256_mask	-	-mavx512fp16 -mavx512vl
+__builtin_ia32_getmantph512_mask	-	-mavx512fp16
+__builtin_ia32_getmantps128_mask	9ed4d16a17c6a513	-mavx512vl
+__builtin_ia32_getmantps256_mask	587860fa68241fca	-mavx512vl
+__builtin_ia32_getmantps512_mask	852c94a929835d2a	-mavx512f
+__builtin_ia32_getmantsd_round_mask	eb65af4d095a2e7c	-mavx512f
+__builtin_ia32_getmantsh_round_mask	-	-mavx512fp16
+__builtin_ia32_getmantss_round_mask	5bb99314722888b4	-mavx512f
+__builtin_ia32_haddpd256	27970b3f64bea0f7	-mavx
+__builtin_ia32_haddps256	65b3dab6ffca5344	-mavx
+__builtin_ia32_hsubpd256	1d2c63d20bfca185	-mavx
+__builtin_ia32_hsubps256	b1e384c6bda6e222	-mavx
+__builtin_ia32_incsspd	-	-mshstk
+__builtin_ia32_incsspq	-	-mshstk
+__builtin_ia32_insert128i256	1ea6527b41f029d4	-mavx2
+__builtin_ia32_insertf32x4	8a588dc12e37e9ce	-mavx512f
+__builtin_ia32_insertf32x4_256	1ea6527b41f029d4	-mavx512vl
+__builtin_ia32_insertf32x8	6c3066ddc4c126ba	-mavx512dq
+__builtin_ia32_insertf64x2_256	1ea6527b41f029d4	-mavx512dq -mavx512vl
+__builtin_ia32_insertf64x2_512	8a588dc12e37e9ce	-mavx512dq
+__builtin_ia32_insertf64x4	6c3066ddc4c126ba	-mavx512f
+__builtin_ia32_inserti32x4	8a588dc12e37e9ce	-mavx512f
+__builtin_ia32_inserti32x4_256	1ea6527b41f029d4	-mavx512vl
+__builtin_ia32_inserti32x8	6c3066ddc4c126ba	-mavx512dq
+__builtin_ia32_inserti64x2_256	1ea6527b41f029d4	-mavx512dq -mavx512vl
+__builtin_ia32_inserti64x2_512	8a588dc12e37e9ce	-mavx512dq
+__builtin_ia32_inserti64x4	6c3066ddc4c126ba	-mavx512f
+__builtin_ia32_insertq	e7c8cb78dc5e78c5	-msse4a
+__builtin_ia32_invpcid	-	-minvpcid
+__builtin_ia32_kadddi	54314e258849a2df	-mavx512bw
+__builtin_ia32_kaddhi	d28004f4b1fdfbc1	-mavx512dq
+__builtin_ia32_kaddqi	4cfba0fe042d9f3a	-mavx512dq
+__builtin_ia32_kaddsi	dc200b4971f4bda6	-mavx512bw
+__builtin_ia32_kanddi	d59b190db30d9327	-mavx512bw
+__builtin_ia32_kandhi	5459069575a05a75	-mavx512f
+__builtin_ia32_kandndi	7ff3a9b5c73837e7	-mavx512bw
+__builtin_ia32_kandnhi	e5aecbb08c0ea2fc	-mavx512f
+__builtin_ia32_kandnqi	9e652aecf42c6e1b	-mavx512dq
+__builtin_ia32_kandnsi	3f46206b7aaaf8a6	-mavx512bw
+__builtin_ia32_kandqi	fbad66fb807ca148	-mavx512dq
+__builtin_ia32_kandsi	4aa4a3868d444314	-mavx512bw
+__builtin_ia32_kmovb	6cd59e2ddf0bf99f	-mavx512dq
+__builtin_ia32_kmovd	2c85abff029a849c	-mavx512bw
+__builtin_ia32_kmovq	633dfbd8d3bd5cac	-mavx512bw
+__builtin_ia32_kmovw	d392d97bf13aa66a	-mavx512f
+__builtin_ia32_knotdi	96fc85f4f95d7638	-mavx512bw
+__builtin_ia32_knothi	dd95bcb07de9ff52	-mavx512f
+__builtin_ia32_knotqi	358b73261cb2ad2b	-mavx512dq
+__builtin_ia32_knotsi	6256eeecb582e51c	-mavx512bw
+__builtin_ia32_kordi	95b0714f33fef3d8	-mavx512bw
+__builtin_ia32_korhi	4dbd7507f45e80d5	-mavx512f
+__builtin_ia32_korqi	47a06d82e7f9b583	-mavx512dq
+__builtin_ia32_korsi	dcf6c6bbf0a0c8c1	-mavx512bw
+__builtin_ia32_kortestcdi	5f56a0416f5e91bf	-mavx512bw
+__builtin_ia32_kortestchi	5f56a0416f5e91bf	-mavx512f
+__builtin_ia32_kortestcqi	5f56a0416f5e91bf	-mavx512dq
+__builtin_ia32_kortestcsi	5f56a0416f5e91bf	-mavx512bw
+__builtin_ia32_kortestzdi	5f56a0416f5e91bf	-mavx512bw
+__builtin_ia32_kortestzhi	785c213766b3010e	-mavx512f
+__builtin_ia32_kortestzqi	a0cbbc4705111683	-mavx512dq
+__builtin_ia32_kortestzsi	5f56a0416f5e91bf	-mavx512bw
+__builtin_ia32_kshiftlidi	4dbb1487bffef1db	-mavx512bw
+__builtin_ia32_kshiftlihi	8d5c81d453664442	-mavx512f
+__builtin_ia32_kshiftliqi	4977481635d44487	-mavx512dq
+__builtin_ia32_kshiftlisi	346dd7c7e623310c	-mavx512bw
+__builtin_ia32_kshiftridi	0b149cd691ee52b2	-mavx512bw
+__builtin_ia32_kshiftrihi	8d5c81d453664442	-mavx512f
+__builtin_ia32_kshiftriqi	4977481635d44487	-mavx512dq
+__builtin_ia32_kshiftrisi	346dd7c7e623310c	-mavx512bw
+__builtin_ia32_ktestcdi	e6fb06f8b2c0260f	-mavx512bw
+__builtin_ia32_ktestchi	4ffb1284c15679e3	-mavx512dq
+__builtin_ia32_ktestcqi	50f9e692c9d00d3e	-mavx512dq
+__builtin_ia32_ktestcsi	7997b2a589c728fa	-mavx512bw
+__builtin_ia32_ktestzdi	5f56a0416f5e91bf	-mavx512bw
+__builtin_ia32_ktestzhi	f5201733aa3b6712	-mavx512dq
+__builtin_ia32_ktestzqi	21cb0e3bd019d86f	-mavx512dq
+__builtin_ia32_ktestzsi	a3bf65bede2e5a03	-mavx512bw
+__builtin_ia32_kunpckdi	1d6b6ebfd7b7086e	-mavx512bw
+__builtin_ia32_kunpckhi	a7f7951e0f519d8c	-mavx512f
+__builtin_ia32_kunpcksi	5f8e1e4fe2ffb0d3	-mavx512bw
+__builtin_ia32_kxnordi	a918ddfb4134f8e4	-mavx512bw
+__builtin_ia32_kxnorhi	6b0f74b559ea9c87	-mavx512f
+__builtin_ia32_kxnorqi	7c6ebf1975e79a50	-mavx512dq
+__builtin_ia32_kxnorsi	36c8dc62d6436b0e	-mavx512bw
+__builtin_ia32_kxordi	b78531ca844c5268	-mavx512bw
+__builtin_ia32_kxorhi	54ef263bfe9aa983	-mavx512f
+__builtin_ia32_kxorqi	18fa4a2280d067bc	-mavx512dq
+__builtin_ia32_kxorsi	59a1cc603abfa80e	-mavx512bw
+__builtin_ia32_lddqu256	c2092f6f6477f961	-mavx
+__builtin_ia32_llwpcb	-	-mlwp
+__builtin_ia32_loadapd128_mask	a4e965ce73b9906f	-mavx512vl
+__builtin_ia32_loadapd256_mask	bce7ae91737c826f	-mavx512vl
+__builtin_ia32_loadapd512_mask	5b4fb5fd5d017e4d	-mavx512f
+__builtin_ia32_loadaps128_mask	6226cde2d66168a5	-mavx512vl
+__builtin_ia32_loadaps256_mask	6404d1d087799077	-mavx512vl
+__builtin_ia32_loadaps512_mask	01015a3830e6dd0b	-mavx512f
+__builtin_ia32_loaddqudi128_mask	a4e965ce73b9906f	-mavx512vl
+__builtin_ia32_loaddqudi256_mask	bce7ae91737c826f	-mavx512vl
+__builtin_ia32_loaddqudi512_mask	5b4fb5fd5d017e4d	-mavx512f
+__builtin_ia32_loaddquhi128_mask	2ed31aee15f244c9	-mavx512bw -mavx512vl
+__builtin_ia32_loaddquhi256_mask	8ff60cd63803c120	-mavx512bw -mavx512vl
+__builtin_ia32_loaddquhi512_mask	8968a172c5f21d43	-mavx512bw
+__builtin_ia32_loaddquqi128_mask	62e86040ce011b32	-mavx512bw -mavx512vl
+__builtin_ia32_loaddquqi256_mask	9c2321333e6761c5	-mavx512bw -mavx512vl
+__builtin_ia32_loaddquqi512_mask	8e34898cd9a8a9a0	-mavx512bw
+__builtin_ia32_loaddqusi128_mask	6226cde2d66168a5	-mavx512vl
+__builtin_ia32_loaddqusi256_mask	6404d1d087799077	-mavx512vl
+__builtin_ia32_loaddqusi512_mask	01015a3830e6dd0b	-mavx512f
+__builtin_ia32_loadiwkey	-	-mkl
+__builtin_ia32_loadsbf16128_mask	2ed31aee15f244c9	-mavx10.2
+__builtin_ia32_loadsd128_mask	a4e965ce73b9906f	-mavx512f
+__builtin_ia32_loadsh128_mask	9528dab272635989	-mavx512fp16
+__builtin_ia32_loadss128_mask	6226cde2d66168a5	-mavx512f
+__builtin_ia32_loadupd128_mask	a4e965ce73b9906f	-mavx512vl
+__builtin_ia32_loadupd256_mask	bce7ae91737c826f	-mavx512vl
+__builtin_ia32_loadupd512_mask	5b4fb5fd5d017e4d	-mavx512f
+__builtin_ia32_loadups128_mask	6226cde2d66168a5	-mavx512vl
+__builtin_ia32_loadups256_mask	6404d1d087799077	-mavx512vl
+__builtin_ia32_loadups512_mask	01015a3830e6dd0b	-mavx512f
+__builtin_ia32_lwpins32	-	-mlwp
+__builtin_ia32_lwpins64	-	-mlwp
+__builtin_ia32_lwpval32	-	-mlwp
+__builtin_ia32_lwpval64	-	-mlwp
+__builtin_ia32_lzcnt_u16	9a0c107b4980439c	
+__builtin_ia32_lzcnt_u32	45e14d8a0763dde0	
+__builtin_ia32_lzcnt_u64	995a3d49398c15ef	
+__builtin_ia32_maskloadd	90aab2cd917635d2	-mavx2
+__builtin_ia32_maskloadd256	e6229b3f920b35ce	-mavx2
+__builtin_ia32_maskloadpd	59ff7acce6e5167d	-mavx
+__builtin_ia32_maskloadpd256	ee47d8dca3f5c0f5	-mavx
+__builtin_ia32_maskloadps	90aab2cd917635d2	-mavx
+__builtin_ia32_maskloadps256	e6229b3f920b35ce	-mavx
+__builtin_ia32_maskloadq	59ff7acce6e5167d	-mavx2
+__builtin_ia32_maskloadq256	ee47d8dca3f5c0f5	-mavx2
+__builtin_ia32_maskmovdqu	1e6cea7f7203fdd6	-msse2
+__builtin_ia32_maskstored	cee08be7fcf3374a	-mavx2
+__builtin_ia32_maskstored256	42459696ecfb4635	-mavx2
+__builtin_ia32_maskstorepd	61f11a8fbe89ce1c	-mavx
+__builtin_ia32_maskstorepd256	f62ffb3592540364	-mavx
+__builtin_ia32_maskstoreps	cee08be7fcf3374a	-mavx
+__builtin_ia32_maskstoreps256	42459696ecfb4635	-mavx
+__builtin_ia32_maskstoreq	61f11a8fbe89ce1c	-mavx2
+__builtin_ia32_maskstoreq256	f62ffb3592540364	-mavx2
+__builtin_ia32_maxpd256	b8913d773ba2568f	-mavx
+__builtin_ia32_maxpd512	402bb5ed1b579bfe	-mavx512f
+__builtin_ia32_maxph128	-	-mavx512fp16 -mavx512vl
+__builtin_ia32_maxph256	-	-mavx512fp16 -mavx512vl
+__builtin_ia32_maxph512	-	-mavx512fp16
+__builtin_ia32_maxps256	02c43a18c5b1aef3	-mavx
+__builtin_ia32_maxps512	adffbbe93dda8804	-mavx512f
+__builtin_ia32_maxsd_round_mask	ad5a7beb031e6eb1	-mavx512f
+__builtin_ia32_maxsh_round_mask	-	-mavx512fp16
+__builtin_ia32_maxss_round_mask	7b4dfe446b1001ba	-mavx512f
+__builtin_ia32_minpd256	404d2f8de259dfcd	-mavx
+__builtin_ia32_minpd512	ab6bbd51757af073	-mavx512f
+__builtin_ia32_minph128	-	-mavx512fp16 -mavx512vl
+__builtin_ia32_minph256	-	-mavx512fp16 -mavx512vl
+__builtin_ia32_minph512	-	-mavx512fp16
+__builtin_ia32_minps256	edf0455dac8f538d	-mavx
+__builtin_ia32_minps512	bbd38727f2b27ab9	-mavx512f
+__builtin_ia32_minsd_round_mask	86acfc0950e15303	-mavx512f
+__builtin_ia32_minsh_round_mask	-	-mavx512fp16
+__builtin_ia32_minss_round_mask	b896a3981b58b32a	-mavx512f
+__builtin_ia32_monitor	-	-msse3
+__builtin_ia32_monitorx	-	-mmwaitx
+__builtin_ia32_movdir64b	0ad080aacd3bcd8e	-mmovdir64b
+__builtin_ia32_movdqa32load128_mask	6226cde2d66168a5	-mavx512vl
+__builtin_ia32_movdqa32load256_mask	6404d1d087799077	-mavx512vl
+__builtin_ia32_movdqa32load512_mask	01015a3830e6dd0b	-mavx512f
+__builtin_ia32_movdqa32store128_mask	dfbaf992cbb870b0	-mavx512vl
+__builtin_ia32_movdqa32store256_mask	aea62315ccd29c96	-mavx512vl
+__builtin_ia32_movdqa32store512_mask	400c9b007e400867	-mavx512f
+__builtin_ia32_movdqa64load128_mask	a4e965ce73b9906f	-mavx512vl
+__builtin_ia32_movdqa64load256_mask	bce7ae91737c826f	-mavx512vl
+__builtin_ia32_movdqa64load512_mask	5b4fb5fd5d017e4d	-mavx512f
+__builtin_ia32_movdqa64store128_mask	5b2056599d28e6b6	-mavx512vl
+__builtin_ia32_movdqa64store256_mask	8e256376ed8d10ce	-mavx512vl
+__builtin_ia32_movdqa64store512_mask	d83b293b136c8aa5	-mavx512f
+__builtin_ia32_movmskpd256	c27b4ad4b37ab37c	-mavx
+__builtin_ia32_movmskps256	ab78b32065e81c8d	-mavx
+__builtin_ia32_movnti	3fe1ac37db1619ea	-msse2
+__builtin_ia32_movnti64	bffbd3f8b24a4855	-msse2
+__builtin_ia32_movntsd	bffbd3f8b24a4855	-msse4a
+__builtin_ia32_movntss	3fe1ac37db1619ea	-msse4a
+__builtin_ia32_movrsdi	-	-mmovrs
+__builtin_ia32_movrshi	-	-mmovrs
+__builtin_ia32_movrsqi	-	-mmovrs
+__builtin_ia32_movrssi	-	-mmovrs
+__builtin_ia32_mpsadbw256	9c120e91f369475c	-mavx2
+__builtin_ia32_mpsadbw512	-	-mavx10.2
+__builtin_ia32_mulpd512	28b2d45db6d3a7cb	-mavx512f
+__builtin_ia32_mulph512	-	-mavx512fp16
+__builtin_ia32_mulps512	8b2e6c5ed9ae9d75	-mavx512f
+__builtin_ia32_mulsd_round_mask	79459e6061054502	-mavx512f
+__builtin_ia32_mulsh_round_mask	-	-mavx512fp16
+__builtin_ia32_mulss_round_mask	704dac27708798c5	-mavx512f
+__builtin_ia32_mwait	-	-msse3
+__builtin_ia32_mwaitx	-	-mmwaitx
+__builtin_ia32_packssdw256	d3aa77432eb11347	-mavx2
+__builtin_ia32_packssdw512	afa1f2ea1234a112	-mavx512bw
+__builtin_ia32_packsswb256	120eaed062306037	-mavx2
+__builtin_ia32_packsswb512	894e9aa73b7c739f	-mavx512bw
+__builtin_ia32_packusdw256	409e4919037e71c7	-mavx2
+__builtin_ia32_packusdw512	de47b04bf686f692	-mavx512bw
+__builtin_ia32_packuswb256	138e5a2bb6da27b7	-mavx2
+__builtin_ia32_packuswb512	5aca0b10c9d29162	-mavx512bw
+__builtin_ia32_palignr256	2e1d277761891eda	-mavx2
+__builtin_ia32_palignr512	929d8d4ed1c6d707	-mavx512bw
+__builtin_ia32_pavgb256	a9ffbc9eeb53aeed	-mavx2
+__builtin_ia32_pavgb512	ae4d30a514a247c8	-mavx512bw
+__builtin_ia32_pavgw256	cbf95dfc258cd2f0	-mavx2
+__builtin_ia32_pavgw512	c6fb5b60901f3ace	-mavx512bw
+__builtin_ia32_pblendd128	d0407f223eff6701	-mavx2
+__builtin_ia32_pblendd256	ce1aa94209e36cdd	-mavx2
+__builtin_ia32_pblendvb256	39f5721132489c36	-mavx2
+__builtin_ia32_pblendw256	dd8c7b7816d53c25	-mavx2
+__builtin_ia32_pclmulqdq256	a21466ff0d021f7d	-mvpclmulqdq
+__builtin_ia32_pclmulqdq512	3d7143119212cb15	-mavx512f -mvpclmulqdq
+__builtin_ia32_pdep_di	d1041b7c3f3724ff	-mbmi2
+__builtin_ia32_pdep_si	846456872b6877c6	-mbmi2
+__builtin_ia32_permdf256	f11c8856a68dfe67	-mavx2
+__builtin_ia32_permdf512	42de2f17944bc70f	-mavx512f
+__builtin_ia32_permdi256	f11c8856a68dfe67	-mavx2
+__builtin_ia32_permdi512	42de2f17944bc70f	-mavx512f
+__builtin_ia32_permti256	bfe6b0883ebc7fe7	-mavx2
+__builtin_ia32_permvardf256	2efc8ec2e7ff0bad	-mavx512vl
+__builtin_ia32_permvardf512	5fd34db466b362f3	-mavx512f
+__builtin_ia32_permvardi256	2efc8ec2e7ff0bad	-mavx512vl
+__builtin_ia32_permvardi512	5fd34db466b362f3	-mavx512f
+__builtin_ia32_permvarhi128	91b4ac60bad29197	-mavx512bw -mavx512vl
+__builtin_ia32_permvarhi256	9c96b5633d16c20f	-mavx512bw -mavx512vl
+__builtin_ia32_permvarhi512	f78add946fa38f9d	-mavx512bw
+__builtin_ia32_permvarqi128	624555bc9f0876cf	-mavx512vbmi -mavx512vl
+__builtin_ia32_permvarqi256	61bcaea09f0c3706	-mavx512vbmi -mavx512vl
+__builtin_ia32_permvarqi512	a53c4b2f3b106f0b	-mavx512vbmi
+__builtin_ia32_permvarsf256	2f2df9a7a31c908d	-mavx2
+__builtin_ia32_permvarsf512	e5ba5fa081b8d116	-mavx512f
+__builtin_ia32_permvarsi256	2f2df9a7a31c908d	-mavx2
+__builtin_ia32_permvarsi512	e5ba5fa081b8d116	-mavx512f
+__builtin_ia32_pext_di	76fa890ba7476ac1	-mbmi2
+__builtin_ia32_pext_si	23c9775b75f49359	-mbmi2
+__builtin_ia32_phaddd256	d02dfa26b972ad0d	-mavx2
+__builtin_ia32_phaddsw256	059ac4961c35e8f6	-mavx2
+__builtin_ia32_phaddw256	d976430585989da6	-mavx2
+__builtin_ia32_phsubd256	2dde441a19b78c36	-mavx2
+__builtin_ia32_phsubsw256	45e33d7069dd323a	-mavx2
+__builtin_ia32_phsubw256	d91c3b443b60a845	-mavx2
+__builtin_ia32_pmaddubsw256	ceec32d800058349	-mavx2
+__builtin_ia32_pmaddubsw512	3d04d62f7de535b6	-mavx512bw
+__builtin_ia32_pmaddwd256	d4742cebc750ba03	-mavx2
+__builtin_ia32_pmaddwd512	8a25816e2b71263e	-mavx512bw
+__builtin_ia32_pmovdb128_mask	7dc68c88959d51f3	-mavx512vl
+__builtin_ia32_pmovdb128mem_mask	09846bbf23b77f06	-mavx512vl
+__builtin_ia32_pmovdb256_mask	e0dc352f7d6c44c1	-mavx512vl
+__builtin_ia32_pmovdb256mem_mask	6277408ac0c08e00	-mavx512vl
+__builtin_ia32_pmovdb512_mask	c13e31a62583ba3f	-mavx512f
+__builtin_ia32_pmovdb512mem_mask	f6b6c4ed1b334c98	-mavx512f
+__builtin_ia32_pmovdw128_mask	288287717a9639df	-mavx512vl
+__builtin_ia32_pmovdw128mem_mask	ff4c69e7c767560a	-mavx512vl
+__builtin_ia32_pmovdw256_mask	6607326d761f68c0	-mavx512vl
+__builtin_ia32_pmovdw256mem_mask	2e31a0ddda54b291	-mavx512vl
+__builtin_ia32_pmovdw512_mask	990b47096da86f12	-mavx512f
+__builtin_ia32_pmovdw512mem_mask	0e672c1e90c36e53	-mavx512f
+__builtin_ia32_pmovmskb256	8c67a4c6365b7251	-mavx2
+__builtin_ia32_pmovqb128_mask	0de137ff4d119ab2	-mavx512vl
+__builtin_ia32_pmovqb128mem_mask	7de52c1e38fccf6d	-mavx512vl
+__builtin_ia32_pmovqb256_mask	916f462f488b65c6	-mavx512vl
+__builtin_ia32_pmovqb256mem_mask	954bc6e44e3694d4	-mavx512vl
+__builtin_ia32_pmovqb512_mask	292f9f482996c47a	-mavx512f
+__builtin_ia32_pmovqb512mem_mask	533bcd4f7805d204	-mavx512f
+__builtin_ia32_pmovqd128_mask	a46cd3d53a6c7055	-mavx512vl
+__builtin_ia32_pmovqd128mem_mask	22d85ddd51041aa7	-mavx512vl
+__builtin_ia32_pmovqd256mem_mask	a26884b100ac7aac	-mavx512vl
+__builtin_ia32_pmovqd512_mask	2e7dd7ad416cf6ea	-mavx512f
+__builtin_ia32_pmovqd512mem_mask	0a3ba667841c374a	-mavx512f
+__builtin_ia32_pmovqw128_mask	c44292b3e59aeb47	-mavx512vl
+__builtin_ia32_pmovqw128mem_mask	e98356981da67d28	-mavx512vl
+__builtin_ia32_pmovqw256_mask	3b77ad57e4393a2d	-mavx512vl
+__builtin_ia32_pmovqw256mem_mask	145e7722d81bed7c	-mavx512vl
+__builtin_ia32_pmovqw512_mask	8431d50c4a139217	-mavx512f
+__builtin_ia32_pmovqw512mem_mask	c5a134765ef3b8bb	-mavx512f
+__builtin_ia32_pmovsdb128_mask	cd80b69d5c3bdeac	-mavx512vl
+__builtin_ia32_pmovsdb128mem_mask	f9e14b70cfedb21c	-mavx512vl
+__builtin_ia32_pmovsdb256_mask	0e2b63fc5f6c6134	-mavx512vl
+__builtin_ia32_pmovsdb256mem_mask	d3f1e0dde8c8e567	-mavx512vl
+__builtin_ia32_pmovsdb512_mask	ffbad7775b03b961	-mavx512f
+__builtin_ia32_pmovsdb512mem_mask	4f2ffc64fb0012fa	-mavx512f
+__builtin_ia32_pmovsdw128_mask	3d5d76bb41d8a73a	-mavx512vl
+__builtin_ia32_pmovsdw128mem_mask	e3af86d1b7de57be	-mavx512vl
+__builtin_ia32_pmovsdw256_mask	1c9fea7ccf3faa65	-mavx512vl
+__builtin_ia32_pmovsdw256mem_mask	499050a4a8d97002	-mavx512vl
+__builtin_ia32_pmovsdw512_mask	4b2c1e7e40775b55	-mavx512f
+__builtin_ia32_pmovsdw512mem_mask	959ef5f1271e625d	-mavx512f
+__builtin_ia32_pmovsqb128_mask	6d3fc2703bf2eb58	-mavx512vl
+__builtin_ia32_pmovsqb128mem_mask	e6a7c78b2c9e5281	-mavx512vl
+__builtin_ia32_pmovsqb256_mask	0a00776f1d5e1882	-mavx512vl
+__builtin_ia32_pmovsqb256mem_mask	9118523a83166d75	-mavx512vl
+__builtin_ia32_pmovsqb512_mask	c2cfaca754b40959	-mavx512f
+__builtin_ia32_pmovsqb512mem_mask	15012e7dad63e260	-mavx512f
+__builtin_ia32_pmovsqd128_mask	e5d5f93063b22cdf	-mavx512vl
+__builtin_ia32_pmovsqd128mem_mask	ff4e8ab035790375	-mavx512vl
+__builtin_ia32_pmovsqd256_mask	6c1d43550ecdf35a	-mavx512vl
+__builtin_ia32_pmovsqd256mem_mask	cc7574147fe70008	-mavx512vl
+__builtin_ia32_pmovsqd512_mask	cf111d8953ae186a	-mavx512f
+__builtin_ia32_pmovsqd512mem_mask	ecb4eb4550bd4f52	-mavx512f
+__builtin_ia32_pmovsqw128_mask	0e87683f320b7e82	-mavx512vl
+__builtin_ia32_pmovsqw128mem_mask	540eed917976b51f	-mavx512vl
+__builtin_ia32_pmovsqw256_mask	2b50c5538f128d3a	-mavx512vl
+__builtin_ia32_pmovsqw256mem_mask	95aed67ad293884b	-mavx512vl
+__builtin_ia32_pmovsqw512_mask	70929bcefbf3743f	-mavx512f
+__builtin_ia32_pmovsqw512mem_mask	64c0d54d6ab5206b	-mavx512f
+__builtin_ia32_pmovswb128_mask	f1515138f1233067	-mavx512vl -mavx512bw
+__builtin_ia32_pmovswb128mem_mask	44bf581b2b59ca11	-mavx512vl -mavx512bw
+__builtin_ia32_pmovswb256_mask	beee89a9c15b1154	-mavx512vl -mavx512bw
+__builtin_ia32_pmovswb256mem_mask	e861d5347171a18c	-mavx512vl -mavx512bw
+__builtin_ia32_pmovswb512_mask	51599609611a1c18	-mavx512bw
+__builtin_ia32_pmovswb512mem_mask	af4c224b275fb1bd	-mavx512bw
+__builtin_ia32_pmovusdb128_mask	c675898dbac57f30	-mavx512vl
+__builtin_ia32_pmovusdb128mem_mask	675e689eacf53df6	-mavx512vl
+__builtin_ia32_pmovusdb256_mask	c565b44a94337efb	-mavx512vl
+__builtin_ia32_pmovusdb256mem_mask	80fc09ad636c3027	-mavx512vl
+__builtin_ia32_pmovusdb512_mask	63a20a803e176551	-mavx512f
+__builtin_ia32_pmovusdb512mem_mask	36fd106b0ca60d7e	-mavx512f
+__builtin_ia32_pmovusdw128_mask	90e00b267d7dd2a2	-mavx512vl
+__builtin_ia32_pmovusdw128mem_mask	eb6ebbca388ab87e	-mavx512vl
+__builtin_ia32_pmovusdw256_mask	43defa1cec90ddb7	-mavx512vl
+__builtin_ia32_pmovusdw256mem_mask	bc649ba0d9386f52	-mavx512vl
+__builtin_ia32_pmovusdw512_mask	3da5309b1f56dce5	-mavx512f
+__builtin_ia32_pmovusdw512mem_mask	2352bec0b309f0b5	-mavx512f
+__builtin_ia32_pmovusqb128_mask	20e87cdb300859d0	-mavx512vl
+__builtin_ia32_pmovusqb128mem_mask	92c141f88cd4a717	-mavx512vl
+__builtin_ia32_pmovusqb256_mask	c675898dbac57f30	-mavx512vl
+__builtin_ia32_pmovusqb256mem_mask	f4f5d33cc353a418	-mavx512vl
+__builtin_ia32_pmovusqb512_mask	c565b44a94337efb	-mavx512f
+__builtin_ia32_pmovusqb512mem_mask	0138ed11e85e0b51	-mavx512f
+__builtin_ia32_pmovusqd128_mask	995bf185f6ff5cf7	-mavx512vl
+__builtin_ia32_pmovusqd128mem_mask	79d3ecc032281fa5	-mavx512vl
+__builtin_ia32_pmovusqd256_mask	05af37bd305a5e02	-mavx512vl
+__builtin_ia32_pmovusqd256mem_mask	d05d195093eca03c	-mavx512vl
+__builtin_ia32_pmovusqd512_mask	feef98a2830ce8e2	-mavx512f
+__builtin_ia32_pmovusqd512mem_mask	165971ad6df55da6	-mavx512f
+__builtin_ia32_pmovusqw128_mask	1658af4c32fc4592	-mavx512vl
+__builtin_ia32_pmovusqw128mem_mask	38cb0c2133ccc78b	-mavx512vl
+__builtin_ia32_pmovusqw256_mask	90e00b267d7dd2a2	-mavx512vl
+__builtin_ia32_pmovusqw256mem_mask	b44a80f99c05056d	-mavx512vl
+__builtin_ia32_pmovusqw512_mask	43defa1cec90ddb7	-mavx512f
+__builtin_ia32_pmovusqw512mem_mask	1fca20941bc62b49	-mavx512f
+__builtin_ia32_pmovuswb128_mask	9b28288f398e6dd7	-mavx512vl -mavx512bw
+__builtin_ia32_pmovuswb128mem_mask	e05534ead4e98071	-mavx512vl -mavx512bw
+__builtin_ia32_pmovuswb256_mask	8664e1f8e38a3e38	-mavx512vl -mavx512bw
+__builtin_ia32_pmovuswb256mem_mask	5c90974daa5f6a6d	-mavx512vl -mavx512bw
+__builtin_ia32_pmovuswb512_mask	92ccbb48e3cd4c53	-mavx512bw
+__builtin_ia32_pmovuswb512mem_mask	99b23ac3acd81c6e	-mavx512bw
+__builtin_ia32_pmovwb128_mask	083e133b8232e715	-mavx512vl -mavx512bw
+__builtin_ia32_pmovwb128mem_mask	12b81ebfadc816c3	-mavx512vl -mavx512bw
+__builtin_ia32_pmovwb256mem_mask	7fc4459b62f334a2	-mavx512vl -mavx512bw
+__builtin_ia32_pmovwb512_mask	136bcef956589153	-mavx512bw
+__builtin_ia32_pmovwb512mem_mask	31d8602a8042acbd	-mavx512bw
+__builtin_ia32_pmuldq256	bfb8a86af27a8968	-mavx2
+__builtin_ia32_pmuldq512	0e1d466c0a289763	-mavx512f
+__builtin_ia32_pmulhrsw256	bcdd4ea2a55f47f6	-mavx2
+__builtin_ia32_pmulhrsw512	55359d1f3b804085	-mavx512bw
+__builtin_ia32_pmulhuw256	7db9b12e76d5f25b	-mavx2
+__builtin_ia32_pmulhuw512	babb1ff9c78b4ff3	-mavx512bw
+__builtin_ia32_pmulhw256	875160c6db492e55	-mavx2
+__builtin_ia32_pmulhw512	ab111261c56f2a34	-mavx512bw
+__builtin_ia32_pmuludq256	264a3fcaad1496d9	-mavx2
+__builtin_ia32_pmuludq512	ed34b377e04111da	-mavx512f
+__builtin_ia32_prefetchrs	ce64e2c86d1521ff	-mmovrs
+__builtin_ia32_prold128	03ed2041d7d5c82a	-mavx512vl
+__builtin_ia32_prold256	6cc11e0bc52512f3	-mavx512vl
+__builtin_ia32_prold512	b424fdb7a9ad87fd	-mavx512f
+__builtin_ia32_prolq128	e48183c017ffcf32	-mavx512vl
+__builtin_ia32_prolq256	37985ad02a360acb	-mavx512vl
+__builtin_ia32_prolq512	a10b06020bdb40c1	-mavx512f
+__builtin_ia32_prord128	aa424444e32e97e0	-mavx512vl
+__builtin_ia32_prord256	4ce9f620c00668df	-mavx512vl
+__builtin_ia32_prord512	63dd9ed4b9b6aa80	-mavx512f
+__builtin_ia32_prorq128	2076175e4ab509d4	-mavx512vl
+__builtin_ia32_prorq256	a8efc6959c2cfaab	-mavx512vl
+__builtin_ia32_prorq512	5584ff87483c4374	-mavx512f
+__builtin_ia32_psadbw256	cd60f7dd74146a9d	-mavx2
+__builtin_ia32_psadbw512	40dc84508a5a0425	-mavx512bw
+__builtin_ia32_pshufb256	e6408e2a17fc3848	-mavx2
+__builtin_ia32_pshufb512	29fb5e460bdd942b	-mavx512bw
+__builtin_ia32_pshufd256	57d5728857b2cfaf	-mavx2
+__builtin_ia32_pshufd512	948a9477b6968ff7	-mavx512f
+__builtin_ia32_pshufhw256	8eec810074f3a85b	-mavx2
+__builtin_ia32_pshufhw512	8cb051312827a373	-mavx512bw
+__builtin_ia32_pshuflw256	a6386e130702e54f	-mavx2
+__builtin_ia32_pshuflw512	2a9a26a3e4496b07	-mavx512bw
+__builtin_ia32_psignb256	37b93ce3b093fc50	-mavx2
+__builtin_ia32_psignd256	7ea6b2471d9e9175	-mavx2
+__builtin_ia32_psignw256	5fdfe3e07222f288	-mavx2
+__builtin_ia32_pslld256	a5aabbc575f9e6ff	-mavx2
+__builtin_ia32_pslld512	54772d2250c711ff	-mavx512f
+__builtin_ia32_pslldi256	b3a2be0856326c6f	-mavx2
+__builtin_ia32_pslldi512	4e1da72493fcb8bf	-mavx512f
+__builtin_ia32_pslldqi256_byteshift	6b5690be6f9e3dd0	-mavx2
+__builtin_ia32_pslldqi512_byteshift	cfc24b7e89d2853e	-mavx512bw
+__builtin_ia32_psllq256	a5aabbc575f9e6ff	-mavx2
+__builtin_ia32_psllq512	54772d2250c711ff	-mavx512f
+__builtin_ia32_psllqi256	b3a2be0856326c6f	-mavx2
+__builtin_ia32_psllqi512	4e1da72493fcb8bf	-mavx512f
+__builtin_ia32_psllv16hi	3563ae9652d2bde4	-mavx512bw -mavx512vl
+__builtin_ia32_psllv16si	bd2331e7f50775ee	-mavx512f
+__builtin_ia32_psllv2di	82b476b1cbcaa1ff	-mavx2
+__builtin_ia32_psllv32hi	c99b0e070fdd698b	-mavx512bw
+__builtin_ia32_psllv4di	a5aabbc575f9e6ff	-mavx2
+__builtin_ia32_psllv4si	d55904f2e8487f89	-mavx2
+__builtin_ia32_psllv8di	54772d2250c711ff	-mavx512f
+__builtin_ia32_psllv8hi	5b8e3ca16ecbfe1e	-mavx512bw -mavx512vl
+__builtin_ia32_psllv8si	0c8e43841a62106e	-mavx2
+__builtin_ia32_psllw256	a5aabbc575f9e6ff	-mavx2
+__builtin_ia32_psllw512	54772d2250c711ff	-mavx512bw
+__builtin_ia32_psllwi256	b3a2be0856326c6f	-mavx2
+__builtin_ia32_psllwi512	4e1da72493fcb8bf	-mavx512f -mavx512f -mavx512vl -mavx512bw -mavx512dq
+__builtin_ia32_psrad256	abe5a81387dc18eb	-mavx2
+__builtin_ia32_psrad512	90516919865c42fb	-mavx512f
+__builtin_ia32_psradi256	b8c9ba1cc8deef8c	-mavx2
+__builtin_ia32_psradi512	724c5ca7890e635e	-mavx512f
+__builtin_ia32_psraq128	07d4cae553775f9f	-mavx512vl
+__builtin_ia32_psraq256	cc4f75a36ba0828f	-mavx512vl
+__builtin_ia32_psraq512	e5b69b54a6f650df	-mavx512f
+__builtin_ia32_psraqi128	5a9a62af432f2c97	-mavx512vl
+__builtin_ia32_psraqi256	127d24aa5a3ed130	-mavx512vl
+__builtin_ia32_psraqi512	e76364abcf469d12	-mavx512f
+__builtin_ia32_psrav16hi	aff9af279c72675e	-mavx512bw -mavx512vl
+__builtin_ia32_psrav16si	7cced67e54ded48c	-mavx512f
+__builtin_ia32_psrav32hi	cc0c908ddf3be1e8	-mavx512bw
+__builtin_ia32_psrav4si	576901a6fab8e63f	-mavx2
+__builtin_ia32_psrav8di	e5b69b54a6f650df	-mavx512f
+__builtin_ia32_psrav8hi	98df54cd74cf95bd	-mavx512bw -mavx512vl
+__builtin_ia32_psrav8si	4c768f139897fadc	-mavx2
+__builtin_ia32_psravq128	07d4cae553775f9f	-mavx512vl
+__builtin_ia32_psravq256	cc4f75a36ba0828f	-mavx512vl
+__builtin_ia32_psraw256	f64c99b0af72d265	-mavx2
+__builtin_ia32_psraw512	1d8d9f9f798f7ba1	-mavx512bw
+__builtin_ia32_psrawi256	f8453182a05e3816	-mavx2
+__builtin_ia32_psrawi512	f905f7613fc28c0c	-mavx512f -mavx512f -mavx512vl -mavx512bw -mavx512dq
+__builtin_ia32_psrld256	a5aabbc575f9e6ff	-mavx2
+__builtin_ia32_psrld512	54772d2250c711ff	-mavx512f
+__builtin_ia32_psrldi256	60ae6bc62b0e7ce0	-mavx2
+__builtin_ia32_psrldi512	2d08d874b4824b12	-mavx512f
+__builtin_ia32_psrldqi256_byteshift	6b5690be6f9e3dd0	-mavx2
+__builtin_ia32_psrldqi512_byteshift	cfc24b7e89d2853e	-mavx512bw
+__builtin_ia32_psrlq256	a5aabbc575f9e6ff	-mavx2
+__builtin_ia32_psrlq512	54772d2250c711ff	-mavx512f
+__builtin_ia32_psrlqi256	2db99fb7473f7ae0	-mavx2
+__builtin_ia32_psrlqi512	dfc2b58a5492dd12	-mavx512f
+__builtin_ia32_psrlv16hi	60e8dda6d8eb813c	-mavx512bw -mavx512vl
+__builtin_ia32_psrlv16si	499557b3ad7edccc	-mavx512f
+__builtin_ia32_psrlv2di	82b476b1cbcaa1ff	-mavx2
+__builtin_ia32_psrlv32hi	e1954faaa2d7ce7a	-mavx512bw
+__builtin_ia32_psrlv4di	a5aabbc575f9e6ff	-mavx2
+__builtin_ia32_psrlv4si	5d840511543204e7	-mavx2
+__builtin_ia32_psrlv8di	54772d2250c711ff	-mavx512f
+__builtin_ia32_psrlv8hi	5ed08567b1f41661	-mavx512bw -mavx512vl
+__builtin_ia32_psrlv8si	2ba92616d9dfa84c	-mavx2
+__builtin_ia32_psrlw256	a5aabbc575f9e6ff	-mavx2
+__builtin_ia32_psrlw512	54772d2250c711ff	-mavx512bw
+__builtin_ia32_psrlwi256	ee839e0074df27e0	-mavx2
+__builtin_ia32_psrlwi512	9130cfd189f15212	-mavx512f -mavx512f -mavx512vl -mavx512bw -mavx512dq
+__builtin_ia32_pternlogd128_mask	811bcb627ee624bf	-mavx512vl
+__builtin_ia32_pternlogd128_maskz	49b17373897d49b3	-mavx512vl
+__builtin_ia32_pternlogd256_mask	c7848fe1fc2f99bf	-mavx512vl
+__builtin_ia32_pternlogd256_maskz	87acbe2b7482adcf	-mavx512vl
+__builtin_ia32_pternlogd512_mask	f9a3b758df5a1163	-mavx512f
+__builtin_ia32_pternlogd512_maskz	22ea6fbfac248d43	-mavx512f
+__builtin_ia32_pternlogq128_mask	49ed094fac74ea47	-mavx512vl
+__builtin_ia32_pternlogq128_maskz	ba07b59da20ac0ff	-mavx512vl
+__builtin_ia32_pternlogq256_mask	da92e24b3bc78783	-mavx512vl
+__builtin_ia32_pternlogq256_maskz	89ff5d17a9d5dcef	-mavx512vl
+__builtin_ia32_pternlogq512_mask	a3816e733647ed93	-mavx512f
+__builtin_ia32_pternlogq512_maskz	63ba6d77fcaf4b63	-mavx512f
+__builtin_ia32_ptestc256	e6fb06f8b2c0260f	-mavx
+__builtin_ia32_ptestnzc256	246d424453800167	-mavx
+__builtin_ia32_ptestz256	5f56a0416f5e91bf	-mavx
+__builtin_ia32_ptwrite32	-	-mptwrite
+__builtin_ia32_ptwrite64	-	-mptwrite
+__builtin_ia32_rangepd128_mask	2ef846ca0865a90f	-mavx512vl -mavx512dq
+__builtin_ia32_rangepd256_mask	70b1f7c029e0c084	-mavx512vl -mavx512dq
+__builtin_ia32_rangepd512_mask	0e0e1ad721fa2c02	-mavx512dq
+__builtin_ia32_rangeps128_mask	ec32444b03386ce4	-mavx512vl -mavx512dq
+__builtin_ia32_rangeps256_mask	9bca3bfbb880daf0	-mavx512vl -mavx512dq
+__builtin_ia32_rangeps512_mask	fa677642b9f487b3	-mavx512dq
+__builtin_ia32_rangesd128_round_mask	65aa33d079a00191	-mavx512dq
+__builtin_ia32_rangess128_round_mask	05c0200c6d2add6b	-mavx512dq
+__builtin_ia32_rcp14pd128_mask	4e5aad463905819b	-mavx512vl
+__builtin_ia32_rcp14pd256_mask	fc10618b9fb02d40	-mavx512vl
+__builtin_ia32_rcp14pd512_mask	844ef3c0ea4e0dec	-mavx512f
+__builtin_ia32_rcp14ps128_mask	63001c5d83667d58	-mavx512vl
+__builtin_ia32_rcp14ps256_mask	849aa76873b03206	-mavx512vl
+__builtin_ia32_rcp14ps512_mask	e92523b179820092	-mavx512f
+__builtin_ia32_rcp14sd_mask	15a46ff03049ae39	-mavx512f
+__builtin_ia32_rcp14ss_mask	e7a50066871bdafa	-mavx512f
+__builtin_ia32_rcpph128_mask	-	-mavx512fp16 -mavx512vl
+__builtin_ia32_rcpph256_mask	-	-mavx512fp16 -mavx512vl
+__builtin_ia32_rcpph512_mask	-	-mavx512fp16
+__builtin_ia32_rcpps256	996c704678653e12,c6241488b242a5e8	-mavx
+__builtin_ia32_rcpsh_mask	-	-mavx512fp16
+__builtin_ia32_rdfsbase32	-	-mfsgsbase
+__builtin_ia32_rdfsbase64	-	-mfsgsbase
+__builtin_ia32_rdgsbase32	5f56a0416f5e91bf	-mfsgsbase
+__builtin_ia32_rdgsbase64	66e8d4607a0c3ebf	-mfsgsbase
+__builtin_ia32_rdpid	-	-mrdpid
+__builtin_ia32_rdpkru	5b6b47282b10560f	-mpku
+__builtin_ia32_rdpmc	-	
+__builtin_ia32_rdpru	-	-mrdpru
+__builtin_ia32_rdrand16_step	-	-mrdrnd
+__builtin_ia32_rdrand32_step	-	-mrdrnd
+__builtin_ia32_rdrand64_step	-	-mrdrnd
+__builtin_ia32_rdseed16_step	-	-mrdseed
+__builtin_ia32_rdseed32_step	-	-mrdseed
+__builtin_ia32_rdseed64_step	-	-mrdseed
+__builtin_ia32_rdsspd	2c85abff029a849c	-mshstk
+__builtin_ia32_rdsspq	633dfbd8d3bd5cac	-mshstk
+__builtin_ia32_rdtscp	-	
+__builtin_ia32_readeflags_u64	-	
+__builtin_ia32_reduce_fadd_pd512	df3fb3586ba71ade	-mavx512f
+__builtin_ia32_reduce_fadd_ph128	-	-mavx512fp16 -mavx512vl
+__builtin_ia32_reduce_fadd_ph256	-	-mavx512fp16 -mavx512vl
+__builtin_ia32_reduce_fadd_ph512	-	-mavx512fp16
+__builtin_ia32_reduce_fadd_ps512	21ebed66ec8a53f8	-mavx512f
+__builtin_ia32_reduce_fmax_pd512	1aec07242c847823	-mavx512f
+__builtin_ia32_reduce_fmax_ph128	-	-mavx512fp16 -mavx512vl
+__builtin_ia32_reduce_fmax_ph256	-	-mavx512fp16 -mavx512vl
+__builtin_ia32_reduce_fmax_ph512	-	-mavx512fp16 -mavx512f -mavx512vl -mavx512bw -mavx512dq
+__builtin_ia32_reduce_fmax_ps512	3523afc4b2e736ac	-mavx512f
+__builtin_ia32_reduce_fmin_pd512	24fc61104507daee	-mavx512f
+__builtin_ia32_reduce_fmin_ph128	-	-mavx512fp16 -mavx512vl
+__builtin_ia32_reduce_fmin_ph256	-	-mavx512fp16 -mavx512vl
+__builtin_ia32_reduce_fmin_ph512	-	-mavx512fp16 -mavx512f -mavx512vl -mavx512bw -mavx512dq
+__builtin_ia32_reduce_fmin_ps512	788ff0c8c61f4941	-mavx512f
+__builtin_ia32_reduce_fmul_pd512	011ac71c98983ac9	-mavx512f
+__builtin_ia32_reduce_fmul_ph128	-	-mavx512fp16 -mavx512vl
+__builtin_ia32_reduce_fmul_ph256	-	-mavx512fp16 -mavx512vl
+__builtin_ia32_reduce_fmul_ph512	-	-mavx512fp16
+__builtin_ia32_reduce_fmul_ps512	554012cf24638118	-mavx512f
+__builtin_ia32_reducepd128_mask	3d7b43366471fdb3	-mavx512vl -mavx512dq
+__builtin_ia32_reducepd256_mask	a81afe08af44057a	-mavx512vl -mavx512dq
+__builtin_ia32_reducepd512_mask	52eac6c8a2cf5de7	-mavx512dq
+__builtin_ia32_reduceph128_mask	-	-mavx512fp16 -mavx512vl
+__builtin_ia32_reduceph256_mask	-	-mavx512fp16 -mavx512vl
+__builtin_ia32_reduceph512_mask	-	-mavx512fp16
+__builtin_ia32_reduceps128_mask	808c6306a7dfd003	-mavx512vl -mavx512dq
+__builtin_ia32_reduceps256_mask	458c23b0f3f86388	-mavx512vl -mavx512dq
+__builtin_ia32_reduceps512_mask	94389cf573f20169	-mavx512dq
+__builtin_ia32_reducesd_mask	1f38439766942d14	-mavx512dq
+__builtin_ia32_reducesh_mask	-	-mavx512fp16
+__builtin_ia32_reducess_mask	e35e3a62a4733bdf	-mavx512dq
+__builtin_ia32_rndscalepd_128_mask	7d34e7935a4ec09c	-mavx512vl
+__builtin_ia32_rndscalepd_256_mask	1881c1ca89fa2fe8	-mavx512vl
+__builtin_ia32_rndscalepd_mask	0f36f9aac1d54194	-mavx512f
+__builtin_ia32_rndscaleph_128_mask	-	-mavx512fp16 -mavx512vl
+__builtin_ia32_rndscaleph_256_mask	-	-mavx512fp16 -mavx512vl
+__builtin_ia32_rndscaleph_mask	-	-mavx512fp16
+__builtin_ia32_rndscaleps_128_mask	7a7df9516ffe3d9c	-mavx512vl
+__builtin_ia32_rndscaleps_256_mask	2873c144a005a65d	-mavx512vl
+__builtin_ia32_rndscaleps_mask	4ffb4963fb772ea3	-mavx512f
+__builtin_ia32_rndscalesd_round_mask	090de05ab4c47eff	-mavx512f
+__builtin_ia32_rndscalesh_round_mask	-	-mavx512fp16
+__builtin_ia32_rndscaless_round_mask	7b92c2b2bf447a26	-mavx512f
+__builtin_ia32_roundpd256	1d213e9177a56d92	-mavx
+__builtin_ia32_roundps256	e6358c308fa12942	-mavx
+__builtin_ia32_rsqrt14pd128_mask	75bb1e5180efeecc	-mavx512vl
+__builtin_ia32_rsqrt14pd256_mask	43fb311fc33789e5	-mavx512vl
+__builtin_ia32_rsqrt14pd512_mask	abc95337b0c7ef89	-mavx512f
+__builtin_ia32_rsqrt14ps128_mask	e923824de1b854b3	-mavx512vl
+__builtin_ia32_rsqrt14ps256_mask	c61df788386e9a12	-mavx512vl
+__builtin_ia32_rsqrt14ps512_mask	8fcd5cfc20bce281	-mavx512f
+__builtin_ia32_rsqrt14sd_mask	25e4868fd9ef68e0	-mavx512f
+__builtin_ia32_rsqrt14ss_mask	ce388fe4d7a854cc	-mavx512f
+__builtin_ia32_rsqrtph128_mask	-	-mavx512fp16 -mavx512vl
+__builtin_ia32_rsqrtph256_mask	-	-mavx512fp16 -mavx512vl
+__builtin_ia32_rsqrtph512_mask	-	-mavx512fp16
+__builtin_ia32_rsqrtps256	58570678c8ad4821,1e930d7f9831ec1b	-mavx
+__builtin_ia32_rsqrtsh_mask	-	-mavx512fp16
+__builtin_ia32_rstorssp	-	-mshstk
+__builtin_ia32_saveprevssp	-	-mshstk
+__builtin_ia32_scalefpd128_mask	786bc080628c7881	-mavx512vl
+__builtin_ia32_scalefpd256_mask	53e1e0f684f8b617	-mavx512vl
+__builtin_ia32_scalefpd512_mask	6a28adad9543bab5	-mavx512f
+__builtin_ia32_scalefph128_mask	-	-mavx512fp16 -mavx512vl
+__builtin_ia32_scalefph256_mask	-	-mavx512fp16 -mavx512vl
+__builtin_ia32_scalefph512_mask	-	-mavx512fp16
+__builtin_ia32_scalefps128_mask	c2b4eca114282dcf	-mavx512vl
+__builtin_ia32_scalefps256_mask	14bfc30cfe7a6128	-mavx512vl
+__builtin_ia32_scalefps512_mask	6424b05477f6fd75	-mavx512f
+__builtin_ia32_scalefsd_round_mask	95fdc96b5557f568	-mavx512f
+__builtin_ia32_scalefsh_round_mask	-	-mavx512fp16
+__builtin_ia32_scalefss_round_mask	1fe6f79261fa408e	-mavx512f
+__builtin_ia32_scatterdiv16sf	3db2d26630d13ca5	-mavx512f
+__builtin_ia32_scatterdiv16si	3db2d26630d13ca5	-mavx512f
+__builtin_ia32_scatterdiv2df	6154ac8e72ef7124	-mavx512vl
+__builtin_ia32_scatterdiv2di	6154ac8e72ef7124	-mavx512vl
+__builtin_ia32_scatterdiv4df	a02758f9aeca1077	-mavx512vl
+__builtin_ia32_scatterdiv4di	a02758f9aeca1077	-mavx512vl
+__builtin_ia32_scatterdiv4sf	2de3e00744568a3e	-mavx512vl
+__builtin_ia32_scatterdiv4si	2de3e00744568a3e	-mavx512vl
+__builtin_ia32_scatterdiv8df	f0f6b90188d384f9	-mavx512f
+__builtin_ia32_scatterdiv8di	f0f6b90188d384f9	-mavx512f
+__builtin_ia32_scatterdiv8sf	a9104acd55123d7a	-mavx512vl
+__builtin_ia32_scatterdiv8si	a9104acd55123d7a	-mavx512vl
+__builtin_ia32_scattersiv16sf	bbe40924ac3d52e2	-mavx512f
+__builtin_ia32_scattersiv16si	bbe40924ac3d52e2	-mavx512f
+__builtin_ia32_scattersiv2df	480d24a8643fc288	-mavx512vl
+__builtin_ia32_scattersiv2di	480d24a8643fc288	-mavx512vl
+__builtin_ia32_scattersiv4df	a56347aa09433c63	-mavx512vl
+__builtin_ia32_scattersiv4di	a56347aa09433c63	-mavx512vl
+__builtin_ia32_scattersiv4sf	fe3a90dc82575e5b	-mavx512vl
+__builtin_ia32_scattersiv4si	fe3a90dc82575e5b	-mavx512vl
+__builtin_ia32_scattersiv8df	2559a0a02c623932	-mavx512f
+__builtin_ia32_scattersiv8di	2559a0a02c623932	-mavx512f
+__builtin_ia32_scattersiv8sf	8efc34f07f0b5462	-mavx512vl
+__builtin_ia32_scattersiv8si	8efc34f07f0b5462	-mavx512vl
+__builtin_ia32_selectb_128	c08f6851a36a8ee6	-mavx512bw -mavx512vl
+__builtin_ia32_selectb_256	26e64d1c4f407903	-mavx512bw -mavx512vl
+__builtin_ia32_selectb_512	814cbd142bd5b55b	-mavx512bw
+__builtin_ia32_selectd_128	3081be536e1d7d12	-mavx512vl
+__builtin_ia32_selectd_256	7e964030e2eaaffc	-mavx512vl
+__builtin_ia32_selectd_512	0dcd645e45730fd0	-mavx512f
+__builtin_ia32_selectpbf_128	8fce59482f72552e	-mavx512bf16 -mavx512vl
+__builtin_ia32_selectpbf_256	66c70d4ba00e6f50	-mavx512bf16 -mavx512vl
+__builtin_ia32_selectpbf_512	8ee48d15088701af	-mavx512bf16
+__builtin_ia32_selectpd_128	0f8bf3866a24ad90	-mavx512vl
+__builtin_ia32_selectpd_256	c6040bd285a98143	-mavx512vl
+__builtin_ia32_selectpd_512	e2aedbc7bd0803e3	-mavx512f
+__builtin_ia32_selectph_128	8fce59482f72552e	-mavx512fp16 -mavx512vl
+__builtin_ia32_selectph_256	66c70d4ba00e6f50	-mavx512fp16 -mavx512vl
+__builtin_ia32_selectph_512	8ee48d15088701af	-mavx512fp16
+__builtin_ia32_selectps_128	3081be536e1d7d12	-mavx512vl
+__builtin_ia32_selectps_256	7e964030e2eaaffc	-mavx512vl
+__builtin_ia32_selectps_512	0dcd645e45730fd0	-mavx512f
+__builtin_ia32_selectq_128	0f8bf3866a24ad90	-mavx512vl
+__builtin_ia32_selectq_256	c6040bd285a98143	-mavx512vl
+__builtin_ia32_selectq_512	e2aedbc7bd0803e3	-mavx512f
+__builtin_ia32_selectsbf_128	809c8a230853e97d	-mavx512bf16
+__builtin_ia32_selectsd_128	78a12b7cd0ae9aec	-mavx512f
+__builtin_ia32_selectsh_128	-	-mavx512fp16
+__builtin_ia32_selectss_128	55fe9cde9200b029	-mavx512f
+__builtin_ia32_selectw_128	8fce59482f72552e	-mavx512bw -mavx512vl
+__builtin_ia32_selectw_256	66c70d4ba00e6f50	-mavx512bw -mavx512vl
+__builtin_ia32_selectw_512	8ee48d15088701af	-mavx512bw
+__builtin_ia32_senduipi	-	-muintr
+__builtin_ia32_serialize	-	-mserialize
+__builtin_ia32_setssbsy	-	-mshstk
+__builtin_ia32_shuf_f32x4	c32d9aa2ba27151f	-mavx512f
+__builtin_ia32_shuf_f32x4_256	887e43060265b3f3	-mavx512vl
+__builtin_ia32_shuf_f64x2	c32d9aa2ba27151f	-mavx512f
+__builtin_ia32_shuf_f64x2_256	887e43060265b3f3	-mavx512vl
+__builtin_ia32_shuf_i32x4	c32d9aa2ba27151f	-mavx512f
+__builtin_ia32_shuf_i32x4_256	887e43060265b3f3	-mavx512vl
+__builtin_ia32_shuf_i64x2	c32d9aa2ba27151f	-mavx512f
+__builtin_ia32_shuf_i64x2_256	887e43060265b3f3	-mavx512vl
+__builtin_ia32_shufpd256	6fd568af8c3f4b2d	-mavx
+__builtin_ia32_shufpd512	79b1014c4625d25a	-mavx512f
+__builtin_ia32_shufps256	ac009082a0ef0683	-mavx
+__builtin_ia32_shufps512	46236042a67b285f	-mavx512f
+__builtin_ia32_slwpcb	-	-mlwp
+__builtin_ia32_sqrtpd512	221012f5306e7792	-mavx512f
+__builtin_ia32_sqrtph512	-	-mavx512fp16
+__builtin_ia32_sqrtps512	8ba5e405022b45c5	-mavx512f
+__builtin_ia32_sqrtsd_round_mask	1745fc20e3e892cc	-mavx512f
+__builtin_ia32_sqrtsh_round_mask	-	-mavx512fp16
+__builtin_ia32_sqrtss_round_mask	d387748129fb5eb7	-mavx512f
+__builtin_ia32_storeapd128_mask	5b2056599d28e6b6	-mavx512vl
+__builtin_ia32_storeapd256_mask	8e256376ed8d10ce	-mavx512vl
+__builtin_ia32_storeapd512_mask	d83b293b136c8aa5	-mavx512f
+__builtin_ia32_storeaps128_mask	dfbaf992cbb870b0	-mavx512vl
+__builtin_ia32_storeaps256_mask	aea62315ccd29c96	-mavx512vl
+__builtin_ia32_storeaps512_mask	400c9b007e400867	-mavx512f
+__builtin_ia32_storedqudi128_mask	5b2056599d28e6b6	-mavx512vl
+__builtin_ia32_storedqudi256_mask	8e256376ed8d10ce	-mavx512vl
+__builtin_ia32_storedqudi512_mask	d83b293b136c8aa5	-mavx512f
+__builtin_ia32_storedquhi128_mask	6b62c31a5c1e5494	-mavx512vl -mavx512bw
+__builtin_ia32_storedquhi256_mask	13867dd697a810e9	-mavx512vl -mavx512bw
+__builtin_ia32_storedquhi512_mask	d6d6969ccbad3ab3	-mavx512bw
+__builtin_ia32_storedquqi128_mask	daac3312e4a7f2d7	-mavx512vl -mavx512bw
+__builtin_ia32_storedquqi256_mask	b38791ec17ab9054	-mavx512vl -mavx512bw
+__builtin_ia32_storedquqi512_mask	df38c2fbc67c3e20	-mavx512bw
+__builtin_ia32_storedqusi128_mask	dfbaf992cbb870b0	-mavx512vl
+__builtin_ia32_storedqusi256_mask	aea62315ccd29c96	-mavx512vl
+__builtin_ia32_storedqusi512_mask	400c9b007e400867	-mavx512f
+__builtin_ia32_storesbf16128_mask	6b62c31a5c1e5494	-mavx10.2
+__builtin_ia32_storesd128_mask	5b2056599d28e6b6	-mavx512f
+__builtin_ia32_storesh128_mask	94da64e3f7569114	-mavx512fp16
+__builtin_ia32_storess128_mask	dfbaf992cbb870b0	-mavx512f
+__builtin_ia32_storeupd128_mask	5b2056599d28e6b6	-mavx512vl
+__builtin_ia32_storeupd256_mask	8e256376ed8d10ce	-mavx512vl
+__builtin_ia32_storeupd512_mask	d83b293b136c8aa5	-mavx512f
+__builtin_ia32_storeups128_mask	dfbaf992cbb870b0	-mavx512vl
+__builtin_ia32_storeups256_mask	aea62315ccd29c96	-mavx512vl
+__builtin_ia32_storeups512_mask	400c9b007e400867	-mavx512f
+__builtin_ia32_stui	-	-muintr
+__builtin_ia32_subborrow_u32	802eaac70605e925	
+__builtin_ia32_subborrow_u64	0afe60736e1924ff	
+__builtin_ia32_subpd512	23ac942f6e8805df	-mavx512f
+__builtin_ia32_subph512	-	-mavx512fp16
+__builtin_ia32_subps512	ba73100f76bafe7d	-mavx512f
+__builtin_ia32_subsd_round_mask	8c56a9b56f9b1c80	-mavx512f
+__builtin_ia32_subsh_round_mask	-	-mavx512fp16
+__builtin_ia32_subss_round_mask	eb66705fc0ee05f1	-mavx512f
+__builtin_ia32_tcmmimfp16ps	-	-mamx-complex
+__builtin_ia32_tcmmrlfp16ps	-	-mamx-complex
+__builtin_ia32_tcvtrowd2ps	-	-mamx-avx512 -mavx10.2
+__builtin_ia32_tcvtrowd2psi	-	-mamx-avx512 -mavx10.2
+__builtin_ia32_tcvtrowps2bf16h	-	-mamx-avx512 -mavx10.2
+__builtin_ia32_tcvtrowps2bf16hi	-	-mamx-avx512 -mavx10.2
+__builtin_ia32_tcvtrowps2bf16l	-	-mamx-avx512 -mavx10.2
+__builtin_ia32_tcvtrowps2bf16li	-	-mamx-avx512 -mavx10.2
+__builtin_ia32_tcvtrowps2phh	-	-mamx-avx512 -mavx10.2
+__builtin_ia32_tcvtrowps2phhi	-	-mamx-avx512 -mavx10.2
+__builtin_ia32_tcvtrowps2phl	-	-mamx-avx512 -mavx10.2
+__builtin_ia32_tcvtrowps2phli	-	-mamx-avx512 -mavx10.2
+__builtin_ia32_tdpbf16ps	-	-mamx-bf16
+__builtin_ia32_tdpbf8ps	-	-mamx-fp8
+__builtin_ia32_tdpbhf8ps	-	-mamx-fp8
+__builtin_ia32_tdpbssd	-	-mamx-int8
+__builtin_ia32_tdpbsud	-	-mamx-int8
+__builtin_ia32_tdpbusd	-	-mamx-int8
+__builtin_ia32_tdpbuud	-	-mamx-int8
+__builtin_ia32_tdpfp16ps	-	-mamx-fp16
+__builtin_ia32_tdphbf8ps	-	-mamx-fp8
+__builtin_ia32_tdphf8ps	-	-mamx-fp8
+__builtin_ia32_testui	-	-muintr
+__builtin_ia32_tile_loadconfig	-	-mamx-tile
+__builtin_ia32_tile_storeconfig	-	-mamx-tile
+__builtin_ia32_tileloadd64	-	-mamx-tile
+__builtin_ia32_tileloaddrs64	-	-mamx-movrs
+__builtin_ia32_tileloaddrst164	-	-mamx-movrs
+__builtin_ia32_tileloaddt164	-	-mamx-tile
+__builtin_ia32_tilemovrow	-	-mamx-avx512 -mavx10.2
+__builtin_ia32_tilemovrowi	-	-mamx-avx512 -mavx10.2
+__builtin_ia32_tilerelease	-	-mamx-tile
+__builtin_ia32_tilestored64	-	-mamx-tile
+__builtin_ia32_tpause	-	-mwaitpkg
+__builtin_ia32_tzcnt_u16	a0198024e00cc80c	
+__builtin_ia32_tzcnt_u32	e389cc4c335c2378	
+__builtin_ia32_tzcnt_u64	33dbffac34126908	
+__builtin_ia32_ucmpb128_mask	2d9b2df82c48db4c	-mavx512vl -mavx512bw
+__builtin_ia32_ucmpb256_mask	e245242383c6db5b	-mavx512vl -mavx512bw
+__builtin_ia32_ucmpb512_mask	27fbb437fdada646	-mavx512bw
+__builtin_ia32_ucmpd128_mask	8094e11cfbf1277b	-mavx512vl
+__builtin_ia32_ucmpd256_mask	9ae0c59e44d20b3b	-mavx512vl
+__builtin_ia32_ucmpd512_mask	80dec089bcc2f155	-mavx512f
+__builtin_ia32_ucmpq128_mask	8bb53506d462b80e	-mavx512vl
+__builtin_ia32_ucmpq256_mask	4d74ee696979a59e	-mavx512vl
+__builtin_ia32_ucmpq512_mask	49ad98efcc7dad2e	-mavx512f
+__builtin_ia32_ucmpw128_mask	03134863d30026ff	-mavx512vl -mavx512bw
+__builtin_ia32_ucmpw256_mask	7799965433d40d1c	-mavx512vl -mavx512bw
+__builtin_ia32_ucmpw512_mask	f995a9088cb99fa2	-mavx512bw
+__builtin_ia32_umonitor	-	-mwaitpkg
+__builtin_ia32_umwait	-	-mwaitpkg
+__builtin_ia32_undef256	a5aabbc575f9e6ff	
+__builtin_ia32_undef512	54772d2250c711ff	
+__builtin_ia32_urdmsr	-	-musermsr
+__builtin_ia32_uwrmsr	-	-musermsr
+__builtin_ia32_vbcstnebf162ps128	-	-mavxneconvert
+__builtin_ia32_vbcstnebf162ps256	-	-mavxneconvert
+__builtin_ia32_vbcstnesh2ps128	-	-mavxneconvert
+__builtin_ia32_vbcstnesh2ps256	-	-mavxneconvert
+__builtin_ia32_vcmpbf16128_mask	-	-mavx10.2
+__builtin_ia32_vcmpbf16256_mask	-	-mavx10.2
+__builtin_ia32_vcmpbf16512_mask	-	-mavx10.2
+__builtin_ia32_vcomisbf16eq	-	-mavx10.2
+__builtin_ia32_vcomisbf16ge	-	-mavx10.2
+__builtin_ia32_vcomisbf16gt	-	-mavx10.2
+__builtin_ia32_vcomisbf16le	-	-mavx10.2
+__builtin_ia32_vcomisbf16lt	-	-mavx10.2
+__builtin_ia32_vcomisbf16neq	-	-mavx10.2
+__builtin_ia32_vcomisd	df2bdf4587c7903b	-mavx512f
+__builtin_ia32_vcomish	-	-mavx512fp16
+__builtin_ia32_vcomiss	34a1cd24b8c1a332	-mavx512f
+__builtin_ia32_vcvt2ph2bf8_128	-	-mavx10.2
+__builtin_ia32_vcvt2ph2bf8_256	-	-mavx10.2
+__builtin_ia32_vcvt2ph2bf8_512	-	-mavx10.2
+__builtin_ia32_vcvt2ph2bf8s_128	-	-mavx10.2
+__builtin_ia32_vcvt2ph2bf8s_256	-	-mavx10.2
+__builtin_ia32_vcvt2ph2bf8s_512	-	-mavx10.2
+__builtin_ia32_vcvt2ph2hf8_128	-	-mavx10.2
+__builtin_ia32_vcvt2ph2hf8_256	-	-mavx10.2
+__builtin_ia32_vcvt2ph2hf8_512	-	-mavx10.2
+__builtin_ia32_vcvt2ph2hf8s_128	-	-mavx10.2
+__builtin_ia32_vcvt2ph2hf8s_256	-	-mavx10.2
+__builtin_ia32_vcvt2ph2hf8s_512	-	-mavx10.2
+__builtin_ia32_vcvt2ps2phx128_mask	-	-mavx10.2
+__builtin_ia32_vcvt2ps2phx256_mask	-	-mavx10.2
+__builtin_ia32_vcvt2ps2phx512_mask	-	-mavx10.2
+__builtin_ia32_vcvtbf162ibs128	-	-mavx10.2
+__builtin_ia32_vcvtbf162ibs256	-	-mavx10.2
+__builtin_ia32_vcvtbf162ibs512	-	-mavx10.2
+__builtin_ia32_vcvtbf162iubs128	-	-mavx10.2
+__builtin_ia32_vcvtbf162iubs256	-	-mavx10.2
+__builtin_ia32_vcvtbf162iubs512	-	-mavx10.2
+__builtin_ia32_vcvtbiasph2bf8_128_mask	-	-mavx10.2
+__builtin_ia32_vcvtbiasph2bf8_256_mask	-	-mavx10.2
+__builtin_ia32_vcvtbiasph2bf8_512_mask	-	-mavx10.2
+__builtin_ia32_vcvtbiasph2bf8s_128_mask	-	-mavx10.2
+__builtin_ia32_vcvtbiasph2bf8s_256_mask	-	-mavx10.2
+__builtin_ia32_vcvtbiasph2bf8s_512_mask	-	-mavx10.2
+__builtin_ia32_vcvtbiasph2hf8_128_mask	-	-mavx10.2
+__builtin_ia32_vcvtbiasph2hf8_256_mask	-	-mavx10.2
+__builtin_ia32_vcvtbiasph2hf8_512_mask	-	-mavx10.2
+__builtin_ia32_vcvtbiasph2hf8s_128_mask	-	-mavx10.2
+__builtin_ia32_vcvtbiasph2hf8s_256_mask	-	-mavx10.2
+__builtin_ia32_vcvtbiasph2hf8s_512_mask	-	-mavx10.2
+__builtin_ia32_vcvtdq2ph128_mask	-	-mavx512fp16 -mavx512vl
+__builtin_ia32_vcvtdq2ph512_mask	-	-mavx512fp16
+__builtin_ia32_vcvthf8_2ph128_mask	-	-mavx10.2
+__builtin_ia32_vcvthf8_2ph256_mask	-	-mavx10.2
+__builtin_ia32_vcvthf8_2ph512_mask	-	-mavx10.2
+__builtin_ia32_vcvtneebf162ps128	-	-mavxneconvert
+__builtin_ia32_vcvtneebf162ps256	-	-mavxneconvert
+__builtin_ia32_vcvtneeph2ps128	-	-mavxneconvert
+__builtin_ia32_vcvtneeph2ps256	-	-mavxneconvert
+__builtin_ia32_vcvtneobf162ps128	-	-mavxneconvert
+__builtin_ia32_vcvtneobf162ps256	-	-mavxneconvert
+__builtin_ia32_vcvtneoph2ps128	-	-mavxneconvert
+__builtin_ia32_vcvtneoph2ps256	-	-mavxneconvert
+__builtin_ia32_vcvtneps2bf16128	458b1606fd5df5df	-mavx512bf16 -mavx512vl
+__builtin_ia32_vcvtneps2bf16256	160eca0b4ca33e92	-mavx512bf16 -mavx512vl
+__builtin_ia32_vcvtpd2ph128_mask	-	-mavx512fp16 -mavx512vl
+__builtin_ia32_vcvtpd2ph256_mask	-	-mavx512fp16 -mavx512vl
+__builtin_ia32_vcvtpd2ph512_mask	-	-mavx512fp16
+__builtin_ia32_vcvtph2bf8_128_mask	-	-mavx10.2
+__builtin_ia32_vcvtph2bf8_256_mask	-	-mavx10.2
+__builtin_ia32_vcvtph2bf8_512_mask	-	-mavx10.2
+__builtin_ia32_vcvtph2bf8s_128_mask	-	-mavx10.2
+__builtin_ia32_vcvtph2bf8s_256_mask	-	-mavx10.2
+__builtin_ia32_vcvtph2bf8s_512_mask	-	-mavx10.2
+__builtin_ia32_vcvtph2dq128_mask	-	-mavx512fp16 -mavx512vl
+__builtin_ia32_vcvtph2dq256_mask	-	-mavx512fp16 -mavx512vl
+__builtin_ia32_vcvtph2dq512_mask	-	-mavx512fp16
+__builtin_ia32_vcvtph2hf8_128_mask	-	-mavx10.2
+__builtin_ia32_vcvtph2hf8_256_mask	-	-mavx10.2
+__builtin_ia32_vcvtph2hf8_512_mask	-	-mavx10.2
+__builtin_ia32_vcvtph2hf8s_128_mask	-	-mavx10.2
+__builtin_ia32_vcvtph2hf8s_256_mask	-	-mavx10.2
+__builtin_ia32_vcvtph2hf8s_512_mask	-	-mavx10.2
+__builtin_ia32_vcvtph2ibs128_mask	-	-mavx10.2
+__builtin_ia32_vcvtph2ibs256_mask	-	-mavx10.2
+__builtin_ia32_vcvtph2ibs512_mask	-	-mavx10.2
+__builtin_ia32_vcvtph2iubs128_mask	-	-mavx10.2
+__builtin_ia32_vcvtph2iubs256_mask	-	-mavx10.2
+__builtin_ia32_vcvtph2iubs512_mask	-	-mavx10.2
+__builtin_ia32_vcvtph2pd128_mask	-	-mavx512fp16 -mavx512vl
+__builtin_ia32_vcvtph2pd256_mask	-	-mavx512fp16 -mavx512vl
+__builtin_ia32_vcvtph2pd512_mask	-	-mavx512fp16
+__builtin_ia32_vcvtph2ps256_mask	5436fb85294f0e0c	-mavx512vl
+__builtin_ia32_vcvtph2ps512_mask	73903c025b17ec2b	-mavx512f
+__builtin_ia32_vcvtph2ps_mask	4c74866dfbe0b023	-mavx512vl
+__builtin_ia32_vcvtph2psx128_mask	-	-mavx512fp16 -mavx512vl
+__builtin_ia32_vcvtph2psx256_mask	-	-mavx512fp16 -mavx512vl
+__builtin_ia32_vcvtph2psx512_mask	-	-mavx512fp16
+__builtin_ia32_vcvtph2qq128_mask	-	-mavx512fp16 -mavx512vl
+__builtin_ia32_vcvtph2qq256_mask	-	-mavx512fp16 -mavx512vl
+__builtin_ia32_vcvtph2qq512_mask	-	-mavx512fp16
+__builtin_ia32_vcvtph2udq128_mask	-	-mavx512fp16 -mavx512vl
+__builtin_ia32_vcvtph2udq256_mask	-	-mavx512fp16 -mavx512vl
+__builtin_ia32_vcvtph2udq512_mask	-	-mavx512fp16
+__builtin_ia32_vcvtph2uqq128_mask	-	-mavx512fp16 -mavx512vl
+__builtin_ia32_vcvtph2uqq256_mask	-	-mavx512fp16 -mavx512vl
+__builtin_ia32_vcvtph2uqq512_mask	-	-mavx512fp16
+__builtin_ia32_vcvtph2uw128_mask	-	-mavx512fp16 -mavx512vl
+__builtin_ia32_vcvtph2uw256_mask	-	-mavx512fp16 -mavx512vl
+__builtin_ia32_vcvtph2uw512_mask	-	-mavx512fp16
+__builtin_ia32_vcvtph2w128_mask	-	-mavx512fp16 -mavx512vl
+__builtin_ia32_vcvtph2w256_mask	-	-mavx512fp16 -mavx512vl
+__builtin_ia32_vcvtph2w512_mask	-	-mavx512fp16
+__builtin_ia32_vcvtps2ibs128_mask	-	-mavx10.2
+__builtin_ia32_vcvtps2ibs256_mask	-	-mavx10.2
+__builtin_ia32_vcvtps2ibs512_mask	-	-mavx10.2
+__builtin_ia32_vcvtps2iubs128_mask	-	-mavx10.2
+__builtin_ia32_vcvtps2iubs256_mask	-	-mavx10.2
+__builtin_ia32_vcvtps2iubs512_mask	-	-mavx10.2
+__builtin_ia32_vcvtps2ph	ac7ba70df9b25631	-mf16c
+__builtin_ia32_vcvtps2ph256	875ea8359766b2da	-mf16c
+__builtin_ia32_vcvtps2ph256_mask	63ccbd6832666d64	-mavx512vl
+__builtin_ia32_vcvtps2ph512_mask	a7253edfc0436402	-mavx512f
+__builtin_ia32_vcvtps2ph_mask	e82e8d779ab31fec	-mavx512vl
+__builtin_ia32_vcvtps2phx128_mask	-	-mavx512fp16 -mavx512vl
+__builtin_ia32_vcvtps2phx256_mask	-	-mavx512fp16 -mavx512vl
+__builtin_ia32_vcvtps2phx512_mask	-	-mavx512fp16
+__builtin_ia32_vcvtqq2ph128_mask	-	-mavx512fp16 -mavx512vl
+__builtin_ia32_vcvtqq2ph256_mask	-	-mavx512fp16 -mavx512vl
+__builtin_ia32_vcvtqq2ph512_mask	-	-mavx512fp16
+__builtin_ia32_vcvtsd2sh_round_mask	-	-mavx512fp16
+__builtin_ia32_vcvtsd2si32	15cc41c565ee0398	-mavx512f
+__builtin_ia32_vcvtsd2si64	1ab8696ca1fdc975	-mavx512f
+__builtin_ia32_vcvtsd2usi32	4729a8ab0490ec94	-mavx512f
+__builtin_ia32_vcvtsd2usi64	c3b068f5ee19b034	-mavx512f
+__builtin_ia32_vcvtsh2sd_round_mask	-	-mavx512fp16
+__builtin_ia32_vcvtsh2si32	-	-mavx512fp16
+__builtin_ia32_vcvtsh2si64	-	-mavx512fp16
+__builtin_ia32_vcvtsh2ss_round_mask	-	-mavx512fp16
+__builtin_ia32_vcvtsh2usi32	-	-mavx512fp16
+__builtin_ia32_vcvtsh2usi64	-	-mavx512fp16
+__builtin_ia32_vcvtsi2sh	-	-mavx512fp16
+__builtin_ia32_vcvtsi642sh	-	-mavx512fp16
+__builtin_ia32_vcvtss2sh_round_mask	-	-mavx512fp16
+__builtin_ia32_vcvtss2si32	cb5a6bf79dd7fdb9	-mavx512f
+__builtin_ia32_vcvtss2si64	52bb99fd6ae996d4	-mavx512f
+__builtin_ia32_vcvtss2usi32	bac0618e758994ca	-mavx512f
+__builtin_ia32_vcvtss2usi64	414939d7a567f39e	-mavx512f
+__builtin_ia32_vcvttbf162ibs128	-	-mavx10.2
+__builtin_ia32_vcvttbf162ibs256	-	-mavx10.2
+__builtin_ia32_vcvttbf162ibs512	-	-mavx10.2
+__builtin_ia32_vcvttbf162iubs128	-	-mavx10.2
+__builtin_ia32_vcvttbf162iubs256	-	-mavx10.2
+__builtin_ia32_vcvttbf162iubs512	-	-mavx10.2
+__builtin_ia32_vcvttpd2dqs128_mask	-	-mavx10.2
+__builtin_ia32_vcvttpd2dqs256_mask	-	-mavx10.2
+__builtin_ia32_vcvttpd2dqs512_round_mask	-	-mavx10.2
+__builtin_ia32_vcvttpd2qqs128_mask	-	-mavx10.2
+__builtin_ia32_vcvttpd2qqs256_mask	-	-mavx10.2
+__builtin_ia32_vcvttpd2qqs512_round_mask	-	-mavx10.2
+__builtin_ia32_vcvttpd2udqs128_mask	-	-mavx10.2
+__builtin_ia32_vcvttpd2udqs256_mask	-	-mavx10.2
+__builtin_ia32_vcvttpd2udqs512_round_mask	-	-mavx10.2
+__builtin_ia32_vcvttpd2uqqs128_mask	-	-mavx10.2
+__builtin_ia32_vcvttpd2uqqs256_mask	-	-mavx10.2
+__builtin_ia32_vcvttpd2uqqs512_round_mask	-	-mavx10.2
+__builtin_ia32_vcvttph2dq128_mask	-	-mavx512fp16 -mavx512vl
+__builtin_ia32_vcvttph2dq256_mask	-	-mavx512fp16 -mavx512vl
+__builtin_ia32_vcvttph2dq512_mask	-	-mavx512fp16
+__builtin_ia32_vcvttph2ibs128_mask	-	-mavx10.2
+__builtin_ia32_vcvttph2ibs256_mask	-	-mavx10.2
+__builtin_ia32_vcvttph2ibs512_mask	-	-mavx10.2
+__builtin_ia32_vcvttph2iubs128_mask	-	-mavx10.2
+__builtin_ia32_vcvttph2iubs256_mask	-	-mavx10.2
+__builtin_ia32_vcvttph2iubs512_mask	-	-mavx10.2
+__builtin_ia32_vcvttph2qq128_mask	-	-mavx512fp16 -mavx512vl
+__builtin_ia32_vcvttph2qq256_mask	-	-mavx512fp16 -mavx512vl
+__builtin_ia32_vcvttph2qq512_mask	-	-mavx512fp16
+__builtin_ia32_vcvttph2udq128_mask	-	-mavx512fp16 -mavx512vl
+__builtin_ia32_vcvttph2udq256_mask	-	-mavx512fp16 -mavx512vl
+__builtin_ia32_vcvttph2udq512_mask	-	-mavx512fp16
+__builtin_ia32_vcvttph2uqq128_mask	-	-mavx512fp16 -mavx512vl
+__builtin_ia32_vcvttph2uqq256_mask	-	-mavx512fp16 -mavx512vl
+__builtin_ia32_vcvttph2uqq512_mask	-	-mavx512fp16
+__builtin_ia32_vcvttph2uw128_mask	-	-mavx512fp16 -mavx512vl
+__builtin_ia32_vcvttph2uw256_mask	-	-mavx512fp16 -mavx512vl
+__builtin_ia32_vcvttph2uw512_mask	-	-mavx512fp16
+__builtin_ia32_vcvttph2w128_mask	-	-mavx512fp16 -mavx512vl
+__builtin_ia32_vcvttph2w256_mask	-	-mavx512fp16 -mavx512vl
+__builtin_ia32_vcvttph2w512_mask	-	-mavx512fp16
+__builtin_ia32_vcvttps2dqs128_mask	-	-mavx10.2
+__builtin_ia32_vcvttps2dqs256_mask	-	-mavx10.2
+__builtin_ia32_vcvttps2dqs512_round_mask	-	-mavx10.2
+__builtin_ia32_vcvttps2ibs128_mask	-	-mavx10.2
+__builtin_ia32_vcvttps2ibs256_mask	-	-mavx10.2
+__builtin_ia32_vcvttps2ibs512_mask	-	-mavx10.2
+__builtin_ia32_vcvttps2iubs128_mask	-	-mavx10.2
+__builtin_ia32_vcvttps2iubs256_mask	-	-mavx10.2
+__builtin_ia32_vcvttps2iubs512_mask	-	-mavx10.2
+__builtin_ia32_vcvttps2qqs128_mask	-	-mavx10.2
+__builtin_ia32_vcvttps2qqs256_mask	-	-mavx10.2
+__builtin_ia32_vcvttps2qqs512_round_mask	-	-mavx10.2
+__builtin_ia32_vcvttps2udqs128_mask	-	-mavx10.2
+__builtin_ia32_vcvttps2udqs256_mask	-	-mavx10.2
+__builtin_ia32_vcvttps2udqs512_round_mask	-	-mavx10.2
+__builtin_ia32_vcvttps2uqqs128_mask	-	-mavx10.2
+__builtin_ia32_vcvttps2uqqs256_mask	-	-mavx10.2
+__builtin_ia32_vcvttps2uqqs512_round_mask	-	-mavx10.2
+__builtin_ia32_vcvttsd2si32	f74d7e1f45b883c4	-mavx512f
+__builtin_ia32_vcvttsd2si64	5cdb5132d4b2d3e4	-mavx512f
+__builtin_ia32_vcvttsd2sis32	-	-mavx10.2
+__builtin_ia32_vcvttsd2sis64	-	-mavx10.2
+__builtin_ia32_vcvttsd2usi32	6408dfeef2ba9da5	-mavx512f
+__builtin_ia32_vcvttsd2usi64	df24ea55909a59d1	-mavx512f
+__builtin_ia32_vcvttsd2usis32	-	-mavx10.2
+__builtin_ia32_vcvttsd2usis64	-	-mavx10.2
+__builtin_ia32_vcvttsh2si32	-	-mavx512fp16
+__builtin_ia32_vcvttsh2si64	-	-mavx512fp16
+__builtin_ia32_vcvttsh2usi32	-	-mavx512fp16
+__builtin_ia32_vcvttsh2usi64	-	-mavx512fp16
+__builtin_ia32_vcvttss2si32	349b86d76739560a	-mavx512f
+__builtin_ia32_vcvttss2si64	1f0f612bdcf5e377	-mavx512f
+__builtin_ia32_vcvttss2sis32	-	-mavx10.2
+__builtin_ia32_vcvttss2sis64	-	-mavx10.2
+__builtin_ia32_vcvttss2usi32	9c201983fcfa2f20	-mavx512f
+__builtin_ia32_vcvttss2usi64	4685079a54792da8	-mavx512f
+__builtin_ia32_vcvttss2usis32	-	-mavx10.2
+__builtin_ia32_vcvttss2usis64	-	-mavx10.2
+__builtin_ia32_vcvtudq2ph128_mask	-	-mavx512fp16 -mavx512vl
+__builtin_ia32_vcvtudq2ph512_mask	-	-mavx512fp16
+__builtin_ia32_vcvtuqq2ph128_mask	-	-mavx512fp16 -mavx512vl
+__builtin_ia32_vcvtuqq2ph256_mask	-	-mavx512fp16 -mavx512vl
+__builtin_ia32_vcvtuqq2ph512_mask	-	-mavx512fp16
+__builtin_ia32_vcvtusi2sh	-	-mavx512fp16
+__builtin_ia32_vcvtusi642sh	-	-mavx512fp16
+__builtin_ia32_vcvtuw2ph512_mask	-	-mavx512fp16
+__builtin_ia32_vcvtw2ph512_mask	-	-mavx512fp16
+__builtin_ia32_vdpphps128	-	-mavx10.2
+__builtin_ia32_vdpphps256	-	-mavx10.2
+__builtin_ia32_vdpphps512	-	-mavx10.2
+__builtin_ia32_vec_ext_v16hi	77bebfadbb076e84	-mavx
+__builtin_ia32_vec_ext_v32qi	06163b614953ce48	-mavx
+__builtin_ia32_vec_ext_v4di	28dc58c1a653c2d0	-mavx
+__builtin_ia32_vec_ext_v4hi	633dfbd8d3bd5cac	-msse
+__builtin_ia32_vec_ext_v8si	78e96f91e202b9e1	-mavx
+__builtin_ia32_vec_set_v16hi	04150892bfd6cd6c	-mavx
+__builtin_ia32_vec_set_v32qi	c78fa00fbd02dc8e	-mavx
+__builtin_ia32_vec_set_v4di	1de9adf66791d834	-mavx
+__builtin_ia32_vec_set_v4hi	06dbd4b514a97024	-msse
+__builtin_ia32_vec_set_v8si	32a39bc1d6e5d7e1	-mavx
+__builtin_ia32_vextractf128_pd256	28dc58c1a653c2d0	-mavx
+__builtin_ia32_vextractf128_ps256	28dc58c1a653c2d0	-mavx
+__builtin_ia32_vextractf128_si256	28dc58c1a653c2d0	-mavx
+__builtin_ia32_vfcmaddcph128_mask	-	-mavx512fp16 -mavx512vl
+__builtin_ia32_vfcmaddcph128_maskz	-	-mavx512fp16 -mavx512vl
+__builtin_ia32_vfcmaddcph256_mask	-	-mavx512fp16 -mavx512vl
+__builtin_ia32_vfcmaddcph256_maskz	-	-mavx512fp16 -mavx512vl
+__builtin_ia32_vfcmaddcph512_mask	-	-mavx512fp16
+__builtin_ia32_vfcmaddcph512_mask3	-	-mavx512fp16
+__builtin_ia32_vfcmaddcph512_maskz	-	-mavx512fp16
+__builtin_ia32_vfcmaddcsh_mask	-	-mavx512fp16
+__builtin_ia32_vfcmaddcsh_maskz	-	-mavx512fp16
+__builtin_ia32_vfcmaddcsh_round_mask	-	-mavx512fp16
+__builtin_ia32_vfcmaddcsh_round_mask3	-	-mavx512fp16
+__builtin_ia32_vfcmulcph128_mask	-	-mavx512fp16 -mavx512vl
+__builtin_ia32_vfcmulcph256_mask	-	-mavx512fp16 -mavx512vl
+__builtin_ia32_vfcmulcph512_mask	-	-mavx512fp16
+__builtin_ia32_vfcmulcsh_mask	-	-mavx512fp16
+__builtin_ia32_vfmaddcph128_mask	-	-mavx512fp16 -mavx512vl
+__builtin_ia32_vfmaddcph128_maskz	-	-mavx512fp16 -mavx512vl
+__builtin_ia32_vfmaddcph256_mask	-	-mavx512fp16 -mavx512vl
+__builtin_ia32_vfmaddcph256_maskz	-	-mavx512fp16 -mavx512vl
+__builtin_ia32_vfmaddcph512_mask	-	-mavx512fp16
+__builtin_ia32_vfmaddcph512_mask3	-	-mavx512fp16
+__builtin_ia32_vfmaddcph512_maskz	-	-mavx512fp16
+__builtin_ia32_vfmaddcsh_mask	-	-mavx512fp16
+__builtin_ia32_vfmaddcsh_maskz	-	-mavx512fp16
+__builtin_ia32_vfmaddcsh_round_mask	-	-mavx512fp16
+__builtin_ia32_vfmaddcsh_round_mask3	-	-mavx512fp16
+__builtin_ia32_vfmaddpd512_mask	dd6b0964a71497ad	-mavx512f
+__builtin_ia32_vfmaddpd512_mask3	412ee69a0ba35a08	-mavx512f
+__builtin_ia32_vfmaddpd512_maskz	e4231ffcd3b801d5	-mavx512f
+__builtin_ia32_vfmaddph512_mask	-	-mavx512fp16
+__builtin_ia32_vfmaddph512_mask3	-	-mavx512fp16
+__builtin_ia32_vfmaddph512_maskz	-	-mavx512fp16
+__builtin_ia32_vfmaddps512_mask	7b8e8aba3207a022	-mavx512f
+__builtin_ia32_vfmaddps512_mask3	c1fdcdfa38d3d540	-mavx512f
+__builtin_ia32_vfmaddps512_maskz	bbf334bb56419186	-mavx512f
+__builtin_ia32_vfmaddsd3_mask	9fb057ca99c66a35	-mavx512f
+__builtin_ia32_vfmaddsd3_mask3	640fd2abdea04cb7	-mavx512f
+__builtin_ia32_vfmaddsd3_maskz	05aef0557d887213	-mavx512f
+__builtin_ia32_vfmaddsh3_mask	-	-mavx512fp16
+__builtin_ia32_vfmaddsh3_mask3	-	-mavx512fp16
+__builtin_ia32_vfmaddsh3_maskz	-	-mavx512fp16
+__builtin_ia32_vfmaddss3_mask	1097a594ed319e8f	-mavx512f
+__builtin_ia32_vfmaddss3_mask3	c92771e3e1120abe	-mavx512f
+__builtin_ia32_vfmaddss3_maskz	86bd4e540cc14e63	-mavx512f
+__builtin_ia32_vfmaddsubpd	e82628392e559daf	-mfma
+__builtin_ia32_vfmaddsubpd256	abcf751a0e66e183	-mfma
+__builtin_ia32_vfmaddsubpd512_mask	049e3e33ad50cb0d	-mavx512f
+__builtin_ia32_vfmaddsubpd512_mask3	b5f93b05b841684c	-mavx512f
+__builtin_ia32_vfmaddsubpd512_maskz	3f7dee91cb7ecee1	-mavx512f
+__builtin_ia32_vfmaddsubph	-	-mavx512fp16 -mavx512vl
+__builtin_ia32_vfmaddsubph256	-	-mavx512fp16 -mavx512vl
+__builtin_ia32_vfmaddsubph512_mask	-	-mavx512fp16
+__builtin_ia32_vfmaddsubph512_mask3	-	-mavx512fp16
+__builtin_ia32_vfmaddsubph512_maskz	-	-mavx512fp16
+__builtin_ia32_vfmaddsubps	81a33b9cfb1cc767	-mfma
+__builtin_ia32_vfmaddsubps256	4e25026488fc1947	-mfma
+__builtin_ia32_vfmaddsubps512_mask	310d899bd387c6a2	-mavx512f
+__builtin_ia32_vfmaddsubps512_mask3	fb2639b76f93bca8	-mavx512f
+__builtin_ia32_vfmaddsubps512_maskz	d510caa6043c6d92	-mavx512f
+__builtin_ia32_vfmsubaddpd512_mask3	698fe52024129067	-mavx512f
+__builtin_ia32_vfmsubaddph512_mask3	-	-mavx512fp16
+__builtin_ia32_vfmsubaddps512_mask3	a1ac25730d562e7c	-mavx512f
+__builtin_ia32_vfmsubpd512_mask3	280a3a7124716e3b	-mavx512f
+__builtin_ia32_vfmsubph512_mask3	-	-mavx512fp16
+__builtin_ia32_vfmsubps512_mask3	dabcbd442af5989c	-mavx512f
+__builtin_ia32_vfmsubsd3_mask3	7f8ad3568b9ee8b0	-mavx512f
+__builtin_ia32_vfmsubsh3_mask3	-	-mavx512fp16
+__builtin_ia32_vfmsubss3_mask3	29593a4aa9da83c2	-mavx512f
+__builtin_ia32_vfmulcph128_mask	-	-mavx512fp16 -mavx512vl
+__builtin_ia32_vfmulcph256_mask	-	-mavx512fp16 -mavx512vl
+__builtin_ia32_vfmulcph512_mask	-	-mavx512fp16
+__builtin_ia32_vfmulcsh_mask	-	-mavx512fp16
+__builtin_ia32_vfpclassbf16128_mask	-	-mavx10.2
+__builtin_ia32_vfpclassbf16256_mask	-	-mavx10.2
+__builtin_ia32_vfpclassbf16512_mask	-	-mavx10.2
+__builtin_ia32_vfrczpd	-	-mxop
+__builtin_ia32_vfrczpd256	-	-mxop
+__builtin_ia32_vfrczps	-	-mxop
+__builtin_ia32_vfrczps256	-	-mxop
+__builtin_ia32_vfrczsd	-	-mxop
+__builtin_ia32_vfrczss	-	-mxop
+__builtin_ia32_vgetexpbf16128_mask	-	-mavx10.2
+__builtin_ia32_vgetexpbf16256_mask	-	-mavx10.2
+__builtin_ia32_vgetexpbf16512_mask	-	-mavx10.2
+__builtin_ia32_vgetmantbf16128_mask	-	-mavx10.2
+__builtin_ia32_vgetmantbf16256_mask	-	-mavx10.2
+__builtin_ia32_vgetmantbf16512_mask	-	-mavx10.2
+__builtin_ia32_vgf2p8affineinvqb_v16qi	c2ff7ee8b4ef434b	-mgfni
+__builtin_ia32_vgf2p8affineinvqb_v32qi	287d269a82bec1d7	-mavx -mgfni
+__builtin_ia32_vgf2p8affineinvqb_v64qi	a4bddde130ba239f	-mavx512f -mgfni
+__builtin_ia32_vgf2p8affineqb_v16qi	21b4ff1ea994c93b	-mgfni
+__builtin_ia32_vgf2p8affineqb_v32qi	9427ac28a25c45b7	-mavx -mgfni
+__builtin_ia32_vgf2p8affineqb_v64qi	219437b65027592b	-mavx512f -mgfni
+__builtin_ia32_vgf2p8mulb_v16qi	b453a95b771164c7	-mgfni
+__builtin_ia32_vgf2p8mulb_v32qi	9fb01a5d2445f39e	-mavx -mgfni
+__builtin_ia32_vgf2p8mulb_v64qi	0a281afd90f57194	-mavx512f -mgfni
+__builtin_ia32_vinsertf128_pd256	1ea6527b41f029d4	-mavx
+__builtin_ia32_vinsertf128_ps256	1ea6527b41f029d4	-mavx
+__builtin_ia32_vinsertf128_si256	1ea6527b41f029d4	-mavx
+__builtin_ia32_vmaxbf16128	-	-mavx10.2
+__builtin_ia32_vmaxbf16256	-	-mavx10.2
+__builtin_ia32_vmaxbf16512	-	-mavx10.2
+__builtin_ia32_vminbf16128	-	-mavx10.2
+__builtin_ia32_vminbf16256	-	-mavx10.2
+__builtin_ia32_vminbf16512	-	-mavx10.2
+__builtin_ia32_vminmaxbf16128	-	-mavx10.2
+__builtin_ia32_vminmaxbf16256	-	-mavx10.2
+__builtin_ia32_vminmaxbf16512	-	-mavx10.2
+__builtin_ia32_vminmaxpd128_mask	-	-mavx10.2
+__builtin_ia32_vminmaxpd256_mask	-	-mavx10.2
+__builtin_ia32_vminmaxpd512_round_mask	-	-mavx10.2
+__builtin_ia32_vminmaxph128_mask	-	-mavx10.2
+__builtin_ia32_vminmaxph256_mask	-	-mavx10.2
+__builtin_ia32_vminmaxph512_round_mask	-	-mavx10.2
+__builtin_ia32_vminmaxps128_mask	-	-mavx10.2
+__builtin_ia32_vminmaxps256_mask	-	-mavx10.2
+__builtin_ia32_vminmaxps512_round_mask	-	-mavx10.2
+__builtin_ia32_vminmaxsd_round_mask	-	-mavx10.2
+__builtin_ia32_vminmaxsh_round_mask	-	-mavx10.2
+__builtin_ia32_vminmaxss_round_mask	-	-mavx10.2
+__builtin_ia32_vmovrsb128	-	-mmovrs -mavx10.2
+__builtin_ia32_vmovrsb256	-	-mmovrs -mavx10.2
+__builtin_ia32_vmovrsb512	-	-mmovrs -mavx10.2
+__builtin_ia32_vmovrsd128	-	-mmovrs -mavx10.2
+__builtin_ia32_vmovrsd256	-	-mmovrs -mavx10.2
+__builtin_ia32_vmovrsd512	-	-mmovrs -mavx10.2
+__builtin_ia32_vmovrsq128	-	-mmovrs -mavx10.2
+__builtin_ia32_vmovrsq256	-	-mmovrs -mavx10.2
+__builtin_ia32_vmovrsq512	-	-mmovrs -mavx10.2
+__builtin_ia32_vmovrsw128	-	-mmovrs -mavx10.2
+__builtin_ia32_vmovrsw256	-	-mmovrs -mavx10.2
+__builtin_ia32_vmovrsw512	-	-mmovrs -mavx10.2
+__builtin_ia32_vp2intersect_d_128	1c4ac7346d51fbde	-mavx512vp2intersect -mavx512vl
+__builtin_ia32_vp2intersect_d_256	e565115040202aab	-mavx512vp2intersect -mavx512vl
+__builtin_ia32_vp2intersect_d_512	cba655518cde3909	-mavx512vp2intersect
+__builtin_ia32_vp2intersect_q_128	e8b9fb1f616b27e3	-mavx512vp2intersect -mavx512vl
+__builtin_ia32_vp2intersect_q_256	101335fce53c8003	-mavx512vp2intersect -mavx512vl
+__builtin_ia32_vp2intersect_q_512	043ec6da814d5ea3	-mavx512vp2intersect
+__builtin_ia32_vpcomb	-	-mxop
+__builtin_ia32_vpcomd	-	-mxop
+__builtin_ia32_vpcomq	-	-mxop
+__builtin_ia32_vpcomub	-	-mxop
+__builtin_ia32_vpcomud	-	-mxop
+__builtin_ia32_vpcomuq	-	-mxop
+__builtin_ia32_vpcomuw	-	-mxop
+__builtin_ia32_vpcomw	-	-mxop
+__builtin_ia32_vpconflictdi_128	6f290e5499257aff	-mavx512cd -mavx512vl
+__builtin_ia32_vpconflictdi_256	aea661f513beb1ff	-mavx512cd -mavx512vl
+__builtin_ia32_vpconflictdi_512	3e36dd76b3d751ff	-mavx512cd
+__builtin_ia32_vpconflictsi_128	f03d6cab519f290b	-mavx512cd -mavx512vl
+__builtin_ia32_vpconflictsi_256	a241f47075745d59	-mavx512cd -mavx512vl
+__builtin_ia32_vpconflictsi_512	2d8abb31110e08d8	-mavx512cd
+__builtin_ia32_vpdpbssd128	-	-mavxvnniint8
+__builtin_ia32_vpdpbssd256	-	-mavxvnniint8
+__builtin_ia32_vpdpbssd512	-	-mavx10.2
+__builtin_ia32_vpdpbssds128	-	-mavxvnniint8
+__builtin_ia32_vpdpbssds256	-	-mavxvnniint8
+__builtin_ia32_vpdpbssds512	-	-mavx10.2
+__builtin_ia32_vpdpbsud128	-	-mavxvnniint8
+__builtin_ia32_vpdpbsud256	-	-mavxvnniint8
+__builtin_ia32_vpdpbsud512	-	-mavx10.2
+__builtin_ia32_vpdpbsuds128	-	-mavxvnniint8
+__builtin_ia32_vpdpbsuds256	-	-mavxvnniint8
+__builtin_ia32_vpdpbsuds512	-	-mavx10.2
+__builtin_ia32_vpdpbusd128	0ac8266a86e5a170	-mavx512vl -mavx512vnni
+__builtin_ia32_vpdpbusd256	ab97eabd7217dc77	-mavx512vl -mavx512vnni
+__builtin_ia32_vpdpbusd512	271d71ec2b7f9013	-mavx512vnni
+__builtin_ia32_vpdpbusds128	0ac8266a86e5a170	-mavx512vl -mavx512vnni
+__builtin_ia32_vpdpbusds256	ab97eabd7217dc77	-mavx512vl -mavx512vnni
+__builtin_ia32_vpdpbusds512	271d71ec2b7f9013	-mavx512vnni
+__builtin_ia32_vpdpbuud128	-	-mavxvnniint8
+__builtin_ia32_vpdpbuud256	-	-mavxvnniint8
+__builtin_ia32_vpdpbuud512	-	-mavx10.2
+__builtin_ia32_vpdpbuuds128	-	-mavxvnniint8
+__builtin_ia32_vpdpbuuds256	-	-mavxvnniint8
+__builtin_ia32_vpdpbuuds512	-	-mavx10.2
+__builtin_ia32_vpdpwssd128	30f65fbb7834477f	-mavx512vl -mavx512vnni
+__builtin_ia32_vpdpwssd256	b96904a93e8d132b	-mavx512vl -mavx512vnni
+__builtin_ia32_vpdpwssd512	c551d99a3311280b	-mavx512vnni
+__builtin_ia32_vpdpwssds128	ef8ce17cc5628924	-mavx512vl -mavx512vnni
+__builtin_ia32_vpdpwssds256	2583167580c1564d	-mavx512vl -mavx512vnni
+__builtin_ia32_vpdpwssds512	d0554225a2c6524e	-mavx512vnni
+__builtin_ia32_vpdpwsud128	-	-mavxvnniint16
+__builtin_ia32_vpdpwsud256	-	-mavxvnniint16
+__builtin_ia32_vpdpwsud512	-	-mavx10.2
+__builtin_ia32_vpdpwsuds128	-	-mavxvnniint16
+__builtin_ia32_vpdpwsuds256	-	-mavxvnniint16
+__builtin_ia32_vpdpwsuds512	-	-mavx10.2
+__builtin_ia32_vpdpwusd128	-	-mavxvnniint16
+__builtin_ia32_vpdpwusd256	-	-mavxvnniint16
+__builtin_ia32_vpdpwusd512	-	-mavx10.2
+__builtin_ia32_vpdpwusds128	-	-mavxvnniint16
+__builtin_ia32_vpdpwusds256	-	-mavxvnniint16
+__builtin_ia32_vpdpwusds512	-	-mavx10.2
+__builtin_ia32_vpdpwuud128	-	-mavxvnniint16
+__builtin_ia32_vpdpwuud256	-	-mavxvnniint16
+__builtin_ia32_vpdpwuud512	-	-mavx10.2
+__builtin_ia32_vpdpwuuds128	-	-mavxvnniint16
+__builtin_ia32_vpdpwuuds256	-	-mavxvnniint16
+__builtin_ia32_vpdpwuuds512	-	-mavx10.2
+__builtin_ia32_vperm2f128_pd256	bfe6b0883ebc7fe7	-mavx
+__builtin_ia32_vperm2f128_ps256	bfe6b0883ebc7fe7	-mavx
+__builtin_ia32_vperm2f128_si256	bfe6b0883ebc7fe7	-mavx
+__builtin_ia32_vpermi2vard128	62ce464a8ca74894	-mavx512vl
+__builtin_ia32_vpermi2vard256	1a87560f49df3d79	-mavx512vl
+__builtin_ia32_vpermi2vard512	0eee8ba9c671bbd2	-mavx512f
+__builtin_ia32_vpermi2varhi128	bb57ce5a5f5af177	-mavx512vl -mavx512bw
+__builtin_ia32_vpermi2varhi256	fc96e1baf3020b08	-mavx512vl -mavx512bw
+__builtin_ia32_vpermi2varhi512	764de41c98874d18	-mavx512bw
+__builtin_ia32_vpermi2varpd128	91a227b9b06b8545	-mavx512vl
+__builtin_ia32_vpermi2varpd256	89be0e3bfbfccd4d	-mavx512vl
+__builtin_ia32_vpermi2varpd512	37570d014dd474fb	-mavx512f
+__builtin_ia32_vpermi2varps128	62ce464a8ca74894	-mavx512vl
+__builtin_ia32_vpermi2varps256	1a87560f49df3d79	-mavx512vl
+__builtin_ia32_vpermi2varps512	0eee8ba9c671bbd2	-mavx512f
+__builtin_ia32_vpermi2varq128	91a227b9b06b8545	-mavx512vl
+__builtin_ia32_vpermi2varq256	89be0e3bfbfccd4d	-mavx512vl
+__builtin_ia32_vpermi2varq512	37570d014dd474fb	-mavx512f
+__builtin_ia32_vpermi2varqi128	e7c2b51b13ce2261	-mavx512vbmi -mavx512vl
+__builtin_ia32_vpermi2varqi256	157e9af809d26362	-mavx512vbmi -mavx512vl
+__builtin_ia32_vpermi2varqi512	d615fa0073750974	-mavx512vbmi
+__builtin_ia32_vpermil2pd	-	-mxop
+__builtin_ia32_vpermil2pd256	-	-mxop
+__builtin_ia32_vpermil2ps	-	-mxop
+__builtin_ia32_vpermil2ps256	-	-mxop
+__builtin_ia32_vpermilpd	36ebcd680454a537	-mavx
+__builtin_ia32_vpermilpd256	8c288e565eaae2eb	-mavx
+__builtin_ia32_vpermilpd512	5d9df07cb3dd9e47	-mavx512f
+__builtin_ia32_vpermilps	6367d30572b1b3b7	-mavx
+__builtin_ia32_vpermilps256	57d5728857b2cfaf	-mavx
+__builtin_ia32_vpermilps512	948a9477b6968ff7	-mavx512f
+__builtin_ia32_vpermilvarpd	37e6a501f816bd79	-mavx
+__builtin_ia32_vpermilvarpd256	fa63b442555ccb77	-mavx
+__builtin_ia32_vpermilvarpd512	54ea9dbb67300c28	-mavx512f
+__builtin_ia32_vpermilvarps	e8777630d45a9303	-mavx
+__builtin_ia32_vpermilvarps256	e5749de0f1644ccf	-mavx
+__builtin_ia32_vpermilvarps512	2131ed84cc2cc0d4	-mavx512f
+__builtin_ia32_vphaddbd	-	-mxop
+__builtin_ia32_vphaddbq	-	-mxop
+__builtin_ia32_vphaddbw	-	-mxop
+__builtin_ia32_vphadddq	-	-mxop
+__builtin_ia32_vphaddubd	-	-mxop
+__builtin_ia32_vphaddubq	-	-mxop
+__builtin_ia32_vphaddubw	-	-mxop
+__builtin_ia32_vphaddudq	-	-mxop
+__builtin_ia32_vphadduwd	-	-mxop
+__builtin_ia32_vphadduwq	-	-mxop
+__builtin_ia32_vphaddwd	-	-mxop
+__builtin_ia32_vphaddwq	-	-mxop
+__builtin_ia32_vphsubbw	-	-mxop
+__builtin_ia32_vphsubdq	-	-mxop
+__builtin_ia32_vphsubwd	-	-mxop
+__builtin_ia32_vpmacsdd	-	-mxop
+__builtin_ia32_vpmacsdqh	-	-mxop
+__builtin_ia32_vpmacsdql	-	-mxop
+__builtin_ia32_vpmacssdd	-	-mxop
+__builtin_ia32_vpmacssdqh	-	-mxop
+__builtin_ia32_vpmacssdql	-	-mxop
+__builtin_ia32_vpmacsswd	-	-mxop
+__builtin_ia32_vpmacssww	-	-mxop
+__builtin_ia32_vpmacswd	-	-mxop
+__builtin_ia32_vpmacsww	-	-mxop
+__builtin_ia32_vpmadcsswd	-	-mxop
+__builtin_ia32_vpmadcswd	-	-mxop
+__builtin_ia32_vpmadd52huq128	c7042bdba0f9e96d	-mavx512ifma -mavx512vl
+__builtin_ia32_vpmadd52huq256	b65a0c5cbf1401c4	-mavx512ifma -mavx512vl
+__builtin_ia32_vpmadd52huq512	04ec257bf8f2d61b	-mavx512ifma
+__builtin_ia32_vpmadd52luq128	14c71cf68933b909	-mavx512ifma -mavx512vl
+__builtin_ia32_vpmadd52luq256	b158a568a3b9d8fb	-mavx512ifma -mavx512vl
+__builtin_ia32_vpmadd52luq512	b8ad67600001314d	-mavx512ifma
+__builtin_ia32_vpmultishiftqb128	bed75e69d44a1ff4	-mavx512vbmi -mavx512vl
+__builtin_ia32_vpmultishiftqb256	0f232c341d392cf1	-mavx512vbmi -mavx512vl
+__builtin_ia32_vpmultishiftqb512	2317e422b442a140	-mavx512vbmi
+__builtin_ia32_vpperm	-	-mxop
+__builtin_ia32_vprotbi	-	-mxop
+__builtin_ia32_vprotdi	-	-mxop
+__builtin_ia32_vprotqi	-	-mxop
+__builtin_ia32_vprotwi	-	-mxop
+__builtin_ia32_vpshab	-	-mxop
+__builtin_ia32_vpshad	-	-mxop
+__builtin_ia32_vpshaq	-	-mxop
+__builtin_ia32_vpshaw	-	-mxop
+__builtin_ia32_vpshlb	-	-mxop
+__builtin_ia32_vpshld	-	-mxop
+__builtin_ia32_vpshldd128	a1889e7a945ce007	-mavx512vl -mavx512vbmi2
+__builtin_ia32_vpshldd256	8221c159fe3e8905	-mavx512vl -mavx512vbmi2
+__builtin_ia32_vpshldd512	7d24e0a75855b866	-mavx512vbmi2
+__builtin_ia32_vpshldq128	0f577ad263e6060b	-mavx512vl -mavx512vbmi2
+__builtin_ia32_vpshldq256	fe194656484204c7	-mavx512vl -mavx512vbmi2
+__builtin_ia32_vpshldq512	5590e2121749ed05	-mavx512vbmi2
+__builtin_ia32_vpshldw128	f5f698bd3398911c	-mavx512vl -mavx512vbmi2
+__builtin_ia32_vpshldw256	38053932d88c8995	-mavx512vl -mavx512vbmi2
+__builtin_ia32_vpshldw512	90abcb212f562ed9	-mavx512vbmi2
+__builtin_ia32_vpshlq	-	-mxop
+__builtin_ia32_vpshlw	-	-mxop
+__builtin_ia32_vpshrdd128	0bb030b2bb6d40ea	-mavx512vl -mavx512vbmi2
+__builtin_ia32_vpshrdd256	a9e8443e57e496a5	-mavx512vl -mavx512vbmi2
+__builtin_ia32_vpshrdd512	783d19ee6b0fe64b	-mavx512vbmi2
+__builtin_ia32_vpshrdq128	f9815751a276f94f	-mavx512vl -mavx512vbmi2
+__builtin_ia32_vpshrdq256	2b0c8c30c36aa3ce	-mavx512vl -mavx512vbmi2
+__builtin_ia32_vpshrdq512	456ffe17cc2430d8	-mavx512vbmi2
+__builtin_ia32_vpshrdw128	d862327ea5dd4a54	-mavx512vl -mavx512vbmi2
+__builtin_ia32_vpshrdw256	9eef08067c0702ee	-mavx512vl -mavx512vbmi2
+__builtin_ia32_vpshrdw512	c09b0341c0d1e337	-mavx512vbmi2
+__builtin_ia32_vpshufbitqmb128_mask	aace35acc8b5e18f	-mavx512vl -mavx512bitalg
+__builtin_ia32_vpshufbitqmb256_mask	026b97f25048d3c4	-mavx512vl -mavx512bitalg
+__builtin_ia32_vpshufbitqmb512_mask	560e92414a95ac81	-mavx512bitalg
+__builtin_ia32_vrcpbf16128_mask	-	-mavx10.2
+__builtin_ia32_vrcpbf16256_mask	-	-mavx10.2
+__builtin_ia32_vrcpbf16512_mask	-	-mavx10.2
+__builtin_ia32_vreducebf16128_mask	-	-mavx10.2
+__builtin_ia32_vreducebf16256_mask	-	-mavx10.2
+__builtin_ia32_vreducebf16512_mask	-	-mavx10.2
+__builtin_ia32_vrndscalebf16_128_mask	-	-mavx10.2
+__builtin_ia32_vrndscalebf16_256_mask	-	-mavx10.2
+__builtin_ia32_vrndscalebf16_mask	-	-mavx10.2
+__builtin_ia32_vrsqrtbf16128_mask	-	-mavx10.2
+__builtin_ia32_vrsqrtbf16256_mask	-	-mavx10.2
+__builtin_ia32_vrsqrtbf16512_mask	-	-mavx10.2
+__builtin_ia32_vscalefbf16128_mask	-	-mavx10.2
+__builtin_ia32_vscalefbf16256_mask	-	-mavx10.2
+__builtin_ia32_vscalefbf16512_mask	-	-mavx10.2
+__builtin_ia32_vsha512msg1	-	-msha512
+__builtin_ia32_vsha512msg2	-	-msha512
+__builtin_ia32_vsha512rnds2	-	-msha512
+__builtin_ia32_vsm3msg1	-	-msm3
+__builtin_ia32_vsm3msg2	-	-msm3
+__builtin_ia32_vsm3rnds2	-	-msm3
+__builtin_ia32_vsm4key4128	-	-msm4
+__builtin_ia32_vsm4key4256	-	-msm4
+__builtin_ia32_vsm4key4512	-	-mavx10.2 -msm4
+__builtin_ia32_vsm4rnds4128	-	-msm4
+__builtin_ia32_vsm4rnds4256	-	-msm4
+__builtin_ia32_vsm4rnds4512	-	-mavx10.2 -msm4
+__builtin_ia32_vtestcpd	2cbb68e6c8b1930e	-mavx
+__builtin_ia32_vtestcpd256	301ac231c4dc8f6f	-mavx
+__builtin_ia32_vtestcps	403cca7b6dbce352	-mavx
+__builtin_ia32_vtestcps256	45db412de42e5943	-mavx
+__builtin_ia32_vtestnzcpd	9c2457a23f94eaba	-mavx
+__builtin_ia32_vtestnzcpd256	d0dfa3158d0ee2bf	-mavx
+__builtin_ia32_vtestnzcps	0f962070ea32c80f	-mavx
+__builtin_ia32_vtestnzcps256	ad5b73dace16b5bb	-mavx
+__builtin_ia32_vtestzpd	83af1847d18f3cb2	-mavx
+__builtin_ia32_vtestzpd256	f2343edcabdd8c97	-mavx
+__builtin_ia32_vtestzps	cd4cd1c72839549f	-mavx
+__builtin_ia32_vtestzps256	18fc2b0ffd1ca7d3	-mavx
+__builtin_ia32_vzeroall	ce64e2c86d1521ff	-mavx
+__builtin_ia32_vzeroupper	ce64e2c86d1521ff	-mavx
+__builtin_ia32_wbinvd	-	
+__builtin_ia32_wbnoinvd	-	-mwbnoinvd
+__builtin_ia32_wrfsbase32	-	-mfsgsbase
+__builtin_ia32_wrfsbase64	-	-mfsgsbase
+__builtin_ia32_wrgsbase32	ce64e2c86d1521ff	-mfsgsbase
+__builtin_ia32_wrgsbase64	-	-mfsgsbase
+__builtin_ia32_writeeflags_u64	-	
+__builtin_ia32_wrpkru	-	-mpku
+__builtin_ia32_wrssd	-	-mshstk
+__builtin_ia32_wrssq	-	-mshstk
+__builtin_ia32_wrussd	-	-mshstk
+__builtin_ia32_wrussq	-	-mshstk
+__builtin_ia32_xabort	-	-mrtm
+__builtin_ia32_xend	-	-mrtm
+__builtin_ia32_xgetbv	-	-mxsave
+__builtin_ia32_xresldtrk	-	-mtsxldtrk
+__builtin_ia32_xrstor	-	-mxsave
+__builtin_ia32_xrstor64	-	-mxsave
+__builtin_ia32_xrstors	-	-mxsaves
+__builtin_ia32_xrstors64	-	-mxsaves
+__builtin_ia32_xsave	-	-mxsave
+__builtin_ia32_xsave64	-	-mxsave
+__builtin_ia32_xsavec	-	-mxsavec
+__builtin_ia32_xsavec64	-	-mxsavec
+__builtin_ia32_xsaveopt	-	-mxsaveopt
+__builtin_ia32_xsaveopt64	-	-mxsaveopt
+__builtin_ia32_xsaves	-	-mxsaves
+__builtin_ia32_xsaves64	-	-mxsaves
+__builtin_ia32_xsetbv	-	-mxsave
+__builtin_ia32_xsusldtrk	-	-mtsxldtrk
+__builtin_ia32_xtest	-	-mrtm
+__builtin_elementwise_fma/0f2/3	-	-mavx512fp16 -mavx512vl
+__builtin_elementwise_fma/16f2/3	-	-mavx512fp16 -mavx512vl
+__builtin_elementwise_fma/32f2/3	-	-mavx512fp16 -mavx512vl
+__builtin_elementwise_fma/64f2/3	-	-mavx512fp16 -mavx512vl
+__builtin_elementwise_fma/0f4/3	994d4f1a3ef6fbdc	-mfma
+__builtin_elementwise_fma/16f4/3	07f1307ea3503684	-mfma
+__builtin_elementwise_fma/32f4/3	569eb5359e6b6a34	-mfma
+__builtin_elementwise_fma/64f4/3	cb8d25282b4a2948	-mavx512f
+__builtin_elementwise_fma/0f8/3	f70b42cf7f04b52f	-mfma
+__builtin_elementwise_fma/16f8/3	923b5eeab48ed5b8	-mfma
+__builtin_elementwise_fma/32f8/3	1e6ff5c97a79401c	-mfma
+__builtin_elementwise_fma/64f8/3	af32f515b9e83e8f	-mavx512f
+__builtin_elementwise_sqrt/0f2/1	-	-mavx512fp16 -mavx512vl
+__builtin_elementwise_sqrt/16f2/1	-	-mavx512fp16 -mavx512vl
+__builtin_elementwise_sqrt/32f2/1	-	-mavx512fp16 -mavx512vl
+__builtin_elementwise_sqrt/64f2/1	-	-mavx512fp16 -mavx512vl
+__builtin_elementwise_sqrt/0f4/1	8b6904c84663804c	-msse2
+__builtin_elementwise_sqrt/16f4/1	c7218ea3231bbe27	-msse2
+__builtin_elementwise_sqrt/32f4/1	40340b556fcbabf0	-mavx
+__builtin_elementwise_sqrt/64f4/1	bd949f6f6f966ba6	-mavx512f
+__builtin_elementwise_sqrt/0f8/1	c318393a49d92ace	-msse2
+__builtin_elementwise_sqrt/16f8/1	cfa7a7f0c9bf3472	-msse2
+__builtin_elementwise_sqrt/32f8/1	c3eba00b3353ab92	-mavx
+__builtin_elementwise_sqrt/64f8/1	fc5b2696cc3e4cab	-mavx512f
+__builtin_elementwise_min/0f2/2	-	-mavx512fp16 -mavx512vl
+__builtin_elementwise_min/16f2/2	-	-mavx512fp16 -mavx512vl
+__builtin_elementwise_min/32f2/2	-	-mavx512fp16 -mavx512vl
+__builtin_elementwise_min/64f2/2	-	-mavx512fp16 -mavx512vl
+__builtin_elementwise_min/0f4/2	28857dc71b9424b6	-msse2
+__builtin_elementwise_min/16f4/2	829618f7570cc33c	-msse2
+__builtin_elementwise_min/32f4/2	edf0455dac8f538d	-mavx
+__builtin_elementwise_min/64f4/2	f8ab8db68dc3e89d	-mavx512f
+__builtin_elementwise_min/0f8/2	69a186c336f2c391	-msse2
+__builtin_elementwise_min/16f8/2	17ae8b625a6fe462	-msse2
+__builtin_elementwise_min/32f8/2	404d2f8de259dfcd	-mavx
+__builtin_elementwise_min/64f8/2	ebe504547bf9d90b	-mavx512f
+__builtin_elementwise_max/0f2/2	-	-mavx512fp16 -mavx512vl
+__builtin_elementwise_max/16f2/2	-	-mavx512fp16 -mavx512vl
+__builtin_elementwise_max/32f2/2	-	-mavx512fp16 -mavx512vl
+__builtin_elementwise_max/64f2/2	-	-mavx512fp16 -mavx512vl
+__builtin_elementwise_max/0f4/2	dab8da4f1b72f22f	-msse2
+__builtin_elementwise_max/16f4/2	3201863fbbbe046a	-msse2
+__builtin_elementwise_max/32f4/2	02c43a18c5b1aef3	-mavx
+__builtin_elementwise_max/64f4/2	789d34a043a0c128	-mavx512f
+__builtin_elementwise_max/0f8/2	21ad37374f648dda	-msse2
+__builtin_elementwise_max/16f8/2	6810cf65c8fbe800	-msse2
+__builtin_elementwise_max/32f8/2	b8913d773ba2568f	-mavx
+__builtin_elementwise_max/64f8/2	0a2f3e3bcf698852	-mavx512f
+__builtin_elementwise_fshl/0i1/3	272c5ba70fd66e4e	-msse2
+__builtin_elementwise_fshl/16i1/3	ca6399fd1cc9f38d	-msse2
+__builtin_elementwise_fshl/32i1/3	aae96262bd53f430	-mavx2
+__builtin_elementwise_fshl/64i1/3	986f09567f648811	-mavx512f -mavx512bw -mavx512vl
+__builtin_elementwise_fshl/0i2/3	b306c87e6412bce9	-msse2
+__builtin_elementwise_fshl/16i2/3	8d4e9dcc3b810a03	-msse2
+__builtin_elementwise_fshl/32i2/3	5d98f5257938145e	-mavx2
+__builtin_elementwise_fshl/64i2/3	eb787f6d8da3c338	-mavx512f -mavx512bw -mavx512vl
+__builtin_elementwise_fshl/0i4/3	8630661b01f16a20	-msse2
+__builtin_elementwise_fshl/16i4/3	4efd855434125068	-msse2
+__builtin_elementwise_fshl/32i4/3	b9ea6c8a68bdb791	-mavx2
+__builtin_elementwise_fshl/64i4/3	c1365e0bed1f42bf	-mavx512f -mavx512bw -mavx512vl
+__builtin_elementwise_fshl/0i8/3	a3dd685999b67b93	-msse2
+__builtin_elementwise_fshl/16i8/3	2499534326770769	-msse2
+__builtin_elementwise_fshl/32i8/3	b9fb4306d3d0799c	-mavx2
+__builtin_elementwise_fshl/64i8/3	f76821fd5c6f2f84	-mavx512f -mavx512bw -mavx512vl
+__builtin_elementwise_fshr/0i1/3	73580b3e92aa0782	-msse2
+__builtin_elementwise_fshr/16i1/3	1543c83cbfe3f681	-msse2
+__builtin_elementwise_fshr/32i1/3	7cab4b4a2d784af0	-mavx2
+__builtin_elementwise_fshr/64i1/3	a20373282769377a	-mavx512f -mavx512bw -mavx512vl
+__builtin_elementwise_fshr/0i2/3	e03d2bbc54dd88b7	-msse2
+__builtin_elementwise_fshr/16i2/3	7749dc050ad575ea	-msse2
+__builtin_elementwise_fshr/32i2/3	fe46f97aa7cd7022	-mavx2
+__builtin_elementwise_fshr/64i2/3	da660b89a67007c1	-mavx512f -mavx512bw -mavx512vl
+__builtin_elementwise_fshr/0i4/3	91b3cdb0a3390c99	-msse2
+__builtin_elementwise_fshr/16i4/3	113c345acf2fdd6b	-msse2
+__builtin_elementwise_fshr/32i4/3	8c87d7dd99efdd7f	-mavx2
+__builtin_elementwise_fshr/64i4/3	673493754089c130	-mavx512f -mavx512bw -mavx512vl
+__builtin_elementwise_fshr/0i8/3	15280a38ba7b5f03	-msse2
+__builtin_elementwise_fshr/16i8/3	403049d6fed5a089	-msse2
+__builtin_elementwise_fshr/32i8/3	a6a5b3d1fe27dd7e	-mavx2
+__builtin_elementwise_fshr/64i8/3	68a8efe8adac93b0	-mavx512f -mavx512bw -mavx512vl
+__builtin_elementwise_popcount/0i1/1	bbb52f821bfdce82	-msse2
+__builtin_elementwise_popcount/16i1/1	75ecd1fb88b24981	-msse2
+__builtin_elementwise_popcount/32i1/1	5f475df1626ede1b	-mavx2
+__builtin_elementwise_popcount/64i1/1	2af35375cd4baf18	-mavx512f -mavx512bw -mavx512vl
+__builtin_elementwise_popcount/0i2/1	385f5d3a861b774d	-msse2
+__builtin_elementwise_popcount/16i2/1	3b75b1d8a28e345b	-msse2
+__builtin_elementwise_popcount/32i2/1	abeabb341b16a49d	-mavx2
+__builtin_elementwise_popcount/64i2/1	56d5b99e620d360c	-mavx512f -mavx512bw -mavx512vl
+__builtin_elementwise_popcount/0i4/1	e0d43a5846b57e4f	-msse2
+__builtin_elementwise_popcount/16i4/1	5e0b9d620cb2ada7	-msse2
+__builtin_elementwise_popcount/32i4/1	6c102e2e0646ec0d	-mavx2
+__builtin_elementwise_popcount/64i4/1	5b2bfef2500b6312	-mavx512f -mavx512bw -mavx512vl
+__builtin_elementwise_popcount/0i8/1	4f5d55dd68290ba8	-msse2
+__builtin_elementwise_popcount/16i8/1	a873435c4e50c823	-msse2
+__builtin_elementwise_popcount/32i8/1	e7739623c1621ff5	-mavx2
+__builtin_elementwise_popcount/64i8/1	e1af5b41fbc4f28e	-mavx512f -mavx512bw -mavx512vl
+__builtin_elementwise_bitreverse/0i1/1	1fb0e180e49644f4	-msse2
+__builtin_elementwise_bitreverse/16i1/1	bef01f676750d5c2	-msse2
+__builtin_elementwise_bitreverse/32i1/1	fbbfe1414494c079	-mavx2
+__builtin_elementwise_bitreverse/64i1/1	bfe16677250253c7	-mavx512f -mavx512bw -mavx512vl
+__builtin_elementwise_bitreverse/0i2/1	b1fd544f6ea36a11	-msse2
+__builtin_elementwise_bitreverse/16i2/1	39b80f439b291f1c	-msse2
+__builtin_elementwise_bitreverse/32i2/1	bd7e7820189b5691	-mavx2
+__builtin_elementwise_bitreverse/64i2/1	7445cc581e94419b	-mavx512f -mavx512bw -mavx512vl
+__builtin_elementwise_bitreverse/0i4/1	bdd3d05eb1ad8f0c	-msse2
+__builtin_elementwise_bitreverse/16i4/1	dfd443c9e0c56b3c	-msse2
+__builtin_elementwise_bitreverse/32i4/1	cfd5f86f38394391	-mavx2
+__builtin_elementwise_bitreverse/64i4/1	971bc30cd908cd67	-mavx512f -mavx512bw -mavx512vl
+__builtin_elementwise_bitreverse/0i8/1	3f1c95b308766400	-msse2
+__builtin_elementwise_bitreverse/16i8/1	5883e624f6a7b150	-msse2
+__builtin_elementwise_bitreverse/32i8/1	8626583c43b05aa1	-mavx2
+__builtin_elementwise_bitreverse/64i8/1	532796713485fa0f	-mavx512f -mavx512bw -mavx512vl
+__builtin_elementwise_clzg/0i1/1	a1bdbc464e064012	-msse2
+__builtin_elementwise_clzg/16i1/1	d6e7e2047f63b02e	-msse2
+__builtin_elementwise_clzg/16i1/2	97b65fe498673fdf	-msse2
+__builtin_elementwise_clzg/32i1/1	516e35940475b6f4	-mavx2
+__builtin_elementwise_clzg/32i1/2	103a017a0839cbb0	-mavx2
+__builtin_elementwise_clzg/64i1/1	41716718bc4147a8	-mavx512f -mavx512bw -mavx512vl
+__builtin_elementwise_clzg/64i1/2	0654f3edb99527e9	-mavx512f -mavx512bw -mavx512vl
+__builtin_elementwise_clzg/0i2/1	27ddb8c2864af22b	-msse2
+__builtin_elementwise_clzg/16i2/1	2be3010115e8e862	-msse2
+__builtin_elementwise_clzg/16i2/2	8b02f98208efb599	-msse2
+__builtin_elementwise_clzg/32i2/1	7512074c7c915807	-mavx2
+__builtin_elementwise_clzg/32i2/2	78f7fb260d5522a4	-mavx2
+__builtin_elementwise_clzg/64i2/1	3c33f85a9139deb0	-mavx512f -mavx512bw -mavx512vl
+__builtin_elementwise_clzg/64i2/2	b8d2262819b12cde	-mavx512f -mavx512bw -mavx512vl
+__builtin_elementwise_clzg/0i4/1	0719ffbe121c303f	-msse2
+__builtin_elementwise_clzg/16i4/1	ed5fec24ddec0c32	-msse2
+__builtin_elementwise_clzg/16i4/2	3c4d27226e411c45	-msse2
+__builtin_elementwise_clzg/32i4/1	c53eb082b5d09b98	-mavx2
+__builtin_elementwise_clzg/32i4/2	52864268c6fe17ff	-mavx2
+__builtin_elementwise_clzg/64i4/1	324d2b08872b9d5c	-mavx512f -mavx512bw -mavx512vl
+__builtin_elementwise_clzg/64i4/2	3dfc4797def61dac	-mavx512f -mavx512bw -mavx512vl
+__builtin_elementwise_clzg/0i8/1	995a3d49398c15ef	-msse2
+__builtin_elementwise_clzg/16i8/1	05a85f67a99f8cd2	-msse2
+__builtin_elementwise_clzg/16i8/2	05a85f67a99f8cd2	-msse2
+__builtin_elementwise_clzg/32i8/1	299deb0bab869dac	-mavx2
+__builtin_elementwise_clzg/32i8/2	299deb0bab869dac	-mavx2
+__builtin_elementwise_clzg/64i8/1	3d9edc2d563253a4	-mavx512f -mavx512bw -mavx512vl
+__builtin_elementwise_clzg/64i8/2	3d9edc2d563253a4	-mavx512f -mavx512bw -mavx512vl
+__builtin_elementwise_ctzg/0i1/1	82cbd730f34fab3f	-msse2
+__builtin_elementwise_ctzg/16i1/1	61274c6660280849	-msse2
+__builtin_elementwise_ctzg/16i1/2	b0c181e442537d38	-msse2
+__builtin_elementwise_ctzg/32i1/1	74835e4f8c9cad23	-mavx2
+__builtin_elementwise_ctzg/32i1/2	c6df563590538a73	-mavx2
+__builtin_elementwise_ctzg/64i1/1	53f7c246261b398c	-mavx512f -mavx512bw -mavx512vl
+__builtin_elementwise_ctzg/64i1/2	a2fb85bd08426cb9	-mavx512f -mavx512bw -mavx512vl
+__builtin_elementwise_ctzg/0i2/1	6a5cd283b8447eff	-msse2
+__builtin_elementwise_ctzg/16i2/1	1edc92b970239f88	-msse2
+__builtin_elementwise_ctzg/16i2/2	c1e20a93e4ecacb3	-msse2
+__builtin_elementwise_ctzg/32i2/1	a6acc59a9b3a7ec4	-mavx2
+__builtin_elementwise_ctzg/32i2/2	d294508fa2d020f3	-mavx2
+__builtin_elementwise_ctzg/64i2/1	a233b6e341128cf1	-mavx512f -mavx512bw -mavx512vl
+__builtin_elementwise_ctzg/64i2/2	0636582c1b049607	-mavx512f -mavx512bw -mavx512vl
+__builtin_elementwise_ctzg/0i4/1	5f56a0416f5e91bf	-msse2
+__builtin_elementwise_ctzg/16i4/1	68eb96321a429e80	-msse2
+__builtin_elementwise_ctzg/16i4/2	d9f501e5059bae03	-msse2
+__builtin_elementwise_ctzg/32i4/1	681a5b098fff4186	-mavx2
+__builtin_elementwise_ctzg/32i4/2	d3dd9cc8666197bd	-mavx2
+__builtin_elementwise_ctzg/64i4/1	e8a0a24e9930bc63	-mavx512f -mavx512bw -mavx512vl
+__builtin_elementwise_ctzg/64i4/2	4bc098057e9fbf6b	-mavx512f -mavx512bw -mavx512vl
+__builtin_elementwise_ctzg/0i8/1	66e8d4607a0c3ebf	-msse2
+__builtin_elementwise_ctzg/16i8/1	d2aad4cf106d1c76	-msse2
+__builtin_elementwise_ctzg/16i8/2	d2aad4cf106d1c76	-msse2
+__builtin_elementwise_ctzg/32i8/1	9eeb8fc53de605da	-mavx2
+__builtin_elementwise_ctzg/32i8/2	9eeb8fc53de605da	-mavx2
+__builtin_elementwise_ctzg/64i8/1	dc22fe93a1fa0617	-mavx512f -mavx512bw -mavx512vl
+__builtin_elementwise_ctzg/64i8/2	dc22fe93a1fa0617	-mavx512f -mavx512bw -mavx512vl
+__builtin_reduce_mul/16i1/1	36829120d8e5bbff	-msse2
+__builtin_reduce_mul/32i1/1	82cbd730f34fab3f	-mavx2
+__builtin_reduce_mul/64i1/1	82cbd730f34fab3f	-mavx512f -mavx512bw -mavx512vl
+__builtin_reduce_mul/16i2/1	fc80cfbda22dcb9a	-msse2
+__builtin_reduce_mul/32i2/1	c368a37122fc1a83	-mavx2
+__builtin_reduce_mul/64i2/1	5519863b9245b69f	-mavx512f -mavx512bw -mavx512vl
+__builtin_reduce_mul/16i4/1	2c68fc8de93a4d1c	-msse2
+__builtin_reduce_mul/32i4/1	a167805f3e7bcf3b	-mavx2
+__builtin_reduce_mul/64i4/1	96189f62514eed97	-mavx512f -mavx512bw -mavx512vl
+__builtin_reduce_mul/16i8/1	189371bb2d1c1be5	-msse2
+__builtin_reduce_mul/32i8/1	91b8fabe8a3753cd	-mavx2
+__builtin_reduce_mul/64i8/1	cce1227eb1449cc6	-mavx512f -mavx512bw -mavx512vl

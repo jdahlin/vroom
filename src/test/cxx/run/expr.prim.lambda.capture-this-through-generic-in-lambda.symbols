@@ -1,0 +1,14 @@
+_Z3SelIZN1R3oneEvEUlRT_E_EiS1_ weak comdat
+_Z3SelIZZN1R3twoEvENKUlvE_clEvEUlRT_E_EiS2_ weak comdat
+_Z3SelIZZN1R5threeEvENKUlvE_clEvEUlRT_E_EiS2_ weak comdat
+_ZN1R3cmpERii weak comdat
+_ZN1R3oneEv weak comdat
+_ZN1R3twoEv weak comdat
+_ZN1R5threeEv weak comdat
+_ZN1RC2Ev weak comdat
+_ZZN1R3oneEvENKUlRT_E_clIiEEDaS1_ weak comdat
+_ZZN1R3twoEvENKUlvE_clEv weak comdat
+_ZZN1R5threeEvENKUlvE_clEv weak comdat
+_ZZZN1R3twoEvENKUlvE_clEvENKUlRT_E_clIiEEDaS2_ weak comdat
+_ZZZN1R5threeEvENKUlvE_clEvENKUlRT_E_clIiEEDaS2_ weak comdat
+main global

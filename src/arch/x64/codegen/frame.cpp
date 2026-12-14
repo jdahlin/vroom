@@ -1,6 +1,8 @@
 /* Omit an x86 leaf frame only when no emitted operation depends on it.
    Fold the decision into the existing two-address traversal: no extra scan. */
 #include "x64-internal.h"
+namespace codegen
+{
 
 VPRIV bool x64_framefree_candidate(CodegenContext *e)
 {
@@ -22,8 +24,6 @@ VPRIV bool x64_framefree_record(CodegenContext *e, const Record *i)
     return !((f.used | f.defines) & frame) && !(f.flags & RecordEffectCall);
 }
 
-namespace codegen
-{
 /* System V's 128 bytes below rsp are the function's own while it calls nothing, as clang's
  * -O0 uses them: a leaf whose locals fit there leaves rsp where the push of rbp put it, so
  * its prologue has no subq and its epilogue no movq %rbp, %rsp (a frame of no bytes too: rsp

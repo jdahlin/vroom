@@ -1,0 +1,2 @@
+vtest-expect exit=0
+destroyed 10 failures 0

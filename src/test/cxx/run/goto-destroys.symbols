@@ -1,0 +1,6 @@
+_Z13out_of_blocksi global
+_Z15forward_nothingi global
+_Z9backwardsv global
+_ZN1TC2Ei weak comdat
+_ZN1TD2Ev weak comdat
+main global

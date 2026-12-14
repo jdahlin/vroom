@@ -5,6 +5,8 @@
 #include "../walk/walk.h"
 #include "../walk/proto.h"
 #include "preir.h"
+namespace codegen
+{
 
 VPRIV VirbuildContext *virbuild_context_get(CodegenContext *e)
 {
@@ -170,3 +172,4 @@ VPRIV void virbuild_branch_emit(CodegenContext *e, uint32_t blk)
 {
     virbuild_block_terminate(e, vir::Op::Br, blk, 0, 0, 0);
 }
+} // namespace codegen

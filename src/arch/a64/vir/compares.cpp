@@ -4,6 +4,8 @@
 
 #include "common/literal.h"
 #include "lowering-internal.h"
+namespace codegen
+{
 
 const uint8_t a64_vir_integer_condition_codes[10] = {
     A64ConditionEq, A64ConditionNe, A64ConditionLt, A64ConditionLe,
@@ -305,3 +307,4 @@ VPRIV bool a64_vir_test_branch_fold(A64VirContext *L, uint32_t b, uint32_t i)
                               static_cast<int64_t>(m));
     return true;
 }
+} // namespace codegen

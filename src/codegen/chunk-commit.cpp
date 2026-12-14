@@ -12,6 +12,8 @@
  * which fails the TU.  Replay is single-threaded per TU.
  */
 #include "codegen-internal.h"
+namespace codegen
+{
 
 VPRIV int codegen_commit_fail(CodegenCommitContext *R, const char *msg)
 {
@@ -340,3 +342,4 @@ VPRIV int codegen_commit_chunk(CodegenCommitContext *R, const char *p, size_t n)
     }
     return 0;
 }
+} // namespace codegen

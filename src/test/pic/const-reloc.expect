@@ -1,0 +1,48 @@
+## -fno-pic
+sym const_data_pointer 1 1 0
+sym const_function_pointer 1 1 0
+sym const_string_table 1 1 0
+sym external_data 0 1 0
+sym external_function 0 1 0
+sym mutable_pointer 1 1 0
+sym plain_constant 1 1 0
+## -fPIE
+sym const_data_pointer 1 1 0
+sym const_function_pointer 1 1 0
+sym const_string_table 1 1 0
+sym external_data 0 1 0
+sym external_function 0 1 0
+sym mutable_pointer 1 1 0
+sym plain_constant 1 1 0
+## -fPIC
+sym const_data_pointer 1 1 0
+sym const_function_pointer 1 1 0
+sym const_string_table 1 1 0
+sym external_data 0 1 0
+sym external_function 0 1 0
+sym mutable_pointer 1 1 0
+sym plain_constant 1 1 0
+## -fpie
+sym const_data_pointer 1 1 0
+sym const_function_pointer 1 1 0
+sym const_string_table 1 1 0
+sym external_data 0 1 0
+sym external_function 0 1 0
+sym mutable_pointer 1 1 0
+sym plain_constant 1 1 0
+## -fpic
+sym const_data_pointer 1 1 0
+sym const_function_pointer 1 1 0
+sym const_string_table 1 1 0
+sym external_data 0 1 0
+sym external_function 0 1 0
+sym mutable_pointer 1 1 0
+sym plain_constant 1 1 0
+## (default)
+sym const_data_pointer 1 1 0
+sym const_function_pointer 1 1 0
+sym const_string_table 1 1 0
+sym external_data 0 1 0
+sym external_function 0 1 0
+sym mutable_pointer 1 1 0
+sym plain_constant 1 1 0

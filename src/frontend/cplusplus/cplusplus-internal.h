@@ -204,7 +204,7 @@ inline bool is_string_literal(const PreprocessingToken &t)
 VPRIV bool spelled_as(const SourceFiles &files, const PreprocessingToken &t,
                       const char *word);
 VPRIV DirectiveKind find_directive(const ImplementationDefinedBehavior &b,
-                                   const char *spelling, size_t length);
+                                   const char *spelling, size_t n);
 
 /* a spelling's identifier, the hash the table keys on */
 VPRIV uint32_t hash_spelling(const char *s, size_t n);

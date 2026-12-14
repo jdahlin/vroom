@@ -1,0 +1,8 @@
+exit 1
+src/frontend/cplusplus/a.cpp:3: auto a = nullptr;
+src/frontend/cplusplus/a.cpp:8: )"; auto p = nullptr;
+src/frontend/cplusplus/a.cpp:9: auto n = 1'000; auto q = nullptr;
+src/frontend/cplusplus/a.cpp:12: auto u = R"x(a)" )x" + nullptr;
+src/frontend/cplusplus/a.cpp:13: /* nullptr */ auto z = nullptr;
+src/include/frontend/cplusplus/b.h:1: inline auto g() { return nullptr; }
+cxx-nullptr: 6 lines with nullptr: use Optional, CheckedSpan or ""

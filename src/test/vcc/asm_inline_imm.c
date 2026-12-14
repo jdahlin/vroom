@@ -1,3 +1,4 @@
+/* vcc-requires: cpu=aarch64 */
 /* An inlined parameter bound to a constant argument is an asm "i" operand,
    even when the same asm writes it (the kernel's rip_rel_ptr:
    asm("leaq %c1(%%rip), %0" : "=r"(p) : "i"(p))). */

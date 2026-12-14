@@ -1,0 +1,6 @@
+_ZN5FixedIiLi0EE4None8AnnotateEi weak comdat
+_ZN5FixedIiLi0EE7StorageC2Ei weak comdat
+_ZN5FixedIiLi4EE4Some8AnnotateEi weak comdat
+_ZN5FixedIiLi4EE7StorageC2Ei weak comdat
+main global
+touched global

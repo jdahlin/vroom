@@ -1,0 +1,66 @@
+_Z12copy_countedv weak comdat
+_Z17copy_counted_herev global
+_Z19nested_by_referencev global
+_Z4callIZ4mainE3$_2EiT_ local
+_Z4callIZ4mainE4$_12EiT_ local
+_Z5twiceIZ4mainE4$_13EiT_ local
+_Z8by_value3Big global
+_Z9in_inlinei weak comdat
+_ZN1S3getEv weak comdat
+_ZN1S4bumpEv weak comdat
+_ZN1S4copyEv weak comdat
+_ZN1S6nestedEv weak comdat
+_ZN7CountedC2ERKS_ weak comdat
+_ZN7CountedC2Ei weak comdat
+_ZZ12copy_countedvENKUlvE_clEv weak comdat
+_ZZ12copy_countedvENUlvE_C2ERKS_ weak comdat
+_ZZ17copy_counted_herevEN3$_0C2ERKS_ local
+_ZZ17copy_counted_herevENK3$_0clEv local
+_ZZ19nested_by_referencevEN3$_0clEv local
+_ZZ19nested_by_referencevENK3$_1clEv local
+_ZZ19nested_by_referencevENK3$_2clEv local
+_ZZ19nested_by_referencevENK3$_3clEv local
+_ZZ19nested_by_referencevENK3$_4clEv local
+_ZZ19nested_by_referencevENK3$_5clEv local
+_ZZ4mainEN3$_18__invokeEi local
+_ZZ4mainEN3$_7clEv local
+_ZZ4mainEN4$_108__invokeEi local
+_ZZ4mainEN4$_118__invokeEPi local
+_ZZ4mainEN4$_16clEv local
+_ZZ4mainENK3$_0clEv local
+_ZZ4mainENK3$_1clEi local
+_ZZ4mainENK3$_1cvPFiiEEv local
+_ZZ4mainENK3$_2clEi local
+_ZZ4mainENK3$_3clEi local
+_ZZ4mainENK3$_4clEv local
+_ZZ4mainENK3$_5clEv local
+_ZZ4mainENK3$_6clEl local
+_ZZ4mainENK3$_8clEi local
+_ZZ4mainENK3$_9clEi local
+_ZZ4mainENK4$_10clEi local
+_ZZ4mainENK4$_10cvPFiiEEv local
+_ZZ4mainENK4$_11clEPi local
+_ZZ4mainENK4$_11cvPFvPiEEv local
+_ZZ4mainENK4$_12clEi local
+_ZZ4mainENK4$_13clEv local
+_ZZ4mainENK4$_14clEv local
+_ZZ4mainENK4$_15clEv local
+_ZZ8by_value3BigENK3$_0clEv local
+_ZZ9in_inlineiENKUliE0_clEi weak comdat
+_ZZ9in_inlineiENKUliE_clEi weak comdat
+_ZZN1S3getEvENKUlvE_clEv weak comdat
+_ZZN1S4bumpEvENKUlvE_clEv weak comdat
+_ZZN1S4copyEvENUlvE_clEv weak comdat
+_ZZN1S6nestedEvENKUlvE_clEv weak comdat
+_ZZZ19nested_by_referencevEN3$_0clEvENKUlvE_clEv local
+_ZZZ19nested_by_referencevENK3$_1clEvENKUlvE_clEv local
+_ZZZ19nested_by_referencevENK3$_2clEvENKUlvE_clEv local
+_ZZZ19nested_by_referencevENK3$_3clEvENKUlvE_clEv local
+_ZZZ19nested_by_referencevENK3$_4clEvENKUlvE_clEv local
+_ZZZ19nested_by_referencevENK3$_5clEvENKUlvE_clEv local
+_ZZZ4mainENK4$_14clEvENKUlvE_clEv local
+_ZZZ4mainENK4$_15clEvENKUlvE_clEv local
+_ZZZN1S6nestedEvENKUlvE_clEvENKUlvE_clEv weak comdat
+_ZZZZ19nested_by_referencevENK3$_4clEvENKUlvE_clEvENKUlvE_clEv local
+main global
+zero global

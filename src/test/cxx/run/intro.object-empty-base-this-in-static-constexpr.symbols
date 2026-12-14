@@ -1,0 +1,4 @@
+_ZL4self local
+_ZN4TreeIiE10empty_nodeEv weak comdat
+_ZZN4TreeIiE10empty_nodeEvE4node weak comdat
+main global

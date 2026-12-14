@@ -4,6 +4,8 @@
 #include "common/attributes.h"
 #include <stdbool.h>
 #include <stdint.h>
+namespace codegen
+{
 
 inline constexpr auto EM_VALUES_SLOTS = 32;
 /* The caller assigns immutable nonzero IDs to operand values. Redefinitions
@@ -31,4 +33,5 @@ VPRIV void em_values_reset(EmValueTable *t, uint32_t budget) VUNUSED;
 VPRIV uint32_t em_values_lookup(EmValueTable *t, EmValueKey key) VUNUSED;
 VPRIV bool em_values_insert(EmValueTable *t, EmValueKey key,
                             uint32_t value) VUNUSED;
+} // namespace codegen
 #endif

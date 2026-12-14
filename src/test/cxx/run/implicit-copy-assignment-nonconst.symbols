@@ -1,0 +1,7 @@
+_ZN6HolderC2Ev weak comdat
+_ZN6HolderaSERS_ weak comdat
+_ZN6MemberC2Ev weak comdat
+_ZN6MemberaSERS_ weak comdat
+_ZN7DerivedC2Ev weak comdat
+_ZN7DerivedaSERS_ weak comdat
+main global

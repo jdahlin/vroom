@@ -1,4 +1,4 @@
-/* bench/debug-values.py: the direct builder's scopes: variables of one name
+/* vtest suite debug-values: the direct builder's scopes: variables of one name
    in sibling blocks, a for's init-statement, an if's init-statement and
    condition declaration are told apart */
 static int total;

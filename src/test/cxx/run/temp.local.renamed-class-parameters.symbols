@@ -1,0 +1,7 @@
+_ZN2ItIciE4bothIsEEiT_ weak comdat
+_ZN2ItIciE4sizeEv weak comdat
+_ZN2ItIciE5againEv weak comdat
+_ZN2ItIciE5countE weak comdat
+_ZN2ItIciE5startEv weak comdat
+_ZN2ItIciE7swappedEv weak comdat
+main global

@@ -1,0 +1,3 @@
+_ZN1SI4BaseE1fI7DerivedEEiT_Qu12__is_base_ofS4_TL0__E weak comdat
+_ZN1SI4BaseEC2I7DerivedEET_Qu12__is_base_ofS4_TL0__E weak comdat
+main global

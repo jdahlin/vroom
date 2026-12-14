@@ -1,0 +1,7 @@
+_ZL6called local
+_ZN1I2fpMUliE_8__invokeEi weak comdat
+_ZN1IC2Ev weak comdat
+_ZN2prIi1IEC2ILb1EEEv weak comdat
+_ZNK1I2fpMUliE_clEi weak comdat
+_ZNK1I2fpMUliE_cvPFviEEv weak comdat
+main global

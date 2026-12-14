@@ -1,0 +1,12 @@
+_ZN6traitsIcE3runEc weak comdat
+_ZN6traitsIcE4pickEc weak comdat
+_ZN6traitsIcE4pickEi weak comdat
+_ZN6traitsIcE8value_ofEhi weak comdat
+_ZN6traitsIcEC2Ev weak comdat
+_ZN7derived2goEv weak comdat
+_ZN7derivedC2Ev weak comdat
+_ZNK6traitsIcE4crunEc weak comdat
+_ZNK6traitsIcE4pickEc weak comdat
+_ZNK6traitsIcE5valueEci weak comdat
+_ZNK6traitsIcE8value_ofEci weak comdat
+main global

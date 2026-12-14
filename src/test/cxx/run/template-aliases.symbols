@@ -1,0 +1,9 @@
+_Z4bumpIiEvRT_ weak comdat
+_Z4loadIiET_PS0_ weak comdat
+_Z5countIcEiRK3boxIT_Li4EE weak comdat
+_ZNK3boxIcLi4EE4sizeEv weak comdat
+_ZNK3boxIcLi8EE4sizeEv weak comdat
+_ZNK3boxIiLi3EE4sizeEv weak comdat
+_ZNK3boxIsLi2EE4sizeEv weak comdat
+_ZNK6holderIiE3getEv weak comdat
+main global

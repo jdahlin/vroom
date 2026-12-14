@@ -1,0 +1,7 @@
+_Z1fIiET_S0_ weak comdat
+_Z1fIlET_S0_ weak comdat
+_ZN3lib3maxIiEERKT_S3_S3_ weak comdat
+_ZN3lib3maxIlEERKT_S3_S3_ weak comdat
+_ZN3lib5twiceEi global
+_ZN3lib5twiceEl global
+main global

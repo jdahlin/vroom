@@ -1,0 +1,14 @@
+vtest-expect exit=0
+optional 2 7 destroyed 1
+end 0 0 destroyed 100
+parameter 2 5 destroyed 1
+end 0 0 destroyed 100
+by value 8 0 destroyed 2
+end 0 0 destroyed 1
+const 3 0 destroyed 1
+mutable 5 0 destroyed 1
+ref 8 1 destroyed 0
+end 0 0 destroyed 1
+base 10 0 destroyed 0
+conversion 11 0 destroyed 0
+unreached 1 0 destroyed 0

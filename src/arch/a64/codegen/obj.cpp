@@ -4,6 +4,8 @@
 #include "common/literal.h"
 #include "../../../codegen/codegen-internal.h"
 #include "common/span.h"
+namespace codegen
+{
 
 static uint32_t a64_commit_label(CodegenCommitContext *R, uint32_t fid,
                                  uint32_t l)
@@ -1082,3 +1084,4 @@ VPRIV int a64_function_commit(CodegenCommitContext *R,
     }
     return 0;
 }
+} // namespace codegen

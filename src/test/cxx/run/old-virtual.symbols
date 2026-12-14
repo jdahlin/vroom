@@ -1,0 +1,41 @@
+_ZL4feedR7Counter local
+_ZL5kindsv local
+_ZL7measureRK5Shape local
+_ZL9destroyed local
+_ZL9measure_pPK5Shape local
+_ZN11TrackedMoreC2Ev weak comdat
+_ZN11TrackedMoreD0Ev weak comdat
+_ZN11TrackedMoreD2Ev weak comdat
+_ZN4RectC2Eiii weak comdat
+_ZN4RectD0Ev weak comdat
+_ZN4RectD2Ev weak comdat
+_ZN5ShapeC2Ei weak comdat
+_ZN5ShapeD0Ev weak comdat
+_ZN5ShapeD2Ev weak comdat
+_ZN6SquareC2Eii weak comdat
+_ZN6SquareD0Ev weak comdat
+_ZN6SquareD2Ev weak comdat
+_ZN7Counter4bumpEi global
+_ZN7CounterC2Ev weak comdat
+_ZN7Doubler4bumpEi weak comdat
+_ZN7DoublerC2Ev weak comdat
+_ZN7TrackedC2Ev weak comdat
+_ZN7TrackedD0Ev weak comdat
+_ZN7TrackedD2Ev weak comdat
+_ZNK11TrackedMore4kindEv weak comdat
+_ZNK4Rect4areaEv weak comdat
+_ZNK4Rect5extraEv weak comdat
+_ZNK5Shape5sidesEv weak comdat
+_ZNK5Shape5twiceEv weak comdat
+_ZNK6Square4areaEv weak comdat
+_ZNK6Square5sidesEv weak comdat
+_ZNK7Counter3getEv global
+_ZNK7Tracked4kindEv weak comdat
+_ZTV11TrackedMore weak comdat
+_ZTV4Rect weak comdat
+_ZTV5Shape weak comdat
+_ZTV6Square weak comdat
+_ZTV7Counter global
+_ZTV7Doubler weak comdat
+_ZTV7Tracked weak comdat
+main global

@@ -107,7 +107,7 @@ function VIR cannot build or lower is an error; the reasons are in
 suites, a kernel sample, PostgreSQL and SQLite.  `-g` changes no
 code: both lowerings write a line-table row at each block and wherever the
 source location of VIR's instructions changes (`vir_loc`, SPEC-vir.md 22.7;
-`bench/vcc-dwarf.py -O 2`, `bench/vcc-opt-debug.py`).
+vtest suite dwarf -O 2`, `vtest suite opt-debug`).
 
 What a function gets, in order (the rows of `codegen/vir/pass-table.c`):
 
@@ -262,7 +262,7 @@ kbuild's probes do not see them.  They work at every level.
 | `-fvir-ssa-dominators` | every function's SSA parameters are placed by the dominance frontiers (`codegen/vir/ssa-dominators.cpp`), not only those of 1024 blocks or more: for testing that path |
 | `-fvir-verify` | the verifier runs on every function built; a rejected one is an error, the verifier's messages on stderr |
 | `-fvir-dump` | each function's VIR on stderr |
-| `-fvir-dump-after=PASS[@F]` | after row PASS (`canon` or a later VIR pass), each function (or F) on stderr as a unit of its own that `virtest` reads (`bench/vir-dump.py` splits and checks them) |
+| `-fvir-dump-after=PASS[@F]` | after row PASS (`canon` or a later VIR pass), each function (or F) on stderr as a unit of its own that `virtest` reads (`vtest suite vir-dump` splits and checks them) |
 | `-fvir-report` | a line per function on stderr: `vir: F: lowered, N spills`, or why not |
 | `-fvir-check` | the allocation checker runs on every function; a failure is an error, with a message |
 | `-fvir-stats` | per TU on stderr: functions through VIR and why the others failed (`bench/vir-failures.py`) |
@@ -276,7 +276,7 @@ kbuild's probes do not see them.  They work at every level.
 The harnesses take the level as an option: `bench/vcc-ctests.py -O1|-O2|-O3`
 (vcc's level; clang's reference stays at `-O2`) and `--vflags` for vcc-only
 flags, `bench/vir-failures.py --level`, `bench/sched-measure.py emit -O`.
-The code-shape checks of `bench/vcc-opt-rules.py` were written for the
+The code-shape checks of `vtest suite asm-contracts` were written for the
 direct emitter and are off (it compiles and runs every level); VIR's gaps
 against their rules are in TODO.md.
 

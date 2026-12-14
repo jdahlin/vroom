@@ -1,0 +1,8 @@
+_ZL3runPPKv local
+_ZL3sumPK4pairPKi local
+_ZL4none5NoCtx local
+_ZN3Ctxcv5NoCtxEv weak comdat
+_ZN3CtxcvPT_IK4pairEEv weak comdat
+_ZN3CtxcvPT_IKiEEv weak comdat
+_ZN3CtxcvPT_IiEEv weak comdat
+main global

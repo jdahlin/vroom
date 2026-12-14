@@ -3,6 +3,8 @@
  * xmm0-xmm3), else at 16 + 8g above the frame base (the caller's 32 bytes of shadow space below it). */
 
 #include "lowering-internal.h"
+namespace codegen
+{
 
 /* Call words start with the hidden destination for a memory result. */
 VPRIV uint32_t x64_vir_param_word(const vir::Function *f, const vir::Insn *i)
@@ -480,3 +482,4 @@ VPRIV void vir_va_start_lower(X64VirContext *L, int ap)
     x64_record_emit_memory(e, X64OpSt, 8, t, &rs, false);
 }
 } // namespace x64
+} // namespace codegen

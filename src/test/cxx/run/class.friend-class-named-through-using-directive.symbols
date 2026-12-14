@@ -1,0 +1,8 @@
+_ZN5outer6LoaderC2Ev weak comdat
+_ZN6second6LoaderC2Ev weak comdat
+_ZNK4util7Tracker2idEv weak comdat
+_ZNK5outer6Loader4openEv weak comdat
+_ZNK5outer6nested7Tracker4peekERKNS_6LoaderE global
+_ZNK6second6Loader4openEv weak comdat
+_ZNK6second7Tracker4peekERKNS_6LoaderE weak comdat
+main global

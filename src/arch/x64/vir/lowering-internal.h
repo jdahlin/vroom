@@ -10,6 +10,8 @@
 #include "../../../codegen/vir/preir.h"
 #include "../../../codegen/vir/lowering-driver.h"
 #include "vir/layout.h"
+namespace codegen
+{
 
 /* the allocator's float registers 16-31 */
 #define X64_VIR_HIGH_VECTORS UINT64_C(0xffff0000)
@@ -94,7 +96,10 @@ static inline VNORETURN VCOLD void x64_vir_fail(X64VirContext *L,
     VLONGJMP(L->context->bail_jump, 3);
 }
 
+} // namespace codegen
 #include "common/vector.h"
+namespace codegen
+{
 VPRIV int x64_vir_register_number(uint8_t r);
 VPRIV int x64_vir_type_size(vir::Type t);
 VPRIV int64_t x64_vir_constant_bits(const vir::Insn *i);
@@ -102,7 +107,7 @@ VPRIV uint32_t x64_vir_param_word(const vir::Function *f, const vir::Insn *i);
 VPRIV uint32_t x64_vir_stack_object_size(const vir::Function *f, uint32_t sig,
                                          uint32_t word, bool ms);
 VPRIV uint8_t x64_vir_argument_register(const vir::Function *f, uint32_t sig,
-                                        uint32_t g, int *stack, bool ms);
+                                        uint32_t word, int *stack, bool ms);
 VPRIV bool x64_vir_value_immediate(const vir::Function *f, uint32_t v,
                                    int64_t *value);
 /* VIR bounds the whole frame below 1 GiB. Offsets inside the slot fit
@@ -181,10 +186,7 @@ VPRIV bool x64_vir_value_upper_half_is_clear(const vir::Function *f,
 VPRIV bool x64_vir_value_is_sign_extended(X64VirContext *L, uint32_t v);
 VPRIV void x64_vir_memory_block_lower(X64VirContext *L, const vir::Insn *i,
                                       int dst, int src);
-namespace codegen
-{
 VPRIV bool x64_vir_flags_are_of_and(X64VirContext *L, int reg, int size);
-} // namespace codegen
 VPRIV uint8_t x64_vir_condition_lower(X64VirContext *L, uint32_t b, uint32_t v,
                                       uint32_t value, int reg);
 VPRIV void x64_vir_insn_lower(X64VirContext *L, uint32_t b, uint32_t v,
@@ -217,10 +219,8 @@ VPRIV uint32_t vir_rmw_match(X64VirContext *L, uint32_t b, uint32_t v);
 VPRIV bool vir_value_dies_at_reader(X64VirContext *L, uint32_t b, uint32_t v);
 } // namespace x64
 /* inline-assembly.cpp */
-namespace codegen
-{
 VPRIV void x64_vir_asm_lower(X64VirContext *L, uint32_t b, const vir::Insn *in,
                              const uint8_t *p, uint32_t n, uint8_t res);
-} // namespace codegen
 
+} // namespace codegen
 #endif

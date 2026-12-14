@@ -466,7 +466,7 @@ template <typename T, typename Index = size_t> class OwnedArray
     void unpoison(size_t from, size_t to)
     {
         if (to > from)
-            VASAN_UNPOISON(elements + from, (to - from) * sizeof(T));
+            common::asan_unpoison(elements + from, (to - from) * sizeof(T));
     }
     void unpoison_room()
     {
@@ -475,7 +475,8 @@ template <typename T, typename Index = size_t> class OwnedArray
     void poison_room()
     {
         if (capacity > count)
-            VASAN_POISON(elements + count, (capacity - count) * sizeof(T));
+            common::asan_poison(elements + count,
+                                (capacity - count) * sizeof(T));
     }
 
     T *elements = nullptr;

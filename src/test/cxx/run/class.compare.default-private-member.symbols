@@ -1,0 +1,10 @@
+_ZN1PIiEC2Ei weak comdat
+_ZN1XC2Eii weak comdat
+_ZNK1PIiE2eqERKS0_ weak comdat
+_ZNK1PIiEeqERKS0_ weak comdat
+_ZNK1X2eqERKS_ weak comdat
+_ZNK1X2neERKS_ weak comdat
+_ZNK1XeqERKS_ weak comdat
+_ZNK1YeqERKS_ weak comdat
+_ZNK1Z2eqERKS_ weak comdat
+main global

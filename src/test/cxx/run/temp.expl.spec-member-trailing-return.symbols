@@ -1,0 +1,5 @@
+_ZN5facetI3tagEC2Ev weak comdat
+_ZNK5facetI3tagE3getEi global
+_ZNK5facetI3tagE3putEi global
+_ZTV5facetI3tagE weak comdat
+main global

@@ -1,0 +1,4 @@
+_ZN4InfoI1EE4sizeEv weak comdat
+_ZNK1E1gEPK3MapIS_4InfoIS_EE global
+_ZNK3MapI1E4InfoIS0_EE4sizeEv weak comdat
+main global

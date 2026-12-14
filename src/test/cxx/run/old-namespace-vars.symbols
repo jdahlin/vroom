@@ -1,0 +1,20 @@
+_Z3runI1DEbPT_ weak comdat
+_Z4morev global
+_Z7unnamedv global
+_ZN12_GLOBAL__N_12f2Ev local
+_ZN12_GLOBAL__N_12in2z2E local
+_ZN12_GLOBAL__N_12v2E local
+_ZN1BC2Ev weak comdat
+_ZN1D11parse_errorEiRKi weak comdat
+_ZN1D3gotE global
+_ZN1D5whereE global
+_ZN1DC2Ev weak comdat
+_ZN1m3useEv global
+_ZN1mL1sE local
+_ZN1n1xE global
+_ZN1n1yE global
+_ZN1o12_GLOBAL__N_12u2E local
+_ZN1q1xE global
+_ZN3Str4nposE global
+counter weak comdat
+main global

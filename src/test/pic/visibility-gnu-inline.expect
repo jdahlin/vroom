@@ -1,0 +1,98 @@
+## -fno-pic
+sym address 2 1 0
+sym call 2 1 0
+sym lower 0 1 0
+## -fPIE
+reloc 311 lower
+reloc 312 lower
+sym address 2 1 0
+sym call 2 1 0
+sym lower 0 1 0
+## -fPIC
+reloc 311 lower
+reloc 312 lower
+sym address 2 1 0
+sym call 2 1 0
+sym lower 0 1 0
+## -fpie
+reloc 311 lower
+reloc 312 lower
+sym address 2 1 0
+sym call 2 1 0
+sym lower 0 1 0
+## -fpic
+reloc 311 lower
+reloc 312 lower
+sym address 2 1 0
+sym call 2 1 0
+sym lower 0 1 0
+## (default)
+reloc 311 lower
+reloc 312 lower
+sym address 2 1 0
+sym call 2 1 0
+sym lower 0 1 0
+## -fPIC -fvisibility=hidden
+reloc 311 lower
+reloc 312 lower
+sym address 2 1 2
+sym call 2 1 2
+sym lower 0 1 0
+## -fPIC -fvisibility=protected
+reloc 311 lower
+reloc 312 lower
+sym address 2 1 3
+sym call 2 1 3
+sym lower 0 1 0
+## -fPIC -fvisibility=default
+reloc 311 lower
+reloc 312 lower
+sym address 2 1 0
+sym call 2 1 0
+sym lower 0 1 0
+## -fPIC -fvisibility=internal
+reloc 311 lower
+reloc 312 lower
+sym address 2 1 2
+sym call 2 1 2
+sym lower 0 1 0
+## -fPIE -fvisibility=hidden
+reloc 311 lower
+reloc 312 lower
+sym address 2 1 2
+sym call 2 1 2
+sym lower 0 1 0
+## -fPIE -fvisibility=protected
+reloc 311 lower
+reloc 312 lower
+sym address 2 1 3
+sym call 2 1 3
+sym lower 0 1 0
+## -fPIE -fvisibility=default
+reloc 311 lower
+reloc 312 lower
+sym address 2 1 0
+sym call 2 1 0
+sym lower 0 1 0
+## -fPIE -fvisibility=internal
+reloc 311 lower
+reloc 312 lower
+sym address 2 1 2
+sym call 2 1 2
+sym lower 0 1 0
+## -fno-pic -fvisibility=hidden
+sym address 2 1 2
+sym call 2 1 2
+sym lower 0 1 0
+## -fno-pic -fvisibility=protected
+sym address 2 1 3
+sym call 2 1 3
+sym lower 0 1 0
+## -fno-pic -fvisibility=default
+sym address 2 1 0
+sym call 2 1 0
+sym lower 0 1 0
+## -fno-pic -fvisibility=internal
+sym address 2 1 2
+sym call 2 1 2
+sym lower 0 1 0

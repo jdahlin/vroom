@@ -1,0 +1,11 @@
+vtest-expect exit=0
+clean 61
+late 24
+alias 42 20
+overlap 50331690
+call 649
+inner 44
+arm 10 6
+gotos 23 31
+elems 22 34
+local 176

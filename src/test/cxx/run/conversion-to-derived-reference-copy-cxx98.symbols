@@ -1,0 +1,10 @@
+_GLOBAL__sub_I_conversion_to_derived_reference_copy_cxx98.cpp local
+_ZN1CC2ERS_ weak comdat
+_ZN1CC2Ei weak comdat
+_ZN1DC2Ev weak comdat
+_ZN1EcvR1DEv weak comdat
+__cxx_global_var_init local
+copies global
+d global
+e global
+main global

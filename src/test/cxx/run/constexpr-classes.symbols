@@ -1,0 +1,13 @@
+_Z4walki weak comdat
+_Z8by_value5point weak comdat
+_Z9make_pairi weak comdat
+_ZL2b3 local
+_ZL6origin local
+_ZN3boxC2Ei weak comdat
+_ZN5point5shiftEi weak comdat
+_ZN5pointC2Eii weak comdat
+_ZNK3box4areaEv weak comdat
+_ZNK5point3sumEv weak comdat
+_ZNK5point7flippedEv weak comdat
+bound global
+main global

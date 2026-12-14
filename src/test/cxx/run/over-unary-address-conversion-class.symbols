@@ -1,0 +1,4 @@
+_ZN3libanENS_4bitsES0_ global
+_ZNK3RefdeEv weak comdat
+_ZNK3RefptEv weak comdat
+main global

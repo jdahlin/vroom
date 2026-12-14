@@ -1,3 +1,4 @@
+/* vcc-requires: cpu=x86_64 hosted */
 /* asm statements VIR keeps as barriers (no fallback to the direct emitter):
    an empty template with register inputs and a memory clobber
    (PartitionAlloc's), int3 and ud2 (PA_IMMEDIATE_CRASH), pause, nop. */

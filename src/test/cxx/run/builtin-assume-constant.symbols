@@ -1,0 +1,8 @@
+_Z9uncheckedi weak comdat
+_ZL3rdx local
+_ZN12RegisterBaseI8RegisterLi4EE9from_codeEi weak comdat
+_ZN12RegisterBaseI8RegisterLi4EEC2Ei weak comdat
+_ZN8RegisterC2Ei weak comdat
+_ZNK12RegisterBaseI8RegisterLi4EE4codeEv weak comdat
+global global
+main global

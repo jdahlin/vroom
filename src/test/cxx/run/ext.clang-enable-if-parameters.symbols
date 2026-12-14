@@ -1,0 +1,8 @@
+_Z10directivesPKc weak comdat
+_ZL4takeRK4SpecILi1EE local
+_ZN4SpecILi1EEC2EUa9enable_ifIXeqclL_Z10directivesPKcEfL0p_ELi1EEES2_ weak comdat
+_ZN4SpecILi2EEC2EUa9enable_ifIXeqclL_Z10directivesPKcEfL0p_ELi2EEES2_ weak comdat
+_ZN5CountC2Eiz weak comdat
+_ZN5WhichC2EPKv weak comdat
+_ZN5WhichC2EUa9enable_ifIXeqclL_Z10directivesPKcEfL0p_ELi0EEES1_ weak comdat
+main global

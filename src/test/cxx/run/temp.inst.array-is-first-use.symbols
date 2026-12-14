@@ -1,0 +1,8 @@
+_Z3runv global
+_Z5dirtyv global
+_ZN1MC2Ev weak comdat
+_ZN1PI1MiEC2Ev weak comdat
+_ZN1PIiiEC2Ev weak comdat
+_ZN1QC2Ev weak comdat
+made global
+main global

@@ -1,0 +1,19 @@
+_Z5counti global
+_Z8make_newI11WithDefaultJEEPT_DpT0_ weak comdat
+_Z8make_newI7CounterJiEEPT_DpT0_ weak comdat
+_ZL10arena_used local
+_ZL11arena_freed local
+_ZL5arena local
+_ZL9destroyed local
+_ZN11WithDefaultC2Ev weak comdat
+_ZN6PooleddlEPv weak comdat
+_ZN6PoolednwEm weak comdat
+_ZN7CounterC2Ei weak comdat
+_ZN7CounterD2Ev weak comdat
+_ZdaPv global
+_ZdlPv global
+_ZdlPvm global
+_Znam global
+_Znwm global
+_ZnwmPv global
+main global

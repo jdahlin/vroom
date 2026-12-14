@@ -1,0 +1,4 @@
+_ZN2ns3BoxC2Ev weak comdat
+_ZN2ns4peekERKNS_3BoxE global
+_ZN2ns5inner5twiceEl global
+main global

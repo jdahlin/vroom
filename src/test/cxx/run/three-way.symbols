@@ -1,0 +1,5 @@
+_ZNK4BothltES_ weak comdat
+_ZNK4BothssES_ weak comdat
+_ZNK7VersionssERKS_ weak comdat
+_Zss6Metersi global
+main global

@@ -1,0 +1,15 @@
+_GLOBAL__sub_I_expr.prim.lambda.closure_in_namespace_variable_list_initializer.cpp local
+_ZN2FnIFivEEC2I3$_0EET_ local
+_ZN2FnIFivEEC2I3$_1EET_ local
+_ZN3$_08__invokeEv local
+_ZN3$_18__invokeEv local
+_ZN4ListC2ESt16initializer_listI3GenE weak comdat
+_ZNK3$_0clEv local
+_ZNK3$_0cvPFivEEv local
+_ZNK3$_1clEv local
+_ZNK3$_1cvPFivEEv local
+_ZNKSt16initializer_listI3GenE3endEv weak comdat
+_ZNKSt16initializer_listI3GenE5beginEv weak comdat
+__cxx_global_var_init local
+main global
+table global

@@ -5,6 +5,8 @@
 #include "common/literal.h"
 #include "x64-internal.h"
 #include "../as/operand.h"
+namespace codegen
+{
 
 VPRIV bool x64_record_object_prepare(CodegenContext *e, const Record *i,
                                      Record *out)
@@ -585,3 +587,4 @@ VPRIV int x64_function_commit(CodegenCommitContext *R, const char *p, size_t n)
     }
     return 0;
 }
+} // namespace codegen

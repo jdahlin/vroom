@@ -1,0 +1,4 @@
+vtest-expect exit=0
+ 61 67
+constexpr-source-location-object.cpp int main() 71
+void K::m(int) const 56 34

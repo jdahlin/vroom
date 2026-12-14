@@ -1,6 +1,8 @@
 /* Dense-ID CSR topology, for native records. */
 #include "../codegen-internal.h"
 #include "common/span.h"
+namespace codegen
+{
 
 VPRIV bool em_flow_build(EmFlowGraph *g, uint32_t blocks,
                          const EmFlowEdge *edges, uint32_t count,
@@ -109,3 +111,4 @@ VPRIV void em_flow_graph_free(EmFlowGraph *g)
     free(g->storage);
     memset(g, 0, sizeof(*g));
 }
+} // namespace codegen

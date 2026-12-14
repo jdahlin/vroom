@@ -1,0 +1,6 @@
+_Z5twiceIiET_S0_ weak comdat
+_ZN3boxIcE3setEc weak comdat
+_ZN3boxIiE3setEi weak comdat
+_ZNK3boxIcE3getEv weak comdat
+_ZNK3boxIiE3getEv weak comdat
+main global

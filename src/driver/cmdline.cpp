@@ -873,6 +873,10 @@ VPRIV VNOINLINE int cmdline_parse(driver::Job *job, int argc, char **argv)
                     a[8] - '0'; /* (-gdwarf, -gdwarf32: the default) */
         } else if (!strcmp(a, "-g0"))
             job->debug = 0;
+        else if (!strncmp(a, "-fdebug-compilation-dir=", 24))
+            job->debug_compilation_dir = a + 24;
+        else if (!strcmp(a, "-dwarf-debug-producer") && i + 1 < argc)
+            job->dwarf_producer = argv[++i];
         else if (!strcmp(a, "-ffunction-sections"))
             job->function_data_sections |= 1;
         else if (!strcmp(a, "-fno-function-sections"))

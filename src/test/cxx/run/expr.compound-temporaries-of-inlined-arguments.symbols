@@ -1,0 +1,11 @@
+_Z4max3I4lessERKtS2_S2_T_ weak comdat
+_Z4min3I4lessERKtS2_S2_T_ weak comdat
+_Z6largerRKtS0_ weak comdat
+_Z7smallerRKtS0_ weak comdat
+_ZN12_GLOBAL__N_15clampItttEET_S1_T0_T1_ local
+_ZN12_GLOBAL__N_16scaledEttttf local
+_ZN5arrayIfLm4EEixEm weak comdat
+_ZN8metadata5parseERK6syntax global
+_ZNK4lessclERKtS1_ weak comdat
+_ZNK5arrayItLm4EEixEm weak comdat
+main global

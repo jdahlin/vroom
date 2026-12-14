@@ -11,6 +11,8 @@
 #define VCC_CODEGEN_WALK_SWITCH_VALUES_H
 
 #include "common/literal.h"
+namespace codegen
+{
 
 template <class Target>
 static bool walker_switch_values(CodegenContext *e, uint32_t n)
@@ -81,4 +83,5 @@ static bool walker_switch_values(CodegenContext *e, uint32_t n)
     return true;
 }
 
+} // namespace codegen
 #endif

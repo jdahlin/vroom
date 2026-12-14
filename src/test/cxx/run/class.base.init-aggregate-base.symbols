@@ -1,0 +1,9 @@
+_ZL4data local
+_ZN1VC2Ev weak comdat
+_ZN3MidC2Ei weak comdat
+_ZN3TwoC2Ei weak comdat
+_ZN4MostC1Ev weak comdat
+_ZN8TriangleC2Ei weak comdat
+_ZTT4Most weak comdat
+_ZTV4Most weak comdat
+main global

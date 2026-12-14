@@ -1,0 +1,9 @@
+_ZL11template_in13with_template local
+_ZL13nontrivial_in10nontrivial local
+_ZL14constrained_in11constrained local
+_ZL21reference_template_in23with_reference_template local
+_ZL8plain_in5plain local
+_ZN10nontrivialC2ERKS_ weak comdat
+_ZN10nontrivialC2Ev weak comdat
+_ZNK4base3getEv weak comdat
+main global

@@ -1,0 +1,5 @@
+_Z4swapi weak comdat
+_ZN7builderIcE3addIiEERS0_T_ weak comdat
+_ZN7builderIcE6adjustIiEEN9enable_ifIXsr11is_detectedINS0_8has_swapET_EE5valueERS0_E4typeERKS4_ weak comdat
+_ZN7builderIcEC2Ev weak comdat
+main global

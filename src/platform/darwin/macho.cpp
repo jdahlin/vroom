@@ -156,7 +156,7 @@ static void *zalloc(obj::ElfObj *o, size_t n)
         return nullptr;
     }
     r->used = at + n;
-    VASAN_UNPOISON(r->base + at, n);
+    common::asan_unpoison(r->base + at, n);
     memset(r->base + at, 0, n);
     return r->base + at;
 }

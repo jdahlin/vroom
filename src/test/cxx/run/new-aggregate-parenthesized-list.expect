@@ -1,0 +1,4 @@
+vtest-expect exit=0
+make 3
+3 5
+drop 3

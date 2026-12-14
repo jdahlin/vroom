@@ -296,6 +296,13 @@ int error_count(const pp::Context *p)
     return p->error_count;
 }
 
+int diagnostic_fd(const pp::Context *p)
+{
+    if (p->options->errfd)
+        return p->options->errfd;
+    return 2;
+}
+
 void fatal_jump_set(pp::Context *p, jmp_buf *jb)
 {
     p->fatal_jump = jb;

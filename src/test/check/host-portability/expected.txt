@@ -1,0 +1,169 @@
+exit 1
+    6  gnu-attribute              ENFORCED  use the V* macros of common/attributes.h or [[...]]
+        src/a/x.cpp:12  __attribute__ ((
+        src/a/x.cpp:13  __attribute__((
+        src/arch/x/z.h:12  __attribute__ ((
+        src/arch/x/z.h:13  __attribute__((
+        src/port/y.cpp:12  __attribute__ ((
+        src/port/y.cpp:13  __attribute__((
+        src/a/x.cpp:12  __attribute__ ((
+        src/a/x.cpp:13  __attribute__((
+        src/arch/x/z.h:12  __attribute__ ((
+        src/arch/x/z.h:13  __attribute__((
+        src/port/y.cpp:12  __attribute__ ((
+        src/port/y.cpp:13  __attribute__((
+    5  declspec-or-ms-keyword     pending   the host headers own MSVC spellings
+        src/a/x.cpp:14  __declspec
+        src/a/x.cpp:14  __forceinline
+        src/a/x.cpp:14  __cdecl
+        src/a/x.cpp:14  __stdcall
+        src/a/x.cpp:15  _MSC_VER
+   12  int128                     pending   common::Int128 / UInt128 (common/int128.h)
+        src/a/x.cpp:16  __int128
+        src/a/x.cpp:16  __uint128_t
+        src/a/x.cpp:16  __int128
+        src/a/x.cpp:16  __int128_t
+        src/arch/x/z.h:16  __int128
+        src/arch/x/z.h:16  __uint128_t
+        src/arch/x/z.h:16  __int128
+        src/arch/x/z.h:16  __int128_t
+        src/port/y.cpp:16  __int128
+        src/port/y.cpp:16  __uint128_t
+        src/port/y.cpp:16  __int128
+        src/port/y.cpp:16  __int128_t
+    9  typeof                     pending   decltype
+        src/a/x.cpp:17  __typeof__
+        src/a/x.cpp:17  __typeof
+        src/a/x.cpp:17  typeof (
+        src/arch/x/z.h:17  __typeof__
+        src/arch/x/z.h:17  __typeof
+        src/arch/x/z.h:17  typeof (
+        src/port/y.cpp:17  __typeof__
+        src/port/y.cpp:17  __typeof
+        src/port/y.cpp:17  typeof (
+    6  thread-keyword             pending   thread_local
+        src/a/x.cpp:18  __thread
+        src/a/x.cpp:18  _Thread_local
+        src/arch/x/z.h:18  __thread
+        src/arch/x/z.h:18  _Thread_local
+        src/port/y.cpp:18  __thread
+        src/port/y.cpp:18  _Thread_local
+    4  inline-asm                 pending   an intrinsic or a wrapper in port/cpu.h
+        src/a/x.cpp:19  __asm__
+        src/a/x.cpp:19  asm volatile
+        src/a/x.cpp:19  asm   volatile
+        src/a/x.cpp:19  __asm
+    6  case-range                 ENFORCED  a comparison or one label per value
+        src/a/x.cpp:20  case 1 ... 5:
+        src/a/x.cpp:20  case A ... B :
+        src/arch/x/z.h:20  case 1 ... 5:
+        src/arch/x/z.h:20  case A ... B :
+        src/port/y.cpp:20  case 1 ... 5:
+        src/port/y.cpp:20  case A ... B :
+        src/a/x.cpp:20  case 1 ... 5:
+        src/a/x.cpp:20  case A ... B :
+        src/arch/x/z.h:20  case 1 ... 5:
+        src/arch/x/z.h:20  case A ... B :
+        src/port/y.cpp:20  case 1 ... 5:
+        src/port/y.cpp:20  case A ... B :
+    6  array-designator           pending   common::indexed_table
+        src/a/x.cpp:48  [0] =
+        src/a/x.cpp:49  [1]=
+        src/arch/x/z.h:48  [0] =
+        src/arch/x/z.h:49  [1]=
+        src/port/y.cpp:48  [0] =
+        src/port/y.cpp:49  [1]=
+    6  elvis                      ENFORCED  common::nonzero_or
+        src/a/x.cpp:21  ?:
+        src/a/x.cpp:21  ? :
+        src/arch/x/z.h:21  ?:
+        src/arch/x/z.h:21  ? :
+        src/port/y.cpp:21  ?:
+        src/port/y.cpp:21  ? :
+        src/a/x.cpp:21  ?:
+        src/a/x.cpp:21  ? :
+        src/arch/x/z.h:21  ?:
+        src/arch/x/z.h:21  ? :
+        src/port/y.cpp:21  ?:
+        src/port/y.cpp:21  ? :
+    9  extension-keyword          ENFORCED  plain C++
+        src/a/x.cpp:22  __extension__
+        src/a/x.cpp:22  __auto_type
+        src/a/x.cpp:22  __label__
+        src/arch/x/z.h:22  __extension__
+        src/arch/x/z.h:22  __auto_type
+        src/arch/x/z.h:22  __label__
+        src/port/y.cpp:22  __extension__
+        src/port/y.cpp:22  __auto_type
+        src/port/y.cpp:22  __label__
+        src/a/x.cpp:22  __extension__
+        src/a/x.cpp:22  __auto_type
+        src/a/x.cpp:22  __label__
+        src/arch/x/z.h:22  __extension__
+        src/arch/x/z.h:22  __auto_type
+        src/arch/x/z.h:22  __label__
+        src/port/y.cpp:22  __extension__
+        src/port/y.cpp:22  __auto_type
+        src/port/y.cpp:22  __label__
+    2  pragma-gnu                 pending   Windows has no such pragma; remove it or put it in a host header
+        src/a/x.cpp:23  #pragma GCC
+        src/a/x.cpp:24  #  pragma   clang
+    8  posix-header               pending   behind port:: (host-posix / host-windows)
+        src/a/x.cpp:1  #include <unistd.h>
+        src/a/x.cpp:2  #include <sys/mman.h>
+        src/a/x.cpp:3  #include <sys/select.h>
+        src/a/x.cpp:4  #include <linux/futex.h>
+        src/a/x.cpp:5  #include <netinet/in.h>
+        src/a/x.cpp:6  #include <pthread/qos.h>
+        src/a/x.cpp:7  #  include   <fcntl.h>
+        src/a/x.cpp:9  #include <poll.h>
+    6  host-macro                 pending   a host header decides; code asks port:: for the answer
+        src/a/x.cpp:26  defined(__linux__)
+        src/a/x.cpp:26  defined ( __APPLE__ )
+        src/a/x.cpp:26  defined( __GNUC__ )
+        src/a/x.cpp:27  #ifdef __x86_64__
+        src/a/x.cpp:28  #ifndef __aarch64__
+        src/a/x.cpp:29  #if !__clang__
+    7  long-size                  pending   long is 32 bits on Windows: int32_t, int64_t, intptr_t, size_t
+        src/a/x.cpp:32  unsigned long u1;
+        src/a/x.cpp:32  long u2;
+        src/a/x.cpp:32  long int u3 =
+        src/a/x.cpp:32  unsigned long int u4,
+        src/a/x.cpp:33  sizeof(long)
+        src/a/x.cpp:33  sizeof ( unsigned long )
+        src/a/x.cpp:33  long long)
+    1  printf-long                pending   PRId64/PRIu64 or %zu: long is 32 bits on Windows
+        src/a/x.cpp:36  %lx
+    3  hardcoded-path             pending   a temp-directory, null-device or search-path function of port::
+        src/a/x.cpp:37  "/dev/null"
+        src/a/x.cpp:37  "/tmp/
+        src/a/x.cpp:37  "/usr"
+    0  path-separator             pending   port::path separators accept both
+    0  getenv-home                pending   port:: (home directory, temp directory)
+    2  alloca                     pending   VALLOCA
+        src/a/x.cpp:40  alloca(
+        src/a/x.cpp:40  alloca (
+    2  flexible-array             pending   a pointer into the same allocation
+        src/a/x.cpp:41  a[];
+        src/a/x.cpp:41  b [ ] ;
+    6  restrict-gnu               pending   drop it, or a macro in common/attributes.h
+        src/a/x.cpp:42  __restrict_
+        src/a/x.cpp:42  __restrict__
+        src/arch/x/z.h:42  __restrict_
+        src/arch/x/z.h:42  __restrict__
+        src/port/y.cpp:42  __restrict_
+        src/port/y.cpp:42  __restrict__
+    3  builtin-expect-etc         pending   <bit>, std::unreachable, port/cpu.h
+        src/a/x.cpp:43  __builtin_expect
+        src/a/x.cpp:43  __builtin_clzll
+        src/a/x.cpp:43  __builtin_unreachable
+    3  vla-sizeof-flex            pending   a variable-length array: VALLOCA
+        src/a/x.cpp:44  char buf[strlen(x) + 5];
+        src/a/x.cpp:44  char buf3[(n) + 12 ];
+        src/a/x.cpp:44  char buf4[a[0] + 5];
+    5  posix-name-without-port    pending   behind port:: (processes, signals and sockets are H2b)
+        src/a/x.cpp:45  fork(
+        src/a/x.cpp:45  vfork (
+        src/a/x.cpp:45  execvp(
+        src/a/x.cpp:45  epoll_create(
+        src/a/x.cpp:45  sigaction (

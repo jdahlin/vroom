@@ -1,0 +1,6 @@
+id B20
+title String address comparison mistaken for text comparison
+phase syntax
+expect 3 warning string.*(compar|address|literal)|comparison.*string|compar.*unspecified
+known-gap x86_64-linux-gnu Observed x86 vcc baseline is silent for comparison against a string literal; preserve intentional address comparisons and avoid automatic strcmp rewrites.
+known-gap aarch64-linux-gnu Observed x86 vcc baseline is silent for comparison against a string literal; preserve intentional address comparisons and avoid automatic strcmp rewrites.

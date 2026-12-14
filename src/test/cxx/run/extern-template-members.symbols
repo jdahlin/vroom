@@ -1,0 +1,6 @@
+_ZN1BIcE6assignEPKc weak comdat
+_ZN1BIcE6assignEjc weak comdat
+_ZN1BIcEC2Ev weak comdat
+_ZN1BIcEaSEc weak comdat
+_ZNK1BIcE4findEcj weak comdat
+main global

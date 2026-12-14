@@ -11,6 +11,8 @@
 #define VCC_CODEGEN_WALK_DIVISION_SIGNED_CONSTANT_H
 
 #include "common/literal.h"
+namespace codegen
+{
 
 /* The saved input and materialized magic are the peak two extra registers.
  * The final sign-bit temporary reuses the magic's released allocation. */
@@ -81,4 +83,5 @@ walker_divide_signed_constant(CodegenContext *e, cc::AstQualifiedType ty,
     return q;
 }
 
+} // namespace codegen
 #endif

@@ -1,0 +1,5 @@
+_ZL10call_twiceRN1N1XE local
+_ZL9call_pickRN1N1XES1_ local
+_ZN1N4pickERNS_1XES1_ weak comdat
+_ZN1N5twiceERNS_1XE global
+main global

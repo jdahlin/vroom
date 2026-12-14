@@ -64,7 +64,9 @@ void diagnostic_error(ld::Diagnostics *diagnostics, const char *fmt, ...)
 void diagnostic_warning(ld::Diagnostics *diagnostics, const char *fmt, ...)
     VFORMAT(2, 3);
 
-int ld_main(int argc, char **argv, port::Dir dirfd, FILE *err);
+/* out: standard output of the link (--version, --print-gc-sections); null: stdout */
+int ld_main(int argc, char **argv, port::Dir dirfd, FILE *err,
+            FILE *out = nullptr);
 
 /* arm64 Mach-O executables from MH_OBJECTs (platform/darwin/macho-linker.cpp);
    ld_main dispatches here when the first input is Mach-O */

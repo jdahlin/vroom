@@ -1,0 +1,9 @@
+_Z10from_localib global
+_Z14from_parameter1M global
+_Z4takeO1M global
+_ZN1MC2EOS_ weak comdat
+_ZN1MC2ERKS_ weak comdat
+_ZN1MC2Ei weak comdat
+copies global
+main global
+moves global

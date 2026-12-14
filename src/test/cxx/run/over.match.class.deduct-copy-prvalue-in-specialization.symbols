@@ -1,0 +1,5 @@
+_Z10conditionsv global
+_ZL6values local
+_ZN8ArrayRefIiEC2EPKii weak comdat
+_ZN9TransformIlE3sumEv weak comdat
+main global

@@ -1,0 +1,10 @@
+vtest-expect exit=0
+Beside 0 1 0
+Defaulted_arguments 0 1 0
+Member 0 1 0
+Base 0 1 0
+Array 0 1 0
+Beside[3] 0 1 0
+Container 0 1 1
+Holder 0 1 1
+Defaulted 1 1 1

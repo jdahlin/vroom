@@ -1,0 +1,22 @@
+_ZL1n local
+_ZL4live local
+_ZL5order local
+_ZL6scopesv local
+_ZN3LhsIRKiEC2ES1_i weak comdat
+_ZN3ResC2Ei weak comdat
+_ZN3ResD2Ev weak comdat
+_ZN4BaseC2Ei weak comdat
+_ZN4BaseD2Ev weak comdat
+_ZN4BothC2Ei weak comdat
+_ZN4BothD2Ev weak comdat
+_ZN4PairC2Ei weak comdat
+_ZN4PairD2Ev weak comdat
+_ZN4ViewC2ERKiRi weak comdat
+_ZN4WrapC2Ei weak comdat
+_ZN4WrapD2Ev weak comdat
+_ZN5OtherC2Ei weak comdat
+_ZN5OtherD2Ev weak comdat
+_ZNK3LhsIRKiE4sameEi weak comdat
+_ZNK4View3getEv weak comdat
+_ZNK4View4copyEv weak comdat
+main global

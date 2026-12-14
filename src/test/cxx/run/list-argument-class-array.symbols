@@ -1,0 +1,10 @@
+_Z4makeI1ME5pair2IT_EOA2_S2_ weak comdat
+_Z4pickOA2_1M global
+_Z4pickRA2_1M global
+_Z4take7Derived global
+_Z4takeOA1_1U global
+_Z5leastIiERKT_S2_S2_ weak comdat
+_ZN1UC2Ev weak comdat
+_ZN7DerivedC2Ev weak comdat
+_ZNK1P5clampEi weak comdat
+main global

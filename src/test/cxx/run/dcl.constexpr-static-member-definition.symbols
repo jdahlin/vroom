@@ -1,0 +1,11 @@
+_Z1gv global
+_ZN1A1xE weak comdat
+_ZN1A4pairE weak comdat
+_ZN1N1o4lessE weak comdat
+_ZN1N1o5equalE weak comdat
+_ZN1W1aE weak comdat
+_ZN1W1bE weak comdat
+_ZNSt15strong_ordering4lessE weak comdat
+_ZNSt15strong_ordering5equalE weak comdat
+_ZNSt15strong_ordering7greaterE weak comdat
+main global

@@ -1,0 +1,7 @@
+_Z7use_getN2ns3ObjE global
+_Z8use_castPN2ns7DerivedE global
+_ZN2ns3getIiEET_RKNS_3ObjE weak comdat
+_ZN2ns3getIlEET_RKNS_3ObjE weak comdat
+_ZN2ns4castINS_7DerivedENS_4BaseEEEPT_PT0_ weak comdat
+_ZN2ns7DerivedC2Ev weak comdat
+main global

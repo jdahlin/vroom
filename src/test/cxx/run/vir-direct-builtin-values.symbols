@@ -1,0 +1,17 @@
+_ZL11conversionsi local
+_ZL11wide_atomic local
+_ZL2sc local
+_ZL2us local
+_ZL4bitsd local
+_ZL4bitsf local
+_ZL4flag local
+_ZL4nansv local
+_ZL4real local
+_ZL4wide local
+_ZL6vtableP4BaseS0_ local
+_ZL7atomicsv local
+_ZL8comparesddf local
+_ZN4Base1fEv weak comdat
+_ZN4BaseC2Ev weak comdat
+_ZTV4Base weak comdat
+main global

@@ -1,0 +1,7 @@
+_GLOBAL__sub_I_structured_bindings_inline.cpp local
+_ZL2dt local
+_ZN2DtD2Ev weak comdat
+_ZN3lib2v13getILm0EEERiRNS_1TE weak comdat
+_ZN3lib2v13getILm1EEERiRNS_1TE weak comdat
+__cxx_global_var_init local
+main global

@@ -1,0 +1,5 @@
+_Z5countIJililcEEiv weak comdat
+_ZN1XC2Ev weak comdat
+_ZN1YC2Ev weak comdat
+_ZN5MixedIJ1X1YS0_EEC2Ev weak comdat
+main global

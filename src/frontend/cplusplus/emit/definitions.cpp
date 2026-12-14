@@ -53,8 +53,8 @@ bool CEmitter::definition_body(EntityIndex e, uint32_t s, int variant)
         parameters.append(p);
     }
     structor_variant = variant;
-    structor_class = 0;
-    structor_this = 0;
+    structor_class = {};
+    structor_this = {};
     vtt_parameter = 0;
     if (variant) {
         structor_class = x.enclosing;
@@ -120,8 +120,8 @@ bool CEmitter::definition_body(EntityIndex e, uint32_t s, int variant)
     in_function = false;
     defining_symbol = 0;
     structor_variant = 0;
-    structor_class = 0;
-    structor_this = 0;
+    structor_class = {};
+    structor_this = {};
     vtt_parameter = 0;
     /* -Wpsabi of the definition: its sites, not its statements */
     psabi_definition(e, s, body, parameters);
@@ -944,7 +944,7 @@ bool CEmitter::source_location(const SemanticNode &n, TokenIndex at,
     l->call_site_at = at;
     l->call_site_function = function;
     l->location_reference = 0;
-    uint32_t made = l->SourceLocation(n);
+    uint32_t made = l->source_location(n);
     l->call_site_at = outer_at;
     l->call_site_function = outer_function;
     if (!made)
@@ -1091,7 +1091,7 @@ bool CEmitter::direct_function_built(EntityIndex e, uint32_t s, TokenIndex at,
         request.is_main = name.size() == 4 && !memcmp(name.data(), "main", 4) &&
                           (!around || !analysis.entity_table[around].enclosing);
     }
-    vir::Function f;
+    vir::Function f{};
     const char *why = "";
     if (codegen::build_function(request, &f, &why)) {
         cc::ast_builder_prebuilt_functions(c, target)->add(s, &f, named_blocks);
@@ -1268,7 +1268,7 @@ bool CEmitter::raw_data_set(uint32_t s, const RawObject &raw)
                 static_cast<uint32_t>(node(r.target.literal).value));
         } else if (r.target.kind == RawObjectTarget::Kind::SourceLocation) {
             location_reference = 0;
-            if (!SourceLocation(node(r.target.literal)))
+            if (!source_location(node(r.target.literal)))
                 return false;
             sym = location_reference;
         } else if (r.target.kind == RawObjectTarget::Kind::ExtendedTemporary) {
@@ -1305,10 +1305,10 @@ bool CEmitter::raw_data_set(uint32_t s, const RawObject &raw)
 bool CEmitter::variable_definition(EntityIndex e)
 {
     const Entity &x = analysis.entity_table[e];
-    uint32_t s = symbol(e, 0);
+    uint32_t s = symbol(e, {});
     if (!s)
         return false;
-    if (!static_zero_initialization(x, s, 0))
+    if (!static_zero_initialization(x, s, {}))
         return false;
     QualifiedType object;
     EntityIndex destructor = element_destructor(x.type, object);
@@ -1543,7 +1543,7 @@ bool CEmitter::translation_unit()
             names_unanalysed_class(x.type))
             continue;
         declaring_symbols = true;
-        bool made = symbol(d.entity, 0);
+        bool made = symbol(d.entity, {});
         declaring_symbols = false;
         if (!made)
             return false;
@@ -1640,7 +1640,7 @@ bool CEmitter::translation_unit()
     for (EntityIndex k{1}; k.index() < analysis.entity_table.size(); k++) {
         Optional<const DynamicClass &> d = analysis.dynamic_of(k);
         if (d && d->key_function &&
-            analysis.entity_table[d->key_function].defined && !vtable(k, 0))
+            analysis.entity_table[d->key_function].defined && !vtable(k, {}))
             return false;
         /* [temp.explicit]/10, [impl.clang]: an explicit instantiation
            definition of a polymorphic class emits its virtual table, though
@@ -1648,7 +1648,7 @@ bool CEmitter::translation_unit()
            instantiation, libc++'s _LIBCPP_HIDE_FROM_ABI ones) uses it */
         if (d && analysis.entity_table[k].details().explicitly_instantiated ==
                      EntityDetails::InstantiationKind::Definition) {
-            uint32_t table = vtable(k, 0);
+            uint32_t table = vtable(k, {});
             if (!table)
                 return false;
             cc::ast_builder_symbol_keep(c, table);

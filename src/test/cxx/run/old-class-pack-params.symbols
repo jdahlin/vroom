@@ -1,0 +1,6 @@
+_Z2cbi2evRi global
+_Z3mulii global
+_ZNK2FnIFbi2evRiEEclEiS0_S1_ weak comdat
+_ZNK2FnIFiiiEE3fwdEOiS2_ weak comdat
+_ZNK2FnIFiiiEE4crefERKiS3_ weak comdat
+main global

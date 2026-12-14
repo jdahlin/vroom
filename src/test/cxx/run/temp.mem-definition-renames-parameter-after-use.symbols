@@ -1,0 +1,4 @@
+_ZN1M4makeEi weak comdat
+_ZN1M7acquireI1SJRiiEEEPKT_DpOT0_ weak comdat
+_ZN1SC2Eii weak comdat
+main global

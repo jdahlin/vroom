@@ -2,6 +2,8 @@
 
 #include "common/literal.h"
 #include "lowering-internal.h"
+namespace codegen
+{
 
 VPRIV void a64_vir_switch_lower(A64VirContext *L, uint32_t b,
                                 const vir::Insn *in)
@@ -119,3 +121,4 @@ VPRIV void a64_vir_switch_lower(A64VirContext *L, uint32_t b,
     }
     a64_jump_emit(e, dl);
 }
+} // namespace codegen

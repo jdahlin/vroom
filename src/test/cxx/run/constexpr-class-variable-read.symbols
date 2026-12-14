@@ -1,0 +1,4 @@
+_Z4pickb weak comdat
+_ZN5order4lessE weak comdat
+_ZN5order5equalE weak comdat
+main global

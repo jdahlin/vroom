@@ -1,0 +1,10 @@
+_Z10count_lessI4LessEiT_PKii weak comdat
+_ZN7Counter3addIdEET_S1_ weak comdat
+_ZN7Counter3addIiEET_S1_ weak comdat
+_ZN7Counter5twiceEi weak comdat
+_ZNK4LessclIiEEbRKT_S3_ weak comdat
+_ZNK7Counter4pairIliEEiT_PT0_ weak comdat
+_ZNK7EqualToclIciEEbRKT_RKT0_ weak comdat hidden
+_ZNK7EqualToclIidEEbRKT_RKT0_ weak comdat hidden
+_ZNK7EqualToclIilEEbRKT_RKT0_ weak comdat hidden
+main global

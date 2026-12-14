@@ -63,6 +63,12 @@ VPRIV void relocation_target_find(ld::Context *ctx, const ld::Object *o,
     ld::InputSection *is = &ctx->inputs.sections.v[sec];
     t->is_absolute = false;
     uint32_t os = ld::input_section_output_section(ctx, sec);
+    if (is->eh_frame_start) { /* the start of the records that replaced it */
+        t->symbol_address =
+            ld::input_section_address(ctx, is->eh_frame_start - 1, 0);
+        t->address = t->symbol_address + static_cast<uint64_t>(addend);
+        return;
+    }
     if (is->kind == ld::LdSectionKindNone || os == LD_OUTPUT_SECTION_DISCARD ||
         os == LD_NONE) {
         t->discarded = true;
@@ -94,9 +100,12 @@ static void input_section_final_address_set(void *arg, size_t i)
     ld::InputSection *is = &ctx->inputs.sections.v[i];
     uint32_t os =
         ld::input_section_output_section(ctx, static_cast<uint32_t>(i));
-    if (is->kind == ld::LdSectionKindNone ||
-        is->kind == ld::LdSectionKindMergeInput || os == LD_NONE ||
-        os == LD_OUTPUT_SECTION_DISCARD) {
+    if (is->eh_frame_start) {
+        ctx->relocations.final_section_addresses[i] =
+            ld::input_section_address(ctx, is->eh_frame_start - 1, 0);
+    } else if (is->kind == ld::LdSectionKindNone ||
+               is->kind == ld::LdSectionKindMergeInput || os == LD_NONE ||
+               os == LD_OUTPUT_SECTION_DISCARD) {
         ctx->relocations.final_section_addresses[i] = UINT64_MAX;
     } else {
         ctx->relocations.final_section_addresses[i] =

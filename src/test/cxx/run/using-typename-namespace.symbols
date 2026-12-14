@@ -1,0 +1,4 @@
+_ZN1A1aC2Ev weak comdat
+_ZN1D4readEPN1A1aE global
+_ZN1D5twiceEN1A1aE global
+main global
