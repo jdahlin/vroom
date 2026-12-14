@@ -811,9 +811,8 @@ AnalysisResult SemanticAnalysis::unary(SyntaxRef n, ExpressionMeaning &m)
             DiagnosticId id = DiagnosticId::SemaAddressOfTemporary;
             if (diagnostics.severity_now(id) == DiagnosticSeverity::Error)
                 return extension_used(id, at, "");
-            return not_supported_because(
-                n, "expr.unary.op",
-                "taking the address of a prvalue that is not of class type");
+            VTRY(warned, extension_used(id, at, ""));
+            m.category = ValueCategory::Lvalue;
         }
         /* (/3.1, a pointer to member, is member_pointer_constant's) */
         if (m.category != ValueCategory::Lvalue)
