@@ -13911,6 +13911,27 @@ Value Emitter::builtin(const SemanticNode &n, TokenIndex name,
     }
     /* [ext:clang_atomic] the memory order is evaluated; every access is
        sequentially consistent */
+    /* [ext:clang_builtin_functions] __sync_swap (p, v) and its sized forms:
+       an exchange with no memory order, sequentially consistent */
+    if (whole.starts_with("__sync_swap") && call_node.arguments_count() == 2) {
+        Scalar held = Scalar::I64;
+        if (scalar_of(atomic_held(items[0]), held) &&
+            !::codegen::gen::scalar_is_float(held) && held != Scalar::Ptr &&
+            held != Scalar::Bool) {
+            Value at = value(items[0]);
+            if (!at)
+                return {};
+            Value operand = atomic_operand(items[1], held);
+            if (!operand)
+                return {};
+            uint32_t width = ::codegen::gen::scalar_size(held);
+            Place p = {.address = at, .scalar = held, .align = width};
+            Value old = b->atomic_exchange(p, operand);
+            if (width >= 4)
+                return old;
+            return b->convert(old, Scalar::I32, held);
+        }
+    }
     /* [ext:gnu_atomic_builtins] a flag is a byte: test_and_set exchanges 1
        into it and gives whether it was set, clear stores 0; the memory order
        is evaluated, every access is sequentially consistent */
