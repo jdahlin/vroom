@@ -793,6 +793,27 @@ AnalysisResult SemanticAnalysis::switch_class_condition(SyntaxRef at,
                     at, m, QualifiedType::make(to, cv_none), false)
                     .into(converted));
     }
+    /* [expr.const]/5, [over.match.conv]: a converted constant expression's
+       conversion is no direct-initialization: explicit conversion
+       functions are not candidates ("explicit conversion function" of
+       the operand's class); a class not complete has none at all */
+    if (!converted && ambiguity_is_error && followed && templates.empty() &&
+        !integral_functions) {
+        bool explicit_integral = false;
+        for (EntityIndex f : functions) {
+            QualifiedType result = conversion_function_result(f).type;
+            explicit_integral =
+                explicit_integral || (entity_table[f].explicit_ &&
+                                      (is_integral(result) ||
+                                       type_table[result.unqualified()].kind ==
+                                           Type::Kind::Enumeration));
+        }
+        if (explicit_integral)
+            return ill_formed(at,
+                              "an explicit conversion function is not used "
+                              "for a converted constant expression",
+                              "over.match.conv");
+    }
     if (!converted)
         return not_supported_because(
             at, "stmt.switch",
