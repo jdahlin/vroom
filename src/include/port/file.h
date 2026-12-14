@@ -41,7 +41,7 @@ struct FileMapping {
 /* map an open file (st is its stat): as file_map, for a caller that opens the file itself */
 static inline bool file_map_fd(int fd, port::FileMapping *m, port::FileStat *st)
 {
-    const void *p;
+    const void *p = nullptr;
 
     m->p = nullptr;
     m->n = 0;
@@ -60,8 +60,8 @@ static inline VUSE VNONNULL_ALL bool
 file_map(const char *abs, port::FileMapping *m, port::FileStat *st)
 {
     int fd = port::file_open_read(abs);
-    bool ok;
-    int saved;
+    bool ok = false;
+    int saved = 0;
 
     m->p = nullptr;
     m->n = 0;
@@ -79,8 +79,8 @@ file_map_at(port::Dir dir, const char *path, port::FileMapping *m)
 {
     port::FileStat st;
     int fd = port::file_open_read_at(dir, path);
-    bool ok;
-    int saved;
+    bool ok = false;
+    int saved = 0;
 
     m->p = nullptr;
     m->n = 0;
@@ -117,7 +117,7 @@ static inline VUSE VNONNULL_ALL void *file_read(port::Dir dir, const char *path,
 {
     int fd = port::file_open_read_at(dir, path);
     port::FileStat st;
-    char *data;
+    char *data = nullptr;
     size_t got = 0;
 
     *n = 0;

@@ -55,6 +55,8 @@
  * means, and which of them it takes, is not grammar.
  */
 #include "common/int128.h"
+#include <algorithm>
+#include "common/keep-extremum.h"
 #include <bit>
 #include <array>
 #include "../../../cplusplus-internal.h"
@@ -918,8 +920,7 @@ AnalysisResult SemanticAnalysis::gnu_attribute_specifier(SyntaxRef n,
                     at, "ext.gnu",
                     "an aligned attribute with an unrecognized argument form");
             }
-            if (alignment > g.aligned)
-                g.aligned = alignment;
+            common::keep_max(g.aligned, alignment);
             continue;
         }
         if (rule->flag == GnuFlag::Constructor ||

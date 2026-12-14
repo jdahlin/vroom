@@ -1,6 +1,8 @@
 /* vcc front end: attribute tables, parsing, merging, typo correction and asm labels */
 #include "common/indexed-table.h"
 #include "common/int128.h"
+#include <algorithm>
+#include "common/keep-extremum.h"
 #include <atomic>
 #include <bit>
 #include <array>
@@ -171,7 +173,7 @@ CC_PRIVATE void attribute_table_init()
         memcpy(b[1] + 2, cc::attribute_names[static_cast<size_t>(i)], l);
         b[1][l + 2] = b[1][l + 3] = '_';
         for (int k = 0; k < 2; k++) {
-            size_t selected;
+            size_t selected = 0;
             if (k) {
                 selected = l + 4;
             } else {
@@ -204,7 +206,7 @@ static int attribute_lookup(uint32_t id)
 CC_PRIVATE uint32_t token_skip_balanced(cc::Context *c)
 {
     int depth = 0;
-    uint32_t last;
+    uint32_t last = 0;
 
     do { /* (...), [...] or {...} (an initializer's braces) */
         int k = cc::tok(c)->kind;
@@ -228,11 +230,11 @@ CC_PRIVATE uint32_t token_skip_balanced(cc::Context *c)
    argument is skipped up to its ')', so the caller's cc_token_expect() does not report again */
 CC_PRIVATE uint32_t attribute_string_parse(cc::Context *c, uint32_t attr)
 {
-    uint32_t n;
+    uint32_t n = 0;
 
     if (!cc::token_kind_is_string(cc::tok(c)->kind)) {
         if (attr) {
-            int l;
+            int l = 0;
             const char *s = cc::identifier_name(
                 attr, &l); /* as written: clang keeps '__alias__' */
 
@@ -257,7 +259,7 @@ CC_PRIVATE uint32_t attribute_string_parse(cc::Context *c, uint32_t attr)
 
 CC_PRIVATE int attribute_mode_kind(cc::Context *c, uint32_t id, bool sgn)
 {
-    int l;
+    int l = 0;
     const char *s = cc::identifier_name(id, &l);
     std::array<char, 16> b = {0};
 
@@ -422,10 +424,8 @@ static unsigned attribute_edit_distance(const char *a, size_t na, const char *b,
         for (size_t j = 1; j <= nb; j++) {
             unsigned old = row[j], v = prev + (a[i - 1] != b[j - 1]);
 
-            if (row[j - 1] + 1 < v)
-                v = row[j - 1] + 1;
-            if (old + 1 < v)
-                v = old + 1;
+            common::keep_min(v, row[j - 1] + 1);
+            common::keep_min(v, old + 1);
             row[j] = v;
             prev = old;
         }
@@ -441,7 +441,7 @@ static unsigned attribute_edit_distance(const char *a, size_t na, const char *b,
 static const char *attribute_name_correction(cc::Context *c, int scope,
                                              const char *s, size_t n)
 {
-    unsigned max, best;
+    unsigned max = 0, best = 0;
     const char *bn = nullptr;
 
     cc::attribute_name_normalize(&s, &n);
@@ -449,7 +449,7 @@ static const char *attribute_name_correction(cc::Context *c, int scope,
     for (const auto *cc_attribute_spelling : cc_attribute_spellings) {
         size_t cn = strlen(cc_attribute_spelling),
                ld = cn > n ? cn - n : n - cn;
-        unsigned d;
+        unsigned d = 0;
 
         if (ld && n / ld < 3)
             continue;
@@ -467,13 +467,13 @@ VNOINLINE CC_PRIVATE void attribute_list_parse_slow(cc::Context *c, Attrs *a)
 {
     for (;;) {
         bool std = cc::token_at_standard_attribute(c);
-        int close;
+        int close = 0;
         if (std) {
             close = lex::LexTokenRightSquare;
         } else {
             close = lex::LexTokenRightParen;
         }
-        const char *cs;
+        const char *cs = nullptr;
         if (std) {
             cs = "']'";
         } else {
@@ -496,11 +496,11 @@ VNOINLINE CC_PRIVATE void attribute_list_parse_slow(cc::Context *c, Attrs *a)
         }
         while (!cc::token_is(c, close)) {
             pp::Ptok *t = cc::tok(c);
-            int an,
+            int an = 0,
                 scope =
                     std ? 0
                         : -1; /* cc_attribute_scopes index; -1: GNU syntax */
-            uint32_t loc = t->loc, sloc = t->loc, sid = 0, aid;
+            uint32_t loc = t->loc, sloc = t->loc, sid = 0, aid = 0;
 
             if (cc::token_accept(c, lex::LexTokenComma))
                 continue;
@@ -596,7 +596,7 @@ VNOINLINE CC_PRIVATE void attribute_list_parse_slow(cc::Context *c, Attrs *a)
             switch (an) {
             case cc::CcAttributeAligned:
                 if (cc::token_accept(c, lex::LexTokenLeftParen)) {
-                    I128 v;
+                    I128 v = 0;
 
                     cc::constant_expression_parse(c, &v, nullptr);
                     cc::token_expect(c, lex::LexTokenRightParen, "')'");
@@ -777,7 +777,7 @@ VNOINLINE CC_PRIVATE void attribute_list_parse_slow(cc::Context *c, Attrs *a)
                 }
             } break;
             case cc::CcAttributeVectorSize: {
-                I128 v;
+                I128 v = 0;
 
                 cc::token_expect(c, lex::LexTokenLeftParen, "'('");
                 cc::constant_expression_parse(c, &v, nullptr);
@@ -819,7 +819,7 @@ VNOINLINE CC_PRIVATE void attribute_list_parse_slow(cc::Context *c, Attrs *a)
                     continue;
                 }
                 for (;;) {
-                    I128 v;
+                    I128 v = 0;
 
                     cc::constant_expression_parse(c, &v, nullptr);
                     if (v >= 1 && v <= 31)
@@ -880,7 +880,7 @@ VNOINLINE CC_PRIVATE void attribute_list_parse_slow(cc::Context *c, Attrs *a)
                 break;
             case cc::
                 CcAttributeExtVector: { /* ext_vector_type(AST_NODE): AST_NODE elements (typedefs only) */
-                I128 v;
+                I128 v = 0;
 
                 cc::token_expect(c, lex::LexTokenLeftParen, "'('");
                 cc::constant_expression_parse(c, &v, nullptr);
@@ -1023,7 +1023,7 @@ VNOINLINE CC_PRIVATE void attribute_list_parse_slow(cc::Context *c, Attrs *a)
                     a->destructor = 1;
                 if (cc::token_is(c, lex::LexTokenLeftParen)) {
                     /* the priority: lower runs first */
-                    I128 v;
+                    I128 v = 0;
 
                     cc::next(c);
                     cc::constant_expression_parse(c, &v, nullptr);
@@ -1069,7 +1069,7 @@ VNOINLINE CC_PRIVATE void attribute_list_parse_slow(cc::Context *c, Attrs *a)
                 if (an == cc::CcAttributeNone &&
                     !cc::attribute_is_known(c, scope, nm->s, nm->len)) {
                     /* [[gnu::x]]: from the scope, printed as gnu:: (also for __gnu__::) */
-                    const char *sp;
+                    const char *sp = nullptr;
                     if (scope > 0) {
                         sp = cc::attribute_scopes[static_cast<size_t>(scope)];
                     } else {
@@ -1127,20 +1127,17 @@ CC_PRIVATE void attribute_merge(Attrs *to, const Attrs *from)
         return;
     if (from->x86_target)
         to->x86_features = from->x86_features, to->x86_target = 1;
-    if (from->aligned > to->aligned)
-        to->aligned = from->aligned;
+    common::keep_max(to->aligned, from->aligned);
     if (from->interrupt)
         to->interrupt = from->interrupt;
-    if (from->preserve > to->preserve)
-        to->preserve = from->preserve;
+    common::keep_max(to->preserve, from->preserve);
     if (from->ms_struct)
         to->ms_struct = from->ms_struct;
     if (from->gcc_struct)
         to->gcc_struct = from->gcc_struct;
     if (from->fnabi)
         to->fnabi = from->fnabi, to->fnabi_loc = from->fnabi_loc;
-    if (from->dll > to->dll)
-        to->dll = from->dll;
+    common::keep_max(to->dll, from->dll);
     if (from->section)
         to->section = from->section;
     if (from->alias)
@@ -1186,7 +1183,7 @@ CC_PRIVATE void attribute_merge(Attrs *to, const Attrs *from)
     {
         char *t = reinterpret_cast<char *>(&to->packed);
         const char *f = reinterpret_cast<const char *>(&from->packed);
-        uint64_t a, b;
+        uint64_t a = 0, b = 0;
 
         memcpy(&a, t, 8), memcpy(&b, f, 8), a |= b, memcpy(t, &a, 8);
         memcpy(&a, t + 8, 8), memcpy(&b, f + 8, 8), a |= b,

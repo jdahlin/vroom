@@ -24,7 +24,7 @@ struct Mangler {
 
 static void mangle_source_name(cc::Mangler *m, uint32_t id)
 {
-    int l;
+    int l = 0;
     const char *s = cc::identifier_name(id, &l);
 
     m->out.source_name(s, static_cast<size_t>(l));
@@ -102,8 +102,8 @@ static itanium::Builtin mangle_builtin(int k)
 static void mangle_type(cc::Context *c, cc::Mangler *m, cc::AstQualifiedType t)
 {
     using itanium::Terminal;
-    int q = AST_QUALIFIED_TYPE_QUALIFIERS(t), k;
-    const cc::Ctype *x;
+    int q = AST_QUALIFIED_TYPE_QUALIFIERS(t), k = 0;
+    const cc::Ctype *x = nullptr;
 
     t = cc::canon(c, t); /* keeps the qualifiers */
     k = AST_TYPE_KIND(c, t);
@@ -153,7 +153,7 @@ static void mangle_type(cc::Context *c, cc::Mangler *m, cc::AstQualifiedType t)
         break;
     default: { /* struct, union, enum */
         const cc::Tag *r = &c->types.tags[x->aux];
-        uint32_t id;
+        uint32_t id = 0;
         if (r->name) {
             id = r->name;
         } else {
@@ -180,8 +180,8 @@ static uint32_t mangle_overload(cc::Context *c, uint32_t s)
     const cc::Ctype *f = AST_TYPE(c, y->ty);
     std::array<char, 512> storage;
     common::Buffer b;
-    uint32_t si;
-    char *keep;
+    uint32_t si = 0;
+    char *keep = nullptr;
 
     common::buffer_fixed(&b, storage.data(), sizeof(storage));
     b.flags |= common::VbufferSticky;

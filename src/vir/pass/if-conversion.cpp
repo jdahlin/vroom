@@ -122,7 +122,7 @@ struct Pass {
     void arm_values_reuse(uint32_t a, uint32_t b)
     {
         const vir::Block *k = &blocks[a];
-        uint32_t ab, ae, bb, be;
+        uint32_t ab = 0, ae = 0, bb = 0, be = 0;
 
         if (a == b || k->predecessor_count != 1 || predecessor(f, a, 0) != b)
             return;
@@ -149,7 +149,7 @@ struct Pass {
                 if (load && writes(&x))
                     found = 0;
                 uint32_t budget = 128;
-                bool same;
+                bool same = false;
                 if (load)
                     same = x.op == vir::Op::Load && x.type == in.type &&
                            x.flags == in.flags && x.b == in.b &&
@@ -171,7 +171,7 @@ struct Pass {
                           uint32_t *n) const
     {
         const vir::Block *k = &blocks[a];
-        uint32_t t = terminator(f, a), begin, end;
+        uint32_t t = terminator(f, a), begin = 0, end = 0;
 
         if (a == b || !t || f->insns[t].op != vir::Op::Br ||
             k->predecessor_count != 1 || predecessor(f, a, 0) != b ||
@@ -217,7 +217,7 @@ struct Pass {
     {
         v = resolve(v);
         const vir::Insn *in = &f->insns[v];
-        int64_t k;
+        int64_t k = 0;
 
         if (vir::type_is_vector(in->type))
             return false;
@@ -267,7 +267,7 @@ struct Pass {
     uint32_t hoist_point(uint32_t b, uint32_t cond, const uint32_t *arms,
                          uint32_t narms) const
     {
-        uint32_t begin, end;
+        uint32_t begin = 0, end = 0;
 
         block_body(f, b, &begin, &end);
         if (end == begin || end - 1 != cond)
@@ -300,7 +300,7 @@ struct Pass {
                 return cond;
         }
         for (uint32_t i = 0; i < narms; i++) {
-            uint32_t ab, ae;
+            uint32_t ab = 0, ae = 0;
 
             block_body(f, arms[i], &ab, &ae);
             for (uint32_t q = ab; q < ae; q++)
@@ -351,7 +351,7 @@ bool Pass::convert(uint32_t b)
              cond = resolve(f->insns[t].a);
     if (T == F)
         return false;
-    uint32_t nt = 0, nf = 0, J;
+    uint32_t nt = 0, nf = 0, J = 0;
     arm_values_reuse(T, b);
     arm_values_reuse(F, b);
     bool et = arm_is_hoistable(T, b, cond, &nt),
@@ -428,7 +428,8 @@ bool Pass::convert(uint32_t b)
     std::array<uint32_t, 64> args;
     if (np > args.size())
         return false;
-    uint32_t last = hoist_point(b, cond, arms.data(), narms), begin, end;
+    uint32_t last = hoist_point(b, cond, arms.data(), narms), begin = 0,
+             end = 0;
     uint32_t first = blocks[b].first;
     block_body(f, b, &begin, &end);
 
@@ -441,7 +442,7 @@ bool Pass::convert(uint32_t b)
     for (uint32_t q = first; q < end; q++) {
         if (q == last) {
             for (uint32_t i = 0; i < narms; i++) {
-                uint32_t ab, ae;
+                uint32_t ab = 0, ae = 0;
 
                 block_body(f, arms[i], &ab, &ae);
                 for (uint32_t x = ab; x < ae; x++)
@@ -454,7 +455,7 @@ bool Pass::convert(uint32_t b)
     }
     if (!last) {
         for (uint32_t i = 0; i < narms; i++) {
-            uint32_t ab, ae;
+            uint32_t ab = 0, ae = 0;
 
             block_body(f, arms[i], &ab, &ae);
             for (uint32_t x = ab; x < ae; x++)
@@ -469,8 +470,8 @@ bool Pass::convert(uint32_t b)
         args[i] = resolve(br_argument(f, tbr, i));
     for (uint32_t k = 0; k < nsel; k++) {
         vir::Type ty = f->insns[jb->first + sel[k]].type;
-        int64_t yes, no;
-        uint32_t s;
+        int64_t yes = 0, no = 0;
+        uint32_t s = 0;
 
         /* a choice of 1 and 0 is the condition compared with zero (the condition itself when
            it is 0 or 1), not a select */

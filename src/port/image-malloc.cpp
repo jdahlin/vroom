@@ -15,6 +15,9 @@
 #include <stdint.h>
 #include <string.h>
 
+#include <algorithm>
+#include "common/keep-extremum.h"
+
 // NOLINTBEGIN(readability-identifier-naming): glibc's names
 extern "C" {
 void *__libc_malloc(size_t);
@@ -73,8 +76,7 @@ void *realloc(void *p, size_t n)
         if (!q)
             return nullptr;
         size_t have = malloc_usable_size(p);
-        if (have > n)
-            have = n;
+        common::keep_min(have, n);
         memcpy(q, p, have);
         __libc_free(p);
         return q;

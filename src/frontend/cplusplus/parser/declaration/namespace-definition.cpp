@@ -156,7 +156,7 @@ NodeIndex Parser::namespace_alias_definition()
     if (!at_identifier())
         return expected("a namespace-name", "namespace.alias");
     ScopeIndex nominated = 0;
-    NameKind kind;
+    NameKind kind{};
     if (qualifier)
         kind = names.lookup_qualified(scope, tokens.identifier(position),
                                       nominated);
@@ -204,7 +204,7 @@ NodeIndex Parser::using_directive()
     if (!at_identifier())
         return expected("a namespace-name", "namespace.udir");
     ScopeIndex nominated = 0;
-    NameKind kind;
+    NameKind kind{};
     /* [namespace.udir]/1: "During the lookup for a namespace-name or for a
        name in a nested-name-specifier in a using-directive, only namespace
        names are considered" (index, a namespace beside <strings.h>'s

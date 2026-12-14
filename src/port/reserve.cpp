@@ -1,5 +1,7 @@
 /* reserve.cpp: address space mapped where it is touched (include/port/reserve.h) */
 #include "port/memory.h"
+#include <algorithm>
+#include "common/keep-extremum.h"
 #include <atomic>
 #include <array>
 #include <bit>
@@ -188,12 +190,12 @@ static void vaddress_grow(VaddressRange *r, uintptr_t a)
         scattered++;
     }
     size_t chunk = static_cast<size_t>(port::VaddressScattered) << scattered;
-    if (chunk < vaddress_page) /* (16 or 64 KiB pages on some arm64) */
-        chunk = vaddress_page;
+    chunk =
+        std::max(chunk, vaddress_page); /* (16 or 64 KiB pages on some arm64) */
+
     uintptr_t start = a & ~static_cast<uintptr_t>(chunk - 1);
     uint32_t k = std::atomic_ref(r->faults).load(std::memory_order_relaxed);
-    if (k > port::VaddressChunkDoublings)
-        k = port::VaddressChunkDoublings;
+    k = std::min<uint32_t>(k, port::VaddressChunkDoublings);
     size_t next = static_cast<size_t>(1) << (port::VaddressFirstChunkShift + k);
     /* within 64 KiB of it: an array written in order touches the page at
        the frontier, a hash table's slot lands there rarely */
@@ -203,13 +205,11 @@ static void vaddress_grow(VaddressRange *r, uintptr_t a)
         start = frontier;
         std::atomic_ref(r->faults).fetch_add(1, std::memory_order_relaxed);
     }
-    if (start < r->base)
-        start = r->base;
+    common::keep_max(start, r->base);
 
     for (;;) {
         uintptr_t end = start + chunk;
-        if (end > end_of_range)
-            end = end_of_range;
+        common::keep_min(end, end_of_range);
         int e = vaddress_map_fixed(start, end - start);
         if (!e) {
             /* a chunk over the frontier moves it (a race only leaves it
@@ -236,7 +236,7 @@ static void vaddress_grow(VaddressRange *r, uintptr_t a)
 
 static void vaddress_fault(int sig, siginfo_t *info, void *context)
 {
-    auto a = (uintptr_t)info->si_addr;
+    auto a = std::bit_cast<uintptr_t>(info->si_addr);
 
     if (info->si_code == SEGV_MAPERR && a >= vaddress_zone_low &&
         a < vaddress_zone_high) {
@@ -318,7 +318,7 @@ static void vaddress_init()
 static VaddressRange *vaddress_take_back(size_t size)
 {
     static uint32_t cursor;
-    unsigned char resident;
+    unsigned char resident = 0;
     unsigned asked = 0;
 
     for (uint32_t i = 0; i < vaddress_range_count && asked < 16; i++) {

@@ -13,7 +13,7 @@ VPRIV unsigned em_mulconst(unsigned bits, I128 rhs)
 {
     if (bits != 32 && bits != 64)
         return 0;
-    uint64_t selected;
+    uint64_t selected = 0;
     if (bits == 32) {
         selected = static_cast<uint32_t>(rhs);
     } else {

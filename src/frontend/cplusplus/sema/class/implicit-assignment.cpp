@@ -562,7 +562,7 @@ bool SemanticAnalysis::template_moves_assignment(EntityIndex k,
         QualifiedType::make(entity_table[k].type.unqualified(), cv_none);
     from.evaluation = Constness::NotConstant;
     OwnedArray<OverloadCandidate> found;
-    AnalysisResult r;
+    AnalysisResult r{};
     size_t unsupported_before = unsupported.size();
     {
         DiagnosticsSuppressed hush(diagnostics);

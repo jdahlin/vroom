@@ -86,7 +86,7 @@ VPRIV uint64_t expression_value_section_address(ld::Context *ctx,
 }
 VPRIV uint64_t expression_value_resolve(ld::Context *ctx, ld::ExpressionValue v)
 {
-    uint64_t x;
+    uint64_t x = 0;
     switch (v.kind) {
     case ld::LdValueKindOutputSection:
         x = ld::output_section_address(ctx, v.index) + v.value;

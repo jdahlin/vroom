@@ -12,7 +12,7 @@ VPRIV bool x64_vir_value_immediate(const vir::Function *f, uint32_t v,
     const vir::Insn *i = &f->insns[v];
     if (i->op != vir::Op::Iconst)
         return false;
-    int64_t k;
+    int64_t k = 0;
     if (i->type == vir::Type::I32) {
         k = static_cast<int64_t>(static_cast<int32_t>(i->b));
     } else {
@@ -344,7 +344,7 @@ VPRIV bool x64_vir_vector_load_fold(X64VirContext *L, uint32_t b, uint32_t v,
         (next->c & (X64X86Shift | X64X86Unary | X64X86Immediate | X64X86Table)))
         return false;
     const char *mnemonic = x64_x86_code_mnemonic(next->c);
-    uint32_t count;
+    uint32_t count = 0;
 
     /* (a compare on zmm goes through a mask; a shift's count is in xmm) */
     if (!strncmp(mnemonic, "pcmp", 4) ||
@@ -447,7 +447,7 @@ VPRIV unsigned x64_vir_big_endian_address_match(X64VirContext *L, uint32_t b,
 
 VPRIV bool x64_vir_address_memory_fold(X64VirContext *L, uint32_t b, uint32_t v)
 {
-    uint32_t end;
+    uint32_t end = 0;
     return (L->function->insns[v].op == vir::Op::Ptradd &&
             x64_vir_memory_next_fold(L, b, v)) ||
            x64_vir_memory_cast_fold(L, b, v) ||
@@ -522,7 +522,7 @@ static bool vir_fits_unsigned(const vir::Function *f, uint32_t v,
                               uint32_t origin, unsigned width, unsigned depth)
 {
     const vir::Insn *i = &f->insns[v];
-    int64_t mask;
+    int64_t mask = 0;
 
     if (i->op == vir::Op::Bparam) {
         if (!depth || (i->type != vir::Type::I32 && i->type != vir::Type::I64))
@@ -611,7 +611,7 @@ VPRIV bool vir_shift_is_narrow(X64VirContext *L, uint32_t b, uint32_t v,
 {
     const vir::Function *f = L->function;
     const vir::Insn *i = &f->insns[v];
-    int64_t m;
+    int64_t m = 0;
 
     return i->op == vir::Op::Lshr && i->type == vir::Type::I64 &&
            x64_vir_value_immediate(f, i->b, k) && *k > 0 && *k < 32 &&
@@ -632,7 +632,7 @@ bool vir_address_same(const X64VirContext *L, uint32_t x, uint32_t y,
                       uint32_t depth)
 {
     const vir::Function *f = L->function;
-    int64_t j, k;
+    int64_t j = 0, k = 0;
 
     if (x == y)
         return true;
@@ -690,7 +690,7 @@ VPRIV uint32_t vir_rmw_match(X64VirContext *L, uint32_t b, uint32_t v)
     const vir::Insn *op = &f->insns[v + 1], *store = &f->insns[v + 2];
     bool commutes = op->op == vir::Op::Add || op->op == vir::Op::And ||
                     op->op == vir::Op::Or || op->op == vir::Op::Xor;
-    int64_t k;
+    int64_t k = 0;
 
     if (!commutes && op->op != vir::Op::Sub)
         return 0;
@@ -748,7 +748,7 @@ uint32_t vir_block_reader(vir::Function *f, uint32_t b, uint32_t v)
     for (uint32_t q = v + 1; q < end; q++) {
         vir::OperandIterator it;
         vir::operand_iterator_init(&it, f, &f->insns[q], false);
-        for (uint32_t *p; (p = vir::operand_iterator_next(&it));)
+        for (uint32_t *p = nullptr; (p = vir::operand_iterator_next(&it));)
             if (*p == v)
                 return q;
     }
@@ -821,7 +821,7 @@ namespace x64
 VPRIV bool vir_store_immediate(const vir::Function *f, const vir::Insn *i,
                                int64_t *value)
 {
-    int64_t k;
+    int64_t k = 0;
 
     if (i->op != vir::Op::Store || !x64_vir_value_immediate(f, i->b, &k))
         return false;
@@ -891,7 +891,7 @@ VPRIV void x64_vir_memory_block_lower(X64VirContext *L, const vir::Insn *i,
     if (copy)
         from = x64_vir_memory_operand(L, i->b, src);
     for (uint64_t off = 0; off < n;) {
-        unsigned width;
+        unsigned width = 0;
         /* a 32-byte vector read back whole (an AVX intrinsic's operand) must
            not come from narrower stores: they do not forward */
         if (vector && L->avx && n - off >= 32) {
@@ -907,7 +907,7 @@ VPRIV void x64_vir_memory_block_lower(X64VirContext *L, const vir::Insn *i,
         } else {
             width = 1;
         }
-        int scratch;
+        int scratch = 0;
         if (width >= 16) {
             scratch = Xmm0 + 14;
         } else {

@@ -18,6 +18,8 @@
  * spelling is a keyword; keyword_status() is clang's reading of them
  * (IdentifierTable.cpp, getKeywordStatus).
  */
+#include <algorithm>
+#include "common/keep-extremum.h"
 #include <array>
 #include "../cplusplus-internal.h"
 #include "common/span.h"
@@ -165,8 +167,7 @@ KeywordStatus keyword_status_of(const ImplementationDefinedBehavior &b,
     KeywordStatus status = KeywordStatus::Unknown;
     for (Flags<KeywordFlag> f = flags; f; f -= f.lowest()) {
         KeywordStatus s = flag_status(b, f.lowest());
-        if (s > status)
-            status = s;
+        common::keep_max(status, s);
     }
     if (flags.has(KeywordFlag::Keyall))
         status = KeywordStatus::Enabled;

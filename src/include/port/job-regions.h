@@ -164,7 +164,7 @@ struct JobRegionPool {
 
 static inline port::JobRegion *job_region_pool_take(port::JobRegionPool *pl)
 {
-    void **s;
+    void **s = nullptr;
 
     port::mutex_lock(&pl->mu);
     s = static_cast<void **>(pl->free);

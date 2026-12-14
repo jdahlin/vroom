@@ -80,7 +80,7 @@ uint32_t Editor::location_of(uint32_t v) const
 
 uint32_t Editor::append(vir::Insn y, uint32_t location)
 {
-    vir::Block *k;
+    vir::Block *k = nullptr;
     uint32_t v = f->insn_count;
 
     if (open == VIR_BLOCK_NONE || v >= VIR_MAX_INS) {
@@ -226,7 +226,7 @@ bool Editor::rename()
              q++) {
             vir::Insn &y = f->insns[q];
             vir::OperandIterator it;
-            uint32_t *p;
+            uint32_t *p = nullptr;
 
             if (y.op == vir::Op::Nop || vir::opcode_is_constant(y.op))
                 continue;

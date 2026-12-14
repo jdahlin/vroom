@@ -1,4 +1,6 @@
 /* vcc front end: struct, union and enum bodies */
+#include <algorithm>
+#include "common/keep-extremum.h"
 #include <array>
 #include "common/attributes.h"
 #include "common/literal.h"
@@ -13,7 +15,7 @@ thread_local cc::RecordScratch record_scratch_thread;
 
 static void record_scratch_grow(cc::RecordScratch *x, uint32_t need)
 {
-    uint32_t cap;
+    uint32_t cap = 0;
     if (x->cap) {
         cap = x->cap;
     } else {
@@ -43,7 +45,7 @@ static VNOINLINE VCOLD void record_member_semicolon_expect(cc::Context *c)
         .app = static_cast<uint8_t>(cc::token_semicolon_approximate(c))};
     bool end = cc::token_is(c, lex::LexTokenRightBrace);
 
-    const char *what;
+    const char *what = nullptr;
     if (end) {
         what = "warning";
     } else {
@@ -59,8 +61,8 @@ VNOINLINE CC_PRIVATE void record_body_parse(cc::Context *c, uint32_t ti)
 {
     cc::RecordScratch *x = &cc::record_scratch_thread;
     uint32_t base = x->n, nf = 0;
-    cc::Field *fs;
-    cc::Tag *r;
+    cc::Field *fs = nullptr;
+    cc::Tag *r = nullptr;
     Attrs post = {};
 
     /* A member's declaration specifiers can recursively define another record
@@ -167,7 +169,7 @@ VNOINLINE CC_PRIVATE void record_body_parse(cc::Context *c, uint32_t ti)
             f.name = d.name;
             f.loc = d.loc;
             if (cc::token_accept(c, lex::LexTokenColon)) {
-                I128 w;
+                I128 w = 0;
                 uint32_t wn = 0;
                 uint64_t bits = AST_TYPE_KIND(c, t) == cc::AstTypeBool
                                     ? 1
@@ -294,8 +296,7 @@ VNOINLINE CC_PRIVATE void record_body_parse(cc::Context *c, uint32_t ti)
         r->flags |= cc::AstRecordFlagGccStruct;
     if (post.packed)
         r->flags |= cc::AstRecordFlagPacked;
-    if (post.aligned > r->maxalign)
-        r->maxalign = post.aligned;
+    common::keep_max(r->maxalign, post.aligned);
     if (post.transparent)
         c->types.ty[r->ty].flags |= cc::AstTypeFlagTransparent;
     for (uint32_t i = 0; i < nf; i++)
@@ -413,7 +414,7 @@ CC_PRIVATE void enum_body_parse(cc::Context *c, uint32_t ti, Attrs *after,
     cc::token_expect(c, lex::LexTokenLeftBrace, "'{'");
     c->types.tags[ti].flags |= cc::AstRecordFlagBeingDefined;
     while (!cc::token_is(c, lex::LexTokenRightBrace)) {
-        uint32_t name, loc2, s;
+        uint32_t name = 0, loc2 = 0, s = 0;
         Attrs ea = {};
 
         if (!cc::token_is(c, lex::LexTokenIdentifier) ||
@@ -434,13 +435,13 @@ CC_PRIVATE void enum_body_parse(cc::Context *c, uint32_t ti, Attrs *after,
                     ? 1
                     : static_cast<unsigned>(cc::type_size(c, fixed)) * 8;
             bool sign = cc::type_is_signed(c, fixed);
-            I128 lo;
+            I128 lo = 0;
             if (sign && bits < 128) {
                 lo = -(static_cast<I128>(1) << (bits - 1));
             } else {
                 lo = 0;
             }
-            U128 hi;
+            U128 hi = 0;
             if (bits == 128) {
                 hi = ~static_cast<U128>(0) >> sign;
             } else {
@@ -520,7 +521,7 @@ CC_PRIVATE void enum_body_parse(cc::Context *c, uint32_t ti, Attrs *after,
     cc::token_expect(c, lex::LexTokenRightBrace, "'}'");
     cc::attribute_list_parse(c, after);
     {
-        cc::AstQualifiedType best;
+        cc::AstQualifiedType best = 0;
         cc::Ctype *et = &c->types.ty[c->types.tags[ti].ty];
 
         if (fixed) {

@@ -73,7 +73,7 @@ static ld::ExpressionValue expression_value_bitwise(ld::Context *ctx,
     ld::expression_values_move_absolute_right(ctx, &a, &b);
     uint64_t x = ld::expression_value_resolve(ctx, a),
              y = ld::expression_value_resolve(ctx, b);
-    uint64_t r;
+    uint64_t r = 0;
     if (op == '&') {
         r = x & y;
     } else if (op == '|') {
@@ -89,7 +89,7 @@ static ld::ExpressionValue expression_binary_eval(ld::Context *ctx,
                                                   ld::ExpressionValue l,
                                                   ld::ExpressionValue r)
 {
-    uint64_t x, y;
+    uint64_t x = 0, y = 0;
     if (!strcmp(op, "+"))
         return ld::expression_value_add(ctx, l, r);
     if (!strcmp(op, "-"))
@@ -228,7 +228,7 @@ VPRIV ld::ExpressionValue expression_eval(ld::Context *ctx, ld::Expression *e)
                      ctx, ld::expression_eval(ctx, e->first_operand)),
                  b = ld::expression_value_resolve(
                      ctx, ld::expression_eval(ctx, e->second_operand));
-        uint64_t selected;
+        uint64_t selected = 0;
         if (e->operation == ld::LdExpressionMax) {
             if (a > b) {
                 selected = a;

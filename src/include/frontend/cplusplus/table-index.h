@@ -4,9 +4,18 @@
 
 #include <stddef.h>
 #include <stdint.h>
+#include "common/fail.h"
 
 namespace cplusplus
 {
+
+/* The literal 0 is the one int an index converts from.  Any other int stops
+   the program here; in a constant expression it is a compile error, because
+   this function is not constexpr. */
+[[noreturn]] inline void literal_zero_required()
+{
+    VBUG("an index made from an int that is not the literal 0");
+}
 
 /*
  * The index of a record in one of the front end's tables, a type of its own
@@ -19,8 +28,10 @@ template <typename Tag> class TableIndex
 {
   public:
     constexpr TableIndex() = default;
-    constexpr TableIndex(decltype(nullptr))
+    constexpr TableIndex(int zero)
     {
+        if (zero != 0)
+            literal_zero_required();
     }
     explicit constexpr TableIndex(uint32_t index) : value(index)
     {
@@ -115,8 +126,10 @@ template <typename Tag> class RecordRef
 {
   public:
     constexpr RecordRef() = default;
-    constexpr RecordRef(decltype(nullptr))
+    constexpr RecordRef(int zero)
     {
+        if (zero != 0)
+            literal_zero_required();
     }
     /* the record at index (0-based) */
     static constexpr RecordRef at(size_t index)

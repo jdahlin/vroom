@@ -92,7 +92,7 @@ static void *pe_alloc(size_t n)
 {
     n = (n + 15) & ~static_cast<size_t>(15);
     if (!pe_arena || pe_arena->used + n > pe_arena->cap) {
-        size_t cap;
+        size_t cap = 0;
         if (n > (1u << 20)) {
             cap = n;
         } else {

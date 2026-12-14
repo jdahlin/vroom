@@ -45,7 +45,7 @@ VPRIV CodegenLvalue a64_vir_address_get(A64VirContext *L, uint32_t w, int t)
 static bool a64_vir_float_memory_access(A64VirContext *L, bool load, bool d,
                                         int v, int base, int64_t off)
 {
-    int sz;
+    int sz = 0;
     if (d) {
         sz = 8;
     } else {
@@ -81,7 +81,7 @@ VPRIV void a64_vir_load_lower(A64VirContext *L, uint32_t i, const vir::Insn *in,
     CodegenContext *e = L->context;
     int w = VIR_INSN_FLAG_WIDTH_LOG2(in->flags),
         fl = in->type == vir::Type::F32 || in->type == vir::Type::F64;
-    int ext;
+    int ext = 0;
     if (fl || w == 3 || !(in->flags & vir::VirInsnFlagMs)) {
         ext = 0;
     } else if (in->type == vir::Type::I32 || L->low32[i]) {
@@ -93,7 +93,7 @@ VPRIV void a64_vir_load_lower(A64VirContext *L, uint32_t i, const vir::Insn *in,
     } else {
         ext = 1;
     }
-    int rd;
+    int rd = 0;
     if (fl || res == vir::VirRegisterNone) {
         rd = RX16;
     } else {
@@ -155,7 +155,7 @@ VPRIV void a64_vir_load_lower(A64VirContext *L, uint32_t i, const vir::Insn *in,
         e->volatile_untag_depth -= (in->flags & vir::VirInsnFlagVol) != 0;
         return;
     } else {
-        int base;
+        int base = 0;
         if (l.kind == CodegenLvalueFrame) {
             base = A64RegisterFrame;
         } else {
@@ -188,7 +188,7 @@ VPRIV void a64_vir_store_lower(A64VirContext *L, const vir::Insn *in)
     int base_t = l.kind == CodegenLvalueSymbol ||
                  (l.kind == CodegenLvalueRegister &&
                   l.register_number == RX16); /* the address needs x16 */
-    int rs;
+    int rs = 0;
 
     if (L->operand_registers[1] != vir::VirRegisterNone &&
         a64_vir_register_is_float(L->operand_registers[1]) &&
@@ -240,7 +240,7 @@ VPRIV void a64_vir_store_lower(A64VirContext *L, const vir::Insn *in)
             a64_word_fmov_from_vector(
                 w == 3, rs, a64_vir_vector_register(L->operand_registers[1])));
     } else {
-        int selected;
+        int selected = 0;
         if (base_t) {
             selected = RX17;
         } else {
@@ -260,7 +260,7 @@ VPRIV void a64_vir_store_lower(A64VirContext *L, const vir::Insn *in)
         a64_lvalue_store(e, rs, &l, 0, 1 << w);
     } else {
         e->volatile_untag_depth += (in->flags & vir::VirInsnFlagVol) != 0;
-        int base;
+        int base = 0;
         if (l.kind == CodegenLvalueFrame) {
             base = A64RegisterFrame;
         } else {
@@ -304,7 +304,7 @@ VPRIV void a64_vir_memory_block_lower(A64VirContext *L, const vir::Insn *in)
     if (in->op == vir::Op::Memset && !a64_vir_value_is_zero(L->function, in->b))
         a64_vir_fail(L, VIRBUILD_FAILURE(memset_nonzero_byte));
     {
-        int64_t doff, soff = 0;
+        int64_t doff = 0, soff = 0;
         int d = a64_vir_memory_block_address_get(L, 0, RX17, &doff),
             s = in->op == vir::Op::Memcpy
                     ? a64_vir_memory_block_address_get(L, 1, RX16, &soff)
@@ -313,7 +313,7 @@ VPRIV void a64_vir_memory_block_lower(A64VirContext *L, const vir::Insn *in)
         if (d == RX17 || s == RX16)
             a64_vir_fail(L, VIRBUILD_FAILURE(memcpy_address_without_register));
         for (uint64_t o = 0; o < n;) {
-            uint64_t k;
+            uint64_t k = 0;
             if (n - o >= 8) {
                 k = 8;
             } else if (n - o >= 4) {

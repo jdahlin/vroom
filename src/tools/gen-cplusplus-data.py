@@ -183,7 +183,7 @@ def xid():
         rs = ranges(pred)
         lines.append('static const code_point_range %s_ranges[%d] = {' % (name, len(rs)))
         for i in range(0, len(rs), 4):
-            lines.append('    ' + ' '.join('{0x%04X, 0x%04X},' % r for r in rs[i:i + 4]))
+            lines.append('    ' + ' '.join('{.first=0x%04X, .last=0x%04X},' % r for r in rs[i:i + 4]))
         lines.append('};')
     return '\n'.join(lines) + '\n'
 
@@ -259,7 +259,7 @@ def names():
              '} unicode_named_ranges[] = {']
     for prefix in sorted(rules):
         for a, b in rules[prefix]:
-            lines.append('    {"%s", 0x%04X, 0x%04X},' % (prefix, a, b))
+            lines.append('    {.prefix="%s", .first=0x%04X, .last=0x%04X},' % (prefix, a, b))
     lines += ['};', '',
               '/* the other names and the name aliases, sorted; each entry is the length of',
               '   the prefix it shares with the previous one (0 at a block start), in the',

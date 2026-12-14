@@ -11,6 +11,8 @@
  * An instantiation cache, a later step, checks that record before it
  * reuses a result.  No template is instantiated yet.
  */
+#include <algorithm>
+#include "common/keep-extremum.h"
 #include <array>
 #include <algorithm>
 #include "../cplusplus-internal.h"
@@ -480,9 +482,9 @@ AnalysisResult SemanticAnalysis::quiet_definition_failed(
        its semantic tree) */
     entity_table[x.specialization].definition = {};
     size_t kept = 0;
-    for (size_t i = 0; i < definitions.size(); i++)
-        if (definitions[i].entity != x.specialization)
-            definitions[kept++] = definitions[i];
+    for (auto &definition : definitions)
+        if (definition.entity != x.specialization)
+            definitions[kept++] = definition;
     definitions.resize(kept);
     /* (and code that calls it, analysed before it failed, is refused
        when lowered, as a member's body that failed) */
@@ -1060,8 +1062,11 @@ void SemanticAnalysis::complete_instantiation(EntityIndex c)
        (std::unique_ptr<Region> in a member of Region) is defined where it
        must be complete (llvm's SmallVector<std::unique_ptr<Region>>, whose
        default size takes sizeof(T)) */
-    for (size_t i = 0; i < deferred_class_instantiations.size(); i++) {
-        const DeferredClassInstantiation d = deferred_class_instantiations[i];
+    size_t scanned = 0;
+    while (scanned < deferred_class_instantiations.size()) {
+        size_t current = scanned++;
+        const DeferredClassInstantiation d =
+            deferred_class_instantiations[current];
         if (d.specialization != c || instantiations.at_index(d.index).defining)
             continue;
         EntityIndex done;
@@ -1342,8 +1347,11 @@ void SemanticAnalysis::complete_for_trait(EntityIndex c)
         define_deferred_member_class(c, true);
         return;
     }
-    for (size_t i = 0; i < deferred_class_instantiations.size(); i++) {
-        const DeferredClassInstantiation d = deferred_class_instantiations[i];
+    size_t scanned = 0;
+    while (scanned < deferred_class_instantiations.size()) {
+        size_t current = scanned++;
+        const DeferredClassInstantiation d =
+            deferred_class_instantiations[current];
         if (d.specialization != c || instantiations.at_index(d.index).defining)
             continue;
         EntityIndex done = 0;
@@ -1633,11 +1641,13 @@ AnalysisResult SemanticAnalysis::define_member_enumeration(EntityIndex e)
     /* a scoped one its class instantiation declared only: its
        enumerator-list as there, unless explicitly specialized since
        ([temp.expl.spec]/1.7) */
-    for (size_t i = 0; i < deferred_member_enums.size(); i++) {
-        if (deferred_member_enums[i].enumeration != e)
+    size_t scanned = 0;
+    while (scanned < deferred_member_enums.size()) {
+        size_t current = scanned++;
+        if (deferred_member_enums[current].enumeration != e)
             continue;
-        DeferredMemberEnum d = deferred_member_enums[i];
-        deferred_member_enums[i].done = true;
+        DeferredMemberEnum d = deferred_member_enums[current];
+        deferred_member_enums[current].done = true;
         for (EntityIndex specialized : explicitly_specialized_enumerations)
             if (specialized == e)
                 return AnalysisResult::WellFormed;
@@ -1652,7 +1662,7 @@ AnalysisResult SemanticAnalysis::define_member_enumeration(EntityIndex e)
         AnalysisResult r = enum_specifier(d.specifier, type);
         leave_instantiation(context);
         /* (by index: the analysis may have deferred more) */
-        deferred_member_enums[i].outcome = r;
+        deferred_member_enums[current].outcome = r;
         /* [impl.clang] the error is the template's declaration's, as a
            member function body's */
         if (r == AnalysisResult::IllFormed)
@@ -1830,7 +1840,7 @@ int SemanticAnalysis::definition_parameter_count(SyntaxRef definition) const
     SyntaxTail parts(definition, leading_gnu_attributes(definition));
     if (parts.size() < 2)
         return -1;
-    DeclaratorParts d(parts[static_cast<uint32_t>(parts.size() - 2)]);
+    DeclaratorParts d(parts[(parts.size() - 2)]);
     if (!d.noptr || !d.direct)
         return -1;
     SyntaxRef n = d.noptr;
@@ -2065,8 +2075,7 @@ bool SemanticAnalysis::emitted_functions_needed()
         if (k == Entity::Kind::Function || k == Entity::Kind::Variable)
             emitted_candidates.append(EntityIndex{i});
     }
-    if (emitted_scanned < entity_table.size())
-        emitted_scanned = entity_table.size();
+    common::keep_max(emitted_scanned, entity_table.size());
     size_t kept = 0;
     for (size_t c = 0; c < emitted_candidates.size(); c++) {
         EntityIndex f = emitted_candidates[c];
@@ -2309,7 +2318,7 @@ void SemanticAnalysis::instantiate_pending(bool at_end)
             }
             unsupported.append(body_failures[x.failure - 1]);
             d.result = AnalysisResult::Unsupported;
-            d.first_unsupported = static_cast<uint32_t>(unsupported.size() - 1);
+            d.first_unsupported = (unsupported.size() - 1);
             d.has_unsupported = true;
         }
     }

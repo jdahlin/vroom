@@ -137,8 +137,10 @@ SemanticAnalysis::diagnose_if_call(TokenIndex at, EntityIndex f,
     if (!entity_table[f].gnu_flags.has(GnuFlag::DiagnoseIf))
         return AnalysisResult::WellFormed;
     /* by index: evaluating a condition may append to diagnose_ifs */
-    for (size_t i = 0; i < diagnose_ifs.size(); i++) {
-        const DiagnoseIfCondition d = diagnose_ifs[i];
+    size_t scanned = 0;
+    while (scanned < diagnose_ifs.size()) {
+        size_t current = scanned++;
+        const DiagnoseIfCondition d = diagnose_ifs[current];
         if (d.function != f || d.parameter_count > count ||
             condition_with_arguments(
                 d.condition, diagnose_if_parameters.data() + d.first_parameter,
@@ -218,8 +220,10 @@ SemanticAnalysis::ConditionAnswer SemanticAnalysis::enable_if_answer(
 {
     ConditionAnswer answer = ConditionAnswer::Holds;
     /* by index: evaluating a condition may append to enable_ifs_by_call */
-    for (size_t i = 0; i < enable_ifs_by_call.size(); i++) {
-        const DiagnoseIfCondition d = enable_ifs_by_call[i];
+    size_t scanned = 0;
+    while (scanned < enable_ifs_by_call.size()) {
+        size_t current = scanned++;
+        const DiagnoseIfCondition d = enable_ifs_by_call[current];
         if (d.function != f)
             continue;
         if (!d.condition || d.parameter_count > arguments.size())

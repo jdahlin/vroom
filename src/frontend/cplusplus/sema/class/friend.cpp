@@ -302,7 +302,7 @@ AnalysisResult SemanticAnalysis::friend_type(EntityIndex c, SyntaxRef n,
                     id = part;
     }
     Specified s;
-    AnalysisResult r;
+    AnalysisResult r{};
     {
         ScopedValue allowed(friend_allowed, true);
         ScopedValue naming(naming_friend);

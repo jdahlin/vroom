@@ -70,7 +70,7 @@ static common::AtStartup init_host_crc_startup{init_host_crc};
 static void init_host_crc()
 {
     const char *cap = getenv("VCC_CRC");
-    unsigned eax, ebx, ecx, edx;
+    unsigned eax = 0, ebx = 0, ecx = 0, edx = 0;
     if (cap && !strcmp(cap, "software"))
         return;
 #ifdef __FILC__

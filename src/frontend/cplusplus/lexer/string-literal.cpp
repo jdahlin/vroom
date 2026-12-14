@@ -391,7 +391,7 @@ Token Lexer::convert_string_literals(const PreprocessingToken *pieces,
     }
     LiteralValue &v = add_value(out);
     v.string_offset = offset;
-    v.string_length = static_cast<uint32_t>(code_units.size() - offset);
+    v.string_length = (code_units.size() - offset);
     v.ud_suffix_offset = pieces[0].ud_suffix_offset;
     out.value_known = !error;
     return out;

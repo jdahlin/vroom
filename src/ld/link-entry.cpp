@@ -14,7 +14,7 @@ int ld_main(int argc, char **argv, port::Dir dirfd, FILE *err, FILE *out)
 {
     common::ResponseMemory *rsp = nullptr;
     common::response_files_expand(&argc, &argv, dirfd, &rsp);
-    int rc;
+    int rc = 0;
     if (ld::first_input_is_macho(argc, argv, dirfd)) {
         rc = ld::macho_link(argc, argv, dirfd, err);
     } else if (ld::pe_link_wanted(argc, argv, dirfd)) {

@@ -49,7 +49,7 @@ void x64_context_free(CodegenContext *e)
 VPRIV Record *x64_record_emit(CodegenContext *e, int op)
 {
     X64LoweringContext *X = e->x64_context;
-    Record *r;
+    Record *r = nullptr;
 
     if (!e->is_reachable && op != X64OpLabel) {
         /* unreachable code is not emitted (as arm64): it may name a string or a symbol
@@ -152,9 +152,9 @@ VPRIV void x64_record_emit_memory(CodegenContext *e, int op, int sz, int r,
         e->x64_context->temporaries_in_use = live;
         return;
     }
-    uint32_t ref;
+    uint32_t ref = 0;
     int base = x64_memory_base_register(e, l, &ref);
-    Record *i;
+    Record *i = nullptr;
 
     if (base == R11 && l->kind == CodegenLvalueSymbol && op == X64OpSt &&
         r == R11)
@@ -204,7 +204,7 @@ VPRIV int x64_treg(CodegenContext *e)
 
 VPRIV bool x64_target_has_no_simd(CodegenContext *e)
 {
-    uint32_t fn;
+    uint32_t fn = 0;
     if (e->walk_state->inline_call) {
         fn = e->walk_state->inline_call->function;
     } else {
@@ -240,7 +240,7 @@ VPRIV void x64_record_emit_move_immediate(CodegenContext *e, int r, int64_t v)
 /* -g: a line-table row at the next record (arm64's codegen_debug_row_add, on x86's records) */
 VPRIV void x64_dbgrow(CodegenContext *e, uint32_t loc)
 {
-    uint32_t file, line, col, nin = e->x64_context->record_count;
+    uint32_t file = 0, line = 0, col = 0, nin = e->x64_context->record_count;
     uint32_t inline_call = codegen::debug_location_decode(e, &loc);
 
     if (!codegen_debug_location_get(e, loc, &file, &line, &col))
@@ -362,7 +362,7 @@ VPRIV void x64_finish(CodegenContext *e, uint32_t s)
         .label_op = X64OpLabel,
     };
     common::Tbuf *b = &e->out;
-    size_t start;
+    size_t start = 0;
     X64CompactDebug d = {.context = e, .cursor = 0};
 
     if (e->x64_context->temporaries_in_use)

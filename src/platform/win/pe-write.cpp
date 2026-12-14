@@ -269,7 +269,7 @@ static void pe_section_chunk_write(ld::PeChunk *c, uint8_t *buf)
             continue;
         }
         uint8_t *off = buf + va;
-        ld::PeSymbol *sym;
+        ld::PeSymbol *sym = nullptr;
         if (ix < f->nsyms) {
             sym = f->syms[ix];
         } else {
@@ -281,7 +281,7 @@ static void pe_section_chunk_write(ld::PeChunk *c, uint8_t *buf)
                      pe_file_name(f), ix);
             continue;
         }
-        ld::PeOutput *os;
+        ld::PeOutput *os = nullptr;
         if (sym && pe_sym_is_defined(sym)) {
             os = pe_symbol_output(sym);
         } else {
@@ -298,7 +298,7 @@ static void pe_section_chunk_write(ld::PeChunk *c, uint8_t *buf)
             continue;
         }
         /* bytes the relocation writes must lie in the section */
-        uint32_t width;
+        uint32_t width = 0;
         if (type == ImageRelAmd64Addr64) {
             width = 8;
         } else if (type == ImageRelAmd64Section) {
@@ -337,13 +337,13 @@ static void pe_section_chunk_write(ld::PeChunk *c, uint8_t *buf)
                                                 (type - ImageRelAmd64Rel32)));
             break;
         case ImageRelAmd64Section: {
-            uint16_t selected;
+            uint16_t selected = 0;
             if (os) {
                 selected = static_cast<uint16_t>(os->index);
             } else {
                 selected = static_cast<uint16_t>(pe_output_count + 1);
             }
-            pe_add16(off, static_cast<uint16_t>(selected));
+            pe_add16(off, selected);
         } break;
         case ImageRelAmd64Secrel:
             if (!os) {
@@ -621,7 +621,7 @@ static void pe_headers_write(uint8_t *img)
         if (s->strtab_offset) {
             char nm[16];
             snprintf(nm, sizeof nm, "/%u", s->strtab_offset);
-            size_t selected;
+            size_t selected = 0;
             if (strlen(nm) < 8) {
                 selected = strlen(nm);
             } else {
@@ -690,7 +690,7 @@ static bool pe_write_run()
             static_cast<unsigned long long>(pe_file_size));
         return false;
     }
-    uint64_t __size;
+    uint64_t __size = 0;
     if (pe_file_size) {
         __size = pe_file_size;
     } else {
@@ -736,7 +736,7 @@ static bool pe_write_run()
     /* the TLS directory's alignment field */
     if (pe_tls_alignment) {
         ld::PeSymbol *tls = pe_sym_find("_tls_used");
-        ld::PeOutput *os;
+        ld::PeOutput *os = nullptr;
         if (tls && pe_sym_is_defined(tls)) {
             os = pe_symbol_output(tls);
         } else {
@@ -763,7 +763,7 @@ static bool pe_write_run()
     if (cfg.insert_timestamp) {
         const char *e = getenv("SOURCE_DATE_EPOCH");
         if (e) {
-            uint64_t v;
+            uint64_t v = 0;
             if (!pe_parse_u64(e, &v) || v > UINT32_MAX)
                 pe_error("invalid SOURCE_DATE_EPOCH timestamp: %s.  Expected "
                          "32-bit integer",
@@ -774,7 +774,7 @@ static bool pe_write_run()
     }
     if (pe_cv_record && !pe_cv_record->os->removed) {
         uint8_t *cv = pe_chunk_buffer(img, pe_cv_record);
-        uint64_t h;
+        uint64_t h = 0;
         if (cfg.build_id) {
             h = common::digest_xxh3(img, pe_file_size);
         } else {

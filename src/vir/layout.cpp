@@ -50,7 +50,7 @@ void layout_chases_compute(const vir::Function *f, const vir::AllocOut *o,
     for (auto &entry : common::vspan(c, nb))
         entry = todo;
     for (uint32_t b = 0; b < nb; b++) {
-        uint32_t t = b, n = 0, r;
+        uint32_t t = b, n = 0, r = 0;
 
         for (;;) {
             if (c[t] == busy) {
@@ -114,8 +114,8 @@ static void layout_order_range(vir::LayoutState *L, uint32_t lo, uint32_t hi,
     const vir::Function *f = L->function;
 
     for (uint32_t b = lo; b <= hi;) {
-        uint32_t l = L->rotation[b], at = *n, last;
-        const vir::Insn *t;
+        uint32_t l = L->rotation[b], at = *n, last = 0;
+        const vir::Insn *t = nullptr;
 
         if (l == VIR_BLOCK_NONE || !b || L->loops->loops[l].end <= b ||
             L->loops->loops[l].end > hi ||

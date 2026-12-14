@@ -193,7 +193,7 @@ uint32_t quad_compare(CodegenContext *e, int op, uint32_t x, uint32_t y)
     std::array<cc::AstQualifiedType, 2> types = {quad_type(), quad_type()};
     std::array<uint32_t, 2> values = {x, y};
     cc::AstQualifiedType it = primitive(cc::AstTypeInt);
-    int helper, test;
+    int helper = 0, test = 0;
 
     switch (op) {
     case lex::LexTokenEqualEqual:
@@ -303,8 +303,8 @@ uint32_t half_round(CodegenContext *e, SoftKind s, uint32_t x, vir::Type ty)
     if (s == SoftHalf && !CODEGEN_IS_X64(e->compile_context))
         return virbuild_insn_append(e, vir::Op::Htrunc, vir::Type::I32, 0, x, 0,
                                     0);
-    int helper;
-    cc::AstQualifiedType rt;
+    int helper = 0;
+    cc::AstQualifiedType rt = 0;
     if (s == SoftHalf) {
         rt = primitive(cc::AstTypeFloat16);
         if (ty == vir::Type::F64) {
@@ -418,7 +418,7 @@ CodegenValue x87_unary(CodegenContext *e, uint32_t code, CodegenValue a)
 uint32_t x87_result(CodegenContext *e, uint32_t code, vir::Type ty,
                     CodegenValue a, CodegenValue *b)
 {
-    int ra = virbuild_toreg(e, &a), rb;
+    int ra = virbuild_toreg(e, &a), rb = 0;
     if (b)
         rb = virbuild_toreg(e, b);
     else
@@ -610,7 +610,7 @@ bool x87_convert(CodegenContext *e, CodegenValue v, cc::AstQualifiedType from,
         /* the width fistp stores, as LLVM's: a signed char or short as
            16 bits, an unsigned one as 32, an unsigned int as 64 (what an
            out-of-range value gives is clang's) */
-        uint32_t x, width = 8;
+        uint32_t x = 0, width = 8;
         if (sgn && size <= 2)
             width = 2;
         else if (size <= 2 || (sgn && size == 4))
@@ -742,7 +742,7 @@ VPRIV CodegenValue virbuild_soft_fbin(CodegenContext *e, int op,
                                       CodegenValue b)
 {
     SoftKind s = soft_kind_of(e, t);
-    int k;
+    int k = 0;
     if (op == lex::LexTokenPlus) {
         k = 0;
     } else if (op == lex::LexTokenMinus) {
@@ -912,9 +912,9 @@ VPRIV CodegenValue virbuild_soft_cvt(CodegenContext *e, CodegenValue v,
         const VirbuildPreirInsn &k = e->vir_builder->insns[known];
         if (k.insn.op == vir::Op::Fconst && k.block == VIRBUILD_BLOCK_NONE &&
             k.insn.type == ty) {
-            double d;
+            double d = 0.0;
             if (ty == vir::Type::F32) {
-                float f;
+                float f = 0.0;
                 uint32_t fb = k.insn.b;
                 memcpy(&f, &fb, 4);
                 d = f;
@@ -948,7 +948,7 @@ VPRIV CodegenValue virbuild_soft_cvt(CodegenContext *e, CodegenValue v,
         return float_name(e, half_extend(e, fs, half_get(e, &v), ty));
     }
     if (ts != SoftNone && codegen_type_is_float(c, from)) {
-        uint32_t x;
+        uint32_t x = 0;
         vir::Type ty = vir::Type::F32;
         if (fs != SoftNone) {
             x = half_extend(e, fs, half_get(e, &v), ty);
@@ -983,7 +983,7 @@ VPRIV CodegenValue virbuild_soft_cvt(CodegenContext *e, CodegenValue v,
     if (fs == SoftQuad) {
         int size = virbuild_walk_type_size(c, to);
         bool sgn = virbuild_walk_type_is_signed(c, to);
-        int helper;
+        int helper = 0;
         cc::AstQualifiedType rt = primitive(cc::AstTypeLong);
         if (size == 8) {
             if (sgn) {
@@ -1031,9 +1031,9 @@ VPRIV CodegenValue virbuild_soft_cvt(CodegenContext *e, CodegenValue v,
             return quad_constant(e, common::softfloat_of_integer(k, sgn));
         }
         int r = virbuild_toreg(e, &v);
-        int helper;
-        cc::AstQualifiedType at;
-        uint32_t x;
+        int helper = 0;
+        cc::AstQualifiedType at = 0;
+        uint32_t x = 0;
 
         if (size < 8)
             virbuild_ext(e, r, size, sgn);

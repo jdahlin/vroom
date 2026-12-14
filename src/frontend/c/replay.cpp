@@ -76,7 +76,7 @@ using Cvec = VEC(char);
 
 static void *xdup(const void *p, size_t n)
 {
-    size_t __size;
+    size_t __size = 0;
     if (n) {
         __size = n;
     } else {
@@ -373,12 +373,12 @@ static inline uint64_t rdz(const char *p, unsigned size)
     case 1:
         return *reinterpret_cast<const uint8_t *>(p);
     case 2: {
-        uint16_t x;
+        uint16_t x = 0;
         memcpy(&x, p, 2);
         return x;
     }
     case 4: {
-        uint32_t x;
+        uint32_t x = 0;
         memcpy(&x, p, 4);
         return x;
     }
@@ -838,7 +838,7 @@ static std::atomic<uint64_t> st_n[cc::SnCount], st_tok[cc::SnCount],
 static std::atomic<uint64_t> tk_val, tk_apply, tk_close, tk_w;
 static inline uint64_t ticks()
 {
-    uint64_t v;
+    uint64_t v = 0;
 
 #if defined(__aarch64__)
     __asm__ volatile("mrs %0, cntvct_el0" : "=r"(v));
@@ -885,8 +885,8 @@ static std::atomic<uint64_t> tc_bytes, tc_n;
 static const void *tc_intern(const char *b, uint32_t n)
 {
     uint64_t h = 0xcbf29ce484222325ull;
-    Tcont *x;
-    uint32_t j;
+    Tcont *x = nullptr;
+    uint32_t j = 0;
 
     for (auto entry : common::vspan(b, n))
         h = (h ^ static_cast<unsigned char>(entry)) * 0x100000001b3ull;
@@ -917,7 +917,7 @@ static const void *tc_intern(const char *b, uint32_t n)
 static void tk_set(Drrec *r, uint32_t t, const void *k)
 {
     if (t >= r->ctk) {
-        uint32_t nc;
+        uint32_t nc = 0;
 
         if (!k)
             return;
@@ -938,10 +938,10 @@ static uint32_t hmix(uint64_t k)
 
 static bool rs_add(Drrec *r, uint64_t k)
 {
-    uint32_t m;
+    uint32_t m = 0;
 
     if (r->hn * 2 >= r->hcap) {
-        uint32_t ncap;
+        uint32_t ncap = 0;
         if (r->hcap) {
             ncap = r->hcap * 2;
         } else {
@@ -975,11 +975,11 @@ static bool rs_add(Drrec *r, uint64_t k)
 /* position of key k, or insert it with value v (returns UINT32_MAX then) */
 static uint32_t wm_get(Wmap *w, uint64_t k, uint32_t v)
 {
-    uint32_t m;
+    uint32_t m = 0;
 
     k++;
     if (w->n * 2 >= w->cap) {
-        uint32_t ncap;
+        uint32_t ncap = 0;
         if (w->cap) {
             ncap = w->cap * 2;
         } else {
@@ -1176,7 +1176,7 @@ static void w_ty(cc::Context *c, uint32_t i, bool intern)
 {
     Drrec *r = c->dr;
     const cc::Ctype *t = &c->types.ty[i];
-    uint32_t p;
+    uint32_t p = 0;
     Wty w;
 
     if (i < r->nty_bi || i >= r->y0)
@@ -1205,7 +1205,7 @@ static void w_drain(cc::Context *c)
 {
     Drrec *r = c->dr;
     Fd f[24];
-    int n;
+    int n = 0;
 
     while (r->work.n) {
         uint64_t x = r->work.v[--r->work.n];
@@ -1312,14 +1312,14 @@ CC_PRIVATE VNOINLINE void replay_symbol_read(cc::Context *c, int ns,
 
 static void rt_insert(Drrec *r, cc::Context *c, uint32_t idx)
 {
-    uint32_t m;
+    uint32_t m = 0;
 
     if ((r->rn + 1) * 2 > r->rcap) {
         uint32_t ncap = r->rcap * 2,
                  *nh = static_cast<uint32_t *>(calloc(ncap, sizeof(uint32_t)));
 
         for (auto entry : common::vspan(r->rt, r->rcap)) {
-            uint32_t x = entry, k;
+            uint32_t x = entry, k = 0;
 
             if (!x)
                 continue;
@@ -1350,7 +1350,7 @@ CC_PRIVATE VNOINLINE uint32_t replay_type_intern(cc::Context *c,
                                                  const cc::Ctype *t)
 {
     Drrec *r = c->dr;
-    uint32_t i;
+    uint32_t i = 0;
 
     c->tyhash = r->real, c->tyhcap = r->realcap, c->dr_on = 0;
     i = cc::type_intern(c, t);
@@ -1365,14 +1365,14 @@ CC_PRIVATE VNOINLINE uint32_t replay_type_intern(cc::Context *c,
 
 static void rf_insert(Drrec *r, cc::Context *c, uint32_t idx)
 {
-    uint32_t m;
+    uint32_t m = 0;
 
     if ((r->rfn + 1) * 2 > r->rfcap) {
         uint32_t ncap = r->rfcap * 2,
                  *nh = static_cast<uint32_t *>(calloc(ncap, sizeof(uint32_t)));
 
         for (auto entry : common::vspan(r->rf, r->rfcap)) {
-            uint32_t x = entry, k;
+            uint32_t x = entry, k = 0;
             const cc::Ctype *f = &c->types.ty[x];
 
             if (!x)
@@ -1410,7 +1410,7 @@ replay_type_function(cc::Context *c, cc::AstQualifiedType ret,
 {
     Drrec *r = c->dr;
     uint32_t nfn = c->nfn;
-    cc::AstQualifiedType q;
+    cc::AstQualifiedType q = 0;
     Drop o = {.op = cc::OpFunc, .a = 0, .po = r->opar.n, .t = {.kind = 0}};
 
     c->fnhash = r->freal, c->fnhcap = r->frealcap, c->nfn = r->fnreal,
@@ -1598,8 +1598,8 @@ static uint32_t tr_w(Trx *x, int k, uint32_t a, bool *ok)
 static uint32_t tr_ty(Trx *x, uint32_t a)
 {
     const Drent *e = x->e;
-    bool ok;
-    uint32_t b;
+    bool ok = false;
+    uint32_t b = 0;
 
     if (a < e->nty_bi)
         return a;
@@ -1618,8 +1618,8 @@ static uint32_t tr_ty(Trx *x, uint32_t a)
 static uint64_t tr(Trx *x, int k, uint64_t v64)
 {
     const Drent *e = x->e;
-    uint32_t v = static_cast<uint32_t>(v64), b;
-    bool ok;
+    uint32_t v = static_cast<uint32_t>(v64), b = 0;
+    bool ok = false;
 
     switch (k) {
     case cc::KImm:
@@ -1839,7 +1839,7 @@ static uint64_t opt_sig(const cc::Options *o)
 static uint32_t heap_piece(Cvec *h, const cc::Context *c, size_t heap0,
                            const void *p, size_t n, bool *bad)
 {
-    uint32_t at;
+    uint32_t at = 0;
 
     if (!p)
         return 0;
@@ -1866,8 +1866,8 @@ struct Relset {
 static inline VALWAYS_INLINE bool rel_one(const Drent *e, Relset *rl,
                                           uint32_t off, Fd f, uint64_t v64)
 {
-    uint32_t v = static_cast<uint32_t>(v64), ix;
-    int64_t p;
+    uint32_t v = static_cast<uint32_t>(v64), ix = 0;
+    int64_t p = 0;
     Drrel x = {.off = off + f.off,
                .op = 0,
                .size = static_cast<uint8_t>(f.size),
@@ -2024,7 +2024,7 @@ static bool rel_build(Drent *e)
     Relset rl[cc::RaN] = {nullptr};
     Fd f[24],
         sf[2] = {FD(pp::DiagSpan, b, cc::KLoc), FD(pp::DiagSpan, e, cc::KLoc)};
-    int n;
+    int n = 0;
     bool ok = true;
 
 #define R1(AST_TYPE, rec, fl, k)                                               \
@@ -2150,7 +2150,7 @@ static void rel_apply(const Trx *x, char *base, int a)
         if (!dk)
             continue;
         for (uint32_t i = dn[k]; i < dn[k + 1]; i++) {
-            uint32_t v;
+            uint32_t v = 0;
 
             memcpy(&v, base + dof[i], 4);
             v += dk;
@@ -2317,10 +2317,10 @@ static void rec_close(cc::Context *c, uint64_t endpos)
     Drrec *r = c->dr;
     uint64_t tok = endpos - r->b;
     uint32_t fail = r->fail;
-    Drent *e;
+    Drent *e = nullptr;
     Trx x;
     Fd f[24];
-    int n;
+    int n = 0;
     Cvec hp = {.v = nullptr};
     size_t heap0 = r->heap0;
     VEC(uint32_t) fpc = {.v = nullptr};
@@ -2479,7 +2479,7 @@ static void rec_close(cc::Context *c, uint64_t endpos)
                              : k == cc::WAttr ? r->wa.v[i].a
                              : k == cc::WStr  ? r->wst.v[i].a
                                               : r->wl.v[i].a,
-                         j;
+                         j = 0;
 
                 for (j = hmix(static_cast<uint64_t>(a) + 1) & (cap - 1);
                      e->wk[k][j]; j = (j + 1) & (cap - 1))
@@ -3019,7 +3019,7 @@ static bool pair_wp(Un *u, int k, uint32_t a, uint32_t b, bool *found,
                     bool push)
 {
     int64_t p = wfind(u->e, k, a);
-    uint32_t *s;
+    uint32_t *s = nullptr;
 
     *found = p >= 0;
     if (p < 0)
@@ -3029,7 +3029,7 @@ static bool pair_wp(Un *u, int k, uint32_t a, uint32_t b, bool *found,
         return *s - 1 == b;
     *s = b + 1;
     if (k <= cc::WTy) {
-        uint32_t lim;
+        uint32_t lim = 0;
         if (k == cc::WSym) {
             lim = u->c->nsym;
         } else if (k == cc::WTag) {
@@ -3059,7 +3059,7 @@ static bool refs_rest(Un *u, const void *a, const void *b,
 {
     for (const auto &entry : f) {
         int k = entry.kind;
-        uint64_t v;
+        uint64_t v = 0;
 
         if (k == cc::KImm || k == cc::KLoc || k == cc::KShadow)
             continue;
@@ -3078,7 +3078,7 @@ static bool refs_rest(Un *u, const void *a, const void *b,
 /* map W member p (kind k) to CC_COMPLEX_BINARY's b without comparing it (pair_wp with the position known) */
 static bool slot_set(Un *u, int k, uint32_t p, uint32_t b)
 {
-    uint32_t *s = &u->r->slot[k][p], lim, *st;
+    uint32_t *s = &u->r->slot[k][p], lim = 0, *st = nullptr;
 
     if (*s)
         return *s - 1 == b;
@@ -3106,8 +3106,8 @@ static bool tag_known(Un *u, const Wtag *w, uint32_t b, bool *ok)
     const cc::Tag *bt = &u->c->types.tags[b];
     const Drent *e = u->e;
     Fd f[24];
-    int n;
-    bool found;
+    int n = 0;
+    bool found = false;
 
     if (!w->k || b >= r->ctk || r->tk[b] != w->k)
         return false;
@@ -3128,7 +3128,7 @@ static bool tag_known(Un *u, const Wtag *w, uint32_t b, bool *ok)
     }
     if (w->t.nenum) {
         int64_t q = wfind(e, cc::WList, w->t.enums);
-        const Wlist *l;
+        const Wlist *l = nullptr;
         const uint32_t *bl = &u->c->lists[bt->enums];
 
         if (q < 0 || bt->enums + bt->nenum > u->c->nlist ||
@@ -3137,7 +3137,7 @@ static bool tag_known(Un *u, const Wtag *w, uint32_t b, bool *ok)
         l = &e->wl[q];
         for (uint32_t i = 0; i < l->n; i++) {
             uint32_t sp = e->wvp[l->vo + i];
-            cc::AstQualifiedType a;
+            cc::AstQualifiedType a = 0;
 
             if (sp == UINT32_MAX || !slot_set(u, cc::WSym, sp, bl[i]))
                 return true;
@@ -3155,7 +3155,7 @@ static bool pair(Un *u, int k, uint64_t a64, uint64_t b64)
 {
     const Drent *e = u->e;
     auto a = static_cast<uint32_t>(a64), b = static_cast<uint32_t>(b64);
-    bool found;
+    bool found = false;
 
     switch (k) {
     case cc::KImm:
@@ -3248,7 +3248,7 @@ static void vm_build(common::VspanRange<const Fd> f, uint64_t *m)
 static void vm_init()
 {
     Fd f[24];
-    int n;
+    int n = 0;
     cc::Sym s = {.name = 0};
 
     for (int t = 0; t < 2; t++) {
@@ -3295,7 +3295,7 @@ static inline bool vm_eq(const void *a, const void *b, const uint64_t *m,
 
     for (size_t i = 0; i < nw; i++) {
         uint64_t x = 0, y = 0;
-        size_t k;
+        size_t k = 0;
         if (i * 8 + 8 <= size) {
             k = 8;
         } else {
@@ -3368,7 +3368,7 @@ static bool unify_one(Un *u, int k, uint32_t p)
     cc::Context *c = u->c;
     uint32_t b = u->r->slot[k][p] - 1;
     Fd f[24];
-    int n;
+    int n = 0;
 
     switch (k) {
     case cc::WSym: {
@@ -3377,7 +3377,7 @@ static bool unify_one(Un *u, int k, uint32_t p)
     case cc::WTag: {
         const Wtag *w = &e->wt[p];
         const cc::Tag *bt = &c->types.tags[b];
-        bool ok;
+        bool ok = false;
 
         if (tag_known(u, w, b, &ok))
             return ok;
@@ -3454,7 +3454,7 @@ static bool validate(cc::Context *c, const Drent *e)
     /* first the bindings themselves (bound or not, kind, flags): most variants that fail, fail here */
     for (const auto &entry : common::vspan(e->rd, e->nrd)) {
         const Drread *d = &entry;
-        uint32_t **selected;
+        uint32_t **selected = nullptr;
         if (d->ns) {
             selected = c->tdir;
         } else {
@@ -3468,7 +3468,7 @@ static bool validate(cc::Context *c, const Drent *e)
     }
     for (const auto &entry : common::vspan(e->rd, e->nrd)) {
         const Drread *d = &entry;
-        uint32_t **selected_2;
+        uint32_t **selected_2 = nullptr;
         if (d->ns) {
             selected_2 = c->tdir;
         } else {
@@ -3519,13 +3519,13 @@ static void apply(cc::Context *c, const Drent *e, uint32_t baseB)
              .heapB = nullptr};
     uint32_t ty0 = c->types.nty, lb = baseB - e->base;
     Fd f[24];
-    int n;
+    int n = 0;
 
     ensure(&r->tymap, &r->ctymap, e->y1 - e->y0 + 1, false);
     /* 1. the type log */
     for (const auto &entry : common::vspan(e->ops, e->nops)) {
         const Drop *o = &entry;
-        uint32_t b;
+        uint32_t b = 0;
 
         if (o->op == cc::OpNew) {
             b = cc::type_new(c, o->t.kind);
@@ -3740,7 +3740,7 @@ static bool chk_rec(cc::Context *c, Trx *x, const char *what, uint32_t i,
                     uint32_t self)
 {
     for (int k = 0; k < n; k++) {
-        uint64_t want, got;
+        uint64_t want = 0, got = 0;
 
         if (f[k].kind == cc::KShadow)
             continue;
@@ -3787,7 +3787,7 @@ static void drcheck(cc::Context *c)
              .baseB = r->chk_base,
              .heapB = nullptr};
     Fd f[24];
-    int n;
+    int n = 0;
     bool ok = true;
 
     ADD(st_chk, 1);
@@ -3879,7 +3879,7 @@ static void drcheck(cc::Context *c)
         }
     }
     for (uint32_t i = 0; ok && i < e->l1 - e->l0; i++) {
-        uint32_t want;
+        uint32_t want = 0;
         if (e->lk[i] == cc::KImm || e->lk[i] == LK_DEAD) {
             want = e->lists[i];
         } else {
@@ -3995,10 +3995,10 @@ static void drcheck(cc::Context *c)
 CC_PRIVATE void replay_region_close(cc::Context *c)
 {
     Drrec *r = c->dr;
-    uint64_t pos, b;
-    uint32_t n;
-    const pp::Hitreg *h;
-    const void *he;
+    uint64_t pos = 0, b = 0;
+    uint32_t n = 0;
+    const pp::Hitreg *h = nullptr;
+    const void *he = nullptr;
 
     if (!r->open)
         return;
@@ -4034,10 +4034,10 @@ CC_PRIVATE void replay_region_close(cc::Context *c)
 CC_PRIVATE bool replay_boundary(cc::Context *c)
 {
     Drrec *r = c->dr;
-    uint64_t pos, b;
-    const void *he;
-    uint32_t base, span, pack;
-    unsigned ctr;
+    uint64_t pos = 0, b = 0;
+    const void *he = nullptr;
+    uint32_t base = 0, span = 0, pack = 0;
+    unsigned ctr = 0;
 
     if (r->open || c->ntk != 1 ||
         !pp::hit_open_get(c->p, &b, &he, &base, &ctr, &span))
@@ -4109,7 +4109,7 @@ CC_PRIVATE bool replay_boundary(cc::Context *c)
             cc::token_fetch_out_of_line(c, &c->tk[0]);
             return true;
         }
-        int selected;
+        int selected = 0;
         if (any) {
             selected = cc::SMiss;
         } else {
@@ -4153,7 +4153,7 @@ CC_PRIVATE bool replay_boundary(cc::Context *c)
 static void schema_check()
 {
     Fd f[24];
-    int n, bad = 0;
+    int n = 0, bad = 0;
     cc::Sym s = {.name = 0};
     cc::Tag t = {.nenum = 1};
     cc::Ctype y = {.kind = 0};
@@ -4311,7 +4311,7 @@ void replay_restored(cc::Context *c)
 
 void replay_statistics(char *buf, size_t n)
 {
-    int k;
+    int k = 0;
 
     if (dr_mode <= 0) {
         *buf = 0;

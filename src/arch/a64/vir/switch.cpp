@@ -14,7 +14,7 @@ VPRIV void a64_vir_switch_lower(A64VirContext *L, uint32_t b,
         r = a64_vir_operand_general_register(L, 0, RX16);
     uint32_t n = vir::switch_count(f, in);
     uint32_t dl = a64_vir_successor_label(L, b, 0, in->b);
-    uint64_t span, lo;
+    uint64_t span = 0, lo = 0;
 
     uint32_t first = 0;
     if (vir::switch_is_dense(f, in, &lo, &span, &first) &&
@@ -85,7 +85,7 @@ VPRIV void a64_vir_switch_lower(A64VirContext *L, uint32_t b,
         uint32_t t = a64_vir_successor_label(L, b, 1 + k, c.block);
 
         if (a == h) {
-            int64_t selected;
+            int64_t selected = 0;
             if (x) {
                 selected = static_cast<int64_t>(a);
             } else {

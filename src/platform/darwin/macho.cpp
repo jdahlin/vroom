@@ -27,6 +27,7 @@
  */
 #include "common/indexed-table.h"
 #include <algorithm>
+#include "common/keep-extremum.h"
 #include <array>
 #include <bit>
 #include "common/literal.h"
@@ -69,16 +70,16 @@ enum { NExt = 1, NSect = 0xe, NPext = 0x10, NWeakRef = 0x40, NWeakDef = 0x80 };
 
 /* the output sections; M_USER.. are section("seg,sect,...") names */
 enum {
-    MText,
-    MConst,
-    MDconst,
-    MData,
-    MTlv,
-    MTdata,
-    MInit,
-    MBss,
-    MTbss,
-    MUser,
+    MText = 0,
+    MConst = 1,
+    MDconst = 2,
+    MData = 3,
+    MTlv = 4,
+    MTdata = 5,
+    MInit = 6,
+    MBss = 7,
+    MTbss = 8,
+    MUser = 9,
     MnCount = obj::MUser + 32
 };
 struct MachoSectionKind {
@@ -218,7 +219,7 @@ static int user_sec(obj::ElfObj *o, Mo *m, const obj::ElfSec *se)
     while (nf < 4) {
         const char *q = static_cast<const char *>(
             memchr(p, ',', static_cast<size_t>(e - p)));
-        const char *z;
+        const char *z = nullptr;
         if (q) {
             z = q;
         } else {
@@ -440,7 +441,7 @@ static void resolve(obj::ElfObj *o, Mo *m, obj::ElfFix *x)
             return;
         }
         /* a - b + c: SUBTRACTOR(b) then UNSIGNED(a), c in place */
-        int len;
+        int len = 0;
         if (t == RAarch64Abs64) {
             len = 3;
         } else {
@@ -449,7 +450,7 @@ static void resolve(obj::ElfObj *o, Mo *m, obj::ElfFix *x)
         m->needsym[bid] = m->needsym[aid] = 1;
         addrel(o, m, ms, raddr, bid, 0, len, 1, obj::Arm64RelocSubtractor);
         addrel(o, m, ms, raddr, aid, 0, len, 1, obj::Arm64RelocUnsigned);
-        int selected;
+        int selected = 0;
         if (len == 3) {
             selected = 8;
         } else {
@@ -481,7 +482,7 @@ static void resolve(obj::ElfObj *o, Mo *m, obj::ElfFix *x)
         return;
     }
     int same = defined(a) && sym_msec(o, m, a) == ms;
-    int64_t S;
+    int64_t S = 0;
     if (defined(a)) {
         S = static_cast<int64_t>(sym_addr(o, m, a));
     } else {
@@ -541,14 +542,14 @@ static void resolve(obj::ElfObj *o, Mo *m, obj::ElfFix *x)
     case RAarch64Abs32:
         /* addend in place */
         m->needsym[aid] = 1;
-        int selected_2;
+        int selected_2 = 0;
         if (t == RAarch64Abs64) {
             selected_2 = 3;
         } else {
             selected_2 = 2;
         }
         addrel(o, m, ms, raddr, aid, 0, selected_2, 1, obj::Arm64RelocUnsigned);
-        int selected_3;
+        int selected_3 = 0;
         if (t == RAarch64Abs64) {
             selected_3 = 8;
         } else {
@@ -631,8 +632,7 @@ size_t macho_finish(obj::ElfObj *o)
             off = al(off, static_cast<uint64_t>(1) << se->align);
             m->vaddr[s] = off; /* relative for now */
             off += se->size;
-            if (se->align > a)
-                a = se->align;
+            common::keep_max(a, se->align);
             any = 1;
         }
         m->msize[static_cast<size_t>(k)] = off;
@@ -690,7 +690,7 @@ size_t macho_finish(obj::ElfObj *o)
         uint32_t first = n;
         for (uint32_t i = 1; i < o->nsym; i++) {
             obj::ElfSym *y = obj::elf_symp(o, i);
-            int def = defined(y), loc;
+            int def = defined(y), loc = 0;
             if (y->flags & (obj::EsymSection | obj::EsymAbs))
                 continue;
             if (!y->len || y->name[0] == '$')
@@ -710,7 +710,7 @@ size_t macho_finish(obj::ElfObj *o)
                 !y->reg)
                 continue;
             loc = def && y->bind == obj::StbLocal;
-            bool selected;
+            bool selected = false;
             if (pass == 0) {
                 selected = !loc;
             } else if (pass == 1) {
@@ -831,8 +831,8 @@ void macho_emit(obj::ElfObj *o, uint8_t *b)
     memset(b, 0, m->size);
     for (int k = 0; k < obj::MnCount; k++)
         if (m->midx[k]) {
-            if (m->maddr[static_cast<size_t>(k)] + m->msize[k] > vmsize)
-                vmsize = m->maddr[static_cast<size_t>(k)] + m->msize[k];
+            vmsize = std::max(m->maddr[static_cast<size_t>(k)] + m->msize[k],
+                              vmsize);
             if (m->moff[static_cast<size_t>(k)] &&
                 m->moff[k] + m->msize[k] > fileend)
                 fileend = m->moff[static_cast<size_t>(k)] + m->msize[k];
@@ -870,7 +870,7 @@ void macho_emit(obj::ElfObj *o, uint8_t *b)
         p64(sh + 40, m->msize[static_cast<size_t>(k)]);
         p32(sh + 48, m->moff[static_cast<size_t>(k)]);
         p32(sh + 52, m->malign[k]);
-        uint64_t selected;
+        uint64_t selected = 0;
         if (m->nrel[static_cast<size_t>(k)]) {
             selected = m->reloff[static_cast<size_t>(k)];
         } else {
@@ -935,7 +935,7 @@ void macho_emit(obj::ElfObj *o, uint8_t *b)
     for (uint32_t k = 0; k < m->nnl; k++, y += 16) {
         obj::ElfSym *s = obj::elf_symp(o, m->nl[k]);
         int def = defined(s);
-        uint8_t type;
+        uint8_t type = 0;
         if (def) {
             type = obj::NSect;
         } else {

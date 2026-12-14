@@ -224,7 +224,7 @@ bool Preprocessor::check_macro_name(const PreprocessingToken &name,
     OwnedBuffer s;
     files.spelling(name, s.get());
     int k = lookup_keyword(behavior, s.data(), s.size());
-    PreprocessingOpOrPunc op;
+    PreprocessingOpOrPunc op{};
     if (k >= 0 && keyword_is_alternative_representation(k, &op) &&
         !behavior.microsoft_compatibility) {
         char aka[8];
@@ -489,7 +489,7 @@ void Preprocessor::directive_define(const PreprocessingToken &directive)
         elements.resize(m.first_element);
         return;
     }
-    m.length = static_cast<uint32_t>(elements.size() - m.first_element);
+    m.length = (elements.size() - m.first_element);
     m.first_parameter = parameters.size();
     m.parameter_count = names.size();
     for (uint32_t id : names)

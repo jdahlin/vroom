@@ -38,7 +38,7 @@ VPRIV void sections_garbage_collect(ld::Context *ctx, const char *entry)
             /* lld MarkLive::scanEhFrameSection: kept, but its relocations do not
 			 * keep the functions; a CIE's (the personality) keep their targets, an
 			 * FDE's only outside code and section groups (an LSDA) */
-            uint32_t nrec;
+            uint32_t nrec = 0;
             ld::EhFrameRecord *rec = ld::eh_frame_records_split(ctx, i, &nrec);
             const ld::Object *o = ctx->inputs.objects.v[is->object];
 

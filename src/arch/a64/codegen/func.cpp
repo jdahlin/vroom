@@ -1,4 +1,6 @@
 /* vcc code generator: functions: prologue, epilogue, finishing */
+#include <algorithm>
+#include "common/keep-extremum.h"
 #include <array>
 #include "common/literal.h"
 #include "../../../codegen/codegen-internal.h"
@@ -66,9 +68,9 @@ static void a64_function_items_finish(CodegenContext *e, uint32_t s,
              rest = kpro != UINT32_MAX ? kpro + 1 : 0;
     cc::Context *c = e->compile_context;
     common::Tbuf *b = &e->out;
-    size_t start, h;
-    CodegenCodeHeader *ch;
-    A64Record *in;
+    size_t start = 0, h = 0;
+    CodegenCodeHeader *ch = nullptr;
+    A64Record *in = nullptr;
     uint32_t n = 0, sym_labels = 0;
     uint32_t tail = a64_tail_ref(e);
 
@@ -202,7 +204,7 @@ static void a64_fallthrough_drop(CodegenContext *e)
     };
     A64FallthroughDebug d = {.context = e, .cursor = 0};
 
-    void (*remap)(void *, uint32_t, uint32_t);
+    void (*remap)(void *, uint32_t, uint32_t) = nullptr;
     if (e->debug_row_count) {
         remap = a64_fallthrough_remap;
     } else {
@@ -309,7 +311,7 @@ static void a64_jump_tables_expand(CodegenContext *e, uint32_t fid)
 static void a64_test_branch_relax(CodegenContext *e)
 {
     enum { Near = 6000 }; /* words, of the 8191 tbz reaches */
-    uint32_t m = 0, n = e->record_count, *at, total = 0;
+    uint32_t m = 0, n = e->record_count, *at = nullptr, total = 0;
 
     for (const auto &entry : common::vspan(e->records, n))
         m += entry.opcode == A64OpTbz || entry.opcode == A64OpTbnz;
@@ -326,8 +328,7 @@ static void a64_test_branch_relax(CodegenContext *e)
         if (e->records[k].opcode == A64OpLabel)
             lat[e->records[k].label] = total;
         total += a64_record_word_count(&e->records[k]);
-        if (total > (1u << 30))
-            total = 1u << 30;
+        common::keep_min(total, 1u << 30);
     }
     at[n] = total;
     if (static_cast<uint64_t>(n) + 2ull * m > e->record_capacity) {
@@ -337,7 +338,7 @@ static void a64_test_branch_relax(CodegenContext *e)
 
     for (uint32_t k = n; k-- > 0;) {
         A64Record t = e->records[k];
-        int64_t d;
+        int64_t d = 0;
 
         if (t.opcode != A64OpTbz && t.opcode != A64OpTbnz) {
             e->records[--w] = t;
@@ -502,8 +503,8 @@ VPRIV void a64_function_finish(CodegenContext *e, uint32_t s)
     size_t start = b->n;
     std::array<int, 24> cs;
     int ncs = 0;
-    int32_t csave;
-    int64_t locals, outs, total;
+    int32_t csave = 0;
+    int64_t locals = 0, outs = 0, total = 0;
     const Attrs *a = codegen_symbol_attributes(c, s);
     uint32_t align = 4;
 
@@ -519,8 +520,8 @@ VPRIV void a64_function_finish(CodegenContext *e, uint32_t s)
         A64_RECORD_PASS_END(e, A64RecordPassFallthrough);
     }
     if (e->unit->options->opt >= 1) { /* -O1 and up */
-        unsigned fl;
-        uint64_t u;
+        unsigned fl = 0;
+        uint64_t u = 0;
         const uint32_t csm = (1u << 29) - (1u << 19); /* x19-x28 */
 
         if (e->unit->record_statistics) [[unlikely]]
@@ -706,10 +707,8 @@ VPRIV void a64_function_finish(CodegenContext *e, uint32_t s)
         }
     }
     A64_RECORD_PASS_END(e, A64RecordPassFrameRewrite);
-    if (a->aligned > align)
-        align = a->aligned;
-    if (SymbolInfo::of(c, s, false).align > align)
-        align = SymbolInfo::of(c, s, false).align;
+    common::keep_max(align, a->aligned);
+    common::keep_max(align, SymbolInfo::of(c, s, false).align);
     A64_RECORD_PASS_BEGIN(e);
     a64_test_branch_relax(e);
     A64_RECORD_PASS_END(e, A64RecordPassTestBranchRelax);
@@ -726,10 +725,10 @@ VPRIV void a64_function_finish(CodegenContext *e, uint32_t s)
 
     if (e->unit->options->debug && !(leaf && !ncs && !bp)) [[unlikely]] {
         /* (none without prologue instructions, as clang) the function's own line, then its first statement's with prologue_end (as clang) */
-        uint32_t f, l, cl;
+        uint32_t f = 0, l = 0, cl = 0;
 
         /* clang: the line of the body's '{', column 0 */
-        uint32_t selected;
+        uint32_t selected = 0;
         selected = SymbolInfo::of(c, s, false).body_location(c);
         if (codegen_debug_location_get(e, selected, &f, &l, &cl))
             common::vtext_format_append(b, "\t.loc\t%u %u 0\n", f, l);
@@ -752,7 +751,7 @@ VPRIV void a64_function_finish(CodegenContext *e, uint32_t s)
     bool needs_far_branches = e->record_count > (1u << 17);
 
     for (uint32_t k = 0; k <= e->record_count; k++) {
-        uint32_t selected_2;
+        uint32_t selected_2 = 0;
         if (kpro != UINT32_MAX) {
             selected_2 = kpro;
         } else {

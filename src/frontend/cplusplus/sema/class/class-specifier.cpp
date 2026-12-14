@@ -19,6 +19,8 @@
  * `unsupported` with their subclause.  The layout is the Itanium ABI's,
  * made at the closing } (abi/itanium/layout.cpp).
  */
+#include <algorithm>
+#include "common/keep-extremum.h"
 #include <bit>
 #include "common/attributes.h"
 #include "../../cplusplus-internal.h"
@@ -75,7 +77,7 @@ static SyntaxRef trailing_requires_clause(SyntaxElement declaration,
 
 static bool has_trailing_requires(SyntaxElement declaration, SyntaxElement d)
 {
-    return bool(trailing_requires_clause(declaration, d));
+    return static_cast<bool>(trailing_requires_clause(declaration, d));
 }
 
 /* whether c is a class within a block scope, directly or as a class
@@ -1787,8 +1789,7 @@ SemanticAnalysis::elaborated_type_specifier_resolve(ElaboratedTypeSpecifier n,
         auto specifier = [&](SyntaxRef a) -> AnalysisResult {
             uint64_t alignment = 0;
             VTRY(r, alignment_specifier(a, alignment));
-            if (alignment > forward_alignment)
-                forward_alignment = alignment;
+            common::keep_max(forward_alignment, alignment);
             return AnalysisResult::WellFormed;
         };
         if (attribute.is(SyntaxKind::AlignmentSpecifier)) {
@@ -2673,8 +2674,7 @@ Access SemanticAnalysis::access_as_member_of(EntityIndex naming,
             through = inner;
         if (inner < Access::Private && b.access > inner)
             through = b.access;
-        if (through < best)
-            best = through;
+        common::keep_min(best, through);
     }
     return best;
 }
@@ -2988,8 +2988,7 @@ AnalysisResult SemanticAnalysis::member_declaration_with_specifiers(
     for (SyntaxRef each : alignments) {
         uint64_t alignment = 0;
         VTRY(r, alignment_specifier(each, alignment));
-        if (alignment > member_alignment)
-            member_alignment = alignment;
+        common::keep_max(member_alignment, alignment);
     }
     lead += alignas_count;
     bool constexpr_specified = false, virtual_specified = false,
@@ -3192,8 +3191,7 @@ AnalysisResult SemanticAnalysis::member_declaration_with_specifiers(
     /* the decl-specifier-seq's refusal, or an attribute's */
     if (r != AnalysisResult::WellFormed)
         return r;
-    if (member_alignment > s.aligned)
-        s.aligned = member_alignment;
+    common::keep_max(s.aligned, member_alignment);
     return member_declarators(c, node, s, access, lead + 1, bodies);
 }
 
@@ -3797,8 +3795,7 @@ AnalysisResult SemanticAnalysis::member_declarator(
             declaration, "class.mem",
             "a member declarator with no name or a qualified name");
     /* [ext:gnu_attributes] the declaration's and the declarator's */
-    if (s.aligned > m.aligned)
-        m.aligned = s.aligned;
+    common::keep_max(m.aligned, s.aligned);
     /* clang's layout of a data member keeps alignments up to 2^28 only */
     if (m.aligned > (static_cast<uint64_t>(1) << 28))
         return not_supported_because(declaration, "dcl.align",
@@ -3839,8 +3836,7 @@ AnalysisResult SemanticAnalysis::member_declarator(
                                          "a member typedef with a specifier "
                                          "or attribute");
         uint64_t aligned = m.aligned;
-        if (s.aligned > aligned)
-            aligned = s.aligned;
+        common::keep_max(aligned, s.aligned);
         if (m.ext_vector.given() || s.ext_vector.given()) {
             GnuAttributeSet g;
             g.ext_vector = m.ext_vector;
@@ -4196,7 +4192,7 @@ AnalysisResult SemanticAnalysis::member_declarator(
         }
         entity_table[e].placeholder_return = placeholder_return;
         SyntaxRef requires_clause = trailing_requires_clause(declaration, d);
-        entity_table[e].trailing_requires = bool(requires_clause);
+        entity_table[e].trailing_requires = static_cast<bool>(requires_clause);
         if (requires_clause)
             entity_table.set(entity_table[e],
                              &EntityDetails::trailing_constraint,

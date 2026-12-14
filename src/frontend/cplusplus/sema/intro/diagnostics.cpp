@@ -13,6 +13,8 @@
  * can compare them; how severe each one is follows clang's command line
  * (-W<group>, -Wno-<group>, -pedantic, -pedantic-errors, -Werror, -w).
  */
+#include <algorithm>
+#include "common/keep-extremum.h"
 #include <array>
 #include <stdio.h>
 
@@ -149,7 +151,7 @@ bool DiagnosticOptions::parse(const char *argument)
 DiagnosticSeverity DiagnosticOptions::severity(DiagnosticId id) const
 {
     const DiagnosticDescription &d = descriptions[id];
-    DiagnosticSeverity s;
+    DiagnosticSeverity s{};
 
     switch (d.mapping) {
     case DefaultMapping::Ignore:
@@ -236,8 +238,7 @@ DiagnosticMessage &DiagnosticMessage::text(const char *t, size_t length)
         DiagnosticArgument &a = arguments[argument_count++];
         a.is_integer = false;
         size_t kept = length;
-        if (kept > sizeof a.text)
-            kept = sizeof a.text;
+        common::keep_min(kept, sizeof a.text);
         a.length = static_cast<uint8_t>(kept);
         memcpy(a.text, t, a.length);
     }

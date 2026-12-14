@@ -31,6 +31,9 @@
  * defaulted); no defaulted, deleted, constexpr or virtual ones, no default
  * arguments, no delegating constructor.
  */
+#include <algorithm>
+#include "common/keep-extremum.h"
+
 #include "../../cplusplus-internal.h"
 #include "frontend/cplusplus/sema.h"
 
@@ -333,7 +336,7 @@ AnalysisResult SemanticAnalysis::member_template_declaration(
             ScopedValue saved(current_scope, c);
             /* [temp.class.spec]/1: a partial specialization of a member
                variable template, its declarator a template-id */
-            AnalysisResult r;
+            AnalysisResult r{};
             if (SyntaxRef id = variable_specialization_id(inner))
                 r = variable_partial_specialization(n, inner, id, {});
             else
@@ -875,8 +878,7 @@ uint32_t SemanticAnalysis::trailing_default_arguments(EntityIndex k) const
             else
                 trailing = 0;
         }
-        if (trailing > known)
-            known = trailing;
+        common::keep_max(known, trailing);
     }
     return known;
 }
@@ -3416,14 +3418,13 @@ AnalysisResult SemanticAnalysis::ctor_initializer(
             if (constexpr_constructor &&
                 !tokens.files.behavior.has(
                     LanguageFeature::ThreeWayComparisonOperator))
-                for (size_t j = 0; j < subobjects.size(); j++) {
+                for (auto subobject : subobjects) {
                     const struct Type &other =
-                        type_table[entity_table[subobjects[j]]
-                                       .type.unqualified()];
+                        type_table[entity_table[subobject].type.unqualified()];
                     if (other.kind == Type::Kind::ClassType &&
                         entity_table[other.entity].details().anonymous_object ==
-                            subobjects[j] &&
-                        !variant_initialized(subobjects[j]))
+                            subobject &&
+                        !variant_initialized(subobject))
                         return not_supported_because(
                             current_declaration, "dcl.constexpr",
                             "a constexpr constructor that leaves an anonymous "
@@ -4489,11 +4490,14 @@ AnalysisResult SemanticAnalysis::inherit_constructors(EntityIndex c,
                                                       SyntaxRef n)
 {
     /* by index: declaring a constructor may append to inheriting */
-    for (size_t d = 0; d < inheriting.size(); d++) {
-        if (inheriting[d].c != c)
+    size_t scanned = 0;
+    while (scanned < inheriting.size()) {
+        size_t current = scanned++;
+        if (inheriting[current].c != c)
             continue;
         EntityIndex base_class =
-            type_table[entity_table[inheriting[d].base].type.unqualified()]
+            type_table[entity_table[inheriting[current].base]
+                           .type.unqualified()]
                 .entity;
         if (entity_table[base_class].details().constructor_template)
             return not_supported_because(n, "temp.mem",
@@ -4607,8 +4611,9 @@ AnalysisResult SemanticAnalysis::inherit_constructors(EntityIndex c,
             entity_table.set(f, &EntityDetails::inherited_constructor, k);
             f.linkage_of_name = entity_table[c].linkage_of_name;
             f.explicit_ = entity_table[k].explicit_;
-            f.deleted = entity_table[k].deleted ||
-                        inheriting_constructor_deleted(c, inheriting[d].base);
+            f.deleted =
+                entity_table[k].deleted ||
+                inheriting_constructor_deleted(c, inheriting[current].base);
             f.access = entity_table[k].access;
             /* [dcl.fct.default]/1: a call that needs a default argument
                that was not analysed is refused, as of the base's */

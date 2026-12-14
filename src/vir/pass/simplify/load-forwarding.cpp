@@ -24,6 +24,9 @@
  * position the range starts at (far_store_note).  Only a plain Op::Store is: an atomic store is
  * Op::Astore, a writer like any other, and a volatile one is not noted.
  */
+#include <algorithm>
+#include "common/keep-extremum.h"
+
 #include "simplify-internal.h"
 
 namespace vir::simplify
@@ -34,7 +37,7 @@ void address_decompose(const State *S, uint32_t a, Address *A)
 {
     const vir::Function *f = S->f;
     uint64_t off = 0;
-    int64_t k;
+    int64_t k = 0;
 
     a = S->resolve(a);
     for (int hop = 0; hop < 16; hop++) {
@@ -244,8 +247,7 @@ ValueEntry *far_load_find(State *S, uint32_t q, const Address *A, bool *ok)
          l = S->loop_parent[l]) {
         if (S->loop_start[l] <= ia && !S->loop_is_merged[l])
             break; /* it holds l1 too: round it is through l1 again */
-        if (S->block_end_positions[S->loop_end[l]] > hi)
-            hi = S->block_end_positions[S->loop_end[l]];
+        common::keep_max(hi, S->block_end_positions[S->loop_end[l]]);
     }
     /* (a writer between the two in block order that no path from l1 to q passes, a sibling
        branch's, does not count: zlib's send_bits) */

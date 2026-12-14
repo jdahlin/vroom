@@ -88,7 +88,7 @@ AnalysisResult SemanticAnalysis::try_block(TryBlock n, SemanticIndex &built)
         return not_supported_because(n, "except.pre",
                                      "a try block of unexpected shape");
     SemanticIndex body = {};
-    AnalysisResult result;
+    AnalysisResult result{};
     {
         ScopedValue<size_t> inside(try_entities, entity_table.size());
         jump_region_parents.append(function_state.jump_region);
@@ -134,8 +134,8 @@ SemanticAnalysis::handlers(SyntaxElement n,
             items.append(part);
         }
     }
-    for (size_t i = 0; i < items.size(); i++) {
-        if (!items[i].is(SyntaxKind::Handler))
+    for (auto &item : items) {
+        if (!item.is(SyntaxKind::Handler))
             return worse(result,
                          not_supported_because(
                              n, "except.pre",
@@ -147,7 +147,7 @@ SemanticAnalysis::handlers(SyntaxElement n,
                                      jump_region_parents.size());
         ScopedValue<uint32_t> in_handler(function_state.jump_handler,
                                          function_state.jump_region);
-        result = worse(result, handler(Handler(items[i]), one, conflicts));
+        result = worse(result, handler(Handler(item), one, conflicts));
         handled.append(one);
     }
     built = statement_node(SemanticNode::Kind::TryStatement, first_token(n));

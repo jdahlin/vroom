@@ -17,7 +17,7 @@ CC_PRIVATE void recovery_jump(cc::Context *c)
 CC_PRIVATE void recovery_expect_match_fail(cc::Context *c, int kind,
                                            uint32_t open)
 {
-    const char *cl;
+    const char *cl = nullptr;
     if (kind == lex::LexTokenRightParen) {
         cl = ")";
     } else if (kind == lex::LexTokenRightSquare) {
@@ -25,7 +25,7 @@ CC_PRIVATE void recovery_expect_match_fail(cc::Context *c, int kind,
     } else {
         cl = "}";
     }
-    const char *op;
+    const char *op = nullptr;
     if (kind == lex::LexTokenRightParen) {
         op = "(";
     } else if (kind == lex::LexTokenRightSquare) {
@@ -51,7 +51,7 @@ CC_PRIVATE void recovery_expect_match_fail(cc::Context *c, int kind,
    to it (balanced, stopping before a ';' or a stray closer) */
 CC_PRIVATE void recovery_skip_close(cc::Context *c, int kind)
 {
-    int k, depth = 0;
+    int k = 0, depth = 0;
 
     for (;; cc::next(c)) {
         k = cc::tok(c)->kind;
@@ -84,7 +84,7 @@ CC_PRIVATE void report_delayed_bug(cc::Context *c, uint32_t loc,
 /* at the end of the TU: a delayed bug with no error reported is vcc's bug */
 CC_PRIVATE void report_delayed_bug_check(cc::Context *c)
 {
-    pp::DiagRecord *d;
+    pp::DiagRecord *d = nullptr;
 
     if (!c->dbug || c->errors || pp::error_count(c->p))
         return;
@@ -203,7 +203,7 @@ static void recovery_skip_for_head(cc::Context *c)
    '}'), a '{', a ',' nor a label ("abort (});", "if }(x)"); skipped like clang's SkipUntil */
 static bool recovery_is_stray_right_brace(cc::Context *c)
 {
-    size_t n;
+    size_t n = 0;
     const char *s = pp::source_text(c->p, c->prevloc, c->prevloc + 1, &n);
 
     return s && n == 1 && !strchr(";{}:,", *s);
@@ -225,7 +225,7 @@ CC_PRIVATE void recovery_restore(cc::Context *c, cc::RecoveryPoint *r, int mode)
     c->in_stmtexpr = r->in_stmtexpr;
     c->unevaluated = r->unevaluated, c->in_struct = r->in_struct,
     c->in_tyname = r->in_tyname;
-    int open;
+    int open = 0;
     if (cc::token_is(c, lex::LexTokenSemicolon)) {
         open = 0;
     } else {

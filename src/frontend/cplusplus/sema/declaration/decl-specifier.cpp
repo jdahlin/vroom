@@ -271,7 +271,7 @@ AnalysisResult SemanticAnalysis::decl_specifier_seq(SyntaxRef seq, Specified &s,
             /* [dcl.type.class]... a class-specifier or an
                elaborated-type-specifier: the class is the type */
             TypeIndex class_type = 0;
-            AnalysisResult r;
+            AnalysisResult r{};
             if (c.is(SyntaxKind::ClassSpecifier))
                 r = class_specifier(c, class_type);
             else if (c.is(SyntaxKind::ElaboratedTypeSpecifier))
@@ -411,8 +411,8 @@ AnalysisResult SemanticAnalysis::decl_specifier_seq(SyntaxRef seq, Specified &s,
                                     first_element(c.elements()).elements())
                                     .token());
                         placeholder_constraints.append(entry);
-                        named_concept = EntityIndex{static_cast<uint32_t>(
-                            placeholder_constraints.size())};
+                        named_concept =
+                            EntityIndex{placeholder_constraints.size()};
                     }
                     bool decltype_auto =
                         !final_part.is_token() ||
@@ -1562,7 +1562,7 @@ bool SemanticAnalysis::type_argument_expected(TokenIndex t) const
     uint32_t index = 0;
     int depth = 0;
     TokenIndex k = t;
-    TokenIndex second{1};
+    TokenIndex second{1u};
     while (second < k) {
         k--;
         PreprocessingOpOrPunc o = op(k);

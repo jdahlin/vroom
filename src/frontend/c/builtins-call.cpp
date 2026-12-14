@@ -38,7 +38,7 @@ CC_PRIVATE uint32_t builtin_arguments_parse(cc::Context *c, cc::IdList *args)
 static cc::AstQualifiedType type_unqualified_array(cc::Context *c,
                                                    cc::AstQualifiedType t)
 {
-    const cc::Ctype *x;
+    const cc::Ctype *x = nullptr;
 
     t = AST_QUALIFIED_TYPE_UNQUALIFIED(t);
     if (!cc::type_is_array(c, t))
@@ -111,8 +111,8 @@ CC_PRIVATE uint32_t builtin_node_new(cc::Context *c, int id,
 
 CC_PRIVATE uint32_t builtin_offsetof_build(cc::Context *c, uint32_t loc)
 {
-    cc::AstQualifiedType t;
-    uint32_t res;
+    cc::AstQualifiedType t = 0;
+    uint32_t res = 0;
     I128 off = 0;
     uint32_t dyn = 0; /* non-constant part (node), 0 if none */
 
@@ -122,8 +122,8 @@ CC_PRIVATE uint32_t builtin_offsetof_build(cc::Context *c, uint32_t loc)
     for (bool first = true;; first = false) {
         if (first || cc::token_accept(c, lex::LexTokenPeriod)) {
             std::array<uint32_t, CC_MEMBER_FIND_DEPTH_MAX> path;
-            uint32_t ti;
-            int d;
+            uint32_t ti = 0;
+            int d = 0;
 
             if (!cc::token_is(c, lex::LexTokenIdentifier))
                 cc::report_fatal(c, cc::tok(c)->loc, "expected identifier");
@@ -158,7 +158,7 @@ CC_PRIVATE uint32_t builtin_offsetof_build(cc::Context *c, uint32_t loc)
             cc::next(c);
         } else if (cc::token_accept(c, lex::LexTokenLeftSquare)) {
             uint32_t ix = cc::expr(c);
-            I128 k;
+            I128 k = 0;
 
             cc::token_expect(c, lex::LexTokenRightSquare, "']'");
             if (!cc::type_is_array(c, t)) {
@@ -204,7 +204,8 @@ CC_PRIVATE uint32_t builtin_library_call_build(cc::Context *c,
                                                cc::AstQualifiedType rt,
                                                cc::IdList *args, uint32_t loc)
 {
-    uint32_t s = cc::symbol_new(c, cc::AstSymbolBuiltin, 0, ft, loc), fn, n;
+    uint32_t s = cc::symbol_new(c, cc::AstSymbolBuiltin, 0, ft, loc), fn = 0,
+             n = 0;
 
     c->syms[s].val = static_cast<uint32_t>(b - cc::builtin_table_get());
     fn = cc::node_new(c, cc::AstNodeVariable, ft, loc);
@@ -222,7 +223,7 @@ CC_PRIVATE uint32_t builtin_call_build(cc::Context *c, const cc::Builtin *b,
     cc::IdList args;
     const char *signature = b->sig;
     cc::AstQualifiedType rt = cc::builtin_signature_next(c, &signature);
-    bool handled;
+    bool handled = false;
     uint32_t math = cc::builtin_math_call_build(c, b, loc, &handled);
     if (handled)
         return math;
@@ -324,7 +325,7 @@ CC_PRIVATE uint32_t builtin_call_build(cc::Context *c, const cc::Builtin *b,
     case cc::CcBuiltinElementwiseSubSat:
         return cc::builtin_elementwise_minmax_build(c, b, loc);
     case cc::CcBuiltinChooseExpr: {
-        uint32_t cond, x, y;
+        uint32_t cond = 0, x = 0, y = 0;
         I128 v = 0;
 
         cc::token_expect(c, lex::LexTokenLeftParen, "'('");
@@ -344,7 +345,7 @@ CC_PRIVATE uint32_t builtin_call_build(cc::Context *c, const cc::Builtin *b,
         return y;
     }
     case cc::CcBuiltinTypesCompatible: {
-        cc::AstQualifiedType a, t;
+        cc::AstQualifiedType a = 0, t = 0;
 
         cc::token_expect(c, lex::LexTokenLeftParen, "'('");
         a = cc::type_name_parse(c);
@@ -360,8 +361,8 @@ CC_PRIVATE uint32_t builtin_call_build(cc::Context *c, const cc::Builtin *b,
     case cc::CcBuiltinOffsetof:
         return cc::builtin_offsetof_build(c, loc);
     case cc::CcBuiltinVaArg: {
-        uint32_t ap, n, first_bound;
-        cc::AstQualifiedType t;
+        uint32_t ap = 0, n = 0, first_bound = 0;
+        cc::AstQualifiedType t = 0;
 
         cc::token_expect(c, lex::LexTokenLeftParen, "'('");
         ap = cc::assignment_parse(c);
@@ -374,7 +375,7 @@ CC_PRIVATE uint32_t builtin_call_build(cc::Context *c, const cc::Builtin *b,
         return cc::vla_bounds_capture(c, t, first_bound, n, loc);
     }
     case cc::CcBuiltinConstantP: {
-        uint32_t n;
+        uint32_t n = 0;
 
         c->unevaluated++, c->bcp++; /* (clang: what it names is used) */
         cc::builtin_arguments_parse(c, &args);
@@ -444,7 +445,7 @@ CC_PRIVATE uint32_t builtin_call_build(cc::Context *c, const cc::Builtin *b,
         }
         /* Both arguments are evaluated even if a surrounding __real__ or
 		   __imag__ expression only extracts one component. */
-        uint32_t p0, p1;
+        uint32_t p0 = 0, p1 = 0;
         uint32_t re = cc::lowering_once(c, args.v[0], &p0),
                  im = cc::lowering_once(c, args.v[1], &p1);
         return cc::lowering_sequence(
@@ -458,7 +459,7 @@ CC_PRIVATE uint32_t builtin_call_build(cc::Context *c, const cc::Builtin *b,
     case cc::CcBuiltinCimag: {
         cc::AstQualifiedType ct =
             cc::type_complex(c, cc::builtin_signature_type(c, b->sig[0]));
-        uint32_t a;
+        uint32_t a = 0;
 
         cc::builtin_arguments_parse(c, &args);
         if (args.n != 1) {
@@ -477,7 +478,7 @@ CC_PRIVATE uint32_t builtin_call_build(cc::Context *c, const cc::Builtin *b,
     case cc::CcBuiltinPopcountg:
         return cc::builtin_bit_count_generic(c, b->id, loc);
     case cc::CcBuiltinCountedByRef: {
-        uint32_t m;
+        uint32_t m = 0;
 
         cc::builtin_arguments_parse(c, &args);
         if (args.n) {
@@ -551,7 +552,7 @@ CC_PRIVATE uint32_t builtin_call_build(cc::Context *c, const cc::Builtin *b,
             }
             if (args.n != 2)
                 return cc::node_error_new(c, loc);
-            int op;
+            int op = 0;
             if (b->id == cc::CcBuiltinArmFp16Add) {
                 op = lex::LexTokenPlus;
             } else {
@@ -583,7 +584,7 @@ CC_PRIVATE uint32_t builtin_call_build(cc::Context *c, const cc::Builtin *b,
                                 : "void");
             break;
         case cc::CcBuiltinLongjmp: {
-            I128 value;
+            I128 value = 0;
             if (args.n == 2 &&
                 (!cc::constant_integer(c, args.v[1], &value) || value != 1))
                 cc::report_error(c, AST_NODE(args.v[1])->loc,

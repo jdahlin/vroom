@@ -230,7 +230,7 @@ VPRIV void x64_vir_asm_lower(X64VirContext *L, uint32_t b, const vir::Insn *in,
     if (nx87) {
         bool read[2] = {false, false}, out[2] = {false, false}, popped = false,
              kept = false;
-        int depth;
+        int depth = 0;
 
         for (uint32_t k = 0; k < nx87; k++) {
             int st = (x87[k] & VIR_ASM_X87_ST1) != 0;

@@ -1,4 +1,7 @@
 /* vcc code generator: lvalues from expressions, typed loads and stores */
+#include <algorithm>
+#include "common/keep-extremum.h"
+
 #include "../../../codegen/codegen-internal.h"
 namespace codegen
 {
@@ -65,8 +68,8 @@ static CodegenValue ldar_load(CodegenContext *e, CodegenLvalue *l,
                               cc::AstQualifiedType t)
 {
     cc::Context *c = e->compile_context;
-    int sz = atomic_sz(e, t), r, ra;
-    bool own;
+    int sz = atomic_sz(e, t), r = 0, ra = 0;
+    bool own = false;
 
     if (codegen_type_is_float(c, t))
         fpk(e, t);
@@ -97,8 +100,8 @@ static void stlr_store(CodegenContext *e, CodegenLvalue *l,
                        cc::AstQualifiedType t, CodegenValue *v)
 {
     cc::Context *c = e->compile_context;
-    int sz = atomic_sz(e, t), r, ra;
-    bool own;
+    int sz = atomic_sz(e, t), r = 0, ra = 0;
+    bool own = false;
     bool aggregate = codegen_type_is_aggregate(c, t);
 
     if (aggregate) {
@@ -167,8 +170,7 @@ static int bf_read_word(CodegenContext *e, const CodegenLvalue *l, int start,
     a64_record_emit_move_immediate(e, 1, out, 0);
     while (width) {
         int size = bf_piece(pos, width), bits = size * 8 - pos;
-        if (bits > width)
-            bits = width;
+        common::keep_min(bits, width);
         a64_lvalue_load(e, part, &u, size, 0);
         if (pos)
             a64_record_emit_bitfield(e, A64OpUbfm, 1, part, part, pos, 63);
@@ -189,8 +191,7 @@ static void bf_write_word(CodegenContext *e, const CodegenLvalue *l, int start,
     u.offset += (l->bit_offset + start) / 8;
     while (width) {
         int size = bf_piece(pos, width), bits = size * 8 - pos;
-        if (bits > width)
-            bits = width;
+        common::keep_min(bits, width);
         if (done)
             shift_imm(e, A64OpLsrv, 1, part, value, done);
         else
@@ -213,7 +214,7 @@ static void bf_extend_wide(CodegenContext *e, const CodegenLvalue *l,
                            CodegenValue *v)
 {
     if (l->width > 64) {
-        int selected;
+        int selected = 0;
         if (l->is_signed) {
             selected = A64OpSbfm;
         } else {
@@ -222,7 +223,7 @@ static void bf_extend_wide(CodegenContext *e, const CodegenLvalue *l,
         a64_record_emit_bitfield(e, selected, 1, v->register_high,
                                  v->register_high, 0, l->width - 65);
     } else {
-        int selected_2;
+        int selected_2 = 0;
         if (l->is_signed) {
             selected_2 = A64OpSbfm;
         } else {
@@ -240,7 +241,7 @@ static void bf_extend_wide(CodegenContext *e, const CodegenLvalue *l,
 
 static CodegenValue bf_load_wide(CodegenContext *e, const CodegenLvalue *l)
 {
-    int low;
+    int low = 0;
     if (l->width < 64) {
         low = static_cast<int>(l->width);
     } else {
@@ -271,8 +272,7 @@ static CodegenValue bf_load_big(CodegenContext *e, const CodegenLvalue *l,
     for (uint64_t off = 0; off < size; off += 8) {
         int bits = static_cast<int>(l->width) - static_cast<int>(off * 8);
         if (bits > 0) {
-            if (bits > 64)
-                bits = 64;
+            common::keep_min(bits, 64);
             int r = bf_read_word(e, l, static_cast<int>(off * 8), bits);
             if (off * 8 + static_cast<uint64_t>(bits) == l->width) {
                 if (l->is_signed) {
@@ -312,7 +312,7 @@ static CodegenValue load1(CodegenContext *e, CodegenLvalue *l,
 {
     cc::Context *c = e->compile_context;
     uint64_t size = codegen_type_size(c, t);
-    int r;
+    int r = 0;
 
     if (is_atomic_lv(e, l, t))
         return ldar_load(e, l, t);
@@ -365,7 +365,7 @@ static CodegenValue load1(CodegenContext *e, CodegenLvalue *l,
                 e, A64OpBfm, 1, r, h, l->bit_offset,
                 bits - 64 - 1); /* bfi r, h, #(64 - bitoff), #(bits - 64) */
             tfree(e, h);
-            int selected;
+            int selected = 0;
             if (l->is_signed) {
                 selected = A64OpSbfm;
             } else {
@@ -376,7 +376,7 @@ static CodegenValue load1(CodegenContext *e, CodegenLvalue *l,
         }
         r = treg(e);
         a64_lvalue_load(e, r, l, nb, 0);
-        int selected_2;
+        int selected_2 = 0;
         if (l->is_signed) {
             selected_2 = A64OpSbfm;
         } else {
@@ -442,8 +442,7 @@ static void store1(CodegenContext *e, CodegenLvalue *l, cc::AstQualifiedType t,
         int r = treg(e);
         for (unsigned bit = 0; bit < l->width; bit += 64) {
             unsigned bits = l->width - bit;
-            if (bits > 64)
-                bits = 64;
+            bits = std::min<unsigned int>(bits, 64);
             src.offset = bit / 8;
             a64_lvalue_load(e, r, &src, 8, 0);
             bf_write_word(e, l, static_cast<int>(bit), static_cast<int>(bits),
@@ -466,7 +465,7 @@ static void store1(CodegenContext *e, CodegenLvalue *l, cc::AstQualifiedType t,
 
         if (codegen_type_is_sve(c, t)) {
             /* the bytes of this vector length, through z31 or p15: ldr, str */
-            uint32_t z;
+            uint32_t z = 0;
             if (codegen_type_is_sve_predicate(c, t)) {
                 z = 15;
             } else {
@@ -545,7 +544,7 @@ static void store1(CodegenContext *e, CodegenLvalue *l, cc::AstQualifiedType t,
 
     if (l->is_bitfield && size == 16) {
         toreg2(e, v, l->is_signed);
-        int width_2;
+        int width_2 = 0;
         if (l->width < 64) {
             width_2 = static_cast<int>(l->width);
         } else {

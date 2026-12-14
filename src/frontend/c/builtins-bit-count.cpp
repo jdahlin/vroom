@@ -10,7 +10,7 @@ static uint32_t builtin_bit_count_fixed(cc::Context *c, int id, uint32_t x,
                                         bool wide, uint32_t loc)
 {
     cc::IdList args;
-    int fid;
+    int fid = 0;
     if (id == cc::CcBuiltinClzg) {
         if (wide) {
             fid = cc::CcBuiltinClzll;
@@ -69,7 +69,7 @@ CC_PRIVATE uint32_t builtin_bit_count_bitint(cc::Context *c, int id, uint32_t x,
         unsigned count = 0, words = (bits + 31) / 32;
         bool nonzero = false;
         for (unsigned j = 0; j < words; j++) {
-            unsigned i;
+            unsigned i = 0;
             if (id == cc::CcBuiltinClzg) {
                 i = words - 1 - j;
             } else {
@@ -82,13 +82,13 @@ CC_PRIVATE uint32_t builtin_bit_count_bitint(cc::Context *c, int id, uint32_t x,
             if (id == cc::CcBuiltinPopcountg)
                 count += static_cast<unsigned>(std::popcount(w));
             else if (w) {
-                unsigned int selected;
+                unsigned int selected = 0;
                 if (id == cc::CcBuiltinClzg) {
                     selected = static_cast<unsigned int>(std::countl_zero(w));
                 } else {
                     selected = static_cast<unsigned int>(std::countr_zero(w));
                 }
-                count += static_cast<unsigned>(selected);
+                count += selected;
                 break;
             } else
                 count += 32;
@@ -108,7 +108,7 @@ CC_PRIVATE uint32_t builtin_bit_count_bitint(cc::Context *c, int id, uint32_t x,
     cc::id_list_init(&found);
     uint32_t value = cc::lowering_local_new(
         c, &body, AST_QUALIFIED_TYPE_UNQUALIFIED(AST_NODE(x)->ty), x, loc);
-    uint32_t fb;
+    uint32_t fb = 0;
     if (fallback) {
         fb = cc::lowering_local_new(c, &body, cc::type_basic(cc::AstTypeInt),
                                     fallback, loc);
@@ -232,15 +232,15 @@ CC_PRIVATE uint32_t builtin_bit_count_generic(cc::Context *c, int id,
                                               uint32_t loc)
 {
     cc::IdList args;
-    uint32_t x, fb = 0;
-    cc::AstQualifiedType xt;
+    uint32_t x = 0, fb = 0;
+    cc::AstQualifiedType xt = 0;
 
     unsigned maxargs = 2;
     if (id == cc::CcBuiltinPopcountg)
         maxargs = 1;
     cc::builtin_arguments_parse(c, &args);
     if (!args.n || args.n > maxargs) {
-        unsigned int want;
+        unsigned int want = 0;
         if (args.n) {
             want = maxargs;
         } else {
@@ -283,7 +283,7 @@ CC_PRIVATE uint32_t builtin_bit_count_lower(cc::Context *c, int id, uint32_t x,
              width = bits > 64   ? 128
                      : bits > 32 ? 64
                                  : 32;
-    uint32_t r, pre, fbpre = 0;
+    uint32_t r = 0, pre = 0, fbpre = 0;
 
     if (bits > 128) {
         return cc::builtin_bit_count_bitint(c, id, x, fb, bits, loc);
@@ -308,19 +308,19 @@ CC_PRIVATE uint32_t builtin_bit_count_lower(cc::Context *c, int id, uint32_t x,
         if (id == cc::CcBuiltinPopcountg)
             r = cc::binary_build(c, lex::LexTokenPlus, low, high, loc);
         else {
-            uint32_t first;
+            uint32_t first = 0;
             if (id == cc::CcBuiltinClzg) {
                 first = hi;
             } else {
                 first = lo;
             }
-            uint32_t count;
+            uint32_t count = 0;
             if (id == cc::CcBuiltinClzg) {
                 count = high;
             } else {
                 count = low;
             }
-            uint32_t other;
+            uint32_t other = 0;
             if (id == cc::CcBuiltinClzg) {
                 other = low;
             } else {
@@ -341,7 +341,7 @@ CC_PRIVATE uint32_t builtin_bit_count_lower(cc::Context *c, int id, uint32_t x,
                 loc);
         }
     } else {
-        int selected;
+        int selected = 0;
         if (width == 64) {
             selected = cc::AstTypeUnsignedLongLong;
         } else {
@@ -372,7 +372,7 @@ CC_PRIVATE uint32_t builtin_rotate_build(cc::Context *c, const cc::Builtin *b,
                                          uint32_t loc)
 {
     cc::IdList args;
-    uint32_t prex, precount, pren;
+    uint32_t prex = 0, precount = 0, pren = 0;
 
     cc::builtin_arguments_parse(c, &args);
     if (args.n != 2) {
@@ -397,7 +397,7 @@ CC_PRIVATE uint32_t builtin_rotate_build(cc::Context *c, const cc::Builtin *b,
     unsigned bits = AST_TYPE_KIND(c, t) == cc::AstTypeBool
                         ? 1
                         : cc::type_integer_bits(c, t);
-    cc::AstQualifiedType work;
+    cc::AstQualifiedType work = 0;
     if (bits > 128) {
         work = t;
     } else {

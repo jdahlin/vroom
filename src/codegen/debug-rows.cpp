@@ -59,8 +59,8 @@ VPRIV bool codegen_debug_location_get(CodegenContext *e, uint32_t loc,
                                       uint32_t *file, uint32_t *line,
                                       uint32_t *col)
 {
-    const char *name;
-    uint32_t len;
+    const char *name = nullptr;
+    uint32_t len = 0;
 
     const cc::Context *c = e->compile_context;
 
@@ -82,7 +82,7 @@ VPRIV bool codegen_debug_location_get(CodegenContext *e, uint32_t loc,
 
 VPRIV void codegen_debug_row_add(CodegenContext *e, uint32_t loc)
 {
-    uint32_t file, line, col;
+    uint32_t file = 0, line = 0, col = 0;
     uint32_t inline_call = codegen::debug_location_decode(e, &loc);
 
     if (!e->is_reachable ||

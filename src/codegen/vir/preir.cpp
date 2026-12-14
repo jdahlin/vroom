@@ -29,7 +29,7 @@ VPRIV VNORETURN VCOLD void virbuild_fail(CodegenContext *e, const char *why)
 /* Each request invalidates earlier views into this worker's scratch storage. */
 VPRIV void *virbuild_pass_scratch_get(CodegenContext *e, uint64_t bytes)
 {
-    void *buf;
+    void *buf = nullptr;
     if (bytes <= SIZE_MAX) {
         buf = common::vscratch_get(&e->vir_builder->pass_scratch,
                                    static_cast<size_t>(bytes));
@@ -133,7 +133,7 @@ VPRIV uint32_t virbuild_label_block(CodegenContext *e, uint32_t l)
     VirbuildContext *V = e->vir_builder;
 
     if (l >= V->label_capacity) {
-        uint32_t nc;
+        uint32_t nc = 0;
         if (V->label_capacity) {
             nc = V->label_capacity;
         } else {

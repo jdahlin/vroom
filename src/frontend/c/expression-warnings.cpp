@@ -51,7 +51,7 @@ CC_PRIVATE void expression_runtime_warn(cc::Context *c, int op, uint32_t l,
     {
         cc::AstQualifiedType pt = cc::node_promoted_type(c, l);
         uint64_t w = cc::type_size(c, pt) * 8;
-        pp::DiagRecord *d;
+        pp::DiagRecord *d = nullptr;
         if (cv.i < 0) {
             d = cc::report_warning_begin(c, "shift-count-negative", true,
                                          nullptr, loc,
@@ -94,7 +94,7 @@ expression_logical_constant_warn(cc::Context *c, int op, uint32_t l, uint32_t r,
     pp::DiagRecord *d = cc::report_warning_begin(
                        c, "constant-logical-operand", true, nullptr, loc,
                        "use of logical '%s' with constant operand", o),
-                   *n;
+                   *n = nullptr;
 
     (void)v;
     if (!d)
@@ -190,12 +190,12 @@ CC_PRIVATE VCOLD VNOINLINE void expression_self_compare_warn(cc::Context *c,
 {
     bool t = op == lex::LexTokenEqualEqual || op == lex::LexTokenLessEqual ||
              op == lex::LexTokenGreaterEqual;
-    pp::DiagRecord *d;
+    pp::DiagRecord *d = nullptr;
 
     (void)l, (void)r;
     if (c->dead && c->fn)
         return;
-    const char *selected;
+    const char *selected = nullptr;
     if (t) {
         selected = "true";
     } else {
@@ -219,8 +219,8 @@ static void expression_operand_name(cc::Context *c, uint32_t n, char *b,
                                     size_t sz, size_t *k)
 {
     const cc::Node *x = AST_NODE(n = cc::node_without_implicit(c, n));
-    int l;
-    const char *nm;
+    int l = 0;
+    const char *nm = nullptr;
 
 #define CC_EXPRESSION_OPERAND_NAME_APPEND(p, len)                              \
     do {                                                                       \
@@ -248,7 +248,7 @@ static void expression_operand_name(cc::Context *c, uint32_t n, char *b,
         }
     }
 #undef CC_EXPRESSION_OPERAND_NAME_APPEND
-    size_t selected;
+    size_t selected = 0;
     if (*k < sz) {
         selected = *k;
     } else {
@@ -261,14 +261,14 @@ static void expression_operand_name(cc::Context *c, uint32_t n, char *b,
 CC_PRIVATE VCOLD VNOINLINE void
 expression_null_compare_warn(cc::Context *c, int op, uint32_t x, uint32_t nul)
 {
-    uint32_t n = cc::node_without_implicit(c, x), at;
+    uint32_t n = cc::node_without_implicit(c, x), at = 0;
     const cc::Node *y = AST_NODE(n);
-    const char *what;
+    const char *what = nullptr;
     bool fn = false, eq = op == lex::LexTokenEqualEqual;
     std::array<char, 160> nm;
     size_t nl = 0;
     pp::DiagSpan xr, nr = cc::node_range(c, nul);
-    pp::DiagRecord *d;
+    pp::DiagRecord *d = nullptr;
 
     if (y->op == cc::AstNodeAddress) {
         uint32_t in = cc::node_without_implicit(c, y->a);
@@ -303,13 +303,13 @@ expression_null_compare_warn(cc::Context *c, int op, uint32_t x, uint32_t nul)
                       cc::AstNodeDereference
                   ? 2
                   : 1;
-    const char *selected;
+    const char *selected = nullptr;
     if (eq) {
         selected = "equal";
     } else {
         selected = "not equal";
     }
-    const char *selected_2;
+    const char *selected_2 = nullptr;
     if (eq) {
         selected_2 = "false";
     } else {
@@ -360,13 +360,13 @@ expression_range_compare_warn(cc::Context *c, uint32_t n, int nk, uint32_t loc)
              os = cc::node_without_implicit(c, o);
     cc::AstQualifiedType ot = AST_NODE(os)->ty;
     cc::Value v, ov;
-    I128 lo, hi;
-    uint64_t w;
-    bool above, res;
+    I128 lo = 0, hi = 0;
+    uint64_t w = 0;
+    bool above = false, res = false;
     std::array<char, 48> vs;
     pp::DiagSpan orr = cc::node_range(c, os),
                  kr = cc::node_range(c, cc::node_without_implicit(c, k));
-    pp::DiagRecord *d;
+    pp::DiagRecord *d = nullptr;
 
     if (!cc::type_is_integer(c, ot) ||
         (cc::eval(c, os, &ov) && ov.kind == cc::CcValueInteger) ||
@@ -475,8 +475,8 @@ CC_PRIVATE void expression_overflow_warn(cc::Context *c, int op, uint32_t n,
                                          uint32_t sub1)
 {
     cc::Value a, b;
-    I128 v;
-    int bits;
+    I128 v = 0;
+    int bits = 0;
     cc::AstQualifiedType t = AST_NODE(n)->ty;
 
     if ((AST_NODE(sub0)->flags & cc::AstNodeFlagOverflowReported) ||
@@ -505,14 +505,14 @@ CC_PRIVATE void expression_overflow_warn(cc::Context *c, int op, uint32_t n,
     {
         std::array<char, 48> d;
         std::array<char, 64> o;
-        int64_t w;
+        int64_t w = 0;
         if (bits == 64) {
             w = static_cast<int64_t>(static_cast<uint64_t>(v));
         } else {
             w = static_cast<int64_t>(
                 static_cast<int32_t>(static_cast<uint32_t>(v)));
         }
-        uint64_t m;
+        uint64_t m = 0;
         if (w < 0) {
             m = -static_cast<uint64_t>(w);
         } else {

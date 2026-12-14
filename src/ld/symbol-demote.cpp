@@ -30,7 +30,8 @@ VPRIV void start_stop_symbols_define(ld::Context *ctx)
 {
     for (uint32_t i = 0; i < ctx->symbols.order.n; i++) {
         ld::GlobalSymbol *s = &ctx->symbols.globals[ctx->symbols.order.v[i]];
-        const char *n = ld::global_name(ctx, ctx->symbols.order.v[i]), *x;
+        const char *n = ld::global_name(ctx, ctx->symbols.order.v[i]),
+                   *x = nullptr;
 
         if (s->state != ld::LdSymbolStateUndefined ||
             !(x = ld::start_stop_section_name(n)))

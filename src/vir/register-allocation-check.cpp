@@ -237,7 +237,7 @@ static void alloc_check_block(vir::AllocChecker *c, uint32_t b, uint32_t *st,
         vir::Insn in = f->insns[i];
         vir::RegisterConstraint fx;
         vir::OperandIterator it;
-        uint32_t *p, n = 0;
+        uint32_t *p = nullptr, n = 0;
         bool swapped = false;
         std::array<uint8_t, 512> rr;
 
@@ -419,7 +419,7 @@ static void alloc_check_block(vir::AllocChecker *c, uint32_t b, uint32_t *st,
                         c, b, i, "result in register byte %u", r);
                 } else {
                     if ((fx.flags & vir::VirConstraintFlagTied) && n >= 1) {
-                        uint32_t first;
+                        uint32_t first = 0;
                         if (swapped && n >= 2) {
                             first = 1;
                         } else {
@@ -477,7 +477,7 @@ static void alloc_check_block(vir::AllocChecker *c, uint32_t b, uint32_t *st,
                         l = vir::alloc_check_parameter_location(
                             c, q,
                             o->operand_registers[o->block_offsets[to] + j]);
-                    uint32_t a;
+                    uint32_t a = 0;
                     if (in.op == vir::Op::Br) {
                         a = f->extra[in.c + j];
                     } else {
@@ -574,8 +574,9 @@ static uint32_t alloc_check_run(vir::Function *f,
                            .written_count = {0, 0},
                            .in_worklist = false,
                            .observer = observer};
-    uint32_t nb = f->block_count, *wl, nwl = 0, *st, *tmp, **ent, n = 0;
-    bool *seen, *inwl;
+    uint32_t nb = f->block_count, *wl = nullptr, nwl = 0, *st = nullptr,
+             *tmp = nullptr, **ent = nullptr, n = 0;
+    bool *seen = nullptr, *inwl = nullptr;
 
     if (!nb)
         return 0;

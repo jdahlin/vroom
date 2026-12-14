@@ -1796,7 +1796,7 @@ AnalysisResult SemanticAnalysis::declare_in_block_with_linkage(
                 return not_supported_because(declaration, "basic.link",
                                              "a block extern found through a "
                                              "using declaration or directive");
-            AnalysisResult r;
+            AnalysisResult r{};
             /* [over.dcl]/1 ff.: a function of another signature is another
                function of the name, an overload, which hides the outer
                scope's functions: [basic.scope.block]/2 */
@@ -1890,7 +1890,7 @@ AnalysisResult SemanticAnalysis::declare_in_block_with_linkage(
                                          "a block extern of a namespace member "
                                          "that lookup did not find");
         if (target) {
-            AnalysisResult r;
+            AnalysisResult r{};
             if (!matches(target, r))
                 return r;
         }

@@ -1,3 +1,5 @@
+#include <algorithm>
+
 /* pe-input.cpp: the PE linker's inputs (see the comment below). */
 
 namespace ld
@@ -185,7 +187,7 @@ static void pe_force_lazy(ld::PeSymbol *s)
 static ld::PeSymbol *pe_add_undefined(const char *name, size_t n, ld::PeFile *f,
                                       bool override_lazy)
 {
-    bool inserted;
+    bool inserted = false;
     ld::PeSymbol *s = pe_sym_insert(name, n, &inserted);
     s->used_in_regular = true;
     if (inserted || (s->kind == ld::PeSymLazyArchive && override_lazy)) {
@@ -199,7 +201,7 @@ static ld::PeSymbol *pe_add_undefined(const char *name, size_t n, ld::PeFile *f,
 
 static void pe_report_duplicate(ld::PeSymbol *existing, ld::PeFile *nf)
 {
-    const char *old;
+    const char *old = nullptr;
     if (existing->file) {
         old = pe_file_name(existing->file);
     } else {
@@ -223,7 +225,7 @@ static ld::PeSymbol *pe_add_regular(ld::PeFile *f, const char *name, size_t n,
                                     const uint8_t *cs, ld::PeChunk *c,
                                     uint32_t value)
 {
-    bool inserted;
+    bool inserted = false;
     ld::PeSymbol *s = pe_sym_insert(name, n, &inserted);
     s->used_in_regular = true;
     if (inserted || s->kind != ld::PeSymRegular) {
@@ -240,7 +242,7 @@ static ld::PeSymbol *pe_add_common(ld::PeFile *f, const char *name, size_t n,
                                    uint64_t size, const uint8_t *cs,
                                    ld::PeChunk *c)
 {
-    bool inserted;
+    bool inserted = false;
     ld::PeSymbol *s = pe_sym_insert(name, n, &inserted);
     s->used_in_regular = true;
     if (inserted ||
@@ -261,7 +263,7 @@ static ld::PeSymbol *pe_add_common(ld::PeFile *f, const char *name, size_t n,
 static ld::PeSymbol *pe_add_absolute(const char *name, size_t n, uint64_t va,
                                      const uint8_t *cs, ld::PeFile *f)
 {
-    bool inserted;
+    bool inserted = false;
     ld::PeSymbol *s = pe_sym_insert(name, n, &inserted);
     if (cs)
         s->used_in_regular = true;
@@ -281,7 +283,7 @@ static ld::PeSymbol *pe_add_absolute(const char *name, size_t n, uint64_t va,
 
 static ld::PeSymbol *pe_add_synthetic(const char *name, ld::PeChunk *c)
 {
-    bool inserted;
+    bool inserted = false;
     ld::PeSymbol *s = pe_sym_insert(name, strlen(name), &inserted);
     if (inserted || s->kind == ld::PeSymUndefined ||
         s->kind == ld::PeSymLazyArchive) {
@@ -295,7 +297,7 @@ static ld::PeSymbol *pe_add_synthetic(const char *name, ld::PeChunk *c)
 static ld::PeSymbol *pe_add_lazy(ld::PeArchive *a, const char *name,
                                  uint32_t offset)
 {
-    bool inserted;
+    bool inserted = false;
     ld::PeSymbol *s = pe_sym_insert(name, strlen(name), &inserted);
     if (inserted) {
         pe_sym_replace(s, ld::PeSymLazyArchive, nullptr);
@@ -473,8 +475,7 @@ static bool pe_obj_validate(ld::PeFile *f)
         const uint8_t *st =
             f->symtab + static_cast<size_t>(f->nsyms) * CoffSymbolSize;
         f->strtab_size = pe_rd32(st);
-        if (f->strtab_size < 4)
-            f->strtab_size = 4;
+        f->strtab_size = std::max<uint32_t>(f->strtab_size, 4);
         if (static_cast<uint64_t>(st - d) + f->strtab_size > size) {
             pe_error("%s: string table extends past the end of the file", fn);
             return false;
@@ -511,7 +512,7 @@ static bool pe_obj_validate(ld::PeFile *f)
                 /* //BASE64 */
                 for (int k = 2; k < 8 && h->name[k]; k++) {
                     char ch = h->name[k];
-                    int v;
+                    int v = 0;
                     if (ch >= 'A' && ch <= 'Z') {
                         v = ch - 'A';
                     } else if (ch >= 'a' && ch <= 'z') {
@@ -527,13 +528,13 @@ static bool pe_obj_validate(ld::PeFile *f)
                     }
                     if (v < 0)
                         ok = false;
-                    uint64_t selected;
+                    uint64_t selected = 0;
                     if (v < 0) {
                         selected = 0;
                     } else {
                         selected = static_cast<uint64_t>(v);
                     }
-                    off = off * 64 + static_cast<uint64_t>(selected);
+                    off = off * 64 + selected;
                 }
             } else
                 for (int k = 1; k < 8 && h->name[k]; k++) {
@@ -583,7 +584,7 @@ static ld::PeSymbol *pe_local_new(ld::PeFile *f, const uint8_t *cs,
                                   uint8_t kind)
 {
     auto *s = static_cast<ld::PeSymbol *>(pe_alloc(sizeof(ld::PeSymbol)));
-    size_t n;
+    size_t n = 0;
     const char *name = pe_obj_symbol_name(f, cs, &n);
     s->name =
         name; /* (into the mapped file: not NUL-terminated for 8-byte short names) */
@@ -615,7 +616,7 @@ static ld::PeSymbol *pe_create_regular(ld::PeFile *f, const uint8_t *cs)
     if (sc == PE_PENDING_COMDAT)
         sc = nullptr;
     if (cs[16] == ImageSymClassExternal) {
-        size_t n;
+        size_t n = 0;
         const char *name = pe_obj_symbol_name(f, cs, &n);
         if (sc)
             return pe_add_regular(f, name, n, cs, sc, pe_rd32(cs + 8));
@@ -706,7 +707,7 @@ static bool pe_obj_parse(ld::PeFile *f)
                      fn, i);
             return false;
         }
-        size_t nlen;
+        size_t nlen = 0;
         const char *name = pe_obj_symbol_name(f, cs, &nlen);
         if (pe_error_count)
             return false;
@@ -768,10 +769,10 @@ static bool pe_obj_parse(ld::PeFile *f)
             const uint8_t *def = comdat_defs[secnum];
             comdat_defs[secnum] = nullptr;
             uint8_t selection = def[14];
-            ld::PeSymbol *leader;
-            bool prevailing;
+            ld::PeSymbol *leader = nullptr;
+            bool prevailing = false;
             if (sc == ImageSymClassExternal) {
-                bool inserted;
+                bool inserted = false;
                 leader = pe_sym_insert(name, nlen, &inserted);
                 leader->used_in_regular = true;
                 if (inserted || leader->kind != ld::PeSymRegular) {
@@ -865,7 +866,7 @@ static bool pe_obj_parse(ld::PeFile *f)
             ld::PeChunk *pc = f->sparse[secnum];
             if (prevailing && pc && (pc->chars & ImageScnMemExecute)) {
                 const char *dollar = strchr(pc->name, '$');
-                const char *suffix;
+                const char *suffix = nullptr;
                 if (dollar) {
                     suffix = dollar + 1;
                 } else {
@@ -926,9 +927,9 @@ static bool pe_obj_parse(ld::PeFile *f)
                 pe_read_associative(f, static_cast<uint32_t>(secnum), parent);
             } else {
                 /* MinGW: .pdata$F, .xdata$F, .eh_frame$F belong to the prevailing .text$F (lld maybeAssociateSEHForMingw) */
-                size_t nlen;
+                size_t nlen = 0;
                 const char *nm = pe_obj_symbol_name(f, cs, &nlen);
-                size_t pre;
+                size_t pre = 0;
                 if (nlen > 7 &&
                     (!memcmp(nm, ".pdata$", 7) || !memcmp(nm, ".xdata$", 7))) {
                     pre = 7;
@@ -991,7 +992,7 @@ static bool pe_obj_parse(ld::PeFile *f)
 
 static ld::PeSymbol *pe_add_import_data(const char *name, ld::PeFile *f)
 {
-    bool inserted;
+    bool inserted = false;
     ld::PeSymbol *s = pe_sym_insert(name, strlen(name), &inserted);
     s->used_in_regular = true;
     if (inserted || s->kind == ld::PeSymUndefined ||
@@ -1027,7 +1028,7 @@ static bool pe_import_parse(ld::PeFile *f)
         return false;
     }
     const char *dll = z1 + 1;
-    const void *selected;
+    const void *selected = nullptr;
     if (dll < end) {
         selected = memchr(dll, 0, static_cast<size_t>(end - dll));
     } else {
@@ -1069,7 +1070,7 @@ static bool pe_import_parse(ld::PeFile *f)
     }
     case ImportNameExportas: {
         const char *x = z2 + 1;
-        const void *selected_2;
+        const void *selected_2 = nullptr;
         if (x < end) {
             selected_2 = memchr(x, 0, static_cast<size_t>(end - x));
         } else {
@@ -1096,7 +1097,7 @@ static bool pe_import_parse(ld::PeFile *f)
     if (f->import_type == ImportConst)
         (void)pe_add_import_data(name, f);
     if (f->import_type == ImportCode) {
-        bool inserted;
+        bool inserted = false;
         ld::PeSymbol *s = pe_sym_insert(name, strlen(name), &inserted);
         s->used_in_regular = true;
         if (inserted || s->kind == ld::PeSymUndefined ||
@@ -1144,7 +1145,7 @@ static bool pe_archive_member(ld::PeArchive *a, uint32_t off,
     char sz[11];
     memcpy(sz, h + 48, 10);
     sz[10] = 0;
-    char *e;
+    char *e = nullptr;
     unsigned long long n = strtoull(sz, &e, 10);
     while (*e == ' ')
         e++;
@@ -1198,8 +1199,8 @@ static ld::PeArchive *pe_archive_open(const char *path, const uint8_t *data,
     /* the special members: "/" (once or twice) and "//" */
     for (int k = 0; k < 3 && off + 60 <= size; k++) {
         const uint8_t *h = data + off;
-        const uint8_t *body;
-        size_t n;
+        const uint8_t *body = nullptr;
+        size_t n = 0;
         if (!pe_archive_member(a, off, &body, &n, nullptr))
             return nullptr;
         if (h[0] == '/' && h[1] == ' ') {
@@ -1235,7 +1236,7 @@ static ld::PeArchive *pe_archive_open(const char *path, const uint8_t *data,
         const char *names = reinterpret_cast<const char *>(idx) +
                             static_cast<size_t>(n) * 2,
                    *nend = reinterpret_cast<const char *>(second) + second_size;
-        size_t __nmemb;
+        size_t __nmemb = 0;
         if (n) {
             __nmemb = n;
         } else {
@@ -1246,7 +1247,7 @@ static ld::PeArchive *pe_archive_open(const char *path, const uint8_t *data,
         if (!a->symbols)
             pe_oom();
         for (uint32_t i = 0; i < n; i++) {
-            const void *selected;
+            const void *selected = nullptr;
             if (names < nend) {
                 selected = memchr(names, 0, static_cast<size_t>(nend - names));
             } else {
@@ -1272,7 +1273,7 @@ static ld::PeArchive *pe_archive_open(const char *path, const uint8_t *data,
         const char *names = reinterpret_cast<const char *>(first) + 4 +
                             static_cast<size_t>(n) * 4,
                    *nend = reinterpret_cast<const char *>(first) + first_size;
-        size_t __nmemb_2;
+        size_t __nmemb_2 = 0;
         if (n) {
             __nmemb_2 = n;
         } else {
@@ -1283,7 +1284,7 @@ static ld::PeArchive *pe_archive_open(const char *path, const uint8_t *data,
         if (!a->symbols)
             pe_oom();
         for (uint32_t i = 0; i < n; i++) {
-            const void *selected_2;
+            const void *selected_2 = nullptr;
             if (names < nend) {
                 selected_2 =
                     memchr(names, 0, static_cast<size_t>(nend - names));
@@ -1311,7 +1312,7 @@ static bool pe_archive_seen_insert(ld::PeArchive *a, uint32_t off)
 {
     uint32_t key = off + 1;
     if (a->seen_count * 2 >= a->seen_capacity) {
-        uint32_t ncap;
+        uint32_t ncap = 0;
         if (a->seen_capacity) {
             ncap = a->seen_capacity * 2;
         } else {

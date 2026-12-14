@@ -1,6 +1,8 @@
 /* The walker's lowering interface for inline assembly with operands (arm64
    and x86-64): an asm instruction whose operands the builder fixes to
    registers (SPEC-vir.md 8.6, 15.10; the descriptors in preir.h) */
+#include <algorithm>
+#include "common/keep-extremum.h"
 #include <array>
 #include <bit>
 #include "common/literal.h"
@@ -199,7 +201,7 @@ uint32_t asm_x87_address(CodegenContext *e, uint32_t en)
 
     if (codegen_type_size(c, t) > 8 && N(en)->op == cc::AstNodeFloatNumber) {
         /* a long double constant: its x87 bytes in a slot */
-        U128 q;
+        U128 q = 0;
         std::array<uint8_t, 10> bytes;
         std::array<uint64_t, 2> image = {0, 0};
 
@@ -255,7 +257,7 @@ void asm_output_store(CodegenContext *e, const AsmPlan *o, uint32_t v)
         virbuild_vector_store(e, v, o->type, &o->lvalue);
         return;
     }
-    int name;
+    int name = 0;
     if (o->kind == A64AsmOperandVectorRegister)
         name = virbuild_ftreg(e);
     else
@@ -328,8 +330,7 @@ void asm_alternative_choose(CodegenContext *e, const AstAsmStatement *a,
         unsigned count = 1;
         for (const char *p = c->strs[a->ops[i].constraint - 1].s; *p; p++)
             count += *p == ',';
-        if (count > alternatives)
-            alternatives = count;
+        common::keep_max(alternatives, count);
     }
     for (unsigned alt = 0; alt < alternatives; alt++) {
         bool valid = true;
@@ -491,7 +492,7 @@ uint32_t asm_vector_value(CodegenContext *e, uint32_t en, vir::Type vt,
                           int lane)
 {
     CodegenValue v = virbuild_walk_value_emit(e, en);
-    uint32_t x;
+    uint32_t x = 0;
 
     if (lane) {
         int r = virbuild_walk_value_to_register(e, &v);
@@ -1064,7 +1065,7 @@ VPRIV bool virbuild_asm_operands(CodegenContext *e, uint32_t index)
             !reg_ok && !mem_ok && strpbrk(cs, "iInJKLMN") &&
             codegen_type_is_integer(c, o->ast_type)) {
             /* not a constant expression, but every bit known (clang: LLVM's known bits) */
-            uint64_t known, bits;
+            uint64_t known = 0, bits = 0;
             int w = static_cast<int>(codegen_type_size(c, o->ast_type)) * 8;
             uint64_t all = ~0ull;
             if (w < 64)
@@ -1163,7 +1164,7 @@ VPRIV bool virbuild_asm_operands(CodegenContext *e, uint32_t index)
             continue;
         }
         if (o->kind == A64AsmOperandSve) {
-            uint32_t n;
+            uint32_t n = 0;
             if (o->bits & VIR_ASM_SVE_PREDICATE) {
                 n = sve_predicates++;
                 if (n >= 8)

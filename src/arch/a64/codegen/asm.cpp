@@ -46,7 +46,7 @@ VPRIV void a64_asm_template_append(CodegenContext *e, common::Tbuf *rb,
     const char *tp = c->strs[a->tmpl - 1].s;
     uint32_t nops = a->nout + a->nin;
     bool basic = nops == 0 && a->nclob == 0 && a->nlabel == 0;
-    uint64_t uniq;
+    uint64_t uniq = 0;
 
     /* %=: unique in the object and the same with any thread count: the
 	   function's symbol and the place among its emitted asms that use %=
@@ -90,7 +90,7 @@ VPRIV void a64_asm_template_append(CodegenContext *e, common::Tbuf *rb,
                 mod = *p++;
             if (*p == '[') {
                 const char *q = strchr(p, ']');
-                uint32_t len;
+                uint32_t len = 0;
                 if (q) {
                     len = static_cast<uint32_t>(q - p - 1);
                 } else {
@@ -151,16 +151,18 @@ VPRIV void a64_asm_template_append(CodegenContext *e, common::Tbuf *rb,
                         common::vtext_unsigned_append(rb, o->register_number);
                         break;
                     }
-                    char selected;
-                    if (mod == 'q' || mod == 'd' || mod == 's' || mod == 'h' ||
-                        mod == 'b') {
-                        selected = mod;
-                    } else {
-                        selected = 'v';
+                    {
+                        char selected = 0;
+                        if (mod == 'q' || mod == 'd' || mod == 's' ||
+                            mod == 'h' || mod == 'b') {
+                            selected = mod;
+                        } else {
+                            selected = 'v';
+                        }
+                        common::vtext_char_append(rb, selected);
+                        common::vtext_unsigned_append(rb, o->register_number);
+                        break;
                     }
-                    common::vtext_char_append(rb, selected);
-                    common::vtext_unsigned_append(rb, o->register_number);
-                    break;
                 case A64AsmOperandRegister:
                     if (mod == 'H' && o->is_wide) {
                         a64_register_name_append(rb, o->value.register_high, 1);
@@ -187,7 +189,7 @@ VPRIV void a64_asm_template_append(CodegenContext *e, common::Tbuf *rb,
                             c, rb, o->value.reference,
                             static_cast<int64_t>(o->value.integer));
                     } else { /* clang prints a bare number, as the assembler reads it */
-                        int64_t selected_2;
+                        int64_t selected_2 = 0;
                         if (mod == 'n') {
                             selected_2 =
                                 -static_cast<int64_t>(o->value.integer);

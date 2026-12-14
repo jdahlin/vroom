@@ -141,8 +141,8 @@ bool unwritten(const vir::Function *f, uint32_t b, uint32_t at)
 bool possible(const vir::Function *f, uint32_t v, uint32_t b, uint32_t at,
               uint32_t size, uint64_t align, int depth, uint32_t *leaves)
 {
-    uint32_t slot, j = 0;
-    int64_t offset;
+    uint32_t slot = 0, j = 0;
+    int64_t offset = 0;
 
     v = pointer_of(f, v);
     if (vir::alias::slot_address(f, v, &slot, &offset)) {
@@ -412,7 +412,7 @@ void mark(uint32_t *n, uint32_t v)
 void mark_operands(vir::Function *f, uint32_t *n, uint32_t i)
 {
     vir::OperandIterator it;
-    const uint32_t *p;
+    const uint32_t *p = nullptr;
 
     vir::operand_iterator_init(&it, f, &f->insns[i], false);
     while ((p = vir::operand_iterator_next(&it)))

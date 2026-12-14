@@ -27,7 +27,7 @@ CC_PRIVATE void unused_variables_report(cc::Context *c, uint32_t m)
 
     for (uint32_t i = m; i < c->nsstack; i++) {
         cc::Sym *y = &c->syms[c->sstack[i]];
-        const Attrs *a;
+        const Attrs *a = nullptr;
         if (y->attrs) {
             a = &c->attr[y->attrs];
         } else {
@@ -101,7 +101,7 @@ CC_PRIVATE void unused_statics_report(cc::Context *c)
         }
     for (uint32_t i = 1; i < c->nsym; i++) {
         const cc::Sym *y = &c->syms[i];
-        uint32_t at;
+        uint32_t at = 0;
         bool ref = false, used = false, skip = false,
              fn = y->kind == cc::AstSymbolFunction;
 
@@ -112,7 +112,7 @@ CC_PRIVATE void unused_statics_report(cc::Context *c)
             continue;
         for (uint32_t s = i; s; s = c->syms[s].next) {
             const cc::Sym *z = &c->syms[s];
-            const Attrs *a;
+            const Attrs *a = nullptr;
             if (z->attrs) {
                 a = &c->attr[z->attrs];
             } else {
@@ -190,7 +190,7 @@ CC_PRIVATE void unused_typedefs_report(cc::Context *c)
         return;
     for (uint32_t i = 1; i < c->nsym; i++) {
         const cc::Sym *y = &c->syms[i];
-        const Attrs *a;
+        const Attrs *a = nullptr;
         if (y->attrs) {
             a = &c->attr[y->attrs];
         } else {

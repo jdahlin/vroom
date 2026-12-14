@@ -1,4 +1,6 @@
 /* vcc front end: -Warray-bounds and its text art */
+#include <algorithm>
+#include "common/keep-extremum.h"
 #include <array>
 #include "common/attributes.h"
 #include "cc-internal.h"
@@ -49,7 +51,8 @@ array_bounds_art_draw(cc::Context *c, pp::DiagRecord *d, const char *nm,
                              u ? "\xe2\x94\x98" : "+"}};
     std::array<long long, 8> cell;
     std::array<bool, 8> dots = {false};
-    int nc = 0, w = 5, oob = -1, gap = 0, col = 0, ab = -1, ae = 0, ob = 0, ll;
+    int nc = 0, w = 5, oob = -1, gap = 0, col = 0, ab = -1, ae = 0, ob = 0,
+        ll = 0;
     std::array<char, 2048> buf;
     std::array<char, 160> t;
     cc::ArrayBoundsArt a = {.s = buf.data(), .n = 0, .cap = sizeof buf};
@@ -70,9 +73,7 @@ array_bounds_art_draw(cc::Context *c, pp::DiagRecord *d, const char *nm,
     for (auto entry : common::vspan(cell.data(), nc)) {
         int l = snprintf(t.data(), sizeof t, "[%lld]", entry) + 2;
 
-        if (l > w) {
-            w = l;
-        }
+        common::keep_max(w, l);
     }
     /* top, names, bottom: two groups (the array, the index's cell), "..." between when apart */
     for (int row = 0; row < 3; row++) {
@@ -82,7 +83,7 @@ array_bounds_art_draw(cc::Context *c, pp::DiagRecord *d, const char *nm,
                  last = k == nc - 1 || k + 1 == oob || k == oob;
 
             if (first && k) {
-                const char *selected;
+                const char *selected = nullptr;
                 if (!gap) {
                     selected = " ";
                 } else if (row == 1) {
@@ -102,7 +103,7 @@ array_bounds_art_draw(cc::Context *c, pp::DiagRecord *d, const char *nm,
             else if (ab < 0)
                 ab = col;
             if (row == 1) {
-                int l;
+                int l = 0;
                 if (dots[static_cast<size_t>(k)]) {
                     l = snprintf(t.data(), sizeof t, "...");
                 } else {
@@ -120,7 +121,7 @@ array_bounds_art_draw(cc::Context *c, pp::DiagRecord *d, const char *nm,
                 if (first)
                     cc::array_bounds_art_append(&a, cn[row / 2][0]);
                 cc::array_bounds_art_repeat(&a, h, w);
-                int selected_2;
+                int selected_2 = 0;
                 if (last) {
                     selected_2 = 2;
                 } else {
@@ -144,7 +145,7 @@ array_bounds_art_draw(cc::Context *c, pp::DiagRecord *d, const char *nm,
     if (ae - ab >= ll + 4) {
         int l = (ae - ab - ll - 2) / 2;
 
-        const char *selected_3;
+        const char *selected_3 = nullptr;
         if (u) {
             selected_3 = "\xe2\x95\xb0";
         } else {
@@ -154,7 +155,7 @@ array_bounds_art_draw(cc::Context *c, pp::DiagRecord *d, const char *nm,
         cc::array_bounds_art_repeat(&a, h, l);
         cc::array_bounds_art_append(&a, t.data());
         cc::array_bounds_art_repeat(&a, h, ae - ab - ll - 2 - l);
-        const char *selected_4;
+        const char *selected_4 = nullptr;
         if (u) {
             selected_4 = "\xe2\x95\xaf";
         } else {
@@ -189,10 +190,10 @@ array_bounds_art_draw(cc::Context *c, pp::DiagRecord *d, const char *nm,
 CC_PRIVATE void array_bounds_warn(cc::Context *c, uint32_t n, bool addr)
 {
     const cc::Node *x = AST_NODE(n);
-    uint32_t a, s = 0;
-    const cc::Ctype *at;
+    uint32_t a = 0, s = 0;
+    const cc::Ctype *at = nullptr;
     cc::Value cv;
-    I128 i;
+    I128 i = 0;
 
     if (x->op != cc::AstNodeIndex ||
         (x->flags & cc::AstNodeFlagBoundsChecked) || c->dead)
@@ -219,7 +220,7 @@ CC_PRIVATE void array_bounds_warn(cc::Context *c, uint32_t n, bool addr)
     {
         std::array<pp::DiagSpan, 2> r = {cc::node_range(c, a),
                                          cc::node_range(c, x->b)};
-        pp::DiagRecord *d;
+        pp::DiagRecord *d = nullptr;
 
         if (i < 0)
             d = cc::report_warning_begin(
@@ -237,10 +238,10 @@ CC_PRIVATE void array_bounds_warn(cc::Context *c, uint32_t n, bool addr)
             return;
         pp::diag_record_label_add(c->p, d, r[1].b, r[1].e, nullptr);
         if (pp::diag_art_style(c->p) && i > -(1LL << 40) && i < (1LL << 40)) {
-            size_t len;
+            size_t len = 0;
             const char *src = pp::source_text(c->p, r[0].b, r[0].e, &len);
             int m = 0;
-            const char *nm;
+            const char *nm = nullptr;
             if (s) {
                 nm = cc::identifier_name(c->syms[s].name, &m);
             } else {
@@ -257,10 +258,10 @@ CC_PRIVATE void array_bounds_warn(cc::Context *c, uint32_t n, bool addr)
                     cc::tyname(c, at->base));
         }
         if (s) {
-            int m;
+            int m = 0;
             const char *nm = cc::identifier_name(c->syms[s].name, &m);
 
-            uint32_t selected;
+            uint32_t selected = 0;
             if (c->syms[s].ple) {
                 selected = c->syms[s].plb;
             } else {
@@ -271,7 +272,7 @@ CC_PRIVATE void array_bounds_warn(cc::Context *c, uint32_t n, bool addr)
         } else { /* a member */
             const cc::Field *f =
                 &c->types.tags[AST_NODE(a)->b].f[AST_NODE(a)->c];
-            int m;
+            int m = 0;
             const char *nm = cc::identifier_name(f->name, &m);
             uint32_t at0 = f->loc;
             size_t len = 0;

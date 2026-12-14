@@ -70,7 +70,7 @@ VPRIV void a64_unreachable_remove(CodegenContext *e)
 #undef A64_NEXT
     A64UnreachableDebug d = {.context = e, .cursor = 0};
 
-    void (*remap)(void *, uint32_t, uint32_t);
+    void (*remap)(void *, uint32_t, uint32_t) = nullptr;
     if (e->debug_row_count) {
         remap = a64_unreachable_remap;
     } else {

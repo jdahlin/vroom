@@ -14,6 +14,8 @@
  * The CFG includes invoke's edges to landing pads; a call that returns twice
  * is the caller's to see (it passes everything apart).
  */
+#include <algorithm>
+#include "common/keep-extremum.h"
 #include <bit>
 #include "vir-internal.h"
 #include "common/span.h"
@@ -82,8 +84,7 @@ static void slot_colour_clique(SlotColourScratch *x, const uint64_t *m,
 {
     for (uint32_t k = 0; k < w; k++)
         for (uint64_t bits = m[k]; bits; bits &= bits - 1) {
-            uint32_t s = k * 64 + static_cast<uint32_t>(std::countr_zero(
-                                      static_cast<uint64_t>(bits)));
+            uint32_t s = k * 64 + static_cast<uint32_t>(std::countr_zero(bits));
 
             slot_colour_or(&x->interfere[static_cast<size_t>(s) * w], m, w);
         }
@@ -96,10 +97,10 @@ uint32_t slot_colour(vir::Function *f, const uint8_t *apart, uint32_t *group,
     uint32_t n = f->slot_count, nb = f->block_count, ni = f->insn_count,
              w = (n + 63) / 64, nsucc = 0, longest = 0, groups = 0;
     SlotColourScratch x = {};
-    bool changed;
-    uint64_t *memory;
-    uint32_t *lists;
-    size_t words;
+    bool changed = false;
+    uint64_t *memory = nullptr;
+    uint32_t *lists = nullptr;
+    size_t words = 0;
 
     slot_colour_identity(f, group, group_size, group_align);
     if (alone)
@@ -109,8 +110,7 @@ uint32_t slot_colour(vir::Function *f, const uint8_t *apart, uint32_t *group,
     for (uint32_t b = 0; b < nb; b++) {
         uint32_t t = vir::block_terminator(f, b);
 
-        if (f->blocks[b].insn_count > longest)
-            longest = f->blocks[b].insn_count;
+        common::keep_max(longest, f->blocks[b].insn_count);
         if (t && vir::opcode_is_terminator(f->insns[t].op)) {
             vir::Insn in = f->insns[t];
             vir::OperandIterator it;
@@ -157,7 +157,7 @@ uint32_t slot_colour(vir::Function *f, const uint8_t *apart, uint32_t *group,
         if (t && vir::opcode_is_terminator(f->insns[t].op)) {
             vir::Insn in = f->insns[t];
             vir::OperandIterator it;
-            uint32_t *p;
+            uint32_t *p = nullptr;
 
             vir::operand_iterator_init(&it, f, &in, true);
             while ((p = vir::operand_iterator_next(&it)))
@@ -177,7 +177,7 @@ uint32_t slot_colour(vir::Function *f, const uint8_t *apart, uint32_t *group,
         for (uint32_t i = f->constant_count; i < ni; i++) {
             vir::Insn in = f->insns[i];
             vir::OperandIterator it;
-            uint32_t *p, out;
+            uint32_t *p = nullptr, out = 0;
 
             if (vir::opcode_is_constant(in.op))
                 continue;
@@ -206,14 +206,14 @@ uint32_t slot_colour(vir::Function *f, const uint8_t *apart, uint32_t *group,
     for (uint32_t i = f->constant_count; i < ni; i++) {
         vir::Insn in = f->insns[i];
         vir::OperandIterator it;
-        uint32_t *p, out;
+        uint32_t *p = nullptr, out = 0;
 
         if (vir::opcode_is_constant(in.op))
             continue;
         vir::operand_iterator_init(&it, f, &in, false);
         while ((p = vir::operand_iterator_next(&it))) {
-            const uint64_t *m;
-            int kind;
+            const uint64_t *m = nullptr;
+            int kind = 0;
 
             if (*p >= ni)
                 continue;
@@ -341,7 +341,7 @@ uint32_t slot_colour(vir::Function *f, const uint8_t *apart, uint32_t *group,
                 groups++;
             }
         for (uint32_t i = 0; i < m; i++) {
-            uint32_t s = x.order[i], g;
+            uint32_t s = x.order[i], g = 0;
             const uint64_t *intf = &x.interfere[static_cast<size_t>(s) * w];
 
             for (g = 0; g < groups; g++) {
@@ -361,10 +361,8 @@ uint32_t slot_colour(vir::Function *f, const uint8_t *apart, uint32_t *group,
             }
             group[s] = g;
             x.members[static_cast<size_t>(g) * w + s / 64] |= 1ull << (s % 64);
-            if (f->slot[s].size > group_size[g])
-                group_size[g] = f->slot[s].size;
-            if (f->slot[s].align > group_align[g])
-                group_align[g] = f->slot[s].align;
+            common::keep_max(group_size[g], f->slot[s].size);
+            common::keep_max(group_align[g], f->slot[s].align);
         }
     }
     free(memory);

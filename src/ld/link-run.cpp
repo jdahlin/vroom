@@ -67,7 +67,7 @@ VPRIV int link_run(ld::Context *ctx, int argc, char **argv)
     }
     ld::global_table_init(ctx);
     if (ctx->options.script) {
-        size_t n;
+        size_t n = 0;
         uint8_t *b = ld::file_map(ctx, ctx->options.script, &n);
         if (!b)
             return 1;
@@ -154,7 +154,7 @@ VPRIV int link_run(ld::Context *ctx, int argc, char **argv)
             if (object->file_bytes && object->first_global_index)
                 object->local_ifunc = static_cast<std::atomic<uint8_t> *>(
                     calloc(object->first_global_index, 1));
-    void (*selected)(void *, size_t);
+    void (*selected)(void *, size_t) = nullptr;
     if (ctx->inputs.x86) {
         selected = ld::x64_ld_relocation_scan;
     } else {

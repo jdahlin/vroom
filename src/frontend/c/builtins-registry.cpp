@@ -21,7 +21,7 @@ CC_PRIVATE void builtin_arity_check(cc::Context *c, uint32_t loc, unsigned want,
                  1])) /* the ')' was missing (cc_builtin_arguments_parse): said */
         return;
 
-    const char *selected;
+    const char *selected = nullptr;
     if (have < want) {
         selected = "few";
     } else {
@@ -1756,7 +1756,7 @@ CC_PRIVATE void builtin_table_init()
         }
         size_t l = strlen(cc::builtin_table[i].name);
         char *s = static_cast<char *>(malloc(l + 17));
-        uint32_t id;
+        uint32_t id = 0;
 
         memcpy(s, cc::builtin_table[i].name, l);
         memset(s + l, 0, 17);
@@ -1805,7 +1805,7 @@ static const cc::Builtin *builtin_stencil_search(uint32_t id)
 CC_PRIVATE const cc::Builtin *builtin_lookup(uint32_t id)
 {
     uint32_t *pg = cc::builtin_directory[id >> CC_DIRECTORY_BITS];
-    uint32_t i;
+    uint32_t i = 0;
     if (pg) {
         i = pg[id & (CC_DIRECTORY_PAGE - 1)];
     } else {

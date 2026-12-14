@@ -43,7 +43,7 @@ bool redundant_extensions_constant(const vir::Function *f, uint32_t v,
 /* whether y may be removed: an ext of the same integer type, or an and with a constant */
 bool redundant_extensions_candidate(const vir::Function *f, const vir::Insn *y)
 {
-    uint64_t k;
+    uint64_t k = 0;
 
     if (!redundant_extensions_integer(y->type))
         return false;
@@ -74,7 +74,7 @@ uint32_t redundant_extensions_rule(const vir::Function *f, const vir::Insn *y,
         return 0;
     }
     /* R3 */
-    uint64_t k;
+    uint64_t k = 0;
     uint32_t a = y->a;
 
     if (!redundant_extensions_constant(f, y->b, &k)) {
@@ -114,7 +114,7 @@ bool redundant_extensions_run(vir::Function *f, vir::PassContext *ctx)
         for (uint32_t i = kb->first; i < kb->first + kb->insn_count; i++) {
             vir::Insn *y = &f->insns[i];
             vir::OperandIterator it;
-            uint32_t *p;
+            uint32_t *p = nullptr;
 
             if (y->op == vir::Op::Nop)
                 continue;

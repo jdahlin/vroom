@@ -187,8 +187,10 @@ namespace ast
 struct Node {
     uint32_t i = 0;
     constexpr Node() = default;
-    constexpr Node(decltype(nullptr))
+    constexpr Node(int zero)
     {
+        if (zero != 0)
+            literal_zero_required();
     }
     explicit constexpr Node(uint32_t i) : i(i)
     {

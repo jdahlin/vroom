@@ -26,6 +26,8 @@
  */
 #include "common/attributes.h"
 #include "port/sync.h"
+#include <algorithm>
+#include "common/keep-extremum.h"
 #include <array>
 #include "common/literal.h"
 #include "../walk/walk.h"
@@ -635,8 +637,7 @@ static void virbuild_pass_read_cost_measure()
     for (int r = 0; r < 8; r++) {
         port::Perf a = port::performance_now(), b = port::performance_now();
 
-        if (port::performance_subtract(b, a).ins < best)
-            best = port::performance_subtract(b, a).ins;
+        common::keep_min(best, port::performance_subtract(b, a).ins);
     }
     virbuild_pass_read_cost = best;
 }
@@ -647,7 +648,7 @@ static void virbuild_dump_after_read(VirbuildPassSwitch *w, const char *s)
 {
     const char *at = strchr(s, '@');
     size_t n = strlen(s);
-    uint32_t canon = virbuild_pass_switch_find("canon", 5), i;
+    uint32_t canon = virbuild_pass_switch_find("canon", 5), i = 0;
 
     if (at) {
         n = static_cast<size_t>(at - s);
@@ -676,7 +677,7 @@ VPRIV void virbuild_pass_switch_read(VirbuildPassSwitch *w, const char *s,
             off |= 1ull << i;
     while (s && *s) {
         const char *e = strchr(s, ',');
-        size_t n;
+        size_t n = 0;
 
         if (!e)
             e = s + strlen(s);
@@ -745,7 +746,7 @@ VPRIV void virbuild_pass_switch_read(VirbuildPassSwitch *w, const char *s,
     /* every pass that runs finds the facts it needs, whichever conditional rows run */
     for (uint32_t i = 0; i < VIRBUILD_PASS_COUNT; i++) {
         const VirbuildPass *p = &virbuild_passes[i];
-        uint32_t after;
+        uint32_t after = 0;
 
         if (w->skip >> i & 1)
             continue;
@@ -888,7 +889,7 @@ static VirbuildPassTu *virbuild_pass_counts_find(CodegenUnit *E)
         if (virbuild_pass_count_units[i].E == E)
             return &virbuild_pass_count_units[i];
     if (vir_count_n == virbuild_pass_count_capacity) {
-        uint32_t nc;
+        uint32_t nc = 0;
         if (virbuild_pass_count_capacity) {
             nc = 2 * virbuild_pass_count_capacity;
         } else {
@@ -909,7 +910,7 @@ static VirbuildPassTu *virbuild_pass_counts_find(CodegenUnit *E)
 static void virbuild_pass_count_add(CodegenUnit *E, uint32_t row, bool ran,
                                     bool changed, uint64_t ins, bool checked)
 {
-    VirbuildPassTu *t;
+    VirbuildPassTu *t = nullptr;
 
     port::mutex_lock(&virbuild_pass_count_mutex);
     t = virbuild_pass_counts_find(E);
@@ -924,7 +925,7 @@ static void virbuild_pass_count_add(CodegenUnit *E, uint32_t row, bool ran,
 
 static void vir_count_changes(CodegenUnit *E, uint32_t row, uint64_t changes)
 {
-    VirbuildPassTu *t;
+    VirbuildPassTu *t = nullptr;
 
     port::mutex_lock(&virbuild_pass_count_mutex);
     t = virbuild_pass_counts_find(E);
@@ -940,7 +941,7 @@ VPRIV void virbuild_pass_note(CodegenUnit *E, uint32_t row,
     uint64_t o = virbuild_pass_overhead + virbuild_pass_read_cost;
 
     virbuild_pass_overhead = 0;
-    uint64_t selected;
+    uint64_t selected = 0;
     if (instructions > o) {
         selected = instructions - o;
     } else {
@@ -1004,7 +1005,7 @@ static void virbuild_asm_template(void *context, uint32_t id, vir::Unit *u,
     const AstAsmStatement *a = &c->asms[id];
     auto string = [&](uint32_t s) {
         if (s)
-            return static_cast<const char *>(c->strs[s - 1].s);
+            return c->strs[s - 1].s;
         return "";
     };
     auto strings = [&](uint32_t n) {
@@ -1074,18 +1075,18 @@ VPRIV bool virbuild_pass_step_instrumented(CodegenContext *e, uint32_t i,
     const VirbuildPass *p = &virbuild_passes[i];
     const VirbuildPassSwitch *w = &e->unit->vir_pass_switch;
     bool count = w->time && e->unit->vir_statistics, check = w->verify >> i & 1,
-         changed;
+         changed = false;
     port::Perf t0 = {.ins = 0, .cyc = 0}, t1 = {.ins = 0, .cyc = 0};
 
     if (count)
         t0 = port::performance_now();
     changed = virbuild_pass_step(e, p);
     if (count) {
-        uint64_t ins;
+        uint64_t ins = 0;
 
         t1 = port::performance_now();
         ins = port::performance_subtract(t1, t0).ins;
-        uint64_t selected;
+        uint64_t selected = 0;
         if (ins > virbuild_pass_read_cost) {
             selected = ins - virbuild_pass_read_cost;
         } else {
@@ -1100,7 +1101,7 @@ VPRIV bool virbuild_pass_step_instrumented(CodegenContext *e, uint32_t i,
     *valid = (*valid & p->keeps) | p->makes;
     if (check) {
         char msg[200], nm[130];
-        const char *bad;
+        const char *bad = nullptr;
 
         if (p->flags & VirbuildPassFlagOnVir) {
             common::Buffer b = {.p = nullptr};
@@ -1109,9 +1110,9 @@ VPRIV bool virbuild_pass_step_instrumented(CodegenContext *e, uint32_t i,
 
             while (k < b.n && b.p[k] != '\n')
                 k++;
-            const char *selected_2;
+            const char *selected_2 = nullptr;
             if (b.p) {
-                selected_2 = static_cast<char *>(b.p);
+                selected_2 = b.p;
             } else {
                 selected_2 = "";
             }
@@ -1142,7 +1143,7 @@ VPRIV bool virbuild_pass_step_instrumented(CodegenContext *e, uint32_t i,
 VPRIV void virbuild_pass_stats_print(CodegenUnit *E)
 {
     const VirbuildPassSwitch *w = &E->vir_pass_switch;
-    VirbuildPassTu *t;
+    VirbuildPassTu *t = nullptr;
 
     if (!w->time && !w->verify)
         return;
@@ -1151,7 +1152,7 @@ VPRIV void virbuild_pass_stats_print(CodegenUnit *E)
     if (t) {
         for (uint32_t i = 0; i < VIRBUILD_PASS_COUNT + 2; i++) {
             const VirbuildPassCount *c = &t->c[i];
-            const char *name;
+            const char *name = nullptr;
             if (i < VIRBUILD_PASS_COUNT) {
                 name = virbuild_passes[i].name;
             } else if (i == VIRBUILD_PASS_ROW_BUILD(VIRBUILD_PASS_COUNT)) {

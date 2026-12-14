@@ -28,7 +28,7 @@ static std::array<const uint32_t, 64> sha_k = {
 
 static void sha_block(uint32_t h[8], const uint8_t *p)
 {
-    uint32_t w[64], a, b, c, d, e, f, g, k;
+    uint32_t w[64], a = 0, b = 0, c = 0, d = 0, e = 0, f = 0, g = 0, k = 0;
     for (int i = 0; i < 16; i++)
         w[i] = static_cast<uint32_t>(p[4 * i]) << 24 |
                static_cast<uint32_t>(p[4 * i + 1]) << 16 |
@@ -65,7 +65,7 @@ void digest_sha256(const void *data, size_t len, uint8_t out[32])
     std::array<uint8_t, 128> t = {0};
     memcpy(t.data(), p, n);
     t[n] = 0x80;
-    size_t tl;
+    size_t tl = 0;
     if (n < 56) {
         tl = 64;
     } else {

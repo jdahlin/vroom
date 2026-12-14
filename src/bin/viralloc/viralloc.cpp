@@ -37,8 +37,8 @@
 static char *viralloc_file_read(const char *path, size_t *n)
 {
     FILE *fp = fopen(path, "rb");
-    char *b;
-    long sz;
+    char *b{};
+    long sz{};
 
     if (!fp)
         return nullptr;
@@ -130,7 +130,7 @@ static uint32_t viralloc_function_allocate(vir::Function *f, const vir::Unit *u,
                              .private_spills = viralloc_returns_twice &&
                                                !viralloc_unprotected};
     std::array<char, 200> err;
-    uint32_t nbad;
+    uint32_t nbad{};
 
     if (!vir::synth_init(&t, r[0], r[1], r[2], r[3], x86, err.data(),
                          sizeof(err))) {
@@ -157,8 +157,7 @@ static uint32_t viralloc_function_allocate(vir::Function *f, const vir::Unit *u,
         nbad =
             vir::alloc_check(f, &t.registers, &o, &m, viralloc_returns_twice);
         if (viralloc_unprotected) {
-            bool caught = m.p && strstr(static_cast<char *>(m.p),
-                                        "returns-twice function");
+            bool caught = m.p && strstr(m.p, "returns-twice function");
 
             free(m.p);
             if (caught) {
@@ -256,8 +255,8 @@ int main(int argc, char **argv)
     bool x86 = false, sweep = false, bless = false, quiet = false;
     uint64_t pool = 0;
     const char *path = nullptr;
-    char *src;
-    size_t n, sep;
+    char *src{};
+    size_t n{}, sep{};
     vir::Unit u;
     vir::ParseError perr;
     common::Buffer out = {.p = nullptr};
@@ -394,7 +393,7 @@ int main(int argc, char **argv)
                             err.data(), sizeof(err));
             for (uint32_t k = 0; k < mut; k++) {
                 common::Buffer m = {.p = nullptr};
-                uint32_t what;
+                uint32_t what{};
 
                 if (!vir::alloc(&f, &lp, &t.registers, &opt, &o))
                     break;
@@ -467,7 +466,7 @@ int main(int argc, char **argv)
             vir::AllocOut o;
             vir::AllocOptions opt = {.pool = pool};
             std::array<char, 200> err;
-            double t0, best = 1e30, bestl = 1e30;
+            double t0{}, best = 1e30, bestl = 1e30;
             uint32_t nb = 0;
 
             vir::synth_init(&t, regs[0], regs[1], regs[2], regs[3], x86,

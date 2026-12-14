@@ -97,7 +97,7 @@ VPRIV void input_sections_fill(void *arg, size_t i)
  * emits none; otherwise the inputs stay as they are (TODO: the merged note) */
 VPRIV void gnu_property_drop(ld::Context *ctx)
 {
-    uint32_t selected;
+    uint32_t selected = 0;
     if (ctx->inputs.x86) {
         selected = 0xc0000002u;
     } else {
@@ -123,7 +123,7 @@ VPRIV void gnu_property_drop(ld::Context *ctx)
             const uint8_t *p = o->file_bytes + h->sh_offset,
                           *e = p + h->sh_size;
             while (e - p >= 16) {
-                uint32_t nn, dn, ty;
+                uint32_t nn = 0, dn = 0, ty = 0;
                 memcpy(&nn, p, 4);
                 memcpy(&dn, p + 4, 4);
                 memcpy(&ty, p + 8, 4);
@@ -131,7 +131,7 @@ VPRIV void gnu_property_drop(ld::Context *ctx)
                 if (de > e || d > e)
                     break;
                 for (const uint8_t *q = d; ty == 5 && de - q >= 8;) {
-                    uint32_t pt, pz;
+                    uint32_t pt = 0, pz = 0;
                     memcpy(&pt, q, 4);
                     memcpy(&pz, q + 4, 4);
                     if (pt == want && pz >= 4 && de - q >= 12)

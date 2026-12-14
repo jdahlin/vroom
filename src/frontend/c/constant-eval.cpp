@@ -1,4 +1,6 @@
 /* vcc front end: constant evaluation (integer constant expressions and foldable ones, as clang) */
+#include <algorithm>
+#include "common/keep-extremum.h"
 #include <array>
 #include <bit>
 #include "frontend/c/constant-operations.h"
@@ -181,12 +183,11 @@ static bool constant_float_binary(cc::Context *c, const cc::Node *x,
     bool wide = a->ld || b->ld || cc::type_is_float128(c, x->ty) ||
                 cc::type_is_float128(c, lt) || cc::type_is_float128(c, rt);
     common::FloatFormat format = cc::constant_float_format(c, x->ty);
-    U128 l, r;
+    U128 l = 0, r = 0;
 
     if (wide) {
         int p = cc::float_precision_bits(c, lt);
-        if (cc::float_precision_bits(c, rt) < p)
-            p = cc::float_precision_bits(c, rt);
+        common::keep_min(p, cc::float_precision_bits(c, rt));
         format = common::FloatFormat::Binary128;
         if (p == VSOFTFLOAT_X87_80)
             format = common::FloatFormat::X87Extended;
@@ -205,12 +206,12 @@ static bool constant_float_binary(cc::Context *c, const cc::Node *x,
     }
     v->kind = cc::CcValueInteger;
     v->ld = false;
-    common::Comparison comparison;
+    common::Comparison comparison{};
     if (cc::comparison_of(x->aux, &comparison)) {
         v->i = common::float_compare(comparison, l, r);
         return true;
     }
-    common::FloatOperation operation;
+    common::FloatOperation operation{};
     if (!cc::float_operation_of(x->aux, &operation))
         return false;
     U128 q = common::float_operate(operation, format,
@@ -232,8 +233,8 @@ static bool constant_integer_binary(cc::Context *c, const cc::Node *x, I128 l,
 {
     /* the operands are converted to the common type, the left one's */
     cc::AstQualifiedType ot = AST_NODE(x->a)->ty;
-    common::Comparison comparison;
-    common::IntegerOperation operation;
+    common::Comparison comparison{};
+    common::IntegerOperation operation{};
 
     v->kind = cc::CcValueInteger;
     if (cc::comparison_of(x->aux, &comparison)) {
@@ -617,7 +618,7 @@ static bool constexpr_value(cc::Context *c, uint32_t n, cc::Value *v)
    extension elsewhere, but cannot make a constexpr definition valid. */
 CC_PRIVATE bool constexpr_initializer_is_ok(cc::Context *c, uint32_t n)
 {
-    const cc::Node *x;
+    const cc::Node *x = nullptr;
     cc::Value v;
     cc::ConstexprObject obj;
     bool ice = true;
@@ -643,7 +644,7 @@ CC_PRIVATE bool constexpr_initializer_is_ok(cc::Context *c, uint32_t n)
         for (uint32_t i = 0; i < x->c; i++) {
             if (x->aux == 2 && i != x->a)
                 continue;
-            uint32_t selected;
+            uint32_t selected = 0;
             if (x->aux == 1) {
                 selected = 3 * i + 2;
             } else {
@@ -812,7 +813,7 @@ CC_PRIVATE void constexpr_conversion_check(cc::Context *c, uint32_t n,
             AST_TYPE_KIND(c, from) != AST_TYPE_KIND(c, to))
             exact = false;
         if (a.kind == cc::CcValueInteger) {
-            U128 magnitude;
+            U128 magnitude = 0;
             if (cc::type_is_signed(c, from) && a.i < 0) {
                 magnitude = static_cast<U128>(0) - static_cast<U128>(a.i);
             } else {
@@ -839,7 +840,7 @@ CC_PRIVATE void constexpr_conversion_check(cc::Context *c, uint32_t n,
     }
     if (!exact) {
         char value[96];
-        char *wide;
+        char *wide = nullptr;
         if (a.kind == cc::CcValueBitint) {
             wide = cc::bitint_value_format(c, &a, from);
         } else {
@@ -885,10 +886,10 @@ static bool library_call_fold(cc::Context *c, const cc::Node *x, cc::Value *v)
     const uint32_t *arg = &c->lists[x->b];
     uint32_t f = x->a;
     std::array<char, 64> spelling;
-    const VfoldRow *row;
+    const VfoldRow *row = nullptr;
     cc::Value a;
-    const char *nm;
-    int l;
+    const char *nm = nullptr;
+    int l = 0;
 
     while (AST_NODE(f)->op == cc::AstNodeCast ||
            AST_NODE(f)->op == cc::AstNodeAddress)
@@ -918,7 +919,7 @@ static bool library_call_fold(cc::Context *c, const cc::Node *x, cc::Value *v)
         return false;
     switch (row->op) {
     case VfoldStrlen: {
-        uint32_t s;
+        uint32_t s = 0;
 
         if (x->c != 1)
             return false;
@@ -936,8 +937,8 @@ static bool library_call_fold(cc::Context *c, const cc::Node *x, cc::Value *v)
     case VfoldStrcmp:
     case VfoldStrncmp:
     case VfoldMemcmp: {
-        const unsigned char *p, *q;
-        uint32_t np, nq;
+        const unsigned char *p = nullptr, *q = nullptr;
+        uint32_t np = 0, nq = 0;
         U128 limit = ~static_cast<U128>(0);
         bool ice = true;
 
@@ -971,7 +972,7 @@ static bool library_call_fold(cc::Context *c, const cc::Node *x, cc::Value *v)
         return true;
     }
     case VfoldAbsolute: {
-        U128 magnitude;
+        U128 magnitude = 0;
 
         if (x->c != 1 || !cc::constant_eval(c, arg[0], &a) ||
             a.kind != cc::CcValueInteger ||
@@ -1268,7 +1269,7 @@ CC_PRIVATE bool constant_eval(cc::Context *c, uint32_t n, cc::Value *v)
         return cc::library_call_fold(c, x, v);
     case cc::AstNodeBinary: {
         int op = x->aux;
-        cc::AstQualifiedType lt = AST_NODE(x->a)->ty, rt;
+        cc::AstQualifiedType lt = AST_NODE(x->a)->ty, rt = 0;
 
         if (!cc::constant_eval(c, x->a, &a) || !cc::constant_eval(c, x->b, &b))
             return false;
@@ -1322,7 +1323,7 @@ CC_PRIVATE bool constant_eval(cc::Context *c, uint32_t n, cc::Value *v)
                   b.kind == cc::CcValueAddress))) {
                 const cc::Value *pv = a.kind == cc::CcValueAddress ? &a : &b,
                                 *iv = a.kind == cc::CcValueAddress ? &b : &a;
-                I128 d;
+                I128 d = 0;
                 if (op == lex::LexTokenMinus) {
                     d = -iv->i;
                 } else {
@@ -1397,7 +1398,7 @@ CC_PRIVATE bool constant_eval(cc::Context *c, uint32_t n, cc::Value *v)
     }
     case cc::AstNodeLogicalAnd:
     case cc::AstNodeLogicalOr: {
-        bool t;
+        bool t = false;
 
         if (!cc::constant_eval(c, x->a, &a))
             return false;
@@ -1432,7 +1433,7 @@ CC_PRIVATE bool constant_eval(cc::Context *c, uint32_t n, cc::Value *v)
         return true;
     }
     case cc::AstNodeConditional: {
-        bool t, ice;
+        bool t = false, ice = false;
 
         if (!cc::constant_eval(c, x->a, &a))
             return false;
@@ -1456,7 +1457,7 @@ CC_PRIVATE bool constant_eval(cc::Context *c, uint32_t n, cc::Value *v)
             v->ice = v->ice && ice;
             return true;
         }
-        uint32_t selected;
+        uint32_t selected = 0;
         if (t) {
             selected = x->b;
         } else {
@@ -1486,14 +1487,14 @@ CC_PRIVATE bool constant_eval(cc::Context *c, uint32_t n, cc::Value *v)
             (cc::constexpr_value(c, n, v) || cc::bit_cast_value(c, n, v)))
             return true;
         /* "abc"[1], *"abc": an element of a string literal folds (clang) */
-        const Cstr *st;
-        size_t sz;
+        const Cstr *st = nullptr;
+        size_t sz = 0;
         if (cc::type_is_integer(c, x->ty)) {
             sz = cc::type_size(c, x->ty);
         } else {
             sz = 0;
         }
-        int64_t e;
+        int64_t e = 0;
 
         if (!sz || !cc::constant_eval_address(c, n, &a) ||
             a.kind != cc::CcValueAddress || !a.str || a.sym || a.label ||

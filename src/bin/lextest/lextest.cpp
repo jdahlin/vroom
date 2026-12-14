@@ -52,14 +52,14 @@ static int lextest_dump(const char *arg)
 {
     std::array<char, 4096> path = {
         0}; /* padded: lex_file_get reads path[len + 7] */
-    const lex::File *f;
+    const lex::File *f{};
     if (strlen(arg) < sizeof(path) - 8) {
         f = lex::file_get(strcpy(path.data(), arg), strlen(arg));
     } else {
         f = nullptr;
     }
     size_t line = 1, bol = 0, pos = 0;
-    char *buf;
+    char *buf{};
 
     if (!f) {
         fprintf(stderr, "lextest: cannot read %s\n", path.data());
@@ -68,7 +68,7 @@ static int lextest_dump(const char *arg)
     buf = static_cast<char *>(malloc(f->size + 1));
     for (const auto &token : common::vspan(f->tok, f->ntok)) {
         const lex::Token *t = &token;
-        size_t l;
+        size_t l{};
 
         for (; pos < t->off; pos++) {
             char c = f->src[pos];
@@ -139,12 +139,12 @@ static void *lextest_worker(void *arg)
     int id = static_cast<int>(reinterpret_cast<intptr_t>(arg));
     double c0 = port::thread_cpu_seconds();
     uint64_t b = 0, t = 0;
-    size_t i;
+    size_t i{};
 
     while ((i = std::atomic_fetch_add(&lextest_next_file, 1)) <
            lextest_path_count * lextest_repetitions) {
         lex::File u;
-        const lex::File *f;
+        const lex::File *f{};
         if (lextest_repetitions > 1) {
             if (lex::file_load_uncached(lextest_paths[i % lextest_path_count],
                                         &u)) {
@@ -170,7 +170,7 @@ static void *lextest_worker(void *arg)
 static int lextest_bench(int nthr, const char *list)
 {
     std::array<port::Thread, 256> th;
-    double t0, wall, cpu = 0;
+    double t0{}, wall{}, cpu = 0;
 
     lextest_list_read(list);
     t0 = port::clock_seconds();
@@ -199,11 +199,11 @@ static int lextest_bench(int nthr, const char *list)
 /* lexing only: files mapped and faulted in first, scratch and output reused */
 static int lextest_core(const char *list, int repetitions)
 {
-    const char **src;
-    size_t *sz, max = 0, bytes = 0, toks = 0;
-    void *scratch;
-    lex::Token *out;
-    double t0, best = 1e9;
+    const char **src{};
+    size_t *sz{}, max = 0, bytes = 0, toks = 0;
+    void *scratch{};
+    lex::Token *out{};
+    double t0{}, best = 1e9;
 
     lextest_list_read(list);
     src = static_cast<const char **>(calloc(lextest_path_count, sizeof(*src)));
@@ -305,7 +305,7 @@ static int lextest_identifier_check(const char *list)
             buf = static_cast<char *>(realloc(buf, cap = f->size + 1));
         for (uint32_t j = 0; j < f->ntok; j++) {
             const lex::Token *t = &f->tok[j];
-            size_t l;
+            size_t l{};
 
             if (t->kind != lex::LexTokenIdentifier)
                 continue;
@@ -412,7 +412,7 @@ int main(int argc, char **argv)
     if (argc >= 3 && command == OptIdcheck)
         return lextest_identifier_check(argv[2]);
     if (argc >= 3 && command == OptCore) {
-        int repetitions;
+        int repetitions{};
         if (argc > 3) {
             repetitions = atoi(argv[3]);
         } else {

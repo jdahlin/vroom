@@ -126,7 +126,7 @@ struct KnownBitsSweep {
             *k = static_cast<uint32_t>(x);
             return true;
         };
-        uint32_t k;
+        uint32_t k = 0;
 
         switch (y->op) {
         case vir::Op::Iconst:

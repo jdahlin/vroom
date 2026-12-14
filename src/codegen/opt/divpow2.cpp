@@ -14,7 +14,7 @@ namespace codegen
 VPRIV bool em_divpow2(cc::Context *c, cc::AstQualifiedType ty, int *op,
                       I128 *rhs)
 {
-    uint64_t d;
+    uint64_t d = 0;
 
     if ((*op != lex::LexTokenSlash && *op != lex::LexTokenPercent) ||
         !codegen_type_is_integer(c, ty) || codegen_type_is_signed(c, ty) ||

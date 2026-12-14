@@ -21,7 +21,7 @@ VPRIV int fpk(CodegenContext *e, cc::AstQualifiedType t)
 VPRIV void vr_store(CodegenContext *e, int sz, int vr, int base, int64_t off)
 {
     a64_record_emit_word(e, a64_word_fmov_from_vector(sz >= 8, RX16, vr));
-    int selected;
+    int selected = 0;
     if (sz >= 8) {
         selected = 3;
     } else if (sz == 2) {

@@ -53,7 +53,7 @@ void job_region_debug_release(port::JobRegion *r, size_t used)
                                              : (static_cast<size_t>(8) << 30);
     size_t np = lim / pg, res = 0, bad = 0;
     auto *vec = static_cast<unsigned char *>(malloc(np));
-    int i;
+    int i = 0;
 
     port::memory_residency(r->p, lim, vec);
     for (size_t k = 0; k < np; k++) {
@@ -71,7 +71,7 @@ void job_region_debug_release(port::JobRegion *r, size_t used)
                         .load(std::memory_order_relaxed) &
                     1) &&
                    k * pg + pg > used) {
-            size_t from;
+            size_t from = 0;
             if (k * pg < used) {
                 from = used - k * pg;
             } else {

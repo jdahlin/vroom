@@ -42,7 +42,7 @@ static bool vector_scalar_is_ok(cc::Context *c, uint32_t s,
     if (AST_TYPE_KIND(c, et) == cc::AstTypeBool)
         return cc::type_is_integer(c, st);
     cc::Value v;
-    bool k;
+    bool k = false;
 
     /* (the type before the integer promotion: short, char) */
     if (AST_NODE(s)->op == cc::AstNodeCast &&
@@ -163,7 +163,7 @@ static uint32_t vector_swizzle_build(cc::Context *c, uint32_t n, uint32_t id,
             ix[static_cast<size_t>(k++)] = i;
     } else if ((s[0] == 's' || s[0] == 'S') && len > 1) {
         for (int i = 1; i < len && k < 16; i++) {
-            int d;
+            int d = 0;
             if (isdigit(static_cast<unsigned char>(s[i]))) {
                 d = s[i] - '0';
             } else if (isxdigit(static_cast<unsigned char>(s[i]))) {
@@ -179,7 +179,7 @@ static uint32_t vector_swizzle_build(cc::Context *c, uint32_t n, uint32_t id,
             ix[static_cast<size_t>(k++)] = d;
         }
     } else {
-        int set;
+        int set = 0;
         if (cc::swizzle_index(s[0], 0) >= 0) {
             set = 0;
         } else {
@@ -202,7 +202,7 @@ static uint32_t vector_swizzle_build(cc::Context *c, uint32_t n, uint32_t id,
         }
     }
     if (k == 1) { /* one lane: v[i] (an lvalue when v is one) */
-        uint32_t b;
+        uint32_t b = 0;
 
         if (ix[0] < 0)
             return cc::node_integer_new(c, 0, et, loc);
@@ -231,7 +231,7 @@ static uint32_t vector_swizzle_build(cc::Context *c, uint32_t n, uint32_t id,
         cc::Ctype rv;
         cc::IdList args;
         uint32_t a = cc::node_rvalue(c, n);
-        cc::AstQualifiedType rt;
+        cc::AstQualifiedType rt = 0;
 
         while (p < static_cast<uint64_t>(k) * es)
             p <<= 1;
@@ -254,7 +254,7 @@ static uint32_t vector_swizzle_build(cc::Context *c, uint32_t n, uint32_t id,
 CC_PRIVATE uint32_t binary_build(cc::Context *c, int op, uint32_t l, uint32_t r,
                                  uint32_t loc)
 {
-    cc::AstQualifiedType lt, rt;
+    cc::AstQualifiedType lt = 0, rt = 0;
 
     if (op == lex::LexTokenAmpersandAmpersand || op == lex::LexTokenPipePipe) {
         l = cc::condition_scalar(c, cc::conversion_decay(c, l),
@@ -303,7 +303,7 @@ CC_PRIVATE uint32_t binary_build(cc::Context *c, int op, uint32_t l, uint32_t r,
                 l, l, loc); /* (stands in; diagnosed) */
         if (both) {
             l = cc::conversion_apply(c, l, vt);
-            cc::AstQualifiedType selected;
+            cc::AstQualifiedType selected = 0;
             if (both && shift) {
                 selected = AST_QUALIFIED_TYPE_UNQUALIFIED(rt);
             } else {
@@ -320,7 +320,7 @@ CC_PRIVATE uint32_t binary_build(cc::Context *c, int op, uint32_t l, uint32_t r,
         return cc::node_binary_new(c, op, res, l, r, loc);
     }
     if (cc::type_is_arithmetic(c, lt) && cc::type_is_arithmetic(c, rt)) {
-        cc::AstQualifiedType ct;
+        cc::AstQualifiedType ct = 0;
 
         if (op == lex::LexTokenLessLess || op == lex::LexTokenGreaterGreater) {
             if (!cc::type_is_integer(c, lt) || !cc::type_is_integer(c, rt))
@@ -358,7 +358,7 @@ CC_PRIVATE uint32_t binary_build(cc::Context *c, int op, uint32_t l, uint32_t r,
     }
     if (lex::token_is_comparison(op) &&
         (cc::type_is_pointer(c, lt) || cc::type_is_pointer(c, rt))) {
-        cc::AstQualifiedType ot;
+        cc::AstQualifiedType ot = 0;
         if (cc::type_is_pointer(c, lt)) {
             ot = rt;
         } else {
@@ -386,7 +386,7 @@ CC_PRIVATE uint32_t assignment_build(cc::Context *c, int op, uint32_t l,
 {
     cc::AstQualifiedType lt =
         AST_QUALIFIED_TYPE_UNQUALIFIED(cc::type_unatomic(c, AST_NODE(l)->ty));
-    uint32_t n;
+    uint32_t n = 0;
 
     if (!cc::node_require_lvalue(c, l, loc)) [[unlikely]]
         return cc::node_error_new(c,
@@ -417,7 +417,7 @@ CC_PRIVATE uint32_t assignment_build(cc::Context *c, int op, uint32_t l,
         return n;
     }
     {
-        cc::AstQualifiedType pt = cc::node_promoted_type(c, l), rt;
+        cc::AstQualifiedType pt = cc::node_promoted_type(c, l), rt = 0;
 
         r = cc::node_rvalue(c, r);
         rt = AST_NODE(r)->ty;
@@ -469,8 +469,8 @@ CC_PRIVATE uint32_t assignment_build(cc::Context *c, int op, uint32_t l,
 CC_PRIVATE uint32_t conditional_build(cc::Context *c, uint32_t cond, uint32_t a,
                                       uint32_t b, uint32_t loc)
 {
-    uint32_t ra, rb, n;
-    cc::AstQualifiedType at, bt, t;
+    uint32_t ra = 0, rb = 0, n = 0;
+    cc::AstQualifiedType at = 0, bt = 0, t = 0;
 
     if (a) {
         ra = cc::node_rvalue(c, a);
@@ -549,7 +549,7 @@ CC_PRIVATE uint32_t conditional_build(cc::Context *c, uint32_t cond, uint32_t a,
                (cc::type_is_pointer(c, bt) && cc::type_is_integer(c, at))) {
         bool pa = cc::type_is_pointer(c, at);
 
-        uint32_t selected;
+        uint32_t selected = 0;
         if (pa) {
             selected = rb;
         } else {
@@ -630,8 +630,8 @@ static VNOINLINE uint32_t member_build_slow(cc::Context *c, uint32_t base,
 {
     cc::AstQualifiedType bt = AST_NODE(base)->ty;
     std::array<uint32_t, CC_MEMBER_FIND_DEPTH_MAX> path;
-    uint32_t ti;
-    int d;
+    uint32_t ti = 0;
+    int d = 0;
 
     if (!cc::type_is_record(c, bt)) {
         std::array<pp::DiagSpan, 2> r = {
@@ -708,7 +708,7 @@ CC_PRIVATE uint32_t member(cc::Context *c, uint32_t base, uint32_t name,
             const cc::Field *f = &r->f[i];
 
             if (f->name == name) {
-                uint32_t m;
+                uint32_t m = 0;
 
                 if (f->invalid) [[unlikely]]
                     return cc::node_error_new(c, loc);
@@ -738,8 +738,8 @@ CC_PRIVATE uint32_t member(cc::Context *c, uint32_t base, uint32_t name,
 
 CC_PRIVATE uint32_t dereference_build(cc::Context *c, uint32_t p, uint32_t loc)
 {
-    uint32_t n;
-    cc::AstQualifiedType t;
+    uint32_t n = 0;
+    cc::AstQualifiedType t = 0;
 
     p = cc::node_rvalue(c, p);
     if (!cc::type_is_pointer(c, AST_NODE(p)->ty)) {
@@ -768,7 +768,7 @@ static void symbol_mark_address_taken(cc::Context *c, uint32_t n)
 
 CC_PRIVATE uint32_t address_of_build(cc::Context *c, uint32_t n, uint32_t loc)
 {
-    uint32_t r;
+    uint32_t r = 0;
     cc::AstQualifiedType t = AST_NODE(n)->ty;
 
     if (AST_NODE(n)->op == cc::AstNodeIndex && AST_NODE(n)->aux == 1)
@@ -808,8 +808,8 @@ CC_PRIVATE uint32_t address_of_build(cc::Context *c, uint32_t n, uint32_t loc)
 
 static uint32_t generic_selection_parse(cc::Context *c, uint32_t loc)
 {
-    uint32_t ctl, chosen = 0, def = 0;
-    cc::AstQualifiedType ct;
+    uint32_t ctl = 0, chosen = 0, def = 0;
+    cc::AstQualifiedType ct = 0;
     uint32_t open = cc::token_expect_left_paren(c);
 
     c->unevaluated++;
@@ -818,7 +818,7 @@ static uint32_t generic_selection_parse(cc::Context *c, uint32_t loc)
     ct = AST_QUALIFIED_TYPE_UNQUALIFIED(
         AST_NODE(ctl)->ty); /* lvalue conversion: no qualifiers, no promotion */
     while (cc::token_accept(c, lex::LexTokenComma)) {
-        uint32_t e;
+        uint32_t e = 0;
 
         if (cc::token_is_keyword(c, cc::KW_default)) {
             cc::next(c);
@@ -857,14 +857,14 @@ static uint32_t generic_selection_parse(cc::Context *c, uint32_t loc)
 
 static uint32_t function_name_build(cc::Context *c, uint32_t loc)
 {
-    const cc::Sym *f;
+    const cc::Sym *f = nullptr;
     if (c->fn) {
         f = &c->syms[c->fn];
     } else {
         f = nullptr;
     }
     int len = 0;
-    const char *s;
+    const char *s = nullptr;
     if (f) {
         s = cc::identifier_name(f->name, &len);
     } else {
@@ -872,7 +872,7 @@ static uint32_t function_name_build(cc::Context *c, uint32_t loc)
     }
     char *buf =
         static_cast<char *>(cc::heap_allocate(c, static_cast<size_t>(len) + 1));
-    uint32_t si = c->nstr++, n;
+    uint32_t si = c->nstr++, n = 0;
 
     memcpy(buf, s, static_cast<size_t>(len));
     buf[len] = 0;
@@ -1035,7 +1035,7 @@ static VCOLD VNOINLINE void
 primary_implicit_call_report(cc::Context *c, uint32_t id, uint32_t loc)
 {
     const char *h = cc::library_header(c, id);
-    pp::DiagRecord *d;
+    pp::DiagRecord *d = nullptr;
 
     pp::diag_report_site_pc = port::return_address();
     cc::report_error_limit(c), c->errors++, c->ndiag++;
@@ -1073,7 +1073,7 @@ static VNOINLINE uint32_t primary_unbound_parse(cc::Context *c, uint32_t id,
     if (id == c->id_func || id == c->id_FUNCTION || id == c->id_PRETTY)
         return cc::function_name_build(c, loc);
     {
-        uint32_t s;
+        uint32_t s = 0;
         if (cc::token_is(c, lex::LexTokenLeftParen)) {
             s = cc::library_builtin_declare(c, id, loc);
         } else {
@@ -1085,7 +1085,7 @@ static VNOINLINE uint32_t primary_unbound_parse(cc::Context *c, uint32_t id,
     }
     if (cc::token_is(c, lex::LexTokenLeftParen)) {
         uint32_t ls = cc::library_function_declare(c, id, loc);
-        cc::AstQualifiedType lt;
+        cc::AstQualifiedType lt = 0;
 
         if (ls) {
             uint32_t n =
@@ -1136,7 +1136,7 @@ static VNOINLINE uint32_t primary_unbound_parse(cc::Context *c, uint32_t id,
             uint32_t bid = common::intern_find(
                 "__builtin_alloca", 16,
                 common::intern_hash("__builtin_alloca", 16));
-            const cc::Builtin *b;
+            const cc::Builtin *b = nullptr;
             if (bid) {
                 b = cc::builtin_lookup(bid);
             } else {
@@ -1148,7 +1148,7 @@ static VNOINLINE uint32_t primary_unbound_parse(cc::Context *c, uint32_t id,
         }
         {
             /* clang: a library function gets its library type (asin(x) is a double) */
-            uint32_t fs;
+            uint32_t fs = 0;
             if (lt) {
                 fs = cc::library_implicit_declare(c, id, loc, lt);
             } else {
@@ -1183,7 +1183,7 @@ static VNOINLINE uint32_t statement_expression_parse(cc::Context *c,
                                                      uint32_t loc)
 {
     cc::AstQualifiedType last = cc::type_basic(cc::AstTypeVoid);
-    uint32_t b, n;
+    uint32_t b = 0, n = 0;
 
     if (!c->fn)
         cc::report_error(c, loc,
@@ -1207,7 +1207,7 @@ static VNOINLINE uint32_t statement_expression_parse(cc::Context *c,
 /* ( expression ) or a GNU statement expression; '(' (at loc) is consumed */
 CC_PRIVATE uint32_t parenthesized_parse(cc::Context *c, uint32_t loc)
 {
-    uint32_t n;
+    uint32_t n = 0;
 
     if (cc::token_is(c, lex::LexTokenLeftBrace)) {
         static constexpr const char *const g[] = {"gnu-statement-expression",
@@ -1281,7 +1281,7 @@ static uint32_t primary_parse(cc::Context *c)
         cc::next(c);
         return cc::parenthesized_parse(c, loc);
     case lex::LexTokenIdentifier: {
-        uint32_t id = t->id, s;
+        uint32_t id = t->id, s = 0;
         int kw = cc::token_keyword(t);
 
         if (kw) [[unlikely]]
@@ -1333,7 +1333,7 @@ static int overload_rank(cc::Context *c, uint32_t n, cc::AstQualifiedType p)
 {
     cc::AstQualifiedType a =
         AST_QUALIFIED_TYPE_UNQUALIFIED(cc::canon(c, AST_NODE(n)->ty));
-    int ak, pk;
+    int ak = 0, pk = 0;
 
     p = AST_QUALIFIED_TYPE_UNQUALIFIED(cc::canon(c, p));
     if (cc::type_is_array(c, a))
@@ -1465,7 +1465,7 @@ static VNOINLINE VCOLD uint32_t postfix_error_parse(cc::Context *c, uint32_t n)
 CC_PRIVATE VNOINLINE uint32_t postfix_operators_parse(cc::Context *c,
                                                       uint32_t n)
 {
-    uint32_t b0;
+    uint32_t b0 = 0;
     if (c->span[n].e) {
         b0 = c->span[n].b;
     } else {
@@ -1479,9 +1479,9 @@ CC_PRIVATE VNOINLINE uint32_t postfix_operators_parse(cc::Context *c,
             return cc::postfix_error_parse(c, n);
         switch (cc::tok(c)->kind) {
         case lex::LexTokenLeftSquare: {
-            uint32_t ix, r;
-            cc::AstQualifiedType at, it;
-            cc::AstQualifiedType vector_type;
+            uint32_t ix = 0, r = 0;
+            cc::AstQualifiedType at = 0, it = 0;
+            cc::AstQualifiedType vector_type = 0;
             if (cc::type_is_vector(c, AST_NODE(n)->ty)) {
                 vector_type = AST_NODE(n)->ty;
             } else {
@@ -1582,7 +1582,7 @@ CC_PRIVATE VNOINLINE uint32_t postfix_operators_parse(cc::Context *c,
                 cc::next(c);
                 if (cc::type_is_vector(c, AST_NODE(n)->ty) &&
                     AST_TYPE(c, AST_NODE(n)->ty)->ext) {
-                    uint32_t b;
+                    uint32_t b = 0;
                     if (c->span[n].e) {
                         b = c->span[n].b;
                     } else {
@@ -1659,13 +1659,13 @@ CC_PRIVATE VNOINLINE uint32_t postfix_operators_parse(cc::Context *c,
             continue;
         case lex::LexTokenPlusPlus:
         case lex::LexTokenMinusMinus: {
-            int op;
+            int op = 0;
             if (cc::tok(c)->kind == lex::LexTokenPlusPlus) {
                 op = cc::AstNodePostIncrement;
             } else {
                 op = cc::AstNodePostDecrement;
             }
-            uint32_t r;
+            uint32_t r = 0;
 
             cc::next(c);
             cc::node_require_lvalue(c, n, loc);
@@ -1675,7 +1675,7 @@ CC_PRIVATE VNOINLINE uint32_t postfix_operators_parse(cc::Context *c,
             }
             if ((AST_TYPE(c, AST_NODE(n)->ty)->flags & cc::AstTypeFlagAtomic) &&
                 cc::atomic_wide_type_is_wide(c, AST_NODE(n)->ty)) {
-                int selected;
+                int selected = 0;
                 if (op == cc::AstNodePostIncrement) {
                     selected = lex::LexTokenPlus;
                 } else {

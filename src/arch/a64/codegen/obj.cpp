@@ -23,8 +23,8 @@ static unsigned a64_encode_move_immediate(uint32_t *w, int rd, int x,
                                           uint64_t v)
 {
     int nz = 0, nf = 0, chunks = x ? 4 : 2, n = 0;
-    bool neg, first = true;
-    uint64_t mask;
+    bool neg = false, first = true;
+    uint64_t mask = 0;
     if (x) {
         mask = ~0ull;
     } else {
@@ -41,7 +41,7 @@ static unsigned a64_encode_move_immediate(uint32_t *w, int rd, int x,
     if (nz <= 1 || (chunks - nf) <= 1 ||
         a64_logical_immediate_is_encodable(v, x)) {
         /* mov: movz, movn, or orr with a bitmask immediate (as.c mov_imm) */
-        unsigned hw;
+        unsigned hw = 0;
 
         if (rd != Sp) {
             for (hw = 0; hw < static_cast<unsigned>(chunks); hw++)
@@ -67,7 +67,7 @@ static unsigned a64_encode_move_immediate(uint32_t *w, int rd, int x,
     for (int i = 0; i < chunks; i++) {
         auto h = static_cast<uint16_t>(v >> (16 * i));
 
-        int selected;
+        int selected = 0;
         if (neg) {
             selected = 0xffff;
         } else {
@@ -147,7 +147,7 @@ static unsigned a64_encode_record(const A64Record *i, uint32_t *w,
     case A64OpSub:
     case A64OpAdds:
     case A64OpSubs: {
-        unsigned int kind;
+        unsigned int kind = 0;
         if (i->shift || i->condition >= 8) {
             kind = i->condition;
         } else {
@@ -206,7 +206,7 @@ static unsigned a64_encode_record(const A64Record *i, uint32_t *w,
         int64_t v = i->immediate;
         bool flags = i->opcode == A64OpAddsi || i->opcode == A64OpSubsi;
         bool sub = i->opcode == A64OpSubi || i->opcode == A64OpSubsi;
-        unsigned n;
+        unsigned n = 0;
 
         /* Flipping ADD/SUB at signed minimum changes the overflow flag. */
         if (v < 0 && v != INT64_MIN &&
@@ -256,7 +256,7 @@ static unsigned a64_encode_record(const A64Record *i, uint32_t *w,
                                                               {A64OpOrri, 1},
                                                               {A64OpEori, 2},
                                                               {A64OpAndsi, 3}});
-        uint64_t v;
+        uint64_t v = 0;
         if (sf) {
             v = static_cast<uint64_t>(i->immediate);
         } else {
@@ -339,7 +339,7 @@ static unsigned a64_encode_record(const A64Record *i, uint32_t *w,
     case A64OpRev:
     case A64OpRev16:
     case A64OpRev32: {
-        uint32_t b;
+        uint32_t b = 0;
 
         switch (i->opcode) {
         case A64OpClz:
@@ -449,7 +449,7 @@ static unsigned a64_encode_record(const A64Record *i, uint32_t *w,
         static const auto lo12 = std::to_array<const uint32_t>(
             {RAarch64Ldst8AbsLo12Nc, RAarch64Ldst16AbsLo12Nc,
              RAarch64Ldst32AbsLo12Nc, RAarch64Ldst64AbsLo12Nc});
-        unsigned opc;
+        unsigned opc = 0;
         if (i->opcode == A64OpStlo) {
             opc = 0;
         } else {
@@ -497,7 +497,7 @@ static unsigned a64_encode_record(const A64Record *i, uint32_t *w,
     case A64OpCbnz:
     case A64OpTbz:
     case A64OpTbnz: {
-        int64_t d;
+        int64_t d = 0;
         if (loff) {
             d = (static_cast<int64_t>(loff[i->label]) - at) * 4;
         } else {
@@ -655,8 +655,8 @@ static void a64_commit_words_add(CodegenCommitContext *R, uint32_t frag,
                                  const A64Record *i)
 {
     obj::ElfObj *o = R->object;
-    uint64_t off;
-    uint8_t *p;
+    uint64_t off = 0;
+    uint8_t *p = nullptr;
 
     obj::elf_code(o, frag);
     off = obj::elf_frag(o, frag)->size;
@@ -664,7 +664,7 @@ static void a64_commit_words_add(CodegenCommitContext *R, uint32_t frag,
     for (unsigned k = 0; k < n; k++)
         memcpy(p + 4 * k, &w[k], 4);
     if (f->type) {
-        uint32_t y;
+        uint32_t y = 0;
         if (f->label_flag) {
             y = a64_commit_label(R, fid, f->reference);
         } else {
@@ -792,7 +792,7 @@ static uint32_t a64_commit_relax(common::VspanRange<const A64Record> in,
 {
     static thread_local uint32_t
         *cum; /* cum[j]: relaxed branches among pt[0..j) */
-    uint32_t nl = 0, s;
+    uint32_t nl = 0, s = 0;
     bool grew = true;
 
     if (!cum)
@@ -805,8 +805,8 @@ static uint32_t a64_commit_relax(common::VspanRange<const A64Record> in,
             cum[j + 1] = cum[j] + pt[j].is_relaxed;
         for (uint32_t j = 0; j < npt; j++) {
             const A64Record *i = &in[pt[j].record_index];
-            uint32_t t;
-            int64_t d;
+            uint32_t t = 0;
+            int64_t d = 0;
 
             if (pt[j].is_relaxed || !pt[j].fixup.label_flag ||
                 !a64_record_is_compare_branch(i->opcode))
@@ -865,12 +865,12 @@ VPRIV int a64_function_commit(CodegenCommitContext *R,
                  *loff = R->label_word_offsets, *wb = R->word_buffer, npt = 0;
         CodegenCommitPatch *pt = R->patches;
         obj::ElfObj *o = R->object;
-        uint64_t base;
-        uint8_t *p;
+        uint64_t base = 0;
+        uint8_t *p = nullptr;
 
         for (uint32_t k = 0; k < h->record_count; k++) {
             const A64Record *i = &in[k];
-            unsigned n;
+            unsigned n = 0;
 
             if (i->opcode == A64OpLabel) {
                 loff[i->label] = at;
@@ -907,7 +907,7 @@ VPRIV int a64_function_commit(CodegenCommitContext *R,
         for (const auto &patch : common::vspan(pt, npt)) {
             const A64Record *i = &in[patch.record_index];
             uint32_t a = patch.word_position;
-            int64_t d;
+            int64_t d = 0;
 
             if (!patch.fixup.label_flag)
                 continue;
@@ -932,7 +932,7 @@ VPRIV int a64_function_commit(CodegenCommitContext *R,
                                               d > A64_BRANCH_IMMEDIATE19_MAX
                 : i->opcode == A64OpB   ? d < -(1 << 25) || d >= 1 << 25
                                         : false) {
-                const char *selected;
+                const char *selected = nullptr;
                 if (i->opcode == A64OpAdr) {
                     selected = "function too large: adr to a label beyond 1 MB";
                 } else {
@@ -945,7 +945,7 @@ VPRIV int a64_function_commit(CodegenCommitContext *R,
         memcpy(p, wb, static_cast<size_t>(at) * 4);
         for (const auto &patch : common::vspan(pt, npt)) {
             const CodegenCommitFixup *g = &patch.fixup;
-            uint32_t a = patch.word_position, y;
+            uint32_t a = patch.word_position, y = 0;
 
             if (g->label_flag)
                 continue;
@@ -974,12 +974,12 @@ VPRIV int a64_function_commit(CodegenCommitContext *R,
             uint32_t fid = 0, l = 0;
             const char *d = q += 4;
 
-            for (int v; q < qe && (v = a64_hex_digit_value(*q)) >= 0; q++)
+            for (int v = 0; q < qe && (v = a64_hex_digit_value(*q)) >= 0; q++)
                 fid = fid * 16 + static_cast<uint32_t>(v);
             if (q == d || q >= qe || *q != '_' || fid != h->function_id)
                 continue;
             d = ++q;
-            for (int v; q < qe && (v = a64_hex_digit_value(*q)) >= 0; q++)
+            for (int v = 0; q < qe && (v = a64_hex_digit_value(*q)) >= 0; q++)
                 l = l * 16 + static_cast<uint32_t>(v);
             if (q > d && l < h->label_count) {
                 CodegenCommitLabel *L = a64_commit_label_state(R, l);
@@ -989,7 +989,7 @@ VPRIV int a64_function_commit(CodegenCommitContext *R,
         }
         for (uint32_t k = 0; k < h->record_count; k++) {
             const A64Record *i = &in[k];
-            unsigned n;
+            unsigned n = 0;
 
             if (i->opcode == A64OpRaw) {
                 if (as::snippet_assemble(R->assembler, raw + i->offset,
@@ -1028,8 +1028,8 @@ VPRIV int a64_function_commit(CodegenCommitContext *R,
                 CodegenCommitLabel *L = a64_commit_label_state(R, i->label);
 
                 if (!(L->flags & A64CommitLabelNamed)) {
-                    uint32_t frag = as::fragment_current(R->assembler), off;
-                    uint8_t *p;
+                    uint32_t frag = as::fragment_current(R->assembler), off = 0;
+                    uint8_t *p = nullptr;
 
                     obj::elf_code(o, frag);
                     off = static_cast<uint32_t>(obj::elf_frag(o, frag)->size);

@@ -73,13 +73,13 @@ VPRIV bool object_is_valid(ld::Context *ctx, ld::Object *o,
     o->section_headers = reinterpret_cast<const ld::ElfSectionHeader *>(
         o->file_bytes + eh->e_shoff);
     /* more than 0xff00 sections: the count in sh[0].sh_size, the index in sh_link */
-    uint64_t nsh;
+    uint64_t nsh = 0;
     if (eh->e_shnum) {
         nsh = eh->e_shnum;
     } else {
         nsh = o->section_headers[0].sh_size;
     }
-    uint32_t shstrndx;
+    uint32_t shstrndx = 0;
     if (eh->e_shstrndx == ld::ShnXindex) {
         shstrndx = o->section_headers[0].sh_link;
     } else {
@@ -239,13 +239,13 @@ VPRIV void object_parse(void *arg, size_t i)
     if (!std::atomic_compare_exchange_strong(&ctx->inputs.machine, &m0,
                                              eh->e_machine) &&
         m0 != eh->e_machine) {
-        const char *selected;
+        const char *selected = nullptr;
         if (eh->e_machine == 62) {
             selected = "x86-64";
         } else {
             selected = "AArch64";
         }
-        const char *selected_2;
+        const char *selected_2 = nullptr;
         if (m0 == 62) {
             selected_2 = "x86-64";
         } else {

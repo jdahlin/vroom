@@ -32,6 +32,8 @@
  * ([cpp.cond]/10's undefined behavior, which diagnostics are issued), [impl.clang] clang's
  * choices are followed (its PPExpressions.cpp).
  */
+#include <algorithm>
+#include "common/keep-extremum.h"
 #include <array>
 #include <stdio.h>
 #include "port/strings.h"
@@ -99,7 +101,7 @@ bool alternative_token(const Preprocessor &p, const PreprocessingToken &t,
 PreprocessingOpOrPunc operator_of(const Preprocessor &p,
                                   const PreprocessingToken &t)
 {
-    PreprocessingOpOrPunc op;
+    PreprocessingOpOrPunc op{};
     if (t.kind == PreprocessingTokenKind::PreprocessingOpOrPunc)
         return preprocessing_op_or_punc_primary(t.op_or_punc);
     if (alternative_token(p, t, &op))
@@ -271,7 +273,7 @@ static bool evaluate_defined(Preprocessor &p, Preprocessor::ExpressionReader &r,
         p.diagnostics.issue(id, r.token.location);
         return false;
     }
-    PreprocessingOpOrPunc alternative;
+    PreprocessingOpOrPunc alternative{};
     if (alternative_token(p, r.token, &alternative)) {
         OwnedBuffer s;
         p.files.spelling(r.token, s.get());
@@ -825,7 +827,7 @@ bool Preprocessor::evaluate_defined_condition(const PreprocessingToken &name,
         skip_rest_of_directive();
         return false;
     }
-    PreprocessingOpOrPunc alternative;
+    PreprocessingOpOrPunc alternative{};
     if (alternative_token(*this, t, &alternative)) {
         OwnedBuffer s;
         files.spelling(t, s.get());
@@ -1074,10 +1076,8 @@ size_t edit_distance(const char *a, size_t n, const char *b, size_t m)
         for (size_t j = 1; j <= m; j++) {
             size_t above = row[j];
             size_t best = previous + (a[i - 1] != b[j - 1]);
-            if (above + 1 < best)
-                best = above + 1;
-            if (row[j - 1] + 1 < best)
-                best = row[j - 1] + 1;
+            common::keep_min(best, above + 1);
+            common::keep_min(best, row[j - 1] + 1);
             row[j] = best;
             previous = above;
         }

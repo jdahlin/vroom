@@ -547,7 +547,7 @@ static inline vir::SwitchCase switch_case_get(const vir::Function *f,
     } else {
         r.hi = w[1];
     }
-    int selected;
+    int selected = 0;
     if (wide) {
         selected = 4;
     } else {
@@ -1111,7 +1111,7 @@ static inline vir::Carry carry_compare_kind(vir::Op op, uint32_t p, uint32_t x,
                                             uint32_t y, int code, uint32_t a,
                                             uint32_t b)
 {
-    bool straight, mirrored;
+    bool straight = false, mirrored = false;
 
     if (op == vir::Op::Add) {
         straight = a == p && (b == x || b == y); /* p ? operand */

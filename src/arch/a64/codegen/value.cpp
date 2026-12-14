@@ -54,12 +54,12 @@ VPRIV void val_free(CodegenContext *e, const CodegenValue *v)
         tfree(e, v->register_number), tfree(e, v->register_high);
 }
 
-VPRIV bool codegen_symbol_needs_got(cc::Context *c, uint32_t ref);
+VPRIV
 
 /* value into a (new) register; constants are materialised */
 VPRIV int toreg(CodegenContext *e, CodegenValue *v)
 {
-    int r;
+    int r = 0;
 
     switch (v->kind) {
     case CodegenValueRegister:
@@ -125,7 +125,7 @@ VPRIV void toreg2(CodegenContext *e, CodegenValue *v, bool sgn)
 /* address of an lvalue into a new register (or a constant address) */
 VPRIV CodegenValue laddr(CodegenContext *e, CodegenLvalue *l)
 {
-    int r;
+    int r = 0;
 
     switch (l->kind) {
     case CodegenLvalueSymbol:
@@ -164,7 +164,7 @@ VPRIV void copy_mem(CodegenContext *e, int dst, int src, uint64_t n)
         int t = RX16; /* not x17: the backend uses it for large offsets */
 
         while (o < n) {
-            uint64_t k;
+            uint64_t k = 0;
             if (n - o >= 8) {
                 k = 8;
             } else if (n - o >= 4) {

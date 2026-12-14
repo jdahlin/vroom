@@ -29,6 +29,9 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include <algorithm>
+#include "common/keep-extremum.h"
+
 #include "common/fail.h"
 #include "common/hash.h"
 
@@ -53,13 +56,13 @@ static inline uint32_t string_index_find_hashed(const common::StringIndex *t,
                                                 const char *s, uint32_t n,
                                                 uint32_t hash)
 {
-    uint32_t mask, i;
+    uint32_t mask = 0, i = 0;
 
     if (!t->nslot)
         return VSTRING_INDEX_NONE;
     mask = t->nslot - 1;
     for (i = hash & mask; t->slot[i]; i = (i + 1) & mask) {
-        uint32_t len, index = t->slot[i] - 1;
+        uint32_t len = 0, index = t->slot[i] - 1;
         const char *e = name(entries, index, &len);
 
         if (len == n && !memcmp(e, s, n))
@@ -94,7 +97,7 @@ static inline void string_index_reserve(common::StringIndex *t,
                                         common::StringIndexNameFn name,
                                         uint32_t count)
 {
-    uint32_t len;
+    uint32_t len = 0;
     uint32_t nn = 16;
 
     while (static_cast<uint64_t>(count) * 2 > nn)
@@ -126,8 +129,7 @@ static inline void string_index_add_hashed(common::StringIndex *t,
 {
     if (static_cast<uint64_t>(t->count + 1) * 2 > t->nslot) {
         uint32_t want = t->count + 1;
-        if (want < t->nslot)
-            want = t->nslot;
+        common::keep_max(want, t->nslot);
         common::string_index_reserve(t, entries, name, want);
     }
     common::string_index_insert_(t->slot, t->nslot, hash, index);
@@ -138,7 +140,7 @@ static inline void string_index_add(common::StringIndex *t, const void *entries,
                                     common::StringIndexNameFn name,
                                     uint32_t index)
 {
-    uint32_t len;
+    uint32_t len = 0;
     const char *s = name(entries, index, &len);
 
     common::string_index_add_hashed(t, entries, name, index,

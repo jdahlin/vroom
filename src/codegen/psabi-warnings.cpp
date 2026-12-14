@@ -142,8 +142,8 @@ static void codegen_psabi_call(CodegenPsabi *P, uint32_t n)
 {
     cc::Context *c = P->c;
     const cc::Node *x = N(n);
-    uint32_t reference,
-        callee = codegen_call_direct_callee(c, x->a, &reference);
+    uint32_t reference = 0,
+             callee = codegen_call_direct_callee(c, x->a, &reference);
     const cc::Node *name = N(x->a);
 
     while (name->op == cc::AstNodeCast)

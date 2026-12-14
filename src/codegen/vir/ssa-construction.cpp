@@ -163,7 +163,7 @@ VPRIV uint32_t virbuild_variable_read(CodegenContext *e, uint32_t var,
                                       uint32_t b, vir::Type ty)
 {
     VirbuildContext *V = e->vir_builder;
-    uint32_t *d = virbuild_variable_slot(e, b, var, false), v;
+    uint32_t *d = virbuild_variable_slot(e, b, var, false), v = 0;
 
     if (d) {
         if (V->sealing) {

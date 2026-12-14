@@ -20,7 +20,7 @@ VPRIV CodegenValue a64_sdivconst(CodegenContext *e, CodegenValue a,
                                  const EmSdivconstRecipe *r)
 {
     int x = r->bits == 64, n = toreg(e, &a);
-    int q;
+    int q = 0;
     if (r->add || r->remainder) {
         q = treg(e);
     } else {

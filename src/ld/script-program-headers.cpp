@@ -1,5 +1,8 @@
 /* Segments declared by the script's PHDRS command. */
 
+#include <algorithm>
+#include "common/keep-extremum.h"
+
 #include "ld-internal.h"
 #include "common/span.h"
 
@@ -29,8 +32,7 @@ VPRIV void script_program_headers_create(ld::Context *ctx)
         os->load_segment = -1;
         if (!(os->flags & ld::ShfAlloc))
             continue;
-        if (os->address < min)
-            min = os->address;
+        common::keep_min(min, os->address);
         if (os->program_header_name_count) {
             cur = os->program_header_names;
             ncur = os->program_header_name_count;

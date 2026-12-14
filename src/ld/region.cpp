@@ -86,7 +86,7 @@ VPRIV void *region_alloc(size_t n)
         ld::region_thread_generation = ld::region_generation;
     }
     if (static_cast<size_t>(ld::region_end - ld::region_current) < n) {
-        size_t bs;
+        size_t bs = 0;
         if (n + sizeof(ld::RegionBlock) + 16 > LD_REGION_BLOCK_SIZE) {
             bs = n + sizeof(ld::RegionBlock) + 16;
         } else {
@@ -113,7 +113,7 @@ VPRIV void *region_alloc(size_t n)
 VPRIV void regions_free()
 {
     /* Every thread's current block is in the list; drop all of them. */
-    for (ld::RegionBlock *b = ld::region_blocks, *n; b; b = n) {
+    for (ld::RegionBlock *b = ld::region_blocks, *n = nullptr; b; b = n) {
         n = b->next;
         ld::region_unmap(b, b->size);
     }

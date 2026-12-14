@@ -194,7 +194,7 @@ EntityIndex SemanticAnalysis::allocation_builtin(uint32_t name)
         return 0;
     size_t length = 0;
     const char *spelling = tokens.pp.identifier_spelling(name - 1, &length);
-    AllocationFunction kind;
+    AllocationFunction kind{};
     if (length == 22 && !memcmp(spelling, "__builtin_operator_new", 22))
         kind = AllocationFunction::New;
     else if (length == 25 && !memcmp(spelling, "__builtin_operator_delete", 25))

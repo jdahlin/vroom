@@ -72,7 +72,7 @@ static void *directory_cache_allocate(size_t n)
 {
     char *b0 = std::atomic_ref(pp::directory_cache_base)
                    .load(std::memory_order_acquire);
-    size_t off;
+    size_t off = 0;
 
     if (!b0) {
         char *b = static_cast<char *>(
@@ -173,7 +173,7 @@ static int directory_state_probe(pp::DirectoryNode *n)
 
 int directory_exists(const char *path, size_t len)
 {
-    size_t dl;
+    size_t dl = 0;
 
     for (dl = len; dl > 0 && path[dl - 1] != '/'; dl--)
         ;

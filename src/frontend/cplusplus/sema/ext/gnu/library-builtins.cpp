@@ -14,6 +14,7 @@
  * under the library's name, which is its symbol.
  */
 #include "common/int128.h"
+#include <algorithm>
 #include <bit>
 #include <array>
 #include "../../../cplusplus-internal.h"
@@ -1521,8 +1522,7 @@ Constness SemanticAnalysis::evaluate_align(ConstantEvaluation &state, int which,
            declaration alignment takes) */
         QualifiedType whole = entity_table[e].type;
         uint64_t base = alignment_of_type(whole);
-        if (entity_table[e].details().alignment > base)
-            base = entity_table[e].details().alignment;
+        base = std::max<uint64_t>(entity_table[e].details().alignment, base);
         if (type_table[whole.unqualified()].kind == Type::Kind::Array &&
             x86_64_target() && size_of_type(whole) >= 16 && base < 16)
             base = 16;
@@ -1622,8 +1622,8 @@ AnalysisResult SemanticAnalysis::query_builtin_result(
     if (nodes.size() != expected)
         return ill_formed(n, "a builtin takes the arguments its form does",
                           "ext.gnu");
-    for (size_t i = 0; i < nodes.size(); i++) {
-        QualifiedType t = semantics[nodes[i]].type;
+    for (auto node : nodes) {
+        QualifiedType t = semantics[node].type;
         FundamentalType f = fundamental_of(t);
         if (!is_pointer(t) &&
             (f == FundamentalType::None || f == FundamentalType::Void))

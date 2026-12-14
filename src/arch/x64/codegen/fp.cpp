@@ -21,7 +21,7 @@ VPRIV void x64_x87(CodegenContext *e, int xf, const CodegenLvalue *l, int sz)
         return;
     }
     uint32_t ref = 0;
-    int base;
+    int base = 0;
     if (l) {
         base = x64_memory_base_register(e, l, &ref);
     } else {

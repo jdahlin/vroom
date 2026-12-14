@@ -1177,7 +1177,7 @@ uint32_t SemanticAnalysis::shown_template_arguments(EntityIndex c)
             set.append(i < shown - 1);
         }
         size_t unsupported_before = unsupported.size();
-        AnalysisResult r;
+        AnalysisResult r{};
         {
             DiagnosticsSuppressedIf hush(diagnostics, true);
             r = default_template_arguments(SyntaxRef(), ct, arguments, set);

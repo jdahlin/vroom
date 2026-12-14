@@ -66,7 +66,7 @@ VPRIV void x64_eh_table(CodegenContext *e, common::Tbuf *b, uint32_t s)
     uint32_t f = W->function_symbol;
     auto *action = static_cast<uint32_t *>(
         calloc(2 * static_cast<size_t>(W->eh_nsites) + 1, sizeof(uint32_t)));
-    uint32_t *pads;
+    uint32_t *pads = nullptr;
     if (action) {
         pads = action + W->eh_nsites;
     } else {

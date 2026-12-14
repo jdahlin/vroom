@@ -46,7 +46,7 @@ static bool sv_constant(Svproof *p, uint32_t n, uint64_t *v)
     const cc::Node *x = N(n);
     if (!sv_integer(c, x->ty))
         return false;
-    uint64_t unused;
+    uint64_t unused = 0;
     switch (x->op) {
     case cc::AstNodeNumber:
         break;
@@ -93,7 +93,7 @@ static bool sv_terminal(Svproof *p, uint32_t n, unsigned depth)
         if ((p->first == p->n && !p->pending_default) || p->assigned)
             return false;
         uint32_t expr = x->a, destination = 0;
-        cc::AstQualifiedType ty;
+        cc::AstQualifiedType ty = 0;
         if (!ret) {
             const cc::Node *a = N(expr), *lhs = N(a->a);
             if (a->aux || lhs->op != cc::AstNodeVariable)
@@ -122,7 +122,7 @@ static bool sv_terminal(Svproof *p, uint32_t n, unsigned depth)
                  AST_QUALIFIED_TYPE_UNQUALIFIED(ty) ||
              (!ret && N(p->destination)->a != N(destination)->a)))
             return false;
-        uint64_t value;
+        uint64_t value = 0;
         if (!sv_constant(p, expr, &value))
             return false;
         p->mode_set = true;
@@ -285,7 +285,7 @@ VPRIV void em_switch_values_emit(CodegenContext *e)
 {
     for (EmSwitchValuesData *t = e->switch_values; t; t = t->next) {
         uint32_t ref = CODEGEN_REFERENCE_MAKE(CodegenReferenceTable, t->node);
-        unsigned p2;
+        unsigned p2 = 0;
         if (t->bytes == 8) {
             p2 = 3;
         } else if (t->bytes == 4) {

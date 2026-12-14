@@ -71,7 +71,7 @@ uint32_t type_size(vir::Type ty)
 
 vir::Type operand_type_fixed(vir::Op op, vir::Type ty, uint32_t k)
 {
-    uint32_t selected;
+    uint32_t selected = 0;
     if (k > 2) {
         selected = 2;
     } else {

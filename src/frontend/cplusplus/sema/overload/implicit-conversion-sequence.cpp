@@ -626,7 +626,7 @@ SemanticAnalysis::class_sequence(const ExpressionMeaning &a, QualifiedType to,
     OwnedArray<TemplateRef> template_of;
     for (EntityIndex k : constructors_of(c1)) {
         constructors.append(k);
-        template_of.append(0u);
+        template_of.append(0);
     }
     if (entity_table[c1].details().constructor_templates) {
         OwnedArray<OverloadCandidate> specializations;

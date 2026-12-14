@@ -12,7 +12,7 @@ VPRIV void extend(CodegenContext *e, int rd, int rs, int from, bool sgn)
 {
     switch (from) {
     case 1: {
-        int selected;
+        int selected = 0;
         if (sgn) {
             selected = A64OpSbfm;
         } else {
@@ -21,7 +21,7 @@ VPRIV void extend(CodegenContext *e, int rd, int rs, int from, bool sgn)
         a64_record_emit_bitfield(e, selected, 1, rd, rs, 0, 7);
     } break;
     case 2: {
-        int selected_2;
+        int selected_2 = 0;
         if (sgn) {
             selected_2 = A64OpSbfm;
         } else {
@@ -48,7 +48,7 @@ VPRIV void extend(CodegenContext *e, int rd, int rs, int from, bool sgn)
 
 VPRIV void shift_imm(CodegenContext *e, int op, int x, int rd, int rn, int k)
 {
-    int w;
+    int w = 0;
     if (x) {
         w = 64;
     } else {
@@ -69,7 +69,7 @@ VPRIV CodegenValue arith(CodegenContext *e, int op, cc::AstQualifiedType ty,
                          CodegenValue a, CodegenValue b)
 {
     cc::Context *c = e->compile_context;
-    int x = X(c, ty), ra, rb;
+    int x = X(c, ty), ra = 0, rb = 0;
     bool sg = codegen_type_is_signed(c, ty);
 
     /* commutative: constant on the right */
@@ -133,7 +133,7 @@ VPRIV CodegenValue arith(CodegenContext *e, int op, cc::AstQualifiedType ty,
     ra = toreg(e, &a);
     if (b.kind == CodegenValueConstant) {
         auto k = static_cast<int64_t>(b.integer);
-        uint64_t m;
+        uint64_t m = 0;
         if (x) {
             m = static_cast<uint64_t>(k);
         } else {
@@ -142,7 +142,7 @@ VPRIV CodegenValue arith(CodegenContext *e, int op, cc::AstQualifiedType ty,
 
         switch (op) {
         case lex::LexTokenPlus: {
-            int64_t selected;
+            int64_t selected = 0;
             if (x) {
                 selected = k;
             } else {
@@ -152,7 +152,7 @@ VPRIV CodegenValue arith(CodegenContext *e, int op, cc::AstQualifiedType ty,
         }
             return a;
         case lex::LexTokenMinus: {
-            int64_t selected_2;
+            int64_t selected_2 = 0;
             if (x) {
                 selected_2 = k;
             } else {
@@ -174,7 +174,7 @@ VPRIV CodegenValue arith(CodegenContext *e, int op, cc::AstQualifiedType ty,
         case lex::LexTokenPipe:
         case lex::LexTokenCaret:
             if (a64_logical_immediate_is_encodable(m, x)) {
-                int selected_3;
+                int selected_3 = 0;
                 if (op == lex::LexTokenAmpersand) {
                     selected_3 = A64OpAndi;
                 } else if (op == lex::LexTokenPipe) {
@@ -197,7 +197,7 @@ VPRIV CodegenValue arith(CodegenContext *e, int op, cc::AstQualifiedType ty,
             shift_imm(e, lex::LexTokenLessLess, x, ra, ra, static_cast<int>(k));
             return a;
         case lex::LexTokenGreaterGreater: {
-            int selected_4;
+            int selected_4 = 0;
             if (sg) {
                 selected_4 = A64OpAsrv;
             } else {
@@ -220,7 +220,7 @@ VPRIV CodegenValue arith(CodegenContext *e, int op, cc::AstQualifiedType ty,
         a64_record_emit_four_registers(e, A64OpMadd, x, ra, ra, rb, Zr);
         break;
     case lex::LexTokenSlash: {
-        int selected_5;
+        int selected_5 = 0;
         if (sg) {
             selected_5 = A64OpSdiv;
         } else {
@@ -229,7 +229,7 @@ VPRIV CodegenValue arith(CodegenContext *e, int op, cc::AstQualifiedType ty,
         a64_record_emit_three_registers(e, selected_5, x, ra, ra, rb);
     } break;
     case lex::LexTokenPercent: {
-        int selected_6;
+        int selected_6 = 0;
         if (sg) {
             selected_6 = A64OpSdiv;
         } else {
@@ -252,7 +252,7 @@ VPRIV CodegenValue arith(CodegenContext *e, int op, cc::AstQualifiedType ty,
         a64_record_emit_three_registers(e, A64OpLslv, x, ra, ra, rb);
         break;
     case lex::LexTokenGreaterGreater: {
-        int selected_7;
+        int selected_7 = 0;
         if (sg) {
             selected_7 = A64OpAsrv;
         } else {

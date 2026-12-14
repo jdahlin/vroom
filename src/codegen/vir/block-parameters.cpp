@@ -82,7 +82,7 @@ VPRIV bool virbuild_parameters_trivial_remove(CodegenContext *e)
         }
     }
     while (nw) {
-        uint32_t p = work[--nw], same;
+        uint32_t p = work[--nw], same = 0;
 
         queued[p] = 0;
         if (V->forward[p] != p || (same = virbuild_parameter_trivial_value(
@@ -101,7 +101,7 @@ VPRIV bool virbuild_parameters_trivial_remove(CodegenContext *e)
             same && same < np && V->insns[same].insn.op == vir::Op::Bparam;
         uint32_t kh = 0, kt = 0;
 
-        for (uint32_t d = head[p], dn; d; d = dn) {
+        for (uint32_t d = head[p], dn = 0; d; d = dn) {
             uint32_t u = user[d];
 
             dn = next[d];
@@ -150,7 +150,7 @@ static void virbuild_parameter_live_mark(VirbuildContext *V, uint32_t *stk,
 VPRIV void virbuild_parameters_dead_remove(CodegenContext *e)
 {
     VirbuildContext *V = e->vir_builder;
-    uint32_t *stk, n = 0;
+    uint32_t *stk = nullptr, n = 0;
 
     VIRBUILD_ARRAY_GROW(V->value_map, 0, V->value_map_capacity,
                         V->insn_count + 1);
@@ -162,14 +162,14 @@ VPRIV void virbuild_parameters_dead_remove(CodegenContext *e)
         uint32_t b = V->block_order[i];
 
         for (uint32_t q = V->blocks[b].first_insn;; q = V->insns[q].next) {
-            uint32_t x;
+            uint32_t x = 0;
             if (q) {
                 x = q;
             } else {
                 x = V->blocks[b].terminator;
             }
-            const vir::Insn *in;
-            const vir::OpcodeInfo *oi;
+            const vir::Insn *in = nullptr;
+            const vir::OpcodeInfo *oi = nullptr;
 
             if (!x)
                 break;

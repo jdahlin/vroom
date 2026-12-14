@@ -5,6 +5,9 @@
  *         ::_opt delete cast-expression
  *         ::_opt delete [ ] cast-expression
  */
+#include <algorithm>
+#include "common/keep-extremum.h"
+
 #include "../../cplusplus-internal.h"
 #include "frontend/cplusplus/sema.h"
 
@@ -403,8 +406,7 @@ AnalysisResult SemanticAnalysis::array_cookie(SyntaxRef n, EntityIndex c,
         cookie = 8;
         if (tokens.files.behavior.array_cookie_has_element_size)
             cookie = 16;
-        if (alignment_of_type(element) > cookie)
-            cookie = alignment_of_type(element);
+        common::keep_max(cookie, alignment_of_type(element));
     }
     return AnalysisResult::WellFormed;
 }

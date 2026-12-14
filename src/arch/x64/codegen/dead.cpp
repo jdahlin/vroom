@@ -111,7 +111,7 @@ VPRIV void x64_dead_budget(CodegenContext *e, uint32_t budget)
             start[blocks++] = k;
         }
         if (i->opcode == X64OpLabel) {
-            uint32_t previous;
+            uint32_t previous = 0;
 
             if (labels == X_DEAD_BLOCKS ||
                 x64_dead_target(i->label, labels, &previous))
@@ -141,7 +141,7 @@ VPRIV void x64_dead_budget(CodegenContext *e, uint32_t budget)
         }
         const Record *last = &x->records[start[b + 1] - 1];
         if (last->opcode == X64OpJmp || last->opcode == X64OpJcc) {
-            uint32_t target;
+            uint32_t target = 0;
 
             if (!x64_dead_target(last->label, labels, &target) ||
                 !x64_dead_edge(b, target, &edges))

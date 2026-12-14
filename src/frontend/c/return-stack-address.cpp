@@ -1,4 +1,6 @@
 /* vcc front end: -Wreturn-stack-address and clang's printing of a compound literal */
+#include <algorithm>
+#include "common/keep-extremum.h"
 #include <array>
 #include <ctype.h>
 
@@ -49,8 +51,7 @@ static size_t return_stack_address_compound_literal_text(const char *t,
                 }
             }
             i++;
-            if (i > len)
-                i = len;
+            common::keep_min(i, len);
             if (k + (i - s0) + 2 >= n)
                 break;
             memcpy(buf + k, t + s0, i - s0), k += i - s0;
@@ -138,7 +139,7 @@ CC_PRIVATE void return_stack_address_check(cc::Context *c, uint32_t e,
             const cc::Sym *y = &c->syms[x->b];
             pp::DiagSpan r = cc::node_range(c, e);
             size_t len = 0;
-            const char *t;
+            const char *t = nullptr;
             std::array<char, 256> buf;
             size_t k = 0;
 

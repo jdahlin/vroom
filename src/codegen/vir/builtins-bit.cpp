@@ -36,7 +36,7 @@ static uint32_t virbuild_population_count(CodegenContext *e, vir::Type ty,
     x = virbuild_insn_append(e, vir::Op::Add, ty, 0, x, t, 0);
     x = virbuild_insn_append(e, vir::Op::And, ty, 0, x, m4, 0);
     x = virbuild_insn_append(e, vir::Op::Mul, ty, 0, x, ones, 0);
-    int64_t selected;
+    int64_t selected = 0;
     if (ty == vir::Type::I32) {
         selected = 24;
     } else {

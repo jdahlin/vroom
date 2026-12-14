@@ -7,8 +7,8 @@ namespace cc
 CC_PRIVATE void function_definition_parse(cc::Context *c, uint32_t s,
                                           const cc::Declarator *d)
 {
-    bool clean;
-    uint32_t body, first_label = c->nlabel;
+    bool clean = false;
+    uint32_t body = 0, first_label = c->nlabel;
     uint32_t object_sym0 = c->nsym, object_node0 = c->nnode;
     uint32_t saved_fn = c->fn;
     int saved_fnerr = c->fnerr;

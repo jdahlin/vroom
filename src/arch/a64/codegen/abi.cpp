@@ -1,4 +1,7 @@
 /* vcc code generator: AAPCS64 classification, spilling around calls */
+#include <algorithm>
+#include "common/keep-extremum.h"
+
 #include "../../../codegen/codegen-internal.h"
 #include "common/span.h"
 namespace codegen
@@ -52,7 +55,7 @@ static int a64_abi_hfa_scan(cc::Context *c, cc::AstQualifiedType t, int *base,
         return 1;
     }
     if (y->kind == cc::AstTypeArray) {
-        uint64_t m;
+        uint64_t m = 0;
 
         if (y->flags & (cc::AstTypeFlagVla | cc::AstTypeFlagIncomplete) ||
             !a64_abi_hfa_scan(c, y->base, base, &m))
@@ -65,7 +68,7 @@ static int a64_abi_hfa_scan(cc::Context *c, cc::AstQualifiedType t, int *base,
         uint64_t tot = 0;
 
         for (const auto &entry : g->fields_range()) {
-            uint64_t m;
+            uint64_t m = 0;
 
             /* Empty fields and zero-width bit-fields contribute no
 			   homogeneous members. Any padding they introduce is rejected
@@ -77,9 +80,7 @@ static int a64_abi_hfa_scan(cc::Context *c, cc::AstQualifiedType t, int *base,
             if (entry.bitfield || !a64_abi_hfa_scan(c, entry.ty, base, &m))
                 return 0;
             if (y->kind == cc::AstTypeUnion) {
-                if (m > tot) {
-                    tot = m;
-                }
+                common::keep_max(tot, m);
             } else
                 tot += m;
         }
@@ -167,7 +168,7 @@ VPRIV void a64_call_memory_function_emit(CodegenContext *e, int fn, int a0,
                                          int a1, int a2, int64_t n)
 {
     A64AbiSpill sp;
-    A64Record *i;
+    A64Record *i = nullptr;
 
     (void)a2;
     if (!e->is_reachable)

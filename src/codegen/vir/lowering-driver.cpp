@@ -12,7 +12,7 @@ VPRIV bool virbuild_call_returns_twice(CodegenContext *e,
                                        const vir::Insn *callee)
 {
     cc::Context *c = e->compile_context;
-    uint32_t s;
+    uint32_t s = 0;
 
     if (callee->op != vir::Op::Symaddr ||
         CODEGEN_REFERENCE_KIND(callee->a) != CodegenReferenceSymbol)
@@ -178,7 +178,7 @@ VPRIV void virbuild_lower_block(const VirbuildLowering *d, uint32_t b)
     for (uint32_t i = first; i < last; i++) {
         vir::Insn x = f->insns[i];
         vir::OperandIterator it;
-        uint32_t *p, n = 0;
+        uint32_t *p = nullptr, n = 0;
         uint8_t res = vir::VirRegisterNone;
         bool result = x.type != vir::Type::Void && x.type != vir::Type::Multi;
 
@@ -340,7 +340,7 @@ VPRIV const char *virbuild_tail_call_reason(CodegenContext *e,
                  i++) {
                 vir::Insn x = f->insns[i];
                 vir::OperandIterator it;
-                uint32_t *p;
+                uint32_t *p = nullptr;
 
                 if (x.op == vir::Op::Asm || x.op == vir::Op::Asmgoto ||
                     x.op == vir::Op::Frameaddr || x.op == vir::Op::Retaddr ||
@@ -456,7 +456,7 @@ static bool virbuild_call_results_returned(const vir::Function *f, uint32_t b,
     const vir::Block *k = &f->blocks[b];
     std::array<uint32_t, 8> value;
     uint32_t count = 0;
-    uint32_t j;
+    uint32_t j = 0;
 
     for (j = i + 1; j < k->first + k->insn_count && count < 8 &&
                     f->insns[j].op == vir::Op::Proj && f->insns[j].a == i &&
@@ -466,7 +466,7 @@ static bool virbuild_call_results_returned(const vir::Function *f, uint32_t b,
     if (!count)
         return false;
     for (int hop = 0; hop <= 4; hop++) {
-        const vir::Insn *t;
+        const vir::Insn *t = nullptr;
 
         /* a store to this frame's own slot (the results kept in the
            walker's record): nothing reads it once the function returns */
@@ -512,8 +512,8 @@ VPRIV bool virbuild_call_is_sibling(CodegenContext *e, const vir::Function *f,
                                     uint32_t i)
 {
     const vir::Block *k = &f->blocks[b];
-    const vir::Insn *r, *t = &f->insns[f->insns[i].a];
-    uint32_t res = i, j;
+    const vir::Insn *r = nullptr, *t = &f->insns[f->insns[i].a];
+    uint32_t res = i, j = 0;
 
     if (f->insns[i].op ==
         vir::Op::Invoke) /* (its frame must stay for the landing pad) */
@@ -533,7 +533,7 @@ VPRIV bool virbuild_call_is_sibling(CodegenContext *e, const vir::Function *f,
         return virbuild_call_results_returned(f, b, i);
     j = virbuild_pass_through_skip(f, ret32, k, i + 1, &res);
     for (int hop = 0;; hop++) {
-        uint32_t q;
+        uint32_t q = 0;
 
         if (j >= k->first + k->insn_count)
             return false;

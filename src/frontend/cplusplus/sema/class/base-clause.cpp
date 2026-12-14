@@ -771,8 +771,8 @@ bool SemanticAnalysis::subobject_reaches(const OwnedArray<SubobjectNode> &nodes,
     OwnedArray<uint8_t> seen;
     OwnedArray<uint32_t> work;
     seen.resize(nodes.size());
-    for (size_t k = 0; k < seen.size(); k++)
-        seen[k] = 0;
+    for (unsigned char &k : seen)
+        k = 0;
     work.append(from);
     while (!work.empty()) {
         uint32_t i = work.back();

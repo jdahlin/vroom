@@ -89,7 +89,7 @@ bool ind_dominates(const vir::Function *f, uint32_t a, uint32_t b)
 uint64_t ind_scale_of(const vir::Function *f, uint32_t v, uint32_t x)
 {
     const vir::Insn *in = &f->insns[v];
-    uint64_t k;
+    uint64_t k = 0;
 
     if (in->type != vir::Type::I64)
         return 0;
@@ -141,7 +141,7 @@ bool ind_bounded(vir::Function *f, Counter *C)
     if (!t || br->op != vir::Op::Brif)
         return false;
     const vir::Insn *cmp = &f->insns[br->a];
-    uint64_t n;
+    uint64_t n = 0;
 
     /* i itself, or its widening against a bound of 64 bits (C++'s `i < N` with a size_t N) */
     if (cmp->op != vir::Op::Icmp || !ind_constant(f, cmp->b, &n))
@@ -152,8 +152,8 @@ bool ind_bounded(vir::Function *f, Counter *C)
         return false;
     }
     vir::IntCondition code = vir::int_condition(cmp);
-    uint32_t inside;
-    uint64_t most;
+    uint32_t inside = 0;
+    uint64_t most = 0;
 
     if (code == vir::IntCondition::Ult || code == vir::IntCondition::Ule) {
         inside = br->b;
@@ -194,7 +194,7 @@ bool ind_uses_classify(vir::Function *f, Counter *C)
 
         for (uint32_t v = k->first; v < k->first + k->insn_count; v++) {
             vir::OperandIterator it;
-            const uint32_t *o;
+            const uint32_t *o = nullptr;
 
             vir::operand_iterator_init(&it, f, &f->insns[v], false);
             while ((o = vir::operand_iterator_next(&it))) {
@@ -211,7 +211,7 @@ bool ind_uses_classify(vir::Function *f, Counter *C)
                     }
                     if (!C->narrow) {
                         uint64_t s = ind_scale_of(f, v, C->value);
-                        uint32_t slot;
+                        uint32_t slot = 0;
 
                         if (s && ind_scale_fits(C, s) &&
                             (slot = ind_scale_slot(C, s)) != IND_SCALES) {
@@ -228,7 +228,7 @@ bool ind_uses_classify(vir::Function *f, Counter *C)
                 if (C->narrow && C->bounded && *o < f->insn_count &&
                     ind_is_widening(f, *o, C->value)) {
                     uint64_t s = ind_scale_of(f, v, *o);
-                    uint32_t slot;
+                    uint32_t slot = 0;
 
                     if (s && ind_scale_fits(C, s) &&
                         (slot = ind_scale_slot(C, s)) != IND_SCALES)
@@ -244,7 +244,7 @@ bool ind_uses_classify(vir::Function *f, Counter *C)
 
             for (uint32_t v = k->first; v < k->first + k->insn_count; v++) {
                 vir::OperandIterator it;
-                const uint32_t *o;
+                const uint32_t *o = nullptr;
 
                 vir::operand_iterator_init(&it, f, &f->insns[v], false);
                 while ((o = vir::operand_iterator_next(&it))) {
@@ -285,7 +285,7 @@ bool ind_counter(vir::Function *f, uint32_t h, uint32_t pre, uint32_t latch,
     uint32_t i = hb->first + j,
              next = f->extra[f->insns[vir::block_terminator(f, latch)].c + j];
     const vir::Insn *a = &f->insns[next];
-    uint64_t c;
+    uint64_t c = 0;
 
     *C = Counter{};
     C->header = h;
@@ -470,7 +470,7 @@ bool ind_find(vir::Function *f, Counter *C)
             (hb->flags & (vir::VirBlockFlagLpad | vir::VirBlockFlagAddr)))
             continue;
         uint32_t p0 = f->extra[hb->predecessor_first],
-                 p1 = f->extra[hb->predecessor_first + 1], pre, latch;
+                 p1 = f->extra[hb->predecessor_first + 1], pre = 0, latch = 0;
 
         if (ind_dominates(f, h, p0) && !ind_dominates(f, h, p1)) {
             latch = p0;

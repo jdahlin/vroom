@@ -21,7 +21,7 @@ VPRIV bool a64_logical_immediate_is_encodable(uint64_t v, int x)
     /* smallest repeating element */
     while (size > 2) {
         unsigned h = size / 2;
-        uint64_t m;
+        uint64_t m = 0;
         if (h == 64) {
             m = ~static_cast<uint64_t>(0);
         } else {
@@ -33,7 +33,7 @@ VPRIV bool a64_logical_immediate_is_encodable(uint64_t v, int x)
         size = h;
     }
     {
-        uint64_t m;
+        uint64_t m = 0;
         if (size == 64) {
             m = ~static_cast<uint64_t>(0);
         } else {

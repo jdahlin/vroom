@@ -1,4 +1,6 @@
 /* vcc front end: initializers */
+#include <algorithm>
+#include "common/keep-extremum.h"
 #include <array>
 #include "common/literal.h"
 #include "cc-internal.h"
@@ -131,7 +133,7 @@ static void initializer_list_run_set(cc::Context *c, cc::InitializerList *l,
                                      cc::InitializerList *sub)
 {
     if (l->nrun == l->caprun) {
-        uint32_t ncap;
+        uint32_t ncap = 0;
         if (l->caprun) {
             ncap = l->caprun * 2;
         } else {
@@ -160,8 +162,7 @@ static void initializer_list_run_set(cc::Context *c, cc::InitializerList *l,
         sub->shared = true;
     l->runs[l->nrun++] =
         VCC_LITERAL(cc::InitializerRun, (uint32_t)lo, (uint32_t)hi, node, sub);
-    if (hi + 1 > l->max)
-        l->max = hi + 1;
+    common::keep_max(l->max, hi + 1);
 }
 
 static void initializer_list_set(cc::Context *c, cc::InitializerList *l,
@@ -266,7 +267,7 @@ static void initializer_list_expand(cc::Context *c, cc::InitializerList *s,
 
         for (uint32_t k = 0; k < r->nfield; k++) {
             const cc::Field *f = &r->f[k];
-            uint32_t m;
+            uint32_t m = 0;
 
             if (f->bitfield && !f->name)
                 continue;
@@ -451,7 +452,7 @@ static void initializer_string_fit_check(cc::Context *c,
 static void initializer_excess_warn(cc::Context *c, cc::AstQualifiedType ty,
                                     bool *done, pp::DiagSpan r)
 {
-    const char *k;
+    const char *k = nullptr;
     if (cc::type_is_array(c, ty)) {
         k = "array";
     } else if (cc::type_is_vector(c, ty)) {
@@ -502,7 +503,7 @@ static bool initializer_string_initializes(cc::Context *c,
  */
 static bool initializer_is_braced_string(cc::Context *c)
 {
-    int k;
+    int k = 0;
 
     if (!cc::token_kind_is_string(cc::token_peek(c, 1)->kind))
         return false;
@@ -523,7 +524,7 @@ static void initializer_list_element_parse(cc::Context *c,
     if (!v && cc::token_is(c, lex::LexTokenLeftBrace)) {
         if (cc::type_is_char_array(c, et) &&
             cc::initializer_is_braced_string(c)) { /* { "string" } */
-            uint32_t sv;
+            uint32_t sv = 0;
 
             cc::next(c), c->ibr++;
             sv = cc::literal_string_parse(c);
@@ -616,15 +617,15 @@ static uint64_t initializer_list_designation_path(cc::Context *c,
                                                   cc::InitializerList *l,
                                                   bool st, cc::IdList *cursor)
 {
-    uint64_t lo, hi;
+    uint64_t lo = 0, hi = 0;
     std::array<uint32_t, CC_MEMBER_FIND_DEPTH_MAX> path;
     int depth = 1;
 
     if (cc::token_accept(c, lex::LexTokenPeriod) ||
         (cc::token_is(c, lex::LexTokenIdentifier) &&
          cc::token_peek(c, 1)->kind == lex::LexTokenColon)) {
-        uint32_t name;
-        int d;
+        uint32_t name = 0;
+        int d = 0;
 
         if (!cc::token_is(c, lex::LexTokenIdentifier))
             cc::report_fatal(
@@ -656,7 +657,7 @@ static uint64_t initializer_list_designation_path(cc::Context *c,
         depth = d;
         lo = hi = path[0];
     } else {
-        I128 a, b;
+        I128 a = 0, b = 0;
 
         cc::token_expect(c, lex::LexTokenLeftSquare, "'['");
         cc::constant_expression_parse(c, &a, nullptr);
@@ -683,13 +684,13 @@ static uint64_t initializer_list_designation_path(cc::Context *c,
                     "array designator index (%lld) exceeds array bounds (%llu)",
                     static_cast<long long>(b < a ? a : b),
                     static_cast<unsigned long long>(l->n));
-            uint64_t selected_2;
+            uint64_t selected_2 = 0;
             if (b < 0) {
                 selected_2 = 0;
             } else {
                 selected_2 = static_cast<uint64_t>(b);
             }
-            return static_cast<uint64_t>(selected_2) + 1;
+            return selected_2 + 1;
         }
         lo = static_cast<uint64_t>(a), hi = static_cast<uint64_t>(b);
     }
@@ -740,7 +741,7 @@ static uint64_t initializer_list_designation_path(cc::Context *c,
     } else {
         /* [lo ... hi] = v: one value for the whole range */
         cc::AstQualifiedType et = cc::initializer_list_element_type(c, l, lo);
-        uint32_t v;
+        uint32_t v = 0;
 
         if (cc::token_is(c, lex::LexTokenLeftBrace)) {
             if (cc::type_is_initializer_aggregate(c, et)) {
@@ -822,7 +823,7 @@ static uint64_t initializer_list_designation(cc::Context *c,
 static void initializer_list_excess(cc::Context *c, cc::InitializerList *l,
                                     uint32_t loc)
 {
-    const char *k;
+    const char *k = nullptr;
     if (l->array) {
         if (cc::type_is_vector(c, l->ty)) {
             k = "vector";
@@ -912,7 +913,7 @@ static void initializer_list_fill(cc::Context *c, cc::InitializerList *l,
 static uint32_t initializer_list_finish(cc::Context *c, cc::InitializerList *l,
                                         uint32_t loc)
 {
-    uint32_t n;
+    uint32_t n = 0;
     cc::AstQualifiedType ty = l->ty;
     cc::IdList v;
 
@@ -923,7 +924,7 @@ static uint32_t initializer_list_finish(cc::Context *c, cc::InitializerList *l,
     if (l->array) {
         for (auto &run : l->runs_range()) {
             cc::InitializerRun *r = &run;
-            uint32_t x;
+            uint32_t x = 0;
             if (r->sub) {
                 x = cc::initializer_list_finish(c, r->sub, loc);
             } else {
@@ -1075,7 +1076,7 @@ CC_PRIVATE uint32_t initializer_parse(cc::Context *c, cc::AstQualifiedType *ty,
     if (cc::token_is(c, lex::LexTokenLeftBrace)) {
         if (cc::type_is_char_array(c, t) &&
             cc::initializer_is_braced_string(c)) {
-            uint32_t s;
+            uint32_t s = 0;
 
             cc::next(c), c->ibr++;
             s = cc::literal_string_parse(c);
@@ -1090,8 +1091,8 @@ CC_PRIVATE uint32_t initializer_parse(cc::Context *c, cc::AstQualifiedType *ty,
             return s;
         }
         if (cc::type_is_initializer_aggregate(c, t)) {
-            cc::InitializerList *l;
-            uint32_t n;
+            cc::InitializerList *l = nullptr;
+            uint32_t n = 0;
 
             if (cc::type_is_record(c, t) && !cc::type_complete(c, t)) {
                 cc::report_error(
@@ -1123,7 +1124,7 @@ CC_PRIVATE uint32_t initializer_parse(cc::Context *c, cc::AstQualifiedType *ty,
         if (cc::type_is_array(c, t)) {
             if (AST_NODE(v)->op == cc::AstNodeCompoundLiteral &&
                 cc::type_is_array(c, AST_NODE(v)->ty)) {
-                uint32_t at;
+                uint32_t at = 0;
                 if (c->cv_what == cc::CcConversionContextInitializer) {
                     at = c->cv_loc;
                 } else {
@@ -1159,7 +1160,7 @@ CC_PRIVATE uint32_t initializer_parse(cc::Context *c, cc::AstQualifiedType *ty,
                 return v;
             }
             if (!cc::initializer_string_initializes(c, t, v)) {
-                uint32_t selected;
+                uint32_t selected = 0;
                 if (c->cv_what == cc::CcConversionContextInitializer) {
                     selected = c->cv_loc;
                 } else {
@@ -1217,7 +1218,7 @@ CC_PRIVATE bool initializer_static_is_ok(cc::Context *c,
                                          cc::AstQualifiedType ty, uint32_t init,
                                          uint32_t *bad)
 {
-    const cc::Node *x;
+    const cc::Node *x = nullptr;
     cc::Value cv;
 
     if (!init)
@@ -1265,7 +1266,7 @@ CC_PRIVATE bool initializer_static_is_ok(cc::Context *c,
         return false;
     }
     {
-        uint32_t selected;
+        uint32_t selected = 0;
 
         if (cc::initializer_subobject_find(c, init, &selected))
             return cc::initializer_static_is_ok(c, ty, selected, bad);

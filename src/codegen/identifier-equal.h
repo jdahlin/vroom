@@ -24,14 +24,14 @@ static inline bool codegen_identifier_is_equal(uint32_t id, const char *literal,
                                                size_t len)
 {
     uint64_t a = 0, b = 0;
-    const common::Vident *v;
+    const common::Vident *v = nullptr;
 
     if (!id || len > 16)
         return false;
     v = &common::intern_ents[id];
     if (v->len != len)
         return false;
-    size_t selected;
+    size_t selected = 0;
     if (len < 8) {
         selected = len;
     } else {

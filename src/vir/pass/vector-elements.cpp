@@ -163,8 +163,8 @@ uint32_t vector_of(const Builder &W, const Elements *E, vir::Type ty)
 /* the slot address v names, + 1, and its offset; 0 if it names none */
 uint32_t slot_of(const vir::Function *f, uint32_t v, uint64_t *offset)
 {
-    uint32_t slot;
-    int64_t off;
+    uint32_t slot = 0;
+    int64_t off = 0;
 
     /* (a negative offset is outside the slot: unknown, as an address of no slot) */
     if (!vir::alias::slot_address(f, v, &slot, &off) || off < 0)

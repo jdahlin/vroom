@@ -439,7 +439,7 @@ static void debug_children_end(DebugWriter *w)
    to close after the entry inside them */
 static uint32_t debug_scope_open(DebugWriter *w, uint32_t scope)
 {
-    const char *p;
+    const char *p = nullptr;
     uint32_t depth = 0;
 
     if (!scope)
@@ -530,7 +530,7 @@ static uint32_t debug_type_label(DebugWriter *w, cc::AstQualifiedType t,
 static void debug_die_declared(DebugWriter *w, DebugDie *d,
                                cc::AstQualifiedType t, uint32_t tdef, int kind)
 {
-    uint32_t label;
+    uint32_t label = 0;
 
     if ((kind == cc::AstDebugReference ||
          kind == cc::AstDebugRvalueReference) &&
@@ -1133,7 +1133,7 @@ static bool debug_is_structor(cc::Context *c, uint32_t s)
 {
     const Attrs *a = codegen_symbol_attributes(c, s);
     const cc::Tag *r = &c->types.tags[T(c, a->debug_class)->aux];
-    const char *name;
+    const char *name = nullptr;
 
     if (!a->debug_name)
         return true;
@@ -1678,7 +1678,7 @@ VPRIV void codegen_debug_unit_append(cc::Context *c, common::Tbuf *tail,
     int v = CODEGEN_DWARF_VERSION(c);
     const char *half = x ? "short" : "hword", *word = x ? "long" : "word",
                *quad = x ? "quad" : "xword";
-    const char *offset;
+    const char *offset = nullptr;
     if (w) {
         offset = "secrel32";
     } else {
@@ -1703,19 +1703,19 @@ VPRIV void codegen_debug_unit_append(cc::Context *c, common::Tbuf *tail,
             ranges =
                 SymbolInfo::of(c, s, false).flags & cc::AstSymbolFlagComdat;
     }
-    const char *selected;
+    const char *selected = nullptr;
     if (w) {
         selected = "\"dr\"";
     } else {
         selected = "\"\",@progbits";
     }
-    const char *selected_2;
+    const char *selected_2 = nullptr;
     if (v >= 4) {
         selected_2 = "23";
     } else {
         selected_2 = "6";
     }
-    const char *selected_3;
+    const char *selected_3 = nullptr;
     if (ranges) {
         if (v >= 4) {
             selected_3 = "23";
@@ -1727,7 +1727,7 @@ VPRIV void codegen_debug_unit_append(cc::Context *c, common::Tbuf *tail,
     } else {
         selected_3 = "1";
     }
-    const char *selected_4;
+    const char *selected_4 = nullptr;
     if (ranges) {
         selected_4 = "85";
     } else {
@@ -1739,7 +1739,7 @@ VPRIV void codegen_debug_unit_append(cc::Context *c, common::Tbuf *tail,
                                 "\t.byte\t1, 17, 1, 37, 8, 19, 5, 3, 8, 16, "
                                 "%s, 27, 8, 17, 1, %s, %s, 0, 0\n",
                                 selected, selected_2, selected_4, selected_3);
-    const char *selected_5;
+    const char *selected_5 = nullptr;
     if (w) {
         selected_5 = "\"dr\"";
     } else {
@@ -1766,7 +1766,7 @@ VPRIV void codegen_debug_unit_append(cc::Context *c, common::Tbuf *tail,
     common::vtext_format_append(
         tail, "\t.byte\t1\n\t.asciz\t\"vcc\"\n\t.%s\t%d\n\t.asciz\t", half,
         language);
-    const char *selected_6;
+    const char *selected_6 = nullptr;
     if (o->dbg_name) {
         selected_6 = o->dbg_name;
     } else {
@@ -1775,7 +1775,7 @@ VPRIV void codegen_debug_unit_append(cc::Context *c, common::Tbuf *tail,
     codegen_string_quote_append(tail, selected_6);
     common::vtext_format_append(
         tail, "\n\t.%s\t.Lline_table_start0\n\t.asciz\t", offset);
-    const char *selected_7;
+    const char *selected_7 = nullptr;
     if (o->dbg_dir) {
         selected_7 = o->dbg_dir;
     } else {
@@ -1875,7 +1875,7 @@ VPRIV void codegen_debug_unit_append(cc::Context *c, common::Tbuf *tail,
     free(writer.members);
     free(writer.statics);
     common::vtext_string_append(tail, "\t.byte\t0\n.Ldbg_cu_end:\n");
-    const char *selected_8;
+    const char *selected_8 = nullptr;
     if (w) {
         selected_8 = "\"dr\"";
     } else {
@@ -1905,7 +1905,7 @@ VPRIV void codegen_debug_unit_append(cc::Context *c, common::Tbuf *tail,
                 if (!debug_chunk_is_function(c, &chunk))
                     continue;
                 /* DWARF 5: DW_RLE_start_end (6); below: a begin, end pair (the base is the unit's 0) */
-                const char *selected_9;
+                const char *selected_9 = nullptr;
                 if (v >= 5) {
                     selected_9 = "\t.byte\t6\n\t.quad\t";
                 } else {
@@ -1917,7 +1917,7 @@ VPRIV void codegen_debug_unit_append(cc::Context *c, common::Tbuf *tail,
                 debug_function_end_append(c, tail, function);
                 common::vtext_char_append(tail, '\n');
             }
-            const char *selected_10;
+            const char *selected_10 = nullptr;
             if (v >= 5) {
                 selected_10 = "\t.byte\t0\n";
             } else {
@@ -1932,7 +1932,7 @@ VPRIV void codegen_debug_unit_append(cc::Context *c, common::Tbuf *tail,
     free(writer.inline_lists);
     codegen::debug_location_lists_write(&writer, tail, w);
     free(writer.location_lists);
-    const char *selected_11;
+    const char *selected_11 = nullptr;
     if (w) {
         selected_11 = "\t.section\t.debug_line,\"dr\"\n.Lline_table_start0:\n";
     } else {

@@ -26,7 +26,7 @@ VPRIV uint32_t virbuild_value_convert_in_block(CodegenContext *e, uint32_t b,
         uint64_t x = V->insns[v].insn.b |
                      static_cast<uint64_t>(V->insns[v].insn.c) << 32;
 
-        int64_t selected;
+        int64_t selected = 0;
         if (to == vir::Type::I32) {
             selected = static_cast<int64_t>(static_cast<uint32_t>(x));
         } else {
@@ -232,8 +232,7 @@ VPRIV int virbuild_nfree(CodegenContext *e)
 
 VPRIV int virbuild_nffree(CodegenContext *e)
 {
-    return 63 - std::popcount(
-                    static_cast<uint64_t>(e->vir_builder->live_float_names));
+    return 63 - std::popcount(e->vir_builder->live_float_names);
 }
 
 VPRIV void virbuild_mov(CodegenContext *e, int rd, int rs)
@@ -245,12 +244,12 @@ VPRIV void virbuild_mov(CodegenContext *e, int rd, int rs)
 
 VPRIV int virbuild_toreg(CodegenContext *e, CodegenValue *v)
 {
-    int r;
+    int r = 0;
 
     if (v->kind == CodegenValueRegister)
         return v->register_number;
     r = virbuild_treg(e);
-    vir::Type selected;
+    vir::Type selected{};
     if (v->kind == CodegenValueAddress) {
         selected = vir::Type::Ptr;
     } else {
@@ -267,7 +266,7 @@ VPRIV int virbuild_result_register_pick(CodegenContext *e,
                                         const CodegenValue *a,
                                         const CodegenValue *b)
 {
-    int r;
+    int r = 0;
     if (a->kind == CodegenValueRegister &&
         a->register_number < VIRBUILD_FLOAT_REGISTER_FIRST) {
         r = static_cast<int>(a->register_number);
@@ -313,10 +312,10 @@ VPRIV CodegenValue virbuild_smulhi(CodegenContext *e, CodegenValue a,
 VPRIV CodegenValue virbuild_bin(CodegenContext *e, int op, int size, bool sgn,
                                 CodegenValue a, CodegenValue b)
 {
-    vir::Type ty = virbuild_integer_type(size), at, bt;
-    vir::Op vop;
-    uint32_t x, y;
-    int r;
+    vir::Type ty = virbuild_integer_type(size), at{}, bt{};
+    vir::Op vop{};
+    uint32_t x = 0, y = 0;
+    int r = 0;
 
     at = virbuild_walker_value_type(e, &a),
     bt = virbuild_walker_value_type(e, &b);
@@ -409,7 +408,7 @@ VPRIV CodegenValue virbuild_bin(CodegenContext *e, int op, int size, bool sgn,
     default:
         virbuild_fail(e, VIRBUILD_FAILURE(unsupported_operator));
     }
-    uint8_t fl;
+    uint8_t fl = 0;
     if (sgn && !e->unit->options->wrapv &&
         (vop == vir::Op::Add || vop == vir::Op::Sub || vop == vir::Op::Mul)) {
         fl = vir::VirInsnFlagNsw;
@@ -452,7 +451,7 @@ VPRIV CodegenValue virbuild_un(CodegenContext *e, int op, int size,
     uint32_t x = virbuild_walker_value_get(e, &a, ty);
     int r = virbuild_result_register_pick(e, &a, nullptr);
 
-    vir::Op selected;
+    vir::Op selected{};
     if (op == lex::LexTokenMinus) {
         selected = vir::Op::Neg;
     } else {
@@ -466,7 +465,7 @@ VPRIV CodegenValue virbuild_un(CodegenContext *e, int op, int size,
 
 VPRIV void virbuild_ext(CodegenContext *e, int r, int from, bool sgn)
 {
-    uint32_t v;
+    uint32_t v = 0;
 
     if (from >= 8)
         return;
@@ -483,7 +482,7 @@ VPRIV void virbuild_ext(CodegenContext *e, int r, int from, bool sgn)
         } else {
             x = x << sh >> sh;
         }
-        vir::Type selected;
+        vir::Type selected{};
         if (!sgn && from == 4) {
             selected = vir::Type::I32;
         } else {
@@ -563,7 +562,7 @@ static uint32_t virbuild_integer_compare(CodegenContext *e, int op, int size,
                                          CodegenValue *b)
 {
     vir::Type ty = virbuild_integer_type(size);
-    uint32_t x, y;
+    uint32_t x = 0, y = 0;
 
     if (size == 8 && !sgn &&
         virbuild_walker_value_type(e, a) == vir::Type::Ptr &&
@@ -594,13 +593,13 @@ VPRIV void virbuild_branch_if(CodegenContext *e, uint32_t c, uint32_t lbl,
     VirbuildContext *V = e->vir_builder;
     uint32_t t = virbuild_label_block(e, lbl), f = virbuild_block_new(e);
 
-    uint32_t selected;
+    uint32_t selected = 0;
     if (nz) {
         selected = t;
     } else {
         selected = f;
     }
-    uint32_t selected_2;
+    uint32_t selected_2 = 0;
     if (nz) {
         selected_2 = f;
     } else {
@@ -630,7 +629,7 @@ VPRIV void virbuild_brz(CodegenContext *e, CodegenValue a, int size, bool nz,
                         uint32_t lbl)
 {
     vir::Type t = virbuild_walker_value_type(e, &a);
-    uint32_t c;
+    uint32_t c = 0;
 
     if (t == vir::Type::Ptr)
         c = virbuild_insn_append(
@@ -690,7 +689,7 @@ VPRIV void virbuild_switch_table(CodegenContext *e, int r, int size,
         st = 5, mask = ~0ull;
     auto *c3 = static_cast<VirbuildSwitchRange *>(
         malloc(static_cast<size_t>(2 * n + 1) * sizeof(VirbuildSwitchRange)));
-    uint32_t o;
+    uint32_t o = 0;
 
     if (!c3)
         virbuild_fail(e, VIRBUILD_FAILURE(out_of_memory));
@@ -843,7 +842,7 @@ void virbuild_big_words(CodegenContext *e, CodegenValue v, unsigned n,
                         uint32_t *w)
 {
     if (v.kind == CodegenValueConstant) {
-        I128 k = static_cast<I128>(v.integer);
+        I128 k = v.integer;
         for (unsigned i = 0; i < n; i++) {
             uint64_t word = UINT64_MAX;
             if (i < 2)
@@ -1151,7 +1150,7 @@ VPRIV CodegenValue virbuild_bigconst(CodegenContext *e, cc::AstQualifiedType t,
     unsigned n = virbuild_big_word_count(e, t);
     uint32_t w[VIRBUILD_BIG_WORDS_MAX];
     for (unsigned i = 0; i < n; i++) {
-        uint64_t word;
+        uint64_t word = 0;
         if (words)
             word = static_cast<uint64_t>(words[2 * i]) |
                    static_cast<uint64_t>(words[2 * i + 1]) << 32;
@@ -1170,7 +1169,7 @@ VPRIV CodegenValue virbuild_bigbin(CodegenContext *e, int op,
                                    cc::AstQualifiedType t, CodegenValue a,
                                    CodegenValue b)
 {
-    vir::Op opcode;
+    vir::Op opcode{};
     switch (op) {
     case lex::LexTokenPlus:
         opcode = vir::Op::Add;
@@ -1405,7 +1404,7 @@ static int virbuild_divide_shift(CodegenContext *e, int op,
 {
     cc::Context *c = e->compile_context;
     cc::AstQualifiedType element = T(c, vt)->base;
-    int64_t divisor;
+    int64_t divisor = 0;
 
     if (op != lex::LexTokenSlash || !a_vector || b_vector ||
         codegen_type_is_float(c, element) ||
@@ -1444,7 +1443,7 @@ static bool virbuild_vector_planned(CodegenContext *e, int op,
     auto x86 = [&](uint32_t code, uint32_t x, uint32_t y) {
         return virbuild_insn_append(e, vir::Op::X86, T2, 0, x, y, code);
     };
-    uint32_t x, y;
+    uint32_t x = 0, y = 0;
 
     if (unary) {
         /* -a is 0 - a, ~a is a xor all ones */
@@ -1617,7 +1616,7 @@ static bool virbuild_vector_lanes(CodegenContext *e, int op,
         x64_x86_operation_code(e, op, vt, &code, &swapped)) {
         /* a float vector and a scalar: the scalar's bits in every lane */
         type = virbuild_vector_type(e, vt, &lane);
-        uint32_t x, y, splat;
+        uint32_t x = 0, y = 0, splat = 0;
         int scalar = ra;
 
         if (a_vector)
@@ -1668,7 +1667,7 @@ VPRIV bool virbuild_vector_convert(CodegenContext *e, int ra,
         /* half floats: vcvtph2ps and vcvtps2ph (round to nearest), 8 or 16
            lanes (F16C; the 16-lane one on zmm) */
         bool widen = codegen_type_size(c, fe) == 2;
-        uint64_t half_bytes = codegen_type_size(c, fe), lanes;
+        uint64_t half_bytes = codegen_type_size(c, fe), lanes = 0;
 
         if (widen)
             lanes = bytes / half_bytes;
@@ -1687,7 +1686,7 @@ VPRIV bool virbuild_vector_convert(CodegenContext *e, int ra,
             narrow_type = vir::Type::I64x2;
         if (narrow_type == vir::Type::Void || float_type == vir::Type::Void)
             return false;
-        uint32_t held, converted;
+        uint32_t held = 0, converted = 0;
 
         if (widen) {
             held = virbuild_vector_load(e, narrow_type, 8, ra, 0);
@@ -1717,7 +1716,7 @@ VPRIV bool virbuild_vector_convert(CodegenContext *e, int ra,
            lanes at a time */
         bool to_float = codegen_type_size(c, te) == 4,
              sign = virbuild_walk_type_is_signed(c, fe);
-        const char *mnemonic;
+        const char *mnemonic = nullptr;
 
         if (to_float && sign)
             mnemonic = "cvtqq2ps";
@@ -1778,7 +1777,7 @@ VPRIV bool virbuild_vector_convert(CodegenContext *e, int ra,
         if (!mnemonic)
             return false;
         uint64_t result_bytes = 64 * to_size / from_size;
-        vir::Type source_type = virbuild_wide_type(e, 64), result_type;
+        vir::Type source_type = virbuild_wide_type(e, 64), result_type{};
 
         if (result_bytes == 32)
             result_type = virbuild_wide_type(e, 32);
@@ -1954,7 +1953,7 @@ static bool virbuild_vector_operation_part(CodegenContext *e, int op,
             mnemonic = "cmppd";
         uint32_t code = x64_x86_operator_code(mnemonic) | X64X86Immediate |
                         static_cast<uint32_t>(predicate) << 16;
-        uint32_t x, y;
+        uint32_t x = 0, y = 0;
 
         if (a_vector)
             x = virbuild_vector_load(e, wide, 8, ra, at);
@@ -2030,7 +2029,7 @@ static bool virbuild_vector_operation_part(CodegenContext *e, int op,
         bool swapped = false, shift = op == lex::LexTokenLessLess ||
                                       op == lex::LexTokenGreaterGreater;
         auto size = static_cast<unsigned>(codegen_type_size(c, T(c, vt)->base));
-        bool known;
+        bool known = false;
 
         if (shift)
             known = a_vector && x64_x86_shift_code(e, op, vt, 0, &code);
@@ -2046,7 +2045,7 @@ static bool virbuild_vector_operation_part(CodegenContext *e, int op,
                 scalar = rb;
                 vector = ra;
             }
-            uint32_t splat;
+            uint32_t splat = 0;
             if (shift) {
                 uint32_t zero = virbuild_insn_append(
                     e, vir::Op::Vsplat, vir::Type::I32x4, 0,
@@ -2407,7 +2406,7 @@ static bool virbuild_float_builtin(CodegenContext *e, uint32_t n,
                 i) /* (the mask is a number, not a vector) */
                 value[static_cast<size_t>(i)] = virbuild_vector_load(
                     e, wide, 8, r[static_cast<size_t>(i)], 0);
-        uint32_t sum;
+        uint32_t sum = 0;
         if (select == vir::VirInsnFlagDotPermi2pd) {
             /* (vpermi2pd writes over the indices: they accumulate) */
             sum = virbuild_insn_append(e, vir::Op::X86Dot, wide, select,
@@ -3019,7 +3018,7 @@ VPRIV CodegenValue virbuild_x86_instruction(CodegenContext *e, uint32_t n)
                     static_cast<unsigned>(c->ipool[N(c->lists[x->b + 1])->a])),
                 "ia32_movmskps256") &&
         virbuild_wide_type(e, 32) != vir::Type::Void) {
-        uint32_t movmsk;
+        uint32_t movmsk = 0;
         if (codegen::x64_x86_operator_code("movmskps", &movmsk)) {
             CodegenValue v = virbuild_walk_value_emit(e, c->lists[x->b]);
             int ra = virbuild_walk_value_to_register(e, &v);
@@ -3130,7 +3129,7 @@ VPRIV CodegenValue virbuild_bigcvt(CodegenContext *e, CodegenValue v,
     if (codegen_type_is_float(c, from) || codegen_type_is_float(c, to))
         virbuild_fail(e, VIRBUILD_FAILURE(bit_precise_integer));
     uint32_t w[VIRBUILD_BIG_WORDS_MAX];
-    unsigned src;
+    unsigned src = 0;
     bool sign = virbuild_walk_type_is_signed(c, from);
     if (fb) {
         src = virbuild_big_word_count(e, from);
@@ -3183,7 +3182,7 @@ static CodegenValue virbuild_wide_divrem(CodegenContext *e, int op, bool sgn,
                                          const uint32_t x[2],
                                          const uint32_t y[2])
 {
-    int helper;
+    int helper = 0;
     if (op == lex::LexTokenSlash) {
         if (sgn) {
             helper = CodegenLibraryDivti3;
@@ -3196,7 +3195,7 @@ static CodegenValue virbuild_wide_divrem(CodegenContext *e, int op, bool sgn,
         helper = CodegenLibraryUmodti3;
     }
     uint32_t words[] = {x[0], x[1], y[0], y[1]};
-    int selected;
+    int selected = 0;
     if (sgn) {
         selected = cc::AstTypeInt128;
     } else {
@@ -3256,8 +3255,8 @@ VPRIV CodegenValue virbuild_wbin(CodegenContext *e, int op, bool sgn,
 {
     std::array<uint32_t, 2> x;
     std::array<uint32_t, 2> y;
-    uint32_t lo;
-    uint32_t hi;
+    uint32_t lo = 0;
+    uint32_t hi = 0;
     virbuild_wide_unpack(e, a, x.data());
     if (op == lex::LexTokenLessLess || op == lex::LexTokenGreaterGreater) {
         bool left = op == lex::LexTokenLessLess;
@@ -3282,13 +3281,13 @@ VPRIV CodegenValue virbuild_wbin(CodegenContext *e, int op, bool sgn,
             virbuild_constant_integer(e, vir::Type::I64, 64), 0);
         uint32_t nz = virbuild_insn_append(e, vir::Op::Icmp, vir::Type::I32, 1,
                                            k, zero, 0);
-        uint32_t src;
+        uint32_t src = 0;
         if (left) {
             src = x[0];
         } else {
             src = x[1];
         }
-        vir::Op shift;
+        vir::Op shift{};
         if (left) {
             shift = vir::Op::Shl;
         } else if (sgn) {
@@ -3298,7 +3297,7 @@ VPRIV CodegenValue virbuild_wbin(CodegenContext *e, int op, bool sgn,
         }
         uint32_t outer =
             virbuild_insn_append(e, shift, vir::Type::I64, 0, src, k, 0);
-        vir::Op selected;
+        vir::Op selected{};
         if (left) {
             selected = vir::Op::Lshr;
         } else {
@@ -3308,13 +3307,13 @@ VPRIV CodegenValue virbuild_wbin(CodegenContext *e, int op, bool sgn,
             virbuild_insn_append(e, selected, vir::Type::I64, 0, src, rev, 0);
         cross = virbuild_insn_append(e, vir::Op::Select, vir::Type::I64, 0, nz,
                                      cross, zero);
-        vir::Op selected_2;
+        vir::Op selected_2{};
         if (left) {
             selected_2 = vir::Op::Shl;
         } else {
             selected_2 = vir::Op::Lshr;
         }
-        uint32_t selected_3;
+        uint32_t selected_3 = 0;
         if (left) {
             selected_3 = x[1];
         } else {
@@ -3326,7 +3325,7 @@ VPRIV CodegenValue virbuild_wbin(CodegenContext *e, int op, bool sgn,
                                      cross, 0);
         inner = virbuild_insn_append(e, vir::Op::Select, vir::Type::I64, 0,
                                      small, inner, outer);
-        uint32_t fill;
+        uint32_t fill = 0;
         if (!left && sgn) {
             fill = virbuild_insn_append(e, vir::Op::Ashr, vir::Type::I64, 0,
                                         src, mask, 0);
@@ -3335,13 +3334,13 @@ VPRIV CodegenValue virbuild_wbin(CodegenContext *e, int op, bool sgn,
         }
         outer = virbuild_insn_append(e, vir::Op::Select, vir::Type::I64, 0,
                                      small, outer, fill);
-        uint32_t selected_4;
+        uint32_t selected_4 = 0;
         if (left) {
             selected_4 = outer;
         } else {
             selected_4 = inner;
         }
-        uint32_t selected_5;
+        uint32_t selected_5 = 0;
         if (left) {
             selected_5 = inner;
         } else {
@@ -3368,7 +3367,7 @@ VPRIV CodegenValue virbuild_wbin(CodegenContext *e, int op, bool sgn,
                                   cross1, 0);
         return virbuild_wide_pack(e, lo, hi);
     }
-    vir::Op opcode;
+    vir::Op opcode{};
     switch (op) {
     case lex::LexTokenAmpersand:
         opcode = vir::Op::And;
@@ -3391,13 +3390,13 @@ VPRIV CodegenValue virbuild_wbin(CodegenContext *e, int op, bool sgn,
     lo = virbuild_insn_append(e, opcode, vir::Type::I64, 0, x[0], y[0], 0);
     hi = virbuild_insn_append(e, opcode, vir::Type::I64, 0, x[1], y[1], 0);
     if (opcode == vir::Op::Add || opcode == vir::Op::Sub) {
-        uint32_t selected_6;
+        uint32_t selected_6 = 0;
         if (opcode == vir::Op::Add) {
             selected_6 = lo;
         } else {
             selected_6 = x[0];
         }
-        uint32_t selected_7;
+        uint32_t selected_7 = 0;
         if (opcode == vir::Op::Add) {
             selected_7 = x[0];
         } else {
@@ -3456,7 +3455,7 @@ static CodegenValue virbuild_wide_float_convert(CodegenContext *e,
     cc::Context *c = e->compile_context;
     bool single = KIND(c, to_wide ? from : to) == cc::AstTypeFloat;
     bool sign = KIND(c, to_wide ? to : from) == cc::AstTypeInt128;
-    int helper;
+    int helper = 0;
     if (to_wide) {
         if (sign) {
             if (single) {
@@ -3485,7 +3484,7 @@ static CodegenValue virbuild_wide_float_convert(CodegenContext *e,
 
     uint32_t words[2];
     if (to_wide) {
-        vir::Type selected;
+        vir::Type selected{};
         if (single) {
             selected = vir::Type::F32;
         } else {
@@ -3533,7 +3532,7 @@ VPRIV CodegenValue virbuild_wcvt(CodegenContext *e, CodegenValue v,
         if (virbuild_walk_type_size(c, from) < 8)
             virbuild_ext(e, q, virbuild_walk_type_size(c, from), sign);
         uint32_t lo = virbuild_register_read(e, q, vir::Type::I64);
-        uint32_t hi;
+        uint32_t hi = 0;
         if (sign) {
             hi = virbuild_insn_append(
                 e, vir::Op::Ashr, vir::Type::I64, 0, lo,
@@ -3583,7 +3582,7 @@ static int virbuild_float_result_register(CodegenContext *e,
                                           const CodegenValue *a,
                                           const CodegenValue *b)
 {
-    int r;
+    int r = 0;
     if (a->kind == CodegenValueRegister &&
         a->register_number >= VIRBUILD_FLOAT_REGISTER_FIRST) {
         r = static_cast<int>(a->register_number);
@@ -3602,13 +3601,13 @@ VPRIV CodegenValue virbuild_fconst(CodegenContext *e, uint64_t bits, int size)
         return codegen::virbuild_soft_fconst(e, bits);
     int r = virbuild_ftreg(e);
 
-    uint32_t selected;
+    uint32_t selected = 0;
     if (size == 4) {
         selected = 0;
     } else {
         selected = static_cast<uint32_t>(bits >> 32);
     }
-    vir::Type selected_2;
+    vir::Type selected_2{};
     if (size == 4) {
         selected_2 = vir::Type::F32;
     } else {
@@ -3660,7 +3659,7 @@ VPRIV CodegenValue virbuild_fbin(CodegenContext *e, int op,
     uint32_t x = virbuild_walker_value_get(e, &a, ty),
              y = virbuild_walker_value_get(e, &b, ty);
     int r = virbuild_float_result_register(e, &a, &b);
-    vir::Op vop;
+    vir::Op vop{};
     if (op == lex::LexTokenPlus) {
         vop = vir::Op::Fadd;
     } else if (op == lex::LexTokenMinus) {
@@ -3670,7 +3669,7 @@ VPRIV CodegenValue virbuild_fbin(CodegenContext *e, int op,
     } else {
         vop = vir::Op::Fdiv;
     }
-    uint32_t v, m = 0, fl = 0;
+    uint32_t v = 0, m = 0, fl = 0;
     bool left = true;
 
     if (vop <= vir::Op::Fsub &&
@@ -3803,15 +3802,14 @@ VPRIV CodegenValue virbuild_pcmpstr(CodegenContext *e, uint32_t n)
         int r = virbuild_treg(e);
         virbuild_register_write(
             e, r,
-            virbuild_insn_append(
-                e, vir::Op::Crc32c64, vir::Type::I64,
-                static_cast<uint32_t>(std::countr_zero(
-                    static_cast<unsigned>(static_cast<unsigned>(size)))),
-                seed, bytes, 0));
+            virbuild_insn_append(e, vir::Op::Crc32c64, vir::Type::I64,
+                                 static_cast<uint32_t>(std::countr_zero(
+                                     static_cast<unsigned>(size))),
+                                 seed, bytes, 0));
         return VCC_LITERAL(CodegenValue, .kind = CodegenValueRegister,
                            .register_number = static_cast<uint8_t>(r));
     }
-    uint32_t greater;
+    uint32_t greater = 0;
     if (x->aux == cc::CcBuiltinX86Blendvb &&
         x86_feature_has(features, X86_FEATURE_SSE41) &&
         codegen::x64_x86_operator_code("pcmpgtb", &greater)) {
@@ -3853,8 +3851,8 @@ VPRIV CodegenValue virbuild_fcmp(CodegenContext *e, int op,
         return codegen::virbuild_soft_fcmp(e, op, t, a, b);
     vir::Type ty = virbuild_float_type(e, t);
     uint32_t x = virbuild_walker_value_get(e, &a, ty),
-             y = virbuild_walker_value_get(e, &b, ty), cc;
-    int r;
+             y = virbuild_walker_value_get(e, &b, ty), cc = 0;
+    int r = 0;
 
     switch (op) {
     case lex::LexTokenEqualEqual:
@@ -3907,8 +3905,8 @@ VPRIV CodegenValue virbuild_cvt(CodegenContext *e, CodegenValue v,
     bool ff = codegen_type_is_float(c, from), tf = codegen_type_is_float(c, to);
     int fs = virbuild_walk_type_size(c, from),
         ts = virbuild_walk_type_size(c, to);
-    uint32_t x;
-    int r;
+    uint32_t x = 0;
+    int r = 0;
 
     if (ff && tf) {
         vir::Type a = virbuild_float_type(e, from),
@@ -3929,7 +3927,7 @@ VPRIV CodegenValue virbuild_cvt(CodegenContext *e, CodegenValue v,
         vir::Type b = virbuild_float_type(e, to),
                   it = fs == 8 ? vir::Type::I64 : vir::Type::I32;
 
-        vir::Type selected;
+        vir::Type selected{};
         if (fs == 8) {
             selected = vir::Type::I64;
         } else if ((fs < 4 || sg)) {
@@ -3960,7 +3958,7 @@ VPRIV CodegenValue virbuild_cvt(CodegenContext *e, CodegenValue v,
             v.register_number < VIRBUILD_FLOAT_REGISTER_FIRST)
             virbuild_tfree(e, v.register_number);
         r = virbuild_ftreg(e);
-        vir::Op selected_2;
+        vir::Op selected_2{};
         if (sg) {
             selected_2 = vir::Op::S2f;
         } else {
@@ -4025,7 +4023,7 @@ VPRIV CodegenValue virbuild_cvt(CodegenContext *e, CodegenValue v,
         if (v.kind == CodegenValueRegister)
             virbuild_tfree(e, v.register_number);
         r = virbuild_treg(e);
-        vir::Op selected_3;
+        vir::Op selected_3{};
         if (sg) {
             selected_3 = vir::Op::F2s;
         } else {
@@ -4065,7 +4063,7 @@ VPRIV CodegenValue virbuild_cvt(CodegenContext *e, CodegenValue v,
 
 VPRIV CodegenValue virbuild_fbits(CodegenContext *e, CodegenValue v, int size)
 {
-    vir::Type selected;
+    vir::Type selected{};
     if (size == 2) { /* a half: its bits already (SPEC-vir.md 7.6) */
         uint32_t bits = virbuild_walker_value_get(e, &v, vir::Type::I32);
         if (v.kind == CodegenValueRegister)
@@ -4081,12 +4079,12 @@ VPRIV CodegenValue virbuild_fbits(CodegenContext *e, CodegenValue v, int size)
         selected = vir::Type::F64;
     }
     uint32_t x = virbuild_walker_value_get(e, &v, selected);
-    int r;
+    int r = 0;
 
     if (v.kind == CodegenValueRegister)
         virbuild_tfree(e, v.register_number);
     r = virbuild_treg(e);
-    vir::Type selected_2;
+    vir::Type selected_2{};
     if (size == 4) {
         selected_2 = vir::Type::I32;
     } else {

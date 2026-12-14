@@ -86,7 +86,7 @@ bool join_blocks_in_place(vir::Function *f, const uint32_t *taken)
          b++) {
         uint32_t t = vir::block_terminator(f, b);
         vir::OperandIterator it;
-        uint32_t *p;
+        uint32_t *p = nullptr;
 
         if (t >= gone[0])
             break;
@@ -104,7 +104,7 @@ bool join_blocks_in_place(vir::Function *f, const uint32_t *taken)
         }
         vir::Insn y = f->insns[i];
         vir::OperandIterator it;
-        uint32_t *p;
+        uint32_t *p = nullptr;
 
         /* (values first, while the blocks are as they were: a br's list is as long as its
            target's parameters; then block ids, when a switch's stride is read from its
@@ -177,7 +177,7 @@ void join_records_move(const vir::Editor *ed, uint32_t *moved)
 
         while (moved[to])
             to = moved[to];
-        for (uint32_t at = d.before, next; at != to; at = next) {
+        for (uint32_t at = d.before, next = 0; at != to; at = next) {
             next = moved[at];
             moved[at] = to;
         }
@@ -204,7 +204,7 @@ bool join_blocks_run(vir::Function *f, vir::PassContext *ctx)
     for (uint32_t b = 0; b < f->block_count; b++) {
         uint32_t t = vir::block_terminator(f, b);
         vir::OperandIterator it;
-        uint32_t *p;
+        uint32_t *p = nullptr;
 
         if (!t)
             return false;
@@ -223,7 +223,8 @@ bool join_blocks_run(vir::Function *f, vir::PassContext *ctx)
     for (uint32_t b = 0; b < f->block_count; b++) {
         if (taken[b])
             continue;
-        for (uint32_t from = b, br; (br = join_blocks_next(f, from, taken));) {
+        for (uint32_t from = b, br = 0;
+             (br = join_blocks_next(f, from, taken));) {
             uint32_t t = f->insns[br].a;
 
             if (t != from + 1)

@@ -115,7 +115,7 @@ static void em_tail_statement(CodegenContext *e, uint32_t n,
                               cc::AstQualifiedType rt, bool last)
 {
     cc::Context *c = e->compile_context;
-    const cc::Node *x;
+    const cc::Node *x = nullptr;
     bool is_void = KIND(c, rt) == cc::AstTypeVoid;
 
     if (!n)
@@ -168,7 +168,7 @@ static void em_tail_statement(CodegenContext *e, uint32_t n,
         return;
     }
     case cc::AstNodeExpression: {
-        uint32_t call;
+        uint32_t call = 0;
         if (last && is_void) {
             call = em_tail_call_under(c, x->a);
         } else {

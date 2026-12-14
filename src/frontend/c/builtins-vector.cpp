@@ -41,8 +41,8 @@ CC_PRIVATE uint32_t builtin_vector_build(cc::Context *c, bool shuffle,
                                          uint32_t loc)
 {
     cc::IdList args;
-    uint32_t a, b;
-    cc::AstQualifiedType at, rt;
+    uint32_t a = 0, b = 0;
+    cc::AstQualifiedType at = 0, rt = 0;
 
     cc::id_list_init(&args);
     cc::token_expect(c, lex::LexTokenLeftParen, "'('");
@@ -262,7 +262,7 @@ CC_PRIVATE bool builtin_has_effects(cc::Context *c, uint32_t n, bool load)
         if (cc::builtin_has_effects(c, x->a, true))
             return true;
         if (cc::eval(c, x->a, &cv)) {
-            bool truth;
+            bool truth = false;
             if (cv.kind == cc::CcValueInteger) {
                 truth = cv.i != 0;
             } else if (cv.kind == cc::CcValueFloat) {
@@ -275,7 +275,7 @@ CC_PRIVATE bool builtin_has_effects(cc::Context *c, uint32_t n, bool load)
                 truth = true;
             }
             if (x->op == cc::AstNodeConditional) {
-                uint32_t selected;
+                uint32_t selected = 0;
                 if (truth) {
                     selected = x->b;
                 } else {
@@ -337,7 +337,7 @@ CC_PRIVATE uint32_t vector_abs(cc::Context *c, uint32_t arg, uint32_t loc)
 		 * of a comma expression may ignore an observable left operand.
 		 * Evaluate the original exactly once, then return only its folded
 		 * magnitude. Reusing arg in the integer select would evaluate it twice. */
-        uint32_t folded;
+        uint32_t folded = 0;
         if (cv.kind == cc::CcValueFloat) {
             if (cv.ld) {
                 folded = cc::node_float128_new(
@@ -425,7 +425,7 @@ CC_PRIVATE uint32_t vector_minmax(cc::Context *c, bool max, uint32_t a,
         if (!cc::type_is_vector(c, st) && cc::type_is_integer(c, st) &&
             cc::type_is_compatible(
                 c, st, AST_QUALIFIED_TYPE_UNQUALIFIED(AST_NODE(db)->ty))) {
-            int what;
+            int what = 0;
             if (max) {
                 what = 1;
             } else {
@@ -440,7 +440,7 @@ CC_PRIVATE uint32_t vector_minmax(cc::Context *c, bool max, uint32_t a,
         !cc::type_is_compatible(
             c, vt, AST_QUALIFIED_TYPE_UNQUALIFIED(AST_NODE(b)->ty)) ||
         !cc::type_is_integer(c, AST_TYPE(c, vt)->base)) {
-        const char *selected;
+        const char *selected = nullptr;
         if (max) {
             selected = "max";
         } else {
@@ -518,7 +518,7 @@ CC_PRIVATE uint32_t vector_reduce(cc::Context *c, int op, uint32_t arg,
                 next = cc::node_binary_new(c, lex::LexTokenPlus, et, cur, val,
                                            loc);
             else if (op == 1 || op == 2) {
-                int cmp_tok;
+                int cmp_tok = 0;
                 if (op == 1) {
                     cmp_tok = lex::LexTokenGreater;
                 } else {
@@ -700,7 +700,7 @@ static uint32_t scalar_elementwise(cc::Context *c, int what, uint32_t a,
     uint32_t pre = 0;
     uint32_t x = cc::vector_hold(c, a, et, &pre, loc);
     uint32_t y = cc::vector_hold(c, b, et, &pre, loc);
-    uint32_t result;
+    uint32_t result = 0;
     if (what < 2) {
         uint32_t cmp =
             cc::binary_build(c, what ? lex::LexTokenGreater : lex::LexTokenLess,
@@ -719,7 +719,7 @@ static uint32_t scalar_elementwise(cc::Context *c, int what, uint32_t a,
     uint32_t held = cc::vector_hold(c, sum, et, &pre, loc);
     if (!cc::type_is_signed(c, et)) {
         I128 top = (static_cast<I128>(1) << bits) - 1;
-        uint32_t wrapped;
+        uint32_t wrapped = 0;
         if (sub) {
             wrapped =
                 cc::binary_build(c, lex::LexTokenLess, cc::node_rvalue(c, x),
@@ -776,7 +776,7 @@ CC_PRIVATE uint32_t vector_saturate(cc::Context *c, bool sub, uint32_t a,
         if (!cc::type_is_vector(c, st) && cc::type_is_integer(c, st) &&
             cc::type_is_compatible(
                 c, st, AST_QUALIFIED_TYPE_UNQUALIFIED(AST_NODE(db)->ty))) {
-            int what;
+            int what = 0;
             if (sub) {
                 what = 3;
             } else {
@@ -791,7 +791,7 @@ CC_PRIVATE uint32_t vector_saturate(cc::Context *c, bool sub, uint32_t a,
         !cc::type_is_compatible(
             c, vt, AST_QUALIFIED_TYPE_UNQUALIFIED(AST_NODE(b)->ty)) ||
         !cc::type_is_integer(c, AST_TYPE(c, vt)->base)) {
-        const char *selected;
+        const char *selected = nullptr;
         if (sub) {
             selected = "sub";
         } else {
@@ -809,7 +809,7 @@ CC_PRIVATE uint32_t vector_saturate(cc::Context *c, bool sub, uint32_t a,
     uint32_t x = cc::vector_hold(c, a, vt, &pre, loc);
     uint32_t y = cc::vector_hold(c, b, vt, &pre, loc);
     uint32_t xr = cc::node_rvalue(c, x), yr = cc::node_rvalue(c, y);
-    int selected_2;
+    int selected_2 = 0;
     if (sub) {
         selected_2 = lex::LexTokenMinus;
     } else {
@@ -817,10 +817,10 @@ CC_PRIVATE uint32_t vector_saturate(cc::Context *c, bool sub, uint32_t a,
     }
     uint32_t r = cc::vector_op(c, selected_2, vt, xr, yr, loc);
     cc::AstQualifiedType mask_type = cc::type_vector_mask(c, vt);
-    uint32_t result;
+    uint32_t result = 0;
     if (!cc::type_is_signed(c, et)) {
         uint32_t held = cc::vector_hold(c, r, vt, &pre, loc);
-        uint32_t m;
+        uint32_t m = 0;
         if (sub)
             m = cc::vector_op(c, lex::LexTokenGreaterEqual, mask_type,
                               cc::node_rvalue(c, x), cc::node_rvalue(c, y),
@@ -834,10 +834,10 @@ CC_PRIVATE uint32_t vector_saturate(cc::Context *c, bool sub, uint32_t a,
             cc::vector_op(c, sub ? lex::LexTokenAmpersand : lex::LexTokenPipe,
                           vt, cc::node_rvalue(c, held), m, loc);
     } else {
-        uint32_t rr;
+        uint32_t rr = 0;
         uint32_t held = cc::vector_hold(c, r, vt, &pre, loc);
         rr = cc::node_rvalue(c, held);
-        uint32_t ovf;
+        uint32_t ovf = 0;
         if (sub)
             ovf = cc::vector_op(c, lex::LexTokenAmpersand, vt,
                                 cc::vector_op(c, lex::LexTokenCaret, vt,
@@ -988,14 +988,14 @@ CC_PRIVATE bool builtin_x86_sse2_build(cc::Context *c, const char *name,
             return true;
         }
         bool left = name[2] == 'l';
-        long n;
+        long n = 0;
         if (imm < 0 || imm > 16) {
             n = 16;
         } else {
             n = static_cast<long>(imm);
         }
         for (int i = 0; i < 16; i++) {
-            long from;
+            long from = 0;
             if (left) {
                 from = i - n;
             } else {
@@ -1056,7 +1056,7 @@ CC_PRIVATE bool builtin_x86_sse2_build(cc::Context *c, const char *name,
     }
     if (!strncmp(name, "vec_ext_v", 9) || !strncmp(name, "vec_set_v", 9)) {
         bool set = name[4] == 's';
-        int selected;
+        int selected = 0;
         if (set) {
             selected = 2;
         } else {
@@ -1111,7 +1111,7 @@ CC_PRIVATE bool builtin_x86_sse2_build(cc::Context *c, const char *name,
             work = cc::type_vector(c, cc::type_unsigned(c, et), 16);
         cc::AstQualifiedType wet = AST_TYPE(c, work)->base;
         int bits = static_cast<int>(cc::type_size(c, et)) * 8;
-        int op;
+        int op = 0;
         if (left) {
             op = lex::LexTokenLessLess;
         } else {
@@ -1138,7 +1138,7 @@ CC_PRIVATE bool builtin_x86_sse2_build(cc::Context *c, const char *name,
         uint32_t mask = cc::node_binary_new(
             c, lex::LexTokenMinus, ut, cc::node_integer_new(c, 0, ut, loc),
             cc::conversion_apply(c, valid, ut), loc);
-        uint32_t result;
+        uint32_t result = 0;
         if (arithmetic) {
             /* the count clamped to bits - 1 */
             uint32_t apart = cc::node_binary_new(

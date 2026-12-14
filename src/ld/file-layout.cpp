@@ -1,5 +1,7 @@
 /* Segment membership helpers and the assignment of file offsets to output sections. */
 
+#include <algorithm>
+
 #include "common/literal.h"
 #include "ld-internal.h"
 #include "common/span.h"
@@ -33,14 +35,14 @@ VPRIV void segment_section_add(ld::Context *ctx, int ph, uint32_t oi)
         p->first_output_section = static_cast<int>(oi);
     p->last_output_section = static_cast<int>(oi);
     ld::OutputSection *os = &ctx->script.sections.v[oi];
-    if (os->address_alignment > ctx->layout.program_headers.v[ph].p_align)
-        ctx->layout.program_headers.v[ph].p_align = os->address_alignment;
+    ctx->layout.program_headers.v[ph].p_align = std::max<uint64_t>(
+        os->address_alignment, ctx->layout.program_headers.v[ph].p_align);
     if (ctx->layout.program_headers.v[ph].p_type == ld::PtLoad)
         os->load_segment = ph;
 }
 VPRIV int segment_create(ld::Context *ctx, uint32_t type, uint32_t flags)
 {
-    uint64_t selected;
+    uint64_t selected = 0;
     if (type == ld::PtLoad) {
         selected = ctx->options.max_page_size;
     } else {
@@ -142,7 +144,7 @@ VPRIV void file_offsets_assign(ld::Context *ctx)
         p->p_offset = foff;
         p->p_vaddr = p->p_paddr = fva;
         if (p->p_type == ld::PtTls) {
-            uint64_t a;
+            uint64_t a = 0;
             if (p->p_align) {
                 a = p->p_align;
             } else {

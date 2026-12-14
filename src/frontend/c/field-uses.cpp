@@ -79,7 +79,7 @@ static void *fu_grow(void *p, size_t n, size_t *cap, size_t sz)
 static VFORMAT(2, 3) void fu_printf(Fu *u, const char *f, ...)
 {
     va_list ap;
-    int n;
+    int n = 0;
 
     for (;;) {
         va_start(ap, f);
@@ -111,8 +111,9 @@ CC_PRIVATE void field_uses_begin(cc::Context *c, const char *path)
         return;
     }
     while (getline(&line, &cap, f) > 0) {
-        char *s = line, *e, *spec, *neu = nullptr, *dot;
-        FuSel *x;
+        char *s = line, *e = nullptr, *spec = nullptr, *neu = nullptr,
+             *dot = nullptr;
+        FuSel *x = nullptr;
 
         if ((e = strchr(s, '#')))
             *e = 0;
@@ -264,8 +265,8 @@ static bool fu_complete(const cc::Context *c, uint32_t ti)
 static void fu_where(cc::Context *c, uint32_t loc, char *b, size_t n,
                      bool with_col)
 {
-    const char *name;
-    uint32_t nl, line, col;
+    const char *name = nullptr;
+    uint32_t nl = 0, line = 0, col = 0;
 
     pp::location_describe(c->p, loc, &name, &nl, &line, &col);
     if (with_col)
@@ -296,7 +297,7 @@ static void fu_owner(cc::Context *c, uint32_t ti, char *b, size_t n, int depth)
     } else {
         std::array<char, 600> w;
 
-        uint32_t selected;
+        uint32_t selected = 0;
         if (u->defloc[ti]) {
             selected = u->defloc[ti];
         } else {
@@ -333,8 +334,8 @@ static void fu_line(cc::Context *c, const char *kind, const FuUse *x,
     static const auto wheres =
         std::to_array<const char *const>({"file", "macro", "none", "dirty"});
     const lex::File *f = nullptr;
-    const char *name;
-    uint32_t off = 0, line = 1, col, b = 0, nl, el, ec;
+    const char *name = nullptr;
+    uint32_t off = 0, line = 1, col = 0, b = 0, nl = 0, el = 0, ec = 0;
     char ex[600];
     int rc = pp::token_spelling_find(c->p, &x->t, &f, &off);
 
@@ -370,7 +371,7 @@ CC_PRIVATE void field_uses_finish(cc::Context *c)
     u->cont_fld = static_cast<uint32_t *>(calloc(n + 1, sizeof(uint32_t)));
     for (uint32_t i = 0; i <= n; i++)
         u->cont_tag[i] = FU_NONE;
-    const char *selected;
+    const char *selected = nullptr;
     if (c->o->dbg_name) {
         selected = c->o->dbg_name;
     } else {
@@ -412,7 +413,7 @@ CC_PRIVATE void field_uses_finish(cc::Context *c)
         bool sel = false;
 
         fu_owner(c, x->tag, owner.data(), sizeof owner, 0);
-        uint32_t selected_2;
+        uint32_t selected_2 = 0;
         if (u->defloc[x->tag]) {
             selected_2 = u->defloc[x->tag];
         } else {
@@ -430,7 +431,7 @@ CC_PRIVATE void field_uses_finish(cc::Context *c)
             std::array<char, 256> fld;
 
             snprintf(fld.data(), sizeof fld, "%.*s", CC_IDENTIFIER(name));
-            const char *kind;
+            const char *kind = nullptr;
             if (sel) {
                 kind = "use";
             } else {
@@ -455,7 +456,7 @@ CC_PRIVATE void field_uses_finish(cc::Context *c)
         if (sel) {
             char def[600], *nm = static_cast<char *>(calloc(1, 1 << 16));
 
-            uint32_t selected_3;
+            uint32_t selected_3 = 0;
             if (u->defloc[ti]) {
                 selected_3 = u->defloc[ti];
             } else {
@@ -486,7 +487,7 @@ CC_PRIVATE void field_uses_finish(cc::Context *c)
     }
 out:
     {
-        int fd;
+        int fd = 0;
         if (c->o->outfd) {
             fd = c->o->outfd;
         } else {

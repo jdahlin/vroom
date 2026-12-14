@@ -30,7 +30,7 @@ static uint32_t em_control_decay(cc::Context *c, uint32_t n)
 VPRIV bool em_const_strcmp(cc::Context *c, uint32_t n, I128 *value)
 {
     const cc::Node *x = N(n);
-    uint32_t fn, a, b;
+    uint32_t fn = 0, a = 0, b = 0;
 
     if (x->op != cc::AstNodeCall || x->c != 2)
         return false;
@@ -60,7 +60,7 @@ static bool em_control_int(CodegenContext *e, uint32_t n,
 {
     cc::Context *c = e->compile_context;
     const cc::Node *x = N(n);
-    I128 a;
+    I128 a = 0;
 
     if (!*left || !codegen_type_is_integer(c, x->ty) ||
         codegen_type_is_bitint(c, x->ty))
@@ -125,7 +125,7 @@ VPRIV int em_const_truth(CodegenContext *e, uint32_t n,
                          int (*constant_p)(CodegenContext *, uint32_t))
 {
     unsigned left = 64;
-    I128 value;
+    I128 value = 0;
 
     if (n && em_control_int(e, n, constant_p, &left, &value)) {
         return static_cast<int>(value != 0);

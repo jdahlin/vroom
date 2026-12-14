@@ -36,7 +36,7 @@ static void heap_poison_ahead(cc::Context *c, char *end)
 
 CC_PRIVATE void *heap_allocate(cc::Context *c, size_t n)
 {
-    char *r;
+    char *r = nullptr;
     n = (n + 15) & ~static_cast<size_t>(15);
     if (c->hp + n > c->hend) [[unlikely]]
         cc::report_fatal(c, c->prevloc,
@@ -147,21 +147,21 @@ CC_PRIVATE void translation_unit_init(cc::Context *c, pp::Context *p,
     }
     for (int k = 0; k < cc::AstTypePointer;
          k++) { /* make them findable by cc_type_intern */
-        uint32_t h = cc::type_hash(&c->types.ty[k]), m = c->tyhcap - 1, i;
+        uint32_t h = cc::type_hash(&c->types.ty[k]), m = c->tyhcap - 1, i = 0;
 
         for (i = h & m; c->tyhash[i]; i = (i + 1) & m)
             ;
         if (k)
             c->tyhash[i] = static_cast<uint32_t>(k);
     }
-    int selected;
+    int selected = 0;
     if (o->target == pp::PpWin64) {
         selected = cc::AstTypeUnsignedLongLong;
     } else {
         selected = cc::AstTypeUnsignedLong;
     }
     c->t_size = cc::type_basic(selected); /* LLP64: unsigned long long */
-    int selected_2;
+    int selected_2 = 0;
     if (o->target == pp::PpWin64) {
         selected_2 = cc::AstTypeLongLong;
     } else {
@@ -194,8 +194,8 @@ CC_PRIVATE void translation_unit_init(cc::Context *c, pp::Context *p,
     c->depth = 0;
     /* predeclared: __builtin_va_list, __int128_t, __uint128_t */
     {
-        uint32_t s;
-        cc::AstQualifiedType vl;
+        uint32_t s = 0;
+        cc::AstQualifiedType vl = 0;
 
         if (o->target == pp::PpDarwin || o->target == pp::PpWin64) {
             vl = cc::type_pointer(
@@ -290,13 +290,13 @@ CC_PRIVATE void translation_unit_init(cc::Context *c, pp::Context *p,
 				   emitter's frame slot: the architectural maximum, a 2048-bit Z
 				   register or its 256-bit predicate. */
                 bool pred = i >= 13;
-                unsigned int selected_3;
+                unsigned int selected_3 = 0;
                 if (pred) {
                     selected_3 = 2u;
                 } else {
                     selected_3 = 16u;
                 }
-                unsigned int selected_4;
+                unsigned int selected_4 = 0;
                 if (pred) {
                     selected_4 = 32u;
                 } else {
@@ -419,7 +419,7 @@ int translation_unit_run(pp::Context *p, const cc::Options *o)
 {
     static port::Once once = PORT_ONCE_INIT;
     auto *c = static_cast<cc::Context *>(malloc(sizeof(cc::Context)));
-    int errors;
+    int errors = 0;
 
     port::once(&once, cc::tables_init);
     if (o->std == 23) {

@@ -74,7 +74,7 @@ VPRIV void input_section_write(void *arg, size_t j)
         break;
     }
     case ld::LdSectionKindGot: {
-        ld::ElfRela *dyn;
+        ld::ElfRela *dyn = nullptr;
         if (ctx->relocations.rela_dyn_buffer) {
             dyn =
                 ctx->relocations.rela_dyn_buffer + is->first_dynamic_relocation;
@@ -87,7 +87,7 @@ VPRIV void input_section_write(void *arg, size_t j)
             bool undef =
                 ctx->symbols.globals[g].state == ld::LdSymbolStateUndefined ||
                 ctx->symbols.globals[g].demoted;
-            uint64_t v;
+            uint64_t v = 0;
             if (undef) {
                 v = 0;
             } else {
@@ -120,7 +120,7 @@ VPRIV void input_section_write(void *arg, size_t j)
             const ld::ElfSymbol *y =
                 &o->symbols[ctx->output.got_locals.v[k].symbol_index];
             bool abs = y->st_shndx == ld::ShnAbs;
-            uint64_t v;
+            uint64_t v = 0;
             if (abs) {
                 v = y->st_value;
             } else {

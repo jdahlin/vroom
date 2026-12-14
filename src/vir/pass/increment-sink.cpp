@@ -87,7 +87,7 @@ void sink_uses_record(vir::Function *f, uint32_t *use, uint32_t s, uint32_t t)
 {
     for (uint32_t i = s; i <= t; i++) {
         vir::OperandIterator it;
-        const uint32_t *o;
+        const uint32_t *o = nullptr;
         uint32_t pos = i - s + 1;
 
         vir::operand_iterator_init(&it, f, &f->insns[i], false);
@@ -107,7 +107,7 @@ void sink_uses_clear(vir::Function *f, uint32_t *use, uint32_t s, uint32_t t)
 {
     for (uint32_t i = s; i <= t; i++) {
         vir::OperandIterator it;
-        const uint32_t *o;
+        const uint32_t *o = nullptr;
 
         vir::operand_iterator_init(&it, f, &f->insns[i], false);
         while ((o = vir::operand_iterator_next(&it)))
@@ -129,7 +129,7 @@ bool sink_block(vir::Function *f, uint32_t b, uint32_t *use, uint32_t *link)
     bool candidate = false;
 
     for (uint32_t p = s; p < t && !candidate; p++) {
-        uint32_t x;
+        uint32_t x = 0;
 
         candidate = sink_increment_base(f, p, &x);
     }
@@ -137,7 +137,7 @@ bool sink_block(vir::Function *f, uint32_t b, uint32_t *use, uint32_t *link)
         return false;
     sink_uses_record(f, use, s, t);
     for (uint32_t i = 0; i < n; i++) {
-        uint32_t p = s + i, x;
+        uint32_t p = s + i, x = 0;
 
         if (!sink_increment_base(f, p, &x) || !use[x])
             continue;

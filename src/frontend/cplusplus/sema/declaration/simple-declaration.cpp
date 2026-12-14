@@ -5,6 +5,8 @@
  *         declaration
  *         declaration-seq declaration
  */
+#include <algorithm>
+#include "common/keep-extremum.h"
 #include <array>
 #include "../../cplusplus-internal.h"
 #include "frontend/cplusplus/sema.h"
@@ -348,8 +350,7 @@ AnalysisResult SemanticAnalysis::typedef_name_alignment(SyntaxRef at,
         if (asked > natural)
             alignment = static_cast<uint32_t>(asked);
     }
-    if (inherited > alignment)
-        alignment = inherited;
+    common::keep_max(alignment, inherited);
     return array_element_alignment(at, type, alignment);
 }
 
@@ -859,9 +860,9 @@ AnalysisResult SemanticAnalysis::init_declarators(SyntaxRef declaration,
         {
             if (sa.closure_reuse != saved) {
                 size_t kept = 0;
-                for (size_t i = 0; i < sa.member_closures.size(); i++)
-                    if (sa.member_closures[i].member != sa.closure_reuse)
-                        sa.member_closures[kept++] = sa.member_closures[i];
+                for (auto &member_closure : sa.member_closures)
+                    if (member_closure.member != sa.closure_reuse)
+                        sa.member_closures[kept++] = member_closure;
                 sa.member_closures.resize(kept);
             }
             sa.closure_reuse = saved;
@@ -945,8 +946,7 @@ AnalysisResult SemanticAnalysis::init_declarators(SyntaxRef declaration,
                 VTRY(ar, alignment_specifier(elem.alignment_specifier(), a));
                 if (a > s.aligned)
                     s.aligned = static_cast<uint32_t>(a);
-                if (a > s.alignas_lead)
-                    s.alignas_lead = a;
+                common::keep_max(s.alignas_lead, a);
                 return AnalysisResult::WellFormed;
             }
             /* (a vector_size here is the decl-specifiers') */
@@ -1477,8 +1477,7 @@ AnalysisResult SemanticAnalysis::declare_with_initializer(
        the alignment that would be required for the entity being declared
        if all alignment-specifiers appertaining to it were omitted" */
     uint64_t asked = s.alignas_lead;
-    if (m.alignas_suffix_value > asked)
-        asked = m.alignas_suffix_value;
+    common::keep_max(asked, m.alignas_suffix_value);
     if (asked) {
         QualifiedType element = type;
         while (type_table[element.unqualified()].kind == Type::Kind::Array ||
@@ -1550,8 +1549,7 @@ AnalysisResult SemanticAnalysis::declare_with_initializer(
     }
     /* [ext:gnu_attributes] the declaration's and the declarator's */
     uint64_t aligned = m.aligned;
-    if (s.aligned > aligned)
-        aligned = s.aligned;
+    common::keep_max(aligned, s.aligned);
     GnuFlags gnu_flags = (m.gnu_flags | s.gnu_flags)
                              .without(GnuFlag::Aligned | GnuFlag::Packed |
                                       GnuFlag::Mode | GnuFlag::VectorSize);

@@ -84,7 +84,7 @@ static bool declarator_parameter_list_parse(cc::Context *c,
         fl |= cc::AstTypeFlagNoPrototype;
         op->kr = true;
         for (;;) {
-            uint32_t s;
+            uint32_t s = 0;
 
             if (!cc::token_is(c, lex::LexTokenIdentifier) ||
                 cc::token_keyword(cc::tok(c)))
@@ -105,8 +105,8 @@ static bool declarator_parameter_list_parse(cc::Context *c,
         for (;;) {
             cc::DeclarationSpecifiers ds;
             cc::Declarator d;
-            uint32_t first, nops, s;
-            cc::AstQualifiedType t;
+            uint32_t first = 0, nops = 0, s = 0;
+            cc::AstQualifiedType t = 0;
 
             if (cc::token_accept(c, lex::LexTokenEllipsis)) {
                 fl |= cc::AstTypeFlagVariadic;
@@ -150,7 +150,7 @@ static bool declarator_parameter_list_parse(cc::Context *c,
             c->ndops = first;
             {
                 /* int __attribute__((vector_size(16))) p: a vector parameter, as a declaration */
-                uint32_t vs;
+                uint32_t vs = 0;
                 if (d.at.vecsize) {
                     vs = d.at.vecsize;
                 } else {
@@ -162,7 +162,7 @@ static bool declarator_parameter_list_parse(cc::Context *c,
             }
             {
                 /* ms_abi int (*f)(int): on the function type through the pointer, as declare() */
-                uint32_t fa;
+                uint32_t fa = 0;
                 if (d.at.fnabi) {
                     fa = d.at.fnabi;
                 } else {
@@ -170,7 +170,7 @@ static bool declarator_parameter_list_parse(cc::Context *c,
                 }
 
                 if (fa) [[unlikely]] {
-                    int conv;
+                    int conv = 0;
                     if (fa == (CC_WIN64(c) ? cc::CcFnabiMs : cc::CcFnabiSysv)) {
                         conv = cc::CcFnabiDefault;
                     } else {
@@ -188,13 +188,13 @@ static bool declarator_parameter_list_parse(cc::Context *c,
             int pk = AST_TYPE_KIND(c, t);
 
             if (pk == cc::AstTypeArray) {
-                const cc::DeclaratorOperation *ad;
+                const cc::DeclaratorOperation *ad = nullptr;
                 if (nops) {
                     ad = &c->dops[first + nops - 1];
                 } else {
                     ad = nullptr;
                 }
-                int q;
+                int q = 0;
                 if (ad && ad->kind == 1) {
                     q = static_cast<int>(ad->q);
                 } else {
@@ -240,7 +240,7 @@ static bool declarator_parameter_list_parse(cc::Context *c,
                     d.name = 0; /* clang: the parameter loses its name */
                 }
             }
-            uint32_t selected;
+            uint32_t selected = 0;
             if (d.loc) {
                 selected = d.loc;
             } else {
@@ -334,7 +334,7 @@ static void declarator_array_suffix_parse(cc::Context *c,
     }
     {
         uint32_t n = cc::node_rvalue(c, cc::assignment_parse(c));
-        I128 v;
+        I128 v = 0;
         cc::Value bound;
 
         cc::token_expect(c, lex::LexTokenRightSquare, "']'");
@@ -409,7 +409,7 @@ declarator_operations_grow(cc::Context *c, cc::DeclaratorOperation *old,
                            uint32_t used, uint32_t *cap, uint32_t need)
 {
     uint32_t nc = *cap;
-    cc::DeclaratorOperation *p;
+    cc::DeclaratorOperation *p = nullptr;
 
     if (need > CC_DECLARATOR_OPERATIONS_MAX)
         cc::report_fatal(c, cc::tok(c)->loc, "declarator too complex");
@@ -554,7 +554,7 @@ CC_PRIVATE void declarator_parse(cc::Context *c, cc::Declarator *d,
                     c, sufs, static_cast<uint32_t>(ns), &scap, scap + 1);
             cc::declarator_array_suffix_parse(c, &sufs[ns++], d->name);
         } else if (cc::token_is(c, lex::LexTokenLeftParen)) {
-            uint32_t plb;
+            uint32_t plb = 0;
 
             cc::next(c);
             plb = cc::tok(c)->loc;
@@ -687,8 +687,8 @@ CC_PRIVATE cc::AstQualifiedType type_name_parse(cc::Context *c)
 {
     cc::DeclarationSpecifiers ds;
     cc::Declarator d;
-    uint32_t first, nops;
-    cc::AstQualifiedType t;
+    uint32_t first = 0, nops = 0;
+    cc::AstQualifiedType t = 0;
 
     c->in_tyname++;
     if (!cc::declaration_specifiers_parse(c, &ds, false))
@@ -701,7 +701,7 @@ CC_PRIVATE cc::AstQualifiedType type_name_parse(cc::Context *c)
     if (d.name) /* clang: the abstract declarator ends before it */
         cc::report_error(c, d.loc, "expected ')'");
     {
-        uint32_t vs;
+        uint32_t vs = 0;
         if (d.at.vecsize) {
             vs = d.at.vecsize;
         } else {

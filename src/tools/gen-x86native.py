@@ -45,5 +45,6 @@ t=re.sub(r'Features\["([^"]+)"\]',lambda m:'values[X86_FEATURE_'+re.sub('[^A-Z0-
 t=t.replace('return Features;','return true;')
 out+='static bool x86_native_values(const X86NativeIo *io, bool values[X86_FEATURE_COUNT]) '+calls(t)+'\n'
 out+='static const unsigned x86_native_known[] = {\n'+','.join('X86_FEATURE_'+re.sub('[^A-Z0-9]','_',f.upper()) for f in known)+'\n};\n'
+out=re.sub(r'^(\s+(?:unsigned|int) \w+);$',r'\1{};',out,flags=re.M)  # LLVM leaves these unset: value-initialised
 (root/'src/include/port/x86native-data.inc').write_text('\n'.join(line.rstrip() for line in out.splitlines())+'\n')
 print(len(known),'CPUID feature values generated')

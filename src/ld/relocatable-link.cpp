@@ -1,5 +1,8 @@
 /* ld -r: relocatable output. */
 
+#include <algorithm>
+#include "common/keep-extremum.h"
+
 #include "port/memory.h"
 #include "common/literal.h"
 #include "ld-internal.h"
@@ -186,7 +189,7 @@ static void relocatable_input_section_write(void *arg, size_t j)
         uint32_t symi = rl->r_info >> 32,
                  type = static_cast<uint32_t>(rl->r_info);
         int64_t addend = rl->r_addend;
-        uint32_t ns;
+        uint32_t ns = 0;
         if (symi == 0) {
             ns = 0;
         } else if (symi >= o->first_global_index) {
@@ -231,13 +234,13 @@ VPRIV int relocatable_link(ld::Context *ctx)
     ctx->relocatable.section_map_mask = cap - 1;
     for (uint32_t i = 0; i < ctx->inputs.sections.n; i++) {
         ld::InputSection *is = &ctx->inputs.sections.v[i];
-        const ld::Object *io;
+        const ld::Object *io = nullptr;
         if (is->object != LD_NONE) {
             io = ctx->inputs.objects.v[is->object];
         } else {
             io = nullptr;
         }
-        const ld::ElfSectionHeader *ih;
+        const ld::ElfSectionHeader *ih = nullptr;
         if (io && is->section_header_index < io->section_header_count) {
             ih = &io->section_headers[is->section_header_index];
         } else {
@@ -267,7 +270,7 @@ VPRIV int relocatable_link(ld::Context *ctx)
         if (is->kind != ld::LdSectionKindNormal)
             continue;
         bool member = ih && (ih->sh_flags & ld::ShfGroup);
-        uint32_t ri;
+        uint32_t ri = 0;
         if (member) {
             ri = ld::relocatable_section_create(ctx, is->name);
         } else {
@@ -291,8 +294,7 @@ VPRIV int relocatable_link(ld::Context *ctx)
                 r->entry_size = 0;
             r->flags |= is->flags;
         }
-        if (is->alignment > r->alignment)
-            r->alignment = is->alignment;
+        common::keep_max(r->alignment, is->alignment);
         is->output_section = ri;
         r->size = ld::value_align_up(r->size, is->alignment);
         is->offset = r->size;
@@ -432,7 +434,7 @@ VPRIV int relocatable_link(ld::Context *ctx)
             if (mi->kind == ld::LdSectionKindNone ||
                 mi->output_section == LD_NONE)
                 continue;
-            uint32_t x;
+            uint32_t x = 0;
             if (m->sh_type == ld::ShtRela) {
                 x = ctx->relocatable.sections.v[mi->output_section]
                         .rela_section_header_index;

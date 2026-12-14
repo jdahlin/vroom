@@ -21,7 +21,7 @@ VPRIV uint32_t codegen_expression_casts_strip(cc::Context *c, uint32_t n)
 /* clang's Expr::HasSideEffects (with possible effects): calls, writes, volatile reads */
 VPRIV bool codegen_expression_has_side_effects(cc::Context *c, uint32_t n)
 {
-    const cc::Node *x;
+    const cc::Node *x = nullptr;
 
     if (!n)
         return false;

@@ -114,7 +114,7 @@ uint32_t hoist_access_bytes(const vir::Function *f, const vir::Insn *in)
 bool hoist_address(const vir::Function *f, uint32_t v, uint32_t *root,
                    int64_t *off)
 {
-    int64_t k, sum = 0;
+    int64_t k = 0, sum = 0;
 
     while (f->insns[v].op == vir::Op::Ptradd &&
            hoist_constant(f, f->insns[v].b, &k)) {
@@ -162,8 +162,8 @@ bool hoist_bytes_unwritten(const Hoist *H, uint32_t root, int64_t off,
 
     for (uint32_t i = 0; i < H->writer_count; i++) {
         const vir::Insn *in = &f->insns[H->writers[i]];
-        uint32_t r;
-        int64_t o, sw = hoist_access_bytes(f, in);
+        uint32_t r = 0;
+        int64_t o = 0, sw = hoist_access_bytes(f, in);
 
         if (!vir::may_alias(tag, vir::access_tag(in)))
             continue; /* (a store of another C type: SPEC 7.2) */
@@ -181,7 +181,7 @@ bool hoist_chain(const Hoist *H, uint32_t v,
 {
     const vir::Function *f = H->f;
     uint32_t x = f->insns[v].a;
-    int64_t k;
+    int64_t k = 0;
 
     *n = 0;
     while (hoist_is_inside(H, x)) {
@@ -217,7 +217,7 @@ bool hoist_loop_move(Hoist *H, uint32_t header, uint32_t pre, uint32_t count)
     for (uint32_t i = 0; i < count; i++) {
         uint32_t b = H->queue[i], t = vir::block_terminator(f, b);
         vir::OperandIterator it;
-        const uint32_t *o;
+        const uint32_t *o = nullptr;
         bool leaves = false, successors = false;
 
         if (!t)
@@ -269,8 +269,8 @@ bool hoist_loop_move(Hoist *H, uint32_t header, uint32_t pre, uint32_t count)
              v < k->first + k->insn_count; v++) {
             const vir::Insn *in = &f->insns[v];
             std::array<uint32_t, HOIST_CHAIN_MAX> chain;
-            uint32_t nc, root;
-            int64_t off, w;
+            uint32_t nc = 0, root = 0;
+            int64_t off = 0, w = 0;
 
             if (in->op != vir::Op::Load || (in->flags & vir::VirInsnFlagVol) ||
                 (H->home[v] & HOIST_MOVED) ||
@@ -378,7 +378,7 @@ bool hoist_round(vir::Function *f, vir::PassContext *ctx, bool *failed)
             H.home[v] = b;
     /* a later header is the inner one */
     for (uint32_t h = nb; h-- > 1;) {
-        uint32_t pre, count = hoist_loop_find(&H, h, &pre);
+        uint32_t pre = 0, count = hoist_loop_find(&H, h, &pre);
 
         if (!count || !hoist_writers_collect(&H, count))
             continue;

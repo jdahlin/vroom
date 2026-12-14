@@ -9,6 +9,8 @@
  *         hexadecimal-literal integer-suffix_opt
  */
 #include "common/int128.h"
+#include <algorithm>
+#include "common/keep-extremum.h"
 #include <array>
 #include "../cplusplus-internal.h"
 
@@ -120,8 +122,7 @@ void Lexer::convert_integer_literal(const PpNumberAnalysis &a, Token &out)
             narrowest = 1;
             out.type = FundamentalType::UnsignedBitPreciseInt;
         }
-        if (width < narrowest)
-            width = narrowest;
+        common::keep_max(width, narrowest);
         if (beyond_128_bits || width > behavior.bit_precise_maximum_width) {
             diagnostics.issue(DiagnosticId::ErrIntegerLiteralTooLarge, at)
                 << static_cast<int>(a.unsigned_suffix);

@@ -4332,7 +4332,7 @@ class SemanticAnalysis
        (plus one) of such a specifier, among the tokens before
        elaborated_scanned */
     mutable OwnedArray<uint32_t> elaborated_first;
-    mutable TokenIndex elaborated_scanned{1};
+    mutable TokenIndex elaborated_scanned{1u};
     void found_also(LookupResult &r, EntityIndex e, EntityIndex in) const;
     /* [basic.lookup.argdep]: the functions named name in the namespaces
        associated with arguments of these types, added to found (each
@@ -9141,7 +9141,7 @@ class SemanticAnalysis
     {
         TokenIndex first = declaration.first_token();
         if (!first)
-            return TokenIndex(1);
+            return TokenIndex(1u);
         return first;
     }
     /* an alias template's defining-type-id analysed again with a use's

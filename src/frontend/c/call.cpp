@@ -12,7 +12,7 @@ static void call_nonnull_check(cc::Context *c, uint32_t fs,
                                uint32_t n)
 {
     const cc::Sym *y = &c->syms[fs];
-    uint32_t all;
+    uint32_t all = 0;
     if (y->attrs) {
         all = c->attr[y->attrs].nonnull;
     } else {
@@ -25,7 +25,7 @@ static void call_nonnull_check(cc::Context *c, uint32_t fs,
     if (!all && !y->psyms)
         return;
     for (uint32_t i = 0; i < n; i++) {
-        uint32_t p;
+        uint32_t p = 0;
         if (y->psyms && i < f->n) {
             p = c->lists[y->psyms - 1 + i];
         } else {
@@ -49,7 +49,7 @@ static void call_nonnull_check(cc::Context *c, uint32_t fs,
             if (cc::report_runtime_is_quiet(
                     c)) /* (clang: DiagRuntimeBehavior, at the body's end) */
                 continue;
-            uint32_t selected;
+            uint32_t selected = 0;
             if (pn || idx) {
                 selected = r.b;
             } else {
@@ -64,11 +64,11 @@ static void call_nonnull_check(cc::Context *c, uint32_t fs,
 
 CC_PRIVATE VNOINLINE uint32_t call(cc::Context *c, uint32_t fn, uint32_t loc)
 {
-    uint32_t callee;
+    uint32_t callee = 0;
     cc::IdList args;
-    cc::AstQualifiedType ft;
-    const cc::Ctype *f;
-    uint32_t n, fmt;
+    cc::AstQualifiedType ft = 0;
+    const cc::Ctype *f = nullptr;
+    uint32_t n = 0, fmt = 0;
     std::array<cc::AstQualifiedType, 64> aty;
     std::array<uint32_t, 64> atd;
     bool have_args = false;
@@ -77,7 +77,7 @@ CC_PRIVATE VNOINLINE uint32_t call(cc::Context *c, uint32_t fn, uint32_t loc)
     if (AST_NODE(fn)->op == cc::AstNodeVariable &&
         (c->syms[AST_NODE(fn)->a].flags & cc::AstSymbolFlagOverload) &&
         c->syms[AST_NODE(fn)->a].kind == cc::AstSymbolFunction) {
-        uint32_t s;
+        uint32_t s = 0;
 
         cc::builtin_arguments_parse(c, &args);
         have_args = true;
@@ -128,7 +128,7 @@ CC_PRIVATE VNOINLINE uint32_t call(cc::Context *c, uint32_t fn, uint32_t loc)
                         args.v
                             [i])) /* clang: no count check on an invalid argument list */
                     return cc::node_error_new(c, loc);
-            const char *v;
+            const char *v = nullptr;
             if (f->flags & cc::AstTypeFlagVariadic) {
                 v = "at least ";
             } else {
@@ -139,7 +139,7 @@ CC_PRIVATE VNOINLINE uint32_t call(cc::Context *c, uint32_t fn, uint32_t loc)
                                       cc::AstSymbolFunction
                               ? AST_NODE(callee)->a
                               : 0;
-            uint32_t p1;
+            uint32_t p1 = 0;
             if (fs && c->syms[fs].psyms && f->n == 1) {
                 p1 = c->lists[c->syms[fs].psyms - 1];
             } else {
@@ -183,7 +183,7 @@ CC_PRIVATE VNOINLINE uint32_t call(cc::Context *c, uint32_t fn, uint32_t loc)
                 const cc::Sym *y = &c->syms[fs];
                 pp::DiagSpan pr = {.b = y->plb, .e = y->ple};
                 size_t len = 0;
-                const char *t;
+                const char *t = nullptr;
                 if (y->ple > y->plb) {
                     t = pp::source_text(c->p, y->plb, y->ple, &len);
                 } else {
@@ -285,7 +285,7 @@ CC_PRIVATE VNOINLINE uint32_t call(cc::Context *c, uint32_t fn, uint32_t loc)
         c->syms[AST_NODE(callee)->a].sc != cc::AstStorageStatic &&
         !(c->syms[AST_NODE(callee)->a].attrs &&
           c->attr[c->syms[AST_NODE(callee)->a].attrs].asmname)) {
-        int nl;
+        int nl = 0;
         const char *nm =
             cc::identifier_name(c->syms[AST_NODE(callee)->a].name, &nl);
         if (nl == 7 && !memcmp(nm, "strncmp", 7) && f->n == 3 &&
@@ -334,7 +334,7 @@ CC_PRIVATE VNOINLINE uint32_t call(cc::Context *c, uint32_t fn, uint32_t loc)
             static_cast<size_t>(
                 cc::identifier_length(c->syms[AST_NODE(callee)->a].name)))) {
         /* clang: abs, labs and llabs declared with their library types are builtins (inline) */
-        int nl, k = AST_TYPE_KIND(c, AST_TYPE(c, ft)->base);
+        int nl = 0, k = AST_TYPE_KIND(c, AST_TYPE(c, ft)->base);
         const char *nm =
             cc::identifier_name(c->syms[AST_NODE(callee)->a].name, &nl);
 

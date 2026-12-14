@@ -37,7 +37,7 @@ VPRIV void a64_vir_callee_saved_float_save(A64VirContext *L, bool restore,
 VPRIV void a64_vir_return_lower(A64VirContext *L)
 {
     CodegenContext *e = L->context;
-    A64Record *t;
+    A64Record *t = nullptr;
 
     if (!e->is_reachable)
         return;
@@ -92,7 +92,7 @@ VPRIV bool a64_vir_call_is_sibling_candidate(A64VirContext *L, uint32_t b,
     const vir::Function *f = L->function;
     uint32_t ng = a64::vir_signature_word_count(&f->extra[f->insns[i].b]);
     auto *a = VALLOCA(A64VirArgument, ng + 1);
-    int32_t stk;
+    int32_t stk = 0;
 
     a64_vir_arguments_assign(CODEGEN_IS_DARWIN(L->context->compile_context),
                              &f->extra[f->insns[i].b], common::vspan(a, ng),

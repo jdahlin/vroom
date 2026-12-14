@@ -82,7 +82,7 @@ CC_PRIVATE uint32_t builtin_fp_sign_build(cc::Context *c, const char *name,
     if (!copy && !abs)
         return 0;
     bool single = name[len - 1] == 'f', extended = name[len - 1] == 'l';
-    int selected;
+    int selected = 0;
     if (extended) {
         selected = cc::AstTypeLongDouble;
     } else if (single) {
@@ -109,13 +109,13 @@ CC_PRIVATE uint32_t builtin_fp_sign_build(cc::Context *c, const char *name,
         (!copy ||
          (!cc::builtin_has_effects(c, args->v[1], true) &&
           cc::eval(c, args->v[1], &b) && b.kind == cc::CcValueFloat))) {
-        U128 q;
+        U128 q = 0;
         if (a.ld) {
             q = a.q;
         } else {
             q = common::softfloat_of_double(a.f);
         }
-        U128 sign;
+        U128 sign = 0;
         if (copy) {
             sign = (b.ld ? b.q : common::softfloat_of_double(b.f)) &
                    (static_cast<U128>(1) << 127);
@@ -141,7 +141,7 @@ CC_PRIVATE uint32_t builtin_fp_sign_build(cc::Context *c, const char *name,
                          "-mgeneral-regs-only:");
         return cc::node_error_new(c, loc);
     }
-    int selected_2;
+    int selected_2 = 0;
     if (single) {
         selected_2 = cc::AstTypeUnsignedInt;
     } else {
@@ -208,7 +208,7 @@ CC_PRIVATE uint32_t builtin_fast_math_build(cc::Context *c, const char *name,
     if (!power && !root)
         return 0;
     bool single = !power && len == 5;
-    int selected;
+    int selected = 0;
     if (single) {
         selected = cc::AstTypeFloat;
     } else {
@@ -248,7 +248,7 @@ CC_PRIVATE uint32_t builtin_fast_math_build(cc::Context *c, const char *name,
         cc::IdList one;
         cc::id_list_init(&one);
         cc::id_list_append(c, &one, args->v[0]);
-        int selected_2;
+        int selected_2 = 0;
         if (e == 0.25) {
             selected_2 = cc::CcBuiltinFastRoot4;
         } else {
@@ -256,7 +256,7 @@ CC_PRIVATE uint32_t builtin_fast_math_build(cc::Context *c, const char *name,
         }
         return cc::builtin_node_new(c, selected_2, t, loc, &one);
     }
-    unsigned n;
+    unsigned n = 0;
     if (e < 0) {
         n = static_cast<unsigned>(-e);
     } else {
@@ -350,8 +350,8 @@ CC_PRIVATE uint32_t library_forward_build(cc::Context *c, const char *name,
         }
         if (f.kinds[0] == 'x') {
             /* creal, cimag: the part; conj: the imaginary one negated */
-            uint32_t pre, z = cc::lowering_once(c, args[0], &pre);
-            uint32_t value;
+            uint32_t pre = 0, z = cc::lowering_once(c, args[0], &pre);
+            uint32_t value = 0;
 
             if (f.name[1] == 'r')
                 value = cc::complex_part(c, z, 0);
@@ -396,7 +396,7 @@ CC_PRIVATE uint32_t library_forward_build(cc::Context *c, const char *name,
             return cc::library_call_build(c, "__builtin_memmove", move, loc);
         }
         if (!strcmp(f.name, "mempcpy")) {
-            uint32_t pre, count = cc::lowering_once(c, args[2], &pre);
+            uint32_t pre = 0, count = cc::lowering_once(c, args[2], &pre);
             uint32_t copy[3] = {args[0], args[1], count};
             uint32_t end =
                 cc::library_call_build(c, "__builtin_memcpy", copy, loc);

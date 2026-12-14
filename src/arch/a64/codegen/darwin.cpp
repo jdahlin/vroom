@@ -37,7 +37,7 @@ static bool a64_darwin_label_is_defined(const char *t, size_t tn, const char *s,
     for (const char *p = t, *e = t + tn; p < e;) {
         const char *nl = static_cast<const char *>(
             memchr(p, '\n', static_cast<size_t>(e - p)));
-        const char *le;
+        const char *le = nullptr;
         if (nl) {
             le = nl;
         } else {
@@ -57,7 +57,7 @@ static const char *a64_darwin_relocation_translate(common::Tbuf *o,
                                                    const char *p, const char *e,
                                                    const char *spec)
 {
-    const char *s = p, *k;
+    const char *s = p, *k = nullptr;
 
     while (p < e && *p != ']' && *p != ',' && *p != '\n' && *p != ' ')
         p++;
@@ -77,7 +77,7 @@ static bool a64_darwin_data_has_relocations(const char *p, const char *end)
     while (p < end) {
         const char *nl = static_cast<const char *>(
             memchr(p, '\n', static_cast<size_t>(end - p)));
-        const char *le;
+        const char *le = nullptr;
         if (nl) {
             le = nl;
         } else {
@@ -134,7 +134,7 @@ static void a64_darwin_section_translate(common::Tbuf *o, const char *p,
             memchr(p + 1, '"', static_cast<size_t>(e - p - 1)));
 
         common::vtext_string_append(o, "\t.section\t");
-        size_t selected;
+        size_t selected = 0;
         if (q) {
             selected = static_cast<size_t>(q - p - 1);
         } else {
@@ -164,7 +164,7 @@ VPRIV void a64_darwin_text_translate(common::Tbuf *o, const char *t, size_t tn)
     for (const char *p = t, *e = t + tn; p < e;) {
         const char *nl = static_cast<const char *>(
             memchr(p, '\n', static_cast<size_t>(e - p)));
-        const char *le;
+        const char *le = nullptr;
         if (nl) {
             le = nl;
         } else {

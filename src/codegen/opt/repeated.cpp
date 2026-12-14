@@ -14,10 +14,10 @@ namespace codegen
 VPRIV int em_repeated_integer(CodegenContext *e, uint32_t n)
 {
     cc::Context *c = e->compile_context;
-    const cc::Node *x = N(n), *a, *b;
-    const cc::Sym *s;
-    cc::AstQualifiedType t;
-    uint64_t size;
+    const cc::Node *x = N(n), *a = nullptr, *b = nullptr;
+    const cc::Sym *s = nullptr;
+    cc::AstQualifiedType t = 0;
+    uint64_t size = 0;
 
     if (!e->unit->options->opt || e->unit->cleanups_disabled ||
         x->op != cc::AstNodeBinary ||

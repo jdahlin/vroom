@@ -22,6 +22,9 @@
 #include "common/scoped-cleanup.h"
 #include "common/span.h"
 #include <math.h>
+
+#include <algorithm>
+#include "common/keep-extremum.h"
 namespace codegen
 {
 
@@ -33,8 +36,7 @@ VPRIV uint32_t codegen_symbol_alignment(cc::Context *c, uint32_t s)
     const cc::Sym *y = &c->syms[s];
     uint32_t a = codegen_type_alignment(c, y->ty);
 
-    if (y->align > a)
-        a = y->align;
+    common::keep_max(a, y->align);
     if (CODEGEN_IS_X64(c) && !y->align && codegen_type_is_array(c, y->ty) &&
         codegen_type_size(c, y->ty) >= 16 && a < 16)
         a = 16;
@@ -149,18 +151,16 @@ static void codegen_prepass_local_note(CodegenPrepassState *P, uint32_t s)
     uint32_t w = 1u << (3 * (P->loopd < 4 ? P->loopd : 4)),
              u = P->E->local_use_weights[s] + w;
 
-    uint16_t selected;
+    uint16_t selected = 0;
     if (u > 65535) {
         selected = 65535;
     } else {
         selected = static_cast<uint16_t>(u);
     }
-    P->E->local_use_weights[s] = static_cast<uint16_t>(selected);
+    P->E->local_use_weights[s] = selected;
     P->E->local_owner[s] = P->fn;
-    if (s < P->llo)
-        P->llo = s;
-    if (s > P->lhi)
-        P->lhi = s;
+    common::keep_min(P->llo, s);
+    common::keep_max(P->lhi, s);
 }
 
 /* a[CONST], a a variable */
@@ -168,7 +168,7 @@ VPRIV bool codegen_expression_is_constant_index(cc::Context *c, uint32_t n)
 {
     const cc::Node *x = N(n);
 
-    uint32_t b;
+    uint32_t b = 0;
 
     if (x->op != cc::AstNodeIndex || N(x->a)->op != cc::AstNodeCast ||
         N(x->a)->aux != cc::AstCastArrayDecay ||
@@ -186,7 +186,7 @@ VPRIV bool codegen_expression_is_constant_index(cc::Context *c, uint32_t n)
 /* the index of a[CONST] (codegen_expression_is_constant_index) */
 VPRIV uint32_t codegen_expression_constant_index(cc::Context *c, uint32_t n)
 {
-    uint32_t b;
+    uint32_t b = 0;
 
     for (b = N(n)->b; N(b)->op == cc::AstNodeCast; b = N(b)->a)
         ;
@@ -262,7 +262,7 @@ static void codegen_prepass_float_write_note(CodegenPrepassState *P, uint32_t s,
 {
     cc::Context *c = P->c;
     uint8_t *f = &P->E->float_facts[s], k = CodegenFloatFactBad;
-    uint32_t ref, callee;
+    uint32_t ref = 0, callee = 0;
     cc::Value cv;
 
     if (!codegen_type_is_float(c, c->syms[s].ty) ||
@@ -276,7 +276,7 @@ static void codegen_prepass_float_write_note(CodegenPrepassState *P, uint32_t s,
         rhs = N(rhs)->a;
     if (cc::eval(c, rhs, &cv) &&
         (cv.kind == cc::CcValueFloat || cv.kind == cc::CcValueInteger)) {
-        double v;
+        double v = 0.0;
         if (cv.kind == cc::CcValueFloat) {
             v = cv.f;
         } else {
@@ -328,7 +328,7 @@ static void codegen_prepass_float_write_note(CodegenPrepassState *P, uint32_t s,
             ft->n == 1 && KIND(c, c->types.params[ft->aux]) == want)
             k = CodegenFloatFactNonnegative;
     }
-    uint8_t selected;
+    uint8_t selected = 0;
     if (*f & CodegenFloatFactSeen) {
         selected = static_cast<uint8_t>(
             (*f & ~(CodegenFloatFactNonnegative | CodegenFloatFactZero)) |
@@ -337,7 +337,7 @@ static void codegen_prepass_float_write_note(CodegenPrepassState *P, uint32_t s,
     } else {
         selected = static_cast<uint8_t>(*f | CodegenFloatFactSeen | k);
     }
-    *f = static_cast<uint8_t>(selected);
+    *f = selected;
 }
 
 static void codegen_prepass_assignment_note(CodegenPrepassState *P, uint32_t s,
@@ -380,7 +380,7 @@ VPRIV uint8_t *codegen_function_once_flags(cc::Context *c)
         return nullptr;
     for (uint32_t n = 1; n < c->nnode; n++) {
         const cc::Node *x = &c->nodes[n];
-        uint32_t s;
+        uint32_t s = 0;
 
         if (x->op == cc::AstNodeVariable) {
             s = x->a;
@@ -497,7 +497,7 @@ VPRIV bool codegen_inline_is_candidate(CodegenUnit *E, cc::Context *c,
                                        uint32_t s)
 {
     const cc::Sym *y = &c->syms[s];
-    const cc::Ctype *ft;
+    const cc::Ctype *ft = nullptr;
 
     if (y->kind != cc::AstSymbolFunction ||
         !(y->flags & cc::AstSymbolFlagDefined) ||
@@ -734,7 +734,7 @@ static void codegen_prepass_call_edge(CodegenPrepassState *P, uint32_t callee,
     if (!P->record_calls)
         return;
     if (P->call_count == codegen_prepass_call_capacity) {
-        uint32_t selected;
+        uint32_t selected = 0;
         if (codegen_prepass_call_capacity) {
             selected = 2 * codegen_prepass_call_capacity;
         } else {
@@ -772,7 +772,7 @@ VPRIV void codegen_function_walk_ensure(CodegenUnit *E, cc::Context *c,
                                  .record_calls =
                                      E->inline_sizes &&
                                      codegen_inline_search_walks(c, s)};
-        double t;
+        double t = 0.0;
         if (E->stats) {
             t = port::clock_seconds();
         } else {
@@ -801,7 +801,7 @@ VPRIV void codegen_function_walk_ensure(CodegenUnit *E, cc::Context *c,
             E->function_node_counts[s] = static_cast<uint16_t>(P.nodes);
         }
         if (P.call_count) { /* (a search reads them once walked[s] is 2) */
-            uint32_t k;
+            uint32_t k = 0;
 
             {
                 VLOCK(E->call_edge_mutex);
@@ -827,7 +827,7 @@ VPRIV void codegen_function_walk_ensure(CodegenUnit *E, cc::Context *c,
 /* a static initializer takes a label's address (&&l, &&l - &&m, { &&l }) */
 static bool codegen_initializer_has_label_address(cc::Context *c, uint32_t n)
 {
-    const cc::Node *x;
+    const cc::Node *x = nullptr;
 
     if (!n)
         return false;
@@ -839,7 +839,7 @@ static bool codegen_initializer_has_label_address(cc::Context *c, uint32_t n)
         for (uint32_t i = 0; i < x->c;
              i++) /* the layout codegen_expression_has_side_effects() reads */
         {
-            uint32_t selected;
+            uint32_t selected = 0;
             if (x->aux == 1) {
                 selected = c->lists[x->b + 3 * i + 2];
             } else {
@@ -909,7 +909,7 @@ static void codegen_prepass_address_note(CodegenPrepassState *P, uint32_t n)
 static int codegen_prepass_node_walk(CodegenPrepassState *P, uint32_t n)
 {
     cc::Context *c = P->c;
-    const cc::Node *x;
+    const cc::Node *x = nullptr;
     int lab = 0;
 
     if (!n)
@@ -1043,7 +1043,7 @@ static int codegen_prepass_node_walk(CodegenPrepassState *P, uint32_t n)
               codegen_prepass_node_walk(P, x->c);
         break;
     case cc::AstNodeCall: {
-        uint32_t ref, callee = codegen_call_direct_callee(c, x->a, &ref);
+        uint32_t ref = 0, callee = codegen_call_direct_callee(c, x->a, &ref);
 
         /* a musttail call is a jump out of its own function only */
         if (x->aux == cc::AstCallMusttail)
@@ -1092,7 +1092,7 @@ static int codegen_prepass_node_walk(CodegenPrepassState *P, uint32_t n)
              x->aux == cc::CcBuiltinVaStart))
             codegen_prepass_frame_exposed(P);
         for (uint32_t i = 0; i < x->c; i++) {
-            uint32_t a = c->lists[x->b + i], ref;
+            uint32_t a = c->lists[x->b + i], ref = 0;
 
             if (x->op == cc::AstNodeCall) {
                 uint32_t to = codegen_call_direct_callee(c, x->a, &ref);
@@ -1166,7 +1166,7 @@ static int codegen_prepass_node_walk(CodegenPrepassState *P, uint32_t n)
         }
         if (codegen_symbol_attributes(c, x->a)->catch_count) {
             /* a try block's handlers are entered from the landing pads, after the body */
-            uint32_t count;
+            uint32_t count = 0;
 
             P->catches = true;
             codegen_prepass_frame_exposed(P);
@@ -1335,7 +1335,7 @@ VPRIV bool codegen_inline_object_size(CodegenContext *e, uint32_t fn,
    fine) and no local over-aligned past 16 bytes. */
 VPRIV bool codegen_statement_is_tiny(cc::Context *c, uint32_t n, bool vir)
 {
-    const cc::Node *x;
+    const cc::Node *x = nullptr;
 
     if (!n)
         return true;

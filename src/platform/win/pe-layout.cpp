@@ -1,3 +1,5 @@
+#include <algorithm>
+
 /* pe-layout.cpp: the PE linker's layout (see the comment below). */
 
 namespace ld
@@ -155,7 +157,7 @@ static ld::PeOutput *pe_output_find(const char *name)
 static const char *pe_output_section_name(const char *name)
 {
     size_t n = strcspn(name, "$");
-    const void *selected;
+    const void *selected = nullptr;
     if (n > 1) {
         selected = memchr(name + 1, '.', n - 1);
     } else {
@@ -234,7 +236,7 @@ static bool pe_idata_create()
         uint32_t base = pe_naddresses;
         for (uint32_t i = 0; i < n; i++) {
             ld::PeFile *f = group[i];
-            ld::PeChunk *lk, *ad;
+            ld::PeChunk *lk = nullptr, *ad = nullptr;
             if (!f->external_name[0]) {
                 lk = pe_synth(ld::PeChunkOrdinalOnly, 8, 8);
                 ad = pe_synth(ld::PeChunkOrdinalOnly, 8, 8);
@@ -462,7 +464,7 @@ static void pe_create_sections()
     for (int cls = 0; cls < 4; cls++)
         for (uint32_t i = 0; i < pe_output_count; i++) {
             ld::PeOutput *o = pe_outputs[i];
-            int c;
+            int c = 0;
             if ((o->chars & ImageScnMemDiscardable)) {
                 if (!strncmp(o->name, ".debug_", 7)) {
                     c = 3;
@@ -510,7 +512,7 @@ static void pe_runtime_pseudo_relocs()
                 const uint8_t *rel =
                     c->relocs + static_cast<size_t>(r) * CoffRelocationSize;
                 uint32_t ix = pe_rd32(rel + 4);
-                ld::PeSymbol *t;
+                ld::PeSymbol *t = nullptr;
                 if (ix < f->nsyms) {
                     t = f->syms[ix];
                 } else {
@@ -519,11 +521,11 @@ static void pe_runtime_pseudo_relocs()
                 if (!t || !t->runtime_pseudo_reloc || !pe_sym_is_defined(t) ||
                     !(t->kind == ld::PeSymImportData
                           ? (t->file ? t->file->location
-                                     : (ld::PeChunk *)nullptr)
+                                     : static_cast<ld::PeChunk *>(nullptr))
                           : t->chunk))
                     continue;
                 uint16_t type = pe_rd16(rel + 8);
-                int bits;
+                int bits = 0;
                 if (type == ImageRelAmd64Addr64) {
                     bits = 64;
                 } else if ((type == ImageRelAmd64Addr32 ||
@@ -568,7 +570,7 @@ static void pe_runtime_pseudo_relocs()
                      "function _pei386_runtime_relocator is missing; it is "
                      "needed for fixing the relocations at runtime");
     }
-    uint32_t size;
+    uint32_t size = 0;
     if (n) {
         size = 12 + 12 * n;
     } else {
@@ -677,10 +679,8 @@ static void pe_export_table()
         return;
     uint32_t max = 0, base = 0x10000, nnames = 0;
     for (uint32_t i = 0; i < cfg.nexports; i++) {
-        if (cfg.exports[i].ordinal > max)
-            max = cfg.exports[i].ordinal;
-        if (cfg.exports[i].ordinal < base)
-            base = cfg.exports[i].ordinal;
+        max = std::max<uint32_t>(cfg.exports[i].ordinal, max);
+        base = std::min<uint32_t>(cfg.exports[i].ordinal, base);
         if (!cfg.exports[i].no_name)
             nnames++;
     }
@@ -871,7 +871,7 @@ static void pe_add_baserels()
                 if (pe_rd16(rel + 8) != ImageRelAmd64Addr64)
                     continue;
                 uint32_t ix = pe_rd32(rel + 4);
-                ld::PeSymbol *t;
+                ld::PeSymbol *t = nullptr;
                 if (ix < c->file->nsyms) {
                     t = c->file->syms[ix];
                 } else {

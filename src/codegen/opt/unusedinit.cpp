@@ -24,7 +24,7 @@ static bool em_unused_int(cc::Context *c, cc::AstQualifiedType t)
  * builtins. An exhausted candidate-local budget retains evaluation. */
 static bool em_unused_pure(cc::Context *c, uint32_t n, unsigned *left)
 {
-    const cc::Node *x;
+    const cc::Node *x = nullptr;
 
     if (!n || !*left)
         return false;
@@ -85,8 +85,8 @@ static bool em_unused_pure(cc::Context *c, uint32_t n, unsigned *left)
 VPRIV bool em_unused_local(CodegenContext *e, uint32_t s, uint32_t fn)
 {
     cc::Context *c = e->compile_context;
-    const cc::Sym *y;
-    const Attrs *a;
+    const cc::Sym *y = nullptr;
+    const Attrs *a = nullptr;
 
     if (!e->unit->options->opt || e->unit->cleanups_disabled ||
         (e->unit->symbol_flags[s] & CodegenSymbolUsed))

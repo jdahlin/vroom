@@ -14,6 +14,7 @@
  */
 #include "common/int128.h"
 #include <algorithm>
+#include "common/keep-extremum.h"
 #include <array>
 #include <bit>
 #include <limits>
@@ -178,7 +179,7 @@ uint64_t from_f64(double d)
 double half_to_double(uint32_t h)
 {
     uint32_t sign = (h >> 15) & 1, e = (h >> 10) & 31, m = h & 1023;
-    double r;
+    double r = 0.0;
 
     if (e == 31) {
         if (m)
@@ -296,7 +297,7 @@ Machine::~Machine()
 void Machine::fail(vir::RunStatus s, const char *fmt, ...)
 {
     va_list ap;
-    int n;
+    int n = 0;
 
     report_.status = s;
     stopped_ = true;
@@ -619,7 +620,7 @@ Value Machine::argument(const vir::Insn *in)
     case vir::Type::F64: {
         static constexpr std::array<double, 8> some = {
             0.0, 1.0, -1.0, 0.5, 3.25, -1e10, 1e-3, 65536.0};
-        double d;
+        double d = 0.0;
         if (h & 1)
             d = some[(h >> 1) & 7];
         else
@@ -986,7 +987,7 @@ bool Machine::vector(const vir::Insn *in, Value a, Value b, Value c, Value *r)
         vir::Type ot = f_->insns[in->a].type;
         for (uint32_t i = 0; i < n; i++) {
             uint64_t x = lane_get(a, ot, i), y = lane_get(b, ot, i);
-            bool hit;
+            bool hit = false;
             if (in->op == vir::Op::Vicmp)
                 hit = integer_compare(in->flags & 15, x, y, w);
             else if (w == 32)
@@ -1355,13 +1356,13 @@ bool Machine::step(const vir::Insn *in, uint32_t id, uint32_t *next_block)
     }
     case vir::Op::F2s:
     case vir::Op::F2u: {
-        double d;
+        double d = 0.0;
         if (f_->insns[in->a].type == vir::Type::F32)
             d = as_f32(a.lo);
         else
             d = as_f64(a.lo);
         double t = trunc(d);
-        bool wide = in->type == vir::Type::I64, in_range;
+        bool wide = in->type == vir::Type::I64, in_range = false;
         if (in->op == vir::Op::F2s && wide)
             in_range = t >= -9223372036854775808.0 && t < 9223372036854775808.0;
         else if (in->op == vir::Op::F2s)
@@ -1495,7 +1496,7 @@ bool Machine::step(const vir::Insn *in, uint32_t id, uint32_t *next_block)
     case vir::Op::Acas: {
         uint32_t w = 1u << VIR_INSN_FLAG_WIDTH_LOG2(in->flags);
         std::array<uint8_t, 8> bytes = {};
-        uint64_t old = 0, now;
+        uint64_t old = 0, now = 0;
         if (!read(a.lo, w, bytes.data()))
             return false;
         memcpy(&old, bytes.data(), 8);
@@ -1547,7 +1548,7 @@ bool Machine::step(const vir::Insn *in, uint32_t id, uint32_t *next_block)
         if (!check(a.lo, n) || !check(b.lo, n))
             return false;
         for (uint64_t k = 0; k < n; k++) {
-            uint8_t x;
+            uint8_t x = 0;
             if (!read(b.lo + k, 1, &x) || !write(a.lo + k, 1, &x))
                 return false;
         }
@@ -1569,8 +1570,7 @@ bool Machine::step(const vir::Insn *in, uint32_t id, uint32_t *next_block)
                 if (Page *p = page(base + o, false))
                     p->written = {};
             alloca_sizes_[allocas_++] = a.lo;
-            if (allocas_ > allocas_high_)
-                allocas_high_ = allocas_;
+            common::keep_max(allocas_high_, allocas_);
             r.lo = base;
             break;
         }

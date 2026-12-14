@@ -1,5 +1,7 @@
 /* ast-builder.cpp: the AST of a translation unit built by another front end
    (include/frontend/c/ast-builder.h), through C's own constructors */
+#include <algorithm>
+#include "common/keep-extremum.h"
 #include <array>
 #include "cc-internal.h"
 #include "codegen/emit.h"
@@ -335,7 +337,7 @@ void ast_builder_type_record_set_size(cc::Context *c,
 static uint32_t ast_builder_identifier(cc::Context *c, const char *name,
                                        size_t length)
 {
-    char *padded;
+    char *padded = nullptr;
 
     if (!length)
         return 0;
@@ -463,7 +465,7 @@ void ast_builder_type_record_debug_name(cc::Context *c,
                                         const char *name, size_t length,
                                         const char *scope, size_t scope_length)
 {
-    cc::Tag *r;
+    cc::Tag *r = nullptr;
 
     if (!c->describe_location) /* (-g) */
         return;
@@ -587,8 +589,7 @@ void ast_builder_symbol_target(cc::Context *c, uint32_t s, const char *features,
 
 void ast_builder_symbol_align(cc::Context *c, uint32_t s, uint32_t alignment)
 {
-    if (alignment > c->syms[s].align)
-        c->syms[s].align = alignment;
+    common::keep_max(c->syms[s].align, alignment);
 }
 
 static uint32_t ast_builder_runtime_function(cc::Context *c, const char *name,
@@ -841,7 +842,7 @@ static void ast_builder_builtin_names_init()
 static const cc::Builtin *ast_builder_builtin(const char *name, size_t length)
 {
     const cc::Builtin *table = cc::builtin_table_get();
-    uint32_t i;
+    uint32_t i = 0;
 
     if (length >= UINT32_MAX)
         return nullptr;

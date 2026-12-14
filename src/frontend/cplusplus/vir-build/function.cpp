@@ -12,6 +12,7 @@
 #include "frontend/cplusplus/constant-data.h"
 
 #include <algorithm>
+#include "common/keep-extremum.h"
 #include <bit>
 #include <limits>
 
@@ -3396,7 +3397,7 @@ bool Emitter::switch_statement(const SemanticNode &n)
         /* an empty GNU range lo ... hi matches nothing */
         if (label.range_end()) {
             auto top = node(label.range_end()).value;
-            bool empty_range = static_cast<uint64_t>(top) < label.low();
+            bool empty_range = top < label.low();
             if (::codegen::gen::scalar_is_signed(s))
                 empty_range = static_cast<int64_t>(top) < lo;
             if (empty_range)
@@ -3506,8 +3507,7 @@ Address Emitter::temporary_object(QualifiedType t)
     /* (rounded up to whole words: an aggregate's pieces are stored whole) */
     uint64_t size = (a.size_of_type(t) + 7) & ~static_cast<uint64_t>(7);
     uint32_t align = align_of(t);
-    if (align < 8)
-        align = 8;
+    align = std::max<uint32_t>(align, 8);
     return {.at = local_slot(size, align), .align = align};
 }
 
@@ -6481,8 +6481,7 @@ bool Emitter::add_local(EntityIndex e, QualifiedType t, Local &l)
         if (!size)
             return refuse("an object of an incomplete or variable size");
         uint32_t align = align_of(t);
-        if (requested > align)
-            align = requested;
+        common::keep_max(align, requested);
         l.entity = e;
         l.object = true;
         l.referee = t;
@@ -6498,8 +6497,7 @@ bool Emitter::add_local(EntityIndex e, QualifiedType t, Local &l)
         return refuse("a variable that is not a scalar");
     uint32_t size = ::codegen::gen::scalar_size(s);
     uint32_t align = size;
-    if (requested > align)
-        align = requested;
+    common::keep_max(align, requested);
     l.entity = e;
     l.reference = referee_of(t, l.referee);
     l.place = {.address = local_slot(size, align),
@@ -6724,8 +6722,7 @@ bool Emitter::static_object(EntityIndex variable, SemanticIndex init,
             cleanups.append({.object = aborted, .abort = g.abort});
         FullExpression initializer(*this);
         uint32_t align = align_of(x.type);
-        if (x.details().alignment > align)
-            align = x.details().alignment;
+        common::keep_max(align, x.details().alignment);
         QualifiedType referee;
         if (nested_backing_array(init))
             return refuse("a static class initialized by a list");
@@ -7822,8 +7819,7 @@ bool Emitter::address_of(SemanticIndex index, Address &x)
         b->store(held, two.at);
         b->place(done);
         uint32_t align = one.align;
-        if (two.align < align)
-            align = two.align;
+        common::keep_min(align, two.align);
         x = {.at = b->load(held), .align = align};
         return true;
     }
@@ -9276,8 +9272,7 @@ bool Emitter::initialize(const Address &x, QualifiedType t, SemanticIndex init)
             return false;
         uint64_t size = a.size_of_type(t);
         uint64_t length = a.size_of_type(n.type);
-        if (length > size)
-            length = size;
+        common::keep_min(length, size);
         b->copy(x.at, x.align, from.at, from.align, length);
         if (length < size)
             b->fill(b->offset(x.at, static_cast<int64_t>(length)), 1, 0,
@@ -13778,8 +13773,7 @@ Value Emitter::coroutine_builtin(const SemanticNode &n, Name name)
         node(items[2]).evaluation == Constness::Constant) {
         uint64_t align = node(items[1]).value;
         uint64_t offset = 16;
-        if (align > offset)
-            offset = align;
+        common::keep_max(offset, align);
         auto move = static_cast<int64_t>(offset);
         if (node(items[2]).value)
             move = -move;

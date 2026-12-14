@@ -30,10 +30,10 @@ struct EmSiblingState {
 
 static uint32_t em_sibling_value(cc::Context *c, EmSiblingState *s, uint32_t n)
 {
-    const cc::Node *x;
+    const cc::Node *x = nullptr;
     EmValueKey key = {.operation = 0};
-    uint32_t left, right, value;
-    const cc::Sym *sym;
+    uint32_t left = 0, right = 0, value = 0;
+    const cc::Sym *sym = nullptr;
     if (!n || !s->nodes)
         return 0;
     --s->nodes;
@@ -121,7 +121,7 @@ static uint32_t em_sibling_value(cc::Context *c, EmSiblingState *s, uint32_t n)
 static VNOINLINE bool em_sibling_match(cc::Context *c, uint32_t a, uint32_t b)
 {
     EmSiblingState s{};
-    uint32_t left, right;
+    uint32_t left = 0, right = 0;
     s.next = codegen_symbol_count(c) + 1;
     s.nodes = 32;
     em_values_reset(&s.table, 64);
@@ -133,7 +133,7 @@ static VNOINLINE bool em_sibling_match(cc::Context *c, uint32_t a, uint32_t b)
 VPRIV bool em_sibling_values(CodegenContext *e, uint32_t n)
 {
     cc::Context *c = e->compile_context;
-    const cc::Node *x = N(n), *a, *b;
+    const cc::Node *x = N(n), *a = nullptr, *b = nullptr;
     if (!e->unit->options->opt || e->unit->cleanups_disabled ||
         x->op != cc::AstNodeBinary ||
         (x->aux != lex::LexTokenPlus && x->aux != lex::LexTokenMinus &&
@@ -162,7 +162,7 @@ static VNOINLINE bool em_decl_reuse_match(cc::Context *c, uint32_t init,
                                           uint32_t *to)
 {
     EmSiblingState s{};
-    uint32_t result;
+    uint32_t result = 0;
     s.next = codegen_symbol_count(c) + 1;
     s.nodes = 32;
     s.symbol = symbol;
@@ -188,9 +188,9 @@ VPRIV bool em_decl_reuse_values(CodegenContext *e, uint32_t decl,
                                 uint32_t nkilled, uint32_t *from, uint32_t *to)
 {
     cc::Context *c = e->compile_context;
-    const cc::Node *d, *r;
-    const cc::Sym *s;
-    uint32_t expr;
+    const cc::Node *d = nullptr, *r = nullptr;
+    const cc::Sym *s = nullptr;
+    uint32_t expr = 0;
     if (!e->unit->options->opt || e->unit->cleanups_disabled || !decl ||
         !consumer)
         return false;
@@ -234,8 +234,8 @@ VPRIV bool em_decl_reuse_values(CodegenContext *e, uint32_t decl,
             return false;
         expr = r->b;
     } else if (r->op == cc::AstNodeExpression && r->a) {
-        const cc::Node *assign = N(r->a), *lhs;
-        const cc::Sym *out;
+        const cc::Node *assign = N(r->a), *lhs = nullptr;
+        const cc::Sym *out = nullptr;
         if (assign->op != cc::AstNodeAssign || !assign->a || !assign->b ||
             (assign->aux && assign->aux != lex::LexTokenPlus &&
              assign->aux != lex::LexTokenMinus &&
@@ -282,7 +282,7 @@ static VNOINLINE bool em_value_pure_decl(CodegenContext *e, uint32_t n)
 {
     cc::Context *c = e->compile_context;
     const cc::Node *d = N(n);
-    const cc::Sym *y;
+    const cc::Sym *y = nullptr;
     EmSiblingState s{};
     if (d->op != cc::AstNodeDeclaration)
         return false;
@@ -317,9 +317,9 @@ static bool em_value_local_write(CodegenContext *e, uint32_t n,
                                  uint32_t *written)
 {
     cc::Context *c = e->compile_context;
-    const cc::Node *stmt = N(n), *a, *lhs;
-    const cc::Sym *y;
-    bool increment;
+    const cc::Node *stmt = N(n), *a = nullptr, *lhs = nullptr;
+    const cc::Sym *y = nullptr;
+    bool increment = false;
     if (stmt->op != cc::AstNodeExpression || !stmt->a)
         return false;
     a = N(stmt->a);
@@ -379,7 +379,7 @@ VPRIV bool em_block_value_reuse(CodegenContext *e, const cc::Node *block,
                                 uint32_t *to)
 {
     cc::Context *c = e->compile_context;
-    uint32_t consumer;
+    uint32_t consumer = 0;
     uint32_t count = 0;
     std::array<uint32_t, 8> killed;
     std::array<uint32_t, 8> writes;
@@ -388,7 +388,7 @@ VPRIV bool em_block_value_reuse(CodegenContext *e, const cc::Node *block,
         return false;
     consumer = c->lists[block->b + i];
     if (N(consumer)->op == cc::AstNodeExpression) {
-        const cc::Node *stmt = N(consumer), *assign, *rhs;
+        const cc::Node *stmt = N(consumer), *assign = nullptr, *rhs = nullptr;
         if (!stmt->a || N(stmt->a)->op != cc::AstNodeAssign)
             return false;
         assign = N(stmt->a);
@@ -404,7 +404,7 @@ VPRIV bool em_block_value_reuse(CodegenContext *e, const cc::Node *block,
     while (i > first && count++ < 8) {
         uint32_t prev = c->lists[block->b + --i];
         if (N(prev)->op == cc::AstNodeExpression) {
-            uint32_t written;
+            uint32_t written = 0;
             if (!em_value_local_write(e, prev, &written))
                 break;
             writes[nkilled] = prev;

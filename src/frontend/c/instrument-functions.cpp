@@ -10,7 +10,7 @@ static uint32_t instrument_call_new(cc::Context *c, const char *name,
                                     uint32_t fn, uint32_t loc)
 {
     /* a literal is not padded as intern_find reads it: intern_cstr copies it */
-    uint32_t id = common::intern_cstr(name), f, v, n;
+    uint32_t id = common::intern_cstr(name), f = 0, v = 0, n = 0;
     cc::AstQualifiedType vp =
         cc::type_pointer(c, cc::type_basic(cc::AstTypeVoid));
     cc::IdList args;
@@ -58,7 +58,7 @@ static uint32_t instrument_call_new(cc::Context *c, const char *name,
 /* -finstrument-functions: every return of fn (in statements st) calls the exit hook first */
 static void instrument_returns(cc::Context *c, uint32_t fn, uint32_t st)
 {
-    cc::Node *x;
+    cc::Node *x = nullptr;
 
     if (!st)
         return;
@@ -97,7 +97,7 @@ static void instrument_returns(cc::Context *c, uint32_t fn, uint32_t st)
                                           x->loc, e, ex)
                   : ex;
         } else {
-            uint32_t pre, t;
+            uint32_t pre = 0, t = 0;
 
             /* return (tmp = e, exit(), tmp) */
             t = cc::lowering_once(c, e, &pre);

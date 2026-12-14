@@ -55,7 +55,7 @@ VPRIV void headers_write(ld::Context *ctx)
     }
     eh->e_version = 1;
     /* lld: -e, else ENTRY(), else _start (silently absent) */
-    const char *en;
+    const char *en = nullptr;
     if (ctx->options.entry) {
         en = ctx->options.entry;
     } else if (ctx->script.entry) {

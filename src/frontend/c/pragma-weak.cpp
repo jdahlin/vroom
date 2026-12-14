@@ -32,7 +32,7 @@ static void pragma_weak_push(cc::Context *c, uint32_t key, uint32_t alias,
 
 static uint32_t pragma_weak_identifier_string(cc::Context *c, uint32_t id)
 {
-    int l;
+    int l = 0;
     const char *s = cc::identifier_name(id, &l);
     /* vintern_hash reads 16 bytes past the name (cc_symbol_global_find) */
     char *k =
@@ -106,7 +106,7 @@ static bool pragma_weak_is_function_or_variable(const cc::Sym *y)
 CC_PRIVATE void pragma_weak_parse(cc::Context *c, const char *s, const char *e,
                                   const char *base, uint32_t loc)
 {
-    uint32_t name, target = 0, nl, k;
+    uint32_t name = 0, target = 0, nl = 0, k = 0;
 
 #define CC_PRAGMA_WEAK_LOCATION(p) (loc + 1 + (uint32_t)((p) - base))
     s = cc::pragma_weak_space_skip(s, e);
@@ -138,7 +138,7 @@ CC_PRIVATE void pragma_weak_parse(cc::Context *c, const char *s, const char *e,
 #undef CC_PRAGMA_WEAK_LOCATION
     driver::declaration_cache_kill(
         c); /* (the pending list is not in the declaration cache's snapshots) */
-    uint32_t name_2;
+    uint32_t name_2 = 0;
     if (target) {
         name_2 = target;
     } else {
@@ -156,13 +156,13 @@ CC_PRIVATE void pragma_weak_parse(cc::Context *c, const char *s, const char *e,
             y->flags |= cc::AstSymbolFlagWeak;
         return;
     }
-    uint32_t alias;
+    uint32_t alias = 0;
     if (target) {
         alias = name;
     } else {
         alias = 0;
     }
-    uint32_t selected;
+    uint32_t selected = 0;
     if (target) {
         selected = target;
     } else {

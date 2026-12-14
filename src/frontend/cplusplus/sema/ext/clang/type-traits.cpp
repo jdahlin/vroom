@@ -670,8 +670,8 @@ bool SemanticAnalysis::convertible_types(SyntaxRef n, QualifiedType from,
     if (s.base_from && s.base_to) {
         OwnedArray<EntityIndex> steps;
         if (nonvirtual_path(s.base_from, s.base_to, steps)) {
-            for (uint32_t i = 0; i < steps.size(); i++)
-                if (entity_table[steps[i]].access != Access::Public)
+            for (auto step : steps)
+                if (entity_table[step].access != Access::Public)
                     return false;
         }
     }

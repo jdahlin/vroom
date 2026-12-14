@@ -183,7 +183,7 @@ static void virbuild_dominator_definitions(CodegenContext *e,
 {
     VirbuildContext *V = e->vir_builder;
     VirbuildWords *pairs = &D->set; /* block, variable, block, ... */
-    uint32_t b, var, count = 0, total = 0;
+    uint32_t b = 0, var = 0, count = 0, total = 0;
 
     pairs->count = 0;
     for (const auto &entry :

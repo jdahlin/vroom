@@ -15,7 +15,7 @@ CC_PRIVATE void x86_target_attribute_parse(cc::Context *c, Attrs *a,
     X86Features features = c->o->x86_features_set ? c->o->x86_raw
                                                   : cc::x86_features_get(c, 0),
                 disabled = c->o->x86_disabled;
-    char *copy = strdup(text), *save = nullptr, *part;
+    char *copy = strdup(text), *save = nullptr, *part = nullptr;
     bool valid = true;
     for (part = strtok_r(copy, ",", &save); part;
          part = strtok_r(nullptr, ",", &save)) {
@@ -51,7 +51,7 @@ CC_PRIVATE void x86_target_attribute_parse(cc::Context *c, Attrs *a,
             continue;
         }
         bool enable = strncmp(part, "no-", 3) != 0;
-        const char *name;
+        const char *name = nullptr;
         if (enable) {
             name = part;
         } else {

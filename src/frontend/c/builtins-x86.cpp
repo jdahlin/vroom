@@ -14,7 +14,7 @@ CC_PRIVATE uint32_t builtin_x86_addcarry_build(cc::Context *c,
 {
     std::array<uint32_t, 4> saved;
     uint32_t pre = 0;
-    uint32_t assign;
+    uint32_t assign = 0;
 
     if (!CC_X86_64(c)) {
         cc::report_error(c, loc, "builtin '%s' requires an x86-64 target",
@@ -329,13 +329,13 @@ CC_PRIVATE uint32_t builtin_x86_pcmpstr_build(cc::Context *c,
                                               uint32_t loc)
 {
     bool explicit_length = strstr(b->name, "pcmpestr") != nullptr;
-    unsigned count;
+    unsigned count = 0;
     if (explicit_length) {
         count = 5;
     } else {
         count = 3;
     }
-    I128 imm;
+    I128 imm = 0;
     if (!CC_X86_64(c)) {
         cc::report_error(c, loc, "'%s' requires an x86-64 target", b->name);
         return cc::node_error_new(c, loc);
@@ -349,7 +349,7 @@ CC_PRIVATE uint32_t builtin_x86_pcmpstr_build(cc::Context *c,
         return cc::node_error_new(c, loc);
     }
     const char *name = strstr(b->name, "str") + 3;
-    unsigned kind;
+    unsigned kind = 0;
     if (name[0] == 'm') {
         kind = 1;
     } else if (name[1] == 'a') {
@@ -379,12 +379,12 @@ CC_PRIVATE uint32_t builtin_x86_simd_build(cc::Context *c, const cc::Builtin *b,
 {
     const char *name = b->name + sizeof("__builtin_ia32_") - 1;
     {
-        uint32_t done;
+        uint32_t done = 0;
         if (cc::builtin_x86_sse2_build(c, name, args, rt, loc, &done))
             return done;
     }
     if (!strcmp(name, "shufps")) {
-        I128 imm;
+        I128 imm = 0;
         if (args->n != 3 || !cc::constant_integer(c, args->v[2], &imm) ||
             imm < 0 || imm > 255) {
             cc::report_error(
@@ -410,7 +410,7 @@ CC_PRIVATE uint32_t builtin_x86_simd_build(cc::Context *c, const cc::Builtin *b,
     if (args->n != 2)
         return cc::node_error_new(c, loc);
     bool shift = name[0] == 'p', cmp = name[0] == 'c';
-    cc::AstQualifiedType et;
+    cc::AstQualifiedType et = 0;
     if (shift) {
         et = cc::type_basic(cc::AstTypeUnsignedShort);
     } else if (cmp) {
@@ -443,7 +443,7 @@ CC_PRIVATE uint32_t builtin_x86_simd_build(cc::Context *c, const cc::Builtin *b,
             c, cc::builtin_vector_lane(
                    c, saved[0], shift ? et : cc::type_basic(cc::AstTypeFloat),
                    i, loc));
-        uint32_t value;
+        uint32_t value = 0;
         if (shift) {
             uint32_t count =
                 cc::conversion_apply(c, cc::node_rvalue(c, saved[1]),

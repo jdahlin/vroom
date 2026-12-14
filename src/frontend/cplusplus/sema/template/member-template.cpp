@@ -82,7 +82,7 @@ AnalysisResult SemanticAnalysis::member_function_template(EntityIndex c,
 {
     OwnedArray<SyntaxRef> parameters;
     /* (the template-head's rules are a namespace-scope template's) */
-    AnalysisResult head;
+    AnalysisResult head{};
     {
         ScopedValue no_class(defining_class, {});
         ScopedValue in_scope(current_scope, enclosing_namespace(c));

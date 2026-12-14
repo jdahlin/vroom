@@ -18,7 +18,7 @@ namespace codegen
  * fall back to ordinary lowering; no calls or volatile reads are traversed. */
 static bool em_bound_pure(cc::Context *c, uint32_t n, unsigned *budget)
 {
-    const cc::Node *x;
+    const cc::Node *x = nullptr;
 
     if (!n || !*budget)
         return false;
@@ -82,10 +82,10 @@ VPRIV bool em_bound_constant(cc::Context *c, uint32_t n, I128 *value)
 VPRIV int em_cmpbounds(CodegenContext *e, uint32_t n, uint32_t *operand)
 {
     cc::Context *c = e->compile_context;
-    const cc::Node *x = N(n), *a, *b;
-    int op;
-    I128 v, min, max;
-    uint64_t sz;
+    const cc::Node *x = N(n), *a = nullptr, *b = nullptr;
+    int op = 0;
+    I128 v = 0, min = 0, max = 0;
+    uint64_t sz = 0;
 
     if (!e->unit->options->opt || e->unit->cleanups_disabled ||
         x->op != cc::AstNodeBinary)

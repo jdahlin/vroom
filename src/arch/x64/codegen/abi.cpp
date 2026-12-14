@@ -369,13 +369,13 @@ VPRIV void x64_abi_classify_named(CodegenContext *e, cc::AstQualifiedType t,
 		   arguments. Results use a hidden pointer; larger arguments are
 		   packed by-value memory rather than ordinary SIMD vectors. */
         a->is_in_memory = true;
-        uint8_t selected;
+        uint8_t selected = 0;
         if (blanes <= 128) {
             selected = static_cast<uint8_t>(blanes);
         } else {
             selected = 0;
         }
-        a->bool_lane_count = static_cast<uint8_t>(selected);
+        a->bool_lane_count = selected;
         return;
     }
     if (codegen_type_is_vector(c, t) && (size == 32 || size == 64) &&

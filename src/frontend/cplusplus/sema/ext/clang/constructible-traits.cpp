@@ -722,8 +722,7 @@ AnalysisResult SemanticAnalysis::clang_constructible_trait(SyntaxRef n,
     if (value && trivial) {
         bool known = true;
         value = trivially_constructed(types[0], types.data() + 1,
-                                      static_cast<uint32_t>(types.size() - 1),
-                                      known);
+                                      (types.size() - 1), known);
         if (!known)
             return not_supported_because(
                 n, "class.default.ctor",

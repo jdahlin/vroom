@@ -1,3 +1,6 @@
+#include <algorithm>
+#include "common/keep-extremum.h"
+
 /* pe-resolve.cpp: the PE linker's symbol resolution (see the comment below). */
 
 namespace ld
@@ -171,15 +174,15 @@ static void pe_aligncomm_parse(const char *v)
         return;
     }
     char *name = pe_strndup(v, static_cast<size_t>(comma - v));
-    uint64_t a;
+    uint64_t a = 0;
     if (!pe_parse_u64(comma + 1, &a) || a > 31) {
         pe_error("/aligncomm: invalid argument: %s", v);
         return;
     }
     for (uint32_t i = 0; i < cfg.nalign_comm; i++)
         if (!strcmp(cfg.align_comm[i].name, name)) {
-            if (cfg.align_comm[i].align < static_cast<uint32_t>(a))
-                cfg.align_comm[i].align = static_cast<uint32_t>(a);
+            cfg.align_comm[i].align =
+                std::max(cfg.align_comm[i].align, static_cast<uint32_t>(a));
             return;
         }
     VVECTOR_NEED(cfg.align_comm, cfg.nalign_comm, cfg.align_comm_capacity, 1);
@@ -278,10 +281,10 @@ static void pe_directives_parse(ld::PeFile *f)
         return;
     pe_log("Directives: %s: %.*s", pe_file_name(f),
            static_cast<int>(f->directives_len), f->directives);
-    char **tok;
+    char **tok = nullptr;
     uint32_t n = pe_directive_tokens(f->directives, f->directives_len, &tok);
     for (uint32_t i = 0; i < n; i++) {
-        const char *t = tok[i], *v;
+        const char *t = tok[i], *v = nullptr;
         if ((v = pe_directive_opt(t, "export"))) {
             bool dup = false;
             for (uint32_t k = 0; k < pe_directive_export_count && !dup; k++)
@@ -422,9 +425,9 @@ static void pe_task_run(PeTask *t)
     if (t->path && t->default_library && pe_defaultlib_excluded(t->path))
         return;
     if (!t->path) {
-        const uint8_t *body;
-        size_t n;
-        const char *name;
+        const uint8_t *body = nullptr;
+        size_t n = 0;
+        const char *name = nullptr;
         if (!pe_archive_member(t->archive, t->offset, &body, &n, &name))
             return;
         uint32_t before = pe_object_count + pe_import_count;
@@ -434,7 +437,7 @@ static void pe_task_run(PeTask *t)
                    t->why);
         return;
     }
-    size_t n;
+    size_t n = 0;
     const uint8_t *d = pe_file_map(t->path, &n);
     if (!d)
         return;
@@ -447,9 +450,9 @@ static void pe_task_run(PeTask *t)
             /* every member, in order */
             uint32_t off = 8;
             while (static_cast<uint64_t>(off) + 60 <= n) {
-                const uint8_t *body;
-                size_t sz;
-                const char *name;
+                const uint8_t *body = nullptr;
+                size_t sz = 0;
+                const char *name = nullptr;
                 if (!pe_archive_member(a, off, &body, &sz, &name))
                     return;
                 const uint8_t *h = d + off;
@@ -589,7 +592,7 @@ static void pe_undefined_locations(ld::PeFile *f, uint32_t symindex, char **out,
                     continue;
                 best = s;
             }
-            const char *loc;
+            const char *loc = nullptr;
             if (best) {
                 loc =
                     pe_format("\n>>> referenced by %s:(%.*s)", pe_file_name(f),
@@ -779,7 +782,7 @@ static void pe_mark_live()
         for (uint32_t r = 0; r < c->nrelocs; r++) {
             uint32_t ix = pe_rd32(
                 c->relocs + static_cast<size_t>(r) * CoffRelocationSize + 4);
-            ld::PeSymbol *b;
+            ld::PeSymbol *b = nullptr;
             if (ix < c->file->nsyms) {
                 b = c->file->syms[ix];
             } else {
@@ -834,7 +837,7 @@ static bool pe_resolve_run()
     } else {
         if (cfg.subsystem == ImageSubsystemUnknown)
             cfg.subsystem = ImageSubsystemWindowsCui;
-        const char *e;
+        const char *e = nullptr;
         if (cfg.subsystem == ImageSubsystemWindowsGui) {
             e = "WinMainCRTStartup";
         } else {
@@ -883,7 +886,7 @@ static bool pe_resolve_run()
             ld::PeExport *e = &cfg.exports[i];
             if (e->forward_to)
                 continue;
-            const char *name_2;
+            const char *name_2 = nullptr;
             if (e->symbol_name) {
                 name_2 = e->symbol_name;
             } else {
@@ -937,8 +940,7 @@ static bool pe_resolve_run()
         ld::PeSymbol *s = pe_sym_find(cfg.align_comm[i].name);
         if (s && s->kind == ld::PeSymCommon && s->chunk) {
             uint32_t a = 1u << cfg.align_comm[i].align;
-            if (s->chunk->align < a)
-                s->chunk->align = a;
+            common::keep_max(s->chunk->align, a);
         }
     }
 

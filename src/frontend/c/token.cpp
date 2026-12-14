@@ -110,7 +110,7 @@ CC_PRIVATE VNOINLINE void token_fetch_directive(cc::Context *c, pp::Ptok *t)
 /* a lazy body's next token (lazy.c), LEX_TOKEN_EOF after its '}' */
 CC_PRIVATE VNOINLINE void token_fetch_lazy(cc::Context *c, pp::Ptok *t)
 {
-    const cc::LazyToken *z;
+    const cc::LazyToken *z = nullptr;
 
     if (c->lz_hc && c->lzz.k <= c->lzz.close) {
         pp::lazy_body_token_get(c->p, &c->lzz, t);
@@ -181,9 +181,9 @@ CC_PRIVATE VNOINLINE void token_next_shift(cc::Context *c)
 
 CC_PRIVATE const char *token_spelling(const pp::Ptok *t, char *buf, size_t cap)
 {
-    size_t n;
+    size_t n = 0;
     char *tmp = VALLOCA(char, t->len + 1);
-    const char *s;
+    const char *s = nullptr;
 
     if (t->kind == lex::LexTokenEof)
         return "end of file";
@@ -252,7 +252,7 @@ CC_PRIVATE int token_semicolon_approximate(cc::Context *c)
 
 CC_PRIVATE bool token_expect_semicolon(cc::Context *c, const char *after)
 {
-    uint32_t e;
+    uint32_t e = 0;
     pp::DiagFixit fx;
 
     if (c->tk[0].kind == lex::LexTokenSemicolon) [[likely]] {
@@ -269,7 +269,7 @@ CC_PRIVATE bool token_expect_semicolon(cc::Context *c, const char *after)
             .s = "",
             .app = pp::DiagApplicabilityMaybe}; /* (or a '(' was lost) */
 
-        const char *selected;
+        const char *selected = nullptr;
         if (c->tk[0].kind == lex::LexTokenRightParen) {
             selected = ")";
         } else {
@@ -308,7 +308,7 @@ CC_PRIVATE bool token_expect_semicolon(cc::Context *c, const char *after)
    typo for ';' (cc_token_expect_semicolon reports it) */
 CC_PRIVATE bool token_is_not_expression_start(cc::Context *c, const pp::Ptok *t)
 {
-    int kw;
+    int kw = 0;
 
     if (t->kind == lex::LexTokenLeftBrace || t->kind == lex::LexTokenRightBrace)
         return true;
@@ -327,7 +327,7 @@ CC_PRIVATE bool token_is_not_expression_start(cc::Context *c, const pp::Ptok *t)
 /* could t start a declarator after a ',' in a declaration (clang's MightBeDeclarator) */
 static bool token_might_be_declarator(cc::Context *c, const pp::Ptok *t)
 {
-    int kw;
+    int kw = 0;
 
     if (t->kind == lex::LexTokenStar || t->kind == lex::LexTokenLeftParen ||
         t->kind == lex::LexTokenLeftSquare)
@@ -345,7 +345,7 @@ static bool token_might_be_declarator(cc::Context *c, const pp::Ptok *t)
 CC_PRIVATE bool declaration_comma_typo(cc::Context *c)
 {
     uint32_t l = c->tk[0].loc;
-    const pp::Ptok *t;
+    const pp::Ptok *t = nullptr;
     pp::DiagFixit fx;
 
     if (c->tk[0].kind != lex::LexTokenComma)

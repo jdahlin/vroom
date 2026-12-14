@@ -146,7 +146,7 @@ CC_PRIVATE uint32_t type_intern(cc::Context *c, const cc::Ctype *t)
         uint32_t e = c->tyhash[i];
 
         if (!e) {
-            uint32_t idx;
+            uint32_t idx = 0;
 
             if (c->dr_on) [[unlikely]]
                 return cc::replay_type_intern(
@@ -164,7 +164,7 @@ CC_PRIVATE uint32_t type_intern(cc::Context *c, const cc::Ctype *t)
 
                 memset(nh, 0, ncap * sizeof(uint32_t));
                 for (auto entry : common::vspan(c->tyhash, c->tyhcap)) {
-                    uint32_t x = entry, k;
+                    uint32_t x = entry, k = 0;
 
                     if (!x)
                         continue;
@@ -203,19 +203,19 @@ CC_PRIVATE cc::AstQualifiedType type_bitint(cc::Context *c, unsigned bits,
                                             bool unsign)
 {
     if (bits > 128) {
-        uint8_t selected;
+        uint8_t selected = 0;
         if (unsign) {
             selected = cc::AstTypeUnsignedBitint;
         } else {
             selected = cc::AstTypeBitint;
         }
-        cc::Ctype t = {.kind = static_cast<uint8_t>(selected),
+        cc::Ctype t = {.kind = selected,
                        .align = 8,
                        .size = 8 * ((static_cast<uint64_t>(bits) + 63) / 64),
                        .n = bits};
         return AST_QUALIFIED_TYPE(cc::type_intern(c, &t), 0);
     }
-    unsigned size;
+    unsigned size = 0;
     if (bits <= 8) {
         size = 1;
     } else if (bits <= 16) {
@@ -227,7 +227,7 @@ CC_PRIVATE cc::AstQualifiedType type_bitint(cc::Context *c, unsigned bits,
     } else {
         size = 16;
     }
-    int kind;
+    int kind = 0;
     if (size == 1) {
         kind = cc::AstTypeSignedChar;
     } else if (size == 2) {
@@ -239,7 +239,7 @@ CC_PRIVATE cc::AstQualifiedType type_bitint(cc::Context *c, unsigned bits,
     } else {
         kind = cc::AstTypeInt128;
     }
-    unsigned int selected_2;
+    unsigned int selected_2 = 0;
     if (size > 8 && CC_X86_64(c)) {
         selected_2 = 8;
     } else {
@@ -379,7 +379,7 @@ CC_PRIVATE cc::AstQualifiedType type_function(cc::Context *c,
         uint32_t e = c->fnhash[i];
 
         if (!e) {
-            uint32_t idx;
+            uint32_t idx = 0;
 
             if (c->dr_on) [[unlikely]]
                 return cc::replay_type_function(
@@ -404,7 +404,7 @@ CC_PRIVATE cc::AstQualifiedType type_function(cc::Context *c,
 
                 memset(nh, 0, ncap * sizeof(uint32_t));
                 for (auto entry : common::vspan(c->fnhash, c->fnhcap)) {
-                    uint32_t x = entry, k;
+                    uint32_t x = entry, k = 0;
                     const cc::Ctype *f = &c->types.ty[x];
 
                     if (!x)
@@ -691,7 +691,7 @@ CC_PRIVATE cc::AstQualifiedType
 type_arithmetic_conversion(cc::Context *c, cc::AstQualifiedType a,
                            cc::AstQualifiedType b)
 {
-    int ka, kb;
+    int ka = 0, kb = 0;
 
     if (cc::type_is_float(c, a) || cc::type_is_float(c, b)) {
         if (cc::type_is_float(c, a)) {
@@ -704,7 +704,7 @@ type_arithmetic_conversion(cc::Context *c, cc::AstQualifiedType a,
         } else {
             kb = 0;
         }
-        int selected;
+        int selected = 0;
         if (ka > kb) {
             selected = ka;
         } else {
@@ -742,7 +742,7 @@ type_arithmetic_conversion(cc::Context *c, cc::AstQualifiedType a,
             return a;
         if (sb && cc::type_integer_bits(c, b) > cc::type_integer_bits(c, a))
             return b;
-        cc::AstQualifiedType selected_2;
+        cc::AstQualifiedType selected_2 = 0;
         if (sa) {
             selected_2 = a;
         } else {
@@ -787,7 +787,7 @@ static bool type_is_compatible_parameter(cc::Context *c, cc::AstQualifiedType a,
 CC_PRIVATE bool type_is_compatible(cc::Context *c, cc::AstQualifiedType a,
                                    cc::AstQualifiedType b)
 {
-    const cc::Ctype *x, *y;
+    const cc::Ctype *x = nullptr, *y = nullptr;
 
     a = cc::canon(c, a), b = cc::canon(c, b);
     if (AST_QUALIFIED_TYPE_INDEX(a) == AST_QUALIFIED_TYPE_INDEX(b))

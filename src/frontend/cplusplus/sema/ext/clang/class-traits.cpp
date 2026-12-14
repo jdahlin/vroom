@@ -1970,8 +1970,8 @@ bool SemanticAnalysis::layout_compatible(QualifiedType a, QualifiedType b,
         OwnedArray<bool> taken;
         for (uint32_t j = 0; j < second.size(); j++)
             taken.append(false);
-        for (uint32_t i = 0; i < first.size(); i++) {
-            const Entity &m = entity_table[first[i]];
+        for (auto i : first) {
+            const Entity &m = entity_table[i];
             bool matched = false;
             for (uint32_t j = 0; j < second.size() && !matched; j++) {
                 const Entity &n = entity_table[second[j]];

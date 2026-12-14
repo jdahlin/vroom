@@ -55,7 +55,7 @@ static void virbuild_failure_note(CodegenContext *e, uint32_t s,
                                   const char *detail)
 {
     CodegenUnit *E = e->unit;
-    int k;
+    int k = 0;
 
     if (!E->vir_statistics)
         return;
@@ -74,7 +74,7 @@ static void virbuild_failure_note(CodegenContext *e, uint32_t s,
     port::mutex_lock(&E->diagnostic_mutex);
     if (!E->vir_failures[k].count++) {
         E->vir_failures[k].sym = s;
-        const char *selected;
+        const char *selected = nullptr;
         if (detail) {
             selected = detail;
         } else {
@@ -113,16 +113,16 @@ VPRIV void virbuild_statistics_print(CodegenUnit *E)
             ord[static_cast<size_t>(j)] = k;
         }
     fprintf(stderr, "vcc vir: attempted=%llu lowered=%llu failed=%llu\n",
-            (unsigned long long)E->vir_attempted,
-            (unsigned long long)E->vir_lowered,
+            static_cast<unsigned long long>(E->vir_attempted),
+            static_cast<unsigned long long>(E->vir_lowered),
             static_cast<unsigned long long>(fell));
     fprintf(stderr,
             "vcc vir-cost: build_ok=%llu lower_ok=%llu build_failed=%llu "
             "lower_failed=%llu\n",
-            (unsigned long long)E->vir_cost_build_ok,
-            (unsigned long long)E->vir_cost_lower_ok,
-            (unsigned long long)E->vir_cost_build_failed,
-            (unsigned long long)E->vir_cost_lower_failed);
+            static_cast<unsigned long long>(E->vir_cost_build_ok),
+            static_cast<unsigned long long>(E->vir_cost_lower_ok),
+            static_cast<unsigned long long>(E->vir_cost_build_failed),
+            static_cast<unsigned long long>(E->vir_cost_lower_failed));
     for (auto entry : common::vspan(ord.data(), n)) {
         int k = entry;
         const common::Vident *id =
@@ -133,8 +133,8 @@ VPRIV void virbuild_statistics_print(CodegenUnit *E)
         fprintf(stderr,
                 "vcc vir-failure: reason=%s count=%u example=%.*s detail=%s\n",
                 virbuild_failure_table[k].name,
-                (unsigned)E->vir_failures[k].count, static_cast<int>(id->len),
-                id->s, E->vir_failures[k].detail);
+                static_cast<unsigned>(E->vir_failures[k].count),
+                static_cast<int>(id->len), id->s, E->vir_failures[k].detail);
     }
     virbuild_pass_stats_print(E);
 }
@@ -391,9 +391,9 @@ VPRIV bool virbuild_function_try(CodegenContext *e, uint32_t s)
 {
     int m = virbuild_mode_get(e->unit->options);
     char nm[128] = "";
-    bool
-        timed; /* -fvir-passes=time: the build and the lowering are rows of its statistic */
-    uint32_t npass;
+    bool timed =
+        false; /* -fvir-passes=time: the build and the lowering are rows of its statistic */
+    uint32_t npass = 0;
     port::Perf t0 = {.ins = 0, .cyc = 0};
 
     e->vir_try = true;
@@ -458,20 +458,20 @@ VPRIV bool virbuild_function_try(CodegenContext *e, uint32_t s)
             if (nerr)
                 fprintf(stderr, "vir: %s: %u verifier failures:\n%.*s",
                         nm[0] ? nm : "?", nerr, static_cast<int>(b.n),
-                        b.p ? static_cast<char *>(b.p) : "");
+                        b.p ? b.p : "");
             b.n = 0;
         }
         if (m & VirbuildModeDump) {
             vir::print_function(&b, nullptr, &V->f);
-            const char *selected;
+            const char *selected = nullptr;
             if (nm[0]) {
                 selected = nm;
             } else {
                 selected = "?";
             }
-            const char *selected_2;
+            const char *selected_2 = nullptr;
             if (b.p) {
-                selected_2 = static_cast<char *>(b.p);
+                selected_2 = b.p;
             } else {
                 selected_2 = "";
             }
@@ -494,9 +494,9 @@ VPRIV bool virbuild_function_try(CodegenContext *e, uint32_t s)
                                   VIRBUILD_FAILURE_verifier_rejected, n);
         }
         if (!nerr) {
-            const char *why;
+            const char *why = nullptr;
 
-            bool ok;
+            bool ok = false;
 
             V->failure_detail[0] = 0;
             if (timed)

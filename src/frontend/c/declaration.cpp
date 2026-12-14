@@ -1,4 +1,6 @@
 /* vcc front end: declarations, cc_declaration_bind(), K&R parameters and the declaration list */
+#include <algorithm>
+#include "common/keep-extremum.h"
 #include <array>
 #include "common/attributes.h"
 #include "cc-internal.h"
@@ -120,8 +122,7 @@ CC_PRIVATE void attribute_apply_symbol(cc::Context *c, cc::Sym *s,
         cc::attribute_merge(&c->attr[s->attrs], a);
     else
         s->attrs = cc::attribute_new(c, a);
-    if (a->aligned > s->align)
-        s->align = a->aligned;
+    common::keep_max(s->align, a->aligned);
     if (a->weak)
         s->flags |= cc::AstSymbolFlagWeak;
     if (a->depr)
@@ -185,16 +186,15 @@ CC_PRIVATE uint32_t declaration_bind(cc::Context *c,
                                      bool file)
 {
     Attrs at = d->at;
-    uint32_t s, prev;
-    int kind;
+    uint32_t s = 0, prev = 0;
+    int kind = 0;
     bool inherit_type = true;
 
     cc::attribute_merge(&at, &ds->at);
     if (!at.visibility && c->nvis && file)
         at.visibility =
             c->visstk[c->nvis - 1]; /* #pragma GCC visibility push */
-    if (ds->align > at.aligned)
-        at.aligned = ds->align;
+    common::keep_max(at.aligned, ds->align);
     if (d->at.mode && cc::type_is_arithmetic(c, t)) {
         int k =
             cc::attribute_mode_kind(c, d->at.mode, cc::type_is_signed(c, t));
@@ -206,7 +206,7 @@ CC_PRIVATE uint32_t declaration_bind(cc::Context *c,
         t = cc::declarator_vector_attribute_apply(c, t, at.vecsize, d->loc);
     if (at.fnabi) [[unlikely]] {
         /* ms_abi / sysv_abi: on the function type (through pointers), the target's own as 0 */
-        int conv;
+        int conv = 0;
         if (at.fnabi == (CC_WIN64(c) ? cc::CcFnabiMs : cc::CcFnabiSysv)) {
             conv = cc::CcFnabiDefault;
         } else {
@@ -340,7 +340,7 @@ CC_PRIVATE uint32_t declaration_bind(cc::Context *c,
         (at.overloadable ||
          (c->syms[prev].flags & cc::AstSymbolFlagOverload))) {
         /* overloadable: redeclare the member with this type, or add one to the set */
-        uint32_t head = prev, q;
+        uint32_t head = prev, q = 0;
 
         for (q = head; q; q = c->syms[q].ovl)
             if (cc::type_is_compatible(c, c->syms[q].ty, t))
@@ -349,7 +349,7 @@ CC_PRIVATE uint32_t declaration_bind(cc::Context *c,
             prev = q;
         } else if (at.overloadable &&
                    (c->syms[head].flags & cc::AstSymbolFlagOverload)) {
-            cc::Sym *y;
+            cc::Sym *y = nullptr;
 
             s = cc::symbol_new(c, kind, d->name, t, d->loc);
             y = &c->syms[s];
@@ -423,7 +423,7 @@ CC_PRIVATE uint32_t declaration_bind(cc::Context *c,
             else
                 cc::report_note(c, y->loc, "previous declaration is here");
         } else {
-            cc::AstQualifiedType merged;
+            cc::AstQualifiedType merged = 0;
             if (inherit_type) {
                 merged = AST_QUALIFIED_TYPE(
                     AST_QUALIFIED_TYPE_INDEX(cc::type_composite(c, y->ty, t)),
@@ -465,13 +465,13 @@ CC_PRIVATE uint32_t declaration_bind(cc::Context *c,
         cc::Sym *y = &c->syms[s];
 
         y->tdef = cc::typedef_sugar_declared(c, ds->tdef, ds->ty, t);
-        uint8_t selected;
+        uint8_t selected = 0;
         if (ds->sc == cc::AstStorageTypedef) {
             selected = cc::AstStorageNone;
         } else {
             selected = static_cast<uint8_t>(ds->sc);
         }
-        y->sc = static_cast<uint8_t>(selected);
+        y->sc = selected;
         if (file || ds->sc == cc::AstStorageExtern ||
             kind == cc::AstSymbolFunction)
             y->flags |= cc::AstSymbolFlagGlobal;
@@ -527,8 +527,8 @@ static void declaration_kr_parameters_parse(cc::Context *c,
         }
         for (;;) {
             cc::Declarator d;
-            uint32_t first, nops, i;
-            cc::AstQualifiedType t;
+            uint32_t first = 0, nops = 0, i = 0;
+            cc::AstQualifiedType t = 0;
 
             cc::declarator_parse(c, &d, false, &first, &nops);
             cc::attribute_list_parse(c, &d.at);
@@ -678,8 +678,8 @@ CC_PRIVATE void declaration_parse(cc::Context *c, cc::IdList *out, bool file)
     }
     for (;;) {
         cc::Declarator d;
-        uint32_t first, nops, s;
-        cc::AstQualifiedType t;
+        uint32_t first = 0, nops = 0, s = 0;
+        cc::AstQualifiedType t = 0;
 
         cc::declarator_parse(c, &d, false, &first, &nops);
         t = cc::declarator_apply(c, ds.ty, first, nops);
@@ -721,7 +721,7 @@ CC_PRIVATE void declaration_parse(cc::Context *c, cc::IdList *out, bool file)
         }
         cc::attribute_list_parse(c, &d.at);
         if (ds.auto_type) {
-            uint32_t v;
+            uint32_t v = 0;
 
             if (!cc::token_is(c, lex::LexTokenEqual) && c->o->std == 23 &&
                 d.name) {
@@ -887,7 +887,7 @@ CC_PRIVATE void declaration_parse(cc::Context *c, cc::IdList *out, bool file)
         if (cc::token_accept(c, lex::LexTokenEqual)) {
             cc::Sym *y = &c->syms[s];
             /* int a[]: the size of an earlier declaration (the composite type), if it had one */
-            cc::AstQualifiedType it;
+            cc::AstQualifiedType it = 0;
             if (cc::type_is_array(c, t) &&
                 (AST_TYPE(c, t)->flags & cc::AstTypeFlagIncomplete) &&
                 cc::type_is_array(c, y->ty) &&
@@ -899,7 +899,7 @@ CC_PRIVATE void declaration_parse(cc::Context *c, cc::IdList *out, bool file)
                 it = t;
             }
             bool st = file || ds.sc == cc::AstStorageStatic;
-            uint32_t v;
+            uint32_t v = 0;
             int nerr = c->errors;
             uint32_t nconv0 = c->nconv;
 

@@ -162,7 +162,7 @@ EntityIndex Entities::make(Entity::Kind kind, uint32_t name,
     e.name = name;
     e.enclosing = enclosing;
     records.append(e);
-    return EntityIndex{static_cast<uint32_t>(records.size() - 1)};
+    return EntityIndex{(records.size() - 1)};
 }
 
 void Entities::add_declaration(EntityIndex e, SyntaxRef node)

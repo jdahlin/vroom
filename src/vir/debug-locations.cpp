@@ -135,7 +135,7 @@ void debug_entries_compute(Tracker *t)
         uint32_t b = worklist[--count];
         const vir::Block &k = f->blocks[b];
         vir::OperandIterator it;
-        uint32_t *p;
+        uint32_t *p = nullptr;
 
         queued[b] = false;
         std::copy_n(t->entry + static_cast<size_t>(b) * nv, nv, exit);

@@ -217,7 +217,7 @@ VPRIV uint32_t codegen_eh_vir_action(CodegenContext *e, CodegenEhLsda *l,
     memset(&chain, 0, sizeof chain);
     for (uint32_t i = k->first; i < k->first + k->insn_count; i++) {
         const vir::Insn *x = &f->insns[i];
-        uint32_t n;
+        uint32_t n = 0;
 
         if (vir::opcode_is_constant(x->op))
             continue;

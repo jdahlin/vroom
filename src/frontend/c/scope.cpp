@@ -41,7 +41,7 @@ static inline VALWAYS_INLINE void scope_pop(cc::Context *c, bool chk)
         cc::Sym *y = &c->syms[s];
 
         /* (bind allocated the page) */
-        uint32_t **selected;
+        uint32_t **selected = nullptr;
         if (y->kind == cc::CcSymbolNamespaceTag) {
             selected = c->tdir;
         } else {
@@ -70,7 +70,7 @@ CC_PRIVATE void scope_prototype_bindings_save(cc::Context *c, uint32_t s)
     if (c->in_proto != 1)
         return;
     if (c->nptag == c->cptag) {
-        uint32_t cap;
+        uint32_t cap = 0;
         if (c->cptag) {
             cap = c->cptag * 2;
         } else {
@@ -106,7 +106,7 @@ CC_PRIVATE uint32_t symbol_new(cc::Context *c, int kind, uint32_t name,
 CC_PRIVATE void symbol_bind(cc::Context *c, uint32_t s)
 {
     cc::Sym *y = &c->syms[s];
-    uint32_t *slot;
+    uint32_t *slot = nullptr;
 
     if (!y->name)
         return;
@@ -126,7 +126,7 @@ CC_PRIVATE void symbol_bind(cc::Context *c, uint32_t s)
         pp::pp_refactor_binding(c->p, c->o->outfd, 'F', y->loc, y->loc, y->name,
                                 false);
 #endif
-    uint32_t **selected;
+    uint32_t **selected = nullptr;
     if (y->kind == cc::CcSymbolNamespaceTag) {
         selected = c->tdir;
     } else {
@@ -181,7 +181,7 @@ CC_PRIVATE uint32_t tag_lookup(cc::Context *c, uint32_t id)
  */
 CC_PRIVATE VNOINLINE VCOLD bool ms_valist_typedef(cc::Context *c, uint32_t id)
 {
-    uint32_t s;
+    uint32_t s = 0;
 
     if (c->o->target != pp::PpLinuxX8664 ||
         memcmp(common::intern_ents[id].s, "__builtin_ms_va_list", 20))

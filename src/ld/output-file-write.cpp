@@ -79,7 +79,7 @@ VPRIV int output_file_write(ld::Context *ctx)
     }
     /* replace, don't truncate in place: the old file may be mmap'ed by a reader */
     port::path_remove_at(ctx->options.directory_fd, ctx->options.output_path);
-    int selected;
+    int selected = 0;
     if (ctx->options.relocatable) {
         selected = 0666;
     } else {
@@ -94,7 +94,7 @@ VPRIV int output_file_write(ld::Context *ctx)
     }
     uint64_t off = 0;
     while (off < ctx->layout.file_size) {
-        uint64_t selected_2;
+        uint64_t selected_2 = 0;
         if (ctx->layout.file_size - off > (1 << 30)) {
             selected_2 = static_cast<uint64_t>((1 << 30));
         } else {

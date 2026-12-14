@@ -110,7 +110,7 @@ bool minmax_combine(Operators &O, uint32_t q)
         x = other;
     else if (other != y)
         return false;
-    const char *mnemonic;
+    const char *mnemonic = nullptr;
 
     if (greater->a == x && greater->b == y)
         mnemonic = "pmaxsw";
@@ -186,7 +186,7 @@ bool all_ones_and(Operators &O, uint32_t q)
 {
     const vir::Function *f = O.f;
     const vir::Insn &in = f->insns[q];
-    int64_t k;
+    int64_t k = 0;
 
     if (!x64_x86_operator_is(in.c, "pand") || O.replaced_count == 64)
         return false;
@@ -212,7 +212,7 @@ bool shift_immediate(Operators &O, uint32_t q)
     vir::Function *f = O.f;
     vir::Insn in = f->insns[q];
     const vir::Insn &count = f->insns[in.b];
-    int64_t k, k2;
+    int64_t k = 0, k2 = 0;
     uint32_t code = 0;
 
     if (count.op != vir::Op::Vinsert || count.c ||
@@ -260,7 +260,7 @@ VPRIV bool x64_vir_operators_combine(vir::Function *f, uint64_t *changes)
             vir::OperandIterator it;
 
             vir::operand_iterator_init(&it, f, &f->insns[v], false);
-            for (uint32_t *o; (o = vir::operand_iterator_next(&it));)
+            for (uint32_t *o = nullptr; (o = vir::operand_iterator_next(&it));)
                 O.uses[*o]++;
         }
     for (uint32_t q = f->constant_count; q < f->insn_count; q++)

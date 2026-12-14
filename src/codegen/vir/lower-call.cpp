@@ -1,5 +1,6 @@
 /* The walker's lowering interface for calls, parameters and returns, and the start and end of a function. */
 #include "common/int128.h"
+#include <algorithm>
 #include <array>
 #include "common/literal.h"
 #include "../walk/walk.h"
@@ -425,7 +426,7 @@ VPRIV void virbuild_classify(CodegenContext *e, cc::AstQualifiedType t,
        reference to the caller's copy (B.4), a larger result through x8.  (An
        aggregate of vectors or of half or quad precision members: not yet.) */
     if (!CODEGEN_IS_X64(c) && codegen_type_is_record(c, t)) {
-        int hfa_count, hfa_member;
+        int hfa_count = 0, hfa_member = 0;
         uint32_t al = a64_abi_type_alignment(c, t);
 
         hfa_member = codegen::a64_abi_hfa_float_classify(c, t, &hfa_count);
@@ -563,7 +564,7 @@ VPRIV bool virbuild_small_vector_result(CodegenContext *e,
 VPRIV uint32_t virbuild_small_vector_result_pack(CodegenContext *e, int raddr,
                                                  cc::AstQualifiedType t)
 {
-    uint32_t n, es, stride;
+    uint32_t n = 0, es = 0, stride = 0;
     virbuild_small_vector_result(e, t, &n, &es, &stride);
     int q = virbuild_treg(e);
     if (n <= 1) {
@@ -723,7 +724,7 @@ namespace
 void virbuild_small_vector_result_store(CodegenContext *e, uint32_t v,
                                         cc::AstQualifiedType t, int64_t off)
 {
-    uint32_t n, es, stride;
+    uint32_t n = 0, es = 0, stride = 0;
     codegen::virbuild_small_vector_result(e, t, &n, &es, &stride);
     int q = virbuild_treg(e);
     vir::Type ity = vir::Type::I64;
@@ -802,8 +803,9 @@ static bool virbuild_argument_by_reference(const WalkArgument *a)
 
 static uint32_t virbuild_piece_class(const WalkArgument *a, unsigned piece)
 {
-    if (piece > 3) /* (pieces 4 to 7: piece 3's class, as VIR_GROUP_CLASS) */
-        piece = 3;
+    piece = std::min<unsigned int>(
+        piece, 3); /* (pieces 4 to 7: piece 3's class, as VIR_GROUP_CLASS) */
+
     if (a->classes[piece] == WalkArgumentInteger)
         return vir::VirClassInt;
     if (a->piece_bytes == 16)
@@ -934,7 +936,7 @@ static uint32_t virbuild_call_narrow_load(CodegenContext *e, int64_t off,
                                           int bytes)
 {
     VirbuildContext *V = e->vir_builder;
-    int64_t rel;
+    int64_t rel = 0;
     uint32_t slot =
         virbuild_slot_find(e, off, static_cast<uint64_t>(bytes), &rel);
 
@@ -953,7 +955,7 @@ static uint32_t virbuild_call_word_load(CodegenContext *e, int64_t off,
                                         vir::Type ty)
 {
     VirbuildContext *V = e->vir_builder;
-    int64_t rel;
+    int64_t rel = 0;
     uint64_t bytes = 8;
     if (ty == vir::Type::F32)
         bytes =
@@ -1059,7 +1061,7 @@ static uint32_t virbuild_call_signature_make(CodegenContext *e,
 
         virbuild_classify(e, rt, &r, false);
         virbuild_register_result(&r);
-        uint32_t lanes, es, stride;
+        uint32_t lanes = 0, es = 0, stride = 0;
         int bool_kind = codegen::virbuild_bool_vector_result(e, rt, &lanes);
         if (bool_kind == 1) { /* (d0) */
             r.is_record = false;
@@ -1126,9 +1128,9 @@ VPRIV CodegenValue virbuild_wide_helper_call(CodegenContext *e, int helper,
     virbuild_classify(e, operand_type, &args[0], false);
     args[1] = args[0];
     virbuild_classify(e, result_type, &result, false);
-    uint32_t rpc, sig = virbuild_call_signature_make(e, args.data(),
-                                                     static_cast<int>(nargs),
-                                                     false, result_type, &rpc);
+    uint32_t rpc = 0, sig = virbuild_call_signature_make(
+                          e, args.data(), static_cast<int>(nargs), false,
+                          result_type, &rpc);
     /* (an x87 argument in memory: its object's address) */
     uint32_t per_argument = args[0].eightbyte_count;
     if (args[0].is_in_memory)
@@ -1198,7 +1200,7 @@ VPRIV uint32_t virbuild_helper_call(CodegenContext *e, int helper,
                                     const uint32_t *values, int n)
 {
     std::array<WalkArgument, 2> args;
-    uint32_t rpc;
+    uint32_t rpc = 0;
 
     if (n > 2)
         VBUG("virbuild_helper_call: more than two arguments");
@@ -1263,10 +1265,10 @@ VPRIV CodegenValue virbuild_call(CodegenContext *e, uint32_t ref,
 {
     VirbuildContext *V = e->vir_builder;
     cc::Context *c = e->compile_context;
-    uint32_t callee, sig, rpc, o, v;
+    uint32_t callee = 0, sig = 0, rpc = 0, o = 0, v = 0;
 
     /* (a boolean vector result through x8: into the result's slot) */
-    uint32_t result_lanes;
+    uint32_t result_lanes = 0;
     WalkArgument indirect;
     if (r && !r->is_in_memory &&
         codegen::virbuild_bool_vector_result(e, rt, &result_lanes) == 3) {
@@ -1375,7 +1377,7 @@ VPRIV CodegenValue virbuild_call(CodegenContext *e, uint32_t ref,
     V->extra_count += 1 + count + successor_words;
     V->extra[o] = count;
     if (sret) {
-        uint32_t ptr;
+        uint32_t ptr = 0;
         if (r->destination) {
             CodegenLvalue at = {.kind = CodegenLvalueFrame,
                                 .align = 8,
@@ -1409,7 +1411,7 @@ VPRIV CodegenValue virbuild_call(CodegenContext *e, uint32_t ref,
              j++) {
             vir::Type ty = virbuild_pass_class_type(
                 virbuild_piece_class(&argument, static_cast<unsigned>(j)));
-            uint32_t x;
+            uint32_t x = 0;
             uint64_t bytes = 8;
 
             if (argument.is_record && !argument.is_in_memory &&
@@ -1487,7 +1489,7 @@ VPRIV CodegenValue virbuild_call(CodegenContext *e, uint32_t ref,
             e, v, virbuild_pass_class_type(virbuild_piece_class(r, 0)), &at);
         return codegen_value_constant(0);
     }
-    uint32_t lanes = 0, es, stride;
+    uint32_t lanes = 0, es = 0, stride = 0;
     int bool_kind = 0;
     if (r && !sret)
         bool_kind = codegen::virbuild_bool_vector_result(e, rt, &lanes);
@@ -1550,7 +1552,7 @@ VPRIV CodegenValue virbuild_call(CodegenContext *e, uint32_t ref,
                 0, v, static_cast<uint32_t>(j), 0);
         for (int j = 0; j < r->eightbyte_count; j++) {
             uint32_t pc = virbuild_piece_class(r, static_cast<unsigned>(j));
-            int q;
+            int q = 0;
             if (pc == vir::VirClassV128 || pc == vir::VirClassV256 ||
                 pc == vir::VirClassV512) {
                 CodegenLvalue at = {
@@ -1579,7 +1581,7 @@ VPRIV CodegenValue virbuild_call(CodegenContext *e, uint32_t ref,
                                 .offset = r->slot +
                                           codegen::virbuild_piece_offset(r, j)};
             virbuild_register_write(e, q, values[static_cast<size_t>(j)]);
-            int size_2;
+            int size_2 = 0;
             uint64_t rem = r->size - 8 * static_cast<uint64_t>(j);
             if (pc == vir::VirClassF32) {
                 size_2 = 4;
@@ -1643,7 +1645,7 @@ VPRIV void virbuild_params(CodegenContext *e, WalkArgument *a, int n,
 
     /* (a boolean vector result through x8: kept as a record's, the walker
        copies its object there) */
-    uint32_t result_lanes;
+    uint32_t result_lanes = 0;
     if ((!r || !r->is_in_memory) &&
         codegen::virbuild_bool_vector_result(e, e->walk_state->return_type,
                                              &result_lanes) == 3) {
@@ -1693,7 +1695,7 @@ VPRIV void virbuild_params(CodegenContext *e, WalkArgument *a, int n,
         group++;
         bool by_reference = virbuild_argument_by_reference(&a[k]);
         for (int j = 0; j < (by_reference ? 1 : a[k].eightbyte_count); j++) {
-            vir::Type vty;
+            vir::Type vty{};
             if (by_reference || virbuild_argument_split(&a[k]) ||
                 codegen_type_is_pointer(c, ty)) {
                 vty = vir::Type::Ptr;
@@ -1747,14 +1749,14 @@ VPRIV void virbuild_params(CodegenContext *e, WalkArgument *a, int n,
         if (!a[k].is_in_memory && !a[k].eightbyte_count)
             continue;
         CodegenLvalue home;
-        int q;
+        int q = 0;
 
         /* A SysV memory argument already occupies a private, writable
 		 * stack object. Use its address for this parameter's frame range
 		 * (not at -O0: the copy is in a slot a debugger can be told). */
         if (e->unit->options->opt && a[k].is_in_memory && CODEGEN_IS_X64(c) &&
             !e->msabi && codegen_symbol_alignment(c, sym) <= a[k].align) {
-            int64_t rel;
+            int64_t rel = 0;
             uint32_t slot = virbuild_slot_find(e, a[k].slot, a[k].size, &rel);
             V->slots[slot].incoming_object = v;
             continue;
@@ -1800,13 +1802,12 @@ VPRIV void virbuild_params(CodegenContext *e, WalkArgument *a, int n,
                the type) */
             if (!a[k].is_in_memory &&
                 codegen_symbol_alignment(c, sym) > a[k].align) {
-                int64_t rel;
+                int64_t rel = 0;
                 uint32_t home_slot =
                     virbuild_slot_find(e, a[k].slot, a[k].size, &rel);
-                if (V->slots[home_slot].align <
-                    codegen_symbol_alignment(c, sym))
-                    V->slots[home_slot].align =
-                        codegen_symbol_alignment(c, sym);
+                V->slots[home_slot].align =
+                    std::max(V->slots[home_slot].align,
+                             codegen_symbol_alignment(c, sym));
             }
             CodegenLvalue at = {
                 .kind = CodegenLvalueFrame, .align = 8, .offset = a[k].slot};
@@ -1929,7 +1930,7 @@ VPRIV void virbuild_params(CodegenContext *e, WalkArgument *a, int n,
     }
     V->parameter_count = next - pv0 + sret;
     {
-        uint32_t rpc;
+        uint32_t rpc = 0;
 
         std::array<WalkArgument, VIRBUILD_LANE_ARGUMENTS_MAX> lane_arguments;
         std::array<uint16_t, VIRBUILD_LANE_ARGUMENTS_MAX> lane;
@@ -1966,7 +1967,7 @@ VPRIV void virbuild_ret(CodegenContext *e, CodegenValue *v,
     cc::Context *c = e->compile_context;
 
     if (v) {
-        uint32_t x;
+        uint32_t x = 0;
 
         if (virbuild_walk_type_size(c, t) == 2 && codegen_type_is_float(c, t)) {
             /* a half: its bits in an s register's low 16 */
@@ -2088,7 +2089,7 @@ VPRIV void virbuild_finish(CodegenContext *e, uint32_t s)
         if (rty == vir::Type::I64 && V->result_type == vir::Type::Ptr)
             rty = vir::Type::Ptr;
         for (uint32_t j = 0; j < n; j++) {
-            vir::Type ty;
+            vir::Type ty{};
             if (j) {
                 ty = virbuild_pass_class_type(VIR_GROUP_CLASS(w0, j));
             } else {

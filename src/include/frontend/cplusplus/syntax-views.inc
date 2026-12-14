@@ -11535,7 +11535,7 @@ inline SyntaxRange<BalancedToken> BalancedTokenSeq::balanced_tokens() const
     if (!*this)
         return {};
     if (is(SyntaxKind::BalancedTokenSeq))
-        return SyntaxRange<BalancedToken>(children(), size());
+        return {children(), size()};
     return SyntaxRange<BalancedToken>(child());
 }
 
@@ -11650,7 +11650,7 @@ inline SyntaxRange<Capture> CaptureList::captures() const
     if (!*this)
         return {};
     if (is(SyntaxKind::CaptureList))
-        return SyntaxRange<Capture>(children(), size());
+        return {children(), size()};
     return SyntaxRange<Capture>(child());
 }
 
@@ -12206,7 +12206,7 @@ inline SyntaxRange<Declaration> DeclarationSeq::declarations() const
     if (!*this)
         return {};
     if (is(SyntaxKind::DeclarationSeq))
-        return SyntaxRange<Declaration>(children(), size());
+        return {children(), size()};
     return SyntaxRange<Declaration>(child());
 }
 
@@ -12430,7 +12430,7 @@ inline SyntaxRange<DesignatedInitializerClause> DesignatedInitializerList::desig
     if (!*this)
         return {};
     if (is(SyntaxKind::DesignatedInitializerList))
-        return SyntaxRange<DesignatedInitializerClause>(children(), size());
+        return {children(), size()};
     return SyntaxRange<DesignatedInitializerClause>(child());
 }
 
@@ -12657,7 +12657,7 @@ inline SyntaxRange<EnumeratorDefinition> EnumeratorList::enumerator_definitions(
     if (!*this)
         return {};
     if (is(SyntaxKind::EnumeratorList))
-        return SyntaxRange<EnumeratorDefinition>(children(), size());
+        return {children(), size()};
     return SyntaxRange<EnumeratorDefinition>(child());
 }
 
@@ -13359,7 +13359,7 @@ inline SyntaxRange<InitDeclarator> InitDeclaratorList::init_declarators() const
     if (!*this)
         return {};
     if (is(SyntaxKind::InitDeclaratorList))
-        return SyntaxRange<InitDeclarator>(children(), size());
+        return {children(), size()};
     return SyntaxRange<InitDeclarator>(child());
 }
 
@@ -13701,7 +13701,7 @@ inline SyntaxRange<MemberDeclarator> MemberDeclaratorList::member_declarators() 
     if (!*this)
         return {};
     if (is(SyntaxKind::MemberDeclaratorList))
-        return SyntaxRange<MemberDeclarator>(children(), size());
+        return {children(), size()};
     return SyntaxRange<MemberDeclarator>(child());
 }
 
@@ -14333,7 +14333,7 @@ inline SyntaxRange<ParameterDeclaration> ParameterDeclarationList::parameter_dec
     if (!*this)
         return {};
     if (is(SyntaxKind::ParameterDeclarationList))
-        return SyntaxRange<ParameterDeclaration>(children(), size());
+        return {children(), size()};
     return SyntaxRange<ParameterDeclaration>(child());
 }
 
@@ -14710,7 +14710,7 @@ inline SyntaxRange<Requirement> RequirementSeq::requirements() const
     if (!*this)
         return {};
     if (is(SyntaxKind::RequirementSeq))
-        return SyntaxRange<Requirement>(children(), size());
+        return {children(), size()};
     return SyntaxRange<Requirement>(child());
 }
 
@@ -14938,7 +14938,7 @@ inline SyntaxRange<Statement> StatementSeq::statements() const
     if (!*this)
         return {};
     if (is(SyntaxKind::StatementSeq))
-        return SyntaxRange<Statement>(children(), size());
+        return {children(), size()};
     return SyntaxRange<Statement>(child());
 }
 
@@ -15077,7 +15077,7 @@ inline SyntaxRange<TemplateParameter> TemplateParameterList::template_parameters
     if (!*this)
         return {};
     if (is(SyntaxKind::TemplateParameterList))
-        return SyntaxRange<TemplateParameter>(children(), size());
+        return {children(), size()};
     return SyntaxRange<TemplateParameter>(child());
 }
 
@@ -15517,14 +15517,14 @@ struct AdditiveOperationBinary : SyntaxAlternative<3> {
     explicit AdditiveOperationBinary(SyntaxRef n)
     {
         static const SyntaxPatternItem a0[] = {
-            {SyntaxPatternItem::What::Nonterminal, false, true, 0, 0, AdditiveExpression::accepts},
-            {SyntaxPatternItem::What::Punctuator, false, false, static_cast<uint8_t>(PreprocessingOpOrPunc::Plus), 1},
-            {SyntaxPatternItem::What::Nonterminal, false, true, 0, 2, MultiplicativeExpression::accepts},
+            {.what=SyntaxPatternItem::What::Nonterminal, .optional=false, .token=true, .value=0, .slot=0, .accepts=AdditiveExpression::accepts},
+            {.what=SyntaxPatternItem::What::Punctuator, .optional=false, .token=false, .value=static_cast<uint8_t>(PreprocessingOpOrPunc::Plus), .slot=1},
+            {.what=SyntaxPatternItem::What::Nonterminal, .optional=false, .token=true, .value=0, .slot=2, .accepts=MultiplicativeExpression::accepts},
         };
         static const SyntaxPatternItem a1[] = {
-            {SyntaxPatternItem::What::Nonterminal, false, true, 0, 0, AdditiveExpression::accepts},
-            {SyntaxPatternItem::What::Punctuator, false, false, static_cast<uint8_t>(PreprocessingOpOrPunc::Minus), 1},
-            {SyntaxPatternItem::What::Nonterminal, false, true, 0, 2, MultiplicativeExpression::accepts},
+            {.what=SyntaxPatternItem::What::Nonterminal, .optional=false, .token=true, .value=0, .slot=0, .accepts=AdditiveExpression::accepts},
+            {.what=SyntaxPatternItem::What::Punctuator, .optional=false, .token=false, .value=static_cast<uint8_t>(PreprocessingOpOrPunc::Minus), .slot=1},
+            {.what=SyntaxPatternItem::What::Nonterminal, .optional=false, .token=true, .value=0, .slot=2, .accepts=MultiplicativeExpression::accepts},
         };
         static const SyntaxPatternItem *const alternatives[] = {a0, a1};
         static const uint32_t counts[] = {3, 3};
@@ -15556,18 +15556,18 @@ struct AlignmentSpecifierPlain : SyntaxAlternative<1> {
     explicit AlignmentSpecifierPlain(SyntaxRef n)
     {
         static const SyntaxPatternItem a0[] = {
-            {SyntaxPatternItem::What::Keyword, false, false, static_cast<uint8_t>(StandardKeyword::Alignas), -1},
-            {SyntaxPatternItem::What::Punctuator, false, false, static_cast<uint8_t>(PreprocessingOpOrPunc::LeftParenthesis), -1},
-            {SyntaxPatternItem::What::Nonterminal, false, true, 0, 0, TypeId::accepts},
-            {SyntaxPatternItem::What::Punctuator, true, false, static_cast<uint8_t>(PreprocessingOpOrPunc::Ellipsis), -1},
-            {SyntaxPatternItem::What::Punctuator, false, false, static_cast<uint8_t>(PreprocessingOpOrPunc::RightParenthesis), -1},
+            {.what=SyntaxPatternItem::What::Keyword, .optional=false, .token=false, .value=static_cast<uint8_t>(StandardKeyword::Alignas), .slot=-1},
+            {.what=SyntaxPatternItem::What::Punctuator, .optional=false, .token=false, .value=static_cast<uint8_t>(PreprocessingOpOrPunc::LeftParenthesis), .slot=-1},
+            {.what=SyntaxPatternItem::What::Nonterminal, .optional=false, .token=true, .value=0, .slot=0, .accepts=TypeId::accepts},
+            {.what=SyntaxPatternItem::What::Punctuator, .optional=true, .token=false, .value=static_cast<uint8_t>(PreprocessingOpOrPunc::Ellipsis), .slot=-1},
+            {.what=SyntaxPatternItem::What::Punctuator, .optional=false, .token=false, .value=static_cast<uint8_t>(PreprocessingOpOrPunc::RightParenthesis), .slot=-1},
         };
         static const SyntaxPatternItem a1[] = {
-            {SyntaxPatternItem::What::Keyword, false, false, static_cast<uint8_t>(StandardKeyword::Alignas), -1},
-            {SyntaxPatternItem::What::Punctuator, false, false, static_cast<uint8_t>(PreprocessingOpOrPunc::LeftParenthesis), -1},
-            {SyntaxPatternItem::What::Nonterminal, false, true, 0, 0, ConstantExpression::accepts},
-            {SyntaxPatternItem::What::Punctuator, true, false, static_cast<uint8_t>(PreprocessingOpOrPunc::Ellipsis), -1},
-            {SyntaxPatternItem::What::Punctuator, false, false, static_cast<uint8_t>(PreprocessingOpOrPunc::RightParenthesis), -1},
+            {.what=SyntaxPatternItem::What::Keyword, .optional=false, .token=false, .value=static_cast<uint8_t>(StandardKeyword::Alignas), .slot=-1},
+            {.what=SyntaxPatternItem::What::Punctuator, .optional=false, .token=false, .value=static_cast<uint8_t>(PreprocessingOpOrPunc::LeftParenthesis), .slot=-1},
+            {.what=SyntaxPatternItem::What::Nonterminal, .optional=false, .token=true, .value=0, .slot=0, .accepts=ConstantExpression::accepts},
+            {.what=SyntaxPatternItem::What::Punctuator, .optional=true, .token=false, .value=static_cast<uint8_t>(PreprocessingOpOrPunc::Ellipsis), .slot=-1},
+            {.what=SyntaxPatternItem::What::Punctuator, .optional=false, .token=false, .value=static_cast<uint8_t>(PreprocessingOpOrPunc::RightParenthesis), .slot=-1},
         };
         static const SyntaxPatternItem *const alternatives[] = {a0, a1};
         static const uint32_t counts[] = {5, 5};
@@ -15591,9 +15591,9 @@ struct AndOperationBinary : SyntaxAlternative<3> {
     explicit AndOperationBinary(SyntaxRef n)
     {
         static const SyntaxPatternItem a0[] = {
-            {SyntaxPatternItem::What::Nonterminal, false, true, 0, 0, AndExpression::accepts},
-            {SyntaxPatternItem::What::Punctuator, false, false, static_cast<uint8_t>(PreprocessingOpOrPunc::Ampersand), 1},
-            {SyntaxPatternItem::What::Nonterminal, false, true, 0, 2, EqualityExpression::accepts},
+            {.what=SyntaxPatternItem::What::Nonterminal, .optional=false, .token=true, .value=0, .slot=0, .accepts=AndExpression::accepts},
+            {.what=SyntaxPatternItem::What::Punctuator, .optional=false, .token=false, .value=static_cast<uint8_t>(PreprocessingOpOrPunc::Ampersand), .slot=1},
+            {.what=SyntaxPatternItem::What::Nonterminal, .optional=false, .token=true, .value=0, .slot=2, .accepts=EqualityExpression::accepts},
         };
         static const SyntaxPatternItem *const alternatives[] = {a0};
         static const uint32_t counts[] = {3};
@@ -15625,26 +15625,26 @@ struct BracedInitListBraced : SyntaxAlternative<1> {
     explicit BracedInitListBraced(SyntaxRef n)
     {
         static const SyntaxPatternItem a0[] = {
-            {SyntaxPatternItem::What::Punctuator, false, false, static_cast<uint8_t>(PreprocessingOpOrPunc::LeftBrace), -1},
-            {SyntaxPatternItem::What::Nonterminal, false, true, 0, 0, InitializerList::accepts},
-            {SyntaxPatternItem::What::Punctuator, true, false, static_cast<uint8_t>(PreprocessingOpOrPunc::Comma), -1},
-            {SyntaxPatternItem::What::Punctuator, false, false, static_cast<uint8_t>(PreprocessingOpOrPunc::RightBrace), -1},
+            {.what=SyntaxPatternItem::What::Punctuator, .optional=false, .token=false, .value=static_cast<uint8_t>(PreprocessingOpOrPunc::LeftBrace), .slot=-1},
+            {.what=SyntaxPatternItem::What::Nonterminal, .optional=false, .token=true, .value=0, .slot=0, .accepts=InitializerList::accepts},
+            {.what=SyntaxPatternItem::What::Punctuator, .optional=true, .token=false, .value=static_cast<uint8_t>(PreprocessingOpOrPunc::Comma), .slot=-1},
+            {.what=SyntaxPatternItem::What::Punctuator, .optional=false, .token=false, .value=static_cast<uint8_t>(PreprocessingOpOrPunc::RightBrace), .slot=-1},
         };
         static const SyntaxPatternItem a1[] = {
-            {SyntaxPatternItem::What::Punctuator, false, false, static_cast<uint8_t>(PreprocessingOpOrPunc::LeftBrace), -1},
-            {SyntaxPatternItem::What::Nonterminal, false, false, 0, 0, DesignatedInitializerList::accepts},
-            {SyntaxPatternItem::What::Punctuator, true, false, static_cast<uint8_t>(PreprocessingOpOrPunc::Comma), -1},
-            {SyntaxPatternItem::What::Punctuator, false, false, static_cast<uint8_t>(PreprocessingOpOrPunc::RightBrace), -1},
+            {.what=SyntaxPatternItem::What::Punctuator, .optional=false, .token=false, .value=static_cast<uint8_t>(PreprocessingOpOrPunc::LeftBrace), .slot=-1},
+            {.what=SyntaxPatternItem::What::Nonterminal, .optional=false, .token=false, .value=0, .slot=0, .accepts=DesignatedInitializerList::accepts},
+            {.what=SyntaxPatternItem::What::Punctuator, .optional=true, .token=false, .value=static_cast<uint8_t>(PreprocessingOpOrPunc::Comma), .slot=-1},
+            {.what=SyntaxPatternItem::What::Punctuator, .optional=false, .token=false, .value=static_cast<uint8_t>(PreprocessingOpOrPunc::RightBrace), .slot=-1},
         };
         static const SyntaxPatternItem a2[] = {
-            {SyntaxPatternItem::What::Punctuator, false, false, static_cast<uint8_t>(PreprocessingOpOrPunc::LeftBrace), -1},
-            {SyntaxPatternItem::What::Nonterminal, false, true, 0, 0, GnuInitializerList::accepts},
-            {SyntaxPatternItem::What::Punctuator, true, false, static_cast<uint8_t>(PreprocessingOpOrPunc::Comma), -1},
-            {SyntaxPatternItem::What::Punctuator, false, false, static_cast<uint8_t>(PreprocessingOpOrPunc::RightBrace), -1},
+            {.what=SyntaxPatternItem::What::Punctuator, .optional=false, .token=false, .value=static_cast<uint8_t>(PreprocessingOpOrPunc::LeftBrace), .slot=-1},
+            {.what=SyntaxPatternItem::What::Nonterminal, .optional=false, .token=true, .value=0, .slot=0, .accepts=GnuInitializerList::accepts},
+            {.what=SyntaxPatternItem::What::Punctuator, .optional=true, .token=false, .value=static_cast<uint8_t>(PreprocessingOpOrPunc::Comma), .slot=-1},
+            {.what=SyntaxPatternItem::What::Punctuator, .optional=false, .token=false, .value=static_cast<uint8_t>(PreprocessingOpOrPunc::RightBrace), .slot=-1},
         };
         static const SyntaxPatternItem a3[] = {
-            {SyntaxPatternItem::What::Punctuator, false, false, static_cast<uint8_t>(PreprocessingOpOrPunc::LeftBrace), -1},
-            {SyntaxPatternItem::What::Punctuator, false, false, static_cast<uint8_t>(PreprocessingOpOrPunc::RightBrace), -1},
+            {.what=SyntaxPatternItem::What::Punctuator, .optional=false, .token=false, .value=static_cast<uint8_t>(PreprocessingOpOrPunc::LeftBrace), .slot=-1},
+            {.what=SyntaxPatternItem::What::Punctuator, .optional=false, .token=false, .value=static_cast<uint8_t>(PreprocessingOpOrPunc::RightBrace), .slot=-1},
         };
         static const SyntaxPatternItem *const alternatives[] = {a0, a1, a2, a3};
         static const uint32_t counts[] = {4, 4, 4, 2};
@@ -15668,10 +15668,10 @@ struct CastNotationCast : SyntaxAlternative<2> {
     explicit CastNotationCast(SyntaxRef n)
     {
         static const SyntaxPatternItem a0[] = {
-            {SyntaxPatternItem::What::Punctuator, false, false, static_cast<uint8_t>(PreprocessingOpOrPunc::LeftParenthesis), -1},
-            {SyntaxPatternItem::What::Nonterminal, false, true, 0, 0, TypeId::accepts},
-            {SyntaxPatternItem::What::Punctuator, false, false, static_cast<uint8_t>(PreprocessingOpOrPunc::RightParenthesis), -1},
-            {SyntaxPatternItem::What::Nonterminal, false, true, 0, 1, CastExpression::accepts},
+            {.what=SyntaxPatternItem::What::Punctuator, .optional=false, .token=false, .value=static_cast<uint8_t>(PreprocessingOpOrPunc::LeftParenthesis), .slot=-1},
+            {.what=SyntaxPatternItem::What::Nonterminal, .optional=false, .token=true, .value=0, .slot=0, .accepts=TypeId::accepts},
+            {.what=SyntaxPatternItem::What::Punctuator, .optional=false, .token=false, .value=static_cast<uint8_t>(PreprocessingOpOrPunc::RightParenthesis), .slot=-1},
+            {.what=SyntaxPatternItem::What::Nonterminal, .optional=false, .token=true, .value=0, .slot=1, .accepts=CastExpression::accepts},
         };
         static const SyntaxPatternItem *const alternatives[] = {a0};
         static const uint32_t counts[] = {4};
@@ -15699,9 +15699,9 @@ struct CommaExpressionComma : SyntaxAlternative<3> {
     explicit CommaExpressionComma(SyntaxRef n)
     {
         static const SyntaxPatternItem a0[] = {
-            {SyntaxPatternItem::What::Nonterminal, false, true, 0, 0, Expression::accepts},
-            {SyntaxPatternItem::What::Punctuator, false, false, static_cast<uint8_t>(PreprocessingOpOrPunc::Comma), 1},
-            {SyntaxPatternItem::What::Nonterminal, false, true, 0, 2, AssignmentExpression::accepts},
+            {.what=SyntaxPatternItem::What::Nonterminal, .optional=false, .token=true, .value=0, .slot=0, .accepts=Expression::accepts},
+            {.what=SyntaxPatternItem::What::Punctuator, .optional=false, .token=false, .value=static_cast<uint8_t>(PreprocessingOpOrPunc::Comma), .slot=1},
+            {.what=SyntaxPatternItem::What::Nonterminal, .optional=false, .token=true, .value=0, .slot=2, .accepts=AssignmentExpression::accepts},
         };
         static const SyntaxPatternItem *const alternatives[] = {a0};
         static const uint32_t counts[] = {3};
@@ -15733,12 +15733,12 @@ struct CompoundRequirementWritten : SyntaxAlternative<3> {
     explicit CompoundRequirementWritten(SyntaxRef n)
     {
         static const SyntaxPatternItem a0[] = {
-            {SyntaxPatternItem::What::Punctuator, false, false, static_cast<uint8_t>(PreprocessingOpOrPunc::LeftBrace), -1},
-            {SyntaxPatternItem::What::Nonterminal, false, true, 0, 0, Expression::accepts},
-            {SyntaxPatternItem::What::Punctuator, false, false, static_cast<uint8_t>(PreprocessingOpOrPunc::RightBrace), -1},
-            {SyntaxPatternItem::What::Keyword, true, false, static_cast<uint8_t>(StandardKeyword::Noexcept), 1},
-            {SyntaxPatternItem::What::Nonterminal, true, false, 0, 2, ReturnTypeRequirement::accepts},
-            {SyntaxPatternItem::What::Punctuator, false, false, static_cast<uint8_t>(PreprocessingOpOrPunc::Semicolon), -1},
+            {.what=SyntaxPatternItem::What::Punctuator, .optional=false, .token=false, .value=static_cast<uint8_t>(PreprocessingOpOrPunc::LeftBrace), .slot=-1},
+            {.what=SyntaxPatternItem::What::Nonterminal, .optional=false, .token=true, .value=0, .slot=0, .accepts=Expression::accepts},
+            {.what=SyntaxPatternItem::What::Punctuator, .optional=false, .token=false, .value=static_cast<uint8_t>(PreprocessingOpOrPunc::RightBrace), .slot=-1},
+            {.what=SyntaxPatternItem::What::Keyword, .optional=true, .token=false, .value=static_cast<uint8_t>(StandardKeyword::Noexcept), .slot=1},
+            {.what=SyntaxPatternItem::What::Nonterminal, .optional=true, .token=false, .value=0, .slot=2, .accepts=ReturnTypeRequirement::accepts},
+            {.what=SyntaxPatternItem::What::Punctuator, .optional=false, .token=false, .value=static_cast<uint8_t>(PreprocessingOpOrPunc::Semicolon), .slot=-1},
         };
         static const SyntaxPatternItem *const alternatives[] = {a0};
         static const uint32_t counts[] = {6};
@@ -15770,17 +15770,17 @@ struct ConditionalOperationConditional : SyntaxAlternative<3> {
     explicit ConditionalOperationConditional(SyntaxRef n)
     {
         static const SyntaxPatternItem a0[] = {
-            {SyntaxPatternItem::What::Nonterminal, false, true, 0, 0, LogicalOrExpression::accepts},
-            {SyntaxPatternItem::What::Punctuator, false, false, static_cast<uint8_t>(PreprocessingOpOrPunc::Question), -1},
-            {SyntaxPatternItem::What::Nonterminal, false, true, 0, 1, Expression::accepts},
-            {SyntaxPatternItem::What::Punctuator, false, false, static_cast<uint8_t>(PreprocessingOpOrPunc::Colon), -1},
-            {SyntaxPatternItem::What::Nonterminal, false, true, 0, 2, AssignmentExpression::accepts},
+            {.what=SyntaxPatternItem::What::Nonterminal, .optional=false, .token=true, .value=0, .slot=0, .accepts=LogicalOrExpression::accepts},
+            {.what=SyntaxPatternItem::What::Punctuator, .optional=false, .token=false, .value=static_cast<uint8_t>(PreprocessingOpOrPunc::Question), .slot=-1},
+            {.what=SyntaxPatternItem::What::Nonterminal, .optional=false, .token=true, .value=0, .slot=1, .accepts=Expression::accepts},
+            {.what=SyntaxPatternItem::What::Punctuator, .optional=false, .token=false, .value=static_cast<uint8_t>(PreprocessingOpOrPunc::Colon), .slot=-1},
+            {.what=SyntaxPatternItem::What::Nonterminal, .optional=false, .token=true, .value=0, .slot=2, .accepts=AssignmentExpression::accepts},
         };
         static const SyntaxPatternItem a1[] = {
-            {SyntaxPatternItem::What::Nonterminal, false, true, 0, 0, LogicalOrExpression::accepts},
-            {SyntaxPatternItem::What::Punctuator, false, false, static_cast<uint8_t>(PreprocessingOpOrPunc::Question), -1},
-            {SyntaxPatternItem::What::Punctuator, false, false, static_cast<uint8_t>(PreprocessingOpOrPunc::Colon), -1},
-            {SyntaxPatternItem::What::Nonterminal, false, true, 0, 2, AssignmentExpression::accepts},
+            {.what=SyntaxPatternItem::What::Nonterminal, .optional=false, .token=true, .value=0, .slot=0, .accepts=LogicalOrExpression::accepts},
+            {.what=SyntaxPatternItem::What::Punctuator, .optional=false, .token=false, .value=static_cast<uint8_t>(PreprocessingOpOrPunc::Question), .slot=-1},
+            {.what=SyntaxPatternItem::What::Punctuator, .optional=false, .token=false, .value=static_cast<uint8_t>(PreprocessingOpOrPunc::Colon), .slot=-1},
+            {.what=SyntaxPatternItem::What::Nonterminal, .optional=false, .token=true, .value=0, .slot=2, .accepts=AssignmentExpression::accepts},
         };
         static const SyntaxPatternItem *const alternatives[] = {a0, a1};
         static const uint32_t counts[] = {5, 4};
@@ -15812,9 +15812,9 @@ struct ConstraintConjunctionBinary : SyntaxAlternative<3> {
     explicit ConstraintConjunctionBinary(SyntaxRef n)
     {
         static const SyntaxPatternItem a0[] = {
-            {SyntaxPatternItem::What::Nonterminal, false, true, 0, 0, ConstraintLogicalAndExpression::accepts},
-            {SyntaxPatternItem::What::Punctuator, false, false, static_cast<uint8_t>(PreprocessingOpOrPunc::AmpersandAmpersand), 1},
-            {SyntaxPatternItem::What::Nonterminal, false, true, 0, 2, PrimaryExpression::accepts},
+            {.what=SyntaxPatternItem::What::Nonterminal, .optional=false, .token=true, .value=0, .slot=0, .accepts=ConstraintLogicalAndExpression::accepts},
+            {.what=SyntaxPatternItem::What::Punctuator, .optional=false, .token=false, .value=static_cast<uint8_t>(PreprocessingOpOrPunc::AmpersandAmpersand), .slot=1},
+            {.what=SyntaxPatternItem::What::Nonterminal, .optional=false, .token=true, .value=0, .slot=2, .accepts=PrimaryExpression::accepts},
         };
         static const SyntaxPatternItem *const alternatives[] = {a0};
         static const uint32_t counts[] = {3};
@@ -15846,9 +15846,9 @@ struct ConstraintDisjunctionBinary : SyntaxAlternative<3> {
     explicit ConstraintDisjunctionBinary(SyntaxRef n)
     {
         static const SyntaxPatternItem a0[] = {
-            {SyntaxPatternItem::What::Nonterminal, false, true, 0, 0, ConstraintLogicalOrExpression::accepts},
-            {SyntaxPatternItem::What::Punctuator, false, false, static_cast<uint8_t>(PreprocessingOpOrPunc::BarBar), 1},
-            {SyntaxPatternItem::What::Nonterminal, false, true, 0, 2, ConstraintLogicalAndExpression::accepts},
+            {.what=SyntaxPatternItem::What::Nonterminal, .optional=false, .token=true, .value=0, .slot=0, .accepts=ConstraintLogicalOrExpression::accepts},
+            {.what=SyntaxPatternItem::What::Punctuator, .optional=false, .token=false, .value=static_cast<uint8_t>(PreprocessingOpOrPunc::BarBar), .slot=1},
+            {.what=SyntaxPatternItem::What::Nonterminal, .optional=false, .token=true, .value=0, .slot=2, .accepts=ConstraintLogicalAndExpression::accepts},
         };
         static const SyntaxPatternItem *const alternatives[] = {a0};
         static const uint32_t counts[] = {3};
@@ -15880,10 +15880,10 @@ struct DecltypeSpecifierWritten : SyntaxAlternative<1> {
     explicit DecltypeSpecifierWritten(SyntaxRef n)
     {
         static const SyntaxPatternItem a0[] = {
-            {SyntaxPatternItem::What::Keyword, false, false, static_cast<uint8_t>(StandardKeyword::Decltype), -1},
-            {SyntaxPatternItem::What::Punctuator, false, false, static_cast<uint8_t>(PreprocessingOpOrPunc::LeftParenthesis), -1},
-            {SyntaxPatternItem::What::Nonterminal, false, true, 0, 0, Expression::accepts},
-            {SyntaxPatternItem::What::Punctuator, false, false, static_cast<uint8_t>(PreprocessingOpOrPunc::RightParenthesis), -1},
+            {.what=SyntaxPatternItem::What::Keyword, .optional=false, .token=false, .value=static_cast<uint8_t>(StandardKeyword::Decltype), .slot=-1},
+            {.what=SyntaxPatternItem::What::Punctuator, .optional=false, .token=false, .value=static_cast<uint8_t>(PreprocessingOpOrPunc::LeftParenthesis), .slot=-1},
+            {.what=SyntaxPatternItem::What::Nonterminal, .optional=false, .token=true, .value=0, .slot=0, .accepts=Expression::accepts},
+            {.what=SyntaxPatternItem::What::Punctuator, .optional=false, .token=false, .value=static_cast<uint8_t>(PreprocessingOpOrPunc::RightParenthesis), .slot=-1},
         };
         static const SyntaxPatternItem *const alternatives[] = {a0};
         static const uint32_t counts[] = {4};
@@ -15907,12 +15907,12 @@ struct DestructorTypeIdDestructor : SyntaxAlternative<1> {
     explicit DestructorTypeIdDestructor(SyntaxRef n)
     {
         static const SyntaxPatternItem a0[] = {
-            {SyntaxPatternItem::What::Punctuator, false, false, static_cast<uint8_t>(PreprocessingOpOrPunc::Tilde), -1},
-            {SyntaxPatternItem::What::Nonterminal, false, true, 0, 0, *+[](SyntaxKind k) { return SimpleTemplateId::accepts(k) || k == SyntaxKind::PlaceholderTypeSpecifier; }},
+            {.what=SyntaxPatternItem::What::Punctuator, .optional=false, .token=false, .value=static_cast<uint8_t>(PreprocessingOpOrPunc::Tilde), .slot=-1},
+            {.what=SyntaxPatternItem::What::Nonterminal, .optional=false, .token=true, .value=0, .slot=0, .accepts=*+[](SyntaxKind k) { return SimpleTemplateId::accepts(k) || k == SyntaxKind::PlaceholderTypeSpecifier; }},
         };
         static const SyntaxPatternItem a1[] = {
-            {SyntaxPatternItem::What::Punctuator, false, false, static_cast<uint8_t>(PreprocessingOpOrPunc::Tilde), -1},
-            {SyntaxPatternItem::What::Nonterminal, false, false, 0, 0, *+[](SyntaxKind k) { return DecltypeSpecifier::accepts(k) || k == SyntaxKind::PlaceholderTypeSpecifier; }},
+            {.what=SyntaxPatternItem::What::Punctuator, .optional=false, .token=false, .value=static_cast<uint8_t>(PreprocessingOpOrPunc::Tilde), .slot=-1},
+            {.what=SyntaxPatternItem::What::Nonterminal, .optional=false, .token=false, .value=0, .slot=0, .accepts=*+[](SyntaxKind k) { return DecltypeSpecifier::accepts(k) || k == SyntaxKind::PlaceholderTypeSpecifier; }},
         };
         static const SyntaxPatternItem *const alternatives[] = {a0, a1};
         static const uint32_t counts[] = {2, 2};
@@ -15936,10 +15936,10 @@ struct ElaboratedClassSpecifierNamed : SyntaxAlternative<4> {
     explicit ElaboratedClassSpecifierNamed(SyntaxRef n)
     {
         static const SyntaxPatternItem a0[] = {
-            {SyntaxPatternItem::What::Nonterminal, false, true, 0, 0},
-            {SyntaxPatternItem::What::Nonterminal, true, false, 0, 1, AttributeSpecifierSeq::accepts},
-            {SyntaxPatternItem::What::Nonterminal, true, false, 0, 2, *+[](SyntaxKind k) { return NestedNameSpecifier::accepts(k) || k == SyntaxKind::AlignmentSpecifier || k == SyntaxKind::AttributeSpecifier || k == SyntaxKind::AttributeSpecifierSeq || k == SyntaxKind::GnuAttributeSpecifier; }},
-            {SyntaxPatternItem::What::Nonterminal, false, true, 0, 3},
+            {.what=SyntaxPatternItem::What::Nonterminal, .optional=false, .token=true, .value=0, .slot=0},
+            {.what=SyntaxPatternItem::What::Nonterminal, .optional=true, .token=false, .value=0, .slot=1, .accepts=AttributeSpecifierSeq::accepts},
+            {.what=SyntaxPatternItem::What::Nonterminal, .optional=true, .token=false, .value=0, .slot=2, .accepts=*+[](SyntaxKind k) { return NestedNameSpecifier::accepts(k) || k == SyntaxKind::AlignmentSpecifier || k == SyntaxKind::AttributeSpecifier || k == SyntaxKind::AttributeSpecifierSeq || k == SyntaxKind::GnuAttributeSpecifier; }},
+            {.what=SyntaxPatternItem::What::Nonterminal, .optional=false, .token=true, .value=0, .slot=3},
         };
         static const SyntaxPatternItem *const alternatives[] = {a0};
         static const uint32_t counts[] = {4};
@@ -15975,14 +15975,14 @@ struct ElaboratedClassSpecifierTemplated : SyntaxAlternative<4> {
     explicit ElaboratedClassSpecifierTemplated(SyntaxRef n)
     {
         static const SyntaxPatternItem a0[] = {
-            {SyntaxPatternItem::What::Nonterminal, false, true, 0, 0},
-            {SyntaxPatternItem::What::Nonterminal, false, false, 0, 1, *+[](SyntaxKind k) { return NestedNameSpecifier::accepts(k) || k == SyntaxKind::AlignmentSpecifier || k == SyntaxKind::AttributeSpecifier || k == SyntaxKind::AttributeSpecifierSeq || k == SyntaxKind::GnuAttributeSpecifier; }},
-            {SyntaxPatternItem::What::Keyword, true, false, static_cast<uint8_t>(StandardKeyword::Template), 2},
-            {SyntaxPatternItem::What::Nonterminal, false, false, 0, 3, *+[](SyntaxKind k) { return SimpleTemplateId::accepts(k) || k == SyntaxKind::AlignmentSpecifier || k == SyntaxKind::AttributeSpecifier || k == SyntaxKind::AttributeSpecifierSeq || k == SyntaxKind::GnuAttributeSpecifier; }},
+            {.what=SyntaxPatternItem::What::Nonterminal, .optional=false, .token=true, .value=0, .slot=0},
+            {.what=SyntaxPatternItem::What::Nonterminal, .optional=false, .token=false, .value=0, .slot=1, .accepts=*+[](SyntaxKind k) { return NestedNameSpecifier::accepts(k) || k == SyntaxKind::AlignmentSpecifier || k == SyntaxKind::AttributeSpecifier || k == SyntaxKind::AttributeSpecifierSeq || k == SyntaxKind::GnuAttributeSpecifier; }},
+            {.what=SyntaxPatternItem::What::Keyword, .optional=true, .token=false, .value=static_cast<uint8_t>(StandardKeyword::Template), .slot=2},
+            {.what=SyntaxPatternItem::What::Nonterminal, .optional=false, .token=false, .value=0, .slot=3, .accepts=*+[](SyntaxKind k) { return SimpleTemplateId::accepts(k) || k == SyntaxKind::AlignmentSpecifier || k == SyntaxKind::AttributeSpecifier || k == SyntaxKind::AttributeSpecifierSeq || k == SyntaxKind::GnuAttributeSpecifier; }},
         };
         static const SyntaxPatternItem a1[] = {
-            {SyntaxPatternItem::What::Nonterminal, false, true, 0, 0},
-            {SyntaxPatternItem::What::Nonterminal, false, false, 0, 3, *+[](SyntaxKind k) { return SimpleTemplateId::accepts(k) || k == SyntaxKind::AlignmentSpecifier || k == SyntaxKind::AttributeSpecifier || k == SyntaxKind::AttributeSpecifierSeq || k == SyntaxKind::GnuAttributeSpecifier; }},
+            {.what=SyntaxPatternItem::What::Nonterminal, .optional=false, .token=true, .value=0, .slot=0},
+            {.what=SyntaxPatternItem::What::Nonterminal, .optional=false, .token=false, .value=0, .slot=3, .accepts=*+[](SyntaxKind k) { return SimpleTemplateId::accepts(k) || k == SyntaxKind::AlignmentSpecifier || k == SyntaxKind::AttributeSpecifier || k == SyntaxKind::AttributeSpecifierSeq || k == SyntaxKind::GnuAttributeSpecifier; }},
         };
         static const SyntaxPatternItem *const alternatives[] = {a0, a1};
         static const uint32_t counts[] = {4, 2};
@@ -16018,9 +16018,9 @@ struct EnumeratorWithValueValued : SyntaxAlternative<2> {
     explicit EnumeratorWithValueValued(SyntaxRef n)
     {
         static const SyntaxPatternItem a0[] = {
-            {SyntaxPatternItem::What::Nonterminal, false, true, 0, 0, Enumerator::accepts},
-            {SyntaxPatternItem::What::Punctuator, false, false, static_cast<uint8_t>(PreprocessingOpOrPunc::Equal), -1},
-            {SyntaxPatternItem::What::Nonterminal, false, true, 0, 1, ConstantExpression::accepts},
+            {.what=SyntaxPatternItem::What::Nonterminal, .optional=false, .token=true, .value=0, .slot=0, .accepts=Enumerator::accepts},
+            {.what=SyntaxPatternItem::What::Punctuator, .optional=false, .token=false, .value=static_cast<uint8_t>(PreprocessingOpOrPunc::Equal), .slot=-1},
+            {.what=SyntaxPatternItem::What::Nonterminal, .optional=false, .token=true, .value=0, .slot=1, .accepts=ConstantExpression::accepts},
         };
         static const SyntaxPatternItem *const alternatives[] = {a0};
         static const uint32_t counts[] = {3};
@@ -16048,14 +16048,14 @@ struct EqualityOperationBinary : SyntaxAlternative<3> {
     explicit EqualityOperationBinary(SyntaxRef n)
     {
         static const SyntaxPatternItem a0[] = {
-            {SyntaxPatternItem::What::Nonterminal, false, true, 0, 0, EqualityExpression::accepts},
-            {SyntaxPatternItem::What::Punctuator, false, false, static_cast<uint8_t>(PreprocessingOpOrPunc::EqualEqual), 1},
-            {SyntaxPatternItem::What::Nonterminal, false, true, 0, 2, RelationalExpression::accepts},
+            {.what=SyntaxPatternItem::What::Nonterminal, .optional=false, .token=true, .value=0, .slot=0, .accepts=EqualityExpression::accepts},
+            {.what=SyntaxPatternItem::What::Punctuator, .optional=false, .token=false, .value=static_cast<uint8_t>(PreprocessingOpOrPunc::EqualEqual), .slot=1},
+            {.what=SyntaxPatternItem::What::Nonterminal, .optional=false, .token=true, .value=0, .slot=2, .accepts=RelationalExpression::accepts},
         };
         static const SyntaxPatternItem a1[] = {
-            {SyntaxPatternItem::What::Nonterminal, false, true, 0, 0, EqualityExpression::accepts},
-            {SyntaxPatternItem::What::Punctuator, false, false, static_cast<uint8_t>(PreprocessingOpOrPunc::ExclamationEqual), 1},
-            {SyntaxPatternItem::What::Nonterminal, false, true, 0, 2, RelationalExpression::accepts},
+            {.what=SyntaxPatternItem::What::Nonterminal, .optional=false, .token=true, .value=0, .slot=0, .accepts=EqualityExpression::accepts},
+            {.what=SyntaxPatternItem::What::Punctuator, .optional=false, .token=false, .value=static_cast<uint8_t>(PreprocessingOpOrPunc::ExclamationEqual), .slot=1},
+            {.what=SyntaxPatternItem::What::Nonterminal, .optional=false, .token=true, .value=0, .slot=2, .accepts=RelationalExpression::accepts},
         };
         static const SyntaxPatternItem *const alternatives[] = {a0, a1};
         static const uint32_t counts[] = {3, 3};
@@ -16087,9 +16087,9 @@ struct ExclusiveOrOperationBinary : SyntaxAlternative<3> {
     explicit ExclusiveOrOperationBinary(SyntaxRef n)
     {
         static const SyntaxPatternItem a0[] = {
-            {SyntaxPatternItem::What::Nonterminal, false, true, 0, 0, ExclusiveOrExpression::accepts},
-            {SyntaxPatternItem::What::Punctuator, false, false, static_cast<uint8_t>(PreprocessingOpOrPunc::Caret), 1},
-            {SyntaxPatternItem::What::Nonterminal, false, true, 0, 2, AndExpression::accepts},
+            {.what=SyntaxPatternItem::What::Nonterminal, .optional=false, .token=true, .value=0, .slot=0, .accepts=ExclusiveOrExpression::accepts},
+            {.what=SyntaxPatternItem::What::Punctuator, .optional=false, .token=false, .value=static_cast<uint8_t>(PreprocessingOpOrPunc::Caret), .slot=1},
+            {.what=SyntaxPatternItem::What::Nonterminal, .optional=false, .token=true, .value=0, .slot=2, .accepts=AndExpression::accepts},
         };
         static const SyntaxPatternItem *const alternatives[] = {a0};
         static const uint32_t counts[] = {3};
@@ -16121,13 +16121,13 @@ struct FoldExpressionBinaryFold : SyntaxAlternative<4> {
     explicit FoldExpressionBinaryFold(SyntaxRef n)
     {
         static const SyntaxPatternItem a0[] = {
-            {SyntaxPatternItem::What::Punctuator, false, false, static_cast<uint8_t>(PreprocessingOpOrPunc::LeftParenthesis), -1},
-            {SyntaxPatternItem::What::Nonterminal, false, true, 0, 0, CastExpression::accepts},
-            {SyntaxPatternItem::What::PunctuatorAny, false, false, 0, 1},
-            {SyntaxPatternItem::What::Punctuator, false, false, static_cast<uint8_t>(PreprocessingOpOrPunc::Ellipsis), -1},
-            {SyntaxPatternItem::What::PunctuatorAny, false, false, 0, 2},
-            {SyntaxPatternItem::What::Nonterminal, false, true, 0, 3, CastExpression::accepts},
-            {SyntaxPatternItem::What::Punctuator, false, false, static_cast<uint8_t>(PreprocessingOpOrPunc::RightParenthesis), -1},
+            {.what=SyntaxPatternItem::What::Punctuator, .optional=false, .token=false, .value=static_cast<uint8_t>(PreprocessingOpOrPunc::LeftParenthesis), .slot=-1},
+            {.what=SyntaxPatternItem::What::Nonterminal, .optional=false, .token=true, .value=0, .slot=0, .accepts=CastExpression::accepts},
+            {.what=SyntaxPatternItem::What::PunctuatorAny, .optional=false, .token=false, .value=0, .slot=1},
+            {.what=SyntaxPatternItem::What::Punctuator, .optional=false, .token=false, .value=static_cast<uint8_t>(PreprocessingOpOrPunc::Ellipsis), .slot=-1},
+            {.what=SyntaxPatternItem::What::PunctuatorAny, .optional=false, .token=false, .value=0, .slot=2},
+            {.what=SyntaxPatternItem::What::Nonterminal, .optional=false, .token=true, .value=0, .slot=3, .accepts=CastExpression::accepts},
+            {.what=SyntaxPatternItem::What::Punctuator, .optional=false, .token=false, .value=static_cast<uint8_t>(PreprocessingOpOrPunc::RightParenthesis), .slot=-1},
         };
         static const SyntaxPatternItem *const alternatives[] = {a0};
         static const uint32_t counts[] = {7};
@@ -16163,11 +16163,11 @@ struct FoldExpressionUnaryLeftFold : SyntaxAlternative<2> {
     explicit FoldExpressionUnaryLeftFold(SyntaxRef n)
     {
         static const SyntaxPatternItem a0[] = {
-            {SyntaxPatternItem::What::Punctuator, false, false, static_cast<uint8_t>(PreprocessingOpOrPunc::LeftParenthesis), -1},
-            {SyntaxPatternItem::What::Punctuator, false, false, static_cast<uint8_t>(PreprocessingOpOrPunc::Ellipsis), -1},
-            {SyntaxPatternItem::What::PunctuatorAny, false, false, 0, 0},
-            {SyntaxPatternItem::What::Nonterminal, false, true, 0, 1, CastExpression::accepts},
-            {SyntaxPatternItem::What::Punctuator, false, false, static_cast<uint8_t>(PreprocessingOpOrPunc::RightParenthesis), -1},
+            {.what=SyntaxPatternItem::What::Punctuator, .optional=false, .token=false, .value=static_cast<uint8_t>(PreprocessingOpOrPunc::LeftParenthesis), .slot=-1},
+            {.what=SyntaxPatternItem::What::Punctuator, .optional=false, .token=false, .value=static_cast<uint8_t>(PreprocessingOpOrPunc::Ellipsis), .slot=-1},
+            {.what=SyntaxPatternItem::What::PunctuatorAny, .optional=false, .token=false, .value=0, .slot=0},
+            {.what=SyntaxPatternItem::What::Nonterminal, .optional=false, .token=true, .value=0, .slot=1, .accepts=CastExpression::accepts},
+            {.what=SyntaxPatternItem::What::Punctuator, .optional=false, .token=false, .value=static_cast<uint8_t>(PreprocessingOpOrPunc::RightParenthesis), .slot=-1},
         };
         static const SyntaxPatternItem *const alternatives[] = {a0};
         static const uint32_t counts[] = {5};
@@ -16195,11 +16195,11 @@ struct FoldExpressionUnaryRightFold : SyntaxAlternative<2> {
     explicit FoldExpressionUnaryRightFold(SyntaxRef n)
     {
         static const SyntaxPatternItem a0[] = {
-            {SyntaxPatternItem::What::Punctuator, false, false, static_cast<uint8_t>(PreprocessingOpOrPunc::LeftParenthesis), -1},
-            {SyntaxPatternItem::What::Nonterminal, false, true, 0, 0, CastExpression::accepts},
-            {SyntaxPatternItem::What::PunctuatorAny, false, false, 0, 1},
-            {SyntaxPatternItem::What::Punctuator, false, false, static_cast<uint8_t>(PreprocessingOpOrPunc::Ellipsis), -1},
-            {SyntaxPatternItem::What::Punctuator, false, false, static_cast<uint8_t>(PreprocessingOpOrPunc::RightParenthesis), -1},
+            {.what=SyntaxPatternItem::What::Punctuator, .optional=false, .token=false, .value=static_cast<uint8_t>(PreprocessingOpOrPunc::LeftParenthesis), .slot=-1},
+            {.what=SyntaxPatternItem::What::Nonterminal, .optional=false, .token=true, .value=0, .slot=0, .accepts=CastExpression::accepts},
+            {.what=SyntaxPatternItem::What::PunctuatorAny, .optional=false, .token=false, .value=0, .slot=1},
+            {.what=SyntaxPatternItem::What::Punctuator, .optional=false, .token=false, .value=static_cast<uint8_t>(PreprocessingOpOrPunc::Ellipsis), .slot=-1},
+            {.what=SyntaxPatternItem::What::Punctuator, .optional=false, .token=false, .value=static_cast<uint8_t>(PreprocessingOpOrPunc::RightParenthesis), .slot=-1},
         };
         static const SyntaxPatternItem *const alternatives[] = {a0};
         static const uint32_t counts[] = {5};
@@ -16227,9 +16227,9 @@ struct InclusiveOrOperationBinary : SyntaxAlternative<3> {
     explicit InclusiveOrOperationBinary(SyntaxRef n)
     {
         static const SyntaxPatternItem a0[] = {
-            {SyntaxPatternItem::What::Nonterminal, false, true, 0, 0, InclusiveOrExpression::accepts},
-            {SyntaxPatternItem::What::Punctuator, false, false, static_cast<uint8_t>(PreprocessingOpOrPunc::Bar), 1},
-            {SyntaxPatternItem::What::Nonterminal, false, true, 0, 2, ExclusiveOrExpression::accepts},
+            {.what=SyntaxPatternItem::What::Nonterminal, .optional=false, .token=true, .value=0, .slot=0, .accepts=InclusiveOrExpression::accepts},
+            {.what=SyntaxPatternItem::What::Punctuator, .optional=false, .token=false, .value=static_cast<uint8_t>(PreprocessingOpOrPunc::Bar), .slot=1},
+            {.what=SyntaxPatternItem::What::Nonterminal, .optional=false, .token=true, .value=0, .slot=2, .accepts=ExclusiveOrExpression::accepts},
         };
         static const SyntaxPatternItem *const alternatives[] = {a0};
         static const uint32_t counts[] = {3};
@@ -16261,9 +16261,9 @@ struct LogicalAndOperationBinary : SyntaxAlternative<3> {
     explicit LogicalAndOperationBinary(SyntaxRef n)
     {
         static const SyntaxPatternItem a0[] = {
-            {SyntaxPatternItem::What::Nonterminal, false, true, 0, 0, LogicalAndExpression::accepts},
-            {SyntaxPatternItem::What::Punctuator, false, false, static_cast<uint8_t>(PreprocessingOpOrPunc::AmpersandAmpersand), 1},
-            {SyntaxPatternItem::What::Nonterminal, false, true, 0, 2, InclusiveOrExpression::accepts},
+            {.what=SyntaxPatternItem::What::Nonterminal, .optional=false, .token=true, .value=0, .slot=0, .accepts=LogicalAndExpression::accepts},
+            {.what=SyntaxPatternItem::What::Punctuator, .optional=false, .token=false, .value=static_cast<uint8_t>(PreprocessingOpOrPunc::AmpersandAmpersand), .slot=1},
+            {.what=SyntaxPatternItem::What::Nonterminal, .optional=false, .token=true, .value=0, .slot=2, .accepts=InclusiveOrExpression::accepts},
         };
         static const SyntaxPatternItem *const alternatives[] = {a0};
         static const uint32_t counts[] = {3};
@@ -16295,9 +16295,9 @@ struct LogicalOrOperationBinary : SyntaxAlternative<3> {
     explicit LogicalOrOperationBinary(SyntaxRef n)
     {
         static const SyntaxPatternItem a0[] = {
-            {SyntaxPatternItem::What::Nonterminal, false, true, 0, 0, LogicalOrExpression::accepts},
-            {SyntaxPatternItem::What::Punctuator, false, false, static_cast<uint8_t>(PreprocessingOpOrPunc::BarBar), 1},
-            {SyntaxPatternItem::What::Nonterminal, false, true, 0, 2, LogicalAndExpression::accepts},
+            {.what=SyntaxPatternItem::What::Nonterminal, .optional=false, .token=true, .value=0, .slot=0, .accepts=LogicalOrExpression::accepts},
+            {.what=SyntaxPatternItem::What::Punctuator, .optional=false, .token=false, .value=static_cast<uint8_t>(PreprocessingOpOrPunc::BarBar), .slot=1},
+            {.what=SyntaxPatternItem::What::Nonterminal, .optional=false, .token=true, .value=0, .slot=2, .accepts=LogicalAndExpression::accepts},
         };
         static const SyntaxPatternItem *const alternatives[] = {a0};
         static const uint32_t counts[] = {3};
@@ -16329,8 +16329,8 @@ struct MemInitializerBraced : SyntaxAlternative<2> {
     explicit MemInitializerBraced(SyntaxRef n)
     {
         static const SyntaxPatternItem a0[] = {
-            {SyntaxPatternItem::What::Nonterminal, false, true, 0, 0, *+[](SyntaxKind k) { return MemInitializerId::accepts(k) || k == SyntaxKind::PlaceholderTypeSpecifier; }},
-            {SyntaxPatternItem::What::Nonterminal, false, false, 0, 1, *+[](SyntaxKind k) { return BracedInitList::accepts(k) || k == SyntaxKind::PlaceholderTypeSpecifier; }},
+            {.what=SyntaxPatternItem::What::Nonterminal, .optional=false, .token=true, .value=0, .slot=0, .accepts=*+[](SyntaxKind k) { return MemInitializerId::accepts(k) || k == SyntaxKind::PlaceholderTypeSpecifier; }},
+            {.what=SyntaxPatternItem::What::Nonterminal, .optional=false, .token=false, .value=0, .slot=1, .accepts=*+[](SyntaxKind k) { return BracedInitList::accepts(k) || k == SyntaxKind::PlaceholderTypeSpecifier; }},
         };
         static const SyntaxPatternItem *const alternatives[] = {a0};
         static const uint32_t counts[] = {2};
@@ -16358,10 +16358,10 @@ struct MemInitializerParenthesized : SyntaxAlternative<2> {
     explicit MemInitializerParenthesized(SyntaxRef n)
     {
         static const SyntaxPatternItem a0[] = {
-            {SyntaxPatternItem::What::Nonterminal, false, true, 0, 0, *+[](SyntaxKind k) { return MemInitializerId::accepts(k) || k == SyntaxKind::PlaceholderTypeSpecifier; }},
-            {SyntaxPatternItem::What::Punctuator, false, false, static_cast<uint8_t>(PreprocessingOpOrPunc::LeftParenthesis), -1},
-            {SyntaxPatternItem::What::Nonterminal, true, true, 0, 1, *+[](SyntaxKind k) { return ExpressionList::accepts(k) || k == SyntaxKind::PlaceholderTypeSpecifier; }},
-            {SyntaxPatternItem::What::Punctuator, false, false, static_cast<uint8_t>(PreprocessingOpOrPunc::RightParenthesis), -1},
+            {.what=SyntaxPatternItem::What::Nonterminal, .optional=false, .token=true, .value=0, .slot=0, .accepts=*+[](SyntaxKind k) { return MemInitializerId::accepts(k) || k == SyntaxKind::PlaceholderTypeSpecifier; }},
+            {.what=SyntaxPatternItem::What::Punctuator, .optional=false, .token=false, .value=static_cast<uint8_t>(PreprocessingOpOrPunc::LeftParenthesis), .slot=-1},
+            {.what=SyntaxPatternItem::What::Nonterminal, .optional=true, .token=true, .value=0, .slot=1, .accepts=*+[](SyntaxKind k) { return ExpressionList::accepts(k) || k == SyntaxKind::PlaceholderTypeSpecifier; }},
+            {.what=SyntaxPatternItem::What::Punctuator, .optional=false, .token=false, .value=static_cast<uint8_t>(PreprocessingOpOrPunc::RightParenthesis), .slot=-1},
         };
         static const SyntaxPatternItem *const alternatives[] = {a0};
         static const uint32_t counts[] = {4};
@@ -16389,19 +16389,19 @@ struct MultiplicativeOperationBinary : SyntaxAlternative<3> {
     explicit MultiplicativeOperationBinary(SyntaxRef n)
     {
         static const SyntaxPatternItem a0[] = {
-            {SyntaxPatternItem::What::Nonterminal, false, true, 0, 0, MultiplicativeExpression::accepts},
-            {SyntaxPatternItem::What::Punctuator, false, false, static_cast<uint8_t>(PreprocessingOpOrPunc::Star), 1},
-            {SyntaxPatternItem::What::Nonterminal, false, true, 0, 2, PmExpression::accepts},
+            {.what=SyntaxPatternItem::What::Nonterminal, .optional=false, .token=true, .value=0, .slot=0, .accepts=MultiplicativeExpression::accepts},
+            {.what=SyntaxPatternItem::What::Punctuator, .optional=false, .token=false, .value=static_cast<uint8_t>(PreprocessingOpOrPunc::Star), .slot=1},
+            {.what=SyntaxPatternItem::What::Nonterminal, .optional=false, .token=true, .value=0, .slot=2, .accepts=PmExpression::accepts},
         };
         static const SyntaxPatternItem a1[] = {
-            {SyntaxPatternItem::What::Nonterminal, false, true, 0, 0, MultiplicativeExpression::accepts},
-            {SyntaxPatternItem::What::Punctuator, false, false, static_cast<uint8_t>(PreprocessingOpOrPunc::Slash), 1},
-            {SyntaxPatternItem::What::Nonterminal, false, true, 0, 2, PmExpression::accepts},
+            {.what=SyntaxPatternItem::What::Nonterminal, .optional=false, .token=true, .value=0, .slot=0, .accepts=MultiplicativeExpression::accepts},
+            {.what=SyntaxPatternItem::What::Punctuator, .optional=false, .token=false, .value=static_cast<uint8_t>(PreprocessingOpOrPunc::Slash), .slot=1},
+            {.what=SyntaxPatternItem::What::Nonterminal, .optional=false, .token=true, .value=0, .slot=2, .accepts=PmExpression::accepts},
         };
         static const SyntaxPatternItem a2[] = {
-            {SyntaxPatternItem::What::Nonterminal, false, true, 0, 0, MultiplicativeExpression::accepts},
-            {SyntaxPatternItem::What::Punctuator, false, false, static_cast<uint8_t>(PreprocessingOpOrPunc::Percent), 1},
-            {SyntaxPatternItem::What::Nonterminal, false, true, 0, 2, PmExpression::accepts},
+            {.what=SyntaxPatternItem::What::Nonterminal, .optional=false, .token=true, .value=0, .slot=0, .accepts=MultiplicativeExpression::accepts},
+            {.what=SyntaxPatternItem::What::Punctuator, .optional=false, .token=false, .value=static_cast<uint8_t>(PreprocessingOpOrPunc::Percent), .slot=1},
+            {.what=SyntaxPatternItem::What::Nonterminal, .optional=false, .token=true, .value=0, .slot=2, .accepts=PmExpression::accepts},
         };
         static const SyntaxPatternItem *const alternatives[] = {a0, a1, a2};
         static const uint32_t counts[] = {3, 3, 3};
@@ -16433,9 +16433,9 @@ struct ParenthesizedOrThisParenthesized : SyntaxAlternative<1> {
     explicit ParenthesizedOrThisParenthesized(SyntaxRef n)
     {
         static const SyntaxPatternItem a0[] = {
-            {SyntaxPatternItem::What::Punctuator, false, false, static_cast<uint8_t>(PreprocessingOpOrPunc::LeftParenthesis), -1},
-            {SyntaxPatternItem::What::Nonterminal, false, true, 0, 0, Expression::accepts},
-            {SyntaxPatternItem::What::Punctuator, false, false, static_cast<uint8_t>(PreprocessingOpOrPunc::RightParenthesis), -1},
+            {.what=SyntaxPatternItem::What::Punctuator, .optional=false, .token=false, .value=static_cast<uint8_t>(PreprocessingOpOrPunc::LeftParenthesis), .slot=-1},
+            {.what=SyntaxPatternItem::What::Nonterminal, .optional=false, .token=true, .value=0, .slot=0, .accepts=Expression::accepts},
+            {.what=SyntaxPatternItem::What::Punctuator, .optional=false, .token=false, .value=static_cast<uint8_t>(PreprocessingOpOrPunc::RightParenthesis), .slot=-1},
         };
         static const SyntaxPatternItem *const alternatives[] = {a0};
         static const uint32_t counts[] = {3};
@@ -16459,9 +16459,9 @@ struct ParenthesizedOrThisStatementExpression : SyntaxAlternative<1> {
     explicit ParenthesizedOrThisStatementExpression(SyntaxRef n)
     {
         static const SyntaxPatternItem a0[] = {
-            {SyntaxPatternItem::What::Punctuator, false, false, static_cast<uint8_t>(PreprocessingOpOrPunc::LeftParenthesis), -1},
-            {SyntaxPatternItem::What::Nonterminal, false, false, 0, 0, CompoundStatement::accepts},
-            {SyntaxPatternItem::What::Punctuator, false, false, static_cast<uint8_t>(PreprocessingOpOrPunc::RightParenthesis), -1},
+            {.what=SyntaxPatternItem::What::Punctuator, .optional=false, .token=false, .value=static_cast<uint8_t>(PreprocessingOpOrPunc::LeftParenthesis), .slot=-1},
+            {.what=SyntaxPatternItem::What::Nonterminal, .optional=false, .token=false, .value=0, .slot=0, .accepts=CompoundStatement::accepts},
+            {.what=SyntaxPatternItem::What::Punctuator, .optional=false, .token=false, .value=static_cast<uint8_t>(PreprocessingOpOrPunc::RightParenthesis), .slot=-1},
         };
         static const SyntaxPatternItem *const alternatives[] = {a0};
         static const uint32_t counts[] = {3};
@@ -16485,14 +16485,14 @@ struct PointerToMemberOperationBinary : SyntaxAlternative<3> {
     explicit PointerToMemberOperationBinary(SyntaxRef n)
     {
         static const SyntaxPatternItem a0[] = {
-            {SyntaxPatternItem::What::Nonterminal, false, true, 0, 0, PmExpression::accepts},
-            {SyntaxPatternItem::What::Punctuator, false, false, static_cast<uint8_t>(PreprocessingOpOrPunc::DotStar), 1},
-            {SyntaxPatternItem::What::Nonterminal, false, true, 0, 2, CastExpression::accepts},
+            {.what=SyntaxPatternItem::What::Nonterminal, .optional=false, .token=true, .value=0, .slot=0, .accepts=PmExpression::accepts},
+            {.what=SyntaxPatternItem::What::Punctuator, .optional=false, .token=false, .value=static_cast<uint8_t>(PreprocessingOpOrPunc::DotStar), .slot=1},
+            {.what=SyntaxPatternItem::What::Nonterminal, .optional=false, .token=true, .value=0, .slot=2, .accepts=CastExpression::accepts},
         };
         static const SyntaxPatternItem a1[] = {
-            {SyntaxPatternItem::What::Nonterminal, false, true, 0, 0, PmExpression::accepts},
-            {SyntaxPatternItem::What::Punctuator, false, false, static_cast<uint8_t>(PreprocessingOpOrPunc::ArrowStar), 1},
-            {SyntaxPatternItem::What::Nonterminal, false, true, 0, 2, CastExpression::accepts},
+            {.what=SyntaxPatternItem::What::Nonterminal, .optional=false, .token=true, .value=0, .slot=0, .accepts=PmExpression::accepts},
+            {.what=SyntaxPatternItem::What::Punctuator, .optional=false, .token=false, .value=static_cast<uint8_t>(PreprocessingOpOrPunc::ArrowStar), .slot=1},
+            {.what=SyntaxPatternItem::What::Nonterminal, .optional=false, .token=true, .value=0, .slot=2, .accepts=CastExpression::accepts},
         };
         static const SyntaxPatternItem *const alternatives[] = {a0, a1};
         static const uint32_t counts[] = {3, 3};
@@ -16524,10 +16524,10 @@ struct PostfixOperationCall : SyntaxAlternative<3> {
     explicit PostfixOperationCall(SyntaxRef n)
     {
         static const SyntaxPatternItem a0[] = {
-            {SyntaxPatternItem::What::Nonterminal, false, true, 0, 0, PostfixExpression::accepts},
-            {SyntaxPatternItem::What::Punctuator, false, false, static_cast<uint8_t>(PreprocessingOpOrPunc::LeftParenthesis), 1},
-            {SyntaxPatternItem::What::Nonterminal, true, true, 0, 2, ExpressionList::accepts},
-            {SyntaxPatternItem::What::Punctuator, false, false, static_cast<uint8_t>(PreprocessingOpOrPunc::RightParenthesis), -1},
+            {.what=SyntaxPatternItem::What::Nonterminal, .optional=false, .token=true, .value=0, .slot=0, .accepts=PostfixExpression::accepts},
+            {.what=SyntaxPatternItem::What::Punctuator, .optional=false, .token=false, .value=static_cast<uint8_t>(PreprocessingOpOrPunc::LeftParenthesis), .slot=1},
+            {.what=SyntaxPatternItem::What::Nonterminal, .optional=true, .token=true, .value=0, .slot=2, .accepts=ExpressionList::accepts},
+            {.what=SyntaxPatternItem::What::Punctuator, .optional=false, .token=false, .value=static_cast<uint8_t>(PreprocessingOpOrPunc::RightParenthesis), .slot=-1},
         };
         static const SyntaxPatternItem *const alternatives[] = {a0};
         static const uint32_t counts[] = {4};
@@ -16559,12 +16559,12 @@ struct PostfixOperationIncrement : SyntaxAlternative<2> {
     explicit PostfixOperationIncrement(SyntaxRef n)
     {
         static const SyntaxPatternItem a0[] = {
-            {SyntaxPatternItem::What::Nonterminal, false, true, 0, 0, PostfixExpression::accepts},
-            {SyntaxPatternItem::What::Punctuator, false, false, static_cast<uint8_t>(PreprocessingOpOrPunc::PlusPlus), 1},
+            {.what=SyntaxPatternItem::What::Nonterminal, .optional=false, .token=true, .value=0, .slot=0, .accepts=PostfixExpression::accepts},
+            {.what=SyntaxPatternItem::What::Punctuator, .optional=false, .token=false, .value=static_cast<uint8_t>(PreprocessingOpOrPunc::PlusPlus), .slot=1},
         };
         static const SyntaxPatternItem a1[] = {
-            {SyntaxPatternItem::What::Nonterminal, false, true, 0, 0, PostfixExpression::accepts},
-            {SyntaxPatternItem::What::Punctuator, false, false, static_cast<uint8_t>(PreprocessingOpOrPunc::MinusMinus), 1},
+            {.what=SyntaxPatternItem::What::Nonterminal, .optional=false, .token=true, .value=0, .slot=0, .accepts=PostfixExpression::accepts},
+            {.what=SyntaxPatternItem::What::Punctuator, .optional=false, .token=false, .value=static_cast<uint8_t>(PreprocessingOpOrPunc::MinusMinus), .slot=1},
         };
         static const SyntaxPatternItem *const alternatives[] = {a0, a1};
         static const uint32_t counts[] = {2, 2};
@@ -16592,16 +16592,16 @@ struct PostfixOperationMemberAccess : SyntaxAlternative<4> {
     explicit PostfixOperationMemberAccess(SyntaxRef n)
     {
         static const SyntaxPatternItem a0[] = {
-            {SyntaxPatternItem::What::Nonterminal, false, true, 0, 0, PostfixExpression::accepts},
-            {SyntaxPatternItem::What::Punctuator, false, false, static_cast<uint8_t>(PreprocessingOpOrPunc::Dot), 1},
-            {SyntaxPatternItem::What::Keyword, true, false, static_cast<uint8_t>(StandardKeyword::Template), 2},
-            {SyntaxPatternItem::What::Nonterminal, false, true, 0, 3, IdExpression::accepts},
+            {.what=SyntaxPatternItem::What::Nonterminal, .optional=false, .token=true, .value=0, .slot=0, .accepts=PostfixExpression::accepts},
+            {.what=SyntaxPatternItem::What::Punctuator, .optional=false, .token=false, .value=static_cast<uint8_t>(PreprocessingOpOrPunc::Dot), .slot=1},
+            {.what=SyntaxPatternItem::What::Keyword, .optional=true, .token=false, .value=static_cast<uint8_t>(StandardKeyword::Template), .slot=2},
+            {.what=SyntaxPatternItem::What::Nonterminal, .optional=false, .token=true, .value=0, .slot=3, .accepts=IdExpression::accepts},
         };
         static const SyntaxPatternItem a1[] = {
-            {SyntaxPatternItem::What::Nonterminal, false, true, 0, 0, PostfixExpression::accepts},
-            {SyntaxPatternItem::What::Punctuator, false, false, static_cast<uint8_t>(PreprocessingOpOrPunc::Arrow), 1},
-            {SyntaxPatternItem::What::Keyword, true, false, static_cast<uint8_t>(StandardKeyword::Template), 2},
-            {SyntaxPatternItem::What::Nonterminal, false, true, 0, 3, IdExpression::accepts},
+            {.what=SyntaxPatternItem::What::Nonterminal, .optional=false, .token=true, .value=0, .slot=0, .accepts=PostfixExpression::accepts},
+            {.what=SyntaxPatternItem::What::Punctuator, .optional=false, .token=false, .value=static_cast<uint8_t>(PreprocessingOpOrPunc::Arrow), .slot=1},
+            {.what=SyntaxPatternItem::What::Keyword, .optional=true, .token=false, .value=static_cast<uint8_t>(StandardKeyword::Template), .slot=2},
+            {.what=SyntaxPatternItem::What::Nonterminal, .optional=false, .token=true, .value=0, .slot=3, .accepts=IdExpression::accepts},
         };
         static const SyntaxPatternItem *const alternatives[] = {a0, a1};
         static const uint32_t counts[] = {4, 4};
@@ -16637,40 +16637,40 @@ struct PostfixOperationNamedCast : SyntaxAlternative<3> {
     explicit PostfixOperationNamedCast(SyntaxRef n)
     {
         static const SyntaxPatternItem a0[] = {
-            {SyntaxPatternItem::What::Keyword, false, false, static_cast<uint8_t>(StandardKeyword::DynamicCast), 0},
-            {SyntaxPatternItem::What::Punctuator, false, false, static_cast<uint8_t>(PreprocessingOpOrPunc::Less), -1},
-            {SyntaxPatternItem::What::Nonterminal, false, true, 0, 1, TypeId::accepts},
-            {SyntaxPatternItem::What::Punctuator, false, false, static_cast<uint8_t>(PreprocessingOpOrPunc::Greater), -1},
-            {SyntaxPatternItem::What::Punctuator, false, false, static_cast<uint8_t>(PreprocessingOpOrPunc::LeftParenthesis), -1},
-            {SyntaxPatternItem::What::Nonterminal, false, true, 0, 2, Expression::accepts},
-            {SyntaxPatternItem::What::Punctuator, false, false, static_cast<uint8_t>(PreprocessingOpOrPunc::RightParenthesis), -1},
+            {.what=SyntaxPatternItem::What::Keyword, .optional=false, .token=false, .value=static_cast<uint8_t>(StandardKeyword::DynamicCast), .slot=0},
+            {.what=SyntaxPatternItem::What::Punctuator, .optional=false, .token=false, .value=static_cast<uint8_t>(PreprocessingOpOrPunc::Less), .slot=-1},
+            {.what=SyntaxPatternItem::What::Nonterminal, .optional=false, .token=true, .value=0, .slot=1, .accepts=TypeId::accepts},
+            {.what=SyntaxPatternItem::What::Punctuator, .optional=false, .token=false, .value=static_cast<uint8_t>(PreprocessingOpOrPunc::Greater), .slot=-1},
+            {.what=SyntaxPatternItem::What::Punctuator, .optional=false, .token=false, .value=static_cast<uint8_t>(PreprocessingOpOrPunc::LeftParenthesis), .slot=-1},
+            {.what=SyntaxPatternItem::What::Nonterminal, .optional=false, .token=true, .value=0, .slot=2, .accepts=Expression::accepts},
+            {.what=SyntaxPatternItem::What::Punctuator, .optional=false, .token=false, .value=static_cast<uint8_t>(PreprocessingOpOrPunc::RightParenthesis), .slot=-1},
         };
         static const SyntaxPatternItem a1[] = {
-            {SyntaxPatternItem::What::Keyword, false, false, static_cast<uint8_t>(StandardKeyword::StaticCast), 0},
-            {SyntaxPatternItem::What::Punctuator, false, false, static_cast<uint8_t>(PreprocessingOpOrPunc::Less), -1},
-            {SyntaxPatternItem::What::Nonterminal, false, true, 0, 1, TypeId::accepts},
-            {SyntaxPatternItem::What::Punctuator, false, false, static_cast<uint8_t>(PreprocessingOpOrPunc::Greater), -1},
-            {SyntaxPatternItem::What::Punctuator, false, false, static_cast<uint8_t>(PreprocessingOpOrPunc::LeftParenthesis), -1},
-            {SyntaxPatternItem::What::Nonterminal, false, true, 0, 2, Expression::accepts},
-            {SyntaxPatternItem::What::Punctuator, false, false, static_cast<uint8_t>(PreprocessingOpOrPunc::RightParenthesis), -1},
+            {.what=SyntaxPatternItem::What::Keyword, .optional=false, .token=false, .value=static_cast<uint8_t>(StandardKeyword::StaticCast), .slot=0},
+            {.what=SyntaxPatternItem::What::Punctuator, .optional=false, .token=false, .value=static_cast<uint8_t>(PreprocessingOpOrPunc::Less), .slot=-1},
+            {.what=SyntaxPatternItem::What::Nonterminal, .optional=false, .token=true, .value=0, .slot=1, .accepts=TypeId::accepts},
+            {.what=SyntaxPatternItem::What::Punctuator, .optional=false, .token=false, .value=static_cast<uint8_t>(PreprocessingOpOrPunc::Greater), .slot=-1},
+            {.what=SyntaxPatternItem::What::Punctuator, .optional=false, .token=false, .value=static_cast<uint8_t>(PreprocessingOpOrPunc::LeftParenthesis), .slot=-1},
+            {.what=SyntaxPatternItem::What::Nonterminal, .optional=false, .token=true, .value=0, .slot=2, .accepts=Expression::accepts},
+            {.what=SyntaxPatternItem::What::Punctuator, .optional=false, .token=false, .value=static_cast<uint8_t>(PreprocessingOpOrPunc::RightParenthesis), .slot=-1},
         };
         static const SyntaxPatternItem a2[] = {
-            {SyntaxPatternItem::What::Keyword, false, false, static_cast<uint8_t>(StandardKeyword::ReinterpretCast), 0},
-            {SyntaxPatternItem::What::Punctuator, false, false, static_cast<uint8_t>(PreprocessingOpOrPunc::Less), -1},
-            {SyntaxPatternItem::What::Nonterminal, false, true, 0, 1, TypeId::accepts},
-            {SyntaxPatternItem::What::Punctuator, false, false, static_cast<uint8_t>(PreprocessingOpOrPunc::Greater), -1},
-            {SyntaxPatternItem::What::Punctuator, false, false, static_cast<uint8_t>(PreprocessingOpOrPunc::LeftParenthesis), -1},
-            {SyntaxPatternItem::What::Nonterminal, false, true, 0, 2, Expression::accepts},
-            {SyntaxPatternItem::What::Punctuator, false, false, static_cast<uint8_t>(PreprocessingOpOrPunc::RightParenthesis), -1},
+            {.what=SyntaxPatternItem::What::Keyword, .optional=false, .token=false, .value=static_cast<uint8_t>(StandardKeyword::ReinterpretCast), .slot=0},
+            {.what=SyntaxPatternItem::What::Punctuator, .optional=false, .token=false, .value=static_cast<uint8_t>(PreprocessingOpOrPunc::Less), .slot=-1},
+            {.what=SyntaxPatternItem::What::Nonterminal, .optional=false, .token=true, .value=0, .slot=1, .accepts=TypeId::accepts},
+            {.what=SyntaxPatternItem::What::Punctuator, .optional=false, .token=false, .value=static_cast<uint8_t>(PreprocessingOpOrPunc::Greater), .slot=-1},
+            {.what=SyntaxPatternItem::What::Punctuator, .optional=false, .token=false, .value=static_cast<uint8_t>(PreprocessingOpOrPunc::LeftParenthesis), .slot=-1},
+            {.what=SyntaxPatternItem::What::Nonterminal, .optional=false, .token=true, .value=0, .slot=2, .accepts=Expression::accepts},
+            {.what=SyntaxPatternItem::What::Punctuator, .optional=false, .token=false, .value=static_cast<uint8_t>(PreprocessingOpOrPunc::RightParenthesis), .slot=-1},
         };
         static const SyntaxPatternItem a3[] = {
-            {SyntaxPatternItem::What::Keyword, false, false, static_cast<uint8_t>(StandardKeyword::ConstCast), 0},
-            {SyntaxPatternItem::What::Punctuator, false, false, static_cast<uint8_t>(PreprocessingOpOrPunc::Less), -1},
-            {SyntaxPatternItem::What::Nonterminal, false, true, 0, 1, TypeId::accepts},
-            {SyntaxPatternItem::What::Punctuator, false, false, static_cast<uint8_t>(PreprocessingOpOrPunc::Greater), -1},
-            {SyntaxPatternItem::What::Punctuator, false, false, static_cast<uint8_t>(PreprocessingOpOrPunc::LeftParenthesis), -1},
-            {SyntaxPatternItem::What::Nonterminal, false, true, 0, 2, Expression::accepts},
-            {SyntaxPatternItem::What::Punctuator, false, false, static_cast<uint8_t>(PreprocessingOpOrPunc::RightParenthesis), -1},
+            {.what=SyntaxPatternItem::What::Keyword, .optional=false, .token=false, .value=static_cast<uint8_t>(StandardKeyword::ConstCast), .slot=0},
+            {.what=SyntaxPatternItem::What::Punctuator, .optional=false, .token=false, .value=static_cast<uint8_t>(PreprocessingOpOrPunc::Less), .slot=-1},
+            {.what=SyntaxPatternItem::What::Nonterminal, .optional=false, .token=true, .value=0, .slot=1, .accepts=TypeId::accepts},
+            {.what=SyntaxPatternItem::What::Punctuator, .optional=false, .token=false, .value=static_cast<uint8_t>(PreprocessingOpOrPunc::Greater), .slot=-1},
+            {.what=SyntaxPatternItem::What::Punctuator, .optional=false, .token=false, .value=static_cast<uint8_t>(PreprocessingOpOrPunc::LeftParenthesis), .slot=-1},
+            {.what=SyntaxPatternItem::What::Nonterminal, .optional=false, .token=true, .value=0, .slot=2, .accepts=Expression::accepts},
+            {.what=SyntaxPatternItem::What::Punctuator, .optional=false, .token=false, .value=static_cast<uint8_t>(PreprocessingOpOrPunc::RightParenthesis), .slot=-1},
         };
         static const SyntaxPatternItem *const alternatives[] = {a0, a1, a2, a3};
         static const uint32_t counts[] = {7, 7, 7, 7};
@@ -16702,16 +16702,16 @@ struct PostfixOperationSubscript : SyntaxAlternative<3> {
     explicit PostfixOperationSubscript(SyntaxRef n)
     {
         static const SyntaxPatternItem a0[] = {
-            {SyntaxPatternItem::What::Nonterminal, false, true, 0, 0, PostfixExpression::accepts},
-            {SyntaxPatternItem::What::Punctuator, false, false, static_cast<uint8_t>(PreprocessingOpOrPunc::LeftBracket), 1},
-            {SyntaxPatternItem::What::Nonterminal, false, true, 0, 2, ExprOrBracedInitList::accepts},
-            {SyntaxPatternItem::What::Punctuator, false, false, static_cast<uint8_t>(PreprocessingOpOrPunc::RightBracket), -1},
+            {.what=SyntaxPatternItem::What::Nonterminal, .optional=false, .token=true, .value=0, .slot=0, .accepts=PostfixExpression::accepts},
+            {.what=SyntaxPatternItem::What::Punctuator, .optional=false, .token=false, .value=static_cast<uint8_t>(PreprocessingOpOrPunc::LeftBracket), .slot=1},
+            {.what=SyntaxPatternItem::What::Nonterminal, .optional=false, .token=true, .value=0, .slot=2, .accepts=ExprOrBracedInitList::accepts},
+            {.what=SyntaxPatternItem::What::Punctuator, .optional=false, .token=false, .value=static_cast<uint8_t>(PreprocessingOpOrPunc::RightBracket), .slot=-1},
         };
         static const SyntaxPatternItem a1[] = {
-            {SyntaxPatternItem::What::Nonterminal, false, true, 0, 0, PostfixExpression::accepts},
-            {SyntaxPatternItem::What::Punctuator, false, false, static_cast<uint8_t>(PreprocessingOpOrPunc::LeftBracket), 1},
-            {SyntaxPatternItem::What::Nonterminal, true, true, 0, 2, ExpressionList::accepts},
-            {SyntaxPatternItem::What::Punctuator, false, false, static_cast<uint8_t>(PreprocessingOpOrPunc::RightBracket), -1},
+            {.what=SyntaxPatternItem::What::Nonterminal, .optional=false, .token=true, .value=0, .slot=0, .accepts=PostfixExpression::accepts},
+            {.what=SyntaxPatternItem::What::Punctuator, .optional=false, .token=false, .value=static_cast<uint8_t>(PreprocessingOpOrPunc::LeftBracket), .slot=1},
+            {.what=SyntaxPatternItem::What::Nonterminal, .optional=true, .token=true, .value=0, .slot=2, .accepts=ExpressionList::accepts},
+            {.what=SyntaxPatternItem::What::Punctuator, .optional=false, .token=false, .value=static_cast<uint8_t>(PreprocessingOpOrPunc::RightBracket), .slot=-1},
         };
         static const SyntaxPatternItem *const alternatives[] = {a0, a1};
         static const uint32_t counts[] = {4, 4};
@@ -16743,24 +16743,24 @@ struct PostfixOperationTypeConversion : SyntaxAlternative<4> {
     explicit PostfixOperationTypeConversion(SyntaxRef n)
     {
         static const SyntaxPatternItem a0[] = {
-            {SyntaxPatternItem::What::Nonterminal, false, true, 0, 0, SimpleTypeSpecifier::accepts},
-            {SyntaxPatternItem::What::Punctuator, false, false, static_cast<uint8_t>(PreprocessingOpOrPunc::LeftParenthesis), 1},
-            {SyntaxPatternItem::What::Nonterminal, true, true, 0, 2, ExpressionList::accepts},
-            {SyntaxPatternItem::What::Punctuator, false, false, static_cast<uint8_t>(PreprocessingOpOrPunc::RightParenthesis), -1},
+            {.what=SyntaxPatternItem::What::Nonterminal, .optional=false, .token=true, .value=0, .slot=0, .accepts=SimpleTypeSpecifier::accepts},
+            {.what=SyntaxPatternItem::What::Punctuator, .optional=false, .token=false, .value=static_cast<uint8_t>(PreprocessingOpOrPunc::LeftParenthesis), .slot=1},
+            {.what=SyntaxPatternItem::What::Nonterminal, .optional=true, .token=true, .value=0, .slot=2, .accepts=ExpressionList::accepts},
+            {.what=SyntaxPatternItem::What::Punctuator, .optional=false, .token=false, .value=static_cast<uint8_t>(PreprocessingOpOrPunc::RightParenthesis), .slot=-1},
         };
         static const SyntaxPatternItem a1[] = {
-            {SyntaxPatternItem::What::Nonterminal, false, false, 0, 0, TypenameSpecifier::accepts},
-            {SyntaxPatternItem::What::Punctuator, false, false, static_cast<uint8_t>(PreprocessingOpOrPunc::LeftParenthesis), 1},
-            {SyntaxPatternItem::What::Nonterminal, true, true, 0, 2, ExpressionList::accepts},
-            {SyntaxPatternItem::What::Punctuator, false, false, static_cast<uint8_t>(PreprocessingOpOrPunc::RightParenthesis), -1},
+            {.what=SyntaxPatternItem::What::Nonterminal, .optional=false, .token=false, .value=0, .slot=0, .accepts=TypenameSpecifier::accepts},
+            {.what=SyntaxPatternItem::What::Punctuator, .optional=false, .token=false, .value=static_cast<uint8_t>(PreprocessingOpOrPunc::LeftParenthesis), .slot=1},
+            {.what=SyntaxPatternItem::What::Nonterminal, .optional=true, .token=true, .value=0, .slot=2, .accepts=ExpressionList::accepts},
+            {.what=SyntaxPatternItem::What::Punctuator, .optional=false, .token=false, .value=static_cast<uint8_t>(PreprocessingOpOrPunc::RightParenthesis), .slot=-1},
         };
         static const SyntaxPatternItem a2[] = {
-            {SyntaxPatternItem::What::Nonterminal, false, true, 0, 0, SimpleTypeSpecifier::accepts},
-            {SyntaxPatternItem::What::Nonterminal, false, false, 0, 3, BracedInitList::accepts},
+            {.what=SyntaxPatternItem::What::Nonterminal, .optional=false, .token=true, .value=0, .slot=0, .accepts=SimpleTypeSpecifier::accepts},
+            {.what=SyntaxPatternItem::What::Nonterminal, .optional=false, .token=false, .value=0, .slot=3, .accepts=BracedInitList::accepts},
         };
         static const SyntaxPatternItem a3[] = {
-            {SyntaxPatternItem::What::Nonterminal, false, false, 0, 0, TypenameSpecifier::accepts},
-            {SyntaxPatternItem::What::Nonterminal, false, false, 0, 3, BracedInitList::accepts},
+            {.what=SyntaxPatternItem::What::Nonterminal, .optional=false, .token=false, .value=0, .slot=0, .accepts=TypenameSpecifier::accepts},
+            {.what=SyntaxPatternItem::What::Nonterminal, .optional=false, .token=false, .value=0, .slot=3, .accepts=BracedInitList::accepts},
         };
         static const SyntaxPatternItem *const alternatives[] = {a0, a1, a2, a3};
         static const uint32_t counts[] = {4, 4, 2, 2};
@@ -16796,16 +16796,16 @@ struct PostfixOperationTypeidOperation : SyntaxAlternative<1> {
     explicit PostfixOperationTypeidOperation(SyntaxRef n)
     {
         static const SyntaxPatternItem a0[] = {
-            {SyntaxPatternItem::What::Keyword, false, false, static_cast<uint8_t>(StandardKeyword::Typeid), -1},
-            {SyntaxPatternItem::What::Punctuator, false, false, static_cast<uint8_t>(PreprocessingOpOrPunc::LeftParenthesis), -1},
-            {SyntaxPatternItem::What::Nonterminal, false, true, 0, 0, TypeId::accepts},
-            {SyntaxPatternItem::What::Punctuator, false, false, static_cast<uint8_t>(PreprocessingOpOrPunc::RightParenthesis), -1},
+            {.what=SyntaxPatternItem::What::Keyword, .optional=false, .token=false, .value=static_cast<uint8_t>(StandardKeyword::Typeid), .slot=-1},
+            {.what=SyntaxPatternItem::What::Punctuator, .optional=false, .token=false, .value=static_cast<uint8_t>(PreprocessingOpOrPunc::LeftParenthesis), .slot=-1},
+            {.what=SyntaxPatternItem::What::Nonterminal, .optional=false, .token=true, .value=0, .slot=0, .accepts=TypeId::accepts},
+            {.what=SyntaxPatternItem::What::Punctuator, .optional=false, .token=false, .value=static_cast<uint8_t>(PreprocessingOpOrPunc::RightParenthesis), .slot=-1},
         };
         static const SyntaxPatternItem a1[] = {
-            {SyntaxPatternItem::What::Keyword, false, false, static_cast<uint8_t>(StandardKeyword::Typeid), -1},
-            {SyntaxPatternItem::What::Punctuator, false, false, static_cast<uint8_t>(PreprocessingOpOrPunc::LeftParenthesis), -1},
-            {SyntaxPatternItem::What::Nonterminal, false, true, 0, 0, Expression::accepts},
-            {SyntaxPatternItem::What::Punctuator, false, false, static_cast<uint8_t>(PreprocessingOpOrPunc::RightParenthesis), -1},
+            {.what=SyntaxPatternItem::What::Keyword, .optional=false, .token=false, .value=static_cast<uint8_t>(StandardKeyword::Typeid), .slot=-1},
+            {.what=SyntaxPatternItem::What::Punctuator, .optional=false, .token=false, .value=static_cast<uint8_t>(PreprocessingOpOrPunc::LeftParenthesis), .slot=-1},
+            {.what=SyntaxPatternItem::What::Nonterminal, .optional=false, .token=true, .value=0, .slot=0, .accepts=Expression::accepts},
+            {.what=SyntaxPatternItem::What::Punctuator, .optional=false, .token=false, .value=static_cast<uint8_t>(PreprocessingOpOrPunc::RightParenthesis), .slot=-1},
         };
         static const SyntaxPatternItem *const alternatives[] = {a0, a1};
         static const uint32_t counts[] = {4, 4};
@@ -16829,9 +16829,9 @@ struct QualifiedIdWritten : SyntaxAlternative<3> {
     explicit QualifiedIdWritten(SyntaxRef n)
     {
         static const SyntaxPatternItem a0[] = {
-            {SyntaxPatternItem::What::Nonterminal, false, false, 0, 0, NestedNameSpecifier::accepts},
-            {SyntaxPatternItem::What::Keyword, true, false, static_cast<uint8_t>(StandardKeyword::Template), 1},
-            {SyntaxPatternItem::What::Nonterminal, false, true, 0, 2, UnqualifiedId::accepts},
+            {.what=SyntaxPatternItem::What::Nonterminal, .optional=false, .token=false, .value=0, .slot=0, .accepts=NestedNameSpecifier::accepts},
+            {.what=SyntaxPatternItem::What::Keyword, .optional=true, .token=false, .value=static_cast<uint8_t>(StandardKeyword::Template), .slot=1},
+            {.what=SyntaxPatternItem::What::Nonterminal, .optional=false, .token=true, .value=0, .slot=2, .accepts=UnqualifiedId::accepts},
         };
         static const SyntaxPatternItem *const alternatives[] = {a0};
         static const uint32_t counts[] = {3};
@@ -16863,24 +16863,24 @@ struct RelationalOperationBinary : SyntaxAlternative<3> {
     explicit RelationalOperationBinary(SyntaxRef n)
     {
         static const SyntaxPatternItem a0[] = {
-            {SyntaxPatternItem::What::Nonterminal, false, true, 0, 0, RelationalExpression::accepts},
-            {SyntaxPatternItem::What::Punctuator, false, false, static_cast<uint8_t>(PreprocessingOpOrPunc::Less), 1},
-            {SyntaxPatternItem::What::Nonterminal, false, true, 0, 2, CompareExpression::accepts},
+            {.what=SyntaxPatternItem::What::Nonterminal, .optional=false, .token=true, .value=0, .slot=0, .accepts=RelationalExpression::accepts},
+            {.what=SyntaxPatternItem::What::Punctuator, .optional=false, .token=false, .value=static_cast<uint8_t>(PreprocessingOpOrPunc::Less), .slot=1},
+            {.what=SyntaxPatternItem::What::Nonterminal, .optional=false, .token=true, .value=0, .slot=2, .accepts=CompareExpression::accepts},
         };
         static const SyntaxPatternItem a1[] = {
-            {SyntaxPatternItem::What::Nonterminal, false, true, 0, 0, RelationalExpression::accepts},
-            {SyntaxPatternItem::What::Punctuator, false, false, static_cast<uint8_t>(PreprocessingOpOrPunc::Greater), 1},
-            {SyntaxPatternItem::What::Nonterminal, false, true, 0, 2, CompareExpression::accepts},
+            {.what=SyntaxPatternItem::What::Nonterminal, .optional=false, .token=true, .value=0, .slot=0, .accepts=RelationalExpression::accepts},
+            {.what=SyntaxPatternItem::What::Punctuator, .optional=false, .token=false, .value=static_cast<uint8_t>(PreprocessingOpOrPunc::Greater), .slot=1},
+            {.what=SyntaxPatternItem::What::Nonterminal, .optional=false, .token=true, .value=0, .slot=2, .accepts=CompareExpression::accepts},
         };
         static const SyntaxPatternItem a2[] = {
-            {SyntaxPatternItem::What::Nonterminal, false, true, 0, 0, RelationalExpression::accepts},
-            {SyntaxPatternItem::What::Punctuator, false, false, static_cast<uint8_t>(PreprocessingOpOrPunc::LessEqual), 1},
-            {SyntaxPatternItem::What::Nonterminal, false, true, 0, 2, CompareExpression::accepts},
+            {.what=SyntaxPatternItem::What::Nonterminal, .optional=false, .token=true, .value=0, .slot=0, .accepts=RelationalExpression::accepts},
+            {.what=SyntaxPatternItem::What::Punctuator, .optional=false, .token=false, .value=static_cast<uint8_t>(PreprocessingOpOrPunc::LessEqual), .slot=1},
+            {.what=SyntaxPatternItem::What::Nonterminal, .optional=false, .token=true, .value=0, .slot=2, .accepts=CompareExpression::accepts},
         };
         static const SyntaxPatternItem a3[] = {
-            {SyntaxPatternItem::What::Nonterminal, false, true, 0, 0, RelationalExpression::accepts},
-            {SyntaxPatternItem::What::Punctuator, false, false, static_cast<uint8_t>(PreprocessingOpOrPunc::GreaterEqual), 1},
-            {SyntaxPatternItem::What::Nonterminal, false, true, 0, 2, CompareExpression::accepts},
+            {.what=SyntaxPatternItem::What::Nonterminal, .optional=false, .token=true, .value=0, .slot=0, .accepts=RelationalExpression::accepts},
+            {.what=SyntaxPatternItem::What::Punctuator, .optional=false, .token=false, .value=static_cast<uint8_t>(PreprocessingOpOrPunc::GreaterEqual), .slot=1},
+            {.what=SyntaxPatternItem::What::Nonterminal, .optional=false, .token=true, .value=0, .slot=2, .accepts=CompareExpression::accepts},
         };
         static const SyntaxPatternItem *const alternatives[] = {a0, a1, a2, a3};
         static const uint32_t counts[] = {3, 3, 3, 3};
@@ -16912,9 +16912,9 @@ struct RequirementBodyBraced : SyntaxAlternative<1> {
     explicit RequirementBodyBraced(SyntaxRef n)
     {
         static const SyntaxPatternItem a0[] = {
-            {SyntaxPatternItem::What::Punctuator, false, false, static_cast<uint8_t>(PreprocessingOpOrPunc::LeftBrace), -1},
-            {SyntaxPatternItem::What::Nonterminal, false, false, 0, 0, RequirementSeq::accepts},
-            {SyntaxPatternItem::What::Punctuator, false, false, static_cast<uint8_t>(PreprocessingOpOrPunc::RightBrace), -1},
+            {.what=SyntaxPatternItem::What::Punctuator, .optional=false, .token=false, .value=static_cast<uint8_t>(PreprocessingOpOrPunc::LeftBrace), .slot=-1},
+            {.what=SyntaxPatternItem::What::Nonterminal, .optional=false, .token=false, .value=0, .slot=0, .accepts=RequirementSeq::accepts},
+            {.what=SyntaxPatternItem::What::Punctuator, .optional=false, .token=false, .value=static_cast<uint8_t>(PreprocessingOpOrPunc::RightBrace), .slot=-1},
         };
         static const SyntaxPatternItem *const alternatives[] = {a0};
         static const uint32_t counts[] = {3};
@@ -16938,8 +16938,8 @@ struct RequiresClauseClause : SyntaxAlternative<1> {
     explicit RequiresClauseClause(SyntaxRef n)
     {
         static const SyntaxPatternItem a0[] = {
-            {SyntaxPatternItem::What::Keyword, false, false, static_cast<uint8_t>(StandardKeyword::Requires), -1},
-            {SyntaxPatternItem::What::Nonterminal, false, true, 0, 0, ConstraintLogicalOrExpression::accepts},
+            {.what=SyntaxPatternItem::What::Keyword, .optional=false, .token=false, .value=static_cast<uint8_t>(StandardKeyword::Requires), .slot=-1},
+            {.what=SyntaxPatternItem::What::Nonterminal, .optional=false, .token=true, .value=0, .slot=0, .accepts=ConstraintLogicalOrExpression::accepts},
         };
         static const SyntaxPatternItem *const alternatives[] = {a0};
         static const uint32_t counts[] = {2};
@@ -16963,9 +16963,9 @@ struct RequiresExpressionWritten : SyntaxAlternative<2> {
     explicit RequiresExpressionWritten(SyntaxRef n)
     {
         static const SyntaxPatternItem a0[] = {
-            {SyntaxPatternItem::What::Keyword, false, false, static_cast<uint8_t>(StandardKeyword::Requires), -1},
-            {SyntaxPatternItem::What::Nonterminal, true, false, 0, 0, RequirementParameterList::accepts},
-            {SyntaxPatternItem::What::Nonterminal, false, false, 0, 1, RequirementBody::accepts},
+            {.what=SyntaxPatternItem::What::Keyword, .optional=false, .token=false, .value=static_cast<uint8_t>(StandardKeyword::Requires), .slot=-1},
+            {.what=SyntaxPatternItem::What::Nonterminal, .optional=true, .token=false, .value=0, .slot=0, .accepts=RequirementParameterList::accepts},
+            {.what=SyntaxPatternItem::What::Nonterminal, .optional=false, .token=false, .value=0, .slot=1, .accepts=RequirementBody::accepts},
         };
         static const SyntaxPatternItem *const alternatives[] = {a0};
         static const uint32_t counts[] = {3};
@@ -16993,8 +16993,8 @@ struct ReturnTypeRequirementWritten : SyntaxAlternative<1> {
     explicit ReturnTypeRequirementWritten(SyntaxRef n)
     {
         static const SyntaxPatternItem a0[] = {
-            {SyntaxPatternItem::What::Punctuator, false, false, static_cast<uint8_t>(PreprocessingOpOrPunc::Arrow), -1},
-            {SyntaxPatternItem::What::Nonterminal, false, true, 0, 0, TypeConstraint::accepts},
+            {.what=SyntaxPatternItem::What::Punctuator, .optional=false, .token=false, .value=static_cast<uint8_t>(PreprocessingOpOrPunc::Arrow), .slot=-1},
+            {.what=SyntaxPatternItem::What::Nonterminal, .optional=false, .token=true, .value=0, .slot=0, .accepts=TypeConstraint::accepts},
         };
         static const SyntaxPatternItem *const alternatives[] = {a0};
         static const uint32_t counts[] = {2};
@@ -17018,14 +17018,14 @@ struct ShiftOperationBinary : SyntaxAlternative<3> {
     explicit ShiftOperationBinary(SyntaxRef n)
     {
         static const SyntaxPatternItem a0[] = {
-            {SyntaxPatternItem::What::Nonterminal, false, true, 0, 0, ShiftExpression::accepts},
-            {SyntaxPatternItem::What::Punctuator, false, false, static_cast<uint8_t>(PreprocessingOpOrPunc::LessLess), 1},
-            {SyntaxPatternItem::What::Nonterminal, false, true, 0, 2, AdditiveExpression::accepts},
+            {.what=SyntaxPatternItem::What::Nonterminal, .optional=false, .token=true, .value=0, .slot=0, .accepts=ShiftExpression::accepts},
+            {.what=SyntaxPatternItem::What::Punctuator, .optional=false, .token=false, .value=static_cast<uint8_t>(PreprocessingOpOrPunc::LessLess), .slot=1},
+            {.what=SyntaxPatternItem::What::Nonterminal, .optional=false, .token=true, .value=0, .slot=2, .accepts=AdditiveExpression::accepts},
         };
         static const SyntaxPatternItem a1[] = {
-            {SyntaxPatternItem::What::Nonterminal, false, true, 0, 0, ShiftExpression::accepts},
-            {SyntaxPatternItem::What::Punctuator, false, false, static_cast<uint8_t>(PreprocessingOpOrPunc::GreaterGreater), 1},
-            {SyntaxPatternItem::What::Nonterminal, false, true, 0, 2, AdditiveExpression::accepts},
+            {.what=SyntaxPatternItem::What::Nonterminal, .optional=false, .token=true, .value=0, .slot=0, .accepts=ShiftExpression::accepts},
+            {.what=SyntaxPatternItem::What::Punctuator, .optional=false, .token=false, .value=static_cast<uint8_t>(PreprocessingOpOrPunc::GreaterGreater), .slot=1},
+            {.what=SyntaxPatternItem::What::Nonterminal, .optional=false, .token=true, .value=0, .slot=2, .accepts=AdditiveExpression::accepts},
         };
         static const SyntaxPatternItem *const alternatives[] = {a0, a1};
         static const uint32_t counts[] = {3, 3};
@@ -17057,8 +17057,8 @@ struct SimpleRequirementWritten : SyntaxAlternative<1> {
     explicit SimpleRequirementWritten(SyntaxRef n)
     {
         static const SyntaxPatternItem a0[] = {
-            {SyntaxPatternItem::What::Nonterminal, false, true, 0, 0, Expression::accepts},
-            {SyntaxPatternItem::What::Punctuator, false, false, static_cast<uint8_t>(PreprocessingOpOrPunc::Semicolon), -1},
+            {.what=SyntaxPatternItem::What::Nonterminal, .optional=false, .token=true, .value=0, .slot=0, .accepts=Expression::accepts},
+            {.what=SyntaxPatternItem::What::Punctuator, .optional=false, .token=false, .value=static_cast<uint8_t>(PreprocessingOpOrPunc::Semicolon), .slot=-1},
         };
         static const SyntaxPatternItem *const alternatives[] = {a0};
         static const uint32_t counts[] = {2};
@@ -17082,10 +17082,10 @@ struct SimpleTemplateIdTemplateId : SyntaxAlternative<3> {
     explicit SimpleTemplateIdTemplateId(SyntaxRef n)
     {
         static const SyntaxPatternItem a0[] = {
-            {SyntaxPatternItem::What::Nonterminal, false, true, 0, 0},
-            {SyntaxPatternItem::What::Punctuator, false, false, static_cast<uint8_t>(PreprocessingOpOrPunc::Less), 1},
-            {SyntaxPatternItem::What::Nonterminal, true, true, 0, 2, TemplateArgumentList::accepts},
-            {SyntaxPatternItem::What::Punctuator, false, false, static_cast<uint8_t>(PreprocessingOpOrPunc::Greater), -1},
+            {.what=SyntaxPatternItem::What::Nonterminal, .optional=false, .token=true, .value=0, .slot=0},
+            {.what=SyntaxPatternItem::What::Punctuator, .optional=false, .token=false, .value=static_cast<uint8_t>(PreprocessingOpOrPunc::Less), .slot=1},
+            {.what=SyntaxPatternItem::What::Nonterminal, .optional=true, .token=true, .value=0, .slot=2, .accepts=TemplateArgumentList::accepts},
+            {.what=SyntaxPatternItem::What::Punctuator, .optional=false, .token=false, .value=static_cast<uint8_t>(PreprocessingOpOrPunc::Greater), .slot=-1},
         };
         static const SyntaxPatternItem *const alternatives[] = {a0};
         static const uint32_t counts[] = {4};
@@ -17117,9 +17117,9 @@ struct ThreeWayComparisonBinary : SyntaxAlternative<3> {
     explicit ThreeWayComparisonBinary(SyntaxRef n)
     {
         static const SyntaxPatternItem a0[] = {
-            {SyntaxPatternItem::What::Nonterminal, false, true, 0, 0, CompareExpression::accepts},
-            {SyntaxPatternItem::What::Punctuator, false, false, static_cast<uint8_t>(PreprocessingOpOrPunc::Spaceship), 1},
-            {SyntaxPatternItem::What::Nonterminal, false, true, 0, 2, ShiftExpression::accepts},
+            {.what=SyntaxPatternItem::What::Nonterminal, .optional=false, .token=true, .value=0, .slot=0, .accepts=CompareExpression::accepts},
+            {.what=SyntaxPatternItem::What::Punctuator, .optional=false, .token=false, .value=static_cast<uint8_t>(PreprocessingOpOrPunc::Spaceship), .slot=1},
+            {.what=SyntaxPatternItem::What::Nonterminal, .optional=false, .token=true, .value=0, .slot=2, .accepts=ShiftExpression::accepts},
         };
         static const SyntaxPatternItem *const alternatives[] = {a0};
         static const uint32_t counts[] = {3};
@@ -17151,15 +17151,15 @@ struct TypeConstraintNamed : SyntaxAlternative<4> {
     explicit TypeConstraintNamed(SyntaxRef n)
     {
         static const SyntaxPatternItem a0[] = {
-            {SyntaxPatternItem::What::Nonterminal, true, false, 0, 0, NestedNameSpecifier::accepts},
-            {SyntaxPatternItem::What::Nonterminal, false, true, 0, 1},
+            {.what=SyntaxPatternItem::What::Nonterminal, .optional=true, .token=false, .value=0, .slot=0, .accepts=NestedNameSpecifier::accepts},
+            {.what=SyntaxPatternItem::What::Nonterminal, .optional=false, .token=true, .value=0, .slot=1},
         };
         static const SyntaxPatternItem a1[] = {
-            {SyntaxPatternItem::What::Nonterminal, true, false, 0, 0, NestedNameSpecifier::accepts},
-            {SyntaxPatternItem::What::Nonterminal, false, true, 0, 1},
-            {SyntaxPatternItem::What::Punctuator, false, false, static_cast<uint8_t>(PreprocessingOpOrPunc::Less), 2},
-            {SyntaxPatternItem::What::Nonterminal, true, true, 0, 3, TemplateArgumentList::accepts},
-            {SyntaxPatternItem::What::Punctuator, false, false, static_cast<uint8_t>(PreprocessingOpOrPunc::Greater), -1},
+            {.what=SyntaxPatternItem::What::Nonterminal, .optional=true, .token=false, .value=0, .slot=0, .accepts=NestedNameSpecifier::accepts},
+            {.what=SyntaxPatternItem::What::Nonterminal, .optional=false, .token=true, .value=0, .slot=1},
+            {.what=SyntaxPatternItem::What::Punctuator, .optional=false, .token=false, .value=static_cast<uint8_t>(PreprocessingOpOrPunc::Less), .slot=2},
+            {.what=SyntaxPatternItem::What::Nonterminal, .optional=true, .token=true, .value=0, .slot=3, .accepts=TemplateArgumentList::accepts},
+            {.what=SyntaxPatternItem::What::Punctuator, .optional=false, .token=false, .value=static_cast<uint8_t>(PreprocessingOpOrPunc::Greater), .slot=-1},
         };
         static const SyntaxPatternItem *const alternatives[] = {a0, a1};
         static const uint32_t counts[] = {2, 5};
@@ -17195,15 +17195,15 @@ struct TypenameSpecifierNamed : SyntaxAlternative<4> {
     explicit TypenameSpecifierNamed(SyntaxRef n)
     {
         static const SyntaxPatternItem a0[] = {
-            {SyntaxPatternItem::What::Keyword, false, false, static_cast<uint8_t>(StandardKeyword::Typename), -1},
-            {SyntaxPatternItem::What::Nonterminal, false, false, 0, 0, NestedNameSpecifier::accepts},
-            {SyntaxPatternItem::What::Nonterminal, false, true, 0, 1},
+            {.what=SyntaxPatternItem::What::Keyword, .optional=false, .token=false, .value=static_cast<uint8_t>(StandardKeyword::Typename), .slot=-1},
+            {.what=SyntaxPatternItem::What::Nonterminal, .optional=false, .token=false, .value=0, .slot=0, .accepts=NestedNameSpecifier::accepts},
+            {.what=SyntaxPatternItem::What::Nonterminal, .optional=false, .token=true, .value=0, .slot=1},
         };
         static const SyntaxPatternItem a1[] = {
-            {SyntaxPatternItem::What::Keyword, false, false, static_cast<uint8_t>(StandardKeyword::Typename), -1},
-            {SyntaxPatternItem::What::Nonterminal, false, false, 0, 0, NestedNameSpecifier::accepts},
-            {SyntaxPatternItem::What::Keyword, true, false, static_cast<uint8_t>(StandardKeyword::Template), 2},
-            {SyntaxPatternItem::What::Nonterminal, false, false, 0, 3, SimpleTemplateId::accepts},
+            {.what=SyntaxPatternItem::What::Keyword, .optional=false, .token=false, .value=static_cast<uint8_t>(StandardKeyword::Typename), .slot=-1},
+            {.what=SyntaxPatternItem::What::Nonterminal, .optional=false, .token=false, .value=0, .slot=0, .accepts=NestedNameSpecifier::accepts},
+            {.what=SyntaxPatternItem::What::Keyword, .optional=true, .token=false, .value=static_cast<uint8_t>(StandardKeyword::Template), .slot=2},
+            {.what=SyntaxPatternItem::What::Nonterminal, .optional=false, .token=false, .value=0, .slot=3, .accepts=SimpleTemplateId::accepts},
         };
         static const SyntaxPatternItem *const alternatives[] = {a0, a1};
         static const uint32_t counts[] = {3, 4};
@@ -17239,14 +17239,14 @@ struct UnaryOperationDatasizeof : SyntaxAlternative<2> {
     explicit UnaryOperationDatasizeof(SyntaxRef n)
     {
         static const SyntaxPatternItem a0[] = {
-            {SyntaxPatternItem::What::AnyKeyword, false, false, 0, 0},
-            {SyntaxPatternItem::What::Punctuator, false, false, static_cast<uint8_t>(PreprocessingOpOrPunc::LeftParenthesis), -1},
-            {SyntaxPatternItem::What::Nonterminal, false, true, 0, 1, TypeId::accepts},
-            {SyntaxPatternItem::What::Punctuator, false, false, static_cast<uint8_t>(PreprocessingOpOrPunc::RightParenthesis), -1},
+            {.what=SyntaxPatternItem::What::AnyKeyword, .optional=false, .token=false, .value=0, .slot=0},
+            {.what=SyntaxPatternItem::What::Punctuator, .optional=false, .token=false, .value=static_cast<uint8_t>(PreprocessingOpOrPunc::LeftParenthesis), .slot=-1},
+            {.what=SyntaxPatternItem::What::Nonterminal, .optional=false, .token=true, .value=0, .slot=1, .accepts=TypeId::accepts},
+            {.what=SyntaxPatternItem::What::Punctuator, .optional=false, .token=false, .value=static_cast<uint8_t>(PreprocessingOpOrPunc::RightParenthesis), .slot=-1},
         };
         static const SyntaxPatternItem a1[] = {
-            {SyntaxPatternItem::What::AnyKeyword, false, false, 0, 0},
-            {SyntaxPatternItem::What::Nonterminal, false, true, 0, 1, UnaryExpression::accepts},
+            {.what=SyntaxPatternItem::What::AnyKeyword, .optional=false, .token=false, .value=0, .slot=0},
+            {.what=SyntaxPatternItem::What::Nonterminal, .optional=false, .token=true, .value=0, .slot=1, .accepts=UnaryExpression::accepts},
         };
         static const SyntaxPatternItem *const alternatives[] = {a0, a1};
         static const uint32_t counts[] = {4, 2};
@@ -17274,16 +17274,16 @@ struct UnaryOperationGnuPrefix : SyntaxAlternative<2> {
     explicit UnaryOperationGnuPrefix(SyntaxRef n)
     {
         static const SyntaxPatternItem a0[] = {
-            {SyntaxPatternItem::What::AnyKeyword, false, false, 0, 0},
-            {SyntaxPatternItem::What::Nonterminal, false, true, 0, 1, CastExpression::accepts},
+            {.what=SyntaxPatternItem::What::AnyKeyword, .optional=false, .token=false, .value=0, .slot=0},
+            {.what=SyntaxPatternItem::What::Nonterminal, .optional=false, .token=true, .value=0, .slot=1, .accepts=CastExpression::accepts},
         };
         static const SyntaxPatternItem a1[] = {
-            {SyntaxPatternItem::What::AnyKeyword, false, false, 0, 0},
-            {SyntaxPatternItem::What::Nonterminal, false, true, 0, 1, CastExpression::accepts},
+            {.what=SyntaxPatternItem::What::AnyKeyword, .optional=false, .token=false, .value=0, .slot=0},
+            {.what=SyntaxPatternItem::What::Nonterminal, .optional=false, .token=true, .value=0, .slot=1, .accepts=CastExpression::accepts},
         };
         static const SyntaxPatternItem a2[] = {
-            {SyntaxPatternItem::What::AnyKeyword, false, false, 0, 0},
-            {SyntaxPatternItem::What::Nonterminal, false, true, 0, 1, CastExpression::accepts},
+            {.what=SyntaxPatternItem::What::AnyKeyword, .optional=false, .token=false, .value=0, .slot=0},
+            {.what=SyntaxPatternItem::What::Nonterminal, .optional=false, .token=true, .value=0, .slot=1, .accepts=CastExpression::accepts},
         };
         static const SyntaxPatternItem *const alternatives[] = {a0, a1, a2};
         static const uint32_t counts[] = {2, 2, 2};
@@ -17311,12 +17311,12 @@ struct UnaryOperationOfExpression : SyntaxAlternative<2> {
     explicit UnaryOperationOfExpression(SyntaxRef n)
     {
         static const SyntaxPatternItem a0[] = {
-            {SyntaxPatternItem::What::Keyword, false, false, static_cast<uint8_t>(StandardKeyword::Sizeof), 0},
-            {SyntaxPatternItem::What::Nonterminal, false, true, 0, 1, UnaryExpression::accepts},
+            {.what=SyntaxPatternItem::What::Keyword, .optional=false, .token=false, .value=static_cast<uint8_t>(StandardKeyword::Sizeof), .slot=0},
+            {.what=SyntaxPatternItem::What::Nonterminal, .optional=false, .token=true, .value=0, .slot=1, .accepts=UnaryExpression::accepts},
         };
         static const SyntaxPatternItem a1[] = {
-            {SyntaxPatternItem::What::Keyword, false, false, static_cast<uint8_t>(StandardKeyword::Alignof), 0},
-            {SyntaxPatternItem::What::Nonterminal, false, true, 0, 1, UnaryExpression::accepts},
+            {.what=SyntaxPatternItem::What::Keyword, .optional=false, .token=false, .value=static_cast<uint8_t>(StandardKeyword::Alignof), .slot=0},
+            {.what=SyntaxPatternItem::What::Nonterminal, .optional=false, .token=true, .value=0, .slot=1, .accepts=UnaryExpression::accepts},
         };
         static const SyntaxPatternItem *const alternatives[] = {a0, a1};
         static const uint32_t counts[] = {2, 2};
@@ -17344,16 +17344,16 @@ struct UnaryOperationOfType : SyntaxAlternative<2> {
     explicit UnaryOperationOfType(SyntaxRef n)
     {
         static const SyntaxPatternItem a0[] = {
-            {SyntaxPatternItem::What::Keyword, false, false, static_cast<uint8_t>(StandardKeyword::Sizeof), 0},
-            {SyntaxPatternItem::What::Punctuator, false, false, static_cast<uint8_t>(PreprocessingOpOrPunc::LeftParenthesis), -1},
-            {SyntaxPatternItem::What::Nonterminal, false, true, 0, 1, TypeId::accepts},
-            {SyntaxPatternItem::What::Punctuator, false, false, static_cast<uint8_t>(PreprocessingOpOrPunc::RightParenthesis), -1},
+            {.what=SyntaxPatternItem::What::Keyword, .optional=false, .token=false, .value=static_cast<uint8_t>(StandardKeyword::Sizeof), .slot=0},
+            {.what=SyntaxPatternItem::What::Punctuator, .optional=false, .token=false, .value=static_cast<uint8_t>(PreprocessingOpOrPunc::LeftParenthesis), .slot=-1},
+            {.what=SyntaxPatternItem::What::Nonterminal, .optional=false, .token=true, .value=0, .slot=1, .accepts=TypeId::accepts},
+            {.what=SyntaxPatternItem::What::Punctuator, .optional=false, .token=false, .value=static_cast<uint8_t>(PreprocessingOpOrPunc::RightParenthesis), .slot=-1},
         };
         static const SyntaxPatternItem a1[] = {
-            {SyntaxPatternItem::What::Keyword, false, false, static_cast<uint8_t>(StandardKeyword::Alignof), 0},
-            {SyntaxPatternItem::What::Punctuator, false, false, static_cast<uint8_t>(PreprocessingOpOrPunc::LeftParenthesis), -1},
-            {SyntaxPatternItem::What::Nonterminal, false, true, 0, 1, TypeId::accepts},
-            {SyntaxPatternItem::What::Punctuator, false, false, static_cast<uint8_t>(PreprocessingOpOrPunc::RightParenthesis), -1},
+            {.what=SyntaxPatternItem::What::Keyword, .optional=false, .token=false, .value=static_cast<uint8_t>(StandardKeyword::Alignof), .slot=0},
+            {.what=SyntaxPatternItem::What::Punctuator, .optional=false, .token=false, .value=static_cast<uint8_t>(PreprocessingOpOrPunc::LeftParenthesis), .slot=-1},
+            {.what=SyntaxPatternItem::What::Nonterminal, .optional=false, .token=true, .value=0, .slot=1, .accepts=TypeId::accepts},
+            {.what=SyntaxPatternItem::What::Punctuator, .optional=false, .token=false, .value=static_cast<uint8_t>(PreprocessingOpOrPunc::RightParenthesis), .slot=-1},
         };
         static const SyntaxPatternItem *const alternatives[] = {a0, a1};
         static const uint32_t counts[] = {4, 4};
@@ -17381,15 +17381,15 @@ struct UnaryOperationPrefix : SyntaxAlternative<2> {
     explicit UnaryOperationPrefix(SyntaxRef n)
     {
         static const SyntaxPatternItem a0[] = {
-            {SyntaxPatternItem::What::PunctuatorAny, false, false, 0, 0},
-            {SyntaxPatternItem::What::Nonterminal, false, true, 0, 1, CastExpression::accepts},
+            {.what=SyntaxPatternItem::What::PunctuatorAny, .optional=false, .token=false, .value=0, .slot=0},
+            {.what=SyntaxPatternItem::What::Nonterminal, .optional=false, .token=true, .value=0, .slot=1, .accepts=CastExpression::accepts},
         };
         static const SyntaxPatternItem a1[] = {
-            {SyntaxPatternItem::What::Nonterminal, false, true, 0, 1, CastExpression::accepts},
+            {.what=SyntaxPatternItem::What::Nonterminal, .optional=false, .token=true, .value=0, .slot=1, .accepts=CastExpression::accepts},
         };
         static const SyntaxPatternItem a2[] = {
-            {SyntaxPatternItem::What::Punctuator, false, false, static_cast<uint8_t>(PreprocessingOpOrPunc::MinusMinus), 0},
-            {SyntaxPatternItem::What::Nonterminal, false, true, 0, 1, CastExpression::accepts},
+            {.what=SyntaxPatternItem::What::Punctuator, .optional=false, .token=false, .value=static_cast<uint8_t>(PreprocessingOpOrPunc::MinusMinus), .slot=0},
+            {.what=SyntaxPatternItem::What::Nonterminal, .optional=false, .token=true, .value=0, .slot=1, .accepts=CastExpression::accepts},
         };
         static const SyntaxPatternItem *const alternatives[] = {a0, a1, a2};
         static const uint32_t counts[] = {2, 1, 2};
@@ -17417,11 +17417,11 @@ struct UnaryOperationSizeofPack : SyntaxAlternative<1> {
     explicit UnaryOperationSizeofPack(SyntaxRef n)
     {
         static const SyntaxPatternItem a0[] = {
-            {SyntaxPatternItem::What::Keyword, false, false, static_cast<uint8_t>(StandardKeyword::Sizeof), -1},
-            {SyntaxPatternItem::What::Punctuator, false, false, static_cast<uint8_t>(PreprocessingOpOrPunc::Ellipsis), -1},
-            {SyntaxPatternItem::What::Punctuator, false, false, static_cast<uint8_t>(PreprocessingOpOrPunc::LeftParenthesis), -1},
-            {SyntaxPatternItem::What::Nonterminal, false, true, 0, 0},
-            {SyntaxPatternItem::What::Punctuator, false, false, static_cast<uint8_t>(PreprocessingOpOrPunc::RightParenthesis), -1},
+            {.what=SyntaxPatternItem::What::Keyword, .optional=false, .token=false, .value=static_cast<uint8_t>(StandardKeyword::Sizeof), .slot=-1},
+            {.what=SyntaxPatternItem::What::Punctuator, .optional=false, .token=false, .value=static_cast<uint8_t>(PreprocessingOpOrPunc::Ellipsis), .slot=-1},
+            {.what=SyntaxPatternItem::What::Punctuator, .optional=false, .token=false, .value=static_cast<uint8_t>(PreprocessingOpOrPunc::LeftParenthesis), .slot=-1},
+            {.what=SyntaxPatternItem::What::Nonterminal, .optional=false, .token=true, .value=0, .slot=0},
+            {.what=SyntaxPatternItem::What::Punctuator, .optional=false, .token=false, .value=static_cast<uint8_t>(PreprocessingOpOrPunc::RightParenthesis), .slot=-1},
         };
         static const SyntaxPatternItem *const alternatives[] = {a0};
         static const uint32_t counts[] = {5};

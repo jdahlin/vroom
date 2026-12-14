@@ -14,6 +14,8 @@
  * (a nested loop is on the path of the item that started it), then the
  * oldest queued job.
  */
+#include <algorithm>
+#include "common/keep-extremum.h"
 #include <array>
 #include "common/literal.h"
 #include "port/sync.h"
@@ -136,8 +138,8 @@ void task_budget_set(int n)
 int task_jobs_from_environment(int fallback)
 {
     const char *s = getenv("VCC_JOBS");
-    char *end;
-    long n;
+    char *end = nullptr;
+    long n = 0;
 
     if (!s || !*s)
         return fallback;
@@ -162,7 +164,7 @@ static void *thread_main(void *arg);
    the system refuses (under mu) */
 static port::TaskThread *thread_create_locked()
 {
-    port::TaskThread *t;
+    port::TaskThread *t = nullptr;
     port::Thread th{};
 
     if (nthreads >= VTASK_MAX_THREADS ||
@@ -233,7 +235,7 @@ static void dispatch_locked()
 
 static void loop_run(port::TaskLoop *l)
 {
-    size_t i;
+    size_t i = 0;
 
     while ((i = std::atomic_fetch_add_explicit(
                 &l->next, l->chunk, std::memory_order_relaxed)) < l->n) {
@@ -252,9 +254,9 @@ static void *thread_main(void *arg)
     self = t;
     port::mutex_lock(&mu);
     for (;;) {
-        port::TaskLoop *l;
-        port::TaskFn *fn;
-        void *fa;
+        port::TaskLoop *l = nullptr;
+        port::TaskFn *fn = nullptr;
+        void *fa = nullptr;
 
         while (!t->assigned)
             port::cond_wait(&t->wake, &mu);
@@ -310,8 +312,8 @@ void task_parallel_for(size_t n, int width, port::TaskItemFn *fn, void *arg,
     port::TaskLoop l;
     size_t i = 0;
     size_t chunk = 1;
-    int helpers;
-    bool outside;
+    int helpers = 0;
+    bool outside = false;
 
     if (n == 0)
         return;
@@ -323,7 +325,7 @@ void task_parallel_for(size_t n, int width, port::TaskItemFn *fn, void *arg,
         return;
     }
     if (flags & port::VtaskSmallItems) {
-        uint64_t t0 = clock_ns(), el, left, w;
+        uint64_t t0 = clock_ns(), el = 0, left = 0, w = 0;
 
         do {
             fn(arg, i++);
@@ -353,10 +355,8 @@ void task_parallel_for(size_t n, int width, port::TaskItemFn *fn, void *arg,
     {
         size_t most = (n - i) / (VTASK_CLAIMS_PER_THREAD *
                                  (static_cast<size_t>(helpers) + 1));
-        if (chunk > most)
-            chunk = most;
-        if (chunk < 1)
-            chunk = 1;
+        common::keep_min(chunk, most);
+        chunk = std::max<size_t>(chunk, 1);
     }
     l.fn = fn;
     l.arg = arg;
@@ -405,7 +405,7 @@ void task_spawn(port::TaskFn *fn, void *arg)
 {
     port::mutex_lock(&mu);
     if (jobq_tail - jobq_head == jobq_cap) {
-        size_t cap;
+        size_t cap = 0;
         if (jobq_cap) {
             cap = 2 * jobq_cap;
         } else {

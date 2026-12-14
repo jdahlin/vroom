@@ -1679,7 +1679,7 @@ void SemanticAnalysis::add_destroyed(ConstantEvaluation &state,
     ConstantEvaluation::Destruction d;
     d.object = object;
     if (object == last_object)
-        d.object = static_cast<uint32_t>(state.objects.size() - 1);
+        d.object = (state.objects.size() - 1);
     d.type = type;
     state.destructions.append(d);
 }
@@ -2180,7 +2180,7 @@ Constness SemanticAnalysis::evaluate_initialization(ConstantEvaluation &state,
             const Entity &x = entity_table[c_entity];
             et = entity_table[class_members[x.first_member + i]].type;
         }
-        Constness c;
+        Constness c{};
         if (c_entity && element != zero_initializer && element != zero_fill &&
             semantics[element].kind ==
                 SemanticNode::Kind::DefaultMemberInitializer) {
@@ -2784,7 +2784,7 @@ Constness SemanticAnalysis::evaluate_object(ConstantEvaluation &state,
     /* a copy: evaluating can analyse more code, which appends to the tree */
     const SemanticNode x = semantics[node];
     ScopedValue<TokenIndex> operation_at(floating_at, x.at);
-    Constness c;
+    Constness c{};
     if (node == state.evaluated_node && node) {
         state.evaluated_node = {};
         object = state.evaluated_object;
@@ -5589,8 +5589,7 @@ Constness SemanticAnalysis::source_location_object(ConstantEvaluation &state,
     };
     auto member_value = [&](size_t n, uint32_t number) {
         FundamentalType t = member_type(n);
-        return value_of(t, static_cast<uint64_t>(
-                               integer_wrap(tokens.files.behavior, t, number)));
+        return value_of(t, integer_wrap(tokens.files.behavior, t, number));
     };
     made[2] = member_value(2, p.line);
     made[3] = member_value(3, p.column);
@@ -6893,7 +6892,7 @@ Constness SemanticAnalysis::evaluate_node(ConstantEvaluation &state,
         x.evaluation = Constness::Unknown;
     /* the pragmas in effect are those where the operation is written */
     ScopedValue<TokenIndex> operation_at(floating_at, x.at);
-    Constness c;
+    Constness c{};
     if (x.kind == SemanticNode::Kind::BindReference)
         return evaluate_binding(state, node, v);
     if (x.evaluation == Constness::Constant &&
@@ -9380,8 +9379,7 @@ void SemanticAnalysis::analyse_postponed_body(EntityIndex f)
             function_templates[entity_table[x.template_entity].template_record];
         if (ft.definition)
             /* the outcome is kept on the instantiation record */
-            (void)instantiate_definition(ft.declaration,
-                                         static_cast<uint32_t>(i));
+            (void)instantiate_definition(ft.declaration, i);
         return;
     }
     /* (C++26's later points of instantiation are not followed) */
@@ -10401,9 +10399,9 @@ Constness SemanticAnalysis::evaluate_construct(ConstantEvaluation &state,
 Optional<const SemanticAnalysis::OrderingCategory &>
 SemanticAnalysis::ordering_category_values(EntityIndex category) const
 {
-    for (uint32_t i = 0; i < ordering_categories.size(); i++)
-        if (ordering_categories[i].category == category)
-            return ordering_categories[i];
+    for (const auto &ordering_categorie : ordering_categories)
+        if (ordering_categorie.category == category)
+            return ordering_categorie;
     return none_value;
 }
 
@@ -11481,7 +11479,7 @@ Constness SemanticAnalysis::evaluate_condition(ConstantEvaluation &state,
                                                SemanticIndex node,
                                                ConstantValue &v)
 {
-    Constness c;
+    Constness c{};
     if (semantics[node].kind == SemanticNode::Kind::ConditionDeclaration) {
         bool returned = false;
         c = evaluate_statement(

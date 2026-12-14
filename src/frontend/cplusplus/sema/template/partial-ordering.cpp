@@ -631,8 +631,8 @@ void SemanticAnalysis::with_object_parameter(
     if (rvalue)
         object = type_table.rvalue_reference_to(x);
     out.append(QualifiedType::make(object, cv_none));
-    for (size_t i = 0; i < own.size(); i++)
-        out.append(own[i]);
+    for (auto i : own)
+        out.append(i);
 }
 
 int SemanticAnalysis::function_template_order(TemplateRef f, TemplateRef g,

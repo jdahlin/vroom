@@ -22,7 +22,7 @@ VPRIV common::IntegerType integer_type(cc::Context *c, cc::AstQualifiedType t)
 
     if (k == cc::AstTypePointer)
         return {.bits = 64, .is_signed = false};
-    unsigned bits;
+    unsigned bits = 0;
     if (codegen_type_is_integer(c, t) && T(c, t)->n &&
         !(T(c, t)->flags & cc::AstTypeFlagAtomic)) {
         bits = T(c, t)->n;

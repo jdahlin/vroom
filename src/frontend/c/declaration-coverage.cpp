@@ -58,7 +58,7 @@ static bool replay_coverage_has_boundary(const cc::Context *c, uint64_t x)
 
 CC_PRIVATE void replay_coverage_finish(cc::Context *c)
 {
-    uint32_t n;
+    uint32_t n = 0;
     const pp::Hitreg *h = pp::hit_regions(c->p, &n);
     uint64_t ok = 0, oktok = 0, oktop = 0, htok = 0, eb = 0, sb = 0;
 
@@ -103,9 +103,9 @@ void replay_coverage_statistics(char *buf, size_t n)
         "one %.1f M, start not at one %.1f M",
         cc::replay_coverage_tokens / 1e6,
         cc::replay_coverage_declarations / 1e6,
-        (unsigned long long)cc::replay_coverage_hits,
+        static_cast<unsigned long long>(cc::replay_coverage_hits),
         cc::replay_coverage_hit_tokens / 1e6,
-        (unsigned long long)cc::replay_coverage_ok,
+        static_cast<unsigned long long>(cc::replay_coverage_ok),
         cc::replay_coverage_ok_tokens / 1e6,
         cc::replay_coverage_ok_top_level / 1e6,
         cc::replay_coverage_end_bad / 1e6, cc::replay_coverage_start_bad / 1e6);

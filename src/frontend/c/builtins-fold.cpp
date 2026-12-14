@@ -1,6 +1,8 @@
 /* vcc front end: constant folding of builtins (cc_builtin_classify_type, cc_builtin_fold); see builtin-table.c for where a builtin's other facts live */
 #include "cc-internal.h"
 #include "frontend/builtin-fold.h"
+#include <algorithm>
+#include "common/keep-extremum.h"
 #include <limits>
 
 namespace cc
@@ -138,7 +140,7 @@ CC_PRIVATE bool builtin_fold(cc::Context *c, const cc::Node *x, cc::Value *v)
             return false;
         if (cc::builtin_object_size_pointer_bound(c, arg[0], &b, 0,
                                                   static_cast<unsigned>(a.i))) {
-            I128 selected;
+            I128 selected = 0;
             if ((a.i & 1) && (b.whole < 0 || b.sub < b.whole)) {
                 selected = b.sub;
             } else {
@@ -240,7 +242,7 @@ CC_PRIVATE bool builtin_fold(cc::Context *c, const cc::Node *x, cc::Value *v)
         if (cc::builtin_has_effects(c, arg[0], true) ||
             !cc::constant_eval(c, arg[0], &a) || a.kind != cc::CcValueFloat)
             return false;
-        U128 q;
+        U128 q = 0;
         if (a.ld) {
             q = a.q;
         } else {
@@ -248,7 +250,7 @@ CC_PRIVATE bool builtin_fold(cc::Context *c, const cc::Node *x, cc::Value *v)
         }
         unsigned exponent = static_cast<unsigned>(q >> 112) & 0x7fff;
         int kind = AST_TYPE_KIND(c, AST_NODE(arg[0])->ty);
-        unsigned minimum;
+        unsigned minimum = 0;
         if (kind == cc::AstTypeFloat16) {
             minimum = static_cast<unsigned int>(16383 - 14);
         } else if (kind == cc::AstTypeFloat || kind == cc::AstTypeBfloat16) {
@@ -307,7 +309,7 @@ CC_PRIVATE bool builtin_fold(cc::Context *c, const cc::Node *x, cc::Value *v)
         for (unsigned i = 0; i < 2; i++)
             if (cc::type_is_float(c, AST_NODE(arg[i])->ty)) {
                 int kind = AST_TYPE_KIND(c, AST_NODE(arg[i])->ty);
-                int bits;
+                int bits = 0;
                 if (kind == cc::AstTypeBfloat16) {
                     bits = 7;
                 } else if (kind == cc::AstTypeFloat16) {
@@ -320,12 +322,11 @@ CC_PRIVATE bool builtin_fold(cc::Context *c, const cc::Node *x, cc::Value *v)
                 } else {
                     bits = cc::float_precision_bits(c, AST_NODE(arg[i])->ty);
                 }
-                if (bits > p)
-                    p = bits;
+                common::keep_max(p, bits);
             }
         if (!p)
             return false;
-        U128 l;
+        U128 l = 0;
         if (a.kind == cc::CcValueFloat) {
             if (a.ld) {
                 l = a.q;
@@ -336,7 +337,7 @@ CC_PRIVATE bool builtin_fold(cc::Context *c, const cc::Node *x, cc::Value *v)
             l = common::softfloat_of_integer_with_precision(
                 a.i, cc::type_is_signed(c, AST_NODE(arg[0])->ty), p);
         }
-        U128 r;
+        U128 r = 0;
         if (b.kind == cc::CcValueFloat) {
             if (b.ld) {
                 r = b.q;
@@ -415,9 +416,9 @@ CC_PRIVATE bool builtin_fold(cc::Context *c, const cc::Node *x, cc::Value *v)
     case cc::CcBuiltinClrsb:
     case cc::CcBuiltinClrsbl:
     case cc::CcBuiltinClrsbll: {
-        cc::AstQualifiedType at;
-        unsigned bits;
-        U128 u, r = 0;
+        cc::AstQualifiedType at = 0;
+        unsigned bits = 0;
+        U128 u = 0, r = 0;
         int operation = cc::builtin_integer_operation(x->aux);
 
         if (!cc::constant_eval(c, arg[0], &a) || a.kind != cc::CcValueInteger)

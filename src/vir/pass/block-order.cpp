@@ -83,7 +83,7 @@ bool blocks_reverse_postorder(vir::Function *f)
             vir::OperandIterator it;
 
             vir::operand_iterator_init(&it, f, &f->insns[q], true);
-            for (uint32_t *p; (p = vir::operand_iterator_next(&it));)
+            for (uint32_t *p = nullptr; (p = vir::operand_iterator_next(&it));)
                 if (*p < n)
                     *p = renumbered[*p];
         }

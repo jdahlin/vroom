@@ -10,7 +10,7 @@ namespace codegen
 VPRIV CodegenValue a64_sdivpow2(CodegenContext *e, CodegenValue a,
                                 const EmSdivpow2Recipe *r)
 {
-    int x = r->bits == 64, ra = toreg(e, &a), bias;
+    int x = r->bits == 64, ra = toreg(e, &a), bias = 0;
 
     if (!r->shift) {
         if (r->remainder)

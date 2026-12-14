@@ -12,13 +12,13 @@ VPRIV bool record_copy_forward(const RecordCopyScan *s, uint32_t k,
     auto *records = static_cast<unsigned char *>(s->records);
     uint64_t tb = static_cast<uint64_t>(1) << t, vb = static_cast<uint64_t>(1)
                                                       << v;
-    uint32_t j, nrw = 0;
+    uint32_t j = 0, nrw = 0;
     static thread_local uint32_t rw[256];
 
     for (j = k + 1; j <= end; j++) {
         const unsigned char *i = records + static_cast<size_t>(j) * s->stride;
-        uint16_t flags;
-        uint64_t r, w;
+        uint16_t flags = 0;
+        uint64_t r = 0, w = 0;
 
         if (i[s->op_offset] == s->deleted_op)
             continue;

@@ -13,14 +13,14 @@ static void global_symbol_record_store(ld::Context *ctx, ld::ElfSymbol *d,
                                        uint64_t stroff, uint32_t g, bool local)
 {
     ld::GlobalSymbol *s = &ctx->symbols.globals[g];
-    uint8_t bind;
+    uint8_t bind = 0;
     if (local) {
         bind = ld::StbLocal;
     } else {
         bind = s->binding;
     }
-    uint16_t shndx;
-    uint64_t val, size = s->size;
+    uint16_t shndx = 0;
+    uint64_t val = 0, size = s->size;
     if (s->state == ld::LdSymbolStateScript) {
         if (s->expression_value.kind == ld::LdValueKindAbsolute) {
             shndx = ld::ShnAbs;
@@ -67,8 +67,8 @@ static void local_symbols_write(void *arg, size_t i)
          common::vspan(o->kept_locals, o->kept_local_count)) {
         const ld::ElfSymbol *y = &o->symbols[kept_local[0]];
         uint32_t l = kept_local[1];
-        uint16_t shndx;
-        uint64_t val;
+        uint16_t shndx = 0;
+        uint64_t val = 0;
         if (y->st_shndx == ld::ShnAbs) {
             shndx = ld::ShnAbs;
             val = y->st_value;
@@ -181,7 +181,7 @@ VPRIV void symbol_table_build(ld::Context *ctx)
             !ld::global_symbol_is_local(ctx, g))
             continue;
         ld::GlobalSymbol *s = &ctx->symbols.globals[g];
-        uint32_t at;
+        uint32_t at = 0;
         if (s->state == ld::LdSymbolStateObject &&
             ctx->inputs.objects.v[s->object]->kept_local_count) {
             at = hnext[s->object]++;

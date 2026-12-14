@@ -1,5 +1,6 @@
 /* The header size, the input-section-name cache, committing sections to output sections, and lld's orphan section ranking. */
 #include <algorithm>
+#include "common/keep-extremum.h"
 #include <array>
 #include <bit>
 
@@ -14,7 +15,7 @@ namespace ld
 
 VPRIV uint64_t headers_size(ld::Context *ctx)
 {
-    uint64_t selected;
+    uint64_t selected = 0;
     if (ctx->script.has_phdrs) {
         selected = ctx->script.segments.n;
     } else if (ctx->dyn.deflayout) {
@@ -22,8 +23,7 @@ VPRIV uint64_t headers_size(ld::Context *ctx)
     } else {
         selected = ctx->layout.program_headers.n;
     }
-    return sizeof(ld::ElfFileHeader) +
-           static_cast<uint64_t>(selected) * sizeof(ld::ElfProgramHeader);
+    return sizeof(ld::ElfFileHeader) + selected * sizeof(ld::ElfProgramHeader);
 }
 
 /* ---------------- section assignment ---------------- */
@@ -158,8 +158,7 @@ VPRIV void section_commit(ld::Context *ctx, ld::OutputSection *os,
     }
     if (os->not_allocated)
         os->flags &= ~static_cast<uint64_t>(ld::ShfAlloc);
-    if (is->alignment > os->address_alignment)
-        os->address_alignment = is->alignment;
+    common::keep_max(os->address_alignment, is->alignment);
 }
 
 /* lld's getSectionRank bits that order allocated sections: read-only, code,
@@ -177,7 +176,7 @@ enum {
 VPRIV int orphan_section_rank(ld::Context *ctx, uint64_t flags, uint32_t type,
                               const char *name)
 {
-    int r;
+    int r = 0;
 
     if (!(flags & ld::ShfAlloc))
         return -1;
@@ -213,7 +212,7 @@ VPRIV uint64_t orphan_section_key(ld::Context *ctx, const ld::InputSection *is)
         ctx, is->flags, is->type,
         ctx->dyn.deflayout ? ld::default_output_section_name(is->name)
                            : is->name));
-    unsigned syn;
+    unsigned syn = 0;
     if (ld::dynamic_synthetic(ctx, is)) {
         syn = 0;
     } else if (!strcmp(is->name, ".eh_frame_hdr")) {
@@ -232,8 +231,7 @@ VPRIV int rank_proximity(int a, int b)
     if (a == b) {
         return 32;
     }
-    return std::countl_zero(
-        static_cast<unsigned>(static_cast<unsigned>(a ^ b)));
+    return std::countl_zero(static_cast<unsigned>(a ^ b));
 }
 
 /* the rank of a script output section, from its first input section */
@@ -272,7 +270,7 @@ VPRIV void name_cache_init(ld::Context *ctx)
 /* __start_NAME / __stop_NAME with NAME a C identifier: the NAME, else NULL */
 VPRIV const char *start_stop_section_name(const char *n)
 {
-    const char *s;
+    const char *s = nullptr;
     if (!strncmp(n, "__start_", 8)) {
         s = n + 8;
     } else if (!strncmp(n, "__stop_", 7)) {

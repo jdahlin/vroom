@@ -1,5 +1,7 @@
 /* vcc code generator: record-level clean-ups once a function is generated */
 #include "common/indexed-table.h"
+#include <algorithm>
+#include "common/keep-extremum.h"
 #include <array>
 #include <bit>
 #include "common/attributes.h"
@@ -392,7 +394,7 @@ static bool liveness(CodegenContext *e)
 {
     const A64Record *in = e->records;
     uint32_t n = e->record_count, nb = 0;
-    bool changed;
+    bool changed = false;
 
     grow(n + 1, e->label_count + 1);
     memset(opt_scratch.lpos, 0,
@@ -482,7 +484,7 @@ static bool liveness(CodegenContext *e)
                 entered |= opt_scratch.in[b];
         }
         for (uint32_t b = nb; b-- > 0;) {
-            RecordRegisterMask o = entered, i;
+            RecordRegisterMask o = entered, i = 0;
 
             if (b == nb - 1 && brkind(&in[opt_scratch.be[b]]) != BrUncond)
                 o |= retreads; /* falls into the epilogue: the return value */
@@ -564,8 +566,8 @@ static bool backward(CodegenContext *e, uint32_t k)
         return false;
     for (uint32_t j = k; j-- > opt_scratch.bs[b];) {
         A64Record *i = &in[j];
-        unsigned ro;
-        RecordRegisterMask r, w;
+        unsigned ro = 0;
+        RecordRegisterMask r = 0, w = 0;
 
         if (i->opcode == DELETED)
             continue;
@@ -664,8 +666,8 @@ static void load_from_reg(A64Record *i, int r)
 static void slots(CodegenContext *e)
 {
     A64Record *in = e->records;
-    uint32_t n = e->record_count, na = e->slot_allocation_count + 1, ncell, nb,
-             nst = 0;
+    uint32_t n = e->record_count, na = e->slot_allocation_count + 1, ncell = 0,
+             nb = 0, nst = 0;
     std::array<uint32_t, 32> ver = {0};
     uint32_t mver = 0; /* pointer/call memory version */
     RecordSlotCells *cells = &SL.cells;
@@ -675,7 +677,7 @@ static void slots(CodegenContext *e)
         return;
     for (const auto &entry : common::vspan(in, n)) {
         const A64Record *i = &entry;
-        uint32_t id;
+        uint32_t id = 0;
 
         if (i->rn != A64RegisterFrame || i->opcode == DELETED)
             continue;
@@ -702,7 +704,7 @@ static void slots(CodegenContext *e)
         static_cast<int32_t *>(grow_to(SL.rc, &SL.caprc, n, sizeof(int32_t)));
     for (uint32_t k = 0; k < n; k++) {
         const A64Record *i = &in[k];
-        uint32_t id, cell;
+        uint32_t id = 0, cell = 0;
 
         SL.rc[k] = -1;
         if (i->rn != A64RegisterFrame ||
@@ -722,7 +724,7 @@ static void slots(CodegenContext *e)
         for (uint32_t k = opt_scratch.bs[b]; k <= opt_scratch.be[b]; k++) {
             A64Record *i = &in[k];
             int32_t ci = SL.rc[k];
-            RecordSlotValue *a;
+            RecordSlotValue *a = nullptr;
             if (ci >= 0) {
                 a = record_slot_value_get(&SL.values, static_cast<uint32_t>(ci),
                                           gen, i->opcode == A64OpLd);
@@ -730,12 +732,12 @@ static void slots(CodegenContext *e)
                 a = nullptr;
             }
             bool esc = ci >= 0 && (cells->flags[ci] & RecordSlotEscaped);
-            RecordRegisterMask w;
+            RecordRegisterMask w = 0;
 
             if (i->opcode == DELETED)
                 continue;
             if (a && i->opcode == A64OpLd) {
-                uint32_t version;
+                uint32_t version = 0;
                 if (a->value < Zr) {
                     version = ver[a->value];
                 } else {
@@ -773,7 +775,7 @@ static void slots(CodegenContext *e)
                     mver++; /* may write an escaped cell */
                 continue;
             }
-            uint32_t version_2;
+            uint32_t version_2 = 0;
             if (i->rd == Zr) {
                 version_2 = 0;
             } else {
@@ -903,7 +905,7 @@ static bool xresult(const Xf *f, const A64Record *i, unsigned *zo, unsigned *so)
             z = 32; /* sign-extended into w */
         goto done;
     case A64OpMovi: {
-        uint64_t v;
+        uint64_t v = 0;
         if (x) {
             v = static_cast<uint64_t>(i->immediate);
         } else {
@@ -973,7 +975,7 @@ static bool xresult(const Xf *f, const A64Record *i, unsigned *zo, unsigned *so)
         break;
     }
     case A64OpAndi: {
-        uint64_t v;
+        uint64_t v = 0;
         if (x) {
             v = static_cast<uint64_t>(i->immediate);
         } else {
@@ -998,7 +1000,7 @@ static bool xresult(const Xf *f, const A64Record *i, unsigned *zo, unsigned *so)
         break;
     case A64OpOrri:
     case A64OpEori: {
-        uint64_t v;
+        uint64_t v = 0;
         if (x) {
             v = static_cast<uint64_t>(i->immediate);
         } else {
@@ -1078,10 +1080,8 @@ static bool xresult(const Xf *f, const A64Record *i, unsigned *zo, unsigned *so)
         s = XU;
     }
 done:
-    if (z > XU)
-        z = XU;
-    if (s > XU)
-        s = XU;
+    z = std::min<unsigned int>(z, XU);
+    s = std::min<unsigned int>(s, XU);
     if (z < XU && s > z + 1)
         s = z + 1;
     *zo = z, *so = s;
@@ -1106,13 +1106,13 @@ static bool xredundant(const Xf *f, const A64Record *i)
     case A64OpMov:
         return !i->size && zn <= 32;
     case A64OpAndi: {
-        uint64_t v;
+        uint64_t v = 0;
         if (i->size) {
             v = static_cast<uint64_t>(i->immediate);
         } else {
             v = static_cast<uint32_t>(i->immediate);
         }
-        uint64_t lo;
+        uint64_t lo = 0;
         if (zn >= 64) {
             lo = ~0ull;
         } else {
@@ -1146,7 +1146,7 @@ static void xblock(CodegenContext *e, uint32_t b, Xf *f, uint8_t *red)
 
     for (uint32_t k = opt_scratch.bs[b]; k <= opt_scratch.be[b]; k++) {
         const A64Record *i = &in[k];
-        unsigned z, s;
+        unsigned z = 0, s = 0;
         int rd = i->rd;
 
         if (i->opcode == DELETED)
@@ -1173,7 +1173,7 @@ static void exts(CodegenContext *e)
 {
     uint32_t n = e->record_count, nb = opt_scratch.blk[n - 1] + 1;
     Xf f;
-    bool changed;
+    bool changed = false;
     uint32_t nc = 0;
 
     for (const auto &entry : common::vspan(e->records, n)) {
@@ -1223,13 +1223,13 @@ static void exts(CodegenContext *e)
             f = XF.in[b];
             xblock(e, b, &f, XF.red);
             for (int q = 0; q < 2; q++) {
-                int32_t sb;
+                int32_t sb = 0;
                 if (q) {
                     sb = opt_scratch.s1[b];
                 } else {
                     sb = opt_scratch.s0[b];
                 }
-                Xf *t;
+                Xf *t = nullptr;
 
                 if (sb < 0)
                     continue;
@@ -1246,7 +1246,7 @@ static void exts(CodegenContext *e)
                             *fz = f.z; /* (z then s: 64 bytes, vectorized) */
 
                     for (int r = 0; r < 64; r++) {
-                        uint8_t v;
+                        uint8_t v = 0;
                         if (fz[r] > tz[r]) {
                             v = fz[r];
                         } else {
@@ -1417,8 +1417,8 @@ VPRIV uint64_t a64_registers_used(CodegenContext *e, unsigned *fl)
     rawp = e->raw.p;
     for (const auto &entry : common::vspan(in, e->record_count)) {
         const A64Record *i = &entry;
-        unsigned ro;
-        RecordRegisterMask r, w;
+        unsigned ro = 0;
+        RecordRegisterMask r = 0, w = 0;
 
         if (i->opcode ==
             A64OpJt) { /* (OP_ALL for the clean-ups, which do not follow it; its registers are known) */
@@ -1463,8 +1463,8 @@ VPRIV bool a64_function_is_frameless(CodegenContext *e, uint32_t n)
     rawp = e->raw.p;
     for (const auto &entry : common::vspan(in, n)) {
         const A64Record *i = &entry;
-        unsigned ro;
-        RecordRegisterMask r;
+        unsigned ro = 0;
+        RecordRegisterMask r = 0;
 
         if (i->opcode == A64OpJt)
             continue; /* (its index is not callee-saved: the registers before it are checked) */
@@ -1684,8 +1684,8 @@ static inline bool fgpr(int r)
 static bool fold1(CodegenContext *e, uint32_t k)
 {
     A64Record *in = e->records, *i = &in[k];
-    int32_t d;
-    int w;
+    int32_t d = 0;
+    int w = 0;
     if (i->size) {
         w = 64;
     } else {
@@ -1712,7 +1712,7 @@ static bool fold1(CodegenContext *e, uint32_t k)
             i->rn == i->rm)
             return false;
         for (int side = 0; side < 2; side++) {
-            int r;
+            int r = 0;
             if (side) {
                 r = static_cast<int>(i->rn);
             } else {
@@ -1732,7 +1732,7 @@ static bool fold1(CodegenContext *e, uint32_t k)
                 di->ra == Zr &&
                 (di->opcode == A64OpMadd ? di->size == i->size : i->size) &&
                 (i->opcode == A64OpAdd || (i->opcode == A64OpSub && !side))) {
-                int a;
+                int a = 0;
                 if (side) {
                     a = static_cast<int>(i->rm);
                 } else {
@@ -1797,7 +1797,7 @@ static bool fold1(CodegenContext *e, uint32_t k)
             (d = fdefof(e, k, r)) < 0)
             return false;
         const A64Record *di = &in[d];
-        int ix;
+        int ix = 0;
 
         if (di->opcode != A64OpAdd || !di->size || di->rd >= 31 ||
             di->rn >= 31 || !fgpr(di->rm) ||
@@ -1825,7 +1825,7 @@ static bool fold1(CodegenContext *e, uint32_t k)
         return true;
     }
     case A64OpMadd: { /* of two sign (zero) extended words: smaddl (umaddl) */
-        int32_t d2;
+        int32_t d2 = 0;
 
         if (!i->size || i->rn == i->rm || i->ra == i->rn || i->ra == i->rm)
             return false;
@@ -1837,7 +1837,7 @@ static bool fold1(CodegenContext *e, uint32_t k)
                 !fgpr(c))
                 continue;
             Fdef f = fclass(&in[d]);
-            int64_t v;
+            int64_t v = 0;
             if (mk->size) {
                 v = mk->immediate;
             } else {
@@ -1869,7 +1869,7 @@ static bool fold1(CodegenContext *e, uint32_t k)
             f.opt != g.opt || (f.opt & 3) != 2 || !in[d].size || !in[d2].size ||
             !fgpr(f.src) || !fgpr(g.src))
             return false;
-        uint32_t lo;
+        uint32_t lo = 0;
         if (d < d2) {
             lo = static_cast<uint32_t>(d);
         } else {
@@ -1896,13 +1896,13 @@ static bool fold1(CodegenContext *e, uint32_t k)
         return true;
     }
     case A64OpAndi: { /* (x >> k) & (2^n - 1): ubfx */
-        uint64_t m;
+        uint64_t m = 0;
         if (i->size) {
             m = static_cast<uint64_t>(i->immediate);
         } else {
             m = static_cast<uint32_t>(i->immediate);
         }
-        int n;
+        int n = 0;
 
         if (!m || (m & (m + 1)) || i->rd >= 31 || (d = fdefof(e, k, i->rn)) < 0)
             return false;
@@ -1942,7 +1942,7 @@ static bool fold1(CodegenContext *e, uint32_t k)
                     f.kind == FdExt
                         ? f.bits
                         : std::bit_width(static_cast<uint64_t>(di->immediate)),
-                sg;
+                sg = 0;
 
             if (f.kind == FdExt && f.sh)
                 return false;
@@ -1950,7 +1950,7 @@ static bool fold1(CodegenContext *e, uint32_t k)
             if (!fkept(e, static_cast<uint32_t>(d), k,
                        RB(f.kind == FdExt ? f.src : di->rn)))
                 return false;
-            int src;
+            int src = 0;
             if (f.kind == FdExt) {
                 src = f.src;
             } else {
@@ -1999,14 +1999,14 @@ static bool fold1(CodegenContext *e, uint32_t k)
 static bool fconst(CodegenContext *e, uint32_t k)
 {
     A64Record *in = e->records, *i = &in[k];
-    int32_t d;
+    int32_t d = 0;
 
     switch (i->opcode) {
     case A64OpSt:
     case A64OpStx:
     case A64OpStp:
         for (int q = 0; q < 2; q++) {
-            int r;
+            int r = 0;
             if (q) {
                 r = static_cast<int>(i->ra);
             } else {
@@ -2101,7 +2101,7 @@ static bool fconst(CodegenContext *e, uint32_t k)
 static void fmulk(CodegenContext *e, uint32_t k)
 {
     A64Record *in = e->records, *i = &in[k];
-    int w;
+    int w = 0;
     if (i->size) {
         w = 64;
     } else {
@@ -2113,8 +2113,8 @@ static void fmulk(CodegenContext *e, uint32_t k)
     for (int side = 0; side < 2; side++) {
         int r = side ? i->rn : i->rm, a = side ? i->rm : i->rn;
         int32_t d = fdefof(e, k, r);
-        uint64_t c, m = i->size ? ~0ull : 0xffffffffull;
-        int n, sh;
+        uint64_t c = 0, m = i->size ? ~0ull : 0xffffffffull;
+        int n = 0, sh = 0;
 
         if (d < 0 || in[d].opcode != A64OpMovi || !fgpr(a))
             continue;
@@ -2244,7 +2244,7 @@ static void fbswap(CodegenContext *e, uint32_t k)
     A64Record *in = e->records, *i = &in[k];
     std::array<Fbyte, FB_MAX> b;
     uint32_t ch[FB_CHAIN], first = k, lastld = 0;
-    int nb = 0, nch = 0, n, lg, w = i->size ? 64 : 32;
+    int nb = 0, nch = 0, n = 0, lg = 0, w = i->size ? 64 : 32;
     int64_t lo = INT64_MAX;
     bool le = true, be = true;
     uint8_t seen = 0;
@@ -2270,15 +2270,9 @@ static void fbswap(CodegenContext *e, uint32_t k)
     for (const auto &entry : common::vspan(b.data(), n)) {
         if (entry.base != b[0].base)
             return;
-        if (entry.off < lo) {
-            lo = entry.off;
-        }
-        if (entry.at < first) {
-            first = entry.at;
-        }
-        if (entry.at > lastld) {
-            lastld = entry.at;
-        }
+        common::keep_min(lo, entry.off);
+        common::keep_min(first, entry.at);
+        common::keep_max(lastld, entry.at);
     }
     for (const auto &entry : common::vspan(b.data(), n)) {
         int64_t x = entry.off - lo;
@@ -2360,7 +2354,7 @@ static void fbswap(CodegenContext *e, uint32_t k)
                             .rd = (uint8_t)rd, .rn = (uint8_t)rd,
                             .shift = (uint8_t)(8 * n - 1), .immediate = 0);
     for (uint32_t q = 0; q < 2; q++) {
-        uint32_t j;
+        uint32_t j = 0;
         if (q) {
             j = k;
         } else {
@@ -2447,7 +2441,7 @@ static void flags(CodegenContext *e)
     }
     for (uint32_t k = 0; k < e->record_count;
          k++) { /* a label something branches back to: nothing known at it */
-        int bk;
+        int bk = 0;
         if (in[k].opcode == DELETED) {
             bk = BrNone;
         } else {
@@ -2460,8 +2454,8 @@ static void flags(CodegenContext *e)
     }
     for (uint32_t k = 0; k < e->record_count; k++) {
         A64Record *i = &in[k];
-        unsigned ro;
-        int bk;
+        unsigned ro = 0;
+        int bk = 0;
 
         if (i->opcode == DELETED)
             continue;

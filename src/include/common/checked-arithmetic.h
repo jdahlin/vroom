@@ -41,7 +41,7 @@ template <class A, class B, class R>
 
 static inline bool checked_range(uint64_t off, uint64_t n, uint64_t size)
 {
-    uint64_t end;
+    uint64_t end = 0;
 
     return checked_add(off, n, &end) && end <= size;
 }

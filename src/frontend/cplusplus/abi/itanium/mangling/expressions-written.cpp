@@ -3,6 +3,9 @@
  * the names an alias template's instantiation bound in it (sema.h:
  * written_bindings).
  */
+#include <algorithm>
+#include "common/keep-extremum.h"
+
 #include "mangling-internal.h"
 
 namespace cplusplus
@@ -77,8 +80,7 @@ bool ItaniumMangler::value_expansion(SyntaxElement pattern,
             if (!b.identifier && b.specialization && b.cast == node &&
                 b.element != UINT32_MAX) {
                 found = true;
-                if (b.element + 1 > count)
-                    count = b.element + 1;
+                common::keep_max(count, b.element + 1);
             }
         }
         if (found)
@@ -98,8 +100,7 @@ bool ItaniumMangler::value_expansion(SyntaxElement pattern,
                 found = true;
             } else if (kind == Entity::Kind::Enumerator) {
                 found = true;
-                if (b.element + 1 > count)
-                    count = b.element + 1;
+                common::keep_max(count, b.element + 1);
             }
         }
     }
@@ -399,8 +400,7 @@ bool ItaniumMangler::template_args_of_written(SyntaxElement id, bool &dependent)
     enc.write(Terminal::ITemplateArgs);
     OwnedArray<SyntaxElement> written;
     template_arguments_written(id, written);
-    for (size_t k = 0; k < written.size(); k++) {
-        SyntaxElement a = written[k];
+    for (auto a : written) {
         if (a.is(SyntaxKind::TypeId)) {
             bool expanded = false;
             if (!expansion_of_written(a, expanded))

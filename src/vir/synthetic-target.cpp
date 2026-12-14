@@ -120,7 +120,7 @@ static void synth_fixed_registers_get(const vir::Function *f, uint32_t v,
 
     switch (in->op) {
     case vir::Op::Param: {
-        uint32_t gi[256], n;
+        uint32_t gi[256], n = 0;
 
         if (in->a == VIR_GROUP_RESULT) {
             if (t->allocatable_integer_count) {

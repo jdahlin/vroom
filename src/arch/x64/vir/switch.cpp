@@ -10,7 +10,7 @@ namespace codegen
 VPRIV void x64_vir_constant_compare_emit(X64VirContext *L, int reg, int size,
                                          uint64_t value)
 {
-    int64_t k;
+    int64_t k = 0;
     if (size == 4) {
         k = static_cast<int64_t>(static_cast<int32_t>(value));
     } else {
@@ -41,7 +41,7 @@ VPRIV void x64_vir_switch_lower(X64VirContext *L, uint32_t block,
     for (uint32_t k = 0; k <= n; k++)
         labels[k] = x64_vir_edge_target(
             L, block, k, k ? vir::switch_case_get(f, in, k - 1).block : in->b);
-    uint64_t lo, span;
+    uint64_t lo = 0, span = 0;
     uint32_t first = 0;
     if (vir::switch_is_dense(f, in, &lo, &span, &first)) {
         uint32_t table = virbuild_walk_label_new(e);
@@ -49,7 +49,7 @@ VPRIV void x64_vir_switch_lower(X64VirContext *L, uint32_t block,
             x64_record_emit_three_registers(e, X64OpMov, static_cast<int>(size),
                                             R10, selector, X64RegisterNone);
         if (lo) {
-            int64_t selected;
+            int64_t selected = 0;
             if (size == 4) {
                 selected = static_cast<int64_t>(static_cast<int32_t>(lo));
             } else {
@@ -89,7 +89,7 @@ VPRIV void x64_vir_switch_lower(X64VirContext *L, uint32_t block,
             uint64_t a = c.lo, h = c.hi;
             int reg = selector;
             if (a != h) {
-                int64_t selected_2;
+                int64_t selected_2 = 0;
                 if (size == 4) {
                     selected_2 = static_cast<int64_t>(static_cast<int32_t>(a));
                 } else {
@@ -100,7 +100,7 @@ VPRIV void x64_vir_switch_lower(X64VirContext *L, uint32_t block,
                     e, X64OpSub, static_cast<int>(size), R10, selector, R11);
                 reg = R10;
             }
-            uint64_t value;
+            uint64_t value = 0;
             if (a == h) {
                 value = a;
             } else {

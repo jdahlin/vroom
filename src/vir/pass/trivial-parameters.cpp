@@ -140,7 +140,7 @@ bool parameters_trivial_remove(vir::Function *f, vir::PassContext *ctx)
         again = false;
         for (uint32_t b = 1; b < f->block_count; b++)
             for (uint32_t i = 0; i < blocks[b].parameter_count; i++) {
-                uint32_t p = blocks[b].first + i, same;
+                uint32_t p = blocks[b].first + i, same = 0;
 
                 if (gone[p])
                     continue;

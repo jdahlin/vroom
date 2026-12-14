@@ -15,6 +15,8 @@
  * of a return value, or when an initializer follows a declarator."
  */
 #include "common/int128.h"
+#include <algorithm>
+#include "common/keep-extremum.h"
 #include <array>
 #include "../../cplusplus-internal.h"
 #include "frontend/cplusplus/sema.h"
@@ -1790,8 +1792,8 @@ AnalysisResult SemanticAnalysis::list_initialization(SyntaxRef list,
     /* the expansions are known to the aggregate and constructor paths:
        another type's clauses are analysed without them */
     bool expanded = false;
-    for (size_t i = 0; i < packs.size(); i++)
-        if (packs[i] != no_expansion)
+    for (unsigned int pack : packs)
+        if (pack != no_expansion)
             expanded = true;
     Type::Kind target = type_table[type.unqualified()].kind;
     /* [dcl.init.list]/3.10: a reference to an aggregate or class binds a
@@ -1814,7 +1816,7 @@ AnalysisResult SemanticAnalysis::list_initialization(SyntaxRef list,
     clause_packs = none_value;
     if (expanded)
         clause_packs = packs;
-    AnalysisResult r;
+    AnalysisResult r{};
     /* (an rvalue reference to a union is not followed: the constant
        evaluator misses a read of its inactive member) */
     bool binds_temporary = false;
@@ -4192,8 +4194,7 @@ AnalysisResult SemanticAnalysis::designated_elements(
         }
         all = combined_constness(all, one.evaluation);
         pos = last + 1;
-        if (pos > extent)
-            extent = pos;
+        common::keep_max(extent, pos);
     }
     /* the elements: those no clause initializes by [dcl.init.aggr]/5 */
     uint64_t count = extent;

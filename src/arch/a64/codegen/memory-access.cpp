@@ -1,4 +1,7 @@
 /* vcc arm64 code generator: frame slots, addresses and typed loads and stores that VIR's lowering shares with the walker */
+#include <algorithm>
+#include "common/keep-extremum.h"
+
 #include "port/jump.h"
 #include "common/literal.h"
 #include "../../../codegen/codegen-internal.h"
@@ -9,8 +12,7 @@ namespace codegen
 VPRIV int64_t a64_frame_slot_allocate(CodegenContext *e, uint64_t size,
                                       uint32_t align)
 {
-    if (align < 1)
-        align = 1;
+    align = std::max<uint32_t>(align, 1);
     if (align >
         16) { /* x28: the base of the realigned frame if it turns out dynamic */
         if (e->local_register_candidate_count)
@@ -20,9 +22,9 @@ VPRIV int64_t a64_frame_slot_allocate(CodegenContext *e, uint64_t size,
         e->temporaries_reserved |=
             1u << codegen_temporary_index(A64_REGISTER_FRAME_BASE);
     }
-    if (align > e->frame_alignment)
-        e->frame_alignment =
-            align; /* over 16: a64_function_finish realigns sp to it */
+    e->frame_alignment = std::max(
+        align,
+        e->frame_alignment); /* over 16: a64_function_finish realigns sp to it */
     /* Keep the allocation and its alignment rounding within signed offsets. */
     uint64_t limit = static_cast<uint64_t>(INT64_MAX) - align;
     if (static_cast<uint64_t>(e->frame_offset) > limit ||
@@ -36,8 +38,7 @@ VPRIV int64_t a64_frame_slot_allocate(CodegenContext *e, uint64_t size,
     e->frame_offset = static_cast<int64_t>(
         (static_cast<uint64_t>(e->frame_offset) + size + align - 1) &
         ~static_cast<uint64_t>(align - 1));
-    if (e->frame_offset > e->frame_maximum)
-        e->frame_maximum = e->frame_offset;
+    common::keep_max(e->frame_maximum, e->frame_offset);
     if (e->slot_allocation_count < CODEGEN_SLOT_ALLOCATION_CAPACITY) {
         e->slot_allocations[e->slot_allocation_count] =
             VCC_LITERAL(CodegenSlotAllocation, -e->frame_offset, size);
@@ -109,8 +110,7 @@ VPRIV void a64_reference_address_emit(CodegenContext *e, int rd, uint32_t ref,
     if (!CODEGEN_SYMBOL_OFFSET_FITS(c, off)) {
         a64_record_emit_symbol(e, A64OpAdrp, 1, 0, rd, 0, ref, 0);
         a64_record_emit_symbol(e, A64OpAddlo, 1, 0, rd, rd, ref, 0);
-        a64_record_emit_immediate(e, A64OpAddi, 1, rd, rd,
-                                  static_cast<int64_t>(off));
+        a64_record_emit_immediate(e, A64OpAddi, 1, rd, rd, off);
         return;
     }
     a64_record_emit_symbol(e, A64OpAdrp, 1, 0, rd, 0, ref, off);
@@ -158,7 +158,7 @@ static uint32_t a64_reference_alignment(CodegenContext *e,
                                         const CodegenLvalue *l)
 {
     cc::Context *c = e->compile_context;
-    uint32_t a;
+    uint32_t a = 0;
 
     switch (CODEGEN_REFERENCE_KIND(l->reference)) {
     case CodegenReferenceSymbol:
@@ -185,7 +185,7 @@ static uint32_t a64_reference_alignment(CodegenContext *e,
 VPRIV void a64_lvalue_load(CodegenContext *e, int rd, const CodegenLvalue *l,
                            int n, int ext)
 {
-    int64_t off;
+    int64_t off = 0;
     int sz = a64_size_log2(static_cast<uint64_t>(n));
 
     if (l->kind == CodegenLvalueSymbol &&
@@ -210,7 +210,7 @@ VPRIV void a64_lvalue_load(CodegenContext *e, int rd, const CodegenLvalue *l,
 VPRIV void a64_lvalue_store(CodegenContext *e, int rs, const CodegenLvalue *l,
                             int64_t extra, int n)
 {
-    int64_t off;
+    int64_t off = 0;
     int sz = a64_size_log2(static_cast<uint64_t>(n));
 
     if (l->kind == CodegenLvalueSymbol &&

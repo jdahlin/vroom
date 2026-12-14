@@ -431,7 +431,7 @@ AnalysisResult SemanticAnalysis::redeclared_placeholder_variable(
             return AnalysisResult::WellFormed;
     }
     SyntaxElement clause;
-    InitForm form;
+    InitForm form{};
     if (!initializer_form(init, clause, form))
         return AnalysisResult::WellFormed;
     ExpressionMeaning e;
@@ -629,7 +629,7 @@ AnalysisResult SemanticAnalysis::deduced_initializer(SyntaxElement init,
     /* [temp.spec]/6: an initializer is checked */
     FlagSet checked(explicit_declaration_names, false);
     SyntaxElement clause;
-    InitForm form;
+    InitForm form{};
     if (!initializer_form(init, clause, form)) {
         InitializerParts parts(init);
         bool done = false;
@@ -992,8 +992,10 @@ bool SemanticAnalysis::deduce_member_body_now(EntityIndex e)
         }
     }
     /* by index: the analysis of a body appends to postponed_bodies */
-    for (size_t i = 0; i < postponed_bodies.size(); i++) {
-        PostponedBody &b = postponed_bodies[i];
+    size_t scanned = 0;
+    while (scanned < postponed_bodies.size()) {
+        size_t current = scanned++;
+        PostponedBody &b = postponed_bodies[current];
         if (!b.c || b.implicit)
             continue;
         if (b.function) {

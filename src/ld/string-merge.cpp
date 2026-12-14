@@ -47,7 +47,7 @@ static void merge_pieces_split(void *arg, size_t i)
         m->output_offsets = static_cast<uint32_t *>(ld::region_alloc(cnt * 4));
         uint32_t k = 0;
         for (uint64_t p = 0; p < n;) {
-            uint64_t q, len;
+            uint64_t q = 0, len = 0;
             if (es == 1) {
                 len = strlen(reinterpret_cast<const char *>(d) + p);
                 q = p + len + 1;

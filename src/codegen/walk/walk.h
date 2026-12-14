@@ -20,6 +20,9 @@
  */
 #ifndef VCC_CODEGEN_WALK_H
 #define VCC_CODEGEN_WALK_H
+#include <algorithm>
+#include "common/keep-extremum.h"
+
 #include "../codegen-internal.h"
 #include "../rec/record.h"
 namespace codegen
@@ -246,8 +249,7 @@ static inline bool walk_slot_free_take(WalkState *W, uint64_t size,
     uint32_t best = UINT32_MAX;
     int64_t best_start = 0;
 
-    if (align < 1)
-        align = 1;
+    align = std::max<uint32_t>(align, 1);
     for (uint32_t i = 0; i < W->temporary_slot_free_count; i++) {
         WalkTemporarySlot f = W->temporary_slots_free[i];
         /* offsets are negative: round up toward the frame base */
@@ -275,8 +277,7 @@ static inline bool walk_slot_free_take(WalkState *W, uint64_t size,
         W, best_start + static_cast<int64_t>(size),
         static_cast<uint64_t>(f.offset + static_cast<int64_t>(f.size) -
                               best_start - static_cast<int64_t>(size)));
-    if (align > W->frame_alignment)
-        W->frame_alignment = align;
+    common::keep_max(W->frame_alignment, align);
     *offset = best_start;
     return true;
 }

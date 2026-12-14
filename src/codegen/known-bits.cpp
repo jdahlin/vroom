@@ -42,13 +42,13 @@ VPRIV void codegen_expression_known_bits(CodegenContext *e, uint32_t n,
 {
     cc::Context *c = e->compile_context;
     const cc::Node *x = N(n);
-    int w;
+    int w = 0;
     if (codegen_type_is_integer(c, x->ty)) {
         w = static_cast<int>(codegen_type_size(c, x->ty)) * 8;
     } else {
         w = 0;
     }
-    uint64_t wm;
+    uint64_t wm = 0;
     if (w >= 64) {
         wm = ~0ull;
     } else if (w) {
@@ -56,7 +56,7 @@ VPRIV void codegen_expression_known_bits(CodegenContext *e, uint32_t n,
     } else {
         wm = 0;
     }
-    uint64_t ka, va, kb, vb;
+    uint64_t ka = 0, va = 0, kb = 0, vb = 0;
 
     *k = *v = 0;
     if (!w || w > 64)
@@ -71,7 +71,7 @@ VPRIV void codegen_expression_known_bits(CodegenContext *e, uint32_t n,
         break;
     case cc::AstNodeCast: {
         const cc::Node *a = N(x->a);
-        int aw;
+        int aw = 0;
         if (codegen_type_is_integer(c, a->ty)) {
             aw = static_cast<int>(codegen_type_size(c, a->ty)) * 8;
         } else {
@@ -85,7 +85,7 @@ VPRIV void codegen_expression_known_bits(CodegenContext *e, uint32_t n,
         if (!aw || aw > 64)
             return;
         if (x->aux == cc::AstCastBool) {
-            uint64_t am;
+            uint64_t am = 0;
             if (aw >= 64) {
                 am = ~0ull;
             } else {
@@ -196,13 +196,13 @@ VPRIV void codegen_expression_known_bits(CodegenContext *e, uint32_t n,
         codegen_expression_known_bits(e, x->a, &ka, &va);
         {
             const cc::Node *cn = N(x->a);
-            int cw;
+            int cw = 0;
             if (codegen_type_is_integer(c, cn->ty)) {
                 cw = static_cast<int>(codegen_type_size(c, cn->ty)) * 8;
             } else {
                 cw = 0;
             }
-            uint64_t cm;
+            uint64_t cm = 0;
             if (cw >= 64) {
                 cm = ~0ull;
             } else if (cw) {

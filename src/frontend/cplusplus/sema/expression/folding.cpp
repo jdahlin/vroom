@@ -18,6 +18,9 @@
 #include <fenv.h>
 #include <math.h>
 
+#include <algorithm>
+#include "common/keep-extremum.h"
+
 #include "common/attributes.h"
 #include "../../cplusplus-internal.h"
 #include "common/softfloat.h"
@@ -136,12 +139,12 @@ Constness fold_integer(const ImplementationDefinedBehavior &b,
                        PreprocessingOpOrPunc op, common::IntegerType type,
                        common::Int128 p, common::Int128 q, common::Int128 &out)
 {
-    common::Comparison comparison;
+    common::Comparison comparison{};
     if (comparison_of(op, comparison)) {
         out = common::integer_compare(comparison, type.is_signed, p, q);
         return Constness::Constant;
     }
-    common::IntegerOperation operation;
+    common::IntegerOperation operation{};
     if (op == PreprocessingOpOrPunc::Tilde)
         operation = common::IntegerOperation::Complement;
     else if (!integer_operation_of(op, operation))
@@ -245,8 +248,7 @@ double directed_narrowed(double d, int precision, int min_exponent,
     if (d == 0 || isinf(d) || isnan(d))
         return d;
     int exponent = ilogb(d);
-    if (exponent < min_exponent)
-        exponent = min_exponent;
+    common::keep_max(exponent, min_exponent);
     double unit = ldexp(1.0, exponent - (precision - 1));
     double units = d / unit;
     if (fe_mode == FE_DOWNWARD)
@@ -283,7 +285,7 @@ Constness fold_binary(const ImplementationDefinedBehavior &b,
                       FundamentalType right, uint64_t x, uint64_t y,
                       uint64_t &out)
 {
-    common::Comparison comparison;
+    common::Comparison comparison{};
     bool compares = comparison_of(op, comparison);
     /* [ext:gnu_float128] binary128 values are not kept: nothing folded */
     if (t == FundamentalType::Float128 || right == FundamentalType::Float128)

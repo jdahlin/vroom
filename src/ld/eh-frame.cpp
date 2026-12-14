@@ -217,7 +217,7 @@ VPRIV void eh_frame_merge(ld::Context *ctx)
                 VVEC_PUSH(rest, si, ld::region_alloc);
                 continue;
             }
-            uint32_t nrec;
+            uint32_t nrec = 0;
             ld::EhFrameRecord *rec = ld::eh_frame_records_split(ctx, si, &nrec);
 
             if (!rec) {

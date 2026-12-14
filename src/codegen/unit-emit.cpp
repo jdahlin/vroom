@@ -21,6 +21,7 @@
 #include "port/fd.h"
 #include "port/sync.h"
 #include <algorithm>
+#include "common/keep-extremum.h"
 #include <array>
 #include "common/literal.h"
 #include "codegen-internal.h"
@@ -186,8 +187,7 @@ static void codegen_context_init(CodegenContext *e, CodegenUnit *E,
     e->eh_node_capacity = codegen_symbol_count(c) + 64;
     /* (VIR's lowering makes a node for each landing pad, at most one for each
        call site) */
-    if (e->eh_node_capacity < e->label_capacity / 2)
-        e->eh_node_capacity = e->label_capacity / 2;
+    common::keep_max(e->eh_node_capacity, e->label_capacity / 2);
     e->eh_sites = static_cast<CodegenEhSite *>(port::job_region_acquire(
         &r[16],
         static_cast<size_t>(e->label_capacity / 2) * sizeof(CodegenEhSite) +
@@ -239,9 +239,9 @@ static void ecx_free(CodegenContext *e, port::JobRegion *r)
 static bool codegen_round_chunk_reuse(CodegenContext *e, uint32_t s)
 {
     const CodegenKeep *K = e->unit->previous_keep;
-    const CodegenKeepEntry *k;
+    const CodegenKeepEntry *k = nullptr;
     common::Tbuf *b = &e->out;
-    size_t start;
+    size_t start = 0;
 
     if (!K || s >= K->index_count || !K->indexes[s])
         return false;
@@ -299,7 +299,7 @@ static void *codegen_worker_run(void *arg)
 
     port::mutex_lock(&E->queue_mutex);
     for (;;) {
-        uint32_t it;
+        uint32_t it = 0;
 
         while (E->queue_head == E->queue_tail && E->busy_count > 0)
             port::cond_wait(&E->queue_condition, &E->queue_mutex);
@@ -490,7 +490,7 @@ static int codegen_chunks_commit(cc::Context *c, const cc::Options *o,
     CodegenCommitContext R = {
         .compile_context = c, .assembler = o->as, .object = o->obj};
     port::JobRegion *rr = port::job_region_pool_take(&codegen_commit_pool);
-    uint32_t *cache;
+    uint32_t *cache = nullptr;
     int r = 0;
 
     R.label_word_offsets = static_cast<uint32_t *>(
@@ -595,7 +595,7 @@ static void codegen_keep_make(CodegenKeep *K, cc::Context *c,
     ne = 0;
     for (const auto &chunk : E->chunks_range()) {
         const CodegenChunk *ch = &chunk;
-        CodegenKeepEntry *k;
+        CodegenKeepEntry *k = nullptr;
 
         if (ch->key >> 62 || (ch->key & 1))
             continue;
@@ -639,7 +639,7 @@ static void win64_tail(cc::Context *c, common::Tbuf *b,
             codegen_symbol_name_append(c, b, s);
             common::vtext_char_append(b, '\n');
         }
-    uint32_t g;
+    uint32_t g = 0;
     if (stack_guard) {
         g = cc::symbol_global_find(c, "__stack_chk_guard");
     } else {
@@ -666,16 +666,16 @@ static int codegen_unit_round_emit(cc::Context *c, const cc::Options *o,
                                    CodegenKeep *next)
 {
     CodegenUnit E;
-    int nthr;
+    int nthr = 0;
     if (o->nthreads > 0) {
         nthr = o->nthreads;
     } else {
         nthr = 1;
     }
-    CodegenContext *ctx;
-    double t0 = port::clock_seconds(), t1, t2;
+    CodegenContext *ctx = nullptr;
+    double t0 = port::clock_seconds(), t1 = 0.0, t2 = 0.0;
     common::Tbuf hdr;
-    int errors;
+    int errors = 0;
     port::JobRegion *er = port::job_region_pool_take(&codegen_round_pool),
                     *xr[64];
 
@@ -825,8 +825,7 @@ static int codegen_unit_round_emit(cc::Context *c, const cc::Options *o,
         }
     }
     t1 = port::clock_seconds();
-    if (nthr > 64)
-        nthr = 64;
+    common::keep_min(nthr, 64);
     ctx = static_cast<CodegenContext *>(
         calloc(static_cast<size_t>(nthr), sizeof(CodegenContext)));
     for (int i = 0; i < nthr; i++)
@@ -873,7 +872,7 @@ static int codegen_unit_round_emit(cc::Context *c, const cc::Options *o,
     if (dbg) {
         /* DWARF 5: the main file is .file 0; below 5 it is .file 1 and the others follow, each named
 		   as clang does there: "compilation directory" "path relative to it" when it is under it */
-        const char *dir;
+        const char *dir = nullptr;
         if (o->dbg_dir) {
             dir = o->dbg_dir;
         } else {
@@ -882,7 +881,7 @@ static int codegen_unit_round_emit(cc::Context *c, const cc::Options *o,
         bool v5 = CODEGEN_DWARF_VERSION(c) >= 5;
         size_t dl = strlen(dir);
 
-        const char *selected;
+        const char *selected = nullptr;
         if (v5) {
             selected = ".Ldbg_text0:\n\t.file\t0 ";
         } else {
@@ -891,7 +890,7 @@ static int codegen_unit_round_emit(cc::Context *c, const cc::Options *o,
         common::vtext_string_append(&hdr, selected);
         codegen_string_quote_append(&hdr, dir);
         common::vtext_char_append(&hdr, ' ');
-        const char *selected_2;
+        const char *selected_2 = nullptr;
         if (o->dbg_name) {
             selected_2 = o->dbg_name;
         } else {
@@ -936,7 +935,7 @@ static int codegen_unit_round_emit(cc::Context *c, const cc::Options *o,
         {
             /* .weak for weak undefined syms, .hidden/.protected for undefined ones with that
                visibility, in symbol order whatever the threads did */
-            uint32_t nw = 0, *w;
+            uint32_t nw = 0, *w = nullptr;
 
             for (const auto &context : common::vspan(ctx, nthr))
                 nw += context.weak_reference_count;
@@ -995,7 +994,7 @@ static int codegen_unit_round_emit(cc::Context *c, const cc::Options *o,
                 if (!CODEGEN_IS_WIN64(c)) { /* (COFF: no .type) */
                     common::vtext_string_append(&tail, "\t.type\t");
                     codegen_symbol_name_append(c, &tail, s);
-                    const char *selected_3;
+                    const char *selected_3 = nullptr;
                     if (a->ifunc) {
                         selected_3 = ",@gnu_indirect_function\n";
                     } else if (y.kind == cc::AstSymbolFunction) {
@@ -1077,7 +1076,7 @@ static int codegen_unit_round_emit(cc::Context *c, const cc::Options *o,
             if (E.object_text) {
                 /* the text, gathered once, through the assembler */
                 static thread_local common::Tbuf all;
-                const char *msg;
+                const char *msg = nullptr;
 
                 if (!all.p)
                     common::vtext_init(&all, static_cast<size_t>(1) << 32);
@@ -1136,14 +1135,15 @@ static int codegen_unit_round_emit(cc::Context *c, const cc::Options *o,
                     "setup %.2f ms, emit %.2f ms (%d threads; %.2f ms "
                     "printing, %.2f ms prepass over %llu functions), %.1f MB "
                     "text; %.0f MB/s machine code\n",
-                    (unsigned long long)E.function_total,
-                    (unsigned long long)E.object_total,
-                    (unsigned long long)E.inline_total,
-                    (unsigned long long)E.record_total,
+                    static_cast<unsigned long long>(E.function_total),
+                    static_cast<unsigned long long>(E.object_total),
+                    static_cast<unsigned long long>(E.inline_total),
+                    static_cast<unsigned long long>(E.record_total),
                     E.record_total * 4 / 1024.0, (t1 - t0) * 1e3,
                     (t2 - t1) * 1e3, nthr, E.print_nanoseconds / 1e6,
-                    E.walk_nanoseconds / 1e6, (unsigned long long)E.walk_total,
-                    bytes / 1e6, E.record_total * 4 / 1e6 / (t2 - t1));
+                    E.walk_nanoseconds / 1e6,
+                    static_cast<unsigned long long>(E.walk_total), bytes / 1e6,
+                    E.record_total * 4 / 1e6 / (t2 - t1));
         }
         if (E.vir_statistics && write_out &&
             !*again) /* (the final round's: objects and text alike) */
@@ -1223,7 +1223,7 @@ int codegen_unit_emit(cc::Context *c, const cc::Options *o)
         CodegenKeep *prev = &K[round & 1], *next = &K[(round + 1) & 1];
 
         codegen_keep_free(next);
-        CodegenKeep *selected;
+        CodegenKeep *selected = nullptr;
         if (round) {
             selected = prev;
         } else {

@@ -39,7 +39,7 @@ VPRIV int x64_asm_register_find(const char *s)
         }
     }
     if (s[0] && s[1]) {
-        int r;
+        int r = 0;
         if (s[0] == 'a') {
             r = Rax;
         } else if (s[0] == 'c') {
@@ -111,7 +111,7 @@ static void x64_asm_register_append(common::Tbuf *b, int r, int size, bool h)
         return;
     }
     if (r < 8) {
-        const char *selected;
+        const char *selected = nullptr;
         if (size == 8) {
             selected = n64[static_cast<size_t>(r)];
         } else if (size == 4) {
@@ -278,7 +278,7 @@ VPRIV void x64_asm_template_append(CodegenContext *e, common::Tbuf *rb,
                 mod = *p++;
             if (*p == '[') {
                 const char *q = strchr(p, ']');
-                uint32_t len;
+                uint32_t len = 0;
                 if (q) {
                     len = static_cast<uint32_t>(q - p - 1);
                 } else {
@@ -342,7 +342,7 @@ VPRIV void x64_asm_template_append(CodegenContext *e, common::Tbuf *rb,
                     o = &op[o->tied_output];
                 switch (o->kind) {
                 case X64AsmOperandRegister: {
-                    int sz;
+                    int sz = 0;
                     if (mod == 'b' || mod == 'h') {
                         sz = 1;
                     } else if (mod == 'w') {
@@ -367,7 +367,7 @@ VPRIV void x64_asm_template_append(CodegenContext *e, common::Tbuf *rb,
                                                 false);
                         common::vtext_char_append(rb, ')');
                     } else if (mod == 'z') {
-                        char selected_5;
+                        char selected_5 = 0;
                         if (sz == 8) {
                             selected_5 = 'q';
                         } else if (sz == 4) {
@@ -390,7 +390,7 @@ VPRIV void x64_asm_template_append(CodegenContext *e, common::Tbuf *rb,
                         X->winframe && e->walk_state->frame_alignment <= 16);
                     break;
                 case X64AsmOperandX87: {
-                    const char *selected_6;
+                    const char *selected_6 = nullptr;
                     if (o->register_number) {
                         selected_6 = "%st(1)";
                     } else {

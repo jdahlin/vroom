@@ -38,7 +38,7 @@ VPRIV bool virbuild_function_to_vir(CodegenContext *e)
     for (uint32_t s = 0; s < V->slot_count; s++)
         V->slots[s].final_slot = VIRBUILD_BLOCK_NONE;
 
-    uint32_t selected;
+    uint32_t selected = 0;
     if ((T(c, SymbolInfo::of(c, e->walk_state->function_symbol, false).type)
              ->flags &
          cc::AstTypeFlagVariadic)) {
@@ -154,14 +154,14 @@ VPRIV bool virbuild_function_to_vir(CodegenContext *e)
 VPRIV bool virbuild_function_emit(CodegenContext *e, uint32_t first_row)
 {
     const VirbuildPassSwitch *w = &e->unit->vir_pass_switch;
-    uint32_t n, valid = 0;
+    uint32_t n = 0, valid = 0;
     const VirbuildPass *t = virbuild_pass_list(&n);
     bool last =
         false; /* what the last row without VIRBUILD_PASS_FLAG_IF_PREVIOUS_CHANGED returned */
 
     for (uint32_t i = first_row; i < n; i++) {
         const VirbuildPass *p = &t[i];
-        bool changed;
+        bool changed = false;
 
         /* (-O1 runs the required rows alone, whatever -fvir-passes asks: verify or time at -O1
            checks -O1's pipeline) */
