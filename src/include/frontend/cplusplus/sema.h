@@ -4233,8 +4233,8 @@ class SemanticAnalysis
        found from the namespace is looked up there */
     EntityIndex friend_lookup_class;
     /* new_type_id met an array new-declarator with no bound */
-    bool new_bound_omitted;
-    /* [ext:clang_libstdcxx_pair_swap_hack] the class whose scope an
+    bool new_bound_omitted = false;
+    /* [impl.clang] the class whose scope an
        unqualified lookup of swap_hack_name skips: a std class's member swap,
        in its own exception specification */
     EntityIndex swap_hack_class;

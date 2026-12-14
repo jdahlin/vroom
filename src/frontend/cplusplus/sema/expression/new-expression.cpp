@@ -460,7 +460,7 @@ AnalysisResult SemanticAnalysis::new_expression(NewExpression n,
     if (i < count)
         init = part[i++];
     /* [expr.new]/6: an omitted bound needs a braced new-initializer, which
-       gives it (C++14; [ext:clang_new_array_bound] a warning before) */
+       gives it (C++14; [impl.clang] a warning before) */
     uint64_t omitted_count = 0;
     if (omitted_bound) {
         if (!init)

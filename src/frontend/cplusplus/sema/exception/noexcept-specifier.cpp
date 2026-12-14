@@ -163,7 +163,7 @@ AnalysisResult SemanticAnalysis::member_noexcept_specifiers(EntityIndex c)
             function_parameters.append(
                 pending_noexcept_parameters[p.first_parameter + i]);
         bool non_throwing = false;
-        /* [ext:clang_libstdcxx_pair_swap_hack] the member swap of a class
+        /* [impl.clang] the member swap of a class
            of namespace std, declared in a system header, names std::swap
            by the swap of its own specification (libstdc++'s
            noexcept(noexcept(swap(member, other.member)))), not itself */
