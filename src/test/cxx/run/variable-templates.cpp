@@ -11,7 +11,7 @@ template <class T, int N = 2> int scaled = sizeof(T) * N;
 template <class T> constexpr T limit = T(100);
 
 static_assert(square<5> == 25, "square");
-static_assert(size_of<long> == 8, "size_of");
+static_assert(size_of<long long> == 8, "size_of");
 
 int table[square<3>];
 
@@ -28,7 +28,7 @@ int main()
         fail |= 1;
     if (bump() != 1 || bump() != 2 || zero<int> != 2)
         fail |= 2;
-    if (zero<long> != 0)
+    if (zero<long long> != 0)
         fail |= 4;
     if (scaled<short> != 4 || scaled<char, 3> != 3)
         fail |= 8;

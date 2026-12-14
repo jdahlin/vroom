@@ -6,7 +6,7 @@ template <int... N> constexpr int sum_v = (0 + ... + N);
 
 static_assert(count_v<> == 0, "");
 static_assert(count_v<int, char> == 2, "");
-static_assert(first_size_v<long, char, short> == 8, "");
+static_assert(first_size_v<long long, char, short> == 8, "");
 static_assert(sum_v<1, 2, 3> == 6, "");
 
 template <class... A> struct S {
@@ -15,7 +15,7 @@ template <class... A> struct S {
 
 int main()
 {
-    if (S<char, long>::g() != 3)
+    if (S<char, long long>::g() != 3)
         return 1;
     return sum_v<4, 5> == 9 ? 0 : 2;
 }

@@ -1,5 +1,12 @@
 /* [dcl.fct.def.delete]: a class whose special members are all deleted,
    its destructor too (libc++'s __nat), named as a type but never made */
+/* the class layout of the two ABIs: Itanium's value, the Microsoft one's */
+#ifdef _WIN32
+#define ABI(itanium, microsoft) microsoft
+#else
+#define ABI(itanium, microsoft) itanium
+#endif
+
 struct nat {
     nat() = delete;
     nat(const nat &) = delete;
@@ -37,7 +44,7 @@ struct user_assigned {
 struct after_user_assigned : user_assigned {
     char d;
 };
-static_assert(sizeof(after_user_assigned) == 8, "");
+static_assert(sizeof(after_user_assigned) == ABI(8, 12), "");
 
 int check_no_move();
 

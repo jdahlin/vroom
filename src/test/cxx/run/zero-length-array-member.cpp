@@ -8,7 +8,7 @@ struct file_handle {
 };
 struct middle {
     char c;
-    long none[0];
+    long long none[0];
     char d;
 };
 static_assert(sizeof(file_handle) == 8, "");
