@@ -11,7 +11,7 @@ is Stockfish's ARCH=general-64 (--arch sse2: x86-64; v2: x86-64-sse41-popcnt; av
 single-threaded bench, against libc++.  The CPU time of compiling the TUs one
 at a time is printed for both compilers.
 
-Each TU is compiled by `vpp -x c++ -c` (one at a time, nice, with a timeout);
+Each TU is compiled by `v++ -x c++ -c` (one at a time, nice, with a timeout);
 the summary groups the TUs by first error (first_error, group_of).  When
 every TU compiles, vcc's objects are linked by clang++ and `stockfish bench
 16 1 DEPTH default depth` must print the node count of clang++'s build: the
@@ -23,7 +23,7 @@ to find the TU that changes the count.
   bench/stockfish/run.py [-O 0123] [--depth N] [--mix] [--force] [-v] [PAT]
 
 Results are cached in build/stockfish/cache.json (key: flags, source and
-vpp size and mtime).
+vxx size and mtime).
 """
 import argparse
 import json
@@ -80,9 +80,9 @@ def first_error(stderr):
     return '', '', '', ''
 
 
-def key_of(vpp, source, flags):
+def key_of(vxx, source, flags):
     s = os.stat(source)
-    v = os.stat(vpp)
+    v = os.stat(vxx)
     return json.dumps([source, s.st_size, int(s.st_mtime), v.st_size,
                        int(v.st_mtime), flags])
 
@@ -123,8 +123,8 @@ def children_time():
     return u.ru_utime + u.ru_stime
 
 
-def compile_vcc(vpp, src, flags, out, timeout):
-    cmd = ['nice', '-n', '15', vpp] + flags + ['-c', src, '-o', out]
+def compile_vcc(vxx, src, flags, out, timeout):
+    cmd = ['nice', '-n', '15', vxx] + flags + ['-c', src, '-o', out]
     before = children_time()
     try:
         p = subprocess.run(cmd, cwd=SRC, capture_output=True, text=True,
@@ -220,7 +220,7 @@ def main():
         DEFINES.append('-g')
     OUT = os.path.join(OUT, a.arch + '-g' * a.debug)
     CACHE = os.path.join(OUT, 'cache.json')
-    vpp = os.path.join(a.bin_dir, 'vpp')
+    vxx = os.path.join(a.bin_dir, 'v++')
     if not os.path.exists(os.path.join(SRC, 'nn-1c0000000000.nnue')):
         print('stockfish: no %s with its networks (see this file\'s header)'
               % SRC)
@@ -240,12 +240,12 @@ def main():
             if a.pattern and a.pattern not in s:
                 continue
             out = os.path.join(vdir, obj_name(s))
-            key = key_of(vpp, os.path.join(SRC, s), flags)
+            key = key_of(vxx, os.path.join(SRC, s), flags)
             ck = level + ' ' + s
             r = cache.get(ck)
             if not r or r.get('key') != key or (
                     r['state'] == 'ok' and not os.path.exists(out)):
-                r = compile_vcc(vpp, s, flags, out, a.timeout)
+                r = compile_vcc(vxx, s, flags, out, a.timeout)
                 r['key'] = key
                 cache[ck] = r
                 with open(CACHE, 'w') as f:

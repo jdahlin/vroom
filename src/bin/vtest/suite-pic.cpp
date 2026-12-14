@@ -72,7 +72,7 @@ void collect_pic(const Host &h, const Options &o, Collected *out)
             }
             for (int m = 0; m < modes.n; m++) {
                 Array<char *> argv;
-                argv.add() = text_dup("vpp");
+                argv.add() = text_dup("v++");
                 if (cxx) {
                     argv.add() = text_dup("-x");
                     argv.add() = text_dup("c++");
@@ -109,7 +109,7 @@ void collect_pic(const Host &h, const Options &o, Collected *out)
         for (const char *model : {"-fno-pic", "-fPIE", "-fPIC"})
             for (int data = 0; data < 2; data++) {
                 Array<char *> argv;
-                argv.add() = text_dup("vpp");
+                argv.add() = text_dup("v++");
                 argv.add() = text_format("--target=%s", target);
                 argv.add() = text_dup("-O2");
                 argv.add() = text_dup(model);

@@ -1,6 +1,6 @@
 # The C++ front end's memory
 
-Peak RSS of `vpp -x c++ -fsyntax-only` against `clang++ -fsyntax-only` on
+Peak RSS of `v++ -x c++ -fsyntax-only` against `clang++ -fsyntax-only` on
 OpenTTD (the CMake precompiled header as `-include`), 2026-11-28, x86-64
 Linux, clang 23.  Times are from one run on a shared machine and vary by
 tens of percent; the RSS figures repeat to a few MB.
@@ -11,7 +11,7 @@ tens of percent; the RSS figures repeat to a few MB.
 | openttd.cpp | 973 MB | 370 MB | 429 MB | 0.86 |
 | window.cpp | 504 MB | 231 MB | 281 MB | 0.82 |
 
-The objects `vpp -c` writes for the three are byte for byte the same before
+The objects `v++ -c` writes for the three are byte for byte the same before
 and after.  All three are below clang: the largest file by 45 %, the others by 14-18 %.
 
 ## Where it went (network_command.cpp, before)

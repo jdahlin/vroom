@@ -3,8 +3,8 @@
 
     CC=bench/pg/cc meson setup ...      (see bench/pg/build.sh)
 
-- `-c` or `-S` of C (including `-x c` stdin): vcc (`$VPP`, default build/src/vpp) writes the object and
-  the depfile (-MQ becomes -MT, which is what vpp reads).
+- `-c` or `-S` of C (including `-x c` stdin): vcc (build/src/v++) writes the object and
+  the depfile (-MQ becomes -MT, which is what v++ reads).
 - compile-and-link of .c files (meson's links()/run() probes): each .c is
   compiled by vcc to a temporary object, then clang links.
 - everything else (--version, -E, -dM, links of objects, .S, .m): clang.
@@ -34,7 +34,7 @@ import tempfile
 HERE = os.path.dirname(os.path.abspath(__file__))
 DEFAULT_BUILD = os.path.join(HERE, "..", "..", "build", *(["linux", "src"] if platform.system() == "Linux" else ["src"]))
 BUILD = os.environ.get("VCC_BIN") or DEFAULT_BUILD
-VPP = os.environ.get("VPP") or os.path.join(BUILD, "vpp")
+VXX = os.path.join(BUILD, "v++")
 DEFAULT_CLANG = "/opt/homebrew/opt/llvm/bin/clang" if platform.system() == "Darwin" else shutil.which("clang")
 CLANG = os.environ.get("VCC_PG_CLANG") or (os.path.join(os.environ["LLVM"], "bin", "clang") if os.environ.get("LLVM") else DEFAULT_CLANG)
 LOG = os.environ.get("VCC_PG_LOG")
@@ -47,7 +47,7 @@ def clang(argv):
 
 def log(status, argv, err, probe=None):
     if LOG:
-        d = {"status": status, "cwd": os.getcwd(), "argv": argv, "compiler": VPP, "fallback": FALLBACK, "err": err}
+        d = {"status": status, "cwd": os.getcwd(), "argv": argv, "compiler": VXX, "fallback": FALLBACK, "err": err}
         if probe:
             d["probe"] = probe
         with open(LOG, "a") as f:
@@ -68,7 +68,7 @@ def clang_probe(argv):
 
 
 def vcc(argv):
-    """Run vpp with argv; return (status, stderr text)."""
+    """Run vxx with argv; return (status, stderr text)."""
     a, i = [], 0
     while i < len(argv):
         x = argv[i]
@@ -78,7 +78,7 @@ def vcc(argv):
             continue
         a.append(x)
         i += 1
-    p = subprocess.run([VPP] + a + os.environ.get("VCC_PG_FLAGS", "").split(), stderr=subprocess.PIPE)
+    p = subprocess.run([VXX] + a + os.environ.get("VCC_PG_FLAGS", "").split(), stderr=subprocess.PIPE)
     err = p.stderr.decode(errors="replace")
     return p.returncode, err
 

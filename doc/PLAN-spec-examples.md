@@ -77,7 +77,7 @@ Samples:
 - library: `[alg.lex.comparison]`, `[algorithms.parallel.exec]`: need
   `<algorithm>`, `<execution>` and a `std::` prefix.
 
-vcc today on the 301 complete examples without an error line (`vpp -x c++
+vcc today on the 301 complete examples without an error line (`v++ -x c++
 -std=c++20 -fsyntax-only`): 230 accepted, 56 refused ("not implemented
 yet"), 15 rejected wrongly (among them `[basic.lookup.argdep]`,
 `[dcl.spec.auto]`, `[expr.prim.lambda]`, `[over.match.funcs]`,
@@ -177,7 +177,7 @@ changes shows there) without the text.  Hand audits like
 ## Harness and the number (SE3)
 
 Its own script, `vtest suite cxx-spec`.  As built it reads vcc's
-error lines (`vpp -x c++ -std=c++NN -fsyntax-only`, libc++ headers), not
+error lines (`v++ -x c++ -std=c++NN -fsyntax-only`, libc++ headers), not
 cxx-sema's `-fcxx-dump=analysis`: the verdict is per line, and an error's
 line is what the standard's comment is on.  vcc may stop at a function's
 first error, so each error line is compiled in a variant of its own with the

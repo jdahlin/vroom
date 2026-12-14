@@ -2,7 +2,7 @@
  * Frame-free x86-64 leaves (src/test/x86-leaf-frame/leaf.c): the option policy (-fomit-frame-pointer and its
  * negation, the last wins, -O0 keeps frames), the conservative exclusions (frame and return address, aligned locals,
  * setjmp, alloca, interrupts, stack protector, VCC_NOOPT), prefix hardening with frameless CFI, and each variant run
- * natively.  Not kept from the Python: the mixed-policy declaration-cache replay through `vpp --batch`, the signal
+ * natively.  Not kept from the Python: the mixed-policy declaration-cache replay through `v++ --batch`, the signal
  * unwinding probe, llvm-dwarfdump --verify.
  */
 #include "check.h"

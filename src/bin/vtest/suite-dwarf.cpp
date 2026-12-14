@@ -4,7 +4,7 @@
  * aarch64 and x86-64 Linux, and
  *   - llvm-dwarfdump --verify accepts the object;
  *   - -g does not change the code: .text is the same as without it;
- *   - vpp -g -c is the object of assembling vpp -g -S's text (the line table from the text) with our
+ *   - v++ -g -c is the object of assembling v++ -g -S's text (the line table from the text) with our
  *     assembler, in this process (the old harness had clang assemble it: vas-obj shows the two
  *     assemblers agree).
  * The suite needs llvm-dwarfdump (collection drops it without).
@@ -55,7 +55,7 @@ bool dwarf_verify(const char *base, const char *, char **detail)
     }
     if (!files_equal(debug, assembled)) {
         *detail = text_dup(
-            "vpp -g -c differs from the assembler's object of vpp -g -S");
+            "v++ -g -c differs from the assembler's object of v++ -g -S");
         return false;
     }
     return true;
@@ -79,7 +79,7 @@ void collect_directory(const Host &h, const Options &o, Collected *out,
         char *include = text_format("%s/src/test/rt/include", h.source_root);
         char *triple = text_format("--target=%s", target);
         /* the four compiles; @OBJECT@ without -g, @ALT_OBJECT@ with it, @ASSEMBLY@ its -S text, @THIRD_OBJECT@ that assembled */
-        const std::array<const char *, 3> head = {"vpp", "-w",
+        const std::array<const char *, 3> head = {"v++", "-w",
                                                   "-ffreestanding"};
         for (int step = 0; step < 4; step++) {
             Array<char *> argv;

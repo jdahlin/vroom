@@ -41,7 +41,7 @@ void collect_c2y_cache(const Host &h, const Options &o, Collected *out)
                 }
                 for (int i = 0; i < order.n; i++) {
                     const std::array<const char *, 6> argv = {
-                        "vpp",      "-fsyntax-only", "-pedantic-errors",
+                        "v++",      "-fsyntax-only", "-pedantic-errors",
                         "--target", "-std",          "src"};
                     Array<char *> args;
                     args.add() = text_dup(argv[0]);

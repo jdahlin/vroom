@@ -9,7 +9,7 @@ git diff --quiet HEAD || { echo "rename-camel: the tree has changes" >&2; exit 1
 (cd src && cmake --preset vcc >/dev/null && cmake --build --preset vcc && cmake --build --preset vcc --target compile-commands)
 out=build/linux/rename-camel
 mkdir -p $out
-build/linux/src/vpp --rename-symbol --types --enumerators --no-verify \
+build/linux/src/v++ --rename-symbol --types --enumerators --no-verify \
     --under src --commands build/linux/src/compile_commands.json \
     -isystem /usr/lib/llvm-23/include/c++/v1 \
     -isystem /usr/lib/llvm-23/lib/clang/23/include \

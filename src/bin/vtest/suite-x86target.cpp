@@ -172,7 +172,7 @@ char *judge_variadic(Context *c, int index, const char *name)
     char *caller_o = text_format("%s/v%d-caller.o", c->work, index);
     char *callee_o = text_format("%s/v%d-callee.o", c->work, index);
     if (!strcmp(kind, "reverse")) {
-        /* vpp's callee (va_arg's overflow cursor), clang's caller */
+        /* v++'s callee (va_arg's overflow cursor), clang's caller */
         char *s = text_format("%s/v%d-callee.s", c->work, index);
         if ((why = c_to_assembly(c, feature,
                                  text_format("%s/callee-%s.c", dir, tag), s)))

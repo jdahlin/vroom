@@ -5,6 +5,12 @@
 # vtest: one build process, one run process; AGENTS.md
 # "Running tests").  CI's x86 job is `ctest -L x86`.  New harnesses are added here.
 enable_testing()
+# the driver's Linux link (driver/link-linux.cpp): v++ compiles and links a program on the system's start files and
+# libraries, vlink linking, and the program runs
+add_test(NAME driver-link-linux COMMAND ${OUT}/v++ ${SRC}/test/driver/link-linux.c -lm -o ${OUT}/link-linux)
+add_test(NAME driver-link-linux-run COMMAND ${OUT}/link-linux)
+set_tests_properties(driver-link-linux PROPERTIES LABELS "x86;fast" FIXTURES_SETUP link-linux)
+set_tests_properties(driver-link-linux-run PROPERTIES LABELS "x86;fast" FIXTURES_REQUIRED link-linux)
 set(BENCH "${SRC}/../bench")
 cmake_host_system_information(RESULT vcc_cores QUERY NUMBER_OF_LOGICAL_CORES)
 set(JOBS ${vcc_cores} CACHE STRING "parallel jobs of the harnesses that take -j (pass -DJOBS=6 on a shared machine)")
@@ -94,7 +100,7 @@ if(vtest_dep)
   vtest_suite(cxx-depfile "x86;vtest;fast" cxx-depfile -d ${OUT}/vtest-out/cxx-depfile)
   vtest_suite(bitint "x86;vtest;fast" bitint -d ${OUT}/vtest-out/bitint)
   vtest_suite(contracts "x86;vtest;fast" contracts -d ${OUT}/vtest-out/contracts)
-  # vpp -c = the object of vpp -S's text (was vcc-x86.py --objcmp's second half)
+  # v++ -c = the object of v++ -S's text (was vcc-x86.py --objcmp's second half)
   vtest_suite(x86-objects-O0 "x86;vtest" x86-objects -O 0)
   vtest_suite(x86-objects-O2 "x86;vtest" x86-objects -O 2)
   # GCC's own suites, from the fetched work/testsuites/gcc (bench/fetch-testsuites.sh gcc), at -O0 as before
@@ -110,7 +116,7 @@ if(vtest_dep)
   vtest_suite(stress "x86;vtest" stress -d ${OUT}/vtest-out/stress)
   vtest_suite(abi "x86;vtest;fast" abi -d ${OUT}/vtest-out/abi)
   vtest_suite(cxx-abi "x86;vtest;fast" cxx-abi -d ${OUT}/vtest-out/cxx-abi)
-  # vref's commands: the suite needs the separate vref build (vref and vref-lib/vpp beside vtest)
+  # vref's commands: the suite needs the separate vref build (vref and vref-lib/v++ beside vtest)
   add_test(NAME build-vref COMMAND sh -c "cd src && cmake --build --preset vref -j ${JOBS}" WORKING_DIRECTORY "${SRC}/..")
   set_tests_properties(build-vref PROPERTIES LABELS "x86;vref" TIMEOUT 3600 FIXTURES_SETUP build-vref)
   vtest_suite(vref "x86;vtest;vref" vref -d ${OUT}/vtest-out/vref)

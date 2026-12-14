@@ -4,7 +4,7 @@
  *
  * The module (src/driver/, job.c is its entry) turns a clang command line into one job: -E, -S/-c
  * (C or assembler), --cmp, --vcc-tokhash or --explain, and writes the output; it is the only thing
- * vpp calls to compile.  driver_job_run is thread safe and touches no process state: the
+ * v++ calls to compile.  driver_job_run is thread safe and touches no process state: the
  * working directory, the environment and the file descriptors come in through driver_environment.  It returns the exit status (0 ok, 1 failed, 2 usage) and reports on
  * env->errfd.  The phase totals are atomics summed over all jobs of the process; the
  * vperf per-thread ones are for the thread that ran the job.  Depends on the preprocessor and the
@@ -73,6 +73,15 @@ int job_run(int argc, char **argv, const driver::Environment *env);
  * MinGW-w64 CRT and libvccrt.a (driver/link-mingw.cpp); LINK runs the linker on the vlink argv it is given */
 using LinkerFunction = int(int argc, char **argv, void *ctx);
 bool mingw_link_wanted(int argc, char **argv);
+/* the compile options whose value is the next argument, and the arguments that are sources: what the
+ * links (driver/link-mingw.cpp, driver/link-linux.cpp) tell from the link's own */
+bool link_option_takes_value(const char *a);
+bool link_is_source(const char *a);
+/* x86_64 Linux without -c/-S/-E: compile the sources and link them with vlink on clang's GNU toolchain
+ * line (driver/link-linux.cpp); LINK runs the linker as for mingw_link_run */
+bool linux_link_wanted(int argc, char **argv);
+int linux_link_run(int argc, char **argv, const driver::Environment *env,
+                   driver::LinkerFunction *link, void *ctx);
 int mingw_link_run(int argc, char **argv, const driver::Environment *env,
                    driver::LinkerFunction *link, void *ctx);
 /* token-by-token comparison of ours[0..on) with the file refpath (0: same) */

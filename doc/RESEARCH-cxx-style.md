@@ -26,7 +26,7 @@ What checks a rule today:
 | hook `no-raw-allocation` (a regular expression) | C++: no `malloc`/`free` family outside `owned.h` | pre-commit; CI on all files |
 | hook `no-conditional-operator` (a small tokenizer in Python) | C++: no `?:` | pre-commit only |
 | `vtest check spec-refs` | C++: citations, quoted grammar, extension tags | CI |
-| `vpp --lint` (`src/frontend/c/naming-lint.cpp`) | C dialect: module prefix of file-scope names | its tests only; not run over the tree |
+| `v++ --lint` (`src/frontend/c/naming-lint.cpp`) | C dialect: module prefix of file-scope names | its tests only; not run over the tree |
 | `bench/quality.py --check` | duplication, private copies of `common/`, threads, state | not in CI |
 | `make vcc-cxx-check` | C dialect compiles as both languages, `-Wpedantic -Werror` | not in CI |
 | `make VCC_UNITY=` | every file compiles alone | not in CI |
@@ -215,7 +215,7 @@ passes none of them.
 `preprocessor/macro-replacement.cpp:373` and `:448` loop with a `uint16_t` counter up to a
 `size_t` count, and a parameter's index was kept in 16 bits: a macro with
 more than 32,767 parameters left the later ones unreplaced, and one with
-65,536 or more ended `vpp -x c++` with SIGBUS, where clang handles 140,000
+65,536 or more ended `v++ -x c++` with SIGBUS, where clang handles 140,000
 (`vtest suite cxx-run` now generates such a program).  `ext/clang/embed.cpp:320`
 read `size` unset when `embedded_size` failed.  Two defects in 37,794
 findings is the argument for a short curated list and against "enable a
@@ -341,7 +341,7 @@ lambdas and still not say whether a named reference outlives the lambda.
 
 ### 6.1 What the front end can do on its own sources today
 
-`vpp -x c++ -fsyntax-only -fcxx-dump=...` on every source file, alone, with
+`v++ -x c++ -fsyntax-only -fcxx-dump=...` on every source file, alone, with
 the build's flags (macOS, 5 jobs):
 
 | | C++ front end (140 files) | C dialect (413 files) |
@@ -377,7 +377,7 @@ the build's flags (macOS, 5 jobs):
   macro-parameter crash of 4.1, and two files that do not compile alone.
 - **Cost**: 0.28 CPU s per file to parse, 153 CPU s for the tree, 31 s of
   wall time at 5 jobs, since every process lexes the same headers again; a
-  batch mode as C has (`vpp --batch`) would remove most of it.
+  batch mode as C has (`v++ --batch`) would remove most of it.
 
 ### 6.2 What makes a lint usable (prior art)
 
@@ -409,7 +409,7 @@ the build's flags (macOS, 5 jobs):
   `lint/rules.inc` in the manner of `ext/extensions.inc` and
   `CPLUSPLUS_DUMPS`: `LINT_RULE(identifier, name, group, phase, default,
   reference)`.
-- **How it runs**: `vpp -x c++ -fsyntax-only --lint FILE`, the option the C
+- **How it runs**: `v++ -x c++ -fsyntax-only --lint FILE`, the option the C
   naming check has.  A rule names the deepest phase it needs, as a dump
   does (`dump/dump.h`: lexing, preprocessing, parsing, analysis), and runs
   when that phase is done, so a token rule does not depend on analysis
@@ -431,7 +431,7 @@ the build's flags (macOS, 5 jobs):
 - **Suppression**: a comment on the line or the declaration with the rule's
   name and a reason; one that suppresses nothing is an error.
 - **Gate**: a step in `src/ci-tests.cmake` over the whole tree with `-j`; a
-  local pre-commit hook on the changed files when a built `vpp` is there.
+  local pre-commit hook on the changed files when a built `v++` is there.
   The two hooks of today (rules 5 and 6) become rules and go away.
 
 ### 6.4 Validation: clang is the reference

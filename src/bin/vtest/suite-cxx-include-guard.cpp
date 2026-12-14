@@ -1,7 +1,7 @@
 /*
  * The cxx-include-guard suite: the C++ preprocessor's multiple-include guard skip,
  * src/test/cxx/include-guard (README.md there).  Each directory has a main.cpp (and a LINKS
- * file of hard links to make: `NEW EXISTING`); vpp -fcxx-dump=preprocessed on it must write
+ * file of hard links to make: `NEW EXISTING`); v++ -fcxx-dump=preprocessed on it must write
  * the tokens and the warnings and errors main.expect holds (clang -E -P's, checked once).
  */
 #include "collect.h"
@@ -28,7 +28,7 @@ void collect_include_guard(const Host &h, const Options &o, Collected *out)
             continue;
         Case &c =
             case_add(out, "cxx-include-guard", names[i], main_path, o, true);
-        const std::array<const char *, 10> argv = {"vpp",
+        const std::array<const char *, 10> argv = {"v++",
                                                    "-x",
                                                    "c++",
                                                    "-std=gnu++20",

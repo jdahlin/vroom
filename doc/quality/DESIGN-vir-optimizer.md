@@ -372,7 +372,7 @@ from VIR-MIGRATION's table of what happens to each pass:
 
 `exts` is the largest counter whose fate is "moves to VIR".  For this note,
 what it removes was measured with a local, uncommitted counter in `exts`
-(`vpp -O3 -S`), by the kind of record it finds redundant:
+(`v++ -O3 -S`), by the kind of record it finds redundant:
 
 | Record found redundant | 1 500 suite TUs | SQLite (`b-gcc/sqlite3.c`) | Where it belongs |
 |---|---|---|---|

@@ -1,4 +1,4 @@
-// The vref-bindings suite: vpp -fcxx-dump=bindings (what vref reads of the C++ front end) on
+// The vref-bindings suite: v++ -fcxx-dump=bindings (what vref reads of the C++ front end) on
 // src/test/vref/bindings/*.cpp against the .bindings snapshot beside each: every identifier token with
 // its role and its entity's key.  --bless rewrites the snapshots (review the diff).
 #include "collect.h"
@@ -26,7 +26,7 @@ void collect_bindings(const Host &h, const Options &o, Collected *out)
                 *p = '_';
         c.cwd = dir;
         const std::array<const char *, 6> argv = {
-            "vpp",           "-x",
+            "v++",           "-x",
             "c++",           "-std=c++20",
             "-fsyntax-only", "-fcxx-dump=bindings"};
         Array<char *> args;
@@ -41,7 +41,7 @@ void collect_bindings(const Host &h, const Options &o, Collected *out)
 }
 
 Suite bindings_suite = {.name = "vref-bindings",
-                        .about = "vpp -fcxx-dump=bindings: each identifier "
+                        .about = "v++ -fcxx-dump=bindings: each identifier "
                                  "token's role and entity (src/test/vref)",
                         .collect = collect_bindings,
                         .snapshot = true};

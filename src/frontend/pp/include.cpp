@@ -54,7 +54,7 @@ VPRIV char *string_copy(pp::Context *p, const char *s, size_t n)
 }
 
 std::atomic<unsigned long> include_lookup_count;
-std::atomic<unsigned long> include_guard_skip_count; /* VPP_TIME */
+std::atomic<unsigned long> include_guard_skip_count; /* VXX_TIME */
 
 /*
  * The file at a candidate path, if any: misses in missing directories cost
@@ -71,7 +71,7 @@ static const lex::File *path_try_inner(const char *cwd, const char *path,
 
     if (off < 0)
         std::atomic_store_explicit(&off_,
-                                   off = getenv("VPP_NODIRCACHE") != nullptr,
+                                   off = getenv("VXX_NODIRCACHE") != nullptr,
                                    std::memory_order_relaxed);
     std::atomic_fetch_add_explicit(&pp::include_lookup_count, 1,
                                    std::memory_order_relaxed);
@@ -650,7 +650,7 @@ void dependency_note(pp::Context *p, const char *path, int system)
  * first search directory that exists) goes to the token cache's I/O
  * threads, so that opening and reading it is off this thread by the time
  * the lookup gets there.  The lookup tries that path first anyway: no extra
- * I/O.  VPP_NOPREFETCH=1 turns it off.
+ * I/O.  VXX_NOPREFETCH=1 turns it off.
  */
 static int prefetch_enabled = -1;
 
@@ -875,7 +875,7 @@ VPRIV void file_enter(pp::Context *p, const lex::File *f, const char *path,
 
         if (on < 0) /* (threads race to set it: the same value) */
             std::atomic_ref(pp::prefetch_enabled)
-                .store(on = !getenv("VPP_NOPREFETCH"),
+                .store(on = !getenv("VXX_NOPREFETCH"),
                        std::memory_order_relaxed);
         if (on)
             pp::include_prefetch(p, c);

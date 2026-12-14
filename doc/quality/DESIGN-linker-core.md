@@ -24,7 +24,7 @@ that make it, the proof of each, and what stays per format.
   self build links with the host cc), which is how a layout bug that crashed
   vld on half of the small test programs went unseen (#237).  The proof of
   every Mach-O PR below is a comparison script (80 programs of `src/test/vcc`
-  compiled with `vpp -c`, linked by base and new vld, byte-compared and run,
+  compiled with `v++ -c`, linked by base and new vld, byte-compared and run,
   plus error cases); checking it in as `bench/vlink-macho.py` (macOS only) is
   the first PR.
 

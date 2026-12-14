@@ -38,17 +38,17 @@ those entries go, and so do `prefix.h`, `unprefix.h`, `WALK_LOWER` and
 | Step | | Status |
 |---|---|---|
 | T0 | `walk/target.h`; `division-signed-power-of-two` as a template | done: outputs identical in all 13 `vcc-same.py` modes, same binary size, vcc suite passes |
-| T1 | the other two division files and `switch-values` | done: outputs identical, `vpp` 4 KB larger, vcc suite at -O1 and -O2 |
-| T2-T4 | `statement.cpp` and `expression.cpp`: all 133 functions, 80 lowering operations, by `src/tools/walker-template.py` | done: outputs identical in all 13 modes; vcc suite at -O1..-O3; cxx-run; instructions within 0.07 %; `vpp` 10 KB larger |
+| T1 | the other two division files and `switch-values` | done: outputs identical, `v++` 4 KB larger, vcc suite at -O1 and -O2 |
+| T2-T4 | `statement.cpp` and `expression.cpp`: all 133 functions, 80 lowering operations, by `src/tools/walker-template.py` | done: outputs identical in all 13 modes; vcc suite at -O1..-O3; cxx-run; instructions within 0.07 %; `v++` 10 KB larger |
 | T5 | the `#ifdef WALK_PREFIX` blocks to `if constexpr` | done (`src/tools/walker-single.py`) |
-| T6 | compile the walker once; remove the prefix machinery | done: identical in all 13 modes, suites at -O1..-O3 (also with VIR's verifier), instructions within 0.03 %, `vpp` 10 KB larger |
+| T6 | compile the walker once; remove the prefix machinery | done: identical in all 13 modes, suites at -O1..-O3 (also with VIR's verifier), instructions within 0.03 %, `v++` 10 KB larger |
 | T7 | `namespace codegen` (PLAN-cxx-style C5) | |
 
 Each step: `vcc-same.py` against the step before must be identical, and the
 instruction gate (`vbench.py gate`) within budget, since the walker is on the
 compile path.
 
-T0 and T1 against main: vpp's user instructions compiling 400 test files
+T0 and T1 against main: v++'s user instructions compiling 400 test files
 change by -0.04 % at -O0, -0.02 % at -O1 and +0.01 % at -O2.
 
 ## How the big files were converted (T2-T4)

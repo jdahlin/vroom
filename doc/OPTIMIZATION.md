@@ -254,7 +254,7 @@ Besides these, the options clang has: `-fno-jump-tables`,
 ## Developer options for VIR
 
 `-fvir-*` options are aids for testing and measuring VIR.  They are accepted
-by vpp, vcc and vccd jobs alike, but are not in vccd's capability table, so
+by v++, vcc and vccd jobs alike, but are not in vccd's capability table, so
 kbuild's probes do not see them.  They work at every level.
 
 | Option | What it does |

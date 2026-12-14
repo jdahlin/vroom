@@ -6,7 +6,7 @@
 #
 # Parameters (environment):
 #   CC      the compiler for the target.  Default: vcc itself, VCC_BIN's
-#           vpp --target=x86_64-w64-mingw32 (its -c writes the COFF object
+#           v++ --target=x86_64-w64-mingw32 (its -c writes the COFF object
 #           and assembles stack-probe.S with vcc's own assembler), so the
 #           library is built with no LLVM tool at all.  CC="clang
 #           --target=x86_64-w64-mingw32" builds the reference (vccrt-test.py
@@ -27,11 +27,11 @@ out=${1:?usage: build.sh OUTDIR}
 mkdir -p "$out/obj"
 bin=${VCC_BIN:-$(cd "$out/.." && pwd)}
 if [ -z "${CC:-}" ]; then
-	if [ ! -x "$bin/vpp" ]; then
-		echo "build.sh: no $bin/vpp (cmake --build --preset vcc, set VCC_BIN, or CC=...)" >&2
+	if [ ! -x "$bin/v++" ]; then
+		echo "build.sh: no $bin/v++ (cmake --build --preset vcc, set VCC_BIN, or CC=...)" >&2
 		exit 1
 	fi
-	CC="$bin/vpp --target=x86_64-w64-mingw32"
+	CC="$bin/v++ --target=x86_64-w64-mingw32"
 fi
 CFLAGS=${CFLAGS:-}
 SRC=${SRC:-$(cd "$here" && ls *.c *.S 2>/dev/null || true)}

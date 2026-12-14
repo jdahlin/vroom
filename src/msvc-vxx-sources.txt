@@ -94,8 +94,8 @@ as/macro.cpp
 as/section.cpp
 as/symbol.cpp
 as/variable-items.cpp
-bin/vpp/rename-symbol.cpp
-bin/vpp/vpp.cpp
+bin/vxx/rename-symbol.cpp
+bin/vxx/vxx.cpp
 codegen/chunk-commit.cpp
 codegen/condition-fold.cpp
 codegen/data-objects.cpp

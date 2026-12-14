@@ -5,7 +5,7 @@
   src/tools/field-uses.py SELECTION --commands FILE [--root DIR] [-o REPORT.tsv]
 
 SELECTION: lines `OWNER.FIELD [NEW]` or `OWNER.*` (`#` starts a comment).  The
-tool runs vpp -fsyntax-only with VCC_FIELD_USES=SELECTION over every translation
+tool runs v++ -fsyntax-only with VCC_FIELD_USES=SELECTION over every translation
 unit of vcc, in each configuration, and merges the reports of the mode
 (frontend/c/field-uses.cpp, doc/quality/DESIGN-field-uses.md).  Its only user
 is rename-table.py --fields.
@@ -30,7 +30,7 @@ from concurrent.futures import ThreadPoolExecutor
 
 R = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 LINUX = platform.system() == 'Linux'
-ENV = {'VCC_EAGER': '1', 'VCC_NODC': '1', 'VPP_NOHC': '1'}
+ENV = {'VCC_EAGER': '1', 'VCC_NODC': '1', 'VXX_NOHC': '1'}
 CONFIGS = ['files', 'x86', 'asan', 'tsan', 'fuzz']
 KEEP_PREFIX = ('-D', '-U', '-I', '-isystem', '-include', '-std=', '-f', '-m', '--target=')
 KEEP_SEPARATE = ('-D', '-U', '-I', '-isystem', '-include')   # the value may be the next argument
@@ -42,7 +42,7 @@ def build_dir():
 
 
 def compile_args(argv):
-    """(vpp arguments, the .c inputs) of one compiler command line"""
+    """(v++ arguments, the .c inputs) of one compiler command line"""
     flags, srcs = [], []
     i = 1
     while i < len(argv):
@@ -80,8 +80,8 @@ _sysdirs = {}
 
 def system_dirs(cc):
     """Linux: the compiler's system include directories (clang's resource directory first), as
-    -nostdinc -isystem DIR...: vpp then puts vcc's own arm_neon.h and arm_acle.h before clang's,
-    which need clang's builtins.  None on macOS: vpp finds the SDK."""
+    -nostdinc -isystem DIR...: v++ then puts vcc's own arm_neon.h and arm_acle.h before clang's,
+    which need clang's builtins.  None on macOS: v++ finds the SDK."""
     if platform.system() == 'Darwin':
         return []
     if cc not in _sysdirs:
@@ -93,7 +93,7 @@ def system_dirs(cc):
 
 
 def make_commands(cfg, tmp, jobs):
-    """[(cwd, vpp flags, source)] from `make -n` for one configuration"""
+    """[(cwd, v++ flags, source)] from `make -n` for one configuration"""
     base = {'files': ['vcc'], 'fuzz': ['fuzz']}
     derived = {'x86': 'files', 'asan': 'files', 'tsan': 'files'}
     args = base[derived.get(cfg, cfg)]
@@ -130,14 +130,14 @@ def make_commands(cfg, tmp, jobs):
     return res
 
 
-def run_tu(job, sel, vpp, root):
+def run_tu(job, sel, v++, root):
     cwd, flags, source = job
     env = dict(os.environ)
     env.update(ENV)
     if source.endswith('.cpp'):
         flags = [*flags, '-x', 'c']
     env['VCC_FIELD_USES'] = sel
-    p = subprocess.run(['nice', '-n', '10', vpp, '-fsyntax-only', '-w'] + flags + [source], cwd=cwd, env=env, capture_output=True, text=True)
+    p = subprocess.run(['nice', '-n', '10', v++, '-fsyntax-only', '-w'] + flags + [source], cwd=cwd, env=env, capture_output=True, text=True)
     return job, p
 
 
@@ -217,7 +217,7 @@ def merge_files(paths):
     return seen
 
 
-def run(selection, configs, jobs, vpp, build, root, commands=None):
+def run(selection, configs, jobs, v++, build, root, commands=None):
     tmp = f'{R}/build/field-uses-tmp'
     if commands is None and build:
         subprocess.run(['make', '-C', f'{R}/src', '-j', str(jobs), 'vcc'], check=True, capture_output=True)
@@ -240,12 +240,12 @@ def run(selection, configs, jobs, vpp, build, root, commands=None):
     sel = os.path.abspath(selection)
     for cfg, tus in work:
         with ThreadPoolExecutor(jobs) as ex:
-            results = list(ex.map(lambda j: run_tu(j, sel, vpp, root), tus))
+            results = list(ex.map(lambda j: run_tu(j, sel, v++, root), tus))
         recs = []
         for (cwd, flags, source), p in results:
             lines = [l.split('\t') for l in p.stdout.splitlines() if l]
             if p.returncode or any(l[0] == 'tu' and l[2] != 'ok' for l in lines):
-                failed.append(f'{cfg}: {source} (in {os.path.relpath(cwd, root)}) exit {p.returncode}\n  {" ".join([vpp, "-fsyntax-only"] + flags + [source])}\n{p.stderr[:600]}')
+                failed.append(f'{cfg}: {source} (in {os.path.relpath(cwd, root)}) exit {p.returncode}\n  {" ".join([v++, "-fsyntax-only"] + flags + [source])}\n{p.stderr[:600]}')
                 continue
             recs += [normalise(l, cwd, root) for l in lines]
         reports.append((recs, [cfg]))
@@ -268,8 +268,8 @@ def main():
     jobs = int(opt('-j', '4'))
     root = opt('--root', R)
     commands = opt('--commands')
-    vpp = opt('--bin-dir')
-    vpp = f'{os.path.abspath(vpp)}/vpp' if vpp else f'{build_dir()}/vpp'
+    v++ = opt('--bin-dir')
+    v++ = f'{os.path.abspath(v++)}/v++' if v++ else f'{build_dir()}/v++'
     build = '--no-build' not in av
     av = [a for a in av if a != '--no-build']
     configs = []
@@ -281,7 +281,7 @@ def main():
     if bad:
         sys.exit(f'field-uses: unknown configuration {bad[0]} (one of {", ".join(CONFIGS)})')
     sel = av[0]
-    seen, failed, work = run(sel, configs, jobs, vpp, build, root, commands)
+    seen, failed, work = run(sel, configs, jobs, v++, build, root, commands)
     for f in failed:
         print('FAIL ' + f, file=sys.stderr)
     text = '\n'.join(format_report(seen)) + '\n'

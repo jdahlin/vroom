@@ -1,5 +1,5 @@
-# canonical types: "@ TEST TAB OPTIONS" starts a run (only runs clang did not crash in and vpp claims
-# something in), then per place vpp claims about: D TAB ROW:COL TAB TYPE (the declaration
+# canonical types: "@ TEST TAB OPTIONS" starts a run (only runs clang did not crash in and v++ claims
+# something in), then per place v++ claims about: D TAB ROW:COL TAB TYPE (the declaration
 # named at ROW:COL: libclang's canonical type), or E TAB BEGIN-END TAB CATEGORY
 # TAB TYPE [TAB VALUE] (the expression BEGIN-END, ROW:COL-ROW:COL: -ast-dump=json's category, libclang's
 # canonical type, the constant it evaluates to: a decimal, fHEX for a float, ? it does not evaluate); a place with

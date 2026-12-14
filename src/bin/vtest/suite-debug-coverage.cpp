@@ -172,7 +172,7 @@ void collect_debug_coverage(const Host &h, const Options &o, Collected *out)
                         if (*q == '.' || *q == ' ')
                             *q = '_';
                     Array<char *> argv;
-                    argv.add() = text_dup("vpp");
+                    argv.add() = text_dup("v++");
                     argv.add() = text_format("--target=%s", target);
                     for (const char *a : {"-g", "-O2", "-w", "-c"})
                         argv.add() = text_dup(a);

@@ -36,7 +36,7 @@ void capture_begin(Capture *c);
 void capture_end(Capture *c, char **out, size_t *out_length, char **err,
                  size_t *err_length);
 
-/* run one driver job (vpp's command line without argv[0]) in this process: status, diagnostics in *err, the output without -o in *out (when given) */
+/* run one driver job (v++'s command line without argv[0]) in this process: status, diagnostics in *err, the output without -o in *out (when given) */
 int compile_capture(const char *cwd, char **argv, int argc, char **err,
                     char **out = nullptr);
 

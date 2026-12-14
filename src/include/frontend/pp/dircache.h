@@ -16,7 +16,7 @@ namespace pp
  */
 int directory_exists(const char *path, size_t len);
 void directory_cache_flush(); /* forget every directory (a new build); none in flight */
-extern std::atomic<unsigned long> directory_probe_count; /* VPP_TIME */
+extern std::atomic<unsigned long> directory_probe_count; /* VXX_TIME */
 
 } // namespace pp
 #endif

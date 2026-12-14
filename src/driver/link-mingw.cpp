@@ -16,7 +16,7 @@
  *
  * -nostdlib drops both the start files and the libraries, -nodefaultlibs the libraries,
  * -nostartfiles the start files; -v prints the line.  libvccrt.a is VCC_VCCRT, else vccrt/libvccrt.a beside the running
- * program (cmake --build --preset vcc --target vccrt puts it there).  The linker itself is the caller's: vpp spawns the vlink
+ * program (cmake --build --preset vcc --target vccrt puts it there).  The linker itself is the caller's: v++ spawns the vlink
  * beside it.
  */
 #include "port/path.h"
@@ -40,7 +40,7 @@ static bool mingw_triple(const char *t)
 }
 
 /* compile options whose value is the next argument */
-static bool mingw_option_takes_value(const char *a)
+bool link_option_takes_value(const char *a)
 {
     static const auto v = std::to_array<const char *const>({
         "-o",
@@ -81,13 +81,21 @@ static bool mingw_option_takes_value(const char *a)
     return false;
 }
 
-static bool mingw_is_source(const char *a)
+bool link_is_source(const char *a)
 {
-    size_t n = strlen(a);
+    static constexpr const char *const extensions[] = {
+        ".c",  ".S",   ".s",   ".i",   ".ii", ".cc",
+        ".cp", ".cpp", ".cxx", ".c++", ".C",  ".sx"};
 
-    return !strcmp(a, "-") || (n > 2 && a[n - 2] == '.' &&
-                               (a[n - 1] == 'c' || a[n - 1] == 'S' ||
-                                a[n - 1] == 's' || a[n - 1] == 'i'));
+    if (!strcmp(a, "-"))
+        return true;
+    const char *dot = strrchr(a, '.');
+    if (!dot)
+        return false;
+    for (const char *extension : extensions)
+        if (!strcmp(dot, extension))
+            return true;
+    return false;
 }
 
 bool mingw_link_wanted(int argc, char **argv)
@@ -110,7 +118,7 @@ bool mingw_link_wanted(int argc, char **argv)
                  !strcmp(a, "-dumpmachine") || !strcmp(a, "-###"))
             return false;
         else if (a[0] == '-' && a[1]) {
-            if (driver::mingw_option_takes_value(a))
+            if (driver::link_option_takes_value(a))
                 i++;
         } else
             inputs = true;
@@ -195,9 +203,9 @@ int mingw_link_run(int argc, char **argv, const driver::Environment *env,
         else if (!strcmp(a, "-mconsole"))
             subsystem = "console";
         else if (a[0] == '-' && a[1]) {
-            if (driver::mingw_option_takes_value(a))
+            if (driver::link_option_takes_value(a))
                 i++;
-        } else if (driver::mingw_is_source(a))
+        } else if (driver::link_is_source(a))
             nsrc++;
     }
     if (!sysroot || !*sysroot) {
@@ -262,7 +270,7 @@ int mingw_link_run(int argc, char **argv, const driver::Environment *env,
             continue;
         if (a[0] == '-' && a[1]) {
             cav[nc++] = VUNCONST(char *, a);
-            if (driver::mingw_option_takes_value(a) && i + 1 < argc)
+            if (driver::link_option_takes_value(a) && i + 1 < argc)
                 cav[nc++] = argv[++i];
         }
     }
@@ -305,7 +313,7 @@ int mingw_link_run(int argc, char **argv, const driver::Environment *env,
             lav[nl++] = VUNCONST(char *, a), lav[nl++] = argv[++i];
         else if (!strncmp(a, "-L", 2))
             lav[nl++] = VUNCONST(char *, a);
-        else if (a[0] == '-' && a[1] && driver::mingw_option_takes_value(a))
+        else if (a[0] == '-' && a[1] && driver::link_option_takes_value(a))
             i++;
     }
     lav[nl++] = OWN("-L%s/x86_64-w64-mingw32/lib", sysroot);
@@ -346,11 +354,11 @@ int mingw_link_run(int argc, char **argv, const driver::Environment *env,
             continue;
         }
         if (a[0] == '-' && a[1]) {
-            if (driver::mingw_option_takes_value(a))
+            if (driver::link_option_takes_value(a))
                 i++;
             continue;
         }
-        if (!driver::mingw_is_source(a)) {
+        if (!driver::link_is_source(a)) {
             lav[nl++] = a; /* an object, archive, import library or .def */
             continue;
         }

@@ -1,5 +1,5 @@
-// The cxx-libcxx-apps suite: small programs using libc++ headers never crash vpp.  Each program of
-// src/test/libcxx-apps includes one std header and uses it; `vpp -x c++ -std=c++20 -c` compiles it
+// The cxx-libcxx-apps suite: small programs using libc++ headers never crash v++.  Each program of
+// src/test/libcxx-apps includes one std header and uses it; `v++ -x c++ -std=c++20 -c` compiles it
 // against libc++ (no run) at -O0 for all, and -O1..-O3 for the ones in DEEP.  A refusal (an error with
 // a reason, exit 1) or success passes; a signal, an abort or any other status fails.  LIBCXX_INC names
 // libc++'s headers (default /usr/lib/llvm-23/include/c++/v1); without them the suite fails.
@@ -96,7 +96,7 @@ int run_apps(const Host &h, const Options &o)
 
 Suite apps_suite = {.name = "cxx-libcxx-apps",
                     .about = "small programs using libc++ headers never crash "
-                             "vpp (src/test/libcxx-apps)",
+                             "v++ (src/test/libcxx-apps)",
                     .run = run_apps};
 SuiteRegistration apps_registration(&apps_suite);
 

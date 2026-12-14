@@ -4,7 +4,7 @@
 #
 #   bench/pg/build.sh clang|vcc [setup|build|test|corpus|all]   (default: all)
 #
-#   vcc    CC is bench/pg/cc (Python): one vpp process per C file
+#   vcc    CC is bench/pg/cc (Python): one v++ process per C file
 #
 #   setup  "$MESON" setup work/build-pg-$V (removed first); for vcc, the
 #          generated pg_config.h is diffed against clang's
@@ -16,7 +16,7 @@
 #          targets and generated test inputs, before speed.py.
 #
 # Paths can be isolated with VROOM_WORK or VCC_PG_SOURCE/BUILD/PREFIX/LOG_BASE.
-# VPP selects the compiler; LLVM or VCC_PG_CLANG selects the reference.
+# LLVM or VCC_PG_CLANG selects the reference; the compiler is $BIN/v++.
 # Source: work/postgres, REL_18_6 (cloned when missing).  Options:
 # -Dauto_features=disabled -Dcassert=true, debugoptimized.  The install step
 # is needed because SIP drops DYLD_LIBRARY_PATH when pg_regress runs psql
@@ -48,7 +48,7 @@ fi
 BIN=${VCC_BIN:-$DEFAULT_BIN}
 CLANG=${VCC_PG_CLANG:-${LLVM:+$LLVM/bin/clang}}
 CLANG=${CLANG:-$DEFAULT_CLANG}
-export VCC_PG_CLANG=$CLANG VPP=${VPP:-$BIN/vpp}
+export VCC_PG_CLANG=$CLANG
 MESON=${MESON:-meson}
 NINJA=${NINJA:-ninja}
 TAG=REL_18_6

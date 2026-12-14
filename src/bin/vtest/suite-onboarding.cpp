@@ -296,7 +296,7 @@ void collect_onboarding(const Host &h, const Options &o, Collected *out)
                 if (*q == '.' || *q == ' ')
                     *q = '_';
             Array<char *> base;
-            base.add() = text_dup("vpp");
+            base.add() = text_dup("v++");
             base.add() = text_format("--target=%s", target);
             for (const char *a :
                  {"-std=c17", "-Wall", "-Wextra", "-Wconversion",

@@ -234,7 +234,7 @@ int compile_capture(const char *cwd, char **argv, int argc, char **err,
     int outfd = memfd_create("output", 0);
     std::array<char *, 64> av{};
     int n = 0;
-    av[static_cast<size_t>(n++)] = const_cast<char *>("vpp");
+    av[static_cast<size_t>(n++)] = const_cast<char *>("v++");
     for (int i = 0; i < argc && n < 62; i++)
         av[static_cast<size_t>(n++)] = argv[i];
     driver::Environment e = {.cwd = cwd, .outfd = outfd, .errfd = errfd};

@@ -1,5 +1,5 @@
 /*
- * vlink's x86-64 and arm64 dynamic executables against glibc (src/test/vlink-dyn): every C file compiled by vpp in five
+ * vlink's x86-64 and arm64 dynamic executables against glibc (src/test/vlink-dyn): every C file compiled by v++ in five
  * modes (-fPIE -pie; -fno-pic -no-pie with copy relocations and canonical PLT entries; -fPIE -pie -z now;
  * -fPIC -pie; -fPIE -ffunction-sections -pie -rdynamic --gc-sections), linked by vlink with the host's C
  * runtime, run: the exit status is 0 and the output is NAME.expected, or NAME.expected-MODE when the mode changes it (what clang + ld.lld's program printed, taken

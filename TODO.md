@@ -64,7 +64,7 @@ and need rechecking against VIR.
   A generator (`bench/abi-gen.py`, random signatures with a fixed seed, like
   gcc's `struct-layout-1`) gives breadth; hand-written cases pin known bugs.
 - [ ] **T3 `host` suite: native Darwin runs.**  Same `vcc` suite files built with
-  `vpp -c --target=arm64-apple-darwin`, linked with ld64 against libSystem,
+  `v++ -c --target=arm64-apple-darwin`, linked with ld64 against libSystem,
   run natively.  Needed for threads, TLV, real libm, and Darwin ABI items.
   `make -C src host-tests`.
 - [ ] **T4 `reject` suite: must-diagnose tests.**  `test/diag/` already
@@ -105,7 +105,7 @@ and need rechecking against VIR.
   mismatch, on both targets.
 - [ ] **T11 driver tests.** (started: `bench/vcc-driver.py`, -O predefines.)  `bench/vcc-driver.py` with a table of
   command lines → expected (exit status, output files, stderr regex),
-  including flags that must be rejected.  Uses `vpp`.
+  including flags that must be rejected.  Uses `v++`.
 - [ ] **Linux x86 corpus blockers found through VIR (2026-11-12)** [P].
   PostgreSQL 18.6: 13 of 1504 compile jobs reject clang 23's intrinsic
   headers: missing `__builtin_ia32_pmovmskb128`,
@@ -178,7 +178,7 @@ and need rechecking against VIR.
   the front end ("it built" says little about wrong code; most packages
   have weak tests; Debian's clang rebuilds found mainly front-end
   rejections), and needs Linux user space (PIC/PIE, shared libraries, glibc
-  headers, Tier 3).  So in steps: (1) front end only, `vpp -fsyntax-only` +
+  headers, Tier 3).  So in steps: (1) front end only, `v++ -fsyntax-only` +
   `vcc-sema.py layout`-style checks over preprocessed sources (from a clang
   build) of the ~500 C packages highest in popcon; (2) build +
   `dh_auto_test` for ~100-200 packages with good tests (coreutils, grep,
@@ -314,7 +314,7 @@ generator, T14 KUnit, T15 static sizes, T13, T16, T17 after PIC/PIE.
   `vcc/dead_results` (`XFAIL`, stage seh; the function is never called).
   *Validate:* `bench/vcc-win64.py --seh vcc dead_results` XPASSes.
 - [ ] **Windows x64: `-c` without text for the frame and sections** [P].
-  `vpp -c` for the target encodes records directly but hands the `.def`
+  `v++ -c` for the target encodes records directly but hands the `.def`
   records, sections/COMDAT, `.seh_*`, data and strings to the TU's assembler
   as text items (as x86-64 ELF does for its directives); the `coff_section`,
   `elf_reg` + `coff_class`, `coff_seh_*` calls of obj.h could take them
@@ -326,7 +326,7 @@ generator, T14 KUnit, T15 static sizes, T13, T16, T17 after PIC/PIE.
   `.S` clang assembles a temporary file named by `-main-file-name` and its
   rows follow the preprocessor's markers into included files, vcc's `-c x.S`
   path hands the assembler text whose rows are the `.S` file's own lines.
-  *Validate:* `clang -g -c x.S` = `vpp -g -c x.S` but DW_AT_producer for the
+  *Validate:* `clang -g -c x.S` = `v++ -g -c x.S` but DW_AT_producer for the
   vas-corpus `.S` files (a new mode).
 - [ ] **vasm -g: `.symver` symbols after the debug sections' symbols** [C].
   MC creates the `.symver` names in the ELF writer, after the
@@ -728,7 +728,7 @@ generator, T14 KUnit, T15 static sizes, T13, T16, T17 after PIC/PIE.
   `-fstack-protector*` (`__SSP*__`), `-fsanitize=*`, `-fexceptions`,
   `-fopenmp`, `-fblocks`, `-mbranch-protection`, `+sve`.)  Generate predefines from (target, flags) using a table
   extracted from clang per flag delta (`gen-ppdata.sh` extended).
-  *Validate:* `bench/vcc-predef.py`: `vpp -dM -E` vs `clang -dM -E` for a
+  *Validate:* `bench/vcc-predef.py`: `v++ -dM -E` vs `clang -dM -E` for a
   matrix of targets × flags.
 - [ ] **Hard-coded paths**: Homebrew LLVM 23.1.4 resource dir
   (`ppdata-predef.inc:921`), CommandLineTools SDK (`:922`), multiarch dir
@@ -786,15 +786,15 @@ generator, T14 KUnit, T15 static sizes, T13, T16, T17 after PIC/PIE.
   `.base64`, `.balignw`/`.p2alignl`, `.end`, `.ident`, `.print`/`.warning`,
   `.variant_pcs`, `.tlsdesccall`, `.reloc` at `.`/labels with
   NONE/TLSDESC_CALL/BFD_RELOC_*; code sections at least 4-aligned.)
-- [~] **Mach-O syntax** `@PAGE`/`@PAGEOFF`/`@GOTPAGE…`/`@TLVPPAGE…`: `vpp -c x.s`
+- [~] **Mach-O syntax** `@PAGE`/`@PAGEOFF`/`@GOTPAGE…`/`@TLVPPAGE…`: `v++ -c x.s`
   for a Darwin target reads Apple's dialect (`macho_dialect_translate`, the inverse of
   emit's `darwin_text`: sections, `L` labels, `.zerofill`/`.tbss`/`.comm` log2
   alignment, NEON `op.T vA, vB` and `mov d0, v1[1]`) into the Mach-O writer
-  (commons now as Mach-O commons).  *Validated:* `vcc-darwin-s.py`: vpp -c of
+  (commons now as Mach-O commons).  *Validated:* `vcc-darwin-s.py`: v++ -c of
   vcc's -S is byte-identical to the direct object (1447 tests; not
   branch_far.c, whose text has no relaxation); `--clang`: clang's -S assembled
-  by vpp runs as clang's own assembly (1432 tests); `vasm --target=arm64-apple-*`
-  writes the same Mach-O object as vpp -c.  Left:
+  by v++ runs as clang's own assembly (1432 tests); `vasm --target=arm64-apple-*`
+  writes the same Mach-O object as v++ -c.  Left:
   `.cfi_*` is dropped: no compact unwind (`__LD,__compact_unwind`) in vcc's
   Mach-O, neither direct nor from text.
 ### Linker (`ld/ld.c`) and binutils
@@ -861,13 +861,13 @@ generator, T14 KUnit, T15 static sizes, T13, T16, T17 after PIC/PIE.
   _DYNAMIC, __init_array_start..., _etext, _edata, __bss_start, _end.  The
   .got, PLT and copies follow the symbol table order (ids depended on the
   threads: a link was not reproducible).  `vtest suite vlink-dyn`: 24/24, clang's
-  and vpp's objects in PIE, no-PIE and -z now run as with lld; vcc built by
-  vpp and linked by vlink (no clang in the link) passes the vcc suite, and
+  and v++'s objects in PIE, no-PIE and -z now run as with lld; vcc built by
+  v++ and linked by vlink (no clang in the link) passes the vcc suite, and
   rebuilds itself to byte-identical objects.)  Left: arm64; `-shared` on
   x86-64; TLS relocations against shared-object symbols; IFUNC/IRELATIVE (a
   static glibc link); versioned references (foo@V); lld byte identity of the
   dynamic sections; `--gc-sections` with shared objects.
-  *Validate:* `vtest suite vlink-dyn`; vcc linked by vlink (`make VCC_CC=` a vpp + vlink wrapper).
+  *Validate:* `vtest suite vlink-dyn`; vcc linked by vlink (`make VCC_CC=` a v++ + vlink wrapper).
 - [ ] **Relocations**: (done: GOT relaxation adrp+ldr -> adrp+add / nop+adr
   as lld; orphans placed by lld's coarse rank (sections without inputs do not count; nothing with inputs after: at the very end, as lld); `.got` for
   `ADR_GOT_PAGE`/`LD64_GOT_LO12_NC` against globals, 0 for undefined weak,
@@ -1339,7 +1339,7 @@ resolves nowhere (`declared-templates.cpp`'s `template_type`,
 ## Windows x64 direct builder (2026-12-14)
 The C++ to C lowering is gone, so the direct builder must decline nothing of
 vcc's own sources on Windows x64: it now builds all 661 of
-`msvc-vpp-sources.txt` (`__int128` by the address of a copy, long double as
+`msvc-vxx-sources.txt` (`__int128` by the address of a copy, long double as
 double, variadic functions and `va_list` as a `char *`, pointers to data
 members as four bytes and to member functions of one word, vector arguments
 and results, setjmp with the frame).  Still refused there: a pointer to a
@@ -1444,7 +1444,7 @@ stays refused), alias template equivalence, nested-pack deduction.
 
 ## macOS self-host build and run (off since vccd was removed)
 `macos.self-host` and `macos.self-host-run` built vcc with vcc through the
-shim and vccd, linked by vld.  Linked by ld64 instead (clang), vpp's objects
+shim and vccd, linked by vld.  Linked by ld64 instead (clang), v++'s objects
 fail twice: a weak reference to `_ZTH…` (the initialization function of an
 extern thread_local) is undefined, and `vir::opcode_table` (an
 `inline constexpr` std::array, `include/vir/opcode-table.h`) is a duplicate
@@ -1452,4 +1452,4 @@ symbol between virtest.cpp.o and codegen/gen/function-builder.cpp.o, so one
 of the two is not weak.  `-c` of a small inline constexpr variable is weak
 external as it should be, so the cause is in how that table is reached.
 Needs a macOS machine.  *Validate:* re-enable the two steps in
-src/ci-tests.cmake with ld64 linking, or with a vpp link driver.
+src/ci-tests.cmake with ld64 linking, or with a v++ link driver.

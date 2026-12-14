@@ -1,7 +1,7 @@
 #!/bin/sh
 # Copy the MSVC and Windows SDK headers of the Windows VM to build/msvc-win/N (git-ignored, not
-# redistributable; N follows vcvars64's INCLUDE order) so the Linux vpp can compile for
-# x86_64-pc-windows-msvc: vpp --target=x86_64-pc-windows-msvc -isystem build/msvc-win/0 ...
+# redistributable; N follows vcvars64's INCLUDE order) so the Linux v++ can compile for
+# x86_64-pc-windows-msvc: v++ --target=x86_64-pc-windows-msvc -isystem build/msvc-win/0 ...
 set -eu
 root=$(cd "$(dirname "$0")/.." && pwd)
 vm=${VM_DIR:-$HOME/vm/winmsvc}

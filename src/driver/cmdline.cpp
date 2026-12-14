@@ -590,7 +590,7 @@ VPRIV VNOINLINE int cmdline_parse(driver::Job *job, int argc, char **argv)
             job->syntax_only = 1;
             job->lint = 1;
             continue;
-        } /* vpp only: the style checks, front end alone */
+        } /* vxx only: the style checks, front end alone */
         if (!strcmp(a, "--vcc-tokhash")) {
             job->token_hash = 1;
             continue;

@@ -155,7 +155,7 @@ void token_next(pp::Context *p, pp::Ptok *t);
 void temporary_hold(pp::Context *p, int on);
 /*
  * -E: the whole TU as clang -E -P prints it (instead of pp_token_next), with the
- * header cache (VPP_NOHC=1: off).  *out stays valid until pp_close.
+ * header cache (VXX_NOHC=1: off).  *out stays valid until pp_close.
  * Returns the number of errors.
  */
 int text_render(pp::Context *p, const char **out, size_t *len);
@@ -470,7 +470,7 @@ void lazy_body_token_get(pp::Context *p, pp::Lazy *z, pp::Ptok *t);
 /* the token's spelling without splices; buf must hold t->len bytes */
 const char *token_spell(const pp::Ptok *t, char *buf, size_t *len);
 
-/* VPP_TIME counters (include.cpp): include lookups, guard skips */
+/* VXX_TIME counters (include.cpp): include lookups, guard skips */
 extern std::atomic<unsigned long> include_lookup_count,
     include_guard_skip_count;
 

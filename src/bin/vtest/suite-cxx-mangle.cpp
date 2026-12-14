@@ -1,6 +1,6 @@
 // The cxx-mangle suite: vcc's Itanium mangling against clang's own mangling tests
 // (work/testsuites/llvm/clang/test/CodeGenCXX, bench/fetch-testsuites.sh llvm, required: the suite fails
-// without it).  The files are the ones whose `_Z` symbols (defined and referenced) vpp -c gives are
+// without it).  The files are the ones whose `_Z` symbols (defined and referenced) v++ -c gives are
 // clang++ -O0 -c's.  src/test/cxx/mangle-clang/NAME.expect holds clang's answer, converted once: the
 // first line `TARGET FLAGS` (`@SUITE@` is the CodeGenCXX directory), then the sorted symbols.  A file
 // that stops passing is an error; a file that starts passing is added by writing its .expect.
@@ -105,7 +105,7 @@ char *judge_clang_mangle(void *, int index)
         char *nl = strchr(err, '\n');
         if (nl)
             *nl = 0;
-        return text_format("vpp -c failed: %s", err);
+        return text_format("v++ -c failed: %s", err);
     }
     char *got = mangled_names(object);
     unlink(object);

@@ -7,8 +7,8 @@
  *   // TARGETS: a64 x64   where it runs (default both: aarch64-linux-gnu, x86_64-linux-gnu)
  *   // LEVEL: -O3         (default -O2)
  *   // PASSES: ITEMS      more -fvir-passes items (e.g. -condition-merge)
- *   // FLAGS: FLAGS       more vpp flags for every compile of the test (e.g. -g)
- *   // WITHOUT: FLAGS     vpp flags under which the checks must NOT all hold: the test shows what the option gives
+ *   // FLAGS: FLAGS       more v++ flags for every compile of the test (e.g. -g)
+ *   // WITHOUT: FLAGS     v++ flags under which the checks must NOT all hold: the test shows what the option gives
  *   // STAGE: ROW         the function is read after this row (default canon); AFTER: ROW is the same
  *   // CHECK: F: RE       some line of function F's VIR matches RE
  *   // CHECK-NEXT: F: RE  the line right after the previous CHECK's (or CHECK-NEXT's) match

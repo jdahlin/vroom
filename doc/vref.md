@@ -135,7 +135,7 @@ prepared benchmark block in the first commit of the migration.
 TUs included, from CMake's database (`--no-unity compile-commands` file by
 file, for editors; another
 project's compile_commands.json works as well).  `vref rename-symbol` is
-`vpp --rename-symbol` (`src/bin/vpp/rename-symbol.cpp`), which does it all
+`v++ --rename-symbol` (`src/bin/v++/rename-symbol.cpp`), which does it all
 in one process on the shared thread pool:
 
 1. Each translation unit runs through `driver_job_run` with
@@ -219,13 +219,13 @@ macros are gone.  `--list-types` prints every type
 script, which renames one with `rename-symbol FILE LINE:COLUMN NEW`.  The
 bindings the tool needs are recorded only for `-fcxx-dump=bindings`: a
 normal compile pays nothing for them.
-`-isystem` is given to every job: vpp does not know the host's library
+`-isystem` is given to every job: v++ does not know the host's library
 directories.
 
 ## C++ bindings (`-fcxx-dump=bindings`)
 
 The C++ front end reports bindings through a developer output instead of
-the query build's hooks: `vpp -x c++ -fsyntax-only -fcxx-dump=bindings FILE
+the query build's hooks: `v++ -x c++ -fsyntax-only -fcxx-dump=bindings FILE
 FLAGS` writes a line per identifier token of the translation unit, the
 included files' too:
 

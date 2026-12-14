@@ -199,7 +199,7 @@ static std::string tool_name(const std::string &argv0)
 static bool is_driver(const std::string &t)
 {
     static constexpr const char *names[] = {"clang", "clang++", "gcc", "g++",
-                                            "cc",    "c++",     "vpp", "vcc"};
+                                            "cc",    "c++",     "v++", "vcc"};
     for (const char *n : names) {
         if (t == n)
             return true;

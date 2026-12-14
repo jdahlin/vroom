@@ -13,7 +13,7 @@ R = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 T = f'{R}/src/test'
 RT = f'{T}/rt'
 CL = LLVM_BIN + '/clang'
-VPP = os.path.join(os.environ.get('VCC_BIN') or BUILD, 'vpp')
+VXX = os.path.join(os.environ.get('VCC_BIN') or BUILD, 'v++')
 OBJCOPY = LLVM_BIN + '/llvm-objcopy'
 LLD = os.environ.get('VCC_LD') or shutil.which('ld.lld') or LLVM_BIN + '/ld.lld'	# VCC_LD=build/src/vlink: link with vlink
 QEMU = shutil.which('qemu-system-aarch64') or '/opt/homebrew/bin/qemu-system-aarch64'

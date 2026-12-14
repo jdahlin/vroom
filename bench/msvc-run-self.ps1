@@ -1,8 +1,8 @@
-# Run the vpp-self.exe that bench/msvc-link-self.ps1 linked (vcc compiled by vcc for x86_64-pc-windows-msvc):
+# Run the vxx-self.exe that bench/msvc-link-self.ps1 linked (vcc compiled by vcc for x86_64-pc-windows-msvc):
 # preprocess and compile a small C file; the exit code is 0 when both work.
 param([string]$Work = 'C:\vccself')
 Set-Location $Work
-$exe = "$Work\vpp-self.exe"
+$exe = "$Work\vxx-self.exe"
 Set-Content -Path $Work\t.c -Value 'int main(void){return 7;}'
 "--- E"
 & $exe -E $Work\t.c 2>&1 | Select-Object -First 8

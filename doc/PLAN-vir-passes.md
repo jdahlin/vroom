@@ -1250,7 +1250,7 @@ and decide whether it needs work first.  Can run in parallel with P0-P2.
 Status (2026-12-07): measured.  No work needed before more passes; one
 superlinear part to fix, as its own change.
 
-Method: `vir::alloc` (sweeps 5 and 6) timed inside vpp's x86-64 lowering by
+Method: `vir::alloc` (sweeps 5 and 6) timed inside v++'s x86-64 lowering by
 a temporary patch (not committed), thread CPU time, the best of 7 runs per
 function; x86-64 host with 16 threads and a load of 13-16, so single numbers
 are rough.  V8 15.9.135 with clang's d8 command lines (`-O3`), the TUs whose
@@ -1309,7 +1309,7 @@ redundant.  Goal: at or below today's instruction count.
 
 Status (2026-12-08): paused after five fixes (#1088, #1090, #1092, #1093,
 #1095: 7715M -> 6680M at -O2, +58 % over before the move); when it
-resumes, the next step is the canon-per-edit redesign below.  Baseline, SQLite 3.50.4 amalgamation, `vpp
+resumes, the next step is the canon-per-edit redesign below.  Baseline, SQLite 3.50.4 amalgamation, `v++
 -c` on x86-64 Linux, user-mode instructions (`perf stat`), before the move
 (cdcf5bcfe, the parent of PR #1035) against the head of the series (#1086,
 84c5f4239):

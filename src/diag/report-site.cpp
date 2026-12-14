@@ -24,7 +24,7 @@ VPRIV void diag_report_site_text(common::Buffer *b, const void *pc)
     }
     snprintf(cmd, sizeof(cmd), "atos -o '%s' -l %p %p 2>/dev/null", di.path,
              di.base, static_cast<const char *>(pc) - 1);
-    /* "function (in vpp) (expr.c:123)" with debug info, else "function (in vpp) + 6304" */
+    /* "function (in v++) (expr.c:123)" with debug info, else "function (in v++) + 6304" */
     if (port::command_first_line(cmd, out, sizeof(out)) &&
         (l = strstr(out, " (in "))) {
         common::buffer_append(b, out, static_cast<size_t>(l - out));

@@ -1,8 +1,8 @@
 /*
  * The explain suite: the `vcc --explain` pages (doc/diag/ID.md, the old bench/vcc-explain.py).  For every
  * page: ID is a diagnostic id vcc has (diag/diagnostic-ids.inc, or a string the C front end passes); the
- * page has one `c wrong` and one `c fixed` example; vpp gives the wrong one a diagnostic with that id
- * (-fdiagnostics-show-id) and the fixed one none with it, and no error; `vpp --explain ID` prints the
+ * page has one `c wrong` and one `c fixed` example; v++ gives the wrong one a diagnostic with that id
+ * (-fdiagnostics-show-id) and the fixed one none with it, and no error; `v++ --explain ID` prints the
  * page (the compiled-in table, src/tools/gen-explain.py, is up to date).  Both examples use the page's
  * `<!-- flags: ... -->` options.
  */

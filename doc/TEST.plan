@@ -975,7 +975,7 @@ Status 2026-11-11: both pinned generators built with CMake.
 seeds, commands, output and compiler hash in `work/random-tests/`.
 Clang -O0, -O2 and UBSan with trap must give the same checksum before the
 comparison; failures in the oracle are reported as skip, never as pass.  The
-run uses its own copy of vpp so that concurrent rebuilds do not change the
+run uses its own copy of v++ so that concurrent rebuilds do not change the
 compiler in the middle of a test.
 YARPGen is limited in the smoke test to two array dimensions (`--max-array-dims=0`
 restores the generator's default); the default seed 1 gave over 14 GB of

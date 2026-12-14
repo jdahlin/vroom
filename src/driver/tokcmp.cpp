@@ -6,11 +6,11 @@
  * The comparison lexes both sides with vcc's own lexer and compares kind and spelling, so spacing and
  * line markers do not count; the first difference is shown and the status is 1 (2 when the reference
  * cannot be opened).  The reference's token-stream hash is kept in REF.i.th, keyed by the reference's
- * size and mtime: when ours hashes the same, the reference is not read again (VPP_CMP_NOCACHE=1
+ * size and mtime: when ours hashes the same, the reference is not read again (VXX_CMP_NOCACHE=1
  * compares in full).  The cache file is written through a temporary name and renamed, so parallel
  * runs are safe.  Lexing here turns identifier interning off (lex_identifiers_not_interned) because
  * the token copies are freed: do not keep pointers into them.  The token hash covers kind, spacing
- * flags, location, spelling and the file names (VPP_TOKCOUNT=1 only counts).
+ * flags, location, spelling and the file names (VXX_TOKCOUNT=1 only counts).
  */
 #include "port/file.h"
 #include <array>
@@ -196,8 +196,8 @@ int tokens_compare(const char *ours, size_t on, const char *refpath)
     lex::identifiers_not_interned =
         1; /* the copies are freed: nothing may point into them */
     A = driver::tokens_lex_string(ours, on);
-    /* VPP_CMP_NOCACHE=1: always lex and compare the reference */
-    cached = !getenv("VPP_CMP_NOCACHE") &&
+    /* VXX_CMP_NOCACHE=1: always lex and compare the reference */
+    cached = !getenv("VXX_CMP_NOCACHE") &&
              driver::tokens_hash_cache_read(refpath, &st, &rh);
     if (cached && driver::tokens_hash(&A) == rh) {
         lex::identifiers_not_interned = 0;
@@ -271,7 +271,7 @@ VPRIV void tokens_hash_run(driver::Job *job, pp::Context *p,
         std::array<const char *, 4096> fn;
         size_t nf;
         pp::Ptok t;
-        const int count_only = getenv("VPP_TOKCOUNT") != nullptr;
+        const int count_only = getenv("VXX_TOKCOUNT") != nullptr;
 
 #define DRIVER_TOKENS_HASH_BYTES(ptr, len)                                     \
     do {                                                                       \

@@ -1,6 +1,6 @@
 /*
  * The field-uses suite: src/test/field-uses, VCC_FIELD_USES (frontend/c/field-uses.cpp,
- * doc/quality/DESIGN-field-uses.md): the uses of selected struct fields vpp reports.  A case's
+ * doc/quality/DESIGN-field-uses.md): the uses of selected struct fields v++ reports.  A case's
  * first comments name the fields (`select: OWNER.FIELD [NEW]`, a line each; `flags: F...` adds
  * flags); standard output, `exit N` and the diagnostics must be NAME.expect.  The refusals (not
  * -fsyntax-only, one of the three variables missing) and the mode off are cases of their own.
@@ -18,7 +18,7 @@ namespace
 {
 
 constexpr std::array<const char *, 3> variables = {"VCC_EAGER=1", "VCC_NODC=1",
-                                                   "VPP_NOHC=1"};
+                                                   "VXX_NOHC=1"};
 
 void environment_add(Probe &p, const char *left_out)
 {
@@ -50,7 +50,7 @@ void collect_field_uses(const Host &h, const Options &o, Collected *out)
             if (*p == '.')
                 *p = '_';
         Array<char *> flags;
-        flags.add() = text_dup("vpp");
+        flags.add() = text_dup("v++");
         flags.add() = text_dup("--target=aarch64-linux-gnu");
         flags.add() = text_dup("-fsyntax-only");
         flags.add() = text_dup("-fno-color-diagnostics");
@@ -93,7 +93,7 @@ void collect_field_uses(const Host &h, const Options &o, Collected *out)
                            text_format("%s/%s", dir, basic), o, true);
         c.id = text_dup("field-uses__refuse-S");
         const std::array<const char *, 6> argv = {
-            "vpp", "--target=aarch64-linux-gnu", "-S", "-o", "/dev/null",
+            "v++", "--target=aarch64-linux-gnu", "-S", "-o", "/dev/null",
             basic};
         Probe &p =
             probe_add(&c, argv.data(), static_cast<int>(argv.size()), nullptr);
@@ -107,7 +107,7 @@ void collect_field_uses(const Host &h, const Options &o, Collected *out)
         *strchr(name, '=') = 0;
         Case &c = case_add(out, "field-uses", name,
                            text_format("%s/%s", dir, basic), o, true);
-        const std::array<const char *, 6> argv = {"vpp",
+        const std::array<const char *, 6> argv = {"v++",
                                                   "--target=aarch64-linux-gnu",
                                                   "-fsyntax-only",
                                                   "-fno-color-diagnostics",
@@ -120,12 +120,12 @@ void collect_field_uses(const Host &h, const Options &o, Collected *out)
         *strchr(left_out, '=') = 0;
         environment_add(p, left_out);
         p.checks = check_refused | check_no_output;
-        p.error_contains = text_dup("needs VCC_EAGER=1 VCC_NODC=1 VPP_NOHC=1");
+        p.error_contains = text_dup("needs VCC_EAGER=1 VCC_NODC=1 VXX_NOHC=1");
     }
     {
         Case &c = case_add(out, "field-uses", "mode-off",
                            text_format("%s/%s", dir, basic), o, true);
-        const std::array<const char *, 6> argv = {"vpp",
+        const std::array<const char *, 6> argv = {"v++",
                                                   "--target=aarch64-linux-gnu",
                                                   "-fsyntax-only",
                                                   "-fno-color-diagnostics",

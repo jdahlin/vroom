@@ -156,7 +156,7 @@ defined; no document or header lists them together.
 | Q-lexpp-14 | L4 | mixed | printer fields written in `token.c:208`, `expand.c:795`, `943-965`, `directive.c:394-404`, `429`, `include.c:541`, `590`, `hcentry.c:303-314` | expansion cannot be read without the printer | a `struct etext` in `pp`, set through three or four calls | M | medium | `vcc-diff.py text`, `textc`, `lines` |
 | Q-lexpp-15 | L1 | near-duplicate | path joins `include.c:98-106`, `115-121`, `503-507`, `857-883`; search order in `find_include_` and again in `prefetch_includes:484-512` | read-ahead guesses another path when the search changes | one "candidates of a lookup" iterator used by both | S | low | `vcc-diff.py hdr`, `deps` |
 | Q-lexpp-16 | L8 | global state | `setup.c:58-113` (`ppr[0..7]`), `text.c:7`, `hcentry.c:421-423`, `lex.c:1543`, `1572` | two reuse schemes; slot numbers are magic; lexer thread-locals never freed | one scheme; named slots | S | low | `vccd-test.py`, TSan |
-| Q-lexpp-17 | L8 | global state | 12 knobs (15 with `lextest`'s); `VPP_HC_DEBUG` read three ways (`setup.c:987`, `hcentry.c:404`, `840`); `VCC_TRACK_DIAG` per `pp_open` (`setup.c:95`); lazy flags `include.c:25`, `434`, `hcentry.c:404`, `644` | `getenv` on warm paths; four hand-made "read once" forms | one options record read at start (quality-driver-server) | S | low | `vcc-same.py` |
+| Q-lexpp-17 | L8 | global state | 12 knobs (15 with `lextest`'s); `VXX_HC_DEBUG` read three ways (`setup.c:987`, `hcentry.c:404`, `840`); `VCC_TRACK_DIAG` per `pp_open` (`setup.c:95`); lazy flags `include.c:25`, `434`, `hcentry.c:404`, `644` | `getenv` on warm paths; four hand-made "read once" forms | one options record read at start (quality-driver-server) | S | low | `vcc-same.py` |
 | Q-lexpp-18 | L6 | misnamed | small ints with meanings, list in section 5 | `c->top = 2` and `out_text > 1` need the comment at the definition | enums | S | low | compile; `vcc-same.py` |
 | Q-lexpp-19 | L1 | duplicate | builtin macro names: `ppimpl.h:98`, `setup.c:21`, `builtin.c:153` | a new builtin is three edits; a missed one indexes `q[]` at NULL | one X-macro list | S | low | `vcc-diff.py cmp` |
 | Q-lexpp-20 | L9 | error policy | `directive.c:360` (`#line` dropped after 65 536), `:285` (4096 pushes), `token.c:123`, `include.c:301`, `macro.c:81`, `hcache.c:36` | limits that change behaviour or speed without a message or counter | one policy: fatal, counted, or documented fallback | S | low | `vtest suite stress` |
@@ -171,7 +171,7 @@ digit separators.  Each scans the whole file at every entry
 `vlex_file` that no cache holds.  The header cache keys on the file pointer
 and `pfile` hangs on it, so such a file is lexed and skeletonised again for
 every TU and can never hit.  `vlex_digitsep` removes the `'`: checked with
-`build/src/vpp -E -P -std=c23`, `#define S(x) #x` / `S(1'000)` gives `"1000"`
+`build/src/v++ -E -P -std=c23`, `#define S(x) #x` / `S(1'000)` gives `"1000"`
 and `int b = 1000;` where clang gives `"1'000"` and `1'000` (TODO.md:792 knows
 this one).  Its scanner (`lx_skip`, `lex.c:1792`) knows no splices and no raw
 strings.  C++14 has digit separators always, so every C++ file would take this
@@ -340,7 +340,7 @@ token); `stringify` (`expand.c:346` is `#x`, `lextest.c:43` is escaping).
 - `doc/RESEARCH-preprocessor.md`: section 0 and the headings only.
 - No instruction counts: the cost of the walks in Q-lexpp-11 and of
   `sig_intern` is unmeasured.  Nothing was built; two checks ran the existing
-  `build/src/vpp` (13 Nov) on scratch files (Q-lexpp-01, Q-lexpp-02).
+  `build/src/v++` (13 Nov) on scratch files (Q-lexpp-01, Q-lexpp-02).
 - Not run: the `splice_at`/`pp_spell` differences in Q-lexpp-06; whether
   strict C modes should lex raw strings; whether the file-by-file build links
   with pp's unprefixed names next to other modules'.

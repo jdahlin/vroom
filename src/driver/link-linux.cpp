@@ -1,0 +1,421 @@
+/*
+ * link-linux.cpp: `v++ x.cc y.o -lz -o x` for x86_64 Linux (glibc, the system's GNU start files): compile each
+ * source with job_run to a temporary object next to the output, then link with vlink on the line clang's
+ * GNU toolchain gives ld (`clang -###`):
+ *
+ *   vlink -z relro --hash-style=gnu --build-id --eh-frame-hdr -m elf_x86_64
+ *         [-pie -dynamic-linker /lib64/ld-linux-x86-64.so.2 | -shared | -static] [--export-dynamic] [-s] -o OUT
+ *         Scrt1.o|crt1.o crti.o crtbeginS.o|crtbeginT.o|crtbegin.o
+ *         -L(GCC dir) -L(libc dirs) -L(user) OBJECTS, -l, -Wl, and -Xlinker in command-line order
+ *         [-lstdc++|-lc++ -lm] [-lpthread] -lgcc_s -lgcc -lc -lgcc_s -lgcc  (-static: --start-group -lgcc -lgcc_eh -lc --end-group)
+ *         crtendS.o|crtend.o crtn.o
+ *
+ * The C++ libraries are added when the program is called by a name ending in "++" (clang++'s rule) or with
+ * -stdlib=libc++ chosen by -stdlib=; -nostdlib drops the start files and the libraries, -nodefaultlibs the
+ * libraries, -nostartfiles the start files, -nostdlib++ the C++ library.  -fuse-ld=, -rtlib= and the like
+ * are ignored: the linker is vlink.  -v prints the line.  The linker is the caller's, as for MinGW.
+ */
+#include "common/attributes.h"
+#include "driver-internal.h"
+#include "port/fd.h"
+#include "port/path.h"
+
+#include <array>
+#include <limits.h>
+
+namespace driver
+{
+
+namespace
+{
+
+constexpr const char *kGnuTriple = "x86_64-linux-gnu";
+
+/* the triple says x86-64 Linux (glibc) */
+bool linux_triple(const char *t)
+{
+    return !strncmp(t, "x86_64-", 7) && strstr(t, "linux") &&
+           !strstr(t, "android");
+}
+
+/* the GCC install directory holding crtbeginS.o: /usr/lib/gcc/x86_64-linux-gnu/N, the highest N */
+bool gcc_directory(const char *sysroot, char *out, size_t cap)
+{
+    for (int version = 30; version >= 4; version--) {
+        std::array<char, PATH_MAX> probe;
+
+        snprintf(probe.data(), probe.size(), "%s/usr/lib/gcc/%s/%d/crtbeginS.o",
+                 sysroot, kGnuTriple, version);
+        if (port::path_access(probe.data(), port::ACCESS_READ) == 0) {
+            snprintf(out, cap, "%s/usr/lib/gcc/%s/%d", sysroot, kGnuTriple,
+                     version);
+            return true;
+        }
+    }
+    return false;
+}
+
+/* the directory of crt1.o and libc.so: /usr/lib/x86_64-linux-gnu, /lib/x86_64-linux-gnu or /usr/lib64 */
+bool libc_directory(const char *sysroot, char *out, size_t cap)
+{
+    static constexpr const char *const candidates[] = {
+        "/usr/lib/x86_64-linux-gnu", "/lib/x86_64-linux-gnu", "/usr/lib64",
+        "/lib64"};
+
+    for (const char *candidate : candidates) {
+        std::array<char, PATH_MAX> probe;
+
+        snprintf(probe.data(), probe.size(), "%s%s/crt1.o", sysroot, candidate);
+        if (port::path_access(probe.data(), port::ACCESS_READ) == 0) {
+            snprintf(out, cap, "%s%s", sysroot, candidate);
+            return true;
+        }
+    }
+    return false;
+}
+
+/* the name the program was called by ends in "++": clang++'s rule for the C++ library */
+bool called_as_cxx(const char *argv0)
+{
+    const char *slash = port::path_last_separator(argv0);
+    const char *name = argv0;
+
+    if (slash)
+        name = slash + 1;
+    size_t n = strlen(name);
+    return n >= 2 && name[n - 1] == '+' && name[n - 2] == '+';
+}
+
+} // namespace
+
+bool linux_link_wanted(int argc, char **argv)
+{
+#if defined(__linux__) && defined(__x86_64__)
+    bool target_linux = true;
+#else
+    bool target_linux = false;
+#endif
+    bool inputs = false;
+
+    for (int i = 1; i < argc; i++) {
+        const char *a = argv[i];
+
+        if (!strncmp(a, "--target=", 9))
+            target_linux = linux_triple(a + 9);
+        else if ((!strcmp(a, "-target") || !strcmp(a, "--target")) &&
+                 i + 1 < argc)
+            target_linux = linux_triple(argv[++i]);
+        else if (!strcmp(a, "-c") || !strcmp(a, "-S") || !strcmp(a, "-E") ||
+                 !strcmp(a, "-fsyntax-only") || !strcmp(a, "-M") ||
+                 !strcmp(a, "-MM") || !strcmp(a, "--cmp") ||
+                 !strncmp(a, "--vcc-", 6) || !strncmp(a, "--explain", 9) ||
+                 !strcmp(a, "--fix") || !strncmp(a, "-print-", 7) ||
+                 !strcmp(a, "-dumpmachine") || !strcmp(a, "-###") ||
+                 !strcmp(a, "--batch") || !strncmp(a, "-fcxx-dump", 10))
+            return false;
+        else if (a[0] == '-' && a[1]) {
+            if (driver::link_option_takes_value(a))
+                i++;
+        } else
+            inputs = true;
+    }
+    return target_linux && inputs;
+}
+
+int linux_link_run(int argc, char **argv, const driver::Environment *env,
+                   driver::LinkerFunction *link, void *ctx)
+{
+    const char *out = "a.out", *sysroot = "";
+    bool shared = false, static_ = false, pie = true, nostdlib = false,
+         nodefaultlibs = false;
+    bool nostartfiles = false, nostdlibxx = false, pthread = false,
+         strip = false, verbose = false;
+    bool rdynamic = false, static_libgcc = false, libcxx = false;
+    bool cxx = called_as_cxx(argv[0]);
+    int errfd = env->errfd >= 0 ? env->errfd : 2;
+    int nsrc = 0;
+
+    for (int i = 1; i < argc; i++) {
+        const char *a = argv[i];
+
+        if (!strcmp(a, "-o") && i + 1 < argc)
+            out = argv[++i];
+        else if (!strncmp(a, "--sysroot=", 10))
+            sysroot = a + 10;
+        else if (!strcmp(a, "-shared"))
+            shared = true;
+        else if (!strcmp(a, "-static"))
+            static_ = true;
+        else if (!strcmp(a, "-no-pie") || !strcmp(a, "-nopie"))
+            pie = false;
+        else if (!strcmp(a, "-pie"))
+            pie = true;
+        else if (!strcmp(a, "-nostdlib"))
+            nostdlib = true;
+        else if (!strcmp(a, "-nodefaultlibs"))
+            nodefaultlibs = true;
+        else if (!strcmp(a, "-nostartfiles"))
+            nostartfiles = true;
+        else if (!strcmp(a, "-nostdlib++"))
+            nostdlibxx = true;
+        else if (!strcmp(a, "-stdlib=libc++"))
+            libcxx = true;
+        else if (!strcmp(a, "-pthread"))
+            pthread = true;
+        else if (!strcmp(a, "-rdynamic"))
+            rdynamic = true;
+        else if (!strcmp(a, "-static-libgcc"))
+            static_libgcc = true;
+        else if (!strcmp(a, "-s"))
+            strip = true;
+        else if (!strcmp(a, "-v"))
+            verbose = true;
+        else if (a[0] == '-' && a[1]) {
+            if (driver::link_option_takes_value(a))
+                i++;
+        } else if (driver::link_is_source(a)) {
+            nsrc++;
+        }
+    }
+    std::array<char, PATH_MAX> gcc, libc;
+
+    if (!nostdlib && !nostartfiles &&
+        (!gcc_directory(sysroot, gcc.data(), gcc.size()) ||
+         !libc_directory(sysroot, libc.data(), libc.size()))) {
+        dprintf(errfd, "vcc: error: no GCC installation with crtbeginS.o and "
+                       "no libc start files (crt1.o) found; "
+                       "-nostdlib links without them\n");
+        return 1;
+    }
+    if (nostdlib || nostartfiles) {
+        gcc_directory(sysroot, gcc.data(), gcc.size());
+        libc_directory(sysroot, libc.data(), libc.size());
+    }
+    /* what the line is made of: pointers to arguments and to strings made here */
+    size_t cap = static_cast<size_t>(argc) * 2 + 96;
+    char **line = static_cast<char **>(malloc(cap * sizeof(char *)));
+    char **compile = static_cast<char **>(
+        malloc((static_cast<size_t>(argc) + 8) * sizeof(char *)));
+    char **made = static_cast<char **>(
+        malloc((static_cast<size_t>(argc) + 64) * sizeof(char *)));
+    char (*objects)[PATH_MAX + 32] = static_cast<decltype(objects)>(
+        malloc((static_cast<size_t>(nsrc) + 1) * sizeof(*objects)));
+    int nl = 0, nc = 1, nm = 0, nobjects = 0, status = 0;
+
+    if (!line || !compile || !made || !objects) {
+        dprintf(errfd, "vcc: error: out of memory\n");
+        free(line);
+        free(compile);
+        free(made);
+        free(objects);
+        return 1;
+    }
+    /* a string made here, kept until the end: printf-style */
+    auto own = [&](const char *format, const char *a, const char *b = "",
+                   const char *c = "") -> char * {
+        std::array<char, PATH_MAX + 64> text;
+
+        snprintf(text.data(), text.size(), format, a, b, c);
+        made[nm] = strdup(text.data());
+        return made[nm++];
+    };
+    /* the options the compiler is to see: everything but the link's own */
+    compile[0] = argv[0];
+    for (int i = 1; i < argc; i++) {
+        const char *a = argv[i];
+
+        if ((!strcmp(a, "-o") || !strcmp(a, "-L") || !strcmp(a, "-l") ||
+             !strcmp(a, "-Xlinker") || !strcmp(a, "-e") || !strcmp(a, "-u") ||
+             !strcmp(a, "-z")) &&
+            i + 1 < argc) {
+            i++;
+            continue;
+        }
+        if (!strncmp(a, "-l", 2) || !strncmp(a, "-L", 2) ||
+            !strncmp(a, "-Wl,", 4) || !strcmp(a, "-shared") ||
+            !strcmp(a, "-static") || !strcmp(a, "-pie") ||
+            !strcmp(a, "-no-pie") || !strcmp(a, "-nopie") ||
+            !strcmp(a, "-nostdlib") || !strcmp(a, "-nodefaultlibs") ||
+            !strcmp(a, "-nostartfiles") || !strcmp(a, "-nostdlib++") ||
+            !strcmp(a, "-s") || !strncmp(a, "-fuse-ld=", 9) ||
+            !strncmp(a, "-rtlib=", 7) || !strncmp(a, "--unwindlib=", 12) ||
+            !strcmp(a, "-static-libgcc") || !strcmp(a, "-static-libstdc++") ||
+            !strcmp(a, "-rdynamic") || !strcmp(a, "-v"))
+            continue;
+        if (a[0] == '-' && a[1]) {
+            compile[nc++] = const_cast<char *>(
+                a); // const_cast: the compile job only reads its arguments
+            if (driver::link_option_takes_value(a) && i + 1 < argc)
+                compile[nc++] = argv[++i];
+        }
+    }
+
+    line[nl++] = const_cast<char *>("vlink");
+    line[nl++] = const_cast<char *>("-z");
+    line[nl++] = const_cast<char *>("relro");
+    line[nl++] = const_cast<char *>("--hash-style=gnu");
+    line[nl++] = const_cast<char *>("--build-id");
+    line[nl++] = const_cast<char *>("--eh-frame-hdr");
+    line[nl++] = const_cast<char *>("-m");
+    line[nl++] = const_cast<char *>("elf_x86_64");
+    if (shared) {
+        line[nl++] = const_cast<char *>("-shared");
+    } else if (static_) {
+        line[nl++] = const_cast<char *>("-static");
+    } else {
+        if (pie)
+            line[nl++] = const_cast<char *>("-pie");
+        line[nl++] = const_cast<char *>("-dynamic-linker");
+        line[nl++] = const_cast<char *>("/lib64/ld-linux-x86-64.so.2");
+    }
+    if (rdynamic)
+        line[nl++] = const_cast<char *>("--export-dynamic");
+    if (strip)
+        line[nl++] = const_cast<char *>("-s");
+    line[nl++] = const_cast<char *>("-o");
+    line[nl++] = const_cast<char *>(out);
+    if (!nostdlib && !nostartfiles) {
+        const char *first = "crt1.o", *begin = "crtbegin.o";
+
+        if (shared) {
+            first = nullptr;
+            begin = "crtbeginS.o";
+        } else if (static_) {
+            begin = "crtbeginT.o";
+        } else if (pie) {
+            first = "Scrt1.o";
+            begin = "crtbeginS.o";
+        }
+        if (first)
+            line[nl++] = own("%s/%s", libc.data(), first);
+        line[nl++] = own("%s/crti.o", libc.data());
+        line[nl++] = own("%s/%s", gcc.data(), begin);
+    }
+    line[nl++] = own("-L%s", gcc.data());
+    line[nl++] = own("-L%s", libc.data());
+    for (int i = 1; i < argc;
+         i++) { /* -L before the inputs, the user's after the toolchain's */
+        const char *a = argv[i];
+
+        if (!strcmp(a, "-L") && i + 1 < argc)
+            line[nl++] = own("-L%s", argv[++i]);
+        else if (!strncmp(a, "-L", 2))
+            line[nl++] = const_cast<char *>(a);
+        else if (a[0] == '-' && a[1] && driver::link_option_takes_value(a))
+            i++;
+    }
+    line[nl++] = own("-L%s/lib", sysroot);
+    line[nl++] = own("-L%s/usr/lib", sysroot);
+    for (
+        int i = 1; i < argc && !status;
+        i++) { /* inputs, -l, -Wl, -Xlinker and -z in order; sources compiled */
+        const char *a = argv[i];
+
+        if (!strcmp(a, "-l") && i + 1 < argc) {
+            line[nl++] = own("-l%s", argv[++i]);
+        } else if ((!strcmp(a, "-Xlinker") || !strcmp(a, "-e") ||
+                    !strcmp(a, "-u") || !strcmp(a, "-z")) &&
+                   i + 1 < argc) {
+            if (a[1] != 'X')
+                line[nl++] = const_cast<char *>(a);
+            line[nl++] = argv[++i];
+        } else if (!strncmp(a, "-l", 2)) {
+            line[nl++] = const_cast<char *>(a);
+        } else if (!strncmp(a, "-Wl,",
+                            4)) { /* split at the commas, in a copy */
+            char *copy = own("%s", a + 4);
+
+            for (char *p = copy, *q; p; p = q) {
+                q = strchr(p, ',');
+                if (q)
+                    *q++ = 0;
+                line[nl++] = p;
+            }
+        } else if (a[0] == '-' && a[1]) {
+            if (driver::link_option_takes_value(a))
+                i++;
+        } else if (!driver::link_is_source(a)) {
+            line[nl++] = const_cast<char *>(
+                a); /* an object, an archive or a shared object */
+        } else {
+            snprintf(objects[nobjects], sizeof(objects[nobjects]),
+                     "%s.vcc-%d.o", out, nobjects);
+            int k = nc;
+
+            compile[k++] = const_cast<char *>("-c");
+            compile[k++] = const_cast<char *>(a);
+            compile[k++] = const_cast<char *>("-o");
+            compile[k++] = objects[nobjects];
+            compile[k] = nullptr;
+            line[nl++] = objects[nobjects++];
+            status = driver::job_run(k, compile, env);
+        }
+    }
+    if (!nostdlib && !nodefaultlibs) {
+        if (cxx) {
+            if (!nostdlibxx && libcxx)
+                line[nl++] = const_cast<char *>("-lc++");
+            else if (!nostdlibxx)
+                line[nl++] = const_cast<char *>("-lstdc++");
+            /* (-nostdlib++ drops the C++ library, not libm) */
+            line[nl++] = const_cast<char *>("-lm");
+        }
+        if (pthread)
+            line[nl++] = const_cast<char *>("-lpthread");
+        if (static_) {
+            line[nl++] = const_cast<char *>("--start-group");
+            line[nl++] = const_cast<char *>("-lgcc");
+            line[nl++] = const_cast<char *>("-lgcc_eh");
+            line[nl++] = const_cast<char *>("-lc");
+            line[nl++] = const_cast<char *>("--end-group");
+        } else {
+            for (int pass = 0; pass < 2; pass++) {
+                if (static_libgcc) {
+                    line[nl++] = const_cast<char *>("-lgcc");
+                    line[nl++] = const_cast<char *>("-lgcc_eh");
+                } else {
+                    line[nl++] = const_cast<char *>("-lgcc_s");
+                    line[nl++] = const_cast<char *>("-lgcc");
+                }
+                if (!pass)
+                    line[nl++] = const_cast<char *>("-lc");
+            }
+        }
+    }
+    if (!nostdlib && !nostartfiles) {
+        if (shared || pie)
+            line[nl++] = own("%s/crtendS.o", gcc.data());
+        else
+            line[nl++] = own("%s/crtend.o", gcc.data());
+        line[nl++] = own("%s/crtn.o", libc.data());
+    }
+    line[nl] = nullptr;
+    if (verbose &&
+        !status) { /* -v: the link line, as clang's driver prints its commands */
+        for (int i = 0; i < nl; i++) {
+            const char *separator = "\n";
+
+            if (i + 1 < nl)
+                separator = " ";
+            port::file_write_bytes(errfd, line[i], strlen(line[i]));
+            port::file_write_bytes(errfd, separator, 1);
+        }
+    }
+    if (!status)
+        status = link(nl, line, ctx);
+    for (int i = 0; i < nobjects; i++) {
+        std::array<char, PATH_MAX + 64> path;
+
+        port::path_remove(driver::path_resolve(env->cwd, objects[i],
+                                               path.data(), path.size()));
+    }
+    for (int i = 0; i < nm; i++)
+        free(made[i]);
+    free(line);
+    free(compile);
+    free(made);
+    free(objects);
+    return status;
+}
+
+} // namespace driver

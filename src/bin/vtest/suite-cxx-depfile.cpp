@@ -1,5 +1,5 @@
 /*
- * The cxx-depfile suite: C++ -MD, -MMD and -MD -MP -MT depfiles (src/test/cxx/depfile): vpp -c
+ * The cxx-depfile suite: C++ -MD, -MMD and -MD -MP -MT depfiles (src/test/cxx/depfile): v++ -c
  * of tree/src/m.cpp, run from a copy of the tree in a job whose directory is not the process's
  *, must write the depfile expect-MODE.d holds (clang++'s, checked once).
  */
@@ -31,7 +31,7 @@ void collect_depfile(const Host &h, const Options &o, Collected *out)
          {.name = "MD-MP-MT", .flags = {"-MD", "-MP", "-MT", "target"}}}};
     for (const Mode &m : modes) {
         Array<char *> argv;
-        for (const char *f : {"vpp", "-x", "c++", "-std=c++17", "-Iinc",
+        for (const char *f : {"v++", "-x", "c++", "-std=c++17", "-Iinc",
                               "-isystem", "sys", "-include", "forced/f.h"})
             argv.add() = text_dup(f);
         for (const char *f : m.flags)

@@ -1,6 +1,6 @@
 /*
  * x86-64 interrupt functions (src/test/interrupt): entry and IRETQ, integer and FP state preserved, the
- * kernel hardening flags, the diagnostics, UIRET.  Each program is compiled by vpp (-S then assembled, or -c),
+ * kernel hardening flags, the diagnostics, UIRET.  Each program is compiled by v++ (-S then assembled, or -c),
  * linked with the assembly entry stub by vlink against glibc and run natively; UIRET itself is only
  * inspected (executing it needs an OS-enabled user-interrupt facility).
  */
@@ -28,8 +28,8 @@ Context context;
 
 const char *const base_flags = "--target=x86_64-linux-gnu";
 
-/* vpp with these flags and one input; mode "-S" returns the text (*assembly), "-c" writes OUT */
-char *vpp(const Context *c, Array<char *> *flags, const char *mode,
+/* v++ with these flags and one input; mode "-S" returns the text (*assembly), "-c" writes OUT */
+char *vxx(const Context *c, Array<char *> *flags, const char *mode,
           const char *input, const char *output, char **assembly)
 {
     Array<char *> a;
@@ -70,17 +70,17 @@ char *build_and_run(const Context *c, const char *tag, Array<char *> *flags,
     char *entry_o = text_format("%s/%s-entry.o", c->work, tag);
     char *entry = text_format("%s/src/test/interrupt/entry.S", c->root);
     Array<char *> none;
-    char *why = vpp(c, &none, "-c", entry, entry_o, nullptr);
+    char *why = vxx(c, &none, "-c", entry, entry_o, nullptr);
     if (why)
         return why;
     char *obj = text_format("%s/%s.o", c->work, tag);
     if (via_assembly) {
         char *s = text_format("%s/%s.s", c->work, tag);
-        why = vpp(c, flags, "-S", source, s, assembly);
+        why = vxx(c, flags, "-S", source, s, assembly);
         if (!why)
-            why = vpp(c, &none, "-c", s, obj, nullptr);
+            why = vxx(c, &none, "-c", s, obj, nullptr);
     } else
-        why = vpp(c, flags, "-c", source, obj, nullptr);
+        why = vxx(c, flags, "-c", source, obj, nullptr);
     if (why)
         return why;
     Array<char *> objects;
@@ -92,7 +92,7 @@ char *build_and_run(const Context *c, const char *tag, Array<char *> *flags,
                              "__x86_return_thunk:\nret\n.section "
                              ".note.GNU-stack,\"\",@progbits\n");
         char *to = text_format("%s/%s-thunk.o", c->work, tag);
-        why = vpp(c, &none, "-c", t, to, nullptr);
+        why = vxx(c, &none, "-c", t, to, nullptr);
         if (why)
             return why;
         objects.add() = to;
@@ -226,7 +226,7 @@ char *judge(void *ctx, int index)
     flags.add() = flag("-mgeneral-regs-only");
     char *src = write_file(c, text_format("%s-uintr.c", tag), text);
     char *s = text_format("%s/%s.s", c->work, tag);
-    char *why = vpp(c, &flags, "-S", src, s, &assembly);
+    char *why = vxx(c, &flags, "-S", src, s, &assembly);
     if (why)
         return why;
     if (!strstr(assembly, "0xf3, 0x0f, 0x01, 0xec"))
@@ -235,7 +235,7 @@ char *judge(void *ctx, int index)
         return text_dup("function-local UIRET selection leaked or was ignored");
     Array<char *> none;
     char *obj = text_format("%s/%s.o", c->work, tag);
-    why = vpp(c, &none, "-c", s, obj, nullptr);
+    why = vxx(c, &none, "-c", s, obj, nullptr);
     if (why)
         return why;
     NativeResult r =

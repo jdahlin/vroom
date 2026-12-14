@@ -1,6 +1,6 @@
 /*
- * The x86-objects suite: the direct object `vpp -c` writes is byte for byte the object of its own
- * assembly text (`vpp -S`, then `vpp -c` of the .s: the assembler and the record path agree).  Over
+ * The x86-objects suite: the direct object `v++ -c` writes is byte for byte the object of its own
+ * assembly text (`v++ -S`, then `v++ -c` of the .s: the assembler and the record path agree).  Over
  * the tests of src/test/vcc, x86-64 Linux, in this process, no other compiler.  A test neither path
  * compiles (it needs headers this host lacks) is not counted.
  */
@@ -134,7 +134,7 @@ int run_objects(const Host &h, const Options &o)
 
 Suite objects_suite = {
     .name = "x86-objects",
-    .about = "vpp -c = the object of vpp -S's text (src/test/vcc)",
+    .about = "v++ -c = the object of v++ -S's text (src/test/vcc)",
     .run = run_objects};
 SuiteRegistration objects_registration(&objects_suite);
 

@@ -221,7 +221,7 @@ static void header_cache_tokens_collect(pp::Context *p,
 }
 
 #define PP_ROUND_UP_16(n) (((size_t)(n) + 15) & ~(size_t)15)
-/* bytes an entry holds before sharing, by kind (VPP_HC_DEBUG; VPP_HC_PUB=1: a line per entry) */
+/* bytes an entry holds before sharing, by kind (VXX_HC_DEBUG; VXX_HC_PUB=1: a line per entry) */
 static void header_cache_bytes_account(const pp::HeaderCacheEntry *e,
                                        const pp::HeaderCacheKey *k)
 {
@@ -263,7 +263,7 @@ static void header_cache_bytes_account(const pp::HeaderCacheEntry *e,
                                    PP_ROUND_UP_16(sizeof(pp::HeaderCacheEntry)),
                                    std::memory_order_relaxed);
     if ((pub = std::atomic_load_explicit(&pub_, std::memory_order_relaxed)) < 0)
-        std::atomic_store_explicit(&pub_, pub = getenv("VPP_HC_PUB") != nullptr,
+        std::atomic_store_explicit(&pub_, pub = getenv("VXX_HC_PUB") != nullptr,
                                    std::memory_order_relaxed);
     if (pub) {
         std::array<char, 600> b;
@@ -540,7 +540,7 @@ VPRIV void header_cache_region_end(pp::Context *p)
                 r->level_count; /* the enclosing regions saw it too */
         std::atomic_fetch_add_explicit(&pp::header_cache_statistics.uncacheable,
                                        1, std::memory_order_relaxed);
-        if (getenv("VPP_HC_DEBUG")) {
+        if (getenv("VXX_HC_DEBUG")) {
             std::array<char, 512> b;
             int n = snprintf(b.data(), sizeof(b),
                              "hc-bad %s: line %d errors %d warns %d nlm %u\n",

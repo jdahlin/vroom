@@ -205,7 +205,7 @@ def query(cc, options, names, kind):
             for name, row in zip(names, rows) if int(row[1].rstrip('uUlL'))}
 
 
-def probe_c_names(vpp, options, names):
+def probe_c_names(vxx, options, names):
     unknown, stubs = set(), set()
     with tempfile.TemporaryDirectory() as directory:
         path = Path(directory) / 'calls.c'
@@ -213,11 +213,11 @@ def probe_c_names(vpp, options, names):
             chunk = names[offset:offset + 200]
             path.write_text(''.join(f'void f{i}(void) {{ {name}(0); }}\n'
                                     for i, name in enumerate(chunk)))
-            proc = subprocess.run([vpp, *options, '-fsyntax-only',
+            proc = subprocess.run([vxx, *options, '-fsyntax-only',
                                    '-ferror-limit=0', '-w', str(path)],
                                   capture_output=True, text=True)
             if proc.returncode not in (0, 1):
-                raise RuntimeError(f'{vpp} {options}: call probe failed\n{proc.stderr}')
+                raise RuntimeError(f'{vxx} {options}: call probe failed\n{proc.stderr}')
             missing = re.findall(r"undeclared (?:function|identifier) '([^']+)'",
                                  proc.stderr)
             unknown.update(set(chunk).intersection(missing))
@@ -245,21 +245,21 @@ def compare_queries(reference, actual, retain_values=False):
     return result
 
 
-def report(clang, gcc, vpp, target, language, flags, names, calls, headers, tables, retain_values=False):
+def report(clang, gcc, vxx, target, language, flags, names, calls, headers, tables, retain_values=False):
     options = [f'--target={target}', '-x', language, *flags]
     queries = {}
     accepted = set()
     gcc_query = None
     for kind in ('__has_builtin', '__has_constexpr_builtin'):
         reference = query(clang, options, names, kind)
-        actual = query(vpp, options, names, kind)
+        actual = query(vxx, options, names, kind)
         queries[kind] = compare_queries(reference, actual, retain_values)
         if kind == '__has_builtin':
             accepted = reference
             if gcc:
                 gcc_reference = query(gcc, ['-x', language, *flags], names, kind)
                 gcc_query = compare_queries(gcc_reference, actual, retain_values)
-    missing, stubs = (probe_c_names(vpp, options, sorted(accepted))
+    missing, stubs = (probe_c_names(vxx, options, sorted(accepted))
                       if calls and language == 'c' else (None, None))
     claims = queries['__has_builtin']
     both = set(claims['both'])
@@ -384,7 +384,7 @@ SAMPLE_CALLS = (
 )
 
 
-def sample_calls(clang, vpp, tables):
+def sample_calls(clang, vxx, tables):
     results = []
     resource = subprocess.check_output([clang, '-print-resource-dir'], text=True).strip()
     vroom_includes = ['-isystem', str(ROOT / 'src/headers'),
@@ -401,9 +401,9 @@ def sample_calls(clang, vpp, tables):
             if reference.returncode:
                 raise RuntimeError(f'{table}: Clang rejected sample {name} at -O{level}\n'
                                    f'{reference.stderr}')
-            actual = run([str(vpp), *vroom_includes, *compile_options], source)
+            actual = run([str(vxx), *vroom_includes, *compile_options], source)
             if actual.returncode not in (0, 1):
-                raise RuntimeError(f'{table}: vpp failed on sample {name} at -O{level}\n'
+                raise RuntimeError(f'{table}: vxx failed on sample {name} at -O{level}\n'
                                    f'{actual.stderr}')
             results.append({'table': table, 'spelling': name, 'target': target,
                             'entry': body.split('return ', 1)[1].split('(', 1)[0],
@@ -426,7 +426,7 @@ def default_tool(name):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--clang', default=os.environ.get('CLANG') or shutil.which('clang'))
-    parser.add_argument('--vpp', default=default_tool('vpp'), type=Path)
+    parser.add_argument('--vxx', default=default_tool('v++'), type=Path)
     parser.add_argument('--clang-include', type=Path, action='append', default=[],
                         help='directory containing Clang Basic/Builtins*.inc')
     clang_sources = parser.add_mutually_exclusive_group()
@@ -495,7 +495,7 @@ def main():
         sources.extend(str(source_label / 'clang/include/clang/Basic' / name)
                        for name in extracted)
     if args.sample_calls:
-        samples = sample_calls(args.clang, args.vpp, extracted)
+        samples = sample_calls(args.clang, args.vxx, extracted)
         if args.json:
             print(json.dumps(samples, indent=2))
         else:
@@ -537,11 +537,11 @@ def main():
         unknown = set(args.spelling) - set(names)
         if unknown:
             parser.error(f'Unknown inventory spellings: {", ".join(sorted(unknown))}')
-    reports = [report(args.clang, args.gcc, str(args.vpp), target, language, args.flag, names,
+    reports = [report(args.clang, args.gcc, str(args.vxx), target, language, args.flag, names,
                       not args.no_calls, args.header, extracted, args.coverage_ledger)
                for target in targets for language in args.language or ('c',)]
     if args.coverage_ledger:
-        samples = sample_calls(args.clang, args.vpp, extracted) if args.clang_vendored else []
+        samples = sample_calls(args.clang, args.vxx, extracted) if args.clang_vendored else []
         metadata = clang_metadata(llvm_source, reader, extracted) if llvm_source else {}
         ledger = coverage_ledger(names, extracted, gcc_catalog, gcc_target, reports,
                                  samples, metadata)
@@ -549,7 +549,7 @@ def main():
         print(json.dumps({
             'schema': 'vroom-builtin-coverage-v1', 'clang': clang_version,
             'llvm_revision': llvm_revision, 'gcc': gcc_version,
-            'gcc_revision': gcc_revision, 'vpp': str(args.vpp.resolve()),
+            'gcc_revision': gcc_revision, 'v++': str(args.vxx.resolve()),
             'sources': sources, 'query_compiler_order': ['reference', 'vroom'],
         }))
         for item in ledger:

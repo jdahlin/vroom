@@ -1,4 +1,4 @@
-# -Work/-Archive/-Self/-Root: where the programs are built, the archive, the linked vpp-self.exe and its libvccrt.a
+# -Work/-Archive/-Self/-Root: where the programs are built, the archive, the linked vxx-self.exe and its libvccrt.a
 # directory, the tree holding the sources and build/msvc-* headers (the VM's defaults: C:\run, Z:\).
 # -Oracle: expected.txt is not in the archive; clang++ for x86_64-pc-windows-msvc -O2 on this machine builds
 # and runs each source, its exit code is the expectation (a source it does not build is SKIP, not run).
@@ -7,7 +7,7 @@ param([switch]$Compile, [switch]$Oracle, [string]$Work = 'C:\run', [string]$Arch
 . "$PSScriptRoot\msvc-common.ps1"
 # an argument of ProcessStartInfo.Arguments with spaces in it needs quotes
 function Q($p) { return '"' + $p + '"' }
-# Link and run every object of C:\runtests.tgz (compiled by vpp for x86_64-pc-windows-msvc) as a program with libvccrt.a,
+# Link and run every object of C:\runtests.tgz (compiled by v++ for x86_64-pc-windows-msvc) as a program with libvccrt.a,
 # and compare its exit code with C:\run\expected.txt: "PASS name", "FAIL name exit N want M" or "LINK name".
 # vcvars runs once (its environment is imported); the links run 8 at a time, the programs 8 at a time.
 Remove-Item $Work -Recurse -Force -ErrorAction SilentlyContinue
@@ -60,13 +60,13 @@ if ($Oracle) {
     Set-Content $Work\sources.txt $kept
 }
 if ($Compile) {
-    # compile on Windows: vpp-self.exe (vcc built for this target, linked by link.exe) on the sources of the share
+    # compile on Windows: vxx-self.exe (vcc built for this target, linked by link.exe) on the sources of the share
     $inc = @("$Root/build/msvc-libcxx/v1", "$Root/build/msvc-clang-include") + (Get-ChildItem "$Root/build/msvc-win" -Directory | Sort-Object { [int]$_.Name } | ForEach-Object { "$Root/build/msvc-win/$($_.Name)" })
     $flags = '--target=x86_64-pc-windows-msvc -std=gnu++23 -w -O1 -x c++ -c ' + (($inc | ForEach-Object { "-isystem $(Q $_)" }) -join ' ')
-    $compiled = Start-Pool (Get-Content $Work\sources.txt | ForEach-Object { $f = $_ -split ' '; @{ Name = $f[0]; Dir = $Root; File = "$Self\vpp-self.exe"; Arguments = "$flags $($f[2..($f.Length-1)] -join ' ') $(Q "$Root/$($f[1])") -o $(Q "$Work\$($f[0]).obj")" } })
+    $compiled = Start-Pool (Get-Content $Work\sources.txt | ForEach-Object { $f = $_ -split ' '; @{ Name = $f[0]; Dir = $Root; File = "$Self\vxx-self.exe"; Arguments = "$flags $($f[2..($f.Length-1)] -join ' ') $(Q "$Root/$($f[1])") -o $(Q "$Work\$($f[0]).obj")" } })
     # a compile that failed is run once more, alone: a header read as cut short on the share (an
     # "unterminated conditional directive" in a file that is whole) passes, a real refusal fails again
-    $again = @($compiled | Where-Object { -not (Test-Path "$Work\$($_.Name).obj") -or (Get-Item "$Work\$($_.Name).obj").Length -le 252 } | ForEach-Object { $c = $_; (Get-Content $Work\sources.txt | ForEach-Object { $f = $_ -split ' '; if ($f[0] -eq $c.Name) { @{ Name = $f[0]; Dir = $Root; File = "$Self\vpp-self.exe"; Arguments = "$flags $($f[2..($f.Length-1)] -join ' ') $(Q "$Root/$($f[1])") -o $(Q "$Work\$($f[0]).obj")" } } }) })
+    $again = @($compiled | Where-Object { -not (Test-Path "$Work\$($_.Name).obj") -or (Get-Item "$Work\$($_.Name).obj").Length -le 252 } | ForEach-Object { $c = $_; (Get-Content $Work\sources.txt | ForEach-Object { $f = $_ -split ' '; if ($f[0] -eq $c.Name) { @{ Name = $f[0]; Dir = $Root; File = "$Self\vxx-self.exe"; Arguments = "$flags $($f[2..($f.Length-1)] -join ' ') $(Q "$Root/$($f[1])") -o $(Q "$Work\$($f[0]).obj")" } } }) })
     foreach ($j in $again) { [Console]::Error.WriteLine("retry compile $($j.Name)") }
     if ($again.Count) { $second = Start-Pool $again; $compiled = @($compiled | Where-Object { $again.Name -notcontains $_.Name }) + $second }
     # (a source read cut short on the share gives a valid, empty object: 252 bytes, no main; still empty

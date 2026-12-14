@@ -2,7 +2,7 @@
 
 Read in full: `frontend/c/{decl,declspec,declarator,attr,init,stmt,func,flow,lazy,tu,mangle,fmt}.c` and
 `frontend/c/{cc,ccint,ccimpl}.h` (11 363 lines).  Other files only where a duplicate's other side is.
-Nothing was built; `build/src/vpp` (built today) was run on two scratch files to confirm two findings.
+Nothing was built; `build/src/v++` (built today) was run on two scratch files to confirm two findings.
 
 ## 1. Summary
 

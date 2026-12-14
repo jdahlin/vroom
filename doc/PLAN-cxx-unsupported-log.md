@@ -52,7 +52,7 @@ doc/PLAN-cxx-unsupported.md on 2026-11-23; new entries go here).
   per program (ref.json) and marks a vcc object byte-identical to one that
   passed against the same reference; keys hold the program, units, flags,
   the tools' identity, the run time, clang's headers and the harness's code;
-  vpp always runs; --no-cache / NOCACHE=1.  Warm 25 s -> 8 s.  Per-step gate
+  v++ always runs; --no-cache / NOCACHE=1.  Warm 25 s -> 8 s.  Per-step gate
   warm now about 20 s (cxx-sema --check 11 s is next to look at).
 - Batch 1.1 (f12c397b6, no simplify needed: two lines): a friend function's
   return type may be a placeholder.  Unsupported 39700 -> 39674,
@@ -184,7 +184,7 @@ doc/PLAN-cxx-unsupported.md on 2026-11-23; new entries go here).
   reject 606 -> 573), then the agent's patch: auto in a type-id with a
   trailing return type (-16; types/constants verified -13/-15 because
   cwg12xx.cpp's g() is now ill-formed as clang says, checked by a
-  per-declaration diff of the old and new vpp).  We accept +1
+  per-declaration diff of the old and new v++).  We accept +1
   (expr.prim.lambda/templates.cpp:77: a by-value Boom<T> parameter does not
   instantiate its ill-formed copy constructor: queue).
 - 4.3 (2d2f5a1a9, no simplify needed): a template declaration whose
@@ -342,7 +342,7 @@ doc/PLAN-cxx-unsupported.md on 2026-11-23; new entries go here).
   read).  Next: 7.1's propagation again (7.4).
 - 7.4 (67df18202 harness, 2540234e9, ffbdbd6fa; propagation not landed):
   the 'while substituting/checking ... required here' notes also mark the
-  use rejected (agree -12, we accept +12, same vpp); a specialization's
+  use rejected (agree -12, we accept +12, same v++); a specialization's
   ill-formed member class does not make it ill-formed ([temp.inst]/3); a
   member function's dynamic exception specification is not analysed with
   the class from C++11 ([temp.inst]/15).  The propagation's we reject rise
@@ -410,10 +410,10 @@ doc/PLAN-cxx-unsupported.md on 2026-11-23; new entries go here).
   __builtin_infer_alloc_token); (8.4) split [dcl.attr]'s 456.  enable_if
   (185, overload resolution) after them.
 - Decision: [jdahlin/vroom#550] adds the same cxx-run cache as step 2 and one
-  vpp run per test in cxx-sema.  When it lands, merge origin/main at once,
+  v++ run per test in cxx-sema.  When it lands, merge origin/main at once,
   take its cxx-run.py (carry the texts/files digest split if it lacks it)
   and make --why read the unsupported output from its single run.
-- Queue: a specialization's base-clause not analysed (we accept +10, part.spec.cpp); default initialization of an instantiated static member without an initializer (the +6 of 2.2); the +11 of 1.3b and +2 of 1.1/1.2 (not yet named); vpp segfaults on two clang test files (found in the -std=gnu++20
+- Queue: a specialization's base-clause not analysed (we accept +10, part.spec.cpp); default initialization of an instantiated static member without an initializer (the +6 of 2.2); the +11 of 1.3b and +2 of 1.1/1.2 (not yet named); v++ segfaults on two clang test files (found in the -std=gnu++20
   sweep); `semantic_kind_name` lacks complex_value, complex_part,
   statement_expression (wrong names in tree dumps).
 - 8.6a: attribute-declarations (`[[]];`, `[[unknown]];`) and attributes clang

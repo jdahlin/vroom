@@ -1,6 +1,6 @@
 /*
  * x86 intrinsics: every builtin of the generated tables (frontend/x86-instructions.inc, x86-stencil-names.inc with
- * arch/x64/codegen/x86-stencils.inc) called on pseudo-random and extreme operands, vpp's result against clang's, taken
+ * arch/x64/codegen/x86-stencils.inc) called on pseudo-random and extreme operands, v++'s result against clang's, taken
  * once (src/test/x86intrinsics/clang-hashes.txt: NAME, the program's hash or `-` where clang's program does not run or
  * is not deterministic, clang's flags).  One program per builtin, generated here from its row's signature; a new row
  * needs a line in the hashes file (VTEST_DUMP=DIR writes the programs and their flags for clang) or is only compiled.

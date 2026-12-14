@@ -2,7 +2,7 @@
 """The one place clang runs for the cxx-sema suite (developer-only, run rarely:
 `vtest snapshot cxx-sema`, LLVM=/usr/lib/llvm-23 or clang on PATH).  It records
 clang's facts about clang's own C++ tests as checked-in files in
-src/test/cxx/sema/, which `vtest suite cxx-sema` compares vpp's against with no
+src/test/cxx/sema/, which `vtest suite cxx-sema` compares v++'s against with no
 clang process:
 
   clang-oracle.tsv   per run (a RUN line's options): error lines, syntax-error
@@ -10,9 +10,9 @@ clang process:
   clang-layouts.tsv  per run: clang's -fdump-record-layouts records (name,
                      sizeof/dsize/align, direct bases, fields and bit-fields)
   clang-symbols.tsv, clang-references.tsv   see their headers
-  clang-types-SUITE.tsv  per run, at the places vpp's -fcxx-dump=declaration-claims
+  clang-types-SUITE.tsv  per run, at the places v++'s -fcxx-dump=declaration-claims
                      and type-claims claim something (the places only: nothing of
-                     vpp's text goes to clang): clang's canonical type of the
+                     v++'s text goes to clang): clang's canonical type of the
                      declaration named there, of the expression there, its value
                      category and the constant it evaluates to.  The types are
                      libclang's (clang_getCanonicalType: typedefs, aliases and scopes
@@ -21,8 +21,8 @@ clang process:
 
 Each file starts with the clang version and the flags used, so a drift of
 clang shows in the diff; a second run changes nothing (sorted by the test
-order, no times).  The only vpp it runs is for the places of its claims (VPP=PATH,
-default build/linux/src/vpp); the RUN-line reader (bench/cxx-pp.py), the cache of
+order, no times).  The only vxx it runs is for the places of its claims
+(build/linux/src/v++); the RUN-line reader (bench/cxx-pp.py), the cache of
 clang's answers (bench/cxx-parse.py, work/cxx-parse-ref) and clang's output parsers
 are used here.  libclang is LIBCLANG=PATH (default the one beside clang)."""
 import concurrent.futures
@@ -54,8 +54,8 @@ LLVM_TEST = cxxparse.LLVM_TEST
 
 
 # clang -cc1 has plain char signed unless told otherwise; the driver tells
-# it so for aarch64 Linux, the target vpp analyses for; likewise clang -cc1
-# has C++ exceptions off unless told, and the driver (and vpp) has them on
+# it so for aarch64 Linux, the target v++ analyses for; likewise clang -cc1
+# has C++ exceptions off unless told, and the driver (and v++) has them on
 TARGET = cxxparse.TRIPLE + ['-fno-signed-char', '-fcxx-exceptions', '-fexceptions']
 
 
@@ -482,21 +482,21 @@ def layouts(job):
     return out
 
 
-# ---- the claims: clang's canonical types at the places vpp claims about
+# ---- the claims: clang's canonical types at the places v++ claims about
 
 LIBCLANG = os.environ.get('LIBCLANG', '')
 
 
-def vpp_path():
-    return os.environ.get('VPP') or os.path.join(HERE, '..', 'build', 'linux', 'src', 'vpp')
+def vxx_path():
+    return os.path.join(HERE, '..', 'build', 'linux', 'src', 'v++')
 
 
 def claim_places(job):
-    """(decls, exprs) the main file has claims for in vpp's declaration-claims and type-claims: the places
-    NL:NC of declared names, and (BL:BC-EL:EC, wants a value) of expressions; None when vpp refuses the run"""
+    """(decls, exprs) the main file has claims for in v++'s declaration-claims and type-claims: the places
+    NL:NC of declared names, and (BL:BC-EL:EC, wants a value) of expressions; None when v++ refuses the run"""
     test, opts = job
     cwd, name = os.path.dirname(test), os.path.basename(test)
-    cmd = [vpp_path(), '-x', 'c++', '-fsyntax-only', '-nostdinc', '--target=aarch64-unknown-linux-gnu',
+    cmd = [vxx_path(), '-x', 'c++', '-fsyntax-only', '-nostdinc', '--target=aarch64-unknown-linux-gnu',
            '-fcxx-dump=declaration-claims,type-claims', '-fcxx-dump-sections'] + opts + [name]
     try:
         r = subprocess.run(cmd, cwd=cwd, capture_output=True, timeout=300)
@@ -713,7 +713,7 @@ def libclang_main():
 
 
 def clang_types(job):
-    """the lines of one run's block of clang-types-SUITE.tsv, or None when vpp claims nothing there"""
+    """the lines of one run's block of clang-types-SUITE.tsv, or None when v++ claims nothing there"""
     test, opts = job
     places = claim_places(job)
     if places is None or not (places[0] or places[1]):
@@ -809,8 +809,8 @@ def main():
             suites.setdefault(relative(jobs[i][0]).split('/')[0], []).append(i)
     for suite, members in sorted(suites.items()):
         with open(os.path.join(where, f'clang-types-{suite}.tsv'), 'w') as f:
-            head(f, 'canonical types: "@ TEST TAB OPTIONS" starts a run (only runs clang did not crash in and vpp claims\n'
-                    '# something in), then per place vpp claims about: D TAB ROW:COL TAB TYPE (the declaration\n'
+            head(f, 'canonical types: "@ TEST TAB OPTIONS" starts a run (only runs clang did not crash in and v++ claims\n'
+                    '# something in), then per place v++ claims about: D TAB ROW:COL TAB TYPE (the declaration\n'
                     '# named at ROW:COL: libclang\'s canonical type), or E TAB BEGIN-END TAB CATEGORY\n'
                     '# TAB TYPE [TAB VALUE] (the expression BEGIN-END, ROW:COL-ROW:COL: -ast-dump=json\'s category, libclang\'s\n'
                     '# canonical type, the constant it evaluates to: a decimal, fHEX for a float, ? it does not evaluate); a place with\n'

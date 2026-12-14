@@ -9,7 +9,7 @@ Trees (same `args.gn`, x86-64 Linux, `-O3 -fPIC -fvisibility=hidden
 -ffunction-sections -fdata-sections -fno-exceptions -fno-rtti
 -stdlib=libc++ -std=c++20`, no `-g`, no `-fno-plt`; the SkOpts/skcms files add
 `-mavx2 -mfma ...`/`-mavx512*` as Skia's GN does):
-`out/full-clang/` (clang 23) and `out/size-new2/` (vpp from `origin/main`
+`out/full-clang/` (clang 23) and `out/size-new2/` (v++ from `origin/main`
 at 9031999f4, built by vbuild's ninja: `ninja libskia.a libskcms.a`).
 
 * Per object: `llvm-size -A` `.text*` sum, vcc minus clang, same object name.

@@ -1,7 +1,7 @@
 // The builtin-consistency suite: the facts vcc keeps about each builtin of its C table agree
 // (doc/PLAN-builtins.md; replaces bench/vcc-builtins-consistency.py).  For every builtin of
 // src/test/builtins/table.tsv (name, flags, signature, encoding; written once from the sources of the
-// table) the suite runs vpp, with no other compiler, per language (C, C++) and target (aarch64, x86-64):
+// table) the suite runs v++, with no other compiler, per language (C, C++) and target (aarch64, x86-64):
 //
 //   has      __has_builtin(NAME)
 //   call     a correctly typed call passes -fsyntax-only (the signature gives it, or a hand-written one)
@@ -11,7 +11,7 @@
 // and asserts the invariants: claimed-not-callable, c-only-callable, not-compiled, crash (a signal ends
 // the case), constexpr-claimed-not-folded, constexpr-folds-unclaimed, fold-c-only, fold-cxx-only.
 // The violations that exist today are src/test/builtins/consistency-failures.txt, one line per
-// `INVARIANT NAME LANGUAGE/TARGET[/LEVEL] [# what vpp said]`; the suite fails on a violation not listed and
+// `INVARIANT NAME LANGUAGE/TARGET[/LEVEL] [# what v++ said]`; the suite fails on a violation not listed and
 // on a listed one that no longer happens (fix it, then `vtest suite builtin-consistency --bless`).
 // One case per target, the probes of one translation unit of one-line items bisected on a failure.
 #include "check.h"
@@ -712,7 +712,7 @@ struct Probe1 {
 
 int probe_counter = 0;
 
-Probe1 vpp_run_source(int target, const char *language, int level, bool syntax,
+Probe1 vxx_run_source(int target, const char *language, int level, bool syntax,
                       const char *source)
 {
     const char *suffix = ".c";
@@ -812,7 +812,7 @@ void probe_go(Batch &b, Array<int> keys)
     char *source = text_dup(typedefs);
     for (int i = 0; i < keys.n; i++)
         source = text_format("%s%s\n", source, b.lines->v[keys.v[i]]);
-    Probe1 r = vpp_run_source(b.target, b.language, b.level, b.syntax, source);
+    Probe1 r = vxx_run_source(b.target, b.language, b.level, b.syntax, source);
     if (r.status == 0) {
         for (int i = 0; i < keys.n; i++)
             b.result->v[keys.v[i]].status = 0;
@@ -1340,7 +1340,7 @@ int run_consistency(const Host &h, const Options &o)
         if (!f)
             return 1;
         fputs("# Known violations of vtest suite builtin-consistency: "
-              "INVARIANT NAME LANGUAGE/TARGET[/LEVEL] [# what vpp said].\n"
+              "INVARIANT NAME LANGUAGE/TARGET[/LEVEL] [# what vxx said].\n"
               "# The suite fails on a violation not listed here and on a "
               "listed one that no longer happens: fix it, then\n"
               "# `vtest suite builtin-consistency --bless` in the same commit. "

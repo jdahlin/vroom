@@ -27,7 +27,7 @@ void collect_ldconst(const Host &h, const Options &o, Collected *out)
         Case &c = case_add(out, "ldconst", target, path, o, true);
         c.expect_path = text_format("%s/%s.expect", dir, target);
         const std::array<const char *, 7> argv = {
-            "vpp", "--target", target, "-c", "ld.c", "-o", "@OBJECT@"};
+            "v++", "--target", target, "-c", "ld.c", "-o", "@OBJECT@"};
         Array<char *> args;
         for (const char *a : argv) {
             if (!strcmp(a, "--target"))

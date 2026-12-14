@@ -254,7 +254,7 @@ Proof adds: `make -C src vcc-asan` and `bench/vcc-sema.py batch -j 3
 
 Each needs a test and a fix in its own PR.  Checked on main at d602dfa2.
 - Fixed by PR #137 (a1be8b33): Q-cc-cache-01, a parse error after a
-  restored prefix crashed `vpp --batch -j 4`.
+  restored prefix crashed `v++ --batch -j 4`.
 - Open: `sym.defloc` and every location in `attrs` are not in `ccsnap.c`'s
   `LOCS` (`ccsnap.c:144-182`): after a restore the "marked deprecated
   here" note is on the wrong line (Q-cc-cache-02, reproduced by the

@@ -1,9 +1,9 @@
 /*
- * vpp --lint, the naming check: a file-scope function or object defined in a file named on the
+ * v++ --lint, the naming check: a file-scope function or object defined in a file named on the
  * command line must carry its module's prefix (doc/STYLE.md, "Module prefixes").
  *
  * Runs once at the end of the TU (cc_translation_unit_run), on the symbol table the parse built anyway: no AST is
- * kept for it and nothing runs unless cc_options.lint is set (only `vpp --lint`, driver/cmdline.cpp).
+ * kept for it and nothing runs unless cc_options.lint is set (only `v++ --lint`, driver/cmdline.cpp).
  * The module is the file's path after its last "src/": the longest directory in the table below
  * decides.  A file outside the table (bin/, test/, tools/, headers/, a file not under
  * src/ at all) is not checked: no finding.  Names in headers the file includes are not checked,

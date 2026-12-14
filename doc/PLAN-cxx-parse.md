@@ -7,7 +7,7 @@ Status: implemented in `src/frontend/cplusplus/parser/` (planned
 and quote, extensions in `ext/`, owners, no conditional operator).
 
 Since 2026-11-17 the tools this plan names (`cxxlex`, `cxxparse`,
-`cxxsema`) are gone: their outputs are the driver's, `vpp -x c++
+`cxxsema`) are gone: their outputs are the driver's, `v++ -x c++
 -fsyntax-only -fcxx-dump=WHAT FILE` (`src/frontend/cplusplus/dump/dump.h`;
 `-dump-tokens` is `tokens`, `-dump-raw-tokens` `raw-tokens`, `-E -dM`
 `definitions`, `-dump-declarations` `declarations`, cxxparse's

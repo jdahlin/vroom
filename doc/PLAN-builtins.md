@@ -114,9 +114,9 @@ The inventory tool reads both the vendored files and compatible LLVM
 source checkouts with the vroom reader.
 
 The reader is a C++20 self-hosting workload. Its host build uses the C++
-standard library. A vpp syntax check with GCC 15's C++ include paths
+standard library. A v++ syntax check with GCC 15's C++ include paths
 currently stops in `type_traits` and `shared_ptr_base.h`; building and
-running the reader with vpp remains a milestone.
+running the reader with v++ remains a milestone.
 
 ## First registry migration
 
@@ -285,7 +285,7 @@ against a pre-migration build.
 
 ## Running the inventory
 
-With a built vpp and Clang on PATH, run:
+With a built v++ and Clang on PATH, run:
 
 ```sh
 bench/vcc-builtins.py --all-targets --language c --language c++ --json
@@ -439,7 +439,7 @@ to) and the `body` flag on the spelling's row in the builtin table.
 - **Cost.**  A body call costs a short lex and parse (about 40 tokens) and
   a handful of symbols and nodes.  A translation unit with no body call pays a
   flag test per builtin call and one kind test per identifier reference;
-  measured on sqlite3.c (`vpp -O2 -w -c`, user instructions, three runs each):
+  measured on sqlite3.c (`v++ -O2 -w -c`, user instructions, three runs each):
   3.9651 / 3.9654 / 3.9665 G before, 3.9680 / 3.9644 / 3.9643 G after (noise
   +-0.05 %); best-of-five wall time 453 ms both ways at -O2, 127 / 125 ms at
   -O0.  `bench/cxx-fe-bench.py` over the 764 common programs: -0.39 % (budget
@@ -501,7 +501,7 @@ not a body.
 (src/bin/vtest/suite-builtin-consistency.cpp, no clang at check time, about 1.7 s,
 wired into `src/ci-tests.cmake` as `builtin-consistency`) takes every spelling
 of vcc's C table (699 with a typed call; the stub catalog is left out) and
-runs vpp for aarch64-linux-gnu and x86_64-linux-gnu, in C and in C++:
+runs v++ for aarch64-linux-gnu and x86_64-linux-gnu, in C and in C++:
 `__has_builtin` and `__has_constexpr_builtin`, a typed call under
 `-fsyntax-only`, the same call under `-c` at -O0, -O1 and -O2, and a call on
 literals as a constant expression (a file-scope array bound in C,
@@ -518,7 +518,7 @@ no new line, no line that passes now; `--bless` rewrites it).
 | claimed-not-callable (`__has_builtin` 1, call rejected) | 16 |
 | c-only-callable (callable in C, rejected in C++) | 26 |
 | not-compiled (callable, `-c` fails at -O0/-O1/-O2) | 105 |
-| crash (vpp dies on the call) | 0 |
+| crash (v++ dies on the call) | 0 |
 | constexpr-claimed-not-folded (`__has_constexpr_builtin` 1, no fold) | 58 |
 | constexpr-folds-unclaimed (folds, claim 0) | 0 |
 | fold-c-only / fold-cxx-only (folds in one language only) | 4 / 2 |
@@ -549,7 +549,7 @@ so they never hid a refusal.
 code references (the kernel tree, PostgreSQL, SQLite, zlib, FFmpeg, Skia,
 nlohmann/json, TSVC and libc++'s headers; a comment- and string-skipping
 scan, with `_mm*`/NEON intrinsics mapped to the builtins clang's own headers
-call for them), classifies each name with vpp (consistent, known failures,
+call for them), classifies each name with v++ (consistent, known failures,
 stub, unknown) and writes [`builtins-demand.md`](builtins-demand.md): a
 summary per project, the "next 30" blocked names by family and the per-project
 lists, ranked by number of projects then references.  The next implementation

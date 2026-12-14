@@ -223,7 +223,7 @@ struct Options {
     bool why = false, list = false, bless = false, keep = false, quiet = false;
     const char *junit = nullptr;
     const char *build_directory =
-        nullptr; /* where vtest and vpp are (the directory of argv[0]) */
+        nullptr; /* where vtest and vxx are (the directory of argv[0]) */
 };
 
 struct Collected {

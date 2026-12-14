@@ -1,6 +1,6 @@
 <h1 align="center"><a href="doc/logos/hairpin-cartoon.png"><img src="doc/logos/hairpin-cartoon.png" alt="vroom" width="420"></a></h1>
 
-vroom is a fast C and C++ toolchain: compiler, assembler and linker. Its compiler driver is `vpp`: one compile job per process. GNU make drives make-based builds; `vbuild` is meant to replace ninja for Ninja-generated ones and does not support `dyndep` yet.
+vroom is a fast C and C++ toolchain: compiler, assembler and linker. Its compiler driver is `v++`: one compile job per process. GNU make drives make-based builds; `vbuild` is meant to replace ninja for Ninja-generated ones and does not support `dyndep` yet.
 
 ## ⏱️ Compile times
 
@@ -26,11 +26,11 @@ case "$(uname -s)" in
   Darwin) export PATH="$PWD/build/src:$PATH" ;;
 esac
 echo 'int main(void) { return 0; }' > foo.c
-vpp -o main foo.c
+v++ -o main foo.c
 ./main
 ```
 
-Native Linux linking uses the host glibc development files and, on arm64 Linux, the system linker. Run `vpp --help` for compiler options.
+Native Linux linking uses the host glibc development files and, on arm64 Linux, the system linker. Run `v++ --help` for compiler options.
 
 For the kernel benchmark, set up the kernel tree under `work/linux` using the [build environment](env/), then build and boot the image:
 
@@ -83,7 +83,7 @@ Run the arm64 CI suite locally with `(cd src && cmake --workflow --preset arm64)
 | `src/as/`, `src/obj/`, `src/ld/` | assembler, in-memory object, linker |
 | `src/diag/` | the diagnostics engine |
 | `src/driver/` | compile jobs |
-| `src/bin/<prog>/` | each program's `main`: `vcc` (shim), `vpp`, `vasm`, `lextest`, `virtest`, `viralloc` |
+| `src/bin/<prog>/` | each program's `main`: `vcc` (shim), `v++`, `vasm`, `lextest`, `virtest`, `viralloc` |
 | `src/include/` | the headers modules share, at their module's path (`common/region.h`, `frontend/pp/pp.h`) |
 | `src/common/`, `src/port/` | shared data structures; host-specific code |
 | `src/headers/` | vcc's own `<arm_neon.h>`, `<stdatomic.h>`, ... |

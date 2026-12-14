@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """The C++ front end's preprocessor (src/frontend/cplusplus/preprocessor, through the
-driver: vpp -fcxx-dump=, src/frontend/cplusplus/dump/dump.h) against clang, on clang's preprocessor tests and ours.
+driver: v++ -fcxx-dump=, src/frontend/cplusplus/dump/dump.h) against clang, on clang's preprocessor tests and ours.
 
 Tests: clang/test/Preprocessor/*.{c,cpp} and clang/test/CXX/cpp of the
 llvm-project checkout bench/fetch-testsuites.sh llvm makes (work/testsuites,
@@ -65,21 +65,21 @@ def find_clang():
     sys.exit('cxx-pp: no clang')
 
 
-def find_vpp(bin_dir):
-    """the driver, which runs the C++ front end (vpp -fcxx-dump=)"""
+def find_vxx(bin_dir):
+    """the driver, which runs the C++ front end (v++ -fcxx-dump=)"""
     for d in ([bin_dir] if bin_dir else []) + [os.path.join(R, 'build', 'linux', 'src'), os.path.join(R, 'build', 'src')]:
-        p = os.path.join(d, 'vpp')
+        p = os.path.join(d, 'v++')
         if os.path.exists(p):
             # each run's directory is its test's: the path must not be relative
             return os.path.abspath(p)
-    sys.exit('no vpp; cmake --build --preset vcc')
+    sys.exit('no v++; cmake --build --preset vcc')
 
 
-def vpp_command(vpp, outputs, opts, path, extra=()):
-    """vpp writing the C++ front end's developer outputs OUTPUTS (dump.h)
+def vxx_command(vxx, outputs, opts, path, extra=()):
+    """v++ writing the C++ front end's developer outputs OUTPUTS (dump.h)
     for the clang -cc1 options opts: the target of TRIPLE, no standard
     include directories (clang -cc1 adds none), no code"""
-    return [vpp, '-x', 'c++', '-fsyntax-only', '-nostdinc', '--target=' + TRIPLE[1],
+    return [vxx, '-x', 'c++', '-fsyntax-only', '-nostdinc', '--target=' + TRIPLE[1],
             '-fcxx-dump=' + outputs] + list(extra) + list(opts) + [path]
 
 
@@ -259,15 +259,15 @@ def first_difference(a, b):
     return ''
 
 
-def check(test, opts, clang, vpp, regexes, issued):
+def check(test, opts, clang, vxx, regexes, issued):
     d, name = os.path.dirname(test), os.path.basename(test)
     lang = ['-x', 'c++'] if not name.endswith('.cpp') else []
     res = {}
-    ours, ours_err, rc = run(vpp_command(vpp, 'tokens', opts, name, ['-fcxx-phase4-diagnostics-only']), cwd=d)
+    ours, ours_err, rc = run(vxx_command(vxx, 'tokens', opts, name, ['-fcxx-phase4-diagnostics-only']), cwd=d)
     if unsupported_edition(rc, ours_err):
         return test, ' '.join(opts), None  # an edition the front end does not have
     if rc < 0 or rc > 1:
-        res['tokens'] = f'vpp failed ({rc}): {ours_err[-200:]}'
+        res['tokens'] = f'v++ failed ({rc}): {ours_err[-200:]}'
         res['errors'] = res['diags'] = res['macros'] = 'not run'
         res['#warnings'] = 0
         return test, ' '.join(opts), res
@@ -285,7 +285,7 @@ def check(test, opts, clang, vpp, regexes, issued):
     missing, extra = sorted(own(theirs_d) - own(mine)), sorted(own(mine) - own(theirs_d))
     res['diags'] = '' if not missing and not extra else \
         f'missing {len(missing)} {missing[:2]} extra {len(extra)} {extra[:2]}'
-    ours_m, _, _ = run(vpp_command(vpp, 'definitions', opts, name), cwd=d)
+    ours_m, _, _ = run(vxx_command(vxx, 'definitions', opts, name), cwd=d)
     theirs_m, _, _ = run([clang, '-x', 'c++', '-nostdinc', '--target=' + TRIPLE[1], '-E', '-dM'] + opts + [name],
                          cwd=d)
     x = sorted(l for l in ours_m.splitlines() if l.startswith('#define'))
@@ -325,7 +325,7 @@ def main():
     ap.add_argument('--bin-dir')
     ap.add_argument('patterns', nargs='*')
     args = ap.parse_args()
-    clang, vpp = find_clang(), find_vpp(args.bin_dir or os.environ.get('VCC_BIN'))
+    clang, vxx = find_clang(), find_vxx(args.bin_dir or os.environ.get('VCC_BIN'))
     found, llvm = tests()
     if args.patterns:
         found = [t for t in found if any(p in t for p in args.patterns)]
@@ -336,7 +336,7 @@ def main():
     found = [t for t in found if runnable[t] is not None]
     jobs = [(t, o) for t in found for o in runnable[t] or [['-std=gnu++17']]]
     with concurrent.futures.ThreadPoolExecutor(args.j) as pool:
-        results = list(pool.map(lambda j: check(j[0], j[1], clang, vpp, regexes, issued), jobs))
+        results = list(pool.map(lambda j: check(j[0], j[1], clang, vxx, regexes, issued), jobs))
     known = known_differences()
     kinds = ('tokens', 'errors', 'diags', 'macros')
     warnings_differ = 0

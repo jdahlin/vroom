@@ -1,7 +1,7 @@
 /*
  * Host dispatch: the CRC32C and lexer SIMD paths are chosen at run time (VCC_CRC, VCC_LEX_SIMD); every
  * combination must give the same CRC and intern-hash output, the same -E -P text and the same object.  The
- * probe is compiled by vpp itself (the self-host path), linked against glibc by vlink and run natively; the
+ * probe is compiled by v++ itself (the self-host path), linked against glibc by vlink and run natively; the
  * CRC word helpers must lower without spills and crc_pair_hw must hold both CRC updates inline.  (The
  * emulated baseline CPUs of the Python's --qemu are not run.)
  */
@@ -109,7 +109,7 @@ char *input_text()
     return text_dup(&out[0]);
 }
 
-/* vpp with flags: -S text into *assembly, stderr into *diagnostics */
+/* v++ with flags: -S text into *assembly, stderr into *diagnostics */
 char *compile_source(const Context *c, const char *mode, const char *source,
                      const char *output, bool cxx, char **diagnostics)
 {

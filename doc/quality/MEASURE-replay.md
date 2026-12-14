@@ -21,8 +21,8 @@ decision 1 (the review recommends moving it to a branch).
 
 ## Method
 
-Own build of origin/main (6d603396): `nice -n 10 make -C src -j 3 OUT=$PWD/build/mr $PWD/build/mr/vpp`
-(unity build, ccache).  Each measurement is one cold `vpp --batch JOBS -j 3 -C DIR`
+Own build of origin/main (6d603396): `nice -n 10 make -C src -j 3 OUT=$PWD/build/mr $PWD/build/mr/v++`
+(unity build, ccache).  Each measurement is one cold `v++ --batch JOBS -j 3 -C DIR`
 process (all caches start empty, as in a fresh vccd); the `perf:` line it prints is
 the instructions and cycles of all job threads (vperf, `bench/vbench.py`'s counter).
 Runs alternate off/on (off, on, on, off, off, on), three each, `VCC_DR` unset or `=1`,
@@ -33,7 +33,7 @@ the same functions the harnesses use and runs the pair, not committed.
 |---|---|---|
 | kernel sema | `bench/vcc-sema.py batch -j 3 --kernel` (`-fsyntax-only` + each TU's `.cmd`, `work/build-o0` of the main checkout via `bench/paths.py`) | 840 |
 | kernel -c | `bench/vcc-cbatch.py` (`-c -o`, same TUs) | 840 |
-| PostgreSQL -c | `bench/pg/speed.py`'s `corpus()` over `work/build-pg-clang/compile_commands.json`, `-c`, as `vpp-batch` does | 1574 |
+| PostgreSQL -c | `bench/pg/speed.py`'s `corpus()` over `work/build-pg-clang/compile_commands.json`, `-c`, as `vxx-batch` does | 1574 |
 
 Everything ran: all 840/840 and 1574/1574 TUs ok in every run.
 Not run: output identity under `VCC_DR=1` (objects, diagnostics): the premerge

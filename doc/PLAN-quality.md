@@ -46,7 +46,7 @@ here and in the reviews.  Line numbers are those of the tree the reviews read
 | Code generators | Three AST walkers that generate code: arm64's own (`arch/a64/codegen/`, 14 k lines), the shared `codegen/walk/` (x86-64 and VIR), wasm's (`arch/wasm/codegen/w*.c`).  Switch lowering, compound assignment, atomics, struct copy, constant folding, bit-field pieces and inline-asm template expansion exist two or three times, often the same code with other call names (`bf_piece` = `wk_bf_piece`) | division/switch recipe files: 15 files for 4 recipes |
 | Linkers | `ld.c` (6.7 k lines), `wasmld.c`, `ldmacho.c`, `objcopy.c`: three symbol tables (`gfind`), two `map_file`, four `!<arch>` readers, private byte and output-buffer helpers, argv by hand in each | |
 | Small helpers | FNV-1a written inline; `now()`; LEB128 encoders (6); `die`/`err`/`xmalloc` variants; `write_file` (3); private vector macros (7) while `include/common/vec.h` has one user; `include/port/mapfile.h` has one user | FNV in 17 files, `now()` 6, `realloc(` 111, `mmap(` 29 |
-| Threads | Six private mechanisms, no shared pool: vccd workers (2 x all cores), emit workers per TU (`VCC_THREADS`, default 1), vlink `pfor` (P cores on macOS, lazily started, never joined), lexer I/O (3, the only ones with a QoS class), `vpp --batch` (hard-coded 6), lextest.  Three mutex+condvar queues, two atomic-index parallel-fors.  Pools nest without a common cap (vccd x emit, vccd + vlink).  The earlier plan described one pool with work stealing; the code is not that | 6 `pthread_create` sites; the counts and sources as stated |
+| Threads | Six private mechanisms, no shared pool: vccd workers (2 x all cores), emit workers per TU (`VCC_THREADS`, default 1), vlink `pfor` (P cores on macOS, lazily started, never joined), lexer I/O (3, the only ones with a QoS class), `v++ --batch` (hard-coded 6), lextest.  Three mutex+condvar queues, two atomic-index parallel-fors.  Pools nest without a common cap (vccd x emit, vccd + vlink).  The earlier plan described one pool with work stealing; the code is not that | 6 `pthread_create` sites; the counts and sources as stated |
 | Passes | One pass per file and a named pass table, for VIR first.  The direct path's passes are counted on VIR output and then deleted or rewritten as VIR passes, not tidied |
 | Files with many jobs | `ld/ld.c`, `as/as.c` (4.1 k), `codegen/vir/build.c` (4.0 k: SSA construction, lowering interface, GVN, dominators, if-conversion, emission, vectorizer by `#include`), `server/vccd.c`, `driver/ppdriver.c` (`ppd_run1`: 1066 lines), `arch/a64/codegen/opt.c`.  18 functions over 300 lines | |
 | Names | File names that hide their job (`hcentry.c`, `replay.c` with three meanings across modules, `exprop.c`, `tu.c`, `ppdriver.c`, `ccsnap.c`, `rsh.c`, `w*.c`); most arm64 emitter functions unprefixed (`mem`, `slot`, `treg`); state named `E->mf`, `E->K`, `W.la`, `VLT.chs`; `W` names three structs | |
@@ -77,7 +77,7 @@ Your six, and four more that the survey says belong with them:
 | **P1** Reviews | `doc/review/quality-AREA.md`, one per area | One read-only session per area, in parallel, each reading its files in full and filling the template below.  Areas: (1) lex, pp, header cache; (2) diagnostics; (3) C front end; (4) shared codegen: `tu`, prepass, `walk`, `rec`, `opt`, `flow`; (5) the three walkers as one concept matrix: arm64, x86-64, wasm; (6) record optimizers and printers per target; (7) VIR: `vir/`, the builder, both lowerings; (8) assembler, `obj`, object writers; (9) linkers and binutils; (10) driver, server, shim, `rsh`, `ar`; (11) `lib/`.  Cross-cutting: (A) scheduling, with a measurement of idle and oversubscribed time in a kernel build; (B) traversal cost per pass in instructions (`vperf`), so fusing is ranked by what it saves |
 | **P2** Target | `doc/ARCHITECTURE.md`, `doc/STYLE.md` | ARCHITECTURE: the pipeline as it is (missing today, and cheap), then as it should be: pass list with inputs/outputs, the analysis each pass may reuse, the scheduler, the shared library, the module dependency graph.  STYLE: file-name rules, prefix per module, header-comment template, glossary.  The decisions below are taken here, by measurement where they depend on speed |
 | **P3** Plan | this file rewritten | Findings grouped into workstreams; each step has what, files, verification, the number it moves, and what it depends on.  Order: shared library first (everything else uses it), then splits (moves only), then renames in one window per module, then the unifications (walkers, linkers, scheduler, pass fusion), each behind the gates |
-| **P4** Proof | one pilot step per workstream, done | Calibrates effort and shows the gates catch mistakes (for example: FNV to `include/common/hash.h`; one pass out of `opt.c`; one module renamed by script; `vpp --batch` on the new scheduler).  A fresh reviewer then attacks the order; after that execution starts |
+| **P4** Proof | one pilot step per workstream, done | Calibrates effort and shows the gates catch mistakes (for example: FNV to `include/common/hash.h`; one pass out of `opt.c`; one module renamed by script; `v++ --batch` on the new scheduler).  A fresh reviewer then attacks the order; after that execution starts |
 
 ### Review template (P1)
 
@@ -191,7 +191,7 @@ Wave 2's tracks:
   by owner, wave 2, and not started.
 - The field-use mode (track D) stays a plain rename helper; its output is not
   generalised for other tools.
-- New: a cheap lint mode `vpp --lint` (STYLE.md naming for declarations, front
+- New: a cheap lint mode `v++ --lint` (STYLE.md naming for declarations, front
   end only, normal diagnostics), not wired into premerge.
 
 Merged in wave 2 so far (#176 onwards):
@@ -213,7 +213,7 @@ Merged in wave 2 so far (#176 onwards):
   `src/codegen` (shared part), `src/include` and `src/vir`.
 - #196: the quality baseline blessed for the legitimate moves of waves 1 and 2.
 - #198: the linker's rename table applied (scoped), file moves, WORK-linker status.
-- #201: `vpp --lint`, the naming check against STYLE.md module prefixes.
+- #201: `v++ --lint`, the naming check against STYLE.md module prefixes.
 - #202: `VCC_FIELD_USES`, the front-end mode reporting uses of selected struct fields.
 - #203: VIR pass infrastructure (WORK-vir 4.0): `src/include/vir/pass.h`, registry,
   `vir_function_compact`, `virtest --passes`; output identical.
@@ -227,7 +227,7 @@ Merged in wave 2 so far (#176 onwards):
 Track H stopped after what merged: #203 and #204.  Step 4.1
 `redundant-extensions` is parked: draft PR #207, branch
 `quality/vir-redundant-extensions`, not to be merged.  Measured for the
-record, with the same vpp and the pass on and off, the record clean-up `exts`
+record, with the same v++ and the pass on and off, the record clean-up `exts`
 still on: zlib 0.00 %, SQLite -0.095 % instructions executed, compile cost
 +0.13 % cc.  The pass's worker measured the `exts` counter on VIR output at
 -28 % (suites and SQLite) and the pass's own cost at 0.3 % of build+lower on
@@ -297,14 +297,14 @@ Bugs found on the way (not quality work; each needs a test and a fix):
 
 | Where | What | Status |
 |---|---|---|
-| `driver/ccsnap.c:344-365` | a syntax error after a restored header snapshot kills `vpp --batch -j 4` (and the code runs in vccd) | reproduced here: exit 139 in 4 of 4 runs, exit 1 with `-j 1` or `VCC_NODC=1`; the cause (a kept pointer into another thread's stack) is from reading |
+| `driver/ccsnap.c:344-365` | a syntax error after a restored header snapshot kills `v++ --batch -j 4` (and the code runs in vccd) | reproduced here: exit 139 in 4 of 4 runs, exit 1 with `-j 1` or `VCC_NODC=1`; the cause (a kept pointer into another thread's stack) is from reading |
 | `ld/ld.c:65,1977` | `x86_ld` is never cleared, so vccd links arm64 as x86-64 after one x86-64 link | no reset in the source (grep); not run |
 | `codegen/vir/a64.c:1270` against `arch/x64/codegen/vir.c:91` | the dense-switch case count differs when a range spans all 64 bits | read; not run |
 | `server/vccd.c:405,426` | `argc + envc` summed in 32 bits: a malformed request reads `argv[-2]` | reported; not checked |
 | `pp`: `#embed` | read through the token cache: a BOM or `1'0` embeds wrong bytes | reported as confirmed by its reviewer; not checked here |
 | `ld/ld.c` `rel_width`, `wasmld.c` | corrupt x86-64 object can write past a section; unchecked counts | from reading |
 | `frontend/c/func.c:299` | wrong `-Wreturn-type` on an enum-covered switch (TODO.md:1660) | reported as verified against clang |
-| `bin/vpp/vpp.c:91` | batch workers have a 512 KB stack: a test file ends a batch with SIGBUS, and nesting limits differ 30x from `vpp` | reported by two reviewers |
+| `bin/v++/v++.c:91` | batch workers have a 512 KB stack: a test file ends a batch with SIGBUS, and nesting limits differ 30x from `v++` | reported by two reviewers |
 
 Next: P2.  The decisions of all 18 reviews (about 120) collected into one
 list, grouped, with a recommendation each, before `ARCHITECTURE.md` and

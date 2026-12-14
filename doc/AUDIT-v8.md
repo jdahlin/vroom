@@ -9,7 +9,7 @@ first error), `bench/v8/roots.py` (each TU's root failures, below) and
 
 V8 15.9.135, `work/v8-root/v8/out/clang`: x64 release, V8's own libc++
 (`use_custom_libcxx=true`), `v8_monolithic`, no ICU or Temporal (the args are
-in `run.py`'s header).  d8 has 2221 TUs (2079 C++); vpp compiles each with
+in `run.py`'s header).  d8 has 2221 TUs (2079 C++); v++ compiles each with
 the build's command line.  `run.py -j 8`: about 4 minutes; `roots.py -j 6`:
 about 15.
 

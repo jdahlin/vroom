@@ -5,7 +5,7 @@
  * interpreter's.  A case is a source file: it is compiled with -fvir-dump-after=canon (`main` renamed), each unit is
  * run by virtest::run on a few argument sets, a generated caller (fork per call) is linked with the object by vlink
  * against glibc and run.  A TU that does not link (the suites' runtime is not linked), has constructors, or that
- * vpp rejects is not checked.  (arm64: on an arm64 host, or under VTEST_QEMU=1; a result of 32 bits or fewer is compared in its low half.)
+ * v++ rejects is not checked.  (arm64: on an arm64 host, or under VTEST_QEMU=1; a result of 32 bits or fewer is compared in its low half.)
  */
 #include "../virtest/virtest.h"
 #include "check.h"
@@ -317,7 +317,7 @@ char *literal(Kind k, uint64_t bits)
                        static_cast<unsigned long long>(bits));
 }
 
-/* the C functions of a source whose declared return type is known not to be an integer of 32 bits or fewer: vpp's
+/* the C functions of a source whose declared return type is known not to be an integer of 32 bits or fewer: v++'s
    own declaration check (--vcc-layout-checks spells each function's type with typedefs resolved; a type it cannot
    spell, a vector's, leaves the function out).  arm64 leaves the upper half of a narrow result undefined, so every
    other function counts as narrow.  False when the source does not compile. */

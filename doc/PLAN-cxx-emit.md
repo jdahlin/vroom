@@ -823,7 +823,7 @@ at -O0 -g and -O2 byte-identical to step 1 (5622); the harness set as in
 step 1 passes.  What is left of `lower/` is body lowering.
 
 Body lowering: what still runs (2026-12-13, measured).  Line coverage of
-`lower/` (a `--coverage` vpp, `src/test/cxx/run/*.cpp` at -O0 -g and -O2, the
+`lower/` (a `--coverage` v++, `src/test/cxx/run/*.cpp` at -O0 -g and -O2, the
 default `-fvir-cxx=only -fvir-cxx-skip-body`, no per-test flags): `vtables`
 90%, `symbols` 82%, `static-storage` 79%, `definitions` 74%, `psabi` 72%
 (these make the unit's symbols, initializer functions, guards, tables);

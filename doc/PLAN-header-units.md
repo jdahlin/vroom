@@ -1,7 +1,7 @@
 # PLAN-header-units: each header analysed once per build, shared by every TU
 
 > A record of an exploration (2026-11-30).  Header units, the thread design
-> and the `VCC_*`/`VPP_*` variables below are prototypes on a local branch,
+> and the `VCC_*`/`VXX_*` variables below are prototypes on a local branch,
 > not in the tree.  In the tree: the fork batch (now `vbuild --prefix-server`), its huge
 > pages and its children that free nothing, and lazy lowering with a prefix
 > (`-fno-cxx-prefix-lazy`).  Early instantiation of the project's templates
@@ -115,7 +115,7 @@ is the refactor at the centre of the plan (HU3).
 ## 5. Steps
 
 ### HU0. Measurements.  Status: done for questions 1 and 2 (2026-11-30).
-`vpp -fsyntax-only -fcxx-dump=header-inputs FILE`: per header file entered,
+`v++ -fsyntax-only -fcxx-dump=header-inputs FILE`: per header file entered,
 when it ends, the macros its own text read that were defined before it was
 entered (`name=HASH`, FNV-1a of the definition's `-dM` line) and the names it
 tested with `#ifdef`/`#ifndef`/`defined` while undefined (`name=-`).  A
@@ -208,14 +208,14 @@ What a unit holds and how each piece is replayed:
 
 Verified (2026-11-30), `bench/build/header-units.py` (each TU's
 `-fcxx-dump=tokens`: kinds, spellings, locations, spelling locations,
-flags; all TUs in one `vpp --batch` process with and without the option,
+flags; all TUs in one `v++ --batch` process with and without the option,
 several rounds):
 - Stockfish, 23 TUs, 2 rounds, `-j 6`: 0 of 46 dumps differ; 1268 units,
   36330 replays, 22.7 M tokens replayed.
 - V8, 24 TUs sampled from `src/` with `tokens`, 120 with `preprocessed`:
   0 differ; 151 M tokens replayed in the 120.  (V8's token dumps are about
   300 MB each: the harness writes to `build/header-units/`, not tmpfs.)
-- Under TSan (`build/linux/src-tsan/vpp`, 6 threads, Stockfish twice): no
+- Under TSan (`build/linux/src-tsan/v++`, 6 threads, Stockfish twice): no
   report, 0 of 46 differ.
 - With the option off (the default): `vtest suite cxx-run` 7780/7780,
   `bench/cxx-sema.py --check` unchanged, `bench/vcc-ctests.py` 2224/2224,
@@ -236,12 +236,12 @@ indexed (`source_file::index_lines`), the inputs are checked per
 
 Found on the way: `src/test/cxx/run/instantiation-depth-1000.cpp` had less
 than 5 levels of margin on an 8 MB main stack (main refuses at 1005), so any
-change of inlining in the `cplusplus` unity module could fail it; vpp now
+change of inlining in the `cplusplus` unity module could fail it; v++ now
 runs its job on a thread with a 64 MB stack (vbuild's compile threads have
 16 MB, vccd's workers 16 MB).
 
 Not yet: on by default (an off switch stays: own optimization), the units
-shared in vbuild's in-process compiles (HU7; `vpp --batch` already shares
+shared in vbuild's in-process compiles (HU7; `v++ --batch` already shares
 them), reuse of the file text itself (`index_lines`), TSan run of the
 the `__has_*` answers as inputs instead of the options.
 
@@ -249,10 +249,10 @@ the `__has_*` answers as inputs instead of the options.
 
 The user asked for measurements before any redesign of the analysis, and a
 design that changes sema as little as possible and serves both standalone
-`vpp` and vbuild's in-process compiles (units shared by threads).
+`v++` and vbuild's in-process compiles (units shared by threads).
 
 **Where a TU's work goes** (Stockfish, the 22 TUs that compile, instructions,
-one `vpp --batch` process; each phase measured by stopping after it):
+one `v++ --batch` process; each phase measured by stopping after it):
 
 | phase | full TUs | the TUs' `#include` lines only | the main files' own |
 |---|---|---|---|
@@ -295,7 +295,7 @@ at the 73% the headers share; only sharing per header can.
   container, which needs a schema of which fields are indices of which
   table).
 - Both standalone and vbuild: a unit cache is process-wide (HU1's); a
-  standalone `vpp` of one TU records and gains nothing, and loses nothing
+  standalone `v++` of one TU records and gains nothing, and loses nothing
   measurable (recording is off unless `-fcxx-header-units`).
 
 ### The design chosen (2026-11-30): precompiled headers as decision trees
@@ -377,8 +377,8 @@ scope from outside the chunk 3.9 M, `specialization_regions` changed 3.4 M,
 kept as tokens 0.7 M, spanning files 0.5 M, `friend_names` 0.1 M.
 
 **Skia (2026-11-30)**, the GN build `work/skia-src/skia/out/vcc`, 551 C++
-TUs (`vbuild -t compdb`; `bench/build/header-units.py --hash`: `vpp --batch`
-keeps a hash of each output, `VPP_BATCH_HASH`):
+TUs (`vbuild -t compdb`; `bench/build/header-units.py --hash`: `v++ --batch`
+keeps a hash of each output, `VXX_BATCH_HASH`):
 - Found by Skia, fixed: the declarations one macro expansion makes
   (`SK_MAKE_BITFIELD_OPS`'s operators) all start at the expansion's place,
   so a chunk was found by its start and replayed onto another declaration
@@ -439,7 +439,7 @@ about 10G (2%).
 | measure | value | what it says |
 |---|---|---|
 | main files' own work | < 1% | all of it is headers |
-| text unique to one TU (tu-overlap, vpp) | 1.6% (+4.4% variants of a header) | **ceiling 16.7x** if each shared header instance costs once |
+| text unique to one TU (tu-overlap, v++) | 1.6% (+4.4% variants of a header) | **ceiling 16.7x** if each shared header instance costs once |
 | shared from the first token (prefix) | 7.1% | snapshots of whole states cannot get there |
 | code symbols another object also defines (clang's objects) | 5% | code generation is no lever (2% of the work) |
 | today with units, preprocessing+parsing | 351.1G -> 199.7G | 1.76x |
@@ -637,7 +637,7 @@ change its overload resolution (the std module's accepted relaxation).
 
 A prelude header of the 48 system headers src/core includes directly
 (libc++, clang's intrinsics, a few glibc ones), force-included first in
-each of the 232 TUs (`-include`), vpp -fsyntax-only in one batch:
+each of the 232 TUs (`-include`), v++ -fsyntax-only in one batch:
 
 - Meaning: no TU changes.  The same 232 pass, with or without it (76
   failed before PR #859, a delegating-constructor bug, all with the same
@@ -678,7 +678,7 @@ its own includes and those macros.
 
 ### The fork after the prelude, measured (2026-11-30)
 
-`vpp --cxx-prefix-batch` (doc/PLAN-cxx-snapshot.md CS4) with the 397-header
+`v++ --cxx-prefix-batch` (doc/PLAN-cxx-snapshot.md CS4) with the 397-header
 prelude as `-fcxx-prefix=`, the 232 src/core TUs, -fsyntax-only; all 232
 pass.  Instructions (load-independent):
 
@@ -773,7 +773,7 @@ bits after the fork and counts at exit), 20 of the src/core TUs, with
 
 ### The heap writes, by array (2026-11-30)
 
-vpp's malloc, calloc, realloc and free recorded each live block of the
+v++'s malloc, calloc, realloc and free recorded each live block of the
 parent with its allocating caller (frame pointers give one frame: the
 inlined `owned_array` growth names its user); each child mapped its
 dirty inherited pages to the block covering them.  Per child, 20 TUs:
@@ -870,7 +870,7 @@ functions missing, 4 extra, 10 sizes differ.  Over all 232: the same
 linked or run.  Against clang's 15.5 s at 6 jobs: 6.4x (with vcc's code
 3.5x clang's size).
 
-**Huge pages for the forking parent** (`VPP_HUGE=1`): the parent's writable
+**Huge pages for the forking parent** (`VXX_HUGE=1`): the parent's writable
 anonymous memory collapsed (`MADV_COLLAPSE`) before the forks, and the
 prefix lazy level read once (a `getenv` per prefix declaration was 2.7 %
 of a child).  Forked `-c`, -j6: 46.6 G, 2.16-2.20 s wall, system 4.3 ->

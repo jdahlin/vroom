@@ -33,7 +33,7 @@ Suites (src/test/, see the README there):
 
 Exit status 1 when anything fails or XPASSes.
 
-Every test is built twice: by clang (the oracle) and by vcc (vpp -c), each
+Every test is built twice: by clang (the oracle) and by vcc (v++ -c), each
 linked with the bare-metal runtime in src/test/rt (built by clang) and
 run under qemu-system-aarch64 -M virt with semihosting.  vcc passes when its
 binary prints what clang's prints and exits with the same status (0 for gcc).
@@ -41,7 +41,7 @@ binary prints what clang's prints and exits with the same status (0 for gcc).
 Skips: tcc tests tied to tcc itself (flags, bounds checker, other arches),
 tests clang rejects (clang-rejects), and tests whose clang build does not
 pass on this runtime (ref-fail: no libc function, no long double runtime,
-file I/O ...).  vcc failures are sorted by stage: fe (vpp -fsyntax-only),
+file I/O ...).  vcc failures are sorted by stage: fe (v++ -fsyntax-only),
 fp (floating point the emitter rejects), emit, link, opt (an
 undefined link_error/link_failure: the test checks that the optimizer removed
 a call, and vcc has no such pass), run.
@@ -177,7 +177,7 @@ def one_(t):
     wd = f'{OUT}/w{VSFX}/{suite}/{name}'
     os.makedirs(wd, exist_ok=True)
     cwd = os.path.dirname(path)
-    vfl = BASE + [VOPT] + CLFL + flags + VFLAGS   # the same flags as clang (vpp ignores what it does not know), at vcc's level
+    vfl = BASE + [VOPT] + CLFL + flags + VFLAGS   # the same flags as clang (vxx ignores what it does not know), at vcc's level
     if FE_ONLY:
         timeout = reference_timeout(path)
         rc, _, err = sh([CL, '-fsyntax-only'] + BASE + CLFL + flags + [path], cwd=cwd, timeout=timeout)
@@ -186,29 +186,29 @@ def one_(t):
             return t, 'error', failure['error'], failure['why']
         if rc:
             return t, 'skip', 'clang-rejects', first_err(err.decode(errors='replace'))
-        rc, _, err = sh([VPP, '-fsyntax-only'] + vfl + [path], cwd=cwd, timeout=tmo)
+        rc, _, err = sh([VXX, '-fsyntax-only'] + vfl + [path], cwd=cwd, timeout=tmo)
         return (t, 'pass', '', '') if rc == 0 else (t, 'fail', 'fe', first_err(err.decode(errors='replace')))
     ref = reference(suite, name, path, flags, RTHASH, wd)
     if 'error' in ref:
         return t, 'error', ref['error'], ref['why']
     if 'skip' in ref:
         return t, 'skip', ref['skip'], ref['why']
-    rc, _, err = sh([VPP, '-c'] + vfl + [path, '-o', f'{wd}/vcc.o'], cwd=cwd, timeout=tmo)
+    rc, _, err = sh([VXX, '-c'] + vfl + [path, '-o', f'{wd}/vcc.o'], cwd=cwd, timeout=tmo)
     if rc == 70:  # vcc's internal error (common/fail.h): a bug in vcc, whatever the input
         return t, 'fail', 'internal', first_err(err.decode(errors='replace'))
     if rc:
-        rc2, _, err2 = sh([VPP, '-fsyntax-only'] + vfl + [path], cwd=cwd, timeout=tmo)
+        rc2, _, err2 = sh([VXX, '-fsyntax-only'] + vfl + [path], cwd=cwd, timeout=tmo)
         if rc2:
             return t, 'fail', 'fe', first_err(err2.decode(errors='replace'))
         e = err.decode(errors='replace')
         cat = 'fp' if re.search(r'floating point|long double', e) else 'emit'
-        return t, 'fail', cat, first_err(e) if isinstance(rc, int) and rc > 0 else f'vpp: signal/timeout {rc}: ' + first_err(e)
+        return t, 'fail', cat, first_err(e) if isinstance(rc, int) and rc > 0 else f'v++: signal/timeout {rc}: ' + first_err(e)
     if suite == 'vcc' and re.search(r'/\*\s*vcc-threads-same\s*\*/', src):
         outs = []
         for k, n in enumerate(['1', '8', '8', '8']):
-            rc, _, err = sh([VPP, '-S'] + vfl + [path, '-o', f'{wd}/vcc{k}.s'], cwd=cwd, timeout=tmo, env=dict(os.environ, VCC_THREADS=n))
+            rc, _, err = sh([VXX, '-S'] + vfl + [path, '-o', f'{wd}/vcc{k}.s'], cwd=cwd, timeout=tmo, env=dict(os.environ, VCC_THREADS=n))
             if rc:	# (a failed run is not a difference: say what it was)
-                return t, 'fail', 'emit', f'VCC_THREADS={n}: vpp -S {rc}: ' + first_err(err.decode(errors='replace'))
+                return t, 'fail', 'emit', f'VCC_THREADS={n}: v++ -S {rc}: ' + first_err(err.decode(errors='replace'))
             outs.append(open(f'{wd}/vcc{k}.s', 'rb').read())
         if len(set(outs)) != 1:	# (the first lines that differ, for a difference CI alone sees)
             other = next(o for o in outs if o != outs[0])

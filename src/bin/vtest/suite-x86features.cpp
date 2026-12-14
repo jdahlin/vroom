@@ -1,5 +1,5 @@
 /*
- * x86 CPU and feature macros: `vpp -march=CPU -mFEATURE... -mno-FEATURE... -dM -E` on an empty file against what clang
+ * x86 CPU and feature macros: `v++ -march=CPU -mFEATURE... -mno-FEATURE... -dM -E` on an empty file against what clang
  * printed (src/test/x86features/expected.txt: each case's difference from -march=x86-64, whose macros are baseline.txt;
  * taken once from clang, build-identity macros left out).  Covers every CPU name, ordered enable/disable pairs on four
  * CPUs and every command-line feature on and off in both orders.  The cases run on the pool's threads in one process: the
@@ -102,7 +102,7 @@ char *judge(void *ctx, int index)
         if (line[0] == '+')
             expected.add() = text_dup(line + 1);
     }
-    /* vpp's */
+    /* v++'s */
     Array<char *> a;
     a.add() = text_dup("--target=x86_64-unknown-linux-gnu");
     char *flags = text_dup(k.flags);

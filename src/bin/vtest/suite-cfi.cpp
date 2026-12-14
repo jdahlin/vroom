@@ -157,7 +157,7 @@ void collect_directory(const Host &h, const Options &o, Collected *out,
             if (*q == '/' || *q == '.')
                 *q = '_';
         Array<char *> argv;
-        for (const char *a : {"vpp", "--target=aarch64-linux-gnu", "-w",
+        for (const char *a : {"v++", "--target=aarch64-linux-gnu", "-w",
                               "-ffreestanding", "-I"})
             argv.add() = text_dup(a);
         argv.add() = text_format("%s/src/test/rt/include", h.source_root);

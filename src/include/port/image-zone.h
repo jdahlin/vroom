@@ -6,7 +6,7 @@
  * The zone holds a heap of size classes (image_alloc and its siblings,
  * which owned.h calls while the zone is active), the slots of the stable
  * arrays, and a table of root pointers.  It is one per process: only a
- * process that runs one job (vpp, a forked child) may make it.  Everything
+ * process that runs one job (v++, a forked child) may make it.  Everything
  * that is not in the zone must be rebound by the loader; a pointer into the
  * zone stays good because the zone is mapped at the same address.
  */

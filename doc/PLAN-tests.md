@@ -77,7 +77,7 @@ Principle: a process is spent only on what must be one.
    and `--require` (CI) fails when a suite collects fewer cases than its
    recorded floor.  The collected list is cached (keyed by directory
    mtimes) and is the one place directives (`cxx-run-flags:`,
-   `diag-vpp-flags:`, `xfail`, `vcc-timeout`, ...) are parsed, by one C++
+   `diag-vxx-flags:`, `xfail`, `vcc-timeout`, ...) are parsed, by one C++
    parser shared by all suites.  Selection (`--filter`, `-k`, labels,
    `--last-failed`) works on the list, before anything runs.
 6. **Pure checks** (`type-names`, `std-headers`, `cxx-spec-refs`,
@@ -183,7 +183,7 @@ come from `vtest`'s own counters (T1 adds them).
   [--check]` replaces gen-builtin-tests.py; `vtest gen memory-cells` and `vtest gen semantic-views` replace their
   generators (output byte-identical apart from the header comment); `vtest check syntax-audit` (clang-tidy custom
   checks on the pool, the casts rule, the sema baseline, --bless; 0.09 s for the casts against 0.34 s, 28 s for
-  the views at -j 4 as the Python) and `vtest check syntax-conformance` (3905 files, popen of vpp per file, 1.1 s
+  the views at -j 4 as the Python) and `vtest check syntax-conformance` (3905 files, popen of v++ per file, 1.1 s
   against 0.8 s) replace theirs.  Then `vtest check spec-refs` (all modes, `spec-grammar.cpp` shared; 0.21 s
   against 0.43 s; one difference on the real tree: `postfix-expression` is defined in two subclauses and the
   Python's glob order picked one arbitrarily, vtest sorts), `vtest gen parse-examples` (416 files byte-identical),
@@ -212,7 +212,7 @@ come from `vtest`'s own counters (T1 adds them).
   every C diagnostic, exit status non-zero exactly when an error is reported, `--fix` settling.  Dropped with the
   clang runs: the location comparison (the snapshot holds the locations), the JSON-rebuilds-the-text and SARIF
   validity checks (`bench/diag-render.py` and `sarif-check.py` stay: `vcc-mutate.py` uses them).  The `.sarif`
-  and `.json` files are vpp's raw output, no longer re-indented.  Found: `cxx_narrowing_unary_bit_field` now
+  and `.json` files are v++'s raw output, no longer re-indented.  Found: `cxx_narrowing_unary_bit_field` now
   accepts what clang rejects (xfail, TODO.md); two snapshots held stale source line numbers.
   `vtest suite field-uses` replaces `vcc-field-uses.py` (11 cases + the refusals and the mode off as cases: 0.00 s, the
   Python 2.2 s); the job checks the environment it is given (`driver::environment_get`) and the selection file's errors go
@@ -233,7 +233,7 @@ come from `vtest`'s own counters (T1 adds them).
   (a new seed was a new clang check each run).
   `vtest suite ldconst` replaces `vcc-ldconst.py`: 800 generated literals and 800 folds, the bytes of the arrays for aarch64 and x86-64
   Linux (clang's, identical to vcc's when checked in: 1600/1600 each), 0.08 s.  The Windows `-S` text variant is dropped.
-  `vtest suite c2y-cache` replaces `vcc-c2y-cache.py`: the same mixed c23/c2y job sequences as `vpp --batch` ran, now jobs of one vtest
+  `vtest suite c2y-cache` replaces `vcc-c2y-cache.py`: the same mixed c23/c2y job sequences as `v++ --batch` ran, now jobs of one vtest
   process (8 cases of 12 jobs), diagnostic lines checked in; run plain and with `VCC_DR=1 VCC_DR_GAIN=0` (ctest `c2y-cache-replay`).
   `vtest suite embed-search` replaces `vcc-embed-search.py`: the tree is checked in (`src/test/embed-search`), clang's tokens and `-M` lists
   for both targets are `sub/NAME.expect` (made from clang when the old comparison passed), the two rejects must say `file not found`;
@@ -242,7 +242,7 @@ come from `vtest`'s own counters (T1 adds them).
   of the test programs, made when they were written).
   `vtest suite debug-coverage` replaces the unit-test half of `debug-coverage.py` (10 floors in 0.02 s); the `suites` measurement against clang stays
   as `bench/debug-coverage.py`, a report and not a test.
-  `vtest suite debug-values` replaces `debug-values.py`: vpp -g object linked in process (vlink, glibc runtime), gdb run through popen, values compared
+  `vtest suite debug-values` replaces `debug-values.py`: v++ -g object linked in process (vlink, glibc runtime), gdb run through popen, values compared
   with the program's `.expect` (clang's values, made once with gdb; the lldb path is gone), 15 cases in 0.5 s.  The suite is absent without gdb.
   `vtest suite debug-info` replaces `debug-info.py`: the renderer of the DIEs is C++ now (llvm-dwarfdump through popen), clang's renderings are
   checked in (`src/test/debug-info/*.expect`, made once by the Python), 18 cases in 0.09 s.  `ProbeFormat::Rendered`/`Probe::render`.
@@ -284,7 +284,7 @@ come from `vtest`'s own counters (T1 adds them).
 - T7 C++ front end, in progress on branch `tests/t7-cxxfe`: `vtest suite cxx-spec` (`suite-cxx-spec.cpp`) replaces
   `cxx-spec-conformance.py`: 590 examples, the verdict lines of src/test/cxx/spec/n4861/results.tsv as the expectation
   (`--bless` rewrites it, byte-identical to the Python's bless), each example in a forked child with in-process compiles;
-  5.1 s (Python 5.4 s: the compiles dominate, 33 s of CPU either way, but 0 vpp processes).  Needs work/spec rendered
+  5.1 s (Python 5.4 s: the compiles dominate, 33 s of CPU either way, but 0 v++ processes).  Needs work/spec rendered
   and libc++ headers (`LIBCXX_INC`); without them it fails, it does not skip.
   `vtest suite cxx-unsupported` (17 cases, `ProbeFormat::Refusal`: status 1 and the text with vcc's source line numbers as N;
   0.01 s, Python 0.07 s) replaces `cxx-unsupported.py`.
@@ -309,7 +309,7 @@ come from `vtest`'s own counters (T1 adds them).
   200 KB each) replace `cxx-layout-ms-random.py`.
   `vtest suite builtins -k arity/` (src/test/builtins/invalid-arity.c, the output of `vtest gen builtin-tests --invalid-arity` checked in; ctest
   `builtin-integer-arity-current` keeps it equal to the registry's) replaces `vcc-builtins.py --check-integer-arity`; its clang run is gone.
-  `vtest suite builtins -k sample/` (the 16 typed sample calls at -O0..-O3: no crash; vpp's `--sample-calls` half, clang's compile of the same
+  `vtest suite builtins -k sample/` (the 16 typed sample calls at -O0..-O3: no crash; v++'s `--sample-calls` half, clang's compile of the same
   samples and its table-membership check are gone from the test path; the python ledger modes stay as developer tools) replaces `builtin-typed-samples`.
   `vtest suite builtin-consistency` (suite-builtin-consistency.cpp: the C++ port of the probes, 724 builtins from src/test/builtins/table.tsv,
   written once from the sources; 2 cases (targets), 1.7 s; Python 8.0 s; the same 757 known violations, `--bless` rewrites
@@ -317,7 +317,7 @@ come from `vtest`'s own counters (T1 adds them).
   developer tool `vcc-builtins-demand.py`.  Follow-up: table.tsv is not checked against the sources (a new builtin is not probed until added).
   Not ported, and why: `cxx-mangle.py`, `cxx-mangle-same.py`, `vref-*`, `vcc-diff/sema/verify/mutate`.
   `vtest suite atomic` (3 hosted programs with threads; libatomic found by the host probe, resolved in vtest's process by dlopen) replaces `vcc-atomic.py` (0.0 s; the arm64 CI line is gone: vtest's native C builds are x86-64 only).
-  `vtest suite stress` (`suite-stress.cpp`: the 50 generated pathological inputs by vpp, 46 of them also through the shim and a private vccd per case, which must survive and still serve a normal TU) replaces `vcc-stress.py`: 96 cases in 9 s at -j 6 (the Python 13.2 s + 14.8 s); same verdicts, all pass.
+  `vtest suite stress` (`suite-stress.cpp`: the 50 generated pathological inputs by v++, 46 of them also through the shim and a private vccd per case, which must survive and still serve a normal TU) replaces `vcc-stress.py`: 96 cases in 9 s at -j 6 (the Python 13.2 s + 14.8 s); same verdicts, all pass.
   `vtest suite vsh` (`suite-vsh.cpp`; scripts in `src/test/vsh/cases.tsv`, dash's answers checked in as `cases.expect`: status, stdout, stderr, the files left, objects as present; the dash run is done once, a vccd and the declined-recipe count are as before) replaces `vsh-test.py`: 35 cases, 0.3 s (Python 0.4 s, 34 cases: it skipped `cc+fixdep` without a kernel tree; the two cases that need kbuild's fixdep are not ported).
   `vtest suite vccd` (`suite-vccd.cpp`; 24 of `vccd-test.py`'s 37 cases: access, malformed requests, fd counts, 2 MB request, SIGTERM drain, build-id refusal, cache edits, umask, concurrency, memory restart, each against a private vccd; 24 pass in 4.3 s at -j 4, the Python ran its 37 in 21 s) leaves in `vccd-test.py` the 13 cases for the second user, autostart, killed client, win64 shim, scheduling groups, diagnostics and link isolation (ported in T7 rest, below).
   `vtest suite abi` (43 C directories) and `cxx-abi` (21 C++ directories that say `abi-cxx-x86_64`) build caller and callee by vcc and run them natively; `caller.expect` is what clang x clang printed, checked once here against clang/clang++ for all 64 (and the old Python's x86-64 run: 64 pass, 24.6 s; these: 0.1 s).  The mixed clang/vcc combinations are no longer run (they need clang at test time), and `vcc-abi.py` stays for its arm64 (qemu), Apple host and win64 modes and `vcc-abi-generated.py` for the GCC/LLVM generators (they need the fetched suites).
@@ -354,7 +354,7 @@ come from `vtest`'s own counters (T1 adds them).
 `vtest suite gcc|tcc|inline|alias` (`src/bin/vtest/suite-gcc.cpp`, `suite-tcc.cpp`; dg-option parsing and skip tables in `collect.cpp`): 1615 gcc torture, 105 tcc, 84+1 xfail inline, 45 alias tests pass at -O0..3 with `-fvir-verify -fvir-check -fvir-passes=verify`, 2.3 s, 0.5 s, 0.1 s, 0.1 s of wall time (the Python harness: 40 s cold).  Verdicts equal vcc-x86.py's (skip sets recorded from its clang references in each suite's `skip.tsv`; the 9+9+1+9 tests that print were blessed only after vcc's output equalled clang's byte for byte).  `ctest`: `{vcc,gcc,tcc,inline,alias}-verify-O{0..3}`.
 Done afterwards: `gcc-dg` and `gcc-execute` (work/testsuites/gcc, dropped when absent; -O0 as the old harnesses ran: gcc-dg 1848 pass / 38 xfail, gcc-execute 120 pass) replace `vcc-gcc-dg.py` and `vcc-torture-execute.py` (deleted, with `test-gcc-dg.py`; the old `--suite errors` row-parity mode compared clang's diagnostics and is dropped: diagnostics belong to the diag suite).  At -O1..3 they find optimizer gaps (the `link_error` tests of builtin-cproj-2, builtin-ctype, fp-cmp-6/-9: a constant not folded; pr94988 aborts at -O2/-O3).  Left: `vcc-x86.py` stays because bitint, abi and runtime harnesses import it as a module and `--objcmp`, `--vlink`, `--fpcheck` have no vtest equivalent yet.
 
-T5 finished: `vcc-x86.py`, `vtestlib.py`, `test-runtime-stdio.py` (its program is now the vcc test `stdio-native`) are deleted.  Per-case stdin, arguments and timeout (`vcc-stdin:`, `vcc-args:`, `vcc-timeout:`, T2) are in vtest; `vtest suite --pie|--pic` replace vcc-x86.py's options.  Modes of vcc-x86.py dropped, with the reason: `--objcmp` (vasm against clang's assembler byte for byte: an oracle comparison that `vas-obj.py` and `vas-corpus.py` already make; the `vpp -c` = object of `vpp -S`'s text half is `vtest suite x86-objects`), `--vlink` (lld as the oracle for the loaded image: `vlink-opts.py`/`vlink-dyn.py` and the ld.lld parity runs cover it), `--fpcheck` (`vcc-fpcheck.py`).  The clang-versus-vcc harnesses (`vcc-abi.py`, `vcc-bitint.py`, `vcc-bitint-abi.py`) take their compile/link/run helpers from `bench/x86host.py`: they are oracle comparisons by design.  Not ported: `test-verify.py` (unit tests of `vcc-verify.py`'s checker function, not a suite), `test-libc-test.py`, `test-kefir.py` (see the report).
+T5 finished: `vcc-x86.py`, `vtestlib.py`, `test-runtime-stdio.py` (its program is now the vcc test `stdio-native`) are deleted.  Per-case stdin, arguments and timeout (`vcc-stdin:`, `vcc-args:`, `vcc-timeout:`, T2) are in vtest; `vtest suite --pie|--pic` replace vcc-x86.py's options.  Modes of vcc-x86.py dropped, with the reason: `--objcmp` (vasm against clang's assembler byte for byte: an oracle comparison that `vas-obj.py` and `vas-corpus.py` already make; the `v++ -c` = object of `v++ -S`'s text half is `vtest suite x86-objects`), `--vlink` (lld as the oracle for the loaded image: `vlink-opts.py`/`vlink-dyn.py` and the ld.lld parity runs cover it), `--fpcheck` (`vcc-fpcheck.py`).  The clang-versus-vcc harnesses (`vcc-abi.py`, `vcc-bitint.py`, `vcc-bitint-abi.py`) take their compile/link/run helpers from `bench/x86host.py`: they are oracle comparisons by design.  Not ported: `test-verify.py` (unit tests of `vcc-verify.py`'s checker function, not a suite), `test-libc-test.py`, `test-kefir.py` (see the report).
 
 
 ## cxx-sema without clang (T7, re-architecture)
@@ -362,9 +362,9 @@ T5 finished: `vcc-x86.py`, `vtestlib.py`, `test-runtime-stdio.py` (its program i
 Decision (user): the suite does not run clang.  Clang runs only in an occasional developer-only snapshot,
 `vtest snapshot cxx-sema` (LLVM=/usr/lib/llvm-23; it runs `bench/cxx-sema-snapshot.py`, the only place clang runs),
 which records clang's facts about clang's own C++ tests in `src/test/cxx/sema/`, keyed by test, options and source
-location or entity name, never by text vpp generated.  The files' headers hold clang's version and flags (a drift
+location or entity name, never by text v++ generated.  The files' headers hold clang's version and flags (a drift
 shows in a diff); a second run changes nothing.  `vtest suite cxx-sema` (needs `work/testsuites/llvm`; 4930 runs,
-~6 s) runs vpp in process, one forked child per run, and compares.  `--bless` rewrites the failure lines of its kinds
+~6 s) runs v++ in process, one forked child per run, and compares.  `--bless` rewrites the failure lines of its kinds
 in `clang-failures.txt` and all of `clang-accepted.txt`.
 
 | check | clang's fact (recorded) | file | status |
@@ -373,16 +373,16 @@ in `clang-failures.txt` and all of `clang-accepted.txt`.
 | layout | `-fdump-record-layouts` records per run | `clang-layouts.tsv` 4.8 MB | suite; the same 12 known layout failures |
 | symbols | symbols `clang -O0`'s object defines | `clang-symbols.tsv` 0.3 MB | suite; same 2 known failures |
 | lookup | `-ast-dump=json`: declaration chain of each name use at ROW:COL | `clang-references.tsv` 3.1 MB | suite; the known lookup failures |
-| declaration claims | libclang's canonical type of the declaration named at ROW:COL (vpp's claim names only the place) | `clang-types-*.tsv` | suite (`claims`); 29 known failures recorded (below); the old tool had 6, only 6 of the lines coincide |
+| declaration claims | libclang's canonical type of the declaration named at ROW:COL (v++'s claim names only the place) | `clang-types-*.tsv` | suite (`claims`); 29 known failures recorded (below); the old tool had 6, only 6 of the lines coincide |
 | type claims, value category, constants | libclang's canonical type of each expression at BEGIN-END, its category (`-ast-dump=json`), the value `clang_Cursor_Evaluate` gives | `clang-types-*.tsv` | suite (`types`); 112 known failures recorded; the old tool had 32 and the sets differ (below) |
-| lowering | the symbols `clang -O0`'s object defines, against those of `vpp -c -O0`'s, read in process | `clang-symbols.tsv` | suite (`lower`); the same 19 known failures as the old tool; `.symbols` of `cxx-run` is no cover (it is cxx-run's own programs) |
+| lowering | the symbols `clang -O0`'s object defines, against those of `v++ -c -O0`'s, read in process | `clang-symbols.tsv` | suite (`lower`); the same 19 known failures as the old tool; `.symbols` of `cxx-run` is no cover (it is cxx-run's own programs) |
 
 Recorded data: `clang-types-CXX.tsv` 1.1 MB, `-SemaCXX.tsv` 4.2 MB, `-SemaTemplate.tsv` 0.15 MB, `-src.tsv` 0.28 MB
-(split by suite directory, under 5 MB each; a second snapshot run changes nothing).  vpp's side
+(split by suite directory, under 5 MB each; a second snapshot run changes nothing).  v++'s side
 (`-fcxx-dump=declaration-claims,type-claims`) now gives each claim its place (`LINE:COLUMN` of the name, `BL:BC-EL:EC` of the
-expression).  The snapshot asks vpp for the places only, so no text of vpp's goes to clang.
+expression).  The snapshot asks v++ for the places only, so no text of v++'s goes to clang.
 
-Normalisation (header of `src/bin/vtest/sema-claims.cpp`): vpp's claim is parsed and printed the way clang prints a
+Normalisation (header of `src/bin/vtest/sema-claims.cpp`): v++'s claim is parsed and printed the way clang prints a
 canonical type (declarators inside out, clang's names for the fundamental types, `nullptr_t`, `__va_list`); spaces not between
 identifier characters are squashed and the strings are compared.  The value category is the claim's outermost reference.  Constants compare as numbers
 (decimal for integers, strtod for floats).  Not compared, because the recorded side cannot be trusted or does not exist: claims on a line
@@ -399,7 +399,7 @@ element, string literals, implicit `this`, libclang's constant evaluator against
 other does not; both sets are explained by the classes above and recorded, none is loosened away.
 
 Mutation checks: a changed recorded type, category, integer and float value, a dropped record and a dropped symbol each fail the suite;
-vpp printing `long` for `int` in `write_type_claim` fails 3013 runs.
+v++ printing `long` for `int` in `write_type_claim` fails 3013 runs.
 
 `bench/cxx-sema.py` is deleted (its `--suites all`, `--why`, `--std` and selftest modes with it); the snapshot tool has the
 RUN-line reader and clang's output parsers it needed.  `clang-metrics.json` had no reader and is deleted.
@@ -420,7 +420,7 @@ Left: `vcc-gcc-dg.py` and `vcc-torture-execute.py` (need the fetched work/testsu
 - T7, vir-x86: `suite vir-x86` (38: checks.txt directives over the vir_x86_*.c probes, expected outputs from clang -O2 taken once, allocator diagnostics, the C++ direct builder and its options; 0.3 s vs 14 s).  Not kept: the 55 cxx/run programs built with -fvir-cxx=only against clang++ (suite cxx-run runs them), the llvm tools.  vlink runs as a program of its own (a forked thread-pool process deadlocked).
 - T7, native programs: `src/bin/vtest/native.{h,cpp}` links objects with vlink (in a forked child) against the host's glibc
   (crt files, libgcc, libc) and runs them: suites `interrupt` (24), `host-dispatch` (CRC32C/lexer SIMD combinations, probe
-  built by vpp against libc++), `vlink-dyn` (30: six programs, five modes, outputs `src/test/vlink-dyn/*.expected` taken once
+  built by v++ against libc++), `vlink-dyn` (30: six programs, five modes, outputs `src/test/vlink-dyn/*.expected` taken once
   from clang + lld, dynamic section read in process) replace `vcc-interrupt.py`, `vcc-host-dispatch.py`, `vlink-dyn.py`.  Not
   kept: clang's half of interrupt's diagnostic comparison, the `--qemu` baseline CPUs of host-dispatch, lld as the second
   linker of vlink-dyn.
@@ -533,7 +533,7 @@ Not run in this session: `ctest --preset arm64`, `macos`, `musl`, `msvc`, `asan`
 - T7 rest, vref (branch `tests/t7-rest`): `vtest suite vref` (`suite-vref.cpp`, a check suite of 5 cases: c-single-file
   (10 operations, refs, 8 refusals), recipe-pair-columns, recipe-guards, recipe-outline, rename-symbol-cxx) replaces
   `vref-test.py` (39 steps).  vref stays the separate build (`cmake --build --preset vref`; vref is itself a Python
-  tool that drives `vref-lib/vpp`; the suite has no cases without it).  Each patch is applied in process by a small
+  tool that drives `vref-lib/v++`; the suite has no cases without it).  Each patch is applied in process by a small
   unified-diff applier (context checked) in place of `git apply`, the patched C and C++ is compiled by vcc and run
   natively (`native_link_and_run`) in place of `cc`/`c++`.  Verified: the Python and the suite both pass on this
   build (39 steps; 5 cases, 0.9 s); mutated expectations (an expected rewrite, the outline, the renamed
@@ -545,7 +545,7 @@ Not run in this session: `ctest --preset arm64`, `macos`, `musl`, `msvc`, `asan`
 - asan and tsan: `ctests-vcc` (`bench/vcc-ctests.py --suite vcc`, `VCC_TIMEOUT_SCALE=6`) became `vtest-vcc` (asan also `-O 1`) running
   `vtest suite vcc` from the sanitizer tree (`vcc-asan`/`vcc-tsan` presets build vtest).
 - musl: dropped, with the reason: vtest's loader is glibc's (`VCC_HOST_GLIBC`, src/CMakeLists.txt), so the C suites cannot run on a musl
-  host.  The job keeps what needs no loader: `task-test`, `virtest --selftest`, and `vpp -c` at -O0..3 plus a vlink link of a program
+  host.  The job keeps what needs no loader: `task-test`, `virtest --selftest`, and `v++ -c` at -O0..3 plus a vlink link of a program
   (not run).  Coverage lost: vcc's arm64 code generation as built by clang on musl, run over the C suites.
 - macos: unchanged, still `bench/vcc-ctests.py` (asan and tsan trees too).  vtest does not build on macOS (glibc loader, no Mach-O
   loader/host probe) and there is no Mac here to test a Darwin path on, so none was written.  `vcc-ctests.py` is reduced to the runner
@@ -562,7 +562,7 @@ Not run in this session: `ctest --preset arm64`, `macos`, `musl`, `msvc`, `asan`
 - `vtest suite vir-run-check` runs for the aarch64 target (an arm64 host, or `VTEST_QEMU=1`): flags from `c_native_flags`, the caller
   compiled for the host's triple, linked by vlink and run by the system loader (qemu here).  The Python took the C return types from
   clang's AST (arm64 leaves the upper half of a 32-bit-or-narrower result undefined, so those results compare in their low half);
-  the suite asks vpp: `--vcc-layout-checks -fsyntax-only` prints each function's type with typedefs resolved, and a function whose
+  the suite asks v++: `--vcc-layout-checks -fsyntax-only` prints each function's type with typedefs resolved, and a function whose
   type is not printed (a vector's) counts as narrow.  The suite prints `N calls in M TUs` (each case leaves a `.calls` file: it runs
   in a child process) and fails when nothing was checked.  Under qemu-aarch64: 8031 calls in 473 TUs, 0 differ, 71 s at -j 4;
   `bench/vir-run-check.py` on the same tree and target: 7505 calls in 414 TUs, 0 differ, 33 s (other argument samples; clang's
@@ -669,7 +669,7 @@ diagnostics corpus (`vtest suite onboarding` and `diag` cover the contracts), `v
 | `bench/kbuild.py`, `boot-test.py` | the kernel test project: cold build with phase timing (`vccd-kbuild.sh`), boot of Debian in QEMU |
 | `bench/vbench.py` | the performance gate (`vbench.py gate`: instructions against the merge base, budget 1 %), needs `perf` and a base build |
 | `src/bin/vref/vref.py` | a product (the refactoring preview tool the vref suite tests), copied into the build tree |
-| `src/test/fuzz/pp-diff.py` | cmake target `fuzz-diff`: vpp against `clang -E -P` on fuzz inputs, needs clang |
+| `src/test/fuzz/pp-diff.py` | cmake target `fuzz-diff`: v++ against `clang -E -P` on fuzz inputs, needs clang |
 | `src/tools/rename-table.py`, `field-uses.py` | `rename-table --selftest` runs in CI (ctest `rename-table`); `field-uses.py` is the reader of its `--fields` mode |
 | `src/tools/gen-*.py` (14) | generators of checked-in files from clang (`gen-builtin-registrations`, `gen-builtin-sema`, `gen-cplusplus-data` (uses Python's `unicodedata`), `gen-cpu-supports`, `gen-cxxpredef`, `gen-explain`, `gen-fmttab`, `gen-libbuiltins`, `gen-msvcdata`, `gen-ppdata-order`, `gen-spec-examples`, `gen-x86features`, `gen-x86native`, `gen-x86stencils`): run by hand when clang moves, the generated file says which |
 

@@ -653,7 +653,7 @@ struct
 #endif
     const char *
         field_uses; /* VCC_FIELD_USES: the selection file (test aid; after outfd: not in the cache key) */
-    int lint; /* vpp --lint: the style checks (frontend/c/naming-lint.cpp); not in the decl cache key */
+    int lint; /* v++ --lint: the style checks (frontend/c/naming-lint.cpp); not in the decl cache key */
     int emit; /* generate code (codegen/): 1 = assembly text to outfd, 2 = object into obj */
     int opt; /* -O level for code generation: 0 (default, -O0), 1 (-O1, -Og, -O), 2 (-O2, -Os, -Oz),
 				   3 (-O3 and above, -Ofast); doc/OPTIMIZATION.md */

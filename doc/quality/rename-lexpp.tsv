@@ -344,7 +344,7 @@ vlex_no_intern	lex_identifiers_not_interned	variable,public	lex.h	this thread: i
 base	pp_directory_cache_base	variable,in:dircache.c	dircache.c	base of the cache's bump region (lazily mapped)
 used	pp_directory_cache_used	variable,in:dircache.c	dircache.c	bytes handed out from pp_directory_cache_base
 dtab	pp_directory_cache_table	variable	dircache.c	chained buckets of pp_directory_node
-vdir_probes	pp_directory_probe_count	variable,public	dircache.h	VPP_TIME counter
+vdir_probes	pp_directory_probe_count	variable,public	dircache.h	VXX_TIME counter
 bi	pp_builtin_macro_names	variable,in:translation-unit.c	translation-unit.c	builtin macro names with their PP_BUILTIN_* ids
 bi_macro	pp_builtin_macros	variable	translation-unit.c	the process-wide builtin macro definitions, parallel to the names
 pppool	pp_translation_unit_pool	variable	translation-unit.c	region sets reused from one TU to the next
@@ -353,9 +353,9 @@ canon_tab	pp_macro_canonical_table	variable	macro.c	definitions in the main file
 no_body	pp_macro_empty_body	variable	macro.c	body of an empty macro
 emb_digits	pp_embed_digit_spellings	variable	embed.c	"0" .. "255" for #embed, four bytes each
 emb_once	pp_embed_digits_once	variable	embed.c	
-hc_off	pp_header_cache_disabled	variable	next-token.c	VPP_NOHC
+hc_off	pp_header_cache_disabled	variable	next-token.c	VXX_NOHC
 pp_drcov	pp_coverage_enabled	variable	next-token.c	VCC_DRCOV, VCC_DRREC or VCC_DR set: record cache hits for the coverage tools
-hc_mem_max	pp_header_cache_memory_limit	variable	header-cache-key.c	bytes of entries stored before the cache stops (VPP_HC_MAX_MB)
+hc_mem_max	pp_header_cache_memory_limit	variable	header-cache-key.c	bytes of entries stored before the cache stops (VXX_HC_MAX_MB)
 hkey_tab	pp_header_cache_key_table	variable	header-cache-key.c	open addressing, insert only
 sig_mu	pp_signature_mutex	variable	header-cache-key.c	guards the three signature arrays
 sig_str	pp_signature_strings	variable	header-cache-key.c	option and search-path strings by id
@@ -368,9 +368,9 @@ idch_tab	pp_identifier_character_table	variable	expand.c	byte is an identifier c
 puncts	pp_punctuator_table	variable	expand.c	spellings of punctuators for the ## classifier
 inc_tab	pp_include_answer_table	variable	include.c	include lookups, insert only, stops at 3/4 full
 inc_n	pp_include_answer_count	variable	include.c	
-pf_on	pp_prefetch_enabled	variable	include.c	-1: not read yet; VPP_NOPREFETCH
-pp_stat_try	pp_include_lookup_count	variable,public	include.c	VPP_TIME: include lookups
-pp_stat_skip	pp_include_guard_skip_count	variable,public	include.c	VPP_TIME: lookups answered by a known guard
+pf_on	pp_prefetch_enabled	variable	include.c	-1: not read yet; VXX_NOPREFETCH
+pp_stat_try	pp_include_lookup_count	variable,public	include.c	VXX_TIME: include lookups
+pp_stat_skip	pp_include_guard_skip_count	variable,public	include.c	VXX_TIME: lookups answered by a known guard
 shared_base	pp_shared_region_base	variable	file.c	the process-wide bump region (16 GB reserved)
 shared_used	pp_shared_region_used	variable	file.c	bytes handed out
 out_spare	pp_output_spare	variable	text-output.c	this thread's last -E buffer, kept for the next TU

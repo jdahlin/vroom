@@ -1,4 +1,4 @@
-# Known violations of vtest suite builtin-consistency: INVARIANT NAME LANGUAGE/TARGET[/LEVEL] [# what vpp said].
+# Known violations of vtest suite builtin-consistency: INVARIANT NAME LANGUAGE/TARGET[/LEVEL] [# what v++ said].
 # The suite fails on a violation not listed here and on a listed one that no longer happens: fix it, then
 # `vtest suite builtin-consistency --bless` in the same commit.  Never add a line to hide a regression.
 # The text after # is informational and not compared.
