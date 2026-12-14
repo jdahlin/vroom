@@ -23,7 +23,7 @@ function(ci_test job name guard)
     ENVIRONMENT "ASAN_OPTIONS=detect_leaks=0;UBSAN_OPTIONS=halt_on_error=1:print_stacktrace=1;SEED=${OUT}/../self-seed;J=${JOBS};BUILD=${OUT};B=${OUT};LOGS=${CI_LOGS};CXX_RUN_LEVELS=${CXX_RUN_LEVELS}")
 endfunction()
 
-ci_test(arm64 vref "" [=[python3 bench/vref-test.py --bin-dir "$BUILD"]=])
+ci_test(arm64 vref "" [=["$BUILD/vtest" suite vref -j "$J"]=])
 ci_test(arm64 vref-bindings "" [=["$BUILD/vtest" suite vref-bindings]=])
 ci_test(arm64 runtime-exceptions "" [=[python3 bench/test-runtime-exceptions.py]=])
 ci_test(arm64 builtin-consistency "" [=["$BUILD/vtest" suite builtin-consistency]=])

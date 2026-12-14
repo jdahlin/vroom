@@ -431,16 +431,13 @@ Left: `vcc-gcc-dg.py` and `vcc-torture-execute.py` (need the fetched work/testsu
   `atomic`, `bitint`.  Still Python on the arm64 job, with the reason: `runtime-exceptions` (tests vcc-ctests.py's
   qemu-system runner, which the asan, tsan, macos and musl jobs still use), `vir-run-check-a64` (the VIR interpreter
   against compiled code, a Python harness not yet ported),
-  `vccd`, `vref`, `vlink-msvc-cmdline`.  Not done: macOS arm64 (no host to test on; the Darwin loader and `-S` harness
+  `vlink-msvc-cmdline` (`vccd`, `vref` and `eh-lsda` moved to vtest suites in T7 rest, below).  Not done: macOS arm64 (no host to test on; the Darwin loader and `-S` harness
   `vcc-darwin-s.py` remain), `vcc-ctests.py` / `test-runtime-exceptions.py` / `test-runtime-oracle.py` are not deleted
   (vcc-ctests.py is imported by vcc-same.py, vcc-darwin-s.py, vcc-abi.py, cxx-c-suites.py, vcc-mutate.py, debug-coverage.py,
   x86host.py and the asan, tsan, macos and musl ci_test entries).  New findings (TODO.md "arm64 under vtest").
 
 
-vref-test: `bench/vref-test.py` stays a Python driver (CI job `vref`, after the `build-vref` fixture): it needs the
-separate vref build and `git apply`.  It no longer names clang: the patched programs are compiled and run with the
-host compiler (`CC`, `CXX`).  Not run in this session (no vref build here).  The binding snapshots it does not cover
-are the `vref-bindings` suite.
+vref-test: now `vtest suite vref` (T7 rest, below); the binding snapshots are the `vref-bindings` suite.
 
 ## T8 end state (2026-12-14, branch `tests/t8-cleanup`)
 
@@ -459,7 +456,7 @@ Status by step:
 | T1-T4 | done (`vtest collect|suite|run`, `.expect`/`.symbols`/`.stderr`, bless, cxx-run) |
 | T5 | done: gcc, gcc-dg, gcc-execute, tcc, inline, alias, vcc suites; `vcc-x86.py`, `vcc-gcc-dg.py`, `vcc-torture-execute.py` deleted |
 | T6 | arm64 done through the system loader and `ld.lld`, verified under qemu-aarch64 only (no arm64 host here); open: `A64-vlink-glibc` (vlink for aarch64 glibc executables, then the link line moves in process), macOS arm64 (no host) |
-| T7 | done for the VIR, records, diag, C++ front end, native, asm and check families (106 scripts deleted); open: `vir-run-check-a64`, `vref-test` (needs the separate vref build), `gen-diagids`, the `cxx-sema` claim modes that need clang, onboarding's render and SARIF layers inside `vcc-mutate.py` |
+| T7 | done for the VIR, records, diag, C++ front end, native, asm and check families (106 scripts deleted); open: `vir-run-check-a64`, the `cxx-sema` claim modes that need clang, onboarding's render and SARIF layers inside `vcc-mutate.py` |
 | T8 | stale references retargeted (AGENTS.md command list, `.github/workflows/x86.yml`, `bench/refactor.py`'s checks, TODO.md and the plans); `bench/vtestlib.py` and the 105 other scripts are gone.  `vcc-ctests.py` stays for the asan, tsan, macos and musl entries and for the scripts that import it (`vcc-same.py`, `vcc-darwin-s.py`, `vcc-abi.py`, `cxx-c-suites.py`, `vcc-mutate.py`, `debug-coverage.py`, `x86host.py`); `bench/hostenv.py` stays (imported by `refactor.py`, `record-passes.py`, `sqlite/run.py`, `llvm-test-suite/run.py` and others).  Sanitizer presets: `ctest --preset asan|tsan|tsan-vccd|musl|macos|msvc` exist; not run here |
 
 Unreferenced, candidates for removal (nothing in CI, the docs or another script names them; the user decides):
@@ -514,3 +511,13 @@ Not run in this session: `ctest --preset arm64`, `macos`, `musl`, `msvc`, `asan`
   skip) and the suite (35 pass, 2 dropped, 8.7 s) agree per case; eight mutated expectations (counts, a summary text,
   the stat-equality rule, a missing object) each fail their case.  The Windows case is not run here (no `libvccrt.a`),
   so its C++ is unverified.  `vccd-test.py` is deleted; the asan and tsan-vccd jobs run the suite (tsan-vccd gained it).
+
+- T7 rest, vref (branch `tests/t7-rest`): `vtest suite vref` (`suite-vref.cpp`, a check suite of 5 cases: c-single-file
+  (10 operations, refs, 8 refusals), recipe-pair-columns, recipe-guards, recipe-outline, rename-symbol-cxx) replaces
+  `vref-test.py` (39 steps).  vref stays the separate build (`cmake --build --preset vref`; vref is itself a Python
+  tool that drives `vref-lib/vpp`; the suite has no cases without it).  Each patch is applied in process by a small
+  unified-diff applier (context checked) in place of `git apply`, the patched C and C++ is compiled by vcc and run
+  natively (`native_link_and_run`) in place of `cc`/`c++`.  Verified: the Python and the suite both pass on this
+  build (39 steps; 5 cases, 0.9 s); mutated expectations (an expected rewrite, the outline, the renamed
+  destructor, a refusal that no longer refuses, the program's exit status) each fail.  ctest: `build-vref` (fixture) and
+  `vref`; the arm64 job's `vref` entry runs the suite after its `build-vref` fixture.
