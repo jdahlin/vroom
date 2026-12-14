@@ -295,7 +295,9 @@ def build_sample(name, row):
             args.append('p%d' % k)
             constants.append(None)
             continue
-        if type_text in ('const char *', 'const void *'):
+        if type_text == 'const char *' and re.fullmatch(r'__builtin_nans?[fl]?', name):
+            constants.append('""')  # (a payload string that is not empty is no constant expression)
+        elif type_text in ('const char *', 'const void *'):
             constants.append('"abc"')
         elif type_text in ('const wchar_t *', 'const VWCHAR *'):
             constants.append('L"abc"')
