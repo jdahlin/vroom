@@ -2,6 +2,8 @@
 #include <bit>
 #include "common/literal.h"
 #include "../../../codegen/codegen-internal.h"
+namespace codegen
+{
 
 /* ---------------- integer helpers ---------------- */
 
@@ -264,3 +266,4 @@ VPRIV CodegenValue arith(CodegenContext *e, int op, cc::AstQualifiedType ty,
     tfree(e, rb);
     return a;
 }
+} // namespace codegen

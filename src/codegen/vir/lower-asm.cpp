@@ -11,9 +11,9 @@
 #include "codegen/gen.h"
 #include "common/softfloat.h"
 #include "port/cpu.h"
-
 namespace codegen
 {
+
 namespace
 {
 
@@ -1370,5 +1370,4 @@ VPRIV void vir_asm_fixed_get(const vir::Function *f, const vir::Insn *in,
     if (no == 1)
         x->result = vir_asm_output_register(f, in, 0);
 }
-
 } // namespace codegen

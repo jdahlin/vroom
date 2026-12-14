@@ -5,6 +5,8 @@
 #include "arch/x64/codegen/x64-internal.h"
 #include "codegen/walk/division-unsigned-constant.h"
 #include "arch/a64/codegen/udivconst.cpp"
+namespace codegen
+{
 namespace
 {
 uint32_t apply(uint32_t n, const EmUdivconstRecipe *r)
@@ -120,7 +122,7 @@ void pressure()
     assert(!a64_udivconst_ok(&e,in_memory,&corrected));
 }
 } // namespace
-int main()
+int test_main()
 {
     pressure();
     divisor(0,false); divisor(1,false);
@@ -154,3 +156,6 @@ int main()
     assert(em_udivconst32(10,false,&r) && r.magic==UINT32_C(0xcccccccd) && r.shift==3 && !r.add);
     return 0;
 }
+} // namespace codegen
+
+int main() { return codegen::test_main(); }

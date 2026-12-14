@@ -2,6 +2,8 @@
  * so permutations never overwrite another argument's incoming value.
  */
 #include "../../../codegen/codegen-internal.h"
+namespace codegen
+{
 
 /* Keep the zero-code terminal marker to preserve debug record indices. */
 VPRIV uint32_t a64_tail_ref(const CodegenContext *e)
@@ -16,3 +18,4 @@ VPRIV uint32_t a64_tail_ref(const CodegenContext *e)
     }
     return 0;
 }
+} // namespace codegen

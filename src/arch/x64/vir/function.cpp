@@ -10,6 +10,8 @@
 #include "common/literal.h"
 #include "lowering-internal.h"
 #include "common/span.h"
+namespace codegen
+{
 
 /* The callbacks of the shared driver (codegen/vir/lowering-driver.h) */
 
@@ -763,3 +765,4 @@ VPRIV bool x64_vir_function_lower(CodegenContext *e, uint32_t sym,
     *why = nullptr;
     return true;
 }
+} // namespace codegen

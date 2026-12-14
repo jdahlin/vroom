@@ -16,6 +16,8 @@
 
 #include "../codegen-internal.h"
 #include "vir/layout.h"
+namespace codegen
+{
 
 struct VirbuildLoweringTarget {
     /* the block's per-block state is reset (arm64: the flags the next instruction reads, the block's edits) */
@@ -116,4 +118,5 @@ VPRIV bool virbuild_call_is_sibling(CodegenContext *e, const vir::Function *f,
                                     bool ret32, bool tail, uint32_t b,
                                     uint32_t i);
 
+} // namespace codegen
 #endif

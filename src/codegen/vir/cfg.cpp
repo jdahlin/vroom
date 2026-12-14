@@ -3,6 +3,8 @@
 #include "../walk/proto.h"
 #include "preir.h"
 #include "common/span.h"
+namespace codegen
+{
 
 /* ---------------- sealing and emission ---------------- */
 
@@ -327,3 +329,4 @@ VPRIV void virbuild_critical_edges_split(CodegenContext *e)
         memcpy(V->block_order, o, static_cast<size_t>(m) * sizeof *o);
     }
 }
+} // namespace codegen

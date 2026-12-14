@@ -22,6 +22,8 @@
 #include "common/scoped-cleanup.h"
 #include "common/span.h"
 #include <math.h>
+namespace codegen
+{
 
 /* Object alignment can exceed the C type alignment. The x86-64 SysV ABI
  * gives arrays of at least 16 bytes 16-byte alignment, unless the declaration
@@ -468,8 +470,7 @@ VPRIV bool codegen_inline_has_constant_argument(const CodegenUnit *E,
    BuildAdaptor: a 128 KiB buffer).  clang inlines such a callee when its cost
    allows; gcc bounds the frame's growth (large-stack-frame); vcc keeps the
    call. */
-VPRIV bool codegen::inline_frame_too_large(CodegenUnit *E, cc::Context *c,
-                                           uint32_t s)
+VPRIV bool inline_frame_too_large(CodegenUnit *E, cc::Context *c, uint32_t s)
 {
     uint64_t bytes = 0;
 
@@ -1367,3 +1368,4 @@ VPRIV bool codegen_statement_is_tiny(cc::Context *c, uint32_t n, bool vir)
         return true;
     }
 }
+} // namespace codegen

@@ -5,6 +5,8 @@
 
 #include "lowering-internal.h"
 #include "common/fail.h"
+namespace codegen
+{
 
 /* whether signature sig puts a 32- or 64-byte vector in a register: among its
    arguments, or (result) as its result */
@@ -204,8 +206,6 @@ void x64_vir_barrier_text(X64VirContext *L, vir::BarrierKind kind)
 }
 
 } // namespace
-namespace codegen
-{
 /* frameaddr, retaddr: rbp followed level times (a loop past 4), then the return address above
    it (x64_frame's sequence; the frame keeps rbp) */
 static void x64_vir_frame_lower(X64VirContext *L, const vir::Insn *i, int d)
@@ -273,7 +273,6 @@ static void x64_vir_setjmp_lower(X64VirContext *L, int a, int d)
     x64_record_emit_move_immediate(e, d, 1);
     x64_label(e, done);
 }
-} // namespace codegen
 
 namespace
 {
@@ -2774,3 +2773,4 @@ VPRIV void x64_vir_insn_lower(X64VirContext *L, uint32_t b, uint32_t v,
         VBUG("unhandled opcode in x64 lowering");
     }
 }
+} // namespace codegen

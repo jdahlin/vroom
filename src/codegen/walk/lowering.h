@@ -1,3 +1,5 @@
+namespace codegen
+{
 /*
  * The lowering interface: what each target defines for the walker.  No include
  * guard: walk.h includes it once per target, with WALK_LOWER_PREFIX naming the
@@ -150,13 +152,10 @@ VPRIV CodegenValue WALK_LOWER(cvt)(
 /* builtins the CPU does */
 VPRIV void WALK_LOWER(trap)(
     CodegenContext *e); /* __builtin_trap, __builtin_unreachable */
-namespace codegen
-{
 VPRIV void WALK_LOWER(debugtrap)(
     CodegenContext *e,
     uint32_t
         immediate); /* __builtin_debugtrap, __builtin_arm_trap: execution may resume */
-} // namespace codegen
 VPRIV void WALK_LOWER(asm)(CodegenContext *e, uint32_t n);
 VPRIV void WALK_LOWER(barrier)(
     CodegenContext *e); /* compiler barrier: no machine instruction */
@@ -246,3 +245,4 @@ VPRIV void WALK_LOWER(undecl)(CodegenContext *e, const CodegenLvalue *l,
 VPRIV void WALK_LOWER(slot)(CodegenContext *e, int64_t off, uint64_t size,
                             uint32_t align, int kind);
 VPRIV void WALK_LOWER(finish)(CodegenContext *e, uint32_t s);
+} // namespace codegen

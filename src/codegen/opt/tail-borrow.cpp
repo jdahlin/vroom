@@ -13,6 +13,8 @@
 #include <array>
 #include "../codegen-internal.h"
 #include "common/span.h"
+namespace codegen
+{
 
 enum { EmBorrowDepthMax = 8 };
 
@@ -606,3 +608,4 @@ VPRIV uint32_t em_argument_borrowed(cc::Context *c, uint64_t serial,
         return 0;
     return n;
 }
+} // namespace codegen

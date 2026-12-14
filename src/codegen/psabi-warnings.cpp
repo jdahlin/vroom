@@ -17,6 +17,8 @@
 #include <array>
 #include "codegen-internal.h"
 #include "frontend/c/ast-builder.h"
+namespace codegen
+{
 
 struct CodegenPsabi {
     cc::Context *c;
@@ -412,3 +414,4 @@ VPRIV int codegen_psabi_warn(cc::Context *c)
     free(P.queue);
     return P.errors;
 }
+} // namespace codegen

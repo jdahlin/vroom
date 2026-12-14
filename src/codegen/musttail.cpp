@@ -6,6 +6,8 @@
  */
 #include "common/attributes.h"
 #include "codegen-internal.h"
+namespace codegen
+{
 
 VPRIV VNORETURN void codegen_musttail_refuse(CodegenContext *e, const char *why)
 {
@@ -89,3 +91,4 @@ VPRIV void codegen_musttail_check(CodegenContext *e, uint32_t call,
     if (codegen_symbol_attributes(c, function)->preserve)
         codegen_musttail_preserved_check(e, call, function, callee);
 }
+} // namespace codegen

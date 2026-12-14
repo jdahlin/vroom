@@ -5,6 +5,8 @@
 #include "common/literal.h"
 #include "x64-internal.h"
 #include "common/span.h"
+namespace codegen
+{
 
 /* ---------------- classification (System V 3.2.3) ---------------- */
 
@@ -540,3 +542,4 @@ VPRIV void x64_abi_features_check(CodegenContext *e, uint32_t ref,
 /* ---------------- the incoming side ---------------- */
 
 /* ---------------- varargs ---------------- */
+} // namespace codegen

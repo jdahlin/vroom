@@ -8,6 +8,8 @@
 #include "../../../codegen/codegen-internal.h"
 #include "common/span.h"
 #include "common/fail.h"
+namespace codegen
+{
 
 /*
  * Register liveness over the function's records (basic blocks split at
@@ -2746,3 +2748,4 @@ VPRIV void opt_function(CodegenContext *e)
         codegen_debug_rows_remap(e, &dj, UINT32_MAX, n);
     e->record_count = n;
 }
+} // namespace codegen

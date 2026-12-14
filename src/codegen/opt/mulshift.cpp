@@ -8,6 +8,8 @@
  */
 #include <bit>
 #include "../codegen-internal.h"
+namespace codegen
+{
 
 VPRIV bool em_mulshift(cc::Context *c, cc::AstQualifiedType ty, int *op,
                        I128 *rhs)
@@ -30,3 +32,4 @@ VPRIV bool em_mulshift(cc::Context *c, cc::AstQualifiedType ty, int *op,
     *rhs = std::countr_zero(factor);
     return true;
 }
+} // namespace codegen

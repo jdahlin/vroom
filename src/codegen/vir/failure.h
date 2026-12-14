@@ -9,6 +9,8 @@
  */
 #ifndef VCC_CODEGEN_VIR_FAILURE_H
 #define VCC_CODEGEN_VIR_FAILURE_H
+namespace codegen
+{
 
 #define VIRBUILD_FAILURES(X)                                                   \
     X(out_of_memory, "out of memory")                                          \
@@ -145,4 +147,5 @@ struct VirbuildFailureInfo {
 #define VIRBUILD_FAILURE(name)                                                 \
     (virbuild_failure_table[VIRBUILD_FAILURE_##name].message)
 
+} // namespace codegen
 #endif

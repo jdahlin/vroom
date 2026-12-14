@@ -2,8 +2,13 @@
 #include <assert.h>
 #include <stdlib.h>
 #include "codegen/rec/slots.cpp"
+namespace codegen
+{
 /* the file alone: the job's failure path is not linked */
+} // namespace codegen
 namespace common { void out_of_memory() { abort(); } }
+namespace codegen
+{
 namespace
 {
 struct TestAccess {
@@ -42,7 +47,7 @@ void check(RecordSlotCells *s, TestAccess *a, unsigned n, unsigned escaped)
     }
 }
 } // namespace
-int main()
+int test_main()
 {
     RecordSlotCells s={.allocations=nullptr};
     /* Offset reuse is not allocation identity. Adjacent cells do not overlap.
@@ -126,3 +131,6 @@ int main()
     free(s.allocations); free(s.cells); free(s.writes); free(s.write_ends); free(s.flags);
     return 0;
 }
+} // namespace codegen
+
+int main() { return codegen::test_main(); }

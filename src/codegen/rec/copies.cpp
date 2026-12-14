@@ -3,6 +3,8 @@
  * a second effects table. Records and policy flags may have different strides.
  */
 #include "../codegen-internal.h"
+namespace codegen
+{
 
 VPRIV bool record_copy_forward(const RecordCopyScan *s, uint32_t k,
                                uint32_t end, uint8_t t, uint8_t v)
@@ -59,3 +61,4 @@ VPRIV bool record_copy_forward(const RecordCopyScan *s, uint32_t k,
     records[static_cast<size_t>(k) * s->stride + s->op_offset] = s->deleted_op;
     return true;
 }
+} // namespace codegen

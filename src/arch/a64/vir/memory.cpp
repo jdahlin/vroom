@@ -2,6 +2,8 @@
 
 #include "common/literal.h"
 #include "lowering-internal.h"
+namespace codegen
+{
 
 /* load or store at operand 0's address: lv for the symbol or frame cases, else base register */
 VPRIV CodegenLvalue a64_vir_address_get(A64VirContext *L, uint32_t w, int t)
@@ -335,3 +337,4 @@ VPRIV void a64_vir_memory_block_lower(A64VirContext *L, const vir::Insn *in)
         }
     }
 }
+} // namespace codegen

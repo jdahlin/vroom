@@ -3,6 +3,8 @@
 #include <array>
 #include "lowering-internal.h"
 #include "common/fail.h"
+namespace codegen
+{
 
 VPRIV int x64_vir_register_number(uint8_t r)
 {
@@ -534,3 +536,4 @@ VPRIV void x64_vir_goto_emit(X64VirContext *L, uint32_t b, uint32_t target)
     if (t != next)
         x64_jump(L->context, L->label[t]);
 }
+} // namespace codegen

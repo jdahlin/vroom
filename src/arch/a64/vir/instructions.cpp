@@ -4,6 +4,8 @@
 #include <array>
 #include "common/literal.h"
 #include "lowering-internal.h"
+namespace codegen
+{
 
 /* The instruction behind the add or sub i is the compare that asks for its carry or borrow
  * (the builder's carry placement puts it there): adds or subs, and the compare reads the flags.
@@ -50,8 +52,6 @@ static int a64_vir_integer_compare_flags(A64VirContext *L, const vir::Insn *in,
                                                                          in)];
 }
 
-namespace codegen
-{
 /* axchg, axadd: the old value to res.  An operand outside a register is made in x14 (the
    address) or x15 (the value), which the allocator keeps free of operands (edge-clobbered); the
    loop builds the old value in x17, axadd's sum in x16 and the store's status in x13 */
@@ -180,7 +180,6 @@ static void a64_vir_indirect_branch_lower(A64VirContext *L, uint32_t b,
         a64_jump_emit(e, to);
     }
 }
-} // namespace codegen
 
 VPRIV void a64_vir_insn_lower(A64VirContext *L, uint32_t b, uint32_t i,
                               uint8_t res)
@@ -1060,3 +1059,4 @@ VPRIV void a64_vir_insn_lower(A64VirContext *L, uint32_t b, uint32_t i,
     }
     }
 }
+} // namespace codegen

@@ -449,6 +449,10 @@ struct Image {
     size_t init_count;
     const uint64_t *fini_array;
     size_t fini_count;
+    /* the unwinder linked into the image (libvcc.a), when it has one: the
+       frames are registered with it, not with this process's */
+    void (*register_frame)(void *);
+    void (*deregister_frame)(void *);
 };
 
 char *address_at(const Image *img, uint64_t address)
@@ -713,6 +717,8 @@ bool image_load(const char *path, Image *img, char *why, size_t why_size)
     }
     /* main, from the file's symbol table */
     img->main_function = nullptr;
+    img->register_frame = nullptr;
+    img->deregister_frame = nullptr;
     bool writable_text = false;
     auto *sh = at<Elf64_Shdr>(file + eh->e_shoff);
     for (int i = 0; i < eh->e_shnum; i++) {
@@ -724,6 +730,14 @@ bool image_load(const char *path, Image *img, char *why, size_t why_size)
             if (syms[k].st_shndx != SHN_UNDEF &&
                 !strcmp(names + syms[k].st_name, "main"))
                 img->main_function = std::bit_cast<MainFunction>(
+                    address_at(img, syms[k].st_value));
+            if (syms[k].st_shndx != SHN_UNDEF &&
+                !strcmp(names + syms[k].st_name, "__register_frame"))
+                img->register_frame = std::bit_cast<void (*)(void *)>(
+                    address_at(img, syms[k].st_value));
+            if (syms[k].st_shndx != SHN_UNDEF &&
+                !strcmp(names + syms[k].st_name, "__deregister_frame"))
+                img->deregister_frame = std::bit_cast<void (*)(void *)>(
                     address_at(img, syms[k].st_value));
             if (syms[k].st_shndx == SHN_UNDEF ||
                 ELF64_ST_TYPE(syms[k].st_info) != STT_GNU_IFUNC)
@@ -824,6 +838,53 @@ void signals_install()
 /* libgcc's names */
 extern "C" void frame_register(void *) __asm__("__register_frame");
 extern "C" void frame_deregister(void *) __asm__("__deregister_frame");
+
+/* glibc's backtrace and pthread_cancel call libgcc_s's unwinder, loaded on
+   demand: it learns of the image's frames as well when this process's own
+   unwinder (libvcc's, in a tool vcc built) is another one */
+void (*system_frame_register)(void *);
+void (*system_frame_deregister)(void *);
+
+void system_unwinder_find()
+{
+    static bool done;
+
+    if (done)
+        return;
+    done = true;
+    void *lib = dlopen("libgcc_s.so.1", RTLD_NOW | RTLD_GLOBAL);
+    if (!lib)
+        return;
+    system_frame_register =
+        std::bit_cast<void (*)(void *)>(dlsym(lib, "__register_frame"));
+    system_frame_deregister =
+        std::bit_cast<void (*)(void *)>(dlsym(lib, "__deregister_frame"));
+}
+
+/* where an image's frames are registered, as the pair of calls that undo each
+   other: the unwinder the image carries (both its symbols, else neither) or
+   this process's, and libgcc_s's when that is another one */
+struct FrameCalls {
+    void (*add)(void *);
+    void (*remove)(void *);
+};
+struct FrameRegistrations {
+    FrameCalls first, second;
+};
+
+void frame_registrations_make(const Image *img, FrameRegistrations *r)
+{
+    r->first = {.add = frame_register, .remove = frame_deregister};
+    if (img->register_frame && img->deregister_frame)
+        r->first = {.add = img->register_frame,
+                    .remove = img->deregister_frame};
+    r->second = {};
+    if (system_frame_register && system_frame_deregister &&
+        system_frame_register != r->first.add &&
+        system_frame_deregister != r->first.remove)
+        r->second = {.add = system_frame_register,
+                     .remove = system_frame_deregister};
+}
 
 /* a program linked for the system's loader (thread-local storage needs its
    block): a process of its own, same files and verdicts */
@@ -943,14 +1004,21 @@ void test_run(Test *t)
                      .tv_usec = (settings.timeout % 1000) * 1000}};
     std::array<char *, 64> &argv = settings.argv;
     int argc = run_settings_argc(settings);
+    system_unwinder_find();
+    FrameRegistrations registered{};
+    frame_registrations_make(
+        &img, &registered); /* (before sigsetjmp: read after the jump) */
     int jumped = sigsetjmp(test_exit, 1);
     if (!jumped) {
         test_running = 1;
         exit_handler_count = 0;
         current_fini = img.fini_array;
         current_fini_count = img.fini_count;
-        if (img.eh_frame)
-            frame_register(img.eh_frame);
+        if (img.eh_frame) {
+            registered.first.add(img.eh_frame);
+            if (registered.second.add)
+                registered.second.add(img.eh_frame);
+        }
         setitimer(ITIMER_REAL, &timer, nullptr);
         for (size_t k = 0; k < img.init_count; k++)
             std::bit_cast<MainFunction>(img.init_array[k])(argc, argv.data(),
@@ -962,8 +1030,11 @@ void test_run(Test *t)
     setitimer(ITIMER_REAL, &stop,
               nullptr); /* before the flag: a late alarm must still unwind */
     test_running = 0;
-    if (img.eh_frame)
-        frame_deregister(img.eh_frame);
+    if (img.eh_frame) {
+        registered.first.remove(img.eh_frame);
+        if (registered.second.remove)
+            registered.second.remove(img.eh_frame);
+    }
     fflush(nullptr);
     dup2(saved0, 0);
     close(saved0);

@@ -10,6 +10,8 @@
 #include "../../../codegen/vir/lowering-driver.h"
 #include "vir/layout.h"
 #include "common/span.h"
+namespace codegen
+{
 
 inline constexpr auto A64_VIR_OPERAND_MAX = 512;
 
@@ -269,7 +271,10 @@ extern const int8_t a64_vir_float_condition_codes[8];
 extern const uint8_t a64_vir_condition_swapped[10];
 
 VPRIV VNORETURN VCOLD void a64_vir_fail(A64VirContext *L, const char *why);
+} // namespace codegen
 #include "common/vector.h"
+namespace codegen
+{
 namespace a64
 {
 /* the operand words of a call of signature w; parameter in's word */
@@ -347,14 +352,12 @@ VPRIV void a64_vir_insn_lower(A64VirContext *L, uint32_t b, uint32_t i,
 VPRIV void a64_vir_function_body_lower(A64VirContext *L);
 
 /* inline-assembly.cpp */
-namespace codegen
-{
 VPRIV void a64_vir_asm_lower(A64VirContext *L, uint32_t b, const vir::Insn *in,
                              uint8_t res);
 VPRIV void a64_vir_sve_access(common::Tbuf *rb, const char *op, uint32_t d);
 VPRIV void a64_vir_pair_access(common::Tbuf *rb, const char *op, uint32_t d);
 /* moves.cpp: a move between VIR register bytes of one class */
 VPRIV void a64_vir_register_copy(A64VirContext *L, uint8_t dst, uint8_t src);
-} // namespace codegen
 
+} // namespace codegen
 #endif

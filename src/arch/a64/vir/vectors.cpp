@@ -2,6 +2,8 @@
 
 #include "common/indexed-table.h"
 #include "lowering-internal.h"
+namespace codegen
+{
 
 #define A64_VIR_VECTOR_WORD3(op, m, n, d)                                      \
     a64_record_emit_word(e, (op) | (unsigned)(m) << 16 | (unsigned)(n) << 5 |  \
@@ -367,3 +369,4 @@ VPRIV bool a64_vir_vector_lower(A64VirContext *L, const vir::Insn *in,
 #undef A64_VIR_VECTOR_WORD3
 
 #undef A64_VIR_VECTOR_WORD2
+} // namespace codegen

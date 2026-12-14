@@ -13,6 +13,8 @@
  */
 #include "../../../codegen/codegen-internal.h"
 #include "common/span.h"
+namespace codegen
+{
 
 static uint32_t a64_eh_label_place(CodegenContext *e)
 {
@@ -192,3 +194,4 @@ VPRIV void a64_eh_table(CodegenContext *e, common::Tbuf *b, uint32_t s)
     common::vtext_string_append(b, "\t.popsection\n");
     free(seen), free(action), free(pads);
 }
+} // namespace codegen

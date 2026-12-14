@@ -13,6 +13,8 @@
  *   .Lname                                   Lname (Mach-O's assembler-local)
  */
 #include "../../../codegen/codegen-internal.h"
+namespace codegen
+{
 
 static bool a64_darwin_is_identifier_character(char ch)
 {
@@ -241,3 +243,4 @@ VPRIV void a64_darwin_text_translate(common::Tbuf *o, const char *t, size_t tn)
         p = le + 1;
     }
 }
+} // namespace codegen

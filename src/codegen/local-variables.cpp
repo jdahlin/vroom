@@ -8,6 +8,8 @@
  * register or a frame slot everywhere.
  */
 #include "codegen-internal.h"
+namespace codegen
+{
 
 VPRIV bool codegen_symbol_is_local_variable(cc::Context *c, uint32_t s)
 {
@@ -19,3 +21,4 @@ VPRIV bool codegen_symbol_is_local_variable(cc::Context *c, uint32_t s)
             (y->sc == cc::AstStorageNone &&
              !(y->flags & cc::AstSymbolFlagGlobal)));
 }
+} // namespace codegen

@@ -95,13 +95,16 @@ char *judge(void *ctx, int)
         status.add() = text_dup(st.data());
         codes.add() = text_dup(code.data());
         fprintf(m,
-                "%s\x1f%s\x1f--target=x86_64-linux-gnu\x1f-fPIE\x1f-O2\x1f%s\n",
+                "%s\x1f%s\x1f--target=x86_64-linux-gnu\x1f-fPIE\x1f-O2\x1f-"
+                "fexceptions\x1f%s\n",
                 name, dir, path);
     }
     fclose(m);
+    char *libvcc = text_format(
+        "%.*s/libvcc.a", static_cast<int>(strrchr(self, '/') - self), self);
     char *build = text_format("'%s' build '%s' -d '%s/o' --link '%s' --link "
-                              "'%s' > '%s/build.log' 2>&1",
-                              self, manifest, out, h.libm, h.libc, out);
+                              "'%s' --link '%s' > '%s/build.log' 2>&1",
+                              self, manifest, out, h.libm, h.libc, libvcc, out);
     if (shell(build))
         return text_format("vtest build failed (see %s/build.log)", out);
     char *run = text_format(

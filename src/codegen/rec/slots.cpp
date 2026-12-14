@@ -6,6 +6,8 @@
 #include "../codegen-internal.h"
 #include "common/span.h"
 #include "common/fail.h"
+namespace codegen
+{
 
 static void *record_slot_grow(void *p, uint32_t *cap, uint32_t n, size_t size)
 {
@@ -246,3 +248,4 @@ VPRIV uint32_t record_slot_find(const RecordSlotCells *s, uint32_t id,
         return s->allocation_count + static_cast<uint32_t>(at - s->cells);
     return 0;
 }
+} // namespace codegen

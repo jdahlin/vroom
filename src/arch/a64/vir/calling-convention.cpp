@@ -6,6 +6,8 @@
 #include "lowering-internal.h"
 #include "common/span.h"
 #include "port/cpu.h"
+namespace codegen
+{
 
 namespace
 {
@@ -540,3 +542,4 @@ VPRIV void a64_vir_registers_describe(vir::TargetRegisters *r, bool darwin,
     }
     r->operand_fixes = a64_vir_operand_fixes.data();
 }
+} // namespace codegen

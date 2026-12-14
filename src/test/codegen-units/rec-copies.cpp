@@ -3,6 +3,8 @@
 #include "arch/x64/codegen/effects.cpp"
 #include "codegen/rec/copies.cpp"
 #include "arch/x64/codegen/copies.cpp"
+namespace codegen
+{
 namespace
 {
 Record op(int opcode, int size, int d, int a, int b)
@@ -34,7 +36,7 @@ uint32_t optimize(Record *in, uint32_t count)
     return n;
 }
 } // namespace
-int main()
+int test_main()
 {
     /* A callee-saved variable's temporary is unnecessary for a store, if
      * that temporary is overwritten within the same straight-line block.
@@ -90,3 +92,6 @@ int main()
     for (unsigned k=0;k<256;k++) assert(many[k].registers[2]==Rbx);
     return 0;
 }
+} // namespace codegen
+
+int main() { return codegen::test_main(); }

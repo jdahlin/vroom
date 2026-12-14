@@ -6,6 +6,8 @@
  * which then emit the complement.
  */
 #include "../codegen-internal.h"
+namespace codegen
+{
 
 VPRIV bool em_xor_not(cc::Context *c, cc::AstQualifiedType ty, int op, I128 rhs)
 {
@@ -16,3 +18,4 @@ VPRIV bool em_xor_not(cc::Context *c, cc::AstQualifiedType ty, int op, I128 rhs)
     return (size == 4 || size == 8) && codegen_integer_truncate(c, rhs, ty) ==
                                            codegen_integer_truncate(c, -1, ty);
 }
+} // namespace codegen

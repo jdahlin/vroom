@@ -21,6 +21,8 @@
 #include "codegen-internal.h"
 #include "common/softfloat.h"
 #include "common/span.h"
+namespace codegen
+{
 
 /* ---------------- data ---------------- */
 
@@ -1056,3 +1058,4 @@ VPRIV void codegen_string_literal_emit(CodegenContext *e, uint32_t i)
         codegen_item_close(e, th);
     codegen_chunk_add(e, (static_cast<uint64_t>(1) << 62) | i, start);
 }
+} // namespace codegen

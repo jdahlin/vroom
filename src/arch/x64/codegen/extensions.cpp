@@ -2,6 +2,8 @@
  * Inspect only the immediately preceding record: no scan, facts or allocation.
  */
 #include "x64-internal.h"
+namespace codegen
+{
 
 VPRIV bool x64_last_u32(const CodegenContext *e, int r)
 {
@@ -47,3 +49,4 @@ VPRIV bool x64_last_u32(const CodegenContext *e, int r)
         return false;
     }
 }
+} // namespace codegen

@@ -5,6 +5,8 @@
 #include "arch/x64/codegen/x64-internal.h"
 #include "codegen/walk/division-signed-constant.h"
 #include "arch/a64/codegen/sdivconst.cpp"
+namespace codegen
+{
 namespace
 {
 uint64_t seed=UINT64_C(0x987654321abcdeff);
@@ -105,7 +107,7 @@ void pressure()
     }
 }
 } // namespace
-int main()
+int test_main()
 {
     pressure();
     for (unsigned bits=32;bits<=64;bits+=32) {
@@ -141,3 +143,6 @@ int main()
     assert(em_sdivconst64(7,false,&r) && r.magic==INT64_C(0x4924924924924925) && r.shift==1 && !r.add);
     return 0;
 }
+} // namespace codegen
+
+int main() { return codegen::test_main(); }

@@ -8,6 +8,8 @@
  * shared walker, the prepass and the arm64 and x86-64 emitters.
  */
 #include "codegen-internal.h"
+namespace codegen
+{
 
 VPRIV uint32_t codegen_expression_casts_strip(cc::Context *c, uint32_t n)
 {
@@ -115,3 +117,4 @@ VPRIV bool codegen_expression_has_side_effects(cc::Context *c, uint32_t n)
         return true; /* loops, gotos, labels, va_arg: conservatively yes */
     }
 }
+} // namespace codegen

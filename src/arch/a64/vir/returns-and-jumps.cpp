@@ -2,6 +2,8 @@
 
 #include "lowering-internal.h"
 #include "port/cpu.h"
+namespace codegen
+{
 
 /* the block a branch to t ends up in: past blocks that are a lone br without moves */
 VPRIV uint32_t a64_vir_block_chase(A64VirContext *L, uint32_t t)
@@ -100,3 +102,4 @@ VPRIV bool a64_vir_call_is_sibling_candidate(A64VirContext *L, uint32_t b,
 }
 
 /* instruction i of block b, its operands collected; res its result's register */
+} // namespace codegen

@@ -28,6 +28,8 @@
 #include "../walk/proto.h"
 #include "preir.h"
 #include "pass-table.h"
+namespace codegen
+{
 
 struct VirbuildPreirChecker {
     VirbuildContext *context;
@@ -358,9 +360,6 @@ static void virbuild_preir_check_values(VirbuildPreirChecker *k, uint32_t valid)
     }
 }
 
-namespace codegen
-{
-
 /* the dominators of V->order (Cooper, Harvey and Kennedy), the place of each value in its block,
    and every live use against them */
 struct VirbuildPreirDominance {
@@ -503,8 +502,6 @@ static void virbuild_preir_check_dominance(VirbuildPreirChecker *k)
     free(d.rpo), free(d.idom), free(d.place);
 }
 
-} // namespace codegen
-
 VPRIV const char *virbuild_preir_check(CodegenContext *e, uint32_t valid,
                                        char *buf, size_t n)
 {
@@ -550,3 +547,4 @@ out:
     free(k.is_live), free(k.in_order), free(seen);
     return k.bad;
 }
+} // namespace codegen

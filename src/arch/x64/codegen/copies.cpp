@@ -4,6 +4,8 @@
  * explicit overwrite in the same block; no allocation or liveness is needed.
  */
 #include "x64-internal.h"
+namespace codegen
+{
 
 #define X_COPY_BIT(r) (UINT64_C(1) << (r))
 #define X_COPY_DELETED UINT8_C(0xff)
@@ -138,8 +140,6 @@ VPRIV bool x64_copy_forward_at(CodegenContext *e, uint32_t k)
                                i->registers[1]);
 }
 
-namespace codegen
-{
 namespace
 {
 /* how far a frame slot load is looked past for its reader, and the reader for the next write

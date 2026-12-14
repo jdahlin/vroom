@@ -1,6 +1,8 @@
 #include <assert.h>
 #include "codegen/flow/values.cpp"
-int main()
+namespace codegen
+{
+int test_main()
 {
  EmValueTable t = {.entries[0].key.operation=0};
  EmValueKey a = {.operation=1, .type=2, .left=3, .right=4, .immediate=5}, b = a;
@@ -39,3 +41,6 @@ int main()
  assert(!em_values_lookup(&t, a));
  return 0;
 }
+} // namespace codegen
+
+int main() { return codegen::test_main(); }

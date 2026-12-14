@@ -624,6 +624,10 @@ argument in the thread.
   ones and gate.
 
 ## Working conventions
+- **No new harnesses in Python or shell.**  A test is a self-checking program
+  (exit status) built and run by vtest, listed as a `vcc_test()` line in
+  `src/tests.cmake`; the glue is CMake/CTest and C++, not a script.  (The
+  existing Python harnesses stay until they are ported.)
 - **Running tests: one build, one run, never a process per test.**  Every
   test that compiles a program and runs it on this x86-64 Linux host is a
   `vtest suite` (`src/bin/vtest`, one file `suite-NAME.cpp` per suite):

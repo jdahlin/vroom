@@ -1,5 +1,7 @@
 #ifndef VCC_CODEGEN_RECORD_SLOTS_H
 #define VCC_CODEGEN_RECORD_SLOTS_H
+namespace codegen
+{
 /* Exact memory cells, independent of instruction format and register model.
  * Allocation identities must survive stack-offset reuse. ID 0 is an untagged
  * or observable access: any intersecting cell is excluded, even for DSE.
@@ -84,4 +86,5 @@ VPRIV uint32_t record_slot_value_note(RecordSlotValue *a, bool load,
                                       uint32_t pos);
 VPRIV bool record_slot_value_is_dead(const RecordSlotValues *s, uint32_t cell,
                                      bool escaped);
+} // namespace codegen
 #endif

@@ -2,8 +2,13 @@
 #include <assert.h>
 #include <stdlib.h>
 #include "codegen/rec/slot-values.cpp"
+namespace codegen
+{
 /* the file alone: the job's failure path is not linked */
+} // namespace codegen
 namespace common { void out_of_memory() { abort(); } }
+namespace codegen
+{
 
 namespace
 {
@@ -148,7 +153,7 @@ void reset_reuse(RecordSlotValues *s)
 }
 } // namespace
 
-int main()
+int test_main()
 {
     RecordSlotValues s = {.values=nullptr};
     block_boundaries(&s);
@@ -160,3 +165,6 @@ int main()
     free(s.values);
     return 0;
 }
+} // namespace codegen
+
+int main() { return codegen::test_main(); }

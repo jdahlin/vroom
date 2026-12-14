@@ -4,6 +4,8 @@
 #include <utility>
 #include "lowering-driver.h"
 #include "common/span.h"
+namespace codegen
+{
 
 /* callee k (a symbol's address) returns twice: setjmp headers do not universally attach returns_twice to their declaration */
 VPRIV bool virbuild_call_returns_twice(CodegenContext *e,
@@ -556,3 +558,4 @@ VPRIV bool virbuild_call_is_sibling(CodegenContext *e, const vir::Function *f,
             virbuild_pass_through_value(f, ret32, f->extra[r->c + 1]) ==
                 virbuild_pass_through_value(f, ret32, res));
 }
+} // namespace codegen

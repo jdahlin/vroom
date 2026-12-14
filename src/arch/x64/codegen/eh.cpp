@@ -9,6 +9,8 @@
 #include "common/vector.h"
 #include "x64-internal.h"
 #include "common/span.h"
+namespace codegen
+{
 
 /* the index of a new call site (no limit: a function without all of them in its table would let an
    exception pass its handlers and destructors, [except.ctor]) */
@@ -146,3 +148,4 @@ VPRIV void x64_eh_table(CodegenContext *e, common::Tbuf *b, uint32_t s)
     codegen_eh_table_end(b, c, &W->eh_lsda, f);
     free(action);
 }
+} // namespace codegen

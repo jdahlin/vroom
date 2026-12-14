@@ -2,6 +2,8 @@
 #include <assert.h>
 #include "codegen/flow/graph.cpp"
 #include "codegen/flow/maskflow.cpp"
+namespace codegen
+{
 
 namespace
 {
@@ -74,7 +76,7 @@ uint32_t random_word(uint32_t *state)
     return *state;
 }
 } // namespace
-int main()
+int test_main()
 {
     EmFlowGraph graph = {.blocks=0};
     EmFlowLive live = {.in=nullptr};
@@ -143,3 +145,6 @@ int main()
     assert(!live.valid && !live.in && !live.out && !live.queue && !live.queued && !live.capacity);
     return 0;
 }
+} // namespace codegen
+
+int main() { return codegen::test_main(); }

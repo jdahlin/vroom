@@ -5,6 +5,8 @@
 #include "../walk/walk.h"
 #include "../walk/proto.h"
 #include "preir.h"
+namespace codegen
+{
 
 /* pre-IR value v in VIR (constants made on first use) */
 static uint32_t virbuild_to_vir_value(CodegenContext *e, uint32_t v)
@@ -197,9 +199,6 @@ VPRIV bool virbuild_to_vir_insn_emit(CodegenContext *e, uint32_t i, uint32_t b)
 }
 
 /* ---------------- debug values (PLAN-debuginfo D5b) ---------------- */
-
-namespace codegen
-{
 
 /* the noted values by block and place, in the order noted (to-vir emits a block's in its
    turn) */
@@ -593,5 +592,4 @@ VPRIV void debug_scope_values_end(CodegenContext *e, uint32_t scope)
                                   .sequence = 0,
                                   .local = 0});
 }
-
 } // namespace codegen

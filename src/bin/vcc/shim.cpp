@@ -197,7 +197,8 @@ int main(int argc, char **argv)
         else {
             puts("  -o FILE INPUT.c    Compile and link an executable.\n"
                  "  -c INPUT.c         Compile to an object.\n"
-                 "  --version  -dumpmachine  -print-file-name=NAME\n"
+                 "  --version  -dumpmachine  -print-file-name=NAME  "
+                 "-print-resource-dir\n"
                  "  --vccd-diagnostics[=summary|json]");
             driver::compiler_options_print();
         }

@@ -1,6 +1,8 @@
 /* vcc code generator: floating point (long double through libcalls) */
 #include "../../../codegen/codegen-internal.h"
 #include "common/softfloat.h"
+namespace codegen
+{
 
 enum { Fv0 = 16, Fv1 = 17 };
 
@@ -39,3 +41,4 @@ VPRIV I128 ld_of_d(double x)
 {
     return static_cast<I128>(common::softfloat_of_double(x));
 }
+} // namespace codegen

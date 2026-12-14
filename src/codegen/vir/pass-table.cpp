@@ -34,6 +34,8 @@
 #include "simplify.h"
 #include "pass-table.h"
 #include "port/performance-counters.h"
+namespace codegen
+{
 
 /* the passes without a "changed" result, and the ones on VIR (failure: virbuild_fail, as virbuild_finish did) */
 static bool virbuild_pass_thread(CodegenContext *e)
@@ -627,9 +629,6 @@ static void virbuild_pass_read_cost_measure()
     virbuild_pass_read_cost = best;
 }
 
-namespace codegen
-{
-
 /* -fvir-dump-after=PASS[@FUNCTION]: a row from canon on (VIR before canon is not in the layout the
    parser reads, SPEC-vir 2.3) */
 static void virbuild_dump_after_read(VirbuildPassSwitch *w, const char *s)
@@ -648,8 +647,6 @@ static void virbuild_dump_after_read(VirbuildPassSwitch *w, const char *s)
             "-fvir-dump-after: VIR is printed from canon on, not after", s, n);
     w->dump_after = i + 1;
 }
-
-} // namespace codegen
 
 VPRIV void virbuild_pass_switch_read(VirbuildPassSwitch *w, const char *s,
                                      const char *dump_after)
@@ -953,9 +950,6 @@ static const char *virbuild_function_name(CodegenContext *e, char *buf,
     return buf;
 }
 
-namespace codegen
-{
-
 /* the name of a symbol reference of the builder's VIR (CODEGEN_REFERENCE_MAKE): the assembler's,
    kind.N for the TLS forms */
 static void virbuild_reference_name(void *context, uint32_t reference,
@@ -1060,8 +1054,6 @@ VPRIV void virbuild_function_dump_after(CodegenContext *e, uint32_t i)
             static_cast<const char *>(b.p));
     free(b.p);
 }
-
-} // namespace codegen
 
 /* row i with what the switch asks for around it: timing, the check after it; valid: the facts (updated) */
 VPRIV bool virbuild_pass_step_instrumented(CodegenContext *e, uint32_t i,
@@ -1184,3 +1176,4 @@ VPRIV void virbuild_pass_stats_print(CodegenUnit *E)
     }
     port::mutex_unlock(&virbuild_pass_count_mutex);
 }
+} // namespace codegen

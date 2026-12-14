@@ -13,6 +13,8 @@
 #include "port/sync.h"
 #include "common/literal.h"
 #include "codegen-internal.h"
+namespace codegen
+{
 
 /* the .file number of a presumed file name (1-based; under dmu, shared by the threads) */
 static uint32_t codegen_debug_file_find(CodegenContext *e, const char *name,
@@ -111,8 +113,6 @@ VPRIV void codegen_debug_rows_remap(CodegenContext *e, uint32_t *j, uint32_t k,
         e->debug_rows[(*j)++].record_index = n;
 }
 
-namespace codegen
-{
 VPRIV void debug_mark_add(CodegenContext *e, uint32_t record_index, uint32_t id)
 {
     if (e->debug_row_count == e->debug_row_capacity) {

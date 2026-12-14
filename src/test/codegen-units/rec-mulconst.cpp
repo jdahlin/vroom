@@ -1,5 +1,7 @@
 #include <assert.h>
 #include "codegen/opt/mulconst.cpp"
+namespace codegen
+{
 namespace
 {
 uint64_t state = UINT64_C(0x948e612f6c010757);
@@ -11,7 +13,7 @@ uint64_t next()
     return state;
 }
 } // namespace
-int main()
+int test_main()
 {
     for (unsigned bits=32;bits<=64;bits+=32) {
         for (unsigned k=0;k<32;k++) {
@@ -32,3 +34,6 @@ int main()
     assert(!em_mulconst(64,-1));
     return 0;
 }
+} // namespace codegen
+
+int main() { return codegen::test_main(); }

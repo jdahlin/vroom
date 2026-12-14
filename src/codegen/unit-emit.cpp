@@ -30,6 +30,8 @@
 #include "port/reserve.h"
 #include "common/span.h"
 #include "port/cpu.h"
+namespace codegen
+{
 
 VPRIV void *codegen_memory_reserve(size_t n)
 {
@@ -331,8 +333,6 @@ static void codegen_drain_slot_run(void *arg, size_t i)
  * neighbours in .text, as clang's: nlohmann/json's vector<char>::emplace_back and its libc++
  * helpers were spread over 90 KB at -O0, twice clang's instruction cache misses.  Only the
  * function chunks move, among the places they had: data, strings and every key stay. */
-namespace codegen
-{
 static void function_chunks_order(CodegenUnit *E, cc::Context *c)
 {
     uint32_t n = E->chunk_count, symbols = codegen_symbol_count(c);
@@ -412,7 +412,6 @@ static void function_chunks_order(CodegenUnit *E, cc::Context *c)
     free(stack);
     free(seen);
 }
-} // namespace codegen
 
 VPRIV bool codegen_symbol_is_root(cc::Context *c, uint32_t s)
 {
@@ -1194,6 +1193,7 @@ static int codegen_unit_round_emit(cc::Context *c, const cc::Options *o,
  */
 extern std::atomic<unsigned long long> driver_emit_nanoseconds;
 
+int codegen_unit_emit(cc::Context *c, const cc::Options *o);
 int codegen_unit_emit(cc::Context *c, const cc::Options *o)
 {
     if (!codegen_target_supports_sve(c) || !codegen_target_supports_bitint(c))
@@ -1242,4 +1242,11 @@ int codegen_unit_emit(cc::Context *c, const cc::Options *o)
         static_cast<unsigned long long>((port::clock_seconds() - t0) * 1e9);
     driver::phase_add(driver::DriverPhaseEmit, v0);
     return err;
+}
+} // namespace codegen
+
+/* the front end's entry (include/codegen/emit.h) */
+int codegen_unit_emit(cc::Context *c, const cc::Options *o)
+{
+    return codegen::codegen_unit_emit(c, o);
 }

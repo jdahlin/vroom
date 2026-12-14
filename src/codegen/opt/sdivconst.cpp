@@ -10,6 +10,8 @@
 #include <bit>
 #include "common/literal.h"
 #include "../codegen-internal.h"
+namespace codegen
+{
 
 VPRIV bool em_sdivconst32(int32_t divisor, bool remainder, EmSdivconstRecipe *r)
 {
@@ -82,3 +84,4 @@ VPRIV bool em_sdivconst(cc::Context *c, cc::AstQualifiedType ty, int op,
             op == lex::LexTokenPercent, r);
     return false;
 }
+} // namespace codegen

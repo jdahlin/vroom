@@ -220,23 +220,31 @@ char *relative_paths(const char *original, const char *cwd)
     return result;
 }
 
-/* vcc's own source locations in a refusal moved with every edit: `PATH/frontend/cplusplus/X:12` and
-   `refused by vcc's X:12 ` are compared as N */
+/* vcc's own source locations in a refusal moved with every edit: `PATH/frontend/cplusplus/X:12`, the same
+   relative to src/ (a file-by-file build) and `refused by vcc's X:12 ` are compared as N */
 char *refusal_normal(const char *text)
 {
     const char *marker = "/frontend/cplusplus/";
+    const char *relative_marker = "frontend/cplusplus/";
     const char *refused = "refused by vcc's ";
     size_t n = strlen(text);
     char *out = static_cast<char *>(malloc(n + 16));
     size_t at = 0;
     for (size_t i = 0; i < n;) {
         bool at_marker = !strncmp(text + i, marker, strlen(marker));
-        if (at_marker) {
+        bool at_relative =
+            !at_marker &&
+            !strncmp(text + i, relative_marker, strlen(relative_marker)) &&
+            (i == 0 || text[i - 1] == ' ' || text[i - 1] == '\n' ||
+             text[i - 1] == '\t');
+        if (at_marker || at_relative) {
             /* drop the token's start already copied */
             while (at > 0 && out[at - 1] != ' ' && out[at - 1] != '\n' &&
                    out[at - 1] != '\t')
                 at--;
-            size_t k = i + 1;
+            size_t k = i;
+            if (at_marker)
+                k = i + 1;
             size_t start = k;
             while (k < n && text[k] != ' ' && text[k] != ':' && text[k] != '\n')
                 k++;

@@ -1,6 +1,8 @@
 /* vcc code generator: temporaries, frame slots, values, lvalues */
 #include "port/jump.h"
 #include "../../../codegen/codegen-internal.h"
+namespace codegen
+{
 
 /* ---------------- temporaries and frame slots ---------------- */
 
@@ -184,3 +186,4 @@ VPRIV void copy_mem(CodegenContext *e, int dst, int src, uint64_t n)
     a64_call_memory_function_emit(e, CodegenLibraryMemcpy, dst, src, -1,
                                   static_cast<int64_t>(n));
 }
+} // namespace codegen

@@ -1,5 +1,7 @@
 /* vcc code generator: lvalues from expressions, typed loads and stores */
 #include "../../../codegen/codegen-internal.h"
+namespace codegen
+{
 
 /* ---------------- lvalues from expressions ---------------- */
 
@@ -604,3 +606,4 @@ static void store1(CodegenContext *e, CodegenLvalue *l, cc::AstQualifiedType t,
         a64_lvalue_store(e, r, l, 0, static_cast<int>(size));
     }
 }
+} // namespace codegen

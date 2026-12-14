@@ -46,6 +46,9 @@ option(VCC_UNITY "Compile each split module as one TU (the Makefile's VCC_UNITY=
 option(VCC_WERROR "Warnings are errors" ON)
 option(VCC_EXTRA_WARNINGS "The warnings beyond -Wall -Wextra (the Makefile's VCC_WARN)" ON)
 option(VCC_REFACTOR "Occurrence recording for vref (-DVCC_REFACTOR; vref's own build)" OFF)
+# The big modules are always compiled file by file (a unity TU of the C++ front
+# end is one 40+ s job on one core); the small ones stay unity TUs.
+set(split_modules cplusplus codegen cc vir)
 set(VCC_LTO "" CACHE STRING "LTO flag, e.g. -flto=thin (off: the split modules are one TU each)")
 set(VCC_PGO "" CACHE STRING "PGO flag: -fprofile-instr-generate, or -fprofile-instr-use=/abs/merged.profdata")
 set(VCC_HOST_CPU "" CACHE STRING "Host CPU flags (default: -mcpu=native or apple-m1 on arm64, -march=x86-64 -mtune=generic on x86-64)")
@@ -83,6 +86,9 @@ if(CMAKE_HOST_SYSTEM_NAME STREQUAL "Darwin")
 else()
   execute_process(COMMAND "${CMAKE_C_COMPILER}" -print-resource-dir
     OUTPUT_VARIABLE resource_dir OUTPUT_STRIP_TRAILING_WHITESPACE)
+  if(NOT resource_dir)
+    message(FATAL_ERROR "${CMAKE_C_COMPILER} -print-resource-dir printed nothing: vcc needs the compiler's resource directory (stddef.h)")
+  endif()
   get_filename_component(compiler_real "${CMAKE_C_COMPILER}" REALPATH)
   get_filename_component(llvm_bin "${compiler_real}" DIRECTORY)
   get_filename_component(llvm_root "${llvm_bin}" DIRECTORY)
@@ -140,7 +146,7 @@ endif()
 list(APPEND vcc_cflags ${host_defs} "-DVCC_INCDIR=\"${SRC}/headers\"")
 set(san_flags "")
 set(san_ld "")
-set(vcc_opt -O3 ${host_cpu})
+set(vcc_opt -O2 ${host_cpu})
 if(VCC_SANITIZE)
   set(vcc_opt -O1 ${host_cpu})
   set(san_flags -O1 -g -fno-omit-frame-pointer -Wno-deprecated-declarations)
@@ -375,7 +381,7 @@ add_custom_target(clang-builtin-reader-check
 set(unity_dir "${CMAKE_BINARY_DIR}/unity")
 function(vcc_module name)
   cmake_parse_arguments(PARSE_ARGV 1 A "" "" "FLAGS")
-  if(VCC_UNITY)
+  if(VCC_UNITY AND NOT name IN_LIST split_modules)
     set(text "#define VCC_UNITY 1\n")
     foreach(f IN LISTS ${name}_SRC)
       string(APPEND text "#include \"${SRC}/${f}\"\n")
@@ -391,6 +397,8 @@ foreach(m cc pp codegen driver as obj vir server)
   vcc_module(${m})
 endforeach()
 vcc_module(cplusplus FLAGS ${CPLUSPLUS_FLAGS})
+# sema.h is 11k lines and in 138 files: parsed once (cold build 36 s -> 24 s)
+target_precompile_headers(mod_cplusplus PRIVATE "${SRC}/include/frontend/cplusplus/sema.h")
 
 # ---- object groups shared by the tools ----
 vcc_objects(lib SOURCES ${LIB_SRC})
@@ -452,7 +460,7 @@ vcc_objects(vtest_main SOURCES bin/vtest/vtest.cpp bin/vtest/suite.cpp bin/vtest
   bin/vtest/expect.cpp bin/vtest/gcc-directives.cpp bin/vtest/msvc-run.cpp bin/vtest/snapshot.cpp bin/vtest/snapshot-elf.cpp bin/vtest/check.cpp bin/vtest/native.cpp bin/vtest/regex.cpp bin/vtest/source-check.cpp bin/vtest/spec-grammar.cpp bin/vtest/sema-claims.cpp
   ${vtest_suite_files} ${vtest_check_files})
 vcc_tool(vtest HOST_LIBS OBJECTS vtest_main virtest_files lex lib ${LEX_OBJECT} ${AS_OBJ} ${PP_OBJ} ${VCCD_LD} ld_files
-  LINK_FLAGS ${vcc_ldflags} -pthread -ldl -lm)
+  LINK_FLAGS ${vcc_ldflags} -pthread -ldl -lm -pie) # (position independent: the images it runs map at their own addresses, 0x200000 for a fixed one)
   set(vtest_dep vtest)
 endif()
 vcc_objects(vasm_main SOURCES bin/vasm/vasm.cpp)
@@ -511,7 +519,24 @@ vcc_tool(vsh OBJECTS vsh_shim LINK_FLAGS ${vcc_ldflags})
 set_target_properties(vsh PROPERTIES OUTPUT_NAME sh RUNTIME_OUTPUT_DIRECTORY "${OUT}/vsh")
 
 # vcc: every tool, the default target
-add_custom_target(vcc ALL DEPENDS vcc-shim vsh vccd compile-commands ${vtest_dep} lextest vpp vlink vasm virtest viralloc task-test process-test)
+# ---- libvcc.a: what vcc's own link of a host program needs of GCC's libgcc and
+# crtbegin.o on x86-64 Linux (128-bit division and float conversions, __dso_handle, the unwinder), from src/runtime
+# (the sources of libvccrt.a); vccd adds it beside itself before -lc
+set(libvcc_dep "")
+if(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND CMAKE_SYSTEM_PROCESSOR MATCHES "x86_64|AMD64")
+  add_library(libvcc STATIC runtime/integer-divide.c runtime/integer-float-convert.c
+    runtime/float-rounding.c runtime/float-encoding.c runtime/linux/dso-handle.c
+    runtime/linux/unwind.c runtime/linux/unwind-x86_64.S)
+  set_target_properties(libvcc PROPERTIES OUTPUT_NAME vcc ARCHIVE_OUTPUT_DIRECTORY "${OUT}")
+  target_compile_options(libvcc PRIVATE -O2 -ffreestanding -fno-builtin -fno-stack-protector -nostdinc)
+  target_include_directories(libvcc PRIVATE runtime)
+  set(libvcc_dep libvcc)
+endif()
+if(TARGET vtest AND TARGET libvcc)
+  add_dependencies(vtest libvcc) # (the images vtest links take libvcc.a)
+endif()
+
+add_custom_target(vcc ALL DEPENDS ${libvcc_dep} vcc-shim vsh vccd compile-commands ${vtest_dep} lextest vpp vlink vasm virtest viralloc task-test process-test)
 
 # ---- vbuild: a drop-in ninja (doc/PLAN-build.md), hosted C++20 ----
 add_executable(vbuild EXCLUDE_FROM_ALL bin/vbuild/main.cpp bin/vbuild/manifest.cpp

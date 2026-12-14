@@ -3,8 +3,13 @@
 #include <assert.h>
 #include <stdio.h>
 #include "arch/x64/codegen/asm.cpp"
+namespace codegen
+{
 
+} // namespace codegen
 common::Vident *common::intern_ents;
+namespace codegen
+{
 namespace
 {
 struct Legacy {
@@ -21,7 +26,7 @@ void setname(const char *s)
         memcpy(&names[1].w1, s + 8, n - 8);
 }
 } // namespace
-int main()
+int test_main()
 {
     static const std::array<Legacy, 36> legacy = {{
         {.name="rax",.reg=Rax},{.name="eax",.reg=Rax},{.name="ax",.reg=Rax},{.name="al",.reg=Rax},{.name="ah",.reg=Rax},
@@ -67,3 +72,6 @@ int main()
     puts("emitter identifier and x86 register-name contracts pass");
     return 0;
 }
+} // namespace codegen
+
+int main() { return codegen::test_main(); }

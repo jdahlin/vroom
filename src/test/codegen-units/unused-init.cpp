@@ -3,8 +3,13 @@
 #include "codegen/opt/unusedinit.cpp"
 #include "codegen/local-variables.cpp"
 #include "codegen/symbol-name.cpp"
+namespace codegen
+{
 /* the identifier table symbol-name.cpp reads: no identifiers here */
+} // namespace codegen
 common::Vident *common::intern_ents;
+namespace codegen
+{
 /*USING*/
 using cc::AstCastInteger;
 using cc::AstNodeInitializer;
@@ -85,7 +90,7 @@ unsigned recipe(unsigned initializer, unsigned budget)
 }
 } // namespace
 #define INT AST_QUALIFIED_TYPE(AstTypeInt,0)
-int main()
+int test_main()
 {
     reset();
     unsigned literal=make(AstNodeNumber,0,0,0,0,INT);
@@ -143,3 +148,6 @@ int main()
     assert(recipe(chain,64)==EmUnusedEval && recipe(chain,65)==EmUnusedOmit);
     return 0;
 }
+} // namespace codegen
+
+int main() { return codegen::test_main(); }

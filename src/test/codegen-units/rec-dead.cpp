@@ -3,6 +3,8 @@
 #include "arch/x64/codegen/effects.cpp"
 #include "codegen/flow/graph.cpp"
 #include "codegen/flow/maskflow.cpp"
+namespace codegen
+{
 using cc::AstSymbolFlagNoreturn;
 using cc::Context;
 using cc::Sym;
@@ -47,8 +49,11 @@ void record_remap(CodegenContext *e, uint32_t *cursor, uint32_t old, uint32_t ne
     remaps[nremaps++].next = next;
 }
 } // namespace
+} // namespace codegen
 #define codegen_debug_rows_remap record_remap
 #include "arch/x64/codegen/dead.cpp"
+namespace codegen
+{
 namespace
 {
 uint32_t optimize(Record *records, uint32_t count, uint32_t budget, bool debug, int interrupt)
@@ -69,7 +74,7 @@ void unchanged(Record *a, uint32_t n, uint32_t budget)
     assert(!memcmp(a,before.data(),n*sizeof(Record)));
 }
 } // namespace
-int main()
+int test_main()
 {
     std::array<Record, 2> dead = {imm(R10),imm(Rax)};
     assert(optimize(dead.data(),2,UINT32_MAX,true,0)==1 && dead[0].registers[0]==Rax);
@@ -147,3 +152,6 @@ int main()
     em_flow_graph_free(&x64_dead_work.graph);
     return 0;
 }
+} // namespace codegen
+
+int main() { return codegen::test_main(); }

@@ -15,6 +15,8 @@
 #include "common/attributes.h"
 #include "../codegen-internal.h"
 #include "common/span.h"
+namespace codegen
+{
 
 struct EmSiblingState {
     EmValueTable table;
@@ -423,3 +425,4 @@ VPRIV bool em_block_value_reuse(CodegenContext *e, const cc::Node *block,
     }
     return false;
 }
+} // namespace codegen

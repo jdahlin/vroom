@@ -1,6 +1,8 @@
 #include <array>
 #include <assert.h>
 #include "codegen/opt/switch.cpp"
+namespace codegen
+{
 
 /* Independently walk the public sorted intervals for representative values.
  * Targets retain source identity even when the normalization changes order. */
@@ -23,7 +25,7 @@ void exercise(unsigned bits, bool sg)
     }
 }
 } // namespace
-int main()
+int test_main()
 {
     assert(em_switch_strategy(0, 0, 0, false, true) == EmSwitchLinear);
     assert(em_switch_strategy(7, 0, 10000, false, false) == EmSwitchLinear);
@@ -52,3 +54,6 @@ int main()
     assert(!em_switch_prepare(duplicate.data(), 2, 32, false));
     return 0;
 }
+} // namespace codegen
+
+int main() { return codegen::test_main(); }

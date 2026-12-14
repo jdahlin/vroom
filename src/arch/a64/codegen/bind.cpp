@@ -1,5 +1,7 @@
 /* vcc code generator: reference logging and symbol bindings */
 #include "../../../codegen/codegen-internal.h"
+namespace codegen
+{
 
 /* ---------------- bindings ---------------- */
 
@@ -17,3 +19,4 @@ VPRIV int regvar_reg(cc::Context *c, uint32_t s)
         return atoi(n + 1);
     return -1;
 }
+} // namespace codegen

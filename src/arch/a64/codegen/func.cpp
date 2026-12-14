@@ -4,6 +4,8 @@
 #include "../../../codegen/codegen-internal.h"
 #include "common/span.h"
 #include "common/fail.h"
+namespace codegen
+{
 
 /* ---------------- functions ---------------- */
 
@@ -966,8 +968,6 @@ VPRIV void a64_function_finish(CodegenContext *e, uint32_t s)
     codegen_chunk_add(e, static_cast<uint64_t>(s) << 1, start);
 }
 
-namespace codegen
-{
 /* an access of the canary's slot, untagged: opt.cpp's slot cells neither forward nor drop it */
 static void a64_canary_slot_access(CodegenContext *e, int op, int r)
 {
@@ -1033,5 +1033,4 @@ VPRIV void a64_canary_check_emit(CodegenContext *e)
     a64_record_emit(e, A64OpBl)->reference = fail;
     a64_label_define_forced(e, ok);
 }
-
 } // namespace codegen

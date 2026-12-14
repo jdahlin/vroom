@@ -19,6 +19,8 @@
 #include "walk.h"
 #include "templates.h"
 #include "common/span.h"
+namespace codegen
+{
 
 /* ---------------- state ---------------- */
 
@@ -551,8 +553,6 @@ template <class Target> static uint32_t walk_eh_call_node_t(CodegenContext *e)
     return W->cleanup_symbol_nodes[W->cleanups[live - 1]];
 }
 
-namespace codegen
-{
 /* a node of the cleanup scopes' tree: cleanup variable s inside node `parent` */
 template <class Target>
 static void walk_cleanup_node_add_t(CodegenContext *e, uint32_t s,
@@ -569,10 +569,6 @@ static void walk_cleanup_node_add_t(CodegenContext *e, uint32_t s,
     W->cleanup_symbol_generations[s] = W->generation;
 }
 
-} // namespace codegen
-
-namespace codegen
-{
 /* -g: local s of the function itself folds to the constant value */
 template <class Target>
 static void walk_debug_constant_t(CodegenContext *e, uint32_t s, int64_t value)
@@ -584,7 +580,6 @@ static void walk_debug_constant_t(CodegenContext *e, uint32_t s, int64_t value)
         codegen::debug_local_constant(e, s, value,
                                       codegen_type_size(c, c->syms[s].ty) > 4);
 }
-} // namespace codegen
 
 template <class Target>
 static void walk_declaration_emit_t(CodegenContext *e, const cc::Node *x)
@@ -1469,8 +1464,6 @@ static void walk_constant_if_emit_t(CodegenContext *e, const cc::Node *x,
     walk_label_place_t<Target>(e, join);
 }
 
-namespace codegen
-{
 /* A block's end: its locals are dead, their storage free for the objects
    of later blocks (whose scopes are disjoint from this one's).  VIR's slots
    rely on it too: a newer slot owns a range (SPEC-vir.md 6.8).  Not in an
@@ -1521,8 +1514,6 @@ static bool walk_in_nodebug_copy(const CodegenContext *e)
             return true;
     return false;
 }
-
-} // namespace codegen
 
 template <class Target>
 void walk_statement_emit_t(CodegenContext *e, uint32_t n)
@@ -2066,8 +2057,6 @@ static bool walk_passes_wide_vector_t(cc::Context *c, cc::AstQualifiedType t)
     return false;
 }
 
-namespace codegen
-{
 /* a scalar walk_value_convert_t takes from one type to another */
 static bool walk_type_is_convertible_scalar(cc::Context *c,
                                             cc::AstQualifiedType t)
@@ -2098,7 +2087,6 @@ static bool walk_unprototyped_call_fits(cc::Context *c, const cc::Sym *y,
     }
     return true;
 }
-} // namespace codegen
 
 /* a tiny static function clang would inline: no opaque inline asm, no locals aligned above 16
    (either could need registers the caller's frame holds) */
@@ -2777,13 +2765,10 @@ VPRIV void virbuild_walk_function_emit(CodegenContext *e, uint32_t s)
     walk_function_emit_t<VirbuildWalkTarget>(e, s);
 }
 
-namespace codegen
-{
 VPRIV WalkState *virbuild_walk_state(CodegenContext *e)
 {
     return walk_state_get_t<VirbuildWalkTarget>(e);
 }
-} // namespace codegen
 
 VPRIV int64_t virbuild_walk_slot_permanent(CodegenContext *e, uint64_t size,
                                            uint32_t align)
@@ -2814,3 +2799,4 @@ VPRIV int64_t walk_slot_permanent(CodegenContext *e, uint64_t size,
 {
     return walk_slot_permanent_t<VirbuildWalkTarget>(e, size, align);
 }
+} // namespace codegen

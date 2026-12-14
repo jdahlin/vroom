@@ -2,6 +2,8 @@
 #include <assert.h>
 #include "arch/x64/codegen/effects.cpp"
 #include "arch/x64/codegen/extensions.cpp"
+namespace codegen
+{
 
 namespace
 {
@@ -12,7 +14,7 @@ Record instruction(int op, int size)
 }
 int has(RecordRegisterMask value, int reg) { return (value & (UINT64_C(1) << reg)) != 0; }
 } // namespace
-int main()
+int test_main()
 {
     /* Every existing opcode needs metadata; new unknown records are opaque. */
     for (int op = 0; op < X64OpCount; op++) {
@@ -167,3 +169,6 @@ int main()
     assert(f.defines == X64_ALL_REGISTERS && f.used == X64_ALL_REGISTERS && f.branch == RecordBranchIndirect);
     return 0;
 }
+} // namespace codegen
+
+int main() { return codegen::test_main(); }

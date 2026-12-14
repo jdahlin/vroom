@@ -14,10 +14,8 @@
 #include "preir.h"
 #include "codegen/gen.h"
 #include <math.h>
-
 namespace codegen
 {
-} // namespace codegen
 
 namespace
 {
@@ -657,7 +655,7 @@ uint32_t operand_get(CodegenContext *e, SoftKind s, CodegenValue *v)
 }
 } // namespace
 
-namespace codegen::gen
+namespace gen
 {
 uint32_t runtime_reference(Runtime h)
 {
@@ -694,10 +692,8 @@ uint32_t runtime_reference(Runtime h)
     };
     return CODEGEN_FIXED_REFERENCE(helpers[static_cast<size_t>(h)]);
 }
-} // namespace codegen::gen
+} // namespace gen
 
-namespace codegen
-{
 /* binary128 <-> __int128: __fixtfti, __fixunstfti, __floattitf,
    __floatuntitf, the integer as its two words */
 VPRIV CodegenValue virbuild_quad_wide_convert(CodegenContext *e, CodegenValue v,

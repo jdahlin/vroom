@@ -2,6 +2,8 @@
  * recursion among them. */
 #ifndef VCC_CODEGEN_WALK_TEMPLATES_H
 #define VCC_CODEGEN_WALK_TEMPLATES_H
+namespace codegen
+{
 template <class Target>
 static CodegenValue walk_alloca_t(CodegenContext *e, uint32_t an);
 template <class Target>
@@ -347,6 +349,7 @@ static void walk_vla_scan_t(CodegenContext *e, uint32_t n, uint32_t *top);
 template <class Target>
 void walk_vla_sizes_evaluate_t(CodegenContext *e, cc::AstQualifiedType t,
                                bool pure);
+} // namespace codegen
 #include "division-signed-constant.h"
 #include "division-signed-power-of-two.h"
 #include "division-unsigned-constant.h"
